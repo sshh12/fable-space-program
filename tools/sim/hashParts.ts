@@ -22,7 +22,7 @@ function vesselLine(w: World, v: Vessel): string {
   const amounts: number[] = [];
   for (const p of v.parts) {
     for (const t of p.temps) temps.push(t);
-    for (const r of p.resources) amounts.push(r.amount);
+    for (const r of p.resources) amounts.push(r);
   }
   return [
     v.id,
