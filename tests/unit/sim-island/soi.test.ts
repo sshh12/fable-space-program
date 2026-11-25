@@ -104,7 +104,12 @@ describe('an island of two across a sphere of influence', () => {
     const stepped = make();
     const advanced = make();
     for (let k = 0; k < 480; k++) stepped.step();
+    // With an Armed member the advance ends at the tick of the hand-over (the Armed tier's bounds are of one body); the host asks again.
     const report = advanced.advanceTo(TICK0 + 480);
+    expect(advanced.tick).toBeGreaterThan(TICK0);
+    expect(advanced.tick).toBeLessThan(TICK0 + 480);
+    expect(advanced.bodyId).toBe('moon');
+    for (let guard = 0; advanced.tick < TICK0 + 480 && guard < 8; guard++) expect(advanced.advanceTo(TICK0 + 480).events.filter((e) => e.type === 'soiChange')).toHaveLength(0);
     expect(advanced.tick).toBe(TICK0 + 480);
     expect(stepped.bodyId).toBe('moon');
     expect(advanced.bodyId).toBe('moon');

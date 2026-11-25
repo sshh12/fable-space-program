@@ -15,7 +15,7 @@ import type { SessionDebug } from '@/core/contracts/session';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { v3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '../bodies/bodySystem';
-import { ceilTick, tickOfInstant, utOfTick } from '../clock';
+import { TICKS_PER_SECOND, ceilTick, tickOfInstant, utOfTick } from '../clock';
 import { BodyFrames, createIsland, FarSet, TerrainPolicy, type AdvanceReport, type Island, type IslandCounters } from '../island';
 import { warpFactor } from '../orbit/warp';
 import { anyPending, seededCraftIds, type CraftIdSource, type Vessel } from '../vessel';
@@ -59,7 +59,7 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
   private readonly startPad: string;
   private readonly startCraftId: string;
   /** Step counters of the islands this host has replaced (a new island about another body, a debug jump). */
-  private readonly retired: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, armedTests: 0 };
+  private readonly retired: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, armedTests: 0, armedSweeps: 0 };
 
   /** Every vessel of the session in the order it came into being (the order of the snapshot and of the state hash). */
   roster: Vessel[] = [];
@@ -384,9 +384,10 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
     }
     this.seat.hintImpact();
     const ut0 = this.ut;
+    // (The island may land before `landing`: on the tick an Armed member leaves its tier, or of its hand-over.)
     const report = this.island.advanceTo(landing);
-    if (this.tick !== landing) throw new Error(`rails advance: the island landed on tick ${this.tick}, the clock asked for ${landing}`);
-    this.far.advanceTo(landing, this.island);
+    if (this.tick > landing || this.tick < Math.round(ut0 * TICKS_PER_SECOND)) throw new Error(`rails advance: the island landed on tick ${this.tick}, the clock asked for ${landing}`);
+    this.far.advanceTo(this.tick, this.island);
     this.absorb(report, ut0);
     this.railsWarpActive = true;
     this.far.stampAges(this.tick);

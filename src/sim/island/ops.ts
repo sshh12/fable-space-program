@@ -59,6 +59,8 @@ export function opFromRecord(r: StructuralRecord, slot: number): IslandOp {
 function memberAt(island: IslandImpl, slot: number): Rec {
   const rec = island.recs[slot];
   if (!rec) throw new IslandOpError('slot', `no member at slot ${slot} (the island has ${island.recs.length})`);
+  // An Armed member's own state is evaluated when it is read: an operation reads it at the island's tick.
+  island.opAccess.fresh(rec);
   return rec;
 }
 
@@ -82,6 +84,7 @@ function executeOp(island: IslandImpl, op: IslandOp): IslandOpChecksum | null {
   switch (op.op) {
     case 'split': {
       const rec = memberAt(island, op.slot);
+      access.wake(rec);
       const v = rec.vessel;
       for (const i of op.cutJoints) {
         if (!Number.isInteger(i) || i < 0 || i >= v.parts.length) throw new IslandOpError('joint', `vessel "${v.id}" has no part ${i}`);
@@ -99,6 +102,7 @@ function executeOp(island: IslandImpl, op: IslandOp): IslandOpChecksum | null {
     }
     case 'destroy': {
       const rec = memberAt(island, op.slot);
+      access.wake(rec);
       const v = rec.vessel;
       for (const i of op.parts) if (!Number.isInteger(i) || i < 0 || i >= v.parts.length) throw new IslandOpError('joint', `vessel "${v.id}" has no part ${i}`);
       if (op.cause === 'collision') throw new IslandOpError('vessel', 'a collision destroys parts through the contact pass, which this island does not have');
@@ -148,6 +152,7 @@ function executeOp(island: IslandImpl, op: IslandOp): IslandOpChecksum | null {
     }
     case 'pose': {
       const rec = memberAt(island, op.slot);
+      access.wake(rec);
       const v = rec.vessel;
       if (!v3.isFinite(op.r) || !v3.isFinite(op.v) || !v3.isFinite(op.w) || ![op.q.x, op.q.y, op.q.z, op.q.w].every(Number.isFinite)) throw new IslandOpError('bound', 'the pose is not finite');
       const q = quat.normalize(op.q);
@@ -170,6 +175,7 @@ function executeOp(island: IslandImpl, op: IslandOp): IslandOpChecksum | null {
       const vessel = decodeBlob(island, op.vessel.bytes, op.vessel.encoding);
       if (vessel.id !== rec.vessel.id) throw new IslandOpError('ids', `the blob holds vessel "${vessel.id}", slot ${op.slot} holds "${rec.vessel.id}"`);
       // The record stays (its seat, its tick of birth, its place in every pair list): the vessel's whole state is the blob's.
+      access.wake(rec);
       rec.vessel = vessel;
       rec.previous = null;
       rec.orbit = null;

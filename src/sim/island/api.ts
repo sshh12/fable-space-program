@@ -318,15 +318,17 @@ export interface AdvanceReport {
 
 /**
  * The next instant at which the island cannot go on coasting on rails: a member enters an atmosphere or
- * meets the ground and must be integrated from there, or a queued input is due ('input': it is applied at
- * its own tick, `vesselId` is empty). (A sphere-of-influence change does not stop a rails advance: the island
+ * meets the ground and must be integrated from there, an Armed member comes down to the terrain gate and
+ * leaves its tier ('wake'), or a queued input is due ('input': it is applied at its own tick, `vesselId` is
+ * empty). A rails advance also lands, without it being known here, on the first test tick at which an Armed
+ * member is inside another member's margin, and on the tick of the hand-over of an island that has Armed members. (A sphere-of-influence change does not stop a rails advance: the island
  * hands over at the event's own instant and goes on.)
  */
 export interface IslandEvent {
   /** Event instant, s; a rails advance lands on the first whole tick at or after it. */
   ut: number;
   tick: number;
-  kind: 'atmosphere' | 'impact' | 'input';
+  kind: 'atmosphere' | 'impact' | 'input' | 'wake';
   vesselId: string;
 }
 
@@ -338,7 +340,9 @@ export interface IslandCounters {
   freeSteps: number;
   probeSubsteps: number;
   pairSubsteps: number;
+  /** Evaluations of the armed-margin condition on a pair with an Armed member, and sweeps of the Armed tier's schedule. */
   armedTests: number;
+  armedSweeps: number;
 }
 
 /** Distance and time of reach between the island and a point outside it (ARCHITECTURE 6.2 `tau`, 7.3). */
@@ -586,22 +590,12 @@ export interface IslandFactory {
   islandHash(bytes: Uint8Array): string;
 }
 
-/** Ticks between two control ticks of the island's upkeep and the swept test of the Armed tier (10 Hz). */
-export const ARMED_TEST_TICKS = 12;
-/** Seconds without any force before an integrated member goes on rails (v1's rule, unchanged). */
-export const COAST_TIME_TO_RAILS = 0.5;
 /** Step of the Reduced tier, s (2 Hz; ARCHITECTURE 6.2), a whole number of ticks. */
 export const REDUCED_DT = 0.5;
-/** Worst-case mutual acceleration in the reach time, m/s^2 (ARCHITECTURE 6.2). */
-export const REACH_ACCELERATION = 60;
 /**
  * The reference orbit of an island in the star's sphere of influence is replaced by one at the anchor's centre
  * of mass (a `rebase` operation; ARCHITECTURE 7.3) when the anchor's offset from the reference point passes
- * this distance, m.
- */
-export const REFERENCE_OFFSET_MAX = 30_000;
-/**
- * ... and when the anchor has finished a burn: it coasts (no thrust, no thruster force) with its centre of
+ * the rules' `claim.referenceOffsetMax`, and when the anchor has finished a burn: it coasts (no thrust, no thruster force) with its centre of
  * mass off the reference orbit by more than this distance, m, or this speed, m/s. Both are far above what
  * coasting on the reference orbit leaves (the rounding of two Kepler evaluations) and far below any burn.
  */

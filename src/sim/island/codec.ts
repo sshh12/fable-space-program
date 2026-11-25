@@ -414,10 +414,13 @@ export function restoreMemberBytes(island: IslandImpl, rec: Rec, bytes: Uint8Arr
     throw new IslandOpError('format', `the member blob does not read: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (m.vessel.id !== rec.vessel.id) throw new IslandOpError('ids', `the blob holds vessel "${m.vessel.id}", the slot holds "${rec.vessel.id}"`);
+  island.opAccess.wake(rec);
   rec.vessel = m.vessel;
   rec.previous = null;
   rec.revision = m.revision;
   setMember(rec, m);
+  // The blob may state the Armed tier: the lists that follow the modes are made again.
+  if (m.mode === 'armed') island.opAccess.relist();
 }
 
 /** Hash of island codec bytes (16 hex digits): the body, which is every byte but the header and the names. */
@@ -446,6 +449,7 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
       const rec = island.restoreMember(m.vessel, { bornTick: m.bornTick, revision: m.revision, pilot: m.pilot, attended: m.attended });
       setMember(rec, m);
     }
+    island.relist();
     const anchorSlot = r.uint();
     const anchor = island.anchorId;
     if ((anchorSlot === 0 ? null : (island.recs[anchorSlot - 1]?.vessel.id ?? '?')) !== anchor) throw new IslandOpError('format', 'the anchor the blob states is not the anchor of its members');

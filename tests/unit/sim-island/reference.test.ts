@@ -4,11 +4,14 @@
  * float64 positions resolve a millimetre at 30 AU; the offsets do not lose that.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import { v3 } from '@/core/math/vec3';
-import { checksumsAgree, comStateOf, decodeIsland, REFERENCE_OFFSET_MAX, REFERENCE_SETTLE_SPEED, type AdvanceReport, type Island, type PairHook } from '@/sim/island';
+import { checksumsAgree, comStateOf, decodeIsland, REFERENCE_SETTLE_SPEED, type AdvanceReport, type Island, type PairHook } from '@/sim/island';
 import { controls, input, islandAt, loadLibraryOver, orbiter, PILOT, relative, setup, TICK0, type Setup } from './helpers';
 
 const AU = 1.495978707e11;
+
+const offsetMax = DEFAULT_UNIVERSE_RULES.claim.referenceOffsetMax;
 
 describe('an island at 30 AU', () => {
   let s: Setup;
@@ -180,8 +183,8 @@ describe('an island at 30 AU', () => {
     }
     expect(op).not.toBeNull();
     // (`farthest` is read before each step; the limit is looked at on the control-tick cadence after it.)
-    expect(farthest).toBeGreaterThan(REFERENCE_OFFSET_MAX - 500);
-    expect(farthest).toBeLessThan(REFERENCE_OFFSET_MAX + 500);
+    expect(farthest).toBeGreaterThan(offsetMax - 500);
+    expect(farthest).toBeLessThan(offsetMax + 500);
     expect(island.member('alpha')!.mode).toBe('integrated');
     expect(v3.len(comStateOf(island.member('alpha')!.vessel).r)).toBeLessThan(1e-3);
     // A replica (the same state, the same code) has rebased at the same tick: the operation finds its reference in place.

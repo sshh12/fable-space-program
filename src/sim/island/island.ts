@@ -16,6 +16,7 @@ import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { belowFloor, floorAltitude } from '../bodies/shape';
 import { CONTROL_TICKS, SUN_SAMPLE_TICKS, TICKS_PER_SECOND, ceilTick, utOfTick } from '../clock';
+import { nextRadiusCrossing } from '../orbit/events';
 import { rcsTranslationActive } from '../control/allocation';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
 import { dirFromLatLon, enuBasis } from '../frames/bodyFrames';
@@ -43,10 +44,6 @@ import {
 } from '../vessel';
 import type { StructuralRecord } from '../vessel/types';
 import {
-  ARMED_TEST_TICKS,
-  COAST_TIME_TO_RAILS,
-  REACH_ACCELERATION,
-  REFERENCE_OFFSET_MAX,
   REFERENCE_SETTLE_DISTANCE,
   REFERENCE_SETTLE_SPEED,
   type AddOptions,
@@ -76,6 +73,7 @@ import {
   type StepMode,
   type ThresholdOutcome,
 } from './api';
+import { ArmedTier, type ArmedModel } from './armed';
 import { IslandEnv } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
 import { encodeIsland, encodeMember, islandHash } from './codec';
@@ -135,6 +133,18 @@ export interface Rec {
   admittedFromHead: number | null;
   reservation: ReservationState;
   removed: boolean;
+  /** Armed: the tick the vessel's own r, v and age were last brought to (they are evaluated from the conic when read); -1 = not current. */
+  stateTick: number;
+  /** Armed: the sun sample of the vessel is current up to this tick. */
+  sunTick: number;
+  /** Armed: place in the tier's list; -1 = not Armed. */
+  armedAt: number;
+  /** Armed: the instant its conic comes down to the terrain gate (it leaves the tier there); null = never. */
+  gateUt: number | null;
+  /** What the Armed tier's schedule knows of this member (./armed.ts); events that carry another serial are void. Not state. */
+  model: ArmedModel | null;
+  serial: number;
+  evSerial: number;
 }
 
 /** What a member's step starts from (taken before it, compared after it). */
@@ -187,11 +197,18 @@ export class IslandImpl implements Island {
   mode: StepMode;
   rate: number;
   mergeTick: number | null = null;
-  readonly counters: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, armedTests: 0 };
+  readonly counters: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, armedTests: 0, armedSweeps: 0 };
 
   readonly frames: BodyFrames;
   readonly policy: TerrainPolicy;
   readonly recs: Rec[] = [];
+  /** The members that are not Armed, in slot order: what a step and a rails advance go through. */
+  readonly active: Rec[] = [];
+  private readonly byVesselId = new Map<string, Rec>();
+  /** The Armed members and the schedule of their wake-ups (./armed.ts). */
+  readonly armedTier: ArmedTier = new ArmedTier(this);
+  /** Ticks between two tests of the armed margin (`claim.armedTestInterval`). */
+  readonly armedTestTicks: number;
   readonly seats = new Map<string, Seat>();
   /** Inputs stamped for ticks the island has not reached, in arrival order. */
   queue: IslandInput[] = [];
@@ -222,6 +239,8 @@ export class IslandImpl implements Island {
     this.rate = init.rate ?? 1;
     this.frames = frames ?? new BodyFrames(deps.system, deps.terrain);
     this.policy = deps.policy ?? new TerrainPolicy(deps.terrain);
+    this.armedTestTicks = Math.round(deps.rules.claim.armedTestInterval * TICKS_PER_SECOND);
+    if (!(this.armedTestTicks > 0) || this.armedTestTicks % CONTROL_TICKS !== 0) throw new Error(`island ${init.id}: claim.armedTestInterval is ${deps.rules.claim.armedTestInterval} s, not a whole number of control ticks`);
   }
 
   // ---------------------------------------------------------------------------------------- read side
@@ -231,6 +250,8 @@ export class IslandImpl implements Island {
   }
 
   get members(): readonly IslandMember[] {
+    // Whoever enumerates the members reads their vessels: the Armed ones are brought to the tick.
+    for (const rec of this.armedTier.armed) this.fresh(rec);
     return this.recs;
   }
 
@@ -240,12 +261,177 @@ export class IslandImpl implements Island {
   }
 
   member(vesselId: string): IslandMember | null {
-    return this.rec(vesselId);
+    const rec = this.rec(vesselId);
+    if (rec && rec.armedAt >= 0) this.fresh(rec);
+    return rec;
   }
 
   rec(vesselId: string): Rec | null {
-    for (const r of this.recs) if (r.vessel.id === vesselId) return r;
-    return null;
+    return this.byVesselId.get(vesselId) ?? null;
+  }
+
+  // ------------------------------------------------------------------------------------ the Armed tier
+
+  /**
+   * Bring an Armed member's vessel to the island's tick. An Armed member is not stepped and not placed: its
+   * state at a tick is a function of the tick and what the codec writes of it. Position and velocity are
+   * those of its conic at the tick; attitude, body rate, temperatures and resources stand; the age is the
+   * tick's; the sun sample is that of the last tick before this one that is a whole multiple of ten sample
+   * intervals, at the member's place on its conic then (the rate of every vessel that is not stepped).
+   * Whoever reads the vessel asks first (`member`, `members`, `stateOf`, `encode`); the cost is here, never in a step.
+   */
+  fresh(rec: Rec): void {
+    if (rec.stateTick === this.tick || rec.armedAt < 0) return;
+    const ut = this.ut;
+    const v = rec.vessel;
+    this.placeCom(rec, railsStateAt(rec.orbit!, ut), ut);
+    v.age = (this.tick - rec.bornTick) / TICKS_PER_SECOND;
+    const every = SUN_SAMPLE_TICKS * 10;
+    const sampled = Math.floor((this.tick - 1) / every) * every;
+    if (sampled > rec.sunTick) {
+      const at = utOfTick(sampled);
+      v.sun = this.frames.sunSample(this.bodyId, v3.sub(railsStateAt(rec.orbit!, at).r, quat.rotate(v.q, v.mp.com)), at);
+      this.sunToEnv(rec);
+      rec.sunTick = sampled;
+    }
+    rec.stateTick = this.tick;
+  }
+
+  /** A member on rails that nobody attends enters the Armed tier at the island's tick. */
+  private arm(rec: Rec): void {
+    rec.mode = 'armed';
+    rec.tier = 'armed';
+    rec.previous = null;
+    rec.terrainRegime = false;
+    rec.thresholdWatch = false;
+    rec.stateTick = this.tick;
+    rec.sunTick = this.tick - 1;
+    const i = this.active.indexOf(rec);
+    if (i >= 0) this.active.splice(i, 1);
+    this.armedTier.add(rec);
+  }
+
+  /** An Armed member leaves the tier at the island's tick: it is on rails in the Full tier, with its state at the tick. */
+  wake(rec: Rec): void {
+    if (rec.armedAt < 0) return;
+    this.fresh(rec);
+    this.armedTier.remove(rec);
+    rec.mode = 'rails';
+    rec.tier = 'full';
+    this.activate(rec);
+  }
+
+  private activate(rec: Rec): void {
+    const a = this.active;
+    let i = a.length;
+    while (i > 0 && byId(a[i - 1]!.vessel.id, rec.vessel.id) > 0) i--;
+    a.splice(i, 0, rec);
+  }
+
+  /** The lists that follow the members' modes, made again from the members (after a decode, or an operation that set a member's mode as data). */
+  relist(): void {
+    this.active.length = 0;
+    this.byVesselId.clear();
+    this.armedTier.reset();
+    for (const rec of this.recs) {
+      this.byVesselId.set(rec.vessel.id, rec);
+      rec.model = null;
+      if (rec.mode === 'armed' && rec.orbit !== null) {
+        rec.tier = 'armed';
+        rec.stateTick = this.tick;
+        rec.sunTick = this.tick - 1;
+        this.armedTier.add(rec);
+      } else {
+        if (rec.mode === 'armed') rec.mode = 'integrated';
+        rec.tier = 'full';
+        this.active.push(rec);
+      }
+    }
+  }
+
+  /**
+   * The radius under which a member on this conic may be in the terrain regime (rules `terrain`): the highest
+   * ground plus the radar altitude of a disc request, and the request altitude too unless the conic is faster
+   * over the ground than the request speed everywhere below it. Null on a body without terrain.
+   */
+  private terrainGate(orbit: Orbit): number | null {
+    const base = this.frames.base(this.bodyId);
+    if (!base.hasTerrain) return null;
+    const t = this.deps.rules.terrain;
+    const radius = base.info.radius;
+    const low = base.def.terrain!.maxElevation + t.requestRadarAltitude + 100;
+    const shell = radius + t.requestAltitude;
+    const slowest = Math.min(shell, orbit.period !== null ? orbit.conic.a * (1 + orbit.conic.e) : Infinity);
+    const fast = Math.sqrt(Math.max(0, orbit.mu * (2 / slowest - orbit.alpha))) - v3.len(base.info.spin) * shell > t.requestSpeed;
+    return radius + (fast ? low : Math.max(t.requestAltitude, low));
+  }
+
+  /** True when the member's conic is above the terrain gate now (inside it a member is not Armed: the terrain work of the control tick is its). */
+  private aboveGate(rec: Rec): boolean {
+    const gate = this.terrainGate(rec.orbit!);
+    return gate === null || v3.len(railsStateAt(rec.orbit!, this.ut).r) >= gate;
+  }
+
+  /** The instant an Armed member's conic next comes down to the terrain gate; null = it does not. */
+  gateCrossing(rec: Rec): number | null {
+    const gate = this.terrainGate(rec.orbit!);
+    if (gate === null) return null;
+    if (v3.len(railsStateAt(rec.orbit!, this.ut).r) < gate) return this.ut;
+    return nextRadiusCrossing(rec.orbit!, gate, -1, this.ut);
+  }
+
+  /**
+   * The events of an Armed member's conic up to `utNew`. A new look at the conic (the end of a revolution or
+   * of the prediction horizon, its own sphere-of-influence crossing put off) is taken in place and the member
+   * stays Armed: true. The air, the ground, the terrain gate, and the island's hand-over when the member is
+   * the anchor take it out of the tier: it is on rails from the island's tick and the step or the advance
+   * under way handles the event as for any member on rails; false. `ahead`: only say so (a rails advance
+   * looking ahead of the island).
+   */
+  armedEvent(rec: Rec, utNew: number, ahead: boolean): boolean {
+    for (let guard = 0; guard < 64; guard++) {
+      const ev = rec.railsEvent;
+      const gate = rec.gateUt;
+      let leaves = gate !== null && gate <= utNew && (!ev || gate <= ev.ut);
+      if (!leaves) {
+        if (!ev || ev.ut > utNew) break;
+        if (ev.kind === 'soiEnter' || ev.kind === 'soiExit') {
+          if (rec !== this.anchor()) {
+            rec.railsEvent = { ut: Math.max(ev.ut, utNew) + SOI_RECHECK_TIME, kind: 'recheck', nextBodyId: null };
+            continue;
+          }
+          leaves = true;
+        } else if (ev.kind === 'atmosphere' || ev.kind === 'impact') leaves = true;
+      }
+      if (leaves) {
+        if (!ahead) this.wake(rec);
+        return false;
+      }
+      rec.railsEvent = computeRailsEvent(this.frames, this.bodyId, rec.orbit!, ev!.ut + 1e-3);
+      if (rec.railsEvent && rec.railsEvent.ut <= ev!.ut) rec.railsEvent = null;
+      this.report.replan.push(rec.vessel.id);
+    }
+    this.armedTier.conicChanged(rec);
+    return true;
+  }
+
+  /** The armed-margin condition of two free members on their states at the island's tick (ARCHITECTURE 6.2). */
+  nearNow(p: Rec, q: Rec): boolean {
+    this.fresh(p);
+    this.fresh(q);
+    const claim = this.deps.rules.claim;
+    const dx = q.vessel.r.x - p.vessel.r.x;
+    const dy = q.vessel.r.y - p.vessel.r.y;
+    const dz = q.vessel.r.z - p.vessel.r.z;
+    const range = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const gap = range - structureOf(p.vessel).boundingRadius - structureOf(q.vessel).boundingRadius;
+    let margin = claim.armedMarginBase;
+    if (gap >= margin && range > 0) {
+      // Closing speed along the line between the two (positive = approaching).
+      const closing = -((q.vessel.v.x - p.vessel.v.x) * dx + (q.vessel.v.y - p.vessel.v.y) * dy + (q.vessel.v.z - p.vessel.v.z) * dz) / range;
+      if (closing > 0) margin += claim.armedClosingTime * closing;
+    }
+    return gap < margin;
   }
 
   tierOf(vesselId: string): MemberTier | null {
@@ -258,7 +444,8 @@ export class IslandImpl implements Island {
 
   /** The anchor: the lowest vessel id among the attended members, else the lowest id (ARCHITECTURE 5.1). */
   private anchor(): Rec | null {
-    for (const r of this.recs) if (r.attended) return r;
+    // (An attended member is never Armed.)
+    for (const r of this.active) if (r.attended) return r;
     return this.recs[0] ?? null;
   }
 
@@ -280,10 +467,12 @@ export class IslandImpl implements Island {
 
   /** BCI position of a member's origin about the island's body at `ut` (its own `r` without a reference orbit: no copy, no arithmetic). */
   private posOf(rec: Rec, ut: number): Vec3 {
+    if (rec.armedAt >= 0) this.fresh(rec);
     return this.reference === null ? rec.vessel.r : v3.add(this.refAt(ut).r, rec.vessel.r);
   }
 
   private velOf(rec: Rec, ut: number): Vec3 {
+    if (rec.armedAt >= 0) this.fresh(rec);
     return this.reference === null ? rec.vessel.v : v3.add(this.refAt(ut).v, rec.vessel.v);
   }
 
@@ -293,7 +482,8 @@ export class IslandImpl implements Island {
   }
 
   /** Centre-of-mass state of a member in BCI at `ut`. */
-  private comBci(rec: Rec, ut: number): { r: Vec3; v: Vec3 } {
+  comBci(rec: Rec, ut: number): { r: Vec3; v: Vec3 } {
+    if (rec.armedAt >= 0) this.fresh(rec);
     const s = comStateOf(rec.vessel);
     if (this.reference === null) return s;
     const o = this.refAt(ut);
@@ -354,6 +544,7 @@ export class IslandImpl implements Island {
   private rebase(ut: number, why: 'frame' | 'offset' | 'burn' | 'anchor'): void {
     const a = this.anchor();
     if (!a) return;
+    this.fresh(a);
     const com = comStateOf(a.vessel);
     let state: { r: Vec3; v: Vec3 };
     let delta: { r: Vec3; v: Vec3 };
@@ -367,12 +558,14 @@ export class IslandImpl implements Island {
       state = { r: v3.add(o.r, com.r), v: v3.add(o.v, com.v) };
       delta = { r: v3.neg(com.r), v: v3.neg(com.v) };
     }
-    for (const rec of this.recs) {
+    for (const rec of this.active) {
       const v = rec.vessel;
       v.r = v3.add(v.r, delta.r);
       v.v = v3.add(v.v, delta.v);
       rec.previous = null;
     }
+    // (An Armed member's own state is evaluated from its conic in the new frame when it is read.)
+    this.armedTier.staleStates();
     this.reference = { r0: state.r, v0: state.v, tick: this.tick };
     this.refOrbit = orbitOf(this.frames, this.bodyId, state, utOfTick(this.tick));
     this.refCacheUt = NaN;
@@ -382,7 +575,7 @@ export class IslandImpl implements Island {
 
   /**
    * The reference orbit follows the anchor (ARCHITECTURE 7.3), looked at on the control-tick cadence: it is
-   * replaced when the anchor's centre of mass has moved `REFERENCE_OFFSET_MAX` from the reference point (a
+   * replaced when the anchor's centre of mass has moved `claim.referenceOffsetMax` from the reference point (a
    * long burn), and when the anchor has finished a burn. "Finished" is read off the state, not off a
    * history: the anchor coasts (on its conic, or integrated with no thrust and no thruster force) and is off
    * the reference orbit by more than the settle limits. A replay and a replica therefore rebase at the same
@@ -392,9 +585,10 @@ export class IslandImpl implements Island {
     if (this.reference === null) return;
     const a = this.anchor();
     if (!a || a.vessel.hold !== null) return;
+    this.fresh(a);
     const com = comStateOf(a.vessel);
     const offset = v3.len(com.r);
-    if (offset > REFERENCE_OFFSET_MAX) {
+    if (offset > this.deps.rules.claim.referenceOffsetMax) {
       this.rebase(this.ut, 'offset');
       return;
     }
@@ -421,11 +615,12 @@ export class IslandImpl implements Island {
   private dropReference(ut: number): void {
     if (this.reference === null) return;
     const o = this.refAt(ut);
-    for (const rec of this.recs) {
+    for (const rec of this.active) {
       rec.vessel.r = v3.add(o.r, rec.vessel.r);
       rec.vessel.v = v3.add(o.v, rec.vessel.v);
       rec.previous = null;
     }
+    this.armedTier.staleStates();
     this.reference = null;
     this.refOrbit = null;
     this.refCacheUt = NaN;
@@ -433,6 +628,7 @@ export class IslandImpl implements Island {
 
   /** Install a reference orbit as data (a replica's `rebase` operation, the decoder). */
   setReference(ref: ReferenceOrbit | null): void {
+    this.armedTier.staleStates();
     this.reference = ref;
     this.refOrbit = ref ? orbitOf(this.frames, this.bodyId, { r: ref.r0, v: ref.v0 }, utOfTick(ref.tick)) : null;
     this.refCacheUt = NaN;
@@ -468,15 +664,29 @@ export class IslandImpl implements Island {
       admittedFromHead: o.admittedFromHead ?? null,
       reservation: 'none',
       removed: false,
+      stateTick: -1,
+      sunTick: -1,
+      armedAt: -1,
+      gateUt: null,
+      model: null,
+      serial: 0,
+      evSerial: 0,
     };
   }
 
   private insert(rec: Rec): void {
     let i = 0;
-    while (i < this.recs.length && byId(this.recs[i]!.vessel.id, rec.vessel.id) < 0) i++;
+    let end = this.recs.length;
+    while (i < end) {
+      const mid = (i + end) >> 1;
+      if (byId(this.recs[mid]!.vessel.id, rec.vessel.id) < 0) i = mid + 1;
+      else end = mid;
+    }
     if (i < this.recs.length && this.recs[i]!.vessel.id === rec.vessel.id) throw new Error(`island ${this.id}: vessel "${rec.vessel.id}" is already a member`);
     this.recs.splice(i, 0, rec);
     for (let k = i; k < this.recs.length; k++) this.recs[k]!.slot = k;
+    this.byVesselId.set(rec.vessel.id, rec);
+    this.activate(rec);
   }
 
   add(vessel: Vessel, options: AddOptions = {}): IslandMember {
@@ -504,6 +714,7 @@ export class IslandImpl implements Island {
   settle(vesselId: string): void {
     const rec = this.rec(vesselId);
     if (!rec) return;
+    this.wake(rec);
     if (rec.vessel.hold !== null) {
       rec.mode = 'landed';
       return;
@@ -529,6 +740,7 @@ export class IslandImpl implements Island {
   remove(vesselId: string, _reason: 'left' | 'removed' = 'left'): Vessel | null {
     const rec = this.rec(vesselId);
     if (!rec) return null;
+    this.fresh(rec);
     const wasAnchor = this.reference !== null && this.anchor() === rec;
     this.detach(rec);
     if (this.reference !== null) {
@@ -549,6 +761,14 @@ export class IslandImpl implements Island {
     this.recs.splice(i, 1);
     for (let k = i; k < this.recs.length; k++) this.recs[k]!.slot = k;
     const id = rec.vessel.id;
+    this.byVesselId.delete(id);
+    if (rec.armedAt >= 0) this.armedTier.remove(rec);
+    else {
+      const k = this.active.indexOf(rec);
+      if (k >= 0) this.active.splice(k, 1);
+    }
+    rec.model = null;
+    rec.serial++;
     this.policy.drop(`vessel:${id}`);
     this.policy.drop(`impact:${id}`);
     this.impactHints.delete(id);
@@ -578,7 +798,7 @@ export class IslandImpl implements Island {
   }
 
   private anyIntegrated(): boolean {
-    for (const r of this.recs) if (r.mode === 'integrated') return true;
+    for (const r of this.active) if (r.mode === 'integrated') return true;
     return false;
   }
 
@@ -592,6 +812,9 @@ export class IslandImpl implements Island {
     const from = this.bodyId;
     const x = crossSoi(this.frames, from, ev);
     const hadReference = this.reference !== null;
+    // The Armed members are read once more about the body they leave (their sun samples are of it), and every bound of the schedule is void.
+    for (const rec of this.armedTier.armed) this.fresh(rec);
+    this.armedTier.stale();
     if (hadReference) this.dropReference(tickUt);
     this.bodyId = x.to;
     for (const rec of this.recs) {
@@ -608,11 +831,16 @@ export class IslandImpl implements Island {
       this.report.events.push({ type: 'soiChange', ut: ev.ut, vesselId: rec.vessel.id, fromBodyId: from, toBodyId: x.to });
       rec.revision++;
       if (rec.orbit !== null) rec.railsEvent = eventAfterCrossing(this.frames, x.to, rec.orbit, ev.ut);
+      if (rec.armedAt >= 0) {
+        rec.stateTick = -1;
+        rec.model!.orbit = rec.orbit!;
+        this.armedTier.conicChanged(rec);
+      }
     }
     this.report.frameChange = { fromBodyId: from, toBodyId: x.to, ut: ev.ut };
     if (this.usesReference(x.to) && this.recs.every((r) => r.vessel.hold === null)) {
       // Into the star's sphere of influence: members on a conic are placed at the tick first (BCI), then every state becomes an offset.
-      for (const rec of this.recs) if (rec.orbit !== null) setFromCom(rec.vessel, railsStateAt(rec.orbit, tickUt).r, railsStateAt(rec.orbit, tickUt).v);
+      for (const rec of this.active) if (rec.orbit !== null) setFromCom(rec.vessel, railsStateAt(rec.orbit, tickUt).r, railsStateAt(rec.orbit, tickUt).v);
       const saved = this.tick;
       this.tick = Math.round(tickUt * TICKS_PER_SECOND);
       this.rebase(tickUt, 'frame');
@@ -646,7 +874,7 @@ export class IslandImpl implements Island {
         }
         this.handOver({ ut: ev.ut, kind: ev.kind, nextBodyId: ev.nextBodyId }, utNew);
         // The members that were already placed at the new instant on their old conics are placed again on the new ones.
-        for (const other of this.recs) if (other !== rec && other.orbit !== null) this.placeCom(other, railsStateAt(other.orbit, utNew), utNew);
+        for (const other of this.active) if (other !== rec && other.orbit !== null) this.placeCom(other, railsStateAt(other.orbit, utNew), utNew);
         continue;
       }
       if (ev.kind === 'atmosphere' || ev.kind === 'impact') {
@@ -695,7 +923,7 @@ export class IslandImpl implements Island {
   /** A hand-over at the island's tick: members on a conic are first placed there, so that every state is the tick's. */
   private handOverAtTick(ev: { ut: number; kind: 'soiEnter' | 'soiExit'; nextBodyId: string | null }): void {
     this.handOver(ev, ev.ut);
-    for (const rec of this.recs) if (rec.orbit !== null) this.placeCom(rec, railsStateAt(rec.orbit, ev.ut), ev.ut);
+    for (const rec of this.active) if (rec.orbit !== null) this.placeCom(rec, railsStateAt(rec.orbit, ev.ut), ev.ut);
   }
 
   // ------------------------------------------------------------------------------- integration rule
@@ -732,7 +960,7 @@ export class IslandImpl implements Island {
   mustIntegrate(): boolean {
     // An input that is due and not applied yet may start a burn: the next step applies it and then knows.
     if (this.queue.some((i) => i.tick <= this.tick)) return true;
-    for (const rec of this.recs) if (this.memberMustIntegrate(rec, this.envAt(rec, this.ut), this.ut)) return true;
+    for (const rec of this.active) if (this.memberMustIntegrate(rec, this.envAt(rec, this.ut), this.ut)) return true;
     return false;
   }
 
@@ -741,11 +969,14 @@ export class IslandImpl implements Island {
     // A queued input is applied at its tick: the island cannot coast past it.
     const q = this.nextInputTick();
     if (q !== null) best = { ut: utOfTick(q), tick: q, kind: 'input', vesselId: '' };
-    for (const rec of this.recs) {
+    for (const rec of this.active) {
       const ev = rec.railsEvent;
       if (!ev || (ev.kind !== 'atmosphere' && ev.kind !== 'impact')) continue;
       if (!best || ev.ut < best.ut) best = { ut: ev.ut, tick: ceilTick(ev.ut), kind: ev.kind, vesselId: rec.vessel.id };
     }
+    // An Armed member that leaves the tier for the air, the ground or the terrain gate.
+    const armed = this.armedTier.nextHard();
+    if (armed && (!best || armed.tick < best.tick)) best = armed;
     return best;
   }
 
@@ -799,18 +1030,20 @@ export class IslandImpl implements Island {
     const report = this.begin();
     this.frameUp(report);
     this.applyQueued();
-    if (this.tick % CONTROL_TICKS === 0) this.terrainWork();
     const ut0 = this.ut;
     const dt = PHYSICS_DT;
     const utNew = utOfTick(this.tick + 1);
+    // An Armed member whose conic has an event in this step is on rails from here, and is stepped as such.
+    if (this.armedTier.count > 0) this.armedTier.wakeDue(this.tick, utNew);
+    if (this.tick % CONTROL_TICKS === 0) this.terrainWork();
     // The hold direction is the helm's: the seat of the member's pilot, members in slot order (never the order seats were made in).
-    for (const rec of this.recs) {
+    for (const rec of this.active) {
       const seat = this.seatFor(rec);
       if (seat) this.updateSasHold(rec, seat);
     }
     const groups = this.pairGroups();
     // Members in id order; vessels a step brings into being are stepped once in the same tick, after them.
-    const turn = this.recs.slice();
+    const turn = this.active.slice();
     const born: Rec[] = [];
     let incomplete = false;
     for (const rec of turn) {
@@ -864,7 +1097,7 @@ export class IslandImpl implements Island {
   }
 
   private stampAges(): void {
-    for (const rec of this.recs) rec.vessel.age = (this.tick - rec.bornTick) / TICKS_PER_SECOND;
+    for (const rec of this.active) rec.vessel.age = (this.tick - rec.bornTick) / TICKS_PER_SECOND;
   }
 
   /** What is done for a member before its vessel is stepped: the pose for interpolation, the environment, the sun sample, leaving rails. */
@@ -892,6 +1125,9 @@ export class IslandImpl implements Island {
     const id = rec.vessel.id;
     this.recs.sort((a, b) => byId(a.vessel.id, b.vessel.id));
     for (let k = 0; k < this.recs.length; k++) this.recs[k]!.slot = k;
+    this.active.sort((a, b) => byId(a.vessel.id, b.vessel.id));
+    this.byVesselId.delete(oldId);
+    this.byVesselId.set(id, rec);
     for (const seat of this.seats.values()) if (seat.vesselId === oldId) seat.vesselId = id;
     const rename = <T extends PairRef>(p: T): T => ({ ...p, ...orderedPair(p.a === oldId ? id : p.a, p.b === oldId ? id : p.b) });
     this.nascentPairs = this.nascentPairs.map(rename);
@@ -912,10 +1148,6 @@ export class IslandImpl implements Island {
 
   /** One physics step of a member. Returns true when a terrain query ran on data that was not final. */
   private stepMember(rec: Rec, ut0: number, utNew: number, dt: number, born: Rec[]): boolean {
-    if (rec.mode === 'armed') {
-      this.stepArmed(rec, ut0, utNew);
-      return false;
-    }
     const pre = this.preStep(rec, ut0);
     const res = stepVessel(rec.vessel, pre.env, this.controlsOf(rec), dt, this.stepOptions());
     return this.postStep(rec, pre, res, ut0, utNew, dt, born);
@@ -965,7 +1197,7 @@ export class IslandImpl implements Island {
         if (rec.forceIntegrate && this.inBci(rec, utNew, () => vesselNeedsIntegration(v, env))) rec.forceIntegrate = false;
       } else {
         rec.coastTime += dt;
-        if (rec.coastTime >= COAST_TIME_TO_RAILS) this.toRails(rec, utNew);
+        if (rec.coastTime >= this.deps.rules.time.coastTimeToRails) this.toRails(rec, utNew);
       }
     }
     // Terrain data accounting: contact probes ran, or the vessel is in the terrain regime.
@@ -1048,13 +1280,13 @@ export class IslandImpl implements Island {
    * as a pair: both vessels take the sub-stepped path in the same tick and leave it in the same tick.
    */
   private pairGroups(): (Map<Rec, Rec[]> & { pairs: [Rec, Rec][] }) | null {
-    if (this.hook === FREE_HOOK || this.recs.length < 2) return null;
+    if (this.hook === FREE_HOOK || this.active.length < 2) return null;
     const pairs: [Rec, Rec][] = [];
-    for (let i = 0; i < this.recs.length; i++) {
-      const a = this.recs[i]!;
+    for (let i = 0; i < this.active.length; i++) {
+      const a = this.active[i]!;
       if (a.tier !== 'full') continue;
-      for (let j = i + 1; j < this.recs.length; j++) {
-        const b = this.recs[j]!;
+      for (let j = i + 1; j < this.active.length; j++) {
+        const b = this.active[j]!;
         if (b.tier !== 'full' || this.exempt(a.vessel.id, b.vessel.id)) continue;
         if (this.hook.regime(a, b, this.tick) === 'contact') pairs.push([a, b]);
       }
@@ -1076,7 +1308,7 @@ export class IslandImpl implements Island {
     }
     const groups = new Map<Rec, Rec[]>() as Map<Rec, Rec[]> & { pairs: [Rec, Rec][] };
     const byRoot = new Map<Rec, Rec[]>();
-    for (const rec of this.recs) {
+    for (const rec of this.active) {
       if (!root.has(rec)) continue;
       const r = find(rec);
       let g = byRoot.get(r);
@@ -1179,7 +1411,7 @@ export class IslandImpl implements Island {
     const def = this.frames.base(this.bodyId).def;
     if (this.mode !== 'authoritative' || floorAltitude(def) === null) return;
     const q = this.frames.orientAt(this.bodyId, this.ut);
-    for (const rec of this.recs.slice()) {
+    for (const rec of this.active.slice()) {
       if (rec.removed || !belowFloor(def, quat.rotateInv(q, this.posOf(rec, this.ut)))) continue;
       this.applyOp({ op: 'destroy', slot: rec.slot, parts: rec.vessel.parts.map((_, i) => i), cause: 'overstress' });
     }
@@ -1198,70 +1430,31 @@ export class IslandImpl implements Island {
   /**
    * The armed margin (ARCHITECTURE 6.2): free members closer to each other than `armedMarginBase +
    * armedClosingTime x closing speed`, between their bounding spheres, are integrated (Full tier). A
-   * quiescent member that nobody attends and that is outside the margin of every other member is ARMED:
-   * not stepped at all, on its conic, looked at by this test alone. A pair with an Armed member is tested
-   * every `ARMED_TEST_TICKS` (the swept test: the margin's closing term covers the travel between two
-   * tests twenty times over); every other pair at every control tick.
+   * quiescent member that nobody attends, outside the margin of every other member and above the terrain
+   * gate, is ARMED: not stepped, not placed, not looked at until an event of its conic or a test of its
+   * margin that cannot be excluded (./armed.ts). The test itself is the swept test: a pair with an Armed
+   * member is judged on the states of the test ticks (`claim.armedTestInterval`: the margin's closing term
+   * covers the travel between two tests twenty times over); every other pair at every control tick.
    */
   refreshMargins(): void {
-    const claim = this.deps.rules.claim;
-    const armedTick = this.tick % ARMED_TEST_TICKS === 0;
     const free: Rec[] = [];
-    for (const rec of this.recs) {
-      // A flag found by the armed test stands until the next one.
-      if (rec.mode !== 'armed' || armedTick) rec.nearOther = false;
+    for (const rec of this.active) {
+      rec.nearOther = false;
       if (rec.vessel.hold === null) free.push(rec);
     }
+    // The pairs with an Armed member: a member inside a margin leaves the tier here, flagged like its neighbour.
+    if (this.tick % this.armedTestTicks === 0) this.armedTier.proximity(this.tick);
     for (let i = 0; i < free.length; i++) {
       for (let j = i + 1; j < free.length; j++) {
-        const p = free[i]!;
-        const q = free[j]!;
-        if ((p.mode === 'armed' || q.mode === 'armed') && !armedTick) continue;
-        if (p.mode === 'armed' || q.mode === 'armed') this.counters.armedTests++;
-        const dx = q.vessel.r.x - p.vessel.r.x;
-        const dy = q.vessel.r.y - p.vessel.r.y;
-        const dz = q.vessel.r.z - p.vessel.r.z;
-        const range = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        const gap = range - structureOf(p.vessel).boundingRadius - structureOf(q.vessel).boundingRadius;
-        let margin = claim.armedMarginBase;
-        if (gap >= margin && range > 0) {
-          // Closing speed along the line between the two (positive = approaching).
-          const closing = -((q.vessel.v.x - p.vessel.v.x) * dx + (q.vessel.v.y - p.vessel.v.y) * dy + (q.vessel.v.z - p.vessel.v.z) * dz) / range;
-          if (closing > 0) margin += claim.armedClosingTime * closing;
-        }
-        if (gap < margin) {
-          p.nearOther = true;
-          q.nearOther = true;
+        if (this.nearNow(free[i]!, free[j]!)) {
+          free[i]!.nearOther = true;
+          free[j]!.nearOther = true;
         }
       }
     }
-    for (const rec of this.recs) {
-      if (rec.mode === 'armed') {
-        // Inside a margin, or attended again: back to the Full tier (on rails until the next step integrates it).
-        if (rec.nearOther || rec.attended || rec.pilot !== null) {
-          rec.mode = 'rails';
-          rec.tier = 'full';
-        }
-      } else if (rec.mode === 'rails' && !rec.attended && rec.pilot === null && !rec.nearOther && rec.orbit !== null) {
-        rec.mode = 'armed';
-        rec.tier = 'armed';
-        rec.previous = null;
-      }
+    for (const rec of this.active.slice()) {
+      if (rec.mode === 'rails' && !rec.attended && rec.pilot === null && !rec.nearOther && rec.orbit !== null && this.aboveGate(rec)) this.arm(rec);
     }
-  }
-
-  /** One tick of an Armed member: nothing is stepped. It is placed on its conic, and an event of the conic takes it back to the Full tier. */
-  private stepArmed(rec: Rec, ut0: number, utNew: number): void {
-    // The sun sample at a tenth of the rate, as for every vessel that is not stepped.
-    if (this.tick % (SUN_SAMPLE_TICKS * 10) === 0) this.refreshSun(rec, ut0);
-    const ev = rec.railsEvent;
-    if (ev && ev.ut <= utNew) {
-      rec.mode = 'rails';
-      rec.tier = 'full';
-      this.advanceOnRails(rec, utNew);
-      return;
-    }
-    this.placeCom(rec, railsStateAt(rec.orbit!, utNew), utNew);
   }
 
   /** Pairs born overlapping stop ignoring each other once their bounding spheres are clear by the rules' clearance. */
@@ -1272,6 +1465,8 @@ export class IslandImpl implements Island {
       const a = this.rec(p.a);
       const b = this.rec(p.b);
       if (!a || !b) return false;
+      this.fresh(a);
+      this.fresh(b);
       // Clear bounding spheres settle it; inside them the colliders are asked.
       if (v3.dist(a.vessel.r, b.vessel.r) - structureOf(a.vessel).boundingRadius - structureOf(b.vessel).boundingRadius >= clearance) return false;
       return vesselClearance(a.vessel, b.vessel) < clearance;
@@ -1279,11 +1474,11 @@ export class IslandImpl implements Island {
   }
 
   private watchThresholds(): void {
-    for (const rec of this.recs) rec.thresholdWatch = rec.mode === 'integrated' && underThresholdWatch(rec.vessel);
+    for (const rec of this.active) rec.thresholdWatch = rec.mode === 'integrated' && underThresholdWatch(rec.vessel);
   }
 
   thresholdWatch(): boolean {
-    for (const rec of this.recs) if (rec.thresholdWatch) return true;
+    for (const rec of this.active) if (rec.thresholdWatch) return true;
     return false;
   }
 
@@ -1314,7 +1509,7 @@ export class IslandImpl implements Island {
     const base = this.frames.base(this.bodyId);
     const terrain = this.deps.rules.terrain;
     const ut = this.ut;
-    for (const rec of this.recs) {
+    for (const rec of this.active) {
       if (!base.hasTerrain) {
         rec.terrainRegime = false;
         continue;
@@ -1383,15 +1578,31 @@ export class IslandImpl implements Island {
     const next = this.nextEvent();
     if (next) landing = Math.min(landing, next.tick);
     if (!(landing > this.tick) || this.mustIntegrate()) return this.end();
-    const target = utOfTick(landing);
+    let target = utOfTick(landing);
     this.terrainWork();
     if (!this.railsWarp) this.enterRailsWarp();
-    const dtAdvance = (landing - this.tick) * PHYSICS_DT;
+    let dtAdvance = (landing - this.tick) * PHYSICS_DT;
     const before = this.ut;
     // Every free member is on its conic before any of them moves (a hand-over on the way takes them all).
-    for (const rec of this.recs) if (rec.vessel.hold === null && rec.orbit === null) this.toRails(rec, before);
+    for (const rec of this.active) if (rec.vessel.hold === null && rec.orbit === null) this.toRails(rec, before);
+    if (this.armedTier.count > 0) {
+      // The Armed members are not moved: their schedule is run ahead on the conics. The advance ends at the tick
+      // of the island's hand-over (their bounds are of this body) and at the first tick a member leaves the tier.
+      const a = this.anchor();
+      const ev = a?.railsEvent;
+      if (ev && (ev.kind === 'soiEnter' || ev.kind === 'soiExit')) landing = Math.min(landing, Math.max(this.tick + 1, ceilTick(ev.ut)));
+      landing = this.armedTier.lookAhead(landing);
+      if (!(landing > this.tick)) {
+        // A member is inside a margin at this very tick: the margins are taken now, and the island must integrate.
+        this.refreshMargins();
+        return this.end();
+      }
+      target = utOfTick(landing);
+      dtAdvance = (landing - this.tick) * PHYSICS_DT;
+      this.armedTier.wakeDue(landing - 1, target);
+    }
     const sampledAbout = new Map<Rec, string>();
-    for (const rec of this.recs.slice()) {
+    for (const rec of this.active.slice()) {
       if (rec.removed) continue;
       const v = rec.vessel;
       if (v.hold !== null) {
@@ -1420,7 +1631,7 @@ export class IslandImpl implements Island {
       rec.previous = null;
     }
     // A member that was sampled before the island handed over (the anchor crossed later in the loop) is sampled again in the frame of the landing.
-    for (const rec of this.recs) if (sampledAbout.get(rec) !== this.bodyId) this.refreshSun(rec, target);
+    for (const rec of this.active) if (sampledAbout.get(rec) !== this.bodyId) this.refreshSun(rec, target);
     this.tick = landing;
     this.stampAges();
     this.counters.railsAdvances++;
@@ -1430,7 +1641,7 @@ export class IslandImpl implements Island {
 
   private enterRailsWarp(): void {
     this.railsWarp = true;
-    for (const rec of this.recs) {
+    for (const rec of this.active) {
       const v = rec.vessel;
       rec.trackHold = false;
       if (v.hold !== null) continue;
@@ -1554,10 +1765,7 @@ export class IslandImpl implements Island {
           // A vacant helm is taken at once; an occupied one stays with its pilot until a `helm` input grants it.
           if (rec.pilot === null) rec.pilot = input.accountId;
           rec.attended = true;
-          if (rec.mode === 'armed') {
-            rec.mode = 'rails';
-            rec.tier = 'full';
-          }
+          this.wake(rec);
         } else {
           if (this.seats.get(input.accountId)?.vesselId === rec.vessel.id) this.seats.delete(input.accountId);
           if (rec.pilot === input.accountId) rec.pilot = null;
@@ -1582,6 +1790,7 @@ export class IslandImpl implements Island {
         }
         // The pilot that was at the helm keeps its seat (it is aboard still); the new one is seated if it was not.
         rec.pilot = input.pilot;
+        if (input.pilot !== null) this.wake(rec);
         if (input.pilot !== null) {
           const seat = this.seats.get(input.pilot);
           if (!seat) this.seats.set(input.pilot, this.newSeat(input.pilot, rec));
@@ -1717,11 +1926,11 @@ export class IslandImpl implements Island {
   }
 
   private afterStructureChange(rec: Rec): void {
+    this.wake(rec);
     rec.controllable = isControllable(rec.vessel);
     // The conic was that of the centre of mass before the change: a member on one (on rails, or Armed) is integrated from here.
-    if (rec.vessel.hold === null && (rec.mode === 'rails' || rec.mode === 'armed')) {
+    if (rec.vessel.hold === null && rec.mode === 'rails') {
       rec.mode = 'integrated';
-      rec.tier = 'full';
       rec.orbit = null;
       rec.railsEvent = null;
     }
@@ -1735,7 +1944,7 @@ export class IslandImpl implements Island {
   }
 
   checksumOf(vesselId: string): IslandOpChecksum | null {
-    const rec = this.rec(vesselId);
+    const rec = this.member(vesselId) as Rec | null;
     return rec ? checksumOfVessel(rec.vessel) : null;
   }
 
@@ -1754,13 +1963,16 @@ export class IslandImpl implements Island {
       this.report.arrivals.push({ vesselId, fromVesselId: vesselId });
     },
     envOf: (rec: Rec): IslandEnv => this.envAt(rec, this.ut),
+    /** An operation changes the member: an Armed one is first brought to the tick and taken out of its tier. */
+    wake: (rec: Rec): void => this.wake(rec),
+    fresh: (rec: Rec): void => this.fresh(rec),
+    relist: (): void => this.relist(),
     /** A pose correction took the member off whatever conic it was on. */
     posed: (rec: Rec, moved: boolean): void => {
       rec.previous = null;
       // A member on a conic whose position or velocity was corrected is off that conic: it is integrated from here.
       if (moved && rec.vessel.hold === null && rec.orbit !== null) {
         rec.mode = 'integrated';
-        rec.tier = 'full';
         rec.orbit = null;
         rec.railsEvent = null;
         rec.coastTime = 0;
@@ -1781,9 +1993,10 @@ export class IslandImpl implements Island {
       // Else it does what the sender did: the new reference point is the anchor's centre of mass, so every
       // state moves by that anchor's own state (its offset from the old reference, or its BCI state), with the
       // same expression; the orbit is the stated one. Equal states give equal states, to the bit.
+      this.fresh(anchor);
       const com = comStateOf(anchor.vessel);
       const delta = { r: v3.neg(com.r), v: v3.neg(com.v) };
-      for (const rec of this.recs) {
+      for (const rec of this.active) {
         rec.vessel.r = v3.add(rec.vessel.r, delta.r);
         rec.vessel.v = v3.add(rec.vessel.v, delta.v);
         rec.previous = null;
@@ -1831,11 +2044,13 @@ export class IslandImpl implements Island {
 
   encode(options?: { names?: boolean }): Uint8Array {
     this.frameUp(this.carried);
+    for (const rec of this.armedTier.armed) this.fresh(rec);
     return encodeIsland(this, options?.names ?? true);
   }
 
   hash(): string {
     this.frameUp(this.carried);
+    for (const rec of this.armedTier.armed) this.fresh(rec);
     return islandHash(encodeIsland(this, false));
   }
 }
@@ -1909,7 +2124,7 @@ export function pairReach(claim: IslandDeps['rules']['claim'], a: { r: Vec3; v: 
   const distance = range - a.radius - b.radius;
   const closingSpeed = range > 0 ? -v3.dot(d, v3.sub(b.v, a.v)) / range : 0;
   const joinDistance = claim.joinDistanceBase + claim.joinClosingTime * Math.max(0, closingSpeed);
-  return { distance, closingSpeed, joinDistance, joins: distance < joinDistance, parted: distance > claim.islandPartFactor * joinDistance, tau: reachTime(distance - joinDistance, closingSpeed, REACH_ACCELERATION) };
+  return { distance, closingSpeed, joinDistance, joins: distance < joinDistance, parted: distance > claim.islandPartFactor * joinDistance, tau: reachTime(distance - joinDistance, closingSpeed, claim.reachAcceleration) };
 }
 
 /** Time to close `gap` metres at `closingSpeed` with the worst-case mutual acceleration (ARCHITECTURE 6.2), s. */
