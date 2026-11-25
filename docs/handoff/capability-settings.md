@@ -107,7 +107,7 @@ lock with no other browser on the GPU.
 | Line | Result | Evidence |
 |---|---|---|
 | Ultra: every reference image within its tolerance | MET at the reference level on `pad-noon` (Ultra vs no profile 0 pixels, Ultra after Low 0 pixels, three runs); the full gate: see section 9 | `tests/browser/bench/settings.spec.ts`; the lead's gate ran on the tree with this package's core changes from 20:32 UTC |
-| Ultra: every wave-2 perf line and the summed budget table within 3 % | NOT MET in one row of ten (provisional, rule 16: vitest jobs ran on the CPU slots): with the Ultra preset applied, 9 rows within 3 % of the recorded baseline (pad lift-off +2.1 %, ascent -0.7 %, LEO cockpit +1.4 %, lunar descent 0.0 %, reentry -6.7 %, splashdown -3.7 %, stony ground -2.6 %, among kiawe -0.5 %, thickets +0.1 %) and LEO +3.6 %, again +4.0 % in a second run, both times the core row's p99 (0.683 recorded, 0.776 / 0.762 now; its windows range 0.58-0.80). The quality code does not change the core's GPU work at Ultra (the same pipelines, no fade pass, no frame log); the baseline predates the flip to look 2 (1d91c88) and the scrim and meter work of the core since. The A/B that separates them (`BUDGET_LOOK=1` and no `BUDGET_QUALITY`) is in section 9. The wave-2 perf specs of the packages were not run by this package | `budget.perf.spec.ts` with `BUDGET_COMPARE=1 BUDGET_QUALITY=ultra` |
+| Ultra: every wave-2 perf line and the summed budget table within 3 % | NOT MET in one row of ten (provisional, rule 16: vitest jobs ran on the CPU slots): with the Ultra preset applied, 9 rows within 3 % of the recorded baseline (pad lift-off +2.1 %, ascent -0.7 %, LEO cockpit +1.4 %, lunar descent 0.0 %, reentry -6.7 %, splashdown -3.7 %, stony ground -2.6 %, among kiawe -0.5 %, thickets +0.1 %) and LEO +3.6 %, again +4.0 % in a second run, both times the core row's p99 (0.683 recorded, 0.776 / 0.762 now; its windows range 0.58-0.80). The quality code does not change the core's GPU work at Ultra (the same pipelines, no fade pass, no frame log); the baseline predates the flip to look 2 (1d91c88) and the scrim and meter work of the core since. The A/Bs that separate them are in section 11: the same row reads +0.5 % with no profile on look 1 and -5.2 % with no profile on look 2. The wave-2 perf specs of the packages were not run by this package | `budget.perf.spec.ts` with `BUDGET_COMPARE=1 BUDGET_QUALITY=ultra` |
 | Unit: fake navigator.gpu lacking each feature or limit gives the right reason; mobile and iPadOS give mobile; an Intel adapter with an empty description is not integrated | MET (3 features, 9 limits, 6 mobile fixtures, 15 class fixtures, the gate and acquireGpu agree) | `tests/unit/bench/gate.test.ts` |
 | Unit: solver on recorded 5090 timings gives Ultra at 1440p; x3 a valid profile under budget; the step-down loop terminates | MET (fixture: the four shots of the calibration run of 2026-11-24, `tests/unit/bench/fixtures/shots-5090.json`) | `tests/unit/bench/solver.test.ts` |
 | Browser: block pages for mobile (emulation), noWebGPU (navigator.gpu deleted), missingFeature (wrapped adapter); no main bundle request | MET (pictures looked at: `gate-mobile.png`, `gate-noWebGpu.png`, `gate-missingFeature.png`) | `tests/browser/gate/gate.spec.ts` |
@@ -221,9 +221,28 @@ goes to the server. The lead sets the field.
 - No contract file was edited. The window global `window.__fspGate` (src/gate/index.ts `GateHandoff`) is the
   gate's hand-over to the app; it is not in the contracts.
 
-## 11. Pending at the hand-off
+## 11. The LEO row, and what is pending at the hand-off
 
-- The LEO row's A/B: `BUDGET_COMPARE=1` without `BUDGET_QUALITY` (no profile) was queued behind the lead's
-  look-1 gate; with `BUDGET_LOOK=1` added it isolates the display curve. If both read +4 % the quality code
-  is out of the question; if only the Ultra run does, the profile's governor limits are the place to look.
-- The reference-image gate under look 2, after the lead's re-recording (section 9).
+The LEO row's +3.6 / +4.0 % (section 5) is not the quality code's, as far as the measurements can separate it:
+
+| Run (LEO row, 2560 x 1440, BUDGET_COMPARE=1) | sum | core p99 |
+|---|---|---|
+| recorded baseline (2026-11-12, look 1) | 3.04 | 0.683 |
+| Ultra preset, look 2 (twice) | 3.14 / 3.16 | 0.776 / 0.762 |
+| no profile, look 2 | 2.88 | 0.584 |
+| no profile, look 1 | 3.05 | 0.759 |
+| one page, unpaused (quality-ab.perf.spec.ts): no profile, no profile, Ultra, Ultra | 2.975 / 3.083 / 3.150 / 3.211 | 0.591 / 0.725 / 0.736 / 0.736 |
+
+The core's p99 lands between 0.58 and 0.78 ms from one run to the next, and between two rounds of the same
+page with nothing changed (0.591 -> 0.725); the step across the switch to Ultra in one page (0.725 -> 0.736)
+is inside that. The page drifted while it flew (the terrain under the orbit: 0.673 -> 0.778 over the four
+rounds), so the spec now pauses the simulation and judges the step across the switch against the spread of
+the rounds without.
+
+Pending:
+- That paused A/B (`node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/quality-ab.perf.spec.ts --project=perf`)
+  was queued behind the lead's look-2 recording when this hand-off was written; its result is in
+  `out/capability-settings/quality-ab.json`.
+- The reference-image gate under look 2, after the lead's re-recording (section 9), and the budget table
+  re-run on a quiet machine with `BUDGET_COMPARE=1 BUDGET_QUALITY=ultra` (the lead's to judge against the
+  baseline that predates look 2).
