@@ -1,10 +1,11 @@
 # island-core: hand-off
 
 Work package `island-core` (wave 4.1a, MIGRATION_V2): the island and the view builders; `World` shrinks in
-place to a thin single-clock host. State after the THIRD builder closed the short list that the fix round
-left (commits 5c9b853 ... the last of `git log --oneline -- src/sim tests/mission tests/unit/sim-island
-tests/unit/sim-world tools/sim`). Section 1 is the API to be signed; section 6 is the table for the lead's
-records agent; section 5 says what is not done.
+place to a thin single-clock host. State after the FOURTH builder closed the findings N1 to N9 of the second
+review (docs/qa/v2/island-core.review-2.md; section 0.2 here; commits e190bed ... the last of `git log
+--oneline -- src/sim tests/mission tests/unit/sim-island tests/unit/sim-world tools/sim`). Section 1 is the
+API to be signed, and 1.4 with 1.8 is what netcode-client builds on; section 6 is the table the lead's records
+agent worked from; section 5 says what is not done.
 
 ## 0. Where the work stands
 
@@ -19,12 +20,38 @@ records agent; section 5 says what is not done.
 | **The altitude read-out is a function of state** (the lead's decision on island-core-5); the seat reach from the rules | done; the attended flight moved as decided | 96f5a9d |
 | **No query of a step or of a read-out depends on the terrain cache** (the lead's second decision): the step's queries too, the conic events, the far set | done; the flight moved once more | the commit of this file |
 | The Albatross's lost departure burns: cause found (the air), request island-core-4 | not this package's fix | d904064 |
+| **The second review, N1 to N9**: one stamp for every operation, operations by vessel id, a late outcome refused, reads that change nothing, the debug mutators and the approach list about the star, the held ship said to be held, `linkedTo` in a grid | done; the flight did not move | e190bed, d66ecaf, and the commit of this file |
 
-Golden: **`d534fd6218d2189d`** (section 9), 596,915 steps. `npm run test:mission`: 35 of 39 in 92 s: every
-gate of the flight passes; red are the four comparisons with RECORDINGS of the flight before the lead's two
-decisions (the trajectory guard: attended samples, clamps, debris; the four QA scenarios after the lunar
-descent), which the records agent makes again once from this tree (request island-core-6, section 6).
-Suites: 444 of 444 (everything under src/sim and the package's test directories).
+Golden: **`d534fd6218d2189d`** (section 9), 596,915 steps, unchanged by the second review's round.
+`npm run test:mission`: **39 of 39** in 92 s (the records agent re-recorded the guard and the four QA scenarios
+from this flight: request island-core-6 is resolved).
+
+### 0.2 The second review's findings (docs/qa/v2/island-core.review-2.md)
+
+"Before" is the review's probe rebuilt on the tree as it stood (7a33550), "after" the test that stays.
+
+| # | Finding | State | The test, before and after |
+|---|---|---|---|
+| N1 | A replica that follows the stated rule for `rebase` is one tick of orbital motion off about the star | **fixed**: one stamp for every operation (1.4); `RebaseOp` carries the epoch tick of its orbit and is taken at that tick only; the first frame of a member set is no operation; an anchor that leaves inside a step moves the reference when the step is over | `replica.test.ts`, by the rule and nothing else, 1,000 steps with a burn end. Before: 250 of 250 control ticks differ, 248.209 m at 1 AU, 45.319 m at 30 AU. After: the server's hash at every control tick, every position about the star equal TO THE BIT, entered before the first step, after it, and in the middle of the burn; and a replica that did not rebase by itself takes the server's |
+| N2 | Operations matched by slot break when slots shift inside a step | **fixed**: `AppliedOp.vesselId`; `Island.applyReported` finds the member by id and knows its own copy by stamp, vessel and content; a predicting island journals its own splits without `recordOps` | 40 seeded entries, 20 capsules and 20 stacks of 42 parts. Before: 39 of 40 (seed 16, a stack, step 195: `vessel "alpha~descent-stage" has no part 2`). After: 40 of 40 with NO `recordOps` on the replica, and the run counts the case (a whole member destroyed before another member's own split in one step) |
+| N3 | A late `outcome` is accepted | **fixed**: a member blob of another tick than the island's is refused (`IslandOpError` 'tick', `info.tick` the tick to roll back to), and so is any reported operation at a tick that is not its stamp | The review's hold-back of 365 ticks across two splits. Before: accepted, 3 parts become 10, the member moves 15,643.6 m. After: refused by stamp and by the blob's own tick, nothing changed; on the replica rolled back to that tick it holds, checksum equal |
+| N4 | Two inputs that both arrive at their tick are applied in arrival order | **the sentences corrected, not the order** (1.3, 1.6): an input that arrives at its tick is applied AT ONCE because its receipt (a command's result, its events, its operations) is the answer to the call, and `World` and every seat use it so; applying it later, at the step, would change that contract and what a pilot reads after a command inside one control tick. The journal holds the order of the calls | `inputs.test.ts`: queued ahead in either order equal; both at the tick in the two orders differ (lights on or off), as stated |
+| N5 | `encode()` or `hash()` between two adds changed the island in the star's sphere | **fixed**: neither makes the frame. Before its first advance an island about the star is body-centred with no reference orbit; that is its state and what its bytes say (1.6) | `reads.test.ts`. Before: `a2ba26bd560a5492` against `7a107ae6fa887f78` at 1 AU. After: the three adds with either read or both at every subset of the three positions equal the three adds alone, at 1 AU and 30 AU, at once and after 600 steps; an island RESTORED from a checkpoint taken after any of the adds goes on as the one it was taken of; and 20 seeded sequences of 70 mutating calls (adds, removes, inputs, pose operations, steps, rails advances) with eleven kinds of read between any two of them: the same final bytes |
+| N6 | `debug.setVesselState` read members' offsets as Sun-centred state | **fixed**, `setUt` too: every member leaves through `Island.remove` (state about the body), the anchor last; a state that is not finite is refused; the plan predicts nothing from one; the approach search has a bounded horizon (200,000 samples at most) | `starSession.test.ts`: at 1 AU the pilot's craft is where it was to a millimetre after both mutators (it was at 5,188 AU), and a target on the moved vessel reads finite numbers |
+| N7 | One closest approach listed twice, the next one missing | **fixed** in the list (`distinctApproaches` of `src/sim/view/planning.ts`; the search itself is solar-system-sim's): entries closer than one sampling step of the search are one minimum, twice the number shown is asked for | `starSession.test.ts`, two geometries. Before: +0.000 d, +182.408 d, +182.408 d (0.26 s apart). After: +0.000 d 4,997 m, +182.408 d 62,388,729 m, +365.346 d 115,006,906 m, the minima of an independent propagation to the metre. The Earth-Moon mission selects no vessel target (the search is not called): its record is unchanged in every field (section 3) |
+| N8 | The held ship | **(a)** decision 24 says what the code does; **(b)** a held ship is `presence: 'projectedEcho'` with `timeOffset` the ticks it has been held, its age stands, a target on it reads the range rate of a point that stands and no closest approaches; **(c)** the refusal of the pilot's rails warp names the vessel and why, in the text and in `TimeView.limitedBy.vesselIds`; **(d)** `heldShip.test.ts`, two host-level tests. And a fault the tests found: a ship that entered the pilot's island at its entry could be put back on its conic and ride it to the ground (decision 24) | Before (the scene of the test): the second ship rides its conic through the air on rails to 25 km, the pilot's warp limit never names it; held about another body it is `solid`, flying at 7.8 km/s. After: section 2, decision 24 |
+| N9 | `linkedTo` is quadratic | **fixed**: above 48 members the pairs are found in a grid (section 7) | `linked.test.ts`: 96 seeded queries on islands of 150 to 400 members equal the closure of the rule over every pair; 1,000 chained members in 1.9 ms (it was 17.5 ms with the host's reads) |
+| N10 | Between control ticks hashes may differ | **stated** in 1.4 and 1.8 | |
+
+**For universe-directory: what changed in section 1 under you.** Nothing you call changed its signature.
+New: `Island.applyReported(op)`, `Island.integrationCause(id)`, `AddOptions.entering`, `AppliedOp.vesselId`,
+`RebaseOp` (a `rebase` body with `tick`), `IslandErrorInfo.problem` 'tick' with `info.tick`, the exports
+`sameOperation`, `wireBodyOf`, `opOfWire`. CHANGED IN MEANING: `AppliedOp.tick` (the stamp, 1.4: the
+operations of a step are stamped with the tick the step ENDED at, where the splits, destroys and outcomes
+had the tick it began at); the first frame of an island about the star is no longer reported as a `rebase`;
+`encode()` and `hash()` no longer make that frame (an island about the star that has not advanced yet has
+`reference === null` and body-centred member states); `FarSet.stampAges` leaves a waiting ship's age at the
+tick it waits at; `FarSet.nextRun()` beside `nextRunTick()`.
 
 ### 0.1 The review's findings
 
@@ -75,7 +102,7 @@ readonly anchorId: string | null            // lowest attended id, else lowest i
 readonly rate: number
 readonly mergeTick: number | null
 readonly counters: Readonly<IslandCounters> // steps, railsAdvances, freeSteps, probeSubsteps, pairSubsteps, armedTests, armedSweeps
-recordOps: boolean                          // journal split, destroy and outcome operations of the steps (not state)
+recordOps: boolean                          // journal split, destroy and outcome operations of the steps (not state); a predicting island journals its own splits whatever this says
 
 member(vesselId: string): IslandMember | null               // an Armed member's vessel is brought to the tick first
 add(vessel: Vessel, options?: AddOptions): IslandMember     // vessel given in BCI of bodyId at the tick
@@ -87,14 +114,16 @@ step(): AdvanceReport                       // one tick; throws at a pending mer
 advanceTo(tick: number): AdvanceReport      // rails advance; lands on the earliest of: tick, an island event, a queued input, the merge
                                             // tick, and with Armed members: the first test tick a member is inside a margin, the island's hand-over
 mustIntegrate(): boolean                    // also true while a queued input is due
+integrationCause(vesselId: string): IntegrationCause | null // why that member must be integrated: 'staging' | 'engine' | 'thrusters' | 'contact' | 'chute' | 'atmosphere' | 'terrain' | 'margin' | 'entry'
 nextEvent(): IslandEvent | null             // 'atmosphere' | 'impact' of a member on a conic, 'wake' (an Armed member at the terrain gate), 'input'
 
 applyInput(input: IslandInput): InputReceipt
-applyOp(op: IslandOp): IslandOpChecksum | null              // throws IslandOpError
+applyOp(op: IslandOp): IslandOpChecksum | null              // executes at the island's tick, the member by the body's slot; throws IslandOpError
+applyReported(op: AppliedOp): IslandOpChecksum | null       // a REPLICA's way in (1.4): at the stamp's tick only, the member by op.vesselId, its own copy skipped
 checksumOf(vesselId: string): IslandOpChecksum | null
 
-encode(options?: { names?: boolean }): Uint8Array
-hash(): string
+encode(options?: { names?: boolean }): Uint8Array           // the island as it stands; a read (1.6)
+hash(): string                                              // a read
 
 tierOf(vesselId: string): MemberTier | null
 stateOf(vesselId: string): { r: Vec3; v: Vec3 } | null      // VES origin in BCI, whatever the frame
@@ -119,6 +148,9 @@ setCapture(constraint: CaptureConstraint | PairRef, on: boolean): void
 `terrainRegime`, `previous`, `trackHold`, `admittedFromHead`, `reservation`. `Reach { distance,
 closingSpeed, joinDistance, joins, parted, tau, vesselId }`. `AdvanceReport { events, ops: AppliedOp[],
 commands, departures, arrivals, replan, incompleteTerrain, frameChange }`. `PairHook { regime; solve }`.
+`AddOptions { bornTick?, pilot?, attended?, conic?, revision?, admittedFromHead?, entering? }`: `entering`
+for a vessel put in at the point where its conic meets the air (a ship that waited there: `FarSet.runsInto`):
+it is integrated from there, as a member that leaves its conic at that event is.
 
 **An Armed member's vessel is read through the island.** Its own `r`, `v`, `age` and `sun` are evaluated
 when asked for (`member`, `members`, `stateOf`, `reach`, `linkedTo`, `encode`, `hash`, an operation on
@@ -130,54 +162,110 @@ it); a `Vessel` reference kept from an earlier tick is stale. Reading changes no
 `helm`, `add`, `remove`, `reservation`, `destruct`, `timer` (socketLost, socketBack, latchEnd,
 deadManRotation, deadManThrottle, graceEnd), `rate`, `mergeAt`.
 
-- **When.** An input stamped for a later tick is queued and applied AT that tick; a rails advance lands
-  there. One stamped for the island's tick or earlier is applied at once, together with whatever is queued
-  for that tick, in the canonical order (tick, account id, sequence).
+- **When.** An input stamped for a later tick is QUEUED and applied AT that tick (a rails advance lands
+  there): the queued inputs of one tick in the canonical order (tick, account id, sequence), whichever
+  arrived first. One stamped for the island's tick or earlier is applied in the call itself, and its receipt
+  (a command's result, its events and operations) is the answer: together with whatever is still queued for
+  that tick, all of them in the canonical order; and when nothing is queued for it, at once. TWO INPUTS THAT BOTH
+  ARRIVE WHEN THE ISLAND ALREADY STANDS AT THEIR TICK ARE THEREFORE APPLIED IN THE ORDER OF THE TWO CALLS,
+  whatever their accounts and sequence numbers are. That order is a sequence of calls, which a journal holds
+  (1.6). A host that wants the canonical order for inputs of one tick gives them before the island reaches it.
 - **Seats and the helm.** Several accounts may hold a seat in one vessel; only the helm's seat steers.
   `controls`, `reference` and `command` of any other account are refused ('Not at the helm'), and of
   anybody on a vessel without command authority ('No command authority'). A seat or a helm taken on an
   Armed member takes it out of the tier at once.
 
-### 1.4 Operations (`IslandOp`; the wire carries all eight since protocol 3)
-
-Vessels by SLOT at the operation's tick, parts by index in `Vessel.parts`.
+### 1.4 Operations (`IslandOp`, reported as `AppliedOp`; the wire carries eight bodies since protocol 3, and request island-core-7 asks it for the vessel id and the epoch of a rebase)
 
 ```ts
 { op: 'split';   slot: number; cutJoints: number[]; newVesselIds: string[] }
 { op: 'destroy'; slot: number; parts: number[]; cause: 'impact' | 'overheat' | 'overstress' | 'explosion' | 'collision' }
 { op: 'add';     vesselId: string; vessel: WireBlob }
 { op: 'remove';  slot: number; reason: 'left' | 'destroyed' | 'removed' }
-{ op: 'rebase';  anchor: number; bodyId: string; r: Vec3; v: Vec3 }
+{ op: 'rebase';  anchor: number; bodyId: string; r: Vec3; v: Vec3; tick: number }   // RebaseOp: the orbit through r, v AT `tick`
 { op: 'replace'; slot: number; vessel: WireBlob }
 { op: 'outcome'; slot: number; outcomes: ThresholdOutcome[]; member: Uint8Array }
 { op: 'pose';    slot: number; r: Vec3; v: Vec3; q: Quat; w: Vec3 }
 type ThresholdOutcome = 'partDestroyed' | 'jointBroken' | 'crewLost' | 'chuteFailed' | 'touchdown' | 'splash' | 'splashed' | 'asleep' | 'awake'
+
+interface AppliedOp { tick: number; vesselId: string; body: IslandOp; checksum: IslandOpChecksum | null }
 ```
 
+**THE STAMP AND THE RULE (read this paragraph; everything else in 1.4 follows from it).** `AppliedOp.tick`
+is the tick the server's island STOOD AT WHEN THE OPERATION WAS COMPLETE: the state the operation leaves is a
+state of that tick. So the operations of `step()` from T to T + 1 (its splits and destroys, the rebase and the
+floor of its upkeep, its outcomes) are stamped **T + 1**; the operations of a rails advance are stamped with
+its landing tick; the operations of an input, or of an `applyOp`, executed while the island stood at T (before
+the step from T: an input that arrived at T, or a queued one applied at the head of that step) are stamped
+**T**. One report may therefore hold both stamps, the T ones first. **A replica applies the operations
+stamped k, in the order they were reported, WHEN ITS OWN ISLAND STANDS AT k: after its own `step()` from
+k - 1 has returned, and before it applies any input of tick k or steps from k.** It gives each to
+`replica.applyReported(op)`, which (a) throws `IslandOpError` 'tick' with `info.tick = op.tick` and changes
+nothing when the replica stands at any other tick, (b) finds the member by `op.vesselId` and NEVER by the
+body's slot, (c) does not execute an operation the replica made itself (below), and otherwise does what
+`applyOp(op.body)` does. A client that has predicted past k rolls back to its state at k (the bytes it kept:
+`decodeIsland(encode())`), applies the operations stamped k, and replays. `tests/unit/sim-island/helpers.ts`
+has the rule as code (`applyStamped`, `stepBoth`); every replica test goes through it.
+
+- **By vessel, not by slot.** A body's `slot` (and a rebase's `anchor`) is the slot the vessel had on the
+  SERVER at the moment the server executed the operation. Inside a step slots shift (a destroy removes a
+  member, a split adds one) and the replica's own step has already made the separations that run on a timer,
+  so the same operation has another slot on the two islands and a slot of the server's can name another
+  vessel on the replica. `AppliedOp.vesselId` is the vessel by the id it had BEFORE the operation (the member
+  at the slot; the anchor of a rebase; the vessel added). A slot is good for `applyOp` on the island that
+  made it and for nothing else.
+- **Its own copy.** A predicting island makes by itself what is no threshold outcome: the separations of a
+  stage sequence that run on a timer, the rebases of its own rule, the hand-over. It journals them in its own
+  reports WITHOUT `recordOps` being set, and `applyReported` knows the server's copy of one by the same stamp,
+  the same vessel id and the same content (the joints cut and the ids made; the parts and the cause; the orbit
+  and its epoch) and returns the replica's own checksum without executing it again. An island restored from
+  its bytes does not remember its last step: there a `split` is known for made when every vessel it states it
+  makes is a member already, and a `rebase` when the island holds that very orbit. A split that makes no
+  vessel (a joint cut inside a ring of docked craft: contact-docking's) is known only by memory.
+- **`rebase`** is the reference orbit through `r`, `v` (BCI of `bodyId`) AT THE TICK `tick`, which equals
+  the stamp. An island that holds that very orbit (it rebased by the same rule: the normal case) has nothing
+  to do, at whatever tick it stands. Any other island takes it at that tick and at no other ('tick'): every
+  member's state moves by the anchor's own, as the sender's did, so equal states give equal states to the
+  bit. THE FIRST FRAME of a member set about the star is NO operation: every holder of the island's bytes
+  makes it at its first step or rails advance, from the same states (1.6). The rebases that are reported:
+  the anchor's offset past `claim.referenceOffsetMax`, the end of its burn, a hand-over into the star's
+  sphere, an anchor that left (inside a step: when the step is over).
 - **`outcome`: at most ONE per member per control tick** (invariant 11). With `recordOps` the
   authoritative island journals `destroy` and `split` in the step they happen, and with the step that ENDS
-  a control tick (`tick % 4 = 0`) one `outcome` for every member that had a threshold outcome since the
+  on a control tick (`tick % 4 = 0`) one `outcome` for every member that had a threshold outcome since the
   last control tick and still exists, and one (with `outcomes: []`) for every vessel such a step brought
   into being, in slot order. `outcomes` lists each kind once, in the order of `ThresholdOutcome`: the
   outcomes of up to four steps are folded into it. `member` is the member in the island codec's own form
-  as it is AFTER that step. None is written for a member that was destroyed or removed, nor for one a
-  `replace` was applied to in that control tick. The operations carry the tick the step began at. A replica
-  in predict mode holds at its limits between and applies the operations of a step after its own step of
-  that tick, in order (skipping one its own step also reported): it has the server's `hash()` at every
-  control tick (tested).
+  as it is AFTER that step: a state of the stamp's tick. None is written for a member that was destroyed or
+  removed, nor for one a `replace` was applied to in that control tick.
+- **A LATE `outcome` IS REFUSED.** The member blob holds the vessel's age and its tick of birth, so it says
+  which tick it is a state of; `applyOp` and `applyReported` refuse it on an island that stands at any other
+  tick (`IslandOpError`, `info.problem` 'tick', `info.tick` the blob's tick) and change nothing. Before, a
+  late one was laid over the later state: parts that had left came back, the member jumped back kilometres,
+  and the checksum agreed. A predicting client is ALWAYS ahead of the server, so every outcome reaches it
+  late: it keeps the bytes of its island at the ticks the server has not confirmed (control ticks suffice
+  for outcomes; every tick for splits and destroys), rolls back to the stamp, applies, replays.
+- **Between control ticks the replica is NOT the server.** After a threshold split or destroy the pieces
+  exist on the replica from the stamp's tick, but they were born a step later than the server's and are put
+  right by their `outcome` at the next control tick: for at most three ticks hashes differ (the review counted
+  411 of 26,325 in-between ticks) and a piece is up to 135 m off. Compare hashes at control ticks only.
 - **What a server should send of a long break-up.** `split` and `destroy` are small and must all go, in
-  order (they change slots and ids). An `outcome` is the whole member (2,233 B for a capsule, 7,733 B for a
-  42-part stack on the wire) and replaces the state: only the LATEST of a member matters. A sender that
-  is short of budget drops the older ones of that member (or all of them while the member keeps breaking,
-  30 a second at most) and sends one `replace`, or the last `outcome`, when it has come to rest; a replica
-  that got the structural operations holds the pieces at their limits meanwhile.
+  order (they change the member set and the ids). An `outcome` is the whole member (2,233 B for a capsule,
+  7,733 B for a 42-part stack on the wire) and replaces the state: only the LATEST of a member matters. A
+  sender that is short of budget drops the older ones of that member (or all of them while the member keeps
+  breaking, 30 a second at most) and sends one `replace`, or the last `outcome`, when it has come to rest; a
+  replica that got the structural operations holds the pieces at their limits meanwhile. (An `outcome` that
+  is sent goes at its stamp like every operation; a `replace` carries no tick of its own and is taken at the
+  stamp of its message.)
 - **`pose`**: position and velocity of the member's VES origin in the island's frame, attitude and body
   rates, float64; refused beyond 100 m, 10 m/s, 0.2 rad, 1 rad/s of the member's state (`IslandOpError`
   'bound': send the vessel). **The wire quantises attitude and rates on the delta's grids (position and
   velocity exact): the SENDER applies `canonicalPoseOp(op)` (the wire package's) to its own island, never
   the unquantised pose, so both sides match to the bit.** A pose on an Armed member takes it out of the tier.
+- **The checksum** of an operation the island executes through `applyOp` is taken right after it. For the
+  splits and destroys of a STEP it is taken when that vessel's step is over, after every operation of the
+  step on it: compare it after the last operation of that stamp on that vessel.
 - An operation applied on a control tick has the island derive its margins, pairs and watch flags again.
-  `rebase` on a replica that rebased by the same rule at that tick moves nothing.
 
 ### 1.5 Invariants
 
@@ -192,8 +280,11 @@ type ThresholdOutcome = 'partDestroyed' | 'jointBroken' | 'crewLost' | 'chuteFai
 6. **`Vessel.age` = (tick - bornTick) / 120**; `controllable` is command authority: it changes only with
    the parts or the crew (never with a burn, a SAS mode, a seat or a tier).
 7. **Never past a pending merge tick, never past a queued input.**
-8. **The reference orbit** is made for the member set and replaced as a `rebase` operation (anchor change,
-   hand-over into the star's sphere, `claim.referenceOffsetMax`, the anchor's burn end).
+8. **The reference orbit** is made for the member set at the island's first step or rails advance about the
+   star (no operation: 1.4, 1.6) and replaced as a `rebase` operation (anchor change, hand-over into the
+   star's sphere, `claim.referenceOffsetMax`, the anchor's burn end). Its epoch is the tick the island stands
+   at when it is made, every member's state being a state of that tick (an anchor that leaves inside a step
+   moves it when the step is over); the operation carries that tick and is stamped with it.
 9. **What depends on the SEQUENCE of `step` and `advanceTo` calls, and nothing else does** (so a journal
    records the landing tick of every rails advance; `sequence.test.ts`): the `railsWarp` flag (true from a
    rails advance until the next step); and of a member that is NOT Armed its sun sample (taken at a
@@ -244,10 +335,19 @@ Given the same `IslandDeps` content (definitions by `defsHash`, the rules, the b
 terrain data level under every contact step), the same starting bytes and THE SAME SEQUENCE OF CALLS
 (`applyInput`, `applyOp`, `add`, `remove`, `settle`, each `step` and each `advanceTo` with the tick it
 landed on: journal content, invariant 9), two islands have the same `hash()` at every tick. Within that:
-the order in which inputs of one tick arrive does not matter, nor the order of adds before the first
-advance, nor whether the island was restored from its codec at any tick, nor who read which member when.
+the order in which inputs arrive that are QUEUED for a later tick does not matter (two that both arrive
+when the island already stands at their tick are two calls, applied in the order given: 1.3), nor the order
+of adds before the first advance, nor whether the island was restored from its codec at any tick, nor who
+read what when. **A READ CHANGES NOTHING**: `encode`, `hash`, `member`, `members`, `stateOf`, `reach`,
+`linkedTo`, `checksumOf`, `tierOf`, `nextEvent`, `mustIntegrate`, `integrationCause`, `environmentOf` may be
+called any number of times between any two of the calls above without changing a later hash
+(`reads.test.ts`). In particular a checkpoint is no input: about the star an island that has not advanced
+yet is body-centred with NO reference orbit, `encode()` writes it so, and the island restored from those
+bytes makes the same frame at its own first advance, from the same states, as the island it was taken of
+(a checkpoint in the middle of a merge, with more adds after it, included).
 NOT covered by the hash: names, `counters`, `recordOps`, `IslandMember.previous`, terrain requests and
-hints, the Armed tier's schedule (derived), outcomes not yet written (a restored island's replicas are
+hints, the Armed tier's schedule (derived), the island's memory of its own operations of its last step
+(`applyReported` falls back on the state: 1.4), outcomes not yet written (a restored island's replicas are
 sent the island). The same flight on other terrain data levels is another flight.
 
 ### 1.7 `mode: 'predict'` may and may not
@@ -261,19 +361,35 @@ vessel to sleep. It receives each as an operation. 1,000 seeded runs: no thresho
 
 | Wire | Island |
 |---|---|
-| `IslandEnterMessage.state`, `.members`, `.tick` | `island.encode()` (inflate before `decodeIsland`), member ids in slot order, `island.tick` |
-| `IslandOpMessage.body`, `.checksum`, `.tick` | `AppliedOp` of `AdvanceReport.ops` / `InputReceipt.report.ops` with `recordOps` set; `outcome` at most once per member per control tick; `pose` in its canonical form |
+| `IslandEnterMessage.state`, `.members`, `.tick` | `island.encode()` (inflate before `decodeIsland`), member ids in slot order, `island.tick`. About the star, bytes taken before the island's first advance hold no reference orbit: the replica makes it at its own first advance (no operation follows) |
+| `IslandOpMessage.tick`, `.body`, `.checksum` | `AppliedOp.tick` (THE STAMP, 1.4), `wireBodyOf(op)`, `op.checksum`, of `AdvanceReport.ops` / `InputReceipt.report.ops` with `recordOps` set on the server; `outcome` at most once per member per control tick; `pose` in its canonical form. Back: `{ tick, vesselId, body: opOfWire(body, tick), checksum }` to `applyReported` |
+| NOT ON THE WIRE YET (request island-core-7) | `AppliedOp.vesselId`, and the `tick` of a `rebase` body |
 | `IslandKeyMessage` / `IslandDeltaMessage` (pose by slot) | `stateOf(id)` and the member vessel's `q`, `w` (through `member(id)`: an Armed member is evaluated) |
 | `InputSample` | `applyInput({ kind: 'controls', tick: applyTick, ... })`; `InputReceipt.appliedTick` is `InputAck` |
 | `WireCommand` of the seat | `applyInput({ kind: 'command', ... })`; `CommandOutcome` |
 | the SAS velocity reference | `applyInput({ kind: 'reference', ... })` |
 
+**The adapters to today's wire contract** (`src/sim/island`, both exported; the island's own types compile
+against `src/core/contracts/net.ts` as it is): `wireBodyOf(op: AppliedOp): IslandOpBody` is the body today's
+encoder takes (a rebase without its epoch); `opOfWire(body: IslandOpBody, stamp: number): IslandOp | null`
+gives the island's operation back, the epoch of a rebase from the message's tick (the two are one number by
+the stamp rule), null for `merge`, `capture` and `release` (contact-docking's). THERE IS NO ADAPTER FOR THE
+VESSEL ID, on purpose: a receiver that turned the body's slot into an id on its own member list would repeat
+N2. Until the wire carries `vesselId` a client cannot take the operations of a step in which the member set
+changes; the tests hand `AppliedOp` over in process.
+
 **Open for netcode-client, plainly.** (1) A replica's and the server's `hash()` agree at CONTROL ticks
 (`tick % 4 = 0`), not at every tick: a member has one `outcome` per control tick and the replica holds at
-its limits for up to three steps before it. (2) `canonicalPoseOp` is a STATED duty of the sender with no
-enforcement in code: it lives in `src/net/codec/messages.ts`, which `src/sim` may not import, so the island
-applies the pose it is given; a sender that hands its own island the unquantised pose is not caught here.
-Its test belongs with the sender.
+its limits for up to three steps before it; after a threshold split the pieces differ for up to three ticks
+(1.4). A predicting client compares at control ticks, and rolls back and replays. (2) EVERY operation
+reaches a predicting client after its stamp: `applyReported` refuses it then ('tick', with the tick), and the
+client's part is the rollback (the bytes of its island at the ticks not yet confirmed), not a way round the
+refusal. (3) `canonicalPoseOp` is a STATED duty of the sender with no enforcement in code: it lives in
+`src/net/codec/messages.ts`, which `src/sim` may not import, so the island applies the pose it is given; a
+sender that hands its own island the unquantised pose is not caught here. Its test belongs with the sender.
+(4) A stage command of a pilot makes its separations in the command itself, with no operation: a client
+that does not apply that pilot's command (another pilot's island member) learns of them only through that
+command being forwarded, or a `replace`; the timed separations that follow are operations.
 
 Island codec: `FSPI`, u16 version (1, unchanged by this round), defsHash, island id, the body as one block
 (tick, body, rate, merge tick, rails-warp flag, reference orbit, members with their mode, anchor, nascent
@@ -289,14 +405,37 @@ pairs, U5 pairs, capture slots, seats sorted by account, queued inputs in the ca
 23. **Rails warp is not refused for debris in the air nearby**: shown by `far.test.ts` (a stage falling
     from 90 km: after a 60 s advance it is where 7,200 steps put it, to the bit, and has the same fate).
 24. **The Reduced tier flies no ship.** `FarOptions.reduceUnhosted` is gone. A commandable vessel on rails
-    is exact in vacuum; where its conic meets the air it WAITS at its entry state. About the body of its
-    host's island it enters the island at that tick and flies on at full fidelity, unattended. About
-    ANOTHER body (`World` has one island) it is HELD: it stands at the top of the air, at the state of its
-    entry tick, shown there (`viewOfFar` mode 'integrated'), and flies on from that state when an island
-    about that body takes it. **What a Practice player sees until session-switch**: a second ship left on
-    a conic that enters an atmosphere about another body than the one they are flying about stops at
-    140 km (the body's `simTop`), does not move, burn or land, and resumes its entry from there, at the
-    time of the switch, when they take it with the cycling keys or lose their own. A ship on a surface
+    is exact in vacuum; where its conic meets the air it WAITS at its entry state. WHAT THE CODE DOES WITH IT
+    (corrected after the second review, N8; `World` has ONE island, and no mechanism is added to it):
+    - **About the body of the pilot's island** it enters that island at its entry tick and flies on at full
+      fidelity, unattended, however far from the pilot it is (the review's was 13,182 km away). It is
+      integrated from its entry (`AddOptions.entering`; it could be put back on its conic by the next rails
+      advance and ride it to the ground: found by the host-level test and fixed), and formation does not take
+      it back while its centre of mass is in the air. While it must be integrated the pilot's rails warp is
+      refused (about 16 minutes in the review's run), and the refusal NAMES it: `warp.limitedBy` reads
+      `Cannot warp on rails: <its name> is in an atmosphere` (or what else holds it: a stage sequence, an
+      engine, thrusters, contact, a parachute, the ground near, another vessel near), and
+      `time.limitedBy.vesselIds` holds its id; when a rails advance cannot pass the tick of an entry, the
+      reason of the step down is `<its name> is entering an atmosphere`. Nobody commands it: what the air does
+      to it is its fate, and the loss of its crew fails the pilot's mission as any command part's does.
+    - **About ANOTHER body** it is HELD: it stands at the top of the air (140 km: the body's `simTop`), at the
+      state of its entry tick, and does not move about its body, burn or land. The snapshot says so with the
+      contract's words for a vessel that is behind the viewer's clock: `presence: 'projectedEcho'` and
+      `timeOffset` = the tick it was held at less the clock's (negative, growing); its `age` stands; its `v`
+      is the velocity it will fly on with, not a motion. A TARGET on it carries the same `presence` and
+      `timeOffset`, its range rate and relative velocity are those to a point that stands about that body
+      (no part of the 7.8 km/s), and it has no closest approaches. (The contract has no state named "held":
+      `timeOffset` is exact, and 'projectedEcho', a vessel that is behind, is the nearest of the three; a
+      projected echo is otherwise drawn where it would be if it coasted, and this one is drawn where it
+      stands.) THE CYCLING KEYS DO NOT REACH IT: they take a commanded vessel about the pilot's own body
+      within the seat reach, so a ship held about another body cannot be taken with them. It flies on, from
+      the state it was held at and at the time of that moment, when the pilot's island is about its body
+      again (the pilot flies there, or the pilot's own ship is lost and this one takes over), entering the
+      island as in the first case.
+    **What a Practice player sees until session-switch**: a second ship left on a conic that enters an
+    atmosphere about another body than the one they are flying about stops at the top of the air, is shown
+    as behind their clock, and resumes its entry when they are about that body again; about their own body
+    it flies its entry by itself and holds their rails warp while it does, by name. A ship on a surface
     rides its body; a ship in vacuum coasts exactly. session-switch's note must name the held ship.
 25. A threshold outcome's operation carries the member, not a field per outcome (unchanged).
 26, 27. The view's vessel state is the state about the body; a reference orbit is made lazily (unchanged).
@@ -315,10 +454,18 @@ pairs, U5 pairs, capture slots, seats sorted by account, queued inputs in the ca
 
 ## 3. How to run and verify
 
-- `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`: 35 of 39 at `d534fd6218d2189d`, 596,915
-  steps, 92 s (red: the four comparisons with recordings, request island-core-6).
+- `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`: 39 of 39 at `d534fd6218d2189d`, 596,915
+  steps, 92 s.
 - `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/sim src/pilot tests/unit/sim-island
-  tests/unit/sim-world tests/unit/sim-vessel`: 444 of 444, 50 s.
+  tests/unit/sim-world tests/unit/sim-vessel tools/dev/boundaries.test.ts`: 557 of 557 in 62 files, 54 s.
+- The second review's tests alone: `npx vitest run tests/unit/sim-island/replica.test.ts
+  tests/unit/sim-island/reads.test.ts tests/unit/sim-island/linked.test.ts tests/unit/sim-island/inputs.test.ts
+  tests/unit/sim-world/starSession.test.ts tests/unit/sim-world/heldShip.test.ts` (N1 to N3; N5; N9; N4; N6
+  and N7; N8), 20 s.
+- The mission's record against the record before the second review's round, EXACT (N7: the map read-outs of
+  the Earth-Moon flight did not change): `node tools/dev/heavy.mjs --class=cpu -- npx tsx
+  tools/dev/record-mission-baseline.ts --out <file>`, then `npx tsx tools/dev/record-mission-baseline.ts
+  --exact <file> --reference tests/mission/rebaseline/2026-11-30-stable-after.json`.
 - The proofs of the golden: `npx tsx tools/sim/vesselRecord.ts --compare <before> <after>` (every vessel at
   the guard's 400 control ticks), `npx tsx tools/dev/record-mission-baseline.ts --exact
   tests/mission/rebaseline/2026-11-30-final.json --reference tests/mission/rebaseline/2026-11-25-reduced-after.json`,
@@ -403,8 +550,12 @@ No step: the hand-over is quieter than the ground the pilot flies over below it.
    settle limits, the watch fractions and `REDUCED_DT` are still named constants (island-core-2 lists
    them; the test interval, the coast time, the reach acceleration and the reference offset are read from
    the rules now).
-5. A `World`-level test of the held ship (decision 24) does not exist: the far set's and the view's are
-   in `far.test.ts`.
+5. The held ship of decision 24 has its host-level tests now (`tests/unit/sim-world/heldShip.test.ts`).
+   What is NOT changed, by the lead's decision (no new mechanism in `World`, which goes with session-switch):
+   a ship held about another body stays held until the pilot's island is about that body or the pilot's
+   ship is lost; once it flies, nobody commands it; and its crew loss fails the pilot's mission as any
+   command part of the roster does. The shared universe gives every unattended commandable ship its own
+   island (universe-directory).
 
 ## 6. The trajectory guard: the FINAL table for the records agent
 
@@ -448,6 +599,14 @@ the sample ticks; `tests/mission/rebaseline/2026-11-30-stable-after.json` the mi
 - **`World`'s own formation still reads every member at every control tick** (`linkedTo`, `reach`: one
   Kepler evaluation per Armed member, 0.25 us): the host's rule about its one pilot, which the directory's
   neighbour lists replace (7.3). A host that does not enumerate pays nothing.
+- **`linkedTo` is linear in members that move together, not in all cases.** Up to 48 members every pair is
+  tried. Above, each member has a REACH (its radius + part factor x (join base / 2 + closing time x its speed
+  relative to the member asked about)); a linked pair is no farther apart than its two reaches, so members
+  are put in a grid of cells twice the reach wide and only neighbours are tried: 1,000 members in a train
+  400 m apart (455 m/s between its ends) in 1.9 ms where every pair took 17.5 ms. A member whose reach is
+  more than 8 times the smallest (it moves at more than about 1.7 km/s relative to the member asked about)
+  is tried against EVERY member: an island with many such crossers is quadratic in them. The answer is the
+  rule's in every case (`linked.test.ts` against the closure over every pair).
 - A rails advance looks ahead with the attitudes of its start: where an attended member turns or tracks
   during the advance, the tick of a wake-up may differ from stepping by the origin's offset from the centre
   of mass (metres on a margin of 200 m), never by a pass through a margin.
@@ -471,7 +630,9 @@ the sample ticks; `tests/mission/rebaseline/2026-11-30-stable-after.json` the mi
 - `island-core-3` (terrain): resolved by solar-system-sim (`stableHeightAt`); taken for recorded read-outs.
 - **`island-core-4`** (open, solar-system-sim's transfer pilot): the Albatross's departure burn (5.2).
 - `island-core-5`: decided by the lead and built (invariant 12; `rules.claim.seatReach`).
-- **`island-core-6`** (open, the lead's records agent): the whole trajectory guard and four QA scenarios, once, from this tree.
+- `island-core-6`: resolved by the lead's records agent (the whole guard and four QA scenarios re-recorded; the mission 39 of 39).
+- **`island-core-7`** (open; the lead's contract and wire-protocol's encoder; blocking for netcode-client): the wire's
+  `islandOp` carries the vessel id of every operation and the epoch tick of a `rebase` (1.8).
 
 ## 9. The golden's history through this package
 
@@ -508,10 +669,14 @@ the island with it and keeps it for the rest of the flight. Unchanged through 77
   `nextRunTick`): give it an island about its body at that tick; set `protect` for every vessel a session
   targets, has selected, is docked to or owns a seat or session on. Above `rules.docking.islandVesselBudget`
   an island dilates; the Armed tier is measured to 10,000 in one.
-- **netcode-client**. 1.4, 1.7, 1.8: apply the operations of a step after the replica's own step of that
-  tick; the hashes agree at CONTROL ticks; `outcome` at most once per member per control tick, the latest
-  replaces the earlier; `pose` in its canonical form on both sides; skip an operation the replica's own
-  step reported. An Armed member needs no pose stream: its conic is its state.
+- **netcode-client**. 1.4 (its first paragraph is the rule), 1.7, 1.8. An operation is stamped with the
+  tick the server stood at when it was complete; apply the operations stamped k through `applyReported` when
+  the replica stands at k (after its own step from k - 1, before the inputs and the step of k): it refuses
+  any other tick with the tick to roll back to, finds the member by vessel id, and skips the replica's own
+  copy. Keep the island's bytes at unconfirmed ticks to roll back to; the hashes agree at CONTROL ticks;
+  `outcome` at most once per member per control tick, the latest replaces the earlier; `pose` in its
+  canonical form on both sides. The wire does not carry the vessel id yet (request island-core-7). An Armed
+  member needs no pose stream: its conic is its state.
 - **server-persistence**. `island.encode()` is `island_ckpt.state` (version 1, unchanged; it brings the
   Armed members to the tick). The journal is the sequence of calls of 1.6 with the LANDING tick of every
   rails advance (invariant 9). Outcomes not yet written at a checkpoint between two control ticks are not

@@ -69,7 +69,8 @@ export class Presenter {
     this.lostEnv = new IslandEnv(h.frames.terrain, null);
     h.plan.resolveTarget = (vesselId) => {
       const e = this.vesselById(vesselId);
-      return e ? { bodyId: e.bodyId, ...comOf(e), revision: e.revision } : null;
+      // (A held ship stands where it is: there is no trajectory of it to forecast approaches on.)
+      return e && e.heldOffset === null ? { bodyId: e.bodyId, ...comOf(e), revision: e.revision } : null;
     };
   }
 

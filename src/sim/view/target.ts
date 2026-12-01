@@ -53,16 +53,20 @@ export function targetGeometry(a: ViewVessel, t: ViewVessel, craft: TargetCraft)
   const ownPort = portState(a, a.vessel.helm.controlPart);
   const targetPort = craft.portId === null ? null : portState(t, findPartByKey(t.vessel, craft.portId));
   const portToPort = ownPort !== null && targetPort !== null;
+  const target = portToPort ? targetPort.state : { bodyId: t.bodyId, ...comOf(t) };
+  // A held target stands where it is about its body: the velocity of its state is the one it will fly on with,
+  // and none of it belongs in a range rate or in a velocity relative to it.
+  if (t.heldOffset !== null) target.v = v3.zero();
   return {
     own: portToPort ? ownPort.state : { bodyId: a.bodyId, ...comOf(a) },
-    target: portToPort ? targetPort.state : { bodyId: t.bodyId, ...comOf(t) },
+    target,
     portToPort,
     ownAxis: ownPort ? ownPort.axis : null,
     targetAxis: targetPort ? targetPort.axis : null,
   };
 }
 
-/** `Readouts.target` for a vessel or port target (a single clock: the target is solid, at no time offset, with nothing to offer). */
+/** `Readouts.target` for a vessel or port target (a single clock: the target is solid, at no time offset, with nothing to offer; a HELD ship is behind by the ticks it has been held, and is said to be). */
 export function craftTargetReadout(system: BodySystem, a: ViewVessel, t: ViewVessel, craft: TargetCraft, approaches: readonly ChainApproach[], ut: number): TargetReadout {
   const g = targetGeometry(a, t, craft);
   const v = a.vessel;
@@ -74,8 +78,8 @@ export function craftTargetReadout(system: BodySystem, a: ViewVessel, t: ViewVes
     qCtlToRoot: control ? quat.normalize(quat.mul(v.q, control.rot)) : v.q,
     ref: targetRefOf(craft),
     name: t.vessel.name,
-    presence: 'solid',
-    timeOffset: 0,
+    presence: t.heldOffset === null ? 'solid' : 'projectedEcho',
+    timeOffset: t.heldOffset ?? 0,
     target: g.target,
     closestApproaches: approaches,
     offer: null,

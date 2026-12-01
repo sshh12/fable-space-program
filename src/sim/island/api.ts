@@ -38,7 +38,7 @@ import type { Vec3 } from '@/core/math/vec3';
 import type { BodySystem } from '../bodies/bodySystem';
 import type { SubstepRun } from '../dynamics/integrator';
 import type { Orbit } from '../orbit/kepler';
-import type { DefResolver, Vessel } from '../vessel';
+import type { DefResolver, Vessel, VesselIntegrationCause } from '../vessel';
 import type { RailsEvent } from './rails';
 import type { TerrainPolicy } from './terrainPolicy';
 
@@ -59,6 +59,14 @@ export type MemberMode = 'landed' | 'rails' | 'armed' | 'integrated';
 
 /** The tier flag of a member (ARCHITECTURE 6.2, 7.2): Armed, or Full for every other mode. */
 export type MemberTier = 'armed' | 'full';
+
+/**
+ * Why a member must be integrated at the next tick and the island cannot coast: a rule of the vessel's own
+ * (`VesselIntegrationCause`: a stage sequence under way, an engine burning or the helm's throttle open on one,
+ * thrusters pushing, contact, an open chute, the air, the ground near), 'margin' (inside the armed margin of
+ * another member) or 'entry' (it left its conic where that meets the air or the ground and has not reached either).
+ */
+export type IntegrationCause = VesselIntegrationCause | 'margin' | 'entry';
 
 /** Why a vessel took the sub-stepped path in a step: its own ground or water probe, or its pair. */
 export type SubstepReason = 'probe' | 'pair';
@@ -516,6 +524,11 @@ export interface Island {
   advanceTo(tick: number): AdvanceReport;
   /** True when any member must be integrated at the next tick (no rails advance is possible). */
   mustIntegrate(): boolean;
+  /**
+   * Why that member must be integrated at the next tick; null = it need not (or there is no such member). A
+   * host that refuses a coast says with it WHICH vessel holds the island and why (a read: off the step path).
+   */
+  integrationCause(vesselId: string): IntegrationCause | null;
   /** The earliest instant at which a rails member starts to integrate or the island changes frame; null = none known. */
   nextEvent(): IslandEvent | null;
 
@@ -620,6 +633,14 @@ export interface AddOptions {
   conic?: { orbit: Orbit; event: RailsEvent | null };
   /** Counter the member's `revision` continues from. */
   revision?: number;
+  /**
+   * The vessel is at the point where its conic meets the air or the ground (a ship that waited there for this
+   * island, `FarSet.runsInto`): it is integrated from here until its own state says it must be, exactly as a
+   * member that leaves its conic at that event. Without it the vessel would be quiescent by its own rule for
+   * the tick or two its origin is still above the top of the air, and a rails advance would put it back on
+   * the conic it must not ride.
+   */
+  entering?: boolean;
   /** The head the admitted copy had as a passive vessel (ARCHITECTURE U4); null or absent = not an admitted copy. */
   admittedFromHead?: number | null;
 }

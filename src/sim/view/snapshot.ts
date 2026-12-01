@@ -56,6 +56,13 @@ export interface ViewVessel {
   previous: { r: Vec3; v: Vec3; q: Quat } | null;
   /** Tick the reduced-tier state refers to. */
   reducedTick: number;
+  /**
+   * Set for a vessel that is HELD outside the island at the state of an earlier tick (a ship that waits at its
+   * atmosphere entry for an island about its body, src/sim/island/far.ts): that tick less the clock's, in
+   * ticks (zero or negative). It stands where it is about its body and does not move: its `v` is the velocity
+   * it will fly on with, not a motion. Null = the state is the clock's.
+   */
+  heldOffset: number | null;
 }
 
 /** Centre-of-mass state of a vessel in view, BCI of its body. */
@@ -298,13 +305,13 @@ export function buildReadouts(frames: BodyFrames, a: ViewVessel, env: VesselEnvi
 }
 
 /** The time block of a pilot alone on a private clock nobody else is on: the pilot's tick is the live tick. */
-export function privateClockView(tick: number, rate: number, maxRate: number, limit: { kind: TimeLimitKind; text: string } | null): TimeView {
+export function privateClockView(tick: number, rate: number, maxRate: number, limit: { kind: TimeLimitKind; text: string; vesselIds?: readonly string[] } | null): TimeView {
   return {
     myTick: tick,
     liveTick: tick,
     rate,
     maxRate,
-    limitedBy: limit === null ? null : { kind: limit.kind, text: limit.text, vesselIds: [], accountIds: [] },
+    limitedBy: limit === null ? null : { kind: limit.kind, text: limit.text, vesselIds: limit.vesselIds ? limit.vesselIds.slice() : [], accountIds: [] },
     relation: 'live',
     offset: 0,
     clockId: null,
@@ -399,6 +406,12 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
       // (The vessel package states the vessel's own `r`, `v`: here they are offsets.)
       snap.r = v3.clone(e.r);
       snap.v = v3.clone(e.v);
+    }
+    if (e.heldOffset !== null) {
+      // A held ship is not on the viewer's clock: its state is that of the tick it was held at, and it is said so
+      // with the contract's own words for a vessel that is behind (`presence`, `timeOffset`).
+      snap.presence = 'projectedEcho';
+      snap.timeOffset = e.heldOffset;
     }
     if (lag > 0) {
       present(frames, e, snap, s.tick, utP, lag, alpha, b.rRoot, b.vRoot, atOrigin);

@@ -18,6 +18,7 @@
  * The host says to which tick the objects are brought (`advanceTo`, `sync`); nothing here reads a clock.
  */
 import type { SimEvent } from '@/core/contracts/sim';
+import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { ceilTick, nearestTick, SUN_SAMPLE_TICKS, TICKS_PER_SECOND, utOfTick } from '../clock';
 import { propagate, type Orbit } from '../orbit/kepler';
@@ -119,13 +120,19 @@ export class FarSet {
 
   /** The first tick at which a vessel that is no debris meets the air on its conic and needs a run (a rails advance of the clock lands there); Infinity = none. */
   nextRunTick(): number {
-    let tick = Infinity;
+    return this.nextRun()?.tick ?? Infinity;
+  }
+
+  /** That tick with the vessel that meets the air at it (a host that cannot coast past it says whose entry it is); null = none. */
+  nextRun(): { tick: number; object: FarObject } | null {
+    let first: { tick: number; object: FarObject } | null = null;
     for (const o of this.objects) {
       const ev = o.railsEvent;
       if (o.removed || o.waiting || !ev || ev.kind !== 'atmosphere' || this.reducible(o.vessel)) continue;
-      tick = Math.min(tick, ceilTick(ev.ut));
+      const tick = ceilTick(ev.ut);
+      if (first === null || tick < first.tick) first = { tick, object: o };
     }
-    return tick;
+    return first;
   }
 
   /**
@@ -140,7 +147,7 @@ export class FarSet {
       if (o.removed || !o.waiting) continue;
       if (o.bodyId === island.bodyId) {
         this.objects.splice(this.objects.indexOf(o), 1);
-        island.add(o.vessel, { bornTick: o.bornTick, revision: o.revision });
+        island.add(o.vessel, { bornTick: o.bornTick, revision: o.revision, entering: true });
         entered++;
       }
     }
@@ -204,7 +211,9 @@ export class FarSet {
     if (!m) return null;
     // A free vessel in the air would enter the Reduced tier: only debris may. Anything else stays in its island
     // (`unhosted`: the island itself is given up, so there is nothing to stay in; the vessel then waits for a run).
-    if (!unhosted && m.vessel.hold === null && !this.reducible(m.vessel) && this.inAir(island.bodyId, island.stateOf(vesselId)!.r, island.ut)) return null;
+    // (Judged at the CENTRE OF MASS, the point whose conic had the entry event: a ship that entered the island at its
+    // entry tick with its origin a metre above the top of the air is in the air, and is not taken back to ride that conic.)
+    if (!unhosted && m.vessel.hold === null && !this.reducible(m.vessel) && this.inAir(island.bodyId, v3.add(island.stateOf(vesselId)!.r, quat.rotate(m.vessel.q, m.vessel.mp.com)), island.ut)) return null;
     const from = { bornTick: m.bornTick, revision: m.revision, orbit: m.orbit, railsEvent: m.railsEvent, order };
     const bodyId = island.bodyId;
     const vessel = island.remove(vesselId, 'left')!;
@@ -277,9 +286,13 @@ export class FarSet {
     else this.advanceOnRails(o, ut);
   }
 
-  /** Age of every object at `tick` (they are not stepped: the vessel package only counts the steps it is given). */
+  /**
+   * Age of every object at `tick` (they are not stepped: the vessel package only counts the steps it is given).
+   * A vessel that waits for its run stands at the state of the tick it began to wait at, its age with it: time
+   * does not pass for it until an island takes it (the age is the island's from there).
+   */
   stampAges(tick: number): void {
-    for (const o of this.objects) o.vessel.age = (tick - o.bornTick) / TICKS_PER_SECOND;
+    for (const o of this.objects) o.vessel.age = ((o.waiting ? o.reducedTick : tick) - o.bornTick) / TICKS_PER_SECOND;
   }
 
   /** A time shift of the whole clock by `shiftTicks` to the instant `to` (the host's debug jump): orbits are re-made at the new epoch. */

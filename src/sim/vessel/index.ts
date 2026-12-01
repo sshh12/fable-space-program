@@ -64,6 +64,8 @@ export {
   reportedMach,
   radarAltitude,
   needsIntegration,
+  integrationCause,
+  type VesselIntegrationCause,
   vesselStateHash,
   surfaceSituation,
   isControllable,

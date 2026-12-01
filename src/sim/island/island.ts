@@ -27,6 +27,7 @@ import {
   fireNextStage,
   holdOnGround,
   isControllable,
+  integrationCause as vesselIntegrationCause,
   needsIntegration as vesselNeedsIntegration,
   vesselClearance,
   rideBody,
@@ -58,6 +59,7 @@ import {
   type IslandCommand,
   type IslandCounters,
   type IslandDeps,
+  type IntegrationCause,
   type IslandEvent,
   type IslandInit,
   type IslandInput,
@@ -733,7 +735,7 @@ export class IslandImpl implements Island {
       rec.orbit = options.conic.orbit;
       rec.railsEvent = options.conic.event;
       rec.mode = 'rails';
-    }
+    } else if (options.entering && vessel.hold === null) rec.forceIntegrate = true;
     if (rec.pilot !== null && !this.seats.has(rec.pilot)) this.seats.set(rec.pilot, this.newSeat(rec.pilot, rec));
     return rec;
   }
@@ -982,6 +984,25 @@ export class IslandImpl implements Island {
       if (rcsTranslationActive(v, c.translate)) return true;
     }
     return false;
+  }
+
+  integrationCause(vesselId: string): IntegrationCause | null {
+    const rec = this.rec(vesselId);
+    // (An Armed member is on its conic. The rules are those of `memberMustIntegrate`, each with its name.)
+    if (!rec || rec.armedAt >= 0) return null;
+    const v = rec.vessel;
+    const ut = this.ut;
+    const env = this.envAt(rec, ut);
+    const own = this.inBci(rec, ut, () => vesselIntegrationCause(v, env));
+    if (own !== null) return own;
+    if (rec.nearOther) return 'margin';
+    if (rec.forceIntegrate) return 'entry';
+    const seat = this.seatFor(rec);
+    if (seat && v.hold !== 'clamps' && v.hold !== 'ground') {
+      if (seat.controls.throttle > 0 && hasArmedEngine(v)) return 'engine';
+      if (rcsTranslationActive(v, seat.controls.translate)) return 'thrusters';
+    }
+    return null;
   }
 
   mustIntegrate(): boolean {

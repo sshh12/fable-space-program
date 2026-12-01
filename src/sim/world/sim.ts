@@ -378,7 +378,7 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
     landing = Math.min(landing, islandEvent ? islandEvent.tick : Infinity, this.far.nextRunTick());
     if (!(landing > this.tick)) {
       // An event is due: time can only move on by integrating.
-      this.setWarpIndex(Math.min(this.ladder.index, MAX_PHYSICS_WARP_INDEX), 'event due');
+      this.setWarpIndex(Math.min(this.ladder.index, MAX_PHYSICS_WARP_INDEX), this.ladder.dueReason(this));
       return;
     }
     this.seat.hintImpact();

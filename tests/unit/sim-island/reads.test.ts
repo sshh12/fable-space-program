@@ -27,6 +27,7 @@ const READS: readonly ((i: Island) => unknown)[] = [
   (i) => (i.anchorId === null ? null : i.linkedTo(i.anchorId)),
   (i) => i.mustIntegrate(),
   (i) => i.encode({ names: false }),
+  (i) => i.members.map((m) => [i.integrationCause(m.vessel.id), i.environmentOf(m.vessel.id)!.radius, i.terrainFinalUnder(m.vessel.id)]),
 ];
 
 describe('reads change nothing', () => {

@@ -12,6 +12,7 @@ import type { BodyDef } from '@/core/contracts/defs';
 import type { BodySystem } from '../bodies/bodySystem';
 import { lookAheadWarpIndex, maxWarpIndexForAltitude, nextWarpEvent, warpFactor, type WarpEvent } from '../orbit/warp';
 import type { ManeuverNode } from '@/core/contracts/sim';
+import type { IntegrationCause } from '../island';
 import { WARP_CLAMP_RADAR_ALTITUDE } from '../island/terrainPolicy';
 import { radarAltitude, structureOf } from '../vessel';
 import { privateClockView } from '../view/snapshot';
@@ -22,6 +23,18 @@ export const ROTATION_WARP_LIMIT = 0.5 * DEG;
 
 const RAILS_REFUSED = 'Cannot warp on rails while under acceleration, in an atmosphere or near terrain';
 const ROTATING_REFUSED = 'Cannot warp while rotating';
+/** What another vessel of the island is doing that holds the pilot's clock, in the words of the refusal that names it. */
+const HOLDS_THE_CLOCK: Record<IntegrationCause, string> = {
+  staging: 'is in a stage sequence',
+  engine: 'has an engine burning',
+  thrusters: 'is firing its thrusters',
+  contact: 'is on the ground or in the water',
+  chute: 'is under a parachute',
+  atmosphere: 'is in an atmosphere',
+  terrain: 'is close to the ground',
+  margin: 'is close to another vessel',
+  entry: 'is about to enter an atmosphere or to meet the ground',
+};
 
 /** What the ladder is told about the pilot's vessel when it is asked. */
 export interface LadderSubject {
@@ -29,6 +42,8 @@ export interface LadderSubject {
   gone: boolean;
   /** Something in the island must be integrated. */
   mustIntegrate: boolean;
+  /** ANOTHER vessel is what must be integrated (the pilot's own need not be): which, and why. Null = the pilot's own, or nothing. */
+  blocker: { vesselId: string; name: string; cause: IntegrationCause } | null;
   held: boolean;
   /** Body rate, rad/s, and whether a rails advance is already under way (a turning vessel then keeps its rate). */
   rate: number;
@@ -56,6 +71,8 @@ export class WarpLadder {
   limitedBy: string | null = null;
   /** What kind of limit `limitedBy` is (TimeView.limitedBy.kind): set where the sentence is chosen. */
   limitKind: TimeLimitKind | null = null;
+  /** The vessels the limit is about, when it is another vessel's doing (`TimeLimit.vesselIds`). */
+  limitVessels: string[] = [];
   event: WarpEvent | null = null;
   terrainClampActive = false;
 
@@ -66,9 +83,18 @@ export class WarpLadder {
     const rate = warpFactor(this.index);
     return {
       // One private clock nobody else is on: the pilot's tick is the live tick.
-      time: privateClockView(tick, rate, warpFactor(this.max), this.limitedBy === null ? null : { kind: this.limitKind ?? 'event', text: this.limitedBy }),
+      time: privateClockView(tick, rate, warpFactor(this.max), this.limitedBy === null ? null : { kind: this.limitKind ?? 'event', text: this.limitedBy, vesselIds: this.limitVessels }),
       warp: { index: this.index, factor: rate, maxIndex: this.max, limitedBy: this.limitedBy, onRails },
     };
+  }
+
+  /**
+   * Why the clock can only move on by integrating when a rails advance has an event due at this very tick: the
+   * atmosphere entry of a vessel outside the island (it needs a run there) names that vessel.
+   */
+  dueReason(w: World): string {
+    const run = w.far.nextRun();
+    return run !== null && run.tick <= w.tick ? `${run.object.vessel.name} is entering an atmosphere` : 'event due';
   }
 
   /** `refresh` with what the host's state says of the pilot's vessel, its plan and its terrain. */
@@ -82,9 +108,21 @@ export class WarpLadder {
     // Terrain rule: 1x below 300 m radar altitude until final data is resident.
     const terrainLoading =
       present && v.hold === null && base.hasTerrain && v.groundClearance < WARP_CLAMP_RADAR_ALTITUDE + structureOf(v).boundingRadius && radarAltitude(v, w.view.envOf(a)) < WARP_CLAMP_RADAR_ALTITUDE && !w.island.terrainFinalUnder(v.id);
+    // Rails warp refused for ANOTHER vessel of the island (a ship flying its entry unattended): the refusal names it.
+    const must = present && w.mustIntegrate();
+    let blocker: LadderSubject['blocker'] = null;
+    if (must && w.island.integrationCause(v.id) === null) {
+      for (const m of w.island.members) {
+        const cause = w.island.integrationCause(m.vessel.id);
+        if (cause === null) continue;
+        blocker = { vesselId: m.vessel.id, name: m.vessel.name, cause };
+        break;
+      }
+    }
     this.refresh({
       gone: !present,
-      mustIntegrate: present && w.mustIntegrate(),
+      mustIntegrate: must,
+      blocker,
       held: v.hold !== null,
       rate: v3.len(v.w),
       railsWarpActive: w.railsWarpActive,
@@ -113,7 +151,7 @@ export class WarpLadder {
       kind = 'physics';
     } else if (s.mustIntegrate) {
       max = MAX_PHYSICS_WARP_INDEX;
-      limitedBy = RAILS_REFUSED;
+      limitedBy = s.blocker ? `Cannot warp on rails: ${s.blocker.name} ${HOLDS_THE_CLOCK[s.blocker.cause]}` : RAILS_REFUSED;
       kind = 'physics';
     } else if (!s.held && s.rate > ROTATION_WARP_LIMIT && !s.railsWarpActive) {
       max = MAX_PHYSICS_WARP_INDEX;
@@ -162,6 +200,7 @@ export class WarpLadder {
       this.terrainClampActive = true;
     }
     this.max = max;
+    this.limitVessels = !s.gone && s.mustIntegrate && s.blocker && !s.terrainLoading ? [s.blocker.vesselId] : [];
     this.limitedBy = limitedBy;
     this.limitKind = limitedBy === null ? null : (kind ?? 'event');
     this.event = event;

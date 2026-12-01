@@ -778,25 +778,34 @@ export const POST_STAGING_TIME = 1.0;
  * while something on it burns or a delayed stage action is pending.
  */
 export function needsIntegration(vessel: Vessel, env: VesselEnvironment): boolean {
-  if (vessel.destroyed || vessel.parts.length === 0) return false;
-  if (anyPending(vessel) || vessel.crafts.some((c) => c.stageLockout > 0)) return true;
-  if (anyEngineBurning(vessel)) return true;
-  if (vessel.hold === 'ground') return false;
-  if (vessel.hold !== null) return false;
-  if (rcsTranslationActive(vessel, vessel.appliedControls.translate)) return true;
-  if (vessel.crafts.some((c) => c.sinceStaging < POST_STAGING_TIME)) return true;
-  if (vessel.contact.anyContact || vessel.contact.waterSubmersion > 0 || anyChuteDeployed(vessel)) return true;
+  return integrationCause(vessel, env) !== null;
+}
+
+/** Why a vessel must be integrated (the rules of `needsIntegration`, the first that holds). */
+export type VesselIntegrationCause = 'staging' | 'engine' | 'thrusters' | 'contact' | 'chute' | 'atmosphere' | 'terrain';
+
+/** The rule of `needsIntegration` that holds for the vessel, in the order they are looked at; null = none: it may coast. */
+export function integrationCause(vessel: Vessel, env: VesselEnvironment): VesselIntegrationCause | null {
+  if (vessel.destroyed || vessel.parts.length === 0) return null;
+  if (anyPending(vessel) || vessel.crafts.some((c) => c.stageLockout > 0)) return 'staging';
+  if (anyEngineBurning(vessel)) return 'engine';
+  if (vessel.hold === 'ground') return null;
+  if (vessel.hold !== null) return null;
+  if (rcsTranslationActive(vessel, vessel.appliedControls.translate)) return 'thrusters';
+  if (vessel.crafts.some((c) => c.sinceStaging < POST_STAGING_TIME)) return 'staging';
+  if (vessel.contact.anyContact || vessel.contact.waterSubmersion > 0) return 'contact';
+  if (anyChuteDeployed(vessel)) return 'chute';
   const rl = v3.len(vessel.r);
-  if (!(rl > 0)) return false;
+  if (!(rl > 0)) return null;
   const alt = rl - env.radius;
-  if (env.atmosphereAt(alt).density > 0) return true;
+  if (env.atmosphereAt(alt).density > 0) return 'atmosphere';
   const st = structureOf(vessel);
   if (alt - st.boundingRadius < 25000) {
     const dir = quat.rotateInv(env.qFixedToInertial, v3.scale(vessel.r, 1 / rl));
     const h = env.terrainHeight(dir, Math.max(0.3, 0.02 * Math.max(alt, 0)));
-    if (alt - h - st.boundingRadius < TERRAIN_PROXIMITY) return true;
+    if (alt - h - st.boundingRadius < TERRAIN_PROXIMITY) return 'terrain';
   }
-  return false;
+  return null;
 }
 
 // --------------------------------------------------------------------------------------- state hash
