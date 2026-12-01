@@ -1,4 +1,4 @@
-Status: open
+Status: resolved for sections 1-3 (fleet-data, the commit that adds the section "Resolution" below); section 4 moved to contact-docking's acceptance (lead decision of 2026-11-30; request fleet-data-8)
 From: solar-system-sim
 Owner path: tests/unit/fleet/reachTable.ts, tests/unit/fleet/reach.test.ts, docs/handoff/fleet-data.md (fleet-data); the scenario start of a docked assembly (fleet-data with contact-docking)
 Blocking: no (it decides which of the six MARGINAL bodies can be claimed, and which can be flown at all)
@@ -74,3 +74,23 @@ None is refuted and none is proven. In doubt until flown: Mercury (the capture, 
 section 1), Miranda (132 m/s at the stated three depots), Dione (173 m/s, 1.7 % of its cost, with a rendezvous
 whose reversal and phasing cost Phobos 1,770 m/s more than the table's coplanar sum). Not flyable today:
 Enceladus, Io, Mimas (section 4).
+
+## Resolution (fleet-data, 2026-11-30)
+1. **Each row's margin is now the margin of its own depot count.** `reachTable` states, per row, the depot
+   flights, the LH2 on board at the departure with them, the delta-v that gives, and the margin of THAT. The row
+   takes the fewest flights whose margin is not MARGINAL. Beside it stand the fewer flights that still close (and
+   are MARGINAL) and the full-tank margin. reach.test.ts recomputes every row's margin from its own propellant.
+   Mercury: 3 flights 516 m/s (MARGINAL), 4 flights 768. Miranda: 3 flights 802. These numbers include item 2's
+   planned departure; the 222 and 132 of section 1 were on the modelled one.
+2. **Loss model.** There is one model, and each leg states its source. The departure from the refuel orbit is
+   PLANNED BY INTEGRATION for every refuelled row: `planEscape` (86bd452) at that row's own mass and excess. It
+   reproduces the 101.6 m/s of section 2 at 262.3 t and 8,804 m/s. Every other leg (the raise, the captures, the
+   transfers to a moon, the direct rows' departures) is MODELLED (Robbins, 25 % cap). No leg is FLOWN: the
+   Callisto flight's burns are from states the table does not use.
+3. **Mercury.** The table's arc for Mercury is DIRECT: `deltaVToOrbit` with `brokenPlane` on finds no cheaper
+   broken-plane arc, so there is no plane-change leg. It is 3,549 m/s out and 5,271 in, impulsive (8,820), with
+   the capture into deltaVToOrbit's ellipse (apoapsis 0.1 of the sphere). The pilot's porkchop is 3,553 + 5,022 =
+   8,575 into its 0.3 ellipse. The same window, a cheaper capture. A flight can confirm the pilot's number, and
+   the table is the more demanding of the two. Mercury is held MARGINAL until the pilot's flight reports
+   (`HELD_MARGINAL`).
+4. Moved to contact-docking (lead decision): request fleet-data-8 states the docked start.

@@ -1,17 +1,20 @@
 /**
  * Reach by refuelling (fleet-data scope E): every body of the staged 32-body library closes with the Albatross and
  * a stated number of Pelican Heavy depot flights (reachTable.ts: deltaVToOrbit's legs at their best window over
- * six years, broken-plane arcs, no aerobraking, finite-burn losses per leg). The margins under 5 % of their cost
- * are named MARGINAL here exactly, so a change in either direction is seen; they are not flown (hand-off).
- * And one answer: `analyzeVehicle`'s ladder, given the same reach function, states the same margins.
+ * six years, broken-plane arcs, no aerobraking, a finite-burn loss per leg with its source). Each row's margin is
+ * the margin of ITS depot count (request solar-system-sim-5, section 1). The MARGINAL rows are named here exactly,
+ * so a change in either direction is seen; none is flown (hand-off). And one answer: `analyzeVehicle`'s ladder,
+ * given the same reach function, states the table's full-tank margins.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
-import { reachCostFor, reachTable, stagedLibrary, type ReachTable } from './reachTable';
+import { DOCKED_START_PENDING, reachCostFor, reachTable, stagedLibrary, type ReachTable } from './reachTable';
 
-/** Bodies whose margin is under 5 % of their cost (fleet-data hand-off: closed on paper, not flown). */
-const MARGINAL = ['dione', 'enceladus', 'io', 'mercury', 'mimas', 'miranda'];
+/** MARGINAL rows: under 5 % of their cost at their stated depot count, and Mercury held (closed on paper, not flown). */
+const MARGINAL = ['charon', 'dione', 'mercury', 'pluto', 'tethys'];
+/** The rows that close only with depots kept docked as drop tanks: no scenario can start them today. */
+const DOCKED_START = ['enceladus', 'io', 'mimas'];
 
 // The reach function searches six years of windows for every body: these tests take tens of seconds.
 vi.setConfig({ testTimeout: 300_000 });
@@ -37,7 +40,40 @@ describe('reach by refuelling: the Albatross and the Pelican Heavy depots', () =
       if (r.dropTank) expect(r.dropTanks!).toBeLessThanOrEqual(2);
     }
     expect(table.rows.filter((r) => r.marginal).map((r) => r.bodyId).sort()).toEqual(MARGINAL);
+    expect(table.rows.filter((r) => r.dropTank).map((r) => r.bodyId).sort()).toEqual(DOCKED_START);
+    for (const r of table.rows) expect(r.pending, r.bodyId).toBe(r.dropTank ? DOCKED_START_PENDING : undefined);
     console.log(`reach: every body closes; depot flights ${table.rows.map((r) => `${r.bodyId} ${r.depots}`).join(', ')}`);
+  });
+
+  it('the margin of a row is the margin its own depot count delivers', () => {
+    const c = table.cruiser;
+    const dv = (prop: number): number => c.ve * Math.log((c.dry + prop) / c.dry);
+    const ascent = c.dry + c.afterAscent;
+    for (const r of table.rows) {
+      if (r.depots === 0) {
+        expect(r.propellant, r.bodyId).toBeCloseTo(c.afterAscent, 3);
+        continue;
+      }
+      const atRefuel = ascent * Math.exp(-r.before / c.ve) - c.dry;
+      const prop = r.dropTank ? c.capacity + r.dropTanks! * table.depot.load : Math.min(c.capacity, atRefuel + r.depots * table.depot.load);
+      expect(r.propellant, r.bodyId).toBeCloseTo(prop, 0);
+      if (!r.dropTank) {
+        expect(r.deltaVWith, r.bodyId).toBeCloseTo(dv(prop), 3);
+        expect(r.margin, r.bodyId).toBeCloseTo(Math.min(dv(c.afterAscent) - r.before, r.deltaVWith - r.after), 3);
+      }
+      // A fewer count stated beside it closes too, MARGINAL; full tanks are never stated with less margin than the count.
+      if (r.closesWith) expect(r.closesWith.depots).toBeLessThan(r.depots);
+      if (r.fullTanks) expect(r.fullTanks.margin, r.bodyId).toBeGreaterThanOrEqual(r.margin - 1e-6);
+    }
+  });
+
+  it('every loss states its source: the departure from the refuel orbit as the pilot plans it, the rest modelled, none flown', () => {
+    for (const r of table.rows) {
+      for (const l of r.legs) {
+        expect(l.source, `${r.bodyId}: ${l.name}`).toBe(/departure from the high/i.test(l.name) ? 'planned' : 'modelled');
+        expect(l.loss, `${r.bodyId}: ${l.name}`).toBeGreaterThanOrEqual(0);
+      }
+    }
   });
 
   it("analyzeVehicle's ladder, given the same reach function, states the table's margins (one answer)", () => {

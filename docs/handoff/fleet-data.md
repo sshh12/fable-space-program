@@ -1,5 +1,85 @@
 # Hand-off: fleet-data (wave 4.1)
 
+## REACH ROUND (2026-11-30: request solar-system-sim-5; this section supersedes every reach statement below)
+
+`npx tsx tests/unit/fleet/reachTable.ts` prints this table, and `tests/unit/fleet/reach.test.ts` holds it. No
+vehicle or part definition changed.
+
+**The rule.** A row's margin is the margin of its own depot count. Each row states:
+- the depot flights;
+- the LH2 on board at the departure from the refuel orbit with those flights (36.5 t left after the 3,196 m/s
+  raise, plus 45 t a flight, at most 180 t);
+- the delta-v that gives (1 flight 6,079 m/s, 2 flights 8,222, 3 flights 9,944, 4 flights 10,234);
+- the margin of THAT: min(what the ascent left - raise, delta-v with them - the legs after the refuel).
+
+The stated count is the fewest whose margin is not MARGINAL (under 5 % of cost). Where fewer flights still close,
+that count and its MARGINAL margin stand beside it, with the full-tank margin.
+
+**Losses.** There is one model, and each leg states its source.
+- The departure from the refuel orbit is PLANNED BY INTEGRATION for every refuelled row. It uses the transfer
+  pilot's `planEscape` (86bd452: a finite burn under the prograde hold with the engines' spool, centred on the
+  perigee) at that row's own mass and excess speed. It reproduces request -5's 101.6 m/s at 262.3 t / 8,804 m/s,
+  where the model gave 314.
+- Every other leg is MODELLED, the conservative Robbins term capped at 25 %: the raise (66 m/s), every capture,
+  the transfer to a moon, and the direct rows' departures from the 200 km orbit. A broken-plane arc's plane
+  change has no loss.
+- No leg is FLOWN. The flown Callisto burns (86bd452: escape from the six-day kick orbit, 54 m/s of loss) start
+  from states the table does not use.
+- The captures stay modelled until the pilot's finite capture is measured. Io's 809 m/s and Mercury's 481 m/s
+  are the largest.
+- The model was not changed to make any row close.
+
+| Body | Depot flights (drop tanks) | LH2, t | Delta-v, m/s | Cost, m/s | Margin, m/s | Fewer that close | Full tanks (4) | Source of proof |
+|---|---|---|---|---|---|---|---|---|
+| Moon, Sun, Mars, Venus, Phobos, Deimos | 0 | 88.4 | 6,439 | 4,100 / 3,369 / 4,724 / 4,749 / 5,793 / 5,577 | 2,340 / 3,071 / 1,716 / 1,690 / 647 / 862 | - | - | modelled |
+| Jupiter | 1 | 81.5 | 6,079 | 7,232 | 2,043 | - | 3,244 | planned departure, modelled capture |
+| Saturn | 1 | 81.5 | 6,079 | 8,365 | 910 | - | 3,244 | same |
+| Callisto, Ceres, Ganymede, Iapetus | 2 | 126.5 | 8,222 | 10,206 / 10,380 / 10,866 / 10,839 | 1,211 / 1,037 / 551 / 578 | - | 3,167 / 2,948 / 2,491 / 2,524 | same |
+| Neptune, Uranus | 2 | 126.5 | 8,222 | 9,205 / 9,032 | 2,212 / 2,385 | 1: 145 / 307 M | 3,244 | same |
+| Ariel, Europa, Miranda, Rhea, Titania, Umbriel | 3 | 171.5 | 9,944 | 11,861 / 12,270 / 12,338 / 12,249 / 11,515 / 11,716 | 1,279 / 870 / 802 / 891 / 1,625 / 1,424 | - | 1,553 / 1,134 / 1,076 / 1,167 / 1,899 / 1,698 | same |
+| Oberon, Titan, Triton | 3 | 171.5 | 9,944 | 11,338 / 10,957 / 11,270 | 1,802 / 2,183 / 1,870 | 2: 151 / 523 / 231 M | 2,078 / 2,460 / 2,143 | same |
+| **Dione** | 3 | 171.5 | 9,944 | 12,807 | **333 M** | - | 606 M | same; broken-plane arc (direct arc: 233) |
+| **Charon** | 3 | 171.5 | 9,944 | 13,010 | **130 M** | - | 403 M | same; broken-plane arc only (a direct arc fails by 6.8 km/s) |
+| **Pluto** | 3 | 171.5 | 9,944 | 12,781 | **359 M** | - | 633 M | same; broken-plane arc only (direct fails by 6.6 km/s) |
+| **Mercury** | 4 | 180 | 10,234 | 12,661 | 768, **held M** | 3: 516 M | (is 4) | planned departure 134, modelled capture 481; direct arc |
+| **Tethys** | 4 | 180 | 10,234 | 13,305 | **124 M** | - | (is 4) | same; broken-plane arc (direct: 39) |
+| Enceladus | 5 (1) | 180 + 45 | 11,589 | 14,053 | 731 | - | - | **reach by calculation; flight pending a docked start** |
+| Io | 5 (1) | 180 + 45 | 11,589 | 13,868 | 916 | - | - | **same** |
+| Mimas | 6 (2) | 180 + 90 | 12,692 | 14,836 | 1,052 | 5 (1): 90 M | - | **same** |
+
+**Answer (replaces Q17's of the fix round).** Every one of the 31 bodies besides Earth closes, none with more than
+six depot flights; the most is Mimas with 6 (two kept docked as drop tanks). By the depot-count rule:
+- Mercury needs 4 flights for a margin above 5 % (3 close at 516 m/s).
+- Miranda closes at 3 with 802 m/s. With the planned departure it is no longer MARGINAL.
+
+**The six of the fix round, restated.**
+- Proven by flight: none.
+- Dione: departure planned, capture modelled, MARGINAL at 3 and at 4 flights (333 / 606), on a broken-plane arc.
+- Mercury: departure planned, capture modelled, held MARGINAL by the lead until the pilot flies it.
+- Miranda: departure planned, capture modelled, 802 m/s at 3 flights: no longer MARGINAL.
+- Enceladus, Io and Mimas: modelled and planned on paper only, not flyable until a docked start exists.
+
+Newly MARGINAL under the rule: Charon and Pluto (broken-plane arcs only), and Tethys (full tanks, 124 m/s). Each
+would need a drop tank, and so a docked start, to rise above 5 %.
+
+**Mercury on the arc the pilot flies.** The table's Mercury arc is DIRECT. `deltaVToOrbit` with `brokenPlane` on
+finds no cheaper broken-plane arc, so there is no plane-change leg. It costs 3,549 out and 5,271 in, impulsive
+(8,820), with the capture into deltaVToOrbit's ellipse (apoapsis 0.1 of Mercury's sphere). The pilot's porkchop is
+3,553 + 5,022 = 8,575 into its 0.3 ellipse: the same window, a cheaper capture. A flight can confirm the pilot's
+number, and the table's is the more demanding of the two. Mercury stays MARGINAL (`HELD_MARGINAL`, lead decision)
+until the pilot flies its 5 km/s capture. With 4 flights it closes if the capture loses under about 1,250 m/s
+(768 + the modelled 481).
+
+**Docked start (Enceladus, Io, Mimas).** Request docs/requests/fleet-data-8.md, for contact-docking:
+- **Assembled state.** The cruiser after separation, its 4 tanks filled to 180 t by 4 depot flights, with full
+  45 t depots docked dp-port to sc-side-port (and sc-side-port-2 for Mimas). It sits in the high refuel orbit
+  (200 km x 369,910 km) at least one revolution before the window's perigee.
+- **Option A, no format change:** a pre-docked vehicle definition. `validateVehicle` holds each stage, not the
+  vehicle, to one craft. It is untried, and adding it is a lead decision.
+- **Option B:** a `docked` list in `ScenarioDef`.
+- **Feed rule to decide.** The table credits the drop tank as a stage burned first at the engines' 85 kg/s.
+  Today's H port transfers 40 kg/s, so either a crossfeed across a docked port or a recomputation.
+
 ## FIX ROUND (2026-11-24, after the independent review; this section replaces the sections below where they differ)
 
 Commits 7f9cafb, 16cc5f1 and the one that adds this section ("fleet-data fix round, part 2"). Requests fleet-data-1
@@ -8,7 +88,7 @@ to -4 were resolved meanwhile (the lead; presentation-sweep), -5 and -7 by islan
 | # | Finding | State | Evidence |
 |---|---|---|---|
 | 1 | Reach table: one synodic period, no broken plane | fixed | `tests/unit/fleet/reachTable.ts`: `deltaVToOrbit(..., { brokenPlane: true, searchSpan: 6 years, aerobrake: false })` |
-| 1 | Mimas (lead decision: more depot flights) | fixed | Mimas closes with 6 depot flights, 2 of them kept docked as drop tanks at the cruiser's two H ports: +384 m/s, MARGINAL. Titan gravity assist is named as the skilled alternative (not modelled). **Q17's answer, for the lead to record: every one of the 31 bodies besides Earth is reachable into orbit by the Albatross with at most 6 Pelican Heavy depot flights (table below); six of them (Dione, Enceladus, Io, Mercury, Mimas, Miranda) close by under 5 % of their cost and are unproven in flight** |
+| 1 | Mimas (lead decision: more depot flights) | fixed | Mimas closes with 6 depot flights, 2 of them kept docked as drop tanks at the cruiser's two H ports: +384 m/s, MARGINAL. Titan gravity assist is named as the skilled alternative (not modelled). (SUPERSEDED by the reach round above.) **Q17's answer as it stood: every one of the 31 bodies besides Earth is reachable into orbit by the Albatross with at most 6 Pelican Heavy depot flights (table below); six of them (Dione, Enceladus, Io, Mercury, Mimas, Miranda) close by under 5 % of their cost and are unproven in flight** |
 | 2 | Aerocapture credited to a ship without a shield | fixed | `aerobrake: false` for the cruiser (`entrySpeedLimit` null) |
 | 3 | Flat 2 % burn loss | fixed | finite-burn loss per leg (Robbins, (omega t)^2 / 24, t from the cruiser's thrust and mass at the leg, omega at the burn point); margins under 5 % of cost marked MARGINAL in the table and listed in reach.test.ts. Enceladus, Io and the other MARGINAL bodies are NOT flown: stated unproven |
 | 3 | Depot delivery spare | stated | as flown, the Pelican Heavy reaches 185.6 x 208.6 km with the depot still on its M-3 and 3,426 m/s left (148.2 t; `npx tsx tests/unit/fleet/flyOne.ts meridian-pelican-heavy`). The raise to the refuel orbit costs 3,192 m/s (3,130 impulsive plus allowances, solar-system-sim's function; this leg is NOT flown): 234 m/s to spare on that basis. (The analysis's 38 m/s "in orbit" of this vehicle is the depot's RCS after the M-3 is gone, not the delivery spare.) |
@@ -35,7 +115,7 @@ failures of `tests/mission/full-mission.test.ts` ("sample 7 (control tick 2806, 
 assertion) that HEAD has without fleet-data's files (island-core's a7d53a5 states 35 of 37 too): fleet-data's
 changes move nothing of the mission.
 
-**Reach, depot flights per body** (`npx tsx tests/unit/fleet/reachTable.ts`; margin in m/s; M = MARGINAL, under 5 %
+**Reach, depot flights per body, as it stood before the reach round above** (`npx tsx tests/unit/fleet/reachTable.ts`; margin in m/s; M = MARGINAL, under 5 %
 of cost). Cruiser 82.3 t dry, 180 t LH2 full, 88.4 t of it after its own ascent; a depot brings 45 t (9.0 t dry).
 - 0 flights (direct): Deimos 862, Mars 1,716, Moon 2,340, Phobos 647, Sun 3,071, Venus 1,690.
 - 1: Jupiter 3,244, Saturn 3,244.

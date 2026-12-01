@@ -20,7 +20,8 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs, overlayDefSource } from '@/core/defs/loader';
-import { deltaVToOrbit, launchBodyOf, type ReachResult } from '@/sim/nav/reach';
+import { DEFAULT_PARKING_ALTITUDE, deltaVToOrbit, launchBodyOf, REFUEL_HIGH_ORBIT_SOI_SHARE, type ReachResult } from '@/sim/nav/reach';
+import { planEscape, type BurnEngine } from '@/pilot/generic/transferMath';
 import { analyzeVehicle, type ReachCost } from '@/sim/vessel/analyze';
 
 export const G0 = 9.80665;
@@ -28,6 +29,17 @@ export const G0 = 9.80665;
 export const SEARCH_SPAN = 6 * 365.25 * 86400;
 /** A margin under this share of the cost is MARGINAL (the losses of a real flight can take it). */
 export const MARGINAL_SHARE = 0.05;
+
+/**
+ * Rows held MARGINAL whatever their margin, and why (lead decision of 2026-11-30: Mercury stays MARGINAL until the
+ * transfer pilot's flight reports its 5 km/s capture, whose loss is only modelled here).
+ */
+export const HELD_MARGINAL: Readonly<Record<string, string>> = {
+  mercury: 'held until the transfer pilot flies its 5 km/s capture (lead decision of 2026-11-30)',
+};
+
+/** What a row that closes only with depots docked as drop tanks can claim (lead decision of 2026-11-30). */
+export const DOCKED_START_PENDING = 'reach by calculation; flight pending a docked start (request fleet-data-8)';
 
 export async function stagedLibrary(): Promise<DefLibrary> {
   return loadDefs(overlayDefSource(fsDefSource(), fsDefSource('data/staged')));
@@ -41,6 +53,9 @@ export interface Cruiser {
   afterAscent: number;
   ve: number;
   thrust: number;
+  /** The engines' first-order spool times (s), for the integrated plan of the departure. */
+  spoolUp: number;
+  spoolDown: number;
 }
 
 export function cruiserOf(defs: DefLibrary): Cruiser {
@@ -53,7 +68,10 @@ export function cruiserOf(defs: DefLibrary): Cruiser {
   const capacity = v.parts.filter((p) => p.id.startsWith('sc-') && defs.parts[p.def]!.resources?.some((r) => r.resource === 'LH2')).reduce((s, p) => s + defs.parts[p.def]!.resources!.find((r) => r.resource === 'LH2')!.capacity, 0);
   const afterAscent = dry * (Math.exp((caps.deltaVInOrbit ?? 0) / ve) - 1);
   const earth = defs.bodies[launchBodyOf(defs)]!;
-  return { dry, capacity, afterAscent: Math.min(afterAscent, stage.massStart - dry), ve, thrust: stage.twrVac * stage.massStart * (earth.mu / earth.radius ** 2) };
+  // The cruiser's own engines (the sc- parts): their spool times.
+  const ntr = v.parts.filter((p) => p.id.startsWith('sc-')).map((p) => defs.parts[p.def]!.modules.find((m) => m.type === 'engine' && m.fixedBurn === undefined)).find((m) => m !== undefined);
+  const spool = ntr && ntr.type === 'engine' ? { spoolUp: ntr.spoolUp, spoolDown: ntr.spoolDown } : { spoolUp: 0, spoolDown: 0 };
+  return { dry, capacity, afterAscent: Math.min(afterAscent, stage.massStart - dry), ve, thrust: stage.twrVac * stage.massStart * (earth.mu / earth.radius ** 2), ...spool };
 }
 
 /** The depot: its LH2 load and dry mass (the tank, ring, port and quads it leaves when it is cast off). */
@@ -73,6 +91,21 @@ export function burnLoss(dv: number, m0: number, c: Cruiser, omega: number): num
   return dv * Math.min(0.25, (omega * t) ** 2 / 24);
 }
 
+/**
+ * Where a leg's finite-burn loss comes from (lead decision of 2026-11-30: ONE loss model in the table, its source
+ * stated per leg): 'modelled' is burnLoss above (conservative); 'planned' is the transfer pilot's integrated plan
+ * of the burn as it flies it (planEscape, src/pilot/generic/transferMath.ts at 86bd452); 'flown' would be a
+ * measured flight of the same leg from the same state (none of the table's legs has one yet).
+ */
+export type LossSource = 'modelled' | 'planned' | 'flown';
+
+export interface CostedLeg {
+  name: string;
+  impulsive: number;
+  loss: number;
+  source: LossSource;
+}
+
 export interface Costed {
   /** Effective delta-v (impulsive legs + finite-burn losses + corrections) before the refuel point and after it. */
   before: number;
@@ -80,16 +113,55 @@ export interface Costed {
   /** The capture burns among the 'after' legs (a flyby is the rest). */
   capture: number;
   result: ReachResult;
+  legs: CostedLeg[];
 }
 
-/** The legs of `deltaVToOrbit` with the finite-burn losses of a cruiser that starts the 'after' legs at mass m0After. */
-export function costed(defs: DefLibrary, bodyId: string, refuelled: boolean, c: Cruiser, m0Before: number, m0After: number): Costed | null {
+const results = new WeakMap<DefLibrary, Map<string, ReachResult>>();
+/** deltaVToOrbit's legs for a body (cached: they do not depend on the cruiser's mass). */
+function legsOf(defs: DefLibrary, bodyId: string, refuelled: boolean, brokenPlane: boolean): ReachResult {
+  let m = results.get(defs);
+  if (!m) results.set(defs, (m = new Map()));
+  const key = `${bodyId}|${refuelled}|${brokenPlane}`;
+  let r = m.get(key);
+  if (!r) m.set(key, (r = deltaVToOrbit(defs, bodyId, { refuel: refuelled ? 'highOrbit' : 'none', brokenPlane, searchSpan: SEARCH_SPAN, aerobrake: false })));
+  return r;
+}
+
+/**
+ * The departure from the high refuel orbit (perigee at the parking altitude, apoapsis REFUEL_HIGH_ORBIT_SOI_SHARE
+ * of the origin's sphere) as the transfer pilot plans it: `planEscape` (86bd452), a finite burn under the prograde
+ * hold with the engines' spool-up and tail, centred on the perigee, cut on the energy of the excess speed the
+ * impulse `impulsive` gives. Returns its loss over that impulse (m/s), or null where the plan is refused.
+ */
+export function plannedRefuelDeparture(defs: DefLibrary, c: Cruiser, impulsive: number, mass: number): number | null {
+  const earth = defs.bodies[launchBodyOf(defs)]!;
+  const mu = earth.mu;
+  const rp = earth.radius + DEFAULT_PARKING_ALTITUDE;
+  const ra = REFUEL_HIGH_ORBIT_SOI_SHARE * (earth.soiRadius as number);
+  const a = (rp + ra) / 2;
+  const vp = Math.sqrt(mu * (2 / rp - 1 / a));
+  const va = Math.sqrt(mu * (2 / ra - 1 / a));
+  const vinf2 = (vp + impulsive) ** 2 - (2 * mu) / rp;
+  if (!(vinf2 > 0)) return null;
+  const vinf = Math.sqrt(vinf2);
+  const turn = Math.acos(-1 / (1 + (rp * vinf2) / mu));
+  // Coasting at the apoapsis toward the perigee at (rp, 0, 0); the wanted asymptote is the impulse's.
+  const eng: BurnEngine = { thrust: c.thrust, ve: c.ve, spoolUp: c.spoolUp, spoolDown: c.spoolDown };
+  const plan = planEscape(mu, { x: -ra, y: 0, z: 0 }, { x: 0, y: -va, z: 0 }, 0, mass, eng, { x: vinf * Math.cos(turn), y: vinf * Math.sin(turn), z: 0 }, 0);
+  return plan ? plan.burn.deltaV - plan.impulsive : null;
+}
+
+/**
+ * The legs of `deltaVToOrbit` with the finite-burn losses of a cruiser that starts the 'after' legs at mass m0After:
+ * the departure from the refuel orbit as the pilot plans it, every other leg by the model.
+ */
+export function costed(defs: DefLibrary, bodyId: string, refuelled: boolean, c: Cruiser, m0Before: number, m0After: number, brokenPlane = true): Costed | null {
   const origin = launchBodyOf(defs);
   const body = defs.bodies[bodyId]!;
   if (refuelled && body.parent === origin) return null;
-  const result = deltaVToOrbit(defs, bodyId, { refuel: refuelled ? 'highOrbit' : 'none', brokenPlane: true, searchSpan: SEARCH_SPAN, aerobrake: false });
+  const result = legsOf(defs, bodyId, refuelled, brokenPlane);
   const earth = defs.bodies[origin]!;
-  const r0 = earth.radius + 200e3;
+  const r0 = earth.radius + DEFAULT_PARKING_ALTITUDE;
   const circ = Math.sqrt(earth.mu / r0 ** 3);
   const rateAt = (t: typeof body): number => Math.SQRT2 * Math.sqrt(t.mu / (t.radius * 1.05) ** 3);
   const planet = body.parent ? defs.bodies[body.parent] : undefined;
@@ -98,23 +170,28 @@ export function costed(defs: DefLibrary, bodyId: string, refuelled: boolean, c: 
   let m = m0Before;
   let pastRefuel = !refuelled;
   let capture = 0;
+  const legs: CostedLeg[] = [];
   if (pastRefuel) m = m0After;
   for (const leg of result.legs) {
     const atOrigin = /raise|departure|transfer to/i.test(leg.name);
     const atPlanet = /planet/i.test(leg.name) && /capture/i.test(leg.name) && !/flyby/i.test(leg.name) && planet;
-    const omega = /plane change/i.test(leg.name) ? 0 : atOrigin ? (/departure from the high/i.test(leg.name) ? 1.39 * circ : /raise/i.test(leg.name) ? circ : Math.SQRT2 * circ) : rateAt(atPlanet ? planet : body);
-    if (/departure from the high/i.test(leg.name) && !pastRefuel) {
+    const fromRefuel = /departure from the high/i.test(leg.name);
+    const omega = /plane change/i.test(leg.name) ? 0 : atOrigin ? (fromRefuel ? 1.39 * circ : /raise/i.test(leg.name) ? circ : Math.SQRT2 * circ) : rateAt(atPlanet ? planet : body);
+    if (fromRefuel && !pastRefuel) {
       pastRefuel = true;
       m = m0After;
     }
-    const eff = leg.deltaV + burnLoss(leg.deltaV, m, c, omega);
+    const planned = fromRefuel ? plannedRefuelDeparture(defs, c, leg.deltaV, m) : null;
+    const loss = planned ?? burnLoss(leg.deltaV, m, c, omega);
+    legs.push({ name: leg.name, impulsive: leg.deltaV, loss, source: planned !== null ? 'planned' : 'modelled' });
+    const eff = leg.deltaV + loss;
     m = m * Math.exp(-eff / c.ve);
     if (refuelled && !pastRefuel) before += eff;
     else after += eff;
     if (/capture/i.test(leg.name)) capture += eff;
   }
   after += result.allowances.corrections;
-  return { before, after, capture, result };
+  return { before, after, capture, result, legs };
 }
 
 export interface ReachRow {
@@ -126,14 +203,30 @@ export interface ReachRow {
   before: number;
   after: number;
   singleRefuelMargin: number;
-  /** The cheapest profile that closes: depot flights it needs (0 = direct), with a drop tank or not, and its margin. */
+  /**
+   * The profile the row states: the FEWEST depot flights that close (0 = direct), the LH2 on board at the departure
+   * with them (kg) and the delta-v that gives, and the margin OF THAT (request solar-system-sim-5, section 1).
+   */
   depots: number;
+  propellant: number;
+  deltaVWith: number;
   dropTank: boolean;
-  /** Depots docked as drop tanks (0 to the cruiser's H ports). */
+  /** Depots docked as drop tanks (0 to the cruiser's H ports): reach by calculation, flight pending a docked start. */
   dropTanks?: number;
   margin: number;
   cost: number;
   marginal: boolean;
+  /** The legs of the stated profile with each loss and its source. */
+  legs: CostedLeg[];
+  /** Why the row is MARGINAL whatever its margin (HELD_MARGINAL), or what it can claim (DOCKED_START_PENDING). */
+  held?: string;
+  pending?: string;
+  /** With full tanks (the depot flights that fill them), where that is more than the stated count. */
+  fullTanks?: { depots: number; margin: number; marginal: boolean };
+  /** The fewer depot flights that close too, with their (MARGINAL) margin, where the row states more. */
+  closesWith?: { depots: number; margin: number };
+  /** For a MARGINAL row on a broken-plane arc: the same profile on the best direct arc (the arc the pilot flies). */
+  directArc?: { cost: number; margin: number };
 }
 
 export interface ReachTable {
@@ -147,13 +240,15 @@ export function reachTable(defs: DefLibrary): ReachTable {
   const depot = depotOf(defs);
   const full = c.dry + c.capacity;
   const ascent = c.dry + c.afterAscent;
-  const dvFull = c.ve * Math.log(full / c.dry);
-  const dvAscent = c.ve * Math.log(ascent / c.dry);
+  const dvOf = (prop: number): number => c.ve * Math.log((c.dry + prop) / c.dry);
+  const dvFull = dvOf(c.capacity);
+  const dvAscent = dvOf(c.afterAscent);
   // Depots docked at the cruiser's H ports as drop tanks (fed across the port, then cast off).
   const dropPorts = analyzeVehicle(defs, defs.vehicles['meridian-albatross']!).ports.filter((p) => p.portType === 'h').length;
   const withDrop = (k: number): number => c.ve * Math.log((full + k * (depot.dry + depot.load)) / (full + k * depot.dry)) + dvFull;
   const rows: ReachRow[] = [];
   const origin = launchBodyOf(defs);
+  const marginalOf = (margin: number, cost: number): boolean => margin < MARGINAL_SHARE * cost;
   for (const b of Object.values(defs.bodies).sort((x, y) => (x.id < y.id ? -1 : 1))) {
     if (b.gravityRole !== 'attractor' || b.id === origin) continue;
     const direct = costed(defs, b.id, false, c, ascent, ascent)!;
@@ -161,28 +256,56 @@ export function reachTable(defs: DefLibrary): ReachTable {
     const refuel = costed(defs, b.id, true, c, ascent, full);
     let row: ReachRow;
     if (directMargin >= 0 || !refuel) {
-      row = { bodyId: b.id, direct: direct.after, directMargin, before: refuel?.before ?? 0, after: refuel?.after ?? direct.after, singleRefuelMargin: directMargin, depots: 0, dropTank: false, margin: directMargin, cost: direct.after, marginal: false };
+      row = { bodyId: b.id, direct: direct.after, directMargin, before: refuel?.before ?? 0, after: refuel?.after ?? direct.after, singleRefuelMargin: directMargin, depots: 0, propellant: c.afterAscent, deltaVWith: dvAscent, dropTank: false, margin: directMargin, cost: direct.after, marginal: false, legs: direct.legs };
     } else {
-      // At the refuel orbit with what is left; the propellant the 'after' legs need from there.
+      // At the refuel orbit with what is left; each depot brings its load, the tanks hold the capacity.
       const atRefuel = ascent * Math.exp(-refuel.before / c.ve) - c.dry;
-      const need = c.dry * (Math.exp(refuel.after / c.ve) - 1);
       const single = Math.min(dvAscent - refuel.before, dvFull - refuel.after);
-      if (need <= c.capacity) {
-        const depots = Math.max(1, Math.ceil((need - atRefuel) / depot.load));
-        row = { bodyId: b.id, direct: direct.after, directMargin, before: refuel.before, after: refuel.after, singleRefuelMargin: single, depots, dropTank: false, margin: single, cost: refuel.before + refuel.after, marginal: false };
+      const fill = Math.ceil((c.capacity - atRefuel) / depot.load);
+      const profile = (d: number, broken = true): { k: Costed; prop: number; margin: number } => {
+        const prop = Math.min(c.capacity, atRefuel + d * depot.load);
+        const k = costed(defs, b.id, true, c, ascent, c.dry + prop, broken)!;
+        return { k, prop, margin: Math.min(dvAscent - k.before, dvOf(prop) - k.after) };
+      };
+      // The row states the fewest depot flights whose margin is not MARGINAL, else the fewest that close at all.
+      let chosen: ReachRow | null = null;
+      let closes: ReachRow | null = null;
+      for (let d = 1; d <= fill && chosen === null; d++) {
+        const p = profile(d);
+        const r: ReachRow = { bodyId: b.id, direct: direct.after, directMargin, before: refuel.before, after: p.k.after, singleRefuelMargin: single, depots: d, propellant: p.prop, deltaVWith: dvOf(p.prop), dropTank: false, margin: p.margin, cost: p.k.before + p.k.after, marginal: false, legs: p.k.legs };
+        if (p.margin > 0 && closes === null) closes = r;
+        if (p.margin > 0 && !marginalOf(p.margin, r.cost)) chosen = r;
+      }
+      chosen ??= closes;
+      if (chosen) {
+        if (closes && closes.depots < chosen.depots) chosen.closesWith = { depots: closes.depots, margin: closes.margin };
+        if (chosen.depots < fill) chosen.fullTanks = { depots: fill, margin: single, marginal: marginalOf(single, refuel.before + refuel.after) };
+        if (marginalOf(chosen.margin, chosen.cost) && chosen.legs.some((l) => /plane change/i.test(l.name))) {
+          const arc = profile(chosen.depots, false);
+          chosen.directArc = { cost: arc.k.before + arc.k.after, margin: arc.margin };
+        }
+        row = chosen;
       } else {
-        // Four full tanks are not enough: depots stay docked as drop tanks, one or two (its departure losses: heavier, longer).
+        // Four full tanks are not enough: depots stay docked as drop tanks, one or two (planned at the assembled mass).
         let best: ReachRow | null = null;
-        for (let k = 1; k <= dropPorts && (best === null || best.margin < 0); k++) {
+        for (let k = 1; k <= dropPorts && (best === null || marginalOf(best.margin, best.cost)); k++) {
           const heavy = costed(defs, b.id, true, c, ascent, full + k * (depot.dry + depot.load))!;
-          const depots = Math.ceil((c.capacity - atRefuel) / depot.load) + k;
           const m = Math.min(dvAscent - heavy.before, withDrop(k) - heavy.after);
-          best = { bodyId: b.id, direct: direct.after, directMargin, before: heavy.before, after: heavy.after, singleRefuelMargin: single, depots, dropTank: true, dropTanks: k, margin: m, cost: heavy.before + heavy.after, marginal: false };
+          const next: ReachRow = { bodyId: b.id, direct: direct.after, directMargin, before: heavy.before, after: heavy.after, singleRefuelMargin: single, depots: fill + k, propellant: c.capacity + k * depot.load, deltaVWith: withDrop(k), dropTank: true, dropTanks: k, margin: m, cost: heavy.before + heavy.after, marginal: false, legs: heavy.legs };
+          if (best && best.margin > 0 && marginalOf(next.margin, next.cost)) break;
+          if (best && best.margin > 0) next.closesWith = { depots: best.depots, margin: best.margin };
+          best = next;
         }
         row = best!;
+        if (marginalOf(row.margin, row.cost) && row.legs.some((l) => /plane change/i.test(l.name))) {
+          const arc = costed(defs, b.id, true, c, ascent, full + row.dropTanks! * (depot.dry + depot.load), false)!;
+          row.directArc = { cost: arc.before + arc.after, margin: Math.min(dvAscent - arc.before, withDrop(row.dropTanks!) - arc.after) };
+        }
       }
     }
-    row.marginal = row.margin < MARGINAL_SHARE * row.cost;
+    row.marginal = marginalOf(row.margin, row.cost) || HELD_MARGINAL[b.id] !== undefined;
+    if (HELD_MARGINAL[b.id] !== undefined) row.held = HELD_MARGINAL[b.id];
+    if (row.dropTank) row.pending = DOCKED_START_PENDING;
     rows.push(row);
   }
   return { cruiser: c, depot, rows };
@@ -204,6 +327,11 @@ if (process.argv[1]?.endsWith('reachTable.ts')) {
   const defs = await stagedLibrary();
   const t = reachTable(defs);
   const c = t.cruiser;
-  console.log(`cruiser: dry ${(c.dry / 1000).toFixed(1)} t, ${(c.capacity / 1000).toFixed(0)} t LH2 full (${(c.ve * Math.log((c.dry + c.capacity) / c.dry)).toFixed(0)} m/s), ${(c.afterAscent / 1000).toFixed(1)} t after its ascent; depot ${(t.depot.load / 1000).toFixed(0)} t, dry ${(t.depot.dry / 1000).toFixed(1)} t`);
-  for (const r of t.rows) console.log(`${r.bodyId.padEnd(10)} direct ${r.direct.toFixed(0).padStart(6)} (${r.directMargin.toFixed(0).padStart(6)})  refuel ${r.before.toFixed(0).padStart(5)}+${r.after.toFixed(0).padStart(6)} single ${r.singleRefuelMargin.toFixed(0).padStart(6)}  depots ${r.depots}${r.dropTank ? ` (${r.dropTanks} as drop tanks)` : ''} margin ${r.margin.toFixed(0)}${r.marginal ? ' MARGINAL' : ''}`);
+  const f = (x: number): string => x.toFixed(0);
+  console.log(`cruiser: dry ${(c.dry / 1000).toFixed(1)} t, ${(c.capacity / 1000).toFixed(0)} t LH2 full (${f(c.ve * Math.log((c.dry + c.capacity) / c.dry))} m/s), ${(c.afterAscent / 1000).toFixed(1)} t after its ascent; depot ${(t.depot.load / 1000).toFixed(0)} t, dry ${(t.depot.dry / 1000).toFixed(1)} t`);
+  for (const r of t.rows) {
+    const legs = r.legs.map((l) => `${l.name.split(' ').slice(0, 2).join(' ')} ${f(l.impulsive)}+${f(l.loss)}${l.source[0]!.toUpperCase()}`).join('; ');
+    console.log(`${r.bodyId.padEnd(10)} depots ${r.depots}${r.dropTank ? ` (${r.dropTanks} as drop tanks)` : ''} LH2 ${(r.propellant / 1000).toFixed(1)} t ${f(r.deltaVWith)} m/s, cost ${f(r.cost)} (after ${f(r.after)}), margin ${f(r.margin)}${r.marginal ? ' MARGINAL' : ''}${r.held ? ` (${r.held})` : ''}${r.pending ? ` [${r.pending}]` : ''}` +
+      `${r.fullTanks ? ` | full tanks (${r.fullTanks.depots}): ${f(r.fullTanks.margin)}${r.fullTanks.marginal ? ' MARGINAL' : ''}` : ''}${r.closesWith ? ` | closes with ${r.closesWith.depots}: ${f(r.closesWith.margin)} MARGINAL` : ''}${r.directArc ? ` | direct arc: cost ${f(r.directArc.cost)}, margin ${f(r.directArc.margin)}` : ''}\n           ${legs}`);
+  }
 }
