@@ -401,6 +401,12 @@ export const CLOSEST_APPROACH_MAX_SAMPLES = 20000;
  * vessel's and the target's mean period), at least `samples` over the window: so a window of up to one
  * period is sampled exactly as v1 did (64 points over it), and a long heliocentric window against a fast
  * planet is sampled finely enough to see every approach (at most CLOSEST_APPROACH_MAX_SAMPLES points).
+ *
+ * THE TWO END INTERVALS (review 1, finding 6). A sample is a minimum only against both its neighbours, so a
+ * minimum within one sample of either end of the window has none to show it: a pass a few hours ahead on a
+ * 26-day orbit (sampled every 10 h) was not found. The ends are therefore decided by the sign of the range
+ * rate: closing at `tFrom` with the first sample no nearer than the start means a minimum in the first
+ * interval; opening at `tTo` with the last sample nearer than the one before means one in the last.
  */
 export function closestApproaches(system: BodySystem, o: Orbit, targetId: string, tFrom: number, tTo: number, samples = 64, maxCount = 2): ClosestApproach[] {
   const target = system.body(targetId);
@@ -411,6 +417,16 @@ export function closestApproaches(system: BodySystem, o: Orbit, targetId: string
     propagateInto(o, t, RV_, VV_);
     const s = system.stateRelParent(targetId, t);
     return Math.hypot(RV_.x - s.r.x, RV_.y - s.r.y, RV_.z - s.r.z);
+  };
+  /** Range rate to the target at t, m/s (negative: closing). */
+  const rate = (t: number): number => {
+    propagateInto(o, t, RV_, VV_);
+    const s = system.stateRelParent(targetId, t);
+    const dx = RV_.x - s.r.x;
+    const dy = RV_.y - s.r.y;
+    const dz = RV_.z - s.r.z;
+    const d = Math.hypot(dx, dy, dz);
+    return d > 0 ? (dx * (VV_.x - s.v.x) + dy * (VV_.y - s.v.y) + dz * (VV_.z - s.v.z)) / d : 0;
   };
   const base = Math.max(8, samples);
   const shortest = Math.min(o.period ?? Infinity, eph ? eph.meanPeriod : Infinity);
@@ -425,13 +441,18 @@ export function closestApproaches(system: BodySystem, o: Orbit, targetId: string
     ds.push(D(t));
   }
   const out: ClosestApproach[] = [];
+  const refine = (ta: number, tb: number): void => {
+    const m = goldenMin(D, ta, tb, 1);
+    const r = { x: 0, y: 0, z: 0 };
+    propagateInto(o, m.x, r, VV_);
+    out.push({ t: m.x, distance: m.fx, r });
+  };
+  // the first interval: closing at the start, and no nearer one sample later
+  if (maxCount > 0 && ds[1]! >= ds[0]! && rate(tFrom) < 0) refine(ts[0]!, ts[1]!);
   for (let i = 1; i < n && out.length < maxCount; i++) {
-    if (ds[i]! < ds[i - 1]! && ds[i]! <= ds[i + 1]!) {
-      const m = goldenMin(D, ts[i - 1]!, ts[i + 1]!, 1);
-      const r = { x: 0, y: 0, z: 0 };
-      propagateInto(o, m.x, r, VV_);
-      out.push({ t: m.x, distance: m.fx, r });
-    }
+    if (ds[i]! < ds[i - 1]! && ds[i]! <= ds[i + 1]!) refine(ts[i - 1]!, ts[i + 1]!);
   }
+  // the last interval: nearer at the end than one sample before it, and opening there
+  if (out.length < maxCount && ds[n]! < ds[n - 1]! && rate(t1) > 0) refine(ts[n - 1]!, ts[n]!);
   return out;
 }
