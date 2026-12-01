@@ -164,16 +164,19 @@ export async function refuelStart(targetId: string, fromUt: number, toUt: number
   const by = (id: string): BodySnapshot => snaps.find((b) => b.id === id)!;
   const origin = by('earth');
   const star = by(defs.bodies['earth']!.parent!);
-  const planet = by(targetId);
+  const planetId = defs.bodies[targetId]!.parent === star.id ? targetId : defs.bodies[targetId]!.parent!;
+  const planet = by(planetId);
   const muS = defs.bodies[star.id]!.mu;
   const muO = defs.bodies['earth']!.mu;
-  const pdef = defs.bodies[targetId]!;
+  const pdef = defs.bodies[planetId]!;
   const rp = defs.bodies['earth']!.radius + parkingAltitude;
   const ra = REFUEL_HIGH_ORBIT_SOI_SHARE * origin.soiRadius!;
   const a = (rp + ra) / 2;
   const period = 2 * Math.PI * Math.sqrt((a * a * a) / muO);
   const vp = Math.sqrt(muO * (2 / rp - 1 / a));
-  const rpT = (pdef.shape ? pdef.shape.equatorialRadius : pdef.radius) + TransferPilot.defaultPeriapsisAltitude(defs, targetId);
+  // the pilot's arrival costs (as pilotWindow): the capture at the planet, or for a moon the speed relative to it where the flyby crosses its orbit
+  const rPeri = (pdef.shape ? pdef.shape.equatorialRadius : pdef.radius) + TransferPilot.defaultPeriapsisAltitude(defs, planetId);
+  const rpT = planetId === targetId ? rPeri : Math.max(rPeri, MOON_FLYBY_SHARE * meanOrbit(by(targetId), planet, pdef.mu).a);
   const raT = Math.max(1.01 * rpT, 0.3 * (planet.soiRadius ?? 0));
   const arc = bestWindow({
     origin,
@@ -181,7 +184,7 @@ export async function refuelStart(targetId: string, fromUt: number, toUt: number
     parent: star,
     muParent: muS,
     departCost: (vinf) => Math.sqrt(v3.dot(vinf, vinf) + (2 * muO) / rp) - vp,
-    arriveCost: (vinf) => captureDeltaVFromExcess(pdef.mu, vinf, rpT, raT),
+    arriveCost: planetId === targetId ? (vinf) => captureDeltaVFromExcess(pdef.mu, vinf, rpT, raT) : (vinf) => Math.sqrt(vinf * vinf + (2 * pdef.mu) / rpT) - Math.sqrt(pdef.mu / rpT),
     fromUt,
     toUt,
   })!;

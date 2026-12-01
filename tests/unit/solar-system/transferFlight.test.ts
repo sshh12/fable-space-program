@@ -28,6 +28,8 @@ const TILES = path.join(repoRoot, 'data', 'tiles');
 const GATE = process.env['SOLAR_SYSTEM_FLIGHTS'] ?? '';
 const HAVE_TILES = existsSync(path.join(TILES, 'earth', 'manifest.json'));
 const runs = (targetId: string): boolean => HAVE_TILES && (GATE === '1' || GATE.split(',').includes(targetId));
+/** A flight that is flown only when it is named (an open acceptance item: not part of SOLAR_SYSTEM_FLIGHTS=1). */
+const runsNamed = (targetId: string): boolean => HAVE_TILES && GATE.split(',').includes(targetId);
 
 export interface FlightResult {
   bodyId: string;
@@ -177,6 +179,32 @@ describe.skipIf(!runs('mercury'))('a marginal body by flight: Mercury from the h
     expect(r.capture!.lowestAltitude).toBeGreaterThan(r.capture!.floorAltitude);
     // THE MARGIN, by the propellant read-out: Mercury closes on three depot flights with more than 8 % of the load to spare
     expect(r.deltaVLeft).toBeGreaterThan(0.08 * r.deltaVStart);
+  }, 3_600_000);
+});
+
+describe.skipIf(!runsNamed('dione'))('OPEN, not met: a marginal body by flight, Dione from the high refuel orbit', () => {
+  // the cheapest direct arc to Saturn departing in the 400 days from 2030-01-11; four depot flights fill the tanks;
+  // Dione is met by the rendezvous after a capture at Saturn (a tangent flyby crosses its sphere in minutes).
+  // AS FLOWN (hand-off section 6): the departure and the cruise fly (escape 4,522 m/s, 1,610 days), the rendezvous
+  // at Saturn does not close: the craft arrives against Dione's motion (a 570 m/s reversal), the phasing trim costs
+  // 434 m/s, and with 1,110 m/s left the match with Dione (about 2,200 m/s) is out of reach. The ideal budget
+  // (the arrival prograde, the capture straight into the phasing orbit) closes by under 250 m/s: the rendezvous
+  // path must be rebuilt to that before this flight can pass. Run only by name: SOLAR_SYSTEM_FLIGHTS=dione
+  it('the Albatross refuelled by 4 depot flights, from the refuel orbit into a closed orbit about Dione', async () => {
+    const { defs } = await loadStaged();
+    const sc0 = defs.scenarios['transfer-albatross-leo-200']!;
+    if (sc0.start.kind !== 'orbit') throw new Error('not an orbit start');
+    const load = await refuelledLoad('dione', 4);
+    const start = await refuelStart('dione', 947581200, 947581200 + 400 * 86400, sc0.start.inclinationDeg, sc0.start.periapsisAltitude);
+    expect(start.moonClearance).toBeGreaterThan(1.05);
+    const r = await fly('transfer-albatross-leo-200', 'dione', start.startUt, undefined, { orbit: start.orbit, lh2: load.lh2, windowSpan: 40 * 86400 });
+    const line = `refuel orbit: 4 depot flights, ${(load.lh2 / 1000).toFixed(1)} t LH2, ${load.deltaV.toFixed(0)} m/s; window ${((start.departUt - 947581200) / 86400).toFixed(0)} d after 2030-01-11, ${(start.arc.tof / 86400).toFixed(0)} d of flight; the Moon no nearer than ${start.moonClearance.toFixed(2)} of its sphere; left ${r.deltaVLeft.toFixed(0)} m/s`;
+    if (process.env['SOLAR_SYSTEM_VERBOSE']) console.log(line);
+    expect(r.failure, [line, ...r.log].join(String.fromCharCode(10))).toBeNull();
+    expect(r.bodyId).toBe('dione');
+    expect(r.e).toBeLessThan(1);
+    expect(r.periapsisAltitude).toBeGreaterThan(defs.bodies['dione']!.terrain?.maxElevation ?? 0);
+    expect(r.deltaVLeft).toBeGreaterThan(0);
   }, 3_600_000);
 });
 
