@@ -97,7 +97,17 @@ export class CollisionSurface {
 
   /** Bytes of the memo slab (0 until allocated). */
   get memoBytes(): number {
-    return this.free ? this.capacity * NV * 5 : 0;
+    return this.free ? this.slabBytes : 0;
+  }
+
+  /** Bytes the memo slab takes once allocated. */
+  get slabBytes(): number {
+    return this.capacity * NV * 5;
+  }
+
+  /** True once the memo slab is allocated. */
+  get allocated(): boolean {
+    return this.free !== null;
   }
 
   /** Radius (m) and centre of the current prewarm job, and whether its radius was clamped to the memo. */

@@ -497,6 +497,11 @@ describe('camera rigs without a vehicle definition and without an active vessel 
 describe('chase rig', () => {
   const flatTerrain = (height: number): TerrainProvider => ({
     heightAt: (_b, dir) => height + 40 * dir.x,
+    stableHeightAt: (_b, dir) => height + 40 * dir.x,
+    bodyLoaded: () => true,
+    loadBody: () => Promise.resolve({ ok: true }),
+    loadDisc: () => Promise.resolve({ ok: true }),
+    release: () => undefined,
     normalAt: (_b, dir) => dir,
     surfaceKind: () => 'land',
     ensureLoaded: () => Promise.resolve(),

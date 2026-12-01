@@ -24,6 +24,14 @@ export function flatTerrain(defs: DefLibrary, heights: Record<string, number> = 
   return {
     requests,
     heightAt: (bodyId: string): number => heights[bodyId] ?? 0,
+    stableHeightAt: (bodyId: string): number => heights[bodyId] ?? 0,
+    bodyLoaded: (): boolean => true,
+    loadBody: () => Promise.resolve({ ok: true as const }),
+    loadDisc: (_bodyId: string, _dir: Vec3, _radius: number, slot: string) => {
+      requests.push(slot);
+      return Promise.resolve({ ok: true as const });
+    },
+    release: (): void => undefined,
     normalAt: (_bodyId: string, dir: Vec3): Vec3 => v3.normalize(dir),
     surfaceKind: (bodyId: string) => {
       const ocean = defs.bodies[bodyId]?.ocean;

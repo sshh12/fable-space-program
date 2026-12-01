@@ -597,6 +597,11 @@ async function boot(): Promise<void> {
   if (throttleParam !== null) controller.setThrottle(Math.min(1, Math.max(0, throttleParam)));
   const terrain: TerrainProvider = {
     heightAt: (bodyId) => groundOverride?.[bodyId] ?? LAB_GROUND[bodyId] ?? 0,
+    stableHeightAt: (bodyId) => groundOverride?.[bodyId] ?? LAB_GROUND[bodyId] ?? 0,
+    bodyLoaded: () => true,
+    loadBody: () => Promise.resolve({ ok: true }),
+    loadDisc: () => Promise.resolve({ ok: true }),
+    release: () => undefined,
     normalAt: (_b, dir) => dir,
     surfaceKind: () => 'land',
     ensureLoaded: () => Promise.resolve(),

@@ -79,6 +79,33 @@ export class TileEntry {
   ) {}
 }
 
+/**
+ * A request that the budget cannot hold beside what is pinned (and charged) now. `ensure` rejects with it;
+ * `tryEnsure` returns it. Nothing of the request was pinned, loaded or evicted.
+ */
+export class TileBudgetError extends Error {
+  readonly neededBytes: number;
+  readonly budgetBytes: number;
+  readonly usedBytes: number;
+  readonly evictableBytes: number;
+  constructor(neededBytes: number, budgetBytes: number, usedBytes: number, evictableBytes: number) {
+    super(
+      `terrain tile cache: ${neededBytes} bytes of new tiles do not fit the budget of ${budgetBytes} bytes (${usedBytes} in use, ${evictableBytes} evictable); raise opts.cacheBytes or request a smaller radius`,
+    );
+    this.name = 'TileBudgetError';
+    this.neededBytes = neededBytes;
+    this.budgetBytes = budgetBytes;
+    this.usedBytes = usedBytes;
+    this.evictableBytes = evictableBytes;
+  }
+}
+
+/** Bytes charged against the budget with a request, under an owner's name (a lazy body's collision memo). */
+export interface BudgetCharge {
+  owner: string;
+  bytes: number;
+}
+
 export interface TileRequest {
   ref: LayerRef;
   level: number;
@@ -92,6 +119,9 @@ export class TileStore {
   tick = 0;
   /** Bytes of resident + in-flight tiles. */
   bytesUsed = 0;
+  /** Bytes charged against the budget that are not tiles (`BudgetCharge`), and their owners. */
+  chargedBytes = 0;
+  private readonly charges = new Map<string, number>();
   private seq = 0;
   private readonly slots = new Map<string, TileEntry[]>();
   private readonly all = new Set<TileEntry>();
@@ -123,14 +153,14 @@ export class TileStore {
   }
 
   /** Number of entries and their bytes (resident + pending). */
-  stats(): { tiles: number; resident: number; pending: number; bytes: number; budget: number } {
+  stats(): { tiles: number; resident: number; pending: number; bytes: number; budget: number; charged: number } {
     let resident = 0;
     let pending = 0;
     for (const e of this.all) {
       if (e.state === 'resident') resident++;
       else pending++;
     }
-    return { tiles: this.all.size, resident, pending, bytes: this.bytesUsed, budget: this.budgetBytes };
+    return { tiles: this.all.size, resident, pending, bytes: this.bytesUsed, budget: this.budgetBytes, charged: this.chargedBytes };
   }
 
   /** Keys of all cached tiles in a canonical order (for determinism tests). */
@@ -143,9 +173,19 @@ export class TileStore {
   /**
    * Make every requested tile resident. `slot`: pin the set under this name, replacing the slot's previous
    * pins; null = no pin (subject to LRU). `permanent`: pin forever (resident pyramid levels).
-   * Rejects when the pinned set cannot fit the budget or a tile fails to load.
+   * Rejects (a `TileBudgetError`) when the pinned set cannot fit the budget, or when a tile fails to load.
    */
   ensure(requests: readonly TileRequest[], slot: string | null, permanent = false): Promise<void> {
+    const out = this.tryEnsure(requests, slot, permanent);
+    return out instanceof TileBudgetError ? Promise.reject(out) : out;
+  }
+
+  /**
+   * `ensure` with the refusal as a VALUE: a `TileBudgetError` when the request (and `charge`: bytes to charge
+   * against the budget with it, unless its owner is charged already) cannot fit beside what is pinned, decided
+   * synchronously and with nothing changed; otherwise the promise of the tiles (it rejects only on a load error).
+   */
+  tryEnsure(requests: readonly TileRequest[], slot: string | null, permanent = false, charge: BudgetCharge | null = null): Promise<void> | TileBudgetError {
     // Resolve requests to entries (deduplicated, in request order).
     const wanted: TileEntry[] = [];
     const fresh: TileEntry[] = [];
@@ -181,16 +221,18 @@ export class TileStore {
     for (const e of wanted) e.lastUse = this.tick;
 
     // Make room for the new entries (synchronously, in call order).
-    let need = 0;
+    const charging = charge !== null && !this.charges.has(charge.owner);
+    let need = charging ? charge.bytes : 0;
     for (const e of fresh) need += this.cost(e);
-    if (this.bytesUsed + need > this.budgetBytes) {
+    const used = this.bytesUsed + this.chargedBytes;
+    if (used + need > this.budgetBytes) {
       const victims: TileEntry[] = [];
       for (const e of this.all) if (e.pins === 0 && !e.permanent && !seen.has(e)) victims.push(e);
       victims.sort((a, b) => a.lastUse - b.lastUse || a.seq - b.seq);
       let freed = 0;
       let k = 0;
-      while (this.bytesUsed - freed + need > this.budgetBytes && k < victims.length) freed += this.cost(victims[k++]!);
-      if (this.bytesUsed - freed + need > this.budgetBytes) {
+      while (used - freed + need > this.budgetBytes && k < victims.length) freed += this.cost(victims[k++]!);
+      if (used - freed + need > this.budgetBytes) {
         // Undo the pin change and refuse: the caller asked for more than the budget can hold.
         if (slot !== null) {
           for (const e of previous) e.pins++;
@@ -198,13 +240,13 @@ export class TileStore {
           if (previous.length > 0) this.slots.set(slot, previous);
           else this.slots.delete(slot);
         }
-        return Promise.reject(
-          new Error(
-            `terrain tile cache: ${need} bytes of new tiles do not fit the budget of ${this.budgetBytes} bytes (${this.bytesUsed} in use, ${freed} evictable); raise opts.cacheBytes or request a smaller radius`,
-          ),
-        );
+        return new TileBudgetError(need, this.budgetBytes, used, freed);
       }
       for (let i = 0; i < k; i++) this.remove(victims[i]!);
+    }
+    if (charging) {
+      this.charges.set(charge.owner, charge.bytes);
+      this.chargedBytes += charge.bytes;
     }
     for (const e of fresh) {
       e.ref.maps[e.level]!.set(e.num, e);
@@ -223,6 +265,33 @@ export class TileStore {
     if (!previous) return;
     for (const e of previous) e.pins--;
     this.slots.delete(slot);
+  }
+
+  /** Charge `bytes` under `owner` WITHOUT a budget test (memory that is allocated already); nothing when the owner is charged. */
+  chargeNow(owner: string, bytes: number): void {
+    if (this.charges.has(owner)) return;
+    this.charges.set(owner, bytes);
+    this.chargedBytes += bytes;
+  }
+
+  /** Give back what was charged under `owner` (nothing when it holds no charge). */
+  uncharge(owner: string): void {
+    const bytes = this.charges.get(owner);
+    if (bytes === undefined) return;
+    this.charges.delete(owner);
+    this.chargedBytes -= bytes;
+  }
+
+  /** Bytes charged under `owner` (0 when none). */
+  chargeOf(owner: string): number {
+    return this.charges.get(owner) ?? 0;
+  }
+
+  /** Bytes of the budget the tiles of the layers `refs` take (resident and in flight). */
+  bytesOf(refs: readonly LayerRef[]): number {
+    let n = 0;
+    for (const e of this.all) if (refs.includes(e.ref)) n += this.cost(e);
+    return n;
   }
 
   /** Names of the slots that pin at least one tile of `refs` (a body's layers). */

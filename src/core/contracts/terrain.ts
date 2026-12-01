@@ -236,7 +236,8 @@ export interface TerrainResidency {
 /**
  * THE height authority. One implementation (src/terrain) serves physics (collision, radar altitude, impact
  * prediction), tile baking for the renderer (in workers) and rock/crater placement. Requirements:
- *  - Deterministic and pure given the same resident data; never throws for a valid direction.
+ *  - Deterministic and pure given the same resident data; on a loaded body it never throws for a valid
+ *    direction.
  *  - height = data height D (Catmull-Rom bicubic of the data tiles, blended across the edges of sparse
  *    coverage exactly as specified at COVERAGE_BLEND_TILES) + site/terrain modifiers + band-limited
  *    procedural amplification with wavelengths >= lambdaMin. The function is continuous everywhere:
@@ -253,32 +254,157 @@ export interface TerrainResidency {
  *    effective level E, which varies smoothly across coverage edges), not below the level that happens to
  *    be resident, so detail never doubles up while finer data is streaming and never ends at a wall.
  *  - Synchronous: queries never wait for I/O. If finer data is still loading, the best resident ancestor
- *    is used (see residency()); callers that need final data await ensureLoaded() first.
- * All directions are unit vectors in the body-fixed frame; heights are metres above the reference radius.
+ *    is used (see residency()); callers that need final data await loadDisc() first.
+ * All directions are unit vectors in the body-fixed frame; heights are metres above the reference radius
+ * (the sphere of `BodyDef.radius`, also on a body with a `shape`: the ground stands at radius + height).
+ *
+ * AN UNLOADED BODY HAS NO HEIGHTS, ONLY BOUNDS (review 1 of solar-system-sim, finding 1). A provider may
+ * serve bodies LAZILY: nothing of such a body is in memory until a slot holds it (`loadBody`, `loadDisc`),
+ * and everything of it is dropped when its last slot is released. `bodyLoaded` says which it is now. On a
+ * body that is not loaded:
+ *  - `heightAt`, `stableHeightAt`, `normalAt`, `surfaceKind` and `prewarmCollision` THROW a
+ *    `TerrainNotLoadedError`. They never answer 0, the datum or any other plausible value: a number that is
+ *    not the ground must not reach a step, an event search or a read-out.
+ *  - `elevationRange` ANSWERS: it comes from the body's definition alone. Every conservative decision about
+ *    a body that is not loaded is made against it: above its `max` (the TOP: radius + max) there is no
+ *    ground and nothing need be loaded; a path that comes below the top needs the body loaded FIRST
+ *    (`loadBody`, awaited through the session's `terrainPending`) and only then asks for heights.
+ *  - `residency` answers that nothing is resident (`residentLevel` -1, `complete` false).
+ * Synchronous queries never start a load: a load whose completion no step awaits would make the simulation
+ * depend on I/O timing.
+ *
+ * MEMORY IS BOUNDED AND RELEASED (finding 3). Everything a provider holds is held by a SLOT, a name its
+ * requester chooses ("vessel:<id>", "impact:<id>", "body:<island>"): a slot holds ONE body at a time (the
+ * body of its latest request) and, after `loadDisc`, the tiles of that disc. A new request of the same slot
+ * replaces what it held; `release(slot)` lets go of it. A load that does not fit the provider's byte budget
+ * is not an exception: `loadBody` and `loadDisc` resolve to a `TerrainLoadResult` whose `ok` is false, with
+ * what is held and by whom, and leave the provider as it was before the call.
  */
 export interface TerrainProvider {
+  /** Throws `TerrainNotLoadedError` on a body that is not loaded. */
   heightAt(bodyId: string, dir: Vec3, lambdaMin?: number): number;
-  /** Unit outward surface normal in the body-fixed frame, by central differences over `baseline` metres. */
-  normalAt(bodyId: string, dir: Vec3, baseline: number): Vec3;
-  /** 'water' where the body has an ocean and the solid surface is below sea level. */
-  surfaceKind(bodyId: string, dir: Vec3): SurfaceKind;
   /**
-   * Load (and keep resident until the next call for the same `slot`) every data tile the height function
-   * reads within `radius` metres of the point, at all contributing levels. `slot` names the requester's
-   * purpose ("vessel:<id>", "impact", "pad") so that a moving vessel replaces its own pin instead of
-   * accumulating pins. Resolves when all of it is resident.
+   * THE STABLE SURFACE: the band-limited height at no finer a band than the body's resident pyramid resolves
+   * everywhere (`heightAt(bodyId, dir, max(lambdaMin, that band))`). It is a function of the body, the
+   * direction and `lambdaMin` ALONE: the same answer whenever it answers at all, whatever finer tiles other
+   * requests left resident, before and after a release and a reload, in every provider over the same
+   * library and data. It is what a read-out, the trigger of the terrain regime and the events of a conic
+   * take (docs/handoff/island-core.md, invariant 12). Throws `TerrainNotLoadedError` on a body that is not
+   * loaded: "throws before, the value after", never a value that moves with a load.
+   */
+  stableHeightAt(bodyId: string, dir: Vec3, lambdaMin: number): number;
+  /** Unit outward surface normal in the body-fixed frame, by central differences over `baseline` metres. Throws `TerrainNotLoadedError` on a body that is not loaded. */
+  normalAt(bodyId: string, dir: Vec3, baseline: number): Vec3;
+  /** 'water' where the body has an ocean and the solid surface is below sea level. Throws `TerrainNotLoadedError` on a body that is not loaded. */
+  surfaceKind(bodyId: string, dir: Vec3): SurfaceKind;
+  /** True when the body's resident pyramid is in memory now: its synchronous queries answer. Always true for a body the provider does not serve lazily. */
+  bodyLoaded(bodyId: string): boolean;
+  /**
+   * Hold the body under `slot` and load it if it is not loaded: its manifest and its resident pyramid (the
+   * coarse levels of the whole body, which the stable surface is made of). Resolves `{ ok: true }` when the
+   * synchronous queries of the body answer; `{ ok: false, reason: 'overBudget' }` when the pyramid does not
+   * fit the byte budget beside what other slots hold (nothing is held or changed by the call then; the
+   * caller releases a slot it can do without, or keeps its vessel above the top of the body's range); and
+   * `{ ok: false, reason: 'released' }` when the slot was released or pointed at another body before the
+   * load completed. Rejects only on an I/O error of the tile source. A body that is loaded already
+   * (preloaded, or held by another slot) resolves `{ ok: true }` without any I/O.
+   */
+  loadBody(bodyId: string, slot: string): Promise<TerrainLoadResult>;
+  /**
+   * Load, and keep resident under `slot`, every data tile the height function reads within `radius` metres
+   * of the point, at all contributing levels, so that the full-detail surface there is final; the slot then
+   * holds the body as `loadBody` does (a body that is not loaded is loaded first). A moving vessel names the
+   * same slot again and replaces its own disc instead of accumulating discs. Results as `loadBody`: an
+   * over-budget disc leaves the slot holding what it held before the call.
+   */
+  loadDisc(bodyId: string, dir: Vec3, radius: number, slot: string): Promise<TerrainLoadResult>;
+  /**
+   * Let go of a slot: the tiles it pinned become evictable, and a lazily served body that no slot holds any
+   * more is RELEASED (every tile of it and its collision memo dropped; its synchronous queries throw again
+   * until it is loaded again, and then answer exactly what they answered before). Releasing a slot that
+   * holds nothing does nothing. Whoever requested under a slot releases it when its purpose ends (a vessel
+   * removed, an impact marker gone, an island that left the body).
+   */
+  release(slot: string): void;
+  /**
+   * The v1 form of `loadDisc` (slot 'default' when none is named): the same request, but an over-budget
+   * load REJECTS instead of resolving to a result. Kept only until the island's round of review 1 has moved
+   * its terrain policy to `loadDisc`; that round removes this member.
    */
   ensureLoaded(bodyId: string, dir: Vec3, radius: number, slot?: string): Promise<void>;
   /**
    * Evaluate up to `maxVertices` not-yet-memoised collision-surface vertices within `radius` metres of the
    * point, nearest first, and return how many are still missing. Deterministic (a count budget, no clock).
-   * Lets the sim spread the cost of warming the touchdown area over many steps before contact.
+   * Lets the sim spread the cost of warming the touchdown area over many steps before contact. Throws
+   * `TerrainNotLoadedError` on a body that is not loaded.
    */
   prewarmCollision(bodyId: string, dir: Vec3, radius: number, maxVertices: number): number;
+  /** Never throws for a served body: on one that is not loaded it reports nothing resident and `complete` false. */
   residency(bodyId: string, dir: Vec3): TerrainResidency;
-  /** Highest / lowest terrain anywhere on the body (from the definition), m. */
+  /**
+   * The body's ELEVATION RANGE: the lowest and the highest ground anywhere on it, metres above the reference
+   * radius, as its definition declares them (`BodyTerrainDef.minElevation` / `maxElevation`). ALWAYS
+   * AVAILABLE: it needs no data, so it answers for a body that is not loaded exactly as for a loaded one.
+   * `max` is the TOP every conservative decision is made against (the interface comment). The range bounds
+   * the ground itself (every height this interface answers); what stands ON the ground (rocks, structures)
+   * is the consumer's margin.
+   */
   elevationRange(bodyId: string): { min: number; max: number };
 }
+
+/**
+ * A synchronous surface query named a body that is not loaded (`TerrainProvider`: an unloaded body has no
+ * heights, only bounds). The remedy is the caller's: hold the body (`loadBody`, awaited) before a path can
+ * come below the top of `elevationRange`.
+ */
+export class TerrainNotLoadedError extends Error {
+  readonly bodyId: string;
+  /** The member that was called. */
+  readonly query: string;
+  constructor(bodyId: string, query: string) {
+    super(
+      `terrain: body "${bodyId}" is not loaded, so ${query} has no answer for it (an unloaded body has no heights, only its elevationRange): ` +
+        `hold it first with loadBody("${bodyId}", slot) and await the result (the session's terrainPending) before any query below the top of its range`,
+    );
+    this.name = 'TerrainNotLoadedError';
+    this.bodyId = bodyId;
+    this.query = query;
+  }
+}
+
+/** A lazily served body in memory now, as an over-budget `TerrainLoadResult` lists it. */
+export interface TerrainHolding {
+  bodyId: string;
+  /** Bytes it holds of the budget: its resident pyramid, the discs pinned on it and its collision memo. */
+  bytes: number;
+  /** The slots holding it, sorted: releasing all of them releases the body. */
+  slots: string[];
+}
+
+/** What `TerrainProvider.loadBody` and `loadDisc` resolve to. */
+export type TerrainLoadResult =
+  | { ok: true }
+  | {
+      ok: false;
+      /** The load does not fit the provider's byte budget beside what is pinned now. Nothing was changed. */
+      reason: 'overBudget';
+      bodyId: string;
+      slot: string;
+      /** Bytes the request needed beyond what is in memory, the budget, the bytes in use and how many of them no slot pins (evictable). */
+      neededBytes: number;
+      budgetBytes: number;
+      usedBytes: number;
+      evictableBytes: number;
+      /** The lazily served bodies in memory, largest first: what releasing a slot would free. */
+      held: TerrainHolding[];
+    }
+  | {
+      ok: false;
+      /** The slot was released, or pointed at another body, before the load completed: it holds nothing of this request. */
+      reason: 'released';
+      bodyId: string;
+      slot: string;
+    };
 
 /** A collidable rock placed by the shared hash (same instances are drawn by the renderer). */
 export interface RockInstance {
@@ -294,7 +420,7 @@ export interface RockInstance {
 
 /** Optional extension of the terrain authority for scattered surface objects. */
 export interface RockField {
-  /** All rocks with radius >= minRadius whose base lies within `radius` metres of `dir`. Deterministic. */
+  /** All rocks with radius >= minRadius whose base lies within `radius` metres of `dir`. Deterministic. Throws `TerrainNotLoadedError` on a body that is not loaded. */
   rocksNear(bodyId: string, dir: Vec3, radius: number, minRadius: number): RockInstance[];
 }
 
