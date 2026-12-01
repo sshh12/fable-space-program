@@ -20,7 +20,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import type { QualityProfile } from '@/core/contracts/render';
-import { passAssigner, parseQualityTable } from '@/bench';
+import { passAssigner, parseQualityTable, presetProfile } from '@/bench';
 import { expect, test, withGpuLock } from '../harness';
 import { expectClean, openIntegration, repoRoot } from './helpers';
 
@@ -116,7 +116,7 @@ test('the quality steps: pictures and GPU per preset in six scenes, every settin
       await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 180_000 });
       const settings = await page.evaluate(() => window.__lab!.renderer.core.quality.settings().map((s) => ({ featureId: s.featureId, setting: { id: s.setting.id } })));
       const ids = settings.map((s) => s.setting.id);
-      const preset = (name: (typeof PRESETS)[number]): QualityProfile => ({ pixelCap: table.presets[name].pixelCap, renderScaleMin: table.presets[name].renderScaleMin, targetFps: 60, levels: Object.fromEntries(ids.map((id) => [id, name])) });
+      const preset = (name: (typeof PRESETS)[number]): QualityProfile => presetProfile(table, name, ids);
       // The ballast fills the Ultra frame to about 9 ms.
       const base = await measure(page, preset('ultra'), settings);
       const iterations = await page.evaluate(async (fill) => {

@@ -1,13 +1,15 @@
 /**
  * The quality table (data/defs/render/quality.json; ARCHITECTURE 24, frontend-ux 9.3-9.6): presets as an
- * internal pixel cap plus every declared setting at the preset's own level, the preset of each adapter
- * class hint, the solver's numbers, the calibration's shots and how GPU passes are attributed to settings.
- * Read with `parseQualityTable` (it refuses a malformed file with the field it stumbled on).
+ * internal pixel cap plus every declared setting at the preset's own level, the resolution minima, the preset
+ * of each adapter class hint, the solver's numbers, the one-second probe, the calibration's shots and guards
+ * and how GPU passes are attributed to settings. Read with `parseQualityTable` (it refuses a malformed file
+ * with the field it stumbled on). The files the shots need are not in it (resident.ts: src/bench/needs.json,
+ * loaded only when the calibration's data is streamed).
  */
 import type { CapabilityReport } from '@/core/contracts/net';
-import type { QualityLevelName, QualityProfile } from '@/core/contracts/render';
+import type { QualityLevelName } from '@/core/contracts/render';
+import { NATIVE_PIXEL_CAP, type ResolutionProfile } from '@/render/core/quality';
 import type { CpuReference } from './cpuScore';
-import type { ShotNeeds } from './resident';
 
 export type PresetName = QualityLevelName;
 export const PRESET_NAMES: readonly PresetName[] = ['low', 'medium', 'high', 'ultra'];
@@ -19,7 +21,7 @@ export interface ShotDef {
   label: string;
   /** Scenario id (data/defs/scenarios/bench-*.json). */
   scenario: string;
-  /** 'chase': the chase camera at `chaseDistanceM`; 'cockpit': the commander's seat. */
+  /** 'chase': the chase camera at `chaseDistanceM`; 'cockpit': the commander's seat (an interior view). */
   camera: 'chase' | 'cockpit';
   chaseDistanceM: number;
   settleS: number;
@@ -31,13 +33,22 @@ export interface ShotDef {
 export interface QualityTable {
   benchVersion: number;
   targetFps: number;
-  presets: Record<PresetName, { pixelCap: number; renderScaleMin: number }>;
+  /** A preset's internal pixel cap, megapixels; `NATIVE_PIXEL_CAP` (the file says "native") is the display's own pixels. */
+  presets: Record<PresetName, { pixelCap: number }>;
+  resolution: {
+    /** The governor's resolution floor as a fraction of the cap's scale (`QualityProfile.renderScaleMin`). */
+    floorOfCap: number;
+    /** The governor never goes under this many internal megapixels; a cap at or under it has no dynamic range. */
+    floorPixels: number;
+    /** In an interior view neither the cap nor the floor is under this many megapixels (the instruments stay legible). */
+    interiorPixels: number;
+  };
   classHint: Record<AdapterClass, PresetName>;
   safePreset: PresetName;
   solver: {
     /** The solver keeps every shot's predicted p95 under this share of the governor's budget. */
     budgetShare: number;
-    /** The internal pixel caps it chooses between, megapixels, ascending. */
+    /** The internal pixel caps it chooses between under the display's own pixels, megapixels, ascending; native is always the top. */
     pixelCaps: number[];
     /** Perceptual weight of one step of the pixel cap (the settings' weights are in their declarations). */
     resolutionWeight: number;
@@ -46,15 +57,26 @@ export interface QualityTable {
     /** Below this, at this preset, in the confirmation shot, the GPU is below the minimum (a warning). */
     minimum: { preset: PresetName; frameMs: number };
   };
+  /**
+   * The one-second probe (lead decision 6): the shot it flies at the seed preset before anything else, and
+   * the headroom: the shots are then flown at the highest preset the probe predicts under `headroom` x the
+   * governor's budget, so a slow GPU never flies them at a few frames a second.
+   */
+  probe: { shot: string; settleS: number; measureS: number; headroom: number };
+  calibration: {
+    /** A shot with fewer measured frames than this per second of its measure time is not a measurement. */
+    minFps: number;
+    /** How long a shot waits for the renderer to be idle (its tiles, models and maps in) before it settles, at most, s. */
+    idleWaitS: number;
+    /** How often a shot is flown again after the tab was hidden under it, before the calibration gives up. */
+    hiddenRetries: number;
+    /** Simulation probes of the CPU score: the first warms the code up and is not counted, the best of the rest is. */
+    cpuProbes: number;
+  };
   shots: ShotDef[];
   confirm: { shot: string; measureS: number };
   /** The CPU score's reference machine (cpuScore.ts). */
   cpuReference: CpuReference;
-  /**
-   * What each shot reads from a cold page (resident.ts), one entry per shot; null when the file has none
-   * recorded: then nothing is ever resident and a calibration cannot start.
-   */
-  needs: ShotNeeds[] | null;
   attribution: {
     /** Setting id -> regular expression over pass names (attribution mode: `<featureId>.<pass>`). */
     rules: Record<string, string>;
@@ -96,16 +118,21 @@ const regex = (v: unknown, field: string): string => {
   }
   return s;
 };
+/** A pixel cap of the file: megapixels, or "native". */
+const cap = (v: unknown, field: string): number => (v === 'native' ? NATIVE_PIXEL_CAP : num(v, field, 0.1, 40));
 
 export function parseQualityTable(json: unknown): QualityTable {
   const t = obj(json, 'the file');
   const presets = obj(t['presets'], 'presets');
+  const resolution = obj(t['resolution'], 'resolution');
   const solver = obj(t['solver'], 'solver');
   const minimum = obj(solver['minimum'], 'solver.minimum');
   const hint = obj(t['classHint'], 'classHint');
   const attribution = obj(t['attribution'], 'attribution');
   const rules = obj(attribution['rules'], 'attribution.rules');
   const confirm = obj(t['confirm'], 'confirm');
+  const probe = obj(t['probe'], 'probe');
+  const calibration = obj(t['calibration'], 'calibration');
   const cpu = obj(t['cpuReference'], 'cpuReference');
   if (!Array.isArray(t['shots']) || t['shots'].length === 0) throw new TableError('shots', 'must be a non-empty list');
   const shots = (t['shots'] as unknown[]).map((s, i): ShotDef => {
@@ -131,12 +158,12 @@ export function parseQualityTable(json: unknown): QualityTable {
   const table: QualityTable = {
     benchVersion: num(t['benchVersion'], 'benchVersion', 1),
     targetFps: num(t['targetFps'], 'targetFps', 20, 360),
-    presets: Object.fromEntries(
-      PRESET_NAMES.map((n) => {
-        const p = obj(presets[n], `presets.${n}`);
-        return [n, { pixelCap: num(p['pixelCap'], `presets.${n}.pixelCap`, 0.1, 40), renderScaleMin: num(p['renderScaleMin'], `presets.${n}.renderScaleMin`, 0.1, 1) }];
-      }),
-    ) as QualityTable['presets'],
+    presets: Object.fromEntries(PRESET_NAMES.map((n) => [n, { pixelCap: cap(obj(presets[n], `presets.${n}`)['pixelCap'], `presets.${n}.pixelCap`) }])) as QualityTable['presets'],
+    resolution: {
+      floorOfCap: num(resolution['floorOfCap'], 'resolution.floorOfCap', 0.1, 1),
+      floorPixels: num(resolution['floorPixels'], 'resolution.floorPixels', 0, 40),
+      interiorPixels: num(resolution['interiorPixels'], 'resolution.interiorPixels', 0, 40),
+    },
     classHint: { discrete: preset(hint['discrete'], 'classHint.discrete'), unknown: preset(hint['unknown'], 'classHint.unknown'), integrated: preset(hint['integrated'], 'classHint.integrated') },
     safePreset: preset(t['safePreset'], 'safePreset'),
     solver: {
@@ -146,9 +173,15 @@ export function parseQualityTable(json: unknown): QualityTable {
       confirmStepsMax: num(solver['confirmStepsMax'], 'solver.confirmStepsMax', 0, 8),
       minimum: { preset: preset(minimum['preset'], 'solver.minimum.preset'), frameMs: num(minimum['frameMs'], 'solver.minimum.frameMs', 1) },
     },
+    probe: { shot: str(probe['shot'], 'probe.shot'), settleS: num(probe['settleS'], 'probe.settleS', 0, 10), measureS: num(probe['measureS'], 'probe.measureS', 0.5, 10), headroom: num(probe['headroom'], 'probe.headroom', 1, 10) },
+    calibration: {
+      minFps: num(calibration['minFps'], 'calibration.minFps', 0.5, 60),
+      idleWaitS: num(calibration['idleWaitS'], 'calibration.idleWaitS', 0, 120),
+      hiddenRetries: num(calibration['hiddenRetries'], 'calibration.hiddenRetries', 0, 10),
+      cpuProbes: num(calibration['cpuProbes'], 'calibration.cpuProbes', 2, 12),
+    },
     shots,
     confirm: { shot: str(confirm['shot'], 'confirm.shot'), measureS: num(confirm['measureS'], 'confirm.measureS', 0.5, 30) },
-    needs: t['needs'] === undefined ? null : parseNeeds(t['needs']),
     cpuReference: { frameP95Ms: num(cpu['frameP95Ms'], 'cpuReference.frameP95Ms', 0.01), simMs: num(cpu['simMs'], 'cpuReference.simMs', 0.01), simSteps: num(cpu['simSteps'], 'cpuReference.simSteps', 1) },
     attribution: {
       rules: Object.fromEntries(Object.entries(rules).map(([k, v]) => [k, regex(v, `attribution.rules.${k}`)])),
@@ -156,28 +189,27 @@ export function parseQualityTable(json: unknown): QualityTable {
       fixedExponent: num(attribution['fixedExponent'], 'attribution.fixedExponent', 0, 2),
     },
   };
-  if (!table.shots.some((s) => s.id === table.confirm.shot)) throw new TableError('confirm.shot', `names no shot of the list (${table.shots.map((s) => s.id).join(', ')})`);
+  for (const [field, id] of [
+    ['confirm.shot', table.confirm.shot],
+    ['probe.shot', table.probe.shot],
+  ] as const)
+    if (!table.shots.some((s) => s.id === id)) throw new TableError(field, `names no shot of the list (${table.shots.map((s) => s.id).join(', ')})`);
   if (new Set(table.shots.map((s) => s.id)).size !== table.shots.length) throw new TableError('shots', 'have duplicate ids');
+  if (table.presets.ultra.pixelCap !== NATIVE_PIXEL_CAP) throw new TableError('presets.ultra.pixelCap', 'must be "native": the top of the scale is the display\'s own pixels');
   return table;
 }
 
-function parseNeeds(v: unknown): ShotNeeds[] {
-  if (!Array.isArray(v)) throw new TableError('needs', 'must be a list (one entry per shot)');
-  return v.map((n, i) => {
-    const o = obj(n, `needs[${i}]`);
-    const paths = o['paths'];
-    if (!Array.isArray(paths) || paths.length === 0 || !paths.every((p) => typeof p === 'string' && p.startsWith('/'))) throw new TableError(`needs[${i}].paths`, 'must be a non-empty list of URL paths');
-    return { shotId: str(o['shotId'], `needs[${i}].shotId`), paths: paths as string[], bytes: num(o['bytes'], `needs[${i}].bytes`, 0) };
-  });
+/** A profile of the table: this pixel cap, these levels, the table's resolution minima and frame rate. */
+export function profileOf(table: QualityTable, pixelCap: number, levels: Record<string, QualityLevelName>, targetFps = table.targetFps): ResolutionProfile {
+  return { pixelCap, renderScaleMin: table.resolution.floorOfCap, pixelFloor: table.resolution.floorPixels, interiorPixelMin: table.resolution.interiorPixels, targetFps, levels: { ...levels } };
 }
 
-/** A preset as a profile: its pixel cap and floor, every listed setting at the preset's own level. */
-export function presetProfile(table: QualityTable, name: PresetName, settingIds: readonly string[]): QualityProfile {
-  const p = table.presets[name];
-  return { pixelCap: p.pixelCap, renderScaleMin: p.renderScaleMin, targetFps: table.targetFps, levels: Object.fromEntries(settingIds.map((id) => [id, name])) };
+/** A preset as a profile: its pixel cap, every listed setting at the preset's own level. */
+export function presetProfile(table: QualityTable, name: PresetName, settingIds: readonly string[]): ResolutionProfile {
+  return profileOf(table, table.presets[name].pixelCap, Object.fromEntries(settingIds.map((id) => [id, name])));
 }
 
-/** The preset before a calibration: `?safe=1` gives the safe preset, otherwise the adapter class hint's. */
+/** The preset before anything was measured: `?safe=1` gives the safe preset, otherwise the adapter class hint's. */
 export function seedPreset(table: QualityTable, adapterClass: AdapterClass, safe: boolean): PresetName {
   return safe ? table.safePreset : table.classHint[adapterClass];
 }

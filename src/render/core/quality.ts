@@ -14,8 +14,12 @@
  *   not capped: exactly the renderer of before this module. The Ultra levels' parameters are the values the
  *   features used before (RENDER_API section 20 has the table), so Ultra is today's picture.
  * - The profile's top-level members: `pixelCap` (megapixels) caps the internal resolution at
- *   min(1, sqrt(pixelCap / display megapixels)) of the display, `renderScaleMin` is the governor's floor, and
- *   the governor's budget is 0.66 x 1000 / targetFps (11 ms at 60 fps, the budget it always had).
+ *   min(1, sqrt(pixelCap / display megapixels)) of the display (`NATIVE_PIXEL_CAP` is the display's own
+ *   pixels), `renderScaleMin` is the governor's floor as a fraction of that cap, with an absolute minimum
+ *   and an interior-view minimum in megapixels (`ResolutionProfile`, `resolutionLimits`), and the governor's
+ *   budget is 0.66 x 1000 / targetFps (11 ms at 60 fps, the budget it always had).
+ * - A pending `setQuality` (queued, fading, rebuilding) makes the renderer busy: `isIdle()` is false and
+ *   `busy()` names 'core.quality', so a capture never lands inside a change (review finding 14).
  */
 import type { FeatureQualityDecl, QualityLevelName, QualityProfile, QualitySettings } from '@/core/contracts/render';
 
@@ -31,6 +35,65 @@ export const governorBudgetMs = (targetFps: number): number => (GOVERNOR_FRAME_S
 export function renderScaleCap(pixelCapMp: number, displayW: number, displayH: number): number {
   const displayMp = (Math.max(1, displayW) * Math.max(1, displayH)) / 1e6;
   return Math.min(1, Math.sqrt(Math.max(1e-3, pixelCapMp) / displayMp));
+}
+
+/**
+ * The pixel cap that means NATIVE: the display's own pixels, whatever the display (megapixels; no display
+ * has this many, so `renderScaleCap` gives 1). The top of the resolution scale is native, as the renderer
+ * drew before quality profiles existed: a player with a 4K display and the GPU for it gets 4K.
+ */
+export const NATIVE_PIXEL_CAP = 1000;
+
+/**
+ * A quality profile with the two resolution minima the contract's `QualityProfile` does not name yet
+ * (request capability-settings-3 asks the lead for them): both optional, megapixels.
+ *  - `renderScaleMin` (the contract's member) is the governor's floor as a fraction of the CAP's scale: the
+ *    dynamic resolution moves between `renderScaleMin x cap` and the cap, on every display alike.
+ *  - `pixelFloor`: the governor never goes below this many internal megapixels, whatever the fraction says.
+ *    A cap at or under it has no dynamic range (the floor is the cap).
+ *  - `interiorPixelMin`: in an interior view (the cockpit) neither the cap nor the floor is under this:
+ *    what the player flies by must be legible at every profile (lead decision 8).
+ */
+export interface ResolutionProfile extends QualityProfile {
+  pixelFloor?: number;
+  interiorPixelMin?: number;
+}
+
+/**
+ * The governor's resolution limits (scales of the display) for a profile on a display, in an exterior or an
+ * interior view. Never above 1 (no upscaling beyond native), the floor never above the cap.
+ */
+export function resolutionLimits(p: ResolutionProfile, displayW: number, displayH: number, interior: boolean): { scaleMin: number; scaleMax: number } {
+  const interiorMp = interior ? (p.interiorPixelMin ?? 0) : 0;
+  const scaleMax = renderScaleCap(Math.max(p.pixelCap, interiorMp), displayW, displayH);
+  const floorMp = Math.max(p.pixelFloor ?? 0, interiorMp);
+  const absolute = floorMp > 0 ? renderScaleCap(floorMp, displayW, displayH) : 0;
+  return { scaleMin: Math.min(scaleMax, Math.max(p.renderScaleMin * scaleMax, absolute)), scaleMax };
+}
+
+/** What the governor is doing now (`CoreRenderer.governorState`). */
+export interface GovernorReport {
+  on: boolean;
+  qualityScale: number;
+  renderScale: number;
+  /** The limits in force (scales of the display) and the budget, ms. */
+  renderScaleMin: number;
+  renderScaleMax: number;
+  budgetMs: number;
+  /** The governor's smoothed GPU frame time, ms (0 before the first measurement). */
+  gpuMs: number;
+  /** `atFloor` of these numbers. */
+  atFloor: boolean;
+}
+
+/**
+ * AT THE FLOOR: the governor has nothing left to give AND the frame is still over its budget: the quality
+ * scale and the render scale are both at their minimum and the smoothed GPU time is above the budget. A
+ * profile whose cap sits on the floor (no dynamic range) is therefore not "at the floor" while it holds its
+ * frame rate; the share of flight time spent here is what the recalibration prompt counts (src/bench/store.ts).
+ */
+export function atFloor(g: { qualityScale: number; qualityMin: number; renderScale: number; renderScaleMin: number; gpuMs: number; budgetMs: number }): boolean {
+  return g.qualityScale <= g.qualityMin + 1e-6 && g.renderScale <= g.renderScaleMin + 1e-6 && g.gpuMs > g.budgetMs;
 }
 
 /** One declared setting, with the feature that declared it. */
@@ -105,7 +168,7 @@ export interface CoreQuality {
    */
   onRebuild(settingId: string, rebuild: (params: Readonly<Record<string, number>>) => void | Promise<void>): void;
   /** The profile in force, or null for the renderer's defaults (every setting at 'ultra', no pixel cap). */
-  profile(): QualityProfile | null;
+  profile(): ResolutionProfile | null;
   /** Every setting declared so far, the core's first, then the features' in the order they were added. */
   settings(): readonly RegisteredSetting[];
 }
@@ -118,9 +181,11 @@ export interface QualityChange {
 }
 
 /** Validate a profile: finite positive numbers, known level names (unknown setting ids are allowed: a page may not load every feature). */
-export function validateProfile(p: QualityProfile): void {
+export function validateProfile(p: ResolutionProfile): void {
   if (!(Number.isFinite(p.pixelCap) && p.pixelCap > 0)) throw new Error(`quality: pixelCap ${p.pixelCap} is not a positive number of megapixels`);
   if (!(Number.isFinite(p.renderScaleMin) && p.renderScaleMin > 0 && p.renderScaleMin <= 1)) throw new Error(`quality: renderScaleMin ${p.renderScaleMin} is not in (0, 1]`);
+  for (const k of ['pixelFloor', 'interiorPixelMin'] as const) if (p[k] !== undefined && !(Number.isFinite(p[k]) && p[k]! >= 0)) throw new Error(`quality: ${k} ${p[k]} is not a number of megapixels`);
+  if (typeof p.levels !== 'object' || p.levels === null) throw new Error('quality: the profile has no levels');
   if (!(Number.isFinite(p.targetFps) && p.targetFps >= 20 && p.targetFps <= 360)) throw new Error(`quality: targetFps ${p.targetFps} is not in 20..360`);
   for (const [id, level] of Object.entries(p.levels)) if (!QUALITY_LEVELS.includes(level)) throw new Error(`quality: level "${level}" of "${id}" is not one of ${QUALITY_LEVELS.join(', ')}`);
 }
@@ -131,7 +196,7 @@ export class QualityState implements CoreQuality {
   private readonly byId = new Map<string, RegisteredSetting>();
   private readonly levels = new Map<string, QualityLevelName>();
   private readonly rebuilders = new Map<string, (params: Readonly<Record<string, number>>) => void | Promise<void>>();
-  private current: QualityProfile | null = null;
+  private current: ResolutionProfile | null = null;
 
   constructor(core: FeatureQualityDecl) {
     this.register(core);
@@ -175,12 +240,12 @@ export class QualityState implements CoreQuality {
     this.rebuilders.set(settingId, rebuild);
   }
 
-  profile(): QualityProfile | null {
+  profile(): ResolutionProfile | null {
     return this.current ? { ...this.current, levels: { ...this.current.levels } } : null;
   }
 
   /** Take a profile: the levels change at once (live settings are read from the next frame on); returns what changed. */
-  set(profile: QualityProfile): QualityChange {
+  set(profile: ResolutionProfile): QualityChange {
     validateProfile(profile);
     const change: QualityChange = { live: [], rebuild: [] };
     for (const { setting } of this.registered) {

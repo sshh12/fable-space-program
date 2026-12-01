@@ -8,22 +8,23 @@
  *   &ballast=<iterations>   a slower GPU (slowGpu.ts): a march over every internal pixel, counted as fixed cost
  *   &safe=1                 the seed is the safe preset (as the gate's ?safe=1)
  *   &timestamps=0           measure as a device without timestamp queries does (queue completion latency per frame)
+ *   &class=<discrete|unknown|integrated>   the adapter class the seed is taken for (default: the adapter's own)
  * The page's library holds the presentable vehicles (src/core/access/presentable.ts; request
  * capability-settings-2) and their scenarios; the shots fly meridian-lunar.
  * plus the camera / renderer parameters of createLabApp.
  *
- * On load the renderer runs on the SEED preset of the adapter class hint (no calibration has run: the state
- * the title is in). `window.__bench`:
- *   warmUp()      prefetch the needs of data/defs/render/quality.json (what the title streams); `resident()`
- *                 is false before (and always, while the file records no needs)
- *   visitShots()  open and settle every shot in turn (the spec records each shot's requests as its needs)
+ * On load the renderer runs on the SEED preset of the adapter class hint (nothing has been measured: the
+ * state the title is in). `window.__bench`:
+ *   warmUp()      prefetch the shots' needs of src/bench/needs.json (what the app streams behind the title);
+ *                 `resident()` is false before
+ *   visitShots()  open every shot in turn until the renderer is idle there (the spec records each shot's requests)
+ *   probe()       the one-second probe alone (what a player who skips the calibration is left on)
  *   calibrate()   runCalibration over this page (refuses while not resident); the result is applied
  *   showShot(id, profile?)  place a shot for a picture or a measurement
  *   showScene(scene)        place any scenario with a chase or a cockpit camera (the measurements' scenes)
  *   cpuProbe()    the CPU score's simulation workload, ms
  */
 import type { LocalSession } from '@/core/contracts/session';
-import type { QualityProfile } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { NEUTRAL_CONTROLS } from '@/core/contracts/controls';
 import { presentableLibrary } from '@/core/access/presentable';
@@ -31,22 +32,29 @@ import { fetchDefSource } from '@/core/defs/fetchSource';
 import { loadDefs } from '@/core/defs/loader';
 import { DEG, quat, v3, type Vec3 } from '@/core/math';
 import { findCockpitSeat } from '@/camera';
+import type { ResolutionProfile } from '@/render/core';
 import { createLabApp, lookRotation } from '@/render/core/lab';
 import { createFetchTileSource, createTerrainProvider } from '@/terrain';
 import { createMfdPainter, createNavballRenderer } from '@/ui';
 import {
   CalibrationNotReady,
+  loadNeeds,
   parseQualityTable,
   presetProfile,
   progressLine,
   prefetchNeeds,
   residentFor,
   runCalibration,
+  runProbe,
   seedPreset,
+  type AdapterClass,
+  type BenchNeeds,
   type CalibrationHost,
+  type CalibrationOptions,
   type CalibrationProgress,
   type CalibrationResult,
   type FrameSample,
+  type ProbeResult,
   type ShotDef,
   type ShotRun,
 } from '@/bench';
@@ -65,14 +73,16 @@ export interface BenchScene {
 
 export interface BenchLab {
   seed: string;
+  needs: BenchNeeds;
   showScene(scene: BenchScene): Promise<void>;
   /** Settle a shot at a profile (the current one when absent), for a picture. */
-  showShot(shotId: string, profile?: QualityProfile): Promise<void>;
-  /** Open and settle every shot in turn (the spec records the requests of each: `onShot` names the shot that starts). */
+  showShot(shotId: string, profile?: ResolutionProfile): Promise<void>;
+  /** Open every shot in turn until the renderer is idle there (the spec records the requests of each: `onShot` names the shot that starts). */
   visitShots(onShot?: (shotId: string) => void): Promise<void>;
-  /** Prefetch the table's needs (what the title streams): the files in, and those that failed. */
+  /** Prefetch the shots' needs (what the app streams behind the title): the files in, and those that failed. */
   warmUp(): Promise<{ files: number; failed: string[] }>;
   resident(): boolean;
+  probe(): Promise<ProbeResult>;
   calibrate(): Promise<CalibrationResult>;
   progress: CalibrationProgress[];
   setBallast(iterations: number): void;
@@ -97,6 +107,7 @@ async function main(): Promise<void> {
   const library = await loadDefs(fetchDefSource());
   const defs = presentableLibrary(library);
   const table = parseQualityTable(await (await fetch('/defs/render/quality.json', { cache: 'no-store' })).json());
+  const needs = await loadNeeds();
   const terrain = await createTerrainProvider(defs, createFetchTileSource('/tiles'));
   const createSession = await importRealSession();
   if (!createSession) throw new Error('bench lab: src/session does not export createSession');
@@ -128,8 +139,10 @@ async function main(): Promise<void> {
   await app.renderer.warm();
 
   const settingIds = (): string[] => app.renderer.core.quality.settings().map((s) => s.setting.id);
-  // Before any calibration the page runs on the seed preset of the adapter class hint (the title's state).
-  const seed = seedPreset(table, app.gpu.adapterClass, query.get('safe') === '1');
+  // Before anything is measured the page runs on the seed preset of the adapter class hint (the title's state).
+  const asked = query.get('class');
+  const adapterClass: AdapterClass = asked === 'discrete' || asked === 'unknown' || asked === 'integrated' ? asked : app.gpu.adapterClass;
+  const seed = seedPreset(table, adapterClass, query.get('safe') === '1');
   await app.renderer.setQuality!(presetProfile(table, seed, settingIds()));
 
   // -------------------------------------------------------------------------------------------- shots
@@ -140,8 +153,8 @@ async function main(): Promise<void> {
     const { part, seat } = found;
     const L = v3.normalize(v3.fromTuple(seat.lookDir));
     const U = v3.normalize(v3.reject(v3.fromTuple(seat.upDir), L));
-    // The commander's seat, turned towards the side window (the Earth below in low orbit).
-    const qLook = quat.mul(quat.fromAxisAngle(v3.unitY(), -70 * DEG), quat.fromAxisAngle(v3.unitX(), -5 * DEG));
+    // The commander's seat, turned towards the side window (&seatyaw / &seatpitch, degrees, turn it elsewhere: the legibility pictures look at the panel).
+    const qLook = quat.mul(quat.fromAxisAngle(v3.unitY(), Number(query.get('seatyaw') ?? -70) * DEG), quat.fromAxisAngle(v3.unitX(), Number(query.get('seatpitch') ?? -5) * DEG));
     return {
       positionRoot: v3.add(v.rRoot, quat.rotate(v.q, v3.add(part.localPos, quat.rotate(part.localRot, v3.fromTuple(seat.pos))))),
       qViewToRoot: quat.normalize(quat.mul(quat.mul(v.q, part.localRot), quat.mul(lookRotation(L, U), qLook))),
@@ -150,12 +163,11 @@ async function main(): Promise<void> {
   let follow: ((s: SimSnapshot) => void) | null = null;
   app.onFrame((s) => follow?.(s));
   let shotNow: string | null = null;
-  const placeShot = (shot: ShotDef): Promise<void> => placeScene({ ...shot, yawDeg: 250, pitchDeg: 8 }).then(() => void (shotNow = shot.id));
-  const placeScene = async (shot: BenchScene, fresh = true): Promise<void> => {
-    if (fresh) {
-      current = createSession(defs, shot.scenario, { terrain });
-      await current.ready;
-    }
+  const sceneOf = (shot: ShotDef): BenchScene => ({ ...shot, yawDeg: 250, pitchDeg: 8 });
+  /** Start a scene's scenario and place its camera; the pilot does not ignite yet (`ignite`). */
+  const placeScene = async (shot: BenchScene): Promise<void> => {
+    current = createSession(defs, shot.scenario, { terrain });
+    await current.ready;
     follow = null;
     if (shot.camera === 'cockpit') {
       app.camera.settings.kind = 'interior';
@@ -168,58 +180,109 @@ async function main(): Promise<void> {
       app.camera.settings.kind = 'external';
       app.camera.spec = { type: 'orbit', target: { vesselId: 'active' }, yaw: shot.yawDeg * DEG, pitch: shot.pitchDeg * DEG, distance: shot.chaseDistanceM };
     }
-    if (shot.ignite) {
-      current.setControls({ ...NEUTRAL_CONTROLS, translate: v3.zero(), throttle: 1 });
-      const res = current.commands.stage();
-      if (!res.ok) throw new Error(`bench lab: ignition refused (${res.reason ?? ''})`);
-    }
+  };
+  const ignite = (): void => {
+    current.setControls({ ...NEUTRAL_CONTROLS, translate: v3.zero(), throttle: 1 });
+    const res = current.commands.stage();
+    if (!res.ok) throw new Error(`bench lab: ignition refused (${res.reason ?? ''})`);
   };
   const seconds = (s: number): Promise<void> => new Promise((r) => setTimeout(r, 1000 * s));
+  /** The next frame, or 100 ms where no frame comes (a hidden tab draws none). */
+  const nextFrame = (): Promise<void> =>
+    new Promise((r) => {
+      const t = setTimeout(r, 100);
+      requestAnimationFrame(() => {
+        clearTimeout(t);
+        r();
+      });
+    });
+  /** Until the renderer is idle (its tiles, models and maps in), at most `maxS`. */
+  const idle = async (maxS: number, stop: () => boolean = () => false): Promise<boolean> => {
+    const until = performance.now() + 1000 * maxS;
+    await nextFrame();
+    while (!app.renderer.isIdle()) {
+      if (performance.now() >= until || stop()) return false;
+      await nextFrame();
+    }
+    return true;
+  };
+  /** A shot placed as the calibration flies it: the scene, the idle wait, then the ignition. */
+  const placeShot = async (shot: ShotDef, idleWaitS: number, stop?: () => boolean): Promise<void> => {
+    await placeScene(sceneOf(shot));
+    await idle(idleWaitS, stop);
+    if (shot.ignite) ignite();
+    shotNow = shot.id;
+  };
 
   // Per-pass GPU timings when the device has timestamp queries; else the coarser path of runShot.
   const timestamps = app.gpu.hasFeature('timestamp-query') && query.get('timestamps') !== '0';
   // The shots' needs that this page has prefetched (the app streams them behind the title the same way).
   const resident = new Set<string>();
   let prefetchFailed: string[] = [];
+  const visible = (): boolean => document.visibilityState === 'visible';
 
   const host: CalibrationHost = {
     settings: () => app.renderer.core.quality.settings(),
     displayPx: () => [canvas.width, canvas.height],
-    resident: () => table.needs !== null && residentFor(table.needs, (p) => resident.has(p)),
+    resident: () => residentFor(needs.shots, (p) => resident.has(p)),
+    visible,
+    whenVisible: () =>
+      new Promise<void>((resolve) => {
+        if (visible()) return resolve();
+        const on = (): void => {
+          if (!visible()) return;
+          document.removeEventListener('visibilitychange', on);
+          resolve();
+        };
+        document.addEventListener('visibilitychange', on);
+      }),
     async runShot(shot, profile, o): Promise<ShotRun> {
-      await app.renderer.setQuality!(profile);
-      app.renderer.setGovernor(o.governor);
-      // The shots measure every pass (attribution); the confirmation measures the game's own frame.
-      app.renderer.setPerfAttribution(!o.governor);
       let lost = false;
       void app.gpu.device.lost.then(() => (lost = true));
-      await placeShot(shot);
-      await seconds(o.settleS);
+      // Hidden at any moment from here on: the frames of this shot are not a measurement.
+      let hidden = !visible();
+      const watch = (): void => void (hidden ||= !visible());
+      document.addEventListener('visibilitychange', watch);
       const frames: FrameSample[] = [];
-      const cpuFrameMs: number[] = [];
-      if (timestamps) {
-        app.renderer.onGpuFrame((f) => {
-          frames.push({ total: f.total, passes: f.passes });
-          cpuFrameMs.push(f.cpuMs);
-        });
-        await seconds(o.measureS);
-        app.renderer.onGpuFrame(null);
-      } else {
-        // No timestamp queries (frontend-ux 9.3): the frame's GPU time is the latency from the end of its
-        // encoding to the queue's completion, one sample per displayed frame; no per-pass split.
-        const end = performance.now() + 1000 * o.measureS;
-        while (performance.now() < end) {
-          await new Promise<void>((r) => requestAnimationFrame(() => r()));
-          const t0 = performance.now();
-          await app.gpu.device.queue.onSubmittedWorkDone();
-          frames.push({ total: performance.now() - t0, passes: {} });
-          cpuFrameMs.push(app.renderer.perfSnapshot().cpu.p50);
+      try {
+        await app.renderer.setQuality!(profile);
+        app.renderer.setGovernor(o.governor);
+        app.renderer.setPerfAttribution(o.attribution);
+        await placeShot(shot, o.idleWaitS, () => hidden);
+        await seconds(o.settleS);
+        // One statistic for the main thread on both paths: the 'frame' zone's p95 over exactly the measured frames.
+        app.renderer.resetPerf();
+        if (timestamps) {
+          app.renderer.onGpuFrame((f) => frames.push({ total: f.total, passes: o.attribution ? f.passes : {} }));
+          await seconds(o.measureS);
+          app.renderer.onGpuFrame(null);
+        } else {
+          // No timestamp queries (frontend-ux 9.3): the frame's GPU time is the latency from the end of its
+          // encoding to the queue's completion, one sample per displayed frame; no per-pass split.
+          const end = performance.now() + 1000 * o.measureS;
+          while (performance.now() < end && !hidden) {
+            const drawn = await new Promise<boolean>((r) => {
+              const t = setTimeout(() => r(false), 250);
+              requestAnimationFrame(() => {
+                clearTimeout(t);
+                r(true);
+              });
+            });
+            if (!drawn) continue;
+            const t0 = performance.now();
+            await app.gpu.device.queue.onSubmittedWorkDone();
+            frames.push({ total: performance.now() - t0, passes: {} });
+          }
         }
+        const cpuP95Ms = app.renderer.perfSnapshot().cpu.p95;
+        const [w, h] = app.renderer.frameContext?.renderSize ?? [canvas.width, canvas.height];
+        return { frames, cpuP95Ms, pixels: w * h, lost, hidden };
+      } finally {
+        document.removeEventListener('visibilitychange', watch);
+        app.renderer.onGpuFrame(null);
+        app.renderer.setPerfAttribution(false);
+        app.renderer.setGovernor(true);
       }
-      app.renderer.setPerfAttribution(false);
-      app.renderer.setGovernor(true);
-      const [w, h] = app.renderer.frameContext?.renderSize ?? [canvas.width, canvas.height];
-      return { frames, cpuFrameMs, pixels: w * h, lost };
     },
     async cpuProbe(): Promise<number> {
       const s = createSession(defs, table.shots.find((x) => x.ignite)?.scenario ?? table.shots[0]!.scenario, { terrain });
@@ -233,8 +296,18 @@ async function main(): Promise<void> {
   };
 
   const progress: CalibrationProgress[] = [];
+  const options = (): CalibrationOptions => ({
+    now: () => performance.now(),
+    cpuReference: table.cpuReference,
+    seed,
+    onProgress: (p) => {
+      progress.push(p);
+      info.textContent = `CALIBRATING GRAPHICS FOR YOUR GPU\n${progressLine(p)}`;
+    },
+  });
   const bench: BenchLab = {
     seed,
+    needs,
     problems,
     progress,
     settingIds,
@@ -243,46 +316,46 @@ async function main(): Promise<void> {
     cpuProbe: () => host.cpuProbe(),
     async showScene(scene) {
       await placeScene(scene);
+      if (scene.ignite) ignite();
     },
     async showShot(id, profile) {
       const shot = table.shots.find((s) => s.id === id);
       if (!shot) throw new Error(`bench lab: no shot "${id}"`);
       if (profile) await app.renderer.setQuality!(profile);
-      await placeShot(shot);
+      await placeShot(shot, table.calibration.idleWaitS);
     },
     async visitShots(onShot) {
       for (const shot of table.shots) {
         onShot?.(shot.id);
-        await placeShot(shot);
-        // Until the renderer is idle at the shot (its tiles, models and maps in), and over its settle and measure time.
-        for (let i = 0; i < 600 && !app.renderer.isIdle(); i++) await app.testApi.api.waitFrames(5);
+        // Until the renderer is idle at the shot (everything it draws is in), then over its settle and measure time.
+        await placeShot(shot, 120);
         await seconds(shot.settleS + shot.measureS);
+        await idle(60);
       }
     },
     async warmUp() {
-      if (!table.needs) return { files: 0, failed: [] };
-      const r = await prefetchNeeds(table.needs, async (p) => (await fetch(p)).ok, resident);
+      const r = await prefetchNeeds(needs.shots, async (p) => (await fetch(p)).ok, resident);
       prefetchFailed = r.failed;
       return { files: resident.size, failed: prefetchFailed };
+    },
+    async probe() {
+      progress.length = 0;
+      const p = await runProbe(host, table, options());
+      await app.renderer.setQuality!(p.profile);
+      info.textContent = `first look: ${p.preset.toUpperCase()} (${p.measurement.gpuP95.toFixed(2)} ms at ${p.seed}); the shots would fly at ${p.start}`;
+      return p;
     },
     async calibrate() {
       progress.length = 0;
       if (!host.resident()) throw new CalibrationNotReady();
-      const result = await runCalibration(host, table, {
-        now: () => performance.now(),
-        cpuReference: table.cpuReference,
-        onProgress: (p) => {
-          progress.push(p);
-          info.textContent = `CALIBRATING GRAPHICS FOR YOUR GPU\n${progressLine(p)}`;
-        },
-      });
+      const result = await runCalibration(host, table, options());
       await app.renderer.setQuality!(result.profile);
-      info.textContent = `${result.preset.toUpperCase()} · ${result.predictedWorstMs.toFixed(2)} ms predicted · confirm p95 ${result.confirm.measuredP95.toFixed(2)} ms`;
+      info.textContent = `${result.outcome} · ${result.preset.toUpperCase()} · ${result.predictedWorstMs.toFixed(2)} ms predicted · confirm p95 ${result.confirm.measuredP95.toFixed(2)} ms`;
       return result;
     },
   };
   window.__bench = bench;
-  info.textContent = `seed preset ${seed} (${app.gpu.adapterClass}) · shot ${shotNow ?? table.shots[0]!.id}`;
+  info.textContent = `seed preset ${seed} (${adapterClass}) · shot ${shotNow ?? table.shots[0]!.id}`;
   app.testApi.markReady(app.testApi.api.errors.length === 0);
 }
 

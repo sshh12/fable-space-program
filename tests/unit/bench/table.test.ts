@@ -1,7 +1,9 @@
 /**
  * data/defs/render/quality.json and the calibration's scenarios: the table parses, every shot names a
- * scenario that loads, the presets are what ARCHITECTURE 24 states, and a malformed table is refused with
- * the field it stumbled on.
+ * scenario that loads, the presets are what ARCHITECTURE 24 states with native on top, the table carries no
+ * list of paths (review finding 17), the recorded needs are apart in src/bench/needs.json with the page's
+ * boot set split from what the shots draw (finding 9), and a malformed table is refused with the field it
+ * stumbled on.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +11,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
+import { NATIVE_PIXEL_CAP } from '@/render/core/quality';
+import { loadNeeds, residentFor } from '@/bench/resident';
 import { parseQualityTable, presetProfile, seedPreset, type QualityTable } from '@/bench/table';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
@@ -22,11 +26,36 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('the quality table', () => {
-  it('has the presets of ARCHITECTURE 24 (0.9, 1.6, 2.4, 3.7 MP) and a seed per adapter class', () => {
-    expect([table.presets.low.pixelCap, table.presets.medium.pixelCap, table.presets.high.pixelCap, table.presets.ultra.pixelCap]).toEqual([0.9, 1.6, 2.4, 3.7]);
+  it('has the presets of ARCHITECTURE 24 (0.9, 1.6, 2.4 MP) with the display own pixels on top, and a seed per adapter class', () => {
+    expect([table.presets.low.pixelCap, table.presets.medium.pixelCap, table.presets.high.pixelCap, table.presets.ultra.pixelCap]).toEqual([0.9, 1.6, 2.4, NATIVE_PIXEL_CAP]);
     expect(seedPreset(table, 'integrated', false)).toBe('low');
+    expect(seedPreset(table, 'unknown', false)).toBe('medium');
     expect(seedPreset(table, 'discrete', true)).toBe(table.safePreset);
-    expect(presetProfile(table, 'medium', ['clouds', 'shadows'])).toEqual({ pixelCap: 1.6, renderScaleMin: 0.5, targetFps: 60, levels: { clouds: 'medium', shadows: 'medium' } });
+    expect(presetProfile(table, 'medium', ['clouds', 'shadows'])).toEqual({ pixelCap: 1.6, renderScaleMin: table.resolution.floorOfCap, pixelFloor: table.resolution.floorPixels, interiorPixelMin: table.resolution.interiorPixels, targetFps: 60, levels: { clouds: 'medium', shadows: 'medium' } });
+    expect(() => parseQualityTable({ ...raw, presets: { ...(raw['presets'] as object), ultra: { pixelCap: 3.7 } } })).toThrow(/presets.ultra.pixelCap must be "native"/);
+  });
+  it('ships no list of paths: the table is a few kB, and the probe and the guards are data', () => {
+    expect(JSON.stringify(raw).length).toBeLessThan(8 * 1024);
+    expect(raw['needs']).toBeUndefined();
+    expect(table.probe).toMatchObject({ shot: table.confirm.shot, measureS: 1 });
+    expect(table.calibration.minFps).toBeGreaterThan(0);
+    expect(table.calibration.cpuProbes).toBeGreaterThanOrEqual(3);
+  });
+  it('the recorded needs: the page boot set apart from what each shot draws, one entry per shot', async () => {
+    const needs = await loadNeeds();
+    expect(needs.shots.map((n) => n.shotId)).toEqual(table.shots.map((s) => s.id));
+    const all = needs.shots.flatMap((n) => n.paths);
+    expect(new Set(all).size).toBe(all.length);
+    // The sky, the global maps and the coarse levels of the bodies are the page's own start-up, not a shot's.
+    const BOOT = /^\/(sky\/|tiles\/[^/]+\/globals\/|tiles\/[^/]+\/[^/]+\/\d+\/[0-3]\/)/;
+    expect(all.filter((p) => BOOT.test(p))).toEqual([]);
+    expect(needs.boot.paths.some((p) => p.startsWith('/sky/'))).toBe(true);
+    for (const p of needs.boot.paths) expect(all.includes(p), p).toBe(false);
+    const mb = needs.shots.reduce((a, n) => a + n.bytes, 0) / 1e6;
+    console.log(`[needs] recorded ${needs.recorded}: boot ${needs.boot.paths.length} files ${(needs.boot.bytes / 1e6).toFixed(1)} MB; shots ${needs.shots.map((n) => `${n.shotId} ${n.paths.length} files ${(n.bytes / 1e6).toFixed(1)} MB`).join(', ')}; the calibration needs ${mb.toFixed(1)} MB resident`);
+    expect(residentFor(needs.shots, () => true)).toBe(true);
+    expect(residentFor(needs.shots, (p) => p !== all[0])).toBe(false);
+    expect(residentFor([], () => true)).toBe(false);
   });
   it('names, for every shot, a calibration scenario that loads, on the vehicle with visuals', () => {
     for (const shot of table.shots) {
@@ -41,6 +70,8 @@ describe('the quality table', () => {
     const broken = (patch: Record<string, unknown>): unknown => ({ ...raw, ...patch });
     expect(() => parseQualityTable(broken({ classHint: { discrete: 'epic', unknown: 'low', integrated: 'low' } }))).toThrow(/classHint.discrete/);
     expect(() => parseQualityTable(broken({ confirm: { shot: 'nowhere', measureS: 3 } }))).toThrow(/confirm.shot/);
+    expect(() => parseQualityTable(broken({ probe: { shot: 'nowhere', settleS: 1, measureS: 1, headroom: 2 } }))).toThrow(/probe.shot/);
+    expect(() => parseQualityTable(broken({ resolution: { floorOfCap: 2, floorPixels: 0.9, interiorPixels: 2 } }))).toThrow(/resolution.floorOfCap/);
     expect(() => parseQualityTable(broken({ solver: { ...(raw['solver'] as object), pixelCaps: [2, 1] } }))).toThrow(/must ascend/);
     expect(() => parseQualityTable(broken({ attribution: { rules: { x: '(' }, ignore: 'a', fixedExponent: 1 } }))).toThrow(/attribution.rules.x/);
   });

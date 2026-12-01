@@ -1,17 +1,36 @@
 /**
- * What the calibration's shots need before it may start (ARCHITECTURE 23, 24, 29.2): the files each shot
- * reads from a cold page (tiles, sky data, cloud maps, models and textures), recorded on the reference
- * machine by tests/browser/bench/calibration.perf.spec.ts (`NEEDS_RECORD=1`: every request of the bench lab
- * while it opens and settles each shot, workers included) into `needs` of data/defs/render/quality.json. The
- * app streams them behind the title with `prefetchNeeds` (the boot pack and the deferred-load layout take
- * the same list) and the calibration starts only when `residentFor` says every one of them is in.
+ * What the calibration's shots need before it may start (ARCHITECTURE 23, 24, 29.2), recorded on the
+ * reference machine by tests/browser/bench/calibration.perf.spec.ts (`NEEDS_RECORD=1`) into
+ * src/bench/needs.json. The list is a module of its own, loaded only by `loadNeeds()` when the app starts to
+ * stream the calibration's data behind the title: it is not in the quality table and not in the main bundle.
+ *
+ * Two lists, kept apart (review finding 9, lead decision 6):
+ *  - `boot`: what the page itself loads to draw anything at all (the sky, the global maps, the coarse levels
+ *    of every body, the terrain materials): the title has them before any calibration is thought of. They
+ *    are the boot pack's and the deferred-load layout's subject, not a need of the calibration.
+ *  - `shots`: what each shot DRAWS beyond that (the launch site's tiles at the shot's camera, the vehicle's
+ *    and the cockpit's textures, the tiles under the orbit): the calibration starts only when `residentFor`
+ *    says every one of them is in. A path counts for the first shot that draws it.
  */
 export interface ShotNeeds {
   shotId: string;
-  /** URL paths (no origin, no query) the shot fetched. */
+  /** URL paths (no origin, no query) the shot draws from. */
   paths: string[];
   /** Their size, bytes. */
   bytes: number;
+}
+
+export interface BenchNeeds {
+  /** When and where the lists were recorded (a display size and a date), for the reader. */
+  recorded: string;
+  boot: { paths: string[]; bytes: number };
+  shots: ShotNeeds[];
+}
+
+/** The recorded lists (a chunk of its own in a build). */
+export async function loadNeeds(): Promise<BenchNeeds> {
+  const mod = (await import('./needs.json')) as { default: BenchNeeds };
+  return mod.default;
 }
 
 /** True when every path every shot needs is resident (`has`: the page's own test, e.g. a completed prefetch). */

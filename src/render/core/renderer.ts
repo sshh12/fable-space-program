@@ -37,7 +37,7 @@ import { FarExposure } from './post/farExposure';
 import { CUT_ADAPT_SECONDS, CUT_ADAPT_TAU, EV_DARK_FLOOR, exposureFromEv100, exposureHintOf, followExposureHint, interiorFarGain, sunThroughAir, type EmissiveHint, type MeterInput } from './post/exposure';
 import { DEFAULT_GOVERNOR, governorStep, initialGovernorState, type GovernorConfig, type GovernorState } from './post/governor';
 import { PostProcess } from './post/postProcess';
-import { CORE_QUALITY, governorBudgetMs, legacyQualityView, QualityState, renderScaleCap } from './quality';
+import { atFloor, CORE_QUALITY, governorBudgetMs, legacyQualityView, QualityState, resolutionLimits, type GovernorReport, type ResolutionProfile } from './quality';
 import { DEFAULT_LOOK, displayLinear, srgbEncode, Tonemap, type Look } from './post/tonemap';
 import { createSharedResources, type CoreSharedResources } from './resources';
 import { createSceneBindings } from './sceneBindings';
@@ -266,6 +266,8 @@ export interface CoreRenderer extends Renderer {
    * resolution at the profile's cap, as a lab's `governor=off&scale=1` does (the calibration's shots).
    */
   setGovernor(on: boolean): void;
+  /** What the governor is doing now: its scales, the limits in force, and whether it is AT THE FLOOR (quality.ts `atFloor`). */
+  governorState(): GovernorReport;
   /** Receive every frame's GPU pass timings as they are read back (the calibration's frame log); null stops. */
   onGpuFrame(fn: ((frame: GpuFrameRecord) => void) | null): void;
   /** p50 / p99 / mean (amortised over all frames) of every GPU pass over the measurement window, ms. */
@@ -599,9 +601,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const applyQualityLimits = (): void => {
     const p = qualityState.profile();
     if (!p) return;
-    const cap = renderScaleCap(p.pixelCap, displayW, displayH);
-    const scaleMax = pinnedScale ? quality.renderScaleMax : cap;
-    const scaleMin = pinnedScale ? quality.renderScaleMin : Math.min(p.renderScaleMin, cap);
+    const limits = resolutionLimits(p, displayW, displayH, limitsInterior);
+    const scaleMax = pinnedScale ? quality.renderScaleMax : limits.scaleMax;
+    const scaleMin = pinnedScale ? quality.renderScaleMin : limits.scaleMin;
     governorCfg = { ...governorCfg, renderScaleMin: scaleMin, renderScaleMax: scaleMax, budgetMs: opts.governor?.budgetMs ?? governorBudgetMs(p.targetFps) };
     Object.assign(quality, legacyQualityView(qualityState, scaleMin, scaleMax, DEFAULT_QUALITY));
     // The scale follows a lower cap at once; a raised one is approached by the governor's recovery.
@@ -614,8 +616,11 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     if (fade.inFrom === null) return Math.min(1, (now - fade.start) / (1000 * fade.outS));
     return Math.max(0, 1 - (now - fade.inFrom) / (1000 * fade.inS));
   };
-  /** setQuality calls run one after the other. */
+  /** The view the limits were last taken for: an interior view has a resolution minimum of its own (quality.ts). */
+  let limitsInterior = false;
+  /** setQuality calls run one after the other; `qualityPending` counts those not yet finished (queued, fading, rebuilding). */
   let qualityQueue: Promise<void> = Promise.resolve();
+  let qualityPending = 0;
   let deterministic = false;
   let cycleNoise = false;
   /** The governor acts (setGovernor); off = quality scale 1 and the resolution at its cap, as in deterministic mode. */
@@ -727,7 +732,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let exactRun = 0;
   let exactBusy: ExactInfo | null = null;
   /** Who is not idle: feature ids, and 'core' for the core's own compilations and texture loads. */
-  const busy = (): string[] => [...(shaders.pendingCompilations() > 0 || !meshes.isIdle() ? ['core'] : []), ...features.filter((f) => f.isIdle !== undefined && !f.isIdle()).map((f) => f.id)];
+  const busy = (): string[] => [...(shaders.pendingCompilations() > 0 || !meshes.isIdle() ? ['core'] : []), ...(qualityPending > 0 ? ['core.quality'] : []), ...features.filter((f) => f.isIdle !== undefined && !f.isIdle()).map((f) => f.id)];
 
   const runCpu = <T>(name: string, fn: () => T): T => {
     perf.cpuBegin(name);
@@ -916,6 +921,11 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       lighting.setBodies(defs, snapshotBodyIds);
     }
 
+    // The resolution limits follow the view: the cockpit has a minimum of its own (quality.ts resolutionLimits).
+    if ((camera.kind === 'interior') !== limitsInterior) {
+      limitsInterior = camera.kind === 'interior';
+      applyQualityLimits();
+    }
     // Governor and dynamic resolution (off while deterministic).
     const gpuMs = perf.takeGpuMs();
     if (deterministic || !governorOn) governor = { ...governor, qualityScale: 1, renderScale: governorCfg.renderScaleMax, cooldown: 0 };
@@ -1356,7 +1366,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       historyReset = true;
       applyQualityLimits();
     },
-    setQuality(profile: QualityProfile): Promise<void> {
+    setQuality(profile: ResolutionProfile): Promise<void> {
       const run = async (): Promise<void> => {
         const change = qualityState.set(profile);
         applyQualityLimits();
@@ -1377,13 +1387,22 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
           if (fade === f) fade = null;
         }
       };
+      // Pending from the call to the end of its fade: a capture that asks isIdle() meanwhile is told to wait.
+      qualityPending++;
+      const done = (): void => void qualityPending--;
       qualityQueue = qualityQueue.then(run, run);
+      qualityQueue.then(done, done);
       return qualityQueue;
+    },
+    governorState(): GovernorReport {
+      const g = { on: governorOn && !deterministic, qualityScale: governor.qualityScale, renderScale: governor.renderScale, renderScaleMin: governorCfg.renderScaleMin, renderScaleMax: governorCfg.renderScaleMax, budgetMs: governorCfg.budgetMs, gpuMs: governor.smoothedMs };
+      return { ...g, atFloor: g.on && atFloor({ ...g, qualityMin: governorCfg.qualityMin }) };
     },
     render,
     isIdle() {
-      // (Pipelines that are being created ahead count as compilations: shaders.warm.)
-      if (shaders.pendingCompilations() > 0 || !meshes.isIdle()) return false;
+      // (Pipelines that are being created ahead count as compilations: shaders.warm.) A quality change that
+      // has not finished (queued, fading out or in, rebuilding) is work in progress too.
+      if (shaders.pendingCompilations() > 0 || !meshes.isIdle() || qualityPending > 0) return false;
       return features.every((f) => (f.isIdle ? f.isIdle() : true));
     },
     perfSnapshot,
