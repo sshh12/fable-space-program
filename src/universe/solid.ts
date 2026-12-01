@@ -1,0 +1,205 @@
+/**
+ * U2, the solid window; U3, who may interact; the carry limit of 5.2; and what one vessel is for a viewer
+ * (ARCHITECTURE 5.4). Pure readers of a `UniverseCore`.
+ */
+import type { Presence, TimeOffer } from '@/core/contracts/net';
+import { TICK_FOR_EVER, chainHorizon } from '@/sim/orbit/conjunction';
+import type { UniverseCore } from './core';
+import { ticksOf, type ClockRec, type VesselRec } from './records';
+
+/** Why a solid window ends where it ends. */
+export type WindowEnd = 'horizon' | 'limit' | 'chainEnd' | 'guard' | null;
+
+export interface SolidWindow {
+  fromTick: number;
+  /** The last tick the vessel is solid at; `TICK_FOR_EVER` when nothing ends the window. */
+  toTick: number;
+  endsBy: WindowEnd;
+}
+
+/** Who looks: one account (its party is exempt from the limits), nobody, or the set of exempt accounts itself. */
+export type Viewer = string | null | ReadonlySet<string>;
+
+/** The accounts a viewer's limits do not apply to: the viewer and the party it is linked in. */
+export function partyOf(u: UniverseCore, accountId: string | null): Set<string> {
+  const out = new Set<string>();
+  if (accountId === null) return out;
+  out.add(accountId);
+  const a = u.accounts.get(accountId);
+  if (a) for (const other of a.links) if (u.accounts.get(other)?.links.has(accountId)) out.add(other);
+  return out;
+}
+
+/**
+ * `advanceLimit(vessel)` of U2 in ticks: the minimum over its owned craft of each owner's policy, not
+ * counting craft owned by an `exempt` account; null when no craft counts (no limit).
+ */
+export function advanceLimitTicks(u: UniverseCore, rec: VesselRec, exempt: ReadonlySet<string>): number | null {
+  let least: number | null = null;
+  for (const c of rec.crafts) {
+    if (c.ownerId === null || exempt.has(c.ownerId)) continue;
+    const t = u.advancePolicyTicks(c);
+    if (least === null || t < least) least = t;
+  }
+  return least;
+}
+
+/** The hard guard of U2: no claim carries another owner's craft past `liveTick + leadCap - advanceGuardBand`. */
+export const guardTick = (u: UniverseCore): number => u.liveTick() + ticksOf(u.rules.time.leadCap - u.rules.time.advanceGuardBand);
+
+/**
+ * The latest tick a viewer may take a vessel to (`limit` of U2): `liveTick + advanceLimit`, anchored to the
+ * live clock; null = no limit (the viewer's own vessel, a party member's, a vessel with no owned craft).
+ */
+export function limitTickFor(u: UniverseCore, rec: VesselRec, viewer: Viewer): number | null {
+  const lim = advanceLimitTicks(u, rec, typeof viewer === 'string' || viewer === null ? partyOf(u, viewer) : viewer);
+  if (lim === null) return null;
+  return Math.min(u.liveTick() + lim, guardTick(u));
+}
+
+/**
+ * The solid window of a PASSIVE vessel for a viewer (U2): `head <= t <= min(horizon, limit, chainEnd)`. The
+ * chain is extended up to `needTick` first (a viewer or a screening needs it that far, U14); where the
+ * chain cannot be computed that far the window ends at its end ("not computed this far ahead").
+ */
+export function solidWindow(u: UniverseCore, rec: VesselRec, viewer: Viewer, needTick: number): SolidWindow {
+  let toTick = TICK_FOR_EVER;
+  let endsBy: WindowEnd = null;
+  if (!rec.landed) {
+    const chain = u.chainOf(rec, needTick);
+    if (chain) {
+      const horizon = chainHorizon(chain);
+      if (horizon.kind === 'tick') {
+        toTick = horizon.tick;
+        endsBy = 'horizon';
+      } else if (horizon.kind === 'unknown' && chain.endTick < toTick) {
+        toTick = chain.endTick;
+        endsBy = 'chainEnd';
+      }
+    }
+  }
+  const lim = limitTickFor(u, rec, viewer);
+  if (lim !== null && lim < toTick) {
+    toTick = lim;
+    endsBy = lim === guardTick(u) ? 'guard' : 'limit';
+  }
+  return { fromTick: rec.headTick, toTick, endsBy };
+}
+
+/**
+ * U2: is `rec` solid for a viewer on `clock` at the clock's tick `t`? On the viewer's clock: yes. Passive,
+ * not reserved by another clock, and inside its window: yes. Everything else is an echo.
+ */
+export function isSolidFor(u: UniverseCore, rec: VesselRec, clock: ClockRec, viewer: Viewer, t: number): boolean {
+  if (rec.status === 'tombstone') return false;
+  if (rec.status !== 'passive') return rec.clockId === clock.id;
+  if (rec.reservation !== null && rec.reservation.clockId !== clock.id) return false;
+  if (t < rec.headTick) return false;
+  return t <= solidWindow(u, rec, viewer, t).toTick;
+}
+
+/**
+ * U3: may `a` and `b` exchange contact, docking, transfer or control? Only on one clock, or a vessel on a
+ * clock with a passive vessel its island has reserved inside its solid window.
+ */
+export function mayInteract(u: UniverseCore, a: VesselRec, b: VesselRec): boolean {
+  if (a.status === 'tombstone' || b.status === 'tombstone') return false;
+  const onClock = (r: VesselRec): boolean => r.status !== 'passive' && r.clockId !== null;
+  if (onClock(a) && onClock(b)) return a.clockId === b.clockId;
+  const [mover, parked] = onClock(a) ? [a, b] : [b, a];
+  if (!onClock(mover) || parked.status !== 'passive') return false;
+  const res = parked.reservation;
+  if (!res || res.clockId !== mover.clockId || mover.islandId !== res.islandId) return false;
+  const clock = u.clocks.get(res.clockId);
+  const island = u.islands.get(res.islandId);
+  if (!clock || !island) return false;
+  if (island.tick < parked.headTick) return false;
+  return res.committed || island.tick <= solidWindow(u, parked, null, island.tick).toTick;
+}
+
+/**
+ * The carry limit of a clock (5.2): the minimum, over every craft aboard a vessel on the clock or reserved
+ * by one of its islands whose owner has not explicitly accepted the request in force, of
+ * `liveTick + advanceLimit(craft)`; null when no craft limits it. `accepting` adds accounts that accept the
+ * request being judged (its author, those who answered its prompt, those who follow the author).
+ */
+export function carryLimit(u: UniverseCore, clock: ClockRec, accepting: ReadonlySet<string> = clock.acceptedBy): { tick: number; vesselIds: string[]; accountIds: string[] } | null {
+  const live = u.liveTick();
+  let least: number | null = null;
+  const vesselIds: string[] = [];
+  const accountIds: string[] = [];
+  const consider = (rec: VesselRec): void => {
+    for (const c of rec.crafts) {
+      if (c.ownerId === null || accepting.has(c.ownerId)) continue;
+      const t = live + u.advancePolicyTicks(c);
+      if (least === null || t < least) {
+        least = t;
+        vesselIds.length = 0;
+        accountIds.length = 0;
+      }
+      if (t === least) {
+        if (!vesselIds.includes(rec.id)) vesselIds.push(rec.id);
+        if (!accountIds.includes(c.ownerId)) accountIds.push(c.ownerId);
+      }
+    }
+  };
+  for (const id of clock.vessels) {
+    const rec = u.vessels.get(id);
+    if (rec && rec.status !== 'tombstone') consider(rec);
+  }
+  for (const island of u.islands.values()) {
+    if (island.clockId !== clock.id) continue;
+    for (const copy of island.copies.values()) {
+      if (copy.reservation !== 'granted') continue;
+      const rec = u.vessels.get(copy.vesselId);
+      if (rec) consider(rec);
+    }
+  }
+  return least === null ? null : { tick: Math.min(least, guardTick(u)), vesselIds, accountIds };
+}
+
+/** How a vessel exists for a viewer, with the label and the one action that makes it reachable (5.4). */
+export interface ViewOf {
+  presence: Presence;
+  /** `timeOffset`: the vessel's tick less the viewer's (0 when solid on one clock). */
+  timeOffset: number;
+  label: 'solid' | 'inUse' | 'fatePending' | 'notAvailable' | 'notComputed' | 'ahead' | 'behind';
+  offers: TimeOffer[];
+}
+
+const days = (ticks: number): string => {
+  const s = Math.abs(ticks) / 120;
+  if (s >= 86400) return `${Math.floor(s / 86400)} d ${Math.floor((s % 86400) / 3600)} h`;
+  if (s >= 3600) return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+  return `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s`;
+};
+
+/** The table of ARCHITECTURE 5.4 for one vessel and one viewer whose clock reads `t`. */
+export function viewOf(u: UniverseCore, rec: VesselRec, clock: ClockRec, viewerAccountId: string | null, t: number): ViewOf {
+  if (rec.status !== 'passive') {
+    const other = rec.clockId !== null ? u.clocks.get(rec.clockId) : null;
+    if (other && other.id === clock.id) return { presence: 'solid', timeOffset: 0, label: 'solid', offers: [] };
+    const theirs = other ? u.tickOf(other) : u.headOf(rec);
+    const offset = theirs - t;
+    if (offset >= 0 && other) {
+      // Ahead of me (or level on another clock): a recorded echo; I can jump to its clock.
+      return { presence: 'recordedEcho', timeOffset: offset, label: 'ahead', offers: [{ kind: 'jump', toTick: theirs, toClockId: other.id, vesselId: rec.id, inPhase: false, label: `JUMP +${days(offset)}` }] };
+    }
+    // Behind me: a projection of its coast; it can be asked to advance, or I hold.
+    return { presence: 'projectedEcho', timeOffset: offset, label: 'behind', offers: [{ kind: 'askAdvance', vesselId: rec.id, label: 'ASK TO JOIN' }, { kind: 'hold', label: 'HOLD' }] };
+  }
+  const offset = rec.headTick - t;
+  if (rec.reservation !== null && rec.reservation.clockId !== clock.id) {
+    const holder = u.clocks.get(rec.reservation.clockId);
+    const holderTick = holder ? u.tickOf(holder) : rec.headTick;
+    if (t < holderTick) return { presence: 'projectedEcho', timeOffset: offset, label: 'inUse', offers: [{ kind: 'jump', toTick: holderTick, toClockId: rec.reservation.clockId, vesselId: rec.id, inPhase: false, label: `JUMP +${days(holderTick - t)}` }] };
+    return { presence: 'projectedEcho', timeOffset: offset, label: 'inUse', offers: [{ kind: 'hold', label: 'IN USE: HOLD' }, { kind: 'askAdvance', vesselId: rec.id, label: 'ASK TO ADVANCE' }] };
+  }
+  if (t < rec.headTick) {
+    return { presence: 'recordedEcho', timeOffset: offset, label: 'ahead', offers: [{ kind: 'jump', toTick: rec.headTick, toClockId: null, vesselId: rec.id, inPhase: false, label: `JUMP +${days(offset)}` }] };
+  }
+  const w = solidWindow(u, rec, viewerAccountId, t);
+  if (t <= w.toTick) return { presence: 'solid', timeOffset: 0, label: 'solid', offers: [] };
+  const label = w.endsBy === 'horizon' ? 'fatePending' : w.endsBy === 'chainEnd' ? 'notComputed' : 'notAvailable';
+  return { presence: 'projectedEcho', timeOffset: offset, label, offers: [] };
+}

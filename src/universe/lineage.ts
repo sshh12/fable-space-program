@@ -1,0 +1,199 @@
+/**
+ * Ids, tombstones and lineage of vessels that dock, undock and shed pieces (docs/ARCHITECTURE.md section 3).
+ *
+ *   one launched craft          vesselId = craftId: one row per id for ever; a tombstone while docked,
+ *                               reopened when the craft undocks alone
+ *   two or more craft           `a~<lowest vessel id of the two that first docked>~<tick>`, kept while craft
+ *                               join; when two assemblies dock the base's id is kept
+ *   pieces after an undock      each single craft: the vessel id of that craft alone; the piece with the
+ *                               most craft (tie: the lowest craft id) keeps the assembly id if it still
+ *                               has two or more; every other multi-craft piece `a~<its lowest craft id>~<tick>`
+ *
+ * A tombstone keeps its worldline up to the tick of the operation, so a viewer behind a dock still sees two
+ * recorded echoes; whatever pointed at an id follows `mergedInto` (`UniverseCore.vessel`).
+ */
+import type { CensusKind } from '@/core/contracts/net';
+import type { Vec3 } from '@/core/math/vec3';
+import { assemblyId, isAssemblyId } from '@/sim/vessel';
+import type { UniverseCore } from './core';
+import { handOver } from './islands';
+import type { Craft, IslandRec, VesselRec } from './records';
+import { mayInteract } from './solid';
+
+/** A vessel that comes into being inside an island (a staged piece, a fragment, a piece after an undock). */
+export interface BornVessel {
+  id: string;
+  kind: CensusKind;
+  crafts: Craft[];
+  bodyId: string;
+  landed: boolean;
+  r: Vec3;
+  v: Vec3;
+  radius: number;
+  massKg: number;
+}
+
+function enterIsland(u: UniverseCore, island: IslandRec, rec: VesselRec, attended: boolean): void {
+  const clock = u.clocks.get(island.clockId);
+  u.unindexPassive(rec);
+  u.passiveCount--;
+  rec.status = attended ? 'attended' : 'unattended';
+  rec.clockId = island.clockId;
+  clock?.vessels.add(rec.id);
+  island.vessels.add(rec.id);
+  handOver(u, rec, island, island.tick);
+  u.writeRow(rec);
+}
+
+/** A vessel is born inside an island at the island's tick (ids are the simulation's, pure functions of ids: a replay issues the same). */
+export function bornInIsland(u: UniverseCore, islandId: string, v: BornVessel): VesselRec | null {
+  const island = u.islands.get(islandId);
+  if (!island) return null;
+  const existing = u.vessels.get(v.id);
+  const rec =
+    existing && existing.status === 'tombstone'
+      ? u.reopen(v.id, { kind: v.kind, crafts: v.crafts, tick: Math.max(island.tick, existing.headTick), bodyId: v.bodyId, landed: v.landed, r: v.r, v: v.v, radius: v.radius, massKg: v.massKg })
+      : u.addVessel({ id: v.id, kind: v.kind, crafts: v.crafts, tick: island.tick, bodyId: v.bodyId, landed: v.landed, r: v.r, v: v.v, radius: v.radius, massKg: v.massKg });
+  enterIsland(u, island, rec, false);
+  rec.integrated = true;
+  return rec;
+}
+
+/**
+ * Two vessels of one island dock at the island's tick (U3: only vessels that may interact). The vessel of
+ * the two keeps or gets its assembly id; the row that is no longer a vessel becomes a tombstone that points
+ * at it. Returns the row of the assembly.
+ */
+export function dock(u: UniverseCore, baseId: string, otherId: string): VesselRec | null {
+  const base = u.vessels.get(baseId);
+  const other = u.vessels.get(otherId);
+  if (!base || !other || base === other || base.islandId === null || base.islandId !== other.islandId) return null;
+  if (!mayInteract(u, base, other)) return null;
+  const island = u.islands.get(base.islandId);
+  if (!island) return null;
+  const tick = island.tick;
+  const pilots = [...u.pilotsAboard(base.id), ...u.pilotsAboard(other.id)];
+  const crafts = [...base.crafts, ...other.crafts.map((c) => ({ ...c, joinedTick: tick }))];
+  let keep: VesselRec;
+  const gone: VesselRec[] = [];
+  if (isAssemblyId(base.id)) {
+    keep = base;
+    gone.push(other);
+  } else if (isAssemblyId(other.id)) {
+    // The vessel of two or more craft keeps its id; the single craft's row becomes the tombstone.
+    keep = other;
+    gone.push(base);
+  } else {
+    const id = assemblyId(base.id, other.id, tick);
+    keep = u.addVessel({ id, kind: 'assembly', crafts: [], tick, bodyId: base.bodyId, landed: base.landed, r: { x: base.x, y: base.y, z: base.z }, v: { x: base.vx, y: base.vy, z: base.vz }, radius: base.radius + other.radius, massKg: base.massKg + other.massKg });
+    enterIsland(u, island, keep, pilots.length > 0);
+    gone.push(base, other);
+  }
+  u.unindexOwners(keep);
+  keep.crafts = keep === base || keep === other ? (keep === base ? crafts : [...other.crafts, ...base.crafts.map((c) => ({ ...c, joinedTick: tick }))]) : crafts;
+  keep.kind = 'assembly';
+  keep.radius = Math.max(keep.radius, base.radius + other.radius);
+  keep.massKg = base.massKg + other.massKg;
+  keep.integrated = base.integrated || other.integrated;
+  if (pilots.length > 0) keep.status = 'attended';
+  u.indexOwners(keep);
+  for (const rec of gone) {
+    island.vessels.delete(rec.id);
+    const clock = rec.clockId !== null ? u.clocks.get(rec.clockId) : null;
+    clock?.vessels.delete(rec.id);
+    u.entomb(rec, tick, keep.id, null);
+  }
+  for (const p of pilots) {
+    p.vesselId = keep.id;
+    const clock = p.clockId !== null ? u.clocks.get(p.clockId) : null;
+    const m = clock?.members.get(p.accountId);
+    if (m) m.vesselId = keep.id;
+    u.effect({ kind: 'seat', accountId: p.accountId, vesselId: keep.id, clockId: p.clockId });
+  }
+  u.chains.delete(keep.id);
+  u.writeRow(keep);
+  return keep;
+}
+
+/** One piece of an assembly after an undock or a break: the craft ids aboard it and its state. */
+export interface Piece {
+  craftIds: string[];
+  bodyId: string;
+  landed: boolean;
+  r: Vec3;
+  v: Vec3;
+  radius: number;
+  massKg: number;
+  /** The single-craft vessel id of a piece craft (a derived id); a launched craft's is its craft id. */
+  singleVesselId?: string;
+}
+
+/**
+ * An assembly parts into pieces at its island's tick. Ids by the rule of the module comment. Pilots stay
+ * with the piece that holds `seatOf(accountId)`'s craft. Returns the rows of the pieces, in the order given.
+ */
+export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readonly Piece[], seatCraft: (accountId: string) => string | null = () => null): VesselRec[] {
+  const whole = u.vessels.get(assemblyVesselId);
+  if (!whole || whole.islandId === null || pieces.length < 2) return [];
+  const island = u.islands.get(whole.islandId);
+  if (!island) return [];
+  const tick = island.tick;
+  const craftOf = new Map(whole.crafts.map((c) => [c.craftId, c] as const));
+  // The piece that keeps the assembly id: the most craft, tie the lowest craft id; only with two or more.
+  let keeper = -1;
+  pieces.forEach((p, i) => {
+    if (p.craftIds.length < 2) return;
+    const lowest = [...p.craftIds].sort()[0]!;
+    const best = keeper >= 0 ? pieces[keeper]! : null;
+    if (!best || p.craftIds.length > best.craftIds.length || (p.craftIds.length === best.craftIds.length && lowest < [...best.craftIds].sort()[0]!)) keeper = i;
+  });
+  const pilots = u.pilotsAboard(whole.id);
+  const out: VesselRec[] = [];
+  const ids: string[] = [];
+  u.unindexOwners(whole);
+  pieces.forEach((p, i) => {
+    const crafts = p.craftIds.map((id) => craftOf.get(id)).filter((c): c is Craft => c !== undefined);
+    const kind: CensusKind = crafts.length > 1 ? 'assembly' : crafts.some((c) => c.command) ? 'ship' : 'debris';
+    let rec: VesselRec;
+    if (i === keeper && isAssemblyId(whole.id)) {
+      rec = whole;
+      rec.crafts = crafts;
+      u.setState(rec, tick, p.bodyId, p.landed, p.r, p.v);
+      rec.radius = p.radius;
+      rec.massKg = p.massKg;
+      u.indexOwners(rec);
+    } else {
+      const id = crafts.length > 1 ? assemblyId([...p.craftIds].sort()[0]!, [...p.craftIds].sort()[0]!, tick) : p.singleVesselId ?? p.craftIds[0]!;
+      const body = { kind, crafts: crafts.map((c) => (crafts.length === 1 ? { ...c, abandonedBy: null } : c)), tick, bodyId: p.bodyId, landed: p.landed, r: p.r, v: p.v, radius: p.radius, massKg: p.massKg };
+      const old = u.vessels.get(id);
+      if (old && old.status === 'tombstone') rec = u.reopen(id, { ...body, tick: Math.max(tick, old.headTick) });
+      else rec = u.addVessel({ id, ...body });
+      enterIsland(u, island, rec, false);
+    }
+    rec.integrated = true;
+    u.chains.delete(rec.id);
+    out.push(rec);
+    ids.push(rec.id);
+  });
+  for (const p of pilots) {
+    const craftId = seatCraft(p.accountId);
+    const index = pieces.findIndex((piece) => craftId !== null && piece.craftIds.includes(craftId));
+    const rec = out[index >= 0 ? index : Math.max(0, keeper)]!;
+    p.vesselId = rec.id;
+    rec.status = 'attended';
+    const clock = p.clockId !== null ? u.clocks.get(p.clockId) : null;
+    const m = clock?.members.get(p.accountId);
+    if (m) m.vesselId = rec.id;
+    u.effect({ kind: 'seat', accountId: p.accountId, vesselId: rec.id, clockId: p.clockId });
+  }
+  if (!out.includes(whole)) {
+    // The assembly id's last multi-craft piece is gone: a tombstone that names what it became.
+    island.vessels.delete(whole.id);
+    const clock = whole.clockId !== null ? u.clocks.get(whole.clockId) : null;
+    clock?.vessels.delete(whole.id);
+    whole.crafts = [];
+    u.entomb(whole, tick, null, ids);
+  } else if (pilots.every((p) => p.vesselId !== whole.id)) whole.status = 'unattended';
+  for (const rec of out) u.writeRow(rec);
+  return out;
+}

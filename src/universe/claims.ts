@@ -1,0 +1,390 @@
+/**
+ * U4, the claim in three steps, and U5, materialising beside a vessel (docs/ARCHITECTURE.md 5.3).
+ *
+ *   ADMIT     a copy of a solid passive vessel is loaded into an island in the Armed tier. Nothing is
+ *             written, the head does not move, islands of other clocks may hold copies too.
+ *   RESERVE   before the copy may leave the Armed tier the island asks for the vessel's reservation. The
+ *             directory is the one place where competing requests are ordered: it grants when the row is
+ *             passive and unreserved, the island's tick is inside the solid window and the carry limit,
+ *             and no removal, fate or attach is in progress. In memory, fenced by the island's epoch,
+ *             written ahead with the next batch. The head does not move. While an ungranted copy is inside
+ *             the armed margin the island is HELD (`heldFor: reservation`): its next report is refused.
+ *   COMMIT    the first touch sets the head to the island's tick; the vessel becomes the island's.
+ *   RELEASE   outside the armed margin for `reservationReleaseDelay`, the island dissolves, or its epoch
+ *             is fenced: an uncommitted reservation ends and the vessel is exactly as it was.
+ *   LOSING    a denied island's copy is removed at the stamped tick; its pilots get an offer by relation.
+ *
+ * Grant, denial and release are journaled inputs of the island (`islandInput`), so a replay makes the same
+ * claim.
+ */
+import type { TimeOffer } from '@/core/contracts/net';
+import type { RemovalReason } from '@/core/contracts/universe';
+import { chainStateAt, type ForecastChain } from '@/sim/orbit/conjunction';
+import type { UniverseCore } from './core';
+import { applyDeferred, removeVessel } from './expiry';
+import { appeared, armedMargin, handOver, islandInput, islandPilots, joinDistance, stamp } from './islands';
+import { ticksOf, type CopyRec, type IslandRec, type VesselRec } from './records';
+import { guardTick, partyOf, solidWindow } from './solid';
+
+export type ClaimAnswer = { ok: true } | { ok: false; reason: string };
+
+/** The accounts the limits of U2 do not apply to for an island: the parties of the pilots aboard its vessels. */
+export function islandParty(u: UniverseCore, island: IslandRec): Set<string> {
+  const out = new Set<string>();
+  for (const accountId of islandPilots(u, island)) for (const id of partyOf(u, accountId)) out.add(id);
+  return out;
+}
+
+/** The gap between the bounding spheres of a vessel and the nearest vessel of an island at the island's tick, with the closing speed of that pair. */
+export function nearestMember(u: UniverseCore, island: IslandRec, rec: VesselRec): { gap: number; closingSpeed: number; memberId: string } | null {
+  let best: { gap: number; closingSpeed: number; memberId: string } | null = null;
+  for (const id of island.vessels) {
+    const m = u.vessels.get(id);
+    if (!m || m === rec) continue;
+    const s = u.separation(m, rec, island.tick);
+    if (!s) continue;
+    const gap = s.distance - m.radius - rec.radius;
+    if (!best || gap < best.gap) best = { gap, closingSpeed: s.closingSpeed, memberId: id };
+  }
+  return best;
+}
+
+/** True when the two would overlap now or within `seconds` on their coasts (sampled each second). */
+function reachesBallistically(u: UniverseCore, a: VesselRec, b: VesselRec, tick: number, seconds: number): boolean {
+  for (let s = 0; s <= seconds; s++) {
+    const sep = u.separation(a, b, tick + s * 120);
+    if (!sep) return false;
+    if (sep.distance < a.radius + b.radius) return true;
+  }
+  return false;
+}
+
+const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/**
+ * ADMIT. Loads a copy of the passive vessel into the island. Refused when the vessel is not passive, is
+ * not solid for the island (U2) or is outside the join distance of every member.
+ */
+export function admit(u: UniverseCore, islandId: string, vesselId: string): ClaimAnswer {
+  const island = u.islands.get(islandId);
+  const rec = u.vessels.get(vesselId);
+  if (!island || island.dissolved) return { ok: false, reason: 'No such island' };
+  if (!rec || rec.status !== 'passive') return { ok: false, reason: 'Not a passive vessel' };
+  if (island.copies.has(vesselId)) return { ok: false, reason: 'Already admitted' };
+  if (rec.reservation !== null && rec.reservation.clockId !== island.clockId) return { ok: false, reason: 'Reserved by another clock' };
+  if (island.tick < rec.headTick) return { ok: false, reason: 'The vessel is ahead of the island' };
+  const w = solidWindow(u, rec, islandParty(u, island), island.tick);
+  if (island.tick > w.toTick) return { ok: false, reason: w.endsBy === 'horizon' ? 'Fate pending' : w.endsBy === 'chainEnd' ? 'Not computed this far ahead' : 'Not available this far ahead' };
+  const near = nearestMember(u, island, rec);
+  if (near && near.gap > joinDistance(u, near.closingSpeed)) return { ok: false, reason: 'Outside the join distance' };
+  island.copies.set(vesselId, { vesselId, admittedFromHead: rec.headTick, reservation: 'none', outsideSinceTick: null });
+  u.effect({ kind: 'admit', islandId, vesselId, tick: island.tick, admittedFromHead: rec.headTick });
+  if (near) materialise(u, island, rec, near);
+  // A copy that is admitted inside the armed margin holds the island until its reservation is answered.
+  refreshHold(u, island);
+  return { ok: true };
+}
+
+/**
+ * U5. A copy that was inside the join distance at the island's previous report and was not admitted then
+ * has only now become solid for this clock (a hold, a logout, a released claim, a head the clock has just
+ * reached): contact and capture are off against every member it overlaps or would reach within
+ * `materialiseReachTime`, and the later arrival of each pair is pushed clear.
+ */
+function materialise(u: UniverseCore, island: IslandRec, rec: VesselRec, near: { gap: number; closingSpeed: number }): void {
+  const dt = (island.tick - island.prevReportTick) / 120;
+  const gapBefore = near.gap + near.closingSpeed * dt;
+  const approached = gapBefore >= joinDistance(u, near.closingSpeed) - 1;
+  if (approached) return;
+  const arrivedUp = rec.headTick > island.prevReportTick ? u.up : rec.appearedUpMs;
+  for (const id of [...island.vessels].sort()) {
+    const m = u.vessels.get(id);
+    if (!m) continue;
+    if (!reachesBallistically(u, m, rec, island.tick, u.rules.claim.materialiseReachTime)) continue;
+    const later = arrivedUp >= m.appearedUpMs ? rec.id : m.id;
+    beginClearing(u, island, m, rec, later);
+  }
+}
+
+/** Open a U5 pair in an island: contact off, the later arrival inhibited and pushed clear. */
+export function beginClearing(u: UniverseCore, island: IslandRec, a: VesselRec, b: VesselRec, laterId: string): void {
+  const key = pairKey(a.id, b.id);
+  if (island.clearing.has(key)) return;
+  const [first, second] = a.id < b.id ? [a, b] : [b, a];
+  island.clearing.set(key, { a: first.id, b: second.id, later: laterId, sinceTick: island.tick });
+  const sep = u.separation(a, b, island.tick);
+  const need = a.radius + b.radius + u.rules.claim.materialiseClearance - (sep ? sep.distance : 0);
+  const t = u.rules.claim.clearingTime;
+  // Sized to cover the distance to clearance in `clearingTime` from rest, capped.
+  const accel = Math.min(u.rules.claim.clearingAccelMax, Math.max(0, (2 * need) / (t * t)));
+  u.effect({ kind: 'clearing', islandId: island.id, a: first.id, b: second.id, later: laterId, on: true, accel, tick: island.tick });
+  const pilots = [...u.pilotsAboard(a.id), ...u.pilotsAboard(b.id)].map((p) => p.accountId);
+  if (pilots.length > 0) u.effect({ kind: 'notice', accountIds: pilots, notice: 'clearing', text: 'RANGE: CLEARING', vesselIds: [first.id, second.id], untilUpMs: null });
+}
+
+/** U5 at a report: a pair that is clear ends; a pair that is not clear after `clearingTimeout` loses its later arrival (recovered). */
+export function tickClearing(u: UniverseCore, island: IslandRec): void {
+  for (const key of [...island.clearing.keys()].sort()) {
+    const pair = island.clearing.get(key)!;
+    const a = u.vessels.get(pair.a);
+    const b = u.vessels.get(pair.b);
+    if (!a || !b) {
+      island.clearing.delete(key);
+      continue;
+    }
+    const sep = u.separation(a, b, island.tick);
+    if (sep && sep.distance >= a.radius + b.radius + u.rules.claim.materialiseClearance) {
+      island.clearing.delete(key);
+      u.effect({ kind: 'clearing', islandId: island.id, a: pair.a, b: pair.b, later: pair.later, on: false, accel: 0, tick: island.tick });
+      continue;
+    }
+    if (island.tick - pair.sinceTick >= ticksOf(u.rules.claim.clearingTimeout)) {
+      island.clearing.delete(key);
+      u.effect({ kind: 'clearing', islandId: island.id, a: pair.a, b: pair.b, later: pair.later, on: false, accel: 0, tick: island.tick });
+      const later = u.vessels.get(pair.later);
+      if (later) removeVessel(u, later, 'recovered', true);
+    }
+  }
+}
+
+/** The island has asked and waits for the answer: it holds at its tick (U18) until `requestReservation` has answered. */
+export function beginReservation(u: UniverseCore, islandId: string, vesselId: string): boolean {
+  const island = u.islands.get(islandId);
+  const copy = island?.copies.get(vesselId);
+  if (!island || !copy || copy.reservation === 'granted') return false;
+  copy.reservation = 'requested';
+  island.heldFor.add('reservation');
+  return true;
+}
+
+function refreshHold(u: UniverseCore, island: IslandRec): void {
+  let held = false;
+  for (const copy of island.copies.values()) {
+    if (copy.reservation === 'granted') continue;
+    if (copy.reservation === 'requested') {
+      held = true;
+      break;
+    }
+    const rec = u.vessels.get(copy.vesselId);
+    const near = rec ? nearestMember(u, island, rec) : null;
+    if (near && near.gap <= armedMargin(u, near.closingSpeed)) {
+      held = true;
+      break;
+    }
+  }
+  if (held) island.heldFor.add('reservation');
+  else island.heldFor.delete('reservation');
+}
+
+function offerByRelation(u: UniverseCore, island: IslandRec, rec: VesselRec): void {
+  const res = rec.reservation;
+  const holder = res ? u.clocks.get(res.clockId) : null;
+  if (!res || !holder) return;
+  const holderTick = u.tickOf(holder);
+  for (const accountId of islandPilots(u, island)) {
+    const offers: TimeOffer[] =
+      island.tick < holderTick
+        ? [{ kind: 'jump', toTick: holderTick, toClockId: holder.id, vesselId: rec.id, inPhase: false, label: 'JUMP' }]
+        : [
+            { kind: 'hold', label: 'IN USE: HOLD' },
+            { kind: 'askAdvance', vesselId: rec.id, label: 'ASK TO ADVANCE' },
+          ];
+    u.effect({ kind: 'offer', accountId, vesselId: rec.id, offers, text: island.tick < holderTick ? 'In use ahead of you' : 'In use behind you' });
+  }
+}
+
+/**
+ * RESERVE. The decision, in memory. `epoch` is the island's epoch as the asker knows it: an old one is
+ * refused (the island was fenced). A denial removes the copy at the island's tick and offers by relation.
+ */
+export function requestReservation(u: UniverseCore, islandId: string, epoch: number, vesselId: string): ClaimAnswer {
+  const island = u.islands.get(islandId);
+  if (!island || island.dissolved) return { ok: false, reason: 'No such island' };
+  if (epoch !== island.epoch) return { ok: false, reason: 'Fenced' };
+  const copy = island.copies.get(vesselId);
+  const rec = u.vessels.get(vesselId);
+  if (!copy) return { ok: false, reason: 'Not admitted' };
+  if (copy.reservation === 'granted') return { ok: true };
+  const clock = u.clocks.get(island.clockId);
+  let reason: string | null = null;
+  if (!rec || rec.status !== 'passive') reason = 'Not a passive vessel';
+  else if (rec.reservation !== null) reason = 'Reserved';
+  else if (u.busy.has(vesselId)) reason = `A ${u.busy.get(vesselId)} of the vessel is in progress`;
+  else if (!clock) reason = 'No clock';
+  else {
+    const exempt = islandParty(u, island);
+    const w = solidWindow(u, rec, exempt, island.tick);
+    if (island.tick < rec.headTick || island.tick > w.toTick) reason = 'Outside the solid window';
+    else {
+      // The carry limit of the clock with this vessel aboard: its owners have not accepted being taken there.
+      const accepting = new Set<string>([...clock.acceptedBy, ...exempt]);
+      for (const c of rec.crafts) {
+        if (c.ownerId === null || accepting.has(c.ownerId)) continue;
+        if (island.tick > Math.min(u.liveTick() + u.advancePolicyTicks(c), guardTick(u))) reason = 'Past the carry limit';
+      }
+    }
+  }
+  if (reason === null && rec && clock) {
+    rec.reservation = { islandId, clockId: clock.id, epoch: island.epoch, tick: island.tick, committed: false };
+    copy.reservation = 'granted';
+    copy.outsideSinceTick = null;
+    islandInput(u, island, { ...stamp(island), kind: 'reservation', vesselId, state: 'granted' });
+    u.write({ kind: 'reservation', vesselId, islandId, epoch: island.epoch, tick: island.tick, result: 'granted' });
+    u.effect({ kind: 'census', vesselId });
+    refreshHold(u, island);
+    return { ok: true };
+  }
+  // LOSING: the copy leaves at the stamped tick, before the island could touch it.
+  island.copies.delete(vesselId);
+  islandInput(u, island, { ...stamp(island), kind: 'reservation', vesselId, state: 'denied' });
+  islandInput(u, island, { ...stamp(island), kind: 'remove', vesselId, reason: 'removed' });
+  u.write({ kind: 'reservation', vesselId, islandId, epoch: island.epoch, tick: island.tick, result: 'denied' });
+  if (rec && rec.reservation !== null) {
+    let set = u.denied.get(vesselId);
+    if (!set) u.denied.set(vesselId, (set = new Set()));
+    set.add(islandId);
+    offerByRelation(u, island, rec);
+  }
+  refreshHold(u, island);
+  return { ok: false, reason: reason ?? 'Denied' };
+}
+
+/**
+ * COMMIT. The first force, contact, capture, transfer or command on the reserved vessel: its head becomes
+ * the island's tick and the island holds it from now on. Unconditional for the reservation holder.
+ */
+export function commit(u: UniverseCore, islandId: string, epoch: number, vesselId: string): ClaimAnswer {
+  const island = u.islands.get(islandId);
+  const rec = u.vessels.get(vesselId);
+  if (!island || !rec) return { ok: false, reason: 'No such island or vessel' };
+  if (epoch !== island.epoch) return { ok: false, reason: 'Fenced' };
+  const res = rec.reservation;
+  if (!res || res.islandId !== islandId || res.epoch !== island.epoch) return { ok: false, reason: 'No reservation' };
+  if (res.committed) return { ok: true };
+  const clock = u.clocks.get(island.clockId);
+  if (!clock) return { ok: false, reason: 'No clock' };
+  const at = u.stateAt(rec, island.tick);
+  if (!at) return { ok: false, reason: 'Not computed at the island tick' };
+  // The state the copy has at the island's tick becomes the committed state at the new head.
+  if (!rec.landed) {
+    const chain = u.chainOf(rec, island.tick)!;
+    const s = chainStateAtChecked(chain, island.tick);
+    u.write({ kind: 'worldline', row: { vesselId, kind: 'conic', bodyId: rec.bodyId, fromTick: rec.headTick, toTick: island.tick, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz }, samples: null } });
+    u.setState(rec, island.tick, s.bodyId, false, s.r, s.v);
+  } else {
+    u.setState(rec, island.tick, rec.bodyId, true, { x: rec.x, y: rec.y, z: rec.z }, { x: 0, y: 0, z: 0 });
+  }
+  res.committed = true;
+  u.unindexPassive(rec);
+  u.passiveCount--;
+  u.fateWatch.forEach((set) => set.delete(rec.id));
+  rec.status = 'unattended';
+  rec.clockId = clock.id;
+  clock.vessels.add(rec.id);
+  island.copies.delete(vesselId);
+  island.vessels.add(vesselId);
+  // A commit that can change the orbit discards the forecast (U14).
+  u.discardChain(rec);
+  handOver(u, rec, island, island.tick);
+  u.write({ kind: 'reservation', vesselId, islandId, epoch: island.epoch, tick: island.tick, result: 'committed' });
+  u.writeRow(rec);
+  return { ok: true };
+}
+
+function chainStateAtChecked(chain: ForecastChain, tick: number): { bodyId: string; r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } } {
+  const s = chainStateAt(chain, tick);
+  if (!s) throw new Error(`universe: chain not computed at tick ${tick}`);
+  return s;
+}
+
+/**
+ * RELEASE of a copy: an uncommitted reservation ends and the vessel is exactly as it was (the head where
+ * the fly-by found it); the copy leaves the island. What waited for the reservation is applied, and
+ * islands that lost to it are told the vessel can be admitted again.
+ */
+export function releaseCopy(u: UniverseCore, island: IslandRec, vesselId: string, why: 'parted' | 'dissolved' | 'fenced' | 'removed'): void {
+  const copy = island.copies.get(vesselId);
+  if (!copy) return;
+  island.copies.delete(vesselId);
+  const rec = u.vessels.get(vesselId);
+  if (!island.dissolved && why !== 'fenced') islandInput(u, island, { ...stamp(island), kind: 'remove', vesselId, reason: 'left' });
+  if (rec && rec.reservation !== null && rec.reservation.islandId === island.id && !rec.reservation.committed) {
+    rec.reservation = null;
+    if (!island.dissolved) islandInput(u, island, { ...stamp(island), kind: 'reservation', vesselId, state: 'none' });
+    u.write({ kind: 'reservation', vesselId, islandId: null, epoch: island.epoch, tick: island.tick, result: 'released' });
+    u.effect({ kind: 'census', vesselId });
+    // It is solid again for every clock in its window: U5 looks at it from now.
+    appeared(u, rec, rec.clockId);
+    applyDeferred(u, rec);
+    const losers = u.denied.get(vesselId);
+    if (losers) {
+      u.denied.delete(vesselId);
+      for (const id of [...losers].sort()) {
+        const other = u.islands.get(id);
+        if (other && !other.dissolved && u.vessels.has(vesselId)) u.effect({ kind: 'log', what: 'readmit', detail: `${vesselId} is free again for ${id}` });
+      }
+    }
+  }
+  refreshHold(u, island);
+}
+
+/**
+ * At a report: where each copy stands against the armed margin. An ungranted copy inside it holds the
+ * island; a granted, uncommitted one that has been outside it for `reservationReleaseDelay` is released;
+ * a copy that has parted (beyond `islandPartFactor` times the join distance) leaves the island.
+ */
+export function tickClaims(u: UniverseCore, island: IslandRec): void {
+  for (const copy of [...island.copies.values()]) {
+    const rec = u.vessels.get(copy.vesselId);
+    if (!rec || rec.status !== 'passive') {
+      island.copies.delete(copy.vesselId);
+      continue;
+    }
+    const near = nearestMember(u, island, rec);
+    if (!near) continue;
+    const inside = near.gap <= armedMargin(u, near.closingSpeed);
+    if (inside) copy.outsideSinceTick = null;
+    else if (copy.outsideSinceTick === null) copy.outsideSinceTick = island.tick;
+    const parted = near.gap > u.rules.claim.islandPartFactor * joinDistance(u, near.closingSpeed);
+    const lapsed = copy.outsideSinceTick !== null && island.tick - copy.outsideSinceTick >= ticksOf(u.rules.claim.reservationReleaseDelay);
+    if (copy.reservation === 'granted') {
+      if (lapsed) {
+        if (parted) releaseCopy(u, island, copy.vesselId, 'parted');
+        else releaseReservation(u, island, copy);
+      }
+    } else if (parted) releaseCopy(u, island, copy.vesselId, 'parted');
+  }
+  refreshHold(u, island);
+}
+
+/** The reservation of a copy ends while the copy stays admitted (it is still inside the join distance). */
+function releaseReservation(u: UniverseCore, island: IslandRec, copy: CopyRec): void {
+  const rec = u.vessels.get(copy.vesselId);
+  copy.reservation = 'none';
+  copy.outsideSinceTick = null;
+  if (!rec || !rec.reservation || rec.reservation.islandId !== island.id || rec.reservation.committed) return;
+  rec.reservation = null;
+  islandInput(u, island, { ...stamp(island), kind: 'reservation', vesselId: copy.vesselId, state: 'none' });
+  u.write({ kind: 'reservation', vesselId: copy.vesselId, islandId: null, epoch: island.epoch, tick: island.tick, result: 'released' });
+  u.effect({ kind: 'census', vesselId: copy.vesselId });
+  appeared(u, rec, rec.clockId);
+  applyDeferred(u, rec);
+  u.denied.delete(copy.vesselId);
+}
+
+/**
+ * Something must act on a vessel NOW although it is reserved (a removal that cannot wait): it enters the
+ * holding island as a tick-stamped `remove` input with its reason (U4, "order against everything else").
+ */
+export function removeThroughHolder(u: UniverseCore, rec: VesselRec, reason: RemovalReason): boolean {
+  const res = rec.reservation;
+  const island = res ? u.islands.get(res.islandId) : null;
+  if (!res || !island) return false;
+  island.copies.delete(rec.id);
+  islandInput(u, island, { ...stamp(island), kind: 'remove', vesselId: rec.id, reason: 'removed' });
+  u.write({ kind: 'reservation', vesselId: rec.id, islandId: null, epoch: island.epoch, tick: island.tick, result: 'released' });
+  rec.reservation = null;
+  u.effect({ kind: 'log', what: 'removeThroughHolder', detail: `${rec.id}: ${reason}` });
+  refreshHold(u, island);
+  return true;
+}

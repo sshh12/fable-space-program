@@ -1,0 +1,302 @@
+/**
+ * Islands as the directory knows them, with holder and epoch (docs/ARCHITECTURE.md 6.1, 7.3): opening and
+ * dissolving, the hand-over as an in-memory flip that is written ahead, reports of an island's state, the
+ * pending merge tick, splits on one clock, the fence, and a vessel going passive.
+ *
+ * The directory never steps anything. An island's host (a shard, or the in-process session) steps it and
+ * REPORTS; the directory answers with effects: stamped inputs for the island, hand-overs, notices.
+ */
+import type { Vec3 } from '@/core/math/vec3';
+import type { IslandInput } from '@/sim/island';
+import { releaseCopy, tickClaims, tickClearing } from './claims';
+import type { UniverseCore } from './core';
+import { watchFate } from './fates';
+import { DIRECTORY_ACCOUNT, type ClockRec, type IslandRec, type VesselRec } from './records';
+import { rescreenAgainst } from './screening';
+
+/** What an island says about one of its vessels at the tick it reports. */
+export interface VesselReport {
+  vesselId: string;
+  bodyId: string;
+  /** At rest on the body: latitude, longitude (rad) and altitude (m) in `r`, a zero `v`. */
+  landed: boolean;
+  r: Vec3;
+  v: Vec3;
+  /** Thrust, atmosphere or contact acts on it: it is not coasting. */
+  integrated: boolean;
+  inContact: boolean;
+  softCapture: boolean;
+  /** Its trajectory changed otherwise than by coasting since the last report (the island's `replan`). */
+  replan: boolean;
+  radius?: number;
+  massKg?: number;
+}
+
+export const joinDistance = (u: UniverseCore, closingSpeed: number): number => u.rules.claim.joinDistanceBase + u.rules.claim.joinClosingTime * Math.max(0, closingSpeed);
+export const armedMargin = (u: UniverseCore, closingSpeed: number): number => u.rules.claim.armedMarginBase + u.rules.claim.armedClosingTime * Math.max(0, closingSpeed);
+
+/** The stamp of a directory input of an island at the island's tick. */
+export function stamp(island: IslandRec, tick = island.tick): { tick: number; accountId: string; seq: number } {
+  return { tick, accountId: DIRECTORY_ACCOUNT, seq: island.inputSeq++ };
+}
+
+export function islandInput(u: UniverseCore, island: IslandRec, input: IslandInput): void {
+  u.effect({ kind: 'islandInput', islandId: island.id, input });
+  u.write({ kind: 'journal', row: { islandId: island.id, epoch: island.epoch, kind: 'input', tick: input.tick, input } });
+}
+
+/** The pilots aboard the vessels of an island, by account id. */
+export function islandPilots(u: UniverseCore, island: IslandRec): string[] {
+  const out: string[] = [];
+  for (const p of u.pilots.values()) if (p.vesselId !== null && island.vessels.has(p.vesselId) && !p.holding) out.push(p.accountId);
+  return out.sort();
+}
+
+/** The anchor of an island (5.1): the lowest vessel id among its attended members, else the lowest id. */
+export function anchorOf(u: UniverseCore, island: IslandRec): string | null {
+  let attended: string | null = null;
+  let any: string | null = null;
+  for (const id of island.vessels) {
+    if (any === null || id < any) any = id;
+    if (u.vessels.get(id)?.status === 'attended' && (attended === null || id < attended)) attended = id;
+  }
+  return attended ?? any;
+}
+
+/** The hand-over of 6.1: the pointer flips and the epoch grows in memory; the flip is written ahead with the next batch. */
+export function handOver(u: UniverseCore, rec: VesselRec, toIsland: IslandRec | null, tick: number): void {
+  const from = rec.holder;
+  rec.islandId = toIsland ? toIsland.id : null;
+  rec.epoch++;
+  u.effect({ kind: 'handover', vesselId: rec.id, from, to: rec.holder, epoch: rec.epoch, tick });
+  u.write({ kind: 'holder', vesselId: rec.id, holder: rec.holder, epoch: rec.epoch, tick });
+}
+
+/** Open an island of `clock` at `tick` holding `vesselIds` (they are handed over to it). */
+export function openIsland(u: UniverseCore, clock: ClockRec, vesselIds: string[], tick: number, reason: 'seat' | 'materialise' | 'run' | 'fate' | 'split'): IslandRec {
+  const first = u.vessels.get(vesselIds[0] ?? '');
+  const island: IslandRec = {
+    id: `i${u.nextNumber()}`,
+    clockId: clock.id,
+    epoch: 1,
+    tick,
+    bodyId: first ? first.bodyId : u.system.rootId,
+    vessels: new Set(),
+    copies: new Map(),
+    mergeTick: null,
+    mergeWith: null,
+    heldFor: new Set(),
+    inputSeq: 0,
+    thresholdWatch: false,
+    clearing: new Map(),
+    dissolved: false,
+    lastReportTick: tick,
+    lastReportUpMs: u.up,
+    prevReportTick: tick,
+    prevReportUpMs: u.up,
+  };
+  u.islands.set(island.id, island);
+  for (const id of vesselIds) {
+    const rec = u.vessels.get(id);
+    if (!rec) continue;
+    island.vessels.add(id);
+    handOver(u, rec, island, tick);
+  }
+  u.effect({ kind: 'islandOpen', islandId: island.id, clockId: clock.id, tick, vesselIds: [...island.vessels].sort(), reason });
+  return island;
+}
+
+/**
+ * An island reports the state of its vessels at `tick`. Refused (false) when the epoch is fenced, when the
+ * tick would pass a pending merge tick, or when it runs ahead of the island's clock: nothing is taken.
+ */
+export function reportIsland(u: UniverseCore, islandId: string, epoch: number, tick: number, reports: readonly VesselReport[], thresholdWatch = false): boolean {
+  const island = u.islands.get(islandId);
+  if (!island || island.dissolved || epoch !== island.epoch) return false;
+  if (tick < island.tick) return false;
+  if (island.mergeTick !== null && tick > island.mergeTick) return false;
+  const clock = u.clocks.get(island.clockId);
+  if (clock && tick > u.tickOf(clock) + 1) return false;
+  // U4: an island never steps a tick in which an unreserved copy would be inside the contact margin.
+  if (tick > island.tick && island.heldFor.has('reservation')) return false;
+  island.prevReportTick = island.lastReportTick;
+  island.prevReportUpMs = island.lastReportUpMs;
+  island.tick = tick;
+  island.thresholdWatch = thresholdWatch;
+  for (const r of reports) {
+    const rec = u.vessels.get(r.vesselId);
+    if (!rec || rec.islandId !== island.id) continue;
+    const moved = r.replan || r.integrated || rec.integrated || r.landed !== rec.landed || r.bodyId !== rec.bodyId;
+    u.setState(rec, tick, r.bodyId, r.landed, r.r, r.v);
+    rec.integrated = r.integrated;
+    rec.inContact = r.inContact;
+    rec.softCapture = r.softCapture;
+    if (r.radius !== undefined) rec.radius = r.radius;
+    if (r.massKg !== undefined) rec.massKg = r.massKg;
+    if (moved) u.chains.delete(rec.id);
+  }
+  tickClearing(u, island);
+  tickClaims(u, island);
+  island.lastReportTick = tick;
+  island.lastReportUpMs = u.up;
+  return true;
+}
+
+/** Everything that follows from a vessel having become solid for clocks past its head: U5 looks at it, its fate is watched, clearances are re-screened. */
+export function appeared(u: UniverseCore, rec: VesselRec, pacingClockId: string | null): void {
+  rec.appearedUpMs = u.up;
+  watchFate(u, rec, pacingClockId);
+  rescreenAgainst(u, rec);
+}
+
+/**
+ * A vessel of an island becomes passive at the island's tick (it is unattended and coasts, or its pilot
+ * holds): the directory takes it, the head is the island's tick. Refused (false) while it is in contact, in
+ * soft capture, integrated or attended: a vessel is never taken from an island during contact (U16).
+ */
+export function toPassive(u: UniverseCore, vesselId: string, allowAttended = false): boolean {
+  const rec = u.vessels.get(vesselId);
+  if (!rec || rec.islandId === null || rec.status === 'passive' || rec.status === 'tombstone') return false;
+  if (rec.integrated || rec.inContact || rec.softCapture) return false;
+  if (rec.status === 'attended' && !allowAttended) return false;
+  const island = u.islands.get(rec.islandId);
+  if (!island) return false;
+  const pacing = rec.clockId;
+  island.vessels.delete(rec.id);
+  for (const key of [...island.clearing.keys()]) {
+    const pair = island.clearing.get(key)!;
+    if (pair.a === rec.id || pair.b === rec.id) island.clearing.delete(key);
+  }
+  if (rec.clockId !== null) u.clocks.get(rec.clockId)?.vessels.delete(rec.id);
+  rec.clockId = null;
+  rec.status = 'passive';
+  u.passiveCount++;
+  handOver(u, rec, null, island.tick);
+  u.write({ kind: 'worldline', row: { vesselId: rec.id, kind: rec.landed ? 'landed' : 'conic', bodyId: rec.bodyId, fromTick: rec.headTick, toTick: rec.headTick, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz }, samples: null } });
+  u.indexPassive(rec);
+  u.writeRow(rec);
+  appeared(u, rec, pacing);
+  if (island.vessels.size === 0) dissolveIsland(u, island);
+  return true;
+}
+
+/** The island is gone: its uncommitted reservations end (U4), its copies are dropped, its merge is withdrawn. */
+export function dissolveIsland(u: UniverseCore, island: IslandRec): void {
+  if (island.dissolved) return;
+  island.dissolved = true;
+  for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'dissolved');
+  if (island.mergeWith !== null) {
+    const other = u.islands.get(island.mergeWith);
+    if (other && !other.dissolved) {
+      other.mergeTick = null;
+      other.mergeWith = null;
+      other.heldFor.delete('merge');
+      islandInput(u, other, { ...stamp(other), kind: 'mergeAt', mergeTick: null });
+    }
+  }
+  u.islands.delete(island.id);
+  u.effect({ kind: 'islandClosed', islandId: island.id, tick: island.tick });
+}
+
+/**
+ * The directory decides that two islands of one clock merge at `mergeTick` (they will be inside the join
+ * distance): both are told, and neither steps past it until the merge has completed (6.1).
+ */
+export function decideMerge(u: UniverseCore, aId: string, bId: string, mergeTick: number): boolean {
+  const a = u.islands.get(aId);
+  const b = u.islands.get(bId);
+  if (!a || !b || a === b || a.clockId !== b.clockId) return false;
+  if (a.mergeTick !== null || b.mergeTick !== null) return false;
+  if (mergeTick < a.tick || mergeTick < b.tick) return false;
+  for (const island of [a, b]) {
+    island.mergeTick = mergeTick;
+    island.mergeWith = island === a ? b.id : a.id;
+    islandInput(u, island, { ...stamp(island), kind: 'mergeAt', mergeTick });
+  }
+  return true;
+}
+
+/**
+ * Both islands stand at the merge tick: the one that holds the anchor of the union takes the other's
+ * vessels (each a hand-over), copies and reservations. Returns the surviving island, or null when either
+ * is not at the merge tick yet.
+ */
+export function completeMerge(u: UniverseCore, aId: string, bId: string): IslandRec | null {
+  const a = u.islands.get(aId);
+  const b = u.islands.get(bId);
+  if (!a || !b || a.mergeWith !== b.id || b.mergeWith !== a.id || a.mergeTick === null) return null;
+  if (a.tick !== a.mergeTick || b.tick !== a.mergeTick) return null;
+  const tick = a.mergeTick;
+  const anchorA = anchorOf(u, a);
+  const anchorB = anchorOf(u, b);
+  const attended = (id: string | null): boolean => id !== null && u.vessels.get(id)?.status === 'attended';
+  let keep = a;
+  let gone = b;
+  // The anchor of the union: the lowest attended id, else the lowest id.
+  const aWins = attended(anchorA) !== attended(anchorB) ? attended(anchorA) : (anchorA ?? '') <= (anchorB ?? '');
+  if (!aWins) {
+    keep = b;
+    gone = a;
+  }
+  for (const id of [...gone.vessels].sort()) {
+    const rec = u.vessels.get(id);
+    if (!rec) continue;
+    gone.vessels.delete(id);
+    keep.vessels.add(id);
+    handOver(u, rec, keep, tick);
+  }
+  for (const copy of gone.copies.values()) {
+    const mine = keep.copies.get(copy.vesselId);
+    if (!mine || (mine.reservation !== 'granted' && copy.reservation === 'granted')) keep.copies.set(copy.vesselId, copy);
+    const rec = u.vessels.get(copy.vesselId);
+    if (rec?.reservation && rec.reservation.islandId === gone.id) {
+      rec.reservation.islandId = keep.id;
+      rec.reservation.epoch = keep.epoch;
+    }
+  }
+  gone.copies.clear();
+  for (const [key, pair] of gone.clearing) keep.clearing.set(key, pair);
+  keep.mergeTick = null;
+  keep.mergeWith = null;
+  keep.heldFor.delete('merge');
+  gone.mergeWith = null;
+  gone.mergeTick = null;
+  gone.dissolved = true;
+  u.islands.delete(gone.id);
+  islandInput(u, keep, { ...stamp(keep), kind: 'mergeAt', mergeTick: null });
+  u.effect({ kind: 'islandClosed', islandId: gone.id, tick });
+  return keep;
+}
+
+/**
+ * Vessels of an island have parted (past `islandPartFactor` times the join distance from every other
+ * member): they form a new island ON THE SAME CLOCK (5.2: membership is sticky; nothing about distance
+ * changes a clock). Copies stay with the island they were admitted to.
+ */
+export function splitIsland(u: UniverseCore, islandId: string, vesselIds: readonly string[]): IslandRec | null {
+  const island = u.islands.get(islandId);
+  const clock = island ? u.clocks.get(island.clockId) : null;
+  if (!island || !clock) return null;
+  const moving = vesselIds.filter((id) => island.vessels.has(id));
+  if (moving.length === 0 || moving.length === island.vessels.size) return null;
+  for (const id of moving) island.vessels.delete(id);
+  const made = openIsland(u, clock, moving, island.tick, 'split');
+  made.bodyId = island.bodyId;
+  return made;
+}
+
+/**
+ * The shard of an island is presumed dead, or the island was recovered elsewhere: its epoch is fenced.
+ * Whatever still carries the old epoch is refused from now on, and its uncommitted reservations end (U4).
+ */
+export function fenceIsland(u: UniverseCore, islandId: string): number | null {
+  const island = u.islands.get(islandId);
+  if (!island) return null;
+  for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'fenced');
+  island.epoch++;
+  for (const id of island.vessels) {
+    const rec = u.vessels.get(id);
+    if (rec?.reservation && rec.reservation.islandId === island.id) rec.reservation.epoch = island.epoch;
+  }
+  return island.epoch;
+}

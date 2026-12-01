@@ -133,8 +133,9 @@ function patchOf(bodyId: string, orbit: Orbit, tStart: number, tEnd: number, end
  * Nothing is done when the chain already reaches `toTick`, is terminal or is capped.
  */
 export function extendChain(system: BodySystem, chain: ForecastChain, toTick: number, options: ChainOptions): ForecastChain {
-  if (chain.terminal !== null || chain.capped || chain.endTick >= toTick) return chain;
+  if (chain.terminal !== null || chain.capped) return chain;
   const t0 = utOf(chain.headTick);
+  // The clear orbit is recognised on the first call whatever tick is asked for: it costs one orbit.
   if (chain.patches.length === 0) {
     const body = system.body(chain.start.bodyId);
     const o = makeOrbit(chain.start.bodyId, body.mu, chain.start.r, chain.start.v, t0);
@@ -145,6 +146,7 @@ export function extendChain(system: BodySystem, chain: ForecastChain, toTick: nu
       return chain;
     }
   }
+  if (chain.endTick >= toTick) return chain;
   const needed = utOf(toTick);
   let count = Math.max(1, Math.min(options.maxPatches, chain.patches.length));
   let revolutions = 3;

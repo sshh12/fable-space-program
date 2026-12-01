@@ -1,0 +1,274 @@
+/**
+ * The records of the directory (docs/ARCHITECTURE.md 5.1, 6.1): vessels, clocks, islands as the directory
+ * knows them, accounts and their sessions, and what the directory hands to whoever hosts it (`Effect`).
+ *
+ * A passive vessel costs one `VesselRec` and one craft entry and nothing else: its forecast chain exists
+ * only while somebody needs it (`Universe.chains`), it is on no clock and it has no timer.
+ */
+import type { BodyId, VehicleId } from '@/core/contracts/defs';
+import type { CensusKind, ClockKind, TimeLimit, TimeOffer, TimeProposal } from '@/core/contracts/net';
+import type { CraftRow, HolderRef, RemovalReason, VesselStatus } from '@/core/contracts/universe';
+import type { IslandInput, ReservationState } from '@/sim/island';
+
+/** Ticks per second, and conversions of the rules' seconds. */
+export const TPS = 120;
+export const ticksOf = (seconds: number): number => Math.round(seconds * TPS);
+export const msOf = (seconds: number): number => Math.round(seconds * 1000);
+
+/** The account id directory decisions are stamped with as island inputs: it sorts before every account. */
+export const DIRECTORY_ACCOUNT = '';
+
+export type Craft = CraftRow;
+
+/** The reservation of a passive vessel (U4). */
+export interface Reservation {
+  islandId: string;
+  clockId: string;
+  /** The island epoch that fences it. */
+  epoch: number;
+  /** The island tick it was granted at, and whether a first touch has committed it. */
+  tick: number;
+  committed: boolean;
+}
+
+/** What waits for a reserved vessel's release (U4, "order against everything else"). */
+export type DeferredAct =
+  | { kind: 'remove'; reason: RemovalReason }
+  | { kind: 'fate' }
+  | { kind: 'safing'; reason: RemovalReason };
+
+/**
+ * A row of the directory. `state` is the state at `headTick`: BCI position and velocity about `bodyId`
+ * (`landed` false), or latitude, longitude (rad) and altitude (m) in `x`, `y`, `z` with a zero velocity
+ * (`landed` true). Kept flat, on purpose: 50,000 of these are resident.
+ */
+export class VesselRec {
+  status: VesselStatus = 'passive';
+  /** The island that holds it; null = the directory. */
+  islandId: string | null = null;
+  epoch = 0;
+  headTick: number;
+  bodyId: BodyId;
+  landed = false;
+  x = 0;
+  y = 0;
+  z = 0;
+  vx = 0;
+  vy = 0;
+  vz = 0;
+  radius: number;
+  massKg: number;
+  /** The clock it is on (attended, cruising) or paced by (unattended, reduced, and a passive vessel's pacing clock for its fate). */
+  clockId: string | null = null;
+  reservation: Reservation | null = null;
+  mergedInto: string | null = null;
+  splitInto: string[] | null = null;
+  lineageTick: number | null = null;
+  revision = 0;
+  /** Wall time the expiry rules count from; the date they give (null = not expiring) and the rule that gives it. */
+  expiryBaseWallMs = 0;
+  expiresWallMs: number | null = null;
+  /** Not coasting: thrust, atmosphere or contact acts on it (reported by its island). */
+  integrated = false;
+  inContact = false;
+  softCapture = false;
+  /** The pad it stands on, as `site/pad`; null when it stands on none. */
+  pad: string | null = null;
+  /** Up-time at which it last became solid for clocks past its head (it went passive, or its reservation was released): U5 looks at this. */
+  appearedUpMs = 0;
+
+  constructor(
+    readonly id: string,
+    public kind: CensusKind,
+    public crafts: Craft[],
+    headTick: number,
+    bodyId: BodyId,
+    radius: number,
+    massKg: number,
+  ) {
+    this.headTick = headTick;
+    this.bodyId = bodyId;
+    this.radius = radius;
+    this.massKg = massKg;
+  }
+
+  get holder(): HolderRef {
+    return this.islandId === null ? { kind: 'directory' } : { kind: 'island', islandId: this.islandId };
+  }
+}
+
+/** A member of a clock (ARCHITECTURE 5.2). */
+export interface MemberRec {
+  accountId: string;
+  vesselId: string;
+  /** Bound to the rate (party, one assembly with another pilot, the live or a cohort clock); else a guest. */
+  bound: boolean;
+  requestedRate: number;
+  /** Has explicitly accepted the request in force (made it, or answered its prompt, or follows its author). */
+  accepted: boolean;
+}
+
+/** An open proposal on a clock (U6, U9) with who has answered. */
+export interface ProposalRec extends TimeProposal {
+  accepted: Set<string>;
+  declined: Set<string>;
+  /** The visitor's vessel an advance is asked for. */
+  forVesselId: string | null;
+}
+
+/** A clock (ARCHITECTURE 5.2). The schedule is the closed form of `clockTickAt`. */
+export interface ClockRec {
+  id: string;
+  kind: ClockKind;
+  tick0: number;
+  anchorUpMs: number;
+  rate: number;
+  untilTick: number | null;
+  limitedBy: TimeLimit | null;
+  /** Private: the one pilot who made it. */
+  hostAccountId: string | null;
+  /** Cohort: the lead over the live clock, ticks. */
+  leadTicks: number;
+  /** The rate its host or its bound members ask for; `rate` is what the situation allows of it. */
+  requestedRate: number;
+  members: Map<string, MemberRec>;
+  /** Every vessel on the clock or paced by it. */
+  vessels: Set<string>;
+  proposals: ProposalRec[];
+  /** Accounts that explicitly accepted the request in force (the carry limit of 5.2 exempts their craft). */
+  acceptedBy: Set<string>;
+  /** Tick the last screening of U10 cleared the clock to; null = not screened (at or below the physics warp). */
+  clearedTo: number | null;
+  /** A tick the pilot asked to warp to (`warpTo`), or the meeting tick; the clock stops there. */
+  stopAtTick: number | null;
+  /** U18: the island of this clock is behind (overload or a hold). */
+  behind: boolean;
+  /** What `untilTick` is: the plan acts on it when the schedule gets there. */
+  untilWhy: 'soi' | 'horizon' | 'chainEnd' | 'ladder' | 'encounter' | 'approach' | 'leadCap' | 'carryLimit' | 'stopAt' | 'cleared' | null;
+  /** A clock nobody is on that paces an un-paced run (U13): the deferred lane steps it as fast as a core is free. */
+  unpaced: boolean;
+  revision: number;
+}
+
+/** A copy of a passive vessel inside an island (U4). */
+export interface CopyRec {
+  vesselId: string;
+  admittedFromHead: number;
+  reservation: ReservationState;
+  /** The island tick since which the copy has been outside the armed margin; null while inside. */
+  outsideSinceTick: number | null;
+}
+
+/** An island as the directory knows it (ARCHITECTURE 5.1, 6.1). */
+export interface IslandRec {
+  id: string;
+  clockId: string;
+  epoch: number;
+  /** The tick the island has stepped to (it may trail its clock by the commit lag). */
+  tick: number;
+  bodyId: BodyId;
+  vessels: Set<string>;
+  copies: Map<string, CopyRec>;
+  mergeTick: number | null;
+  mergeWith: string | null;
+  heldFor: Set<'reservation' | 'terrain' | 'pilots' | 'merge'>;
+  /** Sequence number of the next directory input of this island. */
+  inputSeq: number;
+  /** A threshold watch is on (6.2): no commit lag. */
+  thresholdWatch: boolean;
+  /** U5 pairs under clearance in this island: `a|b` -> the tick it began and the later arrival. */
+  clearing: Map<string, { a: string; b: string; later: string; sinceTick: number }>;
+  dissolved: boolean;
+  /** The tick and the up-time of the island's last report (what it has looked at; U5 tells an appearance from an approach by it). */
+  lastReportTick: number;
+  lastReportUpMs: number;
+  /** The report before that one. */
+  prevReportTick: number;
+  prevReportUpMs: number;
+}
+
+/** An account as the directory keeps it (ARCHITECTURE 15.5, 25, 26). */
+export interface AccountRec {
+  id: string;
+  callsign: string;
+  sessions: number;
+  lastSessionWallMs: number;
+  /** Accounts linked with this one (a party), and the pilot whose proposals are accepted automatically. */
+  links: Set<string>;
+  follow: string | null;
+  /** Rate limits (26): up-times of the last `Time` messages, of the last proposal, and cooldowns by key. */
+  timeMessageUpMs: number[];
+  lastProposalUpMs: number | null;
+  cooldowns: Map<string, number>;
+  /** Retention shortened by the pressure rule, s; null = the rules' retention. */
+  pressureRetention: number | null;
+}
+
+/** The session of an account: at most one (a second one takes the first over). */
+export interface PilotRec {
+  accountId: string;
+  sessionId: string;
+  connected: boolean;
+  /** Up-time the socket was declared lost at; null while connected. */
+  lostUpMs: number | null;
+  /** The seat: the vessel, and the clock the pilot is a member of. */
+  vesselId: string | null;
+  clockId: string | null;
+  /** Seated at hold (rate 0): the vessel is passive, the seat is kept. */
+  holding: boolean;
+  lastInputUpMs: number;
+  lastStampedTick: number;
+  /** Has flown to the craft it was seated in on a pad (9.4: `maxStay` starts then). */
+  flown: boolean;
+  target: string | null;
+}
+
+export type NoticeKind = 'departure' | 'arrival' | 'clearing' | 'keepOut' | 'range' | 'info' | 'inconsistency' | 'behind';
+
+/** Everything the directory hands to its host besides the answer of the call: in the order it happened. */
+export type Effect =
+  /** A stamped, journaled input of an island (reservation results, timers, removals, merge ticks, rates, destructs, seats). */
+  | { kind: 'islandInput'; islandId: string; input: IslandInput }
+  /** A passive vessel is loaded into an island as an Armed copy (the host encodes it and adds it at `tick`). */
+  | { kind: 'admit'; islandId: string; vesselId: string; tick: number; admittedFromHead: number }
+  /** Authority over a vessel moved (6.1): serialise at `tick`, the receiver acknowledges, then steps. */
+  | { kind: 'handover'; vesselId: string; from: HolderRef; to: HolderRef; epoch: number; tick: number }
+  /** An island must exist (a seat, a rate at or below the physics warp, an unattended run) or is gone. */
+  | { kind: 'islandOpen'; islandId: string; clockId: string; tick: number; vesselIds: string[]; reason: 'seat' | 'materialise' | 'run' | 'fate' | 'split' }
+  | { kind: 'islandClosed'; islandId: string; tick: number }
+  /** U5: contact and capture between a pair are off (`on`), the later arrival is inhibited and pushed clear with `accel` m/s^2 along the line of centres; or the pair is clear again. */
+  | { kind: 'clearing'; islandId: string; a: string; b: string; later: string; on: boolean; accel: number; tick: number }
+  | { kind: 'clock'; clockId: string }
+  | { kind: 'offer'; accountId: string; vesselId: string | null; offers: TimeOffer[]; text: string }
+  | { kind: 'notice'; accountIds: string[]; notice: NoticeKind; text: string; vesselIds: string[]; untilUpMs: number | null }
+  | { kind: 'removed'; vesselId: string; reason: RemovalReason; tick: number | null }
+  | { kind: 'census'; vesselId: string }
+  | { kind: 'seat'; accountId: string; vesselId: string | null; clockId: string | null }
+  | { kind: 'prompt'; accountId: string; proposalId: string; clockId: string }
+  | { kind: 'padReleased'; accountId: string | null; siteId: string; padId: string; reason: 'cleared' | 'rolledBack' | 'safed' }
+  | { kind: 'spawnQueued'; accountId: string; reqId: number; position: number; etaSeconds: number; padClass: 'light' | 'medium' | 'heavy' }
+  | { kind: 'seatResult'; accountId: string; reqId: number; ok: boolean; vesselId: string | null; clockId: string | null; reason: string | null }
+  | { kind: 'log'; what: string; detail: string };
+
+/** A refusal of a time request with its reason and, where one exists, the alternative (U8). */
+export interface TimeAnswer {
+  ok: boolean;
+  reason?: string;
+  /** The latest clean tick (a refused jump), or the tick a cap allows. */
+  alternativeTick?: number;
+  /** The rate applied, when the request was a rate and was clamped. */
+  rate?: number;
+  /** The proposal a request became (a shared clock). */
+  proposalId?: string;
+  /** The clock the pilot is on afterwards. */
+  clockId?: string;
+}
+
+/** What a vessel a session spawns is made of, as the caller measured it (`analyzeVehicle`; never a vehicle id in engine code). */
+export interface VehicleFacts {
+  vehicleId: VehicleId;
+  massKg: number;
+  diameter: number;
+  radius: number;
+  command: boolean;
+}

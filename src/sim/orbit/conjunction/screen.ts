@@ -119,20 +119,15 @@ function sampledMinimum(f: (t: number) => number, lo: number, hi: number, n: num
 function sampledApproaches(f: (t: number) => number, lo: number, hi: number, step: number, threshold: number, push: (t: number, d: number) => void): void {
   const n = Math.max(2, Math.ceil((hi - lo) / step));
   const h = (hi - lo) / n;
-  let prev = f(lo);
-  let here = n >= 1 ? f(lo + h) : prev;
-  if (prev <= here && prev < threshold) push(lo, prev);
-  for (let i = 1; i < n; i++) {
-    const next = f(lo + (i + 1) * h);
-    if (here < prev && here <= next) {
-      const m = sampledMinimum(f, lo + (i - 1) * h, lo + (i + 1) * h, 4);
-      if (m.value < threshold) push(m.t, m.value);
-    }
-    prev = here;
-    here = next;
-  }
-  if (here < prev && here < threshold) {
-    const m = sampledMinimum(f, hi - h, hi, 4);
+  const d = new Float64Array(n + 1);
+  for (let i = 0; i <= n; i++) d[i] = f(lo + i * h);
+  for (let i = 0; i <= n; i++) {
+    // A sample not above its neighbours brackets a minimum; at an end of the interval the missing
+    // neighbour counts as higher, so a minimum inside the first or the last step is found too.
+    const prev = i > 0 ? d[i - 1]! : Infinity;
+    const next = i < n ? d[i + 1]! : Infinity;
+    if (!(d[i]! < prev && d[i]! <= next)) continue;
+    const m = sampledMinimum(f, lo + Math.max(0, i - 1) * h, lo + Math.min(n, i + 1) * h, 4);
     if (m.value < threshold) push(m.t, m.value);
   }
 }
