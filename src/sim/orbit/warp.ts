@@ -8,14 +8,15 @@
  *    when the rails advance is clamped to it).
  *  - nextWarpEvent: earliest of SOI change, atmosphere entry, terrain proximity (shell at max elevation
  *    + 1000 m), impact, node lead time (node.ut - burnTime/2 - lead) for nodes any number of revolutions
- *    ahead, the analytic crossing of the current level's altitude-limit shell, and caller alarms.
+ *    ahead, the crossing of the current level's altitude limit (above the surface of reference under the
+ *    track: analytic on a sphere, searched on a spheroid), and caller alarms.
  */
 import { MAX_PHYSICS_WARP_INDEX, WARP_LEVELS, type BodyDef } from '../../core/contracts/defs';
 import type { ManeuverNode, Patch } from '../../core/contracts/sim';
 import { v3, type Vec3 } from '../../core/math/vec3';
 import type { BodySystem } from '../bodies/bodySystem';
 import { warpAltitudeLimitsOf } from '../bodies/shape';
-import { atmosphereEntryTime, nextRadiusCrossing } from './events';
+import { atmosphereEntryTime, nextRadiusCrossing, surfaceAltitudeEntryTime, surfaceRadiusInertial } from './events';
 import { makeOrbit } from './kepler';
 
 /** Real seconds the look-ahead keeps between the warp step and the event. */
@@ -129,9 +130,15 @@ export function nextWarpEvent(input: NextWarpEventInput): WarpEvent | null {
   }
   const lim = warpAltitudeLimit(def, input.warpIndex);
   if (lim !== null && Number.isFinite(lim)) {
-    const R = body.radius + lim;
-    if (radial < R) consider(ut, 'altitudeLimit');
-    else consider(nextRadiusCrossing(o, R, -1, ut), 'altitudeLimit');
+    // The limit is an altitude above the surface of reference (`maxWarpIndexForAltitude` is asked with that
+    // altitude): on a body with a shape the shell is the spheroid under the track, not the mean sphere
+    // (review 1, finding 4: level 7 at Jupiter was granted 1,581 km too low over the equator).
+    if (!def.shape) {
+      const R = body.radius + lim;
+      if (radial < R) consider(ut, 'altitudeLimit');
+      else consider(nextRadiusCrossing(o, R, -1, ut), 'altitudeLimit');
+    } else if (radial - surfaceRadiusInertial(system, bodyId, r) < lim) consider(ut, 'altitudeLimit');
+    else consider(surfaceAltitudeEntryTime(system, o, lim, ut), 'altitudeLimit');
   }
   const lead = input.nodeLeadTime ?? NODE_WARP_LEAD;
   for (const { node, burnTime } of input.nodes ?? []) {

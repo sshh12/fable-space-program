@@ -35,6 +35,7 @@ import {
   findSoiEntry,
   nextApsisTime,
   soiExitTime,
+  surfaceRadiusInertial,
   timeOfTrueAnomaly,
   type CoarseHeightFn,
 } from './events';
@@ -375,6 +376,31 @@ function buildMarkers(
   }
   markers.sort((a, b) => a.ut - b.ut);
   return markers;
+}
+
+/**
+ * A marker's altitude as the altimeter will read it there (request solar-system-sim-6; review 1, finding 4):
+ * above the body's surface of reference under the marker's point (the spheroid of its shape; less the sea level
+ * where the body has an ocean), where `Marker.altitude` is above the reference radius. Undefined for a marker
+ * that states no altitude. An impact marker's `altitude` is the height of the ground it meets above the
+ * reference radius: its altitude here is that ground's height above the surface of reference.
+ */
+export function markerAltitudeAsl(system: BodySystem, m: Marker): number | undefined {
+  if (m.altitude === undefined) return undefined;
+  const body = system.body(m.bodyId);
+  const sea = body.def.ocean ? body.def.ocean.seaLevel : 0;
+  return body.radius + m.altitude - surfaceRadiusInertial(system, m.bodyId, m.r) - sea;
+}
+
+/**
+ * The vacuum periapsis of a patch above the surface of reference under the periapsis point (the companion of
+ * `Marker.vacuumPeriapsisAltitude`, which is above the reference radius), m.
+ */
+export function vacuumPeriapsisAltitudeAsl(system: BodySystem, patch: Patch): number {
+  const c = patch.conic;
+  const body = system.body(patch.bodyId);
+  const sea = body.def.ocean ? body.def.ocean.seaLevel : 0;
+  return c.p / (1 + c.e) - surfaceRadiusInertial(system, patch.bodyId, c.P) - sea;
 }
 
 /**

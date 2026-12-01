@@ -11,7 +11,7 @@ import { quat } from '../../core/math/quat';
 import { v3, type Vec3 } from '../../core/math/vec3';
 import type { BodySystem } from '../bodies/bodySystem';
 import { surfaceVelocity } from '../frames/bodyFrames';
-import { nextApsisTime } from '../orbit/events';
+import { nextApsisTime, surfaceRadiusInertial } from '../orbit/events';
 import { makeOrbit } from '../orbit/kepler';
 import { relativeInclination } from '../orbit/relative';
 
@@ -119,6 +119,28 @@ export function closestApproachToBody(system: BodySystem, patches: readonly Patc
   const own = conicVelocity(best.patch.conic, conicTrueAnomaly(best.patch.conic, best.r));
   const relSpeed = best.patch.bodyId === targetId ? v3.len(own) : v3.len(v3.sub(own, system.stateRelative(targetId, best.patch.bodyId, best.ut).v));
   return { ut: best.ut, distance: best.distance, relSpeed };
+}
+
+/**
+ * The two apsides of the osculating orbit as the altimeter will read them there (request solar-system-sim-6;
+ * review 1, finding 4): above the body's SURFACE OF REFERENCE under the apsis point (the spheroid of its shape at
+ * that latitude; less the sea level where the body has an ocean), the convention of `Readouts.altitudeAsl`, of
+ * the atmosphere and of the floor. `apoapsisAltitude` and `periapsisAltitude` of `computeOrbitalReadouts` are
+ * above the reference radius (the orbital element's convention, which pilots read); on a body without a shape
+ * the two pairs are equal. An open orbit has no apoapsis: Infinity, as there.
+ */
+export function apsisAltitudesAsl(system: BodySystem, bodyId: string, r: Vec3, v: Vec3, ut: number): { apoapsisAltitudeAsl: number; periapsisAltitudeAsl: number } {
+  const body = system.body(bodyId);
+  const o = makeOrbit(bodyId, body.mu, r, v, ut);
+  const c = o.conic;
+  const rp = c.p / (1 + c.e);
+  const ra = o.period !== null ? 2 / o.alpha - rp : Infinity;
+  const sea = body.def.ocean ? body.def.ocean.seaLevel : 0;
+  // the periapsis lies along P, the apoapsis opposite it (a spheroid about the spin axis is the same under both latitudes' mirror)
+  return {
+    apoapsisAltitudeAsl: ra - surfaceRadiusInertial(system, bodyId, v3.neg(c.P)) - sea,
+    periapsisAltitudeAsl: rp - surfaceRadiusInertial(system, bodyId, c.P) - sea,
+  };
 }
 
 export function computeOrbitalReadouts(input: OrbitalReadoutInput): OrbitalReadouts {

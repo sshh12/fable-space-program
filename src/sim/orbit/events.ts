@@ -168,9 +168,80 @@ export function soiExitTime(o: Orbit, soiRadius: number, tFrom: number): number 
 }
 
 /**
- * Atmosphere-entry time (inbound crossing of radius + simTop) strictly after `tFrom`, or null. A vessel
- * already inside and descending has no entry on this pass (its impact is found instead). On an oblate body
- * the shell is the equatorial radius + simTop (the top of the atmosphere is first met there).
+ * Radius of the body's surface of reference (m) under a direction given in the body's INERTIAL frame (any
+ * length): the spheroid of its shape at the latitude of that direction, the body's radius where it has no
+ * shape. The spheroid is one about the spin axis, so the rotation angle, and with it the time, does not enter.
+ */
+export function surfaceRadiusInertial(system: BodySystem, bodyId: string, dirInertial: Vec3): number {
+  const body = system.body(bodyId);
+  if (!body.def.shape) return body.radius;
+  const pole = body.rotation.kind === 'uniform' ? body.rotation.pole : { x: 0, y: 0, z: 1 };
+  const l = Math.hypot(dirInertial.x, dirInertial.y, dirInertial.z);
+  const sinLat = (dirInertial.x * pole.x + dirInertial.y * pole.y + dirInertial.z * pole.z) / l;
+  return surfaceRadius(body.def, { x: Math.sqrt(Math.max(0, 1 - sinLat * sinLat)), y: 0, z: sinLat });
+}
+
+/** Smallest step of the march against a spheroid's shell, s. */
+export const SURFACE_SHELL_MIN_STEP = 0.5;
+
+/**
+ * First time strictly after `tFrom` at which the vessel comes, from above, below `altitude` over the body's
+ * SURFACE OF REFERENCE (the spheroid under its track; the sphere of the body's radius where it has no shape):
+ * the altitude an altimeter reads, the one the atmosphere, the floor and the warp limits are stated in. Null
+ * when it never does. A vessel already below and descending has no crossing on this pass.
+ *
+ * On a sphere it is the analytic inbound crossing of radius + altitude. On a spheroid (review 1, finding 4: one
+ * shell at the equatorial radius put a polar entry at Jupiter 2,055 km above the air it enters) the surface
+ * under the track changes with the latitude, so the crossing is searched between the analytic crossings of the
+ * shell at the largest radius: with g(t) = |r| - surfaceRadius(latitude) - altitude and |g'| <= L (the speed at
+ * periapsis times 1 + the spheroid's largest slope), a step of g / L cannot pass a root; steps are never
+ * shorter than SURFACE_SHELL_MIN_STEP, and the sign change is refined to EVENT_TIME_TOLERANCE. The spheroid is
+ * one about the spin axis: only the latitude of the track matters, so a closed orbit repeats and one
+ * revolution is searched.
+ */
+export function surfaceAltitudeEntryTime(system: BodySystem, o: Orbit, altitude: number, tFrom: number): number | null {
+  const body = system.body(o.bodyId);
+  const def = body.def;
+  const shape = def.shape;
+  if (!shape) return nextRadiusCrossing(o, body.radius + altitude, -1, tFrom);
+  const range = surfaceRadiusRange(def);
+  const outer = range.max + altitude;
+  const rp = o.conic.p / (1 + o.conic.e);
+  if (rp >= outer) return null;
+  const g = (t: number): number => {
+    propagateInto(o, t, R_, V_);
+    return Math.hypot(R_.x, R_.y, R_.z) - surfaceRadiusInertial(system, o.bodyId, R_) - altitude;
+  };
+  const a = range.max;
+  const c = range.min;
+  const L = periapsisSpeed(o.mu, o.conic.p, o.conic.e) * (1 + (a * (a * a - c * c)) / (2 * c * c * c));
+  // The search runs while the vessel is inside the outer shell: from now (if it is) or from its next way in,
+  // to its way out; a closed orbit that never leaves the shell is searched for one revolution.
+  let t = radialState(o, tFrom).r < outer ? tFrom : nextRadiusCrossing(o, outer, -1, tFrom);
+  if (t === null) return null;
+  const tOut = nextRadiusCrossing(o, outer, 1, t);
+  const tEnd = o.period !== null ? Math.min(tOut ?? Infinity, t + o.period) : tOut;
+  if (tEnd === null) return null;
+  let gt = g(t);
+  // below already: followed until it is above (its way down is behind it), then searched on
+  let above = gt > 0;
+  while (t < tEnd) {
+    const tn = Math.min(t + Math.max(Math.abs(gt) / L, SURFACE_SHELL_MIN_STEP), tEnd);
+    const gn = g(tn);
+    if (above && gn <= 0) return brentRoot(g, t, tn, EVENT_TIME_TOLERANCE, gt, gn);
+    if (gn > 0) above = true;
+    t = tn;
+    gt = gn;
+  }
+  // a closed orbit that left the shell comes back the same way one revolution later: the entry, if any, was found
+  return null;
+}
+
+/**
+ * Atmosphere-entry time strictly after `tFrom`, or null: the first time the vessel comes below the top of the
+ * simulated atmosphere over the surface of reference under its track (`surfaceAltitudeEntryTime` at
+ * `atmosphere.simTop`; on a body without a shape, the inbound crossing of radius + simTop). A vessel already
+ * inside and descending has no entry on this pass (its impact is found instead).
  */
 export function atmosphereEntryTime(system: BodySystem, o: Orbit, tFrom: number): number | null {
   const body = system.body(o.bodyId);
@@ -178,7 +249,8 @@ export function atmosphereEntryTime(system: BodySystem, o: Orbit, tFrom: number)
   if (!atm) return null;
   const R = surfaceRadiusRange(body.def).max + atm.simTop;
   if (o.conic.p / (1 + o.conic.e) >= R) return null;
-  return nextRadiusCrossing(o, R, -1, tFrom);
+  if (!body.def.shape) return nextRadiusCrossing(o, R, -1, tFrom);
+  return surfaceAltitudeEntryTime(system, o, atm.simTop, tFrom);
 }
 
 export interface ImpactEvent {
