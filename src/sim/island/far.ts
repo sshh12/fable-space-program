@@ -160,7 +160,7 @@ export class FarSet {
    */
   add(vessel: Vessel, bodyId: string, tick: number, from: { bornTick: number; revision: number; orbit: Orbit | null; railsEvent: RailsEvent | null; order: number }): FarObject {
     if (!(vessel.mp.mass > 0)) structureOf(vessel);
-    const o: FarObject = { vessel, bodyId, tier: 'rails', orbit: null, railsEvent: null, reducedTick: tick, bornTick: from.bornTick, revision: from.revision, controllable: isControllable(vessel), env: new IslandEnv(this.frames.terrain), removed: false, waiting: false, order: from.order };
+    const o: FarObject = { vessel, bodyId, tier: 'rails', orbit: null, railsEvent: null, reducedTick: tick, bornTick: from.bornTick, revision: from.revision, controllable: isControllable(vessel), env: new IslandEnv(this.frames.terrain, null), removed: false, waiting: false, order: from.order };
     o.env.sunDir = vessel.sun.dir;
     o.env.sunVisibility = vessel.sun.visibility;
     if (vessel.hold === null) {

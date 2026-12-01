@@ -27,17 +27,31 @@ interface StableHeights {
   stableHeightAt(bodyId: string, dir: Vec3, lambdaMin: number): number;
 }
 
-/** Share of the hand-over altitude over which a read-out goes from the stable surface to the surface of the step. */
-export const READOUT_BLEND = 0.25;
+/**
+ * Where a query goes over from the stable surface to the surface of the terrain regime, as shares of the radar
+ * altitude at which the regime begins (`terrain.requestRadarAltitude`): none of the regime's surface above the
+ * first (the request of the disc under the vessel, made at the regime's control tick, has been awaited by then:
+ * a tenth of the altitude is more than any craft falls in a control tick), all of it under the second.
+ */
+export const HAND_OVER_FROM = 0.9;
+export const HAND_OVER_TO = 0.65;
 
 /**
  * The band-limited height that does not depend on the terrain cache (request island-core-3): the authority's
  * `stableHeightAt` (`heightAt` at no finer than the band its pinned pyramid resolves everywhere). An authority
  * without a cache answers `heightAt`.
  */
-export function stableHeight(terrain: TerrainProvider, bodyId: string, dir: Vec3, lambdaMin: number): number {
+export function stableHeight(terrain: TerrainProvider, bodyId: string, dir: Vec3, lambdaMin?: number): number {
   const stable = (terrain as TerrainProvider & Partial<StableHeights>).stableHeightAt;
-  return stable !== undefined ? stable.call(terrain, bodyId, dir, lambdaMin) : terrain.heightAt(bodyId, dir, lambdaMin);
+  return stable !== undefined ? stable.call(terrain, bodyId, dir, lambdaMin ?? 0) : terrain.heightAt(bodyId, dir, lambdaMin);
+}
+
+/**
+ * The full-detail height where the caller has awaited the surface (`ensureLoaded` under the point: a start on the
+ * ground, a member inside the terrain regime): complete data, the same whatever else is resident.
+ */
+export function finalHeight(terrain: TerrainProvider, bodyId: string, dir: Vec3): number {
+  return terrain.heightAt(bodyId, dir);
 }
 
 /** Per-body constants shared by every environment on that body. */
@@ -86,7 +100,11 @@ export class IslandEnv implements VesselEnvironment {
   private base: BodyEnvBase | null = null;
   private readonly oceanImpl: NonNullable<VesselEnvironment['ocean']>;
 
-  constructor(private readonly terrain: TerrainProvider) {
+  constructor(
+    private readonly terrain: TerrainProvider,
+    handOver: number | null,
+  ) {
+    this.handOver = handOver;
     this.oceanImpl = {
       density: 0,
       waterHeight: (dirFixed: Vec3): number => {
@@ -98,34 +116,40 @@ export class IslandEnv implements VesselEnvironment {
   }
 
   /**
-   * A READ-OUT's environment (`Island.environmentOf`): the radar altitude under which the read-out measures to
-   * the surface the step itself uses, m (the rules' `terrain.requestRadarAltitude`); null = a step's environment.
+   * NO QUERY OF A STEP OR OF A READ-OUT DEPENDS ON WHAT THE TERRAIN CACHE HOLDS (docs/handoff/island-core.md 1.5,
+   * invariant 12). `handOver` is the radar altitude at which the terrain regime begins for a member of an island
+   * (the rules' `terrain.requestRadarAltitude`), null for an environment outside any island (the far set).
    *
-   * THE RULE OF THE ALTITUDE READ-OUT. A read-out is a function of the vessel's state, never of the terrain
-   * cache. Above the hand-over it measures to the STABLE surface (`stableHeight`: the authority's
-   * `stableHeightAt`, a function of the body, the direction and the band alone; `heightAt` there truncates at the
-   * finest level that happens to be resident). The hand-over is at the radar altitude ABOVE THE STABLE SURFACE at
-   * which the island puts the vessel in the terrain regime (`terrainWork`: the same number of the rules, the same
-   * surface), where a disc under the vessel is requested and a step's queries are complete: from there down the
-   * read-out goes over, linearly in that altitude over the upper `READOUT_BLEND` of it, to the surface contact is
-   * evaluated against (the same band-limited query the step's own ground clearance makes), so that near the
-   * ground it sees every crater the lander is about to meet and nowhere has a step.
+   * A band-limited query (the ground clearance of a step, whether a vessel near high ground must be integrated,
+   * a radar altitude, the land or water under a vessel) is answered from the vessel's STATE: with h its radar
+   * altitude above the STABLE surface (`stableHeight`): above `HAND_OVER_FROM` of the hand-over the stable
+   * surface; under `HAND_OVER_TO` of it the surface of the regime (the band-limited query at the band asked
+   * for: every crater the lander is about to meet); between, linearly in h from the one to the other. The island
+   * puts a member in the terrain regime at h < hand-over, decided on the same stable surface, and requests the
+   * disc under it there: when a query first takes anything of the regime's surface, that disc is complete (a
+   * host that steps without awaiting it has `incompleteTerrain` in its report). A full-detail query (contact,
+   * within metres of the ground) is inside the regime. Outside an island nothing guarantees a finer surface:
+   * every query is answered from the stable one, normals are radial, and the sea is where the stable surface
+   * is under sea level.
    */
-  readout: number | null = null;
+  readonly handOver: number | null;
 
   readonly terrainHeight = (dirFixed: Vec3, lambdaMin?: number): number => {
     if (!this.base!.hasTerrain) return 0;
-    if (this.readout === null || lambdaMin === undefined) return this.terrain.heightAt(this.bodyId, dirFixed, lambdaMin);
+    const top = this.handOver;
+    if (top === null) return stableHeight(this.terrain, this.bodyId, dirFixed, lambdaMin);
+    if (lambdaMin === undefined) return finalHeight(this.terrain, this.bodyId, dirFixed);
     const stable = stableHeight(this.terrain, this.bodyId, dirFixed, lambdaMin);
     const radar = this.vesselAltitude - stable;
-    if (radar >= this.readout) return stable;
+    const from = top * HAND_OVER_FROM;
+    if (radar >= from) return stable;
     const fine = this.terrain.heightAt(this.bodyId, dirFixed, lambdaMin);
-    const low = this.readout * (1 - READOUT_BLEND);
-    return radar <= low ? fine : stable + ((this.readout - radar) / (this.readout - low)) * (fine - stable);
+    const to = top * HAND_OVER_TO;
+    return radar <= to ? fine : stable + ((from - radar) / (from - to)) * (fine - stable);
   };
 
   readonly terrainNormal = (dirFixed: Vec3, baseline = 1): Vec3 => {
-    if (!this.base!.hasTerrain) return { x: dirFixed.x, y: dirFixed.y, z: dirFixed.z };
+    if (!this.base!.hasTerrain || this.handOver === null) return { x: dirFixed.x, y: dirFixed.y, z: dirFixed.z };
     return this.terrain.normalAt(this.bodyId, dirFixed, baseline);
   };
 
@@ -138,6 +162,7 @@ export class IslandEnv implements VesselEnvironment {
     if (this.vesselAltitude > SURFACE_KIND_COLLISION_CEILING) {
       return this.terrainHeight(dirFixed, Math.max(0.3, 0.02 * this.vesselAltitude)) < b.seaLevel ? 'water' : 'land';
     }
+    if (this.handOver === null) return this.terrainHeight(dirFixed, 0.3) < b.seaLevel ? 'water' : 'land';
     return this.terrain.surfaceKind(this.bodyId, dirFixed);
   };
 

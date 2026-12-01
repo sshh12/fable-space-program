@@ -9,11 +9,12 @@
  */
 import { DEFAULT_UNIVERSE_RULES } from '../../src/core/contracts/net';
 import type { SimSnapshot } from '../../src/core/contracts/sim';
-import { READOUT_BLEND } from '../../src/sim/island/environment';
+import { HAND_OVER_FROM, HAND_OVER_TO } from '../../src/sim/island/environment';
 import { fly } from '../../tests/mission/harness';
 
-const top = DEFAULT_UNIVERSE_RULES.terrain.requestRadarAltitude;
-const low = top * (1 - READOUT_BLEND);
+const regime = DEFAULT_UNIVERSE_RULES.terrain.requestRadarAltitude;
+const top = regime * HAND_OVER_FROM;
+const low = regime * HAND_OVER_TO;
 interface Row {
   ut: number;
   radar: number;

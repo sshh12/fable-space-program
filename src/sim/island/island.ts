@@ -530,15 +530,14 @@ export class IslandImpl implements Island {
   environmentOf(vesselId: string): VesselEnvironment | null {
     const rec = this.rec(vesselId);
     if (!rec) return null;
-    // A read-out's environment: an object of its own (the step's is aimed again by every step), whose altitude
-    // read-outs follow the rule of `IslandEnv.readout`.
-    const env = (rec.viewEnv ??= new IslandEnv(this.deps.terrain));
+    // A read-out's environment: an object of its own (the step's is aimed again by every step), under the same rule
+    // of the surface as the step's (`IslandEnv.handOver`).
+    const env = (rec.viewEnv ??= new IslandEnv(this.deps.terrain, this.deps.rules.terrain.requestRadarAltitude));
     const ut = this.ut;
     this.frames.aim(env, this.bodyId, this.posOf(rec, ut), ut);
     env.origin = this.reference === null ? undefined : this.refAt(ut);
     env.sunDir = rec.vessel.sun.dir;
     env.sunVisibility = rec.vessel.sun.visibility;
-    env.readout = this.deps.rules.terrain.requestRadarAltitude;
     return env;
   }
 
@@ -669,7 +668,7 @@ export class IslandImpl implements Island {
       coastTime: 0,
       forceIntegrate: false,
       nearOther: false,
-      env: new IslandEnv(this.deps.terrain),
+      env: new IslandEnv(this.deps.terrain, this.deps.rules.terrain.requestRadarAltitude),
       viewEnv: null,
       prevR: v3.clone(vessel.r),
       prevV: v3.clone(vessel.v),
@@ -1560,7 +1559,8 @@ export class IslandImpl implements Island {
         }
       }
       rec.terrainRegime = regime;
-      if (regime && rec.controllable && dirFixed) {
+      // Every member in the regime has its disc, commanded or not: what its step meets there is complete data.
+      if (regime && dirFixed) {
         this.policy.track(`vessel:${v.id}`, this.bodyId, base.info.radius, dirFixed, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE);
       }
       if (this.seatFor(rec) && regime && dirFixed && v.hold === null && radar < PREWARM_RADAR_ALTITUDE) {

@@ -8,7 +8,7 @@ import { IslandImpl } from './island';
 
 export * from './api';
 export { BodyFrames, comStateOf, setFromCom, IMPACT_PREDICTION_LAMBDA } from './frames';
-export { bodyEnvBase, IslandEnv, READOUT_BLEND, stableHeight, OrientationCache, type BodyEnvBase } from './environment';
+export { bodyEnvBase, IslandEnv, HAND_OVER_FROM, HAND_OVER_TO, finalHeight, stableHeight, OrientationCache, type BodyEnvBase } from './environment';
 export { FarSet, isDebris, type FarObject, type FarSink } from './far';
 export { computeRailsEvent, railsStateAt, orbitOf, type RailsEvent, type RailsEventKind } from './rails';
 export { TerrainPolicy } from './terrainPolicy';

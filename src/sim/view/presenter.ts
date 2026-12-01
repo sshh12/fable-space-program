@@ -66,7 +66,7 @@ export class Presenter {
   ) {
     this.root = new RenderRoot(h.frames, renderRoot);
     this.figures = new StageFigures(h.frames);
-    this.lostEnv = new IslandEnv(h.frames.terrain);
+    this.lostEnv = new IslandEnv(h.frames.terrain, null);
     h.plan.resolveTarget = (vesselId) => {
       const e = this.vesselById(vesselId);
       return e ? { bodyId: e.bodyId, ...comOf(e), revision: e.revision } : null;

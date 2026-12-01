@@ -5,7 +5,7 @@
  */
 import { NEUTRAL_CONTROLS } from '@/core/contracts/controls';
 import { PHYSICS_DT, type DefLibrary, type ScenarioDef } from '@/core/contracts/defs';
-import type { UniverseRules } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import { padLocationOf, padOf } from '@/core/defs/sites';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
@@ -13,7 +13,7 @@ import { v3 } from '@/core/math/vec3';
 import { utOfTick } from '../clock';
 import { dirFromLatLon } from '../frames/bodyFrames';
 import { resolvePadElevation } from '../frames/padState';
-import { IslandEnv } from '../island/environment';
+import { finalHeight, IslandEnv, stableHeight } from '../island/environment';
 import { IMPACT_PREDICTION_LAMBDA, type BodyFrames } from '../island/frames';
 import { VESSEL_DISC_RADIUS, type TerrainPolicy } from '../island/terrainPolicy';
 import { assembleVessel, holdOnGround, rideBody, stepVessel, structureOf, type CraftIdSource, type Vessel } from '../vessel';
@@ -42,7 +42,7 @@ export function placeStart(defs: DefLibrary, frames: BodyFrames, sc: ScenarioDef
       bodyId = site.bodyId;
       const where = padLocationOf(site, startPad);
       const dir = dirFromLatLon(where.latDeg * DEG, where.lonDeg * DEG);
-      const elevation = resolvePadElevation(site, frames.base(bodyId).hasTerrain ? terrain.heightAt(bodyId, dir, final ? undefined : IMPACT_PREDICTION_LAMBDA) : 0, startPad);
+      const elevation = resolvePadElevation(site, frames.base(bodyId).hasTerrain ? (final ? finalHeight(terrain, bodyId, dir) : stableHeight(terrain, bodyId, dir, IMPACT_PREDICTION_LAMBDA)) : 0, startPad);
       applyPose(vessel, padPose(system, site, vessel, ut, elevation, startPad));
       break;
     }
@@ -61,14 +61,14 @@ export function placeStart(defs: DefLibrary, frames: BodyFrames, sc: ScenarioDef
     case 'landed': {
       bodyId = start.bodyId;
       const dir = dirFromLatLon(start.latDeg * DEG, start.lonDeg * DEG);
-      const h = frames.base(bodyId).hasTerrain ? terrain.heightAt(bodyId, dir, final ? undefined : IMPACT_PREDICTION_LAMBDA) : 0;
+      const h = frames.base(bodyId).hasTerrain ? (final ? finalHeight(terrain, bodyId, dir) : stableHeight(terrain, bodyId, dir, IMPACT_PREDICTION_LAMBDA)) : 0;
       applyPose(vessel, landedPose(system, bodyId, start.latDeg, start.lonDeg, vessel, ut, h, 0));
       break;
     }
   }
   if (!defs.bodies[bodyId]) throw new Error(`scenarios/${sc.id}.json: unknown body "${bodyId}"`);
   if (!(vessel.mp.mass > 0)) structureOf(vessel);
-  const env = new IslandEnv(terrain);
+  const env = new IslandEnv(terrain, (defs.rules?.['local'] ?? DEFAULT_UNIVERSE_RULES).terrain.requestRadarAltitude);
   if (vessel.hold !== null || start.kind === 'landed') holdOnGround(vessel, frames.aim(env, bodyId, vessel.r, ut));
   vessel.sun = frames.sunSample(bodyId, vessel.r, ut);
   env.sunDir = vessel.sun.dir;
@@ -88,7 +88,7 @@ export function settleLanded(frames: BodyFrames, sc: ScenarioDef, placed: { vess
   const dir = dirFromLatLon(sc.start.latDeg * DEG, sc.start.lonDeg * DEG);
   const base = frames.base(bodyId);
   // Highest terrain under the footprint, so that no probe starts below the surface.
-  let h = base.hasTerrain ? terrain.heightAt(bodyId, dir) : 0;
+  let h = base.hasTerrain ? finalHeight(terrain, bodyId, dir) : 0;
   if (base.hasTerrain) {
     const foot = structureOf(v).boundingRadius;
     const east = v3.normalize(v3.cross({ x: 0, y: 0, z: 1 }, dir));
@@ -97,7 +97,7 @@ export function settleLanded(frames: BodyFrames, sc: ScenarioDef, placed: { vess
       const a = (k * Math.PI) / 8;
       for (const f of [0.5, 1]) {
         const d = v3.normalize(v3.add(dir, v3.scale(v3.add(v3.scale(east, Math.cos(a)), v3.scale(north, Math.sin(a))), (foot * f) / base.info.radius)));
-        h = Math.max(h, terrain.heightAt(bodyId, d));
+        h = Math.max(h, finalHeight(terrain, bodyId, d));
       }
     }
   }

@@ -13,7 +13,7 @@ import type { BodyInfo, BodySystem } from '../bodies/bodySystem';
 import { altitudeAboveSurface, surfaceRadius } from '../bodies/shape';
 import { baseTickOf, baseUtOfTick, floorTick, nearestTick, offsetOfTick, utOfTick } from '../clock';
 import type { Vessel } from '../vessel';
-import { bodyEnvBase, IslandEnv, OrientationCache, type BodyEnvBase } from './environment';
+import { bodyEnvBase, IslandEnv, OrientationCache, stableHeight, type BodyEnvBase } from './environment';
 
 /** Band limit of the terrain used for impact prediction and for the events of a vessel on rails, m. */
 export const IMPACT_PREDICTION_LAMBDA = 150;
@@ -88,7 +88,7 @@ export class BodyFrames {
   }
 
   /** The band-limited surface the events of a conic are found against. */
-  readonly coarseHeight = (bodyId: string, dirFixed: Vec3): number => this.terrain.heightAt(bodyId, dirFixed, IMPACT_PREDICTION_LAMBDA);
+  readonly coarseHeight = (bodyId: string, dirFixed: Vec3): number => stableHeight(this.terrain, bodyId, dirFixed, IMPACT_PREDICTION_LAMBDA);
 
   /** Gravitational acceleration of a body at a position about it, m/s^2 (the surface value at the centre). */
   gravityAt(bodyId: string, r: Vec3): number {

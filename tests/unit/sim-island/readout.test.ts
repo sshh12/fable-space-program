@@ -7,7 +7,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { TerrainProvider } from '@/core/contracts/terrain';
-import { createIsland, READOUT_BLEND, type Island } from '@/sim/island';
+import { createIsland, HAND_OVER_FROM, HAND_OVER_TO, type Island } from '@/sim/island';
 import { assembleVessel, radarAltitude, seededCraftIds } from '@/sim/vessel';
 import { flatTerrain } from '../sim-world/helpers';
 import { loadLibrary, setup, TICK0, VEHICLE, type Setup } from './helpers';
@@ -49,8 +49,8 @@ describe('the altitude read-out', () => {
   }
 
   it('above the hand-over it measures to the stable surface whatever is resident; under it to the step\'s surface; between, linearly, without a step', () => {
-    const top = s.deps.rules.terrain.requestRadarAltitude;
-    const low = top * (1 - READOUT_BLEND);
+    const top = s.deps.rules.terrain.requestRadarAltitude * HAND_OVER_FROM;
+    const low = s.deps.rules.terrain.requestRadarAltitude * HAND_OVER_TO;
     // The lowest point of the capsule under its origin: the same in every case (one attitude).
     resident = 0;
     const offset = at(STABLE + 5 * top).surface - STABLE;
