@@ -1,248 +1,231 @@
 # capability-settings (wave 4.1): the capability gate, the calibration, feature-declared quality, the settings model
 
-Status: built (2026-11-24). The full-quality gates: the budget table at Ultra in section 5; the reference images wait for the lead's look-2 re-recording (section 9).
+Status: FIX ROUND after review 1 (docs/qa/v2/capability-settings.review-1.md), running state of 2026-11-30.
+Section 1 is the findings table (what is fixed, with its evidence, and what is not). The first round's
+measurements that still stand are in sections 8 and 9.
 
-## 1. What exists
+Machine for every number: RTX 5090, Ryzen 9 9950X3D, 2560 x 1440, Chrome 157. Every browser run went through
+the one GPU slot; other agents' CPU jobs (vitest, bakes) ran beside them, so every perf number here is
+provisional under rule 16.
 
-| Piece | Where | What it does |
-|---|---|---|
-| Capability gate | `src/gate/*`, `index.html` | The ordered checks of ARCHITECTURE 24 into a `CapabilityReport` (structurally the contract's; reasons `mobile`, `noWebGpu`, `noAdapter`, `fallbackAdapter`, `missingFeature`, `lowLimits`, `deviceFailed`, `missingApi`); a static block page per reason with what to do, a copy-report control, Credits and the live player count from `/status.json` (`online`); non-blocking banners (small window, no Web Audio, a browser that is not Chrome/Edge). Runs BEFORE the main bundle: index.html's gate module loads `/src/app/main.ts` with a dynamic import only on a pass (in a build the app is a chunk only that import names). Hands `window.__fspGate = { report, warnings, safe, ms }` to the app. Imports nothing. |
-| Gate plugin | `tools/server/gatePlugin.ts` | Bundles the gate (rolldown, Vite's own bundler) into one IIFE and inlines it in the page's head; the page's gate script then takes `startGate` from `window.__fspGateModule`. Not registered yet: request capability-settings-1 (the lead's vite.config.ts). |
-| Adapter class | `src/core/gpu/device.ts` | `classifyAdapter(report)`: 'discrete' / 'integrated' / 'unknown' from vendor and architecture tables (the description only refines when the browser fills it); `GpuHandle.adapterClass`. `acquireGpu` keeps its hard failures (no WebGPU, no adapter, fallback adapter, missing features or limits) and no longer refuses an integrated GPU. |
-| Quality in the render core | `src/render/core/quality.ts`, `renderer.ts` | `Renderer.setQuality(profile)`: live settings next frame, rebuild settings under a 1 s fade, no reload; pixel cap -> internal resolution cap per display; governor budget `0.66 x 1000 / targetFps`; `coreOf(ctx).quality` (params, onRebuild, settings, profile); the core's own settings `shadows` (rebuild) and `ambientOcclusion` (live). Measurement hooks `setPerfAttribution`, `setGovernor`, `onGpuFrame`. RENDER_API section 20. |
-| Feature declarations | `src/render/{atmosphere,terrain,vfx}/quality.ts` | `clouds`, `atmosphere`, `terrain`, `effects`, each with four levels whose Ultra is the value the code used before (the ocean has none: section 6). |
-| Calibration and settings | `src/bench/*` | The quality table, the cost model, the solver (frontend-ux 9.3), the calibration controller over a host page, the CPU score, the store per adapter fingerprint, the first minute (`startGraphics`), the settings screen's model (`GraphicsSettings`), the shots' needs and `residentFor`. |
-| Data | `data/defs/render/quality.json`, `data/defs/scenarios/bench-pad-dawn.json`, `bench-leo-terminator.json` | Presets, class hints, solver numbers, the four shots, the attribution of passes to settings, the CPU reference, the needs. |
-| Bench lab | `labs/bench` | The calibration host on the real renderer, every package and the real session; `?ballast=<iterations>` simulates a slower GPU. |
+## 1. The review's findings
 
-## 2. Public API
+| # | Finding | State | What was done, and the evidence |
+|---|---|---|---|
+| 1 | Unit gate red (code written into the page) | FIXED | index.html holds no code: `<script type="module" src="/src/gate/boot.ts" data-fsp-gate>` and `<meta name="fsp-main">`. `npx vitest run tests/unit/fakes/deprecated.test.ts`: 17 of 17 |
+| 2 | The gate cannot fail open | FIXED (unit; browser: section 2) | `requestAdapter` and `requestDevice` each race `GATE_TIMEOUT_MS` = 8 s into the `deviceFailed` page (Reload, safe mode); a device that arrives late is destroyed; a program that does not arrive ends on "the game could not be loaded" with Reload (a module script element with `onerror`, no `import()` in the gate); where no script runs the boot screen reveals a help line by CSS after 12 s, and `<noscript>` says what is needed. In a build the gate is IN the page: the checks start with no request. `tests/unit/bench/gate.test.ts` (the reviewer's never-settling adapter), `gatePlugin.test.ts` (the built page), `tests/browser/gate/{gate,built}.spec.ts` |
+| 3 | A calibration stored from shots with no frames | FIXED | A shot without frames is NaN and no measurement; the controller waits while the tab is hidden and says so, flies a shot again that the tab was hidden under, aborts with `CalibrationAborted` (no profile, nothing stored, nothing sent); the store refuses a result that is not `measuredResult`. `tests/unit/bench/calibration.test.ts` (the reviewer's four hosts: all aborted or honest); browser: a real hidden tab, section 3 |
+| 4 | The settings key drops the player's choices | FIXED | The key is the adapter alone (`adapterKeyOf`: vendor, architecture, device, description); the browser and the display are the calibration's context (`contextOf`), which only makes it STALE (offered, never forced); the game always starts on the stored profile; overrides are kept apart and applied on top of every new result; a benchmark bump the same. `gate.test.ts` (the reviewer's eight window / zoom / browser cases: one key), `store.test.ts` (his five-step sequence) |
+| 5 | The Intel class table | FIXED from the source, not on an Arc | The table is Dawn's `src/dawn/gpu_info.json` at revision `cf74b1adf2d96d8ce833aad3313f1c5356397c26` (2026-05-05), spelled by its generator's `Name.js_enum_case` (read in `generator/dawn_gpu_info_generator.py` and `generator/templates/dawn/common/GPUInfo.cpp` at that revision): `gen-12hp` (Arc A) and `xe-2hpg` (Arc B) discrete; every other Intel architecture of the file integrated; one the table does not know is `unknown`. Matched on letters and digits alone, so a hyphen elsewhere still finds its row. `tests/unit/bench/fixtures/dawn-gpu-names.json` holds every vendor and architecture name of the file (written by a script from the file); `gate.test.ts` runs all 56 through the gate and through `classifyAdapter`. NOT done: a look at a real Arc or Lunar Lake adapter report (none here). And no class leaves a player on Low: the probe (finding 9) is not skippable |
+| 6 | The confirmation measures the governor; a pessimistic model is never corrected | FIXED (unit; browser: section 3) | The confirmation runs with the governor OFF and per-pass timings; the pixel exponents are refit from this machine's two measurements of the confirmation shot (`refitModel`), the solver runs once more: upward once (taken back if it does not hold) or downward with single steps; at most 2 + `confirmStepsMax` confirmation runs. `calibration.test.ts`: the ballast machine goes from all-Low to the best profile that holds, an optimistic model is corrected down, a machine nothing holds on ends in 2 + 2 runs |
+| 7 | The pixel cap and the floor | FIXED | Section 4 |
+| 8 | The cockpit's instruments at Low | PARTLY: an interior minimum in the model and the renderer; the measurement of the number and the pictures: section 5 | `ResolutionProfile.interiorPixelMin`, `resolutionLimits(..., interior)`: in an interior view neither the cap nor the floor is under it; the solver predicts the cockpit shot at those pixels; requests capability-settings-4 (cockpit, render core) and -5 (flight-ui) for the proper forms |
+| 9 | The first minute on a slower machine | PARTLY: the probe and the idle wait are built; the megabytes are split and stated, not under 150 by every accounting (section 6) | A one-second probe of the lift-off at the seed preset comes first on every machine: it sets the preset a skip leaves the player on, the preset the shots are flown at (predicted under twice the budget) and "below the minimum" at once (no shot flown). Every shot waits for renderer idle, at most 8 s, before it ignites and settles |
+| 10 | The CPU score cannot carry a threshold | PARTLY: the score is fixed; the relation and the reference in the app's zone: section 7 | Best of the warm probes (the first of four is flown and not counted), one frame statistic on both paths (`PerfSnapshot.cpu.p95` over the measured frames), `null` when not measured, never sent from an aborted or failed calibration. `weakClientCpuScore` stays unset |
+| 11 | A level changes brightness | NOT DONE | Lead decision 10 puts it last, on the tree where the exposure meter change is in; STATUS does not say so yet (the meter jobs were running during this round). The numbers of the review stand: `splashdown` 13.2 of 255 at Low |
+| 12 | Rows of the brief missing | NOT DONE in code; listed in section 10 | The timed measurement of the ocean's FFT size and cascades, the cloud and effect march resolution, aerial slices and rock density was not made in this round; "other craft detail" and "texture budget" stay unbuilt (section 10 names them for fleet-models-pads and planet-render). The Ultra perf lines of wave 2 were not run |
+| 13 | The LEO row is noise | nothing for this package (the lead's records agent changes the statistic) | |
+| 14 | A pending `setQuality` is invisible to captures | FIXED | `isIdle()` is false and `busy()` names `core.quality` from the call to the end of the fade; the leak test counts textures and buffers alive, pipelines and bind groups created, over five preset cycles. `tests/browser/bench/settings.spec.ts`, section 3 |
+| 15 | The plugin | FIXED | The code is handed to `replace` through a function (the reviewer's probe is a unit test); the plugin emits `gate-csp.json` (section 2) |
+| 16 | Block-page copy and the mobile rule | FIXED | Steps per operating system (the two-chips step is Windows Settings only on Windows, System Settings on a Mac, DRI_PRIME on Linux); Linux gets the flags, not "update Chrome"; an insecure page gets "open over https"; a missing feature in an untested browser says to try Chrome first; `?safe=1` is linked from `deviceFailed` and honoured by `startGraphics`; a Windows 2-in-1 without its keyboard and a Chromebook in tablet mode pass with a notice ("attach a keyboard and a mouse"), an Android in desktop-site mode is still a phone. `gate.test.ts` |
+| 17 | Evidence hygiene | PARTLY | `quality.json` is 4.5 kB (the paths are `src/bench/needs.json`, a chunk loaded on demand); `out/capability-settings/calibration.json` now keeps every result of a run (reference, ballast, hidden tab, probe, no timestamps). Per-setting pictures and valid lift-off pictures: not re-taken in this round |
+| 18 | Robustness | FIXED, except the limits | A host error and a lost device end at the safe preset as `outcome: 'failed'` (stored as 'failed', offered from Settings, never a loop); a stored record is validated before use (`validRecord`: anything the renderer would refuse is not read and not written). The seven limits above WebGPU's defaults are still checked on the 5090 only: section 11 says what Dawn's tiers make of them |
+
+## 2. The gate
+
+- `src/gate` imports nothing. `boot.ts` starts `startGate()`, which reads the page's meta elements:
+  `fsp-main` (the program), `fsp-status`, `fsp-credits`.
+- **Development**: the page is served as written; the gate is a handful of module requests before the program.
+- **Build** (`tools/server/gatePlugin.ts`, registered in vite.config.ts): the gate is bundled by rolldown
+  into one classic script compiled for es2017 (no `?.`, `??`, bare `catch`, no `import()`), put into the
+  page in place of the script element (function replacement), and the program is an entry chunk whose
+  address is written into `fsp-main`. The plugin refuses a built page with a script `src` or a preload.
+  In-memory production build (`tests/browser/gate/builtPage.ts`, `write: false`, nothing written; 0.4 s):
+  `index.html` 21,872 B (gzip 8,566), of which the inline gate 18,471 B (gzip 7,293); the program
+  `assets/main-*.js` 2.66 MB, named only by the meta element; no gate chunk; no CSS asset.
+- **What a Content-Security-Policy must allow for the gate** (for deploy-loadtest; the build emits it as
+  `gate-csp.json`: `{ page, "script-src": [sha256 of the inline gate], "style-src": [sha256 of index.html's
+  own style element, sha256 of the style element the gate adds] }`): `script-src 'self' '<the script
+  hash>'`; `style-src '<the two style hashes>'` (or 'unsafe-inline'); `img-src data:` for the page's icon;
+  `connect-src 'self'` for `/status.json` and the credits. The hashes change with every build: read them
+  from the build's `gate-csp.json`. The gate sets no inline style attribute and uses no `eval`. The app's
+  own needs (workers, WebGPU, inline styles of the HUD) are not in this list.
+- Browser evidence: pending the run recorded below (section 3).
+
+## 3. Browser runs of this round
+
+Pending at this writing: `NEEDS_RECORD=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test
+tests/browser/gate tests/browser/bench --project=functional --project=perf` was queued behind other packages'
+GPU jobs. Its results replace this paragraph.
+
+## 4. Resolution: native on top, a floor relative to the cap (decision 7)
+
+- `QualityProfile.pixelCap` at or above the display's pixel count is NATIVE; the Ultra preset is
+  `NATIVE_PIXEL_CAP` (1000 MP; "native" in quality.json). The solver's caps for a display are the table's
+  caps below 97 % of its pixel count (0.9, 1.2, 1.6, 2, 2.4, 3, 3.7, 5, 6.2 MP), then native: 2560 x 1440
+  chooses between 0.9 ... 3 and native; 3840 x 2160 between 0.9 ... 6.2 and native. It chooses native when
+  the predicted cost holds the limit there (unit: a GPU three times the reference gets 3840 x 2160 at Ultra;
+  the reference itself gets a cap below it on 4K). The reference-image and budget gates run at 2560 x 1440,
+  where Ultra was and is the display's own pixels: they do not move.
+- The floor (`resolutionLimits`, src/render/core/quality.ts): `renderScaleMin` is now a FRACTION OF THE CAP,
+  0.6 (36 % of the cap's pixels: the range the temporal upscale had at Ultra before profiles), and the
+  governor never goes under `pixelFloor` = 0.9 MP (1280 x 720: below it the upscale to a 1440p display is
+  more than 2 x per axis). Both are data: quality.json `resolution.floorOfCap`, `.floorPixels`.
+
+  | Display | Low (0.9 MP) | Medium (1.6 MP) | High (2.4 MP) | Ultra (native) |
+  |---|---|---|---|---|
+  | 1920 x 1080 | 1265 x 712, no range | 1687 x 949, floor 0.9 MP | native, floor 0.9 MP | native, floor 0.9 MP (0.66) |
+  | 2560 x 1440 | 1265 x 712, no range | 1687 x 949, floor 0.9 MP | 2066 x 1162, floor 0.9 MP | 2560 x 1440, floor 1536 x 864 (0.6) |
+  | 3840 x 2160 | 1265 x 712, no range | 1687 x 949, floor 0.9 MP | 2066 x 1162, floor 0.9 MP | 3840 x 2160, floor 2304 x 1296 (0.6) |
+
+  Low sits on the absolute minimum on every display and has no dynamic range, by design; Medium and High
+  now have one on every display (they had none on 4K).
+- AT THE FLOOR (`atFloor`, `CoreRenderer.governorState().atFloor`): the quality scale and the render scale
+  both at their minimum AND the smoothed GPU frame over the budget. A profile without range that holds its
+  frame rate is not at the floor. `FloorMeter` (src/bench/store.ts) accumulates the share of a session;
+  `withFloorShare` / `wantsFloorPrompt` are unchanged (three sessions over 30 %).
+
+## 5. The interior minimum (decision 8)
+
+Built: `interiorPixelMin` in the profile (quality.json `resolution.interiorPixels`, 2.4 MP until the
+measurement), applied by the renderer whenever the camera is an interior one, counted by the solver for the
+cockpit shot. An interior shot that is over the limit even at the lowest profile is EXEMPT (named in the
+result and in the calibration's notes) so that the exterior views are not put on Low for it. The measured
+minimum, the pictures at every preset and the cost: pending `tests/browser/bench/interior.perf.spec.ts`.
+
+## 6. The calibration's megabytes and seconds (decision 6)
+
+- The needs are no longer the lab's network log in one list: `src/bench/needs.json` holds `boot` (what the
+  page loads to draw anything: the sky, the global maps, levels 0-3 of every body, the terrain materials)
+  apart from `shots` (what each shot draws beyond that). The orbital shots are flown on the coarse globe
+  (`shots[].tiles: 'coarse'`): their finer tiles are not a need. By the first builder's recording, split
+  by that rule: boot 321.9 MB (request capability-settings-6 says what in it is a loader's doing: 134 MB
+  of Milky Way at full resolution, a 38 MB cloud map, 98 MB of level-3 height pyramids, 29 MB of terrain
+  materials); the shots 150.8 MB: 95.1 MB the vehicle feature's 69 PNG textures, 8.0 MB the cockpit's,
+  about 48 MB the launch site's tiles at levels 4-12.
+- So: 150.8 MB against the 150 MB line for what the shots draw, and about 473 MB with what the page loads
+  before them today. The line of ARCHITECTURE 29.2 is met only when the loaders of request
+  capability-settings-6 exist; nothing in this package's paths can make the sky or the cloud map load coarse.
+- Seconds: pending the run of section 3 (the reference calibration, and the probe alone).
+
+## 7. The CPU score (decision 9)
+
+`cpuScore = 100 x sqrt((frameRef / frame) x (simRef / sim))`; `frame` is the p95 of the 'frame' zone over
+the measured frames of the confirmation, `sim` the best of the warm probes of 1,200 steps. The reference in
+quality.json is still the first round's (6.86 ms in the LAB's zone, 43.7 ms). The relation under CPU
+throttling (rates 1, 2, 4, 6), the reference recorded in the app's zone and the proposed threshold: pending
+`tests/browser/bench/cpu.perf.spec.ts`. Until the lead sets it, `weakClientCpuScore` is null and no client
+is treated as weak.
+
+## 8. Public API (as of this round)
 
 ```ts
-// src/gate (inline; imports nothing)
-startGate(loadMain: () => Promise<unknown>): Promise<GateResult>
-runGate(env: GateEnv): Promise<GateResult>            // GateResult { report: GateReport; missing: string[]; warnings: string[] }
-window.__fspGate: { report: GateReport; warnings: string[]; safe: boolean; ms: number }
-
-// src/core/gpu/device.ts
-classifyAdapter(report: Pick<AdapterReport, 'vendor' | 'architecture' | 'description'>): AdapterClass
-GpuHandle.adapterClass: AdapterClass                    // CapabilityReport['adapterClass']
+// src/gate (imports nothing)
+startGate(opts?: { loadMain?: () => Promise<unknown>; env?: GateEnv }): Promise<GateResult>     // never rejects
+runGate(env: GateEnv): Promise<GateResult>         // { report, missing, warnings, insecure }
+GATE_TIMEOUT_MS = 8000
+adapterKeyOf({ vendor, architecture, device?, description? }): string     // CapabilityReport.fingerprint
+contextOf(report): { browser: string; displayBucket: number }
+window.__fspGate: { report: GateReport; warnings: string[]; safe: boolean; ms: number; context: CalibrationContext }
 
 // the render core (RENDER_API 20)
-Renderer.setQuality(profile: QualityProfile): Promise<void>
-coreOf(ctx).quality: CoreQuality                         // params(id, decl?), level(id), onRebuild(id, fn), profile(), settings()
-CoreRenderer.setPerfAttribution(on: boolean): void
-CoreRenderer.setGovernor(on: boolean): void
-CoreRenderer.onGpuFrame(fn: ((f: GpuFrameRecord) => void) | null): void
-CORE_QUALITY, QUALITY_LEVELS, renderScaleCap(pixelCapMp, w, h), governorBudgetMs(targetFps), paramsAt(setting, level)
+Renderer.setQuality(profile: ResolutionProfile): Promise<void>
+interface ResolutionProfile extends QualityProfile { pixelFloor?: number; interiorPixelMin?: number }
+NATIVE_PIXEL_CAP = 1000
+resolutionLimits(profile, displayW, displayH, interior): { scaleMin, scaleMax }
+atFloor({ qualityScale, qualityMin, renderScale, renderScaleMin, gpuMs, budgetMs }): boolean
+CoreRenderer.governorState(): GovernorReport       // { on, qualityScale, renderScale, renderScaleMin, renderScaleMax, budgetMs, gpuMs, atFloor }
+CoreRenderer.isIdle()                              // false while a setQuality is pending
 
 // src/bench
-parseQualityTable(json: unknown): QualityTable
-presetProfile(table, name: PresetName, settingIds: readonly string[]): QualityProfile
-seedPreset(table, adapterClass, safe: boolean): PresetName
-startGraphics(input: GraphicsBootInput): GraphicsBoot   // { profile, preset, stored, calibrationDue, floorPrompt }
-storeCalibration(input, result: CalibrationResult, wallMs: number): StoredGraphics
-storeSkip(input, profile, preset): StoredGraphics
-storeManual(input, base: StoredGraphics, profile, preset, predictedGpuMs): StoredGraphics
-runCalibration(host: CalibrationHost, table, opts: CalibrationOptions): Promise<CalibrationResult>
-progressLine(p: CalibrationProgress): string             // "shot 2 of 4 · lift-off · 14 s"
-residentFor(needs: readonly ShotNeeds[], has: (path: string) => boolean): boolean
-missingFor(needs, has): string[]
-prefetchNeeds(needs, fetcher: (path) => Promise<boolean>, done: Set<string>, opts?): Promise<{ failed: string[] }>
-solve(input: SolveInput): SolveResult
-stepDown(input: SolveInput, profile, confirmShot: ShotMeasurement): QualityProfile | null
-measureShot(...), predictShot(...), predictGroups(...), profilePixels(profile, displayPx)
-cpuScoreOf(m: { frameP95Ms: number; simMs: number }, ref: CpuReference): number
-new GraphicsSettings(table, settings, displayPx, profile, shots?, calibratedWallMs?)
-  .model(): GraphicsModel   .contract(): SettingsModel['graphics']
-  .setPreset(name) .setLevel(settingId, level) .setPixelCap(mp) .setTargetFps(fps)
-readGraphics / writeGraphics / withFloorShare / wantsFloorPrompt   // localStorage['fsp.graphics.v1']
+parseQualityTable(json): QualityTable              // presets, resolution, probe, calibration, shots (tiles), ...
+presetProfile(table, name, settingIds): ResolutionProfile        profileOf(table, pixelCap, levels, targetFps?)
+seedPreset(table, adapterClass, safe): PresetName
+runProbe(host, table, opts): Promise<ProbeResult>                // { seed, measurement, preset, profile, predictedMs, start, belowMinimum, wallMs }
+runCalibration(host, table, opts): Promise<CalibrationResult>    // opts: { now, cpuReference, seed, probe?, targetFps?, onProgress? }
+  // throws CalibrationNotReady | CalibrationAborted('hidden' | 'tooFewFrames'); outcome 'calibrated' | 'belowMinimum' | 'failed'
+measuredResult(result, table): boolean
+startGraphics(input: GraphicsBootInput): GraphicsBoot            // { profile, preset, stored, calibrationDue: 'none'|'firstRun'|'safe', stale: StaleReason[], floorPrompt }
+storeCalibration(input, result, wallMs) / storeProbe(input, probe, wallMs) / storeManual(input, base | null, profile, predictedGpuMs): StoredGraphics
+readGraphics(storage, adapterKey) / staleReasons(rec, benchVersion, context) / validRecord(r) / FloorMeter
+solve(input): SolveResult        capsFor(table, displayPx)        refitModel(model, from, to, settings)
+new GraphicsSettings(table, settings, displayPx, profile, shots?, calibratedWallMs?, model?)
+loadNeeds(): Promise<BenchNeeds>   residentFor(needs.shots, has)   prefetchNeeds(needs.shots, fetcher, done)
+cpuScoreOf(m, ref)   bestProbe(runsMs)
 ```
 
-`CalibrationHost` (what the app implements; labs/bench is the reference implementation):
-`settings()`, `displayPx()`, `resident()`, `runShot(shot, profile, { governor, settleS, measureS })` -> frames
-(GPU passes per frame from `onGpuFrame`), main-thread frame times, internal pixels, device lost; `cpuProbe()`
--> ms of `cpuReference.simSteps` steps of a local session in the lift-off.
+`CalibrationHost` (labs/bench/main.ts is the reference implementation): `settings()`, `displayPx()`,
+`resident()`, `visible()`, `whenVisible()`, `runShot(shot, profile, { governor, attribution, settleS,
+measureS, idleWaitS })` -> `{ frames, cpuP95Ms, pixels, lost, hidden }`, `cpuProbe()`.
 
-## 3. For the next packages
+## 9. What app-integration-1 must do
 
-- **shell-menu**: the Settings screen renders `GraphicsSettings.model()` (preset, resolution with its caps,
-  one row per declared setting with its levels, apply class and predicted ms, the estimated-GPU bar against
-  the budget); a change calls `setLevel` / `setPreset` / `setPixelCap`, then `renderer.setQuality(profile)`
-  and `storeManual`. 'rebuild' rows read "restarts view 1 s". The calibration's pre-flight check shows
-  `progressLine(progress)`; "Calibration skipped · Run it in Settings" after `storeSkip`.
-- **app-integration-1**: at boot read `window.__fspGate`, load the table (`/defs/render/quality.json`),
-  `startGraphics(...)` and `setQuality(boot.profile)` before the title; stream `table.needs` behind the title;
-  at the first Play (when `boot.calibrationDue` is 'firstRun' or 'benchVersion') and only when
-  `residentFor(table.needs, has)` is true, run `runCalibration` with a host like labs/bench's, apply and
-  `storeCalibration`; send `result.cpuScore` in hello; record the governor's floor share per session
-  (`withFloorShare`) and offer the recalibration on `floorPrompt`.
-- **session-switch**: the bench shots run on `createSession` as it is (World). Re-run as your gate:
-  `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench --project=perf --project=functional`.
-- **planet-render**: new terrain or atmosphere work keeps its Ultra parameters equal to the declaration's
-  Ultra level, and a new knob is a level parameter of an existing setting or a new declared setting.
-- **deploy-loadtest**: the cold-start line of ARCHITECTURE 29.2 ("calibration data resident before the
-  benchmark starts") is `table.needs` (sizes in section 7).
+1. Read `window.__fspGate` (`report.fingerprint` is the adapter key, `report.adapterClass`, `context`,
+   `safe`); load `/defs/render/quality.json` (4.5 kB) and `parseQualityTable`.
+2. `startGraphics({ table, adapterKey, adapterClass, context, safe, storage: localStorage, settingIds,
+   presetOf })` and `renderer.setQuality(boot.profile)` before the title. Expose `setQuality` on the app's
+   renderer handle (the two app reference pages could then take a profile).
+3. Behind the title: `loadNeeds()` and `prefetchNeeds(needs.shots, ...)`; `residentFor` gates the pre-flight check.
+4. At the first Play when `boot.calibrationDue === 'firstRun'`: `runProbe` (not skippable; one second),
+   then offer the calibration: on skip `storeProbe` and apply `probe.profile`; else `runCalibration({ probe })`,
+   `storeCalibration`, apply the RECORD's `profile` (the result with the player's choices on top). On
+   `CalibrationAborted` store nothing and say "interrupted"; on `CalibrationNotReady` keep streaming.
+5. `boot.stale` non-empty: offer "Recalibrate" (loudly for 'notCalibrated', 'benchVersion', 'display';
+   a line on the settings screen for 'browser'); never run it unasked.
+6. Send `record.cpuScore` in hello only when it is a number (it is null unless measured).
+7. Per session feed `FloorMeter.sample(dt, renderer.governorState().atFloor)` and store
+   `withFloorShare(record, meter.share())`; `boot.floorPrompt` offers the recalibration.
+8. The settings screen (shell-menu): `GraphicsSettings.model()`; a change -> `renderer.setQuality` and
+   `storeManual(input, record, profile, model.estimate.gpuMs)`.
+9. Implement `CalibrationHost` over the app's session and cameras as labs/bench does: `runShot` applies the
+   profile, places the scene, waits for idle (bounded), ignites, settles, resets the perf window, records
+   frames with `onGpuFrame`, reports `hidden` from `visibilitychange`.
 
-## 4. How to run and verify
+## 10. For the next packages (rows of the brief that are not built)
+
+- **fleet-models-pads**: the row "other craft detail" (full-detail remote vessels nearby: 2 / 4 / 6 / 10):
+  declare it as a setting of the vehicle feature when remote-vessel LOD exists (`FeatureQualityDecl`, live).
+  And the vehicle textures as compressed files with mips (request capability-settings-6).
+- **planet-render**: the row "texture budget" (mip bias -2 / -1 / 0 / 0 of vehicle and cockpit textures,
+  rebuild) needs the core's texture manager to load reduced levels; and the measurements this package did
+  not make: the ocean's FFT size and cascades (`ocean.fft` is a timed pass), the cloud and effect march
+  RESOLUTION (quarter / half), aerial-perspective slices, rock density. Each that buys more than about
+  0.2 ms of the lift-off or the splashdown frame at Ultra is worth a level.
+
+## 11. Known limits
+
+- The required limits (finding 18): seven of the nine minimums are above WebGPU's defaults, and they sit on
+  Dawn's limit tiers (`src/dawn/native/Limits.cpp` at the same revision): an adapter reports
+  `maxSampledTexturesPerShaderStage` 16 or 48 and nothing between, so the game's 32 means the top tier;
+  `maxStorageBuffersPerShaderStage` 8, 10 or 16 (10 needed); `maxStorageTexturesPerShaderStage` 4 or 8 (8);
+  `maxColorAttachmentBytesPerSample` 32, 64 or 128 (64); `maxTextureArrayLayers` 256 or 2048 (2048, with
+  16384 textures); `maxBufferSize` 256 MB, 1, 2 or 4 GB (1 GB); `maxStorageBufferBindingSize` 128 MB to
+  4 GB in six steps (1 GB). Which adapters reach those tiers was not checked on any machine but this one:
+  a visitor below one gets the `lowLimits` page naming the limit, with the copy-report control.
+- The Intel names are from Dawn's source at a pinned revision, not from a real adapter report.
+- No Content-Security-Policy exists yet; section 2 says what the gate needs from one.
+- Findings 11 and 12, the Ultra perf lines of wave 2 and the budget table at Ultra were not run in this
+  round; the reference-image gate after this round's render-core change (the limits follow the view, a
+  pending change is busy): pending.
+
+## 12. Requests
+
+- `capability-settings-1`: part 1 resolved in this round (the plugin registered under the lead's grant);
+  part 2 open (retire `QualitySettings`, make `setQuality` required).
+- `capability-settings-2`: resolved (first round).
+- `capability-settings-3` (lead): the contract's words and two optional members of `QualityProfile`.
+- `capability-settings-4` (cockpit, render core): the instrument glass at display resolution.
+- `capability-settings-5` (flight-ui): the essential read-outs as HUD in the cockpit view.
+- `capability-settings-6` (sky, atmosphere, terrain, platform-delivery, fleet-models-pads): coarse-first
+  loaders and compressed vehicle textures, for the 25 MB and 150 MB lines.
+
+## 13. How to run and verify
 
 ```
-npx vitest run src/gate src/bench tests/unit/bench tests/unit/render-core/quality.test.ts   # gate tables, plugin, solver, controller, store, settings model, registry
-node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/gate --project=functional         # block pages, pass
-node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench --project=functional --project=perf   # Ultra exact, no leaks, calibration, ballast
-node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/quality-levels.perf.spec.ts --project=perf   # the table of section 6 (RUN_TAG=<tag> for a second run)
-BUDGET_COMPARE=1 BUDGET_QUALITY=ultra node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf
-NEEDS_RECORD=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/calibration.perf.spec.ts --project=perf -g "reference GPU"   # re-record the shots' needs (then run again without it)
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/gate src/bench tests/unit/bench tests/unit/render-core/quality.test.ts tests/unit/fakes/deprecated.test.ts tools/dev/boundaries.test.ts
+node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/gate --project=functional            # block pages, hang, load failure, the built page
+node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench --project=functional --project=perf   # setQuality, leaks, the calibration
+NEEDS_RECORD=1 ... calibration.perf.spec.ts -g "reference GPU"     # re-record src/bench/needs.json (read by the next run)
+CPU_RECORD=1 ... cpu.perf.spec.ts                                   # the CPU relation; writes cpuReference
+... interior.perf.spec.ts                                           # the interior minimum and its pictures
 ```
-
-The bench lab by hand: `/labs/bench/` (seed preset), `window.__bench.warmUp()`, `window.__bench.calibrate()`;
-`?ballast=<iterations>` for a slower GPU. Pictures: `out/screens/capability-settings/`; numbers:
-`out/capability-settings/{calibration,levels,levels-check}.json`.
-
-## 5. Acceptance, line by line
-
-Machine: RTX 5090, 2560 x 1440 unless stated; numbers taken while other agents' jobs ran on the CPU slots
-(the headless mission, vitest) are provisional under rule 16: every GPU number here was taken under the GPU
-lock with no other browser on the GPU.
-
-| Line | Result | Evidence |
-|---|---|---|
-| Ultra: every reference image within its tolerance | MET at the reference level on `pad-noon` (Ultra vs no profile 0 pixels, Ultra after Low 0 pixels, three runs); the full gate: see section 9 | `tests/browser/bench/settings.spec.ts`; the lead's gate ran on the tree with this package's core changes from 20:32 UTC |
-| Ultra: every wave-2 perf line and the summed budget table within 3 % | NOT MET in one row of ten (provisional, rule 16: vitest jobs ran on the CPU slots): with the Ultra preset applied, 9 rows within 3 % of the recorded baseline (pad lift-off +2.1 %, ascent -0.7 %, LEO cockpit +1.4 %, lunar descent 0.0 %, reentry -6.7 %, splashdown -3.7 %, stony ground -2.6 %, among kiawe -0.5 %, thickets +0.1 %) and LEO +3.6 %, again +4.0 % in a second run, both times the core row's p99 (0.683 recorded, 0.776 / 0.762 now; its windows range 0.58-0.80). The quality code does not change the core's GPU work at Ultra (the same pipelines, no fade pass, no frame log); the baseline predates the flip to look 2 (1d91c88) and the scrim and meter work of the core since. The A/Bs that separate them are in section 11: the same row reads +0.5 % with no profile on look 1 and -5.2 % with no profile on look 2. The wave-2 perf specs of the packages were not run by this package | `budget.perf.spec.ts` with `BUDGET_COMPARE=1 BUDGET_QUALITY=ultra` |
-| Unit: fake navigator.gpu lacking each feature or limit gives the right reason; mobile and iPadOS give mobile; an Intel adapter with an empty description is not integrated | MET (3 features, 9 limits, 6 mobile fixtures, 15 class fixtures, the gate and acquireGpu agree) | `tests/unit/bench/gate.test.ts` |
-| Unit: solver on recorded 5090 timings gives Ultra at 1440p; x3 a valid profile under budget; the step-down loop terminates | MET (fixture: the four shots of the calibration run of 2026-11-24, `tests/unit/bench/fixtures/shots-5090.json`) | `tests/unit/bench/solver.test.ts` |
-| Browser: block pages for mobile (emulation), noWebGPU (navigator.gpu deleted), missingFeature (wrapped adapter); no main bundle request | MET (pictures looked at: `gate-mobile.png`, `gate-noWebGpu.png`, `gate-missingFeature.png`) | `tests/browser/gate/gate.spec.ts` |
-| Browser: calibration on the reference GPU under 30 s and chooses Ultra | MET twice: 23.1 s, Ultra, predicted worst shot 6.41 / 6.57 ms against the 9.35 ms limit, confirmation p95 6.50 / 6.59 ms of 11 (cpuScore 100.7 against the reference recorded the run before) | `calibration.perf.spec.ts` |
-| Browser: with a GPU ballast flag a lower profile that then holds 60 fps in the confirmation shot | MET twice: 7.0 ms of ballast at 1440p (a frame 2.1 times slower on pixel work). With the fixed cost's exponent at 0.8: a Custom profile at 0.9 MP (shadows medium, terrain low, the rest Ultra), predicted 9.32 ms, confirmation p95 8.61 ms of 11. With the measured exponent 0.5 (the table as committed): the Low preset, predicted 12.86 ms (over the limit, so the lowest profile), confirmed at 8.17 ms. The ballast follows the pixels by an exponent of 1 and the model by 0.5, so for a GPU that is slow on pixel work only the prediction is pessimistic and the calibration settles lower than it needs to (it never steps up after the confirmation) | `calibration.perf.spec.ts` |
-| Browser: every setting through every level leaves no GPU error and no leaked texture (counts reported) | MET: 238 live textures before, 238 after, no label changed; no error | `settings.spec.ts` |
-| Browser: the title renders on the class-hint preset without calibration having run; calibration refuses while resident() is false | MET in the bench lab (the title is shell-menu's and its wiring app-integration-1's): the page opens on High (discrete) with every setting at High and 2.4 MP; `calibrate()` throws `CalibrationNotReady` before the needs are prefetched | `calibration.perf.spec.ts` |
-| Without timestamp queries (frontend-ux 9.3): the coarser path | MET in function, pessimistic in level: `/labs/bench/?timestamps=0` measures each frame by the queue's completion latency and confirms presets from the top; on the 5090 that latency read Ultra over 11 ms, so it chose High (confirmation p95 9.66 ms, one step); the timestamps say 6.6 ms for Ultra | `calibration.perf.spec.ts` |
-| Each feature's predicted cost per level within 25 % of measured | PARTLY MET: 64 of the 72 cells of at least 0.05 ms within 25 % (73 of 90 cells in all), predicted in six scenes from each scene's Ultra measurement by the declared models (which are taken from the lift-off). Not met: clouds in low orbit at Low / Medium (predicted 0.42 / 0.49, measured 0.16 / 0.22 ms: from orbit the cloud march is step-bound), clouds in the cockpit at Low / Medium (0.22 / 0.25 against 0.35: cheaper predicted than measured, by 0.13 ms), the shadows at the lunar surface and the splashdown at Low (0.04 ms off), terrain in low orbit at Low (0.03 ms off), the atmosphere in the cockpit at Low (0.04 ms off). The per-level costs themselves are reproducible: a second run predicted from the first within 2 % at the lift-off and the splashdown | section 6; `out/capability-settings/levels-check.json`, `levels.json` |
-
-## 6. The quality steps
-
-What each setting changes, what it costs per level, what the picture loses. GPU ms are the mean per frame
-of the setting's passes (attribution mode, 2560 x 1440, every other setting at Ultra), in the lift-off unless
-stated; the exponent is how the cost follows the internal pixel count. Pictures: `levels-<scene>-<preset>.png`
-and the 2 x 2 sheets `levels-<scene>.png` (top left Low, top right Medium, bottom left High, bottom right
-Ultra), looked at.
-
-| Setting | Low / Medium / High / Ultra | GPU ms per level | exp. | What the player loses |
-|---|---|---|---|---|
-| Resolution (pixel cap) | 0.9 / 1.6 / 2.4 / 3.7 MP (1440p: scale 0.494 / 0.659 / 0.807 / 1) | whole lift-off frame 3.36 / 4.18 / 5.17 / 6.55 | 0.5 (fixed part) | the biggest lever: Low and Medium soften every edge through the TAAU upscale (cables, truss members, the far shore and cumulus turn soft; cockpit display text loses legibility at Low); High is hard to tell from Ultra at 1440p |
-| Shadows (`mapSize`) | 1024 / 1536 / 2048 / 2048 | 0.466 / 0.751 / 1.164 / 1.163 | 0.35 | softer, blockier shadow edges (the lander's shadow on the Moon, the tower on the pad); fine contact detail under small parts |
-| Ambient occlusion (slices x steps) | 1x4 / 2x4 / 2x6 / 2x6 | 0.058 / 0.081 / 0.095 / 0.095 | 1.0 | slightly noisier, weaker crevice darkening; hard to see |
-| Clouds (`steps`) | 48 / 64 / 80 / 96 | 0.643 / 0.705 / 0.763 / 0.810 (splashdown 0.484 / 0.502 / 0.517 / 0.531; low orbit at the presets 0.16 / 0.22 / 0.53 / 0.62) | 0.1 | small cumulus change shape and thin out, from orbit fewer and blurrier puffs; decks keep their look |
-| Atmosphere (`steps`) | 12 / 16 / 20 / 24 | 0.459 / 0.506 / 0.559 / 0.607 (splashdown 0.451 / 0.497 / 0.539 / 0.587) | 0.55 | nothing visible at these levels in the six scenes (haze and limb unchanged to the eye) |
-| Terrain detail (`pxPerQuad`) | 14 / 11 / 9 / 8 | 1.619 / 1.726 / 1.911 / 1.960 | 0.93 | coarser relief at grazing angles and in the distance; the regolith's small craters less crisp |
-| Effects (`particles`, `march`) | 0.4, 0.6 / 0.6, 0.8 / 0.8, 1 / 1, 1 | 0.603 / 0.713 / 0.837 / 0.833 | 0.5 | grainier plume and smoke interiors (fewer march steps, more TAA noise), thinner dust and debris |
-
-The ocean has no setting. A near-range knob (the near field's radii scaled 0.4 to 1) was built and measured to
-change the ocean's cost by nothing at the splashdown (1.248 / 1.244 / 1.248 / 1.238 ms), so it was taken out
-(4a18bf8): the near pass is per-pixel shading and follows the pixel cap (ocean 1.25 ms at Ultra, 0.45 at the
-Low preset's cap). Its lead waiver ("until the near-patch pipeline and quality scaling") is answered by the
-pixel cap alone; the pipeline half is the ocean's.
-
-The presets, whole frame (mean of every setting's passes and the fixed cost, ms; the budget rows are p99 per
-package in `levels-check.json`):
-
-| Scene | Low | Medium | High | Ultra | Low / Ultra |
-|---|---|---|---|---|---|
-| pad at dawn | 2.32 | 3.09 | 4.27 | 5.60 | 0.41 |
-| lift-off (engines lit) | 2.63 | 3.53 | 4.89 | 6.46 | 0.41 |
-| low orbit | 0.88 | 1.10 | 1.66 | 2.11 | 0.42 |
-| lunar surface (descent engine at 40 %) | 1.02 | 1.41 | 2.00 | 2.82 | 0.36 |
-| splashdown | 1.94 | 2.54 | 3.37 | 4.68 | 0.41 |
-| cockpit, low orbit | 1.11 | 1.31 | 1.54 | 1.82 | 0.61 |
-
-## 7. What the scale reaches on slower GPUs, honestly
-
-From the solver on the recorded shots scaled by a factor k (a GPU 1/k as fast as the 5090 on everything; the
-budget 11 ms at 60 fps, the solver's limit 0.85 of it): at 1080p, 1440p and 2160p alike, k = 2 gives a 2.0-2.4 MP
-custom profile (9.1 ms predicted), k = 3 a 0.9 MP profile (9.3 ms), k = 4 the Low preset (9.35 ms, at the limit),
-k = 5 nothing fits: the Low preset's lift-off is 11.7 ms and the result says over budget. A mid-range discrete
-card (roughly a quarter of the 5090 in rasterised frames) therefore reaches 60 fps at Low with the governor's
-margin used up; one of a fifth or less does not reach 60 fps at the lift-off with these settings and runs on the
-governor below the preset (quality scale down to 0.5, then the resolution floor of 0.5 of the cap). Below the
-minimum (the Low preset over 33.3 ms in the lift-off: k of about 14) the player gets the warning with "try
-anyway". These are predictions from the reference GPU's shots: the slow-GPU ballast run (a real 2.2x slower
-frame on pixel work) is the one measured case, and it held 8.61 ms. Where the scale stops short: the fixed cost
-(lighting, TAA, bloom, the vehicle, the sky: 0.71 ms at Ultra) follows the pixels by an exponent of only 0.5,
-and the terrain (1.96 ms) and its shadows have no lower level that saves more than 17 % and 60 %; a cheaper
-terrain material (the terrain package's material cache) and a terrain LOD bias would be the next levers.
-
-## 8. The CPU score and the weak-client threshold
-
-`cpuScore = 100 x sqrt((frameRef / frame) x (simRef / sim))` (`src/bench/cpuScore.ts`): `frame` the p95 of
-the main thread's frame time in the confirmation shot (the lift-off), `sim` the wall time of 1,200 steps of a
-local session flying the lift-off headless; the reference (quality.json `cpuReference`) is this machine
-(Ryzen 9 9950X3D): 6.86 ms and 43.7 ms (median of three probes: 46.8, 43.7, 43.2; provisional under rule 16,
-a headless mission ran on a CPU slot). The reference scores 100; half as fast in both scores 50.
-
-Proposal for `UniverseRules.planning.weakClientCpuScore`: **40**. A heliocentric prediction takes up to 20 ms
-in the planning worker on the reference (ARCHITECTURE 29.2) and the worker is used while the estimate is under
-`workerMaxEstimateMs` (50 ms): a client 2.5 times slower (score 40) is at that limit, so below 40 the planning
-goes to the server. The lead sets the field.
-
-## 9. Known limits, not done
-
-- Not implemented: the rows "other craft detail" (no remote-vessel LOD exists in the vehicle feature until
-  fleet-models-pads) and "texture budget" (the core's texture manager loads every mip; a reduced-mip load is a
-  texture-manager change); cascade count and PCF taps of the shadow row (the shadow chunk is compiled into every
-  feature's pipelines; a variant would recompile all of them, so only the map size is a level).
-- The calibration's needs are 6,203 files: the pad shot 4,897 files and 456 MB with everything the page
-  loads before it (the Earth's terrain layers around the pad at full detail, 636 tiles of the Moon that the
-  terrain preloads), the other shots 26 MB together: about three times ARCHITECTURE 29.2's 150 MB. The boot
-  pack and the deferred-load layout (platform-delivery, app-integration-1) take the list from quality.json;
-  the shots or the terrain's preload would have to shrink to meet 150 MB.
-- The gate plugin is not registered (request capability-settings-1): the gate is one module request of a few
-  kB before the app instead of inline in the page. It uses rolldown, Vite's own dependency, not a direct one.
-- The calibration runs in the bench lab; in the app it is app-integration-1's to wire (section 3). The
-  calibration's shots fly the session as it is this wave (World) on meridian-lunar. The cockpit shot looks through the
-  side window into space at this orbit's attitude: the Earth is not in the window (what the shot measures is
-  the cabin's cost).
-- Below-minimum and the device-lost path are unit-tested through a fake host, not on a weak GPU.
-- The reference images under look 2: the lead has HELD their re-recording (lead-baseline-v2 section 28), so
-  this package has not run the lead's image gate, as its brief says. What stands meanwhile: `pad-noon` is the
-  same to the bit before any profile, at the Ultra preset and back from Low (three runs, under look 2); and
-  the lead's look-1 runs of 12:30 and 13:01 ran on the tree with this package's render-core changes in it
-  (b78b7b9 was in the working tree from about 12:20), their differences attributed there to the vehicle
-  library and the vessel feature. After the re-recording the gate is
-  `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional`.
-- In the app at this commit nothing calls `setQuality`: the game runs at the renderer's defaults (Ultra, no
-  pixel cap), as before this package.
-
-## 10. Requests and contract changes
-
-- `capability-settings-1` (open, the lead): register `gatePlugin(repoRoot)` in vite.config.ts; at the tighten
-  after 4.3 retire `QualitySettings` / `RenderContext.quality` (kept equal to the resolved profile meanwhile)
-  and make `Renderer.setQuality` required.
-- `capability-settings-2` (resolved by presentation-sweep, lead decision): vehicles without art are not built
-  or reported (`src/core/access/presentable.ts`); the bench lab uses `presentableLibrary`.
-- No contract file was edited. The window global `window.__fspGate` (src/gate/index.ts `GateHandoff`) is the
-  gate's hand-over to the app; it is not in the contracts.
-
-## 11. The LEO row, and what is pending at the hand-off
-
-The LEO row's +3.6 / +4.0 % (section 5) is not the quality code's, as far as the measurements can separate it:
-
-| Run (LEO row, 2560 x 1440, BUDGET_COMPARE=1) | sum | core p99 |
-|---|---|---|
-| recorded baseline (2026-11-12, look 1) | 3.04 | 0.683 |
-| Ultra preset, look 2 (twice) | 3.14 / 3.16 | 0.776 / 0.762 |
-| no profile, look 2 | 2.88 | 0.584 |
-| no profile, look 1 | 3.05 | 0.759 |
-| one page, unpaused (quality-ab.perf.spec.ts): no profile, no profile, Ultra, Ultra | 2.975 / 3.083 / 3.150 / 3.211 | 0.591 / 0.725 / 0.736 / 0.736 |
-
-The core's p99 lands between 0.58 and 0.78 ms from one run to the next, and between two rounds of the same
-page with nothing changed (0.591 -> 0.725); the step across the switch to Ultra in one page (0.725 -> 0.736)
-is inside that. The page drifted while it flew (the terrain under the orbit: 0.673 -> 0.778 over the four
-rounds), so the spec now pauses the simulation and judges the step across the switch against the spread of
-the rounds without.
-
-Pending:
-- That paused A/B (`node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/quality-ab.perf.spec.ts --project=perf`)
-  was queued behind the lead's look-2 recording when this hand-off was written; its result is in
-  `out/capability-settings/quality-ab.json`.
-- The reference-image gate under look 2, after the lead's re-recording (section 9), and the budget table
-  re-run on a quiet machine with `BUDGET_COMPARE=1 BUDGET_QUALITY=ultra` (the lead's to judge against the
-  baseline that predates look 2).
