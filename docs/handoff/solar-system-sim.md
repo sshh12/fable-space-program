@@ -5,6 +5,235 @@ lazy terrain residency, reach, the transfer pilot and the activation tool. Built
 context; this file is the running state and the hand-off (PACKAGE_RULES 17). A successor continues from section 0
 and `git log -- <owned paths>`.
 
+## R1. The fix round after review 1 of the foundations (docs/qa/v2/solar-system-sim.review-1.md)
+
+Built 2026-11-30 / 12-01 by the foundations' fix-round builder (the provider's, the navigation's, the predictor's
+and the tool's side; the island's side is island-core's round, the transfer pilot is section 0's). Commits:
+5d4dbc8 (findings 1 and 3), 75f2172 (2 and 14), dfdc307 (6), c773848 (8), a426c1e (4), then this section. The
+mission was flown three times in the round, each 39 of 39 at the golden d534fd6218d2189d: on 5d4dbc8, on the
+tree with findings 6 and 8, and on the tree with finding 4 (75f2172 touches no code on the mission's path).
+
+### R1.1 FOR ISLAND-CORE'S BUILDER: the terrain contract as changed in this round
+
+`src/core/contracts/terrain.ts` (the lead's file, edited for exactly these members by the lead's decision):
+
+```ts
+interface TerrainProvider {
+  heightAt(bodyId: string, dir: Vec3, lambdaMin?: number): number;            // THROWS TerrainNotLoadedError on a body that is not loaded
+  stableHeightAt(bodyId: string, dir: Vec3, lambdaMin: number): number;       // NEW in the contract (it was the authority's): the stable surface; throws the same
+  normalAt(bodyId: string, dir: Vec3, baseline: number): Vec3;                // throws the same
+  surfaceKind(bodyId: string, dir: Vec3): SurfaceKind;                        // throws the same
+  bodyLoaded(bodyId: string): boolean;                                        // NEW
+  loadBody(bodyId: string, slot: string): Promise<TerrainLoadResult>;         // NEW: hold the body (its resident pyramid) under a slot
+  loadDisc(bodyId: string, dir: Vec3, radius: number, slot: string): Promise<TerrainLoadResult>;   // NEW: ensureLoaded with a result
+  release(slot: string): void;                                                // NEW in the contract
+  ensureLoaded(bodyId: string, dir: Vec3, radius: number, slot?: string): Promise<void>;   // KEPT for the island's terrain policy; rejects where loadDisc answers a result; YOUR ROUND REMOVES IT
+  prewarmCollision(bodyId: string, dir: Vec3, radius: number, maxVertices: number): number;        // throws the same
+  residency(bodyId: string, dir: Vec3): TerrainResidency;                     // never throws: nothing resident on an unloaded body
+  elevationRange(bodyId: string): { min: number; max: number };               // ALWAYS answers (the definition's); max is the TOP
+}
+class TerrainNotLoadedError extends Error { readonly bodyId: string; readonly query: string }
+interface TerrainHolding { bodyId: string; bytes: number; slots: string[] }
+type TerrainLoadResult =
+  | { ok: true }
+  | { ok: false; reason: 'overBudget'; bodyId: string; slot: string; neededBytes: number; budgetBytes: number; usedBytes: number; evictableBytes: number; held: TerrainHolding[] }
+  | { ok: false; reason: 'released'; bodyId: string; slot: string };
+```
+
+`RockField.rocksNear` throws the same error. The doubles that implement the interface gained the five new members,
+and nothing else changed in them: `flatTerrain` of tests/unit/sim-world/helpers.ts, the chase rig's in
+tests/unit/flight-ui/camera.test.ts, the lab's in labs/flight-ui/main.ts. `TerrainAuthority` (src/terrain) adds
+`pinnedBand` (throws on an unloaded body), `holdings(): TerrainHolding[]`, `loadedBodies()`, `preloadedIds`, and the
+bytes per body in `diagnostics().residency`.
+
+**The rule.** An unloaded body has no heights, only bounds. Heights are metres above the reference radius; the top of
+a body's ground is `radius + elevationRange(id).max`, available from the definition alone. Above the top there is
+no ground and nothing need be loaded; a path that comes below it needs the body loaded FIRST. `stableHeightAt` is
+a function of the body, the direction and the band alone: it throws before the load and answers the same bits ever
+after (after a release and a reload, with any discs resident, in a provider that preloads the body). A slot holds
+one body and, after `loadDisc`, that disc; a new request of the slot replaces what it held ONLY when it succeeds;
+`release(slot)` lets go, and a lazy body no slot holds is dropped whole.
+
+**What the island's round must now do (the exact list):**
+1. **Hold the body.** At creation and at every hand-over into a body with terrain, `loadBody(bodyId, slot)` under a
+   slot of the island (one per island and body), outstanding in `terrainPending` like a disc request, BEFORE any
+   height query on that body; `release` it when the island leaves the body or ends. The same for every vessel the
+   far set carries below the top of a body. Above the top (`|r| > radius + elevationRange.max` along the whole
+   conic) no query may be made and nothing need be held. Today the read-out's radar altitude asks on every
+   snapshot wherever the vessel is (`buildReadouts` -> `shownRadarAltitude` -> `probeClearance` ->
+   `env.terrainHeight`, src/sim/vessel/facade.ts:753, no altitude guard: read), and the review's probe F7 counted
+   17,108 queries on an unloaded body in one pass 236 km up; the other callers of `terrainHeight` were not traced
+   here. On an unloaded body each such query now throws.
+2. **The conservative decisions against the top**, not against 0: the coarse height of a rails impact event
+   (`src/sim/island/frames.ts:91`: for a body that is not loaded pass `findImpact` a height function that answers
+   `elevationRange(id).max`, so the event is the entry of the top shell, and load the body there), the trigger of
+   the terrain regime (`island.ts:1598-1615`: it already begins at `maxElevation + requestRadarAltitude + 100`;
+   the body must be loaded by then), the warp gate.
+3. **Act on the result.** `TerrainLoadResult.ok === false, reason 'overBudget'` is not an error: release a slot
+   the island can do without (`held` lists every lazy body in memory with its bytes and slots), or keep the vessel
+   above the top and say so; never a throw in a step (`TerrainPolicy.settle` turns a rejection into `error`, which
+   the next step throws: `loadDisc` and `loadBody` no longer reject for the budget).
+4. **Release.** `policy.drop(slot)` forgets the disc and keeps the provider's pins (`island.ts:786`, `:1150`,
+   `world/debris.ts:64`): call `terrain.release(slot)` there (`vessel:<id>`, `impact:<id>`).
+5. **Move `TerrainPolicy.request` to `loadDisc`** and then delete `ensureLoaded` from the contract, the provider
+   (`ensureLoaded` and `orReject` in src/terrain/provider.ts) and the three doubles; drop the cast in
+   `stableHeight()` (`environment.ts:44`): the member is in the contract.
+6. **Keep the review's probe F7 as a session test**: a pass 2.5 km below the summit of a lazy body (Iapetus,
+   periapsis 8,916 m above the datum, 443 m/s) under `preload: 'launchSystems'` must end in contact. The provider's
+   half is tested here; that flight is the island's.
+7. **Finding 4, one line**: `src/sim/world/warpLadder.ts:171` asks `maxWarpIndexForAltitude(def, alt)` with the
+   altitude above the mean sphere; the limits are altitudes above the surface of reference: pass
+   `frames.altitudeAt(...)`. (The event side, `nextWarpEvent`, is corrected here.)
+8. **Finding 10, to decide with the lead**: rails call `propagate` (`src/sim/island/rails.ts:49-53`); the 1 mm of
+   arc at 250 years holds only for `propagateAtTick` (R1.6). One call site; it moves the golden.
+9. Findings 5 and 12 are yours unchanged.
+
+**UNTIL 1 IS IN**, a session over a provider with lazy bodies throws `TerrainNotLoadedError` at its first height
+query inside the sphere of a body that is not loaded (it used to fly through the ground there). The transfer flights
+create their provider with `preload: 'launchSystems'` (tests/unit/solar-system/transferFlight.test.ts:70): they
+need `await terrain.loadBody(targetId, slot)` after creating it, or the target in `preload`, until then.
+
+### R1.2 Memory per body, and the level chosen (finding 3; server-persistence sizes the shared store from this)
+
+| What | Tiles | Bytes |
+|---|---|---|
+| A decoded height tile in a provider's own cache (259 x 259 int16 + 256 B of bookkeeping) | 1 | 134,418 B |
+| The same tile over a shared store (`sharedStore`): bookkeeping only | 1 | 256 B |
+| The resident pyramid of a HOME body (the launch sites' planet systems: the Earth and the Moon), level 3 | 510 | 65.4 MiB of heights; the Earth and the Moon together measure 162.8 MiB (the Earth's land cover is the rest) |
+| The resident pyramid of an AWAY body (every other body), level 2 | 126 | **16.15 MiB** |
+| The collision memo of an away body (512 max-level tiles; allocated with its first disc, charged against the budget, freed with the body) | | **10.31 MiB** |
+| A lander's disc (1.5 km) beyond the pyramid | 2 to 21 | 0.26 to 2.7 MiB |
+| **An away body with a lander** (measured: Ganymede, Iapetus 26.72; Titan 26.98; Mars, Mercury 27.49; Phobos 29.16) | | **26.7 to 29.2 MiB** |
+| An away body held without a disc (a vessel on rails below its top) | | 16.15 MiB |
+| The collision memo of a home body (1,024 tiles; outside the budget, as in v1) | | 20.6 MiB each once used |
+
+Over a shared store (NOT measured in this round: these follow from the tile counts above and from
+`TileStore.cost`) a provider's own memory is its collision memos (10.31 MiB per away body with a disc) and 256 B
+per tile it reads, and the store holds the tiles themselves: 126 of 134,162 B (16.1 MiB) per away body in use, 510
+per home body plus the Earth's land cover. At the default budget of 384 MiB one provider holds the Earth, the Moon and EIGHT away bodies with
+landers (measured: 381.0 MiB in use; the ninth is refused with a result). The review's probe F3b failed at the
+fourth.
+
+**The level, with numbers** (`AWAY_RESIDENT_LEVEL = 2`, `TerrainProviderOptions.awayResidentLevel`;
+`node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/bodies/stable-surface.ts`: 400,000 lattice directions per
+body and a local search from the 64 worst; the real ground is the height function at a band of 8 m with every data
+level resident; a sampled bound, not a proof). What the island needs of the stable surface (its hand-off, section
+7): ground that stands more than 0.9 x 2 km = 1,800 m above it would be met before the terrain regime. Largest
+height of the real ground above the stable surface, m, and the pinned band, m:
+
+| Body | Band L3 | L3 | Band L2 | **L2** | L1 | | Body | Band L3 | L3 | Band L2 | **L2** | L1 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| venus | 9,283 | 2,032 | 18,567 | **3,863** | 5,642 | | titania | 1,210 | 48 | 2,420 | **293** | 720 |
+| pluto | 1,823 | 1,199 | 3,646 | **1,582** | 2,731 | | ariel | 888 | 42 | 1,776 | **286** | 449 |
+| mars | 5,199 | 690 | 10,399 | **1,420** | 2,563 | | oberon | 1,168 | 52 | 2,336 | **274** | 676 |
+| mercury | 3,742 | 523 | 7,484 | **1,001** | 1,438 | | umbriel | 897 | 48 | 1,794 | **253** | 540 |
+| enceladus | 387 | 20 | 773 | **871** | 1,423 | | ceres | 721 | 64 | 1,441 | **246** | 556 |
+| charon | 930 | 458 | 1,859 | **609** | 893 | | ganymede | 4,036 | 212 | 8,072 | **211** | 212 |
+| callisto | 3,697 | 171 | 7,395 | **176** | 176 | | miranda | 362 | 19 | 723 | **85** | 192 |
+| titan | 3,950 | 80 | 7,899 | **78** | 78 | | triton | 2,075 | 75 | 4,150 | **77** | 77 |
+| europa | 2,394 | 72 | 4,788 | **73** | 77 | | mimas | 304 | 14 | 608 | **66** | 170 |
+| phobos | 17 | 1 | 34 | **59** | 130 | | iapetus | 1,126 | 56 | 2,253 | **57** | 56 |
+| rhea | 1,171 | 57 | 2,342 | **51** | 57 | | dione | 861 | 44 | 1,722 | **44** | 44 |
+| tethys | 815 | 42 | 1,629 | **42** | 44 | | io | 2,794 | 33 | 5,588 | **33** | 33 |
+| deimos | (level 2 already) | | 19 | **1** | 3 | | | | | | | |
+
+Level 2 costs a quarter of the memory and twice the band, and keeps every body inside the 1,800 m EXCEPT VENUS,
+which is outside it at level 3 as well (2,032 m; 3,863 m at level 2): on Venus nothing flies fast near the ground
+(the regime also begins for any vessel under 200 m/s below `requestAltitude`), but it is the one body where the
+island's own limit does not hold at any affordable level, and the island's round should say what it does there.
+Mars keeps 380 m of that margin at level 2 (1,110 m at level 3) and Pluto 218 m. Level 1 (3.8 MiB) breaks the bound
+on Mars and Pluto. The level is a rule of the provider keyed on the library's launch systems, not on `preload`:
+the staged terrain files all state `residentLevel: 3` (bodies-ephemeris's), and a per-body choice (Mars at 3) would
+be that field with the cap lifted. Every host of one universe must use the same `awayResidentLevel`.
+
+THE TOP IS NOT PROVEN, ONLY SAMPLED. Nothing here proves that no ground stands above `elevationRange.max`: the
+declared tops are the bakes' data maxima and the procedural detail rides on them. What was measured: the stable
+surface stays inside the range at 500 directions on each of the 25 away bodies (lazyResidency.test.ts), and
+`stable-surface.ts` prints the highest fine ground it finds against the declared top; it was run on FOUR bodies
+(Deimos 1 m under its top, Iapetus 48 m, Mars 87 m, Io 176 m under) and not on the other 21. Deimos's metre says
+the tops are tight: a consumer deciding "certainly no ground" keeps its own margin (the island's
+`requestRadarAltitude + 100` is far above anything seen).
+
+### R1.3 The findings
+
+| # | Finding | State | Test |
+|---|---|---|---|
+| 1 | The ground of a lazy body does not exist for the physics | **provider's side fixed** (R1.1); the island's side open | tests/unit/terrain-core/lazyResidency.test.ts (11 queries throw; probe F3 on Mars and Iapetus: 200 of 200 refused before the load, the same bits after) |
+| 2 | The dry run passes on a library the mission fails on | **tool fixed**; the two root-body conditions are island-core's and are in the shared tree uncommitted | the dry run itself: fails on HEAD's two files with "Crew lost: G-LOC / fatal deceleration" at 457.2 s after 3 milestones; with the working tree's it is the golden flight (R1.4) |
+| 3 | 65.4 MiB per body, pinned, nothing released | **provider's side fixed** (R1.2); the calls of `release` are island-core's | tests/unit/terrain-core/terrainBudget.test.ts (six landers, five released, six others; the over-budget result) |
+| 4 | Altitudes above the mean sphere on an oblate body | **simulation side fixed** (the atmosphere event and the warp limit above the spheroid under the track); **the shown values built behind request solar-system-sim-6** (the contract fields are the lead's); one line of island-core's (R1.1 item 7) | tests/unit/solar-system/oblateAltitudes.test.ts (probe G3's three cases) |
+| 5 | A giant has a solid sphere | island-core's | |
+| 6 | The closest-approach scan loses a minimum at either end | **fixed** | tests/unit/solar-system/closestApproachEnds.test.ts (probes H4 and C3) |
+| 7 | An open root patch is predicted for 60 days | **NOT DONE** (R1.7) | |
+| 8 | No approach inside the target's own sphere | **fixed for an arrival** (an open conic about the target); a closed orbit about the target lists none, as tests/unit/sim-world/targetReadout.test.ts asserts | tests/unit/solar-system/targetInsideSphere.test.ts (probe G6) |
+| 9 | The chain search's two edges | **NOT DONE** (R1.7) | |
+| 10 | The 1 mm at 250 years is met by a function nothing calls | **the claim is withdrawn** (R1.6) | |
+| 11 | The Earth is in the equinox-of-date frame | **stated** (R1.5); request solar-system-sim-7 to shell-menu | |
+| 12 | Three things depend on the step sequence | island-core's | |
+| 13 | Sphere events to 1e-3 s | **NOT DONE**: it moves the flight (R1.7) | |
+| 14 | The dry run deletes a tree that holds junctions | **fixed** | tests/unit/solar-system/activateLayout.test.ts |
+| 15 | `tidalLock` needs a frozen ellipse | **NOT DONE** (R1.7) | |
+
+### R1.4 The activation tool (findings 2 and 14)
+
+`node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs --dry-run` now FLIES the mission on the
+activated library in its temporary layout (tools/bodies/activate-flight.ts over the harness's `fly()`; copies of
+tools/sim, the harness and the flight script, links to src, node_modules and data/tiles) and passes only when the
+state hash and the step count are those of tests/mission/golden.json. Its list of what to record again is gone,
+with its reason (the Sun's direction is equal to the bit, and so is the flight). Measured on 2026-11-30:
+- with src/pilot/missionPilot.ts and src/sim/view/snapshot.ts AS COMMITTED (HEAD; a scratch layout with those two
+  files from `git show HEAD:`): `"stop":"missionFailed","failure":"Crew lost: G-LOC / fatal deceleration"`, mission
+  time 457.2 s, milestones LIFTOFF, MAX_Q, STAGE_SEP_1, 54,859 steps, hash 66bc0639aefe2b5e: the dry run FAILS and
+  prints that reason;
+- with the shared tree as it stands (island-core's uncommitted changes to those two files): root sun, 32 bodies,
+  17 milestones to SPLASHDOWN, 596,915 steps, **d534fd6218d2189d: the golden flight**, 29 s of wall time; the dry
+  run passes. Nothing was activated.
+The links are unlinked before the layout is deleted (tools/bodies/lib/layout.mjs: a tree that still holds a link
+is not deleted). `--keep` keeps the layout WITH its links and says so.
+
+### R1.5 The Earth's frame (finding 11)
+
+The Earth is in the equinox-of-date frame by the lead's decision of ARCHITECTURE 8.2 (the inverted low-precision
+solar formula, so the Sun's direction at the Earth and the original mission are equal to the bit); every other
+body is in J2000. The Earth therefore stands about 0.4 to 0.7 degrees from its J2000 place through 2050 (0.414 in
+2030, 0.554 in 2040, 0.694 in 2050: the general precession, 1.40 degrees a century; 1.08 million km in 2030), and
+a window from the Earth falls about a day from the real date. Section 3's "the planets at most 0.088 of 0.1 deg"
+is about the seven other planets: the Earth is not judged by that fixture.
+
+### R1.6 Rails at 250 years (finding 10)
+
+The acceptance line (a craft's phase within 1 mm of arc after 250 years at 10,000,000x) is met by
+`propagateAtTick` (1.2e-5 mm) and NOT by the rails as wired: they call `propagate(o, ut)` with the float64 time,
+which differs from it by 0.007 mm after 1 year, 0.07 mm after 10, 0.34 mm after 50 and 1.70 mm after 250 (the
+review's probe I3). No NaN at any tick holds for both. Making it true is one call in island-core's
+src/sim/island/rails.ts (the tick it already has, into `propagateAtTick(o, epochTick, tick)`); it changes the last
+bits of every rails state, so it moves the golden and needs the envelope proof and a re-record: R1.1 item 8.
+
+### R1.7 What is left of this round (the builder stopped here on its context budget)
+
+- **Finding 7**: `runChain` (src/sim/orbit/patches.ts:180) ends an open patch about the root at `horizon` (60
+  days). To build: `PredictOptions.lostDistance` (the rules' `expiry.lostDistance`), an open root patch running
+  to its outbound crossing of it (`nextRadiusCrossing(o, lostDistance, 1, t)`) or `MAX_PATCH_SPAN`; an explicit
+  `horizon` still wins. On the Earth-rooted shipped library the default must stay 60 days or be proven on the
+  mission (the pilot reads the smallest closest-approach marker, missionPilot.ts:532, and a 40-year open patch
+  against the Moon is the 20,000-sample scan). Until then universe-directory passes `horizon`.
+- **Finding 9**: `chainApproach.ts:203` skips the last sample (a turning of the range rate in the last interval
+  needs only the sample before it: take it); `:174` gives two open conics 64 samples per piece (take the step
+  from the circular period at the smaller of the periapsis, when its passage lies in the piece, and the radii at
+  the piece's ends). Signatures unchanged.
+- **Finding 13**: `EVENT_TIME_TOLERANCE` 1e-3 to 1e-6 in src/sim/orbit/events.ts. NOT TRIED: the review measured
+  the session's sphere entries 0.13 to 0.66 ms late, so the change is expected to move the mission's two crossings
+  of the Moon's sphere and with them the golden; whether it does was not run. It is the one change of this round
+  that would belong in the flight-moving batch of the lead's decision 5 (the envelope comparison of
+  tools/dev/mission-baseline.ts, then the lead's word). Nothing of it is in the tree, and THERE IS NO BATCH
+  WAITING: every change that was made left the golden equal (warp limits and the atmosphere event included: the
+  Earth and the Moon have no shape).
+- **Finding 15**: `createBodySystem` hands `rotationModel` only a frozen `KeplerEphemeris`
+  (src/sim/bodies/bodySystem.ts:250). To build: the mean direction to the parent at the epoch and the rate of the
+  mean longitude (n + the node's and the apsides' rates) from `SecularKeplerEphemeris`, the frozen ellipse's
+  arithmetic untouched (the Moon's rotation is on the mission's path).
+- The contract step of request solar-system-sim-6, then its two producer lines here.
+
 ## 0. State
 
 **Done and committed** (in order): 9346808 body system and prediction; 0b6f6c4 Lambert, transfer planning,
@@ -184,12 +413,15 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
 `proximityPlot` = `lvlhOffset` sampled along the two chains.
 
 ### src/terrain
-- `TerrainAuthority.pinnedBand(bodyId): number` (the resident level's data wavelength, lambda0 2^-R) and
-  `.stableHeightAt(bodyId, dir, lambdaMin)` (heightAt at max(lambdaMin, pinnedBand): a read-out's height, independent
-  of the cache; request island-core-3).
+- THE CONTRACT'S TERRAIN MEMBERS AS OF REVIEW 1 ARE IN R1.1 (signatures), with what throws on an unloaded body.
+- `TerrainAuthority.pinnedBand(bodyId): number` (the resident level's data wavelength, lambda0 2^-R; throws on an
+  unloaded body), `.holdings(): TerrainHolding[]`; `stableHeightAt` is the contract's (heightAt at
+  max(lambdaMin, pinnedBand): a read-out's height, independent of the cache; request island-core-3).
+- `TerrainProviderOptions.awayResidentLevel?: number` (default `AWAY_RESIDENT_LEVEL` = 2), `AWAY_COLLISION_TILES`
+  (512); `src/terrain/tileStore.ts`: `TileBudgetError` (what the v1 forms reject with).
 - `TerrainProviderOptions.preload?: 'all' | 'launchSystems' | readonly string[]` (default 'all'),
   `.sharedStore?: SharedTileStore`. `TerrainAuthority` gains `preloadedIds`, `loadedBodies()`,
-  `loadBody(bodyId, slot?)`, `release(slot)`; `TerrainDiagnostics` gains `residency` and `unloadedQueries`.
+  `loadBody(bodyId, slot)` and `release(slot)` (both the contract's now); `TerrainDiagnostics` gains `residency` (with the bytes per body) and `unloadedQueries` (the queries REFUSED).
 - `sharedStore.ts`: `SharedTileStore { peek(key); acquire(key): Promise<SharedTile | null>; release(key); capBytes }`,
   `SharedTileKey`, `SharedHeightTile`, `SharedU8Tile` (implemented by server-persistence).
 - `BodyTerrainDef.residentLevel` is honoured (min with the manifest's level).
@@ -233,7 +465,8 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
   `timeToDirection`, `captureDeltaV`, `meanOrbit`, `phaseAngle`, `relativeTo`.
 
 ### tools/bodies
-- `node tools/bodies/activate.mjs [--dry-run] [--keep] [--skip-start-time]`; `npx tsx tools/bodies/activate-check.ts --defs <root> [--reference <root>]`.
+- `node tools/bodies/activate.mjs [--dry-run] [--keep] [--skip-start-time]` (flies the mission: R1.4); `npx tsx tools/bodies/activate-check.ts --defs <root> [--reference <root>]`; `npx tsx tools/bodies/activate-flight.ts` (the flight alone, on the library of the layout it stands in); `npx tsx tools/bodies/stable-surface.ts [--bodies a,b] [--samples n] [--levels 3,2,1]` (R1.2); `tools/bodies/lib/layout.mjs`: `linkDir(target, at, links)`, `unlinkDir(at)`, `linksUnder(dir)`, `removeLayout(work, links, removeTree?)`.
+- New in src/sim/orbit and src/sim/nav in the fix round (R1.3, finding 4): `surfaceRadiusInertial(system, bodyId, dirInertial): number`, `surfaceAltitudeEntryTime(system, o, altitude, tFrom): number | null`, `SURFACE_SHELL_MIN_STEP` (events.ts); `markerAltitudeAsl(system, marker): number | undefined`, `vacuumPeriapsisAltitudeAsl(system, patch): number` (patches.ts); `apsisAltitudesAsl(system, bodyId, r, v, ut): { apoapsisAltitudeAsl; periapsisAltitudeAsl }` (nav/readouts.ts).
 
 ## 3. Acceptance, measured
 
@@ -244,13 +477,13 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
 | Every existing sim-orbits test passes unchanged on the 3-body library; trajectory guard green | Met with ONE assertion changed (the synthetic 'auto' SOI rule, section 0); 141+ sim-orbits tests pass; the trajectory guard and the golden pass (mission 36 of 36, three runs; section 0 for the shared-tree episode) |
 | Staged library: Sun declination at Earth within 0.0035 deg of v1 over 2029-2031 | Met: 0 deg (the same expression; angle < 1e-12 rad) |
 | checkStartConstraints passes for lunar-direct's start on the staged library | Met (tests/unit/solar-system/startTime.test.ts); findStartTime on the activated library REPRODUCES start-time.json (activate.mjs --dry-run) |
-| Bodies within their Horizons tolerance through the runtime ephemeris | Met: all 29 judged bodies at the held-out instants (worst against tolerance: Mimas 9.14 of 10.9 deg, Miranda 1.69 of 1.85, the planets at most 0.088 of 0.1 deg); runtime = reference evaluator to 1e-11 relative |
+| Bodies within their Horizons tolerance through the runtime ephemeris | Met: all 29 judged bodies at the held-out instants (worst against tolerance: Mimas 9.14 of 10.9 deg, Miranda 1.69 of 1.85, the seven planets other than the Earth at most 0.088 of 0.1 deg; the Earth is NOT judged by this fixture and stands 0.4 to 0.7 deg from its J2000 place through 2050: R1.5); runtime = reference evaluator to 1e-11 relative |
 | LEO departure with 3,600 m/s: earth soiExit and a heliocentric patch | Met: earth soiExit after 3.2 d, then a closed heliocentric patch of 442 d |
 | Mars at 4,000 km 120 days later: a Mars patch WITH periapsis marker | Met: sun soiEnter at 117.8 d, Mars patch 4.3 d long, periapsis at 4,000 km (within 1 km) |
 | Phobos' SOI (16.6 km) entered at 2 km/s | Met: the Phobos patch lasts about 16 s |
 | A Neptune approach finds Triton | Met |
 | Chain closest approaches against brute force at 1 s: 1 m, 0.1 s; cost at most 1 ms for three LEO orbits | Met (two LEO orbits, a 14 km/s head-on pass, a lunar arrival across an SOI change); 0.08 ms for three LEO orbits |
-| Rails of every body and a craft at 1e7x for 250 years: phase error under 1 mm of arc; no NaN | Met with `propagateAtTick` (double-double reduction): 1.2e-5 mm of arc for a low orbit over 47,337 frames; every body finite at every frame. The plain float64 `propagate(o, tick / 120)` is 6 mm: the island should take `propagateAtTick` for rails (not requested yet; a numerics change of island-core's) |
+| Rails of every body and a craft at 1e7x for 250 years: phase error under 1 mm of arc; no NaN | NOT MET BY THE RAILS AS WIRED (review 1, finding 10; R1.6): the 1 mm holds for `propagateAtTick` (double-double reduction: 1.2e-5 mm of arc for a low orbit over 47,337 frames), which no rails call; the rails' `propagate` differs from it by 1.70 mm after 250 years (0.34 mm after 50; the review's measurement). No NaN: met, every body finite at every frame |
 | Transfer pilot: Mars from 200 km with 6.5 km/s, three dates; Venus, Titan or Callisto, Phobos | MET, six whole flights, gated, re-flown at 86bd452: Mars x3 (4,871 / 4,739 / 4,467 m/s of 6,517; bound e 0.959 / 0.959 / 0.960; 17 s wall each), Venus (4,307 m/s, e 0.934, 17 s), Phobos (6,017 m/s, a closed orbit inside its 16.6 km sphere above its highest ground, e 0.031, 32 s), CALLISTO on the Albatross (9,890 of 10,234 m/s by the propellant read-out, 9,810 by the pilot's record; bound e 0.684, periapsis 109 km, apoapsis 10,990 km; 919.7 d; 97-106 s wall) |
 | THE OPEN LINE (the lead, 2026-11-30): Callisto whole on the committed deep-space ship, AND two of Mercury, Dione, Miranda by flight, each margin as flown | TWO OF THREE PARTS MET. Callisto: met (320 m/s left of 10,234). MERCURY: MET, and it closes on THREE depot flights: 1,217 m/s left of 9,944 by the read-out (8,727 spent where the table's `after` is 9,721); on four, 1,525 of 10,234. The second marginal body: NOT MET. Dione flown, fails at Saturn on the pilot's rendezvous path with 1,110 m/s left and about 2,200 still needed; Miranda not tried (section 0 items 0, 1) |
 | The capture as a finite burn (added) | Callisto: 3,373.7 m/s flown of 3,374.5 planned against the node's impulse of 3,367 (loss 8 m/s, 0.24 %), 460 s, lowest 100.7 km, the orbit left as planned (periapsis 91.8 km). Mercury: 5,095.2 flown of 5,095.8 planned against 5,020 (loss 76 m/s, 1.5 %), 861 s, lowest 91.4 km, periapsis left 60 km (floor 14.6 km). fleet-data's model charges these legs 0.8 % and its cap of 25 %. `planCaptureBurn` against an independent integrator: the same orbit within 0.1 % of the semi-major axis and 200 m of the periapsis |
@@ -310,6 +543,8 @@ table and the four bodies with the options.
 | solar-system-sim-4 | island-core | a craft in the Sun's sphere handed to the view as its reference-orbit offset (BLOCKING) | resolved (26d272a) |
 | island-core-4 (to this package) | solar-system-sim | the Albatross's long departure dives into the air | resolved here (2098fa6, 86bd452): the long departure planned as a finite burn and flown under the prograde hold; Callisto whole. Its file also states what stays true of PilotCore (it ends a manoeuvre while slow engines spool down) |
 | solar-system-sim-5, addendum | fleet-data | flown since: Mercury closes on a DIRECT arc on three depot flights with 1,217 m/s left; the capture's loss is 1.5 % at Mercury and 0.24 % at Callisto, so the model's 25 % cap is refuted for a burn planned and held retrograde; Dione does not close on the pilot's present rendezvous | open |
+| solar-system-sim-6 | lead (then flight-ui, map-multiplayer) | `Readouts.apoapsisAltitudeAsl` / `periapsisAltitudeAsl`, `Marker.altitudeAsl` / `vacuumPeriapsisAltitudeAsl`: the values above the surface of reference beside the reference-radius fields; the HUD and the map show them (review 1, finding 4) | open; this package's side built behind it |
+| solar-system-sim-7 | shell-menu | one sentence on the rules screen: the Earth's frame, 0.4 to 0.7 degrees through 2050, windows about a day from the real dates (review 1, finding 11) | open |
 | solar-system-sim-5 | fleet-data | the reach table against the flight: the depot count does not give the stated margin (Mercury 222 not 513, Miranda 132 not 423, at three depots); the departure loss model is about 200 m/s conservative for a prograde-held burn; Mercury rests on a broken-plane arc the pilot does not fly (direct: 8,575 m/s impulsive); Enceladus, Io, Mimas have no start a flight can be made from | open |
 | island-core-3 (to this package) | solar-system-sim | read-out heights independent of the cache | resolved here: `pinnedBand`, `stableHeightAt`; island-core takes them in src/sim |
 
@@ -464,8 +699,10 @@ cost more than a near miss made the search leave Jupiter (fixed: MOON_MISS, NO_E
 - **session-switch**: re-run tests/unit/solar-system on `LocalSession` (they are session-free except the transfer
   flight tests, whose commands are in section 6). The whole flights need request -4 first; the arrival legs
   (`SOLAR_SYSTEM_FLIGHTS=arrival`) run today and are the cheap part of the gate.
-- **bodies-activation**: `node tools/bodies/activate.mjs --dry-run`, then without `--dry-run`; it prints what to
-  re-baseline. Switch the terrain consumers to `preload: 'launchSystems'` (request -1 item 6: realWorld.ts:73,
+- **bodies-activation**: `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs --dry-run`, then
+  without `--dry-run`: both fly the mission on the activated library and pass only on the golden flight (R1.4).
+  NO BODY MAY BE SWITCHED ON before island-core's side of review 1 is in (R1.1): on a lazy body the provider now
+  refuses every height query until the island holds the body. Switch the terrain consumers to `preload: 'launchSystems'` (request -1 item 6: realWorld.ts:73,
   game.ts:182). After the activation the shipped root is the Sun: request -4 must be in first, or every craft that
   leaves the Earth's sphere is broken in the shipped game too. The reach table's four open bodies: request -3.
 - **contact-docking**: relative state and LVLH are in src/sim/nav/target.ts (port alignment is yours).
