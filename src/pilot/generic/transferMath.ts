@@ -396,6 +396,290 @@ export function aimDeparture(
   return out;
 }
 
+// ------------------------------------------------------------------------------------ finite burns
+
+/** The engines of a planned finite burn: full thrust (N), exhaust speed (m/s), first-order spool times up and down (s). */
+export interface BurnEngine {
+  thrust: number;
+  ve: number;
+  spoolUp: number;
+  spoolDown: number;
+}
+
+/** The orbital directions a burn can be held on (the SAS modes of the same names). */
+export type HoldDirection = 'prograde' | 'retrograde' | 'normal' | 'antinormal';
+
+/** Unit direction of a hold at the state (r, v): along the velocity, or along the orbit normal r x v. */
+export function holdDirection(hold: HoldDirection, r: Vec3, v: Vec3): Vec3 {
+  if (hold === 'prograde') return v3.normalize(v);
+  if (hold === 'retrograde') return v3.scale(v3.normalize(v), -1);
+  const n = v3.normalize(v3.cross(r, v));
+  return hold === 'normal' ? n : v3.scale(n, -1);
+}
+
+/**
+ * The velocity a throttle cut NOW leaves once the engines have spooled down: a first-order decay of time constant
+ * `spoolDown` from the present acceleration delivers accel x spoolDown more along the held direction. The cut-off
+ * rule of a held burn is judged on this velocity, in the plan (integrateHoldBurn) and in flight alike.
+ */
+export function velocityAfterTail(hold: HoldDirection, r: Vec3, v: Vec3, accel: number, spoolDown: number): Vec3 {
+  return v3.add(v, v3.scale(holdDirection(hold, r, v), accel * spoolDown));
+}
+
+/** Specific orbital energy of the state (r, v) about mu, J/kg. */
+export const orbitalEnergy = (mu: number, r: Vec3, v: Vec3): number => v3.dot(v, v) / 2 - mu / v3.len(r);
+
+/** A finite burn as integrated: its times, the coasting state it leaves, what it cost and how low it went. */
+export interface FiniteBurn {
+  ignitionUt: number;
+  /** When the throttle is cut, and when the engines have spooled down (the state below is at `endUt`). */
+  cutoffUt: number;
+  endUt: number;
+  r: Vec3;
+  v: Vec3;
+  mass: number;
+  /** Rocket-equation delta-v of the propellant burnt, m/s. */
+  deltaV: number;
+  /** Least distance from the centre during the thrust arc, m. */
+  minRadius: number;
+}
+
+/** Thrust fraction below which a spooling-down engine counts as off in the plan. */
+const TAIL_END = 1e-4;
+
+/**
+ * A burn about mu under an orbital hold, integrated with the steering law flown (the thrust along `hold` of the
+ * instantaneous state), the engines' first-order spool-up from zero at `ignitionUt` to `lever` of full thrust, the
+ * mass falling at thrust / ve, and the cut-off rule flown: the throttle is cut at the first instant `stop` holds of
+ * the position and the velocity the cut would leave (velocityAfterTail); the spool-down tail is then integrated to
+ * the coasting state. Fourth-order Runge-Kutta at `step` seconds (the cut-off instant refined to step / 64). Null
+ * when `stop` does not hold within `maxDuration` or the mass runs out.
+ */
+export function integrateHoldBurn(
+  mu: number,
+  r0: Vec3,
+  v0: Vec3,
+  ignitionUt: number,
+  mass0: number,
+  eng: BurnEngine,
+  hold: HoldDirection,
+  stop: (r: Vec3, vAfterTail: Vec3) => boolean,
+  maxDuration: number,
+  lever = 1,
+  step = 0.5,
+): FiniteBurn | null {
+  let r = r0;
+  let v = v0;
+  let m = mass0;
+  let f = 0;
+  let t = 0;
+  let minRadius = v3.len(r0);
+  const mdotFull = eng.thrust / eng.ve;
+  const accel = (rr: Vec3, vv: Vec3, mm: number, ff: number): Vec3 => {
+    const d = v3.len(rr);
+    const g = v3.scale(rr, -mu / (d * d * d));
+    return ff > 0 ? v3.add(g, v3.scale(holdDirection(hold, rr, vv), (ff * eng.thrust) / mm)) : g;
+  };
+  // one RK4 step of h seconds toward the throttle target `to` (the thrust fraction follows its lag exactly)
+  const advance = (h: number, to: number): void => {
+    const tau = to > f ? eng.spoolUp : eng.spoolDown;
+    const at = (dt: number): number => (tau > 0 ? to + (f - to) * Math.exp(-dt / tau) : to);
+    const fm = at(h / 2);
+    const f1 = at(h);
+    // propellant over the step: the exact integral of the lagged thrust fraction
+    const burnt = mdotFull * (tau > 0 ? to * h + (f - to) * tau * (1 - Math.exp(-h / tau)) : to * h);
+    const burntHalf = mdotFull * (tau > 0 ? (to * h) / 2 + (f - to) * tau * (1 - Math.exp(-h / (2 * tau))) : (to * h) / 2);
+    const k1 = accel(r, v, m, f);
+    const v2 = v3.add(v, v3.scale(k1, h / 2));
+    const k2 = accel(v3.add(r, v3.scale(v, h / 2)), v2, m - burntHalf, fm);
+    const v3_ = v3.add(v, v3.scale(k2, h / 2));
+    const k3 = accel(v3.add(r, v3.scale(v2, h / 2)), v3_, m - burntHalf, fm);
+    const v4 = v3.add(v, v3.scale(k3, h));
+    const k4 = accel(v3.add(r, v3.scale(v3_, h)), v4, m - burnt, f1);
+    r = v3.add(r, v3.scale(v3.add(v3.add(v, v4), v3.scale(v3.add(v2, v3_), 2)), h / 6));
+    v = v3.add(v, v3.scale(v3.add(v3.add(k1, k4), v3.scale(v3.add(k2, k3), 2)), h / 6));
+    m -= burnt;
+    f = f1;
+    t += h;
+    minRadius = Math.min(minRadius, v3.len(r));
+  };
+  const stops = (): boolean => stop(r, velocityAfterTail(hold, r, v, (f * eng.thrust) / m, eng.spoolDown));
+  if (stops()) return null;
+  let h = step;
+  while (true) {
+    if (t >= maxDuration || !(m > mdotFull * h)) return null;
+    const saved = { r, v, m, f, t, minRadius };
+    advance(h, lever);
+    if (!stops()) continue;
+    if (h <= step / 64) break;
+    ({ r, v, m, f, t, minRadius } = saved);
+    h = step / 64;
+  }
+  const cutoffUt = ignitionUt + t;
+  while (f > TAIL_END) advance(Math.min(step, eng.spoolDown / 4 || step), 0);
+  return { ignitionUt, cutoffUt, endUt: ignitionUt + t, r, v, mass: m, deltaV: eng.ve * Math.log(mass0 / m), minRadius };
+}
+
+/** The outgoing asymptote (unit vector) and the excess speed of the hyperbola through (r, v) about mu; null when the state is bound. */
+export function asymptoteOf(mu: number, r: Vec3, v: Vec3): { dir: Vec3; vinf: number } | null {
+  const energy = orbitalEnergy(mu, r, v);
+  if (!(energy > 0)) return null;
+  const h = v3.cross(r, v);
+  const ev = v3.sub(v3.scale(v3.cross(v, h), 1 / mu), v3.normalize(r));
+  const e = v3.len(ev);
+  if (!(e > 1)) return null;
+  const P = v3.scale(ev, 1 / e);
+  const Q = v3.normalize(v3.cross(h, P));
+  return { dir: v3.normalize(v3.add(v3.scale(P, -1 / e), v3.scale(Q, Math.sqrt(1 - 1 / (e * e))))), vinf: Math.sqrt(2 * energy) };
+}
+
+/** An escape planned as a finite burn under the prograde hold. */
+export interface EscapePlan {
+  burn: FiniteBurn;
+  /** The excess velocity the burn leaves on (the asymptote of the coasting hyperbola), m/s. */
+  vInf: Vec3;
+  /** Angle left between that asymptote and the wanted one's projection into the orbit plane, rad (the solve's residual, signed along the motion). */
+  inPlaneError: number;
+  /** Angle of the wanted asymptote out of the orbit plane, rad (toward the orbit normal positive): a prograde burn cannot remove it. */
+  outOfPlane: number;
+  /** The burn is centred near this passage (the periapsis of an eccentric orbit; on a circular one the point of the impulsive ejection). */
+  centreUt: number;
+  /** The impulsive burn at the periapsis radius, tangential, that reaches the same excess speed (what the finite burn's loss is measured against), m/s. */
+  impulsive: number;
+}
+
+/** The ignition time of a planned escape is solved until its asymptote is within this angle of the wanted one in the orbit plane, rad (0.001 deg). */
+export const ESCAPE_ANGLE_TOLERANCE = 2e-5;
+/** Below this eccentricity an orbit has no periapsis to centre a burn on: the burn point is free. */
+export const CIRCULAR_ECCENTRICITY = 0.02;
+
+/**
+ * The escape from a closed orbit (state r, v about mu at nowUt, coasting) as a FINITE burn under the prograde
+ * hold, on the engines `eng` from the mass `mass`: ignition at a time to be found, the throttle cut when the
+ * energy the cut leaves reaches |vinf|^2 / 2 (integrateHoldBurn). The ignition time is solved (secant on the
+ * integrated burn) so that the outgoing asymptote of the coasting hyperbola lies along the projection of `vinf`
+ * into the orbit plane; a prograde burn stays in that plane, so the angle of `vinf` out of it is returned, not
+ * removed. The burn is sought about the next periapsis passage whose ignition is not before `earliestUt` (on a
+ * circular orbit: about the point of the impulsive ejection). Null when the orbit is not closed, the engines
+ * cannot reach the energy, or no ignition time is found within a burn time and a half either side of the centre.
+ */
+export function planEscape(mu: number, r: Vec3, v: Vec3, nowUt: number, mass: number, eng: BurnEngine, vinf: Vec3, earliestUt: number): EscapePlan | null {
+  const c = conicFromState(mu, r, v, nowUt);
+  const vinfM = v3.len(vinf);
+  if (c.period === null || !(vinfM > 0) || !(eng.thrust > 0)) return null;
+  const period = c.period;
+  const s = v3.scale(vinf, 1 / vinfM);
+  const outOfPlane = Math.asin(Math.max(-1, Math.min(1, v3.dot(s, c.W))));
+  const sIn = v3.reject(s, c.W);
+  if (!(v3.len(sIn) > 1e-6)) return null;
+  const want = Math.atan2(v3.dot(sIn, c.Q), v3.dot(sIn, c.P));
+  const rp = c.p / (1 + c.e);
+  const vp = Math.sqrt(mu * (2 / rp - 1 / c.a));
+  const impulsive = Math.sqrt(vinfM * vinfM + (2 * mu) / rp) - vp;
+  const tb = (mass * (1 - Math.exp(-impulsive / eng.ve))) / (eng.thrust / eng.ve);
+  if (!(tb > 0) || !Number.isFinite(tb)) return null;
+  // the centre: the periapsis, or on a circular orbit the point whose tangential impulse leaves on the asymptote
+  const circular = c.e < CIRCULAR_ECCENTRICITY;
+  const nuC = circular ? want - Math.acos(-1 / (1 + (rp * vinfM * vinfM) / mu)) : 0;
+  const wrapped = Math.atan2(Math.sin(nuC), Math.cos(nuC));
+  let centreUt = c.tPeriapsis + timeSincePeriapsis(c, wrapped);
+  centreUt += Math.ceil((earliestUt + tb / 2 - centreUt) / period) * period;
+  const target = (vinfM * vinfM) / 2;
+  const angleErr = (ignitionUt: number): { err: number; burn: FiniteBurn; dir: Vec3; vinf: number } | null => {
+    const at = stateOnConic(c, ignitionUt);
+    const burn = integrateHoldBurn(mu, at.r, at.v, ignitionUt, mass, eng, 'prograde', (rr, vv) => orbitalEnergy(mu, rr, vv) >= target, 6 * tb + 600);
+    if (!burn) return null;
+    const asy = asymptoteOf(mu, burn.r, burn.v);
+    if (!asy) return null;
+    const got = Math.atan2(v3.dot(asy.dir, c.Q), v3.dot(asy.dir, c.P));
+    const d = got - want;
+    return { err: Math.atan2(Math.sin(d), Math.cos(d)), burn, dir: asy.dir, vinf: asy.vinf };
+  };
+  const lo = circular ? centreUt - tb / 2 - period / 2 : centreUt - 2 * tb;
+  const hi = circular ? centreUt - tb / 2 + period / 2 : centreUt + tb;
+  let x0 = centreUt - tb / 2;
+  let e0 = angleErr(x0);
+  if (!e0) return null;
+  let x1 = x0 + Math.min(10, tb / 20);
+  let e1 = angleErr(x1);
+  if (!e1) return null;
+  let best = Math.abs(e1.err) < Math.abs(e0.err) ? { x: x1, e: e1 } : { x: x0, e: e0 };
+  for (let k = 0; k < 24 && Math.abs(best.e.err) > ESCAPE_ANGLE_TOLERANCE; k++) {
+    const slope = (e1.err - e0.err) / (x1 - x0);
+    if (!(Math.abs(slope) > 0) || !Number.isFinite(slope)) break;
+    const x2 = Math.min(hi, Math.max(lo, x1 - Math.max(-tb, Math.min(tb, e1.err / slope))));
+    if (x2 === x1) break;
+    const e2 = angleErr(x2);
+    if (!e2) break;
+    x0 = x1;
+    e0 = e1;
+    x1 = x2;
+    e1 = e2;
+    if (Math.abs(e2.err) < Math.abs(best.e.err)) best = { x: x2, e: e2 };
+  }
+  return { burn: best.e.burn, vInf: v3.scale(best.e.dir, best.e.vinf), inPlaneError: best.e.err, outOfPlane, centreUt, impulsive };
+}
+
+/** An escape aimed through the origin's sphere: the plan, the excess velocity wanted, where and when it leaves the sphere, and what is left open. */
+export interface EscapeAim {
+  plan: EscapePlan;
+  /** The excess velocity the transfer wants (parent axes; its part out of the orbit plane is `plan.outOfPlane`). */
+  vInf: Vec3;
+  exitUt: number;
+  exit: { r: Vec3; v: Vec3 };
+  /** Last change of the wanted excess velocity, m/s (how well the iteration closed). */
+  residual: number;
+  /** The velocity error at the sphere's edge against the Lambert arc, m/s: what the plane the burn cannot leave costs a later correction. */
+  miss: number;
+}
+
+/**
+ * planEscape aimed as aimDeparture aims an impulse: the wanted excess velocity is iterated from `vInf0` until the
+ * coasting hyperbola of the planned finite burn, followed to the origin's sphere (radius `soi`), continues on the
+ * Lambert arc to `target` (parent frame) at `arriveUt`. The burn can match the wanted asymptote in the orbit plane
+ * and its speed, not the part out of the plane: the iteration closes on the wanted vector and returns what the
+ * sphere-edge velocity still misses. Null when no escape can be planned at all.
+ */
+export function aimEscape(
+  mu: number,
+  r: Vec3,
+  v: Vec3,
+  nowUt: number,
+  mass: number,
+  eng: BurnEngine,
+  soi: number,
+  origin: BodySnapshot,
+  parent: BodySnapshot,
+  muParent: number,
+  target: Vec3,
+  arriveUt: number,
+  vInf0: Vec3,
+  earliestUt: number,
+): EscapeAim | null {
+  let vInf = vInf0;
+  let out: EscapeAim | null = null;
+  for (let k = 0; k < 16; k++) {
+    const plan = planEscape(mu, r, v, nowUt, mass, eng, vInf, earliestUt);
+    if (!plan) return out;
+    const hyp = conicFromState(mu, plan.burn.r, plan.burn.v, plan.burn.endUt);
+    const nu = conicRadiusCrossing(hyp, soi);
+    if (nu === null) return out;
+    const exitUt = hyp.tPeriapsis + timeSincePeriapsis(hyp, nu);
+    if (!Number.isFinite(exitUt) || !(arriveUt > exitUt)) return out;
+    const o = bodyStateAt(origin, parent, exitUt);
+    const R = v3.add(o.r, conicPosition(hyp, nu));
+    const V = v3.add(o.v, conicVelocity(hyp, nu));
+    const sol = lambert(muParent, R, target, arriveUt - exitUt, v3.normalize(v3.cross(o.r, o.v)));
+    if (!sol) return out;
+    const d = v3.sub(sol.v1, V);
+    const next = v3.add(plan.vInf, d);
+    out = { plan, vInf, exitUt, exit: { r: R, v: V }, residual: v3.len(v3.sub(next, vInf)), miss: v3.len(d) };
+    if (out.residual < 1e-3) break;
+    vInf = next;
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------------------------- the window
 
 export interface WindowArc {

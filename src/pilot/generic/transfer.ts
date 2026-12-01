@@ -16,17 +16,32 @@
  *      approach correction when the periapsis is off;
  *   5. capture: a retrograde node at the periapsis about the target into a bound ellipse (apoapsis a share of the
  *      target's sphere of influence).
- * The pilot reads the snapshot and the definitions only; the burns are flown by PilotCore (SAS maneuver hold,
+ * The pilot reads the snapshot and the definitions only; a short burn is flown by PilotCore (SAS maneuver hold,
  * throttle to the remaining delta-v, staging on flame-out).
+ *
+ * A LONG departure (a burn that sweeps more than KICK_ARC of true anomaly, or any departure from an eccentric
+ * orbit such as a high refuel orbit) is not flown on a node: a node holds one inertial direction, which over a
+ * long arc points below the horizon before the node and wastes thrust after it. It is flown under the SAS
+ * `prograde` hold with the throttle, as a player flies it, and planned as the FINITE burn it is (transferMath's
+ * integrateHoldBurn, planEscape, aimEscape: the burn integrated with the steering law flown and the engines'
+ * spool lag): bound perigee kicks first, each cut when the energy its tail-off will leave reaches the kick's; at
+ * the apoapsis of the last bound orbit a plane trim under the `normal` or `antinormal` hold, cut when the orbit
+ * plane holds the wanted asymptote (a prograde burn cannot leave its plane, and the plane is cheapest to turn
+ * there); then the escape about the perigee, its ignition time solved so that the coasting hyperbola's asymptote
+ * is the one the transfer wants through the origin's sphere, cut on the energy. No plan is made while the engines
+ * still spool down: near escape a metre per second moves the next perigee by hours.
  */
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { BodySnapshot, Patch, SimSnapshot } from '@/core/contracts/sim';
-import { conicFromState, conicRadiusCrossing, timeSincePeriapsis } from '@/core/math/conic';
+import { conicFromState, conicRadiusCrossing, timeSincePeriapsis, type ConicElements } from '@/core/math/conic';
+import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { PilotCore, type PilotLogEntry } from '../core';
 import { compassSearch, minNormNewton, type Budget, type NodeVars, type Plan } from '../planner';
 import {
   aimDeparture,
+  aimEscape,
+  asymptoteOf,
   bestWindow,
   bodyStateAt,
   captureDeltaV,
@@ -35,11 +50,18 @@ import {
   ejectionBurn,
   ejectionDeltaV,
   ejectionPoint,
+  CIRCULAR_ECCENTRICITY,
+  integrateHoldBurn,
   meanOrbit,
+  orbitalEnergy,
   stateOnConic,
   synodic,
   timeToDirection,
+  velocityAfterTail,
   windowArc,
+  type BurnEngine,
+  type FiniteBurn,
+  type HoldDirection,
   type WindowArc,
   type WindowSearch,
 } from './transferMath';
@@ -68,6 +90,19 @@ export const MIN_KICK = 200;
 export const KICK_FLOOR_MARGIN = 0.1;
 /** The departure is planned at most this long before its burn (one parking orbit and half an hour when shorter), s. */
 export const MAX_DEPARTURE_LEAD = 7200;
+/** The bound kicks also keep the apoapsis below this share of the nearest any moon of the origin's sphere comes to the origin. */
+export const KICK_MOON_CLEARANCE = 0.9;
+/** A burn flown under an SAS hold takes the hold this long before its ignition (the slew of a heavy ship), s. */
+export const HOLD_ALIGN_LEAD = 420;
+/** An ignition waits for the nose within this angle of the hold (rad), at most HOLD_ALIGN_PATIENCE seconds. */
+export const HOLD_ALIGN_TOLERANCE = 5 * DEG;
+export const HOLD_ALIGN_PATIENCE = 60;
+/** From an eccentric orbit the departure is planned this share of its period before the window (an apoapsis for the plane trim lies before the perigee). */
+export const ECCENTRIC_DEPARTURE_LEAD_PERIODS = 1.25;
+/** The wanted asymptote may lie this far out of the orbit plane without a plane trim, rad (0.02 deg: 3 m/s of a later correction at 9 km/s). */
+export const PLANE_TRIM_TOLERANCE = 3.5e-4;
+/** The planned escape must bring its asymptote within this angle of the wanted one in the orbit plane, rad (else the apse line is too far off and the plan is refused). */
+export const ESCAPE_IN_PLANE_LIMIT = 1e-3;
 /** Standard gravity of the rocket equation, m/s^2. */
 const G0_STD = 9.80665;
 
@@ -76,6 +111,9 @@ export const WINDOW_SPAN_SYNODIC_SHARE = 0.8;
 /** The late correction is planned this long before the planet's sphere is entered: the larger of the two, s. */
 export const LATE_CORRECTION_LEAD = 10 * 86400;
 export const LATE_CORRECTION_CRUISE_SHARE = 0.1;
+/** A capture short of delta-v is flown with what the ship holds less this reserve (m/s), when that exceeds the burn to the parabola by this share. */
+export const CAPTURE_RESERVE = 5;
+export const CAPTURE_BOUND_MARGIN = 0.02;
 /** A periapsis about the target within this share of the wanted altitude (or 20 km) needs no approach correction. */
 export const APPROACH_TOLERANCE_SHARE = 0.1;
 /** For a moon target the planet flyby's periapsis is aimed at this share of the moon's orbit radius (tangent to it: the least speed relative to the moon). */
@@ -150,6 +188,48 @@ function signedPeriapsisError(patches: readonly Patch[], bodyId: string, rp: num
   return r === null ? null : (r - rp) / 1000;
 }
 
+/** A burn flown under an SAS hold with the throttle: when it ignites, when it is cut, what follows. */
+interface HeldBurn {
+  label: string;
+  hold: HoldDirection;
+  ignitionUt: number;
+  /** Thrust fraction asked of the engines (their minimum when below it). */
+  lever: number;
+  /** The cut-off: judged at every tick on the position and the velocity a cut NOW would leave after the engines' tail. */
+  stop: (r: Vec3, vAfterTail: Vec3) => boolean;
+  /** The burn is given up (a failure) when no cut-off has come this long after the ignition, s. */
+  maxDuration: number;
+  /** Delta-v the plan expects, m/s (for the log). */
+  planned: number;
+  then: () => void;
+  stage: 'coast' | 'align' | 'burn' | 'tail';
+  ignitedUt: number;
+  deltaVBefore: number;
+}
+
+/** The escape as planned and as flown (times UT s, speeds m/s, angles rad). */
+export interface EscapeRecord {
+  /** The perigee passage the burn is centred about, the planned ignition and throttle cut. */
+  centreUt: number;
+  ignitionUt: number;
+  cutoffUt: number;
+  /** The excess velocity the transfer wants through the sphere, and what the plan's coasting hyperbola has. */
+  wanted: Vec3;
+  planned: Vec3;
+  /** Delta-v of the planned burn, and of the tangential impulse at the perigee to the same excess speed. */
+  plannedDeltaV: number;
+  impulsive: number;
+  /** Angle of the wanted asymptote out of the orbit plane at the plan. */
+  outOfPlane: number;
+  /** Lowest altitude of the planned thrust arc above the origin's equatorial radius, m. */
+  lowestAltitude: number;
+  /** As flown (NaN before the burn): ignition, the delta-v spent, the excess velocity of the coasting hyperbola, its angle to the wanted one. */
+  flownIgnitionUt: number;
+  flownDeltaV: number;
+  flown: Vec3 | null;
+  flownAngle: number;
+}
+
 export class TransferPilot extends PilotCore {
   readonly targetId: string;
   /** The target's planet (the target itself when it orbits the origin's parent). */
@@ -165,6 +245,14 @@ export class TransferPilot extends PilotCore {
   /** Perigee kicks flown before the departure, and how much earlier than the window they start (s). */
   private kicksFlown = 0;
   private kickLead = 0;
+  /** Plane trims flown before the escape; the burn being flown under an SAS hold (null: none). */
+  private trims = 0;
+  private held: HeldBurn | null = null;
+  private escapeRecord: EscapeRecord | null = null;
+  /** The escape flown as a finite burn (null when the departure was a node burn, or before it). */
+  get escape(): Readonly<EscapeRecord> | null {
+    return this.escapeRecord;
+  }
   /** The rendezvous step for a tiny moon (rendezvousTick), and whether the target is one (decided in the planet's sphere). */
   private rv = 0;
   private closings = 0;
@@ -246,7 +334,7 @@ export class TransferPilot extends PilotCore {
       return;
     }
     this.arc = arc;
-    const sched = this.kickSchedule(ejectionBurn(this.defs.bodies[this.originId]!.mu, this.v.r, this.v.v, arc.vInfDepart, 0)?.deltaV ?? 0);
+    const sched = this.kickSchedule(this.departureCost(arc.vInfDepart) ?? 0);
     this.kickLead = sched.duration;
     if (sched.kicks.length > 0) this.note(`the departure is long against the orbit: ${sched.kicks.length} perigee kicks first (${sched.kicks.map((k) => k.toFixed(0)).join(', ')} m/s), from ${(sched.duration / 86400).toFixed(1)} d before the window`);
     this.go(
@@ -303,7 +391,13 @@ export class TransferPilot extends PilotCore {
     if (!eng || soi === null) return { kicks: [], duration: 0 };
     const c = conicFromState(mu, this.v.r, this.v.v, this.s.simUt);
     const rp = c.p / (1 + c.e);
-    const vMax = Math.sqrt(mu * (2 / rp - 2 / (rp + KICK_APOAPSIS_SOI_SHARE * soi)));
+    // the apoapsis stays inside the origin's sphere and clear of every moon's sphere (a kick orbit must come back)
+    let raMax = KICK_APOAPSIS_SOI_SHARE * soi;
+    for (const b of this.s.bodies) {
+      if (this.defs.bodies[b.id]?.parent !== this.v.bodyId || !b.orbit || b.soiRadius === null) continue;
+      raMax = Math.min(raMax, KICK_MOON_CLEARANCE * (b.orbit.p / (1 + b.orbit.e) - b.soiRadius));
+    }
+    const vMax = Math.sqrt(mu * (2 / rp - 2 / (rp + Math.max(raMax, rp))));
     let v = Math.sqrt(mu * (2 / rp - 1 / c.a));
     let m = this.rd.mass;
     const ve = eng.isp * G0_STD;
@@ -345,7 +439,8 @@ export class TransferPilot extends PilotCore {
       // the speed relative to the moon where the flyby crosses its orbit (what its capture has to take out)
       arriveCost = (vinf) => Math.sqrt(vinf * vinf + (2 * muP) / rp) - Math.sqrt(muP / rp);
     }
-    // the departure from THIS parking orbit (its plane is fixed in space): the periapsis burn toward the asymptote
+    // the departure from THIS parking orbit (its plane, and on an eccentric orbit its apse line, are fixed in space):
+    // the periapsis burn toward the asymptote
     const r = this.v.r;
     const vel = this.v.v;
     const departCost = (vinf: Vec3): number => ejectionBurn(muO, r, vel, vinf, 0)?.deltaV ?? Infinity;
@@ -361,10 +456,24 @@ export class TransferPilot extends PilotCore {
 
   protected tick(): void {
     const s = this.s;
+    if (this.held) {
+      this.flyHeld();
+      return;
+    }
+    // No plan on a state still under thrust: PilotCore ends a manoeuvre while slow engines spool down (tens of
+    // metres per second still to come), and near escape that moves the next perigee by hours.
+    if (this.enginesThrust() > 0) {
+      this.setWarp(0);
+      return;
+    }
     switch (this.phase) {
       case 'window': {
-        const left = this.arc!.departUt - this.kickLead - this.departureLead() - s.simUt;
-        if (left > 60) {
+        // from an eccentric orbit the plan is made a revolution ahead (the plane trim at its apoapsis comes first);
+        // after a kick or a trim it is made at once
+        const eccentric = this.rd.eccentricity >= CIRCULAR_ECCENTRICITY && this.rd.period !== null;
+        const lead = eccentric ? ECCENTRIC_DEPARTURE_LEAD_PERIODS * this.rd.period! : this.departureLead();
+        const left = this.arc!.departUt - this.kickLead - lead - s.simUt;
+        if (this.kicksFlown === 0 && this.trims === 0 && left > 60) {
           this.warpFor(left);
           return;
         }
@@ -404,7 +513,7 @@ export class TransferPilot extends PilotCore {
             // early, at the sphere's edge: the moon on its osculating orbit (the predictor's first closest approach of a long patch is not the pass)
             this.moonCorrected = true;
             this.cmd.setTarget({ kind: 'body', id: this.targetId });
-            this.planCorrection('moon-correction', this.targetId, cost, this.moonStages(false), Infinity);
+            this.planCorrection('moon-correction', this.targetId, cost, this.flybyStages(), Infinity);
             return;
           }
           const aM = meanOrbit(this.bodySnap(this.targetId), this.body(), this.defs.bodies[this.planetId]!.mu).a;
@@ -568,7 +677,18 @@ export class TransferPilot extends PilotCore {
     const s = this.s;
     const muO = this.defs.bodies[this.originId]!.mu;
     const prev = this.arc!;
-    // after kicks the window has moved on: the arc from now to the same arrival
+    const here = conicFromState(muO, this.v.r, this.v.v, s.simUt);
+    if (here.period === null) {
+      this.fail('not on a closed orbit about the origin');
+      return;
+    }
+    // a long departure (kicks to fly, a burn longer than the kick limit, or an eccentric orbit) is flown under the prograde hold
+    const impulse = this.departureCost(prev.vInfDepart) ?? 0;
+    const sched = this.kicksFlown < MAX_KICKS ? this.kickSchedule(impulse) : { kicks: [], duration: 0 };
+    if (here.e >= CIRCULAR_ECCENTRICITY || sched.kicks.length > 0 || this.burnTime(impulse) > this.kickLimit()) {
+      this.planLongDeparture(here, sched);
+      return;
+    }
     const dep = Math.max(prev.departUt, s.simUt + this.departureLead());
     const arc = windowArc(this.windowSearch(s.simUt), dep, prev.arriveUt - dep) ?? prev;
     this.arc = arc;
@@ -582,20 +702,6 @@ export class TransferPilot extends PilotCore {
     const aim = O.soiRadius !== null ? aimDeparture(muO, this.v.r, this.v.v, s.simUt, O.soiRadius, O, S, this.defs.bodies[this.starId]!.mu, target, arc.arriveUt, arc.vInfDepart, nearDt) : null;
     const burn = aim?.burn ?? ejectionBurn(muO, this.v.r, this.v.v, arc.vInfDepart, nearDt);
     let initial: NodeVars;
-    if (burn && this.kicksFlown < MAX_KICKS) {
-      const sched = this.kickSchedule(burn.deltaV);
-      if (sched.kicks.length > 0) {
-        // a bound kick at the NEXT burn point (the perigee it keeps), prograde: the kicks run up to the window
-        const next = ejectionBurn(muO, this.v.r, this.v.v, aim?.vInf ?? arc.vInfDepart, 0) ?? burn;
-        let dt = next.dt;
-        while (dt < 600) dt += period;
-        this.kicksFlown++;
-        const kick = sched.kicks[0]!;
-        this.note(`kick ${this.kicksFlown}: ${kick.toFixed(0)} m/s prograde at T+${dt.toFixed(0)} s (${this.burnTime(kick).toFixed(0)} s of ${this.kickLimit().toFixed(0)} s allowed; ${(burn.deltaV - kick).toFixed(0)} m/s of the departure left)`);
-        this.flyKick(`kick-${this.kicksFlown}`, { ut: s.simUt + dt, prograde: kick, normal: 0, radial: 0 });
-        return;
-      }
-    }
     if (burn) {
       let dt = burn.dt;
       while (dt < 600) dt += period;
@@ -673,14 +779,308 @@ export class TransferPilot extends PilotCore {
     return null;
   }
 
-  private flyKick(label: string, initial: NodeVars): void {
-    this.beginManeuver({
-      label,
-      initial,
-      reject: (snap) => this.belowFloor(snap),
-      timeout: initial.ut - this.s.simUt + 7200,
-      then: () => this.go('window'),
+  // ------------------------------------------------------------------------- the long departure
+
+  /** Impulsive cost of leaving the present orbit on the excess velocity `vinf`, m/s: on a circular orbit the periapsis burn toward the asymptote (plane change and all; null out of its reach), on an eccentric one the tangential burn at its periapsis. */
+  private departureCost(vinf: Vec3): number | null {
+    const mu = this.defs.bodies[this.v.bodyId]!.mu;
+    const c = conicFromState(mu, this.v.r, this.v.v, this.s.simUt);
+    if (c.period !== null && c.e >= CIRCULAR_ECCENTRICITY) {
+      const rp = c.p / (1 + c.e);
+      return Math.sqrt(v3.dot(vinf, vinf) + (2 * mu) / rp) - Math.sqrt(mu * (2 / rp - 1 / c.a));
+    }
+    return ejectionBurn(mu, this.v.r, this.v.v, vinf, 0)?.deltaV ?? null;
+  }
+
+  /** Thrust of the vessel's engines now, N (what the spool lag leaves after a throttle cut included). */
+  private enginesThrust(): number {
+    let f = 0;
+    for (const p of this.v.parts) for (const ms of p.modules) if (ms.type === 'engine') f += ms.thrust;
+    return f;
+  }
+
+  /** The armed engines as a finite burn is planned on them (their slowest spool times), with their minimum thrust fraction. */
+  private burnEngine(): (BurnEngine & { minThrottle: number }) | null {
+    const eng = this.armedEngines();
+    if (!eng) return null;
+    let spoolUp = 0;
+    for (const p of this.v.parts) {
+      const def = this.defs.parts[p.def];
+      if (!def) continue;
+      for (let m = 0; m < p.modules.length; m++) {
+        const ms = p.modules[m]!;
+        const md = def.modules[m]!;
+        if (ms.type === 'engine' && md.type === 'engine' && !md.fixedBurn && ms.active && !ms.flameout) spoolUp = Math.max(spoolUp, md.spoolUp);
+      }
+    }
+    return { thrust: eng.thrust, ve: eng.isp * G0_STD, spoolUp, spoolDown: eng.spoolDown, minThrottle: eng.minThrottle };
+  }
+
+  /**
+   * The next step of a long departure from the orbit `c` (the craft coasting on it): a perigee kick while the
+   * schedule has one, else the plane trim at the apoapsis when the wanted asymptote lies out of the orbit plane,
+   * else the escape. Each is planned as the finite burn it is and flown under an SAS hold (flyHeld).
+   */
+  private planLongDeparture(c: ConicElements, sched: { kicks: number[]; duration: number }): void {
+    const s = this.s;
+    const muO = this.defs.bodies[this.originId]!.mu;
+    const muS = this.defs.bodies[this.starId]!.mu;
+    const O = this.bodySnap(this.originId);
+    const S = this.bodySnap(this.starId);
+    const eng = this.burnEngine();
+    if (!eng || O.soiRadius === null || c.period === null) {
+      this.fail('no armed engine, or no sphere to leave, for the departure');
+      return;
+    }
+    const soi = O.soiRadius;
+    const period = c.period;
+    const prev = this.arc!;
+    const circular = c.e < CIRCULAR_ECCENTRICITY;
+    const rp = c.p / (1 + c.e);
+    const vp = Math.sqrt(muO * (2 / rp - 1 / c.a));
+    const floor = this.originFloor();
+    const R = this.equatorialRadius(this.originId);
+    const minLead = HOLD_ALIGN_LEAD + 120;
+    const mass = this.rd.mass;
+    const perigeeUt = c.tPeriapsis + Math.ceil((s.simUt - c.tPeriapsis) / period) * period;
+    const planetAt = (ut: number): Vec3 => bodyStateAt(this.bodySnap(this.planetId), S, ut).r;
+    const refuse = (low: number): void => this.fail(`plan rejected: the predicted path goes ${((floor - low) / 1000).toFixed(1)} km below the atmosphere's top plus its margin`);
+
+    if (sched.kicks.length > 0) {
+      const kick = sched.kicks[0]!;
+      const tb = this.burnTime(kick);
+      let centreUt = perigeeUt;
+      let wantP: Vec3 | null = null;
+      if (circular) {
+        // the perigee the kicks keep: where an impulse on this orbit leaves on the asymptote of the departure that follows the kicks' orbits
+        const departUt = Math.max(prev.departUt, s.simUt + sched.duration + minLead + tb);
+        const arc = windowArc(this.windowSearch(s.simUt), departUt, prev.arriveUt - departUt) ?? prev;
+        this.arc = arc;
+        const aim = aimDeparture(muO, this.v.r, this.v.v, s.simUt, soi, O, S, muS, planetAt(arc.arriveUt), arc.arriveUt, arc.vInfDepart, arc.departUt - s.simUt);
+        const point = ejectionBurn(muO, this.v.r, this.v.v, aim?.vInf ?? arc.vInfDepart, 0);
+        if (!point) {
+          this.fail("the departure's asymptote is beyond the reach of this orbit's plane");
+          return;
+        }
+        centreUt = s.simUt + point.dt;
+        wantP = v3.normalize(stateOnConic(c, centreUt).r);
+      }
+      while (centreUt - tb / 2 < s.simUt + minLead) centreUt += period;
+      const energy = ((vp + kick) * (vp + kick)) / 2 - muO / rp;
+      const stop = (r: Vec3, v: Vec3): boolean => orbitalEnergy(muO, r, v) >= energy;
+      const maxDuration = 4 * tb + 600;
+      const run = (ignitionUt: number): FiniteBurn | null => {
+        const at = stateOnConic(c, ignitionUt);
+        return integrateHoldBurn(muO, at.r, at.v, ignitionUt, mass, eng, 'prograde', stop, maxDuration);
+      };
+      let ignitionUt = centreUt - tb / 2;
+      let plan = run(ignitionUt);
+      if (plan && wantP) {
+        // on a circular orbit a shift of the ignition turns the whole burn about the centre: the new perigee onto the wanted point
+        const P1 = conicFromState(muO, plan.r, plan.v, plan.endUt).P;
+        ignitionUt -= (Math.atan2(v3.dot(v3.cross(wantP, P1), c.W), v3.dot(wantP, P1)) * period) / (2 * Math.PI);
+        while (ignitionUt < s.simUt + minLead) ignitionUt += period;
+        plan = run(ignitionUt);
+      }
+      if (!plan) {
+        this.fail(`the kick of ${kick.toFixed(0)} m/s cannot be planned on these engines`);
+        return;
+      }
+      const after = conicFromState(muO, plan.r, plan.v, plan.endUt);
+      const low = Math.min(plan.minRadius, after.p / (1 + after.e));
+      if (low < floor) {
+        refuse(low);
+        return;
+      }
+      this.kicksFlown++;
+      this.note(
+        `kick ${this.kicksFlown}: ${plan.deltaV.toFixed(0)} m/s under the prograde hold from T+${(ignitionUt - s.simUt).toFixed(0)} s for ${(plan.cutoffUt - plan.ignitionUt).toFixed(0)} s (${this.kickLimit().toFixed(0)} s allowed), to an orbit of ${((after.period ?? 0) / 3600).toFixed(2)} h with its perigee at ${((after.p / (1 + after.e) - R) / 1000).toFixed(0)} km and its apoapsis at ${((after.p / (1 - after.e) - R) / 1000).toFixed(0)} km; lowest on the way ${((plan.minRadius - R) / 1000).toFixed(0)} km`,
+      );
+      this.beginHeld({ label: `kick-${this.kicksFlown}`, hold: 'prograde', ignitionUt, lever: 1, stop, maxDuration, planned: plan.deltaV, then: () => this.go('window') });
+      return;
+    }
+
+    // the perigee passage of the escape: the one nearest the window that leaves time for the hold (a circular orbit: any point)
+    const tbEscape = this.burnTime(this.departureCost(prev.vInfDepart) ?? 0);
+    let departUt = Math.max(prev.departUt, s.simUt + minLead + tbEscape);
+    if (!circular) {
+      let first = perigeeUt;
+      while (first - tbEscape < s.simUt + minLead) first += period;
+      departUt = first + Math.max(0, Math.round((prev.departUt - first) / period)) * period;
+    }
+    const aimAt = (ut: number): { arc: WindowArc; wanted: Vec3; beta: number } => {
+      const arc = windowArc(this.windowSearch(s.simUt), ut, prev.arriveUt - ut) ?? prev;
+      // the asymptote the transfer wants in space: an impulse aimed through the sphere, plane change and all
+      const free = aimDeparture(muO, this.v.r, this.v.v, s.simUt, soi, O, S, muS, planetAt(arc.arriveUt), arc.arriveUt, arc.vInfDepart, ut - s.simUt);
+      const wanted = free?.vInf ?? arc.vInfDepart;
+      return { arc, wanted, beta: Math.asin(Math.max(-1, Math.min(1, v3.dot(v3.normalize(wanted), c.W)))) };
+    };
+    let want = aimAt(departUt);
+    if (!circular && this.trims === 0 && Math.abs(want.beta) > PLANE_TRIM_TOLERANCE) {
+      // a fresh eccentric orbit whose apoapsis before the departure is already behind: one revolution later, trimmed
+      if (departUt - period / 2 < s.simUt + minLead) {
+        departUt += period;
+        want = aimAt(departUt);
+      }
+      const apoUt = departUt - period / 2;
+      const sHat = v3.normalize(want.wanted);
+      const along = v3.dot(sHat, c.Q);
+      const sign = Math.sign(want.beta);
+      // thrust along the normal at the apoapsis tilts the plane about the apse line: against the side the asymptote lies on
+      const hold: HoldDirection = sign * along > 0 ? 'antinormal' : 'normal';
+      const stop = (r: Vec3, v: Vec3): boolean => sign * v3.dot(v3.normalize(v3.cross(r, v)), sHat) <= 0;
+      const ignitionUt = apoUt - eng.spoolUp / 2;
+      const at = stateOnConic(c, ignitionUt);
+      const plan = integrateHoldBurn(muO, at.r, at.v, ignitionUt, mass, eng, hold, stop, 900, eng.minThrottle, 0.05);
+      this.trims++;
+      if (plan) {
+        this.arc = want.arc;
+        const atPerigee = 2 * Math.sqrt(v3.dot(want.wanted, want.wanted) + (2 * muO) / rp) * Math.sin(Math.abs(want.beta) / (2 * Math.max(0.2, Math.abs(along))));
+        this.note(
+          `plane trim: the wanted asymptote lies ${(want.beta / DEG).toFixed(3)} deg out of the orbit plane; ${plan.deltaV.toFixed(1)} m/s under the ${hold} hold at the apoapsis, T+${(ignitionUt - s.simUt).toFixed(0)} s (the same turn in the escape burn at the perigee: about ${atPerigee.toFixed(0)} m/s)`,
+        );
+        this.beginHeld({ label: 'plane-trim', hold, ignitionUt, lever: eng.minThrottle, stop, maxDuration: 900, planned: plan.deltaV, then: () => this.go('window') });
+        return;
+      }
+      this.note(`plane trim: none can be planned for ${(want.beta / DEG).toFixed(3)} deg at the apoapsis; the cruise correction takes it`);
+    }
+
+    this.arc = want.arc;
+    const arc = want.arc;
+    const aim = aimEscape(muO, this.v.r, this.v.v, s.simUt, mass, eng, soi, O, S, muS, planetAt(arc.arriveUt), arc.arriveUt, want.wanted, circular ? s.simUt + minLead : departUt - period / 2);
+    if (!aim) {
+      this.fail('no escape toward the window can be planned from this orbit on these engines');
+      return;
+    }
+    const plan = aim.plan;
+    if (Math.abs(plan.inPlaneError) > ESCAPE_IN_PLANE_LIMIT) {
+      this.fail(`plan rejected: the orbit's apse line is too far off the departure's asymptote (${(plan.inPlaneError / DEG).toFixed(2)} deg left with the ignition time solved)`);
+      return;
+    }
+    if (plan.burn.minRadius < floor) {
+      refuse(plan.burn.minRadius);
+      return;
+    }
+    if (plan.burn.deltaV > this.rd.deltaVTotal) {
+      this.fail(`the escape needs ${plan.burn.deltaV.toFixed(0)} m/s; the ship holds ${this.rd.deltaVTotal.toFixed(0)}`);
+      return;
+    }
+    const energy = v3.dot(aim.vInf, aim.vInf) / 2;
+    const record: EscapeRecord = {
+      centreUt: plan.centreUt,
+      ignitionUt: plan.burn.ignitionUt,
+      cutoffUt: plan.burn.cutoffUt,
+      wanted: aim.vInf,
+      planned: plan.vInf,
+      plannedDeltaV: plan.burn.deltaV,
+      impulsive: plan.impulsive,
+      outOfPlane: plan.outOfPlane,
+      lowestAltitude: plan.burn.minRadius - R,
+      flownIgnitionUt: NaN,
+      flownDeltaV: NaN,
+      flown: null,
+      flownAngle: NaN,
+    };
+    this.escapeRecord = record;
+    this.note(
+      `escape: ${plan.burn.deltaV.toFixed(0)} m/s under the prograde hold from T+${(plan.burn.ignitionUt - s.simUt).toFixed(0)} s for ${(plan.burn.cutoffUt - plan.burn.ignitionUt).toFixed(0)} s, ${(plan.centreUt - plan.burn.ignitionUt).toFixed(0)} s before the perigee to ${(plan.burn.cutoffUt - plan.centreUt).toFixed(0)} s after it (the impulse there ${plan.impulsive.toFixed(0)} m/s: finite-burn loss ${(plan.burn.deltaV - plan.impulsive).toFixed(0)}); excess ${v3.len(aim.vInf).toFixed(0)} m/s through the sphere, aim closed to ${aim.residual.toFixed(3)} m/s, ${(plan.outOfPlane / DEG).toFixed(3)} deg out of the plane (${aim.miss.toFixed(1)} m/s at the sphere's edge left to the correction); lowest ${((plan.burn.minRadius - R) / 1000).toFixed(0)} km`,
+    );
+    this.beginHeld({
+      label: 'departure',
+      hold: 'prograde',
+      ignitionUt: plan.burn.ignitionUt,
+      lever: 1,
+      stop: (r, v) => orbitalEnergy(muO, r, v) >= energy,
+      maxDuration: 3 * (plan.burn.cutoffUt - plan.burn.ignitionUt) + 600,
+      planned: plan.burn.deltaV,
+      then: () => {
+        const asy = asymptoteOf(muO, this.v.r, this.v.v);
+        record.flownDeltaV = this.dvFlown['departure'] ?? NaN;
+        if (asy) {
+          record.flown = v3.scale(asy.dir, asy.vinf);
+          record.flownAngle = Math.acos(Math.max(-1, Math.min(1, v3.dot(asy.dir, v3.normalize(record.wanted)))));
+          this.note(`escape flown: ${record.flownDeltaV.toFixed(0)} m/s of ${record.plannedDeltaV.toFixed(0)} planned; excess ${asy.vinf.toFixed(1)} m/s of ${v3.len(record.wanted).toFixed(1)} wanted, the asymptote ${(record.flownAngle / DEG).toFixed(3)} deg from the wanted one`);
+        }
+        this.departedUt = this.s.simUt;
+        this.go('cruise');
+      },
     });
+  }
+
+  /** Fly a burn under an SAS hold: rails warp to HOLD_ALIGN_LEAD before the ignition, the hold, the lever at the ignition, the cut when `stop` holds, then the engines' tail. */
+  private beginHeld(b: Omit<HeldBurn, 'stage' | 'ignitedUt' | 'deltaVBefore'>): void {
+    for (const n of this.s.nodes) this.cmd.removeNode(n.id);
+    this.held = { ...b, stage: 'coast', ignitedUt: NaN, deltaVBefore: NaN };
+    this.go(`${b.label}:coast`, b.ignitionUt - this.s.simUt + 7200);
+  }
+
+  private flyHeld(): void {
+    const h = this.held!;
+    const s = this.s;
+    const tts = h.ignitionUt - s.simUt;
+    switch (h.stage) {
+      case 'coast': {
+        if (tts > HOLD_ALIGN_LEAD + 5) {
+          this.warpFor(tts - HOLD_ALIGN_LEAD);
+          return;
+        }
+        this.setWarp(0);
+        h.stage = 'align';
+        this.go(`${h.label}:align`, Math.max(0, tts) + HOLD_ALIGN_PATIENCE + 600);
+        return;
+      }
+      case 'align': {
+        // the orbital markers, not the surface ones: the hold follows the velocity about the body
+        if (s.navball.mode !== 'orbit') this.cmd.setNavballMode('orbit');
+        this.ensureSas(h.hold);
+        this.ensureRcs(true);
+        const marker = s.navball.markers[h.hold];
+        const err = Math.acos(Math.max(-1, Math.min(1, marker.y)));
+        this.cruiseWarp(tts > 6);
+        if (tts <= 0 && (err < HOLD_ALIGN_TOLERANCE || tts < -HOLD_ALIGN_PATIENCE)) {
+          if (err >= HOLD_ALIGN_TOLERANCE) this.note(`warning: ignition ${(err / DEG).toFixed(1)} deg off the ${h.hold} hold`);
+          h.stage = 'burn';
+          h.ignitedUt = s.simUt;
+          h.deltaVBefore = this.rd.deltaVTotal;
+          this.go(`${h.label}:burn`, h.maxDuration + 60);
+        }
+        return;
+      }
+      case 'burn': {
+        this.ensureSas(h.hold);
+        const eng = this.armedEngines();
+        const thrust = this.enginesThrust();
+        if (!eng || !(this.rd.mass > 0)) {
+          this.fail('no armed engine during the burn');
+          return;
+        }
+        if (h.stop(this.v.r, velocityAfterTail(h.hold, this.v.r, this.v.v, thrust / this.rd.mass, eng.spoolDown))) {
+          this.out.throttle = 0;
+          h.stage = 'tail';
+          this.go(`${h.label}:tail`, 600 + 20 * eng.spoolDown);
+          return;
+        }
+        if (s.simUt - h.ignitedUt > h.maxDuration) {
+          this.fail(`no cut-off after ${h.maxDuration.toFixed(0)} s of the ${h.label} burn`);
+          return;
+        }
+        this.out.throttle = this.leverFor(h.lever, eng.minThrottle);
+        this.cruiseWarp(h.maxDuration > 1200);
+        return;
+      }
+      case 'tail': {
+        this.out.throttle = 0;
+        this.cruiseWarp(false);
+        if (this.enginesThrust() > 0) return;
+        this.ensureSas('stability');
+        const flown = h.deltaVBefore - this.rd.deltaVTotal;
+        this.dvFlown[h.label] = (this.dvFlown[h.label] ?? 0) + flown;
+        this.held = null;
+        this.note(`burn complete under the ${h.hold} hold: ${flown.toFixed(1)} m/s flown (${h.planned.toFixed(1)} planned), ${(s.simUt - h.ignitedUt).toFixed(0)} s from the ignition to the end of the tail`);
+        h.then();
+        return;
+      }
+    }
   }
 
   private planHeliocentricCorrection(label: string): void {
@@ -691,7 +1091,55 @@ export class TransferPilot extends PilotCore {
       const rp = this.planetAimRadius();
       const R = this.equatorialRadius(this.planetId);
       this.runCorrection(label, cost, [(snap) => signedPeriapsisError(snap.patches.planned, this.planetId, rp, R)], limit, `no encounter with ${this.planetId}`);
-    } else this.runCorrection(label, cost, this.moonStages(false), limit, `no encounter with ${this.planetId}`);
+    } else {
+      // a moon met on the flyby (not a tiny one, which is met after a capture at the planet): the tangent prograde pass first
+      const pp = this.planetPatch(this.s.patches.current);
+      const flyby = pp !== null && pp.conic.a < 0 && !this.crossingTooShort(-this.defs.bodies[this.planetId]!.mu / pp.conic.a);
+      this.runCorrection(label, cost, flyby ? this.flybyStages() : this.moonStages(false), limit, `no encounter with ${this.planetId}`);
+    }
+  }
+
+  /**
+   * The flyby that meets the target moon at the least relative speed, as residuals of a plan (km): the planet
+   * patch's B-plane point against that of the PROGRADE hyperbola whose periapsis lies on the moon's orbit, in the
+   * moon's plane (two components), and the moon's arc from that periapsis point at the patch's periapsis time
+   * (the timing: the moon on its osculating orbit). A closest approach alone is also met by a pass that crosses the
+   * moon's orbit steeply on the way in, at several times the speed. Null without a hyperbolic planet patch.
+   */
+  private flybyResidual(patches: readonly Patch[]): number[] | null {
+    const p = this.planetPatch(patches);
+    if (!p || !(p.conic.e > 1) || !(p.conic.a < 0)) return null;
+    const c = p.conic;
+    const mu = this.defs.bodies[this.planetId]!.mu;
+    const orbit = this.moonOrbit();
+    const cosInf = -1 / c.e;
+    const sinInf = Math.sqrt(1 - cosInf * cosInf);
+    // where the craft comes from (the direction of its position far out on the way in), and the way it moves there
+    const from = v3.add(v3.scale(c.P, cosInf), v3.scale(c.Q, -sinInf));
+    const sIn = v3.scale(from, -1);
+    const B = v3.scale(v3.cross(sIn, c.W), -c.a * Math.sqrt(c.e * c.e - 1));
+    const vinf2 = -mu / c.a;
+    // the wanted periapsis point lies IN the moon's plane (the moon must be able to be there), the asymptote's
+    // turn angle round from where the craft comes, the way the moon goes; the wanted plane holds both
+    const fIn = v3.reject(from, orbit.W);
+    const fLen = v3.len(fIn);
+    const cosA = fLen > 1e-9 ? -1 / ((1 + (orbit.a * vinf2) / mu) * fLen) : 2;
+    if (!(Math.abs(cosA) < 1)) return null;
+    const fHat = v3.scale(fIn, 1 / fLen);
+    const PT = v3.add(v3.scale(fHat, cosA), v3.scale(v3.cross(orbit.W, fHat), Math.sqrt(1 - cosA * cosA)));
+    const hT = v3.normalize(v3.cross(from, PT));
+    const BT = v3.scale(v3.cross(sIn, hT), orbit.a * Math.sqrt(1 + (2 * mu) / (orbit.a * vinf2)));
+    const m = bodyStateAt(this.bodySnap(this.targetId), this.bodySnap(this.planetId), c.tPeriapsis).r;
+    const arc = Math.atan2(v3.dot(v3.cross(PT, m), orbit.W), v3.dot(PT, m)) * orbit.a;
+    const d = v3.sub(B, BT);
+    return [v3.dot(d, v3.normalize(v3.cross(sIn, hT))) / 1000, v3.dot(d, hT) / 1000, arc / 1000];
+  }
+
+  /** The stages of a correction toward a moon met on the flyby: the tangent prograde pass with the moon at its periapsis, then the periapsis about the moon. */
+  private flybyStages(): ((snap: SimSnapshot) => number | number[] | null)[] {
+    const rp = this.periapsisRadius(this.targetId);
+    const R = this.equatorialRadius(this.targetId);
+    return [(snap) => this.flybyResidual(snap.patches.planned), (snap) => signedPeriapsisError(snap.patches.planned, this.targetId, rp, R)];
   }
 
   /** The two stages of a correction toward the target moon: into its sphere, then the periapsis about it. */
@@ -702,7 +1150,7 @@ export class TransferPilot extends PilotCore {
   }
 
   /** A correction toward `bodyId`; `limit`: the cost at or above which the plan is rejected (Infinity: an early correction that only brings the miss down). */
-  private planCorrection(label: string, bodyId: string, costOf: (p: readonly Patch[]) => number, stages?: ((snap: SimSnapshot) => number | null)[], limit = NO_ENCOUNTER): void {
+  private planCorrection(label: string, bodyId: string, costOf: (p: readonly Patch[]) => number, stages?: ((snap: SimSnapshot) => number | number[] | null)[], limit = NO_ENCOUNTER): void {
     const rp = this.periapsisRadius(bodyId);
     const R = this.equatorialRadius(bodyId);
     this.note(`${label}: arrival cost before ${costOf(this.s.patches.current).toFixed(1)} km`);
@@ -790,8 +1238,19 @@ export class TransferPilot extends PilotCore {
     const rp = v3.len(peri.r);
     const ra = bodyId === this.targetId && this.isTinyMoon() ? rp : this.captureApoapsis(bodyId, rp);
     const aHyp = p.conic.a;
-    const dv = aHyp < 0 ? captureDeltaV(body.mu, aHyp, rp, ra) : Math.sqrt(body.mu * (2 / rp - 1 / aHyp)) - Math.sqrt(body.mu * (2 / rp - 2 / (rp + ra)));
+    let dv = aHyp < 0 ? captureDeltaV(body.mu, aHyp, rp, ra) : Math.sqrt(body.mu * (2 / rp - 1 / aHyp)) - Math.sqrt(body.mu * (2 / rp - 2 / (rp + ra)));
     this.note(`capture about ${bodyId}: ${dv.toFixed(1)} m/s retrograde at periapsis ${((rp - this.equatorialRadius(bodyId)) / 1000).toFixed(2)} km`);
+    // what the ship holds bounds the capture: a wider ellipse is still a bound orbit, down to the parabola
+    const have = this.rd.deltaVTotal - CAPTURE_RESERVE;
+    if (dv > have) {
+      const toBound = (aHyp < 0 ? Math.sqrt(body.mu * (2 / rp - 1 / aHyp)) : 0) - Math.sqrt((2 * body.mu) / rp);
+      if (!(have > toBound * (1 + CAPTURE_BOUND_MARGIN))) {
+        this.fail(`the capture about ${bodyId} needs ${toBound.toFixed(0)} m/s to be bound at all; the ship holds ${this.rd.deltaVTotal.toFixed(0)}`);
+        return;
+      }
+      this.note(`the ship holds ${this.rd.deltaVTotal.toFixed(0)} m/s: the capture is ${have.toFixed(0)} m/s into a wider ellipse (bound from ${toBound.toFixed(0)} m/s)`);
+      dv = have;
+    }
     if (!(dv > 0.12)) {
       then();
       return;
@@ -815,12 +1274,17 @@ export class TransferPilot extends PilotCore {
     if (this.tiny !== null) return this.tiny;
     if (this.planetId === this.targetId) return (this.tiny = false);
     const muP = this.defs.bodies[this.planetId]!.mu;
-    const aM = meanOrbit(this.bodySnap(this.targetId), this.bodySnap(this.planetId), muP).a;
     const p0 = this.s.patches.current[0];
-    const vinf2 = p0 && p0.bodyId === this.planetId && p0.conic.a < 0 ? -muP / p0.conic.a : 0;
+    return (this.tiny = this.crossingTooShort(p0 && p0.bodyId === this.planetId && p0.conic.a < 0 ? -muP / p0.conic.a : 0));
+  }
+
+  /** Whether a flyby of the planet with the squared excess speed `vinf2`, tangent to the target moon's orbit, crosses the moon's sphere in less than TINY_MOON_CROSSING. */
+  private crossingTooShort(vinf2: number): boolean {
+    const muP = this.defs.bodies[this.planetId]!.mu;
+    const aM = meanOrbit(this.bodySnap(this.targetId), this.bodySnap(this.planetId), muP).a;
     const vrel = Math.sqrt(vinf2 + (2 * muP) / aM) - Math.sqrt(muP / aM);
     const soi = this.bodySnap(this.targetId).soiRadius ?? 10 * this.defs.bodies[this.targetId]!.radius;
-    return (this.tiny = vrel > 0 && (2 * soi) / vrel < TINY_MOON_CROSSING);
+    return vrel > 0 && (2 * soi) / vrel < TINY_MOON_CROSSING;
   }
 
   /** The planned (after the node, else the first) patch about the planet. */

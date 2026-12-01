@@ -15,7 +15,7 @@ import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '../../../src/core/contracts/defs';
 import type { Vec3 } from '../../../src/core/math/vec3';
-import { createTransferPilot } from '../../../src/pilot/generic/transfer';
+import { createTransferPilot, type EscapeRecord } from '../../../src/pilot/generic/transfer';
 import { runHeadless } from '../../../src/pilot/runner';
 import { createSession } from '../../../src/session';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
@@ -41,6 +41,8 @@ export interface FlightResult {
   deltaVStart: number;
   simDays: number;
   wallSeconds: number;
+  /** The escape as planned and flown, when the departure was a finite burn under the prograde hold (null: a node burn). */
+  escape: EscapeRecord | null;
 }
 
 /**
@@ -96,6 +98,7 @@ export async function fly(scenarioId: string, targetId: string, startUt: number,
     deltaVStart,
     simDays: run.simTime / 86400,
     wallSeconds,
+    escape: pilot.escape ? { ...pilot.escape } : null,
   };
 }
 
@@ -125,7 +128,8 @@ describe.skipIf(!runs('venus'))('a transfer flight to an inner planet: Venus', (
 
 describe.skipIf(!runs('callisto'))('a transfer flight to a moon of a giant: Callisto', () => {
   // fourteen days before the pilot's Lambert window of 2030-01-25 (a 910-day arc to Jupiter, the flyby tangent to
-  // Callisto's orbit): the cruiser's 35-minute departure is split into perigee kicks that start 13 days early
+  // Callisto's orbit): the cruiser's 27-minute departure is flown as two perigee kicks, a plane trim at the apoapsis
+  // of the six-day kick orbit and the escape about its perigee, all under SAS holds (the kicks start six days early)
   it('the Albatross cruiser (10.2 km/s) from a 200 km Earth orbit into a bound orbit about Callisto', async () => {
     const r = await fly('transfer-albatross-leo-200', 'callisto', 947581200);
     expect(r.failure, r.log.join('\n')).toBeNull();
@@ -133,6 +137,30 @@ describe.skipIf(!runs('callisto'))('a transfer flight to a moon of a giant: Call
     expect(r.e).toBeLessThan(1);
     expect(r.periapsisAltitude).toBeGreaterThan(0);
     expect(r.total).toBeLessThan(r.deltaVStart);
+    // the escape: a finite burn about the perigee (the fault of 2098fa6 put its node 12.7 hours before it), which
+    // leaves on the asymptote the transfer wants within 0.5 deg and 20 m/s and never comes near the air
+    const esc = r.escape!;
+    expect(esc, 'the escape was flown as a finite burn').not.toBeNull();
+    expect(esc.ignitionUt).toBeLessThan(esc.centreUt);
+    expect(esc.cutoffUt).toBeGreaterThan(esc.centreUt);
+    expect(esc.cutoffUt - esc.ignitionUt).toBeLessThan(900);
+    expect(esc.flown).not.toBeNull();
+    expect((esc.flownAngle * 180) / Math.PI).toBeLessThan(0.5);
+    const len = (x: Vec3): number => Math.hypot(x.x, x.y, x.z);
+    expect(Math.abs(len(esc.flown!) - len(esc.wanted))).toBeLessThan(20);
+    expect(Math.abs(esc.flownDeltaV - esc.plannedDeltaV)).toBeLessThan(0.01 * esc.plannedDeltaV);
+    expect(esc.plannedDeltaV - esc.impulsive).toBeLessThan(0.03 * esc.impulsive);
+    expect(esc.lowestAltitude).toBeGreaterThan(154e3);
+    // the whole departure (kicks, trim, escape) against the one impulse from the parking orbit to the same excess speed
+    const { defs } = await loadStaged();
+    const earth = defs.bodies['earth']!;
+    const rPark = earth.radius + 200e3;
+    const departure = Object.entries(r.flown).reduce((a, [k, x]) => (k.startsWith('kick') || k === 'plane-trim' || k === 'departure' ? a + x : a), 0);
+    const impulse = Math.sqrt(len(esc.wanted) ** 2 + (2 * earth.mu) / rPark) - Math.sqrt(earth.mu / rPark);
+    expect(departure).toBeGreaterThan(impulse);
+    expect(departure - impulse).toBeLessThan(0.03 * impulse);
+    // the capture leaves a margin: the reach table's Callisto (10.23 km/s from this orbit) is not exceeded
+    expect(r.total).toBeLessThan(10230);
   }, 3_600_000);
 });
 
