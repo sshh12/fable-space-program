@@ -21,7 +21,8 @@ import { createSession } from '../../../src/session';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
 import { createTerrainProvider } from '../../../src/terrain/provider';
 import { loadStaged, repoRoot } from './fixtures';
-import { arrivalStart, departurePlane } from './flightPlane';
+import { costed, cruiserOf, depotOf } from '../fleet/reachTable';
+import { arrivalStart, departurePlane, refuelStart, type RefuelStart } from './flightPlane';
 
 const TILES = path.join(repoRoot, 'data', 'tiles');
 const GATE = process.env['SOLAR_SYSTEM_FLIGHTS'] ?? '';
@@ -52,7 +53,13 @@ export interface FlightResult {
  * Fly scenario `scenarioId` to `targetId`: from `startUt` in the departure plane of its window, or (with `arrival`)
  * from a state at the planet's sphere on the window's arrival hyperbola; the end state and the pilot's record.
  */
-export async function fly(scenarioId: string, targetId: string, startUt: number, arrival?: { startUt: number; bodyId: string; r: Vec3; v: Vec3 }): Promise<FlightResult> {
+export async function fly(
+  scenarioId: string,
+  targetId: string,
+  startUt: number,
+  arrival?: { startUt: number; bodyId: string; r: Vec3; v: Vec3 },
+  refuel?: { orbit: RefuelStart['orbit']; lh2: number; windowSpan: number },
+): Promise<FlightResult> {
   const t0 = performance.now();
   const { defs: base } = await loadStaged();
   const sc0 = base.scenarios[scenarioId]!;
@@ -61,6 +68,9 @@ export async function fly(scenarioId: string, targetId: string, startUt: number,
   if (arrival) {
     const tuple = (x: Vec3): [number, number, number] => [x.x, x.y, x.z];
     sc = { ...sc0, startUt: arrival.startUt, start: { kind: 'state', bodyId: arrival.bodyId, r: tuple(arrival.r), v: tuple(arrival.v), attitude: 'retrograde' } };
+  } else if (refuel) {
+    // the refuelled cruiser in the high orbit: the scenario's vehicle, its tanks filled in order to the load stated
+    sc = { ...sc0, startUt, start: { ...sc0.start, ...refuel.orbit }, resources: tankLoads(base, sc0.vehicle, refuel.lh2) };
   } else {
     const plane = await departurePlane(targetId, startUt, sc0.start.inclinationDeg, base.bodies['earth']!.radius + sc0.start.periapsisAltitude);
     sc = { ...sc0, startUt, start: { ...sc0.start, ...plane } };
@@ -71,7 +81,7 @@ export async function fly(scenarioId: string, targetId: string, startUt: number,
   const sim = createSession(defs, sc.id, { terrain });
   const log: string[] = [];
   const wall = (): string => `${((performance.now() - t0) / 1000).toFixed(0)} s`;
-  const pilot = createTransferPilot(defs, sim.scenario!, { targetId, onLog: (e) => log.push(`${((e.ut - startUt) / 86400).toFixed(3)} d [${wall()}] ${e.phase}: ${e.note}`) });
+  const pilot = createTransferPilot(defs, sim.scenario!, { targetId, ...(refuel ? { windowSpan: refuel.windowSpan } : {}), onLog: (e) => log.push(`${((e.ut - startUt) / 86400).toFixed(3)} d [${wall()}] ${e.phase}: ${e.note}`) });
   await sim.ready;
   const deltaVStart = sim.peek().readouts.deltaVTotal;
   let run: Awaited<ReturnType<typeof runHeadless>>;
@@ -106,6 +116,69 @@ export async function fly(scenarioId: string, targetId: string, startUt: number,
     capture: pilot.capture ? { ...pilot.capture } : null,
   };
 }
+
+/** The LH2 load `lh2` (kg) in the cruiser's own tanks (the parts `sc-...` that hold LH2), filled in the order of their ids. */
+function tankLoads(defs: DefLibrary, vehicleId: string, lh2: number): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  let left = lh2;
+  for (const p of [...defs.vehicles[vehicleId]!.parts].filter((x) => x.id.startsWith('sc-')).sort((x, y) => (x.id < y.id ? -1 : 1))) {
+    const capacity = defs.parts[p.def]!.resources?.find((r) => r.resource === 'LH2')?.capacity;
+    if (!capacity) continue;
+    const load = Math.min(capacity, left);
+    out[p.id] = { LH2: load };
+    left -= load;
+  }
+  if (left > 1) throw new Error(`tankLoads: ${lh2} kg is more than the tanks of ${vehicleId} hold`);
+  return out;
+}
+
+/**
+ * The LH2 the cruiser holds in the refuel orbit after `depots` depot flights, by fleet-data's own numbers
+ * (tests/unit/fleet/reachTable.ts): what its ascent left, less the raise to the refuel orbit with its loss, plus
+ * what each depot brings, up to its tanks' capacity. Never a hand-set level.
+ */
+async function refuelledLoad(bodyId: string, depots: number): Promise<{ lh2: number; atRefuel: number; deltaV: number }> {
+  const { defs } = await loadStaged();
+  const c = cruiserOf(defs);
+  const ascent = c.dry + c.afterAscent;
+  const before = costed(defs, bodyId, true, c, ascent, c.dry + c.capacity)!.before;
+  const atRefuel = ascent * Math.exp(-before / c.ve) - c.dry;
+  const lh2 = Math.min(c.capacity, atRefuel + depots * depotOf(defs).load);
+  return { lh2, atRefuel, deltaV: c.ve * Math.log((c.dry + lh2) / c.dry) };
+}
+
+describe.skipIf(!runs('mercury'))('a marginal body by flight: Mercury from the high refuel orbit', () => {
+  // the direct arc of the pilot's own porkchop that departs about 850 days after 2030-01-11 (95 days of flight; the
+  // cheapest of six years: 8,575 m/s impulsive from the refuel orbit)
+  const FROM = 947581200 + 835 * 86400;
+  it.each([3, 4])('the Albatross refuelled by %i depot flights, from the refuel orbit into a bound orbit about Mercury', async (depots) => {
+    const { defs } = await loadStaged();
+    const sc0 = defs.scenarios['transfer-albatross-leo-200']!;
+    if (sc0.start.kind !== 'orbit') throw new Error('not an orbit start');
+    const load = await refuelledLoad('mercury', depots);
+    const start = await refuelStart('mercury', FROM, FROM + 30 * 86400, sc0.start.inclinationDeg, sc0.start.periapsisAltitude);
+    expect(start.moonClearance).toBeGreaterThan(1.05);
+    const r = await fly('transfer-albatross-leo-200', 'mercury', start.startUt, undefined, { orbit: start.orbit, lh2: load.lh2, windowSpan: 30 * 86400 });
+    const line = `refuel orbit: ${depots} depot flights, ${(load.lh2 / 1000).toFixed(1)} t LH2 (${(load.atRefuel / 1000).toFixed(1)} t after the raise), ${load.deltaV.toFixed(0)} m/s; argument of perigee ${start.orbit.argPeDeg.toFixed(2)} deg, period ${(start.period / 86400).toFixed(2)} d, the Moon no nearer than ${start.moonClearance.toFixed(2)} of its sphere; left ${r.deltaVLeft.toFixed(0)} m/s`;
+    if (process.env['SOLAR_SYSTEM_VERBOSE']) console.log(line);
+    expect(r.failure, [line, ...r.log].join(String.fromCharCode(10))).toBeNull();
+    expect(r.bodyId).toBe('mercury');
+    expect(r.e).toBeLessThan(1);
+    expect(r.periapsisAltitude).toBeGreaterThan(0);
+    expect(Math.abs(r.deltaVStart - load.deltaV)).toBeLessThan(0.01 * load.deltaV);
+    // the two long burns were finite burns under holds: the escape within 5 % of the perigee impulse, the capture
+    // within 3 % of the node's impulse (the reach table's loss model charges the capture its cap of 25 %)
+    expect(r.escape).not.toBeNull();
+    expect(r.escape!.plannedDeltaV - r.escape!.impulsive).toBeLessThan(0.05 * r.escape!.impulsive);
+    expect((r.escape!.flownAngle * 180) / Math.PI).toBeLessThan(0.5);
+    expect(r.capture).not.toBeNull();
+    expect(r.capture!.plannedDeltaV - r.capture!.impulsive).toBeLessThan(0.03 * r.capture!.impulsive);
+    expect(Math.abs(r.capture!.flownDeltaV - r.capture!.plannedDeltaV)).toBeLessThan(0.01 * r.capture!.plannedDeltaV);
+    expect(r.capture!.lowestAltitude).toBeGreaterThan(r.capture!.floorAltitude);
+    // THE MARGIN, by the propellant read-out: Mercury closes on three depot flights with more than 8 % of the load to spare
+    expect(r.deltaVLeft).toBeGreaterThan(0.08 * r.deltaVStart);
+  }, 3_600_000);
+});
 
 describe.skipIf(!runs('mars'))('transfer flights to Mars on the staged library', () => {
   // one day before the pilot's Lambert windows of 2030-12-24, 2033-04-16 and 2035-06-26 (whole hours: on the tick grid)
