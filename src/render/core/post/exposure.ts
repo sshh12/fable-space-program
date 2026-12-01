@@ -388,14 +388,31 @@ export interface MeterResult {
  * The meter's rules of look 2 (the switch RendererOptions.look; requests ocean-13 and ocean-10), for exterior
  * and map views. With look 1 none of them is evaluated; the cabin's metering has none.
  *
- * 1. THE SKY'S BULK DOES NOT CLIP. Inside an atmosphere the target is at least the exposure at which the
- *    sky's METER2_BULK_PERCENTILE (its 90th percentile: the glow about the sun is the rest) is shown at
- *    METER2_SKY_MAX pre-exposed (0.69 of display white, 217 of 255, with the camera curve: where an overcast
- *    sky stands in a photograph, Y 0.62 to 0.68 over a sea at a fifth of it), by how much of the frame is sky (none
- *    under METER2_SKY_SHARE_FROM, full from _FULL). By day it never binds (a clear sky stands at 0.1 to 0.2
- *    at the daylight exposure). Under a low sun it is what holds the frame: the sun's light on the ground
- *    dies in the last degrees while the sky has lost a stop, and a frame exposed for the ground alone puts
- *    the sky at three to four (white with the camera curve; the present curve still showed 0.8 there).
+ * 1. THE SKY'S BULK IS HELD, AT THE COST OF ONE STOP AT MOST (lead decision of 2026-11-30; until then the
+ *    sky was held whatever it cost: three stops over an overcast sea and at sunset, the sea and the ground
+ *    near black). Inside an atmosphere the target is raised towards the exposure at which the sky's
+ *    METER2_BULK_PERCENTILE (its 90th percentile: the glow about the sun is the rest) is shown at
+ *    METER2_SKY_MAX pre-exposed (0.7: 217 of 255 with the camera curve), by how much of the frame is sky
+ *    (none under METER2_SKY_SHARE_FROM, full from _FULL), within three bounds:
+ *    (a) METER2_SKY_HOLD_MAX_EV (one stop) at most, counted from what the frame asks for WITHOUT ITS
+ *        HIGHLIGHTS (its mean and the prior; `evMeanOnly` below). So the rule never darkens a frame by more
+ *        than a stop against the target without it, and what the highlight term has already taken of that
+ *        stop (the bright far sea under an overcast: 0.8; a sunlit stack at sunset: 0.6; two canopies at
+ *        dawn: 0.5) the sky does not take again: sky and highlights together cost the frame without its sky
+ *        one stop against its own mean, not two. A sky that would need three is given the one and runs to
+ *        white, as a photograph that is not a silhouette lets it.
+ *    (b) never over the daylight bound for that sun (sunny 16 of the sun as it arrives + SUNLIT_HIGHLIGHT_
+ *        MAX_EV, while the rules under the sun hold): the frame without its sky is never shown darker than
+ *        the darkest the meter shows it by day.
+ *    (c) under an overcast the sky's bulk may stand at METER2_SKY_MAX_OVERCAST (0.95: 243 of 255) before
+ *        the rule acts at all: a camera exposes for the sea and the ground there and lets the sky run to
+ *        near white. The meter is not told of the clouds; it reads an overcast from the frame: the sun
+ *        stands well up (the elevations of the bound from below, SUNLIT_ELEVATION_*), no geometry in the
+ *        frame is as bright as a surface in its beam (SUNLIT_SURFACE and SUNLIT_EVIDENCE_*, the evidence
+ *        of that bound), and the sky is dim for that sun: its median under METER2_OVERCAST_SKY_FULL of a
+ *        white card on the ground in the beam (the game's overcasts: 0.08 to 0.14; a clear sky with its
+ *        horizon in the frame: 0.19 to 0.23), none from METER2_OVERCAST_SKY_NONE.
+ *    By day it never binds (a clear sky's bulk stands at 0.3 to 0.4 at the daylight exposure).
  * 2. UNDER A LOW SUN, A SMALL BRIGHT SUBJECT DOES NOT SET THE EXPOSURE. By day the highlight term is held
  *    to a quarter stop over the frame's mean and the prior (SUNLIT_SPOT_MAX_EV), and the prior is the frame
  *    (sunny 16). Under a low sun the prior is still sunny 16 for THAT sun, three stops over a sea that the
@@ -429,6 +446,10 @@ export interface MeterResult {
  */
 export const METER2_BULK_PERCENTILE = 0.9;
 export const METER2_SKY_MAX = 0.7;
+export const METER2_SKY_MAX_OVERCAST = 0.95;
+export const METER2_SKY_HOLD_MAX_EV = 1;
+export const METER2_OVERCAST_SKY_FULL = 0.15;
+export const METER2_OVERCAST_SKY_NONE = 0.2;
 export const METER2_SKY_SHARE_FROM = 0.02;
 export const METER2_SKY_SHARE_FULL = 0.1;
 export const METER2_SUBJECT_PERCENTILE = 0.75;
@@ -675,6 +696,8 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   }
 
   let evHistogram = evPrior;
+  // Exterior and map views: what the frame asks for without its highlight term (look 2, rule 1, bound a).
+  let evMeanOnly = evPrior;
   let w = 0;
   if (stats.mean > 0) {
     const evMean = ev100ForMidGrey(interior ? stats.logMean : stats.mean);
@@ -729,6 +752,7 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
         evHighlight += (evBulkHighlight - evHighlight) * bulkWeight;
       }
       evHistogram = underTheSun(Math.max(evMeanTerm, spot(evHighlight, Math.max(evMeanTerm, evPrior))));
+      evMeanOnly = underTheSun(evMeanTerm);
       // The same frame without what is brighter than the sun can make it: it sets the level, the rest clips.
       const first = luminanceBin(overWhite) + 1;
       let over = 0;
@@ -744,10 +768,15 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
         }
         evHistogram = spot(evHistogram, evLit);
       }
+      evMeanOnly = Math.min(evMeanOnly, evHistogram);
     }
     // (Look 2: lit pixels that carry no light say "dark", not 25 stops under the dark floor.)
     if (look2 && evHistogram < EV_DARK_FLOOR) evHistogram = EV_DARK_FLOOR;
     w = smooth(LIT_PRIOR_ONLY, evHistogram > evPrior ? LIT_FULL_BRIGHT : LIT_FULL, stats.litFraction);
+    if (look2) {
+      evMeanOnly = Math.max(evMeanOnly, EV_DARK_FLOOR);
+      evMeanOnly = evPrior + (evMeanOnly - evPrior) * smooth(LIT_PRIOR_ONLY, evMeanOnly > evPrior ? LIT_FULL_BRIGHT : LIT_FULL, stats.litFraction);
+    }
   }
   let ev = evPrior + (evHistogram - evPrior) * w;
 
@@ -762,17 +791,34 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
       sunlitFloor = sunlit * high * smooth(SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, bright / m.sampleCount);
       const evMin = evSun - SUNLIT_SHADOW_MIN_EV;
       if (ev < evMin) ev += (evMin - ev) * sunlitFloor;
+      if (evMeanOnly < evMin) evMeanOnly += (evMin - evMeanOnly) * sunlitFloor;
     }
   }
 
-  // Look 2: the sky's bulk does not clip (METER2, rule 1).
+  // Look 2: the sky's bulk is held, at the cost of one stop at most (METER2, rule 1).
   if (look2 && m.histogramSky && (m.skyInAir ?? 0) > 0) {
     let skyPixels = 0;
     for (let i = 0; i < HISTOGRAM_BINS; i++) skyPixels += m.histogramSky[i]!;
     const share = smooth(METER2_SKY_SHARE_FROM, METER2_SKY_SHARE_FULL, skyPixels / Math.max(1, m.sampleCount)) * Math.min(1, m.skyInAir ?? 0);
     if (share > 0) {
-      const evSky = Math.log2(binLuminance(percentileBin(m.histogramSky, 0, skyPixels, METER2_BULK_PERCENTILE)) / (METER2_SKY_MAX * EXPOSURE_K));
-      if (ev < evSky) ev += (evSky - ev) * share;
+      // (c) An overcast, read from the frame: the sun stands well up, nothing in the frame is in its beam, the sky is dim for it.
+      let overcast = 0;
+      const sunLux = m.sunIlluminance * m.sunVisibility;
+      const high = m.sunElevationSin === undefined ? 0 : smooth(SUNLIT_ELEVATION_MIN, SUNLIT_ELEVATION_FULL, m.sunElevationSin);
+      if (sunlitOutside > 0 && sunLux > 0 && high > 0) {
+        const card = (sunLux * m.sunElevationSin!) / Math.PI;
+        let inBeam = 0;
+        for (let i = luminanceBin((SUNLIT_SURFACE * sunLux) / Math.PI); i < HISTOGRAM_BINS; i++) inBeam += m.histogram[i]!;
+        const skyMedian = binLuminance(percentileBin(m.histogramSky, 0, skyPixels, 0.5));
+        overcast = sunlitOutside * high * (1 - smooth(SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, inBeam / m.sampleCount)) * (1 - smooth(METER2_OVERCAST_SKY_FULL, METER2_OVERCAST_SKY_NONE, skyMedian / card));
+      }
+      const skyMax = METER2_SKY_MAX + (METER2_SKY_MAX_OVERCAST - METER2_SKY_MAX) * overcast;
+      const evSky = Math.log2(binLuminance(percentileBin(m.histogramSky, 0, skyPixels, METER2_BULK_PERCENTILE)) / (skyMax * EXPOSURE_K));
+      // (a) One stop over what the frame's mean and the prior ask for; (b) not over the daylight bound for this sun.
+      let evBound = Math.min(ev, evMeanOnly) + METER2_SKY_HOLD_MAX_EV;
+      if (sunlit > 0 && evBound > evSunlitMax) evBound += (evSunlitMax - evBound) * sunlit;
+      const evHeld = Math.min(ev + (evSky - ev) * share, evBound);
+      if (evHeld > ev) ev = evHeld;
     }
   }
 

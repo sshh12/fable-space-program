@@ -1242,31 +1242,44 @@ describe('exterior metering at twilight: the sky lights the frame and counts (re
       expect(ev - last, `${elevation} deg`).toBeLessThan(1.2);
       last = ev;
     }
-    // ... and with look 2 (the default) the sky's bulk already holds the frame there (METER2, rule 1: its 90th
-    // percentile at 0.7 pre-exposed, 10.69 for this sky; the ground's own metering is 6.60), so from 2.3
-    // degrees down to the horizon the target moves by under 0.15 EV in all.
+    // ... and with look 2 (the default) from one stop over it: the sky's hold costs the ground a stop at most
+    // (METER2, rule 1 since the lead's decision of 2026-11-30: 7.60 while the sun's light still arrives; until
+    // then the sky's 90th percentile was held at 0.7 pre-exposed whatever it cost, 10.69 for this sky, and the
+    // target did not move from 2.3 degrees down). So with look 2 the sky comes in over the same two degrees,
+    // monotonic, no step over 0.6 EV: 7.60 -> 10.38.
     const held = at(2.3).targetEv100;
-    expect(held).toBeGreaterThan(at1(2.3) + 3.5);
-    expect(held).toBeCloseTo(10.69, 1);
-    for (const elevation of [2.1, 1.9, 1.7, 1.5, 1.3, 1.1, 0.9, 0.7, 0.5]) expect(Math.abs(at(elevation).targetEv100 - held), `${elevation} deg, look 2`).toBeLessThan(0.15);
+    expect(held).toBeCloseTo(at1(2.3) + 1, 6);
+    expect(held).toBeCloseTo(7.6, 2);
+    let last2 = held;
+    for (const elevation of [2.1, 1.9, 1.7, 1.5, 1.3, 1.1, 0.9, 0.7, 0.5]) {
+      const ev = at(elevation).targetEv100;
+      expect(ev, `${elevation} deg, look 2`).toBeGreaterThanOrEqual(last2 - 0.05);
+      expect(ev - last2, `${elevation} deg, look 2`).toBeLessThan(0.6);
+      last2 = ev;
+    }
+    expect(last2).toBeCloseTo(10.38, 2);
     // Twilight ends: from 6 to 12 degrees under the horizon the sky hands back to the night's metering (the
-    // twilight rule, look 1). With look 2 a sky as bright as this one is held at any hour (METER2, rule 1 has
-    // no hour: 10.69 at -12 degrees as at 2.3); a night sky is far under the level and is not held.
+    // twilight rule, look 1). With look 2 a sky as bright as this one has its one stop at any hour (METER2,
+    // rule 1 has no hour: 7.60 at -12 degrees as at 2.3); a night sky is far under the level and is not held.
     expect(at(-12, { look: 1 }).targetEv100).toBe(meter(v.ground, { ...sunAt(-12), look: 1 }).targetEv100);
     expect(at(-9, { look: 1 }).targetEv100).toBeLessThan(at(-6, { look: 1 }).targetEv100);
     expect(at(-9, { look: 1 }).targetEv100).toBeGreaterThan(at(-12, { look: 1 }).targetEv100);
-    expect(at(-12).targetEv100).toBeCloseTo(held, 1);
+    expect(at(-12).targetEv100).toBeCloseTo(held, 6);
+    expect(at(-9).targetEv100).toBeLessThan(at(-6).targetEv100);
+    expect(at(-9).targetEv100).toBeGreaterThan(at(-12).targetEv100);
   });
 
   it('daylight, the dawn of request atmosphere-clouds-10, the night and a camera above the air are metered as before', () => {
     const v = dusk();
     // The sun up and its light arriving (5 % of it and more): the twilight rule does not count the sky (look 1:
     // the sky histogram changes nothing). With look 2 a sky as bright against its ground as this dusk sky is
-    // held wherever the sun stands (METER2, rule 1: this test's sky under a high sun is not a daylight sky; a
-    // real one stands at 0.1 to 0.2 pre-exposed at the daylight exposure and the rule does not bind).
+    // held by its one stop wherever the sun stands (METER2, rule 1: 7.60 over the ground's 6.60; 10.69 while
+    // the sky was held whatever it cost. This test's sky under a high sun is not a daylight sky: a real one
+    // stands at 0.3 to 0.4 pre-exposed at the daylight exposure and the rule does not bind).
     for (const elevation of [31, 10, 5, 2.3]) {
       expect(meter(v.ground, { ...sunAt(elevation), histogramSky: v.sky, skyInAir: 1, look: 1 }).targetEv100, `${elevation} deg`).toBe(meter(v.ground, { ...sunAt(elevation), look: 1 }).targetEv100);
-      expect(at(elevation).targetEv100, `${elevation} deg, look 2`).toBeCloseTo(10.69, 1);
+      expect(at(elevation).targetEv100, `${elevation} deg, look 2`).toBeCloseTo(meter(v.ground, { ...sunAt(elevation) }).targetEv100 + 1, 6);
+      expect(at(elevation).targetEv100, `${elevation} deg, look 2`).toBeCloseTo(7.6, 2);
     }
     // The dawn frame: 7 km up, the sun 1 degree over the horizon, 0.24 of its light.
     const dawn = { sunIlluminance: sunThroughAir(SUN, 0.24, false), sunVisibility: 1, sunDirectShare: 0.24, sunElevationSin: sin(1) };

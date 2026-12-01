@@ -10,6 +10,10 @@
  *   CURVE_AB=flights  the two flights of the real app (the dawn splashdown, the entry) with CURVE_AB_LOOK=1|2
  *                     (one look per run: a flight is minutes long); the sheet is made when both looks exist
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/curve-ab.spec.ts --project=functional
+ *   CURVE_AB=meter2   the sky rule of look 2 (METER2 rule 1) before and after a change of it, within look 2:
+ *                     CURVE_AB_PHASE=before on the tree as it is, then =after on the changed tree (which also
+ *                     takes look 1 for comparison and makes the sheets meter2-*.png). The stills are reference
+ *                     checkpoints captured as the image gate captures them (1280 x 720, frame-exact).
  * Without CURVE_AB every test skips itself.
  */
 import fs from 'node:fs';
@@ -17,7 +21,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { applyRecipe, settleWorld, WORLD_VIEWS } from '../cockpit/world';
-import { captureDeterministic, expect, openPage, test, waitIdle } from '../harness';
+import { captureDeterministic, expect, openPage, readBaselineManifest, runBaselineSteps, test, waitIdle } from '../harness';
 import { repoRoot } from './helpers';
 
 const MODE = process.env['CURVE_AB'] ?? '';
@@ -43,21 +47,39 @@ interface Numbers {
   anyClipped: number;
   medianY: number;
   p95Y: number;
+  /** Mean of the picture's 8-bit channel values (absent in records made before the meter2 sheets). */
+  meanLevel?: number;
+  /** Display level (0..255) of the median of the metered geometry (the frame without its sky) at this exposure; null without lit geometry. */
+  nonSkyMedian?: number | null;
 }
 
 interface CoreHandle {
   look: number;
   displayLevel(x: number): number;
-  renderer: { exposureInfo(): { ev100: number; targetEv100: number; exposure: number }; meterInput(): { sunIlluminance: number; sunVisibility: number } | null };
+  renderer: { exposureInfo(): { ev100: number; targetEv100: number; exposure: number }; meterInput(): { sunIlluminance: number; sunVisibility: number; histogram: number[] } | null };
 }
 
-const readCore = (page: Page): Promise<{ look: number; ev100: number; targetEv100: number; sunLux: number; sunlitWhite: number | null; sunlitGrey: number | null; midGrey: number; input: unknown }> =>
+const readCore = (page: Page): Promise<{ look: number; ev100: number; targetEv100: number; sunLux: number; sunlitWhite: number | null; sunlitGrey: number | null; midGrey: number; nonSkyMedian: number | null; input: unknown }> =>
   page.evaluate(() => {
     const c = (globalThis as unknown as { __core?: CoreHandle }).__core;
     if (!c) throw new Error('no __core on this page: open it with coredebug=1');
     const e = c.renderer.exposureInfo();
     const m = c.renderer.meterInput();
     const sun = m ? m.sunIlluminance * m.sunVisibility : 0;
+    // The median of the metered geometry (exposure.ts: 256 bins over 32 stops from 2^-12 cd/m2).
+    let median = 0;
+    if (m) {
+      let total = 0;
+      for (const v of m.histogram) total += v;
+      let acc = 0;
+      for (let i = 0; total > 0 && i < m.histogram.length; i++) {
+        acc += m.histogram[i]!;
+        if (acc >= 0.5 * total) {
+          median = 2 ** (-12 + ((i + 0.5) / m.histogram.length) * 32);
+          break;
+        }
+      }
+    }
     return {
       look: c.look,
       ev100: e.ev100,
@@ -66,11 +88,12 @@ const readCore = (page: Page): Promise<{ look: number; ev100: number; targetEv10
       sunlitWhite: sun > 1 ? c.displayLevel(((0.9 * sun) / Math.PI) * e.exposure) : null,
       sunlitGrey: sun > 1 ? c.displayLevel(((0.18 * sun) / Math.PI) * e.exposure) : null,
       midGrey: c.displayLevel(0.18),
+      nonSkyMedian: median > 0 ? c.displayLevel(median * e.exposure) : null,
       input: m,
     };
   });
 
-function pictureNumbers(png: Buffer): { white: number; anyClipped: number; medianY: number; p95Y: number } {
+function pictureNumbers(png: Buffer): { white: number; anyClipped: number; medianY: number; p95Y: number; meanLevel: number } {
   const img = PNG.sync.read(png);
   const lin = (v: number): number => {
     const x = v / 255;
@@ -80,6 +103,7 @@ function pictureNumbers(png: Buffer): { white: number; anyClipped: number; media
   const hist = new Uint32Array(1001);
   let white = 0;
   let any = 0;
+  let sum = 0;
   const n = img.width * img.height;
   for (let i = 0; i < n; i++) {
     const r = img.data[4 * i]!;
@@ -87,6 +111,7 @@ function pictureNumbers(png: Buffer): { white: number; anyClipped: number; media
     const b = img.data[4 * i + 2]!;
     if (r >= 250 && g >= 250 && b >= 250) white++;
     if (r === 255 || g === 255 || b === 255) any++;
+    sum += r + g + b;
     hist[Math.round(1000 * (0.2126 * table[r]! + 0.7152 * table[g]! + 0.0722 * table[b]!))]!++;
   }
   const pct = (p: number): number => {
@@ -97,14 +122,14 @@ function pictureNumbers(png: Buffer): { white: number; anyClipped: number; media
     }
     return 1;
   };
-  return { white: white / n, anyClipped: any / n, medianY: pct(0.5), p95Y: pct(0.95) };
+  return { white: white / n, anyClipped: any / n, medianY: pct(0.5), p95Y: pct(0.95), meanLevel: sum / (3 * n) };
 }
 
 const caption = (n: Numbers): string =>
   `EV100 ${n.ev100.toFixed(2)} &middot; sunlit white ${n.sunlitWhite === null ? 'no sun' : `${n.sunlitWhite.toFixed(0)} of 255`} &middot; sunlit 18 % grey ${n.sunlitGrey === null ? '-' : n.sunlitGrey.toFixed(0)} &middot; pre-exposed 0.18 at ${n.midGrey.toFixed(0)} &middot; white pixels ${(100 * n.white).toFixed(2)} % (any channel at 255: ${(100 * n.anyClipped).toFixed(2)} %) &middot; picture median Y ${n.medianY.toFixed(3)}, p95 ${n.p95Y.toFixed(3)}`;
 
 /** One contact sheet: rows of cells (picture + caption), a title above and the reference photograph's numbers below. */
-async function sheet(page: Page, file: string, title: string, rows: { label: string; png: Buffer; caption: string }[][], reference: string, cellWidth: number): Promise<void> {
+async function sheet(page: Page, file: string, title: string, rows: { label: string; png: Buffer; caption: string }[][], reference: string, cellWidth: number, back = { width: 2560, height: 1440 }): Promise<void> {
   const cell = (c: { label: string; png: Buffer; caption: string }): string =>
     `<figure><div class="l">${c.label}</div><img width="${cellWidth}" height="${Math.round((cellWidth * 9) / 16)}" src="data:image/png;base64,${c.png.toString('base64')}"><figcaption>${c.caption}</figcaption></figure>`;
   const html = `<!doctype html><meta charset="utf-8"><style>
@@ -118,7 +143,7 @@ async function sheet(page: Page, file: string, title: string, rows: { label: str
   await page.setContent(html, { waitUntil: 'load' });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, await page.screenshot({ fullPage: true }));
-  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.setViewportSize(back);
 }
 
 /** The exposure has arrived at the meter's target (a page that meters; a held or overridden exposure passes at once). */
@@ -323,12 +348,28 @@ async function flightSheet(page: Page, id: string, title: string, shots: FlightS
 const shotOf = async (page: Page, label: string): Promise<FlightShot & { input: unknown }> => {
   const png = await page.screenshot();
   const core = await readCore(page);
-  return { label, png, numbers: { look: core.look, ev100: core.ev100, targetEv100: core.targetEv100, sunLux: core.sunLux, sunlitWhite: core.sunlitWhite, sunlitGrey: core.sunlitGrey, midGrey: core.midGrey, ...pictureNumbers(png) }, input: core.input };
+  return { label, png, numbers: { look: core.look, ev100: core.ev100, targetEv100: core.targetEv100, sunLux: core.sunLux, sunlitWhite: core.sunlitWhite, sunlitGrey: core.sunlitGrey, midGrey: core.midGrey, nonSkyMedian: core.nonSkyMedian, ...pictureNumbers(png) }, input: core.input };
 };
 
 test('curve A/B: 09-splashdown-at-dawn (the real app, the test pilot down to the water; before the contact, +3 s, +8 s, +15 s of wall time)', async ({ page }) => {
   test.skip(MODE !== 'flights', 'CURVE_AB=flights runs the two flights');
-  await openPage(page, withSwitches('/?scenario=qa-drogues&pilot=1&view=chase&scale=1&governor=off&mute=1&capture=0&hud=0', FLIGHT_LOOK), { timeoutMs: 300_000 });
+  const { shots, samples } = await dawnSplashdown(page, FLIGHT_LOOK);
+  await flightSheet(
+    page,
+    '09-splashdown-at-dawn',
+    'Splashdown at dawn with the canopies in frame (the real app, scenario qa-drogues; wall time after the contact, physics warp x4)',
+    shots,
+    samples,
+    DAWN_REFERENCE,
+  );
+});
+
+const DAWN_REFERENCE =
+  'no dawn photograph in the index; reentry-chutes/artemis2-mains.jpg: "canopies are darker than the sky (white stripes Y ~0.36 in the translucent shade)"; sea-surface-close/artemis2-floating-2.jpg: "Sky just above the horizon Y 0.56 ... sea just below the horizon Y 0.25 ... 0.45x ... sea near the camera Y 0.073 ... 0.13x"; soyuz-ms17-chute.jpg: "Canopy in sun Y 0.56 ... canopy/ground 3.65x"';
+
+/** The test pilot's descent at dawn down to the water: a picture before the contact and 3, 8 and 15 s of wall time after it, and the meter's inputs all the way. */
+async function dawnSplashdown(page: Page, look: number): Promise<{ shots: FlightShot[]; samples: { label: string; t: number; ev100: number; input: unknown }[] }> {
+  await openPage(page, withSwitches('/?scenario=qa-drogues&pilot=1&view=chase&scale=1&governor=off&mute=1&capture=0&hud=0', look), { timeoutMs: 300_000 });
   await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.brief().altitudeAsl < 150, undefined, { timeout: 15 * 60_000, polling: 250 });
   const shots: FlightShot[] = [];
   const samples: { label: string; t: number; ev100: number; input: unknown }[] = [];
@@ -348,16 +389,9 @@ test('curve A/B: 09-splashdown-at-dawn (the real app, the test pilot down to the
     if (contact === null && t > 600) throw new Error('no contact with the water in 600 s');
   }
   const evs = samples.filter((s) => s.label.startsWith('contact')).map((s) => s.ev100);
-  console.log(`[curve-ab] 09-splashdown-at-dawn look ${FLIGHT_LOOK}: EV100 before the contact ${shots[0]!.numbers.ev100.toFixed(2)}; after it ${Math.min(...evs).toFixed(2)} .. ${Math.max(...evs).toFixed(2)}; ${shots.map((s) => `${s.label}: EV ${s.numbers.ev100.toFixed(2)}, median Y ${s.numbers.medianY.toFixed(3)}`).join('; ')}`);
-  await flightSheet(
-    page,
-    '09-splashdown-at-dawn',
-    'Splashdown at dawn with the canopies in frame (the real app, scenario qa-drogues; wall time after the contact, physics warp x4)',
-    shots,
-    samples,
-    'no dawn photograph in the index; reentry-chutes/artemis2-mains.jpg: "canopies are darker than the sky (white stripes Y ~0.36 in the translucent shade)"; sea-surface-close/artemis2-floating-2.jpg: "Sky just above the horizon Y 0.56 ... sea just below the horizon Y 0.25 ... 0.45x ... sea near the camera Y 0.073 ... 0.13x"; soyuz-ms17-chute.jpg: "Canopy in sun Y 0.56 ... canopy/ground 3.65x"',
-  );
-});
+  console.log(`[curve-ab] 09-splashdown-at-dawn look ${look}: EV100 before the contact ${shots[0]!.numbers.ev100.toFixed(2)}; after it ${Math.min(...evs).toFixed(2)} .. ${Math.max(...evs).toFixed(2)}; ${shots.map((s) => `${s.label}: EV ${s.numbers.ev100.toFixed(2)}, median Y ${s.numbers.medianY.toFixed(3)}`).join('; ')}`);
+  return { shots, samples };
+}
 
 test('curve A/B: 10-entry (the real app, scenario qa-entry flown by the test pilot; peak heating and peak g)', async ({ page }) => {
   test.skip(MODE !== 'flights', 'CURVE_AB=flights runs the two flights');
@@ -402,4 +436,140 @@ test('curve A/B: 10-entry (the real app, scenario qa-entry flown by the test pil
     samples,
     'no exterior photograph of a plasma sheath in the index; reentry-chutes/eft1-plasma-side-window.jpg (from inside): "pink-magenta to salmon field (mean rgb 120,95,109) ... hot white-yellow core at the window edge"',
   );
+});
+
+// ------------------------------------------------- the sky rule of look 2 before and after a change of it (meter2)
+
+const PHASE = process.env['CURVE_AB_PHASE'] === 'after' ? 'after' : 'before';
+const M2 = path.join(OUT, 'meter2');
+const SMALL = { width: 1280, height: 720 };
+const M2_LABELS: Record<string, string> = {
+  look1: 'look 1 (for comparison: the curve and the meter before look 2)',
+  before: 'look 2, the sky rule as it was (the sky held at 0.7 pre-exposed, whatever it cost the rest)',
+  after: 'look 2, the sky rule as it is now',
+};
+
+const caption2 = (n: Numbers): string =>
+  `EV100 ${n.ev100.toFixed(2)} &middot; mean display level ${(n.meanLevel ?? NaN).toFixed(0)} of 255 &middot; the frame without its sky: median at ${n.nonSkyMedian === null || n.nonSkyMedian === undefined ? '-' : `${n.nonSkyMedian.toFixed(0)} of 255`} &middot; picture median Y ${n.medianY.toFixed(3)}, p95 ${n.p95Y.toFixed(3)} &middot; white pixels ${(100 * n.white).toFixed(2)} % (any channel at 255: ${(100 * n.anyClipped).toFixed(2)} %)${n.sunlitWhite === null ? '' : ` &middot; sunlit white ${n.sunlitWhite.toFixed(0)}`}`;
+
+function keep2(dir: string, id: string, png: Buffer, numbers: Numbers, input: unknown): void {
+  fs.mkdirSync(path.join(M2, dir), { recursive: true });
+  fs.writeFileSync(path.join(M2, dir, `${id}.png`), png);
+  fs.writeFileSync(path.join(M2, dir, `${id}.json`), JSON.stringify({ scene: id, numbers, input }));
+  console.log(`[meter2] ${dir} ${id}: ${caption2(numbers).replace(/&middot;/g, '|')}`);
+}
+
+/** The sheet of one still once its picture before and its picture after exist: look 1 (if taken), before, after. */
+async function sheet2(page: Page, id: string, title: string, reference: string, back: { width: number; height: number }): Promise<void> {
+  const cells: { label: string; png: Buffer; caption: string }[] = [];
+  for (const dir of ['look1', 'before', 'after']) {
+    const meta = path.join(M2, dir, `${id}.json`);
+    if (!fs.existsSync(meta)) {
+      if (dir === 'look1') continue;
+      return;
+    }
+    const numbers = (JSON.parse(fs.readFileSync(meta, 'utf8')) as { numbers: Numbers }).numbers;
+    cells.push({ label: M2_LABELS[dir]!, png: fs.readFileSync(path.join(M2, dir, `${id}.png`)), caption: caption2(numbers) });
+  }
+  await sheet(page, path.join(OUT, `meter2-${id}.png`), title, [cells], reference, 960, back);
+}
+
+const numbersOf = (core: Awaited<ReturnType<typeof readCore>>, png: Buffer): Numbers => ({
+  look: core.look,
+  ev100: core.ev100,
+  targetEv100: core.targetEv100,
+  sunLux: core.sunLux,
+  sunlitWhite: core.sunlitWhite,
+  sunlitGrey: core.sunlitGrey,
+  midGrey: core.midGrey,
+  nonSkyMedian: core.nonSkyMedian,
+  ...pictureNumbers(png),
+});
+
+/** Reference checkpoints, captured as the image gate captures them. `sheet`: one of the lead's scenes; without it only the meter's input is kept (for replaying the rule on every metered checkpoint inside an atmosphere). */
+const CHECKPOINTS2: { name: string; title: string; reference: string; sheet: boolean }[] = [
+  {
+    name: 'ocean-climb-2m',
+    title: 'Open ocean from 2 m under an overcast (the reference checkpoint ocean-climb-2m)',
+    reference: 'sea-surface-close/rough-sea-nato.jpg: "Sea Y 0.13 (85,95,104) is 0.2x the overcast sky (207,211,215)."; section: "The sea mirrors the sky. Under overcast it is ~0.2x the sky (85,95,104)."',
+    sheet: true,
+  },
+  {
+    name: 'ocean-climb-200m',
+    title: 'Open ocean from 200 m under an overcast (the reference checkpoint ocean-climb-200m)',
+    reference: 'sea-surface-close/rough-sea-nato.jpg: "Sea Y 0.13 (85,95,104) is 0.2x the overcast sky (207,211,215)."; sky-ground-clouds/overcast-landscape.jpg: "cloud p5-p95 Y 0.136-0.243 (1.8x) ... the scene\'s brightest element is the sky"',
+    sheet: true,
+  },
+  {
+    name: 'pad-sunset',
+    title: 'The pad at sunset, the sun 3 degrees up in the west (the reference checkpoint pad-sunset)',
+    reference: 'no photograph of a pad at sunset in the index; liftoff-ascent/artemis2-launch-1.jpg (dusk): "Plume core clipped against a dusk sky (Y 0.11, 88,91,107)"; sky-ground-clouds/sunset-crepuscular-pacific.jpg: "Clouds against the sun are dark silhouettes (50,50,46) with bright silver edges"',
+    sheet: true,
+  },
+  {
+    name: 'pad-noon',
+    title: 'CONTROL: the pad at noon (the reference checkpoint pad-noon)',
+    reference: 'launch-pad/sls-pad-blue-sky.jpg: "Sky goes from Y 0.15 (80,108,156) up high to Y 0.33 (141,152,168) near the horizon. The white core stage in sun is Y 0.63, the concrete hardstand Y 0.18 (119,104,88) and the grass Y 0.09 olive."',
+    sheet: true,
+  },
+  {
+    name: 'leo-day',
+    title: 'CONTROL, must not move: low orbit over the day side (the reference checkpoint leo-day)',
+    reference: 'earth-orbit-clouds/cloud-gazing-pacific.jpg: "Ocean is Y 0.042, rgb (25,60,95); cloud median Y 0.39 and p95 0.62, about 15x the ocean."',
+    sheet: true,
+  },
+  ...['splashdown', 'parachute-descent', 'ascent-cloud-deck', 'ascent-10km', 'sweep-app-pad'].map((name) => ({ name, title: name, reference: '', sheet: false })),
+];
+
+test.describe('the sky rule of look 2 on reference checkpoints', () => {
+  test.use({ viewport: SMALL, deviceScaleFactor: 1 });
+  for (const c of CHECKPOINTS2) {
+    test(`meter2 (${PHASE}): ${c.name}`, async ({ page }) => {
+      test.skip(MODE !== 'meter2', 'CURVE_AB=meter2 runs the before and after of the sky rule');
+      const entry = readBaselineManifest().checkpoints[c.name];
+      if (!entry || entry.page === null) throw new Error(`no framed checkpoint "${c.name}" in the baseline manifest`);
+      for (const look of PHASE === 'after' && c.sheet ? [1, 2] : [2]) {
+        await openPage(page, withSwitches(entry.page, look), { timeoutMs: 300_000 });
+        await runBaselineSteps(page, entry.setup ?? [], 300_000);
+        const png = await captureDeterministic(page, entry.frames, 300_000);
+        const core = await readCore(page);
+        expect(core.look, `${c.name}: the page runs look ${look}`).toBe(look);
+        keep2(look === 1 ? 'look1' : PHASE, c.name, png, numbersOf(core, png), core.input);
+      }
+      if (c.sheet) await sheet2(page, c.name, c.title, c.reference, SMALL);
+    });
+  }
+});
+
+test(`meter2 (${PHASE}): splashdown-overcast`, async ({ page }) => {
+  test.skip(MODE !== 'meter2', 'CURVE_AB=meter2 runs the before and after of the sky rule');
+  const s = STILLS.find((x) => x.id === '08-splashdown-overcast')!;
+  for (const look of PHASE === 'after' ? [1, 2] : [2]) {
+    await openPage(page, withSwitches(s.url, look), { timeoutMs: 300_000 });
+    await s.setup(page);
+    await exposureSettled(page);
+    const png = await page.screenshot();
+    const core = await readCore(page);
+    expect(core.look, `splashdown-overcast: the page runs look ${look}`).toBe(look);
+    keep2(look === 1 ? 'look1' : PHASE, 'splashdown-overcast', png, numbersOf(core, png), core.input);
+  }
+  await sheet2(page, 'splashdown-overcast', s.title, s.reference, { width: 2560, height: 1440 });
+});
+
+test(`meter2 (${PHASE}): splashdown-at-dawn (the real app, the test pilot down to the water; before the contact, +3 s, +8 s, +15 s of wall time)`, async ({ page }) => {
+  test.skip(MODE !== 'meter2', 'CURVE_AB=meter2 runs the before and after of the sky rule');
+  const { shots, samples } = await dawnSplashdown(page, 2);
+  const dir = path.join(M2, PHASE);
+  fs.mkdirSync(dir, { recursive: true });
+  shots.forEach((s, i) => fs.writeFileSync(path.join(dir, `splashdown-at-dawn-${i}.png`), s.png));
+  fs.writeFileSync(path.join(dir, 'splashdown-at-dawn.json'), JSON.stringify({ scene: 'splashdown-at-dawn', shots: shots.map((s) => ({ label: s.label, numbers: s.numbers })), samples }));
+  for (const s of shots) console.log(`[meter2] ${PHASE} splashdown-at-dawn, ${s.label}: ${caption2(s.numbers).replace(/&middot;/g, '|')}`);
+  const rows: { label: string; png: Buffer; caption: string }[][] = [];
+  for (const phase of ['before', 'after']) {
+    const meta = path.join(M2, phase, 'splashdown-at-dawn.json');
+    if (!fs.existsSync(meta)) return;
+    const list = (JSON.parse(fs.readFileSync(meta, 'utf8')) as { shots: { label: string; numbers: Numbers }[] }).shots;
+    rows.push(list.map((m, i) => ({ label: `${phase === 'before' ? 'the sky rule as it was' : 'the sky rule as it is now'}: ${m.label}`, png: fs.readFileSync(path.join(M2, phase, `splashdown-at-dawn-${i}.png`)), caption: caption2(m.numbers) })));
+  }
+  await sheet(page, path.join(OUT, 'meter2-splashdown-at-dawn.png'), 'Splashdown at dawn with the canopies in frame, look 2 before and after the change of the sky rule (the real app, scenario qa-drogues; wall time after the contact)', rows, DAWN_REFERENCE, 640);
 });
