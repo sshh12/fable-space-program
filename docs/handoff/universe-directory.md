@@ -9,31 +9,26 @@ the held ship, the lost distance, the top of the elevation range).
 
 | Scope item | State | Evidence |
 |---|---|---|
-| A. Directory: records, worldline rows, tombstones and lineage, holder and epoch, hand-over as an in-memory flip written ahead, per-body passive index | BUILT. NOT measured: memory per passive vessel | `src/universe/core.ts`, `records.ts`, `lineage.ts`, `islands.ts`; rule tests and the fuzzer |
+| A. Directory: records, worldline rows, tombstones and lineage, holder and epoch, hand-over as an in-memory flip written ahead, per-body passive index | BUILT. Memory per passive vessel: 731 B measured against "about 0.5 kB", NOT MET | `src/universe/core.ts`, `records.ts`, `lineage.ts`, `islands.ts`; rule tests and the fuzzer |
 | B. Clocks: closed form with `untilTick`, the four kinds, sticky membership, bound and guest, fork, follow, carry limit, live clock with the resume window | BUILT | `tests/universe/clocks.test.ts` 12 |
 | C. Rules U1-U19, U8b | BUILT at the directory level; first-touch DETECTION is contact-docking's (the commit path exists) | `rules-u1-u5.test.ts` 20, `rules-u6-u11.test.ts` 25, `rules-u12-u19.test.ts` 15; the fuzzer |
-| D. Forecast chains and screening | BUILT. NOT measured as the acceptance asks (10,000 objects in one shell; chain extension cost) | `src/sim/orbit/conjunction/conjunction.test.ts` 11; re-screen in `rules-u6-u11` (U10) |
+| D. Forecast chains and screening | BUILT and measured (section 5) | `src/sim/orbit/conjunction/conjunction.test.ts` 11; re-screen in `rules-u6-u11` (U10) |
 | E. Island lifecycle with the REAL island, the scheduler interface, lagCap / tau / acceptance window, InputAck | NOT BUILT. The directory side exists (island records, reports, merge tick, split, fence, `fallBehind`); the types of the scheduler are in `src/core/contracts/universe.ts` and nothing implements them | section 1 |
-| F. Pads, the visible launch queue, expiry with the pressure rule | BUILT | `pads.test.ts` 18 (the launch-slot model run included), `expiry.test.ts` (written; see section 1 for its state) |
+| F. Pads, the visible launch queue, expiry with the pressure rule | BUILT | `pads.test.ts` 18 (the launch-slot model run included), `expiry.test.ts` 10 (every row, the pressure rule, churn) |
 | F. Objectives observer, admission hooks beyond the launch cap, UniverseHost (typed messages of net.ts) | NOT BUILT | section 1 |
 | G. LocalSession beside World, `createLocalSession`, the mission on it | NOT BUILT | section 1 |
-| The model-based fuzzer | BUILT: 21 operations, invariants after every operation | `tests/universe/fuzz.test.ts`; see section 5 |
+| The model-based fuzzer | BUILT and GREEN: 10,000 sequences of 120 operations (22 kinds), the invariants after every operation | `tests/universe/fuzz.test.ts`; see section 5 |
 | Adversarial cases of 28.2 | PARTLY: those the rule tests cover are listed in section 6; the rest are not written | section 6 |
 
 ## 1. Exactly what is next (in this order)
 
-1. `tests/universe/expiry.test.ts` was written at the stop and its first run was not seen through: run it,
-   fix what it finds (the churn test loads `rules/staging.json` through `loadDefs(fsDefSource())`).
-2. The fuzzer at 10,000 sequences of 120 operations: one seed between 501 and 10,000 runs for minutes
-   (found at the stop, not yet located). `FUZZ_FROM=<seed> FUZZ_SEQUENCES=<n>` runs a range; a sequence over
-   5 s now fails with its seed and its log. Suspects, in order: a timer that re-arms at its own up-time
-   (`armFateTimer` with a wake tick that does not move; `armQueueTimer` was one and is fixed), and
-   `extendChain` asked for a tick years ahead on a closed orbit that is NOT clear for ever (it then searches
-   that many revolutions: cap the revolutions it searches per call and report `capped`).
-3. The measurements of section 5 (a bench test in `tests/universe/measure.test.ts`: 10,000 passive objects
-   in one shell; chain extension; `process.memoryUsage` per passive row; a reservation decision).
-4. The adversarial cases still open (section 6).
-5. E: `src/universe/scheduler.ts` (`IslandPlan` per island from `StepBudget`: lane, `targetTick`,
+1. The adversarial cases still open (section 6): each is a scenario over rules that exist.
+2. Memory per passive row: 731 B against "about 0.5 kB". A row costs a `VesselRec` (33 fields), one craft
+   (10 fields), two id strings, and an entry in each of `vessels`, `issuedIds`, a shell set and the owner
+   index. Cuts that change no behaviour: `issuedIds` only for ids that are no longer rows; the craft of a
+   one-craft debris row folded into the row; the flags packed into one number.
+3. The limits of section 8.
+4. E: `src/universe/scheduler.ts` (`IslandPlan` per island from `StepBudget`: lane, `targetTick`,
    `limitTick`, `dueTick`, L = min(lagCap, tau / 20), 0 at tau <= 4 s and under a threshold watch;
    `InputAcceptance`), then `src/universe/host.ts`: real islands of `src/sim/island` behind the effects
    (`islandOpen` -> `createIsland` / `add`; `islandInput` -> `applyInput`; `admit` -> `add` with
@@ -41,11 +36,11 @@ the held ship, the lost distance, the top of the elevation range).
    over the passive index, the journal with the LANDING tick of every rails advance, a merge atomic to the
    journal (never `encode()` / `hash()` between two adds of a merge), every input held to "queued before its
    tick", the vessel budget as dilation through `fallBehind`.
-6. F rest: the objectives observer (milestones.ts logic attached to ONE craft: another craft's loss does not
+5. F rest: the objectives observer (milestones.ts logic attached to ONE craft: another craft's loss does not
    fail it), UniverseHost's typed messages (keys exact: `clock`, `islandEnter`, `islandOp`, `islandKey`,
    `islandDelta`, `inputAck`, `relevantFull` / `relevantDelta`, the census documents, `conjunctions`,
    `event` with the provisional flag, `spawnQueued`, `seatResult`, `pads`, `ships`, `prompts`, `notice`).
-7. G: `src/session` (`createLocalSession` beside `createSession`), rules/local.json, the stores (launchQueue
+6. G: `src/session` (`createLocalSession` beside `createSession`), rules/local.json, the stores (launchQueue
    always null, `cancelSpawn` reports that nothing waits), the in-process PlanningService, and the two
    HOST-LEVEL TESTS OF THE HELD SHIP the lead asked for (a pilot about the Moon with a second ship of theirs
    re-entering at the Earth: it runs in ITS OWN island at full fidelity, the pilot's rails warp is refused
@@ -140,11 +135,15 @@ effect `clearing { a, b, later, on, accel, tick }`; who applies it is island-cor
 
 | Acceptance line | State |
 |---|---|
-| One test per rule U1-U19, U8b, per pad rule | 90 tests in five files, all green at bc3f3a7 (plus the conjunction suite's 11) |
-| Fuzzer, 10,000 sequences | 10,000 x 60 operations green (2 s: 252,332 operations, 47,288 vessels, 964 grants, 540 commits, 238 releases, 4,593 jumps). At 120 operations 500 sequences are green; the full 10,000 hit one seed that does not end (section 1, item 2). Bugs it found and that are fixed: a committed reservation left on the row; a held pilot seated again while a member of its hold clock; an island's tick left behind a jump of its vessel; an assembly id issued twice within one tick; a re-paced vessel taking its island's clock with it; a reservation naming the clock an island had left; a tombstone deleted by a pad roll-back; a queue timer re-armed every tick |
+| One test per rule U1-U19, U8b, per pad rule | 105 tests in eight files of `tests/universe` and 11 in `src/sim/orbit/conjunction`, all green at f168b3a; `tools/dev/boundaries.test.ts` 93 of 93. "Fails when the rule is removed" was NOT checked by removing each rule (no mutation run): each test asserts the rule's own effect |
+| Fuzzer, 10,000 sequences | GREEN at f168b3a: 10,000 sequences of 120 operations in 3 s: 583,053 operations on 91,371 vessels; 5,617 admissions, 3,715 grants, 11 denials, 2,266 commits, 1,158 releases, 13,945 jumps, 1,786 jumps onto a clock, 248 advances, 505 docks, 176 undocks, 564 merges, 496 splits, 8,287 fences, 22,371 spawns, 46,716 removals; the slowest sequence 9 ms. A sequence over 5 s fails with its seed (`FUZZ_FROM`, `FUZZ_SEQUENCES`, `FUZZ_TRACE`). Bugs it found, all fixed: a committed reservation left on the row; a held pilot seated again while a member of its hold clock; an island's tick left behind a jump of its vessel; an assembly id issued twice within one tick; a re-paced vessel taking its island's clock with it; a reservation naming the clock an island had left; a tombstone deleted by a pad roll-back; a queue timer polled every tick; a chain asked for unbounded revolutions (now `MAX_REVOLUTIONS` 2048, then "not computed this far ahead"); a holding pilot moved with a vessel somebody else flew. WEAK SPOTS of the fuzzer: only 11 denials (two islands rarely compete for one vessel); the invariant "no vessel solid for a clock while overlapping one that was there first" is NOT checked; the U5 bound is checked with 45 s of slack for the report interval; the islands are the directory's records, not real islands |
 | Launch slots | `pads.test.ts`: through the real spawn path a saturated complex seats `pads x 3600 / cycle` per wall hour within one cycle of every pad (600 with today's 25 pads and 150 s, asserted as the formula); the reservoir is exactly `pads x cohortHorizon / cycle` (201,600) and after it only the sustained rate; pad dwell and the pad's disconnect grace do not move across a 40 s outage |
 | The mission on `createLocalSession` | NOT BUILT |
-| Screening one orbit change against 10,000 objects in one shell; chain extension cost; memory per passive vessel; a reservation decision under 5 ms | NOT MEASURED |
+| Screening one orbit change against 10,000 passive objects in one shell | `measure.test.ts`: 10,002 objects at 7,000 km +- 10 km on every plane, each a little eccentric: 127 ms for one day, 120 ms for 30 days, 119 ms for a year, every chain made in that time (108 to 115 ms with the chains resident); 4,721 past the shell filter, 41 past the path filter, 2 to 9 coincidences refined, 1 to 3 encounters |
+| Chain extension cost | a closed orbit clear for ever 1.0 us (one patch, no search); a decaying ellipse to its horizon 6 us; an ellipse through the Moon's sphere 0.5 ms for its first hour and 0.6 ms more to +12 days (2 patches, 4 patch computations) |
+| Directory memory per passive vessel | 731 bytes (50,000 rows of one craft, no chain resident) against "about 0.5 kB": NOT MET (section 1, item 2) |
+| A reservation decision under 5 ms | mean 6 to 23 us and 99th percentile 32 to 70 us over 280 decisions (four runs), 10,300 passive objects in the directory and 300 copies in the island. The slowest single sample of a run was 34 us to 4.7 ms, a different decision each run; the test asserts the 99th percentile |
+| Churn | 50,000 single-launch accounts on `rules/staging.json`, one launch per 6 s: 162 passive objects at the plateau from the first 5,000 launches on, a cap of 50,000, no launch refused |
 
 ## 6. The adversarial cases of 28.2 (those that need no contact)
 
@@ -166,7 +165,33 @@ effect `clearing { a, b, later, on, accel, tick }`; who applies it is island-cor
 | A stage dropped by one pad's rocket is solid to a rocket launched two minutes later | NOT written (U13 gives the stage its island on the live clock; admission into the second rocket's island needs the proximity pass of E) |
 | Debris on a free-return orbit viewed and claimed at +10 days; a viewer past the chain end | chains across the Moon's sphere: conjunction suite; the claim at +10 days is NOT written |
 | A 65th vessel is still admitted | NOT written (nothing refuses for the budget; `fallBehind` is the dilation) |
-| Every expiry row; churn | `expiry.test.ts` (written, not yet seen green) |
+| Every expiry row; churn | `expiry.test.ts` 10 tests, green |
+
+"Written failing-first" was not done as the brief words it: the tests were written with the rules, and the
+fuzzer and the first runs are what failed first (the list in section 5).
+
+## 8. Known limits at the first builder's stop
+
+- THE PRESSURE RULE WAS NOT SEEN UNDER LOAD: the churn on staging rules plateaus at 162 objects, far under
+  the threshold, so the pressure rule never engages there (it is tested with a cap of 20 and of 6 in
+  `expiry.test.ts`). A churn at the default retention against a small cap is not written.
+- `sweep` visits every row and, under pressure, sorts every owner: not measured at 50,000 rows.
+- Nothing calls `recoverResting` (the 60 s rest rule) or `sweepIfDue` by itself: the host does (E).
+- The proximity pass (which passive vessels an island should admit) is the host's: `admit` judges a
+  candidate, nothing proposes one.
+- `screenObjects` looks at every wanderer for every mover (no index over them); two patches about different
+  bodies are sampled at a uniform step (decision D3).
+- The census documents, `TimeView` and the offers of the time strip are not assembled anywhere: `viewOf`,
+  `clockState` (clock.ts), `expiryOf`, `padStates` and `rejoinOffer` give the parts.
+- A cohort clock is made on first use and never dropped.
+- `claim.reservationReleaseDelay` and `claim.clearingTimeout` are counted in the ISLAND's ticks at its
+  reports: their resolution is the report interval of the host.
+- `timeRules.ts` tells two refusals apart by their text (`/carry limit/`, `/encounter|closely/`): a reason
+  code on `TimeAnswer` is the clean form.
+- A proposal on a shared clock that a present member does not answer LAPSES at the end of the ready-check
+  (it is not accepted by silence); U6 says only that an idle or disconnected member does not block.
+- The launch-slot model run counts light vehicles; the per-class figures (a heavy vehicle has the heavy
+  pads only) are asserted on `usablePads`, not by a run per class.
 
 ## 7. For the next packages
 
