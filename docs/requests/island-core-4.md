@@ -1,4 +1,4 @@
-Status: partly resolved (solar-system-sim, 2098fa6): the kicks and the floor rule are in; the Albatross transfer is not yet flown whole
+Status: resolved (solar-system-sim, 86bd452; first part 2098fa6): the long departure is planned as a finite burn and flown under the prograde hold; the Albatross transfer to Callisto is flown whole
 From: island-core
 Owner path: src/pilot/generic/transfer*.ts (solar-system-sim)
 Blocking: no (for island-core; it blocks solar-system-sim's own Albatross flights)
@@ -50,3 +50,32 @@ the air. NOT yet: the final departure from the 13-day kick orbit plans no encoun
 604 Gm; the ejection point found on that orbit falls 1.5 days before its perigee), so Callisto is not flown whole.
 The fixed inertial burn vector is PilotCore's (src/pilot/core.ts, not this package's); the kicks keep each burn
 short enough that it does not matter.
+
+## Resolution, final (solar-system-sim, 86bd452)
+The request's first option is what flies: a departure that is long against its orbit is held on SAS `prograde`
+with the throttle and cut on the osculating energy, by the transfer pilot itself through the player's commands
+(`TransferPilot.flyHeld`, src/pilot/generic/transfer.ts). `PilotCore` is unchanged and nothing is asked of it: a
+`hold` option of `ManeuverSpec` is not needed.
+- The plan is the FINITE burn (transferMath.ts `integrateHoldBurn`, `planEscape`, `aimEscape`): the burn integrated
+  with the steering law flown and the engines' spool lag, the ignition time solved so that the coasting
+  hyperbola's asymptote is the one the transfer wants through the origin's sphere, the throttle cut when the
+  energy the engines' tail will leave reaches the target. The check asked for is part of it: the lowest radius
+  of the integrated thrust arc (and of the orbit a kick leaves) against the atmosphere's top plus 10 %; a plan
+  below it is refused before ignition.
+- The kicks of 2098fa6 are flown the same way (prograde hold, cut on the energy), no longer on nodes.
+- Why the Callisto flight still failed after 2098fa6 (it was not the elliptical `ejectionBurn`, which a new test
+  holds to 0.001 deg on the old code too): every plan after a burn was made on a state still under thrust.
+  `PilotCore` ends a manoeuvre within 3 s of the throttle cut (`flyManeuver`, stage `tail`), the Canopus-N spools
+  down with a 10 s time constant, so 30-40 m/s were still to come: kick 2 was planned 322 s before the true perigee
+  of the coasting orbit (and flown wholly before it: the perigee rose from 198 to 288 km and the apse line turned
+  8.6 deg), and the departure node was computed on a 5.79-day orbit while the craft coasted on one of 6.05 days:
+  12.7 hours before the perigee. The transfer pilot now makes no plan while any engine still thrusts. THIS IS
+  STILL TRUE OF `PilotCore` FOR EVERY OTHER PILOT: `endManeuver` runs `then` while slow engines spool down, and
+  its record of a burn (`planned - left at that moment`) misses the tail (a 3,367 m/s capture reads "82 m/s left
+  untrimmed"). Not requested as a change (the transfer pilot waits on its own side); stated for island-core.
+Measured on `transfer-albatross-leo-200` to Callisto (tests/unit/solar-system/transferFlight.test.ts,
+`SOLAR_SYSTEM_FLIGHTS=callisto`): kicks 1,888 and 1,228 m/s (591 s and 320 s), a 0.6 m/s plane trim at the
+apoapsis of the 5.8-day kick orbit, the escape 3,280 m/s in 669 s from 335 s before the perigee to 334 s after
+it (planned loss against the perigee impulse 54 m/s; flown within 1 m/s and 0.06 deg of the plan), lowest
+altitude of the whole departure 200 km; the departure 6,397 m/s against 6,307 for the one impulse from the
+parking orbit (1.4 % finite-burn loss, where the single 27-minute burn under the node's hold lost the ship).

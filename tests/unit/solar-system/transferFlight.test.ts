@@ -36,9 +36,10 @@ export interface FlightResult {
   failure: string | null;
   log: string[];
   flown: Record<string, number>;
-  /** Delta-v flown in all, m/s; what the craft had at the start, m/s. */
+  /** Delta-v flown in all by the pilot's record (planned less what each burn left), m/s; what the craft had at the start and has at the end by the read-out, m/s. */
   total: number;
   deltaVStart: number;
+  deltaVLeft: number;
   simDays: number;
   wallSeconds: number;
   /** The escape as planned and flown, when the departure was a finite burn under the prograde hold (null: a node burn). */
@@ -84,7 +85,7 @@ export async function fly(scenarioId: string, targetId: string, startUt: number,
   const total = Object.values(flown).reduce((a, b) => a + b, 0);
   const wallSeconds = (performance.now() - t0) / 1000;
   log.unshift(sc.start.kind === 'orbit' ? `parking orbit: ${sc.start.inclinationDeg.toFixed(2)} deg, node ${sc.start.lanDeg.toFixed(2)} deg` : `arrival start in the sphere of ${sc.start.kind === 'state' ? sc.start.bodyId : '?'} at ${sc.startUt}`);
-  log.push(`end: ${run.reason}, body ${v.bodyId}, e ${s.readouts.eccentricity.toFixed(4)}, flown ${total.toFixed(0)} of ${deltaVStart.toFixed(0)} m/s, ${(run.simTime / 86400).toFixed(1)} d, ${wallSeconds.toFixed(0)} s wall`);
+  log.push(`end: ${run.reason}, body ${v.bodyId}, e ${s.readouts.eccentricity.toFixed(4)}, flown ${total.toFixed(0)} of ${deltaVStart.toFixed(0)} m/s, ${s.readouts.deltaVTotal.toFixed(0)} m/s left by the read-out, ${(run.simTime / 86400).toFixed(1)} d, ${wallSeconds.toFixed(0)} s wall`);
   if (process.env['SOLAR_SYSTEM_VERBOSE']) console.log(log.join('\n'));
   return {
     bodyId: v.bodyId,
@@ -96,6 +97,7 @@ export async function fly(scenarioId: string, targetId: string, startUt: number,
     flown,
     total,
     deltaVStart,
+    deltaVLeft: s.readouts.deltaVTotal,
     simDays: run.simTime / 86400,
     wallSeconds,
     escape: pilot.escape ? { ...pilot.escape } : null,
@@ -159,8 +161,8 @@ describe.skipIf(!runs('callisto'))('a transfer flight to a moon of a giant: Call
     const impulse = Math.sqrt(len(esc.wanted) ** 2 + (2 * earth.mu) / rPark) - Math.sqrt(earth.mu / rPark);
     expect(departure).toBeGreaterThan(impulse);
     expect(departure - impulse).toBeLessThan(0.03 * impulse);
-    // the capture leaves a margin: the reach table's Callisto (10.23 km/s from this orbit) is not exceeded
-    expect(r.total).toBeLessThan(10230);
+    // the capture leaves a margin by the read-out (the propellant, not the pilot's record of its burns)
+    expect(r.deltaVLeft).toBeGreaterThan(100);
   }, 3_600_000);
 });
 

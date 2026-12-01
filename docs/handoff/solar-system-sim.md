@@ -12,24 +12,53 @@ reach, launch windows per pad; f94556a rails at any lead and the prediction acce
 residency and the shared tile store interface; c1bb1b2 tools/bodies/activate.mjs; d0980eb requests -1 item 6 and
 -2; 2d194e2 the transfer pilot's first form. Second builder (successor, 2026-11-24): 8c41d1a the pilot's Lambert
 window, the 3-D departure aimed through the origin's sphere, reach with broken-plane arcs, both settings of the
-two defaults tested; fba410b the pilot's takeover in a planet's sphere, Newton corrections, the arrival legs.
+two defaults tested; fba410b the pilot's takeover in a planet's sphere, Newton corrections, the arrival legs;
+2098fa6 perigee kicks and the floor rule. Third builder (2026-11-30): 86bd452 the long departure planned as a
+finite burn and flown under SAS holds, the flyby targeting of a moon, Callisto flown whole; then this file,
+requests island-core-4 (closed) and solar-system-sim-5.
 
-**Where the flights stand (final; read section 6).** The whole transfers fly under real physics through the player's
-commands: Mars from three dates, Venus, and Phobos to a closed orbit between its highest ground and its sphere
-(re-flown after the last change, 2098fa6: 4,871 / 4,739 / 4,467, 4,307 and 6,017 m/s). Callisto does NOT: its
-35-minute departure on the Albatross dived into the air (request island-core-4); the pilot now splits it into
-perigee kicks that fly cleanly, but the final departure from the 13-day kick orbit does not yet plan its Jupiter
-encounter. No marginal body is flown.
+**Where the flights stand (final; read section 6).** Six whole transfers fly under real physics through the
+player's commands, all re-flown at 86bd452: Mars from three dates (4,871 / 4,739 / 4,467 m/s), Venus (4,307),
+Phobos to a closed orbit inside its sphere (6,017) and CALLISTO ON THE ALBATROSS (bound, e 0.68, periapsis 109 km;
+9,890 of 10,234 m/s spent by the propellant read-out, 344 left). NO MARGINAL BODY IS FLOWN: the open acceptance
+line ("at least two of the marginal bodies proven by flight") is NOT MET.
+
+**The fault that stopped Callisto** was not the elliptical `ejectionBurn` (item 0 of the list this replaces): a
+test holds it to 0.001 deg and 0.1 m/s on ellipses of e 0.3 to 0.97 with the apse line up to 10 deg off, and it
+passes on 2098fa6 too. The fault: every plan after a burn was made on a state still under thrust. PilotCore ends
+a manoeuvre within 3 s of the throttle cut; the Canopus-N spools down with a 10 s time constant, so 30-40 m/s
+were still to come, and near escape the period moves by hours per metre per second. Measured on 2098fa6: kick 2
+planned on a period of 15,814 s where the coasting orbit has 16,173 s, so it was flown wholly before the perigee
+(the perigee rose from 198 to 288 km, the apse line turned 8.6 deg); the departure node computed on a 5.79-day
+orbit (500,097 s) while the craft coasted on one of 6.05 days (523,029 s and still growing): 12.7 hours before
+the perigee, about 150,000 km out, hence "misses Jupiter by 604 Gm".
 
 **Not done** (in the order a successor should take them):
-0. The departure from an elliptical orbit: `ejectionBurn` places the Albatross's final burn 1.5 days before the
-   kick orbit's perigee and the plan misses Jupiter by 604 Gm. Check the time bookkeeping of the scanned burn point
-   (`tNu`, the revolution chosen from `nearDt`) and that the minimum-delta-v root is the perigee one; then fly
-   `SOLAR_SYSTEM_FLIGHTS=callisto` (start 947581200, fourteen days before the window).
-1. Then the marginal bodies (fleet-data's six): Mercury from the refuel orbit (a scenario of the cruiser in the high
-   orbit with its apse line at the window's ejection point, as flightPlane.ts sets the parking plane; a six-year
-   window: windowSpan) and Enceladus or Mimas (the rendezvous path that flies for Phobos).
-2. The planning service (`PlanningService` of session.ts) is not wired by this package: `LocalSession` is
+0. A FINITE CAPTURE: the capture is still a node under PilotCore's inertial hold. It carries Callisto (3,367 m/s,
+   8 minutes); it will not carry Mercury (5,022 m/s, about 14 minutes past a body of 2,440 km: the burn sweeps
+   about 110 deg of true anomaly). Build it as the escape is built (transferMath.ts: `integrateHoldBurn` already
+   takes `retrograde`): integrate the burn under the retrograde hold from the approach hyperbola, cut when the
+   energy the tail leaves is that of the capture ellipse, solve the ignition time for the least delta-v with the
+   lowest radius of the thrust arc AND the periapsis of the orbit left above the ground plus a margin (a
+   retrograde burn before the periapsis lowers it: the approach correction must aim the hyperbola's periapsis
+   higher by what the plan shows); fly it with `flyHeld` (hold `retrograde`).
+1. MERCURY from the refuel orbit: a scenario of `meridian-albatross` in the high orbit (perigee 200 km, apoapsis
+   0.4 of the sphere: 370,000 km, period 9.41 d), LH2 171,600 kg for THREE depot flights (36.6 t left after the
+   3,195 m/s raise plus 3 x 45 t; four flights fill the 180 t: request solar-system-sim-5 section 1), the plane and
+   the apse line set for the window as flightPlane.ts sets the parking plane (the perigee the asymptote's turn
+   angle before the asymptote; `planEscape` refuses an apse line more than its solve can turn), the start checked
+   for no lunar encounter (the apoapsis lies in the Moon's range). The pilot needs `windowSpan` of three years:
+   its own porkchop of direct arcs finds 8,575 m/s impulsive at day 850 after 2030-01-11 (3,553 out, 5,022 in;
+   request -5 section 3). The departure from that orbit already plans (102 m/s of loss at full tanks) and the
+   pilot waits a revolution for the plane trim; what the flight must show is the capture's loss (item 0).
+2. A SECOND MARGINAL BODY. Enceladus, Io and Mimas need a depot docked as a drop tank, which no scenario can
+   state (request -5 section 4): not flyable by this package. Flyable without one: Dione (four depots, full
+   tanks, 173 m/s of margin, the tiny-moon rendezvous at Saturn that flies for Phobos, a 1,900-day cruise) and
+   Miranda (three depots, 132 m/s by the depot count, a 5,600-day cruise).
+3. The escape is aimed at the planet's centre; for a moon the first correction then moves the flyby to the
+   tangent prograde pass and its timing (164 m/s for Callisto at day 5 of the cruise). Aiming the escape at that
+   B-plane point and arrival time (the arrival date is free within the moon's period) would save most of it.
+4. The planning service (`PlanningService` of session.ts) is not wired by this package: `LocalSession` is
    universe-directory's (4.2). Its five calls map to functions here (section 2, "For the planning service").
 
 **Decisions taken, and why**
@@ -172,6 +201,23 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
   `TransferPilot.defaultPeriapsisAltitude(defs, bodyId)`; constants `WINDOW_SPAN_SYNODIC_SHARE`, `LATE_CORRECTION_LEAD`,
   `LATE_CORRECTION_CRUISE_SHARE`, `APPROACH_TOLERANCE_SHARE`, `MOON_FLYBY_SHARE` (1), `MOON_AIM_SOI_SHARE` (0.3),
   `MOON_LATE_CORRECTION_RADII` (3), `MOON_LATE_CORRECTIONS` (3), `MOON_LATE_CORRECTION_MIN_LEAD` (2 h).
+- `transfer.ts`, the long departure: `TransferPilot.escape: EscapeRecord | null` (the escape as planned and as
+  flown: `centreUt`, `ignitionUt`, `cutoffUt`, `wanted`, `planned`, `plannedDeltaV`, `impulsive`, `outOfPlane`,
+  `lowestAltitude`, `flownDeltaV`, `flown`, `flownAngle`); constants `KICK_ARC` (0.7 rad), `KICK_APOAPSIS_SOI_SHARE`
+  (0.5), `KICK_MOON_CLEARANCE` (0.9), `MAX_KICKS` (6), `MIN_KICK` (200 m/s), `KICK_FLOOR_MARGIN` (0.1),
+  `HOLD_ALIGN_LEAD` (420 s), `HOLD_ALIGN_TOLERANCE` (5 deg), `HOLD_ALIGN_PATIENCE` (60 s),
+  `ECCENTRIC_DEPARTURE_LEAD_PERIODS` (1.25), `PLANE_TRIM_TOLERANCE` (0.02 deg), `ESCAPE_IN_PLANE_LIMIT` (1e-3 rad),
+  `CAPTURE_RESERVE` (5 m/s), `CAPTURE_BOUND_MARGIN` (0.02).
+- `transferMath.ts`, finite burns: `interface BurnEngine { thrust; ve; spoolUp; spoolDown }`, `type HoldDirection =
+  'prograde' | 'retrograde' | 'normal' | 'antinormal'`, `holdDirection(hold, r, v): Vec3`,
+  `velocityAfterTail(hold, r, v, accel, spoolDown): Vec3`, `orbitalEnergy(mu, r, v)`,
+  `integrateHoldBurn(mu, r0, v0, ignitionUt, mass0, eng, hold, stop: (r, vAfterTail) => boolean, maxDuration,
+  lever = 1, step = 0.5): FiniteBurn | null` (`FiniteBurn = { ignitionUt, cutoffUt, endUt, r, v, mass, deltaV,
+  minRadius }`), `asymptoteOf(mu, r, v): { dir; vinf } | null`, `planEscape(mu, r, v, nowUt, mass, eng, vinf,
+  earliestUt): EscapePlan | null` (`EscapePlan = { burn, vInf, inPlaneError, outOfPlane, centreUt, impulsive }`),
+  `aimEscape(mu, r, v, nowUt, mass, eng, soi, origin, parent, muParent, target, arriveUt, vInf0, earliestUt):
+  EscapeAim | null` (`EscapeAim = { plan, vInf, exitUt, exit, residual, miss }`), `ESCAPE_ANGLE_TOLERANCE` (2e-5
+  rad), `CIRCULAR_ECCENTRICITY` (0.02).
 - `transferMath.ts`: `lambert(mu, r1, r2, tof, refNormal)`, `stateOnConic(c, t)`, `positionOnConic(c, t)`,
   `bodyStateAt(body, parent, t)`, `closestToMoon(c, t0, t1, moon, planet)`, `ejectionBurn(mu, r, v, vinf, nearDt):
   EjectionBurn | null`, `stateAfterBurn`, `aimDeparture(mu, r, v, nowUt, soi, origin, parent, muParent, target,
@@ -198,7 +244,9 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
 | A Neptune approach finds Triton | Met |
 | Chain closest approaches against brute force at 1 s: 1 m, 0.1 s; cost at most 1 ms for three LEO orbits | Met (two LEO orbits, a 14 km/s head-on pass, a lunar arrival across an SOI change); 0.08 ms for three LEO orbits |
 | Rails of every body and a craft at 1e7x for 250 years: phase error under 1 mm of arc; no NaN | Met with `propagateAtTick` (double-double reduction): 1.2e-5 mm of arc for a low orbit over 47,337 frames; every body finite at every frame. The plain float64 `propagate(o, tick / 120)` is 6 mm: the island should take `propagateAtTick` for rails (not requested yet; a numerics change of island-core's) |
-| Transfer pilot: Mars from 200 km with 6.5 km/s, three dates; Venus, Titan or Callisto, Phobos | MET for Mars x3 (4,871 / 4,739 / 4,467 m/s of 6,517; bound e 0.959 / 0.959 / 0.960; 17 / 16 / 19 s wall), Venus (4,307 m/s, e 0.934, 20 s) and Phobos (6,017 m/s, a closed orbit inside its 16.6 km sphere above its highest ground, e 0.031, 30 s): whole flights, gated, re-flown on 2098fa6. NOT MET for Callisto as a whole flight (the final departure from the kick orbit; section 6); its arrival leg flies (3,481 m/s, e 0.779). Marginal bodies: none flown |
+| Transfer pilot: Mars from 200 km with 6.5 km/s, three dates; Venus, Titan or Callisto, Phobos | MET, six whole flights, gated, re-flown at 86bd452: Mars x3 (4,871 / 4,739 / 4,467 m/s of 6,517; bound e 0.959 / 0.959 / 0.960; 17 s wall each), Venus (4,307 m/s, e 0.934, 17 s), Phobos (6,017 m/s, a closed orbit inside its 16.6 km sphere above its highest ground, e 0.031, 32 s), CALLISTO on the Albatross (9,890 of 10,234 m/s by the propellant read-out, 9,810 by the pilot's record; bound e 0.684, periapsis 109 km, apoapsis 10,990 km; 919.7 d; 97-106 s wall) |
+| THE OPEN LINE: Callisto whole on the committed deep-space ship, AND at least two marginal bodies proven by flight | HALF MET. Callisto: met (above; section 6). Marginal bodies: NOT MET, none flown. Exactly what is left: section 0 items 0-2; what the evidence says of the six: request solar-system-sim-5 |
+| The escape as a finite burn (added) | Planned loss against the perigee impulse 54 m/s of 3,227 (1.7 %) from the kick orbit, flown within 0.7 m/s, 0.8 m/s of excess speed and 0.062 deg of the plan; the whole departure 6,397 m/s against 6,307 for one impulse from the parking orbit (1.4 %); lowest altitude 200 km. `planEscape` against an independent integrator: asymptote within 0.02 deg in the plane, excess within 1 m/s, on five orbits (tests/unit/solar-system/transferBurn.test.ts, 13 tests) |
 | deltaVToOrbit: Mars, Jupiter, Mercury against hand values to 2 %; the table for 32 bodies with and without refuel | Met (Hohmann legs against a hand computation: within 2 %); the table with the broken-plane and seven-year columns: section 4 |
 | Read-out heights independent of the cache (request island-core-3, added) | Met: `stableHeightAt` equal to the bit at the request's point before and after an unrelated 30 km disc is made resident, where `heightAt` moves 0.098 m (tests/unit/terrain-core/readoutHeight.test.ts); the Moon's pinned band 2,665.1 m |
 | Terrain guard green; 27-body provider within 10 % of today's two-body provider; a body released after its last slot | Met: 27 bodies ('launchSystems') 625 ms and 162.8 MiB against the two-body provider's 737 ms and 162.8 MiB; release tested (every tile dropped). Guard: section 1 |
@@ -252,7 +300,8 @@ table and the four bodies with the options.
 | solar-system-sim-2 | lead | the two warp levels and the optional warp limits | held by the lead |
 | solar-system-sim-3 | fleet-data, lead | the reach table with `brokenPlane` and a seven-year `searchSpan`; Mimas to Q17 | resolved by fleet-data (every body closes with a stated number of depot flights; six marginal and unflown) |
 | solar-system-sim-4 | island-core | a craft in the Sun's sphere handed to the view as its reference-orbit offset (BLOCKING) | resolved (26d272a) |
-| island-core-4 (to this package) | solar-system-sim | the Albatross's long departure dives into the air | partly resolved here (2098fa6): perigee kicks, the floor rule, the elliptical ejection; Callisto not yet whole |
+| island-core-4 (to this package) | solar-system-sim | the Albatross's long departure dives into the air | resolved here (2098fa6, 86bd452): the long departure planned as a finite burn and flown under the prograde hold; Callisto whole. Its file also states what stays true of PilotCore (it ends a manoeuvre while slow engines spool down) |
+| solar-system-sim-5 | fleet-data | the reach table against the flight: the depot count does not give the stated margin (Mercury 222 not 513, Miranda 132 not 423, at three depots); the departure loss model is about 200 m/s conservative for a prograde-held burn; Mercury rests on a broken-plane arc the pilot does not fly (direct: 8,575 m/s impulsive); Enceladus, Io, Mimas have no start a flight can be made from | open |
 | island-core-3 (to this package) | solar-system-sim | read-out heights independent of the cache | resolved here: `pinnedBand`, `stableHeightAt`; island-core takes them in src/sim |
 
 ## 6. The transfer pilot and its flights
@@ -275,7 +324,40 @@ table and the four bodies with the options.
    ones inside three moon-orbit radii (the predictor's closest approach is then the pass itself: over a whole
    flyby it reports the first two minima in time, which against a fast moon are not the pass); in the target's
    sphere an approach correction when the periapsis is off by more than 10 % (best effort);
-5. capture: retrograde at the periapsis into an ellipse of apoapsis 0.3 of the target's sphere.
+5. capture: retrograde at the periapsis into an ellipse of apoapsis 0.3 of the target's sphere (a wider one, down
+   to 2 % inside the parabola, when the ship holds less than that needs).
+
+**The long departure** (a burn that would sweep more than KICK_ARC of true anomaly, or any departure from an
+eccentric orbit; `planLongDeparture`, `flyHeld`). A node holds one inertial direction: over a long arc it points
+below the horizon before the node (island-core-4) and wastes thrust after it. So the pilot flies these burns as a
+player does, under an SAS hold with the throttle, and plans each as the finite burn it is (`integrateHoldBurn`:
+the thrust along the hold of the instantaneous state, the engines' first-order spool-up, the mass falling, the
+throttle cut when the cut-off rule holds of the velocity THE CUT WOULD LEAVE after the spool-down tail; the same
+rule is judged at every control tick in flight):
+- perigee kicks while the schedule has one (`kickSchedule`: what the engines give in KICK_ARC at the perigee
+  speed; the apoapsis below half the origin's sphere AND below 0.9 of the nearest any moon's sphere comes, so a
+  kick orbit comes back: 261,000 km at the Earth, a 5.8-day orbit): hold `prograde`, cut on the energy. On the
+  circular parking orbit the first kick is turned (its ignition shifted) so that the perigee it leaves is the
+  point where an impulse leaves on the asymptote of the departure that follows the kicks' orbits;
+- at the apoapsis of the last bound orbit a PLANE TRIM when the asymptote the transfer wants (an impulse aimed
+  through the sphere, `aimDeparture`) lies more than 0.02 deg out of the orbit plane: hold `normal` or
+  `antinormal` at the engines' least thrust, cut when the plane the tail leaves holds the asymptote. A prograde
+  burn cannot leave its plane, and the plane is cheapest to turn there (Callisto: 0.6 m/s for 0.185 deg; in the
+  escape burn about 50 m/s);
+- the ESCAPE about the perigee: `aimEscape` iterates the wanted excess velocity until the coasting hyperbola of
+  the planned burn, followed to the sphere, continues on the Lambert arc to the planet; inside it `planEscape`
+  solves the ignition time (secant on the integrated burn) so that the hyperbola's asymptote is the wanted one
+  in the orbit plane. Hold `prograde`, cut on the energy. Refused before ignition: a thrust arc or a kick orbit
+  below the atmosphere's top plus 10 %; an apse line the solve cannot turn (more than 0.06 deg left); a burn the
+  tanks do not hold.
+No plan of any phase is made while an engine still thrusts (`enginesThrust() > 0`: the tick waits).
+
+**A moon met on the flyby** (not a tiny one): the heliocentric corrections and the first one in the planet's
+sphere solve, by Newton on three residuals of the planned planet patch (`flybyResidual`), for the PROGRADE
+hyperbola whose periapsis lies on the moon's orbit in the moon's plane (the B-plane point, two components) with
+the moon at that point at the periapsis time. The closest approach alone, which the pilot used before, is also
+met by a pass that crosses the moon's orbit steeply on the way in: flown so, the capture at Callisto would have
+been 12,327 m/s.
 The pilot also takes over in the planet's or the target's sphere (a start on the arrival hyperbola, or a resumed
 flight). It reads the snapshot and the definitions only and acts through PlayerCommands and ControlInputs.
 
@@ -288,8 +370,6 @@ SOLAR_SYSTEM_FLIGHTS=arrival ...        # the four arrival legs only (seconds)
 SOLAR_SYSTEM_FLIGHTS=mars,venus ...     # the whole flights of those targets
 ```
 
-| Flight | Start | Status, measured |
-|---|---|---|
 | Flight (whole, gated) | Start | Measured, end to end |
 |---|---|---|
 | Mars 1 (transfer-leo-200) | 977493600, plane 19 deg; window 2030-12-24, 283 d | departure 3,669, correction 54.9, late 1.1, capture 1,148: 4,872 m/s of 6,517; bound e 0.959, periapsis 213 km; 284 d; 15 s wall |
@@ -297,8 +377,19 @@ SOLAR_SYSTEM_FLIGHTS=mars,venus ...     # the whole flights of those targets
 | Mars 3 | 1119636000, plane 19 deg; 2035-06-26 | 3,643 + 122.4 + 0.3 + 2.4 + 700 = 4,467 m/s; e 0.960, periapsis 219 km; 208 d; 14 s |
 | Venus | 991573200; 2031-06-05, 128 d | 3,749 + 28.5 + 6.4 + 0.6 + 525 = 4,309 m/s; e 0.934, periapsis 284 km; 130 d; 15 s |
 | Phobos | 1119636000 (the 2035 Mars window) | departure, cruise, then the rendezvous at Mars (approach 23 m/s, capture at Phobos's orbit radius 1,041, the orbit reversed at apoapsis 320, phasing 425, trims, match, closing, capture about Phobos, circular trims): 6,086 m/s of 6,517; a closed orbit 15.1 km x 16.4 km from Phobos's centre (its highest ground 14.0 km, its sphere 16.6 km), e 0.019; 222 d; 45 s |
-| Callisto (transfer-albatross-leo-200, 10,234 m/s) | 947581200; 2030-01-25, 910 d | NOT MET. The single 35-minute burn dived into the air (island-core-4). With the perigee kicks: kicks of 1,875 and 1,343 m/s fly (591 s and 353 s, no dip below the atmosphere's top); the final departure from the 13-day kick orbit plans no encounter (closest approach 604 Gm) |
-| Arrival legs (`SOLAR_SYSTEM_FLIGHTS=arrival`) | the planet's sphere on each window's hyperbola | Mars 1,174 m/s, e 0.960, 3 s; Venus 601, e 0.934, 3 s; Callisto 3,481, e 0.779, 14 s; Phobos 1,986, e 0.041 inside its sphere, 27 s |
+| Callisto (transfer-albatross-leo-200, 10,234 m/s) | 947581200; parking plane 21.57 deg; window 2030-01-25, 910 d | MET, re-flown twice at 86bd452 with the same numbers. Kicks 1,888.4 and 1,228.3 m/s (591 s and 320 s under the prograde hold; planned 1,888.8 and 1,228.7), plane trim 0.6, escape 3,279.7 (planned 3,280.4; 669 s, from 335 s before the perigee to 334 s after it; excess 8,794.2 of 8,795.0 m/s, 0.062 deg from the wanted asymptote); correction 164.5 planned (the flyby turned to the tangent prograde pass and timed), late 21.3, in Jupiter's sphere 7.8, 2.9, 2.4, approach, capture 3,366.9 at 110 km: bound e 0.6835, periapsis 109.4 km, apoapsis 10,990 km; 9,810 m/s by the pilot's record, 9,890 by the propellant (344 m/s left); 919.7 d; 97-106 s wall (69 s of it the rails wait in the 200 km orbit before the kicks) |
+| Arrival legs (`SOLAR_SYSTEM_FLIGHTS=arrival`), re-flown at 86bd452 | the planet's sphere on each window's hyperbola | Mars 1,174 m/s, e 0.960, 3 s; Venus 601, e 0.934, 2 s; Callisto 3,495, e 0.737, 17 s; Phobos 1,986, e 0.041 inside its sphere, 29 s |
+
+Re-flown at 86bd452 (totals by the pilot's record; the per-burn splits of the Mars, Venus and Phobos rows are of
+the runs before it): Mars 4,871 / 4,739 / 4,467 m/s (284.1 / 201.5 / 207.5 d; e 0.9592 / 0.9591 / 0.9602), Venus
+4,307 (130.4 d, e 0.9342), Phobos 6,017 (219.4 d, e 0.0314), 17 s of wall time each and 32 s for Phobos. These
+five take the node path as before; what changed under them is that no plan is made while an engine thrusts.
+
+Callisto against the plan and the tables: the pilot's window stated 11,192 m/s (one impulse from the parking
+orbit with its plane change, and the speed relative to Callisto where a tangent flyby crosses its orbit, which is
+more than the capture into an ellipse); deltaVToOrbit states 10.30 km/s (default) and 10.23 (broken-plane, seven
+years) from the 200 km orbit; fleet-data's table, with its loss model and no refuel, 10,792; flown 9,890 by the
+propellant. The departure cost 90 m/s over its impulse (1.4 %), the corrections about 200 m/s, the capture 3,367.
 
 Against the reach table (section 4; deltaVToOrbit aerobrakes where it can, the pilot captures by burning):
 Mars 4.47-4.87 km/s flown against 3.70 (aerobraked) and about 4.6 propulsive; Venus 4.31 against 3.65 aerobraked;
@@ -318,15 +409,21 @@ standoffs (else the phasing again); capped closing burns into the sphere; the ca
 the circle TINY_ORBIT_BAND_SHARE of the way from the highest ground to the sphere (the thrusters' 0.1 m/s floor
 leaves about a kilometre of apoapsis above it).
 
-**The marginal bodies (fleet-data's six: Dione, Enceladus, Io, Mercury, Mimas, Miranda): NOT flown.** What stops
-it, exactly: (1) the refuelled cruiser starts its departure in the HIGH refuel orbit (perigee 200 km, apogee 0.4
-of the Earth's sphere); the pilot's `ejectionBurn` assumes a circular parking orbit (circular speed at the burn
-point), so a departure from that ellipse needs its generalisation (the burn at the ellipse's periapsis, the apse
-line set by the scenario to the window's ejection point; about 40 lines in transferMath.ts) - the multi-flight
-assembly itself (depot flights, docking, transfer) is outside this package's pilot; (2) every flight of the
-reworked Albatross currently ends in the departure burn (Callisto, above), and Mercury, Enceladus and Mimas all
-need it; (3) Mercury's capture (5.3 km/s at 0.33 g, about 27 minutes at a small body) has not been tried. Enceladus
-and Mimas (spheres of 483 and 495 km) would take the tiny-moon rendezvous at Saturn, which flies for Phobos.
+**The mission and the golden at 86bd452.** The change is in src/pilot/generic/transfer.ts and transferMath.ts and
+two test files; `grep` finds no importer of either outside tests/unit/solar-system, so the mission cannot move
+through it. Run once in the shared tree (`node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`,
+2026-11-30, with island-core's uncommitted src/sim/island, src/sim/world and tests/mission/golden.json in the
+tree): 36 of 39; the three that fail are the trajectory guard's (399 samples where the recording has 400), which
+island-core's work in progress moves, not this package.
+
+**The marginal bodies (fleet-data's six: Dione, Enceladus, Io, Mercury, Mimas, Miranda): NOT flown.** What
+is in place: the departure from an eccentric orbit (the refuel orbit: `planEscape` plans it at 102 m/s of loss
+with full tanks, 3.2 %, where fleet-data's model charges 314; the pilot plans a revolution ahead and trims the
+plane at the apoapsis), and the rendezvous path of a tiny moon. What stops each, exactly: section 0 items 0-2
+(the finite capture for Mercury; no docked drop tank for Enceladus, Io, Mimas; Dione and Miranda only cost
+context). What the evidence says of their margins without a flight: request solar-system-sim-5 (Mercury 222 m/s
+and Miranda 132 at the stated three depots, not 513 and 423; Mercury on a direct arc 8,575 m/s impulsive, so it
+closes only if its 5 km/s capture loses under about 1,100 m/s).
 
 **Measured on the way** (the defects fixed here): the old Stumpff form lost the long arcs (1 - cos z cancels near
 the upper bracket); a departure aimed by the arc between the centres misses by gigametres; a compass search moves
