@@ -751,6 +751,8 @@ function probeClearance(vessel: Vessel, env: VesselEnvironment): number {
   const alt = rl - env.radius;
   const dir = quat.rotateInv(env.qFixedToInertial, v3.scale(vessel.r, 1 / rl));
   let surface = env.terrainHeight(dir, Math.max(0.3, 0.02 * Math.max(alt, 0)));
+  // (A body without a surface has no ground to range to: the read-out is the height above its reference radius.)
+  if (surface === -Infinity) surface = 0;
   if (env.ocean !== null && env.surfaceKind(dir) === 'water') surface = Math.max(surface, env.ocean.waterHeight(dir));
   let lowest = rl;
   const consider = (x: number, y: number, z: number, radius: number): void => {

@@ -277,7 +277,8 @@ export function buildReadouts(frames: BodyFrames, a: ViewVessel, env: VesselEnvi
   const vr = vesselReadouts(v, env, planning.stageInfos(subject));
   const dirFixed = quat.rotateInv(env.qFixedToInertial, v3.normalize(a.r));
   let launchWindow: Readouts['launchWindow'] = null;
-  if (v.hold !== null && a.bodyId === system.rootId && planning.targetBodyId !== null && frames.info(planning.targetBodyId).parentId === a.bodyId) {
+  // The launch window to a target that orbits the body the vessel stands on: the site's body, whichever body roots the library.
+  if (v.hold !== null && planning.targetBodyId !== null && frames.info(planning.targetBodyId).parentId === a.bodyId) {
     launchWindow = launchWindowReadout({
       system,
       bodyId: a.bodyId,

@@ -16,6 +16,7 @@ import type { Vec3 } from '@/core/math/vec3';
 import { atmosphereFunction } from '../bodies/atmosphere';
 import type { BodyInfo, BodySystem } from '../bodies/bodySystem';
 import { primeMeridianAngle } from '../bodies/rotation';
+import { hasNoSurface } from '../bodies/shape';
 
 /** Altitude above which `surfaceKind` is decided from the band-limited surface instead of the collision surface, m. */
 const SURFACE_KIND_COLLISION_CEILING = 3000;
@@ -59,6 +60,8 @@ export interface BodyEnvBase {
   info: BodyInfo;
   def: BodyDef;
   hasTerrain: boolean;
+  /** The body has no solid surface (`surface: 'none'`: a giant): nothing there is ground. */
+  noSurface: boolean;
   atmosphereAt: (altitude: number) => AtmosphereSample;
   seaLevel: number;
   surfaceGravity: number;
@@ -70,6 +73,7 @@ export function bodyEnvBase(info: BodyInfo): BodyEnvBase {
     info,
     def,
     hasTerrain: def.terrain !== null,
+    noSurface: hasNoSurface(def),
     atmosphereAt: def.atmosphere ? atmosphereFunction(def) : NO_ATMOSPHERE,
     seaLevel: def.ocean ? def.ocean.seaLevel : 0,
     surfaceGravity: info.mu / (info.radius * info.radius),
@@ -135,6 +139,11 @@ export class IslandEnv implements VesselEnvironment {
   readonly handOver: number | null;
 
   readonly terrainHeight = (dirFixed: Vec3, lambdaMin?: number): number => {
+    // A body without a surface has NO GROUND, at any depth: every ground query of a step (the clearance of the contact
+    // pass, the terrain proximity that forces integration, the ground of the Reduced tier) finds nothing to meet. A
+    // height of 0 here was a solid sphere at the giant's MEAN radius, thousands of km above the top of its air at the
+    // poles. What ends a vessel there is the floor (`belowFloor`, measured from the spheroid), and nothing else.
+    if (this.base!.noSurface) return -Infinity;
     if (!this.base!.hasTerrain) return 0;
     const top = this.handOver;
     if (top === null) return stableHeight(this.terrain, this.bodyId, dirFixed, lambdaMin);

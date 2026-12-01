@@ -137,7 +137,11 @@ class LunarMissionPilot extends PilotCore implements MissionPilot {
     };
     this.physicsWarp = this.opts.physicsWarp;
     this.onLog = options.onLog ?? null;
-    this.rootId = defs.rootBodyId;
+    // The body the mission leaves and comes home to is THE LAUNCH SITE'S (it is the library's root only while the
+    // library is rooted at it: on the Sun-rooted library the root is the star, and the ascent is flown about the site's body).
+    const site = defs.sites[scenario.site];
+    if (!site) throw new Error(`createMissionPilot: scenario "${scenario.id}" names the launch site "${scenario.site}", which the library does not have`);
+    this.rootId = site.bodyId;
     if (!scenario.target || !defs.bodies[scenario.target]) throw new Error(`createMissionPilot: scenario "${scenario.id}" has no target body`);
     this.moonId = scenario.target;
     const vehicle = defs.vehicles[scenario.vehicle]!;

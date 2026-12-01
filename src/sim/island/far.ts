@@ -20,6 +20,7 @@
 import type { SimEvent } from '@/core/contracts/sim';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
+import { belowFloor } from '../bodies/shape';
 import { ceilTick, nearestTick, SUN_SAMPLE_TICKS, TICKS_PER_SECOND, utOfTick } from '../clock';
 import { propagate, type Orbit } from '../orbit/kepler';
 import { isControllable, rideBody, stepVesselReduced, structureOf, type Vessel } from '../vessel';
@@ -383,6 +384,9 @@ export class FarSet {
       if (o.reducedTick % (SUN_SAMPLE_TICKS * 10) < REDUCED_STEP_TICKS) this.refreshSun(o, t);
       const res = stepVesselReduced(v, env, REDUCED_DT);
       o.reducedTick += REDUCED_STEP_TICKS;
+      // A body without a surface has no ground for a piece to hit: it is gone below the body's floor (the rule of an
+      // island's members, `belowFloor`, measured from the spheroid).
+      if (res.removed === null && belowFloor(f.base(o.bodyId).def, quat.rotateInv(f.orientAt(o.bodyId, utOfTick(o.reducedTick)), v.r))) res.removed = 'burnedUp';
       if (res.removed !== null) {
         this.remove(o, res.removed, utOfTick(o.reducedTick));
         return false;

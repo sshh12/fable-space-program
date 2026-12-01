@@ -21,6 +21,7 @@ agent worked from; section 5 says what is not done.
 | **No query of a step or of a read-out depends on the terrain cache** (the lead's second decision): the step's queries too, the conic events, the far set | done; the flight moved once more | the commit of this file |
 | The Albatross's lost departure burns: cause found (the air), request island-core-4 | not this package's fix | d904064 |
 | **The second review, N1 to N9**: one stamp for every operation, operations by vessel id, a late outcome refused, reads that change nothing, the debug mutators and the approach list about the star, the held ship said to be held, `linkedTo` in a grid | done; the flight did not move | e190bed, d66ecaf, and the commit of this file |
+| **The review of solar-system-sim, the island's side** (docs/qa/v2/solar-system-sim.review-1.md; lead decisions B, C, D): no ground on a body without a surface; the launch body is the site's; invariant 9 states its finding 12 | B, C, D done (0.3); **A (an unloaded body has bounds, not heights; the body slot; `release`) is NOT done** (5.6) | the commit of this file |
 
 Golden: **`d534fd6218d2189d`** (section 9), 596,915 steps, unchanged by the second review's round.
 `npm run test:mission`: **39 of 39** in 92 s (the records agent re-recorded the guard and the four QA scenarios
@@ -68,6 +69,15 @@ tick it waits at; `FarSet.nextRun()` beside `nextRunTick()`.
 | 16 | `data.radarAltitude` differs between records with identical state | **fixed** (invariant 12: the read-out and the terrain regime are functions of state) | 574 data fields of the 17 milestones bit-equal in two differently instrumented flights, `LUNAR_ORBIT.data.radarAltitude` 104688.15925073893 m and every touchdown read-out among them; `readout.test.ts` |
 | 17 | Behaviour changed without being stated | **fixed** (770a9cb) | an event is tagged with the body it happened about (`eventBodies.test.ts`); cycling reaches 27 km again (`vesselTarget.test.ts`); rails warp near debris in the air: `far.test.ts` shows the Reduced tier carries it to the state (to the bit) and the fate of stepping, so the refusal is not restored |
 | - | `hash()` time | measured | 2 vessels 4.4 kB, hash 0.25 ms; 64 capsules 139 kB, 4.2 ms; 64 stacks of 42 parts 490 kB, 24 ms: off the step path |
+
+### 0.3 The review of solar-system-sim: what was the island's (lead decisions A to D)
+
+| | Decision | State | Evidence |
+|---|---|---|---|
+| A | Finding 1 and 3: an unloaded body has no heights, only bounds; decisions against the top of the range; the body's resident pyramid held under a body slot from the hand-over on; `release`; an over-budget load as a typed result | **NOT DONE** (5.6): the provider's side and its contract landed (5d4dbc8) as this round ended; the island's side is a successor's | |
+| B | Finding 5: no ground contact on a body without a surface | **done**: `IslandEnv.terrainHeight` answers `-Infinity` on a body with `surface: 'none'`, so the contact pass, the terrain proximity of `needsIntegration` and the ground of the Reduced tier find nothing to meet; `src/sim/dynamics/contact.ts` needed no edit (its broad phase leaves with an infinite clearance); the radar read-out there is the height above the reference radius; a piece in the Reduced tier ends below the floor (`belowFloor`, fate 'burnedUp') | `tests/unit/sim-island/giant.test.ts`, the review's polar passes (periapsis 500 km above the top of the air over the pole, inside the mean-radius sphere). Before: `touchdown` and the crew lost at +2,453 s at Jupiter, +2,135 s at Saturn. After: both fly through on their conic, whole |
+| C | Finding 2: the two root-body conditions mean the site's body | **done in the code, the flight on the activated library NOT run**: `src/pilot/missionPilot.ts` takes the launch body from `defs.sites[scenario.site].bodyId`; `Readouts.launchWindow` (`src/sim/view/snapshot.ts`) is produced for a held vessel whose target orbits the body it stands on, whichever body roots the library | No-ops on the shipped library: golden `d534fd6218d2189d`, mission 39 of 39. The reviewer flew the activated library to the golden's hash with exactly these two changes in a scratch worktree; this round did not repeat it (activation in a worktree outside the repository: for the successor or the lead) |
+| D | Finding 12: three dependences on the step sequence | **stated** in invariant 9 (the session hash counts advances; one ulp of attitude at a sphere crossing; a grazing pass integrates where advances land), none removed | |
 
 ## 1. The island API, exactly (`src/sim/island/index.ts`; types and doc comments in `api.ts`)
 
@@ -292,7 +302,22 @@ has the rule as code (`applyStamped`, `stepBoth`); every replica test goes throu
    integrates or derives: attitude and rates (a rails advance freezes them, stops rates under 0.5 deg/s,
    or tracks the SAS hold), temperatures, the air sample, a canopy's envelope, the control authority. The
    centres of mass agree (1e-6 m). **An Armed member has none of it**: stepped or advanced to a tick, it is
-   in the same state to the bit.
+   in the same state to the bit. Three more, as the review of solar-system-sim measured them (its finding
+   12), none removed: (a) **`LocalSession.stateHash()` (the session's, `src/sim/world/stateHash.ts`, the
+   golden's) hashes the COUNT of steps and of rails advances**: two sessions whose vessels are bit-equal but
+   that got there by other calls have other session hashes. It is the fingerprint of one scripted flight and
+   NO test of tick purity: compare `island.hash()` (or the vessels) for that. Taking the counts out would
+   change the golden's value and nothing else, which is the lead's to decide. (b) **A sphere crossing reached
+   by `step()` and by a rails advance may leave the attitude one ulp apart** (its probe B7: `q.y`
+   0.4320086626418974 against ...973, position and velocity bit-equal): the attitude of a member that is not
+   Armed is among the fields above. (c) **Whether a pass close to the ground is integrated depends on where
+   the advances land.** A rails advance ends at the events of the conic (the air, the ground on the stable
+   surface); the proximity rule of `needsIntegration` (within 2.5 km of the ground) is judged at the ticks
+   the host stops at. A conic that grazes that band without meeting the ground is coasted through by one
+   long advance and integrated over the ticks at which shorter advances land inside the band (its probe B5:
+   3 km inside Phobos's sphere, zero physics steps in one advance, 81 in advances of half a second, the two
+   states 1.6e-5 m apart). Both are the flight to the integration error; which one a session flew is in its
+   journal (the landing tick of every advance).
 10. **The Armed tier** (ARCHITECTURE 6.2; `src/sim/island/armed.ts`). A member on rails that nobody attends,
     outside every armed margin and above the terrain gate, is Armed at the next control tick. It is not in
     the step loop: position and velocity are those of its conic at the tick; attitude, rates, temperatures
@@ -457,7 +482,7 @@ pairs, U5 pairs, capture slots, seats sorted by account, queued inputs in the ca
 - `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`: 39 of 39 at `d534fd6218d2189d`, 596,915
   steps, 92 s.
 - `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/sim src/pilot tests/unit/sim-island
-  tests/unit/sim-world tests/unit/sim-vessel tools/dev/boundaries.test.ts`: 557 of 557 in 62 files, 54 s.
+  tests/unit/sim-world tests/unit/sim-vessel tools/dev/boundaries.test.ts`: 559 of 559 in 63 files, 54 s.
 - The second review's tests alone: `npx vitest run tests/unit/sim-island/replica.test.ts
   tests/unit/sim-island/reads.test.ts tests/unit/sim-island/linked.test.ts tests/unit/sim-island/inputs.test.ts
   tests/unit/sim-world/starSession.test.ts tests/unit/sim-world/heldShip.test.ts` (N1 to N3; N5; N9; N4; N6
@@ -556,6 +581,22 @@ No step: the hand-over is quieter than the ground the pilot flies over below it.
    ship is lost; once it flies, nobody commands it; and its crew loss fails the pilot's mission as any
    command part of the roster does. The shared universe gives every unattended commandable ship its own
    island (universe-directory).
+6. **Lead decision A on the review of solar-system-sim is open** (an unloaded body has no heights, only
+   bounds). For the successor: the consumers that take the provider's number as ground today are
+   `BodyFrames.coarseHeight` (`src/sim/island/frames.ts`: the surface the events of a conic are found on),
+   `terrainWork` and `terrainGate` of `src/sim/island/island.ts` (the radar altitude that decides the terrain
+   regime and the disc request; the gate under which a member is not Armed), `IslandEnv.terrainHeight`
+   (`environment.ts`: the stable surface outside the regime), the far set through its environments, and the
+   warp ladder's terrain rule (`src/sim/world/warpLadder.ts`). Each is to be judged against the TOP of the
+   body's elevation range while the body's resident pyramid is not held, the pyramid held under a body slot
+   (awaited through `terrainPending`) from the hand-over into the body's sphere when the periapsis is below
+   that top, the provider's slots released where `TerrainPolicy.drop` forgets a disc and when the last member
+   leaves a body, and an over-budget load surfaced by the session as a refusal, never thrown in a step. The
+   regression is the review's probe F7 (a pass 2.5 km below the highest ground of a lazily loaded body under
+   `preload: 'launchSystems'` ends in contact, same fate and tick as with the body preloaded).
+   The provider's side and the contract are in commit 5d4dbc8 (solar-system-sim: `src/core/contracts/terrain.ts`,
+   the top of the terrain section of docs/handoff/solar-system-sim.md); it also gave
+   `tests/unit/sim-world/helpers.ts` (`flatTerrain`) the new members. Nothing of the island calls them yet.
 
 ## 6. The trajectory guard: the FINAL table for the records agent
 
@@ -591,6 +632,11 @@ the sample ticks; `tests/mission/rebaseline/2026-11-30-stable-after.json` the mi
 ## 7. Known limits and notes
 
 - An island has ONE body. `World` has ONE island (decision 24: the held ship).
+- **A body without a surface (`surface: 'none'`) has no ground**: `VesselEnvironment.terrainHeight` is
+  `-Infinity` there (whoever adds a consumer of it must take that), `Vessel.groundClearance` stays infinite,
+  the radar read-out is the height above the reference radius, and what ends a vessel is the floor
+  (`belowFloor`, from the spheroid): an island's member at the control tick after it is below it (destroyed,
+  'overstress'), a piece of the Reduced tier at the half-second step after it (fate 'burnedUp').
 - **The Armed tier's cost is per sweep, not nil**: every free member is evaluated once per sweep (half a
   radian of the tidal frequency at the lowest member: 280 s in low Earth orbit, hours on a translunar
   coast). A dense cluster in which every pair is near its margin examines its pairs between sweeps (a pair
