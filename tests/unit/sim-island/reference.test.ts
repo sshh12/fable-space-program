@@ -28,15 +28,20 @@ describe('an island at 30 AU', () => {
     island.add(orbiter(s.defs, 'alpha', 7, mu, 30 * AU), { pilot: PILOT, attended: true });
     island.add(orbiter(s.defs, 'bravo', 7, mu, 30 * AU, { x: 0, y: separation, z: 0 }));
     island.refreshMargins();
-    // The reference orbit is made for the member set at the first step, advance or encoding: here.
-    island.hash();
     return island;
   }
 
-  it('the root star is the frame body and the island has a reference orbit at its anchor', () => {
+  it('the root star is the frame body and the island has a reference orbit at its anchor from its first advance on', () => {
     expect(s.system.rootId).toBe(star);
     const island = pair(100);
+    // The reference orbit is made for the member set at the first step or rails advance; until then the states are
+    // body-centred, and a read (the hash here) does not make it.
+    island.hash();
+    expect(island.reference).toBeNull();
+    expect(v3.len(island.member('bravo')!.vessel.r)).toBeGreaterThan(29 * AU);
+    island.step();
     expect(island.reference).not.toBeNull();
+    expect(island.reference!.tick).toBe(TICK0);
     expect(island.anchorId).toBe('alpha');
     // The members' own states are offsets: metres, not astronomical units.
     expect(v3.len(island.member('bravo')!.vessel.r)).toBeLessThan(200);
@@ -102,9 +107,10 @@ describe('an island at 30 AU', () => {
       const com = comStateOf(v);
       return { r: v3.len(com.r), v: v3.len(com.v) };
     };
-    // The first step reports the operation that made the reference orbit for the member set; coasting, the anchor
-    // stays on it and nothing is replaced.
-    expect(rebases(island.step())).toBe(1);
+    // The first step makes the reference orbit for the member set and reports no operation (whoever holds the island
+    // makes the same one); coasting, the anchor stays on it and nothing is replaced.
+    expect(rebases(island.step())).toBe(0);
+    expect(island.reference!.tick).toBe(TICK0);
     let count = 0;
     for (let k = 0; k < 240; k++) count += rebases(island.step());
     expect(count).toBe(0);
@@ -216,9 +222,10 @@ describe('an island at 30 AU', () => {
       for (const i of [x, y, z]) expect(i.anchorId).toBe('bravo');
       expect(y.hash()).toBe(x.hash());
       expect(z.hash()).toBe(x.hash());
-      expect(x.reference).not.toBeNull();
-      expect(y.reference).toEqual(x.reference);
       for (let k = 0; k < 600; k++) for (const i of [x, y, z]) i.step();
+      expect(x.reference).not.toBeNull();
+      expect(x.reference!.tick).toBe(TICK0);
+      expect(y.reference).toEqual(x.reference);
       expect(y.hash()).toBe(x.hash());
       expect(z.hash()).toBe(x.hash());
     });

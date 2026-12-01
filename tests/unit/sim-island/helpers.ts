@@ -11,7 +11,7 @@ import type { SimEvent } from '@/core/contracts/sim';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
-import { createIsland, type Island, type IslandDeps, type IslandInput, type StepMode } from '@/sim/island';
+import { createIsland, type AdvanceReport, type AppliedOp, type Island, type IslandDeps, type IslandInput, type StepMode } from '@/sim/island';
 import { assembleVessel, seededCraftIds, type Vessel } from '@/sim/vessel';
 import { loadLibrary, loadLibraryOver } from '../../../tools/sim/realWorld';
 import { flatTerrain } from '../sim-world/helpers';
@@ -64,6 +64,37 @@ let seq = 0;
 /** An input of `PILOT` (or of `accountId`) stamped for `tick`. */
 export function input(tick: number, i: Unstamped, accountId = PILOT): IslandInput {
   return { ...i, tick, accountId, seq: seq++ } as IslandInput;
+}
+
+/**
+ * THE RULE of hand-off 1.4 for a replica: the server's operations stamped k are applied when the replica
+ * stands at k, in the order they were reported. `pending` holds the server's reported operations in that
+ * order; the ones stamped with the replica's tick are taken off it and given to `applyReported`, which finds
+ * the member by id and skips the replica's own copy of an operation. One stamped EARLIER was missed: it goes
+ * to `applyReported` too, which throws (a test that lets an operation pass fails there). Returns the ones taken.
+ */
+export function applyStamped(replica: Island, pending: AppliedOp[]): AppliedOp[] {
+  const taken: AppliedOp[] = [];
+  while (pending.length > 0 && pending[0]!.tick <= replica.tick) {
+    const op = pending.shift()!;
+    replica.applyReported(op);
+    taken.push(op);
+  }
+  return taken;
+}
+
+/**
+ * One tick of a server and a replica that follows it tick for tick: the server steps; the replica takes what
+ * the server's inputs of this tick did (stamped with the tick both stood at), steps, and takes the operations
+ * of the step (stamped with the tick both stand at now). Returns the server's report, the replica's own and
+ * the operations the replica took.
+ */
+export function stepBoth(server: Island, replica: Island, pending: AppliedOp[]): { server: AdvanceReport; own: AdvanceReport; taken: AppliedOp[] } {
+  const report = server.step();
+  for (const op of report.ops) pending.push(op);
+  const before = applyStamped(replica, pending);
+  const own = replica.step();
+  return { server: report, own, taken: before.concat(applyStamped(replica, pending)) };
 }
 
 /** A vessel blob as an operation carries it. */

@@ -2,15 +2,16 @@
  * Threshold outcomes as operations (ARCHITECTURE 6.4; lead decision of the fix round, finding 7). A
  * predicting replica never produces a threshold outcome: it holds the part at its limit. The authoritative
  * island journals each outcome as an operation (`destroy` and `split` for what leaves or parts, `outcome`
- * for what a member is afterwards), and a replica that applies the operations of a step after its own step
- * of that tick IS the authoritative island again, to the bit, at every tick. And the pose-only correction:
- * one member's position, velocity, attitude and rates at a tick, inside stated bounds.
+ * for what a member is afterwards), and a replica that applies the operations stamped k when it stands at k
+ * (the rule of hand-off 1.4: `stepBoth` of ./helpers.ts) IS the authoritative island again, to the bit, at
+ * every control tick. And the pose-only correction: one member's position, velocity, attitude and rates at a
+ * tick, inside stated bounds. (About the star, and with stacks whose slots shift inside a step: replica.test.ts.)
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Prng } from '@/core/math/hash';
 import { v3 } from '@/core/math/vec3';
 import { decodeIsland, IslandOpError, POSE_CORRECTION_MAX_DISTANCE, type AppliedOp, type Island } from '@/sim/island';
-import { controls, input, islandAt, loadLibrary, orbiter, PILOT, setup, type Setup } from './helpers';
+import { controls, input, islandAt, loadLibrary, orbiter, PILOT, setup, stepBoth, type Setup } from './helpers';
 
 const EARTH_MU = 3.986004418e14;
 
@@ -20,10 +21,7 @@ describe('threshold outcomes and pose corrections as operations', () => {
     s = setup(await loadLibrary());
   });
 
-  /** An operation the replica made itself in its own step (a command's split): the server's copy of it is not applied twice. */
-  const sameOp = (a: AppliedOp, b: AppliedOp): boolean => a.body.op === b.body.op && a.body.op !== 'outcome' && JSON.stringify(a.body) === JSON.stringify(b.body);
-
-  it('a replica that applies the server\'s operations after each of its own steps has the server\'s hash at every control tick, through heat, loads, canopies, touchdowns and sleep; a member has at most one outcome operation per control tick', () => {
+  it('a replica that applies the server\'s operations by the rule has the server\'s hash at every control tick, through heat, loads, canopies, touchdowns and sleep; a member has at most one outcome operation per control tick', () => {
     let withOutcome = 0;
     let folded = 0;
     const kinds = new Set<string>();
@@ -37,31 +35,31 @@ describe('threshold outcomes and pose corrections as operations', () => {
       const first = 5 + Math.floor(60 * rng.next());
       const second = first + 5 + Math.floor(60 * rng.next());
       const pitch = controls({ pitch: 2 * rng.next() - 1 });
+      // (A predicting island journals its own splits without being told to.)
       const replica: Island = decodeIsland(s.deps, server.encode(), { mode: 'predict' });
-      replica.recordOps = true;
       for (const i of [server, replica]) i.applyInput(input(i.tick, { kind: 'controls', vesselId: 'alpha', controls: pitch, sasHold: null }));
+      const pending: AppliedOp[] = [];
       let outcomes = 0;
       for (let k = 0; k < 900 && server.members.length > 0; k++) {
         if (k === first || k === second) for (const i of [server, replica]) i.applyInput({ ...input(i.tick, { kind: 'command', vesselId: 'alpha', command: { kind: 'stage' } }), seq: k });
-        const fromServer = server.step();
-        const own = replica.step();
+        const fromServer = stepBoth(server, replica, pending).server;
         // The bound of the journal: outcome operations only with the step that ends a control tick, one per member (the
-        // outcomes of the steps since the last are folded into it), each for a member that is there.
+        // outcomes of the steps since the last are folded into it), each for a member that is there, by its id.
         const written = fromServer.ops.filter((o) => o.body.op === 'outcome');
         if (written.length > 0) {
           expect(server.tick % 4, `seed ${seed}, tick +${k}`).toBe(0);
-          const slots = written.map((o) => (o.body.op === 'outcome' ? o.body.slot : -1));
-          expect(new Set(slots).size).toBe(slots.length);
-          for (const slot of slots) expect(server.members[slot]).toBeDefined();
+          const ids = written.map((o) => o.vesselId);
+          expect(new Set(ids).size).toBe(ids.length);
+          for (const o of written) {
+            expect(o.tick).toBe(server.tick);
+            expect(server.member(o.vesselId)).not.toBeNull();
+            if (o.body.op === 'outcome') expect(server.members[o.body.slot]!.vessel.id).toBe(o.vesselId);
+          }
           if (written.some((o) => o.body.op === 'outcome' && o.body.outcomes.length > 1)) folded++;
         }
-        for (const op of fromServer.ops) {
-          if (own.ops.some((x) => sameOp(x, op))) continue;
-          replica.applyOp(op.body);
-          if (op.body.op === 'outcome') {
-            outcomes++;
-            for (const o of op.body.outcomes) kinds.add(o);
-          }
+        for (const op of written) {
+          outcomes++;
+          if (op.body.op === 'outcome') for (const o of op.body.outcomes) kinds.add(o);
         }
         if (server.tick % 4 === 0 && replica.hash() !== server.hash()) throw new Error(`seed ${seed}, tick +${k}: the replica is not the server after its operations [${fromServer.ops.map((o) => o.body.op).join(', ')}]`);
       }

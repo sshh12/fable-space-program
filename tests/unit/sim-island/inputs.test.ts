@@ -2,8 +2,10 @@
  * Inputs and seats of an island (ARCHITECTURE 6.1 "same-tick ordering is canonical", 6.2, 7.2, 7.5; fix
  * round, findings 2, 3, 5, 11):
  *  - an input queued for a later tick is applied AT that tick, whether the host steps or coasts on rails;
- *  - inputs of one tick are applied in the order (tick, account, sequence), not in the order they arrived,
- *    and the hash does not depend on the order they were queued in;
+ *  - inputs QUEUED for a tick are applied in the order (tick, account, sequence), not in the order they
+ *    arrived, and the hash does not depend on the order they were queued in; one that arrives when the island
+ *    already stands at its tick is applied at once, after whatever is still queued for that tick, so two that
+ *    both arrive then are applied in the order of arrival (second review, N4: stated, and a journal's order);
  *  - several accounts may sit in one vessel; the helm's seat alone steers it and sets the SAS hold, and an
  *    island restored at any tick goes on as the one it was taken from.
  */
@@ -99,6 +101,21 @@ describe('inputs and seats', () => {
     expect(x.member('alpha')!.vessel.lightsOn).toBe(false);
     expect(y.hash()).toBe(x.hash());
     expect(z.hash()).toBe(x.hash());
+    // BOTH arrive when the island already stands at their tick: each is applied AT ONCE, in the order of arrival
+    // (its receipt is the answer to the call). That order is a call sequence, which a journal holds (hand-off 1.3, 1.6).
+    const late = (first: typeof leave | typeof lights, second: typeof leave | typeof lights): Island => {
+      const island = coasting();
+      for (let k = 0; k < 10; k++) island.step();
+      expect(island.applyInput(first).appliedTick).toBe(at);
+      island.applyInput(second);
+      for (let k = 0; k < 20; k++) island.step();
+      return island;
+    };
+    const canonical = late(leave, lights);
+    const reversed = late(lights, leave);
+    expect(canonical.hash()).toBe(x.hash());
+    expect(reversed.member('alpha')!.vessel.lightsOn).toBe(true);
+    expect(reversed.hash()).not.toBe(x.hash());
   });
 
   for (const accounts of [

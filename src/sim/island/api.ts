@@ -23,8 +23,9 @@
  * of two members that were expressed about different origins.
  *
  * ORDER. Members are ordered by vessel id (code-unit order); a member's SLOT is its index in that order
- * at the tick. Inputs of one tick are applied in the order (tick, account id, sequence); operations in
- * the order they are given.
+ * at the tick. Inputs queued for a tick are applied in the order (tick, account id, sequence); an input
+ * that arrives when the island already stands at its tick is applied at once, so two such inputs in the order
+ * of the two calls; operations in the order they are given.
  */
 import type { ControlInputs, SasMode } from '@/core/contracts/controls';
 import type { DefLibrary } from '@/core/contracts/defs';
@@ -154,7 +155,7 @@ export type IslandTimer =
 interface InputBase {
   /** The tick the input is stamped for. Applied at that tick when it arrives before the island steps it; later, at the island's tick. */
   tick: number;
-  /** Order among the inputs of one tick: by account id, then by this sequence number. */
+  /** Order among the inputs QUEUED for one tick: by account id, then by this sequence number. */
   accountId: string;
   seq: number;
 }
@@ -220,9 +221,26 @@ export interface CommandOutcome {
 /**
  * A structural operation as data (`IslandOpBody` of the wire contract; ARCHITECTURE 13.3): what this wave
  * executes. `merge`, `capture` and `release` are contact-docking's and join this type with it.
- * Vessels are named by SLOT at the operation's tick, parts by index in `Vessel.parts`.
+ * A body names its vessel by the SLOT it had on the island that executed the operation, at the moment it did
+ * (inside a step slots shift), and parts by index in `Vessel.parts`. A slot is therefore good only on that
+ * island at that moment: whoever hands an operation on hands on `AppliedOp`, which names the vessel by id.
  */
-export type IslandOp = Extract<IslandOpBody, { op: 'split' | 'destroy' | 'add' | 'remove' | 'rebase' | 'replace' }> | OutcomeOp | PoseOp;
+export type IslandOp = Extract<IslandOpBody, { op: 'split' | 'destroy' | 'add' | 'remove' | 'replace' }> | RebaseOp | OutcomeOp | PoseOp;
+
+/**
+ * A new reference orbit (the star's sphere of influence): the orbit through `r`, `v` (BCI of `bodyId`,
+ * float64) AT THE TICK `tick`, which is the tick the island stood at when it was made, and the stamp of the
+ * operation. `anchor` is the slot of the member whose centre of mass the orbit was made at. The wire's body of
+ * today has no `tick` (request island-core-7): `opOfWire` takes it from the message's stamp, which is the same number.
+ */
+export interface RebaseOp {
+  op: 'rebase';
+  anchor: number;
+  bodyId: string;
+  r: Vec3;
+  v: Vec3;
+  tick: number;
+}
 
 /**
  * The threshold outcomes (ARCHITECTURE 6.4): what a predicting replica never produces by itself and receives
@@ -239,8 +257,10 @@ export type ThresholdOutcome = 'partDestroyed' | 'jointBroken' | 'crewLost' | 'c
  * step, and one for every vessel such a step brought into being. `member` is the member in the island
  * codec's own form (`encodeMember`: its vessel without labels and the island's items about it, raw bytes),
  * as it is after the step: the continuous state a predicting replica held at a limit (a temperature, a
- * stress, a dose, a canopy) is the sender's again, to the bit. A replica applies the operations of a step
- * after its own step of that tick, in order.
+ * stress, a dose, a canopy) is the sender's again, to the bit. The blob is a state of ONE tick (it holds the
+ * vessel's age and its tick of birth): `applyOp` refuses it ('tick') on an island that stands at another, so
+ * an outcome that arrives late can never be laid over a later state. A replica applies the operations
+ * stamped k when it stands at k (`AppliedOp`), in order.
  */
 export interface OutcomeOp {
   op: 'outcome';
@@ -268,11 +288,31 @@ export interface PoseOp {
   w: Vec3;
 }
 
-/** An operation the island executed, with the check both sides compute after it. */
+/**
+ * An operation the island executed, with the check both sides compute after it.
+ *
+ * THE STAMP, one rule for every operation: `tick` is the tick the executing island STOOD AT WHEN THE OPERATION
+ * WAS COMPLETE, so the state it leaves is a state of that tick. The operations of a `step()` from T to T + 1
+ * (its splits and destroys, the rebase and the floor of its upkeep, its outcomes) are stamped T + 1; those of
+ * a rails advance its landing tick; those of an input or of an `applyOp` executed with the island at T (before
+ * the step from T) are stamped T. A replica applies the operations stamped k, in the order they were reported,
+ * WHEN ITS OWN ISLAND STANDS AT k: after its own step from k - 1 has returned, before it applies an input of
+ * tick k or steps from k (`Island.applyReported`, which refuses any other tick).
+ */
 export interface AppliedOp {
   tick: number;
+  /**
+   * The vessel the operation names, by the id it had BEFORE the operation: the member at the body's slot
+   * (`anchor` for a rebase), the vessel added for an `add`. A replica finds the member by this id, never by
+   * the slot, and knows its own copy of the operation by it.
+   */
+  vesselId: string;
   body: IslandOp;
-  /** Result for the vessel the operation leaves at the body's first slot; null for `remove`, and for a `destroy` that left nothing. */
+  /**
+   * Result for the vessel the operation leaves at the body's first slot; null for `remove`, and for a `destroy`
+   * that left nothing. For the splits and destroys of a step it is taken when the vessel's step is over: after
+   * every operation of that step on that vessel.
+   */
   checksum: IslandOpChecksum | null;
 }
 
@@ -298,7 +338,11 @@ export interface Departure {
 export interface AdvanceReport {
   /** Events of the advance. In predict mode no threshold outcome is among them. */
   events: SimEvent[];
-  /** Structural operations executed (authoritative: every one; predict: the command-triggered ones only). */
+  /**
+   * Structural operations executed, each with its stamp (`AppliedOp`). Authoritative: the rebases, and with
+   * `recordOps` every split, destroy and outcome. Predict: the island's own (the separations its own step
+   * makes on a timer, its rebases); never a threshold outcome.
+   */
   ops: AppliedOp[];
   commands: CommandOutcome[];
   departures: Departure[];
@@ -431,8 +475,9 @@ export interface Island {
   /**
    * Journal the operations of the steps: with it set, `AdvanceReport.ops` holds every `split` and `destroy`
    * a step executed and, in the authoritative mode, an `outcome` for every member that had a threshold
-   * outcome (a host that sends or stores operations sets it; without it a step reports the rebases only).
-   * Not state.
+   * outcome (a host that sends or stores operations sets it; without it an authoritative step reports the
+   * rebases only). An island in predict mode journals its own splits whatever this says: it must know them
+   * to tell the server's copy of them (`applyReported`). Not state.
    */
   recordOps: boolean;
 
@@ -485,6 +530,16 @@ export interface Island {
    * the state (unknown slot, a cut joint that is not a joint, ids that differ from the stated ones).
    */
   applyOp(op: IslandOp): IslandOpChecksum | null;
+  /**
+   * What a replica does with an operation another island executed and reported (the server's): execute it
+   * here, the member found by `op.vesselId` (the body's slot is not read). The island must stand at the
+   * operation's stamp (`AppliedOp`): at any other tick it throws `IslandOpError` 'tick' with the stamp in
+   * `info.tick` and changes nothing (a client that has predicted past it rolls back to that tick, applies,
+   * replays). An operation this island made itself with the same stamp, vessel and content (a timed
+   * separation of its own step, a rebase by the same rule) is not executed again: its own checksum is
+   * returned. Otherwise as `applyOp`.
+   */
+  applyReported(op: AppliedOp): IslandOpChecksum | null;
   /** The checksum of a member as it stands (what an operation's sender states and its receiver compares). */
   checksumOf(vesselId: string): IslandOpChecksum | null;
 
@@ -582,8 +637,15 @@ export interface IslandInit {
 
 /** Thrown by `applyOp` and `decodeIsland`: the data does not fit the state or the codec. */
 export interface IslandErrorInfo {
-  problem: 'format' | 'version' | 'slot' | 'joint' | 'ids' | 'vessel' | 'frame' | 'bound';
+  /**
+   * 'tick': the operation is of another tick than the island stands at (a reported operation applied at a
+   * tick that is not its stamp, an `outcome` whose member blob is of another tick, a `rebase` of another
+   * epoch): nothing was changed, and `tick` is the tick the island must stand at to take it.
+   */
+  problem: 'format' | 'version' | 'slot' | 'joint' | 'ids' | 'vessel' | 'frame' | 'bound' | 'tick';
   detail: string;
+  /** With 'tick': the tick the operation belongs to. */
+  tick?: number;
 }
 
 /** The functions of ./index.ts. */

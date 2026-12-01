@@ -77,7 +77,7 @@ import { ArmedTier, type ArmedModel } from './armed';
 import { IslandEnv, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
 import { encodeIsland, encodeMember, islandHash } from './codec';
-import { applyIslandOp, checksumOfVessel, decodeBlob, opFromRecord } from './ops';
+import { applyIslandOp, checksumOfVessel, decodeBlob, IslandOpError, opFromRecord, sameOperation } from './ops';
 import { computeRailsEvent, crossSoi, eventAfterCrossing, orbitOf, railsStateAt, shifted, type RailsEvent } from './rails';
 import { IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE, TerrainPolicy, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE } from './terrainPolicy';
 
@@ -91,6 +91,10 @@ export const SOI_RECHECK_TIME = 600;
 export const PREWARM_BUDGET = 48;
 /** Radar altitude below which the touchdown area is warmed, m. */
 export const PREWARM_RADAR_ALTITUDE = 1500;
+/** `linkedTo`: above this many members the pairs are found in a grid (below it every pair is tried: cheaper than the grid). */
+export const LINK_GRID_FROM = 48;
+/** `linkedTo`: members whose reach is within this factor of the smallest are in the grid; one beyond it is tried against every member. */
+export const LINK_REACH_SPREAD = 8;
 
 /** The pilot's seat: what the island latches for one account (ARCHITECTURE 7.2). */
 export interface Seat {
@@ -551,10 +555,16 @@ export class IslandImpl implements Island {
     rec.env.sunVisibility = rec.vessel.sun.visibility;
   }
 
-  /** Start a reference orbit at the anchor's centre of mass, or move the one there is (a `rebase` operation). */
-  private rebase(ut: number, why: 'frame' | 'offset' | 'burn' | 'anchor'): void {
+  /**
+   * Start a reference orbit at the anchor's centre of mass, or move the one there is. Its epoch is the island's
+   * tick, and every state of the island is a state of that tick when it is made. It is reported as a `rebase`
+   * operation stamped with that tick, but for the FIRST frame of a member set ('first': `frameUp`), which every
+   * holder of the island's bytes makes by itself, from the same states, at its first advance.
+   */
+  private rebase(ut: number, why: 'first' | 'frame' | 'offset' | 'burn' | 'anchor'): void {
     const a = this.anchor();
     if (!a) return;
+    this.anchorLeft = false;
     this.fresh(a);
     const com = comStateOf(a.vessel);
     let state: { r: Vec3; v: Vec3 };
@@ -580,9 +590,14 @@ export class IslandImpl implements Island {
     this.reference = { r0: state.r, v0: state.v, tick: this.tick };
     this.refOrbit = orbitOf(this.frames, this.bodyId, state, utOfTick(this.tick));
     this.refCacheUt = NaN;
+    if (why === 'first') return;
     if (why !== 'frame') this.report.frameChange = { fromBodyId: this.bodyId, toBodyId: this.bodyId, ut };
-    this.report.ops.push({ tick: this.tick, body: { op: 'rebase', anchor: a.slot, bodyId: this.bodyId, r: v3.clone(state.r), v: v3.clone(state.v) }, checksum: checksumOfVessel(a.vessel) });
+    this.pushOp({ tick: this.tick, vesselId: a.vessel.id, body: { op: 'rebase', anchor: a.slot, bodyId: this.bodyId, r: v3.clone(state.r), v: v3.clone(state.v), tick: this.tick }, checksum: checksumOfVessel(a.vessel) });
   }
+  /** The anchor left the island inside the step under way: the reference orbit is moved to the new anchor when the step is over, on the states of its end. */
+  private anchorLeft = false;
+  /** The members are being stepped: their states are of two ticks. */
+  private midStep = false;
 
   /**
    * The reference orbit follows the anchor (ARCHITECTURE 7.3), looked at on the control-tick cadence: it is
@@ -609,17 +624,17 @@ export class IslandImpl implements Island {
 
   /**
    * In the sphere of influence of the root star the island integrates offsets from a reference orbit. It is
-   * made here, before the first step, rails advance or encoding after the island has its members: at the
-   * ANCHOR's centre of mass, in slot order, whichever member was added first. The reference orbit and
-   * every offset are therefore a function of the member set (a merge is independent of arrival order).
+   * made here, at the first step or rails advance after the island has its members: at the ANCHOR's centre
+   * of mass, in slot order, whichever member was added first. The reference orbit and every offset are
+   * therefore a function of the member set (a merge is independent of arrival order). Until then the members'
+   * states are body-centred and the island has no reference: that IS its state, and what `encode` writes (a
+   * read never makes the frame: an island restored from those bytes makes it at its own first advance, from
+   * the same states, to the same bits). It is no operation: nobody is told.
    */
-  private frameUp(into: AdvanceReport): void {
+  private frameUp(): void {
     if (this.reference !== null || this.recs.length === 0 || !this.usesReference(this.bodyId)) return;
     for (const rec of this.recs) if (rec.vessel.hold !== null) return;
-    const saved = this.report;
-    this.report = into;
-    this.rebase(this.ut, 'frame');
-    this.report = saved;
+    this.rebase(this.ut, 'first');
   }
 
   /** Give the reference orbit up: every member's state becomes its BCI state. */
@@ -1040,7 +1055,7 @@ export class IslandImpl implements Island {
     if (this.mergeTick !== null && this.tick >= this.mergeTick) throw new Error(`island ${this.id}: step past the pending merge tick ${this.mergeTick}`);
     this.policy.throwIfBroken();
     const report = this.begin();
-    this.frameUp(report);
+    this.frameUp();
     this.applyQueued();
     const ut0 = this.ut;
     const dt = PHYSICS_DT;
@@ -1058,6 +1073,7 @@ export class IslandImpl implements Island {
     const turn = this.active.slice();
     const born: Rec[] = [];
     let incomplete = false;
+    this.midStep = true;
     for (const rec of turn) {
       if (rec.removed) continue;
       const group = groups?.get(rec);
@@ -1069,6 +1085,7 @@ export class IslandImpl implements Island {
       const rec = born[k]!;
       if (!rec.removed && this.stepMember(rec, ut0, utNew, dt, born)) incomplete = true;
     }
+    this.midStep = false;
     if (this.pendingHandOver) {
       const ev = this.pendingHandOver;
       this.pendingHandOver = null;
@@ -1083,13 +1100,16 @@ export class IslandImpl implements Island {
     this.stampAges();
     this.counters.steps++;
     this.railsWarp = false;
+    // The anchor left inside the step: the reference orbit goes to the new anchor now, when every state is this tick's.
+    if (this.anchorLeft && this.reference !== null && this.recs.length > 0) this.rebase(this.ut, 'anchor');
+    this.anchorLeft = false;
     if (this.tick % CONTROL_TICKS === 0) this.upkeep();
     if (this.outcomes.size > 0 && this.tick % CONTROL_TICKS === 0) {
       // When the whole step is done, its upkeep included: each member that had a threshold outcome, as it is now, in
-      // slot order. (The operations of a step carry the tick the step began at.)
+      // slot order. (Every operation of a step carries the tick the step ended at: the tick of the state it leaves.)
       for (const rec of this.recs) {
         const outcomes = this.outcomes.get(rec);
-        if (outcomes) this.report.ops.push({ tick: this.tick - 1, body: { op: 'outcome', slot: rec.slot, outcomes, member: encodeMember(this, rec) }, checksum: checksumOfVessel(rec.vessel) });
+        if (outcomes) this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member: encodeMember(this, rec) }, checksum: checksumOfVessel(rec.vessel) });
       }
       this.outcomes.clear();
     }
@@ -1150,8 +1170,10 @@ export class IslandImpl implements Island {
   }
 
   private stepOptions(extra?: Partial<StepOptions>): StepOptions | undefined {
-    if (this.mode === 'authoritative' && !extra && !this.recordOps) return undefined;
-    return { mode: this.mode, records: this.recordOps, ...extra };
+    // (A predicting island always journals its own splits: it knows the server's copy of one by them.)
+    const records = this.recordOps || this.mode === 'predict';
+    if (this.mode === 'authoritative' && !extra && !records) return undefined;
+    return { mode: this.mode, records, ...extra };
   }
   /** Journal the operations of the steps (`Island.recordOps`). */
   recordOps = false;
@@ -1268,16 +1290,30 @@ export class IslandImpl implements Island {
     else if (reason === 'destroyed') this.report.events.push({ type: 'vesselRemoved', ut, vesselId: d.vesselId, reason: 'lost' });
     if (this.reference !== null) {
       if (this.recs.length === 0) this.setReference(null);
+      // (Inside a step the members' states are of two ticks: the reference orbit is moved when the step is over.)
+      else if (wasAnchor && this.midStep) this.anchorLeft = true;
       else if (wasAnchor) this.rebase(this.ut, 'anchor');
     }
   }
 
+  /** The structural changes of a member's step as operations: each by the id the vessel had before it, stamped with the tick the step ends at. */
   private reportRecords(rec: Rec, records: readonly StructuralRecord[]): void {
     for (const r of records) {
       const op = opFromRecord(r, rec.slot);
-      this.report.ops.push({ tick: this.tick, body: op, checksum: rec.vessel.destroyed || rec.vessel.parts.length === 0 ? null : checksumOfVessel(rec.vessel) });
+      this.pushOp({ tick: this.tick + 1, vesselId: r.vesselId, body: op, checksum: rec.vessel.destroyed || rec.vessel.parts.length === 0 ? null : checksumOfVessel(rec.vessel) });
     }
   }
+
+  /** An operation this island executed goes into the report under way; one it made itself (not a reported one it applied) is remembered while its stamp is the latest. */
+  private pushOp(op: AppliedOp): void {
+    this.report.ops.push(op);
+    if (this.applyingReported) return;
+    if (this.own.length > 0 && this.own[0]!.tick !== op.tick) this.own.length = 0;
+    this.own.push(op);
+  }
+  /** The operations this island made itself at the latest stamp (`applyReported` knows the server's copy of one by them). Not state. */
+  private readonly own: AppliedOp[] = [];
+  private applyingReported = false;
 
   // ------------------------------------------------------------------------------------ the pair pass
 
@@ -1589,7 +1625,7 @@ export class IslandImpl implements Island {
   advanceTo(tick: number): AdvanceReport {
     this.policy.throwIfBroken();
     this.begin();
-    this.frameUp(this.report);
+    this.frameUp();
     // The inputs of this tick first: one of them may forbid the coast.
     this.applyQueued();
     let landing = tick;
@@ -1681,10 +1717,12 @@ export class IslandImpl implements Island {
   // ------------------------------------------------------------------------------------------ inputs
 
   /**
-   * An input stamped for a later tick is queued and applied AT that tick (a rails advance lands there). One
-   * stamped for the island's tick or earlier is applied now, at the island's tick, together with whatever
-   * is still queued for this tick, all of them in the canonical order (tick, account, sequence): which of
-   * two inputs of one tick arrived first never decides.
+   * An input stamped for a later tick is queued and applied AT that tick (a rails advance lands there), the
+   * queued inputs of one tick in the canonical order (tick, account, sequence) whichever arrived first. One
+   * stamped for the island's tick or earlier is applied NOW (its receipt is the answer to this call): together
+   * with whatever is still queued for this tick, in the canonical order; and when nothing is queued for it,
+   * at once. Two inputs that both arrive when the island already stands at their tick are therefore applied in
+   * the order of arrival: the order of two calls, which a journal holds like every other call.
    */
   applyInput(input: IslandInput): InputReceipt {
     if (!Number.isFinite(input.tick)) return { appliedTick: this.tick, accepted: false, reason: 'Invalid tick' };
@@ -1962,6 +2000,23 @@ export class IslandImpl implements Island {
     return applyIslandOp(this, op);
   }
 
+  applyReported(op: AppliedOp): IslandOpChecksum | null {
+    if (op.tick !== this.tick) throw new IslandOpError('tick', `the operation "${op.body.op}" on "${op.vesselId}" is stamped ${op.tick}, the island stands at ${this.tick}`, op.tick);
+    // Its own copy: the operation this island made itself in the step that brought it here.
+    const mine = this.own.findIndex((x) => sameOperation(x, op));
+    if (mine >= 0) return this.own.splice(mine, 1)[0]!.checksum;
+    // An island restored from its bytes does not remember its last step: when the vessels a split states it makes
+    // are members already, the separation has been made here.
+    const b = op.body;
+    if (b.op === 'split' && b.newVesselIds.length > 0 && b.newVesselIds.every((id) => this.byVesselId.has(id))) return this.checksumOf(op.vesselId);
+    this.applyingReported = true;
+    try {
+      return applyIslandOp(this, b, op.vesselId);
+    } finally {
+      this.applyingReported = false;
+    }
+  }
+
   checksumOf(vesselId: string): IslandOpChecksum | null {
     const rec = this.member(vesselId) as Rec | null;
     return rec ? checksumOfVessel(rec.vessel) : null;
@@ -1975,9 +2030,7 @@ export class IslandImpl implements Island {
     pushEvents: (events: readonly SimEvent[]): void => {
       for (const e of events) this.report.events.push(e);
     },
-    pushOp: (op: AppliedOp): void => {
-      this.report.ops.push(op);
-    },
+    pushOp: (op: AppliedOp): void => this.pushOp(op),
     arrive: (vesselId: string): void => {
       this.report.arrivals.push({ vesselId, fromVesselId: vesselId });
     },
@@ -2009,11 +2062,14 @@ export class IslandImpl implements Island {
       this.clearNascent();
       this.watchThresholds();
     },
-    rebaseTo: (state: { r: Vec3; v: Vec3 }, anchor: Rec): void => {
-      // A replica that rebased by the same rule at this tick has this reference already: nothing moves, to the bit.
+    /** The island's reference orbit is the one through `r`, `v` at `tick`, to the bit (a replica that rebased by the same rule: nothing is to move). */
+    holdsReference: (r: Vec3, v: Vec3, tick: number): boolean => {
       const have = this.reference;
-      if (have !== null && have.tick === this.tick && v3.dist(have.r0, state.r) === 0 && v3.dist(have.v0, state.v) === 0) return;
-      // Else it does what the sender did: the new reference point is the anchor's centre of mass, so every
+      return have !== null && have.tick === tick && v3.dist(have.r0, r) === 0 && v3.dist(have.v0, v) === 0;
+    },
+    /** Take the stated reference orbit, whose epoch is the island's tick (the caller has seen to that). */
+    rebaseTo: (state: { r: Vec3; v: Vec3 }, anchor: Rec): void => {
+      // It does what the sender did at this tick: the new reference point is the anchor's centre of mass, so every
       // state moves by that anchor's own state (its offset from the old reference, or its BCI state), with the
       // same expression; the orbit is the stated one. Equal states give equal states, to the bit.
       this.fresh(anchor);
@@ -2049,15 +2105,80 @@ export class IslandImpl implements Island {
     if (!start) return linked;
     const claim = this.deps.rules.claim;
     const ut = this.ut;
-    const sphere = (rec: Rec): { r: Vec3; v: Vec3; radius: number } => ({ r: this.posOf(rec, ut), v: this.velOf(rec, ut), radius: structureOf(rec.vessel).boundingRadius });
+    const recs = this.recs;
+    const n = recs.length;
+    const spheres = recs.map((rec) => ({ r: this.posOf(rec, ut), v: this.velOf(rec, ut), radius: structureOf(rec.vessel).boundingRadius }));
+    const taken = new Uint8Array(n);
+    const open: number[] = [start.slot];
+    taken[start.slot] = 1;
     linked.add(vesselId);
-    const open = [start];
+    // The rule itself, on one pair: `y` hangs together with `x` unless the two have parted.
+    const visit = (x: number, y: number): void => {
+      if (taken[y] === 1 || pairReach(claim, spheres[x]!, spheres[y]!).parted) return;
+      taken[y] = 1;
+      linked.add(recs[y]!.vessel.id);
+      open.push(y);
+    };
+    if (n <= LINK_GRID_FROM) {
+      while (open.length > 0) {
+        const x = open.pop()!;
+        for (let y = 0; y < n; y++) visit(x, y);
+      }
+      return linked;
+    }
+    // A large island: the same rule on the pairs that can meet it, found in a grid. Two members are linked at a
+    // range of at most their radii + factor x (base + closing time x closing speed), and the closing speed is at
+    // most the sum of their speeds relative to any one velocity (the start member's): each member has a REACH,
+    // radius + factor x (base / 2 + closing time x that speed), and a linked pair is no farther apart than the sum
+    // of its two reaches. Members within `LINK_REACH_SPREAD` of the smallest reach are in cells of twice that
+    // size (a linked pair of them is in neighbouring cells); the few beyond it (they cross the island at
+    // kilometres a second) are tried against every member.
+    const v0 = spheres[start.slot]!.v;
+    const half = 0.5 * claim.islandPartFactor * claim.joinDistanceBase;
+    const perSpeed = claim.islandPartFactor * claim.joinClosingTime;
+    const reachOf = new Float64Array(n);
+    let least = Infinity;
+    for (let i = 0; i < n; i++) {
+      const s = spheres[i]!;
+      const reach = (s.radius + half + perSpeed * v3.dist(s.v, v0)) * (1 + 1e-9) + 1e-6;
+      reachOf[i] = reach;
+      if (reach < least) least = reach;
+    }
+    const cap = LINK_REACH_SPREAD * least;
+    const size = 2 * cap;
+    const cellOf = new Int32Array(3 * n);
+    const cells = new Map<number, number[]>();
+    const wide: number[] = [];
+    const key = (ix: number, iy: number, iz: number): number => Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791);
+    for (let i = 0; i < n; i++) {
+      if (!(reachOf[i]! <= cap)) {
+        wide.push(i);
+        continue;
+      }
+      const r = spheres[i]!.r;
+      const ix = (cellOf[3 * i] = Math.floor(r.x / size));
+      const iy = (cellOf[3 * i + 1] = Math.floor(r.y / size));
+      const iz = (cellOf[3 * i + 2] = Math.floor(r.z / size));
+      const k = key(ix, iy, iz);
+      const list = cells.get(k);
+      if (list) list.push(i);
+      else cells.set(k, [i]);
+    }
     while (open.length > 0) {
-      const x = sphere(open.pop()!);
-      for (const y of this.recs) {
-        if (linked.has(y.vessel.id) || pairReach(claim, x, sphere(y)).parted) continue;
-        linked.add(y.vessel.id);
-        open.push(y);
+      const x = open.pop()!;
+      if (!(reachOf[x]! <= cap)) {
+        for (let y = 0; y < n; y++) visit(x, y);
+        continue;
+      }
+      for (const y of wide) visit(x, y);
+      // (Two cells that share a key are looked at as one: a pair is still judged by the rule, and once.)
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const list = cells.get(key(cellOf[3 * x]! + dx, cellOf[3 * x + 1]! + dy, cellOf[3 * x + 2]! + dz));
+            if (list) for (const y of list) visit(x, y);
+          }
+        }
       }
     }
     return linked;
@@ -2065,14 +2186,13 @@ export class IslandImpl implements Island {
 
   // -------------------------------------------------------------------------------------------- codec
 
+  // (Both write the island as it stands and change nothing: an Armed member's vessel is evaluated at the tick, as by any read.)
   encode(options?: { names?: boolean }): Uint8Array {
-    this.frameUp(this.carried);
     for (const rec of this.armedTier.armed) this.fresh(rec);
     return encodeIsland(this, options?.names ?? true);
   }
 
   hash(): string {
-    this.frameUp(this.carried);
     for (const rec of this.armedTier.armed) this.fresh(rec);
     return islandHash(encodeIsland(this, false));
   }

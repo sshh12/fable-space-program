@@ -12,7 +12,7 @@ export { bodyEnvBase, IslandEnv, HAND_OVER_FROM, HAND_OVER_TO, finalHeight, stab
 export { FarSet, isDebris, type FarObject, type FarSink } from './far';
 export { computeRailsEvent, railsStateAt, orbitOf, type RailsEvent, type RailsEventKind } from './rails';
 export { TerrainPolicy } from './terrainPolicy';
-export { checksumOfVessel, checksumsAgree, craftListHash, IslandOpError } from './ops';
+export { checksumOfVessel, checksumsAgree, craftListHash, IslandOpError, opOfWire, sameOperation, wireBodyOf } from './ops';
 export { ISLAND_CODEC_VERSION } from './codec';
 export { pairReach, reachTime, underThresholdWatch, ROTATION_WARP_LIMIT, SAS_TRACK_ERROR, type Seat } from './island';
 

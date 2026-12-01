@@ -23,6 +23,7 @@
 import type { ControlInputs } from '@/core/contracts/controls';
 import type { Vec3 } from '@/core/math/vec3';
 import { hashLibrary } from '@/core/defs/hash';
+import { TICKS_PER_SECOND } from '../clock';
 import { decodeVessel, encodeVessel, hashBytes, libraryResolver, VesselDecodeError, type DefResolver, type Vessel } from '../vessel';
 import { Reader, Writer } from '../vessel/codec';
 import type { IslandCommand, IslandDeps, IslandInit, IslandInput, IslandTimer, MemberMode, ReservationState, StepMode } from './api';
@@ -414,6 +415,11 @@ export function restoreMemberBytes(island: IslandImpl, rec: Rec, bytes: Uint8Arr
     throw new IslandOpError('format', `the member blob does not read: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (m.vessel.id !== rec.vessel.id) throw new IslandOpError('ids', `the blob holds vessel "${m.vessel.id}", the slot holds "${rec.vessel.id}"`);
+  // The blob is the member at ONE tick: its age counts from its tick of birth (`Vessel.age` of a member is the island's
+  // time since then). On an island that stands at another tick it would lay an old state over a later one (parts that
+  // have left since, a place it has flown on from): refused, with the tick it belongs to.
+  const of = m.bornTick + Math.round(m.vessel.age * TICKS_PER_SECOND);
+  if (of !== island.tick) throw new IslandOpError('tick', `the member blob of "${m.vessel.id}" is its state at tick ${of}, the island stands at ${island.tick}`, of);
   island.opAccess.wake(rec);
   rec.vessel = m.vessel;
   rec.previous = null;
