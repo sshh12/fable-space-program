@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (lead's records agent, 2026-11-30: the whole guard re-recorded once after an audit; the four QA scenarios captured again; the mission 39 of 39)
 From: island-core
 Owner path: tests/mission/trajectory-guard.json, tools/dev/guard-pins.test.ts (the lead's records agent); data/defs/scenarios/qa-*.json
 Blocking: yes (four mission tests compare the flight with recordings of the flight before the lead's decisions on island-core-5)
@@ -43,3 +43,33 @@ The unattended entries against the pinned guard (2 s, 500 m), as they stand in t
 2. Run `node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/captureScenarios.ts` (it rewrites the four
    QA scenarios that follow the lunar descent) and re-record whatever reference images were taken from those
    four. The proof of the flight is in docs/handoff/island-core.md, section 9.
+
+## Resolution (lead's records agent, 2026-11-30)
+
+1. THE WHOLE TRAJECTORY GUARD is re-recorded once, with the recorder's own switch on a clean worktree
+   (`tools/sim/trajectoryGuard.ts --record`; two more flights reproduced it, and an independent audit
+   flight gave the same text): 400 samples at control ticks 0 to 214,902, the clamps in 395 of them, nine
+   debris fates, three survivors; pin `86b9d81b...` in `tools/dev/guard-pins.test.ts`. Before that, every
+   moved entry was understood (`docs/handoff/lead-baseline-v2.md` section 30):
+   - the attended craft is bit-identical to the old guard through sample 202 and parts at control tick
+     108,677 on the first unsaturated pitch command of the braking turn, which the pilot computes from
+     the altitude read-out (the stable surface, your part 2 of island-core-5); nothing earlier differs;
+   - the Heron ascent stage (-28.492 s, 262,774.6 m by the guard's own formula; your table prints
+     262,756 m) is the Reduced tier flying it whole from the top of the air (-28.633 s and 262.9 km on
+     the tree before the read-out change) plus the capsule's own later flight (+0.142 s, 236 m);
+   - the Lyra-A engine has no row because the stage no longer breaks up: it only ever entered the island
+     through the stale re-join (fixed in b9f1e8d; on the state of the tick it stays 2,254 to 2,353 m from
+     the capsule for all 1,410 formation passes), and the Reduced tier has no structural model. Intended:
+     the lead's ruling, request lead-12, ARCHITECTURE 6.2;
+   - the Kestrel apex cover (3,597.9 m) is the capsule's own moved flight (it is shed 2,978.7 m away and
+     0.233 s earlier); the tier's own share is unchanged at 695 m;
+   - Meridian M-3 (+0.067 s, 167.5 m) meets the stable surface of the Moon;
+   - the clamps differ from the old recording at its samples 7 to 11 only, by the two expressions of one
+     rotation, as before.
+2. THE FOUR QA SCENARIOS are captured again (commit 6a92d60); no reference image reads any of them. The
+   snapshot reference of the wave-3 World starts 88 of its states from those four, so its test now drives
+   the starts of its recording from frozen copies (`tests/unit/sim-world/viewReference.starts/`).
+3. `npm run test:mission` on a clean worktree of HEAD with the new guard: 39 of 39, golden
+   `d534fd6218d2189d`, 596,915 steps (both read from that tree's `golden.json` in the run's command).
+Left with you: the guard file's `description` is the recorder's literal and still says "never re-recorded"
+(`tools/sim/trajectoryGuard.ts`).

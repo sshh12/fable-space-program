@@ -1685,3 +1685,80 @@ longer exists as a piece (the tier, or a break-up that is lost). The audit of 20
 are in `out/lead-baseline-v2/trajectory-guard/`; fly on a clean worktree of HEAD (junctions for
 `node_modules` and `data/tiles`; remove the junctions first), and read every hash from the tree's
 `golden.json` in the command that flew.
+
+## 30. The trajectory guard re-recorded once, the count of principle 5, STAGE_SEP_1, the QA scenarios (2026-11-30)
+
+**The whole guard, re-recorded once** (request island-core-6; island-core finished at fcc609c, golden
+`d534fd6218d2189d`, 596,915 steps). Audit first, on clean worktrees (scratch and tables:
+`out/lead-baseline-v2/trajectory-guard-2/`; open `f-analysis-new.txt` and `d-compare-old-new.txt` first):
+- THE ATTENDED CRAFT: samples 0 to 202 of the old guard are equal to the bit; the flight's state is equal
+  through control tick 108,676 and parts at 108,677, on the first unsaturated pitch command of the braking
+  turn (0.9068829031 before, 0.9068829762 now). The pilot's `landingState` filters the altitude read-out
+  into the height its braking guidance points by; the read-out is the stable surface since the lead's
+  decision on island-core-5 (`IslandEnv.terrainHeight`). The read-out already differed at 18,861 earlier
+  control ticks with the state equal, because no earlier phase reads it. 214,903 control ticks now.
+- THE HERON ASCENT STAGE, -28.492 s and 262,774.6 m: the Reduced tier flies it whole from the top of the
+  air (139.99 km) as a point mass with one lumped temperature and removes it at 88.9 km after 94 half-second
+  steps; the old recording flew its entry at full fidelity, where the tank failed 13.6 s later and the
+  recorded row timed the 80 kg remnant. Shares: the tier -28.633 s / 262.9 km (of which -8.567 s / 57.9 km
+  came with formation and its stale re-join, the rest with the fix b9f1e8d); the stable surface and the
+  hand-over instant nothing; the capsule's own later flight +0.142 s / 236 m. The same kind of event on
+  the same entry pass. (island-core's table prints 262,756 m; the guard's formula and island-core's own
+  record give 262,774.6 m.)
+- THE LYRA-A ENGINE HAS NO ROW, AND THAT IS INTENDED: the stage only ever entered the island through the
+  stale re-join (on the state of the tick it stays 2,254 to 2,353 m from the capsule for all 1,410
+  formation passes; the join distance is 1,000 m), broke up there, and the engine was a product of that
+  break-up. The Reduced tier has no structural model (v1's, unchanged). Commit b9f1e8d says so; request
+  lead-12 foresaw it; the lead ruled it on 2026-11-30 with the second review's probe, whose numbers the
+  audit's own probe reproduced one for one.
+- THE KESTREL APEX COVER, -1.767 s and 3,597.9 m: the capsule's own moved flight (shed 2,978.7 m away and
+  0.233 s earlier); its tier history is unchanged and the tier's share is still 695 m.
+- MERIDIAN M-3, +0.067 s and 167.5 m, inside the guard: its conic meets the stable surface of the Moon.
+- THE CLAMPS: every sample is one of the two expressions of one rotation; against the old recording they
+  differ at its samples 7 to 11 only (up to 8 / 5 / 17 ulp).
+Recorded with `tools/sim/trajectoryGuard.ts --record`: 400 samples at control ticks 0 to 214,902, nine
+fates, three survivors; pin `86b9d81bece46de0f760c90ae9455eb3c3a055b4716dae0bad299980b60b0569`.
+**The mission: 39 of 39** on a clean worktree of HEAD ffb3be9 with the new guard and the re-captured
+scenarios; golden `d534fd6218d2189d`, 596,915 steps, read from that tree's `golden.json` in the command
+that flew.
+
+**The four QA scenarios** (6a92d60): the same situations a little later or elsewhere (qa-lunar-surface 51 g
+lighter; qa-trans-earth +0.200 s, 1.68 km; qa-entry +0.142 s, 0.52 km; qa-drogues -0.233 s, 3.08 km). No
+reference image reads them. The wave-3 view reference drives the starts of its recording from frozen
+copies. Browser specs that open those four files (app, cockpit, chase framing, curve A/B, pad pools,
+atmosphere integrated, ocean warp-splash, vehicle game) will show other screenshots on their next run;
+the wire fixture `entry-chutes` was recorded from the old qa-drogues and still passes.
+
+**Principle 5 counts twelve re-baselines, ten of them made** (MIGRATION_V2): the tick grid, the id and
+codec change, tick-pure state, the tighten, and island-core's six: 91119ab `f6efbe54f52a40de` (Armed
+tier; exact 17 of 17), 2e23f69 `f0c0855ea40d8c59` (formation; exact 17 of 17), b9f1e8d `27dd19a26303c181`
+(Reduced re-join at the tick; 17 of 17 but the one read-out `LUNAR_ORBIT.data.radarAltitude`, on which the
+tool exits 1), 5c9b853 `eed7f024d2b5831e` (Armed event-driven; exact 17 of 17), 96f5a9d `dc750893aa3070a2`
+(the read-out a function of state; nine milestones exact, then the envelope against the flight before:
+17 of 17), fcc609c `d534fd6218d2189d` (every query of a step on the stable surface; the same). Each
+comparison was re-run on the record files of `tests/mission/rebaseline/` on 2026-11-30. For the last two
+the envelope against the flight before is a sanity bound only (its allowance contains the offset between
+v1 and tick-pure); their proof is the nine exact milestones, the small size of what moved, and the gates.
+The exclusion of that one read-out is a ruling of this hand-off, NOT in the tool: `compareExact` compares
+every field. Seen and not explained: `LUNAR_TOUCHDOWN.data.gLoad` differs in the 16th digit between the two
+records of hash `b8221b0fd316207e` (2026-11-12 and 2026-11-24).
+
+**THE STAGE_SEP_1 LINE: not red in the mission, and not a fault; the lead decides what follows.**
+- What is "red" is the checker's exit code: `record-mission-baseline.ts --envelope` against the v1 baseline
+  prints "OUTSIDE: event time differs by 0.042 s, allowed 0.033 s". The mission's own assertion
+  (`tests/mission/full-mission.test.ts` 409-444) allows a row that is outside by event time alone the
+  pilot's lead of 3 ticks more, and passes: "THE RULE (accepted by the lead, 2026-11-12)".
+- It dates from tick-pure state (ac2fb78, 2026-11-12), not from island-core: control ticks became due at
+  whole multiples of four ticks and the start tick is 1 mod 4, so the pilot acts 3 ticks after the start
+  and every ascent milestone moved by exactly 3 ticks (STAGE_SEP_1 from +2 to +5 ticks against v1).
+  That re-baseline's proof table had the row and reported it outside by event time alone; every exact
+  comparison since has the milestone equal (761.925 s in every record from 2026-11-12 to today).
+- "Allowed 0.033 s" is twice the controls' largest difference there (0.0333335 s), which coincides with
+  the floor of one control tick. The flight is at 5.002 ticks of 1/120 s against 4: 2 that the v1 controls
+  contain plus the 3 of the pilot's lead, exactly. The v1 controls shift the start and not the control
+  phase, so they cannot contain that lead.
+- RECOMMENDATION (the research's, passed to the lead): do not re-anchor now and widen nothing; keep the
+  v1 anchor with the rule of 2026-11-12, and if the line should stop being reported, give the CHECKER the
+  same optional lead the test has (event time only), so that tool and test agree. A re-anchor would need
+  a new reference from the final tree and four control flights shifted by 1 to 4 ticks, and the two
+  re-baselines still planned (4.3 bit-exact, 4.4 at 1e-9) do not use the envelope.

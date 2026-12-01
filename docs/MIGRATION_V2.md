@@ -61,7 +61,7 @@ tree as read on 2026-11-10. Nothing in this file has been executed.
    history. The recorded files are pinned by `tools/dev/guard-pins.test.ts`. Debris is compared
    by fate (impact or decay within 2 s and 500 m, or the same orbit), because its stepping tier changes by
    design when the 25 km bubble becomes islands and the Reduced tier.
-5. **The golden mission hash is re-baselined exactly seven times** (and an eighth is open: formation, below), each behind its guard: after the tick grid
+5. **The golden mission hash is re-baselined exactly twelve times** (ten are made, 4.3 and 4.4 are to come), each behind its guard: after the tick grid
    (3.1, envelope), after the id and codec change (3.4, bit-exact guard), once more inside wave 3 by lead
    authorisation for tick-pure state (2026-11-12, together with the one re-record of the trajectory guard; it
    moves the control tick, so the flight moves as it does under a shifted start, and what can be asked of it
@@ -73,24 +73,89 @@ tree as read on 2026-11-10. Nothing in this file has been executed.
    BYTES and not the flight, and its guard is the EXACT comparison of the flight's record before and after:
    17 of 17 milestones equal in event time, capture time, state and elements, 596,933 steps both times; the
    two record files differ in their label and their hash and in nothing else
-   (`tools/dev/record-mission-baseline.ts --exact <after> --reference <before>`). And once for island-core's Armed tier
-   (commit 91119ab, 2026-11-24: golden `f6efbe54f52a40de`, it was `72c0893583aa427d`): an unattended piece
-   of debris that coasts outside every armed margin is no longer stepped, so its attitude, its
-   temperatures and the step count of the debris differ, and nothing of the attended craft does; the guard
-   is again the EXACT comparison of the record before and after
-   (`tests/mission/rebaseline/2026-11-24-armed-{before,after}.json`: 17 of 17 milestones equal, 596,933
-   steps both) with the trajectory guard passing in full. Made so far: the tick grid, the id and codec
-   change, tick-pure state, the tighten and the Armed tier; 4.3 and 4.4 are to come. OPEN, AND NOT
-   COUNTED YET: formation by the join distance (commit 2e23f69, request island-core-1 accepted). The
-   tree's golden is `f0c0855ea40d8c59` since that commit (it was `f6efbe54f52a40de`), the EXACT comparison
-   of the record is 17 of 17 milestones and 596,933 steps, and the lead's audit found the attended craft
-   bit-identical to the pinned trajectory guard at 400 of 400 samples. But that hash is PROVISIONAL: the
-   lead's audit and the independent review of island-core both found that a piece in the Reduced tier is
-   re-admitted to the island on a state up to 0.49 s old (request lead-12), which shapes the fate of the
-   Heron ascent stage; island-core's fix round moves the debris fates and the golden once more. The
-   eighth re-baseline is counted when that is final: the lead then re-records the guard's unattended
-   entries from island-core's new table (the clamps' five samples, explained by the design, and the
-   debris entries), and the mission stands at 35 of 37 until then. **The episode of 2026-11-12:** commit 01c4d2f changed `cameras.cockpit.seat`
+   (`tools/dev/record-mission-baseline.ts --exact <after> --reference <before>`). And six times for
+   `island-core` (2026-11-24 to 30; its hand-off `docs/handoff/island-core.md`, section 9), each record of
+   the flight after it in `tests/mission/rebaseline/`. Every comparison named below was run again on those
+   files on 2026-11-30 (`--exact <after> --reference <before>`; the record before is that of the link
+   before, unless another is named) and printed what is stated:
+   (i) **The Armed tier** (commit 91119ab, 2026-11-24: golden `f6efbe54f52a40de`, it was
+   `72c0893583aa427d`): an unattended piece of debris that coasts outside every armed margin is no longer
+   stepped, so its attitude, its temperatures and the step count of the debris differ, and nothing of the
+   attended craft does. EXACT, `2026-11-24-armed-before.json` to `2026-11-24-armed-after.json`: 17 of 17
+   milestones equal, 596,933 steps both (the commit records the trajectory guard and every gate passing).
+   (ii) **Formation by the join distance** (2e23f69, 2026-11-24, request island-core-1: golden
+   `f0c0855ea40d8c59`): the island is what hangs together with the pilot's vessel inside the parting
+   distance, the 25 / 27 km constants are gone, and the fates of the debris move with that. EXACT, to
+   `2026-11-24-formation-after.json`: 17 of 17, 596,933 steps both.
+   (iii) **A Reduced piece at the island's tick** (b9f1e8d, 2026-11-24, request lead-12: golden
+   `27dd19a26303c181`): a piece in the Reduced tier is compared and re-admitted with its state of that tick
+   (it re-joined on a state up to 0.49 s old), and the tier is for debris only; of the unattended pieces
+   the Heron ascent stage moved and the Lyra-A engine has no fate any more. EXACT, to
+   `2026-11-25-reduced-after.json`: 16 of 17 milestones equal in every field, and LUNAR_ORBIT in every field
+   but one read-out, `data.radarAltitude` (104688.159 m before, 104688.063 m after, the state equal;
+   review finding 16: a band-limited terrain height depended on the resident tiles, until (v)). The
+   tool compares every data field: it names this one and exits 1. That the read-out is left out of this
+   comparison is the lead's ruling of 2026-11-24 (`docs/handoff/lead-baseline-v2.md`, section 28), not a
+   rule in the tool.
+   (iv) **The Armed tier as events** (5c9b853, 2026-11-24, review finding 15: golden `eed7f024d2b5831e`):
+   an Armed member is not in the step loop and its state at a tick is a function of the tick; of the
+   hash's parts one differs, the sun sample of the Meridian M-2, which a rails advance no longer takes at
+   its landing tick. EXACT, to `2026-11-25-events-after.json`: 17 of 17, 596,933 steps both.
+   (`2026-11-30-final.json` is a second record of this hash, from the tree of 2026-11-30: it has the
+   read-out of (iii) at its earlier value and is equal in everything else.)
+   (v) **The altitude read-out is a function of the vessel's state** (96f5a9d, 2026-11-30, the lead's
+   decision on request island-core-5: golden `dc750893aa3070a2`, 596,926 steps): above the terrain regime
+   the radar altitude is measured to the stable surface, and the scripted pilot flies its lunar descent on
+   it. This one changes the FLIGHT, from the lunar descent on, as decided. `2026-11-30-final.json` to
+   `2026-11-30-readout-after.json`: EXACT in 9 of 17 milestones (LIFTOFF to LUNAR_ORBIT), the difference
+   starts at LUNAR_TOUCHDOWN (0.008 s later); ENVELOPE with the flight before as the reference
+   (`--envelope <after> --controls tests/mission/controls-v1.json --reference <before>`): 17 of 17 inside,
+   at most 0.24 s of event time (MOON_SOI_EXIT).
+   (vi) **No query of a step depends on what the terrain cache holds** (fcc609c, 2026-11-30, the lead's
+   second decision on island-core-5: golden `d534fd6218d2189d`, 596,915 steps): the step's ground
+   clearance, the terrain proximity, the radar altitude and land or water are answered from the vessel's
+   state. Again a change of the flight after the lunar orbit. To `2026-11-30-stable-after.json`: EXACT in
+   9 of 17 milestones (to LUNAR_ORBIT), the difference starts at LUNAR_TOUCHDOWN (the mass; the event time
+   is equal); ENVELOPE with the flight before as the reference: 17 of 17 inside, at most 0.21 s
+   (SPLASHDOWN).
+   For (ii), (iii) and (iv) the per-vessel records (`tools/sim/vesselRecord.ts --compare`; kept under
+   `out/island-core`, outside the tree) have the attended craft exactly equal at all 400 guard samples, and
+   for (iv) every vessel and all 9 fates. For (v) and (vi) the envelope is what principle 3 says it is after
+   TLI, a sanity bound (it allows 106 to 1,430 s where the flight moved): the proof is the nine exact
+   milestones, the size of what moved after them and the mission's gates. Made so far: the tick grid, the
+   id and codec change, tick-pure state, the tighten and these six; 4.3 and 4.4 are to come. THE TRAJECTORY
+   GUARD WAS RE-RECORDED ONCE, WHOLE, from the final tree on 2026-11-30 (request island-core-6): 400
+   samples of the attended craft at sample ticks chosen again (control ticks 0 to 214,902; the craft is
+   bit-identical to the guard before it through its sample 202 and another flight from control tick
+   108,856, the lunar descent, by the decided read-out), the clamps, nine debris fates and the three
+   survivors; its pin is replaced. Every entry that moved was audited to a decided rule before it was
+   accepted (the lead's hand-off, section 30). With it and the four QA scenarios captured again the
+   mission is 39 of 39 at `d534fd6218d2189d`, 596,915 steps, flown on a clean worktree.
+   **THE STAGE_SEP_1 LINE.** In every record since tick-pure state (the one of 2026-11-12, golden
+   `b8221b0fd316207e`, and the lead's three of the tighten step, both kept under `out/`; the eight of
+   `tests/mission/rebaseline/`) the event is at mission time 761.925000 s, tick 91,431 after the start,
+   captured at the event. The v1 baseline has it at 761.883315 s: 0.041685 s, 5.002 ticks. Against the
+   baseline the checker (`--envelope <record> --controls tests/mission/controls-v1.json`) therefore puts 16
+   of 17 milestones inside, prints `STAGE_SEP_1 ... OUTSIDE: event time differs by 0.042 s, allowed
+   0.033 s` and exits 1. Of the 5.002 ticks, 2.002 were in the tick-grid flight of step 3.1 (761.900000 s;
+   the v1 control flight from the same tick-aligned start has 761.899981 s), whose envelope was 17 of 17
+   inside, and exactly 3 (0.025 s) came with tick-pure state (commit ac2fb78, 2026-11-12): a control tick
+   is due at the whole multiples of four ticks and the start tick 112,588,898,261 is 1 mod 4, so the pilot
+   acts 3 ticks after the start, where v1's pilot acted at its start. Every milestone of the ascent moved
+   by those 3 ticks then (against the baseline LIFTOFF from -2 to +1 ticks, STAGE_SEP_1 from +2 to +5). The
+   allowed 0.0333 s is twice the largest difference among the four controls at this milestone (0.016667 s,
+   in three of them) and equals the floor of one control tick to 2e-7 s; the controls shift the start and
+   do not sample the phase of the control tick. No re-baseline since has moved the milestone: every
+   comparison above has it equal. The mission's TEST is not red on this line: since ac2fb78
+   `tests/mission/full-mission.test.ts` ("envelope") allows a milestone that is outside by its event time
+   ALONE the checker's allowance plus that lead (0.033 + 0.025 s), holds every element to the checker's own
+   allowance (da/a 5.3e-5 of 1.05e-4 here) and asks for 16 of 17 by the checker; the lead accepted that
+   rule on 2026-11-12 (the comment in the test, f757dc9; `docs/handoff/sim-core-v2.md`, "Rulings of the
+   lead"), and the same-start check of that test holds the ascent to v1's ascent from this start flown 3
+   ticks later, at 25 states. The checker in `tools/dev/mission-baseline.ts` does not carry the rule and
+   reports the row (`docs/handoff/lead-baseline-v2.md`, section 14: still open since 2026-11-12). What
+   follows from it is the lead's decision.
+   **The episode of 2026-11-12:** commit 01c4d2f changed `cameras.cockpit.seat`
    from `cdr` to `plt` in `data/defs/vehicles/meridian-lunar.json` (request cockpit-18), and the golden was
    re-baselined to `e7cdbc4b452f686d` on the proof that the flight was the same in every number. It was the
    wrong remedy and was taken back the same day, the field to `cdr` and the golden to `b8221b0fd316207e`: the
@@ -176,7 +241,7 @@ Packages never run `npm install` and never edit a root file; a brief lists what 
 
 | Step | Package | Change | Guard |
 |---|---|---|---|
-| 4.1a | `island-core` | **Built, reviewed, fix round made (2026-11-24 to 30).** Lead decisions of the fix round that touch the rules or the wire, recorded in ARCHITECTURE 6.2 and 13.4: the Reduced tier is for debris only (a commandable, crewed, owned, targeted or chute-deployed vessel runs unattended at full fidelity); threshold outcomes and a pose correction are operations as data, at most one outcome per member per control tick; the Armed tier is event-driven (0.011-0.030 microseconds per member-second measured at 10,000 and 1,000 coasting members); the island's constants and the seat reach are rule fields (`claim.seatReach` 27 km, request island-core-5; the eight of request island-core-2). Its re-baselines of the golden are counted in principle 5 when the trajectory guard is re-recorded from its final table. `src/sim/island` built from `World`'s per-vessel state machine, rails advance, SOI hand-over and reduced tier; the step loop keeps v1's RK4 path and enters the sub-stepped path only as ARCHITECTURE 6.2 says (pair pass empty this wave); the two step modes; structural operations as data; the island codec. `src/sim/view` built from `World`'s snapshot, readout, navball, patch, node and burn code. **`World` shrinks in place to a thin single-clock host over islands and the view builders** | An island of one equals `stepVessel` bit for bit (trajectory guard); snapshot equality against the wave-3 `World` on recorded states; mission passes on the shrunk `World` |
+| 4.1a | `island-core` | **Built, reviewed, fix round made (2026-11-24 to 30).** Lead decisions of the fix round that touch the rules or the wire, recorded in ARCHITECTURE 6.2 and 13.4: the Reduced tier is for debris only (a commandable, crewed, owned, targeted or chute-deployed vessel runs unattended at full fidelity); threshold outcomes and a pose correction are operations as data, at most one outcome per member per control tick; the Armed tier is event-driven (0.011-0.030 microseconds per member-second measured at 10,000 and 1,000 coasting members); the island's constants and the seat reach are rule fields (`claim.seatReach` 27 km, request island-core-5; the eight of request island-core-2). Its six re-baselines of the golden are counted in principle 5, each with its proof as verified on 2026-11-30. `src/sim/island` built from `World`'s per-vessel state machine, rails advance, SOI hand-over and reduced tier; the step loop keeps v1's RK4 path and enters the sub-stepped path only as ARCHITECTURE 6.2 says (pair pass empty this wave); the two step modes; structural operations as data; the island codec. `src/sim/view` built from `World`'s snapshot, readout, navball, patch, node and burn code. **`World` shrinks in place to a thin single-clock host over islands and the view builders** | An island of one equals `stepVessel` bit for bit (trajectory guard); snapshot equality against the wave-3 `World` on recorded states; mission passes on the shrunk `World` |
 | 4.1b | `wire-protocol` | `src/net`: codec for every message, framing, transports, injector, and the **session layer** (handshake, resume, subscription and budget state machines for both ends, with recorded transcripts) | Round trip of recorded fixtures in Node and in Chrome |
 | 4.1c | `solar-system-sim` | Generic body-system changes, prediction and navigation at solar-system scale, the transfer pilot, `deltaVToOrbit` (reach), `tools/bodies/activate.mjs`; `src/terrain` for `surfaceRadius`, no-surface bodies, small pyramids and lazy per-body residency | Every existing sim-orbits test on the 3-body library; terrain guard; `data/defs/bodies` untouched |
 | 4.1d | `fleet-data` | Parts, assemblies, vehicles, sites with the pads as resolved (Madrakah 16, Ka Lae 9; the count per site is data); loader support for `uses`; `validateVehicle` and `analyzeVehicle` in `src/sim/vessel`; generic ascent pilot; flight scenarios for its vehicles | Library loads at every commit; `meridian-lunar.json` byte-identical |
@@ -305,7 +370,7 @@ the first day of wave 3.
 | `tools/sim/reachability` | The reachability table of ARCHITECTURE 8.1, generated and gated at activation (`bodies-activation`) from `analyzeVehicle` (`fleet-data`) and `deltaVToOrbit` (`solar-system-sim`) |
 | `data/staged/` | Bodies, their generated terrain sections, sites, render maps and credits, loaded through the overlay `DefSource` until activation moves them into `data/defs` with the same relative layout |
 | `tools/server/dataPlugin.ts` | Serves `/defs/` with assemblies and rules; unchanged otherwise |
-| `tests/mission` | Runs on `createSession`; `golden.json` re-baselined as principle 5 counts (six times, the tighten's among them; as written before it was made: five times, and once more at the tighten step); the trajectory guard is recorded once, in step 3.2, and re-recorded only at activation with the stated tolerance |
+| `tests/mission` | Runs on `createSession`; `golden.json` re-baselined as principle 5 counts (twelve times in all: ten are made as of 2026-11-30, the tighten's and island-core's six among them; 4.3 and 4.4 are to come); the trajectory guard is recorded once, in step 3.2, and re-recorded only at activation with the stated tolerance |
 | `tests/unit/sim-world` | Moved to `tests/universe` and `tests/unit/sim-island` as the code moves |
 | `tests/browser/*`, `labs/*` | Keep working through `createSession` and `FakeSession`; specs that assert an Earth-centred `rRoot` are rewritten to differences |
 

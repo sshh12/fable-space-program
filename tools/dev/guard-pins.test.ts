@@ -25,6 +25,13 @@
  * controls are as first recorded. The mission baseline was pinned by the lead at the review of this file
  * (2026-11-12), as recorded in 431930f. The tighten step after sub-wave 3.2 (2026-11-24, codec version 4)
  * ADDED the six version 4 blobs of the corpus and the table of the version 3 hashes; no pin was replaced.
+ * The trajectory guard was re-recorded WHOLE on 2026-11-30 by the lead's records agent (request
+ * island-core-6: the attended craft at 400 sample ticks chosen again, the clamps, 9 fates, 3 survivors),
+ * because island-core's tiers move the unattended pieces (the Reduced tier flies debris from the top of the
+ * air and a Reduced piece re-joins only on the state of the tick: the Heron ascent stage burns up whole and
+ * the Lyra-A engine's row is gone) and because the scripted pilot flies its lunar descent on the
+ * stable-surface read-out (the lead's decisions on island-core-5: another flight from the lunar descent on);
+ * golden d534fd6218d2189d, 596,915 steps.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -36,7 +43,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 /** SHA-256 of every pinned file, by its path from the repository root. */
 export const GUARD_PINS: Readonly<Record<string, string>> = {
-  'tests/mission/trajectory-guard.json': 'e9ac71ad733dbc0f1352b741c3124fcf8545ed4f1dc82d4cf9247a63ad751274',
+  'tests/mission/trajectory-guard.json': '86b9d81bece46de0f760c90ae9455eb3c3a055b4716dae0bad299980b60b0569',
   'tests/mission/reference-v1-aligned.json': 'b6a5e00d809f679d7018eec875bfcb5f60dff7be2057847acdb7dad770a5e640',
   'tests/mission/controls-v1.json': '7582dcb1408e410a1e11b297a10aeef5effda965f27eb5ad9cc69885107ce49f',
   'tests/mission/baseline-v1.json': '4e77752a47a08e743e39e6592c13d2ee671a3968ae4f69156461ce383b342932',
