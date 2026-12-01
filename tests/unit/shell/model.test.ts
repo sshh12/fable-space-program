@@ -85,6 +85,39 @@ describe('the state machine', () => {
     const resume = go([{ type: 'booted' }, { type: 'gatePassed' }, { type: 'begin' }, { type: 'resume' }]);
     expect(stateName(transition(resume, { type: 'spawnFailed' })!)).toBe('hub/ships');
   });
+
+  it('a modal card locks the menu: no tab, back, launch or overlay leaves it; only its release (review blocker 1)', () => {
+    const identity = go([{ type: 'booted' }, { type: 'gatePassed' }, { type: 'begin' }, { type: 'overlay', overlay: 'identity' }, { type: 'lock', name: 'identity' }]);
+    expect(stateName(identity)).toBe('hub/play/identity');
+    const tries: Parameters<typeof transition>[1][] = [{ type: 'tab', tab: 'credits' }, { type: 'back' }, { type: 'launch' }, { type: 'overlay', overlay: null }, { type: 'resume' }, { type: 'begin' }, { type: 'depart' }];
+    for (const e of tries) expect(transition(identity, e), e.type).toBeNull();
+    // The link's side states are still recorded under the card.
+    expect(transition(identity, { type: 'side', side: 'reconnecting', on: true })!.lock).toBe('identity');
+    const released = transition(identity, { type: 'unlock' })!;
+    expect(released.lock).toBeNull();
+    expect(stateName(transition(released, { type: 'tab', tab: 'credits' })!)).toBe('hub/credits');
+    expect(transition(released, { type: 'unlock' })).toBeNull();
+  });
+
+  it('the host can end a flight: from the flight and from its menu the camera rises back; a ready pad departs from anywhere in the menu', () => {
+    const flight = go([{ type: 'booted' }, { type: 'gatePassed' }, { type: 'begin' }, { type: 'launch' }, { type: 'step', step: 'briefing' }, { type: 'commit' }, { type: 'seated' }]);
+    expect(transition(flight, { type: 'ended' })!.main).toBe('leaving');
+    const menu = transition(flight, { type: 'openFlightMenu' })!;
+    const leaving = transition(menu, { type: 'ended' })!;
+    expect(leaving.main).toBe('leaving');
+    expect(stateName(transition(leaving, { type: 'left' })!)).toBe('hub/play');
+    const hub = go([{ type: 'booted' }, { type: 'gatePassed' }, { type: 'begin' }, { type: 'tab', tab: 'settings' }]);
+    expect(transition(hub, { type: 'ended' })).toBeNull();
+    expect(transition(hub, { type: 'depart' })!.main).toBe('transit');
+    expect(transition(transition(hub, { type: 'back' })!, { type: 'depart' })!.main).toBe('transit');
+  });
+
+  it('the history of visited states is bounded', () => {
+    const m = createShellMachine();
+    for (const e of [{ type: 'booted' }, { type: 'gatePassed' }, { type: 'begin' }] as const) m.send(e);
+    for (let i = 0; i < 2000; i++) m.send({ type: 'tab', tab: HUB_TABS[(i % (HUB_TABS.length - 1)) + 1]! });
+    expect(m.visited().length).toBeLessThanOrEqual(256);
+  });
 });
 
 // A complex of synthetic pads (counts and classes are the test's, not the release complex's): what the
@@ -185,10 +218,50 @@ describe('the rules screen', () => {
     const differ = ta.filter((l, i) => l !== tb[i]).map((l) => l.split('|')[0]);
     expect(differ).toContain('expiry.craftRetention');
     expect(differ).toContain('expiry.debrisRetention');
-    expect(ta.find((l) => l.startsWith('expiry.craftRetention'))).toContain(formatSpan(defs.rules!['default']!.expiry.craftRetention));
-    expect(tb.find((l) => l.startsWith('expiry.craftRetention'))).toContain(formatSpan(defs.rules!['staging']!.expiry.craftRetention));
+    expect(ta.find((l) => l.startsWith('expiry.craftRetention'))).toContain(formatSpan(defs.rules!['default']!.expiry.craftRetention, formatNumber));
+    expect(tb.find((l) => l.startsWith('expiry.craftRetention'))).toContain(formatSpan(defs.rules!['staging']!.expiry.craftRetention, formatNumber));
+    // The four large read-outs differ with the document too.
+    expect(a.headlines.map((h) => h.id)).toEqual(['kept', 'pressure', 'docked', 'clock']);
+    expect(a.headlines[0]!.value).not.toBe(b.headlines[0]!.value);
     const local = rulesView(defs.rules!['local']!, fmt, date);
     expect(text(local).find((l) => l.startsWith('expiry.craftRetention'))).toContain('kept for ever');
+    expect(local.headlines[0]!.value).toBe('For ever');
+  });
+
+  it('states the expiry rules as ARCHITECTURE 15.5 has them: what renews what, the pressure rule, docking, the clock', () => {
+    const r = DEFAULT_UNIVERSE_RULES;
+    const v = rulesView(r, fmt, String);
+    const ships = v.sections.find((s) => s.id === 'ships')!;
+    const line = (field: string): string => ships.lines.find((l) => l.field === field)!.text;
+    const span = (s: number): string => formatSpan(s, formatNumber);
+    // What renews what: the owner's last VISIT (session), and any visit renews every ship; never "after you last fly it".
+    expect(line('expiry.craftRetention')).toContain(`${span(r.expiry.craftRetention)} after your last visit`);
+    expect(line('expiry.craftRetention')).toContain('renews all of them');
+    expect(v.sections.flatMap((s) => s.lines.map((l) => l.text)).join(' ')).not.toMatch(/last fl(y|ew)/);
+    // The pressure rule: its threshold, the cap it is a share of, both floors, and who goes first.
+    const pressure = line('expiry.pressureStart');
+    for (const part of [`${formatNumber(r.expiry.pressureStart * 100)}`, formatNumber(r.expiry.lobbyObjectCap), span(r.expiry.pressureFloorSingleSession), span(r.expiry.pressureFloor), 'visited only once', 'No launch is refused']) expect(pressure, part).toContain(part);
+    // Docking's effect: never removed alone; the station lives as long as an owner aboard; then removed whole.
+    const docked = line('expiry.unownedAssemblyRetention');
+    expect(docked).toContain('never removed alone');
+    expect(docked).toContain(span(r.expiry.unownedAssemblyRetention));
+    // Which clock.
+    expect(line('expiry.outageExtensionThreshold')).toContain('real time');
+    expect(line('expiry.shipSlots')).toContain(formatNumber(r.expiry.shipSlots));
+    // The four read-outs carry the same four statements.
+    expect(v.headlines.find((h) => h.id === 'kept')!.caption).toContain('Any visit renews every ship');
+    expect(v.headlines.find((h) => h.id === 'pressure')!.value).toContain(span(r.expiry.pressureFloor));
+    expect(v.headlines.find((h) => h.id === 'clock')!.value).toBe('Real time');
+  });
+
+  it('states launches per hour per class from the pad counts and the mean cycle of the rules', () => {
+    const r = DEFAULT_UNIVERSE_RULES;
+    const pads = { light: 5, medium: 3, heavy: 2 };
+    const line = (rules: typeof r): string => rulesView(rules, fmt, String, pads).sections.find((s) => s.id === 'pads')!.lines.find((l) => l.field === 'pads.meanCycle')!.text;
+    for (const n of Object.values(pads)) expect(line(r)).toContain(`${formatNumber(Math.round((n * 3600) / r.pads.meanCycle))} launches an hour from ${n} pads`);
+    const slower = { ...r, pads: { ...r.pads, meanCycle: r.pads.meanCycle * 2 } };
+    expect(line(slower)).toContain(`${formatNumber(Math.round((pads.heavy * 3600) / slower.pads.meanCycle))} launches an hour from ${pads.heavy} pads`);
+    expect(line(slower)).not.toBe(line(r));
   });
 
   it('every number in the text is a field of the document: a changed field changes the line', () => {
@@ -223,7 +296,7 @@ describe('the solar view of a site', () => {
 });
 
 describe('the leave line and the leave guard', () => {
-  const fmtLeave = { apsis: formatApsis, duration: formatDuration };
+  const fmtLeave = { apsis: formatApsis, duration: formatDuration, number: formatNumber };
   it('only a flight under way arms the guard; the menu (no active vessel) and a lobby session without a flight never do', () => {
     const pad = createFakeSession(defs, { scene: 'pad' });
     const s0 = pad.snapshot();
@@ -239,11 +312,21 @@ describe('the leave line and the leave guard', () => {
   it('states what leaving does on the pad and in orbit, with the rules numbers', () => {
     const rules = defs.rules!['default']!;
     const pad = leaveOutcome(createFakeSession(defs, { scene: 'pad' }).snapshot(), rules, fmtLeave)!;
-    expect(pad.lines.join(' ')).toContain('rolled back');
-    expect(pad.lines.join(' ')).toContain(formatSpan(rules.expiry.craftRetention));
+    // On the pad the craft is rolled back, not kept: the line never says both (review finding 14).
+    expect(pad.lines.join(' ')).toContain('goes back to the hangar');
+    expect(pad.lines.join(' ')).not.toContain('kept for');
+    expect(pad.tone).toBe('calm');
     const orbit = leaveOutcome(createFakeSession(defs, { scene: 'lowOrbit' }).snapshot(), rules, fmtLeave)!;
     expect(orbit.status).toContain('ORBITING');
     expect(orbit.lines[0]).toContain('stays in its orbit');
+    // What renews what, as ARCHITECTURE 15.5 has it: the last visit, and any visit renews all.
+    expect(orbit.lines[orbit.lines.length - 1]).toContain(`${formatSpan(rules.expiry.craftRetention, formatNumber)} after your last visit`);
+    // Practice keeps nothing, and says only that.
+    const practiceOrbit = leaveOutcome(createFakeSession(defs, { scene: 'lowOrbit' }).snapshot(), defs.rules!['local']!, fmtLeave, true)!;
+    expect(practiceOrbit.lines.join(' ')).toContain('nothing is kept');
+    expect(practiceOrbit.lines.join(' ')).not.toMatch(/is kept\.|saved in My Ships/);
+    const practicePad = leaveOutcome(createFakeSession(defs, { scene: 'pad' }).snapshot(), defs.rules!['local']!, fmtLeave, true)!;
+    expect(practicePad.lines.join(' ')).toContain('Practice keeps nothing');
     const menu = createFakeSession(defs, { scene: 'pad' }).snapshot();
     expect(leaveOutcome({ ...menu, activeVesselId: null }, rules, fmtLeave)).toBeNull();
   });

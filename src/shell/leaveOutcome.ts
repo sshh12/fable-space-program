@@ -11,7 +11,7 @@
 import type { UniverseRules } from '@/core/contracts/net';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { NumberFormat } from './format';
-import { formatSpan, isNever } from './rulesView';
+import { formatSpan, retentionSentence } from './rulesView';
 
 export interface LeaveOutcome {
   /** The craft's state in one line ("ENGINES FIRING 64 % · SAS PROGRADE"), for the menu's header. */
@@ -33,7 +33,10 @@ export function shouldGuardUnload(s: SimSnapshot): boolean {
   return s.scenario !== null && s.scenario.startKind !== 'pad';
 }
 
-export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration'>): LeaveOutcome | null {
+/**
+ * `practice`: a LocalSession (offline): nothing of it is kept, and the lines say so instead of the retention rule.
+ */
+export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration' | 'number'>, practice = false): LeaveOutcome | null {
   const formatApsis = fmt.apsis;
   const formatDuration = fmt.duration;
   const v = activeOf(s);
@@ -55,8 +58,9 @@ export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<Num
   switch (v.situation) {
     case 'prelaunch':
       statusParts.unshift('ON THE PAD');
-      lines.push(`${name} is rolled back from the pad and the pad is released.`);
-      break;
+      // Rolled back, not kept: a craft that never left the pad is no ship of the account (ARCHITECTURE 9.4, 15.5).
+      lines.push(practice ? `${name} is taken off the pad. Practice keeps nothing.` : `${name} goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships.`);
+      return { status: statusParts.join(' · '), lines, tone: 'calm' };
     case 'landed':
     case 'splashed':
       statusParts.unshift(v.situation === 'landed' ? 'LANDED' : 'SPLASHED DOWN');
@@ -83,6 +87,7 @@ export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<Num
     lines.push(`The assembly stays docked; the helm passes as the docking rules say (after ${formatSpan(rules.docking.helmRequestTimeout)} without input).`);
   }
   if (s.time.clockKind === 'private' && s.time.relation !== 'live') lines.push('Its private clock holds where it is; nothing runs on while you are away.');
-  lines.push(isNever(rules.expiry.craftRetention) ? 'Your ship is kept.' : `Your ship is kept for ${formatSpan(rules.expiry.craftRetention)} after you last fly it.`);
+  // What renews what (ARCHITECTURE 15.5): the owner's last SESSION, and any session renews every craft.
+  lines.push(practice ? 'This is Practice: nothing is kept when you leave.' : `It is saved in My Ships. ${retentionSentence(rules, fmt)}`);
   return { status: statusParts.join(' · '), lines, tone: caution ? 'caution' : 'calm' };
 }

@@ -37,6 +37,12 @@ export interface ShellState {
   side: readonly SideState[];
   /** Why the transit or the flight began: a new launch or the resume of a ship. */
   entry: 'launch' | 'resume';
+  /**
+   * What holds the menu, or null: a MODAL card (the recovery code being created and shown, a confirmation, the
+   * pad that is ready, the explanation of a flight the host ended). While it is set no event applies but its own
+   * release and the side states: no tab, no back, no launch can leave the card.
+   */
+  lock: string | null;
 }
 
 export type ShellEvent =
@@ -53,8 +59,12 @@ export type ShellEvent =
   | { type: 'spawnFailed' }
   /** The request went to the launch queue during the transit: back to the briefing, which shows the queue. */
   | { type: 'waitForPad' }
-  /** The launch queue seated the request while the player was on any deploy screen: the transit begins. */
+  /** The launch queue seated the request and the player goes to the pad (from the briefing that waited, or from the ready card anywhere in the menu): the transit begins. */
   | { type: 'depart' }
+  /** The host ended the flight (a pad roll-back, a takeover, a destroyed vessel, a session lost): the camera rises back. */
+  | { type: 'ended' }
+  | { type: 'lock'; name: string }
+  | { type: 'unlock' }
   | { type: 'back' }
   | { type: 'openFlightMenu' }
   | { type: 'closeFlightMenu' }
@@ -62,7 +72,7 @@ export type ShellEvent =
   | { type: 'left' }
   | { type: 'side'; side: SideState; on: boolean };
 
-export const INITIAL_SHELL_STATE: ShellState = { main: 'boot', tab: 'play', step: 'vehicle', overlay: null, side: [], entry: 'launch' };
+export const INITIAL_SHELL_STATE: ShellState = { main: 'boot', tab: 'play', step: 'vehicle', overlay: null, side: [], entry: 'launch', lock: null };
 
 const withSide = (side: readonly SideState[], s: SideState, on: boolean): SideState[] => SIDE_STATES.filter((x) => (x === s ? on : side.includes(x)));
 
@@ -71,7 +81,14 @@ export function transition(state: ShellState, event: ShellEvent): ShellState | n
   const at = (patch: Partial<ShellState>): ShellState => ({ ...state, ...patch });
   // A blocked page (an unsupported device, ARCHITECTURE 24) takes no event but its own clearing.
   if (state.side.includes('blocked') && !(event.type === 'side' && event.side === 'blocked')) return null;
+  // A modal card holds the menu: only its release and the side states (the link's, recorded under it) apply.
+  if (event.type === 'unlock') return state.lock !== null ? at({ lock: null }) : null;
+  if (state.lock !== null && event.type !== 'side') return null;
   switch (event.type) {
+    case 'lock':
+      return at({ lock: event.name });
+    case 'ended':
+      return state.main === 'flight' || state.main === 'flightMenu' ? at({ main: 'leaving' }) : null;
     case 'side':
       return state.side.includes(event.side) === event.on ? null : at({ side: withSide(state.side, event.side, event.on) });
     case 'booted':
@@ -101,7 +118,8 @@ export function transition(state: ShellState, event: ShellEvent): ShellState | n
     case 'waitForPad':
       return state.main === 'transit' && state.entry === 'launch' ? at({ main: 'deploy', step: 'briefing' }) : null;
     case 'depart':
-      return state.main === 'deploy' ? at({ main: 'transit', entry: 'launch' }) : null;
+      // The seat always leads to the pad: from the briefing that waited for it, or from wherever the player took the ready pad.
+      return state.main === 'deploy' || state.main === 'hub' || state.main === 'title' ? at({ main: 'transit', entry: 'launch', overlay: null }) : null;
     case 'openFlightMenu':
       return state.main === 'flight' ? at({ main: 'flightMenu' }) : null;
     case 'closeFlightMenu':
@@ -144,6 +162,9 @@ export function stateName(s: ShellState): string {
   return s.main;
 }
 
+/** The test hook's history keeps this many state names (a session of many hours does not grow it without bound). */
+const VISITED_MAX = 256;
+
 export interface ShellMachine {
   state(): ShellState;
   /** Apply an event; true when it changed the state. */
@@ -166,6 +187,7 @@ export function createShellMachine(initial: ShellState = INITIAL_SHELL_STATE): S
       state = next;
       const name = stateName(next);
       if (visited[visited.length - 1] !== name) visited.push(name);
+      if (visited.length > VISITED_MAX) visited.splice(0, visited.length - VISITED_MAX);
       for (const l of [...listeners]) l(next, previous, event);
       return true;
     },

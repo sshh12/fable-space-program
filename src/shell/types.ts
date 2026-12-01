@@ -77,15 +77,43 @@ export interface SettingsHost {
   runCalibration: (() => void) | null;
 }
 
+/** The hero of a screen: what the camera shows in the free area. */
+export type HeroSubject =
+  /** The planet from the menu's orbit (title, Play, the reading screens). */
+  | 'earth'
+  /** The chosen craft, whole, on the turntable (Hangar, choose a craft); `exploded` = its stages drawn apart. */
+  | 'turntable'
+  /** A launch site from above with its pads in view (choose a pad): `siteId`. */
+  | 'site'
+  /** One pad from a few kilometres (the briefing): `siteId`, `padId`. */
+  | 'pad'
+  /** The flight's own view (the flight menu, the transit). */
+  | 'flight';
+
+/** Why the host ended a flight the player did not leave (lead decision 7 of the fix round). */
+export interface FlightEnd {
+  /**
+   * 'rolledBack' the craft stayed on its pad past the longest stay (or past the disconnect grace) and went back to
+   * the hangar; 'takenOver' the account attached from another tab or device; 'destroyed' the vessel is gone;
+   * 'sessionLost' the session was lost past the reconnect grace while flying; 'resumeRefused' a resume was refused.
+   */
+  cause: 'rolledBack' | 'takenOver' | 'destroyed' | 'sessionLost' | 'resumeRefused';
+  /** The craft's name as the snapshot had it (a player's string). */
+  craftName: string | null;
+  /** The server's own words, when it gave any. */
+  reason: string | null;
+}
+
 /** What the shell asks of its host. */
 export type ShellIntent =
   /** The input context to switch to (InputSystem.setContext). */
   | { kind: 'context'; context: 'menu' | 'transit' | 'flight' }
   /**
-   * The camera's subject for a screen and the free area it should frame it into, CSS px of the viewport. For
-   * 'turntable' `vehicleId` is the craft to show: always a PRESENTABLE vehicle (every part has a visual), never another.
+   * The screen's hero and the area that is truly FREE for it, CSS px of the viewport: nothing of the menu covers
+   * it (the rail, the bars, the strips and the panels of the screen are outside). The host frames the subject
+   * whole inside it. For 'turntable' `vehicleId` is the craft to show: always a PRESENTABLE vehicle.
    */
-  | { kind: 'frame'; screen: string; subject: 'earth' | 'turntable' | 'site' | 'flight'; vehicleId: string | null; siteId: string | null; free: { x0: number; y0: number; x1: number; y1: number } }
+  | { kind: 'frame'; screen: string; subject: HeroSubject; vehicleId: string | null; siteId: string | null; padId: string | null; exploded: boolean; free: { x0: number; y0: number; x1: number; y1: number } }
   /** Begin the transit to a pad for this request (the spawn is in flight; `practice` = a LocalSession's). */
   | { kind: 'transit'; request: SpawnRequest; practice: boolean }
   /** The spawn was acknowledged (gate G1 of the transit). */
@@ -132,12 +160,20 @@ export interface ShellDeps {
   padLimitTolerance: { massShare: number; diameter: number };
   settings: SettingsHost | null;
   identity: IdentityHost | null;
-  /** Mean pad cycle of the rules in force, s (launches per hour per class); null while the rules state none (request shell-menu-1). */
-  padCycleSeconds(rules: UniverseRules): number | null;
   /** The capacity report of the lobby, when one is published (the Universe screen's slot); null otherwise. */
   capacityReport(): string | null;
   /** Wall clock, ms since the Unix epoch (My Ships' "last flown" and "kept for"). */
   wallNow(): number;
+  /**
+   * Where a pad is on the screen now, CSS px of the viewport, or null when it is not in view (behind the globe,
+   * off the frame): the pad screen marks the pads of the site on the live globe with it. Absent = no markers.
+   */
+  project?(siteId: string, padId: string): { x: number; y: number } | null;
+  /**
+   * The pictures the cards carry: renders of the game itself (public/assets/ui/cards, with their provenance),
+   * as `id -> URL`. A card whose picture is not in the map shows none (never an empty box).
+   */
+  cards?: Readonly<Record<string, string>>;
   /** The fullscreen and keyboard capture state the input system reports. */
   captured(): boolean;
   intent(i: ShellIntent): void;

@@ -1,37 +1,60 @@
 /**
  * The shell (ARCHITECTURE 23): the state machine, the screens, the menu's keys, spatial focus, the history trap
- * and the panels' scrim, over the live canvas.
+ * and the plates' scrim, over the live canvas.
  *
  *   const shell = createShell(deps);            // the title appears at once and reports the boot progress
- *   every frame:  shell.update(realDt);         // text at most at 10 Hz; scrim rectangles while panels move
- *   host -> shell: transitStatus(text), handOver(), left(), openFlightMenu(), gatePassed(), booted()
- *   shell -> host: deps.intent(...)             // framing, the input context, the transit, leave, capture
+ *   every frame:  shell.update(realDt);         // text at most at 10 Hz; markers and scrim while things move
+ *   host -> shell: transitStatus(text), handOver(), left(), openFlightMenu(), flightEnded(end), gatePassed(), booted()
+ *   shell -> host: deps.intent(...)             // the hero's framing, the input context, the transit, leave, capture
+ *
+ * A SCREEN IS NEVER REBUILT UNDER THE PLAYER'S HANDS. Stores change many times a second in a live universe; a
+ * change marks the text as stale, and at the text clock (10 Hz) the screen patches its own nodes in place
+ * (`ScreenView.live`). Only a change of STRUCTURE (`ScreenView.key`: other rows, another phase) rebuilds, and
+ * that waits while a pointer is pressed or a text field is in use; a rebuild keeps the focus and every scroll
+ * position.
+ *
+ * ONE OWNER OF A LAUNCH REQUEST. Each session has one `SpawnFlow` for the life of the shell. A pending request
+ * follows the player through the menu as a visible chip (craft, site, place, estimated wait, Leave). Its seat
+ * always leads to the pad: at once from the briefing that waited for it, and through the "Your pad is ready"
+ * card anywhere else, for as long as the rules hold the craft on the pad (`pads.maxStay`). Another launch, or
+ * Practice, while one waits is cancel-then-spawn after a confirmation that names the waiting request.
+ *
+ * MODAL CARDS (the recovery code, confirmations, the ready pad, the explanation of a flight the host ended)
+ * lock the machine: no tab, no Back and no banner action leaves them.
  *
  * Keys. In the menu and transit contexts the shell reads `keydown` through the context tables it was given
- * (src/input/contexts.ts): Control, Alt or Meta chords are never the game's. In flight the keys are the flight
- * table's; the host calls `openFlightMenu()` on its `flightMenu` action. The browser's Back and the mouse's back
- * button are menu-back (a history entry is kept from the first key or pointer press, so Back does not leave the page).
+ * (src/input/contexts.ts): Control, Alt or Meta chords are never the game's, and a key of an input method's
+ * composition is never an action. In flight the keys are the flight table's; the host calls `openFlightMenu()`
+ * on its `flightMenu` action. The browser's Back and the mouse's back button are menu-back (a history entry is
+ * kept from the first key or pointer press, so Back does not leave the page).
  *
  * A closed menu costs nothing and moves no pixel: in flight the root is hidden, no element is over the canvas,
- * and the scrim rectangles are published empty once.
+ * the scrim rectangles are published empty once, and a store change only sets a flag.
  */
 import type { SpawnRequest } from '@/core/contracts/session';
-import { activate, el, focusable, installShellStyles, nextInDirection, scrimRectsOf, type Direction, type ScrimRect } from './dom/kit';
-import { identityScreen, newIdentityFlow, type IdentityFlow } from './identity';
-import { createShellMachine, HUB_TABS, stateName, type ShellEvent, type ShellMachine, type ShellState } from './machine';
+import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
+import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, type IdentityFlow } from './identity';
+import { createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
+import { formatSpan, isNever } from './rulesView';
 import * as S from './screens';
-import { createSpawnFlow, type SpawnFlow } from './spawnFlow';
-import type { ShellDeps, ShellSession } from './types';
+import * as M from './screensMore';
+import { createSpawnFlow, sameRequest, type SpawnFlow, type SpawnPhase } from './spawnFlow';
+import type { FlightEnd, ShellDeps, ShellSession } from './types';
 
 /** The HUD's text refresh rate: live text on the menu changes at most this often (frontend-ux 4.11). */
 const TEXT_HZ = 10;
 /** The keys that act while a text field has the focus (they leave it or confirm it); every other key types. */
 const TEXT_FIELD_KEYS: ReadonlySet<string> = new Set(['Enter', 'NumpadEnter', 'Escape', 'ArrowUp', 'ArrowDown']);
-/** Seconds after a screen change during which the scrim follows the panels every frame (the enter animation). */
+/** Seconds after a change during which the scrim follows the plates every frame (the enter animation, a scroll). */
 const SCRIM_FOLLOW_S = 0.6;
+/** Seconds a result line stays in the bottom bar. */
+const NOTE_S = 6;
+/** Keys that are never "any key" on the title: the browser's and the system's own. */
+const NOT_ANY_KEY = /^(Tab|F\d{1,2}|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Meta(Left|Right)|OS(Left|Right)|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen|Pause|Audio.*|Media.*|Browser.*|Launch.*)$/;
 
 export interface Shell {
   readonly machine: ShellMachine;
+  /** The owner of the active session's launch request. */
   readonly spawn: SpawnFlow;
   /** Run a menu or transit action as its key would (tests, on-screen prompts). True when something handled it. */
   action(action: string): boolean;
@@ -45,11 +68,29 @@ export interface Shell {
   /** The reverse transit is back at the menu. */
   left(): void;
   openFlightMenu(): void;
+  /**
+   * The HOST ended the flight (the player did not leave it): a pad roll-back after the longest stay, a takeover
+   * by another tab, a destroyed vessel, a session lost in flight, a refused resume. The camera rises back (the
+   * host calls `left()` when it has, as after a leave) and a card explains what happened, with the rules' numbers.
+   */
+  flightEnded(end: FlightEnd): void;
   /** The element id that has the focus (test hook). */
   focused(): string | null;
-  /** State, focus, the scrim rectangles last published (test hook: window.__shell). */
-  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number };
+  /** State, focus, the scrim rectangles last published, the open card (test hook: window.__shell). */
+  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number; rebuilds: number; modal: string | null; lock: string | null; chip: boolean };
   dispose(): void;
+}
+
+interface OpenModal {
+  spec: S.ModalSpec;
+  remove: { text: string; run(): void } | null;
+  root: HTMLElement;
+  field: HTMLInputElement | null;
+  error: HTMLElement;
+  live: HTMLElement;
+  busy: boolean;
+  /** True when the machine was locked by this card (the identity lock is the identity screen's own). */
+  locked: boolean;
 }
 
 export function createShell(deps: ShellDeps): Shell {
@@ -64,99 +105,380 @@ export function createShell(deps: ShellDeps): Shell {
     root.dataset['motion'] = reduced ? 'reduced' : 'full';
   };
   applyLook();
-  const safe = el('div', 'sh-safe');
-  const top = el('div', 'sh-top');
-  const mainCol = el('div', 'sh-main');
-  const aside = el('div', 'sh-aside');
+  const shade = el('div', 'sh-shade');
+  const stage = el('div', 'sh-stage');
+  const stageBody = el('div', '');
+  const side = el('div', 'sh-side');
+  stage.append(stageBody, side);
+  const topbar = el('div', 'sh-topbar');
+  topbar.dataset['scrim'] = '';
+  const barLeft = el('div', 'sh-tabs');
+  const who = el('div', 'sh-who');
+  topbar.append(barLeft, who);
+  const rail = el('div', 'sh-rail');
+  rail.dataset['scrim'] = '';
+  const railBody = el('div', 'sh-rail-body');
+  const railFoot = el('div', 'sh-rail-foot');
+  rail.append(railBody, railFoot);
+  const bottombar = el('div', 'sh-bottombar');
+  bottombar.dataset['scrim'] = '';
   const status = el('div', 'sh-status');
   const prompts = el('div', 'sh-prompts');
-  const banner = el('div', 'sh-banner');
-  safe.append(top, mainCol, aside, status, prompts);
-  root.append(el('div', 'sh-vignette'), safe, banner, el('div', 'sh-small-window', 'Make the window larger to play'));
+  bottombar.append(status, prompts);
+  const modalLayer = el('div', 'sh-modal');
+  modalLayer.setAttribute('role', 'dialog');
+  modalLayer.setAttribute('aria-modal', 'true');
+  root.append(shade, stage, topbar, rail, bottombar, modalLayer, el('div', 'sh-small-window', 'Make the window larger to play'));
   deps.root.append(root);
 
   const practiceOn = (): boolean => machine.state().side.includes('practice');
   const session = (): ShellSession => (practiceOn() && deps.practice ? deps.practice : deps.lobby);
-  let spawn = createSpawnFlow(session().universe, session().stores);
-  let spawnSession = session();
-  const sel: S.Selection = { vehicleId: null, siteId: null, padId: null, slot: { kind: 'live' }, craftName: '', startView: 'chase', shipId: null };
+  // One flow per session for the life of the shell: the owner of that session's launch request.
+  const lobbyFlow = createSpawnFlow(deps.lobby.universe, deps.lobby.stores);
+  const practiceFlow = deps.practice ? createSpawnFlow(deps.practice.universe, deps.practice.stores) : null;
+  const flow = (): SpawnFlow => (practiceOn() && practiceFlow ? practiceFlow : lobbyFlow);
+
+  const sel: S.Selection = { vehicleId: null, siteId: null, padId: null, slot: { kind: 'live' }, craftName: '', startView: 'chase', shipId: null, exploded: false, topic: null };
   let transitText: string | null = null;
+  let transitRequest: SpawnRequest | null = null;
+  let resumeName: string | null = null;
   let holding = 0;
   let isHolding = false;
   let view: S.ScreenView | null = null;
+  let builtKey = '';
   let focusId: string | null = null;
   const focusMemory = new Map<string, string>();
+  /** A rebuild is wanted: by a change of state or the screen itself (`byScreen`), or by a store (it then waits for hands off). */
   let dirty = true;
-  /** True while the only reason to rebuild is a store change. */
-  let storeOnly = false;
+  let byScreen = true;
+  /** A store changed: the live text is stale. */
+  let stale = true;
   let textClock = 0;
-  /** Test hooks: text refreshes on the text clock (rebuilds and live text), and screen changes (drawn at once). */
   let textRefreshes = 0;
   let screenChanges = 0;
+  let rebuilds = 0;
   let scrimFollow = 0;
   let lastScrim = '';
   let lastScrimCount = 0;
   let overlayPanel: 'controls' | 'rules' | 'settings' | null = null;
-  /** The identity screen's state across its rebuilds (the first Play). */
   let identityFlow: IdentityFlow = newIdentityFlow();
-
-  // A change of screen is drawn at once (the next key acts on what the player sees: a key pressed in the frame
-  // after a change must not reach the screen before it); store changes and live text wait for the text clock.
+  /** Where the live flow goes once the identity screen is done. */
+  let afterIdentity: DeployStep = 'vehicle';
+  let modal: OpenModal | null = null;
+  /** The seat that waits for the player to go to it, and the seconds the rules still hold the craft on the pad. */
+  let padReady: { request: SpawnRequest; vesselId: string; practice: boolean; left: number | null } | null = null;
+  /** The explanation to show once the camera is back at the menu. */
+  let pendingNotice: S.ModalSpec | null = null;
+  let leaveErr: string | null = null;
+  let note: { text: string; left: number } | null = null;
+  let pointerDown = false;
+  let pointerMoved = false;
   let shown = '';
+  let lastName = '';
+  let barKey = '';
+  let promptKey = '';
+  let chipKey = '';
+  let bannerKey = '';
+  let heroKey = '';
+
+  const span = (seconds: number): string => formatSpan(seconds, (x, d = 0) => deps.format.number(x, d));
+  const linkUp = (): boolean => deps.lobby.stores.link.get().state === 'online';
+
   const send = (e: ShellEvent): void => {
     if (!machine.send(e)) return;
     dirty = true;
-    storeOnly = false;
+    byScreen = true;
+    // A change of screen is drawn AT ONCE: the next key acts on what the player sees.
     if (stateName(machine.state()) !== shown) render();
   };
 
-  const ensureSpawnSession = (): void => {
-    const s = session();
-    if (s === spawnSession) return;
-    spawn.dispose();
-    spawnSession = s;
-    spawn = createSpawnFlow(s.universe, s.stores);
-    watchSpawn();
+  // ------------------------------------------------------------------------------------------ modal cards
+  const closeModal = (): void => {
+    if (!modal) return;
+    const m = modal;
+    modal = null;
+    modalLayer.dataset['open'] = 'false';
+    modalLayer.replaceChildren();
+    if (m.locked) machine.send({ type: 'unlock' });
+    setFocus(focusId && byFocusId(root, focusId) ? focusId : (view?.focus ?? firstFocusable()), false);
+    publishScrim(false);
+  };
+  const openModal = (spec: S.ModalSpec, remove: { text: string; run(): void } | null = null): void => {
+    if (modal) closeModal();
+    const dialog = el('div', 'sh-dialog');
+    if (spec.tone) dialog.dataset['tone'] = spec.tone;
+    dialog.dataset['testid'] = `modal-${spec.name}`;
+    dialog.append(el('h2', '', spec.title), ...spec.body.map((b) => (typeof b === 'string' ? el('p', 'sh-body', b) : b)));
+    const live = el('p', 'sh-body', '');
+    live.hidden = true;
+    dialog.append(live);
+    let field: HTMLInputElement | null = null;
+    if (spec.field) {
+      field = el('input', 'sh-field');
+      field.value = spec.field.value;
+      field.maxLength = spec.field.maxLength;
+      field.spellcheck = false;
+      field.autocomplete = 'off';
+      field.dataset['focus'] = 'modal-field';
+      field.setAttribute('aria-label', spec.field.label);
+      dialog.append(el('label', 'sh-fieldset', el('span', 'sh-label', spec.field.label), field));
+    }
+    const error = el('p', 'sh-error', '');
+    error.setAttribute('aria-live', 'assertive');
+    const enter = keyOf('menu', 'menu:activate');
+    const esc = keyOf('menu', 'menu:back');
+    const del = keyOf('menu', 'menu:remove');
+    const ok = focusable(el('button', 'sh-btn sh-primary'), 'modal-primary', () => void runModal());
+    ok.append(el('span', '', spec.primary.text), ...(enter ? [keyCap(deps.keys.label(enter))] : []));
+    const buttons = el('div', 'sh-btns', ok);
+    if (spec.secondary) {
+      const no = focusable(el('button', 'sh-btn'), 'modal-secondary', () => cancelModal());
+      no.append(...(esc ? [keyCap(deps.keys.label(esc))] : []), spec.secondary.text);
+      buttons.append(no);
+    }
+    if (remove) {
+      const b = focusable(el('button', 'sh-btn'), 'modal-remove', () => {
+        closeModal();
+        remove.run();
+      });
+      b.append(...(del ? [keyCap(deps.keys.label(del))] : []), remove.text);
+      buttons.append(b);
+    }
+    dialog.append(error, buttons);
+    modalLayer.replaceChildren(dialog);
+    modalLayer.dataset['open'] = 'true';
+    modalLayer.dataset['scrim'] = '';
+    modalLayer.setAttribute('aria-label', spec.title);
+    const locked = machine.state().lock === null && machine.send({ type: 'lock', name: spec.name });
+    modal = { spec, remove, root: dialog, field, error, live, busy: false, locked };
+    liveModal();
+    setFocus(field ? 'modal-field' : 'modal-primary', false);
+    if (field) field.select();
+    publishScrim(false);
+  };
+  const runModal = async (): Promise<void> => {
+    const m = modal;
+    if (!m || m.busy) return;
+    m.busy = true;
+    setText(m.error, '');
+    let problem: string | null = null;
+    try {
+      problem = (await m.spec.primary.run(m.field?.value ?? '')) ?? null;
+    } catch (e) {
+      problem = e instanceof Error ? e.message : String(e);
+    }
+    if (modal !== m) return;
+    m.busy = false;
+    if (problem !== null) m.error.replaceChildren(playerText(problem, 240));
+    else closeModal();
+  };
+  const cancelModal = (): void => {
+    const m = modal;
+    if (!m || m.busy || !m.spec.secondary) return;
+    closeModal();
+    m.spec.secondary.run?.();
+  };
+  const liveModal = (): void => {
+    if (!modal?.spec.live) return;
+    const text = modal.spec.live();
+    modal.live.hidden = text === null;
+    if (text !== null) setText(modal.live, text);
+  };
+  const notice = (name: string, title: string, body: (Node | string)[], tone?: 'warn'): S.ModalSpec => ({ name, title, body, primary: { text: 'OK', run: () => undefined }, ...(tone ? { tone } : {}) });
+
+  // ------------------------------------------------------------------------------------------ the launch request
+  const requestLine = (r: SpawnRequest): HTMLElement => S.requestWords(ctx(), r);
+
+  const goToPad = (): void => {
+    const p = padReady;
+    if (!p) return;
+    padReady = null;
+    if (p.practice !== practiceOn()) send({ type: 'side', side: 'practice', on: p.practice });
+    transitRequest = p.request;
+    resumeName = null;
+    deps.intent({ kind: 'transit', request: p.request, practice: p.practice });
+    send({ type: 'depart' });
+    deps.intent({ kind: 'spawnAcknowledged', vesselId: p.vesselId });
+  };
+  const releasePad = (said: string, explain: boolean): void => {
+    const p = padReady;
+    if (!p) return;
+    padReady = null;
+    const s = p.practice && deps.practice ? deps.practice : deps.lobby;
+    (p.practice && practiceFlow ? practiceFlow : lobbyFlow).acknowledge();
+    // Leaving the seat is the session's to say: the craft on the pad is rolled back by the pad's own rule.
+    s.universe.detach().then(
+      (r) => {
+        if (!r.ok) setNote(`The pad could not be released: ${r.reason ?? 'no reason given'}`);
+      },
+      (e: unknown) => setNote(`The pad could not be released: ${e instanceof Error ? e.message : String(e)}`),
+    );
+    if (explain) openModal(notice('padLapsed', 'The pad was released', [said, 'Nothing is lost. Launch again when you are ready.']));
+    else setNote(said);
+  };
+  const openPadReady = (request: SpawnRequest, vesselId: string, practice: boolean): void => {
+    const rules = (practice && deps.practice ? deps.practice : deps.lobby).stores.rules.get();
+    const hold = rules.pads.maxStay;
+    padReady = { request, vesselId, practice, left: isNever(hold) ? null : hold };
+    openModal(
+      {
+        name: 'padReady',
+        title: 'Your pad is ready',
+        body: [el('p', 'sh-body', requestLine(request)), 'Your craft stands on the pad.'],
+        // The hold is the rules' longest stay on a pad, counted from the seat; coarse on purpose (it runs on the pad's own clock).
+        live: () => (padReady && padReady.left !== null ? `It is held for you for about ${span(Math.max(10, Math.ceil(padReady.left / 10) * 10))} more. Then the craft goes back to the hangar.` : null),
+        primary: { text: 'Go to the pad', run: () => goToPad() },
+      },
+      { text: 'Give up the pad', run: () => releasePad('You gave up the pad. Your craft is back in the hangar.', false) },
+    );
   };
 
-  const commit = (request: SpawnRequest): void => {
-    ensureSpawnSession();
-    send({ type: 'commit' });
-    deps.intent({ kind: 'transit', request, practice: practiceOn() });
-    void spawn.spawn(request);
-  };
-
-  let offSpawn = (): void => undefined;
-  const watchSpawn = (): void => {
-    offSpawn();
-    offSpawn = spawn.subscribe((p) => {
-      const st = machine.state();
-      if (p.kind === 'queued' && st.main === 'transit') {
+  const onPhase = (ofPractice: boolean, p: SpawnPhase): void => {
+    stale = true;
+    const st = machine.state();
+    const active = ofPractice === practiceOn();
+    if (p.kind === 'queued' || p.kind === 'requesting') {
+      leaveErr = p.kind === 'requesting' ? leaveErr : leaveErr;
+      if (p.kind === 'queued' && st.main === 'transit' && active) {
+        // The class is full: the camera rises back and the briefing shows the queue in the place of Launch.
         deps.intent({ kind: 'riseBack', reason: null });
         send({ type: 'waitForPad' });
-      } else if (p.kind === 'seated') {
-        if (st.main === 'deploy') {
-          deps.intent({ kind: 'transit', request: p.request, practice: practiceOn() });
-          send({ type: 'depart' });
+      }
+      return;
+    }
+    leaveErr = null;
+    if (p.kind === 'seated') {
+      if (st.main === 'transit' && active) {
+        if (transitRequest && !sameRequest(transitRequest, p.request)) {
+          // The earlier request was seated while it was being withdrawn: that seat stands, and the flight goes there.
+          transitRequest = p.request;
+          deps.intent({ kind: 'transit', request: p.request, practice: ofPractice });
+          setNote('Your earlier pad came up first: going there.');
         }
         deps.intent({ kind: 'spawnAcknowledged', vesselId: p.vesselId });
-      } else if (p.kind === 'refused' && st.main === 'transit') {
+        return;
+      }
+      const onItsBriefing = active && st.main === 'deploy' && st.step === 'briefing' && st.lock === null && sel.vehicleId === p.request.vehicleId && sel.siteId === p.request.site && sel.padId === p.request.pad;
+      if (onItsBriefing) {
+        transitRequest = p.request;
+        resumeName = null;
+        deps.intent({ kind: 'transit', request: p.request, practice: ofPractice });
+        send({ type: 'depart' });
+        deps.intent({ kind: 'spawnAcknowledged', vesselId: p.vesselId });
+        return;
+      }
+      if (st.main === 'title' || st.main === 'hub' || st.main === 'deploy') openPadReady(p.request, p.vesselId, ofPractice);
+      return;
+    }
+    if (p.kind === 'refused') {
+      if (st.main === 'transit' && active) {
         deps.intent({ kind: 'riseBack', reason: p.reason });
         send({ type: 'spawnFailed' });
+        return;
       }
-      dirty = true;
+      // On the pad screen and the briefing the refusal is a card of the screen; elsewhere it is said where the player is.
+      if (active && st.main === 'deploy' && st.step !== 'vehicle') return;
+      const f = ofPractice && practiceFlow ? practiceFlow : lobbyFlow;
+      f.acknowledge();
+      if (p.cause === 'left') setNote('You called off the launch.');
+      else if (st.main === 'title' || st.main === 'hub' || st.main === 'deploy') openModal(notice('requestEnded', p.cause === 'lost' ? 'Your place in the queue is gone' : 'Your launch request ended', [el('p', 'sh-body', requestLine(p.request)), el('p', 'sh-body', playerText(p.reason, 240))], 'warn'));
+    }
+  };
+  const offLobbyFlow = lobbyFlow.subscribe((p) => onPhase(false, p));
+  const offPracticeFlow = practiceFlow ? practiceFlow.subscribe((p) => onPhase(true, p)) : (): void => undefined;
+
+  const doLaunch = (request: SpawnRequest, replace: boolean): void => {
+    const f = flow();
+    f.acknowledge();
+    leaveErr = null;
+    transitRequest = request;
+    resumeName = null;
+    send({ type: 'commit' });
+    deps.intent({ kind: 'transit', request, practice: practiceOn() });
+    void (replace ? f.replace(request) : f.spawn(request));
+  };
+  const placeWords = (f: SpawnFlow): string => {
+    const p = f.phase();
+    return p.kind === 'queued' || p.kind === 'requesting' ? S.queueWords(ctx(), p).place.toLowerCase() : '';
+  };
+  const launch = (request: SpawnRequest): void => {
+    const waiting = flow().pending();
+    if (waiting && sameRequest(waiting, request)) return;
+    if (!waiting) {
+      doLaunch(request, false);
+      return;
+    }
+    openModal({
+      name: 'replaceRequest',
+      title: 'Give up your place?',
+      body: [el('p', 'sh-body', requestLine(waiting), ` is waiting: ${placeWords(flow())}.`), 'Launching something else gives that place up.'],
+      primary: { text: 'Give it up and launch', run: () => doLaunch(request, true) },
+      secondary: { text: 'Keep my place' },
     });
   };
-  watchSpawn();
+  const leaveRequest = (): void => {
+    void flow()
+      .cancel()
+      .then((r) => {
+        leaveErr = r.ok ? null : `Could not leave: ${r.reason ?? 'no reason given'}`;
+        stale = true;
+      });
+  };
 
-  // Store changes rebuild the screen (at most at the text rate); the live text refreshes on its own clock.
+  const enterLive = (): void => {
+    const step = afterIdentity;
+    afterIdentity = 'vehicle';
+    send({ type: 'launch' });
+    if (step !== 'vehicle' && machine.state().main === 'deploy') send({ type: 'step', step });
+  };
+  const startLive = (step: DeployStep = 'vehicle'): void => {
+    afterIdentity = step;
+    if (needsIdentity(deps.identity, identityFlow)) send({ type: 'overlay', overlay: 'identity' });
+    else enterLive();
+  };
+  const enterPractice = (step: DeployStep): void => {
+    send({ type: 'side', side: 'practice', on: true });
+    if (machine.state().main === 'hub') send({ type: 'launch' });
+    if (step !== 'vehicle' && machine.state().main === 'deploy') send({ type: 'step', step });
+  };
+  const startPractice = (step: DeployStep = 'vehicle'): void => {
+    if (!deps.practice) return;
+    const waiting = lobbyFlow.pending();
+    if (!waiting) {
+      enterPractice(step);
+      return;
+    }
+    openModal({
+      name: 'practiceLeavesRequest',
+      title: 'Leave your launch request?',
+      body: [el('p', 'sh-body', requestLine(waiting), ` is waiting: ${placeWords(lobbyFlow)}.`), 'Practice is offline: starting it gives that place up.'],
+      primary: {
+        text: 'Give it up and practise',
+        run: async () => {
+          const r = await lobbyFlow.cancel();
+          if (!r.ok && lobbyFlow.pending() !== null) return `The request could not be withdrawn: ${r.reason ?? 'no reason given'}`;
+          // A seat that landed meanwhile stands: the ready-pad card takes over (the phase said so).
+          if (lobbyFlow.phase().kind === 'seated') return null;
+          queueMicrotask(() => enterPractice(step));
+          return null;
+        },
+      },
+      secondary: { text: 'Keep my place' },
+    });
+  };
+
+  const setNote = (text: string): void => {
+    note = { text, left: NOTE_S };
+    stale = true;
+  };
+
+  // Store changes mark the text as stale; nothing is rebuilt by them (the text clock patches, the key decides).
   const storeOffs: (() => void)[] = [];
   const watchStores = (s: ShellSession): void => {
     for (const store of [s.stores.pads, s.stores.ships, s.stores.presence, s.stores.rules, s.stores.link, s.stores.launchQueue, s.stores.feed])
       storeOffs.push(
         store.subscribe(() => {
-          if (!dirty) storeOnly = true;
-          dirty = true;
+          stale = true;
         }),
       );
   };
@@ -168,17 +490,48 @@ export function createShell(deps: ShellDeps): Shell {
     state: machine.state(),
     session: session(),
     practice: practiceOn(),
-    spawn,
+    spawn: flow(),
     sel,
     send,
     rebuild: () => {
       dirty = true;
-      storeOnly = false;
+      byScreen = true;
     },
-    commit,
+    launch,
+    leaveRequest,
+    leaveError: () => leaveErr,
+    startLive: () => startLive(machine.state().main === 'hub' && machine.state().tab === 'hangar' ? 'pad' : 'vehicle'),
+    startPractice: () => startPractice(machine.state().main === 'hub' && machine.state().tab === 'hangar' ? 'pad' : 'vehicle'),
+    linkUp,
+    modal: (spec) => openModal(spec),
+    note: setNote,
     transitStatus: () => transitText,
     holdingSeconds: () => holding,
+    setScale: (s) => {
+      uiScale = s;
+      applyLook();
+      dirty = true;
+      byScreen = true;
+    },
+    setReduced: (r) => {
+      reduced = r;
+      applyLook();
+      dirty = true;
+      byScreen = true;
+    },
+    scale: uiScale,
+    reduced,
   });
+
+  const settings = (c: S.ScreenCtx): S.ScreenView =>
+    M.settingsScreen(c, () => {
+      if (machine.state().main === 'hub') send({ type: 'overlay', overlay: 'controls' });
+      else {
+        overlayPanel = 'controls';
+        dirty = true;
+        byScreen = true;
+      }
+    });
 
   const screenFor = (st: ShellState): S.ScreenView | null => {
     const c = ctx();
@@ -188,12 +541,13 @@ export function createShell(deps: ShellDeps): Shell {
       case 'title':
         return S.titleScreen(c);
       case 'hub':
-        if (st.overlay === 'controls') return S.controlsScreen(c);
+        if (st.overlay === 'controls') return M.controlsScreen(c);
         if (st.overlay === 'lobby') return S.lobbyScreen(c);
         if (st.overlay === 'identity' && deps.identity) {
           return identityScreen(c, deps.identity, identityFlow, () => {
             identityFlow = newIdentityFlow();
-            send({ type: 'launch' });
+            machine.send({ type: 'unlock' });
+            enterLive();
           });
         }
         switch (st.tab) {
@@ -202,26 +556,27 @@ export function createShell(deps: ShellDeps): Shell {
           case 'hangar':
             return S.vehicleScreen(c, false);
           case 'ships':
-            return S.shipsScreen(c);
+            return M.shipsScreen(c);
           case 'universe':
-            return S.universeScreen(c);
+            return M.universeScreen(c);
           case 'settings':
             return settings(c);
           case 'credits':
-            return S.creditsScreen(c);
+            return M.creditsScreen(c);
         }
         break;
       case 'deploy':
         return st.step === 'vehicle' ? S.vehicleScreen(c, true) : st.step === 'pad' ? S.padScreen(c) : S.briefingScreen(c);
       case 'transit':
-        return S.transitScreen(c);
+        return S.transitScreen(c, resumeName);
       case 'flightMenu':
-        if (overlayPanel === 'controls') return S.controlsScreen(c);
-        if (overlayPanel === 'rules') return S.universeScreen(c);
+        if (overlayPanel === 'controls') return M.controlsScreen(c);
+        if (overlayPanel === 'rules') return M.universeScreen(c);
         if (overlayPanel === 'settings') return settings(c);
         return S.flightMenuScreen(c, (what) => {
           overlayPanel = what;
           dirty = true;
+          byScreen = true;
         });
       case 'flight':
       case 'leaving':
@@ -230,260 +585,457 @@ export function createShell(deps: ShellDeps): Shell {
     return null;
   };
 
-  const settings = (c: S.ScreenCtx): S.ScreenView =>
-    S.settingsScreen(
-      c,
-      (s) => {
-        uiScale = s;
-        applyLook();
-        dirty = true;
-      },
-      (r) => {
-        reduced = r;
-        applyLook();
-        dirty = true;
-      },
-      uiScale,
-      reduced,
-    );
-
   const keyOf = (table: 'menu' | 'transit', action: string): string | null => deps.keys[table].find((k) => k.action === action)?.code ?? null;
 
-  const renderTop = (st: ShellState): void => {
-    top.replaceChildren();
-    if (st.main !== 'hub' && st.main !== 'deploy') return;
-    const tabs = el('div', 'sh-tabs');
-    tabs.setAttribute('role', 'tablist');
-    tabs.dataset['scrim'] = '0.7';
-    const q = keyOf('menu', 'menu:prevTab');
-    const e = keyOf('menu', 'menu:nextTab');
-    if (q) tabs.append(el('span', 'sh-key', deps.keys.label(q)));
-    for (const tab of HUB_TABS) {
-      const b = focusable(el('button', 'sh-tab', S.TAB_WORDS[tab]), `tab-${tab}`, () => send({ type: 'tab', tab }));
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(st.main === 'hub' && st.tab === tab));
-      if (st.main === 'deploy') b.setAttribute('aria-disabled', 'true');
-      tabs.append(b);
+  // ------------------------------------------------------------------------------------------ chrome, patched in place
+  const renderBar = (v: S.ScreenView, st: ShellState): void => {
+    const key = `${v.bar}|${st.main}|${st.tab}|${st.step}`;
+    if (key === barKey) return;
+    barKey = key;
+    barLeft.replaceChildren();
+    barLeft.removeAttribute('role');
+    if (v.bar === 'tabs') {
+      barLeft.setAttribute('role', 'tablist');
+      const q = keyOf('menu', 'menu:prevTab');
+      const e = keyOf('menu', 'menu:nextTab');
+      if (q) barLeft.append(keyCap(deps.keys.label(q)));
+      for (const tab of HUB_TABS) {
+        const b = focusable(el('button', 'sh-tab', S.TAB_WORDS[tab]), `tab-${tab}`, () => send({ type: 'tab', tab }));
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(st.tab === tab));
+        barLeft.append(b);
+      }
+      if (e) barLeft.append(keyCap(deps.keys.label(e)));
+    } else if (v.bar === 'steps') {
+      // The deploy flow is three steps, not tabs: where the player is, and nothing a key could jump away by.
+      DEPLOY_STEPS.forEach((step, i) => {
+        if (i > 0) barLeft.append(el('span', 'sh-step-sep', '›'));
+        const s = el('span', 'sh-tab sh-step', el('i', '', String(i + 1)), S.STEP_WORDS[step]);
+        if (st.step === step) {
+          s.setAttribute('aria-current', 'step');
+          s.setAttribute('aria-selected', 'true');
+        }
+        barLeft.append(s);
+      });
     }
-    if (e) tabs.append(el('span', 'sh-key', deps.keys.label(e)));
-    const right = el('div', 'sh-top-right');
-    right.dataset['live'] = 'top';
-    right.dataset['scrim'] = '0.7';
-    top.append(tabs, right);
   };
 
-  const liveTop = (): void => {
-    const right = top.querySelector<HTMLElement>('[data-live="top"]');
-    if (!right) return;
-    const s = session().stores;
-    const link = s.link.get();
-    const sum = s.presence.get().summary;
-    const dot = link.state === 'online' || link.state === 'local' ? '' : link.state === 'reconnecting' || link.state === 'queued' || link.state === 'connecting' ? 'sh-warn-bg' : 'sh-alert-bg';
-    const callsign = deps.identity?.callsign();
-    right.replaceChildren(
-      ...(callsign ? [el('b', '', callsign)] : []),
-      el('span', '', el('i', `sh-dot ${dot}`), practiceOn() ? 'Practice · offline' : link.rttMs !== null ? `Link ${link.rttMs} ms` : link.state),
-      ...(practiceOn() ? [] : [el('span', '', el('b', 'sh-num', deps.format.number(sum.online)), ' online')]),
-    );
+  const whoName = el('b', 'sh-clip', '');
+  const whoDot = el('i', 'sh-dot');
+  const whoLink = el('span', '', '');
+  const whoOnline = el('span', '', el('span', 'sh-num', ''), ' online');
+  who.append(whoName, el('span', '', whoDot, whoLink), whoOnline);
+  const liveWho = (): void => {
+    const callsign = deps.identity?.callsign() ?? null;
+    whoName.hidden = callsign === null;
+    if (callsign !== null && whoName.dataset['v'] !== callsign) {
+      whoName.dataset['v'] = callsign;
+      whoName.replaceChildren(playerText(callsign, 24));
+    }
+    const link = deps.lobby.stores.link.get();
+    const up = link.state === 'online';
+    // A number only while it is known: no stale round trip and no stale head count beside a lost link.
+    const words = practiceOn()
+      ? 'Practice · offline'
+      : up
+        ? link.rttMs !== null
+          ? `Link ${deps.format.number(link.rttMs)} ms`
+          : 'Online'
+        : link.state === 'reconnecting'
+          ? 'Reconnecting'
+          : link.state === 'connecting'
+            ? 'Connecting'
+            : link.state === 'queued'
+              ? 'Waiting for a place'
+              : link.state === 'takenOver'
+                ? 'Flown elsewhere'
+                : link.state === 'maintenance'
+                  ? 'Maintenance'
+                  : link.state === 'incompatible'
+                    ? 'New version'
+                    : 'Offline';
+    setText(whoLink, words);
+    whoDot.className = `sh-dot ${practiceOn() ? 'sh-off' : up ? '' : link.state === 'reconnecting' || link.state === 'connecting' || link.state === 'queued' ? 'sh-stale' : 'sh-down'}`;
+    whoOnline.hidden = practiceOn() || !up;
+    if (up) setText(whoOnline.firstChild!, deps.format.number(deps.lobby.stores.presence.get().summary.online));
+  };
+
+  const liveStatus = (): void => {
+    if (note) {
+      if (status.dataset['v'] !== `n:${note.text}`) {
+        status.dataset['v'] = `n:${note.text}`;
+        status.replaceChildren(playerText(note.text, 160));
+        status.classList.add('sh-accent');
+      }
+      return;
+    }
+    const lobby = deps.lobby.stores.presence.get().lobbies[0];
+    const text = practiceOn() ? 'Practice · offline · nothing is kept' : lobby ? clipText(lobby.name, 48) : '';
+    if (status.dataset['v'] !== `s:${text}`) {
+      status.dataset['v'] = `s:${text}`;
+      status.classList.remove('sh-accent');
+      status.replaceChildren(text);
+    }
   };
 
   const renderPrompts = (v: S.ScreenView, st: ShellState): void => {
     const table = st.main === 'transit' ? 'transit' : 'menu';
-    const plate = el('div', 'sh-prompts-plate');
-    plate.dataset['scrim'] = '0.4';
-    for (const p of v.prompts.slice(0, 5)) {
+    const list = modal ? [] : v.prompts().slice(0, 5);
+    const key = `${table}|${list.map((p) => `${p.action}:${p.text}`).join('|')}`;
+    if (key === promptKey) return;
+    promptKey = key;
+    prompts.replaceChildren();
+    for (const p of list) {
       const code = keyOf(table, p.action);
       if (!code) continue;
-      const b = el('button', 'sh-prompt', el('span', 'sh-key', deps.keys.label(code)), p.text);
+      const b = el('button', 'sh-prompt', keyCap(deps.keys.label(code)), p.text);
+      b.type = 'button';
+      b.tabIndex = -1;
       b.addEventListener('click', (ev) => {
         ev.preventDefault();
         if (p.run) p.run();
         else runAction(p.action);
       });
-      plate.append(b);
+      prompts.append(b);
     }
-    prompts.replaceChildren(plate);
   };
 
-  const renderStatus = (st: ShellState): void => {
-    if (st.main === 'title' || st.main === 'boot' || st.main === 'gate') {
-      const feed = deps.lobby.stores.feed.get();
-      const item = feed.length > 0 ? feed[Math.floor(Date.now() / 6000) % feed.length]! : null;
-      status.replaceChildren(item ? el('span', 'sh-ticker', item.text) : '');
-      return;
+  // The pending request as a chip that follows the player: craft, site, place, estimated wait, Leave.
+  const chip = { root: null as HTMLElement | null, place: el('span', 'sh-num', ''), wait: el('span', 'sh-body', ''), what: el('p', 'sh-body sh-dim', ''), staleNote: el('p', 'sh-body sh-warn', ''), error: el('p', 'sh-error', ''), request: null as SpawnRequest | null };
+  const chipWanted = (): Extract<SpawnPhase, { kind: 'queued' | 'requesting' }> | null => {
+    const st = machine.state();
+    if (st.main !== 'hub' && st.main !== 'deploy') return null;
+    const p = flow().phase();
+    if (p.kind !== 'queued' && p.kind !== 'requesting') return null;
+    // The briefing of the waiting request shows the queue as its primary card: no second copy beside it.
+    if (st.main === 'deploy' && st.step === 'briefing' && sel.vehicleId === p.request.vehicleId && sel.siteId === p.request.site && sel.padId === p.request.pad && sel.slot.kind === p.request.slot.kind) return null;
+    return p;
+  };
+  const liveChip = (): void => {
+    const p = chipWanted();
+    const key = p ? 'on' : 'off';
+    if (key !== chipKey) {
+      chipKey = key;
+      chip.root?.remove();
+      chip.root = null;
+      chip.request = null;
+      if (p) {
+        const leave = S.button('chip-leave', 'Leave', () => leaveRequest());
+        const r = el('div', 'sh-plate', el('div', 'sh-label', 'Your launch request'), el('div', 'sh-chipline', chip.place, chip.wait), chip.what, chip.staleNote, chip.error, el('div', 'sh-btns', leave));
+        r.dataset['scrim'] = '';
+        r.dataset['testid'] = 'request-chip';
+        chip.root = r;
+        side.prepend(r);
+      }
+      scrimFollow = SCRIM_FOLLOW_S;
     }
-    const lobby = deps.lobby.stores.presence.get().lobbies[0];
-    status.replaceChildren(practiceOn() ? 'Practice · offline · local rules' : lobby ? `${lobby.name} · rules ${lobby.rulesId} v${lobby.rulesVersion}` : '');
+    if (!p || !chip.root) return;
+    const w = S.queueWords(ctx(), p);
+    setText(chip.place, w.place);
+    setText(chip.wait, p.kind === 'queued' ? w.wait.split(' · ')[0]!.toLowerCase() : '');
+    if (chip.request !== p.request) {
+      chip.request = p.request;
+      chip.what.replaceChildren(requestLine(p.request));
+    }
+    const isStale = p.kind === 'queued' && p.stale;
+    chip.root.dataset['tone'] = isStale ? 'warn' : '';
+    chip.staleNote.hidden = !isStale;
+    if (isStale) setText(chip.staleNote, 'Last known place: no word from the universe just now.');
+    setText(chip.error, leaveErr ?? '');
   };
 
-  const renderBanner = (): void => {
+  // Link banners: what is wrong, in the player's words, and the one thing to do about it (its key is true).
+  const banner = { root: null as HTMLElement | null, text: el('p', 'sh-body', ''), action: null as (() => void) | null };
+  const bannerState = (): { key: string; label: string; text: () => string; practice: boolean; tone: 'warn' | '' } | null => {
+    const st = machine.state();
+    if (practiceOn() || (st.main !== 'hub' && st.main !== 'deploy' && st.main !== 'flightMenu')) return null;
     const link = deps.lobby.stores.link.get();
     const lobby = deps.lobby.stores.presence.get().lobbies[0];
-    const st = machine.state();
-    banner.replaceChildren();
-    if (practiceOn()) return;
-    const card = (label: string, text: string, ...actions: HTMLElement[]): void => {
-      const p = el('div', 'sh-panel sh-strong');
-      p.dataset['scrim'] = '0.7';
-      p.dataset['testid'] = 'link-banner';
-      p.append(el('div', 'sh-label', label), el('p', 'sh-body', text), ...actions);
-      banner.append(p);
-    };
-    const practiceButton = (): HTMLElement => {
-      const b = focusable(el('button', 'sh-prompt'), 'banner-practice', () => {
-        send({ type: 'side', side: 'practice', on: true });
-        if (machine.state().main === 'hub') send({ type: 'launch' });
-      });
-      const enter = keyOf('menu', 'menu:activate');
-      b.append(...(enter ? [el('span', 'sh-key', deps.keys.label(enter))] : []), 'Practice offline');
-      return b;
-    };
-    const inMenu = st.main === 'hub' || st.main === 'deploy' || st.main === 'title';
+    const inMenu = st.main === 'hub' || st.main === 'deploy';
+    const offer = inMenu && deps.practice !== null && st.lock === null;
+    const reason = (fallback: string): string => (link.reason !== null ? clipText(link.reason, 160) : fallback);
     switch (link.state) {
       case 'reconnecting':
-        card('Connection lost · reconnecting', `${link.reason ?? 'The server is not answering.'}${link.graceRemaining !== null ? ` Your session is held for ${Math.ceil(link.graceRemaining)} s.` : ''}`, ...(inMenu && deps.practice ? [practiceButton()] : []));
-        break;
+        return { key: `reconnecting|${offer}`, label: 'Connection lost · reconnecting', text: () => `${reason('The universe is not answering.')}${deps.lobby.stores.link.get().graceRemaining !== null ? ` Your session is held for another ${span(Math.ceil(deps.lobby.stores.link.get().graceRemaining!))}.` : ''}`, practice: offer, tone: 'warn' };
       case 'offline':
-        card('The universe is unreachable', link.reason ?? 'The server cannot be reached.', ...(inMenu && deps.practice ? [practiceButton()] : []));
-        break;
+      case 'connecting':
+        return { key: `offline|${offer}`, label: 'The universe cannot be reached', text: () => reason('Nothing you do here reaches it until the connection is back.'), practice: offer, tone: 'warn' };
       case 'takenOver':
-        card('Flown from another session', 'This account is now flown from another tab or device. A launch request waiting here has lost its place.');
-        break;
+        return { key: 'takenOver', label: 'Flown from another session', text: () => 'This account is open in another tab or on another device. Only one session flies at a time.', practice: false, tone: 'warn' };
       case 'maintenance':
-        card('Maintenance', link.reason ?? 'The universe is down for maintenance; your ships are saved.');
-        break;
+        return { key: `maintenance|${offer}`, label: 'Maintenance', text: () => reason('The universe is down for maintenance. Your ships are saved.'), practice: offer, tone: '' };
       case 'incompatible':
-        card('A new version is ready', 'Reload the page to join the universe.');
-        break;
+        return { key: 'incompatible', label: 'A new version is ready', text: () => 'Reload the page to join the universe.', practice: false, tone: '' };
       default:
         break;
     }
     if (link.state === 'queued' || lobby?.status === 'queued') {
-      const pos = link.queuePosition ?? lobby?.position ?? null;
-      const eta = link.queueEtaSeconds ?? lobby?.etaSeconds ?? null;
-      card('Queued for the lobby', `The lobby is full. You are ${pos !== null ? `${pos.toLocaleString('en-US')}${pos === 1 ? 'st' : ''} in line` : 'in line'}${eta !== null ? `, about ${Math.max(1, Math.round(eta / 60))} min` : ''} (an estimate). Browse the Hangar and Settings meanwhile.`);
+      return {
+        key: `admission|${offer}`,
+        label: 'The lobby is full',
+        text: () => {
+          const l = deps.lobby.stores.link.get();
+          const lb = deps.lobby.stores.presence.get().lobbies[0];
+          const pos = l.queuePosition ?? lb?.position ?? null;
+          const eta = l.queueEtaSeconds ?? lb?.etaSeconds ?? null;
+          return `You are ${pos !== null ? `${S_ordinal(pos)} in line` : 'in line'}${eta !== null ? `, ${S_estimate(eta)}` : ''} (an estimate). The Hangar and Settings are open meanwhile.`;
+        },
+        practice: offer,
+        tone: '',
+      };
     }
+    return null;
+  };
+  const S_ordinal = (n: number): string => ordinalWords(n, (x) => deps.format.number(x));
+  const S_estimate = (s: number): string => estimateWords(s);
+  const liveBanner = (): void => {
+    const b = bannerState();
+    const key = b?.key ?? '';
+    if (key !== bannerKey) {
+      bannerKey = key;
+      banner.root?.remove();
+      banner.root = null;
+      banner.action = null;
+      if (b) {
+        const r = el('div', 'sh-plate', el('div', 'sh-label', b.label), banner.text);
+        r.dataset['scrim'] = '';
+        r.dataset['testid'] = 'link-banner';
+        if (b.tone) r.dataset['tone'] = b.tone;
+        if (b.practice) {
+          banner.action = () => startPractice();
+          const code = keyOf('menu', 'menu:secondary');
+          r.append(el('div', 'sh-btns', S.button('banner-practice', 'Practise offline', () => banner.action?.(), code ? deps.keys.label(code) : null)));
+        }
+        banner.root = r;
+        side.append(r);
+      }
+      scrimFollow = SCRIM_FOLLOW_S;
+    }
+    if (b) setText(banner.text, b.text());
   };
 
+  // ------------------------------------------------------------------------------------------ the hero's free area
   const freeArea = (): { x0: number; y0: number; x1: number; y1: number } => {
-    const r = safe.getBoundingClientRect();
-    const cols = mainCol.getBoundingClientRect();
-    return { x0: Math.max(cols.right, r.left + (r.width * 5) / 12), y0: r.top, x1: r.right, y1: r.bottom };
+    const s = stage.getBoundingClientRect();
+    let { left: x0, top: y0, right: x1, bottom: y1 } = s;
+    for (const e of Array.from(stage.querySelectorAll<HTMLElement>('[data-occupy]'))) {
+      const r = e.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      if (e.dataset['occupy'] === 'bottom') y1 = Math.min(y1, r.top);
+      else if (e.dataset['occupy'] === 'top') y0 = Math.max(y0, r.bottom);
+      else if (e.dataset['occupy'] === 'right') x1 = Math.min(x1, r.left);
+    }
+    return { x0, y0, x1, y1 };
+  };
+  const frameHero = (force: boolean): void => {
+    if (!view) return;
+    const h = view.hero();
+    const free = freeArea();
+    const key = `${lastName}|${h.subject}|${h.vehicleId ?? ''}|${h.siteId ?? ''}|${h.padId ?? ''}|${h.exploded === true}|${Math.round(free.x0)},${Math.round(free.y0)},${Math.round(free.x1)},${Math.round(free.y1)}`;
+    if (!force && key === heroKey) return;
+    heroKey = key;
+    deps.intent({ kind: 'frame', screen: lastName, subject: h.subject, vehicleId: h.vehicleId ?? sel.vehicleId, siteId: h.siteId ?? null, padId: h.padId ?? null, exploded: h.exploded === true, free });
   };
 
+  // ------------------------------------------------------------------------------------------ render and tick
   const render = (): void => {
     const st = machine.state();
     const name = stateName(st);
-    // A store change does not rebuild the screen under a text field being typed in (it would take the caret):
-    // it waits until the field is left. A change of screen or the screen's own rebuild goes ahead.
-    if (storeOnly && name === lastName && document.activeElement instanceof HTMLInputElement && root.contains(document.activeElement)) return;
     dirty = false;
-    storeOnly = false;
+    byScreen = false;
     textClock = 0;
     shown = name;
-    ensureSpawnSession();
-    if (focusId) focusMemory.set(lastName, focusId);
+    const changed = name !== lastName;
+    if (focusId && lastName) focusMemory.set(lastName, focusId);
+    // A rebuild of the same screen keeps every scroll position.
+    const scrolls = new Map<string, number>();
+    if (!changed) for (const s of Array.from(root.querySelectorAll<HTMLElement>('[data-scroll]'))) scrolls.set(s.dataset['scroll']!, s.scrollTop);
     const v = screenFor(st);
     view = v;
-    const changed = name !== lastName;
     if (changed) screenChanges++;
+    else rebuilds++;
     root.hidden = v === null;
     deps.intent({ kind: 'context', context: st.main === 'flight' || st.main === 'leaving' ? 'flight' : st.main === 'transit' ? 'transit' : 'menu' });
     if (!v) {
-      mainCol.replaceChildren();
-      aside.replaceChildren();
+      railBody.replaceChildren();
+      railFoot.replaceChildren();
+      stageBody.replaceChildren();
       prompts.replaceChildren();
-      banner.replaceChildren();
+      promptKey = '';
+      barKey = '';
+      heroKey = '';
       lastName = name;
+      focusId = null;
       publishScrim(true);
       return;
     }
-    renderTop(st);
-    mainCol.className = `sh-main${v.wide ? ' sh-wide' : ''}`;
-    const screen = el('div', `sh-screen`);
-    screen.append(v.main);
-    if (changed) v.main.classList.add('sh-enter');
-    mainCol.replaceChildren(screen);
-    aside.replaceChildren(...(v.aside ? [v.aside] : []));
-    renderPrompts(v, st);
-    renderStatus(st);
-    renderBanner();
-    liveTop();
-    v.live?.();
-    const remembered = changed ? focusMemory.get(name) : focusId;
-    setFocus(remembered && root.querySelector(`[data-focus="${remembered}"]`) ? remembered : (v.focus ?? firstFocusable()));
-    if (changed) scrimFollow = SCRIM_FOLLOW_S;
-    // The camera is framed on a change of screen, and on the turntable again when another craft is chosen.
-    if (changed || (v.subject === 'turntable' && sel.vehicleId !== framedVehicle)) {
-      framedVehicle = sel.vehicleId;
-      deps.intent({ kind: 'frame', screen: name, subject: v.subject, vehicleId: sel.vehicleId, siteId: sel.siteId, free: freeArea() });
+    root.dataset['chrome'] = v.chrome;
+    root.dataset['screen'] = name;
+    renderBar(v, st);
+    railBody.replaceChildren(v.main);
+    railFoot.replaceChildren(...(v.foot ? [v.foot] : []));
+    stageBody.replaceChildren(...(v.stage ? [v.stage] : []));
+    if (changed && !reduced) v.main.classList.add('sh-enter');
+    builtKey = v.key?.() ?? '';
+    for (const s of Array.from(root.querySelectorAll<HTMLElement>('[data-scroll]'))) {
+      const top = scrolls.get(s.dataset['scroll']!);
+      if (top !== undefined) s.scrollTop = top;
     }
     lastName = name;
+    tickChrome(st);
+    v.live?.();
+    if (!modal) {
+      const remembered = changed ? focusMemory.get(name) : focusId;
+      setFocus(remembered && byFocusId(root, remembered) ? remembered : (v.focus && byFocusId(root, v.focus) ? v.focus : firstFocusable()), changed);
+    }
+    refreshScrollCues(root);
+    scrimFollow = SCRIM_FOLLOW_S;
+    frameHero(changed);
+    moveMarkers();
     publishScrim(false);
   };
-  let lastName = '';
-  let framedVehicle: string | null = null;
 
-  const firstFocusable = (): string | null => root.querySelector<HTMLElement>('.sh-main [data-focus], .sh-banner [data-focus]')?.dataset['focus'] ?? null;
+  const tickChrome = (st: ShellState): void => {
+    if (!view) return;
+    liveWho();
+    liveStatus();
+    liveChip();
+    liveBanner();
+    renderPrompts(view, st);
+  };
 
-  const setFocus = (id: string | null): void => {
+  const handsOn = (): boolean => pointerDown || (document.activeElement instanceof HTMLInputElement && root.contains(document.activeElement));
+
+  /** The text clock: patch what changed; rebuild only when the structure did, and never under the player's hands. */
+  const tick = (): void => {
+    textRefreshes++;
+    stale = false;
+    if (!view) return;
+    const st = machine.state();
+    view.live?.();
+    tickChrome(st);
+    liveModal();
+    refreshScrollCues(root);
+    frameHero(false);
+    if (view.key && view.key() !== builtKey) dirty = true;
+  };
+
+  const moveMarkers = (): void => {
+    if (!view?.markers || !deps.project) return;
+    for (const m of view.markers) {
+      const p = deps.project(m.siteId, m.padId);
+      const s = stage.getBoundingClientRect();
+      const t = p ? `translate(${Math.round(p.x - s.left)}px, ${Math.round(p.y - s.top)}px) translateY(-50%)` : 'translate(-200vw, 0)';
+      if (m.el.style.transform !== t) m.el.style.transform = t;
+    }
+  };
+
+  const firstFocusable = (): string | null => (modal ? modal.root : rail).querySelector<HTMLElement>('[data-focus]')?.dataset['focus'] ?? root.querySelector<HTMLElement>('.sh-stage [data-focus]')?.dataset['focus'] ?? null;
+
+  const setFocus = (id: string | null, scroll: boolean): void => {
     for (const e of Array.from(root.querySelectorAll('.is-focus'))) e.classList.remove('is-focus');
     focusId = id;
     if (!id) return;
-    const e = root.querySelector<HTMLElement>(`[data-focus="${id}"]`);
+    const e = byFocusId(modal ? modal.root : root, id);
     if (!e) return;
     e.classList.add('is-focus');
     if (document.activeElement !== e) e.focus({ preventScroll: true });
-    // A long list (pads, the fleet) scrolls inside its panel to keep the focus in view.
-    e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // A long list scrolls inside its box to keep a focus moved by KEY in view (never under a resting pointer).
+    if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    view?.onFocus?.(id);
   };
 
   const focusables = (): { id: string; rect: DOMRect }[] =>
-    Array.from(root.querySelectorAll<HTMLElement>('[data-focus]'))
-      .filter((e) => e.getAttribute('aria-disabled') !== 'true' && e.offsetParent !== null)
+    // A disabled control is still a place the focus can rest on: its reason is read there.
+    Array.from((modal ? modal.root : root).querySelectorAll<HTMLElement>('[data-focus]'))
+      .filter((e) => e.offsetParent !== null)
       .map((e) => ({ id: e.dataset['focus']!, rect: e.getBoundingClientRect() }));
 
   const move = (dir: Direction): boolean => {
+    pointerMoved = false;
     const all = focusables();
     const cur = all.find((c) => c.id === focusId);
     if (!cur) {
       if (all.length === 0 && (dir === 'up' || dir === 'down')) scrollPage(dir === 'down' ? 1 : -1);
-      else setFocus(all[0]?.id ?? null);
+      else setFocus(all[0]?.id ?? null, true);
       return true;
     }
     const next = nextInDirection(cur.rect, all.filter((c) => c.id !== cur.id), dir);
-    if (next) setFocus(next);
+    if (next) setFocus(next, true);
     else if (dir === 'up' || dir === 'down') scrollPage(dir === 'down' ? 1 : -1);
     return true;
   };
-  /** Up and down past the last control scroll a long read (the rules, the credits) by most of a page. */
+  /** Up and down past the last control scroll a long read (the rules, the credits, the keys) by most of a page. */
   const scrollPage = (sign: number): void => {
-    const box = Array.from(root.querySelectorAll<HTMLElement>('.sh-main, .sh-scroll')).find((b) => b.scrollHeight > b.clientHeight + 1);
+    const boxes = Array.from(root.querySelectorAll<HTMLElement>('.sh-reading .sh-scroll, .sh-scroll')).filter((b) => b.scrollHeight > b.clientHeight + 1);
+    const box = boxes[0];
     if (box) box.scrollBy({ top: sign * box.clientHeight * 0.8, behavior: reduced ? 'auto' : 'smooth' });
   };
 
   const runAction = (action: string): boolean => {
     const st = machine.state();
+    if (modal) {
+      switch (action) {
+        case 'menu:activate': {
+          const e = focusId ? byFocusId(modal.root, focusId) : null;
+          if (e && !(e instanceof HTMLInputElement) && e.dataset['focus'] !== 'modal-primary') {
+            if (e.getAttribute('aria-disabled') !== 'true') activate(e);
+          } else void runModal();
+          return true;
+        }
+        case 'menu:back':
+          cancelModal();
+          return true;
+        case 'menu:remove':
+          if (modal.remove && !modal.busy) {
+            const r = modal.remove;
+            closeModal();
+            r.run();
+          }
+          return true;
+        case 'menu:up':
+        case 'menu:left':
+          return move(action === 'menu:up' ? 'up' : 'left');
+        case 'menu:down':
+        case 'menu:right':
+          return move(action === 'menu:down' ? 'down' : 'right');
+        default:
+          // A card holds the menu: no other action reaches the screen under it.
+          return true;
+      }
+    }
     if (st.main === 'transit') {
       if (action === 'transit:skip') {
         deps.intent({ kind: 'riseBack', reason: 'skip' });
         return true;
       }
-      if (action === 'transit:back' && holding > 20) {
-        void spawn.leaveQueue();
-        deps.intent({ kind: 'riseBack', reason: 'The player went back while the server had not answered.' });
-        send({ type: 'spawnFailed' });
+      if (action === 'transit:back' && holding > S.TRANSIT_BACK_AFTER_S) {
+        if (st.entry === 'launch' && flow().pending() !== null) {
+          // Withdraw the request (queued or not yet answered); its refusal brings the camera back. A seat that
+          // lands first stands, and the flight goes on.
+          leaveRequest();
+        } else {
+          deps.intent({ kind: 'riseBack', reason: 'The player went back while the server had not answered.' });
+          send({ type: 'spawnFailed' });
+        }
         return true;
       }
       return false;
     }
     if (st.main === 'title' || st.main === 'gate' || st.main === 'boot') {
       if (action === 'menu:secondary') return view?.actions?.['menu:secondary']?.() ?? false;
+      // Back is not "begin": Esc, Backspace and the browser's Back do nothing on the title.
+      if (action === 'menu:back') return false;
       if (st.main === 'title' && deps.boot().playReady) {
         send({ type: 'begin' });
         return true;
       }
       return false;
+    }
+    // A banner's action is the urgent one: its key does what the banner says.
+    if (action === 'menu:secondary' && banner.action && st.lock === null) {
+      banner.action();
+      return true;
     }
     const custom = view?.actions?.[action];
     if (custom && custom()) return true;
@@ -497,15 +1049,25 @@ export function createShell(deps: ShellDeps): Shell {
       case 'menu:right':
         return move('right');
       case 'menu:activate': {
-        const e = focusId ? root.querySelector<HTMLElement>(`[data-focus="${focusId}"]`) : null;
-        if (!e || e.getAttribute('aria-disabled') === 'true') return false;
+        const e = focusId ? byFocusId(root, focusId) : null;
+        if (!e || e.getAttribute('aria-disabled') === 'true' || e instanceof HTMLInputElement) {
+          // Enter in a text field, or on a control that cannot act, is the screen's primary action.
+          const main = view?.focus ? byFocusId(root, view.focus) : null;
+          const foot = railFoot.querySelector<HTMLElement>('[data-focus]');
+          const target = e instanceof HTMLInputElement ? (foot ?? main) : null;
+          if (!target || target.getAttribute('aria-disabled') === 'true') return false;
+          activate(target);
+          return true;
+        }
         activate(e);
         return true;
       }
       case 'menu:back':
+        if (st.lock !== null) return true;
         if (st.main === 'flightMenu' && overlayPanel !== null) {
           overlayPanel = null;
           dirty = true;
+          byScreen = true;
           return true;
         }
         if (st.main === 'hub' && st.tab === 'play' && st.overlay === null && practiceOn()) {
@@ -513,12 +1075,13 @@ export function createShell(deps: ShellDeps): Shell {
           return true;
         }
         if (st.main === 'deploy' && st.step === 'vehicle' && practiceOn()) send({ type: 'side', side: 'practice', on: false });
-        if (st.main === 'deploy' && st.step === 'pad') spawn.acknowledge();
+        // A refusal that has been read does not follow the player back down the flow.
+        if (st.main === 'deploy' && st.step !== 'vehicle') flow().acknowledge();
         send({ type: 'back' });
         return true;
       case 'menu:prevTab':
       case 'menu:nextTab': {
-        if (st.main !== 'hub') return false;
+        if (st.main !== 'hub' || view?.bar !== 'tabs') return false;
         const i = HUB_TABS.indexOf(st.tab);
         const n = HUB_TABS.length;
         send({ type: 'tab', tab: HUB_TABS[(i + (action === 'menu:nextTab' ? 1 : n - 1)) % n]! });
@@ -530,54 +1093,87 @@ export function createShell(deps: ShellDeps): Shell {
   };
 
   // ------------------------------------------------------------------------------------------ DOM events
+  const tooSmall = (): boolean => window.innerWidth < MIN_WINDOW.width || window.innerHeight < MIN_WINDOW.height;
   const onKeyDown = (e: KeyboardEvent): void => {
     const st = machine.state();
     if (st.main === 'flight' || st.main === 'leaving') return;
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // A key of an input method's composition (the Enter that commits it) is the text field's, never an action.
+    if (e.isComposing || e.keyCode === 229) return;
+    // Under the "make the window larger" overlay the menu takes no key.
+    if (tooSmall()) return;
     // A key acts on the screen as it stands: a rebuild the text clock has not drawn yet is drawn first.
-    if (dirty) render();
+    if (dirty && (byScreen || !handsOn())) render();
     const editing = e.target instanceof HTMLInputElement;
     const table = st.main === 'transit' ? deps.keys.transit : deps.keys.menu;
-    if (st.main === 'title' && !e.repeat && deps.boot().playReady && e.code !== keyOf('menu', 'menu:secondary')) {
-      e.preventDefault();
-      send({ type: 'begin' });
+    const action = table.find((k) => k.code === e.code)?.action ?? null;
+    if (st.main === 'title' && !modal) {
+      if (e.repeat || NOT_ANY_KEY.test(e.code) || action === 'menu:back') return;
+      if (action === 'menu:secondary') {
+        if (runAction(action)) e.preventDefault();
+        return;
+      }
+      if (deps.boot().playReady) {
+        e.preventDefault();
+        send({ type: 'begin' });
+      }
       return;
     }
-    const action = table.find((k) => k.code === e.code)?.action ?? null;
+    if (e.code === 'Tab' && modal) {
+      // A card holds the focus too.
+      e.preventDefault();
+      const all = focusables();
+      const i = all.findIndex((c) => c.id === focusId);
+      setFocus(all[(i + (e.shiftKey ? all.length - 1 : 1)) % Math.max(1, all.length)]?.id ?? null, true);
+      return;
+    }
     if (!action) return;
-    // In a text field only the keys that leave it act: Enter (activate the screen's default), Esc and the arrows
-    // up/down. A letter that is also a menu key (W, S, ...) or Space is typed into the field.
+    // In a text field only the keys that leave it act: Enter (the screen's primary action), Esc and the arrows
+    // up/down. A letter that is also a menu key (W, S, F, R ...) or Space is typed into the field.
     if (editing && !TEXT_FIELD_KEYS.has(e.code)) return;
     if (e.repeat && action !== 'menu:up' && action !== 'menu:down' && action !== 'menu:left' && action !== 'menu:right') {
       e.preventDefault();
       return;
     }
-    if (editing && action === 'menu:activate') {
-      e.preventDefault();
-      setFocus(view?.focus ?? focusId);
-      runAction('menu:activate');
-      return;
-    }
     if (runAction(action)) e.preventDefault();
   };
+  const onPointerMove = (): void => {
+    pointerMoved = true;
+  };
   const onPointerOver = (e: PointerEvent): void => {
+    // The pointer moves the focus only when the POINTER moved: a list scrolling under a resting pointer does not.
+    if (!pointerMoved) return;
     const t = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-focus]');
-    if (t && root.contains(t) && t.dataset['focus'] !== focusId && t.getAttribute('aria-disabled') !== 'true') setFocus(t.dataset['focus']!);
+    if (!t || !root.contains(t) || t.dataset['focus'] === focusId) return;
+    if (modal && !modal.root.contains(t)) return;
+    setFocus(t.dataset['focus']!, false);
   };
-  // What a click went through, as it was when it was dispatched: a control's click may rebuild the screen (and
-  // detach its target) before the event reaches the root and the document.
-  const onControl = (e: Event): boolean => e.composedPath().some((n) => n instanceof HTMLElement && (n.dataset['focus'] !== undefined || n.classList.contains('sh-prompt')));
-  const onRootClick = (e: MouseEvent): void => {
-    const st = machine.state();
-    if (st.main === 'title' && deps.boot().playReady && !onControl(e)) send({ type: 'begin' });
+  const onFocusIn = (e: FocusEvent): void => {
+    const t = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-focus]');
+    if (!t || t.dataset['focus'] === focusId) return;
+    if (modal && !modal.root.contains(t)) {
+      setFocus(focusId, false);
+      return;
+    }
+    setFocus(t.dataset['focus']!, false);
   };
-  const onDocClick = (e: MouseEvent): void => {
-    // A click on the scene (not on a panel) begins from the title too.
-    if (machine.state().main === 'title' && deps.boot().playReady && !e.composedPath().includes(root)) send({ type: 'begin' });
+  const onPointerDown = (): void => {
+    pointerDown = true;
   };
-  // History trap: one entry is kept above the page's; Back (and the mouse's back button) is menu-back.
-  // Chrome skips, on Back, a history entry that was pushed without a user gesture (its history intervention), so
-  // the trap's entry is pushed (and re-pushed after each Back) on the next key press or pointer press.
+  const onPointerUp = (): void => {
+    pointerDown = false;
+  };
+  // What a click went through, as it was when it was dispatched (a control's click may rebuild the screen).
+  const onControl = (e: Event): boolean => e.composedPath().some((n) => n instanceof HTMLElement && (n.dataset['focus'] !== undefined || n.classList.contains('sh-prompt') || n.classList.contains('sh-dialog')));
+  const beginByClick = (e: MouseEvent, inRoot: boolean): void => {
+    if (machine.state().main !== 'title' || modal || !deps.boot().playReady || tooSmall()) return;
+    if (inRoot ? !onControl(e) : !e.composedPath().includes(root)) send({ type: 'begin' });
+  };
+  const onRootClick = (e: MouseEvent): void => beginByClick(e, true);
+  const onDocClick = (e: MouseEvent): void => beginByClick(e, false);
+  // History trap: one entry is kept above the page's; Back (and the mouse's back button, which is the browser's
+  // Back) is menu-back, handled once, here. Chrome skips, on Back, a history entry pushed without a user gesture,
+  // so the trap's entry is pushed (and pushed again after each Back) on the next key press or pointer press.
   let trapArmed = false;
   const armTrap = (): void => {
     if (trapArmed) return;
@@ -587,22 +1183,22 @@ export function createShell(deps: ShellDeps): Shell {
   const onPopState = (): void => {
     trapArmed = false;
     const st = machine.state();
-    if (st.main === 'flight') send({ type: 'openFlightMenu' });
-    else runAction('menu:back');
-  };
-  const onMouseUp = (e: MouseEvent): void => {
-    if (e.button === 3 || e.button === 4) {
-      e.preventDefault();
-      if (e.button === 3) onPopState();
-    }
+    if (st.main === 'flight') {
+      overlayPanel = null;
+      send({ type: 'openFlightMenu' });
+    } else if (st.main !== 'leaving') runAction(st.main === 'transit' ? 'transit:back' : 'menu:back');
   };
   window.addEventListener('keydown', armTrap, { capture: true });
   window.addEventListener('pointerdown', armTrap, { capture: true });
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('popstate', onPopState);
-  window.addEventListener('mouseup', onMouseUp);
+  window.addEventListener('pointerup', onPointerUp, { capture: true });
+  window.addEventListener('pointercancel', onPointerUp, { capture: true });
   document.addEventListener('click', onDocClick);
+  root.addEventListener('pointerdown', onPointerDown, { capture: true });
+  root.addEventListener('pointermove', onPointerMove, { passive: true });
   root.addEventListener('pointerover', onPointerOver);
+  root.addEventListener('focusin', onFocusIn);
   root.addEventListener('click', onRootClick);
 
   const canvasRect = (): DOMRect => deps.canvas.getBoundingClientRect();
@@ -615,41 +1211,68 @@ export function createShell(deps: ShellDeps): Shell {
     deps.publishScrim(rects);
   };
   const onResize = (): void => {
-    dirty = true;
+    stale = true;
+    scrimFollow = SCRIM_FOLLOW_S;
+    heroKey = '';
   };
   window.addEventListener('resize', onResize);
-  // A scrolled list or column moves its panels: the scrim follows them for a moment.
   const onScroll = (): void => {
     scrimFollow = SCRIM_FOLLOW_S;
+    refreshScrollCues(root);
   };
   root.addEventListener('scroll', onScroll, { capture: true, passive: true });
+
+  const endWords = (end: FlightEnd): S.ModalSpec => {
+    const rules = session().stores.rules.get();
+    const name = end.craftName !== null ? `⁨${clipText(end.craftName, S.NAME_MAX)}⁩` : 'Your craft';
+    const said: (Node | string)[] = end.reason !== null ? [el('p', 'sh-body sh-dim', playerText(end.reason, 240))] : [];
+    switch (end.cause) {
+      case 'rolledBack':
+        return notice('flightEnded', 'Back in the hangar', [`${name} stood on the pad longer than the pad is yours: ${span(rules.pads.maxStay)}, and ${span(rules.pads.stayExtension)} more while engines run. It was rolled back and the pad went to the next launch.`, 'Nothing is lost. Launch again when you are ready.', ...said]);
+      case 'takenOver':
+        return notice('flightEnded', 'Flown from somewhere else', [`This account opened the game in another tab or on another device. That session flies ${name} now: only one session flies at a time.`, ...said], 'warn');
+      case 'destroyed':
+        return notice('flightEnded', 'Your craft is gone', [`${name} was destroyed.`, ...said, `Collisions and damage are real here. Wreckage on the ground is removed after ${span(rules.expiry.wreckRetention)}.`], 'warn');
+      case 'sessionLost':
+        return notice('flightEnded', 'The connection was lost in flight', [`It was gone for longer than the ${span(rules.disconnect.reconnectGrace)} your flight is carried for. The throttle closed and ${name} flew on unattended: nobody staged or opened a parachute.`, 'Look for it in My Ships.', ...said], 'warn');
+      case 'resumeRefused':
+        return notice('flightEnded', 'This ship cannot be resumed now', said.length > 0 ? said : ['The universe gave no reason.'], 'warn');
+    }
+  };
 
   return {
     machine,
     get spawn() {
-      return spawn;
+      return flow();
     },
     action: runAction,
     update(realDt) {
-      if (isHolding) {
-        // Past the threshold the transit offers the way back: its prompt bar changes.
-        if (holding <= S.TRANSIT_BACK_AFTER_S && holding + realDt > S.TRANSIT_BACK_AFTER_S) dirty = true;
-        holding += realDt;
+      if (isHolding) holding += realDt;
+      if (note) {
+        note.left -= realDt;
+        if (note.left <= 0) {
+          note = null;
+          stale = true;
+        }
+      }
+      if (padReady && padReady.left !== null) {
+        padReady.left -= realDt;
+        if (padReady.left <= 0) {
+          const hold = (padReady.practice && deps.practice ? deps.practice : deps.lobby).stores.rules.get().pads.maxStay;
+          if (modal?.spec.name === 'padReady') closeModal();
+          releasePad(`You had ${span(hold)} to go to the pad. The craft is back in the hangar.`, true);
+        }
       }
       textClock += realDt;
-      if (dirty && textClock >= 1 / TEXT_HZ) {
+      if (textClock >= 1 / TEXT_HZ) {
         textClock = 0;
-        textRefreshes++;
-        render();
-        return;
+        if (dirty && (byScreen || !handsOn())) {
+          textRefreshes++;
+          render();
+        } else if (view) tick();
+        else stale = false;
       }
-      if (textClock >= 1 / TEXT_HZ && view) {
-        textClock = 0;
-        textRefreshes++;
-        view.live?.();
-        liveTop();
-        renderStatus(machine.state());
-      }
+      if (view) moveMarkers();
       if (scrimFollow > 0 && view) {
         scrimFollow -= realDt;
         publishScrim(false);
@@ -666,7 +1289,7 @@ export function createShell(deps: ShellDeps): Shell {
       transitText = null;
       isHolding = false;
       holding = 0;
-      spawn.acknowledge();
+      flow().acknowledge();
       send({ type: 'seated' });
       render();
     },
@@ -674,31 +1297,60 @@ export function createShell(deps: ShellDeps): Shell {
       overlayPanel = null;
       send({ type: 'left' });
       render();
+      if (pendingNotice) {
+        const n = pendingNotice;
+        pendingNotice = null;
+        openModal(n);
+      }
     },
     openFlightMenu() {
       overlayPanel = null;
       send({ type: 'openFlightMenu' });
       render();
     },
+    flightEnded(end) {
+      const st = machine.state();
+      const words = endWords(end);
+      if (st.main === 'flight' || st.main === 'flightMenu') {
+        // The camera rises back as after a leave; the card opens when it is at the menu (`left()`).
+        overlayPanel = null;
+        pendingNotice = words;
+        deps.intent({ kind: 'leave' });
+        send({ type: 'ended' });
+        render();
+      } else if (st.main === 'transit') {
+        deps.intent({ kind: 'riseBack', reason: end.reason });
+        send({ type: 'spawnFailed' });
+        openModal(words);
+      } else if (st.main === 'leaving') pendingNotice = words;
+      else openModal(words);
+    },
     focused: () => focusId,
     hooks: () => {
       const st = machine.state();
-      return { state: stateName(st), main: st.main, side: st.side, focus: focusId, scrimRects: lastScrimCount, spawn: spawn.phase().kind, practice: practiceOn(), textRefreshes, screenChanges };
+      return { state: stateName(st), main: st.main, side: st.side, focus: focusId, scrimRects: lastScrimCount, spawn: flow().phase().kind, practice: practiceOn(), textRefreshes, screenChanges, rebuilds, modal: modal?.spec.name ?? null, lock: st.lock, chip: chip.root !== null };
     },
     dispose() {
       window.removeEventListener('keydown', armTrap, { capture: true });
       window.removeEventListener('pointerdown', armTrap, { capture: true });
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('popstate', onPopState);
-      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('pointerup', onPointerUp, { capture: true });
+      window.removeEventListener('pointercancel', onPointerUp, { capture: true });
       window.removeEventListener('resize', onResize);
       root.removeEventListener('scroll', onScroll, { capture: true });
       document.removeEventListener('click', onDocClick);
-      offSpawn();
-      spawn.dispose();
+      offLobbyFlow();
+      offPracticeFlow();
+      lobbyFlow.dispose();
+      practiceFlow?.dispose();
       for (const off of storeOffs) off();
       deps.publishScrim([]);
       root.remove();
     },
   };
 }
+
+// Words shared with the screens (kept here so the banner reads like the queue card).
+import { formatEstimate as estimateWords, ordinal as ordinalWords } from './spawnFlow';
+void identityLocked;

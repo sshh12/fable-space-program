@@ -1,14 +1,16 @@
 /**
- * The menu store fixture against the session contract (session.ts, the visible launch queue), and the shell's
- * spawn flow over it: the queue's place and estimate, leaving it, another offer while waiting, a stale entry
- * while reconnecting, a place lost to a takeover, a refusal with an alternative, a held acknowledgement.
+ * The menu store fixture against the session contract (session.ts, the visible launch queue): the pads of the
+ * site files, a seat after the acknowledgement delay, the queue's place and estimate, `cancelSpawn` of ANY
+ * pending request (queued or not yet answered), LIVE stores that change every second (the menu's screens are
+ * tested against stores that move), a spawn whose promise rejects, and rename and abandon with their effect.
+ * The shell's spawn flow over this fixture: tests/unit/shell/spawnFlow.test.ts.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { SpawnRequest } from '@/core/contracts/session';
+import { presentableVehicleIds } from '@/core/access/presentable';
 import { padOf, padsOf } from '@/core/defs/sites';
 import { createMenuFixture, menuShipsFixture } from '@/core/fakes/menuStores';
-import { createSpawnFlow, formatEstimate, ordinal } from '@/shell/spawnFlow';
 import { loadLibrary } from '../../../tools/sim/realWorld';
 
 let defs: DefLibrary;
@@ -60,93 +62,102 @@ describe('the menu fixture', () => {
     expect(f.stores.launchQueue.get()).toBeNull();
   });
 
-  it('cancelSpawn leaves the queue; with nothing waiting it says so', async () => {
-    const f = createMenuFixture(defs, { padLoad: 'full' });
-    expect((await f.universe.cancelSpawn()).ok).toBe(false);
-    const p = f.universe.spawn(request);
-    expect((await f.universe.cancelSpawn()).ok).toBe(true);
-    const r = await p;
-    expect(r.ok).toBe(false);
-    expect(f.stores.launchQueue.get()).toBeNull();
+  it('cancelSpawn withdraws ANY pending request, queued or not yet answered; with nothing waiting it says so', async () => {
+    const full = createMenuFixture(defs, { padLoad: 'full' });
+    expect((await full.universe.cancelSpawn()).ok).toBe(false);
+    const queued = full.universe.spawn(request);
+    expect((await full.universe.cancelSpawn()).ok).toBe(true);
+    expect((await queued).ok).toBe(false);
+    expect(full.stores.launchQueue.get()).toBeNull();
+    // Not queued, only not yet answered (a slow acknowledgement): the same command withdraws it.
+    const slow = createMenuFixture(defs, { padLoad: 'free', ackDelaySeconds: 60 });
+    const held = slow.universe.spawn(request);
+    slow.advance(5);
+    expect(slow.stores.launchQueue.get()).toBeNull();
+    expect((await slow.universe.cancelSpawn()).ok).toBe(true);
+    const answer = await held;
+    expect(answer.ok).toBe(false);
+    // The withdrawn request never answers a later one: the next spawn is seated on its own.
+    const again = slow.universe.spawn({ ...request, name: 'Test 2' });
+    slow.advance(61);
+    expect(await again).toMatchObject({ ok: true });
+    expect((await slow.universe.cancelSpawn()).ok).toBe(false);
   });
 
-  it('ships name a vehicle of the library and carry their expiry', () => {
+  it('a spawn can fail outright: its promise rejects, and the next one is answered', async () => {
+    const f = createMenuFixture(defs, { padLoad: 'free' });
+    f.rejectNext('socket closed');
+    await expect(f.universe.spawn(request)).rejects.toThrow('socket closed');
+    const p = f.universe.spawn(request);
+    f.advance(1);
+    expect(await p).toMatchObject({ ok: true });
+  });
+
+  it('live stores change every second: presence, the link, the pads, the feed; and a queue estimate that grows as well as shrinks', () => {
+    const f = createMenuFixture(defs, { padLoad: 'busy', live: true });
+    const versions = (): number[] => [f.stores.presence.version, f.stores.link.version, f.stores.pads.version, f.stores.feed.version];
+    const v0 = versions();
+    const online0 = f.stores.presence.get().summary.online;
+    const taken0 = f.stores.pads.get().filter((p) => p.state !== 'free').length;
+    let onlineMoved = false;
+    let takenMoved = false;
+    for (let i = 0; i < 400; i++) {
+      f.advance(1);
+      if (f.stores.presence.get().summary.online !== online0) onlineMoved = true;
+      if (f.stores.pads.get().filter((p) => p.state !== 'free').length !== taken0) takenMoved = true;
+    }
+    const v1 = versions();
+    for (let i = 0; i < v0.length; i++) expect(v1[i]!, `store ${i}`).toBeGreaterThan(v0[i]!);
+    expect(onlineMoved).toBe(true);
+    expect(takenMoved).toBe(true);
+    expect(f.stores.feed.get().length).toBeLessThanOrEqual(20);
+    // With nothing live the fixture is at rest: no store moves.
+    const rest = createMenuFixture(defs, { padLoad: 'busy' });
+    const r0 = rest.stores.presence.version;
+    rest.advance(30);
+    expect(rest.stores.presence.version).toBe(r0);
+    // The estimate of a live queue goes up at times, not only down.
+    const q = createMenuFixture(defs, { padLoad: 'full', live: true, queueStart: 6, queueStepSeconds: 60 });
+    void q.universe.spawn(request);
+    let grew = false;
+    let shrank = false;
+    let last = q.stores.launchQueue.get()!.etaSeconds;
+    for (let i = 0; i < 200 && q.stores.launchQueue.get(); i++) {
+      q.advance(1);
+      const e = q.stores.launchQueue.get();
+      if (!e) break;
+      if (e.etaSeconds > last + 0.5) grew = true;
+      if (e.etaSeconds < last - 0.5) shrank = true;
+      last = e.etaSeconds;
+    }
+    expect(grew).toBe(true);
+    expect(shrank).toBe(true);
+  });
+
+  it('ships name a vehicle of the library that can be shown, and carry their expiry', () => {
     const ships = menuShipsFixture(defs, 1_800_000_000_000);
     expect(ships.length).toBeGreaterThan(0);
+    const shown = presentableVehicleIds(defs);
     for (const s of ships) {
       // The ship names a vehicle of the library (its id among the library's ids: nothing is looked up).
       expect(Object.keys(defs.vehicles)).toContain(s.vehicleId);
+      if (shown.length > 0) expect(shown).toContain(s.vehicleId);
       expect(defs.bodies[s.bodyId]).toBeDefined();
     }
   });
-});
 
-describe('the spawn flow over the fixture', () => {
-  it('shows the queue, leaves it, and says the player left', async () => {
-    const f = createMenuFixture(defs, { padLoad: 'full' });
-    const flow = createSpawnFlow(f.universe, f.stores);
-    void flow.spawn(request);
-    expect(flow.phase().kind).toBe('queued');
-    await flow.leaveQueue();
-    await flush();
-    const p = flow.phase();
-    expect(p.kind).toBe('refused');
-    expect(p.kind === 'refused' && p.cause).toBe('left');
-  });
-
-  it('marks the entry stale while reconnecting and keeps the place on resume', async () => {
-    const f = createMenuFixture(defs, { padLoad: 'full', queueStart: 4 });
-    const flow = createSpawnFlow(f.universe, f.stores);
-    void flow.spawn(request);
-    f.setLink('reconnecting');
-    let p = flow.phase();
-    expect(p.kind === 'queued' && p.stale).toBe(true);
-    f.advance(600);
-    p = flow.phase();
-    expect(p.kind === 'queued' && p.entry.position).toBe(4);
-    f.setLink('online');
-    p = flow.phase();
-    expect(p.kind === 'queued' && !p.stale && p.entry.position).toBe(4);
-  });
-
-  it('a takeover loses the place and explains it', async () => {
-    const f = createMenuFixture(defs, { padLoad: 'full' });
-    const flow = createSpawnFlow(f.universe, f.stores);
-    void flow.spawn(request);
-    f.setLink('takenOver');
-    await flush();
-    const p = flow.phase();
-    expect(p.kind === 'refused' && p.cause).toBe('lost');
-    expect(p.kind === 'refused' && p.reason).toContain('place in the launch queue is gone');
-  });
-
-  it('another offer while waiting is leaving and spawning again', async () => {
-    const f = createMenuFixture(defs, { padLoad: 'full' });
-    const flow = createSpawnFlow(f.universe, f.stores);
-    void flow.spawn(request);
-    const cohort: SpawnRequest = { ...request, slot: { kind: 'cohort', tick: 36000 } };
-    const next = flow.choose(cohort);
-    await flush();
-    f.advance(1);
-    const r = await next;
-    expect(r.ok).toBe(true);
-    expect(f.requests.map((q) => q.slot.kind)).toEqual(['live', 'cohort']);
-  });
-
-  it('a refusal carries the alternative', async () => {
-    const f = createMenuFixture(defs, { padLoad: 'free' });
-    f.refuseNext('The pad was taken a moment before you.', { site: request.site, pad: request.pad });
-    const flow = createSpawnFlow(f.universe, f.stores);
-    await flow.spawn(request);
-    const p = flow.phase();
-    expect(p.kind === 'refused' && p.cause).toBe('refused');
-    expect(p.kind === 'refused' && p.alternative).toMatchObject({ site: request.site, pad: request.pad });
-  });
-
-  it('words the estimate as an estimate and the place as an ordinal', () => {
-    expect(formatEstimate(30)).toBe('under a minute');
-    expect(formatEstimate(240)).toBe('about 4 min');
-    expect(formatEstimate(4800)).toBe('about 1 h 20 min');
-    expect([1, 2, 3, 4, 11, 12, 13, 21, 214].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '214th']);
+  it('rename and abandon change the ships store, and a refused command says why', async () => {
+    const f = createMenuFixture(defs, { ships: menuShipsFixture(defs, 1_800_000_000_000) });
+    const first = f.stores.ships.get()[0]!;
+    expect(await f.universe.rename(first.craftId, '  Heron 5  ')).toEqual({ ok: true });
+    expect(f.stores.ships.get()[0]!.name).toBe('Heron 5');
+    expect((await f.universe.rename(first.craftId, '   ')).ok).toBe(false);
+    f.failNextCommand('That name is taken.');
+    expect(await f.universe.rename(first.craftId, 'Other')).toEqual({ ok: false, reason: 'That name is taken.' });
+    expect(f.stores.ships.get()[0]!.name).toBe('Heron 5');
+    const n = f.stores.ships.get().length;
+    expect(await f.universe.abandon(first.craftId)).toEqual({ ok: true });
+    expect(f.stores.ships.get()).toHaveLength(n - 1);
+    expect((await f.universe.abandon(first.craftId)).ok).toBe(false);
   });
 });

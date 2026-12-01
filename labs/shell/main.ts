@@ -233,7 +233,6 @@ async function boot(): Promise<void> {
     },
     settings: null,
     identity,
-    padCycleSeconds: () => null,
     capacityReport: () => null,
     wallNow: () => Date.now(),
     captured: () => document.fullscreenElement !== null,

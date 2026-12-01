@@ -24,6 +24,7 @@ import type { CommandResult } from '../contracts/controls';
 import type { DefLibrary, SiteId } from '../contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type AssemblyView, type CensusEntry, type FeedEvent, type LinkState, type LobbySummary, type PadClass, type PadState, type PresenceSummary, type Prompt, type RosterEntry, type ShipRecord, type UniverseRules } from '../contracts/net';
 import type { ClientStores, LaunchQueueEntry, SeatResult, SpawnRequest, Store, UniverseCommands } from '../contracts/session';
+import { presentableVehicleIds } from '../access/presentable';
 import { padOf, padsOf } from '../defs/sites';
 
 class MenuStore<T> implements Store<T> {
@@ -67,6 +68,13 @@ export interface MenuStoresOptions {
   ackDelaySeconds?: number;
   /** The link state at the start (default 'online'). */
   link?: LinkState['state'];
+  /**
+   * LIVE stores (default false: nothing changes at rest). When true every whole second of `advance` publishes
+   * what a live lobby publishes: presence counts that move, a round trip that jitters, pad states restated at the
+   * new live tick (the taken pads of 'busy' free and fill in turn), a new feed line every few seconds, and a
+   * queue estimate that slips back now and then (it GROWS as well as shrinks). Deterministic, from `advance` only.
+   */
+  live?: boolean;
 }
 
 export interface MenuFixture {
@@ -81,6 +89,12 @@ export interface MenuFixture {
   refuseNext(reason: string, alternative: { site: SiteId; pad: string } | null): void;
   /** Seconds the next spawn's answer is held. */
   setAckDelay(seconds: number): void;
+  /** The next spawn's promise REJECTS with this message (a transport error, not an answer). */
+  rejectNext(message: string): void;
+  /** The next rename or abandon answers `{ ok: false, reason }`. */
+  failNextCommand(reason: string): void;
+  /** Turn the live stores on or off (`MenuStoresOptions.live`). */
+  setLive(on: boolean): void;
   /** The spawn requests received, in order (test hook). */
   readonly requests: readonly SpawnRequest[];
   readonly liveTick: number;
@@ -91,7 +105,8 @@ const OTHER_CALLSIGN = 'VEGA';
 
 const link = (state: LinkState['state'], reason: string | null, extra: Partial<LinkState> = {}): LinkState => ({
   state,
-  rttMs: state === 'online' || state === 'reconnecting' ? 42 : null,
+  // A round trip is known only while messages come back.
+  rttMs: state === 'online' ? 42 : null,
   inputMarginMs: null,
   graceRemaining: null,
   queuePosition: null,
@@ -109,14 +124,29 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
   let admission = opts.admission ?? { status: 'open' as const, position: null, etaSeconds: null };
   let ackDelay = opts.ackDelaySeconds ?? 0;
   let refusal: { reason: string; alternative: { site: SiteId; pad: string } | null } | null = null;
+  let rejection: string | null = null;
+  let commandFailure: string | null = null;
+  let live = opts.live ?? false;
+  /** Live stores: the whole seconds published so far, the presence drift and the deterministic noise behind both. */
+  let liveSeconds = 0;
+  let liveClock = 0;
+  let drift = 0;
+  let noise = 0x2f6e2b1;
+  const rand = (): number => {
+    noise = (Math.imul(noise, 1664525) + 1013904223) >>> 0;
+    return noise / 0x100000000;
+  };
   const requests: SpawnRequest[] = [];
   const sites = Object.values(defs.sites).sort((a, b) => a.id.localeCompare(b.id));
 
   const padStates = (): PadState[] =>
     sites.flatMap((site) =>
       padsOf(site).map((pad, i): PadState => {
-        const taken = padLoad === 'full' || (padLoad === 'busy' && i === 0);
-        const freeIn = (i + 1) * stepSeconds * 4 * TICKS_PER_SECOND;
+        const cycle = (i + 1) * stepSeconds * 4 * TICKS_PER_SECOND;
+        // Live: the first pad of a busy site is taken for one cycle and free for the next, in turn.
+        const inCycle = live ? liveTick % (2 * cycle) : 0;
+        const taken = padLoad === 'full' || (padLoad === 'busy' && i === 0 && inCycle < cycle);
+        const freeIn = live && padLoad === 'busy' ? cycle - inCycle : cycle;
         return {
           siteId: site.id,
           padId: pad.id,
@@ -138,9 +168,9 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     kind: 'public',
     region: 'us-west',
     rttMs: 42,
-    online: 1284,
+    online: 1284 + drift,
     softCap: 5000,
-    flying: 312,
+    flying: 312 + Math.round(drift / 3),
     shipsSaved: 9412,
     stations: 17,
     liveTick,
@@ -152,7 +182,7 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     etaSeconds: admission.etaSeconds,
     buildCompatible: admission.status !== 'incompatible',
   });
-  const summary = (): PresenceSummary => ({ online: 1284, flying: 312, byBody: Object.fromEntries(Object.keys(defs.bodies).slice(0, 2).map((id, i) => [id, i === 0 ? 288 : 24])), queued: admission.status === 'queued' ? (admission.position ?? 0) : 0 });
+  const summary = (): PresenceSummary => ({ online: 1284 + drift, flying: 312 + Math.round(drift / 3), byBody: Object.fromEntries(Object.keys(defs.bodies).slice(0, 2).map((id, i) => [id, i === 0 ? 288 : 24])), queued: admission.status === 'queued' ? (admission.position ?? 0) : 0 });
   const feed: FeedEvent[] = [
     { id: 'f1', wallMs: 0, tick: 0, kind: 'launch', text: `${OTHER_CALLSIGN} lifted off`, vesselIds: [], callsigns: [OTHER_CALLSIGN], provisional: false },
     { id: 'f2', wallMs: 0, tick: 0, kind: 'orbit', text: 'ORION reached orbit · 412 × 398 km', vesselIds: [], callsigns: ['ORION'], provisional: false },
@@ -174,7 +204,7 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
   };
 
   /** The request that waits for its answer (queued or held by the acknowledgement delay). */
-  let waiting: { request: SpawnRequest; resolve: (r: SeatResult) => void; queued: boolean; position: number; clock: number; ackAt: number } | null = null;
+  let waiting: { request: SpawnRequest; resolve: (r: SeatResult) => void; queued: boolean; position: number; clock: number; ackAt: number; slip: number } | null = null;
   let time = 0;
   let seq = 0;
 
@@ -191,13 +221,49 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
   };
   const publishQueue = (): void => {
     if (!waiting?.queued) return;
-    stores.launchQueue.set({ request: waiting.request, padClass: classOfRequest(waiting.request), position: waiting.position, etaSeconds: waiting.position * stepSeconds - waiting.clock });
+    const etaSeconds = waiting.position * stepSeconds - waiting.clock + waiting.slip;
+    const now = stores.launchQueue.get();
+    // A new entry only when the place or the estimate moved (the estimate is stated in whole seconds).
+    if (now && now.request === waiting.request && now.position === waiting.position && Math.round(now.etaSeconds) === Math.round(etaSeconds)) return;
+    stores.launchQueue.set({ request: waiting.request, padClass: classOfRequest(waiting.request), position: waiting.position, etaSeconds });
+  };
+  const publishLive = (): void => {
+    liveSeconds++;
+    drift = Math.round(18 * Math.sin(liveSeconds / 7) + (rand() - 0.5) * 6);
+    stores.presence.set({ lobbies: [lobby()], summary: summary() });
+    stores.pads.set(padStates());
+    const l = stores.link.get();
+    if (l.state === 'online') stores.link.set({ ...l, rttMs: 38 + Math.round(rand() * 9) });
+    if (liveSeconds % 6 === 0) {
+      const n = stores.feed.get();
+      const who = ['ORION', 'VEGA', 'ATLAS', 'KESTREL', 'TERN'][liveSeconds % 5]!;
+      const what = ['lifted off', 'reached orbit', 'staged', 'left the pad', 'is on the pad'][Math.floor(rand() * 5)]!;
+      const line: FeedEvent = { id: `live-${liveSeconds}`, wallMs: 0, tick: liveTick, kind: 'launch', text: `${who} ${what}`, vesselIds: [], callsigns: [who], provisional: false };
+      stores.feed.set([...n, line].slice(-20));
+    }
+    // A pad that overstays: the estimate slips back (it grows), and recovers at the next step of the queue.
+    if (waiting?.queued && liveSeconds % 4 === 0 && rand() < 0.6) waiting.slip += stepSeconds * 0.4;
+  };
+  const ships = (): ShipRecord[] => stores.ships.get().slice();
+  const command = (apply: () => string | null): Promise<CommandResult> => {
+    if (commandFailure !== null) {
+      const reason = commandFailure;
+      commandFailure = null;
+      return Promise.resolve({ ok: false, reason });
+    }
+    const problem = apply();
+    return Promise.resolve(problem === null ? { ok: true } : { ok: false, reason: problem });
   };
 
   const universe: UniverseCommands = {
     spawn(request) {
       requests.push(request);
       if (waiting) return Promise.resolve({ ok: false, reason: 'A launch request of this session is already waiting.', alternative: null });
+      if (rejection !== null) {
+        const message = rejection;
+        rejection = null;
+        return Promise.reject(new Error(message));
+      }
       return new Promise<SeatResult>((resolve) => {
         if (refusal) {
           const r = refusal;
@@ -206,20 +272,40 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
           return;
         }
         const queued = padLoad === 'full' && request.slot.kind === 'live';
-        waiting = { request, resolve, queued, position: opts.queueStart ?? 3, clock: 0, ackAt: time + ackDelay };
+        waiting = { request, resolve, queued, position: opts.queueStart ?? 3, clock: 0, ackAt: time + ackDelay, slip: 0 };
         publishQueue();
       });
     },
+    // Cancels ANY pending request of the session, queued or not yet answered (lead decision of the fix round;
+    // the wire's `spawnCancel` does the same; request shell-menu-6 asks for the contract's words).
     cancelSpawn(): Promise<CommandResult> {
-      if (!waiting?.queued) return Promise.resolve({ ok: false, reason: 'No launch request is waiting.' });
-      finish({ ok: false, reason: 'You left the launch queue.', alternative: null });
+      if (!waiting) return Promise.resolve({ ok: false, reason: 'No launch request is waiting.' });
+      finish({ ok: false, reason: waiting.queued ? 'You left the launch queue.' : 'You withdrew the launch request.', alternative: null });
       return Promise.resolve({ ok: true });
     },
     attach: (vesselId) => Promise.resolve({ ok: true, vesselId, clockId: null }),
     detach: () => Promise.resolve({ ok: true }),
     subscribe: () => undefined,
-    rename: () => Promise.resolve({ ok: true }),
-    abandon: () => Promise.resolve({ ok: true }),
+    rename: (craftId, name) =>
+      command(() => {
+        const clean = name.trim();
+        if (clean.length === 0) return 'A ship needs a name.';
+        const list = ships();
+        const i = list.findIndex((s) => s.craftId === craftId);
+        if (i < 0) return 'That ship is not yours any more.';
+        list[i] = { ...list[i]!, name: clean };
+        stores.ships.set(list);
+        return null;
+      }),
+    abandon: (craftId) =>
+      command(() => {
+        const list = ships();
+        const i = list.findIndex((s) => s.craftId === craftId);
+        if (i < 0) return 'That ship is not yours any more.';
+        list.splice(i, 1);
+        stores.ships.set(list);
+        return null;
+      }),
   };
 
   return {
@@ -232,13 +318,22 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     advance(seconds) {
       time += seconds;
       liveTick += Math.round(seconds * TICKS_PER_SECOND);
-      if (!waiting) return;
       const linkState = stores.link.get().state;
-      if (linkState === 'reconnecting') return;
+      if (live && (linkState === 'online' || linkState === 'local')) {
+        liveClock += seconds;
+        while (liveClock >= 1) {
+          liveClock -= 1;
+          publishLive();
+        }
+      }
+      if (!waiting) return;
+      // Nothing of the directory arrives while the link is down: the store keeps its last entry.
+      if (linkState !== 'online' && linkState !== 'local') return;
       if (waiting.queued) {
         waiting.clock += seconds;
         while (waiting && waiting.clock >= stepSeconds) {
           waiting.clock -= stepSeconds;
+          waiting.slip = 0;
           if (waiting.position <= 1) seat(waiting.request);
           else waiting.position -= 1;
         }
@@ -265,12 +360,22 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     setAckDelay(seconds) {
       ackDelay = seconds;
     },
+    rejectNext(message) {
+      rejection = message;
+    },
+    failNextCommand(reason) {
+      commandFailure = reason;
+    },
+    setLive(on) {
+      live = on;
+    },
   };
 }
 
 /** Ships for My Ships, naming the first vehicle of the library: one in orbit, one landed, one flown elsewhere. */
 export function menuShipsFixture(defs: DefLibrary, nowWallMs: number, rules: UniverseRules = defs.rules?.['default'] ?? DEFAULT_UNIVERSE_RULES): ShipRecord[] {
-  const vehicleId = Object.keys(defs.vehicles).sort()[0] ?? '';
+  // The ships are of a vehicle the library can show (every part has a visual) when it has one: My Ships resumes them.
+  const vehicleId = presentableVehicleIds(defs)[0] ?? Object.keys(defs.vehicles).sort()[0] ?? '';
   const bodies = Object.keys(defs.bodies);
   const home = bodies.includes('earth') ? 'earth' : bodies[0]!;
   const moon = bodies.find((b) => b !== home && defs.bodies[b]!.parent === home) ?? home;

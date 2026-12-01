@@ -1,169 +1,260 @@
 /**
- * "How this universe works" (ARCHITECTURE 23; frontend-ux 5.13): the rules screen's text, built from the rules
- * document in force (`UniverseRules`). Every number on it is a field of the document, read here and written
- * with the formatters below; none is a literal, so a universe with other rules (staging, local) renders its
- * own numbers with no code change. A duration a document states as the largest exact number ("nothing expires"
- * in the local rules) reads as "never".
+ * "How this universe works" (ARCHITECTURE 23, 15.5; frontend-ux 5.13): the rules screen's text, built from the
+ * rules document in force (`UniverseRules`). Every number on it is a field of the document, read here and
+ * written with the game's one number rule (`NumberFormat.number`); none is a literal, so a universe with other
+ * rules (staging, local) renders its own numbers with no code change. A duration a document states as the
+ * largest exact number ("nothing expires" in the local rules) reads as "never".
+ *
+ * What the screen must state is ARCHITECTURE 15.5's table, in the player's words: WHAT RENEWS WHAT (any visit
+ * of the owner renews every ship of the owner), THE PRESSURE RULE (above a share of the cap the ships of the
+ * players least likely to return are kept for a shorter time, down to two floors), DOCKING'S EFFECT (a docked
+ * ship is never removed alone; an assembly lives as long as its most recently active owner) and WHICH CLOCK
+ * (the wall clock). Those four are the `headlines`: four large read-outs first, the detail behind them in
+ * `sections`.
  */
-import type { UniverseRules } from '@/core/contracts/net';
+import type { PadClass, UniverseRules } from '@/core/contracts/net';
 import type { NumberFormat } from './format';
 
 export interface RuleLine {
-  /** The rules field the line states (dotted path into `UniverseRules`), for tests and the "changed" mark. */
+  /** The rules field the line states (dotted path into `UniverseRules`), for tests and the "changed" mark; '' for a line that states none. */
   field: string;
   text: string;
 }
 
+export type RuleSectionId = 'ships' | 'time' | 'collisions' | 'docking' | 'pads' | 'leaving' | 'shared';
+
 export interface RuleSection {
-  id: 'shared' | 'time' | 'ships' | 'collisions' | 'docking' | 'pads' | 'leaving' | 'fairPlay';
+  id: RuleSectionId;
   title: string;
+  /** One line under the title in the topic list. */
+  summary: string;
   lines: RuleLine[];
+}
+
+/** One of the four large read-outs: a label, the value with its unit, and one line of what it means. */
+export interface RuleHeadline {
+  id: 'kept' | 'pressure' | 'docked' | 'clock';
+  field: string;
+  label: string;
+  value: string;
+  caption: string;
 }
 
 export interface RulesView {
   /** "Rules default · version 3" and when it took effect. */
   heading: string;
   effective: string;
+  headlines: RuleHeadline[];
   sections: RuleSection[];
 }
+
+/** Pads a vehicle of each class may use across the launch complex (from the site files), for the launches-per-hour line. */
+export type PadsByClass = Record<PadClass, number>;
 
 const NBSP = ' ';
 
 /** True for a duration that a document states as "never" (local rules: the largest number a double carries exactly). */
 export const isNever = (seconds: number): boolean => !Number.isFinite(seconds) || seconds >= Number.MAX_SAFE_INTEGER;
 
-/** A number with at most two significant decimals and no trailing zeros, grouped by thousands ("1,500", "2.5", "0.04"). */
-const trim = (x: number): string => {
-  const d = Math.abs(x) >= 10 ? 0 : Math.abs(x) >= 1 ? 1 : 2;
-  const fixed = Math.abs(x).toFixed(d);
-  const [int, frac] = fixed.split('.');
-  const grouped = int!.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const body = frac !== undefined && Number(frac) !== 0 ? `${grouped}.${frac.replace(/0+$/, '')}` : grouped;
-  return `${x < 0 && Number(fixed) !== 0 ? '−' : ''}${body}`;
+/** The plain grouping used when no formatter is handed in (tests of the span words alone). */
+const plain = (x: number, decimals = 0): string => x.toFixed(decimals);
+type Num = (x: number, decimals?: number) => string;
+
+/** A number with as many decimals as it needs and at most two ("1 500", "2.5", "0.04"), by the number rule. */
+const tidy = (x: number, num: Num): string => {
+  const a = Math.abs(x);
+  const d = a >= 10 || Number.isInteger(x) ? 0 : a >= 1 ? 1 : 2;
+  const rounded = Number(x.toFixed(d));
+  return num(rounded, Number.isInteger(rounded) ? 0 : d);
 };
 
 /** A span of time in words: "45 s", "15 min", "2 h", "14 days", "250 years"; "never" for a document's never. */
-export function formatSpan(seconds: number): string {
+export function formatSpan(seconds: number, num: Num = plain): string {
   if (isNever(seconds)) return 'never';
   const a = Math.abs(seconds);
-  if (a < 120) return `${trim(seconds)}${NBSP}s`;
-  if (a < 2 * 3600) return `${trim(seconds / 60)}${NBSP}min`;
-  if (a < 2 * 86400) return `${trim(seconds / 3600)}${NBSP}h`;
-  if (a < 2 * 365.25 * 86400) return `${trim(seconds / 86400)}${NBSP}days`;
-  return `${trim(seconds / (365.25 * 86400))}${NBSP}years`;
+  if (a < 120) return `${tidy(seconds, num)}${NBSP}s`;
+  if (a < 2 * 3600) return `${tidy(seconds / 60, num)}${NBSP}min`;
+  if (a < 2 * 86400) return `${tidy(seconds / 3600, num)}${NBSP}h`;
+  if (a < 2 * 365.25 * 86400) return `${tidy(seconds / 86400, num)}${NBSP}days`;
+  return `${tidy(seconds / (365.25 * 86400), num)}${NBSP}years`;
 }
 
-/** A distance in words: "50 m", "1.5 km", "100 AU" above a light-hour. */
-export function formatReach(m: number): string {
+/** A distance in words: "50 m", "1.5 km", "100 AU" above a hundredth of an astronomical unit. */
+export function formatReach(m: number, num: Num = plain): string {
   const AU = 149_597_870_700;
-  if (m >= 0.01 * AU) return `${trim(m / AU)}${NBSP}AU`;
-  if (m >= 1000) return `${trim(m / 1000)}${NBSP}km`;
-  return `${trim(m)}${NBSP}m`;
+  if (m >= 0.01 * AU) return `${tidy(m / AU, num)}${NBSP}AU`;
+  if (m >= 1000) return `${tidy(m / 1000, num)}${NBSP}km`;
+  return `${tidy(m, num)}${NBSP}m`;
 }
-
-const metres = (m: number): string => `${trim(m)}${NBSP}m`;
-const speed = (mps: number): string => `${trim(mps)}${NBSP}m/s`;
 
 const line = (field: string, text: string): RuleLine => ({ field, text });
 
-export function rulesView(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'>, formatWallDate: (wallMs: number) => string): RulesView {
-  const formatNumber = (x: number): string => fmt.number(x);
-  const tonnes = (kg: number): string => `${fmt.number(kg / 1000)}${NBSP}t`;
+/** Launch slots per wall hour of `pads` pads at a mean cycle of `cycle` seconds (ARCHITECTURE 5.9); null without a cycle. */
+const perHour = (pads: number, cycle: number): number | null => (cycle > 0 && Number.isFinite(cycle) ? (pads * 3600) / cycle : null);
+
+export function rulesView(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'>, formatWallDate: (wallMs: number) => string, pads: PadsByClass | null = null): RulesView {
+  const num: Num = (x, d = 0) => fmt.number(x, d);
+  const n = (x: number): string => tidy(x, num);
+  const span = (s: number): string => formatSpan(s, num);
+  const reach = (m: number): string => formatReach(m, num);
+  const tonnes = (kg: number): string => `${n(kg / 1000)}${NBSP}t`;
+  const metres = (m: number): string => `${n(m)}${NBSP}m`;
+  const speed = (mps: number): string => `${n(mps)}${NBSP}m/s`;
+  const share = (x: number): string => `${n(x * 100)}${NBSP}%`;
   const t = rules.time;
   const e = rules.expiry;
   const p = rules.pads;
   const d = rules.disconnect;
   const c = rules.contact;
   const k = rules.docking;
-  const l = rules.limits;
-  const kept = (s: number): string => (isNever(s) ? 'kept for ever' : `kept ${formatSpan(s)}`);
+  const keptFor = isNever(e.craftRetention) ? 'for ever' : span(e.craftRetention);
+  const never = isNever(e.craftRetention);
+
+  const padLines: RuleLine[] = [
+    line('pads.reservationHold', `A pad you choose is held for you for ${span(p.reservationHold)}: the briefing and the flight down.`),
+    line('pads.maxStay', `On the pad you have ${span(p.maxStay)}, and ${span(p.stayExtension)} more while your engines run. Stay longer and the craft is rolled back to the hangar: nothing is lost, the pad goes to the next launch.`),
+    line('pads.disconnectGrace', `Lose the connection on the pad and the craft is rolled back after ${span(p.disconnectGrace)}.`),
+    line('pads.clearAltitude', `The pad is free again once you are above ${reach(p.clearAltitude)} and ${reach(p.clearDistance)} away, plus ${span(p.safingTime)} to make it safe.`),
+    line('pads.classLimits', `Pads come in three sizes. Light: up to ${tonnes(p.classLimits.light.maxLiftoffMass)} and ${metres(p.classLimits.light.maxDiameter)} across. Medium: ${tonnes(p.classLimits.medium.maxLiftoffMass)} and ${metres(p.classLimits.medium.maxDiameter)}. Heavy: ${tonnes(p.classLimits.heavy.maxLiftoffMass)} and ${metres(p.classLimits.heavy.maxDiameter)}. A pad takes its size and anything smaller.`),
+  ];
+  if (pads) {
+    const rate = (cls: PadClass): string => {
+      const r = perHour(pads[cls], p.meanCycle);
+      return r === null ? `${n(pads[cls])} pads` : `${n(Math.round(r))} launches an hour from ${n(pads[cls])} pads`;
+    };
+    padLines.push(line('pads.meanCycle', `One launch takes a pad about ${span(p.meanCycle)}. That gives a light craft ${rate('light')}, a medium craft ${rate('medium')} and a heavy craft ${rate('heavy')}.`));
+  } else padLines.push(line('pads.meanCycle', `One launch takes a pad about ${span(p.meanCycle)}.`));
+  padLines.push(
+    line('time.cohortOfferWait', `When every pad of your size is taken you wait in a visible queue: your place, an estimate, and a way out. From a wait of ${span(t.cohortOfferWait)} you may instead start ahead of everyone on a clock of your own group (groups of ${span(t.cohortBucket)}, up to ${span(t.cohortHorizon)} ahead).`),
+    line('pads.rangeSafetyAltitude', `Below ${reach(p.rangeSafetyAltitude)} a craft falling toward another pad is destroyed by the range.`),
+  );
+
   return {
-    heading: `Rules ${rules.id} · version ${rules.version}`,
-    effective: rules.effectiveWallMs > 0 ? `In force since ${formatWallDate(rules.effectiveWallMs)}` : 'In force since this universe began',
+    heading: `Rules ${rules.id} · version ${n(rules.version)}`,
+    effective: rules.effectiveWallMs > 0 ? `in force since ${formatWallDate(rules.effectiveWallMs)}` : 'in force since this universe began',
+    headlines: [
+      {
+        id: 'kept',
+        field: 'expiry.craftRetention',
+        label: 'Your ships are kept',
+        value: never ? 'For ever' : span(e.craftRetention),
+        caption: never ? 'Nothing here expires.' : 'after your last visit. Any visit renews every ship you own.',
+      },
+      {
+        id: 'pressure',
+        field: 'expiry.pressureFloor',
+        label: 'When the universe is crowded',
+        value: never ? 'No change' : `${span(e.pressureFloor)} at least`,
+        caption: never ? 'Ships are never removed for space.' : `Above ${share(e.pressureStart)} full, the ships of players who have been away longest go first.`,
+      },
+      {
+        id: 'docked',
+        field: 'expiry.unownedAssemblyRetention',
+        label: 'A docked ship',
+        value: 'Stays with its station',
+        caption: 'It is never removed alone. A station lives as long as its most recently active owner.',
+      },
+      {
+        id: 'clock',
+        field: 'expiry.outageExtensionThreshold',
+        label: 'The clock that counts',
+        value: 'Real time',
+        caption: `Wall-clock days, whatever your ship's own clock says. An outage over ${span(e.outageExtensionThreshold)} is added back.`,
+      },
+    ],
     sections: [
       {
-        id: 'shared',
-        title: 'One shared universe',
+        id: 'ships',
+        title: 'Your ships stay',
+        summary: never ? 'Kept for ever' : `Kept ${keptFor} after your last visit`,
         lines: [
-          line('', 'The server simulates everything: what you see is what everyone sees. No outcome is decided on your machine.'),
-          line('expiry.lobbyObjectCap', `A universe holds at most ${formatNumber(e.lobbyObjectCap)} stored objects.`),
+          line('expiry.craftRetention', never ? 'Your ships are kept for ever.' : `Every ship you own is kept for ${keptFor} after your last visit. Any visit renews all of them at once: you do not have to fly each one.`),
+          line('expiry.shipSlots', `You can own ${n(e.shipSlots)} ships. A ship you abandon while it is docked still counts until its station is gone. One launch more than that asks which ship to give up.`),
+          line('expiry.unownedAssemblyRetention', `A docked ship is never removed alone. A station is kept as long as any owner aboard is still inside their ${keptFor}; a ship whose owner has lapsed stays attached, unowned. When no owner is left the whole station is removed together after ${span(e.unownedAssemblyRetention)}.`),
+          line('expiry.unownedCraftRetention', `A ship you abandon (not docked) is removed ${span(e.unownedCraftRetention)} later. Nobody can claim it.`),
+          line(
+            'expiry.pressureStart',
+            never
+              ? 'Ships are never removed to make space.'
+              : `Crowding: above ${share(e.pressureStart)} of ${n(e.lobbyObjectCap)} stored objects, ships are kept for a shorter time, starting with players who visited only once and then by the oldest last visit. Never less than ${span(e.pressureFloorSingleSession)} for a one-visit player and ${span(e.pressureFloor)} for anyone else. My Ships always shows the date that applies. No launch is refused for space while such ships remain.`,
+          ),
+          line('expiry.outageExtensionThreshold', `These deadlines run in real time (the wall clock), not on a ship's own clock. An outage longer than ${span(e.outageExtensionThreshold)} extends every deadline by its length.`),
+          line('expiry.debrisRetention', `Debris (a piece with nothing to command it) is removed ${span(e.debrisRetention)} after it has drifted clear of every craft, and you may have ${n(e.debrisPerAccount)} pieces at most. A wreck on the ground is removed after ${span(e.wreckRetention)}.`),
+          line('expiry.lostDistance', `A craft more than ${reach(e.lostDistance)} from the centre of the system is lost.`),
+          line('expiry.accountRetention', isNever(e.accountRetention) ? 'A callsign with no ships is kept for ever.' : `A callsign with no ships is deleted ${span(e.accountRetention)} after its last visit.`),
         ],
       },
       {
         id: 'time',
-        title: 'Time',
+        title: 'Time and warp',
+        summary: `1x near others · warp alone or by agreement`,
         lines: [
-          line('time.physicsWarpMax', `Every clock runs at 1x near other craft. While anything on a clock is under power or in an atmosphere, warp is held to ${trim(t.physicsWarpMax)}x.`),
-          line('time.launchRangeRadius', `Within ${formatReach(t.launchRangeRadius)} of a launch site and below ${formatReach(t.launchRangeAltitude)} a clock runs at 1x.`),
-          line('time.readyCheckTime', `Warp on a shared clock is a proposal: everyone on it has ${formatSpan(t.readyCheckTime)} to agree.`),
-          line('time.encounterLeadTime', `A clock is back at 1x ${formatSpan(t.encounterLeadTime)} before a predicted encounter closer than ${metres(t.encounterMargin)}.`),
-          line('time.advanceLimitDefault', `You may take your craft at most ${formatSpan(t.advanceLimitDefault)} ahead of the live clock (${formatSpan(t.advanceLimitStation)} for a station module); no clock runs more than ${formatSpan(t.leadCap)} ahead.`),
-          line('time.cohortBucket', `When the pads are busy you may start on a cohort clock: buckets of ${formatSpan(t.cohortBucket)}, offered up to ${formatSpan(t.cohortHorizon)} ahead, from a wait of ${formatSpan(t.cohortOfferWait)}.`),
-        ],
-      },
-      {
-        id: 'ships',
-        title: 'Your ships stay',
-        lines: [
-          line('expiry.craftRetention', `A ship is ${kept(e.craftRetention)} after you last fly it. You may keep ${formatNumber(e.shipSlots)} ships.`),
-          line('expiry.unownedAssemblyRetention', `An assembly with no owner left is ${kept(e.unownedAssemblyRetention)}; an abandoned craft is ${kept(e.unownedCraftRetention)}.`),
-          line('expiry.debrisRetention', `Debris is ${kept(e.debrisRetention)} after it leaves every encounter (at most ${formatNumber(e.debrisPerAccount)} pieces per player); a wreck on the ground is ${kept(e.wreckRetention)}.`),
-          line('expiry.lostDistance', `A craft further than ${formatReach(e.lostDistance)} from the centre of the system is lost.`),
-          line('expiry.outageExtensionThreshold', `An outage longer than ${formatSpan(e.outageExtensionThreshold)} extends every deadline by its length.`),
-          line('expiry.accountRetention', `An account with no ships is ${isNever(e.accountRetention) ? 'kept for ever' : `deleted ${formatSpan(e.accountRetention)} after its last session`}.`),
+          line('time.physicsWarpMax', `Near other craft time runs at 1x. Under thrust or in an atmosphere warp is held to ${n(t.physicsWarpMax)}x.`),
+          line('time.launchRangeRadius', `Within ${reach(t.launchRangeRadius)} of a launch site and below ${reach(t.launchRangeAltitude)} there is no warp.`),
+          line('time.readyCheckTime', `Warp among several players is a proposal: everyone has ${span(t.readyCheckTime)} to agree.`),
+          line('time.encounterLeadTime', `Warp ends ${span(t.encounterLeadTime)} before you would pass within ${metres(t.encounterMargin)} of another craft.`),
+          line('time.advanceLimitDefault', `Alone you may run up to ${span(t.advanceLimitDefault)} ahead of everyone else (${span(t.advanceLimitStation)} for a station part), and never more than ${span(t.leadCap)}.`),
         ],
       },
       {
         id: 'collisions',
         title: 'Collisions are real',
+        summary: `Parts break above ${speed(c.defaultCrashTolerance)}`,
         lines: [
-          line('contact.defaultCrashTolerance', `Craft collide with each other. A part without a stated tolerance breaks in a contact faster than ${speed(c.defaultCrashTolerance)}.`),
+          line('contact.defaultCrashTolerance', `Craft hit each other. A part breaks in a contact faster than ${speed(c.defaultCrashTolerance)} unless it is built for more.`),
           line('contact.hypervelocitySpeed', `Above ${speed(c.hypervelocitySpeed)} of closing speed both craft are destroyed.`),
-          line('contact.fragmentLifetime', `A collision makes at most ${formatNumber(c.maxFragmentsPerCollision)} new pieces; fragments under ${trim(c.fragmentMassLimit)}${NBSP}kg last ${formatSpan(c.fragmentLifetime)}.`),
-          line('', 'Blocking a player hides their name and messages; their craft stays physical.'),
+          line('contact.fragmentLifetime', `A collision leaves at most ${n(c.maxFragmentsPerCollision)} pieces; those under ${n(c.fragmentMassLimit)}${NBSP}kg are gone after ${span(c.fragmentLifetime)}.`),
+          line('', 'Blocking a player hides their name and messages. Their craft stays solid.'),
         ],
       },
       {
         id: 'docking',
         title: 'Docking and shared control',
+        summary: `Up to ${n(k.maxCraftPerAssembly)} craft in one station`,
         lines: [
-          line('docking.hardDockDwell', `A soft capture becomes a hard dock after ${formatSpan(k.hardDockDwell)} within ${trim(k.hardDockOffset * 1000)}${NBSP}mm, ${trim(k.hardDockAngleDeg)}° and ${trim(k.hardDockSpeed * 1000)}${NBSP}mm/s.`),
-          line('docking.helmRequestTimeout', `The helm passes on acceptance, or after ${formatSpan(k.helmRequestTimeout)} without input from the pilot who holds it.`),
-          line('docking.maxCraftPerAssembly', `An assembly holds at most ${formatNumber(k.maxCraftPerAssembly)} craft and ${formatNumber(k.maxPartsPerAssembly)} parts.`),
-          line('docking.portCooldownTime', `After an undock both ports refuse each other for ${formatSpan(k.portCooldownTime)} or until ${metres(k.portCooldownDistance)} apart.`),
+          line('docking.hardDockDwell', `Ports latch when they are held together for ${span(k.hardDockDwell)}: within ${n(k.hardDockOffset * 1000)}${NBSP}mm, ${n(k.hardDockAngleDeg)}° and ${n(k.hardDockSpeed * 1000)}${NBSP}mm/s.`),
+          line('docking.helmRequestTimeout', `One pilot flies a docked station. Ask for the helm: it passes when the pilot agrees, or after ${span(k.helmRequestTimeout)} without input from them.`),
+          line('docking.maxCraftPerAssembly', `A station holds at most ${n(k.maxCraftPerAssembly)} craft and ${n(k.maxPartsPerAssembly)} parts.`),
+          line('docking.portCooldownTime', `After undocking, the two ports refuse each other for ${span(k.portCooldownTime)} or until they are ${metres(k.portCooldownDistance)} apart.`),
         ],
       },
       {
         id: 'pads',
-        title: 'Pads',
-        lines: [
-          line('pads.reservationHold', `A pad is held for you for ${formatSpan(p.reservationHold)} through the briefing and the flight down.`),
-          line('pads.maxStay', `You may stay on a pad for ${formatSpan(p.maxStay)} (${formatSpan(p.stayExtension)} more while engines run).`),
-          line('pads.disconnectGrace', `Lose the connection on the pad and the vehicle is rolled back after ${formatSpan(p.disconnectGrace)}.`),
-          line('pads.clearAltitude', `The pad is clear once you are above ${formatReach(p.clearAltitude)} and ${formatReach(p.clearDistance)} away; it is made safe in ${formatSpan(p.safingTime)}.`),
-          line('pads.classLimits', `Heavy pads take ${tonnes(p.classLimits.heavy.maxLiftoffMass)} and ${metres(p.classLimits.heavy.maxDiameter)}, medium ${tonnes(p.classLimits.medium.maxLiftoffMass)} and ${metres(p.classLimits.medium.maxDiameter)}, light ${tonnes(p.classLimits.light.maxLiftoffMass)} and ${metres(p.classLimits.light.maxDiameter)}. A pad hosts its class and anything smaller.`),
-          line('pads.rangeSafetyAltitude', `Below ${formatReach(p.rangeSafetyAltitude)} a vehicle heading into another pad's keep-out zone is destroyed by the range.`),
-          line('', 'When every pad of your class is taken you wait in a visible queue: your place and an estimate, and you may leave it.'),
-        ],
+        title: 'Pads and launches',
+        summary: `${span(p.maxStay)} on the pad · a visible queue when full`,
+        lines: padLines,
       },
       {
         id: 'leaving',
-        title: 'Leaving and losing the connection',
+        title: 'Leaving and lost connections',
+        summary: `Your flight is carried for ${span(d.reconnectGrace)}`,
         lines: [
-          line('disconnect.lossTimeout', `A connection is lost after ${formatSpan(d.lossTimeout)} without a message.`),
-          line('disconnect.soloLatchTime', `Flying alone, your controls stay as they were for ${formatSpan(d.soloLatchTime)}, then rotation stops and the throttle closes.`),
-          line('disconnect.sharedThrottleLatch', `Near another player's craft the throttle closes after ${formatSpan(d.sharedThrottleLatch)}.`),
-          line('disconnect.reconnectGrace', `The server carries your flight for ${formatSpan(d.reconnectGrace)}. After that, or when you leave, the throttle closes and the craft flies on unattended to rest; no stage fires and no parachute opens for you.`),
+          line('disconnect.lossTimeout', `A connection counts as lost after ${span(d.lossTimeout)} of silence.`),
+          line('disconnect.soloLatchTime', `Alone, your controls stay as they were for ${span(d.soloLatchTime)}; then the craft stops turning and the throttle closes.`),
+          line('disconnect.sharedThrottleLatch', `Near another player's craft the throttle closes after ${span(d.sharedThrottleLatch)}.`),
+          line('disconnect.reconnectGrace', `The server carries your flight for ${span(d.reconnectGrace)}. After that, or when you leave, the throttle closes and the craft flies on unattended until it is at rest. Nobody stages or opens a parachute for you.`),
         ],
       },
       {
-        id: 'fairPlay',
-        title: 'Fair play',
+        id: 'shared',
+        title: 'One shared universe',
+        summary: 'The server decides every outcome',
         lines: [
-          line('limits.commandsPerSecond', `No cheats exist: the server decides outcomes. Each connection may send ${formatNumber(l.commandsPerSecond)} commands and ${formatNumber(l.inputsPerSecond)} inputs a second.`),
-          line('limits.accountsPerAddressPerHour', `At most ${formatNumber(l.accountsPerAddressPerHour)} new accounts per address per hour.`),
+          line('', 'The server simulates everything. What you see is what everyone sees, and nothing is decided on your machine.'),
+          line('expiry.lobbyObjectCap', `A universe holds at most ${n(e.lobbyObjectCap)} stored objects.`),
+          line('limits.commandsPerSecond', `No cheats exist. A connection may send ${n(rules.limits.commandsPerSecond)} commands and ${n(rules.limits.inputsPerSecond)} control inputs a second.`),
+          line('limits.accountsPerAddressPerHour', `At most ${n(rules.limits.accountsPerAddressPerHour)} new callsigns per address per hour.`),
         ],
       },
     ],
   };
+}
+
+/**
+ * The retention rule as one sentence for a screen that states it in passing (My Ships, the briefing, the flight
+ * menu): what renews what, exactly as ARCHITECTURE 15.5 has it.
+ */
+export function retentionSentence(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'>): string {
+  if (isNever(rules.expiry.craftRetention)) return 'Your ships are kept.';
+  return `Your ships are kept for ${formatSpan(rules.expiry.craftRetention, (x, d = 0) => fmt.number(x, d))} after your last visit; any visit renews all of them.`;
 }
