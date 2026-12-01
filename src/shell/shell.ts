@@ -16,7 +16,8 @@
  * ONE OWNER OF A LAUNCH REQUEST. Each session has one `SpawnFlow` for the life of the shell. A pending request
  * follows the player through the menu as a visible chip (craft, site, place, estimated wait, Leave). Its seat
  * always leads to the pad: at once from the briefing that waited for it, and through the "Your pad is ready"
- * card anywhere else, for as long as the rules hold the craft on the pad (`pads.maxStay`). Another launch, or
+ * card anywhere else, for as long as the rules hold a seated craft nobody has flown to (`pads.reservationHold`,
+ * counted from the seat; then the directory rolls it back and the card says so). Another launch, or
  * Practice, while one waits is cancel-then-spawn after a confirmation that names the waiting request.
  *
  * MODAL CARDS (the recovery code, confirmations, the ready pad, the explanation of a flight the host ended)
@@ -49,6 +50,8 @@ const TEXT_FIELD_KEYS: ReadonlySet<string> = new Set(['Enter', 'NumpadEnter', 'E
 const SCRIM_FOLLOW_S = 0.6;
 /** Seconds a result line stays in the bottom bar. */
 const NOTE_S = 6;
+/** Seconds after the menu has said that a held pad lapsed during which the directory's roll-back notice for it is not shown again. */
+const LAPSE_ECHO_S = 30;
 /** Keys that are never "any key" on the title: the browser's and the system's own. */
 const NOT_ANY_KEY = /^(Tab|F\d{1,2}|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Meta(Left|Right)|OS(Left|Right)|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen|Pause|Audio.*|Media.*|Browser.*|Launch.*)$/;
 
@@ -169,6 +172,8 @@ export function createShell(deps: ShellDeps): Shell {
   let modal: OpenModal | null = null;
   /** The seat that waits for the player to go to it, and the seconds the rules still hold the craft on the pad. */
   let padReady: { request: SpawnRequest; vesselId: string; practice: boolean; left: number | null } | null = null;
+  /** Seconds for which the directory's own word about a pad that lapsed is not said a second time. */
+  let lapsedFor = 0;
   /** The explanation to show once the camera is back at the menu. */
   let pendingNotice: S.ModalSpec | null = null;
   let leaveErr: string | null = null;
@@ -310,36 +315,52 @@ export function createShell(deps: ShellDeps): Shell {
     send({ type: 'depart' });
     deps.intent({ kind: 'spawnAcknowledged', vesselId: p.vesselId });
   };
-  const releasePad = (said: string, explain: boolean): void => {
+  /** The player gives the ready pad up: the session leaves the seat (the directory then frees the pad at once). */
+  const releasePad = (said: string): void => {
     const p = padReady;
     if (!p) return;
     padReady = null;
+    lapsedFor = LAPSE_ECHO_S;
     const s = p.practice && deps.practice ? deps.practice : deps.lobby;
     (p.practice && practiceFlow ? practiceFlow : lobbyFlow).acknowledge();
-    // Leaving the seat is the session's to say: the craft on the pad is rolled back by the pad's own rule.
     s.universe.detach().then(
       (r) => {
         if (!r.ok) setNote(`The pad could not be released: ${r.reason ?? 'no reason given'}`);
       },
       (e: unknown) => setNote(`The pad could not be released: ${e instanceof Error ? e.message : String(e)}`),
     );
-    if (explain) openModal(notice('padLapsed', 'The pad was released', [said, 'Nothing is lost. Launch again when you are ready.']));
-    else setNote(said);
+    setNote(said);
+  };
+  /**
+   * The seat was not flown to inside its hold (the shell's own count of it ran out, or the directory said so
+   * first): the pad went to the next launch. Nothing is asked of the session here: the roll-back is the
+   * directory's act (lead decision of 2026-11-30); the shell only stops offering the pad and says why.
+   */
+  const lapsePad = (): void => {
+    const p = padReady;
+    if (!p) return;
+    padReady = null;
+    lapsedFor = LAPSE_ECHO_S;
+    (p.practice && practiceFlow ? practiceFlow : lobbyFlow).acknowledge();
+    if (modal?.spec.name === 'padReady') closeModal();
+    const hold = (p.practice && deps.practice ? deps.practice : deps.lobby).stores.rules.get().pads.reservationHold;
+    openModal(notice('padLapsed', 'The pad went to the next launch', [el('p', 'sh-body', requestLine(p.request)), `A pad that is ready is held for ${span(hold)}. Nobody came, so it was given on and your craft is back in the hangar.`, 'Nothing is lost. Launch again when you are ready.']));
   };
   const openPadReady = (request: SpawnRequest, vesselId: string, practice: boolean): void => {
     const rules = (practice && deps.practice ? deps.practice : deps.lobby).stores.rules.get();
-    const hold = rules.pads.maxStay;
+    // A seated craft the session has not flown to is held for the rules' reservation hold, counted from the seat.
+    const hold = rules.pads.reservationHold;
     padReady = { request, vesselId, practice, left: isNever(hold) ? null : hold };
     openModal(
       {
         name: 'padReady',
         title: 'Your pad is ready',
         body: [el('p', 'sh-body', requestLine(request)), 'Your craft stands on the pad.'],
-        // The hold is the rules' longest stay on a pad, counted from the seat; coarse on purpose (it runs on the pad's own clock).
-        live: () => (padReady && padReady.left !== null ? `It is held for you for about ${span(Math.max(10, Math.ceil(padReady.left / 10) * 10))} more. Then the craft goes back to the hangar.` : null),
+        // Coarse on purpose: the directory keeps the hold's clock, this is the menu's count of it.
+        live: () => (padReady && padReady.left !== null ? `It is held for you for about ${span(Math.max(10, Math.ceil(padReady.left / 10) * 10))} more. Then the pad goes to the next launch.` : null),
         primary: { text: 'Go to the pad', run: () => goToPad },
       },
-      { text: 'Give up the pad', run: () => releasePad('You gave up the pad. Your craft is back in the hangar.', false) },
+      { text: 'Give up the pad', run: () => releasePad('You gave up the pad. Your craft is back in the hangar.') },
     );
   };
 
@@ -583,7 +604,7 @@ export function createShell(deps: ShellDeps): Shell {
       case 'deploy':
         return st.step === 'vehicle' ? S.vehicleScreen(c, true) : st.step === 'pad' ? S.padScreen(c) : S.briefingScreen(c);
       case 'transit':
-        return S.transitScreen(c, resumeName);
+        return S.transitScreen(c, resumeName, transitRequest);
       case 'flightMenu':
         if (overlayPanel === 'controls') return M.controlsScreen(c);
         if (overlayPanel === 'rules') return M.universeScreen(c);
@@ -638,7 +659,9 @@ export function createShell(deps: ShellDeps): Shell {
   const whoName = el('b', 'sh-clip', '');
   const whoDot = el('i', 'sh-dot');
   const whoLink = el('span', '', '');
-  const whoOnline = el('span', '', el('span', 'sh-num', ''), ' online');
+  const whoCount = el('span', 'sh-num', '');
+  const whoCountWord = document.createTextNode('');
+  const whoOnline = el('span', '', whoCount, whoCountWord);
   who.append(whoName, el('span', '', whoDot, whoLink), whoOnline);
   const liveWho = (): void => {
     const callsign = deps.identity?.callsign() ?? null;
@@ -671,8 +694,11 @@ export function createShell(deps: ShellDeps): Shell {
                     : 'Offline';
     setText(whoLink, words);
     whoDot.className = `sh-dot ${practiceOn() ? 'sh-off' : up ? '' : link.state === 'reconnecting' || link.state === 'connecting' || link.state === 'queued' ? 'sh-stale' : 'sh-down'}`;
-    whoOnline.hidden = practiceOn() || !up;
-    if (up) setText(whoOnline.firstChild!, deps.format.number(deps.lobby.stores.presence.get().summary.online));
+    // Hidden AND emptied: a stale head count is not in the page at all while the link is down.
+    const count = !practiceOn() && up;
+    whoOnline.hidden = !count;
+    setText(whoCount, count ? deps.format.number(deps.lobby.stores.presence.get().summary.online) : '');
+    setText(whoCountWord, count ? ' online' : '');
   };
 
   const liveStatus = (): void => {
@@ -936,12 +962,26 @@ export function createShell(deps: ShellDeps): Shell {
   };
 
   const moveMarkers = (): void => {
-    if (!view?.markers || !deps.project) return;
+    if (!view?.markers || view.markers.length === 0 || !deps.project) return;
+    const s = stage.getBoundingClientRect();
+    const named: { y: number; x: number; label: HTMLElement }[] = [];
     for (const m of view.markers) {
       const p = deps.project(m.siteId, m.padId);
-      const s = stage.getBoundingClientRect();
       const t = p ? `translate(${Math.round(p.x - s.left)}px, ${Math.round(p.y - s.top)}px) translateY(-50%)` : 'translate(-200vw, 0)';
       if (m.el.style.transform !== t) m.el.style.transform = t;
+      const label = m.el.querySelector<HTMLElement>('span');
+      if (p && label) named.push({ x: p.x, y: p.y, label });
+    }
+    // Pads that stand close together: their names are stacked, one below the other, never over each other.
+    named.sort((a, b) => a.y - b.y || a.x - b.x);
+    const line = named[0] ? Math.max(18, named[0].label.offsetHeight + 3) : 0;
+    const placed: { x: number; y: number }[] = [];
+    for (const n of named) {
+      let y = n.y;
+      for (const p of placed) if (Math.abs(p.x - n.x) < 260 && y < p.y + line && y > p.y - line) y = p.y + line;
+      placed.push({ x: n.x, y });
+      const t = y === n.y ? '' : `translateY(${Math.round(y - n.y)}px)`;
+      if (n.label.style.transform !== t) n.label.style.transform = t;
     }
   };
 
@@ -1152,16 +1192,23 @@ export function createShell(deps: ShellDeps): Shell {
     }
     if (runAction(action)) e.preventDefault();
   };
-  const onPointerMove = (): void => {
-    pointerMoved = true;
+  const hover = (target: EventTarget | null): void => {
+    const t = (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-focus]');
+    if (!t || !root.contains(t) || t.dataset['focus'] === focusId) return;
+    if (modal && !modal.root.contains(t)) return;
+    setFocus(t.dataset['focus']!, false);
+  };
+  const onPointerMove = (e: PointerEvent): void => {
+    // The first move after the keys were used takes the focus to what is under the pointer (its `pointerover` came before the move).
+    if (!pointerMoved) {
+      pointerMoved = true;
+      hover(e.target);
+    }
   };
   const onPointerOver = (e: PointerEvent): void => {
     // The pointer moves the focus only when the POINTER moved: a list scrolling under a resting pointer does not.
     if (!pointerMoved) return;
-    const t = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-focus]');
-    if (!t || !root.contains(t) || t.dataset['focus'] === focusId) return;
-    if (modal && !modal.root.contains(t)) return;
-    setFocus(t.dataset['focus']!, false);
+    hover(e.target);
   };
   const onFocusIn = (e: FocusEvent): void => {
     const t = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-focus]');
@@ -1270,13 +1317,10 @@ export function createShell(deps: ShellDeps): Shell {
           stale = true;
         }
       }
+      if (lapsedFor > 0) lapsedFor -= realDt;
       if (padReady && padReady.left !== null) {
         padReady.left -= realDt;
-        if (padReady.left <= 0) {
-          const hold = (padReady.practice && deps.practice ? deps.practice : deps.lobby).stores.rules.get().pads.maxStay;
-          if (modal?.spec.name === 'padReady') closeModal();
-          releasePad(`You had ${span(hold)} to go to the pad. The craft is back in the hangar.`, true);
-        }
+        if (padReady.left <= 0) lapsePad();
       }
       textClock += realDt;
       if (textClock >= 1 / TEXT_HZ) {
@@ -1325,6 +1369,12 @@ export function createShell(deps: ShellDeps): Shell {
     },
     flightEnded(end) {
       const st = machine.state();
+      if (end.cause === 'rolledBack' && (st.main === 'title' || st.main === 'hub' || st.main === 'deploy')) {
+        // The directory's word about a pad nobody came to: the ready card's own end, said once.
+        if (padReady) lapsePad();
+        else if (lapsedFor <= 0) openModal(endWords(end));
+        return;
+      }
       const words = endWords(end);
       if (st.main === 'flight' || st.main === 'flightMenu') {
         // The camera rises back as after a leave; the card opens when it is at the menu (`left()`).

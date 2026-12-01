@@ -97,6 +97,8 @@ const SHELL_CSS = `
 }
 .sh-root[data-motion="reduced"] { --t-fast: 0ms; --t-base: 160ms; --t-exit: 120ms; --t-screen: 200ms; }
 .sh-root[hidden] { display: none; }
+/* The hidden attribute hides, whatever display a class gives the element. */
+.sh-root [hidden] { display: none !important; }
 .sh-root *, .sh-root *::before, .sh-root *::after { box-sizing: border-box; }
 :where(.sh-root button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; pointer-events: auto; outline: none; }
 .sh-root :focus { outline: none; }
@@ -146,7 +148,7 @@ const SHELL_CSS = `
 .sh-tab[aria-selected="true"]::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: max(2px, calc(0.3 * var(--u))); background: var(--accent); }
 .sh-root button.sh-tab.is-focus { color: var(--accent); }
 .sh-step { display: inline-flex; align-items: center; gap: 0.6em; }
-.sh-step i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; width: 1.5em; height: 1.5em; border: 1px solid var(--line-2); border-radius: 50%; font-size: 0.72em; }
+.sh-step i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; border: 1px solid var(--line-2); border-radius: 50%; font-size: max(12px, 0.75em); letter-spacing: 0; }
 .sh-step[aria-current="step"] i { border-color: var(--accent); background: var(--accent); color: #14100A; }
 .sh-step-sep { color: var(--ink-2); font-family: ${F.display}; }
 .sh-who { margin-left: auto; display: flex; gap: calc(2.2 * var(--u)); align-items: center; font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
@@ -260,6 +262,8 @@ const SHELL_CSS = `
 .sh-stagecell.is-focus { background: rgba(30, 28, 26, 0.95); }
 .sh-stagecell .sh-row-main { font-size: max(15px, calc(1.7 * var(--u))); }
 .sh-stagecell .sh-label { letter-spacing: 0.1em; }
+.sh-stagecell .sh-key { align-self: flex-start; margin-top: 0.3em; }
+.sh-marker span { transition: transform var(--t-fast) var(--ease); }
 .sh-reading { position: absolute; left: calc(3 * var(--u)); right: var(--pad-x); top: calc(2.4 * var(--u)); bottom: calc(2.4 * var(--u)); max-width: calc(96 * var(--u)); background: var(--plate); border: 1px solid var(--line); border-radius: 2px; display: flex; flex-direction: column; pointer-events: auto; padding-top: calc(2 * var(--u)); }
 /* A chip or a banner stands at the top right of the stage: the reading panel makes room for it, never under it. */
 .sh-stage:has(.sh-side > *) .sh-reading { right: calc(var(--pad-x) + max(300px, min(calc(56 * var(--u)), 44%)) + calc(1.6 * var(--u))); }

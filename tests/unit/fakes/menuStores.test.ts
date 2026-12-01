@@ -7,6 +7,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
 import { presentableVehicleIds } from '@/core/access/presentable';
 import { padOf, padsOf } from '@/core/defs/sites';
@@ -82,6 +83,39 @@ describe('the menu fixture', () => {
     slow.advance(61);
     expect(await again).toMatchObject({ ok: true });
     expect((await slow.universe.cancelSpawn()).ok).toBe(false);
+  });
+
+  it('a seat nobody flies to is held for the reservation hold of the rules, then rolled back and the session is told once', async () => {
+    const hold = (defs.rules?.['default'] ?? DEFAULT_UNIVERSE_RULES).pads.reservationHold;
+    const seatOf = async (f: ReturnType<typeof createMenuFixture>): Promise<string> => {
+      const p = f.universe.spawn(request);
+      f.advance(1);
+      const r = await p;
+      return r.ok ? r.vesselId : '';
+    };
+    const f = createMenuFixture(defs, { padLoad: 'free' });
+    const told: string[] = [];
+    f.onRolledBack((vesselId, name) => told.push(`${vesselId}:${name}`));
+    const vessel = await seatOf(f);
+    expect(f.heldSeat).toMatchObject({ vesselId: vessel, holdLeft: hold });
+    f.advance(hold - 1);
+    expect(told).toEqual([]);
+    f.advance(2);
+    expect(told).toEqual([`${vessel}:${request.name}`]);
+    expect(f.heldSeat).toBeNull();
+    f.advance(hold * 3);
+    expect(told).toHaveLength(1);
+    // A session that flew to its craft, and one that gave the seat up, are not rolled back.
+    for (const end of ['arrived', 'detach'] as const) {
+      const g = createMenuFixture(defs, { padLoad: 'free' });
+      let rolled = 0;
+      g.onRolledBack(() => rolled++);
+      await seatOf(g);
+      if (end === 'arrived') g.arrived();
+      else await g.universe.detach();
+      g.advance(hold * 2);
+      expect(rolled, end).toBe(0);
+    }
   });
 
   it('a spawn can fail outright: its promise rejects, and the next one is answered', async () => {

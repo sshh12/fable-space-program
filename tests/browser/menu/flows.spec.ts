@@ -93,7 +93,7 @@ test('blocker 2 and finding 11: Abandon asks first and states the rule; Rename h
   await waitModal(page, 'abandon');
   expect(await count()).toBe(n);
   await expect(page.locator('[data-testid="modal-abandon"]')).toContainText('unowned');
-  await expect(page.locator('[data-testid="modal-abandon"]')).toContainText(/removed 48\sh later/);
+  await expect(page.locator('[data-testid="modal-abandon"]')).toContainText(/removed 2\sdays later/);
   await expect(page.locator('[data-testid="modal-abandon"]')).toContainText('Nobody can take it back');
   await shot(page, 'modal-abandon-1280');
   // Under the card no menu key reaches the screen.
@@ -230,8 +230,8 @@ test('blocker 3: leaving the queue says so; Practice while a request waits asks 
   await expectNoErrors(page, pageLog);
 });
 
-test('blocker 3: a seat that is not taken lapses after the pad\'s hold with a plain message, and the seat is left', async ({ page, pageLog }) => {
-  await openLab(page, '&queue=full&rules=staging');
+test('blocker 3: a seat that is not taken is held for the reservation hold; then the pad goes to the next launch, and it is said once', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=full');
   await toBriefing(page);
   await press(page, 'Enter');
   await page.waitForFunction(() => window.__shell!.hooks().spawn === 'queued' && window.__shell!.hooks().state === 'deploy/briefing');
@@ -240,29 +240,58 @@ test('blocker 3: a seat that is not taken lapses after the pad\'s hold with a pl
   await press(page, 'Escape', 'hub/play');
   await page.evaluate(() => window.__shell!.fixture.advance(120));
   await waitModal(page, 'padReady');
-  // The hold of the rules runs out (the shell's clock is moved on past it): the card goes, the seat is left, and it is said plainly.
-  await page.evaluate(() => window.__shell!.shell.update(100_000));
+  const card = page.locator('[data-testid="modal-padReady"]');
+  // The hold is the rules' RESERVATION hold, counted from the seat (lead decision of 2026-11-30), not the longest stay.
+  const rules = await page.evaluate(() => ({ pads: { reservationHold: window.__shell!.fixture.stores.rules.get().pads.reservationHold, maxStay: window.__shell!.fixture.stores.rules.get().pads.maxStay } }));
+  expect(rules.pads.reservationHold).not.toBe(rules.pads.maxStay);
+  await expect(card).toContainText(/held for you for about [\d.,\s]+(s|min) more/);
+  // The hold ends at the directory: it rolls the craft back and tells the session. The card goes and says so, once.
+  await page.evaluate((hold) => window.__shell!.fixture.advance(hold + 1), rules.pads.reservationHold);
   await waitModal(page, 'padLapsed');
-  await expect(page.locator('[data-testid="modal-padLapsed"]')).toContainText('The pad was released');
-  await expect(page.locator('[data-testid="modal-padLapsed"]')).toContainText('Nothing is lost');
+  const lapsed = page.locator('[data-testid="modal-padLapsed"]');
+  await expect(lapsed).toContainText('The pad went to the next launch');
+  await expect(lapsed).toContainText('Nobody came');
+  await expect(lapsed).toContainText('Nothing is lost');
+  await expect(lapsed).toContainText('Launch Complex');
   await shot(page, 'modal-pad-lapsed-1280');
   expect((await hooks(page)).spawn).toBe('idle');
   await page.keyboard.press('Enter');
   await waitModal(page, null);
   expect((await hooks(page)).state).toBe('hub/play');
-  // Asked for again and seated again: Delete gives the pad up at once.
-  await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
-  await press(page, 'Enter', 'deploy/pad', 'pad-*');
-  await press(page, 'Enter', 'deploy/briefing');
-  await press(page, 'Enter');
-  await page.waitForFunction(() => window.__shell!.hooks().spawn === 'queued' && window.__shell!.hooks().state === 'deploy/briefing');
-  await press(page, 'Escape', 'deploy/pad');
-  await page.evaluate(() => window.__shell!.fixture.advance(120));
-  await waitModal(page, 'padReady');
+  const again = async (): Promise<void> => {
+    await page.locator('[data-focus="launch"]').hover();
+    await waitFocus(page, 'launch');
+    await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
+    await press(page, 'Enter', 'deploy/pad', 'pad-*');
+    await press(page, 'Enter', 'deploy/briefing');
+    await press(page, 'Enter');
+    await page.waitForFunction(() => window.__shell!.hooks().spawn === 'queued' && window.__shell!.hooks().state === 'deploy/briefing');
+    await press(page, 'Escape', 'deploy/pad');
+    await page.evaluate(() => window.__shell!.fixture.advance(120));
+    await waitModal(page, 'padReady');
+  };
+  // The menu's own count of the hold runs out before the directory's word arrives: the same card, and the word that follows is not said twice.
+  await again();
+  await page.evaluate((hold) => window.__shell!.shell.update(hold - 5), rules.pads.reservationHold);
+  expect((await hooks(page)).modal).toBe('padReady');
+  await page.evaluate(() => window.__shell!.shell.update(10));
+  await waitModal(page, 'padLapsed');
+  await page.keyboard.press('Enter');
+  await waitModal(page, null);
+  await page.evaluate((hold) => window.__shell!.fixture.advance(hold + 1), rules.pads.reservationHold);
+  await settle(page, 20);
+  expect((await hooks(page)).modal).toBeNull();
+  // Seated once more: Delete gives the pad up at once, and nothing is rolled back later.
+  await press(page, 'Escape', 'deploy/vehicle');
+  await press(page, 'Escape', 'hub/play');
+  await again();
   await page.keyboard.press('Delete');
   await waitModal(page, null);
   await expect(page.locator('.sh-status')).toContainText('You gave up the pad');
   expect((await hooks(page)).spawn).toBe('idle');
+  await page.evaluate((hold) => window.__shell!.fixture.advance(hold + 1), rules.pads.reservationHold);
+  await settle(page, 20);
+  expect((await hooks(page)).modal).toBeNull();
   await expectNoErrors(page, pageLog);
 });
 

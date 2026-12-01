@@ -8,7 +8,7 @@
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/menu --project=functional
  */
 import { expect, expectNoErrors, saveScreenshot, test } from '../harness';
-import { clipped, heroSettled, hooks, openLab, press, shot, smallText, waitMain, waitState } from './menuPage';
+import { clipped, heroSettled, hooks, openLab, press, shot, smallText, waitFocus, waitMain, waitState } from './menuPage';
 
 test.setTimeout(15 * 60_000);
 
@@ -139,8 +139,11 @@ test('Back from every screen, every hub tab, the credits, the rules and the cont
   await page.locator('[data-focus^="lobby-"]').first().click();
   await waitState(page, 'hub/play/lobby');
   await shot(page, 'hub-lobby-1280');
-  await press(page, 'Escape', 'hub/play');
+  // Back returns the focus to the row that opened the page (the focus memory of a screen).
+  await press(page, 'Escape', 'hub/play', 'lobby-*');
   // The deploy screens go back one at a time, and the browser's Back from the hub reaches the title.
+  await page.locator('[data-focus="launch"]').hover();
+  await waitFocus(page, 'launch');
   await press(page, 'Enter', 'deploy/vehicle');
   await press(page, 'Enter', 'deploy/pad');
   await press(page, 'Enter', 'deploy/briefing');

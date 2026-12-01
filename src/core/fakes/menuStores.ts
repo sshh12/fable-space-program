@@ -95,6 +95,17 @@ export interface MenuFixture {
   failNextCommand(reason: string): void;
   /** Turn the live stores on or off (`MenuStoresOptions.live`). */
   setLive(on: boolean): void;
+  /**
+   * THE HOLD OF A SEAT NOBODY FLEW TO (lead decision of 2026-11-30 on request shell-menu-6): a craft that was
+   * seated stands on its pad for `rules.pads.reservationHold` seconds of `advance`, counted from the seat. A
+   * session that has flown to it says so with `arrived()`; one that gives the seat up calls `detach`. When the
+   * hold ends with neither, the directory rolls the craft back (the pad goes to the next launch) and tells the
+   * session: every `onRolledBack` listener is called once with the vessel and the craft's name.
+   */
+  arrived(): void;
+  onRolledBack(listener: (vesselId: string, craftName: string) => void): () => void;
+  /** The seat that waits to be flown to, with the seconds of its hold that are left; null when none. */
+  readonly heldSeat: { vesselId: string; holdLeft: number } | null;
   /** The spawn requests received, in order (test hook). */
   readonly requests: readonly SpawnRequest[];
   readonly liveTick: number;
@@ -215,9 +226,14 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     stores.launchQueue.set(null);
     w?.resolve(result);
   };
+  /** The seated craft nobody has flown to yet, and the time its hold ends. */
+  let held: { vesselId: string; craftName: string; until: number } | null = null;
+  const rolledBack = new Set<(vesselId: string, craftName: string) => void>();
   const seat = (request: SpawnRequest): void => {
     seq++;
-    finish({ ok: true, vesselId: `menu-launch-${seq}`, clockId: request.slot.kind === 'clock' ? request.slot.clockId : null });
+    const vesselId = `menu-launch-${seq}`;
+    held = { vesselId, craftName: request.name, until: time + rules.pads.reservationHold };
+    finish({ ok: true, vesselId, clockId: request.slot.kind === 'clock' ? request.slot.clockId : null });
   };
   const publishQueue = (): void => {
     if (!waiting?.queued) return;
@@ -284,7 +300,11 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
       return Promise.resolve({ ok: true });
     },
     attach: (vesselId) => Promise.resolve({ ok: true, vesselId, clockId: null }),
-    detach: () => Promise.resolve({ ok: true }),
+    // Leaving the seat gives a held pad up at once: nothing is rolled back later.
+    detach: () => {
+      held = null;
+      return Promise.resolve({ ok: true });
+    },
     subscribe: () => undefined,
     rename: (craftId, name) =>
       command(() => {
@@ -318,6 +338,12 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     advance(seconds) {
       time += seconds;
       liveTick += Math.round(seconds * TICKS_PER_SECOND);
+      // A seat nobody flew to inside its hold: the craft is rolled back and the session is told (the hold runs in up-time, link or no link).
+      if (held && time >= held.until) {
+        const gone = held;
+        held = null;
+        for (const l of [...rolledBack]) l(gone.vesselId, gone.craftName);
+      }
       const linkState = stores.link.get().state;
       if (live && (linkState === 'online' || linkState === 'local')) {
         liveClock += seconds;
@@ -368,6 +394,16 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     },
     setLive(on) {
       live = on;
+    },
+    arrived() {
+      held = null;
+    },
+    onRolledBack(listener) {
+      rolledBack.add(listener);
+      return () => rolledBack.delete(listener);
+    },
+    get heldSeat() {
+      return held ? { vesselId: held.vesselId, holdLeft: Math.max(0, held.until - time) } : null;
     },
   };
 }

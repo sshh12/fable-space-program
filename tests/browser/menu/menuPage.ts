@@ -51,7 +51,7 @@ declare global {
         rejectNext(message: string): void;
         setAckDelay(seconds: number): void;
         requests: { site: string; pad: string }[];
-        stores: { launchQueue: { get(): unknown }; ships: { get(): { name: string }[] } };
+        stores: { launchQueue: { get(): unknown }; ships: { get(): { name: string }[] }; rules: { get(): { pads: { reservationHold: number; maxStay: number } } } };
       };
       practice: { requests: unknown[] };
       hero(): { subject: string; siteId: string | null; padId: string | null; exploded: boolean; free: { x0: number; y0: number; x1: number; y1: number }; gliding: boolean; explode: number; pieces: number; stackTop: { x: number; y: number } | null; stackBase: { x: number; y: number } | null };

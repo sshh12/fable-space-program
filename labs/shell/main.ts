@@ -55,8 +55,8 @@ const MENU_ALTITUDE = 800_000;
 const GLIDE_S = 1.8;
 const DEG = Math.PI / 180;
 /** The hold of the transit and the briefing's view of the pad: this high, this far out (below a fair-weather cloud base, the pad in view). */
-const HOLD_ALTITUDE = 800;
-const HOLD_RADIUS = 2600;
+const HOLD_ALTITUDE = 600;
+const HOLD_RADIUS = 1900;
 /** Bearing of the last approach, east and north (from the south-south-west). */
 const APPROACH = { e: -0.36, n: -0.93 };
 
@@ -492,6 +492,9 @@ async function boot(): Promise<void> {
     },
   });
 
+  // A seat nobody flew to inside its hold: the directory rolled the craft back and tells the session; the shell explains.
+  for (const f of [fixture, practice]) f.onRolledBack((_vesselId, craftName) => shell.flightEnded({ cause: 'rolledBack', craftName, reason: null }));
+
   // Features: the render packages of the integration lab (opaque geometry, sky, atmosphere, ocean), or the LabPlanet.
   const wanted: FeaturePackage[] = ['terrain', 'vehicle', 'ocean', 'sky', 'atmosphere'];
   if (query.get('planet') === '1') {
@@ -584,6 +587,8 @@ async function boot(): Promise<void> {
         flightCamera = true;
         flightView = { site: tr.site, sample };
         app.camera.settings.exposureHint = null;
+        // The session has flown to its craft: the seat's hold is over (the pad's longest stay runs from here).
+        (tr.practice ? practice : fixture).arrived();
         shell.handOver();
       }
     } else if (flightCamera) {

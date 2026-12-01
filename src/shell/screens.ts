@@ -954,10 +954,9 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
 
 // ---------------------------------------------------------------------------------------------- transit and flight menu
 
-export function transitScreen(ctx: ScreenCtx, resumeName: string | null): ScreenView {
+export function transitScreen(ctx: ScreenCtx, resumeName: string | null, request: SpawnRequest | null): ScreenView {
   const { deps } = ctx;
   // Where this flight goes: the REQUEST's site and pad (a resume: the ship's name), never the last pad looked at.
-  const request = ctx.spawn.pending() ?? (ctx.spawn.phase().kind === 'seated' ? (ctx.spawn.phase() as Extract<SpawnPhase, { kind: 'seated' }>).request : null);
   const site = request ? deps.defs.sites[request.site] : undefined;
   const pad = site?.pads.find((p) => p.id === request?.pad);
   const status = el('p', 'sh-body', '');
