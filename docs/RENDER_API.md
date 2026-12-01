@@ -2080,9 +2080,16 @@ coreOf(ctx).quality.onRebuild('mySetting', async (p) => { /* reallocate what p s
 `renderer.setQuality({ pixelCap, renderScaleMin, targetFps, levels })`:
 
 - `pixelCap` (megapixels) caps the internal resolution at `min(1, sqrt(pixelCap / display MP))` of the
-  display (`renderScaleCap`; recomputed on `resize`): presets 0.9, 1.6, 2.4, 3.7 MP, so a preset is the same
-  load at 1080p and at 4K. `renderScaleMin` is the governor's floor. A scale pinned by
-  `RendererOptions.quality` (the labs' and the app's `scale=`) wins over both.
+  display (`renderScaleCap`; recomputed on `resize`): presets 0.9, 1.6, 2.4 MP and NATIVE on top
+  (`NATIVE_PIXEL_CAP`, a cap no display reaches: the display's own pixels, as before profiles existed).
+- The governor's resolution floor (`resolutionLimits(profile, w, h, interior)`, fix round of 2026-11-30):
+  `renderScaleMin` is a FRACTION OF THE CAP's scale (0.6 in the table: the dynamic resolution moves between
+  0.6 of the cap and the cap on every display), never under `pixelFloor` megapixels (0.9; a cap at or under
+  it has no dynamic range), and in an INTERIOR view neither the cap nor the floor is under
+  `interiorPixelMin` megapixels (the instrument displays stay legible; the limits follow `camera.kind`
+  from one frame to the next). The two minima are optional members of `ResolutionProfile extends
+  QualityProfile` (request capability-settings-3 asks for them in the contract). A scale pinned by
+  `RendererOptions.quality` (the labs' and the app's `scale=`) wins over all of it.
 - The governor's budget is `0.66 x 1000 / targetFps` (`governorBudgetMs`: 11 ms at 60 fps, as before); a
   `budgetMs` in `RendererOptions.governor` wins.
 - A setting not listed in `levels` is at 'ultra'. `coreOf(ctx).quality.profile()` is the profile in force
@@ -2115,6 +2122,13 @@ textures: the core's texture manager loads every level). Their cost models are m
   (what `governor=off` does for a page, at run time).
 - `CoreRenderer.onGpuFrame(fn)`: every frame's GPU passes as they are read back (`GpuFrameRecord`: total,
   passes, the main thread's frame time); the calibration's frame log. `null` stops it.
+- `CoreRenderer.governorState()`: `{ on, qualityScale, renderScale, renderScaleMin, renderScaleMax, budgetMs,
+  gpuMs, atFloor }`. AT THE FLOOR (`atFloor`) is the quality scale and the render scale both at their
+  minimum AND the smoothed GPU frame over the budget: a profile without dynamic range that holds its frame
+  rate is not at the floor. The app counts the share of a session there (`FloorMeter` of src/bench).
+- A `setQuality` that has not finished (queued, fading out or in, rebuilding) is work in progress:
+  `isIdle()` is false and the busy list of a frame-exact capture names `core.quality`, so a capture started
+  without awaiting the change waits for it instead of landing inside the fade.
 
 ## 21. Presentable vehicles (wave 4.1; requests fleet-data-2, capability-settings-2, fleet-data-3)
 
