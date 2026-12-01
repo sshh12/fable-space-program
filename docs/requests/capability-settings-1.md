@@ -1,4 +1,4 @@
-Status: open
+Status: open (part 1 resolved 2026-11-30; part 2 open)
 From: capability-settings
 Owner path: vite.config.ts (the lead), src/core/contracts/render.ts (the lead)
 Blocking: no (the gate runs without the plugin; the deprecated field is kept consistent meanwhile)
@@ -30,3 +30,12 @@ left alone). `grep -rn "ctx.quality" src/render` finds no reader outside the cor
    renderer's defaults) or drop the member, and retire `QualitySettings`; `RendererOptions.quality` of the
    render core then keeps only the pinned scale it already is (`Partial<Pick<QualitySettings,
    'renderScaleMin' | 'renderScaleMax'>>`, to become a type of its own).
+
+## Resolution (part 1; 2026-11-30, capability-settings fix round, under the lead's grant for that round)
+`gatePlugin(repoRoot)` is registered in vite.config.ts (one line and its import; nothing else changed). The
+plugin is no longer the one this request described: in a build it compiles the gate for es2017 INTO
+index.html in place of the page's `<script type="module" src="/src/gate/boot.ts" data-fsp-gate>`, makes the
+program named by `<meta name="fsp-main">` an entry chunk that only the gate names, and emits
+`gate-csp.json` (docs/handoff/capability-settings.md, the gate). The development server serves the page as
+written. Part 2 (retiring `QualitySettings`, `Renderer.setQuality` required) stays open for the tighten
+step after 4.3, with request capability-settings-3.
