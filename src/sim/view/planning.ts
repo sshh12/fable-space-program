@@ -13,9 +13,10 @@ import type { ManeuverNode, NodeBurnInfo, Patch, SimEvent, StageInfo } from '@/c
 import type { VesselEnvironment } from '@/core/contracts/simInternal';
 import { G0 } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
+import type { BodySystem } from '../bodies/bodySystem';
 import type { BodyFrames } from '../island/frames';
 import { defaultNavballMode, navballModeAfter } from '../nav/navball';
-import { chainClosestApproaches, ownChain, targetApproachMarkers, type ChainApproach } from '../orbit/chainApproach';
+import { chainClosestApproaches, chainOf, ownChain, targetApproachMarkers, type ChainApproach, type ChainEval } from '../orbit/chainApproach';
 import { nodeBurnInfo, nodeDeltaVInertial, type BurnEngine } from '../orbit/maneuver';
 import { predictPatchesWithOrbits, stateOnPatches, THREE_PERIOD_ENCOUNTER_SEARCH, type PatchWithOrbit } from '../orbit/patches';
 import type { WarpEvent } from '../orbit/warp';
@@ -28,6 +29,10 @@ export const PATCH_REFRESH_STEPS = 12;
 export const NODE_LOCK_LEAD = 60;
 export const NODE_THROTTLE_WINDOW = 300;
 export const NODE_COMPLETE_DV = 0.1;
+/** The closest approaches to a vessel target that are shown, and what the search for them is asked: its samples per period of the faster conic, and the most samples it may take. */
+export const APPROACHES_SHOWN = 3;
+export const APPROACH_SAMPLES_PER_PERIOD = 64;
+export const APPROACH_MAX_SAMPLES = 200_000;
 
 export interface BurnState {
   nodeId: string;
@@ -157,7 +162,8 @@ export class Planning {
   ensurePatches(s: PlanSubject): boolean {
     if (!this.patchesDirty) return false;
     this.patchesDirty = false;
-    if (!s.present || s.vessel.hold !== null) {
+    // (A state that is not finite has no trajectory: nothing is predicted from it.)
+    if (!s.present || s.vessel.hold !== null || !v3.isFinite(s.com.r) || !v3.isFinite(s.com.v)) {
       this.patchItems = { current: [], planned: [] };
       this.patches = { current: [], planned: [] };
       return false;
@@ -191,11 +197,12 @@ export class Planning {
     const t = craft ? this.resolveTarget(craft.vesselId) : null;
     if (!craft || !t) return;
     this.targetRevision = t.revision;
+    if (!v3.isFinite(t.r) || !v3.isFinite(t.v)) return;
     const system = this.frames.system;
     // Both chains are searched over THREE revolutions (ARCHITECTURE 8.4): the target's forecast is predicted as far, and
     // a chain that ends on a closed conic with no event in three revolutions is followed round it that long.
     const forecast = predictPatchesWithOrbits(system, { bodyId: t.bodyId, r: t.r, v: t.v }, s.ut, [], { terrainHeight: this.frames.coarseHeight, encounterRevolutions: THREE_PERIOD_ENCOUNTER_SEARCH });
-    this.approaches = chainClosestApproaches(system, threeRevolutions(ownChain(p.current, p.planned)), threeRevolutions(forecast.current), { count: 3 });
+    this.approaches = distinctApproaches(system, threeRevolutions(ownChain(p.current, p.planned)), threeRevolutions(forecast.current));
     const shown = this.patches.planned.length > 0 ? this.patches.planned : this.patches.current;
     for (const m of targetApproachMarkers(this.approaches, craft.vesselId)) {
       const on = (x: Patch): boolean => x.bodyId === m.bodyId && m.ut >= x.tStart && m.ut <= x.tEnd;
@@ -442,4 +449,53 @@ function threeRevolutions(chain: readonly (Patch | PatchWithOrbit)[]): (Patch | 
   if (!last || !('orbit' in last) || last.patch.endReason !== 'closed' || last.orbit.period === null) return out;
   out[out.length - 1] = { patch: { ...last.patch, tEnd: last.patch.tStart + THREE_PERIOD_ENCOUNTER_SEARCH * last.orbit.period }, orbit: last.orbit };
   return out;
+}
+
+/** The step at which the search samples the separation at `t`: on the piece of the common span that both conics of that instant cover. */
+function searchStep(a: ChainEval, b: ChainEval, t0: number, t1: number, t: number): number {
+  const ia = a.indexAt(t);
+  const ib = b.indexAt(t);
+  if (ia < 0 || ib < 0) return 0;
+  const pa = a.items[ia]!;
+  const pb = b.items[ib]!;
+  const span = Math.min(t1, pa.patch.tEnd, pb.patch.tEnd) - Math.max(t0, pa.patch.tStart, pb.patch.tStart);
+  if (!(span > 0)) return 0;
+  const shortest = Math.min(pa.orbit.period ?? Infinity, pb.orbit.period ?? Infinity);
+  return span / Math.max(2, Number.isFinite(shortest) ? Math.ceil((APPROACH_SAMPLES_PER_PERIOD * span) / shortest) : APPROACH_SAMPLES_PER_PERIOD);
+}
+
+/**
+ * The next closest approaches of two chains, EACH ONCE, in time order. The search (src/sim/orbit/chainApproach.ts)
+ * samples the separation and refines every sampled minimum; one that it finds from two neighbouring brackets
+ * (the sample minimum and the turn of the range rate) it knows for one only when the two refinements agree to
+ * its tolerance of milliseconds, and a FLAT minimum has no instant that sharp: at tens of thousands of km the
+ * separation changes by less than a rounding over a second, the two land a second apart, the approach is listed
+ * twice and the next one is cut off the list. Here: two entries closer in time than ONE SAMPLING STEP of the
+ * search are one minimum (minima the sampling tells apart lie at least a step apart), the nearer of the two
+ * is kept, and twice the number shown is asked for so that a duplicate never costs an approach.
+ * The horizon is bounded so that the search takes at most `APPROACH_MAX_SAMPLES` whatever the two periods
+ * are (it never binds on three revolutions about one body); a chain without a finite span is not searched.
+ */
+function distinctApproaches(system: BodySystem, own: readonly (Patch | PatchWithOrbit)[], target: readonly (Patch | PatchWithOrbit)[]): ChainApproach[] {
+  const a = chainOf(own);
+  const b = chainOf(target);
+  const t0 = Math.max(a.tStart, b.tStart);
+  const end = Math.min(a.tEnd, b.tEnd);
+  if (!Number.isFinite(t0) || !Number.isFinite(end) || !(end > t0)) return [];
+  let shortest = Infinity;
+  for (const it of a.items) if (it.orbit.period !== null) shortest = Math.min(shortest, it.orbit.period);
+  for (const it of b.items) if (it.orbit.period !== null) shortest = Math.min(shortest, it.orbit.period);
+  if (!(shortest > 0)) return [];
+  const horizon = Math.min(end - t0, (APPROACH_MAX_SAMPLES / APPROACH_SAMPLES_PER_PERIOD) * shortest);
+  const found = chainClosestApproaches(system, own, target, { count: 2 * APPROACHES_SHOWN, samplesPerPeriod: APPROACH_SAMPLES_PER_PERIOD, maxSamples: APPROACH_MAX_SAMPLES, horizon });
+  const out: ChainApproach[] = [];
+  for (const c of found) {
+    const last = out[out.length - 1];
+    if (last && c.ut - last.ut < searchStep(a, b, t0, t0 + horizon, c.ut)) {
+      if (c.distance < last.distance) out[out.length - 1] = c;
+      continue;
+    }
+    out.push(c);
+  }
+  return out.slice(0, APPROACHES_SHOWN);
 }

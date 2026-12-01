@@ -3,13 +3,13 @@
  * `SessionDebug`). A command on the vessel is an input of the pilot's seat, applied by the island at the
  * clock's tick; planning commands are the view's; the warp level is the host's ladder.
  */
-import { SAS_MODES, SAS_TARGET_MODES, type CommandResult, type NavballMode, type NodeEdit, type PlayerCommands, type SasMode } from '@/core/contracts/controls';
+import { SAS_MODES, SAS_TARGET_MODES, type CommandResult, type ControlInputs, type NavballMode, type NodeEdit, type PlayerCommands, type SasMode } from '@/core/contracts/controls';
 import { MAX_PHYSICS_WARP_INDEX, WARP_LEVELS } from '@/core/contracts/defs';
 import type { TargetRef } from '@/core/contracts/net';
 import type { SessionDebug } from '@/core/contracts/session';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { nearestTick, utOfTick } from '../clock';
-import { computeRailsEvent, orbitOf, type AddOptions, type IslandCommand } from '../island';
+import { computeRailsEvent, orbitOf, type AddOptions, type IslandCommand, type IslandMember } from '../island';
 import { propagate } from '../orbit/kepler';
 import { dockFace, findPartByKey, rideBody, type Vessel } from '../vessel';
 import { PILOT_ACCOUNT } from './api';
@@ -141,13 +141,38 @@ export function makeCommands(w: World): PlayerCommands {
   };
 }
 
+/** A member as it left the island: its vessel with its state about the body, and what the island kept of it. */
+interface Left {
+  vessel: Vessel;
+  bornTick: number;
+  revision: number;
+  orbit: IslandMember['orbit'];
+  railsEvent: IslandMember['railsEvent'];
+}
+
 export function makeDebug(w: World): SessionDebug {
   /**
-   * Replace the island by one at `tick` about `bodyId` with the given members (the teleport and the time jump:
-   * nothing in a flight does this). The pilot's seat goes with the active vessel.
+   * Empty the island (the teleport and the time jump build a new one). EVERY MEMBER LEAVES THROUGH THE ISLAND'S
+   * OWN `remove`, which hands the vessel out with its state about the body: in the star's sphere a member's own
+   * `r`, `v` are offsets from the island's reference orbit, and a vessel carried over as it stood would be put
+   * down metres from the star's centre. The anchor goes last (no reference orbit is made for the ones that stay
+   * a moment longer). The pilot's seat is read first: it goes with the active vessel.
    */
-  const reseat = (tick: number, bodyId: string, members: { vessel: Vessel; options: AddOptions }[]): void => {
-    const seat = w.island.seatOf(PILOT_ACCOUNT);
+  const leave = (): { members: Left[]; seat: { controls: ControlInputs; sasHold: Vec3 | null } | null } => {
+    const held = w.island.seatOf(PILOT_ACCOUNT);
+    const seat = held ? { controls: held.controls, sasHold: held.sasHold } : null;
+    const anchor = w.island.anchorId;
+    const members: Left[] = w.island.members.map((m) => ({ vessel: m.vessel, bornTick: m.bornTick, revision: m.revision, orbit: m.orbit, railsEvent: m.railsEvent }));
+    for (const m of members) if (m.vessel.id !== anchor) w.island.remove(m.vessel.id, 'removed');
+    if (anchor !== null) w.island.remove(anchor, 'removed');
+    return { members, seat };
+  };
+  const again = (m: Left): { vessel: Vessel; options: AddOptions } => ({ vessel: m.vessel, options: { bornTick: m.bornTick, revision: m.revision, conic: m.orbit ? { orbit: m.orbit, event: m.railsEvent } : undefined } });
+  /**
+   * A new island at `tick` about `bodyId` with the given members, their states about that body (the teleport and
+   * the time jump: nothing in a flight does this). The pilot's seat goes with the active vessel.
+   */
+  const reseat = (tick: number, bodyId: string, members: { vessel: Vessel; options: AddOptions }[], seat: { controls: ControlInputs; sasHold: Vec3 | null } | null): void => {
     w.island = w.newIsland(tick, bodyId);
     for (const m of members) w.island.add(m.vessel, m.options);
     if (!w.view.present || !w.island.member(w.active.id)) return;
@@ -159,13 +184,15 @@ export function makeDebug(w: World): SessionDebug {
   return {
     setVesselState: (vesselId: string, bodyId: string, r: Vec3, v: Vec3): void => {
       const vessel = w.roster.find((x) => x.id === vesselId && w.view.entry(x) !== null);
-      if (!vessel || !w.defs.bodies[bodyId]) throw new Error('debug.setVesselState: unknown vessel or body');
+      if (!vessel || !w.defs.bodies[bodyId] || !v3.isFinite(r) || !v3.isFinite(v)) throw new Error('debug.setVesselState: unknown vessel or body, or a state that is not finite');
+      const outside = w.island.member(vessel.id) ? null : w.far.take(vessel.id, w.tick);
+      if (!w.island.member(vessel.id) && !outside) throw new Error('debug.setVesselState: unknown vessel or body, or a state that is not finite');
       w.cheatCounter++;
       // Everything else stays where it is; the vessel is put down at the given state, free unless it is clamped or fixed.
       const here = w.island.bodyId;
-      const others = w.island.members.filter((m) => m.vessel !== vessel).map((m) => ({ vessel: m.vessel, options: { bornTick: m.bornTick, revision: m.revision, conic: m.orbit ? { orbit: m.orbit, event: m.railsEvent } : undefined } }));
-      const was = w.island.member(vessel.id) ?? w.far.take(vessel.id, w.tick);
-      if (!was) throw new Error('debug.setVesselState: unknown vessel or body');
+      const left = leave();
+      const was = left.members.find((m) => m.vessel === vessel) ?? outside!;
+      const others = left.members.filter((m) => m.vessel !== vessel);
       vessel.r = v3.clone(r);
       vessel.v = v3.clone(v);
       if (vessel.hold !== 'clamps' && vessel.hold !== 'ground') {
@@ -175,11 +202,10 @@ export function makeDebug(w: World): SessionDebug {
       vessel.anchor = null;
       const moved = { vessel, options: { bornTick: was.bornTick, revision: was.revision + 1 } };
       if (vessel === w.active || bodyId === here) {
-        const stay = bodyId === here ? others : [];
-        if (bodyId !== here) for (const m of w.island.members) if (m.vessel !== vessel) w.far.add(m.vessel, here, w.tick, { bornTick: m.bornTick, revision: m.revision, orbit: m.orbit, railsEvent: m.railsEvent, order: w.orderOf(m.vessel) });
-        reseat(w.tick, bodyId, [...stay, moved]);
+        if (bodyId !== here) for (const m of others) w.far.add(m.vessel, here, w.tick, { bornTick: m.bornTick, revision: m.revision, orbit: m.orbit, railsEvent: m.railsEvent, order: w.orderOf(m.vessel) });
+        reseat(w.tick, bodyId, [...(bodyId === here ? others.map(again) : []), moved], left.seat);
       } else {
-        reseat(w.tick, here, others);
+        reseat(w.tick, here, others.map(again), left.seat);
         w.far.add(vessel, bodyId, w.tick, { bornTick: was.bornTick, revision: was.revision + 1, orbit: null, railsEvent: null, order: w.orderOf(vessel) });
       }
       w.plan.patchesDirty = true;
@@ -205,14 +231,16 @@ export function makeDebug(w: World): SessionDebug {
       const from = w.ut;
       const shiftTicks = tick - w.tick;
       const bodyId = w.island.bodyId;
-      // Every conic is re-made at the new instant from where the vessel is on it now; ages and plans move with the clock.
-      const members = w.island.members.map((m) => {
+      // Every member leaves with its state about the body and every conic is re-made at the new instant from where
+      // the vessel is on it now; ages and plans move with the clock.
+      const left = leave();
+      const members = left.members.map((m) => {
         const orbit = m.orbit ? orbitOf(w.frames, bodyId, propagate(m.orbit, from), to) : null;
         return { vessel: m.vessel, options: { bornTick: m.bornTick + shiftTicks, revision: m.revision, conic: orbit ? { orbit, event: m.railsEvent ? computeRailsEvent(w.frames, bodyId, orbit, to) : null } : undefined } };
       });
       w.far.shiftClock(shiftTicks, from, to);
       for (const n of w.plan.nodes) n.ut += to - from;
-      reseat(tick, bodyId, members);
+      reseat(tick, bodyId, members, left.seat);
       for (const m of w.island.members) if (m.vessel.hold !== null) rideBody(m.vessel, w.island.environmentOf(m.vessel.id)!, 0);
       for (const o of w.far.objects) w.far.sync(o, tick);
       w.plan.patchesDirty = true;
