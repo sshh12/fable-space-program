@@ -857,3 +857,363 @@ export function bestWindow(w: WindowSearch): WindowArc | null {
   }
   return best;
 }
+
+// --------------------------------------------------------------------------- the arrival for a moon
+
+/**
+ * Radius of a spheroid (equatorial and polar radius) under a direction whose planetocentric latitude has the sine
+ * `sinLat`, m. The floor of a capture at an oblate planet is measured from this, not from the mean sphere.
+ */
+export function spheroidRadius(equatorial: number, polar: number, sinLat: number): number {
+  const s2 = Math.min(1, sinLat * sinLat);
+  return (equatorial * polar) / Math.sqrt(polar * polar * (1 - s2) + equatorial * equatorial * s2);
+}
+
+/** Where a body is about its parent at any time (parent axes), as the pilot extrapolates it. */
+export interface BodyTrack {
+  at(t: number): { r: Vec3; v: Vec3 };
+  /** Its mean period, s. */
+  period: number;
+  /** True when built from the definition's elements with their rates (the body's own ephemeris), false on the osculating conic. */
+  secular: boolean;
+}
+
+/** The Kepler elements of an orbit definition as bodyTrack reads them (angles in degrees, rates per Julian century). */
+export interface TrackElements {
+  a: number;
+  e: number;
+  iDeg: number;
+  lanDeg: number;
+  argPeDeg: number;
+  meanAnomalyDeg: number;
+  epochUt: number;
+  rates?: { a?: number; e?: number; iDeg?: number; lanDeg?: number; argPeDeg?: number };
+  meanMotionDegPerDay?: number;
+}
+
+/** Seconds in a Julian century, the unit of the secular rates of an orbit definition. */
+const CENTURY = 36525 * 86400;
+const RAD = Math.PI / 180;
+
+/**
+ * The track of a body about its parent from its orbit DEFINITION (Kepler elements with secular rates and a fitted
+ * mean motion: what the simulation's ephemeris evaluates) and one observation of it (its position `r0` and velocity
+ * `v0` about the parent at `nowUt`, from the snapshot). The elements give the position in the plane frame of the
+ * definition at any time; the observation fixes that frame's orientation in the parent's axes (the position now and
+ * the orbit normal now, in both frames). The osculating conic of the snapshot is no substitute over a long lead:
+ * its period is that of the instantaneous velocity, not the fitted mean motion (Dione: about 250 km in half a day,
+ * tens of degrees over a capture orbit of months). The velocity is the central difference of the position over two
+ * seconds. Without Kepler elements (`orbit` null): the osculating conic `osculating`, or the one of the observation.
+ */
+export function bodyTrack(orbit: TrackElements | null, muSum: number, osculating: ConicElements | null, r0: Vec3, v0: Vec3, nowUt: number): BodyTrack {
+  if (!orbit) {
+    const c = osculating && osculating.period !== null && osculating.e < 1 ? osculating : conicFromState(muSum, r0, v0, nowUt);
+    const period = c.period;
+    if (period === null) return { at: () => ({ r: r0, v: v0 }), period: Infinity, secular: false };
+    return { at: (t) => stateOnConic(c, t), period, secular: false };
+  }
+  const rt = orbit.rates ?? {};
+  const nFixed = orbit.meanMotionDegPerDay !== undefined ? (orbit.meanMotionDegPerDay * RAD) / 86400 : null;
+  // position in the plane frame of the definition, and the unit normal of the orbit plane there
+  const inPlaneFrame = (t: number): { r: Vec3; n: Vec3 } => {
+    const cy = (t - orbit.epochUt) / CENTURY;
+    const a = orbit.a + (rt.a ?? 0) * cy;
+    const e = orbit.e + (rt.e ?? 0) * cy;
+    const inc = (orbit.iDeg + (rt.iDeg ?? 0) * cy) * RAD;
+    const node = (orbit.lanDeg + (rt.lanDeg ?? 0) * cy) * RAD;
+    const argPe = (orbit.argPeDeg + (rt.argPeDeg ?? 0) * cy) * RAD;
+    const n = nFixed ?? Math.sqrt(muSum / (a * a * a));
+    const M = wrap2pi(orbit.meanAnomalyDeg * RAD + n * (t - orbit.epochUt));
+    let E = e < 0.8 ? M : Math.PI;
+    for (let i = 0; i < 50; i++) {
+      const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+      E -= d;
+      if (Math.abs(d) < 1e-14) break;
+    }
+    const x = a * (Math.cos(E) - e);
+    const y = a * Math.sqrt(1 - e * e) * Math.sin(E);
+    const cO = Math.cos(node);
+    const sO = Math.sin(node);
+    const cw = Math.cos(argPe);
+    const sw = Math.sin(argPe);
+    const ci = Math.cos(inc);
+    const si = Math.sin(inc);
+    const P: Vec3 = { x: cO * cw - sO * sw * ci, y: sO * cw + cO * sw * ci, z: sw * si };
+    const Q: Vec3 = { x: -cO * sw - sO * cw * ci, y: -sO * sw + cO * cw * ci, z: cw * si };
+    return { r: v3.add(v3.scale(P, x), v3.scale(Q, y)), n: { x: si * sO, y: -si * cO, z: ci } };
+  };
+  const now = inPlaneFrame(nowUt);
+  const a1 = v3.normalize(now.r);
+  const a3 = now.n;
+  const a2 = v3.cross(a3, a1);
+  const b1 = v3.normalize(r0);
+  const b3 = v3.normalize(v3.cross(r0, v0));
+  const b2 = v3.cross(b3, b1);
+  const pos = (t: number): Vec3 => {
+    const p = inPlaneFrame(t).r;
+    return v3.add(v3.scale(b1, v3.dot(p, a1)), v3.add(v3.scale(b2, v3.dot(p, a2)), v3.scale(b3, v3.dot(p, a3))));
+  };
+  const period = TWO_PI / (nFixed ?? Math.sqrt(muSum / (orbit.a * orbit.a * orbit.a)));
+  return { at: (t) => ({ r: pos(t), v: v3.scale(v3.sub(pos(t + 1), pos(t - 1)), 0.5) }), period, secular: true };
+}
+
+/**
+ * Closest approach between a conic (a patch about a planet) and a body on its track over [t0, t1]: the least
+ * distance over `samples` points, refined by golden-section search between its neighbours (to half a second); the
+ * craft's and the body's states there.
+ */
+export function closestOnTrack(c: ConicElements, t0: number, t1: number, track: BodyTrack, samples = 256): { ut: number; distance: number; craft: { r: Vec3; v: Vec3 }; body: { r: Vec3; v: Vec3 } } {
+  const dist = (t: number): number => v3.len(v3.sub(positionOnConic(c, t), track.at(t).r));
+  let bi = 0;
+  let bd = Infinity;
+  for (let i = 0; i <= samples; i++) {
+    const d = dist(t0 + ((t1 - t0) * i) / samples);
+    if (d < bd) {
+      bd = d;
+      bi = i;
+    }
+  }
+  let a = t0 + ((t1 - t0) * Math.max(0, bi - 1)) / samples;
+  let b = t0 + ((t1 - t0) * Math.min(samples, bi + 1)) / samples;
+  const g = (Math.sqrt(5) - 1) / 2;
+  let x1 = b - g * (b - a);
+  let x2 = a + g * (b - a);
+  let f1 = dist(x1);
+  let f2 = dist(x2);
+  for (let i = 0; i < 80 && b - a > 0.5; i++) {
+    if (f1 < f2) {
+      b = x2;
+      x2 = x1;
+      f2 = f1;
+      x1 = b - g * (b - a);
+      f1 = dist(x1);
+    } else {
+      a = x1;
+      x1 = x2;
+      f1 = f2;
+      x2 = a + g * (b - a);
+      f2 = dist(x2);
+    }
+  }
+  const ut = Math.min(f1, f2) < bd ? (f1 < f2 ? x1 : x2) : t0 + ((t1 - t0) * bi) / samples;
+  return { ut, distance: Math.min(f1, f2, bd), craft: stateOnAnyConic(c, ut), body: track.at(ut) };
+}
+
+/** The approach hyperbola an arrival aims for, as a point of its B-plane. */
+export interface ArrivalAim {
+  /** From the planet's centre to where the incoming asymptote pierces the plane normal to it, m. */
+  B: Vec3;
+  /** Unit vectors to the periapsis and along the angular momentum of the hyperbola. */
+  P: Vec3;
+  h: Vec3;
+  /** Its inclination to the moon's plane, and the angle of the incoming asymptote out of that plane (toward its normal positive), rad. */
+  inclination: number;
+  declination: number;
+}
+
+/**
+ * The B-plane aim of an arrival for a moon: of all hyperbolas about mu that come in along `sIn` (the unit direction
+ * of motion far out) at the excess speed `vinf` with the periapsis radius `rp`, the one whose PERIAPSIS LIES IN THE
+ * MOON'S PLANE (unit normal `W`) and which rounds the planet THE WAY THE MOON GOES. The capture orbit then has its
+ * apse line in the moon's plane: its far apoapsis is a node, where the plane is turned into the moon's for the
+ * least, and nothing has to be reversed. The asymptote is seldom in the moon's plane (its declination: Saturn's
+ * equator is tilted 26.7 deg to its orbit), so the capture orbit is inclined: sin i = sin(declination) / sin(turn),
+ * with turn = acos(1 / e) the angle from the periapsis to the outgoing asymptote. Null when no periapsis at this
+ * radius can lie in the plane (e cos(declination) < 1: the periapsis must be higher, or the asymptote flatter).
+ */
+export function arrivalAim(mu: number, sIn: Vec3, vinf: number, W: Vec3, rp: number): ArrivalAim | null {
+  if (!(mu > 0) || !(vinf > 0) || !(rp > 0)) return null;
+  const e = 1 + (rp * vinf * vinf) / mu;
+  const sinDec = Math.max(-1, Math.min(1, v3.dot(sIn, W)));
+  const cosDec = Math.sqrt(1 - sinDec * sinDec);
+  if (!(cosDec > 1e-9)) return null;
+  const cosPhi = 1 / (e * cosDec);
+  if (!(cosPhi <= 1)) return null;
+  // in the moon's plane: u along the asymptote's projection, w a quarter turn on the way the moon goes
+  const u = v3.normalize(v3.reject(sIn, W));
+  const w = v3.cross(W, u);
+  // of the two periapsis points on the cone about the asymptote, the one a prograde pass rounds: behind u
+  const P = v3.add(v3.scale(u, cosPhi), v3.scale(w, -Math.sqrt(1 - cosPhi * cosPhi)));
+  const h = v3.normalize(v3.cross(v3.scale(sIn, -1), P));
+  const b = rp * Math.sqrt(1 + (2 * mu) / (rp * vinf * vinf));
+  return { B: v3.scale(v3.cross(sIn, h), b), P, h, inclination: Math.acos(Math.max(-1, Math.min(1, v3.dot(h, W)))), declination: Math.asin(sinDec) };
+}
+
+/** The incoming asymptote (unit direction of motion far out), the excess speed and the B vector of a hyperbola; null when the conic is not one. */
+export function approachOf(c: ConicElements): { sIn: Vec3; vinf: number; B: Vec3 } | null {
+  if (!(c.e > 1) || !(c.a < 0)) return null;
+  const cosInf = -1 / c.e;
+  const from = v3.add(v3.scale(c.P, cosInf), v3.scale(c.Q, -Math.sqrt(1 - cosInf * cosInf)));
+  const sIn = v3.scale(from, -1);
+  return { sIn, vinf: Math.sqrt(-c.mu / c.a), B: v3.scale(v3.cross(sIn, c.W), -c.a * Math.sqrt(c.e * c.e - 1)) };
+}
+
+/** What an arrival for a moon is planned from. Lengths m, speeds m/s. */
+export interface MoonArrivalInput {
+  /** The planet's mu; the approach: unit direction of motion far out and excess speed. */
+  mu: number;
+  sIn: Vec3;
+  vinf: number;
+  /** The moon: unit normal of its orbit, the radius of its orbit, its mu, and the orbit wanted about it (periapsis and apoapsis radius). */
+  W: Vec3;
+  moonOrbitRadius: number;
+  moonMu: number;
+  moonPeriapsis: number;
+  moonApoapsis: number;
+  /** The far apoapsis of the capture orbit about the planet, and the lowest periapsis a capture may have. */
+  apoapsis: number;
+  periapsisFloor: number;
+  /** The planet's rings (radii in its equatorial plane) and the unit normal of that plane; the share of a ring's radii kept clear on either side. */
+  rings: readonly { innerRadius: number; outerRadius: number }[];
+  ringNormal: Vec3 | null;
+  ringClearance: number;
+}
+
+/** The capture sequence: a capture at a deep periapsis, the turn into the moon's plane with the periapsis raised onto the moon's orbit at the far node, the moon met on the tangent pass. */
+export interface CaptureSequence {
+  /** Periapsis radius of the approach and the capture orbit, and their inclination to the moon's plane. */
+  periapsis: number;
+  inclination: number;
+  /** The capture burn at the periapsis, the burn at the far node, the speed relative to the moon on the tangent pass, the burn at the moon. */
+  captureDeltaV: number;
+  nodeDeltaV: number;
+  relativeSpeed: number;
+  moonDeltaV: number;
+  cost: number;
+  /** From the capture to the tangent pass, s. */
+  duration: number;
+  aim: ArrivalAim;
+}
+
+/** The flyby: the approach hyperbola itself passes the moon, tangent to its orbit with its periapsis there, and the capture is at the moon. */
+export interface FlybySequence {
+  inclination: number;
+  relativeSpeed: number;
+  cost: number;
+}
+
+export interface MoonArrivalPlan {
+  flyby: FlybySequence | null;
+  capture: CaptureSequence | null;
+  /** The cheaper of the two (null: neither exists for this approach). */
+  choice: 'flyby' | 'capture' | null;
+}
+
+/** The burn at a moon's periapsis `rp` from the speed `vrel` relative to it far out into the orbit of apoapsis `ra` about it. */
+export const moonCaptureDeltaV = (muMoon: number, vrel: number, rp: number, ra: number): number => Math.sqrt(vrel * vrel + (2 * muMoon) / rp) - Math.sqrt(muMoon * (2 / rp - 2 / (rp + ra)));
+
+/**
+ * The capture sequence at the periapsis radius `rp` (null when no hyperbola at that radius has its periapsis in the
+ * moon's plane, or a crossing of the ring plane by the approach or the capture orbit lies within a ring): the
+ * capture into the ellipse (rp, apoapsis); at its apoapsis, a node of the moon's plane, the turn through the
+ * inclination into the ellipse (moon's orbit radius, apoapsis) in one burn; the tangent pass at the moon's orbit.
+ */
+export function captureSequence(a: MoonArrivalInput, rp: number): CaptureSequence | null {
+  const aim = arrivalAim(a.mu, a.sIn, a.vinf, a.W, rp);
+  if (!aim || !(a.apoapsis > rp) || !(a.apoapsis > a.moonOrbitRadius)) return null;
+  if (a.ringNormal && a.rings.length > 0) {
+    // the ring plane is crossed where the position has no part along its normal: two true anomalies half a turn apart
+    const Q = v3.cross(aim.h, aim.P);
+    const nu = Math.atan2(-v3.dot(aim.P, a.ringNormal), v3.dot(Q, a.ringNormal));
+    const eEll = (a.apoapsis - rp) / (a.apoapsis + rp);
+    const eHyp = 1 + (rp * a.vinf * a.vinf) / a.mu;
+    const crossings: number[] = [];
+    for (const x of [nu, nu + Math.PI]) {
+      crossings.push((rp * (1 + eEll)) / (1 + eEll * Math.cos(x)));
+      // the approach comes in on the side before the periapsis, inside its asymptote
+      const xin = Math.atan2(Math.sin(x), Math.cos(x));
+      if (xin <= 0 && 1 + eHyp * Math.cos(xin) > 0) crossings.push((rp * (1 + eHyp)) / (1 + eHyp * Math.cos(xin)));
+    }
+    for (const ring of a.rings) for (const r of crossings) if (r > ring.innerRadius * (1 - a.ringClearance) && r < ring.outerRadius * (1 + a.ringClearance)) return null;
+  }
+  const vM = Math.sqrt(a.mu / a.moonOrbitRadius);
+  const vp1 = Math.sqrt(a.mu * (2 / rp - 2 / (rp + a.apoapsis)));
+  const captureDeltaV = Math.sqrt(a.vinf * a.vinf + (2 * a.mu) / rp) - vp1;
+  const va1 = (vp1 * rp) / a.apoapsis;
+  const va2 = Math.sqrt(a.mu * (2 / a.apoapsis - 2 / (a.apoapsis + a.moonOrbitRadius)));
+  const nodeDeltaV = Math.sqrt(Math.max(0, va1 * va1 + va2 * va2 - 2 * va1 * va2 * Math.cos(aim.inclination)));
+  const relativeSpeed = Math.abs((va2 * a.apoapsis) / a.moonOrbitRadius - vM);
+  const moonDeltaV = moonCaptureDeltaV(a.moonMu, relativeSpeed, a.moonPeriapsis, a.moonApoapsis);
+  const half = (x: number, y: number): number => Math.PI * Math.sqrt(((x + y) / 2) ** 3 / a.mu);
+  return { periapsis: rp, inclination: aim.inclination, captureDeltaV, nodeDeltaV, relativeSpeed, moonDeltaV, cost: captureDeltaV + nodeDeltaV + moonDeltaV, duration: half(rp, a.apoapsis) + half(a.moonOrbitRadius, a.apoapsis), aim };
+}
+
+/** Periapsis radii tried between the floor and the moon's orbit (geometric steps). */
+export const ARRIVAL_PERIAPSIS_STEPS = 240;
+
+/**
+ * The arrival at a planet for one of its moons, decided by cost between the two ways there are:
+ *   - the FLYBY: the approach hyperbola has its periapsis on the moon's orbit, in the moon's plane, the moon there;
+ *     the one burn is the capture at the moon, from the speed relative to it (the hyperbola crosses the moon's
+ *     plane at the inclination its asymptote's declination forces: sin i = sin(dec) / sin(turn));
+ *   - the CAPTURE SEQUENCE (captureSequence) at the periapsis radius that makes its sum least, of the radii from
+ *     `periapsisFloor` to the moon's orbit that clear the rings: deep, where the capture burn gains most from the
+ *     planet's well, but not so deep that the inclination it forces costs more at the far node than the depth saves.
+ * Each cost is the sum of its burns as impulses. `choice` is the cheaper; null when neither exists.
+ */
+export function planMoonArrival(a: MoonArrivalInput): MoonArrivalPlan {
+  const vM = Math.sqrt(a.mu / a.moonOrbitRadius);
+  let flyby: FlybySequence | null = null;
+  const direct = arrivalAim(a.mu, a.sIn, a.vinf, a.W, a.moonOrbitRadius);
+  if (direct) {
+    const vc = Math.sqrt(a.vinf * a.vinf + (2 * a.mu) / a.moonOrbitRadius);
+    const relativeSpeed = Math.sqrt(Math.max(0, vc * vc + vM * vM - 2 * vc * vM * Math.cos(direct.inclination)));
+    flyby = { inclination: direct.inclination, relativeSpeed, cost: moonCaptureDeltaV(a.moonMu, relativeSpeed, a.moonPeriapsis, a.moonApoapsis) };
+  }
+  let capture: CaptureSequence | null = null;
+  const top = Math.max(a.periapsisFloor, a.moonOrbitRadius);
+  for (let i = 0; i <= ARRIVAL_PERIAPSIS_STEPS; i++) {
+    const seq = captureSequence(a, a.periapsisFloor * (top / a.periapsisFloor) ** (i / ARRIVAL_PERIAPSIS_STEPS));
+    if (seq && (!capture || seq.cost < capture.cost)) capture = seq;
+  }
+  const choice = capture && (!flyby || capture.cost < flyby.cost) ? 'capture' : flyby ? 'flyby' : null;
+  return { flyby, capture, choice };
+}
+
+/**
+ * THE PHASING BY THE CAPTURE ORBIT'S PERIOD. A craft captured at the periapsis `rp` (time `tPeriapsis`, direction
+ * `P` from the planet) into an ellipse of apoapsis ra, which at that apoapsis raises its periapsis to `tangent`
+ * without turning its apse line, is back at the direction `P` half a period of each ellipse later. The apoapsis
+ * nearest below `apoapsis` for which the body on `track` then stands in the direction `P` (seen along the plane
+ * normal `W`): the meeting costs no phasing burn, only the choice of the energy the capture burn is cut at. The
+ * search goes down by a little over one period of the body (what always holds a solution), at most `maxSpan` of
+ * the apoapsis. `miss` is the body's arc from the tangent point at the meeting as solved, m. Null when the span
+ * holds no solution (a body whose period is too long a share of the capture orbit's).
+ */
+export function phasedApoapsis(mu: number, rp: number, apoapsis: number, tangent: number, tPeriapsis: number, P: Vec3, W: Vec3, track: BodyTrack, maxSpan = 0.25): { apoapsis: number; meetUt: number; miss: number } | null {
+  const half = (x: number, y: number): number => Math.PI * Math.sqrt(((x + y) / 2) ** 3 / mu);
+  const meetAt = (ra: number): number => tPeriapsis + half(rp, ra) + half(tangent, ra);
+  // the body's angle ahead of the tangent direction at the meeting, in (-pi, pi]
+  const ahead = (ra: number): number => {
+    const m = track.at(meetAt(ra)).r;
+    return Math.atan2(v3.dot(v3.cross(P, m), W), v3.dot(P, m));
+  };
+  // a higher apoapsis is a later meeting: the body is further on; one of its periods is a step of about
+  // (2/3) (period / duration) of the apoapsis, so the scan steps a fortieth of that
+  const duration = meetAt(apoapsis) - tPeriapsis;
+  const perPeriod = (2 / 3) * (track.period / duration);
+  const step = (perPeriod * apoapsis) / 40;
+  if (!(step > 0) || !Number.isFinite(step)) return null;
+  const span = Math.min(maxSpan, 1.15 * perPeriod);
+  let hi = apoapsis;
+  let fHi = ahead(hi);
+  for (let k = 1; apoapsis - k * step > apoapsis * (1 - span) && apoapsis - k * step > Math.max(rp, tangent); k++) {
+    const lo = apoapsis - k * step;
+    const fLo = ahead(lo);
+    // a crossing of zero from behind to ahead as the apoapsis rises (not the jump at half a turn)
+    if (fLo <= 0 && fHi > 0 && fHi - fLo < Math.PI) {
+      let a = lo;
+      let b = hi;
+      for (let i = 0; i < 60; i++) {
+        const m = 0.5 * (a + b);
+        if (ahead(m) <= 0) a = m;
+        else b = m;
+      }
+      const ra = 0.5 * (a + b);
+      return { apoapsis: ra, meetUt: meetAt(ra), miss: ahead(ra) * v3.len(track.at(meetAt(ra)).r) };
+    }
+    hi = lo;
+    fHi = fLo;
+  }
+  return null;
+}
