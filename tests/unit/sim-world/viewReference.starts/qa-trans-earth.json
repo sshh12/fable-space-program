@@ -1,0 +1,43 @@
+{
+  "id": "qa-trans-earth",
+  "name": "QA: trans-Earth coast (ascent stage and capsule)",
+  "vehicle": "meridian-lunar",
+  "site": "ka-lae",
+  "pad": "lc-1",
+  "startUt": 938729717.2333333,
+  "start": {
+    "kind": "state",
+    "bodyId": "earth",
+    "r": [
+      44080527.0213022,
+      -309842023.50382084,
+      -101169428.41605526
+    ],
+    "v": [
+      -26.83087246187734,
+      816.4476336841799,
+      469.7519226826566
+    ],
+    "attitude": "prograde"
+  },
+  "stagesAlreadyFired": 7,
+  "resources": {
+    "capsule": {
+      "RCSProp": 150,
+      "Ablator": 150
+    },
+    "ascent-stage": {
+      "LOX": 870.042,
+      "CH4": 241.678,
+      "RCSProp": 204.167
+    }
+  },
+  "target": "moon",
+  "suggestedLanding": {
+    "bodyId": "moon",
+    "latDeg": 0.661471,
+    "lonDeg": 23.435999,
+    "name": "Mare Tranquillitatis"
+  },
+  "milestones": []
+}

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { DefLibrary } from '@/core/contracts/defs';
+import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import { loadLibrary } from './helpers';
 import { driveAll, firstDifference, VIEW_BLOCKS, type ViewBlock, type ViewReference, type ViewSample } from './viewReference';
 
@@ -67,11 +67,32 @@ function expected(): ViewSample[] {
   return out;
 }
 
+/**
+ * The four QA starts that follow the lunar descent, AS THEY WERE WHEN THE RECORDING WAS MADE (frozen copies
+ * in viewReference.starts/). The library's files are captures of the mission's flight and were captured
+ * again on 2026-11-30, when the attended flight moved from the lunar descent on (the stable-surface
+ * read-out, request island-core-5): 88 of the 200 recorded states (samples 112 to 199) start from them.
+ * This test compares what the CODE makes of a given start with what the wave-3 World made of it, so it
+ * goes on driving the starts of the recording; "the QA scenarios on disk are the captures of this flight"
+ * (tests/mission) is the test that holds the library's files to the flight. The recording is untouched.
+ */
+const RECORDED_STARTS = ['qa-lunar-surface', 'qa-trans-earth', 'qa-entry', 'qa-drogues'] as const;
+
+function withRecordedStarts(defs: DefLibrary): DefLibrary {
+  const scenarios: Record<string, ScenarioDef> = { ...defs.scenarios };
+  for (const id of RECORDED_STARTS) {
+    const frozen = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'viewReference.starts', `${id}.json`), 'utf8')) as ScenarioDef;
+    if (frozen.id !== id) throw new Error(`viewReference.starts/${id}.json is not the scenario "${id}"`);
+    scenarios[id] = frozen;
+  }
+  return { ...defs, scenarios };
+}
+
 describe('snapshot reference of the wave-3 World', () => {
   let defs: DefLibrary;
   let got: ViewSample[];
   beforeAll(async () => {
-    defs = await loadLibrary();
+    defs = withRecordedStarts(await loadLibrary());
     got = await driveAll(defs);
   }, 240_000);
 
