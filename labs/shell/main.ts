@@ -264,7 +264,7 @@ async function boot(): Promise<void> {
     const yaw = turntable.yaw + (reduced ? 0 : ((performance.now() - t0) / 1000) * 3 * DEG);
     const tall = explodedHeight(explode);
     const share = freeShare(h.free);
-    const fill = 0.8 * Math.max(0.2, share.h);
+    const fill = 0.88 * Math.max(0.2, share.h);
     const dist = (tall / (2 * Math.tan(fovY() / 2) * fill)) * turntable.zoom;
     const pitch = 0.07;
     const target = v3.add(vessel.rRoot, v3.scale(up, stackLow + tall / 2));

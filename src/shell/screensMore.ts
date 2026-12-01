@@ -53,8 +53,7 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
   const resume = (s: ShipRecord): void => {
     if (resumeBlock(s, offered.has(s.vehicleId), ctx.linkUp()) !== null) return;
     ctx.sel.shipId = s.vesselId;
-    deps.intent({ kind: 'resume', vesselId: s.vesselId });
-    ctx.send({ type: 'resume' });
+    ctx.resume(s.vesselId, s.name);
   };
   const rename = (): boolean => {
     const s = selected();
@@ -394,7 +393,5 @@ export function settingsScreen(ctx: ScreenCtx, openControls: () => void): Screen
     for (const v of volumes) setText(v.parts.value, `${Math.round(v.get() * 100)} %`);
   };
   live();
-  return { main, chrome: 'frame', bar: ctx.state.main === 'hub' ? 'tabs' : 'none', prompts: () => [{ action: 'menu:activate', text: 'Change' }, { action: 'menu:back', text: 'Back' }], focus: 'set-capture', hero: () => ({ subject: ctx.state.main === 'hub' ? 'earth' : 'flight' }), live, key: () => `${ctx.scale}|${ctx.reduced}` };
+  return { main, chrome: 'frame', bar: ctx.state.main === 'hub' ? 'tabs' : 'none', prompts: () => [{ action: 'menu:activate', text: 'Change' }, { action: 'menu:back', text: 'Back' }], focus: 'set-capture', hero: () => ({ subject: ctx.state.main === 'hub' ? 'earth' : 'flight' }), live };
 }
-
-export { focusable };

@@ -261,6 +261,8 @@ const SHELL_CSS = `
 .sh-stagecell .sh-row-main { font-size: max(15px, calc(1.7 * var(--u))); }
 .sh-stagecell .sh-label { letter-spacing: 0.1em; }
 .sh-reading { position: absolute; left: calc(3 * var(--u)); right: var(--pad-x); top: calc(2.4 * var(--u)); bottom: calc(2.4 * var(--u)); max-width: calc(96 * var(--u)); background: var(--plate); border: 1px solid var(--line); border-radius: 2px; display: flex; flex-direction: column; pointer-events: auto; padding-top: calc(2 * var(--u)); }
+/* A chip or a banner stands at the top right of the stage: the reading panel makes room for it, never under it. */
+.sh-stage:has(.sh-side > *) .sh-reading { right: calc(var(--pad-x) + max(300px, min(calc(56 * var(--u)), 44%)) + calc(1.6 * var(--u))); }
 .sh-reading h2 { font-family: ${F.display}; font-weight: 700; font-size: var(--f-card); text-transform: uppercase; letter-spacing: 0.02em; margin: 0; padding: 0 var(--pad-x) calc(1.2 * var(--u)); }
 .sh-reading h3 { font-family: ${F.label}; font-weight: 600; font-size: var(--f-label); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); margin: calc(0.6 * var(--u)) 0 0; }
 .sh-reading p { margin: 0; font-size: var(--f-body); line-height: 1.45; max-width: 68ch; }

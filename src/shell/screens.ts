@@ -81,6 +81,9 @@ export interface Selection {
   topic: string | null;
 }
 
+/** What a card's primary action answers: an error to show, nothing, or the step to take after the card has closed. */
+export type ModalAnswer = string | null | void | (() => void);
+
 /** A card that holds the menu until it is answered (confirmations, the ready pad, explanations). */
 export interface ModalSpec {
   name: string;
@@ -90,8 +93,11 @@ export interface ModalSpec {
   body: (Node | string)[];
   /** A text field (rename): its label, value and length limit. */
   field?: { label: string; value: string; maxLength: number };
-  /** Enter. May answer with an error to show (the card stays) or null (the card closes). */
-  primary: { text: string; run(value: string): void | Promise<string | null> };
+  /**
+   * Enter. May answer with an error to show (the card stays), with nothing (the card closes), or with what to
+   * do once the card HAS closed (it holds the menu while it is open: a step that changes the screen comes after).
+   */
+  primary: { text: string; run(value: string): ModalAnswer | Promise<ModalAnswer> };
   /** Esc. Absent = the card can only be confirmed. */
   secondary?: { text: string; run?(): void };
   /** Text that changes while the card is open (the hold of a ready pad). */
@@ -118,6 +124,8 @@ export interface ScreenCtx {
   startLive(): void;
   /** Into Practice (after the confirmation, when a live request waits). */
   startPractice(): void;
+  /** Resume one of the account's ships: the flight to wherever it is (its name is the player's string, shown on the way). */
+  resume(vesselId: string, name: string): void;
   /** True when the lobby's link carries the live flow (launch, resume, rename, abandon). */
   linkUp(): boolean;
   modal(spec: ModalSpec): void;
@@ -514,9 +522,12 @@ export function vehicleScreen(ctx: ScreenCtx, inDeploy: boolean): ScreenView {
   const goOn = (v: VehicleDef): void => {
     ctx.sel.vehicleId = v.id;
     if (inDeploy) ctx.send({ type: 'step', step: 'pad' });
-    else if (ctx.practice || ctx.linkUp()) ctx.startLive();
+    else if (liveOpen) ctx.startLive();
     else ctx.startPractice();
   };
+  // From the Hangar the craft in view is launched live, or in Practice while the universe is closed (the button says which).
+  const liveOpen = liveClosedReason(ctx) === null;
+  const canGo = inDeploy || liveOpen || ctx.deps.practice !== null;
   const list = el('div', 'sh-list');
   const rows = new Map<string, HTMLElement>();
   for (const v of vehicles) {
@@ -550,7 +561,7 @@ export function vehicleScreen(ctx: ScreenCtx, inDeploy: boolean): ScreenView {
     if (strip) setText(strip.toggleText, ctx.sel.exploded ? 'Put together' : 'Take apart');
   };
   paintToggle();
-  const go = v0 ? primary('vehicle-go', inDeploy ? 'Choose a pad' : 'Launch this craft', vehicleTitle(ctx, v0), () => goOn(chosen() ?? v0), deps.keys.label('Enter')) : null;
+  const go = v0 ? primary('vehicle-go', inDeploy ? 'Choose a pad' : liveOpen ? 'Launch this craft' : 'Practise with this craft', vehicleTitle(ctx, v0), () => goOn(chosen() ?? v0), deps.keys.label('Enter'), canGo ? null : (liveClosedReason(ctx) ?? '')) : null;
   const turn = (t: number, z: number): (() => boolean) => () => (chosen() ? (deps.intent({ kind: 'turntable', turn: t, zoom: z }), true) : false);
   return {
     main,
@@ -562,7 +573,7 @@ export function vehicleScreen(ctx: ScreenCtx, inDeploy: boolean): ScreenView {
     actions: { 'menu:rotateLeft': turn(-1, 0), 'menu:rotateRight': turn(1, 0), 'menu:zoomIn': turn(0, 1), 'menu:zoomOut': turn(0, -1), 'menu:stages': () => (chosen() ? (toggle(), true) : false) },
     focus: ctx.sel.vehicleId ? `vehicle-${ctx.sel.vehicleId}` : undefined,
     hero: () => ({ subject: 'turntable', vehicleId: ctx.sel.vehicleId, exploded: ctx.sel.exploded }),
-    key: () => `${vehicles.map((v) => v.id).join(',')}|${ctx.sel.vehicleId ?? ''}`,
+    key: () => `${vehicles.map((v) => v.id).join(',')}|${ctx.sel.vehicleId ?? ''}|${inDeploy || liveClosedReason(ctx) === null}`,
     onFocus: (id) => {
       if (!id.startsWith('vehicle-') || id === 'vehicle-go') return;
       const vid = id.slice('vehicle-'.length);
@@ -626,7 +637,7 @@ export function queueCard(ctx: ScreenCtx): { root: HTMLElement; live(): void } {
 
 /** Why a request ended without a seat, as a card with the alternative when the directory offered one. */
 function refusalCard(ctx: ScreenCtx, phase: Extract<SpawnPhase, { kind: 'refused' }>): HTMLElement {
-  const heading = { left: 'You left the launch queue', lost: 'Your place in the queue is gone', refused: 'This launch was refused', failed: 'The launch request did not go through', ended: 'That launch request has ended' }[phase.cause];
+  const heading = { left: 'You called off this launch', lost: 'Your place in the queue is gone', refused: 'This launch was refused', failed: 'The launch request did not go through', ended: 'That launch request has ended' }[phase.cause];
   const p = el('div', 'sh-plate');
   p.dataset['testid'] = 'spawn-refused';
   if (phase.cause !== 'left') p.dataset['tone'] = 'warn';
@@ -727,6 +738,8 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
       ctx.sel.siteId = r.siteId;
       ctx.sel.padId = r.padId;
       ctx.sel.slot = { kind: 'live' };
+      // A refusal that has been read stays on this screen: the next briefing starts clean.
+      ctx.spawn.acknowledge();
       ctx.send({ type: 'step', step: 'briefing' });
     });
     list.append(parts.row);
@@ -740,6 +753,7 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
           ctx.sel.siteId = site.id;
           ctx.sel.padId = usable[0]!.padId;
           ctx.sel.slot = { kind: 'cohort', tick: cohortTick };
+          ctx.spawn.acknowledge();
           ctx.send({ type: 'step', step: 'briefing' });
         })
       : null;

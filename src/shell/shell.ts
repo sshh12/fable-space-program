@@ -91,6 +91,8 @@ interface OpenModal {
   busy: boolean;
   /** True when the machine was locked by this card (the identity lock is the identity screen's own). */
   locked: boolean;
+  /** The control that had the focus when the card opened: it has it again when the card closes. */
+  returnTo: string | null;
 }
 
 export function createShell(deps: ShellDeps): Shell {
@@ -200,10 +202,12 @@ export function createShell(deps: ShellDeps): Shell {
     modalLayer.dataset['open'] = 'false';
     modalLayer.replaceChildren();
     if (m.locked) machine.send({ type: 'unlock' });
-    setFocus(focusId && byFocusId(root, focusId) ? focusId : (view?.focus ?? firstFocusable()), false);
+    promptKey = '';
+    setFocus(m.returnTo && byFocusId(root, m.returnTo) ? m.returnTo : (view?.focus && byFocusId(root, view.focus) ? view.focus : firstFocusable()), false);
     publishScrim(false);
   };
   const openModal = (spec: S.ModalSpec, remove: { text: string; run(): void } | null = null): void => {
+    const returnTo = modal ? modal.returnTo : focusId;
     if (modal) closeModal();
     const dialog = el('div', 'sh-dialog');
     if (spec.tone) dialog.dataset['tone'] = spec.tone;
@@ -250,7 +254,8 @@ export function createShell(deps: ShellDeps): Shell {
     modalLayer.dataset['scrim'] = '';
     modalLayer.setAttribute('aria-label', spec.title);
     const locked = machine.state().lock === null && machine.send({ type: 'lock', name: spec.name });
-    modal = { spec, remove, root: dialog, field, error, live, busy: false, locked };
+    modal = { spec, remove, root: dialog, field, error, live, busy: false, locked, returnTo };
+    promptKey = '';
     liveModal();
     setFocus(field ? 'modal-field' : 'modal-primary', false);
     if (field) field.select();
@@ -261,16 +266,21 @@ export function createShell(deps: ShellDeps): Shell {
     if (!m || m.busy) return;
     m.busy = true;
     setText(m.error, '');
-    let problem: string | null = null;
+    let answer: S.ModalAnswer = null;
     try {
-      problem = (await m.spec.primary.run(m.field?.value ?? '')) ?? null;
+      answer = await m.spec.primary.run(m.field?.value ?? '');
     } catch (e) {
-      problem = e instanceof Error ? e.message : String(e);
+      answer = e instanceof Error ? e.message : String(e);
     }
     if (modal !== m) return;
     m.busy = false;
-    if (problem !== null) m.error.replaceChildren(playerText(problem, 240));
-    else closeModal();
+    if (typeof answer === 'string') {
+      m.error.replaceChildren(playerText(answer, 240));
+      return;
+    }
+    // The card closes (and lets go of the menu) BEFORE the step it confirmed is taken.
+    closeModal();
+    if (typeof answer === 'function') answer();
   };
   const cancelModal = (): void => {
     const m = modal;
@@ -327,7 +337,7 @@ export function createShell(deps: ShellDeps): Shell {
         body: [el('p', 'sh-body', requestLine(request)), 'Your craft stands on the pad.'],
         // The hold is the rules' longest stay on a pad, counted from the seat; coarse on purpose (it runs on the pad's own clock).
         live: () => (padReady && padReady.left !== null ? `It is held for you for about ${span(Math.max(10, Math.ceil(padReady.left / 10) * 10))} more. Then the craft goes back to the hangar.` : null),
-        primary: { text: 'Go to the pad', run: () => goToPad() },
+        primary: { text: 'Go to the pad', run: () => goToPad },
       },
       { text: 'Give up the pad', run: () => releasePad('You gave up the pad. Your craft is back in the hangar.', false) },
     );
@@ -412,7 +422,7 @@ export function createShell(deps: ShellDeps): Shell {
       name: 'replaceRequest',
       title: 'Give up your place?',
       body: [el('p', 'sh-body', requestLine(waiting), ` is waiting: ${placeWords(flow())}.`), 'Launching something else gives that place up.'],
-      primary: { text: 'Give it up and launch', run: () => doLaunch(request, true) },
+      primary: { text: 'Give it up and launch', run: () => () => doLaunch(request, true) },
       secondary: { text: 'Keep my place' },
     });
   };
@@ -458,9 +468,8 @@ export function createShell(deps: ShellDeps): Shell {
           const r = await lobbyFlow.cancel();
           if (!r.ok && lobbyFlow.pending() !== null) return `The request could not be withdrawn: ${r.reason ?? 'no reason given'}`;
           // A seat that landed meanwhile stands: the ready-pad card takes over (the phase said so).
-          if (lobbyFlow.phase().kind === 'seated') return null;
-          queueMicrotask(() => enterPractice(step));
-          return null;
+          if (lobbyFlow.phase().kind === 'seated' || padReady !== null) return null;
+          return () => enterPractice(step);
         },
       },
       secondary: { text: 'Keep my place' },
@@ -503,6 +512,12 @@ export function createShell(deps: ShellDeps): Shell {
     startLive: () => startLive(machine.state().main === 'hub' && machine.state().tab === 'hangar' ? 'pad' : 'vehicle'),
     startPractice: () => startPractice(machine.state().main === 'hub' && machine.state().tab === 'hangar' ? 'pad' : 'vehicle'),
     linkUp,
+    resume: (vesselId, name) => {
+      resumeName = name;
+      transitRequest = null;
+      deps.intent({ kind: 'resume', vesselId });
+      send({ type: 'resume' });
+    },
     modal: (spec) => openModal(spec),
     note: setNote,
     transitStatus: () => transitText,

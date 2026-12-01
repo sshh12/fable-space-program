@@ -75,7 +75,20 @@ test('the menu DOM costs at most 0.5 ms of main thread a frame, refreshes text a
       expect(Math.max(...hz)).toBeLessThanOrEqual(TEXT_HZ_MAX + 0.5);
     }
     await cdp.detach();
+    // The WHOLE dive, from the menu's orbit to the pad: the request waits for a pad (every pad taken), the player
+    // goes back to the hub, the seat arrives there, and the ready card's flight starts from orbit. (From the
+    // briefing the camera already stands at the pad's hold: that flight is only its last part.)
+    await page.evaluate(() => window.__shell!.fixture.setPadLoad('full'));
     await press(page, 'Enter', 'deploy/briefing');
+    await press(page, 'Enter');
+    await page.waitForFunction(() => window.__shell!.hooks().spawn === 'queued' && window.__shell!.hooks().state === 'deploy/briefing');
+    await press(page, 'Escape', 'deploy/pad');
+    await press(page, 'Escape', 'deploy/vehicle');
+    await press(page, 'Escape', 'hub/play');
+    await page.waitForFunction(() => window.__shell!.hero().gliding === false);
+    await page.evaluate(() => window.__test!.waitFrames(60));
+    await page.evaluate(() => window.__shell!.fixture.advance(120));
+    await page.waitForFunction(() => window.__shell!.hooks().modal === 'padReady');
     await press(page, 'Enter', 'transit');
     await waitMain(page, 'flight');
     const tr = (await page.evaluate(() => window.__shell!.lastTransit()))!;

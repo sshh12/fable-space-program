@@ -7,7 +7,7 @@
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/menu/coldstart.spec.ts --project=functional
  */
 import { assertDiscreteGpu, expect, expectNoErrors, openPage, saveScreenshot, test } from '../harness';
-import { hooks, waitState } from './menuPage';
+import { clipped, hooks, waitState } from './menuPage';
 
 test.setTimeout(10 * 60_000);
 
@@ -17,14 +17,18 @@ test('the title reports the boot progress and opens Play only when the hangar da
   await openPage(page, '/labs/shell/?governor=off&planet=1&holdboot=1', { timeoutMs: 600_000 });
   await assertDiscreteGpu(page);
   await waitState(page, 'title');
-  const status = page.locator('.sh-title-status');
+  // One line and one bar under the wordmark, in the player's words: what is loading now, and how far the whole is.
+  const status = page.locator('[data-testid="boot-progress"]');
   await expect(status).toBeVisible();
-  await expect(status).toContainText('Definitions');
-  await expect(status).toContainText('Hangar');
-  // Every step but the hangar finishes; the hangar's stays open and Play with it.
-  // (innerText carries the label's text-transform: compare without case.)
-  await page.waitForFunction(() => /the view from orbit\s*done/i.test((document.querySelector('.sh-title-status') as HTMLElement | null)?.innerText ?? ''), undefined, { timeout: 120_000 });
-  expect(await page.locator('.sh-begin .sh-label').textContent()).toBe('');
+  const seen = new Set<string>();
+  // Every step but the hangar finishes; the hangar's stays open and Play with it. The line names each step on the way.
+  await page.waitForFunction(() => /loading the hangar · \d+ %/i.test(document.querySelector('[data-testid="boot-progress"]')?.textContent ?? ''), undefined, { timeout: 120_000, polling: 50 });
+  seen.add((await status.textContent())!);
+  const percent = Number(/(\d+) %/.exec((await status.textContent())!)![1]);
+  expect(percent).toBeGreaterThanOrEqual(50);
+  expect(percent).toBeLessThan(100);
+  await expect(page.locator('[data-testid="begin"]')).toBeHidden();
+  expect(await clipped(page)).toEqual([]);
   await saveScreenshot(page, 'shell-menu', 'coldstart-loading-1280');
   await page.keyboard.press('Enter');
   await page.evaluate(() => window.__test!.waitFrames(20));
@@ -34,7 +38,8 @@ test('the title reports the boot progress and opens Play only when the hangar da
   const bootSet = (p: string): boolean => p === '/tiles/index.json' || /^\/tiles\/[^/]+\/manifest\.json$/.test(p) || /^\/tiles\/[^/]+\/globals\//.test(p);
   expect(asked.filter((p) => (p.startsWith('/tiles/') && !bootSet(p)) || p.includes('/packs/'))).toEqual([]);
   await page.evaluate(() => (window.__shell as unknown as { releaseHangar(): void }).releaseHangar());
-  await page.waitForFunction(() => document.querySelector('.sh-begin .sh-label')?.textContent === 'Press any key to begin', undefined, { timeout: 10_000 });
+  await expect(page.locator('[data-testid="begin"]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-testid="begin"]')).toContainText('Press any key');
   await expect(status).toBeHidden();
   await page.keyboard.press('Enter');
   await waitState(page, 'hub/play');

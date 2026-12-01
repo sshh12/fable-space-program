@@ -16,6 +16,10 @@ export interface Hooks {
   practice: boolean;
   textRefreshes: number;
   screenChanges: number;
+  rebuilds: number;
+  modal: string | null;
+  lock: string | null;
+  chip: boolean;
 }
 
 export interface LastTransit {
@@ -27,17 +31,34 @@ export interface LastTransit {
   handOverTarget: number | null;
   secondsSince: number | null;
   evNow: number;
+  site: string;
+  pad: string;
 }
 
 declare global {
   interface Window {
     __shell?: {
       hooks(): Hooks;
-      transit(): { u: number; holding: boolean; steps: number[]; acknowledged: boolean } | null;
+      transit(): { u: number; holding: boolean; steps: number[]; acknowledged: boolean; site: string; pad: string } | null;
       lastTransit(): LastTransit | null;
       setMenuHidden(on: boolean): void;
       exposure(): { ev100: number; targetEv100: number };
-      fixture: { setLink(s: string, r?: string | null): void };
+      fixture: {
+        setLink(s: string, r?: string | null): void;
+        advance(seconds: number): void;
+        setPadLoad(load: string): void;
+        failNextCommand(reason: string): void;
+        rejectNext(message: string): void;
+        setAckDelay(seconds: number): void;
+        requests: { site: string; pad: string }[];
+        stores: { launchQueue: { get(): unknown }; ships: { get(): { name: string }[] } };
+      };
+      practice: { requests: unknown[] };
+      hero(): { subject: string; siteId: string | null; padId: string | null; exploded: boolean; free: { x0: number; y0: number; x1: number; y1: number }; gliding: boolean; explode: number; pieces: number; stackTop: { x: number; y: number } | null; stackBase: { x: number; y: number } | null };
+      view(h: { subject: string; siteId?: string; padId?: string }): void;
+      endFlight(cause: string, reason?: string | null): void;
+      sites: { id: string; name: string; pads: { id: string; name: string; class: string }[] }[];
+      shell: { machine: { send(e: unknown): boolean }; update(realDt: number): void };
     };
   }
 }
@@ -90,7 +111,89 @@ export async function openLab(page: Page, query = ''): Promise<void> {
   await openPage(page, `/labs/shell/?governor=off${query}`, { timeoutMs: 600_000 });
   await assertDiscreteGpu(page);
   await waitState(page, 'title');
-  await page.waitForFunction(() => document.querySelector('.sh-begin .sh-label')?.textContent === 'Press any key to begin', undefined, { timeout: 600_000 });
+  // The call to action appears when the boot is through (Play is open).
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-testid="begin"]')?.hidden === false, undefined, { timeout: 600_000 });
+}
+
+/** Wait until the camera has reached the screen's hero (no glide under way) and a few frames more. */
+export async function heroSettled(page: Page, frames = 20): Promise<void> {
+  await page.waitForFunction(() => window.__shell!.hero().gliding === false, undefined, { timeout: 30_000 });
+  await settle(page, frames);
+}
+
+/** Wait for a modal card by its name (null = none). */
+export const waitModal = (page: Page, name: string | null): Promise<unknown> => page.waitForFunction((n) => window.__shell!.hooks().modal === n, name, { timeout: 30_000 });
+
+/**
+ * What of the menu is CLIPPED: a plate that leaves the viewport, a bar, a rail or a box whose content is wider
+ * than it, a child of a bar or of the strip cut by its edge, a scrolling box with more below and no cue.
+ * Empty when nothing is (lead decision 4: no panel is ever clipped at any of the test sizes).
+ */
+export function clipped(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const root = document.querySelector<HTMLElement>('.sh-root');
+    if (!root || root.hidden) return out;
+    const name = (e: Element): string => {
+      const h = e as HTMLElement;
+      return `${e.className.toString().split(' ')[0]}${h.dataset['testid'] ? `[${h.dataset['testid']}]` : ''}${h.dataset['focus'] ? `#${h.dataset['focus']}` : ''}`;
+    };
+    const seen = (e: Element): boolean => (e as HTMLElement).offsetParent !== null;
+    for (const e of Array.from(root.querySelectorAll('.sh-topbar, .sh-rail, .sh-bottombar, .sh-plate, .sh-reading, .sh-strip, .sh-dialog, .sh-transit, .sh-begin, .sh-title-mark, .sh-title-who, .sh-title-foot, .sh-rail-foot'))) {
+      if (!seen(e)) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) out.push(`${name(e)} leaves the viewport (${Math.round(r.left)},${Math.round(r.top)} - ${Math.round(r.right)},${Math.round(r.bottom)})`);
+    }
+    for (const e of Array.from(root.querySelectorAll<HTMLElement>('.sh-topbar, .sh-bottombar, .sh-rail, .sh-scroll, .sh-strip, .sh-dialog'))) {
+      if (!seen(e)) continue;
+      if (e.scrollWidth > e.clientWidth + 1) out.push(`${name(e)} is wider than its box (${e.scrollWidth} > ${e.clientWidth})`);
+    }
+    // The bars and the strip do not scroll: every child of theirs is inside them.
+    for (const bar of Array.from(root.querySelectorAll<HTMLElement>('.sh-topbar, .sh-bottombar, .sh-strip'))) {
+      if (!seen(bar)) continue;
+      const b = bar.getBoundingClientRect();
+      for (const c of Array.from(bar.querySelectorAll<HTMLElement>('*'))) {
+        if (c.offsetParent === null) continue;
+        const r = c.getBoundingClientRect();
+        if (r.width < 1) continue;
+        if (r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5) out.push(`${name(c)} is cut by ${name(bar)}`);
+      }
+    }
+    // A box with more below says so, and scrolls.
+    for (const box of Array.from(root.querySelectorAll<HTMLElement>('.sh-scrollbox'))) {
+      const s = box.querySelector<HTMLElement>(':scope > .sh-scroll');
+      if (!s || s.offsetParent === null) continue;
+      const more = s.scrollHeight - s.clientHeight - s.scrollTop > 4;
+      if (more && box.dataset['more'] !== 'true') out.push(`${s.dataset['scroll']} has more below and shows no cue`);
+      if (more && getComputedStyle(s).overflowY !== 'auto') out.push(`${s.dataset['scroll']} overflows and does not scroll`);
+    }
+    const rail = root.querySelector<HTMLElement>('.sh-rail');
+    if (rail && rail.offsetParent !== null && rail.scrollHeight > rail.clientHeight + 1) out.push(`the rail's content is taller than the rail (${rail.scrollHeight} > ${rail.clientHeight})`);
+    return out;
+  });
+}
+
+/** Text under the brief's floors (frontend-ux 4.3): body and row text 14 px, labels 12 px, key caps 11 px. Empty when none is. */
+export function smallText(page: Page): Promise<{ text: string; px: number; cls: string }[]> {
+  return page.evaluate(() => {
+    const out: { text: string; px: number; cls: string }[] = [];
+    const root = document.querySelector('.sh-root');
+    if (!root || (root as HTMLElement).hidden) return out;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const t = (n.textContent ?? '').trim();
+      const host = n.parentElement;
+      if (!t || !host || host.offsetParent === null) continue;
+      const cs = getComputedStyle(host);
+      const px = parseFloat(cs.fontSize);
+      const key = host.closest('.sh-key') !== null;
+      const label = cs.textTransform === 'uppercase' && parseFloat(cs.letterSpacing) > 0;
+      const floor = key ? 11 : label ? 12 : 14;
+      if (px < floor - 0.01) out.push({ text: t.slice(0, 40), px, cls: host.className.toString() });
+    }
+    return out;
+  });
 }
 
 // ------------------------------------------------------------------------------------------- contrast
@@ -150,9 +253,18 @@ export async function textContrast(page: Page, opts: { captures?: number; spanFr
       if (opacity < 0.05) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
+      // What of the text is SEEN: its rectangles cut by every ancestor that clips (a scrolling list, an ellipsis).
+      let clip = { l: 0, t: 0, r: innerWidth, b: innerHeight };
+      for (let e: Element | null = host; e && e !== root; e = e.parentElement) {
+        const o = getComputedStyle(e);
+        if (o.overflowX === 'visible' && o.overflowY === 'visible') continue;
+        const c = e.getBoundingClientRect();
+        clip = { l: Math.max(clip.l, c.left), t: Math.max(clip.t, c.top), r: Math.min(clip.r, c.right), b: Math.min(clip.b, c.bottom) };
+      }
       const rects = Array.from(range.getClientRects())
-        .filter((r) => r.width > 1 && r.height > 1 && r.bottom > 0 && r.right > 0 && r.left < innerWidth && r.top < innerHeight)
-        .map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }));
+        .map((r) => ({ l: Math.max(r.left, clip.l), t: Math.max(r.top, clip.t), r: Math.min(r.right, clip.r), b: Math.min(r.bottom, clip.b) }))
+        .filter((r) => r.r - r.l > 2 && r.b - r.t > 2)
+        .map((r) => ({ x: r.l, y: r.t, w: r.r - r.l, h: r.b - r.t }));
       if (rects.length === 0) continue;
       const rgba = parse(cs.color);
       rgba[3] *= opacity;

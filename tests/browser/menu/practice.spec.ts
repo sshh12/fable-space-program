@@ -31,7 +31,8 @@ test('Practice from the hub with every other origin blocked, to control on the p
   });
   await openLab(page, '&queue=busy');
   await press(page, 'Enter', 'hub/play', 'launch');
-  // Right along the cards to Practice (Resume is skipped when no ship can be resumed).
+  // Down from Launch to the two smaller cards, and right to Practice.
+  await press(page, 'ArrowDown');
   for (let i = 0; i < 3 && (await hooks(page)).focus !== 'practice'; i++) await press(page, 'ArrowRight');
   expect((await hooks(page)).focus).toBe('practice');
   await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
@@ -49,7 +50,7 @@ test('Practice from the hub with every other origin blocked, to control on the p
 test('an unreachable server: the banner offers Practice, and Practice reaches the pad', async ({ page, pageLog }) => {
   await openLab(page, '&queue=free&link=offline');
   await press(page, 'Enter', 'hub/play');
-  await expect(page.locator('[data-testid="link-banner"]')).toContainText('unreachable');
+  await expect(page.locator('[data-testid="link-banner"]')).toContainText('cannot be reached');
   await shot(page, 'offline-banner-1280');
   // The banner's offer, by pointer (the cards' Practice is the keyboard's way, tested above).
   await page.locator('[data-focus="banner-practice"]').click();

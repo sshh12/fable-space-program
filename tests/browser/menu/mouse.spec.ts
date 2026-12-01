@@ -17,11 +17,11 @@ test('the deploy flow by mouse only, Back by the prompt bar, the tabs by click, 
   await waitState(page, 'hub/play');
   for (const tab of ['hangar', 'ships', 'universe', 'settings', 'credits', 'play']) await click(page, `tab-${tab}`, `hub/${tab}`);
   await click(page, 'launch', 'deploy/vehicle');
-  const vehicle = await page.locator('.sh-main [data-focus^="vehicle-"]:not([aria-disabled="true"])').first().getAttribute('data-focus');
+  const vehicle = await page.locator('.sh-rail-body [data-focus^="vehicle-"]:not([aria-disabled="true"])').first().getAttribute('data-focus');
   await click(page, vehicle!, 'deploy/pad');
   await clickPrompt(page, 'Back', 'deploy/vehicle');
   await click(page, vehicle!, 'deploy/pad');
-  const pad = await page.locator('.sh-main [data-focus^="pad-"]:not([aria-disabled="true"])').first().getAttribute('data-focus');
+  const pad = await page.locator('.sh-rail-body [data-focus^="pad-"]:not([aria-disabled="true"])').first().getAttribute('data-focus');
   await click(page, pad!, 'deploy/briefing');
   await shot(page, 'mouse-briefing-1280');
   await clickPrompt(page, 'Back', 'deploy/pad');

@@ -1,43 +1,82 @@
 /**
  * The menu over the live scene (shell-menu): the deploy flow by keyboard only with a focus assertion per step,
- * Back from every screen, the credits, the visible launch queue, the holding drift of a slow acknowledgement,
- * the closed menu in flight (no DOM, no scrim), and the screens at four resolutions. Pictures in
- * out/screens/shell-menu/, each looked at.
+ * the hero of each screen framed in the area that is free, Back from every screen, the credits, the controls
+ * reference, the holding drift of a slow acknowledgement, and the closed menu in flight (no DOM, no scrim).
+ * The lobby's stores TICK in every test (the lab's default). Pictures in out/screens/shell-menu/, each looked at.
+ * The flows of the review's blockers: flows.spec.ts. The sizes: gallery.spec.ts.
  *
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/menu --project=functional
  */
 import { expect, expectNoErrors, saveScreenshot, test } from '../harness';
-import { hooks, openLab, press, shot, waitMain, waitState } from './menuPage';
+import { clipped, heroSettled, hooks, openLab, press, shot, smallText, waitMain, waitState } from './menuPage';
 
 test.setTimeout(15 * 60_000);
 
 test('the deploy flow by keyboard only, with the focus at every step, to control on the pad and back', async ({ page, pageLog }) => {
   await openLab(page, '&queue=free');
   await shot(page, 'title-1280');
+  expect(await clipped(page)).toEqual([]);
   await press(page, 'Enter', 'hub/play', 'launch');
   await shot(page, 'hub-play-1280');
-  // The list holds every vehicle of the library (one today, more as fleet-data lands them): the first is focused.
+  expect(await clipped(page)).toEqual([]);
+  expect(await smallText(page)).toEqual([]);
   await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
+  // The hero: the WHOLE stack inside the free area, large (review finding 15; lead decision 5).
+  await heroSettled(page, 60);
+  const h = await page.evaluate(() => ({ ...window.__shell!.hero(), vh: innerHeight }));
+  expect(h.subject).toBe('turntable');
+  expect(h.stackTop, 'the top of the stack is on the screen').not.toBeNull();
+  expect(h.stackBase, 'the base of the stack is on the screen').not.toBeNull();
+  for (const p of [h.stackTop!, h.stackBase!]) {
+    expect(p.x).toBeGreaterThan(h.free.x0);
+    expect(p.x).toBeLessThan(h.free.x1);
+    expect(p.y).toBeGreaterThan(h.free.y0);
+    expect(p.y).toBeLessThan(h.free.y1);
+  }
+  expect((h.stackBase!.y - h.stackTop!.y) / h.vh).toBeGreaterThan(0.55);
   await shot(page, 'deploy-vehicle-1280');
+  expect(await clipped(page)).toEqual([]);
   await press(page, 'Enter', 'deploy/pad', 'pad-*');
+  await heroSettled(page, 40);
+  // The site on the globe with its pads marked: every pad the craft can use has its name on the picture, in the free area.
+  const marks = await page.evaluate(() => {
+    const free = window.__shell!.hero().free;
+    return Array.from(document.querySelectorAll<HTMLElement>('.sh-marker:not([data-dim])')).map((m) => {
+      const r = m.getBoundingClientRect();
+      return { name: m.textContent, inFree: r.left > free.x0 && r.right < free.x1 && r.top > free.y0 && r.bottom < free.y1 };
+    });
+  });
+  expect(marks.length).toBeGreaterThan(0);
+  expect(marks.filter((m) => !m.inFree)).toEqual([]);
   await shot(page, 'deploy-pad-1280');
+  expect(await clipped(page)).toEqual([]);
+  expect(await smallText(page)).toEqual([]);
   await press(page, 'Enter', 'deploy/briefing', 'launch-commit');
+  await heroSettled(page, 40);
   await shot(page, 'deploy-briefing-1280');
+  expect(await clipped(page)).toEqual([]);
+  const chosen = await page.evaluate(() => window.__shell!.hero());
   await press(page, 'Enter', 'transit');
-  expect((await hooks(page)).spawn === 'requesting' || (await hooks(page)).spawn === 'seated').toBe(true);
-  await page.waitForFunction(() => (window.__shell!.transit()?.u ?? 0) > 0.35, undefined, { timeout: 60_000 });
+  expect(['requesting', 'seated']).toContain((await hooks(page)).spawn);
+  await page.waitForFunction(() => (window.__shell!.transit()?.u ?? 0) > 0.35 || window.__shell!.hooks().main === 'flight', undefined, { timeout: 60_000 });
   await saveScreenshot(page, 'shell-menu', 'transit-1280');
   await waitMain(page, 'flight');
+  // The flight went to the pad that was asked for (review finding 17).
+  const flown = (await page.evaluate(() => window.__shell!.lastTransit()))!;
+  expect({ site: flown.site, pad: flown.pad }).toEqual({ site: chosen.siteId, pad: chosen.padId });
   // A closed menu: nothing of the shell over the canvas, no scrim rectangle published.
   const closed = await page.evaluate(() => ({ hidden: (document.querySelector('.sh-root') as HTMLElement).hidden, scrim: window.__shell!.hooks().scrimRects }));
   expect(closed).toEqual({ hidden: true, scrim: 0 });
   await shot(page, 'flight-1280');
-  // The display vessel (the first presentable vehicle) stands on the pad and is drawn.
   const vessel = await page.evaluate(() => (window.__shell as unknown as { vessel(): unknown }).vessel());
   console.log(`[vessel] ${JSON.stringify(vessel)}`);
   await press(page, 'Escape', 'flightMenu', 'fm-resume');
-  await expect(page.locator('[data-testid="leave-outcome"]')).toContainText('If you leave now');
+  // On the pad the craft is rolled back, not kept (finding 14), and it does not "keep flying" there.
+  await expect(page.locator('[data-testid="leave-outcome"]')).toContainText('goes back to the hangar');
+  await expect(page.locator('[data-testid="leave-outcome"]')).not.toContainText('kept for');
+  await expect(page.locator('.sh-subtitle')).toContainText('stands on the pad');
   await shot(page, 'flight-menu-1280');
+  expect(await clipped(page)).toEqual([]);
   await press(page, 'Escape', 'flight');
   await press(page, 'KeyP', 'flightMenu', 'fm-resume');
   for (const id of ['fm-settings', 'fm-controls', 'fm-rules', 'fm-leave']) await press(page, 'ArrowDown', undefined, id);
@@ -46,8 +85,11 @@ test('the deploy flow by keyboard only, with the focus at every step, to control
   await expectNoErrors(page, pageLog);
 });
 
-test('Back from every screen, every hub tab, the credits and the rules', async ({ page, pageLog }) => {
+test('Back from every screen, every hub tab, the credits, the rules and the controls reference', async ({ page, pageLog }) => {
   await openLab(page, '&queue=busy');
+  // Back, Tab and the function keys are not "any key": the title stays (minor 19).
+  for (const key of ['Escape', 'Backspace', 'Tab', 'F2', 'Shift']) await page.keyboard.press(key);
+  expect((await hooks(page)).state).toBe('title');
   await press(page, 'Space', 'hub/play', 'launch');
   for (const [tab, name] of [
     ['hangar', 'hub-hangar'],
@@ -57,7 +99,10 @@ test('Back from every screen, every hub tab, the credits and the rules', async (
     ['credits', 'hub-credits'],
   ] as const) {
     await press(page, 'KeyE', `hub/${tab}`);
+    await heroSettled(page, 30);
     await shot(page, `${name}-1280`);
+    expect(await clipped(page), tab).toEqual([]);
+    expect(await smallText(page), tab).toEqual([]);
   }
   // Every source and licence line of the credits section is on the Credits screen.
   const credits = await page.evaluate(async () => (await (await fetch('/defs/visuals/credits.json')).json()) as { entries: { id: string; title: string; attribution: string; licence: string }[] });
@@ -71,7 +116,31 @@ test('Back from every screen, every hub tab, the credits and the rules', async (
   await press(page, 'Escape', 'hub/play');
   await press(page, 'KeyQ', 'hub/credits');
   await press(page, 'Backspace', 'hub/play');
-  // The deploy screens go back one at a time, and Back from the hub reaches the title.
+  // The rules: four large read-outs first, a topic's detail beside them; the launches an hour of each class.
+  await press(page, 'KeyE', 'hub/hangar');
+  await press(page, 'KeyE', 'hub/ships');
+  await press(page, 'KeyE', 'hub/universe', 'rule-ships');
+  await expect(page.locator('[data-testid="rule-headlines"] .sh-readout')).toHaveCount(4);
+  await expect(page.locator('[data-testid="rules"]')).toContainText('after your last visit');
+  await expect(page.locator('[data-testid="rules"]')).toContainText('visited only once');
+  for (const id of ['rule-time', 'rule-collisions', 'rule-docking', 'rule-pads']) await press(page, 'ArrowDown', undefined, id);
+  await expect(page.locator('[data-testid="rules"]')).toContainText('launches an hour from');
+  await shot(page, 'hub-universe-pads-1280');
+  // The controls reference is reached from Settings, and Back returns there.
+  await press(page, 'KeyE', 'hub/settings', 'set-capture');
+  for (const id of ['set-scale', 'set-motion', 'set-controls']) await press(page, 'ArrowDown', undefined, id);
+  await press(page, 'Enter', 'hub/settings/controls');
+  await expect(page.locator('[data-testid="controls"]')).toContainText('Previous tab');
+  await shot(page, 'hub-controls-1280');
+  expect(await clipped(page)).toEqual([]);
+  await press(page, 'Escape', 'hub/settings');
+  await press(page, 'Escape', 'hub/play');
+  // The universe's own page, and Back from it.
+  await page.locator('[data-focus^="lobby-"]').first().click();
+  await waitState(page, 'hub/play/lobby');
+  await shot(page, 'hub-lobby-1280');
+  await press(page, 'Escape', 'hub/play');
+  // The deploy screens go back one at a time, and the browser's Back from the hub reaches the title.
   await press(page, 'Enter', 'deploy/vehicle');
   await press(page, 'Enter', 'deploy/pad');
   await press(page, 'Enter', 'deploy/briefing');
@@ -84,35 +153,45 @@ test('Back from every screen, every hub tab, the credits and the rules', async (
   await expectNoErrors(page, pageLog);
 });
 
-test('a full pad class shows the launch queue with the place and an honest wait, and the way out', async ({ page, pageLog }) => {
-  await openLab(page, '&queue=full');
-  await press(page, 'Enter', 'hub/play');
-  await press(page, 'Enter', 'deploy/vehicle');
-  await press(page, 'Enter', 'deploy/pad');
-  await expect(page.locator('[data-testid="class-outlook"]')).toContainText('No launch slot is free inside the cohort horizon');
-  await press(page, 'Enter', 'deploy/briefing');
-  await press(page, 'Enter');
-  await waitState(page, 'deploy/briefing');
-  await expect(page.locator('[data-testid="launch-queue"]')).toContainText('in line');
-  await expect(page.locator('[data-testid="launch-queue"]')).toContainText('can grow as well as shrink');
-  expect((await hooks(page)).spawn).toBe('queued');
-  await shot(page, 'launch-queue-1280');
-  await page.evaluate(() => window.__shell!.fixture.setLink('reconnecting', 'The server is not answering.'));
-  await expect(page.locator('[data-testid="launch-queue"]')).toContainText('this place may have moved');
-  await shot(page, 'launch-queue-reconnecting-1280');
-  await page.evaluate(() => window.__shell!.fixture.setLink('online'));
-  await page.keyboard.press('KeyR');
-  await expect(page.locator('[data-testid="spawn-refused"]')).toContainText('You left the launch queue');
-  await shot(page, 'launch-queue-left-1280');
+test('the Hangar: the stages drawn apart and put together, the craft turned, Enter launches the craft in view', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=free');
+  await press(page, 'Enter', 'hub/play', 'launch');
+  await press(page, 'KeyE', 'hub/hangar', 'vehicle-*');
+  await heroSettled(page, 90);
+  await expect(page.locator('[data-testid="stage-strip"] [data-focus^="stage-"]').first()).toBeVisible();
+  // Unavailable craft are ONE line, readable; none is a dead row (lead decision 4).
+  expect(await page.locator('[data-focus^="vehicle-"][aria-disabled="true"]').count()).toBe(0);
+  await shot(page, 'hub-hangar-turntable-1280');
+  const whole = await page.evaluate(() => window.__shell!.hero());
+  expect(whole.pieces).toBeGreaterThan(1);
+  await press(page, 'KeyX');
+  await page.waitForFunction(() => window.__shell!.hero().explode === 1, undefined, { timeout: 10_000 });
+  await heroSettled(page, 40);
+  const apart = await page.evaluate(() => window.__shell!.hero());
+  // Apart, the stack is longer and still whole inside the free area.
+  expect(apart.stackTop).not.toBeNull();
+  expect(apart.stackBase).not.toBeNull();
+  expect(apart.stackTop!.y).toBeGreaterThan(apart.free.y0);
+  expect(apart.stackBase!.y).toBeLessThan(apart.free.y1);
+  await shot(page, 'hub-hangar-stages-1280');
+  await press(page, 'KeyX');
+  await page.waitForFunction(() => window.__shell!.hero().explode === 0, undefined, { timeout: 10_000 });
+  await press(page, 'KeyL');
+  await press(page, 'KeyI');
+  await page.evaluate(() => window.__test!.waitFrames(60));
+  await shot(page, 'hub-hangar-turntable-turned-1280');
+  // Enter on the craft in view goes on with it: straight to its pads.
+  await press(page, 'Enter', 'deploy/pad', 'pad-*');
   await expectNoErrors(page, pageLog);
 });
 
-test('a slow acknowledgement holds the transit in its drift at the hold altitude, never a stall', async ({ page, pageLog }) => {
+test('a slow acknowledgement holds the transit in its drift with the pad in view, never a stall', async ({ page, pageLog }) => {
   await openLab(page, '&queue=free&ack=25');
   await press(page, 'Enter', 'hub/play');
   await press(page, 'Enter', 'deploy/vehicle');
   await press(page, 'Enter', 'deploy/pad');
   await press(page, 'Enter', 'deploy/briefing');
+  await heroSettled(page);
   await press(page, 'Enter', 'transit');
   await page.waitForFunction(() => window.__shell!.transit()?.holding === true, undefined, { timeout: 60_000 });
   const a = await page.evaluate(() => window.__shell!.transit()!);
@@ -121,71 +200,9 @@ test('a slow acknowledgement holds the transit in its drift at the hold altitude
   // Holding: the progress stands at the hold while the camera keeps moving (the drift).
   expect(b.u).toBeCloseTo(a.u, 9);
   expect(b.steps.slice(-20).every((s) => s > 0)).toBe(true);
-  await expect(page.locator('.sh-transit')).toContainText('Securing range');
+  await expect(page.locator('.sh-transit')).toContainText('Securing the range');
   await saveScreenshot(page, 'shell-menu', 'transit-holding-1280');
+  expect(await clipped(page)).toEqual([]);
   await waitMain(page, 'flight', 120_000);
   await expectNoErrors(page, pageLog);
 });
-
-test('the first Play: a callsign checked as typed, taken with suggestions, created, the recovery code once; then the Hangar turntable', async ({ page, pageLog }) => {
-  await openLab(page, '&queue=free&identity=new');
-  await press(page, 'Enter', 'hub/play', 'launch');
-  await press(page, 'Enter', 'hub/play/identity', 'callsign');
-  await page.keyboard.type('kestrel-41');
-  await expect(page.locator('[data-testid="callsign-verdict"]')).toContainText('is taken');
-  await expect(page.locator('[data-testid="callsign-verdict"] .sh-chip').first()).toHaveText('KESTREL-41-2');
-  await page.keyboard.press('Enter');
-  expect((await hooks(page)).state).toBe('hub/play/identity');
-  await page.locator('[data-focus="callsign"]').fill('a!');
-  await expect(page.locator('[data-testid="callsign-verdict"]')).toContainText('A callsign is');
-  await page.locator('[data-focus="callsign"]').fill('');
-  await page.keyboard.type('heron-9');
-  await expect(page.locator('[data-testid="callsign-verdict"]')).toContainText('HERON-9 is available');
-  await shot(page, 'identity-callsign-1280');
-  await press(page, 'Enter', undefined, 'recovery-saved');
-  await expect(page.locator('[data-testid="recovery-code"] .sh-code')).toHaveText(/^([2-9A-HJ-NP-Z]{4}-){4}[2-9A-HJ-NP-Z]{4}$/);
-  await shot(page, 'identity-recovery-1280');
-  // The code is shown once: Back does not leave it; the card goes on to the deploy flow.
-  await press(page, 'Escape');
-  expect((await hooks(page)).focus).toBe('recovery-saved');
-  await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
-  await expect(page.locator('.sh-top-right')).toContainText('HERON-9');
-  // Only presentable vehicles are offered: the others are listed, disabled.
-  const offered = await page.locator('.sh-main [data-focus^="vehicle-"]:not([aria-disabled="true"])').count();
-  const listed = await page.locator('.sh-main [data-focus^="vehicle-"]').count();
-  expect(offered).toBeGreaterThan(0);
-  console.log(`[fleet] ${offered} of ${listed} vehicles offered`);
-  await press(page, 'Escape', 'hub/play');
-  await press(page, 'KeyE', 'hub/hangar');
-  await page.evaluate(() => window.__test!.waitFrames(150));
-  await shot(page, 'hub-hangar-turntable-1280');
-  await press(page, 'KeyL');
-  await press(page, 'KeyI');
-  await page.evaluate(() => window.__test!.waitFrames(60));
-  await shot(page, 'hub-hangar-turntable-turned-1280');
-  await expectNoErrors(page, pageLog);
-});
-
-for (const [w, h] of [
-  [2560, 1440],
-  [3840, 2160],
-  [3440, 1440],
-] as const) {
-  test(`the screens at ${w} x ${h}`, async ({ page, pageLog }) => {
-    await page.setViewportSize({ width: w, height: h });
-    await openLab(page, '&queue=busy');
-    await shot(page, `title-${w}x${h}`);
-    await press(page, 'Enter', 'hub/play', 'launch');
-    await shot(page, `hub-play-${w}x${h}`);
-    await press(page, 'Enter', 'deploy/vehicle');
-    await press(page, 'Enter', 'deploy/pad');
-    await shot(page, `deploy-pad-${w}x${h}`);
-    await press(page, 'Escape', 'deploy/vehicle');
-    await press(page, 'Escape', 'hub/play');
-    await press(page, 'KeyE', 'hub/hangar');
-    await press(page, 'KeyE', 'hub/ships');
-    await press(page, 'KeyE', 'hub/universe');
-    await shot(page, `hub-universe-${w}x${h}`);
-    await expectNoErrors(page, pageLog);
-  });
-}
