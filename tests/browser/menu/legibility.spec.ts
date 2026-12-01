@@ -83,6 +83,8 @@ test('every text of every screen is at least 4.5:1 over its backdrop, and the tr
     }
   }
   await press(page, 'KeyE', 'hub/play');
+  await page.locator('[data-focus="launch"]').hover();
+  await waitFocus(page, 'launch');
   await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
   await heroSettled(page, 30);
   await measure(page, screens, 'deploy-vehicle', 'day');

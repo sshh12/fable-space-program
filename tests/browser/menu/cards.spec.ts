@@ -64,7 +64,6 @@ test('render the cards', async ({ page, pageLog }) => {
       const light = i === 0 ? homeLight : homeLight === 'day' ? 'night' : 'day';
       await take(`site-${all[i]!.id}-${light}`, { subject: 'site', siteId: all[i]!.id }, query, `${all[i]!.name} from above with its pads in view, ${light} there (the home pad at its local ${homeLight === 'day' ? 'noon' : 'midnight'})`);
     }
-    await expectNoErrors(page, pageLog);
   }
   const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: process.cwd() }).toString().trim();
   const manifest = {
@@ -77,4 +76,7 @@ test('render the cards', async ({ page, pageLog }) => {
   };
   fs.writeFileSync(path.join(dir, 'cards.json'), `${JSON.stringify(manifest, null, 1)}\n`);
   expect(cards.length).toBeGreaterThanOrEqual(5);
+  // Checked last, so the pictures and their record are written first: at a night pad the render core still warns
+  // once about an empty draw of its spot shadow pass (request shell-menu-5, not this package's), which fails here.
+  await expectNoErrors(page, pageLog);
 });

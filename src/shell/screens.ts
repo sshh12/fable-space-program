@@ -51,6 +51,8 @@ export interface ScreenView {
   /** The top bar: the hub's tabs, the deploy flow's steps, or nothing a key could leave by. */
   bar: 'tabs' | 'steps' | 'none';
   prompts(): PromptEntry[];
+  /** True when `focus` is where the player must look now (the alternative of a refusal): it wins over the focus the screen remembers. */
+  focusNow?: boolean;
   /** Screen-specific menu actions (menu:secondary, menu:edit, menu:remove, menu:stages, ...). True when handled. */
   actions?: Partial<Record<string, () => boolean>>;
   focus?: string;
@@ -842,6 +844,7 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
       },
     },
     focus,
+    focusNow: focus === 'take-alternative',
     hero: () => ({ subject: 'site', siteId: ctx.sel.siteId }),
     key: () => {
       const o = outlookNow();

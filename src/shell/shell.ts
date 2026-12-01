@@ -926,7 +926,7 @@ export function createShell(deps: ShellDeps): Shell {
     tickChrome(st);
     v.live?.();
     if (!modal) {
-      const remembered = changed ? focusMemory.get(name) : focusId;
+      const remembered = v.focusNow ? null : changed ? focusMemory.get(name) : focusId;
       setFocus(remembered && byFocusId(root, remembered) ? remembered : (v.focus && byFocusId(root, v.focus) ? v.focus : firstFocusable()), changed);
     }
     refreshScrollCues(root);

@@ -148,7 +148,7 @@ const SHELL_CSS = `
 .sh-tab[aria-selected="true"]::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: max(2px, calc(0.3 * var(--u))); background: var(--accent); }
 .sh-root button.sh-tab.is-focus { color: var(--accent); }
 .sh-step { display: inline-flex; align-items: center; gap: 0.6em; }
-.sh-step i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; border: 1px solid var(--line-2); border-radius: 50%; font-size: max(12px, 0.75em); letter-spacing: 0; }
+.sh-step i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; border: 1px solid var(--line-2); border-radius: 50%; font-size: max(14px, 0.8em); letter-spacing: 0; }
 .sh-step[aria-current="step"] i { border-color: var(--accent); background: var(--accent); color: #14100A; }
 .sh-step-sep { color: var(--ink-2); font-family: ${F.display}; }
 .sh-who { margin-left: auto; display: flex; gap: calc(2.2 * var(--u)); align-items: center; font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
@@ -211,7 +211,7 @@ const SHELL_CSS = `
 .sh-root button.sh-btn, .sh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.7em; min-height: max(36px, calc(4.2 * var(--u))); padding: 0 calc(1.6 * var(--u)); border: 1px solid var(--line-2); border-radius: 2px; background: var(--raise);
   font-family: ${F.label}; font-weight: 600; font-size: var(--f-label); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
 .sh-btn.is-focus { background: var(--raise-2); }
-.sh-root button.sh-btn.sh-primary, .sh-btn.sh-primary { min-height: max(52px, calc(6.4 * var(--u))); width: 100%; justify-content: space-between; padding: 0 calc(2 * var(--u)); background: var(--accent); border-color: var(--accent); color: #14100A;
+.sh-root button.sh-btn.sh-primary, .sh-btn.sh-primary { min-height: max(60px, calc(7.4 * var(--u))); width: 100%; justify-content: space-between; padding: max(9px, calc(1.1 * var(--u))) calc(2 * var(--u)); line-height: 1.1; background: var(--accent); border-color: var(--accent); color: #14100A;
   font-family: ${F.display}; font-weight: 700; font-size: max(24px, calc(3 * var(--u))); letter-spacing: 0.03em; }
 .sh-btn.sh-primary .sh-key { border-color: rgba(20, 16, 10, 0.55); color: #14100A; }
 .sh-btn.sh-primary.is-focus { box-shadow: inset 0 0 0 2px #14100A, 0 0 0 2px var(--accent); }
