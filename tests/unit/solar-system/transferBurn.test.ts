@@ -30,6 +30,7 @@ import {
   integrateHoldBurn,
   meanOrbit,
   orbitalEnergy,
+  planCaptureBurn,
   planEscape,
   synodic,
   type BurnEngine,
@@ -82,7 +83,7 @@ interface Flown {
  * Verlet with the thrust at the half step), the throttle cut by the rule flown (the energy the cut would leave
  * after the tail) and the tail integrated out. Nothing of transferMath is used.
  */
-function flyBurn(r0: Vec3, v0: Vec3, m0: number, eng: BurnEngine, energy: number, inertial: Vec3 | null): Flown {
+function flyBurn(r0: Vec3, v0: Vec3, m0: number, eng: BurnEngine, energy: number, inertial: Vec3 | null, mu = MU, retro = false): Flown {
   const h = 0.005;
   let r = r0;
   let v = v0;
@@ -92,16 +93,18 @@ function flyBurn(r0: Vec3, v0: Vec3, m0: number, eng: BurnEngine, energy: number
   let cutoff = NaN;
   let periodAtCut: number | null = null;
   let minRadius = v3.len(r);
-  const grav = (x: Vec3): Vec3 => v3.scale(x, -MU / v3.len(x) ** 3);
+  const grav = (x: Vec3): Vec3 => v3.scale(x, -mu / v3.len(x) ** 3);
+  const along = (x: Vec3): Vec3 => v3.scale(v3.normalize(x), retro ? -1 : 1);
   for (let i = 0; i < 4e6; i++) {
-    const dir = inertial ?? v3.normalize(v);
+    const dir = inertial ?? along(v);
     const acc = (f * eng.thrust) / m;
     if (!cut) {
       const after = v3.add(v, v3.scale(dir, acc * eng.spoolDown));
-      if (v3.dot(after, after) / 2 - MU / v3.len(r) >= energy) {
+      const left = v3.dot(after, after) / 2 - mu / v3.len(r);
+      if (retro ? left <= energy : left >= energy) {
         cut = true;
         cutoff = i * h;
-        periodAtCut = conicFromState(MU, r, v, 0).period;
+        periodAtCut = conicFromState(mu, r, v, 0).period;
       }
     }
     if (cut && f < 1e-5) break;
@@ -112,7 +115,7 @@ function flyBurn(r0: Vec3, v0: Vec3, m0: number, eng: BurnEngine, energy: number
     const to = cut ? 0 : 1;
     const f1 = to + (f - to) * Math.exp(-h / tau);
     m -= (((f + f1) / 2) * eng.thrust * h) / eng.ve;
-    const dir1 = inertial ?? v3.normalize(vh);
+    const dir1 = inertial ?? along(vh);
     v = v3.add(vh, v3.scale(v3.add(grav(r), v3.scale(dir1, (f1 * eng.thrust) / m)), h / 2));
     f = f1;
     minRadius = Math.min(minRadius, v3.len(r));
@@ -261,6 +264,52 @@ describe('the escape planned as a finite burn under the prograde hold', () => {
     expect(dvNode - dvHeld).toBeGreaterThan(30);
     expect(node.minRadius).toBeLessThan(RP - 5e3);
     expect(held.minRadius).toBeGreaterThan(RP - 1);
+  });
+});
+
+describe('the capture planned as a finite burn under the retrograde hold', () => {
+  // an approach hyperbola about a body (mu, radius R) with its periapsis at altitude `alt`, the craft 3,000 s before it
+  const approach = (mu: number, R: number, alt: number, vinf: number): { r: Vec3; v: Vec3; rp: number; vp: number } => {
+    const rp = R + alt;
+    const vp = Math.sqrt(vinf * vinf + (2 * mu) / rp);
+    const s = propagate(makeOrbit('body', mu, { x: rp, y: 0, z: 0 }, { x: 0, y: vp, z: 0 }, 0), -3000);
+    return { r: s.r, v: s.v, rp, vp };
+  };
+
+  it.each([
+    ['a moon of a giant (the cruiser at Callisto: 3.4 km/s in eight minutes)', 7.179e12, 2410.3e3, 110e3, 5000, 125e3, 11.3e6],
+    ['a small planet (the cruiser at Mercury: 5 km/s in a quarter of an hour)', 2.2032e13, 2439.7e3, 400e3, 8010, 167e3, 33.6e6],
+  ] as const)('%s: flown by the independent integrator it leaves the orbit planned, above the floor', (_name, mu, R, alt, vinf, mass, ra) => {
+    const a = approach(mu, R, alt, vinf);
+    const energy = -mu / (a.rp + ra);
+    const floor = R + 15e3;
+    const plan = planCaptureBurn(mu, a.r, a.v, -3000, mass, NTR, energy, floor, -3000 + 480)!;
+    expect(plan).not.toBeNull();
+    expect(plan.impulsive).toBeCloseTo(a.vp - Math.sqrt(2 * (energy + mu / a.rp)), 6);
+    // flown: the hyperbola to the planned ignition by the simulation's Kepler code, then the burn by the integrator here
+    const ign = propagate(makeOrbit('body', mu, a.r, a.v, -3000), plan.burn.ignitionUt);
+    const flown = flyBurn(ign.r, ign.v, mass, NTR, energy, null, mu, true);
+    const left = conicFromState(mu, flown.r, flown.v, 0);
+    const mine = conicFromState(mu, plan.burn.r, plan.burn.v, 0);
+    expect(left.period).not.toBeNull();
+    expect(Math.abs(left.a - mine.a) / mine.a).toBeLessThan(1e-3);
+    expect(Math.abs(left.p / (1 + left.e) - plan.periapsis)).toBeLessThan(200);
+    expect(Math.abs(flown.minRadius - plan.burn.minRadius)).toBeLessThan(200);
+    expect(Math.abs(NTR.ve * Math.log(mass / flown.mass) - plan.burn.deltaV)).toBeLessThan(1);
+    // the orbit left is the ellipse asked for by its energy; a retrograde burn spread about the periapsis leaves a LOWER one
+    expect(Math.abs(orbitalEnergy(mu, plan.burn.r, plan.burn.v) - energy)).toBeLessThan(Math.abs(energy) * 0.01 + 50);
+    expect(plan.periapsis).toBeLessThan(a.rp);
+    expect(plan.feasible).toBe(true);
+    expect(plan.lowest).toBeGreaterThanOrEqual(floor);
+    // the loss against the periapsis impulse: far under the quarter a (omega t)^2 / 24 model caps at
+    const loss = (plan.burn.deltaV - plan.impulsive) / plan.impulsive;
+    if (process.env['SOLAR_SYSTEM_VERBOSE']) console.log(`capture, vinf ${vinf}: impulse ${plan.impulsive.toFixed(0)} m/s, finite ${plan.burn.deltaV.toFixed(0)} (${(100 * loss).toFixed(2)} %), ${(plan.burn.cutoffUt - plan.burn.ignitionUt).toFixed(0)} s from ${(plan.periapsisUt - plan.burn.ignitionUt).toFixed(0)} s before the periapsis; lowest ${((plan.burn.minRadius - R) / 1000).toFixed(1)} km, periapsis left ${((plan.periapsis - R) / 1000).toFixed(1)} km of ${(alt / 1000).toFixed(0)}`);
+    expect(loss).toBeLessThan(0.1);
+    expect(loss).toBeGreaterThan(-0.02);
+    // a floor the burn cannot keep: the plan says so, with what it lacks
+    const high = planCaptureBurn(mu, a.r, a.v, -3000, mass, NTR, energy, a.rp + 1e3, -3000 + 480)!;
+    expect(high.feasible).toBe(false);
+    expect(high.lowest).toBeLessThan(a.rp + 1e3);
   });
 });
 

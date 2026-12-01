@@ -54,12 +54,14 @@ import {
   integrateHoldBurn,
   meanOrbit,
   orbitalEnergy,
+  planCaptureBurn,
   stateOnConic,
   synodic,
   timeToDirection,
   velocityAfterTail,
   windowArc,
   type BurnEngine,
+  type CapturePlan,
   type FiniteBurn,
   type HoldDirection,
   type WindowArc,
@@ -111,6 +113,12 @@ export const WINDOW_SPAN_SYNODIC_SHARE = 0.8;
 /** The late correction is planned this long before the planet's sphere is entered: the larger of the two, s. */
 export const LATE_CORRECTION_LEAD = 10 * 86400;
 export const LATE_CORRECTION_CRUISE_SHARE = 0.1;
+/** A capture flown under the retrograde hold stays this far above the highest ground of a body without air, m (with air: above its top plus KICK_FLOOR_MARGIN of it). */
+export const CAPTURE_GROUND_MARGIN = 10e3;
+/** The approach periapsis is raised at most this many times for a capture burn that would come below that floor. */
+export const CAPTURE_RAISES = 3;
+/** The wider ellipses a held capture falls back to when the ship holds too little for the wanted one (apoapsis as shares of the sphere). */
+export const CAPTURE_WIDER_SHARES: readonly number[] = [0.6, 0.9];
 /** A capture short of delta-v is flown with what the ship holds less this reserve (m/s), when that exceeds the burn to the parabola by this share. */
 export const CAPTURE_RESERVE = 5;
 export const CAPTURE_BOUND_MARGIN = 0.02;
@@ -207,6 +215,26 @@ interface HeldBurn {
   deltaVBefore: number;
 }
 
+/** A capture flown as a finite burn under the retrograde hold, as planned and as flown (times UT s, speeds m/s, lengths m). */
+export interface CaptureRecord {
+  bodyId: string;
+  /** The approach hyperbola's periapsis passage and altitude at the plan; the planned ignition and throttle cut. */
+  periapsisUt: number;
+  approachAltitude: number;
+  ignitionUt: number;
+  cutoffUt: number;
+  /** Delta-v of the planned burn, and of the retrograde impulse at the approach periapsis into an orbit of the same energy. */
+  plannedDeltaV: number;
+  impulsive: number;
+  /** Lowest altitude of the planned thrust arc and of the orbit it leaves, above the equatorial radius; the floor it is held to. */
+  lowestAltitude: number;
+  floorAltitude: number;
+  /** Apoapsis of the wanted ellipse as a share of the body's sphere (wider than asked when the ship held too little). */
+  apoapsisShare: number;
+  /** Delta-v spent as flown (NaN before the burn). */
+  flownDeltaV: number;
+}
+
 /** The escape as planned and as flown (times UT s, speeds m/s, angles rad). */
 export interface EscapeRecord {
   /** The perigee passage the burn is centred about, the planned ignition and throttle cut. */
@@ -249,6 +277,14 @@ export class TransferPilot extends PilotCore {
   private trims = 0;
   private held: HeldBurn | null = null;
   private escapeRecord: EscapeRecord | null = null;
+  private captureRecord: CaptureRecord | null = null;
+  /** The approach periapsis radius a held capture asked for (null: the default aim), and how often it was raised. */
+  private captureAim: number | null = null;
+  private captureRaises = 0;
+  /** The capture at the target when it was flown as a finite burn under the retrograde hold (null: a node burn, or before it). */
+  get capture(): Readonly<CaptureRecord> | null {
+    return this.captureRecord;
+  }
   /** The escape flown as a finite burn (null when the departure was a node burn, or before it). */
   get escape(): Readonly<EscapeRecord> | null {
     return this.escapeRecord;
@@ -297,6 +333,7 @@ export class TransferPilot extends PilotCore {
 
   private periapsisRadius(bodyId: string): number {
     if (bodyId === this.targetId && this.tiny === true) return this.tinyOrbitRadius();
+    if (bodyId === this.targetId && this.captureAim !== null) return this.captureAim;
     const alt = bodyId === this.targetId && this.opts.periapsisAltitude !== undefined ? this.opts.periapsisAltitude : TransferPilot.defaultPeriapsisAltitude(this.defs, bodyId);
     return this.equatorialRadius(bodyId) + alt;
   }
@@ -1240,6 +1277,12 @@ export class TransferPilot extends PilotCore {
     const aHyp = p.conic.a;
     let dv = aHyp < 0 ? captureDeltaV(body.mu, aHyp, rp, ra) : Math.sqrt(body.mu * (2 / rp - 1 / aHyp)) - Math.sqrt(body.mu * (2 / rp - 2 / (rp + ra)));
     this.note(`capture about ${bodyId}: ${dv.toFixed(1)} m/s retrograde at periapsis ${((rp - this.equatorialRadius(bodyId)) / 1000).toFixed(2)} km`);
+    // a burn that sweeps more than KICK_ARC of true anomaly at the periapsis speed is not flown on a node
+    const vPeri = Math.sqrt(body.mu * (2 / rp - 1 / aHyp));
+    if (aHyp < 0 && this.burnTime(dv) > (KICK_ARC * rp) / vPeri) {
+      this.planHeldCapture(bodyId, rp, then);
+      return;
+    }
     // what the ship holds bounds the capture: a wider ellipse is still a bound orbit, down to the parabola
     const have = this.rd.deltaVTotal - CAPTURE_RESERVE;
     if (dv > have) {
@@ -1261,6 +1304,98 @@ export class TransferPilot extends PilotCore {
       trim: bodyId === this.targetId && this.isTinyMoon(),
       timeout: peri.ut - s.simUt + 7200,
       then,
+    });
+  }
+
+  /** The lowest a capture burn and the orbit it leaves may come to a body's centre: above its air's top plus KICK_FLOOR_MARGIN of it, or above its highest ground plus CAPTURE_GROUND_MARGIN. */
+  private captureFloor(bodyId: string): number {
+    const d = this.defs.bodies[bodyId]!;
+    return this.equatorialRadius(bodyId) + (d.atmosphere ? (1 + KICK_FLOOR_MARGIN) * d.atmosphere.simTop : (d.terrain?.maxElevation ?? 0) + CAPTURE_GROUND_MARGIN);
+  }
+
+  /**
+   * A long capture, planned as the finite burn it is (planCaptureBurn) and flown under the SAS `retrograde` hold:
+   * the ignition time of least delta-v whose thrust arc, and the orbit it leaves, stay above captureFloor; the
+   * throttle cut when the energy the engines' tail will leave is the wanted ellipse's. A plan that would come
+   * below the floor raises the approach periapsis first (the cruise tick then flies the approach correction and
+   * comes back here); a ship that holds too little for the wanted ellipse takes a wider one.
+   */
+  private planHeldCapture(bodyId: string, rp: number, then: () => void): void {
+    const s = this.s;
+    const mu = this.defs.bodies[bodyId]!.mu;
+    const eng = this.burnEngine();
+    if (!eng) {
+      this.fail('no armed engine for the capture');
+      return;
+    }
+    const R = this.equatorialRadius(bodyId);
+    const floor = this.captureFloor(bodyId);
+    const soi = this.bodySnap(bodyId).soiRadius ?? 10 * this.defs.bodies[bodyId]!.radius;
+    const have = this.rd.deltaVTotal - CAPTURE_RESERVE;
+    let plan: CapturePlan | null = null;
+    let share = NaN;
+    let energy = NaN;
+    for (const sh of [this.opts.captureApoapsisShare ?? 0.3, ...CAPTURE_WIDER_SHARES]) {
+      const e = -mu / (rp + Math.max(rp * 1.01, sh * soi));
+      const p = planCaptureBurn(mu, this.v.r, this.v.v, s.simUt, this.rd.mass, eng, e, floor, s.simUt + HOLD_ALIGN_LEAD + 60);
+      if (!p) continue;
+      plan = p;
+      share = sh;
+      energy = e;
+      if (!p.feasible || p.burn.deltaV <= have) break;
+    }
+    if (!plan) {
+      this.fail(`no capture about ${bodyId} can be planned on these engines from this approach`);
+      return;
+    }
+    if (!plan.feasible) {
+      if (bodyId !== this.targetId || this.captureRaises >= CAPTURE_RAISES) {
+        this.fail(`plan rejected: the capture burn would come ${((floor - plan.lowest) / 1000).toFixed(1)} km below the floor of ${((floor - R) / 1000).toFixed(1)} km about ${bodyId}`);
+        return;
+      }
+      this.captureRaises++;
+      this.captureAim = rp + Math.max(25e3, 0.15 * (rp - R), 1.3 * (floor - plan.lowest) + 5e3);
+      this.approachCorrected = false;
+      this.note(
+        `capture: the burn under the retrograde hold (${plan.burn.deltaV.toFixed(0)} m/s) and the orbit it leaves would come to ${((plan.lowest - R) / 1000).toFixed(1)} km, the floor is ${((floor - R) / 1000).toFixed(1)} km: the approach periapsis is raised from ${((rp - R) / 1000).toFixed(1)} to ${((this.captureAim - R) / 1000).toFixed(1)} km`,
+      );
+      return;
+    }
+    if (plan.burn.deltaV > have) {
+      this.fail(`the capture about ${bodyId} needs ${plan.burn.deltaV.toFixed(0)} m/s as a finite burn into the widest ellipse; the ship holds ${this.rd.deltaVTotal.toFixed(0)}`);
+      return;
+    }
+    const label = bodyId === this.targetId ? 'capture' : `capture-${bodyId}`;
+    const record: CaptureRecord = {
+      bodyId,
+      periapsisUt: plan.periapsisUt,
+      approachAltitude: rp - R,
+      ignitionUt: plan.burn.ignitionUt,
+      cutoffUt: plan.burn.cutoffUt,
+      plannedDeltaV: plan.burn.deltaV,
+      impulsive: plan.impulsive,
+      lowestAltitude: plan.lowest - R,
+      floorAltitude: floor - R,
+      apoapsisShare: share,
+      flownDeltaV: NaN,
+    };
+    if (bodyId === this.targetId) this.captureRecord = record;
+    this.note(
+      `capture under the retrograde hold: ${plan.burn.deltaV.toFixed(0)} m/s from T+${(plan.burn.ignitionUt - s.simUt).toFixed(0)} s for ${(plan.burn.cutoffUt - plan.burn.ignitionUt).toFixed(0)} s, ${(plan.periapsisUt - plan.burn.ignitionUt).toFixed(0)} s before the approach periapsis to ${(plan.burn.cutoffUt - plan.periapsisUt).toFixed(0)} s after it (the impulse there ${plan.impulsive.toFixed(0)} m/s: finite-burn loss ${(plan.burn.deltaV - plan.impulsive).toFixed(0)}), into an ellipse of apoapsis ${share} of the sphere; lowest ${((plan.burn.minRadius - R) / 1000).toFixed(1)} km on the way, periapsis left ${((plan.periapsis - R) / 1000).toFixed(1)} km (floor ${((floor - R) / 1000).toFixed(1)} km)`,
+    );
+    const cut = energy;
+    this.beginHeld({
+      label,
+      hold: 'retrograde',
+      ignitionUt: plan.burn.ignitionUt,
+      lever: 1,
+      stop: (r, v) => orbitalEnergy(mu, r, v) <= cut,
+      maxDuration: 3 * (plan.burn.cutoffUt - plan.burn.ignitionUt) + 600,
+      planned: plan.burn.deltaV,
+      then: () => {
+        record.flownDeltaV = this.dvFlown[label] ?? NaN;
+        then();
+      },
     });
   }
 

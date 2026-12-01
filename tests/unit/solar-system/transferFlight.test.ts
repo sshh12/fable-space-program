@@ -15,7 +15,7 @@ import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '../../../src/core/contracts/defs';
 import type { Vec3 } from '../../../src/core/math/vec3';
-import { createTransferPilot, type EscapeRecord } from '../../../src/pilot/generic/transfer';
+import { createTransferPilot, type CaptureRecord, type EscapeRecord } from '../../../src/pilot/generic/transfer';
 import { runHeadless } from '../../../src/pilot/runner';
 import { createSession } from '../../../src/session';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
@@ -44,6 +44,8 @@ export interface FlightResult {
   wallSeconds: number;
   /** The escape as planned and flown, when the departure was a finite burn under the prograde hold (null: a node burn). */
   escape: EscapeRecord | null;
+  /** The capture at the target as planned and flown, when it was a finite burn under the retrograde hold (null: a node burn). */
+  capture: CaptureRecord | null;
 }
 
 /**
@@ -101,6 +103,7 @@ export async function fly(scenarioId: string, targetId: string, startUt: number,
     simDays: run.simTime / 86400,
     wallSeconds,
     escape: pilot.escape ? { ...pilot.escape } : null,
+    capture: pilot.capture ? { ...pilot.capture } : null,
   };
 }
 
@@ -161,7 +164,14 @@ describe.skipIf(!runs('callisto'))('a transfer flight to a moon of a giant: Call
     const impulse = Math.sqrt(len(esc.wanted) ** 2 + (2 * earth.mu) / rPark) - Math.sqrt(earth.mu / rPark);
     expect(departure).toBeGreaterThan(impulse);
     expect(departure - impulse).toBeLessThan(0.03 * impulse);
-    // the capture leaves a margin by the read-out (the propellant, not the pilot's record of its burns)
+    // the capture: a finite burn under the retrograde hold, within 1 % of its plan, above its floor, into the orbit planned
+    const cap = r.capture!;
+    expect(cap, 'the capture was flown as a finite burn').not.toBeNull();
+    expect(Math.abs(cap.flownDeltaV - cap.plannedDeltaV)).toBeLessThan(0.01 * cap.plannedDeltaV);
+    expect(cap.plannedDeltaV - cap.impulsive).toBeLessThan(0.03 * cap.impulsive);
+    expect(cap.lowestAltitude).toBeGreaterThan(cap.floorAltitude);
+    expect(Math.abs(r.periapsisAltitude - cap.lowestAltitude)).toBeLessThan(5e3);
+    // and it leaves a margin by the read-out (the propellant, not the pilot's record of its burns)
     expect(r.deltaVLeft).toBeGreaterThan(100);
   }, 3_600_000);
 });

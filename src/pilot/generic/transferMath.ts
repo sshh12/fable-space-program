@@ -680,6 +680,97 @@ export function aimEscape(
   return out;
 }
 
+/** State on a conic of either kind at time t (a closed one by stateOnConic; a hyperbola by its Kepler equation, as positionOnConic). */
+export function stateOnAnyConic(c: ConicElements, t: number): { r: Vec3; v: Vec3 } {
+  if (c.e < 1 && c.period !== null) return stateOnConic(c, t);
+  const a = -c.a;
+  if (!(c.e > 1) || !(a > 0) || !Number.isFinite(a)) throw new Error('stateOnAnyConic: neither a closed conic nor a hyperbola');
+  const M = Math.sqrt(c.mu / (a * a * a)) * (t - c.tPeriapsis);
+  let H = Math.asinh(M / c.e);
+  for (let i = 0; i < 60; i++) {
+    const d = (c.e * Math.sinh(H) - H - M) / (c.e * Math.cosh(H) - 1);
+    H -= d;
+    if (Math.abs(d) < 1e-13 * Math.max(1, Math.abs(H))) break;
+  }
+  const nu = 2 * Math.atan(Math.sqrt((c.e + 1) / (c.e - 1)) * Math.tanh(H / 2));
+  return { r: conicPosition(c, nu), v: conicVelocity(c, nu) };
+}
+
+/** A capture planned as a finite burn under the retrograde hold. */
+export interface CapturePlan {
+  burn: FiniteBurn;
+  /** Periapsis radius of the orbit the burn leaves, and the least of it and of the thrust arc's lowest radius, m. */
+  periapsis: number;
+  lowest: number;
+  /** Whether `lowest` is at or above the floor asked for (false: the plan that comes nearest to it). */
+  feasible: boolean;
+  /** The periapsis passage of the approach hyperbola, and the retrograde impulse there into an orbit of the same energy (what the finite burn's loss is measured against), m/s. */
+  periapsisUt: number;
+  impulsive: number;
+}
+
+/**
+ * The capture from an approach hyperbola (state r, v about mu at nowUt, coasting, its periapsis ahead) as a FINITE
+ * burn under the retrograde hold: ignition at a time to be found, the throttle cut when the energy the cut leaves
+ * (after the engines' tail) is down to `energy` (negative: the bound orbit wanted). A retrograde burn spread about
+ * the periapsis flies lower than the hyperbola and leaves an orbit whose periapsis is lower still, so every
+ * candidate is integrated (integrateHoldBurn) and judged by the lowest radius of its thrust arc and the periapsis
+ * of the orbit it leaves: of the ignition times from 1.3 burn times before the periapsis to 0.1 (not before
+ * `earliestUt`) the one of least delta-v that stays at or above `floor`, refined between its neighbours. When none
+ * stays above it: the one that comes nearest, `feasible` false (the approach must be raised by what it lacks).
+ * Null when the state is not a hyperbola with its periapsis ahead or no candidate reaches the energy.
+ */
+export function planCaptureBurn(mu: number, r: Vec3, v: Vec3, nowUt: number, mass: number, eng: BurnEngine, energy: number, floor: number, earliestUt: number): CapturePlan | null {
+  const c = conicFromState(mu, r, v, nowUt);
+  if (!(c.e > 1) || !(c.a < 0) || !(c.tPeriapsis > nowUt) || !(eng.thrust > 0) || !(energy < 0)) return null;
+  const rp = c.p / (1 + c.e);
+  const vp = Math.sqrt(mu * (2 / rp - 1 / c.a));
+  const left = 2 * (energy + mu / rp);
+  if (!(left > 0)) return null;
+  const impulsive = vp - Math.sqrt(left);
+  const tb = (mass * (1 - Math.exp(-impulsive / eng.ve))) / (eng.thrust / eng.ve);
+  if (!(tb > 0) || !Number.isFinite(tb)) return null;
+  const stop = (rr: Vec3, vv: Vec3): boolean => orbitalEnergy(mu, rr, vv) <= energy;
+  const at = (share: number): CapturePlan | null => {
+    const ignitionUt = c.tPeriapsis - share * tb;
+    if (ignitionUt < earliestUt) return null;
+    const s0 = stateOnAnyConic(c, ignitionUt);
+    const burn = integrateHoldBurn(mu, s0.r, s0.v, ignitionUt, mass, eng, 'retrograde', stop, 6 * tb + 600);
+    if (!burn) return null;
+    const after = conicFromState(mu, burn.r, burn.v, burn.endUt);
+    const periapsis = after.p / (1 + after.e);
+    const lowest = Math.min(periapsis, burn.minRadius);
+    return { burn, periapsis, lowest, feasible: lowest >= floor, periapsisUt: c.tPeriapsis, impulsive };
+  };
+  const better = (x: CapturePlan | null, y: CapturePlan | null): CapturePlan | null => {
+    if (!x) return y;
+    if (!y) return x;
+    if (x.feasible !== y.feasible) return x.feasible ? x : y;
+    return x.feasible ? (y.burn.deltaV < x.burn.deltaV ? y : x) : y.lowest > x.lowest ? y : x;
+  };
+  let best: CapturePlan | null = null;
+  let bestShare = NaN;
+  for (let i = 0; i <= 24; i++) {
+    const share = 0.1 + 0.05 * i;
+    const plan = at(share);
+    const pick = better(best, plan);
+    if (pick !== best && pick === plan) bestShare = share;
+    best = pick;
+  }
+  if (!best) return null;
+  // between the neighbours of the best share: a few halvings
+  let span = 0.025;
+  for (let k = 0; k < 4; k++, span /= 2) {
+    for (const share of [bestShare - span, bestShare + span]) {
+      const plan = at(share);
+      const pick = better(best, plan);
+      if (pick !== best && pick === plan) bestShare = share;
+      best = pick;
+    }
+  }
+  return best;
+}
+
 // ------------------------------------------------------------------------------------- the window
 
 export interface WindowArc {
