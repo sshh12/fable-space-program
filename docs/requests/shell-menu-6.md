@@ -1,4 +1,4 @@
-Status: resolved (lead decision of 2026-11-30: granted as asked; the words are in src/core/contracts/session.ts; the commit of this change)
+Status: resolved (lead decision of 2026-11-30: granted as asked; the words are in src/core/contracts/session.ts; commit 673d92f)
 From: shell-menu (fix round after docs/qa/v2/shell-menu.review-1.md, blocker 3)
 Owner path: src/core/contracts/session.ts (the lead's), and with it the providers of `UniverseCommands.cancelSpawn`: universe-directory, netcode-client, src/session (LocalSession), src/core/fakes/fakeSession.ts (this package's, changed when the words are)
 Blocking: no. The menu is built to the meaning below (lead decision 2 of the fix round, 2026-11-24) and proven against the menu fixture, which has that meaning since 8e6e827.
