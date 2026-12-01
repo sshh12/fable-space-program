@@ -15,7 +15,7 @@ import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '../../../src/core/contracts/defs';
 import type { Vec3 } from '../../../src/core/math/vec3';
-import { createTransferPilot, type CaptureRecord, type EscapeRecord } from '../../../src/pilot/generic/transfer';
+import { createTransferPilot, type ArrivalRecord, type CaptureRecord, type EscapeRecord, type TransferPilotOptions } from '../../../src/pilot/generic/transfer';
 import { runHeadless } from '../../../src/pilot/runner';
 import { createSession } from '../../../src/session';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
@@ -49,6 +49,10 @@ export interface FlightResult {
   escape: EscapeRecord | null;
   /** The capture at the target as planned and flown, when it was a finite burn under the retrograde hold (null: a node burn). */
   capture: CaptureRecord | null;
+  /** The arrival for a moon: both ways costed, the one taken, the capture sequence as planned and flown (null: a planet target). */
+  arrival: ArrivalRecord | null;
+  /** The capture at the planet of a capture sequence (null: none). */
+  planetCapture: CaptureRecord | null;
 }
 
 /**
@@ -61,6 +65,8 @@ export async function fly(
   startUt: number,
   arrival?: { startUt: number; bodyId: string; r: Vec3; v: Vec3 },
   refuel?: { orbit: RefuelStart['orbit']; lh2: number; windowSpan: number },
+  pilotOptions: Partial<TransferPilotOptions> = {},
+  maxSimYears = 8,
 ): Promise<FlightResult> {
   const t0 = performance.now();
   const { defs: base } = await loadStaged();
@@ -80,15 +86,26 @@ export async function fly(
   startUt = sc.startUt;
   const defs: DefLibrary = { ...base, scenarios: { ...base.scenarios, [sc.id]: sc } };
   const terrain = await createTerrainProvider(defs, createFsTileSource(TILES), { preload: 'launchSystems' });
+  // An unloaded body has no heights (the provider refuses the query), and neither the island nor the predictor yet
+  // holds a body before a path can come under the top of its elevation range: the flight loads the terrain of its
+  // target and of the other moons of the target's planet itself (a planned path about the planet that crosses a
+  // sibling's sphere makes the predictor ask for that moon's ground: Rhea, on the way in to Dione). These lines can
+  // go once the island and the predictor hold their bodies (island-core; the hand-off, section 6).
+  const planetOf = base.bodies[targetId]!.parent !== null && base.bodies[base.bodies[targetId]!.parent!]!.parent !== null ? base.bodies[targetId]!.parent! : targetId;
+  for (const b of Object.values(defs.bodies)) {
+    if (!b.terrain || (b.id !== targetId && b.id !== planetOf && b.parent !== planetOf)) continue;
+    const held = await terrain.loadBody(b.id, `transfer-flight-${b.id}`);
+    if (!held.ok) throw new Error(`fly: the terrain of ${b.id} could not be held (${held.reason})`);
+  }
   const sim = createSession(defs, sc.id, { terrain });
   const log: string[] = [];
   const wall = (): string => `${((performance.now() - t0) / 1000).toFixed(0)} s`;
-  const pilot = createTransferPilot(defs, sim.scenario!, { targetId, ...(refuel ? { windowSpan: refuel.windowSpan } : {}), onLog: (e) => log.push(`${((e.ut - startUt) / 86400).toFixed(3)} d [${wall()}] ${e.phase}: ${e.note}`) });
+  const pilot = createTransferPilot(defs, sim.scenario!, { targetId, ...(refuel ? { windowSpan: refuel.windowSpan } : {}), ...pilotOptions, onLog: (e) => log.push(`${((e.ut - startUt) / 86400).toFixed(3)} d [${wall()}] ${e.phase}: ${e.note}`) });
   await sim.ready;
   const deltaVStart = sim.peek().readouts.deltaVTotal;
   let run: Awaited<ReturnType<typeof runHeadless>>;
   try {
-    run = await runHeadless(sim, pilot, { maxSimTime: 8 * 365.25 * 86400, record: false });
+    run = await runHeadless(sim, pilot, { maxSimTime: maxSimYears * 365.25 * 86400, record: false });
   } catch (e) {
     console.log(log.join('\n'));
     throw e;
@@ -116,6 +133,8 @@ export async function fly(
     wallSeconds,
     escape: pilot.escape ? { ...pilot.escape } : null,
     capture: pilot.capture ? { ...pilot.capture } : null,
+    arrival: pilot.arrival ? { ...pilot.arrival } : null,
+    planetCapture: pilot.planetCapture ? { ...pilot.planetCapture } : null,
   };
 }
 

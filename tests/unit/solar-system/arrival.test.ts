@@ -261,9 +261,29 @@ describe('planMoonArrival: flyby against capture sequence, by cost', () => {
     expect(plan.choice).toBe('flyby');
   });
 
-  it('an asymptote too far out of the plane for any periapsis up to the moon orbit: neither exists', () => {
-    const a = dione({ mu: 5.793939e15, sIn: outOfPlane(W, { x: 1, y: 0, z: 0 }, 70.18 * DEG), vinf: 4962, moonOrbitRadius: 129.8e6, periapsisFloor: 26.1e6, rings: [], ringNormal: null });
+  it('Miranda as the window of 2030 arrives, 70 deg out of its plane: no flyby, and a capture only far above its orbit', () => {
+    // Uranus's equator stands nearly upright on its orbit and the arrival of 2047 is three years before its equinox
+    const a = dione({ mu: 5.793939e15, sIn: outOfPlane(W, { x: 1, y: 0, z: 0 }, 70.18 * DEG), vinf: 4962, moonOrbitRadius: 129.8e6, moonMu: 4.3e9, moonPeriapsis: 0.4e6, moonApoapsis: 0.4e6, apoapsis: 0.3 * 51.76e9, periapsisFloor: 30.7e6, rings: [], ringNormal: null });
     const plan = planMoonArrival(a);
+    expect(plan.flyby).toBeNull();
+    const seq = plan.capture!;
+    // the least periapsis that can lie in the plane: (mu / vinf^2) (1 / cos(dec) - 1) = 459 Mm, 3.5 of the moon's orbit radius
+    const least = (a.mu / a.vinf ** 2) * (1 / Math.cos(70.18 * DEG) - 1);
+    expect(least / 1e6).toBeGreaterThan(455);
+    expect(seq.periapsis).toBeGreaterThan(least);
+    expect(seq.periapsis).toBeLessThan(1.3 * least);
+    // hand values at that radius: the capture about 2,100 m/s (the well is shallow there), the moon met at 2,730 m/s
+    expect(seq.captureDeltaV).toBeGreaterThan(1900);
+    expect(seq.captureDeltaV).toBeLessThan(2400);
+    expect(Math.abs(seq.relativeSpeed - 2730)).toBeLessThan(30);
+    expect(seq.cost).toBeGreaterThan(4800);
+    expect(plan.choice).toBe('capture');
+    if (process.env['SOLAR_SYSTEM_VERBOSE'])
+      console.log(`Miranda: capture at ${(seq.periapsis / 1e6).toFixed(0)} Mm, ${(seq.inclination / DEG).toFixed(1)} deg: ${seq.captureDeltaV.toFixed(0)} + ${seq.nodeDeltaV.toFixed(0)} + ${seq.moonDeltaV.toFixed(0)} (at ${seq.relativeSpeed.toFixed(0)} m/s) = ${seq.cost.toFixed(0)} m/s in ${(seq.duration / 86400).toFixed(0)} d`);
+  });
+
+  it('an asymptote all but normal to the plane: neither way exists', () => {
+    const plan = planMoonArrival(dione({ sIn: outOfPlane(W, { x: 1, y: 0, z: 0 }, 89.5 * DEG) }));
     expect(plan.capture).toBeNull();
     expect(plan.flyby).toBeNull();
     expect(plan.choice).toBeNull();

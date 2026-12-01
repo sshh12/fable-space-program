@@ -16,6 +16,20 @@
  *      approach correction when the periapsis is off;
  *   5. capture: a retrograde node at the periapsis about the target into a bound ellipse (apoapsis a share of the
  *      target's sphere of influence).
+ *
+ * THE ARRIVAL FOR A MOON is decided far out, by cost (transferMath's planMoonArrival, the choice and both costs in
+ * `TransferPilot.arrival`), between the FLYBY (steps 3 to 5 as above: the approach hyperbola itself passes the moon,
+ * tangent to its orbit, and the capture is at the moon) and the CAPTURE SEQUENCE (arrivalTick): the cruise
+ * corrections aim the B-plane point of the prograde hyperbola whose periapsis lies IN THE MOON'S PLANE, deep in the
+ * planet's well (above the floor of its air, clear of the radii of its rings where its definition states any); the
+ * capture there is a finite burn under the retrograde hold into a far ellipse whose period brings the moon to the
+ * tangent point; at the far node of the moon's plane ONE burn turns the plane into the moon's, raises the periapsis
+ * onto the moon's orbit and times the pass; the moon is met on the tangent pass, prograde and in its plane (a tiny
+ * moon: the velocity match on its orbit a standoff behind it, the closing burns and the closed orbit; any other: the capture at
+ * its periapsis). An approach asymptote is seldom in a moon's plane (Saturn's equator is tilted 26.7 deg to its
+ * orbit): the flyby then meets the moon at several km/s more than the coplanar sum, and nothing but a far node
+ * turns a plane for little. The moon months ahead is taken from its orbit definition (bodyTrack), not from the
+ * osculating conic of the snapshot.
  * The pilot reads the snapshot and the definitions only; a short burn is flown by PilotCore (SAS maneuver hold,
  * throttle to the remaining delta-v, staging on flame-out).
  *
@@ -34,6 +48,7 @@
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { BodySnapshot, Patch, SimSnapshot } from '@/core/contracts/sim';
 import { conicFromState, conicRadiusCrossing, timeSincePeriapsis, type ConicElements } from '@/core/math/conic';
+import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { PilotCore, type PilotLogEntry } from '../core';
@@ -41,9 +56,13 @@ import { compassSearch, minNormNewton, type Budget, type NodeVars, type Plan } f
 import {
   aimDeparture,
   aimEscape,
+  approachOf,
+  arrivalAim,
   asymptoteOf,
   bestWindow,
   bodyStateAt,
+  bodyTrack,
+  closestOnTrack,
   captureDeltaV,
   captureDeltaVFromExcess,
   closestToMoon,
@@ -52,18 +71,26 @@ import {
   ejectionPoint,
   CIRCULAR_ECCENTRICITY,
   integrateHoldBurn,
+  lambert,
   meanOrbit,
   orbitalEnergy,
+  phasedApoapsis,
   planCaptureBurn,
+  planMoonArrival,
+  relativeTo,
+  spheroidRadius,
+  stateOnAnyConic,
   stateOnConic,
   synodic,
   timeToDirection,
   velocityAfterTail,
   windowArc,
+  type BodyTrack,
   type BurnEngine,
   type CapturePlan,
   type FiniteBurn,
   type HoldDirection,
+  type MoonArrivalInput,
   type WindowArc,
   type WindowSearch,
 } from './transferMath';
@@ -79,6 +106,12 @@ export interface TransferPilotOptions {
   correctionDelay?: number;
   /** Departures searched for the window, from the start on, s (default WINDOW_SPAN_SYNODIC_SHARE of the synodic period). */
   windowSpan?: number;
+  /**
+   * The way to a moon of the planet (default: the cheaper by transferMath's planMoonArrival; a moon whose sphere a
+   * flyby crosses in less than TINY_MOON_CROSSING is always met by the capture sequence): asked for, it is flown
+   * whatever it costs, and the record says so.
+   */
+  arrival?: 'flyby' | 'capture';
   onLog?: (e: PilotLogEntry) => void;
 }
 
@@ -147,19 +180,33 @@ export const RENDEZVOUS_STANDOFF_SOI_SHARE = 2;
 /** Closing burns flown at most before the rendezvous gives up (each trims what the last left), and the largest one, m/s. */
 export const RENDEZVOUS_CLOSINGS = 4;
 export const RENDEZVOUS_CLOSING_MAX = 60;
-/** The velocity match is flown only within this many standoffs of the moon; otherwise the phasing is flown again (at most RENDEZVOUS_PHASINGS more times). */
-export const RENDEZVOUS_MATCH_STANDOFFS = 10;
-export const RENDEZVOUS_PHASINGS = 2;
+/** The closing speed toward a tiny moon, as a multiple of the least that reaches the orbit radius about it from its sphere's edge (closingAim); no closing arc is shorter than RENDEZVOUS_CLOSING_MIN_TIME (s). */
+export const RENDEZVOUS_CLOSING_SPEED = 1.25;
+export const RENDEZVOUS_CLOSING_MIN_TIME = 600;
+/** The velocity match is flown only when the tangent pass comes within this share of the standoff of the meeting point behind the moon; what it leaves is matched again at most RENDEZVOUS_MATCH_TRIMS times, while above RENDEZVOUS_MATCH_TRIM_MIN (m/s). */
+export const RENDEZVOUS_MATCH_MISS_SHARE = 0.25;
+export const RENDEZVOUS_MATCH_TRIMS = 2;
+export const RENDEZVOUS_MATCH_TRIM_MIN = 1;
+/** A capture periapsis, and every crossing of the ring plane by the approach and the capture orbit, keeps this share of a ring's radii clear on either side. */
+export const RING_CLEARANCE = 0.02;
+/**
+ * The approach hyperbola is checked in the planet's sphere at most this many times (at the edge, then each time
+ * four fifths of the time to the periapsis are gone) and corrected when its B-plane point is off by more than
+ * ARRIVAL_AIM_TOLERANCE of its length; never nearer the periapsis than ARRIVAL_AIM_MIN_LEAD (s).
+ */
+export const ARRIVAL_AIMS = 3;
+export const ARRIVAL_AIM_TOLERANCE = 0.002;
+export const ARRIVAL_AIM_MIN_LEAD = 6 * 3600;
+/** Trims after the burn at the far node at most (each takes what the last burn left). */
+export const ARRIVAL_NODE_TRIMS = 2;
+/** The trims of the meeting are planned this many periods of the moon before the tangent pass (one that comes up with under a quarter of its lead left is not flown). */
+export const MEETING_TRIM_LEADS: readonly number[] = [5, 0.5, 0.1];
+/** Samples of the pilot's own closest-approach search over half a period of the moon about the tangent pass. */
+export const MEETING_SAMPLES = 512;
 /** Where in the band between a tiny moon's highest ground and its sphere the orbit is aimed (the thrusters' 0.1 m/s leaves about a kilometre of apoapsis above it). */
 export const TINY_ORBIT_BAND_SHARE = 0.35;
 /** Trims at most toward the circular orbit about a tiny moon (each takes what the thrusters left of the last). */
 export const TINY_ORBIT_TRIMS = 8;
-/** The last trim of the meeting is planned this share of the phasing orbit's period before the meeting periapsis. */
-export const RENDEZVOUS_FINAL_TRIM_SHARE = 0.25;
-/** The phasing orbit's period is at least this share of the moon's (its apoapsis then clears the moon's orbit). */
-export const RENDEZVOUS_MIN_PERIOD_SHARE = 1.15;
-/** The phasing and its trim are planned this long after the apsis, s. */
-export const RENDEZVOUS_APSIS_OFFSET = 60;
 export const NO_ENCOUNTER = 1e9;
 export const NOTHING_FOUND = 1e12;
 
@@ -235,6 +282,48 @@ export interface CaptureRecord {
   flownDeltaV: number;
 }
 
+/**
+ * The arrival at a planet for one of its moons: the two ways costed at the decision, the one taken, the capture
+ * sequence as planned and as flown (speeds m/s, lengths m from the planet's centre, angles rad; NaN: not planned,
+ * or not flown yet).
+ */
+export interface ArrivalRecord {
+  /** The way taken; `byCost` false when the options asked for it or a tiny moon left no choice. */
+  choice: 'flyby' | 'capture';
+  byCost: boolean;
+  /** The sum of each way's burns as impulses (null: that way does not exist for this approach). */
+  flybyCost: number | null;
+  captureCost: number | null;
+  /** The approach at the decision: excess speed, and the angle of the asymptote out of the moon's plane. */
+  vinf: number;
+  declination: number;
+  /** The capture sequence as planned: the periapsis aimed at, the far apoapsis, the inclination to the moon's plane, and its burns. */
+  periapsis: number;
+  apoapsis: number;
+  inclination: number;
+  captureDeltaV: number;
+  nodeDeltaV: number;
+  relativeSpeed: number;
+  moonDeltaV: number;
+  /** The lowest periapsis the plan may use, and the floor the capture burn is held to at the latitude of its periapsis (above the spheroid there). */
+  periapsisFloor: number;
+  captureFloor: number;
+  /** The capture orbit as flown: periapsis, apoapsis, inclination to the moon's plane, and how far its periapsis lies out of that plane. */
+  flownPeriapsis: number;
+  flownApoapsis: number;
+  flownInclination: number;
+  flownApseLatitude: number;
+  /** The apoapsis the capture burn was cut for (phased with the moon), and the moon's arc from the tangent point that the capture orbit as flown would leave (m): what the far-node burn's radial part takes out. */
+  phasedApoapsis: number;
+  phaseAtNode: number;
+  /** The burn at the far node as planned: its size and its radial part. */
+  nodeBurn: number;
+  nodeRadial: number;
+  /** The tangent pass as flown: the closest approach to the moon and the speed relative to it there (a tiny moon: where the match is flown). */
+  meetingDistance: number;
+  meetingSpeed: number;
+}
+
 /** The escape as planned and as flown (times UT s, speeds m/s, angles rad). */
 export interface EscapeRecord {
   /** The perigee passage the burn is centred about, the planned ignition and throttle cut. */
@@ -289,11 +378,33 @@ export class TransferPilot extends PilotCore {
   get escape(): Readonly<EscapeRecord> | null {
     return this.escapeRecord;
   }
-  /** The rendezvous step for a tiny moon (rendezvousTick), and whether the target is one (decided in the planet's sphere). */
+  /** The capture at the PLANET of an arrival for a moon by the capture sequence (always a finite burn under the retrograde hold; null before it). */
+  private planetCaptureRecord: CaptureRecord | null = null;
+  get planetCapture(): Readonly<CaptureRecord> | null {
+    return this.planetCaptureRecord;
+  }
+  /** The arrival for a moon (null: a planet target, or before the decision), and its record for the flight. */
+  private arrivalRecord: ArrivalRecord | null = null;
+  get arrival(): Readonly<ArrivalRecord> | null {
+    return this.arrivalRecord;
+  }
+  /** The step of the capture sequence (arrivalTick); the periapsis its approach aims at; the checks of the approach made, the time of the next, and a correction a raised periapsis asks for at once. */
+  private ar = 0;
+  private arrivalAimRadius = NaN;
+  private aimChecks = 0;
+  private aimNextUt = -Infinity;
+  private aimForced = false;
+  private nodeTrims = 0;
+  private meetTrims = 0;
+  /** The moon as the pilot extrapolates it (moonTrack), what the tangent pass is aimed at (meetingTrack), and the trims of the velocity match flown. */
+  private track: BodyTrack | null = null;
+  private meetTrack: BodyTrack | null = null;
+  private matchTrims = 0;
+  /** When the closing arc passes the moon (closingAim), UT s (null before the match). */
+  private closeUt: number | null = null;
+  /** The closing step at a tiny moon (rendezvousTick), and whether the target is one (decided with the arrival). */
   private rv = 0;
   private closings = 0;
-  private phasings = 0;
-  private finalTrimmed = false;
   private circularizations = 0;
   private tiny: boolean | null = null;
   private approachCorrected = false;
@@ -540,11 +651,12 @@ export class TransferPilot extends PilotCore {
           this.warpFor(Math.max(60, until - s.simUt) - 120);
           return;
         }
-        if (this.v.bodyId === this.planetId && this.planetId !== this.targetId && this.isTinyMoon()) {
-          this.rendezvousTick();
-          return;
-        }
         if (this.v.bodyId === this.planetId && this.planetId !== this.targetId) {
+          if (!this.decideArrival()) return;
+          if (this.arrivalRecord!.choice === 'capture') {
+            this.arrivalTick();
+            return;
+          }
           const cost = (p: readonly Patch[]): number => arrivalCost(p, this.targetId, this.planetId, this.periapsisRadius(this.targetId), this.equatorialRadius(this.targetId));
           if (!this.moonCorrected) {
             // early, at the sphere's edge: the moon on its osculating orbit (the predictor's first closest approach of a long patch is not the pass)
@@ -1123,11 +1235,17 @@ export class TransferPilot extends PilotCore {
   private planHeliocentricCorrection(label: string): void {
     const cost = (snap: SimSnapshot): number => this.heliocentricCost(snap.patches.planned);
     const limit = NO_ENCOUNTER;
-    this.note(`${label}: cost before ${this.heliocentricCost(this.s.patches.current).toFixed(1)}`);
+    if (this.planetId !== this.targetId && !this.decideArrival()) return;
+    const sequence = this.arrivalRecord?.choice === 'capture';
+    this.note(`${label}: cost before ${(sequence ? this.aimCost(this.s.patches.current) : this.heliocentricCost(this.s.patches.current)).toFixed(1)}`);
     if (this.planetId === this.targetId) {
       const rp = this.planetAimRadius();
       const R = this.equatorialRadius(this.planetId);
       this.runCorrection(label, cost, [(snap) => signedPeriapsisError(snap.patches.planned, this.planetId, rp, R)], limit, `no encounter with ${this.planetId}`);
+    } else if (sequence) {
+      // the capture sequence is decided here, far out, where the aim is nearly free: the B-plane point of the prograde
+      // hyperbola whose periapsis lies in the moon's plane at the radius the plan chose
+      this.runCorrection(label, (snap) => this.aimCost(snap.patches.planned), [(snap) => this.aimResidual(snap.patches.planned)], limit, `no approach of ${this.planetId} with its periapsis in the plane of ${this.targetId}`);
     } else {
       // a moon met on the flyby (not a tiny one, which is met after a capture at the planet): the tangent prograde pass first
       const pp = this.planetPatch(this.s.patches.current);
@@ -1206,7 +1324,7 @@ export class TransferPilot extends PilotCore {
     stages: ((snap: SimSnapshot) => number | number[] | null)[],
     limit: number,
     why: string,
-    opts: { ut?: number; tolerance?: number; maxDeltaV?: number; initial?: Partial<NodeVars>; probe?: number; then?: () => void } = {},
+    opts: { ut?: number; tolerance?: number; maxDeltaV?: number; initial?: Partial<NodeVars>; probe?: number; then?: () => void; refuse?: (snap: SimSnapshot) => string | null } = {},
   ): void {
     const start: NodeVars = { ut: opts.ut ?? this.s.simUt + 900, prograde: 0, normal: 0, radial: 0, ...opts.initial };
     const tolerance = opts.tolerance ?? 2;
@@ -1254,6 +1372,8 @@ export class TransferPilot extends PilotCore {
       reject: (snap) => {
         const n = snap.nodes[0];
         if (opts.maxDeltaV !== undefined && n && Math.hypot(n.dv.prograde, n.dv.normal, n.dv.radial) > opts.maxDeltaV) return `the ${label} burn exceeds ${opts.maxDeltaV} m/s`;
+        const refused = opts.refuse ? opts.refuse(snap) : null;
+        if (refused !== null) return refused;
         return cost(snap) >= limit ? `${why} (${stages.map((f, i) => `stage ${i + 1} residual ${JSON.stringify(f(snap))} km`).join(', ')})` : null;
       },
       describe: (snap) => `cost after ${cost(snap).toFixed(1)}`,
@@ -1307,10 +1427,22 @@ export class TransferPilot extends PilotCore {
     });
   }
 
-  /** The lowest a capture burn and the orbit it leaves may come to a body's centre: above its air's top plus KICK_FLOOR_MARGIN of it, or above its highest ground plus CAPTURE_GROUND_MARGIN. */
-  private captureFloor(bodyId: string): number {
+  /**
+   * The lowest a capture burn and the orbit it leaves may come to a body's centre: above its air's top plus
+   * KICK_FLOOR_MARGIN of it, or above its highest ground (the definition's declared `maxElevation`, the top of the
+   * terrain's elevation range: never a height query) plus CAPTURE_GROUND_MARGIN. Measured from the body's SPHEROID
+   * under the periapsis (`sinLat`: the sine of its planetocentric latitude; the equator, the highest, by default):
+   * the mean sphere of an oblate giant stands thousands of kilometres off its surface.
+   */
+  private captureFloor(bodyId: string, sinLat = 0): number {
     const d = this.defs.bodies[bodyId]!;
-    return this.equatorialRadius(bodyId) + (d.atmosphere ? (1 + KICK_FLOOR_MARGIN) * d.atmosphere.simTop : (d.terrain?.maxElevation ?? 0) + CAPTURE_GROUND_MARGIN);
+    const surface = d.shape ? spheroidRadius(d.shape.equatorialRadius, d.shape.polarRadius, sinLat) : d.radius;
+    return surface + (d.atmosphere ? (1 + KICK_FLOOR_MARGIN) * d.atmosphere.simTop : (d.terrain?.maxElevation ?? 0) + CAPTURE_GROUND_MARGIN);
+  }
+
+  /** The unit vector of a body's north pole in the axes its vessels' states are in (its spin axis). */
+  private poleOf(bodyId: string): Vec3 {
+    return quat.rotate(this.bodySnap(bodyId).qFixedToRoot, { x: 0, y: 0, z: 1 });
   }
 
   /**
@@ -1320,7 +1452,7 @@ export class TransferPilot extends PilotCore {
    * below the floor raises the approach periapsis first (the cruise tick then flies the approach correction and
    * comes back here); a ship that holds too little for the wanted ellipse takes a wider one.
    */
-  private planHeldCapture(bodyId: string, rp: number, then: () => void): void {
+  private planHeldCapture(bodyId: string, rp: number, then: () => void, apoapsis?: number): void {
     const s = this.s;
     const mu = this.defs.bodies[bodyId]!.mu;
     const eng = this.burnEngine();
@@ -1329,13 +1461,16 @@ export class TransferPilot extends PilotCore {
       return;
     }
     const R = this.equatorialRadius(bodyId);
-    const floor = this.captureFloor(bodyId);
+    // the floor under the periapsis of the approach: the spheroid at its latitude (the equatorial radius under a periapsis on the equator)
+    const here = conicFromState(mu, this.v.r, this.v.v, s.simUt);
+    const floor = this.captureFloor(bodyId, v3.dot(here.P, this.poleOf(bodyId)));
     const soi = this.bodySnap(bodyId).soiRadius ?? 10 * this.defs.bodies[bodyId]!.radius;
     const have = this.rd.deltaVTotal - CAPTURE_RESERVE;
     let plan: CapturePlan | null = null;
     let share = NaN;
     let energy = NaN;
-    for (const sh of [this.opts.captureApoapsisShare ?? 0.3, ...CAPTURE_WIDER_SHARES]) {
+    // an apoapsis asked for (the capture orbit of an arrival for a moon, phased with the moon) is the one ellipse tried
+    for (const sh of apoapsis !== undefined ? [apoapsis / soi] : [this.opts.captureApoapsisShare ?? 0.3, ...CAPTURE_WIDER_SHARES]) {
       const e = -mu / (rp + Math.max(rp * 1.01, sh * soi));
       const p = planCaptureBurn(mu, this.v.r, this.v.v, s.simUt, this.rd.mass, eng, e, floor, s.simUt + HOLD_ALIGN_LEAD + 60);
       if (!p) continue;
@@ -1349,15 +1484,24 @@ export class TransferPilot extends PilotCore {
       return;
     }
     if (!plan.feasible) {
-      if (bodyId !== this.targetId || this.captureRaises >= CAPTURE_RAISES) {
+      const atPlanet = bodyId === this.planetId && bodyId !== this.targetId && this.arrivalRecord?.choice === 'capture';
+      if ((bodyId !== this.targetId && !atPlanet) || this.captureRaises >= CAPTURE_RAISES) {
         this.fail(`plan rejected: the capture burn would come ${((floor - plan.lowest) / 1000).toFixed(1)} km below the floor of ${((floor - R) / 1000).toFixed(1)} km about ${bodyId}`);
         return;
       }
       this.captureRaises++;
-      this.captureAim = rp + Math.max(25e3, 0.15 * (rp - R), 1.3 * (floor - plan.lowest) + 5e3);
-      this.approachCorrected = false;
+      const raised = rp + Math.max(25e3, 0.15 * (rp - R), 1.3 * (floor - plan.lowest) + 5e3);
+      if (atPlanet) {
+        // the approach is aimed again, at once, at the raised periapsis (arrivalTick)
+        this.arrivalAimRadius = raised;
+        this.aimForced = true;
+        this.ar = 1;
+      } else {
+        this.captureAim = raised;
+        this.approachCorrected = false;
+      }
       this.note(
-        `capture: the burn under the retrograde hold (${plan.burn.deltaV.toFixed(0)} m/s) and the orbit it leaves would come to ${((plan.lowest - R) / 1000).toFixed(1)} km, the floor is ${((floor - R) / 1000).toFixed(1)} km: the approach periapsis is raised from ${((rp - R) / 1000).toFixed(1)} to ${((this.captureAim - R) / 1000).toFixed(1)} km`,
+        `capture: the burn under the retrograde hold (${plan.burn.deltaV.toFixed(0)} m/s) and the orbit it leaves would come to ${((plan.lowest - R) / 1000).toFixed(1)} km, the floor is ${((floor - R) / 1000).toFixed(1)} km: the approach periapsis is raised from ${((rp - R) / 1000).toFixed(1)} to ${((raised - R) / 1000).toFixed(1)} km`,
       );
       return;
     }
@@ -1380,6 +1524,8 @@ export class TransferPilot extends PilotCore {
       flownDeltaV: NaN,
     };
     if (bodyId === this.targetId) this.captureRecord = record;
+    else if (bodyId === this.planetId) this.planetCaptureRecord = record;
+    if (this.arrivalRecord && bodyId === this.planetId && bodyId !== this.targetId) this.arrivalRecord.captureFloor = floor;
     this.note(
       `capture under the retrograde hold: ${plan.burn.deltaV.toFixed(0)} m/s from T+${(plan.burn.ignitionUt - s.simUt).toFixed(0)} s for ${(plan.burn.cutoffUt - plan.burn.ignitionUt).toFixed(0)} s, ${(plan.periapsisUt - plan.burn.ignitionUt).toFixed(0)} s before the approach periapsis to ${(plan.burn.cutoffUt - plan.periapsisUt).toFixed(0)} s after it (the impulse there ${plan.impulsive.toFixed(0)} m/s: finite-burn loss ${(plan.burn.deltaV - plan.impulsive).toFixed(0)}), into an ellipse of apoapsis ${share} of the sphere; lowest ${((plan.burn.minRadius - R) / 1000).toFixed(1)} km on the way, periapsis left ${((plan.periapsis - R) / 1000).toFixed(1)} km (floor ${((floor - R) / 1000).toFixed(1)} km)`,
     );
@@ -1444,189 +1590,560 @@ export class TransferPilot extends PilotCore {
 
   private rendezvousTick(): void {
     const s = this.s;
-    const cur = s.patches.current[0]!;
-    const orbit = this.moonOrbit();
-    const none = (): number => NOTHING_FOUND;
     switch (this.rv) {
       case 0: {
-        // on the hyperbola: the periapsis ON the moon's orbit (its radius, in its plane)
+        // co-orbiting outside the moon's sphere: a closing burn into it, the periapsis at the orbit radius about it.
+        // Until the plan enters the sphere, the pilot's own closest approach on the moon's track (the map's markers
+        // are the first two minima of a patch, which a slow drift beside the moon does not make the pass)
         this.rv = 1;
-        this.cmd.setTarget({ kind: 'body', id: this.targetId });
-        const onOrbit = (snap: SimSnapshot): number[] | null => {
-          const p = this.planetPatch(snap.patches.planned);
-          if (!p) return null;
-          const rp = p.conic.p / (1 + p.conic.e);
-          return [(rp - orbit.a) / 1000, (rp * v3.dot(p.conic.P, orbit.W)) / 1000];
-        };
-        this.note(`rendezvous: the periapsis on ${this.targetId}'s orbit (${(orbit.a / 1000).toFixed(0)} km)`);
-        this.runCorrection('rendezvous-approach', (snap) => Math.hypot(...(onOrbit(snap) ?? [NOTHING_FOUND])), [onOrbit], Infinity, '', { tolerance: 1 });
-        return;
-      }
-      case 1: {
-        this.rv = 2;
-        this.planCapture(this.planetId, () => this.go('cruise'));
-        return;
-      }
-      case 2: {
-        // bound about the planet: at the apoapsis, the moon's plane (the periapsis stays on the moon's orbit)
-        const apo = cur.markers.find((m) => m.kind === 'apoapsis');
-        if (cur.conic.e >= 1 || !apo) {
-          this.fail(`not bound about ${this.planetId} for the rendezvous`);
-          return;
-        }
-        this.rv = 3;
-        const e1 = v3.normalize(v3.anyOrthogonal(orbit.W));
-        const e2 = v3.cross(orbit.W, e1);
-        const plane = (snap: SimSnapshot): number[] | null => {
-          const p = this.planetPatch(snap.patches.planned);
-          if (!p || p.afterNodeId === undefined) return null;
-          const rp = p.conic.p / (1 + p.conic.e);
-          const r = [(v3.dot(p.conic.W, e1) * orbit.a) / 1000, (v3.dot(p.conic.W, e2) * orbit.a) / 1000, (rp - orbit.a) / 1000];
-          // after a reversal, a term that tells a reversed orbit (normal against the moon's) from a matched one
-          if (reversing) r.push(((1 - v3.dot(p.conic.W, orbit.W)) * orbit.a) / 1000);
-          return r;
-        };
-        // an orbit that runs against the moon is reversed at the apoapsis, where that is cheapest (Newton cannot leave it)
-        let initial: Partial<NodeVars> = {};
-        const reversing = v3.dot(cur.conic.W, orbit.W) < 0;
-        if (reversing) {
-          const mu = this.defs.bodies[this.planetId]!.mu;
-          const ra = cur.conic.p / (1 - cur.conic.e);
-          initial = { prograde: -2 * Math.sqrt(mu * (2 / ra - 1 / cur.conic.a)) };
-          this.note(`rendezvous: the orbit runs against ${this.targetId}'s: reversed at the apoapsis (${(-initial.prograde!).toFixed(0)} m/s)`);
-        }
-        this.runCorrection('rendezvous-plane', (snap) => Math.hypot(...(plane(snap) ?? [NOTHING_FOUND])), [plane], Infinity, '', { ut: apo.ut, tolerance: 1, initial });
-        return;
-      }
-      case 3:
-      case 4: {
-        // 3: phasing AT the next periapsis (it stays on the moon's orbit); 4: its trim at the phasing orbit's apoapsis.
-        // Both put the moon STANDOFF ahead of the craft at the periapsis half a revolution or more after the node (the
-        // moon on its osculating orbit: smooth, where the predictor's closest approach jumps between minima)
-        const at = cur.markers.find((m) => m.kind === (this.rv === 3 ? 'periapsis' : 'apoapsis'));
-        if (!at || cur.conic.period === null) {
-          this.fail(`no ${this.rv === 3 ? 'periapsis' : 'apoapsis'} for the phasing`);
-          return;
-        }
-        const phasing = this.rv === 3;
-        const label = phasing ? 'rendezvous-phasing' : 'rendezvous-trim';
-        this.rv++;
-        // a minute past the apsis: a node exactly on it gives the predictor no patch after it to measure
-        const ut = at.ut + RENDEZVOUS_APSIS_OFFSET;
-        const M = this.bodySnap(this.targetId);
-        const P = this.bodySnap(this.planetId);
-        const phase = (snap: SimSnapshot): number | null => {
-          const p = this.planetPatch(snap.patches.planned);
-          if (!p || p.conic.period === null) return null;
-          // the phasing (just past a periapsis) aims at the periapsis after next; its trim (just past the apoapsis) at the next
-          let t = p.conic.tPeriapsis;
-          while (t <= ut + (phasing ? 0.5 * p.conic.period : 0)) t += p.conic.period;
-          const m = bodyStateAt(M, P, t).r;
-          const ang = Math.atan2(v3.dot(v3.cross(p.conic.P, m), orbit.W), v3.dot(p.conic.P, m));
-          return (ang * orbit.a - orbit.standoff) / 1000;
-        };
-        // the phasing's first guess: the period that brings the moon STANDOFF ahead after whole moon periods (Newton's
-        // probes on the long capture ellipse would shift the meeting by radians)
-        let initial: Partial<NodeVars> = {};
-        if (phasing && M.orbit && M.orbit.period !== null) {
-          const mu = this.defs.bodies[this.planetId]!.mu;
-          const rp = cur.conic.p / (1 + cur.conic.e);
-          const m0 = bodyStateAt(M, P, ut).r;
-          const theta0 = Math.atan2(v3.dot(v3.cross(cur.conic.P, m0), orbit.W), v3.dot(cur.conic.P, m0));
-          const nM = (2 * Math.PI) / M.orbit.period;
-          let T = (((orbit.standoff / orbit.a - theta0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / nM;
-          while (T < RENDEZVOUS_MIN_PERIOD_SHARE * M.orbit.period) T += M.orbit.period;
-          const aPh = Math.cbrt(mu * (T / (2 * Math.PI)) ** 2);
-          initial = { prograde: Math.sqrt(mu * (2 / rp - 1 / aPh)) - Math.sqrt(mu * (2 / rp - 1 / cur.conic.a)) };
-          this.note(`rendezvous: phasing period ${(T / 3600).toFixed(2)} h (${(T / M.orbit.period).toFixed(2)} of ${this.targetId}'s), ${initial.prograde!.toFixed(1)} m/s`);
-        }
-        this.runCorrection(label, (snap) => Math.abs(phase(snap) ?? NOTHING_FOUND), [phase], Infinity, '', { ut, tolerance: 0.5, initial });
-        return;
-      }
-      case 5: {
-        // a quarter revolution before the meeting, a last trim on the predictor's closest approach (reliable that close;
-        // the moon's osculating orbit has drifted from the ephemeris by hundreds of km over the phasing)
-        if (!this.finalTrimmed) {
-          const peri = cur.markers.find((m) => m.kind === 'periapsis');
-          if (!peri || cur.conic.period === null) {
-            this.fail('no periapsis for the meeting');
-            return;
-          }
-          const lead = RENDEZVOUS_FINAL_TRIM_SHARE * cur.conic.period;
-          if (peri.ut - s.simUt > lead + 900) {
-            this.warpFor(peri.ut - lead - s.simUt);
-            return;
-          }
-          this.finalTrimmed = true;
-          const meetAt = peri.ut;
-          const meet = (snap: SimSnapshot): number | null => {
-            const p = this.planetPatch(snap.patches.planned);
-            if (!p || p.afterNodeId === undefined) return null;
-            let best: number | null = null;
-            let dt = Infinity;
-            for (const m of p.markers) {
-              if (m.kind !== 'closestApproach' || m.value === undefined || Math.abs(m.ut - meetAt) >= dt) continue;
-              dt = Math.abs(m.ut - meetAt);
-              best = m.value;
-            }
-            return best === null ? null : (best - orbit.standoff) / 1000;
-          };
-          this.runCorrection('rendezvous-final-trim', (snap) => Math.abs(meet(snap) ?? NOTHING_FOUND), [meet], Infinity, '', { tolerance: 1, maxDeltaV: RENDEZVOUS_CLOSING_MAX });
-          return;
-        }
-        // the meeting: at the closest approach, match the moon's velocity
-        const cas = cur.markers.filter((m) => m.kind === 'closestApproach' && m.value !== undefined);
-        if (cas.length === 0 || cur.conic.period === null) {
-          this.fail(`no closest approach to ${this.targetId} for the meeting`);
-          return;
-        }
-        const ca = cas.reduce((a, b) => (b.value! < a.value! ? b : a));
-        if (ca.value! > RENDEZVOUS_MATCH_STANDOFFS * orbit.standoff) {
-          if (++this.phasings > RENDEZVOUS_PHASINGS) {
-            this.fail(`the rendezvous does not meet ${this.targetId}: closest approach ${(ca.value! / 1000).toFixed(1)} km after ${this.phasings - 1} phasings`);
-            return;
-          }
-          this.note(`rendezvous: closest approach ${(ca.value! / 1000).toFixed(1)} km, too far for the match: phasing again`);
-          this.rv = 3;
-          this.finalTrimmed = false;
-          return;
-        }
-        this.rv = 6;
-        const craft = stateOnConic(cur.conic, ca.ut);
-        const moonV = bodyStateAt(this.bodySnap(this.targetId), this.bodySnap(this.planetId), ca.ut).v;
-        const dv = v3.sub(moonV, craft.v);
-        const pro = v3.normalize(craft.v);
-        const nrm = v3.normalize(v3.cross(craft.r, craft.v));
-        const rad = v3.cross(pro, nrm);
-        this.note(`rendezvous: closest approach ${(ca.value! / 1000).toFixed(1)} km in ${((ca.ut - s.simUt) / 60).toFixed(0)} min; match ${v3.len(dv).toFixed(1)} m/s`);
-        this.beginManeuver({ label: 'rendezvous-match', initial: { ut: ca.ut, prograde: v3.dot(dv, pro), normal: v3.dot(dv, nrm), radial: v3.dot(dv, rad) }, then: () => this.go('cruise') });
-        return;
-      }
-      case 6: {
-        // co-orbiting outside the moon's sphere: a closing burn into it, the periapsis at the orbit radius about it
-        this.rv = 7;
         this.closings++;
         const rw = this.tinyOrbitRadius();
+        const track = this.moonTrack();
+        const ut = s.simUt + 120;
         const close = (snap: SimSnapshot): number | null => {
           const at = periapsisAbout(snap.patches.planned, this.targetId);
           if (at !== null) return (at - rw) / 1000;
           const p = this.planetPatch(snap.patches.planned);
-          let best = Infinity;
-          if (p) for (const m of p.markers) if (m.kind === 'closestApproach' && m.value !== undefined) best = Math.min(best, m.value);
-          return Number.isFinite(best) ? (best - rw) / 1000 : null;
+          if (!p || p.afterNodeId === undefined || p.conic.period === null) return null;
+          return (closestOnTrack(p.conic, ut, ut + p.conic.period, track, MEETING_SAMPLES).distance - rw) / 1000;
         };
-        this.note(`rendezvous: closing to ${(rw / 1000).toFixed(1)} km about ${this.targetId}`);
-        this.runCorrection('rendezvous-closing', (snap) => Math.abs(close(snap) ?? NOTHING_FOUND), [close], Infinity, '', { ut: s.simUt + 120, tolerance: 0.1, maxDeltaV: RENDEZVOUS_CLOSING_MAX });
+        // the first guess: the closing arc from where the craft is (nothing, when the match left it on that arc)
+        const here = stateOnAnyConic(s.patches.current[0]!.conic, ut);
+        const aim = this.closingAim(here.r, ut, this.closeUt);
+        const dv = aim ? v3.sub(aim.v, here.v) : v3.zero();
+        if (aim) this.closeUt = aim.arriveUt;
+        const pro = v3.normalize(here.v);
+        const nrm = v3.normalize(v3.cross(here.r, here.v));
+        const initial = { prograde: v3.dot(dv, pro), normal: v3.dot(dv, nrm), radial: v3.dot(dv, v3.cross(pro, nrm)) };
+        this.note(`rendezvous: closing to ${(rw / 1000).toFixed(1)} km about ${this.targetId} from ${(v3.len(v3.sub(track.at(ut).r, here.r)) / 1000).toFixed(1)} km (${v3.len(dv).toFixed(2)} m/s off the closing arc)`);
+        this.runCorrection('rendezvous-closing', (snap) => Math.abs(close(snap) ?? NOTHING_FOUND), [close], Infinity, '', { ut, tolerance: 0.1, maxDeltaV: RENDEZVOUS_CLOSING_MAX, initial });
         return;
       }
       default: {
         // waiting for the entry into the moon's sphere; a closing burn that left it short is flown again
         const next = this.soiChangeUt(s.patches.current);
         if (next !== null) this.warpFor(next - s.simUt - 30);
-        else if (this.closings < RENDEZVOUS_CLOSINGS) this.rv = 6;
+        else if (this.closings < RENDEZVOUS_CLOSINGS) this.rv = 0;
         else this.fail(`no entry into the sphere of ${this.targetId} after ${this.closings} closing burns`);
       }
     }
+  }
+
+  // ------------------------------------------------------------------- the arrival for a moon, planned
+
+  /** The moon as the pilot extrapolates it: from its orbit definition and its state in the snapshot (transferMath's bodyTrack), built once. */
+  private moonTrack(): BodyTrack {
+    if (this.track) return this.track;
+    const def = this.defs.bodies[this.targetId]!;
+    const M = this.bodySnap(this.targetId);
+    const rel = relativeTo(M, this.bodySnap(this.planetId));
+    const elements = def.orbit && def.orbit.kind === 'kepler' ? def.orbit : null;
+    return (this.track = bodyTrack(elements, this.defs.bodies[this.planetId]!.mu + def.mu, M.orbit, rel.r, rel.v, this.s.simUt));
+  }
+
+  /** What planMoonArrival is asked for an approach along `sIn` at the excess speed `vinf` (the planet's and the moon's data from the definitions and the snapshot). */
+  private arrivalInput(sIn: Vec3, vinf: number): MoonArrivalInput {
+    const planet = this.defs.bodies[this.planetId]!;
+    const orbit = this.moonOrbit();
+    const rpMoon = this.periapsisRadius(this.targetId);
+    // the lowest capture periapsis: the pilot's periapsis about the planet, never under the capture floor on the
+    // equator (the highest surface a periapsis in the moon's plane can lie over)
+    const floor = Math.max(this.periapsisRadius(this.planetId), this.captureFloor(this.planetId));
+    return {
+      mu: planet.mu,
+      sIn,
+      vinf,
+      W: orbit.W,
+      moonOrbitRadius: orbit.a,
+      moonMu: this.defs.bodies[this.targetId]!.mu,
+      moonPeriapsis: rpMoon,
+      moonApoapsis: this.tiny === true ? rpMoon : this.captureApoapsis(this.targetId, rpMoon),
+      apoapsis: this.captureApoapsis(this.planetId, floor),
+      periapsisFloor: floor,
+      rings: planet.rings ?? [],
+      ringNormal: planet.rings && planet.rings.length > 0 ? this.poleOf(this.planetId) : null,
+      ringClearance: RING_CLEARANCE,
+    };
+  }
+
+  /**
+   * Decide, once, how the moon is reached (transferMath's planMoonArrival on the approach as it stands: the planet
+   * patch of the trajectory, or before there is one the window's arc): the flyby or the capture sequence, by cost.
+   * A tiny moon is met by the capture sequence whatever the flyby costs (a sphere crossed in minutes holds no
+   * capture burn); the options may ask for one way. False when the pilot has failed (neither way exists).
+   */
+  private decideArrival(): boolean {
+    if (this.arrivalRecord) return true;
+    const cur = this.s.patches.current[0];
+    const pp = this.planetPatch(this.s.patches.current);
+    const ap = pp ? approachOf(pp.conic) : null;
+    let sIn: Vec3;
+    let vinf: number;
+    if (ap) ({ sIn, vinf } = ap);
+    else if (this.arc) {
+      vinf = v3.len(this.arc.vInfArrive);
+      sIn = v3.scale(this.arc.vInfArrive, 1 / vinf);
+    } else if (cur && cur.bodyId === this.planetId && cur.conic.period !== null) {
+      // taken over on a bound orbit about the planet: the capture sequence from its far node on
+      if (this.tiny === null) this.tiny = this.crossingTooShort(0);
+      const c = cur.conic;
+      const x = NaN;
+      this.arrivalRecord = { choice: 'capture', byCost: false, flybyCost: null, captureCost: null, vinf: 0, declination: x, periapsis: c.p / (1 + c.e), apoapsis: c.p / (1 - c.e), inclination: x, captureDeltaV: x, nodeDeltaV: x, relativeSpeed: x, moonDeltaV: x, periapsisFloor: x, captureFloor: x, flownPeriapsis: x, flownApoapsis: x, flownInclination: x, flownApseLatitude: x, phasedApoapsis: x, phaseAtNode: x, nodeBurn: x, nodeRadial: x, meetingDistance: x, meetingSpeed: x };
+      this.ar = 3;
+      return true;
+    } else {
+      this.fail(`no approach of ${this.planetId} to plan the arrival for ${this.targetId} from`);
+      return false;
+    }
+    if (this.tiny === null) this.tiny = this.crossingTooShort(vinf * vinf);
+    const input = this.arrivalInput(sIn, vinf);
+    const plan = planMoonArrival(input);
+    const dec = Math.asin(Math.max(-1, Math.min(1, v3.dot(sIn, input.W))));
+    let choice = this.opts.arrival ?? plan.choice;
+    let byCost = this.opts.arrival === undefined;
+    if (this.tiny && choice !== 'capture') {
+      choice = 'capture';
+      byCost = false;
+    }
+    if (choice === null || (choice === 'capture' && !plan.capture) || (choice === 'flyby' && !plan.flyby)) {
+      this.fail(
+        `no arrival for ${this.targetId}: the approach of ${this.planetId} lies ${(dec / DEG).toFixed(1)} deg out of the moon's plane at ${vinf.toFixed(0)} m/s of excess, and no periapsis from ${(input.periapsisFloor / 1000).toFixed(0)} km up, clear of the rings, can lie in that plane (the moon's orbit: ${(input.moonOrbitRadius / 1000).toFixed(0)} km)${choice !== null ? ` (the ${choice} was asked for)` : ''}`,
+      );
+      return false;
+    }
+    const seq = plan.capture;
+    const x = NaN;
+    this.arrivalRecord = {
+      choice,
+      byCost,
+      flybyCost: plan.flyby ? plan.flyby.cost : null,
+      captureCost: seq ? seq.cost : null,
+      vinf,
+      declination: dec,
+      periapsis: seq ? seq.periapsis : x,
+      apoapsis: input.apoapsis,
+      inclination: seq ? seq.inclination : x,
+      captureDeltaV: seq ? seq.captureDeltaV : x,
+      nodeDeltaV: seq ? seq.nodeDeltaV : x,
+      relativeSpeed: seq ? seq.relativeSpeed : x,
+      moonDeltaV: seq ? seq.moonDeltaV : x,
+      periapsisFloor: input.periapsisFloor,
+      captureFloor: x,
+      flownPeriapsis: x,
+      flownApoapsis: x,
+      flownInclination: x,
+      flownApseLatitude: x,
+      phasedApoapsis: x,
+      phaseAtNode: x,
+      nodeBurn: x,
+      nodeRadial: x,
+      meetingDistance: x,
+      meetingSpeed: x,
+    };
+    if (seq) this.arrivalAimRadius = seq.periapsis;
+    const fly = plan.flyby ? `the flyby ${plan.flyby.cost.toFixed(0)} m/s (the moon met at ${plan.flyby.relativeSpeed.toFixed(0)} m/s, ${(plan.flyby.inclination / DEG).toFixed(1)} deg to its plane)` : 'the flyby does not exist';
+    const cap = seq
+      ? `the capture sequence ${seq.cost.toFixed(0)} m/s (capture ${seq.captureDeltaV.toFixed(0)} at a periapsis of ${(seq.periapsis / 1000).toFixed(0)} km, ${(seq.inclination / DEG).toFixed(1)} deg to the moon's plane; ${seq.nodeDeltaV.toFixed(0)} at the far node, apoapsis ${(input.apoapsis / 1e6).toFixed(0)} Mm; the moon met at ${seq.relativeSpeed.toFixed(0)} m/s: ${seq.moonDeltaV.toFixed(0)}; ${(seq.duration / 86400).toFixed(0)} d)`
+      : 'the capture sequence does not exist';
+    this.note(
+      `arrival for ${this.targetId}: the approach at ${vinf.toFixed(0)} m/s of excess, ${(dec / DEG).toFixed(2)} deg out of the moon's plane: ${fly}; ${cap}: the ${choice}${byCost ? ', the cheaper' : this.opts.arrival !== undefined ? ', as asked' : ', the moon being tiny'}`,
+    );
+    return true;
+  }
+
+  /**
+   * The approach hyperbola of a plan against the arrival's aim, km in its B-plane (two components): the B vector of
+   * the planned planet patch less that of the prograde hyperbola along the SAME asymptote whose periapsis lies in
+   * the moon's plane at the radius the arrival chose (transferMath's arrivalAim). Null without a hyperbolic planet
+   * patch, or when no such hyperbola exists for its asymptote.
+   */
+  private aimResidual(patches: readonly Patch[]): number[] | null {
+    const p = this.planetPatch(patches);
+    const ap = p ? approachOf(p.conic) : null;
+    if (!ap) return null;
+    const W = this.moonOrbit().W;
+    const aim = arrivalAim(this.defs.bodies[this.planetId]!.mu, ap.sIn, ap.vinf, W, this.arrivalAimRadius);
+    if (!aim) return null;
+    const t = v3.normalize(v3.cross(ap.sIn, W));
+    const d = v3.sub(ap.B, aim.B);
+    return [v3.dot(d, t) / 1000, v3.dot(d, v3.cross(ap.sIn, t)) / 1000];
+  }
+
+  /** The cost of a plan for the capture sequence's approach: km off the aim in the B-plane; without an approach, the arrival cost at the planet. */
+  private aimCost(patches: readonly Patch[]): number {
+    const r = this.aimResidual(patches);
+    if (r) return Math.hypot(...r);
+    if (this.planetPatch(patches)) return NOTHING_FOUND;
+    return arrivalCost(patches, this.planetId, this.starId, this.arrivalAimRadius, this.equatorialRadius(this.planetId));
+  }
+
+  /**
+   * What the tangent pass is aimed at. A moon with a sphere to capture in: the moon itself (meetingOffset outside
+   * it). A TINY moon: the point of its orbit a standoff BEHIND it (the moon's track, delayed), where the craft,
+   * coming up from behind, is brought to the moon's own orbit by the velocity match. Behind, not beside: the
+   * planet's tide shears an orbit a standoff higher or lower past the moon at 1.5 n per metre (Dione: 155 m/s at
+   * 3,900 km), while a place on the moon's own orbit keeps its distance.
+   */
+  private meetingTrack(): BodyTrack {
+    const track = this.moonTrack();
+    if (this.tiny !== true) return track;
+    if (this.meetTrack) return this.meetTrack;
+    const orbit = this.moonOrbit();
+    const delay = (orbit.standoff / (2 * Math.PI * orbit.a)) * track.period;
+    return (this.meetTrack = { at: (t) => track.at(t - delay), period: track.period, secular: track.secular });
+  }
+
+  /**
+   * THE CLOSING ON A TINY MOON from a place near it (`r` about the planet at `ut`): the velocity there of the arc
+   * about the planet (Lambert: the tide over the hours of the closing is in it) that passes BESIDE the moon at
+   * `arriveUt` (null, or too near: the gap at the closing speed from now), on the side away from the planet, at the
+   * distance from which the moon's own pull brings the craft down to the orbit radius about it.
+   *
+   * The closing speed is RENDEZVOUS_CLOSING_SPEED times the least that can reach that orbit radius rw from the
+   * sphere's edge R at all, sqrt(2 mu rw / (R (R + rw))): a craft at rest beside a moon with a real well (Dione:
+   * 162 m/s) falls straight onto it, so the velocity match does not stop the craft: it leaves it this closing
+   * speed, which the capture at the periapsis then takes out (a moon without a well, Phobos: 6 m/s).
+   */
+  private closingAim(r: Vec3, ut: number, arriveUt: number | null): { v: Vec3; arriveUt: number; speed: number; offset: number } | null {
+    const muMoon = this.defs.bodies[this.targetId]!.mu;
+    const orbit = this.moonOrbit();
+    const track = this.moonTrack();
+    const rw = this.tinyOrbitRadius();
+    const R = orbit.soi;
+    const speed = RENDEZVOUS_CLOSING_SPEED * Math.sqrt((2 * muMoon * rw) / (R * (R + rw)));
+    const t1 = arriveUt !== null && arriveUt > ut + RENDEZVOUS_CLOSING_MIN_TIME ? arriveUt : ut + Math.max(RENDEZVOUS_CLOSING_MIN_TIME, v3.len(v3.sub(track.at(ut).r, r)) / speed);
+    const moon = track.at(t1).r;
+    // the miss distance of a pass at that speed whose periapsis about the moon is rw (energy and angular momentum from the sphere's edge in)
+    const offset = (rw * Math.sqrt(speed * speed + 2 * muMoon * (1 / rw - 1 / R))) / speed;
+    const sol = lambert(this.defs.bodies[this.planetId]!.mu, r, v3.add(moon, v3.scale(v3.normalize(moon), offset)), t1 - ut, orbit.W);
+    return sol ? { v: sol.v1, arriveUt: t1, speed, offset } : null;
+  }
+
+  /** How far outside the moon's orbit the tangent pass is aimed, m: nothing for a tiny moon (the pass ends on the moon's orbit, behind it); else the offset whose pass at the speed `vrel` relative to the moon has the wanted periapsis about it. */
+  private meetingOffset(vrel: number): number {
+    if (this.tiny === true) return 0;
+    const rp = this.periapsisRadius(this.targetId);
+    return rp * Math.sqrt(1 + (2 * this.defs.bodies[this.targetId]!.mu) / (rp * Math.max(1, vrel * vrel)));
+  }
+
+  /** The first periapsis passage of a closed conic after `ut`. */
+  private periapsisAfter(c: ConicElements, ut: number): number {
+    const period = c.period ?? Infinity;
+    let t = c.tPeriapsis;
+    while (t <= ut) t += period;
+    while (t - period > ut) t -= period;
+    return t;
+  }
+
+  /** The speed relative to the moon on a pass tangent to its orbit at the periapsis of an ellipse with the apoapsis radius `ra`, m/s. */
+  private tangentSpeed(ra: number): number {
+    const mu = this.defs.bodies[this.planetId]!.mu;
+    const a = this.moonOrbit().a;
+    return Math.abs(Math.sqrt(mu * (2 / a - 2 / (a + Math.max(ra, a)))) - Math.sqrt(mu / a));
+  }
+
+  /**
+   * The orbit a plan leaves about the planet against the meeting, km (four numbers): its plane against the moon's
+   * (two components of its normal, scaled by the moon's distance), its periapsis against the moon's distance plus
+   * `offset`, and the moon's arc from the periapsis direction at the first periapsis passage after `nodeUt` (the
+   * moon on its track). The burn at the far node solves all of it with its three components: the normal part the
+   * plane, the prograde part the periapsis, the radial part the time of the pass.
+   */
+  private meetingResidual(patches: readonly Patch[], nodeUt: number, offset: number): number[] | null {
+    const p = this.planetPatch(patches);
+    if (!p || p.afterNodeId === undefined || p.conic.period === null) return null;
+    const c = p.conic;
+    const W = this.moonOrbit().W;
+    const m = this.meetingTrack().at(this.periapsisAfter(c, nodeUt)).r;
+    const rM = v3.len(m);
+    const e1 = v3.normalize(v3.anyOrthogonal(W));
+    const e2 = v3.cross(W, e1);
+    const arc = Math.atan2(v3.dot(v3.cross(c.P, m), W), v3.dot(c.P, m)) * rM;
+    return [(v3.dot(c.W, e1) * rM) / 1000, (v3.dot(c.W, e2) * rM) / 1000, (c.p / (1 + c.e) - (rM + offset)) / 1000, arc / 1000];
+  }
+
+  /**
+   * The tangent pass of a plan against the moon, km (two numbers): at the pilot's own closest approach within a
+   * quarter period of the moon of the first periapsis after `nodeUt`, the craft's position from the moon along the
+   * moon's radius less `offset` (the pass goes by outside the moon's orbit), and across the moon's plane. Null
+   * without a closed planet patch after the node.
+   */
+  private passResidual(patches: readonly Patch[], nodeUt: number, offset: number): number[] | null {
+    const p = this.planetPatch(patches);
+    if (!p || p.afterNodeId === undefined || p.conic.period === null) return null;
+    const track = this.meetingTrack();
+    const t = this.periapsisAfter(p.conic, nodeUt);
+    const ca = closestOnTrack(p.conic, Math.max(nodeUt, t - 0.25 * track.period), t + 0.25 * track.period, track, MEETING_SAMPLES);
+    const d = v3.sub(ca.craft.r, ca.body.r);
+    return [(v3.dot(d, v3.normalize(ca.body.r)) - offset) / 1000, v3.dot(d, this.moonOrbit().W) / 1000];
+  }
+
+  /** Why a plan for the meeting is refused: it passes through the sphere of another body on the way (null: it does not). */
+  private strayEncounter(snap: SimSnapshot): string | null {
+    for (const p of snap.patches.planned) {
+      if (p.bodyId !== this.planetId && p.bodyId !== this.targetId) return `the plan passes through the sphere of ${p.bodyId} on the way to ${this.targetId}`;
+      if (p.bodyId === this.targetId) break;
+    }
+    return null;
+  }
+
+  /**
+   * THE CAPTURE SEQUENCE in the planet's sphere (the arrival of ArrivalRecord.choice 'capture'):
+   *   0-1  the approach hyperbola held on its B-plane aim (checked at the sphere's edge and twice nearer, corrected
+   *        when off): prograde, the periapsis in the moon's plane at the radius the plan chose;
+   *   2    the capture at that periapsis as a finite burn under the retrograde hold, cut at the energy of the ellipse
+   *        whose period brings the moon to the tangent point (phasedApoapsis);
+   *   3-4  at the far node of the moon's plane (the apoapsis, when the apse line lies in that plane), ONE burn: the
+   *        plane into the moon's, the periapsis up onto the moon's orbit (outside it by the meeting's offset), and
+   *        with its radial part the time of the pass, for what the capture burn left of the phasing; then trims of
+   *        what that burn left;
+   *   5    trims of the tangent pass as it nears, on the pilot's own closest approach along the moon's track;
+   *   6    a tiny moon: the velocity match on its orbit, a standoff behind it (and again for what it left); then the closing
+   *        burns and the orbit about it (rendezvousTick). Any other moon: its sphere is entered on the tangent pass
+   *        and the capture is at its periapsis (the cruise tick's part for the target's sphere).
+   */
+  private arrivalTick(): void {
+    const s = this.s;
+    const rec = this.arrivalRecord!;
+    const cur = s.patches.current[0]!;
+    const c = cur.conic;
+    const mu = this.defs.bodies[this.planetId]!.mu;
+    const orbit = this.moonOrbit();
+    switch (this.ar) {
+      case 0: {
+        this.cmd.setTarget({ kind: 'body', id: this.targetId });
+        this.ar = c.period !== null ? 3 : 1;
+        return;
+      }
+      case 1: {
+        const ap = approachOf(c);
+        const left = c.tPeriapsis - s.simUt;
+        if (!ap || !(left > 0)) {
+          this.fail(`not on an approach of ${this.planetId} with its periapsis ahead (e ${c.e.toFixed(4)})`);
+          return;
+        }
+        if (!this.aimForced && s.simUt < this.aimNextUt) {
+          this.warpFor(this.aimNextUt - s.simUt);
+          return;
+        }
+        if (!this.aimForced && !(this.aimChecks < ARRIVAL_AIMS && left > ARRIVAL_AIM_MIN_LEAD)) {
+          this.ar = 2;
+          return;
+        }
+        const res = this.aimResidual(s.patches.current);
+        const off = res ? Math.hypot(...res) * 1000 : Infinity;
+        const forced = this.aimForced;
+        this.aimForced = false;
+        this.aimChecks++;
+        this.aimNextUt = s.simUt + 0.8 * left;
+        if (forced || off > ARRIVAL_AIM_TOLERANCE * v3.len(ap.B)) {
+          this.note(
+            `arrival: the approach is ${Number.isFinite(off) ? `${(off / 1000).toFixed(0)} km` : 'not'} on its aim in the B-plane (${(v3.len(ap.B) / 1000).toFixed(0)} km out; periapsis ${((c.p / (1 + c.e)) / 1000).toFixed(0)} km, aimed at ${(this.arrivalAimRadius / 1000).toFixed(0)} km, ${((Math.asin(v3.dot(c.P, orbit.W))) / DEG).toFixed(2)} deg out of the moon's plane), ${(left / 86400).toFixed(2)} d before the periapsis`,
+          );
+          this.runCorrection(`arrival-aim-${this.aimChecks}`, (snap) => this.aimCost(snap.patches.planned), [(snap) => this.aimResidual(snap.patches.planned)], Infinity, '', { tolerance: 1 });
+        }
+        return;
+      }
+      case 2: {
+        // the capture: cut at the energy of the ellipse whose period brings the moon to the tangent point
+        const rp = c.p / (1 + c.e);
+        const track = this.meetingTrack();
+        const nominal = this.captureApoapsis(this.planetId, rp);
+        const inPlane = v3.normalize(v3.reject(c.P, orbit.W));
+        const tangent = v3.len(track.at(c.tPeriapsis).r) + this.meetingOffset(this.tangentSpeed(nominal));
+        const phased = phasedApoapsis(mu, rp, nominal, tangent, c.tPeriapsis, inPlane, orbit.W, track);
+        const ra = phased ? phased.apoapsis : nominal;
+        rec.phasedApoapsis = ra;
+        this.note(
+          phased
+            ? `arrival: the capture orbit's apoapsis ${(ra / 1e6).toFixed(1)} Mm (${(ra / nominal).toFixed(4)} of the ${(nominal / 1e6).toFixed(0)} Mm asked for): its period brings ${this.targetId} to the tangent point ${((phased.meetUt - c.tPeriapsis) / 86400).toFixed(2)} d after the capture`
+            : `arrival: no apoapsis near ${(nominal / 1e6).toFixed(0)} Mm phases the capture orbit with ${this.targetId}; the far-node burn takes the timing`,
+        );
+        this.ar = 3;
+        this.planHeldCapture(this.planetId, rp, () => this.go('cruise'), ra);
+        return;
+      }
+      case 3: {
+        if (c.period === null) {
+          this.fail(`not bound about ${this.planetId} after the capture (e ${c.e.toFixed(4)})`);
+          return;
+        }
+        // the far node of the moon's plane: where the position has no part along the moon's normal, on the apoapsis side
+        const pw = v3.dot(c.P, orbit.W);
+        const qw = v3.dot(c.Q, orbit.W);
+        let nu = Math.hypot(pw, qw) > 1e-7 ? Math.atan2(-pw, qw) : Math.PI;
+        if (Math.cos(nu) > 0) nu += Math.PI;
+        nu = Math.atan2(Math.sin(nu), Math.cos(nu));
+        let ut = c.tPeriapsis + timeSincePeriapsis(c, nu);
+        while (ut < s.simUt + 1800) ut += c.period;
+        while (ut - c.period > s.simUt + 1800) ut -= c.period;
+        const ra = c.p / (1 - c.e);
+        const offset = this.meetingOffset(this.tangentSpeed(ra));
+        rec.flownPeriapsis = c.p / (1 + c.e);
+        rec.flownApoapsis = ra;
+        rec.flownInclination = Math.acos(Math.max(-1, Math.min(1, v3.dot(c.W, orbit.W))));
+        rec.flownApseLatitude = Math.asin(Math.max(-1, Math.min(1, pw)));
+        // the first guess: at the node, the velocity of the ellipse in the moon's plane with its other apsis at the meeting radius
+        const at = stateOnConic(c, ut);
+        const rN = v3.len(at.r);
+        const meetR = orbit.a + offset;
+        const want = v3.scale(v3.normalize(v3.cross(orbit.W, at.r)), Math.sqrt(mu * (2 / rN - 2 / (rN + meetR))));
+        const dv = v3.sub(want, at.v);
+        const pro = v3.normalize(at.v);
+        const nrm = v3.normalize(v3.cross(at.r, at.v));
+        const rad = v3.cross(pro, nrm);
+        const initial = { prograde: v3.dot(dv, pro), normal: v3.dot(dv, nrm), radial: v3.dot(dv, rad) };
+        // what the capture orbit as flown leaves of the phasing: the moon's arc from the tangent point with that first guess
+        const down = conicFromState(mu, at.r, want, ut);
+        const meetUt = this.periapsisAfter(down, ut);
+        const m = this.meetingTrack().at(meetUt).r;
+        rec.phaseAtNode = Math.atan2(v3.dot(v3.cross(down.P, m), orbit.W), v3.dot(down.P, m)) * v3.len(m);
+        this.note(
+          `arrival: bound about ${this.planetId}: periapsis ${(rec.flownPeriapsis / 1000).toFixed(0)} km, apoapsis ${(ra / 1e6).toFixed(1)} Mm, ${(rec.flownInclination / DEG).toFixed(2)} deg to the plane of ${this.targetId}, the apse line ${(rec.flownApseLatitude / DEG).toFixed(3)} deg out of it; the far node in ${((ut - s.simUt) / 86400).toFixed(2)} d at ${(rN / 1e6).toFixed(1)} Mm: ${v3.len(dv).toFixed(1)} m/s into the moon's plane with the periapsis ${this.tiny === true ? `on its orbit, ${(orbit.standoff / 1000).toFixed(0)} km behind it at the pass` : `${(offset / 1000).toFixed(0)} km outside its orbit`}; the capture orbit as flown would leave the meeting point ${(rec.phaseAtNode / 1000).toFixed(0)} km of arc from the tangent point`,
+        );
+        this.ar = 4;
+        const stage = (snap: SimSnapshot): number[] | null => this.meetingResidual(snap.patches.planned, ut, offset);
+        this.beginMeetingBurn('arrival-node', stage, { ut, tolerance: 50, initial }, (n) => {
+          rec.nodeBurn = Math.hypot(n.prograde, n.normal, n.radial);
+          rec.nodeRadial = n.radial;
+        });
+        return;
+      }
+      case 4: {
+        // what the far-node burn left, at once (the same residuals, the node a quarter of an hour ahead)
+        if (c.period === null) {
+          this.fail(`not bound about ${this.planetId} after the far-node burn`);
+          return;
+        }
+        if (this.nodeTrims >= ARRIVAL_NODE_TRIMS) {
+          this.ar = 5;
+          return;
+        }
+        this.nodeTrims++;
+        const ut = s.simUt + 900;
+        const offset = this.meetingOffset(this.tangentSpeed(c.p / (1 - c.e)));
+        this.beginMeetingBurn(`arrival-node-trim-${this.nodeTrims}`, (snap) => this.meetingResidual(snap.patches.planned, ut, offset), { ut, tolerance: 50, probe: 0.2 });
+        return;
+      }
+      case 5: {
+        if (c.period === null) {
+          this.fail(`not bound about ${this.planetId} on the way to the tangent pass`);
+          return;
+        }
+        const track = this.moonTrack();
+        const pass = this.periapsisAfter(c, s.simUt);
+        const left = pass - s.simUt;
+        if (this.meetTrims < MEETING_TRIM_LEADS.length) {
+          const lead = MEETING_TRIM_LEADS[this.meetTrims]! * track.period;
+          if (left > lead + 900) {
+            this.warpFor(left - lead);
+            return;
+          }
+          this.meetTrims++;
+          if (left < 0.25 * lead) return;
+          const ut = s.simUt + 900;
+          const offset = this.meetingOffset(this.tangentSpeed(c.p / (1 - c.e)));
+          const outside = (snap: SimSnapshot): number[] | null => this.passResidual(snap.patches.planned, ut, offset);
+          if (this.tiny === true) {
+            this.beginMeetingBurn(`meeting-trim-${this.meetTrims}`, outside, { ut, tolerance: 1, probe: 0.2 });
+            return;
+          }
+          // a moon with a sphere to capture in: the pass by the pilot's own closest approach, then the periapsis about the moon as the plan shows it
+          const rpMoon = this.periapsisRadius(this.targetId);
+          const R = this.equatorialRadius(this.targetId);
+          const stages = [outside, (snap: SimSnapshot): number | null => signedPeriapsisError(snap.patches.planned, this.targetId, rpMoon, R)];
+          this.runCorrection(`meeting-trim-${this.meetTrims}`, (snap) => Math.hypot(...(outside(snap) ?? [NOTHING_FOUND])), stages, Infinity, '', { ut, tolerance: 1, probe: 0.2, then: () => this.go('cruise') });
+          return;
+        }
+        if (this.tiny === true) {
+          this.ar = 6;
+          return;
+        }
+        const next = this.soiChangeUt(s.patches.current);
+        if (next === null || cur.nextBodyId !== this.targetId) {
+          const ca = closestOnTrack(c, s.simUt, pass + 0.25 * track.period, track, MEETING_SAMPLES);
+          this.fail(`the tangent pass does not enter the sphere of ${this.targetId}: closest approach ${(ca.distance / 1000).toFixed(0)} km`);
+          return;
+        }
+        rec.meetingSpeed = this.tangentSpeed(c.p / (1 - c.e));
+        this.warpFor(next - s.simUt - 60);
+        return;
+      }
+      case 6: {
+        // a tiny moon: where the tangent pass meets the point of its orbit a standoff behind it, the velocity of that orbit
+        if (c.period === null) {
+          this.fail(`not bound about ${this.planetId} for the meeting`);
+          return;
+        }
+        const track = this.meetingTrack();
+        const pass = this.periapsisAfter(c, s.simUt);
+        const ca = closestOnTrack(c, s.simUt, pass + 0.25 * track.period, track, MEETING_SAMPLES);
+        if (ca.distance > RENDEZVOUS_MATCH_MISS_SHARE * orbit.standoff) {
+          this.fail(`the tangent pass misses the meeting point behind ${this.targetId} by ${(ca.distance / 1000).toFixed(0)} km: the match is flown within ${((RENDEZVOUS_MATCH_MISS_SHARE * orbit.standoff) / 1000).toFixed(0)} km of it`);
+          return;
+        }
+        // the match: all of the speed relative to the moon's orbit but the closing speed, which is aimed beside the moon (closingAim)
+        const aim = this.closingAim(ca.craft.r, ca.ut, null);
+        if (!aim) {
+          this.fail(`no closing arc from the meeting point to ${this.targetId}`);
+          return;
+        }
+        this.closeUt = aim.arriveUt;
+        const dv = v3.sub(aim.v, ca.craft.v);
+        const pro = v3.normalize(ca.craft.v);
+        const nrm = v3.normalize(v3.cross(ca.craft.r, ca.craft.v));
+        const rad = v3.cross(pro, nrm);
+        rec.meetingDistance = v3.len(v3.sub(ca.craft.r, this.moonTrack().at(ca.ut).r));
+        rec.meetingSpeed = v3.len(v3.sub(ca.body.v, ca.craft.v));
+        this.note(
+          `rendezvous: the tangent pass comes within ${(ca.distance / 1000).toFixed(1)} km of the meeting point in ${((ca.ut - s.simUt) / 60).toFixed(0)} min, ${(rec.meetingDistance / 1000).toFixed(1)} km behind ${this.targetId} on its orbit, at ${rec.meetingSpeed.toFixed(1)} m/s relative to that orbit; the match there ${v3.len(dv).toFixed(1)} m/s: it leaves ${aim.speed.toFixed(1)} m/s of closing, to pass ${(aim.offset / 1000).toFixed(1)} km from the centre of ${this.targetId} ${((aim.arriveUt - ca.ut) / 3600).toFixed(2)} h later`,
+        );
+        this.ar = 7;
+        this.beginManeuver({ label: 'rendezvous-match', initial: { ut: ca.ut, prograde: v3.dot(dv, pro), normal: v3.dot(dv, nrm), radial: v3.dot(dv, rad) }, timeout: ca.ut - s.simUt + 7200, then: () => this.go('cruise') });
+        return;
+      }
+      case 7: {
+        // what the match left (a long burn on one inertial direction, cut short of its tail): the closing arc from where the craft is, again
+        if (this.matchTrims < RENDEZVOUS_MATCH_TRIMS) {
+          this.matchTrims++;
+          const ut = s.simUt + 180;
+          const craft = stateOnAnyConic(c, ut);
+          const aim = this.closingAim(craft.r, ut, this.closeUt);
+          const dv = aim ? v3.sub(aim.v, craft.v) : v3.zero();
+          if (aim && v3.len(dv) > RENDEZVOUS_MATCH_TRIM_MIN) {
+            this.closeUt = aim.arriveUt;
+            const pro = v3.normalize(craft.v);
+            const nrm = v3.normalize(v3.cross(craft.r, craft.v));
+            const rad = v3.cross(pro, nrm);
+            this.note(`rendezvous: ${v3.len(dv).toFixed(1)} m/s off the closing arc, ${(v3.len(v3.sub(craft.r, this.moonTrack().at(ut).r)) / 1000).toFixed(1)} km from ${this.targetId}: matched again`);
+            this.beginManeuver({ label: `rendezvous-match-trim-${this.matchTrims}`, initial: { ut, prograde: v3.dot(dv, pro), normal: v3.dot(dv, nrm), radial: v3.dot(dv, rad) }, then: () => this.go('cruise') });
+            return;
+          }
+          this.matchTrims = RENDEZVOUS_MATCH_TRIMS;
+        }
+        this.ar = 8;
+        this.rv = 0;
+        return;
+      }
+      default:
+        this.rendezvousTick();
+    }
+  }
+
+  /** A burn of the meeting: Newton on `stage` from a node at `opts.ut`; a plan through another body's sphere is refused; `planned` is told the node as planned. */
+  private beginMeetingBurn(label: string, stage: (snap: SimSnapshot) => number[] | null, opts: { ut: number; tolerance: number; initial?: Partial<NodeVars>; probe?: number }, planned?: (n: NodeVars) => void): void {
+    const cost = (snap: SimSnapshot): number => {
+      const r = stage(snap);
+      return r ? Math.hypot(...r) : NOTHING_FOUND;
+    };
+    this.runCorrection(label, cost, [stage], Infinity, '', {
+      ...opts,
+      refuse: (snap) => {
+        const n = snap.nodes[0];
+        if (planned && n) planned({ ut: n.ut, prograde: n.dv.prograde, normal: n.dv.normal, radial: n.dv.radial });
+        return this.strayEncounter(snap);
+      },
+    });
   }
 }
 

@@ -1138,8 +1138,9 @@ export function captureSequence(a: MoonArrivalInput, rp: number): CaptureSequenc
   return { periapsis: rp, inclination: aim.inclination, captureDeltaV, nodeDeltaV, relativeSpeed, moonDeltaV, cost: captureDeltaV + nodeDeltaV + moonDeltaV, duration: half(rp, a.apoapsis) + half(a.moonOrbitRadius, a.apoapsis), aim };
 }
 
-/** Periapsis radii tried between the floor and the moon's orbit (geometric steps). */
-export const ARRIVAL_PERIAPSIS_STEPS = 240;
+/** Periapsis radii tried for the capture sequence (geometric steps), from the floor up to this share of the far apoapsis. */
+export const ARRIVAL_PERIAPSIS_STEPS = 400;
+export const ARRIVAL_PERIAPSIS_TOP_SHARE = 0.5;
 
 /**
  * The arrival at a planet for one of its moons, decided by cost between the two ways there are:
@@ -1147,8 +1148,10 @@ export const ARRIVAL_PERIAPSIS_STEPS = 240;
  *     the one burn is the capture at the moon, from the speed relative to it (the hyperbola crosses the moon's
  *     plane at the inclination its asymptote's declination forces: sin i = sin(dec) / sin(turn));
  *   - the CAPTURE SEQUENCE (captureSequence) at the periapsis radius that makes its sum least, of the radii from
- *     `periapsisFloor` to the moon's orbit that clear the rings: deep, where the capture burn gains most from the
- *     planet's well, but not so deep that the inclination it forces costs more at the far node than the depth saves.
+ *     `periapsisFloor` up that clear the rings: deep, where the capture burn gains most from the planet's well, but
+ *     not so deep that the inclination it forces costs more at the far node than the depth saves, and as high as
+ *     an asymptote far out of the moon's plane demands (above the moon's orbit, when it must: the far-node burn
+ *     then lowers the periapsis onto the moon's orbit).
  * Each cost is the sum of its burns as impulses. `choice` is the cheaper; null when neither exists.
  */
 export function planMoonArrival(a: MoonArrivalInput): MoonArrivalPlan {
@@ -1161,7 +1164,7 @@ export function planMoonArrival(a: MoonArrivalInput): MoonArrivalPlan {
     flyby = { inclination: direct.inclination, relativeSpeed, cost: moonCaptureDeltaV(a.moonMu, relativeSpeed, a.moonPeriapsis, a.moonApoapsis) };
   }
   let capture: CaptureSequence | null = null;
-  const top = Math.max(a.periapsisFloor, a.moonOrbitRadius);
+  const top = Math.max(a.periapsisFloor, a.moonOrbitRadius, ARRIVAL_PERIAPSIS_TOP_SHARE * a.apoapsis);
   for (let i = 0; i <= ARRIVAL_PERIAPSIS_STEPS; i++) {
     const seq = captureSequence(a, a.periapsisFloor * (top / a.periapsisFloor) ** (i / ARRIVAL_PERIAPSIS_STEPS));
     if (seq && (!capture || seq.cost < capture.cost)) capture = seq;
