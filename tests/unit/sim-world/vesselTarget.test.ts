@@ -11,6 +11,7 @@ import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
+import { makeOrbit, propagate } from '@/sim/orbit/kepler';
 import { dockFace, type Vessel } from '@/sim/vessel';
 import { SEAT_REACH } from '@/sim/world/commands';
 import { active, comState, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from './helpers';
@@ -280,5 +281,54 @@ describe('a vessel target', () => {
     for (let k = 0; k < 4000 && range() < SEAT_REACH + 1000; k++) sim.advanceRails(sim.peek().simUt + 600);
     expect(range()).toBeGreaterThan(SEAT_REACH);
     expect(sim.commands.cycleActiveVessel(1)).toEqual({ ok: false, reason: 'No other controllable vessel in range' });
+  }, 120_000);
+
+  it('the closest approaches are those of THREE revolutions: their times and distances are the minima of an independent propagation of the two conics, in time order', async () => {
+    const { sim, other } = await parted();
+    for (let k = 0; k < 40 && v3.dist(comState(active(sim.peek())).r, comState(others(sim.peek())[0]!).r) < 400; k++) steps(sim, 120 * 60);
+    steps(sim, 240);
+    expect(sim.commands.setTarget({ kind: 'vessel', id: other })).toEqual({ ok: true });
+    steps(sim, 8);
+    const s = sim.snapshot();
+    expect(active(s).translationMode).toBe('rails');
+    const listed = s.readouts.target!.closestApproaches;
+    // Independent of the planner: the two states of the snapshot on their own conics, the separation every half second for three revolutions.
+    const mu = lib.bodies['earth']!.mu;
+    const a = makeOrbit('earth', mu, comState(active(s)).r, comState(active(s)).v, s.simUt);
+    const b = makeOrbit('earth', mu, comState(others(s)[0]!).r, comState(others(s)[0]!).v, s.simUt);
+    const D = (t: number): number => v3.dist(propagate(a, t).r, propagate(b, t).r);
+    const span = 3 * Math.min(a.period!, b.period!);
+    const minima: { ut: number; distance: number }[] = [];
+    const h = 0.5;
+    let d0 = D(s.simUt);
+    let d1 = D(s.simUt + h);
+    for (let t = s.simUt + 2 * h; t <= s.simUt + span; t += h) {
+      const d2 = D(t);
+      if (d1 <= d0 && d1 < d2) {
+        // The bracket (t - 2h, t) refined by trisection to a millisecond.
+        let lo = t - 2 * h;
+        let hi = t;
+        while (hi - lo > 1e-3) {
+          const m1 = lo + (hi - lo) / 3;
+          const m2 = hi - (hi - lo) / 3;
+          if (D(m1) < D(m2)) hi = m2;
+          else lo = m1;
+        }
+        minima.push({ ut: 0.5 * (lo + hi), distance: D(0.5 * (lo + hi)) });
+      }
+      d0 = d1;
+      d1 = d2;
+    }
+    // (Two craft that part along the track drift apart: a minimum every revolution or so.)
+    expect(minima.length).toBeGreaterThanOrEqual(2);
+    const expected = minima.slice(0, 3);
+    expect(listed).toHaveLength(expected.length);
+    for (let k = 0; k < expected.length; k++) {
+      expect(Math.abs(listed[k]!.ut - expected[k]!.ut), `approach ${k}: time`).toBeLessThan(0.05);
+      expect(Math.abs(listed[k]!.distance - expected[k]!.distance), `approach ${k}: distance`).toBeLessThan(0.01);
+      expect(listed[k]!.ut).toBeGreaterThan(s.simUt);
+    }
+    // One revolution alone does not hold them: the last lies beyond the first period (the search stopped there before).
+    expect(listed[listed.length - 1]!.ut - s.simUt).toBeGreaterThan(Math.min(a.period!, b.period!));
   }, 120_000);
 });

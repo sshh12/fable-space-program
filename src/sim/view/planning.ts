@@ -192,11 +192,16 @@ export class Planning {
     if (!craft || !t) return;
     this.targetRevision = t.revision;
     const system = this.frames.system;
-    const forecast = predictPatchesWithOrbits(system, { bodyId: t.bodyId, r: t.r, v: t.v }, s.ut, [], { terrainHeight: this.frames.coarseHeight });
-    this.approaches = chainClosestApproaches(system, ownChain(p.current, p.planned), forecast.current, { count: 3 });
+    // Both chains are searched over THREE revolutions (ARCHITECTURE 8.4): the target's forecast is predicted as far, and
+    // a chain that ends on a closed conic with no event in three revolutions is followed round it that long.
+    const forecast = predictPatchesWithOrbits(system, { bodyId: t.bodyId, r: t.r, v: t.v }, s.ut, [], { terrainHeight: this.frames.coarseHeight, encounterRevolutions: THREE_PERIOD_ENCOUNTER_SEARCH });
+    this.approaches = chainClosestApproaches(system, threeRevolutions(ownChain(p.current, p.planned)), threeRevolutions(forecast.current), { count: 3 });
     const shown = this.patches.planned.length > 0 ? this.patches.planned : this.patches.current;
     for (const m of targetApproachMarkers(this.approaches, craft.vesselId)) {
-      const patch = shown.find((x) => x.bodyId === m.bodyId && m.ut >= x.tStart && m.ut <= x.tEnd) ?? this.patches.current.find((x) => x.bodyId === m.bodyId && m.ut >= x.tStart && m.ut <= x.tEnd);
+      const on = (x: Patch): boolean => x.bodyId === m.bodyId && m.ut >= x.tStart && m.ut <= x.tEnd;
+      // (An approach on a later revolution is marked on the closed patch that is drawn once.)
+      const last = shown[shown.length - 1];
+      const patch = shown.find(on) ?? this.patches.current.find(on) ?? (last && last.endReason === 'closed' && last.bodyId === m.bodyId && m.ut > last.tEnd ? last : undefined);
       if (patch) patch.markers.push(m);
     }
   }
@@ -425,4 +430,16 @@ export class Planning {
   hashState(): unknown[] {
     return [this.sortedNodes().map((n) => [n.id, n.ut, n.dv.prograde, n.dv.normal, n.dv.radial]), this.burn ? [this.burn.nodeId, this.burn.dvRemaining.x, this.burn.dvRemaining.y, this.burn.dvRemaining.z] : null];
   }
+}
+
+/**
+ * A chain for the closest-approach search over three revolutions: when it ends on a closed conic that has no
+ * event (it was predicted with the three-revolution encounter search), that patch runs for three periods.
+ */
+function threeRevolutions(chain: readonly (Patch | PatchWithOrbit)[]): (Patch | PatchWithOrbit)[] {
+  const out = chain.slice();
+  const last = out[out.length - 1];
+  if (!last || !('orbit' in last) || last.patch.endReason !== 'closed' || last.orbit.period === null) return out;
+  out[out.length - 1] = { patch: { ...last.patch, tEnd: last.patch.tStart + THREE_PERIOD_ENCOUNTER_SEARCH * last.orbit.period }, orbit: last.orbit };
+  return out;
 }
