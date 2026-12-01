@@ -77,6 +77,8 @@ export function expiryOf(u: UniverseCore, rec: VesselRec): ExpiryView {
  */
 export function removeVessel(u: UniverseCore, rec: VesselRec, reason: RemovalReason, now = false): 'removed' | 'deferred' {
   if (!u.vessels.has(rec.id)) return 'removed';
+  // A tombstone is not a vessel: its row stays for lineage and for the craft that may undock into it again.
+  if (rec.status === 'tombstone') return 'removed';
   if (rec.reservation !== null && !rec.reservation.committed) {
     if (!now) {
       const list = u.deferred.get(rec.id) ?? [];
@@ -107,7 +109,7 @@ export function removeVessel(u: UniverseCore, rec: VesselRec, reason: RemovalRea
       if (island.vessels.size === 0) dissolveIsland(u, island);
     }
   }
-  for (const p of u.pilotsAboard(rec.id)) {
+  for (const p of u.pilotsAboard(rec.id, true)) {
     const clock = p.clockId !== null ? u.clocks.get(p.clockId) : null;
     clock?.members.delete(p.accountId);
     p.vesselId = null;
@@ -326,7 +328,7 @@ export function sweep(u: UniverseCore): SweepReport {
       u.writeRow(rec);
     }
     // Beyond the lost distance (reason `lost`), judged where the vessel is now on the live clock.
-    if (!rec.landed && !u.shells.get(rec.bodyId)?.has(rec.id)) {
+    if (!rec.landed) {
       // Where it is now on the live clock when its chain is computed that far, else at its head.
       const chain = u.chains.get(rec.id);
       const at = Math.max(rec.headTick, Math.min(u.liveTick(), chain ? chain.endTick : rec.headTick));

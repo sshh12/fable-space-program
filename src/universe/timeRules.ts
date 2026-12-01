@@ -370,6 +370,14 @@ function jumpToTick(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: Vess
     if (!forked.ok) return refuse(forked.reason);
     target = forked.clock;
   } else {
+    // The clock jumps: every vessel a pilot stays aboard of on it must be able to (U8: a clock whose vessels are all quiescent).
+    const staying = [...clock.members.values()].filter((m) => m.accountId === pilot.accountId || m.bound || u.accounts.get(m.accountId)?.follow === pilot.accountId);
+    for (const id of [...new Set(staying.map((m) => m.vesselId))].sort()) {
+      const other = u.vessels.get(id);
+      if (!other || other === rec) continue;
+      const blocked = jumpRefusal(u, other, staying.map((m) => m.accountId), tick, toTick);
+      if (blocked) return refuse(`${id} cannot make the jump: ${blocked.reason}`, blocked.alternativeTick);
+    }
     const shed = shedGuests(u, clock, pilot.accountId, tick, Math.min(clock.rate, 1));
     if (shed) return shed;
     // What the clock merely paced does not jump with it (5.1).
@@ -379,8 +387,15 @@ function jumpToTick(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: Vess
   target.requestedRate = Math.min(target.requestedRate, 1);
   for (const m of target.members.values()) m.requestedRate = Math.min(m.requestedRate, 1);
   target.stopAtTick = null;
+  // Every vessel that is still on the clock lands at the tick, on its own coast; each arrives beside
+  // whatever is there (U5 treats it as the later arrival).
+  for (const id of [...target.vessels].sort()) {
+    const other = u.vessels.get(id);
+    if (!other || other.status === 'passive' || other.status === 'tombstone') continue;
+    settle(u, other, toTick);
+    other.appearedUpMs = u.up;
+  }
   settle(u, rec, toTick);
-  // It arrives beside whatever is there: U5 treats it as the later arrival.
   rec.appearedUpMs = u.up;
   planClock(u, target, toTick);
   u.writeRow(rec);

@@ -563,10 +563,13 @@ export class UniverseCore {
     return this.accounts.get(accountId)?.callsign ?? accountId;
   }
 
-  /** The accounts aboard a vessel: every pilot seated in it. */
-  pilotsAboard(vesselId: string): PilotRec[] {
+  /**
+   * The pilots aboard a vessel. A pilot seated at HOLD is not aboard for any purpose of a clock (the vessel is
+   * passive and the pilot is on a clock of its own); `withHolding` counts it too (a removal unseats it).
+   */
+  pilotsAboard(vesselId: string, withHolding = false): PilotRec[] {
     const out: PilotRec[] = [];
-    for (const p of this.pilots.values()) if (p.vesselId === vesselId) out.push(p);
+    for (const p of this.pilots.values()) if (p.vesselId === vesselId && (withHolding || !p.holding)) out.push(p);
     return out.sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0));
   }
 

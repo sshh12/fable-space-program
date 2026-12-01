@@ -69,6 +69,9 @@ export interface ChainOptions {
   terrainHeight?: CoarseHeightFn | null;
 }
 
+/** Most revolutions of a closed patch one chain searches for an encounter (decades of any orbit that can reach a child's sphere). */
+export const MAX_REVOLUTIONS = 2048;
+
 /** "For ever" as a tick: beyond every tick a clock can reach, and an exact integer. */
 export const TICK_FOR_EVER = Number.MAX_SAFE_INTEGER;
 
@@ -186,7 +189,13 @@ export function extendChain(system: BodySystem, chain: ForecastChain, toTick: nu
       last.toTick = floorTick(covered);
       chain.endTick = last.toTick;
       if (chain.endTick >= toTick) return chain;
-      revolutions = Math.max(revolutions * 2, Math.ceil((needed - last.tStart) / period) + 1);
+      // The encounter search is linear in the revolutions it covers: a chain is never asked for more than
+      // MAX_REVOLUTIONS of them. Past that the vessel is "not computed this far ahead" (U2), like past the patch cap.
+      if (revolutions >= MAX_REVOLUTIONS) {
+        chain.capped = true;
+        return chain;
+      }
+      revolutions = Math.min(MAX_REVOLUTIONS, Math.max(revolutions * 2, Math.ceil((needed - last.tStart) / period) + 1));
       continue;
     }
     chain.endTick = last.toTick;

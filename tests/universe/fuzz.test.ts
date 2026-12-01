@@ -1,0 +1,495 @@
+/**
+ * The model-based fuzzer of ARCHITECTURE 28.2: thousands of random sequences of spawn, warp, jump, hold,
+ * attach, link, admit, reserve, claim, dock, undock, logout, crash and expiry against one small universe
+ * each, with the invariants checked after EVERY operation:
+ *
+ *   heads never decrease; one holder and at most one reservation per vessel; no interaction between
+ *   vessels on different clocks; no touch without a reservation; no claim outside a solid window or past a
+ *   carry limit; no jump arrival with a predicted approach inside Ra + Rb + 50 m within 30 s; no U5 pair
+ *   overlapping for more than 30 s; pad slots never overlap; vessel ids unique and never reused; no clock
+ *   past the lead cap; the passive count and the indexes agree with the rows.
+ *
+ * A failing sequence prints its seed and its operations. `FUZZ_SEQUENCES` overrides the count (the gate
+ * runs 10,000).
+ */
+import { appendFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { WARP_LEVELS } from '@/core/contracts/defs';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import { padsOf } from '@/universe/pads';
+import type { VehicleFacts } from '@/universe/records';
+import { mayInteract, solidWindow } from '@/universe/solid';
+import { TPS, at, beside, circular, coast, craft, rig, rulesWith, type Rig } from './fixtures';
+
+const SEQUENCES = Number(process.env.FUZZ_SEQUENCES ?? 10_000);
+/** The first seed (a failing seed is re-run alone with FUZZ_FROM=<seed> FUZZ_SEQUENCES=1). */
+const FROM = Number(process.env.FUZZ_FROM ?? 1);
+const OPS = 120;
+const ACCOUNTS = ['ann', 'bob', 'cat', 'dan'];
+const LIGHT: VehicleFacts = { vehicleId: 'light-test', massKg: 40_000, diameter: 2, radius: 12, command: true };
+
+function rng(seed: number): () => number {
+  let s = (seed * 2654435761) >>> 0;
+  return () => {
+    s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0;
+    s = Math.imul(s ^ (s >>> 13), 3266489909) >>> 0;
+    return ((s ^= s >>> 16) >>> 0) / 4294967296;
+  };
+}
+
+interface Model {
+  rg: Rig;
+  next: () => number;
+  log: string[];
+  heads: Map<string, number>;
+  ever: Set<string>;
+  n: number;
+  reqId: number;
+  /** A jump that was accepted: the vessel and the tick it arrived at, to check the arrival rule against. */
+  arrivals: { vesselId: string; tick: number }[];
+}
+
+const pickOf = <T>(m: Model, list: readonly T[]): T | undefined => list[Math.floor(m.next() * list.length)];
+
+/** The hub every vessel is born near: a high clear orbit, so that warps and jumps are allowed and vessels meet. */
+function hub(rg: Rig, tick: number): { r: Vec3; v: Vec3 } {
+  return coast(rg, circular(rg.mu, 30_000_000, 0.4), 0, tick);
+}
+
+function stateOf(rg: Rig, id: string, tick: number): { r: Vec3; v: Vec3 } | null {
+  const rec = rg.u.vessels.get(id);
+  if (!rec || rec.landed) return null;
+  const s = rg.u.stateAt(rec, Math.max(tick, rec.headTick));
+  return s ? { r: s.r, v: s.v } : null;
+}
+
+/** Report an island at the tick of its clock, every vessel where its coast puts it. */
+function reportIsland(m: Model, islandId: string, flags: { integrated?: boolean; inContact?: boolean } = {}): void {
+  const { rg } = m;
+  const island = rg.u.islands.get(islandId);
+  const clock = island ? rg.u.clocks.get(island.clockId) : null;
+  if (!island || !clock) return;
+  const tick = Math.max(island.tick, Math.min(rg.u.tickOf(clock), island.mergeTick ?? Infinity));
+  const reports = [];
+  for (const id of island.vessels) {
+    const rec = rg.u.vessels.get(id);
+    if (!rec) continue;
+    if (rec.landed) {
+      reports.push({ vesselId: id, bodyId: rec.bodyId, landed: true, r: { x: rec.x, y: rec.y, z: rec.z }, v: v3.zero(), integrated: flags.integrated ?? rec.integrated, inContact: flags.inContact ?? rec.inContact, softCapture: false, replan: false });
+      continue;
+    }
+    const s = coast(rg, { r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } }, rec.headTick, tick);
+    reports.push(at(id, rec.bodyId, s, { integrated: flags.integrated ?? rec.integrated, inContact: flags.inContact ?? rec.inContact }));
+  }
+  rg.u.report(island.id, island.epoch, tick, reports);
+}
+
+const OPERATIONS: [string, number, (m: Model) => void][] = [
+  ['ship', 5, (m) => {
+    const owner = pickOf(m, [...ACCOUNTS, null]) ?? null;
+    const live = m.rg.u.liveTick();
+    let tick = live + Math.round((m.next() - 0.3) * 4000) * TPS;
+    let centre = hub(m.rg, tick);
+    // More often than not beside a vessel some island holds, at or before that island's tick: what islands meet.
+    const island = pickOf(m, [...m.rg.u.islands.values()]);
+    const member = island ? m.rg.u.vessels.get([...island.vessels][0] ?? '') : null;
+    if (island && member && !member.landed && m.next() < 0.6) {
+      const here = stateOf(m.rg, member.id, island.tick);
+      if (here) {
+        tick = island.tick - Math.round(m.next() * m.next() * 600) * TPS;
+        centre = coast(m.rg, here, island.tick, tick);
+      }
+    }
+    const reach = m.next() < 0.5 ? 300 : 1600;
+    const s = beside(centre, { x: (m.next() - 0.5) * reach, y: (m.next() - 0.5) * reach, z: (m.next() - 0.5) * 200 }, { x: (m.next() - 0.5) * 2, y: (m.next() - 0.5) * 2, z: 0 });
+    const id = `v${m.n++}`;
+    m.rg.u.addPassive({ id, kind: owner ? 'ship' : 'debris', crafts: [craft(id, owner, { command: owner !== null, station: m.next() < 0.2, advanceLimit: m.next() < 0.2 ? Math.round(m.next() * 5000) : null })], tick, bodyId: m.rg.earth, landed: false, r: s.r, v: s.v, radius: 2 + m.next() * 6, massKg: 5000 }, 'live');
+    m.log.push(`ship ${id} of ${owner} at ${tick - live}`);
+  }],
+  ['attach', 6, (m) => {
+    const account = pickOf(m, ACCOUNTS)!;
+    m.rg.u.connect(account);
+    const mine = [...(m.rg.u.owned.get(account) ?? [])];
+    const id = pickOf(m, mine);
+    if (!id) return;
+    const clockId = m.next() < 0.4 ? pickOf(m, [...m.rg.u.clocks.keys()]) ?? null : null;
+    const a = m.rg.u.attach(account, id, clockId);
+    m.log.push(`attach ${account} ${id} ${clockId} -> ${a.ok ? a.clockId : a.reason}`);
+  }],
+  ['rate', 6, (m) => {
+    const account = pickOf(m, ACCOUNTS)!;
+    const p = m.rg.u.pilots.get(account);
+    const clock = p?.clockId ? m.rg.u.clocks.get(p.clockId) : null;
+    if (!clock) return;
+    const a = m.rg.u.timeRequest(account, m.rg.u.tickOf(clock), { kind: 'setRate', warpIndex: Math.floor(m.next() * WARP_LEVELS.length) });
+    m.log.push(`rate ${account} -> ${a.ok ? a.rate : a.reason}`);
+  }],
+  ['jump', 5, (m) => {
+    const account = pickOf(m, ACCOUNTS)!;
+    const p = m.rg.u.pilots.get(account);
+    const clock = p?.clockId ? m.rg.u.clocks.get(p.clockId) : null;
+    if (!p || !clock) return;
+    const tick = m.rg.u.tickOf(clock);
+    const to = tick + Math.round(m.next() * m.next() * 86400 * 40) * TPS + 1;
+    const a = m.rg.u.timeRequest(account, tick, { kind: 'jumpToTick', tick: to });
+    if (a.ok && p.vesselId) m.arrivals.push({ vesselId: p.vesselId, tick: to });
+    m.log.push(`jump ${account} +${to - tick} -> ${a.ok ? 'ok' : a.reason}`);
+  }],
+  ['jumpClock', 3, (m) => {
+    const account = pickOf(m, ACCOUNTS)!;
+    const p = m.rg.u.pilots.get(account);
+    const clock = p?.clockId ? m.rg.u.clocks.get(p.clockId) : null;
+    const to = pickOf(m, [...m.rg.u.clocks.keys()]);
+    if (!clock || !to) return;
+    const a = m.rg.u.timeRequest(account, m.rg.u.tickOf(clock), { kind: 'jumpToClock', clockId: to });
+    m.log.push(`jumpClock ${account} ${to} -> ${a.ok ? 'ok' : a.reason}`);
+  }],
+  ['hold', 2, (m) => {
+    const account = pickOf(m, ACCOUNTS)!;
+    const p = m.rg.u.pilots.get(account);
+    const clock = p?.clockId ? m.rg.u.clocks.get(p.clockId) : null;
+    if (!p || !clock) return;
+    const a = m.rg.u.timeRequest(account, m.rg.u.tickOf(clock), { kind: 'hold', on: !p.holding });
+    m.log.push(`hold ${account} ${!p.holding} -> ${a.ok ? 'ok' : a.reason}`);
+  }],
+  ['link', 2, (m) => {
+    const a = pickOf(m, ACCOUNTS)!;
+    const b = pickOf(m, ACCOUNTS)!;
+    const pa = m.rg.u.pilots.get(a);
+    if (!pa || a === b) return;
+    const ask = m.rg.u.timeRequest(a, pa.lastStampedTick, m.next() < 0.7 ? { kind: 'link', accountId: b } : { kind: 'follow', accountId: b });
+    if (ask.proposalId && m.rg.u.pilots.has(b)) m.rg.u.timeRequest(b, 0, { kind: 'reply', proposalId: ask.proposalId, accept: m.next() < 0.7 });
+    m.log.push(`link ${a} ${b}`);
+  }],
+  ['advance', 2, (m) => {
+    const account = pickOf(m, ACCOUNTS)!;
+    const p = m.rg.u.pilots.get(account);
+    const clock = p?.clockId ? m.rg.u.clocks.get(p.clockId) : null;
+    const target = pickOf(m, [...m.rg.u.vessels.keys()]);
+    if (!clock || !target) return;
+    const a = m.rg.u.timeRequest(account, m.rg.u.tickOf(clock), { kind: 'askAdvance', vesselId: target });
+    if (a.proposalId) for (const other of ACCOUNTS) if (m.rg.u.pilots.has(other) && m.next() < 0.6) m.rg.u.timeRequest(other, 0, { kind: 'reply', proposalId: a.proposalId, accept: m.next() < 0.8 });
+    m.log.push(`advance ${account} ${target} -> ${a.ok ? 'asked' : a.reason}`);
+  }],
+  ['wait', 10, (m) => {
+    const seconds = m.next() < 0.7 ? m.next() * 3 : m.next() * 40;
+    m.rg.wait(seconds);
+    for (const id of [...m.rg.u.islands.keys()]) reportIsland(m, id);
+    m.log.push(`wait ${seconds.toFixed(2)}`);
+  }],
+  ['flags', 2, (m) => {
+    const id = pickOf(m, [...m.rg.u.islands.keys()]);
+    if (!id) return;
+    const flags = { integrated: m.next() < 0.4, inContact: m.next() < 0.15 };
+    reportIsland(m, id, flags);
+    m.log.push(`flags ${id} ${JSON.stringify(flags)}`);
+  }],
+  ['claim', 9, (m) => {
+    const island = pickOf(m, [...m.rg.u.islands.values()]);
+    const passive = [...m.rg.u.vessels.values()].filter((r) => r.status === 'passive' && !r.landed);
+    if (!island || passive.length === 0) return;
+    // Mostly the passive vessel nearest the island (that is what an island meets), sometimes any.
+    let rec = pickOf(m, passive)!;
+    const member = m.rg.u.vessels.get([...island.vessels][0] ?? '');
+    const taken = passive.filter((r) => r.reservation !== null && r.reservation.islandId !== island.id);
+    // Sometimes a vessel another island has reserved: the loser's path.
+    if (taken.length > 0 && m.next() < 0.3) rec = pickOf(m, taken)!;
+    else if (member && m.next() < 0.75) {
+      let best = Infinity;
+      for (const candidate of passive) {
+        const sep = candidate.headTick <= island.tick ? m.rg.u.separation(member, candidate, island.tick) : null;
+        if (sep && sep.distance < best) {
+          best = sep.distance;
+          rec = candidate;
+        }
+      }
+    }
+    const a = m.rg.u.admit(island.id, rec.id);
+    let line = `admit ${island.id} ${rec.id} -> ${a.ok ? 'ok' : a.reason}`;
+    if (island.copies.has(rec.id) && m.next() < 0.8) {
+      const r = m.rg.u.reserve(island.id, m.next() < 0.05 ? island.epoch - 1 : island.epoch, rec.id);
+      line += `; reserve -> ${r.ok ? 'ok' : r.reason}`;
+      if (r.ok) {
+        // No claim outside a solid window: checked against the window computed afresh.
+        const party = new Set<string>();
+        for (const p of m.rg.u.pilots.values()) if (p.vesselId && island.vessels.has(p.vesselId)) party.add(p.accountId);
+        const w = solidWindow(m.rg.u, rec, party.size > 0 ? party : null, island.tick);
+        const widest = solidWindow(m.rg.u, rec, new Set(ACCOUNTS), island.tick);
+        if (island.tick < rec.headTick || island.tick > widest.toTick) throw new Error(`a reservation of ${rec.id} was granted outside its solid window (${w.toTick})`);
+      }
+    }
+    // A commit is refused without a reservation of this island (no touch without a reservation).
+    if (m.next() < 0.3) {
+      const reserved = rec.reservation?.islandId === island.id || rec.islandId === island.id;
+      const c = m.rg.u.commit(island.id, island.epoch, rec.id);
+      if (c.ok && !reserved) throw new Error(`${rec.id} was committed to ${island.id} without its reservation`);
+      line += `; commit -> ${c.ok ? 'ok' : c.reason}`;
+    }
+    m.log.push(line);
+  }],
+  ['commit', 3, (m) => {
+    const island = pickOf(m, [...m.rg.u.islands.values()].filter((i) => i.copies.size > 0));
+    const copy = island ? pickOf(m, [...island.copies.values()]) : undefined;
+    if (!island || !copy) return;
+    const rec = m.rg.u.vessels.get(copy.vesselId)!;
+    const reserved = rec.reservation?.islandId === island.id;
+    const head = rec.headTick;
+    const c = m.rg.u.commit(island.id, island.epoch, rec.id);
+    if (c.ok && !reserved) throw new Error(`${rec.id} was committed to ${island.id} without its reservation`);
+    if (!c.ok && rec.headTick !== head) throw new Error(`a refused commit moved the head of ${rec.id}`);
+    m.log.push(`commit ${island.id} ${rec.id} -> ${c.ok ? 'ok' : c.reason}`);
+  }],
+  ['move', 4, (m) => {
+    // A vessel of an island flies somewhere else relative to what the island holds copies of: claims are released, pairs clear.
+    const island = pickOf(m, [...m.rg.u.islands.values()]);
+    const rec = island ? m.rg.u.vessels.get([...island.vessels][0] ?? '') : null;
+    const clock = island ? m.rg.u.clocks.get(island.clockId) : null;
+    if (!island || !rec || !clock || rec.landed) return;
+    const tick = Math.max(island.tick, Math.min(m.rg.u.tickOf(clock), island.mergeTick ?? Infinity));
+    const s = coast(m.rg, { r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } }, rec.headTick, tick);
+    const far = m.next() < 0.5 ? 5000 : 400;
+    const ok = m.rg.u.report(island.id, island.epoch, tick, [at(rec.id, rec.bodyId, beside(s, { x: (m.next() - 0.5) * far, y: (m.next() - 0.5) * far, z: 0 }), { replan: true })]);
+    m.log.push(`move ${rec.id} in ${island.id} -> ${ok}`);
+  }],
+  ['dock', 4, (m) => {
+    const island = pickOf(m, [...m.rg.u.islands.values()].filter((i) => i.vessels.size > 1)) ?? pickOf(m, [...m.rg.u.islands.values()]);
+    if (!island) return;
+    const ids = [...island.vessels];
+    const a = pickOf(m, ids);
+    const b = pickOf(m, ids);
+    if (!a || !b || a === b) return;
+    const ra = m.rg.u.vessels.get(a)!;
+    const rb = m.rg.u.vessels.get(b)!;
+    const may = mayInteract(m.rg.u, ra, rb);
+    const made = m.rg.u.dock(a, b);
+    if (made && !may) throw new Error(`${a} and ${b} docked although they may not interact`);
+    m.log.push(`dock ${a} ${b} -> ${made ? made.id : 'refused'}`);
+  }],
+  ['undock', 3, (m) => {
+    const assemblies = [...m.rg.u.vessels.values()].filter((r) => r.crafts.length > 1 && r.islandId !== null && !r.landed);
+    const rec = pickOf(m, assemblies);
+    if (!rec) return;
+    const cut = 1 + Math.floor(m.next() * (rec.crafts.length - 1));
+    const groups = [rec.crafts.slice(0, cut).map((c) => c.craftId), rec.crafts.slice(cut).map((c) => c.craftId)];
+    const s = { r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } };
+    const pieces = groups.map((craftIds, i) => ({ craftIds, bodyId: rec.bodyId, landed: false, ...beside(s, { x: i * 30, y: 0, z: 0 }), radius: 3 + craftIds.length, massKg: 4000 * craftIds.length }));
+    const out = m.rg.u.undock(rec.id, pieces);
+    m.log.push(`undock ${rec.id} -> ${out.map((r) => r.id).join(',')}`);
+  }],
+  ['merge', 2, (m) => {
+    const a = pickOf(m, [...m.rg.u.islands.values()]);
+    const b = pickOf(m, [...m.rg.u.islands.values()]);
+    if (!a || !b || a === b || a.clockId !== b.clockId) return;
+    const tick = Math.max(a.tick, b.tick);
+    if (!m.rg.u.decideMerge(a.id, b.id, tick)) return;
+    reportIsland(m, a.id);
+    reportIsland(m, b.id);
+    const kept = m.rg.u.completeMerge(a.id, b.id);
+    m.log.push(`merge ${a.id} ${b.id} -> ${kept?.id}`);
+  }],
+  ['split', 2, (m) => {
+    const island = pickOf(m, [...m.rg.u.islands.values()].filter((i) => i.vessels.size > 1));
+    if (!island) return;
+    const made = m.rg.u.split(island.id, [[...island.vessels][0]!]);
+    m.log.push(`split ${island.id} -> ${made?.id}`);
+  }],
+  ['fence', 1, (m) => {
+    const island = pickOf(m, [...m.rg.u.islands.values()]);
+    if (island) m.log.push(`fence ${island.id} -> ${m.rg.u.fence(island.id)}`);
+  }],
+  ['logout', 5, (m) => {
+    const account = pickOf(m, ACCOUNTS)!;
+    const kind = m.next();
+    if (kind < 0.4) m.rg.u.socketLost(account);
+    else if (kind < 0.6) m.rg.u.socketBack(account);
+    else m.rg.u.leave(account);
+    m.log.push(`logout ${account} ${kind.toFixed(2)}`);
+  }],
+  ['passive', 3, (m) => {
+    const rec = pickOf(m, [...m.rg.u.vessels.values()].filter((r) => r.status === 'unattended'));
+    if (rec) m.log.push(`toPassive ${rec.id} -> ${m.rg.u.toPassive(rec.id)}`);
+  }],
+  ['crash', 2, (m) => {
+    const rec = pickOf(m, [...m.rg.u.vessels.values()].filter((r) => r.status !== 'tombstone'));
+    if (rec) m.log.push(`crash ${rec.id} -> ${m.rg.u.remove(rec.id, 'destroyed', m.next() < 0.5)}`);
+  }],
+  ['expiry', 2, (m) => {
+    m.rg.time.down(Math.round(m.next() * 3 * 3600_000));
+    const report = m.rg.u.sweep();
+    m.log.push(`sweep removed ${report.removed.length} lapsed ${report.lapsed.length}`);
+  }],
+  ['pad', 4, (m) => {
+    const account = pickOf(m, ACCOUNTS)!;
+    m.rg.u.connect(account);
+    const pad = pickOf(m, [...padsOf(m.rg.u).values()].slice(0, 3))!;
+    const kind = m.next();
+    if (kind < 0.55) {
+      const bucket = m.rg.u.rules.time.cohortBucket * TPS;
+      const slot = m.next() < 0.7 ? ({ kind: 'live' } as const) : ({ kind: 'cohort', tick: m.rg.u.liveTick() + Math.floor(m.next() * 3) * bucket } as const);
+      const a = m.rg.u.spawn(account, m.reqId++, { vehicleId: 'x', site: pad.siteId, pad: pad.padId, slot, name: 'F' }, { ...LIGHT, massKg: pad.class === 'light' && m.next() < 0.5 ? 40_000 : 400_000, diameter: 2 });
+      m.log.push(`spawn ${account} ${pad.key} -> ${a.state}`);
+    } else if (kind < 0.7) m.log.push(`cancel ${account} -> ${m.rg.u.cancelSpawn(account)}`);
+    else if (kind < 0.85) m.log.push(`flown ${account} -> ${m.rg.u.flownTo(account)}`);
+    else {
+      const p = m.rg.u.pilots.get(account);
+      const rec = p?.vesselId ? m.rg.u.vessels.get(p.vesselId) : null;
+      if (rec?.pad) m.log.push(`cleared ${rec.id} -> ${m.rg.u.padCleared(rec.id, m.rg.u.liveTick())}`);
+    }
+  }],
+];
+const TOTAL = OPERATIONS.reduce((n, o) => n + o[1], 0);
+
+function invariants(m: Model): void {
+  const { u } = m.rg;
+  const fail = (text: string): never => {
+    throw new Error(text);
+  };
+  let passive = 0;
+  const live = u.liveTick();
+  for (const [id, rec] of u.vessels) {
+    if (rec.id !== id) fail(`row ${id} carries the id ${rec.id}`);
+    // Heads never decrease.
+    const before = m.heads.get(id);
+    if (before !== undefined && rec.headTick < before) fail(`the head of ${id} went back from ${before} to ${rec.headTick}`);
+    m.heads.set(id, rec.headTick);
+    m.ever.add(id);
+    if (!u.issuedIds.has(id)) fail(`${id} lives without having been issued`);
+    if (rec.status === 'passive') passive++;
+    // One holder.
+    if (rec.islandId !== null) {
+      const island = u.islands.get(rec.islandId);
+      if (!island || !island.vessels.has(id)) fail(`${id} names the holder ${rec.islandId}, which does not hold it`);
+      if (rec.status === 'passive' || rec.status === 'cruising' || rec.status === 'tombstone') fail(`${id} is ${rec.status} and held by an island`);
+      if (rec.clockId !== island!.clockId) fail(`${id} is on clock ${rec.clockId} in an island of ${island!.clockId}`);
+    } else if (rec.status === 'attended' || rec.status === 'unattended' || rec.status === 'reduced') fail(`${id} is ${rec.status} and held by nobody`);
+    // At most one reservation, of an island that exists and holds its copy or the vessel.
+    if (rec.reservation) {
+      const island = u.islands.get(rec.reservation.islandId);
+      if (!island) fail(`${id} is reserved by ${rec.reservation.islandId}, which is gone`);
+      if (!rec.reservation.committed && rec.status !== 'passive') fail(`${id} has an uncommitted reservation and is ${rec.status}`);
+      if (!rec.reservation.committed && island!.copies.get(id)?.reservation !== 'granted') fail(`${id} is reserved by ${island!.id}, which holds no granted copy`);
+      if (rec.reservation.clockId !== island!.clockId) fail(`the reservation of ${id} names clock ${rec.reservation.clockId}, its island is on ${island!.clockId}`);
+    }
+    if (rec.status === 'passive' && (rec.clockId !== null && !u.fateWatch.get(rec.clockId)?.has(id))) fail(`passive ${id} names the clock ${rec.clockId} that does not watch it`);
+    if (rec.status !== 'passive' && rec.status !== 'tombstone') {
+      const clock = rec.clockId ? u.clocks.get(rec.clockId) : null;
+      if (!clock || !clock.vessels.has(id)) fail(`${id} (${rec.status}) is on no clock that lists it`);
+    }
+  }
+  if (passive !== u.passiveCount) fail(`the passive count is ${u.passiveCount}, there are ${passive} passive rows`);
+  for (const id of m.ever) if (!u.issuedIds.has(id)) fail(`${id} was live and is not in the issued ids`);
+  for (const island of u.islands.values()) {
+    const clock = u.clocks.get(island.clockId);
+    if (!clock) fail(`island ${island.id} is on clock ${island.clockId}, which is gone`);
+    for (const id of island.vessels) if (u.vessels.get(id)?.islandId !== island.id) fail(`island ${island.id} lists ${id}, which it does not hold`);
+    for (const copy of island.copies.values()) {
+      const rec = u.vessels.get(copy.vesselId);
+      if (!rec) fail(`island ${island.id} holds a copy of ${copy.vesselId}, which is gone`);
+      if (copy.reservation === 'granted' && rec!.reservation?.islandId !== island.id) fail(`island ${island.id} holds a granted copy of ${copy.vesselId} that it has not reserved`);
+    }
+    // No U5 pair overlaps for more than the timeout (the report after it recovers the later arrival).
+    for (const pair of island.clearing.values()) {
+      if (island.tick - pair.sinceTick > (u.rules.claim.clearingTimeout + 45) * TPS) fail(`the U5 pair ${pair.a}|${pair.b} has stood for ${(island.tick - pair.sinceTick) / TPS} s`);
+    }
+  }
+  for (const clock of u.clocks.values()) {
+    const tick = u.tickOf(clock);
+    if (tick - live > u.rules.time.leadCap * TPS + TPS) fail(`clock ${clock.id} is ${(tick - live) / TPS} s ahead of the live clock`);
+    for (const m2 of clock.members.values()) {
+      const p = u.pilots.get(m2.accountId);
+      if (!p || p.clockId !== clock.id) fail(`${m2.accountId} is a member of ${clock.id} and sits on ${p?.clockId}`);
+    }
+  }
+  for (const p of u.pilots.values()) {
+    if (p.clockId !== null && !u.clocks.get(p.clockId)?.members.has(p.accountId)) fail(`${p.accountId} sits on ${p.clockId}, which does not list it`);
+    if (p.vesselId !== null && !u.vessel(p.vesselId)) fail(`${p.accountId} sits in ${p.vesselId}, which is gone`);
+  }
+  for (const pad of u.pads.values()) if (!pad.timetable.consistent()) fail(`the timetable of ${pad.key} overlaps`);
+  // No jump arrived with an approach inside Ra + Rb + clearance in the look-ahead: checked by brute force.
+  for (const arrival of m.arrivals.splice(0)) {
+    const rec = u.vessels.get(arrival.vesselId);
+    if (!rec || rec.landed) continue;
+    for (const other of u.vessels.values()) {
+      if (other === rec || other.status !== 'passive' || other.landed || other.headTick > arrival.tick) continue;
+      if (other.reservation !== null) continue;
+      const owners = u.ownersOf(other);
+      const strangers = owners.length > 0 && !owners.every((o) => u.pilotsAboard(rec.id).some((p) => p.accountId === o || u.accounts.get(p.accountId)?.links.has(o)));
+      if (strangers && arrival.tick > live + u.rules.time.advanceLimitDefault * TPS) continue;
+      for (let s = 0; s <= u.rules.time.jumpArrivalLookahead * 4; s++) {
+        const tick = arrival.tick + s * 30;
+        const a = stateOf(m.rg, rec.id, tick);
+        const b = stateOf(m.rg, other.id, tick);
+        if (!a || !b) break;
+        const d = v3.dist(a.r, b.r);
+        if (d < rec.radius + other.radius + u.rules.time.jumpArrivalClearance - 5) {
+          const w = solidWindow(u, other, new Set(u.pilotsAboard(rec.id).map((p) => p.accountId)), tick);
+          if (tick <= w.toTick) fail(`a jump of ${rec.id} arrived ${d.toFixed(1)} m from ${other.id}, ${s / 4} s after the arrival`);
+        }
+      }
+    }
+  }
+}
+
+function sequence(seed: number, rg: Rig): Model {
+  const m: Model = { rg, next: rng(seed), log: [], heads: new Map(), ever: new Set(), n: 0, reqId: 1, arrivals: [] };
+  for (let i = 0; i < OPS; i++) {
+    let roll = m.next() * TOTAL;
+    let op = OPERATIONS[0]!;
+    for (const candidate of OPERATIONS) {
+      roll -= candidate[1];
+      if (roll < 0) {
+        op = candidate;
+        break;
+      }
+    }
+    try {
+      // FUZZ_TRACE=<file>: the operation about to run and the log so far, written before it runs (to find one that does not end).
+      if (process.env.FUZZ_TRACE) appendFileSync(process.env.FUZZ_TRACE, `${i} ${op[0]} | ${m.log.at(-1) ?? ''}\n`);
+      op[2](m);
+      invariants(m);
+    } catch (error) {
+      throw new Error(`fuzz seed ${seed}, operation ${i} (${op[0]}): ${(error as Error).message}\n${m.log.slice(-25).join('\n')}`);
+    }
+  }
+  return m;
+}
+
+describe('the model-based fuzzer (ARCHITECTURE 28.2)', () => {
+  it(`${SEQUENCES} random sequences of ${OPS} operations hold every invariant after every operation`, async () => {
+    // Lifetimes of minutes (the staging values), so that expiry happens inside a sequence.
+    const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 }, time: { cohortHorizon: 1800 } });
+    let operations = 0;
+    let vessels = 0;
+    let grants = 0;
+    const seen = new Map<string, number>();
+    const count = (what: string, n = 1): void => void seen.set(what, (seen.get(what) ?? 0) + n);
+    let slowest = { seed: 0, ms: 0 };
+    for (let seed = FROM; seed < FROM + SEQUENCES; seed++) {
+      const rg = await rig(rules);
+      const started = performance.now();
+      const m = sequence(seed, rg);
+      const took = performance.now() - started;
+      if (took > slowest.ms) slowest = { seed, ms: took };
+      // A sequence is a few hundred microseconds of rules: one that takes seconds has found a loop that does not end by itself.
+      if (took > 5000) throw new Error(`fuzz seed ${seed} took ${took.toFixed(0)} ms\n${m.log.slice(-25).join('\n')}`);
+      operations += m.log.length;
+      vessels += m.ever.size;
+      rg.u.flush();
+      grants += rg.storage.writes('reservation').filter((w) => w.result === 'granted').length;
+      for (const w of rg.storage.writes('reservation')) count(`reservation ${w.result}`);
+      for (const line of m.log) {
+        const head = line.split(' ')[0]!;
+        if (/-> (ok|true|seated|queued|asked|\d|c\d|live|cohort|a~|i\d|v\d)/.test(line) || head === 'ship' || head === 'wait') count(head);
+      }
+      count('removed', rg.storage.counts.get('removed') ?? 0);
+      count('handover', rg.storage.counts.get('holder') ?? 0);
+    }
+    console.log(`fuzz: slowest sequence ${slowest.seed} (${slowest.ms.toFixed(1)} ms)`);
+    console.log(`fuzz: ${SEQUENCES} sequences, ${operations} operations, ${vessels} vessels; ` + [...seen].sort().map(([k, v]) => `${k} ${v}`).join(', '));
+    // The sequences did something: vessels were made, flown and claimed.
+    if (SEQUENCES < 1000) return;
+    expect(operations).toBeGreaterThan(SEQUENCES * 10);
+    expect(vessels).toBeGreaterThan(SEQUENCES * 2);
+    expect(grants).toBeGreaterThan(SEQUENCES / 20);
+  }, 1_800_000);
+});

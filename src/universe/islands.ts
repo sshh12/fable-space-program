@@ -149,6 +149,15 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
   return true;
 }
 
+/** An island goes onto another clock (a re-pacing, U18): what it has reserved is reserved by that clock from now on. */
+export function reclockIsland(u: UniverseCore, island: IslandRec, clockId: string): void {
+  island.clockId = clockId;
+  for (const copy of island.copies.values()) {
+    const rec = u.vessels.get(copy.vesselId);
+    if (rec?.reservation && rec.reservation.islandId === island.id) rec.reservation.clockId = clockId;
+  }
+}
+
 /** Everything that follows from a vessel having become solid for clocks past its head: U5 looks at it, its fate is watched, clearances are re-screened. */
 export function appeared(u: UniverseCore, rec: VesselRec, pacingClockId: string | null): void {
   rec.appearedUpMs = u.up;
@@ -168,6 +177,12 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
   if (rec.status === 'attended' && !allowAttended) return false;
   const island = u.islands.get(rec.islandId);
   if (!island) return false;
+  // A fragment under the mass limit lives `fragmentLifetime` of simulation and no longer (15.5): it is not
+  // kept as a passive object at all.
+  if (rec.massKg < u.rules.contact.fragmentMassLimit && !rec.crafts.some((c) => c.command)) {
+    removeVessel(u, rec, 'expired', true);
+    return true;
+  }
   const pacing = rec.clockId;
   island.vessels.delete(rec.id);
   for (const key of [...island.clearing.keys()]) {

@@ -258,9 +258,10 @@ export function commit(u: UniverseCore, islandId: string, epoch: number, vesselI
   const rec = u.vessels.get(vesselId);
   if (!island || !rec) return { ok: false, reason: 'No such island or vessel' };
   if (epoch !== island.epoch) return { ok: false, reason: 'Fenced' };
+  // Committed before: the island holds it already.
+  if (rec.islandId === islandId && rec.status !== 'passive') return { ok: true };
   const res = rec.reservation;
   if (!res || res.islandId !== islandId || res.epoch !== island.epoch) return { ok: false, reason: 'No reservation' };
-  if (res.committed) return { ok: true };
   const clock = u.clocks.get(island.clockId);
   if (!clock) return { ok: false, reason: 'No clock' };
   const at = u.stateAt(rec, island.tick);
@@ -274,7 +275,8 @@ export function commit(u: UniverseCore, islandId: string, epoch: number, vesselI
   } else {
     u.setState(rec, island.tick, rec.bodyId, true, { x: rec.x, y: rec.y, z: rec.z }, { x: 0, y: 0, z: 0 });
   }
-  res.committed = true;
+  // The reservation has done its work: from here the vessel is the island's like any other member.
+  rec.reservation = null;
   u.unindexPassive(rec);
   u.passiveCount--;
   u.fateWatch.forEach((set) => set.delete(rec.id));

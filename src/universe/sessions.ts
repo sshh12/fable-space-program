@@ -305,9 +305,16 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
   if (!rec.crafts.some((c) => c.ownerId === pilot.accountId && c.command)) return { ok: false, reason: 'Not a craft of this account with a command part' };
   if (u.busy.has(rec.id)) return { ok: false, reason: `A ${u.busy.get(rec.id)} of the vessel is in progress` };
   if (pilot.vesselId !== null && pilot.vesselId !== rec.id) return { ok: false, reason: 'Leave the present seat first' };
-  if (pilot.clockId !== null && pilot.vesselId === null) {
-    u.clocks.get(pilot.clockId)?.members.delete(pilot.accountId);
+  if (pilot.vesselId === rec.id && !pilot.holding && pilot.clockId !== null && rec.status !== 'passive') return { ok: true, vesselId: rec.id, clockId: pilot.clockId };
+  if (pilot.clockId !== null) {
+    // Seated at hold, or on a clock without a vessel: that membership ends before the new seat is taken.
+    const old = u.clocks.get(pilot.clockId);
+    if (old) {
+      old.members.delete(pilot.accountId);
+      dropClockIfEmpty(u, old);
+    }
     pilot.clockId = null;
+    pilot.holding = false;
   }
   u.busy.set(rec.id, 'attach');
   try {

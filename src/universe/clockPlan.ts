@@ -106,6 +106,9 @@ export function mayLeave(u: UniverseCore, rec: VesselRec, tick: number): { ok: t
 
 /** Move the stored head of a coasting row to `tick` along its coast (a committed conic segment). */
 export function settle(u: UniverseCore, rec: VesselRec, tick: number): void {
+  // The island that holds it has advanced on rails to that tick with it (its record follows the landing).
+  const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
+  if (island && island.tick < tick && (island.mergeTick === null || tick <= island.mergeTick)) island.tick = tick;
   if (tick <= rec.headTick || rec.landed) {
     if (rec.landed && tick > rec.headTick) rec.headTick = tick;
     return;

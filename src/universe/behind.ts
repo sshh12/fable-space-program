@@ -13,7 +13,7 @@ import type { TimeOffer } from '@/core/contracts/net';
 import { limit } from './clock';
 import { mayLeave, newPrivateClock, planClock, rebind } from './clockPlan';
 import type { UniverseCore } from './core';
-import { islandPilots } from './islands';
+import { islandPilots, reclockIsland } from './islands';
 import type { ClockRec, TimeAnswer } from './records';
 import { timeRequest } from './timeRules';
 
@@ -48,7 +48,7 @@ export function fallBehind(u: UniverseCore, islandId: string, rate: number, why:
   own.behindOf = from.id;
   own.behindRate = rate;
   own.requestedRate = 1;
-  island.clockId = own.id;
+  reclockIsland(u, island, own.id);
   for (const id of [...island.vessels].sort()) {
     const rec = u.vessels.get(id);
     if (!rec) continue;

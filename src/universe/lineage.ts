@@ -85,7 +85,11 @@ export function dock(u: UniverseCore, baseId: string, otherId: string): VesselRe
     gone.push(base);
   } else {
     const id = assemblyId(base.id, other.id, tick);
-    keep = u.addVessel({ id, kind: 'assembly', crafts: [], tick, bodyId: base.bodyId, landed: base.landed, r: { x: base.x, y: base.y, z: base.z }, v: { x: base.vx, y: base.vy, z: base.vz }, radius: base.radius + other.radius, massKg: base.massKg + other.massKg });
+    const body = { kind: 'assembly' as const, crafts: [], tick, bodyId: base.bodyId, landed: base.landed, r: { x: base.x, y: base.y, z: base.z }, v: { x: base.vx, y: base.vy, z: base.vz }, radius: base.radius + other.radius, massKg: base.massKg + other.massKg };
+    // The same two docked, parted and docked again within one tick: the id is a function of ids and the
+    // tick, so it is the same assembly's row, reopened (an id never names two vessels).
+    const old = u.vessels.get(id);
+    keep = old && old.status === 'tombstone' ? u.reopen(id, { ...body, tick: Math.max(tick, old.headTick) }) : u.addVessel({ id, ...body });
     enterIsland(u, island, keep, pilots.length > 0);
     gone.push(base, other);
   }

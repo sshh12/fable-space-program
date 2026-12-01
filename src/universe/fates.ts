@@ -17,7 +17,7 @@
 import { upMsAtTick } from './clock';
 import { dropClockIfEmpty, newPrivateClock, settle, touchClock } from './clockPlan';
 import type { UniverseCore } from './core';
-import { openIsland, toPassive } from './islands';
+import { openIsland, reclockIsland, splitIsland, toPassive } from './islands';
 import { ticksOf, type ClockRec, type VesselRec } from './records';
 import { screenVessel } from './screening';
 
@@ -173,7 +173,9 @@ export function repaceFrom(u: UniverseCore, clock: ClockRec, ended = false): voi
     if (!rec || (rec.status !== 'unattended' && rec.status !== 'reduced')) continue;
     if (u.pilotsAboard(id).length > 0) continue;
     if (!rec.integrated && !rec.inContact && !rec.softCapture && toPassive(u, id)) continue;
-    const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
+    let island = rec.islandId !== null ? u.islands.get(rec.islandId) ?? null : null;
+    // An island is of one clock: what is re-paced leaves the island it shared with vessels that stay.
+    if (island && island.vessels.size > 1) island = splitIsland(u, island.id, [id]) ?? island;
     const tick = island ? island.tick : rec.headTick;
     const reach = !rec.landed && othersInReach(u, rec, tick + ticksOf(86400));
     clock.vessels.delete(id);
@@ -193,7 +195,7 @@ export function repaceFrom(u: UniverseCore, clock: ClockRec, ended = false): voi
     }
     rec.clockId = pacing.id;
     pacing.vessels.add(id);
-    if (island) island.clockId = pacing.id;
+    if (island) reclockIsland(u, island, pacing.id);
     touchClock(u, pacing);
     u.writeRow(rec);
   }
@@ -207,7 +209,7 @@ function joinLive(u: UniverseCore, vesselId: string, waitingClockId: string): vo
   rec.clockId = u.live.id;
   u.live.vessels.add(vesselId);
   const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
-  if (island) island.clockId = u.live.id;
+  if (island) reclockIsland(u, island, u.live.id);
   dropClockIfEmpty(u, waiting);
   u.writeRow(rec);
 }

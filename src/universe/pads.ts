@@ -294,7 +294,9 @@ function armQueueTimer(u: UniverseCore, siteId: string, clockId: string): void {
   let first: number | null = null;
   for (const at of queuePlan(u, siteId, clockId).values()) if (first === null || at.tick < first) first = at.tick;
   if (first === null) return;
-  const up = upMsAtTick(clock, Math.max(first, u.tickOf(clock) + 1));
+  // A pad that frees serves the queue itself; this timer only looks again when the plan says a pad should
+  // be free, and never sooner than a safing from now (a keep-out that is not clear is not polled every tick).
+  const up = upMsAtTick(clock, Math.max(first, u.tickOf(clock) + ticksOf(u.rules.pads.safingTime)));
   if (up !== null) u.arm(key, Math.max(up, u.up), () => serveQueue(u, siteId, clockId));
 }
 
@@ -327,6 +329,16 @@ function seatOnPad(u: UniverseCore, pilot: PilotRec, pad: PadRec, clock: ClockRe
 }
 
 /**
+ * The admission hook of a launch against the cap of the lobby (15.5): the pressure rule goes first (a sweep,
+ * when the passive count is at the cap), and the launch is refused only when it has nothing left to take.
+ */
+export function admitLaunch(u: UniverseCore): { ok: true } | { ok: false; reason: string } {
+  if (u.passiveCount < u.rules.expiry.lobbyObjectCap) return { ok: true };
+  sweep(u);
+  return capAllowsLaunch(u);
+}
+
+/**
  * A session asks to launch (the wire's `spawn`). Seated at once when a pad of the class has a slot free
  * at the requested time; else the request waits in the visible queue; refused only for what waiting cannot
  * mend (no such site or slot, a vehicle no pad takes, the ship slots, the cap of the lobby, a spawn
@@ -349,12 +361,8 @@ export function spawn(u: UniverseCore, accountId: string, reqId: number, request
     return refuse('No pad of this site takes the vehicle', other ? { site: other.siteId, pad: other.padId, slot: request.slot } : null);
   }
   if (slotsUsed(u, accountId) >= u.rules.expiry.shipSlots) return refuse(`All ${u.rules.expiry.shipSlots} ship slots are in use: abandon a ship that is not docked`);
-  // The cap of the lobby: the pressure rule goes first, and a launch is refused only when it has nothing left to take.
-  if (u.passiveCount >= u.rules.expiry.lobbyObjectCap) {
-    sweep(u);
-    const cap = capAllowsLaunch(u);
-    if (!cap.ok) return refuse(cap.reason);
-  }
+  const cap = admitLaunch(u);
+  if (!cap.ok) return refuse(cap.reason);
   const clock = clockOfSlot(u, accountId, request.slot);
   if (!clock) return refuse('No such launch slot');
   const tick = u.tickOf(clock);
