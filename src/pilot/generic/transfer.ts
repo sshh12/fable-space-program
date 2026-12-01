@@ -21,7 +21,7 @@
  */
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { BodySnapshot, Patch, SimSnapshot } from '@/core/contracts/sim';
-import { conicRadiusCrossing, timeSincePeriapsis } from '@/core/math/conic';
+import { conicFromState, conicRadiusCrossing, timeSincePeriapsis } from '@/core/math/conic';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { PilotCore, type PilotLogEntry } from '../core';
 import { compassSearch, minNormNewton, type Budget, type NodeVars, type Plan } from '../planner';
@@ -57,6 +57,19 @@ export interface TransferPilotOptions {
   windowSpan?: number;
   onLog?: (e: PilotLogEntry) => void;
 }
+
+/** A burn centred on a perigee may span this much true anomaly (rad, +/- 20 deg); a longer departure is split into perigee kicks. */
+export const KICK_ARC = 0.7;
+/** The bound kicks keep the apoapsis below this share of the origin's sphere; at most MAX_KICKS, none smaller than MIN_KICK (m/s). */
+export const KICK_APOAPSIS_SOI_SHARE = 0.5;
+export const MAX_KICKS = 6;
+export const MIN_KICK = 200;
+/** No planned path about the origin may go below its atmosphere's top plus this share of it. */
+export const KICK_FLOOR_MARGIN = 0.1;
+/** The departure is planned at most this long before its burn (one parking orbit and half an hour when shorter), s. */
+export const MAX_DEPARTURE_LEAD = 7200;
+/** Standard gravity of the rocket equation, m/s^2. */
+const G0_STD = 9.80665;
 
 /** Share of the synodic period searched for the window by default (one window, not the next one). */
 export const WINDOW_SPAN_SYNODIC_SHARE = 0.8;
@@ -149,6 +162,9 @@ export class TransferPilot extends PilotCore {
   private corrections = 0;
   private moonCorrected = false;
   private moonLateCorrections = 0;
+  /** Perigee kicks flown before the departure, and how much earlier than the window they start (s). */
+  private kicksFlown = 0;
+  private kickLead = 0;
   /** The rendezvous step for a tiny moon (rendezvousTick), and whether the target is one (decided in the planet's sphere). */
   private rv = 0;
   private closings = 0;
@@ -230,6 +246,9 @@ export class TransferPilot extends PilotCore {
       return;
     }
     this.arc = arc;
+    const sched = this.kickSchedule(ejectionBurn(this.defs.bodies[this.originId]!.mu, this.v.r, this.v.v, arc.vInfDepart, 0)?.deltaV ?? 0);
+    this.kickLead = sched.duration;
+    if (sched.kicks.length > 0) this.note(`the departure is long against the orbit: ${sched.kicks.length} perigee kicks first (${sched.kicks.map((k) => k.toFixed(0)).join(', ')} m/s), from ${(sched.duration / 86400).toFixed(1)} d before the window`);
     this.go(
       'window',
       Infinity,
@@ -239,8 +258,74 @@ export class TransferPilot extends PilotCore {
 
   /** Time before the departure node at which the plan is made: one parking orbit and half an hour. */
   private departureLead(): number {
-    return (this.rd.period ?? 5400) + 1800;
+    return Math.min((this.rd.period ?? 5400) + 1800, MAX_DEPARTURE_LEAD);
   }
+
+  /**
+   * Burn time of `dv` on the engines armed now, s (rocket equation at the present mass; Infinity without thrust).
+   */
+  private burnTime(dv: number): number {
+    const eng = this.armedEngines();
+    if (!eng || !(this.rd.mass > 0)) return Infinity;
+    const mdot = eng.thrust / (eng.isp * G0_STD);
+    return (this.rd.mass * (1 - Math.exp(-dv / (eng.isp * G0_STD)))) / mdot;
+  }
+
+  /** The delta-v the armed engines give in `t` seconds from the present mass, m/s. */
+  private deltaVIn(t: number): number {
+    const eng = this.armedEngines();
+    if (!eng || !(this.rd.mass > 0)) return 0;
+    const mdot = eng.thrust / (eng.isp * G0_STD);
+    return eng.isp * G0_STD * Math.log(this.rd.mass / Math.max(1e-9, this.rd.mass - mdot * t));
+  }
+
+  /**
+   * The longest burn centred on the perigee of the orbit the craft is on: the time to sweep KICK_ARC of true
+   * anomaly at the perigee speed (r_p / v_p), s. A departure longer than that is split into perigee kicks.
+   */
+  private kickLimit(): number {
+    const mu = this.defs.bodies[this.v.bodyId]!.mu;
+    const c = conicFromState(mu, this.v.r, this.v.v, this.s.simUt);
+    const rp = c.p / (1 + c.e);
+    return (KICK_ARC * rp) / Math.sqrt(mu * (2 / rp - 1 / c.a));
+  }
+
+  /**
+   * The schedule of bound perigee kicks for a departure of `dv` from the orbit the craft is on: kicks of what the
+   * engines give in kickLimit() each (the mass falling between them), while the orbit stays below
+   * KICK_APOAPSIS_SOI_SHARE of the origin's sphere and what is left would still overrun the limit; their count, the
+   * delta-v of each, and the time they take (the periods of the orbits between them), s.
+   */
+  private kickSchedule(dv: number): { kicks: number[]; duration: number } {
+    const mu = this.defs.bodies[this.v.bodyId]!.mu;
+    const eng = this.armedEngines();
+    const soi = this.body().soiRadius;
+    if (!eng || soi === null) return { kicks: [], duration: 0 };
+    const c = conicFromState(mu, this.v.r, this.v.v, this.s.simUt);
+    const rp = c.p / (1 + c.e);
+    const vMax = Math.sqrt(mu * (2 / rp - 2 / (rp + KICK_APOAPSIS_SOI_SHARE * soi)));
+    let v = Math.sqrt(mu * (2 / rp - 1 / c.a));
+    let m = this.rd.mass;
+    const ve = eng.isp * G0_STD;
+    const mdot = eng.thrust / ve;
+    const kicks: number[] = [];
+    let duration = 0;
+    let left = dv;
+    for (let i = 0; i < MAX_KICKS; i++) {
+      const limit = (KICK_ARC * rp) / v;
+      if ((m * (1 - Math.exp(-left / ve))) / mdot <= limit) break;
+      const k = Math.min(ve * Math.log(m / Math.max(1e-9, m - mdot * limit)), vMax - v);
+      if (k < MIN_KICK) break;
+      kicks.push(k);
+      m *= Math.exp(-k / ve);
+      v += k;
+      left -= k;
+      const a = 1 / (2 / rp - (v * v) / mu);
+      duration += 2 * Math.PI * Math.sqrt((a * a * a) / mu);
+    }
+    return { kicks, duration };
+  }
+
 
   /** The porkchop of the window, from `fromUt`: departure from the parking orbit plus the arrival at the planet. */
   private windowSearch(fromUt: number): WindowSearch {
@@ -278,7 +363,7 @@ export class TransferPilot extends PilotCore {
     const s = this.s;
     switch (this.phase) {
       case 'window': {
-        const left = this.arc!.departUt - this.departureLead() - s.simUt;
+        const left = this.arc!.departUt - this.kickLead - this.departureLead() - s.simUt;
         if (left > 60) {
           this.warpFor(left);
           return;
@@ -483,7 +568,9 @@ export class TransferPilot extends PilotCore {
     const s = this.s;
     const muO = this.defs.bodies[this.originId]!.mu;
     const prev = this.arc!;
-    const arc = windowArc(this.windowSearch(s.simUt), prev.departUt, prev.tof) ?? prev;
+    // after kicks the window has moved on: the arc from now to the same arrival
+    const dep = Math.max(prev.departUt, s.simUt + this.departureLead());
+    const arc = windowArc(this.windowSearch(s.simUt), dep, prev.arriveUt - dep) ?? prev;
     this.arc = arc;
     const period = this.rd.period ?? 5400;
     // aimed through the origin's sphere at the planet's centre at the arrival (the search then sets the periapsis)
@@ -495,6 +582,20 @@ export class TransferPilot extends PilotCore {
     const aim = O.soiRadius !== null ? aimDeparture(muO, this.v.r, this.v.v, s.simUt, O.soiRadius, O, S, this.defs.bodies[this.starId]!.mu, target, arc.arriveUt, arc.vInfDepart, nearDt) : null;
     const burn = aim?.burn ?? ejectionBurn(muO, this.v.r, this.v.v, arc.vInfDepart, nearDt);
     let initial: NodeVars;
+    if (burn && this.kicksFlown < MAX_KICKS) {
+      const sched = this.kickSchedule(burn.deltaV);
+      if (sched.kicks.length > 0) {
+        // a bound kick at the NEXT burn point (the perigee it keeps), prograde: the kicks run up to the window
+        const next = ejectionBurn(muO, this.v.r, this.v.v, aim?.vInf ?? arc.vInfDepart, 0) ?? burn;
+        let dt = next.dt;
+        while (dt < 600) dt += period;
+        this.kicksFlown++;
+        const kick = sched.kicks[0]!;
+        this.note(`kick ${this.kicksFlown}: ${kick.toFixed(0)} m/s prograde at T+${dt.toFixed(0)} s (${this.burnTime(kick).toFixed(0)} s of ${this.kickLimit().toFixed(0)} s allowed; ${(burn.deltaV - kick).toFixed(0)} m/s of the departure left)`);
+        this.flyKick(`kick-${this.kicksFlown}`, { ut: s.simUt + dt, prograde: kick, normal: 0, radial: 0 });
+        return;
+      }
+    }
     if (burn) {
       let dt = burn.dt;
       while (dt < 600) dt += period;
@@ -538,6 +639,8 @@ export class TransferPilot extends PilotCore {
           return r.best;
         })(),
       reject: (snap) => {
+        const low = this.belowFloor(snap);
+        if (low !== null) return low;
         const c = cost(snap);
         return c >= NO_ENCOUNTER ? `no encounter with the planet (closest approach ${c < NOTHING_FOUND ? `${(c - NO_ENCOUNTER).toFixed(0)} km` : 'not found'})` : null;
       },
@@ -547,6 +650,36 @@ export class TransferPilot extends PilotCore {
         this.departedUt = this.s.simUt;
         this.go('cruise');
       },
+    });
+  }
+
+  /** The lowest the predicted path about the origin may go: the atmosphere's top plus KICK_FLOOR_MARGIN of it (else the surface plus the same share of the parking altitude). */
+  private originFloor(): number {
+    const d = this.defs.bodies[this.originId]!;
+    const R = d.shape ? d.shape.equatorialRadius : d.radius;
+    return R + (d.atmosphere ? (1 + KICK_FLOOR_MARGIN) * d.atmosphere.simTop : KICK_FLOOR_MARGIN * (v3.len(this.v.r) - R));
+  }
+
+  /** Why a plan about the origin is refused: its predicted path dips below originFloor() (null when it does not). */
+  private belowFloor(snap: SimSnapshot): string | null {
+    const floor = this.originFloor();
+    for (const p of snap.patches.planned) {
+      if (p.bodyId !== this.originId) continue;
+      const rp = p.conic.p / (1 + p.conic.e);
+      const peri = p.markers.find((m) => m.kind === 'periapsis');
+      // a periapsis behind the patch's start does not count
+      if (rp < floor && (peri === undefined || peri.ut >= p.tStart)) return `the predicted path goes ${((floor - rp) / 1000).toFixed(1)} km below the atmosphere's top plus its margin`;
+    }
+    return null;
+  }
+
+  private flyKick(label: string, initial: NodeVars): void {
+    this.beginManeuver({
+      label,
+      initial,
+      reject: (snap) => this.belowFloor(snap),
+      timeout: initial.ut - this.s.simUt + 7200,
+      then: () => this.go('window'),
     });
   }
 

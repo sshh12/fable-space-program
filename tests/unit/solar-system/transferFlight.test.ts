@@ -124,9 +124,10 @@ describe.skipIf(!runs('venus'))('a transfer flight to an inner planet: Venus', (
 });
 
 describe.skipIf(!runs('callisto'))('a transfer flight to a moon of a giant: Callisto', () => {
-  // one day before the pilot's Lambert window of 2030-01-25 (a 910-day arc to Jupiter, the flyby tangent to Callisto's orbit)
-  it('the Albatross cruiser (10.9 km/s) from a 200 km Earth orbit into a bound orbit about Callisto', async () => {
-    const r = await fly('transfer-albatross-leo-200', 'callisto', 948790800);
+  // fourteen days before the pilot's Lambert window of 2030-01-25 (a 910-day arc to Jupiter, the flyby tangent to
+  // Callisto's orbit): the cruiser's 35-minute departure is split into perigee kicks that start 13 days early
+  it('the Albatross cruiser (10.2 km/s) from a 200 km Earth orbit into a bound orbit about Callisto', async () => {
+    const r = await fly('transfer-albatross-leo-200', 'callisto', 947581200);
     expect(r.failure, r.log.join('\n')).toBeNull();
     expect(r.bodyId).toBe('callisto');
     expect(r.e).toBeLessThan(1);

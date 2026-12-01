@@ -274,56 +274,61 @@ export interface EjectionBurn {
 }
 
 /**
- * The impulsive burn on a circular parking orbit (state r, v about mu, now) that leaves on a hyperbola whose
- * outgoing asymptote is the excess velocity `vinf` (a vector): the burn point is a periapsis of the hyperbola,
- * so it lies at the asymptote's true anomaly acos(-1/e) before the asymptote - on the parking orbit that is
- * where the cone of those directions about the asymptote meets the orbit plane, at two points per revolution
- * when the asymptote is within acos(1/e) of the plane. Of those, the one with the smaller delta-v, at the
- * revolution whose burn falls nearest `nearDt` seconds from now. Null when the asymptote is too far out of the
- * plane (no periapsis on the orbit reaches it).
+ * The impulsive burn on a closed parking orbit (state r, v about mu, now; circular or elliptical) that leaves on a
+ * hyperbola whose outgoing asymptote is the excess velocity `vinf` (a vector): the burn point is a periapsis of the
+ * hyperbola, so it lies at the asymptote's true anomaly acos(-1/e) before the asymptote; on the orbit that is
+ * where u . s = -1/e(r(u)), found by scanning the orbit's true anomaly (two points per revolution when the asymptote
+ * is within reach of the plane). Of those, the one with the smaller delta-v (on an ellipse the burn wants the
+ * perigee), at the revolution whose burn falls nearest `nearDt` seconds from now. Null when no point of the orbit
+ * reaches the asymptote, or the orbit is not closed.
  */
 export function ejectionBurn(mu: number, r: Vec3, v: Vec3, vinf: Vec3, nearDt: number): EjectionBurn | null {
-  const rm = v3.len(r);
   const vinfM = v3.len(vinf);
   if (!(vinfM > 0)) return null;
-  const P = v3.normalize(r);
-  const W = v3.normalize(v3.cross(r, v));
-  const Q = v3.cross(W, P);
   const s = v3.scale(vinf, 1 / vinfM);
-  const e = 1 + (rm * vinfM * vinfM) / mu;
-  const sp = v3.dot(s, P);
-  const sq = v3.dot(s, Q);
-  const rho = Math.hypot(sp, sq);
-  const c = -1 / (e * rho);
-  if (!(rho > 0) || Math.abs(c) > 1) return null;
-  const phi0 = Math.atan2(sq, sp);
-  const n = Math.sqrt(mu / (rm * rm * rm));
-  const period = TWO_PI / n;
-  const vc = Math.sqrt(mu / rm);
-  const vp = Math.sqrt(vinfM * vinfM + (2 * mu) / rm);
+  const c = conicFromState(mu, r, v, 0);
+  if (c.period === null) return null;
+  const period = c.period;
+  const pointAt = (nu: number): { u: Vec3; rr: number } => ({ u: v3.add(v3.scale(c.P, Math.cos(nu)), v3.scale(c.Q, Math.sin(nu))), rr: c.p / (1 + c.e * Math.cos(nu)) });
+  const f = (nu: number): number => {
+    const { u, rr } = pointAt(nu);
+    return v3.dot(u, s) + 1 / (1 + (rr * vinfM * vinfM) / mu);
+  };
+  const N = 720;
   let best: EjectionBurn | null = null;
-  let bestDv = Infinity;
-  for (const sign of [1, -1]) {
-    const phi = phi0 + sign * Math.acos(c);
-    const u = v3.add(v3.scale(P, Math.cos(phi)), v3.scale(Q, Math.sin(phi)));
-    const h = v3.normalize(v3.cross(u, s));
-    const vDir = v3.cross(h, u);
-    const along = v3.cross(W, u);
-    const dvVec = v3.sub(v3.scale(vDir, vp), v3.scale(along, vc));
-    const dv = v3.len(dvVec);
-    // revolution nearest nearDt
-    const base = wrap2pi(phi) / n;
-    const k = Math.round((nearDt - base) / period);
-    const dt = base + Math.max(0, k) * period;
-    if (dv < bestDv) {
-      bestDv = dv;
-      best = { dt, prograde: v3.dot(dvVec, along), normal: v3.dot(dvVec, W), radial: v3.dot(dvVec, u), deltaV: dv, planeChange: Math.acos(Math.max(-1, Math.min(1, v3.dot(h, W)))) };
+  for (let i = 0; i < N; i++) {
+    let a = (2 * Math.PI * i) / N;
+    let b = (2 * Math.PI * (i + 1)) / N;
+    let fa = f(a);
+    if (Math.sign(fa) === Math.sign(f(b))) continue;
+    for (let k = 0; k < 60; k++) {
+      const m = 0.5 * (a + b);
+      const fm = f(m);
+      if (Math.sign(fm) === Math.sign(fa)) {
+        a = m;
+        fa = fm;
+      } else b = m;
     }
+    const nu = 0.5 * (a + b);
+    const { u, rr } = pointAt(nu);
+    const h = v3.normalize(v3.cross(u, s));
+    const vp = Math.sqrt(vinfM * vinfM + (2 * mu) / rr);
+    const vOrb = conicVelocity(c, nu);
+    const dvVec = v3.sub(v3.scale(v3.cross(h, u), vp), vOrb);
+    const dv = v3.len(dvVec);
+    if (best && dv >= best.deltaV) continue;
+    const pro = v3.normalize(vOrb);
+    const nrm = v3.normalize(v3.cross(u, vOrb));
+    const rad = v3.cross(pro, nrm);
+    const tNu = c.tPeriapsis + timeSincePeriapsis(c, nu > Math.PI ? nu - 2 * Math.PI : nu);
+    const base = ((tNu % period) + period) % period;
+    const k = Math.round((nearDt - base) / period);
+    best = { dt: base + Math.max(0, k) * period, prograde: v3.dot(dvVec, pro), normal: v3.dot(dvVec, nrm), radial: v3.dot(dvVec, rad), deltaV: dv, planeChange: Math.acos(Math.max(-1, Math.min(1, v3.dot(h, c.W)))) };
   }
   return best;
 }
 
-/** The state just after an impulsive burn on a circular parking orbit (state r, v about mu at nowUt), `burn.dt` later. */
+/** The state just after an impulsive burn on a closed parking orbit (state r, v about mu at nowUt), `burn.dt` later. */
 export function stateAfterBurn(mu: number, r: Vec3, v: Vec3, nowUt: number, burn: EjectionBurn): { ut: number; r: Vec3; v: Vec3 } {
   const ut = nowUt + burn.dt;
   const at = stateOnConic(conicFromState(mu, r, v, nowUt), ut);
