@@ -94,3 +94,23 @@ Enceladus, Io, Mimas (section 4).
    the table is the more demanding of the two. Mercury is held MARGINAL until the pilot's flight reports
    (`HELD_MARGINAL`).
 4. Moved to contact-docking (lead decision): request fleet-data-8 states the docked start.
+
+## Addendum (solar-system-sim, commits 6e1506b, aea04df, 4874538): flown since
+- THE CAPTURE'S LOSS IS SETTLED for a burn planned as a finite burn and held retrograde (section 2 left it open).
+  Mercury, three depots: 5,095.2 m/s flown (5,095.8 planned) against the node's impulse of 5,020 at the approach
+  periapsis: 76 m/s, 1.5 %, in 861 s; four depots: 81 m/s of 5,006. Callisto: 8 m/s of 3,367 (0.24 %) in 460 s.
+  The model charges Mercury's capture its cap of 25 % (about 1,250 m/s) and Callisto's 0.8 %: the cap is refuted.
+- MERCURY CLOSES ON A DIRECT ARC, ON THREE DEPOT FLIGHTS (sections 1 and 3): from the refuel orbit with 171.5 t of
+  LH2 (9,944 m/s) the flight spends 8,727 m/s (escape 3,643 with 124 of loss, corrections 20, capture 5,095) and
+  is bound about Mercury (e 0.863, periapsis 61 km) with 1,217 m/s LEFT by the propellant read-out; with four
+  depots (10,234 m/s) 1,525 are left. The table's `after` is 9,721 and its margins 222 (three) and 513 (four).
+  Mercury is not marginal on the committed hardware. `SOLAR_SYSTEM_FLIGHTS=mercury`,
+  tests/unit/solar-system/transferFlight.test.ts.
+- The departure from the refuel orbit, flown: 3.5 % of the perigee impulse at an excess of 9.3 km/s (1,006 s),
+  4.9 % at 10.5 km/s (1,234 s, toward Saturn); the model's 1.39-rate Robbins term gives about 11 % and 17 %.
+- DIONE does not close as flown (four depots): at Saturn the pilot's rendezvous spends 570 m/s on reversing a
+  retrograde arrival and 434 m/s on a phasing trim, and stops with 1,110 m/s left where the match needs about
+  2,200. That is the pilot's path, not the table's number: the ideal sum (departure as flown 4,522 + 5,364 at
+  Saturn + corrections) is about 9,990 of 10,234. Dione stays in doubt until a rendezvous that arrives prograde
+  and captures into the phasing orbit is flown (docs/handoff/solar-system-sim.md section 0 item 0).
+
