@@ -14,23 +14,21 @@ residency and the shared tile store interface; c1bb1b2 tools/bodies/activate.mjs
 window, the 3-D departure aimed through the origin's sphere, reach with broken-plane arcs, both settings of the
 two defaults tested; fba410b the pilot's takeover in a planet's sphere, Newton corrections, the arrival legs.
 
-**Where the flights stand (final, 2026-11-24; read section 6).** On the World of island-core's 26d272a (request -4
-resolved: the view reads body-centred state in a reference-orbit island) the whole transfers fly under real
-physics through the player's commands, departure through the cruise in the Sun's sphere to the capture: Mars from
-three dates, Venus, and Phobos to a closed orbit between its highest ground and its sphere. Callisto does NOT: on
-fleet-data's reworked Albatross (committed: four tanks, 10,234 m/s) my departure burn ends about 370 s in with the
-World's "Every command part was lost" - no part destroyed, no crew event, the vessel still whole; fleet-data's own
-departure test of the same ship passes on the same tree (SAS prograde, throttle 1, no wait), so the cause lies
-between PilotCore's maneuver hold on that ship and the World's controllable flag and was not found. Callisto's
-arrival leg (from Jupiter's sphere) flies on the reworked ship. The marginal bodies are not flown (section 6).
+**Where the flights stand (final; read section 6).** The whole transfers fly under real physics through the player's
+commands: Mars from three dates, Venus, and Phobos to a closed orbit between its highest ground and its sphere
+(re-flown after the last change, 2098fa6: 4,871 / 4,739 / 4,467, 4,307 and 6,017 m/s). Callisto does NOT: its
+35-minute departure on the Albatross dived into the air (request island-core-4); the pilot now splits it into
+perigee kicks that fly cleanly, but the final departure from the 13-day kick orbit does not yet plan its Jupiter
+encounter. No marginal body is flown.
 
 **Not done** (in the order a successor should take them):
-0. Callisto whole: find why the World stops counting the Albatross controllable during my 35-minute departure burn
-   (reproduce: `SOLAR_SYSTEM_FLIGHTS=callisto ... transferFlight.test.ts`; fleet-data's DeparturePilot flies the
-   burn on SAS prograde and passes). A split departure (two perigee burns) would also shorten each burn.
-1. The marginal bodies (section 6): the pilot departs from a CIRCULAR parking orbit only; flying the refuelled
-   cruiser from the high refuel orbit needs `ejectionBurn` on an elliptical orbit (the burn at its periapsis, the
-   apse line set by the scenario to the window's ejection point) and the Albatross issue of item 0.
+0. The departure from an elliptical orbit: `ejectionBurn` places the Albatross's final burn 1.5 days before the
+   kick orbit's perigee and the plan misses Jupiter by 604 Gm. Check the time bookkeeping of the scanned burn point
+   (`tNu`, the revolution chosen from `nearDt`) and that the minimum-delta-v root is the perigee one; then fly
+   `SOLAR_SYSTEM_FLIGHTS=callisto` (start 947581200, fourteen days before the window).
+1. Then the marginal bodies (fleet-data's six): Mercury from the refuel orbit (a scenario of the cruiser in the high
+   orbit with its apse line at the window's ejection point, as flightPlane.ts sets the parking plane; a six-year
+   window: windowSpan) and Enceladus or Mimas (the rendezvous path that flies for Phobos).
 2. The planning service (`PlanningService` of session.ts) is not wired by this package: `LocalSession` is
    universe-directory's (4.2). Its five calls map to functions here (section 2, "For the planning service").
 
@@ -200,7 +198,7 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
 | A Neptune approach finds Triton | Met |
 | Chain closest approaches against brute force at 1 s: 1 m, 0.1 s; cost at most 1 ms for three LEO orbits | Met (two LEO orbits, a 14 km/s head-on pass, a lunar arrival across an SOI change); 0.08 ms for three LEO orbits |
 | Rails of every body and a craft at 1e7x for 250 years: phase error under 1 mm of arc; no NaN | Met with `propagateAtTick` (double-double reduction): 1.2e-5 mm of arc for a low orbit over 47,337 frames; every body finite at every frame. The plain float64 `propagate(o, tick / 120)` is 6 mm: the island should take `propagateAtTick` for rails (not requested yet; a numerics change of island-core's) |
-| Transfer pilot: Mars from 200 km with 6.5 km/s, three dates; Venus, Titan or Callisto, Phobos | MET for Mars x3 (4,872 / 4,709 / 4,467 m/s of 6,517; bound e 0.959 / 0.959 / 0.960; 15 / 16 / 14 s wall), Venus (4,309 m/s, e 0.934, 15 s) and Phobos (6,086 m/s, a closed orbit 15.1-16.4 km from its centre inside its 16.6 km sphere, e 0.019, 45 s): whole flights, gated. NOT MET for Callisto as a whole flight (the reworked Albatross's departure burn ends in the World's "Every command part was lost"); its arrival leg flies (3,481 m/s, e 0.779). Section 6 |
+| Transfer pilot: Mars from 200 km with 6.5 km/s, three dates; Venus, Titan or Callisto, Phobos | MET for Mars x3 (4,871 / 4,739 / 4,467 m/s of 6,517; bound e 0.959 / 0.959 / 0.960; 17 / 16 / 19 s wall), Venus (4,307 m/s, e 0.934, 20 s) and Phobos (6,017 m/s, a closed orbit inside its 16.6 km sphere above its highest ground, e 0.031, 30 s): whole flights, gated, re-flown on 2098fa6. NOT MET for Callisto as a whole flight (the final departure from the kick orbit; section 6); its arrival leg flies (3,481 m/s, e 0.779). Marginal bodies: none flown |
 | deltaVToOrbit: Mars, Jupiter, Mercury against hand values to 2 %; the table for 32 bodies with and without refuel | Met (Hohmann legs against a hand computation: within 2 %); the table with the broken-plane and seven-year columns: section 4 |
 | Read-out heights independent of the cache (request island-core-3, added) | Met: `stableHeightAt` equal to the bit at the request's point before and after an unrelated 30 km disc is made resident, where `heightAt` moves 0.098 m (tests/unit/terrain-core/readoutHeight.test.ts); the Moon's pinned band 2,665.1 m |
 | Terrain guard green; 27-body provider within 10 % of today's two-body provider; a body released after its last slot | Met: 27 bodies ('launchSystems') 625 ms and 162.8 MiB against the two-body provider's 737 ms and 162.8 MiB; release tested (every tile dropped). Guard: section 1 |
@@ -254,6 +252,7 @@ table and the four bodies with the options.
 | solar-system-sim-2 | lead | the two warp levels and the optional warp limits | held by the lead |
 | solar-system-sim-3 | fleet-data, lead | the reach table with `brokenPlane` and a seven-year `searchSpan`; Mimas to Q17 | resolved by fleet-data (every body closes with a stated number of depot flights; six marginal and unflown) |
 | solar-system-sim-4 | island-core | a craft in the Sun's sphere handed to the view as its reference-orbit offset (BLOCKING) | resolved (26d272a) |
+| island-core-4 (to this package) | solar-system-sim | the Albatross's long departure dives into the air | partly resolved here (2098fa6): perigee kicks, the floor rule, the elliptical ejection; Callisto not yet whole |
 | island-core-3 (to this package) | solar-system-sim | read-out heights independent of the cache | resolved here: `pinnedBand`, `stableHeightAt`; island-core takes them in src/sim |
 
 ## 6. The transfer pilot and its flights
@@ -298,7 +297,7 @@ SOLAR_SYSTEM_FLIGHTS=mars,venus ...     # the whole flights of those targets
 | Mars 3 | 1119636000, plane 19 deg; 2035-06-26 | 3,643 + 122.4 + 0.3 + 2.4 + 700 = 4,467 m/s; e 0.960, periapsis 219 km; 208 d; 14 s |
 | Venus | 991573200; 2031-06-05, 128 d | 3,749 + 28.5 + 6.4 + 0.6 + 525 = 4,309 m/s; e 0.934, periapsis 284 km; 130 d; 15 s |
 | Phobos | 1119636000 (the 2035 Mars window) | departure, cruise, then the rendezvous at Mars (approach 23 m/s, capture at Phobos's orbit radius 1,041, the orbit reversed at apoapsis 320, phasing 425, trims, match, closing, capture about Phobos, circular trims): 6,086 m/s of 6,517; a closed orbit 15.1 km x 16.4 km from Phobos's centre (its highest ground 14.0 km, its sphere 16.6 km), e 0.019; 222 d; 45 s |
-| Callisto (transfer-albatross-leo-200, 10,234 m/s) | 948790800; 2030-01-25, 910 d | NOT MET: the departure burn (6,328 m/s planned, 35 min at 0.33 g) ends about 370 s in with the World's "Every command part was lost" (above) |
+| Callisto (transfer-albatross-leo-200, 10,234 m/s) | 947581200; 2030-01-25, 910 d | NOT MET. The single 35-minute burn dived into the air (island-core-4). With the perigee kicks: kicks of 1,875 and 1,343 m/s fly (591 s and 353 s, no dip below the atmosphere's top); the final departure from the 13-day kick orbit plans no encounter (closest approach 604 Gm) |
 | Arrival legs (`SOLAR_SYSTEM_FLIGHTS=arrival`) | the planet's sphere on each window's hyperbola | Mars 1,174 m/s, e 0.960, 3 s; Venus 601, e 0.934, 3 s; Callisto 3,481, e 0.779, 14 s; Phobos 1,986, e 0.041 inside its sphere, 27 s |
 
 Against the reach table (section 4; deltaVToOrbit aerobrakes where it can, the pilot captures by burning):

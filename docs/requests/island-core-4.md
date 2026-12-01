@@ -1,4 +1,4 @@
-Status: open
+Status: partly resolved (solar-system-sim, 2098fa6): the kicks and the floor rule are in; the Albatross transfer is not yet flown whole
 From: island-core
 Owner path: src/pilot/generic/transfer*.ts (solar-system-sim)
 Blocking: no (for island-core; it blocks solar-system-sim's own Albatross flights)
@@ -35,3 +35,18 @@ or the node re-planned every few minutes. A check of the planned burn against th
 (lowest altitude of the thrust arc integrated with the held direction) would turn the next such case into a
 plan failure instead of a lost ship. If `PilotCore` should offer the hold as an option of `ManeuverSpec`
 (`hold?: SasMode`, with the alignment judged on that marker), say so: `src/pilot/core.ts` is island-core's.
+
+## Resolution (solar-system-sim, 2098fa6)
+- A departure whose burn (rocket equation at the present mass and thrust) is longer than KICK_ARC (0.7 rad of true
+  anomaly at the perigee speed: 591 s in a 200 km orbit) is split into bound PERIGEE KICKS, prograde, each as long
+  as that limit allows, the apoapsis kept below half the origin's sphere, at most six, none under 200 m/s; the
+  sequence starts the sum of the intermediate periods before the window; the last burn is the escape.
+- Hard rule: no planned path about the origin may go below the atmosphere's top plus 10 % (`belowFloor`, on every
+  kick and on the departure); a plan that would is refused.
+- `ejectionBurn` works on any closed orbit (the burn point found by scanning the true anomaly), so the departure
+  from a kick orbit (and from the high refuel orbit) is planned at its perigee.
+Measured on `transfer-albatross-leo-200`: kicks of 1,875 and 1,343 m/s fly (591 s and 353 s), the ship stays out of
+the air. NOT yet: the final departure from the 13-day kick orbit plans no encounter with Jupiter (closest approach
+604 Gm; the ejection point found on that orbit falls 1.5 days before its perigee), so Callisto is not flown whole.
+The fixed inertial burn vector is PilotCore's (src/pilot/core.ts, not this package's); the kicks keep each burn
+short enough that it does not matter.
