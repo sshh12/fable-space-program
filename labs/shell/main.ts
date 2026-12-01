@@ -2,18 +2,31 @@
  * Shell and menu lab (shell-menu): the menu over the live scene, the deploy flow, the visible launch queue, the
  * transit to the pad and the flight menu, against the menu store fixture (no network) and Practice.
  *
- * Query: &queue=free|busy|full (pad load of the lobby), &rules=default|staging|local (the lobby's rules
- * document), &ack=<s> (the spawn's acknowledgement is held that long: the transit's holding drift), &refuse=1
- * (the first spawn is refused with an alternative), &link=<LinkState state>, &admission=queued, &scale=<ui
- * scale>, &reduced=1, &planet=1 (the LabPlanet instead of the render packages, for quick looks), plus the lab
- * app's renderer parameters (governor=off, deterministic=1, ...).
+ * Query: &queue=free|busy|full (pad load of the lobby), &live=0 (the lobby's stores at rest; by default they
+ * TICK, as a live universe's do), &rules=default|staging|local (the lobby's rules document), &ack=<s> (the
+ * spawn's acknowledgement is held that long: the transit's holding drift), &refuse=1 (the first spawn is refused
+ * with an alternative), &link=<LinkState state>, &admission=queued, &scale=<ui scale>, &reduced=1, &identity=new
+ * (the first Play), &padhour=<local solar hour at the home pad>, &holdboot=1 (the hangar's data is held back),
+ * &planet=1 (the LabPlanet instead of the render packages, for quick looks), plus the lab app's renderer
+ * parameters (governor=off, deterministic=1, ...).
  *
- * window.__shell: hooks() (state, focus, scrim count, spawn phase), the fixture (`fixture`), `camera()`, and
- * `transit()` (progress, holding, the per-frame camera steps for the motion bound).
+ * The camera frames each screen's HERO into the area the shell says is free (`ShellIntent` 'frame'): the craft
+ * whole on the turntable (its stages drawn apart on request, the real geometry), a site from above with its
+ * pads in view, one pad from a few kilometres (the briefing), and from there the transit down to the chase pose.
+ *
+ * What this lab cannot do, and says so: it has ONE craft, standing on the first pad of the first site (the fake
+ * session's), so a launch from another pad arrives at an empty pad; it has no ship to resume (a resume is
+ * refused with that reason), no map and no spectate view.
+ *
+ * window.__shell: hooks() (state, focus, scrim count, spawn phase, the open card), the fixtures (`fixture`,
+ * `practice`), `camera()`, `transit()` and `lastTransit()` (the per-frame camera steps for the motion bound),
+ * `hero()` (what is framed and where), `view(hero)` (frame a hero over the whole picture: the card renders),
+ * `endFlight(cause)` (the host ends the flight), `setMenuHidden(on)`.
  */
 import { fetchDefSource } from '@/core/defs/fetchSource';
 import { loadDefs } from '@/core/defs/loader';
 import { padLocationOf, padOf, padsOf } from '@/core/defs/sites';
+import type { LaunchSiteDef } from '@/core/contracts/defs';
 import type { LinkState, UniverseRules } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
 import type { BodySnapshot } from '@/core/contracts/sim';
@@ -23,15 +36,15 @@ import { createIdentityFixture } from '@/core/fakes/identityFixture';
 import { deltaVToOrbit } from '@/sim/nav/reach';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { DIAMETER_TOLERANCE, LIMIT_TOLERANCE } from '@/sim/vessel/validate';
-import { assembleVessel, vesselPartSnapshots } from '@/sim/vessel/public';
+import { assembleVessel, splitForStage, vesselPartSnapshots } from '@/sim/vessel/public';
 import { createFakeSession, FAKE_SESSION_DEFAULT_UT } from '@/core/fakes/fakeSession';
 import { createMenuFixture, menuShipsFixture } from '@/core/fakes/menuStores';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { holdProgress, lookAt, menuEye, rootToFixed, transitPathLength, transitPose, transitSample, type EyePose, type TransitPlan } from '@/camera';
+import { fixedToRoot, holdPointFixed, holdProgress, lookAt, menuEye, padFrameFixed, rootToFixed, transitPathLength, transitPose, transitSample, type EyePose, type TransitPlan } from '@/camera';
 import { DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS } from '@/input';
 import { createLabApp, createLabPlanetFeature } from '@/render/core/lab';
-import { createShell, loadShellFonts, solarViewAt, type ShellIntent } from '@/shell';
+import { createShell, loadShellFonts, solarViewAt, type FlightEnd, type HeroSubject, type ShellIntent } from '@/shell';
 import { createTerrainProvider, createFetchTileSource } from '@/terrain';
 import { createMfdPainter, createNavballRenderer } from '@/ui';
 import { formatApsis, formatDeltaV, formatDuration, formatMass, formatNumber } from '@/ui/format';
@@ -39,26 +52,43 @@ import { buildFeatures, importPackages, type FeaturePackage } from '../integrati
 
 const query = new URLSearchParams(location.search);
 const MENU_ALTITUDE = 800_000;
-const SITE_VIEW_ALTITUDE = 2_500_000;
 const GLIDE_S = 1.8;
+const DEG = Math.PI / 180;
+/** The hold of the transit and the briefing's view of the pad: this high, this far out (below a fair-weather cloud base, the pad in view). */
+const HOLD_ALTITUDE = 800;
+const HOLD_RADIUS = 2600;
+/** Bearing of the last approach, east and north (from the south-south-west). */
+const APPROACH = { e: -0.36, n: -0.93 };
+
+interface Hero {
+  subject: HeroSubject;
+  siteId: string | null;
+  padId: string | null;
+  vehicleId: string | null;
+  exploded: boolean;
+  free: { x0: number; y0: number; x1: number; y1: number };
+}
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('viewport') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui-root') as HTMLElement;
+  // The title's status line reports these, in the player's words.
   const bootSteps = [
-    { label: 'Definitions', done: 0, total: 1, finished: false },
-    { label: 'Type', done: 0, total: 1, finished: false },
-    { label: 'Render features', done: 0, total: 0, finished: false },
-    { label: 'The view from orbit', done: 0, total: 1, finished: false },
+    { label: 'Loading craft and sites', done: 0, total: 1, finished: false },
+    { label: 'Loading the type', done: 0, total: 1, finished: false },
+    { label: 'Building the scene', done: 0, total: 0, finished: false },
+    { label: 'Opening the view from orbit', done: 0, total: 1, finished: false },
   ];
   // &holdboot=1 (the cold-start test): the hangar's data is not resident until the test releases it
   // (`__shell.releaseHangar()`); the title must show the progress and keep Play closed until then.
-  const hangarStep = query.get('holdboot') === '1' ? { label: 'Hangar', done: 0, total: 1, finished: false } : null;
+  const hangarStep = query.get('holdboot') === '1' ? { label: 'Loading the hangar', done: 0, total: 1, finished: false } : null;
   if (hangarStep) bootSteps.push(hangarStep);
   const defs = await loadDefs(fetchDefSource());
   bootSteps[0]!.done = 1;
   bootSteps[0]!.finished = true;
-  const site = Object.values(defs.sites).sort((a, b) => a.name.localeCompare(b.name))[0]!;
+  const sites = Object.values(defs.sites).sort((a, b) => a.name.localeCompare(b.name));
+  const site = sites[0]!;
+  const homePad = padOf(site);
   const loc = padLocationOf(site);
   const padElevation = typeof loc.padElevation === 'number' ? loc.padElevation : 0;
   // &padhour=<h>: the local solar hour at the pad (a night pad for the exposure at the hand-over); the fake's own start otherwise.
@@ -84,16 +114,73 @@ async function boot(): Promise<void> {
     stackLow = Math.min(stackLow, p.localPos.y + bounds.yMin);
     stackHigh = Math.max(stackHigh, p.localPos.y + bounds.yMax);
   }
+  const stackHeight = Math.max(1, stackHigh - stackLow);
+
+  // The exploded stage view (frontend-ux 3.3): `splitForStage` walked over the whole stage list says which parts
+  // leave together; the pieces are then drawn apart along the stack's axis, lowest first. The geometry is the
+  // real one: the parts of the display vessel, moved.
+  const pieceOf = new Map<string, number>();
+  let pieces = 1;
+  if (displayId && displayVehicle) {
+    let v = assembleVessel(defs, displayId);
+    let next = 0;
+    const baseId = (id: string): string => id.split('#')[0]!;
+    try {
+      for (let i = 0; i < displayVehicle.stages.length; i++) {
+        const r = splitForStage(defs, v, i);
+        const leaving = r.spawned.flatMap((s) => vesselPartSnapshots(s).map((p) => baseId(p.instanceId))).filter((id) => !pieceOf.has(id));
+        if (leaving.length > 0) {
+          for (const id of leaving) pieceOf.set(id, next);
+          next++;
+        }
+        v = r.vessel;
+      }
+    } catch (err) {
+      // A stage that cannot be fired on the ground ends the walk: the pieces found so far are the view.
+      console.info(`[shell lab] stage walk ended early: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    for (const p of displayParts) if (!pieceOf.has(p.instanceId)) pieceOf.set(p.instanceId, next);
+    // Rank the pieces by where they sit in the stack (not by when they leave): the lowest stays, each one above is lifted more.
+    const height = new Map<number, { sum: number; n: number }>();
+    for (const p of displayParts) {
+      const k = pieceOf.get(p.instanceId)!;
+      const h = height.get(k) ?? { sum: 0, n: 0 };
+      h.sum += p.localPos.y;
+      h.n++;
+      height.set(k, h);
+    }
+    const order = [...height.entries()].sort((a, b) => a[1].sum / a[1].n - b[1].sum / b[1].n).map(([k]) => k);
+    for (const p of displayParts) pieceOf.set(p.instanceId, order.indexOf(pieceOf.get(p.instanceId)!));
+    pieces = Math.max(1, order.length);
+  }
+  const baseY = displayParts.map((p) => p.localPos.y);
+  const PIECE_GAP = stackHeight * 0.1;
+  const explodedHeight = (k: number): number => stackHeight + (pieces - 1) * PIECE_GAP * k;
+  let explode = 0;
+  const applyExplode = (k: number): void => {
+    displayParts.forEach((p, i) => {
+      p.localPos = { ...p.localPos, y: baseY[i]! + (pieceOf.get(p.instanceId) ?? 0) * PIECE_GAP * k };
+    });
+  };
+
   const display = displayId ? { vehicleId: displayId, parts: displayParts } : {};
-  const sim = createFakeSession(defs, { scene: 'pad', siteId: site.id, ut, ground: { height: padElevation, originHeight: -stackLow, clearance: padOf(site).mountHeight }, ...display });
+  const sim = createFakeSession(defs, { scene: 'pad', siteId: site.id, ut, ground: { height: padElevation, originHeight: -stackLow, clearance: homePad.mountHeight }, ...display });
   const app = await createLabApp({ canvas, name: 'shell', defs, sim, features: [], autoReady: false });
   const errors = (m: string): void => app.testApi.reportError(m);
   const fonts = loadShellFonts('/assets/ui/fonts/', errors).then(() => {
     bootSteps[1]!.done = 1;
     bootSteps[1]!.finished = true;
   });
+  // The cards' pictures: renders of this lab (public/assets/ui/cards/cards.json names them and where they came from).
+  const cards: Record<string, string> = {};
+  try {
+    const res = await fetch('/assets/ui/cards/cards.json');
+    if (res.ok) for (const c of ((await res.json()) as { cards: { id: string; file: string }[] }).cards) cards[c.id] = `/assets/ui/cards/${c.file}`;
+  } catch {
+    // No pictures on this page: the cards show none.
+  }
 
-  // The lobby: the menu fixture (no network). Practice: the same fixture on the local rules, its own pads, never queuing.
+  // The lobby: the menu fixture (no network), its stores live. Practice: the same fixture on the local rules, its own pads, never queuing.
   const rulesId = query.get('rules') ?? 'default';
   const lobbyRules: UniverseRules | undefined = defs.rules?.[rulesId];
   const fixture = createMenuFixture(defs, {
@@ -103,24 +190,146 @@ async function boot(): Promise<void> {
     ackDelaySeconds: Number(query.get('ack') ?? '0'),
     link: (query.get('link') as LinkState['state'] | null) ?? 'online',
     admission: query.get('admission') === 'queued' ? { status: 'queued', position: 214, etaSeconds: 190 } : undefined,
+    live: query.get('live') !== '0',
   });
   // &refuse=1: the first launch is refused with another pad of the first pad's class as the alternative.
-  const altPad = padsOf(site).find((p) => p.id !== padOf(site).id && p.class === padOf(site).class) ?? padOf(site);
+  const altPad = padsOf(site).find((p) => p.id !== homePad.id && p.class === homePad.class) ?? homePad;
   if (query.get('refuse') === '1') fixture.refuseNext('The pad was taken a moment before you.', { site: site.id, pad: altPad.id });
   const practice = createMenuFixture(defs, { rulesId: 'local', padLoad: 'free', link: 'local' });
 
   // ------------------------------------------------------------------------------------------------ camera
-  const earthOf = (): BodySnapshot => app.snapshot().bodies.find((b) => b.id === site.bodyId)!;
+  const bodyOf = (s: LaunchSiteDef): BodySnapshot => app.snapshot().bodies.find((b) => b.id === s.bodyId)!;
+  const earthOf = (): BodySnapshot => bodyOf(site);
   const radius = defs.bodies[site.bodyId]!.radius;
   const reduced = query.get('reduced') === '1';
   let t0 = performance.now();
-  type Subject = Extract<ShellIntent, { kind: 'frame' }>['subject'];
-  let subject: Subject = 'earth';
-  let lensX = 0;
-  let glide: { from: EyePose; t: number } | null = null;
+  const whole = (): Hero['free'] => ({ x0: 0, y0: 0, x1: window.innerWidth, y1: window.innerHeight });
+  let hero: Hero = { subject: 'earth', siteId: null, padId: null, vehicleId: null, exploded: false, free: whole() };
+  let lens: [number, number] = [0, 0];
+  let lastPose: EyePose | null = null;
+  let glide: { from: EyePose; fromLens: [number, number]; t: number } | null = null;
+
+  /** A pad's surface point and frame, body-fixed. A pad the site file has no height for takes the home pad's. */
+  const padFrame = (s: LaunchSiteDef, padId?: string): ReturnType<typeof padFrameFixed> => {
+    const l = padLocationOf(s, padId);
+    return padFrameFixed(defs.bodies[s.bodyId]!.radius, l.latDeg, l.lonDeg, typeof l.padElevation === 'number' ? l.padElevation : padElevation);
+  };
+  const siteOf = (id: string | null): LaunchSiteDef => sites.find((s) => s.id === id) ?? site;
+  /** The plan of the flight to a pad from `startFixed`: the hold a few kilometres out, the end at the chase pose of a stack of this height. */
+  const planTo = (s: LaunchSiteDef, padId: string, startFixed: Vec3, startEv: number, padEv: number): TransitPlan => {
+    const l = padLocationOf(s, padId);
+    const padHeight = typeof l.padElevation === 'number' ? l.padElevation : padElevation;
+    const r = defs.bodies[s.bodyId]!.radius;
+    const mount = padOf(s, padId).mountHeight;
+    const h0 = Math.max(1, v3.len(startFixed) - (r + padHeight));
+    const endZ = mount + stackHeight * 0.42;
+    return {
+      radius: r,
+      padLatDeg: l.latDeg,
+      padLonDeg: l.lonDeg,
+      padHeight,
+      startFixed,
+      endOffsetEnu: v3.new(APPROACH.e * stackHeight * 1.35, APPROACH.n * stackHeight * 1.35, endZ),
+      holdAltitude: HOLD_ALTITUDE,
+      holdRadius: HOLD_RADIUS,
+      endLookHeight: mount + stackHeight * 0.5,
+      startEv,
+      padEv,
+      // From orbit about ten seconds; from the briefing's view of the pad a short glide.
+      duration: Math.min(10, Math.max(4.5, 1.2 + 0.93 * Math.log(h0 / endZ))),
+    };
+  };
+
+  const fovY = (): number => app.camera.settings.fovY;
+  const freeShare = (f: Hero['free']): { cx: number; cy: number; w: number; h: number } => ({ cx: (f.x0 + f.x1) / 2 / window.innerWidth, cy: (f.y0 + f.y1) / 2 / window.innerHeight, w: (f.x1 - f.x0) / window.innerWidth, h: (f.y1 - f.y0) / window.innerHeight });
+  /** The lens shift that puts the view axis at the centre of the free area (x right, y up, fractions of the half viewport). */
+  const lensFor = (h: Hero): [number, number] => {
+    if (h.subject === 'earth' || h.subject === 'flight') return [0, 0];
+    const s = freeShare(h.free);
+    return [s.cx * 2 - 1, 1 - s.cy * 2];
+  };
+
+  const turntable = { yaw: 2.2, zoom: 1 };
+  /**
+   * The turntable: the display vessel on its pad seen from a slow orbit about it (the player turns it with J / L
+   * and zooms with I / K), at the distance from which the WHOLE stack fills four fifths of the free area's height.
+   */
+  function turntablePose(earth: BodySnapshot, h: Hero): EyePose | null {
+    const snap = app.snapshot();
+    const vessel = snap.vessels.find((v) => v.id === snap.activeVesselId);
+    if (!vessel || !displayId) return null;
+    const up = v3.normalize(v3.sub(vessel.rRoot, earth.rRoot));
+    const north = v3.normalize(v3.reject(quat.rotate(earth.qFixedToRoot, v3.new(0, 0, 1)), up));
+    const east = v3.cross(north, up);
+    const yaw = turntable.yaw + (reduced ? 0 : ((performance.now() - t0) / 1000) * 3 * DEG);
+    const tall = explodedHeight(explode);
+    const share = freeShare(h.free);
+    const fill = 0.8 * Math.max(0.2, share.h);
+    const dist = (tall / (2 * Math.tan(fovY() / 2) * fill)) * turntable.zoom;
+    const pitch = 0.07;
+    const target = v3.add(vessel.rRoot, v3.scale(up, stackLow + tall / 2));
+    const around = v3.add(v3.scale(east, Math.cos(yaw)), v3.scale(north, Math.sin(yaw)));
+    const eye = v3.add(target, v3.add(v3.scale(around, dist * Math.cos(pitch)), v3.scale(up, dist * Math.sin(pitch))));
+    return { positionRoot: eye, qViewToRoot: lookAt(eye, target, up) };
+  }
+  /** A site from above: all of its pads in view, north up, the view tilted a little toward the horizon. */
+  function sitePose(s: LaunchSiteDef): EyePose {
+    const body = bodyOf(s);
+    const frames = padsOf(s).map((p) => padFrame(s, p.id));
+    const centre = v3.scale(frames.reduce((a, f) => v3.add(a, f.position), v3.zero()), 1 / frames.length);
+    const u = v3.normalize(centre);
+    const spread = Math.max(...frames.map((f) => v3.len(v3.sub(f.position, centre))));
+    const share = freeShare(hero.free);
+    // The pads span about two fifths of the free area's smaller side.
+    const altitude = Math.min(400_000, Math.max(60_000, spread / (Math.tan(fovY() / 2) * 0.4 * Math.max(0.2, Math.min(share.h, share.w * (window.innerWidth / window.innerHeight))))));
+    const n = v3.normalize(v3.reject(v3.new(0, 0, 1), u));
+    const eyeFixed = v3.add(centre, v3.add(v3.scale(u, altitude), v3.scale(n, -altitude * 0.35)));
+    const eye = fixedToRoot(body, eyeFixed);
+    return { positionRoot: eye, qViewToRoot: lookAt(eye, fixedToRoot(body, centre), quat.rotate(body.qFixedToRoot, n)) };
+  }
+  /** One pad from the transit's own hold: the briefing's view, and where the flight down begins. */
+  function padPose(s: LaunchSiteDef, padId: string): EyePose {
+    const body = bodyOf(s);
+    const plan = planTo(s, padId, v3.zero(), 0, 0);
+    const f = padFrame(s, padId);
+    const eye = fixedToRoot(body, holdPointFixed(plan));
+    return { positionRoot: eye, qViewToRoot: lookAt(eye, fixedToRoot(body, v3.add(f.position, v3.scale(f.u, HOLD_ALTITUDE * 0.15))), quat.rotate(body.qFixedToRoot, f.u)) };
+  }
+  const eyeFor = (h: Hero): EyePose => {
+    const earth = earthOf();
+    if (h.subject === 'site') return sitePose(siteOf(h.siteId));
+    if (h.subject === 'pad' && h.padId !== null) return padPose(siteOf(h.siteId), h.padId);
+    if (h.subject === 'turntable') {
+      const pose = turntablePose(earth, h);
+      if (pose) return pose;
+    }
+    return menuEye(earth, radius, { altitude: MENU_ALTITUDE, sunBehindLimbDeg: 2, t: (performance.now() - t0) / 1000, drift: !reduced });
+  };
+  const current = (): EyePose => lastPose ?? eyeFor(hero);
+  const smooth = (x: number): number => x * x * x * (x * (6 * x - 15) + 10);
+  const place = (pose: EyePose, shift: [number, number], hint: { targetEv100: number; rateEvPerS: number } | null): void => {
+    lastPose = pose;
+    lens = shift;
+    app.camera.spec = { type: 'free', positionRoot: pose.positionRoot, qViewToRoot: pose.qViewToRoot };
+    app.camera.settings.exposureHint = hint;
+    app.camera.settings.lensShift = shift[0] !== 0 || shift[1] !== 0 ? shift : null;
+  };
+  /** Where a ROOT point is on the screen, CSS px; null when it is behind the camera or off the frame. */
+  const toScreen = (p: Vec3): { x: number; y: number } | null => {
+    if (!lastPose) return null;
+    const v = quat.rotateInv(lastPose.qViewToRoot, v3.sub(p, lastPose.positionRoot));
+    if (v.z >= -1) return null;
+    const t = Math.tan(fovY() / 2);
+    const ndcX = v.x / -v.z / (t * (window.innerWidth / window.innerHeight)) + lens[0];
+    const ndcY = v.y / -v.z / t + lens[1];
+    if (Math.abs(ndcX) > 1 || Math.abs(ndcY) > 1) return null;
+    return { x: ((ndcX + 1) / 2) * window.innerWidth, y: ((1 - ndcY) / 2) * window.innerHeight };
+  };
+
   /** The transit, and what a test reads of it: per frame the camera's step (m, body-fixed), its bound from the path, the frame time and the exposure. */
   interface TransitRun {
     plan: TransitPlan;
+    site: LaunchSiteDef;
     u: number;
     speed: number;
     holdAngle: number;
@@ -132,62 +341,26 @@ async function boot(): Promise<void> {
     frameMs: number[];
     last: { u: number; angle: number; fixed: Vec3 } | null;
     holding: boolean;
-    /** True once the path is below the hold: the pad's exposure is the meter's reading from then on. */
+    /** True once the path is at or below the hold: the pad's exposure is the meter's reading from then on. */
     metering: boolean;
+    /** The lens shift of the screen the flight began on. */
+    lens0: [number, number];
   }
   let transit: TransitRun | null = null;
   /** The last transit's record and the exposure at its hand-over (EV100), kept for the test after the transit ends. */
   let lastTransit: (TransitRun & { handOverEv: number | null; handOverTarget: number | null; handOverAt: number | null }) | null = null;
   let flightCamera = false;
   /** The transit's last point, body-fixed: the lab's flight camera stands there (it turns with the Earth). */
-  let flightSample: ReturnType<typeof transitSample> | null = null;
-  const eyeFor = (s: Subject): EyePose => {
-    const earth = earthOf();
-    if (s === 'site') {
-      const up = quat.rotate(earth.qFixedToRoot, v3.new(Math.cos(loc.latDeg * (Math.PI / 180)) * Math.cos(loc.lonDeg * (Math.PI / 180)), Math.cos(loc.latDeg * (Math.PI / 180)) * Math.sin(loc.lonDeg * (Math.PI / 180)), Math.sin(loc.latDeg * (Math.PI / 180))));
-      const north = v3.normalize(v3.reject(quat.rotate(earth.qFixedToRoot, v3.new(0, 0, 1)), up));
-      const pos = v3.add(earth.rRoot, v3.add(v3.scale(up, radius + SITE_VIEW_ALTITUDE), v3.scale(north, -SITE_VIEW_ALTITUDE * 0.35)));
-      return { positionRoot: pos, qViewToRoot: lookAt(pos, v3.add(earth.rRoot, v3.scale(up, radius)), up) };
-    }
-    if (s === 'turntable') {
-      const pose = turntablePose(earth);
-      if (pose) return pose;
-    }
-    return menuEye(earth, radius, { altitude: MENU_ALTITUDE, sunBehindLimbDeg: 2, t: (performance.now() - t0) / 1000, drift: !reduced });
-  };
-  /**
-   * The turntable: the display vessel on its pad seen from a slow orbit about it (the player turns it with J / L
-   * and zooms with I / K), at a distance from its height. Null without a display vessel.
-   */
-  const turntable = { yaw: 0.9, zoom: 1 };
-  const displayHeight = displayVehicle ? analyzeVehicle(defs, displayVehicle, {}).height : 0;
-  function turntablePose(earth: BodySnapshot): EyePose | null {
-    const snap = app.snapshot();
-    const vessel = snap.vessels.find((v) => v.id === snap.activeVesselId);
-    if (!vessel || displayHeight <= 0) return null;
-    const up = v3.normalize(v3.sub(vessel.rRoot, earth.rRoot));
-    const north = v3.normalize(v3.reject(quat.rotate(earth.qFixedToRoot, v3.new(0, 0, 1)), up));
-    const east = v3.cross(north, up);
-    const yaw = turntable.yaw + (reduced ? 0 : ((performance.now() - t0) / 1000) * 0.05);
-    const pitch = 0.1;
-    const dist = displayHeight * 1.3 * turntable.zoom;
-    const target = v3.add(vessel.rRoot, v3.scale(up, (stackLow + stackHigh) / 2));
-    const around = v3.add(v3.scale(east, Math.cos(yaw)), v3.scale(north, Math.sin(yaw)));
-    const eye = v3.add(target, v3.add(v3.scale(around, dist * Math.cos(pitch)), v3.scale(up, dist * Math.sin(pitch))));
-    return { positionRoot: eye, qViewToRoot: lookAt(eye, target, up) };
-  }
-  const current = (): EyePose => {
-    const c = app.camera.spec;
-    return c.type === 'free' ? { positionRoot: c.positionRoot, qViewToRoot: c.qViewToRoot } : eyeFor(subject);
-  };
-  const smooth = (x: number): number => x * x * x * (x * (6 * x - 15) + 10);
-  const place = (pose: EyePose, hint: { targetEv100: number; rateEvPerS: number } | null): void => {
-    app.camera.spec = { type: 'free', positionRoot: pose.positionRoot, qViewToRoot: pose.qViewToRoot };
-    app.camera.settings.exposureHint = hint;
-    app.camera.settings.lensShift = lensX !== 0 ? [lensX, 0] : null;
-  };
+  let flightView: { site: LaunchSiteDef; sample: ReturnType<typeof transitSample> } | null = null;
 
   const ev = (): number => app.renderer.exposureInfo().ev100;
+  /** A first estimate of a pad's exposure: sunny 16 by the sun's elevation, a flood-lit prior below the horizon. */
+  const sunEvAt = (s: LaunchSiteDef, padId: string): number => {
+    const body = bodyOf(s);
+    const up = quat.rotate(body.qFixedToRoot, padFrame(s, padId).u);
+    const sun = v3.dot(up, v3.normalize(body.sunDir));
+    return sun > 0.05 ? 14 + Math.min(1, sun) : 5;
+  };
   const analyses = new WeakMap<UniverseRules, Map<string, VehicleCapabilities>>();
   let vesselFeature: { status?(): unknown; stats?: unknown } | null = null;
   // The reach ladder's costs: solar-system-sim's deltaVToOrbit from the launch body's parking orbit; passing a
@@ -202,6 +375,23 @@ async function boot(): Promise<void> {
     }
     return reachCosts.get(bodyId)!;
   };
+  const startGlide = (): void => {
+    glide = { from: current(), fromLens: lens, t: 0 };
+  };
+  /** Back at the menu: the reverse of the flight down, then the shell is told. */
+  let leaveTimer: number | null = null;
+  const riseToMenu = (): void => {
+    flightCamera = false;
+    flightView = null;
+    startGlide();
+    hero = { ...hero, subject: 'earth', free: whole() };
+    if (leaveTimer !== null) clearTimeout(leaveTimer);
+    leaveTimer = window.setTimeout(() => {
+      leaveTimer = null;
+      shell.left();
+    }, GLIDE_S * 1000);
+  };
+
   // The account: an existing one by default (Play goes straight to the deploy flow); &identity=new is the first Play.
   const identity = createIdentityFixture({ callsign: query.get('identity') === 'new' ? null : 'PLOVER-7', taken: ['KESTREL-41', 'ORION', 'VEGA'], answerSeconds: 0.25 });
   const shell = createShell({
@@ -239,24 +429,36 @@ async function boot(): Promise<void> {
     reportError: errors,
     reducedMotion: reduced,
     uiScale: Number(query.get('scale') ?? '1'),
+    cards,
+    project: (siteId, padId) => {
+      const s = sites.find((x) => x.id === siteId);
+      if (!s || !lastPose) return null;
+      const body = bodyOf(s);
+      const f = padFrame(s, padId);
+      const p = fixedToRoot(body, f.position);
+      // A pad on the far side of the globe is not in view, whatever the projection says.
+      if (v3.dot(quat.rotate(body.qFixedToRoot, f.u), v3.sub(lastPose.positionRoot, p)) <= 0) return null;
+      return toScreen(p);
+    },
     intent(i) {
       switch (i.kind) {
         case 'frame': {
           if (transit || flightCamera) return;
-          glide = { from: current(), t: 0 };
           // The turntable shows the display vessel only: the shell offers presentable vehicles, and this lab's is the first of them.
-          subject = i.subject === 'flight' || (i.subject === 'turntable' && i.vehicleId !== displayId) ? 'earth' : i.subject;
-          const w = window.innerWidth;
-          lensX = i.subject === 'earth' ? 0 : ((i.free.x0 + i.free.x1) / 2 / w) * 2 - 1;
+          const subject: HeroSubject = i.subject === 'flight' || (i.subject === 'turntable' && i.vehicleId !== displayId) ? 'earth' : i.subject;
+          const next: Hero = { subject, siteId: i.siteId, padId: i.padId, vehicleId: i.vehicleId, exploded: i.exploded && subject === 'turntable', free: i.free };
+          // A new subject is glided to; the same subject in another free area or state only moves its target.
+          if (next.subject !== hero.subject || next.siteId !== hero.siteId || next.padId !== hero.padId) startGlide();
+          hero = next;
           return;
         }
         case 'transit': {
-          const earth = earthOf();
-          const startFixed = rootToFixed(earth, current().positionRoot);
-          const padEv = sunEvAtPad(earth);
-          transit = { plan: { radius, padLatDeg: loc.latDeg, padLonDeg: loc.lonDeg, padHeight: padElevation, startFixed, endOffsetEnu: v3.new(-60, -160, 60), holdAltitude: 3000, startEv: ev(), padEv, duration: 10 }, u: 0, speed: 1, holdAngle: 0, acknowledged: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false };
+          const s = siteOf(i.request.site);
+          const body = bodyOf(s);
+          const startFixed = rootToFixed(body, current().positionRoot);
+          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens };
           lastTransit = null;
-          lensX = 0;
+          glide = null;
           return;
         }
         case 'spawnAcknowledged':
@@ -266,14 +468,15 @@ async function boot(): Promise<void> {
           if (transit && i.reason === 'skip') transit.speed = 4;
           else if (transit) {
             transit = null;
-            glide = { from: current(), t: 0 };
+            startGlide();
           }
           return;
         case 'leave':
-          flightCamera = false;
-          glide = { from: current(), t: 0 };
-          subject = 'earth';
-          setTimeout(() => shell.left(), GLIDE_S * 1000);
+          riseToMenu();
+          return;
+        case 'resume':
+          // This lab's session holds one craft, on its pad: there is no ship to fly to, and it says so.
+          window.setTimeout(() => shell.flightEnded({ cause: 'resumeRefused', craftName: null, reason: 'This page has no ship to fly to: its session holds one craft, on the pad.' }), 600);
           return;
         case 'turntable':
           turntable.yaw += i.turn * (Math.PI / 6);
@@ -288,13 +491,6 @@ async function boot(): Promise<void> {
       }
     },
   });
-
-  /** A first estimate of the pad's exposure: sunny 16 by the sun's elevation, a flood-lit prior below the horizon. */
-  function sunEvAtPad(earth: BodySnapshot): number {
-    const upFixed = v3.new(Math.cos(loc.latDeg * (Math.PI / 180)) * Math.cos(loc.lonDeg * (Math.PI / 180)), Math.cos(loc.latDeg * (Math.PI / 180)) * Math.sin(loc.lonDeg * (Math.PI / 180)), Math.sin(loc.latDeg * (Math.PI / 180)));
-    const s = v3.dot(quat.rotate(earth.qFixedToRoot, upFixed), v3.normalize(earth.sunDir));
-    return s > 0.05 ? 14 + Math.min(1, s) : 5;
-  }
 
   // Features: the render packages of the integration lab (opaque geometry, sky, atmosphere, ocean), or the LabPlanet.
   const wanted: FeaturePackage[] = ['terrain', 'vehicle', 'ocean', 'sky', 'atmosphere'];
@@ -340,18 +536,24 @@ async function boot(): Promise<void> {
         bootSteps[3]!.finished = true;
       }
     }
-    const earth = earthOf();
+    // The stages come apart and together over about half a second.
+    const want = hero.subject === 'turntable' && hero.exploded && !transit && !flightCamera ? 1 : 0;
+    if (explode !== want) {
+      explode = reduced ? want : want > explode ? Math.min(1, explode + dt / 0.5) : Math.max(0, explode - dt / 0.5);
+      applyExplode(smooth(explode));
+    }
     if (transit) {
       const tr = transit;
+      const body = bodyOf(tr.site);
       const hold = holdProgress(tr.plan);
       const gatesOpen = !tr.acknowledged;
       tr.holding = gatesOpen && tr.u >= hold;
-      if (tr.holding) tr.holdAngle += 0.5 * (Math.PI / 180) * dt;
+      if (tr.holding) tr.holdAngle += 0.5 * DEG * dt;
       else tr.u = Math.min(1, tr.u + (dt * tr.speed) / tr.plan.duration);
       if (gatesOpen && tr.u > hold) tr.u = hold;
-      shell.transitStatus(tr.holding ? 'Securing range · waiting for the launch to be confirmed' : tr.u < hold ? `${site.name} · ${padOf(site, tr.request.pad).name}` : 'Pad clear', tr.holding);
-      // Below the hold the pad is in view: the exposure heads for what the meter reads there (it keeps metering
-      // under a hint), so the hand-over lands on the pad's settled exposure, by day or by night.
+      shell.transitStatus(tr.holding ? 'Securing the range · waiting for the launch to be confirmed' : tr.u < hold ? null : 'Pad clear', tr.holding);
+      // At and below the hold the pad is in view: the exposure heads for what the meter reads there (it keeps
+      // metering under a hint), so the hand-over lands on the pad's settled exposure, by day or by night.
       if (tr.u >= hold) {
         const metered = app.renderer.exposureInfo().targetEv100;
         if (!tr.metering) {
@@ -360,17 +562,19 @@ async function boot(): Promise<void> {
         } else tr.plan.padEv += (metered - tr.plan.padEv) * Math.min(1, dt * 4);
       }
       const sample = transitSample(tr.plan, tr.u, tr.holdAngle);
-      const pose = transitPose(earth, sample);
-      const fixed = rootToFixed(earth, pose.positionRoot);
+      const pose = transitPose(body, sample);
+      const fixed = rootToFixed(body, pose.positionRoot);
       if (tr.last) {
         tr.steps.push(v3.len(v3.sub(fixed, tr.last.fixed)));
         tr.bounds.push(transitPathLength(tr.plan, tr.last.u, tr.last.angle, tr.u, tr.holdAngle));
         tr.frameMs.push(frameMs);
       }
       tr.last = { u: tr.u, angle: tr.holdAngle, fixed };
-      // Below the hold the floodlit or sunlit pad comes into view in the last seconds: the exposure may move as
-      // fast as an eye adapts (8 EV a second) so it is on the pad's reading at the hand-over.
-      place(pose, tr.metering ? { targetEv100: sample.exposureHint.targetEv100, rateEvPerS: Math.max(sample.exposureHint.rateEvPerS, 8) } : sample.exposureHint);
+      // The lens shift of the screen the flight left eases to none over its first second.
+      const ease = smooth(Math.max(0, 1 - tr.steps.length / 60));
+      // Below the hold the floodlit or sunlit pad is in view: the exposure may move as fast as an eye adapts
+      // (8 EV a second) so it is on the pad's reading at the hand-over.
+      place(pose, [tr.lens0[0] * ease, tr.lens0[1] * ease], tr.metering ? { targetEv100: sample.exposureHint.targetEv100, rateEvPerS: Math.max(sample.exposureHint.rateEvPerS, 8) } : sample.exposureHint);
       if (tr.u >= 1) {
         transit = null;
         lastTransit = { ...tr, handOverEv: ev(), handOverTarget: app.renderer.exposureInfo().targetEv100, handOverAt: performance.now() };
@@ -378,15 +582,17 @@ async function boot(): Promise<void> {
         // pose the app's chase rig must start from: TransitPlan.endOffsetEnu), so the hand-over has no cut and the
         // meter settles on the view the transit's exposure was led to.
         flightCamera = true;
-        flightSample = sample;
+        flightView = { site: tr.site, sample };
         app.camera.settings.exposureHint = null;
         shell.handOver();
       }
     } else if (flightCamera) {
       // Held body-fixed: ROOT moves with the Earth's orbit and spin, the pad with the Earth.
-      if (flightSample) place(transitPose(earth, flightSample), null);
+      if (flightView) place(transitPose(bodyOf(flightView.site), flightView.sample), [0, 0], null);
     } else {
-      const target = eyeFor(subject);
+      const earth = earthOf();
+      const target = eyeFor(hero);
+      const shift = lensFor(hero);
       if (glide) {
         glide.t += dt / GLIDE_S;
         const k = smooth(Math.min(1, glide.t));
@@ -395,11 +601,14 @@ async function boot(): Promise<void> {
         const rb = v3.sub(target.positionRoot, earth.rRoot);
         const la = Math.log(v3.len(ra));
         const lb = Math.log(v3.len(rb));
-        const dir = v3.normalize(v3.lerp(v3.normalize(ra), v3.normalize(rb), k));
-        const pos = v3.add(earth.rRoot, v3.scale(dir, Math.exp(la + (lb - la) * k)));
-        place({ positionRoot: pos, qViewToRoot: quat.normalize(slerp(from.qViewToRoot, target.qViewToRoot, k)) }, null);
+        // Across the globe the camera rises on the way (two sites half a world apart are not flown between through the ground).
+        const arc = Math.acos(Math.min(1, Math.max(-1, v3.dot(v3.normalize(ra), v3.normalize(rb)))));
+        const lift = Math.sin(Math.PI * k) * Math.max(0, Math.log(radius * (1 + 0.35 * arc)) - Math.max(la, lb));
+        const dir = v3.normalize(slerpDir(v3.normalize(ra), v3.normalize(rb), k));
+        const pos = v3.add(earth.rRoot, v3.scale(dir, Math.exp(la + (lb - la) * k + lift)));
+        place({ positionRoot: pos, qViewToRoot: quat.normalize(slerp(from.qViewToRoot, target.qViewToRoot, k)) }, [glide.fromLens[0] + (shift[0] - glide.fromLens[0]) * k, glide.fromLens[1] + (shift[1] - glide.fromLens[1]) * k], null);
         if (glide.t >= 1) glide = null;
-      } else place(target, null);
+      } else place(target, shift, null);
     }
     fixture.advance(dt);
     practice.advance(dt);
@@ -421,18 +630,41 @@ async function boot(): Promise<void> {
     shell,
     fixture,
     practice,
+    sites: sites.map((s) => ({ id: s.id, name: s.name, pads: padsOf(s).map((p) => ({ id: p.id, name: p.name, class: p.class })) })),
     camera: () => app.cameraState(),
     exposure: () => app.renderer.exposureInfo(),
+    /** What is framed, the free area it is framed into, the lens shift, and where the stack's ends are on the screen. */
+    hero: () => {
+      const snap = app.snapshot();
+      const vessel = snap.vessels.find((v) => v.id === snap.activeVesselId);
+      const up = vessel ? v3.normalize(v3.sub(vessel.rRoot, earthOf().rRoot)) : null;
+      const end = (h: number): { x: number; y: number } | null => (vessel && up ? toScreen(v3.add(vessel.rRoot, v3.scale(up, h))) : null);
+      return { ...hero, lens, gliding: glide !== null, explode, pieces, stackTop: end(stackLow + explodedHeight(explode)), stackBase: end(stackLow) };
+    },
+    /** Frame a hero over the whole picture (the card renders): the menu is hidden and not updated meanwhile. */
+    view: (h: { subject: HeroSubject; siteId?: string; padId?: string }) => {
+      menuHidden = true;
+      uiRoot.style.display = 'none';
+      app.setScrim(null);
+      glide = null;
+      hero = { subject: h.subject, siteId: h.siteId ?? null, padId: h.padId ?? null, vehicleId: displayId, exploded: false, free: whole() };
+    },
+    /** The host ends the flight (finding 6): the camera rises back and the shell explains. */
+    endFlight: (cause: FlightEnd['cause'], reason: string | null = null) => {
+      const snap = app.snapshot();
+      const vessel = snap.vessels.find((v) => v.id === snap.activeVesselId);
+      shell.flightEnded({ cause, craftName: vessel?.name ?? null, reason });
+    },
     /** What the vessel feature drew and passed over (its stats and status), and the snapshot's active vessel and its part count. */
     vessel: () => {
       const snap = app.snapshot();
       const v = snap.vessels.find((x) => x.id === snap.activeVesselId);
       return { feature: vesselFeature ? { status: vesselFeature.status?.(), stats: vesselFeature.stats } : null, active: v ? { id: v.id, vehicleId: v.vehicleId, parts: v.parts.length, crafts: v.crafts.length } : null };
     },
-    transit: () => (transit ? { u: transit.u, holding: transit.holding, steps: transit.steps.slice(), acknowledged: transit.acknowledged } : null),
+    transit: () => (transit ? { u: transit.u, holding: transit.holding, steps: transit.steps.slice(), acknowledged: transit.acknowledged, site: transit.request.site, pad: transit.request.pad } : null),
     /** The last finished transit: per-frame steps and their bounds (m), frame times (ms), the exposure at the hand-over and now. */
     lastTransit: () =>
-      lastTransit ? { steps: lastTransit.steps.slice(), bounds: lastTransit.bounds.slice(), frameMs: lastTransit.frameMs.slice(), handOverEv: lastTransit.handOverEv, handOverTarget: lastTransit.handOverTarget, secondsSince: lastTransit.handOverAt === null ? null : (performance.now() - lastTransit.handOverAt) / 1000, evNow: ev() } : null,
+      lastTransit ? { steps: lastTransit.steps.slice(), bounds: lastTransit.bounds.slice(), frameMs: lastTransit.frameMs.slice(), handOverEv: lastTransit.handOverEv, handOverTarget: lastTransit.handOverTarget, secondsSince: lastTransit.handOverAt === null ? null : (performance.now() - lastTransit.handOverAt) / 1000, evNow: ev(), site: lastTransit.request.site, pad: lastTransit.request.pad } : null,
     /** Measure the page without the menu (the CDP A/B): the shell is not updated and its DOM is hidden; the scene is unchanged. */
     setMenuHidden: (on: boolean) => {
       menuHidden = on;
@@ -448,7 +680,8 @@ async function boot(): Promise<void> {
   app.testApi.markReady(true);
 }
 
-function slerp(a: { x: number; y: number; z: number; w: number }, b: { x: number; y: number; z: number; w: number }, t: number): { x: number; y: number; z: number; w: number } {
+type Q = { x: number; y: number; z: number; w: number };
+function slerp(a: Q, b: Q, t: number): Q {
   let d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
   const s = d < 0 ? -1 : 1;
   d = Math.abs(d);
@@ -457,6 +690,19 @@ function slerp(a: { x: number; y: number; z: number; w: number }, b: { x: number
   const ka = Math.sin((1 - t) * th) / Math.sin(th);
   const kb = (s * Math.sin(t * th)) / Math.sin(th);
   return { x: ka * a.x + kb * b.x, y: ka * a.y + kb * b.y, z: ka * a.z + kb * b.z, w: ka * a.w + kb * b.w };
+}
+
+/** Between two unit directions along the great circle (a plain mix passes through the globe for directions far apart). */
+function slerpDir(a: Vec3, b: Vec3, t: number): Vec3 {
+  const d = Math.min(1, Math.max(-1, v3.dot(a, b)));
+  const th = Math.acos(d);
+  if (th < 1e-4) return v3.lerp(a, b, t);
+  if (Math.PI - th < 1e-3) {
+    // Opposite points: any great circle will do; take the one through an orthogonal direction.
+    const mid = v3.normalize(v3.anyOrthogonal(a));
+    return t < 0.5 ? slerpDir(a, mid, t * 2) : slerpDir(mid, b, t * 2 - 1);
+  }
+  return v3.add(v3.scale(a, Math.sin((1 - t) * th) / Math.sin(th)), v3.scale(b, Math.sin(t * th) / Math.sin(th)));
 }
 
 boot().catch((err: unknown) => {

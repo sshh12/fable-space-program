@@ -91,7 +91,23 @@ export interface TransitPlan {
   padEv: number;
   /** Length of the whole path at normal speed, s. */
   duration: number;
+  /**
+   * Horizontal distance from the pad at the holding altitude, m. When given, the path is the HERO path of the
+   * fix round: the ground track is over the pad well above the hold (the camera never looks at the pad
+   * sideways through a cloud deck from far away), and at the hold it stands `holdRadius` out along the bearing
+   * of `endOffsetEnu` with the pad in view from a few kilometres; the holding drift orbits the pad at that
+   * radius. A path that starts at or below the hold (from the briefing's view of the pad) begins exactly at
+   * its start pose. Absent = the first path (straight over the pad at the hold).
+   */
+  holdRadius?: number;
+  /** Height above the pad surface the camera looks at when it arrives (the middle of the stack), m; with `holdRadius` only. */
+  endLookHeight?: number;
 }
+
+/** Above this altitude the hero path is still crossing the globe; below it the camera is over the pad's own ground, m. */
+const TRACK_CLOSED_ALTITUDE = 30_000;
+/** Share of a low path (one that starts under `TRACK_CLOSED_ALTITUDE`) over which it moves from its start onto its bearing. */
+const LOW_START_BLEND = 0.35;
 
 /** East, north and up of a point at (lat, lon), body-fixed. */
 function enuFixed(latDeg: number, lonDeg: number): { e: Vec3; n: Vec3; u: Vec3 } {
@@ -157,8 +173,16 @@ export function transitSample(plan: TransitPlan, u: number, holdAngle = 0): Tran
   const padR = plan.radius + plan.padHeight;
   const padFixed = v3.scale(pad.u, padR);
   const startDir = v3.normalize(plan.startFixed);
-  // The ground track closes in as the altitude falls (fraction of the log descent), so the pad stays ahead.
-  const f = smooth(clamp(s * 1.15, 0, 1));
+  const hero = plan.holdRadius !== undefined;
+  const hHold = Math.max(plan.holdAltitude, h1);
+  // The ground track closes in as the altitude falls (fraction of the log descent), so the pad stays ahead. The
+  // hero path has closed it by TRACK_CLOSED_ALTITUDE; one that starts lower moves off its start over its first part.
+  let f: number;
+  if (!hero) f = smooth(clamp(s * 1.15, 0, 1));
+  else {
+    const sClosed = h0 > TRACK_CLOSED_ALTITUDE ? Math.log(h0 / TRACK_CLOSED_ALTITUDE) / Math.log(h0 / h1) : 0;
+    f = sClosed > 0 ? smooth(clamp(s / sClosed, 0, 1)) : smooth(clamp(u / LOW_START_BLEND, 0, 1));
+  }
   const angle = Math.acos(clamp(v3.dot(startDir, pad.u), -1, 1));
   let dir: Vec3;
   if (angle < 1e-9) dir = pad.u;
@@ -166,13 +190,33 @@ export function transitSample(plan: TransitPlan, u: number, holdAngle = 0): Tran
     const axis = v3.normalize(v3.cross(startDir, pad.u));
     dir = quat.rotate(quat.fromAxisAngle(axis, angle * f), startDir);
   }
-  // Near the pad the camera moves onto the chase pose's bearing (east/north offset), turned by the hold angle.
-  const near = smooth((Math.log(h0) - Math.log(altitude)) / (Math.log(h0) - Math.log(h1)) * 1.6 - 0.6);
-  const offset = v3.add(v3.scale(pad.e, plan.endOffsetEnu.x * near), v3.scale(pad.n, plan.endOffsetEnu.y * near));
+  let offset: Vec3;
+  if (!hero) {
+    // Near the pad the camera moves onto the chase pose's bearing (east/north offset), turned by the hold angle.
+    const near = smooth((Math.log(h0) - Math.log(altitude)) / (Math.log(h0) - Math.log(h1)) * 1.6 - 0.6);
+    offset = v3.add(v3.scale(pad.e, plan.endOffsetEnu.x * near), v3.scale(pad.n, plan.endOffsetEnu.y * near));
+  } else {
+    // Out along the end pose's bearing: nothing above the closed track, `holdRadius` at the hold, the end pose's
+    // own distance at the end (each stretch in log altitude); taken on as the start is left behind (f).
+    const endR = Math.hypot(plan.endOffsetEnu.x, plan.endOffsetEnu.y);
+    const top = Math.max(TRACK_CLOSED_ALTITUDE, hHold * 4);
+    const r = altitude >= hHold ? plan.holdRadius! * smooth(clamp(Math.log(top / altitude) / Math.log(top / hHold), 0, 1)) : plan.holdRadius! + (endR - plan.holdRadius!) * smooth(clamp(Math.log(hHold / altitude) / Math.log(hHold / h1), 0, 1));
+    const bearing = endR > 1e-6 ? v3.add(v3.scale(pad.e, plan.endOffsetEnu.x / endR), v3.scale(pad.n, plan.endOffsetEnu.y / endR)) : pad.e;
+    offset = v3.scale(bearing, r * f);
+    if (h0 <= TRACK_CLOSED_ALTITUDE) {
+      // A low start is already over the pad's ground: its own horizontal place is part of what the hold turns,
+      // so a path that begins AT the hold drifts about the pad from its first frame.
+      const startH = v3.sub(plan.startFixed, v3.scale(pad.u, v3.dot(plan.startFixed, pad.u)));
+      offset = v3.add(v3.scale(startH, 1 - f), offset);
+      dir = pad.u;
+    }
+  }
   const turned = holdAngle !== 0 ? quat.rotate(quat.fromAxisAngle(pad.u, holdAngle), offset) : offset;
   const over = v3.add(v3.scale(dir, padR + altitude), turned);
-  // Look ahead at the pad; high up, at a point ahead on the track so the horizon stays in frame.
-  const look = v3.add(padFixed, v3.scale(pad.u, altitude * 0.15));
+  // Look ahead at the pad; high up, at a point ahead on the track so the horizon stays in frame. The hero path
+  // ends looking at the middle of the stack.
+  const arrive = hero && plan.endLookHeight !== undefined ? smooth(clamp(Math.log(hHold / Math.min(altitude, hHold)) / Math.log(hHold / h1), 0, 1)) : 0;
+  const look = v3.add(padFixed, v3.scale(pad.u, altitude * 0.15 * (1 - arrive) + (plan.endLookHeight ?? 0) * arrive));
   const up = v3.normalize(over);
   // Exposure: the eye's EV until 100 km, then toward the pad's prior, reaching it at the end of the path.
   const w = smooth((Math.log(Math.max(h1 * 1.0001, 1e5)) - Math.log(Math.min(altitude, 1e5))) / (Math.log(Math.max(h1 * 1.0001, 1e5)) - Math.log(h1)));
@@ -207,6 +251,26 @@ export function transitPathLength(plan: TransitPlan, u0: number, a0: number, u1:
 
 /** A ROOT point to body-fixed. */
 export const rootToFixed = (body: Pick<BodySnapshot, 'rRoot' | 'qFixedToRoot'>, p: Vec3): Vec3 => quat.rotateInv(body.qFixedToRoot, v3.sub(p, body.rRoot));
+
+/**
+ * The point of the hero path at its hold, body-fixed: `holdRadius` out from the pad along the bearing of
+ * `endOffsetEnu`, at the holding altitude. The briefing's view of the pad stands here, so the transit that
+ * follows begins where the player already is.
+ */
+export function holdPointFixed(plan: Pick<TransitPlan, 'radius' | 'padLatDeg' | 'padLonDeg' | 'padHeight' | 'endOffsetEnu' | 'holdAltitude' | 'holdRadius'>, holdAngle = 0): Vec3 {
+  const pad = enuFixed(plan.padLatDeg, plan.padLonDeg);
+  const endR = Math.hypot(plan.endOffsetEnu.x, plan.endOffsetEnu.y);
+  const bearing = endR > 1e-6 ? v3.add(v3.scale(pad.e, plan.endOffsetEnu.x / endR), v3.scale(pad.n, plan.endOffsetEnu.y / endR)) : pad.e;
+  const offset = v3.scale(bearing, plan.holdRadius ?? 0);
+  const turned = holdAngle !== 0 ? quat.rotate(quat.fromAxisAngle(pad.u, holdAngle), offset) : offset;
+  return v3.add(v3.scale(pad.u, plan.radius + plan.padHeight + plan.holdAltitude), turned);
+}
+
+/** The pad's surface point, body-fixed, and its east, north and up there. */
+export function padFrameFixed(radius: number, latDeg: number, lonDeg: number, height: number): { position: Vec3; e: Vec3; n: Vec3; u: Vec3 } {
+  const f = enuFixed(latDeg, lonDeg);
+  return { position: v3.scale(f.u, radius + height), ...f };
+}
 
 /** The eye pose of a transit sample in ROOT, for this frame's body pose. */
 export function transitPose(body: Pick<BodySnapshot, 'rRoot' | 'qFixedToRoot'>, sample: TransitSample): EyePose {
