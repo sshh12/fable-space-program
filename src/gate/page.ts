@@ -1,21 +1,48 @@
 /**
- * The block page (frontend-ux 9.7) and the pass banners. One static template, copy by reason: what happened,
- * what to do, a copy-report control (the CapabilityReport as JSON, for bug reports), the live player count
- * from the public status document (ARCHITECTURE 27: `GET /status.json`, `online`), and Credits rendered from
- * the credits section when it is served. No WebGPU, no image, nothing of the main bundle.
+ * The block page (frontend-ux 9.7), the page for a program that did not load, and the pass banners. One static
+ * template, copy by reason and by operating system: what happened, what to do, Reload and the safe-mode link
+ * where they help, a copy-report control (the CapabilityReport as JSON, for bug reports), the live player
+ * count from the public status document (ARCHITECTURE 27: `GET /status.json`, `online`), and Credits rendered
+ * from the credits section when it is served. No WebGPU, no image, nothing of the main bundle.
  */
-import type { GateReason, GateReport } from './report';
+import { osOf, type GateOs, type GateReason, type GateReport } from './report';
 
-interface Copy {
+export interface Copy {
   headline: string;
   body: string;
   steps: string[];
 }
 
-const LAPTOP_STEP = 'On a laptop with two graphics chips: Windows Settings > System > Display > Graphics, choose Chrome or Edge, set it to "High performance", then restart the browser.';
+/** What the copy depends on beside the report. */
+export interface CopyContext {
+  os: GateOs;
+  /** The page is not a secure context (http): WebGPU is absent for that reason. */
+  insecure: boolean;
+}
 
-/** Headline, explanation and what to do, per reason. */
-export function copyFor(reason: GateReason, report: GateReport): Copy {
+/** "The browser uses the wrong graphics chip", per operating system; null where the system has no such setting. */
+export function dualGpuStep(os: GateOs): string | null {
+  switch (os) {
+    case 'windows':
+      return 'On a laptop with two graphics chips: Windows Settings > System > Display > Graphics, choose Chrome or Edge, set it to "High performance", then restart the browser.';
+    case 'mac':
+      return 'On a MacBook with two graphics chips: System Settings > Battery > Options, turn off "Automatic graphics switching", then restart the browser.';
+    case 'linux':
+      return 'On a laptop with two graphics chips, start the browser on the dedicated one (for example DRI_PRIME=1 google-chrome, or with the NVIDIA driver __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia google-chrome).';
+    default:
+      return null;
+  }
+}
+
+const driverStep = (os: GateOs): string =>
+  os === 'mac' ? 'Update macOS: the graphics driver comes with it.' : os === 'chromeos' ? 'Update ChromeOS: the graphics driver comes with it.' : os === 'linux' ? "Update the graphics driver (a current Mesa, or the vendor's own driver)." : 'Update your graphics driver.';
+const ACCELERATION_STEP = 'Open chrome://settings/system (edge://settings/system) and check that "Use graphics acceleration when available" is on; chrome://gpu should then read WebGPU: "Hardware accelerated".';
+const CHROME_STEP = 'Use an up-to-date desktop Chrome or Edge: this browser may not offer everything the graphics card can do.';
+const steps = (...s: (string | null)[]): string[] => s.filter((x): x is string => x !== null);
+
+/** Headline, explanation and what to do, per reason, browser and operating system. */
+export function copyFor(reason: GateReason, report: GateReport, ctx: CopyContext): Copy {
+  const os = ctx.os;
   switch (reason) {
     case 'mobile':
       return {
@@ -24,32 +51,47 @@ export function copyFor(reason: GateReason, report: GateReport): Copy {
         steps: ['Copy the link or e-mail it to yourself, and open it on a desktop computer.'],
       };
     case 'noWebGpu':
+      if (ctx.insecure) {
+        return {
+          headline: 'This page needs a secure connection',
+          body: 'The page was opened over http. Browsers offer WebGPU, which the game draws with, only over https.',
+          steps: ['Open the https:// address of this page.'],
+        };
+      }
       return {
         headline: 'Your browser has no WebGPU',
         body: `${report.browser === 'unknown' ? 'This browser' : report.browser} does not offer WebGPU to this page.`,
         steps: report.untestedBrowser
           ? ['Use an up-to-date desktop Chrome or Edge.']
-          : ['Update Chrome or Edge to the latest version.', 'If it is already current: update your graphics driver, then open chrome://gpu and check that WebGPU is "Hardware accelerated".'],
+          : os === 'linux'
+            ? [
+                'On Linux, Chrome does not turn WebGPU on for every graphics driver yet. Open chrome://gpu and look for the WebGPU line.',
+                'To turn it on: open chrome://flags, enable "Unsafe WebGPU Support" (#enable-unsafe-webgpu) and "Vulkan" (#enable-vulkan), then restart the browser.',
+                driverStep(os),
+              ]
+            : os === 'chromeos'
+              ? [driverStep(os), 'If ChromeOS is current, this Chromebook has no WebGPU: the game needs a computer with a dedicated graphics card.']
+              : ['Update Chrome or Edge to the latest version.', ACCELERATION_STEP, driverStep(os)],
       };
     case 'noAdapter':
     case 'fallbackAdapter':
       return {
         headline: 'Your browser is not using a graphics card',
         body: reason === 'noAdapter' ? 'The browser gave this page no graphics adapter.' : 'The browser offers only a software renderer, which cannot run the game.',
-        steps: ['Update your graphics driver.', LAPTOP_STEP, 'Check chrome://gpu: WebGPU should read "Hardware accelerated".'],
+        steps: steps(ACCELERATION_STEP, driverStep(os), dualGpuStep(os)),
       };
     case 'missingFeature':
     case 'lowLimits':
       return {
         headline: 'Your graphics card is missing something this needs',
         body: report.reasonText || '',
-        steps: ['Update your graphics driver and the browser; if that does not help, this graphics card cannot run the game.', LAPTOP_STEP],
+        steps: steps(report.untestedBrowser ? CHROME_STEP : null, `${driverStep(os)} Update the browser as well; if neither helps, this graphics card cannot run the game.`, dualGpuStep(os)),
       };
     case 'deviceFailed':
       return {
         headline: 'The graphics device could not be started',
         body: report.reasonText || '',
-        steps: ['Close other programs that use the graphics card and reload.', 'Update your graphics driver.', LAPTOP_STEP],
+        steps: steps('Reload the page. If it happens again, close other programs that use the graphics card, or restart the browser.', driverStep(os), dualGpuStep(os), 'Safe mode starts the game on its lowest settings without the graphics calibration.'),
       };
     case 'missingApi':
       return {
@@ -60,7 +102,17 @@ export function copyFor(reason: GateReason, report: GateReport): Copy {
   }
 }
 
-const CSS = `
+/** The page when the gate passed and the program itself did not arrive. */
+export function loadFailedCopy(message: string): Copy {
+  return {
+    headline: 'The game could not be loaded',
+    body: `Your computer can run it, but the program did not arrive (${message}).`,
+    steps: ['Check the connection and reload the page.', 'If it keeps failing, the game may be in the middle of an update: try again in a minute.'],
+  };
+}
+
+/** The style of the gate's pages (one element, `#fsp-gate-style`; a Content-Security-Policy must allow it: tools/server/gatePlugin.ts lists its hash). */
+export const GATE_CSS = `
 #fsp-gate{position:fixed;inset:0;z-index:1000;overflow:auto;background:radial-gradient(120% 90% at 50% 30%,#0c1522 0%,#070b12 55%,#04060a 100%);color:#eef4fb;font:15px/1.5 Bahnschrift,'DIN Alternate','Segoe UI',system-ui,sans-serif}
 #fsp-gate .w{max-width:46rem;margin:0 auto;padding:12vh 6vw 4rem}
 #fsp-gate .k{letter-spacing:.24em;color:#55d4ff;font-size:.8rem}
@@ -85,7 +137,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: 
 
 function addStyle(): void {
   if (document.getElementById('fsp-gate-style')) return;
-  const s = el('style', CSS);
+  const s = el('style', GATE_CSS);
   s.id = 'fsp-gate-style';
   document.head.appendChild(s);
 }
@@ -93,7 +145,7 @@ function addStyle(): void {
 async function copyText(text: string, button: HTMLButtonElement, done: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-  } catch {
+  } catch (e) {
     const area = el('textarea');
     area.value = text;
     document.body.appendChild(area);
@@ -110,10 +162,10 @@ async function showPlayerCount(url: string, line: HTMLElement): Promise<void> {
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) return;
     const doc = (await res.json()) as { online?: unknown };
-    if (typeof doc.online !== 'number' || !Number.isFinite(doc.online)) return;
+    if (typeof doc.online !== 'number' || !isFinite(doc.online)) return;
     line.textContent = `live: ${Math.round(doc.online).toLocaleString('en-US')} players online`;
     line.hidden = false;
-  } catch {
+  } catch (e) {
     line.hidden = true;
   }
 }
@@ -125,7 +177,9 @@ function creditLines(doc: unknown, out: string[]): void {
   else if (doc && typeof doc === 'object') {
     const parts: string[] = [];
     const nested: unknown[] = [];
-    for (const v of Object.values(doc as Record<string, unknown>)) {
+    const o = doc as Record<string, unknown>;
+    for (const k of Object.keys(o)) {
+      const v = o[k];
       if (typeof v === 'string') parts.push(v);
       else nested.push(v);
     }
@@ -144,7 +198,7 @@ async function showCredits(url: string, box: HTMLElement): Promise<void> {
     const list = el('ul');
     for (const l of lines) list.appendChild(el('li', l));
     box.appendChild(list);
-  } catch {
+  } catch (e) {
     box.appendChild(el('p', 'The credits could not be loaded.'));
   }
 }
@@ -154,33 +208,57 @@ export interface BlockPageUrls {
   credits: string;
 }
 
-/** Replace the boot screen with the block page of the report's reason. */
-export function showBlockPage(report: GateReport, urls: BlockPageUrls): HTMLElement {
+/** This page's address with `safe=1` (the Low preset, no calibration: frontend-ux 9.6). */
+export function safeUrl(href: string): string {
+  const hash = href.indexOf('#');
+  const base = hash >= 0 ? href.slice(0, hash) : href;
+  if (/[?&]safe=1(&|$)/.test(base)) return href;
+  return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'safe=1' + (hash >= 0 ? href.slice(hash) : '');
+}
+
+/** The one template: `key` is the block reason, or 'loadFailed'. */
+function showPage(key: GateReason | 'loadFailed', copy: Copy, report: GateReport, urls: BlockPageUrls, insecure: boolean): HTMLElement {
   addStyle();
-  const reason = report.reason!;
-  const copy = copyFor(reason, report);
   const root = el('div');
   root.id = 'fsp-gate';
   root.setAttribute('role', 'alert');
-  root.dataset['reason'] = reason;
+  root.dataset['reason'] = key;
   const w = el('div', undefined, 'w');
   root.appendChild(w);
   w.appendChild(el('div', 'FABLE SPACE PROGRAM', 'k'));
   w.appendChild(el('h1', copy.headline));
   if (copy.body) w.appendChild(el('p', copy.body));
-  const steps = el('ol');
-  for (const s of copy.steps) steps.appendChild(el('li', s));
-  w.appendChild(steps);
+  const list = el('ol');
+  for (const s of copy.steps) list.appendChild(el('li', s));
+  w.appendChild(list);
 
   const actions = el('div');
-  if (reason === 'mobile') {
-    const link = location.href;
+  const link = location.href;
+  if (key === 'mobile') {
     const copyLink = el('button', 'Copy link');
     copyLink.onclick = () => void copyText(link, copyLink, 'Link copied');
     actions.appendChild(copyLink);
     const mail = el('a', 'E-mail me the link', 'b');
     mail.href = `mailto:?subject=${encodeURIComponent('Fable Space Program')}&body=${encodeURIComponent(link)}`;
     actions.appendChild(mail);
+  }
+  if (key === 'noWebGpu' && insecure) {
+    const https = el('a', 'Open over https', 'b');
+    https.href = link.replace(/^http:/, 'https:');
+    https.dataset['action'] = 'https';
+    actions.appendChild(https);
+  }
+  if (key === 'deviceFailed' || key === 'loadFailed') {
+    const reload = el('button', 'Reload');
+    reload.dataset['action'] = 'reload';
+    reload.onclick = () => location.reload();
+    actions.appendChild(reload);
+  }
+  if (key === 'deviceFailed') {
+    const safe = el('a', 'Start in safe mode', 'b');
+    safe.href = safeUrl(link);
+    safe.dataset['action'] = 'safe';
+    actions.appendChild(safe);
   }
   const reportJson = JSON.stringify(report, null, 2);
   const copyReport = el('button', 'Copy report');
@@ -213,6 +291,17 @@ export function showBlockPage(report: GateReport, urls: BlockPageUrls): HTMLElem
   document.body.appendChild(root);
   document.title = `Fable Space Program - ${copy.headline}`;
   return root;
+}
+
+/** Replace the boot screen with the block page of the report's reason. */
+export function showBlockPage(report: GateReport, urls: BlockPageUrls, insecure: boolean): HTMLElement {
+  const reason = report.reason!;
+  return showPage(reason, copyFor(reason, report, { os: osOf(navigator.userAgent, navigator.platform), insecure }), report, urls, insecure);
+}
+
+/** Replace the boot screen with "the game could not be loaded" and Reload (the gate passed; the main bundle did not arrive). */
+export function showLoadFailed(report: GateReport, message: string, urls: BlockPageUrls): HTMLElement {
+  return showPage('loadFailed', loadFailedCopy(message), report, urls, false);
 }
 
 /** The non-blocking findings over the game (a small window, no audio, an untested browser), dismissible. */

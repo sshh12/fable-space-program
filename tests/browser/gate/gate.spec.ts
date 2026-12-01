@@ -1,29 +1,30 @@
 /**
- * The capability gate in real Chrome (ARCHITECTURE 24, frontend-ux 9.7 and 14): the block pages for a phone
- * (device emulation), a browser without WebGPU (navigator.gpu taken away before the page runs) and an adapter
- * without a required feature (the real adapter wrapped), each with no request for the main bundle or any
- * tile in the network log; and on this machine a pass that loads the app with the report handed over.
+ * The capability gate in real Chrome (ARCHITECTURE 24, frontend-ux 9.7 and 14), on the development page:
+ * the block pages for a phone (device emulation), a browser without WebGPU (navigator.gpu taken away before
+ * the page runs) and an adapter without a required feature (the real adapter wrapped), each with no request
+ * for the main bundle or any tile in the network log; a graphics process that never answers and a program
+ * that does not arrive end on a page with Reload, never on the boot screen (review finding 2); where no
+ * script runs the boot screen itself says what the game needs; and on this machine a pass that loads the app
+ * with the report handed over. The BUILT page is tests/browser/gate/built.spec.ts.
  * Pictures: out/screens/capability-settings/gate-<reason>.png (looked at).
  */
 import { devices, type BrowserContext, type Page } from '@playwright/test';
 import { appUrl, expect, saveScreenshot, test } from '../harness';
+import { FORBIDDEN } from './builtPage';
 
-/** Requests a blocked visitor must never make: the app's modules (dev) or chunks (build), tiles, sky, packs. */
-const FORBIDDEN = /\/src\/(app|render|sim|session|terrain|shell|ui|map|audio|camera|input|bench)\/|\/assets\/main|\/tiles\/|\/sky\/|\/packs\//;
-
-async function openBlocked(context: BrowserContext, reason: string): Promise<{ page: Page; requests: string[] }> {
+async function openBlocked(context: BrowserContext, reason: string, timeout = 30_000): Promise<{ page: Page; requests: string[] }> {
   const page = await context.newPage();
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
   await page.goto(appUrl('/'));
-  await page.waitForSelector(`#fsp-gate[data-reason="${reason}"]`, { timeout: 30_000 });
+  await page.waitForSelector(`#fsp-gate[data-reason="${reason}"]`, { timeout });
   // A stray request would show before the network has been quiet for 500 ms.
   await page.waitForLoadState('networkidle');
   return { page, requests };
 }
 
 async function checkBlockPage(page: Page, requests: string[], reason: string, headline: RegExp): Promise<void> {
-  expect(requests.filter((u) => FORBIDDEN.test(u)), 'requests of the main bundle or data').toEqual([]);
+  expect(requests.filter((u) => FORBIDDEN.test(new URL(u).pathname)), 'requests of the main bundle or data').toEqual([]);
   await expect(page.locator('#fsp-gate h1')).toHaveText(headline);
   await expect(page.locator('#fsp-gate button[data-action="copy-report"]')).toBeVisible();
   const handoff = await page.evaluate(() => window.__fspGate!);
@@ -31,6 +32,7 @@ async function checkBlockPage(page: Page, requests: string[], reason: string, he
   expect(handoff.report.reason).toBe(reason);
   expect(await page.evaluate(() => document.documentElement.dataset['gate'])).toBe(`blocked:${reason}`);
   expect(await page.evaluate(() => window.__test === undefined)).toBe(true);
+  expect(await page.locator('#boot-splash').count()).toBe(0);
   const shot = await saveScreenshot(page, 'capability-settings', `gate-${reason}`);
   expect(shot.stats.maxLuma).toBeGreaterThan(150);
 }
@@ -71,23 +73,85 @@ test('an adapter without texture-compression-bc gets the missingFeature block pa
   await context.close();
 });
 
+test('a graphics process that never answers ends on the deviceFailed page with Reload and safe mode, in about 8 s', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await context.addInitScript(() => {
+    const gpu = navigator.gpu;
+    const real = gpu.requestAdapter.bind(gpu);
+    gpu.requestAdapter = async (opts?: GPURequestAdapterOptions) => {
+      const a = await real(opts);
+      if (!a) return a;
+      return { features: a.features, limits: a.limits, info: a.info, requestDevice: () => new Promise<GPUDevice>(() => {}) } as unknown as GPUAdapter;
+    };
+  });
+  const t0 = Date.now();
+  const { page, requests } = await openBlocked(context, 'deviceFailed');
+  const waited = (Date.now() - t0) / 1000;
+  await checkBlockPage(page, requests, 'deviceFailed', /could not be started/i);
+  await expect(page.locator('#fsp-gate')).toContainText('was not created within 8 seconds');
+  await expect(page.locator('#fsp-gate button[data-action="reload"]')).toBeVisible();
+  await expect(page.locator('#fsp-gate a[data-action="safe"]')).toHaveAttribute('href', /[?&]safe=1/);
+  expect(waited).toBeGreaterThan(7.5);
+  expect(waited).toBeLessThan(14);
+  console.log(`[gate] a device request that never settles: the deviceFailed page after ${waited.toFixed(1)} s`);
+  await context.close();
+});
+
+test('a program that does not arrive ends on a page with Reload, and Reload asks for it again', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  let asked = 0;
+  await context.route('**/src/app/main.ts*', (route) => {
+    asked++;
+    return route.abort('failed');
+  });
+  const { page } = await openBlocked(context, 'loadFailed');
+  await expect(page.locator('#fsp-gate h1')).toHaveText(/could not be loaded/i);
+  expect(await page.evaluate(() => document.documentElement.dataset['gate'])).toBe('loadFailed');
+  expect(await page.evaluate(() => window.__fspGate!.report.pass)).toBe(true);
+  expect(await page.locator('#boot-splash').count()).toBe(0);
+  await saveScreenshot(page, 'capability-settings', 'gate-loadFailed');
+  expect(asked).toBe(1);
+  await page.locator('#fsp-gate button[data-action="reload"]').click();
+  await page.waitForSelector('#fsp-gate[data-reason="loadFailed"]', { timeout: 30_000 });
+  expect(asked).toBe(2);
+  await context.close();
+});
+
+test('where no script runs the boot screen says what the game needs after 12 s', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  // The boot module never arrives: nothing takes the boot screen away.
+  await context.route('**/src/gate/boot.ts*', (route) => route.abort('failed'));
+  const page = await context.newPage();
+  await page.goto(appUrl('/'));
+  const opacity = (): Promise<string> => page.evaluate(() => getComputedStyle(document.querySelector('#boot-splash > p')!).opacity);
+  expect(await opacity()).toBe('0');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#boot-splash > p')!).opacity === '1', undefined, { timeout: 25_000 });
+  await expect(page.locator('#boot-splash > p')).toContainText('up-to-date desktop Chrome or Edge');
+  await expect(page.locator('#boot-splash > p a')).toHaveAttribute('href', '');
+  await saveScreenshot(page, 'capability-settings', 'gate-boot-help');
+  await context.close();
+});
+
 test('on this machine the gate passes, hands the report over and loads the app', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
-  await page.goto(appUrl('/?governor=off&mute=1&capturepill=0'));
+  await page.goto(appUrl('/?governor=off&mute=1&capturepill=0&safe=1'));
   await page.waitForFunction(() => window.__test !== undefined, undefined, { timeout: 60_000 });
   const handoff = await page.evaluate(() => window.__fspGate!);
   expect(handoff.report.pass).toBe(true);
   expect(handoff.report.vendor).toBe(process.env.E2E_GPU_VENDOR ?? 'nvidia');
   expect(handoff.report.adapterClass).toBe('discrete');
   expect(handoff.report.fingerprint).toMatch(/^[0-9a-f]{16}$/);
-  expect(handoff.safe).toBe(false);
+  expect(handoff.context.browser).toMatch(/^(Chrome|Edge) \d+$/);
+  expect(handoff.context.displayBucket).toBeGreaterThan(38);
+  expect(handoff.safe).toBe(true);
   expect(handoff.ms).toBeLessThan(2000);
   expect(await page.locator('#fsp-gate').count()).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.dataset['gate'])).toBe('pass');
   // The gate's module came before the app's.
   const gateAt = requests.findIndex((u) => u.includes('/src/gate/'));
   const appAt = requests.findIndex((u) => u.includes('/src/app/main.ts'));
   expect(gateAt).toBeGreaterThanOrEqual(0);
   expect(appAt).toBeGreaterThan(gateAt);
-  console.log(`[gate] pass in ${handoff.ms.toFixed(0)} ms: ${handoff.report.vendor} ${handoff.report.architecture}, ${handoff.report.browser}, fingerprint ${handoff.report.fingerprint}`);
+  console.log(`[gate] pass in ${handoff.ms.toFixed(0)} ms: ${handoff.report.vendor} ${handoff.report.architecture}, ${handoff.report.browser}, key ${handoff.report.fingerprint}, display ${handoff.report.displayPx.join(' x ')} (bucket ${handoff.context.displayBucket})`);
 });

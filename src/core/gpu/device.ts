@@ -94,18 +94,38 @@ function describeAdapter(adapter: GPUAdapter, device: GPUDevice | null): Adapter
 }
 
 /**
- * Vendor and architecture tables of the adapter class (frontend-ux 9.2). `adapter.info.architecture` is what
- * Chrome reports from its GPU list (lower case, e.g. 'blackwell', 'xe-hpg', 'gen-12lp', 'rdna-3'):
- *  - NVIDIA: every WebGPU-capable NVIDIA adapter is a discrete GPU (desktop or laptop).
- *  - Intel: the HPG architectures (Arc: Alchemist, Battlemage) are discrete; the LP / Gen ones integrated;
- *    an architecture the table does not know is 'unknown', never integrated by default.
- *  - AMD: the same architecture names cover desktop cards and APUs (RDNA 3 is the 7900 XTX and the 780M),
- *    so AMD is 'unknown' unless the browser gives a description that names an integrated part.
- *  - Apple, Qualcomm, ARM, Imagination: integrated.
+ * Vendor and architecture tables of the adapter class (frontend-ux 9.2). `adapter.info.vendor` and
+ * `.architecture` are what Chrome reports from Dawn's GPU list: src/dawn/gpu_info.json of the Dawn
+ * repository, read at revision cf74b1adf2d96d8ce833aad3313f1c5356397c26 (2026-05-05), spelled by its
+ * generator (generator/dawn_gpu_info_generator.py, `Name.js_enum_case`: lower case, a hyphen between the
+ * words of a name except after a digit: "Gen 12 HP" is `gen-12hp`, "Xe 2 HPG" is `xe-2hpg`, "RDNA 3" is
+ * `rdna-3`). The table is matched on the letters and digits alone. tests/unit/bench/gate.test.ts runs every
+ * name of that file (fixtures/dawn-gpu-names.json) through this function and through the gate's copy
+ * (src/gate/report.ts, which may import nothing).
+ *  - NVIDIA: every WebGPU-capable NVIDIA adapter of a desktop browser is a discrete GPU.
+ *  - Intel: "Gen 12 HP" (device ids 0x4F00, 0x5600: the Arc A-series) and "Xe 2 HPG" (0xE200: the Arc
+ *    B-series) are discrete cards; every other architecture of the file is the graphics of a processor; an
+ *    architecture the table does not know is 'unknown' (a middle seed), never integrated.
+ *  - AMD: the same architecture names cover desktop cards and processors' graphics (RDNA 3 is the RX 7900 and
+ *    the 780M), so AMD is 'unknown' unless the browser gives a description that names the part.
+ *  - The system-on-chip vendors and the software rasterisers of the file: integrated.
+ * The class only seeds the preset the calibration's one-second probe starts from (src/bench): the
+ * measurement decides, whatever the class.
  */
-const INTEL_DISCRETE = /^(xe-?hpg|xe2-?hpg|alchemist|battlemage|dg2)/;
-const INTEL_INTEGRATED = /^(gen-?\d|xe-?lp|xe2-?lp|xe-?lpg|xe2-?lpg)/;
-const INTEGRATED_VENDORS = /^(apple|qualcomm|arm|imagination|img-tec|mali|adreno|powervr)/;
+const INTEL_ARCHITECTURES: Readonly<Record<string, 'discrete' | 'integrated'>> = {
+  gen7: 'integrated',
+  gen8: 'integrated',
+  gen9: 'integrated',
+  gen11: 'integrated',
+  gen12lp: 'integrated',
+  gen12hp: 'discrete',
+  xelpg: 'integrated',
+  xe2lpg: 'integrated',
+  xe2hpg: 'discrete',
+  xe3lpg: 'integrated',
+  xe3lpgxs: 'integrated',
+};
+const INTEGRATED_VENDORS: Readonly<Record<string, true>> = { apple: true, qualcomm: true, arm: true, 'img-tec': true, broadcom: true, samsung: true, huawei: true, verisilicon: true, google: true, mesa: true, microsoft: true };
 /** Only consulted when the browser fills `description` (developer flags, some drivers). */
 const INTEGRATED_NAME = /\b(uhd|iris|hd graphics|radeon\(tm\) graphics|radeon graphics|radeon \d{3}m|vega \d+ graphics|swiftshader|llvmpipe|basic render)\b/i;
 const DISCRETE_NAME = /\b(arc|geforce|rtx|gtx|quadro|radeon rx|radeon pro)\b/i;
@@ -113,17 +133,17 @@ const DISCRETE_NAME = /\b(arc|geforce|rtx|gtx|quadro|radeon rx|radeon pro)\b/i;
 /** The adapter class hint (ARCHITECTURE 24): from the vendor and the architecture, a filled description only refining it. */
 export function classifyAdapter(report: Pick<AdapterReport, 'vendor' | 'architecture' | 'description'>): AdapterClass {
   const vendor = report.vendor.toLowerCase();
-  const arch = report.architecture.toLowerCase();
+  const arch = report.architecture.toLowerCase().replace(/[^a-z0-9]/g, '');
   const name = report.description;
   if (vendor === 'nvidia') return 'discrete';
   if (vendor === 'intel') {
-    if (INTEL_DISCRETE.test(arch)) return 'discrete';
-    if (INTEL_INTEGRATED.test(arch)) return 'integrated';
+    const known = INTEL_ARCHITECTURES[arch];
+    if (known) return known;
     if (name && DISCRETE_NAME.test(name)) return 'discrete';
     if (name && INTEGRATED_NAME.test(name)) return 'integrated';
     return 'unknown';
   }
-  if (INTEGRATED_VENDORS.test(vendor)) return 'integrated';
+  if (INTEGRATED_VENDORS[vendor] === true) return 'integrated';
   if (name && INTEGRATED_NAME.test(name)) return 'integrated';
   if (name && DISCRETE_NAME.test(name)) return 'discrete';
   return 'unknown';

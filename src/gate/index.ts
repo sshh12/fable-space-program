@@ -1,22 +1,31 @@
 /**
- * The capability gate's entry (ARCHITECTURE 24; frontend-ux 9.1, 9.7). index.html runs it BEFORE the main
- * bundle and before any tile request:
+ * The capability gate's entry (ARCHITECTURE 24; frontend-ux 9.1, 9.7). The page starts it BEFORE the main
+ * bundle and before any tile request, through the boot module:
  *
- *   <script type="module">import { startGate } from '/src/gate/index.ts'; startGate(() => import('/src/app/main.ts'));</script>
+ *   <meta name="fsp-main" content="/src/app/main.ts" />
+ *   <script type="module" src="/src/gate/boot.ts" data-fsp-gate></script>
  *
- * On a pass it publishes the report at `window.__fspGate` (the app takes the adapter class, the fingerprint
- * and `safe` from it), shows the non-blocking warnings as a dismissible banner and only then loads the main
- * bundle. On a block it shows the block page and the main bundle is never requested: in a build it is a
- * chunk that only the gate's dynamic import names, and tools/server/gatePlugin.ts inlines this module into
- * the page. It imports nothing outside src/gate.
+ * In a build tools/server/gatePlugin.ts compiles the gate for old browsers and puts it INTO the page in
+ * place of that script element, so the checks start with no request, and writes the main chunk's address
+ * into the meta element. The gate imports nothing outside src/gate, and it does not name the program: it
+ * loads the address the page states, as a module script, only after a pass.
  *
- * Page switch: `?safe=1` (start at the Low preset without a calibration: the recovery after a crash; the
- * gate only passes it on in `window.__fspGate.safe`). The documents it reads are named in the page by
+ * The gate fails open to a PAGE, never to the boot screen:
+ *  - a block shows the block page of its reason, and the main bundle is never requested;
+ *  - a browser that does not answer `requestAdapter` or `requestDevice` within `GATE_TIMEOUT_MS`, and a check
+ *    that throws, show the `deviceFailed` page with Reload and the safe-mode link;
+ *  - a main bundle that does not arrive shows "the game could not be loaded" with Reload;
+ *  - where no script runs at all (a browser too old to read this, scripts switched off), the page's own boot
+ *    screen reveals a line with what the game needs after a few seconds (index.html, CSS only).
+ *
+ * Page switch: `?safe=1` (start at the Low preset without a calibration: the recovery after a crash). The
+ * gate passes it on in `window.__fspGate.safe`, which `startGraphics` of src/bench honours; the
+ * `deviceFailed` page links it. The documents the gate reads are named in the page by
  * `<meta name="fsp-status" content="...">` and `<meta name="fsp-credits" content="...">`.
  */
-import { browserEnv, runGate, type GateResult } from './checks';
-import { showBanner, showBlockPage } from './page';
-import type { GateReport } from './report';
+import { browserEnv, runGate, type GateEnv, type GateResult } from './checks';
+import { showBanner, showBlockPage, showLoadFailed } from './page';
+import { contextOf, type CalibrationContext, type GateReport } from './report';
 
 /** What the gate leaves for the app at `window.__fspGate`. */
 export interface GateHandoff {
@@ -26,6 +35,8 @@ export interface GateHandoff {
   safe: boolean;
   /** Wall time the checks took, ms. */
   ms: number;
+  /** What a calibration made now is stored with (the browser and the display: src/bench/store.ts). */
+  context: CalibrationContext;
 }
 
 declare global {
@@ -40,33 +51,61 @@ const meta = (name: string, fallback: string): string => {
   return v || fallback;
 };
 
-/** Run the checks; on a pass load the main bundle, on a block show the block page. Resolves with the result. */
-export async function startGate(loadMain: () => Promise<unknown>): Promise<GateResult> {
-  const query = new URLSearchParams(location.search);
+/** Load a module by a script element: no `import()` in the gate's text, and a failed load is an event, not a silence. */
+function loadModule(url: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const s = document.createElement('script');
+    s.type = 'module';
+    s.src = url;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error(`${url} did not load`));
+    document.head.appendChild(s);
+  });
+}
+
+export interface GateStart {
+  /** Loads the main bundle after a pass (default: the module `<meta name="fsp-main">` names). */
+  loadMain?: () => Promise<unknown>;
+  /** The environment the checks read (default: this page's). */
+  env?: GateEnv;
+}
+
+/** Run the checks; on a pass load the main bundle, on a block show the block page. Resolves with the result; never rejects. */
+export async function startGate(opts: GateStart = {}): Promise<GateResult> {
   const t0 = performance.now();
-  const safe = query.get('safe') === '1';
+  const safe = /[?&]safe=1(&|$)/.test(location.search);
+  const urls = { status: meta('fsp-status', '/status.json'), credits: meta('fsp-credits', '/defs/visuals/credits.json') };
   let result: GateResult;
   try {
-    result = await runGate(browserEnv());
+    result = await runGate(opts.env || browserEnv());
   } catch (e) {
     const report = emptyReport();
-    report.pass = false;
     report.reason = 'deviceFailed';
     report.reasonText = `The capability check failed: ${e instanceof Error ? e.message : String(e)}`;
-    result = { report, missing: [], warnings: [] };
+    result = { report, missing: [], warnings: [], insecure: false };
   }
-  window.__fspGate = { report: result.report, warnings: result.warnings, safe, ms: performance.now() - t0 };
-  document.documentElement.dataset['gate'] = result.report.pass ? 'pass' : `blocked:${result.report.reason}`;
-  if (!result.report.pass) {
-    showBlockPage(result.report, { status: meta('fsp-status', '/status.json'), credits: meta('fsp-credits', '/defs/visuals/credits.json') });
+  const report = result.report;
+  window.__fspGate = { report, warnings: result.warnings, safe, ms: performance.now() - t0, context: contextOf(report) };
+  document.documentElement.dataset['gate'] = report.pass ? 'pass' : `blocked:${report.reason}`;
+  if (!report.pass) {
+    showBlockPage(report, urls, result.insecure);
     return result;
   }
   showBanner(result.warnings);
-  await loadMain();
+  try {
+    const main = meta('fsp-main', '');
+    if (opts.loadMain) await opts.loadMain();
+    else if (main) await loadModule(main);
+    else throw new Error('the page names no program (meta fsp-main)');
+  } catch (e) {
+    document.documentElement.dataset['gate'] = 'loadFailed';
+    showLoadFailed(report, e instanceof Error ? e.message : String(e), urls);
+  }
   return result;
 }
 
 function emptyReport(): GateReport {
+  const dpr = window.devicePixelRatio || 1;
   return {
     pass: false,
     reason: null,
@@ -79,8 +118,8 @@ function emptyReport(): GateReport {
     browser: 'unknown',
     untestedBrowser: false,
     mobile: false,
-    displayPx: [Math.round(window.innerWidth * (window.devicePixelRatio || 1)), Math.round(window.innerHeight * (window.devicePixelRatio || 1))],
-    dpr: window.devicePixelRatio || 1,
+    displayPx: [Math.round(window.innerWidth * dpr), Math.round(window.innerHeight * dpr)],
+    dpr,
     refreshHz: null,
     fingerprint: '',
   };

@@ -7,6 +7,8 @@
     <!-- Documents the capability gate's block page reads (src/gate/index.ts): players online, and the credits. -->
     <meta name="fsp-status" content="/status.json" />
     <meta name="fsp-credits" content="/defs/visuals/credits.json" />
+    <!-- The program the gate loads after a pass (src/gate/index.ts). -->
+    <meta name="fsp-main" content="/src/app/main.ts" />
     <title>Meridian - Lunar Flight Simulator</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23cfd6e4'/%3E%3C/svg%3E" />
     <style>
@@ -58,6 +60,35 @@
         width: calc(min(1vh, 0.5625vw) * 92);
         max-width: 92vw;
       }
+      /* Where no script takes the boot screen away (a browser too old to read the gate, scripts switched off,
+         a boot module that never arrives) it says what the game needs, by CSS alone, after 12 s. */
+      #boot-splash > p,
+      #boot-splash noscript p {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 12vh;
+        margin: 0;
+        padding: 0 8vw;
+        text-align: center;
+        font-size: 15px;
+        color: #b9c4d4;
+        opacity: 0;
+        animation: boot-help 0.6s 12s forwards;
+      }
+      #boot-splash noscript p {
+        bottom: 6vh;
+        opacity: 1;
+        animation: none;
+      }
+      #boot-splash > p a {
+        color: #55d4ff;
+      }
+      @keyframes boot-help {
+        to {
+          opacity: 1;
+        }
+      }
       #fatal {
         position: fixed;
         inset: 0;
@@ -93,6 +124,8 @@
         <div>MERIDIAN</div>
         <div>Loading the program</div>
       </div>
+      <p>Still loading. If nothing happens, <a href="">reload the page</a>. The game needs an up-to-date desktop Chrome or Edge with a dedicated graphics card.</p>
+      <noscript><p>The game needs JavaScript and WebGPU: open this page in an up-to-date desktop Chrome or Edge with scripts allowed.</p></noscript>
     </div>
     <div id="fatal" role="alert">
       <div>
@@ -100,12 +133,10 @@
         <p id="fatal-message"></p>
       </div>
     </div>
-    <!-- The capability gate (ARCHITECTURE 24) runs first: the main bundle is loaded only when it passes, and a
-         blocked visitor gets the block page without ever requesting it (in a build the main bundle is a chunk
-         only this dynamic import names). tools/server/gatePlugin.ts inlines the gate into this page. -->
-    <script type="module" data-fsp-gate>
-      import { startGate } from '/src/gate/index.ts';
-      void startGate(() => import('/src/app/main.ts'));
-    </script>
+    <!-- The capability gate (ARCHITECTURE 24) runs first: src/gate/boot.ts starts the checks, and the program
+         named by the meta element fsp-main is requested only when they pass (a blocked visitor never asks for
+         it). In a build tools/server/gatePlugin.ts compiles the gate INTO this page in place of the script
+         element below and writes the main chunk into fsp-main. -->
+    <script type="module" src="/src/gate/boot.ts" data-fsp-gate></script>
   </body>
 </html>

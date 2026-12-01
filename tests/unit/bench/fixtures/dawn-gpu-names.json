@@ -1,0 +1,85 @@
+{
+  "$comment": "Vendor and architecture names as Chrome reports them in GPUAdapter.info: every vendor and architecture of src/dawn/gpu_info.json of the Dawn repository, spelled by Name.js_enum_case of generator/dawn_gpu_info_generator.py (lower case, a hyphen between the words of a name except after a digit). Names only; written by a script from the file at the revision below, never by hand.",
+  "source": "https://raw.githubusercontent.com/google/dawn/cf74b1adf2d96d8ce833aad3313f1c5356397c26/src/dawn/gpu_info.json",
+  "revision": "cf74b1adf2d96d8ce833aad3313f1c5356397c26",
+  "revisionDate": "2026-05-05",
+  "vendors": {
+    "amd": [
+      "terascale-2",
+      "gcn-1",
+      "gcn-2",
+      "gcn-3",
+      "gcn-4",
+      "gcn-5",
+      "rdna-1",
+      "rdna-2",
+      "rdna-3",
+      "rdna-4",
+      "cdna-1"
+    ],
+    "apple": [],
+    "arm": [
+      "midgard",
+      "bifrost",
+      "valhall",
+      "gen-5"
+    ],
+    "broadcom": [
+      "videocore"
+    ],
+    "google": [
+      "swiftshader"
+    ],
+    "img-tec": [
+      "rogue",
+      "furian",
+      "b-series",
+      "d-series"
+    ],
+    "intel": [
+      "gen-7",
+      "gen-8",
+      "gen-9",
+      "gen-11",
+      "gen-12lp",
+      "gen-12hp",
+      "xe-lpg",
+      "xe-2lpg",
+      "xe-2hpg",
+      "xe-3lpg",
+      "xe-3lpg-xs"
+    ],
+    "mesa": [
+      "software"
+    ],
+    "microsoft": [
+      "warp"
+    ],
+    "nvidia": [
+      "fermi",
+      "kepler",
+      "maxwell",
+      "pascal",
+      "turing",
+      "ampere",
+      "lovelace",
+      "blackwell",
+      "volta"
+    ],
+    "qualcomm": [
+      "adreno-4xx",
+      "adreno-5xx",
+      "adreno-6xx",
+      "adreno-7xx",
+      "adreno-8xx"
+    ],
+    "samsung": [
+      "rdna-2",
+      "rdna-3"
+    ],
+    "huawei": [
+      "maleoon"
+    ],
+    "verisilicon": []
+  }
+}
