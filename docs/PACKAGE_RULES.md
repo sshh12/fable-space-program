@@ -189,8 +189,13 @@ VIDEO_SCHEDULER_INTERNAL_ERROR, in the GPU driver): at 15:35 with four WebGPU Ch
      changes when every feature reports idle, which is a finding, not a tolerance to raise. A checkpoint
      marked `exact` in the manifest (most are) passes only when NO pixel differs from its reference; the
      few that are not exact say why and name the request that would make them so. They were
-     recorded before sub-wave 3.2 on the tree as it stood: a change that is MEANT to move pixels says which
-     checkpoints it moves and asks the lead to re-record them. To find WHAT moves in a page that is not
+     re-recorded on 2026-11-24 under LOOK 2, the render core's default since commit 1d91c88 (lead decision
+     in docs/requests/ocean-10.md), with the pad list of fleet-data, the warp levels of step 4.1c and the
+     three-period encounter search in the pictures that show them (each note says so). From then on the
+     gate is yours to use: at full quality and with no menu open NOT ONE PIXEL of an exact checkpoint may
+     move. A change that is MEANT to move pixels says which checkpoints it moves and asks the lead to
+     re-record them. (The budget baseline, `tests/browser/budget.baseline.json`, was NOT re-recorded: it
+     predates the flip, and look 2 adds 0.007 ms to the tonemap and exposure line.) To find WHAT moves in a page that is not
      frame-exact: `BASELINE_EXACT_PROBE=<checkpoint>` with `tests/browser/shell/baseline-exact-probe.spec.ts`
      (several captures, where each pair differs, a picture with the pixels marked). A feature with a clock,
      a history or a phase of its own restarts it in `resetTemporal()` (RENDER_API section 13).

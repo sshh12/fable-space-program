@@ -1613,3 +1613,57 @@ over a FINAL debris table when it closes, and the audit and the one re-record ar
 ask in that audit: why the Lyra-A engine no longer exists as a piece (the tier, or a lost break-up). The
 EXACT comparison of mission records excludes `LUNAR_ORBIT.data.radarAltitude` until request island-core-3
 (the band-limited terrain height depends on the resident tiles) is answered.
+
+## 29. The reference images under look 2 (recorded 2026-11-24 16:05-16:41; verified and committed 2026-11-30)
+
+**Recorded.** All 33, in one gate run of 37.8 minutes on the frozen page server (the pages were served the
+tree as it stood at the run's start, HEAD aab1622; 30 files were saved and 7 commits made under the run,
+island-core's 5c9b853 among them, and the pages saw none). The custody spec read look 2 from the renderer
+of both pages in the same run. Three loads each; every load met the two-identical-captures rule (the
+discarded lead-in capture differed from the capture used in up to 167 pixels in the stepped scenes, as
+under look 1). 30 are `exact`; the three that are not keep their reasons and owners (`lunar-touchdown`
+lead-8, `shoreline` lead-9, `sweep-lunar-orbit` core-7; none changed its kind). Every note names the
+decision and commit 1d91c88 and says which tree was served; nine notes name a second cause (the pad list
+of fleet-data: `pad-noon`, `pad-sunset`, `ascent-10km`, `sweep-app-pad`; the warp levels of step 4.1c:
+`sweep-hud-leo`, `sweep-separation-debris`, `sweep-rails-warp`, `sweep-app-cockpit`, `sweep-app-pad`,
+`sweep-map-translunar`; the three-period encounter search: `sweep-map-translunar`). The `commit` field of a
+record is the HEAD when the picture was written, which moved during the run (8d552bb to d904064).
+**Verified on 2026-11-30** (the session had been cut off after the run): every PNG on disk is the one its
+manifest entry names (sha256), all from the one run; `tools/dev/baseline-logic.test.ts` 14 of 14; THE
+SELF-CHECK UNDER LOOK 2 on the tree as it is (HEAD d904064 with twelve uncommitted files of shell-menu's
+served): 33 of 33, the 30 exact ones at 0 pixels on the first load, the three others at 0 as well. So
+island-core's Armed-tier commits moved no checkpoint of the real simulation.
+**The PNGs for the baselines branch: all 33 files of data/baselines are new.** The look-1 set is in
+`C:\Users\Shriv\AppData\Local\Temp\claude\27587f90db9339a2\ba338de1-7e7d-4ce7-bfa7-dd716f0b858a\scratchpad\baselines-look1\` with its manifest, and on `baselines/2026-11-17`.
+**The budget baseline is not re-recorded**: it predates the flip (look 2 adds 0.007 ms to the tonemap and
+exposure line); PACKAGE_RULES 15a says so.
+
+**What is NOT simply the same picture through the new curve, per package** (every picture was looked at
+beside its look-1 predecessor; numbers are of the 1280 x 720 picture: mean display level, share of pure
+white, share with a clipped channel):
+- **Core (the meter's sky hold) with the ocean**: `ocean-climb-2m` and `ocean-climb-200m`, the sea under
+  an overcast sky, are much darker: mean level 137 to 57 and 115 to 64. The sky keeps its detail (it was
+  white); the sea is near black. A camera would not give a sea that dark at midday overcast.
+  (`splashdown` and `parachute-descent`, also overcast, did not move: 71 to 72, 83 to 84.)
+- **Core (the meter's sky hold) with the atmosphere**: `pad-sunset`: mean 119 to 62. The sky is held and
+  the ground and the stack are near black; 2.3 % of the frame has a clipped channel in the glow beside
+  the sun.
+- **Atmosphere (cloud tops)**: `ocean-climb-400km`: 22.6 % of the frame is pure white (0 before): the cloud
+  deck from orbit is one white shape, its relief gone. `ocean-climb-20km`: the cloud bank in the
+  foreground is near white with little relief left (clipped channel 0.94 %). In `leo-day`,
+  `leo-nadir-day` and the HUD views the cloud tops are whiter and keep their relief.
+- **Cockpit**: `sweep-cockpit-leo`: the attitude display of the left screen is washed out to white and
+  yellow (the sky half of the ball is gone) and two annunciator lamps are white where they had a colour;
+  4.6 % of the frame is pure white (0.1 % before). `sweep-app-cockpit`: the sky in the cabin's window
+  clips (4.3 % of the frame with a clipped channel, 0.06 % before). `lunar-surface-cockpit` is fine.
+- **vfx**: `reentry-peak-heating`: the bow of the sheath has a white core where it had a pink and orange
+  gradient (pure white 0.05 to 0.22 %). The plumes of the ascent views and the canopies are the same
+  picture.
+- **Sky / planet**: on the night side the city lights have slightly larger white cores (`leo-night` pure
+  white 0.06 to 0.32 %, `leo-terminator` clipped 0.71 %). Minor.
+- **Vehicle, terrain, the Moon, the map, the HUD**: the same pictures through the new curve (white
+  hardware and the lit Moon brighter, with their detail).
+Tools: `C:\Users\Shriv\AppData\Local\Temp\claude\27587f90db9339a2\ba338de1-7e7d-4ce7-bfa7-dd716f0b858a\scratchpad\look-compare.cjs` (numbers and half-size sheets, look 1 left and look 2 right),
+`stack-sheets.cjs` (three to a page), `diff-where.cjs`, `p0-verify.cjs` (the recording against its files).
+TOUCH-UPS: a checkpoint that a package legitimately moves is re-recorded alone with
+`BASELINE_RECORD="<note>" BASELINE_ONLY=<name> BASELINE_EXPECT_LOOK=2 ... baseline-look.spec.ts baselines.record.spec.ts`.

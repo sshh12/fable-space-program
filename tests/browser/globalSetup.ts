@@ -70,6 +70,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   const freezeFrom = Date.now();
   const frozen = await freezeModules(server);
   console.log(`[harness] page server frozen at the start of the run: ${frozen.modules} modules from ${frozen.pages} pages in ${Date.now() - freezeFrom} ms${frozen.failed.length > 0 ? `; NOT transformed (${frozen.failed.length}): ${frozen.failed.slice(0, 8).join(', ')}` : ''}; HEAD ${headAtStart.slice(0, 7)}`);
+  // What is uncommitted in what pages load is frozen and served like everything else: say so, since a
+  // record of this run names a commit.
+  const uncommitted = git(['status', '--short', '--', 'src', 'labs', 'data/defs', 'index.html']).split('\n').filter((l) => l !== '');
+  if (uncommitted.length > 0) console.log(`[harness]   served WITH ${uncommitted.length} uncommitted file(s) in what pages load: ${uncommitted.slice(0, 30).map((l) => l.replace(/^\s*\S+\s+/, '')).join(', ')}${uncommitted.length > 30 ? ', ...' : ''}`);
   process.env.E2E_BASE_URL = `http://127.0.0.1:${port}`;
   // For the spec that proves the freeze (tests/browser/shell/harness-freeze.spec.ts): this server is the frozen one.
   process.env.FSP_HARNESS_FROZEN = '1';

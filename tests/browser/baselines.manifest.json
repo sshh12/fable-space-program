@@ -19,7 +19,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-noon.png",
-   "sha256": "c08c88f300713c388ceadd9ed76a0de8143eea069872fa2a6fae502b414782ad",
+   "sha256": "696203fe8b3eff31967e841a47a89c3f5ebfe58800b30e497efb76813e8cc0f4",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -31,10 +31,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T00:59:59.586Z",
-    "commit": "23721cb",
+    "at": "2026-11-25T00:05:04.872Z",
+    "commit": "8d552bb",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -66,13 +65,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the pad list of fleet-data (c441308): the flattened ground and the ground plans of Ka Lae's eight new pads. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "pad-sunset": {
    "what": "The same view at sunset (the sun 3 degrees up in the west)",
@@ -83,7 +83,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-sunset.png",
-   "sha256": "d4719a6473c6398e994cf738bb2a4f3b2c1eaf7c3e9d8e67d526ba71aec2fb74",
+   "sha256": "ded8b9bf0fdea08a6dcc6240ea885b77af041fb2686573d4541a7d6529bda7dc",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -95,10 +95,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:01:22.323Z",
-    "commit": "23721cb",
+    "at": "2026-11-25T00:06:31.453Z",
+    "commit": "6f6e376",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -130,13 +129,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the pad list of fleet-data (c441308): the flattened ground and the ground plans of Ka Lae's eight new pads. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "ascent-cloud-deck": {
    "what": "The ascent through a cloud deck, seen from the pad",
@@ -194,7 +194,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-cloud-deck.png",
-   "sha256": "af5dde1748c69e6941cf59cd9abffaf0874a71d133175626a89072c3929b4c72",
+   "sha256": "d2f430c0b12670e4441076b52f307579e6ce09aad12581aab1ab653f1bd1644d",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -206,10 +206,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T02:39:00.904Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:08:09.846Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -241,13 +240,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12); framed without the sea after the first framing differed from load to load",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
-     76,
-     71,
-     57
+     49,
+     62,
+     53
     ]
-   }
+   },
+   "exact": true
   },
   "ascent-10km": {
    "what": "The stack and its plume at 10 km",
@@ -294,7 +294,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-10km.png",
-   "sha256": "eac77e2eac8d9abb80fbfb55f17a3271f6409ff7d2e782f2046aa440e977ed9e",
+   "sha256": "728a1add0e051a143b0c2a547e8bb168f885f64b1276fe48187fd5d199c7c35d",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -306,10 +306,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T02:02:56.358Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:09:26.933Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -341,13 +340,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12); framing corrected after the first recording run",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the pad list of fleet-data (c441308): the flattened ground and the ground plans of Ka Lae's eight new pads. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
-     51,
-     51,
-     158
+     156,
+     162,
+     167
     ]
-   }
+   },
+   "exact": true
   },
   "ascent-40km": {
    "what": "The stack and its plume at 40 km",
@@ -394,7 +394,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-40km.png",
-   "sha256": "936db59c9dcee1d1704a32e26ed157913ec1dbc858816b4c53905b8e578be0b5",
+   "sha256": "40d55189337ae2410f7fea8118e210aff56c96be7e535103cc8870fd244abdb1",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -406,10 +406,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T02:04:14.291Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:10:29.345Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -441,13 +440,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12); framing corrected after the first recording run",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
-     62,
-     62,
-     61
+     60,
+     60,
+     70
     ]
-   }
+   },
+   "exact": true
   },
   "leo-day": {
    "what": "Low Earth orbit over the day side, the limb in frame",
@@ -458,7 +458,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-day.png",
-   "sha256": "e5bfd461ef0ff30d43d134c4e681d50e6f7fdd751896abedf9da3eefe991a7be",
+   "sha256": "19d342eaf4019aed71d74d469b6b27428d44f6faa4706d543c351ac39e794a50",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -470,10 +470,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:05:34.905Z",
-    "commit": "f1f58b4",
+    "at": "2026-11-25T00:11:29.457Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -505,13 +504,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "leo-terminator": {
    "what": "Low Earth orbit across the terminator",
@@ -537,7 +537,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-terminator.png",
-   "sha256": "997ab6ce7924d50cf3eebeaa62c0dfc3cbf7c924b61c2b20c6d76fc1b0dd8548",
+   "sha256": "340ec677a5feb12562c5da04f91b4229a557afc5c4f89872821ea7fe5c00dc59",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -550,8 +550,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-17T06:55:42.956Z",
-    "commit": "9b5ee22",
+    "at": "2026-11-25T00:12:29.886Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -583,7 +583,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-16: RE-RECORDED on the tree as it stands (9b5ee22): the capsule's three cabin windows differ from the recording of 2026-11-12 in 48 pixels by up to 28 levels, moved by the cockpit's work on request lead-5 (327a9a4, 19ab596); nothing else in the picture moved",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -615,9 +615,8 @@
    ],
    "frames": 64,
    "status": "recorded",
-   "exact": true,
    "file": "leo-night.png",
-   "sha256": "e09f1ab6c69c83db3f62ce8d01dccdbde71b06381cc20b112be3bd6980efea69",
+   "sha256": "f3ff9d419ad37566b63ea10ac46fbc7b53c88f04d2648d06164cdcfbfa1aa508",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -630,8 +629,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-17T06:35:28.186Z",
-    "commit": "9b5ee22",
+    "at": "2026-11-25T00:13:29.605Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -663,13 +662,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-16: recorded on the tree as it stands (9b5ee22) after the determinism fixes of requests lead-5 (cockpit 327a9a4, 19ab596), lead-6 (app shell 8c0f2cb) and lead-7 (ocean 39dacd5), as the regression gate of the presentation sweep",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "leo-nadir-day": {
    "what": "Low Earth orbit looking straight down at a continent by day",
@@ -680,7 +680,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-nadir-day.png",
-   "sha256": "d813b80e6f714f221727045ae382080cff3ff451a02a55c899db5aae37564ec3",
+   "sha256": "8b4bcb6edfaf1a65c5b0af0a781f4ed64792c573d3aac972c08fecf352b87d34",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -692,10 +692,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:08:17.317Z",
-    "commit": "f1f58b4",
+    "at": "2026-11-25T00:14:30.621Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -727,13 +726,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "leo-nadir-night": {
    "what": "Low Earth orbit looking straight down at a continent by night",
@@ -744,7 +744,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-nadir-night.png",
-   "sha256": "a03d94c71d77a4e462cb06c618a0c25e1c7038b612243c6e33069dc1add33662",
+   "sha256": "5770c5fe9dc6857c0350be52e31d42b7fef774a19f582ef0ee5580dd46ddc91e",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -756,10 +756,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:09:29.984Z",
-    "commit": "f1f58b4",
+    "at": "2026-11-25T00:15:37.869Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -791,13 +790,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "translunar-earth": {
    "what": "Translunar coast, the Earth in frame",
@@ -821,7 +821,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "translunar-earth.png",
-   "sha256": "73525eb293f8646915c77322d594270d20adc919ff640586cf5bae73aadc5236",
+   "sha256": "f48d82e665d34a10b07aaa9df22c94f75f22ad246362cb8ef8160d01f4bdbd84",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -833,10 +833,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T02:06:34.649Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:16:35.948Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -868,13 +867,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12); framing corrected after the first recording run",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "translunar-moon": {
    "what": "Translunar coast, the Moon in frame",
@@ -898,7 +898,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "translunar-moon.png",
-   "sha256": "71ef9b2c2970d0e7ea8a35b445e2fbe126e67549d4f9300e6e0f6e270779053f",
+   "sha256": "461d16162c4f09b8b0708add3a36b1b9841ba83670ebed865a86a7bb80485ec4",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -910,10 +910,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:11:41.289Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:17:31.524Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -945,13 +944,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "lunar-terminator-20000km": {
    "what": "The lunar terminator from 20,000 km",
@@ -975,7 +975,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-terminator-20000km.png",
-   "sha256": "96d6d44d014092b079a5eaa9817a35b98c5ae47be944aa3773009a98fc3d17ad",
+   "sha256": "329456981eed0b231614f59cddbd4b0b18d3f76c8d89b3cf6805a9d94e0b7501",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -987,10 +987,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:12:50.443Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:18:28.187Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1022,13 +1021,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "lunar-terminator-5000km": {
    "what": "The lunar terminator from 5,000 km",
@@ -1052,7 +1052,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-terminator-5000km.png",
-   "sha256": "a244f746531700e605070f9c609decb45aee540eb4cdf2f7e9c65c03d9f1efed",
+   "sha256": "6922455dff634d8d68809d2f4e8849a6655f1a5c5b5a4a24dea43be48ec978fa",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1064,10 +1064,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:14:00.533Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:19:27.767Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1099,13 +1098,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "lunar-orbit-low-sun": {
    "what": "Low lunar orbit at low sun",
@@ -1131,7 +1131,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-orbit-low-sun.png",
-   "sha256": "20334dcf6b147997fe7b15b71e6b98b20d51cfdef5933b7e1f2bc8854ea996a9",
+   "sha256": "15f91955553f5844813acc4fb5f15f5f118d3f3aa4d99c33824318ee08c1c713",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1143,10 +1143,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T02:07:45.186Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:20:26.922Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1178,13 +1177,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12); framing corrected after the first recording run",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "lunar-touchdown": {
    "what": "The lander 12 m above the landing target on its descent engine, the sun 15 degrees up",
@@ -1231,7 +1231,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-touchdown.png",
-   "sha256": "ad1723b24ed9b3698a3271b28d0a66361dfce6cf19c055330360123fda23493a",
+   "sha256": "cc27da7c2448169b7add4101db9d3149f23902709c16fcce88d6914bb8f1bf4a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1239,17 +1239,13 @@
     "p999": 3
    },
    "selfDifference": {
-    "meanAbs": 0.0011867042824074074,
+    "meanAbs": 0.0014156539351851852,
     "p999": 1
    },
    "loads": 3,
-   "notExact": {
-    "reason": "the dust particles thrown out under the burning descent engine fall differently from load to load (about 0.2 % of the pixels, up to 8 levels)",
-    "request": "lead-8"
-   },
    "recorded": {
-    "at": "2026-11-13T02:09:11.063Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:21:43.103Z",
+    "commit": "ddf7041",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1281,12 +1277,16 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12); framing corrected after the first recording run",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
+   },
+   "notExact": {
+    "reason": "the dust particles thrown out under the burning descent engine fall differently from load to load (about 0.2 % of the pixels, up to 8 levels)",
+    "request": "lead-8"
    }
   },
   "lunar-surface-cockpit": {
@@ -1329,9 +1329,8 @@
    ],
    "frames": 64,
    "status": "recorded",
-   "exact": true,
    "file": "lunar-surface-cockpit.png",
-   "sha256": "0c040ee6b3b0e522ff6d45aacf4763877f5b3beb13e9b72bcb4b0a23aaea5f6c",
+   "sha256": "b7e7382724a62f7d9921c6263ae6c959b76351907f8db1c01558fc327b6c0a73",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1344,8 +1343,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-17T06:36:32.360Z",
-    "commit": "9b5ee22",
+    "at": "2026-11-25T00:22:49.333Z",
+    "commit": "5c9b853",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1377,13 +1376,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-16: recorded on the tree as it stands (9b5ee22) after the determinism fixes of requests lead-5 (cockpit 327a9a4, 19ab596), lead-6 (app shell 8c0f2cb) and lead-7 (ocean 39dacd5), as the regression gate of the presentation sweep",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "reentry-peak-heating": {
    "what": "The capsule in the plasma sheath at peak heating",
@@ -1393,9 +1393,8 @@
    "exposure": "auto (the core's meter, restarted with the capture's frames)",
    "frames": 64,
    "status": "recorded",
-   "exact": true,
    "file": "reentry-peak-heating.png",
-   "sha256": "61472497b1796ecf4713fd82918ab1615d5d55789f4be2247b2718e639af71a4",
+   "sha256": "2e5df0838a0f9a1c2132a3f67a73c1352cac647a8ad11c33e5bd6bee651bb7ea",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1408,8 +1407,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-17T06:37:31.439Z",
-    "commit": "9b5ee22",
+    "at": "2026-11-25T00:23:51.918Z",
+    "commit": "5c9b853",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1441,13 +1440,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-16: recorded on the tree as it stands (9b5ee22) after the determinism fixes of requests lead-5 (cockpit 327a9a4, 19ab596), lead-6 (app shell 8c0f2cb) and lead-7 (ocean 39dacd5), as the regression gate of the presentation sweep",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "parachute-descent": {
    "what": "The capsule under its main canopies at 900 m, below the cloud base",
@@ -1458,7 +1458,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "parachute-descent.png",
-   "sha256": "5fe24620304123a7ef04c55257f73e597d83c355b509b4ddddac383aa32ef84c",
+   "sha256": "0153c68a2220d90b372dc5d8378e9b9d883e9fc2b89fd66a34f6c4ed285df361",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1470,10 +1470,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T02:12:02.592Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:25:06.516Z",
+    "commit": "40eab22",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1505,13 +1504,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12); framing corrected after the first recording run",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "splashdown": {
    "what": "The capsule at the water under its canopies",
@@ -1522,7 +1522,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "splashdown.png",
-   "sha256": "694961bc5610c50c2bbf0eda39996f944ae56397e09cbbd3bf6fbb7b0c096e7a",
+   "sha256": "08132a94f35fe03a0b4ac84de09019d64faae6c1144f4a6a034c1f286116c097",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1534,10 +1534,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:20:34.377Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:26:20.622Z",
+    "commit": "40eab22",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1569,13 +1568,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "shoreline": {
    "what": "A shoreline: land, surf and near ocean in one frame",
@@ -1586,25 +1586,21 @@
    "frames": 64,
    "status": "recorded",
    "file": "shoreline.png",
-   "sha256": "e3b1d4bf4cc3536edd42d936893e92a3e90a23c7634269f4855bf7b803016da3",
+   "sha256": "60e9b3ba9236679eaf324628d0d86650766ff5231286149fa24f1929035967a6",
    "width": 1280,
    "height": 720,
    "tolerance": {
     "meanAbs": 0.02,
-    "p999": 3
-   },
-   "selfDifference": {
-    "meanAbs": 0.0009718605324074074,
     "p999": 1
    },
-   "loads": 3,
-   "notExact": {
-    "reason": "the same far sea as pad-noon: some loads end in another state, up to 0.2 % of the pixels just under the horizon by up to 3 levels; not a history (the ocean restarts its own and it stays)",
-    "request": "lead-9"
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
    },
+   "loads": 3,
    "recorded": {
-    "at": "2026-11-13T01:22:15.809Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:27:43.635Z",
+    "commit": "40eab22",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1636,12 +1632,16 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
+   },
+   "notExact": {
+    "reason": "the same far sea as pad-noon: some loads end in another state, up to 0.2 % of the pixels just under the horizon by up to 3 levels; not a history (the ocean restarts its own and it stays)",
+    "request": "lead-9"
    }
   },
   "ocean-climb-2m": {
@@ -1653,7 +1653,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-2m.png",
-   "sha256": "9284aeee9f78ffc6c95226477439dda6406d270e488b40fc32040072bf5784e0",
+   "sha256": "36bed68ef5d87f661e4edf915027113d857ccebd4a04aca3508fad67ec457472",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1665,10 +1665,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T02:13:38.782Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:28:58.601Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1700,13 +1699,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12); framing corrected after the first recording run",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "ocean-climb-200m": {
    "what": "Open ocean from 200 m",
@@ -1717,7 +1717,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-200m.png",
-   "sha256": "dc318c0e03cc43bf657d4b4e262eb1d530f0e832e8b8089d72058a935bfb1bc5",
+   "sha256": "2f801857f3a6297142c41a9566c55e7f16c8527944703a76e817f9201a66cef1",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1729,10 +1729,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T02:15:16.678Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:30:12.624Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1764,13 +1763,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12); framing corrected after the first recording run",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "ocean-climb-20km": {
    "what": "Open ocean from 20 km",
@@ -1781,7 +1781,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-20km.png",
-   "sha256": "46b0d1ea8bf646571156610c163cadad3296a653e064a5cbb15869aeaa991ff0",
+   "sha256": "13929739ad76206136abe54c69c977cebac57943e13ef00350356d6a60232cc0",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1793,10 +1793,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:26:42.493Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:31:12.553Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1828,13 +1827,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "ocean-climb-400km": {
    "what": "Open ocean from 400 km",
@@ -1845,7 +1845,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-400km.png",
-   "sha256": "d84b83c37fbe6068eb2740a4394df36e8374235970c161a6f8d8b02e0efd4e47",
+   "sha256": "7b9034bb691fedf5170a692df0500071ed7a35c97d8a8429d6d2f1ef5d2dbe52",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1857,10 +1857,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:27:54.938Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:32:11.679Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1892,13 +1891,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "sweep-hud-leo": {
    "what": "SWEEP: the flight HUD in the parking orbit: resources, staging, read-outs and the navball over the chase view",
@@ -1909,7 +1909,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-hud-leo.png",
-   "sha256": "016edebcadbc332f66b9d4aa12afbff2b297f1e2114d141ccee3d8ab6311f5b0",
+   "sha256": "7a2dd218504ee404c728e4c242fb0d201d5a3c65c84ef7178e4e25c04e3416a1",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1921,10 +1921,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:29:06.720Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:33:11.304Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1956,13 +1955,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "sweep-map-translunar": {
    "what": "SWEEP: the map view on the translunar coast: conic patches across the change of sphere of influence, their markers, the bodies, the HUD beside it",
@@ -1987,7 +1987,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-map-translunar.png",
-   "sha256": "2289768fdb9ec056e0ef1a8bb62a2a6bc3fa9a4631321cf8b01dcc67e6eb6364",
+   "sha256": "5322164abe679db0264e272f4e27e003567dc225d9e78b3867f78d414e6036a9",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1999,10 +1999,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:30:17.025Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:34:10.097Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2034,13 +2033,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. This checkpoint also shows the three-period encounter search (9346808, request solar-system-sim-1 item 1): the map draws the encounter of a later revolution. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "sweep-cockpit-leo": {
    "what": "SWEEP: the cockpit in the parking orbit: the cabin from the vehicle's cockpit seat with its three displays painted from the snapshot",
@@ -2062,9 +2062,8 @@
    ],
    "frames": 64,
    "status": "recorded",
-   "exact": true,
    "file": "sweep-cockpit-leo.png",
-   "sha256": "0d9793625ef6c9591df281efc9a3dc979ca311c73301a1711b3370988d02e065",
+   "sha256": "929c8f945bdc2ebea2579f7effdfe43334710c905c4d017cce6d788f57aa0c9e",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2077,8 +2076,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-17T06:38:32.643Z",
-    "commit": "9b5ee22",
+    "at": "2026-11-25T00:35:11.922Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2110,13 +2109,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-16: recorded on the tree as it stands (9b5ee22) after the determinism fixes of requests lead-5 (cockpit 327a9a4, 19ab596), lead-6 (app shell 8c0f2cb) and lead-7 (ocean 39dacd5), as the regression gate of the presentation sweep",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "sweep-separation-debris": {
    "what": "SWEEP: a separation with debris: the third stage three seconds after it left the lander stack, both in frame, with the HUD's staging after the event",
@@ -2166,7 +2166,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-separation-debris.png",
-   "sha256": "69e278d83291a570a94f8c3ff73ca94702202b9ed9a126fc2bc07dcc58ef3c32",
+   "sha256": "a6b2a28684e8f585d63d3d0d2a07efa0a0509faafec3ac391613e27e7e7ba2c0",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2178,10 +2178,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:31:57.393Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:36:10.547Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2213,13 +2212,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
-     4,
-     5,
+     3,
+     1,
      3
     ]
-   }
+   },
+   "exact": true
   },
   "sweep-lunar-orbit": {
    "what": "SWEEP: lunar orbit with the render frame's origin at the Moon: the lander stack, the Moon below, the HUD's orbit read-outs about the Moon",
@@ -2230,7 +2230,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-lunar-orbit.png",
-   "sha256": "a16d547cb2bf70c0a36997b438d9ec594375e9f210317dc358d47e1b87428d94",
+   "sha256": "01600e9c140067b3f2065abb17b122c7f2a71f7840473299e242cffa37bb13cd",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2238,17 +2238,13 @@
     "p999": 1
    },
    "selfDifference": {
-    "meanAbs": 0.0000018084490740740741,
+    "meanAbs": 0,
     "p999": 0
    },
    "loads": 3,
-   "notExact": {
-    "reason": "two pixels on the vessel's hull differ by one level in two loads of four (the vessel's light from the sky's environment probe, as request core-7 describes)",
-    "request": "core-7"
-   },
    "recorded": {
-    "at": "2026-11-13T01:33:08.190Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:37:08.016Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2280,12 +2276,16 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
+   },
+   "notExact": {
+    "reason": "two pixels on the vessel's hull differ by one level in two loads of four (the vessel's light from the sky's environment probe, as request core-7 describes)",
+    "request": "core-7"
    }
   },
   "sweep-rails-warp": {
@@ -2352,7 +2352,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-rails-warp.png",
-   "sha256": "80f9ce0032fbdc8ab7d38f9000cfb90bdef6af5553ef7163f38ca23c5b481220",
+   "sha256": "8bfc91b4995d743f646e17ed82eb475f0d46d4de39992ca4f6801e2a989da3d7",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2364,10 +2364,9 @@
     "p999": 0
    },
    "loads": 3,
-   "exact": true,
    "recorded": {
-    "at": "2026-11-13T01:34:19.177Z",
-    "commit": "9a873e0",
+    "at": "2026-11-25T00:38:01.975Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2399,13 +2398,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-12: recorded on the tree as it stands, as the regression gate of the presentation sweep (lead decision of 2026-11-12)",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "sweep-app-pad": {
    "what": "SWEEP: the game itself on the pad: the stack with the site's structures in the chase view, the HUD as the app shell mounts it",
@@ -2420,9 +2420,8 @@
    ],
    "frames": 64,
    "status": "recorded",
-   "exact": true,
    "file": "sweep-app-pad.png",
-   "sha256": "a6d41427d883a3051873e981abab22324008e9f63888065a6e09dda11087ab14",
+   "sha256": "b6e06e0d54f325f18937ae7760f4516816de13fe23814c3c783f0c2eca1904b3",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2435,8 +2434,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-17T06:40:07.362Z",
-    "commit": "9b5ee22",
+    "at": "2026-11-25T00:39:36.855Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2468,13 +2467,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-16: recorded on the tree as it stands (9b5ee22) after the determinism fixes of requests lead-5 (cockpit 327a9a4, 19ab596), lead-6 (app shell 8c0f2cb) and lead-7 (ocean 39dacd5), as the regression gate of the presentation sweep",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the pad list of fleet-data (c441308): the flattened ground and the ground plans of Ka Lae's eight new pads. This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   },
   "sweep-app-cockpit": {
    "what": "SWEEP: the game itself on the pad, in the cockpit view: the app's cockpit rig and the displays as the app shell paints them",
@@ -2489,9 +2489,8 @@
    ],
    "frames": 64,
    "status": "recorded",
-   "exact": true,
    "file": "sweep-app-cockpit.png",
-   "sha256": "66d4c77cdec312c0ab7aeb27924fbe880e0aa20a665eefe099f19ad7e9b47871",
+   "sha256": "20b230965eda743e2267d485d8d8b15624736a4e469199f6621b91c231233b8a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2504,8 +2503,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-17T06:41:44.388Z",
-    "commit": "9b5ee22",
+    "at": "2026-11-25T00:41:15.087Z",
+    "commit": "d904064",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2537,13 +2536,14 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead (lead-baseline-v2), 2026-11-16: recorded on the tree as it stands (9b5ee22) after the determinism fixes of requests lead-5 (cockpit 327a9a4, 19ab596), lead-6 (app shell 8c0f2cb) and lead-7 (ocean 39dacd5), as the regression gate of the presentation sweep",
+    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
-   }
+   },
+   "exact": true
   }
  }
 }
