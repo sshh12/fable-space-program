@@ -1506,12 +1506,12 @@ describe('the fake session: scenes of the shared universe', () => {
     expect(settled).toBe(false);
     expect(await session.universe.spawn(first.request)).toEqual({ ok: false, reason: 'A launch request of this session is already waiting for a pad', alternative: null });
     expect(store.get()!.position).toBe(2);
-    // Leaving the queue (session.ts, LaunchQueueEntry, "left"): the store is null and the waiting spawn resolves
-    // refused, with a reason that says the player left and no alternative.
+    // Withdrawing the pending request (session.ts, LaunchQueueEntry, "withdrawn"): the store is null and the
+    // pending spawn resolves refused, with a reason that says the player withdrew it and no alternative.
     expect(await session.universe.cancelSpawn()).toEqual({ ok: true });
     expect(store.get()).toBeNull();
     expect(session.pendingSpawn).toBeNull();
-    expect(await waiting).toEqual({ ok: false, reason: 'Left the launch queue', alternative: null });
+    expect(await waiting).toEqual({ ok: false, reason: 'The launch request was withdrawn by the player', alternative: null });
     expect(session.stores.presence.get().summary.queued).toBe(0);
     // Nothing waits now: cancelSpawn reports it with a reason, as in a LocalSession.
     const none = await session.universe.cancelSpawn();
@@ -1525,7 +1525,7 @@ describe('the fake session: scenes of the shared universe', () => {
     for (let i = 0; i < 61 * 10; i++) session.advance(0.1);
     expect(store.get()!.position).toBe(2);
     expect(await session.universe.cancelSpawn()).toEqual({ ok: true });
-    expect(await again).toEqual({ ok: false, reason: 'Left the launch queue', alternative: null });
+    expect(await again).toEqual({ ok: false, reason: 'The launch request was withdrawn by the player', alternative: null });
     // A request for a pad the site does not have is refused at once and never waits.
     expect(await session.universe.spawn({ ...first.request, pad: 'no-such-pad' })).toEqual({ ok: false, reason: 'No such pad', alternative: null });
     expect(store.get()).toBeNull();

@@ -37,8 +37,9 @@
  *   launchQueue       the pad scene with the session's next launch waiting for a pad, as the contract of the
  *                     visible launch queue has it (session.ts, `LaunchQueueEntry`): the request's `spawn` is
  *                     pending (`pendingSpawn`) while `stores.launchQueue` holds its entry, the place moves up,
- *                     and `universe.cancelSpawn()` leaves the queue: the store is null and the pending spawn
- *                     resolves refused with the reason that the player left. A `spawn` while nothing waits
+ *                     and `universe.cancelSpawn()` withdraws the pending request (in this fake a pending
+ *                     request is always a queued one): the store is null and the pending spawn resolves
+ *                     refused with the reason that the player withdrew it. A `spawn` while nothing waits
  *                     joins the queue again; a second one while one waits is refused.
  *
  * The snapshot is the v2 snapshot as `createSession` gives it (tests/unit/fakes holds the two against each
@@ -590,14 +591,15 @@ export class FakeSession implements LocalSession {
         this.setQueuedCount(1);
         return this.waitInQueue();
       },
-      // Leaving the queue ends the waiting spawn as the contract says: refused, with the reason that the player left.
+      // Withdrawing ends the pending spawn as the contract says (session.ts, "What `cancelSpawn` withdraws"):
+      // refused, with the reason that the player withdrew it; with no pending spawn it reports that nothing waits.
       cancelSpawn: () => {
         const waiting = this.spawnInFlight;
         if (waiting === null) return Promise.resolve({ ok: false, reason: 'No launch request is waiting' });
         this.spawnInFlight = null;
         this.fakeStores.launchQueue.set(null);
         this.setQueuedCount(0);
-        waiting.resolve({ ok: false, reason: 'Left the launch queue', alternative: null });
+        waiting.resolve({ ok: false, reason: 'The launch request was withdrawn by the player', alternative: null });
         return Promise.resolve(ok());
       },
       attach: () => Promise.resolve({ ok: false, reason: 'The fake session has one seat', alternative: null }),

@@ -98,10 +98,20 @@ export type SeatResult =
  *   seated     the promise resolves `{ ok: true, ... }` and the transit begins, as for a spawn that never waited;
  *   refused    the promise resolves `{ ok: false, reason, alternative }` (the pad was withdrawn, the rules changed,
  *              the vehicle no longer fits);
- *   left       the player called `UniverseCommands.cancelSpawn()`: the promise resolves
- *              `{ ok: false, reason, alternative: null }` with a reason that says the player left the queue.
+ *   withdrawn  the player called `UniverseCommands.cancelSpawn()`: the promise resolves
+ *              `{ ok: false, reason, alternative: null }` with a reason that says the player withdrew the
+ *              request.
  * Choosing another offer while waiting (a cohort slot, another site, a friend's clock: the menu keeps
- * offering them beside the queue) is leaving the queue and spawning again.
+ * offering them beside the queue) is withdrawing the request and spawning again.
+ *
+ * What `cancelSpawn` withdraws (request shell-menu-6, lead decision of 2026-11-30). ANY pending spawn of
+ * the session: one that waits in the queue, and one that is out and NOT YET ANSWERED (it has no entry
+ * here: the directory has not decided, or its answer is on the way). Either way the pending promise
+ * resolves as "withdrawn" above, `launchQueue` is null afterwards, and no answer to the withdrawn request
+ * reaches a later one (the wire's `spawnCancel` has this meaning). A cancel that LOSES THE RACE against a
+ * seat does not undo the seat: the spawn resolves `{ ok: true, ... }`, `cancelSpawn` answers `{ ok: false,
+ * reason }` (the session had no pending spawn when it arrived), and the session holds the pad as after
+ * any seat (see `UniverseCommands.spawn` for how long).
  *
  * Whose it is. The place belongs to the SESSION, and a session has at most one spawn in flight. A reconnect
  * inside the grace resumes the session with its place: while `ClientStores.link` is 'reconnecting' the store
@@ -111,8 +121,8 @@ export type SeatResult =
  * first): it is a new session and does not inherit the waiting request; the first tab's promise resolves
  * refused, and the new tab's `launchQueue` is null until it asks for a launch itself.
  *
- * A `LocalSession` (Practice, the labs, the headless mission) has its own pads and never queues: its store
- * is always null and `cancelSpawn` reports that nothing waits.
+ * A `LocalSession` (Practice, the labs, the headless mission) has its own pads, never queues and answers a
+ * spawn at once: its store is always null and `cancelSpawn` reports that nothing waits.
  */
 export interface LaunchQueueEntry {
   /** The request that waits, as `spawn` was given it. */
@@ -150,13 +160,25 @@ export interface UniverseCommands {
   /**
    * Launch a vehicle from a pad at a slot; resolves when the directory has answered. When the pads of the
    * vehicle's class are full the request waits in the visible launch queue (`LaunchQueueEntry`,
-   * `ClientStores.launchQueue`) and the promise stays pending until it is seated, refused or left.
+   * `ClientStores.launchQueue`) and the promise stays pending until it is seated, refused or withdrawn.
+   *
+   * HOW LONG A SEAT IS HELD (request shell-menu-6, lead decision of 2026-11-30). A seated craft that the
+   * session has NOT FLOWN TO is held on its pad for `UniverseRules.pads.reservationHold` (the hold "through
+   * briefing and transit"), counted from the seat. When that ends with the craft unflown, the directory
+   * rolls the craft back to the hangar, frees the pad, and tells the session (a `padReleased` event with
+   * the reason 'rolledBack', which the menu shows as it shows every roll-back). The session gives the pad
+   * up earlier with `detach()`. `UniverseRules.pads.maxStay` starts only when the session has flown to
+   * the craft: a pad held five minutes for a player who is in another screen would cost two launches of
+   * the complex's 600 an hour.
    */
   spawn(request: SpawnRequest): Promise<SeatResult>;
   /**
-   * Leave the launch queue: the waiting `spawn` resolves refused (the player left) and
-   * `ClientStores.launchQueue` becomes null. `{ ok: false }` with a reason when nothing waits (always, in a
-   * `LocalSession`).
+   * Withdraw the session's pending spawn, whether it waits in the launch queue or is not yet answered
+   * (`LaunchQueueEntry`, "What `cancelSpawn` withdraws"): the pending `spawn` resolves `{ ok: false, reason,
+   * alternative: null }` with a reason that says the player withdrew it, and `ClientStores.launchQueue` is
+   * null afterwards. `{ ok: false, reason }` ONLY when the session has no pending spawn: nothing was asked,
+   * or the request was seated or refused before the cancel arrived (a seat that won the race stands; the
+   * pad is given up with `detach()`), and always in a `LocalSession`, which answers a spawn at once.
    */
   cancelSpawn(): Promise<CommandResult>;
   /** Take the seat of one of the account's craft. `clockId` is honoured only as rule U8b allows. */
