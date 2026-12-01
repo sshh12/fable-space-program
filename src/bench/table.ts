@@ -28,6 +28,13 @@ export interface ShotDef {
   measureS: number;
   /** The pilot ignites and releases the clamps at the start of the measurement. */
   ignite: boolean;
+  /**
+   * 'resident': the tiles the shot draws must be in before the calibration starts (the launch site at the
+   * camera). 'coarse': the shot is flown on whatever levels of the globe are resident and its finer tiles
+   * are not a need of the calibration (a view from orbit: the coarse levels are right for a benchmark, and
+   * the terrain is a few hundredths of a millisecond there).
+   */
+  tiles: 'resident' | 'coarse';
 }
 
 export interface QualityTable {
@@ -140,6 +147,8 @@ export function parseQualityTable(json: unknown): QualityTable {
     const camera = o['camera'];
     if (camera !== 'chase' && camera !== 'cockpit') throw new TableError(`shots[${i}].camera`, "must be 'chase' or 'cockpit'");
     if (typeof o['ignite'] !== 'boolean') throw new TableError(`shots[${i}].ignite`, 'must be true or false');
+    const tiles = o['tiles'];
+    if (tiles !== 'resident' && tiles !== 'coarse') throw new TableError(`shots[${i}].tiles`, "must be 'resident' or 'coarse'");
     return {
       id: str(o['id'], `shots[${i}].id`),
       label: str(o['label'], `shots[${i}].label`),
@@ -149,6 +158,7 @@ export function parseQualityTable(json: unknown): QualityTable {
       settleS: num(o['settleS'], `shots[${i}].settleS`, 0, 30),
       measureS: num(o['measureS'], `shots[${i}].measureS`, 0.5, 30),
       ignite: o['ignite'],
+      tiles,
     };
   });
   const pixelCaps = solver['pixelCaps'];

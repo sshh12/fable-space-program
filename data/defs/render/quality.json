@@ -69,9 +69,10 @@
       "scenario": "bench-pad-dawn",
       "camera": "chase",
       "chaseDistanceM": 300,
-      "settleS": 2,
+      "settleS": 1,
       "measureS": 3,
-      "ignite": false
+      "ignite": false,
+      "tiles": "resident"
     },
     {
       "id": "liftoff",
@@ -81,7 +82,8 @@
       "chaseDistanceM": 300,
       "settleS": 1,
       "measureS": 4,
-      "ignite": true
+      "ignite": true,
+      "tiles": "resident"
     },
     {
       "id": "leo-terminator",
@@ -89,9 +91,10 @@
       "scenario": "bench-leo-terminator",
       "camera": "chase",
       "chaseDistanceM": 60,
-      "settleS": 2,
+      "settleS": 1,
       "measureS": 3,
-      "ignite": false
+      "ignite": false,
+      "tiles": "coarse"
     },
     {
       "id": "cockpit",
@@ -100,8 +103,9 @@
       "camera": "cockpit",
       "chaseDistanceM": 0,
       "settleS": 1,
-      "measureS": 3,
-      "ignite": false
+      "measureS": 2.5,
+      "ignite": false,
+      "tiles": "coarse"
     }
   ],
   "confirm": {
