@@ -1762,3 +1762,19 @@ records of hash `b8221b0fd316207e` (2026-11-12 and 2026-11-24).
   same optional lead the test has (event time only), so that tool and test agree. A re-anchor would need
   a new reference from the final tree and four control flights shifted by 1 to 4 ticks, and the two
   re-baselines still planned (4.3 bit-exact, 4.4 at 1e-9) do not use the envelope.
+
+**The image gate on the final tree (2026-12-01, HEAD 86bd452 at the run's start; look 2 read from both
+pages; 17.9 minutes).** 30 of 33 the same: 27 exact at 0 pixels and the three tolerance ones inside
+theirs. THREE DIFFER ON EVERY LOAD, in the whole frame: `pad-sunset`, `ocean-climb-2m` and `ocean-climb-200m` (mean difference 71, 60 and 56 levels).
+They are the three frames that look 2 had made much darker, and the cause is commit 7a33550 of 2026-11-30
+("the sky rule of look 2 holds the sky at the cost of one stop at most", lead decision): the meter's
+tuning, not the flight. NO checkpoint moved with island-core's final flight or with the four re-captured
+scenarios: the six on the real simulation (`sweep-hud-leo`, `sweep-cockpit-leo`, `sweep-separation-debris`,
+`sweep-lunar-orbit`, `sweep-map-translunar`, `sweep-rails-warp`) and the two app pages are at 0 pixels, and
+no checkpoint reads a scenario file that changed. NOT re-recorded, on the lead's order: the shared-code
+maintainer is still tuning and names the checkpoints that move with it; ONE re-record of that list
+follows on the lead's word (`BASELINE_RECORD="<note>" BASELINE_ONLY=<names> BASELINE_EXPECT_LOOK=2` with
+`baseline-look.spec.ts` and `baselines.record.spec.ts` in one invocation). STATUS and PACKAGE_RULES 15a
+name the three so that the gate's users do not take them for theirs. The page server served 7 uncommitted
+files at that run's start (the render core's quality code and two files of universe-directory's among
+them), and 83 files were saved and 14 commits made under the run; the pages saw none of those.

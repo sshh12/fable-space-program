@@ -194,7 +194,13 @@ VIDEO_SCHEDULER_INTERNAL_ERROR, in the GPU driver): at 15:35 with four WebGPU Ch
      three-period encounter search in the pictures that show them (each note says so). From then on the
      gate is yours to use: at full quality and with no menu open NOT ONE PIXEL of an exact checkpoint may
      move. A change that is MEANT to move pixels says which checkpoints it moves and asks the lead to
-     re-record them. (The budget baseline, `tests/browser/budget.baseline.json`, was NOT re-recorded: it
+     re-record them. STALE UNTIL THE LEAD'S NEXT RE-RECORD (as of 2026-12-01): `pad-sunset`, `ocean-climb-2m` and `ocean-climb-200m` differ from their references in the
+     whole frame since commit 7a33550 (the sky rule of look 2 holds the sky at the cost of one stop at
+     most: the meter's tuning, which is still going on and may name more). They are NOT yours: a gate run
+     that fails on exactly these three is clean for your change (`BASELINE_ONLY=<the others>` leaves them
+     out). The other 30 hold on the tree as it is, the six on the real simulation among them: the final
+     flight of island-core and the four QA scenarios captured again moved no checkpoint.
+     (The budget baseline, `tests/browser/budget.baseline.json`, was NOT re-recorded: it
      predates the flip, and look 2 adds 0.007 ms to the tonemap and exposure line.) To find WHAT moves in a page that is not
      frame-exact: `BASELINE_EXACT_PROBE=<checkpoint>` with `tests/browser/shell/baseline-exact-probe.spec.ts`
      (several captures, where each pair differs, a picture with the pixels marked). A feature with a clock,
