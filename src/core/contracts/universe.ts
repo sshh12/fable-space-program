@@ -137,12 +137,25 @@ export interface WorldlineRow {
   samples: number[] | null;
 }
 
-/** A stamped input of an island, as the journal keeps it (ARCHITECTURE 7.2, 15.3). `input` is an `IslandInput` of src/sim/island. */
+/**
+ * One call on an island, as the journal keeps it (ARCHITECTURE 7.2, 15.3; island-core hand-off 1.6: an island's
+ * state is a function of its starting bytes and THE SEQUENCE OF CALLS). Replayed in order on the island of a
+ * checkpoint, the rows after it reproduce the island hash.
+ *
+ *   input     a stamped input (`input`: an `IslandInput` of src/sim/island), given to `applyInput`
+ *   step      single steps up to `tick` (a run of `step()` calls: one row per run)
+ *   advance   ONE rails advance with the tick it LANDED on (invariant 9: where advances land is state)
+ *   add       the host put a vessel in at `tick` (`input`: `{ vessel, options }`, the vessel by value in BCI
+ *             of the island's body at that tick and the `AddOptions` of the call)
+ *   remove    the host took a member out at `tick` (`input`: `{ vesselId, reason }`)
+ *   settle    `settle(vesselId)` (`input`: `{ vesselId }`)
+ *   margins   `refreshMargins()` after a change of membership between two control ticks
+ *   clearing  a U5 pair switched on or off (`input`: `{ a, b, on, sinceTick }`)
+ */
 export interface JournalRow {
   islandId: string;
   epoch: number;
-  /** 'input': a stamped input; 'advance': a rails advance with the tick it LANDED on; 'step': a run of single steps up to `tick`. */
-  kind: 'input' | 'advance' | 'step';
+  kind: 'input' | 'advance' | 'step' | 'add' | 'remove' | 'settle' | 'margins' | 'clearing';
   tick: number;
   input: unknown;
 }
@@ -183,29 +196,67 @@ export interface StepBudget {
 }
 
 /**
+ * The scheduler's numbers of ARCHITECTURE 6.2 that `UniverseRules` does not hold (request universe-directory-2
+ * asks the lead for them as rules fields): the commit lag is at most `tau / lagTauDivisor`, it is zero once
+ * `tau <= lagZeroTau` seconds, and the real-time lane's jitter buffer is `jitterControlTicks` control ticks.
+ * A host hands its own to `planIslands`; nothing else in src/universe states these numbers.
+ */
+export interface SchedulerRules {
+  lagTauDivisor: number;
+  lagZeroTau: number;
+  jitterControlTicks: number;
+}
+
+/** The values of ARCHITECTURE 6.2 ("L <= min(lagCap, tau / 20) and L = 0 once tau <= 4 s", "a jitter buffer of two control ticks"). */
+export const DEFAULT_SCHEDULER_RULES: Readonly<SchedulerRules> = { lagTauDivisor: 20, lagZeroTau: 4, jitterControlTicks: 2 };
+
+/** What the host of an island knows of it that the directory's records do not hold (the island's own state at its tick). */
+export interface IslandFacts {
+  /** Where the island stands. */
+  tick: number;
+  /** Smallest reach time to a solid vessel of another owner, s (`Island.reach`); null when there is none. */
+  tau: number | null;
+  /** Any member under a threshold watch (6.2). */
+  thresholdWatch: boolean;
+  /** Any pair in contact or in soft capture. */
+  inContact: boolean;
+  /** A terrain request of the island is outstanding: it holds until it is in (U18). */
+  terrainPending: boolean;
+  /** Something in it must be integrated at the next tick (a rails advance is not possible). */
+  mustIntegrate: boolean;
+}
+
+/**
  * What one island may do now (ARCHITECTURE 6.1, 6.2). An executor steps or advances the island from `tick`
- * toward `targetTick` and never past `limitTick`; it must have reached `dueTick` by now.
+ * toward `targetTick` and never past `limitTick`; it must have reached `dueTick` by now. An island in the
+ * DEFERRED lane (an un-paced run) has no schedule: `targetTick` is null, and it is stepped whenever a core is
+ * free, as far as `limitTick` allows (null = nothing bounds it).
  */
 export interface IslandPlan {
   islandId: string;
   clockId: string;
+  epoch: number;
   lane: Lane;
   /** Where the island stands. */
   tick: number;
-  /** Where its clock stands at the budget's up-time: the furthest tick it may be stepped to. */
-  targetTick: number;
-  /** The earliest of the pending merge tick, a hold (a reservation answer, terrain, its pilots) and `targetTick`. */
-  limitTick: number;
-  /** The tick it must have reached now: `targetTick` less the commit lag L (6.2). */
+  /** Where its clock stands at the budget's up-time: the furthest tick it may be stepped to. Null in the deferred lane. */
+  targetTick: number | null;
+  /** The earliest of the pending merge tick, a hold (a reservation answer, terrain, its pilots) and `targetTick`; null = unbounded (deferred, nothing pending). */
+  limitTick: number | null;
+  /** The tick it must have reached now: `targetTick` less the commit lag L (6.2), never past `limitTick`. */
   dueTick: number;
-  /** The commit lag in ticks: 0 in the real-time lane; at most min(lagCap, tau / 20) in the trailing lane. */
+  /** The commit lag in ticks: 0 in the real-time lane; at most min(lagCap, tau / lagTauDivisor) in the trailing lane. */
   lagTicks: number;
+  /** How late an input may arrive and still be applied at its stamp, ticks: the jitter buffer in the real-time lane, `lagTicks` in the trailing lane. */
+  acceptanceTicks: number;
   /** Smallest reach time to a solid vessel of another owner, s; null when there is none. */
   tau: number | null;
   /** Why the island is held at `limitTick`, when it is (U18). */
   heldFor: ('reservation' | 'terrain' | 'pilots' | 'merge')[];
-  /** Above the rules' `physicsWarpMax`: advanced on rails only. */
+  /** Above the rules' `physicsWarpMax`, or nothing in it needs integrating: advanced on rails. */
   rails: boolean;
+  /** Above the vessel budget (7.2): it dilates (U18) and its neighbourhood is closed to new arrivals. Never a refusal. */
+  overBudget: boolean;
 }
 
 /** Where an input stamped for `stampTick` is applied (ARCHITECTURE 6.2), or why it is dropped. */

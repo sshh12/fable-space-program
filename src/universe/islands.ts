@@ -202,6 +202,83 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
   return true;
 }
 
+/** No command part is aboard and no pilot has it as a target: the Reduced tier may fly it (6.2, lead decision of 2026-11-24: the Reduced tier is for debris only). */
+export function isDebrisRow(u: UniverseCore, rec: VesselRec): boolean {
+  if (rec.crafts.some((c) => c.command)) return false;
+  for (const p of u.pilots.values()) if (p.target === rec.id || p.vesselId === rec.id) return false;
+  return true;
+}
+
+/**
+ * A piece of debris of an island leaves it for the REDUCED TIER of its pacing clock (ARCHITECTURE 6.2, 7.3:
+ * debris in an atmosphere outside any island). The directory holds it from here; the clock it was on still
+ * paces it, and it is solid to the islands of that clock (`absorb`). Refused (false) for anything that is no
+ * debris, for an attended vessel and during contact.
+ */
+export function toReduced(u: UniverseCore, vesselId: string): boolean {
+  const rec = u.vessels.get(vesselId);
+  if (!rec || rec.islandId === null || rec.status !== 'unattended' || rec.inContact || rec.softCapture) return false;
+  const island = u.islands.get(rec.islandId);
+  if (!island || rec.clockId === null || !isDebrisRow(u, rec)) return false;
+  island.vessels.delete(rec.id);
+  for (const key of [...island.clearing.keys()]) {
+    const pair = island.clearing.get(key)!;
+    if (pair.a === rec.id || pair.b === rec.id) island.clearing.delete(key);
+  }
+  rec.status = 'reduced';
+  rec.integrated = true;
+  handOver(u, rec, null, island.tick);
+  u.chains.delete(rec.id);
+  u.writeRow(rec);
+  u.effect({ kind: 'reduced', vesselId: rec.id, clockId: rec.clockId, tick: island.tick, from: island.id });
+  if (island.vessels.size === 0) dissolveIsland(u, island);
+  return true;
+}
+
+/**
+ * The host's report of a Reduced piece at a tick of its pacing clock: where it is. `coasting`: it has left the
+ * air on a coast, or come to rest (`landed`): it is PASSIVE from that tick, at its head, with the clock that
+ * paced it watching its next fate.
+ */
+export function reportReduced(u: UniverseCore, vesselId: string, tick: number, state: { bodyId: string; landed: boolean; r: Vec3; v: Vec3 }, coasting: boolean): boolean {
+  const rec = u.vessels.get(vesselId);
+  if (!rec || rec.status !== 'reduced' || tick < rec.headTick) return false;
+  u.setState(rec, tick, state.bodyId, state.landed, state.r, state.v);
+  u.chains.delete(rec.id);
+  if (!coasting) return true;
+  const pacing = rec.clockId;
+  if (pacing !== null) u.clocks.get(pacing)?.vessels.delete(rec.id);
+  rec.clockId = null;
+  rec.status = 'passive';
+  rec.integrated = false;
+  u.passiveCount++;
+  u.write({ kind: 'worldline', row: { vesselId: rec.id, kind: rec.landed ? 'landed' : 'conic', bodyId: rec.bodyId, fromTick: rec.headTick, toTick: rec.headTick, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz }, samples: null } });
+  u.indexPassive(rec);
+  u.writeRow(rec);
+  appeared(u, rec, pacing);
+  return true;
+}
+
+/**
+ * An object of the Reduced tier comes within the join distance of an island of its pacing clock: it is
+ * admitted to that island and stepped in the Full tier there (6.2), a member like any other. `tick` is the
+ * island's. Refused when the object is paced by another clock (it is not solid to this island).
+ */
+export function absorb(u: UniverseCore, islandId: string, vesselId: string): boolean {
+  const island = u.islands.get(islandId);
+  const rec = u.vessels.get(vesselId);
+  if (!island || island.dissolved || !rec || rec.status !== 'reduced' || rec.islandId !== null) return false;
+  if (rec.clockId !== island.clockId) return false;
+  rec.status = 'unattended';
+  rec.integrated = true;
+  if (island.tick > rec.headTick) rec.headTick = island.tick;
+  island.vessels.add(rec.id);
+  handOver(u, rec, island, island.tick);
+  u.writeRow(rec);
+  u.effect({ kind: 'absorbed', islandId, vesselId, tick: island.tick });
+  return true;
+}
+
 /** The island is gone: its uncommitted reservations end (U4), its copies are dropped, its merge is withdrawn. */
 export function dissolveIsland(u: UniverseCore, island: IslandRec): void {
   if (island.dissolved) return;

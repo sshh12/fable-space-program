@@ -272,6 +272,16 @@ export type Effect =
   /** An island must exist (a seat, a rate at or below the physics warp, an unattended run) or is gone. */
   | { kind: 'islandOpen'; islandId: string; clockId: string; tick: number; vesselIds: string[]; reason: 'seat' | 'materialise' | 'run' | 'fate' | 'split' }
   | { kind: 'islandClosed'; islandId: string; tick: number }
+  /**
+   * A piece of debris is in the Reduced tier from `tick` (ARCHITECTURE 6.2): held by the directory, stepped by
+   * its host at `time.reducedStep`, paced by `clockId` and solid to the islands of that clock. `from`: the
+   * island it left, or null when it was passive and its fate began (U13).
+   */
+  | { kind: 'reduced'; vesselId: string; clockId: string; tick: number; from: string | null }
+  /** The clock that paces a passive vessel's fate changed (5.1): its host steps it with that clock's objects from here; null = nothing paces it (a clear orbit, at rest). */
+  | { kind: 'paced'; vesselId: string; clockId: string | null }
+  /** An object of the Reduced tier, or a passive vessel a clock paces, entered an island of that clock as a member (6.2: "admitted to that island and stepped in the Full tier there"). */
+  | { kind: 'absorbed'; islandId: string; vesselId: string; tick: number }
   /** U5: contact and capture between a pair are off (`on`), the later arrival is inhibited and pushed clear with `accel` m/s^2 along the line of centres; or the pair is clear again. */
   | { kind: 'clearing'; islandId: string; a: string; b: string; later: string; on: boolean; accel: number; tick: number }
   | { kind: 'clock'; clockId: string }

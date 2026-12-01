@@ -65,7 +65,7 @@ const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|$
  * ADMIT. Loads a copy of the passive vessel into the island. Refused when the vessel is not passive, is
  * not solid for the island (U2) or is outside the join distance of every member.
  */
-export function admit(u: UniverseCore, islandId: string, vesselId: string): ClaimAnswer {
+export function admit(u: UniverseCore, islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null = null): ClaimAnswer {
   const island = u.islands.get(islandId);
   const rec = u.vessels.get(vesselId);
   if (!island || island.dissolved) return { ok: false, reason: 'No such island' };
@@ -75,7 +75,10 @@ export function admit(u: UniverseCore, islandId: string, vesselId: string): Clai
   if (island.tick < rec.headTick) return { ok: false, reason: 'The vessel is ahead of the island' };
   const w = solidWindow(u, rec, islandParty(u, island), island.tick);
   if (island.tick > w.toTick) return { ok: false, reason: w.endsBy === 'horizon' ? 'Fate pending' : w.endsBy === 'chainEnd' ? 'Not computed this far ahead' : 'Not available this far ahead' };
-  const near = nearestMember(u, island, rec);
+  // The distance is the island's own when its host measured it on the members' states (`Island.reach`); the
+  // directory's rows give it otherwise (they are the states of the island's last report).
+  const fromRows = nearestMember(u, island, rec);
+  const near = measured && fromRows ? { ...fromRows, gap: measured.gap, closingSpeed: measured.closingSpeed } : fromRows;
   if (near && near.gap > joinDistance(u, near.closingSpeed)) return { ok: false, reason: 'Outside the join distance' };
   island.copies.set(vesselId, { vesselId, admittedFromHead: rec.headTick, reservation: 'none', outsideSinceTick: null });
   u.effect({ kind: 'admit', islandId, vesselId, tick: island.tick, admittedFromHead: rec.headTick });

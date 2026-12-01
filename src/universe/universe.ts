@@ -9,15 +9,18 @@
  */
 import type { PadState, TimeOffer, TimeRequest } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
-import { cancelSpawn, flownTo, padCleared, padStates, rangeSafety, spawn, type SpawnAnswer } from './pads';
-import type { RemovalReason } from '@/core/contracts/universe';
+import { cancelSpawn, flownTo, padCleared, padStates, rangeSafety, recoverResting, spawn, type SpawnAnswer } from './pads';
+import { DEFAULT_SCHEDULER_RULES, type InputAcceptance, type IslandFacts, type IslandPlan, type RemovalReason, type SchedulerRules, type StepBudget } from '@/core/contracts/universe';
+import type { Vec3 } from '@/core/math/vec3';
 import { fallBehind, holdsAgain, rejoin, rejoinOffer } from './behind';
-import { admit, beginReservation, commit, requestReservation, type ClaimAnswer } from './claims';
+import { admit, beginReservation, commit, releaseCopy, requestReservation, type ClaimAnswer } from './claims';
+import { fateBegan } from './fates';
+import { acceptInput, planIslands } from './scheduler';
 import { reanchor, scheduleTick } from './clock';
 import { cohortClock, touchClock } from './clockPlan';
 import { UniverseCore, type NewVessel, type UniverseDeps } from './core';
 import { abandon, noteOutage, removeVessel, sweep, sweepDue, type SweepReport } from './expiry';
-import { appeared, completeMerge, decideMerge, fenceIsland, reportIsland, splitIsland, toPassive, type VesselReport } from './islands';
+import { absorb, appeared, completeMerge, decideMerge, fenceIsland, reportIsland, reportReduced, splitIsland, toPassive, toReduced, type VesselReport } from './islands';
 import { bornInIsland, dock, undock, type BornVessel, type Piece } from './lineage';
 import type { ClockRec, IslandRec, PilotRec, TimeAnswer, VehicleFacts, VesselRec } from './records';
 import { connect, endSeat, seatPilot, socketBack, socketLost, type SeatAnswer } from './sessions';
@@ -133,8 +136,49 @@ export class Universe extends UniverseCore {
     return reportIsland(this, islandId, epoch, tick, reports, thresholdWatch);
   }
 
-  admit(islandId: string, vesselId: string): ClaimAnswer {
-    return admit(this, islandId, vesselId);
+  /** U4 ADMIT. `measured`: the gap and the closing speed to the nearest member as the island's host measured them (`Island.reach`). */
+  admit(islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null = null): ClaimAnswer {
+    return admit(this, islandId, vesselId, measured);
+  }
+
+  /** U4 RELEASE by the island's own measurement: the copy has parted from everything it hung together with. */
+  release(islandId: string, vesselId: string): boolean {
+    const island = this.islands.get(islandId);
+    if (!island || !island.copies.has(vesselId)) return false;
+    releaseCopy(this, island, vesselId, 'parted');
+    return true;
+  }
+
+  /** Debris of an island leaves it for the Reduced tier of its pacing clock (6.2). */
+  toReduced(vesselId: string): boolean {
+    return toReduced(this, vesselId);
+  }
+
+  /** The host's report of a Reduced piece; `coasting`: it left the air on a coast or came to rest, and is passive from here. */
+  reportReduced(vesselId: string, tick: number, state: { bodyId: string; landed: boolean; r: Vec3; v: Vec3 }, coasting: boolean): boolean {
+    return reportReduced(this, vesselId, tick, state, coasting);
+  }
+
+  /** A Reduced piece enters an island of its pacing clock as a member (6.2). */
+  absorb(islandId: string, vesselId: string): boolean {
+    return absorb(this, islandId, vesselId);
+  }
+
+  /** The host saw a passive vessel meet the air or the ground at `tick`: its fate begins (U13). */
+  fateBegan(vesselId: string, tick: number): boolean {
+    return fateBegan(this, vesselId, tick);
+  }
+
+  // ----------------------------------------------------------------------------------------- scheduler
+
+  /** The plan of every island at the caller's up-time (6.2): the caller says how much up-time it has. */
+  plan(budget: StepBudget, factsOf: (islandId: string) => IslandFacts | null, scheduler: SchedulerRules = DEFAULT_SCHEDULER_RULES): IslandPlan[] {
+    return planIslands(this, budget, factsOf, scheduler);
+  }
+
+  /** Where an input stamped for `stampTick` is applied on an island that stands at `islandTick` (6.2). */
+  acceptInput(islandId: string, epoch: number, stampTick: number, islandTick: number, budget: StepBudget = { upMs: this.up }): InputAcceptance {
+    return acceptInput(this, islandId, epoch, stampTick, islandTick, budget);
   }
 
   beginReservation(islandId: string, vesselId: string): boolean {
@@ -231,6 +275,11 @@ export class Universe extends UniverseCore {
 
   rangeSafety(vesselId: string, altitude: number, impact: { latitude: number; longitude: number }): boolean {
     return rangeSafety(this, vesselId, altitude, impact);
+  }
+
+  /** 9.4: whatever has rested inside a keep-out radius for `restRecoveryTime` is recovered. Returns the ids removed. */
+  recoverResting(): string[] {
+    return recoverResting(this);
   }
 
   // -------------------------------------------------------------------------------------------- expiry
