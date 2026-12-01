@@ -1,4 +1,4 @@
-Status: open
+Status: part 1 resolved (lead, 2026-11-30: `UniverseRules.claim.seatReach`); part 2 is decided by the lead and ordered to island-core (the note at the end)
 From: island-core
 Owner path: src/core/contracts/net.ts (`UniverseRules`; the lead), src/core/contracts/terrain.ts (`TerrainProvider`; the lead)
 Blocking: no
@@ -35,3 +35,23 @@ Two decisions that are the lead's, each with a workaround inside island-core's p
    height where no disc covers the point (a new flight: the WHOLE pinned guard is re-recorded, attended
    craft included, and `stableHeightAt` joins the `TerrainProvider` contract so that the island does not
    ask for it by capability), or they stay as they are and the hand-off's limit stands (section 7).
+
+## Resolution of part 1 (lead, 2026-11-30)
+
+`UniverseRules.claim.seatReach: number` (m), default 27,000 in `DEFAULT_UNIVERSE_RULES`, so every rules
+document has it (a rules file is the default with its own values over it; no file under `data/defs/rules`
+changed) and nothing moves: it is the value of `SEAT_REACH` in `src/sim/world/commands.ts`, which the host
+reads from the rules when its owner next touches it. The universe's own rule IS this distance (the
+cycling commands take a commanded vessel within it and refuse one beyond); "the pilot's own ships anywhere
+in the relevant set" is not a rule of this release. The wire's rules document carries the field
+(`src/net/codec/common.ts`; with the nine fields of 2026-11-24 it is part of what request lead-10 asks
+wire-protocol about).
+
+## Part 2 (the lead, 2026-11-30)
+
+Decided and ordered to island-core: the live altitude read-out becomes a deterministic function of state
+(the physics surface where contact is armed, the stable height above it). The scripted pilot reads it,
+so the attended flight moves; it is proven by the ENVELOPE comparison, not the exact one, and the whole
+pinned trajectory guard is re-recorded once by the lead's records agent after island-core reports
+(attended samples and debris entries together). Whether `stableHeightAt` joins the `TerrainProvider`
+contract is settled with that report.

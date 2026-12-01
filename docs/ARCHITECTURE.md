@@ -874,6 +874,25 @@ Rules for the commit lag `L` of a single-owner island:
   neighbours 1 to 2.5 km apart on a pad row hold `L` under 0.35 s for a whole ascent.
 - A leased burst job on Modal is never the holder of an attended vessel.
 
+**Lead decisions of island-core's fix round (2026-11-24 to 30), as built.**
+- **The Reduced tier is for debris only.** A vessel that is commandable, crewed, owned, targeted or under
+  a deployed parachute runs UNATTENDED AT FULL FIDELITY; only what is none of these is stepped at the
+  Reduced tier's 0.5 s (`UniverseRules.time.reducedStep`). A Reduced object re-joins an island at the
+  island's tick, never on an older state.
+- **The Armed tier is event-driven.** An Armed member (unattended, coasting, outside every armed margin)
+  is not in the per-tick work at all; it is tested when an event can change its state (a margin, a
+  threshold coming near, an operation). Measured: 0.011 to 0.030 microseconds per member-second with
+  10,000 and 1,000 coasting members in one island.
+- **Threshold outcomes and a pose correction are operations as data** (13.3, `IslandOp`): what a threshold
+  does to a member (a part destroyed, a joint broken, a chute failed) and a correction of a member's pose
+  travel as operations with their values, never as something a replica re-derives; at most ONE outcome
+  per member per control tick.
+- **The seat reaches 27 km** (`UniverseRules.claim.seatReach`): the cycling commands take a commanded
+  vessel within it, through the host's vessels and not through island membership.
+The island's other numbers are rule fields too (`claim.armedTestInterval`, `.reachAcceleration`,
+`.referenceOffsetMax`; `time.watchTemperatureFraction`, `.watchJointFraction`, `.watchGroundTime`,
+`.reducedStep`, `.coastTimeToRails`).
+
 ### 6.3 Who computes what
 
 | Situation | Server | Client | Send rate |
@@ -1956,7 +1975,9 @@ Server to client:
   arithmetic on both sides, so the term adds no error and the residuals keep their bounds.
 - Structure never rides in a key or a delta. A staging event is tens of bytes (`IslandOp split` with the
   server's ids); the client rolls back to the operation's tick, applies it and replays, and asks for
-  `replace` if the checksum differs.
+  `replace` if the checksum differs. The outcome of a threshold and a correction of a pose are operations
+  too, carried as data (lead decision of island-core's fix round, 6.2): a replica applies the outcome it
+  is sent and does not decide one; at most one outcome per member per control tick.
 - A shard encodes each island's key and delta once per send tick; gateways forward the same bytes to every
   subscriber and prepend the per-client header.
 

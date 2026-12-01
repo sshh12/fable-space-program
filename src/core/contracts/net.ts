@@ -191,6 +191,12 @@ export interface UniverseRules {
      * than this, m. Default 30 km.
      */
     referenceOffsetMax: number;
+    /**
+     * How far a pilot's seat reaches (request island-core-5): the cycling commands (`nextVessel`,
+     * `prevVessel`) take a commanded vessel that is within this distance of the pilot's own, m, and refuse
+     * one beyond it. Default 27 km (v1's bubble).
+     */
+    seatReach: number;
   };
 
   /** Loss of a socket and leaving (ARCHITECTURE U16). */
@@ -500,6 +506,7 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     armedTestInterval: 0.1,
     reachAcceleration: 60,
     referenceOffsetMax: 30_000,
+    seatReach: 27_000,
   },
   disconnect: {
     pingInterval: 1,

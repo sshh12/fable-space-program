@@ -1667,3 +1667,21 @@ Tools: `C:\Users\Shriv\AppData\Local\Temp\claude\27587f90db9339a2\ba338de1-7e7d-
 `stack-sheets.cjs` (three to a page), `diff-where.cjs`, `p0-verify.cjs` (the recording against its files).
 TOUCH-UPS: a checkpoint that a package legitimately moves is re-recorded alone with
 `BASELINE_RECORD="<note>" BASELINE_ONLY=<name> BASELINE_EXPECT_LOOK=2 ... baseline-look.spec.ts baselines.record.spec.ts`.
+
+**2026-11-30, after the recording.** `UniverseRules.claim.seatReach` (27,000 m; request island-core-5,
+part 1), with the wire's rules document; ARCHITECTURE 6.2 and 13.4 and MIGRATION_V2's row 4.1a record the
+lead decisions of island-core's fix round (the Reduced tier for debris only; the Armed tier event-driven;
+threshold outcomes and a pose correction as operations, at most one per member per control tick).
+**THE TRAJECTORY GUARD IS STILL NOT RE-RECORDED, on the lead's order.** island-core's golden stands at
+`eed7f024d2b5831e` (5c9b853) and moves once more with its last change: the live altitude read-out becomes
+a deterministic function of state, the scripted pilot reads it, so the ATTENDED flight moves and is
+proven by the ENVELOPE comparison, not the exact one. On the lead's word, once: audit and re-record the
+WHOLE guard (attended samples and debris entries together), update its pin, and count every re-baseline
+of island-core's in MIGRATION_V2 principle 5 with its proof. The debris table to audit is in
+`docs/handoff/island-core.md` section 6 (clamps at samples 7 to 11 by up to 8 / 5 / 17 ulp; fairing panel
+3 +0.100 s and 511.9 m; the Heron ascent stage -28.633 s and 262,838 m; the Kestrel apex cover -1.567 s
+and 695.8 m; the Lyra-A ascent engine's row removed). TO FIND OUT in that audit: why the Lyra-A engine no
+longer exists as a piece (the tier, or a break-up that is lost). The audit of 2026-11-24 and its tools
+are in `out/lead-baseline-v2/trajectory-guard/`; fly on a clean worktree of HEAD (junctions for
+`node_modules` and `data/tiles`; remove the junctions first), and read every hash from the tree's
+`golden.json` in the command that flew.

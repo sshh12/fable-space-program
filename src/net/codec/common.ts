@@ -672,6 +672,7 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     armedTestInterval: f64,
     reachAcceleration: f64,
     referenceOffsetMax: f64,
+    seatReach: f64,
   }),
   disconnect: struct<R['disconnect']>({
     pingInterval: f64,
