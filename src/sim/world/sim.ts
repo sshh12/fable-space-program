@@ -102,8 +102,7 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
     this.view = new Presenter(this, opts.renderRoot ?? 'soiBody');
     this.seat = new PilotSeat(this, PILOT_ACCOUNT);
     this.pacer = new FramePacer(this);
-    // One island: a ship about another body that meets the air unattended is flown by the Reduced tier (`reduceUnhosted`), a targeted vessel never is.
-    this.far = new FarSet(this.frames, { event: (e) => this.view.push(e), removed: (o, reason, ut) => this.debris.gone(o.vessel, o.bodyId, reason, ut) }, { reduceUnhosted: true });
+    this.far = new FarSet(this.frames, { event: (e) => this.view.push(e), removed: (o, reason, ut) => this.debris.gone(o.vessel, o.bodyId, reason, ut) });
     this.far.protect = (v) => this.plan.targetCraft?.vesselId === v.id;
     this.ids = opts.ids ?? seededCraftIds();
     this.startCraftId = this.ids.next(scenario.vehicle);
@@ -273,8 +272,8 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
   /** What an advance of the island did, as the session sees it: events, new vessels, lost vessels, a new frame. */
   absorb(report: AdvanceReport, ut0: number): void {
     const activeId = this.active.id;
+    this.view.pushAll(report.events, this.island.bodyId);
     for (const ev of report.events) {
-      this.view.push(ev, this.island.bodyId);
       this.plan.noteEvent(ev);
       this.mission.note(ev, ev.vesselId === activeId);
     }

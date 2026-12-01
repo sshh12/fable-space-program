@@ -35,7 +35,7 @@ export function viewOfFar(frames: BodyFrames, far: FarSet, o: FarObject, tick: n
   far.sync(o, tick);
   if (o.removed) return null;
   const v = o.vessel;
-  return { vessel: v, bodyId: o.bodyId, r: v.r, v: v.v, frame: null, tier: o.tier, mode: v.hold !== null ? 'landed' : o.tier === 'reduced' ? 'integrated' : 'rails', orbit: o.orbit, revision: o.revision, env: frames.aim(o.env, o.bodyId, v.r, utOfTick(tick)), previous: null, reducedTick: o.reducedTick };
+  return { vessel: v, bodyId: o.bodyId, r: v.r, v: v.v, frame: null, tier: o.tier, mode: v.hold !== null ? 'landed' : o.tier === 'reduced' || o.waiting ? 'integrated' : 'rails', orbit: o.orbit, revision: o.revision, env: frames.aim(o.env, o.bodyId, v.r, utOfTick(tick)), previous: null, reducedTick: o.reducedTick };
 }
 
 /** The planned vessel at the tick, as the planner and the read-outs take it. */

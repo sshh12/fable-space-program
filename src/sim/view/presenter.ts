@@ -115,12 +115,12 @@ export class Presenter {
     return planSubject(a, this.present, this.h.tick, this.h.stepCount, () => this.envOf(a));
   }
 
-  /** The step environment of a vessel in view, at the clock's tick. */
-  envOf(e: ViewVessel): VesselEnvironment {
+  /** The step environment of a vessel in view, at the clock's tick. `record`: for a read-out that is recorded (a milestone's data): cache-independent heights above the terrain regime. */
+  envOf(e: ViewVessel, record = false): VesselEnvironment {
     const h = this.h;
     const ut = utOfTick(h.tick);
     if (e === this.lost) return h.frames.aim(this.lostEnv, e.bodyId, e.r, ut);
-    if (h.island.member(e.vessel.id)?.vessel === e.vessel) return h.island.environmentOf(e.vessel.id)!;
+    if (h.island.member(e.vessel.id)?.vessel === e.vessel) return h.island.environmentOf(e.vessel.id, record)!;
     const o = h.far.find(e.vessel.id);
     return o ? h.frames.aim(o.env, o.bodyId, e.r, ut) : e.env;
   }
@@ -145,6 +145,12 @@ export class Presenter {
     this.events.push(e);
     if (this.events.length > MAX_PENDING_EVENTS) this.events.splice(0, this.events.length - MAX_PENDING_EVENTS);
     this.eventsView = null;
+  }
+
+  /** The events of one advance of the island, each with the body its positions were produced about (`eventBodies`). */
+  pushAll(events: readonly SimEvent[], bodyNow: string): void {
+    const bodies = eventBodies(events, bodyNow);
+    for (let i = 0; i < events.length; i++) this.push(events[i]!, bodies[i]);
   }
 
   clearEvents(): void {
@@ -234,4 +240,23 @@ export class Presenter {
     this.peekSerial = h.stateSerial;
     return s;
   }
+}
+
+/**
+ * The body each event of one advance of an island is about, the island being about `bodyNow` after it. The
+ * events come in the order they happened, and a hand-over states itself (`soiChange`, one per member): what
+ * precedes it happened about the body the island left (an explosion in the very tick of a hand-over), what
+ * follows about the body it entered.
+ */
+export function eventBodies(events: readonly SimEvent[], bodyNow: string): string[] {
+  let body = bodyNow;
+  for (const e of events) {
+    if (e.type !== 'soiChange') continue;
+    body = e.fromBodyId;
+    break;
+  }
+  return events.map((e) => {
+    if (e.type === 'soiChange') body = e.toBodyId;
+    return body;
+  });
 }

@@ -12,6 +12,7 @@ import type { TerrainProvider } from '@/core/contracts/terrain';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { dockFace, type Vessel } from '@/sim/vessel';
+import { SEAT_REACH } from '@/sim/world/commands';
 import { active, comState, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from './helpers';
 
 const CAPSULE = 'kestrel-capsule';
@@ -248,5 +249,36 @@ describe('a vessel target', () => {
     // A vessel target instead of the port: nothing to align any more.
     expect(sim.commands.setTarget({ kind: 'vessel', id: b.id })).toEqual({ ok: true });
     expect(sim.peek().readouts.sasMode).toBe('stability');
+  }, 120_000);
+
+  it('the cycling keys reach a commanded vessel outside the island, within the seat reach: the island forms about the one taken; beyond the reach it is refused', async () => {
+    const { sim, other } = await parted();
+    const own = sim.peek().activeVesselId!;
+    const range = (): number => v3.dist(comState(active(sim.peek())).r, comState(others(sim.peek())[0]!).r);
+    // Out of the armed margin by steps, then rails for as long as it takes the two to be more than 3 km apart: the other left the island at twice the join distance.
+    for (let k = 0; k < 40 && range() < 400; k++) steps(sim, 120 * 60);
+    steps(sim, 240);
+    sim.commands.setWarpLevel(6);
+    for (let k = 0; k < 400 && range() < 3000; k++) sim.advanceRails(sim.peek().simUt + 120);
+    sim.commands.setWarpLevel(0);
+    expect(range()).toBeGreaterThan(3000);
+    expect(range()).toBeLessThan(SEAT_REACH);
+    expect(others(sim.peek())[0]!.tier).not.toBe('full');
+    expect(sim.commands.cycleActiveVessel(1)).toEqual({ ok: true });
+    expect(sim.peek().activeVesselId).toBe(other);
+    steps(sim, 8);
+    // The pilot flies it: it is a member of the island in the Full tier, and the helm's commands are taken.
+    expect(active(sim.peek()).id).toBe(other);
+    expect(active(sim.peek()).tier).toBe('full');
+    expect(sim.commands.setRcsEnabled(true)).toEqual({ ok: true });
+    expect(others(sim.peek())[0]!.id).toBe(own);
+    expect(sim.commands.cycleActiveVessel(-1)).toEqual({ ok: true });
+    expect(sim.peek().activeVesselId).toBe(own);
+    // Beyond the reach there is nobody to take.
+    steps(sim, 120);
+    sim.commands.setWarpLevel(7);
+    for (let k = 0; k < 4000 && range() < SEAT_REACH + 1000; k++) sim.advanceRails(sim.peek().simUt + 600);
+    expect(range()).toBeGreaterThan(SEAT_REACH);
+    expect(sim.commands.cycleActiveVessel(1)).toEqual({ ok: false, reason: 'No other controllable vessel in range' });
   }, 120_000);
 });

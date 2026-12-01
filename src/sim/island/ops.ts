@@ -176,6 +176,7 @@ function executeOp(island: IslandImpl, op: IslandOp): IslandOpChecksum | null {
       if (vessel.id !== rec.vessel.id) throw new IslandOpError('ids', `the blob holds vessel "${vessel.id}", slot ${op.slot} holds "${rec.vessel.id}"`);
       // The record stays (its seat, its tick of birth, its place in every pair list): the vessel's whole state is the blob's.
       access.wake(rec);
+      access.dropOutcome(rec);
       rec.vessel = vessel;
       rec.previous = null;
       rec.orbit = null;

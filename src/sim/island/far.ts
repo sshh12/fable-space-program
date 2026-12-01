@@ -75,16 +75,6 @@ export interface FarSink {
   needsRun?(o: FarObject, tick: number): void;
 }
 
-/** Options of a far set. */
-export interface FarOptions {
-  /**
-   * A host with ONE island cannot give a waiting vessel about another body than its island's a run. With
-   * this set the Reduced tier flies such a vessel after all: the single case in which a ship is reduced, and
-   * a limit of that host (v1's behaviour). A universe leaves it unset and runs every such vessel.
-   */
-  reduceUnhosted?: boolean;
-}
-
 export class FarSet {
   readonly objects: FarObject[] = [];
   /** The host's own reasons to keep a vessel out of the Reduced tier (it is targeted, selected, owned by a session). */
@@ -93,7 +83,6 @@ export class FarSet {
   constructor(
     private readonly frames: BodyFrames,
     private readonly sink: FarSink,
-    private readonly options: FarOptions = {},
   ) {}
 
   /** The Reduced tier may fly this vessel. */
@@ -141,8 +130,9 @@ export class FarSet {
 
   /**
    * The waiting vessels about `island`'s body enter it at `tick` and fly on there at full fidelity,
-   * unattended; with `reduceUnhosted` one about another body is given to the Reduced tier. Returns how many
-   * entered the island.
+   * unattended. One about another body goes on waiting, HELD at its entry state, until a host has an island
+   * about that body for it (a host with one island: when its pilot takes the vessel). Returns how many entered
+   * the island.
    */
   runsInto(island: Island, tick: number): number {
     let entered = 0;
@@ -152,9 +142,6 @@ export class FarSet {
         this.objects.splice(this.objects.indexOf(o), 1);
         island.add(o.vessel, { bornTick: o.bornTick, revision: o.revision });
         entered++;
-      } else if (this.options.reduceUnhosted === true) {
-        o.waiting = false;
-        o.tier = 'reduced';
       }
     }
     if (entered > 0) island.refreshMargins();

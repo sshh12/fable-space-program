@@ -23,8 +23,9 @@ describe('threshold outcomes and pose corrections as operations', () => {
   /** An operation the replica made itself in its own step (a command's split): the server's copy of it is not applied twice. */
   const sameOp = (a: AppliedOp, b: AppliedOp): boolean => a.body.op === b.body.op && a.body.op !== 'outcome' && JSON.stringify(a.body) === JSON.stringify(b.body);
 
-  it('a replica that applies the server\'s operations after each of its own steps has the server\'s hash at every tick, through heat, loads, canopies, touchdowns and sleep', () => {
+  it('a replica that applies the server\'s operations after each of its own steps has the server\'s hash at every control tick, through heat, loads, canopies, touchdowns and sleep; a member has at most one outcome operation per control tick', () => {
     let withOutcome = 0;
+    let folded = 0;
     const kinds = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       // The capsule thrown at the atmosphere too steep and too fast, its chutes commanded out at seeded ticks (the
@@ -44,6 +45,16 @@ describe('threshold outcomes and pose corrections as operations', () => {
         if (k === first || k === second) for (const i of [server, replica]) i.applyInput({ ...input(i.tick, { kind: 'command', vesselId: 'alpha', command: { kind: 'stage' } }), seq: k });
         const fromServer = server.step();
         const own = replica.step();
+        // The bound of the journal: outcome operations only with the step that ends a control tick, one per member (the
+        // outcomes of the steps since the last are folded into it), each for a member that is there.
+        const written = fromServer.ops.filter((o) => o.body.op === 'outcome');
+        if (written.length > 0) {
+          expect(server.tick % 4, `seed ${seed}, tick +${k}`).toBe(0);
+          const slots = written.map((o) => (o.body.op === 'outcome' ? o.body.slot : -1));
+          expect(new Set(slots).size).toBe(slots.length);
+          for (const slot of slots) expect(server.members[slot]).toBeDefined();
+          if (written.some((o) => o.body.op === 'outcome' && o.body.outcomes.length > 1)) folded++;
+        }
         for (const op of fromServer.ops) {
           if (own.ops.some((x) => sameOp(x, op))) continue;
           replica.applyOp(op.body);
@@ -52,7 +63,7 @@ describe('threshold outcomes and pose corrections as operations', () => {
             for (const o of op.body.outcomes) kinds.add(o);
           }
         }
-        if (replica.hash() !== server.hash()) throw new Error(`seed ${seed}, tick +${k}: the replica is not the server after its operations [${fromServer.ops.map((o) => o.body.op).join(', ')}]`);
+        if (server.tick % 4 === 0 && replica.hash() !== server.hash()) throw new Error(`seed ${seed}, tick +${k}: the replica is not the server after its operations [${fromServer.ops.map((o) => o.body.op).join(', ')}]`);
       }
       expect(replica.members.length, `seed ${seed}`).toBe(server.members.length);
       if (outcomes > 0) withOutcome++;
@@ -60,6 +71,7 @@ describe('threshold outcomes and pose corrections as operations', () => {
     // Outcomes in (nearly) every run, of several kinds.
     expect(withOutcome).toBeGreaterThan(30);
     expect(kinds.size).toBeGreaterThanOrEqual(3);
+    expect(folded).toBeGreaterThan(0);
   }, 300_000);
 
   it('a pose-only correction sets one member\'s position, velocity, attitude and rates; beyond its bounds it is refused', () => {

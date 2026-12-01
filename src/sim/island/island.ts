@@ -525,9 +525,23 @@ export class IslandImpl implements Island {
     return env;
   }
 
-  environmentOf(vesselId: string): VesselEnvironment | null {
+  private readonly covered = (dirFixed: Vec3): boolean => this.policy.coveredAt(this.bodyId, dirFixed);
+
+  environmentOf(vesselId: string, record = false): VesselEnvironment | null {
     const rec = this.rec(vesselId);
-    return rec ? this.envAt(rec, this.ut) : null;
+    if (!rec) return null;
+    if (!record) return this.envAt(rec, this.ut);
+    // The environment of a RECORDED read-out: an object of its own, whose band-limited heights above the terrain
+    // regime, where no disc of the island covers the point, are the stable ones (they do not depend on the cache).
+    const env = new IslandEnv(this.deps.terrain);
+    const ut = this.ut;
+    this.frames.aim(env, this.bodyId, this.posOf(rec, ut), ut);
+    env.origin = this.reference === null ? undefined : this.refAt(ut);
+    env.sunDir = rec.vessel.sun.dir;
+    env.sunVisibility = rec.vessel.sun.visibility;
+    env.stableBand = !rec.terrainRegime;
+    env.covered = this.covered;
+    return env;
   }
 
   private refreshSun(rec: Rec, ut: number): void {
@@ -1072,7 +1086,7 @@ export class IslandImpl implements Island {
     this.counters.steps++;
     this.railsWarp = false;
     if (this.tick % CONTROL_TICKS === 0) this.upkeep();
-    if (this.outcomes.size > 0) {
+    if (this.outcomes.size > 0 && this.tick % CONTROL_TICKS === 0) {
       // When the whole step is done, its upkeep included: each member that had a threshold outcome, as it is now, in
       // slot order. (The operations of a step carry the tick the step began at.)
       for (const rec of this.recs) {
@@ -1171,9 +1185,13 @@ export class IslandImpl implements Island {
       const child = this.adopt(s, rec);
       born.push(child);
       // What a threshold outcome brought into being is sent whole too: the replica's pieces come from a state held at its limits.
-      if (outcomes && outcomes.length > 0) this.outcomes.set(child, []);
+      if (outcomes && outcomes.length > 0 && !this.outcomes.has(child)) this.outcomes.set(child, []);
     }
-    if (outcomes && outcomes.length > 0) this.outcomes.set(rec, outcomes);
+    if (outcomes && outcomes.length > 0) {
+      // Folded into the one operation of the control tick: every kind once, in the order of `ThresholdOutcome`.
+      const had = this.outcomes.get(rec);
+      this.outcomes.set(rec, had ? OUTCOME_ORDER.filter((o) => had.includes(o) || outcomes.includes(o)) : outcomes);
+    }
     // Command authority goes with the command parts and with their crew.
     if (v.parts.length !== pre.parts || v.crewAlive !== pre.crewAlive) rec.controllable = isControllable(v);
     if (v.destroyed || v.parts.length === 0) {
@@ -1965,6 +1983,10 @@ export class IslandImpl implements Island {
     envOf: (rec: Rec): IslandEnv => this.envAt(rec, this.ut),
     /** An operation changes the member: an Armed one is first brought to the tick and taken out of its tier. */
     wake: (rec: Rec): void => this.wake(rec),
+    /** The member's whole state is sent another way in this control tick (a `replace`): its `outcome` operation is not written. */
+    dropOutcome: (rec: Rec): void => {
+      this.outcomes.delete(rec);
+    },
     fresh: (rec: Rec): void => this.fresh(rec),
     relist: (): void => this.relist(),
     /** A pose correction took the member off whatever conic it was on. */

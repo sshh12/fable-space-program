@@ -13,6 +13,7 @@ import { v3 } from '@/core/math/vec3';
 import { BodyFrames, FarSet, isDebris, type FarObject, type Island } from '@/sim/island';
 import { createCraft, structureOf, type Vessel } from '@/sim/vessel';
 import { createPart, emptyVessel } from '@/sim/vessel/assemble';
+import { viewOfFar } from '@/sim/view/host';
 import { islandAt, loadLibrary, orbiter, PILOT, setup, TICK0, VEHICLE, type Setup } from './helpers';
 
 describe('the far set', () => {
@@ -95,6 +96,35 @@ describe('the far set', () => {
     expect(left.orbit).not.toBeNull();
   });
 
+  it('a rails advance of the clock does not skip or freeze debris in the air: the Reduced tier carries it in its whole steps, to the state and the fate that stepping every tick gives', () => {
+    const run = (advance: boolean): { after: { x: number; y: number; z: number }; fate: { reason: string; ut: number } | null } => {
+      const frames = new BodyFrames(s.system, s.deps.terrain);
+      let fate: { reason: string; ut: number } | null = null;
+      const far = new FarSet(frames, { event: () => undefined, removed: (_o, reason, ut) => void (fate = { reason, ut }) });
+      // A bare stage at 90 km at six tenths of the circular speed: it falls through the air.
+      const stage = fragment('stage', s.defs.parts['meridian-interstage-2']!, radius + 90_000, 0);
+      stage.v = { x: 0, y: 0.6 * Math.sqrt(mu / (radius + 90_000)), z: 0 };
+      const o = far.add(stage, 'earth', TICK0, { bornTick: TICK0, revision: 0, orbit: null, railsEvent: null, order: 0 });
+      expect(o.tier).toBe('reduced');
+      if (advance) far.advanceTo(TICK0 + 7200);
+      else for (let k = 1; k <= 7200; k++) far.step(TICK0 + k);
+      const after = v3.clone(o.vessel.r);
+      for (let t = TICK0 + 7200; !o.removed && t < TICK0 + 120 * 3600; ) {
+        t += advance ? 120 * 300 : 1;
+        if (advance) far.advanceTo(t);
+        else far.step(t);
+      }
+      return { after, fate };
+    };
+    const stepped = run(false);
+    const advanced = run(true);
+    // A minute on it has come down kilometres, and is where the steps put it, to the bit.
+    expect(radius + 90_000 - v3.len(advanced.after)).toBeGreaterThan(5_000);
+    expect(advanced.after).toEqual(stepped.after);
+    expect(advanced.fate).not.toBeNull();
+    expect(advanced.fate).toEqual(stepped.fate);
+  });
+
   it('a commandable craft on rails whose conic meets the air is not reduced: it waits at the entry for the run its host is asked for', () => {
     const { far, asked } = world();
     // A capsule on an ellipse from 400 km down to 60 km: it meets the top of the air within half a revolution.
@@ -116,6 +146,20 @@ describe('the far set', () => {
     far.advanceTo(TICK0 + 120 * 7200);
     expect(v3.dist(o.vessel.r, at)).toBe(0);
     expect(asked).toHaveLength(1);
+    // A host whose island is about another body cannot run it: it is HELD there, never reduced, and is shown where it stands.
+    const elsewhere = islandAt(s, 'moon');
+    expect(far.runsInto(elsewhere, TICK0 + 120 * 7200)).toBe(0);
+    far.advanceTo(TICK0 + 120 * 9000, elsewhere);
+    expect(o.waiting).toBe(true);
+    expect(o.tier).toBe('rails');
+    expect(v3.dist(o.vessel.r, at)).toBe(0);
+    const shown = viewOfFar(new BodyFrames(s.system, s.deps.terrain), far, o, TICK0 + 120 * 9000)!;
+    expect(shown.mode).toBe('integrated');
+    expect(v3.dist(shown.r, at)).toBe(0);
+    // The island of its own body takes it at the tick it is asked: it flies on from its entry state, at full fidelity.
+    const home = islandAt(s, 'earth');
+    expect(far.runsInto(home, TICK0)).toBe(1);
+    expect(home.member('bravo')!.tier).toBe('full');
     // The same ellipse flown by a bare stage: the Reduced tier takes it and flies it on.
     const { far: other, asked: none } = world();
     const stage = fragment('stage', s.defs.parts['meridian-interstage-2']!, ra, 0);

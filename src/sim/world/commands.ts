@@ -15,6 +15,12 @@ import { dockFace, findPartByKey, rideBody, type Vessel } from '../vessel';
 import { PILOT_ACCOUNT } from './api';
 import type { World } from './sim';
 
+/**
+ * How far from the pilot's vessel another commanded vessel may be for the pilot to take its seat with the cycling
+ * keys, m: v1's reach (its 27 km bubble). No rules field states it yet (request island-core-5).
+ */
+export const SEAT_REACH = 27_000;
+
 const ok: CommandResult = { ok: true };
 const refuse = (reason: string): CommandResult => ({ ok: false, reason });
 
@@ -120,7 +126,18 @@ export function makeCommands(w: World): PlayerCommands {
       return ok;
     },
     cycleActiveVessel: (direction: 1 | -1): CommandResult => {
-      const list = w.roster.filter((v) => w.island.member(v.id)?.vessel === v && w.controllable(v));
+      // The vessels the pilot may take: commanded, about the same body, within the seat reach of the pilot's own, in
+      // the island or outside it (the island forms about the one that is taken).
+      const own = w.island.stateOf(w.active.id);
+      const list = w.roster.filter((v) => {
+        if (v === w.active) return true;
+        if (!w.controllable(v) || !own) return false;
+        if (w.island.member(v.id)?.vessel === v) return v3.dist(w.island.stateOf(v.id)!.r, own.r) <= SEAT_REACH;
+        const o = w.far.find(v.id);
+        if (!o || o.bodyId !== w.island.bodyId) return false;
+        w.far.sync(o, w.tick);
+        return !o.removed && v3.dist(w.far.stateAt(o, w.tick).r, own.r) <= SEAT_REACH;
+      });
       const i = list.indexOf(w.active);
       if (list.length < 2 || i < 0) return refuse('No other controllable vessel in range');
       w.takeVessel(list[(i + (direction === -1 ? list.length - 1 : 1)) % list.length]!);

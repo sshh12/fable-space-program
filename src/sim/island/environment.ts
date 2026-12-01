@@ -22,6 +22,11 @@ const SURFACE_KIND_COLLISION_CEILING = 3000;
 
 const NO_ATMOSPHERE = (): AtmosphereSample => VACUUM;
 
+/** What a terrain authority offers beyond the contract's `TerrainProvider` for read-outs (the real provider does; a test surface whose `heightAt` has no cache need not). */
+interface StableHeights {
+  stableHeightAt(bodyId: string, dir: Vec3, lambdaMin: number): number;
+}
+
 /** Per-body constants shared by every environment on that body. */
 export interface BodyEnvBase {
   info: BodyInfo;
@@ -79,8 +84,23 @@ export class IslandEnv implements VesselEnvironment {
     };
   }
 
+  /**
+   * A RECORDED read-out's environment above the terrain regime (a milestone's data): its band-limited heights are the terrain authority's
+   * `stableHeightAt` when it has one (src/terrain/provider.ts; request island-core-3), a function of the body, the
+   * direction and the band alone. `heightAt` there truncates at the finest level that happens to be resident, so a
+   * radar altitude would depend on which discs other requests left in the cache. Not where a disc of the island
+   * itself covers the point (`covered`: near a landing the read-out is the fine one). A step's environment and the
+   * live read-outs never set it: the pilot flies its descent on the radar altitude, and the flight is unchanged.
+   */
+  stableBand = false;
+  covered: ((dirFixed: Vec3) => boolean) | null = null;
+
   readonly terrainHeight = (dirFixed: Vec3, lambdaMin?: number): number => {
     if (!this.base!.hasTerrain) return 0;
+    if (this.stableBand && lambdaMin !== undefined && !(this.covered !== null && this.covered(dirFixed))) {
+      const stable = (this.terrain as TerrainProvider & Partial<StableHeights>).stableHeightAt;
+      if (stable !== undefined) return stable.call(this.terrain, this.bodyId, dirFixed, lambdaMin);
+    }
     return this.terrain.heightAt(this.bodyId, dirFixed, lambdaMin);
   };
 
