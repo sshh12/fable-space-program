@@ -9,7 +9,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
-import { DOCKED_START_PENDING, reachCostFor, reachTable, stagedLibrary, type ReachTable } from './reachTable';
+import { DOCKED_START_PENDING, portRateOf, reachCostFor, reachTable, stagedLibrary, type ReachTable } from './reachTable';
 
 /** MARGINAL rows: under 5 % of their cost at their stated depot count, and Mercury held (closed on paper, not flown). */
 const MARGINAL = ['charon', 'dione', 'mercury', 'pluto', 'tethys'];
@@ -67,10 +67,44 @@ describe('reach by refuelling: the Albatross and the Pelican Heavy depots', () =
     }
   });
 
+  it('the drop-tank rows are flyable by the operating rule: no depot feeds an engine; transfers in coasts, into room, at the port rate; empty depots dropped', () => {
+    const c = table.cruiser;
+    const rate = portRateOf(defs);
+    expect(rate).toBe(40);
+    for (const r of table.rows.filter((x) => x.dropTank)) {
+      const s = r.schedule!;
+      expect(s.feasible, `${r.bodyId}: ${s.reason}`).toBe(true);
+      expect(r.depots, r.bodyId).toBeLessThanOrEqual(6);
+      // Nothing moves before the departure: the cruiser leaves the refuel orbit full, the depots carried.
+      expect(s.steps[0]!.moved.every((x) => x === 0), r.bodyId).toBe(true);
+      expect(s.steps[0]!.massBefore, r.bodyId).toBeCloseTo(c.dry + c.capacity + r.dropTanks! * (table.depot.dry + table.depot.load), 0);
+      const moved = new Array<number>(r.dropTanks!).fill(0);
+      let docked = r.dropTanks!;
+      for (const st of s.steps) {
+        // Every burn from the cruiser's own tanks, which never hold more than their capacity.
+        expect(st.burnt, `${r.bodyId}: ${st.leg.name}`).toBeLessThanOrEqual(st.ownBefore);
+        expect(st.ownBefore).toBeLessThanOrEqual(c.capacity + 1e-6);
+        st.moved.forEach((x, i) => (moved[i] = (moved[i] ?? 0) + x));
+        docked -= st.dropped;
+        // The mass carried counts every depot still docked, with its dry mass.
+        expect(st.massBefore).toBeGreaterThanOrEqual(c.dry + st.ownBefore + docked * table.depot.dry - 1e-6);
+      }
+      expect(moved.every((x) => x <= table.depot.load + 1e-6)).toBe(true);
+      // A depot's 45 t cross the port in about 19 minutes: a coast of the cruise holds it many times over.
+      expect(s.transferSeconds).toBeCloseTo(table.depot.load / rate, 0);
+      expect(s.transferSeconds).toBeLessThan(0.001 * s.arcSeconds);
+      expect(r.margin, r.bodyId).toBeCloseTo(Math.min(c.ve * Math.log((c.dry + c.afterAscent) / c.dry) - r.before, s.margin), 3);
+    }
+    // One drop tank does not carry Mimas under the rule (the capture lacks propellant); Enceladus needs two for a margin over 5 %.
+    const mimas = table.rows.find((x) => x.bodyId === 'mimas')!;
+    expect(mimas.dropTanks).toBe(2);
+    expect(mimas.closesWith).toBeUndefined();
+  });
+
   it('every loss states its source: the departure from the refuel orbit as the pilot plans it, the rest modelled, none flown', () => {
     for (const r of table.rows) {
       for (const l of r.legs) {
-        expect(l.source, `${r.bodyId}: ${l.name}`).toBe(/departure from the high/i.test(l.name) ? 'planned' : 'modelled');
+        expect(l.source, `${r.bodyId}: ${l.name}`).toBe(/departure from the high/i.test(l.name) && !/corrections/.test(l.name) ? 'planned' : 'modelled');
         expect(l.loss, `${r.bodyId}: ${l.name}`).toBeGreaterThanOrEqual(0);
       }
     }

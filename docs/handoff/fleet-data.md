@@ -43,12 +43,12 @@ that count and its MARGINAL margin stand beside it, with the full-tank margin.
 | **Pluto** | 3 | 171.5 | 9,944 | 12,781 | **359 M** | - | 633 M | same; broken-plane arc only (direct fails by 6.6 km/s) |
 | **Mercury** | 4 | 180 | 10,234 | 12,661 | 768, **held M** | 3: 516 M | (is 4) | planned departure 134, modelled capture 481; direct arc |
 | **Tethys** | 4 | 180 | 10,234 | 13,305 | **124 M** | - | (is 4) | same; broken-plane arc (direct: 39) |
-| Enceladus | 5 (1) | 180 + 45 | 11,589 | 14,053 | 731 | - | - | **reach by calculation; flight pending a docked start** |
-| Io | 5 (1) | 180 + 45 | 11,589 | 13,868 | 916 | - | - | **same** |
-| Mimas | 6 (2) | 180 + 90 | 12,692 | 14,836 | 1,052 | 5 (1): 90 M | - | **same** |
+| Enceladus | 6 (2) | 180 + 90 | 12,532 | 14,151 | 1,576 | 5 (1): 626 M | - | **reach by calculation, under the drop-tank operating rule; flight pending a docked start** |
+| Io | 5 (1) | 180 + 45 | 11,518 | 13,797 | 917 | - | - | **same** |
+| Mimas | 6 (2) | 180 + 90 | 12,531 | 14,790 | 937 | 5 (1) does not close | - | **same** |
 
 **Answer (replaces Q17's of the fix round).** Every one of the 31 bodies besides Earth closes, none with more than
-six depot flights; the most is Mimas with 6 (two kept docked as drop tanks). By the depot-count rule:
+six depot flights; the most are Enceladus and Mimas with 6 (two kept docked as drop tanks, flown by the operating rule below). By the depot-count rule:
 - Mercury needs 4 flights for a margin above 5 % (3 close at 516 m/s).
 - Miranda closes at 3 with 802 m/s. With the planned departure it is no longer MARGINAL.
 
@@ -57,7 +57,8 @@ six depot flights; the most is Mimas with 6 (two kept docked as drop tanks). By 
 - Dione: departure planned, capture modelled, MARGINAL at 3 and at 4 flights (333 / 606), on a broken-plane arc.
 - Mercury: departure planned, capture modelled, held MARGINAL by the lead until the pilot flies it.
 - Miranda: departure planned, capture modelled, 802 m/s at 3 flights: no longer MARGINAL.
-- Enceladus, Io and Mimas: modelled and planned on paper only, not flyable until a docked start exists.
+- Enceladus, Io and Mimas: modelled and planned on paper only, under the drop-tank operating rule, not flyable
+  until a docked start exists.
 
 Newly MARGINAL under the rule: Charon and Pluto (broken-plane arcs only), and Tethys (full tanks, 124 m/s). Each
 would need a drop tank, and so a docked start, to rise above 5 %.
@@ -70,15 +71,34 @@ number, and the table's is the more demanding of the two. Mercury stays MARGINAL
 until the pilot flies its 5 km/s capture. With 4 flights it closes if the capture loses under about 1,250 m/s
 (768 + the modelled 481).
 
-**Docked start (Enceladus, Io, Mimas).** Request docs/requests/fleet-data-8.md, for contact-docking:
+**Drop tanks: the OPERATING RULE** (lead decision of 2026-11-30, request fleet-data-8; `dropTankSchedule`, held by
+reach.test.ts).
+- A drop tank feeds no engine.
+- Propellant crosses the port only by a transfer in a COAST, at the port's rate (H: 40 kg/s), into room the
+  cruiser's own tanks have.
+- An empty depot is undocked before the next burn, and its dry mass (9.0 t) rides until then.
+
+Flown so from the refuel orbit:
+- The departure is ONE escape burn: the perigee is 97 m/s from escape, so no kick fits. It burns only the
+  cruiser's own 180 t, with the full depots carried.
+- In the cruise after it, the depots fill the room that burn left (45 t in 1,125 s per port), and the empty ones
+  are dropped.
+- The corrections, the plane change and the capture follow from the cruiser's tanks.
+
+The result:
+- Enceladus needs 6 flights (2 drop tanks) for 1,576 m/s; with 5 it closes at 626, MARGINAL.
+- Io: 5 flights, 917 m/s.
+- Mimas: 6 flights, 937 m/s; 5 do not close (the capture lacks 0.2 t).
+- The earlier 1,052 m/s for Mimas was the staging formula: the drop tank's LH2 burned first through the engines
+  and the empty depot cast off before the cruiser's own LH2. The rule forbids that.
+
+**Docked start (Enceladus, Io, Mimas).** Decided by the lead: a scenario `docked` list, not a pre-docked vehicle;
+one of the three is flown whole in contact-docking's acceptance. Request docs/requests/fleet-data-8.md, for contact-docking:
 - **Assembled state.** The cruiser after separation, its 4 tanks filled to 180 t by 4 depot flights, with full
-  45 t depots docked dp-port to sc-side-port (and sc-side-port-2 for Mimas). It sits in the high refuel orbit
-  (200 km x 369,910 km) at least one revolution before the window's perigee.
-- **Option A, no format change:** a pre-docked vehicle definition. `validateVehicle` holds each stage, not the
-  vehicle, to one craft. It is untried, and adding it is a lead decision.
-- **Option B:** a `docked` list in `ScenarioDef`.
-- **Feed rule to decide.** The table credits the drop tank as a stage burned first at the engines' 85 kg/s.
-  Today's H port transfers 40 kg/s, so either a crossfeed across a docked port or a recomputation.
+  45 t depots docked dp-port to sc-side-port (and sc-side-port-2 for Enceladus and Mimas). It sits in the high
+  refuel orbit (200 km x 369,910 km) at least one revolution before the window's perigee.
+- **Decided:** the start is a scenario `docked` list. The fleet's vehicles and `validateVehicle` are unchanged.
+  The feed is the operating rule above; no port rate is raised.
 
 ## FIX ROUND (2026-11-24, after the independent review; this section replaces the sections below where they differ)
 

@@ -152,6 +152,25 @@ export function plannedRefuelDeparture(defs: DefLibrary, c: Cruiser, impulsive: 
 }
 
 /**
+ * The finite-burn loss of one leg of `deltaVToOrbit` for a burn starting at mass m (kg), and its source: the
+ * departure from the refuel orbit as the pilot plans it, every other leg by the model (omega: the parking orbit's
+ * rate for the raise, 1.39 of it at the refuel orbit's perigee, a near-parabolic periapsis at the target).
+ */
+export function legLoss(defs: DefLibrary, bodyId: string, name: string, impulsive: number, m: number, c: Cruiser): { loss: number; source: LossSource } {
+  const body = defs.bodies[bodyId]!;
+  const earth = defs.bodies[launchBodyOf(defs)]!;
+  const circ = Math.sqrt(earth.mu / (earth.radius + DEFAULT_PARKING_ALTITUDE) ** 3);
+  const rateAt = (t: typeof body): number => Math.SQRT2 * Math.sqrt(t.mu / (t.radius * 1.05) ** 3);
+  const planet = body.parent ? defs.bodies[body.parent] : undefined;
+  const atOrigin = /raise|departure|transfer to/i.test(name);
+  const atPlanet = /planet/i.test(name) && /capture/i.test(name) && !/flyby/i.test(name) && planet;
+  const fromRefuel = /departure from the high/i.test(name);
+  const omega = /plane change/i.test(name) ? 0 : atOrigin ? (fromRefuel ? 1.39 * circ : /raise/i.test(name) ? circ : Math.SQRT2 * circ) : rateAt(atPlanet ? planet! : body);
+  const planned = fromRefuel ? plannedRefuelDeparture(defs, c, impulsive, m) : null;
+  return planned !== null ? { loss: planned, source: 'planned' } : { loss: burnLoss(impulsive, m, c, omega), source: 'modelled' };
+}
+
+/**
  * The legs of `deltaVToOrbit` with the finite-burn losses of a cruiser that starts the 'after' legs at mass m0After:
  * the departure from the refuel orbit as the pilot plans it, every other leg by the model.
  */
@@ -160,11 +179,6 @@ export function costed(defs: DefLibrary, bodyId: string, refuelled: boolean, c: 
   const body = defs.bodies[bodyId]!;
   if (refuelled && body.parent === origin) return null;
   const result = legsOf(defs, bodyId, refuelled, brokenPlane);
-  const earth = defs.bodies[origin]!;
-  const r0 = earth.radius + DEFAULT_PARKING_ALTITUDE;
-  const circ = Math.sqrt(earth.mu / r0 ** 3);
-  const rateAt = (t: typeof body): number => Math.SQRT2 * Math.sqrt(t.mu / (t.radius * 1.05) ** 3);
-  const planet = body.parent ? defs.bodies[body.parent] : undefined;
   let before = 0;
   let after = 0;
   let m = m0Before;
@@ -173,18 +187,13 @@ export function costed(defs: DefLibrary, bodyId: string, refuelled: boolean, c: 
   const legs: CostedLeg[] = [];
   if (pastRefuel) m = m0After;
   for (const leg of result.legs) {
-    const atOrigin = /raise|departure|transfer to/i.test(leg.name);
-    const atPlanet = /planet/i.test(leg.name) && /capture/i.test(leg.name) && !/flyby/i.test(leg.name) && planet;
-    const fromRefuel = /departure from the high/i.test(leg.name);
-    const omega = /plane change/i.test(leg.name) ? 0 : atOrigin ? (fromRefuel ? 1.39 * circ : /raise/i.test(leg.name) ? circ : Math.SQRT2 * circ) : rateAt(atPlanet ? planet : body);
-    if (fromRefuel && !pastRefuel) {
+    if (/departure from the high/i.test(leg.name) && !pastRefuel) {
       pastRefuel = true;
       m = m0After;
     }
-    const planned = fromRefuel ? plannedRefuelDeparture(defs, c, leg.deltaV, m) : null;
-    const loss = planned ?? burnLoss(leg.deltaV, m, c, omega);
-    legs.push({ name: leg.name, impulsive: leg.deltaV, loss, source: planned !== null ? 'planned' : 'modelled' });
-    const eff = leg.deltaV + loss;
+    const l = legLoss(defs, bodyId, leg.name, leg.deltaV, m, c);
+    legs.push({ name: leg.name, impulsive: leg.deltaV, ...l });
+    const eff = leg.deltaV + l.loss;
     m = m * Math.exp(-eff / c.ve);
     if (refuelled && !pastRefuel) before += eff;
     else after += eff;
@@ -192,6 +201,88 @@ export function costed(defs: DefLibrary, bodyId: string, refuelled: boolean, c: 
   }
   after += result.allowances.corrections;
   return { before, after, capture, result, legs };
+}
+
+/** The transfer rate (kg/s) of the depot's docking port: the only way its propellant reaches the cruiser. */
+export function portRateOf(defs: DefLibrary): number {
+  for (const p of defs.vehicles['meridian-pelican-heavy']!.parts) {
+    if (!p.id.startsWith('dp-')) continue;
+    const m = defs.parts[p.def]!.modules.find((x) => x.type === 'dockingPort');
+    if (m && m.type === 'dockingPort' && m.transfer) return m.transfer.maxRate;
+  }
+  return 0;
+}
+
+export interface DropTankStep {
+  /** The burn (a leg of deltaVToOrbit, or the corrections allowance), flown from the cruiser's own tanks. */
+  leg: CostedLeg;
+  massBefore: number;
+  ownBefore: number;
+  burnt: number;
+  /** In the coast BEFORE this burn: kg moved from each docked depot into the room of the cruiser's tanks, and the depots undocked empty. */
+  moved: number[];
+  dropped: number;
+}
+
+export interface DropTankSchedule {
+  feasible: boolean;
+  reason?: string;
+  steps: DropTankStep[];
+  /** Effective delta-v of the burns after the refuel, the margin left (own propellant after the last coast), m/s. */
+  after: number;
+  margin: number;
+  /** The longest coast a transfer needs (depots on their own ports, in parallel), s; the arc's time of flight, s. */
+  transferSeconds: number;
+  arcSeconds: number;
+}
+
+/**
+ * The OPERATING RULE of drop tanks (lead decision of 2026-11-30, request fleet-data-8): a docked depot feeds no
+ * engine; its propellant crosses the port only by the player's transfer, in a COAST, at the port's rate, into
+ * room the cruiser's own tanks have; a depot emptied in a coast is undocked before the next burn, and until then
+ * its dry mass (tank, ring, port, quads) is carried. Flown so from the refuel orbit with four full tanks and k full
+ * depots docked: the departure is ONE escape burn (the refuel orbit's perigee is within about 100 m/s of escape:
+ * no perigee kick fits below it), all of it from the cruiser's own 180 t with the depots carried; in the cruise
+ * after it the depots fill the room it burnt and the empty ones are dropped; the corrections allowance is a burn
+ * of that cruise; then the remaining legs, each after a coast that moves what is left.
+ */
+export function dropTankSchedule(defs: DefLibrary, c: Cruiser, depot: { load: number; dry: number }, bodyId: string, k: number, rate: number, brokenPlane = true): DropTankSchedule {
+  const result = legsOf(defs, bodyId, true, brokenPlane);
+  const from = result.legs.findIndex((l) => /departure from the high/i.test(l.name));
+  const burns = result.legs.slice(from).map((l) => ({ name: l.name, impulsive: l.deltaV }));
+  burns.splice(1, 0, { name: 'corrections allowance (in the cruise)', impulsive: result.allowances.corrections });
+  let own = c.capacity;
+  let tanks: number[] = Array.from({ length: k }, () => depot.load);
+  const mass = (): number => c.dry + own + tanks.length * depot.dry + tanks.reduce((s, x) => s + x, 0);
+  let transferSeconds = 0;
+  const coast = (): { moved: number[]; dropped: number } => {
+    const moved = tanks.map((x) => {
+      const y = Math.min(x, Math.max(0, c.capacity - own));
+      own += y;
+      transferSeconds = Math.max(transferSeconds, y / rate);
+      return y;
+    });
+    tanks = tanks.map((x, i) => x - moved[i]!);
+    const before = tanks.length;
+    tanks = tanks.filter((x) => x > 1e-6);
+    return { moved, dropped: before - tanks.length };
+  };
+  const steps: DropTankStep[] = [];
+  let after = 0;
+  for (const b of burns) {
+    const co = coast();
+    const massBefore = mass();
+    const l = /corrections/.test(b.name) ? { loss: 0, source: 'modelled' as const } : legLoss(defs, bodyId, b.name, b.impulsive, massBefore, c);
+    const eff = b.impulsive + l.loss;
+    const burnt = massBefore * (1 - Math.exp(-eff / c.ve));
+    steps.push({ leg: { name: b.name, impulsive: b.impulsive, ...l }, massBefore, ownBefore: own, burnt, moved: co.moved, dropped: co.dropped });
+    if (burnt > own) return { feasible: false, reason: `${b.name}: ${(burnt / 1000).toFixed(1)} t to burn, ${(own / 1000).toFixed(1)} t in the cruiser's own tanks`, steps, after, margin: -Infinity, transferSeconds, arcSeconds: result.transferTime };
+    own -= burnt;
+    after += eff;
+  }
+  coast();
+  const m = mass();
+  return { feasible: true, steps, after, margin: c.ve * Math.log(m / (m - own)), transferSeconds, arcSeconds: result.transferTime };
 }
 
 export interface ReachRow {
@@ -223,6 +314,8 @@ export interface ReachRow {
   pending?: string;
   /** With full tanks (the depot flights that fill them), where that is more than the stated count. */
   fullTanks?: { depots: number; margin: number; marginal: boolean };
+  /** A drop-tank row: its burns, transfers and drops under the operating rule. */
+  schedule?: DropTankSchedule;
   /** The fewer depot flights that close too, with their (MARGINAL) margin, where the row states more. */
   closesWith?: { depots: number; margin: number };
   /** For a MARGINAL row on a broken-plane arc: the same profile on the best direct arc (the arc the pilot flies). */
@@ -245,7 +338,7 @@ export function reachTable(defs: DefLibrary): ReachTable {
   const dvAscent = dvOf(c.afterAscent);
   // Depots docked at the cruiser's H ports as drop tanks (fed across the port, then cast off).
   const dropPorts = analyzeVehicle(defs, defs.vehicles['meridian-albatross']!).ports.filter((p) => p.portType === 'h').length;
-  const withDrop = (k: number): number => c.ve * Math.log((full + k * (depot.dry + depot.load)) / (full + k * depot.dry)) + dvFull;
+  const rate = portRateOf(defs);
   const rows: ReachRow[] = [];
   const origin = launchBodyOf(defs);
   const marginalOf = (margin: number, cost: number): boolean => margin < MARGINAL_SHARE * cost;
@@ -286,20 +379,21 @@ export function reachTable(defs: DefLibrary): ReachTable {
         }
         row = chosen;
       } else {
-        // Four full tanks are not enough: depots stay docked as drop tanks, one or two (planned at the assembled mass).
+        // Four full tanks are not enough: depots stay docked as drop tanks, one or two, flown by the operating rule.
         let best: ReachRow | null = null;
+        const raise = refuel.legs.slice(0, refuel.legs.findIndex((l) => /departure from the high/i.test(l.name)));
         for (let k = 1; k <= dropPorts && (best === null || marginalOf(best.margin, best.cost)); k++) {
-          const heavy = costed(defs, b.id, true, c, ascent, full + k * (depot.dry + depot.load))!;
-          const m = Math.min(dvAscent - heavy.before, withDrop(k) - heavy.after);
-          const next: ReachRow = { bodyId: b.id, direct: direct.after, directMargin, before: heavy.before, after: heavy.after, singleRefuelMargin: single, depots: fill + k, propellant: c.capacity + k * depot.load, deltaVWith: withDrop(k), dropTank: true, dropTanks: k, margin: m, cost: heavy.before + heavy.after, marginal: false, legs: heavy.legs };
+          const s = dropTankSchedule(defs, c, depot, b.id, k, rate);
+          const m = s.feasible ? Math.min(dvAscent - refuel.before, s.margin) : -Infinity;
+          const next: ReachRow = { bodyId: b.id, direct: direct.after, directMargin, before: refuel.before, after: s.after, singleRefuelMargin: single, depots: fill + k, propellant: c.capacity + k * depot.load, deltaVWith: s.after + s.margin, dropTank: true, dropTanks: k, margin: m, cost: refuel.before + s.after, marginal: false, legs: [...raise, ...s.steps.map((x) => x.leg)], schedule: s };
           if (best && best.margin > 0 && marginalOf(next.margin, next.cost)) break;
           if (best && best.margin > 0) next.closesWith = { depots: best.depots, margin: best.margin };
           best = next;
         }
         row = best!;
         if (marginalOf(row.margin, row.cost) && row.legs.some((l) => /plane change/i.test(l.name))) {
-          const arc = costed(defs, b.id, true, c, ascent, full + row.dropTanks! * (depot.dry + depot.load), false)!;
-          row.directArc = { cost: arc.before + arc.after, margin: Math.min(dvAscent - arc.before, withDrop(row.dropTanks!) - arc.after) };
+          const arc = dropTankSchedule(defs, c, depot, b.id, row.dropTanks!, rate, false);
+          row.directArc = { cost: refuel.before + arc.after, margin: arc.feasible ? Math.min(dvAscent - refuel.before, arc.margin) : -Infinity };
         }
       }
     }
@@ -331,7 +425,7 @@ if (process.argv[1]?.endsWith('reachTable.ts')) {
   console.log(`cruiser: dry ${(c.dry / 1000).toFixed(1)} t, ${(c.capacity / 1000).toFixed(0)} t LH2 full (${f(c.ve * Math.log((c.dry + c.capacity) / c.dry))} m/s), ${(c.afterAscent / 1000).toFixed(1)} t after its ascent; depot ${(t.depot.load / 1000).toFixed(0)} t, dry ${(t.depot.dry / 1000).toFixed(1)} t`);
   for (const r of t.rows) {
     const legs = r.legs.map((l) => `${l.name.split(' ').slice(0, 2).join(' ')} ${f(l.impulsive)}+${f(l.loss)}${l.source[0]!.toUpperCase()}`).join('; ');
-    console.log(`${r.bodyId.padEnd(10)} depots ${r.depots}${r.dropTank ? ` (${r.dropTanks} as drop tanks)` : ''} LH2 ${(r.propellant / 1000).toFixed(1)} t ${f(r.deltaVWith)} m/s, cost ${f(r.cost)} (after ${f(r.after)}), margin ${f(r.margin)}${r.marginal ? ' MARGINAL' : ''}${r.held ? ` (${r.held})` : ''}${r.pending ? ` [${r.pending}]` : ''}` +
+    console.log(`${r.bodyId.padEnd(10)} depots ${r.depots}${r.dropTank ? ` (${r.dropTanks} as drop tanks)` : ''} LH2 ${(r.propellant / 1000).toFixed(1)} t ${f(r.deltaVWith)} m/s, cost ${f(r.cost)} (after ${f(r.after)}), margin ${f(r.margin)}${r.marginal ? ' MARGINAL' : ''}${r.held ? ` (${r.held})` : ''}${r.pending ? ` [${r.pending}]` : ''}${r.schedule ? `\n           schedule: ${r.schedule.steps.map((x) => `${x.moved.some((y) => y > 0) || x.dropped ? `coast moves ${x.moved.map((y) => (y / 1000).toFixed(1)).join('+')} t, drops ${x.dropped}; ` : ''}${x.leg.name.split(' ').slice(0, 2).join(' ')} at ${(x.massBefore / 1000).toFixed(1)} t burns ${(x.burnt / 1000).toFixed(1)} of ${(x.ownBefore / 1000).toFixed(1)} t`).join(' | ')}; longest transfer ${r.schedule.transferSeconds.toFixed(0)} s in a ${(r.schedule.arcSeconds / 86400).toFixed(0)}-day arc${r.schedule.feasible ? '' : ` INFEASIBLE: ${r.schedule.reason}`}` : ''}` +
       `${r.fullTanks ? ` | full tanks (${r.fullTanks.depots}): ${f(r.fullTanks.margin)}${r.fullTanks.marginal ? ' MARGINAL' : ''}` : ''}${r.closesWith ? ` | closes with ${r.closesWith.depots}: ${f(r.closesWith.margin)} MARGINAL` : ''}${r.directArc ? ` | direct arc: cost ${f(r.directArc.cost)}, margin ${f(r.directArc.margin)}` : ''}\n           ${legs}`);
   }
 }
