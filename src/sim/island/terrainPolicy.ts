@@ -120,15 +120,10 @@ export class TerrainPolicy {
 
   /** True when the full-detail surface at the point is built from final data. */
   isFinalAt(bodyId: string, dir: Vec3): boolean {
-    return this.coveredAt(bodyId, dir) || this.terrain.residency(bodyId, dir).complete;
-  }
-
-  /** True when the point is inside a disc of this policy that has resolved: a slot of the caller covers it, whatever else is in the cache. */
-  coveredAt(bodyId: string, dir: Vec3): boolean {
     for (const d of this.discs.values()) {
       if (!d.resolved || d.bodyId !== bodyId) continue;
       if (v3.angle(d.dir, dir) * d.bodyRadius <= d.radius - DISC_MARGIN) return true;
     }
-    return false;
+    return this.terrain.residency(bodyId, dir).complete;
   }
 }

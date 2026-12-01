@@ -115,12 +115,12 @@ export class Presenter {
     return planSubject(a, this.present, this.h.tick, this.h.stepCount, () => this.envOf(a));
   }
 
-  /** The step environment of a vessel in view, at the clock's tick. `record`: for a read-out that is recorded (a milestone's data): cache-independent heights above the terrain regime. */
-  envOf(e: ViewVessel, record = false): VesselEnvironment {
+  /** The environment of the read-outs of a vessel in view, at the clock's tick. */
+  envOf(e: ViewVessel): VesselEnvironment {
     const h = this.h;
     const ut = utOfTick(h.tick);
     if (e === this.lost) return h.frames.aim(this.lostEnv, e.bodyId, e.r, ut);
-    if (h.island.member(e.vessel.id)?.vessel === e.vessel) return h.island.environmentOf(e.vessel.id, record)!;
+    if (h.island.member(e.vessel.id)?.vessel === e.vessel) return h.island.environmentOf(e.vessel.id)!;
     const o = h.far.find(e.vessel.id);
     return o ? h.frames.aim(o.env, o.bodyId, e.r, ut) : e.env;
   }

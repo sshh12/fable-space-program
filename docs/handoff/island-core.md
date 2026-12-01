@@ -15,12 +15,15 @@ records agent; section 5 says what is not done.
 | Reference rebase; vessel and port targets; requests solar-system-sim-1, fleet-data-5, fleet-data-7 | done | 8e029b8, a7d53a5, 4c9a569 |
 | Fix round: findings 1-9, 11, 13, 14 | done | 26d272a ... 0fd47bf |
 | **Finding 15: the Armed tier costs nothing per tick**, with its exact proof and measurements | done | 5c9b853, 40eab22 |
-| Findings 10, 12, 17; cycling at 27 km; no ship is ever reduced; the outcome bound; recorded read-outs | done | 770a9cb, ecfff72 |
+| Findings 10, 12, 17; cycling at 27 km; no ship is ever reduced; the outcome bound | done | 770a9cb, ecfff72 |
+| **The altitude read-out is a function of state** (the lead's decision on island-core-5); the seat reach from the rules | done; the attended flight moved as decided | the commit of this file |
 | The Albatross's lost departure burns: cause found (the air), request island-core-4 | not this package's fix | d904064 |
 
-Golden: **`eed7f024d2b5831e`** (section 9). `npm run test:mission`: 37 of 39 in 95 s; red are the two
-tests of the pinned guard's UNATTENDED entries (section 6), which the records agent re-records once from
-this tree; the attended craft is judged at all 400 samples and is green. Suites: 428 of 428.
+Golden: **`dc750893aa3070a2`** (section 9), 596,926 steps. `npm run test:mission`: 35 of 39 in 87 s: every
+gate of the flight passes; red are the four comparisons with RECORDINGS of the flight before the lead's
+decision (the trajectory guard: attended samples, clamps, debris; the four QA scenarios after the lunar
+descent), which the records agent makes again once from this tree (request island-core-6, section 6).
+Suites: 430 of 430.
 
 ### 0.1 The review's findings
 
@@ -34,7 +37,7 @@ this tree; the attended craft is judged at all 400 samples and is green. Suites:
 | 10 | The hash depends on how a tick was reached | **stated and tested; removed for Armed members** | invariant 9 (1.5); `sequence.test.ts` names every field that differs and asserts that nothing else does |
 | 12 | `closestApproaches` stale on a coast, one period only | **fixed** (0fd47bf, ecfff72) | three revolutions; `vesselTarget.test.ts`: times within 0.05 s and distances within 1 cm of the minima of an independent propagation, the last one beyond the first period |
 | 15 | The Armed tier costs per tick | **fixed** (5c9b853) | section 4.1 |
-| 16 | `data.radarAltitude` differs between records with identical state | **fixed for the record** (770a9cb); the live read-out is the lead's decision | `LUNAR_ORBIT.data.radarAltitude` 104688.15925073893 m in two differently instrumented flights, 0 of the 17 milestones' data fields differ; request island-core-5 |
+| 16 | `data.radarAltitude` differs between records with identical state | **fixed** (invariant 12: the read-out and the terrain regime are functions of state) | 574 data fields of the 17 milestones bit-equal in two differently instrumented flights, `LUNAR_ORBIT.data.radarAltitude` 104688.15925073893 m and every touchdown read-out among them; `readout.test.ts` |
 | 17 | Behaviour changed without being stated | **fixed** (770a9cb) | an event is tagged with the body it happened about (`eventBodies.test.ts`); cycling reaches 27 km again (`vesselTarget.test.ts`); rails warp near debris in the air: `far.test.ts` shows the Reduced tier carries it to the state (to the bit) and the fate of stepping, so the refusal is not restored |
 | - | `hash()` time | measured | 2 vessels 4.4 kB, hash 0.25 ms; 64 capsules 139 kB, 4.2 ms; 64 stacks of 42 parts 490 kB, 24 ms: off the step path |
 
@@ -95,7 +98,7 @@ hash(): string
 tierOf(vesselId: string): MemberTier | null
 stateOf(vesselId: string): { r: Vec3; v: Vec3 } | null      // VES origin in BCI, whatever the frame
 seatOf(accountId: string): { vesselId; controls; sasHold: Vec3 | null; reference: 'surface' | 'orbit'; latchOpenTick: number | null } | null
-environmentOf(vesselId: string, record?: boolean): VesselEnvironment | null   // record: for a recorded read-out (1.5, invariant 10)
+environmentOf(vesselId: string): VesselEnvironment | null   // the environment of the member's READ-OUTS (1.5, invariant 12)
 reach(point: { r: Vec3; v: Vec3; radius: number }, exceptId?: string): Reach
 linkedTo(vesselId: string): ReadonlySet<string>
 thresholdWatch(): boolean
@@ -213,9 +216,18 @@ type ThresholdOutcome = 'partDestroyed' | 'jointBroken' | 'crewLost' | 'chuteFai
     the header of `armed.ts`, and the tests compare with the rule evaluated on every pair at every test
     tick. A rails advance runs the schedule ahead on the conics and LANDS on the tick of (a) and (b).
 11. **At most one `outcome` operation per member per control tick** (1.4).
-12. **Recorded read-outs do not depend on the terrain cache**: `environmentOf(id, true)` answers
-    band-limited heights from the terrain authority's `stableHeightAt` above the terrain regime where no
-    disc of the island covers the point. The live read-out and the terrain-regime flag still do (section 7).
+12. **The altitude read-out is a function of the vessel's state, never of the terrain cache** (the lead's
+    decision on island-core-5; `IslandEnv.readout`, `readout.test.ts`). `environmentOf(id)` is the
+    environment of a member's read-outs (radar altitude, the land / water under it, a milestone's data, the
+    warp ladder's terrain clamp). THE RULE: with h the radar altitude of the vessel above the STABLE surface
+    (the terrain authority's `stableHeightAt`: the body, the direction and the band alone) and H =
+    `rules.terrain.requestRadarAltitude` (2 km): for h >= H the read-out measures to the stable surface;
+    for h <= 0.75 H to the surface THE STEP USES (the band-limited query of the step's own ground clearance,
+    0.3 m at the ground: every crater the lander is about to meet); between, linearly in h from the one to
+    the other. H is also where `terrainWork` puts the member in the terrain regime, decided on the same
+    stable surface (a function of state too): from there a disc under a commanded vessel is requested and a
+    step's queries are complete (`incompleteQueries` 0), so the step's surface is guaranteed where the
+    read-out uses it. Measured at the hand-over on the lunar descent: section 4.2.
 
 ### 1.6 What is deterministic, and under which inputs
 
@@ -247,6 +259,13 @@ vessel to sleep. It receives each as an operation. 1,000 seeded runs: no thresho
 | `WireCommand` of the seat | `applyInput({ kind: 'command', ... })`; `CommandOutcome` |
 | the SAS velocity reference | `applyInput({ kind: 'reference', ... })` |
 
+**Open for netcode-client, plainly.** (1) A replica's and the server's `hash()` agree at CONTROL ticks
+(`tick % 4 = 0`), not at every tick: a member has one `outcome` per control tick and the replica holds at
+its limits for up to three steps before it. (2) `canonicalPoseOp` is a STATED duty of the sender with no
+enforcement in code: it lives in `src/net/codec/messages.ts`, which `src/sim` may not import, so the island
+applies the pose it is given; a sender that hands its own island the unquantised pose is not caught here.
+Its test belongs with the sender.
+
 Island codec: `FSPI`, u16 version (1, unchanged by this round), defsHash, island id, the body as one block
 (tick, body, rate, merge tick, rails-warp flag, reference orbit, members with their mode, anchor, nascent
 pairs, U5 pairs, capture slots, seats sorted by account, queued inputs in the canonical order), the names.
@@ -255,10 +274,9 @@ pairs, U5 pairs, capture slots, seats sorted by account, queued inputs in the ca
 
 1-21 stand as in the history of this file. Since the fix round:
 
-22. **The cycling keys reach a commanded vessel within 27 km of the pilot's own** (`SEAT_REACH`,
-    `src/sim/world/commands.ts`; the lead did not accept island members only), about the same body, in the
-    island or outside it: the island forms about the one taken. No rules field states the distance yet
-    (request island-core-5).
+22. **The cycling keys reach a commanded vessel within `rules.claim.seatReach` (27 km) of the pilot's own**
+    (the lead did not accept island members only), about the same body, in the island or outside it: the
+    island forms about the one taken.
 23. **Rails warp is not refused for debris in the air nearby**: shown by `far.test.ts` (a stage falling
     from 90 km: after a 60 s advance it is where 7,200 steps put it, to the bit, and has the same fate).
 24. **The Reduced tier flies no ship.** `FarOptions.reduceUnhosted` is gone. A commandable vessel on rails
@@ -279,32 +297,36 @@ pairs, U5 pairs, capture slots, seats sorted by account, queued inputs in the ca
     one body) and the host asks again: `island.tick` says where it landed, as for every event.
 30. **Inside the terrain gate a member is not Armed** (on rails, Full tier): the terrain work of the control
     tick is its, exactly as before; the gate is low (12.9 km on the Moon) for anything in orbit.
-31. **Only RECORDED read-outs take the stable terrain heights.** The live radar altitude decides the
-    pilot's descent: on stable heights the attended flight is another (request island-core-5).
+31. **The read-out goes over to the step's surface by a blend, not at an instant** (the lead's rule asks
+    that the pilot's descent see no step): linear in the radar altitude above the stable surface over the
+    upper quarter under the hand-over (`READOUT_BLEND`, the one number of it that is not a rule).
 
 ## 3. How to run and verify
 
-- `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`: 37 of 39 at `eed7f024d2b5831e`, 596,933
-  steps, 95 s.
+- `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`: 35 of 39 at `dc750893aa3070a2`, 596,926
+  steps, 87 s (red: the four comparisons with recordings, request island-core-6).
 - `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/sim src/pilot tests/unit/sim-island
-  tests/unit/sim-world tests/unit/sim-vessel`: 428 of 428, 46 s.
+  tests/unit/sim-world tests/unit/sim-vessel`: 430 of 430, 48 s.
 - The proofs of the golden: `npx tsx tools/sim/vesselRecord.ts --compare <before> <after>` (every vessel at
   the guard's 400 control ticks), `npx tsx tools/dev/record-mission-baseline.ts --exact
   tests/mission/rebaseline/2026-11-30-final.json --reference tests/mission/rebaseline/2026-11-25-reduced-after.json`,
   and `npx tsx tools/sim/hashParts.ts` (what the golden is made of, part by part).
 - The Armed tier's cost: `node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/armedCost.ts 100 1000 10000`.
+- The read-out at its hand-over: `node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/readoutHandOver.ts`;
+  the envelope: `npx tsx tools/dev/record-mission-baseline.ts --envelope tests/mission/rebaseline/2026-11-30-readout-after.json
+  --controls tests/mission/controls-v1.json [--reference tests/mission/rebaseline/2026-11-30-final.json]`.
 - `npx vitest run tools/dev/boundaries.test.ts`; `node tools/dev/check-stubs.mjs`.
 
 ## 4. The brief's acceptance lines
 
 | Line | Result |
 |---|---|
-| An island of one equals `stepVessel` on the tick-grid World bit for bit; debris by fate | **Met for the attended craft and the six fixtures** (400 of 400 guard samples, green in the mission). Debris: section 6 |
+| An island of one equals `stepVessel` on the tick-grid World bit for bit; debris by fate | **Met for the six fixtures, and for the attended craft up to eed7f024d2b5831e** (400 of 400 guard samples); the read-out rule then moved the flight as decided: the whole guard is re-recorded (section 6) |
 | A counter proves it never takes the sub-stepped path where v1 would not | **Met** on the mission (0) |
 | Two craft 20 m apart, low orbit and 30 AU, across the pair-regime boundary: under 0.1 mm/s, same tick | **Met**: 3.5e-10 m/s, 4.3e-28 m/s |
 | Island codec: checkpoint at a staging tick, a U5 pair, an occupied slot: 6,000 steps; replay of an input list | **Met**; restored at every tick with several seats; with Armed members (`armed.test.ts`) |
 | SimSnapshot from the view equals the wave-3 World's on 200 recorded states | **Met** but for the `patches` block of 12 states of `qa-translunar` (the three-period encounter search, stated in the test) |
-| `npm run test:mission` on the shrunk World under 5 minutes, zero incomplete terrain queries | **37 of 39**, 95 s; red: the pinned guard's unattended entries |
+| `npm run test:mission` on the shrunk World under 5 minutes, zero incomplete terrain queries | **35 of 39**, 87 s, every gate of the flight met, 0 incomplete queries; red: the four comparisons with recordings of the flight before the read-out rule (request island-core-6) |
 | World is under 500 lines and contains no physics | **Met**: 497 lines |
 | An island crossing an SOI boundary keeps relative positions to 1 um, an Armed member included | **Met**: 1.5e-11 m; a pair in the contact regime 3e-12 m |
 | Two vessels 100 m apart at 30 AU: under 1 mm/s over 10 minutes | **Met**: 8.8e-14 m/s |
@@ -340,10 +362,24 @@ burns in one tick; a periapsis under the Moon's ground (the advance lands at the
 reads change nothing; restore at a tick; 300 in a train: 1,200 steps, 2 sweeps, no member placed.
 Limits: section 7.
 
+### 4.2 The read-out at its hand-over (`tools/sim/readoutHandOver.ts`, the lunar descent of the mission)
+
+The craft comes through H = 2,000 m of radar altitude at -39.8 m/s. The read-out at the two pilot ticks
+about it: 2,000.97 m then 1,999.61 m, 0.0333 s apart: 1.36 m, of which the craft's own descent is 1.33 m.
+What the read-out changes by per pilot tick BEYOND the craft's vertical motion (the ground passing under it):
+
+| Radar altitude | Pilot ticks | Largest, m per tick | Mean, m per tick |
+|---|---|---|---|
+| 2,000-8,000 m: the stable surface | 3,418 | 0.45 | 0.12 |
+| **1,500-2,000 m: the blend** | 383 | **1.35** | 0.21 |
+| 500-1,500 m: the step's surface | 1,038 | 3.36 (crater rims) | 0.33 |
+
+No step: the blend is quieter than the ground the pilot flies over below it.
+
 ## 5. What is left
 
-1. **The live radar altitude and the terrain-regime flag on stable heights**: the lead's decision (request
-   island-core-5): it is one line, and it moves the attended flight (197 of 400 guard samples).
+1. **The recordings of the flight** are the lead's to make again (request island-core-6): the whole
+   trajectory guard and the four QA scenarios after the lunar descent.
 2. **The Albatross's departure**: solar-system-sim's pilot (request island-core-4). Under the manoeuvre hold
    a 35-minute burn centred on its node ignites 70 degrees of arc before it: the held direction points far
    below the horizon, the ship comes down from 200 km under the top of the air (140 km) and its quads and
@@ -351,7 +387,7 @@ Limits: section 7.
    was lost"). The helm's authority is not involved. `tests/unit/sim-world/longBurn.test.ts` has both
    flights: the same burn with the node at ignition is whole, commanded and at 750 kN after 35 minutes.
 3. **The docking instrument, `Readouts.docking`**: with contact-docking (null for every target).
-4. **Rule fields**: the seat reach (island-core-5); the pose bounds, `SOI_RECHECK_TIME`, the reference
+4. **Rule fields**: the pose bounds, `SOI_RECHECK_TIME`, the reference
    settle limits, the watch fractions and `REDUCED_DT` are still named constants (island-core-2 lists
    them; the test interval, the coast time, the reach acceleration and the reference offset are read from
    the rules now).
@@ -360,14 +396,18 @@ Limits: section 7.
 
 ## 6. The trajectory guard: the FINAL table for the records agent
 
-Re-record ONCE from this tree (`eed7f024d2b5831e`). **The attended craft is equal to the pinned guard at
-400 of 400 samples** (its own mission test, green). Nothing of the guard's unattended entries moved since
-b9f1e8d: across the Armed tier's change every vessel is EXACTLY equal at all 400 samples and all 9 fates
-are equal to 0.000 s and 0.000 m (section 9). Against the PINNED guard (2 s, 500 m):
+Re-record the WHOLE guard ONCE from this tree (`dc750893aa3070a2`; request island-core-6), and capture the
+four QA scenarios after the lunar descent again (`tools/sim/captureScenarios.ts`: qa-lunar-surface,
+qa-trans-earth, qa-entry, qa-drogues).
+
+**The attended craft.** Equal to the pinned guard at every sample up to the lunar descent; from control tick
+108,856 on 196 of the 399 samples the flight still has differ (the read-out rule, section 9); the flight has
+214,907 control ticks (it had 214,908), so the guard's last sample tick is no longer reached: the sample
+ticks are chosen again. Against the pinned guard (2 s, 500 m) the unattended entries:
 
 | Entry | Pinned | This tree | Difference | |
 |---|---|---|---|---|
-| Launch clamps (`samples[].firstShed`) | samples 7 to 11 (control ticks 2806, 3367, 3928, 4183, 4489) | differ by up to 8 / 5 / 17 ulp in r / v / q; the other 390 samples that hold it are equal | | **re-record**: it leaves the island 33 s after lift-off and rides its body by the orientation at the tick from there |
+| Launch clamps (`samples[].firstShed`) | samples 7 to 11 (control ticks 2806, 3367, 3928, 4183, 4489) | differ by up to 8 / 5 / 17 ulp in r / v / q; and, with the sample ticks of the moved flight, the samples after control tick 155,990 | | **re-record**: it leaves the island 33 s after lift-off and rides its body by the orientation at the tick from there |
 | Meridian M-1 | impact 938241980.933 (18.0380, -150.3334) | impact 938241981.033 (18.0378, -150.3340) | +0.100 s, 62.0 m | inside |
 | Launch escape system with boost cover | impact 938242084.492 (17.7583, -149.3979) | impact 938242084.483 (17.7584, -149.3981) | -0.008 s, 18.2 m | inside |
 | Lander adapter fairing panel 1 | impact 938242345.600 (17.8842, -149.8879) | impact 938242345.725 (17.8859, -149.8866) | +0.125 s, 240.3 m | inside |
@@ -375,13 +415,14 @@ are equal to 0.000 s and 0.000 m (section 9). Against the PINNED guard (2 s, 500
 | Lander adapter fairing panel 3 | impact 938242344.400 (17.9073, -149.9025) | impact 938242344.500 (17.9059, -149.8979) | +0.100 s, **511.9 m** | **outside: re-record** |
 | Lander adapter fairing panel 4 | impact 938242345.692 (17.9046, -149.8783) | impact 938242345.867 (17.9025, -149.8785) | +0.175 s, 242.7 m | inside |
 | Meridian M-3 | impact 938524721.107 (1.9787, -162.8733) on the Moon | the same | 0.000 s, 0.0 m | inside |
-| Heron ascent stage | burnedUp 938920328.533 (32.8545, -149.4602) | burnedUp 938920299.900 (34.9525, -150.7728) | **-28.633 s, 262,838 m** | **outside: re-record**. It stays in the Reduced tier from the top of the air on (b9f1e8d: it re-joined the island 20 ticks old before, and broke up there) |
+| Heron ascent stage | burnedUp 938920328.533 (32.8545, -149.4602) | burnedUp 938920300.100 (34.9504, -150.7762) | **-28.433 s, 262,771 m** | **outside: re-record**. It stays in the Reduced tier from the top of the air on (b9f1e8d: it re-joined the island 20 ticks old before, and broke up there) |
 | Lyra-A methalox ascent engine | burnedUp 938920333.183 (32.0770, -149.0889) | **no such fate** | | **remove the row**: it came into being only because the ascent stage broke up in the Full tier. 9 fates now, the guard has 10 |
-| Kestrel apex cover | impact 938921043.833 (15.0383, -140.7675) | impact 938921042.267 (15.0439, -140.7703) | -1.567 s, **695.8 m** | **outside: re-record** |
+| Kestrel apex cover | impact 938921043.833 (15.0383, -140.7675) | impact 938921042.267 (15.0553, -140.7759) | -1.567 s, **2,102.9 m** | **outside: re-record** (it comes off the capsule 1.4 km from where it did: the entry moved with the flight) |
 | Survivors | Launch clamps (landed, Earth), Meridian M-2 (orbiting, Earth), Heron descent stage (landed, Moon) | the same three | | the test of the survivors is green |
 
-(Times are universe seconds; latitude and longitude in degrees. `out/island-core/final-vessels.json` holds
-every vessel at the 400 ticks; `tests/mission/rebaseline/2026-11-30-final.json` the mission record.)
+(Times are universe seconds; latitude and longitude in degrees. The pieces shed before the lunar descent
+are exactly where the flight before had them. `out/island-core/readout-vessels.json` holds every vessel at
+the sample ticks; `tests/mission/rebaseline/2026-11-30-readout-after.json` the mission record.)
 
 ## 7. Known limits and notes
 
@@ -397,9 +438,13 @@ every vessel at the 400 ticks; `tests/mission/rebaseline/2026-11-30-final.json` 
 - A rails advance looks ahead with the attitudes of its start: where an attended member turns or tracks
   during the advance, the tick of a wake-up may differ from stepping by the origin's offset from the centre
   of mass (metres on a margin of 200 m), never by a pass through a margin.
-- The live `Readouts.radarAltitude`, the warp ladder's terrain clamp and the terrain-regime flag read
-  band-limited heights that depend on which tiles are resident above the terrain regime (request
-  island-core-5); a server and a replica can set the flag a control tick apart.
+- The STEP's own band-limited terrain queries above the terrain regime still read `heightAt`, which depends
+  on what is resident there: `needsIntegration` (the terrain proximity under 25 km of altitude,
+  `src/sim/vessel/facade.ts`) and the first query of `contactBroadphase`. They decide whether a member
+  near high ground is integrated; the read-outs and the regime flag no longer depend on the cache
+  (invariant 12). Taking the stable height there is one line each and moves the flight once more.
+- Between the request of a disc and its arrival the step's surface under the hand-over is what is
+  resident; a host that steps there has `incompleteTerrain` in its report (the mission: 0).
 - An explosion in the tick of a hand-over OUT of the star's sphere is tagged with the star but its position
   was an offset from a reference orbit that is gone: it is shown about the star's centre.
 - A waiting vessel stands at its entry state until its host takes it; `FarSet.nextRunTick` lets a rails
@@ -412,7 +457,8 @@ every vessel at the 400 ticks; `tests/mission/rebaseline/2026-11-30-final.json` 
 - `island-core-2`: the lead's files resolved; the wire carries `outcome`, `pose` and the velocity reference (protocol 3).
 - `island-core-3` (terrain): resolved by solar-system-sim (`stableHeightAt`); taken for recorded read-outs.
 - **`island-core-4`** (open, solar-system-sim's transfer pilot): the Albatross's departure burn (5.2).
-- **`island-core-5`** (open, the lead): the seat reach's rule field; the live read-out on stable heights.
+- `island-core-5`: decided by the lead and built (invariant 12; `rules.claim.seatReach`).
+- **`island-core-6`** (open, the lead's records agent): the whole trajectory guard and four QA scenarios, once, from this tree.
 
 ## 9. The golden's history through this package
 
@@ -422,9 +468,10 @@ every vessel at the 400 ticks; `tests/mission/rebaseline/2026-11-30-final.json` 
 | `f6efbe54f52a40de` | 91119ab | the Armed tier: coasting debris is not stepped | 400 of 400 attended samples; 17 of 17 milestones EXACT |
 | `f0c0855ea40d8c59` | 2e23f69 | formation by the join distance | 400 of 400; 17 of 17 EXACT; the table of every unattended piece |
 | `27dd19a26303c181` | b9f1e8d | a Reduced piece at the tick; debris only | 400 of 400; 17 of 17 but `LUNAR_ORBIT.data.radarAltitude` (finding 16) |
-| **`eed7f024d2b5831e`** | 5c9b853 | the Armed tier as events | below |
+| `eed7f024d2b5831e` | 5c9b853 | the Armed tier as events | below |
+| **`dc750893aa3070a2`** | the commit of this file | the altitude read-out is a function of state (the lead's decision) | the ENVELOPE, below |
 
-The fourth re-baseline of this package (MIGRATION_V2 principle 5). Proof, flight against flight
+**`eed7f024d2b5831e`**, the fourth re-baseline of this package (MIGRATION_V2 principle 5). Proof, flight against flight
 (`out/island-core/reduced-vessels-after.json` against `events-vessels-after.json` and `final-vessels.json`):
 **EVERY vessel, attended and unattended, is exactly equal at all 400 guard samples** (body, r, v, q, mass:
 0 samples differ for each of the 13 vessels), **all 9 fates are equal to 0.000 s and 0.000 m**, the
@@ -462,3 +509,32 @@ the island with it and keeps it for the rest of the flight. Unchanged through 77
 - **session-switch**. `World` is the model of a host; `Presenter` takes a `PresentedHost`, `PilotSeat` a
   `SeatHost`, `FramePacer` a `PacedClock`. Name the held ship of decision 24 in the note; the seat reach
   (decision 22) becomes the universe's rule.
+
+**`dc750893aa3070a2`**, the fifth: a change of the FLIGHT, decided by the lead (island-core-5). The scripted
+pilot flies its lunar descent on the radar altitude, and above 2 km that is now measured to the stable
+surface. Everything up to and including `LUNAR_ORBIT` is exactly the flight before (9 of 17 milestones equal
+in every field; every vessel equal at every sample before control tick 108,856). What moved, against the
+flight before:
+
+| Milestone | Time | Place | |
+|---|---|---|---|
+| LUNAR_TOUCHDOWN | +0.008 s | 0.05 m | 0.023 kg less on board |
+| LUNAR_LIFTOFF | 0.000 s | 0.07 m | |
+| MOON_SOI_EXIT | +0.24 s | 22 m | |
+| EARTH_PERIGEE_TARGETED | +0.23 s | 77 m | |
+| ENTRY_INTERFACE | +0.20 s | 450 m | |
+| DROGUE_DEPLOY, MAIN_DEPLOY | -0.03 s, -0.07 s | 1,407 m | |
+| SPLASHDOWN | +0.21 s | 1,407 m | |
+
+The ENVELOPE comparison of `tools/dev/mission-baseline.ts` (same body and situation; event time, da/a, e
+and i inside twice the spread of the four control flights of `tests/mission/controls-v1.json`): against
+the flight before as the reference, **17 of 17 inside** (the largest: 0.24 s where 343 s are allowed). Against
+the v1 baseline, **16 of 17 inside; STAGE_SEP_1 is outside by 0.042 s where 0.033 s is allowed**: that is
+not of this change (nothing before the lunar orbit moved) and is in every record of this package since
+before its first re-baseline (`tests/mission/rebaseline/2026-11-24-armed-before.json`, golden
+72c0893583aa427d: the same 0.042 s): a finding for the lead about the baseline, not about this flight.
+Every gate of `npm run test:mission` passes (the touchdown and the splashdown within theirs, 0 incomplete
+terrain queries). The read-outs reproduce: three flights instrumented differently (`readoutHandOver.ts`,
+`vesselRecord.ts`, `record-mission-baseline.ts`) have this hash, and two records of them are bit-equal in
+all 574 data fields of the 17 milestones (`LUNAR_ORBIT.data.radarAltitude` 104688.15925073893 m; the
+touchdown at 938534854.625, altitude -1902.3888862414751 m, latitude 0.6614882018027463).

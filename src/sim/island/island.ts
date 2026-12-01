@@ -74,7 +74,7 @@ import {
   type ThresholdOutcome,
 } from './api';
 import { ArmedTier, type ArmedModel } from './armed';
-import { IslandEnv } from './environment';
+import { IslandEnv, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
 import { encodeIsland, encodeMember, islandHash } from './codec';
 import { applyIslandOp, checksumOfVessel, decodeBlob, opFromRecord } from './ops';
@@ -127,6 +127,8 @@ export interface Rec {
   /** Inside the armed margin of another member: both are integrated. */
   nearOther: boolean;
   env: IslandEnv;
+  /** The environment of the member's read-outs (`environmentOf`); made when first asked for. */
+  viewEnv: IslandEnv | null;
   prevR: Vec3;
   prevV: Vec3;
   prevQ: Quat;
@@ -525,22 +527,18 @@ export class IslandImpl implements Island {
     return env;
   }
 
-  private readonly covered = (dirFixed: Vec3): boolean => this.policy.coveredAt(this.bodyId, dirFixed);
-
-  environmentOf(vesselId: string, record = false): VesselEnvironment | null {
+  environmentOf(vesselId: string): VesselEnvironment | null {
     const rec = this.rec(vesselId);
     if (!rec) return null;
-    if (!record) return this.envAt(rec, this.ut);
-    // The environment of a RECORDED read-out: an object of its own, whose band-limited heights above the terrain
-    // regime, where no disc of the island covers the point, are the stable ones (they do not depend on the cache).
-    const env = new IslandEnv(this.deps.terrain);
+    // A read-out's environment: an object of its own (the step's is aimed again by every step), whose altitude
+    // read-outs follow the rule of `IslandEnv.readout`.
+    const env = (rec.viewEnv ??= new IslandEnv(this.deps.terrain));
     const ut = this.ut;
     this.frames.aim(env, this.bodyId, this.posOf(rec, ut), ut);
     env.origin = this.reference === null ? undefined : this.refAt(ut);
     env.sunDir = rec.vessel.sun.dir;
     env.sunVisibility = rec.vessel.sun.visibility;
-    env.stableBand = !rec.terrainRegime;
-    env.covered = this.covered;
+    env.readout = this.deps.rules.terrain.requestRadarAltitude;
     return env;
   }
 
@@ -672,6 +670,7 @@ export class IslandImpl implements Island {
       forceIntegrate: false,
       nearOther: false,
       env: new IslandEnv(this.deps.terrain),
+      viewEnv: null,
       prevR: v3.clone(vessel.r),
       prevV: v3.clone(vessel.v),
       prevQ: quat.clone(vessel.q),
@@ -1552,7 +1551,9 @@ export class IslandImpl implements Island {
           const gy = vel.y - (sp.z * r.x - sp.x * r.z);
           const gz = vel.z - (sp.x * r.y - sp.y * r.x);
           const ground = Math.hypot(gx, gy, gz);
-          let surface = this.deps.terrain.heightAt(this.bodyId, dirFixed, Math.max(0.3, 0.02 * Math.max(alt, 0)));
+          // The regime is a function of the member's state: the altitude is taken above the stable surface (it does not
+          // depend on the terrain cache), and it is the altitude at which the read-outs go over to the step's surface.
+          let surface = stableHeight(this.deps.terrain, this.bodyId, dirFixed, Math.max(0.3, 0.02 * Math.max(alt, 0)));
           if (base.def.ocean) surface = Math.max(surface, base.seaLevel);
           radar = alt - surface;
           regime = radar < terrain.requestRadarAltitude || (alt < terrain.requestAltitude && ground < terrain.requestSpeed);

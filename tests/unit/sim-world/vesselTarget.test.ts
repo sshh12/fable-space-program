@@ -13,7 +13,7 @@ import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { makeOrbit, propagate } from '@/sim/orbit/kepler';
 import { dockFace, type Vessel } from '@/sim/vessel';
-import { SEAT_REACH } from '@/sim/world/commands';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import { active, comState, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from './helpers';
 
 const CAPSULE = 'kestrel-capsule';
@@ -21,6 +21,8 @@ const others = (s: SimSnapshot): VesselSnapshot[] => s.vessels.filter((v) => v.i
 const steps = (sim: LocalSession, n: number): void => {
   for (let i = 0; i < n; i++) sim.step();
 };
+
+const SEAT_REACH = DEFAULT_UNIVERSE_RULES.claim.seatReach;
 
 describe('a vessel target', () => {
   let lib: DefLibrary;

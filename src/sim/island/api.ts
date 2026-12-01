@@ -503,11 +503,12 @@ export interface Island {
   /** The pilot's seat as the island holds it: the latched controls, the hold direction and the velocity reference; null = no such pilot. */
   seatOf(accountId: string): { vesselId: string; controls: ControlInputs; sasHold: Vec3 | null; reference: 'surface' | 'orbit'; latchOpenTick: number | null } | null;
   /**
-   * The step environment of a member at the island's tick (start-of-step values for the next step). `record`: an
-   * environment of its own for a read-out that is recorded (a milestone's data): above the terrain regime, where no
-   * disc of the island covers the point, its band-limited terrain heights do not depend on the terrain cache.
+   * The environment of a member's READ-OUTS at the island's tick: the step's values (start-of-step values for the
+   * next step), in an object of its own, with the altitude read-outs' surface a function of the member's state
+   * (`IslandEnv.readout`: the stable surface above the radar altitude of the terrain regime, the step's surface
+   * under it, blended between).
    */
-  environmentOf(vesselId: string, record?: boolean): VesselEnvironment | null;
+  environmentOf(vesselId: string): VesselEnvironment | null;
   /**
    * Reach between the island and a sphere, given in BCI of the island's body at the island's tick. With
    * `exceptId` the member of that id is left out: the reach between a member and the rest of its island

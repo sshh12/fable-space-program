@@ -22,9 +22,22 @@ const SURFACE_KIND_COLLISION_CEILING = 3000;
 
 const NO_ATMOSPHERE = (): AtmosphereSample => VACUUM;
 
-/** What a terrain authority offers beyond the contract's `TerrainProvider` for read-outs (the real provider does; a test surface whose `heightAt` has no cache need not). */
+/** What a terrain authority offers beyond the contract's `TerrainProvider` (the real provider does; a test surface whose `heightAt` has no cache need not). */
 interface StableHeights {
   stableHeightAt(bodyId: string, dir: Vec3, lambdaMin: number): number;
+}
+
+/** Share of the hand-over altitude over which a read-out goes from the stable surface to the surface of the step. */
+export const READOUT_BLEND = 0.25;
+
+/**
+ * The band-limited height that does not depend on the terrain cache (request island-core-3): the authority's
+ * `stableHeightAt` (`heightAt` at no finer than the band its pinned pyramid resolves everywhere). An authority
+ * without a cache answers `heightAt`.
+ */
+export function stableHeight(terrain: TerrainProvider, bodyId: string, dir: Vec3, lambdaMin: number): number {
+  const stable = (terrain as TerrainProvider & Partial<StableHeights>).stableHeightAt;
+  return stable !== undefined ? stable.call(terrain, bodyId, dir, lambdaMin) : terrain.heightAt(bodyId, dir, lambdaMin);
 }
 
 /** Per-body constants shared by every environment on that body. */
@@ -85,23 +98,30 @@ export class IslandEnv implements VesselEnvironment {
   }
 
   /**
-   * A RECORDED read-out's environment above the terrain regime (a milestone's data): its band-limited heights are the terrain authority's
-   * `stableHeightAt` when it has one (src/terrain/provider.ts; request island-core-3), a function of the body, the
-   * direction and the band alone. `heightAt` there truncates at the finest level that happens to be resident, so a
-   * radar altitude would depend on which discs other requests left in the cache. Not where a disc of the island
-   * itself covers the point (`covered`: near a landing the read-out is the fine one). A step's environment and the
-   * live read-outs never set it: the pilot flies its descent on the radar altitude, and the flight is unchanged.
+   * A READ-OUT's environment (`Island.environmentOf`): the radar altitude under which the read-out measures to
+   * the surface the step itself uses, m (the rules' `terrain.requestRadarAltitude`); null = a step's environment.
+   *
+   * THE RULE OF THE ALTITUDE READ-OUT. A read-out is a function of the vessel's state, never of the terrain
+   * cache. Above the hand-over it measures to the STABLE surface (`stableHeight`: the authority's
+   * `stableHeightAt`, a function of the body, the direction and the band alone; `heightAt` there truncates at the
+   * finest level that happens to be resident). The hand-over is at the radar altitude ABOVE THE STABLE SURFACE at
+   * which the island puts the vessel in the terrain regime (`terrainWork`: the same number of the rules, the same
+   * surface), where a disc under the vessel is requested and a step's queries are complete: from there down the
+   * read-out goes over, linearly in that altitude over the upper `READOUT_BLEND` of it, to the surface contact is
+   * evaluated against (the same band-limited query the step's own ground clearance makes), so that near the
+   * ground it sees every crater the lander is about to meet and nowhere has a step.
    */
-  stableBand = false;
-  covered: ((dirFixed: Vec3) => boolean) | null = null;
+  readout: number | null = null;
 
   readonly terrainHeight = (dirFixed: Vec3, lambdaMin?: number): number => {
     if (!this.base!.hasTerrain) return 0;
-    if (this.stableBand && lambdaMin !== undefined && !(this.covered !== null && this.covered(dirFixed))) {
-      const stable = (this.terrain as TerrainProvider & Partial<StableHeights>).stableHeightAt;
-      if (stable !== undefined) return stable.call(this.terrain, this.bodyId, dirFixed, lambdaMin);
-    }
-    return this.terrain.heightAt(this.bodyId, dirFixed, lambdaMin);
+    if (this.readout === null || lambdaMin === undefined) return this.terrain.heightAt(this.bodyId, dirFixed, lambdaMin);
+    const stable = stableHeight(this.terrain, this.bodyId, dirFixed, lambdaMin);
+    const radar = this.vesselAltitude - stable;
+    if (radar >= this.readout) return stable;
+    const fine = this.terrain.heightAt(this.bodyId, dirFixed, lambdaMin);
+    const low = this.readout * (1 - READOUT_BLEND);
+    return radar <= low ? fine : stable + ((this.readout - radar) / (this.readout - low)) * (fine - stable);
   };
 
   readonly terrainNormal = (dirFixed: Vec3, baseline = 1): Vec3 => {
@@ -116,7 +136,7 @@ export class IslandEnv implements VesselEnvironment {
     // High above the surface the answer only selects which level the altimetry refers to: use the cheap
     // band-limited surface there and the collision surface (what contact sees) near the ground.
     if (this.vesselAltitude > SURFACE_KIND_COLLISION_CEILING) {
-      return this.terrain.heightAt(this.bodyId, dirFixed, Math.max(0.3, 0.02 * this.vesselAltitude)) < b.seaLevel ? 'water' : 'land';
+      return this.terrainHeight(dirFixed, Math.max(0.3, 0.02 * this.vesselAltitude)) < b.seaLevel ? 'water' : 'land';
     }
     return this.terrain.surfaceKind(this.bodyId, dirFixed);
   };

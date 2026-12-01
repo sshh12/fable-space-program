@@ -126,7 +126,7 @@ export class MissionWatch implements MilestoneHost {
   standardData(): Record<string, number> {
     const w = this.w;
     const a = w.view.focus();
-    return this.record.standardData(a.vessel, a.bodyId, w.view.envOf(a, true), comOf(a), w.ut, { liftoffUt: this.liftoffUt, incompleteQueries: w.incompleteQueries, terrainWarpClamps: w.terrainWarpClamps, vesselCount: w.roster.length });
+    return this.record.standardData(a.vessel, a.bodyId, w.view.envOf(a), comOf(a), w.ut, { liftoffUt: this.liftoffUt, incompleteQueries: w.incompleteQueries, terrainWarpClamps: w.terrainWarpClamps, vesselCount: w.roster.length });
   }
 
   radarAltitude(): number {
