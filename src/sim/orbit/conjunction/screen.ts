@@ -178,9 +178,30 @@ export function orbitApproaches(a: Orbit, b: Orbit, t0: number, t1: number, thre
   };
   if (direct) {
     if (counters) counters.pathPassed++;
-    // A step under a hundredth of the shorter revolution (an open conic: of the interval, at least a second).
-    const step = Number.isFinite(shortest) ? Math.max(shortest / 240, 0.25) : Math.max((t1 - t0) / 2000, 1);
-    sampledApproaches(f, t0, t1, step, threshold, push);
+    // Sampled at a step that follows the dynamics: a fortieth of r / v of the faster, lower vessel (about a
+    // 250th of a revolution on a circle), so a pass through a periapsis is sampled as finely as it is
+    // fast and a coast far out costs few samples, whatever the kind of conic.
+    const ts: number[] = [];
+    const ds: number[] = [];
+    const longest = Math.max((t1 - t0) / 8, 0.25);
+    let t = t0;
+    for (let guard = 0; guard < 4_000_000; guard++) {
+      ts.push(t);
+      ds.push(f(t));
+      if (t >= t1) break;
+      const r = Math.min(Math.hypot(ra.x, ra.y, ra.z), Math.hypot(rb.x, rb.y, rb.z));
+      const v = Math.max(Math.hypot(va.x, va.y, va.z), Math.hypot(vb.x, vb.y, vb.z), 1e-9);
+      t = Math.min(t1, t + Math.min(Math.max((0.025 * r) / v, 0.25), longest));
+    }
+    const n = ts.length - 1;
+    for (let i = 0; i <= n; i++) {
+      // At an end of the interval the missing neighbour counts as higher: a minimum inside the first or the last step is found too.
+      const prev = i > 0 ? ds[i - 1]! : Infinity;
+      const next = i < n ? ds[i + 1]! : Infinity;
+      if (!(ds[i]! < prev && ds[i]! <= next)) continue;
+      const m = sampledMinimum(f, ts[Math.max(0, i - 1)]!, ts[Math.min(n, i + 1)]!, 4);
+      if (m.value < threshold) push(m.t, m.value);
+    }
     flush();
     return;
   }

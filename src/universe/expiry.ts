@@ -15,6 +15,7 @@
  */
 import type { ExpiryView } from '@/core/contracts/net';
 import type { RemovalReason } from '@/core/contracts/universe';
+import { chainStateAt } from '@/sim/orbit/conjunction';
 import { removeThroughHolder } from './claims';
 import type { UniverseCore } from './core';
 import { startFate, watchFate } from './fates';
@@ -119,6 +120,15 @@ export function removeVessel(u: UniverseCore, rec: VesselRec, reason: RemovalRea
   u.denied.delete(rec.id);
   u.deleteRow(rec, reason, tick);
   return 'removed';
+}
+
+/**
+ * The edge of the system (15.5, "a vessel escaping beyond `lostDistance`": removed, reason `lost`). Nothing
+ * else ends a flight there: the body system only answers the question (`boundaryOf`). True when the state
+ * is beyond the distance.
+ */
+export function isLost(u: UniverseCore, bodyId: string, r: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }): boolean {
+  return u.system.boundaryOf(bodyId, r, v, u.rules.expiry.lostDistance) === 'lost';
 }
 
 /** A reservation has ended: what waited for it is applied, in the order it came (U4). */
@@ -316,15 +326,14 @@ export function sweep(u: UniverseCore): SweepReport {
       u.writeRow(rec);
     }
     // Beyond the lost distance (reason `lost`), judged where the vessel is now on the live clock.
-    if (!rec.landed) {
-      const at = Math.max(rec.headTick, u.liveTick());
+    if (!rec.landed && !u.shells.get(rec.bodyId)?.has(rec.id)) {
+      // Where it is now on the live clock when its chain is computed that far, else at its head.
       const chain = u.chains.get(rec.id);
-      if (!u.shells.get(rec.bodyId)?.has(rec.id) && (rec.bodyId === u.system.rootId || chain)) {
-        const s = u.stateAt(rec, Math.min(at, chain ? chain.endTick : rec.headTick)) ?? null;
-        if (s && Math.hypot(s.r.x, s.r.y, s.r.z) > e.lostDistance) {
-          remove(rec, 'lost');
-          continue;
-        }
+      const at = Math.max(rec.headTick, Math.min(u.liveTick(), chain ? chain.endTick : rec.headTick));
+      const s = at === rec.headTick ? { bodyId: rec.bodyId, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } } : chain ? chainStateAt(chain, at) : null;
+      if (s && isLost(u, s.bodyId, s.r, s.v)) {
+        remove(rec, 'lost');
+        continue;
       }
     }
     const view = expiryOf(u, rec);

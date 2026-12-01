@@ -1,0 +1,397 @@
+/**
+ * U12 to U19 (ARCHITECTURE 5.3): passive against passive, fates and the pacing clock, forecast chains,
+ * burns, disconnect and logout, the lead cap, overload and holds, the three timer bases.
+ */
+import { describe, expect, it } from 'vitest';
+import { WARP_LEVELS } from '@/core/contracts/defs';
+import { UNIVERSE_RULE_TIMERS } from '@/core/contracts/net';
+import { v3 } from '@/core/math/vec3';
+import { expiryOf } from '@/universe/expiry';
+import { solidWindow, viewOf } from '@/universe/solid';
+import { DAY, TPS, at, beside, circular, coast, debris, fly, pick, rig, rulesWith, ship, type Rig } from './fixtures';
+
+const level = (factor: number): number => WARP_LEVELS.indexOf(factor as (typeof WARP_LEVELS)[number]);
+const clockOf = (rg: Rig, accountId: string) => rg.u.clocks.get(rg.u.pilots.get(accountId)!.clockId!)!;
+
+/** A state on an ellipse from 7,500 km whose periapsis is inside the atmosphere: a horizon within the hour. */
+const falling = (rg: Rig, lan = 0): { r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } } => {
+  const s = circular(rg.mu, 7_500_000, 0.5, lan);
+  return { r: s.r, v: v3.scale(s.v, 0.93) };
+};
+
+function selfReport(rg: Rig, vesselId: string, over: Parameters<typeof at>[3] = {}): boolean {
+  const island = rg.u.islandOf(vesselId)!;
+  const rec = rg.u.vessel(vesselId)!;
+  const tick = Math.max(island.tick, rg.u.tickOf(rg.u.clocks.get(island.clockId)!));
+  const s = coast(rg, { r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } }, rec.headTick, tick);
+  return rg.u.report(island.id, island.epoch, tick, [at(vesselId, rg.earth, s, over)]);
+}
+
+describe('U12: passive against passive is not simulated', () => {
+  it('two passive vessels inside each other have no "when" in which to collide: no island, no timer, nothing moves', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 7_000_000);
+    const a = ship(rg, 'a', 'ann', s);
+    const b = ship(rg, 'b', 'bob', beside(s, { x: 1, y: 0, z: 0 }));
+    rg.effects();
+    const heads = [a.headTick, b.headTick];
+    rg.wait(3600);
+    expect(rg.u.islands.size).toBe(0);
+    expect(rg.u.nextDueUpMs()).toBeNull();
+    expect([a.headTick, b.headTick]).toEqual(heads);
+    expect(a.status).toBe('passive');
+    expect(pick(rg.effects(), 'islandOpen')).toEqual([]);
+  });
+});
+
+describe('U13: fate', () => {
+  it('up to its horizon a passive vessel is passive and solid; its fate is an unattended run started when its pacing clock reaches the horizon', async () => {
+    const rg = await rig();
+    const stage = debris(rg, 'stage', falling(rg));
+    const horizon = rg.u.chains.get('stage')!.horizonTick!;
+    expect(horizon).toBeGreaterThan(rg.u.liveTick());
+    expect(stage.status).toBe('passive');
+    expect(stage.clockId).toBe('live');
+    // One timer for it, on its pacing clock; none of its own before.
+    expect(rg.u.isArmed('fate:live')).toBe(true);
+    expect(viewOf(rg.u, stage, rg.u.live, 'ann', horizon).presence).toBe('solid');
+    expect(viewOf(rg.u, stage, rg.u.live, 'ann', horizon + 1).label).toBe('fatePending');
+    const seconds = (horizon - rg.u.liveTick()) / TPS;
+    rg.wait(seconds - 1);
+    expect(stage.status).toBe('passive');
+    rg.effects();
+    rg.wait(1.1);
+    expect(stage.status).toBe('unattended');
+    expect(stage.headTick).toBe(horizon);
+    expect(stage.clockId).toBe('live');
+    const open = pick(rg.effects(), 'islandOpen');
+    expect(open).toEqual([expect.objectContaining({ clockId: 'live', tick: horizon, vesselIds: ['stage'], reason: 'fate' })]);
+    // It is solid to the islands of its pacing clock: on the live clock, held by an island.
+    expect(rg.u.live.vessels.has('stage')).toBe(true);
+    expect(rg.u.islandOf('stage')).not.toBeNull();
+  });
+
+  it('a ship and a piece of debris alike; unless its owner flies it first', async () => {
+    const rg = await rig();
+    const parked = ship(rg, 'parked', 'pat', falling(rg, 1));
+    const horizon = rg.u.chains.get('parked')!.horizonTick!;
+    expect(rg.u.fateWatch.get('live')!.has('parked')).toBe(true);
+    fly(rg, 'pat', 'parked');
+    expect(rg.u.fateWatch.get('live')!.has('parked')).toBe(false);
+    rg.wait((horizon - rg.u.liveTick()) / TPS + 5);
+    // No fate was started: it is its pilot's.
+    expect(parked.status).toBe('attended');
+    expect([...rg.u.islands.values()].filter((i) => i.vessels.has('parked'))).toHaveLength(1);
+  });
+
+  it('when a private pacing clock ends, the object is resolved un-paced at once if nothing of another owner is within reach of its arc; otherwise the live clock paces it', async () => {
+    const rg = await rig();
+    // Nothing near: un-paced, on a clock of its own that nobody is on.
+    const lonely = rg.u.addPassive({ id: 'lonely', kind: 'debris', crafts: [], tick: rg.u.liveTick(), bodyId: rg.earth, landed: false, ...falling(rg, 2), radius: 2, massKg: 300 }, null);
+    expect(lonely.status).toBe('unattended');
+    const own = rg.u.clocks.get(lonely.clockId!)!;
+    expect(own.unpaced).toBe(true);
+    expect(own.members.size).toBe(0);
+    // Another owner's ship is within reach of the arc: it waits, paced by the live clock.
+    const s = falling(rg, 4);
+    ship(rg, 'bystander', 'bea', beside(s, { x: 300, y: 0, z: 0 }));
+    const near = rg.u.addPassive({ id: 'near', kind: 'debris', crafts: [], tick: rg.u.liveTick(), bodyId: rg.earth, landed: false, ...s, radius: 2, massKg: 300 }, null);
+    expect(near.status).toBe('passive');
+    expect(near.clockId).toBe('live');
+    expect(rg.u.fateWatch.get('live')!.has('near')).toBe(true);
+  });
+});
+
+describe('U14: forecast chains', () => {
+  it('the directory alone extends a chain, lazily, at most forecastMaxPatches, as forecast worldline segments; a commit discards it', async () => {
+    const rg = await rig(rulesWith({ time: { forecastMaxPatches: 3 } }));
+    const stage = debris(rg, 'stage', falling(rg));
+    rg.u.flush();
+    const rows = rg.storage.writes('worldline').filter((w) => w.row.vesselId === 'stage' && w.row.kind === 'forecast');
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    expect(rows[0]!.row.fromTick).toBe(stage.headTick);
+    expect(rows.at(-1)!.row.toTick).toBe(rg.u.chains.get('stage')!.endTick);
+    expect(rg.u.chains.get('stage')!.patches.length).toBeLessThanOrEqual(3);
+    // A parked ship on a clear orbit needs no forecast row at all: it is its own state for ever.
+    ship(rg, 'parked', 'pat', circular(rg.mu, 7_200_000));
+    solidWindow(rg.u, rg.u.vessel('parked')!, 'ann', rg.u.liveTick() + 10 * DAY);
+    rg.u.flush();
+    expect(rg.storage.writes('worldline').filter((w) => w.row.vesselId === 'parked' && w.row.kind === 'forecast')).toHaveLength(0);
+    // A commit that changes the orbit discards the forecast.
+    ship(rg, 'tug', 'ann', beside(falling(rg), { x: 400, y: 0, z: 0 }));
+    fly(rg, 'ann', 'tug');
+    const island = rg.u.islandOf('tug')!;
+    expect(rg.u.admit(island.id, 'stage').ok).toBe(true);
+    expect(rg.u.reserve(island.id, island.epoch, 'stage').ok).toBe(true);
+    expect(rg.u.chains.has('stage')).toBe(true);
+    expect(rg.u.commit(island.id, island.epoch, 'stage').ok).toBe(true);
+    expect(rg.u.chains.has('stage')).toBe(false);
+  });
+
+  it('a clock clamps to the earliest event of any member', async () => {
+    const rg = await rig();
+    ship(rg, 'a', 'ann', circular(rg.mu, 30_000_000));
+    ship(rg, 'b', 'bob', falling(rg, 3));
+    fly(rg, 'ann', 'a');
+    fly(rg, 'bob', 'b');
+    const link = rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'link', accountId: 'bob' });
+    rg.u.timeRequest('bob', rg.u.liveTick(), { kind: 'reply', proposalId: link.proposalId!, accept: true });
+    rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'setRate', warpIndex: 1 });
+    rg.wait(1);
+    rg.u.timeRequest('bob', rg.u.liveTick(), { kind: 'jumpToClock', clockId: clockOf(rg, 'ann').id });
+    const clock = clockOf(rg, 'ann');
+    rg.u.timeRequest('bob', rg.u.tickOf(clock), { kind: 'follow', accountId: 'ann' });
+    rg.u.timeRequest('ann', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: level(50) });
+    expect(clock.rate).toBe(50);
+    const horizon = rg.u.chains.get('b')!.horizonTick!;
+    expect(clock.untilTick!).toBeLessThanOrEqual(horizon);
+    expect(clock.limitedBy === null || clock.limitedBy.vesselIds.includes('b') || clock.untilWhy === 'cleared' || clock.untilWhy === 'horizon').toBe(true);
+  });
+});
+
+describe('U16: disconnect and logout', () => {
+  it('solo island: latched 10 s, then the latch ends as a stamped input; the timers run on up-time and do not run while the universe is down', async () => {
+    const rg = await rig();
+    ship(rg, 'a', 'ann', circular(rg.mu, 30_000_000));
+    fly(rg, 'ann', 'a');
+    rg.effects();
+    rg.u.socketLost('ann');
+    const island = rg.u.islandOf('a')!;
+    expect(pick(rg.effects(), 'islandInput').map((e) => e.input)).toEqual([expect.objectContaining({ kind: 'timer', timer: 'socketLost', accountId: 'ann', vesselId: 'a' })]);
+    rg.wait(rg.u.rules.disconnect.soloLatchTime - 0.5);
+    expect(pick(rg.effects(), 'islandInput')).toEqual([]);
+    // An outage: the wall clock moves, up-time does not; nothing fires.
+    rg.time.down(3600_000);
+    rg.u.run();
+    expect(pick(rg.effects(), 'islandInput')).toEqual([]);
+    rg.wait(0.5);
+    const latch = pick(rg.effects(), 'islandInput').map((e) => e.input);
+    expect(latch).toEqual([expect.objectContaining({ kind: 'timer', timer: 'latchEnd', tick: rg.u.liveTick(), accountId: 'ann' })]);
+    expect(island.vessels.has('a')).toBe(true);
+    // Back inside the grace: the open timers close.
+    rg.u.socketBack('ann');
+    expect(rg.u.isArmed('grace:ann')).toBe(false);
+    expect(pick(rg.effects(), 'islandInput').map((e) => e.input)).toEqual([expect.objectContaining({ kind: 'timer', timer: 'socketBack' })]);
+  });
+
+  it('a socket lost at 10,000,000x holds the private clock at max(last stamped tick, committed head): nothing runs on for years', async () => {
+    const rg = await rig();
+    ship(rg, 'a', 'ann', circular(rg.mu, 200_000_000, 0.4));
+    fly(rg, 'ann', 'a');
+    rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'setRate', warpIndex: level(1e7) });
+    const clock = clockOf(rg, 'ann');
+    expect(clock.rate).toBe(1e7);
+    rg.wait(2);
+    expect(clock.rate).toBe(1e7);
+    const head = rg.u.tickOf(clock);
+    rg.u.socketLost('ann');
+    expect(clock.rate).toBe(0);
+    expect(rg.u.tickOf(clock)).toBe(head);
+    rg.wait(100);
+    expect(rg.u.tickOf(clock)).toBe(head);
+    // With a stamp newer than the committed head, it holds at the stamp.
+    rg.u.socketBack('ann');
+    rg.u.timeRequest('ann', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: level(1e7) });
+    rg.wait(2);
+    expect(clock.rate).toBe(1e7);
+    const seen = rg.u.tickOf(clock) + 0.3 * 1e7 * TPS;
+    rg.u.noteInput('ann', seen);
+    rg.u.socketLost('ann');
+    expect(rg.u.tickOf(clock)).toBe(seen);
+  });
+
+  it('island with another owner\'s vessel: rotation zero after 250 ms, throttle closed after 2 s; the member counts as asking 1x and is forked when the others run on', async () => {
+    const rg = await rig();
+    ship(rg, 'h', 'host', circular(rg.mu, 30_000_000));
+    ship(rg, 'g', 'guest', circular(rg.mu, 33_000_000, 1.2, 2));
+    fly(rg, 'host', 'h');
+    fly(rg, 'guest', 'g');
+    const link = rg.u.timeRequest('host', rg.u.liveTick(), { kind: 'link', accountId: 'guest' });
+    rg.u.timeRequest('guest', rg.u.liveTick(), { kind: 'reply', proposalId: link.proposalId!, accept: true });
+    rg.u.timeRequest('host', rg.u.liveTick(), { kind: 'setRate', warpIndex: 1 });
+    rg.wait(1);
+    rg.u.timeRequest('guest', rg.u.liveTick(), { kind: 'jumpToClock', clockId: clockOf(rg, 'host').id });
+    const clock = clockOf(rg, 'host');
+    expect(clock.kind).toBe('shared');
+    rg.u.timeRequest('host', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 });
+    rg.u.timeRequest('guest', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 });
+    // Put the two in one island so that the lost pilot's island holds another owner's vessel.
+    const ih = rg.u.islandOf('h')!;
+    const ig = rg.u.islandOf('g')!;
+    const tick = Math.max(ih.tick, ig.tick);
+    rg.u.report(ih.id, ih.epoch, tick, []);
+    rg.u.report(ig.id, ig.epoch, tick, []);
+    rg.u.decideMerge(ih.id, ig.id, tick);
+    rg.u.completeMerge(ih.id, ig.id);
+    rg.effects();
+    rg.u.socketLost('guest');
+    rg.effects();
+    rg.wait(rg.u.rules.disconnect.sharedRotationLatch);
+    expect(pick(rg.effects(), 'islandInput').map((e) => e.input)).toEqual([expect.objectContaining({ kind: 'timer', timer: 'deadManRotation', accountId: 'guest' })]);
+    rg.wait(rg.u.rules.disconnect.sharedThrottleLatch - rg.u.rules.disconnect.sharedRotationLatch);
+    expect(pick(rg.effects(), 'islandInput').map((e) => e.input)).toContainEqual(expect.objectContaining({ kind: 'timer', timer: 'deadManThrottle', accountId: 'guest' }));
+    expect(clock.members.get('guest')!.requestedRate).toBe(1);
+    // The host runs on: the lost member does not block the proposal and is forked.
+    const p = rg.u.timeRequest('host', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: level(100) });
+    expect(p.ok).toBe(true);
+    expect(clockOf(rg, 'host').rate).toBe(100);
+    expect(rg.u.pilots.get('guest')!.clockId).not.toBe(rg.u.pilots.get('host')!.clockId);
+    expect(clockOf(rg, 'guest').rate).toBe(1);
+  });
+
+  it('after the reconnect grace a coasting vessel becomes passive at its head; an explicit leave during a burn closes the throttle at the leave tick and the vessel flies on unattended', async () => {
+    const rg = await rig();
+    ship(rg, 'a', 'ann', circular(rg.mu, 30_000_000));
+    fly(rg, 'ann', 'a');
+    rg.u.socketLost('ann');
+    rg.wait(rg.u.rules.disconnect.reconnectGrace - 1);
+    expect(rg.u.vessel('a')!.status).toBe('attended');
+    rg.effects();
+    rg.wait(1);
+    const a = rg.u.vessel('a')!;
+    expect(a.status).toBe('passive');
+    expect(a.holder).toEqual({ kind: 'directory' });
+    expect(a.headTick).toBe(rg.u.liveTick());
+    expect(rg.u.pilots.has('ann')).toBe(false);
+    expect(pick(rg.effects(), 'islandInput').map((e) => e.input)).toContainEqual(expect.objectContaining({ kind: 'timer', timer: 'graceEnd', vesselId: 'a' }));
+    // A returning pilot is seated by U8b.
+    rg.wait(50);
+    fly(rg, 'ann', 'a');
+    expect(rg.u.vessel('a')!.status).toBe('attended');
+    expect(rg.u.pilots.get('ann')!.clockId).toBe('live');
+    // Bob leaves in the middle of a burn.
+    ship(rg, 'b', 'bob', circular(rg.mu, 33_000_000, 1.2, 2));
+    fly(rg, 'bob', 'b');
+    rg.wait(2);
+    selfReport(rg, 'b', { integrated: true, replan: true });
+    rg.effects();
+    const leaveTick = rg.u.liveTick();
+    expect(rg.u.leave('bob').ok).toBe(true);
+    const inputs = pick(rg.effects(), 'islandInput').map((e) => e.input);
+    expect(inputs).toEqual([
+      expect.objectContaining({ kind: 'timer', timer: 'deadManThrottle', tick: leaveTick, accountId: 'bob', vesselId: 'b' }),
+      expect.objectContaining({ kind: 'seat', aboard: false, tick: leaveTick, accountId: 'bob' }),
+    ]);
+    const b = rg.u.vessel('b')!;
+    expect(b.status).toBe('unattended');
+    expect(b.clockId).toBe('live');
+    expect(rg.u.islandOf('b')).not.toBeNull();
+    // Flown to rest: when it coasts it goes passive, and not before.
+    rg.wait(5);
+    selfReport(rg, 'b', { integrated: false, replan: true });
+    expect(rg.u.toPassive('b')).toBe(true);
+    expect(b.status).toBe('passive');
+  });
+
+  it('a vessel is never taken from an island during contact', async () => {
+    const rg = await rig();
+    ship(rg, 'a', 'ann', circular(rg.mu, 30_000_000));
+    fly(rg, 'ann', 'a');
+    selfReport(rg, 'a', { inContact: true });
+    rg.u.leave('ann');
+    const a = rg.u.vessel('a')!;
+    expect(a.status).toBe('unattended');
+    expect(rg.u.toPassive('a')).toBe(false);
+    expect(rg.u.islandOf('a')).not.toBeNull();
+  });
+});
+
+describe('U17: the lead cap', () => {
+  it('no clock runs further ahead of the live clock than the cap; hold is always available', async () => {
+    const rg = await rig(rulesWith({ time: { leadCap: 2 * 86400, advanceGuardBand: 3600 } }));
+    ship(rg, 'a', 'ann', circular(rg.mu, 200_000_000, 0.4));
+    fly(rg, 'ann', 'a');
+    rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'setRate', warpIndex: level(100000) });
+    const clock = clockOf(rg, 'ann');
+    for (let i = 0; i < 20; i++) {
+      rg.wait(1);
+      expect(rg.u.tickOf(clock) - rg.u.liveTick()).toBeLessThanOrEqual(2 * DAY);
+    }
+    expect(rg.u.tickOf(clock) - rg.u.liveTick()).toBeGreaterThan(2 * DAY - 60 * TPS);
+    expect(clock.rate).toBe(1);
+    expect(clock.limitedBy?.kind).toBe('leadCap');
+    // A jump past it is refused with the cap as the alternative; hold is still granted.
+    const t = rg.u.tickOf(clock);
+    expect(rg.u.timeRequest('ann', t, { kind: 'jumpToTick', tick: t + DAY })).toMatchObject({ ok: false, reason: 'Past the lead cap' });
+    expect(rg.u.timeRequest('ann', t, { kind: 'hold', on: true }).ok).toBe(true);
+  });
+});
+
+describe('U18: overload and holds', () => {
+  it('an island that cannot hold real time leaves onto its own clock below 1x and is shown as behind; nobody else is affected; it rejoins by a jump when quiescent', async () => {
+    const rg = await rig();
+    ship(rg, 'a', 'ann', circular(rg.mu, 30_000_000));
+    ship(rg, 'b', 'bob', circular(rg.mu, 33_000_000, 1.2, 2));
+    fly(rg, 'ann', 'a');
+    fly(rg, 'bob', 'b');
+    const island = rg.u.islandOf('a')!;
+    rg.effects();
+    const own = rg.u.fallBehind(island.id, 0.5)!;
+    expect(own.behind).toBe(true);
+    expect(own.rate).toBe(0.5);
+    expect(own.limitedBy?.kind).toBe('held');
+    expect(rg.u.pilots.get('ann')!.clockId).toBe(own.id);
+    // Bob and the live clock are untouched.
+    expect(rg.u.pilots.get('bob')!.clockId).toBe('live');
+    expect(rg.u.live.rate).toBe(1);
+    expect(pick(rg.effects(), 'notice').some((n) => n.notice === 'behind' && n.accountIds.includes('ann'))).toBe(true);
+    rg.wait(10);
+    expect(rg.u.liveTick() - rg.u.tickOf(own)).toBe(5 * TPS);
+    // Held: the clock stands.
+    rg.u.fallBehind(island.id, 0, 'terrain');
+    const stood = rg.u.tickOf(own);
+    rg.wait(5);
+    expect(rg.u.tickOf(own)).toBe(stood);
+    // It holds again, and rejoins by the one key: a jump onto the clock it left.
+    rg.u.holdsAgain(island.id);
+    expect(own.rate).toBe(1);
+    const offer = rg.u.rejoinOffer('ann')!;
+    expect(offer).toMatchObject({ kind: 'rejoin', toTick: rg.u.liveTick() });
+    rg.u.report(island.id, island.epoch, rg.u.tickOf(own), []);
+    expect(rg.u.rejoin('ann').ok).toBe(true);
+    expect(rg.u.pilots.get('ann')!.clockId).toBe('live');
+    expect(rg.u.vessel('a')!.headTick).toBe(rg.u.liveTick());
+  });
+});
+
+describe('U19: the three timer bases', () => {
+  it('every duration of the rules names one base; up-time timers do not expire while the universe is down; expiry runs on the wall clock', async () => {
+    for (const [path, base] of Object.entries(UNIVERSE_RULE_TIMERS)) expect(['ticks', 'upTime', 'wall'], path).toContain(base);
+    expect(UNIVERSE_RULE_TIMERS['disconnect.reconnectGrace']).toBe('upTime');
+    expect(UNIVERSE_RULE_TIMERS['time.readyCheckTime']).toBe('upTime');
+    expect(UNIVERSE_RULE_TIMERS['pads.maxStay']).toBe('ticks');
+    expect(UNIVERSE_RULE_TIMERS['expiry.craftRetention']).toBe('wall');
+    const rg = await rig();
+    ship(rg, 'a', 'ann', circular(rg.mu, 30_000_000));
+    fly(rg, 'ann', 'a');
+    rg.u.socketLost('ann');
+    // Two hours of outage: the reconnect grace (up-time) has not moved.
+    rg.time.down(2 * 3600_000);
+    rg.u.run();
+    expect(rg.u.pilots.has('ann')).toBe(true);
+    expect(rg.u.vessel('a')!.status).toBe('attended');
+    rg.wait(rg.u.rules.disconnect.reconnectGrace);
+    expect(rg.u.pilots.has('ann')).toBe(false);
+  });
+
+  it('an outage longer than one hour extends every expiry deadline by its length; a shorter one extends nothing', async () => {
+    const rg = await rig();
+    const junk = debris(rg, 'junk', circular(rg.mu, 7_300_000));
+    const before = expiryOf(rg.u, junk).atWallMs!;
+    expect(before).toBe(rg.time.wallMs() + rg.u.rules.expiry.debrisRetention * 1000);
+    const from = rg.time.wallMs();
+    rg.time.down(30 * 60_000);
+    expect(rg.u.noteOutage(from, rg.time.wallMs())).toBe(false);
+    expect(expiryOf(rg.u, junk).atWallMs).toBe(before);
+    const from2 = rg.time.wallMs();
+    rg.time.down(3 * 3600_000);
+    expect(rg.u.noteOutage(from2, rg.time.wallMs())).toBe(true);
+    expect(expiryOf(rg.u, junk).atWallMs).toBe(before + 3 * 3600_000);
+    // The sweep after the outage does not remove what the outage alone would have aged out.
+    rg.u.sweep();
+    expect(rg.u.vessels.has('junk')).toBe(true);
+    rg.time.down(rg.u.rules.expiry.debrisRetention * 1000);
+    rg.u.sweep();
+    expect(rg.u.vessels.has('junk')).toBe(false);
+  });
+});

@@ -1,0 +1,601 @@
+/**
+ * Pads and time (docs/ARCHITECTURE.md 5.9, 9.3, 9.4): one timetable of tick intervals per pad, live, cohort
+ * and window slots, THE VISIBLE LAUNCH QUEUE, the hold of an unflown seat, the stay cap, clearance and
+ * safing, range safety and keep-out recovery. Every number is a `UniverseRules.pads` field; the pads and
+ * their count are the site files'. No count and no rate is stated here.
+ *
+ * THE QUEUE (user decision of 2026-11-13). When every pad the vehicle's class may use is taken at the
+ * requested time the request is neither refused nor moved to another clock: it WAITS. The session is told
+ * its place and an honest estimate (`spawnQueued`), again whenever either changes, and the request ends
+ * with `seatResult` or the session's cancel. A session has one spawn in flight. Order: a pad that frees
+ * goes to the queue of ITS OWN class first, as the requests came, and to the next smaller class only when
+ * that queue is empty: a heavy vehicle has nothing but the heavy pads, so a light request that came
+ * earlier does not take one from it.
+ *
+ * THE ESTIMATE is the tick at which the request would be seated if every vehicle now on a pad took one
+ * planning cycle from its seat (`pads.meanCycle`, and no pad is free sooner than a safing from now) and
+ * every launch ahead of it took one planning cycle too, by the queue's own order (`plannedFree`,
+ * `queuePlan`). It is never earlier than the earliest tick at which the timetable plans a pad free for the
+ * class, and it grows, second by second, while a vehicle overstays its planning cycle.
+ *
+ * THE HOLD (session.ts, request shell-menu-6). A seated craft its session has NOT flown to is held for
+ * `pads.reservationHold` of up-time from the seat; then it is rolled back to the hangar (no debris), the
+ * pad is freed and the session is told (`padReleased`, 'rolledBack'). `maxStay` starts when the session
+ * flies to the craft: 300 s of the pad's clock, one `stayExtension` while engines run, an up-time cap that
+ * can only roll back.
+ */
+import type { PadClass, PadState } from '@/core/contracts/net';
+import type { SpawnRequest, SpawnSlot } from '@/core/contracts/session';
+import { padLimitsOf, padLocationOf } from '@/core/defs/sites';
+import { upMsAtTick } from './clock';
+import { cohortClock } from './clockPlan';
+import type { UniverseCore } from './core';
+import { capAllowsLaunch, removeVessel, slotsUsed, sweep } from './expiry';
+import { islandInput, stamp } from './islands';
+import { TPS, ticksOf, type ClockRec, type PadRec, type PilotRec, type QueueEntry, type VehicleFacts, type VesselRec } from './records';
+import { takeSeat } from './sessions';
+import { PadTimetable, type PadInterval } from './timetable';
+
+const DEG = Math.PI / 180;
+const CLASS_ORDER: readonly PadClass[] = ['light', 'medium', 'heavy'];
+const rank = (c: PadClass): number => CLASS_ORDER.indexOf(c);
+
+export type SpawnAnswer =
+  | { state: 'seated'; vesselId: string; clockId: string; siteId: string; padId: string }
+  | { state: 'queued'; position: number; etaSeconds: number; padClass: PadClass }
+  | { state: 'refused'; reason: string; alternative: { site: string; pad: string; slot: SpawnSlot } | null };
+
+/** The pads of every site of the library, from the site files (made once; `withdrawn` and the timetables are the state). */
+export function padsOf(u: UniverseCore): Map<string, PadRec> {
+  if (u.pads.size > 0) return u.pads;
+  for (const site of Object.values(u.defs.sites).sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    for (const pad of site.pads) {
+      const limits = padLimitsOf(pad, u.rules);
+      const where = padLocationOf(site, pad.id);
+      const key = `${site.id}/${pad.id}`;
+      u.pads.set(key, {
+        key,
+        siteId: site.id,
+        padId: pad.id,
+        bodyId: site.bodyId,
+        class: pad.class,
+        maxLiftoffMass: limits.maxLiftoffMass,
+        maxDiameter: limits.maxDiameter,
+        keepOutRadius: pad.keepOutRadius ?? u.rules.pads.keepOutRadius[pad.class],
+        latitude: where.latDeg * DEG,
+        longitude: where.lonDeg * DEG,
+        altitude: typeof where.padElevation === 'number' ? where.padElevation : 0,
+        timetable: new PadTimetable(),
+        withdrawn: false,
+      });
+    }
+  }
+  return u.pads;
+}
+
+/** The smallest pad class that takes a vehicle (9.3: mass and diameter limits are rules data, per class); null when none does. */
+export function classOf(u: UniverseCore, facts: VehicleFacts): PadClass | null {
+  for (const c of CLASS_ORDER) {
+    const l = u.rules.pads.classLimits[c];
+    if (facts.massKg <= l.maxLiftoffMass && facts.diameter <= l.maxDiameter) return c;
+  }
+  return null;
+}
+
+const fits = (pad: PadRec, facts: VehicleFacts): boolean => !pad.withdrawn && facts.massKg <= pad.maxLiftoffMass && facts.diameter <= pad.maxDiameter;
+
+/** The pads of a site a vehicle may use: its class and every larger one, the smallest class first, then by pad id. */
+export function usablePads(u: UniverseCore, siteId: string, facts: VehicleFacts): PadRec[] {
+  return [...padsOf(u).values()].filter((p) => p.siteId === siteId && fits(p, facts)).sort((a, b) => rank(a.class) - rank(b.class) || (a.padId < b.padId ? -1 : a.padId > b.padId ? 1 : 0));
+}
+
+const cycleTicks = (u: UniverseCore): number => ticksOf(u.rules.pads.meanCycle);
+
+/** The clock of a slot: the live clock, the cohort clock of the bucket a tick falls in, or a named clock; null when the slot does not exist. */
+function clockOfSlot(u: UniverseCore, accountId: string, slot: SpawnSlot): ClockRec | null {
+  if (slot.kind === 'live') return u.live;
+  const t = u.rules.time;
+  if (slot.kind === 'cohort') {
+    const bucket = ticksOf(t.cohortBucket);
+    const k = Math.round((slot.tick - u.liveTick()) / bucket);
+    if (k < 0 || k * t.cohortBucket > t.cohortHorizon) return null;
+    return cohortClock(u, k);
+  }
+  const clock = u.clocks.get(slot.clockId) ?? null;
+  if (!clock) return null;
+  if (clock.kind === 'live' || clock.kind === 'cohort') return clock;
+  // A friend's clock: somebody on it is linked with the account.
+  const a = u.accounts.get(accountId);
+  for (const m of clock.members.keys()) if (a?.links.has(m) && u.accounts.get(m)?.links.has(accountId)) return clock;
+  return null;
+}
+
+/** True when anything unheld is at rest inside the pad's keep-out radius at `tick` (9.4: a spawn is refused then). */
+function keepOutBlocked(u: UniverseCore, pad: PadRec, tick: number): boolean {
+  const body = u.system.body(pad.bodyId);
+  for (const id of u.wanderers) {
+    const rec = u.vessels.get(id);
+    if (!rec || !rec.landed || rec.bodyId !== pad.bodyId || rec.headTick > tick || rec.pad !== null) continue;
+    const c = Math.sin(rec.x) * Math.sin(pad.latitude) + Math.cos(rec.x) * Math.cos(pad.latitude) * Math.cos(rec.y - pad.longitude);
+    if (Math.acos(Math.max(-1, Math.min(1, c))) * body.radius <= pad.keepOutRadius) return true;
+  }
+  return false;
+}
+
+/** A pad that has a slot free for the vehicle at `tick` on its timetable, the requested pad first; null when every one is taken. */
+function freePad(u: UniverseCore, request: SpawnRequest, facts: VehicleFacts, tick: number): PadRec | null {
+  const pads = usablePads(u, request.site, facts);
+  const asked = pads.find((p) => p.padId === request.pad);
+  const order = asked ? [asked, ...pads.filter((p) => p !== asked)] : pads;
+  for (const pad of order) if (pad.timetable.isFree(tick, cycleTicks(u)) && !keepOutBlocked(u, pad, tick)) return pad;
+  return null;
+}
+
+/**
+ * The earliest cohort slot for a vehicle at a site (5.9): the first bucket inside the cohort horizon in
+ * which a usable pad has a slot free at that cohort's tick NOW. Null when none is free inside the horizon:
+ * the directory offers no slot beyond it.
+ */
+export function earliestCohortSlot(u: UniverseCore, siteId: string, facts: VehicleFacts): { k: number; tick: number; padId: string } | null {
+  const t = u.rules.time;
+  const bucket = ticksOf(t.cohortBucket);
+  const live = u.liveTick();
+  const buckets = Math.floor(t.cohortHorizon / t.cohortBucket);
+  const pads = usablePads(u, siteId, facts);
+  for (let k = 1; k <= buckets; k++) {
+    const tick = live + k * bucket;
+    for (const pad of pads) if (pad.timetable.isFree(tick, cycleTicks(u))) return { k, tick, padId: pad.padId };
+  }
+  return null;
+}
+
+/**
+ * The tick at which the timetable PLANS a pad to have a slot free, for a clock that stands at `now`: every
+ * quote of a wait is made with it. The vehicle that stands on the pad is planned to take one planning cycle
+ * from its seat (`pads.meanCycle`), and no pad is planned free sooner than a safing from now; an interval in
+ * safing ends where it says. Intervals that lie ahead are as booked.
+ */
+export function plannedFree(u: UniverseCore, pad: PadRec, now: number): number {
+  const cycle = cycleTicks(u);
+  const current = pad.timetable.at(now);
+  if (!current) return pad.timetable.firstFree(now, cycle);
+  const end = current.phase === 'safing' ? current.toTick : Math.max(current.fromTick + cycle, now + ticksOf(u.rules.pads.safingTime));
+  return pad.timetable.firstFree(end, cycle, current);
+}
+
+/** The wait for a live pad of the vehicle's class at a site, s, as the timetable plans it: 0 when one is free now. */
+export function liveWait(u: UniverseCore, siteId: string, facts: VehicleFacts): number {
+  const live = u.liveTick();
+  let best = Infinity;
+  for (const pad of usablePads(u, siteId, facts)) best = Math.min(best, plannedFree(u, pad, live) - live);
+  return Number.isFinite(best) ? best / TPS : Infinity;
+}
+
+/** The pads of a site as the pad-selection screen sees them. */
+export function padStates(u: UniverseCore, siteId: string, facts: VehicleFacts | null = null): PadState[] {
+  const live = u.liveTick();
+  const out: PadState[] = [];
+  for (const pad of [...padsOf(u).values()].filter((p) => p.siteId === siteId)) {
+    const now = pad.timetable.at(live);
+    const state: PadState['state'] = pad.withdrawn || keepOutBlocked(u, pad, live) ? 'closed' : !now ? 'free' : now.phase === 'reserved' ? 'reserved' : now.phase === 'safing' ? 'safing' : 'occupied';
+    const firstLive = plannedFree(u, pad, live);
+    const slot = facts && fits(pad, facts) ? earliestCohortSlot(u, siteId, facts) : null;
+    out.push({
+      siteId,
+      padId: pad.padId,
+      class: pad.class,
+      state,
+      accountId: now?.accountId ?? null,
+      callsign: now?.accountId ? u.callsignOf(now.accountId) : null,
+      vesselId: now?.vesselId ?? null,
+      freeAtTick: now ? now.toTick : null,
+      nextLiveTick: pad.withdrawn ? null : firstLive,
+      nextCohortTick: slot ? slot.tick : null,
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------- the queue
+
+/** The requests of one site and clock that wait, in the order a freed pad of class `c` serves them. */
+function waiting(u: UniverseCore, siteId: string, clockId: string): QueueEntry[] {
+  return u.queue.filter((q) => q.request.site === siteId && q.clockId === clockId).sort((a, b) => a.seq - b.seq);
+}
+
+/**
+ * The order of the queue played forward on the timetable: every pad frees at its planned end, serves its
+ * own class first (then the next smaller), each launch takes one planning cycle. The tick each waiting
+ * request would be seated at.
+ */
+export function queuePlan(u: UniverseCore, siteId: string, clockId: string): Map<QueueEntry, { position: number; tick: number }> {
+  const clock = u.clocks.get(clockId);
+  const out = new Map<QueueEntry, { position: number; tick: number }>();
+  if (!clock) return out;
+  const now = u.tickOf(clock);
+  const cycle = cycleTicks(u);
+  const left = waiting(u, siteId, clockId);
+  const position = new Map<QueueEntry, number>();
+  for (const c of CLASS_ORDER) left.filter((q) => q.padClass === c).forEach((q, i) => position.set(q, i + 1));
+  const pads = [...padsOf(u).values()].filter((p) => p.siteId === siteId && !p.withdrawn).map((p) => ({ pad: p, free: plannedFree(u, p, now), current: p.timetable.at(now) }));
+  for (let guard = 0; left.length > 0 && guard < 100_000; guard++) {
+    // The pad that frees next (earliest tick, then the smallest class, then by id).
+    pads.sort((a, b) => a.free - b.free || rank(a.pad.class) - rank(b.pad.class) || (a.pad.padId < b.pad.padId ? -1 : 1));
+    let served = false;
+    for (const slot of pads) {
+      // Its own class first, then smaller ones: the first waiting request, of the largest class it may serve, that fits.
+      let pick: QueueEntry | null = null;
+      for (let r = rank(slot.pad.class); r >= 0 && !pick; r--) pick = left.find((q) => rank(q.padClass) === r && fits(slot.pad, q.facts)) ?? null;
+      if (!pick) continue;
+      out.set(pick, { position: position.get(pick) ?? 1, tick: slot.free });
+      left.splice(left.indexOf(pick), 1);
+      slot.free = slot.pad.timetable.firstFree(slot.free + cycle, cycle, slot.current);
+      served = true;
+      break;
+    }
+    if (!served) break;
+  }
+  return out;
+}
+
+/** Tell each waiting session its place and estimate when either changed. `all`: tell everybody (a resume). */
+export function tellQueue(u: UniverseCore, siteId: string, clockId: string, all = false): void {
+  const clock = u.clocks.get(clockId);
+  if (!clock) return;
+  const now = u.tickOf(clock);
+  const plan = queuePlan(u, siteId, clockId);
+  for (const [entry, at] of plan) {
+    const etaSeconds = Math.max(0, (at.tick - now) / TPS);
+    const readyWallMs = u.wall + etaSeconds * 1000;
+    const moved = Math.abs(readyWallMs - entry.toldReadyWallMs) > u.rules.pads.safingTime * 1000;
+    if (!all && entry.toldPosition === at.position && !moved) continue;
+    entry.toldPosition = at.position;
+    entry.toldReadyWallMs = readyWallMs;
+    u.effect({ kind: 'spawnQueued', accountId: entry.accountId, reqId: entry.reqId, position: at.position, etaSeconds, padClass: entry.padClass });
+  }
+}
+
+/** A pad of a site freed on a clock, or a request left: seat who can be seated, tell the rest. */
+export function serveQueue(u: UniverseCore, siteId: string, clockId: string): void {
+  const clock = u.clocks.get(clockId);
+  if (!clock) return;
+  for (let guard = 0; guard < 1000; guard++) {
+    const tick = u.tickOf(clock);
+    const left = waiting(u, siteId, clockId);
+    if (left.length === 0) break;
+    let seated = false;
+    // Each free pad, the smallest class first, takes the first request of the largest class it may serve.
+    for (const pad of [...padsOf(u).values()].filter((p) => p.siteId === siteId && !p.withdrawn).sort((a, b) => rank(a.class) - rank(b.class) || (a.padId < b.padId ? -1 : 1))) {
+      if (!pad.timetable.isFree(tick, cycleTicks(u)) || keepOutBlocked(u, pad, tick)) continue;
+      let pick: QueueEntry | null = null;
+      for (let r = rank(pad.class); r >= 0 && !pick; r--) pick = left.find((q) => rank(q.padClass) === r && fits(pad, q.facts)) ?? null;
+      if (!pick) continue;
+      u.queue = u.queue.filter((q) => q !== pick);
+      const pilot = u.pilots.get(pick.accountId);
+      if (pilot) {
+        const rec = seatOnPad(u, pilot, pad, clock, tick, pick.request, pick.facts);
+        u.effect({ kind: 'seatResult', accountId: pick.accountId, reqId: pick.reqId, ok: true, vesselId: rec.id, clockId: clock.id, reason: null });
+      }
+      seated = true;
+      break;
+    }
+    if (!seated) break;
+  }
+  tellQueue(u, siteId, clockId);
+  armQueueTimer(u, siteId, clockId);
+}
+
+/** One timer per waiting queue: the tick at which its first request is planned to be seated. */
+function armQueueTimer(u: UniverseCore, siteId: string, clockId: string): void {
+  const key = `queue:${siteId}:${clockId}`;
+  u.disarm(key);
+  const clock = u.clocks.get(clockId);
+  if (!clock) return;
+  let first: number | null = null;
+  for (const at of queuePlan(u, siteId, clockId).values()) if (first === null || at.tick < first) first = at.tick;
+  if (first === null) return;
+  const up = upMsAtTick(clock, Math.max(first, u.tickOf(clock) + 1));
+  if (up !== null) u.arm(key, Math.max(up, u.up), () => serveQueue(u, siteId, clockId));
+}
+
+// ------------------------------------------------------------------------------------------------- spawn
+
+function seatOnPad(u: UniverseCore, pilot: PilotRec, pad: PadRec, clock: ClockRec, tick: number, request: SpawnRequest, facts: VehicleFacts): VesselRec {
+  const craftId = u.craftIds.next(facts.vehicleId);
+  const rec = u.addVessel({
+    id: craftId,
+    kind: 'ship',
+    crafts: [{ craftId, parent: null, ownerId: pilot.accountId, vehicleId: facts.vehicleId, name: request.name, command: facts.command, station: false, advanceLimit: null, abandonedBy: null, joinedTick: tick }],
+    tick,
+    bodyId: pad.bodyId,
+    landed: true,
+    r: { x: pad.latitude, y: pad.longitude, z: pad.altitude },
+    v: { x: 0, y: 0, z: 0 },
+    radius: facts.radius,
+    massKg: facts.massKg,
+  });
+  rec.pad = pad.key;
+  const interval = pad.timetable.book(tick, cycleTicks(u), { vesselId: rec.id, accountId: pilot.accountId, clockId: clock.id });
+  u.write({ kind: 'padInterval', siteId: pad.siteId, padId: pad.padId, fromTick: interval.fromTick, toTick: interval.toTick, vesselId: rec.id, accountId: pilot.accountId, ended: false });
+  takeSeat(u, pilot, rec, clock, tick);
+  pilot.flown = false;
+  // The hold of an unflown seat, on up-time (it does not run while the universe is down).
+  u.arm(`padHold:${pad.key}`, u.up + u.rules.pads.reservationHold * 1000, () => {
+    if (pad.timetable.intervals.includes(interval) && interval.phase === 'reserved') rollBack(u, pad, interval, 'The pad was held for you and you did not fly to it');
+  });
+  return rec;
+}
+
+/**
+ * A session asks to launch (the wire's `spawn`). Seated at once when a pad of the class has a slot free
+ * at the requested time; else the request waits in the visible queue; refused only for what waiting cannot
+ * mend (no such site or slot, a vehicle no pad takes, the ship slots, the cap of the lobby, a spawn
+ * already in flight).
+ */
+export function spawn(u: UniverseCore, accountId: string, reqId: number, request: SpawnRequest, facts: VehicleFacts): SpawnAnswer {
+  const refuse = (reason: string, alternative: { site: string; pad: string; slot: SpawnSlot } | null = null): SpawnAnswer => ({ state: 'refused', reason, alternative });
+  const pilot = u.pilots.get(accountId);
+  if (!pilot) return refuse('No session');
+  if (u.queue.some((q) => q.accountId === accountId)) return refuse('A launch request of this session is already waiting');
+  if (pilot.vesselId !== null) return refuse('Leave the present seat first');
+  const site = u.defs.sites[request.site];
+  if (!site) return refuse('No such site');
+  const padClass = classOf(u, facts);
+  if (padClass === null) return refuse('No pad class takes this vehicle');
+  const pads = usablePads(u, request.site, facts);
+  if (pads.length === 0) {
+    // Another site may have a pad for it.
+    const other = [...padsOf(u).values()].find((p) => fits(p, facts));
+    return refuse('No pad of this site takes the vehicle', other ? { site: other.siteId, pad: other.padId, slot: request.slot } : null);
+  }
+  if (slotsUsed(u, accountId) >= u.rules.expiry.shipSlots) return refuse(`All ${u.rules.expiry.shipSlots} ship slots are in use: abandon a ship that is not docked`);
+  // The cap of the lobby: the pressure rule goes first, and a launch is refused only when it has nothing left to take.
+  if (u.passiveCount >= u.rules.expiry.lobbyObjectCap) {
+    sweep(u);
+    const cap = capAllowsLaunch(u);
+    if (!cap.ok) return refuse(cap.reason);
+  }
+  const clock = clockOfSlot(u, accountId, request.slot);
+  if (!clock) return refuse('No such launch slot');
+  const tick = u.tickOf(clock);
+  const pad = freePad(u, request, facts, tick);
+  if (pad) {
+    const rec = seatOnPad(u, pilot, pad, clock, tick, request, facts);
+    return { state: 'seated', vesselId: rec.id, clockId: clock.id, siteId: pad.siteId, padId: pad.padId };
+  }
+  const entry: QueueEntry = { accountId, reqId, request, facts, padClass, clockId: clock.id, seq: u.nextNumber(), toldPosition: 0, toldReadyWallMs: 0 };
+  u.queue.push(entry);
+  tellQueue(u, request.site, clock.id);
+  armQueueTimer(u, request.site, clock.id);
+  const at = queuePlan(u, request.site, clock.id).get(entry);
+  return { state: 'queued', position: at?.position ?? entry.toldPosition, etaSeconds: at ? Math.max(0, (at.tick - tick) / TPS) : 0, padClass };
+}
+
+/**
+ * The session withdraws its pending spawn (the wire's `spawnCancel`). True when one waited: it is told
+ * `seatResult` refused with the reason that the player withdrew it. A cancel that comes after the seat does
+ * not undo the seat: false, and the session holds the pad.
+ */
+export function cancelSpawn(u: UniverseCore, accountId: string): boolean {
+  const entry = u.queue.find((q) => q.accountId === accountId);
+  if (!entry) return false;
+  dropQueued(u, entry, 'The launch request was withdrawn by the player');
+  return true;
+}
+
+/** End a waiting request without a seat. */
+export function dropQueued(u: UniverseCore, entry: QueueEntry, reason: string): void {
+  u.queue = u.queue.filter((q) => q !== entry);
+  u.effect({ kind: 'seatResult', accountId: entry.accountId, reqId: entry.reqId, ok: false, vesselId: null, clockId: null, reason });
+  tellQueue(u, entry.request.site, entry.clockId);
+  armQueueTimer(u, entry.request.site, entry.clockId);
+}
+
+/** The session of an account is gone (lost past the grace, or taken over): its waiting request goes with it. */
+export function sessionGone(u: UniverseCore, accountId: string): void {
+  const entry = u.queue.find((q) => q.accountId === accountId);
+  if (entry) dropQueued(u, entry, 'The session ended');
+}
+
+/** A pad is withdrawn, or the rules changed: requests that no pad of their site takes any more are refused with the reason. */
+export function revalidateQueue(u: UniverseCore, reason: string): void {
+  for (const entry of [...u.queue]) {
+    const cls = classOf(u, entry.facts);
+    if (cls === null || usablePads(u, entry.request.site, entry.facts).length === 0) dropQueued(u, entry, reason);
+    else entry.padClass = cls;
+  }
+}
+
+export function withdrawPad(u: UniverseCore, siteId: string, padId: string): void {
+  const pad = padsOf(u).get(`${siteId}/${padId}`);
+  if (!pad) return;
+  pad.withdrawn = true;
+  revalidateQueue(u, 'The pad was withdrawn and no other pad of the site takes the vehicle');
+  for (const clockId of new Set(u.queue.filter((q) => q.request.site === siteId).map((q) => q.clockId))) tellQueue(u, siteId, clockId);
+}
+
+// ------------------------------------------------------------------------------- the life of an interval
+
+function intervalOf(u: UniverseCore, rec: VesselRec): { pad: PadRec; interval: PadInterval } | null {
+  const pad = rec.pad !== null ? padsOf(u).get(rec.pad) : null;
+  const interval = pad?.timetable.intervals.find((i) => i.vesselId === rec.id && i.phase !== 'done') ?? null;
+  return pad && interval ? { pad, interval } : null;
+}
+
+function endInterval(u: UniverseCore, pad: PadRec, interval: PadInterval, tick: number, reason: 'cleared' | 'rolledBack' | 'safed'): void {
+  pad.timetable.setEnd(interval, Math.max(interval.fromTick, tick));
+  interval.phase = 'done';
+  for (const key of ['padHold', 'padStay', 'padStayUp', 'padSafing', 'padGrace']) u.disarm(`${key}:${pad.key}`);
+  u.write({ kind: 'padInterval', siteId: pad.siteId, padId: pad.padId, fromTick: interval.fromTick, toTick: interval.toTick, vesselId: interval.vesselId, accountId: interval.accountId, ended: true });
+  u.effect({ kind: 'padReleased', accountId: interval.accountId, siteId: pad.siteId, padId: pad.padId, reason });
+  pad.timetable.prune(Math.min(u.liveTick(), tick));
+  for (const clockId of new Set(u.queue.filter((q) => q.request.site === pad.siteId).map((q) => q.clockId))) serveQueue(u, pad.siteId, clockId);
+}
+
+/** Roll a vehicle back to the hangar (9.4): removed without debris, the pad freed, the session told. */
+function rollBack(u: UniverseCore, pad: PadRec, interval: PadInterval, text: string): void {
+  const rec = interval.vesselId !== null ? u.vessels.get(interval.vesselId) : null;
+  const clock = u.clocks.get(interval.clockId);
+  const tick = clock ? u.tickOf(clock) : interval.fromTick;
+  if (interval.accountId !== null) u.effect({ kind: 'notice', accountIds: [interval.accountId], notice: 'info', text, vesselIds: rec ? [rec.id] : [], untilUpMs: null });
+  if (rec) {
+    rec.pad = null;
+    removeVessel(u, rec, 'rolledBack', true);
+  }
+  endInterval(u, pad, interval, tick, 'rolledBack');
+}
+
+/**
+ * The session has flown to the craft it was seated in (its first input or its attach): the pad is
+ * occupied, and the longest stay starts now: `maxStay` of the pad's clock, capped in up-time, and no
+ * later than where the interval after it begins.
+ */
+export function flownTo(u: UniverseCore, accountId: string): boolean {
+  const pilot = u.pilots.get(accountId);
+  const rec = pilot?.vesselId ? u.vessels.get(pilot.vesselId) : null;
+  const found = rec ? intervalOf(u, rec) : null;
+  if (!pilot || !rec || !found || found.interval.phase !== 'reserved') return false;
+  const { pad, interval } = found;
+  const clock = u.clocks.get(interval.clockId);
+  if (!clock) return false;
+  pilot.flown = true;
+  interval.phase = 'occupied';
+  u.disarm(`padHold:${pad.key}`);
+  armStay(u, pad, interval, clock, u.tickOf(clock) + ticksOf(u.rules.pads.maxStay), false);
+  u.arm(`padStayUp:${pad.key}`, u.up + u.rules.pads.maxStayUpTime * 1000, () => {
+    if (interval.phase === 'occupied') rollBack(u, pad, interval, 'The longest stay on the pad has passed');
+  });
+  return true;
+}
+
+function armStay(u: UniverseCore, pad: PadRec, interval: PadInterval, clock: ClockRec, deadline: number, extended: boolean): void {
+  const safing = ticksOf(u.rules.pads.safingTime);
+  // The interval follows the stay; where another interval follows, the stay ends there.
+  const end = pad.timetable.setEnd(interval, Math.max(interval.toTick, deadline + safing));
+  const until = Math.min(deadline, end - safing);
+  const up = upMsAtTick(clock, until);
+  u.disarm(`padStay:${pad.key}`);
+  if (up === null) return;
+  u.arm(`padStay:${pad.key}`, Math.max(up, u.up), () => {
+    if (interval.phase !== 'occupied') return;
+    const rec = interval.vesselId !== null ? u.vessels.get(interval.vesselId) : null;
+    // One extension while engines run (the island reports the vessel as integrated).
+    if (!extended && rec?.integrated && until === deadline) armStay(u, pad, interval, clock, deadline + ticksOf(u.rules.pads.stayExtension), true);
+    else rollBack(u, pad, interval, 'The longest stay on the pad has passed');
+  });
+}
+
+/**
+ * The vehicle has cleared its pad (above `clearAltitude` and more than `clearDistance` away) or was
+ * destroyed, at `tick` of the pad's clock: safing runs for `safingTime`, then wreckage inside the keep-out
+ * radius is removed and the pad is free.
+ */
+export function padCleared(u: UniverseCore, vesselId: string, tick: number): boolean {
+  const rec = u.vessels.get(vesselId);
+  const found = rec ? intervalOf(u, rec) : null;
+  if (!rec || !found || found.interval.phase === 'safing') return false;
+  const { pad, interval } = found;
+  const clock = u.clocks.get(interval.clockId);
+  rec.pad = null;
+  interval.phase = 'safing';
+  for (const key of ['padHold', 'padStay', 'padStayUp', 'padGrace']) u.disarm(`${key}:${pad.key}`);
+  const end = pad.timetable.setEnd(interval, tick + ticksOf(u.rules.pads.safingTime));
+  const finish = (): void => {
+    if (interval.phase !== 'safing') return;
+    safe(u, pad, end);
+    endInterval(u, pad, interval, end, 'cleared');
+  };
+  const up = clock ? upMsAtTick(clock, end) : null;
+  if (up === null) finish();
+  else u.arm(`padSafing:${pad.key}`, Math.max(up, u.up), finish);
+  return true;
+}
+
+/** Safing: wreckage at rest inside the keep-out radius is removed (reason `recovered`); a reserved piece waits for its release (U4). */
+function safe(u: UniverseCore, pad: PadRec, tick: number): void {
+  const body = u.system.body(pad.bodyId);
+  for (const id of [...u.wanderers]) {
+    const rec = u.vessels.get(id);
+    if (!rec || !rec.landed || rec.bodyId !== pad.bodyId || rec.pad !== null || rec.headTick > tick) continue;
+    const c = Math.sin(rec.x) * Math.sin(pad.latitude) + Math.cos(rec.x) * Math.cos(pad.latitude) * Math.cos(rec.y - pad.longitude);
+    if (Math.acos(Math.max(-1, Math.min(1, c))) * body.radius > pad.keepOutRadius) continue;
+    if (rec.reservation !== null) {
+      const list = u.deferred.get(rec.id) ?? [];
+      list.push({ kind: 'safing', reason: 'recovered' });
+      u.deferred.set(rec.id, list);
+    } else removeVessel(u, rec, 'recovered');
+  }
+}
+
+/**
+ * Anything at rest inside a keep-out radius is recovered after `restRecoveryTime` of ticks (9.4). Called
+ * with the live tick; a vessel that stands on its own pad in its interval is not "at rest in a keep-out".
+ */
+export function recoverResting(u: UniverseCore): string[] {
+  const out: string[] = [];
+  const tick = u.liveTick();
+  const after = ticksOf(u.rules.pads.restRecoveryTime);
+  for (const pad of padsOf(u).values()) {
+    const body = u.system.body(pad.bodyId);
+    for (const id of [...u.wanderers]) {
+      const rec = u.vessels.get(id);
+      if (!rec || !rec.landed || rec.bodyId !== pad.bodyId || rec.pad !== null) continue;
+      if (tick - rec.headTick < after) continue;
+      const c = Math.sin(rec.x) * Math.sin(pad.latitude) + Math.cos(rec.x) * Math.cos(pad.latitude) * Math.cos(rec.y - pad.longitude);
+      if (Math.acos(Math.max(-1, Math.min(1, c))) * body.radius > pad.keepOutRadius) continue;
+      if (removeVessel(u, rec, 'recovered') === 'removed') out.push(id);
+    }
+  }
+  return out;
+}
+
+/** After a disconnect on the pad the vehicle is rolled back after `disconnectGrace` of up-time (9.4). */
+export function padSocketLost(u: UniverseCore, accountId: string): void {
+  const pilot = u.pilots.get(accountId);
+  const rec = pilot?.vesselId ? u.vessels.get(pilot.vesselId) : null;
+  const found = rec ? intervalOf(u, rec) : null;
+  if (!found || found.interval.phase === 'safing') return;
+  const { pad, interval } = found;
+  u.arm(`padGrace:${pad.key}`, u.up + u.rules.pads.disconnectGrace * 1000, () => {
+    if (!u.pilots.get(accountId)?.connected && interval.phase !== 'done' && interval.phase !== 'safing') {
+      rollBack(u, pad, interval, 'Disconnected on the pad');
+    }
+  });
+}
+
+export function padSocketBack(u: UniverseCore, accountId: string): void {
+  const pilot = u.pilots.get(accountId);
+  const rec = pilot?.vesselId ? u.vessels.get(pilot.vesselId) : null;
+  if (rec?.pad) u.disarm(`padGrace:${rec.pad}`);
+  const entry = u.queue.find((q) => q.accountId === accountId);
+  // A resume inside the grace keeps the place: the directory states it again.
+  if (entry) {
+    entry.toldPosition = 0;
+    tellQueue(u, entry.request.site, entry.clockId);
+  }
+}
+
+/**
+ * Range safety (9.4): a vehicle below `rangeSafetyAltitude` whose instantaneous impact point enters
+ * ANOTHER pad's keep-out radius is destroyed by the range: a journaled `destruct` input of its island and
+ * a server event shown as such. `impact`: the point the host computed, latitude and longitude in rad.
+ */
+export function rangeSafety(u: UniverseCore, vesselId: string, altitude: number, impact: { latitude: number; longitude: number }): boolean {
+  const rec = u.vessels.get(vesselId);
+  const island = rec?.islandId ? u.islands.get(rec.islandId) : null;
+  if (!rec || !island || altitude >= u.rules.pads.rangeSafetyAltitude) return false;
+  const body = u.system.body(rec.bodyId);
+  for (const pad of padsOf(u).values()) {
+    if (pad.bodyId !== rec.bodyId || pad.key === rec.pad) continue;
+    const own = pad.timetable.intervals.some((i) => i.vesselId === rec.id && i.phase !== 'done');
+    if (own) continue;
+    const c = Math.sin(impact.latitude) * Math.sin(pad.latitude) + Math.cos(impact.latitude) * Math.cos(pad.latitude) * Math.cos(impact.longitude - pad.longitude);
+    if (Math.acos(Math.max(-1, Math.min(1, c))) * body.radius > pad.keepOutRadius) continue;
+    islandInput(u, island, { ...stamp(island), kind: 'destruct', vesselId });
+    const pilots = u.pilotsAboard(vesselId).map((p) => p.accountId);
+    u.effect({ kind: 'notice', accountIds: pilots, notice: 'range', text: `RANGE SAFETY: destroyed, its impact point entered the keep-out of ${pad.padId}`, vesselIds: [vesselId], untilUpMs: null });
+    u.effect({ kind: 'log', what: 'rangeSafety', detail: `${vesselId} over ${pad.key}` });
+    return true;
+  }
+  return false;
+}

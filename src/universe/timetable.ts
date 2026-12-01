@@ -1,0 +1,110 @@
+/**
+ * The timetable of one pad (docs/ARCHITECTURE.md 5.9): non-overlapping tick intervals on the pad's own
+ * clock, ACROSS ALL CLOCKS. There is no per-clock copy of a pad: a tick range of a pad is used once, by
+ * whichever clock gets there first. That is what makes the launch complex `pads x 3600 / cycle` slots per
+ * wall hour for ever (the far end of the cohort horizon sweeps fresh ticks at 1x) plus a one-time reservoir
+ * of `pads x horizon / cycle` (the tick range that lies ahead of the live clock when the crowd arrives).
+ *
+ * A slot is `cycle` ticks (`UniverseRules.pads.meanCycle`): a spawn at tick t needs [t, t + cycle) free.
+ * The interval then follows what the vehicle really does: it grows while the ticks after it are free and
+ * ends with clearance plus safing; where another interval follows, the stay ends there (a roll-back,
+ * never an overlap).
+ */
+export interface PadInterval {
+  fromTick: number;
+  /** One past the last tick of the interval. */
+  toTick: number;
+  vesselId: string | null;
+  accountId: string | null;
+  clockId: string;
+  /** 'reserved': seated, not flown to; 'occupied': flown to; 'safing': cleared, safing runs; 'done': history. */
+  phase: 'reserved' | 'occupied' | 'safing' | 'done';
+}
+
+export class PadTimetable {
+  /** Intervals in tick order. */
+  readonly intervals: PadInterval[] = [];
+
+  /** Index of the first interval whose end is after `tick`. */
+  private firstEndingAfter(tick: number): number {
+    let lo = 0;
+    let hi = this.intervals.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.intervals[mid]!.toTick > tick) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  }
+
+  /** The interval that contains `tick`, or null. */
+  at(tick: number): PadInterval | null {
+    const i = this.intervals[this.firstEndingAfter(tick)];
+    return i && i.fromTick <= tick ? i : null;
+  }
+
+  /** The first interval that starts after `tick`, or null. */
+  nextAfter(tick: number): PadInterval | null {
+    let i = this.firstEndingAfter(tick);
+    while (i < this.intervals.length && this.intervals[i]!.fromTick <= tick) i++;
+    return this.intervals[i] ?? null;
+  }
+
+  /** True when [fromTick, fromTick + length) overlaps no interval. */
+  isFree(fromTick: number, length: number): boolean {
+    const i = this.intervals[this.firstEndingAfter(fromTick)];
+    return !i || i.fromTick >= fromTick + length;
+  }
+
+  /** The first tick at or after `fromTick` from which `length` ticks are free (`ignore`: an interval that does not count). */
+  firstFree(fromTick: number, length: number, ignore: PadInterval | null = null): number {
+    let t = fromTick;
+    for (let i = this.firstEndingAfter(t); i < this.intervals.length; i++) {
+      const it = this.intervals[i]!;
+      if (it === ignore) continue;
+      if (it.fromTick >= t + length) break;
+      t = Math.max(t, it.toTick);
+    }
+    return t;
+  }
+
+  /** Book [fromTick, fromTick + length). Throws when it would overlap: the caller asks `isFree` first. */
+  book(fromTick: number, length: number, who: { vesselId: string | null; accountId: string | null; clockId: string }): PadInterval {
+    if (!this.isFree(fromTick, length)) throw new Error(`pad timetable: [${fromTick}, ${fromTick + length}) overlaps an interval`);
+    const interval: PadInterval = { fromTick, toTick: fromTick + length, vesselId: who.vesselId, accountId: who.accountId, clockId: who.clockId, phase: 'reserved' };
+    this.intervals.splice(this.firstEndingAfter(fromTick), 0, interval);
+    return interval;
+  }
+
+  /**
+   * Move the end of an interval to `toTick`, never past the start of the interval after it and never before
+   * its own start. Returns the end it got.
+   */
+  setEnd(interval: PadInterval, toTick: number): number {
+    const index = this.intervals.indexOf(interval);
+    const next = index >= 0 ? this.intervals[index + 1] : undefined;
+    let end = Math.max(interval.fromTick, toTick);
+    if (next && end > next.fromTick) end = next.fromTick;
+    interval.toTick = end;
+    return end;
+  }
+
+  /** Take an interval out (a roll-back before anything stood on the pad leaves no history). */
+  remove(interval: PadInterval): void {
+    const index = this.intervals.indexOf(interval);
+    if (index >= 0) this.intervals.splice(index, 1);
+  }
+
+  /** Drop history that ended before `tick` (nothing can book before the live clock). */
+  prune(tick: number): void {
+    let n = 0;
+    while (n < this.intervals.length && this.intervals[n]!.toTick <= tick && this.intervals[n]!.phase === 'done') n++;
+    if (n > 0) this.intervals.splice(0, n);
+  }
+
+  /** No two intervals overlap and they are in order: the invariant of 5.9, checked by the suites. */
+  consistent(): boolean {
+    for (let i = 1; i < this.intervals.length; i++) if (this.intervals[i]!.fromTick < this.intervals[i - 1]!.toTick) return false;
+    return this.intervals.every((i) => i.toTick >= i.fromTick);
+  }
+}

@@ -18,7 +18,7 @@ import { joinDistance, toPassive } from './islands';
 import { TPS, msOf, ticksOf, type ClockRec, type PilotRec, type ProposalRec, type TimeAnswer, type VesselRec } from './records';
 import { screenVessel } from './screening';
 import { carryLimit, partyOf } from './solid';
-import { seatPilot } from './sessions';
+import { forkLostMembers, seatPilot } from './sessions';
 
 const refuse = (reason: string, alternativeTick?: number): TimeAnswer => (alternativeTick === undefined ? { ok: false, reason } : { ok: false, reason, alternativeTick });
 
@@ -254,7 +254,9 @@ function resolveProposal(u: UniverseCore, clockId: string, proposalId: string, e
       clock.requestedRate = top;
       clock.stopAtTick = proposal.toTick;
     }
-    planClock(u, clock);
+    // U16: a disconnected member in a vessel of its own does not ride along: it is forked when the others run on.
+    forkLostMembers(u, clock);
+    if (u.clocks.has(clock.id)) planClock(u, clock);
   } else u.effect({ kind: 'clock', clockId: clock.id });
 }
 

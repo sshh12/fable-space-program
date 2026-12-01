@@ -18,7 +18,8 @@ import { TICK_FOR_EVER, chainStateAt, createChain, extendChain, orbitClearForEve
 import { quat } from '@/core/math/quat';
 import type { Vec3 } from '@/core/math/vec3';
 import { committedTick, newClock, scheduleTick } from './clock';
-import { TPS, VesselRec, ticksOf, type AccountRec, type ClockRec, type Craft, type DeferredAct, type Effect, type IslandRec, type PilotRec } from './records';
+import { seededCraftIds, type CraftIdSource } from '@/sim/vessel';
+import { TPS, VesselRec, ticksOf, type AccountRec, type ClockRec, type Craft, type DeferredAct, type Effect, type IslandRec, type PadRec, type PilotRec, type QueueEntry } from './records';
 
 export interface UniverseDeps {
   defs: DefLibrary;
@@ -28,8 +29,14 @@ export interface UniverseDeps {
   storage: UniverseStorage;
   /** The lobby's epoch: the live tick at first start (a deployment setting on the tick grid; ARCHITECTURE 5.2). */
   epochTick: number;
-  /** Coarse terrain height for the horizon search; absent = the reference sphere and the sea surface. */
+  /**
+   * Coarse terrain height for the horizon search; absent = the reference sphere and the sea surface. It must
+   * be a function of the state alone (the stable surface of the terrain authority, `stableHeightAt`): never
+   * a height that depends on which tiles happen to be resident.
+   */
   terrainHeight?: CoarseHeightFn | null;
+  /** Issues the ids of launched craft. Default: a seeded counter per vehicle (tests and replays are reproducible). */
+  craftIds?: CraftIdSource;
 }
 
 interface Timer {
@@ -88,6 +95,11 @@ export class UniverseCore {
   readonly owned = new Map<string, Set<string>>();
   /** Wall time of the last expiry sweep, and the total outage the deadlines were extended by, ms. */
   lastSweepWallMs: number | null = null;
+  /** The pads of every site, by `site/pad`, and the launch requests that wait for one, in order of arrival (5.9). */
+  readonly pads = new Map<string, PadRec>();
+  queue: QueueEntry[] = [];
+  /** Issues the ids of launched craft (a seeded source locally; the server's own). */
+  craftIds: CraftIdSource;
   /** Link and meet prompts that wait for their answer, by prompt id; meetings fixed, by account (U8). */
   readonly pendingLinks = new Map<string, { from: string; to: string; meetTick: number | null }>();
   readonly meets = new Map<string, { with: string; tick: number }>();
@@ -113,7 +125,11 @@ export class UniverseCore {
     this.rules = deps.rules;
     this.time = deps.time;
     this.storage = deps.storage;
-    this.terrainHeight = deps.terrainHeight ?? null;
+    // Without a state-only surface from the host, every ground-related decision (a horizon, a fate) uses the
+    // TOP of the body's declared elevation range: conservative, and never a height query on a body that
+    // may not be loaded.
+    this.terrainHeight = deps.terrainHeight ?? ((bodyId: string): number => deps.defs.bodies[bodyId]?.terrain?.maxElevation ?? 0);
+    this.craftIds = deps.craftIds ?? seededCraftIds();
     this.live = newClock('live', 'live', deps.epochTick, deps.time.upMs(), 1, null);
     this.clocks.set(this.live.id, this.live);
     this.write({ kind: 'clock', clockId: 'live', clock: { id: 'live', kind: 'live', tick0: this.live.tick0, anchorUpMs: this.live.anchorUpMs, rate: 1, untilTick: null } });

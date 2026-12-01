@@ -10,6 +10,7 @@ import type { Vec3 } from '@/core/math/vec3';
 import type { IslandInput } from '@/sim/island';
 import { releaseCopy, tickClaims, tickClearing } from './claims';
 import type { UniverseCore } from './core';
+import { isLost, removeVessel } from './expiry';
 import { watchFate } from './fates';
 import { DIRECTORY_ACCOUNT, type ClockRec, type IslandRec, type VesselRec } from './records';
 import { rescreenAgainst } from './screening';
@@ -135,6 +136,12 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
     if (r.massKg !== undefined) rec.massKg = r.massKg;
     if (moved) u.chains.delete(rec.id);
   }
+  // Beyond the lost distance a flight ends (15.5): removed, reason `lost`, its pilot told.
+  for (const r of reports) {
+    const rec = u.vessels.get(r.vesselId);
+    if (rec && rec.islandId === island.id && !r.landed && isLost(u, r.bodyId, r.r, r.v)) removeVessel(u, rec, 'lost', true);
+  }
+  if (island.dissolved) return true;
   tickClearing(u, island);
   tickClaims(u, island);
   island.lastReportTick = tick;

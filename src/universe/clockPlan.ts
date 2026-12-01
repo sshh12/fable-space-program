@@ -21,6 +21,7 @@ import { maxWarpIndexForAltitude, nextRadiusCrossing, warpAltitudeLimit, warpFac
 import { chainPatchAt, chainStateAt, orbitApproaches, type Approach } from '@/sim/orbit/conjunction';
 import { limit, newClock, reanchor, scheduleTick, upMsAtTick } from './clock';
 import type { UniverseCore } from './core';
+import { isLost, removeVessel } from './expiry';
 import { armFateTimer, repaceFrom } from './fates';
 import { dissolveIsland, handOver, islandInput, joinDistance, openIsland, stamp } from './islands';
 import { TPS, ticksOf, type ClockRec, type MemberRec, type VesselRec } from './records';
@@ -130,6 +131,8 @@ function situation(u: UniverseCore, clock: ClockRec, tick: number): Situation {
       limitedBy = l;
     }
   };
+  // U18: an island that is behind runs at what its executor achieves.
+  if (clock.behindRate !== null) lower(clock.behindRate, limit('held', 'Behind: this island does not hold real time', [...clock.vessels].sort()));
   for (const id of clock.vessels) {
     const rec = u.vessels.get(id);
     if (!rec || rec.status === 'tombstone' || rec.status === 'passive') continue;
@@ -269,6 +272,14 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
   if (clock.kind === 'live' || clock.kind === 'cohort') return;
   const t = u.rules.time;
   const now = atTick ?? u.tickOf(clock);
+  // A vessel on rails that has passed the lost distance ends its flight here (15.5).
+  for (const id of [...clock.vessels].sort()) {
+    const rec = u.vessels.get(id);
+    if (!rec || rec.status !== 'cruising' || rec.landed) continue;
+    const s = localState(u, rec, now);
+    if (s && isLost(u, s.bodyId, s.r, s.v)) removeVessel(u, rec, 'lost', true);
+  }
+  if (!u.clocks.has(clock.id)) return;
   const asked = requested(clock);
   let rate = asked;
   let limitedBy: TimeLimit | null = null;
@@ -434,6 +445,21 @@ function cruise(u: UniverseCore, clock: ClockRec, tick: number, rate: number): v
       u.writeRow(rec);
     }
   }
+}
+
+/** The cohort clock `k` buckets ahead of the live clock (5.2: rate 1, fixed, at a lead of `k x cohortBucket`). Bucket 0 is the live clock. */
+export function cohortClock(u: UniverseCore, k: number): ClockRec {
+  if (k <= 0) return u.live;
+  const id = `cohort:${k}`;
+  let c = u.clocks.get(id);
+  if (!c) {
+    const lead = k * ticksOf(u.rules.time.cohortBucket);
+    c = newClock(id, 'cohort', u.live.tick0 + lead, u.live.anchorUpMs, u.live.rate, null);
+    c.leadTicks = lead;
+    u.clocks.set(id, c);
+    rearmClock(u, c);
+  }
+  return c;
 }
 
 /** A new private clock for `hostAccountId` at `tick`. */

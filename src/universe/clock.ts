@@ -34,6 +34,8 @@ export function newClock(id: string, kind: ClockKind, tick0: number, anchorUpMs:
     clearedTo: null,
     stopAtTick: null,
     behind: false,
+    behindOf: null,
+    behindRate: null,
     untilWhy: null,
     unpaced: false,
     revision: 0,

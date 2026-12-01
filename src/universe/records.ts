@@ -141,8 +141,11 @@ export interface ClockRec {
   clearedTo: number | null;
   /** A tick the pilot asked to warp to (`warpTo`), or the meeting tick; the clock stops there. */
   stopAtTick: number | null;
-  /** U18: the island of this clock is behind (overload or a hold). */
+  /** U18: the island of this clock is behind (overload or a hold), and the clock it left for that. */
   behind: boolean;
+  behindOf: string | null;
+  /** The rate of real time its executor achieves while it is behind (0 = held); null when it holds real time. */
+  behindRate: number | null;
   /** What `untilTick` is: the plan acts on it when the schedule gets there. */
   untilWhy: 'soi' | 'horizon' | 'chainEnd' | 'ladder' | 'encounter' | 'approach' | 'leadCap' | 'carryLimit' | 'stopAt' | 'cleared' | null;
   /** A clock nobody is on that paces an un-paced run (U13): the deferred lane steps it as fast as a core is free. */
@@ -221,6 +224,39 @@ export interface PilotRec {
   /** Has flown to the craft it was seated in on a pad (9.4: `maxStay` starts then). */
   flown: boolean;
   target: string | null;
+}
+
+/** A pad of a site as the directory keeps it: its class, its limits, where it is, and its one timetable. */
+export interface PadRec {
+  key: string;
+  siteId: string;
+  padId: string;
+  bodyId: BodyId;
+  class: 'light' | 'medium' | 'heavy';
+  maxLiftoffMass: number;
+  maxDiameter: number;
+  keepOutRadius: number;
+  latitude: number;
+  longitude: number;
+  altitude: number;
+  timetable: import('./timetable').PadTimetable;
+  /** Withdrawn by the operator: no new slot is given on it. */
+  withdrawn: boolean;
+}
+
+/** A launch request that waits for a pad (the visible launch queue of 5.9). */
+export interface QueueEntry {
+  accountId: string;
+  reqId: number;
+  request: import('@/core/contracts/session').SpawnRequest;
+  facts: VehicleFacts;
+  padClass: 'light' | 'medium' | 'heavy';
+  clockId: string;
+  /** Order of arrival. */
+  seq: number;
+  /** What was last told: the place and the wall time the wait was estimated to end at. */
+  toldPosition: number;
+  toldReadyWallMs: number;
 }
 
 export type NoticeKind = 'departure' | 'arrival' | 'clearing' | 'keepOut' | 'range' | 'info' | 'inconsistency' | 'behind';

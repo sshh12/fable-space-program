@@ -7,16 +7,19 @@
  * (stamped inputs for islands, hand-overs, clock changes, notices), and `flush()` hands the write-ahead
  * batch to the store. The host never has to call anything "often": timers act at their own up-time.
  */
-import type { TimeRequest } from '@/core/contracts/net';
+import type { PadState, TimeOffer, TimeRequest } from '@/core/contracts/net';
+import type { SpawnRequest } from '@/core/contracts/session';
+import { cancelSpawn, flownTo, padCleared, padStates, rangeSafety, spawn, type SpawnAnswer } from './pads';
 import type { RemovalReason } from '@/core/contracts/universe';
+import { fallBehind, holdsAgain, rejoin, rejoinOffer } from './behind';
 import { admit, beginReservation, commit, requestReservation, type ClaimAnswer } from './claims';
-import { newClock, reanchor, scheduleTick } from './clock';
-import { rearmClock, touchClock } from './clockPlan';
+import { reanchor, scheduleTick } from './clock';
+import { cohortClock, touchClock } from './clockPlan';
 import { UniverseCore, type NewVessel, type UniverseDeps } from './core';
 import { abandon, noteOutage, removeVessel, sweep, sweepDue, type SweepReport } from './expiry';
 import { appeared, completeMerge, decideMerge, fenceIsland, reportIsland, splitIsland, toPassive, type VesselReport } from './islands';
 import { bornInIsland, dock, undock, type BornVessel, type Piece } from './lineage';
-import { ticksOf, type ClockRec, type IslandRec, type PilotRec, type TimeAnswer, type VesselRec } from './records';
+import type { ClockRec, IslandRec, PilotRec, TimeAnswer, VehicleFacts, VesselRec } from './records';
 import { connect, endSeat, seatPilot, socketBack, socketLost, type SeatAnswer } from './sessions';
 import { timeRequest } from './timeRules';
 
@@ -55,17 +58,7 @@ export class Universe extends UniverseCore {
 
   /** The cohort clock `k` buckets ahead of the live clock (5.2: rate 1, fixed, at a lead of `k x cohortBucket`). Bucket 0 is the live clock. */
   cohortClock(k: number): ClockRec {
-    if (k <= 0) return this.live;
-    const id = `cohort:${k}`;
-    let c = this.clocks.get(id);
-    if (!c) {
-      const lead = k * ticksOf(this.rules.time.cohortBucket);
-      c = newClock(id, 'cohort', this.live.tick0 + lead, this.live.anchorUpMs, this.live.rate, null);
-      c.leadTicks = lead;
-      this.clocks.set(id, c);
-      rearmClock(this, c);
-    }
-    return c;
+    return cohortClock(this, k);
   }
 
   // ------------------------------------------------------------------------------------------- vessels
@@ -119,6 +112,8 @@ export class Universe extends UniverseCore {
   noteInput(accountId: string, stampTick: number): void {
     const p = this.pilots.get(accountId);
     if (!p) return;
+    // The first input of a session seated on a pad is its flying to the craft (9.4).
+    if (!p.flown && p.vesselId !== null) flownTo(this, accountId);
     p.lastInputUpMs = this.up;
     if (stampTick > p.lastStampedTick) p.lastStampedTick = stampTick;
   }
@@ -186,10 +181,56 @@ export class Universe extends UniverseCore {
     return undock(this, assemblyVesselId, pieces, seatCraft);
   }
 
+  /** U18: the executor of an island says what it achieves (`rate` of real time, 0 = held). */
+  fallBehind(islandId: string, rate: number, why: 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' = 'overload'): ClockRec | null {
+    return fallBehind(this, islandId, rate, why);
+  }
+
+  holdsAgain(islandId: string): void {
+    holdsAgain(this, islandId);
+  }
+
+  rejoinOffer(accountId: string): TimeOffer | null {
+    return rejoinOffer(this, accountId);
+  }
+
+  rejoin(accountId: string): TimeAnswer {
+    return rejoin(this, accountId);
+  }
+
   /** The island of a vessel, when one holds it. */
   islandOf(vesselId: string): IslandRec | null {
     const rec = this.vessel(vesselId);
     return rec && rec.islandId !== null ? this.islands.get(rec.islandId) ?? null : null;
+  }
+
+  // ---------------------------------------------------------------------------------------------- pads
+
+  /** A session asks to launch (5.9): seated, queued or refused. `facts`: what the host measured of the vehicle (`analyzeVehicle`). */
+  spawn(accountId: string, reqId: number, request: SpawnRequest, facts: VehicleFacts): SpawnAnswer {
+    return spawn(this, accountId, reqId, request, facts);
+  }
+
+  /** The session withdraws its pending spawn; false when none waits (a seat that won the race stands). */
+  cancelSpawn(accountId: string): boolean {
+    return cancelSpawn(this, accountId);
+  }
+
+  /** The session has flown to the craft it was seated in on a pad: `maxStay` starts (9.4). */
+  flownTo(accountId: string): boolean {
+    return flownTo(this, accountId);
+  }
+
+  padCleared(vesselId: string, tick: number): boolean {
+    return padCleared(this, vesselId, tick);
+  }
+
+  padStates(siteId: string, facts: VehicleFacts | null = null): PadState[] {
+    return padStates(this, siteId, facts);
+  }
+
+  rangeSafety(vesselId: string, altitude: number, impact: { latitude: number; longitude: number }): boolean {
+    return rangeSafety(this, vesselId, altitude, impact);
   }
 
   // -------------------------------------------------------------------------------------------- expiry

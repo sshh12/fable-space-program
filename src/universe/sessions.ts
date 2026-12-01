@@ -28,6 +28,7 @@ import { scheduleTick } from './clock';
 import { dropClockIfEmpty, forkVessel, mayLeave, newPrivateClock, planClock, rebind, settle, touchClock } from './clockPlan';
 import type { UniverseCore } from './core';
 import { renew } from './expiry';
+import { padSocketBack, padSocketLost, sessionGone } from './pads';
 import { repaceFrom } from './fates';
 import { appeared, islandInput, openIsland, stamp, toPassive } from './islands';
 import { type ClockRec, type IslandRec, type MemberRec, type PilotRec, type VesselRec } from './records';
@@ -44,6 +45,8 @@ export function connect(u: UniverseCore, accountId: string, callsign: string, se
   renew(u, accountId);
   let pilot = u.pilots.get(accountId);
   if (pilot) {
+    // A second session takes the first over: it does not inherit a waiting launch request (5.9).
+    if (pilot.sessionId !== sessionId) sessionGone(u, accountId);
     pilot.sessionId = sessionId;
     if (!pilot.connected) socketBack(u, accountId);
     pilot.lastInputUpMs = u.up;
@@ -89,6 +92,7 @@ export function socketLost(u: UniverseCore, accountId: string): void {
   u.arm(`grace:${accountId}`, u.up + d.reconnectGrace * 1000, () => endSeat(u, accountId, false));
   const rec = pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
   const clock = pilot.clockId !== null ? u.clocks.get(pilot.clockId) : null;
+  padSocketLost(u, accountId);
   if (!rec || !clock || pilot.holding) return;
   const island = islandOf(u, rec);
   timerInput(u, pilot, 'socketLost');
@@ -145,6 +149,7 @@ export function socketBack(u: UniverseCore, accountId: string): void {
   pilot.lostUpMs = null;
   pilot.lastInputUpMs = u.up;
   for (const key of ['grace', 'latch', 'deadRot', 'deadThr']) u.disarm(`${key}:${accountId}`);
+  padSocketBack(u, accountId);
   timerInput(u, pilot, 'socketBack');
   const clock = pilot.clockId !== null ? u.clocks.get(pilot.clockId) : null;
   if (clock && clock.kind === 'private' && clock.hostAccountId === accountId && clock.rate === 0 && !pilot.holding) {
@@ -173,7 +178,11 @@ export function endSeat(u: UniverseCore, accountId: string, explicit: boolean): 
     pilot.holding = false;
     pilot.flown = false;
     u.effect({ kind: 'seat', accountId, vesselId: null, clockId: null });
-    if (!explicit) u.pilots.delete(accountId);
+    if (!explicit) {
+      // The session is lost past its grace: its waiting launch request goes with it (5.9).
+      sessionGone(u, accountId);
+      u.pilots.delete(accountId);
+    }
   };
   if (!rec || !clock) {
     if (clock) {
@@ -217,6 +226,11 @@ export function endSeat(u: UniverseCore, accountId: string, explicit: boolean): 
     appeared(u, rec, null);
   } else {
     rec.status = 'unattended';
+    if (island && !rec.integrated && !rec.inContact && !rec.softCapture) {
+      // A coasting vessel is where its coast puts it at the leave tick (the island's lag is drained before the read, 6.1).
+      settle(u, rec, tick);
+      island.tick = Math.max(island.tick, tick);
+    }
     if (!toPassive(u, rec.id)) {
       // Not coasting, or in contact: an unattended run, paced by the clock it was on.
       if (clock.kind === 'private' && clock.rate !== 1) {
