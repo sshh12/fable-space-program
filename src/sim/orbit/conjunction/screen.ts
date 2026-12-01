@@ -17,7 +17,7 @@
  */
 import { v3, type Vec3 } from '../../../core/math/vec3';
 import type { BodySystem } from '../../bodies/bodySystem';
-import { TICKS_PER_SECOND } from '../../clock';
+import { TICKS_PER_SECOND } from '../../../core/contracts/net';
 import { timeOfTrueAnomaly } from '../events';
 import { propagateInto, type Orbit } from '../kepler';
 import { chainStateAt, patchBand, rootPosition, rootVelocity, type ChainPatch, type ForecastChain } from './chain';

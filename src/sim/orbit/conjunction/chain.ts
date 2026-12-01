@@ -15,11 +15,11 @@
  * (`fromTick`, `toTick`); the exact event times are kept beside them. Evaluation is the exact Kepler
  * propagation of the patch's own orbit at `tick / 120`.
  */
+import { TICKS_PER_SECOND } from '../../../core/contracts/net';
 import type { PatchEndReason } from '../../../core/contracts/sim';
 import type { Vec3 } from '../../../core/math/vec3';
 import type { BodySystem } from '../../bodies/bodySystem';
 import { surfaceRadiusRange } from '../../bodies/shape';
-import { TICKS_PER_SECOND, ceilTick, floorTick } from '../../clock';
 import type { CoarseHeightFn } from '../events';
 import { makeOrbit, propagate, type Orbit } from '../kepler';
 import { MAX_PATCH_SPAN, predictPatchesWithOrbits, type TrajectoryState } from '../patches';
@@ -73,6 +73,14 @@ export interface ChainOptions {
 export const TICK_FOR_EVER = Number.MAX_SAFE_INTEGER;
 
 const utOf = (tick: number): number => tick / TICKS_PER_SECOND;
+
+/**
+ * The tick grid of src/sim/clock.ts (orbital mechanics import src/core and each other only, so the three
+ * lines are stated here): an instant within a thousandth of a tick of a whole tick is that tick.
+ */
+const TICK_EPSILON = 1e-3;
+const ceilTick = (ut: number): number => Math.ceil(ut * TICKS_PER_SECOND - TICK_EPSILON) + 0;
+const floorTick = (ut: number): number => Math.floor(ut * TICKS_PER_SECOND + TICK_EPSILON) + 0;
 
 /** A chain with nothing computed yet. `state` is the vessel in BCI of its body at `headTick`. */
 export function createChain(state: TrajectoryState, headTick: number): ForecastChain {
