@@ -61,7 +61,7 @@ export class VesselRec {
    * whoever changes it (`UniverseCore.touchRow`): the crafts, a member of the reservation, the kind; and the
    * state vector and what an island reports with it (`UniverseCore.setState`, `touchLive`).
    */
-  watch: { rows: Set<string>; live: Set<string> } | null = null;
+  watch: { rows: Set<string>; live: Set<string>; /** 5.2: the clocks whose carried craft changed (`UniverseCore.carryLooks`). */ clocks: Set<string> } | null = null;
 
   private rowChanged(): void {
     this.watch?.rows.add(this.id);
@@ -126,6 +126,10 @@ export class VesselRec {
     return this._reservation;
   }
   set reservation(v: Reservation | null) {
+    // 5.2: a reservation puts the craft of the vessel among what the reserving clock carries; its end takes them
+    // out. Both clocks are looked at again before the call returns (`clockPlan.settleCarry`).
+    if (this._reservation) this.watch?.clocks.add(this._reservation.clockId);
+    if (v) this.watch?.clocks.add(v.clockId);
     this._reservation = v;
     this.rowChanged();
   }

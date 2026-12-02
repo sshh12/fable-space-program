@@ -101,6 +101,9 @@ export function dock(u: UniverseCore, baseId: string, otherId: string): VesselRe
   keep.integrated = base.integrated || other.integrated;
   if (pilots.length > 0) keep.status = 'attended';
   u.indexOwners(keep);
+  // (5.2: the craft aboard the row changed in place. The clock's limit is a minimum over the same craft as before
+  // the dock; which vessel holds it is not the same, and the clock says so when the limit is what holds it.)
+  u.carried(keep);
   for (const rec of gone) {
     island.vessels.delete(rec.id);
     const clock = rec.clockId !== null ? u.clockOf(rec.clockId) : null;
@@ -154,6 +157,8 @@ export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readon
   const pilots = u.pilotsAboard(whole.id);
   const out: VesselRec[] = [];
   const ids: string[] = [];
+  // (5.2: the craft aboard the row change in place; the pieces that get a row of their own enter the clock's vessels.)
+  u.carried(whole);
   u.unindexOwners(whole);
   pieces.forEach((p, i) => {
     const crafts = p.craftIds.map((id) => craftOf.get(id)).filter((c): c is Craft => c !== undefined);

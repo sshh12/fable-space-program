@@ -25,6 +25,7 @@ import { encodeDoc } from '@/universe/stored';
 import type { Universe } from '@/universe/universe';
 import { restoredFrom } from './restore-audit';
 import { TPS, at, beside, circular, coast, craft, rig, rulesWith, type Rig } from './fixtures';
+import { rule } from './mutation';
 import { lookAtPads, padFaults, padWatch, padWatchReset, type PadWatch } from './padView';
 
 const SEQUENCES = Number(process.env.FUZZ_SEQUENCES ?? 10_000);
@@ -37,8 +38,9 @@ const FROM = Number(process.env.FUZZ_FROM ?? 1);
 const OPS = 120;
 // REVIEW 1, FINDING 20 (a): THE LANES MUST GO RED WITH A RULE REMOVED. `FUZZ_RULE_OFF=<switch>` runs this file with
 // that ONE rule switched off (the mutation seam of src/universe/ruleSwitch.ts): the first lane then fails on the
-// invariant that states the rule, with its seed and operation (hand-off "F4": the runs with `carry.limit`,
-// `U11.contact` and `pad.reservationHold` off). Unset, every rule is there.
+// invariant that states the rule, with its seed and operation (hand-off "F4" and "F5": `U11.contact` seed 46,
+// operation 35; `pad.reservationHold` seed 2419; `carry.limit` seed 20, operation 81; `carry.replan` seed 89,
+// operation 93). Unset, every rule is there.
 if (process.env.FUZZ_RULE_OFF) switchRulesOff([process.env.FUZZ_RULE_OFF as RuleSwitch]);
 const ACCOUNTS = ['ann', 'bob', 'cat', 'dan'];
 const LIGHT: VehicleFacts = { vehicleId: 'light-test', massKg: 40_000, diameter: 2, radius: 12, command: true };
@@ -446,9 +448,6 @@ const PAD_OPERATIONS: [string, number, (m: Model) => void][] = [
   }],
 ];
 
-/** Clocks seen running faster than real time past their carry limit with a pilot aboard (`invariants`: counted, the first lane's test says how many). */
-const carryPast = new Set<string>();
-
 function invariants(m: Model): void {
   const { u } = m.rg;
   const fail = (text: string): never => {
@@ -505,17 +504,20 @@ function invariants(m: Model): void {
   for (const clock of u.clocks.values()) {
     const tick = u.tickOf(clock);
     if (tick - live > u.rules.time.leadCap * TPS + TPS) fail(`clock ${clock.id} is ${(tick - live) / TPS} s ahead of the live clock`);
-    // 5.2, THE CARRY LIMIT (review 1, finding 20 (a)): no clock runs faster than real time past the limit of a craft
-    // whose owner has not accepted (the limit is anchored to the live clock: at 1x or below a clock keeps its lead).
-    // (Of the vessels a PILOT is aboard: the idle, absent or disconnected member 5.2 speaks of. FOUND WITH EVERY RULE
-    // ON when the invariant read every vessel, and NOT MENDED, hand-off "F4": seed 146, operation 76 (`claim`) and 82
-    // (`commit`): a clock days ahead at 3x whose island claims and commits a parked ship of an owner who has not
-    // accepted runs on at 3x, 15 days past that ship's limit: nothing plans the clock again at a claim.)
-    // COUNTED, NOT THROWN: with every rule on the lane meets it (seed 549, operation 119, `dock`: a clock at 4x, 11.8
-    // days past the limit of a craft that was docked to the vessel it carries): nothing plans a clock again when
-    // WHAT IT CARRIES changes by a claim, a commit or a dock. The first lane's test prints the count.
+    // 5.2, THE CARRY LIMIT (review 1, finding 20 (a)), ASSERTED AFTER EVERY OPERATION, OF EVERY VESSEL OF THE CLOCK AND
+    // EVERY COPY ITS ISLANDS HAVE RESERVED (the directory's own `carryLimit`, derived afresh here): a clock that runs
+    // faster than real time has a plan that stops at or before the limit of every craft whose owner has not
+    // accepted, and does not stand past it. (The limit is anchored to the live clock: at 1x or below a clock keeps
+    // its lead, and 5.2 does not stop it.) Before builder F5 this was counted and failed with every rule on (seed
+    // 549, operation 119: a clock at 4x, 11.8 days past the limit of a ship its island had claimed; seed 146,
+    // operations 76 and 82: a claim and a commit by a clock days ahead at 3x): nothing planned a clock again when
+    // what it carries changed. `clockPlan.settleCarry` does; `FUZZ_RULE_OFF=carry.limit` and `=carry.replan` are red here.
     const carry = carryLimit(u, clock);
-    if (carry !== null && clock.rate > 1 && tick > carry.tick + TPS && carry.vesselIds.every((id) => u.vessels.get(id)?.status === 'attended')) carryPast.add(`seed ${m.seed}: clock ${clock.id} runs at ${clock.rate}x and stands ${Math.round((tick - carry.tick) / TPS)} s past its carry limit (${carry.vesselIds.join(', ')}: ${carry.accountIds.join(', ')} have not accepted)`);
+    if (carry !== null && clock.rate > 1) {
+      const who = `${carry.vesselIds.join(', ')}: ${carry.accountIds.join(', ')} have not accepted`;
+      if (clock.untilTick === null || clock.untilTick > carry.tick) fail(`clock ${clock.id} runs at ${clock.rate}x on a plan that ${clock.untilTick === null ? 'never stops' : `stops ${Math.round((clock.untilTick - carry.tick) / TPS)} s past its carry limit`} (${who})`);
+      if (tick > carry.tick) fail(`clock ${clock.id} runs at ${clock.rate}x and stands ${Math.round((tick - carry.tick) / TPS)} s past its carry limit (${who})`);
+    }
     for (const m2 of clock.members.values()) {
       const p = u.pilots.get(m2.accountId);
       if (!p || p.clockId !== clock.id) fail(`${m2.accountId} is a member of ${clock.id} and sits on ${p?.clockId}`);
@@ -653,8 +655,7 @@ describe('the model-based fuzzer (ARCHITECTURE 28.2)', () => {
     console.log(`fuzz: slowest sequence ${slowest.seed} (${slowest.ms.toFixed(1)} ms)`);
     console.log(`fuzz: ${SEQUENCES} sequences, ${operations} operations, ${vessels} vessels; ` + [...seen].sort().map(([k, v]) => `${k} ${v}`).join(', '));
     console.log(`fuzz: what a player sees of a pad in these sequences: two vehicles on one pad on one clock ${padFaults(pads, 'twoOnPad')}, seats unflown past the hold ${padFaults(pads, 'unflownPastHold')}, stays past the up-time cap ${padFaults(pads, 'stayPastCap')}`);
-    console.log(`fuzz: clocks seen running faster than 1x past their carry limit with a pilot aboard (review 1, finding 20 (a); NOT asserted: the lane meets it with every rule on, hand-off "F4"): ${carryPast.size}${carryPast.size > 0 ? `; the first: ${[...carryPast][0]}` : ''}`);
-    if (process.env.FUZZ_REPORT) appendFileSync(process.env.FUZZ_REPORT, `carry: ${carryPast.size} ${[...carryPast][0] ?? ''}\n`);
+    if (process.env.FUZZ_REPORT) appendFileSync(process.env.FUZZ_REPORT, `fuzz: ${SEQUENCES} sequences from ${FROM}, ${operations} operations, ${vessels} vessels, ${grants} grants; ${[...seen].sort().map(([k, v]) => `${k} ${v}`).join(', ')}\n`);
     // The three pad invariants of review 1 hold in this lane too (asserted; the pad crowd below is where they are dense).
     for (const fault of ['twoOnPad', 'unflownPastHold', 'stayPastCap'] as const) expect(padFaults(pads, fault), pads.faults.get(fault)?.first).toBe(0);
     // The sequences did something: vessels were made, flown and claimed.
@@ -663,6 +664,24 @@ describe('the model-based fuzzer (ARCHITECTURE 28.2)', () => {
     expect(vessels).toBeGreaterThan(SEQUENCES * 2);
     expect(grants).toBeGreaterThan(SEQUENCES / 20);
   }, 1_800_000);
+
+  // REVIEW 1, FINDING 20 (a), THE CARRY LIMIT: the sequences that found, with every rule on, that nothing planned a
+  // clock again when what it carries changed (builder F4's count: seed 549, a clock at 4x 11.8 days past the limit
+  // of a ship its island had claimed and docked to; seed 146, a claim and a commit by a clock days ahead at 3x),
+  // and the first sequences that go red with either rule of the limit removed (seed 20, operation 81, without the
+  // stop at the limit; seed 89, operation 93, without the plan made again). The invariant is the lane's own.
+  rule(['carry.replan', 'carry.limit'], 'the carry limit holds through the sequences that found it open (seeds 549, 146, 20 and 89): no clock runs faster than real time on a plan that passes the limit of a craft whose owner has not accepted', async () => {
+    const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 }, time: { cohortHorizon: 1800 } });
+    const faults: string[] = [];
+    for (const seed of [549, 146, 20, 89]) {
+      try {
+        sequence(seed, await rig(rules), padWatch());
+      } catch (error) {
+        faults.push((error as Error).message.split('\n')[0]!);
+      }
+    }
+    expect(faults).toEqual([]);
+  });
 });
 
 describe('what a player sees of a pad, in a pad crowd on directory records (review 1, findings 1, 9 and 20 (a))', () => {

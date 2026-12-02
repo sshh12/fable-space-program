@@ -192,6 +192,9 @@ function disown(u: UniverseCore, rec: VesselRec, craft: Craft, abandonedBy: stri
   craft.advanceLimit = null;
   craft.station = false;
   u.indexOwners(rec);
+  // 5.2: "unowned craft impose no limit". The clock that carries the row (or whose island has reserved it) is no
+  // longer bound by this craft's owner: its plan is looked at again in this batch.
+  u.carried(rec);
 }
 
 /** The craft that anchors an assembly (7.5): the most senior craft with an unexpired owner, else the most senior craft. */

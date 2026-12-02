@@ -92,12 +92,24 @@ export const memberKey = (clockId: string, accountId: string): string => `${cloc
  * what was set, added and deleted; a change INSIDE a member is said by `UniverseCore.touchMembers`.
  */
 class ClockMap extends RecordMap<ClockRec> {
-  constructor(private readonly touch: (table: DirectoryTable, key: string) => void) {
+  /** `carried`: what the clock `id` carries, or who of its owners has accepted, changed (5.2: `UniverseCore.carryLooks`). */
+  constructor(
+    private readonly touch: (table: DirectoryTable, key: string) => void,
+    private readonly carried: (id: string) => void,
+  ) {
     super();
     this.watched((id) => touch('clock', id));
   }
 
   override set(id: string, clock: ClockRec): this {
+    // 5.2: THE VESSELS OF A CLOCK SAY WHEN ONE COMES OR GOES (the carry limit is a minimum over their craft): no
+    // rule has to remember that the clock's plan was made for the set of before.
+    if (!(clock.vessels instanceof RecordSet)) {
+      const vessels = new RecordSet();
+      for (const vesselId of clock.vessels) vessels.add(vesselId);
+      clock.vessels = vessels.watched(() => this.carried(id));
+      this.carried(id);
+    }
     if (!(clock.members instanceof RecordMap)) {
       const members = new RecordMap<MemberRec>();
       for (const [accountId, m] of clock.members) members.set(accountId, m);
@@ -107,7 +119,10 @@ class ClockMap extends RecordMap<ClockRec> {
     if (!(clock.acceptedBy instanceof RecordSet)) {
       const accepted = new RecordSet();
       for (const accountId of clock.acceptedBy) accepted.add(accountId);
-      clock.acceptedBy = accepted.watched((accountId) => this.touch('accepted', memberKey(id, accountId)));
+      clock.acceptedBy = accepted.watched((accountId) => {
+        this.touch('accepted', memberKey(id, accountId));
+        this.carried(id);
+      });
       for (const accountId of accepted) this.touch('accepted', memberKey(id, accountId));
     }
     return super.set(id, clock);
@@ -180,7 +195,10 @@ export class UniverseCore {
   readonly goneIds = new Set<string>();
   /** Every vessel id ever issued: an id is never reused (ARCHITECTURE 3). (No second entry per live row: the row itself says that its id is taken.) */
   readonly issuedIds = { has: (id: string): boolean => this.vessels.has(id) || this.goneIds.has(id) };
-  readonly clocks: RecordMap<ClockRec> = new ClockMap((table, key) => this.touch(table, key));
+  readonly clocks: RecordMap<ClockRec> = new ClockMap(
+    (table, key) => this.touch(table, key),
+    (id) => this.carryLooks.add(id),
+  );
   readonly islands = new RecordMap<IslandRec>().watched((id) => {
     this.touch('island', id);
     this.touch('look', id);
@@ -270,8 +288,18 @@ export class UniverseCore {
   /** A directory that was restored from a store: the up-time and the wall time of the last batch the store held (what `Universe.restarted` measures the outage from). Null for a universe that began here. */
   restoredAt: { upMs: number; wallMs: number } | null = null;
 
+  /**
+   * 5.2, THE CARRY LIMIT IS A FUNCTION OF WHAT A CLOCK CARRIES: the clocks whose vessels, whose reserved copies,
+   * whose vessels' craft or whose owners' acceptances changed (or may have) since their plan was made. Said by
+   * the records themselves where a set or a member is assigned (a clock's `vessels` and `acceptedBy`, a row's
+   * `reservation`), and by `carried` where craft change in place. Each is looked at again BEFORE THE CALL OR THE
+   * TIMER THAT CHANGED IT RETURNS (`settled`; `clockPlan.settleCarry`): the limit is derived anew and a clock
+   * whose plan it no longer bounds is planned again, in the batch of the change. Transient: empty between calls.
+   */
+  readonly carryLooks = new Set<string>();
+
   /** What every row of this directory tells its changes to (`VesselRec.watch`). */
-  readonly rowWatch = { rows: this.changed.rows, live: this.changed.mirrors };
+  readonly rowWatch = { rows: this.changed.rows, live: this.changed.mirrors, clocks: this.carryLooks };
 
   /** `stored`: what a store holds of this universe (a restart, ./restore.ts); absent, a new universe begins. */
   constructor(deps: UniverseDeps, stored: StoredUniverse | null = null) {
@@ -312,6 +340,8 @@ export class UniverseCore {
       });
       // (Sorted by up-time and order, the array is the heap it must be.)
       this.timers.sort((a, b) => a.upMs - b.upMs || a.seq - b.seq);
+      // (Filling the records is no change of what a clock carries: every plan is the stored one.)
+      this.carryLooks.clear();
       return;
     }
     this.clocks.set(this.live.id, this.live);
@@ -526,10 +556,28 @@ export class UniverseCore {
       this.upOverride = Math.min(now, Math.max(timer.upMs, 0));
       try {
         timerDue(this, timer.kind, timer.args);
+        this.settled();
       } finally {
         this.upOverride = null;
       }
     }
+  }
+
+  /**
+   * What a call or a timer changed is settled before it returns, at the up-time it acted at. The rules' own
+   * (`Universe.settled`: the clocks of `carryLooks`); a core without rules has nothing to settle.
+   */
+  protected settled(): void {
+    this.carryLooks.clear();
+  }
+
+  /**
+   * The craft aboard a row changed in place (a dock, an undock, an owner who lapsed or abandoned): the clock the
+   * row is on, and the clock whose island has reserved it, carry something else now (5.2; `carryLooks`).
+   */
+  carried(rec: VesselRec): void {
+    if (rec.clockId !== null) this.carryLooks.add(rec.clockId);
+    if (rec.reservation !== null) this.carryLooks.add(rec.reservation.clockId);
   }
 
   // ------------------------------------------------------------------------------ effects and writes

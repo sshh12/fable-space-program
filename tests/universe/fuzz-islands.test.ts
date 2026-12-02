@@ -469,7 +469,9 @@ function invariants(m: Model): void {
         }
         let o = m.overlaps.get(key);
         if (!o) m.overlaps.set(key, (o = { sinceTick: t, memberSinceTick: null }));
-        const say = `${b.id} (${b.status}) is solid for clock ${clock.id} and ${distance.toFixed(1)} m from ${a.id} of island ${rec.id}, which was there`;
+        // (With what the directory measures the pair by: the distance between the rows' states at the island's tick, the two radii, and how far each row's head is behind that tick.)
+        const rows = u.separation(a, b, Math.max(t, a.headTick, b.headTick))?.distance;
+        const say = `${b.id} (${b.status}) is solid for clock ${clock.id} and ${distance.toFixed(1)} m from ${a.id} of island ${rec.id}, which was there [rows ${rows === undefined ? 'not computed' : `${rows.toFixed(1)} m`} apart, radii ${a.radius.toFixed(1)} + ${b.radius.toFixed(1)} m, heads ${a.headTick - t} and ${b.headTick - t} ticks from the island's, ${a.id} ${a.status}]`;
         if (!member) {
           if (t - o.sinceTick > (c.neighbourRefresh + 2) * TPS) fail(`${say}: ${(t - o.sinceTick) / TPS} s, and it is not in the island`);
           continue;

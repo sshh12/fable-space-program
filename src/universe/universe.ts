@@ -18,7 +18,7 @@ import { admit, beginReservation, commit, releaseCopy, requestReservation, type 
 import { atHorizon, fateBegan } from './fates';
 import { acceptInput, planIslands } from './scheduler';
 import { reanchor, scheduleTick } from './clock';
-import { cohortClock, planClock, touchClock } from './clockPlan';
+import { cohortClock, planClock, settleCarry, touchClock } from './clockPlan';
 import { UniverseCore, type NewVessel, type UniverseDeps } from './core';
 import { abandon, noteOutage, removeVessel, sweep, sweepDue, type SweepReport } from './expiry';
 import { absorb, appeared, completeMerge, decideMerge, fenceIsland, refusedCall, reportIsland, reportReduced, splitIsland, toPassive, toReduced, type VesselReport } from './islands';
@@ -57,6 +57,22 @@ export class Universe extends UniverseCore {
     super(deps, stored);
   }
 
+  /**
+   * EVERY CALL THAT CAN CHANGE WHAT A CLOCK CARRIES ENDS HERE, and so does every timer (`UniverseCore.run`): the
+   * clocks whose vessels, reserved copies, craft or acceptances changed are looked at and, where the carry
+   * limit no longer bounds their plan, planned again (5.2; `clockPlan.settleCarry`), before the caller has its
+   * answer: the plan is in the effects and in the batch of the change that made it necessary.
+   */
+  protected override settled(): void {
+    settleCarry(this);
+  }
+
+  /** The answer of a call, handed back when what the call changed is settled. */
+  private done<T>(answer: T): T {
+    this.settled();
+    return answer;
+  }
+
   // ------------------------------------------------------------------------------------- the live clock
 
   /**
@@ -71,6 +87,7 @@ export class Universe extends UniverseCore {
     this.touch('meta', 'live');
     this.followLive();
     this.arm('liveResume', this.liveHeldUntilUpMs, LIVE_RESUME);
+    this.settled();
   }
 
   /**
@@ -95,7 +112,7 @@ export class Universe extends UniverseCore {
     if (down > 0) noteOutage(this, from, from + down);
     this.resume(scheduleTick(this.live, this.up), buildChanged);
     for (const accountId of [...this.pilots.keys()].sort()) socketLost(this, accountId);
-    return down;
+    return this.done(down);
   }
 
   /** The resume window has passed (the timer `liveResume`): the live clock and the cohorts run again from where they stood. */
@@ -126,31 +143,33 @@ export class Universe extends UniverseCore {
   addPassive(v: NewVessel, pacingClockId: string | null = null): VesselRec {
     const rec = this.addVessel(v);
     appeared(this, rec, pacingClockId);
-    return rec;
+    return this.done(rec);
   }
 
   remove(vesselId: string, reason: RemovalReason, now = false): 'removed' | 'deferred' | 'none' {
     const rec = this.vessels.get(vesselId);
-    return rec ? removeVessel(this, rec, reason, now) : 'none';
+    return this.done(rec ? removeVessel(this, rec, reason, now) : 'none');
   }
 
   // ------------------------------------------------------------------------------------------ sessions
 
   connect(accountId: string, callsign = accountId, sessionId = `s-${accountId}-${this.nextNumber()}`): PilotRec {
-    return connect(this, accountId, callsign, sessionId);
+    return this.done(connect(this, accountId, callsign, sessionId));
   }
 
   socketLost(accountId: string): void {
     socketLost(this, accountId);
+    this.settled();
   }
 
   socketBack(accountId: string): void {
     socketBack(this, accountId);
+    this.settled();
   }
 
   /** An explicit leave (U16): the throttle is closed at that tick; the craft goes passive or flies on unattended. */
   leave(accountId: string): { ok: boolean; reason?: string } {
-    return endSeat(this, accountId, true);
+    return this.done(endSeat(this, accountId, true));
   }
 
   /** Take the seat of one of the account's craft (U8b). */
@@ -159,12 +178,12 @@ export class Universe extends UniverseCore {
     const rec = this.vessel(vesselId);
     if (!pilot) return { ok: false, reason: 'No session' };
     if (!rec) return { ok: false, reason: 'No such vessel' };
-    return seatPilot(this, pilot, rec, clockId);
+    return this.done(seatPilot(this, pilot, rec, clockId));
   }
 
   /** A `Time` message of a pilot, stamped with the tick it was pressed at (U7). */
   timeRequest(accountId: string, stampTick: number, request: TimeRequest): TimeAnswer {
-    return timeRequest(this, accountId, stampTick, request);
+    return this.done(timeRequest(this, accountId, stampTick, request));
   }
 
   /** A pilot gave an input (idleness of U6 counts from it; a stamp for the hold of U16). */
@@ -185,7 +204,7 @@ export class Universe extends UniverseCore {
   }
 
   abandon(accountId: string, craftId: string): boolean {
-    return abandon(this, accountId, craftId);
+    return this.done(abandon(this, accountId, craftId));
   }
 
   /**
@@ -201,7 +220,7 @@ export class Universe extends UniverseCore {
   // ------------------------------------------------------------------------------------------- islands
 
   report(islandId: string, epoch: number, tick: number, reports: readonly VesselReport[], thresholdWatch = false): boolean {
-    return reportIsland(this, islandId, epoch, tick, reports, thresholdWatch);
+    return this.done(reportIsland(this, islandId, epoch, tick, reports, thresholdWatch));
   }
 
   /**
@@ -227,7 +246,7 @@ export class Universe extends UniverseCore {
   /** U4 ADMIT. `measured`: the gap and the closing speed to the nearest member as the island's host measured them (`Island.reach`). */
   admit(islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null = null, epoch: number | null = null): ClaimAnswer {
     if (!this.holds(islandId, epoch, 'admit')) return { ok: false, reason: 'Fenced' };
-    return admit(this, islandId, vesselId, measured);
+    return this.done(admit(this, islandId, vesselId, measured));
   }
 
   /** U4 RELEASE by the island's own measurement: the copy has parted from everything it hung together with. */
@@ -236,29 +255,29 @@ export class Universe extends UniverseCore {
     const island = this.islands.get(islandId);
     if (!island || !island.copies.has(vesselId)) return false;
     releaseCopy(this, island, vesselId, 'parted');
-    return true;
+    return this.done(true);
   }
 
   /** Debris of an island leaves it for the Reduced tier of its pacing clock (6.2). */
   toReduced(vesselId: string, measuredDebris = false, epoch: number | null = null): boolean {
     if (!this.holds(this.vessels.get(vesselId)?.islandId ?? null, epoch, 'toReduced')) return false;
-    return toReduced(this, vesselId, measuredDebris);
+    return this.done(toReduced(this, vesselId, measuredDebris));
   }
 
   /** The host's report of a Reduced piece; `coasting`: it left the air on a coast or came to rest, and is passive from here. */
   reportReduced(vesselId: string, tick: number, state: { bodyId: string; landed: boolean; r: Vec3; v: Vec3 }, coasting: boolean): boolean {
-    return reportReduced(this, vesselId, tick, state, coasting);
+    return this.done(reportReduced(this, vesselId, tick, state, coasting));
   }
 
   /** A Reduced piece enters an island of its pacing clock as a member (6.2). */
   absorb(islandId: string, vesselId: string, epoch: number | null = null): boolean {
     if (!this.holds(islandId, epoch, 'absorb')) return false;
-    return absorb(this, islandId, vesselId);
+    return this.done(absorb(this, islandId, vesselId));
   }
 
   /** The host saw a passive vessel meet the air or the ground at `tick`: its fate begins (U13). */
   fateBegan(vesselId: string, tick: number): boolean {
-    return fateBegan(this, vesselId, tick);
+    return this.done(fateBegan(this, vesselId, tick));
   }
 
   /** U13: the coast of a vessel that is no debris has reached its horizon by `tick`: its run is flown where it is (a host asks before it lets a coasting member go passive). */
@@ -283,16 +302,16 @@ export class Universe extends UniverseCore {
   }
 
   reserve(islandId: string, epoch: number, vesselId: string): ClaimAnswer {
-    return requestReservation(this, islandId, epoch, vesselId);
+    return this.done(requestReservation(this, islandId, epoch, vesselId));
   }
 
   commit(islandId: string, epoch: number, vesselId: string): ClaimAnswer {
-    return commit(this, islandId, epoch, vesselId);
+    return this.done(commit(this, islandId, epoch, vesselId));
   }
 
   toPassive(vesselId: string, epoch: number | null = null): boolean {
     if (!this.holds(this.vessels.get(vesselId)?.islandId ?? null, epoch, 'toPassive')) return false;
-    return toPassive(this, vesselId);
+    return this.done(toPassive(this, vesselId));
   }
 
   /** `epochs`: the epochs at which the caller holds `a` and `b` (one host holds both; two shards agree through the directory). */
@@ -303,40 +322,41 @@ export class Universe extends UniverseCore {
 
   completeMerge(a: string, b: string, epochs: readonly [number, number] | null = null): IslandRec | null {
     if (!this.holds(a, epochs ? epochs[0] : null, 'completeMerge') || !this.holds(b, epochs ? epochs[1] : null, 'completeMerge')) return null;
-    return completeMerge(this, a, b);
+    return this.done(completeMerge(this, a, b));
   }
 
   split(islandId: string, vesselIds: readonly string[], epoch: number | null = null): IslandRec | null {
     if (!this.holds(islandId, epoch, 'split')) return null;
-    return splitIsland(this, islandId, vesselIds);
+    return this.done(splitIsland(this, islandId, vesselIds));
   }
 
   fence(islandId: string): number | null {
-    return fenceIsland(this, islandId);
+    return this.done(fenceIsland(this, islandId));
   }
 
   born(islandId: string, v: BornVessel, epoch: number | null = null): VesselRec | null {
     if (!this.holds(islandId, epoch, 'born')) return null;
-    return bornInIsland(this, islandId, v);
+    return this.done(bornInIsland(this, islandId, v));
   }
 
   dock(baseId: string, otherId: string): VesselRec | null {
-    return dock(this, baseId, otherId);
+    return this.done(dock(this, baseId, otherId));
   }
 
   undock(assemblyVesselId: string, pieces: readonly Piece[], seatCraft?: (accountId: string) => string | null): VesselRec[] {
-    return undock(this, assemblyVesselId, pieces, seatCraft);
+    return this.done(undock(this, assemblyVesselId, pieces, seatCraft));
   }
 
   /** U18: the executor of an island says what it achieves (`rate` of real time, 0 = held). */
   fallBehind(islandId: string, rate: number, why: 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' = 'overload', epoch: number | null = null): ClockRec | null {
     if (!this.holds(islandId, epoch, 'fallBehind')) return null;
-    return fallBehind(this, islandId, rate, why);
+    return this.done(fallBehind(this, islandId, rate, why));
   }
 
   holdsAgain(islandId: string, epoch: number | null = null): void {
     if (!this.holds(islandId, epoch, 'holdsAgain')) return;
     holdsAgain(this, islandId);
+    this.settled();
   }
 
   rejoinOffer(accountId: string): TimeOffer | null {
@@ -344,7 +364,7 @@ export class Universe extends UniverseCore {
   }
 
   rejoin(accountId: string): TimeAnswer {
-    return rejoin(this, accountId);
+    return this.done(rejoin(this, accountId));
   }
 
   /** The island of a vessel, when one holds it. */
@@ -357,21 +377,21 @@ export class Universe extends UniverseCore {
 
   /** A session asks to launch (5.9): seated, queued or refused. `facts`: what the host measured of the vehicle (`analyzeVehicle`). */
   spawn(accountId: string, reqId: number, request: SpawnRequest, facts: VehicleFacts): SpawnAnswer {
-    return spawn(this, accountId, reqId, request, facts);
+    return this.done(spawn(this, accountId, reqId, request, facts));
   }
 
   /** The session withdraws its pending spawn; false when none waits (a seat that won the race stands). */
   cancelSpawn(accountId: string): boolean {
-    return cancelSpawn(this, accountId);
+    return this.done(cancelSpawn(this, accountId));
   }
 
   /** The session has flown to the craft it was seated in on a pad: `maxStay` starts (9.4). */
   flownTo(accountId: string): boolean {
-    return flownTo(this, accountId);
+    return this.done(flownTo(this, accountId));
   }
 
   padCleared(vesselId: string, tick: number): boolean {
-    return padCleared(this, vesselId, tick);
+    return this.done(padCleared(this, vesselId, tick));
   }
 
   /** `range`: false for a universe without a shared range (Practice: nothing is recovered there, so nothing at rest closes a pad). */
@@ -385,7 +405,7 @@ export class Universe extends UniverseCore {
    * site takes the vehicle"); the others are told their new estimate, with the reason `padWithdrawn` when it grew.
    */
   withdrawPad(siteId: string, padId: string): boolean {
-    return withdrawPad(this, siteId, padId);
+    return this.done(withdrawPad(this, siteId, padId));
   }
 
   /**
@@ -403,30 +423,31 @@ export class Universe extends UniverseCore {
     rulesChanged(this);
     // (A clock at 1x has no plan the rules could change; one that warps, or is asked to, is planned again by the new ladder, caps and windows.)
     for (const clock of [...this.clocks.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) if (this.clocks.has(clock.id) && (clock.rate > 1 || clock.requestedRate > 1)) planClock(this, clock);
+    this.settled();
   }
 
   rangeSafety(vesselId: string, altitude: number, impact: { latitude: number; longitude: number }): boolean {
-    return rangeSafety(this, vesselId, altitude, impact);
+    return this.done(rangeSafety(this, vesselId, altitude, impact));
   }
 
   /** 9.4: whatever has rested inside a keep-out radius for `restRecoveryTime` is recovered. Returns the ids removed. */
   recoverResting(): string[] {
-    return recoverResting(this);
+    return this.done(recoverResting(this));
   }
 
   // -------------------------------------------------------------------------------------------- expiry
 
   /** The sweep of 15.5 when it is due. A host calls this first, before it answers a request (6.2: nothing runs while nobody asks). */
   sweepIfDue(): SweepReport | null {
-    return sweepDue(this) ? sweep(this) : null;
+    return this.done(sweepDue(this) ? sweep(this) : null);
   }
 
   sweep(): SweepReport {
-    return sweep(this);
+    return this.done(sweep(this));
   }
 
   /** The universe was down between two wall times (U19). */
   noteOutage(fromWallMs: number, toWallMs: number): boolean {
-    return noteOutage(this, fromWallMs, toWallMs);
+    return this.done(noteOutage(this, fromWallMs, toWallMs));
   }
 }

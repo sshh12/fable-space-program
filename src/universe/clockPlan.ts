@@ -567,6 +567,47 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
   for (const island of [...u.islands.values()].sort(byId)) if (island.clockId === clock.id) islandInput(u, island, { ...stamp(island, Math.max(island.tick, now)), kind: 'rate', rate });
   touchClock(u, clock);
   if (rate > t.physicsWarpMax) repaceFrom(u, clock);
+  // (This plan was made with what the clock carries now: nothing of it is left to look at, 5.2.)
+  u.carryLooks.delete(clock.id);
+}
+
+/**
+ * 5.2, THE CARRY LIMIT HOLDS WHATEVER CHANGES WHAT A CLOCK CARRIES. The limit is a minimum over the craft aboard
+ * the vessels on the clock and the copies its islands have reserved, less the craft of owners who accepted the
+ * request in force: a plan made before a claim, a commit, a seat, a birth, a fate that the clock comes to pace,
+ * or made while an owner had accepted who no longer has, bounds the clock by the limit of the set of BEFORE. A
+ * clock that ran faster than real time ran on, at its rate, with the craft of an owner who never agreed, until
+ * something else planned it again (review 1, finding 20 (a): the first lane's seed 549, a clock at 4x 11.8 days
+ * past the limit of a ship its island had claimed).
+ *
+ * EVERY CLOCK WHOSE CARRIED SET CHANGED (`UniverseCore.carryLooks`: the records say so themselves) IS LOOKED AT
+ * BEFORE THE CALL OR THE TIMER THAT CHANGED IT RETURNS, in id order: its limit is derived anew, and it is PLANNED
+ * AGAIN, from where it stands, when
+ *   - it runs faster than real time and the limit is earlier than the tick its plan stops at (the limit shrank
+ *     under the plan: the new plan stops at the limit, or is at 1x when the clock stands past it, and says so:
+ *     `limitedBy` of kind `carryLimit`, told to its sessions with the clock);
+ *   - the limit is what stops or holds its plan (`untilWhy`, `limitedBy`): the limit moved or is gone (an owner
+ *     accepted, lapsed or left, a craft undocked, a copy was released), and the plan says what holds it now;
+ *   - it runs at real time or below, within `time.limitNoticeLead` of a limit its plan does not name yet.
+ * A plan that the limit, as it is now, still bounds is left as it is: nothing is written or told. The live clock
+ * and the cohorts have no plan (rate 1, fixed: their lead does not grow).
+ */
+export function settleCarry(u: UniverseCore): void {
+  // (A plan that is made again may shed a vessel onto a clock of its own, which is then looked at too. Each
+  // clock is looked at once per round and a plan clears its own mark: the rounds end when no plan moved a vessel.)
+  while (u.carryLooks.size > 0) {
+    const ids = [...u.carryLooks].sort();
+    u.carryLooks.clear();
+    if (ruleOff('carry.replan')) return;
+    for (const id of ids) {
+      const clock = u.clocks.get(id);
+      if (!clock || clock.kind === 'live' || clock.kind === 'cohort' || clock.planning) continue;
+      const carry = ruleOff('carry.limit') ? null : carryLimit(u, clock);
+      const names = clock.untilWhy === 'carryLimit' || clock.limitedBy?.kind === 'carryLimit';
+      const under = carry !== null && (clock.rate > 1 ? clock.untilTick === null || carry.tick < clock.untilTick : clock.rate > 0 && !names && clock.limitedBy === null && carry.tick - u.tickOf(clock) <= ticksOf(u.rules.time.limitNoticeLead));
+      if (under || names) planClock(u, clock);
+    }
+  }
 }
 
 /**

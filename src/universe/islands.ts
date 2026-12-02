@@ -204,7 +204,10 @@ export function reclockIsland(u: UniverseCore, island: IslandRec, clockId: strin
   for (const copy of island.copies.values()) {
     const rec = u.vessels.get(copy.vesselId);
     if (rec?.reservation && rec.reservation.islandId === island.id) {
+      // (5.2: the clock that reserved it no longer carries its craft; the clock the island goes onto does.)
+      u.carried(rec);
       rec.reservation.clockId = clockId;
+      u.carried(rec);
       // (Changed in place: the row is written with it. Found by the island fuzzer's restore lane, seed 21: a restored row named the island of before a merge.)
       u.touchRow(rec);
     }

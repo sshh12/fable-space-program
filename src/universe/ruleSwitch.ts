@@ -141,6 +141,7 @@ export const RULE_SWITCHES = {
   'merge.predicted': ['6.1/7.3', 'two islands merge only when a member of one is already inside the join distance of the other where they stand, and a rails advance does not stop for another island (host.approachTick, approachHorizon)'],
   'carry.limit': ['5.2', 'the carry limit does not stop a clock (clockPlan.planClock)'],
   'carry.accepted': ['5.2', 'a craft whose owner made the request limits the clock like any other (solid.carryLimit)'],
+  'carry.replan': ['5.2', 'a clock is not planned again when what it carries changes: it runs on with the plan made for the vessels, the copies and the acceptances of before (clockPlan.settleCarry)'],
   'pad.overlap': ['pads', 'a timetable books an interval over another (timetable.PadTimetable.book, setEnd)'],
   'pad.booking': ['pads', 'a seat on a pad books no interval (pads.seatOnPad)'],
   'pad.class': ['pads', 'a pad hosts a vehicle of a larger class: its mass and diameter limits are not applied (pads.fits)'],
