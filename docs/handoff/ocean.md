@@ -40,6 +40,13 @@ own (a sparkling path at 3 to 5 km) and both passes looking their lattices up fr
 exact); the swell from the vertex stage near the eye, a one-tap sun shadow. The near pass is still over its line
 (0.69 / 0.89 ms against 0.6).
 
+Revision in the visual round of 2026-12-02 (under look 3; five items, section 17, WHICH IS THE CURRENT STATE where it
+differs from the sections before it): the far sea's second state found (the terrain's selection, request `ocean-15`)
+and taken out of the sea (deep water takes nothing from the seabed fragment under it); the dark box under the
+capsule (the hull's mirror image is of the hull the picture shows; the hull's radius from its parts); the sea under
+cloud mirrors the cloud its mirrored ray meets, with the mean Fresnel of the visible facets from the integral
+(0.44 at the horizon at 7 m/s, was 0.30); slick filaments meander and no longer run as concentric contours.
+
 ## 1. Where things are
 
 ```
@@ -1229,3 +1236,161 @@ the wake was and is empty). `exact.spec.ts` after it: 0 px in every asserted pai
 second state showed in two loads). Functional 42 of 42 (`warp-splash.spec.ts` new: it asserts no NaN and that the
 sea is never dark unless the camera has stopped down, and prints the stopped-down stretch as KNOWN until
 `ocean-13` is answered); unit 148 of 148 in 7 files with boundaries (`wake.test.ts` new).
+
+## 17. Visual round of 2026-12-02 (look 3; five items from the lead)
+
+Owned paths as before: `src/render/ocean/**`, `labs/ocean/**`, `tests/browser/ocean/**`, `tests/unit/ocean/**`,
+`data/defs/render/earth.ocean.json`, this file. New files: `src/render/ocean/fingerprint.ts`,
+`tests/browser/ocean/states.spec.ts`, `dawn.spec.ts`, `climb.spec.ts`. Requests filed: `ocean-14`
+(atmosphere-clouds: the drawn sky by direction), `ocean-15` (terrain-render: the selection at idle depends on
+residency). One GPU slot for four agents all day: a batch waited 79 and 35 minutes at the gate (the holders:
+capability-settings' bench, then shell-menu's batch).
+
+### 17.1 Item 1: the far sea's second state (request `lead-9`)
+
+**The cause, in two sentences.** With everything idle the terrain's camera selection is not a function of the
+camera: on about one load in eight one node more is split into its children (which tiles happen to be resident
+decides it), and under the near sea that is the SEABED, which the terrain draws inside `fadeStart` where it
+discards its sheet. The ocean's near field took the water's imagery tint (`s.albedo`) from the seabed fragment
+under each pixel, so a seabed tile in another level, or missing, was a thin band of sea in another colour.
+
+**How it was found** (`OceanDebug.fingerprint`, `tests/browser/ocean/states.spec.ts` with `OCEAN_STATES_DIAG=1`;
+HEAD 2936f2d1; every load opened and captured as the gate does it). The fingerprint hashes everything a picture of
+the sea is made from, on the GPU, row by row: the frame (camera, time, exposure), the ocean's uniform block, patch
+list, chart, baked field with its mips, foam map, wave fields, wake, and every shared resource its passes read
+(seabed depth, G-buffer, colour copy, shadow cascades, cloud maps, sky tables, the probe). `shoreline`, 13 loads:
+
+| loads | picture | inputs whose hash differs from load 1 | terrain `selected` / `visible` / `waterTiles` |
+|---|---|---|---|
+| 1 to 11 | state 1 | `shadow.cascades` (from load 2 on; no pixel) | 276 / 97 / 83 |
+| 12 | state 2: 1,586 px by up to 3, x 489-1279, y 167-214 | `scene.depthOpaque`, `gbuffer.albedo / normal / material` (rows 182-201), `scene.colorCopy` | 279 / 106 / 92 |
+| 13 | state 3: 826 px by up to 3, x 585-819, y 180-195 | the same, rows 182-194 | 279 / 98 / 84 |
+
+The ocean's own state and textures, the sky, the probe and the cloud maps were the same on all 13 loads. With one
+term of the near pass off at a time (sun shadow, cloud light, glitter, foam, wave layers, seabed work, ambient,
+direct sun) the states still differed; with the near field off (`forceNearFieldOff`: the terrain keeps its flat
+sheet) they were one picture, 0 px. `ocean-climb-2m` and `pad-noon`, 14 loads each: one state in that run (their
+second state is rarer; the one recorded for `ocean-climb-2m` on 2026-12-02 03:52 is the same band read through the
+meter: a far seabed tile present or absent toggles the tint, green up and blue down, in a straight band 40 m out).
+What else the hashes showed: `shadow.cascades` differs from load to load without a pixel moving (the caster
+selection walks resident tiles only: `casters` 218 on the first load of a run, 227 after; request `ocean-15`).
+The candidates of the brief that it was NOT: a resource of the ocean still being built at idle (the field, its
+mips, the foam map, the FFT's mips and the lace hash the same on every load), a history, a device timing, wall time.
+
+**What the tint was worth.** The Earth's tile set fills the open ocean with ONE colour, sRGB (2, 5, 20), at every
+level; a coarse tile near a coast bleeds the land's colour into it (18.8 N 155.5 W: (20, 16, 22)). So over deep
+water the tint said nothing about the water, and near Ka Lae it drew the seabed tiles' level boundaries on the sea:
+the "four or five dead-straight pale lines across the far sea" of the round-2 critique (finding 14) are these.
+
+**The fix** (`shaders/waterBrdf.ts`, `waterOptics`; `brdfModel.ts`: `WATER_IMAGERY_DEPTH`, `waterImageryShare`;
+both passes, so the hand-over stays exact): the imagery colour and the bed's albedo count over a shelf only. They
+fade out between 60 and 150 m of depth (`WaterOptics.shelf`); from 150 m the water takes nothing from the fragment
+under it, and its depth code ends at 200 m as before. Deep water is then the same picture whatever the seabed's
+level, a missing tile included. The forward pass's other uses of the fragment, read line by line: the refraction,
+the bed's image and the caustics end at 107 m of water (3 / the smallest absorption), the surf and the swash at
+metres, the vertex stage calls a bed below 40 m deep; the one that reaches further is the TMA attenuation of the
+longest swell (14 s: 1.5 % at 150 m, exactly nothing from 200 m). So: from 200 m of water the sea is exactly
+independent of the seabed; between 150 and 200 m the swell's height still feels it by under 2 %. Shallower water
+shows the bed the terrain draws: where a split node lies under water of less than 200 m, or on land, the picture
+still has the terrain's two states (request `ocean-15`). The deep sea's colour moved with it: no tint (the model's own deep
+water, a little less violet: green +7 %, blue -8 % of the body term).
+
+**Proof**: `tests/browser/ocean/states.spec.ts` (each of `sweep-app-pad`, `pad-noon`, `ocean-climb-2m`,
+`shoreline` over `OCEAN_STATES_LOADS` fresh loads, default 20, every load's picture against the first load's; a
+load that differs prints where, and which inputs were not the first load's). Results in 17.6.
+
+### 17.2 Item 2: the dark box in the water under the capsule
+
+**Cause.** The hull's mirror image (`surfaceWgsl.ts`, "vessels in the water") met each of seven mirrored rays with
+"the hull's outline", an upright cylinder of 0.62 bounding radii about the vessel's axis, from the water to its
+top, and gave a ray that met the outline "the hull's colour at that place of the picture, or its shaded side (a
+quarter of the sky) where the place is hidden or out of frame". Every ray through the outline that passed the
+hull itself (a cone is narrower than its bounding cylinder) therefore took a quarter of the sky: a dark box as
+wide as the outline, from the hull's foot to the frame's edge. In the game the outline is 2.9 m to each side of a
+capsule 2 m in radius (`out/screens/mission/17-splashdown-chase.png`); in the labs the FakeSim states a bounding
+radius of 55 m for every vessel, and the box was 68 m wide (`out/screens/capability-settings/levels-splashdown-*.png`).
+The same 55 m made a calm pond 165 m in radius around the capsule (the damping zone is three hull radii) and put a
+capsule 120 m up "at the water" (`splashdown`).
+
+**Fix.** (a) The image is of the hull the picture shows: each ray is followed through the outline (from where it
+enters to where it leaves or rises above the top), four places along that way are looked up in the picture, and
+the first that holds something standing in the air at the ray's own depth is what the ray meets. A ray that meets
+nothing mirrors the sky like any other water: nothing is added, no stand-in colour. Water points inside the
+outline have an image too (the hull's foot). (b) `hullRadius(vessel, parts)` (`vessels.ts`): the radius of the
+sphere about the vessel's origin that holds its parts' envelopes (`PartDef.bounds`), as the simulation derives
+`boundingRadius`; never more than the snapshot states, and the snapshot's radius for a vessel without parts or
+with an unknown part. Every length of the water's answer to a hull uses it (damping zone, image, lap, wake ring,
+impact). In the game nothing changes by (b); in the labs the capsule stands in open water again.
+Unit: `wake.test.ts` (the hull's radius; 3 tests). Browser: `integrated.spec.ts` (from 150 m the water in front
+of the capsule against the water beside it, 0.85 to 1.2). Before / after pictures and numbers in 17.6.
+
+### 17.3 Item 3: the sea under an overcast against its sky (request `core-9`)
+
+Three things were wrong, in this order of weight.
+
+1. **The mean Fresnel of the visible facets** (`waterMirror`). The fit took the root mean square of BOTH slope
+   components for that of the one along the view: a sea of 7 m/s mirrored 0.30 of its sky at the horizon. The
+   integral over a Gaussian sea, every facet weighted by the area it shows the viewer (`facetIntegral` in
+   `brdfModel.ts`, the unit test's reference), gives 0.445; the reference photograph under a clear sky has the far
+   sea at 0.45 of the sky above it (`artemis2-floating-2.jpg`). New fit, with s = one component's sigma, c = n.v:
+   `mu = sqrt(c^2 + (1.2 s)^2)`, `F = 0.02 + 0.98 ((1 - mu)^5 + 10 (1 - mu)^3 s^2 c^2 / (c^2 + 9 s^2))`: within
+   0.035 of the integral from the horizon to 45 degrees for slope variances from 0.002 to 0.039. The second term is
+   Fresnel's convexity: from 30 degrees up a rough sea mirrors MORE than a flat one.
+2. **The mean mirrored ray.** The facets seen at the horizon turn the ray up by twice their tilt: 2 s (16 degrees
+   at 7 m/s; the code had 0.9 of the two-component sigma, 10 degrees, and still turned the ray up at 30 degrees).
+   From about 12 degrees above the plane the facets tilted AWAY reflect most and the mean ray lies below a flat
+   sea's (the integral: -5 to -7 degrees at 20 to 30). Fit: `lift = 2 s (1 - x / 1.7) / (1 + x^2 / 4)`, x = c / s;
+   within 0.4 s of the integral for the sea of 7 m/s up to 8 degrees, the smaller turn everywhere else.
+3. **Which sky** (`waterSkyRadiance`, `waterCloudAlong`, `waterCloudLook`). Until now: the published sky x the
+   SUN's beam share over the water point + the cloud base x (0.5 + 0.5 up) / pi. Now, per mirrored ray: the
+   lighting's cloud light (`cloudLight`) is asked for the cloud where the ray crosses the layer's mid-height (at
+   most 12.5 layer heights away); the published sky shows by the beam's transmission taken along the ray
+   (`x ^ (mu_sun / mu_ray)`), and the cloud's under-side has the luminance `E_sun mu_sun (y - x) / pi` in EVERY
+   direction, in the colour of what falls on the cloud. The halving towards the horizon is gone: the march draws a
+   deck that even (2,586 overhead, 2,643 at the horizon in core-9's splashdown frame). A cumulus in the sun's beam
+   over the water now shades the water without hiding the sky it mirrors (the flaw of 16.9: "the dark smear band"
+   of `shoreline`, the dawn sea under fair-weather cumulus). The forward variant of the chunk holds this one lookup
+   (the pass hands it its sun and sky: `waterCloudSun`, `waterCloudSky`, `waterCloudOn`); the deferred variant has
+   as many lookups as before.
+
+What is NOT offered and was asked for (`ocean-14`): the sky as the frame draws it by direction. Until then the
+mirror cannot show what the march shows beyond a flat under-side: the bright band under a deck's edge (6,400 cd/m2
+against a deck of 2,900 in `ocean-climb-2m`), relief, the air in front of the cloud.
+
+**Why the far sea is not "half and more" of the band above the horizon in the two ocean-climb views.** The facets
+that send light to a grazing eye are tilted towards it by 8 degrees on average: they mirror the sky 10 to 30
+degrees up (the deck, 2,900), not the band within 3 degrees of the horizon (6,400), and they mirror 0.44 of it. The
+far sea is then 0.44 x 2,900 / 6,400 = 0.20 of that band plus the air between, where it was 0.10; against the deck
+it mirrors it is 0.44. Where the sky is even (the splashdown under overcast) the far sea stands at 0.4 of the band.
+The sea's median over the sky's median is a matter of the framing: a frame pitched 20 degrees down looks at most of
+its sea at 20 to 50 degrees, where water mirrors 2 to 6 per cent. Numbers before and after in 17.6.
+
+Energy (`brdf.test.ts`, 36 tests): the fits against the integral; the mirrored sky is the published sky to the
+bit where the ray meets no cloud, the under-side alone under a closed cloud, never more than the published sky and
+the light the cloud passes on together; a sea under an overcast is 0.4 to 0.5 of the deck at the horizon, under
+0.12 looked down on from 45 degrees, never brighter; deep water is the same whatever the fragment's albedo and tint.
+
+### 17.4 Item 4: the concentric lines from 20 km, and the dawn
+
+**The lines** (`ocean-climb-20km`, the menu's dive) are not rings of the far field or LOD bands: they are the slick
+FILAMENTS of the roughness field, which were exact level sets of the stream function, in "dense" runs of six cells
+with 0.85 of them filled: five to eight evenly spaced, exactly parallel hairlines that close into concentric
+ovals around every eddy (finding 2 of the round-2 critique: "the contours of a topographic map"). Changed
+(`fieldModel.ts` = CPU reference, `WATER_FIELD_WGSL`; `FIELD`): the filaments are level sets of the stream
+function PLUS A MEANDER (two octaves, 1,100 m and 330 m, a third and a tenth of a filament cell: neighbours wander
+towards and away from each other, a ring is no longer round); an octave the footprint does not resolve fades out
+and the filament is drawn on the streamline as the band it wanders in (same film, wider, fainter: no line jumps
+as the footprint grows); fewer per bundle (a third of the runs dense, 0.55 of their cells filled); soft edges
+(full within 0.4 of the half width, nothing from 1.6); each with its own strength (0.55 to 1) and stretches of
+2.6 km where it is faint; minimum half width 0.045 of a cell. Over 200 km square 1.2 % of the sea lies on a
+filament, with depths spread evenly up to 0.75 of the roughness. Unit: `field.test.ts` (the meander: amplitude
+under half a cell, gradient, the blur of what the footprint does not resolve; a filament seen along itself stays,
+across it fades).
+
+**The dawn** (`dawn.spec.ts`: the capsule at the water at 12 S 100 W, the sun 3 and 8 degrees up, looking into,
+across and down the sun). Before (batch of 16:00): the sky blown pale (display Y 0.89 and 0.99), the sea at 0.06
+of it, the sun's path a thin column of sparkles with a hard-edged dark strip down its middle. Three causes, two of
+them the ocean's: the FakeSim pond (17.2: 165 m of damped water around the capsule narrows the path to the mirror
+point; and the strip is the capsule's own shadow, 25 m long under an 8-degree sun, with ruled edges because the
+water it falls on was flat), and the mean Fresnel (17.3: the sea mirrored two thirds of what it should at grazing
+angles, which is every angle of a dawn view). The third is the meter's (the sky's level; `ocean-13`).
