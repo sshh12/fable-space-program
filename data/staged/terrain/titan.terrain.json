@@ -1,7 +1,7 @@
 {
   "tileset": "titan",
-  "maxElevation": 548,
-  "minElevation": -1080,
+  "maxElevation": 3063,
+  "minElevation": -16827,
   "maxRenderLevel": 19,
   "residentLevel": 3,
   "modifiers": [],

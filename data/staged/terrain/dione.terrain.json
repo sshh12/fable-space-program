@@ -1,7 +1,7 @@
 {
   "tileset": "dione",
-  "maxElevation": 2069,
-  "minElevation": -2145,
+  "maxElevation": 3180,
+  "minElevation": -9057,
   "maxRenderLevel": 16,
   "residentLevel": 3,
   "modifiers": [],

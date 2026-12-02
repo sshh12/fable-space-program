@@ -1,7 +1,7 @@
 {
   "tileset": "triton",
-  "maxElevation": 166,
-  "minElevation": -830,
+  "maxElevation": 2879,
+  "minElevation": -17483,
   "maxRenderLevel": 18,
   "residentLevel": 3,
   "modifiers": [],

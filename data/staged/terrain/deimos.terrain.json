@@ -1,7 +1,7 @@
 {
   "tileset": "deimos",
-  "maxElevation": 1605,
-  "minElevation": -1144,
+  "maxElevation": 1630,
+  "minElevation": -1292,
   "maxRenderLevel": 10,
   "residentLevel": 2,
   "modifiers": [],

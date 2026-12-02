@@ -24,6 +24,7 @@ export function loadSources() {
     states: s('horizons-states'),
     atmospheres: s('atmospheres'),
     bakeManifests: s('bake-manifests'),
+    terrainBounds: s('terrain-bounds'),
     colours: s('colours'),
     orbitFits: s('orbit-fits'),
   };

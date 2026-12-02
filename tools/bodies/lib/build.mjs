@@ -196,7 +196,7 @@ export function buildLibrary(S, live, bake) {
     def.render = id === 'sun' ? sunLive.render : { meanColor: meanColorOf(id, S, albedo[id], (f, v, s, n) => prov(id, f, v, s, n)), geometricAlbedo: albedo[id], surface: null, atmosphere: null, clouds: null, ocean: null };
     bodies[id] = { json: def };
     if (solidNew) {
-      terrain[id] = terrainSection(id, c, R, bake, S.bakeManifests.bodies, moonLive.terrain.surfaceFriction, (f, v, s, n) => prov(id, f, v, s, n));
+      terrain[id] = terrainSection(id, c, R, bake, S.bakeManifests.bodies, S.terrainBounds.bodies, moonLive.terrain.surfaceFriction, (f, v, s, n) => prov(id, f, v, s, n));
     }
     radii.push(radiiRow(id, R, pck, c.naif));
     if (id === 'sun') paths.sun = { path: 'root', note: 'root attractor; emission block of data/defs/bodies/sun.json' };
@@ -231,12 +231,14 @@ function saturnRings(S) {
  * The terrain section of a new solid body. The amplification is planet-bake's (it defines the models and
  * bakes the large craters of the same population, so seed and parameters must be the ones its bake used):
  * the model key, seed and overrides of tools/bake/planet/bodies/<id>.json over the model's parameter file
- * data/defs/terrain/<model>.amplification.json (both read only). The elevation bounds are the baked height
- * range (tools/bodies/sources/bake-manifests.json: `layers.height.elevation` of every manifest, snapshotted by
- * fetch-sources.mjs so generation reads tracked files only), widened by the run-time crater classes below the
- * data level.
+ * data/defs/terrain/<model>.amplification.json (both read only). The elevation bounds are PROVEN (review 1 of
+ * solar-system-sim: the simulation decides "no ground above the top" on them): tools/bodies/sources/
+ * terrain-bounds.json, written by tools/bodies/terrain-bounds.ts from an exhaustive pass over every baked height
+ * tile (the bicubic surface's own extremes, not the samples') plus the amplification's bound by construction, for
+ * the tile set whose content hash the baked manifest states (tools/bodies/sources/bake-manifests.json, so
+ * generation reads tracked files only). A re-baked body has no bounds until that tool is run on it.
  */
-function terrainSection(id, c, R, bake, manifests, friction, prov) {
+function terrainSection(id, c, R, bake, manifests, bounds, friction, prov) {
   const level = Math.round(Math.log2((R * Math.PI) / 2 / DEEPEST_TILE_EDGE_M));
   const cfg = bake.configs[id];
   if (!cfg) throw new Error(`${id}: no planet-bake config tools/bake/planet/bodies/${id}.json (planet-bake defines the amplification of every new solid body)`);
@@ -252,13 +254,16 @@ function terrainSection(id, c, R, bake, manifests, friction, prov) {
   const m = manifests[id];
   if (!m) throw new Error(`${id}: no baked height range in tools/bodies/sources/bake-manifests.json (bake the body, then run node tools/bodies/fetch-sources.mjs)`);
   if (Math.abs(m.radius - R) > 0.5) throw new Error(`${id}: the baked manifest's radius ${m.radius} differs from the definition's ${R}`);
-  const p = amplification.params;
   const h = cfg.height;
-  const posting = (R * Math.PI) / 2 / (256 * 2 ** h.maxLevel);
-  const Dr = p.craterMaxDiameterInPostings * posting;
-  const lo = m.elevation.min - p.freshDepthToDiameter * Dr;
-  const hi = m.elevation.max + p.rimHeightToDiameter * Dr;
-  const parts = [`the baked height range of data/tiles/${id}/manifest.json (${m.elevation.min}..${m.elevation.max} m, content hash ${m.contentHash})`, `run-time craters to ${Dr.toFixed(0)} m`];
+  const b = bounds[id];
+  if (!b) throw new Error(`${id}: no proven terrain bounds in tools/bodies/sources/terrain-bounds.json (run tools/bodies/terrain-bounds.ts on the baked tiles)`);
+  if (b.contentHash !== m.contentHash) throw new Error(`${id}: the proven terrain bounds are of tile set ${b.contentHash}, the baked manifest is ${m.contentHash} (run tools/bodies/terrain-bounds.ts again)`);
+  const lo = b.provenBottom;
+  const hi = b.provenTop;
+  const parts = [
+    `PROVEN by tools/bodies/terrain-bounds.ts on tile set ${b.contentHash}: the bicubic surface of every one of its ${b.tiles} height tiles lies in ${b.dataMin}..${b.dataMax} m (the Bezier net of every cell; the manifest states the samples' range ${m.elevation.min}..${m.elevation.max} m)`,
+    `the amplification raises it by at most ${b.amplification.rise} m and lowers it by at most ${b.amplification.drop} m: ${b.amplification.basis}`,
+  ];
 
   const def = {
     tileset: id,

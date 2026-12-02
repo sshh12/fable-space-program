@@ -1,7 +1,7 @@
 {
   "tileset": "phobos",
-  "maxElevation": 2941,
-  "minElevation": -2935,
+  "maxElevation": 2963,
+  "minElevation": -3069,
   "maxRenderLevel": 11,
   "residentLevel": 3,
   "modifiers": [],

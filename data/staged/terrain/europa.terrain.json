@@ -1,7 +1,7 @@
 {
   "tileset": "europa",
-  "maxElevation": 1992,
-  "minElevation": -2258,
+  "maxElevation": 5111,
+  "minElevation": -21527,
   "maxRenderLevel": 18,
   "residentLevel": 3,
   "modifiers": [],

@@ -1,7 +1,7 @@
 {
   "tileset": "callisto",
-  "maxElevation": 296,
-  "minElevation": -1479,
+  "maxElevation": 5004,
+  "minElevation": -30975,
   "maxRenderLevel": 19,
   "residentLevel": 3,
   "modifiers": [],

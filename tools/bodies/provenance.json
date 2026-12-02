@@ -447,8 +447,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-5749, 4567],
-        "note": "the baked height range of data/tiles/mercury/manifest.json (-5381.85..4499.61 m, content hash 45f4563f62640c2a); run-time craters to 1871 m"
+        "value": [-13064, 5724],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 45f4563f62640c2a: the bicubic surface of every one of its 8190 height tiles lies in -5382.54..4552.89 m (the Bezier net of every cell; the manifest states the samples' range -5381.85..4499.61 m); the amplification raises it by at most 1170.73 m and lowers it by at most 7680.89 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"rocky-generic\""
       },
       "terrain.amplification": {
         "value": "rocky-generic seed 4101 overrides {}",
@@ -573,8 +573,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-5788, 11231],
-        "note": "the baked height range of data/tiles/venus/manifest.json (-3967.8..10896.45 m, content hash 20c75de9c36047e4); run-time craters to 9283 m"
+        "value": [-43061, 16969],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 20c75de9c36047e4: the bicubic surface of every one of its 2046 height tiles lies in -4522.39..10979.24 m (the Bezier net of every cell; the manifest states the samples' range -3967.8..10896.45 m); the amplification raises it by at most 5989.52 m and lowers it by at most 38538.43 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"rocky-generic\""
       },
       "terrain.amplification": {
         "value": "rocky-generic seed 4102 overrides {\"craterEquilibriumFraction\":0.0002}",
@@ -717,8 +717,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-18863, 26205],
-        "note": "the baked height range of data/tiles/mars/manifest.json (-18353.3..26110.44 m, content hash 5007e42ba39df96a); run-time craters to 2600 m"
+        "value": [-29091, 27801],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 5007e42ba39df96a: the bicubic surface of every one of its 8190 height tiles lies in -18373.699999999997..26138.449999999997 m (the Bezier net of every cell; the manifest states the samples' range -18353.3..26110.44 m); the amplification raises it by at most 1662.52 m and lowers it by at most 10716.6 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"rocky-generic\""
       },
       "terrain.amplification": {
         "value": "rocky-generic seed 4103 overrides {\"craterEquilibriumFraction\":0.004}",
@@ -1331,8 +1331,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-2935, 2941],
-        "note": "the baked height range of data/tiles/phobos/manifest.json (-2927.85..2938.79 m, content hash ea80f45352b86469); run-time craters to 34 m"
+        "value": [-3069, 2963],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set ea80f45352b86469: the bicubic surface of every one of its 510 height tiles lies in -2929.2400000000002..2939.2000000000003 m (the Bezier net of every cell; the manifest states the samples' range -2927.85..2938.79 m); the amplification raises it by at most 23.650000000000002 m and lowers it by at most 139.17 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"rocky-generic\""
       },
       "terrain.amplification": {
         "value": "rocky-generic seed 4104 overrides {}",
@@ -1421,8 +1421,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-1144, 1605],
-        "note": "the baked height range of data/tiles/deimos/manifest.json (-1135.88..1603.56 m, content hash 676a0f9f122f1ca7); run-time craters to 38 m"
+        "value": [-1292, 1630],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 676a0f9f122f1ca7: the bicubic surface of every one of its 126 height tiles lies in -1136.1..1603.68 m (the Bezier net of every cell; the manifest states the samples' range -1135.88..1603.56 m); the amplification raises it by at most 26.05 m and lowers it by at most 155.73999999999998 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"rocky-generic\""
       },
       "terrain.amplification": {
         "value": "rocky-generic seed 4105 overrides {}",
@@ -1509,8 +1509,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-6886, 8112],
-        "note": "the baked height range of data/tiles/io/manifest.json (-5790..7910 m, content hash eea8111816a84917); run-time craters to 5588 m"
+        "value": [-28787, 11454],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set eea8111816a84917: the bicubic surface of every one of its 510 height tiles lies in -5790.18..7910.18 m (the Bezier net of every cell; the manifest states the samples' range -5790..7910 m); the amplification raises it by at most 3543.03 m and lowers it by at most 22995.92 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"rocky-generic\""
       },
       "terrain.amplification": {
         "value": "rocky-generic seed 4106 overrides {\"craterEquilibriumFraction\":0.000001}",
@@ -1597,8 +1597,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-2258, 1992],
-        "note": "the baked height range of data/tiles/europa/manifest.json (-1300..1800 m, content hash c8abb218237ba48b); run-time craters to 4788 m"
+        "value": [-21527, 5111],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set c8abb218237ba48b: the bicubic surface of every one of its 510 height tiles lies in -1300.26..1800.2 m (the Bezier net of every cell; the manifest states the samples' range -1300..1800 m); the amplification raises it by at most 3310.7000000000003 m and lowers it by at most 20226.32 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4107 overrides {\"craterEquilibriumFraction\":0.0005}",
@@ -1685,8 +1685,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-1615, 323],
-        "note": "the baked height range of data/tiles/ganymede/manifest.json (0..0 m, content hash 93a5de28998b1cc4); run-time craters to 8072 m"
+        "value": [-33817, 5451],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 93a5de28998b1cc4: the bicubic surface of every one of its 510 height tiles lies in -0.01..0.01 m (the Bezier net of every cell; the manifest states the samples' range 0..0 m); the amplification raises it by at most 5450.96 m and lowers it by at most 33816.920000000006 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4108 overrides {}",
@@ -1773,8 +1773,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-1479, 296],
-        "note": "the baked height range of data/tiles/callisto/manifest.json (0..0 m, content hash 587c2b7ad34feb5b); run-time craters to 7395 m"
+        "value": [-30975, 5004],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 587c2b7ad34feb5b: the bicubic surface of every one of its 510 height tiles lies in -0.01..0.01 m (the Bezier net of every cell; the manifest states the samples' range 0..0 m); the amplification raises it by at most 5003.34 m and lowers it by at most 30974.519999999997 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4109 overrides {}",
@@ -1861,8 +1861,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-9748, 9883],
-        "note": "the baked height range of data/tiles/mimas/manifest.json (-9626.13..9858.36 m, content hash 03b86f80e275add8); run-time craters to 608 m"
+        "value": [-12207, 10290],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 03b86f80e275add8: the bicubic surface of every one of its 510 height tiles lies in -9638.08..9864.32 m (the Bezier net of every cell; the manifest states the samples' range -9626.13..9858.36 m); the amplification raises it by at most 424.89 m and lowers it by at most 2568.05 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4110 overrides {}",
@@ -1951,8 +1951,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-4625, 4758],
-        "note": "the baked height range of data/tiles/enceladus/manifest.json (-4470.05..4726.46 m, content hash 1308da806d610b1e); run-time craters to 773 m"
+        "value": [-7833, 5262],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 1308da806d610b1e: the bicubic surface of every one of its 510 height tiles lies in -4570.860000000001..4726.97 m (the Bezier net of every cell; the manifest states the samples' range -4470.05..4726.46 m); the amplification raises it by at most 534.16 m and lowers it by at most 3261.96 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4111 overrides {}",
@@ -2041,8 +2041,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-5126, 7366],
-        "note": "the baked height range of data/tiles/tethys/manifest.json (-4800..7300 m, content hash 575223da1b58060a); run-time craters to 1629 m"
+        "value": [-11680, 8421],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 575223da1b58060a: the bicubic surface of every one of its 510 height tiles lies in -4800.2..7300.18 m (the Bezier net of every cell; the manifest states the samples' range -4800..7300 m); the amplification raises it by at most 1120.31 m and lowers it by at most 6878.97 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4112 overrides {}",
@@ -2131,8 +2131,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-2145, 2069],
-        "note": "the baked height range of data/tiles/dione/manifest.json (-1800..2000 m, content hash c22b18294808bd98); run-time craters to 1722 m"
+        "value": [-9057, 3180],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set c22b18294808bd98: the bicubic surface of every one of its 510 height tiles lies in -1800.18..2000.2 m (the Bezier net of every cell; the manifest states the samples' range -1800..2000 m); the amplification raises it by at most 1179.69 m and lowers it by at most 7256.070000000001 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4113 overrides {}",
@@ -2221,8 +2221,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-1569, 1594],
-        "note": "the baked height range of data/tiles/rhea/manifest.json (-1100..1500 m, content hash eed1db418f308196); run-time craters to 2342 m"
+        "value": [-11007, 3129],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set eed1db418f308196: the bicubic surface of every one of its 510 height tiles lies in -1100.2..1500.18 m (the Bezier net of every cell; the manifest states the samples' range -1100..1500 m); the amplification raises it by at most 1627.98 m and lowers it by at most 9906.75 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4114 overrides {}",
@@ -2353,8 +2353,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-1080, 548],
-        "note": "the baked height range of data/tiles/titan/manifest.json (-290..390 m, content hash 9eb04e3c9786ba74); run-time craters to 3950 m"
+        "value": [-16827, 3063],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 9eb04e3c9786ba74: the bicubic surface of every one of its 2046 height tiles lies in -290.18..390.2 m (the Bezier net of every cell; the manifest states the samples' range -290..390 m); the amplification raises it by at most 2671.9900000000002 m and lowers it by at most 16536.149999999998 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4115 overrides {\"craterEquilibriumFraction\":0.0005}",
@@ -2452,8 +2452,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-22651, 11491],
-        "note": "the baked height range of data/tiles/iapetus/manifest.json (-22200..11400 m, content hash 18b5e1cafdae9de6); run-time craters to 2253 m"
+        "value": [-31730, 12969],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 18b5e1cafdae9de6: the bicubic surface of every one of its 510 height tiles lies in -22200.199999999997..11400.18 m (the Bezier net of every cell; the manifest states the samples' range -22200..11400 m); the amplification raises it by at most 1568.59 m and lowers it by at most 9529.59 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4116 overrides {}",
@@ -2540,8 +2540,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-5591, 4848],
-        "note": "the baked height range of data/tiles/miranda/manifest.json (-5445.85..4819.03 m, content hash 618b22e7aa41a94c); run-time craters to 723 m"
+        "value": [-8487, 5330],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 618b22e7aa41a94c: the bicubic surface of every one of its 510 height tiles lies in -5446.68..4830.35 m (the Bezier net of every cell; the manifest states the samples' range -5445.85..4819.03 m); the amplification raises it by at most 499.21 m and lowers it by at most 3040.03 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4117 overrides {}",
@@ -2628,8 +2628,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-6169, 2838],
-        "note": "the baked height range of data/tiles/ariel/manifest.json (-5812.88..2766.19 m, content hash 950675dcd9901e65); run-time craters to 1776 m"
+        "value": [-13287, 4010],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 950675dcd9901e65: the bicubic surface of every one of its 510 height tiles lies in -5822.360000000001..2797.5200000000004 m (the Bezier net of every cell; the manifest states the samples' range -5812.88..2766.19 m); the amplification raises it by at most 1212.45 m and lowers it by at most 7464.06 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4118 overrides {}",
@@ -2716,8 +2716,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-6075, 1181],
-        "note": "the baked height range of data/tiles/umbriel/manifest.json (-5716..1108.59 m, content hash 2d09b6b2ecd217ce); run-time craters to 1794 m"
+        "value": [-13256, 2367],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 2d09b6b2ecd217ce: the bicubic surface of every one of its 510 height tiles lies in -5723.150000000001..1143.53 m (the Bezier net of every cell; the manifest states the samples' range -5716..1108.59 m); the amplification raises it by at most 1223.26 m and lowers it by at most 7532.71 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4119 overrides {}",
@@ -2806,8 +2806,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-7798, 1303],
-        "note": "the baked height range of data/tiles/titania/manifest.json (-7313.29..1205.78 m, content hash f0d011f9967c2c67); run-time craters to 2420 m"
+        "value": [-17550, 2898],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set f0d011f9967c2c67: the bicubic surface of every one of its 510 height tiles lies in -7328.820000000001..1220.43 m (the Bezier net of every cell; the manifest states the samples' range -7313.29..1205.78 m); the amplification raises it by at most 1677.46 m and lowers it by at most 10220.91 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4120 overrides {}",
@@ -2896,8 +2896,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-6534, 1114],
-        "note": "the baked height range of data/tiles/oberon/manifest.json (-6066.72..1019.84 m, content hash 3db3eb0a04150a79); run-time craters to 2336 m"
+        "value": [-15952, 2696],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 3db3eb0a04150a79: the bicubic surface of every one of its 510 height tiles lies in -6071.530000000001..1071.4 m (the Bezier net of every cell; the manifest states the samples' range -6066.72..1019.84 m); the amplification raises it by at most 1623.8 m and lowers it by at most 9880.19 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4121 overrides {}",
@@ -2986,8 +2986,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-830, 166],
-        "note": "the baked height range of data/tiles/triton/manifest.json (0..0 m, content hash 5d796a5dfc79110c); run-time craters to 4150 m"
+        "value": [-17483, 2879],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 5d796a5dfc79110c: the bicubic surface of every one of its 510 height tiles lies in -0.01..0.01 m (the Bezier net of every cell; the manifest states the samples' range 0..0 m); the amplification raises it by at most 2878.59 m and lowers it by at most 17482.41 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4122 overrides {\"craterEquilibriumFraction\":0.002}",
@@ -3081,8 +3081,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-27791, 17382],
-        "note": "the baked height range of data/tiles/ceres/manifest.json (-27649.32..17355.49 m, content hash b6eaab0b89ba7fe6); run-time craters to 721 m"
+        "value": [-30621, 17819],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set b6eaab0b89ba7fe6: the bicubic surface of every one of its 2046 height tiles lies in -27651.399999999998..17357.67 m (the Bezier net of every cell; the manifest states the samples' range -27649.32..17355.49 m); the amplification raises it by at most 460.7 m and lowers it by at most 2969.4 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"rocky-generic\""
       },
       "terrain.amplification": {
         "value": "rocky-generic seed 4125 overrides {}",
@@ -3165,8 +3165,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-4284, 6534],
-        "note": "the baked height range of data/tiles/pluto/manifest.json (-4100.79..6496.65 m, content hash 287403cc6766d438); run-time craters to 911 m"
+        "value": [-7926, 7132],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 287403cc6766d438: the bicubic surface of every one of its 8190 height tiles lies in -4102.18..6508.58 m (the Bezier net of every cell; the manifest states the samples' range -4100.79..6496.65 m); the amplification raises it by at most 622.51 m and lowers it by at most 3822.94 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4123 overrides {}",
@@ -3253,8 +3253,8 @@
         "note": "round(log2(R pi/2 / 10 m)): the deepest tile edge of the Earth (level 20) and Moon (level 18) precedent"
       },
       "terrain.elevation": {
-        "value": [-14317, 6945],
-        "note": "the baked height range of data/tiles/charon/manifest.json (-14130.8..6907.54 m, content hash 9510b3515eca6466); run-time craters to 930 m"
+        "value": [-18029, 7544],
+        "note": "PROVEN by tools/bodies/terrain-bounds.ts on tile set 9510b3515eca6466: the bicubic surface of every one of its 2046 height tiles lies in -14133.4..6909.64 m (the Bezier net of every cell; the manifest states the samples' range -14130.8..6907.54 m); the amplification raises it by at most 633.83 m and lowers it by at most 3894.7900000000004 m: craters by construction (8 x slots of every class, fresh, at the largest diameter), noise octaves and rocks by the analytic bound of \"icy-generic\""
       },
       "terrain.amplification": {
         "value": "icy-generic seed 4124 overrides {}",

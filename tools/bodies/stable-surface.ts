@@ -10,7 +10,11 @@
  *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/bodies/stable-surface.ts [--bodies mars,iapetus] [--samples 400000] [--levels 3,2,1]
  *
  * Method: a Fibonacci lattice of `samples` directions; then, from the 64 worst lattice points of each level, a
- * local search (shrinking random steps) for the local maximum of fine - stable. A sampled bound, not a proof.
+ * local search (shrinking random steps) for the local maximum of fine - stable. A sampled bound, not a proof,
+ * AND IT MISSES: its lattice stands 19 km apart on Mars, and it reported 1,420 m there and 1,582 m on Pluto where
+ * the ground really stands 3,500 m and 2,399 m above the level-2 stable surface. THE BOUND IS
+ * tools/bodies/terrain-bounds.ts (exhaustive, proven; `TerrainProvider.stableSurfaceBound`); this tool is kept
+ * for what that one does not print: the 99.9th percentile and the largest stable - fine.
  * Prints one line per body and level: the pinned band, the largest fine - stable found, the 99.9th percentile
  * over the lattice, the largest stable - fine, and the bytes of the pyramid. The real ground is taken from the
  * global data levels up to MEASURED_LEVEL (a whole pyramid of level 5 is 1.1 GB decoded; the two bodies with

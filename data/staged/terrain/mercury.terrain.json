@@ -1,7 +1,7 @@
 {
   "tileset": "mercury",
-  "maxElevation": 4567,
-  "minElevation": -5749,
+  "maxElevation": 5724,
+  "minElevation": -13064,
   "maxRenderLevel": 19,
   "residentLevel": 3,
   "modifiers": [],

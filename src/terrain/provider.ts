@@ -26,7 +26,7 @@
  * resident level of its manifest and definition (level 3: 510 height tiles, 65.4 MiB decoded) and a collision memo
  * of 1,024 max-level tiles (20.6 MiB once a disc was requested). Every other body is AWAY: its resident pyramid is
  * capped at AWAY_RESIDENT_LEVEL (level 2: 126 tiles, 16.2 MiB; its pinned band, and with it the stable surface,
- * is twice as coarse: tools/bodies/stable-surface.ts measures what that costs per body, docs/handoff/
+ * is twice as coarse: `stableSurfaceBound` is what that costs per body, proven; docs/handoff/
  * solar-system-sim.md has the table) and its memo holds AWAY_COLLISION_TILES tiles (10.3 MiB). The level is part
  * of what the stable surface IS, so every host of one universe uses the same `awayResidentLevel`.
  *
@@ -164,11 +164,14 @@ const DEFAULT_CACHE_BYTES = 384 * 1024 * 1024;
 const DEFAULT_COLLISION_TILES = 1024;
 /**
  * The cap of an away body's resident level (the module comment: HOME AND AWAY). Level 2 against the manifests'
- * 3: a quarter of the memory (16.2 MiB for 65.4), a pinned band twice as wide. Measured on the 25 away bodies
- * of the staged library (tools/bodies/stable-surface.ts): the real ground stands at most 1,582 m above the
- * level-2 stable surface on every body with fast low flight (Pluto; Mars 1,420 m, Mercury 1,001 m), inside the
- * 1,800 m at which the island's terrain regime is certain to begin first (docs/handoff/island-core.md, section
- * 7); level 1 breaks that bound (Mars 2,563 m, Pluto 2,731 m).
+ * 3: a quarter of the memory (16.2 MiB for 65.4), a pinned band twice as wide. What the coarser stable surface
+ * costs is PROVEN per body (`stableSurfaceBound`; tools/bodies/terrain-bounds.ts, an exhaustive pass over every
+ * baked tile; docs/handoff/solar-system-sim.md has the table): the real ground stands up to 4,404 m above the
+ * level-2 stable surface on Venus, 3,500 m on Mars and 2,399 m on Pluto (found; proven at most 4,956, 3,661 and
+ * 2,730 m of data), and level 3 does not bring those three under 2 km either (3,336, 2,914 and 2,640 m found). So
+ * the level is a choice of memory, and the trigger of the island's terrain regime must come from the bound, not
+ * from a fixed 2 km. (The sampled 1,420 m on Mars and 1,582 m on Pluto this comment used to state were lattice
+ * misses of tools/bodies/stable-surface.ts.)
  */
 export const AWAY_RESIDENT_LEVEL = 2;
 /**

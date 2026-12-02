@@ -38,6 +38,7 @@ interface BodyRecord {
   dataMax: number;
   amplification: { rise: number; drop: number };
   provenTop: number;
+  provenBottom: number;
   stable: Record<string, { band: number; data: number; bound: number }>;
 }
 const RECORD = (JSON.parse(readFileSync(path.join(REPO_ROOT, 'tools', 'bodies', 'sources', 'terrain-bounds.json'), 'utf8')) as { bodies: Record<string, BodyRecord> }).bodies;
@@ -123,6 +124,14 @@ describe.skipIf(!HAS_ALL)('the proven terrain bounds on the baked tile sets', ()
     expect(lo).toBeGreaterThanOrEqual(t.minElevation);
     // the definition's top is the proven top: the data's proven maximum and the amplification's rise by construction
     expect(r.provenTop).toBeGreaterThanOrEqual(r.dataMax + r.amplification.rise);
+    expect(r.provenBottom).toBeLessThanOrEqual(r.dataMin - r.amplification.drop);
+    expect(t.maxElevation).toBeGreaterThanOrEqual(r.provenTop);
+    expect(t.maxElevation).toBeLessThan(r.provenTop + 1);
+    expect(t.minElevation).toBeLessThanOrEqual(r.provenBottom);
+    expect(t.minElevation).toBeGreaterThan(r.provenBottom - 1);
+    // and the provider's elevationRange is the definition's, loaded or not
+    const tp = await createTerrainProvider(staged, source, { preload: 'launchSystems' });
+    expect(tp.elevationRange(id)).toEqual({ min: t.minElevation, max: t.maxElevation });
   }, 240_000);
 
   it.each(IDS)('%s: on its summits the ground stays under the top and no higher above the stable surface than the proven bound', async (id) => {
@@ -151,6 +160,7 @@ describe.skipIf(!HAS_ALL)('the proven terrain bounds on the baked tile sets', ()
     const discRadius = Math.min(1500, 0.2 * def.radius);
     let worst = -Infinity;
     let highest = -Infinity;
+    let lowest = Infinity;
     for (let c = 0; c < centres.length; c++) {
       const centre = centres[c]!;
       expect((await tp.loadDisc(id, centre, discRadius, 'scan')).ok).toBe(true);
@@ -164,9 +174,12 @@ describe.skipIf(!HAS_ALL)('the proven terrain bounds on the baked tile sets', ()
         const fine = tp.heightAt(id, p, 2);
         const ground = k % 5 === 0 ? Math.max(fine, tp.heightAt(id, p)) : fine;
         if (ground > highest) highest = ground;
+        if (fine < lowest) lowest = fine;
         if (ground - stable > worst) worst = ground - stable;
       }
     }
     expect(worst).toBeLessThanOrEqual(bound!);
+    expect(highest).toBeLessThanOrEqual(range.max);
+    expect(lowest).toBeGreaterThanOrEqual(range.min);
   }, 240_000);
 });
