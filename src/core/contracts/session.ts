@@ -18,7 +18,7 @@ import type { ConicElements } from '../math/conic';
 import type { Vec3 } from '../math/vec3';
 import type { ControlInputs, CommandResult, PlayerCommands } from './controls';
 import type { BodyId, DefLibrary, ScenarioDef, SiteId, VehicleId } from './defs';
-import type { AssemblyView, CensusEntry, FeedEvent, LaunchDelay, LinkState, LobbySummary, PadClass, PadState, PresenceSummary, Prompt, RemovedShip, RosterEntry, ShipRecord, TargetRef, UniverseRules } from './net';
+import type { AssemblyView, CensusEntry, FeedEvent, LaunchDelay, LinkState, LobbySummary, MovedShip, PadClass, PadState, PresenceSummary, Prompt, RemovedShip, RosterEntry, ShipRecord, TargetRef, UniverseRules } from './net';
 import type { Marker, Patch, SimSnapshot } from './sim';
 import type { TerrainRefusal } from './terrain';
 
@@ -59,6 +59,24 @@ export interface ClientStores {
    * the v2 members did): a reader takes an absent store for an empty list. The fakes state it.
    */
   removedShips?: Store<readonly RemovedShip[]>;
+  /**
+   * What the range MOVED of the account's craft WHILE IT HAD NO SESSION, as a returning owner is shown it
+   * (`MovedShip` of the wire, protocol 6: `ShipsMessage.moved`; request universe-directory-9): the twin of
+   * `removedShips`, oldest first, at most `WIRE_CONSTANTS.removedShipsMax`; empty when nothing was moved.
+   * NOTHING WAS REMOVED: every craft named here is still in `ships`, where the range put it. The menu words
+   * each line from the distance and the wall time (My Ships: "The range moved NAME 57 m to clear another
+   * craft (date)").
+   * WHO FILLS IT: a `NetSession` from every `ships` message that carries `moved` (a message without it
+   * keeps what the store has; the universe states it in the first `ships` of a session and until that
+   * session ends); a `LocalSession` from its in-process directory (`Universe.movedWhileAway`, which answers
+   * NEWEST first: the store holds it as the wire states it, oldest first and none older than
+   * `UniverseRules.expiry.accountRetention`). It is EMPTIED WHEN THE SESSION THAT WAS SHOWN IT ENDS: the
+   * next session is told only what was moved after that.
+   * OPTIONAL as `removedShips` is and for the same reason (request shell-menu-8, second pass, 2026-12-02;
+   * both become required in one tighten, when both producers fill them): a reader takes an absent store for
+   * an empty list. The fakes state it.
+   */
+  movedShips?: Store<readonly MovedShip[]>;
   /** The assembly the pilot is aboard; null when the vessel is a single craft. */
   assembly: Store<AssemblyView | null>;
   /** The subscribed roster page. */

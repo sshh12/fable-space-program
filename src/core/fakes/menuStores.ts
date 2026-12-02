@@ -24,10 +24,14 @@
  * live lobby's overstaying pad, or `delayQueue`), and states nothing while it is the timetable's plan. What was
  * removed while the account had no session is `removedShips` (`menuRemovedFixture`). The ships of
  * `menuShipsFixture` carry the expiry the directory states to an owner who is online.
+ *
+ * Protocol 6 (2026-12-02). What the range MOVED while the account had no session is `movedShips`
+ * (`menuMovedFixture`; `ClientStores.movedShips`, the twin of `removedShips`): nothing was removed, the craft
+ * named there are ships of `menuShipsFixture`.
  */
 import type { CommandResult } from '../contracts/controls';
 import type { DefLibrary, SiteId } from '../contracts/defs';
-import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type AssemblyView, type CensusEntry, type FeedEvent, type LaunchDelay, type LinkState, type LobbySummary, type PadClass, type PadState, type PresenceSummary, type Prompt, type RemovedShip, type RosterEntry, type ShipRecord, type UniverseRules } from '../contracts/net';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type AssemblyView, type CensusEntry, type FeedEvent, type LaunchDelay, type LinkState, type LobbySummary, type MovedShip, type PadClass, type PadState, type PresenceSummary, type Prompt, type RemovedShip, type RosterEntry, type ShipRecord, type UniverseRules } from '../contracts/net';
 import type { ClientStores, LaunchQueueEntry, SeatResult, SpawnRequest, Store, UniverseCommands } from '../contracts/session';
 import { presentableVehicleIds } from '../access/presentable';
 import { padOf, padsOf } from '../defs/sites';
@@ -65,6 +69,8 @@ export interface MenuStoresOptions {
   ships?: ShipRecord[];
   /** What the universe removed while the account had no session (`ShipsMessage.removed`), as the wire states it: oldest first. Default none. */
   removed?: RemovedShip[];
+  /** What the range moved while the account had no session (`ShipsMessage.moved`, protocol 6), as the wire states it: oldest first. Default none. */
+  moved?: MovedShip[];
   /** Admission state of the lobby (default 'open'); `queued` with a place and an estimate is the admission queue. */
   admission?: { status: LobbySummary['status']; position: number | null; etaSeconds: number | null };
   /** Seconds of `advance` per step of the launch queue (default 30). */
@@ -117,6 +123,13 @@ export interface MenuFixture {
    * `ships` message.
    */
   readonly removedShips: Store<readonly RemovedShip[]> & { set(value: readonly RemovedShip[]): void };
+  /**
+   * What the range moved of the account's craft while it had no session (`MovedShip`; the wire's
+   * `ShipsMessage.moved`, protocol 6): THE SAME STORE OBJECT as `stores.movedShips`, the member of
+   * `ClientStores` that a screen reads; kept here as well because it is settable, as a session sets it from
+   * a `ships` message (a test or a lab states a list with `movedShips.set`). Oldest first.
+   */
+  readonly movedShips: Store<readonly MovedShip[]> & { set(value: readonly MovedShip[]): void };
   /**
    * THE DIRECTORY'S ESTIMATE GROWS (`LaunchDelay`; lead decision F12 of 2026-12-01): the waiting request's wait
    * is `reason.seconds` longer for `reason.kind`, and the entry states that reason until the queue next moves up,
@@ -230,11 +243,13 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
   ];
 
   const removedShips = new MenuStore<readonly RemovedShip[]>(opts.removed ?? []);
+  const movedShips = new MenuStore<readonly MovedShip[]>(opts.moved ?? []);
   const stores: ClientStores & { [K in keyof ClientStores]-?: MenuStore<ReturnType<NonNullable<ClientStores[K]>['get']>> } = {
     census: new MenuStore<ReadonlyMap<string, CensusEntry>>(new Map<string, CensusEntry>()),
     pads: new MenuStore<readonly PadState[]>(padStates()),
     ships: new MenuStore<readonly ShipRecord[]>(opts.ships ?? []),
     removedShips,
+    movedShips,
     assembly: new MenuStore<AssemblyView | null>(null),
     roster: new MenuStore<readonly RosterEntry[]>([]),
     rules: new MenuStore<UniverseRules>(rules),
@@ -452,6 +467,7 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
       live = on;
     },
     removedShips,
+    movedShips,
     delayQueue(reason) {
       grow(reason);
     },
@@ -503,5 +519,20 @@ export function menuRemovedFixture(defs: DefLibrary, nowWallMs: number): Removed
     { craftId: 'gone-1', vesselId: 'gone-1', name: 'Meridian 1', vehicleId, reason: 'expired', removedWallMs: nowWallMs - 9 * day },
     { craftId: 'gone-2', vesselId: 'gone-2', name: 'Kite 1', vehicleId, reason: 'destroyed', removedWallMs: nowWallMs - 3 * day - 5 * 3600_000 },
     { craftId: 'gone-3', vesselId: 'gone-3', name: 'Meridian 2', vehicleId, reason: 'rolledBack', removedWallMs: nowWallMs - 26 * 3600_000 },
+  ];
+}
+
+/**
+ * What a returning owner is told the range MOVED while the account had no session (`ShipsMessage.moved`,
+ * protocol 6; request universe-directory-9), as the wire states it: oldest first. Two ships of
+ * `menuShipsFixture`, each still there (a move removes nothing): the landed one, moved 57 m clear of a craft
+ * that came down beside it, and the one in orbit, moved 212 m clear of a craft parked where it stood.
+ */
+export function menuMovedFixture(defs: DefLibrary, nowWallMs: number): MovedShip[] {
+  const vehicleId = presentableVehicleIds(defs)[0] ?? Object.keys(defs.vehicles).sort()[0] ?? '';
+  const day = 86400_000;
+  return [
+    { craftId: 'ship-2', vesselId: 'ship-2', name: 'Lander A', vehicleId, awayFromVesselId: 'menu-vessel-neighbour-1', distance: 57, movedWallMs: nowWallMs - 6 * day },
+    { craftId: 'ship-1', vesselId: 'ship-1', name: 'Meridian 3', vehicleId, awayFromVesselId: 'menu-vessel-neighbour-2', distance: 212, movedWallMs: nowWallMs - 31 * 3600_000 },
   ];
 }

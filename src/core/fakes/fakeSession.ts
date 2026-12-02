@@ -83,6 +83,7 @@ import {
   type FeedEvent,
   type LinkState,
   type LobbySummary,
+  type MovedShip,
   type PadState,
   type Presence,
   type PresenceSummary,
@@ -344,6 +345,8 @@ interface FakeStores extends ClientStores {
   ships: FakeStore<readonly ShipRecord[]>;
   /** Always empty: the fake's one account never leaves its session, so nothing is removed while it is away. */
   removedShips: FakeStore<readonly RemovedShip[]>;
+  /** Always empty, for the same reason: with no absent owner the range moves nobody's ship behind her back. */
+  movedShips: FakeStore<readonly MovedShip[]>;
   assembly: FakeStore<AssemblyView | null>;
   roster: FakeStore<readonly RosterEntry[]>;
   rules: FakeStore<UniverseRules>;
@@ -2122,6 +2125,7 @@ export class FakeSession implements LocalSession {
       pads: new FakeStore<readonly PadState[]>(pads),
       ships: new FakeStore<readonly ShipRecord[]>(ships),
       removedShips: new FakeStore<readonly RemovedShip[]>([]),
+      movedShips: new FakeStore<readonly MovedShip[]>([]),
       assembly: new FakeStore<AssemblyView | null>(assemblyView),
       roster: new FakeStore<readonly RosterEntry[]>(roster),
       rules: new FakeStore<UniverseRules>(this.defs.rules?.['local'] ?? DEFAULT_UNIVERSE_RULES),

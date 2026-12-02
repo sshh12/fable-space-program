@@ -62,4 +62,39 @@ Granted as asked, with one difference: THE MEMBER IS OPTIONAL FOR NOW.
 - **The second list, ships MOVED while away** (request universe-directory-9): not added. The wire's member
   is not committed yet (`git log -- src/core/contracts/net.ts` ends at 8cfc33db, protocol 5; the file
   carries its builder's uncommitted work). Next pass: `ClientStores.movedShips?`, the same shape and rules,
-  once the wire's type is in a commit.
+  once the wire's type is in a commit. DONE: the second pass below.
+
+## Resolution, second pass (the lead's records agent, 2026-12-02): `ClientStores.movedShips`
+
+The wire has `ShipsMessage.moved?: MovedShip[]` since protocol 6 (7813f491, request universe-directory-9), so
+the twin is in:
+
+- `ClientStores.movedShips?: Store<readonly MovedShip[]>` (`src/core/contracts/session.ts`), OPTIONAL as
+  `removedShips` is and for the same reason; both become required in one tighten. Its doc comment: what the
+  range moved of the account's craft while it had no session, oldest first, at most
+  `WIRE_CONSTANTS.removedShipsMax`; NOTHING WAS REMOVED (every craft named is still in `ships`); filled by a
+  `NetSession` from every `ships` message that carries `moved` (a message without it keeps what the store
+  has) and by a `LocalSession` from `Universe.movedWhileAway` (which answers newest first: the store holds
+  the wire's order, oldest first, none older than `expiry.accountRetention`, as `shipsOf` states it); emptied
+  when the session that was shown it ends.
+- The fakes state it: `FakeSession.stores.movedShips` (always empty); the menu fixture's `stores.movedShips`,
+  which is THE SAME STORE OBJECT as the settable `MenuFixture.movedShips` beside `stores`
+  (`movedShips.set(list)`, as a session sets it from a `ships` message); `MenuStoresOptions.moved`; and
+  `menuMovedFixture(defs, nowWallMs)`: two ships of `menuShipsFixture`, oldest first ('Lander A' moved 57 m
+  six days ago, 'Meridian 3' 212 m 31 hours ago).
+- **THE LINE THE SHELL NEEDS (src/shell is not edited by me):** in My Ships (`src/shell/screensMore.ts`,
+  beside `removedNow`):
+  `const movedNow = (): MovedShip[] => [...(deps.lobby.stores.movedShips?.get() ?? [])].sort((a, b) => b.movedWallMs - a.movedWallMs);`
+  (`newestFirst` of `notices.ts` is keyed on `removedWallMs`: it needs a twin or a key), each entry worded from `distance` and `movedWallMs` (universe-directory-9: "The range moved NAME 57 m to
+  clear another craft (date)"; the server sends no sentence, and the name is a client's: shown as text, as a
+  removed ship's is), under a heading of its own and NOT among "Removed while you were away": the craft is
+  still a row of the ship list. The lab states a list with `createMenuFixture(defs, { moved:
+  menuMovedFixture(defs, now) })`, a spec with `window.__shell.fixture.movedShips.set([...])`.
+- **For netcode-client and session-switch**: fill the store as the doc comment says, beside `removedShips`
+  (`src/net/session/client.ts`; `src/session/local.ts` with `src/session/stores.ts`).
+- NOT EDITED, and whose: `tests/unit/fakes/menuStoresProtocol5.test.ts` has no line for the new store (the
+  typecheck holds both fakes to the member: the fixture's `stores` is typed with every key of `ClientStores`
+  required, `FakeStores` states it; a runtime check of both ran green from the lead's scratch,
+  `out/scratch/lead-records-2/j3-check.ts`); the menu's builder adds the test with its screen. The stale
+  sentence in `src/universe/universe.ts` (`movedWhileAway`: "No message of the wire carries it yet") is
+  universe-directory's.
