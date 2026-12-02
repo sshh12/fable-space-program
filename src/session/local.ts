@@ -517,6 +517,12 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    */
   get held(): boolean {
     let held = this.far.terrainHeld();
+    if (held) {
+      // (What is gone holds nothing: the far set lets go of a removed object's body when it is compacted, which the
+      // host does at control ticks, and a held clock has none. Asked again without it.)
+      this.far.compact();
+      held = this.far.terrainHeld();
+    }
     for (const h of this.universeHost.islands.values()) if (h.island.terrainHeld()) held = true;
     // The pilot's craft has the ground of its body, or has it no more: the plan is made again on the surface it now has.
     const mine = this.hostedIsland();
@@ -1148,7 +1154,15 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       const scenario = (startUt: number): ScenarioDef => ({ ...this.scenario, id: `spawn:${craftId}`, name: request.name, vehicle: vehicle.id, site: site.id, start: { kind: 'pad' }, startUt, stagesAlreadyFired: 0, resources: undefined, milestones: [] });
       // The craft on the surface the terrain authority has now: what the terrain under the pad is asked for; then on the final surface.
       const first = placeStart(defs, this.frames, scenario(this.ut), chosen.padId, { craftId, ids: this.ids }, this.tick, false);
-      await awaitStartTerrain(defs, this.frames, this.policy, this.rules, scenario(this.ut), chosen.padId, first.bodyId, first.vessel, this.ut);
+      try {
+        await awaitStartTerrain(defs, this.frames, this.policy, this.rules, scenario(this.ut), chosen.padId, first.bodyId, first.vessel, this.ut);
+      } catch (e) {
+        // The terrain authority refused the ground under the pad for its byte budget (`settleRequests` asks before it waits): the launch is refused with its sentence.
+        const said = e instanceof Error ? e.message : String(e);
+        const prefix = `scenarios/spawn:${craftId}.json: `;
+        this.policy.drop('pad');
+        return no(`The ground under ${padTitle(site, chosen.padId)} could not be loaded: ${said.startsWith(prefix) ? said.slice(prefix.length) : said}`);
+      }
       // (The clock may have moved while the terrain came in: the craft is put on the pad at the tick the launch is answered at.)
       const tick = this.tick;
       const sc = scenario(utOfTick(tick));
