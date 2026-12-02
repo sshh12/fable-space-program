@@ -70,13 +70,18 @@ export function removedWords(r: Pick<RemovedShip, 'reason' | 'removedWallMs'>, n
     case 'limit':
       return { ago, label: 'Over a storage limit', why: `It was over a limit on stored objects (${fmt.number(e.debrisPerAccount)} pieces of debris a pilot, ${fmt.number(e.unownedPerSoi)} unowned objects around one body): the oldest go first.` };
     case 'rolledBack':
-      return { ago, label: 'Rolled back from its pad', why: `It stood on its pad past the longest stay (${span(p.maxStay)}) and went back to the hangar. The pad went to the next launch.` };
+      // The wire states THAT it was rolled back, not which of the pad's clocks ran out (the longest stay, the hold
+      // of a seat nobody flew to, the grace of a lost connection): the sentence states the rule, and guesses none (review 2, N9).
+      return { ago, label: 'Rolled back from its pad', why: `It was rolled back from its pad to the hangar, and the pad went to the next launch. A pad is a pilot's for ${span(p.maxStay)} at most, and a craft nobody is flying is not kept on one.` };
     case 'recovered':
       return { ago, label: 'Recovered by the range', why: `It lay at rest inside a pad's safety zone for ${span(p.restRecoveryTime)}, and the range recovered it to open the pad.` };
     case 'lost':
       return { ago, label: 'Lost in deep space', why: `It flew more than ${reach(e.lostDistance)} from the centre of the system and was lost.` };
     case 'destroyed':
       return { ago, label: 'Destroyed', why: 'It was destroyed while it flew on with nobody at the controls.' };
+    default:
+      // A reason of a newer wire than this page knows (review 2, N8: without this the row's text threw on every tick).
+      return { ago, label: 'Removed', why: 'The universe removed it. This version of the game does not know the reason it gave.' };
   }
 }
 

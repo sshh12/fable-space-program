@@ -50,6 +50,13 @@ describe('what was removed while the owner was away', () => {
     }
   });
 
+  it('a reason of a newer wire has a label and a sentence too: a default, never a throw (review 2, N8)', () => {
+    const w = removedWords({ reason: 'towedAway' as RemovedShip['reason'], removedWallMs: NOW - 3 * 86400_000 }, NOW, rules, fmt);
+    expect(w.label).toBe('Removed');
+    expect(w.why).toMatch(/\.$/);
+    expect(plain(w.ago)).toBe('3 days ago');
+  });
+
   it('states the rule values of the document in force, never a number of its own', () => {
     const fast: UniverseRules = { ...rules, expiry: { ...rules.expiry, craftRetention: 3 * 86400, lostDistance: 2 * 149_597_870_700, pressureStart: 0.5, lobbyObjectCap: 1200 }, pads: { ...rules.pads, maxStay: 90, restRecoveryTime: 30 } };
     const at = { removedWallMs: NOW - 3600_000 };
@@ -59,8 +66,10 @@ describe('what was removed while the owner was away', () => {
     expect(plain(removedWords({ reason: 'lost', ...at }, NOW, fast, fmt).why)).toContain('2 AU');
     expect(plain(removedWords({ reason: 'pressure', ...at }, NOW, rules, fmt).why)).toContain('70 % of its 50 000');
     expect(plain(removedWords({ reason: 'pressure', ...at }, NOW, fast, fmt).why)).toContain('50 % of its 1 200');
-    expect(plain(removedWords({ reason: 'rolledBack', ...at }, NOW, rules, fmt).why)).toContain('(5 min)');
-    expect(plain(removedWords({ reason: 'rolledBack', ...at }, NOW, fast, fmt).why)).toContain('(90 s)');
+    expect(plain(removedWords({ reason: 'rolledBack', ...at }, NOW, rules, fmt).why)).toContain("a pilot's for 5 min at most");
+    expect(plain(removedWords({ reason: 'rolledBack', ...at }, NOW, fast, fmt).why)).toContain("a pilot's for 90 s at most");
+    // The wire says THAT a craft was rolled back, not which clock ran out: no sentence names one (review 2, N9).
+    expect(removedWords({ reason: 'rolledBack', ...at }, NOW, rules, fmt).why).not.toMatch(/past the longest stay|stood on its pad past/);
     expect(plain(removedWords({ reason: 'recovered', ...at }, NOW, rules, fmt).why)).toContain('for 60 s');
     expect(plain(removedWords({ reason: 'recovered', ...at }, NOW, fast, fmt).why)).toContain('for 30 s');
     expect(plain(removedWords({ reason: 'limit', ...at }, NOW, rules, fmt).why)).toContain('24 pieces of debris a pilot, 5 000 unowned objects');

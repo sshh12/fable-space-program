@@ -152,7 +152,9 @@ test('My Ships states what was removed while the owner was away: when, why with 
   expect((await hooks(page)).modal).toBeNull();
   const rolled = stored.find((r) => r.reason === 'rolledBack')!;
   await reach(`gone-${rolled.id}`);
-  await expect(detail).toContainText(/past the longest stay \(5\smin\)/);
+  // The rule, with the document's number; no clock is named as the one that ran out (review 2, N9).
+  await expect(detail).toContainText(/A pad is a pilot's for 5\smin at most/);
+  await expect(detail).not.toContainText('longest stay');
   await heroSettled(page);
   await shot(page, 'hub-ships-removed-1280');
   expect(await clipped(page)).toEqual([]);
