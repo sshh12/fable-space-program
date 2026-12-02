@@ -144,6 +144,11 @@ test('the calibration on the reference GPU: seed preset first, refused until res
     const mb = (b: number): string => (b / 1e6).toFixed(1);
     const shotsMb = needs.shots.reduce((a, n) => a + n.bytes, 0) / 1e6;
     record['needsRecorded'] = { boot: { files: needs.boot.paths.length, bytes: needs.boot.bytes }, shots: needs.shots.map((n) => ({ shotId: n.shotId, files: n.paths.length, bytes: n.bytes })), shotsMb, categories };
+    // THE LINE AND ITS UNIT (review 2, finding 10): what a player has to DOWNLOAD before the pre-flight check can
+    // start is under 150 MB, megabytes of 10^6 bytes of response bodies (transfer). On disk the same files are a
+    // few megabytes more (150.9 MB in the reviewer's run against 145.6 MB transferred); 95 MB of it are the
+    // vehicle's PNG textures, which are another package's to compress (request capability-settings-6).
+    expect(shotsMb).toBeLessThan(150);
     console.log(`[bench] needs: boot ${needs.boot.paths.length} files ${mb(needs.boot.bytes)} MB; ${needs.shots.map((n) => `${n.shotId} ${n.paths.length} files ${mb(n.bytes)} MB`).join(', ')}; the calibration needs ${shotsMb.toFixed(1)} MB resident`);
     for (const [id, c] of Object.entries(categories)) console.log(`[bench]   ${id}: ${Object.entries(c).map(([k, v]) => `${k} ${v.files} files ${v.mb.toFixed(1)} MB`).join('; ')}`);
     if (process.env.NEEDS_RECORD === '1') {
@@ -179,6 +184,17 @@ test('the calibration on the reference GPU: seed preset first, refused until res
     expect(wallS).toBeLessThan(30);
     expect(result.outcome).toBe('calibrated');
     expect(result.preset).toBe('ultra');
+    // THE BOUND IS NOT WHAT ENDS A WAIT ON THIS MACHINE (review 2, finding 10): every flight's scene was in before
+    // idleWaitS (the first, cold one included), and no shot says it was measured while the scene was loading.
+    const firstReady = waits.find((w) => w.busy.length === 0);
+    console.log(`[bench] the first flight's scene was ready ${firstReady ? firstReady.s.toFixed(2) : '?'} s into its wait (the bound is ${table.calibration.idleWaitS} s)`);
+    expect(firstReady).toBeDefined();
+    expect(firstReady!.s).toBeLessThan(table.calibration.idleWaitS - 1);
+    expect(result.notes.filter((n) => /still loading/.test(n))).toEqual([]);
+    // The result names its canvas, and holds where the governor holds (review 2, findings 1 and 2).
+    expect(result.displayPx).toEqual([2560, 1440]);
+    expect(result.confirm.measuredP95).toBeLessThanOrEqual(result.confirm.holdMs);
+    expect(result.confirm.holdMs).toBeCloseTo((table.solver.budgetShare + table.solver.holdTolerance) * result.confirm.budgetMs, 6);
     expect(result.probe).toMatchObject({ seed: 'high', preset: 'ultra', start: 'ultra' });
     // Ultra is what the shots flew at: the lift-off shot (governor off) is the confirmation, no second flight.
     expect(result.confirm).toMatchObject({ reused: true, runs: 0 });
@@ -193,7 +209,7 @@ test('the calibration on the reference GPU: seed preset first, refused until res
     // The result is stored as the app will store it, with the governor's rule of this calibration.
     const stored = await page.evaluate(() => window.__bench!.stored());
     record['referenceStored'] = stored;
-    expect(stored).toMatchObject({ origin: 'calibration', preset: 'ultra' });
+    expect(stored).toMatchObject({ origin: 'calibration', preset: 'ultra', canvasPx: [2560, 1440], canvasSolve: 'measured' });
     expect(stored!.cpuScore).toBe(result.cpuScore);
     expect(stored!.profile.governor).toMatchObject({ pressure: table.governor.pressure, share: table.solver.budgetShare });
     console.log(`[bench] stored: ${stored!.origin}, ${stored!.preset}, cpuScore ${stored!.cpuScore}, governor ${JSON.stringify(stored!.profile.governor)}; cpu windows ${JSON.stringify(result.cpu)}`);
@@ -250,6 +266,10 @@ test('with the slow-GPU ballast: the shots fly where the probe puts them, and th
     record['ballastGoverned'] = governed;
     console.log(`[bench] ballast, the chosen profile with the governor on: ${JSON.stringify(governed)}`);
     expect(governed.atFloor).toBe(false);
+    // Held is what the governor holds (review 2, finding 2): the quality scale at 1 and the resolution at the profile's cap.
+    expect(result.confirm.measuredP95).toBeLessThanOrEqual(result.confirm.holdMs);
+    expect(governed.qualityScale).toBe(1);
+    expect(governed.renderScale).toBeCloseTo(governed.renderScaleMax, 6);
     await shots(page, 'ballast');
     await expectNoErrors(page, pageLog);
   });

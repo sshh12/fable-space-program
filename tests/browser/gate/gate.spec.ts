@@ -117,6 +117,39 @@ test('a program that does not arrive ends on a page with Reload, and Reload asks
   await context.close();
 });
 
+test('a program that arrives and throws as it starts ends on the load-failure page, not on "Still loading" (review 2, finding 9d)', async ({ browser }) => {
+  for (const [name, body, said] of [
+    ['an exception as the module runs', 'throw new Error("boom as it starts");', /the game stopped as it started \(boom as it starts\)/],
+    ['a rejection nobody handles', 'Promise.reject(new Error("the definitions did not parse"));', /the game stopped as it started \(the definitions did not parse\)/],
+  ] as const) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await context.route('**/src/app/main.ts*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body }));
+    const page = await context.newPage();
+    const t0 = Date.now();
+    await page.goto(appUrl('/'));
+    await page.waitForSelector('#fsp-gate[data-reason="loadFailed"]', { timeout: 30_000 });
+    // At once, not after the boot screen's 12 s.
+    expect((Date.now() - t0) / 1000, name).toBeLessThan(10);
+    await expect(page.locator('#fsp-gate h1')).toHaveText(/could not be loaded/i);
+    await expect(page.locator('#fsp-gate')).toContainText(said);
+    await expect(page.locator('#fsp-gate button[data-action="reload"]')).toBeVisible();
+    expect(await page.locator('#boot-splash').count()).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.dataset['gate'])).toBe('loadFailed');
+    if (name === 'an exception as the module runs') await saveScreenshot(page, 'capability-settings', 'gate-startFailed');
+    await context.close();
+  }
+  // A program that has started (it took the boot screen away) owns its errors: a later one shows no gate page.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await context.route('**/src/app/main.ts*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'document.getElementById("boot-splash").remove(); window.__started = true; setTimeout(() => { throw new Error("later, in the game"); }, 300);' }));
+  const page = await context.newPage();
+  await page.goto(appUrl('/'));
+  await page.waitForFunction(() => (window as unknown as { __started?: boolean }).__started === true, undefined, { timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(await page.locator('#fsp-gate').count()).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.dataset['gate'])).toBe('pass');
+  await context.close();
+});
+
 test('where no script runs the boot screen says what the game needs after 12 s', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   // The boot module never arrives: nothing takes the boot screen away.

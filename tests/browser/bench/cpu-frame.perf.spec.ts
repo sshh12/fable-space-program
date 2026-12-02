@@ -13,8 +13,15 @@
  *    HUD's elements (style, layout, pre-paint, paint, layerize, commit), and the whole animation-frame task.
  * Output: out/capability-settings/cpu-frame.json and a table in the log.
  *
+ * ONE NUMBER, WITH ITS SPREAD (review 2, finding 10: the hand-off had 16.4 / 26.6 ms in one table and
+ * 21.60 / 33.98 in another for the frame at half speed, and the reviewer read 15.63 / 22.21). CPU_FRAME_LOADS=n
+ * (default 1) measures every rate on n fresh page loads, one after the other; the log and the file then give
+ * the median load and the range of the loads per rate, and what else held a slot of the machine's gate at
+ * the start and at the end of the run (tools/dev/heavy.mjs --status).
+ *
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/cpu-frame.perf.spec.ts --project=perf
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertDiscreteGpu, expect, openPage, test, withGpuLock } from '../harness';
@@ -24,6 +31,13 @@ test.setTimeout(30 * 60_000);
 
 const OUT = path.resolve(import.meta.dirname, '..', '..', '..', 'out', 'capability-settings');
 const RATES = [1, 2];
+const LOADS = Math.max(1, Number(process.env.CPU_FRAME_LOADS ?? 1));
+const ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
+/** Who holds the machine's slots now (the gate's own words), for the record of what ran beside the measurement. */
+const machineLoad = (): string => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'dev', 'heavy.mjs'), '--status'], { encoding: 'utf8', timeout: 30_000 });
+  return `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
+};
 const FRAME_PERIOD_MS = 1000 / 60;
 const GC = ['MinorGC', 'MajorGC'];
 const DOM = ['UpdateLayoutTree', 'Layout', 'PrePaint', 'Paint', 'Layerize', 'Commit'];
@@ -79,8 +93,9 @@ function sumTrace(buffer: Buffer): TraceSums {
 
 test('the main thread at lift-off by zone, at this machine and at half its CPU speed', async ({ page, context }) => {
   const rows: Record<string, unknown>[] = [];
+  const beside = { start: machineLoad(), end: '' };
   await withGpuLock(async () => {
-    for (const rate of RATES) {
+    for (const [load, rate] of Array.from({ length: LOADS }, (_x, i) => RATES.map((r) => [i, r] as const)).flat()) {
       await openPage(page, '/?pilot=1&governor=off&mute=1&capturepill=0&pilotlabel=0', { timeoutMs: 300_000 });
       await assertDiscreteGpu(page);
       const cdp = await context.newCDPSession(page);
@@ -108,6 +123,7 @@ test('the main thread at lift-off by zone, at this machine and at half its CPU s
       const perFrame = (names: string[]): number => names.reduce((a, n) => a + (trace.events[n]?.ms ?? 0), 0) / Math.max(1, trace.frames);
       const gc = { perFrameMs: perFrame(GC), pauses: GC.reduce((a, n) => a + (trace.events[n]?.count ?? 0), 0), longestMs: Math.max(0, ...GC.map((n) => trace.events[n]?.maxMs ?? 0)), perSecondMs: GC.reduce((a, n) => a + (trace.events[n]?.ms ?? 0), 0) / Math.max(1e-3, trace.seconds) };
       const row = {
+        load,
         rate,
         frame,
         render: (app.cpu.stages as Record<string, Stats>)['render'],
@@ -117,13 +133,25 @@ test('the main thread at lift-off by zone, at this machine and at half its CPU s
       };
       rows.push(row);
       const f = (x: number): string => x.toFixed(2);
-      console.log(`[cpu-frame] rate ${rate}: the frame function p50 ${f(frame.p50)} p95 ${f(frame.p95)} ms over ${frame.count} frames (${(100 * frame.p95 / FRAME_PERIOD_MS).toFixed(0)} % of a frame at p95); render stage p50 ${f(row.render!.p50)} p95 ${f(row.render!.p95)}`);
+      console.log(`[cpu-frame] load ${load + 1} of ${LOADS}, rate ${rate}: the frame function p50 ${f(frame.p50)} p95 ${f(frame.p95)} ms over ${frame.count} frames (${(100 * frame.p95 / FRAME_PERIOD_MS).toFixed(0)} % of a frame at p95); render stage p50 ${f(row.render!.p50)} p95 ${f(row.render!.p95)}`);
       for (const z of zones.filter((x) => x.p50 >= 0.02 || x.p95 >= 0.1)) console.log(`[cpu-frame]   ${z.zone.padEnd(28)} p50 ${f(z.p50).padStart(6)}  p95 ${f(z.p95).padStart(6)}  (${(100 * z.p50 / Math.max(1e-6, frame.p50)).toFixed(0)} % of the median frame)`);
       console.log(`[cpu-frame]   outside the frame function, per frame (trace of ${f(trace.seconds)} s, ${trace.frames} frames): the whole animation-frame callback ${f(row.trace.animationFrameMs)} ms, the main thread's tasks ${f(row.trace.taskMs)} ms; style, layout, paint and commit ${f(row.trace.domMs)} ms ${JSON.stringify(Object.fromEntries(Object.entries(row.trace.dom).map(([k, v]) => [k, Number(v.toFixed(3))])))}; garbage collection ${f(gc.perFrameMs)} ms a frame, ${gc.pauses} pauses, the longest ${f(gc.longestMs)} ms, ${f(gc.perSecondMs)} ms a second`);
       if (app.slowest) console.log(`[cpu-frame]   the slowest frame: ${JSON.stringify(app.slowest).slice(0, 900)}`);
     }
   });
+  beside.end = machineLoad();
+  // Per rate over the loads: the median load and the range, of the frame function's median and p95.
+  const spread = RATES.map((rate) => {
+    const of = (pick: (s: Stats) => number): { median: number; min: number; max: number; loads: number[] } => {
+      const xs = rows.filter((r) => r['rate'] === rate).map((r) => pick(r['frame'] as Stats));
+      const sorted = [...xs].sort((a, b) => a - b);
+      return { median: sorted[Math.floor((sorted.length - 1) / 2)]!, min: sorted[0]!, max: sorted[sorted.length - 1]!, loads: xs };
+    };
+    return { rate, p50: of((s) => s.p50), p95: of((s) => s.p95) };
+  });
+  for (const s of spread) console.log(`[cpu-frame] rate ${s.rate} over ${LOADS} load(s): the frame function's median ${s.p50.median.toFixed(2)} ms (${s.p50.min.toFixed(2)} to ${s.p50.max.toFixed(2)}), p95 ${s.p95.median.toFixed(2)} ms (${s.p95.min.toFixed(2)} to ${s.p95.max.toFixed(2)})`);
+  console.log(`[cpu-frame] beside the measurement, at its start: ${beside.start.replace(/\s+/g, ' ').slice(0, 600)} | at its end: ${beside.end.replace(/\s+/g, ' ').slice(0, 600)}`);
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, 'cpu-frame.json'), JSON.stringify({ at: new Date().toISOString(), viewport: [2560, 1440], framePeriodMs: FRAME_PERIOD_MS, page: '/?pilot=1&governor=off&mute=1', rows }, null, 2));
-  expect(rows.length).toBe(RATES.length);
+  fs.writeFileSync(path.join(OUT, 'cpu-frame.json'), JSON.stringify({ at: new Date().toISOString(), viewport: [2560, 1440], framePeriodMs: FRAME_PERIOD_MS, page: '/?pilot=1&governor=off&mute=1', loads: LOADS, spread, beside, rows }, null, 2));
+  expect(rows.length).toBe(RATES.length * LOADS);
 });

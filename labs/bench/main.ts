@@ -42,6 +42,7 @@ import { createFetchTileSource, createTerrainProvider } from '@/terrain';
 import { createMfdPainter, createNavballRenderer } from '@/ui';
 import {
   CalibrationNotReady,
+  fitToCanvas,
   GRAPHICS_STORE_KEY,
   loadNeeds,
   measureCpu,
@@ -99,6 +100,8 @@ export interface BenchLab {
   progress: CalibrationProgress[];
   /** The record the last finished calibration stored for this adapter (null: nothing is stored). */
   stored(): StoredGraphics | null;
+  /** The stored record fitted to the canvas as it is now (fitToCanvas: solved again from its shots when the canvas grew) and applied; null: nothing is stored. */
+  fit(): Promise<StoredGraphics | null>;
   /** Forget the stored record (a test starts from a machine that was never calibrated). */
   forget(): void;
   /** While a shot waited for its scene: at each change, the seconds since the wait began and who was not idle. */
@@ -414,6 +417,11 @@ async function main(): Promise<void> {
     progress,
     idleLog,
     stored: () => readGraphics(localStorage, storeInput().adapterKey),
+    async fit() {
+      const rec = fitToCanvas(storeInput());
+      if (rec) await app.renderer.setQuality!(rec.profile);
+      return rec;
+    },
     forget: () => localStorage.removeItem(GRAPHICS_STORE_KEY),
     settingIds,
     resident: () => host.resident(),
