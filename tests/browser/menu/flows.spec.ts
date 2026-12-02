@@ -877,13 +877,14 @@ test('review 2, N10: while a link banner offers its action on F, no control of t
   const own = page.locator('[data-focus="set-calibrate"] .sh-key');
   await expect(own).toBeHidden();
   const shown = (): Promise<string[]> => page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('.sh-root .sh-key')).filter((k) => k.offsetParent !== null && k.textContent === 'F').map((k) => k.closest('[data-testid], [data-focus]')?.getAttribute('data-testid') ?? k.closest('[data-focus]')?.getAttribute('data-focus') ?? '?'));
-  expect(await shown()).toEqual(['link-banner']);
+  // The one F in view is the banner's own button.
+  expect(await shown()).toEqual(['banner-practice']);
   // The banner gone: the screen's F is back, on the control and in the bar.
   await page.evaluate(() => (window.__shell!.fixture as unknown as { setAdmission(a: { status: string; position: number | null; etaSeconds: number | null }): void }).setAdmission({ status: 'open', position: null, etaSeconds: null }));
   await expect(banner).toHaveCount(0);
   await expect(own).toBeVisible();
   expect((await shown()).length).toBeGreaterThan(0);
-  expect(await shown()).not.toContain('link-banner');
+  expect(await shown()).not.toContain('banner-practice');
   // Back under the banner, F is the banner's: Practice begins, and nothing of the screen ran.
   await page.evaluate(() => (window.__shell!.fixture as unknown as { setAdmission(a: { status: string; position: number | null; etaSeconds: number | null }): void }).setAdmission({ status: 'queued', position: 214, etaSeconds: 190 }));
   await expect(banner).toContainText('The lobby is full');
