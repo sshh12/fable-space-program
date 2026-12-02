@@ -55,6 +55,7 @@ export function storedDiff(a: StoredUniverse, b: StoredUniverse): string[] {
   maps('removed', a.removed, b.removed);
   maps('worldlines', a.worldlines, b.worldlines);
   maps('islands', a.islands, b.islands);
+  maps('dyn', a.dyn, b.dyn);
   for (const table of new Set([...a.rows.keys(), ...b.rows.keys()])) maps(`rows.${table}`, a.rows.get(table) ?? new Map(), b.rows.get(table) ?? new Map());
   if (!same(a.outages, b.outages)) out.push('outages differ');
   return out.slice(0, 12);

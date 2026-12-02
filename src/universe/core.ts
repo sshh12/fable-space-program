@@ -237,6 +237,14 @@ export class UniverseCore {
   effects: Effect[] = [];
   /** A host of real islands is attached (`UniverseHost`): it writes the islands' journals, in the order of its calls. */
   hostJournals = false;
+  /**
+   * What the attached host has to write with the next batch and has not handed over yet (the steps an island
+   * made since its last journal row, a checkpoint that is due, what it keeps beside its islands and of the
+   * vessels outside them): `write` is called at the head of every `flush` and hands it over (`UniverseCore.write`),
+   * so that a batch is the directory AND its islands at one moment; `unwritten` says whether there is any
+   * (`writeSeq` counts the batch it will be in). Null: no host, or one that persists nothing.
+   */
+  hostWrites: { write(): void; unwritten(): boolean } | null = null;
   private pending: DirectoryWrite[] = [];
   private batchSeq = 0;
   private timers: Timer[] = [];
@@ -587,6 +595,8 @@ export class UniverseCore {
    * (./persist.ts). A batch is everything a restart needs of the decisions it holds, and nothing is in two.
    */
   flush(): number {
+    // (What the host of the islands has to write is of this batch: the islands stand where the directory does.)
+    this.hostWrites?.write();
     // (A run of forecast segments is written by vessel and tick: a screening computes them for the rows it walks, in the order of an index.)
     const events = this.pending;
     for (let i = 0; i < events.length; i++) {
@@ -613,7 +623,7 @@ export class UniverseCore {
   /** Anything is waiting for the next batch: an event, or a record that was touched (it may turn out unchanged). */
   private get unwritten(): boolean {
     const c = this.changed;
-    return this.pending.length > 0 || c.keys.size > 0 || c.tables.size > 0 || c.rows.size > 0 || c.mirrors.size > 0 || this.effects.length > 0;
+    return this.pending.length > 0 || c.keys.size > 0 || c.tables.size > 0 || c.rows.size > 0 || c.mirrors.size > 0 || this.effects.length > 0 || (this.hostWrites?.unwritten() ?? false);
   }
 
   /**

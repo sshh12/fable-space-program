@@ -4,7 +4,7 @@
  * the tests and the load model use them; a server gives its own.
  */
 import type { DirectoryWrite, StoredUniverse, UniverseStorage, UniverseTimeSource } from '@/core/contracts/universe';
-import { applyBatch, copyStored, emptyStored, type Batch } from './stored';
+import { applyBatch, copyBatch, copyStored, emptyStored, type Batch } from './stored';
 
 /** Up-time and wall time as two counters the owner moves. The wall clock moves with up-time unless `down` moves it alone. */
 export class ManualTime implements UniverseTimeSource {
@@ -69,13 +69,20 @@ export class MemoryStorage implements UniverseStorage {
   private readonly taken: Batch[] = [];
   private lagging = false;
 
-  /** `from`: what the store already holds (a store that was read at a restart and goes on taking the batches of the restored directory). */
-  constructor(private readonly limit = Infinity, from: StoredUniverse | null = null) {
+  /**
+   * `from`: what the store already holds (a store that was read at a restart and goes on taking the batches of
+   * the restored directory). `apart`: the store keeps its own copy of every document, journal input and run of
+   * bytes it is handed (`copyBatch`), as a database does, and refuses what no document keeps: what is read
+   * back shares no object with the universe that wrote it. (Off by default: a copy of every write is work a
+   * `LocalSession` that never reads has no use for.)
+   */
+  constructor(private readonly limit = Infinity, from: StoredUniverse | null = null, private readonly apart = false) {
     this.state = limit === Infinity ? (from ? copyStored(from) : emptyStored()) : null;
     if (from) this.durableSeq = from.seq;
   }
 
-  write(batch: Batch): void {
+  write(given: Batch): void {
+    const batch = this.apart ? copyBatch(given) : given;
     for (const w of batch.writes) this.counts.set(w.kind, (this.counts.get(w.kind) ?? 0) + 1);
     this.batches.push(batch);
     if (this.batches.length > this.limit) this.batches.splice(0, this.batches.length - this.limit);

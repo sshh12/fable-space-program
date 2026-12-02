@@ -22,7 +22,7 @@ export interface Batch {
 export function emptyStored(): StoredUniverse {
   const rows = new Map<DirectoryTable, Map<string, StoredValue>>();
   for (const table of DIRECTORY_TABLES) rows.set(table, new Map());
-  return { seq: 0, upMs: 0, wallMs: 0, vessels: new Map(), removed: new Map(), worldlines: new Map(), rows, islands: new Map(), outages: [] };
+  return { seq: 0, upMs: 0, wallMs: 0, vessels: new Map(), removed: new Map(), worldlines: new Map(), rows, islands: new Map(), dyn: new Map(), outages: [] };
 }
 
 /** Apply one batch, whole (the rules of `DirectoryWrite`). Batches are applied in `seq` order; one that is not after `stored.seq` was applied before (facts are idempotent, 15.4) and is passed over. */
@@ -77,6 +77,10 @@ export function applyBatch(stored: StoredUniverse, batch: Batch): void {
         if (n > 0) island.journal.splice(0, n);
         break;
       }
+      case 'dyn':
+        if (w.bytes === null) stored.dyn.delete(w.vesselId);
+        else stored.dyn.set(w.vesselId, w.bytes);
+        break;
       case 'outage':
         stored.outages.push({ fromWallMs: w.fromWallMs, toWallMs: w.toWallMs });
         break;
@@ -102,7 +106,7 @@ export function copyStored(s: StoredUniverse): StoredUniverse {
   for (const [id, island] of s.islands) islands.set(id, { checkpoint: island.checkpoint, journal: [...island.journal] });
   const worldlines: StoredUniverse['worldlines'] = new Map();
   for (const [id, list] of s.worldlines) worldlines.set(id, [...list]);
-  return { seq: s.seq, upMs: s.upMs, wallMs: s.wallMs, vessels: new Map(s.vessels), removed: new Map(s.removed), worldlines, rows, islands, outages: [...s.outages] };
+  return { seq: s.seq, upMs: s.upMs, wallMs: s.wallMs, vessels: new Map(s.vessels), removed: new Map(s.removed), worldlines, rows, islands, dyn: new Map(s.dyn), outages: [...s.outages] };
 }
 
 // ------------------------------------------------------------------------------------------- documents
@@ -145,4 +149,46 @@ export function decodeDoc(doc: StoredValue): unknown {
  */
 export function docText(doc: StoredValue): string {
   return JSON.stringify(doc);
+}
+
+/**
+ * A copy of `value` as the document a store keeps (`StoredValue`), sharing nothing with it: a member that is
+ * `undefined` is left out, and anything a store cannot keep to the bit (a number that is not finite, a typed
+ * array, a map, a set, an instance of a class) THROWS with `where`. The suites' store copies every journal
+ * input and every document through it, so that a host which hands the store something a database could not
+ * read back fails there, and nothing a restore reads is an object the universe that wrote it still holds.
+ */
+export function copyDoc(value: unknown, where: string): StoredValue {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error(`stored: ${where} holds the number ${value}, which no document keeps`);
+    return value;
+  }
+  if (Array.isArray(value)) return value.map((v, i) => copyDoc(v, `${where}[${i}]`));
+  if (typeof value !== 'object') throw new Error(`stored: ${where} holds a ${typeof value}, which no document keeps`);
+  const proto = Object.getPrototypeOf(value) as unknown;
+  if (proto !== Object.prototype && proto !== null) throw new Error(`stored: ${where} holds a ${(value as object).constructor?.name ?? 'value of a class'}, which no document keeps`);
+  const out: { [key: string]: StoredValue } = {};
+  for (const [k, v] of Object.entries(value)) if (v !== undefined) out[k] = copyDoc(v, `${where}.${k}`);
+  return out;
+}
+
+/** A batch as a store that shares nothing with its writer holds it: every document and journal input copied (`copyDoc`), every run of bytes its own. */
+export function copyBatch(batch: Batch): Batch {
+  const writes = batch.writes.map((w): DirectoryWrite => {
+    switch (w.kind) {
+      case 'row':
+        return { ...w, row: w.row === null ? null : copyDoc(w.row, `${w.table}/${w.key}`) };
+      case 'journal':
+        return { kind: 'journal', row: { ...w.row, input: copyDoc(w.row.input, `the ${w.row.kind} row ${w.row.seq} of ${w.row.islandId}`), ...(w.row.bytes ? { bytes: w.row.bytes.slice() } : {}) } };
+      case 'checkpoint':
+        return { kind: 'checkpoint', checkpoint: { ...w.checkpoint, bytes: w.checkpoint.bytes ? w.checkpoint.bytes.slice() : null, host: copyDoc(w.checkpoint.host, `the checkpoint of ${w.checkpoint.islandId}`) } };
+      case 'dyn':
+        return { ...w, bytes: w.bytes ? w.bytes.slice() : null };
+      default:
+        return w;
+    }
+  });
+  return { seq: batch.seq, upMs: batch.upMs, wallMs: batch.wallMs, writes };
 }

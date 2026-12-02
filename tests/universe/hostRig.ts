@@ -2,15 +2,24 @@
  * The rig of the suites that drive REAL ISLANDS: a universe, its host (`UniverseHost`), a terrain authority
  * without tiles, and real vessels of the definition library on orbits about the root body. The tests move
  * up-time and let the host's executor bring every island to its plan, as a shard does.
+ *
+ * ITS STORE KEEPS ITS OWN COPY of everything it is handed (`MemoryStorage`, `apart`), as a database does, and
+ * refuses what no document keeps: every suite on real islands holds the host to the storage contract, and
+ * `restore` reads back nothing the universe that wrote it still holds. `restore` IS A RESTART OF THE PROCESS:
+ * the directory made again from the store (`restoreUniverse`), the host over it (`restoreHost`), on clocks
+ * that stand where the store's last batch was written; the rig is that universe from there on.
  */
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
-import type { JournalRow } from '@/core/contracts/universe';
+import type { TerrainProvider } from '@/core/contracts/terrain';
+import type { JournalRow, StoredUniverse } from '@/core/contracts/universe';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { Island } from '@/sim/island';
 import type { Vessel } from '@/sim/vessel';
-import { UniverseHost, type HostFate, type HostOptions } from '@/universe/host';
+import { restoreHost, UniverseHost, type HostFate, type HostOptions } from '@/universe/host';
+import { ManualTime, MemoryStorage } from '@/universe/memory';
 import type { Effect, VesselRec } from '@/universe/records';
+import { restoreUniverse } from '@/universe/universe';
 import { orbiter } from '../unit/sim-island/helpers';
 import { flatTerrain } from '../unit/sim-world/helpers';
 import { EPOCH, rig, TPS, type Rig } from './fixtures';
@@ -44,15 +53,31 @@ export interface HostRig extends Rig {
   fly(seconds: number, each?: () => void): Promise<void>;
   island(vesselId: string): Island | null;
   journal(islandId: string): JournalRow[];
+  /**
+   * THE PROCESS DIES AND STARTS AGAIN: the directory and its host are made again from `stored` (default: what
+   * the rig's store holds now, after a last batch of what is pending), with a terrain authority that holds
+   * nothing (`terrain`: the one the restarted process is given; default a new one of the rig's kind). The rig
+   * is that universe from here; its lists of events, fates, effects and acknowledgements go on. Nothing is
+   * said of the restart itself (`Universe.restarted`): that is the caller's.
+   */
+  restore(stored?: StoredUniverse, terrain?: TerrainProvider): Promise<void>;
 }
 
 export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, options: Partial<Omit<HostOptions, 'universe'>> = {}): Promise<HostRig> {
-  const base = await rig(rules);
-  const host = new UniverseHost({ universe: base.u, terrain: flatTerrain(base.defs), ...options });
+  const base = await rig(rules, undefined, new MemoryStorage(Infinity, null, true));
+  const terrainOf = (): TerrainProvider => options.terrain ?? flatTerrain(base.defs);
   const leo = base.system.body(base.earth).radius + 400_000;
+  const listen = (host: UniverseHost): void => {
+    host.listener = {
+      events: (_source, events) => void out.events.push(...events),
+      gone: (fate) => void out.fates.push(fate),
+      effect: (e) => void out.seen.push(e),
+      inputApplied: (accountId, islandId, seq, stampTick, appliedTick) => void out.acks.push({ accountId, islandId, seq, stampTick, appliedTick }),
+    };
+  };
   const out: HostRig = {
     ...base,
-    host,
+    host: new UniverseHost({ universe: base.u, ...options, terrain: terrainOf() }),
     leo,
     events: [],
     fates: [],
@@ -62,70 +87,78 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       const vessel = orbiter(base.defs, id, stagesFired, base.mu, leo, offset, dv);
       for (const c of vessel.crafts) c.ownerId = owner;
       // An owned craft has an account behind it (the expiry sweep, which the host runs when it is due, counts from its last session).
-      if (owner !== null) base.u.account(owner);
-      const rec = host.enter(vessel, base.earth, base.u.liveTick());
+      if (owner !== null) out.u.account(owner);
+      const rec = out.host.enter(vessel, base.earth, out.u.liveTick());
       return { rec, vessel };
     },
-    parked(id, owner, ahead, tick = base.u.liveTick(), stagesFired = CAPSULE, along = 0) {
+    parked(id, owner, ahead, tick = out.u.liveTick(), stagesFired = CAPSULE, along = 0) {
       const vessel = orbiter(base.defs, id, stagesFired, base.mu, leo);
       for (const c of vessel.crafts) c.ownerId = owner;
-      if (owner !== null) base.u.account(owner);
+      if (owner !== null) out.u.account(owner);
       // The reference point is at angle 0 at the lobby epoch and goes round at the orbit's mean motion.
       const speed = Math.sqrt(base.mu / leo);
       const angle = (speed / leo) * ((tick - EPOCH) / TPS) + ahead / leo;
       vessel.r = { x: leo * Math.cos(angle), y: leo * Math.sin(angle), z: 0 };
       // (`along`: metres a second more along the orbit: it closes on what is ahead of it, for the minutes a test looks at.)
       vessel.v = { x: -(speed + along) * Math.sin(angle), y: (speed + along) * Math.cos(angle), z: 0 };
-      const rec = host.enter(vessel, base.earth, tick);
+      const rec = out.host.enter(vessel, base.earth, tick);
       return { rec, vessel };
     },
     seat(accountId, vesselId, clockId = null) {
-      base.u.connect(accountId, accountId.toUpperCase());
-      const seat = base.u.attach(accountId, vesselId, clockId);
+      out.u.connect(accountId, accountId.toUpperCase());
+      const seat = out.u.attach(accountId, vesselId, clockId);
       if (!seat.ok) throw new Error(`host rig: ${accountId} could not be seated in ${vesselId}: ${seat.reason}`);
-      host.settle();
-      const islandId = base.u.vessel(vesselId)!.islandId;
-      const hosted = islandId !== null ? host.islands.get(islandId) : null;
+      out.host.settle();
+      const islandId = out.u.vessel(vesselId)!.islandId;
+      const hosted = islandId !== null ? out.host.islands.get(islandId) : null;
       if (!hosted) throw new Error(`host rig: no island was opened for ${vesselId}`);
       return { islandId: hosted.id, island: hosted.island, clockId: seat.clockId };
     },
-    run(seconds, options = {}) {
+    run(seconds, runOptions = {}) {
       // In slices of a tenth of a second (a whole number of milliseconds and of ticks), so that islands of one
       // clock keep step with each other as on a shard.
       const total = Math.round(seconds * 1000);
       for (let done = 0; done < total; ) {
         const slice = Math.min(100, total - done);
-        base.time.advance(slice);
+        out.time.advance(slice);
         done += slice;
-        host.run({ upMs: base.time.upMs() }, options);
+        out.host.run({ upMs: out.time.upMs() }, runOptions);
       }
     },
     async fly(seconds, each) {
       const total = Math.round(seconds * 1000);
       for (let done = 0; done < total; ) {
         const slice = Math.min(100, total - done);
-        base.time.advance(slice);
+        out.time.advance(slice);
         done += slice;
-        await host.runAwaited({ upMs: base.time.upMs() });
+        await out.host.runAwaited({ upMs: out.time.upMs() });
         each?.();
       }
     },
     island(vesselId) {
-      return host.islandOfMember(vesselId)?.island ?? null;
+      return out.host.islandOfMember(vesselId)?.island ?? null;
     },
     journal(islandId) {
-      return host.journalOf(islandId);
+      return out.host.journalOf(islandId);
     },
     wait(seconds: number): void {
-      base.time.advance(Math.round(seconds * 1000));
-      host.settle();
+      out.time.advance(Math.round(seconds * 1000));
+      out.host.settle();
+    },
+    async restore(given, terrain) {
+      if (!given) out.u.flush();
+      const stored = given ?? out.storage.read();
+      if (!stored) throw new Error('host rig: nothing was ever written: there is nothing to restore');
+      const rulesNow = out.u.rules;
+      // (The process that held them is gone: what its islands held of the terrain authority goes with it.)
+      out.host.dispose();
+      out.time = new ManualTime(stored.upMs, stored.wallMs);
+      out.storage = new MemoryStorage(Infinity, stored, true);
+      out.u = restoreUniverse({ defs: base.defs, system: base.system, rules: rulesNow, time: out.time, storage: out.storage, epochTick: EPOCH }, stored);
+      out.host = await restoreHost({ universe: out.u, ...options, terrain: terrain ?? terrainOf() }, stored);
+      listen(out.host);
     },
   };
-  host.listener = {
-    events: (_source, events) => void out.events.push(...events),
-    gone: (fate) => void out.fates.push(fate),
-    effect: (e) => void out.seen.push(e),
-    inputApplied: (accountId, islandId, seq, stampTick, appliedTick) => void out.acks.push({ accountId, islandId, seq, stampTick, appliedTick }),
-  };
+  listen(out.host);
   return out;
 }

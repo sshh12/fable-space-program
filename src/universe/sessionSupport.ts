@@ -85,11 +85,9 @@ interface SeatKept {
   reference: 'surface' | 'orbit';
 }
 
-/** A row of the island's journal, written as the host writes its own. */
-function journal(host: UniverseHost, h: HostedIsland, kind: JournalRow['kind'], input: unknown): void {
-  const row: JournalRow = { islandId: h.id, epoch: host.u.islandRec(h.id)?.epoch ?? 0, kind, tick: h.island.tick, input };
-  if (host.retainJournal) h.journal.push(row);
-  host.u.write({ kind: 'journal', row });
+/** A row of the island's journal, written as the host writes its own (`UniverseHost.journalRow`). */
+function journal(host: UniverseHost, h: HostedIsland, kind: Exclude<JournalRow['kind'], 'add'>, input: unknown): void {
+  host.journalRow(h, kind, input);
 }
 
 const again = (m: Left): { vessel: Vessel; options: AddOptions } => ({ vessel: m.vessel, options: { bornTick: m.bornTick, revision: m.revision, conic: m.orbit ? { orbit: m.orbit, event: m.railsEvent } : undefined } });
@@ -156,8 +154,9 @@ function remake(host: UniverseHost, h: HostedIsland, tick: number, bodyId: strin
   u.fence(h.id);
   const island = createIsland(host.islandDeps, { id: h.id, tick, bodyId, rate: h.island.rate });
   island.recordOps = h.island.recordOps;
-  const made: HostedIsland = { id: h.id, island, clockId: h.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: h.opSeq, behind: h.behind, upkeepTick: -1 };
-  host.islands.set(h.id, made);
+  const made: HostedIsland = { id: h.id, island, clockId: h.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: h.opSeq, behind: h.behind, upkeepTick: -1, seq: h.seq, order: h.order, checkpointTick: tick, journalBytes: 0, tail: null };
+  // (The island made anew is its own checkpoint, empty: its journal goes on from the next row under the same id.)
+  host.adopt(made);
   rec.tick = tick;
   rec.bodyId = bodyId;
   rec.lastReportTick = tick;
@@ -165,7 +164,7 @@ function remake(host: UniverseHost, h: HostedIsland, tick: number, bodyId: strin
   rec.lastReportUpMs = u.up;
   rec.prevReportUpMs = u.up;
   for (const m of members) {
-    journal(host, made, 'add', { vessel: cloneVessel(m.vessel), options: { ...m.options } });
+    host.journalAdd(made, m.vessel, m.options);
     island.add(m.vessel, m.options);
     // Every row of the island is stated again at its next report (an Armed member's too: its conic has a new epoch).
     made.replan.add(m.vessel.id);

@@ -117,7 +117,7 @@ describe('two islands at different ticks reach one passive station in the same w
           // The winner had the reservation before the loser came within the join distance: reserved by another
           // clock, the station is not solid to the loser (U2) and its island never held a copy of it at all.
           expect(rg.storage.writes('reservation').map((w) => w.result)).toEqual(['granted']);
-          expect(rows.some((r) => r.kind === 'add' && (r.input as { vessel: { id: string } }).vessel.id === 'hub')).toBe(false);
+          expect(rows.some((r) => r.kind === 'add' && (r.input as { vesselId: string }).vesselId === 'hub')).toBe(false);
           const view = viewOf(rg.u, hub, loserClock, loser, rg.u.tickOf(loserClock));
           expect(view).toMatchObject({ presence: 'projectedEcho', label: 'inUse' });
           offered = view.offers.map((o) => o.kind);

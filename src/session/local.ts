@@ -206,7 +206,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.time = new ManualTime(0, 0);
     this.storage = new MemoryStorage(8);
     this.directory = new Universe({ defs, system: this.system, rules: this.rules, time: this.time, storage: this.storage, epochTick: this.startTick, craftIds: this.ids });
-    this.universeHost = new UniverseHost({ universe: this.directory, terrain: opts.terrain, padDuties: false, ownerOf: () => PILOT_ACCOUNT });
+    // (`checkpoints: null`: a practice universe is never restored: its store keeps the newest batches and no state.)
+    this.universeHost = new UniverseHost({ universe: this.directory, terrain: opts.terrain, padDuties: false, ownerOf: () => PILOT_ACCOUNT, checkpoints: null });
     this.universeHost.retainJournal = false;
     this.frames = this.universeHost.frames;
     this.policy = this.universeHost.policy;

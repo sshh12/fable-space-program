@@ -205,11 +205,43 @@ export type StoredValue = null | boolean | number | string | StoredValue[] | { [
  *   meta      keys `ids` (the counters behind every id the directory issues and the timers' order), `rules`
  *             (the rules in force), `live` (the hold of the resume window), `sweep` (the last expiry sweep),
  *             `effects` (decisions not yet handed to the host when the batch was written)
+ *
+ * THE HOST'S TABLES (`HOST_TABLES`): what the host of the islands (src/universe/host.ts) keeps that neither a
+ * directory record nor an island's bytes and journal hold. They are made and read by the host alone
+ * (`restoreHost`), written in the batch of the decision that changed them, and the directory never reads them.
+ *
+ *   hosted    key islandId     an island as its host runs it: the clock, the count of its operations, the tick
+ *                               its control-tick work last looked at, whose trajectory changed since the last
+ *                               report, which members are copies, whether it is behind or held for terrain
+ *   far       key vesselId     a vessel its host holds by value outside every island (`dyn` is the vessel): the
+ *                               clock that paces it, its body, tier, conic and event, the tick its state is of
+ *   host      keys `ids` (the host's own counters), `seq/<accountId>` (the number of an account's last input),
+ *             `order/<vesselId>` (the order the vessel came into being in), `tick/<vesselId>` (the tick a
+ *             Reduced piece has been stepped to since its `dyn` was written), `carried/<vesselId>` (the seats
+ *             of the pilots aboard a vessel the directory holds), `near/<islandId>` (an island's neighbour list)
  */
-export type DirectoryTable = 'mirror' | 'chain' | 'clock' | 'member' | 'accepted' | 'island' | 'look' | 'account' | 'session' | 'input' | 'pad' | 'interval' | 'queue' | 'prompt' | 'meeting' | 'deferred' | 'denied' | 'busy' | 'timer' | 'meta';
+export type DirectoryTable = 'mirror' | 'chain' | 'clock' | 'member' | 'accepted' | 'island' | 'look' | 'account' | 'session' | 'input' | 'pad' | 'interval' | 'queue' | 'prompt' | 'meeting' | 'deferred' | 'denied' | 'busy' | 'timer' | 'meta' | 'hosted' | 'far' | 'host';
 
-/** Every table of `DirectoryTable`, in the order a restart reads them. */
-export const DIRECTORY_TABLES: readonly DirectoryTable[] = ['meta', 'account', 'clock', 'member', 'accepted', 'island', 'look', 'mirror', 'chain', 'session', 'input', 'pad', 'interval', 'queue', 'prompt', 'meeting', 'deferred', 'denied', 'busy', 'timer'];
+/** The tables the host of the islands writes and reads (the directory does neither). */
+export const HOST_TABLES: readonly DirectoryTable[] = ['hosted', 'far', 'host'];
+
+/** Every table of `DirectoryTable`, in the order a restart reads them: the directory's, then the host's. */
+export const DIRECTORY_TABLES: readonly DirectoryTable[] = ['meta', 'account', 'clock', 'member', 'accepted', 'island', 'look', 'mirror', 'chain', 'session', 'input', 'pad', 'interval', 'queue', 'prompt', 'meeting', 'deferred', 'denied', 'busy', 'timer', ...HOST_TABLES];
+
+/**
+ * WHEN AN ISLAND IS CHECKPOINTED (15.1, 15.3): at the batch in which it has advanced `ticks` since its last
+ * checkpoint, or has written `journalBytes` of journal since then, whichever comes first (and when it is
+ * opened, which costs the bytes of an empty island). The cadence trades the bytes written against the tail a
+ * restart replays: a checkpoint is the whole island, a tail is its inputs and one row per run of steps. It is
+ * the executor's to choose (`HostOptions.checkpoints`); the default is the architecture's 60 s and a tail of
+ * journal no larger than a few checkpoints of a small island (docs/handoff/universe-directory.md, "F3").
+ */
+export interface CheckpointCadence {
+  ticks: number;
+  journalBytes: number;
+}
+
+export const DEFAULT_CHECKPOINT_CADENCE: Readonly<CheckpointCadence> = { ticks: 60 * TICKS_PER_SECOND, journalBytes: 256 * 1024 };
 
 /**
  * A checkpoint of an island (15.1, 15.3): its bytes in the island codec at `tick`, and what its host keeps
@@ -243,9 +275,11 @@ export interface IslandCheckpoint {
  *   rows        the newest document of every `(table, key)` that was not deleted;
  *   islands     per island that is not closed: its newest checkpoint and the journal rows from
  *               `checkpoint.journalSeq` on, in `seq` order;
+ *   dyn         the newest `dyn` of every vessel that has one: the vessel by value, in the vessel codec, as
+ *               its host holds it outside every island (15.2 `vessel.dyn`);
  *   outages     every `outage` write, in order.
  *
- * The order of the entries of a map is the store's own: `restoreUniverse` reads none of it.
+ * The order of the entries of a map is the store's own: `restoreUniverse` and `restoreHost` read none of it.
  */
 export interface StoredUniverse {
   seq: number;
@@ -256,6 +290,7 @@ export interface StoredUniverse {
   worldlines: Map<string, WorldlineRow[]>;
   rows: Map<DirectoryTable, Map<string, StoredValue>>;
   islands: Map<string, { checkpoint: IslandCheckpoint | null; journal: JournalRow[] }>;
+  dyn: Map<string, Uint8Array>;
   outages: { fromWallMs: number; toWallMs: number }[];
 }
 
@@ -280,8 +315,9 @@ export interface WorldlineRow {
  *   input     a stamped input (`input`: an `IslandInput` of src/sim/island), given to `applyInput`
  *   step      single steps up to `tick` (a run of `step()` calls: one row per run)
  *   advance   ONE rails advance with the tick it LANDED on (invariant 9: where advances land is state)
- *   add       the host put a vessel in at `tick` (`input`: `{ vessel, options }`, the vessel by value in BCI
- *             of the island's body at that tick and the `AddOptions` of the call)
+ *   add       the host put a vessel in at `tick` (`bytes`: the vessel by value in the vessel codec, in BCI of
+ *             the island's body at that tick; `input`: `{ vesselId, options, conic }`, the `AddOptions` of the
+ *             call with its conic as the five numbers that make it)
  *   remove    the host took a member out at `tick` (`input`: `{ vesselId, reason }`)
  *   settle    `settle(vesselId)` (`input`: `{ vesselId }`)
  *   margins   `refreshMargins()` after a change of membership between two control ticks
@@ -290,6 +326,10 @@ export interface WorldlineRow {
  *             operation as it was applied, to the bit: U5's relocation at the timeout, lead decision D-U5)
  *   refused   NOT A CALL ON THE ISLAND: a holder's call to the directory that carried an old epoch and was
  *             refused (6.1; `input`: `{ call, epoch, holds }`). A replay passes it over.
+ *
+ * WHAT A STORE IS GIVEN: `input` is a `StoredValue` in every row a host writes (plain objects, arrays, finite
+ * numbers with the sign of a zero, strings, booleans, null; a member that is `undefined` is absent), and
+ * `bytes` is the one binary member. A store keeps both as they are and reads them back to the bit.
  */
 export interface JournalRow {
   islandId: string;
@@ -297,6 +337,8 @@ export interface JournalRow {
   kind: 'input' | 'advance' | 'step' | 'add' | 'remove' | 'settle' | 'margins' | 'clearing' | 'pose' | 'refused';
   tick: number;
   input: unknown;
+  /** The vessel of an `add`, by value, in the vessel codec (src/sim/vessel). Absent on every other row. */
+  bytes?: Uint8Array;
   /**
    * The row's place in the journal of its island, from 0, without gaps: `(islandId, seq)` names a row once and
    * for ever (an island id is never issued twice, across restarts: `meta/ids`). Rows of an island reach the
@@ -319,11 +361,15 @@ export interface JournalRow {
  *   journal            appended to the island's journal (a row with a `seq`)
  *   checkpoint         replaces the island's checkpoint and drops its journal rows before `journalSeq`;
  *                      `bytes: null` drops the island's checkpoint and journal
+ *   dyn                replaces the stored vessel of `vesselId` (the vessel codec's bytes); `bytes: null`
+ *                      deletes it. (A `removed` write does NOT delete it: the host that wrote it does, in the
+ *                      batch in which it lets the vessel go.)
  *   outage             appended
  */
 export type DirectoryWrite =
   | { kind: 'row'; table: DirectoryTable; key: string; row: StoredValue | null }
   | { kind: 'checkpoint'; checkpoint: IslandCheckpoint }
+  | { kind: 'dyn'; vesselId: string; bytes: Uint8Array | null }
   | { kind: 'vessel'; row: VesselRow }
   | { kind: 'removed'; vesselId: string; reason: RemovalReason; wallMs: number }
   | { kind: 'worldline'; row: WorldlineRow }

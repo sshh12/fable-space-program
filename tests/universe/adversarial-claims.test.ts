@@ -128,7 +128,7 @@ async function strangerClaims(): Promise<Claims> {
     const view = viewOf(rg.u, parked.p2.rec, clockOf(rg, who), who, seat.island.tick);
     expect(view).toMatchObject({ presence: 'projectedEcho', label: 'inUse' });
     expect(view.offers.map((o) => o.kind)).toEqual(offers);
-    expect(rg.journal(seat.islandId).some((r) => r.kind === 'add' && (r.input as { vessel: { id: string } }).vessel.id === 'p2')).toBe(false);
+    expect(rg.journal(seat.islandId).some((r) => r.kind === 'add' && (r.input as { vesselId: string }).vesselId === 'p2')).toBe(false);
   }
   expect(viewOf(rg.u, parked.p2.rec, clockOf(rg, 'ned'), 'ned', ned.island.tick).offers[0]).toMatchObject({ kind: 'jump', toClockId: clockOf(rg, 'mal').id });
   rg.u.leave('ned');

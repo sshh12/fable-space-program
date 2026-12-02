@@ -265,7 +265,7 @@ describe('UniverseHost: a jump (U8) on real islands', () => {
     const landing = rows.findIndex((r) => r.kind === 'advance');
     expect(rows[landing]!.tick).toBe(to);
     expect(rows.slice(0, landing).filter((r) => r.kind === 'step' || r.kind === 'advance')).toEqual([]);
-    const adds = rows.filter((r) => r.kind === 'add').map((r) => [(r.input as { vessel: { id: string } }).vessel.id, r.tick]);
+    const adds = rows.filter((r) => r.kind === 'add').map((r) => [(r.input as { vesselId: string }).vesselId, r.tick]);
     expect(adds).toEqual([['mal-1', left], ['p1', to], ['p2', to]]);
     expect(rows.length).toBeLessThan(60);
     expect(hosted.island.counters.steps).toBeLessThanOrEqual(0.1 * TPS);
