@@ -8,7 +8,7 @@ import type { ManeuverNode } from '../../../src/core/contracts/sim';
 import { DEG } from '../../../src/core/math/scalar';
 import { v3, type Vec3 } from '../../../src/core/math/vec3';
 import { chainClosestApproaches, chainOf, ownChain, targetApproachMarkers, type ChainApproach } from '../../../src/sim/orbit/chainApproach';
-import { propagate } from '../../../src/sim/orbit/kepler';
+import { makeOrbit, propagate, type Orbit } from '../../../src/sim/orbit/kepler';
 import { predictPatchesWithOrbits, type PatchWithOrbit } from '../../../src/sim/orbit/patches';
 import type { BodySystem } from '../../../src/sim/bodies/bodySystem';
 import { loadShipped, utOf } from './fixtures';
@@ -107,6 +107,71 @@ describe('closest approaches between two chains', () => {
       expect(c.relSpeed).toBeGreaterThan(0);
       expect(c.onForecast).toBe(false);
     }
+  });
+
+  // Review 1, finding 9, first edge (probe C6: two low-orbit pairs whose third approach lay 20 and 37 s before the
+  // span's end): the last sample interval was never looked at.
+  it.each([20, 37])('an approach %i s before the end of the span, inside its last sample interval, is found', (before) => {
+    const ut = utOf(2030, 1, 1);
+    const R = sys.body(earth).radius;
+    const a = circular(earth, R + 400e3, 51.6 * DEG, 10 * DEG, 0);
+    const b = circular(earth, R + 410e3, 51.6 * DEG, 12 * DEG, 0.5 * DEG);
+    const long = bruteForce(chain(a, ut, 4 * 5560), chain(b, ut, 4 * 5560), ut, ut + 4 * 5560 - 1, 1);
+    expect(long.length).toBeGreaterThanOrEqual(3);
+    // the span ends `before` seconds after the third approach
+    const span = long[2]!.t - ut + before;
+    const own = chain(a, ut, span);
+    const tgt = chain(b, ut, span);
+    // the sample step is a 64th of the period, 87 s: the approach lies in the last interval
+    expect(before).toBeLessThan(5560 / 64);
+    const found = chainClosestApproaches(sys, own, tgt, { count: 3 });
+    expect(found).toHaveLength(3);
+    for (let i = 0; i < 3; i++) {
+      expect(Math.abs(found[i]!.ut - long[i]!.t)).toBeLessThan(0.1);
+      expect(Math.abs(found[i]!.distance - long[i]!.d)).toBeLessThan(1);
+    }
+  });
+
+  // Second edge (probe C6: three pairs of hyperbolas with two minima inside one sample of 8,100 s): two open conics
+  // had 64 samples to the piece whatever their dynamics. Two flybys of the Earth, periapses 300 s apart: they
+  // approach twice within 25 minutes, before and after their periapses, on a span of six days.
+  it('two hyperbolas that approach twice within 25 minutes of their periapses, on a span of six days: both found', () => {
+    const tp = utOf(2030, 3, 1);
+    const mu = sys.body(earth).mu;
+    const hyperbola = (rp: number, e: number, argPe: number, inc: number, tPe: number): Orbit => {
+      const P = { x: Math.cos(argPe), y: Math.sin(argPe) * Math.cos(inc), z: Math.sin(argPe) * Math.sin(inc) };
+      const Q = { x: -Math.sin(argPe), y: Math.cos(argPe) * Math.cos(inc), z: Math.cos(argPe) * Math.sin(inc) };
+      return makeOrbit(earth, mu, v3.scale(P, rp), v3.scale(Q, Math.sqrt((mu * (1 + e)) / rp)), tPe);
+    };
+    const oa = hyperbola(7.0e6, 1.6, 0, 0, tp);
+    const ob = hyperbola(7.2e6, 1.6, 10 * DEG, 5 * DEG, tp + 300);
+    const t0 = tp - 3 * 86400;
+    const span = 6 * 86400;
+    const open = (o: Orbit): PatchWithOrbit[] => {
+      const s = propagate(o, t0);
+      return predictPatchesWithOrbits(sys, { bodyId: earth, r: s.r, v: s.v }, t0, [], { horizon: span }).current;
+    };
+    const own = open(oa);
+    const tgt = open(ob);
+    // one piece, both conics open: the old sampling gave it 64 samples, 8,100 s apart
+    expect(own).toHaveLength(1);
+    expect(tgt).toHaveLength(1);
+    expect(own[0]!.orbit.period).toBeNull();
+    expect(tgt[0]!.orbit.period).toBeNull();
+    expect(span / 64).toBe(8100);
+    const brute = bruteForce(own, tgt, t0, t0 + span - 1, 1);
+    const near = brute.filter((m) => Math.abs(m.t - tp) < 3600);
+    expect(near).toHaveLength(2);
+    expect(near[1]!.t - near[0]!.t).toBeLessThan(1500);
+    const found = chainClosestApproaches(sys, own, tgt, { count: 8 });
+    for (const m of near) {
+      const f = found.find((c) => Math.abs(c.ut - m.t) < 0.1);
+      expect(f, `the approach at periapsis ${(m.t - tp).toFixed(0)} s`).toBeDefined();
+      expect(Math.abs(f!.distance - m.d)).toBeLessThan(1);
+    }
+    // and nothing is found that brute force does not have
+    for (const c of found) expect(brute.some((m) => Math.abs(m.t - c.ut) < 0.1 && Math.abs(m.d - c.distance) < 1), `an approach at periapsis ${(c.ut - tp).toFixed(0)} s`).toBe(true);
+    expect(found.length).toBe(brute.length);
   });
 
   it('a head-on pass in crossing planes (14 km/s): found to 0.1 s and 1 m', () => {

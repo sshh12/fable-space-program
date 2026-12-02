@@ -161,7 +161,20 @@ export function chainClosestApproaches(
   for (const it of b.items) for (const t of [it.patch.tStart, it.patch.tEnd]) if (t > t0 && t < t1) cuts.add(t);
   const bounds = [...cuts].sort((x, y) => x - y);
 
-  // Samples: per piece, a step of the shorter period / perPeriod.
+  // Samples. A piece on which either conic is closed: a step of the shorter period / perPeriod. A piece on which
+  // BOTH are open has no period, and used to get perPeriod samples whatever its length and its dynamics (review 1,
+  // finding 9: two approaches of a pair of hyperbolas inside one sample of 8,100 s). It is sampled by its dynamics:
+  // from each sample the next lies a perPeriod-th of the local period of the faster conic further on, the local
+  // period being 2 pi times the smaller of sqrt(r^3 / mu) (the circular period at the radius it has now) and
+  // r / v (the turn of its radius vector at the speed it has now, which is what shortens the step of a fast
+  // conic far out so that it cannot step over its periapsis): about ten samples for every halving of the radius
+  // on the way in, perPeriod per revolution-equivalent at the periapsis, and long steps far from the body.
+  const localPeriod = (o: Orbit, t: number): number => {
+    const st = propagate(o, t);
+    const r = v3.len(st.r);
+    const v = v3.len(st.v);
+    return 2 * Math.PI * Math.min(Math.sqrt((r * r * r) / o.mu), v > 0 ? r / v : Infinity);
+  };
   const ts: number[] = [];
   for (let k = 0; k + 1 < bounds.length; k++) {
     const s0 = bounds[k]!;
@@ -169,10 +182,22 @@ export function chainClosestApproaches(
     const mid = (s0 + s1) / 2;
     const pa = a.items[a.indexAt(mid)]!;
     const pb = b.items[b.indexAt(mid)]!;
-    const shortest = Math.min(pa.orbit.period ?? Infinity, pb.orbit.period ?? Infinity);
     const span = s1 - s0;
-    const n = Math.max(2, Number.isFinite(shortest) ? Math.ceil((perPeriod * span) / shortest) : perPeriod);
-    for (let i = 0; i < n; i++) ts.push(s0 + (span * i) / n);
+    if (pa.orbit.period === null && pb.orbit.period === null) {
+      // never coarser than it was (perPeriod samples to the piece), never finer than the sample budget spread
+      // over the piece (a conic that falls to the centre)
+      const coarsest = span / perPeriod;
+      const finest = span / maxSamples;
+      for (let t = s0; t < s1 && ts.length <= maxSamples; ) {
+        ts.push(t);
+        const h = Math.min(localPeriod(pa.orbit, t), localPeriod(pb.orbit, t)) / perPeriod;
+        t += h > coarsest ? coarsest : h > finest ? h : finest;
+      }
+    } else {
+      const shortest = Math.min(pa.orbit.period ?? Infinity, pb.orbit.period ?? Infinity);
+      const n = Math.max(2, Math.ceil((perPeriod * span) / shortest));
+      for (let i = 0; i < n; i++) ts.push(s0 + (span * i) / n);
+    }
     if (ts.length > maxSamples) break;
   }
   ts.push(t1);
@@ -199,10 +224,17 @@ export function chainClosestApproaches(
     const p = pairs[i]!;
     const prev = pairs[i - 1];
     const next = pairs[i + 1];
-    // the span's first and last instants: a minimum there is where the chains begin or end, not an approach
-    if (!prev || !next) continue;
-    const sampleMin = p.d < prev.d && p.d <= next.d;
+    // the span's first and last instants: a minimum AT one of them is where the chains begin or end, not an approach
+    if (!prev) continue;
+    // closing at the sample before, opening here: a minimum strictly between the two
     const turning = rangeRate(prev) < 0 && rangeRate(p) >= 0;
+    if (!next) {
+      // the last sample interval has no sample after it, and needs none: the turning of the range rate inside it
+      // is an approach (review 1, finding 9: two pairs whose third approach lay 20 and 37 s before the span's end)
+      if (turning) push(prev.t, p.t);
+      continue;
+    }
+    const sampleMin = p.d < prev.d && p.d <= next.d;
     if (sampleMin) push(prev.t, next.t);
     else if (turning) push(prev.t, p.t);
   }
