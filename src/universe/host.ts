@@ -58,6 +58,7 @@ import {
   FarSet,
   orbitOf,
   railsStateAt,
+  reachTime,
   setFromCom,
   TerrainPolicy,
   type AddOptions,
@@ -180,6 +181,28 @@ interface ShellGrid {
   ahead: string[];
 }
 
+/**
+ * THE ISLANDS OF ONE CLOCK ABOUT ONE BODY BY CELL (ARCHITECTURE 7.3: "a coarse spatial hash of attended vessels
+ * per clock"): every member where it stood when the grid was made. It is made again when an island of it
+ * stands at a later tick than any did then, or the set of islands changed: once a control tick, whatever the
+ * number of islands. A cell is as wide as two islands can close on each other, at twice the fastest member's
+ * speed, in the time the merge rule looks ahead and in the neighbour refresh: an island whose members are all
+ * outside the 27 cells about a member cannot be inside the join distance of it within that time.
+ */
+interface IslandGrid {
+  version: number;
+  /** The latest tick an island of it stood at when it was made, and how far apart in time the islands stood, s (with a control tick for those that step on before they ask). */
+  maxTick: number;
+  spread: number;
+  /** Islands in it. */
+  count: number;
+  /** Edge of a cell, m; the fastest member's speed, m/s; the largest bounding radius, m. */
+  size: number;
+  vmax: number;
+  rmax: number;
+  cells: Map<number, string[]>;
+}
+
 /** Grids kept at once (a cache, not a rule: the islands of a handful of clocks about a handful of bodies refresh in one interval). */
 const SHELL_GRIDS_KEPT = 16;
 /** The cell index of a coordinate, clamped so that three of them make one exact number (far cells fold together: more candidates, never fewer). */
@@ -256,6 +279,9 @@ export class UniverseHost {
   private readonly neighbours = new Map<string, { tick: number; bodyId: string; ids: string[] }>();
   /** The grids of the neighbour scan (`shellGrid`), by body and grid tick. */
   private readonly shellGrids = new Map<string, ShellGrid>();
+  /** The grids of the islands, by clock and body, and the count of changes to the set of islands (a grid of another count is made again). */
+  private readonly islandGrids = new Map<string, IslandGrid>();
+  private islandsVersion = 0;
   /** Vessels entered for a seat that the island of that seat has not taken in yet. */
   private readonly arriving = new Map<string, { vessel: Vessel; bodyId: string; tick: number; member?: AddOptions; seats?: CarriedSeat[] }>();
   /** The bodies that have a pad (the shared range of 9.4 is about them alone). */
@@ -672,6 +698,7 @@ export class UniverseHost {
         island.recordOps = this.recordOps;
         const h: HostedIsland = { id: e.islandId, island, clockId: e.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: 0, behind: false, upkeepTick: -1, terrainWait: false, terrainHold: false, terrainText: null };
         this.islands.set(h.id, h);
+        this.islandsVersion++;
         for (const id of e.vesselIds) this.moveIn(h, id, e.tick);
         island.refreshMargins();
         this.row(h, 'margins', island.tick, null);
@@ -687,6 +714,7 @@ export class UniverseHost {
         // Let go: the island gives back the body and the discs it held (island-core 5.6, rule 5).
         h.island.dispose();
         this.islands.delete(h.id);
+        this.islandsVersion++;
         this.neighbours.delete(h.id);
         this.tell('islandClosed', h.id);
         return;
@@ -1085,7 +1113,7 @@ export class UniverseHost {
     const far = this.far(h.clockId);
     if (far.terrainHeld()) return null;
     // (Never past the moment a member of another island of the clock could be inside the join distance: 6.1, 7.3.)
-    const landing = Math.min(tick, far.nextRunTick(), h.island.tick + this.approachHorizon(h));
+    const landing = Math.min(tick, far.nextRunTick(), h.island.tick + this.approachHorizon(h, tick - h.island.tick));
     if (!(landing > h.island.tick)) return null;
     const from = h.island.tick;
     // (The steps before this advance are written first: the journal is the order of the calls.)
@@ -1116,7 +1144,7 @@ export class UniverseHost {
     const cadence = rails || island.tick % CONTROL_TICK_STEPS === 0 || island.mergeTick === island.tick;
     if (cadence) {
       this.upkeep(h);
-      this.mergePass();
+      if (this.islands.has(h.id)) this.mergePass(h);
     }
     this.settle();
     // The write-ahead batch goes to the store once per control tick (15.3); nothing waits for it.
@@ -1243,7 +1271,7 @@ export class UniverseHost {
       const s = this.passiveStateAt(rec, island.bodyId, Math.max(tick, rec.headTick));
       if (s) look(s.r, s.v, rec.radius);
     }
-    return Math.min(horizon, this.approachHorizon(h));
+    return Math.min(horizon, this.approachHorizon(h, horizon));
   }
 
   /**
@@ -1253,20 +1281,97 @@ export class UniverseHost {
    * two islands, whoever asks for the advance. An island that stands at an earlier or a later tick is judged
    * where it stands, with the difference taken off the time.
    */
-  private approachHorizon(h: HostedIsland): number {
+  private approachHorizon(h: HostedIsland, wanted: number): number {
     let horizon = Infinity;
     if (this.islands.size < 2 || ruleOff('merge.predicted')) return horizon;
     const island = h.island;
-    for (const other of this.islands.values()) {
-      if (other === h || other.clockId !== h.clockId || other.island.bodyId !== island.bodyId) continue;
+    const look = (other: HostedIsland): void => {
       const apart = Math.abs(other.island.tick - island.tick);
       for (const m of other.island.members) {
         const s = other.island.stateOf(m.vessel.id)!;
         const tau = island.reach({ r: s.r, v: s.v, radius: structureOf(m.vessel).boundingRadius }).tau;
         if (Number.isFinite(tau)) horizon = Math.min(horizon, Math.max(CONTROL_TICK_STEPS, Math.floor(tau * TPS) - apart));
       }
-    }
+    };
+    const grid = this.islandGrid(h);
+    if (grid.count < 2) return horizon;
+    for (const id of this.islandsNear(h, grid)) look(this.islands.get(id)!);
+    // An island with no member in the cells about this one is further than a cell's edge from every member: it
+    // cannot be inside the join distance sooner than this, at the worst closing speed and acceleration. While
+    // the caller wants no more than that (or a near island allows no more), the others need not be asked.
+    const c = this.u.rules.claim;
+    const closing = 2 * (grid.vmax + c.reachAcceleration * grid.spread);
+    const gap = grid.size - 2 * grid.rmax - grid.vmax * grid.spread - (c.joinDistanceBase + c.joinClosingTime * closing);
+    const beyond = Math.max(CONTROL_TICK_STEPS, Math.floor(reachTime(gap, closing, c.reachAcceleration) * TPS) - Math.ceil(grid.spread * TPS));
+    if (Math.min(horizon, wanted) <= beyond) return horizon;
+    // The caller wants to coast further than the grid vouches for: every island is asked, as before there was a grid.
+    for (const other of this.islands.values()) if (other !== h && other.clockId === h.clockId && other.island.bodyId === island.bodyId) look(other);
     return horizon;
+  }
+
+  /** The grid of the islands of `h`'s clock about its body, made again when it is out of date (`IslandGrid`). */
+  private islandGrid(h: HostedIsland): IslandGrid {
+    const key = `${h.clockId}|${h.island.bodyId}`;
+    const known = this.islandGrids.get(key);
+    if (known && known.version === this.islandsVersion && h.island.tick <= known.maxTick) return known;
+    const c = this.u.rules.claim;
+    let maxTick = -Infinity;
+    let minTick = Infinity;
+    let vmax = 0;
+    let rmax = 0;
+    let count = 0;
+    const members: { id: string; r: Vec3 }[] = [];
+    for (const o of this.islands.values()) {
+      if (o.clockId !== h.clockId || o.island.bodyId !== h.island.bodyId) continue;
+      count++;
+      maxTick = Math.max(maxTick, o.island.tick);
+      minTick = Math.min(minTick, o.island.tick);
+      for (const m of o.island.members) {
+        const s = o.island.stateOf(m.vessel.id)!;
+        vmax = Math.max(vmax, v3.len(s.v));
+        rmax = Math.max(rmax, structureOf(m.vessel).boundingRadius);
+        members.push({ id: o.id, r: s.r });
+      }
+    }
+    // (An island steps up to a control tick past the grid's latest tick before it asks again.)
+    const spread = (maxTick - minTick + CONTROL_TICK_STEPS) / TPS;
+    const closing = 2 * (vmax + c.reachAcceleration * spread);
+    const join = c.joinDistanceBase + c.joinClosingTime * closing;
+    // What the merge rule looks at (`approachTick`: inside the join distance within the closing time, from where
+    // the two stand, the lagging one brought forward), and what a rails advance may not pass within a neighbour refresh.
+    const merge = join + 2 * rmax + closing * (c.joinClosingTime + CONTROL_TICK_STEPS / TPS + 3 * spread);
+    const size = Math.max(merge, join + 2 * rmax + closing * (c.neighbourRefresh + spread) + (c.reachAcceleration * c.neighbourRefresh * c.neighbourRefresh) / 2);
+    const cells = new Map<number, string[]>();
+    for (const m of members) {
+      const cell = cellKey(cellOf(m.r.x, size), cellOf(m.r.y, size), cellOf(m.r.z, size));
+      const ids = cells.get(cell);
+      if (!ids) cells.set(cell, [m.id]);
+      else if (ids[ids.length - 1] !== m.id) ids.push(m.id);
+    }
+    const grid: IslandGrid = { version: this.islandsVersion, maxTick, spread, count, size, vmax, rmax, cells };
+    if (!known && this.islandGrids.size >= SHELL_GRIDS_KEPT) this.islandGrids.delete(this.islandGrids.keys().next().value as string);
+    this.islandGrids.set(key, grid);
+    return grid;
+  }
+
+  /** The islands of the grid with a member in the cells about a member of `h` (never `h`), by id. */
+  private islandsNear(h: HostedIsland, grid: IslandGrid): string[] {
+    const out = new Set<string>();
+    for (const m of h.island.members) {
+      const s = h.island.stateOf(m.vessel.id)!;
+      const cx = cellOf(s.r.x, grid.size);
+      const cy = cellOf(s.r.y, grid.size);
+      const cz = cellOf(s.r.z, grid.size);
+      for (let ix = cx - 1; ix <= cx + 1; ix++) {
+        for (let iy = cy - 1; iy <= cy + 1; iy++) {
+          for (let iz = cz - 1; iz <= cz + 1; iz++) {
+            const ids = grid.cells.get(cellKey(ix, iy, iz));
+            if (ids) for (const id of ids) if (id !== h.id && this.islands.has(id)) out.add(id);
+          }
+        }
+      }
+    }
+    return [...out].sort();
   }
 
   /** Control-tick cadence: the report, the reservations, formation, the Reduced pieces of the clock, the range. */
@@ -1531,14 +1636,23 @@ export class UniverseHost {
    * whether the islands keep step, one lags, or one coasts on rails while the other integrates (an island
    * never coasts further than another island's member could take to reach it: `formationHorizon`).
    */
-  mergePass(): void {
+  mergePass(about?: HostedIsland): void {
     if (this.islands.size < 2) return;
-    const list = [...this.islands.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
-    for (let i = 0; i < list.length; i++) {
-      for (let j = i + 1; j < list.length; j++) {
-        const a = list[i]!;
-        const b = list[j]!;
-        if (!this.islands.has(a.id) || !this.islands.has(b.id)) continue;
+    // The pairs of the island that has just advanced (a pair changes only when one of its two does), or of every
+    // island in turn. The partners come from the grid of the clock's islands about the body (`IslandGrid`): an
+    // island with no member in the cells about this one cannot come inside the join distance within the lead.
+    const list = about ? [about] : [...this.islands.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (const h of list) {
+      if (!this.islands.has(h.id)) continue;
+      const partners = new Set(this.islandsNear(h, this.islandGrid(h)));
+      // (The island a merge is pending with, wherever the grid has it.)
+      const with_ = this.u.islands.get(h.id)?.mergeWith ?? null;
+      if (with_ !== null && this.islands.has(with_)) partners.add(with_);
+      for (const id of [...partners].sort()) {
+        const o = this.islands.get(id);
+        if (!o || !this.islands.has(h.id)) continue;
+        const a = h.id < o.id ? h : o;
+        const b = h.id < o.id ? o : h;
         if (a.clockId !== b.clockId || a.island.bodyId !== b.island.bodyId) continue;
         const ra = this.u.islands.get(a.id);
         const rb = this.u.islands.get(b.id);
@@ -1934,6 +2048,7 @@ export class UniverseHost {
     const out: MigratingIsland = { islandId, clockId: h.clockId, tick: h.island.tick, bytes: h.island.encode(), opSeq: h.opSeq, upkeepTick: h.upkeepTick, replan: [...h.replan].sort(), clones, orders: h.island.members.map((m) => [m.vessel.id, this.orderOf(m.vessel.id)]) };
     h.island.dispose();
     this.islands.delete(islandId);
+    this.islandsVersion++;
     this.neighbours.delete(islandId);
     this.tell('islandClosed', islandId);
     return out;
@@ -1952,6 +2067,7 @@ export class UniverseHost {
     island.recordOps = this.recordOps;
     const h: HostedIsland = { id: m.islandId, island, clockId: m.clockId, journal: [], replan: new Set(m.replan), stepRun: 0, opSeq: m.opSeq, behind: false, upkeepTick: m.upkeepTick, terrainWait: false, terrainHold: false, terrainText: null };
     this.islands.set(h.id, h);
+    this.islandsVersion++;
     for (const [id, order] of m.orders) if (!this.orders.has(id)) this.orders.set(id, order);
     this.arrivals = Math.max(this.arrivals, ...m.orders.map(([, order]) => order + 1), 0);
     for (const id of m.clones) {

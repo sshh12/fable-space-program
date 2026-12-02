@@ -73,6 +73,68 @@ describe('measured: the neighbour list (ARCHITECTURE 7.3; hand-off 1.L)', () => 
   }, 600_000);
 });
 
+describe('measured: the merge pass and the approach horizon (ARCHITECTURE 7.3; hand-off 1.L)', () => {
+  it('100 and 1,000 islands of one clock in low orbit about one body: the pairs that will merge are found through the grid of the clock\'s islands, and a control tick of merge passes is a small share of one core', async () => {
+    const lines: string[] = [];
+    for (const count of [100, 1000]) {
+      const rg = await hostRig(undefined, { padDuties: false });
+      const next = rng(11);
+      const ids: string[] = [];
+      const place = (i: number, r: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }): void => {
+        const vessel = orbiter(rg.defs, `p${i}`, CAPSULE, rg.mu, rg.leo);
+        vessel.r = r;
+        vessel.v = v;
+        for (const c of vessel.crafts) c.ownerId = `a${i}`;
+        rg.u.account(`a${i}`);
+        rg.host.enter(vessel, rg.earth, rg.u.liveTick());
+        ids.push(rg.seat(`a${i}`, `p${i}`).islandId);
+      };
+      // Two shells 20 km apart, every inclination and phase; and five pairs 3 km apart closing at 800 m/s (outside
+      // the join distance of that closing speed, 2.6 km, and inside it within the two seconds the merge rule looks ahead).
+      const planted = new Set<string>();
+      for (let i = 0; i < count; i++) {
+        const s = circular(rg.mu, rg.leo + (i % 2) * 20_000, next() * Math.PI, next() * 2 * Math.PI, next() * 2 * Math.PI);
+        if (i < 10 && i % 2 === 1) {
+          const mate = rg.host.vesselOf(`p${i - 1}`)!.vessel;
+          const along = v3.normalize(mate.v);
+          place(i, v3.addScaled(mate.r, along, 3000), v3.addScaled(mate.v, along, -800));
+          planted.add(ids[i]!).add(ids[i - 1]!);
+        } else place(i, s.r, s.v);
+      }
+      expect(rg.host.islands.size).toBe(count);
+      // One control tick of the host: every island asks for its pairs once.
+      const hosted = ids.map((id) => rg.host.islands.get(id)!);
+      const t0 = performance.now();
+      for (const h of hosted) rg.host.mergePass(h);
+      const first = performance.now() - t0;
+      // Exactly the planted pairs were told a merge tick: nobody else is near anybody.
+      const pending = [...rg.u.islands.values()].filter((r) => r.mergeWith !== null).map((r) => r.id);
+      expect(new Set(pending)).toEqual(planted);
+      const rounds = 30;
+      const t1 = performance.now();
+      for (let k = 0; k < rounds; k++) for (const h of hosted) rg.host.mergePass(h);
+      const perTick = (performance.now() - t1) / rounds;
+      // The executor's whole pass over a tenth of a second (every island coasts): the approach horizon of each rails advance is in it.
+      // The executor's whole pass over a tenth of a second (every island coasts): the approach horizon of each
+      // rails advance is in it. The first pass makes every island's neighbour list; the second is the steady one.
+      rg.time.advance(100);
+      const t2 = performance.now();
+      rg.host.run({ upMs: rg.time.upMs() });
+      const pass = performance.now() - t2;
+      rg.time.advance(100);
+      const t3 = performance.now();
+      rg.host.run({ upMs: rg.time.upMs() });
+      const steady = performance.now() - t3;
+      const share = (perTick * 30) / 1000;
+      lines.push(`  ${count} islands: ${perTick.toFixed(2)} ms for the merge passes of one control tick (${(perTick / count * 1000).toFixed(1)} us an island): ${(share * 100).toFixed(1)} % of one core at 30 control ticks a second (the first tick, cold and with the grid made, ${first.toFixed(1)} ms); all pairs would be ${(count * (count - 1) / 2).toLocaleString('en-US')} looks a pass and ${count} passes a control tick; the executor's WHOLE pass over 0.1 s, every island coasting (the grid made again, formation, the reports, each rails advance with its approach horizon): ${pass.toFixed(0)} ms the first (every neighbour list is made), ${steady.toFixed(0)} ms after`);
+      // A few percent of a core at 100 islands; under a fifth of one at 1,000.
+      expect(share).toBeLessThan(count <= 100 ? 0.03 : 0.2);
+      rg.host.dispose();
+    }
+    console.log(`the merge pass, islands of one clock in two low shells about one body:\n${lines.join('\n')}`);
+  }, 600_000);
+});
+
 describe('measured (the acceptance lines)', () => {
   it('screening one orbit change against 10,000 passive objects in one shell', async () => {
     const rg = await rig();
