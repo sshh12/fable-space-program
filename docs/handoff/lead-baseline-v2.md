@@ -1808,6 +1808,9 @@ them), and 83 files were saved and 14 commits made under the run; the pages saw 
 
 ## 32. The flip to look 3 and the one re-record (2026-12-01, 20:10 to the end of the evening)
 
+(Read with section 33: since 2026-12-02 the shipped curve is called look 3 and is `corelook=3`, the core's
+renaming. Where this section says "3c", `corelook=6` or `DEFAULT_LOOK` 6 it uses the names of its day.)
+
 The lead's order: a pre-audit under look 2 on today's tree with every difference traced to a commit; the
 flip of the default (`DEFAULT_LOOK` 6, the maintainer's candidate "3c") by the recipe of
 `docs/handoff/core-support.md` section 19; the two pinned pages unpinned; all 33 recorded once under the new
@@ -2062,3 +2065,108 @@ Open, none of it mine to decide:
 Scratch (`out/scratch/lead-records/`): the logs named above; `flip.patch` and the scripts `f1` to `f4`; the
 picture tools `diff-where.cjs` (where two pictures differ), `diff-map.cjs` (an enlarged map of a box),
 `strip.cjs`, `sheets.cjs` (old | new with the under-white count), `pair.cjs`, `contact.cjs`.
+
+## 33. The follow-up of 2026-12-02: the incident-light bound on by default, the last three pins off, nine checkpoints re-recorded
+
+The lead's order after the maintainer's round (`docs/handoff/core-support.md` section 20, last commit
+45ecd585): the shipped curve is now NAMED look 3 (`corelook=3`, `DEFAULT_LOOK = 3`; the core's renaming,
+c5485f4a, no pixel moved), and the meter's candidate bound by the incident light becomes the default.
+
+### 33.1 The bound as the default (commit d620f1fc, 04:34)
+
+The one place its default is set: `src/render/core/renderer.ts` asks the meter through
+`incidentBoundAsked(option, switch)` of `post/exposure.ts`, whose `INCIDENT_BOUND_DEFAULT` is `true`. The
+switch stays and its OFF value is documented: `coreincident=0` in a page's address, `VITE_CORE_INCIDENT=0`
+in the env of a run's page server, `RendererOptions.incidentBound: false` (the meter as it was, kept for one
+round); `coreincident=1` still means on; `__core.setIncidentBound` as before. A `MeterInput` states the
+bound itself and one without the member is the meter without it: that was the maintainer's design and I
+kept it, so NO unit test of the meter moved; the default is named by one new test in
+`tests/unit/render-core/exposureIncident.test.ts` (the option decides over the switch, '0' is off, an
+unknown value is the default). Suites on that tree through the cpu gate: the render core's and every
+feature's, 105 files, 1,133 pass; one failure, `tests/unit/terrain-render/selection.test.ts` "covers the
+sphere without cracks: narrow field of view", was its 30 s timeout under the machine's load (other agents'
+jobs) and passed when run again; it has nothing of the meter in it. Typecheck clean in both configurations.
+RENDER_API 13.1 (the bound's paragraph) and NOTICE-core-7 ("The incident-light bound is the default").
+
+The custody spec (`tests/browser/shell/baseline-look.spec.ts`) now also reads `__core.incidentBound` from
+each page and prints it; `BASELINE_EXPECT_INCIDENT=on|off` asserts it. A custody run of the default is
+`BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on`.
+
+### 33.2 The pins and the notes
+
+`m2-unpin3-notes.cjs`: `lunar-terminator-20000km` and `lunar-terminator-5000km` lost `&ev=13`, `shoreline`
+`&ev=14`; their `exposure` lines say the meter chooses since the recording of 2026-12-02. NO PAGE OF THE
+MANIFEST PINS AN EXPOSURE NOW. The 33 notes of 2026-12-01 said "(the candidate 3c; corelook=6 on the
+switch)"; they say "(corelook=3; on the day of this recording it was called 3c and was 6 on the switch)".
+A note is words: no picture was recorded for it.
+
+### 33.3 The gate first, then the recording, then the self-check
+
+- **The gate on the tree with the bound on and the pins off** (`g2-gate-incident.log`; pages frozen at
+  01ea84d; both pages: look 3, the bound on; 20.5 minutes): 24 of 33 the same ON THEIR FIRST LOAD (22 exact
+  ones at 0 pixels, `lunar-touchdown` and `sweep-lunar-orbit` within their tolerances), nine differ on every
+  load, and they are the nine expected, no other: the maintainer's six for the bound and the three unpinned.
+- **The recording** (`g3-record-incident.log`; pages frozen at 3fb79dd; tiles Earth `2344143b520fd3c4`,
+  Moon `76a83c421fcae8c9` before and after; `BASELINE_ONLY=<the nine>`): eight came out at once, seven exact
+  and `shoreline` on its tolerance with its reason kept (lead-9). `sweep-app-pad`'s three loads were not one
+  picture, in the first attempt and in a second by itself (0.025 % of the pixels by up to 5 levels each
+  time: the far sea's second state). A probe of eight fresh loads (`g4-probe-app-pad.log`) gave the recorded
+  picture eight times, and a third attempt three times: EXACT, on the common state (sha256
+  `4a19946e4fa2abaf`, which is also what the gate had captured). 30 exact, 3 on a tolerance, as before.
+- Every one of the nine recorded pictures is, to the bit, the capture the gate had made of it and that I
+  had looked at beside its predecessor; the other 24 files are untouched (checked by hash against the set
+  of 2026-12-01, kept at `out/scratch/lead-records/look3-set-1201/`).
+
+### 33.4 What each of the nine shows now, beside its predecessor (looked at: `out/scratch/lead-records/g2-sheets/`)
+
+| Checkpoint | Exposure, EV100 | In numbers | |
+|---|---|---|---|
+| `ocean-climb-400km` | 15.58 to 15.18 | the deck's median 186 to 210 of 255, its brightest 209 to 235, nothing clipped | BETTER: the deck reads white, its relief kept |
+| `leo-nadir-day` | 15.58 to 15.18 | median 177 to 200, brightest 216 to 241, nothing clipped | BETTER: the grey sheet is cloud |
+| `translunar-earth` | 15.33 to 15.18 | the bright part's median 178 to 182, its 98th percentile 231 to 239 | a little BETTER: the Earth's clouds whiter |
+| `sweep-hud-leo` | 15.27 to 15.14 | mean level 59.9 to 62.1; the clipped share 0.20 % as it was | SAME, the Earth and the hull a little brighter |
+| `sweep-separation-debris` | 15.36 to 15.14 | mean 54.0 to 57.3; clipped 0.19 % as it was | SAME, a little brighter |
+| `sweep-app-pad` | 15.15 to 15.12 | one level in 79 % of the pixels | SAME, nothing to see |
+| `lunar-terminator-5000km` | pinned 13 to the meter's 13.15 | the lit disc's median 147 to 140 | SAME |
+| `shoreline` | pinned 14 to the meter's 14.58 | the frame's median 98 to 80; the surf and the clouds from 176 up to 247 | SAME picture 0.6 stop darker: the sky and the sea deeper, the black lava heavier; I would not call it better |
+| `lunar-terminator-20000km` | pinned 13 to the meter's 14.26 | the lit disc's median 153 to 103, its brightest pixel 245 to 176 | WORSE to look at: the half Moon is a dim dark grey; the terminator's relief is still there |
+
+For the lead and the core's maintainer, from the last row: the meter exposes THE SAME SURFACE UNDER THE SAME
+SUN 1.1 stops apart in the two terminator views (13.15 from 5,000 km, where the Moon fills a third of the
+frame; 14.26 from 20,000 km, where it is a small disc in black). The bound does not reach it (it has one
+side and regolith stands under it). A player flying away from the Moon sees it dim as it shrinks.
+
+### 33.5 State
+
+Commits: d620f1fc (the bound's default), 8e6960b0 (the manifest with the nine, the notes, STATUS, rule 15a),
+and the commit of this section (the self-check's and the budget compare's results are in its message and in
+33.6).
+
+The PNGs for the branch `baselines/2026-12-02-look3`: the nine new files `ocean-climb-400km.png`,
+`leo-nadir-day.png`, `translunar-earth.png`, `sweep-hud-leo.png`, `sweep-separation-debris.png`,
+`sweep-app-pad.png`, `lunar-terminator-20000km.png`, `lunar-terminator-5000km.png`, `shoreline.png`; the
+other 24 are the files of `baselines/2026-12-01-look3`.
+
+Section 32 above is the log of 2026-12-01: where it says "3c", `corelook=6` or `DEFAULT_LOOK` 6 it uses that
+day's names; its open item "the renaming of 3c to look 3" is done by the core (c5485f4a), and
+`tests/browser/render-core/scrim.spec.ts` is the maintainer's again (its suite ran 48 of 48 on 18be2f9c).
+
+Open: the golden's two tile-identity lines (the user's consent); lead-9 (it cost two extra recordings of
+`sweep-app-pad` today); the Moon's exposure with distance (33.4); the horizontal variant of the bound that
+the maintainer names for the deck from 20 km (not built).
+
+### 33.6 The self-check and the budget table
+
+- **The self-check** (`g5-selfcheck.log`; pages frozen at 7610549; both pages: look 3, the bound on; 15.0
+  minutes): 33 of 33, EVERY ONE ON ITS FIRST LOAD: the 30 exact ones at 0 pixels, `lunar-touchdown` in 0.155 %
+  of its pixels (within its tolerance), `shoreline` and `sweep-lunar-orbit` at 0.
+- **The budget table against its baseline** (`BUDGET_COMPARE=1`, one load a row, the first run of the new
+  compare in a browser; `g6-budget-compare.log`, 13.0 minutes): 10 of 10. The frame's median stands between
+  -0.8 % and +0.6 % of the recorded row in every row (pad lift-off 5.12 against 5.09 ms, LEO 2.44 against
+  2.44, splashdown 4.38 against 4.37, thickets 5.57 against 5.57), no row went to its second load, so NO ROW
+  MOVED BEYOND ITS LINE and the baseline of 2026-12-01 stands. The bound costs no GPU, as expected. (The sums
+  of the p99s moved by -4.1 to +0.8 % in the same run: LEO cockpit 2.88 against 3.00, among kiawe 4.83
+  against 5.01, pad lift-off 5.37 against 5.53; the old line would have had nothing to say about a change
+  that is not there.)
+- The red window: from the commit of the bound's default (04:34) to the commit of the manifest (06:19), of
+  which about an hour and a quarter was the queue for the one GPU slot.
