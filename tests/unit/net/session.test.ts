@@ -4,8 +4,9 @@
  * backoff, the downstream budget, the back-pressure sender, time sync and the input-margin loop.
  */
 import { describe, expect, it } from 'vitest';
-import type { ClientMessage, ClockState, ServerMessage } from '@/core/contracts/net';
+import type { ClientMessage, ClockState, RemovedShip, ServerMessage } from '@/core/contracts/net';
 import { DEFAULT_UNIVERSE_RULES, WIRE_CONSTANTS, WIRE_PROTOCOL_VERSION } from '@/core/contracts/net';
+import { WireEncodeError } from '@/net/codec/bytes';
 import { decodeFrame, encodeMessage } from '@/net/codec/framing';
 import { DownstreamBudget } from '@/net/session/budget';
 import { ClientSession } from '@/net/session/client';
@@ -59,10 +60,10 @@ describe('the gateway session', () => {
     expect(t.refusals[0]!.reason).toBe('outOfOrder');
   });
 
-  it('a client that still speaks protocol 3 is told so before any challenge: refused "protocol", "A new version is ready.", and the socket closes', () => {
-    expect(WIRE_PROTOCOL_VERSION).toBe(4);
+  it('a client that still speaks protocol 4 is told so before any challenge: refused "protocol", "A new version is ready.", and the socket closes', () => {
+    expect(WIRE_PROTOCOL_VERSION).toBe(5);
     const s = new ServerSession(cfg(), 0, 0);
-    s.messages([{ type: 'hello', protocol: 3, build: 'b', defsHash: 'd', cpuScore: null, resume: null }]);
+    s.messages([{ type: 'hello', protocol: 4, build: 'b', defsHash: 'd', cpuScore: null, resume: null }]);
     const actions = s.drain();
     const records = actions.flatMap((a) => (a.kind === 'send' ? a.records : []));
     // One message, in the layout that never changes (review.test.ts holds its bytes), so a client of any version reads it.
@@ -71,8 +72,8 @@ describe('the gateway session', () => {
     expect(f.ok && f.messages).toEqual([{ type: 'refused', reason: 'protocol', text: 'A new version is ready.', retryAfterMs: null, queue: null }]);
     expect(actions.some((a) => a.kind === 'close')).toBe(true);
     expect(s.phase).toBe('closed');
-    // The client of protocol 3 ends there: the refusal is final (no reconnect), and the app shows the text.
-    const c = new ClientSession({ protocol: 3, build: 'b', defsHash: 'd', cpuScore: null, accountId: 'a', random: () => 0.5 });
+    // The client of protocol 4 ends there: the refusal is final (no reconnect), and the app shows the text.
+    const c = new ClientSession({ protocol: 4, build: 'b', defsHash: 'd', cpuScore: null, accountId: 'a', random: () => 0.5 });
     c.connect();
     c.transportOpen();
     c.messages(f.ok ? (f.messages as ServerMessage[]) : []);
@@ -494,5 +495,82 @@ describe('time sync and the input margin', () => {
     expect(nextLead(240, -500, p)).toBe(p.capMs);
     expect(clockTickAt(live, 1000)).toBe(120);
     expect(clockTickAt({ ...live, untilTick: 100 }, 1000)).toBe(100);
+  });
+});
+
+describe('request universe-directory-7 (protocol 5): why a launch-queue estimate grew, and the craft removed while their owner was away', () => {
+  const only = <T extends ServerMessage['type']>(s: ServerSession, type: T): Extract<ServerMessage, { type: T }>[] => sent(s).filter((m): m is Extract<ServerMessage, { type: T }> => m.type === type);
+
+  it('spawnQueued carries a kind and the seconds it adds, never a sentence; the client store states the reason, null while the estimate is the planned one', () => {
+    const s = online();
+    const planned: ServerMessage = { type: 'spawnQueued', reqId: 1, position: 1, etaSeconds: 140, serverMs: 10, padClass: 'heavy' };
+    const grown: ServerMessage = { type: 'spawnQueued', reqId: 1, position: 1, etaSeconds: 290, serverMs: 160_000, padClass: 'heavy', reason: { kind: 'padOccupied', seconds: 150 } };
+    const stated: ServerMessage = { ...planned, reason: null };
+    s.push(planned);
+    s.push(grown);
+    s.push(stated);
+    // What the sender stated is what arrives: absent, a reason, null.
+    const got = only(s, 'spawnQueued');
+    expect(got).toEqual([planned, grown, stated]);
+    expect(got[0]!.reason).toBeUndefined();
+    expect(got[2]!.reason).toBeNull();
+    // A reason is one byte of kind and a float64 after the null marker's byte: 9 bytes more than a stated null.
+    expect(encodeMessage(grown).length - encodeMessage(stated).length).toBe(9);
+    expect(() => encodeMessage({ ...grown, reason: { kind: 'padOccupied', seconds: -1 } })).toThrow(WireEncodeError);
+    expect(() => encodeMessage({ ...grown, reason: { kind: 'because', seconds: 1 } } as unknown as ServerMessage)).toThrow(WireEncodeError);
+    // The client: the launch-queue entry of the session contract.
+    const c = new ClientSession({ build: 'b', defsHash: 'd', cpuScore: null, accountId: 'a', random: () => 0.5 });
+    c.tick(0);
+    c.connect();
+    c.transportOpen();
+    c.messages([{ type: 'challenge', nonce: new Uint8Array(8), serverId: 'gw' }]);
+    c.signed(new Uint8Array(2));
+    c.messages([{ type: 'welcome', session: 'tok', accountId: 'a', callsign: 'A', rulesId: rules.id, rulesVersion: rules.version, liveClock: live, serverMs: 0, upMs: 0, resumed: null }]);
+    expect(c.phase).toBe('online');
+    const request = { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'LC-1', slot: { kind: 'live' as const }, name: 'Queued' };
+    const reqId = c.spawn(request);
+    c.messages([{ ...planned, reqId } as ServerMessage]);
+    expect(c.launchQueue).toMatchObject({ request, position: 1, etaSeconds: 140, reason: null });
+    c.messages([{ ...grown, reqId } as ServerMessage]);
+    expect(c.launchQueue).toMatchObject({ etaSeconds: 290, reason: { kind: 'padOccupied', seconds: 150 } });
+    c.messages([{ ...stated, reqId } as ServerMessage]);
+    expect(c.launchQueue!.reason).toBeNull();
+  });
+
+  it('ships.removed is bounded by the gateway session whatever it is handed: nothing older than the account retention, the newest 64 of the rest, oldest first; the codec refuses a longer list', () => {
+    const WALL = 1_700_000_000_000;
+    const RETENTION = 100;
+    const s = new ServerSession(cfg({ rules: { ...rules, expiry: { ...rules.expiry, accountRetention: RETENTION } } }), 0, 0);
+    s.messages([{ type: 'hello', protocol: WIRE_PROTOCOL_VERSION, build: 'b', defsHash: 'd', cpuScore: null, resume: null }]);
+    s.messages([{ type: 'auth', accountId: 'a', signature: new Uint8Array(2) }]);
+    s.authResult({ ok: true, accountId: 'a', callsign: 'A', session: 'tok', liveClock: live, serverMs: WALL, upMs: 0 });
+    s.setClock(live);
+    s.drain();
+    const REASONS: RemovedShip['reason'][] = ['expired', 'limit', 'pressure', 'rolledBack', 'recovered', 'lost', 'destroyed'];
+    const ship = (i: number, agoS: number): RemovedShip => ({ craftId: `c${i}`, vesselId: `v${i}`, name: `Ship ${i}`, vehicleId: 'meridian-lunar', reason: REASONS[i % REASONS.length]!, removedWallMs: WALL - agoS * 1000 });
+    // 70 craft removed within the retention (handed newest first), 5 removed before it.
+    const young = Array.from({ length: 70 }, (_, i) => ship(i, i + 1));
+    const old = Array.from({ length: 5 }, (_, i) => ship(100 + i, RETENTION + 1 + i));
+    s.push({ type: 'ships', ships: [], removed: [...old, ...young] });
+    const [m] = only(s, 'ships');
+    const cap = WIRE_CONSTANTS.removedShipsMax;
+    expect(cap).toBe(64);
+    expect(m!.removed).toEqual(young.slice(0, cap).reverse());
+    expect(Math.min(...m!.removed!.map((r) => r.removedWallMs))).toBeGreaterThanOrEqual(WALL - RETENTION * 1000);
+    // A list within both bounds travels as it is (in time order); a message without the member has none; an empty list is empty.
+    s.push({ type: 'ships', ships: [], removed: [young[1]!, young[0]!] });
+    expect(only(s, 'ships')).toEqual([{ type: 'ships', ships: [], removed: [young[1]!, young[0]!] }]);
+    s.push({ type: 'ships', ships: [] });
+    const bare = only(s, 'ships');
+    expect(bare).toEqual([{ type: 'ships', ships: [] }]);
+    expect(bare[0]!.removed).toBeUndefined();
+    s.push({ type: 'ships', ships: [], removed: [] });
+    expect(only(s, 'ships')[0]!.removed).toEqual([]);
+    // The codec itself: 64 at most; and the largest list there can be (ids and names at their caps) is under 30 kB.
+    expect(() => encodeMessage({ type: 'ships', ships: [], removed: young.slice(0, cap + 1) })).toThrow(WireEncodeError);
+    const widest = (i: number): RemovedShip => ({ craftId: `${i}`.padEnd(128, 'c'), vesselId: `${i}`.padEnd(128, 'v'), name: `${i}`.padEnd(64, 'n'), vehicleId: `${i}`.padEnd(128, 'h'), reason: 'destroyed', removedWallMs: WALL });
+    const largest = encodeMessage({ type: 'ships', ships: [], removed: Array.from({ length: cap }, (_, i) => widest(i)) });
+    expect(largest.length).toBeLessThan(30_000);
+    expect(() => encodeMessage({ type: 'ships', ships: [], removed: [{ ...widest(0), name: 'n'.repeat(65) }] })).toThrow(WireEncodeError);
   });
 });

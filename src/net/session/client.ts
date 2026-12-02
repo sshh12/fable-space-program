@@ -623,10 +623,11 @@ export class ClientSession {
 
   /** Answer a request to the app as refused (a seat result or a command result, by kind). */
   /** The launch-queue entry of a `spawnQueued` (or a resumed seat's `queued`), with the request as `spawn` was given it. */
-  private queueEntry(q: { reqId: number; position: number; etaSeconds: number; serverMs: number; padClass: LaunchQueueEntry['padClass'] }): LaunchQueueState | null {
+  private queueEntry(q: { reqId: number; position: number; etaSeconds: number; serverMs: number; padClass: LaunchQueueEntry['padClass']; reason?: LaunchQueueEntry['reason'] }): LaunchQueueState | null {
     const p = this.pending.get(q.reqId);
     if (!p || p.message.type !== 'spawn') return null;
-    return { request: p.message.request, padClass: q.padClass, position: q.position, etaSeconds: q.etaSeconds, reqId: q.reqId, serverMs: q.serverMs };
+    // The store always states the reason: null while the estimate is the planned one.
+    return { request: p.message.request, padClass: q.padClass, position: q.position, etaSeconds: q.etaSeconds, reason: q.reason ?? null, reqId: q.reqId, serverMs: q.serverMs };
   }
 
   private deliverRefusal(p: PendingRequest, reason: string): void {

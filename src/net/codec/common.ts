@@ -16,10 +16,12 @@ import type {
   Conjunction,
   ExpiryView,
   FeedEvent,
+  LaunchDelay,
   LendPolicy,
   PadClass,
   PadState,
   Prompt,
+  RemovedShip,
   RosterEntry,
   ShipRecord,
   TargetRef,
@@ -433,6 +435,21 @@ export const shipRecord: Codec<ShipRecord> = struct<ShipRecord>({
   presence: enumOf(PRESENCES),
 });
 
+const LAUNCH_DELAY_KINDS = exhaustive<LaunchDelay['kind']>()(['padOccupied', 'stayExtended', 'padWithdrawn'] as const);
+/** Why a launch-queue estimate grew: the kind (1 byte) and the seconds it adds (a finite float64, not negative). */
+export const launchDelay: Codec<LaunchDelay> = struct<LaunchDelay>({ kind: enumOf(LAUNCH_DELAY_KINDS), seconds: ranged(0, Number.MAX_VALUE) });
+
+const REMOVED_REASONS = exhaustive<RemovedShip['reason']>()(['expired', 'limit', 'pressure', 'rolledBack', 'recovered', 'lost', 'destroyed'] as const);
+/** A craft removed while its owner was away: three ids, the owner's name for it (at most `WIRE_RANGES.maxNameBytes`), the reason (1 byte), the wall time. */
+export const removedShip: Codec<RemovedShip> = struct<RemovedShip>({
+  craftId: id,
+  vesselId: id,
+  name: clientName,
+  vehicleId: id,
+  reason: enumOf(REMOVED_REASONS),
+  removedWallMs: f64,
+});
+
 type PortView = AssemblyCraftView['ports'][number];
 const portView: Codec<PortView> = struct<PortView>({
   portId: id,
@@ -662,6 +679,12 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     lagZeroTau: f64,
     jitterControlTicks: f64,
     deferredSlice: f64,
+    // Request universe-directory-7 (protocol 5).
+    limitNoticeLead: f64,
+    screenWindowMin: f64,
+    screenWindowPerRate: f64,
+    linkRetryInterval: f64,
+    censusRefreshInterval: f64,
   }),
   claim: struct<R['claim']>({
     joinDistanceBase: f64,
@@ -755,6 +778,7 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     pressureFloor: f64,
     sweepInterval: f64,
     outageExtensionThreshold: f64,
+    pressureNotice: f64,
   }),
   limits: statedLimits(
     struct<LimitsOnTheWire>({
@@ -764,6 +788,7 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     timeMessageWindow: f64,
     subscriptionsPerSecond: f64,
     accountsPerAddressPerHour: f64,
+    replanCpuBudget: f64,
     upstreamBytesPerSecond: opt(f64),
     upstreamBurstBytes: opt(f64),
     upstreamFramesPerSecond: opt(f64),

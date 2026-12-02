@@ -10,6 +10,7 @@
     "outageExtensionThreshold": 2.5,
     "pressureFloor": 180,
     "pressureFloorSingleSession": 60,
+    "pressureNotice": 2.5,
     "sweepInterval": 0.04166666666666667,
     "unownedAssemblyRetention": 120,
     "unownedCraftRetention": 120,

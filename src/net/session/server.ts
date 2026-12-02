@@ -30,7 +30,7 @@
  *  - declared loss: a ping every `disconnect.pingInterval` when idle, the socket lost after
  *    `disconnect.lossTimeout` without a frame.
  */
-import type { ClientMessage, ClockState, IslandKeyMessage, RateLimitedMessage, ResumedSeat, ServerMessage, SessionRefusal, SpawnQueuedMessage, UniverseRules, WireLimits } from '@/core/contracts/net';
+import type { ClientMessage, ClockState, IslandKeyMessage, RateLimitedMessage, RemovedShip, ResumedSeat, ServerMessage, SessionRefusal, SpawnQueuedMessage, UniverseRules, WireLimits } from '@/core/contracts/net';
 import { TICKS_PER_SECOND, WIRE_CONSTANTS, WIRE_PROTOCOL_VERSION, wireLimits } from '@/core/contracts/net';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { SeatResult, Subscriptions } from '@/core/contracts/session';
@@ -156,6 +156,8 @@ export class ServerSession {
   private pingSeq = 0;
   /** The slot of the pilot's own vessel in the island's keys and deltas (`setOwnSlot`); null: not known. */
   private ownSlot: number | null = null;
+  /** The host's wall clock less this session's clock, ms, as the welcome stated it; null before the welcome. */
+  private wallOffset: number | null = null;
   /** The last key sent, and the slots of its members that are FAR from the pilot's own vessel. */
   private keyView: { island: number; tick: number; far: Set<number> } | null = null;
   /** Drops per kind waiting for their one `rateLimited` answer, and when the window ends. */
@@ -426,6 +428,7 @@ export class ServerSession {
     this.accountId = accountId;
     this.callsign = callsign;
     this.session = session;
+    this.wallOffset = serverMs - this.now;
     this.setPhase('online');
     this.queue({ type: 'welcome', session, accountId, callsign, rulesId: this.cfg.rules.id, rulesVersion: this.cfg.rules.version, liveClock, serverMs, upMs, resumed: seat });
     this.flush();
@@ -582,6 +585,7 @@ export class ServerSession {
   /** Offer a message to the budget: a delta of an island with far members as its near part and its far part. */
   private queue(m: ServerMessage): void {
     if (m.type === 'islandKey') this.classify(m);
+    if (m.type === 'ships' && m.removed !== undefined) m = { ...m, removed: this.boundRemoved(m.removed) };
     const view = this.keyView;
     if (m.type === 'islandDelta' && view !== null && view.far.size > 0 && view.island === m.island && view.tick === m.keyTick) {
       // A delta lists the vessels it carries: each part is a delta against the same key, under a key of its own.
@@ -592,6 +596,18 @@ export class ServerSession {
       return;
     }
     this.offer(m, supersedeKey(m));
+  }
+
+  /**
+   * The removed craft a `ships` message carries (`ShipsMessage.removed`), whatever the host hands over: none
+   * older than `expiry.accountRetention` on the wall clock the welcome stated, and of the rest the newest
+   * `WIRE_CONSTANTS.removedShipsMax`, oldest first (craft removed at the same instant keep the order handed).
+   */
+  private boundRemoved(removed: readonly RemovedShip[]): RemovedShip[] {
+    const oldest = this.wallOffset === null ? -Infinity : this.now + this.wallOffset - this.cfg.rules.expiry.accountRetention * 1000;
+    const kept = removed.filter((r) => r.removedWallMs >= oldest).sort((a, b) => a.removedWallMs - b.removedWallMs);
+    const max = WIRE_CONSTANTS.removedShipsMax;
+    return kept.length > max ? kept.slice(kept.length - max) : kept;
   }
 
   /** The members of a key that are FAR from the pilot's own vessel (none while its slot is not known, or not in the key). */

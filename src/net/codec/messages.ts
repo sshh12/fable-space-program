@@ -27,10 +27,12 @@ import {
   conjunction,
   feedEvent,
   handle,
+  launchDelay,
   lendPolicyPatch,
   padClass,
   padState,
   prompt,
+  removedShip,
   rosterEntry,
   sasMode,
   seatResult,
@@ -46,9 +48,9 @@ import {
 import { simEvent } from './events';
 import { DocumentStrings } from './handles';
 import { inputAckCodec, inputCodec, islandDeltaCodec, islandKeyCodec, islandSlowCodec, nearCodec, type HotCodec } from './island';
-import { array, blob, bool, enumOf, f64, id, name as clientName, nullable, ranged, str, struct, text, tick, uint, union, varUint, type Codec, type Fields, type Gen } from './schema';
+import { array, blob, bool, enumOf, f64, id, name as clientName, nullable, opt, ranged, str, struct, text, tick, uint, union, varUint, type Codec, type Fields, type Gen } from './schema';
 import { WARP_LEVELS } from '@/core/contracts/defs';
-import { MAX_OUTCOME_MEMBER_BYTES, WIRE_RANGES, type WireThresholdOutcome } from '@/core/contracts/net';
+import { MAX_OUTCOME_MEMBER_BYTES, WIRE_CONSTANTS, WIRE_RANGES, type WireThresholdOutcome } from '@/core/contracts/net';
 import type { Quat } from '@/core/math/quat';
 import type { Vec3 } from '@/core/math/vec3';
 
@@ -618,7 +620,7 @@ add(
     resumed: nullable(
       struct<import('@/core/contracts/net').ResumedSeat>({
         vesselId: nullable(id),
-        queued: nullable(struct<Omit<import('@/core/contracts/net').SpawnQueuedMessage, 'type'>>({ reqId: uint, position: uint, etaSeconds: f64, serverMs: f64, padClass })),
+        queued: nullable(struct<Omit<import('@/core/contracts/net').SpawnQueuedMessage, 'type'>>({ reqId: uint, position: uint, etaSeconds: f64, serverMs: f64, padClass, reason: opt(nullable(launchDelay)) })),
         clockId: nullable(id),
         relevantSeq: nullable(uint),
         lastInputSeq: uint,
@@ -640,7 +642,8 @@ add(
 );
 add('takenOver', 35, 'server', 'reliable', fieldsOf('takenOver', { text }));
 add('seatResult', 36, 'server', 'reliable', fieldsOf('seatResult', { reqId: uint, result: seatResult }));
-add('spawnQueued', 37, 'server', 'reliable', fieldsOf('spawnQueued', { reqId: uint, position: uint, etaSeconds: f64, serverMs: f64, padClass }));
+// `reason` (protocol 5): an optional member, so one presence byte leads the record; then null or the kind and the seconds.
+add('spawnQueued', 37, 'server', 'reliable', fieldsOf('spawnQueued', { reqId: uint, position: uint, etaSeconds: f64, serverMs: f64, padClass, reason: opt(nullable(launchDelay)) }));
 add('handles', 38, 'server', 'reliable', fieldsOf('handles', { entries: array(struct<{ handle: number; id: string }>({ handle: uint, id: text }), 1_000_000) }));
 add('clock', 39, 'server', 'reliable', fieldsOf('clock', { role: enumOf(['own', 'live'] as const), clock: clockState, maxRate: f64, offers: array(timeOffer, 64) }));
 add('islandEnter', 40, 'server', 'reliable', fieldsOf('islandEnter', { island: uint, islandId: id, epoch: uint, tick, members: array(id, 65536), state: wireBlob }));
@@ -664,7 +667,8 @@ add('worldline', 52, 'server', 'reliable', handWritten('worldline', worldline));
 add('conjunctions', 53, 'server', 'latest', fieldsOf('conjunctions', { list: array(conjunction, 4096) }));
 add('durable', 54, 'server', 'latest', fieldsOf('durable', { tick }));
 add('pads', 55, 'server', 'latest', fieldsOf('pads', { pads: array(padState, 4096) }));
-add('ships', 56, 'server', 'latest', fieldsOf('ships', { ships: array(shipRecord, 1024) }));
+// `removed` (protocol 5): at most `WIRE_CONSTANTS.removedShipsMax` entries either way; the gateway session bounds what it is handed.
+add('ships', 56, 'server', 'latest', fieldsOf('ships', { ships: array(shipRecord, 1024), removed: opt(array(removedShip, WIRE_CONSTANTS.removedShipsMax)) }));
 add('assembly', 57, 'server', 'latest', fieldsOf('assembly', { view: nullable(assemblyView) }));
 add(
   'roster',

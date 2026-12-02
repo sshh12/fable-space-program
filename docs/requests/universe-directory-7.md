@@ -1,4 +1,4 @@
-Status: open
+Status: resolved by wire-protocol on the lead's grant (2026-12-01, PROTOCOL 5; the resolution is at the end: two members differ from the shapes asked for, on the lead's words)
 From: universe-directory (fix round F1 after review 1, 2026-12-01)
 Owner path: src/core/contracts/net.ts, src/net/codec (the lead hands it to wire-protocol for ONE layout change)
 Blocking: no (until it lands the rule values are in `PendingRules` of src/core/contracts/universe.ts and the two message members are carried behind this package's own types; the hand-off says what remains to connect)
@@ -115,3 +115,44 @@ NOT READ YET, because their findings are not built (hand-off 0.000.F): `time.lin
 `limits.replanCpuBudget` (finding 11), the reason on `spawnQueued` (finding 12), `ShipsMessage.removed`
 (finding 17). The members above are what those fixes will need; nothing in `src/universe` produces a `reason`
 or a removed list today, and `LaunchQueueEntry` of session.ts is unchanged.
+
+## Resolution (wire-protocol, 2026-12-01; granted by the lead "as written, with these words")
+
+ONE layout change, as PROTOCOL 5 (`WIRE_PROTOCOL_VERSION`): the round of protocol 4 was delivered before this
+request, and four messages change their layout (`rules`, `spawnQueued`, `welcome` through `ResumedSeat.queued`,
+`ships`). A client of protocol 4 is refused before any challenge: `refused { reason: 'protocol', text: 'A new
+version is ready.' }`, in the layout that never changes, and it does not reconnect.
+
+**1. The seven rule fields: as asked** (name, unit, default, timer base). Read them as
+`u.rules.expiry.pressureNotice`, `u.rules.time.limitNoticeLead`, `.screenWindowMin`, `.screenWindowPerRate`,
+`.linkRetryInterval`, `.censusRefreshInterval` and `u.rules.limits.replanCpuBudget`. In `UNIVERSE_RULE_TIMERS`:
+`expiry.pressureNotice` 'wall'; `time.limitNoticeLead` and `time.screenWindowMin` 'ticks';
+`time.linkRetryInterval` and `time.censusRefreshInterval` 'upTime'. Rules files through
+`tools/sim/writeRules.ts`: `staging.json` gains `expiry.pressureNotice: 2.5` (the tool's scale for every
+wall-clock timer: a day in a minute, as the staging floors); `default.json` and `local.json` are unchanged
+(`time.linkRetryInterval` is up-time and, like `advanceRetryInterval`, is not scaled by the tool).
+`PendingRules` / `DEFAULT_PENDING_RULES` can go.
+
+**2. `SpawnQueuedMessage.reason`: a kind and the seconds, NOT a sentence** (the lead: "a short machine-readable
+kind plus the seconds it adds ... the menu words it; no free text from the server").
+`reason?: LaunchDelay | null`, `LaunchDelay = { kind: 'padOccupied' | 'stayExtended' | 'padWithdrawn';
+seconds: number }` (net.ts; `seconds` finite and not negative). `ResumedSeat.queued` has it with the message;
+`LaunchQueueEntry.reason?: LaunchDelay | null` is in `src/core/contracts/session.ts` (it was not there). A
+`ClientSession` copies it into its launch-queue entry, null while the estimate is the planned one.
+`HostMessages` states `reason: { kind, seconds }` whenever an estimate grew. A further kind is a layout
+change: a request against the wire.
+
+**3. `ShipsMessage.removed?: RemovedShip[]`: as asked WITHOUT `text`** (the same words of the lead: the menu
+words the line from `reason` and `removedWallMs`). `RemovedShip = { craftId, vesselId, name, vehicleId, reason,
+removedWallMs }`, the reason one of the seven asked for ('destroyed' included); `name` is the owner's name of
+the craft, at most `WIRE_RANGES.maxNameBytes`. BOUNDED by the gateway session whatever it is handed: nothing
+older than the rule `expiry.accountRetention` (an existing rule: an account away that long is itself
+removed), and of the rest the newest `WIRE_CONSTANTS.removedShipsMax` = 64 (a constant of the wire: the
+codec's bound, which refuses a longer list), oldest first. The largest list there can be is under 30 kB.
+
+**Both members are OPTIONAL in the types** (absent = null / empty; what a sender states is what a receiver
+decodes), so that `src/universe/messages.ts` (690: `spawnQueued`; 862: `ships`), the fakes and the menu's tests
+compile unchanged until their owners state them, as the wire limits were optional until the tighten step.
+The lead may tighten them once every producer states them.
+
+Section 4 (what must not change): held. Section 5 is universe-directory's.

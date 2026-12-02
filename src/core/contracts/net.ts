@@ -169,6 +169,30 @@ export interface UniverseRules {
      * deferred lane) is worked off in slices of this long, s of the island's own ticks. Default 60 s.
      */
     deferredSlice: number;
+    /**
+     * 5.2 (request universe-directory-7): a clock at 1x that stands within this of its lead cap or of its carry
+     * limit says so in `ClockState.limitedBy`, s of the clock's ticks. Default 60 s.
+     */
+    limitNoticeLead: number;
+    /**
+     * U10 (request universe-directory-7): a clock's warp is screened for encounters over
+     * `max(screenWindowMin, rate x screenWindowPerRate)` ahead of it, and a fate's chain is computed
+     * `screenWindowMin` ahead: s of the clock's ticks, and s of the clock per unit of rate. Defaults 1 day, 20 s.
+     */
+    screenWindowMin: number;
+    screenWindowPerRate: number;
+    /**
+     * 26 (request universe-directory-7): after a link or a meet request to a pilot was refused or lapsed, the
+     * same account may ask the same pilot again after this long, s of up-time; one open request per pair
+     * meanwhile. Default 300 s (U9's `advanceRetryInterval`).
+     */
+    linkRetryInterval: number;
+    /**
+     * 14 (request universe-directory-7): the census entry of a vessel that is integrated (a burn, an entry)
+     * states its new elements at most this often, s of up-time, and at the end of the change
+     * (`CensusEntry.thrusting`). Default 1 s.
+     */
+    censusRefreshInterval: number;
   };
 
   /** Claiming a passive vessel and materialising beside one (ARCHITECTURE U4, U5, 7.3). */
@@ -364,6 +388,11 @@ export interface UniverseRules {
     sweepInterval: number;
     /** U19: an outage longer than this extends every expiry deadline by its length. Default 1 h. */
     outageExtensionThreshold: number;
+    /**
+     * 15.5 (request universe-directory-7): a removal date that storage pressure has shortened is shown at
+     * least this long before the ship goes, s of wall time. Default 1 h.
+     */
+    pressureNotice: number;
   };
 
   /** Bounds per account and per socket at the gateway (ARCHITECTURE 26). */
@@ -387,6 +416,13 @@ export interface UniverseRules {
      * address; bulk provisioning for load tests uses the operator token and is not subject to it).
      */
     accountsPerAddressPerHour: number;
+    /**
+     * 26 (request universe-directory-7): the directory's CPU time one account's time requests may spend on
+     * planning (screening) inside every `timeMessageWindow`, ms. A request that would plan while the account
+     * is over it is answered "busy" with the time to try again; nothing is queued. Default 100 ms (1 % of the
+     * directory's thread in a window of 10 s). CPU time, not a timer.
+     */
+    replanCpuBudget: number;
     /**
      * Wire-layer bounds (added by `wire-protocol`, fix round of 2026-11-16). REQUIRED since the tighten step
      * after sub-wave 3.2: every rules document states them (data/defs/rules), and `wireLimits(rules)` reads
@@ -538,6 +574,11 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     lagZeroTau: 4,
     jitterControlTicks: 2,
     deferredSlice: 60,
+    limitNoticeLead: 60,
+    screenWindowMin: DAY,
+    screenWindowPerRate: 20,
+    linkRetryInterval: 300,
+    censusRefreshInterval: 1,
   },
   claim: {
     joinDistanceBase: 1000,
@@ -638,6 +679,7 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     pressureFloor: 72 * 3600,
     sweepInterval: 60,
     outageExtensionThreshold: 3600,
+    pressureNotice: 3600,
   },
   limits: {
     inputsPerSecond: 60,
@@ -646,6 +688,7 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     timeMessageWindow: 10,
     subscriptionsPerSecond: 5,
     accountsPerAddressPerHour: 10,
+    replanCpuBudget: 100,
     // The wire layer's 28 limits (the default document states them since the tighten step after sub-wave 3.2;
     // `WIRE_LIMIT_DEFAULTS` below names the same numbers for the wire layer; `deltaNearDistance`,
     // `deltaFarRateFloor`, `outcomeFloorShare` and `downstreamBurstStructureShare` joined them on 2026-12-01).
@@ -747,6 +790,14 @@ export const UNIVERSE_RULE_TIMERS: Readonly<Record<string, TimerBase>> = {
   'expiry.sweepInterval': 'wall',
   'expiry.outageExtensionThreshold': 'wall',
   'limits.timeMessageWindow': 'upTime',
+  // Request universe-directory-7: the notice of a shortened removal date on the wall clock; the limit notice and
+  // the screening window in the ticks of the clock they are about; the retry of a link or meet request and the
+  // census refresh in up-time. `time.screenWindowPerRate` is a factor and `limits.replanCpuBudget` is CPU time.
+  'expiry.pressureNotice': 'wall',
+  'time.limitNoticeLead': 'ticks',
+  'time.screenWindowMin': 'ticks',
+  'time.linkRetryInterval': 'upTime',
+  'time.censusRefreshInterval': 'upTime',
 };
 
 // ----------------------------------------------------------------------------------------------- targets
@@ -1184,7 +1235,7 @@ export interface CapabilityReport {
 // added here by request.
 
 /** Version of the wire protocol. `HelloMessage.protocol` must equal the server's or the session is refused. */
-export const WIRE_PROTOCOL_VERSION = 4;
+export const WIRE_PROTOCOL_VERSION = 5;
 
 /**
  * The wire layer's limits as the DEFAULT rules document states them (`DEFAULT_UNIVERSE_RULES.limits`: one
@@ -1280,6 +1331,12 @@ export const WIRE_CONSTANTS = {
   /** Largest frame a server accepts from a client, and the largest frame anyone accepts, bytes. */
   maxClientFrameBytes: 64 * 1024,
   maxFrameBytes: 8 * 1024 * 1024,
+  /**
+   * Most entries of `ShipsMessage.removed`: a gateway session keeps the newest this many of what it is handed,
+   * and the codec refuses a longer list either way. A bound of the layout, not a rule; the age bound of the
+   * same list is the rule `expiry.accountRetention`.
+   */
+  removedShipsMax: 64,
 } as const;
 
 // --------------------------------------------------------------------------------------- shared parts
@@ -1485,6 +1542,27 @@ export interface SpawnQueuedMessage {
   /** The server's wall clock when this was sent, ms since the Unix epoch. */
   serverMs: number;
   padClass: PadClass;
+  /**
+   * Why the estimate is longer than the plain plan of the timetable (`LaunchDelay`); null or absent while it
+   * is the planned one. An estimate may shrink without a reason; whenever it GROWS the message carries one
+   * (lead decision F12 of 2026-12-01). A decoded message states what the sender stated.
+   */
+  reason?: LaunchDelay | null;
+}
+
+/**
+ * Why a launch-queue estimate grew (request universe-directory-7; lead decision F12): a kind the menu puts
+ * into words and the seconds it adds. The server sends no sentence.
+ *  'padOccupied'   the craft on the pad the request waits for is still there past its planned cycle: the
+ *                  estimate now runs to the end of its booked stay (`pads.maxStay` and the safing after it);
+ *  'stayExtended'  that craft has extended its stay (`pads.stayExtension`);
+ *  'padWithdrawn'  a pad of the class was taken out of use, and the request waits for another.
+ * A further kind is a change of the layout: a request against the wire.
+ */
+export interface LaunchDelay {
+  kind: 'padOccupied' | 'stayExtended' | 'padWithdrawn';
+  /** How much longer the wait is for it than the estimate it replaces ("up to this much more"), s of wall time; finite, not negative. */
+  seconds: number;
 }
 
 // ------------------------------------------------------------------------------- client -> server (13.3)
@@ -2027,9 +2105,35 @@ export interface PadsMessage {
   pads: PadState[];
 }
 
+/**
+ * A craft of the account that the universe removed while its owner had no session (request
+ * universe-directory-7; ARCHITECTURE 15.5: a removal "is shown as such, with its reason"). The menu words the
+ * line from the reason and the date; the server sends no sentence.
+ */
+export interface RemovedShip {
+  craftId: string;
+  /** The vessel that held it when it was removed. */
+  vesselId: string;
+  /** The craft's name as its owner gave it (a client's name: at most `WIRE_RANGES.maxNameBytes`, no control characters). */
+  name: string;
+  vehicleId: VehicleId;
+  /** Why (15.5): the removal reasons of `vesselRemoved`, and 'destroyed' for a craft that flew its fate unattended. */
+  reason: 'expired' | 'limit' | 'pressure' | 'rolledBack' | 'recovered' | 'lost' | 'destroyed';
+  /** Wall time of the removal, ms since the Unix epoch. */
+  removedWallMs: number;
+}
+
 export interface ShipsMessage {
   type: 'ships';
   ships: ShipRecord[];
+  /**
+   * What was removed since the account's last session ended, oldest first; empty or absent when nothing was.
+   * Stated in the first `ships` of a session and until that session ends (a resume states it again). BOUNDED,
+   * whatever the universe hands the gateway session: a removal older than `UniverseRules.expiry.accountRetention`
+   * is left out (an account away that long is itself removed), and of the rest the newest
+   * `WIRE_CONSTANTS.removedShipsMax` (64) travel; the codec refuses a longer list.
+   */
+  removed?: RemovedShip[];
 }
 
 export interface AssemblyMessage {

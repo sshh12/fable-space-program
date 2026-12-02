@@ -18,7 +18,7 @@ import type { ConicElements } from '../math/conic';
 import type { Vec3 } from '../math/vec3';
 import type { ControlInputs, CommandResult, PlayerCommands } from './controls';
 import type { BodyId, DefLibrary, ScenarioDef, SiteId, VehicleId } from './defs';
-import type { AssemblyView, CensusEntry, FeedEvent, LinkState, LobbySummary, PadClass, PadState, PresenceSummary, Prompt, RosterEntry, ShipRecord, TargetRef, UniverseRules } from './net';
+import type { AssemblyView, CensusEntry, FeedEvent, LaunchDelay, LinkState, LobbySummary, PadClass, PadState, PresenceSummary, Prompt, RosterEntry, ShipRecord, TargetRef, UniverseRules } from './net';
 import type { Marker, Patch, SimSnapshot } from './sim';
 import type { TerrainRefusal } from './terrain';
 
@@ -137,6 +137,13 @@ export interface LaunchQueueEntry {
    * scheduler of ARCHITECTURE 5.9). An estimate: it can grow as well as shrink, and the menu shows it as one.
    */
   etaSeconds: number;
+  /**
+   * Why the estimate is longer than the timetable's plain plan: a kind and the seconds it adds (`LaunchDelay`
+   * of the wire contract; lead decision F12 of 2026-12-01, request universe-directory-7). The menu puts it
+   * into words ("The craft on the pad is still there: up to 140 s more"); the session hands over no sentence.
+   * Null or absent while the estimate is the planned one; whenever the estimate has grown, it is stated.
+   */
+  reason?: LaunchDelay | null;
 }
 
 /** What the session asks the directory to keep it informed about (ARCHITECTURE 13.3 `Subscribe`, 14). */
