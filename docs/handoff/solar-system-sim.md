@@ -3,308 +3,7 @@
 Wave 4.1, MIGRATION_V2 step 4.1c. The Sun-rooted body system, prediction and navigation at solar-system scale,
 lazy terrain residency, reach, the transfer pilot and the activation tool. Built 2026-11-24 by one agent in one
 context; this file is the running state and the hand-off (PACKAGE_RULES 17). A successor continues from section 0
-and `git log -- <owned paths>`. THE FOUNDATIONS AFTER REVIEW 1 ARE R2 (the second builder: final) AND R1 (the
-first builder: as written, its superseded statements marked).
-
-## R2. The fix round, second builder: the bounds proven, the shown altitudes, findings 7, 8, 9, 15 (13 held)
-
-Built 2026-12-01 by the second builder of the fix round, after R1 (which stays below as written, with its
-superseded statements marked). Commits: 32a0137 (the stable surface's bound), ce99092 (the proven elevation
-ranges), then finding 15, finding 9, finding 7, finding 8, the shown altitudes of request solar-system-sim-6, and
-this section. The mission was flown after each group on the mission's path, each time 39 of 39 at the golden
-d534fd6218d2189d (R2.6).
-
-### R2.1 FOR ISLAND-CORE'S BUILDER: the bound of the stable surface
-
-```ts
-interface TerrainProvider {
-  // ... every member of R1.1, and:
-  stableSurfaceBound(bodyId: string, lambdaMin: number): number | null;   // NEW; throws TerrainNotLoadedError on a body that is not loaded
-}
-```
-
-`stableSurfaceBound(bodyId, lambdaMin)` is a PROVEN upper bound, over every direction of the body, of
-(ground - `stableHeightAt(bodyId, dir, lambdaMin)`) for the resident pyramid the provider holds; the ground is the
-collision surface and `heightAt` at any band no coarser than the stable one. `lambdaMin` at or below the pinned
-band (pass 0) gives the bound of the stable surface the island uses. `null` means NOTHING IS PROVEN for the body's
-data: a tile set with sparse levels or a body with flatten discs (THE EARTH AND THE MOON), or a tile set baked
-again since its proof (the proofs are keyed by `TileManifest.contentHash`).
-
-**What the island must do with it.** The terrain regime begins at a radar altitude H above the stable surface
-(invariant 12; `rules.terrain.requestRadarAltitude`, 2 km) and is safe only if real ground never stands higher
-above the stable surface than the altitude down to which the stable surface is still what a query answers. With
-B = `stableSurfaceBound(body, 0)`: real ground may stand B above the surface the island measures from, so a
-vessel at a radar altitude h above the stable surface may be only h - B above the ground. By the island's own
-statement of its limit (its hand-off, section 7) the stable surface answers down to 0.9 H: H must exceed B / 0.9.
-The stricter reading, that a touch of real ground is judged on the regime's surface ALONE (the hand-over is
-complete at 0.65 H), needs H above B / 0.65. Which of the two, and the margin, is the island's builder's to
-decide; either way H is per body, `max(rules.terrain.requestRadarAltitude, that)`, in every place the 2 km stands
-today (the trigger in `island.ts`, the hand-over in `environment.ts`, the Armed tier's terrain proximity). Where
-the bound is `null` (the Earth, the Moon) nothing changes: the rules' value stands, as flown. TWELVE of the 25
-away bodies have B above 2 km (R2.2); three of them by
-their data alone, attained: on Venus the real ground stands 4,404 m above the stable surface, on Mars 3,500 m, on
-Pluto 2,399 m. R1.2's "inside the 1,800 m except Venus" was a lattice miss of the sampling tool (its 400,000
-directions stand 19 km apart on Mars): Mars and Pluto are outside it too, at level 3 as well (2,914 m and 2,640 m
-found).
-
-**The top.** `elevationRange(id).max` of every away body is now a proven top (R2.2): above `radius + max` there is
-no ground. It rose on every body (Callisto 296 -> 5,004 m, Ganymede 323 -> 5,451 m, Venus 11,231 -> 16,969 m,
-Mars 26,205 -> 27,801 m): everything the island derives from `def.terrain.maxElevation` moves with it, with no
-change of code.
-
-### R2.2 The two bounds: how they are proven, and the table
-
-**The proof** (src/terrain/surfaceBounds.ts; tools/bodies/terrain-bounds.ts; no sampling anywhere in it):
-1. The surface of a data level is the Catmull-Rom bicubic of its tiles: on every cell a bicubic polynomial, which
-   lies inside its 16 Bezier control values. The largest and smallest control value of a tile's net (769 x 769
-   values) bound the surface over the whole tile.
-2. A cell of a finer level lies in one cell of a coarser level of the same face, so over it the coarser surface is
-   a polynomial too; its control values on the fine cell are the polynomial's blossom at the sub-interval's ends.
-   The difference of the two nets is the net of the difference: its extremes bound (fine level - coarse level).
-3. Every height the provider answers is a convex combination of level surfaces (the data chain of
-   src/terrain/evaluator.ts is D += c (bicubic_L - D), 0 <= c <= 1) plus the amplification. The stable surface at
-   its pinned band is the surface of the resident level alone.
-4. The amplification is bounded by construction: a point reads the 2 x 2 x 2 block of hash cells of each crater
-   class, `slots` candidates a cell, so at most 8 x slots craters of a class reach it; one raises the ground by at
-   most a fresh rim of the class's largest diameter and lowers it by at most its depth and a quarter of its
-   rounding; the noise octaves and the rocks by the model's own analytic bound. A worst case no body comes near
-   (eight fresh craters of the largest diameter of every class with their rims through one point), which is why
-   the bottom is so far down and why the bodies of bare reference surface (Ganymede, Callisto, Triton) carry bounds
-   of kilometres: proven, and far from tight. Tightening it means enumerating the crater field per body; it was not
-   done.
-5. The collision surface is the bilinear of the ground at the vertices of a quad: the bound adds the slope of the
-   stable data across one quad (centimetres to a metre) and, where the resident level is the tile set's deepest
-   (Deimos; any body held at its deepest level), what the amplification can lower the stable surface itself by.
-
-`node tools/dev/heavy.mjs --class=bake -- npx tsx tools/bodies/terrain-bounds.ts [--bodies a,b]` makes ONE
-EXHAUSTIVE PASS over every height tile of every level of a body (seams reconciled as at run time): 41,550 tiles on
-the 25 away bodies, 12 minutes on a loaded machine (Mars, Mercury and Pluto 8,190 tiles and 100 to 200 s each).
-(The commit message of 32a0137 says 43,494 tiles: wrong, it is 41,550.) It writes
-tools/bodies/sources/terrain-bounds.json (per body: content hash, tile count, the extremes of every level, of every
-(level - stable level) pair for stable levels 0 to 3, the slope, the parts of every bound, and a WITNESS: the
-difference the two surfaces really have in the cell where the nets differ most) and src/terrain/provenSurfaces.ts
-(the proofs by content hash, which the provider reads). tools/bodies/lib/build.mjs takes `maxElevation` and
-`minElevation` from that record and refuses a body whose baked manifest states another content hash. A body baked
-again has no bound and no generated terrain section until the tool is run on it.
-
-**The table** (m; resident level 2 is what every away body is held at; "found" is the witness: how much of the
-proven data bound is attained; sorted by the bound):
-
-| Body | Tiles | Top: data + rise = declared | Bottom: data - drop = declared | Band L2 | **L2: data (found) + rise = bound** | L3: data (found), bound | Over 2 km |
-|---|---|---|---|---|---|---|---|
-| venus | 2,046 | 10,979 + 5,990 = 16,969 | -4,522 - 38,538 = -43,061 | 18,567 | **4,956 (4,404) + 5,990 = 10,947** | 3,640 (3,336), 9,632 | **yes, by its data** |
-| ganymede | 510 | 0 + 5,451 = 5,451 | -0 - 33,817 = -33,817 | 8,072 | **0 (0) + 5,451 = 5,451** | 0, 5,595 | yes (the amplification's worst case) |
-| mars | 8,190 | 26,138 + 1,663 = 27,801 | -18,374 - 10,717 = -29,091 | 10,399 | **3,661 (3,500) + 1,663 = 5,325** | 3,101 (2,914), 4,766 | **yes, by its data** |
-| callisto | 510 | 0 + 5,003 = 5,004 | -0 - 30,975 = -30,975 | 7,395 | **0 (0) + 5,003 = 5,003** | 0, 5,034 | yes (the amplification's worst case) |
-| io | 510 | 7,910 + 3,543 = 11,454 | -5,790 - 22,996 = -28,787 | 5,588 | **1 (1) + 3,543 = 3,544** | 0, 3,629 | yes (the amplification's worst case) |
-| pluto | 8,190 | 6,509 + 623 = 7,132 | -4,102 - 3,823 = -7,926 | 3,646 | **2,730 (2,399) + 623 = 3,355** | 3,003 (2,640), 3,629 | **yes, by its data** |
-| europa | 510 | 1,800 + 3,311 = 5,111 | -1,300 - 20,226 = -21,527 | 4,788 | **1 (1) + 3,311 = 3,311** | 0, 3,314 | yes (the amplification's worst case) |
-| triton | 510 | 0 + 2,879 = 2,879 | -0 - 17,482 = -17,483 | 4,150 | **0 (0) + 2,879 = 2,879** | 0, 2,956 | yes (the amplification's worst case) |
-| titan | 2,046 | 390 + 2,672 = 3,063 | -290 - 16,536 = -16,827 | 7,899 | **1 (1) + 2,672 = 2,673** | 0 (0), 2,672 | yes (the amplification's worst case) |
-| mercury | 8,190 | 4,553 + 1,171 = 5,724 | -5,383 - 7,681 = -13,064 | 7,484 | **1,132 (1,039) + 1,171 = 2,304** | 923 (859), 2,095 | yes (data and worst case) |
-| oberon | 510 | 1,071 + 1,624 = 2,696 | -6,072 - 9,880 = -15,952 | 2,336 | **416 (388) + 1,624 = 2,042** | 0, 1,632 | yes (the amplification's worst case) |
-| titania | 510 | 1,220 + 1,677 = 2,898 | -7,329 - 10,221 = -17,550 | 2,420 | **355 (291) + 1,677 = 2,034** | 0, 1,682 | yes (the amplification's worst case) |
-| enceladus | 510 | 4,727 + 534 = 5,262 | -4,571 - 3,262 = -7,833 | 773 | **1,117 (1,067) + 534 = 1,661** | 0, 577 | no |
-| rhea | 510 | 1,500 + 1,628 = 3,129 | -1,100 - 9,907 = -11,007 | 2,342 | **1 (1) + 1,628 = 1,629** | 0, 1,634 | no |
-| iapetus | 510 | 11,400 + 1,569 = 12,969 | -22,200 - 9,530 = -31,730 | 2,253 | **1 (1) + 1,569 = 1,569** | 0, 1,586 | no |
-| umbriel | 510 | 1,144 + 1,223 = 2,367 | -5,723 - 7,533 = -13,256 | 1,794 | **312 (297) + 1,223 = 1,537** | 0, 1,230 | no |
-| ariel | 510 | 2,798 + 1,212 = 4,010 | -5,822 - 7,464 = -13,287 | 1,776 | **314 (308) + 1,212 = 1,530** | 0, 1,219 | no |
-| charon | 2,046 | 6,910 + 634 = 7,544 | -14,133 - 3,895 = -18,029 | 1,859 | **729 (609) + 634 = 1,364** | 525 (455), 1,162 | no |
-| dione | 510 | 2,000 + 1,180 = 3,180 | -1,800 - 7,256 = -9,057 | 1,722 | **1 (1) + 1,180 = 1,180** | 0, 1,181 | no |
-| tethys | 510 | 7,300 + 1,120 = 8,421 | -4,800 - 6,879 = -11,680 | 1,629 | **1 (1) + 1,120 = 1,121** | 0, 1,128 | no |
-| ceres | 2,046 | 17,358 + 461 = 17,819 | -27,651 - 2,969 = -30,621 | 1,441 | **299 (290) + 461 = 763** | 89 (86), 553 | no |
-| miranda | 510 | 4,830 + 499 = 5,330 | -5,447 - 3,040 = -8,487 | 723 | **111 (93) + 499 = 612** | 0, 518 | no |
-| mimas | 510 | 9,864 + 425 = 10,290 | -9,638 - 2,568 = -12,207 | 608 | **99 (92) + 425 = 526** | 0, 429 | no |
-| phobos | 510 | 2,939 + 24 = 2,963 | -2,929 - 139 = -3,069 | 34 | **101 (99) + 24 = 140** | 0, 59 | no |
-| deimos | 126 | 1,604 + 26 = 1,630 | -1,136 - 156 = -1,292 | 19 | **0 + 26 = 30** | (level 2 is its deepest) | no |
-
-Twelve bodies exceed the rules' 2 km at level 2: Venus, Mars and Pluto by their data alone (attained to 89, 96
-and 88 %); Mercury by data and worst case together (1,132 + 1,171); Ganymede, Callisto, Io, Europa, Triton,
-Titan, Oberon and Titania by the amplification's worst case alone (their data stands within 1 m to 416 m of the
-stable surface). Level 3 (65 MiB a body instead of 16) brings NONE of the first four under 2 km and only Oberon
-and Titania of the others: the level is a choice of memory, not of safety, and the trigger must come from the
-bound. The Earth and the Moon: NOT PROVEN (sparse levels; their ranges are the lead's data, on the mission's
-path, untouched); `stableSurfaceBound` answers null for them and nothing of theirs changed.
-
-What the proven ranges cost: the top rises by the amplification's worst case (the island loads a body and enters
-the terrain regime that much higher; the warp shell of src/sim/orbit/warp.ts and the transfer pilot's floors,
-radius + maxElevation + margin, move by the same: Dione +1,111 m, Callisto +4,708 m, Mercury +1,157 m). The bottom
-falls by up to 38 km (Venus), 34 km (Ganymede): only the renderer's horizon occluder (radius + minElevation,
-src/render/terrain/feature.ts:611) reads it, and culls less behind the horizon on those bodies; say so to
-terrain-render at activation.
-
-Tests: tests/unit/terrain-core/surfaceBounds.test.ts (10: the net against the run-time bicubic itself, equal at
-the cell corners, 20,000 random points each inside its cell's control values; a coarser tile's net on finer
-cells at 2, 4, 16 and 256 cells to one), tests/unit/terrain-core/provenBounds.test.ts (51 on the 25 bodies: the
-record is of the live data and the provider's table holds the same proof; EVERY stored sample of EVERY tile of
-the finest level, read from the tile files without the tool's arithmetic, inside the proven extremes and the
-declared range; the declared range is the proven one to the metre; on the three highest summits and the lowest
-point of the stable surface and two fixed places, with full detail loaded, 1,500 points a body at a band of 2 m
-and on the collision surface stay inside the range and no higher above the stable surface than the bound).
-
-### R2.3 The findings, final
-
-| # | Finding | State | Test |
-|---|---|---|---|
-| 1 | The ground of a lazy body does not exist for the physics | provider's side **fixed** (R1.1); the bounds the island decides on **proven** (R2.2); the island's side is island-core's | tests/unit/terrain-core/lazyResidency.test.ts, provenBounds.test.ts |
-| 2 | The dry run passes on a library the mission fails on | **fixed** (R1.4) | the dry run itself |
-| 3 | 65.4 MiB per body, pinned, nothing released | provider's side **fixed** (R1.2); the calls of `release` are island-core's | tests/unit/terrain-core/terrainBudget.test.ts |
-| 4 | Altitudes above the mean sphere on an oblate body | **fixed**: the atmosphere event and the warp limit (R1), and the shown values are in the snapshot (R2.4; request solar-system-sim-6 resolved); one line of island-core's is left (R1.1 item 7) | tests/unit/solar-system/oblateAltitudes.test.ts |
-| 5 | A giant has a solid sphere | island-core's (done there: a2b470e) | |
-| 6 | The closest-approach scan loses a minimum at either end | **fixed** (R1) | tests/unit/solar-system/closestApproachEnds.test.ts |
-| 7 | An open root patch is predicted for 60 days | **fixed**: to `PredictOptions.lostDistance` or MAX_PATCH_SPAN; and the sphere-entry search no longer crawls on a near-radial escape | tests/unit/solar-system/openRootPatch.test.ts |
-| 8 | No approach inside the target's own sphere | **fixed**, in a closed orbit too: the next periapsis | tests/unit/solar-system/targetInsideSphere.test.ts, tests/unit/sim-world/targetReadout.test.ts |
-| 9 | The chain search's two edges | **fixed**: the last sample interval; two open conics by their dynamics. The review's four far shallow minima were not reproduced and are not claimed | tests/unit/solar-system/chainApproach.test.ts |
-| 10 | The 1 mm at 250 years is met by a function nothing calls | **the claim is withdrawn** (R1.6); the one call is island-core's and moves the golden | |
-| 11 | The Earth is in the equinox-of-date frame | **stated** (R1.5); request solar-system-sim-7 is with shell-menu, open | |
-| 12 | Three things depend on the step sequence | island-core's | |
-| 13 | Sphere events to 1e-3 s | **HELD FOR THE LEAD, not committed** (R2.5) | |
-| 14 | The dry run deletes a tree that holds junctions | **fixed** (R1.4) | tests/unit/solar-system/activateLayout.test.ts |
-| 15 | `tidalLock` needs a frozen ellipse | **fixed**: the rate of the mean longitude from a kepler orbit with rates | tests/unit/solar-system/tidalLockRates.test.ts |
-
-Finding 7, for callers. `predictPatches` with no `horizon` runs an open patch about the root to
-`PredictOptions.lostDistance` (pass `rules.expiry.lostDistance`) and never beyond MAX_PATCH_SPAN; an explicit
-`horizon` wins; `DEFAULT_HORIZON` is exported for a caller that wants v1's 60 days. Two callers pass neither and
-changed: the rails (src/sim/island/rails.ts:41: an escape about the root is looked at again after 40 years or at
-the lost distance, where it was every 60 days) and the view's planning (src/sim/view/planning.ts:171, :204);
-both should pass `lostDistance`. src/sim/orbit/conjunction/chain.ts passes its own horizon and is unchanged.
-Found with it: `findSoiEntry` stepped by distance over the vessel's PERIAPSIS speed, which for an escape that left
-almost radially is as good as unbounded: every step fell to the 30 s floor (172,800 samples a child on the 60
-days; the forty years did not finish in three minutes). For an open conic whose periapsis lies outside the window
-the speed bound is now its largest speed in the window; a closed conic is searched to the bit as before.
-
-Finding 8, what a player sees. With the Moon targeted: on the coast the tile counts down to the periapsis of the
-flyby; inside the Moon's sphere the same periapsis (R1); after the capture, in orbit, it used to go blank and now
-names the next periapsis of the orbit (of the plan when there is one): time, distance from the centre, speed
-there. A path that meets the ground before its periapsis lists none. Twenty recorded states of
-tests/unit/sim-world/viewReference.test.ts differ in the readouts block by design and are entered there.
-
-Finding 9, for src/sim/orbit/conjunction. Same signature and options; lists can be longer (an approach in the last
-sample interval; a second approach of two open conics inside what was one sample); a piece on which either conic
-is closed is sampled to the bit as before. Before and after: two low orbits with their third approach 20 s and
-37 s before the span's end, 2 found, now 3; two flybys of the Earth 300 s apart on six days, 1 found (-492 s,
-2,142 km), now both (+896 s, 2,256 km).
-
-### R2.4 The shown altitudes (finding 4; request solar-system-sim-6, granted and resolved)
-
-In every snapshot since 1c4ebd5: `Readouts.apoapsisAltitudeAsl`, `Readouts.periapsisAltitudeAsl` (required),
-`Marker.altitudeAsl` (on every marker that states `altitude`) and `Marker.vacuumPeriapsisAltitudeAsl` (on the
-entry marker): the apsides and the marker points above the body's SURFACE OF REFERENCE (the spheroid of its shape
-under the point, less the sea level), the altimeter's convention. The four reference-radius fields keep their
-meaning and, on the shipped library, their bits; pilots and planners read them. `computeOrbitalReadouts().altitudeAsl`
-is above the surface of reference at its source too.
-
-**FOR THE HUD'S OWNER (flight-ui): show, and judge "below the surface" and "inside the air" on,
-`readouts.periapsisAltitudeAsl` and `readouts.apoapsisAltitudeAsl`** (src/ui/model.ts:342-384 and :737,
-src/ui/hud/hud.ts:1276 and src/ui/mfd/mfdPainter.ts:192 read `periapsisAltitude` / `apoapsisAltitude` today).
-**FOR THE MAP'S OWNER (map-multiplayer): the labels show `marker.altitudeAsl` and
-`marker.vacuumPeriapsisAltitudeAsl`** (src/map/labels.ts:93-98 formats `m.altitude` and
-`m.vacuumPeriapsisAltitude` today). Until they switch, the screens read as before: right on the Earth and the
-Moon, off by the bulge on a body with a shape (2,355 km shown for 774 km at Jupiter's equator).
-
-Edited beyond the delegation (the contract's four members, the two lines of src/sim/view/snapshot.ts, the fake
-session), each the least that keeps the tree compiling and its suites green; the lead may own or undo them:
-src/map/testing/syntheticSnapshots.ts, labs/flight-ui/flightState.ts (the pair, equal to the existing one),
-src/audio/config.ts (two keys in its table of every read-out), tests/unit/fakes/fakeSession.test.ts (the two paths
-beside their twins in the conformance table), tests/unit/sim-world/viewReference.ts (the four added members left
-out of the hashed blocks: with them in, all 200 recorded states differ; with them out, the readouts and patches
-blocks equal the recording in every state but the designed ones).
-
-### R2.5 Finding 13: HELD FOR THE LEAD, not committed, not in the tree
-
-The change is one line: `EVENT_TIME_TOLERANCE` 1e-3 -> 1e-6 in src/sim/orbit/events.ts:23 (the Brent roots and the
-golden-section refinements of the sphere-entry search). It MOVES THE FLIGHT, as expected, and nothing else of
-this round does: so it is not committed and not in the working tree (other builders fly the shared tree). The
-patch and the records are in out/scratch/sss-foundations-2/finding13/ (git-ignored: finding13.patch, before.json,
-after.json, the two comparison tables, the mission suite's log).
-
-How it was measured: an isolated copy of the committed tree at 1c4ebd5 (`git archive HEAD`, with links to
-node_modules and data/tiles; none of the other builders' uncommitted work), the flight recorded with
-tools/dev/record-mission-baseline.ts before and after the one line, compared with its `--envelope` against the
-flight before (`--reference`), and the whole mission suite run on the changed copy.
-
-| | Before (1c4ebd5) | With finding 13 |
-|---|---|---|
-| State hash | d534fd6218d2189d (the golden) | 8c17600333a0fae4 |
-| Steps | 596,915 | 596,935 |
-| Milestones | 17 | 17 |
-
-What moved, milestone by milestone (event time; the state differences are in the table of
-finding13/f13-envelope-vs-before.log): LIFTOFF to TLI_COMPLETE: NOTHING, every number equal. MOON_SOI_ENTER:
-27.5 microseconds EARLIER (the review measured the entries 0.13 to 0.66 ms late), da/a 6.6e-11, e 3.2e-11.
-LUNAR_ORBIT, LUNAR_TOUCHDOWN, LUNAR_LIFTOFF: the same event times, states equal to 1e-11 and better. Then the
-scripted pilot's 30 Hz decisions carry the difference on: MOON_SOI_EXIT +154.5 ms (da/a 4.9e-6),
-EARTH_PERIGEE_TARGETED +166.7 ms, ENTRY_INTERFACE +91.7 ms, DROGUE_DEPLOY +200.0 ms, MAIN_DEPLOY +166.7 ms,
-SPLASHDOWN +258.3 ms.
-
-THE ENVELOPE: all 17 milestones about the same body in the same situation and inside twice the controls' spread
-(the allowed differences there are 107 s to 1,430 s in event time from the Moon's sphere on: the envelope is a
-sanity bound after TLI, as tools/dev/mission-baseline.ts says of itself). THE MISSION SUITE: 34 of 39; every
-gate of the flight passes (the landing, the entry corridor, the splashdown, the perturbed flights, the browser
-loop). The five that fail are the pins, each of which a re-record replaces: the golden (hash and step count), the
-trajectory guard's attended craft at 400 ticks, its launch clamps (130 samples, from sample 265 on: the same
-states at ticks 0.8 to 1.6 s apart), its debris fates (ONE piece outside: the Kestrel apex cover comes down
-698.3 m from the recorded place, against the guard's 500 m), and the QA scenarios on disk (captures of the flight:
-tools/sim/captureScenarios.ts). One more pin moves outside the mission: tests/unit/sim-world/viewReference.test.ts
-(the readouts block of the recorded qa-translunar states, first at sample 46: the approach it predicts changes in
-its last digits); the orbit, navigation, world and island suites are otherwise green on the changed copy (463
-pass; on the copy without the change that test passes too). (The same tool's comparison against tests/mission/baseline-v1.json puts
-STAGE_SEP_1 outside by 0.042 s of 0.033 s for the flight before AND after alike: that is today's golden against
-the v1 baseline, not this change.)
-
-What it buys: the sphere crossings of every vessel to a microsecond instead of a fraction of a millisecond (the
-review: 6.6 cm after three days past the Moon, 4.2 mm at Neptune), at a few more Brent steps per crossing. What
-it costs: one more re-record of the golden, the trajectory guard, the QA captures and whatever was captured from
-them. The lead decides; to apply it: the patch, then the re-record.
-
-### R2.6 The original flight
-
-`node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`, each time 39 of 39, which asserts the golden
-d534fd6218d2189d (tests/mission/golden.json):
-- on the shared tree with 32a0137 and ce99092 committed and findings 7, 8, 9 and 15 in it (16:29, 200 s);
-- again with the sphere-entry search's speed bound of finding 7 (16:37, 186 s): then b711ffb, 9a1888f, 7d7a8f5
-  and 347368c were committed, one finding each;
-- with the shown altitudes in the tree (16:46): then 1c4ebd5;
-- and the committed tree BY ITSELF: an isolated copy of 1c4ebd5 (`git archive HEAD`, none of the other builders'
-  uncommitted work) recorded with tools/dev/record-mission-baseline.ts flies state hash d534fd6218d2189d in
-  596,915 steps, 17 milestones.
-The shared tree held island-core's uncommitted work on the terrain regime throughout; the flight was the golden
-with it each time. At 1c4ebd5 two suites fail in the shared tree with that work and not from this package:
-tests/unit/sim-world/scenario.test.ts (the pad start: `terrain.pending` true) and the `session` block of twenty
-lunar-direct states of tests/unit/sim-world/viewReference.test.ts; both passed ten minutes earlier on 347368c
-(the commit message of 1c4ebd5 says "an hour": ten minutes), and both pass on the isolated copy of 1c4ebd5.
-
-### R2.7 Acceptance of the fix round
-
-| Line | State | Evidence |
-|---|---|---|
-| `elevationRange(id).max` and `.min` are proven bounds for every body | **MET for the 25 away bodies**, by an exhaustive pass over every baked tile plus the amplification's bound by construction; **NOT for the Earth and the Moon** (sparse levels; the lead's data on the mission's path; unchanged) | R2.2; provenBounds.test.ts |
-| A test per body: the declared range contains every height of an exhaustive or adversarial scan | **Met** (25 bodies): every stored sample of the finest level; 1,500 points on the summits and the lowest ground at a band of 2 m and on the collision surface | provenBounds.test.ts (51) |
-| A contract member with a proven bound of (ground - stable surface) for the resident level in use | **Met**: `stableSurfaceBound`; null where nothing is proven (the Earth, the Moon) | 32a0137; R2.1, R2.2 |
-| The bound for each lazy body, and which exceed 2 km | **Met**: the table; twelve exceed it, three by their data alone | R2.2 |
-| The shown altitudes in the snapshot, the golden unchanged, the request resolved, the line for the HUD and the map | **Met**; the screens themselves are their owners' | R2.4; 1c4ebd5 |
-| Finding 7 | **Met** | openRootPatch.test.ts (3) |
-| Finding 9, signatures kept | **Met** for the two edges; the four far shallow minima of the review not reproduced | chainApproach.test.ts (8) |
-| Finding 15 | **Met** | tidalLockRates.test.ts (3) |
-| Finding 13 | **Measured, held** | R2.5 |
-| Finding 8 in a closed orbit | **Met** | targetInsideSphere.test.ts (3), targetReadout.test.ts |
-| The original flight after every commit on its path | **Met**: 39 of 39 at d534fd6218d2189d, three runs | R2.6 |
-
-### R2.8 What is left, and for whom
-
-- **The lead**: the decision on finding 13 (R2.5); the Earth's and the Moon's ranges and stable bound are not
-  proven (a pass over their sparse levels and a bound of the `earth-landcover` model would be needed, and their
-  declared ranges are on the mission's path); the edits beyond the delegation (R2.4).
-- **island-core**: the trigger of the terrain regime from `stableSurfaceBound` per body (R2.1); `lostDistance`
-  to the rails' and the planning's `predictPatches` (R2.3, finding 7); R1.1's list is otherwise as it was.
-- **flight-ui, map-multiplayer**: show the `Asl` members (R2.4).
-- **terrain-render, at activation**: the horizon occluder reads `minElevation`, which is now a proven bottom tens
-  of kilometres down on the bodies of procedural craters (R2.2).
-- **The transfer pilot's builder**: the declared tops rose (Dione +1,111 m, Callisto +4,708 m, Mercury +1,157 m,
-  Venus +5,738 m); its floors are radius + maxElevation + margin. Its flights were not re-flown here.
-- **Not done**: a tighter proven bound of the amplification (enumerating the crater field per body), which would
-  bring Ganymede, Callisto, Io, Europa, Triton, Titan, Oberon and Titania under 2 km and the bottoms back up.
-  shell-menu's sentence (request solar-system-sim-7) is with its builder.
+and `git log -- <owned paths>`.
 
 ## R1. The fix round after review 1 of the foundations (docs/qa/v2/solar-system-sim.review-1.md)
 
@@ -415,10 +114,6 @@ per home body plus the Earth's land cover. At the default budget of 384 MiB one 
 landers (measured: 381.0 MiB in use; the ninth is refused with a result). The review's probe F3b failed at the
 fourth.
 
-> SUPERSEDED BY R2.2. The table below is SAMPLED and too low: its lattice missed Mars (1,420 m here, 3,500 m
-> found by the exhaustive pass) and Pluto (1,582 m here, 2,399 m), so "inside the 1,800 m except Venus" is false.
-> The proven bounds per body, at levels 2 and 3, are the table of R2.2.
-
 **The level, with numbers** (`AWAY_RESIDENT_LEVEL = 2`, `TerrainProviderOptions.awayResidentLevel`;
 `node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/bodies/stable-surface.ts`: 400,000 lattice directions per
 body and a local search from the 64 worst; the real ground is the height function at a band of 8 m with every data
@@ -451,7 +146,7 @@ on Mars and Pluto. The level is a rule of the provider keyed on the library's la
 the staged terrain files all state `residentLevel: 3` (bodies-ephemeris's), and a per-body choice (Mars at 3) would
 be that field with the cap lifted. Every host of one universe must use the same `awayResidentLevel`.
 
-(SUPERSEDED: since ce99092 the top and the bottom of every away body are proven, R2.2.) THE TOP IS NOT PROVEN, ONLY SAMPLED. Nothing here proved that no ground stands above `elevationRange.max`: the
+THE TOP IS NOT PROVEN, ONLY SAMPLED. Nothing here proves that no ground stands above `elevationRange.max`: the
 declared tops are the bakes' data maxima and the procedural detail rides on them. What was measured: the stable
 surface stays inside the range at 500 directions on each of the 25 away bodies (lazyResidency.test.ts), and
 `stable-surface.ts` prints the highest fine ground it finds against the declared top; it was run on FOUR bodies
@@ -460,8 +155,6 @@ the tops are tight: a consumer deciding "certainly no ground" keeps its own marg
 `requestRadarAltitude + 100` is far above anything seen).
 
 ### R1.3 The findings
-
-(The first builder's table, as it stood. THE FINAL TABLE IS R2.3.)
 
 | # | Finding | State | Test |
 |---|---|---|---|
@@ -518,9 +211,6 @@ bits of every rails state, so it moves the golden and needs the envelope proof a
 
 ### R1.7 What is left of this round (the builder stopped here on its context budget)
 
-(SUPERSEDED: findings 7, 9 and 15 are fixed, R2.3; the request's contract step and producer lines are in,
-R2.4; finding 13 is measured and held for the lead, R2.5. What is left now: R2.8.)
-
 - **Finding 7**: `runChain` (src/sim/orbit/patches.ts:180) ends an open patch about the root at `horizon` (60
   days). To build: `PredictOptions.lostDistance` (the rules' `expiry.lostDistance`), an open root patch running
   to its outbound crossing of it (`nextRadiusCrossing(o, lostDistance, 1, t)`) or `MAX_PATCH_SPAN`; an explicit
@@ -555,15 +245,20 @@ two defaults tested; fba410b the pilot's takeover in a planet's sphere, Newton c
 2098fa6 perigee kicks and the floor rule. Third builder (2026-11-30): 86bd452 the long departure planned as a
 finite burn and flown under SAS holds, the flyby targeting of a moon, Callisto flown whole; then this file,
 requests island-core-4 (closed) and solar-system-sim-5; 6e1506b the finite capture; aea04df Mercury flown from the
-refuel orbit; 4874538 the Dione flight (open).
+refuel orbit; 4874538 the Dione flight (open). Fourth builder (2026-12-01, the pilot only): 6b5d6af the arrival at a
+planet for a moon, planned (the B-plane aim, the choice by cost, the phasing, the moon's track); af918e5 that
+arrival flown, Dione closes; 66fe027 every moon flight on it (Dione on three depot flights, Callisto, Phobos);
+then this file and the second addendum to request solar-system-sim-5.
 
-**Where the flights stand (final; read section 6).** Seven whole transfers fly under real physics through the
-player's commands: Mars from three dates, Venus, Phobos to a closed orbit inside its sphere, CALLISTO ON THE
-ALBATROSS from the 200 km orbit (bound, e 0.64; 320 of 10,234 m/s left by the propellant read-out) and MERCURY
-from the high refuel orbit (bound, e 0.86; 1,217 m/s left of 9,944 on THREE depot flights, 1,525 of 10,234 on
-four). The line for this package (the lead, 2026-11-30): Callisto whole AND two of Mercury, Dione, Miranda by
-flight. MET: Callisto, Mercury. NOT MET: the second marginal body. Dione was flown and does not close on this
-pilot's rendezvous path (item 0 below); Miranda was not tried.
+**Where the flights stand (final, at 66fe027; read section 6).** Ten whole transfers fly under real physics
+through the player's commands, all in `SOLAR_SYSTEM_FLIGHTS=1` (15 tests with the five arrival legs: 15 passed):
+Mars from three dates, Venus, Phobos to a closed orbit inside its sphere (1,181 of 6,517 m/s left), CALLISTO ON
+THE ALBATROSS from the 200 km orbit (bound, e 0.66; 753 of 10,234 m/s left by the propellant read-out), MERCURY
+from the high refuel orbit (1,217 m/s left of 9,944 on THREE depot flights, 1,525 of 10,234 on four) and DIONE
+from the refuel orbit to a closed orbit inside its sphere (683 m/s left of 9,944 on THREE depot flights, 965 of
+10,234 on four). The line for this package (the lead, 2026-11-30): Callisto whole AND two of Mercury, Dione,
+Miranda by flight: MET with Callisto, Mercury and Dione. Miranda was not flown; by the pilot's own plan it does
+not close on the window tried (item 1 below).
 
 **The fault that stopped Callisto** was not the elliptical `ejectionBurn` (item 0 of the list this replaces): a
 test holds it to 0.001 deg and 0.1 m/s on ellipses of e 0.3 to 0.97 with the apse line up to 10 deg off, and it
@@ -575,30 +270,55 @@ planned on a period of 15,814 s where the coasting orbit has 16,173 s, so it was
 orbit (500,097 s) while the craft coasted on one of 6.05 days (523,029 s and still growing): 12.7 hours before
 the perigee, about 150,000 km out, hence "misses Jupiter by 604 Gm".
 
-**Not done** (in the order a successor should take them):
-0. DIONE (four depot flights, full tanks; `SOLAR_SYSTEM_FLIGHTS=dione`, run by name only, expects success and
-   FAILS). As flown at 4874538: window 208 days after 2030-01-11, 1,718 days; plane trim 0.5 m/s; escape 4,522 m/s
-   in 1,234 s (the perigee impulse 4,310: loss 213, 4.9 %; 0.071 deg off the wanted asymptote); corrections 0 and
-   8; at Saturn the approach 64, the capture 1,271 at a periapsis 35,000 km inside Dione's orbit, THE ORBIT RUNS
-   AGAINST DIONE'S: reversed at the apoapsis for 570, the phasing 2,347, its trim 434, then the final trim is
-   refused (over 60 m/s): 1,110 m/s left by the read-out where the velocity match with Dione from that phasing
-   orbit (e 0.49) needs about 2,200. What it proves: NOT that the hardware cannot (the ideal sum at Saturn, from
-   the excess of 5,984 m/s to Dione's circular speed at its orbit radius, is 5,364 m/s: with the departure flown
-   that is about 9,990 of 10,234), but that this rendezvous path wastes over 1,000 m/s that Dione's margin (under
-   250 m/s) does not have. What to build: (a) the heliocentric and sphere-edge corrections of a tiny moon aim the
-   PROGRADE hyperbola in the moon's plane with its periapsis on the moon's orbit (the first two components of
-   `flybyResidual`; today `rendezvousTick` case 0 sets the radius and the plane's node, not the sense); (b) the
-   capture at the planet goes straight into the phasing orbit (the period that brings the moon a standoff ahead at
-   the next periapsis), not into the 0.3-sphere ellipse and down again; (c) the match at that periapsis. Then the
-   sum at the planet is the ideal one plus trims.
-1. MIRANDA (three depot flights give 132 m/s by the count, four 423; a 5,600-day cruise: `fly` allows 8 years,
-   raise `maxSimTime`): the same rendezvous, so after item 0.
-2. Enceladus, Io and Mimas are no longer this package's (the lead: no docked start until contact-docking).
-3. The escape is aimed at the planet's centre; for a moon the first correction then moves the flyby to the
-   tangent prograde pass and its timing (164 m/s for Callisto at day 5 of the cruise). Aiming the escape at that
-   B-plane point and arrival time (the arrival date is free within the moon's period) would save most of it.
+**Not done, and where the arrival is not what the words of its brief say** (in the order a successor should take
+them):
+0. THE ARRIVAL FOR A MOON (section 6) is built and flown. Four things a reviewer should hold against the words
+   "the capture orbit prograde and in the moon's orbital plane, the phasing chosen by the capture orbit's period":
+   - The capture orbit about the planet is prograde with its APSE LINE in the moon's plane (0.005 deg out of it
+     at Saturn). It is NOT in that plane, and cannot be when the approach is not: every orbit a capture burn at
+     the periapsis leaves holds the approach asymptote. Dione's window arrives 18.9 deg out of Dione's plane; with
+     the periapsis deep the capture orbit stands 69.4 deg to it. The burn at the far node turns it: 305 m/s there,
+     where the coplanar raise of the periapsis alone would be 181.
+   - The phasing is planned by the capture orbit's period (`phasedApoapsis`: the energy the capture burn is cut
+     at), and for a slow moon the cut holds it (Callisto: 11 deg of its orbit left). For a fast moon it cannot:
+     0.24 m/s of the cut at Saturn's periapsis moved the meeting 155 deg along Dione's orbit. What the cut leaves
+     is taken by the radial part of the far-node burn: 15.1 m/s at Saturn, 17.1 at Jupiter, 15.4 at Mars. No
+     phasing trim is flown; the 434 m/s trim of the flight of 4874538 is gone.
+   - The periapsis is the cheapest for the whole sequence of the radii scanned, and the scan starts at the
+     pilot's own periapsis for the planet (a giant: 0.2 radii above its equator, 11,646 km at Saturn), not at the
+     capture floor (the air's top plus a tenth, above the spheroid: 1,160 km). The plan puts about 15 m/s below it.
+   - A tiny moon is met by a velocity match behind it, a closing arc and a capture: 3,916 m/s planned at Dione
+     where one impulse at Dione would be 3,744 (172 more). The match is a node burn of PilotCore on one inertial
+     direction (3,760 m/s; the slow engines left 76 m/s, which two trims took out). A burn held on the
+     target-relative retrograde marker would be the cleaner way; not built.
+   The flyby (the pilot's way to a large moon until af918e5) is kept and costed, and the planner chose the capture
+   sequence for every moon flown: the flyby is flown today only by the Callisto arrival leg with
+   `arrival: 'flyby'`.
+1. MIRANDA: NOT FLOWN (the line did not need it), and by the pilot's plan it does not close on the window tried.
+   The cheapest direct arc of the 400 days from 2030-01-11 (6,312 days, arriving 2047, three years before
+   Uranus's equinox) comes in 70.2 deg out of Miranda's plane. No flyby exists, and a periapsis can lie in the
+   moon's plane only at 459,000 km or more (3.5 radii of Miranda's orbit): `planMoonArrival` states 2,114 m/s for
+   the capture at 461,400 km, 164 at the far node, 2,624 at Miranda: 4,902, with the departure impulse of 5,194
+   that is 10,095 m/s before any loss, correction or trim (Dione's flight spent 311 over its impulses), against
+   9,944 on three depot flights and 10,234 on four. The reach table's Miranda (802 m/s at three flights) is a
+   coplanar sum (`capture at` 3,831 m/s). The same holds for every Uranian moon on an arrival near that equinox.
+   What might close it: a three-burn sequence (the capture deep in whatever plane holds the asymptote, a burn at
+   the far apoapsis onto an orbit whose far node lies in the moon's plane, the turn into that plane there); not
+   built, not costed. `fly(..., pilotOptions, maxSimYears)` takes the 17-year cruise.
+2. Enceladus, Io and Mimas are contact-docking's (no docked start before it). Section 7 states what the pilot
+   needs for them and what the arrival planner already says about them.
+3. The escape is aimed at the planet's centre; the first correction then moves the approach onto the B-plane
+   aim: 11.4 m/s planned for Dione, 62.7 for Callisto, 131.3 for Phobos (most of that last one is the departure's
+   own error, as on the Mars flight of the same start). Aiming the escape at the B-plane point would save part.
 4. The planning service (`PlanningService` of session.ts) is not wired by this package: `LocalSession` is
    universe-directory's (4.2). Its five calls map to functions here (section 2, "For the planning service").
+5. THE FLIGHT TESTS HOLD TERRAIN BY HAND (`fly` of transferFlight.test.ts): the target's, and that of every other
+   moon of the target's planet (a planned path about Saturn through Rhea's sphere made the predictor ask for
+   Rhea's ground, and an unloaded body has none: R1.1). The lines can go once the island and the predictor hold a
+   body before a path comes under the top of its elevation range (island-core's round).
+6. `PilotCore` (src/pilot/core.ts, not this package's) ends a node burn while slow engines still spool down, and
+   its record of a burn leaves the tail out: on the Albatross the pilot's record of a flight is up to 130 m/s
+   below the propellant read-out (Dione: 9,141 against 9,269). Every margin in this file is the read-out's.
 
 **Decisions taken, and why**
 - `PredictOptions.encounterRevolutions` defaults to 1 (v1's window), not ARCHITECTURE 8.4's three periods: as the
@@ -767,6 +487,30 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
   `apoapsisShare`, `flownDeltaV`), constants `CAPTURE_GROUND_MARGIN` (10 km), `CAPTURE_RAISES` (3),
   `CAPTURE_WIDER_SHARES` (0.6, 0.9). tests/unit/solar-system/flightPlane.ts: `refuelStart(targetId, fromUt, toUt,
   floorInclinationDeg, parkingAltitude): Promise<RefuelStart>` (the cruiser in the high refuel orbit set for a window).
+- The arrival for a moon: `transferMath.ts` `planMoonArrival(a: MoonArrivalInput): MoonArrivalPlan` (`{ flyby:
+  FlybySequence | null; capture: CaptureSequence | null; choice }`), `captureSequence(a, rp): CaptureSequence |
+  null` (`periapsis`, `inclination`, `captureDeltaV`, `nodeDeltaV`, `relativeSpeed`, `moonDeltaV`, `cost`,
+  `duration`, `aim`), `arrivalAim(mu, sIn, vinf, W, rp): ArrivalAim | null` (`B`, `P`, `h`, `inclination`,
+  `declination`), `approachOf(c): { sIn; vinf; B } | null`, `phasedApoapsis(mu, rp, apoapsis, tangent, tPeriapsis,
+  P, W, track, maxSpan = 0.25): { apoapsis; meetUt; miss } | null`, `bodyTrack(orbit: TrackElements | null, muSum,
+  osculating, r0, v0, nowUt): BodyTrack` (`at(t)`, `period`, `secular`), `closestOnTrack(c, t0, t1, track, samples =
+  256)`, `closingPass(muMoon, rp, soi, factor, atLeast = 0): { speed; offset }`, `moonCaptureDeltaV`,
+  `spheroidRadius(equatorial, polar, sinLat)`, `ARRIVAL_PERIAPSIS_STEPS` (400), `ARRIVAL_PERIAPSIS_TOP_SHARE` (0.5).
+  `transfer.ts`: `TransferPilotOptions.arrival?: 'flyby' | 'capture'` (asked for: flown whatever it costs),
+  `TransferPilot.arrival: ArrivalRecord | null` (`choice`, `byCost`, `flybyCost`, `captureCost`, `vinf`,
+  `declination`, the sequence as planned: `periapsis`, `apoapsis`, `inclination`, `captureDeltaV`, `nodeDeltaV`,
+  `relativeSpeed`, `moonDeltaV`, `periapsisFloor`, `captureFloor`; as flown: `flownPeriapsis`, `flownApoapsis`,
+  `flownInclination`, `flownApseLatitude`, `phasedApoapsis`, `phaseAtNode`, `nodeBurn`, `nodeRadial`,
+  `meetingDistance`, `meetingSpeed`), `TransferPilot.planetCapture: CaptureRecord | null` (the capture at the
+  planet of a capture sequence); constants `RING_CLEARANCE` (0.02), `ARRIVAL_AIMS` (3), `ARRIVAL_AIM_TOLERANCE`
+  (0.002), `ARRIVAL_AIM_MIN_LEAD` (6 h), `ARRIVAL_NODE_TRIMS` (2), `MEETING_TRIM_LEADS` (5, 0.5, 0.1 moon periods),
+  `MEETING_SAMPLES` (512), `RENDEZVOUS_MATCH_MISS_SHARE` (0.25), `RENDEZVOUS_MATCH_TRIMS` (2),
+  `RENDEZVOUS_MATCH_TRIM_MIN` (1 m/s), `RENDEZVOUS_TIMING_ALLOWANCE` (120 s), `RENDEZVOUS_CLOSING_SPEED` (1.25),
+  `RENDEZVOUS_CLOSING_MIN_TIME` (600 s), `RENDEZVOUS_CLOSING_PERIOD_SHARE` (0.12), `RENDEZVOUS_LAST_CLOSING_LEAD`
+  (900 s), `TINY_SPHERE_TRIMS` (2), `TINY_SPHERE_TRIM_LEAD` (120 s), `TINY_SPHERE_GROUND_SHARE` (0.25). GONE with
+  the old rendezvous: `RENDEZVOUS_MATCH_STANDOFFS`, `RENDEZVOUS_PHASINGS`, `RENDEZVOUS_FINAL_TRIM_SHARE`,
+  `RENDEZVOUS_MIN_PERIOD_SHARE`, `RENDEZVOUS_APSIS_OFFSET`. `fly(scenarioId, targetId, startUt, arrival?, refuel?,
+  pilotOptions = {}, maxSimYears = 8)` of the flight test returns `arrival` and `planetCapture` too.
 - `transferMath.ts`: `lambert(mu, r1, r2, tof, refNormal)`, `stateOnConic(c, t)`, `positionOnConic(c, t)`,
   `bodyStateAt(body, parent, t)`, `closestToMoon(c, t0, t1, moon, planet)`, `ejectionBurn(mu, r, v, vinf, nearDt):
   EjectionBurn | null`, `stateAfterBurn`, `aimDeparture(mu, r, v, nowUt, soi, origin, parent, muParent, target,
@@ -778,25 +522,7 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
 - `node tools/bodies/activate.mjs [--dry-run] [--keep] [--skip-start-time]` (flies the mission: R1.4); `npx tsx tools/bodies/activate-check.ts --defs <root> [--reference <root>]`; `npx tsx tools/bodies/activate-flight.ts` (the flight alone, on the library of the layout it stands in); `npx tsx tools/bodies/stable-surface.ts [--bodies a,b] [--samples n] [--levels 3,2,1]` (R1.2); `tools/bodies/lib/layout.mjs`: `linkDir(target, at, links)`, `unlinkDir(at)`, `linksUnder(dir)`, `removeLayout(work, links, removeTree?)`.
 - New in src/sim/orbit and src/sim/nav in the fix round (R1.3, finding 4): `surfaceRadiusInertial(system, bodyId, dirInertial): number`, `surfaceAltitudeEntryTime(system, o, altitude, tFrom): number | null`, `SURFACE_SHELL_MIN_STEP` (events.ts); `markerAltitudeAsl(system, marker): number | undefined`, `vacuumPeriapsisAltitudeAsl(system, patch): number` (patches.ts); `apsisAltitudesAsl(system, bodyId, r, v, ut): { apoapsisAltitudeAsl; periapsisAltitudeAsl }` (nav/readouts.ts).
 
-### Added by the fix round's second builder (R2)
-- `TerrainProvider.stableSurfaceBound(bodyId: string, lambdaMin: number): number | null` (the contract; R2.1).
-- src/terrain/surfaceBounds.ts: `interface SurfaceProof { levelMin: number[]; levelMax: number[]; above: number[][]; slope: number[] }`,
-  `bezierNet(q: Int16Array, scale: number, offset: number, cell0X: number, cell0Y: number, cellsPerCell: number, out: Float64Array): void`,
-  `amplificationBound(def: BodyDef, globalMaxLevel: number, model: AmplificationModel, log2Band?: number): { rise: number; drop: number; basis: string }`,
-  `stableBoundFromProof(proof: SurfaceProof, residentLevel: number, level: number, rise: number, quadReach: number, stableDrop?: number): number | null`,
-  `slopeBound`, `shortestCell`, `collisionQuadReach`, `NET_SIZE`, `PROVEN_STABLE_LEVELS`; src/terrain/provenSurfaces.ts:
-  `PROVEN_SURFACES: Readonly<Record<string, SurfaceProof>>` by content hash (generated).
-- tools/bodies/terrain-bounds.ts (the exhaustive pass; R2.2); tools/bodies/sources/terrain-bounds.json (its record).
-- src/sim/orbit/patches.ts: `PredictOptions.lostDistance?: number`; `horizon` absent no longer means 60 days (R2.3).
-- src/sim/bodies: `SecularKeplerEphemeris.meanLongitudeRate: number`, `.meanDirectionAt(ut: number): Vec3`;
-  `rotationModel(def: RotationDef, orbit: KeplerEphemeris | SecularKeplerEphemeris | null, bodyId: string): RotationModel`.
-- src/sim/nav/readouts.ts: `computeOrbitalReadouts` states `apoapsisAltitudeAsl` and `periapsisAltitudeAsl`;
-  src/sim/orbit/patches.ts: every marker with `altitude` states `altitudeAsl`, the entry marker
-  `vacuumPeriapsisAltitudeAsl` (the contract's members of request solar-system-sim-6; R2.4).
-
 ## 3. Acceptance, measured
-
-(The lines of the fix round after review 1 are in R2.7.)
 
 (Machine shared with five other packages; timings provisional.)
 
@@ -812,8 +538,9 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
 | A Neptune approach finds Triton | Met |
 | Chain closest approaches against brute force at 1 s: 1 m, 0.1 s; cost at most 1 ms for three LEO orbits | Met (two LEO orbits, a 14 km/s head-on pass, a lunar arrival across an SOI change); 0.08 ms for three LEO orbits |
 | Rails of every body and a craft at 1e7x for 250 years: phase error under 1 mm of arc; no NaN | NOT MET BY THE RAILS AS WIRED (review 1, finding 10; R1.6): the 1 mm holds for `propagateAtTick` (double-double reduction: 1.2e-5 mm of arc for a low orbit over 47,337 frames), which no rails call; the rails' `propagate` differs from it by 1.70 mm after 250 years (0.34 mm after 50; the review's measurement). No NaN: met, every body finite at every frame |
-| Transfer pilot: Mars from 200 km with 6.5 km/s, three dates; Venus, Titan or Callisto, Phobos | MET, six whole flights, gated, re-flown at 86bd452: Mars x3 (4,871 / 4,739 / 4,467 m/s of 6,517; bound e 0.959 / 0.959 / 0.960; 17 s wall each), Venus (4,307 m/s, e 0.934, 17 s), Phobos (6,017 m/s, a closed orbit inside its 16.6 km sphere above its highest ground, e 0.031, 32 s), CALLISTO on the Albatross (9,890 of 10,234 m/s by the propellant read-out, 9,810 by the pilot's record; bound e 0.684, periapsis 109 km, apoapsis 10,990 km; 919.7 d; 97-106 s wall) |
-| THE OPEN LINE (the lead, 2026-11-30): Callisto whole on the committed deep-space ship, AND two of Mercury, Dione, Miranda by flight, each margin as flown | TWO OF THREE PARTS MET. Callisto: met (320 m/s left of 10,234). MERCURY: MET, and it closes on THREE depot flights: 1,217 m/s left of 9,944 by the read-out (8,727 spent where the table's `after` is 9,721); on four, 1,525 of 10,234. The second marginal body: NOT MET. Dione flown, fails at Saturn on the pilot's rendezvous path with 1,110 m/s left and about 2,200 still needed; Miranda not tried (section 0 items 0, 1) |
+| Transfer pilot: Mars from 200 km with 6.5 km/s, three dates; Venus, Titan or Callisto, Phobos | MET, six whole flights, gated, re-flown at 66fe027 (delta-v left by the propellant read-out): Mars x3 (1,654 / 1,789 / 2,059 m/s of 6,517; bound e 0.959 / 0.959 / 0.960), Venus (2,220, e 0.934), Phobos (1,181; a closed orbit 14.6 x 15.3 km from its centre, inside its 16.6 km sphere and above its highest ground at 14.0 km, e 0.024), CALLISTO on the Albatross (753 of 10,234 m/s; bound e 0.663, periapsis 105 km, apoapsis 10,011 km; 1,038.2 d; 198 s wall) |
+| THE LINE (the lead, 2026-11-30): Callisto whole on the committed deep-space ship, AND two of Mercury, Dione, Miranda by flight, each margin as flown | MET, by the propellant read-out. Callisto: 753 m/s left of 10,234 from the 200 km orbit. MERCURY: closes on THREE depot flights, 1,217 m/s left of 9,944 (four: 1,525 of 10,234). DIONE: closes on THREE depot flights, 683 m/s left of 9,944 in a closed orbit 951 x 1,152 km from its centre (its highest ground 565 km, its sphere 1,954 km); on four, 965 of 10,234; the reach table states 333 and 606. Miranda: not flown, and by the pilot's plan it does not close on the window tried (section 0 item 1) |
+| The arrival for a moon, planned (added) | Each planning function against an independent calculation (tests/unit/solar-system/arrival.test.ts, 26 tests). `arrivalAim`, a state far out on the asymptote through its B-plane point turned into a conic, five cases: the periapsis radius within 0.01 %, the periapsis within 0.01 deg of the moon's plane, the inclination within 0.01 deg of asin(sin(declination) / sin(turn)). `planMoonArrival`: every burn of the sequence again from velocity vectors on the three conics (1e-3 m/s), the periapsis chosen the cheapest of a 50 km scan within 1 m/s, nothing offered within the rings' radii. `phasedApoapsis`: the two half ellipses flown by the simulation's Kepler code, the moon from the simulation's ephemeris: under 1 m from the tangent point for Dione, Callisto and Phobos (asserted: 5 km). `bodyTrack`: within 1 km of the ephemeris over 320 days for five moons (Dione 4 m, Callisto 391 m), where the snapshot's osculating conic is 149,049 km off after 140. `closingPass`: the periapsis of the pass to 1e-9. AS FLOWN at Saturn: periapsis 71,834 km for 71,914 aimed (0.11 %), the apse line 0.005 deg out of Dione's plane, 69.4 deg to it for 70.2 planned, the far-node burn 304.9 m/s for 306.0, Dione met at 3,988 m/s for 3,990, 2.5 km from the aimed point |
 | The capture as a finite burn (added) | Callisto: 3,373.7 m/s flown of 3,374.5 planned against the node's impulse of 3,367 (loss 8 m/s, 0.24 %), 460 s, lowest 100.7 km, the orbit left as planned (periapsis 91.8 km). Mercury: 5,095.2 flown of 5,095.8 planned against 5,020 (loss 76 m/s, 1.5 %), 861 s, lowest 91.4 km, periapsis left 60 km (floor 14.6 km). fleet-data's model charges these legs 0.8 % and its cap of 25 %. `planCaptureBurn` against an independent integrator: the same orbit within 0.1 % of the semi-major axis and 200 m of the periapsis |
 | The escape as a finite burn (added) | Planned loss against the perigee impulse 54 m/s of 3,227 (1.7 %) from the kick orbit, flown within 0.7 m/s, 0.8 m/s of excess speed and 0.062 deg of the plan; the whole departure 6,397 m/s against 6,307 for one impulse from the parking orbit (1.4 %); lowest altitude 200 km. `planEscape` against an independent integrator: asymptote within 0.02 deg in the plane, excess within 1 m/s, on five orbits (tests/unit/solar-system/transferBurn.test.ts, 13 tests) |
 | deltaVToOrbit: Mars, Jupiter, Mercury against hand values to 2 %; the table for 32 bodies with and without refuel | Met (Hohmann legs against a hand computation: within 2 %); the table with the broken-plane and seven-year columns: section 4 |
@@ -870,7 +597,8 @@ table and the four bodies with the options.
 | solar-system-sim-3 | fleet-data, lead | the reach table with `brokenPlane` and a seven-year `searchSpan`; Mimas to Q17 | resolved by fleet-data (every body closes with a stated number of depot flights; six marginal and unflown) |
 | solar-system-sim-4 | island-core | a craft in the Sun's sphere handed to the view as its reference-orbit offset (BLOCKING) | resolved (26d272a) |
 | island-core-4 (to this package) | solar-system-sim | the Albatross's long departure dives into the air | resolved here (2098fa6, 86bd452): the long departure planned as a finite burn and flown under the prograde hold; Callisto whole. Its file also states what stays true of PilotCore (it ends a manoeuvre while slow engines spool down) |
-| solar-system-sim-5, addendum | fleet-data | flown since: Mercury closes on a DIRECT arc on three depot flights with 1,217 m/s left; the capture's loss is 1.5 % at Mercury and 0.24 % at Callisto, so the model's 25 % cap is refuted for a burn planned and held retrograde; Dione does not close on the pilot's present rendezvous | open |
+| solar-system-sim-5, addendum 2 | fleet-data | DIONE AS FLOWN: three depot flights leave 683 m/s (the table: 333), four 965 (606); the table's `after` is 9,612 where the flights spend 9,261 and 9,269; its moon-orbit leg (4,919 + 85) is about 270 m/s over the flown arrival, and a coplanar sum where the approach is 18.9 deg out of Dione's plane; Callisto 753 m/s left from the 200 km orbit; MIRANDA IN DOUBT BY PLAN (not flown): 70 deg out of its plane, 10,095 m/s of impulses against 9,944 | open |
+| solar-system-sim-5, addendum | fleet-data | flown since: Mercury closes on a DIRECT arc on three depot flights with 1,217 m/s left; the capture's loss is 1.5 % at Mercury and 0.24 % at Callisto, so the model's 25 % cap is refuted for a burn planned and held retrograde; Dione did not close on the rendezvous of 4874538 (superseded by addendum 2) | open |
 | solar-system-sim-6 | lead (then flight-ui, map-multiplayer) | `Readouts.apoapsisAltitudeAsl` / `periapsisAltitudeAsl`, `Marker.altitudeAsl` / `vacuumPeriapsisAltitudeAsl`: the values above the surface of reference beside the reference-radius fields; the HUD and the map show them (review 1, finding 4) | open; this package's side built behind it |
 | solar-system-sim-7 | shell-menu | one sentence on the rules screen: the Earth's frame, 0.4 to 0.7 degrees through 2050, windows about a day from the real dates (review 1, finding 11) | open |
 | solar-system-sim-5 | fleet-data | the reach table against the flight: the depot count does not give the stated margin (Mercury 222 not 513, Miranda 132 not 423, at three depots); the departure loss model is about 200 m/s conservative for a prograde-held burn; Mercury rests on a broken-plane arc the pilot does not fly (direct: 8,575 m/s impulsive); Enceladus, Io, Mimas have no start a flight can be made from | open |
@@ -933,12 +661,65 @@ rule is judged at every control tick in flight):
   tanks do not hold.
 No plan of any phase is made while an engine still thrusts (`enginesThrust() > 0`: the tick waits).
 
-**A moon met on the flyby** (not a tiny one): the heliocentric corrections and the first one in the planet's
-sphere solve, by Newton on three residuals of the planned planet patch (`flybyResidual`), for the PROGRADE
-hyperbola whose periapsis lies on the moon's orbit in the moon's plane (the B-plane point, two components) with
-the moon at that point at the periapsis time. The closest approach alone, which the pilot used before, is also
-met by a pass that crosses the moon's orbit steeply on the way in: flown so, the capture at Callisto would have
-been 12,327 m/s.
+**The arrival for a moon** is decided once, far out (at the first heliocentric correction; on a take-over, in the
+planet's sphere), by cost, between two ways (`planMoonArrival`; the choice and both costs are in
+`TransferPilot.arrival` and in the flight's log):
+- THE FLYBY: the approach hyperbola itself passes the moon, tangent to its orbit, and the one burn is the capture
+  at the moon. Its cost is the capture from the speed relative to the moon, which the approach's angle out of the
+  moon's plane sets: the hyperbola crosses that plane at asin(sin(declination) / sin(turn)).
+- THE CAPTURE SEQUENCE: a capture at the planet, deep, into a far ellipse (apoapsis 0.3 of the planet's sphere);
+  at the far node of the moon's plane one burn; the moon met on the tangent pass. Its cost is the sum of the
+  three impulses at the periapsis radius that makes it least, of the radii from the pilot's periapsis for the
+  planet upward that keep every crossing of the ring plane RING_CLEARANCE clear of the rings the planet's
+  definition states (`BodyDef.rings`; the ring plane is the planet's equator, from its orientation in the
+  snapshot). No body is named: the planet's air, shape and rings and the moon's orbit are read from the definitions.
+A moon whose sphere a tangent flyby crosses in under an hour (TINY_MOON_CROSSING) is always reached by the
+capture sequence; `TransferPilotOptions.arrival` asks for one way.
+
+As flown, the choices: DIONE flyby 7,933 m/s (the approach 18.9 deg out of its plane: met at 8.2 km/s) against
+4,648; CALLISTO 3,374 against 3,087 (7.5 deg out of its plane); PHOBOS 1,866 against 1,572. The capture sequence
+every time. Both ways flown from one start (the Callisto arrival leg, a hyperbola set for the flyby): 3,564 m/s by
+the flyby, 3,436 by the capture sequence.
+
+**The capture sequence, step by step** (`arrivalTick`):
+1. THE AIM, in the cruise and again in the planet's sphere (at its edge, then each time four fifths of the time
+   to the periapsis are gone, when off by more than 0.2 % of the B vector): Newton with the minimum-norm step on
+   the two components of the planned planet patch's B vector against `arrivalAim`: the hyperbola along the same
+   asymptote that rounds the planet the way the moon goes with its PERIAPSIS IN THE MOON'S PLANE at the radius the
+   plan chose. Dione: 11.4 and 9.8 m/s in the cruise, 5.5 at 100 days and 2.8 at 20 days before the periapsis.
+2. THE CAPTURE at that periapsis as a finite burn under the retrograde hold (`planHeldCapture`, as at a target),
+   cut at the energy of the ellipse whose period brings the moon to the tangent point (`phasedApoapsis`, the moon
+   on `bodyTrack`: its orbit definition with rates and fitted mean motion, oriented by its state in the snapshot;
+   the osculating conic the pilot used before is 149,049 km off Dione after 140 days). The floor of the burn is
+   the air's top plus a tenth above the SPHEROID under the periapsis (`spheroidRadius` at its latitude; Saturn's
+   mean sphere is 2,036 km below its equator), or the declared highest ground plus 10 km: never a height query.
+   A plan below the floor raises the aim and the approach is aimed again.
+3. AT THE FAR NODE of the moon's plane (the apoapsis when the apse line lies in that plane; whichever of the two
+   makes the sequence cheaper: on an orbit a third of a degree from the moon's plane the node wandered to 104 Mm
+   of 170, where the burn was 556 m/s for 60) ONE BURN, Newton on four residuals of the orbit it leaves: the plane
+   (two), the periapsis on the moon's orbit, the moon's arc from the tangent point at that periapsis. Its normal
+   part turns the plane, its prograde part raises the periapsis, its radial part takes what the capture's cut
+   left of the timing. Then up to two trims of what the burn left.
+4. THE TANGENT PASS, trimmed at five, a half and a tenth of the moon's period before it on the pilot's own
+   closest approach along the moon's track (a few tenths of a metre per second each).
+5. THE MOON. One with a sphere to capture in is entered on the pass and captured at its periapsis (Callisto:
+   1,371 m/s on a node). A TINY one: the pass is aimed at the point of the moon's orbit a standoff BEHIND it (two
+   spheres, and never less than the craft covers in RENDEZVOUS_TIMING_ALLOWANCE at the speed of the pass: a match
+   burn that runs a stage dry and fires the next ended 23 km further on at Phobos, whose two spheres are 40 s of
+   flight). Behind, not beside: beside Dione at two spheres the planet's tide shears the craft past at 155 m/s.
+   The velocity match there is all of the relative speed but a closing speed, aimed by a Lambert arc about the
+   planet at a pass beside the moon whose periapsis is the orbit radius (`closingPass`: 1.25 times the least speed
+   that reaches that radius from the sphere's edge; a craft at rest beside a moon with a well falls onto it).
+   Then trims onto that arc, closing burns (Newton on the periapsis about the moon; the third and fourth 15
+   minutes before the sphere), the capture at the periapsis, trims toward the circle TINY_ORBIT_BAND_SHARE of the
+   way from the highest ground to the sphere.
+
+**A moon met on the flyby** (when the planner chooses it, or it is asked for): the heliocentric corrections and
+the first one in the planet's sphere solve, by Newton on three residuals of the planned planet patch
+(`flybyResidual`), for the PROGRADE hyperbola whose periapsis lies on the moon's orbit in the moon's plane (the
+B-plane point, two components) with the moon at that point at the periapsis time. The closest approach alone,
+which the pilot used before, is also met by a pass that crosses the moon's orbit steeply on the way in: flown so,
+the capture at Callisto would have been 12,327 m/s.
 The pilot also takes over in the planet's or the target's sphere (a start on the arrival hyperbola, or a resumed
 flight). It reads the snapshot and the definitions only and acts through PlayerCommands and ControlInputs.
 
@@ -947,7 +728,7 @@ tests/unit/solar-system/flightPlane.ts):
 
 ```
 SOLAR_SYSTEM_FLIGHTS=1 SOLAR_SYSTEM_VERBOSE=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/solar-system/transferFlight.test.ts --silent=false
-SOLAR_SYSTEM_FLIGHTS=arrival ...        # the four arrival legs only (seconds)
+SOLAR_SYSTEM_FLIGHTS=arrival ...        # the five arrival legs only (two minutes)
 SOLAR_SYSTEM_FLIGHTS=mars,venus ...     # the whole flights of those targets
 ```
 
@@ -957,27 +738,55 @@ SOLAR_SYSTEM_FLIGHTS=mars,venus ...     # the whole flights of those targets
 | Mars 2 | 1050422400, plane 56.4 deg; 2033-04-16 | 3,595 + 48.3 + 2.6 + 0.9 + 1,062 = 4,709 m/s; e 0.959, periapsis 200 km; 201 d; 16 s |
 | Mars 3 | 1119636000, plane 19 deg; 2035-06-26 | 3,643 + 122.4 + 0.3 + 2.4 + 700 = 4,467 m/s; e 0.960, periapsis 219 km; 208 d; 14 s |
 | Venus | 991573200; 2031-06-05, 128 d | 3,749 + 28.5 + 6.4 + 0.6 + 525 = 4,309 m/s; e 0.934, periapsis 284 km; 130 d; 15 s |
-| Phobos | 1119636000 (the 2035 Mars window) | departure, cruise, then the rendezvous at Mars (approach 23 m/s, capture at Phobos's orbit radius 1,041, the orbit reversed at apoapsis 320, phasing 425, trims, match, closing, capture about Phobos, circular trims): 6,086 m/s of 6,517; a closed orbit 15.1 km x 16.4 km from Phobos's centre (its highest ground 14.0 km, its sphere 16.6 km), e 0.019; 222 d; 45 s |
-| Callisto (transfer-albatross-leo-200, 10,234 m/s) | 947581200; parking plane 21.57 deg; window 2030-01-25, 910 d | MET. Kicks 1,888.4 and 1,228.3 m/s (591 s and 320 s under the prograde hold; planned 1,888.8 and 1,228.7), plane trim 0.6, escape 3,279.7 (planned 3,280.4; 669 s, from 335 s before the perigee to 334 s after it; excess 8,794.2 of 8,795.0 m/s, 0.062 deg from the wanted asymptote); correction 164.5 planned (the flyby turned to the tangent prograde pass and timed), late 21.3, in Jupiter's sphere 7.8, 2.9, 2.4; capture under the retrograde hold 3,373.7 (planned 3,374.5; the node's impulse 3,367; 460 s, from 254 s before the approach periapsis to 206 s after it; lowest 100.7 km): bound e 0.6387, periapsis 91.8 km, apoapsis 8,937 km; 9,899 m/s by the pilot's record, 9,914 by the propellant (320 m/s left); 919.7 d; about 110 s wall (69 s of it the rails wait in the 200 km orbit before the kicks) |
+| Phobos | 1119636000 (the 2035 Mars window) | By the capture sequence (the plan at day 7: flyby 1,866 m/s, capture sequence 1,572; the approach 2.5 deg out of Phobos's plane). Departure 3,644.8, correction 131.3, late 0.5, aims 2.2 and 0.4; capture at Mars under the retrograde hold 698 (23 s; lowest 196.9 km, floor 184.5 km); at the apoapsis 62.5 (15.4 of it radial); trims 1.4 and 0.3; meeting trims 1.1, 0.8, 1.3; the match 785.5 (it ran the stage dry and fired the next; the craft ended 23 km further on, inside the 97 km standoff); trim 4.1, closing 1.9, capture about Phobos 22.3: a closed orbit 14.6 km x 15.3 km from Phobos's centre (its highest ground 14.0 km, its sphere 16.6 km), e 0.024; 1,181 m/s LEFT of 6,517 by the read-out (the rendezvous of 4874538: 524); 218.0 d; 64 s wall |
+| Callisto (transfer-albatross-leo-200, 10,234 m/s) | 947581200; parking plane 21.57 deg; window 2030-01-25, 910 d | MET, by the capture sequence. Kicks 1,888.4 and 1,228.3 m/s, plane trim 0.6, escape 3,279.7 (planned 3,280.4; excess 8,794.2 of 8,795.0 m/s, 0.062 deg from the wanted asymptote): as before. The arrival decided at day 20: flyby 3,374 m/s (Callisto met at 4,988 m/s, 10.4 deg to its plane) against the capture sequence 3,087 (436 + 1,197 + 1,454). Correction 62.7 planned (164.5 on the flyby), late 7.9, aim 1.6; capture at Jupiter under the retrograde hold 445.4 (planned 446.0; 70 s; periapsis 85,301 km, lowest 13,809 km above the equator, floor 521 km); apoapsis 13,727 Mm (phased: 0.947 of the 0.3-sphere apoapsis), 40.5 deg to Callisto's plane, the apse line 0.005 deg out of it; at the far node 58.7 d later 1,260.6 (801 prograde, 973 normal, 17 radial); trims 15.1 and 3.3; meeting trims 0.7, 0.0, 0.2; capture about Callisto 1,371.3 on a node: bound e 0.6632, periapsis 105.2 km, apoapsis 10,011 km; 753 m/s LEFT by the propellant (9,481 spent; the flyby flight of 6e1506b spent 9,914 and left 320); 1,038.2 d (the flyby: 919.7); 198 s wall (150 s of it before the escape) |
 | MERCURY, three depot flights (the cruiser in the refuel orbit: 200 km x 370,000 km, 9.41 d; 171.5 t LH2 = 36.5 t after the 3,195 m/s raise + 3 x 45 t; 9,944 m/s) | at the apoapsis 1.5 revolutions (14.11 d) before the perigee passage of the window, about 850 days after 2030-01-11 (`refuelStart`; argument of perigee 252.77 deg; the Moon no nearer than 1.85 of its sphere); the direct arc of 95.3 d | MET. Plane trim 0.1 m/s; escape 3,643 (planned 3,643; the perigee impulse 3,520: loss 124, 3.5 %; 1,006 s; excess 9,333.5 of 9,334.1 m/s, 0.034 deg off); corrections 3.9 and 0.3; approach 16.2; capture under the retrograde hold 5,095.2 (planned 5,095.8; the node's impulse 5,020: loss 76, 1.5 %; 861 s; approach at 163 km, lowest 91.4 km): bound e 0.8627, periapsis 61.4 km, apoapsis 31,477 km; 1,217 m/s LEFT by the read-out (8,727 spent); 109.4 d; 26 s wall |
 | MERCURY, four depot flights (180 t, full: 10,234 m/s) | the same start | MET. Escape 3,650 (loss 131; 1,042 s), capture 5,086.9 (the node's impulse 5,006: loss 81; 888 s; lowest 54.9 km): bound e 0.8648, periapsis 24.3 km (floor 14.6 km), apoapsis 31,531 km; 1,525 m/s LEFT; 26 s wall |
-| Dione, four depot flights (`SOLAR_SYSTEM_FLIGHTS=dione`, by name only) | 1.5 revolutions before the perigee 208 days after 2030-01-11; 1,718 d | NOT MET: section 0 item 0 (fails at Saturn, 1,110 m/s left, about 2,200 still needed on this path) |
-| Arrival legs (`SOLAR_SYSTEM_FLIGHTS=arrival`), re-flown at 86bd452 | the planet's sphere on each window's hyperbola | Mars 1,174 m/s, e 0.960, 3 s; Venus 601, e 0.934, 2 s; Callisto 3,495, e 0.737, 17 s; Phobos 1,986, e 0.041 inside its sphere, 29 s |
+| DIONE, four depot flights (180 t, full: 10,234 m/s) | at the apoapsis of the refuel orbit 1.5 revolutions before the perigee passage 208 days after 2030-01-11 (`refuelStart`; the Moon no nearer than 4.91 of its sphere); the direct arc of 1,718 d | MET. Plane trim 0.5 planned; escape 4,522.3 (planned 4,522.9; the perigee impulse 4,310: loss 213, 4.9 %; 1,234 s; 0.071 deg off). The arrival decided at day 21: flyby 7,933 m/s against the capture sequence 4,648 (598 + 306 + 3,744). Corrections 11.4 and 9.8 planned onto the B-plane aim; in Saturn's sphere aims 5.5 (100 d out: 50,461 km off an aim 361,345 km out) and 2.8 (20 d out); capture at Saturn under the retrograde hold 595.5 (planned 595.9; the impulse 595.7; 117 s; periapsis 71,834 km, 11,566 km above the equator, floor 1,160 km, inside the rings' inner radius of 74,658 km): apoapsis 16,319 Mm, 69.4 deg to Dione's plane, the apse line 0.005 deg out of it; at the far node 138.6 d later ONE burn of 304.9 (303.1 normal, 28.8 retrograde, 15.1 radial); trims 11.2 and 2.5; meeting trims 0.2, 0.5, 0.5; the tangent pass 2.5 km from its aim, 3,915 km behind Dione at 3,988 m/s; the match 3,759.5 (it leaves 202 m/s of closing), trims 21.8 and 4.3, closing 25.9, capture about Dione 104.3: a closed orbit 951 km x 1,148 km from Dione's centre (its highest ground 565 km, its sphere 1,954 km), e 0.094; 965 m/s LEFT by the read-out (9,269 spent; the plan's burns sum to 9,384, the pilot's record to 9,141); 2,009.6 d, 282 of them about Saturn; 88 s wall |
+| DIONE, three depot flights (171.5 t: 9,944 m/s) | the same start | MET. Escape 4,511.5 (the lighter ship), capture at Saturn 595.4, the far-node burn 304.7 (13.5 radial), the same sequence: a closed orbit 952 km x 1,152 km from Dione's centre, e 0.095; 683 m/s LEFT of 9,944 (9,261 spent); 88 s wall |
+| Arrival legs (`SOLAR_SYSTEM_FLIGHTS=arrival`), re-flown at 66fe027 | the planet's sphere on each window's hyperbola | Mars 1,174 m/s, e 0.960, 5 s; Venus 601, e 0.934, 5 s; Callisto with the flyby asked for 3,564 (e 0.645; 77.6 d; 30 s) and by the planner's capture sequence 3,436 (e 0.654; 213.1 d; 42 s; the start is the flyby's hyperbola, so the first aim moves the periapsis from 1.9 Gm to 85 Mm at the sphere's edge); Phobos 1,620 (e 0.057, 14.7 x 16.5 km from its centre; 46 s; the old rendezvous: 1,986) |
 
-EVERY FLIGHT RE-FLOWN AT THE FINAL CODE (pilot 6e1506b, tests 4874538; `SOLAR_SYSTEM_FLIGHTS=1`: 11 files, 82
-tests passed, the Dione flight skipped as it runs by name only), delta-v left by the propellant read-out: Mars
-1,654 / 1,789 / 2,059 m/s of 6,517, Venus 2,220, Phobos 524, Callisto 320 of 10,234, Mercury 1,217 of 9,944 (three
-depots) and 1,525 of 10,234 (four); the arrival legs Mars 1,174, Venus 601, Callisto 3,564 (its capture now the
-held burn: e 0.645, 19 s), Phobos 1,986 m/s. Earlier, at 86bd452 (totals by the pilot's record; the per-burn
-splits of the Mars, Venus and Phobos rows are of the runs before it): Mars 4,871 / 4,739 / 4,467 m/s (284.1 / 201.5 / 207.5 d; e 0.9592 / 0.9591 / 0.9602), Venus
-4,307 (130.4 d, e 0.9342), Phobos 6,017 (219.4 d, e 0.0314), 17 s of wall time each and 32 s for Phobos. These
-five take the node path as before; what changed under them is that no plan is made while an engine thrusts.
+EVERY FLIGHT RE-FLOWN AT THE FINAL CODE (66fe027, 2026-12-01; `SOLAR_SYSTEM_FLIGHTS=1`: 15 tests, 15 passed; Phobos and
+the arrival legs a second time at the same code with the same numbers), delta-v left by the propellant read-out, against the last run before this round
+(pilot 6e1506b, tests 4874538):
 
-Callisto against the plan and the tables: the pilot's window stated 11,192 m/s (one impulse from the parking
-orbit with its plane change, and the speed relative to Callisto where a tangent flyby crosses its orbit, which is
-more than the capture into an ellipse); deltaVToOrbit states 10.30 km/s (default) and 10.23 (broken-plane, seven
-years) from the 200 km orbit; fleet-data's table, with its loss model and no refuel, 10,792; flown 9,890 by the
-propellant. The departure cost 90 m/s over its impulse (1.4 %), the corrections about 200 m/s, the capture 3,367.
+| Flight | Left at 66fe027, m/s | Before | What moved it |
+|---|---|---|---|
+| Mars 1 / 2 / 3 | 1,654 / 1,789 / 2,059 of 6,517 | the same | nothing: the same to the metre per second |
+| Venus | 2,220 of 6,517 | 2,220 | nothing |
+| Mercury, three / four depots | 1,217 of 9,944 / 1,525 of 10,234 | the same | nothing |
+| Phobos | 1,181 of 6,517 | 524 | this round's pilot: the capture sequence (no capture at Phobos's orbit radius, no reversal of 320, no phasing of 425) |
+| Callisto | 753 of 10,234 | 320 | this round's pilot: the planner takes the capture sequence (3,087 against the flyby's 3,374 by plan); 118 days longer |
+| Dione, three / four depots | 683 of 9,944 / 965 of 10,234 | failed with 1,110 left and about 2,200 still needed | this round's pilot |
+| Arrival legs: Mars, Venus | 1,174, 601 spent | the same | nothing |
+| Arrival leg: Callisto | 3,564 spent (flyby asked for), 3,436 (the planner's) | 3,564 | the planner's choice |
+| Arrival leg: Phobos | 1,620 spent | 1,986 | this round's pilot |
+
+The foundations and the island changed under these flights on the same day (the provider refuses an unloaded
+body: R1.1; the closest-approach scan to the ends of its window: dfdc307; the atmosphere event above the spheroid:
+a426c1e; no solid sphere in a giant: a2b470e). None moved a flight that this round's pilot did not move: the
+five node-path flights and both Mercury flights repeat to the metre per second. The provider's refusal stopped
+the first Dione run (a planned path through Rhea's sphere): the test holds the terrain (section 0 item 5).
+
+Callisto against the plan and the tables: deltaVToOrbit states 10.30 km/s (default) and 10.23 (broken-plane, seven
+years) from the 200 km orbit; fleet-data's table, with its loss model and no refuel, 10,792; flown 9,481 by the
+propellant (the flyby flight of 6e1506b: 9,914). The departure cost 90 m/s over its impulse (1.4 %).
+
+DIONE against the plan, the table and the flight that failed (four depot flights; three in brackets):
+
+| Leg | Plan (impulses) | Reach table (`npx tsx tests/unit/fleet/reachTable.ts`) | Flown (the pilot's planned burns) |
+|---|---|---|---|
+| Departure from the refuel orbit | 4,310 (the perigee impulse) | 4,179 + 188 of loss, planned by integration, + 201 for the plane change of its broken-plane arc: 4,568 | 4,522.3 (4,511.5): loss 213 |
+| Cruise corrections | - | 40 allowed | 11.4 + 9.8 planned |
+| At Saturn, into Dione's orbit | 598 + 306 + 3,744 = 4,648 | `capture at` 4,919 + 85 of loss: 5,004 | aims 8.3; capture 595.5; far node 304.9, trims 13.7; meeting trims 1.2; match 3,759.5, trims 26.1; closing 25.9; capture about Dione 104.3: 4,839 |
+| After the refuel, in all | 8,958 | 9,612 | 9,269 (9,261) by the propellant read-out |
+| Left | - | 606 (333) | 965 (683) |
+
+Against the flight of 4874538, which had spent 9,124 m/s when it stopped at Saturn with about 2,200 still to
+match Dione and the closing and capture after that: this one ends in orbit about Dione having spent 9,269. At
+Saturn that flight spent 64 + 1,271 + 570 (the reversal) + 2,347 + 434 (the phasing and its trim) = 4,686 and had
+not met Dione; this one spends about 4,730 by the read-out for the whole arrival. The navigated arrival is worth
+about 2,300 m/s.
 
 Against the reach table (section 4; deltaVToOrbit aerobrakes where it can, the pilot captures by burning):
 Mars 4.47-4.87 km/s flown against 3.70 (aerobraked) and about 4.6 propulsive; Venus 4.31 against 3.65 aerobraked;
@@ -987,15 +796,11 @@ the phasing). Venus 3,743 + 603 = 4,346 of 6,517
 flight is expected near a minute once the cruise runs on rails at the top level. Departure halves: scratch tool
 of the second builder (the test's starts, stopped at the end of the burn); the arrival legs: the gated test.
 
-**The rendezvous with a tiny moon** (`rendezvousTick`, for a moon whose sphere a tangent flyby crosses in less than
-TINY_MOON_CROSSING): the periapsis on the moon's orbit; the capture at the planet; at its apoapsis the moon's plane
-(an orbit that runs against the moon is reversed there first); the phasing at periapsis from an analytic period
-(whole moon periods to a standoff of two spheres) refined by Newton on the moon's osculating orbit; a trim at the
-phasing orbit's apoapsis; a last trim a quarter revolution before the meeting on the predictor's closest approach
-(the osculating orbit drifts about 250 km from the ephemeris in half a day); the velocity match within ten
-standoffs (else the phasing again); capped closing burns into the sphere; the capture at the periapsis; trims to
-the circle TINY_ORBIT_BAND_SHARE of the way from the highest ground to the sphere (the thrusters' 0.1 m/s floor
-leaves about a kilometre of apoapsis above it).
+**The rendezvous with a tiny moon** is step 5 of the capture sequence above. `rendezvousTick` holds what is left of
+the old one: the closing burns from beside the moon and the wait for its sphere. The capture at the moon's orbit
+radius, the reversal at the apoapsis, the phasing orbit, its trim and the trim on the predictor's closest-approach
+marker are gone (the pilot no longer reads that marker anywhere in the capture sequence: it searches the moon's
+track itself; the flyby path's late corrections still read it, and dfdc307 keeps it to the end of a pass).
 
 **The mission and the golden at 86bd452.** The change is in src/pilot/generic/transfer.ts and transferMath.ts and
 two test files; `grep` finds no importer of either outside tests/unit/solar-system, so the mission cannot move
@@ -1007,10 +812,11 @@ island-core's work in progress moves, not this package.
 **The marginal bodies.** Mercury: flown, closes on three depot flights (above); the two things that made it
 marginal in the table do not hold in flight: the direct arc of the pilot's porkchop (8,575 m/s impulsive) is
 cheaper than the table's broken-plane number once the losses are the flown ones, and the capture loses 1.5 %, not
-the model's 25 %. Dione: flown, not met (section 0 item 0: the pilot's rendezvous, not the hardware). Miranda:
-not tried. Enceladus, Io, Mimas: not this package's any more (no docked start). The tank states are never
-hand-set: `refuelledLoad` (transferFlight.test.ts) computes them from fleet-data's `cruiserOf`, `depotOf` and
-`costed` (what the ascent left, less the raise with its loss, plus 45 t per depot, up to 180 t).
+the model's 25 %. DIONE: flown, closes on three depot flights with 683 m/s left (the table: 333) and on four with
+965 (606): its table row is conservative by about 350 m/s, for the reasons in the table above. Miranda: not flown,
+in doubt by the pilot's plan (section 0 item 1). Enceladus, Io, Mimas: contact-docking's (section 7). The tank
+states are never hand-set: `refuelledLoad` (transferFlight.test.ts) computes them from fleet-data's `cruiserOf`,
+`depotOf` and `costed` (what the ascent left, less the raise with its loss, plus 45 t per depot, up to 180 t).
 
 **Measured on the way** (the defects fixed here): the old Stumpff form lost the long arcs (1 - cos z cancels near
 the upper bracket); a departure aimed by the arc between the centres misses by gigametres; a compass search moves
@@ -1033,13 +839,43 @@ cost more than a near miss made the search leave Jupiter (fixed: MOON_MISS, NO_E
   refuses every height query until the island holds the body. Switch the terrain consumers to `preload: 'launchSystems'` (request -1 item 6: realWorld.ts:73,
   game.ts:182). After the activation the shipped root is the Sun: request -4 must be in first, or every craft that
   leaves the Earth's sphere is broken in the shipped game too. The reach table's four open bodies: request -3.
-- **flight-ui (the HUD and the MFD)**: show `readouts.periapsisAltitudeAsl` and `readouts.apoapsisAltitudeAsl`, and
-  judge "below the surface" and "inside the air" on them (R2.4); `readouts.target.closestApproaches[0]` is the next
-  periapsis while the vessel orbits its target (R2.3, finding 8).
-- **map-multiplayer (the map's labels)**: show `marker.altitudeAsl` and `marker.vacuumPeriapsisAltitudeAsl` (R2.4).
-- **island-core**: the trigger of the terrain regime from `stableSurfaceBound` per body (R2.1: twelve away bodies
-  need more than the rules' 2 km); `lostDistance: rules.expiry.lostDistance` to the rails' and the planning's
-  `predictPatches` (R2.3, finding 7).
 - **contact-docking**: relative state and LVLH are in src/sim/nav/target.ts (port alignment is yours).
+  FOR THE FLIGHT OF ENCELADUS, IO OR MIMAS FROM A DOCKED START (fuel moved in a coast, the empty depot undocked
+  before the next burn), what the transfer pilot has and what it must gain:
+  - What it flies as it is. The docked assembly is one vessel to the pilot: `refuelStart`, the plane trim and the
+    escape are planned on `Readouts.mass` and the armed engines' thrust at the time of each plan (`planEscape`
+    integrates the burn at whatever the assembly weighs, and the cut is on the energy, not on a duration). It
+    needs of the docked vessel: `Readouts.mass` the whole assembly's; `Readouts.deltaVTotal` counting only the
+    propellant the engines can draw (a drop tank feeds no engine), or the pilot refuses an escape it could fly;
+    the cruiser's engines found armed in `VesselSnapshot.parts` of the active vessel.
+  - Where the coast is. The transfer (45 t at 40 kg/s: 1,125 s a port) goes right after the escape burn's tail:
+    in `planLongDeparture` the `then` of the held `departure` burn, before `go('cruise')`. The craft is then on
+    the escape hyperbola about three days from the sphere's edge and the pilot does nothing until the first
+    correction five days after the burn (`correctionDelay`): room for a few hundred transfers. The escape of a
+    Saturn window burns about 40 % of the assembly's mass (4.5 km/s): more room in the cruiser's tanks than two
+    depots hold, so both empty there. Later coasts, if a rule ever wants them: 139 days from the capture at the
+    planet to the far node, 140 from there to the tangent pass.
+  - What it must gain: one phase between the escape and the cruise. For each docked depot: the transfer command,
+    a wait at a warp level at which transfers run (the pilot's `warpFor` goes on rails: if a transfer does not
+    run on rails, `cruiseWarp(true)` for its 1,125 s), the tank levels read from the snapshot until the depot is
+    empty or the cruiser full, then the undock command for that port. The pilot must stay on the cruiser
+    (`activeVesselId`) after the `undocked` event. No plan is carried across the undock (each reads the mass
+    when it is made); the first correction, five days later, also takes out what the undock's push left.
+  - Commands it would issue, which `PlayerCommands` does not have today (the contract has the `undocked` event
+    and no command for either): a resource transfer between two parts across a port (source, destination,
+    resource, amount or all), and an undock of a port.
+  - What the arrival planner already says of them (`planMoonArrival` on the cheapest direct arc of the 400 days
+    from 2030-01-11, impulses only; all three are tiny by the crossing rule, so: the capture sequence, the match
+    behind the moon, the closing, a circular orbit a third of the way from the highest ground to the sphere):
+    ENCELADUS: departure 4,327; the approach 19.1 deg out of its plane; capture at Saturn 625 at 71,914 km + 244
+    at the far node + 4,964 at the moon (met at 5,096 m/s): 10,159 m/s. MIMAS: 4,320; 629 + 217 + 5,732 (met at
+    5,821): 10,899. IO: 3,181; 7.2 deg; 498 at 85,474 km + 479 + 5,815 (met at 6,827): 9,973. Dione's flight
+    spent 311 m/s over its own impulses (9,269 against 4,310 + 4,648), 172 of it in the match, closing and
+    capture at the moon. The capture orbit's periapsis lies inside the rings' inner radius and the tangent pass outside their
+    outer one for Enceladus and Mimas (238,400 and 184,800 km against 136,780).
+  - What is not proven for them: a match burn of 5 to 7 km/s as ONE node burn (Dione's was 3,760 m/s in 13
+    minutes and left 76 m/s to two trims; Io's would be about 20 minutes). The standoff allows two minutes of
+    timing error at the speed of the pass; a burn that long wants the hold on the target-relative retrograde
+    marker (section 0 item 0).
 - **map-multiplayer**: targetApproach markers from `targetApproachMarkers`; `Patch.bodyPosAtEnd` stays the body
   at the patch end (the at-intercept anchor is computed on the map side, RENDER_API 19.1).

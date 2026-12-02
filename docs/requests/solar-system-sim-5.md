@@ -113,4 +113,77 @@ Enceladus, Io, Mimas (section 4).
   2,200. That is the pilot's path, not the table's number: the ideal sum (departure as flown 4,522 + 5,364 at
   Saturn + corrections) is about 9,990 of 10,234. Dione stays in doubt until a rendezvous that arrives prograde
   and captures into the phasing orbit is flown (docs/handoff/solar-system-sim.md section 0 item 0).
+  (SUPERSEDED by addendum 2: Dione closes.)
+
+## Addendum 2 (solar-system-sim, commits 6b5d6af, af918e5, 66fe027): Dione flown, Callisto and Phobos re-flown, Miranda in doubt by plan
+
+Flown with `SOLAR_SYSTEM_FLIGHTS=1` on tests/unit/solar-system/transferFlight.test.ts at 66fe027 (15 tests, 15
+passed). Every margin is the propellant read-out's. The hand-off (docs/handoff/solar-system-sim.md, section 6) has
+each burn.
+
+**1. DIONE CLOSES BY FLIGHT, ON THREE DEPOT FLIGHTS.** From the refuel orbit to a closed orbit about Dione inside
+its sphere (951 x 1,152 km from its centre; its highest ground 565 km, its sphere 1,954 km):
+
+| Depot flights | LH2, delta-v | Spent after the refuel | Left as flown | The table's margin |
+|---|---|---|---|---|
+| 3 | 171.5 t, 9,944 m/s | 9,261 m/s | **683 m/s** | 333 (MARGINAL) |
+| 4 | 180 t, 10,234 m/s | 9,269 m/s | **965 m/s** | 606 (MARGINAL) |
+
+683 m/s is 6.9 % of the load. By the table's rule (a margin under 5 % of the row's cost of 12,807 m/s, 640 m/s,
+is MARGINAL) Dione on three depot flights is just outside it, and on four well outside.
+
+**2. The Dione row leg by leg** (four depot flights; the table's legs from `npx tsx tests/unit/fleet/reachTable.ts`):
+
+| Leg | The table | Flown | The difference |
+|---|---|---|---|
+| Departure from the refuel orbit | 4,179 + 188 of loss (planned by integration), and 201 for the plane change of its broken-plane arc: 4,568 | 4,522.3 on the pilot's DIRECT arc (excess 10,515 m/s; the perigee impulse 4,310, loss 213) | the table 46 over; its integrated loss model is right in kind (188 against 213 at a higher excess) |
+| Cruise corrections | 40 | 21.2 planned (flown less) | 19 over |
+| At Saturn, into an orbit about Dione | `capture at` 4,919 + 85 of loss: 5,004 | 4,839 by the plan of each burn, about 4,730 by the propellant | about 270 over |
+| After the refuel | 9,612 | 9,269 | 343 over (351 on three depots) |
+
+**3. What the table's moon-orbit model overstates, and what it leaves out.**
+- OVERSTATED: the way into the moon's orbit. The flight captures at Saturn deep (periapsis 71,834 km: 11,566 km
+  above the equator, inside the rings' inner radius) into a FAR ellipse (apoapsis 0.3 of Saturn's sphere,
+  16,319,000 km) for 595.5 m/s, and raises the periapsis onto Dione's orbit at that apoapsis, where it costs 181 m/s
+  (305 with the plane change below). The impulses of that sequence are 598 + 306 + 3,744 = 4,648 where the table
+  has 4,919.
+- OVERSTATED: the loss on the capture leg (85 m/s). The capture at Saturn as a finite burn under the retrograde
+  hold: 595.9 planned against the periapsis impulse of 595.7 (117 s). The 3.7 km/s at Dione is a burn at Dione's
+  orbit, where no Robbins term applies.
+- LEFT OUT: the approach is not in the moon's plane. This window arrives 18.9 deg out of Dione's plane (Saturn's
+  equator is tilted 26.7 deg to its orbit). A flyby straight to Dione, the coplanar sum's 5,364 m/s, would meet
+  Dione at 8.2 km/s: 7,933 m/s. The capture sequence pays 124 m/s for it at the far node, because a deep
+  periapsis in Dione's plane makes the capture orbit stand 69 deg to that plane.
+- LEFT OUT: the rendezvous with a moon whose sphere a pass crosses in minutes. The match behind Dione, its
+  trims, the closing and the capture about Dione are 3,916 m/s planned where one impulse at Dione would be 3,744:
+  172 more.
+- LEFT OUT: aims and trims of the arrival, 23 m/s.
+
+**4. Callisto and Phobos, re-flown on the same arrival planner** (it chose the capture sequence for both by
+cost). Callisto from the 200 km orbit on full tanks: 753 m/s left of 10,234 (9,481 spent; the flyby flight this
+replaces spent 9,914; the table's direct row is 10,792); the approach is 7.5 deg out of Callisto's plane. Phobos
+on the 6.5 km/s stack: 1,181 m/s left of 6,517 (5,336 spent; 5,993 before).
+
+**5. MIRANDA IS IN DOUBT, BY PLAN (not flown).** The table's Miranda row (802 m/s at three depot flights, `capture
+at` 3,831 + 30) is a coplanar sum. The pilot's planner on the cheapest direct arc of the 400 days from 2030-01-11
+(6,312 days, arriving in 2047, three years before Uranus's equinox): the approach lies 70.2 deg out of Miranda's
+plane. No flyby exists at all, and a capture orbit can have its apse line in the moon's plane only with its
+periapsis at 459,000 km or more (3.5 radii of Miranda's orbit, where Uranus's well gives the capture little):
+2,114 + 164 + 2,624 = 4,902 m/s, with the departure impulse of 5,194: 10,095 m/s before any loss, correction or
+trim (Dione's flight spent 311 m/s over the same kind of sum), against 9,944 on three depot flights and 10,234 on
+four. The same geometry holds for Ariel, Umbriel, Titania and Oberon on any arrival within some years of that
+equinox. A three-burn sequence might do better (hand-off, section 0 item 1); it is neither built nor costed. The
+row should not be claimed before a flight or a model that has the approach's declination.
+
+**6. Enceladus, Io, Mimas** (contact-docking's flight): what the planner states for them is in the hand-off,
+section 7 (impulses from the refuel orbit: Enceladus 10,159 m/s, Mimas 10,899, Io 9,973, before the roughly 300
+m/s a flight adds).
+
+## Requested change (addendum 2)
+1. Dione: take the flown margins (683 on three depot flights, 965 on four) and drop MARGINAL, or state the row as
+   flown beside the model.
+2. The moon-orbit model: the capture into a far ellipse and the periapsis raised at its apoapsis; the capture's
+   loss from a planned burn, not the Robbins cap; and the declination of the approach to the moon's plane, which
+   the coplanar sum does not have and which decides Miranda and the other Uranian moons.
+3. Miranda: mark it unproven and in doubt until flown.
 
