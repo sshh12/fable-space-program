@@ -9,8 +9,8 @@
  * renderer with `setQuality` (the app's two pages until app-integration-1) is compared at its default and
  * named. Nothing is ever recorded here.
  *
- * STALE (PACKAGE_RULES 15a, as of 2026-12-01): `pad-sunset`, `ocean-climb-2m`, `ocean-climb-200m` differ from
- * their references since the meter's tuning 7a33550 until the lead's re-record: compared, reported, not failed.
+ * STALE: none since the re-record under look 3 (a5ee3037, 2026-12-02). A checkpoint the lead names stale in
+ * PACKAGE_RULES 15a until a re-record goes into `STALE` below: compared, reported, not failed.
  *
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/ultra-gate.spec.ts --project=functional
  *   BASELINE_ONLY=a,b narrows it. Output: out/capability-settings/ultra-gate.json.
@@ -25,7 +25,7 @@ test.setTimeout(90 * 60_000);
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const OUT = path.join(ROOT, 'out', 'capability-settings');
 const table = parseQualityTable(JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'defs', 'render', 'quality.json'), 'utf8')));
-const STALE = new Set(['pad-sunset', 'ocean-climb-2m', 'ocean-climb-200m']);
+const STALE = new Set<string>();
 const EXACT_TRIES = 3;
 
 test('every reference image with the Ultra profile applied', async ({ page }) => {
