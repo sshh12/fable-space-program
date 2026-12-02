@@ -30,6 +30,9 @@ export const RECORDED_CALIBRATION: unknown = {
     }
   },
   "preset": "ultra",
+  // The canvas the recording was measured on and solved for (a member of the result since capability-settings'
+  // review 2, commit 23085bdf: the store takes no result without it). The recording's own log: 2560 x 1440.
+  "displayPx": [2560, 1440],
   "predicted": {
     "pad-dawn": 6.102656,
     "liftoff": 6.510432,

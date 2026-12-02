@@ -179,6 +179,9 @@ export function profileWords(view: GraphicsView, host: Pick<GraphicsHost, 'adapt
     if (reason === 'display') notices.push({ tone: 'warn', text: 'The calibration was made on another display. Its values still apply; run it again to measure this one.' });
     else if (reason === 'browser') notices.push({ tone: '', text: 'The calibration was made under another browser version. Its values still apply.' });
     else if (reason === 'benchVersion') notices.push({ tone: 'warn', text: 'The calibration has changed since yours was made. Run it again for values measured the new way.' });
+    // The two reasons of capability-settings' review 2 (`staleNow`): the canvas, the adapter.
+    else if (reason === 'canvas') notices.push({ tone: 'warn', text: 'This window is far larger than the one the calibration was measured in. The settings in force are the highest it can answer for; run it again to measure this size.' });
+    else if (reason === 'adapter') notices.push({ tone: 'warn', text: 'This is not the graphics card the calibration was made on. Run it again to measure this one.' });
     else if (origin === 'probe') notices.push({ tone: '', text: 'Only a one-second look was taken. The calibration measures every setting.' });
     else if (origin === 'failed') notices.push({ tone: 'warn', text: 'The last calibration did not finish. Run it again when nothing else loads the graphics card.' });
     else notices.push({ tone: '', text: 'Nothing was measured yet: what each setting costs appears after a calibration.' });

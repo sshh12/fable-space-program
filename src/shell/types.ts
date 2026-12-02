@@ -150,8 +150,11 @@ export interface GraphicsHost {
   adapter: string;
   /** Where the profile's base came from: a calibration, its one-second look alone, a calibration that failed, or the starting preset of the adapter's class. */
   origin(): 'calibration' | 'probe' | 'failed' | 'seed';
-  /** Why the calibration should be run again (capability-settings' `staleReasons`); empty when it is current. */
-  stale(): readonly ('notCalibrated' | 'benchVersion' | 'browser' | 'display')[];
+  /**
+   * Why the calibration should be run again (capability-settings' `staleNow`: the record against the browser and
+   * the display, and since its review 2 against the canvas it is applied to and the adapter); empty when it is current.
+   */
+  stale(): readonly ('notCalibrated' | 'benchVersion' | 'browser' | 'display' | 'canvas' | 'adapter')[];
   /** What the player set by hand, by setting id ('pixelCap' = the resolution): it overrides the calibration. */
   overrides(): readonly string[];
   calibration: {

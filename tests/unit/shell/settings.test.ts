@@ -172,6 +172,13 @@ describe('what the screen says about the profile', () => {
     expect(profileWords(probe.view(), probe, day).kicker).toBe('From a one-second look at this machine');
     const failed = hostOf('low', { stale: ['notCalibrated'], origin: 'failed' });
     expect(profileWords(failed.view(), failed, day).notices[0]!.text).toContain('did not finish');
+    // The two reasons of capability-settings' review 2 have words of their own, each a warning, neither the words of "nothing measured".
+    const grown = hostOf('ultra', { stale: ['canvas', 'adapter'] });
+    const said = profileWords(grown.view(), grown, day).notices;
+    expect(said.map((n) => n.tone)).toEqual(['warn', 'warn']);
+    expect(said[0]!.text).toContain('far larger than the one the calibration was measured in');
+    expect(said[1]!.text).toContain('not the graphics card the calibration was made on');
+    for (const n of said) expect(n.text).not.toContain('Nothing was measured');
   });
 
   it('says what a run of the calibration does and how long it takes', () => {

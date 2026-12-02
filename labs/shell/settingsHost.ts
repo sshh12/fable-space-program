@@ -15,7 +15,7 @@
  *    `&calibration=scripted` plays a run's progress for the screen's states only: it measures nothing and stores
  *    the record it already had.
  */
-import { GraphicsSettings, parseQualityTable, presetOf, PRESET_NAMES, presetProfile, readGraphics, seedPreset, staleReasons, storeCalibration, storeManual, type CalibrationResult, type GraphicsBootInput, type GraphicsChange as ModelChange, type KeyValueStore, type QualityTable, type StoredGraphics } from '@/bench';
+import { GraphicsSettings, parseQualityTable, presetOf, PRESET_NAMES, presetProfile, readGraphics, seedPreset, staleNow, storeCalibration, storeManual, type CalibrationResult, type GraphicsBootInput, type GraphicsChange as ModelChange, type KeyValueStore, type QualityTable, type StoredGraphics } from '@/bench';
 import type { QualityLevelName } from '@/core/contracts/render';
 import type { GpuHandle } from '@/core/gpu/device';
 import type { RegisteredSetting, ResolutionProfile } from '@/render/core/quality';
@@ -130,7 +130,9 @@ export async function createLabGraphicsHost(deps: LabGraphicsDeps): Promise<Grap
     },
     adapter: adapterWords(report),
     origin: () => record?.origin ?? 'seed',
-    stale: () => (record ? staleReasons(record, table.benchVersion, context) : ['notCalibrated']),
+    // Every reason the model knows (review 2 of capability-settings added the canvas and the adapter). This page does
+    // not fit the record to its canvas (`fitToCanvas`: the app's start does), so 'canvas' cannot arise here.
+    stale: () => (record ? staleNow(record, table.benchVersion, context) : ['notCalibrated']),
     overrides: () => (record ? [...Object.keys(record.overrides.levels), ...(record.overrides.pixelCap !== undefined ? ['pixelCap'] : [])] : []),
     calibration: {
       shots,
