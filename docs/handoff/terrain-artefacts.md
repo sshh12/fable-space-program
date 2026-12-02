@@ -695,6 +695,13 @@ nothing the flight keeps depends on one.)
    differ, the 5 wall-clock ones and the two tile hashes; no read-out moved. Copies:
    `out/scratch/terrain-artefacts-2/evidence/mission-nominal-final.json`, `mission-run-final.log` (and
    `-tiles-only` for the first flight).
+7. **The inventory of every tile file after the last step** (`hash_tiles.py`, the first builder's;
+   `out/scratch/terrain-artefacts-2/evidence/tiles-after-step2.tsv`, against `tiles-after-step1.tsv`; the table
+   of changed files with old and new checksum and bytes is `evidence/changed-step2.tsv`): **915,366 files before
+   and after, 0 added, 0 removed, 236 changed, 915,130 byte-equal.** The 236 are the 233 resident files of 12.2
+   (earth height 29 / 23 / 14 / 5, watermask 29 / 22 / 14 / 5, albedo 27 / 17 / 9 / 3, landcover 8 / 2; moon
+   height 8 / 8 / 8 / 2) and `earth/manifest.json`, `moon/manifest.json`, `moon/regions.json` (the content
+   hashes). No tile of level 4 or finer and no regional tile moved in step two.
 
 ### 12.4 (d) For the user and the deploy step
 
