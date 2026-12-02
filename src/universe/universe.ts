@@ -24,6 +24,7 @@ import { absorb, appeared, completeMerge, decideMerge, fenceIsland, reportIsland
 import { bornInIsland, dock, undock, type BornVessel, type Piece } from './lineage';
 import type { ClockRec, IslandRec, PilotRec, TimeAnswer, VehicleFacts, VesselRec } from './records';
 import { connect, endSeat, seatPilot, socketBack, socketLost, type SeatAnswer } from './sessions';
+import { ruleOff } from './ruleSwitch';
 import { timeRequest } from './timeRules';
 
 export class Universe extends UniverseCore {
@@ -39,7 +40,7 @@ export class Universe extends UniverseCore {
    * crowd is still one group and nobody's burn runs without them. Cohort clocks follow.
    */
   resume(liveTick: number, buildChanged: boolean): void {
-    const hold = (buildChanged ? this.rules.time.resumeWindowBuildChange : this.rules.time.resumeWindow) * 1000;
+    const hold = ruleOff('clock.resume') ? 0 : (buildChanged ? this.rules.time.resumeWindowBuildChange : this.rules.time.resumeWindow) * 1000;
     reanchor(this.live, this.up, liveTick, 0, null, null);
     this.liveHeldUntilUpMs = this.up + hold;
     this.followLive();
@@ -52,7 +53,7 @@ export class Universe extends UniverseCore {
 
   private followLive(): void {
     for (const c of this.clocks.values()) {
-      if (c.kind !== 'cohort') continue;
+      if (c.kind !== 'cohort' || ruleOff('clock.cohortLead')) continue;
       reanchor(c, this.live.anchorUpMs, this.live.tick0 + c.leadTicks, this.live.rate, null, null);
       touchClock(this, c);
     }

@@ -12,6 +12,7 @@ import { committedTick, limit, scheduleTick } from './clock';
 import { rearmClock } from './clockPlan';
 import type { UniverseCore } from './core';
 import { msOf, ticksOf, type ClockRec, type VesselRec } from './records';
+import { ruleOff } from './ruleSwitch';
 import { solidWindow, type Viewer } from './solid';
 
 /** Periapsis and apoapsis radius of a coasting row from its state alone (no chain); `ra` is Infinity when open. */
@@ -123,7 +124,7 @@ export function screenClock(u: UniverseCore, clock: ClockRec, fromTick: number, 
  * encounter before that tick is the accepted inconsistency (a) and is logged.
  */
 export function rescreenAgainst(u: UniverseCore, rec: VesselRec): void {
-  if (rec.status !== 'passive' || rec.landed) return;
+  if (rec.status !== 'passive' || rec.landed || ruleOff('U10.rescreen')) return;
   for (const clock of u.clocks.values()) {
     if (clock.clearedTo === null || clock.rate <= u.rules.time.physicsWarpMax) continue;
     const now = committedTick(clock, u.up, u.rules);
@@ -146,7 +147,7 @@ export function rescreenAgainst(u: UniverseCore, rec: VesselRec): void {
     if (!first) continue;
     const displayed = scheduleTick(clock, u.up + msOf(u.rules.time.stopWindow) + msOf(u.rules.time.roundTripAllowance));
     let stop = first.tick - ticksOf(u.rules.time.encounterLeadTime);
-    if (stop < displayed) {
+    if (stop < displayed && !ruleOff('U10.displayed')) {
       if (first.tick < displayed) u.effect({ kind: 'log', what: 'inconsistency-a', detail: `clock ${clock.id}: an encounter with ${rec.id} at tick ${first.tick} lies before the displayed tick ${displayed}` });
       stop = displayed;
     }

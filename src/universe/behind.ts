@@ -15,6 +15,7 @@ import { mayLeave, newPrivateClock, planClock, rebind } from './clockPlan';
 import type { UniverseCore } from './core';
 import { islandPilots, reclockIsland } from './islands';
 import type { ClockRec, TimeAnswer } from './records';
+import { ruleOff } from './ruleSwitch';
 import { timeRequest } from './timeRules';
 
 /**
@@ -24,7 +25,7 @@ import { timeRequest } from './timeRules';
 export function fallBehind(u: UniverseCore, islandId: string, rate: number, why: 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' = 'overload'): ClockRec | null {
   const island = u.islands.get(islandId);
   const from = island ? u.clocks.get(island.clockId) : null;
-  if (!island || !from || !(rate >= 0 && rate < 1)) return null;
+  if (!island || !from || !(rate >= 0 && rate < 1) || ruleOff('U18.behind')) return null;
   const text = why === 'overload' ? 'Behind: this island cannot hold real time' : `Behind: held for ${why === 'pilots' ? 'its pilots' : why === 'merge' ? 'a merge' : why === 'terrain' ? 'terrain' : 'a reservation answer'}`;
   const held = limit('held', text, [...island.vessels].sort());
   const alone = [...u.islands.values()].every((i) => i === island || i.clockId !== from.id);
@@ -91,8 +92,8 @@ export function rejoinOffer(u: UniverseCore, accountId: string): TimeOffer | nul
   const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
   const left = clock?.behindOf ? u.clocks.get(clock.behindOf) : null;
   const rec = pilot?.vesselId ? u.vessel(pilot.vesselId) : null;
-  if (!clock || !left || !rec || !clock.behind) return null;
-  if (rec.integrated || rec.inContact || rec.softCapture) return null;
+  if (!clock || !left || !rec || !clock.behind || ruleOff('U18.rejoin')) return null;
+  if ((rec.integrated || rec.inContact || rec.softCapture) && !ruleOff('U18.quiescent')) return null;
   if (!mayLeave(u, rec, u.tickOf(clock)).ok) return null;
   return { kind: 'rejoin', toTick: u.tickOf(left), label: 'REJOIN' };
 }

@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { TICK_FOR_EVER } from '@/sim/orbit/conjunction';
 import { isSolidFor, mayInteract, solidWindow, viewOf } from '@/universe/solid';
-import { DAY, EPOCH, TPS, YEAR, at, beside, circular, craft, debris, fly, pick, rig, ship, type Rig } from './fixtures';
+import { DAY, EPOCH, TPS, YEAR, at, beside, circular, craft, debris, fly, pick, rig, rulesWith, ship, towardMoon, type Rig } from './fixtures';
+import { rule } from './mutation';
 
 /** The state of a passive vessel at a tick (Earth frame), shifted by an offset and a velocity difference. */
 function near(rg: Rig, vesselId: string, tick: number, offset: Vec3, dv: Vec3 = v3.zero()): { r: Vec3; v: Vec3 } {
@@ -15,10 +16,10 @@ function near(rg: Rig, vesselId: string, tick: number, offset: Vec3, dv: Vec3 = 
 }
 
 /** Report an island at its clock's tick with one vessel at a state. */
-function reportAt(rg: Rig, vesselId: string, state: (tick: number) => { r: Vec3; v: Vec3 }): { ok: boolean; tick: number } {
+function reportAt(rg: Rig, vesselId: string, state: (tick: number) => { r: Vec3; v: Vec3 }, over: Parameters<typeof at>[3] = {}): { ok: boolean; tick: number } {
   const island = rg.u.islandOf(vesselId)!;
   const tick = rg.u.tickOf(rg.u.clocks.get(island.clockId)!);
-  const ok = rg.u.report(island.id, island.epoch, tick, [at(vesselId, rg.earth, state(tick))]);
+  const ok = rg.u.report(island.id, island.epoch, tick, [at(vesselId, rg.earth, state(tick), over)]);
   return { ok, tick };
 }
 
@@ -35,7 +36,7 @@ async function stationAndFerry(owner = 'ann'): Promise<Rig> {
 }
 
 describe('U1: forward only', () => {
-  it('a head never decreases: an island cannot report an earlier tick and a state cannot be set in the past', async () => {
+  rule(['U1.head', 'U1.report'], 'a head never decreases: an island cannot report an earlier tick and a state cannot be set in the past', async () => {
     const rg = await stationAndFerry();
     rg.wait(5);
     const first = reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 3000, y: 0, z: 0 }));
@@ -49,7 +50,7 @@ describe('U1: forward only', () => {
     expect(() => rg.u.setState(rec, head - 1, rg.earth, false, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 })).toThrow(/U1/);
   });
 
-  it('nobody can jump back', async () => {
+  rule('U1.jumpBack', 'nobody can jump back', async () => {
     const rg = await stationAndFerry();
     const answer = rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'jumpToTick', tick: rg.u.liveTick() - 100 });
     expect(answer.ok).toBe(false);
@@ -58,7 +59,7 @@ describe('U1: forward only', () => {
 });
 
 describe('U2: the solid window', () => {
-  it('a passive vessel is solid from its head to min(horizon, limit, chainEnd), and an echo outside', async () => {
+  rule('U2.limit', 'a passive vessel is solid from its head to min(horizon, limit, chainEnd), and an echo outside', async () => {
     const rg = await rig();
     const live = rg.u.liveTick();
     const parked = ship(rg, 'parked', 'sam', circular(rg.mu, 7_000_000), live + 1000);
@@ -76,7 +77,7 @@ describe('U2: the solid window', () => {
     expect(viewOf(rg.u, parked, rg.u.live, 'ann', limit + 1)).toMatchObject({ presence: 'projectedEcho', label: 'notAvailable' });
   });
 
-  it('the limit is infinite for the owner, for a linked pilot and for a vessel with no owned craft', async () => {
+  rule('U2.exempt', 'the limit is infinite for the owner, for a linked pilot and for a vessel with no owned craft', async () => {
     const rg = await rig();
     const live = rg.u.liveTick();
     const parked = ship(rg, 'parked', 'sam', circular(rg.mu, 7_000_000));
@@ -93,7 +94,7 @@ describe('U2: the solid window', () => {
     expect(solidWindow(rg.u, parked, 'ann', far).endsBy).toBe('limit');
   });
 
-  it('the limit is the minimum over the owned craft: a 30-day ferry docked to a 6-year station makes a 30-day assembly', async () => {
+  rule('U2.minimum', 'the limit is the minimum over the owned craft: a 30-day ferry docked to a 6-year station makes a 30-day assembly', async () => {
     const rg = await rig();
     const live = rg.u.liveTick();
     const t = rg.u.rules.time;
@@ -109,7 +110,7 @@ describe('U2: the solid window', () => {
     expect(solidWindow(rg.u, station, 'ann', live).toTick).toBe(live + t.advanceLimitStation * TPS);
   });
 
-  it('the limit is anchored to the live clock, never to the head, and the guard band is a hard bound', async () => {
+  rule(['U2.liveAnchor', 'U2.guard'], 'the limit is anchored to the live clock, never to the head, and the guard band is a hard bound', async () => {
     const rg = await rig();
     const live = rg.u.liveTick();
     const t = rg.u.rules.time;
@@ -125,7 +126,7 @@ describe('U2: the solid window', () => {
     expect(w.endsBy).toBe('guard');
   });
 
-  it('the window ends at the horizon (fate pending) and at the end of the computed chain (not computed this far ahead)', async () => {
+  rule(['U2.horizon', 'U2.chainEnd'], 'the window ends at the horizon (fate pending) and at the end of the computed chain (not computed this far ahead)', async () => {
     const rg = await rig(undefined);
     const live = rg.u.liveTick();
     const s = circular(rg.mu, 6_771_000);
@@ -135,9 +136,21 @@ describe('U2: the solid window', () => {
     expect(w.toTick).toBeLessThan(live + 3600 * TPS);
     expect(viewOf(rg.u, falling, rg.u.live, 'ann', w.toTick + 1).label).toBe('fatePending');
     expect(viewOf(rg.u, falling, rg.u.live, 'ann', w.toTick).presence).toBe('solid');
+    // A coast that leaves its first conic (into the moon's sphere) with a chain capped at one patch: the window
+    // ends where the computed chain ends, and past it the vessel is "not computed this far ahead".
+    const capped = await rig(rulesWith({ time: { forecastMaxPatches: 1 } }));
+    const now = capped.u.liveTick();
+    const probe = debris(capped, 'probe', towardMoon(capped));
+    const far = solidWindow(capped.u, probe, 'ann', now + 12 * DAY);
+    const chain = capped.u.chains.get('probe')!;
+    expect(chain.patches).toHaveLength(1);
+    expect(chain.endTick).toBeLessThan(now + 12 * DAY);
+    expect(far).toMatchObject({ endsBy: 'chainEnd', toTick: chain.endTick });
+    expect(viewOf(capped.u, probe, capped.u.live, 'ann', chain.endTick).presence).toBe('solid');
+    expect(viewOf(capped.u, probe, capped.u.live, 'ann', chain.endTick + 1)).toMatchObject({ presence: 'projectedEcho', label: 'notComputed' });
   });
 
-  it('a vessel reserved by another clock is an echo, with the offer that depends on who is ahead', async () => {
+  rule('U2.reserved', 'a vessel reserved by another clock is an echo, with the offer that depends on who is ahead', async () => {
     const rg = await stationAndFerry();
     const station = rg.u.vessel('station')!;
     const island = rg.u.islandOf('ferry')!;
@@ -155,7 +168,7 @@ describe('U2: the solid window', () => {
 });
 
 describe('U3: interaction', () => {
-  it('exists only on one clock, or between a vessel on a clock and a passive vessel its island has reserved inside its window', async () => {
+  rule('U3', 'exists only on one clock, or between a vessel on a clock and a passive vessel its island has reserved inside its window', async () => {
     const rg = await stationAndFerry();
     const station = rg.u.vessel('station')!;
     const ferry = rg.u.vessel('ferry')!;
@@ -184,7 +197,7 @@ describe('U3: interaction', () => {
 });
 
 describe('U4: the claim in three steps', () => {
-  it('ADMIT loads a copy inside the join distance and writes nothing: the head does not move, and other clocks may hold copies too', async () => {
+  rule(['U4.admit.distance', 'U4.admit.window'], 'ADMIT loads a copy inside the join distance and writes nothing: the head does not move, and other clocks may hold copies too', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;
     const head = rg.u.vessel('station')!.headTick;
@@ -209,9 +222,14 @@ describe('U4: the claim in three steps', () => {
     const second = rg.u.islandOf('late')!;
     expect(second.clockId).not.toBe(island.clockId);
     expect(rg.u.admit(second.id, 'station').ok).toBe(true);
+    // Only inside its solid window: a vessel whose head is AHEAD of the island is an echo to it, however near.
+    ship(rg, 'ahead', 'cat', near(rg, 'station', rg.u.liveTick() + DAY, { x: 0, y: -400, z: 0 }), rg.u.liveTick() + DAY);
+    reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 300, y: 0, z: 0 }), { replan: true });
+    expect(rg.u.admit(island.id, 'ahead')).toMatchObject({ ok: false, reason: 'The vessel is ahead of the island' });
+    expect(island.copies.has('ahead')).toBe(false);
   });
 
-  it('RESERVE: an island never steps a tick with an unreserved copy inside the armed margin; the grant is in memory, epoch-fenced, and does not move the head', async () => {
+  rule(['U4.reserve.hold', 'U4.reserve.fence', 'U4.reserve.headStays'], 'RESERVE: an island never steps a tick with an unreserved copy inside the armed margin; the grant is in memory, epoch-fenced, and does not move the head', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;
     const head = rg.u.vessel('station')!.headTick;
@@ -241,7 +259,7 @@ describe('U4: the claim in three steps', () => {
     expect(reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 140, y: 0, z: 0 })).ok).toBe(true);
   });
 
-  it('RESERVE is refused outside the solid window and past the carry limit', async () => {
+  rule('U4.reserve.window', 'RESERVE is refused outside the solid window (the limit of the craft\'s owner, anchored to the live clock: no claim past a carry limit)', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 7_000_000);
     ship(rg, 'station', 'sam', s);
@@ -257,7 +275,7 @@ describe('U4: the claim in three steps', () => {
     expect(island.copies.has('station')).toBe(false);
   });
 
-  it('COMMIT sets the head to the island tick and hands the vessel to the island; it is unconditional for the holder', async () => {
+  rule(['U4.commit.head', 'U4.commit.reservation'], 'COMMIT sets the head to the island tick and hands the vessel to the island; it is unconditional for the holder', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;
     const head = rg.u.vessel('station')!.headTick;
@@ -283,7 +301,7 @@ describe('U4: the claim in three steps', () => {
     expect(v3.len(now.r)).toBeCloseTo(7_000_000, -1);
   });
 
-  it('RELEASE: a fly-by within 1 km without contact leaves the head unchanged and releases the reservation after 10 s outside the armed margin', async () => {
+  rule('U4.release.delay', 'RELEASE: a fly-by within 1 km without contact leaves the head unchanged and releases the reservation after 10 s outside the armed margin', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;
     const station = rg.u.vessel('station')!;
@@ -312,7 +330,7 @@ describe('U4: the claim in three steps', () => {
     expect(rg.storage.writes('reservation').at(-1)).toMatchObject({ vesselId: 'station', result: 'released' });
   });
 
-  it('RELEASE when the island dissolves and when its epoch is fenced', async () => {
+  rule(['U4.release.dissolve', 'U4.release.fence'], 'RELEASE when the island dissolves and when its epoch is fenced', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;
     const station = rg.u.vessel('station')!;
@@ -336,7 +354,7 @@ describe('U4: the claim in three steps', () => {
     expect(station.status).toBe('passive');
   });
 
-  it('LOSING: the denied island loses its copy at the stamped tick and its pilot is offered a jump (behind) or hold and ask-to-advance (ahead)', async () => {
+  rule(['U4.reserve.exclusive', 'U4.losing.remove', 'U4.losing.offer'], 'LOSING: the denied island loses its copy at the stamped tick and its pilot is offered a jump (behind) or hold and ask-to-advance (ahead)', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;
     reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 190, y: 0, z: 0 }));
@@ -364,7 +382,7 @@ describe('U4: the claim in three steps', () => {
     expect(ahead.heldFor.has('reservation')).toBe(false);
   });
 
-  it('ORDER: a removal waits for the release of a reserved vessel, or enters the holding island as a remove input when it must act now', async () => {
+  rule('U4.order', 'ORDER: a removal waits for the release of a reserved vessel, or enters the holding island as a remove input when it must act now', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;
     reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 190, y: 0, z: 0 }));
@@ -390,7 +408,54 @@ describe('U4: the claim in three steps', () => {
     expect(rg2.u.vessels.has('station')).toBe(false);
   });
 
-  it('grant, denial and release are journaled inputs of the island', async () => {
+  rule('U4.order.fate', 'ORDER: the fate of a reserved vessel waits for the release (28.2: a fate arriving during a reservation)', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 7_500_000);
+    const falling = { r: s.r, v: v3.scale(s.v, 0.93) };
+    const stage = debris(rg, 'stage', falling);
+    const horizon = rg.u.chains.get('stage')!.horizonTick!;
+    ship(rg, 'tug', 'ann', beside(falling, { x: 400, y: 0, z: 0 }));
+    fly(rg, 'ann', 'tug');
+    const island = rg.u.islandOf('tug')!;
+    expect(rg.u.admit(island.id, 'stage').ok).toBe(true);
+    expect(rg.u.reserve(island.id, island.epoch, 'stage').ok).toBe(true);
+    rg.effects();
+    // The pacing clock passes the horizon: the fate is due, and it does not act on the reserved row.
+    rg.wait((horizon - rg.u.liveTick()) / TPS + 2);
+    expect(rg.u.liveTick()).toBeGreaterThan(horizon);
+    expect(stage.status).toBe('passive');
+    expect(stage.reservation).toMatchObject({ islandId: island.id });
+    expect(rg.u.deferred.get('stage')).toEqual([{ kind: 'fate' }]);
+    expect(pick(rg.effects(), 'reduced')).toEqual([]);
+    // Released: the fate begins, paced by the clock that watched it.
+    expect(rg.u.release(island.id, 'stage')).toBe(true);
+    expect(stage.reservation).toBeNull();
+    expect(stage.status).toBe('reduced');
+    expect(stage.clockId).toBe('live');
+    expect(pick(rg.effects(), 'reduced')).toEqual([expect.objectContaining({ vesselId: 'stage', clockId: 'live' })]);
+  });
+
+  rule('U4.order.attach', 'ORDER: an owner who attaches to a reserved vessel is seated on the holder\'s clock, in the holder\'s island (28.2: the owner\'s attach arriving during a reservation)', async () => {
+    const rg = await stationAndFerry();
+    const island = rg.u.islandOf('ferry')!;
+    reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 190, y: 0, z: 0 }));
+    rg.u.admit(island.id, 'station');
+    expect(rg.u.reserve(island.id, island.epoch, 'station').ok).toBe(true);
+    const station = rg.u.vessel('station')!;
+    rg.u.connect('sam');
+    const seat = rg.u.attach('sam', 'station');
+    expect(seat).toMatchObject({ ok: true, vesselId: 'station', clockId: island.clockId });
+    // The attach is the first command on the reserved vessel: it commits. The station is the holder island's from here.
+    expect(station.status).toBe('attended');
+    expect(station.islandId).toBe(island.id);
+    expect(station.headTick).toBe(island.tick);
+    expect(station.reservation).toBeNull();
+    expect(island.vessels.has('station')).toBe(true);
+    expect(island.copies.has('station')).toBe(false);
+    expect([...rg.u.islands.values()].filter((i) => i.vessels.has('station'))).toHaveLength(1);
+  });
+
+  rule('U4.journal', 'grant, denial and release are journaled inputs of the island', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;
     reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 190, y: 0, z: 0 }));
@@ -410,7 +475,7 @@ describe('U4: the claim in three steps', () => {
 });
 
 describe('U5: materialise', () => {
-  it('a vessel that becomes solid inside another: contact off for the pair, the later arrival pushed clear, and recovered when 30 s do not clear it', async () => {
+  rule(['U5.pair', 'U5.recover'], 'a vessel that becomes solid inside another: contact off for the pair, the later arrival pushed clear, and recovered when 30 s do not clear it', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 7_000_000);
     ship(rg, 'victim', 'vic', s, rg.u.liveTick(), {}, 6);
@@ -452,7 +517,7 @@ describe('U5: materialise', () => {
     expect(island.clearing.size).toBe(0);
   });
 
-  it('ends when the two have first been Ra + Rb + 5 m apart, and a vessel approached from afar is not a U5 pair', async () => {
+  rule(['U5.clear', 'U5.approach'], 'ends when the two have first been Ra + Rb + 5 m apart, and a vessel approached from afar is not a U5 pair', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 7_000_000);
     ship(rg, 'victim', 'vic', s, rg.u.liveTick(), {}, 6);
@@ -484,7 +549,9 @@ describe('U5: materialise', () => {
     // A parked ship that the island comes up to from afar was solid all along: no exemption.
     const parked = ship(rg, 'parked', 'pat', beside(self(rg.u.liveTick()), { x: 2500, y: 0, z: 0 }), rg.u.liveTick() - 5000, {}, 4);
     rg.wait(1);
-    reportAt(rg, 'victim', (t) => beside({ r: rg.u.stateAt(parked, t)!.r, v: rg.u.stateAt(parked, t)!.v }, { x: -1500, y: 0, z: 0 }, { x: 300, y: 0, z: 0 }));
+    // (It is on a collision course: 1.5 km off, closing at 300 m/s. `replan`: the island's vessel was flown there.)
+    reportAt(rg, 'victim', (t) => beside({ r: rg.u.stateAt(parked, t)!.r, v: rg.u.stateAt(parked, t)!.v }, { x: -1500, y: 0, z: 0 }, { x: 300, y: 0, z: 0 }), { replan: true });
+    expect(rg.u.separation(rg.u.vessel('victim')!, parked, island.tick + 5 * TPS)!.distance).toBeLessThan(10);
     expect(rg.u.admit(island.id, 'parked').ok).toBe(true);
     expect(island.clearing.size).toBe(0);
   });

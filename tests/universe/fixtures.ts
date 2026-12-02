@@ -108,6 +108,25 @@ export function crossing(rg: Rig, s: { r: Vec3; v: Vec3 }, fromTick: number, atT
   return { r: back.r, v: back.v };
 }
 
+/**
+ * A state at `tick` on an ellipse from a low periapsis whose apoapsis meets the root body's first moon: the
+ * coast enters that moon's sphere of influence some days later (a forecast chain of several patches).
+ */
+export function towardMoon(rg: Rig, tick = rg.u.liveTick()): { r: Vec3; v: Vec3 } {
+  const rp = 6_771_000;
+  let half = 5 * 86400;
+  let out = { r: v3.zero(), v: v3.zero() };
+  for (let i = 0; i < 4; i++) {
+    const moonAt = rg.system.stateRelParent(rg.moon, tick / TPS + half);
+    const a = (rp + v3.len(moonAt.r)) / 2;
+    half = Math.PI * Math.sqrt((a * a * a) / rg.mu);
+    const dir = v3.normalize(moonAt.r);
+    const n = v3.normalize(v3.cross(moonAt.r, moonAt.v));
+    out = { r: v3.scale(dir, -rp), v: v3.scale(v3.cross(n, v3.scale(dir, -1)), Math.sqrt(rg.mu * (2 / rp - 1 / a))) };
+  }
+  return out;
+}
+
 /** A state `offset` metres from `s` (BCI axes) with `dv` added to its velocity. */
 export const beside = (s: { r: Vec3; v: Vec3 }, offset: Vec3, dv: Vec3 = v3.zero()): { r: Vec3; v: Vec3 } => ({ r: v3.add(s.r, offset), v: v3.add(s.v, dv) });
 

@@ -20,6 +20,7 @@ import type { Vec3 } from '@/core/math/vec3';
 import { committedTick, newClock, scheduleTick } from './clock';
 import { seededCraftIds, type CraftIdSource } from '@/sim/vessel';
 import { TPS, VesselRec, ticksOf, type AccountRec, type ClockRec, type Craft, type DeferredAct, type Effect, type IslandRec, type PadRec, type PilotRec, type QueueEntry } from './records';
+import { ruleOff } from './ruleSwitch';
 
 export interface UniverseDeps {
   defs: DefLibrary;
@@ -132,7 +133,7 @@ export class UniverseCore {
     // may not be loaded.
     this.terrainHeight = deps.terrainHeight ?? ((bodyId: string): number => deps.defs.bodies[bodyId]?.terrain?.maxElevation ?? 0);
     this.craftIds = deps.craftIds ?? seededCraftIds();
-    this.live = newClock('live', 'live', deps.epochTick, deps.time.upMs(), 1, null);
+    this.live = newClock('live', 'live', deps.epochTick, this.upNow(), 1, null);
     this.clocks.set(this.live.id, this.live);
     this.write({ kind: 'clock', clockId: 'live', clock: { id: 'live', kind: 'live', tick0: this.live.tick0, anchorUpMs: this.live.anchorUpMs, rate: 1, untilTick: null } });
   }
@@ -141,11 +142,17 @@ export class UniverseCore {
 
   /** The up-time the universe acts at (see the module comment). */
   get up(): number {
-    return this.upOverride ?? this.time.upMs();
+    return this.upOverride ?? this.upNow();
   }
 
+  /** U19: the base of clocks, holds, ready-checks and graces is directory UP-TIME, which stands still while the universe is down. */
+  private upNow(): number {
+    return ruleOff('U19.upTime') ? this.time.wallMs() : this.time.upMs();
+  }
+
+  /** U19: the base of expiry is the WALL clock. */
   get wall(): number {
-    return this.time.wallMs();
+    return ruleOff('U19.wall') ? this.time.upMs() : this.time.wallMs();
   }
 
   liveTick(): number {
@@ -230,7 +237,7 @@ export class UniverseCore {
 
   /** Work through every timer that is due at the injected up-time, each at its own instant. */
   run(): void {
-    const now = this.time.upMs();
+    const now = this.upNow();
     for (;;) {
       const due = this.nextDueUpMs();
       if (due === null || due > now) break;
@@ -357,7 +364,7 @@ export class UniverseCore {
 
   /** Set the state of a row at a tick. U1: a head never decreases. */
   setState(rec: VesselRec, tick: number, bodyId: string, landed: boolean, r: Vec3, v: Vec3): void {
-    if (tick < rec.headTick) throw new Error(`universe: head of "${rec.id}" would decrease from ${rec.headTick} to ${tick} (U1)`);
+    if (tick < rec.headTick && !ruleOff('U1.head')) throw new Error(`universe: head of "${rec.id}" would decrease from ${rec.headTick} to ${tick} (U1)`);
     rec.headTick = tick;
     rec.bodyId = bodyId;
     rec.landed = landed;
@@ -491,8 +498,8 @@ export class UniverseCore {
     }
     const before = chain.patches.length;
     const beforeEnd = chain.endTick;
-    extendChain(this.system, chain, toTick, { maxPatches: this.rules.time.forecastMaxPatches, terrainHeight: this.terrainHeight });
-    if (rec.status === 'passive' && (chain.patches.length !== before || chain.endTick !== beforeEnd)) {
+    extendChain(this.system, chain, toTick, { maxPatches: ruleOff('U14.cap') ? Number.MAX_SAFE_INTEGER : this.rules.time.forecastMaxPatches, terrainHeight: this.terrainHeight });
+    if (rec.status === 'passive' && (chain.patches.length !== before || chain.endTick !== beforeEnd) && !ruleOff('U14.segments')) {
       // New forecast patches are worldline segments, published with their validity (U14).
       // A closed orbit that is clear for ever is the row's own state: nothing to store beside it.
       for (let i = Math.max(0, before - 1); chain.terminal !== 'clear' && i < chain.patches.length; i++) {
@@ -506,6 +513,7 @@ export class UniverseCore {
 
   /** A commit changed the row's orbit: its forecast is discarded (U14). */
   discardChain(rec: VesselRec): void {
+    if (ruleOff('U14.discard')) return;
     if (this.chains.delete(rec.id) && rec.status === 'passive') this.write({ kind: 'forecastDiscarded', vesselId: rec.id });
   }
 
@@ -596,6 +604,6 @@ export class UniverseCore {
   advancePolicyTicks(craft: Craft): number {
     const t = this.rules.time;
     const seconds = craft.advanceLimit ?? (craft.station ? t.advanceLimitStation : t.advanceLimitDefault);
-    return ticksOf(Math.min(seconds, t.leadCap - t.advanceGuardBand));
+    return ticksOf(ruleOff('U2.guard') ? seconds : Math.min(seconds, t.leadCap - t.advanceGuardBand));
   }
 }

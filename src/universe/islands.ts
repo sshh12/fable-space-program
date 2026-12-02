@@ -13,6 +13,7 @@ import type { UniverseCore } from './core';
 import { isLost, removeVessel } from './expiry';
 import { watchFate } from './fates';
 import { DIRECTORY_ACCOUNT, ticksOf, type ClockRec, type IslandRec, type VesselRec } from './records';
+import { ruleOff } from './ruleSwitch';
 import { rescreenAgainst } from './screening';
 
 /** What an island says about one of its vessels at the tick it reports. */
@@ -116,7 +117,7 @@ export function openIsland(u: UniverseCore, clock: ClockRec, vesselIds: string[]
 export function reportIsland(u: UniverseCore, islandId: string, epoch: number, tick: number, reports: readonly VesselReport[], thresholdWatch = false): boolean {
   const island = u.islands.get(islandId);
   if (!island || island.dissolved || epoch !== island.epoch) return false;
-  if (tick < island.tick) return false;
+  if (tick < island.tick && !ruleOff('U1.report')) return false;
   if (island.mergeTick !== null && tick > island.mergeTick) return false;
   const clock = u.clocks.get(island.clockId);
   if (clock && tick > u.tickOf(clock) + 1) return false;
@@ -165,6 +166,11 @@ export function appeared(u: UniverseCore, rec: VesselRec, pacingClockId: string 
   rec.appearedUpMs = u.up;
   watchFate(u, rec, pacingClockId);
   rescreenAgainst(u, rec);
+  // (U12: a passive vessel has no timer and nothing steps it. The mutation gives it a timer of its own.)
+  if (ruleOff('U12')) {
+    const again = (): void => u.arm(`passive:${rec.id}`, u.up + 1000, again);
+    again();
+  }
 }
 
 /**
@@ -175,7 +181,7 @@ export function appeared(u: UniverseCore, rec: VesselRec, pacingClockId: string 
 export function toPassive(u: UniverseCore, vesselId: string, allowAttended = false): boolean {
   const rec = u.vessels.get(vesselId);
   if (!rec || rec.islandId === null || rec.status === 'passive' || rec.status === 'tombstone') return false;
-  if (rec.integrated || rec.inContact || rec.softCapture) return false;
+  if (rec.integrated || ((rec.inContact || rec.softCapture) && !ruleOff('U16.contact'))) return false;
   if (rec.status === 'attended' && !allowAttended) return false;
   const island = u.islands.get(rec.islandId);
   if (!island) return false;
@@ -208,7 +214,7 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
 /** A fragment (under `contact.fragmentMassLimit`, no command aboard) whose `contact.fragmentLifetime` of simulation is over at `tick`: its age counts from the tick its youngest craft became part of it (the separation that made it). */
 export function fragmentExpired(u: UniverseCore, rec: VesselRec, tick: number): boolean {
   const c = u.rules.contact;
-  if (rec.massKg >= c.fragmentMassLimit || rec.crafts.some((x) => x.command)) return false;
+  if (rec.massKg >= c.fragmentMassLimit || rec.crafts.some((x) => x.command) || ruleOff('expiry.fragment')) return false;
   let born = -Infinity;
   for (const x of rec.crafts) born = Math.max(born, x.joinedTick);
   return Number.isFinite(born) ? tick - born > ticksOf(c.fragmentLifetime) : true;
@@ -299,7 +305,7 @@ export function absorb(u: UniverseCore, islandId: string, vesselId: string): boo
 export function dissolveIsland(u: UniverseCore, island: IslandRec): void {
   if (island.dissolved) return;
   island.dissolved = true;
-  for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'dissolved');
+  if (!ruleOff('U4.release.dissolve')) for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'dissolved');
   if (island.mergeWith !== null) {
     const other = u.islands.get(island.mergeWith);
     if (other && !other.dissolved) {
@@ -395,9 +401,30 @@ export function splitIsland(u: UniverseCore, islandId: string, vesselIds: readon
   const moving = vesselIds.filter((id) => island.vessels.has(id));
   if (moving.length === 0 || moving.length === island.vessels.size) return null;
   for (const id of moving) island.vessels.delete(id);
-  const made = openIsland(u, clock, moving, island.tick, 'split');
+  // 5.2: membership is sticky: the island that parts is an island OF THE SAME CLOCK.
+  const made = openIsland(u, ruleOff('clock.sticky') ? unstuck(u, clock, moving, island.tick) : clock, moving, island.tick, 'split');
   made.bodyId = island.bodyId;
   return made;
+}
+
+/** (The mutation of `clock.sticky`: the vessels that part go onto a clock of their own, as distance would decide it.) */
+function unstuck(u: UniverseCore, clock: ClockRec, vesselIds: readonly string[], tick: number): ClockRec {
+  const own: ClockRec = { ...clock, id: `c${u.nextNumber()}`, kind: 'private', tick0: tick, anchorUpMs: u.up, members: new Map(), vessels: new Set(), proposals: [], acceptedBy: new Set() };
+  u.clocks.set(own.id, own);
+  for (const id of vesselIds) {
+    const rec = u.vessels.get(id);
+    if (!rec) continue;
+    clock.vessels.delete(id);
+    own.vessels.add(id);
+    rec.clockId = own.id;
+    for (const p of u.pilotsAboard(id)) {
+      const m = clock.members.get(p.accountId);
+      clock.members.delete(p.accountId);
+      if (m) own.members.set(p.accountId, m);
+      p.clockId = own.id;
+    }
+  }
+  return own;
 }
 
 /**
@@ -407,7 +434,7 @@ export function splitIsland(u: UniverseCore, islandId: string, vesselIds: readon
 export function fenceIsland(u: UniverseCore, islandId: string): number | null {
   const island = u.islands.get(islandId);
   if (!island) return null;
-  for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'fenced');
+  if (!ruleOff('U4.release.fence')) for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'fenced');
   island.epoch++;
   for (const id of island.vessels) {
     const rec = u.vessels.get(id);

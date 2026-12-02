@@ -33,6 +33,7 @@ import { repaceFrom } from './fates';
 import { appeared, islandInput, openIsland, stamp, toPassive } from './islands';
 import { type ClockRec, type IslandRec, type MemberRec, type PilotRec, type VesselRec } from './records';
 import { screenVessel } from './screening';
+import { ruleOff } from './ruleSwitch';
 import { isSolidFor, partyOf } from './solid';
 
 export type SeatAnswer = { ok: true; vesselId: string; clockId: string } | { ok: false; reason: string };
@@ -89,7 +90,7 @@ export function socketLost(u: UniverseCore, accountId: string): void {
   const d = u.rules.disconnect;
   pilot.connected = false;
   pilot.lostUpMs = u.up;
-  u.arm(`grace:${accountId}`, u.up + d.reconnectGrace * 1000, () => endSeat(u, accountId, false));
+  if (!ruleOff('U16.grace')) u.arm(`grace:${accountId}`, u.up + d.reconnectGrace * 1000, () => endSeat(u, accountId, false));
   const rec = pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
   const clock = pilot.clockId !== null ? u.clocks.get(pilot.clockId) : null;
   padSocketLost(u, accountId);
@@ -97,8 +98,8 @@ export function socketLost(u: UniverseCore, accountId: string): void {
   const island = islandOf(u, rec);
   timerInput(u, pilot, 'socketLost');
   if (isSolo(u, pilot, rec, island)) {
-    u.arm(`latch:${accountId}`, u.up + d.soloLatchTime * 1000, () => timerInput(u, pilot, 'latchEnd'));
-    if (clock.kind === 'private' && clock.rate > 1) {
+    if (!ruleOff('U16.latch')) u.arm(`latch:${accountId}`, u.up + d.soloLatchTime * 1000, () => timerInput(u, pilot, 'latchEnd'));
+    if (clock.kind === 'private' && clock.rate > 1 && !ruleOff('U16.hold')) {
       // Hold at max(last stamped tick, committed head): nothing runs on for years.
       const at = Math.min(scheduleTick(clock, u.up), Math.max(pilot.lastStampedTick, u.tickOf(clock)));
       clock.requestedRate = 0;
@@ -109,8 +110,11 @@ export function socketLost(u: UniverseCore, accountId: string): void {
     }
     return;
   }
-  u.arm(`deadRot:${accountId}`, u.up + d.sharedRotationLatch * 1000, () => timerInput(u, pilot, 'deadManRotation'));
-  u.arm(`deadThr:${accountId}`, u.up + d.sharedThrottleLatch * 1000, () => timerInput(u, pilot, 'deadManThrottle'));
+  if (!ruleOff('U16.deadMan')) {
+    u.arm(`deadRot:${accountId}`, u.up + d.sharedRotationLatch * 1000, () => timerInput(u, pilot, 'deadManRotation'));
+    u.arm(`deadThr:${accountId}`, u.up + d.sharedThrottleLatch * 1000, () => timerInput(u, pilot, 'deadManThrottle'));
+  }
+  if (ruleOff('U16.oneX')) return;
   // The member counts as asking 1x for itself; when the others run on, it is forked (U11).
   const member = clock.members.get(accountId);
   if (member) member.requestedRate = Math.min(member.requestedRate, 1);
@@ -203,7 +207,7 @@ export function endSeat(u: UniverseCore, accountId: string, explicit: boolean): 
   const tick = Math.max(island ? island.tick : rec.headTick, u.tickOf(clock));
   if (island) {
     // The throttle is closed at the leave tick, then the seat is empty.
-    islandInput(u, island, { ...stamp(island, tick), accountId, kind: 'timer', timer: explicit ? 'deadManThrottle' : 'graceEnd', vesselId: rec.id });
+    if (!ruleOff('U16.throttle')) islandInput(u, island, { ...stamp(island, tick), accountId, kind: 'timer', timer: explicit ? 'deadManThrottle' : 'graceEnd', vesselId: rec.id });
     islandInput(u, island, { ...stamp(island, tick), accountId, kind: 'seat', vesselId: rec.id, aboard: false });
   }
   clock.members.delete(accountId);
@@ -257,7 +261,7 @@ export function takeSeat(u: UniverseCore, pilot: PilotRec, rec: VesselRec, clock
     if (rec.landed && tick > rec.headTick) rec.headTick = tick;
     u.unindexPassive(rec);
     u.passiveCount--;
-    for (const set of u.fateWatch.values()) set.delete(rec.id);
+    if (!ruleOff('U13.owner')) for (const set of u.fateWatch.values()) set.delete(rec.id);
     rec.clockId = clock.id;
     clock.vessels.add(rec.id);
     rec.status = clock.rate > u.rules.time.physicsWarpMax ? 'cruising' : 'attended';
@@ -287,7 +291,7 @@ export function takeSeat(u: UniverseCore, pilot: PilotRec, rec: VesselRec, clock
 /** U8b (iii): `head <= liveTick` and the interval contains no horizon and no screened encounter. */
 function cleanToLive(u: UniverseCore, rec: VesselRec, accountId: string, liveTick: number): boolean {
   if (rec.headTick > liveTick) return false;
-  if (rec.landed || rec.headTick === liveTick) return true;
+  if (rec.landed || rec.headTick === liveTick || ruleOff('U8b.clean')) return true;
   const chain = u.chainOf(rec, liveTick);
   if (!chain || chain.endTick < liveTick) return false;
   const horizon = chainHorizon(chain);
@@ -326,7 +330,7 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
         return { ok: true, vesselId: rec.id, clockId: clock.id };
       }
     }
-    if (rec.reservation !== null) {
+    if (rec.reservation !== null && !ruleOff('U4.order.attach')) {
       const island = u.islands.get(rec.reservation.islandId);
       const clock = u.clocks.get(rec.reservation.clockId);
       if (island && clock) {
@@ -340,7 +344,7 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
       }
     }
     // (ii) The clock the pilot asked for, when the vessel is already solid to it.
-    if (askedClockId !== null) {
+    if (askedClockId !== null && !ruleOff('U8b.asked')) {
       const asked = u.clocks.get(askedClockId);
       if (asked) {
         const tick = u.tickOf(asked);
@@ -356,7 +360,7 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
     }
     // (iii) The live clock.
     const liveTick = u.liveTick();
-    if (cleanToLive(u, rec, pilot.accountId, liveTick)) {
+    if (!ruleOff('U8b.live') && cleanToLive(u, rec, pilot.accountId, liveTick)) {
       takeSeat(u, pilot, rec, u.live, liveTick);
       return { ok: true, vesselId: rec.id, clockId: u.live.id };
     }

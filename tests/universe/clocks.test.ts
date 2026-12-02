@@ -7,6 +7,7 @@ import { clockTickAt, clockUpMsAt } from '@/core/contracts/universe';
 import { WARP_LEVELS } from '@/core/contracts/defs';
 import { carryLimit } from '@/universe/solid';
 import { DAY, EPOCH, TPS, YEAR, circular, fly, pick, rig, ship } from './fixtures';
+import { rule } from './mutation';
 
 const level = (factor: number): number => WARP_LEVELS.indexOf(factor as (typeof WARP_LEVELS)[number]);
 
@@ -38,7 +39,7 @@ describe('the schedule of a clock', () => {
 });
 
 describe('the live clock', () => {
-  it('runs at 1x from the lobby epoch and is a persisted mapping: held for the resume window after a restart', async () => {
+  rule('clock.resume', 'runs at 1x from the lobby epoch and is a persisted mapping: held for the resume window after a restart', async () => {
     const rg = await rig();
     expect(rg.u.liveTick()).toBe(EPOCH);
     rg.wait(10);
@@ -58,14 +59,14 @@ describe('the live clock', () => {
     expect(rg.u.liveTick()).toBe(EPOCH + 17 * TPS);
   });
 
-  it('does not advance while the universe is down: up-time is frozen', async () => {
+  rule('U19.upTime', 'does not advance while the universe is down: up-time is frozen', async () => {
     const rg = await rig();
     rg.wait(3);
     rg.time.down(3600_000);
     expect(rg.u.liveTick()).toBe(EPOCH + 3 * TPS);
   });
 
-  it('cohort clocks keep a fixed lead of k buckets over it, through a resume window too', async () => {
+  rule('clock.cohortLead', 'cohort clocks keep a fixed lead of k buckets over it, through a resume window too', async () => {
     const rg = await rig();
     const bucket = rg.u.rules.time.cohortBucket * TPS;
     const c3 = rg.u.cohortClock(3);
@@ -82,7 +83,7 @@ describe('the live clock', () => {
 });
 
 describe('membership', () => {
-  it('everybody on the live clock is bound and the rate is fixed: asking for another rate forks a private clock at the same tick', async () => {
+  rule('clock.liveFork', 'everybody on the live clock is bound and the rate is fixed: asking for another rate forks a private clock at the same tick', async () => {
     const rg = await rig();
     ship(rg, 'a', 'ann', circular(rg.mu, 7_000_000));
     const seat = fly(rg, 'ann', 'a');
@@ -101,7 +102,7 @@ describe('membership', () => {
     expect(rg.u.live.rate).toBe(1);
   });
 
-  it('is sticky: an island that splits keeps one clock and its members stay solid to each other', async () => {
+  rule('clock.sticky', 'is sticky: an island that splits keeps one clock and its members stay solid to each other', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 7_000_000);
     ship(rg, 'a', 'ann', s);
@@ -120,7 +121,7 @@ describe('membership', () => {
     expect(rg.u.pilots.get('bob')!.clockId).toBe('live');
   });
 
-  it('a guest never binds anyone: a guest who asks for another rate forks, and the host keeps its rate', async () => {
+  rule('clock.guestForks', 'a guest never binds anyone: a guest who asks for another rate forks, and the host keeps its rate', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 8_000_000);
     ship(rg, 'h', 'host', s);
@@ -145,7 +146,39 @@ describe('membership', () => {
     expect(own.rate).toBe(1);
   });
 
-  it('when the host changes its rate, a guest who follows comes along and one who does not forks at the old rate', async () => {
+  rule('clock.cooldown', 'the warp-pinning guest (28.2): it does not slow the host, and cannot join again inside the cooldown: 60 s, and 30 minutes for a clock whose host forked away from it', async () => {
+    const rg = await rig();
+    ship(rg, 'h', 'host', circular(rg.mu, 8_000_000));
+    ship(rg, 'g', 'guest', circular(rg.mu, 9_000_000, 1.2, 2));
+    fly(rg, 'host', 'h');
+    fly(rg, 'guest', 'g');
+    const t = rg.u.rules.time;
+    rg.u.timeRequest('host', rg.u.liveTick(), { kind: 'setRate', warpIndex: level(2) });
+    const hostClock = rg.u.clocks.get(rg.u.pilots.get('host')!.clockId!)!;
+    const guestTick = (): number => rg.u.tickOf(rg.u.clocks.get(rg.u.pilots.get('guest')!.clockId!)!);
+    const join = (): ReturnType<typeof rg.u.timeRequest> => rg.u.timeRequest('guest', guestTick(), { kind: 'jumpToClock', clockId: hostClock.id });
+    rg.wait(5);
+    expect(join().ok).toBe(true);
+    // The guest asks for 1x and forks: the host runs on at 2x. The guest is behind again and jumps straight back.
+    expect(rg.u.timeRequest('guest', rg.u.tickOf(hostClock), { kind: 'setRate', warpIndex: 0 }).ok).toBe(true);
+    expect(hostClock.rate).toBe(2);
+    rg.wait(5);
+    expect(join()).toMatchObject({ ok: false, reason: 'You joined a clock a moment ago: wait before joining another' });
+    expect(hostClock.members.has('guest')).toBe(false);
+    rg.wait(t.joinCooldown - 5 + 1);
+    expect(join().ok).toBe(true);
+    // The HOST changes its rate: the guest (who does not follow) forks at the old rate, and that clock is closed to it for the longer cooldown.
+    expect(rg.u.timeRequest('host', rg.u.tickOf(hostClock), { kind: 'setRate', warpIndex: level(3) }).ok).toBe(true);
+    expect(hostClock.rate).toBe(3);
+    expect(hostClock.members.has('guest')).toBe(false);
+    rg.wait(t.joinCooldown + 1);
+    expect(join()).toMatchObject({ ok: false, reason: 'You joined a clock a moment ago: wait before joining another' });
+    rg.wait(t.joinCooldownAfterFork - t.joinCooldown);
+    expect(join().ok).toBe(true);
+    expect(hostClock.rate).toBe(3);
+  });
+
+  rule('clock.shedGuests', 'when the host changes its rate, a guest who follows comes along and one who does not forks at the old rate', async () => {
     const rg = await rig();
     ship(rg, 'h', 'host', circular(rg.mu, 8_000_000));
     ship(rg, 'f', 'fan', circular(rg.mu, 9_000_000, 1.2, 2));
@@ -168,7 +201,7 @@ describe('membership', () => {
     expect(forked.tick0).toBe(hostClock.tick0);
   });
 
-  it('linked pilots on one clock are bound: the clock is shared and runs at the lowest request', async () => {
+  rule('clock.lowest', 'linked pilots on one clock are bound: the clock is shared and runs at the lowest request', async () => {
     const rg = await rig();
     ship(rg, 'a', 'ann', circular(rg.mu, 8_000_000));
     ship(rg, 'b', 'bob', circular(rg.mu, 9_000_000, 1.2, 2));
@@ -191,7 +224,7 @@ describe('membership', () => {
 });
 
 describe('the carry limit', () => {
-  it('is the minimum over craft whose owner has not accepted, anchored to the live clock; an owner who makes the request imposes none', async () => {
+  rule('carry.accepted', 'is the minimum over craft whose owner has not accepted, anchored to the live clock; an owner who makes the request imposes none', async () => {
     const rg = await rig();
     ship(rg, 'a', 'ann', circular(rg.mu, 8_000_000));
     fly(rg, 'ann', 'a');
@@ -214,7 +247,7 @@ describe('the carry limit', () => {
     expect(YEAR).toBeGreaterThan(0);
   });
 
-  it('caps untilTick: a clock that carries a craft whose owner has not agreed stops at that craft\'s limit', async () => {
+  rule('carry.limit', 'caps untilTick: a clock that carries a craft whose owner has not agreed stops at that craft\'s limit', async () => {
     const rg = await rig();
     ship(rg, 'a', 'ann', circular(rg.mu, 20_000_000));
     fly(rg, 'ann', 'a');

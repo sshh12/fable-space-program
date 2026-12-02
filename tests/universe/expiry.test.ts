@@ -8,6 +8,7 @@ import { fsDefSource } from '@/core/defs/fsSource';
 import { anchorCraft, arcCutoffTick, expiryOf, slotsUsed } from '@/universe/expiry';
 import { admitLaunch, padsOf } from '@/universe/pads';
 import { TPS, at, beside, circular, craft, debris, fly, pick, rig, rulesWith, ship, type Rig } from './fixtures';
+import { rule } from './mutation';
 
 const HOUR = 3600_000;
 const DAYMS = 24 * HOUR;
@@ -26,7 +27,7 @@ function seen(rg: Rig, owner: string): void {
 }
 
 describe('the expiry table', () => {
-  it('a craft with a command part and an owner is kept 14 days after the owner\'s last session, then becomes unowned, then goes after 48 h; any session renews it', async () => {
+  rule(['expiry.owned', 'expiry.unowned', 'expiry.renew'], 'a craft with a command part and an owner is kept 14 days after the owner\'s last session, then becomes unowned, then goes after 48 h; any session renews it', async () => {
     const rg = await rig();
     const e = rg.u.rules.expiry;
     ship(rg, 'a', 'ann', circular(rg.mu, 7_000_000));
@@ -56,7 +57,7 @@ describe('the expiry table', () => {
     expect(rg.u.vessels.has('a')).toBe(false);
   });
 
-  it('ship slots: 10 craft per account, counting craft abandoned while docked for as long as their assembly exists', async () => {
+  rule(['expiry.slotCap', 'expiry.slots'], 'ship slots: 10 craft per account, counting craft abandoned while docked for as long as their assembly exists', async () => {
     const rg = await rig();
     const slots = rg.u.rules.expiry.shipSlots;
     for (let i = 0; i < slots; i++) ship(rg, `s${i}`, 'ann', circular(rg.mu, 7_000_000 + i * 10_000, 0.3, i));
@@ -82,7 +83,7 @@ describe('the expiry table', () => {
     expect(station.crafts[1]).toMatchObject({ ownerId: null, abandonedBy: 'ann' });
   });
 
-  it('a craft docked in an assembly is kept while any craft of it has an unexpired owner; a lapsed craft becomes unowned-attached and is never removed alone; the anchor role passes', async () => {
+  rule(['expiry.docked', 'expiry.anchor'], 'a craft docked in an assembly is kept while any craft of it has an unexpired owner; a lapsed craft becomes unowned-attached and is never removed alone; the anchor role passes', async () => {
     const rg = await rig();
     const e = rg.u.rules.expiry;
     const station = ship(rg, 'station', 'old', circular(rg.mu, 7_000_000));
@@ -117,7 +118,7 @@ describe('the expiry table', () => {
     expect(gone.removed).toEqual([{ vesselId: 'station', reason: 'expired' }]);
   });
 
-  it('debris goes 2 h after it left every island; the budgets are 24 pieces per account and a cap of unowned objects per sphere, oldest first', async () => {
+  rule(['expiry.debris', 'expiry.debrisBudget', 'expiry.soiCap'], 'debris goes 2 h after it left every island; the budgets are 24 pieces per account and a cap of unowned objects per sphere, oldest first', async () => {
     const rg = await rig(rulesWith({ expiry: { unownedPerSoi: 5 } }));
     const e = rg.u.rules.expiry;
     debris(rg, 'old', circular(rg.mu, 7_100_000));
@@ -143,7 +144,7 @@ describe('the expiry table', () => {
     expect(rg2.u.passiveCount).toBe(5);
   });
 
-  it('a landed wreck goes after 2 h; a fragment under 50 kg is not kept as a passive object at all; a vessel beyond the lost distance is removed as lost', async () => {
+  rule(['expiry.wreck', 'expiry.fragment', 'expiry.lost'], 'a landed wreck goes after 2 h; a fragment under 50 kg is not kept as a passive object at all; a vessel beyond the lost distance is removed as lost', async () => {
     const rg = await rig(rulesWith({ expiry: { lostDistance: 50_000_000 } }));
     const e = rg.u.rules.expiry;
     rg.u.addPassive({ id: 'wreck', kind: 'wreck', crafts: [craft('wreck', null, { command: false })], tick: rg.u.liveTick(), bodyId: rg.moon, landed: true, r: { x: 0.1, y: 0.2, z: 0 }, v: { x: 0, y: 0, z: 0 }, radius: 3, massKg: 2000 });
@@ -179,7 +180,7 @@ describe('the expiry table', () => {
     expect(rg.u.pilots.get('ann')!.vesselId).toBeNull();
   });
 
-  it('sampled arcs are kept 24 h; an account with no ships is deleted after 90 days without a session', async () => {
+  rule(['expiry.arcs', 'expiry.account'], 'sampled arcs are kept 24 h; an account with no ships is deleted after 90 days without a session', async () => {
     const rg = await rig();
     const e = rg.u.rules.expiry;
     expect(arcCutoffTick(rg.u)).toBe(rg.u.liveTick() - e.arcRetention * TPS);
@@ -196,7 +197,7 @@ describe('the expiry table', () => {
     expect(rg.u.accounts.has('gone')).toBe(false);
   });
 
-  it('only passive, unreserved vessels expire: never one that is attended, in an island or reserved', async () => {
+  rule(['expiry.passiveOnly', 'U4.order'], 'only passive, unreserved vessels expire: never one that is attended, in an island or reserved', async () => {
     const rg = await rig(rulesWith({ expiry: { craftRetention: 600, unownedCraftRetention: 600, debrisRetention: 60 } }));
     const s = circular(rg.mu, 30_000_000);
     ship(rg, 'flown', 'ann', s);
@@ -218,7 +219,7 @@ describe('the expiry table', () => {
 });
 
 describe('the pressure rule', () => {
-  it('above 70 % of the cap, abandoned ships go before any launch is refused: single-session accounts first, then by oldest last session, down to the floors', async () => {
+  rule(['pressure.engage', 'pressure.order', 'pressure.floor'], 'above 70 % of the cap, abandoned ships go before any launch is refused: single-session accounts first, then by oldest last session, down to the floors', async () => {
     const rg = await rig(rulesWith({ expiry: { lobbyObjectCap: 20, pressureStart: 0.7 } }));
     const e = rg.u.rules.expiry;
     // 18 parked ships of 18 accounts, a day and a bit apart; the regular (two sessions) is the oldest.
@@ -249,9 +250,26 @@ describe('the pressure rule', () => {
     // A session of the owner ends the shortening.
     seen(rg, 'once04');
     expect(rg.u.accounts.get('once04')!.pressureRetention).toBeNull();
+    // DOWN TO THE FLOORS and no further: with the threshold at 6 of 20 the rule wants twelve gone, and takes only
+    // the six whose owner was last seen a floor ago or more. Nobody seen inside its floor loses a ship to pressure.
+    const tight = await rig(rulesWith({ expiry: { lobbyObjectCap: 20, pressureStart: 0.3 } }));
+    seen(tight, 'regular');
+    seen(tight, 'regular');
+    ship(tight, 'r', 'regular', circular(tight.mu, 7_000_000));
+    tight.time.advance(DAYMS);
+    for (let i = 0; i < 17; i++) {
+      seen(tight, `once${String(i).padStart(2, '0')}`);
+      ship(tight, `o${String(i).padStart(2, '0')}`, `once${String(i).padStart(2, '0')}`, circular(tight.mu, 7_100_000 + i * 20_000, 0.3, i));
+      tight.time.advance(2 * HOUR);
+    }
+    const second = tight.u.sweep();
+    expect(second.removed.map((r) => r.vesselId)).toEqual(['o00', 'o01', 'o02', 'o03', 'o04', 'o05']);
+    expect(tight.u.passiveCount).toBe(12);
+    expect(tight.u.passiveCount).toBeGreaterThan(Math.floor(0.3 * 20));
+    expect(tight.u.vessels.has('r')).toBe(true);
   });
 
-  it('a launch is refused for the cap only when every remaining object belongs to an account seen inside its floor', async () => {
+  rule(['pressure.capRefusal', 'pressure.capOnlyFloors'], 'a launch is refused for the cap only when every remaining object belongs to an account seen inside its floor', async () => {
     const rg = await rig(rulesWith({ expiry: { lobbyObjectCap: 6, pressureStart: 0.7 } }));
     for (let i = 0; i < 6; i++) {
       seen(rg, `p${i}`);
@@ -263,6 +281,17 @@ describe('the pressure rule', () => {
     rg.time.advance(DAYMS + HOUR);
     expect(admitLaunch(rg.u)).toEqual({ ok: true });
     expect(rg.u.passiveCount).toBeLessThan(6);
+    // ONLY then: at the cap with an object that is nobody's (a piece of debris inside its retention), the sweep
+    // has nothing to take, and yet the launch is not refused: not every remaining object is a recent pilot's.
+    const mixed = await rig(rulesWith({ expiry: { lobbyObjectCap: 6, pressureStart: 0.7 } }));
+    for (let i = 0; i < 5; i++) {
+      seen(mixed, `p${i}`);
+      ship(mixed, `s${i}`, `p${i}`, circular(mixed.mu, 7_100_000 + i * 20_000, 0.3, i));
+    }
+    debris(mixed, 'junk', circular(mixed.mu, 7_400_000));
+    expect(mixed.u.passiveCount).toBe(6);
+    expect(admitLaunch(mixed.u)).toEqual({ ok: true });
+    expect(mixed.u.passiveCount).toBe(6);
   });
 });
 

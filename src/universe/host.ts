@@ -49,6 +49,7 @@ import {
   TerrainPolicy,
   type AddOptions,
   type AdvanceReport,
+  type AppliedOp,
   type FarObject,
   type InputReceipt,
   type Island,
@@ -105,6 +106,10 @@ export interface HostListener {
   inputApplied?(accountId: string, islandId: string, seq: number, stampTick: number, appliedTick: number): void;
   /** Everything else the directory decided (seats, clocks, notices, offers, the queue), in order. */
   effect?(effect: Effect): void;
+  /** The operations of an island's report (a step, a rails advance, an input applied at once), in the island's order, each with its stamp and its vessel id: one `islandOp` each (`HostOptions.recordOps`). */
+  ops?(islandId: string, ops: readonly AppliedOp[]): void;
+  /** A row of an island's journal as the host writes it: every call that changes the island, in order. */
+  journal?(islandId: string, row: JournalRow): void;
 }
 
 export interface HostOptions {
@@ -160,6 +165,8 @@ export class UniverseHost {
   readonly scheduler: SchedulerRules;
   readonly islands = new Map<string, HostedIsland>();
   listener: HostListener = {};
+  /** Further listeners beside `listener` (the assembler of the wire's messages, ./messages.ts), told after it, in order. */
+  readonly taps: HostListener[] = [];
   /** The in-process owner of up-time moves it here: called when an island of `clockId` has reached `tick`, before the directory is told anything about that tick. */
   clockDriver: ((clockId: string, tick: number) => void) | null = null;
   /** The host's own reasons to keep a vessel out of the Reduced tier, beside the directory's (a session's selection). */
@@ -204,6 +211,16 @@ export class UniverseHost {
     this.u.hostJournals = true;
   }
 
+  /** Tell the listener and every tap. */
+  private tell<K extends keyof HostListener>(what: K, ...args: Parameters<NonNullable<HostListener[K]>>): void {
+    const call = (l: HostListener): void => {
+      const fn = l[what] as ((...a: unknown[]) => void) | undefined;
+      if (fn) fn.apply(l, args);
+    };
+    call(this.listener);
+    for (const tap of this.taps) call(tap);
+  }
+
   get islandDeps(): IslandDeps {
     return { defs: this.u.defs, system: this.u.system, terrain: this.terrain, rules: this.u.rules, policy: this.policy };
   }
@@ -242,7 +259,7 @@ export class UniverseHost {
 
   private farEvent(clockId: string, e: SimEvent): void {
     const at = this.farObject(e.vesselId);
-    this.listener.events?.({ islandId: null, clockId, bodyId: at?.object.bodyId ?? this.u.system.rootId, tick: Math.round(e.ut * TPS) }, [e]);
+    this.tell('events', { islandId: null, clockId, bodyId: at?.object.bodyId ?? this.u.system.rootId, tick: Math.round(e.ut * TPS) }, [e]);
   }
 
   private farGone(o: FarObject, reason: 'burnedUp' | 'impact', ut: number): void {
@@ -400,6 +417,7 @@ export class UniverseHost {
     const row: JournalRow = { islandId: h.id, epoch, kind, tick, input };
     if (this.retainJournal) h.journal.push(row);
     this.u.write({ kind: 'journal', row });
+    if (this.taps.length > 0) this.tell('journal', h.id, row);
   }
 
   private add(h: HostedIsland, vessel: Vessel, options: AddOptions): IslandMember {
@@ -563,7 +581,7 @@ export class UniverseHost {
         for (const id of e.vesselIds) this.moveIn(h, id, e.tick);
         island.refreshMargins();
         this.row(h, 'margins', island.tick, null);
-        this.listener.islandOpened?.(h.id, h.clockId, e.reason);
+        this.tell('islandOpened', h.id, h.clockId, e.reason);
         return;
       }
       case 'islandClosed': {
@@ -574,7 +592,7 @@ export class UniverseHost {
         this.flushRun(h);
         this.islands.delete(h.id);
         this.neighbours.delete(h.id);
-        this.listener.islandClosed?.(h.id);
+        this.tell('islandClosed', h.id);
         return;
       }
       case 'handover': {
@@ -651,7 +669,7 @@ export class UniverseHost {
         if (!h || !h.island.member(e.a) || !h.island.member(e.b)) return;
         this.row(h, 'clearing', h.island.tick, { a: e.a, b: e.b, on: e.on, sinceTick: e.tick });
         h.island.setClearing({ a: e.a, b: e.b, sinceTick: e.tick }, e.on);
-        this.listener.effect?.(e);
+        this.tell('effect', e);
         return;
       }
       case 'removed': {
@@ -672,18 +690,18 @@ export class UniverseHost {
           at.object.removed = true;
         }
         this.forget(e.vesselId, fate ?? { vesselId: e.vesselId, name: e.vesselId, vessel: null, bodyId: u.system.rootId, ut: (e.tick ?? u.liveTick()) / TPS, reason: e.reason, latitude: 0, longitude: 0, from: 'outside' });
-        this.listener.effect?.(e);
+        this.tell('effect', e);
         return;
       }
       default:
-        this.listener.effect?.(e);
+        this.tell('effect', e);
     }
   }
 
   private forget(vesselId: string, fate: HostFate): void {
     this.home.delete(vesselId);
     this.policy.drop(`vessel:${vesselId}`);
-    this.listener.gone?.(fate);
+    this.tell('gone', fate);
   }
 
   /** Move the far object of a vessel to the far set of another clock (its pacing clock changed). */
@@ -926,20 +944,21 @@ export class UniverseHost {
     this.settle();
     // The write-ahead batch goes to the store once per control tick (15.3); nothing waits for it.
     if (cadence) this.u.flush();
-    this.listener.advanced?.(h.id, report, rails);
+    this.tell('advanced', h.id, report, rails);
   }
 
   /** What an advance did, as the directory must know it: vessels born, vessels gone, trajectories that changed. */
   private absorb(h: HostedIsland, report: AdvanceReport): void {
     const island = h.island;
-    if (report.events.length > 0) this.listener.events?.({ islandId: h.id, clockId: h.clockId, bodyId: island.bodyId, tick: island.tick }, report.events);
+    if (report.events.length > 0) this.tell('events', { islandId: h.id, clockId: h.clockId, bodyId: island.bodyId, tick: island.tick }, report.events);
+    if (report.ops.length > 0) this.tell('ops', h.id, report.ops);
     for (const a of report.arrivals) {
       const m = island.member(a.vesselId);
       if (!m || this.u.vessels.has(a.vesselId)) continue;
       this.orderOf(a.vesselId);
       const born = this.bornOf(island, m);
       if (this.u.islands.has(h.id)) this.u.born(h.id, born);
-      this.listener.born?.(h.id, a.vesselId, a.fromVesselId);
+      this.tell('born', h.id, a.vesselId, a.fromVesselId);
     }
     for (const d of report.departures) {
       if (d.reason !== 'burnedUp' && d.reason !== 'impact' && d.reason !== 'destroyed') continue;
@@ -1388,7 +1407,7 @@ export class UniverseHost {
     const receipt = h.island.applyInput(full);
     this.u.noteInput(accountId, stamp);
     if (receipt.report) this.absorb(h, receipt.report);
-    this.listener.inputApplied?.(accountId, h.id, seq, stamp, receipt.appliedTick);
+    this.tell('inputApplied', accountId, h.id, seq, stamp, receipt.appliedTick);
     this.settle();
     return { acceptance, receipt, seq };
   }
@@ -1475,7 +1494,7 @@ export class UniverseHost {
     if (!rec) return;
     const accountIds: string[] = [];
     for (const p of this.u.pilots.values()) if (p.vesselId !== null && rec.vessels.has(p.vesselId)) accountIds.push(p.accountId);
-    this.listener.effect?.({ kind: 'notice', accountIds: accountIds.sort(), notice: 'keepOut', text: 'KEEP OUT: this island is above its vessel budget and runs behind', vesselIds: [...rec.vessels].sort(), untilUpMs: null });
+    this.tell('effect', { kind: 'notice', accountIds: accountIds.sort(), notice: 'keepOut', text: 'KEEP OUT: this island is above its vessel budget and runs behind', vesselIds: [...rec.vessels].sort(), untilUpMs: null });
   }
 }
 

@@ -25,6 +25,7 @@ import { isLost, removeVessel } from './expiry';
 import { armFateTimer, repaceFrom } from './fates';
 import { dissolveIsland, handOver, islandInput, joinDistance, openIsland, stamp } from './islands';
 import { TPS, ticksOf, type ClockRec, type MemberRec, type VesselRec } from './records';
+import { ruleOff } from './ruleSwitch';
 import { screenClock } from './screening';
 import { carryLimit } from './solid';
 import { checkMeet } from './timeRules';
@@ -75,10 +76,13 @@ export function inLaunchRange(u: UniverseCore, rec: VesselRec, tick: number): bo
  * `departureContactLookahead` with another vessel of its island. Proximity alone never blocks.
  */
 export function mayLeave(u: UniverseCore, rec: VesselRec, tick: number): { ok: true } | { ok: false; reason: string; vesselIds: string[] } {
+  if (ruleOff('U11.contact')) return { ok: true };
   if (rec.inContact) return { ok: false, reason: 'Cannot leave while in contact', vesselIds: [] };
   if (rec.softCapture) return { ok: false, reason: 'Cannot leave during soft capture', vesselIds: [] };
   const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
   if (!island) return { ok: true };
+  // (U11: proximity alone never blocks. The mutation refuses a departure with anything else in the island.)
+  if (ruleOff('U11.proximity') && island.vessels.size + island.copies.size > 1) return { ok: false, reason: 'Cannot leave: another vessel is near', vesselIds: [] };
   const seconds = u.rules.time.departureContactLookahead;
   const others = [...island.vessels, ...island.copies.keys()].sort();
   for (const id of others) {
@@ -146,7 +150,7 @@ function situation(u: UniverseCore, clock: ClockRec, tick: number): Situation {
     // by a warp, and the limit names the craft and the reason.
     const ownShip = unattended && rec.crafts.some((c) => c.command && c.ownerId !== null && clock.members.has(c.ownerId));
     if (clock.kind === 'private' && unattended && !ownShip) continue;
-    if (rec.integrated || rec.inContact || rec.softCapture) {
+    if ((rec.integrated || rec.inContact || rec.softCapture) && !ruleOff('U6.physics')) {
       const name = rec.crafts[0]?.name ?? id;
       const body = u.system.body(rec.bodyId).def.name;
       const text = unattended
@@ -155,8 +159,8 @@ function situation(u: UniverseCore, clock: ClockRec, tick: number): Situation {
       lower(u.rules.time.physicsWarpMax, limit('physics', text, [id], unattended ? u.ownersOf(rec) : []));
     }
     if (unattended) continue;
-    if (inLaunchRange(u, rec, tick)) lower(1, limit('launchRange', 'Inside the launch range', [id]));
-    else if (!rec.landed) {
+    if (!ruleOff('U6.launchRange') && inLaunchRange(u, rec, tick)) lower(1, limit('launchRange', 'Inside the launch range', [id]));
+    else if (!rec.landed && !ruleOff('U6.ladder')) {
       const s = localState(u, rec, tick);
       if (s) {
         const body = u.system.body(s.bodyId);
@@ -173,6 +177,11 @@ function requested(clock: ClockRec): number {
   if (clock.kind === 'live' || clock.kind === 'cohort') return 1;
   if (clock.kind === 'shared') {
     let least = Infinity;
+    if (ruleOff('clock.lowest')) {
+      let most = 0;
+      for (const m of clock.members.values()) if (m.bound) most = Math.max(most, m.requestedRate);
+      return most;
+    }
     for (const m of clock.members.values()) if (m.bound && m.requestedRate < least) least = m.requestedRate;
     return Number.isFinite(least) ? least : clock.requestedRate;
   }
@@ -309,14 +318,14 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
     // U17: the lead cap, and the carry limit of 5.2, both anchored to the live clock. At 1x or below the
     // lead does not grow, so neither stops the clock; a clock that stands within a minute of one says so.
     const near = ticksOf(60);
-    const cap = u.liveTick() + ticksOf(t.leadCap);
+    const cap = ruleOff('U17') ? Number.MAX_SAFE_INTEGER : u.liveTick() + ticksOf(t.leadCap);
     if (rate > 1) {
       if (cap <= now) {
         rate = 1;
         limitedBy = limit('leadCap', 'The lead cap is reached');
       } else stopAt(cap, 'leadCap', limit('leadCap', 'The lead cap'));
     } else if (cap - now <= near && limitedBy === null) limitedBy = limit('leadCap', 'The lead cap is reached');
-    const carry = carryLimit(u, clock);
+    const carry = ruleOff('carry.limit') ? null : carryLimit(u, clock);
     if (carry) {
       const l = limit('carryLimit', `Cannot carry ${carry.vesselIds.join(', ')} further: its owner has not agreed`, carry.vesselIds, carry.accountIds);
       if (rate > 1) {
@@ -340,11 +349,11 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
         const patch = chainPatchAt(chain, now) ?? chain.patches[0];
         if (!patch) continue;
         const lastPatch = patch === chain.patches[chain.patches.length - 1];
-        if (chain.horizonTick !== null && lastPatch) {
+        if (chain.horizonTick !== null && lastPatch && !ruleOff('U6.horizonStop')) {
           const l = limit('event', 'Atmosphere or ground ahead', [id]);
           if (chain.horizonTick <= now) blocked = { limit: l, rate: t.physicsWarpMax };
           else stopAt(chain.horizonTick, 'horizon', l);
-        } else if (patch.endReason === 'soiEnter' || patch.endReason === 'soiExit') {
+        } else if ((patch.endReason === 'soiEnter' || patch.endReason === 'soiExit') && !ruleOff('U14.earliest')) {
           // The clock clamps to the crossing; the first tick after it is in the next sphere.
           if (patch.toTick + 1 > now) stopAt(patch.toTick + 1, 'soi', limit('event', 'Sphere of influence change ahead', [id]));
         } else if (chain.terminal === null && lastPatch && chain.capped) {
@@ -372,13 +381,13 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
         // U10: screened in a window that grows with the rate; the clock is cleared to its end and no further.
         const windowTicks = Math.max(ticksOf(86400), Math.round(rate * 20 * TPS));
         const far = Math.min(stop.tick ?? now + windowTicks, now + windowTicks);
-        const screened = screenClock(u, clock, now, far);
+        const screened = ruleOff('U10.screen') ? { first: null, computedTo: far } : screenClock(u, clock, now, far);
         const lead = ticksOf(t.encounterLeadTime);
         if (screened.first) {
           const l = limit('encounter', `Encounter with ${screened.first.id} ahead`, [screened.first.moverId, screened.first.id]);
           if (screened.first.tick - lead <= now) blocked = { limit: l, rate: 1 };
           else stopAt(screened.first.tick - lead, 'encounter', l);
-        } else if (screened.computedTo < far) {
+        } else if (screened.computedTo < far && !ruleOff('U6.horizonStop')) {
           const l = limit('event', 'Not computed this far ahead');
           if (screened.computedTo <= now) blocked = { limit: l, rate: t.physicsWarpMax };
           else stopAt(screened.computedTo, 'chainEnd', l);
@@ -386,7 +395,7 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
       }
       if (!blocked) {
         // U6: step down before the selected target's closest approach.
-        const approach = targetApproach(u, clock, now, stop.tick ?? now);
+        const approach = ruleOff('U6.approach') ? null : targetApproach(u, clock, now, stop.tick ?? now);
         if (approach) {
           const l = limit('encounter', 'Closest approach to the target ahead');
           let least = Infinity;
@@ -439,7 +448,7 @@ function cruise(u: UniverseCore, clock: ClockRec, tick: number, rate: number): v
         if (island.vessels.size === 0) dissolveIsland(u, island);
       } else handOver(u, rec, null, tick);
       u.writeRow(rec);
-    } else if (!above && rec.status === 'cruising') {
+    } else if (!above && rec.status === 'cruising' && !ruleOff('U7.island')) {
       settle(u, rec, tick);
       rec.status = 'attended';
       // It arrives beside whatever is there: U5 treats it as the later arrival.
@@ -580,6 +589,6 @@ export function forkVessel(u: UniverseCore, rec: VesselRec, tick: number, rate: 
   clock.requestedRate = rate;
   if (hostAccountId !== null) clock.acceptedBy.add(hostAccountId);
   moveVesselToClock(u, rec, clock, tick, true);
-  if (stayed.length > 0) u.effect({ kind: 'notice', accountIds: stayed.sort(), notice: 'departure', text: `${rec.id} has left this clock`, vesselIds: [rec.id], untilUpMs: u.up + u.rules.time.departureNoticeTime * 1000 });
+  if (stayed.length > 0 && !ruleOff('U11.notice')) u.effect({ kind: 'notice', accountIds: stayed.sort(), notice: 'departure', text: `${rec.id} has left this clock`, vesselIds: [rec.id], untilUpMs: u.up + u.rules.time.departureNoticeTime * 1000 });
   return { ok: true, clock };
 }
