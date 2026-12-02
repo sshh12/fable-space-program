@@ -222,7 +222,12 @@ describe('the confirmation measures the profile, and the model is corrected once
     const r = await runCalibration(host, table, opts());
     expect(r.confirm.resolved).toBe('upRejected');
     expect(r.confirm.held).toBe(true);
-    expect(r.profile).toEqual(host.runs[1 + SHOTS]!.profile);
+    // The profile that was confirmed, with the governor's rule of this calibration: the table's lines and the
+    // pixel exponent of the confirmation shot's frame by the model the calibration ended with.
+    expect(r.profile).toEqual({ ...host.runs[1 + SHOTS]!.profile, governor: r.profile.governor });
+    expect(r.profile.governor).toMatchObject({ pressure: table.governor.pressure, share: table.solver.budgetShare, qualityExponent: table.governor.qualityExponent });
+    expect(r.profile.governor!.pixelExponent).toBeGreaterThan(0);
+    expect(r.profile.governor!.pixelExponent).toBeLessThanOrEqual(1.5);
   });
   it('without per-pass timings: whole presets from the probe start, each measured at most once', async () => {
     const host = fakeHost(3, { perPass: false });

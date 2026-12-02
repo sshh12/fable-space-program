@@ -31,7 +31,7 @@ describe('the quality table', () => {
     expect(seedPreset(table, 'integrated', false)).toBe('low');
     expect(seedPreset(table, 'unknown', false)).toBe('medium');
     expect(seedPreset(table, 'discrete', true)).toBe(table.safePreset);
-    expect(presetProfile(table, 'medium', ['clouds', 'shadows'])).toEqual({ pixelCap: 1.6, renderScaleMin: table.resolution.floorOfCap, pixelFloor: table.resolution.floorPixels, interiorPixelMin: table.resolution.interiorPixels, targetFps: 60, levels: { clouds: 'medium', shadows: 'medium' } });
+    expect(presetProfile(table, 'medium', ['clouds', 'shadows'])).toEqual({ pixelCap: 1.6, renderScaleMin: table.resolution.floorOfCap, pixelFloor: table.resolution.floorPixels, interiorPixelMin: table.resolution.interiorPixels, targetFps: 60, levels: { clouds: 'medium', shadows: 'medium' }, governor: { pressure: table.governor.pressure, share: table.solver.budgetShare, pixelExponent: table.governor.pixelExponent, qualityExponent: table.governor.qualityExponent } });
     expect(() => parseQualityTable({ ...raw, presets: { ...(raw['presets'] as object), ultra: { pixelCap: 3.7 } } })).toThrow(/presets.ultra.pixelCap must be "native"/);
   });
   it('ships no list of paths: the table is a few kB, and the probe and the guards are data', () => {

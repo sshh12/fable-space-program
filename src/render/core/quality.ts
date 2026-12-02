@@ -53,10 +53,22 @@ export const NATIVE_PIXEL_CAP = 1000;
  *    A cap at or under it has no dynamic range (the floor is the cap).
  *  - `interiorPixelMin`: in an interior view (the cockpit) neither the cap nor the floor is under this:
  *    what the player flies by must be legible at every profile (lead decision 8).
+ *  - `governor`: the rule the governor shares with the solver that made the profile (post/governor.ts): the
+ *    pressure line, the solver's share of the budget, and how the frame's time follows the pixels and the
+ *    quality scale. Absent: the governor's own defaults.
  */
 export interface ResolutionProfile extends QualityProfile {
   pixelFloor?: number;
   interiorPixelMin?: number;
+  governor?: GovernorRule;
+}
+
+/** The numbers of the governor's rule that a profile carries (fractions of the budget; exponents of the cost model). */
+export interface GovernorRule {
+  pressure: number;
+  share: number;
+  pixelExponent: number;
+  qualityExponent: number;
 }
 
 /**
@@ -196,6 +208,12 @@ export function validateProfile(p: ResolutionProfile): void {
   if (typeof p.levels !== 'object' || p.levels === null) throw new Error('quality: the profile has no levels');
   if (!(Number.isFinite(p.targetFps) && p.targetFps >= 20 && p.targetFps <= 360)) throw new Error(`quality: targetFps ${p.targetFps} is not in 20..360`);
   for (const [id, level] of Object.entries(p.levels)) if (!QUALITY_LEVELS.includes(level)) throw new Error(`quality: level "${level}" of "${id}" is not one of ${QUALITY_LEVELS.join(', ')}`);
+  const g = p.governor;
+  if (g !== undefined) {
+    const frac = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x) && x > 0 && x <= 1;
+    const exp = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 2;
+    if (typeof g !== 'object' || g === null || !frac(g.pressure) || !frac(g.share) || !(g.share < g.pressure) || !exp(g.pixelExponent) || !exp(g.qualityExponent)) throw new Error('quality: the governor rule needs 0 < share < pressure <= 1 and exponents in 0..2');
+  }
 }
 
 /** The registry and the levels in force. */

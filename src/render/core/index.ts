@@ -5,7 +5,7 @@
 export { createRenderer, EXACT_METER_FRAMES, EXACT_SETTLE_ROUNDS, SEQUENCE_ALIGN, type CoreRenderer, type ExactInfo, type ExposureInfo, type HdrPixels, type RendererOptions } from './renderer';
 export { CONTACT_SHADOW_DEFAULT, CONTACT_SHADOW_LEGACY, type ContactShader, type ContactShadowParams } from './lighting/ao';
 export { coreOf, type CoreApi, type FullscreenPipelineDesc, type ManagedTarget, type TemporalFeature } from './coreApi';
-export { atFloor, CORE_QUALITY, governorBudgetMs, NATIVE_PIXEL_CAP, paramsAt, QUALITY_LEVELS, renderScaleCap, resolutionLimits, type CoreQuality, type GovernorReport, type QualityChange, type QualitySetting, type RegisteredSetting, type ResolutionProfile } from './quality';
+export { atFloor, CORE_QUALITY, governorBudgetMs, NATIVE_PIXEL_CAP, paramsAt, QUALITY_LEVELS, renderScaleCap, resolutionLimits, type CoreQuality, type GovernorReport, type GovernorRule, type QualityChange, type QualitySetting, type RegisteredSetting, type ResolutionProfile } from './quality';
 export type { GpuFrameRecord } from './perf';
 export { createSceneBindings, type SceneBindings, type SceneBindingSet } from './sceneBindings';
 export type { CoreShaderLibrary, Tracked } from './shaders/library';
@@ -49,6 +49,6 @@ export type { ProceduralTexture } from './mesh/textures';
 export { boxMesh, cylinderMesh, planeMesh, sphereMesh, triangleCount } from './mesh/primitives';
 export { CASCADE_RADII, MAX_CASCADES } from './shadows/cascadeMath';
 export { EV_DARK_FLOOR, EV_MAX, EV_MIN, EXPOSURE_K, MID_GREY, exposureFromEv100, exposureHintOf, ev100ForMidGrey, followExposureHint, sunny16Ev } from './post/exposure';
-export { DEFAULT_GOVERNOR, type GovernorConfig } from './post/governor';
+export { DEFAULT_GOVERNOR, governorRetarget, governorStep, initialGovernorState, predictAtQuality, predictAtScale, type GovernorConfig, type GovernorState } from './post/governor';
 export { SCRIM_LEVELS, packScrimRects, scrimCoverage, scrimLevelIndices, scrimLevelOf, scrimScissors, writeScrimRects, type ScrimScissor, type UiScrimRect } from './post/scrim';
 export { MipGenerator, createSolidTexture, createTextureChecked, f16ToF32, f32ToF16, mipCount, readTexturePixels } from './util/gpu';

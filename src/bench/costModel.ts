@@ -171,6 +171,25 @@ export function predictShot(m: ShotMeasurement, settings: readonly RegisteredSet
   return m.gpuMean > 0 ? (m.gpuP95 * mean) / m.gpuMean : mean;
 }
 
+/**
+ * How the WHOLE frame of a shot follows the internal pixel count at a profile, as one exponent (the
+ * governor's `pixelExponent`): the mean of the groups' exponents weighted by their predicted cost there,
+ * which is the slope of the model's frame time against the pixels on logarithms. Without a per-pass split
+ * the model has the fixed exponent only.
+ */
+export function frameExponent(m: ShotMeasurement, settings: readonly RegisteredSetting[], profile: ResolutionProfile, displayPx: readonly [number, number], model: CostModel): number {
+  if (!m.perPass) return model.fixedExponent;
+  const g = predictGroups(m, settings, profile.levels, profilePixels(profile, displayPx, m.interior), model);
+  const byId = new Map(settings.map((s) => [s.setting.id, s.setting.costModel.exponent]));
+  let sum = 0;
+  let weighted = 0;
+  for (const [id, ms] of Object.entries(g)) {
+    sum += ms;
+    weighted += ms * (id === FIXED_GROUP ? model.fixedExponent : (model.exponents[id] ?? byId.get(id) ?? model.fixedExponent));
+  }
+  return sum > 0 ? weighted / sum : model.fixedExponent;
+}
+
 /** Exponents a refit may give, and the least change of the pixel count and the least cost it is taken from. */
 const REFIT_EXPONENT: readonly [number, number] = [0, 1.5];
 const REFIT_MIN_PIXEL_RATIO = 1.1;

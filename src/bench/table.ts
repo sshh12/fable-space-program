@@ -8,7 +8,7 @@
  */
 import type { CapabilityReport } from '@/core/contracts/net';
 import type { QualityLevelName } from '@/core/contracts/render';
-import { NATIVE_PIXEL_CAP, type ResolutionProfile } from '@/render/core/quality';
+import { NATIVE_PIXEL_CAP, type GovernorRule, type ResolutionProfile } from '@/render/core/quality';
 import type { CpuReference } from './cpuScore';
 
 export type PresetName = QualityLevelName;
@@ -52,6 +52,13 @@ export interface QualityTable {
   };
   classHint: Record<AdapterClass, PresetName>;
   safePreset: PresetName;
+  /**
+   * The governor's rule beside the solver's share (render core, post/governor.ts): it trims above `pressure`
+   * of its budget and restores while the frame predicted after the step is at or under `solver.budgetShare`.
+   * The two exponents are the cost model of the frame as a whole on the reference GPU: against the internal
+   * pixel count (a calibration replaces it with this machine's, `frameExponent`) and against the quality scale.
+   */
+  governor: { pressure: number; pixelExponent: number; qualityExponent: number };
   solver: {
     /** The solver keeps every shot's predicted p95 under this share of the governor's budget. */
     budgetShare: number;
@@ -133,6 +140,7 @@ export function parseQualityTable(json: unknown): QualityTable {
   const presets = obj(t['presets'], 'presets');
   const resolution = obj(t['resolution'], 'resolution');
   const solver = obj(t['solver'], 'solver');
+  const governor = obj(t['governor'], 'governor');
   const minimum = obj(solver['minimum'], 'solver.minimum');
   const hint = obj(t['classHint'], 'classHint');
   const attribution = obj(t['attribution'], 'attribution');
@@ -176,6 +184,11 @@ export function parseQualityTable(json: unknown): QualityTable {
     },
     classHint: { discrete: preset(hint['discrete'], 'classHint.discrete'), unknown: preset(hint['unknown'], 'classHint.unknown'), integrated: preset(hint['integrated'], 'classHint.integrated') },
     safePreset: preset(t['safePreset'], 'safePreset'),
+    governor: {
+      pressure: num(governor['pressure'], 'governor.pressure', 0.1, 1),
+      pixelExponent: num(governor['pixelExponent'], 'governor.pixelExponent', 0, 2),
+      qualityExponent: num(governor['qualityExponent'], 'governor.qualityExponent', 0, 2),
+    },
     solver: {
       budgetShare: num(solver['budgetShare'], 'solver.budgetShare', 0.1, 1),
       pixelCaps: caps,
@@ -205,13 +218,19 @@ export function parseQualityTable(json: unknown): QualityTable {
   ] as const)
     if (!table.shots.some((s) => s.id === id)) throw new TableError(field, `names no shot of the list (${table.shots.map((s) => s.id).join(', ')})`);
   if (new Set(table.shots.map((s) => s.id)).size !== table.shots.length) throw new TableError('shots', 'have duplicate ids');
+  if (table.solver.budgetShare >= table.governor.pressure) throw new TableError('solver.budgetShare', 'must be under governor.pressure: a profile solved to the share has to sit under the line the governor trims at');
   if (table.presets.ultra.pixelCap !== NATIVE_PIXEL_CAP) throw new TableError('presets.ultra.pixelCap', 'must be "native": the top of the scale is the display\'s own pixels');
   return table;
 }
 
-/** A profile of the table: this pixel cap, these levels, the table's resolution minima and frame rate. */
+/** The governor's rule as a profile of the table carries it: the pressure line, the solver's share, the two exponents. */
+export function governorRule(table: QualityTable, pixelExponent = table.governor.pixelExponent): GovernorRule {
+  return { pressure: table.governor.pressure, share: table.solver.budgetShare, pixelExponent, qualityExponent: table.governor.qualityExponent };
+}
+
+/** A profile of the table: this pixel cap, these levels, the table's resolution minima, frame rate and governor rule. */
 export function profileOf(table: QualityTable, pixelCap: number, levels: Record<string, QualityLevelName>, targetFps = table.targetFps): ResolutionProfile {
-  return { pixelCap, renderScaleMin: table.resolution.floorOfCap, pixelFloor: table.resolution.floorPixels, interiorPixelMin: table.resolution.interiorPixels, targetFps, levels: { ...levels } };
+  return { pixelCap, renderScaleMin: table.resolution.floorOfCap, pixelFloor: table.resolution.floorPixels, interiorPixelMin: table.resolution.interiorPixels, targetFps, levels: { ...levels }, governor: governorRule(table) };
 }
 
 /** A preset as a profile: its pixel cap, every listed setting at the preset's own level. */

@@ -28,6 +28,12 @@
     "integrated": "low"
   },
   "safePreset": "low",
+  "governor": {
+    "$comment": "The governor's rule (render core, post/governor.ts), shared with the solver: it TRIMS when the smoothed GPU frame is over pressure x its budget, and RESTORES a step while the frame PREDICTED after the step is at or under solver.budgetShare x the budget, so a profile the solver chose is a fixed point of the governor. The prediction is the measured time scaled by pixels ^ pixelExponent (a resolution step) or by qualityScale ^ qualityExponent (a quality step). pixelExponent here is the reference GPU's frame at the lift-off at Ultra (the groups' declared exponents weighted by their cost: 3.0 of 6.1 ms); a calibration stores this machine's own with its profile. qualityExponent: at quality scale 0.5 the three marches run the step counts of their Low levels (clouds 0.79, atmosphere 0.77, effects 0.72 of Ultra), 0.57 of the lift-off's 6.09 ms: ln(6.09 / 5.52) / ln 2. solver.budgetShare must stay under pressure. A change of these numbers is a new benchVersion (stored profiles carry them).",
+    "pressure": 0.92,
+    "pixelExponent": 0.5,
+    "qualityExponent": 0.14
+  },
   "solver": {
     "budgetShare": 0.85,
     "pixelCaps": [

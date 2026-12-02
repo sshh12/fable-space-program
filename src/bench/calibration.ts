@@ -34,10 +34,10 @@
  *    never in a loop and never as a rejection the page has to guess about.
  */
 import { governorBudgetMs, type RegisteredSetting, type ResolutionProfile } from '@/render/core/quality';
-import { declaredModel, measureShot, predictShot, profilePixels, refitModel, validMeasurement, type CostModel, type FrameSample, type ShotMeasurement } from './costModel';
+import { declaredModel, frameExponent, measureShot, predictShot, profilePixels, refitModel, validMeasurement, type CostModel, type FrameSample, type ShotMeasurement } from './costModel';
 import { bestProbe, cpuScoreOf, type CpuReference } from './cpuScore';
 import { presetOf, scoreOf, solve, stepDown, type SolveInput } from './solver';
-import { PRESET_NAMES, presetProfile, type PresetName, type QualityTable, type ShotDef } from './table';
+import { governorRule, PRESET_NAMES, presetProfile, type PresetName, type QualityTable, type ShotDef } from './table';
 
 /** One shot as the host flew it. */
 export interface ShotRun {
@@ -428,6 +428,9 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
     s.report('done', steps, 'done');
     const pixels = profilePixels(profile, displayPx);
     if (pixels < displayPx[0] * displayPx[1]) notes.push(`Internal resolution ${(pixels / 1e6).toFixed(2)} MP.`);
+    // The governor restores by the model this calibration ended with: the frame's pixel exponent of the
+    // confirmation shot at the chosen profile (the exterior view that binds), on this machine.
+    profile = { ...profile, governor: governorRule(table, Math.round(frameExponent(last, settings, profile, displayPx, model) * 1000) / 1000) };
     return {
       outcome: 'calibrated',
       profile,
