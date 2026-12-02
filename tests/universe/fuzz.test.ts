@@ -747,7 +747,9 @@ describe('a directory killed and restored from its store goes on as the one that
       }
       expect(killed.told.length).toBe(whole.told.length);
     }
-    console.log(`fuzz, restored: ${name}: ${RESTORE_SEQUENCES} sequences, ${kills} kills and restores, ${lines} lines of what the directory said, all equal`);
+    const said = `fuzz, restored: ${name}: ${RESTORE_SEQUENCES} sequences from ${FROM}, ${kills} kills and restores, ${lines} lines of what the directory said, all equal`;
+    console.log(said);
+    if (process.env.FUZZ_REPORT) appendFileSync(process.env.FUZZ_REPORT, `${said}\n`);
     expect(kills).toBeGreaterThan(RESTORE_SEQUENCES * 5);
   }
 

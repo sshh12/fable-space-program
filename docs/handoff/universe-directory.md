@@ -12,7 +12,263 @@ the four adversarial cases written whole, the fuzzer's lane on real islands with
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
 fixed).
 
-## 0.0000000 BUILDER F4 (THE SHORT LIST BEFORE THE VERIFICATION, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
+## 0.00000000 BUILDER F5 (THE FUZZERS AND THE CARRY LIMIT, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
+
+F5 had six items. **Item 1 (the carry limit; review finding 20 (a)) is DONE. Item 2: the plain island gate is GREEN
+FROM 1 TO 1,000 (the three open seeds analysed and mended); the second thousand, never run before, found TWO seeds
+of one new symptom, reduced and NOT mended (1268, 1842). Item 3: 0.00000000.C. Item 4 (the write volume's rest) is
+NOT DONE: nothing of it was built; what it needs is worked out in 0.00000000.D. Item 5 is DONE, and found one hole
+(a checkpoint could lose a report), mended. Item 6: this section.** Commits are named `universe-directory: F5 ...`;
+every file change was made with Write and Edit.
+
+**Suites at F5's last commit.** `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/universe
+src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **51 files; 734 tests: 731 passed, 2
+EXPECTED TO FAIL (the island fuzzer's seeds 1268 and 1842, open: 0.00000000.B), 1 skipped (the release-scale run),
+0 failed**, 98 s; the mission on LocalSession holds the golden `d534fd6218d2189d`; typecheck of `src/universe
+src/session src/core/contracts/universe.ts tests/universe tests/unit/session` OK; boundaries green; the mutation
+runner green (198 switches, every twin red on an assertion).
+
+### 0.00000000.A Item 1: THE CARRY LIMIT HOLDS WHATEVER CHANGES WHAT A CLOCK CARRIES (DONE; decision D73)
+
+THE HOLE. `carryLimit(clock)` is a minimum over the craft aboard the vessels on the clock and the copies its
+islands have RESERVED, less the craft of owners in `clock.acceptedBy`. A plan (`planClock`) reads it once. Nothing
+planned a clock again when that set changed: a clock at 2x to 4x whose island claimed a parked ship ran on at its
+rate with the craft of an owner who never agreed (the first lane's seed 549: 4x, 11.8 days past the limit).
+
+THE MEND, AT THE CAUSE: THE RECORDS SAY THEMSELVES WHEN WHAT A CLOCK CARRIES CHANGES, AND EVERY SUCH CLOCK IS LOOKED
+AT BEFORE THE CALL OR THE TIMER THAT CHANGED IT RETURNS. `UniverseCore.carryLooks` (transient: empty between
+calls) is filled by: a clock's `vessels` (a watched set, like `acceptedBy`, which marks too), a row's
+`reservation` (the accessor marks the reserving clock when it is set and when it ends), and `UniverseCore.carried
+(rec)` where craft change IN PLACE (four callers). `Universe.settled()` ends every public call that can change
+anything and every timer (`UniverseCore.run`): `clockPlan.settleCarry` derives the limit of each marked clock
+anew, in id order, and PLANS IT AGAIN, from where it stands, when (1) it runs faster than real time on a plan that
+stops past the limit (the new plan stops AT the limit, or is at 1x when the clock stands past it); (2) the limit
+is what stops or holds its plan (`untilWhy`, `limitedBy`): it moved or is gone, and the plan says what holds the
+clock now; (3) it runs at 1x or below within `time.limitNoticeLead` of a limit its plan does not name. A plan the
+limit still bounds is left as it is: nothing is written or told (the mission's clock carries only its own craft
+and unowned debris: no limit, no plan made again, golden unchanged). THE SESSION IS TOLD by the plan: the `clock`
+effect with `limitedBy` of kind `carryLimit` (vessels and owners by id), in the effects of the call; the `clock`
+write is in the batch of the change. Switch `carry.replan`.
+
+THE EVENTS, FOUND IN THE CODE (every assignment that the function reads; "planned before": had a `planClock`):
+
+| What changes the carried set | Where | Said by | Planned before F5 |
+|---|---|---|---|
+| a reservation granted; released (parted, lapsed, dissolved, fenced); removed through its holder | `claims.requestReservation`, `releaseCopy`, `releaseReservation`, `removeThroughHolder` | `VesselRec.reservation` | NO |
+| a commit (the copy is a vessel of the clock) | `claims.commit` | `clock.vessels` | NO |
+| a vessel born in an island; the pieces of an undock | `lineage.bornInIsland`, `undock` | `clock.vessels` | NO |
+| a dock, an undock (craft regrouped in one row: the limit is the same minimum, the vessel that holds it is another) | `lineage.dock`, `undock` | `carried(rec)` | NO |
+| a member goes passive; is removed; becomes a tombstone | `islands.toPassive`, `core.deleteRow`, `entomb` (`leaveClock`) | `clock.vessels` | NO |
+| a fate begins on its pacing clock (the run of a ship nobody attends is ON that clock) | `fates.startFate` | `clock.vessels` | NO |
+| an owner abandons a craft, or lapses (unowned craft impose no limit) | `expiry.disown` | `carried(rec)` | NO |
+| a seat taken (the vessel comes onto the clock; taking a seat on a clock is accepting what it does) | `sessions.takeSeat` | `clock.vessels`, `acceptedBy` | yes |
+| a seat left, a session ended (the vessel goes passive and leaves, or flies on unattended and stays) | `sessions.leaveSeat` | `clock.vessels` | only while a member was left |
+| a fork, a jump onto a clock, a hold, a guest shed, a lost member forked | `clockPlan.moveVesselToClock`, `timeRules` | `clock.vessels` | yes |
+| a rate request (THE REQUEST IN FORCE IS ITS AUTHOR'S: every other acceptance ends), an advance that is accepted | `timeRules.setAccepted`, the proposal | `acceptedBy` | yes |
+| an island falls behind onto a clock of its own with what it reserved (U18); a re-pacing | `islands` (`reclockIsland`), `fates.repaceFrom` | `clock.vessels`, `carried(rec)` | yes |
+| the rules change | `Universe.setRules` | (every clock above 1x) | yes |
+
+NOT AN EVENT IN THE CODE: an owner changing her own policy (`Craft.advanceLimit`, `station`) has no entry in the
+directory yet (whoever builds it calls `u.carried(rec)`); a seat LEFT withdraws no acceptance (D77: an acceptance
+is of the request in force and ends when another request is; the craft of an owner who made the request and left
+are carried at HER rate until somebody else asks).
+
+TESTS. `tests/universe/carry-replan.test.ts` (8 tests, 7 with the twin of `carry.replan`): a claim, a commit, a
+birth, a dock and an undock, a member that goes (passive; removed), a release, an abandoned craft, a seat taken and
+a new request; each: the limit before, the event, the limit and the plan after (rate, `untilTick`, `untilWhy`,
+`limitedBy` with its names; for the claim also the `clock` effect of the call and the `clock` write in the batch
+of the grant), then the clock is run in steps of 50 ms and at every step stands at or before `liveTick +
+advanceLimitTicks(vessel)` of everything it carries, with a plan that stops there while it runs above 1x.
+`fuzz.test.ts`: THE LANE'S INVARIANT IS ASSERTED after every operation, of every vessel and every reserved copy
+(it was counted, of attended vessels): a clock above 1x has a plan that stops at or before its carry limit and
+does not stand past it; seeds 549, 146, 20 and 89 as one regression with the twins of `carry.replan` and
+`carry.limit`.
+
+**REVIEW FINDING 20 (a) IS FINISHED.** The first lane, 10,000 sequences (`-t "random sequences of"`):
+
+| Rule removed (`FUZZ_RULE_OFF`) | With every rule on | With the rule off |
+|---|---|---|
+| the U11 check of a departure (`U11.contact`) | green | RED: seed 46, operation 35 (F4) |
+| the pad hold (`pad.reservationHold`) | green | RED: seed 2419 (F4) |
+| the stop at the carry limit (`carry.limit`) | **green** | **RED: seed 20, operation 81 (`rate`)**: "clock c15 runs at 2x on a plan that stops 7886808000 s past its carry limit (v2: ann have not accepted)" |
+| the plan made again (`carry.replan`) | **green** | **RED: seed 89, operation 93 (`claim`)**: "clock c19 runs at 3x on a plan that stops 7886807979 s past its carry limit (v5: bob have not accepted)" |
+
+### 0.00000000.B Item 2: the plain island gate (`FUZZ_ISLAND_KEEP_GOING=1 FUZZ_REPORT=<file> FUZZ_ISLAND_FROM=<seed> FUZZ_ISLAND_SEQUENCES=<n>`)
+
+`FUZZ_ISLAND_KEEP_GOING=1` writes a failing sequence down and goes on to the next seed (the test fails at the end
+with all of them): one pass names every failing seed of a range. `FUZZ_RULE_OFF=<switch>` works in this lane too.
+
+| Seed | Shortest failing prefix | Cause | Fix |
+|---|---|---|---|
+| 446 | 22 operations (two matter: clearing.test.ts holds them) | **A FAULT OF src/universe.** A row holds the vessel's CENTRE OF MASS; its `radius` was the island's bounding radius about the vessel's ORIGIN. For a long vehicle (the ferry: 11.5 m between the two) the directory judged a ship entered 22.2 m from a craft, inside its bounding sphere, as 31.9 m from it against 26.5 m: no U5 pair | `host.rowRadius`: a row's radius is the bounding radius PLUS the distance of the centre of mass from the origin, the sphere about the row's point that contains the island's sphere (D74; switch `row.radius` with its twin, which also turns seed 446 red again) |
+| 747 | 36 operations | **THE LANE'S OWN BOOKKEEPING**: two committed ships closing at 1.3 m/s came together by their own motion; the lane passed the pair over at the first look at which the spheres overlapped and held it to a U5 pair at the second | `Model.met`: a pair that came together by its own motion is contact's business for as long as it stays together; two members of one island are measured as the island measures them (between origins, by its own radii), anything else by the rows (D75) |
+| 931 | 9 operations | the same: a capsule that drifted back onto a parked ferry after a burn, 1.3 m/s | the same |
+| **1268** (new) | 16 operations | **OPEN, NOT FOUND.** `attach` of an owner to her parked ship on the live clock: "s3 is in island i2 for the directory and not in the island". Island i2 of the live clock held s3 as an unreserved copy beside a granted copy of another ship; an island of another clock, 110 s ahead, held a second copy of s3 by value; the seat's island merged into i2 in the same pass. The three operations alone (`attach-copy.test.ts`) do NOT fail | `it.fails`, documented in the lane |
+| **1842** (new) | 25 operations | OPEN, the same symptom at an `attach` ("s7 is in island i2 ...") | `it.fails` |
+
+**THE GATE: 1 TO 1,000 GREEN (0 of 1,000 fail; every rule on). 1,001 TO 2,000, run once as asked: 998 pass, 2 fail
+(1268, 1842; expected failures in the suite).** Runs: 1 to 400 (155 s), 401 to 1,400 (373 s), 1,401 to 2,000, on
+the tree with `rowRadius` and the lane's two changes; the second and third found the two seeds. NOT RE-RUN from 1
+after the last two changes of this round (`HostedIsland.carries`, the offer by the clock's tick): neither changes
+a state the plain lane looks at; the suite's 24 sequences and the seven found seeds are green on the final tree.
+
+FAULTS FOUND IN THIS ROUND, BY KIND (the pattern): (1) **A MEASURE TAKEN ABOUT TWO DIFFERENT POINTS** (the row's
+radius about the origin on a row of the centre of mass): 1 fault of src/universe, 1 seed; (2) **THE LANE HOLDING
+THE DIRECTORY TO A RULE THE ARCHITECTURE DOES NOT STATE** (an approach by own motion): 2 seeds, 0 faults of
+src/universe; (3) **THE HOST AND THE DIRECTORY DISAGREEING ABOUT WHAT AN ISLAND HOLDS AFTER A VESSEL CHANGES HANDS
+WHILE ISLANDS HOLD COPIES OF IT** (the kind of seeds 255, 345 and 3 before): 2 seeds, open; (4) found by the full
+suite, not by a lane, once the radii grew: **A DECISION READ OFF AN ISLAND'S TICK THAT MEANT ITS CLOCK'S**: the
+offer by relation compared the denied island's tick with the holder's clock (`claims.offerByRelation`): an island
+that is being brought to its clock when the denial comes was offered a jump BACK. It reads the loser's clock now
+(D78; `adversarial-islands.test.ts` "at docking speed" is the test). Every lane fault of four builders in a row
+has been of kind 3 or of a state held in two places; the next seed past 2,000 is most likely another of kind 3.
+
+### 0.00000000.C Item 3: the restore gates after these changes
+
+ALL RUN ON THE FINAL TREE (commit 01ea84d4 and this one), every rule on, EQUAL:
+
+| Gate | Command | Result |
+|---|---|---|
+| the first lane, killed and restored every 5 to 17 operations | `FUZZ_REPORT=<file> FUZZ_RESTORE_SEQUENCES=1000 npx vitest run tests/universe/fuzz.test.ts -t "killed and restored"` | 1,000 sequences, **11,835 kills and restores, 239,000 lines** of what the directory said (answers, effects, writes, the next timer), all equal |
+| the pad crowd, the same | (the same command: its second test) | 1,000 sequences, 11,835 kills and restores, 239,000 lines, all equal |
+| the second lane on real islands, killed before every 3rd to 11th operation | `RESTORE_REPORT=<file> FUZZ_ISLAND_FROM=<1, 351, 701> FUZZ_ISLAND_RESTORE_SEQUENCES=<350, 350, 300> npx vitest run tests/universe/fuzz-islands.test.ts -t "killed and restored from its store"` (three runs: 401 s, 377 s, 361 s) | **1,000 sequences, 6,001 kills and restores (2,092 + 2,103 + 1,806), 39,982 operations compared, 0 sequences differ**; every restore exact (`HostRig.restore` throws when `restoredInexact` names an island) |
+| the long scenarios | `host-restore.test.ts`, in the suite | green; `restoredInexact` empty at every restore |
+
+(Before F5's changes the second lane's gate stood at 5,993 kills, 39,926 operations, 0 differ: the sequences are
+not the same sequences any more, the offers and the radii differ.)
+
+### 0.00000000.D Item 4: THE WRITE VOLUME'S REST: NOT DONE (nothing built; the table of 0.0000000.D stands as it is)
+
+(a) A MULTI-VESSEL COASTING ISLAND STILL ADVANCES EVERY PASS. What letting it rest needs, worked out and not
+built. `Island.advanceTo` lands by itself "on the first test tick at which an Armed member is inside another
+member's margin" (island API), so ONE advance to the next look is exact whenever it is made; what the host must
+know is WHEN to make it, so that two craft that drift into a margin are stepped when it happens. The bound is
+the host's to compute: while nobody gives an input every member is ballistic, so for each pair of members the gap
+between their spheres (the island's measure) closes no faster than its closing speed plus the tidal difference
+(`2 mu d / r^3`, millimetres per second squared in low orbit) plus what a turning vessel's origin moves about its
+centre of mass; `reachTime(gap - armedMargin, closing, thatAcceleration)` of the island's own function is the
+earliest tick a margin can be crossed. THE RULE: an island of several vessels rests up to `min(formationHorizon,
+nextEvent, nextRunTick, that tick)` when nothing in it must be integrated AND it has no merge tick, no U5 pair, no
+capture, no hold, and no copy whose reservation is asked or granted (a granted copy outside the margin is
+released 10 s on, and others wait for that release). To change with it: `rouse` (it returns at once for more than
+one member), `rests` (rule 6 goes), the `still` rule of a report (a look of a resting island of several vessels
+writes the rows of all of them: seed 196), and contact-docking's note (7, below). A bound that is late by a
+fraction of a second only makes the island catch up from the tick its own test landed on.
+(b) A BURNING MEMBER'S `mirror` ROW IS STILL WRITTEN PER REPORT: 276 B per member and control tick, 8.3 kB/s, 56 %
+of what a burning island writes. It CAN be derived (F4's five steps in 0.0000000.C stand, untouched).
+
+**THE WRITE VOLUME, MEASURED AGAIN on the final tree in F4's harness** (`RESTORE_REPORT=<file> npx vitest run
+tests/universe/host-measure.test.ts`): IT IS F4'S "AFTER" COLUMN TO THE LAST DIGIT (nothing of item 4 was built):
+
+| | F4 after, raw | F4 after, merged | F5, raw | F5, merged |
+|---|---|---|---|---|
+| one island coasting, one pilot | 0.20 rows/s, 0.02 kB/s | 0.20 rows/s, 0.02 kB/s | 0.20 rows/s, 0.02 kB/s | 0.20 rows/s, 0.02 kB/s |
+| one island burning, one pilot | 90 rows/s, 14.7 kB/s | 37 rows/s, 4.63 kB/s | 90 rows/s, 14.73 kB/s | 37 rows/s, 4.63 kB/s |
+| docking range: two pilots and a station, 4 inputs/s | 134 rows/s, 25.3 kB/s | 56 rows/s, 8.00 kB/s | 134 rows/s, 25.26 kB/s | 56 rows/s, 8.00 kB/s |
+| a lobby of 40, idle | 8.0 rows/s, 0.92 kB/s | 8.0 rows/s, 0.92 kB/s | 8.00 rows/s, 0.92 kB/s | 8.00 rows/s, 0.92 kB/s |
+| a lobby of 40, busy | 3,608 rows/s, 587 kB/s | 1,472 rows/s, 183 kB/s | 3,608 rows/s, 587.29 kB/s | 1,472 rows/s, 182.94 kB/s |
+
+THE BUSY LOBBY BY KIND (raw): `mirror` 330 kB/s (56 %), `step` 132 kB/s, `look` 125 kB/s, `host/near` 0.6 kB/s.
+THE FLOOR of a busy island: the inputs themselves (417 B each: the journal row, `input`, `host/seq`), a checkpoint
+per 60 s stepped (3.9 kB: 65 B/s), and, with the mirror derived and the step rows merged, 4 x (109 + 103) B =
+0.85 kB/s per pilot: 34 kB/s for the lobby of 40 plus 2.6 kB/s of checkpoints and the inputs. THE MEASURED 183
+kB/s MERGED IS 5 TIMES THAT FLOOR, 587 kB/s raw 16 times: the distance is the `mirror` (0.0000000.C) and the store's
+merging of `step` and `look`. (One thing that writes did change: a checkpoint that falls on a control tick at
+which the directory gave the island an input is written one control tick later, 0.00000000.E.)
+
+### 0.00000000.E Item 5: the two proofs
+
+**(i) A FAR SHIP THAT WAITED FOR ITS RUN WHEN THE UNIVERSE WAS KILLED** (`fate-run.test.ts`, the last test). HOW IT
+IS REACHED: an island of the clock that paces a parked ship takes the vessel itself out of the far set, so the
+ship waits only when an island of ANOTHER clock has its reservation while its own clock passes its entry. The
+test: Zoe's ship sinks toward the air on the live clock; Ann sinks beside it on a clock of her own, two seconds
+ahead, and her island has the reservation; the live clock reaches the entry: the fate is deferred (U4) and the far
+set makes the ship wait (`FarObject.waiting`, asserted, with the `fate` in `u.deferred`). Killed there and
+restored (exact: the rig throws otherwise): the restored ship waits. Ann's island is fenced, the reservation ends,
+the fate begins: THE SHIP IS RUN, and its fate (reason, instant, latitude, longitude, `from: 'island'`) is equal
+to the flight that never stopped.
+
+**(ii) island-core's hand-off 1.6 against D66, line by line:**
+
+| 1.6 names | What the host does with it | Durable before told, or D66 | Test |
+|---|---|---|---|
+| 1. a report's EVENTS | told at once (`HostListener.events`), with `provisional` while the island is not durable up to the event's tick | D66 (provisional; a replica is re-entered) | `host-restore.test.ts` "what a crash un-does"; `messages.test.ts` |
+| 1. its OPERATIONS | one `islandOp` each to the replicas | D66 (every replica is sent ONE `islandEnter`) | `host-restore.test.ts` (the replica that resyncs), `replica-rule.test.ts` |
+| 1. an INPUT'S RECEIPT: the applied tick | `inputAck`, held until the batch of the input's journal row is durable | durable before told | `host-restore.test.ts` (the acknowledgement that waits) |
+| 1. a COMMAND'S OUTCOME | handed to the caller of `host.input` at once (`commandResultOf`) | D66: the `islandEnter` after a crash is the truth; the durable word on any input is its `inputAck` (netcode: 7) | "what a crash un-does" (the throttle that was sent and is closed again) |
+| 1. ARRIVALS (a vessel born) | `Universe.born`: the `vessel` row is in the batch of the journal row of the step that bore it | durable in the same batch | `lifetimes.test.ts`, `host-restore.test.ts` (the air scenario sheds a piece) |
+| 1. DEPARTURES (a fate) | `Universe.remove`: the `removed` write is in the batch of the step's row; the owner without a session is told from the stored list | durable in the same batch (F3's limit stands: a removal the directory DEFERS outlives the batch) | `fate-run.test.ts`, `host-restore.test.ts` |
+| 1. RE-PLANS, THE FRAME CHANGE | `HostedIsland.replan` in `hosted/<id>`; the island record's body | written in the batch | `host-restore.test.ts` (every restore point compares them) |
+| 2. THE RECEIPTS BROUGHT FORWARD | **WAS MET BY NOTHING AT A CHECKPOINT** (found): a directory input at the tick of a queued pilot input applies both, the island holds what the queued one did for its next advance, and a checkpoint written between the two (the cadence falls there, or `checkpointAll`) put the effect in the bytes and the report nowhere. NOW: no checkpoint of an island while `HostedIsland.carries` (an input given at or before its tick since its last advance); the tail is replayed call by call and the replayed island carries the report; `checkpointAll()` RETURNS the ids it did not write (D76; switch `checkpoint.carried`) | durable by replay | `carried-report.test.ts` (a queued stage command, the socket lost at its tick, `checkpointAll`, a kill: `stageFired` is told after the restore; with the switch off it is lost) |
+| 3. THE OUTCOMES NOT YET WRITTEN | `outcome` operations are words to replicas at control ticks; a checkpoint off a control tick (a rails landing, a merge tick, `checkpointAll`) drops those of the control tick that follows | D66, BY ARGUMENT: the state is in the bytes and every replica is re-entered from them | NONE (no test checkpoints an island between a threshold outcome and its control tick: stated) |
+| 4. A REPLICA'S OWN COPIES | not the host's: a replica made at an `islandEnter` has made no step of its own | netcode-client's | `replica.ts` suites as they stand |
+
+### 0.00000000.F Decisions of F5
+
+| # | Decision | Why |
+|---|---|---|
+| D73 | What a clock carries says itself when it changes; every such clock is looked at before the call returns and planned again only when the limit no longer bounds, or is what holds, its plan (0.00000000.A) | A plan made for the set of before is the bypass 5.2 is about; a plan that is still bounded is not made again (nothing written, the mission untouched) |
+| D74 | A row's radius is the radius of the sphere about the row's point (the centre of mass) that contains the island's sphere: the bounding radius plus the distance between the two points | Every measure on rows (U5, the armed margin of a copy, U8, U10, U11) is then at least as early as the island's own; the tight sphere about the centre of mass would be later than the island's for a long vehicle |
+| D75 | The island lane measures two members of one island as the island does, and passes a pair that came together by its own motion for as long as it stays together | U5 is about a vessel that BECOMES solid inside another |
+| D76 | No checkpoint of an island that carries a report for its next advance; `checkpointAll` returns the islands it did not write | island-core 1.6, item 2 |
+| D77 | A seat left withdraws no acceptance | 5.2: an owner accepts "by making the request"; it is hers until another request is in force |
+| D78 | The offer by relation compares the loser's CLOCK with the holder's | 5.3 U4: "a pilot who is behind the holder's tick"; an island that rests or is being brought on lags its clock |
+
+### 0.00000000.G NOT DONE BY F5, exactly
+
+1. **Seeds 1268 and 1842 of the plain island gate** (0.00000000.B): reduced to their prefixes, the cause not found.
+2. **Item 4, both halves** (0.00000000.D).
+3. NOT RUN by F5: `npm run test:mission` (38 of 39 for the two data-identity lines of the golden, not this
+   package's), the pressure run at release scale, `RESTORE_AUDIT=1`; the plain island gate was not re-run from 1
+   after the last two changes (0.00000000.B says why that is safe, and that it is an argument, not a run).
+4. No test of 1.6's item 3 (a checkpoint between a threshold outcome and its control tick).
+5. F4's list 0.0000000.H, items 1, 6 and 7, stand as they are (item 2 is done: 0.00000000.A; items 3 (ii), 4 for
+   1 to 1,000, and 5 are done).
+
+### 0.00000000.H THE CLOSE (it brings 0.0000000.I to the final state; lines not named here stand)
+
+ACCEPTANCE: "The model-based fuzzer, 10,000 sequences, the invariants of 28.2": MET on directory records with the
+carry limit asserted; FINDING 20 (a) MET FOR ALL THREE RULES (0.00000000.A); the lane on real islands GREEN AT
+1,000, two seeds open in 1,001 to 2,000. "An idle universe writes almost nothing": as F4 left it (NOT MET for a
+coasting island of several vessels and for the mirror of a burning one).
+THE REVIEW'S FINDINGS: **20 (a) FIXED** (`fuzz.test.ts` with `FUZZ_RULE_OFF`, `carry-replan.test.ts`); 3 gains the
+checkpoint that could lose a report (`carried-report.test.ts`) and the waiting ship (`fate-run.test.ts`); every
+other row of 0.0000000.I stands.
+Switches: 198 (`carry.replan`, `row.radius`, `checkpoint.carried` added, each read in src/universe with a twin
+that goes red on an assertion).
+
+**SECTION 7, EXACT (it adds to 0.0000000.I and overrides it where they differ):**
+
+- **session-switch**: LocalSession's flight is untouched (golden `d534fd6218d2189d`). A RESTING ISLAND'S TICK LAGS
+  ITS CLOCK AND IS NOT "BEHIND" (`HostedIsland.behind` is the word; nothing may read `island.tick < clock tick` as
+  lag: the offer by relation did, D78). A client draws a coasting craft from its conic at the clock's tick and
+  NEVER advances a replica to draw. A row's `radius` is larger than `structureOf(vessel).boundingRadius` (D74):
+  draw and pick with the vessel's own, not the row's.
+- **server-persistence**: (1) THE STORAGE CONTRACT is 0.000000.H with the four changes of 0.0000000.D; nothing of
+  it changed in this round. (2) THE WRITE VOLUMES are the table of 0.0000000.D; the two things that would lower
+  them are not built (0.00000000.D). (3) HEARTBEATS are yours. (4) `checkpointAll()` RETURNS THE ISLANDS IT DID
+  NOT WRITE (they carry a report for their next advance): before a restart that changes the build, run one more
+  pass and call it again until the list is empty; a HELD island that carries a report stays in the list, and its
+  journal's tail must then be read by the build that wrote it. (5) A clock IS planned again when what it carries
+  changes (item 8 of 0.0000000.I is closed); a shard's RPC that changes a row's craft in place says
+  `Universe.carried(rec)`. (6) Every public call of `Universe` ends with `settled()`: a caller that reaches a rule
+  module's function directly gets the look at its next call or timer.
+- **netcode-client**: (1) the durable word on ANY input, a command included, is its `inputAck`; a `commandResult`
+  that says "applied" is un-done by a crash like a control frame (0.00000000.E). (2) After a limit shrank the
+  session is sent the clock (`limitedBy` of kind `carryLimit`, with the vessels and the owners by id) in the
+  same batch as the claim, the commit or the dock that shrank it: draw the stop from `untilTick`. (3) The rest of
+  0.0000000.I stands.
+- **contact-docking**: (1) THE GROUND-OVERLAP LIMIT of the U5 relocation stands as 0.0000000.I states it. (2) U5,
+  the join distance and the armed margin of a copy are measured by the directory on spheres about the centres of
+  mass that CONTAIN the island's (D74): a U5 pair may open for two craft whose island spheres do not quite overlap
+  (by up to the two offsets of the centres of mass), and the relocation puts the later arrival `Ra + Rb +
+  clearance` apart by those radii. (3) FRAGMENT MERGING beyond the budget is yours; the host never refuses a
+  vessel born in an island. (4) DOCK AND UNDOCK AS OPERATIONS: `Universe.dock` / `undock` now end with the look at
+  the clock (the limit is the minimum over the same craft; the clock names the assembly, or the piece, that holds
+  it), and `lineage` calls `u.carried(rec)` where craft are regrouped in one row: an operation of yours that moves
+  a craft between rows without them must say so too. (5) An island of more than one vessel still never rests.
+
+## 0.0000000 BUILDER F4 (THE SHORT LIST BEFORE THE VERIFICATION, 2026-12-02): READ THIS FIRST (after 0.00000000). It overrides everything below where they differ
 
 F4 had eight items. **Items 1, 2 (a), 2 (c), the coasting half of 2 (b), the cause of item 3's seed 345, items 6
 and 7, the refusal half of item 5, the tables of item 8 and the uptake of island-core's fix (`renew` gone; the
