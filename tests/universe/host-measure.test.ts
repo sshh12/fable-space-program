@@ -6,7 +6,7 @@
  * printed are the measurement, the assertions are bounds an order of magnitude away.
  */
 import { describe, expect, it } from 'vitest';
-import type { DirectoryWrite } from '@/core/contracts/universe';
+import { DEFAULT_CHECKPOINT_CADENCE, type DirectoryWrite } from '@/core/contracts/universe';
 import { v3 } from '@/core/math/vec3';
 import { replayJournal } from '@/universe/host';
 import { controls } from '../unit/sim-island/helpers';
@@ -211,9 +211,61 @@ describe('what a host of real islands writes, and what restoring it costs (measu
     120_000,
   );
 
-  it('A LOBBY OF 40 PILOTS, each an island of its own, idle (all coasting) and busy (all burning): rows and bytes a second IN TOTAL; the idle lobby is under 10 rows and 2 kB a second', async () => {
+  rule(
+    'batch.state',
+    'AN ISLAND THAT BURNS HANDS ITS STATE TO THE STORE AT THE STATED INTERVAL, NOT AT CONTROL TICKS (CheckpointCadence.stateTicks): one batch a second with one step row, one look and one mirror; the row in memory is of the last report all the while; an input is in the store at the next control tick with the state of that moment; the store at any batch is the island',
+    async () => {
+      const rg = await hostRig(RULES, { padDuties: false, recordOps: true });
+      rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+      const { islandId, island } = rg.seat('ann', 'alpha');
+      rg.run(1);
+      rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.2 }), sasHold: null });
+      rg.run(1);
+      rg.u.flush();
+      const from = rg.storage.batches.length;
+      const seconds = 20;
+      rg.run(seconds);
+      // WHAT THE HOST ITSELF WROTE (no flush of the test's): a batch per `stateTicks` stepped, and one per neighbour scan.
+      const v = volume(rg, from);
+      const interval = DEFAULT_CHECKPOINT_CADENCE.stateTicks / TPS;
+      expect(v.batches).toBeLessThanOrEqual(seconds / interval + seconds / rg.u.rules.claim.neighbourRefresh + 1);
+      expect(v.batches).toBeGreaterThanOrEqual(seconds / interval - 1);
+      for (const kind of ['journal step', 'row look', 'row mirror']) expect(v.byKind.get(kind)!.writes, kind).toBeLessThanOrEqual(v.batches);
+      expect(v.bytes / seconds).toBeLessThan(1500);
+      expect(island.counters.steps).toBeGreaterThanOrEqual((seconds + 1) * TPS);
+      // THE DIRECTORY DECIDES ON THE ROW IN MEMORY, which every report sets: it is of the island's last control tick.
+      expect(rg.u.vessel('alpha')!.headTick).toBe(island.tick);
+      expect(rg.u.vessel('alpha')!.integrated).toBe(true);
+      // The store's copy is the row of its last batch: never older than the interval.
+      const stored = rg.storage.read()!;
+      const storedHead = ((stored.rows.get('mirror')?.get('alpha') as number[] | undefined)?.[0] ?? stored.vessels.get('alpha')!.headTick) as number;
+      expect(island.tick - storedHead).toBeLessThanOrEqual(DEFAULT_CHECKPOINT_CADENCE.stateTicks);
+      // AN INPUT (the burn's end) IS WRITTEN WITHIN `eventTicks`, in a batch that holds the steps up to it and the row of that moment.
+      const before = rg.storage.batches.length;
+      rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0 }), sasHold: null });
+      rg.run(DEFAULT_CHECKPOINT_CADENCE.eventTicks / TPS + 0.1);
+      const kinds = new Set(rg.storage.batches.slice(before).flatMap((b) => b.writes.map(kindOf)));
+      expect([...kinds]).toEqual(expect.arrayContaining(['journal input', 'journal step', 'row mirror', 'row look']));
+      // A RESTART AT ANY BATCH: the island of the store is the island that wrote it, and the row is the row.
+      rg.run(0.7);
+      const hash = island.hash();
+      const tick = island.tick;
+      const row = { ...rg.u.rowOf(rg.u.vessel('alpha')!) };
+      await rg.restore();
+      const again = rg.host.islands.get(islandId)!.island;
+      expect(again.tick).toBe(tick);
+      expect(again.hash()).toBe(hash);
+      expect(rg.u.rowOf(rg.u.vessel('alpha')!)).toEqual(row);
+      rg.host.dispose();
+    },
+    120_000,
+  );
+
+  it('A LOBBY OF 40 PILOTS, each an island of its own, idle (all coasting) and busy (all burning): rows and bytes a second IN TOTAL; the idle lobby is under 10 rows and 2 kB a second, the busy one under 60 kB a second', async () => {
     const lines: string[] = [];
-    for (const busy of [false, true]) {
+    // (`steering`: all burning AND every pilot changing the throttle twice a second, eight inputs in every tenth of a second: what a lobby that flies writes.)
+    for (const what of ['idle', 'busy', 'steering'] as const) {
+      const busy = what !== 'idle';
       const rg = await hostRig(RULES, { padDuties: false, recordOps: true });
       for (let k = 0; k < 40; k++) {
         rg.ship(`p${k}`, `pilot${k}`, { x: 0, y: 30_000 * (k - 20), z: 0 }, v3.zero(), FERRY);
@@ -225,14 +277,29 @@ describe('what a host of real islands writes, and what restoring it costs (measu
       rg.u.flush();
       const from = rg.storage.batches.length;
       const seconds = busy ? 20 : 120;
-      rg.run(seconds);
+      if (what === 'steering') {
+        for (let k = 0; k < seconds * 10; k++) {
+          for (let j = 0; j < 8; j++) {
+            const p = (k * 8 + j) % 40;
+            rg.host.input(`pilot${p}`, { kind: 'controls', vesselId: `p${p}`, controls: controls({ throttle: Math.floor(k / 5) % 2 === 0 ? 0.25 : 0.2 }), sasHold: null });
+          }
+          rg.run(0.1);
+        }
+      } else rg.run(seconds);
       rg.u.flush();
       expect(rg.host.islands.size).toBe(40);
-      lines.push(report(`A LOBBY OF 40, ${busy ? 'BUSY (all burning)' : 'IDLE (all coasting)'}, ${seconds} s`, rg, from, seconds));
+      lines.push(report(`A LOBBY OF 40, ${what === 'idle' ? 'IDLE (all coasting)' : what === 'busy' ? 'BUSY (all burning)' : 'BUSY AND STEERING (all burning, 80 inputs a second)'}, ${seconds} s`, rg, from, seconds));
       const v = volume(rg, from);
-      if (!busy) {
+      if (what === 'idle') {
         expect(v.writes / seconds).toBeLessThan(10);
         expect(v.bytes / seconds).toBeLessThan(2000);
+      } else if (what === 'busy') {
+        // (The lead's target of builder F6's round: the state of forty burning islands at the stated interval.)
+        expect(v.bytes / seconds).toBeLessThan(60_000);
+      } else {
+        // (Its floor is its inputs, 80 a second of 417 B: 33 kB/s; the rest is the state of the forty islands in every batch.)
+        expect(v.byKind.get('journal input')!.writes).toBe(80 * seconds);
+        expect(v.bytes / seconds).toBeLessThan(150_000);
       }
       rg.host.dispose();
     }

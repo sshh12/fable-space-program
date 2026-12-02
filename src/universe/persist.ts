@@ -257,6 +257,34 @@ export function collectState(u: UniverseCore, out: DirectoryWrite[]): void {
   c.tables.clear();
 }
 
+/**
+ * True when the next batch would hold a record that is NOT what the report of a stepped island moves at every
+ * control tick (`look`: where the directory holds the island; `mirror`: the live part of the rows it reports):
+ * a vessel row written whole, a table looked through whole, or a touched document of any other table that
+ * DIFFERS from what the store holds (a report touches the island's record and discards a forecast at every
+ * control tick, and neither changes). Nothing is written or forgotten by asking (`UniverseCore.decided`).
+ */
+export function changedBeyondState(u: UniverseCore): boolean {
+  const c = u.changed;
+  if (c.rows.size > 0 || c.tables.size > 0) return true;
+  const differs = (table: DirectoryTable, key: string): boolean => {
+    const doc = docOf(u, table, key);
+    const before = c.written.get(table)?.get(key);
+    return doc === null ? before !== undefined : docText(doc) !== before;
+  };
+  for (const [table, keys] of c.keys) {
+    if (UNCOMPARED.includes(table)) continue;
+    for (const key of keys) {
+      if (differs(table, key)) return true;
+      if (table !== 'clock') continue;
+      // (The members of a small clock are looked at with it: `collectState`.)
+      const clock = u.clocks.get(key);
+      if (clock && clock.members.size <= SMALL_CLOCK) for (const accountId of clock.members.keys()) if (differs('member', `${key}/${accountId}`)) return true;
+    }
+  }
+  return false;
+}
+
 // ------------------------------------------------------------------------------------------- restart
 
 function stateInto(rec: VesselRec, live: VesselLive): void {

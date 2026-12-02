@@ -7,6 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_UNIVERSE_RULES, type TimeRequest } from '@/core/contracts/net';
 import type { TerrainProvider } from '@/core/contracts/terrain';
+import { DEFAULT_CHECKPOINT_CADENCE } from '@/core/contracts/universe';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
@@ -301,7 +302,10 @@ describe('a host of real islands restored from its store', () => {
       if (k === 65) return [throttle('ann', 0)];
       return [];
     };
-    const a = await newFlight(RULES, { padDuties: false }, ['ann']);
+    // (A host that makes a batch AT EVERY CONTROL TICK OF THE BURN, as every host did before builder F6: the default
+    // cadence makes one a second while only state moves, and a batch can fall at any control tick all the same,
+    // whenever something is decided or a session is told. Every one of those moments is a restore point here.)
+    const a = await newFlight(RULES, { padDuties: false, checkpoints: { ...DEFAULT_CHECKPOINT_CADENCE, stateTicks: 1, eventTicks: 0 } }, ['ann']);
     await fly(a, script, 100);
     expect(a.batches.length).toBeGreaterThan(250);
     const cache = { stored: storedAt(a, 0), next: 1 };

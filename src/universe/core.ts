@@ -19,7 +19,7 @@ import { quat } from '@/core/math/quat';
 import type { Vec3 } from '@/core/math/vec3';
 import { committedTick, newClock, scheduleTick } from './clock';
 import { assertIssuedId, type CraftIdSource } from '@/sim/vessel';
-import { collectState, loadState } from './persist';
+import { changedBeyondState, collectState, loadState } from './persist';
 import { TPS, VesselRec, ticksOf, type AccountRec, type ClockRec, type Craft, type DeferredAct, type Effect, type IslandRec, type MemberRec, type PadRec, type PilotRec, type QueueEntry } from './records';
 import { ruleOff } from './ruleSwitch';
 import { timerDue, type TimerArg } from './timers';
@@ -676,6 +676,16 @@ export class UniverseCore {
   private get unwritten(): boolean {
     const c = this.changed;
     return this.pending.length > 0 || c.keys.size > 0 || c.tables.size > 0 || c.rows.size > 0 || c.mirrors.size > 0 || this.effects.length > 0 || (this.hostWrites?.unwritten() ?? false);
+  }
+
+  /**
+   * Something waits for the next batch that is NOT what the report of a stepped island moves at every control
+   * tick (where the directory holds the island, `look`, and the live part of the rows it reports, `mirror`): an
+   * event, a decision, a record of any other kind that was touched (it may turn out unchanged). The host makes a
+   * batch at a control tick when this says so, and otherwise at its stated interval (`UniverseHost.batchDue`).
+   */
+  get decided(): boolean {
+    return this.pending.length > 0 || this.effects.length > 0 || changedBeyondState(this);
   }
 
   /**

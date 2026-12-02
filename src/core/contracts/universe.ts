@@ -241,9 +241,28 @@ export const DIRECTORY_TABLES: readonly DirectoryTable[] = ['meta', 'account', '
 export interface CheckpointCadence {
   ticks: number;
   journalBytes: number;
+  /**
+   * WHEN THE STATE OF A STEPPED ISLAND IS HANDED TO THE STORE BETWEEN EVENTS (15.3: what is written per second is
+   * the inputs and the events, not the state): the host makes a batch of its own when an island has been stepped
+   * `stateTicks` since the last batch. Every batch holds, once, the steps of every island since the batch before
+   * (`step`), where the directory holds it (`look`) and the live part of the rows it reported (`mirror`). It
+   * bounds what a crash loses of pure stepping, and how old the store's copy of a thrusting vessel's state can
+   * be; it is no bound on anything a decision reads.
+   */
+  stateTicks: number;
+  /**
+   * HOW LONG WHAT IS NOT STATE WAITS FOR THE HOST'S OWN BATCH (an input's journal row, an event, a decision, a burn
+   * that began or ended): the host makes a batch at the first control tick at which an island has been stepped
+   * this many ticks since the last batch and something of that kind waits. Because a batch is the directory and
+   * ALL its islands at one moment, a batch per input would write the state of every stepped island at the rate
+   * of the lobby's inputs; this is the coalescing interval. It changes nothing that is applied (an input is
+   * journaled with its applied tick whenever its batch is made), only when it is durable: the acknowledgement
+   * of an input waits for its batch, and whoever must tell sooner makes the batch (`HostMessages.take`).
+   */
+  eventTicks: number;
 }
 
-export const DEFAULT_CHECKPOINT_CADENCE: Readonly<CheckpointCadence> = { ticks: 60 * TICKS_PER_SECOND, journalBytes: 256 * 1024 };
+export const DEFAULT_CHECKPOINT_CADENCE: Readonly<CheckpointCadence> = { ticks: 60 * TICKS_PER_SECOND, journalBytes: 256 * 1024, stateTicks: TICKS_PER_SECOND, eventTicks: TICKS_PER_SECOND / 4 };
 
 /**
  * A checkpoint of an island (15.1, 15.3): its bytes in the island codec at `tick`. `journalSeq` is the `seq` of

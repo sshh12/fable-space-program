@@ -187,6 +187,7 @@ export const RULE_SWITCHES = {
   'row.radius': ['U5', 'the radius of a row is the island\'s bounding radius about the vessel\'s ORIGIN, on a row that holds its centre of mass: a sphere about the wrong point (host.rowRadius)'],
   'host.itself': ['6.1', 'a vessel that passes from one island to another is looked for in the FIRST island that holds a member of its id, which may be a copy made by value for an island of another clock: the vessel is not moved, and the directory counts it in an island that does not hold it (host.islandOfMember)'],
   'checkpoint.carried': ['15.4', 'an island is checkpointed between an input that applied the queued inputs of its tick and the advance that reports what they did: the bytes hold their effect and nothing ever reports it (host.after, checkpointAll)'],
+  'batch.state': ['15.3', 'the host makes a batch at every control tick of a stepped island: the steps, where the directory holds it and the live part of every row it reports are written thirty times a second per island (host.batchDue)'],
   'report.coasting': ['15.3', 'a report that does not move a member sets its row at the report\'s tick all the same: every look at a coasting island writes the live part of every row it holds (islands.reportIsland)'],
   'census.manoeuvre': ['census', 'the revision of a row does not move when its island reports a changed trajectory: the census delta never names a vessel that burns (islands.reportIsland)'],
   'expiry.owned': ['expiry', 'a commanded craft does not lapse with its owner\'s retention (expiry.sweep)'],

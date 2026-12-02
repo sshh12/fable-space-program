@@ -285,6 +285,8 @@ describe('UniverseHost: a jump (U8) on real islands', () => {
     expect(rows.length).toBeLessThan(60);
     expect(hosted.island.counters.steps).toBeLessThanOrEqual(0.1 * TPS);
     // The grants, in order: at the first tick, released where the island left, and again where it landed. Nothing between.
+    // (The batch of what was decided so far: the host makes its own at its cadence, `CheckpointCadence.eventTicks`.)
+    rg.u.flush();
     expect(rg.storage.writes('reservation').map((w) => [w.vesselId, w.result, w.tick])).toEqual([
       ['p1', 'granted', EPOCH],
       ['p2', 'granted', EPOCH],

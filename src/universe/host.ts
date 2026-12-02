@@ -376,6 +376,8 @@ export interface HostedIsland {
   journalBytes: number;
   /** Ticks it was STEPPED since its last checkpoint (the checkpoint cadence counts these: what the replay of its tail costs; a restored island counts them off its tail). */
   stepped: number;
+  /** Ticks it was STEPPED since the last batch (`CheckpointCadence.stateTicks`, `UniverseHost.batchDue`): 0 after every batch, and so in a restored host. */
+  unwritten?: number;
   /** A RESTORED island whose journal tail could not be replayed to its end because the ground of its body was refused (15.4): the rows still to be applied. It stands, and nothing looks at it, until they are (`UniverseHost.run`). */
   tail?: JournalRow[] | null;
   /** A restored island whose replay did not land a rails advance where its journal says and was brought to the journal's ticks instead (`UniverseHost.restoredInexact`). */
@@ -686,6 +688,8 @@ export class UniverseHost {
   private writeAhead(): void {
     if (this.unwrittenIslands.size > 0) {
       for (const h of this.unwrittenIslands) {
+        // (Whatever it was stepped since the last batch is in this one: `batchDue`.)
+        h.unwritten = 0;
         if (this.islands.get(h.id) !== h) continue;
         this.flushRun(h);
         this.put('hosted', h.id, this.hostedDoc(h));
@@ -2003,6 +2007,7 @@ export class UniverseHost {
     }
     h.stepRun++;
     h.stepped++;
+    h.unwritten = (h.unwritten ?? 0) + 1;
     this.touched(h);
     far.step(h.island.tick);
     this.after(h, report, false);
@@ -2130,15 +2135,56 @@ export class UniverseHost {
       if (this.islands.has(h.id)) this.mergePass(h);
     }
     this.settle();
-    // The write-ahead batch goes to the store once per control tick (15.3); nothing waits for it. An island whose
+    // The write-ahead batch goes to the store at a control tick (15.3) WHEN THERE IS SOMETHING TO WRITE THAT IS NOT
+    // THE STATE OF A STEPPED ISLAND, or when that state is due (`batchDue`); nothing waits for it. An island whose
     // checkpoint is due is written whole with it.
     if (cadence) {
       // (Not while the island carries a report for its next advance: the checkpoint is written at the next control
       // tick at which nothing was given after the landing. `HostedIsland.carries`.)
       if (this.islands.get(h.id) === h && this.checkpointDue(h) && !(h.carries && !ruleOff('checkpoint.carried'))) this.writeCheckpoint(h);
-      this.u.flush();
+      if (rails || this.batchDue(h, report)) this.u.flush();
     }
     this.tell('advanced', h.id, report, rails);
+  }
+
+  /**
+   * WHAT IS WRITTEN PER SECOND IS THE INPUTS AND THE EVENTS, NOT THE STATE (15.3; the lead's rule of builder F6's
+   * round). A stepped island changes three things at every control tick that are STATE and nothing else: how far
+   * it was stepped (the `step` row of its journal), where the directory holds it (`look`), and the live part of
+   * the rows it reports (`mirror`: the state vector, the mass, the flags). All three are functions of the island's
+   * checkpoint and its journal; they are in the store so that a restart need not derive them, and they are
+   * written, each ONCE PER BATCH, in every batch (a batch is the directory and its islands at one moment, whoever
+   * makes it: `UniverseCore.hostWrites`). What this decides is WHEN THE HOST ITSELF MAKES A BATCH at a control
+   * tick of a stepped island:
+   *
+   *   - when the island has been stepped `CheckpointCadence.eventTicks` since the last batch AND anything waits
+   *     that is not such state (`UniverseCore.decided`: an input's journal row, a vessel born or gone, a
+   *     hand-over, a reservation, a checkpoint that is due, a clock, a seat, a record of any kind), or the
+   *     advance itself said something (an event, an operation, a trajectory that changed otherwise than by the
+   *     forces already acting, which is the island's `replan`: a burn that began or ended, a stage, a sphere of
+   *     influence crossed, a landing; a frame change);
+   *   - when the island has been stepped `CheckpointCadence.stateTicks` since the last batch: THE STATED COARSE
+   *     INTERVAL at which the store's copy of a thrusting vessel's state is refreshed (one second by default: the
+   *     census refreshes a manoeuvring vessel's elements at that rate, `time.censusRefreshInterval`).
+   *
+   * Otherwise the control tick makes no batch. Nothing in memory waits for one: every decision of every clock
+   * reads the rows as the last report set them (that is how "another clock's decision needs it" is met: it
+   * never reads the store), and a decision that is WRITTEN carries the state of that moment in its own batch.
+   * What a crash loses is what it lost before, for longer: the steps and the inputs since the last batch. An
+   * input is durable when its batch is, and its acknowledgement waits for that (`HostMessages.take`, which
+   * makes a batch itself whenever something waits: whoever must tell sooner than `eventTicks` takes sooner).
+   * A rails landing makes its batch as before. A host that writes nothing ahead (`checkpoints: null`) hands its
+   * journal on at every control tick as before.
+   */
+  private batchDue(h: HostedIsland, report: AdvanceReport): boolean {
+    const c = this.cadence;
+    if (c === null || ruleOff('batch.state')) return true;
+    const stepped = h.unwritten ?? 0;
+    if (stepped >= c.stateTicks) return true;
+    // (EVERY BATCH HOLDS THE STATE OF EVERY ISLAND THAT WAS STEPPED SINCE THE BATCH BEFORE: a batch per input would
+    // write the state of a whole lobby at the rate of its inputs. What is not state waits `eventTicks` at most.)
+    if (stepped < c.eventTicks) return false;
+    return report.events.length > 0 || report.ops.length > 0 || report.replan.length > 0 || report.arrivals.length > 0 || report.departures.length > 0 || !!report.frameChange || this.u.decided;
   }
 
   /** What an advance did, as the directory must know it: vessels born, vessels gone, trajectories that changed. */
