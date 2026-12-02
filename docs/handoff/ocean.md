@@ -1594,7 +1594,10 @@ what a critic will see first in every near-surface frame, and they were not this
    loads are one picture).
 3. `ocean-14` (atmosphere-clouds): the drawn sky by direction; then `waterCloudAlong` and its coverage rule go.
 4. The low sun's path (3 degrees), with the capsule's shadow in it; the dawn pictures on c7d90fa4 were not taken.
-5. Filaments as broad soft bands from 20 km up; fronts untouched this round.
+5. Filaments as broad soft bands from 20 km up; fronts untouched this round. The lead's reading of the gate's
+   pictures beside their predecessors (hand-off `lead-baseline-v2` 34.2) DISAGREES with 17.8 on two: the slicks of
+   `ocean-climb-200m` read as pale films with edges (17.8 called them softer: at 200 m they are still outlined
+   patches, not a change of the sea's sheen), and `parachute-descent` is the same picture, not a better one.
 6. The round-2 findings not touched: 4 (whitecaps), 5 (wave faces), 7 (surf), 8 (foam), 10 (shallow water), 12
    (glitter cells as squares at 1 m), 13 (near / far texture at 6 km), 15 to 19.
 7. `vesselDampingHullRadii` 3: a capsule of 2 m stands in 14 m of damped water (the waterline needs about 1.3
