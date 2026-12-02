@@ -256,6 +256,11 @@ export function rowRadius(vessel: Vessel): number {
   const st = structureOf(vessel);
   const com = vessel.mp.com;
   if (ruleOff('row.radius')) return st.boundingRadius + v3.len(com);
+  // (Asked at every report of every member, 30 times a second: the value is a function of the structure, which is
+  // a new object whenever the parts change, and of the centre of mass, which moves only while propellant flows. A
+  // coasting vessel is answered from what was computed for it last: the same number, not a recomputed one.)
+  const known = extents.get(st);
+  if (known !== undefined && known.x === com.x && known.y === com.y && known.z === com.z) return known.radius;
   let radius = 0;
   for (const p of vessel.parts) {
     // (The centre of mass in the part's own frame; the farthest point of a cylinder about the frame's Y axis is on the rim of one of its two ends, on the side away from the point.)
@@ -263,8 +268,17 @@ export function rowRadius(vessel: Vessel): number {
     const at = quat.rotateInv(p.rot, v3.sub(com, p.pos));
     radius = Math.max(radius, Math.hypot(Math.hypot(at.x, at.z) + b.radius, Math.max(Math.abs(at.y - b.yMin), Math.abs(at.y - b.yMax))));
   }
+  if (known !== undefined) {
+    known.x = com.x;
+    known.y = com.y;
+    known.z = com.z;
+    known.radius = radius;
+  } else extents.set(st, { x: com.x, y: com.y, z: com.z, radius });
   return radius;
 }
+
+/** The extent last computed for a structure, with the centre of mass it was computed about (`rowRadius`). */
+const extents = new WeakMap<object, { x: number; y: number; z: number; radius: number }>();
 
 /** A conic as the five values that make it (`makeOrbit`): what a journal row and a `far` document hold of one. */
 function orbitDoc(o: Orbit): StoredValue {
@@ -513,17 +527,20 @@ export class UniverseHost {
     this.cadence = options.checkpoints === undefined ? DEFAULT_CHECKPOINT_CADENCE : options.checkpoints;
     this.u.hostJournals = true;
     // The host's part of every batch is handed over at the head of the directory's `flush` (`UniverseCore.hostWrites`).
-    this.u.hostWrites = { write: () => this.writeAhead(), unwritten: () => this.unwrittenIslands.size > 0 || this.unwrittenFars.size > 0 || (this.cadence !== null && this.seqUnwritten.size > 0) };
+    // (`stateless`: a host that writes nothing ahead is never restored, so its directory collects and encodes no state for its batches: request session-switch-2.)
+    this.u.hostWrites = { write: () => this.writeAhead(), unwritten: () => this.unwrittenIslands.size > 0 || this.unwrittenFars.size > 0 || (this.cadence !== null && this.seqUnwritten.size > 0), stateless: this.cadence === null };
   }
 
   /** Tell the listener and every tap. */
   private tell<K extends keyof HostListener>(what: K, ...args: Parameters<NonNullable<HostListener[K]>>): void {
-    const call = (l: HostListener): void => {
-      const fn = l[what] as ((...a: unknown[]) => void) | undefined;
-      if (fn) fn.apply(l, args);
-    };
-    call(this.listener);
-    for (const tap of this.taps) call(tap);
+    // (Called after every step: no closure is made for it.)
+    const own = this.listener[what] as ((...a: unknown[]) => void) | undefined;
+    if (own) own.apply(this.listener, args);
+    for (let i = 0; i < this.taps.length; i++) {
+      const tap = this.taps[i]!;
+      const fn = tap[what] as ((...a: unknown[]) => void) | undefined;
+      if (fn) fn.apply(tap, args);
+    }
   }
 
   get islandDeps(): IslandDeps {
@@ -1402,6 +1419,10 @@ export class UniverseHost {
 
   /** Tell the directory what the far sets and the islands said, run its timers, and carry out what it decided. */
   settle(): void {
+    // NOTHING PER STEP THAT IS NOT NEEDED PER STEP (request session-switch-2): this is called after every step of
+    // every island. Nothing was said, no timer is due, the directory decided nothing: there is nothing to carry out
+    // (the loop below would take an empty list, find no timer and drain nothing).
+    if (this.deferredCalls.length === 0 && this.u.effects.length === 0 && !this.u.timersDue()) return;
     for (let guard = 0; guard < 1024; guard++) {
       const calls = this.deferredCalls.splice(0);
       for (const call of calls) call();

@@ -28,7 +28,7 @@ import { makeOrbit } from '@/sim/orbit';
 import { nextRadiusCrossing } from '@/sim/orbit/events';
 import { helmCraft, radarAltitude, structureOf } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
-import { viewOfMember } from '@/sim/view/host';
+import type { Vessel } from '@/sim/vessel';
 import { comOf, type ViewVessel } from '@/sim/view/snapshot';
 import { MilestoneEvaluator, type MilestoneFrame, type MilestoneHost, type OrbitSummary } from '@/sim/world/milestones';
 import { FlightRecord } from '@/sim/world/record';
@@ -67,7 +67,7 @@ export class ObjectivesObserver implements MilestoneHost {
   /** The vessel that last held the craft (asked for again when it no longer does). */
   private held: string | null = null;
   /** The craft's vessel as it is being observed (the rules' questions are answered from it). */
-  private seen: ViewVessel | null = null;
+  private seen: Subject | null = null;
 
   /** The craft the objectives are attached to. */
   craftId: string;
@@ -106,11 +106,11 @@ export class ObjectivesObserver implements MilestoneHost {
   }
 
   /** The craft's vessel as a member of the island that holds it, read as the view reads it; null while no island does. */
-  private locate(): ViewVessel | null {
+  private locate(): Subject | null {
     const id = this.vesselId();
     const island = id !== null ? this.source.islandOf(id) : null;
     const m = island ? island.member(id!) : null;
-    return island && m ? viewOfMember(island, m) : null;
+    return island && m ? new Subject(island, m.vessel, m.orbit) : null;
   }
 
   fail(reason: string): void {
@@ -171,7 +171,7 @@ export class ObjectivesObserver implements MilestoneHost {
     if (!a) return;
     this.seen = a;
     const v = a.vessel;
-    const com = comOf(a);
+    const com = a.com();
     const comRadius = v3.len(com.r);
     const touching = this.record.observe(v, a.bodyId, dt, a.r, a.v);
     const frame: MilestoneFrame = {
@@ -217,7 +217,7 @@ export class ObjectivesObserver implements MilestoneHost {
   // ---------------------------------------------------------------------------- milestone host
 
   /** The craft's vessel while the rules ask about it: the one being observed, else where it is now. */
-  private subject(): ViewVessel {
+  private subject(): Subject {
     const a = this.seen ?? this.locate();
     if (!a) throw new Error(`objectives of ${this.craftId}: asked about a craft no island holds`);
     return a;
@@ -225,7 +225,7 @@ export class ObjectivesObserver implements MilestoneHost {
 
   standardData(): Record<string, number> {
     const a = this.subject();
-    return this.record.standardData(a.vessel, a.bodyId, a.env, comOf(a), this.source.ut(), { liftoffUt: this.liftoffUt, ...this.source.facts() });
+    return this.record.standardData(a.vessel, a.bodyId, a.env, a.com(), this.source.ut(), { liftoffUt: this.liftoffUt, ...this.source.facts() });
   }
 
   radarAltitude(): number {
@@ -235,7 +235,7 @@ export class ObjectivesObserver implements MilestoneHost {
 
   orbit(): OrbitSummary {
     const a = this.subject();
-    const s = comOf(a);
+    const s = a.com();
     const body = this.source.frames.info(a.bodyId);
     const o = a.orbit ?? makeOrbit(a.bodyId, body.mu, s.r, s.v, this.source.ut());
     const c = o.conic;
@@ -274,16 +274,61 @@ export class ObjectivesObserver implements MilestoneHost {
 }
 
 /**
+ * THE CRAFT'S VESSEL AS THE VIEW READS A MEMBER OF AN ISLAND (`viewOfMember` of src/sim/view: the same members, by
+ * the same rule), WITH WHAT COSTS ASKED FOR ONLY WHEN IT IS READ (request session-switch-2). An observer looks at
+ * its craft after every step of its session; of the view's entry it reads the vessel, the body and the state
+ * about it at every step, and the environment (the island's `environmentOf`: gravity, air, ground) only when a
+ * milestone is reached and its data are taken. Building the whole entry at every step cost 0.6 microseconds of a
+ * step of 6.
+ */
+class Subject {
+  readonly bodyId: string;
+  /** Position and velocity of the vessel's origin about the body: the vessel's own, or, in an island that integrates offsets from a reference orbit, the island's. */
+  readonly r: Vec3;
+  readonly v: Vec3;
+  private environment: ViewVessel['env'] | null = null;
+
+  constructor(
+    private readonly island: Island,
+    readonly vessel: Vessel,
+    readonly orbit: ViewVessel['orbit'],
+  ) {
+    this.bodyId = island.bodyId;
+    const s = island.reference !== null ? island.stateOf(vessel.id)! : null;
+    this.r = s ? s.r : vessel.r;
+    this.v = s ? s.v : vessel.v;
+  }
+
+  /** The environment of the vessel at the island's tick: asked of the island once, when first read. */
+  get env(): ViewVessel['env'] {
+    return (this.environment ??= this.island.environmentOf(this.vessel.id)!);
+  }
+
+  /** The state of the centre of mass, by the view's own function (it reads the vessel and the state about the body). */
+  com(): { r: Vec3; v: Vec3 } {
+    return comOf(this as unknown as ViewVessel);
+  }
+}
+
+/**
  * The vessel that holds the craft `craftId` now, by the directory's rows (lineage: a craft keeps its id through
  * docking and undocking, and the row that lists it is the vessel it is part of); `hint`: the vessel that held
  * it when last asked, looked at first. Null when no live row lists it.
  */
 export function vesselOfCraft(rows: ReadonlyMap<string, { readonly id: string; readonly status: string; readonly crafts: readonly { readonly craftId: string }[] }>, craftId: string, hint: string | null): string | null {
+  // (THE HINT FIRST, WITH NOTHING ALLOCATED: an observer asks after every step of its session, and the craft is
+  // nearly always where it was: request session-switch-2.)
+  if (hint !== null) {
+    const rec = rows.get(hint);
+    if (rec !== undefined && rec.status !== 'tombstone') {
+      const crafts = rec.crafts;
+      for (let i = 0; i < crafts.length; i++) if (crafts[i]!.craftId === craftId) return hint;
+    }
+  }
   const lists = (id: string): boolean => {
     const rec = rows.get(id);
     return rec !== undefined && rec.status !== 'tombstone' && rec.crafts.some((c) => c.craftId === craftId);
   };
-  if (hint !== null && lists(hint)) return hint;
   if (lists(craftId)) return craftId;
   for (const rec of rows.values()) if (rec.status !== 'tombstone' && rec.crafts.some((c) => c.craftId === craftId)) return rec.id;
   return null;

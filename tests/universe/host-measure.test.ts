@@ -310,6 +310,38 @@ describe('what a host of real islands writes, and what restoring it costs (measu
     rg.host.dispose();
   }, 120_000);
 
+  // REQUEST session-switch-2 (builder F7): a Practice session's host is made with `checkpoints: null`: it writes
+  // nothing ahead and is never restored. Its directory made a batch at every control tick all the same, collecting,
+  // comparing and encoding every record a report had touched, for a store of eight batches that nothing reads.
+  rule('batch.stateless', 'A HOST THAT IS NEVER RESTORED PAYS FOR NO STATE: under `checkpoints: null` two seconds of a burning island with an input hand the store the journal\'s rows and nothing else (no `look`, no `mirror`, no vessel row), and the island and the directory\'s row are what they are under a host that writes ahead', async () => {
+    const flight = async (checkpoints: null | undefined) => {
+      const rg = await hostRig(RULES, { padDuties: false, ...(checkpoints === null ? { checkpoints: null } : {}) });
+      rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+      const { island } = rg.seat('ann', 'alpha');
+      rg.run(1);
+      rg.u.flush();
+      const from = rg.storage.batches.length;
+      rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.2 }), sasHold: null });
+      rg.run(2);
+      rg.u.flush();
+      const kinds = new Set(rg.storage.batches.slice(from).flatMap((b) => b.writes.map(kindOf)));
+      const row = { ...rg.u.rowOf(rg.u.vessel('alpha')!) };
+      const out = { kinds: [...kinds].sort(), hash: island.hash(), tick: island.tick, row };
+      rg.host.dispose();
+      return out;
+    };
+    const practice = await flight(null);
+    const written = await flight(undefined);
+    // What the two hold is the same: the island to the bit, and the row every decision reads.
+    expect(practice.tick).toBe(written.tick);
+    expect(practice.hash).toBe(written.hash);
+    expect(practice.row).toEqual(written.row);
+    // What they hand their stores is not: the host that writes ahead, the state; the Practice host, its journal.
+    expect(written.kinds).toEqual(expect.arrayContaining(['journal input', 'journal step', 'row look', 'row mirror']));
+    expect(practice.kinds.filter((k) => !k.startsWith('journal '))).toEqual([]);
+    expect(practice.kinds).toContain('journal input');
+  }, 120_000);
+
   it('A LOBBY OF 40 PILOTS, each an island of its own, idle (all coasting) and busy (all burning): rows and bytes a second IN TOTAL; the idle lobby is under 10 rows and 2 kB a second, the busy one under 60 kB a second', async () => {
     const lines: string[] = [];
     // (`steering`: all burning AND every pilot changing the throttle twice a second, eight inputs in every tenth of a second: what a lobby that flies writes.

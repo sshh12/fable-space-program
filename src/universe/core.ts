@@ -261,8 +261,14 @@ export class UniverseCore {
    * vessels outside them): `write` is called at the head of every `flush` and hands it over (`UniverseCore.write`),
    * so that a batch is the directory AND its islands at one moment; `unwritten` says whether there is any
    * (`writeSeq` counts the batch it will be in). Null: no host, or one that persists nothing.
+   *
+   * `stateless` (request session-switch-2): THE HOST WRITES NOTHING AHEAD AND IS NEVER RESTORED (`HostOptions.
+   * checkpoints: null`: a Practice session). A batch of such a universe hands on what was written as events (the
+   * journal's rows, the removals) and NO STATE: the records that changed are not collected, compared or encoded
+   * (`flush`), because no store will ever make a universe of them. A directory without a host, and one under a
+   * host that writes ahead, collect as before.
    */
-  hostWrites: { write(): void; unwritten(): boolean } | null = null;
+  hostWrites: { write(): void; unwritten(): boolean; stateless?: boolean } | null = null;
   private pending: DirectoryWrite[] = [];
   private batchSeq = 0;
   private timers: Timer[] = [];
@@ -542,6 +548,12 @@ export class UniverseCore {
     return this.timers[0]?.upMs ?? null;
   }
 
+  /** True when a timer is due at the injected up-time: `run` would do something (a host asks before it settles after every step). */
+  timersDue(): boolean {
+    const first = this.timers[0];
+    return first !== undefined && first.upMs <= this.upNow();
+  }
+
   /** Work through every timer that is due at the injected up-time, each at its own instant. */
   run(): void {
     const now = this.upNow();
@@ -659,7 +671,14 @@ export class UniverseCore {
     }
     // (What is not handed out yet is written as it will be handed out.)
     if (this.effects.length > 1) this.inCensusOrder(this.effects);
-    collectState(this, this.pending);
+    if (this.hostWrites?.stateless && !ruleOff('batch.stateless')) {
+      // (Nothing is restored from this store: what changed is not collected. The marks go, the events are handed on.)
+      const c = this.changed;
+      if (c.keys.size > 0) c.keys.clear();
+      if (c.tables.size > 0) c.tables.clear();
+      if (c.rows.size > 0) c.rows.clear();
+      if (c.mirrors.size > 0) c.mirrors.clear();
+    } else collectState(this, this.pending);
     // (`heartbeat`: a batch with nothing in it is written all the same. A batch carries the up-time and the wall
     // time it was written at, and a restored universe goes on from the last one's (`StoredUniverse.upMs`): what a
     // crash loses of up-time is the time since the last batch, whether or not anything was decided in it. A server
