@@ -566,9 +566,11 @@ requests island-core-4 (closed) and solar-system-sim-5; 6e1506b the finite captu
 refuel orbit; 4874538 the Dione flight (open). Fourth builder (2026-12-01, the pilot only): 6b5d6af the arrival at a
 planet for a moon, planned (the B-plane aim, the choice by cost, the phasing, the moon's track); af918e5 that
 arrival flown, Dione closes; 66fe027 every moon flight on it (Dione on three depot flights, Callisto, Phobos);
-then this file and the second addendum to request solar-system-sim-5.
+then this file and the second addendum to request solar-system-sim-5; 0cc251e the capture floor on the proven tops (the
+ground above the sphere of the reference radius, the air above the spheroid) and the approach altitude beside the
+map's marker; f695ac0 the flights with the ground held by the island, none by hand.
 
-**Where the flights stand (final, at 66fe027; read section 6).** Ten whole transfers fly under real physics
+**Where the flights stand (final, at f695ac0; read section 6).** Ten whole transfers fly under real physics
 through the player's commands, all in `SOLAR_SYSTEM_FLIGHTS=1` (15 tests with the five arrival legs: 15 passed):
 Mars from three dates, Venus, Phobos to a closed orbit inside its sphere (1,181 of 6,517 m/s left), CALLISTO ON
 THE ALBATROSS from the 200 km orbit (bound, e 0.66; 753 of 10,234 m/s left by the propellant read-out), MERCURY
@@ -630,10 +632,10 @@ them):
    own error, as on the Mars flight of the same start). Aiming the escape at the B-plane point would save part.
 4. The planning service (`PlanningService` of session.ts) is not wired by this package: `LocalSession` is
    universe-directory's (4.2). Its five calls map to functions here (section 2, "For the planning service").
-5. THE FLIGHT TESTS HOLD TERRAIN BY HAND (`fly` of transferFlight.test.ts): the target's, and that of every other
-   moon of the target's planet (a planned path about Saturn through Rhea's sphere made the predictor ask for
-   Rhea's ground, and an unloaded body has none: R1.1). The lines can go once the island and the predictor hold a
-   body before a path comes under the top of its elevation range (island-core's round).
+5. CLOSED at f695ac0: the flight tests load no terrain by hand. The island holds its away body's ground before a
+   member is within reach of it and holds the clock until it is in (island-core efd300b to 9ddb28b); `fly` asks
+   `terrainRefusal()` before each await of `terrainPending` and would end the flight with the refusal's text.
+   All fifteen flights pass so, with every margin unchanged (section 6, "The ground held by the island").
 6. `PilotCore` (src/pilot/core.ts, not this package's) ends a node burn while slow engines still spool down, and
    its record of a burn leaves the tail out: on the Albatross the pilot's record of a flight is up to 130 m/s
    below the propellant read-out (Dione: 9,141 against 9,269). Every margin in this file is the read-out's.
@@ -817,7 +819,7 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
   `transfer.ts`: `TransferPilotOptions.arrival?: 'flyby' | 'capture'` (asked for: flown whatever it costs),
   `TransferPilot.arrival: ArrivalRecord | null` (`choice`, `byCost`, `flybyCost`, `captureCost`, `vinf`,
   `declination`, the sequence as planned: `periapsis`, `apoapsis`, `inclination`, `captureDeltaV`, `nodeDeltaV`,
-  `relativeSpeed`, `moonDeltaV`, `periapsisFloor`, `captureFloor`; as flown: `flownPeriapsis`, `flownApoapsis`,
+  `relativeSpeed`, `moonDeltaV`, `periapsisFloor`, `captureFloor`, `approachAltitudeOwn`, `approachAltitudeAsl`; as flown: `flownPeriapsis`, `flownApoapsis`,
   `flownInclination`, `flownApseLatitude`, `phasedApoapsis`, `phaseAtNode`, `nodeBurn`, `nodeRadial`,
   `meetingDistance`, `meetingSpeed`), `TransferPilot.planetCapture: CaptureRecord | null` (the capture at the
   planet of a capture sequence); constants `RING_CLEARANCE` (0.02), `ARRIVAL_AIMS` (3), `ARRIVAL_AIM_TOLERANCE`
@@ -874,9 +876,9 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
 | A Neptune approach finds Triton | Met |
 | Chain closest approaches against brute force at 1 s: 1 m, 0.1 s; cost at most 1 ms for three LEO orbits | Met (two LEO orbits, a 14 km/s head-on pass, a lunar arrival across an SOI change); 0.08 ms for three LEO orbits |
 | Rails of every body and a craft at 1e7x for 250 years: phase error under 1 mm of arc; no NaN | NOT MET BY THE RAILS AS WIRED (review 1, finding 10; R1.6): the 1 mm holds for `propagateAtTick` (double-double reduction: 1.2e-5 mm of arc for a low orbit over 47,337 frames), which no rails call; the rails' `propagate` differs from it by 1.70 mm after 250 years (0.34 mm after 50; the review's measurement). No NaN: met, every body finite at every frame |
-| Transfer pilot: Mars from 200 km with 6.5 km/s, three dates; Venus, Titan or Callisto, Phobos | MET, six whole flights, gated, re-flown at 66fe027 (delta-v left by the propellant read-out): Mars x3 (1,654 / 1,789 / 2,059 m/s of 6,517; bound e 0.959 / 0.959 / 0.960), Venus (2,220, e 0.934), Phobos (1,181; a closed orbit 14.6 x 15.3 km from its centre, inside its 16.6 km sphere and above its highest ground at 14.0 km, e 0.024), CALLISTO on the Albatross (753 of 10,234 m/s; bound e 0.663, periapsis 105 km, apoapsis 10,011 km; 1,038.2 d; 198 s wall) |
+| Transfer pilot: Mars from 200 km with 6.5 km/s, three dates; Venus, Titan or Callisto, Phobos | MET, six whole flights, gated, re-flown at f695ac0 (delta-v left by the propellant read-out): Mars x3 (1,654 / 1,789 / 2,059 m/s of 6,517; bound e 0.959 / 0.959 / 0.960), Venus (2,220, e 0.934), Phobos (1,181; a closed orbit 14.6 x 15.3 km from its centre, inside its 16.6 km sphere and above its highest ground at 14.0 km, e 0.024), CALLISTO on the Albatross (753 of 10,234 m/s; bound e 0.663, periapsis 105 km, apoapsis 10,011 km; 1,038.2 d; 198 s wall) |
 | THE LINE (the lead, 2026-11-30): Callisto whole on the committed deep-space ship, AND two of Mercury, Dione, Miranda by flight, each margin as flown | MET, by the propellant read-out. Callisto: 753 m/s left of 10,234 from the 200 km orbit. MERCURY: closes on THREE depot flights, 1,217 m/s left of 9,944 (four: 1,525 of 10,234). DIONE: closes on THREE depot flights, 683 m/s left of 9,944 in a closed orbit 951 x 1,152 km from its centre (its highest ground 565 km, its sphere 1,954 km); on four, 965 of 10,234; the reach table states 333 and 606. Miranda: not flown, and by the pilot's plan it does not close on the window tried (section 0 item 1) |
-| The arrival for a moon, planned (added) | Each planning function against an independent calculation (tests/unit/solar-system/arrival.test.ts, 26 tests). `arrivalAim`, a state far out on the asymptote through its B-plane point turned into a conic, five cases: the periapsis radius within 0.01 %, the periapsis within 0.01 deg of the moon's plane, the inclination within 0.01 deg of asin(sin(declination) / sin(turn)). `planMoonArrival`: every burn of the sequence again from velocity vectors on the three conics (1e-3 m/s), the periapsis chosen the cheapest of a 50 km scan within 1 m/s, nothing offered within the rings' radii. `phasedApoapsis`: the two half ellipses flown by the simulation's Kepler code, the moon from the simulation's ephemeris: under 1 m from the tangent point for Dione, Callisto and Phobos (asserted: 5 km). `bodyTrack`: within 1 km of the ephemeris over 320 days for five moons (Dione 4 m, Callisto 391 m), where the snapshot's osculating conic is 149,049 km off after 140. `closingPass`: the periapsis of the pass to 1e-9. AS FLOWN at Saturn: periapsis 71,834 km for 71,914 aimed (0.11 %), the apse line 0.005 deg out of Dione's plane, 69.4 deg to it for 70.2 planned, the far-node burn 304.9 m/s for 306.0, Dione met at 3,988 m/s for 3,990, 2.5 km from the aimed point |
+| The arrival for a moon, planned (added) | Each planning function against an independent calculation (tests/unit/solar-system/arrival.test.ts, 26 tests). `arrivalAim`, a state far out on the asymptote through its B-plane point turned into a conic, five cases: the periapsis radius within 0.01 %, the periapsis within 0.01 deg of the moon's plane, the inclination within 0.01 deg of asin(sin(declination) / sin(turn)). `planMoonArrival`: every burn of the sequence again from velocity vectors on the three conics (1e-3 m/s), the periapsis chosen the cheapest of a 50 km scan within 1 m/s, nothing offered within the rings' radii. `phasedApoapsis`: the two half ellipses flown by the simulation's Kepler code, the moon from the simulation's ephemeris: under 1 m from the tangent point for Dione, Callisto and Phobos (asserted: 5 km). `bodyTrack`: within 1 km of the ephemeris over 320 days for five moons (Dione 4 m, Callisto 391 m), where the snapshot's osculating conic is 149,049 km off after 140. `closingPass`: the periapsis of the pass to 1e-9. AS FLOWN at Saturn: periapsis 71,834 km for 71,914 aimed (0.11 %), the apse line 0.005 deg out of Dione's plane, 69.4 deg to it for 70.2 planned, the far-node burn 304.9 m/s for 306.0, Dione met at 3,988 m/s for 3,990, 2.5 km from the aimed point. The pilot reckons altitudes above the spheroid itself (`spheroidRadius`: the plan of a burn not flown yet works in radii from the centre): equal to the simulation's `surfaceRadius` to 1e-6 m (tested), and in flight equal to what the map's periapsis marker shows (`Marker.altitudeAsl`, 1c4ebd5): 11,566.4 km for both at Saturn, 165.0 km for both at Mercury |
 | The capture as a finite burn (added) | Callisto: 3,373.7 m/s flown of 3,374.5 planned against the node's impulse of 3,367 (loss 8 m/s, 0.24 %), 460 s, lowest 100.7 km, the orbit left as planned (periapsis 91.8 km). Mercury: 5,095.2 flown of 5,095.8 planned against 5,020 (loss 76 m/s, 1.5 %), 861 s, lowest 91.4 km, periapsis left 60 km (floor 14.6 km). fleet-data's model charges these legs 0.8 % and its cap of 25 %. `planCaptureBurn` against an independent integrator: the same orbit within 0.1 % of the semi-major axis and 200 m of the periapsis |
 | The escape as a finite burn (added) | Planned loss against the perigee impulse 54 m/s of 3,227 (1.7 %) from the kick orbit, flown within 0.7 m/s, 0.8 m/s of excess speed and 0.062 deg of the plan; the whole departure 6,397 m/s against 6,307 for one impulse from the parking orbit (1.4 %); lowest altitude 200 km. `planEscape` against an independent integrator: asymptote within 0.02 deg in the plane, excess within 1 m/s, on five orbits (tests/unit/solar-system/transferBurn.test.ts, 13 tests) |
 | deltaVToOrbit: Mars, Jupiter, Mercury against hand values to 2 %; the table for 32 bodies with and without refuel | Met (Hohmann legs against a hand computation: within 2 %); the table with the broken-plane and seven-year columns: section 4 |
@@ -1028,7 +1030,8 @@ the flyby, 3,436 by the capture sequence.
    on `bodyTrack`: its orbit definition with rates and fitted mean motion, oriented by its state in the snapshot;
    the osculating conic the pilot used before is 149,049 km off Dione after 140 days). The floor of the burn is
    the air's top plus a tenth above the SPHEROID under the periapsis (`spheroidRadius` at its latitude; Saturn's
-   mean sphere is 2,036 km below its equator), or the declared highest ground plus 10 km: never a height query.
+   mean sphere is 2,036 km below its equator), or the declared highest ground plus 10 km above the sphere of the
+   reference radius (what terrain heights are measured from), whichever is higher: never a height query.
    A plan below the floor raises the aim and the approach is aimed again.
 3. AT THE FAR NODE of the moon's plane (the apoapsis when the apse line lies in that plane; whichever of the two
    makes the sequence cheaper: on an orbit a third of a degree from the moon's plane the node wandered to 104 Mm
@@ -1080,13 +1083,15 @@ SOLAR_SYSTEM_FLIGHTS=mars,venus ...     # the whole flights of those targets
 | MERCURY, four depot flights (180 t, full: 10,234 m/s) | the same start | MET. Escape 3,650 (loss 131; 1,042 s), capture 5,086.9 (the node's impulse 5,006: loss 81; 888 s; lowest 54.9 km): bound e 0.8648, periapsis 24.3 km (floor 14.6 km), apoapsis 31,531 km; 1,525 m/s LEFT; 26 s wall |
 | DIONE, four depot flights (180 t, full: 10,234 m/s) | at the apoapsis of the refuel orbit 1.5 revolutions before the perigee passage 208 days after 2030-01-11 (`refuelStart`; the Moon no nearer than 4.91 of its sphere); the direct arc of 1,718 d | MET. Plane trim 0.5 planned; escape 4,522.3 (planned 4,522.9; the perigee impulse 4,310: loss 213, 4.9 %; 1,234 s; 0.071 deg off). The arrival decided at day 21: flyby 7,933 m/s against the capture sequence 4,648 (598 + 306 + 3,744). Corrections 11.4 and 9.8 planned onto the B-plane aim; in Saturn's sphere aims 5.5 (100 d out: 50,461 km off an aim 361,345 km out) and 2.8 (20 d out); capture at Saturn under the retrograde hold 595.5 (planned 595.9; the impulse 595.7; 117 s; periapsis 71,834 km, 11,566 km above the equator, floor 1,160 km, inside the rings' inner radius of 74,658 km): apoapsis 16,319 Mm, 69.4 deg to Dione's plane, the apse line 0.005 deg out of it; at the far node 138.6 d later ONE burn of 304.9 (303.1 normal, 28.8 retrograde, 15.1 radial); trims 11.2 and 2.5; meeting trims 0.2, 0.5, 0.5; the tangent pass 2.5 km from its aim, 3,915 km behind Dione at 3,988 m/s; the match 3,759.5 (it leaves 202 m/s of closing), trims 21.8 and 4.3, closing 25.9, capture about Dione 104.3: a closed orbit 951 km x 1,148 km from Dione's centre (its highest ground 565 km, its sphere 1,954 km), e 0.094; 965 m/s LEFT by the read-out (9,269 spent; the plan's burns sum to 9,384, the pilot's record to 9,141); 2,009.6 d, 282 of them about Saturn; 88 s wall |
 | DIONE, three depot flights (171.5 t: 9,944 m/s) | the same start | MET. Escape 4,511.5 (the lighter ship), capture at Saturn 595.4, the far-node burn 304.7 (13.5 radial), the same sequence: a closed orbit 952 km x 1,152 km from Dione's centre, e 0.095; 683 m/s LEFT of 9,944 (9,261 spent); 88 s wall |
-| Arrival legs (`SOLAR_SYSTEM_FLIGHTS=arrival`), re-flown at 66fe027 | the planet's sphere on each window's hyperbola | Mars 1,174 m/s, e 0.960, 5 s; Venus 601, e 0.934, 5 s; Callisto with the flyby asked for 3,564 (e 0.645; 77.6 d; 30 s) and by the planner's capture sequence 3,436 (e 0.654; 213.1 d; 42 s; the start is the flyby's hyperbola, so the first aim moves the periapsis from 1.9 Gm to 85 Mm at the sphere's edge); Phobos 1,620 (e 0.057, 14.7 x 16.5 km from its centre; 46 s; the old rendezvous: 1,986) |
+| Arrival legs (`SOLAR_SYSTEM_FLIGHTS=arrival`), re-flown at f695ac0 | the planet's sphere on each window's hyperbola | Mars 1,174 m/s, e 0.960, 5 s; Venus 601, e 0.934, 5 s; Callisto with the flyby asked for 3,564 (e 0.645; 77.6 d; 30 s) and by the planner's capture sequence 3,436 (e 0.654; 213.1 d; 42 s; the start is the flyby's hyperbola, so the first aim moves the periapsis from 1.9 Gm to 85 Mm at the sphere's edge); Phobos 1,620 (e 0.057, 14.7 x 16.5 km from its centre; 46 s; the old rendezvous: 1,986) |
 
-EVERY FLIGHT RE-FLOWN AT THE FINAL CODE (66fe027, 2026-12-01; `SOLAR_SYSTEM_FLIGHTS=1`: 15 tests, 15 passed; Phobos and
-the arrival legs a second time at the same code with the same numbers), delta-v left by the propellant read-out, against the last run before this round
-(pilot 6e1506b, tests 4874538):
+EVERY FLIGHT RE-FLOWN AT THE FINAL CODE (f695ac0, 2026-12-01, with the foundations' fix round complete in the tree:
+the proven elevation tops of ce99092, the open patch about the root to the lost distance, the chain search's
+edges, the shown altitudes of 1c4ebd5; `SOLAR_SYSTEM_FLIGHTS=1`: 15 tests, 15 passed; the same numbers as at
+66fe027 an hour earlier), delta-v left by the propellant read-out, against the last run before this round (pilot
+6e1506b, tests 4874538):
 
-| Flight | Left at 66fe027, m/s | Before | What moved it |
+| Flight | Left at f695ac0, m/s | Before | What moved it |
 |---|---|---|---|
 | Mars 1 / 2 / 3 | 1,654 / 1,789 / 2,059 of 6,517 | the same | nothing: the same to the metre per second |
 | Venus | 2,220 of 6,517 | 2,220 | nothing |
@@ -1102,7 +1107,53 @@ The foundations and the island changed under these flights on the same day (the 
 body: R1.1; the closest-approach scan to the ends of its window: dfdc307; the atmosphere event above the spheroid:
 a426c1e; no solid sphere in a giant: a2b470e). None moved a flight that this round's pilot did not move: the
 five node-path flights and both Mercury flights repeat to the metre per second. The provider's refusal stopped
-the first Dione run (a planned path through Rhea's sphere): the test holds the terrain (section 0 item 5).
+the first Dione run (a planned path through Rhea's sphere); the tests then held the terrain by hand, and since
+f695ac0 the island holds it (below).
+
+ON THE PROVEN TOPS (ce99092: the declared highest ground of the away bodies rose; the pilot's floors and orbit
+radii read `terrain.maxElevation`, so they moved with it), flight by flight, at 0cc251e against the same flights on the
+old tops an hour earlier:
+- Mars x3, Venus: the capture is a node burn at 213 / 200 / 219 km and 284 km, above the air; no ground floor is
+  in their plans. Unchanged.
+- Mercury (top 4,567 to 5,724 m): the held capture's floor is the reference radius plus the top plus 10 km: 14.6
+  km above the equatorial radius. The orbit the burn leaves has its periapsis at 60.0 km (three depot flights) and
+  22.9 km (four): above it both times. The plans (5,096 and 5,088 m/s) and the margins (1,217 and 1,525) are
+  unchanged.
+- Callisto (top 296 to 5,004 m): by the capture sequence the capture about Callisto is a node burn at a
+  periapsis of 105.2 km, 100 km above the new top: unchanged, 753 m/s left. The flyby arrival leg's held capture
+  has its floor at 15.0 km (10.3 before) and leaves its periapsis at 45.9 km: plan unchanged, 3,564 m/s.
+- Phobos (top 2,941 to 2,963 m: 14.02 to 14.04 km from its centre): the orbit radius aimed at goes from 14.91 to
+  14.93 km; the orbit flown is 14.6 x 15.3 km as before; 1,181 m/s left both times.
+- Dione (top 2,069 to 3,180 m): the orbit radius aimed at goes from 1,050.0 to 1,050.7 km; the orbit flown 951 x
+  1,148 km (e 0.0938; 0.0934 on the old top); 683 and 965 m/s left both times.
+ONE FAULT OF THIS ROUND FOUND ON THE WAY AND FIXED (0cc251e): af918e5 measured the ground floor from the spheroid
+under the periapsis, as it measures the air's; terrain heights are metres above the sphere of the REFERENCE
+radius. At Mercury's capture latitude that put the floor 1 km lower than it should be (13.6 km for 14.6; the
+flights left 22.9 km and more). The air's floor stays on the spheroid; the ground's is on the reference radius;
+the capture floor is the higher of the two.
+
+THE GROUND HELD BY THE ISLAND (f695ac0, on the tree with island-core's efd300b to 9ddb28b): the first flights in
+which no terrain is loaded by hand. The provider is created with `preload: 'launchSystems'` (the Earth and the
+Moon); every other body is loaded by the island when a member or a planned path comes within reach of its ground,
+with the clock held (`terrainPending`, which `runHeadless` awaits) until it is in. `SOLAR_SYSTEM_FLIGHTS=1`: 15
+tests, 15 passed; nothing threw, nothing was refused (`terrainRefusal()` null at every await); every margin is
+the one of the table above, to the metre per second:
+
+| Flight | Left (or spent), m/s | Holds of the clock | Their wall time | Away bodies loaded |
+|---|---|---|---|---|
+| Mars 1 / 2 / 3, Venus | 1,654 / 1,789 / 2,059, 2,220 | 0 | 0 | none: the capture orbits (200 km and more) stay above the ground ceiling |
+| Mercury, three / four depots | 1,217 / 1,525 | 2 / 1 | 0.13 s / 0.13 s | Mercury (124 and 132 ms) |
+| Dione, three / four depots | 683 / 965 | 2,246 / 2,234 | 0.75 s / 0.47 s | Dione, and Rhea for planned paths through its sphere at the far-node burn (five loads of 73 to 104 ms in the three-depot flight, one of 83 ms in the other) |
+| Callisto | 753 | 1,158 | 0.32 s | Callisto (162 ms) |
+| Phobos | 1,181 | 49 | 0.19 s | Phobos (127 ms) |
+| Arrival legs: Mars, Venus | 1,174, 601 spent | 0 | 0 | none |
+| Arrival legs: Callisto by the flyby / by the capture sequence | 3,564 / 3,436 spent | 1,390 / 2,467 | 0.30 s / 0.32 s | Callisto (118 and 73 ms) |
+| Arrival leg: Phobos | 1,620 spent | 78 | 0.21 s | Phobos (108 ms) |
+
+In all 9,625 holds for 2.8 s of wall time in about nine minutes of flights. Thirteen of them are loads (73 to 162
+ms each); the rest settle in under a millisecond: they come in runs while a node is planned near a moon (each
+evaluation of a plan whose path reaches the moon is a hold) and inside the moon's sphere. The island's slot
+holds one away body: about Saturn the plans that cross Rhea's sphere make it load Rhea and Dione in turn.
 
 Callisto against the plan and the tables: deltaVToOrbit states 10.30 km/s (default) and 10.23 (broken-plane, seven
 years) from the 200 km orbit; fleet-data's table, with its loss model and no refuel, 10,792; flown 9,481 by the
