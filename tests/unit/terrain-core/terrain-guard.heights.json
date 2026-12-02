@@ -7,7 +7,7 @@
  "node": "v24.16.0",
  "bodies": {
   "earth": {
-   "tilesetContentHash": "3b11def6e1f052f5",
+   "tilesetContentHash": "2344143b520fd3c4",
    "radius": 6371000,
    "groups": [
     {
@@ -225,7 +225,7 @@
    }
   },
   "moon": {
-   "tilesetContentHash": "11fa952b2634d123",
+   "tilesetContentHash": "76a83c421fcae8c9",
    "radius": 1737400,
    "groups": [
     {
