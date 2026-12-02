@@ -2,10 +2,192 @@
 
 Package: the rules of the shared universe as pure, headless TypeScript (ARCHITECTURE 5, 6.1, 6.2, 9.3, 9.4,
 15.5, 28.2). Brief: `docs/WORK_PACKAGES_V2.json`, id `universe-directory`, with its three LEAD NOTES and the
-lead's facts of 2026-11-24 to 12-01. Four builders: the first (directory, rules, pads, expiry, fuzzer), the
-second (the host on real islands, LocalSession's first half), 3A (LocalSession: section 1.G is its own) and
-3B (this text but 1.G: the mutation check, the typed messages, merging by predicted approach, migration, the
-ground of an away body under the host, the faults 3A's gate found).
+lead's facts of 2026-11-24 to 12-01. Five builders: the first (directory, rules, pads, expiry, fuzzer), the
+second (the host on real islands, LocalSession's first half), 3A (LocalSession: section 1.G is its own), 3B
+(sections 0 to 9 but 1.G: the mutation check, the typed messages, merging by predicted approach, migration,
+the ground of an away body under the host, the faults 3A's gate found) and 3C (SECTION 0.0, which is the
+state now: the rule of a replica, the remaining messages, the pressure rule's notice and the cap, the merge
+pass on a grid, the rules fields; and what is NOT done: 0.F).
+
+## 0.0 THE STATE AT BUILDER 3C'S STOP (2026-12-01): READ THIS FIRST. It overrides what sections 0 to 9 say where they differ
+
+Builder 3C had the lead's list of nine items to close the package. DONE: D-A (the rule of a replica), item 2
+(the messages), item 4 (the merge pass), D-B and D-C (the pressure rule, the row's memory), item 8 (the rules
+fields), the lead's three notes of the day (the lazy-body test, requests -2 and -4 marked resolved, the
+session contract's `held` / `terrainRefusal`). NOT DONE, and exactly what is left: section 0.F. Commits:
+04776038 (D-A), ff447d9a (the messages), 3c112c81 (D-B, the rules fields), 2d13a091 (the merge pass), and the
+one that holds this text.
+
+**Suites at the last commit.** `npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: 489 of 489 in 30 files (golden `d534fd6218d2189d`, the mission on LocalSession bit-identical). `npm run typecheck:paths -- src/universe src/session src/core/contracts/universe.ts tests/universe tests/unit/session`: OK. `npm run test:mission` (World's own flight, through the gate): section 0.E.
+
+### 0.A D-A: an `islandEnter` is not a way to say that something changed (decision D36)
+
+**The cause.** The host never rebuilt an island on another pilot's input. "Re-formed" was a rule of
+`HostMessages` (`src/universe/messages.ts`): it counted EVERY journal row that no operation carries (every
+control input of another pilot among them) and answered each with the whole island.
+
+**The rule now.** A session is sent `islandEnter` once when it enters an island, and again only when it is in
+another island (a merge, a split, a fork), the island's epoch changed, it asks (`HostMessages.resync(accountId)`:
+a hash mismatch, a resume), or a call was made that protocol 4 cannot carry (`UNCARRIED`, below).
+`HostMessages.entersOf(accountId)` counts them by reason. Everything else:
+
+| A call on the server's island | What the other sessions aboard are sent | What a replica does |
+|---|---|---|
+| Another pilot's `controls`, `reference`, and the commands `sas`, `sasMode`, `rcs`, `fineControl` | A CONTROL FRAME: an `islandDelta` at THE TICK THE INPUT WAS APPLIED AT, naming that one member, with its `controls` (`WireControlState`; the pose against the session's key, or in the exact form when the key does not hold the member). `take(accountId, { key, quantise })`: the gateway passes the key it last pushed, and takes BEFORE it makes its next key | `inputsOfControlState(island, vesselId, state, tick)`: the inputs of that member's helm that make the state, applied when the replica stands at that tick, after the operations of that stamp. The same for the `controls` of every key and regular delta (a state held already changes nothing) |
+| Another pilot's `stage`, `legs` | The island's reliable events `stageFired`, `legsToggled` (only those commands make them); their `EventMessage.tick` is the tick the command was applied at | `inputOfCommandEvent(island, event)`: the command, once (null when the replica's member has fired that stage or has its legs so) |
+| A member the host takes out (a spent stage leaving, a split that leaves the session where it was, a copy given back) | `islandOp` `remove`, made by the host at the island's tick | `applyReported` |
+| What the island reports (`split`, `destroy`, `rebase`, `outcome`, `pose`) | `islandOp`, as before | `applyReported` |
+| The pilot's own inputs | `inputAck` with the applied tick, as before | applies them at that tick |
+
+THE ORDER OF THE STREAM IS THE RULE: `take` hands `inputAck`, then the events, then the island
+(`islandEnter`, or operations and control frames), then the clocks. The island of an `islandEnter` holds
+everything before it in the stream; what follows is applied on top.
+
+`wireControlsOf` states the SEAT's hold direction for a vessel with a helm (null when its pilot gave none:
+both sides compute a prograde hold from the state), so that the state applied as inputs is the server's seat
+to the bit. A gateway converts an input sample with `controlsOfWire` (levers / 127, throttle / 255): the
+replica makes the same floats.
+
+**`UNCARRIED`** (each still ONE `islandEnter` for the sessions aboard; request universe-directory-6 asks for
+the carrier): the directory's island inputs `seat`, `helm`, `timer`, `reservation`, `rate`, `mergeAt`,
+`destruct`, `add`, `remove`; a vessel that enters (`add`: formation, an admitted copy, a merge; the wire's
+`add` has no `AddOptions` and no seats); another pilot's `abort` and `lights`; the U5 clearing pair; `settle`.
+So TODAY: a merge is two `islandEnter` for every session of both islands (when the merge tick is decided,
+and at the merge: `moved` for the absorbed island's sessions, `add` for the others); a split is one for the
+sessions that leave and NONE for those that stay; a seat taken or left, a lost socket and a physics-warp
+change are one each.
+
+**The tests that decide** (`tests/universe/replica-rule.test.ts`; the replica is `tests/universe/replica.ts`,
+fed nothing but `take` through the wire's codec, its own inputs, and the key and deltas its gateway pushes):
+
+- Two sessions in one island, one pilot working the controls for 60 s (313 inputs: the stick eight times a
+  second, the throttle at every control tick for five seconds, SAS, its mode, RCS, fine control, the velocity
+  reference, a staging under thrust), the other flying formation on her levers: NEITHER is sent an
+  `islandEnter` after the first; both replicas hold the server's hash at ALL 1,800 control ticks. The watcher is
+  sent, per second, by message type, with a key a second and a delta at every control tick (the near tier's
+  target, three times its floor): **3,107 B/s of the 6,000 B/s budget: `islandDelta` 2,556, `islandKey` 217,
+  control frames 231 (272 frames), `event` 55, `inputAck` 47 (his own levers), `islandOp` 1.** With deltas at
+  the 10 Hz floor: 1,403 B/s.
+- A merge and a split, with the reason of every `islandEnter`: ann `entered 1, input mergeAt 1, add 1`; bob
+  `entered 1, input mergeAt 1, moved 2` (the merge, and his leaving at the split); nothing for ann at the
+  split; 3,760 control ticks compared over the two replicas; bob's 384 stick movements reached ann as frames.
+- `messages.test.ts`: the launch to 182 km is ONE `islandEnter` (3 before); the break-up 2 (a piece that came
+  back inside the join distance: `add`); the rendezvous as the merge above.
+
+**For netcode-client:** (1) a control frame is latest-wins under the wire's budget (a waiting one is replaced
+by the next delta, obsoleted by the next key): when it is shed the replica learns the control state from the
+next delta or key, a few ticks late, and corrects by pose as ARCHITECTURE 13.5 says; exactness holds when the
+frames arrive. (2) The test replica is in step with the host: rollback on a late frame or event is yours.
+(3) `inputsOfControlState` and `inputOfCommandEvent` are pure functions over an `Island`; use them or mirror
+them.
+
+### 0.B The messages that were not assembled (list item 2): each in the types of net.ts, each through the codec (`tests/universe/messages-rest.test.ts`, 3)
+
+| Message | Function | What it is made of |
+|---|---|---|
+| `islandSlow` | `HostMessages.slow(accountId, limit)`; `slowValuesOf(island)`, `islandSlowOf` | The resources (fraction of capacity, 1 / 65535) and part temperatures (the hottest surface, 0.1 K) of the session's island that differ from what the session holds (the island it was sent, then what it was told), at most `limit` values, round robin over the parts. A 6 s burn: 60 messages, 152 values; a client that applies them holds every resource value of the island |
+| `nearOrigin`, `near` | `HostMessages.near(accountId, { reach, nearBand, warmTau, attitude })` -> `{ origins, near, far }` | The vessels of the OTHER islands of the session's clock about its body, and the objects of that clock outside every island (`farSetNumber(clockId)`), within `reach`; the `near` band on the 1 mm grid, the `far` band on the 1 m grid (to 2 mm and 1 m in the test); throttle, thrust direction, stage, burning, flameout; the controls of a warm island (`tau <= warmTau`). The reference orbit: decision D41. `attitude` is the wire's `nearAttitude` (src/universe may not import src/net); `reach`, `nearBand`, `warmTau` are the gateway's (the subscription; 20 km and 60 s in ARCHITECTURE 13.3, 7.3) |
+| `worldline` | `worldlineOf(u, rows, vesselId, fromTick, toTick)` | The committed segments from the store's worldline rows (`DirectoryWrite` kind `worldline`; forecast rows are not committed): a conic row as its conic, a landed row as a rest, an arc row as its 1 Hz samples; a segment ends where the next row begins |
+| `assembly` | `assemblyOf(host, accountId)`, `assemblyViewOf(host, vesselId)` | The craft by seniority (`joinedTick`) with owner, callsign, ports (from the vessel's docking-port modules) and dock links; the anchor (`anchorCraft`); the helm (the island's pilot of the vessel). `policy` is the rules' default and `helm.request` null: a craft's own lend policy and the helm request are contact-docking's commands. `LocalSession`'s `stores.assembly` is this function |
+| `feed` | `HostMessages.feedOf(accountId)`; `feedEventOf`, `feedLineOf(u, event)` | A line for an island event the feed tells of (lift-off, docked, undocked, collision, touchdown, splashdown, removal), to the pilots aboard, with the event's provisional flag. `LocalSession`'s feed lines are made by `feedEventOf` |
+| `commandResult` | `commandResultOf(cmdId, host.input(...))`, `timeResultOf(u, accountId, reqId, timeAnswer)` | A seat's command: the applied tick, or the island's reason. A time request or a detach: the reason and, for a refused jump, the latest clean tick as the alternative |
+
+### 0.C D-B and D-C: the pressure rule (decisions D38, D39), the row's memory
+
+- **Visible before it acts** (`expiry.sweep`, `AccountRec.pressureAtWallMs`, `PendingRules.pressureNotice`):
+  D38. Test `pressure.notice` (the deciding sweep removes nothing and tells the census; nothing goes inside the
+  notice; a session inside it renews and the next owner is reached). THE CHURN (`expiry.test.ts`, staging
+  rules, notice 30 s): at every removal by pressure the model asserts that the entry had shown that removal
+  time for the notice or longer. Cap 100: 10,000 launches, the count holds 76 (73 after a sweep), **9,533
+  ships went by pressure, every one after showing its date for 30 s or longer**, 0 refused.
+- **The cap binds** (`relieveCap`, `capAllowsLaunch`, the end of `sweep`): D39. Tests `pressure.capOnlyFloors`,
+  `pressure.capBinds` (the order debris, wreck, unowned craft, each oldest first; a sweep never leaves the
+  count above the cap). Churn at a cap of 8: 859 of 3,000 attempts refused, each with no spent stage left and
+  no ship whose date had come; never above 8 after a sweep (10 between two: the stages of the launch admitted
+  last). With stages about (one attempt per 2 s): 2,283 refused, 1,429 spent stages taken at the cap first.
+- **D-C**: a passive row is ABOUT 0.7 kB (706 B in memory, 681 B stored): section 7 has the breakdown for
+  server-persistence. Nothing was changed to chase 0.5 kB.
+
+### 0.D The merge pass and the approach horizon (list item 4; decision D40)
+
+Measured (`tests/universe/measure.test.ts`, islands of one clock in two low shells about one body, one coasting
+capsule each; five planted pairs that will be inside the join distance within the lead are told their merge
+tick and nobody else is): **100 islands: 0.11 ms for the merge passes of one control tick, 0.4 % of one core
+at 30 control ticks a second. 1,000 islands: 1.58 ms, 4.8 %.** Before the grid a pass looked at every pair
+(4,950 and 499,500 looks) and every island's control tick made a pass. The executor's WHOLE pass over 0.1 s
+with every island coasting (the grid made again, formation, the reports, each rails advance with its
+approach horizon): 6 ms at 100 islands and 37 ms at 1,000 (23 and 362 ms the first pass, which makes every
+island's neighbour list): at 1,000 coasting islands the host's own work is about a third of a core, and that
+number, not the merge pass, is what server-persistence should budget with.
+Limit: cells are clamped at 32,767 either way from the body's centre (far cells fold together: more candidates,
+never fewer), so many islands far out in the star's sphere share cells.
+
+### 0.E The close
+
+| Line of the list | State |
+|---|---|
+| `npm run test:mission` through the gate (World) | 38 of 39; the one red is the tile-set pin of the golden after another package's re-bake (below): NOT 39 of 39 |
+| The mission on LocalSession, bit-identical | `tests/unit/session/mission.test.ts` green in the suite above, golden `d534fd6218d2189d` |
+| The mutation runner | Green: 153 switches (151 and `pressure.notice`, `pressure.capBinds`), 170 twins (167 and three), every switch with at least one twin, each twin red with its rule off (the twins run with their tests in the suite above; `mutation.test.ts` asserts that every switch is read in src/universe, has a twin, and cannot be set from src/) |
+
+`npm run test:mission` at the last commit (through `node tools/dev/heavy.mjs --class=cpu`, 135 s): **38 of 39.
+THE ONE RED IS NOT OF THIS PACKAGE AND NOT A FLIGHT**: `tests/mission/full-mission.test.ts`, "determinism: the
+replayed input log ... is the golden one", refuses to compare because the Earth tile set was re-baked by
+another package today (`the tile sets were re-baked since the golden hash was recorded: record it anew with
+MISSION_UPDATE_GOLDEN=1`: the pinned tile hash `3b11def6e1f052f5` against `f5e6ef420bda7cea` on disk;
+terrain-artefacts' step one, commit 48abd569 re-recorded the terrain guard's pins). The golden is the lead's
+to record again; nothing of src/universe or src/session is under that test (World flies it). The mission ON
+LocalSession (`tests/unit/session/mission.test.ts`, 8 tests) was run again after that re-bake and is green on
+its golden `d534fd6218d2189d`.
+
+### 0.F NOT DONE by builder 3C: exactly what is left
+
+1. **Fragment merging under the vessel budget (list item 3; brief, scope E): NOT BUILT, and no test of a
+   break-up to 200 members was written.** What the host does today is unchanged from 3B: no merge and no
+   admission is refused at `docking.islandVesselBudget` (the 65th vessel is admitted:
+   `adversarial-islands.test.ts`); every vessel a break-up makes is a member (`Universe.born`); an island
+   that cannot hold its clock is put behind (U18: it leaves onto a clock of its own below 1x, nobody else is
+   slowed) and its pilots are told `KEEP OUT: this island is above its vessel budget and runs behind` (a
+   `notice` of kind `keepOut`); fragments under `contact.fragmentMassLimit` are removed after
+   `contact.fragmentLifetime` (60 s) of their own age. What is NOT there: folding fragments into fewer bodies.
+   It needs a rule that says which fragments merge (ARCHITECTURE 7 names the result, not the pairing) and the
+   vessel operation that joins two free bodies into one rigid body with summed mass properties, which is
+   contact-docking's ground (no such operation exists in src/sim/vessel or as an `IslandOp`). The work for a
+   successor: (a) a test that throws the 42-part stack at the air until the island has more than 64 members
+   and asserts what is there (dilation, the notice, replay from the journal equal); (b) the pairing rule
+   (deterministic: by id order, smallest pieces first, within a distance), as an island operation so that
+   replicas and the journal carry it.
+2. **The four adversarial cases still in part (list item 5; section 6): NOT written.** Repeated stranger
+   claims against `liveTick + advanceLimit` (rule tests `U2.liveAnchor`, `U4.reserve.window` exist; the
+   repeated-claim scenario on real islands does not); the vacant helm of a docked parked ship (needs a docked
+   assembly: contact-docking; the idle group and the carry limit are written); the chained in-phase jump
+   through a crowded orbit (`inPhaseTick` exists and is tested alone; no scenario chains it past several
+   crossers); the free-return claim at +10 days (the viewer past the chain's end is written; the claim is not).
+3. **The fuzzer's lane on real islands (list item 6; lead remark (d)): NOT written.** `tests/universe/hostRig.ts`
+   is the rig; the invariant "no vessel solid for a clock while overlapping one that was there first" is not
+   checked anywhere; denials are still rare in the directory-level fuzzer (11 in 583,053 operations).
+4. Two requests wait for other packages: universe-directory-5 (the four rule values into `UniverseRules`) and
+   universe-directory-6 (the carrier that empties `UNCARRIED`).
+
+### 0.G THE ACCEPTANCE TABLE OF THE BRIEF, FINAL (what the reviewer holds the package to)
+
+| Acceptance line of the brief | Met? | Evidence, or why not |
+|---|---|---|
+| One test per rule U1-U19, U8b and per pad rule that fails when the rule is removed | MET | 153 switches at the rules' decisive lines, each with a twin that is red with the rule off (section 9; `tests/universe/mutation.ts`, `mutation.test.ts`); the twins run in the self-verify |
+| The model-based fuzzer, 10,000 sequences, with the invariants of 28.2 (one reservation per vessel, no touch without a reservation, no claim past a carry limit, no U5 pair overlapping more than 30 s, unique ids) | MET on directory records (`fuzz.test.ts`: 583,053 operations on 91,371 vessels). NOT MET in two points the lead added: no lane on real islands, and the invariant "no vessel solid for a clock while overlapping one that was there first" is not checked (0.F item 3) | |
+| Every adversarial case of 28.2 that needs no contact, written failing-first | PARTLY: 13 of 17 written as worded, 4 in part (section 6; 0.F item 2). "Failing-first" as a practice was not followed by any builder; the twins prove that the rule tests fail without their rules | |
+| ... a 65th vessel is still admitted | MET (`adversarial-islands.test.ts`). Fragment merging beyond the budget (scope E, not an acceptance line): NOT BUILT (0.F item 1) | |
+| ... every expiry row; the churn (50,000 single-launch accounts on staging rules: plateau under the cap, no spawn refused) | MET: `expiry.test.ts` (a twin per row); the churn plateaus at 162 objects, 0 refused; and under a cap that makes the pressure rule work (0.C) | |
+| Launch slots: `pads x 3600 / cycle` an hour sustained and `pads x cohortHorizon / cycle` in the reservoir, from the site files and the rules (600 and 201,600 today); pad dwell does not expire across a 40 s outage | MET (first builder: `pads.test.ts`; the `U19.upTime` twin) | |
+| The visible launch queue (lead note of 2026-11-17): `spawnQueued`, the place kept through a resume, an honest estimate | MET (`pads.test.ts`: `queue.*` twins; decision D13 says how the estimate is computed) | |
+| The lunar-direct mission flown on `createLocalSession` equals the mission on World: the guard (attended craft bit-exact, debris by fate), the gates of 31.1, under 5 minutes | MET: `tests/unit/session/mission.test.ts` (67 s; golden `d534fd6218d2189d`; 17 milestones to the bit); the gates themselves are asserted by `tests/mission`, 39 of 39 on LocalSession through the gate's switch (1.G) and on World (0.E) | |
+| Journal replay from a checkpoint reproduces the island hash including reservation and timer-derived inputs | MET: `local.test.ts`, `host.test.ts`, `adversarial-islands.test.ts`, `merge-approach.test.ts`, `clearing.test.ts` | |
+| Measured: screening one orbit change against 10,000 passive objects in one shell | MET: 127 ms for a day, 119 ms for a year (`measure.test.ts`) | |
+| Measured: chain extension cost | MET: a clear orbit 1.0 us; a decaying ellipse 6 us; an ellipse through the Moon's sphere 0.5 ms for its first hour | |
+| Measured: directory memory per passive vessel ("about 0.5 kB", scope A) | MEASURED, the 0.5 kB NOT MET and restated by lead decision D-C: about 0.7 kB (706 B in memory, 681 B stored) | |
+| Measured: a reservation decision under 5 ms | MET: mean 21 us, 99th percentile 40 us | |
+| UniverseHost emitting the typed messages of net.ts (scope F) | MET for every message of the universe: section 1.F and 0.B, each through the wire's codec; `rateLimited` is the gateway's. The rule of a replica: 0.A, with `UNCARRIED` the stated remainder (request -6) | |
+| Self-verify: the suites, `npm run test:mission`, the boundaries | 489 of 489 in 30 files; boundaries 93 of 93; the mission: 0.E | |
 
 ## 0. Where the work stands (builder 3B; last commit of `git log --oneline -- src/universe tests/universe`)
 
@@ -91,11 +273,11 @@ ground of an away body under the host, the faults 3A's gate found).
 | `spawnQueued`, `seatResult`, `notice`, `prompts` | `spawnQueuedOf`, `seatResultOf`, `noticeOf`, `promptsOf`; in `take` | the effects of the same names |
 | `pads`, `ships`, `roster`, `rules`, presence | `padsMessageOf`, `shipsOf`, `rosterOf`, `rulesOf`, `presenceOf` | `u.padStates`, the rows and the host's vessels (`shipRecordOf`) |
 
-- **THE RULE OF A REPLICA** (the test that decides, `tests/universe/messages.test.ts`): `islandEnter` when the pilot enters an island AND WHENEVER IT RE-FORMED: a call on the island that no operation carries (a member added or taken by formation, a merge, a split, a directory input: reservation, seat, timer, rate, merge tick, destruct, a clearing pair; ANOTHER PILOT'S control input). The journal says which calls those are (`HostListener.journal`). Otherwise the island's operations. `inputAck` comes BEFORE an `islandEnter` of the same batch: the island of an `islandEnter` holds every input acknowledged before it (applied, or queued for its tick), so the client retires them all. A replica fed only these messages through the wire's codec (encodeFrame, decodeFrame, `handles` first) and its own inputs has the host's island hash at every control tick: a launch from the pad to 182 km with the staging and the spent stage leaving (2,100 control ticks, 3 `islandEnter`), a break-up of the 42-part stack (400; 9 splits, 9 destroys, 21 outcomes), a rendezvous of two piloted craft whose islands merge, with a burn by the other pilot (5,200 over two replicas; the other pilot's inputs cost one `islandEnter` each: 27 for ann).
-- **For netcode-client, plainly.** (1) With two or more pilots in one island every control input of another pilot is an `islandEnter` of the whole island (several kB): exact, and expensive; the wire has no message for another pilot's input. A client that predicts others from keys and deltas instead needs `pose` / `replace` corrections, which this host does not issue. (2) The test replica is in step with the host (no latency): the rollback of a late operation is netcode-client's (wire-protocol 0.8, island-core 1.4). (3) A pilot's input applied at tick T and an operation stamped T that the host reports AFTER it are applied by the replica in the other order (operations first): no case was found where it matters (a stage command reports no operation), none is excluded by construction.
+- **THE RULE OF A REPLICA** (CHANGED by builder 3C on lead decision D-A; section 0.A has it whole, decision D36; the tests that decide are `tests/universe/replica-rule.test.ts` and `messages.test.ts`): `islandEnter` ONCE when the session enters an island, again only when it is in another island, the epoch changed, it asks (`resync`), or for a call the wire cannot carry (`UNCARRIED`). Another pilot's controls are CONTROL FRAMES, a stage or the legs the island's event, a member taken out a `remove` operation. THE ORDER OF THE STREAM IS THE RULE: the island of an `islandEnter` holds everything before it (inputs acknowledged, events, operations, control frames). A replica fed only these messages through the wire's codec (encodeFrame, decodeFrame, `handles` first) and its own inputs has the host's island hash at every control tick: a launch from the pad to 182 km with the staging and the spent stage leaving (2,100 control ticks, 3 `islandEnter`), a break-up of the 42-part stack (400; 9 splits, 9 destroys, 21 outcomes), a rendezvous of two piloted craft whose islands merge, with a burn by the other pilot (5,200 over two replicas; the other pilot's inputs cost one `islandEnter` each: 27 for ann).
+- **For netcode-client, plainly.** (1) SUPERSEDED by section 0.A: another pilot's control input is a control frame of about 50 B, not an `islandEnter`. (2) The test replica is in step with the host (no latency): the rollback of a late operation is netcode-client's (wire-protocol 0.8, island-core 1.4). (3) A pilot's input applied at tick T and an operation stamped T that the host reports AFTER it are applied by the replica in the other order (operations first): no case was found where it matters (a stage command reports no operation), none is excluded by construction.
 - **THE SESSION'S OWN VESSEL** (wire-protocol 0.9): `HostMessages.key(accountId)` returns the key with `ownVesselId` and `ownSlot` (its slot in THAT key; null when the pilot's vessel is not stepped). WHOEVER PUSHES THE KEY into a wire session (server-persistence's gateway) calls `session.setOwnSlot(key.ownSlot)` first, at every key. Test: six piloted craft under thrust in one island through the REAL `ServerSession` at 1,500 B/s: told, the own vessel's poses arrive at 10.6 Hz (far part 0.8 Hz); untold, at 6.0 Hz.
 - **ONE SOURCE OF TRUTH**: `censusEntryOf(u, rec, viewer?, name?)`, `expiryViewOf`, `expiryWallMs`, `shipRecordOf` live in messages.ts; `src/session/stores.ts` re-exports them (3A's copies are gone). A census tick that is "for ever" (a clear orbit, a vessel at rest) is `head + CENSUS_FOR_EVER_TICKS` (2^52 - 1: the wire's largest offset; `TICK_FOR_EVER` is not encodable: request universe-directory-4).
-- **NOT assembled here**, with who has the facts: `islandSlow` (resources and temperatures: read the member vessels of `host.islands`), the near tier `nearOrigin` / `near` (the other islands of a pilot's clock: `host.islands`, `islandKeyOf` gives their poses), `worldline` (the store's worldline rows), `assembly` (contact-docking), `feed` (a `FeedEvent` per event with the same provisional flag), `commandResult` (`host.input` answers with the receipt: the gateway holds the cmdId), `rateLimited` (the gateway's).
+- **ASSEMBLED by builder 3C** (section 0.B): `islandSlow`, the near tier (`nearOrigin`, `near`), `worldline`, `assembly`, `feed`, `commandResult`. NOT assembled here, and not the universe's: `rateLimited` (the gateway's rate limiter).
 
 ### 1.R The lead's remarks, as they stand
 
@@ -110,7 +292,7 @@ ground of an away body under the host, the faults 3A's gate found).
 
 - CLOSED: merging by predicted approach (D26 as changed, D31); the neighbour list's cost (D32); a fork during a burn (D33); migration by value (D34); the ground of an away body (D30); the fragment's lifetime and the fate's vessel (3A's two faults).
 - **Deterministic fragment merging under the vessel budget is NOT built** (brief, scope E). What is there: no merge and no admission is refused at 64 (`adversarial-islands`: the 65th is admitted), an island that cannot hold its clock dilates (U18) and its pilots are told KEEP OUT. What is not: folding the fragments of a break-up beyond the budget into fewer bodies. It needs contact (the fragments' mutual resolution) and a rule that says which fragments merge: contact-docking.
-- `mergePass` and `approachHorizon` look at every pair of islands (same clock, same body) at every control tick of every island: quadratic in the islands of one clock about one body. Not measured beyond the tests' six islands; the neighbour list's grid (`shellGrid`) shows the remedy (a grid of the attended vessels per clock: ARCHITECTURE 7.3 "a coarse spatial hash of attended vessels per clock, 1 Hz").
+- CLOSED by 3C (decision D40, section 0.D): `mergePass` and `approachHorizon` read a grid of the islands of one clock about one body. Measured at 100 and 1,000 islands.
 - Two islands of one clock about DIFFERENT bodies (one each side of a sphere of influence) are not merged until both are about one body.
 - A row that becomes passive inside the reach of an island between two refreshes of its neighbour list (a hold, a logout, a release within 10 s of clock) is admitted at the next refresh, not at once (the objects of the island's OWN clock are judged every control tick).
 - `waitsForTerrain` judges an island's own wait by the names of its slots (`body:<island>`, `vessel:<member>`) in the host's one policy, through `TerrainPolicy.stateOf`. SEEN ON THE WORKING TREE of 2026-12-01 (another builder's uncommitted `src/sim/island/terrainPolicy.ts`, review findings N1 and N3; no docs/requests/island-core-9.md was filed): the policy puts a name of its own before a slot AT THE AUTHORITY only (`policy-7/body:local`), `stateOf` goes on answering for the owner's names, and `pending()` settles at a refusal. The host and its tests pass on it (`lazy-terrain.test.ts` takes the policy's name off the authority's holdings; `runAwaited` never awaited a refusal). ONE LINE OF 3A'S GOES RED ON IT: `tests/unit/session/lazyBody.test.ts:86` expects `terrainPending()` to be non-null while a refusal stands (the policy's old rule); it is the line of whoever commits that policy.
@@ -204,6 +386,44 @@ src/sim/island, stamped and journaled: reservation, timer, remove, mergeAt, rate
 `admit`, `handover`, `islandOpen`, `islandClosed`, `clearing`, `clock`, `offer`, `notice`, `removed`,
 `census`, `seat`, `prompt`, `padReleased`, `spawnQueued`, `seatResult`, `log`.
 
+**Added or changed by builder 3C (exact signatures):**
+
+```ts
+// src/universe/messages.ts
+class HostMessages {
+  take(accountId: string, frames?: SessionFrames | null): ServerMessage[]   // SessionFrames = { key: KeyFrame; quantise: PoseQuantiser }
+  resync(accountId: string): void
+  entersOf(accountId: string): ReadonlyMap<EnterReason, number>             // 'entered' | 'moved' | 'epoch' | 'asked' | Uncarried
+  slow(accountId: string, limit: number): IslandSlowMessage | null
+  near(accountId: string, o: NearOptions): NearTier                         // { origins: NearOriginMessage[]; near: NearMessage | null; far: NearMessage | null }
+  feedOf(accountId: string): FeedMessage | null
+}
+const UNCARRIED: readonly Uncarried[]
+controlsOfWire(c: WireControls): ControlInputs
+controlFrameOf(island: number, c: ControlChange, frames: SessionFrames | null): IslandDeltaMessage | null
+inputsOfControlState(island: Island, vesselId: string, state: WireControlState, tick: number): IslandInput[]
+inputOfCommandEvent(island: Island, event: SimEvent): IslandInput | null
+slowValuesOf(island: Island): SlowValue[];  islandSlowOf(islandId: string, tick: number, values: readonly SlowValue[]): IslandSlowMessage
+farSetNumber(clockId: string): number
+worldlineOf(u: Universe, rows: readonly WorldlineRow[], vesselId: string, fromTick: number, toTick: number): WorldlineMessage
+assemblyViewOf(host: UniverseHost, vesselId: string): AssemblyView | null;  assemblyOf(host: UniverseHost, accountId: string): AssemblyMessage
+feedEventOf(n, wallMs, tick, kind, text, vesselIds, callsigns, provisional): FeedEvent;  feedLineOf(u: Universe, e: SimEvent): { kind; text; vesselIds } | null
+commandResultOf(cmdId: number, answer: { acceptance: InputAcceptance; receipt: InputReceipt | null }): CommandResultMessage
+timeResultOf(u: Universe, accountId: string, reqId: number, answer: TimeAnswer): CommandResultMessage
+// src/universe/expiry.ts
+relieveCap(u: UniverseCore, upTo: number): string[]                         // removes what no owner's retention keeps (reason 'pressure') until passiveCount <= upTo
+// src/universe/host.ts
+mergePass(about?: HostedIsland): void                                       // the pairs of one island, or of every island in turn
+// src/core/contracts/universe.ts
+interface PendingRules { pressureNotice: number; limitNoticeLead: number; screenWindowMin: number; screenWindowPerRate: number }
+const DEFAULT_PENDING_RULES: Readonly<PendingRules>                          // UniverseDeps.pendingRules, UniverseCore.pendingRules
+```
+
+GONE: `SchedulerRules`, `DEFAULT_SCHEDULER_RULES`, `HostOptions.scheduler`, `UniverseHost.scheduler`, the
+`scheduler` argument of `Universe.plan`, `planIsland`, `planIslands` and `commitLagTicks`. `AccountRec` gained
+`pressureAtWallMs`. `wireControlsOf` states the seat's hold direction. `EventMessage.tick` of `stageFired` and
+`legsToggled` is the tick the command was applied at.
+
 ## 3. Decisions on the architecture's ambiguities
 
 | # | Section | Decision | Why |
@@ -231,7 +451,7 @@ src/sim/island, stamped and journaled: reservation, timer, remove, mergeAt, rate
 | D21 | 7.2, 15.3 (the journal) | The journal of an island is the sequence of calls its HOST makes on it, written by the host alone in that order (`UniverseCore.hostJournals`); a directory without a host (a model run) writes its own decisions | The directory decides before the host's pending run of steps is written: two writers put the rows out of order |
 | D22 | U4 (the copy) | An Armed copy is the vessel BY VALUE: the vessel itself for an island of the clock that paces it, a clone at the island's tick on the committed coast for an island of another clock. A denied or released copy goes back as it came (the vessel to the far set of its pacing clock; a clone is dropped) | "Islands on other clocks may hold copies of the same vessel at the same wall time" |
 | D23 | 7.3 (formation) | Parting: a member that no longer hangs together with an attended member and has nothing pending or burning leaves (passive; Reduced when debris in the air; a ship in the air stays). Joining: objects of the island's clock by the island's own reach at every control tick; passive vessels of other clocks through a neighbour list made again every `SchedulerRules.neighbourRefresh`. A rails advance goes no further than the smallest reach time of what is not in the island | World's rule about its one pilot, for every island |
-| D24 | 6.2, 7.3 (numbers without a rules field) | `SchedulerRules` of src/core/contracts/universe.ts: `lagTauDivisor` 20, `lagZeroTau` 4 s, `jitterControlTicks` 2, `neighbourRefresh` 10 s, `deferredSlice` 60 s. Request universe-directory-2 (GRANTED by the lead) is NOT APPLIED: `UniverseRules.time` and `.claim` are enumerated field by field by the wire's rules codec (`src/net/codec/common.ts`, `struct<R['time']>`), so a field added in net.ts alone breaks src/net's typecheck and changes the layout of the `rules` message that its transcripts fix; it needs the wire's builder (request universe-directory-4) | The architecture states them; the rules document does not hold them; no literal of them is in src/universe |
+| D24 | 6.2, 7.3 (numbers without a rules field) | RESOLVED (3C): the five are rules fields since wire-protocol's 3b30c55a (`time.lagTauDivisor`, `.lagZeroTau`, `.jitterControlTicks`, `.deferredSlice`, `claim.neighbourRefresh`) and are read from the rules; `SchedulerRules` is deleted. What stood here: `SchedulerRules` of src/core/contracts/universe.ts: `lagTauDivisor` 20, `lagZeroTau` 4 s, `jitterControlTicks` 2, `neighbourRefresh` 10 s, `deferredSlice` 60 s. Request universe-directory-2 (GRANTED by the lead) was not applied at first: `UniverseRules.time` and `.claim` are enumerated field by field by the wire's rules codec (`src/net/codec/common.ts`, `struct<R['time']>`), so a field added in net.ts alone breaks src/net's typecheck and changes the layout of the `rules` message that its transcripts fix; it needs the wire's builder (request universe-directory-4) | The architecture states them; the rules document does not hold them; no literal of them is in src/universe |
 | D25 | U2, U4 (reserved before admission) | A vessel that is reserved by another clock when an island reaches the join distance is not admitted at all: no copy, no request, no denial. The pilot's offer by relation is then `viewOf`'s (label `inUse`) | U2: "passive, not reserved by another clock" |
 | D26 | 6.1 (the merge tick) | SUPERSEDED by D31. (Was: two islands of one clock about one body merge at the later of their two ticks, decided when a member of one is inside the join distance of the other) | Islands of one clock stand within a control tick of each other under the executor; a predicted merge tick is section 1.L |
 | D27 | 17.1 (LocalSession and time) | A `LocalSession` has ONE pilot ON THE LIVE CLOCK and owns up-time: whenever an island of the live clock has reached a tick, the session moves its `ManualTime` to where the live clock reads that tick (`UniverseHost.clockDriver`). The pilot is `relation: 'live'` at any warp, the directory's own rate rules (the launch range, cruising above the physics warp) never engage, and warp is bounded by v1's ladder (`WarpLadder`) | "The local rules make a solo flight behave as v1 did"; the guard's rails advances are the ladder's landings; `TimeView` of a solo session is trivial by the contract |
@@ -244,14 +464,21 @@ src/sim/island, stamped and journaled: reservation, timer, remove, mergeAt, rate
 | D34 | 7.3 (migration) | `emigrate` hands out the island's bytes with what the host kept beside it; `immigrate` restores it in another host over the same directory. Refused during contact or soft capture. No epoch change (a move between workers of one build); whoever moves it to another SHARD fences | `migration.test.ts` |
 | D35 | 15.5 (which tick a lifetime counts from) | The crafts of a vessel born in an island join it at that tick (a fragment's 60 s count from its separation); debris and a wreck are kept from the moment the row LEFT every island (the wall time of going passive); a row with a command part counts from its owner's session or lapse | 3A's fault 1; `lifetimes.test.ts`, `expiry.leftIsland` |
 | D37 | 15.5 (the date shown under pressure) | A single craft of an account the pressure rule has reached shows the EARLIEST it can go: its owner's last session plus the floor (rule `pressureFloor`). It goes in the first sweep after that date in which the count is above the threshold and its owner's turn comes; it is never removed before the date it showed. An assembly keeps the old date (its craft lapse and stay attached) | Before, the date was one unowned retention later than the removal by pressure (D16): the countdown shown did not match the removal |
-| D36 | 13.3 (the replica) | `islandEnter` is sent again whenever the island re-formed (a call no operation carries); another pilot's control input is such a call | The wire has no message for it; exact, and several kB (1.F) |
+| D36 | 13.3 (the replica; CHANGED by 3C on lead decision D-A) | `islandEnter` is sent once when a session enters an island, and again only when the session is in another island (merge, split, fork), the island's epoch changed, the session asks (`resync`), or a call was made that protocol 4 cannot carry (`UNCARRIED`: a directory input, a vessel entering, another pilot's abort or lights). Another pilot's controls, velocity reference, SAS, SAS mode, RCS and fine control are a CONTROL FRAME (an `islandDelta` at the tick the input was applied at, naming that member with its `controls`); its stage and legs are the island's `stageFired` / `legsToggled` events at the applied tick; a member the host takes out is an `islandOp` `remove`. The stream's order is the rule: an `islandEnter` holds everything before it | Before: every journal row no operation carries, every control input of another pilot among them, was answered with the whole island (several kB each). The host never rebuilt an island for it: it was `HostMessages`' rule. Request universe-directory-6 asks the wire for the carrier that empties `UNCARRIED` |
+| D38 | 15.5 (the pressure rule is visible before it acts; lead decision D-B) | A retention the rule shortens is SET AHEAD: the date is the floor after the owner's last session and at least `pressureNotice` (3,600 s of wall time) after the sweep that decides it. The deciding sweep removes nothing, tells the census, and counts the owner's single craft as gone, so the rule reaches no more owners than the count needs. The craft go in the first sweep at or after the date; a session inside the notice renews | Before, the rule decided and removed in one sweep: the census showed the long date until the ship was gone (9,538 of 9,538 removals in the churn) |
+| D39 | 15.5 (the cap binds; lead decision D-B) | At the cap, what no owner's retention keeps goes before a launch is refused, IN THIS ORDER: debris (anybody's: a spent stage is on its own clock, not its launcher's), then wrecks, then unowned craft; within each the oldest first by its own retention clock; reason `pressure`, no notice. At admission until there is room for the launch; at the end of every sweep down to the cap. A launch is refused only when nothing removable is left. A craft with an owner is never taken by a launch: it goes by its owner's date (the retention, or the date D38 set and showed), so at the cap a launch IS refused while the only objects left are owned craft whose date is ahead | "Never above the per-lobby cap" was the floors' bound, not the cap's: one object that was nobody's let every launch through. With the default rules the notice cannot make the cap refuse: it would take more than `cap - threshold` (15,000) arrivals inside one notice, and the pads seat 600 an hour |
+| D40 | 7.3 (the spatial hash of attended vessels) | The merge pass and the approach horizon read a grid of the members of the islands of one clock about one body, made again once a control tick; an island looks at the islands in the 27 cells about its members. The horizon is the same number as before (the far islands are asked exactly when the caller wants to coast further than the grid vouches for) | 499,500 pair looks a pass and a thousand passes a control tick at 1,000 islands before; 4.8 % of a core after |
+| D41 | 14 (the near tier's reference orbit) | A session holds, per island of its near tier, a reference orbit sent as `nearOrigin`: the island's own where it has one (the star's sphere), else the Kepler orbit through the first vessel seen of it, replaced when a vessel is further than the session's reach from it. The objects of a clock outside every island have one origin of their own (`farSetNumber`) | An island about a planet has no reference orbit (BCI); the wire's near vessel is a pose against one |
+| D42 | 26, 15.5 (rule values without a rules field) | `PendingRules` of `src/core/contracts/universe.ts` (`UniverseCore.pendingRules`): `pressureNotice`, `limitNoticeLead`, `screenWindowMin`, `screenWindowPerRate`. Request universe-directory-5 asks for them as rules fields in one layout change of the `rules` message | The wire's rules codec names every field |
 
 ## 4. Open requests
 
 - `docs/requests/universe-directory-1.md`: U5's inhibits and separation acceleration have no island input. THE HAND-OVER, exactly: the directory's effect is `{ kind: 'clearing', islandId, a, b, later, on, accel, tick }` (`a < b` by id; `later`: the one of the two that became solid for the island's clock later in up-time, which is the one that is pushed and inhibited; `accel`: m/s^2 along the line of centres away from the other, `min(claim.clearingAccelMax, 2 x (Ra + Rb + claim.materialiseClearance - distance) / claim.clearingTime^2)`; `tick`: the island's tick the pair began or ended at; `on` false: clear again, or the later arrival was recovered after `claim.clearingTimeout`). Its producer is `claims.beginClearing` / `tickClearing` (tests: rules-u1-u5 "U5: materialise", twins U5.pair, U5.recover, U5.clear, U5.approach: pair, later arrival, acceleration 0.107 m/s^2 for 12 m in 15 s, the cap, the end at clearance, the recovery at 30 s; and ON REAL ISLANDS `tests/universe/clearing.test.ts`: the effect, the island's pair from the tick the copy is in it with no contact step between the two, the journal row and its replay, `rangeClearing` to the pilot, the end by clearance and by recovery, and what the island is NOT handed: the row is exactly `{ a, b, on, sinceTick }`). The host carries it out today as `island.setClearing({ a, b, sinceTick }, on)` in `UniverseHost.exec`, case `clearing` (a journal row of kind `clearing`), and tells the listener (the wire's `rangeClearing` event to both pilots). contact-docking replaces the `setClearing` call by ONE stamped island input that also carries `later` and `accel` (`stamp(island)` of islands.ts gives the directory's stamp).
 - `docs/requests/universe-directory-2.md`: GRANTED by the lead, NOT APPLIED (decision D24): it needs the wire's builder.
 - `docs/requests/universe-directory-3.md` (3A): items 1 and 2 are open (the lead's, session-switch's); item 3 (the two host faults) is FIXED (2cf5e38).
-- `docs/requests/universe-directory-4.md` (3B): the rules fields and the wire's "for ever" tick.
+- `docs/requests/universe-directory-4.md` (3B): the rules fields and the wire's "for ever" tick. RESOLVED (wire-protocol 3b30c55a; 3C applied this package's part and answered its section 2 with request -5). Request -2 is resolved with it.
+- `docs/requests/universe-directory-5.md` (3C, OPEN, to the lead and wire-protocol): ONE further layout change of the `rules` message for the rule values still held in `PendingRules`: `expiry.pressureNotice` (3,600 s, wall), `time.limitNoticeLead` (60 s, the clock's ticks), `time.screenWindowMin` (86,400 s, the clock's ticks), `time.screenWindowPerRate` (20 s of clock per unit of rate). Then four small edits here (the request lists them).
+- `docs/requests/universe-directory-6.md` (3C, OPEN, to wire-protocol and island-core): an `islandOp` body that carries a journaled island input (`{ op: 'input'; input: Uint8Array }`, the island codec's own form) and an `add` with its member blob; island-core exports its input codec and `encodeMember`. It empties `UNCARRIED` (section 0.A): a merge then costs the session whose island changed one `islandEnter` and nobody else any.
 
 ## 5. Measured numbers against the acceptance
 
@@ -264,7 +491,7 @@ src/sim/island, stamped and journaled: reservation, timer, remove, mergeAt, rate
 | The mission on `createLocalSession` | MET (second builder, 3A): the guard's flight to the bit, golden `d534fd6218d2189d`; journal replay from a checkpoint with reservation and timer-derived inputs (`host.test.ts`, `adversarial-islands`, `merge-approach`) |
 | Screening one orbit change against 10,000 passive objects in one shell | 127 ms for one day, 119 ms for a year, every chain made in that time (first builder; green across the chain search's fixes) |
 | Chain extension cost | a clear orbit 1.0 us; a decaying ellipse 6 us; an ellipse through the Moon's sphere 0.5 ms for its first hour, 0.6 ms more to +12 days |
-| Directory memory per passive vessel | 706 B in memory, 681 B stored as JSON; NOT "about 0.5 kB" (1.R (e) has the breakdown) |
+| Directory memory per passive vessel | ABOUT 0.7 kB (lead decision D-C: restated, not chased): 706 B in memory, 681 B stored as JSON (1.R (e) and section 7 have the breakdown). The brief's "about 0.5 kB" is not met and is not the target any more |
 | A reservation decision under 5 ms | mean 21 us, 99th percentile 40 us over 280 decisions with 10,300 passive rows and 300 copies |
 | Churn (50,000 single-launch accounts on staging rules) | MET (first builder): a plateau of 162 passive objects, cap 50,000, no launch refused. With the cap where the pressure rule must engage (3B): cap 100, the count holds 71 over 10,000 launches, 9,538 removals by pressure, none of an owner inside its floor, 0 refusals; cap 8: 720 of 3,000 refused, each legitimately (1.R (c), with its two findings) |
 | The neighbour list (hand-off 1.L) | 10,000 passive rows in one shell: 0.14 to 0.36 ms a scan; 0.1 % of one core with 100 islands in that shell, 1.7 % with 1,000 (16 % and 103 % before the grid); 0.2 % with 1,000 islands 400 km below it |
@@ -313,20 +540,68 @@ Found on real islands by this builder, each a fault of the code: a pilot lost th
 - **contact-docking**: first-touch detection calls `Universe.commit(islandId, epoch, vesselId)`. The clearing effect and its hand-over: section 4. Islands merge BEFORE the armed margin at any closing speed (D31): both craft are members of one island when your contact evaluation begins; the merge tick is in the journal (`mergeAt`). Fragments beyond the vessel budget: nothing merges them (1.L). `dock` / `undock` keep the ids of ARCHITECTURE 3; a vessel born in an island gets `joinedTick` = that tick in its row (seniority counts from there).
 - **session-switch**: 1.G (3A). The two host faults it lists are fixed (2cf5e38); `LocalUniverseSession.lost` may read `fate.vessel` and `fate.bodyId` for every removal now.
 
+**Added by builder 3C (what each next package must know; it overrides the lines above where they differ):**
+
+- **session-switch**: nothing in the session's flight changed (golden `d534fd6218d2189d`; the gate's first
+  pass of 1.G stands). `LocalUniverseSession` implements the contract's `held` and `terrainRefusal()` by those
+  names; `terrainPending()` is null while a refusal stands (ask `terrainRefusal()` after every
+  `terrainPending()`: `tests/unit/session/lazyBody.test.ts`). `stores.assembly` is `assemblyOf(host, pilot).view`
+  (null aboard a single craft) and the feed's lines are made by `feedEventOf`: the same functions a socket's
+  messages are made with. `HostOptions.scheduler` is gone (the rules hold the five numbers).
+- **server-persistence**: (1) SIZES: a passive row is ABOUT 0.7 kB, in memory and stored. In memory 706 B: the
+  record 424 B (30 fields; every number that is no small integer is a heap number of its own: the six state
+  components, the head, the mass, two wall times), its craft list 224 B (the array, the craft's ten fields,
+  its id string), the rows' map entry about 40 B, the index set entry about 30 B. Stored as JSON 681 B. Plus
+  about 1.2 kB while a forecast chain of one patch is resident. Measure a later change against these
+  (`measure.test.ts`, 50,000 rows). (2) THE GATEWAY'S LOOP per session and control tick: `take(accountId,
+  { key, quantise })` with the key you last pushed and the wire's `quantizePose`, BEFORE you make the next
+  key; push what it returns in its order (the order is the rule of a replica). Then at their rates `key`
+  (call `session.setOwnSlot(key.ownSlot)` first) / `delta`, `slow(accountId, limit)` at 2 Hz, `near(accountId,
+  { reach, nearBand, warmTau, attitude: nearAttitude })` (send `origins` first, reliable), `relevant`,
+  `durable`, `feedOf`; answer a command with `commandResultOf(cmdId, host.input(...))` and a time request with
+  `timeResultOf`; `worldlineOf(u, rows, ...)` needs the worldline rows of your store. On a client's hash
+  mismatch or a resume call `resync(accountId)`. CONVERT AN INPUT SAMPLE WITH `controlsOfWire` (and hand
+  `sasHold` as the wire's float32 values): the seat then holds exactly what a control frame states.
+  `entersOf(accountId)` is the count of islands sent by reason, for your metrics. (3) THE PRESSURE DATE of an
+  account (`AccountRec.pressureAtWallMs`) is not written ahead: after a restart the next sweep decides again
+  and the notice starts again. (4) COST: the merge pass is 0.4 % of a core at 100 islands of one clock about
+  one body and 4.8 % at 1,000; the host's whole pass over 0.1 s with every island coasting is 6 ms and 37 ms.
+  (5) At the cap `admitLaunch` removes what is nobody's before it refuses (reason `pressure`): a `removed`
+  effect can come out of a spawn.
+- **netcode-client**: section 0.A is yours: one `islandEnter` per island entered (and per `UNCARRIED` call
+  until request -6 lands); control frames and the two command events for the other helms, applied at their
+  tick through `inputsOfControlState` / `inputOfCommandEvent`; the order of the stream; `resync` when a pose is
+  out of tolerance. `near` vessels are poses against the `nearOrigin` of their island number (evaluate the
+  Kepler orbit through `r`, `v` at `tick`, add the offset on the band's grid); an origin is sent before the
+  first `near` that uses it and again when it changes. `islandSlow` values overwrite the replica's.
+  `CENSUS_FOR_EVER_TICKS` of net.ts is "for ever" in a census entry. The shortened removal date of a ship
+  under pressure is in its census entry and in My Ships at least the notice before it goes
+  (`ExpiryView.rule` `pressureFloor`).
+- **contact-docking**: (1) fragment merging under the vessel budget is yours with the operation that joins two
+  free bodies (0.F item 1); the host admits every vessel and tells KEEP OUT. (2) `assemblyViewOf` gives the
+  rules' default lend policy and no helm request: when your commands exist, the craft's own policy and the
+  open request go into it. (3) `UNCARRIED` lists `clearing`: when the clearing pair is an island input
+  (request universe-directory-1) and the wire carries inputs (request -6), a replica is told of it. (4) A dock
+  and an undock are `merge` / `split`-like changes of the member set: report them as island operations
+  (`merge`, `capture`, `release` exist in net.ts and `opOfWire` returns null for them today), or they will be
+  `UNCARRIED` and cost an island each.
+
 ## 8. Known limits
 
 **Numbers that are no rules field (lead remark (f)).** Each is derived from a rules field, a protocol constant, or listed here as a literal that a player can meet:
 
 | Number | Where | What it is | A player sees |
 |---|---|---|---|
-| 60 s | `clockPlan.planClock` (`ticksOf(60)`) | a clock at 1x within a minute of its lead cap or carry limit says so in `limitedBy` (D5) | the sentence in the time strip a minute early |
-| 1 day | `clockPlan.screenWindowTicks` (also `conjunctionsOf`), `fates.ts` (three places) | the shortest window a warp is screened over; how far a fate's chain is computed when its pacing clock ended or its horizon search needs more | how far ahead an encounter is announced at low warp |
-| 20 s x rate | `screenWindowTicks` | the screening window grows with the rate | the same |
-| 5 numbers of `SchedulerRules` | contracts/universe.ts (D24) | 6.2, 7.3: `lagTauDivisor` 20, `lagZeroTau` 4 s, `jitterControlTicks` 2, `neighbourRefresh` 10 s, `deferredSlice` 60 s | nothing directly (the neighbour refresh bounds how late a parked ship that just appeared is admitted) |
+| 3,600 s | `PendingRules.pressureNotice` (no literal in src/universe; request -5: `expiry.pressureNotice`, wall) | the notice of a retention shortened by pressure (D38) | the shortened removal date in the census and My Ships at least an hour before the ship goes |
+| 60 s | `PendingRules.limitNoticeLead` (request -5: `time.limitNoticeLead`, the clock's ticks) | a clock at 1x within a minute of its lead cap or carry limit says so in `limitedBy` (D5) | the sentence in the time strip a minute early |
+| 1 day | `PendingRules.screenWindowMin` (request -5: `time.screenWindowMin`, the clock's ticks); read by `clockPlan.screenWindowTicks` (also `conjunctionsOf`) and `fates.ts` (three places) | the shortest window a warp is screened over; how far a fate's chain is computed when its pacing clock ended or its horizon search needs more | how far ahead an encounter is announced at low warp |
+| 20 s x rate | `PendingRules.screenWindowPerRate` (request -5: `time.screenWindowPerRate`) | the screening window grows with the rate | the same |
+| the scheduler's 5 numbers | RULES FIELDS since 2026-12-01 (D24): `time.lagTauDivisor`, `.lagZeroTau`, `.jitterControlTicks`, `.deferredSlice`, `claim.neighbourRefresh` | 6.2, 7.3 | nothing directly (the neighbour refresh bounds how late a parked ship that just appeared is admitted) |
+| 1 / 65535, 0.1 K; 1 mm, 1 m | `messages.SLOW_GRID`, `KELVIN_GRID`, `NEAR_FINE_GRID`, `NEAR_COARSE_GRID` | the wire's grids of `islandSlow` and of the near tier (protocol constants of src/net, which src/universe may not import; the codec refuses a value off them) | none |
 | 2048 | conjunction `MAX_REVOLUTIONS` | most revolutions of a closed patch one chain searches; past it "not computed this far ahead" | an echo label after decades of one orbit |
 | 16,000 m/s | `clockPlan.targetApproach` | the widest closing speed the target's approach search allows for | none (a bound of a search) |
 | 1 s, 20 x 6 ticks | `clockPlan.mayLeave`, `claims.reachesBallistically` | sampling steps of the 30 s ballistic looks (the 30 s are rules fields) | none |
-| 2^52 - 1 ticks | `messages.CENSUS_FOR_EVER_TICKS` | "for ever" in a census entry (the wire's largest offset) | none |
+| 2^52 - 1 ticks | `CENSUS_FOR_EVER_TICKS` of net.ts (the contract's since 3b30c55a; messages.ts reads it) | "for ever" in a census entry (the wire's largest offset) | none |
 | 16 | `host.SHELL_GRIDS_KEPT` | grids of the neighbour scan kept at once (a cache) | none |
 | 64, 1024 | `host.farSaid`, `host.settle` | guards against effects that do not settle (a throw, never a silent stop) | none |
 | 45 s | `fuzz.test.ts` | slack of the fuzzer's U5 bound for the report interval | none (a test) |
@@ -337,8 +612,11 @@ Nothing a player can see was removed by this builder; D15's lifetime and D35's b
 
 (Second builder: `UniverseHost` now calls `sweepIfDue` and `recoverResting` at its control-tick cadence and proposes admissions (formation, the neighbour list); the pressure rule under load, the sweep at 50,000 rows and every other line below stand as written.)
 
-- THE PRESSURE RULE UNDER LOAD: 1.R (c). Its two findings stand: the shortened date is not shown before the
-  removal under steady pressure, and the cap does not bind while an object that is nobody's exists.
+- THE PRESSURE RULE UNDER LOAD: 1.R (c). Its two findings are CLOSED by 3C (decisions D38, D39; section 0.C).
+  What is left of them: an owner's pressure date is not stored (`AccountRec.pressureAtWallMs` is in memory:
+  after a restart the next sweep decides again and the notice starts again, never shorter than it was shown);
+  the cap counts PASSIVE objects, so launches admitted under it that are in flight together can land the count
+  above it by their number until the next sweep takes what is nobody's (their spent stages).
 - `sweep` visits every row and, under pressure, sorts every owner: not measured at 50,000 rows.
 - `screenObjects` looks at every wanderer for every mover (no index over them); two patches about different
   bodies are sampled at a uniform step (decision D3).
@@ -354,7 +632,7 @@ Nothing a player can see was removed by this builder; D15's lifetime and D35's b
 
 ## 9. The mutation table (lead remark (a); 1.R)
 
-Rule (its switch in `src/universe/ruleSwitch.ts`, whose table says what is off) / the test in `tests/universe` that carries the twin / the twin's result with that one rule off. 151 switches, 167 twins (a switch may be tagged in several tests), every one RED; the 124 tests of the files that carry twins pass with nothing off. Made again with `npx vitest run tests/universe --reporter=json --outputFile=<file>` and `node out/scratch/.../mutsum.mjs <file> --table`, or read off the names `MUTATION <id> off: RED <- <title>` of any run.
+Rule (its switch in `src/universe/ruleSwitch.ts`, whose table says what is off) / the test in `tests/universe` that carries the twin / the twin's result with that one rule off. 153 switches and 170 twins since builder 3C (the three rows marked 3C below; 151 and 167 before), every one RED in the suite of section 0.0; the 124 tests of the files that carry twins pass with nothing off. Made again with `npx vitest run tests/universe --reporter=json --outputFile=<file>` and `node out/scratch/.../mutsum.mjs <file> --table`, or read off the names `MUTATION <id> off: RED <- <title>` of any run.
 
 | Switch | File | Test | Rule off |
 |---|---|---|---|
@@ -512,8 +790,11 @@ Rule (its switch in `src/universe/ruleSwitch.ts`, whose table says what is off) 
 | `pad.rest` | pads | anything at rest inside a keep-out radius is recovered after 60 s of ticks | red |
 | `pad.safing` | pads | the pad is free again after clearance and 20 s of safing, and wreckage inside the keep-out radius is removed then | red |
 | `pad.stayCap` | pads | maxStay starts when the session flies to the craft: 300 s of the pad's clock, one extension while engines run, an up-time cap that only rolls back | red |
-| `pressure.capOnlyFloors` | expiry | a launch is refused for the cap only when every remaining object belongs to an account seen inside its floor | red |
+| `pressure.capBinds` (3C) | expiry | at the cap unowned objects go before a launch is refused, in this order: debris, then wrecks, then unowned craft, each oldest first; a sweep never leaves the count above the cap; a launch is refused only when nothing removable is left | red |
+| `pressure.capOnlyFloors` (3C: now the relief at admission) | expiry | a launch is refused for the cap only when every remaining object belongs to an account seen inside its floor | red |
+| `pressure.capOnlyFloors` | expiry | at the cap unowned objects go before a launch is refused, in this order: debris, then wrecks, then unowned craft, each oldest first; a sweep never leaves the count above the cap; a launch is refused only when nothing removable is left | red |
 | `pressure.capRefusal` | expiry | a launch is refused for the cap only when every remaining object belongs to an account seen inside its floor | red |
+| `pressure.notice` (3C) | expiry | THE PRESSURE RULE IS VISIBLE BEFORE IT ACTS: a retention it shortens is set ahead by the notice, every census entry shows the date from the sweep that decided it, nothing goes before it, and a session of the owner inside the notice renews as always | red |
 | `pressure.engage` | expiry | above 70 % of the cap, abandoned ships go before any launch is refused: single-session accounts first, then by oldest last session, down to the floors | red |
 | `pressure.floor` | expiry | above 70 % of the cap, abandoned ships go before any launch is refused: single-session accounts first, then by oldest last session, down to the floors | red |
 | `pressure.order` | expiry | above 70 % of the cap, abandoned ships go before any launch is refused: single-session accounts first, then by oldest last session, down to the floors | red |
