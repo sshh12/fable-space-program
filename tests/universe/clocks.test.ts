@@ -178,7 +178,7 @@ describe('membership', () => {
     expect(hostClock.rate).toBe(3);
   });
 
-  rule('clock.shedGuests', 'when the host changes its rate, a guest who follows comes along and one who does not forks at the old rate', async () => {
+  rule('clock.shedGuests', 'when the host of a private clock changes its rate a guest forks at the old rate; a pilot who is LINKED with the host and follows is bound, and comes along', async () => {
     const rg = await rig();
     ship(rg, 'h', 'host', circular(rg.mu, 8_000_000));
     ship(rg, 'f', 'fan', circular(rg.mu, 9_000_000, 1.2, 2));
@@ -189,16 +189,26 @@ describe('membership', () => {
     rg.u.timeRequest('host', rg.u.liveTick(), { kind: 'setRate', warpIndex: level(2) });
     const hostClock = rg.u.clocks.get(rg.u.pilots.get('host')!.clockId!)!;
     rg.wait(4);
-    expect(rg.u.timeRequest('fan', rg.u.liveTick(), { kind: 'jumpToClock', clockId: hostClock.id }).ok).toBe(true);
     expect(rg.u.timeRequest('stranger', rg.u.liveTick(), { kind: 'jumpToClock', clockId: hostClock.id }).ok).toBe(true);
-    rg.u.timeRequest('fan', rg.u.tickOf(hostClock), { kind: 'follow', accountId: 'host' });
+    // A stranger cannot follow (26; review 1, finding 7): a guest and nothing more.
+    expect(rg.u.timeRequest('stranger', rg.u.tickOf(hostClock), { kind: 'follow', accountId: 'host' })).toMatchObject({ ok: false });
     expect(rg.u.timeRequest('host', rg.u.tickOf(hostClock), { kind: 'setRate', warpIndex: level(3) }).ok).toBe(true);
     expect(hostClock.rate).toBe(3);
-    expect(hostClock.members.has('fan')).toBe(true);
     expect(hostClock.members.has('stranger')).toBe(false);
     const forked = rg.u.clocks.get(rg.u.pilots.get('stranger')!.clockId!)!;
     expect(forked.rate).toBe(2);
     expect(forked.tick0).toBe(hostClock.tick0);
+    // The fan links with the host on purpose, follows, and jumps onto the host's clock: bound, on a shared clock;
+    // the host's next request is a proposal the follower has accepted already.
+    const ask = rg.u.timeRequest('fan', rg.u.liveTick(), { kind: 'link', accountId: 'host' });
+    expect(rg.u.timeRequest('host', rg.u.tickOf(hostClock), { kind: 'reply', proposalId: ask.proposalId!, accept: true }).ok).toBe(true);
+    expect(rg.u.timeRequest('fan', rg.u.liveTick(), { kind: 'follow', accountId: 'host' })).toMatchObject({ ok: true });
+    expect(rg.u.timeRequest('fan', rg.u.liveTick(), { kind: 'jumpToClock', clockId: hostClock.id }).ok).toBe(true);
+    expect(hostClock.kind).toBe('shared');
+    expect(hostClock.members.get('fan')!.bound).toBe(true);
+    expect(rg.u.timeRequest('host', rg.u.tickOf(hostClock), { kind: 'setRate', warpIndex: level(4) }).ok).toBe(true);
+    expect(hostClock.rate).toBe(4);
+    expect(hostClock.members.has('fan')).toBe(true);
   });
 
   rule('clock.lowest', 'linked pilots on one clock are bound: the clock is shared and runs at the lowest request', async () => {

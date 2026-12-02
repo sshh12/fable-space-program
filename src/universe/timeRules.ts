@@ -18,7 +18,7 @@ import { repaceFrom } from './fates';
 import { joinDistance, toPassive } from './islands';
 import { TPS, msOf, ticksOf, type ClockRec, type PilotRec, type ProposalRec, type TimeAnswer, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
-import { screenVessel } from './screening';
+import { screenAgainstClock, screenVessel } from './screening';
 import { carryLimit, partyOf } from './solid';
 import { forkLostMembers, seatPilot } from './sessions';
 
@@ -70,6 +70,9 @@ export function timeRequest(u: UniverseCore, accountId: string, stampTick: numbe
     case 'unlink':
       return unlink(u, pilot, request.accountId);
     case 'follow':
+      // 26: "a client cannot ... follow a player it is not linked with" (review 1, finding 7: a stranger set
+      // follow, was kept through every rate change of the pilot it followed, and its situation capped that pilot).
+      if (request.accountId !== null && !linked(u, accountId, request.accountId) && !ruleOff('U6.followLinked')) return refuse('You can follow only a pilot you are linked with');
       u.account(accountId).follow = request.accountId;
       return { ok: true };
     case 'reply':
@@ -460,6 +463,18 @@ function jumpToClock(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: Ves
     const sep = u.separation(rec, other, Math.max(toTick, other.headTick));
     if (sep && sep.distance - rec.radius - other.radius <= joinDistance(u, sep.closingSpeed) && !ruleOff('U8.joinDistance')) return refuse(`The arrival is inside the join distance of ${id}, whose pilot is not linked with you`);
   }
+  // U8: "refused ... when a ballistic screening of the arrival predicts an approach inside Ra + Rb + 50 m in the
+  // next 30 s"; 5.6: "nothing ... arrives on a collision course". THE ARRIVAL ON ANOTHER CLOCK IS SCREENED AGAINST
+  // THE VESSELS OF THAT CLOCK, attended and unattended, coasting or not, also when the two clocks are level
+  // (review 1, finding 5: `jumpRefusal` screens passive vessels only, and the join distance is a distance, not a
+  // course: a jump arrived 1,504 m from an attended ship, closing at 150 m/s, ten seconds from it).
+  if (!rec.landed && !ruleOff('U8.clockArrival')) {
+    const t = u.rules.time;
+    const exempt = new Set<string>();
+    for (const p of u.pilotsAboard(rec.id)) for (const x of partyOf(u, p.accountId)) exempt.add(x);
+    const arrival = screenAgainstClock(u, rec, to, exempt, toTick, toTick + ticksOf(t.jumpArrivalLookahead), t.jumpArrivalClearance);
+    if (arrival.hits[0]) return refuse(`The arrival would pass ${arrival.hits[0].id} too closely`);
+  }
   const leave = mayLeave(u, rec, tick);
   if (!leave.ok) return refuse(leave.reason);
   if (clock.kind === 'private' && clock.hostAccountId === pilot.accountId) {
@@ -568,8 +583,13 @@ export function completeLink(u: UniverseCore, a: string, b: string): TimeAnswer 
 }
 
 function unlink(u: UniverseCore, pilot: PilotRec, other: string): TimeAnswer {
-  u.account(pilot.accountId).links.delete(other);
-  u.account(other).links.delete(pilot.accountId);
+  const mine = u.account(pilot.accountId);
+  const theirs = u.account(other);
+  mine.links.delete(other);
+  theirs.links.delete(pilot.accountId);
+  // Follow needs the link: it ends with it, both ways.
+  if (mine.follow === other) mine.follow = null;
+  if (theirs.follow === pilot.accountId) theirs.follow = null;
   const clock = pilot.clockId !== null ? u.clocks.get(pilot.clockId) : null;
   if (clock) {
     rebind(u, clock);

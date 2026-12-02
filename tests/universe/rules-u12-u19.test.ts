@@ -175,8 +175,10 @@ describe('U14: forecast chains', () => {
     rg.wait(1);
     rg.u.timeRequest('bob', rg.u.liveTick(), { kind: 'jumpToClock', clockId: clockOf(rg, 'ann').id });
     const clock = clockOf(rg, 'ann');
-    rg.u.timeRequest('bob', rg.u.tickOf(clock), { kind: 'follow', accountId: 'ann' });
-    rg.u.timeRequest('ann', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: level(50) });
+    // Both are bound and both hold the rate: bob answers ann's proposal himself. (A member who FOLLOWS does not
+    // hold the clock to his own events: he forks before one of them, review 1 finding 7.)
+    const proposal = rg.u.timeRequest('ann', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: level(50) });
+    expect(rg.u.timeRequest('bob', rg.u.tickOf(clock), { kind: 'reply', proposalId: proposal.proposalId!, accept: true })).toMatchObject({ ok: true });
     expect(clock.rate).toBe(50);
     const horizon = rg.u.chains.get('b')!.horizonTick!;
     expect(clock.untilTick!).toBeLessThanOrEqual(horizon);

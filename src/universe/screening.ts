@@ -11,7 +11,11 @@ import { TICK_FOR_EVER, patchBand, screenChain, type ForecastChain, type ScreenC
 import { committedTick, limit, scheduleTick } from './clock';
 import { rearmClock } from './clockPlan';
 import type { UniverseCore } from './core';
-import { msOf, ticksOf, type ClockRec, type VesselRec } from './records';
+import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
+import { TPS, msOf, ticksOf, type ClockRec, type VesselRec } from './records';
+
+/** One control tick, s: how far apart the rows of two vessels of one clock may stand. */
+const CONTROL_SECONDS = CONTROL_TICK_STEPS / TPS;
 import { ruleOff } from './ruleSwitch';
 import { solidWindow, type Viewer } from './solid';
 
@@ -90,6 +94,52 @@ export function screenVessel(u: UniverseCore, mover: VesselRec, clock: ClockRec 
   if (!chain) return { hits: [], computedTo: toTick };
   const objects = screenObjects(u, mover, chain, clock, viewer, fromTick, toTick, margin);
   return screenChain(u.system, { chain, radius: mover.radius }, objects, fromTick, toTick, margin, counters);
+}
+
+/**
+ * A BALLISTIC SCREENING OF ONE VESSEL AGAINST EVERYTHING THAT IS SOLID ON A CLOCK over [fromTick, toTick]
+ * (review 1, findings 5 and 6): the passive vessels inside their solid windows (as `screenVessel`), the coasting
+ * vessels of the clock, AND ITS VESSELS THAT ARE NOT COASTING, each on the conic of its last reported state
+ * (U8 and U11 say "a ballistic screening"). `clock` is the clock the mover ARRIVES ON (the arrival of a jump
+ * onto a clock, U8) or the clock it is ON (a departure, U11); the mover need not be one of its vessels.
+ *
+ * The vessels of a clock are first sorted out by where their rows stand (no chain is made for one that cannot
+ * be reached): a vessel further away than the pair's present relative speed and the tidal difference of their
+ * accelerations can close in the interval, with the margin and a control tick of slack, is not looked at.
+ */
+export function screenAgainstClock(u: UniverseCore, mover: VesselRec, clock: ClockRec, viewer: Viewer, fromTick: number, toTick: number, margin: number): Screening {
+  const chain = u.chainOf(mover, toTick);
+  if (!chain) return { hits: [], computedTo: toTick };
+  const objects = screenObjects(u, mover, chain, null, viewer, fromTick, toTick, margin);
+  const at = u.stateAt(mover, Math.max(fromTick, mover.headTick));
+  const seconds = (toTick - fromTick) / TPS;
+  for (const id of [...clock.vessels].sort()) {
+    const rec = u.vessels.get(id);
+    if (!rec || rec === mover || rec.landed || rec.status === 'tombstone' || rec.status === 'passive') continue;
+    // (A row that stands within a control tick of the interval's beginning is read as it stands; one that is
+    // further back, a vessel that cruises, is brought there on its coast.)
+    const stale = fromTick - rec.headTick > CONTROL_TICK_STEPS;
+    const there = u.stateAt(rec, stale ? fromTick : rec.headTick);
+    if (at && there) {
+      const dx = there.r.x - at.r.x;
+      const dy = there.r.y - at.r.y;
+      const dz = there.r.z - at.r.z;
+      const distance = Math.hypot(dx, dy, dz);
+      const speed = Math.hypot(there.v.x - at.v.x, there.v.y - at.v.y, there.v.z - at.v.z);
+      // The rows of one clock stand within a control tick of each other; the two fall about the same body, so
+      // their accelerations differ by the tide over their distance (three times mu / r^3 at most).
+      const body = u.system.body(rec.bodyId);
+      const radius = Math.hypot(rec.x, rec.y, rec.z);
+      const tide = radius > 0 ? (3 * body.mu * distance) / (radius * radius * radius) : 0;
+      // (Read as it stands, the row is up to a control tick behind the interval's beginning: it has moved that far on.)
+      const behind = stale ? 0 : Math.max(0, fromTick - rec.headTick) / TPS;
+      const slack = Math.hypot(there.v.x, there.v.y, there.v.z) * behind + speed * CONTROL_SECONDS;
+      if (distance - speed * seconds - 0.5 * tide * seconds * seconds - slack > mover.radius + rec.radius + margin) continue;
+    }
+    const c = u.chainOf(rec, toTick);
+    if (c) objects.push({ id: rec.id, radius: rec.radius, chain: c, fromTick: Math.max(fromTick, rec.headTick), toTick: TICK_FOR_EVER });
+  }
+  return screenChain(u.system, { chain, radius: mover.radius }, objects, fromTick, toTick, margin);
 }
 
 /**

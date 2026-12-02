@@ -26,8 +26,8 @@ import { armFateTimer, repaceFrom } from './fates';
 import { dissolveIsland, handOver, islandInput, joinDistance, openIsland, stamp } from './islands';
 import { TPS, ticksOf, type ClockRec, type MemberRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
-import { screenClock } from './screening';
-import { carryLimit } from './solid';
+import { screenAgainstClock, screenClock, screenVessel } from './screening';
+import { carryLimit, partyOf } from './solid';
 import { checkMeet } from './timeRules';
 
 const DEG = Math.PI / 180;
@@ -105,6 +105,18 @@ export function mayLeave(u: UniverseCore, rec: VesselRec, tick: number): { ok: t
       }
     }
   }
+  // EVERY SOLID VESSEL OF THE CLOCK WITHIN REACH (review 1, finding 6), not only the members of its island: the
+  // vessels of the clock's other islands (two islands merge two seconds of closing time before the join
+  // distance: at 100 m/s that is 12 s before contact, and the departure was open for the 18 s before that), what
+  // the clock paces outside its islands, and the passive vessels that are solid for it and not admitted yet.
+  const clock = rec.clockId !== null ? u.clocks.get(rec.clockId) : null;
+  if (clock && !rec.landed && !ruleOff('U11.clock')) {
+    const exempt = new Set<string>();
+    for (const p of u.pilotsAboard(rec.id)) for (const x of partyOf(u, p.accountId)) exempt.add(x);
+    const from = Math.max(tick, rec.headTick);
+    const hit = screenAgainstClock(u, rec, clock, exempt, from, from + ticksOf(seconds), u.rules.time.encounterMargin).hits[0];
+    if (hit) return { ok: false, reason: `Cannot leave: contact with ${hit.id} predicted within ${seconds} s`, vesselIds: [hit.id] };
+  }
   return { ok: true };
 }
 
@@ -132,6 +144,81 @@ interface Situation {
   limitedBy: TimeLimit | null;
 }
 
+/**
+ * WHO HOLDS A CLOCK TO A RATE (5.2, 26; review 1, finding 7; lead decision F7). On a private clock: its HOST's
+ * vessel and nobody else's (a guest is there by jump, attach or proximity, "never able to hold anyone at a
+ * rate"). On a shared clock: the vessels of its bound members who do not FOLLOW another member of it (a
+ * follower accepts what the pilot it follows asks for: it does not hold that pilot down). On the live and the
+ * cohort clocks the rate is fixed and everybody is bound. A vessel with no pilot aboard is judged by the rules
+ * for unattended craft in `situation`.
+ */
+export function holdsRate(u: UniverseCore, clock: ClockRec, vesselId: string): boolean {
+  if (ruleOff('clock.guestSituation')) return true;
+  const aboard = u.pilotsAboard(vesselId);
+  if (aboard.length === 0 || clock.kind === 'live' || clock.kind === 'cohort') return true;
+  if (clock.kind === 'private') return aboard.some((p) => p.accountId === clock.hostAccountId);
+  return aboard.some((p) => {
+    const follow = u.accounts.get(p.accountId)?.follow ?? null;
+    return clock.members.get(p.accountId)?.bound === true && (follow === null || follow === p.accountId || !clock.members.has(follow));
+  });
+}
+
+/** What the situation of ONE vessel allows by itself (the cap a pilot's own craft sets, whoever's clock it is on). */
+function ownCap(u: UniverseCore, clock: ClockRec, rec: VesselRec, tick: number): number {
+  const aboard = u.pilotsAboard(rec.id);
+  return situation(u, { ...clock, kind: 'private', hostAccountId: aboard[0]?.accountId ?? null, behindRate: null, vessels: new Set([rec.id]) }, tick).cap;
+}
+
+/**
+ * True when a vessel that does not hold its clock's rate cannot simply be taken along at `rate` from `now`: its
+ * own situation does not allow the rate, or, on rails, an event of its own coast lies inside the window the
+ * clock is cleared over (a horizon, a sphere change, the end of what is computed, the altitude under which this
+ * warp is not allowed, an encounter of its own). The clock's plan stops for the events of those who hold it;
+ * anybody else leaves it before an event of theirs.
+ */
+function cannotFollow(u: UniverseCore, clock: ClockRec, rec: VesselRec, now: number, rate: number): boolean {
+  if (ownCap(u, clock, rec, now) < rate) return true;
+  if (rate <= u.rules.time.physicsWarpMax || rec.landed) return false;
+  const until = now + screenWindowTicks(u, rate);
+  const chain = u.chainOf(rec, until);
+  const patch = chain ? chainPatchAt(chain, now) : null;
+  if (!chain || !patch || chain.endTick < until || patch.toTick < until) return true;
+  if (chain.horizonTick !== null && chain.horizonTick <= until) return true;
+  const body = u.system.body(patch.bodyId);
+  const level = WARP_LEVELS.indexOf(rate as (typeof WARP_LEVELS)[number]);
+  const floor = level >= 0 ? warpAltitudeLimit(body.def, level) : null;
+  if (floor !== null && Number.isFinite(floor)) {
+    const down = nextRadiusCrossing(patch.orbit, body.radius + floor, -1, now / TPS);
+    if (down !== null && down * TPS < until) return true;
+  }
+  const exempt = new Set<string>();
+  for (const p of u.pilotsAboard(rec.id)) for (const x of partyOf(u, p.accountId)) exempt.add(x);
+  const s = screenVessel(u, rec, clock, exempt, now, until, u.rules.time.encounterMargin);
+  return s.hits.length > 0 || s.computedTo < until;
+}
+
+/**
+ * 5.2, lead decision F7: THE VESSELS THAT DO NOT HOLD A CLOCK'S RATE AND CANNOT COME ALONG AT IT FORK, each onto
+ * a private clock at the clock's old rate, clamped to what its own situation allows. Returns the lowest rate a
+ * vessel that could not leave either (U11: in contact, or contact predicted within 30 s) allows, with its
+ * limit: for those seconds the clock goes no faster (26: the griefing that remains and is stated).
+ */
+function shedUnable(u: UniverseCore, clock: ClockRec, now: number, rate: number): { rate: number; limitedBy: TimeLimit } | null {
+  let stuck: { rate: number; limitedBy: TimeLimit } | null = null;
+  if (ruleOff('clock.shedUnable')) return stuck;
+  for (const id of [...clock.vessels].sort()) {
+    const rec = u.vessels.get(id);
+    if (!rec || (rec.status !== 'attended' && rec.status !== 'cruising')) continue;
+    if (holdsRate(u, clock, id) || !cannotFollow(u, clock, rec, now, rate)) continue;
+    const own = ownCap(u, clock, rec, now);
+    const aboard = u.pilotsAboard(id).map((p) => p.accountId);
+    const forked = forkVessel(u, rec, now, Math.max(0, Math.min(clock.rate, own)), aboard[0] ?? null);
+    if (forked.ok) planClock(u, forked.clock, now);
+    else if (!stuck || own < stuck.rate) stuck = { rate: own, limitedBy: limit('encounter', `${id} cannot leave this clock now: ${forked.reason}`, [id]) };
+  }
+  return stuck;
+}
+
 /** What the vessels of a clock allow at `tick` (U6). */
 function situation(u: UniverseCore, clock: ClockRec, tick: number): Situation {
   let cap = Infinity;
@@ -144,10 +231,15 @@ function situation(u: UniverseCore, clock: ClockRec, tick: number): Situation {
   };
   // U18: an island that is behind runs at what its executor achieves.
   if (clock.behindRate !== null) lower(clock.behindRate, limit('held', 'Behind: this island does not hold real time', [...clock.vessels].sort()));
-  for (const id of clock.vessels) {
+  // (By vessel id: of two vessels that allow the same rate the limit names the same one, whatever order they came in.)
+  for (const id of [...clock.vessels].sort()) {
     const rec = u.vessels.get(id);
     if (!rec || rec.status === 'tombstone' || rec.status === 'passive') continue;
     const unattended = rec.status === 'unattended' || rec.status === 'reduced';
+    // 5.2: a guest is "never able to hold anyone at a rate". The situation of a clock is that of the vessels whose
+    // pilots hold its rate (`holdsRate`); a vessel that is merely carried is not read here, and forks when its own
+    // situation does not allow the rate (`shedUnable`).
+    if (!unattended && !holdsRate(u, clock, id)) continue;
     // What a private clock merely paces (debris, a run of somebody else's or of nobody's craft) never holds
     // its host: it is re-paced (5.1). The host's OWN commandable craft do bound the host's warp (lead
     // decision of 2026-11-30): a ship of theirs that flies unattended at full fidelity is not left behind
@@ -185,8 +277,9 @@ export function maxRateOf(u: UniverseCore, accountId: string): number {
   const pilot = u.pilots.get(accountId);
   const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
   if (!pilot || !clock) return WARP_LEVELS[0];
-  const own = clock.kind === 'private' || clock.kind === 'shared';
-  const judged: ClockRec = own ? clock : { ...clock, kind: 'private', behindRate: null, vessels: new Set(pilot.vesselId !== null ? [pilot.vesselId] : []) };
+  // (A pilot who does not hold the clock's rate, a guest, forks when it asks: what its own vessel allows.)
+  const own = (clock.kind === 'private' || clock.kind === 'shared') && (pilot.vesselId === null || holdsRate(u, clock, pilot.vesselId));
+  const judged: ClockRec = own ? clock : { ...clock, kind: 'private', hostAccountId: accountId, behindRate: null, vessels: new Set(pilot.vesselId !== null ? [pilot.vesselId] : []) };
   const cap = situation(u, judged, u.tickOf(clock)).cap;
   let best: number = WARP_LEVELS[0];
   for (const l of WARP_LEVELS) if (l <= cap) best = l;
@@ -307,7 +400,7 @@ export function onClockStop(u: UniverseCore, clockId: string): void {
  * have nothing to plan (rate 1, fixed).
  */
 export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): void {
-  if (clock.kind === 'live' || clock.kind === 'cohort') return;
+  if (clock.kind === 'live' || clock.kind === 'cohort' || clock.planning) return;
   const t = u.rules.time;
   const now = atTick ?? u.tickOf(clock);
   // A vessel on rails that has passed the lost distance ends its flight here (15.5).
@@ -325,6 +418,19 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
   if (s.cap < rate) {
     rate = s.cap;
     limitedBy = s.limitedBy;
+  }
+  // Who does not hold the rate and cannot come along at it leaves first (5.2, F7). A fork plans this clock
+  // again from inside (`moveVesselToClock`): that plan is this one, so it is not made twice.
+  clock.planning = true;
+  let stuck: { rate: number; limitedBy: TimeLimit } | null = null;
+  try {
+    stuck = shedUnable(u, clock, now, rate);
+  } finally {
+    clock.planning = false;
+  }
+  if (stuck && stuck.rate < rate) {
+    rate = stuck.rate;
+    limitedBy = stuck.limitedBy;
   }
   interface Stop {
     tick: number | null;

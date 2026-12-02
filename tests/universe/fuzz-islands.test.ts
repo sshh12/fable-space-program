@@ -566,6 +566,17 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // with the island's measure it holds. The directory let a copy go at a report that the host admitted again in
   // the same pass. (Which effect of that pass left the directory with a copy the island did not hold was NOT
   // traced: `UniverseHost.admitCopy` takes none of its silent returns in the seed.)
+  // OPEN, FOUND BY THE FIX ROUND (the seeds after 255 had never been run: every run stopped at 255). Seed 294: a
+  // parked ship whose head the live clock reaches while a piloted ship burns toward it; it is admitted and
+  // reserved at its head tick, 5.6 s later the two bounding spheres overlap (11.5 m) and there is no U5 pair. It
+  // fails the same way on the sources from before the fix round. NOT ANALYSED: either the island came to the
+  // join distance at the very tick the ship became solid (an approach: U5 as written opens no pair, and the
+  // fuzzer has no look at which it saw the two apart), or a pair is missing. `it.fails`: red when it is mended.
+  it.fails('OPEN, expected to fail: seed 294 holds every invariant ("in one island, and no U5 pair")', async () => {
+    const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
+    sequence(294, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+  });
+
   it('seed 255 holds every invariant', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     sequence(255, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });

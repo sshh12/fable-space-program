@@ -26,9 +26,34 @@ round are `tests/universe/review1-*.test.ts` and the places the table names.
 | 1 | Pad timers keyed by the pad | FIXED | `review1-pads.test.ts` "finding 1" x2 (`pad.intervalTimers`); the three pad invariants of `padView.ts` asserted in `fuzz.test.ts` (both of its lanes) | pad crowd of 1,000 sequences: 1,902 pairs on one pad on one clock, 4,235 seats unflown past the hold, 852 stays past the cap -> 0, 0, 0 |
 | 2 | An open session does not renew | FIXED | `review1-expiry.test.ts` x4 (`expiry.inSession`): default rules (16-day session; logout on day 15) and staging rules (20-minute session; its logout) | parked ship removed on day 16 with its owner online; both ships unowned at logout -> kept, "Kept while its owner is online", 14 days counted from the session's END |
 | 4 | U5 lets a live pilot have a parked ship removed | FIXED as the lead decided (F4, decision D45 below), WITH ONE READING TO CONFIRM (0.000.C) | `rules-u1-u5.test.ts` U5 block x5 (`U5.attendedMoves`, `U5.byCommit`, `U5.claimed`), `clearing.test.ts` on real islands x5 | the parked ship of the absent owner recovered -> the pilot who stands there is the later arrival; his ship is recovered at the timeout, the parked one is as it was |
+| 5 | A jump onto another clock is not screened against that clock's vessels | FIXED | `review1-time.test.ts` "finding 5" (`U8.clockArrival`): the victim coasting and burning | `{ ok: true }`, arrival 1,504 m away closing at 150 m/s -> refused "The arrival would pass victim too closely"; a coast 5 km clear arrives |
+| 6 | U11 only against the leaver's island | FIXED | `review1-time.test.ts` "finding 6" x2 (`U11.clock`): ON REAL ISLANDS the head-on pair in two islands; a passive ship not admitted yet | `setRate 2x` granted 25.6 s before contact -> refused "Cannot leave: contact with alpha predicted within 30 s" before the merge; granted at 40 s |
+| 7 | An unlinked stranger pins a warping pilot | FIXED | `review1-time.test.ts` "finding 7" x3 (`U6.followLinked`, `clock.guestSituation`, `clock.shedUnable`) | `follow` without a link ok, the host at 1x / 50x by the stranger's situation -> `follow` refused; a guest's situation is never read; a guest who joins a clock that warps faster than his situation allows is on a clock of his own at once |
 | 9 | A vehicle on its pad may jump | FIXED | `review1-pads.test.ts` "finding 9" x2 (`pad.noJump`, `pad.leave`) | jump +1 d from the pad ok, two vehicles on one pad on `cohort:2` -> refused "On the pad: ..."; a pilot who leaves gives the pad up |
+| seeds | 238 and 255 of the island fuzzer | FIXED at one cause (0.000.D) | `review1-claims.test.ts` x2 (`U4.reserve.member`); both `it.fails` of `fuzz-islands.test.ts` are plain tests | copies out of the Armed tier and not asked for: 1 -> 0; seed 255 holds |
 
 (The other findings are added to this table as they are committed; what is not in it is NOT DONE.)
+
+### 0.000.D The two open seeds of the island fuzzer, and one more
+
+- **238 and 255: ONE CAUSE.** The island sorts a member out of the Armed tier when ANY other member is inside its
+  armed margin (a parked copy included), and its host admits what is inside the join distance of any member; the
+  directory measured a copy's margin and its parting against the island's OWN vessels only. So: a copy beside a
+  reserved copy did not hold the island; its reservation was let go every `reservationReleaseDelay` and asked for
+  again; and a copy the host had admitted beside another copy was parted at EVERY report and admitted again at
+  the next (a `remove` and an `add` of the island every tick: the copy out of the Armed tier without a grant in
+  between; seed 255's "holds a copy for the directory and not in the island" is the same churn: it fails again
+  with the new switch off). `claims.nearestOther` (the nearest member, own or copy) and `claims.hangsTogether`
+  (the copies chained to an own vessel through copies no further apart than the parting distance) measure as the
+  island does. WHAT WAS NOT TRACED: which effect of the pass left the directory with a copy the island did not
+  hold in seed 255 (`UniverseHost.admitCopy` takes none of its silent returns there).
+- **294: OPEN, NEW (`it.fails` in `fuzz-islands.test.ts`).** The seeds after 255 had never been run (every run
+  stopped at 255). With `FUZZ_ISLAND_SEQUENCES=400` seed 294 fails: a parked ship whose head the live clock reaches
+  while a piloted ship burns toward it is admitted and reserved at its head tick; 5.6 s later the bounding
+  spheres overlap (11.5 m) and there is no U5 pair. It fails the same way on the sources from before the fix
+  round. NOT ANALYSED: either an approach at the join distance at the very tick the ship became solid (U5 as
+  written opens no pair, and the fuzzer has no look at which it saw the two apart) or a missing pair. THE GATE
+  OF 1,000 SEQUENCES HAS THEREFORE NEVER BEEN GREEN; the default lane (24 sequences and the seven found seeds) is.
 
 ### 0.000.B Decisions of the round (they replace or add to section 3)
 

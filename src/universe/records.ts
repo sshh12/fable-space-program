@@ -160,6 +160,8 @@ export interface ClockRec {
   /** A clock nobody is on that paces an un-paced run (U13): the deferred lane steps it as fast as a core is free. */
   unpaced: boolean;
   revision: number;
+  /** Transient, never stored: its plan is being made (a fork from inside the plan does not make it again). */
+  planning?: boolean;
 }
 
 /** A copy of a passive vessel inside an island (U4). */
