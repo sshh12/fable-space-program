@@ -1,6 +1,6 @@
 /**
  * Shadow maps of spot lights (request vehicle-pad-2, part 2). Up to SPOT_SHADOW_MAX spot lights with
- * `castShadow` get a perspective depth map each, rendered every frame from the core mesh system's casters
+ * `castShadow` (chosen by SpotShadowChooser) get a perspective depth map each, rendered every frame from the core mesh system's casters
  * (vehicles, site structures: everything drawn through mesh batches with `castShadow`); the deferred pass looks
  * them up with a 3 x 3 bilinear PCF. Terrain and features with their own geometry receive these shadows but do
  * not cast into them.
@@ -49,13 +49,143 @@ export interface SpotShadowPass {
   bindGroup: GPUBindGroup;
 }
 
-/** Which spot lights get a map this frame: the brightest at the camera among those that ask for one. */
-export function pickShadowedSpots(lights: readonly LocalLight[]): LocalLight[] {
-  const score = (l: LocalLight): number => (0.2126 * l.intensity[0] + 0.7152 * l.intensity[1] + 0.0722 * l.intensity[2]) / Math.max(v3.dot(l.posRelCam, l.posRelCam), l.range * l.range * 0.01, 1);
-  return lights
-    .filter((l) => l.kind === 'spot' && l.castShadow === true && l.dirRelCam !== undefined)
-    .sort((a, b) => score(b) - score(a))
-    .slice(0, SPOT_SHADOW_MAX);
+/**
+ * THE BUDGET OF SHADOWED SPOTS (request shell-menu-5). A scene may register any number of spots with
+ * `castShadow` (a pad's floodlight masts, a lander's lamps); SPOT_SHADOW_MAX of them cast per frame and the
+ * others light without a shadow. That is the design, not a fault: nothing is logged for it. Which ones cast:
+ *
+ *   score = luminous intensity on the axis x the share of the picture its beam can reach
+ *           / the squared distance of the source from the camera (floored at a tenth of its range, and at 1 m)
+ *
+ * The share is that of the sphere round the beam's cone (source to `range`, the outer half angle), 0 when that
+ * sphere lies wholly outside the camera's frustum: a light that cannot light a visible pixel never takes a
+ * map. A light that holds a map keeps it until another scores SPOT_SHADOW_KEEP times as much (hysteresis: a
+ * camera that glides past the point where two masts are equally near does not make their shadows change
+ * places, and one that hovers there changes nothing), and it keeps its LAYER while it holds one.
+ * Deterministic: equal scores go to the earlier light of `frame.lights`; `restart()` forgets what was held,
+ * so a frame-exact capture does not depend on where the camera came from.
+ */
+export const SPOT_SHADOW_KEEP = 1.25;
+
+/** The camera as the choice needs it: ROOT -> view rotation and the frustum's side tangents (`frustumTangents`). */
+export interface SpotChoiceView {
+  view: Mat4;
+  side: { left: number; right: number; bottom: number; top: number };
+}
+
+export interface SpotChoice {
+  light: LocalLight;
+  /** Layer of the map array, 0 .. SPOT_SHADOW_MAX - 1. */
+  slot: number;
+}
+
+const luminousIntensity = (l: LocalLight): number => 0.2126 * l.intensity[0] + 0.7152 * l.intensity[1] + 0.0722 * l.intensity[2];
+const outerAngle = (l: LocalLight): number => l.cone?.[1] ?? Math.PI / 4;
+
+/** The smallest sphere round a spot's lit cone (apex at the source, slant length `range`), camera-relative. */
+export function spotReachSphere(l: LocalLight): { center: Vec3; radius: number } {
+  const outer = outerAngle(l);
+  const axis = l.dirRelCam ? v3.normalize(l.dirRelCam) : { x: 0, y: 0, z: 0 };
+  if (!(outer < Math.PI / 2)) return { center: l.posRelCam, radius: l.range };
+  const c = Math.cos(outer);
+  // Under 45 degrees the sphere through the apex and the rim; from there on the rim's own circle is the widest part.
+  return outer <= Math.PI / 4 ? { center: v3.addScaled(l.posRelCam, axis, l.range / (2 * c)), radius: l.range / (2 * c) } : { center: v3.addScaled(l.posRelCam, axis, l.range * c), radius: l.range * Math.sin(outer) };
+}
+
+/** Share of the picture (0 .. 1) that a camera-relative sphere covers; 0 when it is wholly outside the frustum. */
+export function sphereCoverage(center: Vec3, radius: number, x: SpotChoiceView): number {
+  const m = x.view;
+  const vx = m[0]! * center.x + m[4]! * center.y + m[8]! * center.z;
+  const vy = m[1]! * center.x + m[5]! * center.y + m[9]! * center.z;
+  const depth = -(m[2]! * center.x + m[6]! * center.y + m[10]! * center.z);
+  const s = x.side;
+  const inside =
+    depth > -radius &&
+    vx < depth * s.right + radius * Math.hypot(1, s.right) &&
+    -vx < depth * s.left + radius * Math.hypot(1, s.left) &&
+    vy < depth * s.top + radius * Math.hypot(1, s.top) &&
+    -vy < depth * s.bottom + radius * Math.hypot(1, s.bottom);
+  if (!inside) return 0;
+  const d = Math.hypot(center.x, center.y, center.z);
+  if (d <= radius) return 1;
+  // The disc's solid angle against the frustum's (small-angle form; a sphere that hangs over the edge counts whole).
+  const t = radius / Math.sqrt(d * d - radius * radius);
+  return Math.min(1, (Math.PI * t * t) / ((s.left + s.right) * (s.bottom + s.top)));
+}
+
+/** What a light is worth a map for (see THE BUDGET OF SHADOWED SPOTS). */
+export function spotShadowScore(l: LocalLight, x: SpotChoiceView): number {
+  const reach = spotReachSphere(l);
+  return (luminousIntensity(l) * sphereCoverage(reach.center, reach.radius, x)) / Math.max(v3.dot(l.posRelCam, l.posRelCam), l.range * l.range * 0.01, 1);
+}
+
+interface HeldSpot {
+  slot: number;
+  pos: Vec3;
+  dir: Vec3;
+  light: LocalLight;
+}
+
+/** Chooses the spots that cast this frame and remembers them for the next (see THE BUDGET OF SHADOWED SPOTS). */
+export class SpotShadowChooser {
+  private held: HeldSpot[] = [];
+
+  /** Forget what was held (a frame-exact capture, a new sequence). */
+  restart(): void {
+    this.held = [];
+  }
+
+  choose(lights: readonly LocalLight[], x: SpotChoiceView): SpotChoice[] {
+    const candidates = lights.filter((l) => l.kind === 'spot' && l.castShadow === true && l.dirRelCam !== undefined);
+    // Last frame's holders among this frame's lights. A light has no id: it is the same light when it is the
+    // same lamp (range, cone, source radius), points the same way within 0.2 rad and stands, AGAINST THE
+    // CAMERA, where it stood within a tenth of its range (2 m at least). A camera is near what it looks at
+    // and moves with it (on the ground at a pad, with the vessel in flight), so that is a frame's worth of
+    // glide whatever the ground does in ROOT axes. After a cut of the camera nothing stands where it stood,
+    // and the choice starts afresh, as it should: nothing can pop in a picture that changes whole.
+    const slotOf = new Map<LocalLight, number>();
+    for (const h of this.held) {
+      let best: LocalLight | null = null;
+      let bestMiss = Math.max(2, 0.1 * h.light.range);
+      for (const l of candidates) {
+        if (slotOf.has(l) || !sameLamp(l, h.light) || v3.dot(v3.normalize(l.dirRelCam!), h.dir) < 0.98) continue;
+        const miss = v3.dist(l.posRelCam, h.pos);
+        if (miss < bestMiss) {
+          best = l;
+          bestMiss = miss;
+        }
+      }
+      if (best) slotOf.set(best, h.slot);
+    }
+    const scored = candidates.map((light, order) => {
+      const score = spotShadowScore(light, x);
+      return { light, order, score, rank: score * (slotOf.has(light) ? SPOT_SHADOW_KEEP : 1) };
+    });
+    const chosen = scored
+      .filter((c) => c.score > 0)
+      .sort((a, b) => b.rank - a.rank || a.order - b.order)
+      .slice(0, SPOT_SHADOW_MAX);
+    // Holders keep their layers; a newcomer takes the lowest free one.
+    const taken = new Set(chosen.map((c) => slotOf.get(c.light)).filter((s): s is number => s !== undefined));
+    let free = 0;
+    const out: SpotChoice[] = chosen.map((c) => {
+      let slot = slotOf.get(c.light);
+      if (slot === undefined) {
+        while (taken.has(free)) free++;
+        slot = free;
+        taken.add(slot);
+      }
+      return { light: c.light, slot };
+    });
+    out.sort((a, b) => a.slot - b.slot);
+    this.held = out.map((c) => ({ slot: c.slot, pos: c.light.posRelCam, dir: v3.normalize(c.light.dirRelCam!), light: c.light }));
+    return out;
+  }
+}
+
+/** The lamp's build: range, source radius and cone (not the intensity: a lamp that is being dimmed is the same lamp). */
+function sameLamp(a: LocalLight, b: LocalLight): boolean {
+  return a.range === b.range && a.radius === b.radius && a.cone?.[0] === b.cone?.[0] && a.cone?.[1] === b.cone?.[1];
 }
 
 export class SpotShadows {
@@ -87,11 +217,11 @@ export class SpotShadows {
     this.uniform = device.createBuffer({ label: 'shadow.spotUniforms', size: SPOT_SHADOW_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
-  /** Plan this frame's maps for the picked lights (index = position in the list) and upload their matrices. */
-  update(picked: readonly LocalLight[]): SpotShadowPass[] {
+  /** Plan this frame's maps for the chosen lights (each in its layer) and upload their matrices. */
+  update(chosen: readonly SpotChoice[]): SpotShadowPass[] {
     this.data.fill(0);
     const out: SpotShadowPass[] = [];
-    picked.forEach((light, index) => {
+    chosen.forEach(({ light, slot: index }) => {
       const outer = Math.min(Math.max(light.cone?.[1] ?? Math.PI / 4, 0.02), 1.3);
       const far = Math.max(light.range, 1);
       const near = Math.max(0.05, far * 2e-4);

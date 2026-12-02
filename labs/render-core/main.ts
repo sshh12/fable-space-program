@@ -9,6 +9,7 @@
  *   &planet=0                   no LabPlanet;  &stand=0  no stand;  &stand=dense  slab + dense LOD spheres only
  *   &soft=<m>                   shadow softness of the slab (PbrMaterialDef.shadowSoftness, request terrain-render-4)
  *   &grating=cutout|opaque      a bar-grating panel 2 m up at (14, -10), alpha-tested or not (request vehicle-pad-4)
+ *   &farempty=1                 twelve small plates on the tower whose far level of detail is empty (request shell-menu-5)
  *   &tris=<n>                   add dense spheres (130k triangles each, two LODs) up to n triangles
  *   &maps=tileset|ocean         LabPlanet albedo: the baked albedoLowRes maps, or open ocean everywhere
  *   &seabed=<m>                 LabPlanet: fixed sand seabed that deep inside 'ocean.nearField' (default: as deep as the sheet)
@@ -134,7 +135,7 @@ async function boot(): Promise<void> {
         list.push(createLabPlanetFeature({ maps, ...(query.has('seabed') ? { seabedDepth: Number(query.get('seabed')) } : {}) }));
       }
       if (query.get('stand') !== '0') {
-        stand = createStandFeature({ site, defs, heavyTriangles: Number(query.get('tris') ?? 0) || undefined, vesselSizedObject: query.get('stack') !== '0', denseOnly: query.get('stand') === 'dense', slabShadowSoftness: Number(query.get('soft') ?? 0) || undefined, ...(query.get('grating') === 'cutout' || query.get('grating') === 'opaque' ? { grating: query.get('grating') as 'cutout' | 'opaque' } : {}) });
+        stand = createStandFeature({ site, defs, heavyTriangles: Number(query.get('tris') ?? 0) || undefined, vesselSizedObject: query.get('stack') !== '0', denseOnly: query.get('stand') === 'dense', slabShadowSoftness: Number(query.get('soft') ?? 0) || undefined, ...(query.get('grating') === 'cutout' || query.get('grating') === 'opaque' ? { grating: query.get('grating') as 'cutout' | 'opaque' } : {}), farEmpty: query.get('farempty') === '1' });
         list.push(stand);
       }
       probes = createProbes(query, site, defs, sim.peek());

@@ -30,6 +30,12 @@ export interface StandOptions {
    * Default: none.
    */
   grating?: 'cutout' | 'opaque';
+  /**
+   * Twelve 0.3 m plates on the tower's south face whose second level of detail is EMPTY (no triangle: "nothing
+   * from this far", as a vehicle's window glass and a pad's small panels are built), taking over below 40 px
+   * (request shell-menu-5: such a caster in a shadow pass). Default: none.
+   */
+  farEmpty?: boolean;
   id?: string;
 }
 
@@ -147,6 +153,12 @@ export function createStandFeature(options: StandOptions): StandFeature {
         meshes.registerProceduralTexture('lab-grating', { width: 64, height: 64, data: g });
         const gm: PbrMaterialDef = { name: `grating-${options.grating}`, shading: 'standard', baseColor: [0.55, 0.06, 0.04], roughness: 0.6, metallic: 0, doubleSided: true, textures: { baseColor: 'lab-grating' }, uvScale: [4, 4], ...(options.grating === 'cutout' ? { alphaCutoff: 0.5 } : {}) };
         placed.push({ model: model('grating', planeMesh(3, 3), gm), pos: [14, -10, 2], rot: null });
+      }
+      if (options.farEmpty) {
+        const near = boxMesh(0.3, 0.05, 0.3);
+        const nothing: ModelData['lods'][number] = { positions: new Float32Array(0), normals: new Float32Array(0), tangents: new Float32Array(0), uvs: new Float32Array(0), indices: new Uint32Array(0), groups: [], bounds: near.bounds };
+        const plate = meshes.createModel({ name: 'farEmpty', lods: [near, nothing], materials: [mat('farEmpty', [0.7, 0.2, 0.1], 0.6, 0)] }, { lodPixels: [40] });
+        for (let i = 0; i < 12; i++) placed.push({ model: plate, pos: [-7 + ((i % 3) - 1) * 0.33, -4.53, 1 + Math.floor(i / 3) * 2], rot: null });
       }
       placed.push({ model: model('texUrl', planeMesh(2, 2), textured('texUrl', 'render/lab-grid.png')), pos: texturedPlanes.url, rot: null });
 

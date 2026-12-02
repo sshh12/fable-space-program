@@ -61,6 +61,16 @@ export interface PointLightProbe {
   spot?: { dir: [number, number, number]; cone: [number, number]; castShadow?: boolean };
 }
 
+export interface FloodlightProbe {
+  masts: number;
+  ring: number;
+  height: number;
+  aim: [number, number, number];
+  intensity: number;
+  range: number;
+  cone: [number, number];
+}
+
 /** Setters of the `inputs` probe: constant lighting inputs published through SharedResources (null = back to the default). */
 export interface LightingInputsProbe {
   /** 'atmosphere.transmittanceLut' filled with one value. */
@@ -87,6 +97,12 @@ export interface LightingInputsProbe {
    * is the source radius (requests vfx-5, vehicle-pad-2); `range` defaults to 4 x height.
    */
   setPointLight(v: PointLightProbe | null): void;
+  /**
+   * A pad's floodlights (request shell-menu-5): `masts` spots with `castShadow` on a ring of radius `ring` (m)
+   * about the site's origin, the first due east and on counter-clockwise, `height` up, each aimed at `aim`
+   * (site ENU); cd on the axis, white. They are `frame.lights` 0 .. masts - 1 (before the point light).
+   */
+  setFloodlights(v: FloodlightProbe | null): void;
   /** 'ocean.nearField' for the site's body (what the ocean feature will publish). */
   setNearField(v: { fadeStart: number; fadeEnd: number } | null): void;
   /**
@@ -886,6 +902,7 @@ export function createProbes(query: URLSearchParams, site: Site, defs: DefLibrar
     setCloudFar: () => undefined,
     setCloudNear: () => undefined,
     setPointLight: () => undefined,
+    setFloodlights: () => undefined,
     setNearField: () => undefined,
     setOceanWetness: () => undefined,
   };
@@ -894,6 +911,7 @@ export function createProbes(query: URLSearchParams, site: Site, defs: DefLibrar
     let cloudFar: { coverage: number; opticalDepth: number } | null = null;
     let cloudNear: { opticalDepth: number; top?: number; thickness?: number; beam?: number } | null = null;
     let light: PointLightProbe | null = null;
+    let floodlights: FloodlightProbe | null = null;
     let wetness: { at: [number, number, number]; radius: number; wetLine: number } | null = null;
     let wetnessBuffer: GPUBuffer | null = null;
     const wetnessData = new ArrayBuffer(OCEAN_WETNESS_BYTES);
@@ -941,6 +959,9 @@ export function createProbes(query: URLSearchParams, site: Site, defs: DefLibrar
         inputs.setPointLight = (v) => {
           light = v;
         };
+        inputs.setFloodlights = (v) => {
+          floodlights = v;
+        };
         inputs.setNearField = (v) => {
           if (!v) {
             app?.renderer.resources.reset('ocean.nearField');
@@ -982,6 +1003,23 @@ export function createProbes(query: URLSearchParams, site: Site, defs: DefLibrar
             ? { bodyIndex, originRelCam: pose.originRelCam, axisU: quat.rotate(pose.q, { x: 1, y: 0, z: 0 }), axisV: quat.rotate(pose.q, { x: 0, y: 1, z: 0 }), halfExtent: 100, opticalDepthScale: cloudNear.opticalDepth }
             : null,
         });
+        if (floodlights) {
+          const aim = v3.fromTuple(floodlights.aim);
+          for (let i = 0; i < floodlights.masts; i++) {
+            const a = (2 * Math.PI * i) / floodlights.masts;
+            const at = { x: floodlights.ring * Math.cos(a), y: floodlights.ring * Math.sin(a), z: floodlights.height };
+            frame.lights.push({
+              kind: 'spot',
+              posRelCam: v3.add(pose.originRelCam, quat.rotate(pose.q, at)),
+              dirRelCam: quat.rotate(pose.q, v3.normalize(v3.sub(aim, at))),
+              cone: floodlights.cone,
+              intensity: [floodlights.intensity, floodlights.intensity, floodlights.intensity],
+              range: floodlights.range,
+              radius: 0.5,
+              castShadow: true,
+            });
+          }
+        }
         if (light) {
           frame.lights.push({
             kind: light.spot ? 'spot' : 'point',

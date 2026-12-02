@@ -863,6 +863,8 @@ export function createMeshSystem(args: {
                 bound = true;
               }
               for (const mg of lod.groups) {
+                // A material group without indices draws nothing (see drawCasters).
+                if (mg.count === 0) continue;
                 const mat = g.model.materials[mg.material]!;
                 pass.setPipeline(mat.def.doubleSided ? pipes.none : pipes.back);
                 pass.setBindGroup(2, materialBindGroup(mat));
@@ -932,6 +934,11 @@ export function createMeshSystem(args: {
           for (const g of groups.values()) {
             if (g.count === 0 || !useGroup(g)) continue;
             const lod = g.model.lods[g.lod]!;
+            // An EMPTY level of detail is a model's way of saying "nothing from this far" (a window's glass, a
+            // small panel: its far LOD has no triangles). It casts nothing, and a draw of 0 indices is never
+            // submitted: WebGPU warns about one ("... with an index count of 0 is unusual", request shell-menu-5:
+            // the G-buffer walks the material groups and an empty LOD has none, so only the shadow passes did it).
+            if (lod.indexCount === 0) continue;
             const visible = (k: number): boolean => (g.flags[k]! & 2) !== 0 && visibleIn(g, k);
             let bound = false;
             let i = 0;
@@ -945,6 +952,7 @@ export function createMeshSystem(args: {
               if (g.model.cutout) {
                 // Per material group: cut-out materials through the alpha-tested pipeline (request vehicle-pad-4).
                 for (const mg of lod.groups) {
+                  if (mg.count === 0) continue;
                   const mat = g.model.materials[mg.material]!;
                   const cut = (mat.def.alphaCutoff ?? 0) > 0;
                   pass.setPipeline(cut ? shadowCutoutPipeline.get() : shadowPipeline.get());

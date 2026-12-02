@@ -44,7 +44,7 @@ import { createSceneBindings } from './sceneBindings';
 import { BLUE_NOISE_SIZE, FRAME_WGSL, FULLSCREEN_WGSL, GBUFFER_WGSL, MAX_BODIES, NOISE_WGSL, SHINE_RECEIVERS } from './shaders/chunksFrame';
 import { ATMOSPHERE_COMMON_WGSL, BRDF_REGOLITH_WGSL, BRDF_TERRAIN_WGSL, BRDF_WATER_WGSL, BRDF_WGSL, CLOUD_SHADOW_WGSL, ECLIPSE_WGSL, LOCAL_LIGHTS_WGSL, SHADOWS_WGSL, TRANSPARENCY_WGSL, UPSAMPLE_WGSL } from './shaders/chunksLighting';
 import { createShaderLibrary, type CoreShaderLibrary, type Tracked } from './shaders/library';
-import { SpotShadows, pickShadowedSpots } from './shadows/spotShadows';
+import { SpotShadowChooser, SpotShadows } from './shadows/spotShadows';
 import { ShadowSystem } from './shadows/shadowSystem';
 import { createTextureChecked, f16ToF32, generateBlueNoise, MipGenerator, readTexturePixels } from './util/gpu';
 
@@ -240,6 +240,11 @@ export interface CoreRenderer extends Renderer {
    * a recorded scene's metering can be replayed with `meterExposure` outside the page. A debug read-out.
    */
   meterInput(): MeterInput | null;
+  /**
+   * The spots that cast a shadow in the last frame (the budget of shadows/spotShadows.ts): for each, its
+   * position in that frame's `frame.lights` and its layer of the map array. A debug read-out.
+   */
+  spotShadowChoice(): { light: number; slot: number }[];
   /** Read back a rectangle of the HDR scene target ('hdr', before TAA) or of the resolved TAA output ('resolved'). */
   readHdrPixels(target?: 'hdr' | 'resolved', rect?: { x: number; y: number; width: number; height: number }): Promise<HdrPixels>;
   readHdrStats(target?: 'hdr' | 'resolved'): Promise<{ maxLuminance: number; meanLuminance: number; nanPixels: number }>;
@@ -462,6 +467,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const shadows = new ShadowSystem(device, resources, quality.shadowResolution, reportError);
   // Shadow maps of up to SPOT_SHADOW_MAX spot lights with castShadow (request vehicle-pad-2).
   const spotShadows = new SpotShadows(device, shadows.passLayout, reportError);
+  // Which of them cast: a budget with a stable choice (request shell-menu-5; shadows/spotShadows.ts).
+  const spotChooser = new SpotShadowChooser();
+  let spotChoice: { light: number; slot: number }[] = [];
   const textures = new TextureManager(device, ctx.assetsUrl, reportError, mips);
   const meshes = createMeshSystem({
     device,
@@ -882,6 +890,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     meteredKind = null;
     cutAdapt = 0;
     shadows.restart();
+    spotChooser.restart();
     if (meterToo) {
       meter.restart();
       evInitialised = false;
@@ -1070,8 +1079,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     // Free space at the camera: every body that is far enough for the far-field formula (others fade out).
     shine.push(planetshineAt(camera.positionRoot, near && near.altitude < 0.5 * near.def.radius ? near.body.id : null, snapshot, defs));
     // Spot lights that get a shadow map this frame (after prepare: the features have registered their lights).
-    const spotPasses = spotShadows.update(pickShadowedSpots(frame.lights));
+    const spotTanY = Math.tan(camera.fovY / 2);
+    const spotPasses = spotShadows.update(spotChooser.choose(frame.lights, { view, side: frustumTangents(spotTanY * (rw / rh), spotTanY, lensShiftOf(camera)) }));
     const spotShadowIndex = new Map(spotPasses.map((p) => [p.light, p.index] as const));
+    spotChoice = spotPasses.map((p) => ({ light: frame.lights.indexOf(p.light), slot: p.index }));
     packFrameUniforms(frameF32, frameU32, frame, {
       spotShadowIndex,
       projection,
@@ -1560,6 +1571,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       }
     },
     meterInput: () => meter.inputSnapshot(),
+    spotShadowChoice: () => spotChoice.map((c) => ({ ...c })),
     exposureInfo() {
       const m = meter.last();
       return { ev100, targetEv100: m.targetEv100, exposure: exposureFromEv100(ev100), litFraction: m.litFraction, histogramWeight: m.histogramWeight, evPrior: m.evPrior, evHistogram: m.evHistogram, outsideFraction: m.outsideFraction, evOutside: m.evOutside, outsideWeight: m.outsideWeight, sunlitFloor: m.sunlitFloor, farGain, farLevel: m.farLevel, farWeight: m.farWeight, sunVisibility: meter.lastSunVisibility(), override: evOverride, hint: evHint };

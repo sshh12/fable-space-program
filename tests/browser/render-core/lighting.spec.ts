@@ -563,3 +563,66 @@ test('a spot light with castShadow casts the shadows of mesh casters; without it
   expect(shadowed.beside).toBeGreaterThan(0.9 * open.beside);
   await expectNoErrors(page, pageLog);
 });
+
+test('a night pad with every floodlight in view: casters whose far level of detail is empty warn of nothing, two masts cast, and the set is stable over a slow orbit of the camera (request shell-menu-5)', async ({ page, pageLog }) => {
+  // Night, four floodlight masts with castShadow on a ring of 45 m round the stand, 30 m up, aimed at the tower;
+  // on the tower twelve plates whose second level of detail has no triangle (`farempty=1`), which is what they
+  // show from here (7 px). The camera goes round the tower at 100 m, twice (there and back), in steps of 2 degrees.
+  await openPage(page, '/labs/render-core/?sun=180,-30&hud=0&paused=1&ev=6&probe=inputs&farempty=1');
+  await assertDiscreteGpu(page);
+  await page.evaluate(() => {
+    window.__test!.setDeterministic(true);
+    window.__lab!.renderer.setJitter(false);
+    window.__rc!.probes.inputs.setFloodlights({ masts: 4, ring: 45, height: 30, aim: [-7, -4, 4], intensity: 4e6, range: 130, cone: [(24 * Math.PI) / 180, (44 * Math.PI) / 180] });
+  });
+  const at = (yaw: number): Promise<{ masts: number[]; slots: Record<number, number>; maps: number; lights: number }> =>
+    page.evaluate(async (y) => {
+      window.__rc!.lookAt([-7, -4, 4], y, 22, 100);
+      await window.__test!.waitFrames(3);
+      const choice = window.__lab!.renderer.spotShadowChoice();
+      return {
+        masts: choice.map((c) => c.light).sort((a, b) => a - b),
+        slots: Object.fromEntries(choice.map((c) => [c.light, c.slot])),
+        maps: window.__test!.perf()!.counters.spotShadows ?? -1,
+        lights: window.__lab!.renderer.frameContext!.lights.filter((l) => l.castShadow === true).length,
+      };
+    }, yaw);
+  const sweep = async (from: number, to: number, step: number): Promise<{ yaw: number; from: number[]; to: number[] }[]> => {
+    const changes: { yaw: number; from: number[]; to: number[] }[] = [];
+    let last = await at(from);
+    for (let yaw = from + step; step > 0 ? yaw <= to : yaw >= to; yaw += step) {
+      const now = await at(yaw);
+      expect(now.lights, 'four spots ask for a shadow').toBe(4);
+      expect(now.maps, `two maps at ${yaw} deg`).toBe(2);
+      expect(now.masts.length).toBe(2);
+      if (now.masts.join() !== last.masts.join()) changes.push({ yaw, from: last.masts, to: now.masts });
+      // A mast that still casts is still in its layer.
+      for (const m of now.masts) if (m in last.slots) expect(now.slots[m], `mast ${m} keeps its layer at ${yaw} deg`).toBe(last.slots[m]);
+      last = now;
+    }
+    return changes;
+  };
+  const there = await sweep(0, 360, 2);
+  await saveScreenshot(page, 'render-core', 'lighting-floodlit-night');
+  const back = await sweep(360, 0, -2);
+  // Four masts on a square: the set changes four times a revolution, one mast at a time; the way back changes at
+  // other places than the way there (each change is held past the point where the two masts count the same).
+  console.log(`floodlit night pad, the set of casting masts over an orbit: there ${there.map((c) => `${c.yaw} deg [${c.from}] -> [${c.to}]`).join(', ')}; back ${back.map((c) => `${c.yaw} deg [${c.from}] -> [${c.to}]`).join(', ')}`);
+  expect(there.length).toBe(4);
+  expect(back.length).toBe(4);
+  for (const c of [...there, ...back]) expect(c.to.filter((m) => !c.from.includes(m)).length).toBe(1);
+  const gaps = there.map((c, i) => c.yaw - back[back.length - 1 - i]!.yaw);
+  for (const g of gaps) expect(g, `the hold's width in degrees of the orbit (${gaps.join(', ')})`).toBeGreaterThanOrEqual(6);
+  // Inside the first hold a camera that sways changes nothing.
+  const mid = there[0]!.yaw - gaps[0]! / 2;
+  const start = (await at(mid)).masts;
+  for (let i = 0; i < 12; i++) expect((await at(mid + (i % 2 === 0 ? 2 : -2))).masts).toEqual(start);
+  // The two maps' cost with the stand's casters in them (not under the GPU lock: for the hand-off, no line is asserted).
+  const cost = await page.evaluate(async () => {
+    window.__test!.setDeterministic(false);
+    await window.__test!.waitFrames(200);
+    return window.__lab!.renderer.passStats()['core.spotShadows'] ?? null;
+  });
+  console.log(`floodlit night pad: core.spotShadows ${JSON.stringify(cost)}`);
+  await expectNoErrors(page, pageLog);
+});
