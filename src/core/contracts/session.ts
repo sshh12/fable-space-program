@@ -18,7 +18,7 @@ import type { ConicElements } from '../math/conic';
 import type { Vec3 } from '../math/vec3';
 import type { ControlInputs, CommandResult, PlayerCommands } from './controls';
 import type { BodyId, DefLibrary, ScenarioDef, SiteId, VehicleId } from './defs';
-import type { AssemblyView, CensusEntry, FeedEvent, LaunchDelay, LinkState, LobbySummary, PadClass, PadState, PresenceSummary, Prompt, RosterEntry, ShipRecord, TargetRef, UniverseRules } from './net';
+import type { AssemblyView, CensusEntry, FeedEvent, LaunchDelay, LinkState, LobbySummary, PadClass, PadState, PresenceSummary, Prompt, RemovedShip, RosterEntry, ShipRecord, TargetRef, UniverseRules } from './net';
 import type { Marker, Patch, SimSnapshot } from './sim';
 import type { TerrainRefusal } from './terrain';
 
@@ -46,6 +46,19 @@ export interface ClientStores {
   pads: Store<readonly PadState[]>;
   /** The account's ships (My Ships). */
   ships: Store<readonly ShipRecord[]>;
+  /**
+   * What the universe removed of the account's craft WHILE IT HAD NO SESSION, as a returning owner is shown
+   * it (`RemovedShip` of the wire, protocol 5: `ShipsMessage.removed`): oldest first, at most
+   * `WIRE_CONSTANTS.removedShipsMax`; empty when nothing was removed. The menu words each line from the
+   * reason and the wall time (My Ships, "Removed while you were away").
+   * WHO FILLS IT: a `NetSession` from every `ships` message that carries `removed` (a message without it
+   * keeps what the store has; the gateway states it in the first `ships` of a session); a `LocalSession`
+   * from its in-process directory (`Universe.removedWhileAway`). It is EMPTIED WHEN THE SESSION THAT WAS
+   * SHOWN IT ENDS: the next session is told only what was removed after that.
+   * OPTIONAL until both producers fill it (request shell-menu-8, 2026-12-02; it then becomes required, as
+   * the v2 members did): a reader takes an absent store for an empty list. The fakes state it.
+   */
+  removedShips?: Store<readonly RemovedShip[]>;
   /** The assembly the pilot is aboard; null when the vessel is a single craft. */
   assembly: Store<AssemblyView | null>;
   /** The subscribed roster page. */

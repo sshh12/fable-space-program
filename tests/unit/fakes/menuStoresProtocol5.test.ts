@@ -104,6 +104,9 @@ describe('what was removed while the account had no session', () => {
     const removed = menuRemovedFixture(defs, NOW);
     const f = createMenuFixture(defs, { removed });
     expect(f.removedShips.get()).toEqual(removed);
+    // The contract's member (request shell-menu-8) is that same store; the stand-in beside `stores` goes when the shell reads the member.
+    expect(f.stores.removedShips).toBe(f.removedShips);
+    expect(createMenuFixture(defs).stores.removedShips?.get()).toEqual([]);
     // A store like the others: a new list is a new version, and listeners hear of it.
     let heard = 0;
     f.removedShips.subscribe(() => heard++);

@@ -87,6 +87,7 @@ import {
   type Presence,
   type PresenceSummary,
   type Prompt,
+  type RemovedShip,
   type RosterEntry,
   type ShipRecord,
   type TargetRef,
@@ -341,6 +342,8 @@ interface FakeStores extends ClientStores {
   census: FakeStore<ReadonlyMap<string, CensusEntry>>;
   pads: FakeStore<readonly PadState[]>;
   ships: FakeStore<readonly ShipRecord[]>;
+  /** Always empty: the fake's one account never leaves its session, so nothing is removed while it is away. */
+  removedShips: FakeStore<readonly RemovedShip[]>;
   assembly: FakeStore<AssemblyView | null>;
   roster: FakeStore<readonly RosterEntry[]>;
   rules: FakeStore<UniverseRules>;
@@ -2118,6 +2121,7 @@ export class FakeSession implements LocalSession {
       census: new FakeStore<ReadonlyMap<string, CensusEntry>>(census),
       pads: new FakeStore<readonly PadState[]>(pads),
       ships: new FakeStore<readonly ShipRecord[]>(ships),
+      removedShips: new FakeStore<readonly RemovedShip[]>([]),
       assembly: new FakeStore<AssemblyView | null>(assemblyView),
       roster: new FakeStore<readonly RosterEntry[]>(roster),
       rules: new FakeStore<UniverseRules>(this.defs.rules?.['local'] ?? DEFAULT_UNIVERSE_RULES),

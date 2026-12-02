@@ -111,8 +111,10 @@ export interface MenuFixture {
   setLive(on: boolean): void;
   /**
    * What the universe removed of the account's craft while it had no session (`RemovedShip`; the wire's
-   * `ShipsMessage.removed`, protocol 5). `ClientStores` has no member for it yet (request shell-menu-8), so it
-   * stands beside `stores`, where the shell's session type reads it. Settable, as a session sets it from a `ships` message.
+   * `ShipsMessage.removed`, protocol 5). It is `stores.removedShips`, the member of `ClientStores` since
+   * request shell-menu-8 (2026-12-02): THE SAME STORE OBJECT is also kept here, beside `stores`, for as long
+   * as the shell's session type reads its stand-in from there. Settable, as a session sets it from a
+   * `ships` message.
    */
   readonly removedShips: Store<readonly RemovedShip[]> & { set(value: readonly RemovedShip[]): void };
   /**
@@ -227,10 +229,12 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     { id: 'f3', wallMs: 0, tick: 0, kind: 'docked', text: 'ATLAS-1 and KESTREL docked', vesselIds: [], callsigns: ['ATLAS', 'KESTREL'], provisional: false },
   ];
 
-  const stores: ClientStores & { [K in keyof ClientStores]: MenuStore<ReturnType<ClientStores[K]['get']>> } = {
+  const removedShips = new MenuStore<readonly RemovedShip[]>(opts.removed ?? []);
+  const stores: ClientStores & { [K in keyof ClientStores]-?: MenuStore<ReturnType<NonNullable<ClientStores[K]>['get']>> } = {
     census: new MenuStore<ReadonlyMap<string, CensusEntry>>(new Map<string, CensusEntry>()),
     pads: new MenuStore<readonly PadState[]>(padStates()),
     ships: new MenuStore<readonly ShipRecord[]>(opts.ships ?? []),
+    removedShips,
     assembly: new MenuStore<AssemblyView | null>(null),
     roster: new MenuStore<readonly RosterEntry[]>([]),
     rules: new MenuStore<UniverseRules>(rules),
@@ -246,7 +250,6 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
    * estimate stands over the timetable's plan, s, and `reason` why it last grew (null while it is the plan).
    */
   let waiting: { request: SpawnRequest; resolve: (r: SeatResult) => void; queued: boolean; position: number; clock: number; ackAt: number; slip: number; reason: LaunchDelay | null } | null = null;
-  const removedShips = new MenuStore<readonly RemovedShip[]>(opts.removed ?? []);
   let time = 0;
   let seq = 0;
 
