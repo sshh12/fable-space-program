@@ -229,6 +229,22 @@ const JOURNAL_ROW_OVERHEAD = 64;
 
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/**
+ * THE RADIUS OF A ROW IS THE RADIUS OF A SPHERE ABOUT THE ROW'S POINT (the island fuzzer's seeds 446, 747 and
+ * 931). A row holds the state of the vessel's CENTRE OF MASS (the point that is on the conic); the island's
+ * bounding radius of a vessel is measured about its ORIGIN, and the island measures every pair between origins.
+ * Written to the row as it was, that radius made a sphere about the wrong point: a long vehicle has its centre of
+ * mass ten metres and more from its origin, and the directory judged two craft whose bounding spheres overlapped
+ * as apart (U5 opened no pair for a ship that became solid inside another; a claimed ship beside a parked one
+ * was not a pair), or as overlapping when they were not. The row's radius is the bounding radius PLUS THE
+ * DISTANCE OF THE CENTRE OF MASS FROM THE ORIGIN: the sphere about the centre of mass that contains the island's
+ * sphere of the vessel whatever its attitude. Every measure the directory makes on rows (U5, the join distance
+ * and the armed margin of a copy, U8, U10, U11) is then at least as early as the island's own.
+ */
+export function rowRadius(vessel: Vessel): number {
+  return structureOf(vessel).boundingRadius + (ruleOff('row.radius') ? 0 : v3.len(vessel.mp.com));
+}
+
 /** A conic as the five values that make it (`makeOrbit`): what a journal row and a `far` document hold of one. */
 function orbitDoc(o: Orbit): StoredValue {
   return [o.bodyId, o.mu, o.r0.x, o.r0.y, o.r0.z, o.v0.x, o.v0.y, o.v0.z, o.t0];
@@ -330,6 +346,16 @@ export interface HostedIsland {
   readonly replan: Set<string>;
   /** Single steps made since the last journal row (they are written as one run). */
   stepRun: number;
+  /**
+   * AN INPUT WAS GIVEN AT OR BEFORE THE ISLAND'S TICK SINCE ITS LAST STEP OR ADVANCE (island-core's hand-off 1.6,
+   * item 2). Such an input applies, with itself, whatever was still queued for that tick, and what THOSE did
+   * (a command's outcome, events, operations, a vessel born, one gone) is held by the island for the report of its
+   * next advance. It is in no bytes: an island decoded between the two never reports it. The host therefore writes
+   * NO CHECKPOINT of an island while this is set (`writeAhead`, `checkpointAll`): the journal's tail from the
+   * checkpoint before is replayed call by call, and the replayed island holds the report as this one does.
+   * Transient: derived at a restore from the tail (an `input` row after the last `step` or `advance`).
+   */
+  carries?: boolean;
   /** Sequence number of the next operation reported for the island (the wire's `islandOp.seq`). */
   opSeq: number;
   /** The executor found it short of its due tick: it is behind (U18) until it holds its clock again. */
@@ -627,10 +653,22 @@ export class UniverseHost {
     h.stepped = 0;
   }
 
-  /** Checkpoint every island now (the executor's stop of a graceful restart, 15.4: the journal of a build is not read by the next). */
-  checkpointAll(): void {
-    if (this.cadence === null) return;
-    for (const h of this.islands.values()) if (!h.tail) this.writeCheckpoint(h);
+  /**
+   * Checkpoint every island now (the executor's stop of a graceful restart, 15.4: the journal of a build is not
+   * read by the next). AN ISLAND THAT CARRIES A REPORT FOR ITS NEXT ADVANCE IS NOT CHECKPOINTED (`HostedIsland.
+   * carries`: its bytes would hold what its queued inputs did and nothing would ever report it): its journal's
+   * tail stands, and its id is returned. An executor that must leave no journal behind runs one more pass (an
+   * advance reports what is carried) and calls again; the list is empty when every island is written.
+   */
+  checkpointAll(): string[] {
+    const carrying: string[] = [];
+    if (this.cadence === null) return carrying;
+    for (const h of this.islands.values()) {
+      if (h.tail) continue;
+      if (h.carries && !ruleOff('checkpoint.carried')) carrying.push(h.id);
+      else this.writeCheckpoint(h);
+    }
+    return carrying.sort(byId);
   }
 
   /** The checkpoint of an island is due (`HostOptions.checkpoints`: by ticks, or by the bytes its journal has grown by). */
@@ -893,6 +931,9 @@ export class UniverseHost {
       const whole = replayRow(h.island, row, this.codec.resolver, waits, h.inexact === true);
       // (The ticks its rows of steps stepped it: what the host that wrote them counted toward its next checkpoint.)
       if (row.kind === 'step') h.stepped += h.island.tick - from;
+      // (What the island that wrote the rows carried for its next advance, this one carries: `HostedIsland.carries`.)
+      if (row.kind === 'step' || row.kind === 'advance') h.carries = false;
+      else if (row.kind === 'input' && !((row.input as { tick?: number }).tick! > h.island.tick)) h.carries = true;
       if (!whole) break;
     }
     if (done < tail.length) {
@@ -1055,7 +1096,7 @@ export class UniverseHost {
     // (`seated`: the craft a session is about to be seated in is its pilot's whether or not it has authority yet.)
     if (options.seated && !crafts.some((c) => c.command)) crafts[0]!.command = true;
     const s = this.rowState(vessel, bodyId, vessel.r, vessel.v, tick);
-    const rec = this.u.addPassive({ id: vessel.id, kind: this.kindOf(vessel, crafts), crafts, tick, bodyId, landed: s.landed, r: s.r, v: s.v, radius: structureOf(vessel).boundingRadius, massKg: vessel.mp.mass }, clockId);
+    const rec = this.u.addPassive({ id: vessel.id, kind: this.kindOf(vessel, crafts), crafts, tick, bodyId, landed: s.landed, r: s.r, v: s.v, radius: rowRadius(vessel), massKg: vessel.mp.mass }, clockId);
     this.orderOf(vessel.id);
     // `seated`: the vessel goes into the island of the seat exactly as it was given (no far set touches it between).
     if (options.seated) this.arriving.set(vessel.id, { vessel, bodyId, tick });
@@ -1147,6 +1188,8 @@ export class UniverseHost {
     const row: JournalRow = bytes ? { islandId: h.id, epoch, kind, tick, input, seq: h.seq++, bytes } : { islandId: h.id, epoch, kind, tick, input, seq: h.seq++ };
     // (A member the host takes out is no longer a copy of this island.)
     if (kind === 'remove') this.cloneOf(h.id, (input as { vesselId: string }).vesselId, false);
+    // (An input applied where the island stands may bring forward what was queued for its tick: `HostedIsland.carries`.)
+    if (kind === 'input' && !((input as { tick?: number }).tick! > h.island.tick)) h.carries = true;
     if (this.cadence !== null) {
       h.journalBytes += rowBytes(row);
       this.unwrittenIslands.add(h);
@@ -2045,6 +2088,8 @@ export class UniverseHost {
   /** The host's work after an advance of an island: the clock, the directory, formation at the control-tick cadence. */
   private after(h: HostedIsland, report: AdvanceReport, rails: boolean): void {
     const island = h.island;
+    // (The report of this advance holds whatever the island carried for it: `HostedIsland.carries`.)
+    h.carries = false;
     this.clockDriver?.(h.clockId, island.tick);
     // What the objects outside the island did in this advance comes first (their events and fates), then the island's.
     this.farSaid();
@@ -2060,7 +2105,9 @@ export class UniverseHost {
     // The write-ahead batch goes to the store once per control tick (15.3); nothing waits for it. An island whose
     // checkpoint is due is written whole with it.
     if (cadence) {
-      if (this.islands.get(h.id) === h && this.checkpointDue(h)) this.writeCheckpoint(h);
+      // (Not while the island carries a report for its next advance: the checkpoint is written at the next control
+      // tick at which nothing was given after the landing. `HostedIsland.carries`.)
+      if (this.islands.get(h.id) === h && this.checkpointDue(h) && !(h.carries && !ruleOff('checkpoint.carried'))) this.writeCheckpoint(h);
       this.u.flush();
     }
     this.tell('advanced', h.id, report, rails);
@@ -2103,7 +2150,7 @@ export class UniverseHost {
     // craft it came off. (The vessel's own `age` counts from the separation too.)
     const crafts = this.craftsOf(v).map((c) => ({ ...c, joinedTick: island.tick }));
     const state = this.rowState(v, island.bodyId, s.r, s.v, island.tick);
-    return { id: v.id, kind: this.kindOf(v, crafts), crafts, bodyId: island.bodyId, landed: state.landed, r: state.r, v: state.v, radius: structureOf(v).boundingRadius, massKg: v.mp.mass };
+    return { id: v.id, kind: this.kindOf(v, crafts), crafts, bodyId: island.bodyId, landed: state.landed, r: state.r, v: state.v, radius: rowRadius(v), massKg: v.mp.mass };
   }
 
   /** What the directory is told of a member at the island's tick. */
@@ -2114,7 +2161,7 @@ export class UniverseHost {
     const free = v.hold === null;
     // Not coasting: something of its own acts on it (a stage sequence, an engine), or the air does.
     const integrated = anyPending(v) || anyEngineBurning(v) || (free && this.inAir(island.bodyId, state.r, island.ut));
-    return { vesselId: v.id, bodyId: island.bodyId, landed: state.landed, r: state.r, v: state.v, integrated, inContact: free && v.contact.anyContact, softCapture: island.captures.some((c) => c.a === v.id || c.b === v.id), replan, radius: structureOf(v).boundingRadius, massKg: v.mp.mass, still: this.cadence !== null && m.mode !== 'integrated' };
+    return { vesselId: v.id, bodyId: island.bodyId, landed: state.landed, r: state.r, v: state.v, integrated, inContact: free && v.contact.anyContact, softCapture: island.captures.some((c) => c.a === v.id || c.b === v.id), replan, radius: rowRadius(v), massKg: v.mp.mass, still: this.cadence !== null && m.mode !== 'integrated' };
   }
 
   /** Tell the directory where the island stands (its members that are not Armed: an Armed member is on the conic its row holds). */

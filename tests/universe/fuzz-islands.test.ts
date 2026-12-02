@@ -41,13 +41,18 @@ import type { TimeRequest } from '@/core/contracts/net';
 import { v3 } from '@/core/math/vec3';
 import { islandParty } from '@/universe/claims';
 import type { VesselRec } from '@/universe/records';
+import { switchRulesOff, type RuleSwitch } from '@/universe/ruleSwitch';
 import { isSolidFor } from '@/universe/solid';
+import { structureOf } from '@/sim/vessel';
 import { controls } from '../unit/sim-island/helpers';
 import { DAY, TPS, pick, rulesWith } from './fixtures';
 import { report } from './hostRestore';
 import { FERRY, hostRig, type HostRig } from './hostRig';
 import { lookAtPads, padFaults, padWatch, type PadWatch } from './padView';
 
+// `FUZZ_RULE_OFF=<switch>` runs this lane with that ONE rule switched off, as the first lane's (./fuzz.test.ts):
+// the lane must go red on the invariant that states the rule (review 1, finding 20 (a)).
+if (process.env.FUZZ_RULE_OFF) switchRulesOff([process.env.FUZZ_RULE_OFF as RuleSwitch]);
 const SEQUENCES = Number(process.env.FUZZ_ISLAND_SEQUENCES ?? 24);
 const FROM = Number(process.env.FUZZ_ISLAND_FROM ?? 1);
 const OPS = 40;
@@ -79,6 +84,8 @@ interface Model {
   denials: Map<string, number>;
   /** The overlap invariant: pairs that were both solid for a clock and apart at the last look, and the overlaps that stand. */
   apart: Set<string>;
+  /** Pairs that came together by their own motion and have not parted since (contact's business for as long). */
+  met: Set<string>;
   overlaps: Map<string, { sinceTick: number; memberSinceTick: number | null }>;
   /** The later arrivals of the U5 pairs the directory opened. */
   laters: Set<string>;
@@ -448,18 +455,35 @@ function invariants(m: Model): void {
         if (onClock && (b.islandId !== rec.id || b.id < a.id)) continue;
         if (!onClock && !(b.status === 'passive' && isSolidFor(u, b, clock, party, t))) continue;
         const member = inIsland.has(b.id);
+        // THE MEASURE (builder F5; seeds 446, 747, 931). Two members of one island: THE ISLAND'S OWN, between the
+        // vessels' origins with the island's bounding radii (what contact and capture are evaluated in). A vessel
+        // that is not in the island: the directory's rows, the centres of mass on their conics with the rows'
+        // radii, each the sphere about the centre of mass that contains the island's sphere (`host.rowRadius`):
+        // two vessels that overlap by the island's measure overlap by the rows', so a pair that the rows call
+        // apart and the island then calls overlapping has moved. (Before, the lane compared the island's
+        // distance with the rows' radii, and the rows held the island's radius about another point.)
         let distance: number | null = null;
-        if (member) distance = v3.dist(h.island.stateOf(a.id)!.r, h.island.stateOf(b.id)!.r);
-        else if (a.headTick <= t) distance = u.separation(a, b, t)?.distance ?? null;
+        let reach = a.radius + b.radius;
+        if (member) {
+          distance = v3.dist(h.island.stateOf(a.id)!.r, h.island.stateOf(b.id)!.r);
+          reach = structureOf(h.island.member(a.id)!.vessel).boundingRadius + structureOf(h.island.member(b.id)!.vessel).boundingRadius;
+        } else if (a.headTick <= t) distance = u.separation(a, b, t)?.distance ?? null;
         if (distance === null) continue;
         const key = `${rec.id}|${a.id}|${b.id}`;
-        if (distance >= a.radius + b.radius - 2) {
+        if (distance >= reach - 2) {
           apart.add(key);
+          m.met.delete(key);
           continue;
         }
         standing.add(key);
-        // They came together by their own motion: contact's business, not a materialisation.
-        if (m.apart.has(key) && !m.overlaps.has(key)) continue;
+        // They came together by their own motion: contact's business, not a materialisation, FOR AS LONG AS THEY
+        // STAY TOGETHER (two bounding spheres overlap for many seconds before two hulls touch, and while two craft
+        // lie alongside: before builder F5 the pair was passed over at the first look only and held to a U5 pair
+        // at the second; seed 931, a capsule that drifted back onto a parked ferry after a burn).
+        if ((m.apart.has(key) && !m.overlaps.has(key)) || m.met.has(key)) {
+          m.met.add(key);
+          continue;
+        }
         // Two ships that were parked inside each other (U12), one of which is now on a clock (claimed, or its owner
         // took the seat): A U5 PAIR LIKE ANY OTHER since the lead's decision F4 (it was counted and passed over
         // before): the invariant below holds it to the pair and its 30 s.
@@ -489,6 +513,8 @@ function invariants(m: Model): void {
     m.overlaps.delete(key);
     count(m.counts, 'overlaps ended');
   }
+  // (A pair that is no longer looked at, because one of the two left the island or is gone, has not "met" any more.)
+  for (const key of [...m.met]) if (!standing.has(key)) m.met.delete(key);
   m.apart = apart;
 }
 
@@ -531,7 +557,7 @@ const text = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x in
  * batch at the same places and goes on. `trace`: what the run leaves to be compared.
  */
 async function sequence(seed: number, rg: HostRig, shared: Pick<Model, 'denials' | 'counts' | 'pads' | 'notAsked'>, kill: { every: number; restore: boolean } | null = null, trace: Trace | null = null): Promise<Model> {
-  const m: Model = { rg, seed, next: rng(seed), log: [], n: 0, spots: new Map(), heads: new Map(), aboard: new Map(), ever: new Set(), apart: new Set(), overlaps: new Map(), laters: new Set(), parked: new Set(), claimedBeside: new Set(), unreserved: new Set(), seenEffects: 0, ...shared, ordered: kill !== null };
+  const m: Model = { rg, seed, next: rng(seed), log: [], n: 0, spots: new Map(), heads: new Map(), aboard: new Map(), ever: new Set(), apart: new Set(), met: new Set(), overlaps: new Map(), laters: new Set(), parked: new Set(), claimedBeside: new Set(), unreserved: new Set(), seenEffects: 0, ...shared, ordered: kill !== null };
   // Every refusal the directory makes is counted by kind: the host's own asks (admit, reserve) and the pilots'.
   const counting = (): void => {
     const u = rg.u as unknown as Record<string, (...args: unknown[]) => unknown>;
@@ -620,7 +646,23 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     // Lifetimes of minutes, as in the first lane, so that expiry happens inside a sequence.
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     const seeds = [...new Set([...Array.from({ length: SEQUENCES }, (_, k) => FROM + k), ...(process.env.FUZZ_ISLAND_FROM ? [] : FOUND)])];
-    for (const seed of seeds) await sequence(seed, await hostRig(rules), shared);
+    // (`FUZZ_ISLAND_KEEP_GOING=1`, the gate's way: a sequence that fails is written down, with its seed and
+    // operation, and the run goes on to the next seed; the test fails at the end with all of them. `FUZZ_REPORT=<file>`
+    // takes each failure as it happens and a line of progress every hundred sequences.)
+    const failures: string[] = [];
+    let ran = 0;
+    for (const seed of seeds) {
+      try {
+        await sequence(seed, await hostRig(rules), shared);
+      } catch (error) {
+        if (!process.env.FUZZ_ISLAND_KEEP_GOING) throw error;
+        failures.push((error as Error).message.split('\n')[0]!);
+        if (process.env.FUZZ_REPORT) appendFileSync(process.env.FUZZ_REPORT, `${failures.at(-1)}\n`);
+      }
+      if (++ran % 100 === 0 && process.env.FUZZ_REPORT) appendFileSync(process.env.FUZZ_REPORT, `island fuzz: ${ran} sequences from ${FROM} run, ${failures.length} failed\n`);
+    }
+    if (process.env.FUZZ_REPORT) appendFileSync(process.env.FUZZ_REPORT, `island fuzz: DONE ${seeds.length} sequences from ${FROM}, ${failures.length} failed; ${[...shared.counts].sort().map(([k, v]) => `${k} ${v}`).join(', ')}\n`);
+    expect(failures).toEqual([]);
     const denied = [...shared.denials].sort((a, b) => b[1] - a[1]);
     const total = denied.reduce((n, d) => n + d[1], 0);
     console.log(`island fuzz: ${seeds.length} sequences; ` + [...shared.counts].sort().map(([k, v]) => `${k} ${v}`).join(', '));
@@ -738,39 +780,53 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // closed: the kept island's record counted a copy its island never held, for good (nothing admits what is
   // "already admitted"). The directory now tells the host of each copy that came with a merge: it enters the kept
   // island as a copy does, and a grant that came with it is that island's input.
-  // OPEN, FOUND BY THE GATE OF 1,000 AT BUILDER F4'S STOP (445 sequences clean, then this one; the seeds after 345
-  // had never been run): seed 446, operation 21 (`ship`): "s6 (passive) is solid for clock live and 22.2 m from s4
-  // of island i2, which was there: in one island, and no U5 pair". A ship that is entered 22 m from a craft whose
-  // pilot's socket is lost is admitted to that craft's island and no pair is opened. NOT ANALYSED TO ITS CAUSE.
-  // What is known: it fails the same way with the three things F4 changed in an island's life switched off by
-  // hand (resting, the row a report leaves as it is, the copies a merge hands over). `it.fails`: red when mended.
-  it.fails('OPEN, expected to fail: seed 446 holds every invariant (a ship entered 22 m from a craft, and no U5 pair)', async () => {
+  // SEEDS 446, 747 AND 931, found by the gate of 1,000 at builder F4's stop and left open there; ANALYSED AND MENDED
+  // BY BUILDER F5. One symptom ("in one island, and no U5 pair"), two causes:
+  //   446, operation 21 (`ship`), A FAULT OF src/universe: a ship entered 22.2 m ahead of a FERRY (a long vehicle)
+  //   with its pilot aboard. The island measures a pair between the vessels' origins; the directory measured it
+  //   between the rows' centres of mass WITH THE ISLAND'S RADII ABOUT THE ORIGINS: 31.9 m against 21.4 + 5.1 m,
+  //   "apart", no pair. A row's radius is now the radius of the sphere about the row's point (`host.rowRadius`,
+  //   switch `row.radius`; the reduced sequence with its twin is in clearing.test.ts). With that switch off this
+  //   seed fails again as it did.
+  //   747, operation 35 (`wait`), and 931, operation 8 (`contest`), THE LANE'S OWN BOOKKEEPING: two craft that CAME
+  //   TOGETHER BY THEIR OWN MOTION (747: two committed ships closing at 1.3 m/s; 931: a capsule that drifted back
+  //   onto a parked ferry after a burn, 1.3 m/s) were passed over at the first look at which their bounding
+  //   spheres overlapped and held to a U5 pair at the second. They are contact's business for as long as they
+  //   stay together (`Model.met`). And the lane compared the island's distance between origins with the ROWS'
+  //   radii; it measures two members of one island as the island does, by its own radii.
+  it('seed 446 holds every invariant (a ship entered 22 m ahead of a ferry: the rows\' spheres contain the island\'s, and the pair is opened)', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     await sequence(446, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });
 
-  // OPEN, FOUND BY THE SAME GATE (from seed 447 on: 300 sequences clean, then this one): seed 747, operation 35
-  // (`wait`): "s3 (unattended) is solid for clock live and 24.0 m from s2 of island i2, which was there: in one
-  // island, and no U5 pair", after `commit i2 s3` and `commit i2 s2` (two parked ships that were copies of one
-  // island, both committed into it). NOT ANALYSED TO ITS CAUSE. What is known: it fails the same way with the row
-  // rule of F4 switched off by hand. To be looked at first: the lane's own bookkeeping sees a pair apart only
-  // when one of the two is a vessel OF the island, so two copies that drifted together as copies were never
-  // "seen apart"; or `claims.commit` opens no pair for two ships that overlap only after the first was claimed.
-  it.fails('OPEN, expected to fail: seed 747 holds every invariant (two committed copies 24 m apart in one island, and no U5 pair)', async () => {
+  it('seed 747 holds every invariant (two committed ships that close on each other at 1.3 m/s are contact\'s business at every look, not at the first alone)', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     await sequence(747, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });
 
-  // OPEN, THE THIRD OF THE SAME GATE (from seed 748 on: 183 sequences clean, then this one; 932 to 1,000 not run):
-  // seed 931, operation 8 (`contest`): "s3 (passive) is solid for clock c4 and 19.6 m from s2 of island i5, which
-  // was there: in one island, and no U5 pair". NOT ANALYSED. The three open seeds (446, 747, 931) have ONE symptom
-  // and distances of 19.6 to 24.0 m, just under the sum of two capsules' radii: TO BE LOOKED AT FIRST, the lane
-  // measures between the vessels' ORIGINS (`Island.stateOf`) and the directory between their centres of mass
-  // (the rows), a few metres apart, so a pair the lane calls overlapping may not touch for `claims.materialise`.
-  it.fails('OPEN, expected to fail: seed 931 holds every invariant (a parked ship 19.6 m from a craft in one island, and no U5 pair)', async () => {
+  it('seed 931 holds every invariant (a capsule that drifts back onto a parked ferry after a burn came there by its own motion)', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     await sequence(931, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });
+
+  // OPEN, FOUND BY THE GATE'S SECOND THOUSAND AT BUILDER F5'S STOP (seeds 1,001 to 2,000 had never been run; 1 to
+  // 1,000 are green): seed 1268, operation 15, and seed 1842, operation 24, both an `attach` that seats an owner in
+  // her parked ship ON THE LIVE CLOCK: "s3 is in island i2 for the directory and not in the island". REDUCED to
+  // their shortest failing prefixes (16 and 25 operations), NOT TO A CAUSE. What is known (seed 1268, the look
+  // before and after): island i2 of the live clock held s3 as an unreserved copy (an island of the clock that
+  // paces a parked ship takes the vessel itself out of the far set) beside a GRANTED copy of another ship, and an
+  // island of another clock, 110 s ahead, held a second copy of s3 by value; the seat opened an island of the live
+  // clock for s3, which merged into i2 in the same pass; after it the directory counts s3 among i2's vessels and
+  // the host's island does not hold it. The three operations alone (a pilot, a ship parked inside its join
+  // distance, its owner's seat) do NOT fail: tests/universe/attach-copy.test.ts holds them. To be looked at first:
+  // what the host does with the copy of the OTHER clock's island and with the kept island's stale copy when the
+  // seat's island merges in (`UniverseHost` at `islandOpen` of reason `seat`, `merge`, and `part`).
+  for (const seed of [1268, 1842]) {
+    it.fails(`OPEN, expected to fail: seed ${seed} holds every invariant (an owner's seat in a ship of which two islands hold copies: in the island for the directory and not in the island)`, async () => {
+      const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
+      await sequence(seed, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+    });
+  }
 
   it('seed 345 holds every invariant (a merge hands the copies of the island that goes to the island that is kept)', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });

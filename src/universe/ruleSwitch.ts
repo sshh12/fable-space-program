@@ -183,6 +183,8 @@ export const RULE_SWITCHES = {
   'queue.resume': ['queue', 'a session that resumes inside the grace is not told its place again (pads.padSocketBack)'],
   'queue.classFirst': ['queue', 'a freed pad serves the smaller class before its own (pads.serveQueue)'],
   'queue.withdrawn': ['queue', 'a withdrawn pad still takes launches and its queue is not told (pads.withdrawPad)'],
+  'row.radius': ['U5', 'the radius of a row is the island\'s bounding radius about the vessel\'s ORIGIN, on a row that holds its centre of mass: a sphere about the wrong point (host.rowRadius)'],
+  'checkpoint.carried': ['15.4', 'an island is checkpointed between an input that applied the queued inputs of its tick and the advance that reports what they did: the bytes hold their effect and nothing ever reports it (host.after, checkpointAll)'],
   'report.coasting': ['15.3', 'a report that does not move a member sets its row at the report\'s tick all the same: every look at a coasting island writes the live part of every row it holds (islands.reportIsland)'],
   'census.manoeuvre': ['census', 'the revision of a row does not move when its island reports a changed trajectory: the census delta never names a vessel that burns (islands.reportIsland)'],
   'expiry.owned': ['expiry', 'a commanded craft does not lapse with its owner\'s retention (expiry.sweep)'],

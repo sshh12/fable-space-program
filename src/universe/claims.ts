@@ -434,15 +434,20 @@ function offerByRelation(u: UniverseCore, island: IslandRec, rec: VesselRec): vo
   const holder = res ? u.clockOf(res.clockId) : null;
   if (!res || !holder || ruleOff('U4.losing.offer')) return;
   const holderTick = u.tickOf(holder);
+  // "A pilot who is behind the holder's tick": the pilot's time is the tick of his CLOCK. His island may stand
+  // behind it for a moment (it rests between two looks, or is being brought to its clock when the denial comes),
+  // and an island that lags is not a pilot who is behind: he cannot jump back to a holder his clock is ahead of.
+  const mine = u.clocks.get(island.clockId);
+  const loserTick = mine ? Math.max(island.tick, u.tickOf(mine)) : island.tick;
   for (const accountId of islandPilots(u, island)) {
     const offers: TimeOffer[] =
-      island.tick < holderTick
+      loserTick < holderTick
         ? [{ kind: 'jump', toTick: holderTick, toClockId: holder.id, vesselId: rec.id, inPhase: false, label: 'JUMP' }]
         : [
             { kind: 'hold', label: 'IN USE: HOLD' },
             { kind: 'askAdvance', vesselId: rec.id, label: 'ASK TO ADVANCE' },
           ];
-    u.effect({ kind: 'offer', accountId, vesselId: rec.id, offers, text: island.tick < holderTick ? 'In use ahead of you' : 'In use behind you' });
+    u.effect({ kind: 'offer', accountId, vesselId: rec.id, offers, text: loserTick < holderTick ? 'In use ahead of you' : 'In use behind you' });
   }
 }
 

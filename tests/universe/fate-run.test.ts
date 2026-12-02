@@ -228,3 +228,104 @@ describe('U13 on real islands: a ship nobody attends that meets the air', () => 
     rg.host.dispose();
   }, 300_000);
 });
+
+// A SHIP THAT WAITS FOR ITS RUN WHEN THE UNIVERSE IS KILLED (builder F5; F4's item 5 (ii), not tested there: "no
+// restore point of any suite carries the flag `waiting`"). A far ship waits (`FarObject.waiting`: it stands at its
+// entry state, held, until a host has an island fly it) only when its fate is DEFERRED: the directory's timer
+// starts every other fate at the horizon, one tick before the far set would make the ship wait. A fate is
+// deferred by a reservation (U4, "order against everything else"), and the far set of the ship's pacing clock
+// goes on past its entry while an island of ANOTHER clock has the reservation (an island of the pacing clock
+// takes the vessel itself out of the far set; an island of another clock holds a copy by value). Here: Zoe's
+// ship sinks toward the air on the live clock with nobody aboard; Ann sinks beside it on a clock of her own, two
+// seconds ahead, and her island has the ship's reservation. The live clock reaches the ship's entry: its fate is
+// deferred, and the far set makes it wait. THE UNIVERSE IS KILLED THERE and made again from its store. Then Ann's
+// island is fenced, the reservation ends, and the fate that waited for it begins: the ship is run.
+describe('a far ship that waits for its run when the universe is killed is run after the restart: the same fate at the same tick as in the universe that never stopped (15.4, U13, U4)', () => {
+  async function flight(kill: boolean): Promise<{ fate: { reason: string; ut: number; latitude: number | null; longitude: number | null; from: string }; openedAt: number; steps: number }> {
+    const rg = await hostRig();
+    const seen = islandsOf(rg);
+    // Ann sinks toward the air in her capsule, ON A CLOCK OF HER OWN two seconds ahead of the live clock (she
+    // warped at 2x for two seconds, and is back at 1x).
+    const chaser = orbiter(rg.defs, 'chaser', CAPSULE, rg.mu, rg.leo, { x: -240_000, y: 0, z: 0 }, { x: -200, y: 0, z: 0 });
+    for (const c of chaser.crafts) c.ownerId = 'ann';
+    rg.u.account('ann');
+    rg.host.enter(chaser, rg.earth, rg.u.liveTick());
+    rg.seat('ann', 'chaser');
+    expect(rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(2) })).toMatchObject({ ok: true, rate: 2 });
+    rg.host.settle();
+    rg.run(2);
+    const clock = rg.u.clocks.get(rg.u.pilots.get('ann')!.clockId!)!;
+    expect(clock.id).not.toBe('live');
+    expect(rg.u.timeRequest('ann', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 })).toMatchObject({ ok: true, rate: 1 });
+    rg.host.settle();
+    rg.run(0.2);
+    expect(rg.u.tickOf(clock) - rg.u.liveTick()).toBe(2 * TPS);
+    // Zoe's ship, nobody aboard, paced by the live clock, with its head at the live tick: on Ann's own coast, a
+    // hundred metres beside where she was two seconds ago. At Ann's tick it is a hundred metres beside her.
+    const hers = rg.host.islandOfMember('chaser')!;
+    rg.host.input('ann', { kind: 'command', vesselId: 'chaser', command: { kind: 'lights' } });
+    const now = hers.island.stateOf('chaser')!;
+    const was = coast(rg, now, hers.island.tick, rg.u.liveTick());
+    const vessel = orbiter(rg.defs, 'second', CAPSULE, rg.mu, rg.leo);
+    vessel.r = { x: was.r.x, y: was.r.y + 100, z: was.r.z };
+    vessel.v = was.v;
+    for (const c of vessel.crafts) {
+      c.ownerId = 'zoe';
+      c.name = 'Second';
+    }
+    rg.u.account('zoe');
+    rg.host.enter(vessel, rg.earth, rg.u.liveTick());
+    // Her island, of her clock, holds a COPY of it and has its reservation (it is inside her armed margin); the
+    // ship itself stays in the far set of the live clock, which paces it.
+    for (let k = 0; k < 100 && rg.u.vessel('second')!.reservation === null; k++) await rg.fly(0.1);
+    const islandId = hers.id;
+    expect(rg.u.vessel('second')!.reservation).toMatchObject({ islandId, clockId: clock.id, committed: false });
+    expect(rg.host.farObject('second')).toMatchObject({ clockId: 'live' });
+    // The live clock reaches the ship's entry two seconds after Ann's island has passed it: the directory's timer
+    // finds the ship reserved and its fate waits (U4); the far set of the live clock brings the ship to its entry.
+    for (let k = 0; k < 2500 && !rg.host.farObject('second')?.object.waiting; k++) await rg.fly(0.1);
+    const second = rg.u.vessel('second')!;
+    expect(rg.host.farObject('second')?.object.waiting, 'the ship waits for its run').toBe(true);
+    expect(second.status).toBe('passive');
+    expect(second.reservation).toMatchObject({ islandId, committed: false });
+    expect(second.reservation!.clockId).not.toBe('live');
+    expect(rg.u.deferred.get('second')).toEqual([{ kind: 'fate' }]);
+    expect(seen.opened.filter((o) => o.reason === 'fate')).toHaveLength(0);
+    const waitedAt = rg.u.liveTick();
+    if (kill) {
+      // THE PROCESS DIES AND STARTS AGAIN (a restore that is not exact throws in the rig).
+      await rg.restore();
+      const again = islandsOf(rg);
+      seen.opened = again.opened;
+      seen.closed = again.closed;
+      expect(rg.u.liveTick()).toBe(waitedAt);
+      expect(rg.host.farObject('second')?.object.waiting, 'the restored ship waits for its run').toBe(true);
+      expect(rg.u.vessel('second')).toMatchObject({ status: 'passive' });
+      expect(rg.u.deferred.get('second')).toEqual([{ kind: 'fate' }]);
+    }
+    // Ann's island is fenced (its shard is lost; 6.1): the uncommitted reservation ends, the ship is exactly as it
+    // was, and the fate that waited for the release begins (U4).
+    expect(rg.u.fence(rg.u.vessel('second')!.reservation!.islandId)).not.toBeNull();
+    rg.host.settle();
+    expect(rg.u.vessel('second')!.reservation).toBeNull();
+    for (let k = 0; k < 900 && !rg.fates.some((f) => f.vesselId === 'second'); k++) await rg.fly(1);
+    const fates = rg.fates.filter((f) => f.vesselId === 'second');
+    expect(fates).toHaveLength(1);
+    const run = seen.opened.filter((o) => o.reason === 'fate');
+    expect(run.length).toBeGreaterThanOrEqual(1);
+    const fate = fates[0]!;
+    const out = { fate: { reason: fate.reason, ut: fate.ut, latitude: fate.latitude ?? null, longitude: fate.longitude ?? null, from: fate.from }, openedAt: waitedAt, steps: Math.round(fate.ut * TPS) };
+    rg.host.dispose();
+    return out;
+  }
+
+  it('killed while it waited, restored, run: its fate is the simulation\'s own, at the tick and the place of the flight that was never stopped', async () => {
+    const never = await flight(false);
+    const restored = await flight(true);
+    expect(never.fate.from).toBe('island');
+    expect(['impact', 'burnedUp']).toContain(never.fate.reason);
+    expect(restored.openedAt).toBe(never.openedAt);
+    expect(restored.fate).toEqual(never.fate);
+    expect(restored.steps).toBe(never.steps);
+  }, 600_000);
+});
