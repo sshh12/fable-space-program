@@ -1177,7 +1177,7 @@ export function createShell(deps: ShellDeps): Shell {
   };
 
   // Link banners: what is wrong, in the player's words, and the one thing to do about it (its key is true).
-  const banner = { root: null as HTMLElement | null, text: el('p', 'sh-body', ''), action: null as (() => void) | null };
+  const banner = { root: null as HTMLElement | null, text: el('p', 'sh-body sh-name', ''), action: null as (() => void) | null };
   const bannerState = (): { key: string; label: string; text: () => string; practice: boolean; tone: 'warn' | '' } | null => {
     const st = machine.state();
     if (practiceOn() || (st.main !== 'hub' && st.main !== 'deploy' && st.main !== 'flightMenu')) return null;
@@ -1185,7 +1185,8 @@ export function createShell(deps: ShellDeps): Shell {
     const lobby = deps.lobby.stores.presence.get().lobbies[0];
     const inMenu = st.main === 'hub' || st.main === 'deploy';
     const offer = inMenu && deps.practice !== null && st.lock === null;
-    const reason = (fallback: string): string => (link.reason !== null ? clipText(link.reason, 160) : fallback);
+    // The link's reason is the server's string: isolated from the sentence it stands in (the banner's line also breaks a word with no break in it: found by hostile.spec.ts).
+    const reason = (fallback: string): string => (link.reason !== null ? `⁨${clipText(link.reason, 160)}⁩` : fallback);
     switch (link.state) {
       case 'reconnecting':
         return { key: `reconnecting|${offer}`, label: 'Connection lost · reconnecting', text: () => `${reason('The universe is not answering.')}${deps.lobby.stores.link.get().graceRemaining !== null ? ` Your session is held for another ${span(Math.ceil(deps.lobby.stores.link.get().graceRemaining!))}.` : ''}`, practice: offer, tone: 'warn' };

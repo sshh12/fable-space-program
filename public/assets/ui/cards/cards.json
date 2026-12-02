@@ -1,7 +1,7 @@
 {
  "$comment": "Pictures of the menu cards, rendered by the game itself: tests/browser/menu/cards.spec.ts with CARDS_RECORD=1, the shell lab (labs/shell) on the real render packages, real Chrome on the GPU of the build machine. Every picture is original work of this project (no outside source).",
- "renderedAt": "2026-12-01",
- "renderedFromCommit": "b5302a9",
+ "renderedAt": "2026-12-02",
+ "renderedFromCommit": "8974501b",
  "page": "/labs/shell/?governor=off",
  "viewport": {
   "width": 960,
@@ -32,50 +32,10 @@
    "id": "hub-resume",
    "file": "hub-resume.jpg",
    "view": {
-    "subject": "earth"
+    "subject": "turntable"
    },
-   "query": "/labs/shell/?governor=off&queue=free&live=0&padhour=12",
-   "note": "the planet from the menu orbit above the dawn line"
-  },
-  {
-   "id": "site-ka-lae-day",
-   "file": "site-ka-lae-day.jpg",
-   "view": {
-    "subject": "site",
-    "siteId": "ka-lae"
-   },
-   "query": "/labs/shell/?governor=off&queue=free&live=0&padhour=12",
-   "note": "Ka Lae Pacific Spaceport from above with its pads in view, day there (the home pad at its local noon)"
-  },
-  {
-   "id": "site-madrakah-night",
-   "file": "site-madrakah-night.jpg",
-   "view": {
-    "subject": "site",
-    "siteId": "madrakah"
-   },
-   "query": "/labs/shell/?governor=off&queue=free&live=0&padhour=12",
-   "note": "Madrakah Coast Spaceport from above with its pads in view, night there (the home pad at its local noon)"
-  },
-  {
-   "id": "site-ka-lae-night",
-   "file": "site-ka-lae-night.jpg",
-   "view": {
-    "subject": "site",
-    "siteId": "ka-lae"
-   },
-   "query": "/labs/shell/?governor=off&queue=free&live=0&padhour=0",
-   "note": "Ka Lae Pacific Spaceport from above with its pads in view, night there (the home pad at its local midnight)"
-  },
-  {
-   "id": "site-madrakah-day",
-   "file": "site-madrakah-day.jpg",
-   "view": {
-    "subject": "site",
-    "siteId": "madrakah"
-   },
-   "query": "/labs/shell/?governor=off&queue=free&live=0&padhour=0",
-   "note": "Madrakah Coast Spaceport from above with its pads in view, day there (the home pad at its local midnight)"
+   "query": "/labs/shell/?governor=off&queue=free&live=0&scene=lowOrbit&reduced=1",
+   "note": "the first craft the library can show, in a low orbit of the Earth"
   }
  ]
 }

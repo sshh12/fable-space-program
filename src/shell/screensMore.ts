@@ -188,6 +188,7 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
       setText(facts, `${vehicle ? `${vehicleTitle(ctx, vehicle)} · ` : ''}removed ${w.ago}`);
       block.hidden = true;
       go.root.setAttribute('aria-disabled', 'true');
+      go.sub.dataset['v'] = 'gone';
       setText(go.sub, 'Removed: nothing to resume');
       return;
     }
@@ -203,7 +204,12 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
     setText(block, b ?? '');
     block.hidden = b === null;
     go.root.setAttribute('aria-disabled', String(b !== null));
-    setText(go.sub, b !== null ? 'Cannot be resumed now' : clipText(s.name, NAME_MAX));
+    // The ship's name under "Resume" is a player's string: an isolated run, as everywhere (found by hostile.spec.ts).
+    const under = b !== null ? 'Cannot be resumed now' : `name:${s.name}`;
+    if (go.sub.dataset['v'] !== under) {
+      go.sub.dataset['v'] = under;
+      go.sub.replaceChildren(b !== null ? 'Cannot be resumed now' : playerText(s.name, NAME_MAX));
+    }
   };
   live();
   return {

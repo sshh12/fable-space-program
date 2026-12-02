@@ -13,7 +13,7 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, expectNoErrors, test } from '../harness';
-import { clipped, openLab, press, settle, waitFocus, waitModal, waitState } from './menuPage';
+import { clipped, heroSettled, openLab, press, settle, waitFocus, waitModal, waitState } from './menuPage';
 
 test.setTimeout(15 * 60_000);
 
@@ -25,7 +25,9 @@ let problems: string[] = [];
 
 /** The screen as it stands: nothing is made of the string but text, each occurrence is isolated, nothing leaves its box. */
 async function check(page: Page, where: string, marker: string, expectShown = true): Promise<void> {
-  await settle(page, 12);
+  // The screen as it STANDS: its entrance (a slide of a few pixels) and the camera's glide are over.
+  if (where !== 'the transit') await heroSettled(page, 12);
+  else await settle(page, 12);
   const found = await page.evaluate((m) => {
     const root = document.querySelector<HTMLElement>('.sh-root')!;
     const out = { shown: 0, loose: [] as string[], made: root.querySelectorAll('img, script, iframe, object, embed').length, ran: (window as unknown as { __pwned?: number }).__pwned ?? 0, wide: [] as string[] };
