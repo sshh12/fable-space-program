@@ -96,6 +96,9 @@ test('the menu DOM costs at most 0.5 ms of main thread a frame, refreshes text a
     const worst = sorted[sorted.length - 1] ?? 0;
     out['transit'] = { frames: tr.frameMs.length, p50: sorted[Math.floor(sorted.length * 0.5)], p99: sorted[Math.floor(sorted.length * 0.99)], worst, over33: tr.frameMs.filter((f) => f >= FRAME_LIMIT_MS).length };
     console.log(`[menu perf] transit: ${JSON.stringify(out['transit'])}`);
+    // Where along the dive a long frame fell (its index of the frames, and the camera's step in it, m: large from orbit, small at the pad).
+    const long = tr.frameMs.map((ms, i) => ({ i, ms: Math.round(ms * 10) / 10, stepM: Math.round(tr.steps[i] ?? 0) })).filter((f) => f.ms >= FRAME_LIMIT_MS);
+    if (long.length > 0) console.log(`[menu perf] frames at or above ${FRAME_LIMIT_MS} ms: ${JSON.stringify(long)}`);
     expect(worst).toBeLessThan(FRAME_LIMIT_MS);
     expect((await hooks(page)).scrimRects).toBe(0);
   });
