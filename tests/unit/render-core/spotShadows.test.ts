@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LocalLight } from '@/core/contracts/render';
 import { mat4, v3, type Mat4, type Vec3 } from '@/core/math';
 import { frustumTangents } from '@/render/core/frame/math';
-import { SPOT_SHADOW_KEEP, SPOT_SHADOW_MAX, SpotShadowChooser, sphereCoverage, spotBrightnessAtCamera, spotReachSphere, spotShadowWeight, spotViewProj, type SpotChoiceView } from '@/render/core/shadows/spotShadows';
+import { SPOT_SHADOW_KEEP, SPOT_SHADOW_MAX, SpotShadowChooser, sphereCoverage, spotBrightnessAtCamera, spotReachSphere, spotReachesPicture, spotViewProj, type SpotChoiceView } from '@/render/core/shadows/spotShadows';
 
 const DEG = Math.PI / 180;
 
@@ -73,7 +73,7 @@ describe('the budget of shadowed spots (request shell-menu-5)', () => {
   const ahead: SpotChoiceView = { view: lookRotation({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }), side: SIDE };
   const spot = (intensity: number, x: number, castShadow = true): LocalLight => ({ kind: 'spot', posRelCam: { x, y: 0, z: 20 }, dirRelCam: { x: 0, y: 0, z: -1 }, intensity: [intensity, intensity, intensity], range: 100, castShadow });
 
-  it('the maps go to the spots that ask and weigh most in the picture, at most SPOT_SHADOW_MAX, the heaviest in layer 0; lamps alike whose beams fill the picture: the brightest at the camera, the rule as it was', () => {
+  it('from a fresh start the maps go to the spots that ask and are brightest at the camera, at most SPOT_SHADOW_MAX, the brightest in layer 0: the rule as it was, wherever every beam reaches the picture', () => {
     const lights: LocalLight[] = [spot(1e5, 50), spot(1e6, 50), spot(1e7, 50, false), spot(1e6, 500), { kind: 'point', posRelCam: { x: 1, y: 0, z: 0 }, intensity: [1e9, 1e9, 1e9], range: 10 }];
     const chosen = new SpotShadowChooser().choose(lights, ahead);
     expect(SPOT_SHADOW_MAX).toBe(2);
@@ -82,19 +82,18 @@ describe('the budget of shadowed spots (request shell-menu-5)', () => {
       { light: lights[0], slot: 1 },
     ]);
     expect(chosen.map((c) => c.light)).toEqual(asItWas(lights));
-    // On the pad from 190 m, anywhere on an orbit: every mast's beam fills the picture, they weigh the same,
-    // and a fresh choice is the one the core always made (the two nearest).
-    for (let deg = 3; deg < 360; deg += 7) {
-      const eye = orbitEye(deg, 190, 60);
-      const lights = padLights(eye);
-      for (const l of lights) expect(spotShadowWeight(l, viewOf(eye, AIM))).toBe(spotShadowWeight(lights[0]!, viewOf(eye, AIM)));
-      expect(new SpotShadowChooser().choose(lights, viewOf(eye, AIM)).map((c) => c.light)).toEqual(asItWas(lights));
+    // On the pad from 190 m and from 340 m, anywhere on an orbit: every mast's beam reaches the picture, and a
+    // fresh choice is the one the core always made (the two nearest), in the same layers.
+    for (const [distance, height] of [[190, 60], [340, 135]] as const) {
+      for (let deg = 3; deg < 360; deg += 7) {
+        const eye = orbitEye(deg, distance, height);
+        const lights = padLights(eye);
+        for (const l of lights) expect(spotReachesPicture(l, viewOf(eye, AIM))).toBe(true);
+        const fresh = new SpotShadowChooser().choose(lights, viewOf(eye, AIM));
+        expect(fresh.map((c) => c.light)).toEqual(asItWas(lights));
+        expect(fresh.map((c) => c.slot)).toEqual([0, 1]);
+      }
     }
-    // From 340 m the masts beyond the vehicle, whose beams come towards the camera, weigh more than the two nearest.
-    const far = orbitEye(0);
-    const weights = padLights(far).map((l) => spotShadowWeight(l, viewOf(far, AIM)));
-    expect(weights[1]! / weights[0]!).toBeGreaterThan(1.3);
-    expect(new SpotShadowChooser().choose(padLights(far), viewOf(far, AIM)).map((c) => padLights(far).findIndex((l) => v3.dist(l.posRelCam, c.light.posRelCam) < 1e-9)).sort()).toEqual([1, 2]);
   });
 
   it('is decided by the order of frame.lights when two spots count the same, and is the same on every call from a fresh start', () => {
@@ -119,7 +118,7 @@ describe('the budget of shadowed spots (request shell-menu-5)', () => {
     const behind: LocalLight = { kind: 'spot', posRelCam: { x: -30, y: 0, z: 0 }, dirRelCam: { x: -1, y: 0, z: 0 }, cone: [10 * DEG, 30 * DEG], intensity: [1e9, 1e9, 1e9], range: 60, castShadow: true };
     const reach = spotReachSphere(behind);
     expect(sphereCoverage(reach.center, reach.radius, ahead)).toBe(0);
-    expect(spotShadowWeight(behind, ahead)).toBe(0);
+    expect(spotReachesPicture(behind, ahead)).toBe(false);
     const lights = [behind, spot(1e4, 80), spot(2e4, 80)];
     expect(asItWas(lights)[0]).toBe(behind);
     expect(new SpotShadowChooser().choose(lights, ahead).map((c) => lights.indexOf(c.light))).toEqual([2, 1]);
@@ -130,54 +129,81 @@ describe('the budget of shadowed spots (request shell-menu-5)', () => {
     expect(sphereCoverage(spotReachSphere(turned).center, spotReachSphere(turned).radius, ahead)).toBe(1);
   });
 
-  it('a night pad with every floodlight in view: over a slow orbit of the camera the same masts cast in the same layers, where the rule as it was changed them four times', () => {
-    // A stronger bank on the tower beside the vehicle and four masts round the pad; the camera goes round at 190 m, 60 m up.
+  it('a night pad with every floodlight in view: over a slow orbit of the camera the set changes once per mast passed, after the point where two masts are equally bright, and not back on the way back at that place', () => {
+    // A stronger bank on the tower beside the vehicle and four masts round the pad; the camera goes round at 190 m,
+    // 60 m up, in steps of 0.1 degrees (0.33 m of camera travel), there and back.
     const tower = (eye: Vec3): LocalLight => ({ kind: 'spot', posRelCam: v3.sub({ x: 12, y: 0, z: 95 }, eye), dirRelCam: v3.normalize({ x: -0.2, y: 0, z: -1 }), cone: [30 * DEG, 50 * DEG], intensity: [3e7, 3e7, 3e7], range: 200, radius: 0.8, castShadow: true });
     const sceneAt = (deg: number): { eye: Vec3; lights: LocalLight[] } => {
-      const eye = orbitEye(10 + deg, 190, 60);
+      const eye = orbitEye(deg, 190, 60);
       return { eye, lights: padLights(eye, [tower(eye)]) };
     };
     const chooser = new SpotShadowChooser();
-    const first = sceneAt(0);
+    const first = sceneAt(10);
     let last = chooser.choose(first.lights, viewOf(first.eye, AIM)).map((c) => ({ index: first.lights.indexOf(c.light), slot: c.slot }));
-    // The tower's bank and the nearest mast... the first frame is the rule as it was.
+    // The tower's bank and the nearest mast: the first frame is the rule as it was.
     expect(last.map((c) => c.index)).toEqual(asItWas(first.lights).map((l) => first.lights.indexOf(l)));
-    let changes = 0;
-    let changesAsItWas = 0;
+    const there: number[] = [];
+    const back: number[] = [];
+    const plain: number[] = [];
     let before = asItWas(first.lights)
       .map((l) => first.lights.indexOf(l))
       .sort()
       .join();
-    // One revolution in steps of 0.1 degrees (0.33 m of camera travel).
-    for (let step = 1; step <= 3600; step++) {
-      const s = sceneAt(step * 0.1);
+    const walk = (deg: number, into: number[], countPlain: boolean): void => {
+      const s = sceneAt(deg);
       // Every beam reaches into the picture throughout.
-      for (const l of s.lights) expect(spotShadowWeight(l, viewOf(s.eye, AIM))).toBeGreaterThan(0);
+      for (const l of s.lights) expect(spotReachesPicture(l, viewOf(s.eye, AIM))).toBe(true);
       const now = chooser.choose(s.lights, viewOf(s.eye, AIM)).map((c) => ({ index: s.lights.indexOf(c.light), slot: c.slot }));
-      if (now.map((c) => c.index).join() !== last.map((c) => c.index).join()) changes++;
+      expect(now.length).toBe(2);
+      if (now.map((c) => c.index).join() !== last.map((c) => c.index).join()) into.push(Math.round(deg));
+      // A light that still casts is still in its layer.
       for (const c of now) expect(c.slot).toBe(last.find((p) => p.index === c.index)?.slot ?? c.slot);
       last = now;
       const old = asItWas(s.lights)
         .map((l) => s.lights.indexOf(l))
         .sort()
         .join();
-      if (old !== before) changesAsItWas++;
+      if (countPlain && old !== before) plain.push(Math.round(deg));
       before = old;
+    };
+    for (let step = 1; step <= 3600; step++) walk(10 + step * 0.1, there, true);
+    for (let step = 3599; step >= 0; step--) walk(10 + step * 0.1, back, false);
+    // The rule as it was changes the second mast where two are equally near: at 90, 180, 270 and 360 degrees.
+    expect(plain).toEqual([90, 180, 270, 360]);
+    // With the hold: as many changes, each later on the way there (and earlier on the way back): never at the same place.
+    expect(there.length).toBe(4);
+    expect(back.length).toBe(4);
+    for (let i = 0; i < 4; i++) {
+      expect(there[i]! - plain[i]!, `the change after ${plain[i]} degrees, there`).toBeGreaterThanOrEqual(3);
+      expect(there[i]! - plain[i]!).toBeLessThanOrEqual(20);
+      expect(plain[i]! - back[3 - i]!, `the change before ${plain[i]} degrees, back`).toBeGreaterThanOrEqual(3);
     }
-    expect(changes).toBe(0);
-    expect(last.length).toBe(2);
-    expect(changesAsItWas).toBe(4);
+    // A camera that sways 2 degrees either way about an equal point changes nothing, whichever pair it came with.
+    for (const from of [80, 100]) {
+      const sway = new SpotShadowChooser();
+      const cast = (deg: number): string => {
+        const s = sceneAt(deg);
+        return sway
+          .choose(s.lights, viewOf(s.eye, AIM))
+          .map((c) => s.lights.indexOf(c.light))
+          .sort()
+          .join();
+      };
+      const start = cast(from);
+      for (let deg = from; from < 90 ? deg <= 88 : deg >= 92; deg += from < 90 ? 0.1 : -0.1) expect(cast(deg)).toBe(start);
+      for (let i = 0; i < 600; i++) expect(cast(90 + 2 * Math.sin(i / 30) * (from < 90 ? -1 : 1)), `frame ${i} from ${from} degrees`).toBe(start);
+    }
   });
 
-  it('a holder gives way only to a spot that weighs SPOT_SHADOW_KEEP times as much in the picture; a dimmed lamp is the same lamp; a cut of the camera starts afresh', () => {
+  it('a holder gives way only to a spot that is SPOT_SHADOW_KEEP times as bright at the camera; a dimmed lamp is the same lamp; a cut of the camera starts afresh', () => {
     expect(SPOT_SHADOW_KEEP).toBe(1.25);
-    // Three lamps of three builds side by side, lighting the same ground 80 m ahead: the same share of the picture each.
+    // Three lamps of three builds side by side 80 m ahead, lighting the same ground: as bright at the camera as their gains.
     const lamp = (i: number, gain: number, shift = 0): LocalLight => ({ kind: 'spot', posRelCam: { x: 80 + shift, y: i - 1, z: 20 }, dirRelCam: { x: 0, y: 0, z: -1 }, cone: [15 * DEG, 35 * DEG], intensity: [1e6 * gain, 1e6 * gain, 1e6 * gain], range: 60, radius: 0.1 * (i + 1), castShadow: true });
     const scene = (gains: [number, number, number], shift = 0): LocalLight[] => gains.map((g, i) => lamp(i, g, shift));
     const cast = (c: SpotShadowChooser, lights: LocalLight[]): number[] => c.choose(lights, ahead).map((x) => lights.indexOf(x.light)).sort();
     const layerOf = (c: SpotShadowChooser, lights: LocalLight[], lampIndex: number): number | undefined => c.choose(lights, ahead).find((x) => lights.indexOf(x.light) === lampIndex)?.slot;
     const chooser = new SpotShadowChooser();
-    for (const l of scene([1, 1, 1])) expect(spotShadowWeight(l, ahead) / spotShadowWeight(scene([1, 1, 1])[0]!, ahead)).toBeCloseTo(1, 2);
+    for (const l of scene([1, 1, 1])) expect(spotBrightnessAtCamera(l) / spotBrightnessAtCamera(scene([1, 1, 1])[0]!)).toBeCloseTo(1, 3);
     expect(cast(chooser, scene([0.97, 1.03, 0.9]))).toEqual([0, 1]);
     const layerOfLamp0 = layerOf(chooser, scene([0.97, 1.03, 0.9]), 0);
     // The third grows brighter: at 1.2 times the lighter holder it has no map, at 1.3 times it takes that holder's, in its layer.
@@ -230,13 +256,13 @@ describe('the budget of shadowed spots (request shell-menu-5)', () => {
       if (now !== last) back.push(x);
       last = now;
     }
-    // Lamps 1 and 3 weigh the same at 400 m; lamp 2 never weighs 1.25 times the holder on the way.
+    // Lamps 1 and 3 are equally bright at 400 m; lamp 2 is never 1.25 times as bright as the holder on the way.
     expect(there.length).toBe(1);
     expect(back.length).toBe(1);
     expect(there[0]!).toBeGreaterThan(600);
     expect(back[0]!).toBeLessThan(200);
     expect(last).toBe('0,1');
-    // Back to the middle lamp (which is the heaviest there, by less than the hold) and swaying about it by 150 m either way.
+    // Back to the middle lamp (which is the brightest there, by less than the hold) and swaying about it by 150 m either way.
     for (let x = 2; x <= 400; x += 2) expect(cast(x)).toEqual([0, 1]);
     for (let i = 0; i < 400; i++) expect(cast(400 + 150 * Math.sin(i / 60))).toEqual([0, 1]);
     chooser.restart();

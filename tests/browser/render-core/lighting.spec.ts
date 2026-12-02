@@ -605,9 +605,9 @@ test('a night pad with every floodlight in view: casters whose far level of deta
   const there = await sweep(0, 360, 2);
   await saveScreenshot(page, 'render-core', 'lighting-floodlit-night');
   const back = await sweep(360, 0, -2);
-  // Four masts alike that light the same tower weigh nearly the same in the picture from anywhere: the set changes
-  // rarely (the rule as it was, the two nearest, changes it four times a revolution and at every near pass of a
-  // mast), one mast at a time, and a change is kept: the way back does not undo it where it was made.
+  // The two masts brightest at the camera cast, and a mast that casts keeps its map until another is 1.25 times as
+  // bright: the set changes once per mast passed (four times a revolution at most), after the point where two are
+  // equally bright, one mast at a time, and a change is kept: the way back does not undo it where it was made.
   console.log(`floodlit night pad, the set of casting masts over an orbit: there ${there.map((c) => `${c.yaw} deg [${c.from}] -> [${c.to}]`).join(', ') || 'no change'}; back ${back.map((c) => `${c.yaw} deg [${c.from}] -> [${c.to}]`).join(', ') || 'no change'}`);
   expect(there.length).toBeLessThanOrEqual(4);
   expect(back.length).toBeLessThanOrEqual(4);

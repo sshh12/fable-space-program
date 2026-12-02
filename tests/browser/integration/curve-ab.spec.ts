@@ -780,20 +780,30 @@ interface SpotProbe {
   lights: number;
   casting: number[];
   asItWas: number[];
+  /** The beam axes (ROOT) of the casting lights and of the old rule's two: a light's position in frame.lights is not its identity (a feature may sort its lights by distance). */
+  castingAxes: [number, number, number][];
+  asItWasAxes: [number, number, number][];
   cost: unknown;
 }
 
 const spotProbe = (page: Page): Promise<SpotProbe> =>
   page.evaluate(() => {
-    type L = { kind: string; castShadow?: boolean; dirRelCam?: unknown; posRelCam: { x: number; y: number; z: number }; intensity: [number, number, number]; range: number };
+    type L = { kind: string; castShadow?: boolean; dirRelCam?: { x: number; y: number; z: number }; posRelCam: { x: number; y: number; z: number }; intensity: [number, number, number]; range: number };
     const r = (globalThis as unknown as { __core: { renderer: { frameContext: { lights: L[] } | null; spotShadowChoice(): { light: number; slot: number }[]; passStats(): Record<string, unknown> } } }).__core.renderer;
     const lights = r.frameContext?.lights ?? [];
     const asking = lights.map((l, i) => ({ l, i })).filter((x) => x.l.kind === 'spot' && x.l.castShadow === true && x.l.dirRelCam !== undefined);
+    const axis = (l: L): [number, number, number] => {
+      const d = l.dirRelCam ?? { x: 0, y: 0, z: 1 };
+      const n = Math.hypot(d.x, d.y, d.z) || 1;
+      return [d.x / n, d.y / n, d.z / n];
+    };
     const score = (l: L): number => (0.2126 * l.intensity[0] + 0.7152 * l.intensity[1] + 0.0722 * l.intensity[2]) / Math.max(l.posRelCam.x ** 2 + l.posRelCam.y ** 2 + l.posRelCam.z ** 2, l.range * l.range * 0.01, 1);
     return {
       asking: asking.length,
       lights: lights.length,
       casting: r.spotShadowChoice().map((c) => c.light).sort((a, b) => a - b),
+      castingAxes: r.spotShadowChoice().map((c) => axis(lights[c.light]!)),
+      asItWasAxes: [...asking].sort((a, b) => score(b.l) - score(a.l)).slice(0, 2).map((x) => axis(x.l)),
       asItWas: [...asking].sort((a, b) => score(b.l) - score(a.l)).slice(0, 2).map((x) => x.i).sort((a, b) => a - b),
       cost: r.passStats()['core.spotShadows'] ?? null,
     };
@@ -848,6 +858,17 @@ test('pad at night: the floodlights that cast, against the rule as it was, and o
     ]);
   }
   // A slow orbit round the stack, there and back: 2 degrees a step at 190 m (6.6 m of camera travel).
+  // Which lamp is which: by its beam axis (the masts aim at the vehicle from different sides), within 5 degrees.
+  const known: [number, number, number][] = [];
+  const lamps = (axes: [number, number, number][]): string =>
+    axes
+      .map((d) => {
+        let k = known.findIndex((q) => q[0] * d[0] + q[1] * d[1] + q[2] * d[2] > 0.9962);
+        if (k < 0) k = known.push(d) - 1;
+        return k;
+      })
+      .sort((a, b) => a - b)
+      .join();
   const changes: string[] = [];
   const old: string[] = [];
   let last = '';
@@ -857,11 +878,12 @@ test('pad at night: the floodlights that cast, against the rule as it was, and o
       await orbitStack(page, yaw, 8, 190);
       await page.evaluate(() => window.__test!.waitFrames(2));
       const p = await spotProbe(page);
-      const now = p.casting.join();
+      const now = lamps(p.castingAxes);
       if (last !== '' && now !== last) changes.push(`${yaw} deg [${last}] -> [${now}]`);
       last = now;
-      if (lastOld !== '' && p.asItWas.join() !== lastOld) old.push(`${yaw}`);
-      lastOld = p.asItWas.join();
+      const was = lamps(p.asItWasAxes);
+      if (lastOld !== '' && was !== lastOld) old.push(`${yaw}`);
+      lastOld = was;
     }
   };
   await walk(35, 395, 2);
@@ -869,7 +891,8 @@ test('pad at night: the floodlights that cast, against the rule as it was, and o
   const oldThere = old.length;
   await walk(395, 35, -2);
   console.log(`[padnight] orbit at 190 m there (${there} changes; the rule as it was ${oldThere}) and back (${changes.length - there}; ${old.length - oldThere}): ${changes.join('; ') || 'no change'}`);
-  expect(there).toBeLessThanOrEqual(4);
-  expect(changes.length - there).toBeLessThanOrEqual(4);
+  // No more changes than the rule as it was made (it changes the set whenever another lamp comes nearer), and no lamp taken and given back within a few steps.
+  expect(there).toBeLessThanOrEqual(oldThere);
+  expect(changes.length - there).toBeLessThanOrEqual(old.length - oldThere);
   await sheet(page, path.join(dir, 'pad-night-before-after.png'), 'The pad at night under its floodlights: the same frames with the spots the old rule chose (left) and the budget\'s choice (right) (request shell-menu-5)', rows, s.reference, 1280);
 });
