@@ -250,7 +250,14 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
       if (h) hashes.push(`${h.island.tick} ${h.island.hash()}`);
     };
     await lb.run(20, 0.1, record);
-    const slots = (): string[] => terrain.holdings().flatMap((h) => h.slots).sort();
+    // The names as their owners call them: a policy that puts a name of its own before its slots at the authority
+    // (one policy per host, a new number for every policy made) is taken off, so that two runs can be compared.
+    const slots = (): string[] =>
+      terrain
+        .holdings()
+        .flatMap((h) => h.slots)
+        .map((s) => s.replace(/^policy-[0-9]+[/]/, ''))
+        .sort();
     const slotsWhileBoth = slots();
     if (withBob) {
       // Bob's side leaves: his craft and his clock's debris are removed, his island and his clock's far set are let go.
