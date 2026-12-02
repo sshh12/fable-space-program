@@ -5,8 +5,9 @@ Two artefacts in the baked terrain of the Earth and the Moon, found by the exhau
 tools, the affected tiles re-baked from the sources the project already uses, and what was left alone.
 
 **State (2026-12-02): STEP ONE IS DONE AND COMMITTED** (the Earth's levels 4 to 7, the Moon's 4 to 6, what derives
-from them, the content hashes, the guard, the local packs, the bounds). **STEP TWO (the resident levels 0 to 3,
-ordered by the lead on 2026-12-02) IS NOT STARTED** (section 12). Three things wait for someone who may do them:
+from them, the content hashes, the guard, the local packs, the bounds) by the first builder. **STEP TWO (the
+resident levels 0 to 3, ordered by the lead on 2026-12-02) is a SECOND builder's** (section 12; the first
+builder's notes for it are section 13). Three things of step one wait for someone who may do them:
 - the BUCKET is behind the local packs: `npx tsx tools/pack/cli.ts upload --sets=earth,moon
   --boot=05306b43e522bcdb53821910d92ad23f` has NOT been run (section 9);
 - `tests/mission/golden.json` still names the old tile hashes, so the mission suite is 38 of 39 with the flight's
@@ -15,8 +16,9 @@ ordered by the lead on 2026-12-02) IS NOT STARTED** (section 12). Three things w
 
 Sections: 1 causes, 2 rules, 3 tools, 4 the Earth's numbers, 5 the Moon's numbers, 6 the proofs of step one,
 7 the resident levels (what is wrong in them, not written), 8 scan, bounds, tests, mission, 9 packs and the
-deploy step, 10 what is not fixed, 11 reference checkpoints, 12 step two. (Sections 5 and 7 were written before
-4: they stand in that order below.)
+deploy step, 10 what is not fixed, 11 reference checkpoints, 12 step two (the second builder's), 13 the first
+builder's notes for step two. (Sections 5 and 7 were written before 4, and 12 before 8: they stand in that order
+below.)
 
 ## 1. The causes
 
@@ -582,12 +584,12 @@ first bake's 955 tiles under `data/cache/earth/work/coastfix-backup/` and `data/
 (36 MB; the restore, and the "before" of every check above), the evidence under
 `out/scratch/terrain-artefacts/evidence/`.
 
-## 12. STEP TWO (the resident tiles): ordered by the lead on 2026-12-02, NOT STARTED
+## 13. Step two: the FIRST builder's notes (it did not start step two; section 12 is the second builder's)
 
 The lead's order: after step one is committed, consistent and green, correct the resident tiles too (26 on the
 Moon, 71 on the Earth), as a second step with its own proof; keep it only if the mission's state hash stays
 `d534fd6218d2189d`, otherwise restore byte for byte and file it under `docs/qa/v2/held/terrain-resident-tiles/`.
-This builder stopped at the end of step one (its context budget). What step two needs, in order:
+The first builder stopped at the end of step one (its context budget). What it saw step two to need, in order:
 
 **(a) What the artefact amounts to at each resident level, and how the tiles are made** (measured in step one,
 section 7): Moon, largest error by level 0 / 1 / 2 / 3: 2,263.5 / 2,211.5 / 2,392 / 2,499.5 m (south), 855.5 /
