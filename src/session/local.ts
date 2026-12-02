@@ -489,6 +489,19 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     if (!this.mission.failed && !this.roster.some((v) => this.controllable(v))) this.mission.fail('Every command part was lost');
   }
 
+  /**
+   * A further craft of the session's account enters its universe by value at the clock's tick, given in BCI
+   * of `bodyId`: a passive row of the directory, held in the far set of the live clock like every vessel the
+   * pilot is not flying (a second ship left parked, a scene of a lab or a test).
+   */
+  addVessel(vessel: Vessel, bodyId: string): void {
+    this.universeHost.enter(vessel, bodyId, this.tick);
+    if (!this.roster.includes(vessel)) this.roster.push(vessel);
+    this.warpStamp = -1;
+    this.mustStamp = -1;
+    this.touch();
+  }
+
   /** Formation about the pilot's island, now (the host's rule: ARCHITECTURE 7.3). */
   form(): void {
     const h = this.hostedIsland();
