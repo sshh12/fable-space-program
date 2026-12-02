@@ -217,7 +217,7 @@ blend's two shares are as they were.
 - THE NUMBERS (R2.10's table). The Moon: T is the rules' 2 km on 99.8 % of the surface (the bound exceeds
   1,200 m on 0.15 %, at the two poles: T up to 4.5 km there); the landing site of the original mission 634 m
   (656 m within 30 km). The Earth: the bound exceeds 1,200 m on 13 % of the surface (the mountain ranges, the
-  high islands and steep coasts) and 2,000 m on 0.7 %; K2 3,071 m (T 4,879 m), Dhaulagiri 2,959 m; THE LAUNCH
+  high islands and steep coasts) and 2,000 m on 0.7 %; K2 3,070 m (T 4,877 m), Dhaulagiri 2,958 m; THE LAUNCH
   SITE 1,585 m at the pad, 1,632 m within 10 km (T 2,592 to 2,665 m): NOT under 1,200 m as the decision
   assumed. The record's 995 m there (R2.9) measured the ground above the SEA where the stable surface lies
   under it; `IslandEnv.terrainHeight` measures the radar altitude of its hand-over from the stable surface
@@ -232,15 +232,16 @@ blend's two shares are as they were.
   alone, beyond the two surfaces' own change under the craft: (fine - stable) x the change of the regime's
   share, and the share changes by at most 4 h / T^2 per metre of T at radar altitude h: per metre of ground at
   most 4 h G |fine - stable| / (0.65 T^2). Measured (tests/unit/sim-island/boundByPlace.test.ts): from the
-  Tarim basin into the Karakoram at 240 m/s, 1.5 km over the stable surface, T rises from 2,000 to over
-  4,000 m; the test prints the largest change per tick (section 4.2's hand-over on the lunar descent: 0.90 m
-  per pilot tick).
+  Tarim basin to K2 at 240 m/s, 1.5 km over the stable surface, 152,771 ticks: T rises from 2,000 to 4,877 m
+  by at most 0.10 m a tick, and the trigger's change moves the reading by at most 0.001 m a tick (0.004 m a
+  pilot tick; the two surfaces themselves by up to 4.2 m a tick there; section 4.2's hand-over on the lunar
+  descent: 0.90 m a pilot tick).
 - TESTS (tests/unit/sim-island/boundByPlace.test.ts, on the shipped library and the baked tiles): a descent
-  onto K2 and onto Dhaulagiri (the ground stands more than 2 km above the stable surface: with the rules' 2 km
-  alone the craft is hundreds of metres inside the mountain before anything is met, shown by the same descent
-  with the host's bound null) and onto the Moon's worst place outside its polar pattern ends in contact AT the
-  ground: the centre of mass is never under the collision surface before the first contact by more than a
-  step's travel, and the first contact is made within the craft's size of it; the same hash at every control
+  onto K2 and onto Dhaulagiri (the ground stands 2,235 and 2,119 m above the stable surface: with the rules'
+  2 km alone the centre of mass is 756 m UNDER the collision surface of K2 before anything is met, shown by
+  the same descent with the host's bound null) and onto the Moon's worst place outside its polar pattern ends
+  in contact AT the ground: the centre of mass is 3.3 to 3.6 m above the collision surface at the first
+  contact (199, 196 and 78 m/s) and never lower before it; the same hash at every control
   tick with the tiles about the K2 descent resident and loaded on demand; the track of the paragraph above.
   The tests of the per-body trigger (the table of tests below, 6 to 8: the Mars witness, the summit above
   25 km, Venus's number) pass unchanged.
@@ -947,7 +948,7 @@ the sample ticks; `tests/mission/rebaseline/2026-11-30-stable-after.json` the mi
   PROVEN on every body, the Earth and the Moon included since 2026-12-01: the regime's altitude under a member
   is made of the provider's bound at its own sub-point (0.4, BY PLACE). (Before, the two home bodies were on
   the rules' 2 km with nothing proven, and such ground WAS there: on K2 the ground stands 2,266 m above the
-  stable surface, and a descent onto it was 700 m inside the mountain before anything was met.) NOT in the
+  stable surface, and a descent onto it was 756 m inside the mountain before anything was met.) NOT in the
   provider's proof: the blend rings of the pads' flatten discs, where the collision surface interpolates across
   a quad in which the pad's weight changes (metres; docs/handoff/solar-system-sim.md R2.10).
 - **Between an advance and the next awaited `terrainPending()`** a member that has just come within reach of

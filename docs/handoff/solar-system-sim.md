@@ -300,6 +300,8 @@ lunar-direct states of tests/unit/sim-world/viewReference.test.ts; both passed t
 
 ### R2.8 What is left, and for whom
 
+- **SUPERSEDED IN PART BY R2.10** (2026-12-01, later the same day): the bound by place is built, the Earth and the
+  Moon are on it, the island's trigger is by place.
 - **The lead**: finding 13 is decided (held, R2.5); the edits beyond the delegation are accepted (R2.4). THE ROAD
   FOR THE EARTH AND THE MOON (R2.9): their stable bound is proven (6,580 m and 2,853 m; under 1,200 m on
   everything the original mission flies) and `stableSurfaceBound` still answers null for them; a bound by region
@@ -318,6 +320,10 @@ lunar-direct states of tests/unit/sim-world/viewReference.test.ts; both passed t
   shell-menu's sentence (request solar-system-sim-7) is with its builder.
 
 ### R2.9 The Earth and the Moon: the bound of the stable surface, proven, for the lead's decision (nothing changed)
+
+(DECIDED AND BUILT: R2.10. Two things below are superseded there: the sea rule of this pass, which understated
+the bound where the stable surface lies under the sea (the launch site: 1,297 m within 2 km of the pad, not 995 m),
+and the table per level-6 tile in the record, replaced by the fields of src/terrain/provenFieldsHome.ts.)
 
 `node tools/dev/heavy.mjs --class=bake -- npx tsx tools/bodies/terrain-bounds-home.ts` (627009c): ONE EXHAUSTIVE,
 STREAMING PASS over every baked height tile of every level above the resident level 3, global and sparse (the
@@ -496,6 +502,221 @@ builder's uncommitted lines when this was written, as did src/sim/island/island.
 - Request island-core-9 (open, not blocking): tests/unit/session/lazyBody.test.ts:86 states the old promise and
   is red; two filters of tests/universe/lazy-terrain.test.ts pass without testing; three comment sentences of
   src/universe/host.ts describe the old promise.
+
+### R2.10 The bound BY PLACE: `stableSurfaceBoundAt`, for every body, the Earth and the Moon included (builder terrain-bounds, 2026-12-01)
+
+The lead's decision on R2.9's three roads: the bound becomes a function of PLACE for every body, and the island's
+trigger is computed for each member from the bound at its own sub-point. Built by one builder in one context
+(commits `terrain-bounds: ...`). What R2.1, R2.2 and R2.9 say of the per-body numbers stands; R2.9's "nothing
+changed" and "`stableSurfaceBound` still answers null for the two bodies" are SUPERSEDED: the Earth and the Moon answer their proven bound (6,580 m and 2,853 m as whole bodies, and `stableSurfaceBoundAt` at a place), the island's trigger is by place on them as on every body, and the original flight is still the golden. One premise of the decision did NOT hold and is stated below: the launch site is not under 1,200 m.
+
+```ts
+interface TerrainProvider {
+  stableSurfaceBound(bodyId: string, lambdaMin: number): number | null;              // the body's own: the greatest value of the bound by place
+  stableSurfaceBoundAt(bodyId: string, dir: Vec3, lambdaMin: number): number | null; // NEW: at a place; throws TerrainNotLoadedError on a body that is not loaded
+}
+```
+
+**What it answers.** A PROVEN upper bound of (ground - `stableHeightAt(bodyId, dir, lambdaMin)`) at `dir`: never
+below the truth at the place, never above the body's own bound, CONTINUOUS in `dir` over the whole body, a function
+of the body, the direction and the band alone. Null as `stableSurfaceBound` (a tile set baked again since its
+pass). Where a provider holds a body at another resident level than its field is of (a worker's `residentLevel`, a
+library without sites) it answers the body's own number at every place.
+
+**THE FIELD** (src/terrain/surfaceField.ts). Per body a table of proven values per cell of a cube-sphere grid of a
+stated level F (6 x 2^F x 2^F cells, uniform in the face coordinates of cubeSphere.ts, so a cell is a whole
+number of cells of every height tile): the greatest value, over every baked tile of every level above the stable
+level that reaches into the cell, of (the tile's Bezier net - the net of its stable-level ancestor on the same
+cells): the data part of R2.2's proof, kept where it stands instead of as one maximum. The away bodies' pass
+(tools/bodies/terrain-bounds.ts) writes src/terrain/provenFields.ts, the home bodies' streaming pass
+(tools/bodies/terrain-bounds-home.ts) src/terrain/provenFieldsHome.ts: ONE FORMAT (`SurfaceFieldRecord`), keyed by
+the content hash of the tile set like the proofs. A cell is one byte: its value in units of 1, 2, 4, 8 or 16 m
+(the smallest that keeps the body's greatest value within 254 counts, at most 16), rounded UP; the top code stands
+for the body's greatest value. Runs of equal bytes are run-length coded and the stream is base64 text.
+WHY COMPILED IN and not a file beside the tiles: the field is part of what the simulation IS (the trigger of the
+terrain regime, hence which surface a step asks): every host of a universe must hold the same one, and a file one
+host has and another has not (a pack built before the pass, a failed fetch) would be a silent fork. It costs the
+bytes in the table below in the client and the server build.
+
+**THE ENVELOPE, and why it covers and has no step.** A NODE is a corner of a cell; its value is the greatest of
+the cells that touch it (four inside a face, the cells of both faces along a cube edge, three at a cube corner:
+nodes are identified by their point on the cube, so the faces of an edge read the same values). At a point the
+envelope is the bilinear interpolation, in the face coordinates of the cell the point lies in, of that cell's four
+nodes. (1) IT COVERS EVERY POINT OF EVERY CELL: each of the four nodes of a cell C touches C, so each value is at
+least C's; a bilinear interpolation is a convex combination of its four values; so the envelope anywhere in C is at
+least C's value. No wider footprint is needed, whatever the level. (2) NO STEP: inside a face it is the bilinear
+interpolant of one grid of nodes; along a cube edge both faces interpolate linearly in the edge's own coordinate
+between the same two nodes. Its change per metre of ground is at most `SurfaceField.slopeBound` (in a cell the
+derivative along a face coordinate is at most the difference of two nodes over the cell's width; a step of the
+face coordinates is at least radius / (1 + s^2 + t^2) of ground): the last column of the table.
+
+**The bound at a place** (`boundOf` in provider.ts), at or below the pinned band:
+envelope(dir) + the seams a streaming pass leaves (1 m on the home bodies, 0 elsewhere) + the amplification's rise
+(R2.2, 4) + what the amplification lowers the stable surface by + the slope of the stable data across a collision
+quad; and never more than the body's own bound. At a band ABOVE the pinned one (never asked by the island on the
+bodies whose trigger exceeds the rules': it needs an altitude of 50 bands) the stable surface is a convex
+combination of two coarser levels a and b: the data part is max(envelope + coarse[c][R], coarse[c][L] for a <= L <=
+R) over c in {a, b} (`fieldDataBound`; (S_L - S_c) = (S_L - S_R) + (S_R - S_c)), looser than the body's own proof
+pair by pair and clamped by it.
+
+**THE SEA, CORRECTED.** R2.9's pass took, per cell of a body with an ocean, the smaller of (ground - stable) and
+(ground - sea level). That is right for the regime's trigger (`regimeOf` measures from max(stable, sea)) and TOO
+SMALL for the hand-over of a height query: `IslandEnv.terrainHeight` measures the radar altitude from the stable
+surface ITSELF, sea or not, so an island rising from a sea floor the stable level does not resolve stands its
+whole height over that floor above what the query is measured from, and with the smaller number a craft would be
+inside it before the regime's surface was the whole answer. The pass now counts the whole (ground - stable
+surface) of every cell whose ground can stand above the sea (greatest control value + the amplification's rise >
+sea level) and nothing of a cell that cannot (a craft meets the water there). The Earth's data bound by level
+moved with it: L4 1,451, L5 3,257, L6 4,360, L7 5,781, and 1,014 m and 823 m on the sparse levels 8 and 9 to 12 (R2.9: L4 1,335, L5 2,870, L6 4,219, L7 5,782); the body's bound is 6,580 m as before (its worst place stands on a stable surface that is above the sea).
+
+**THE LEVELS, chosen from the data.** From the cells of the home pass at level 10 pooled to each level (the text's
+size; the share of the surface where the bound exceeds 1,200 m / 2,000 m; the bound's greatest change per metre of
+ground; the envelope at the mission's place):
+
+| | Level 5 | Level 6 | Level 7 | Level 8 | Level 9 | Level 10 |
+|---|---|---|---|---|---|---|
+| Earth | | 20 KB; 38.5 % / 6.6 %; 0.07; pad 1,660 | 63 KB; 22.7 % / 2.2 %; 0.14; pad 1,615 | **210 KB; 13.4 % / 0.68 %; 0.27; pad 1,585** | 712 KB; 7.7 % / 0.21 %; 0.54; pad 1,528 | 2.43 MB; 4.5 % / 0.07 %; 1.08; pad 1,401 |
+| Moon | 9 KB; 0.56 % / 0.20 %; 0.03; site 697 | **35 KB; 0.15 % / 0.05 %; 0.05; site 634** | 141 KB; 0.06 % / 0.02 %; 0.09; site 590 | 559 KB; 0.02 % / 0.004 %; 0.17; site 538 | | |
+
+THE EARTH: LEVEL 8 (393,216 cells of 20 to 39 km). NO LEVEL BRINGS THE LAUNCH SITE UNDER 1,200 m: the 2 km about
+the pad hold 499 m of data by themselves (1,297 m with what stands beyond the data), so the choice is between
+bytes and how far a mountain range spreads: level 8 is 210 KB and spreads the bound over 13 % of the surface where
+level 9 spends 712 KB for 8 %; and the coarser the grid the gentler the envelope (0.27 m per m against 0.54). THE
+MOON: LEVEL 6 (24,576 cells of 14 to 43 km): 35 KB, the landing site 634 m with 566 m to spare, the bound over
+1,200 m on 0.15 % of the surface (the two poles). THE AWAY BODIES: level min(6, g + 2) for a tile set whose
+deepest level is g (a cell of the field is 64 x 64 cells of the finest tiles; 83 km on Mars, 149 km on Venus): a
+body's worst place raises the bound over the nine cells about it, 0.15 % of the surface at level 6. The fields
+are 475 KB of generated text in all (246 KB the home bodies, 229 KB the 25 others), in the client and the server
+build; in memory a field is one byte a cell and one a node, decoded at its first use (the Earth 0.8 MiB).
+
+(m. "Whole body": `stableSurfaceBound`. "Median place": the bound at the median cell. The shares are of the surface, by the envelope. Venus's amplification alone is 5,990 m, Mars's 1,663 m: R2.2.)
+
+| Body | Field level, cells | Text, B | Whole body | Median place | Over 1,200 m | Over 2,000 m | Change per m of ground |
+|---|---|---|---|---|---|---|---|
+| **earth** | 8, 393,216 | 209,948 | 6,580 | | 13.38 % | 0.68 % | 0.2714 |
+| **moon** | 6, 24,576 | 35,324 | 2,853 | | 0.15 % | 0.05 % | 0.0513 |
+| venus | 6, 24,576 | 34,296 | 10,947 | 6,129 | 100.0 % | 100.0 % | 0.0593 |
+| ganymede | 5, 6,144 | 128 | 5,451 | 5,451 | 100.0 % | 100.0 % | 0.0000 |
+| mars | 6, 24,576 | 34,188 | 5,325 | 1,948 | 100.0 % | 71.1 % | 0.0724 |
+| callisto | 5, 6,144 | 128 | 5,003 | 5,004 | 100.0 % | 100.0 % | 0.0000 |
+| io | 5, 6,144 | 128 | 3,544 | 3,544 | 100.0 % | 100.0 % | 0.0000 |
+| pluto | 6, 24,576 | 16,376 | 3,355 | 625 | 9.7 % | 0.3 % | 0.1163 |
+| europa | 5, 6,144 | 128 | 3,311 | 3,312 | 100.0 % | 100.0 % | 0.0000 |
+| triton | 5, 6,144 | 128 | 2,879 | 2,879 | 100.0 % | 100.0 % | 0.0000 |
+| titan | 6, 24,576 | 512 | 2,673 | 2,673 | 100.0 % | 100.0 % | 0.0000 |
+| mercury | 6, 24,576 | 34,608 | 2,304 | 1,258 | 99.9 % | 0.2 % | 0.0207 |
+| oberon | 5, 6,144 | 8,348 | 2,042 | 1,749 | 100.0 % | 0.1 % | 0.0104 |
+| titania | 5, 6,144 | 8,336 | 2,034 | 1,807 | 100.0 % | 0.3 % | 0.0081 |
+| enceladus | 5, 6,144 | 1,852 | 1,661 | 547 | 0.7 % | 0.0 % | 0.0735 |
+| rhea | 5, 6,144 | 128 | 1,629 | 1,629 | 100.0 % | 0.0 % | 0.0000 |
+| iapetus | 5, 6,144 | 128 | 1,569 | 1,570 | 100.0 % | 0.0 % | 0.0000 |
+| umbriel | 5, 6,144 | 8,372 | 1,537 | 1,321 | 100.0 % | 0.0 % | 0.0083 |
+| ariel | 5, 6,144 | 8,388 | 1,530 | 1,312 | 100.0 % | 0.0 % | 0.0109 |
+| charon | 6, 24,576 | 14,628 | 1,364 | 636 | 0.1 % | 0.0 % | 0.0753 |
+| dione | 5, 6,144 | 128 | 1,180 | 1,181 | 0.0 % | 0.0 % | 0.0000 |
+| tethys | 5, 6,144 | 128 | 1,121 | 1,121 | 0.0 % | 0.0 % | 0.0000 |
+| ceres | 6, 24,576 | 34,692 | 763 | 493 | 0.0 % | 0.0 % | 0.0263 |
+| miranda | 5, 6,144 | 8,412 | 612 | 539 | 0.0 % | 0.0 % | 0.0094 |
+| mimas | 5, 6,144 | 8,440 | 526 | 459 | 0.0 % | 0.0 % | 0.0144 |
+| phobos | 5, 6,144 | 940 | 140 | 40 | 0.0 % | 0.0 % | 0.1850 |
+| deimos | 4, 1,536 | 32 | 30 | 30 | 0.0 % | 0.0 % | 0.0000 |
+
+WHAT THE TRIGGER IS AWAY FROM THE WORST PLACES (max(2 km, (bound + 100) / 0.65)): Venus 9.6 km at the median place (17.0 km at the worst, and no lower than 9.4 km anywhere: the amplification's worst case), Mars 3.2 km at the median (8.3 km at the worst; 2.7 km at the least), Pluto, Charon and Enceladus the rules' 2 km on 90 %, 99.9 % and 99.3 % of the surface (5.3, 2.3 and 2.7 km as whole bodies before), Mercury 2.1 km at the median (3.7 km). The bodies of bare reference surface (Ganymede, Callisto, Io, Europa, Triton, Titan, Rhea, Iapetus, Dione, Tethys) have a flat field: their bound is the amplification's worst case everywhere, as before.
+
+**Over the regions the original mission flies** (the envelope's greatest value in the region + what stands beyond
+it; the island's trigger is the rules' 2 km wherever this is at most 1,200 m):
+
+| Region | Data in the pass's cells there | Bound of the region | The envelope's greatest value there |
+|---|---|---|---|
+| earth, Ka Lae: at the pad | | | **1,585** |
+| earth, 2 km about the pad (the ascent to 2 km of radar altitude) | 499 | 1,297 | **1,602** |
+| earth, 10 km about the pad | 499 | 1,297 | 1,632 |
+| earth, 30 km about the pad | 836 | 1,634 | 1,647 |
+| earth, the splashdown, 30 km and 300 km about 15.07 N 140.80 W | 0 | 799 | 799 |
+| moon, the landing site | | | **634** |
+| moon, 10 km about the site | 77 | 508 | 645 |
+| moon, 100 km about the site | 227 | 658 | 735 |
+| moon, the approach (latitude -3 to 4.5, 20 degrees of longitude either side) | 359 | 789 | 799 |
+
+THE LAUNCH SITE IS NOT UNDER 1,200 m, AND WHY R2.9 SAID IT WAS. R2.9's 995 m about the pad is the ground above the
+SEA where the stable surface is under it. Measured at the pad (full detail loaded): the stable surface is 22 m at
+the pad and -135 m 1 km north, -282 m 1 km south, -378 m 1 km east, where the ground stands at 26 m, 11 m and 1 m:
+the level-3 surface cannot follow the island's flank, and the ground stands up to 430 m above it within 10 km (499 m
+of data in the proof). That is real for the island's hand-over, which measures from the stable surface; the
+amplification's worst case of the whole Earth (796 m) stands on top, though the amplification there is under a
+metre (the effective level is 12 at the pad; the model's own bound by effective level is 38 m at level 12, 68 at
+11, 125 at 10, 231 at 9, 428 at 8). The island's trigger over the launch site is therefore 2,592 m at the pad and
+at most 2,619 m within 2 km of it, not the rules' 2,000 m. A BOUND OF THE AMPLIFICATION BY EFFECTIVE LEVEL was
+built and taken out again: by the manifest alone the effective level is at least M only on the level-M source tiles
+whose eight neighbours are source tiles too, and the source rectangles end at the coast, 1 km from the pad: every
+cell of a field coarser than a level-12 tile (1.8 km) that holds the pad holds coastal tiles on the global level's
+rise as well.
+
+**The tools: one command each, deterministic.**
+`node tools/dev/heavy.mjs --class=bake -- npx tsx tools/bodies/terrain-bounds-home.ts` (the Moon 263 s, the Earth 911 s on the loaded machine) and
+`node tools/dev/heavy.mjs --class=bake -- npx tsx tools/bodies/terrain-bounds.ts` (the 25 bodies, 471 s) read the tiles in
+a fixed order and nothing else but the definitions: the same tiles give the same records and the same generated
+modules, byte for byte. FOR WHOEVER BAKES A BODY AGAIN (terrain-artefacts): run the body's tool as the last step
+(`--bodies earth` or `--bodies mars,...`); until then the provider answers null for it (the content hash does not
+match) and the island's trigger there is the rules'. `--max-level` cuts a home run short for a trial: it then
+writes under out/scratch and nothing in the tree. The tests pin properties, not today's maxima (R2.9's two finds
+are still in the data: the oceanic islands and the lunar poles are the fields' greatest cells).
+
+**Tests** (tests/unit/terrain-core/boundByPlace.test.ts, tests/unit/sim-island/boundByPlace.test.ts):
+- THE FIELD ITSELF (3): the cells' text decodes to the bytes it was made of, rounded up, the top code for the
+  body's greatest value; on random cells with spikes at the corners and the edges of the cube the envelope is at
+  least the cell at 81 points of every cell, and the faces of a corner and of an edge read the same value; along
+  17 great circles of 40,000 points the change per metre is within `slopeBound` and reaches a tenth of it.
+- (a) THE ENVELOPE DOMINATES, a scan of the test's own (the stored samples of the tile files against the
+  provider's stable surface at the sample's direction; in every tile the samples nearest the bound are found on a
+  lattice and asked exactly; then the full detail, the ground at a band of 2 m and the collision surface, about
+  the places that came nearest). The 25 away bodies: EVERY tile of the finest level (Mars, Mercury, Pluto 6,144
+  tiles each): no sample above the data part of the bound at its place; least slack of a sample Mars 2.1 m,
+  Mercury 0.6 m, Venus 4.4 m, Pluto 0.0 m. The Earth: every tile of level 5, the level-7 tiles under the field's
+  150 greatest cells, 1,500 more and 300 of every sparse level (8,978 tiles): least slack 1.8 m; the full detail
+  794.7 m. About the launch pad, 2,670 points of ground above the sea within 10 km (a third within 600 m: the
+  pad's disc and ring; the collision surface too): the ground stands up to 430 m above the stable surface, least
+  slack 1,149 m. K2 and Dhaulagiri: ground more than 1,300 m above the stable surface found, under the bound at
+  its place (3,070 and 2,958 m). The body's own bound is the bound at the field's greatest node.
+  THE MOON: GREEN on the tiles the pass read (18:31), and RED since 19:01: terrain-artefacts re-baked the polar
+  caps (208 tiles of levels 4 to 6, 0f49bf72) WITHOUT A NEW CONTENT HASH, and the scan finds the sample of tile
+  6/5/32/31 at (16, 240) 2,544 m above the stable surface, 121 m more than the field of the old tiles says there.
+  The test did what it is for. The Moon's field in the tree is of the tiles before that re-bake until the home tool is run again on it (`--bodies moon`, 263 s; queued behind terrain-artefacts' bake slot when this was written: the last paragraph of this section says whether it ran).
+- (b) NO STEP: per body, on 18 great circles of 30,000 points through a corner of the cube, across an edge and
+  at random, and at 1 m steps 2 km either side of the corner and the edge, the bound changes by no more per metre
+  than the record states (the Earth 0.16 measured, 0.2714 stated; Mars 0.047, 0.0724).
+- THE ISLAND (tests/unit/sim-island/boundByPlace.test.ts, 6): (d) a descent of the crewed capsule onto K2 (the
+  ground 2,235 m above the stable surface, the bound there 3,070 m, the regime from 4,877 m): first contact with
+  the centre of mass 3.30 m ABOVE the collision surface at 199 m/s, never lower before it; onto Dhaulagiri (2,119
+  m; 2,958 m; 4,705 m): 3.60 m above at 196 m/s; onto the Moon's worst place outside its polar pattern (66.76 N
+  2.29 W: 767 m; 1,231 m; 2,047 m): 3.38 m above at 78 m/s. THE SAME DESCENT ONTO K2 ON THE RULES' ALTITUDE ALONE
+  (the host's bound null, as the home bodies were): the centre of mass is 756 m UNDER the collision surface before
+  the first contact. (e) The K2 descent with every tile about it resident and loaded on demand: the same hash at
+  every control tick. (b) From the Tarim basin to K2 at 240 m/s, 1.5 km over the stable surface, 152,771 ticks:
+  the trigger goes from 2,000 to 4,877 m by at most 0.102 m a tick (0.835 allowed by the record's number); what a
+  member reads is exactly the blend by the trigger under it, and the trigger's change moves it by at most 0.001 m
+  a tick (0.004 m a pilot tick; the two surfaces themselves move it by up to 4.2 m a tick there).
+- (c) The suites built for the per-body trigger: tests/unit/sim-island whole (lazyBody.test.ts's Mars witness pass, the summit above 25 km and Venus's number among them; residency; readout), tests/unit/terrain-core whole, src/terrain, tests/unit/sim-world/lazyBody.test.ts and the package boundaries: 394 of 397 at 19:11. The three red are the Moon's scan (above) and two pins of tests/unit/terrain-core/terrain-guard.test.ts on the Moon's polar tiles (terrain-artefacts' re-bake: 11 to 14 of the guard's recorded points moved; its to re-record).
+
+**The original flight.** `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`, 39 of 39 each (it asserts d534fd6218d2189d): at 18:24 with the Earth on a level-9 field and the Moon on level 7 (the first pass; the pad's trigger 2,549 m), and at 19:04 on the committed tree (b414a4b4: the Earth level 8, the Moon level 6, the away fields; after the Moon's polar re-bake). ONE COMMIT, not two: without the home fields the closure answers null for the two bodies and is not asked again, the old behaviour by construction. The flight does not move although the launch site's trigger is 2.6 km: nothing it decides and no milestone's record reads a height between 1.8 and 2.4 km over the stable surface about the pad. NO HELD PATCH: nothing had to be held.
+
+**What is NOT met, and what is left.**
+- THE LAUNCH SITE'S TRIGGER IS 2.6 km, not the rules' 2 km (above). The golden holds all the same; a margin
+  "under 1,200 m" there does not exist with a proven bound unless the amplification is bounded by place, finer
+  than the manifest's source rectangles allow (the effective level itself would have to be bounded per cell).
+- THE BLEND RINGS OF THE PADS' FLATTEN DISCS are not in the proof (as R2.9): ground and stable surface are mixed
+  with the pad by the same weight, but the collision surface interpolates across a quad (0.15 m) in which the
+  weight changes: the weight's change over a quad x the pad's height over the natural stable surface, metres.
+  The scan about the pad (above) covers the disc and the ring by sampling.
+- A CONTENT HASH THAT DOES NOT CHANGE WITH A BAKE defeats the key of the proofs and the fields (the Moon, today):
+  the provider then answers a bound of other data. For the bakes' owners and the lead: a bake that changes tiles
+  must change `contentHash`, or run the tools in the same step.
+- At a band above the pinned one the bound by place is the envelope plus what the coarser levels stand over each
+  other anywhere on the body (not by place); the island never asks it where it matters.
+- The Earth's and the Moon's declared ELEVATION RANGES are still not proven (R2.8, unchanged).
+- The fields' greatest cells on the two home bodies are R2.9's two finds (the oceanic islands, the lunar poles):
+  the tools are to be run again by terrain-artefacts after its bakes; no test pins their values.
+- Not run here: the browser suites; the whole unit tree (the suites named above were).
 
 ## R1. The fix round after review 1 of the foundations (docs/qa/v2/solar-system-sim.review-1.md)
 
