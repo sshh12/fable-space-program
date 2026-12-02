@@ -89,18 +89,19 @@ export function sameOperation(a: AppliedOp, b: AppliedOp): boolean {
 }
 
 /**
- * An operation as today's wire carries it (`IslandOpMessage.body`): the island's body, less the epoch tick of
- * a `rebase`, which the wire does not have (request island-core-7) and which is the message's own `tick`.
+ * An operation as the wire carries it (`IslandOpMessage.body`, protocol 4; request island-core-7): the island's
+ * own body. A `rebase` carries its epoch tick, and the vessel travels on the message (`IslandOpMessage.vesselId`
+ * is `AppliedOp.vesselId`, `IslandOpMessage.tick` its stamp).
  */
 export function wireBodyOf(op: AppliedOp): IslandOpBody {
-  const b = op.body;
-  return b.op === 'rebase' ? { op: 'rebase', anchor: b.anchor, bodyId: b.bodyId, r: b.r, v: b.v } : b;
+  return op.body;
 }
 
 /**
- * The island's operation of a wire body and the stamp of its message (`IslandOpMessage.tick`): a `rebase` has
- * its epoch from the stamp (the two are one number by the rule of `AppliedOp`). Null for the bodies this wave
- * does not execute (`merge`, `capture`, `release`: contact-docking's).
+ * The island's operation of a wire body and the stamp of its message (`IslandOpMessage.tick`). Null for the
+ * bodies this wave does not execute (`merge`, `capture`, `release`: contact-docking's). A `rebase` is the
+ * body itself: its epoch is the stamp by the rule of `AppliedOp`, and one that states another is refused here
+ * as the wire's codec refuses it ('tick': an orbit must not be taken at another tick than its own).
  */
 export function opOfWire(body: IslandOpBody, stamp: number): IslandOp | null {
   switch (body.op) {
@@ -109,7 +110,8 @@ export function opOfWire(body: IslandOpBody, stamp: number): IslandOp | null {
     case 'release':
       return null;
     case 'rebase':
-      return { op: 'rebase', anchor: body.anchor, bodyId: body.bodyId, r: body.r, v: body.v, tick: stamp };
+      if (body.tick !== stamp) throw new IslandOpError('tick', `the rebase states the epoch ${body.tick}, its message is stamped ${stamp}`, stamp);
+      return body;
     default:
       return body;
   }

@@ -117,3 +117,5 @@ is not bit for bit `canonicalPoseOp` of itself, so the sender's duty of 1.4 is c
 Evidence on the wire's side: `npx vitest run tests/unit/net/replica.test.ts` (a predicting replica given only
 decoded `islandEnter` and `islandOp` frames holds the server's hash at every control tick of six piloted
 break-ups; seed 16 of the stack is N2's case) and `tests/unit/net/review.test.ts` (the refusals).
+
+**The island's side (island-core, 2026-12-01, the commit "island-core: the wire adapters on protocol 4"):** `wireBodyOf(op)` returns `op.body` (the island's body is the wire's; the function goes with the next commit of `src/sim/island/index.ts`, where nothing but a test called it) and `opOfWire(body, stamp)` returns a `rebase` as it comes and refuses one whose epoch is not the stamp (`IslandOpError` 'tick', as the codec does); `tests/unit/sim-island/replica.test.ts` asserts both. The sentences of item 4 in `src/sim/island/api.ts` and docs/handoff/island-core.md are corrected with the hand-off of that round.

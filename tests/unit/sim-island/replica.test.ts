@@ -152,10 +152,12 @@ describe('N1: a replica about the star follows the rule through a burn end', () 
     const held = server.hash();
     expect(checksumsAgree(server.applyOp(op!.body), op!.checksum)).toBe(true);
     expect(server.hash()).toBe(held);
-    // Today's wire body has no epoch (request island-core-7): the message's stamp is that number.
+    // The wire's body is the island's own (protocol 4, request island-core-7): a rebase carries its epoch, which is the
+    // message's stamp, and one whose message is stamped otherwise is refused at the island's door too.
     const wire = wireBodyOf(op!);
-    expect('tick' in wire).toBe(false);
-    expect(opOfWire(wire, op!.tick)).toEqual(op!.body);
+    expect(wire).toBe(op!.body);
+    expect(opOfWire(wire, op!.tick)).toBe(op!.body);
+    expect(late(() => opOfWire(wire, op!.tick + 1)).info).toMatchObject({ problem: 'tick', tick: op!.tick + 1 });
   });
 });
 
