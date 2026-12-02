@@ -6,6 +6,18 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-02 18:30 UTC: THE REFERENCE IMAGES ON THE SESSION, FLOWN (pages served from commit 716a6b44 by the
+  harness's new snapshot of HEAD; `tests/browser/bench/ultra-gate.spec.ts` with `BASELINE_ONLY`, 8.7 min, and
+  `tests/browser/integration/chase-framing.spec.ts`, 5 of 5 green on the real session). FIVE OF EIGHT AT 0
+  PIXELS: `sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-rails-warp`, `sweep-app-cockpit` (exact) and
+  `sweep-lunar-orbit` (0 pixels, mean 0.0000). THREE DIFFER, ON ALL THREE LOADS, IN THE SEA AND NOWHERE ELSE
+  (each diff picture LOOKED AT): `sweep-hud-leo` 235,697 pixels by up to 14 levels (mean 0.19: the sea
+  between the clouds; the vehicle, the sky and the HUD without one pixel), `sweep-separation-debris` 174,561
+  by up to 16 (mean 0.15), `sweep-app-pad` 56,790 by up to 164 (mean 0.57: the band of sea behind the pad; the
+  vehicle, the towers, the land and the sky without one pixel). The ocean builder's commit b2f5f4e9 of today
+  ("items 1 to 4 of the round ... NOT YET RUN IN THE BROWSER") changes the sea's shading; a control run of sea
+  views that use no session (`leo-nadir-day`, `ocean-climb-400km`, `pad-noon`) says whether they move the same
+  way: the next line.
 - 2026-12-02 18:00 UTC: THE FLIP IS MADE (74525ac1) AND THE HEADLESS GATE IS GREEN ON IT; WORLD IS NOT DELETED
   (src/sim/world stands whole, exported by src/sim as `createWorld`, used by no session; the last commit with
   both hosts in the tree is therefore still HEAD). THE BROWSER LINES ARE NOT FLOWN: the first run (17:55 to
