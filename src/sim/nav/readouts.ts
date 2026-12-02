@@ -26,6 +26,8 @@ export type OrbitalReadouts = Pick<
   | 'horizontalSpeed'
   | 'apoapsisAltitude'
   | 'periapsisAltitude'
+  | 'apoapsisAltitudeAsl'
+  | 'periapsisAltitudeAsl'
   | 'timeToApoapsis'
   | 'timeToPeriapsis'
   | 'inclination'
@@ -183,7 +185,8 @@ export function computeOrbitalReadouts(input: OrbitalReadoutInput): OrbitalReado
   const target = targetId === null ? null : bodyTargetReadout(system, bodyId, r, v, ut, targetId, relInc, closest);
 
   return {
-    altitudeAsl: rm - R - (def.ocean ? def.ocean.seaLevel : 0),
+    // above the surface of reference under the vessel (the body's radius where it has no shape: the same bits as before)
+    altitudeAsl: rm - surfaceRadiusInertial(system, bodyId, r) - (def.ocean ? def.ocean.seaLevel : 0),
     latitude: Math.atan2(fixed.z, Math.hypot(fixed.x, fixed.y)),
     longitude: Math.atan2(fixed.y, fixed.x),
     speedOrbital: v3.len(v),
@@ -192,6 +195,10 @@ export function computeOrbitalReadouts(input: OrbitalReadoutInput): OrbitalReado
     horizontalSpeed: v3.len(v3.reject(vs, up)),
     apoapsisAltitude: ra - R,
     periapsisAltitude: rp - R,
+    // the same apsides above the surface of reference under them (`apsisAltitudesAsl`, from the conic already made):
+    // the periapsis lies along P, the apoapsis opposite it; the same bits as the pair above on a body without a shape
+    apoapsisAltitudeAsl: ra - surfaceRadiusInertial(system, bodyId, v3.neg(c.P)) - (def.ocean ? def.ocean.seaLevel : 0),
+    periapsisAltitudeAsl: rp - surfaceRadiusInertial(system, bodyId, c.P) - (def.ocean ? def.ocean.seaLevel : 0),
     timeToApoapsis: tAp === null ? null : tAp - ut,
     timeToPeriapsis: tPe === null ? null : tPe - ut,
     inclination: v3.angle(c.W, pole),

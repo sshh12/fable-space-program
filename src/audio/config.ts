@@ -294,7 +294,7 @@ export const ALL_EVENT_TYPES = Object.keys(EVENT_TYPES) as SimEventType[];
 /** Snapshot paths a click watch or an alarm condition may name: `<group>.<field>`. (The table names every key of `Readouts`.) */
 const READOUT_FIELDS: Record<keyof Readouts, true> = {
   met: true, altitudeAsl: true, altitudeRadar: true, latitude: true, longitude: true, speedOrbital: true, speedSurface: true,
-  verticalSpeed: true, horizontalSpeed: true, apoapsisAltitude: true, periapsisAltitude: true, timeToApoapsis: true,
+  verticalSpeed: true, horizontalSpeed: true, apoapsisAltitude: true, periapsisAltitude: true, apoapsisAltitudeAsl: true, periapsisAltitudeAsl: true, timeToApoapsis: true,
   timeToPeriapsis: true, inclination: true, eccentricity: true, period: true, throttle: true, thrust: true, twr: true,
   mass: true, gLoad: true, gDose: true, gDoseLimit: true, dynamicPressure: true, mach: true, angleOfAttack: true,
   heatFlux: true, ablatorFraction: true, maxTempFraction: true, sasEnabled: true, sasMode: true, sasModesAvailable: true,

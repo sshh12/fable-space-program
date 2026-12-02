@@ -1801,6 +1801,9 @@ export class FakeSession implements LocalSession {
       horizontalSpeed: Math.sqrt(Math.max(0, speedSurf * speedSurf - verticalSpeed * verticalSpeed)),
       apoapsisAltitude: aps.ra - body.radius,
       periapsisAltitude: aps.rp - body.radius,
+      // the fake's bodies have no shape: the altimeter's convention is the same number (request solar-system-sim-6)
+      apoapsisAltitudeAsl: aps.ra - body.radius,
+      periapsisAltitudeAsl: aps.rp - body.radius,
       timeToApoapsis: conic?.period ? this.timeToNu(conic, conicTrueAnomaly(conic, st.r), Math.PI) : null,
       timeToPeriapsis: conic?.period ? this.timeToNu(conic, conicTrueAnomaly(conic, st.r), 0) : null,
       inclination,

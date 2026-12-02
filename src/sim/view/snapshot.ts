@@ -227,6 +227,8 @@ export const emptyReadouts = (target: Readouts['target']): Readouts => ({
   horizontalSpeed: 0,
   apoapsisAltitude: 0,
   periapsisAltitude: 0,
+  apoapsisAltitudeAsl: 0,
+  periapsisAltitudeAsl: 0,
   timeToApoapsis: null,
   timeToPeriapsis: null,
   inclination: 0,

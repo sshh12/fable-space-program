@@ -390,6 +390,14 @@ function buildMarkers(
       ...latLonOf(system, bodyId, end.r, tEnd),
     });
   }
+  // The same points as the altimeter will read them there (request solar-system-sim-6; review 1, finding 4): beside
+  // every `altitude`, the altitude above the surface of reference under the point; beside the vacuum periapsis of
+  // an entry, the same above the surface under the periapsis.
+  for (const m of markers) {
+    const asl = markerAltitudeAsl(system, m);
+    if (asl !== undefined) m.altitudeAsl = asl;
+    if (m.vacuumPeriapsisAltitude !== undefined) m.vacuumPeriapsisAltitudeAsl = c.p / (1 + c.e) - surfaceRadiusInertial(system, bodyId, c.P) - (body.def.ocean ? body.def.ocean.seaLevel : 0);
+  }
   markers.sort((a, b) => a.ut - b.ut);
   return markers;
 }
@@ -405,7 +413,8 @@ export function markerAltitudeAsl(system: BodySystem, m: Marker): number | undef
   if (m.altitude === undefined) return undefined;
   const body = system.body(m.bodyId);
   const sea = body.def.ocean ? body.def.ocean.seaLevel : 0;
-  return body.radius + m.altitude - surfaceRadiusInertial(system, m.bodyId, m.r) - sea;
+  // altitude - (surface - radius): the same bits as `altitude` on a body without a shape
+  return m.altitude - (surfaceRadiusInertial(system, m.bodyId, m.r) - body.radius) - sea;
 }
 
 /**

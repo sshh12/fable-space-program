@@ -633,6 +633,8 @@ export function createSyntheticFixture(defs: DefLibrary, opts: SyntheticOptions 
     horizontalSpeed: v3.len(v3.reject(built.vesselState.v, v3.normalize(built.vesselState.r))),
     apoapsisAltitude: aps.ra - earth.radius,
     periapsisAltitude: aps.rp - earth.radius,
+    apoapsisAltitudeAsl: aps.ra - earth.radius,
+    periapsisAltitudeAsl: aps.rp - earth.radius,
     timeToApoapsis: null,
     timeToPeriapsis: null,
     inclination: conic.inc,

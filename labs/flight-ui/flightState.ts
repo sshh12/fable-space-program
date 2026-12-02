@@ -190,6 +190,8 @@ export function withTrajectory(s: SimSnapshot, defs: DefLibrary, t: LabTrajector
       horizontalSpeed: v3.len(v3.reject(vSurf, up)),
       apoapsisAltitude: period ? ra - R : Infinity,
       periapsisAltitude: rp - R,
+      apoapsisAltitudeAsl: period ? ra - R : Infinity,
+      periapsisAltitudeAsl: rp - R,
       timeToApoapsis: period ? wrap(0.5 * period - tsp) : null,
       timeToPeriapsis: period ? wrap(-tsp) : null,
       inclination: conic.inc,

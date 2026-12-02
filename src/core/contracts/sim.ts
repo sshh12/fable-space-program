@@ -82,11 +82,20 @@ export interface Marker {
   r: Vec3;
   /** Altitude above the reference radius, m (apsides, impact, entry). */
   altitude?: number;
+  /**
+   * The same point above the body's SURFACE OF REFERENCE under it (the convention of `Readouts.altitudeAsl`: the
+   * spheroid of `BodyDef.shape` at that latitude, less the sea level where the body has an ocean), m: on every
+   * marker that states `altitude`, and equal to it on a body without a shape. THE MAP'S LABELS SHOW THIS ONE
+   * (request solar-system-sim-6).
+   */
+  altitudeAsl?: number;
   /** Kind-specific number: relative inclination (rad) for AN/DN, separation (m) for closestApproach, speed for entry. */
   value?: number;
   /** For atmosphereEntry: flight-path angle (rad, negative = descending) and vacuum periapsis altitude (m). */
   flightPathAngle?: number;
   vacuumPeriapsisAltitude?: number;
+  /** For atmosphereEntry: the vacuum periapsis above the surface of reference under the periapsis point (the convention of `altitudeAsl`), m. THE MAP SHOWS THIS ONE. */
+  vacuumPeriapsisAltitudeAsl?: number;
   /**
    * For impact and atmosphereEntry (optional on apsides): planetocentric latitude and east longitude (rad)
    * of the point in the BODY-FIXED frame of `bodyId` at `ut`, i.e. with the body's rotation until then
@@ -596,6 +605,17 @@ export interface Readouts {
   /** Current osculating orbit about the SOI body. Altitudes above the reference radius, m. */
   apoapsisAltitude: number;
   periapsisAltitude: number;
+  /**
+   * The same two apsides as the altimeter will read them there: above the body's SURFACE OF REFERENCE under the
+   * apsis point (the spheroid of `BodyDef.shape` at that latitude, less the sea level where the body has an
+   * ocean), the convention of `altitudeAsl`, of the atmosphere and of the floor. Equal to the two fields above
+   * on a body without a shape and without a sea level other than 0; on an oblate body they differ by the bulge
+   * (an equatorial circle 774 km above Jupiter's 1-bar level reads 2,355 km above the reference radius). THE HUD
+   * AND THE MAP SHOW THESE; pilots and planners keep reading the reference-radius pair (request
+   * solar-system-sim-6; review 1 of solar-system-sim, finding 4).
+   */
+  apoapsisAltitudeAsl: number;
+  periapsisAltitudeAsl: number;
   timeToApoapsis: number | null;
   timeToPeriapsis: number | null;
   inclination: number;

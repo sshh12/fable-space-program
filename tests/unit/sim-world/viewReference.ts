@@ -48,6 +48,29 @@ function eventKeys(s: SimSnapshot): string[] {
   return s.events.map((e) => `${e.ut}|${e.vesselId}|${e.type}|${hashOf(e)}`).sort();
 }
 
+/**
+ * Members ADDED to the contract after the recording was made (request solar-system-sim-6, granted by the lead:
+ * the apsides and the marker altitudes above the surface of reference, beside the reference-radius fields) are
+ * left out of the hashed blocks, so the recording stands and every member it holds is still compared to the bit.
+ * The added members have their own tests (tests/unit/solar-system/oblateAltitudes.test.ts: on the bodies of these
+ * scenarios, which have no shape, each equals its reference-radius twin to the bit).
+ */
+function recordedReadouts(r: SimSnapshot['readouts']): unknown {
+  const { apoapsisAltitudeAsl: _a, periapsisAltitudeAsl: _p, ...recorded } = r;
+  return recorded;
+}
+function recordedPatches(p: SimSnapshot['patches']): unknown {
+  const list = (patches: SimSnapshot['patches']['current']): unknown[] =>
+    patches.map((patch) => ({
+      ...patch,
+      markers: patch.markers.map((m) => {
+        const { altitudeAsl: _a, vacuumPeriapsisAltitudeAsl: _v, ...recorded } = m;
+        return recorded;
+      }),
+    }));
+  return { ...p, current: list(p.current), planned: list(p.planned) };
+}
+
 export function blocksOf(s: SimSnapshot): Record<ViewBlock, string> {
   const active = s.vessels.find((v) => v.id === s.activeVesselId) ?? null;
   const others = s.vessels.filter((v) => v.id !== s.activeVesselId).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -60,9 +83,9 @@ export function blocksOf(s: SimSnapshot): Record<ViewBlock, string> {
     otherVessels: hashOf(others),
     controls: hashOf(s.appliedControls),
     navball: hashOf(s.navball),
-    readouts: hashOf(s.readouts),
+    readouts: hashOf(recordedReadouts(s.readouts)),
     staging: hashOf(s.staging),
-    patches: hashOf(s.patches),
+    patches: hashOf(recordedPatches(s.patches)),
     nodes: hashOf(s.nodes),
     events: hashOf(eventKeys(s)),
     milestones: hashOf(s.milestones),

@@ -106,6 +106,96 @@ describe('altitudes on an oblate body are above its spheroid', () => {
     }
   });
 
+  // Request solar-system-sim-6, granted: the values above the surface of reference are IN the read-outs and on
+  // the markers, beside the reference-radius fields (which keep their meaning and, on the shipped library, their
+  // bits: the original mission's pilot reads them).
+  it('the snapshot states them: Readouts.apoapsisAltitudeAsl / periapsisAltitudeAsl and Marker.altitudeAsl / vacuumPeriapsisAltitudeAsl', () => {
+    // probe G3 through the read-out itself
+    for (const [bodyId, radius, asl, shown] of [
+      ['jupiter', 72266 * KM, 774 * KM, 2355 * KM],
+      ['saturn', 61622 * KM, 1354 * KM, 3390 * KM],
+    ] as const) {
+      const { ex, ey } = axes(bodyId);
+      const r = v3.scale(ex, radius);
+      const v = v3.scale(ey, Math.sqrt(system.body(bodyId).mu / radius));
+      const out = computeOrbitalReadouts({ system, bodyId, r, v, ut });
+      expect(out.periapsisAltitude / KM, bodyId).toBeCloseTo(shown / KM, 0);
+      expect(out.periapsisAltitudeAsl / KM, bodyId).toBeCloseTo(asl / KM, 0);
+      expect(out.apoapsisAltitudeAsl / KM, bodyId).toBeCloseTo(asl / KM, 0);
+      // what the altimeter reads now, on the circle
+      expect(out.periapsisAltitudeAsl, bodyId).toBeCloseTo(out.altitudeAsl, 3);
+      expect(out).toMatchObject(apsisAltitudesAsl(system, bodyId, r, v, ut));
+    }
+    const jup = system.body('jupiter');
+    const rp = jup.def.shape!.polarRadius + 974 * KM;
+    const pass = polarPass('jupiter', rp, 0.5, -1.2);
+    const out = computeOrbitalReadouts({ system, bodyId: 'jupiter', r: pass.r, v: pass.v, ut });
+    expect(out.periapsisAltitude / KM).toBeCloseTo(-2083, 0);
+    expect(out.periapsisAltitudeAsl / KM).toBeCloseTo(974, 3);
+    const open = polarPass('jupiter', rp, 1.3, -1.2);
+    expect(computeOrbitalReadouts({ system, bodyId: 'jupiter', r: open.r, v: open.v, ut }).apoapsisAltitudeAsl).toBe(Infinity);
+    // the markers of the polar pass: the periapsis 974 km above the pole where its reference-radius altitude is -2,083 km
+    const markers = predictPatches(system, { bodyId: 'jupiter', r: pass.r, v: pass.v }, ut, []).current[0]!.markers;
+    const pe = markers.find((m) => m.kind === 'periapsis')!;
+    expect(pe.altitude! / KM).toBeCloseTo(-2083, 0);
+    expect(pe.altitudeAsl! / KM).toBeCloseTo(974, 3);
+    for (const m of markers) {
+      expect(m.altitudeAsl === undefined, m.kind).toBe(m.altitude === undefined);
+      if (m.altitude !== undefined) expect(m.altitudeAsl, m.kind).toBe(markerAltitudeAsl(system, m));
+    }
+    // an entry into Jupiter's air: its altitude is the top of the air above the spheroid, its vacuum periapsis is under the pole's surface
+    const low = polarPass('jupiter', jup.def.shape!.polarRadius - 500 * KM, 0.5, -1.2);
+    const entering = predictPatches(system, { bodyId: 'jupiter', r: low.r, v: low.v }, ut, []).current[0]!;
+    expect(entering.endReason).toBe('atmosphere');
+    const entry = entering.markers.find((m) => m.kind === 'atmosphereEntry')!;
+    expect(entry.altitudeAsl! / KM).toBeCloseTo(jup.def.atmosphere!.simTop / KM, 0);
+    expect(entry.vacuumPeriapsisAltitudeAsl! / KM).toBeCloseTo(-500, 3);
+    expect(entry.vacuumPeriapsisAltitudeAsl).toBe(vacuumPeriapsisAltitudeAsl(system, entering));
+    expect(entry.vacuumPeriapsisAltitude! - entry.vacuumPeriapsisAltitudeAsl!).toBeCloseTo(jup.def.shape!.polarRadius - jup.radius, 3);
+  });
+
+  it('on the shipped library (no body has a shape) every new field has the bits of its reference-radius twin: 2,000 states about the Earth and the Moon', () => {
+    let state = 0x5eed;
+    const rand = (): number => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+    let markersSeen = 0;
+    let entries = 0;
+    for (let k = 0; k < 2000; k++) {
+      const bodyId = k % 2 === 0 ? 'earth' : 'moon';
+      const b = shipped.body(bodyId);
+      expect(b.def.shape).toBeUndefined();
+      expect(b.def.ocean ? b.def.ocean.seaLevel : 0).toBe(0);
+      const rm = b.radius * (1.02 + 3 * rand());
+      const dir = v3.normalize({ x: rand() - 0.5, y: rand() - 0.5, z: rand() - 0.5 });
+      const side = v3.normalize(v3.reject({ x: rand() - 0.5, y: rand() - 0.5, z: rand() - 0.5 }, dir));
+      const speed = Math.sqrt(b.mu / rm) * (0.6 + 0.9 * rand());
+      const r = v3.scale(dir, rm);
+      const v = v3.add(v3.scale(side, speed), v3.scale(dir, (rand() - 0.5) * 0.4 * speed));
+      const out = computeOrbitalReadouts({ system: shipped, bodyId, r, v, ut });
+      expect(Object.is(out.apoapsisAltitudeAsl, out.apoapsisAltitude)).toBe(true);
+      expect(Object.is(out.periapsisAltitudeAsl, out.periapsisAltitude)).toBe(true);
+      const lists = predictPatches(shipped, { bodyId, r, v }, ut, [], { targetBodyId: 'moon' });
+      for (const p of lists.current) {
+        for (const m of p.markers) {
+          if (m.altitude === undefined) {
+            expect(m.altitudeAsl).toBeUndefined();
+            continue;
+          }
+          markersSeen++;
+          expect(Object.is(m.altitudeAsl, m.altitude), `${m.kind} about ${p.bodyId}`).toBe(true);
+          if (m.vacuumPeriapsisAltitude !== undefined) {
+            entries++;
+            expect(Object.is(m.vacuumPeriapsisAltitudeAsl, m.vacuumPeriapsisAltitude)).toBe(true);
+          }
+        }
+      }
+    }
+    expect(markersSeen).toBeGreaterThan(2000);
+    expect(entries).toBeGreaterThan(50);
+  });
+
   it('the polar pass 974 km above the pole is not an atmosphere entry; a pass that dips into the air enters it where the spheroid says', () => {
     const jup = system.body('jupiter');
     const top = jup.def.atmosphere!.simTop;

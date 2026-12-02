@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (granted by the lead as written; the commit of solar-system-sim that adds the section "Resolution" below)
 From: solar-system-sim (fix round after review 1 of the foundations, finding 4; the lead's decision 3 of that round)
 Owner path: src/core/contracts/sim.ts (`Readouts`, `Marker`; the lead), then the producers and the screens named below
 Blocking: bodies-activation on the bodies with a shape (Jupiter, Saturn, Uranus, Neptune, Mars, Mercury, Ceres, Iapetus); nothing on the shipped library (the Earth and the Moon have no shape: every number below is equal there)
@@ -80,3 +80,35 @@ The atmosphere-entry event and the rails warp limits are taken above the spheroi
 numbers (no shape). One line of island-core's is left: the warp ladder passes `maxWarpIndexForAltitude` the
 altitude above the mean sphere (src/sim/world/warpLadder.ts:171); it must pass the altitude above the surface of
 reference (`frames.altitudeAt`), listed in docs/handoff/solar-system-sim.md for its round.
+
+## Resolution
+Granted by the lead on 2026-12-01 as written, and built by the second builder of solar-system-sim's fix round under
+its delegation (the read-out and marker types for exactly these fields, the fakes as far as compiling, the lines of
+src/sim/view/snapshot.ts that fill them).
+
+In the contract (src/core/contracts/sim.ts): `Readouts.apoapsisAltitudeAsl`, `Readouts.periapsisAltitudeAsl`
+(required), `Marker.altitudeAsl`, `Marker.vacuumPeriapsisAltitudeAsl` (optional: on every marker that states
+`altitude`, and on the entry marker beside `vacuumPeriapsisAltitude`). The four existing fields keep their
+meaning and, on the shipped library, their bits.
+
+Producers: `computeOrbitalReadouts` (src/sim/nav/readouts.ts) states the pair, and takes `altitudeAsl` above the
+surface of reference at its source too (the same bits on a body without a shape; the session already overrode it
+on a body with one); `buildMarkers` (src/sim/orbit/patches.ts) states the marker fields; the empty read-outs of
+src/sim/view/snapshot.ts state 0. Hand-built producers, one line each, the same numbers as the existing pair
+(their bodies have no shape): src/core/fakes/fakeSession.ts, src/map/testing/syntheticSnapshots.ts,
+labs/flight-ui/flightState.ts; src/audio/config.ts names the two keys in its table of every read-out.
+tests/unit/sim-world/viewReference.ts leaves the four added members out of the blocks it hashes, so the recording
+of the wave-3 World stands and every member it holds is still compared to the bit.
+
+Shown by: the HUD's orbit tiles and the MFD (flight-ui: src/ui/model.ts:342-384 and :737, src/ui/hud/hud.ts:1276
+and src/ui/mfd/mfdPainter.ts:192 read `periapsisAltitude` and `apoapsisAltitude` today) and the map's marker
+labels (map-multiplayer: src/map/labels.ts:93-98 reads `m.altitude` and `m.vacuumPeriapsisAltitude`). Each shows
+the `Asl` member, and judges "below the surface" and "inside the air" on it. NOT DONE HERE: those are their
+owners' files; until they switch, the screens read as before (right on the Earth and the Moon, off by the bulge on
+the bodies with a shape).
+
+Tests: tests/unit/solar-system/oblateAltitudes.test.ts (probe G3 through the read-out and the markers: 774 km,
+1,354 km and 974 km where the reference-radius fields read 2,355 km, 3,390 km and -2,083 km; on the shipped
+library every new field has the bits of its twin at 2,000 states about the Earth and the Moon). The mission flies
+39 of 39 at the golden d534fd6218d2189d: nothing of a snapshot is in the hashed state.
+
