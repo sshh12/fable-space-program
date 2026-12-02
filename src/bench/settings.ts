@@ -11,6 +11,7 @@ import type { SettingsModel } from '@/core/contracts/ui';
 import { governorBudgetMs, NATIVE_PIXEL_CAP, QUALITY_LEVELS, resolutionLimits, type RegisteredSetting, type ResolutionProfile } from '@/render/core/quality';
 import { declaredModel, FIXED_GROUP, predictGroups, predictShot, profilePixels, type CostModel, type ShotMeasurement } from './costModel';
 import { capsFor, presetOf } from './solver';
+import type { StoredGraphics } from './store';
 import { presetProfile, type PresetName, type QualityTable } from './table';
 
 export interface GraphicsRow {
@@ -50,6 +51,9 @@ export interface GraphicsModel {
   calibratedWallMs: number | null;
 }
 
+/** One change of the settings screen (`GraphicsSettings.preview`). */
+export type GraphicsChange = { preset: PresetName } | { settingId: string; level: QualityLevelName } | { pixelCap: number } | { targetFps: number };
+
 export class GraphicsSettings {
   private current: ResolutionProfile;
   private readonly model_: CostModel;
@@ -68,12 +72,47 @@ export class GraphicsSettings {
     this.model_ = model ?? declaredModel(settings, table.attribution);
   }
 
+  /**
+   * The settings of a stored record on a display: its applied profile, the shots it was measured with, when,
+   * and the cost model the calibration ended with (so the milliseconds are the same after a reload as right
+   * after the run; a record without one predicts with the declared model).
+   */
+  static fromRecord(table: QualityTable, settings: readonly RegisteredSetting[], displayPx: [number, number], rec: Pick<StoredGraphics, 'profile' | 'shots' | 'measuredAt' | 'model'>): GraphicsSettings {
+    return new GraphicsSettings(table, settings, displayPx, rec.profile, rec.shots, rec.measuredAt, rec.model ?? undefined);
+  }
+
+  /** A copy with the same table, settings, display, shots and cost model, at the current profile: change it without changing this one. */
+  clone(): GraphicsSettings {
+    return new GraphicsSettings(this.table, this.settings, this.displayPx, this.current, this.shots, this.calibratedWallMs, this.model_);
+  }
+
+  /**
+   * The model the screen would show AFTER a change, without making it: a preset, one setting's level, a pixel
+   * cap or a frame rate (what `setPreset`, `setLevel`, `setPixelCap` and `setTargetFps` take, and they throw
+   * the same). The strip "what each level of this row costs" is `preview({ settingId, level })` per level:
+   * the row's `predictedMs` is the setting's time there and `estimate.gpuMs` the frame's.
+   */
+  preview(change: GraphicsChange): GraphicsModel {
+    const copy = this.clone();
+    if ('preset' in change) copy.setPreset(change.preset);
+    else if ('settingId' in change) copy.setLevel(change.settingId, change.level);
+    else if ('pixelCap' in change) copy.setPixelCap(change.pixelCap);
+    else copy.setTargetFps(change.targetFps);
+    return copy.model();
+  }
+
   profile(): ResolutionProfile {
     return { ...this.current, levels: { ...this.current.levels } };
   }
 
   setPreset(name: PresetName): ResolutionProfile {
-    this.current = { ...presetProfile(this.table, name, this.settings.map((s) => s.setting.id)), targetFps: this.current.targetFps };
+    const preset = presetProfile(
+      this.table,
+      name,
+      this.settings.map((s) => s.setting.id),
+    );
+    // The frame rate and the governor's rule of this machine (its calibrated pixel exponent) are not the preset's to change.
+    this.current = { ...preset, targetFps: this.current.targetFps, ...(this.current.governor ? { governor: this.current.governor } : {}) };
     return this.profile();
   }
 

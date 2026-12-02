@@ -18,7 +18,7 @@
  */
 import type { QualityLevelName } from '@/core/contracts/render';
 import { QUALITY_LEVELS, validateProfile, type ResolutionProfile } from '@/render/core/quality';
-import type { ShotMeasurement } from './costModel';
+import type { CostModel, ShotMeasurement } from './costModel';
 import { PRESET_NAMES, type PresetName } from './table';
 
 export const GRAPHICS_STORE_KEY = 'fsp.graphics.v1';
@@ -62,6 +62,18 @@ export interface StoredGraphics {
   predictedGpuMs: number | null;
   /** Share of each recent session's flight time the governor spent at the floor (newest last). */
   floorShares: number[];
+  /**
+   * How long the run that measured `base` took, ms (the calibration's own wall time, or the probe's): what a
+   * settings screen says a re-run takes on THIS machine. Null for 'failed' and 'seed' (the table's
+   * `calibration.nominalSeconds` stands in), and in a record written before this member existed.
+   */
+  runMs: number | null;
+  /**
+   * The cost model the calibration ended with (the exponents refit on this machine): `GraphicsSettings`
+   * predicts with it, so the settings screen shows the same milliseconds after a reload as right after the
+   * run. Null where no calibration made the record: the declared model is used.
+   */
+  model: CostModel | null;
 }
 
 export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
@@ -111,8 +123,23 @@ export function validRecord(r: unknown): r is StoredGraphics {
   if (o.targetFps !== undefined && !(Number.isFinite(o.targetFps) && o.targetFps >= 20 && o.targetFps <= 360)) return false;
   if (!(x.context === null || (typeof x.context === 'object' && typeof x.context.browser === 'string' && typeof x.context.displayBucket === 'number'))) return false;
   if (!Array.isArray(x.shots) || !Array.isArray(x.floorShares) || !x.floorShares.every((s) => typeof s === 'number' && s >= 0 && s <= 1)) return false;
+  // The two members added later: absent in an older record (read as null), validated when present.
+  if (!(x.runMs === undefined || x.runMs === null || (typeof x.runMs === 'number' && Number.isFinite(x.runMs) && x.runMs >= 0))) return false;
+  if (!(x.model === undefined || x.model === null || okModel(x.model))) return false;
   return true;
 }
+
+const okExponent = (e: unknown): boolean => typeof e === 'number' && Number.isFinite(e) && e >= 0 && e <= 2;
+/** A cost model as `refitModel` gives it: every exponent a number in 0..2, the refit groups named. */
+function okModel(m: unknown): m is CostModel {
+  if (typeof m !== 'object' || m === null) return false;
+  const x = m as Partial<CostModel>;
+  if (typeof x.exponents !== 'object' || x.exponents === null || !Object.values(x.exponents).every(okExponent)) return false;
+  return okExponent(x.fixedExponent) && Array.isArray(x.refit) && x.refit.every((g) => typeof g === 'string');
+}
+
+/** A valid record with the later members stated (an older record has neither). */
+const withLaterMembers = (r: StoredGraphics): StoredGraphics => ({ ...r, runMs: r.runMs ?? null, model: r.model ?? null });
 
 function readAll(storage: KeyValueStore | null): Document {
   if (!storage) return { records: [] };
@@ -120,7 +147,7 @@ function readAll(storage: KeyValueStore | null): Document {
     const raw = storage.getItem(GRAPHICS_STORE_KEY);
     if (!raw) return { records: [] };
     const doc = JSON.parse(raw) as Partial<Document>;
-    return { records: Array.isArray(doc.records) ? doc.records.filter(validRecord) : [] };
+    return { records: Array.isArray(doc.records) ? doc.records.filter(validRecord).map(withLaterMembers) : [] };
   } catch {
     return { records: [] };
   }

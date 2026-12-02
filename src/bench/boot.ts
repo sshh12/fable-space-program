@@ -61,7 +61,7 @@ export function startGraphics(input: GraphicsBootInput): GraphicsBoot {
 
 const NO_OVERRIDES: GraphicsOverrides = { levels: {} };
 
-function record(input: GraphicsBootInput, previous: StoredGraphics | null, r: Pick<StoredGraphics, 'origin' | 'measuredAt' | 'shots' | 'cpuScore' | 'base' | 'predictedGpuMs'>): StoredGraphics {
+function record(input: GraphicsBootInput, previous: StoredGraphics | null, r: Pick<StoredGraphics, 'origin' | 'measuredAt' | 'shots' | 'cpuScore' | 'base' | 'predictedGpuMs' | 'runMs' | 'model'>): StoredGraphics {
   // The player's own choices survive every new measurement: they are applied on top of the new base.
   const overrides = previous ? previous.overrides : NO_OVERRIDES;
   const profile = applyOverrides(r.base.profile, overrides);
@@ -90,16 +90,18 @@ function record(input: GraphicsBootInput, previous: StoredGraphics | null, r: Pi
 export function storeCalibration(input: GraphicsBootInput, result: CalibrationResult, wallMs: number): StoredGraphics {
   const previous = readGraphics(input.storage, input.adapterKey);
   const base = { profile: result.profile, preset: result.preset };
-  if (result.outcome === 'failed') return record(input, previous, { origin: 'failed', measuredAt: null, shots: [], cpuScore: null, base, predictedGpuMs: null });
+  if (result.outcome === 'failed') return record(input, previous, { origin: 'failed', measuredAt: null, shots: [], cpuScore: null, base, predictedGpuMs: null, runMs: null, model: null });
   if (result.outcome === 'calibrated' && !measuredResult(result, input.table)) throw new Error('graphics store: the calibration result holds a shot that measured nothing; it is not stored');
   const cpuScore = result.cpuScore !== null && Number.isFinite(result.cpuScore) && result.cpuScore > 0 ? result.cpuScore : null;
-  return record(input, previous, { origin: result.outcome === 'calibrated' ? 'calibration' : 'probe', measuredAt: wallMs, shots: result.shots, cpuScore, base, predictedGpuMs: Number.isFinite(result.predictedWorstMs) ? result.predictedWorstMs : null });
+  // The run's own duration and the cost model it ended with travel with the record (request shell-menu-7).
+  const runMs = Number.isFinite(result.wallMs) && result.wallMs >= 0 ? result.wallMs : null;
+  return record(input, previous, { origin: result.outcome === 'calibrated' ? 'calibration' : 'probe', measuredAt: wallMs, shots: result.shots, cpuScore, base, predictedGpuMs: Number.isFinite(result.predictedWorstMs) ? result.predictedWorstMs : null, runMs, model: result.outcome === 'calibrated' ? result.model : null });
 }
 
 /** The player skipped the calibration after its probe: the probe's preset is stored, and the calibration stays offered ('notCalibrated'). */
 export function storeProbe(input: GraphicsBootInput, probe: ProbeResult, wallMs: number): StoredGraphics {
   const previous = readGraphics(input.storage, input.adapterKey);
-  return record(input, previous, { origin: 'probe', measuredAt: wallMs, shots: [probe.measurement], cpuScore: null, base: { profile: probe.profile, preset: probe.preset }, predictedGpuMs: Number.isFinite(probe.predictedMs) ? probe.predictedMs : null });
+  return record(input, previous, { origin: 'probe', measuredAt: wallMs, shots: [probe.measurement], cpuScore: null, base: { profile: probe.profile, preset: probe.preset }, predictedGpuMs: Number.isFinite(probe.predictedMs) ? probe.predictedMs : null, runMs: Number.isFinite(probe.wallMs) && probe.wallMs >= 0 ? probe.wallMs : null, model: null });
 }
 
 /**
@@ -109,7 +111,7 @@ export function storeProbe(input: GraphicsBootInput, probe: ProbeResult, wallMs:
  */
 export function storeManual(input: GraphicsBootInput, base: StoredGraphics | null, profile: ResolutionProfile, predictedGpuMs: number | null): StoredGraphics {
   const seed = seedPreset(input.table, input.adapterClass, false);
-  const from: StoredGraphics = base ?? { adapterKey: input.adapterKey, origin: 'seed', benchVersion: input.table.benchVersion, context: input.context, measuredAt: null, shots: [], cpuScore: null, base: { profile: presetProfile(input.table, seed, input.settingIds), preset: seed }, overrides: NO_OVERRIDES, profile: presetProfile(input.table, seed, input.settingIds), preset: seed, predictedGpuMs: null, floorShares: [] };
+  const from: StoredGraphics = base ?? { adapterKey: input.adapterKey, origin: 'seed', benchVersion: input.table.benchVersion, context: input.context, measuredAt: null, shots: [], cpuScore: null, base: { profile: presetProfile(input.table, seed, input.settingIds), preset: seed }, overrides: NO_OVERRIDES, profile: presetProfile(input.table, seed, input.settingIds), preset: seed, predictedGpuMs: null, floorShares: [], runMs: null, model: null };
   const rec: StoredGraphics = { ...from, overrides: overridesOf(from.base.profile, profile), profile, preset: input.presetOf(profile) ?? 'custom', predictedGpuMs };
   writeGraphics(input.storage, rec);
   return rec;

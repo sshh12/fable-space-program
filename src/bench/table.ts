@@ -89,6 +89,8 @@ export interface QualityTable {
     /** The CPU score's frame time: this many consecutive windows of `cpuMeasureS` seconds in all; the least p95 of them counts. */
     cpuWindows: number;
     cpuMeasureS: number;
+    /** What a full calibration takes on the reference machine, seconds (measured: the hand-off's calibration table): what a screen says before this machine has run one (`StoredGraphics.runMs` after). */
+    nominalSeconds: number;
   };
   shots: ShotDef[];
   confirm: { shot: string; measureS: number };
@@ -207,6 +209,7 @@ export function parseQualityTable(json: unknown): QualityTable {
       cpuProbes: num(calibration['cpuProbes'], 'calibration.cpuProbes', 2, 12),
       cpuWindows: num(calibration['cpuWindows'], 'calibration.cpuWindows', 1, 12),
       cpuMeasureS: num(calibration['cpuMeasureS'], 'calibration.cpuMeasureS', 0.5, 10),
+      nominalSeconds: num(calibration['nominalSeconds'], 'calibration.nominalSeconds', 1, 600),
     },
     shots,
     confirm: { shot: str(confirm['shot'], 'confirm.shot'), measureS: num(confirm['measureS'], 'confirm.measureS', 0.5, 30) },

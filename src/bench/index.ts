@@ -6,7 +6,7 @@
 export { CalibrationAborted, CalibrationNotReady, cpuFrameProfile, measureCpu, measuredResult, progressLine, runCalibration, runProbe, type CalibrationHost, type CalibrationOptions, type CalibrationProgress, type CalibrationResult, type ProbeResult, type ShotRun, type ShotStage } from './calibration';
 export { declaredModel, FIXED_GROUP, frameExponent, measureShot, passAssigner, predictGroups, predictShot, profilePixels, refitModel, validMeasurement, type CostModel, type FrameSample, type ShotMeasurement } from './costModel';
 export { bestProbe, cpuScoreOf, type CpuReference } from './cpuScore';
-export { GraphicsSettings, type GraphicsModel, type GraphicsRow } from './settings';
+export { GraphicsSettings, type GraphicsChange, type GraphicsModel, type GraphicsRow } from './settings';
 export { capsFor, capStep, presetOf, scoreOf, solve, stepDown, worstPrediction, type SolveInput, type SolveResult } from './solver';
 export {
   applyOverrides,

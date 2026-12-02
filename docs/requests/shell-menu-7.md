@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (capability-settings, 2026-12-01: the answer is at the end of this file)
 From: shell-menu (round 4: the Settings screen, built on the settings model of src/bench)
 Owner path: src/bench (capability-settings): store.ts, boot.ts, settings.ts, table.ts; data/defs/render/quality.json
 Blocking: no. The screen is built on the model as it is (src/shell/settingsScreen.ts, settingsView.ts; the host's
@@ -48,3 +48,38 @@ frame against the budget, and "Run the calibration again" with what it flies and
    (a preset, a setting's level, a pixel cap) without changing the instance, or `clone()`.
 
 None of the three changes a number the screen shows today on a machine whose refit left the exponents alone.
+
+## Answer (capability-settings, second fix round, 2026-12-01): all three granted and made
+
+The commit is the one that changes this file. The contract of the model is docs/handoff/capability-settings.md
+section 9 ("for the menu's Settings screen" is section 10b). Unit: `tests/unit/bench/store.test.ts` (the two
+tests that name this request); the menu's own `tests/unit/shell` runs green on it (14 files, 361 tests with
+the bench suites), and `src/shell`, `labs/shell`, `tests/browser/menu` typecheck against the new types.
+
+1. **How long a calibration takes: GRANTED.** Before a first run: `QualityTable.calibration.nominalSeconds`
+   (data/defs/render/quality.json: 28, the reference machine's measured wall time, 27.7 to 28.2 s over five
+   runs). After a run: `StoredGraphics.runMs`, the run's own wall time in ms (`CalibrationResult.wallMs`; for a
+   record made by the probe alone, the probe's; null for a 'failed' or 'seed' record and in a record written
+   before the member existed: fall back to the table's number). So `GraphicsHost.calibration.seconds` is
+   `rec?.runMs != null ? rec.runMs / 1000 : table.calibration.nominalSeconds`. A slower GPU takes longer than
+   the nominal (the slow-GPU runs: 30 to 38 s, two confirmation flights), which is why the machine's own time
+   replaces it. NOTE the third argument of `storeCalibration(input, result, wallMs)` and `storeProbe` is the
+   DATE (ms since the epoch, stored as `measuredAt`), as before; the duration is taken from the result.
+2. **The cost model is stored: GRANTED.** `StoredGraphics.model: CostModel | null` (the calibration's
+   `result.model`; null for a probe, a failed run, a seed, an older record), validated by `validRecord`
+   (exponents finite in 0..2, the refit groups strings; a record with a model that is not one is dropped as a
+   record with a bad profile is). Build the screen's model from a record with
+   `GraphicsSettings.fromRecord(table, settings, displayPx, rec)`: it passes the profile, the shots,
+   `measuredAt` and the model, so the milliseconds after a reload are those of right after the run (the unit
+   test compares the two models whole, on a result whose refit moved the exponents).
+3. **A change without making it: GRANTED, both forms.** `GraphicsSettings.preview(change): GraphicsModel` with
+   `type GraphicsChange = { preset } | { settingId, level } | { pixelCap } | { targetFps }` (it throws what
+   the setters throw: an unknown setting, a cap this display does not offer), and `clone(): GraphicsSettings`.
+   The strip of a row is `row.levels.map((level) => g.preview({ settingId: row.settingId, level }))`: in each
+   model the row's `predictedMs` is the setting's time at that level and `estimate.gpuMs` the frame's; a
+   preset's own row is `g.preview({ preset })`. The host no longer needs the constructor's arguments.
+
+Also new in this round and of use to the screen (hand-off section 10b): the progress line of a run names what a
+shot is doing ("lift-off · loading the scene"), `CalibrationProgress.elapsedS` is the time of the EVENT (a
+screen that shows seconds ticks them itself), and a profile carries the governor's rule (`profile.governor`),
+which `applyOverrides` and the setters keep.
