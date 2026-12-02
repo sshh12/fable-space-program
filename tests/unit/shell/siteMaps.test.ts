@@ -33,6 +33,15 @@ const DETAIL_M = 45_000;
 /** A line may leave the traced contour by this much when it is thinned, m; shorter lines than this are dropped (ponds, noise). */
 const THIN_M = 200;
 const MIN_LENGTH_M = 6_000;
+/**
+ * NEAR THE PADS (review 2, N12): the coast inside a square that holds every pad of the site with this margin is
+ * traced again on cells of NEAR_CELL_M and thinned to NEAR_THIN_M (a line shorter than NEAR_MIN_LENGTH_M is a
+ * pond or noise). The menu draws these lines once the camera is close (siteMap.ts `coastFor`).
+ */
+const NEAR_MARGIN_M = 8_000;
+const NEAR_CELL_M = 40;
+const NEAR_THIN_M = 12;
+const NEAR_MIN_LENGTH_M = 800;
 
 type P = [number, number];
 
@@ -169,10 +178,62 @@ async function trace(defs: DefLibrary, site: LaunchSiteDef): Promise<SiteMap> {
       h[j * n + i] = terrain.heightAt(site.bodyId, latLonToDir(lat * DEG, lon * DEG), 2 * CELL_M);
     }
   }
-  const coast = contour(h, n, CELL_M)
+  const stored = (l: P[]): P[] => l.map(([e, north]) => toLatLon(e, north).map((v) => Math.round(v * 1e5) / 1e5) as P);
+  const lines = contour(h, n, CELL_M)
     .filter((l) => lengthOf(l) >= MIN_LENGTH_M)
-    .map((l) => thin(l, THIN_M).map(([e, north]) => toLatLon(e, north).map((v) => Math.round(v * 1e5) / 1e5) as P));
-  return { spanKm: SPAN_M / 1000, coast };
+    .map((l) => thin(l, THIN_M));
+  // NEAR THE PADS the coast is traced again on fine cells: a square about the first pad that holds every pad of
+  // the site with NEAR_MARGIN_M to spare (from close, on the dive, the lines of the 500 m grid are straight segments).
+  const half = Math.ceil((Math.max(...padsOf(site).map((p) => {
+    const l = padLocationOf(site, p.id);
+    return Math.max(Math.abs((l.latDeg - loc.latDeg) * DEG * radius), Math.abs((l.lonDeg - loc.lonDeg) * DEG * radius * Math.cos(loc.latDeg * DEG)));
+  })) + NEAR_MARGIN_M) / 1000) * 1000;
+  const nf = Math.round((2 * half) / NEAR_CELL_M) + 1;
+  const hf = new Float32Array(nf * nf);
+  for (let j = 0; j < nf; j++) {
+    for (let i = 0; i < nf; i++) {
+      const [lat, lon] = toLatLon((i - (nf - 1) / 2) * NEAR_CELL_M, (j - (nf - 1) / 2) * NEAR_CELL_M);
+      hf[j * nf + i] = terrain.heightAt(site.bodyId, latLonToDir(lat * DEG, lon * DEG), 2 * NEAR_CELL_M);
+    }
+  }
+  const fine = contour(hf, nf, NEAR_CELL_M)
+    .filter((l) => lengthOf(l) >= NEAR_MIN_LENGTH_M)
+    .map((l) => thin(l, NEAR_THIN_M));
+  return { spanKm: SPAN_M / 1000, coast: lines.map(stored), near: { halfKm: half / 1000, coast: fine.map(stored), rest: lines.flatMap((l) => outside(l, half)).map(stored) } };
+}
+
+/**
+ * The parts of a line that lie outside the square of half-side `half` about the centre, each ending ON the
+ * square's edge where the line crosses it (the fine lines inside begin there).
+ */
+function outside(line: P[], half: number): P[][] {
+  const inside = (p: P): boolean => Math.abs(p[0]) <= half && Math.abs(p[1]) <= half;
+  /** Where the segment from `a` (outside) to `b` (inside) meets the square. */
+  const edge = (a: P, b: P): P => {
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2;
+      if (inside([a[0] + (b[0] - a[0]) * mid, a[1] + (b[1] - a[1]) * mid])) hi = mid;
+      else lo = mid;
+    }
+    return [a[0] + (b[0] - a[0]) * hi, a[1] + (b[1] - a[1]) * hi];
+  };
+  const out: P[][] = [];
+  let run: P[] = [];
+  for (let k = 0; k < line.length; k++) {
+    const p = line[k]!;
+    if (!inside(p)) {
+      if (run.length === 0 && k > 0) run.push(edge(p, line[k - 1]!));
+      run.push(p);
+    } else if (run.length > 0) {
+      run.push(edge(line[k - 1]!, p));
+      out.push(run);
+      run = [];
+    }
+  }
+  if (run.length > 1) out.push(run);
+  return out.filter((r) => r.length > 1);
 }
 
 let defs: DefLibrary;
@@ -187,7 +248,7 @@ describe('the site maps of the menu', () => {
       const sites: Record<string, SiteMap> = {};
       for (const site of Object.values(defs.sites).sort((a, b) => a.id.localeCompare(b.id))) sites[site.id] = await trace(defs, site);
       const file: SiteMapsFile = {
-        $comment: `The coastline around each launch site, as [latitude, longitude] in degrees: the sea-level contour of the game's own terrain (heightAt on ${CELL_M} m cells, ${SPAN_M / 1000} km around the site's first pad, at full detail within ${DETAIL_M / 1000} km of it, thinned to ${THIN_M} m), traced by tests/unit/shell/siteMaps.test.ts with SITE_MAPS_RECORD=1. Never edited by hand.`,
+        $comment: `The coastline around each launch site, as [latitude, longitude] in degrees: the sea-level contour of the game's own terrain (heightAt on ${CELL_M} m cells, ${SPAN_M / 1000} km around the site's first pad, at full detail within ${DETAIL_M / 1000} km of it, thinned to ${THIN_M} m), and under "near" the same contour on ${NEAR_CELL_M} m cells thinned to ${NEAR_THIN_M} m inside a square that holds every pad of the site with ${NEAR_MARGIN_M / 1000} km to spare ("coast": the fine lines inside it; "rest": the map's own lines outside it), traced by tests/unit/shell/siteMaps.test.ts with SITE_MAPS_RECORD=1. Never edited by hand.`,
         sites,
       };
       writeFileSync(FILE, `${JSON.stringify(file)}\n`);
@@ -217,6 +278,27 @@ describe('the site maps of the menu', () => {
       // Thin enough to be drawn every frame of a glide, dense enough to be a coast.
       expect(points, `${site.id}: points`).toBeGreaterThan(40);
       expect(points, `${site.id}: points`).toBeLessThan(2500);
+      // Near the pads: the fine coast, inside its square; outside it the map's own lines, none of them inside.
+      // Per kilometre of coast the fine lines hold at least five times the points of the map's own (they bend
+      // where the coast bends: from close they are a coast, not eight straight segments).
+      const near = map!.near;
+      expect(near, `${site.id}: the coast near the pads`).toBeDefined();
+      const east = (lon: number): number => (lon - loc.lonDeg) * DEG * radius * Math.cos(loc.latDeg * DEG);
+      const north = (lat: number): number => (lat - loc.latDeg) * DEG * radius;
+      const half = near!.halfKm * 1000;
+      const lengthKm = (ls: [number, number][][]): number => ls.reduce((s, l) => s + l.slice(1).reduce((t, p, k) => t + Math.hypot(east(p[1]) - east(l[k]![1]), north(p[0]) - north(l[k]![0])), 0), 0) / 1000;
+      const count = (ls: [number, number][][]): number => ls.reduce((s, l) => s + l.length, 0);
+      expect(near!.coast.length, `${site.id}: fine lines`).toBeGreaterThan(0);
+      for (const line of near!.coast) for (const [lat, lon] of line) expect(Math.max(Math.abs(north(lat)), Math.abs(east(lon))), `${site.id}: a fine point outside its square`).toBeLessThanOrEqual(half + 2);
+      for (const line of near!.rest) for (const [lat, lon] of line) expect(Math.max(Math.abs(north(lat)), Math.abs(east(lon))), `${site.id}: a far point inside the square`).toBeGreaterThanOrEqual(half - 2);
+      const inSquare = map!.coast.map((l) => l.filter(([lat, lon]) => Math.max(Math.abs(north(lat)), Math.abs(east(lon))) <= half)).filter((l) => l.length > 1);
+      expect(count(near!.coast) / lengthKm(near!.coast), `${site.id}: points a kilometre near the pads`).toBeGreaterThan(5 * (count(inSquare) / Math.max(1, lengthKm(inSquare))));
+      expect(count(near!.coast) + count(near!.rest), `${site.id}: points drawn from close`).toBeLessThan(8000);
+      // Every pad is inside the fine square.
+      for (const pad of padsOf(site)) {
+        const l = padLocationOf(site, pad.id);
+        expect(Math.max(Math.abs(north(l.latDeg)), Math.abs(east(l.lonDeg))), `${site.id} ${pad.id}`).toBeLessThan(half);
+      }
       // Every pad is inside the map's span (its marker stands on the map).
       for (const pad of padsOf(site)) {
         const l = padLocationOf(site, pad.id);

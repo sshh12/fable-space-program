@@ -15,6 +15,21 @@ export interface SiteMap {
   spanKm: number;
   /** The coastline: lines of [latitude, longitude], deg. */
   coast: [number, number][][];
+  /**
+   * The coast NEAR THE PADS, traced again on fine cells (review 2, N12: from close, on the dive, the wall map's
+   * coast was eight to ten straight segments): `coast` holds the fine lines inside a square of `halfKm` about the
+   * site's first pad, `rest` the map's own lines outside that square. Drawn in place of the map's lines once the
+   * camera is close enough for the difference to show (`coastFor`). Absent in a map traced before it existed.
+   */
+  near?: { halfKm: number; coast: [number, number][][]; rest: [number, number][][] };
+}
+
+/** From this many pixels a kilometre the coast is drawn with its fine part near the pads (the map's lines are right to about a pixel below it). */
+export const NEAR_COAST_FROM_PX_PER_KM = 5;
+
+/** The lines of the coast to draw at this scale: the map's own from far away, the fine ones near the pads from close. */
+export function coastFor(map: SiteMap, pxPerKm: number): [number, number][][] {
+  return map.near && pxPerKm >= NEAR_COAST_FROM_PX_PER_KM ? [...map.near.rest, ...map.near.coast] : map.coast;
 }
 
 export interface SiteMapsFile {

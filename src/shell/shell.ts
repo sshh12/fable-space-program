@@ -37,7 +37,7 @@ import { padLocationOf } from '@/core/defs/sites';
 import { pageStorage, readPrefs, writePrefs, type MenuPrefs } from './prefs';
 import { calibrateScreen, settingsScreen } from './settingsScreen';
 import { progressWords, type SettingsSection } from './settingsView';
-import { mapPath, scaleBar, siteMapOf } from './siteMap';
+import { coastFor, mapPath, scaleBar, siteMapOf } from './siteMap';
 import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, revealInScroll, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
 import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, replacedCodeFlow, type IdentityFlow } from './identity';
 import { createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
@@ -1441,12 +1441,14 @@ export function createShell(deps: ShellDeps): Shell {
       return q ? `${Math.round(q.x * 4)},${Math.round(q.y * 4)}` : 'x';
     };
     const centre = project(m.siteId, loc.latDeg, loc.lonDeg);
-    const key = `${m.siteId}|${at(first)}|${at(last)}|${centre ? `${Math.round(centre.x * 4)},${Math.round(centre.y * 4)}` : 'x'}|${Math.round(s.left)},${Math.round(s.top)}`;
+    // From close the coast is drawn with its fine part near the pads (the map's own lines are straight segments there).
+    const coast = coastFor(data, pxPerKm);
+    const key = `${m.siteId}|${at(first)}|${at(last)}|${centre ? `${Math.round(centre.x * 4)},${Math.round(centre.y * 4)}` : 'x'}|${Math.round(s.left)},${Math.round(s.top)}|${coast === data.coast}`;
     if (key === mapKey && m.path.hasAttribute('d')) return;
     mapKey = key;
     const origin = { x: s.left, y: s.top };
     const at2 = (lat: number, lon: number): { x: number; y: number } | null => project(m.siteId, lat, lon);
-    m.path.setAttribute('d', mapPath(data, at2, origin));
+    m.path.setAttribute('d', mapPath({ spanKm: data.spanKm, coast }, at2, origin));
     m.grid.setAttribute('d', mapPath({ spanKm: data.spanKm, coast: m.graticule.lines }, at2, origin));
     // Each crossing's name beside it; one that would stand on a pad's marker or its name is left out.
     const pads = (view?.markers ?? []).map((k) => deps.project?.(k.siteId, k.padId) ?? null);
