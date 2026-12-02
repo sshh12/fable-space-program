@@ -15,13 +15,14 @@
  * The first touch that commits a claim is contact-docking's detection; here it is the call that detection
  * makes (`Universe.commit` with the island's epoch).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect } from 'vitest';
+import { WARP_LEVELS } from '@/core/contracts/defs';
 import { v3 } from '@/core/math/vec3';
 import { TICK_FOR_EVER } from '@/sim/orbit/conjunction';
 import { replayJournal } from '@/universe/host';
-import type { VesselRec } from '@/universe/records';
-import { carryLimit, solidWindow, viewOf } from '@/universe/solid';
-import { DAY, EPOCH, pick, TPS } from './fixtures';
+import type { ClockRec, VesselRec } from '@/universe/records';
+import { advanceLimitTicks, carryLimit, solidWindow, viewOf } from '@/universe/solid';
+import { DAY, EPOCH, beside, circular, craft, fly, pick, rig, ship, TPS, type Rig } from './fixtures';
 import { hostRig, type HostRig } from './hostRig';
 import { rule } from './mutation';
 
@@ -266,4 +267,102 @@ describe('repeated stranger claims do not move a ship beyond liveTick + advanceL
     },
     120_000,
   );
+});
+
+/**
+ * THE VACANT HELM (28.2: "dock to a parked ship at +0, take the vacant helm, propose the maximum rate: the clock
+ * stops at the ship's limit"; "a merged assembly's limit is the minimum of its craft's limits"). ON DIRECTORY
+ * RECORDS: a docked assembly on a real island needs contact-docking's capture (no operation joins two real
+ * vessels yet); the directory's part (`Universe.dock`: one vessel of several owners' craft, the stranger at
+ * its helm) is all the carry limit reads.
+ */
+describe('the vacant helm of a docked parked ship is no way round the carry limit (28.2; 5.2, U2, U6, U8)', () => {
+  const level = (factor: number): number => WARP_LEVELS.indexOf(factor as (typeof WARP_LEVELS)[number]);
+
+  /** A parked station of sam's (a station module: six years) with bob's ferry docked to it (thirty days), nobody aboard; mal docks to it at +0 and has the helm. */
+  async function dockedAtTheHelm(): Promise<{ rg: Rig; clock: ClockRec; assembly: VesselRec }> {
+    const rg = await rig();
+    const s = circular(rg.mu, 20_000_000);
+    const station = ship(rg, 'station', 'sam', s, rg.u.liveTick(), { station: true }, 10);
+    station.crafts.push(craft('ferry', 'bob'));
+    rg.u.account('sam');
+    rg.u.account('bob');
+    ship(rg, 'tug', 'mal', beside(s, { x: 150, y: 0, z: 0 }));
+    fly(rg, 'mal', 'tug');
+    rg.u.timeRequest('mal', rg.u.liveTick(), { kind: 'setRate', warpIndex: 1 });
+    const clock = rg.u.clocks.get(rg.u.pilots.get('mal')!.clockId!)!;
+    rg.u.timeRequest('mal', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 });
+    const island = rg.u.islandOf('tug')!;
+    expect(rg.u.admit(island.id, 'station').ok).toBe(true);
+    expect(rg.u.reserve(island.id, island.epoch, 'station').ok).toBe(true);
+    // The first touch is the docking: the station is the island's, and the two are one vessel of three owners' craft.
+    expect(rg.u.commit(island.id, island.epoch, 'station').ok).toBe(true);
+    const assembly = rg.u.dock('station', 'tug')!;
+    expect(assembly.crafts.map((c) => c.ownerId)).toEqual(['sam', 'bob', 'mal']);
+    // The stranger is the only pilot aboard: the helm of the parked ship was vacant, and is his.
+    expect(rg.u.pilotsAboard(assembly.id).map((p) => p.accountId)).toEqual(['mal']);
+    expect(rg.u.pilots.get('mal')!.vesselId).toBe(assembly.id);
+    rg.effects();
+    return { rg, clock: rg.u.clocks.get(rg.u.pilots.get('mal')!.clockId!)!, assembly };
+  }
+
+  rule(['carry.limit', 'carry.accepted'], 'docked to a parked ship at +0 with its helm vacant, the stranger asks the maximum rate, a warp-to and a jump: the clock stops at liveTick + the SMALLEST limit of the craft aboard whose owners have not agreed, and says whose', async () => {
+    const { rg, clock, assembly } = await dockedAtTheHelm();
+    const t = rg.u.rules.time;
+    // THE MINIMUM: sam's station module allows six years, bob's ferry thirty days, and mal's own craft imposes nothing on mal.
+    const limit = carryLimit(rg.u, clock)!;
+    expect(limit).toMatchObject({ tick: rg.u.liveTick() + t.advanceLimitDefault * TPS, vesselIds: [assembly.id], accountIds: ['bob'] });
+    expect(advanceLimitTicks(rg.u, assembly, new Set(['mal']))).toBe(t.advanceLimitDefault * TPS);
+    // A JUMP past it is refused with the tick the limit allows, and nothing moves.
+    const at = rg.u.tickOf(clock);
+    expect(rg.u.timeRequest('mal', at, { kind: 'jumpToTick', tick: rg.u.liveTick() + 40 * DAY })).toMatchObject({ ok: false, reason: 'Past the carry limit: an owner aboard has not agreed', alternativeTick: rg.u.liveTick() + t.advanceLimitDefault * TPS });
+    expect(rg.u.tickOf(clock)).toBe(at);
+    expect(assembly.headTick).toBeLessThanOrEqual(at);
+    // THE MAXIMUM RATE: granted (the craft is the stranger's to fly), and the clock is planned to stop at the limit.
+    expect(rg.u.timeRequest('mal', at, { kind: 'setRate', warpIndex: level(100_000) }).ok).toBe(true);
+    expect(clock.rate).toBeGreaterThan(t.physicsWarpMax);
+    expect(clock.untilTick!).toBeLessThanOrEqual(rg.u.liveTick() + t.advanceLimitDefault * TPS);
+    for (let i = 0; i < 600 && clock.rate > 1; i++) rg.wait(1);
+    const stopped = rg.u.tickOf(clock);
+    expect(stopped).toBeLessThanOrEqual(rg.u.liveTick() + t.advanceLimitDefault * TPS);
+    expect(stopped).toBeGreaterThan(rg.u.liveTick() + t.advanceLimitDefault * TPS - 120 * TPS);
+    expect(clock.rate).toBe(1);
+    expect(clock.limitedBy).toMatchObject({ kind: 'carryLimit', accountIds: ['bob'], vesselIds: [assembly.id] });
+    // A WARP-TO beyond it stops there as well, and so does asking again and again: the limit is the live clock's.
+    for (let again = 0; again < 3; again++) {
+      rg.u.timeRequest('mal', rg.u.tickOf(clock), again === 0 ? { kind: 'warpTo', tick: rg.u.liveTick() + 60 * DAY } : { kind: 'setRate', warpIndex: level(100_000) });
+      for (let i = 0; i < 5; i++) rg.wait(1);
+      expect(rg.u.tickOf(clock)).toBeLessThanOrEqual(rg.u.liveTick() + t.advanceLimitDefault * TPS);
+      expect(clock.limitedBy?.kind).toBe('carryLimit');
+    }
+    expect(rg.u.headOf(assembly)).toBeLessThanOrEqual(rg.u.liveTick() + t.advanceLimitDefault * TPS);
+    // Bob raises his ferry's limit (an owner's own act): the assembly's limit is then the next smallest, sam's six years.
+    assembly.crafts[1]!.advanceLimit = 10 * 365.25 * 86400;
+    expect(carryLimit(rg.u, clock)).toMatchObject({ tick: rg.u.liveTick() + t.advanceLimitStation * TPS, accountIds: ['sam'] });
+    // An unowned craft aboard imposes nothing: with the station module unowned the limit is bob's own ten years.
+    assembly.crafts[0]!.ownerId = null;
+    expect(carryLimit(rg.u, clock)).toMatchObject({ tick: rg.u.liveTick() + Math.round(10 * 365.25 * 86400 * TPS), accountIds: ['bob'] });
+  });
+
+  rule(['U2.minimum', 'U2.limit'], 'parted again, the assembly the stranger leaves is solid for a third pilot up to the minimum of its craft\'s limits and no further, wherever the stranger took it', async () => {
+    const { rg, clock, assembly } = await dockedAtTheHelm();
+    const t = rg.u.rules.time;
+    // As far as the stranger can take it: the limit of bob's ferry.
+    rg.u.timeRequest('mal', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: level(100_000) });
+    for (let i = 0; i < 600 && clock.rate > 1; i++) rg.wait(1);
+    expect(rg.u.tickOf(clock)).toBeGreaterThan(rg.u.liveTick() + 29 * DAY);
+    rg.u.timeRequest('mal', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 });
+    rg.u.leave('mal');
+    expect(assembly.status).toBe('passive');
+    const live = rg.u.liveTick();
+    expect(assembly.headTick).toBeLessThanOrEqual(live + t.advanceLimitDefault * TPS);
+    // For anybody else it is where it is (an echo until the live clock, or a jump, reaches its head) and its window
+    // ends at the SMALLEST limit of the three craft: thirty days over the live clock, not sam's six years.
+    const window = solidWindow(rg.u, assembly, 'zed', live);
+    expect(window).toMatchObject({ toTick: live + t.advanceLimitDefault * TPS, endsBy: 'limit' });
+    expect(viewOf(rg.u, assembly, rg.u.live, 'zed', live).presence).toBe('recordedEcho');
+    expect(viewOf(rg.u, assembly, rg.u.live, 'zed', live + t.advanceLimitDefault * TPS + 1)).toMatchObject({ presence: 'projectedEcho', label: 'notAvailable' });
+    // The owners themselves are not limited by each other's craft less than by a stranger's: sam sees bob's and mal's thirty days.
+    expect(solidWindow(rg.u, assembly, 'sam', live).toTick).toBe(live + t.advanceLimitDefault * TPS);
+  });
 });
