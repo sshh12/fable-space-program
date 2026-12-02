@@ -22,21 +22,32 @@ from moon.sampling import footprint_m  # noqa: E402
 
 GLOBAL_MAX_LEVEL = 6
 GLOBAL_SCALE = 0.5
-_PYR = None
+# Levels from this one up are sampled with the sampler's exact polar rule (sampling.EquirectPyramid). The levels
+# below it are the RESIDENT pyramid (manifest residentHeightLevel 3): the stable surface of the simulation, pinned
+# with the golden mission. They keep the first bake's rule, with its blur toward the poles, until the lead decides
+# otherwise (docs/handoff/terrain-artefacts.md lists what a corrected resident tile would change); then this
+# becomes 0 and heights_polar.py re-bakes their polar tiles.
+EXACT_POLAR_MIN_LEVEL = 4
+_PYR: dict = {}
 
 
-def _pyr():
-    global _PYR
-    if _PYR is None:
-        _PYR = lola.pyramid()
-    return _PYR
+def exact_polar(level: int) -> bool:
+    return level >= EXACT_POLAR_MIN_LEVEL
 
 
-def global_height(dirs: np.ndarray, level: int) -> np.ndarray:
-    """The global data height function of a level: LOLA filtered over the level's sample spacing (m)."""
+def _pyr(exact: bool):
+    if exact not in _PYR:
+        _PYR[exact] = lola.pyramid(exact_polar=exact)
+    return _PYR[exact]
+
+
+def global_height(dirs: np.ndarray, level: int, pyramid=None) -> np.ndarray:
+    """The global data height function of a level: LOLA filtered over the level's sample spacing (m).
+    `pyramid`: a pyramid of the same source to read instead of the whole file's (heights_polar.py: the bands)."""
     lat, lon = cube.dir_to_lat_lon(dirs)
     fp_deg = np.degrees(footprint_m(dirs, level, rt.MOON_RADIUS) / rt.MOON_RADIUS)
-    return _pyr().sample(np.degrees(lat), np.degrees(lon), fp_deg)
+    pyr = pyramid if pyramid is not None else _pyr(exact_polar(level))
+    return pyr.sample(np.degrees(lat), np.degrees(lon), fp_deg)
 
 
 def bake_tile(key: tuple[int, int, int, int]) -> tuple[tuple[int, int, int, int], float, float, int]:

@@ -123,14 +123,121 @@ def build_stored_mips() -> None:
     rt.log("LOLA stored mips 3..9 written")
 
 
-def pyramid() -> EquirectPyramid:
-    """Mip chain 0..9 of the LOLA DEM (values in metres above 1737.4 km after value_scale)."""
+def pyramid(exact_polar: bool = False) -> EquirectPyramid:
+    """Mip chain 0..9 of the LOLA DEM (values in metres above 1737.4 km after value_scale). `exact_polar`: the
+    sampler's rule toward the poles (sampling.EquirectPyramid)."""
     base = mip0()
     mips: list = [base, BlockMeanMip(base, 1), BlockMeanMip(base, 2)]
     for k in STORED_MIPS:
         shape = (HEIGHT >> k, WIDTH >> k)
         mips.append(np.memmap(_mip_path(k), dtype=np.float32, mode="r", shape=shape))
-    return EquirectPyramid(mips, lon0=-180.0, value_scale=SCALE_M)
+    return EquirectPyramid(mips, lon0=-180.0, value_scale=SCALE_M, exact_polar=exact_polar)
+
+
+# -- the two polar bands alone (a re-bake of the polar caps without the 8.5 GB file) ------------------------------
+POLAR_BAND_ROWS = 4096     # rows at each pole: 16 degrees, whole blocks of the coarsest mip (512 rows)
+POLAR_DIR = rt.MOON_DL / "lola118-polar"
+_FETCH_ROWS = 128          # rows per range request (23.6 MB)
+
+
+def polar_band_path(pole: str) -> Path:
+    return POLAR_DIR / f"{pole}.i16"
+
+
+def fetch_polar_bands() -> None:
+    """Rows [0, POLAR_BAND_ROWS) and the last POLAR_BAND_ROWS rows of the SAME source file, by HTTP range requests
+    at the cached strip offsets (resumable: a partial band is continued at its last whole request)."""
+    from moon import fetch
+
+    off = strip_offsets()
+    if not np.all(off[1:] == off[:-1] + WIDTH * 2):
+        raise ValueError("LOLA strips are not contiguous; rows cannot be read by range")
+    POLAR_DIR.mkdir(parents=True, exist_ok=True)
+    for pole, r0 in (("north", 0), ("south", HEIGHT - POLAR_BAND_ROWS)):
+        dest = polar_band_path(pole)
+        if dest.is_file() and dest.stat().st_size == POLAR_BAND_ROWS * WIDTH * 2:
+            continue
+        part = dest.with_name(dest.name + ".partial")
+        have = (part.stat().st_size // (_FETCH_ROWS * WIDTH * 2)) * _FETCH_ROWS if part.is_file() else 0
+        with open(part, "r+b" if have else "wb") as f:
+            f.truncate(have * WIDTH * 2)
+            f.seek(have * WIDTH * 2)
+            for r in range(have, POLAR_BAND_ROWS, _FETCH_ROWS):
+                f.write(fetch.read_range(URL, int(off[r0 + r]), _FETCH_ROWS * WIDTH * 2))
+                if (r // _FETCH_ROWS) % 8 == 7:
+                    rt.log(f"LOLA {pole} band rows {r + _FETCH_ROWS}/{POLAR_BAND_ROWS}")
+        if part.stat().st_size != POLAR_BAND_ROWS * WIDTH * 2:
+            raise IOError(f"LOLA {pole} band: {part.stat().st_size} bytes")
+        part.replace(dest)
+    rt.log("LOLA polar bands fetched")
+
+
+def delete_polar_bands() -> None:
+    for pole in ("north", "south"):
+        polar_band_path(pole).unlink(missing_ok=True)
+
+
+class RowBands:
+    """The first and the last rows of a global raster (its two polar bands), addressed by global indices like the
+    whole raster. A lookup outside the bands raises: nothing is ever read from rows that were not fetched."""
+
+    def __init__(self, north: np.ndarray, south: np.ndarray, height: int):
+        if north.shape != south.shape:
+            raise ValueError("polar bands of unequal shape")
+        self.north, self.south = north, south
+        self.shape = (height, north.shape[1])
+        self.ndim = 2
+        self.dtype = north.dtype
+
+    def __getitem__(self, idx):
+        iy, ix = idx
+        iy = np.asarray(iy, dtype=np.int64)
+        ix = np.broadcast_to(np.asarray(ix, dtype=np.int64), iy.shape)
+        n = self.north.shape[0]
+        top = iy < n
+        bot = iy >= self.shape[0] - n
+        if not np.all(top | bot):
+            raise IndexError("row outside the polar bands of the source")
+        out = np.empty(iy.shape, dtype=self.dtype)
+        out[top] = self.north[iy[top], ix[top]]
+        out[bot] = self.south[iy[bot] - (self.shape[0] - n), ix[bot]]
+        return out
+
+
+def _band_mips(band: np.ndarray) -> dict[int, np.ndarray]:
+    """Block-mean mips 3..9 of one band with the arithmetic of build_stored_mips (float32 chain)."""
+    f = 8
+    acc = np.zeros((band.shape[0] // f, WIDTH // f), dtype=np.float64)
+    for r0 in range(0, band.shape[0], 1024):
+        b = np.asarray(band[r0:r0 + 1024], dtype=np.int16)
+        if np.count_nonzero(b == NODATA):
+            raise ValueError("LOLA polar band contains nodata pixels")
+        b = b.astype(np.float64)
+        for dy in range(f):
+            for dx in range(f):
+                acc[r0 // f:(r0 + 1024) // f] += b[dy::f, dx::f]
+    prev = (acc / (f * f)).astype(np.float32)
+    out = {3: prev}
+    for k in range(4, 10):
+        h, w = prev.shape
+        nxt = prev.reshape(h // 2, 2, w // 2, 2).astype(np.float64)
+        nxt = ((nxt[:, 0, :, 0] + nxt[:, 0, :, 1]) + (nxt[:, 1, :, 0] + nxt[:, 1, :, 1])) / 4.0
+        prev = nxt.astype(np.float32)
+        out[k] = prev
+    return out
+
+
+def polar_pyramid(exact_polar: bool) -> EquirectPyramid:
+    """The mip chain of `pyramid`, holding the two polar bands only (the same values there, bit for bit)."""
+    shape = (POLAR_BAND_ROWS, WIDTH)
+    north = np.memmap(polar_band_path("north"), dtype="<i2", mode="r", shape=shape)
+    south = np.memmap(polar_band_path("south"), dtype="<i2", mode="r", shape=shape)
+    base = RowBands(north, south, HEIGHT)
+    mips: list = [base, BlockMeanMip(base, 1), BlockMeanMip(base, 2)]
+    mn, ms = _band_mips(north), _band_mips(south)
+    for k in STORED_MIPS:
+        mips.append(RowBands(mn[k], ms[k], HEIGHT >> k))
+    return EquirectPyramid(mips, lon0=-180.0, value_scale=SCALE_M, exact_polar=exact_polar)
 
 
 def delete_download() -> None:
