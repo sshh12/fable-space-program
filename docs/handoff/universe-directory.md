@@ -12,6 +12,288 @@ the four adversarial cases written whole, the fuzzer's lane on real islands with
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
 fixed).
 
+## 0.000000000 BUILDER F6 (THE TWO OPEN SEEDS AND THE WRITE VOLUME, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
+
+F6 had two items, and during the round the lead added the second review's findings (`docs/qa/v2/
+universe-directory.review-2.md`, section 2). **Item 1 (seeds 1268 and 1842 of the plain island gate) is DONE: the
+cause found, mended at the cause; and the gate's third thousand, run for the first time, found six seeds more, of
+four kinds, ALL MENDED (three faults of src/universe, one of the lane's own): 0.000000000.A. Item 2 (the busy
+lobby's write volume): (c) and the CADENCE half of (a) are DONE and the target is met in F4's harness (587 -> 25.0
+kB/s raw); the mirror is NOT DERIVED (it is written once per batch), and (b), a coasting island of several vessels
+that rests, is NOT BUILT (0.000000000.B, D). OF THE SECOND REVIEW: N2 and N1 (the two MAJOR ones) and N3 are DONE
+(0.000000000.F); N4, N7, N5, N6 and the fence's epoch argument are NOT STARTED (0.000000000.D).** Commits are
+named `universe-directory: F6 ...`. Every change to a tracked file was made with Write and Edit; ONE RULE WAS
+BREACHED ONCE: a scratch test file (`tests/universe/zz-f6-scratch.test.ts`, never committed, deleted) was first
+written with a shell here-document.
+
+**Suites at F6's last commit.** `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/universe
+src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **53 files; 767 tests: 766 passed, 0
+EXPECTED TO FAIL, 1 skipped (the release-scale run), 0 failed**; the mission on LocalSession holds the golden
+`d534fd6218d2189d` (LocalSession writes nothing ahead: `batchDue` is true for it at every control tick, as before);
+typecheck of the package's paths OK; boundaries green; the mutation guard green (209 switches; added in this
+round, each read in src/universe with a twin that goes red on an assertion: `host.itself`, `U4.copy.passive`,
+`batch.state`, `U5.passiveCommit`, `U5.coastCommit`, `U5.movedList`, `carry.seatEnds`, `host.cruisingSeat`,
+`U8.leftBehind`, `U4.removed.hold`, `persist.seatInput`).
+
+### 0.000000000.A Item 1: SEEDS 1268 AND 1842. THE HOST LOOKED FOR A VESSEL BY ITS ID AND FOUND A COPY OF IT
+
+HOW IT WAS FOUND: `FUZZ_ISLAND_TRACE=<file>` now lists every effect the host carries out between two looks and the
+members of every hosted island beside the directory's record. The look before the `attach` agreed; the fault is
+inside the attach's own pass.
+
+THE SEQUENCE (seed 1268; 1842 is the same). Island i2 of the live clock held the parked ship s3 ITSELF as an
+unreserved copy (an island of the clock that paces a parked ship takes the vessel out of the far set); island i5
+of ANOTHER clock, 110 s ahead, held a copy of s3 MADE BY VALUE. The owner takes the seat: the directory opens i10
+for s3 (the vessel moves from i2 to i10 by value: right), and i10 merges into i2 in the same pass. **At the merge
+the row of s3 names i2 already, which does not hold it yet, and `UniverseHost.islandOfMember` returned THE FIRST
+ISLAND THAT HOLDS A MEMBER OF THAT ID: i5, with its clone. `moveIn` takes no clone and looked no further.** s3
+stayed in i10, which closed and gave it back to the far set; the directory counted s3 among i2's vessels for good.
+F5's three operations alone do not fail because they have no island of another clock: FOUR things matter.
+
+TWO MENDS, both at a cause:
+1. `UniverseHost.islandOfMember`: the island the row names; else the island that holds THE VESSEL ITSELF; else one
+   that holds a copy by value (switch `host.itself`). `UniverseHost.clonesOf(islandId)` says which members are
+   copies by value.
+2. WHY THE CLONE WAS STILL THERE: a copy of a vessel that STOPPED BEING PASSIVE (a seat taken, a commit by another
+   island, a fate begun) stayed in the directory's records until each island's next report (`tickClaims`) and in
+   the island until the host's next look (`reconcile`). Between the two the record and the island differ, for as
+   long as the island does not report: until formation next looks, for an island that rests. **`claims.dropCopies`
+   (D79): every such copy leaves its record IN THE CALL THAT CHANGED THE ROW and its island by a `remove` input
+   AFTER the hand-over** (`sessions.takeSeat`, `claims.commit`, `fates.startFate`; a removal did so already). The
+   island of the pacing clock that held the vessel itself has given it to its new holder by then; when ANOTHER
+   island committed its copy, what that island held is nobody's and goes nowhere (the `remove` handler of
+   `UniverseHost.exec`: `elsewhere`). Switch `U4.copy.passive`. `tickClaims` and `reconcile` keep their lazy
+   branches as a net; A FENCE STILL TELLS THE ISLAND NOTHING, on purpose (the holder it fences is presumed gone):
+   after a fence the island holds what the record released until its next look.
+
+TESTS. `tests/universe/attach-copy.test.ts`: the reduced sequence with both twins (the second pilot is seated
+FIRST, so that the host holds the clone's island first: without that `host.itself` cannot go red once the copies
+leave at once). `fuzz-islands.test.ts`: seeds 1268 and 1842 are plain tests, and **THE INVARIANT `membership`**,
+looked at AFTER EVERY CALL OF AN OPERATION ONCE ITS EFFECTS ARE CARRIED OUT AND BEFORE THE EXECUTOR'S PASS (it names
+the call, not the pass that trips over it), and at every look, in the plain and the restore lane: every vessel the
+directory counts in an island has a row that names it, IS A MEMBER, as the vessel itself, and is in no far set;
+every copy is a member, of a PASSIVE row, a granted one reserved by that island AT ITS EPOCH; every member is one
+of the two; every copy by value is a copy for the directory; every reservation is fenced by the epoch its island
+has now; the vessel itself is held ONCE. (Not looked at between a `fence` and the pass after it: above.)
+
+**THE GATE'S THIRD THOUSAND (2,001 to 3,000, never run before) FOUND SIX SEEDS OF FOUR KINDS; and the commit order
+of N2 brought out three seeds of the second kind in the first two thousand. ALL MENDED, each at its cause:**
+
+| Seeds | Symptom | Cause | Fix |
+|---|---|---|---|
+| 2124 (operation 26), 2818 (32) | "bob is seated in s2 and is not at a seat of it in island i10" | **A FAULT OF src/universe (the host).** An owner attaches to her parked ship ON A CLOCK ABOVE THE PHYSICS WARP (U8b (ii)): the ship cruises, no island is opened, and the host kept her seat nowhere (the seats of a ship that WENT cruising with its pilots wait with it; a seat TAKEN meanwhile did not): the vessel entered its island without its pilot when the clock came down | `UniverseHost.exec`, the `seat` effect: the seat waits with the vessel (`carried`), the first aboard at the helm (switch `host.cruisingSeat`; `cruising-seat.test.ts`) |
+| 2321 (22), 2430 (32); 184 (24), 1001 (20), 1707 (33) on the tree with N2 | "s4 (passive) is solid for clock c7 and 4.6 m from s3 of island i8, which was there: 37527.6 s inside it, past the 30 s of U5" | **A FAULT OF src/universe (U8, U10, U11).** A JUMP WAS NOT SCREENED AGAINST WHAT THE CLOCK LEAVES BEHIND: a ship its island had claimed (nobody aboard: `repaceFrom` leaves it at the tick) and a ship its island had only RESERVED (`leaveCopies` releases it; `jumpRefusal` screens no reserved vessel, the jumper's own included). A pilot whose ship stood inside a ship the range was clearing it from jumped ahead, landed inside it again, and the 30 s of U5 began anew, as often as he jumped | `timeRules.jumpToTick` screens the jumper against both, way and arrival, as against any other vessel (switch `U8.leftBehind`; `rules-u6-u11.test.ts`: claimed and reserved; 6 m: an encounter on the way; 40 m: an arrival too close; 800 m: the jump made, the ship left passive and unreserved) |
+| 2497 (23) | "island i10 stands at X; the directory holds it at Y (... held for [reservation] ...)", with no copy in it | **A FAULT OF src/universe (U4).** A parked ship was destroyed while one island had it reserved and ANOTHER held it inside its armed margin, unreserved and waiting: `expiry.removeVessel` took the copy out of that record and left the hold. A held island reports nothing at a later tick and asks for no copy it does not have: it stood at its tick for good | the hold goes with the copy (`claims.refreshHold`; switch `U4.removed.hold`; `rules-u1-u5.test.ts`) |
+| 2946 (12) | "s4 was taken to 32 days ahead: past the limit of bob, who is not aboard and has not agreed" | **THE LANE'S OWN.** The taker was linked with the owner: U2, "`limit` is infinite ... for party members' vessels". The lane did not know a party | the lane's limit invariant exempts the party of the island that took or reserved the vessel |
+
+**THE GATES** (`FUZZ_ISLAND_KEEP_GOING=1 FUZZ_REPORT=<file> FUZZ_ISLAND_FROM=1 FUZZ_ISLAND_SEQUENCES=<n> ... -t "seeded
+sequences of"`; every rule on; `membership` asserted at every call and every look):
+
+| Tree | Range | Result |
+|---|---|---|
+| 02cfb013 (item 1) | 1 to 2,000, from the start | **2,000 sequences, 0 failed** (80,000 operations, 372,472 s of simulation, 19,357 vessels) |
+| ea505558 (items 1 and 2) | 1 to 3,000, from the start | 1 to 2,000: **0 failed**; 2,001 to 3,000, run for the first time: 6 failed (the table above) |
+| d3e622a0 (with N2 and N1) | 1 to 2,000, from the start | 3 failed: 184, 1001, 1707 (the commit order of N2 makes a ship parked inside a pilot's the later arrival, which the island then holds reserved while the pilot jumps: the second row of the table) |
+| THE FINAL TREE | 1 to 3,000, from the start; the restore lane of 1,000; the first lane's gates | 0.000000000.G |
+
+### 0.000000000.B Item 2: THE STATE OF A STEPPED ISLAND IS WRITTEN AT A STATED INTERVAL (`UniverseHost.batchDue`, D80)
+
+WHAT WAS WRONG. A stepped island moves three things at every control tick that are STATE and nothing else: the
+`step` row of its journal (109 B), where the directory holds it (`look`, 103 B) and the live part of every row it
+reports (`mirror`, 276 B); the host made a batch for them at every control tick: 30 batches a second per island.
+
+THE RULE. At a stepped control tick the host makes a batch of its own only when (1) the island has been stepped
+`CheckpointCadence.stateTicks` since the last batch (**1 s: the stated coarse interval**; a host value, in
+`src/core/contracts/universe.ts`), or (2) it has been stepped `eventTicks` (**0.25 s**) AND something waits that
+is not such state (`UniverseCore.decided`: an input's row, an event, a decision, a record that DIFFERS from what
+the store holds: `persist.changedBeyondState` compares, because a report touches the island's record and discards
+a forecast at every control tick and neither changes) or the advance itself said something (an event, an
+operation, the island's `replan`: a burn that began or ended, a stage, A SPHERE OF INFLUENCE CROSSED, a frame
+change). A rails landing makes its batch as before. `step`, `look` and `mirror` are written ONCE PER BATCH, never
+per tick or per report ((c)). Switch `batch.state` (its twin: `host-measure.test.ts`, "AN ISLAND THAT BURNS").
+
+WHAT IT KEEPS, AND WHY NOTHING IS DERIVED. **Every batch is still the directory and ALL its islands at one moment**
+(`UniverseCore.hostWrites`), so a restart at ANY batch is exact as before: the long scenarios, the burn restored at
+every control tick (that test now runs a host with `stateTicks: 1, eventTicks: 0`: 253 restore points) and both
+restore gates are equal. "WHENEVER ANOTHER CLOCK'S DECISION NEEDS IT" needs no detection: a decision never reads
+the store; it reads the row in memory, which every report sets as before, and a decision that is WRITTEN carries
+the state of that moment in its own batch.
+
+WHAT IT COSTS. What a crash loses is longer: the steps since the last batch (up to 1 s) and the inputs of the last
+0.25 s, none of them acknowledged (an `inputAck` waits for its batch: `HostMessages.take`, which still makes a
+batch at every call when anything waits). A test that reads the store after a decision flushes first.
+
+**MEASURED in F4's harness** (`RESTORE_REPORT=<file> npx vitest run tests/universe/host-measure.test.ts`; raw: as
+the host flushes; merged: one transaction per 250 ms keeping the newest of a key):
+
+| | F5 (= F4 after), raw | F5, merged | F6, raw | F6, merged |
+|---|---|---|---|---|
+| one island coasting, one pilot | 0.20 rows/s, 0.02 kB/s | 0.20 rows/s, 0.02 kB/s | 0.20 rows/s, 0.02 kB/s | 0.20 rows/s, 0.02 kB/s |
+| one island burning, one pilot | 90 rows/s, 14.73 kB/s | 37 rows/s, 4.63 kB/s | **3.53 rows/s, 0.62 kB/s** | 3.53 rows/s, 0.62 kB/s |
+| docking range: two pilots and a station, 4 inputs/s | 134 rows/s, 25.26 kB/s | 56 rows/s, 8.00 kB/s | **31 rows/s, 5.14 kB/s** | 31 rows/s, 5.14 kB/s |
+| a lobby of 40, idle | 8.00 rows/s, 0.92 kB/s | 8.00 rows/s, 0.92 kB/s | 8.00 rows/s, 0.92 kB/s | 8.00 rows/s, 0.92 kB/s |
+| a lobby of 40, busy (all burning) | 3,608 rows/s, 587.29 kB/s | 1,472 rows/s, 182.94 kB/s | **158 rows/s, 25.02 kB/s** (asserted under 60) | 142 rows/s, 22.52 kB/s |
+| NEW: a lobby of 40, all burning AND steering, 80 inputs/s | (not measured; every control tick made a batch: 587 kB/s and the inputs) | | **883 rows/s, 136.03 kB/s** (asserted under 150) | 685 rows/s, 98.76 kB/s |
+
+BY KIND (raw). Busy: `mirror` 13.75 kB/s, `step` 5.44, `look` 5.20, `host/near` 0.63 (1.25 batches a second: the
+interval, and a neighbour scan's document makes a batch). Steering: `mirror` 54.47, `step` 26.17 (239 rows a
+second: every input row is preceded by the step row of its island), `journal input` 23.61, `look` 20.57, `input`
+5.98, `host/seq` 4.60 (4.95 batches a second).
+
+**THE FLOOR** (the inputs at their real rate and size, plus checkpoints at the cadence): an input is 428 B measured
+(its journal row 295, `input` 75, `host/seq` 58); a checkpoint of one member 3.9 kB per 60 s stepped. Forty
+burning pilots: 2.6 kB/s of checkpoints, plus 17 kB/s at one input a second each, 34 kB/s at two, 68 kB/s at four.
+**HOW CLOSE.** With no input in the window (F4's "busy"): 25.0 kB/s against a floor of 2.6: the 22.4 between is
+the state of forty islands once a second. At 80 inputs a second: 136 against a floor of 36.8: the 99 between is
+the state of forty islands in each of five batches a second, and a step row per input. **THE TARGET OF 60 kB/s IS
+MET FOR A LOBBY THAT BURNS AND NOT FOR ONE THAT ALSO STEERS AT TWO INPUTS A SECOND EACH; AT FOUR INPUTS A SECOND
+EACH THE FLOOR ITSELF IS ABOVE IT.** What would be needed, and what each costs:
+- (to the floor at any input rate) A BATCH THAT DOES NOT CARRY THE STATE OF ISLANDS THAT ONLY STEPPED. Not built,
+  and it is NOT a change of cadence: such a batch is no longer the universe at one moment, so a universe restored
+  from it is not the one that never stopped (an island that only stepped stands at its last written tick and is
+  stepped again by the restored executor in other passes, with other up-times in `look` and `committedUpMs`).
+  It needs the three things of 0.0000000.C that derive a row from a replay PLUS the up-times of a report made a
+  function of the tick; the equality suites would then compare at whole cuts only. That is the design decision
+  left for the lead.
+- (the step row per input, 26 kB/s of the 136) an input row could imply the steps up to its tick: a change of the
+  journal's reading (`replayRow`), no change of what is applied.
+- (the inputs themselves) 295 B of JSON per controls input; a binary row of the levers that changed is a quarter
+  of it and changes nothing that is applied: the store's codec (server-persistence). COALESCING inputs costs
+  determinism only if it is done AFTER they are applied; done before (the gateway hands the island at most one
+  controls input per pilot and control tick, which is 30 a second, or per `eventTicks`) it changes what is
+  applied for everyone alike, and the journal holds what was applied: replay stays exact.
+- `HostMessages.take` makes a batch at EVERY call when anything waits: a gateway that takes for 40 sessions at
+  30 Hz makes 30 whole batches a second and undoes the interval. Take for acknowledgements at the rate they are
+  wanted (4 Hz), or let `take` leave them for the host's batch: not built (server-persistence, netcode-client).
+
+### 0.000000000.C Decisions of F6
+
+| # | Decision | Why |
+|---|---|---|
+| D79 | A copy of a vessel that is no longer passive leaves every record in the call that changed the row, and every island by a `remove` input after the hand-over | The record and the island hold the same things at every instant a caller can look, not from the next report on |
+| D80 | The host makes its own batch at a stepped control tick at `stateTicks` (1 s) for state, at `eventTicks` (0.25 s) for anything else; every batch stays a whole cut; nothing is derived at a restore | Exactness at every batch is kept as it is; the volume falls by 23 times where nobody steers; deriving the mirror alone would not lower what a batch per input costs (0.000000000.B) |
+| D81 | `islandOfMember` prefers the vessel itself to a copy of it | A lookup by id must tell the two apart |
+| D82 | THE LATER ARRIVAL OF A U5 PAIR IS DECIDED BY THE COMMIT ORDER ALONE; "the attended one moves" is the tie-break of two commits that cannot be ordered (the lead's decision on N2; it corrects F4's first clause). A presence is committed when the vessel is entered, when a report shows something of its own acting on it (an engine, a thruster, a stage, the air, a contact), when its clock jumps, and when the range moves it; NOT by taking a seat, NOT by going passive, NOT by being stepped only because another vessel is near | A returning owner is where she was all along; whoever parked inside her ship came later, pilot aboard or gone |
+| D83 | The vessel the range moves may be an absent owner's: she is told when she is back (`Universe.movedWhileAway`); the wire has no member for it yet (request universe-directory-9) | A move deletes nothing, and is shown as such |
+| D84 | AN ACCEPTANCE IS A SEATED, CONNECTED OWNER'S (the lead's decision on N1; D77 REVERSED): it ends with the seat, with the socket (and stands again when the socket is back on the same seat), and, when it was given only by following, with the follow | 5.2: absence and disconnection count as acceptance only up to the carry limit |
+| D85 | A jump of a clock is screened against what the clock leaves behind: its own vessels that do not jump and the copies its islands have reserved | U11, U10 and U8 name no exception for a ship the jumper's own island holds; without it the 30 s of U5 can be begun anew for ever |
+| D86 | The hold of an island goes with the copy it stood for, whatever takes the copy away | A held island cannot report its way out of a hold nothing stands behind |
+
+### 0.000000000.D NOT DONE BY F6, exactly
+
+1. **Item 2 (a), the derivation**: the `mirror` is written once per batch, not derived (F4's five steps stand).
+2. **Item 2 (b): a coasting island of several vessels still advances in every pass** (F5's rule in 0.00000000.D
+   stands, with two additions found in this round: a FENCE must rouse a resting island, since the island holds
+   what the record released until it looks (0.000000000.A); and the records now agree with the islands without a
+   look, `dropCopies`, which is what such an island needs before it may stand still).
+3. **OF THE SECOND REVIEW, NOT STARTED** (each wants the reviewer's scenario as a test and a twin where a rule
+   changes):
+   - **N4** `host.rowRadius` as the radius about the centre of mass itself (the largest distance of a part's
+     bound from it), not `boundingRadius + |com|`. LOOKED AT, NOT BUILT, AND THE REVIEW'S "seed 446 stays mended"
+     DOES NOT HOLD BY THE RADIUS ALONE: with the tight radius the rows of a ferry and a capsule are about 12 m and
+     4 m, so the ship of seed 446 (31.9 m between the centres of mass, 22.2 m between the origins) is APART for
+     the directory, while the LANE measures two members of one island by the island's spheres about the origins
+     (21.4 + 5.1 m: overlapping) and would demand a U5 pair again. The lane's measure of two members must change
+     with the radius, to the rows' (D75 then goes), and both island gates must be run again: every U5 distance
+     of every sequence moves. The reviewer's test: two ferries at rest 60 m apart, `setRate 2x` allowed.
+   - **N7** the queue after an outage: (a) a reason's seconds must be what the WAIT grew by, not the outage's
+     length (`toldReadyWallMs` is not moved with the dates of 15.5); (b) a request whose session has not resumed
+     keeps its place while the resume window is open and is not seated; no pad is held for nobody.
+   - **N5** above about 30 km/s closing with the mover under thrust the merge is one control tick late: when
+     either island must integrate, decide the merge tick a control tick of closing earlier, or state the speed.
+   - **N6** the far-set clause of `UniverseHost.rests` (`nextRunTick`) has no test: find the case or remove it.
+   - THE FENCE'S EPOCH ARGUMENT is optional (`null` is unchecked): the shard's RPC must make it mandatory, and
+     every in-package caller that is a holder must pass it.
+4. NOT RUN by F6: `npm run test:mission`, the pressure run at release scale, `RESTORE_AUDIT=1`.
+5. STATED, NOT BUILT, of N2: no message of the wire carries a move of an absent owner's ship (request
+   universe-directory-9, `ShipsMessage.moved`; the directory's list is ready).
+
+### 0.000000000.E SECTION 7, EXACT (it adds to 0.00000000.H and overrides it where they differ)
+
+- **server-persistence**: (1) `CheckpointCadence` has two new members, `stateTicks` and `eventTicks`
+  (`DEFAULT_CHECKPOINT_CADENCE`: 1 s and 0.25 s): hand in your own; `stateTicks: 1, eventTicks: 0` is the host
+  of before (a batch at every control tick). (2) A batch is still a whole cut and a restart at any batch exact;
+  what a crash loses is up to `stateTicks` of steps and `eventTicks` of inputs, none acknowledged. (3) Your
+  `take` cadence IS the batch rate while anything waits (0.000000000.B): it, not the host, decides what a
+  steering lobby writes. (4) The numbers for the capacity report: the table of 0.000000000.B.
+- **netcode-client**: an `inputAck` can be up to `eventTicks` later than before when nothing else makes a batch;
+  nothing else changes for a replica (operations, frames and keys go out at their ticks).
+- **contact-docking**: (1) a copy leaves its island in the call in which its vessel stops being passive (a
+  `remove` row in the island's journal, reason `left`): your first-touch detection no longer sees a copy of a
+  ship whose owner has taken her seat elsewhere, not even for one control tick. (2) THE LATER ARRIVAL OF A U5 PAIR
+  IS THE LATER COMMIT (D82), which can be a parked COPY: the island is told `later` as before, and at the timeout
+  the directory claims the copy (reserve, commit) and moves IT; your stamped clearing input pushes whichever
+  vessel the pair names, attended or not. `VesselReport.coasts` is what tells the directory that a member was
+  only stepped beside another: when your contact code moves a member, say `inContact`, and its presence is
+  committed. (3) ON THE GROUND, where the directory has no place to put a craft, an unattended later arrival is
+  REMOVED (reason `recovered`) in favour of an attended earlier one: 0.0000000.I's case reads so now.
+- **session-switch**: `Universe.movedWhileAway(accountId)` is what the menu shows beside the removed ships once
+  the wire carries it (request universe-directory-9); an owner's ship that the range moved is otherwise found
+  where it is, with no word of why.
+- **server-persistence, netcode-client (of N1)**: declare a lost socket to the directory as soon as you know it
+  (`Universe.socketLost`): the account's acceptance ends there and its clock is planned again at once; a
+  `socketBack` on the same seat gives it back. (Of the jump's screening, D85) a jump can be refused with "An
+  encounter with X lies on the way" or "The arrival would pass X too closely" where X is a ship the jumper's own
+  island holds: show it as any other refusal, with its alternative tick.
+
+### 0.000000000.F THE SECOND REVIEW: N2, N1 AND N3 (DONE)
+
+**N2 (MAJOR; the lead's decision F4 corrected; D82, D83).** `claims.laterArrival`: the commit order alone; the
+attended one only when the two commits are equal (`commitsTied`, kept with the pair as `tied`); then the larger id.
+WHAT THE COMMIT ORDER NEEDED TO HOLD FOR THE RETURNING OWNER, found on the way and mended: (1) `islands.toPassive`
+committed a vessel's presence anew whenever it went passive, so an owner who sat in her parked ship and left was
+the later arrival for good (switch `U5.passiveCommit`); (2) on real islands her ship leaves its conic the moment
+the other is near, and every report of a member the island steps committed its presence at that instant: the
+host now says when nothing of the vessel's own acts on it (`VesselReport.coasts`, from the island's integration
+cause: none, `margin` or `entry`), and such a report commits nothing (switch `U5.coastCommit`). AN ABSENT OWNER IS
+TOLD: `UniverseCore.rangeMoved` keeps each craft the range moved whose owner has no session
+(`AccountRec.movedShips`, stored and bounded as `removedShips`; `Universe.movedWhileAway`; switch `U5.movedList`);
+NO MESSAGE CARRIES IT (request universe-directory-9: `net.ts` is not this package's).
+TESTS: `rules-u1-u5.test.ts`, the reviewer's THREE SEATINGS on records (her clock before the stranger's head:
+nothing; the pair opens with his ship as the later arrival and she leaves 20 s into it: nothing moved; the pair
+opens in the first second and at 30 s HIS ship is moved 57 m, she is neither moved nor told, he is told when
+back), the tie-break by itself, a ship that becomes solid inside a piloted one that was there first;
+`clearing.test.ts`, the returning owner ON REAL ISLANDS with two strangers' ships (the second head comes after
+her island has stepped her beside the first for 30 s: she is still the earlier one).
+**WHAT ENDS OTHERWISE THAN BEFORE, AND THE LEAD SHOULD KNOW: (i) THE MIRROR of review 1's scenario (echo parking:
+the pilot was there first, the ship was parked ahead of him afterwards) does NOT end as the scenario does any
+more: its commits ARE ordered, the echo-parked ship is the later arrival, and the range claims and moves IT, not
+the pilot (the lead's note expected the mirror unchanged; the rule as decided says otherwise, and the old
+outcome let whoever parked where a pilot would be have that pilot inhibited for 30 s and moved). (ii) ON THE
+GROUND an unattended later arrival is REMOVED, not moved (there is no place to move it to): "a relocation deletes
+nothing" holds in flight only. (iii) The tests of what happens to a PILOTED later arrival (the pose operation, the
+replica, the journal) stand on a tie: both vessels entered in one instant.**
+
+**N1 (MAJOR; D77 REVERSED; D84).** `sessions.strikeAcceptance` takes the account out of `clock.acceptedBy` when its
+seat ends (`leaveSeat`, explicit or by the grace), when its socket is declared lost (`socketLost`; it stands
+again at `socketBack` on the same seat: `PilotRec.lostAccepted`), and when it stops following the author of a
+request it had accepted ONLY BY FOLLOWING (`MemberRec.byFollow`, marked in `timeRules.setAccepted` and where a
+proposal makes its group; the follow request and an unlink strike it; an acceptance of the account's own is not
+struck by an un-follow). The set says itself that it changed and `settleCarry` plans the clock again before the
+call returns. Switch `carry.seatEnds`. TESTS (`carry-replan.test.ts`): the reviewer's run in its shape (one
+assembly of Ann's craft and Bob's on Ann's clock; the control; Bob aboard and accepting; Bob leaves the seat:
+the clock names the assembly and Bob and has not passed his limit a minute later); by the socket; by following.
+
+**N3 (D: none).** `takeSeat` marks the `input` row where it sets the two fields (switch `persist.seatInput`;
+`review2.test.ts`: the batch of the seat holds the row, and a later read writes nothing). The other writers of
+those fields hold the record through `UniverseCore.pilot`, which marks it.
+
+### 0.000000000.G THE GATES ON THE FINAL TREE
+
+Every rule on. The final tree of the sources is commit da02cb33; it differs from a3f2c8a8 by N3 alone (one row
+marked as changed in `takeSeat`).
+
+| Gate | Command | Tree | Result |
+|---|---|---|---|
+| the plain island gate, from the start | `FUZZ_ISLAND_KEEP_GOING=1 FUZZ_REPORT=<file> FUZZ_ISLAND_FROM=1 FUZZ_ISLAND_SEQUENCES=3000 npx vitest run tests/universe/fuzz-islands.test.ts -t "seeded sequences of"` | a3f2c8a8 | **3,000 sequences, 0 failed, no expected failure** (1 to 2,000 and 2,001 to 3,000 alike): 120,000 operations, 559,709 s of simulation, 28,965 vessels, 528 U5 pairs, 18,038 reservations granted, 5,380 denied; `membership` asserted at every call and every look |
+| the restore lane on real islands, killed before every 3rd to 11th operation | `RESTORE_REPORT=<file> FUZZ_ISLAND_FROM=1 FUZZ_ISLAND_RESTORE_SEQUENCES=1000 npx vitest run tests/universe/fuzz-islands.test.ts -t "killed and restored from its store"` (one run) | da02cb33 | **1,000 sequences, 6,002 kills and restores, 39,994 operations compared, 0 sequences differ**; every restore exact (`HostRig.restore` throws when `restoredInexact` names an island); the invariants of the lane, `membership` among them, hold on every restored universe |
+| the plain island gate, from the start, AGAIN on the final tree | the same command | da02cb33 | **3,000 sequences, 0 failed, no expected failure**; the same counts to the last digit |
+| the first lane on records, 10,000 sequences; its restore lane and the pad crowd's, killed and restored every 5 to 17 operations | `FUZZ_REPORT=<file> FUZZ_RESTORE_SEQUENCES=1000 npx vitest run tests/universe/fuzz.test.ts` | da02cb33 | **10,000 sequences, 599,664 operations, green** (the carry limit asserted after every operation); **1,000 sequences each, 11,835 kills and restores, 239,000 lines each, all equal** |
+| the long scenarios, the burn restored at every control tick, the replica suites | in the suite (`host-restore.test.ts`, `replica-rule.test.ts`, `messages.test.ts`) | da02cb33 | green; `restoredInexact` empty at every restore |
+
+NOT RE-RUN with a rule off in this round: the first lane's `FUZZ_RULE_OFF` runs of review finding 20 (a) (F5's
+table stands as F5 measured it).
+
 ## 0.00000000 BUILDER F5 (THE FUZZERS AND THE CARRY LIMIT, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
 
 F5 had six items. **Item 1 (the carry limit; review finding 20 (a)) is DONE. Item 2: the plain island gate is GREEN
