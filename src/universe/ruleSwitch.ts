@@ -151,6 +151,7 @@ export const RULE_SWITCHES = {
   'expiry.docked': ['expiry', 'an assembly is removed with the first of its owners to lapse (expiry.sweep)'],
   'expiry.anchor': ['expiry', 'the anchor role does not pass to the next unexpired craft (expiry.anchorCraft)'],
   'expiry.debris': ['expiry', 'debris is not removed after debrisLifetime (expiry.sweep)'],
+  'expiry.leftIsland': ['expiry', 'the retention of debris and of a wreck counts from the row\'s beginning, not from the moment it left every island (islands.leftEveryIsland)'],
   'expiry.debrisBudget': ['expiry', 'no debris budget per account (expiry.sweep)'],
   'expiry.soiCap': ['expiry', 'no cap of unowned objects per sphere of influence (expiry.sweep)'],
   'expiry.wreck': ['expiry', 'a landed wreck is not removed after wreckLifetime (expiry.sweep)'],

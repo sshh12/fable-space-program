@@ -215,6 +215,8 @@ export class UniverseHost {
   private readonly deferredCalls: (() => void)[] = [];
   /** The fate the simulation gave a vessel the directory is about to remove. */
   private readonly fates = new Map<string, HostFate>();
+  /** Members that left their island through the `remove` input of a removal the directory decided, until its `removed` effect. */
+  private readonly departed = new Map<string, { vessel: Vessel; bodyId: string; ut: number }>();
   /** Sequence numbers of the pilots' inputs, by account. */
   private readonly inputSeq = new Map<string, number>();
   /** The neighbour lists of the islands (7.3): the passive vessels of other clocks that may come within the join distance before the next refresh. */
@@ -314,7 +316,31 @@ export class UniverseHost {
     return atm !== null && atm !== undefined && this.frames.altitudeAt(bodyId, r, ut) < atm.simTop;
   }
 
+  /**
+   * The fate of a vessel the directory removes while the host holds it outside every island: the vessel BY VALUE
+   * in its last state about its body, at an instant that state is of. At rest: where it stands (its body-fixed
+   * anchor says so at any instant). On its conic: the conic's state at the tick of the removal, else at the tick
+   * of the clock that paces it. In the Reduced tier: the state of its last step.
+   */
+  private farFate(at: { far: FarSet; object: FarObject; clockId: string }, reason: HostFate['reason'], tick: number | null): HostFate {
+    const o = at.object;
+    const v = o.vessel;
+    if (v.hold === null && o.tier !== 'reduced' && o.orbit !== null) {
+      const clock = this.u.clocks.get(at.clockId);
+      const ut = (tick ?? (clock ? this.u.tickOf(clock) : o.reducedTick)) / TPS;
+      const s = railsStateAt(o.orbit, ut);
+      setFromCom(v, s.r, s.v);
+      return this.fateOf(v, o.bodyId, v.r, reason, ut);
+    }
+    return this.fateOf(v, o.bodyId, v.r, reason, (o.tier === 'reduced' ? o.reducedTick : tick ?? o.reducedTick) / TPS);
+  }
+
   private fateOf(vessel: Vessel, bodyId: string, r: Vec3, reason: HostFate['reason'], ut: number): HostFate {
+    if (vessel.hold !== null && vessel.anchor !== null) {
+      // Held on its body: the sub-point is the anchor's, whatever the instant.
+      const f = v3.normalize(vessel.anchor.rFixed);
+      return { vesselId: vessel.id, name: vessel.name, vessel, bodyId, ut, reason, latitude: Math.atan2(f.z, Math.hypot(f.x, f.y)), longitude: Math.atan2(f.y, f.x), from: 'outside' };
+    }
     const fixed = quat.rotateInv(this.frames.orientAt(bodyId, ut), v3.normalize(r));
     return { vesselId: vessel.id, name: vessel.name, vessel, bodyId, ut, reason, latitude: Math.atan2(fixed.z, Math.hypot(fixed.x, fixed.y)), longitude: Math.atan2(fixed.y, fixed.x), from: 'outside' };
   }
@@ -685,6 +711,9 @@ export class UniverseHost {
           // moves to another clock). The vessel itself goes back to the far set of the clock that paces it; a
           // copy made for this island is dropped. A row that is gone is a vessel that is gone.
           const row = u.vessels.get(input.vesselId);
+          // The row is gone: the directory removed the vessel by a rule of its own (an expired fragment, `lost`, a
+          // roll-back, a recovery). What left is kept for the `removed` effect that follows: the fate carries it.
+          if (!row && !this.clones.has(left.vessel)) this.departed.set(input.vesselId, { vessel: left.vessel, bodyId: h.island.bodyId, ut: h.island.ut });
           const next = row && row.islandId !== null && row.islandId !== h.id ? u.islands.get(row.islandId) : null;
           if (row && next && next.tick === h.island.tick && !this.clones.has(left.vessel) && (row.status === 'attended' || row.status === 'unattended')) {
             // ON ITS WAY TO ANOTHER ISLAND AT THIS VERY TICK (a fork, a jump onto a clock of this tick): by value, exactly
@@ -732,9 +761,14 @@ export class UniverseHost {
           this.row(h, 'remove', h.island.tick, { vesselId: e.vesselId, reason: 'removed' });
           h.island.remove(e.vesselId, 'removed');
         }
+        const left = this.departed.get(e.vesselId);
+        if (left) {
+          this.departed.delete(e.vesselId);
+          fate ??= { ...this.fateOf(left.vessel, left.bodyId, left.vessel.r, e.reason, left.ut), from: 'island' };
+        }
         const at = this.farObject(e.vesselId);
         if (at) {
-          fate ??= this.fateOf(at.object.vessel, at.object.bodyId, at.object.vessel.r, e.reason, (e.tick ?? at.object.reducedTick) / TPS);
+          fate ??= this.farFate(at, e.reason, e.tick);
           at.object.removed = true;
         }
         this.forget(e.vesselId, fate ?? { vesselId: e.vesselId, name: e.vesselId, vessel: null, bodyId: u.system.rootId, ut: (e.tick ?? u.liveTick()) / TPS, reason: e.reason, latitude: 0, longitude: 0, from: 'outside' });
@@ -1085,7 +1119,10 @@ export class UniverseHost {
   private bornOf(island: Island, m: IslandMember): BornVessel {
     const v = m.vessel;
     const s = island.stateOf(v.id)!;
-    const crafts = this.craftsOf(v);
+    // The craft of a vessel that comes into being are part of IT from this tick: what counts from a piece's own
+    // beginning (the lifetime of a fragment, 15.5; seniority in an assembly) does not inherit the tick of the
+    // craft it came off. (The vessel's own `age` counts from the separation too.)
+    const crafts = this.craftsOf(v).map((c) => ({ ...c, joinedTick: island.tick }));
     const state = this.rowState(v, island.bodyId, s.r, s.v, island.tick);
     return { id: v.id, kind: this.kindOf(v, crafts), crafts, bodyId: island.bodyId, landed: state.landed, r: state.r, v: state.v, radius: structureOf(v).boundingRadius, massKg: v.mp.mass };
   }

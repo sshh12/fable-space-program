@@ -202,6 +202,7 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
   rec.clockId = null;
   rec.status = 'passive';
   u.passiveCount++;
+  leftEveryIsland(u, rec);
   handOver(u, rec, null, island.tick);
   u.write({ kind: 'worldline', row: { vesselId: rec.id, kind: rec.landed ? 'landed' : 'conic', bodyId: rec.bodyId, fromTick: rec.headTick, toTick: rec.headTick, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz }, samples: null } });
   u.indexPassive(rec);
@@ -209,6 +210,17 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
   appeared(u, rec, pacing);
   if (island.vessels.size === 0) dissolveIsland(u, island);
   return true;
+}
+
+/**
+ * 15.5: debris is kept `debrisRetention` "after it leaves every island", a landed wreck `wreckRetention`: the
+ * wall time those count from is the moment the row goes passive, not the moment it came into being (a piece
+ * that stayed beside its ship for hours is not removed by the first sweep after it parts). A row with a command
+ * part counts from its owner's last session, or from the lapse: nothing here.
+ */
+function leftEveryIsland(u: UniverseCore, rec: VesselRec): void {
+  if (rec.crafts.some((c) => c.command) || ruleOff('expiry.leftIsland')) return;
+  rec.expiryBaseWallMs = u.wall;
 }
 
 /** A fragment (under `contact.fragmentMassLimit`, no command aboard) whose `contact.fragmentLifetime` of simulation is over at `tick`: its age counts from the tick its youngest craft became part of it (the separation that made it). */
@@ -274,6 +286,7 @@ export function reportReduced(u: UniverseCore, vesselId: string, tick: number, s
   rec.status = 'passive';
   rec.integrated = false;
   u.passiveCount++;
+  leftEveryIsland(u, rec);
   u.write({ kind: 'worldline', row: { vesselId: rec.id, kind: rec.landed ? 'landed' : 'conic', bodyId: rec.bodyId, fromTick: rec.headTick, toTick: rec.headTick, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz }, samples: null } });
   u.indexPassive(rec);
   u.writeRow(rec);

@@ -38,6 +38,7 @@ import type {
   Conjunction,
   ConjunctionsMessage,
   DeltaPose,
+  ExpiryView,
   DurableMessage,
   EventMessage,
   InputAckMessage,
@@ -271,28 +272,44 @@ export function clockMessageOf(u: Universe, accountId: string, role: 'own' | 'li
 
 // -------------------------------------------------------------------------------------------- the census
 
-/** A whole number of milliseconds, or null (the wire carries `expiresWallMs` as whole ms). */
-const wholeMs = (ms: number | null): number | null => (ms === null ? null : Math.round(ms));
+/** The wall time a row is removed at as a document carries it: a whole, finite number of milliseconds, or null (kept). */
+export function expiryWallMs(e: ExpiryView): number | null {
+  return e.atWallMs !== null && Number.isFinite(e.atWallMs) && e.atWallMs < Number.MAX_SAFE_INTEGER ? Math.round(e.atWallMs) : null;
+}
+
+/** The expiry of a row as My Ships shows it: the directory's view with a date a document can carry. */
+export function expiryViewOf(u: Universe, rec: VesselRec): ExpiryView {
+  const e = expiryOf(u, rec);
+  return { ...e, atWallMs: expiryWallMs(e) };
+}
 
 /**
- * One object of the universe as every viewer receives it. The forecast is what the directory has computed
- * for it (at least its first patch; a landed vessel has none): the first patch starts at the head and the
- * last ends at `chainEndTick`. Whether it is solid for a viewer is the viewer's to decide from this (U2).
+ * THE CENSUS ENTRY OF A ROW (13.3, 14): the one place it is assembled, for the relevant set on a socket, the
+ * public documents and the stores of an in-process session alike. Its craft and owners, its forecast as conic
+ * patches with their validity (what the directory has computed: at least its first patch; a landed vessel has
+ * none; the first patch starts at the head and the last ends at `chainEndTick`), where it rests when it is
+ * landed, the head, the horizon, the end of the computed chain, its clock, its reservation, the tick a visitor
+ * may take it to, when it expires. Whether it is solid for a viewer is the viewer's to decide from this (U2).
+ * `viewer`: the account whose own and party craft have no limit (`limitTick`); null for a document that is
+ * the same for everybody. `name`: the vessel's own name where the caller holds the vessel (a row's craft carry
+ * their launch names).
  */
-export function censusEntryOf(u: Universe, rec: VesselRec): CensusEntry {
+export function censusEntryOf(u: Universe, rec: VesselRec, viewer: string | null = null, name: string | null = null): CensusEntry {
   const head = u.headOf(rec);
+  // (The chain is asked for past its head only: what a viewer, a screening or a horizon search has had computed
+  // further is published as it is, U14.)
   const chain = rec.landed ? null : u.chainOf(rec, rec.headTick + 1);
   // A chain that never ends (a clear orbit; a vessel at rest has none) ends "for ever" after its head.
   const forEver = head + CENSUS_FOR_EVER_TICKS;
   const chainEndTick = chain ? Math.min(chain.endTick, forEver) : forEver;
   const patches: CensusPatch[] = [];
   if (chain) for (const p of chain.patches) patches.push({ bodyId: p.bodyId, conic: p.orbit.conic, fromTick: p.fromTick, toTick: Math.min(p.toTick, chainEndTick), forecast: true });
-  const expiry = expiryOf(u, rec);
+  const limit = limitTickFor(u, rec, viewer);
   return {
     vesselId: rec.id,
     craftIds: rec.crafts.map((c) => c.craftId),
     kind: rec.kind,
-    name: rec.crafts[0]?.name ?? rec.id,
+    name: name ?? rec.crafts[0]?.name ?? rec.id,
     vehicleId: rec.crafts[0]?.vehicleId ?? '',
     ownerIds: rec.crafts.map((c) => c.ownerId),
     ownerCallsigns: rec.crafts.map((c) => (c.ownerId === null ? null : u.callsignOf(c.ownerId))),
@@ -300,14 +317,14 @@ export function censusEntryOf(u: Universe, rec: VesselRec): CensusEntry {
     patches,
     landed: rec.landed ? { bodyId: rec.bodyId, latitude: rec.x, longitude: rec.y, altitude: rec.z } : null,
     headTick: head,
-    horizonTick: chain ? chain.horizonTick : null,
+    horizonTick: chain && chain.horizonTick !== null && Number.isFinite(chain.horizonTick) ? chain.horizonTick : null,
     chainEndTick,
     clockId: rec.status === 'passive' ? null : rec.clockId,
     reservedBy: rec.reservation ? rec.reservation.clockId : null,
-    limitTick: limitTickFor(u, rec, null),
+    limitTick: limit !== null && Number.isFinite(limit) ? limit : null,
     // (On the wire the radius travels on a 1 cm grid, rounded up: stated so here, so that both sides hold one number.)
     radius: Math.ceil(rec.radius * 100) / 100,
-    expiresWallMs: wholeMs(expiry.atWallMs),
+    expiresWallMs: expiryWallMs(expiryOf(u, rec)),
     thrusting: rec.integrated,
     revision: rec.revision,
   };
@@ -605,6 +622,50 @@ export function rosterOf(u: Universe, accountId: string): RosterMessage {
   return { type: 'roster', filter: 'lobby', cursor: null, next: null, entries };
 }
 
+/** What the holder of a vessel knows of a craft of an account beyond its row (My Ships, 23). */
+export interface ShipFacts {
+  name: string;
+  situation: string;
+  orbit: ShipRecord['orbit'];
+  surface: ShipRecord['surface'];
+  crew: number;
+  deltaVRemaining: number;
+  nodesSaved: number;
+  /** This session flies it. */
+  flownHere: boolean;
+  lastFlownWallMs: number;
+  /** Who else flies it, where the caller knows of other sessions (a server): the callsign and which case it is. */
+  flownBy?: { callsign: string; state: 'flownElsewhere' | 'flownByOther' } | null;
+  /** How it exists for the account's clock; default solid (an in-process session of one clock). */
+  presence?: ShipRecord['presence'];
+}
+
+/** ONE OF AN ACCOUNT'S SHIPS (My Ships) from its row and what the holder of the vessel knows: the one place a `ShipRecord` is assembled. */
+export function shipRecordOf(u: Universe, rec: VesselRec, craftId: string, accountId: string, facts: ShipFacts): ShipRecord {
+  const craft = rec.crafts.find((c) => c.craftId === craftId)!;
+  return {
+    craftId,
+    vesselId: rec.id,
+    name: facts.name,
+    vehicleId: craft.vehicleId,
+    isAssembly: rec.crafts.filter((c) => c.parent === null).length > 1,
+    members: [...new Set(rec.crafts.filter((c) => c.ownerId !== null && c.ownerId !== accountId).map((c) => u.callsignOf(c.ownerId!)))].sort(),
+    situation: facts.situation,
+    bodyId: rec.bodyId,
+    orbit: facts.orbit,
+    surface: facts.surface,
+    crew: facts.crew,
+    deltaVRemaining: facts.deltaVRemaining,
+    lastFlownWallMs: facts.lastFlownWallMs,
+    expiry: expiryViewOf(u, rec),
+    nodesSaved: facts.nodesSaved,
+    sessionState: facts.flownHere ? 'flownHere' : facts.flownBy ? facts.flownBy.state : 'idle',
+    flownBy: facts.flownHere ? u.callsignOf(accountId) : facts.flownBy ? facts.flownBy.callsign : null,
+    headTick: u.headOf(rec),
+    presence: facts.presence ?? 'solid',
+  };
+}
+
 /** `ships`: the account's ships (My Ships), each with the row's facts and the vessel's own figures where the host holds the vessel. */
 export function shipsOf(host: UniverseHost, accountId: string): ShipsMessage {
   const u = host.u;
@@ -635,31 +696,26 @@ export function shipsOf(host: UniverseHost, accountId: string): ShipsMessage {
       const top = Math.max(body.def.atmosphere ? body.def.atmosphere.simTop : 0, body.def.terrain ? body.def.terrain.maxElevation : 0);
       situation = rec.integrated ? 'In flight' : !closed ? 'Escaping' : orbit.periapsisAltitude > top ? 'In orbit' : 'Sub-orbital';
     }
-    const flownBy = u.pilotsAboard(rec.id, true).map((p) => p.accountId);
-    const others = u.ownersOf(rec).filter((o) => o !== accountId);
+    const aboard = u.pilotsAboard(rec.id, true).map((p) => p.accountId);
+    const flownHere = pilot?.vesselId === rec.id;
+    const flownBy = flownHere || aboard.length === 0 ? null : aboard.includes(accountId) ? { callsign: u.callsignOf(accountId), state: 'flownElsewhere' as const } : { callsign: u.callsignOf(aboard[0]!), state: 'flownByOther' as const };
     for (const c of rec.crafts) {
       if (c.ownerId !== accountId || !c.command) continue;
-      ships.push({
-        craftId: c.craftId,
-        vesselId: rec.id,
-        name: c.name,
-        vehicleId: c.vehicleId,
-        isAssembly: rec.crafts.length > 1,
-        members: others.map((o) => u.callsignOf(o)),
-        situation,
-        bodyId: rec.bodyId,
-        orbit,
-        surface: rec.landed ? { latitude: rec.x, longitude: rec.y } : null,
-        crew,
-        deltaVRemaining: deltaV,
-        lastFlownWallMs: Math.round(u.accounts.get(accountId)?.lastSessionWallMs ?? rec.expiryBaseWallMs),
-        expiry: expiryOf(u, rec),
-        nodesSaved: 0,
-        sessionState: flownBy.length === 0 ? 'idle' : flownBy.includes(accountId) ? (pilot?.vesselId === rec.id ? 'flownHere' : 'flownElsewhere') : 'flownByOther',
-        flownBy: flownBy.length > 0 && !flownBy.includes(accountId) ? u.callsignOf(flownBy[0]!) : null,
-        headTick: u.headOf(rec),
-        presence: u.headOf(rec) > live ? 'recordedEcho' : 'solid',
-      });
+      ships.push(
+        shipRecordOf(u, rec, c.craftId, accountId, {
+          name: c.name,
+          situation,
+          orbit,
+          surface: rec.landed ? { latitude: rec.x, longitude: rec.y } : null,
+          crew,
+          deltaVRemaining: deltaV,
+          nodesSaved: 0,
+          flownHere,
+          lastFlownWallMs: Math.round(u.accounts.get(accountId)?.lastSessionWallMs ?? rec.expiryBaseWallMs),
+          flownBy,
+          presence: u.headOf(rec) > live ? 'recordedEcho' : 'solid',
+        }),
+      );
     }
   }
   return { type: 'ships', ships };

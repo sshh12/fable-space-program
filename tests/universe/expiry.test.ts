@@ -7,7 +7,7 @@ import { loadDefs } from '@/core/defs/loader';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { anchorCraft, arcCutoffTick, expiryOf, slotsUsed } from '@/universe/expiry';
 import { admitLaunch, padsOf } from '@/universe/pads';
-import { TPS, at, beside, circular, craft, debris, fly, pick, rig, rulesWith, ship, type Rig } from './fixtures';
+import { TPS, at, beside, circular, coast, craft, debris, fly, pick, rig, rulesWith, ship, type Rig } from './fixtures';
 import { rule } from './mutation';
 
 const HOUR = 3600_000;
@@ -142,6 +142,31 @@ describe('the expiry table', () => {
     }
     expect(rg2.u.sweep().removed.map((r) => r.vesselId)).toEqual(['u0', 'u1', 'u2']);
     expect(rg2.u.passiveCount).toBe(5);
+  });
+
+  rule('expiry.leftIsland', 'debris is kept two hours after it LEFT every island: a piece that stayed beside its ship for three hours is not removed by the first sweep after it parts', async () => {
+    const rg = await rig();
+    const e = rg.u.rules.expiry;
+    const s = circular(rg.mu, 7_000_000);
+    ship(rg, 'a', 'ann', s);
+    fly(rg, 'ann', 'a');
+    const island = rg.u.islandOf('a')!;
+    const piece = rg.u.born(island.id, { id: 'a~tank', kind: 'debris', crafts: [craft('a~tank', null, { command: false })], bodyId: rg.earth, landed: false, r: beside(s, { x: 50, y: 0, z: 0 }).r, v: s.v, radius: 2, massKg: 800 })!;
+    expect(piece.islandId).toBe(island.id);
+    const bornWall = rg.time.wallMs();
+    // Three hours in the island (longer than the retention), then it parts and goes passive.
+    rg.time.advance(3 * HOUR);
+    expect(3 * HOUR).toBeGreaterThan(e.debrisRetention * 1000);
+    const now = rg.u.liveTick();
+    expect(rg.u.report(island.id, island.epoch, now, [at('a', rg.earth, coast(rg, s, island.tick, now)), at('a~tank', rg.earth, coast(rg, beside(s, { x: 50, y: 0, z: 0 }), island.tick, now))])).toBe(true);
+    expect(rg.u.toPassive('a~tank')).toBe(true);
+    const left = rg.time.wallMs();
+    expect(left).toBe(bornWall + 3 * HOUR);
+    expect(expiryOf(rg.u, piece).atWallMs).toBe(left + e.debrisRetention * 1000);
+    expect(rg.u.sweep().removed).toEqual([]);
+    later(rg, e.debrisRetention * 1000 - 60_000);
+    expect(rg.u.vessels.has('a~tank')).toBe(true);
+    expect(later(rg, 120_000).removed).toEqual([{ vesselId: 'a~tank', reason: 'expired' }]);
   });
 
   rule(['expiry.wreck', 'expiry.fragment', 'expiry.lost'], 'a landed wreck goes after 2 h; a fragment under 50 kg is not kept as a passive object at all; a vessel beyond the lost distance is removed as lost', async () => {
