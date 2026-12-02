@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseQualityTable, presetProfile, profileOf } from '@/bench';
-import { DEFAULT_GOVERNOR, governorRetarget, governorStep, initialGovernorState, predictAtScale, resolutionLimits, type GovernorConfig, type GovernorState } from '@/render/core';
+import { DEFAULT_GOVERNOR, governorRetarget, governorRuleOf, governorStep, initialGovernorState, predictAtScale, resolutionLimits, type GovernorConfig, type GovernorState } from '@/render/core';
 import { validateProfile } from '@/render/core/quality';
 
 const table = parseQualityTable(JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../data/defs/render/quality.json'), 'utf8')));
@@ -206,5 +206,17 @@ describe('a raised pixel cap takes effect at once (lead decision B)', () => {
     const waiting: GovernorState = { ...trimmed, retryIn: 500, retrySpan: 600 };
     expect(governorRetarget(waiting, high, false).retryIn).toBe(500);
     expect(governorRetarget(waiting, high, true).retryIn).toBe(0);
+  });
+  it('a profile without a rule runs on the defaults, not on the rule of the profile before it (review 2, finding 10)', () => {
+    const defaults = { pressure: DEFAULT_GOVERNOR.pressure, share: DEFAULT_GOVERNOR.share, pixelExponent: DEFAULT_GOVERNOR.pixelExponent, qualityExponent: DEFAULT_GOVERNOR.qualityExponent };
+    // What the renderer does at a setQuality: the configuration in force, then the profile's rule, then its limits.
+    const apply = (cfg: GovernorConfig, rule: Parameters<typeof governorRuleOf>[0]): GovernorConfig => ({ ...cfg, ...governorRuleOf(rule) });
+    const calibrated = apply(DEFAULT_GOVERNOR, { pressure: 0.92, share: 0.85, pixelExponent: 0.83, qualityExponent: 0.14 });
+    expect(calibrated.pixelExponent).toBe(0.83);
+    // WAS: { ...cfg, ...undefined } kept 0.83 for the next profile that carried no rule.
+    expect(apply(calibrated, undefined)).toMatchObject(defaults);
+    expect(governorRuleOf(undefined)).toEqual(defaults);
+    // A rule that states only some of the four keeps the defaults for the rest; everything else of the configuration is untouched.
+    expect(apply(calibrated, { pixelExponent: 0.6 })).toMatchObject({ ...defaults, pixelExponent: 0.6, retryFrames: DEFAULT_GOVERNOR.retryFrames, budgetMs: DEFAULT_GOVERNOR.budgetMs });
   });
 });

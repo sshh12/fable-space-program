@@ -68,6 +68,18 @@ export const DEFAULT_GOVERNOR: GovernorConfig = {
   retryFramesMax: 4800,
 };
 
+/** The four numbers of the governor's rule: what a quality profile may carry (`ResolutionProfile.governor`). */
+export type GovernorRuleConfig = Pick<GovernorConfig, 'pressure' | 'share' | 'pixelExponent' | 'qualityExponent'>;
+
+/**
+ * The rule a profile runs under: its own, or THE DEFAULTS where it carries none, never the rule of the
+ * profile that was in force before it (review 2 of capability-settings, finding 10: a profile without a rule
+ * applied after a calibrated one kept that machine's pixel exponent, where the documents said defaults).
+ */
+export function governorRuleOf(rule: Partial<GovernorRuleConfig> | undefined): GovernorRuleConfig {
+  return { pressure: DEFAULT_GOVERNOR.pressure, share: DEFAULT_GOVERNOR.share, pixelExponent: DEFAULT_GOVERNOR.pixelExponent, qualityExponent: DEFAULT_GOVERNOR.qualityExponent, ...rule };
+}
+
 export interface GovernorState {
   qualityScale: number;
   renderScale: number;

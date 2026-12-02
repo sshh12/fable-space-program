@@ -36,7 +36,7 @@ import { Perf, type GpuFrameRecord } from './perf';
 import { ExposureMeter } from './post/exposureMeter';
 import { FarExposure } from './post/farExposure';
 import { CUT_ADAPT_SECONDS, CUT_ADAPT_TAU, EV_DARK_FLOOR, exposureFromEv100, exposureHintOf, followExposureHint, interiorFarGain, sunThroughAir, type EmissiveHint, type MeterInput } from './post/exposure';
-import { DEFAULT_GOVERNOR, governorRetarget, governorStep, initialGovernorState, type GovernorConfig, type GovernorState } from './post/governor';
+import { DEFAULT_GOVERNOR, governorRetarget, governorRuleOf, governorStep, initialGovernorState, type GovernorConfig, type GovernorState } from './post/governor';
 import { PostProcess } from './post/postProcess';
 import { atFloor, CORE_QUALITY, governorBudgetMs, legacyQualityView, QualityState, resolutionLimits, type GovernorReport, type ResolutionProfile } from './quality';
 import { DEFAULT_LOOK, displayLinear, srgbEncode, Tonemap, type Look } from './post/tonemap';
@@ -632,7 +632,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
    * display, its floor, the budget of its target frame rate. A pinned scale (RendererOptions.quality) and a
    * budget given in RendererOptions.governor win. Without a profile the limits are the renderer's options.
    * The profile's governor rule (the solver's share, the pressure line, the cost model's exponents) is taken
-   * with them. `byPlayer`: the call is a setQuality; a cap it RAISED takes effect at once (governorRetarget).
+   * with them; a profile WITHOUT a rule runs on the defaults (governorRuleOf), not on the rule of the profile
+   * before it. `byPlayer`: the call is a setQuality; a cap it RAISED takes effect at once (governorRetarget).
    */
   const applyQualityLimits = (byPlayer = false): void => {
     const p = qualityState.profile();
@@ -641,7 +642,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     const scaleMax = pinnedScale ? quality.renderScaleMax : limits.scaleMax;
     const scaleMin = pinnedScale ? quality.renderScaleMin : limits.scaleMin;
     const capRaised = byPlayer && scaleMax > governorCfg.renderScaleMax + 1e-9;
-    governorCfg = { ...governorCfg, ...p.governor, ...opts.governor, renderScaleMin: scaleMin, renderScaleMax: scaleMax, budgetMs: opts.governor?.budgetMs ?? governorBudgetMs(p.targetFps) };
+    governorCfg = { ...governorCfg, ...governorRuleOf(p.governor), ...opts.governor, renderScaleMin: scaleMin, renderScaleMax: scaleMax, budgetMs: opts.governor?.budgetMs ?? governorBudgetMs(p.targetFps) };
     Object.assign(quality, legacyQualityView(qualityState, scaleMin, scaleMax, DEFAULT_QUALITY));
     governor = governorRetarget(governor, governorCfg, capRaised);
   };
