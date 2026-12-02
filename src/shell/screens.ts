@@ -259,7 +259,8 @@ export const vehicleTitle = (ctx: ScreenCtx, v: VehicleDef): string => menuTextO
 export function requestWords(ctx: ScreenCtx, r: SpawnRequest): HTMLElement {
   const site = ctx.deps.defs.sites[r.site];
   const pad = site?.pads.find((p) => p.id === r.pad);
-  return el('span', '', playerText(r.name, NAME_MAX), ` · ${site?.name ?? r.site} · ${pad?.name ?? r.pad}`);
+  // A line breaks between the three, never inside a name ("Launch Complex" / "1").
+  return el('span', '', playerText(r.name, NAME_MAX), ' · ', el('span', 'sh-nb', site?.name ?? r.site), ' · ', el('span', 'sh-nb', pad?.name ?? r.pad));
 }
 
 /** UT as a calendar date and time (seconds since J2000, the epoch of the simulation's clock). */
@@ -653,7 +654,8 @@ function refusalCard(ctx: ScreenCtx, phase: Extract<SpawnPhase, { kind: 'refused
     const pad = site?.pads.find((x) => x.id === alt.pad);
     const go = button(
       'take-alternative',
-      `Take ${pad?.name ?? alt.pad} at ${site?.name ?? alt.site}`,
+      // The site is named only when the other pad is at another site than the one in view.
+      `Take ${pad?.name ?? alt.pad}${alt.site !== ctx.sel.siteId ? ` at ${site?.name ?? alt.site}` : ''}`,
       () => {
         ctx.sel.siteId = alt.site;
         ctx.sel.padId = alt.pad;

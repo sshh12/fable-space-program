@@ -33,7 +33,7 @@
  * the scrim rectangles are published empty once, and a store change only sets a flag.
  */
 import type { SpawnRequest } from '@/core/contracts/session';
-import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
+import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, revealInScroll, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
 import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, type IdentityFlow } from './identity';
 import { createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
 import { formatSpan, isNever } from './rulesView';
@@ -997,7 +997,7 @@ export function createShell(deps: ShellDeps): Shell {
     e.classList.add('is-focus');
     if (document.activeElement !== e) e.focus({ preventScroll: true });
     // A long list scrolls inside its box to keep a focus moved by KEY in view (never under a resting pointer).
-    if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (scroll) revealInScroll(e);
     view?.onFocus?.(id);
   };
 

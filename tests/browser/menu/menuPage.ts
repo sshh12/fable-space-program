@@ -43,6 +43,8 @@ declare global {
       lastTransit(): LastTransit | null;
       setMenuHidden(on: boolean): void;
       exposure(): { ev100: number; targetEv100: number };
+      tune(patch: Record<string, number | null>): Record<string, number | null>;
+      sun(siteId?: string, padId?: string): { elevationDeg: number; night: boolean };
       fixture: {
         setLink(s: string, r?: string | null): void;
         advance(seconds: number): void;
@@ -68,7 +70,9 @@ export const waitState = (page: Page, state: string, timeout = 120_000): Promise
 export const waitMain = (page: Page, main: string, timeout = 120_000): Promise<unknown> => page.waitForFunction((m) => window.__shell?.hooks().main === m, main, { timeout });
 export const settle = (page: Page, frames = 40): Promise<void> => page.evaluate((n) => window.__test!.waitFrames(n), frames);
 
+/** A picture of the screen as it STANDS: the camera has reached the screen's hero (a picture taken mid-glide shows neither screen). */
 export async function shot(page: Page, name: string): Promise<void> {
+  await page.waitForFunction(() => window.__shell!.hero().gliding === false, undefined, { timeout: 30_000 });
   await settle(page);
   await saveScreenshot(page, 'shell-menu', name);
 }

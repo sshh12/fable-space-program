@@ -6,7 +6,8 @@
  * TICK, as a live universe's do), &rules=default|staging|local (the lobby's rules document), &ack=<s> (the
  * spawn's acknowledgement is held that long: the transit's holding drift), &refuse=1 (the first spawn is refused
  * with an alternative), &link=<LinkState state>, &admission=queued, &scale=<ui scale>, &reduced=1, &identity=new
- * (the first Play), &padhour=<local solar hour at the home pad>, &holdboot=1 (the hangar's data is held back),
+ * (the first Play), &padhour=<local solar hour at the home pad>, &tune=<name>:<value>,... (what the camera asks
+ * of the exposure and how it frames a pad by night: `Tuning`), &holdboot=1 (the hangar's data is held back),
  * &planet=1 (the LabPlanet instead of the render packages, for quick looks), plus the lab app's renderer
  * parameters (governor=off, deterministic=1, ...).
  *
@@ -59,6 +60,32 @@ const HOLD_ALTITUDE = 600;
 const HOLD_RADIUS = 1900;
 /** Bearing of the last approach, east and north (from the south-south-west). */
 const APPROACH = { e: -0.36, n: -0.93 };
+
+/**
+ * What the menu's camera asks of the exposure and how it frames a pad by night, as numbers that can be changed on
+ * the page (`&tune=<name>:<value>,...` and `window.__shell.tune({...})`), so that each is chosen BY LOOKING. An EV of
+ * null leaves the scene to the meter.
+ */
+interface Tuning {
+  /** The menu orbit (title, Play, the reading screens): EV100. */
+  earthEv: number | null;
+  /** A site from above while its sun is down: EV100 (a long night photograph). */
+  siteNightEv: number | null;
+  /** One pad while its sun is down (the briefing, the dive's last kilometres): EV100. */
+  padNightEv: number | null;
+  /** The stages drawn apart by night: EV against the meter's reading (the floodlights are on the tower, not on what is lifted). */
+  stagesNightBiasEv: number;
+  /** How fast the exposure moves to what a screen asks for, EV per second. */
+  rateEvPerS: number;
+  /** The briefing's and the hold's distance and height by night, m (closer: the floodlit pad fills the free area). */
+  nightHoldRadius: number;
+  nightHoldAltitude: number;
+  /** A site from above: the pads span this share of the free area's smaller side. */
+  siteSpan: number;
+}
+const TUNE_DEFAULTS: Tuning = { earthEv: null, siteNightEv: null, padNightEv: null, stagesNightBiasEv: 0, rateEvPerS: 2.5, nightHoldRadius: HOLD_RADIUS, nightHoldAltitude: HOLD_ALTITUDE, siteSpan: 0.4 };
+/** The sun is this far under the horizon before a site counts as in the night, deg. */
+const NIGHT_BELOW_DEG = -6;
 
 interface Hero {
   subject: HeroSubject;
@@ -215,6 +242,27 @@ async function boot(): Promise<void> {
     return padFrameFixed(defs.bodies[s.bodyId]!.radius, l.latDeg, l.lonDeg, typeof l.padElevation === 'number' ? l.padElevation : padElevation);
   };
   const siteOf = (id: string | null): LaunchSiteDef => sites.find((s) => s.id === id) ?? site;
+  const tuning: Tuning = { ...TUNE_DEFAULTS };
+  const tune = (patch: Partial<Record<keyof Tuning, number | null>>): Tuning => {
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in TUNE_DEFAULTS)) continue;
+      const nullable = k === 'earthEv' || k === 'siteNightEv' || k === 'padNightEv';
+      if (v === null && nullable) (tuning as unknown as Record<string, number | null>)[k] = null;
+      else if (typeof v === 'number' && Number.isFinite(v)) (tuning as unknown as Record<string, number | null>)[k] = v;
+    }
+    return { ...tuning };
+  };
+  for (const part of (query.get('tune') ?? '').split(',')) {
+    const [k, v] = part.split(':');
+    if (k && v !== undefined) tune({ [k]: v === 'meter' ? null : Number(v) });
+  }
+  /** The sun's elevation at a pad now, deg. */
+  const sunElevation = (s: LaunchSiteDef, padId?: string): number => {
+    const body = bodyOf(s);
+    const up = quat.rotate(body.qFixedToRoot, padFrame(s, padId).u);
+    return Math.asin(Math.min(1, Math.max(-1, v3.dot(up, v3.normalize(body.sunDir))))) / DEG;
+  };
+  const isNight = (s: LaunchSiteDef, padId?: string): boolean => sunElevation(s, padId) < NIGHT_BELOW_DEG;
   /** The plan of the flight to a pad from `startFixed`: the hold a few kilometres out, the end at the chase pose of a stack of this height. */
   const planTo = (s: LaunchSiteDef, padId: string, startFixed: Vec3, startEv: number, padEv: number): TransitPlan => {
     const l = padLocationOf(s, padId);
@@ -223,6 +271,7 @@ async function boot(): Promise<void> {
     const mount = padOf(s, padId).mountHeight;
     const h0 = Math.max(1, v3.len(startFixed) - (r + padHeight));
     const endZ = mount + stackHeight * 0.42;
+    const night = isNight(s, padId);
     return {
       radius: r,
       padLatDeg: l.latDeg,
@@ -230,8 +279,8 @@ async function boot(): Promise<void> {
       padHeight,
       startFixed,
       endOffsetEnu: v3.new(APPROACH.e * stackHeight * 1.35, APPROACH.n * stackHeight * 1.35, endZ),
-      holdAltitude: HOLD_ALTITUDE,
-      holdRadius: HOLD_RADIUS,
+      holdAltitude: night ? tuning.nightHoldAltitude : HOLD_ALTITUDE,
+      holdRadius: night ? tuning.nightHoldRadius : HOLD_RADIUS,
       endLookHeight: mount + stackHeight * 0.5,
       startEv,
       padEv,
@@ -281,7 +330,7 @@ async function boot(): Promise<void> {
     const spread = Math.max(...frames.map((f) => v3.len(v3.sub(f.position, centre))));
     const share = freeShare(hero.free);
     // The pads span about two fifths of the free area's smaller side.
-    const altitude = Math.min(400_000, Math.max(60_000, spread / (Math.tan(fovY() / 2) * 0.4 * Math.max(0.2, Math.min(share.h, share.w * (window.innerWidth / window.innerHeight))))));
+    const altitude = Math.min(400_000, Math.max(60_000, spread / (Math.tan(fovY() / 2) * tuning.siteSpan * Math.max(0.2, Math.min(share.h, share.w * (window.innerWidth / window.innerHeight))))));
     const n = v3.normalize(v3.reject(v3.new(0, 0, 1), u));
     const eyeFixed = v3.add(centre, v3.add(v3.scale(u, altitude), v3.scale(n, -altitude * 0.35)));
     const eye = fixedToRoot(body, eyeFixed);
@@ -293,8 +342,18 @@ async function boot(): Promise<void> {
     const plan = planTo(s, padId, v3.zero(), 0, 0);
     const f = padFrame(s, padId);
     const eye = fixedToRoot(body, holdPointFixed(plan));
-    return { positionRoot: eye, qViewToRoot: lookAt(eye, fixedToRoot(body, v3.add(f.position, v3.scale(f.u, HOLD_ALTITUDE * 0.15))), quat.rotate(body.qFixedToRoot, f.u)) };
+    return { positionRoot: eye, qViewToRoot: lookAt(eye, fixedToRoot(body, v3.add(f.position, v3.scale(f.u, plan.holdAltitude * 0.15))), quat.rotate(body.qFixedToRoot, f.u)) };
   }
+  type Hint = { targetEv100: number; rateEvPerS: number } | null;
+  /** What a screen's hero asks of the exposure (RENDER_API 19.4); null = the meter's own reading. */
+  const heroHint = (h: Hero): Hint => {
+    const rateEvPerS = tuning.rateEvPerS;
+    if (h.subject === 'earth') return tuning.earthEv !== null ? { targetEv100: tuning.earthEv, rateEvPerS } : null;
+    if (h.subject === 'site') return tuning.siteNightEv !== null && isNight(siteOf(h.siteId)) ? { targetEv100: tuning.siteNightEv, rateEvPerS } : null;
+    if (h.subject === 'pad') return tuning.padNightEv !== null && isNight(siteOf(h.siteId), h.padId ?? undefined) ? { targetEv100: tuning.padNightEv, rateEvPerS } : null;
+    if (h.subject === 'turntable' && h.exploded && tuning.stagesNightBiasEv !== 0 && isNight(site)) return { targetEv100: app.renderer.exposureInfo().targetEv100 + tuning.stagesNightBiasEv, rateEvPerS };
+    return null;
+  };
   const eyeFor = (h: Hero): EyePose => {
     const earth = earthOf();
     if (h.subject === 'site') return sitePose(siteOf(h.siteId));
@@ -345,7 +404,26 @@ async function boot(): Promise<void> {
     metering: boolean;
     /** The lens shift of the screen the flight began on. */
     lens0: [number, number];
+    /** The pad's sun is down: the dive is exposed as the night screens are, not by a meter that sees a black sea. */
+    night: boolean;
+    /** The exposure the flight began at, EV100. */
+    ev0: number;
   }
+  /**
+   * The exposure of the dive (RENDER_API 19.4). By day the meter's own reading leads all the way down, at a rate no
+   * eye has: the camera leaves the menu orbit exposed for the night side of the terminator, and a ramp over the
+   * altitude left the sunlit globe white for half the flight. By night the dive is exposed as the night screens are:
+   * the long photograph of the site from high up, the floodlit pad's exposure on the last kilometres.
+   */
+  const transitHint = (tr: TransitRun, altitude: number): Hint => {
+    const metered = app.renderer.exposureInfo().targetEv100;
+    if (!tr.night || tuning.padNightEv === null) return { targetEv100: metered, rateEvPerS: 6 };
+    const siteEv = tuning.siteNightEv ?? tuning.padNightEv;
+    const span = (hi: number, lo: number): number => smooth(Math.min(1, Math.max(0, Math.log(hi / Math.max(altitude, 1)) / Math.log(hi / lo))));
+    const toSite = span(MENU_ALTITUDE, 150_000);
+    const toPad = span(150_000, 3_000);
+    return { targetEv100: tr.ev0 + (siteEv - tr.ev0) * toSite + (tuning.padNightEv - siteEv) * toPad, rateEvPerS: 6 };
+  };
   let transit: TransitRun | null = null;
   /** The last transit's record and the exposure at its hand-over (EV100), kept for the test after the transit ends. */
   let lastTransit: (TransitRun & { handOverEv: number | null; handOverTarget: number | null; handOverAt: number | null }) | null = null;
@@ -456,7 +534,7 @@ async function boot(): Promise<void> {
           const s = siteOf(i.request.site);
           const body = bodyOf(s);
           const startFixed = rootToFixed(body, current().positionRoot);
-          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens };
+          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), ev0: ev() };
           lastTransit = null;
           glide = null;
           return;
@@ -577,7 +655,7 @@ async function boot(): Promise<void> {
       const ease = smooth(Math.max(0, 1 - tr.steps.length / 60));
       // Below the hold the floodlit or sunlit pad is in view: the exposure may move as fast as an eye adapts
       // (8 EV a second) so it is on the pad's reading at the hand-over.
-      place(pose, [tr.lens0[0] * ease, tr.lens0[1] * ease], tr.metering ? { targetEv100: sample.exposureHint.targetEv100, rateEvPerS: Math.max(sample.exposureHint.rateEvPerS, 8) } : sample.exposureHint);
+      place(pose, [tr.lens0[0] * ease, tr.lens0[1] * ease], tr.metering && tr.u > hold ? { targetEv100: tr.plan.padEv, rateEvPerS: 8 } : transitHint(tr, sample.altitude));
       if (tr.u >= 1) {
         transit = null;
         lastTransit = { ...tr, handOverEv: ev(), handOverTarget: app.renderer.exposureInfo().targetEv100, handOverAt: performance.now() };
@@ -611,9 +689,9 @@ async function boot(): Promise<void> {
         const lift = Math.sin(Math.PI * k) * Math.max(0, Math.log(radius * (1 + 0.35 * arc)) - Math.max(la, lb));
         const dir = v3.normalize(slerpDir(v3.normalize(ra), v3.normalize(rb), k));
         const pos = v3.add(earth.rRoot, v3.scale(dir, Math.exp(la + (lb - la) * k + lift)));
-        place({ positionRoot: pos, qViewToRoot: quat.normalize(slerp(from.qViewToRoot, target.qViewToRoot, k)) }, [glide.fromLens[0] + (shift[0] - glide.fromLens[0]) * k, glide.fromLens[1] + (shift[1] - glide.fromLens[1]) * k], null);
+        place({ positionRoot: pos, qViewToRoot: quat.normalize(slerp(from.qViewToRoot, target.qViewToRoot, k)) }, [glide.fromLens[0] + (shift[0] - glide.fromLens[0]) * k, glide.fromLens[1] + (shift[1] - glide.fromLens[1]) * k], heroHint(hero));
         if (glide.t >= 1) glide = null;
-      } else place(target, shift, null);
+      } else place(target, shift, heroHint(hero));
     }
     fixture.advance(dt);
     practice.advance(dt);
@@ -681,6 +759,13 @@ async function boot(): Promise<void> {
       hangarStep.finished = true;
     },
     resetClock: () => (t0 = performance.now()),
+    /** Change what the menu's camera asks of the exposure and how it frames a pad by night (see Tuning); returns the values in force. */
+    tune,
+    /** The sun's elevation at a site's first pad (or at a pad), deg, and whether the menu treats it as night. */
+    sun: (siteId?: string, padId?: string) => {
+      const s = siteOf(siteId ?? null);
+      return { elevationDeg: sunElevation(s, padId), night: isNight(s, padId) };
+    },
   };
   app.testApi.markReady(true);
 }
