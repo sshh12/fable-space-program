@@ -1463,3 +1463,44 @@ shader" 0.33 / 0.47 (0.06 / 0.04). The profile now ends with three more rows for
 the mirror's cloud terms, without the meander, and the shipped pass measured again), and the queued batch runs
 the budget table's rows `splashdown` and `pad lift-off` with `BUDGET_COMPARE=1`. `brdf_water` in the core's
 lighting: LEO +0.187 ms p50 (was +0.173), 10 km +0.316 (+0.281). FFT 0.062 ms, 10 km and LEO 0: held.
+
+### 17.7 The mirror under cloud, final form (c7d90fa4), and the state the sea was declared stable in
+
+The second form (8e35feaf: the published sky where the SUN reaches the water, the deck model in a cloud's shade)
+ran at 20:40: `ocean-climb-2m` 0.197 / `-200m` 0.293 (far sea / band), the overcast splashdown 0.319 / 0.093
+(sun 35) and 0.163 / 0.048 (sun 12), no facet-shaped patches; but `dawn-el8-into` had a dark blob on the sea
+wherever a cumulus's shadow fell (the shaded sea mirrored an "under-side" that a side-lit heap does not show): the
+flaw of 16.9 once more, by the sun's share on the water. **Final form**: what decides between the published sky and
+the deck model is how CLOSED THE COVER IS OVER THE REGION (`waterCloudClosed`: the lighting's coverage map read at
+the level whose texels are 100 km wide; 0 to 0.4 of cover, 1 from 0.7), which is the measure 16.9 named. Open or
+broken sky: the published sky as it is, in sun and in shade, and no lookup along the ray. A deck: the cloud where
+the mirrored ray of the sea as a whole meets the layer, its under-side E / pi, the sky behind by the beam's share
+along the ray (the published sky for a clear ray, the clear sky's mean through a veil). Both variants: one
+coverage sample, and one `cloudLight` under a deck only. The forward pass hands in its sun and sky
+(`waterCloudSun`, `waterCloudSky`) and its profiling switch (`waterCloudOn`).
+The browser run of c7d90fa4 is the image gate (below), the 20-load proof and the perf steps of the same batch; its
+dawn pictures were not taken again (the gate's `pad-sunset`, sun 3 degrees over broken cloud, shows no blob).
+
+**The sea was declared stable to the lead at 21:26 on c7d90fa4** (message with the list below). No sea-moving
+commit after it in this round.
+
+### 17.8 The checkpoints the round moves (the image gate on c7d90fa4, one load each; 21 of 33)
+
+Looked at beside the recorded picture (sheets recorded | actual at half size, `out/scratch/ocean/sheet*.png`):
+
+| Checkpoint | px that differ | What is different | |
+|---|---|---|---|
+| `ocean-climb-2m` | 921,550 | the overcast sky has its clouds (the brighter sea stops the meter down 0.8 EV); a slate sea with a sheen on the wave faces where a flat warm grey lay under a blank band | better |
+| `ocean-climb-200m` | 921,428 | the same; the slick hairlines are faint streaks | better |
+| `ocean-climb-20km` | 327,755 | the concentric lines in the glint are gone | better |
+| `ocean-climb-400km` | 83,876 | nothing the eye finds (mean 0.06 level) | same |
+| `splashdown` | 672,441 | the sea greys towards the horizon, whitecaps and wave texture; no calm pond under the capsule | better |
+| `parachute-descent` | 660,356 | the sea greys towards the horizon where it was navy to the haze | better |
+| `shoreline` | 28 % | the dark smear band (a cloud's shadow mirroring the cloud base) and the pale level lines are gone | better |
+| `pad-noon` | 43,187 | the far sea a shade lighter, its pale straight lines gone | better |
+| `pad-sunset` | 54,510 | the sea strip mirrors the evening sky, light blue-grey where it was dark grey: the largest change of a clear-sky view | better, for the lead's eye |
+| `sweep-app-pad` | 57,944 | the sun's glitter on the sea under the horizon brighter and wider | better |
+| `ascent-10km`, `ascent-40km`, `leo-day`, `leo-terminator`, `reentry-peak-heating`, `sweep-separation-debris` | 82,887 to 369,903, mean 0.04 to 0.19 level | the open sea a shade lighter and less violet | same |
+| `leo-nadir-day`, `translunar-earth`, `lunar-terminator-5000km` (431 px), `sweep-hud-leo` | mean 0.015 to 0.14 | by the numbers only, not looked at beside: the same shade | same |
+
+The other twelve are their recorded pictures to the bit.

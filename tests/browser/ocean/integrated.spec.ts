@@ -92,7 +92,20 @@ test('integrated: the capsule under its main chutes over the open sea, and at th
     // The lower third of the frame in 25 columns: a box has ruled sides, a step of a third and more from one column
     // to the next (0.55 x in the pictures of the box); the sea itself changes by a few per cent a column (it mirrors
     // a deck that is not even, and it is darker where the eye looks down on it more steeply).
-    const columns = Array.from({ length: 25 }, (_, i) => mean(i / 25, (i + 1) / 25, 0.66, 0.96));
+    // (The MEDIAN of each column's pixels: a whitecap in a column is not a box's side; the first run of this test
+    // read one as a step of 2.0 x.)
+    const median = (x0: number, x1: number, y0: number, y1: number): number => {
+      const v: number[] = [];
+      for (let y = Math.round(y0 * png.height); y < Math.round(y1 * png.height); y++) {
+        for (let x = Math.round(x0 * png.width); x < Math.round(x1 * png.width); x++) {
+          const o = (y * png.width + x) * 4;
+          v.push(0.2126 * lin(png.data[o]!) + 0.7152 * lin(png.data[o + 1]!) + 0.0722 * lin(png.data[o + 2]!));
+        }
+      }
+      v.sort((a, b) => a - b);
+      return v[Math.floor(v.length / 2)] ?? 0;
+    };
+    const columns = Array.from({ length: 25 }, (_, i) => median(i / 25, (i + 1) / 25, 0.66, 0.96));
     let step = 1;
     for (let i = 0; i + 1 < columns.length; i++) step = Math.max(step, columns[i]! / columns[i + 1]!, columns[i + 1]! / columns[i]!);
     const under = mean(0.4, 0.6, 0.66, 0.96);
