@@ -15,7 +15,7 @@ no tile. The manifest is not touched (the tile coverage does not change).
 Each step through the gate (node tools/dev/heavy.mjs --class=bake -- python -I tools/bake/moon/heights_polar.py <step>):
     fetch      the two polar bands of the source by HTTP range (1.5 GB into data/cache/moon/dl/lola118-polar)
     check      the first bake's rule on the fetched rows gives every stored value of the cap tiles, and the encoder
-               gives every stored file, byte for byte (run BEFORE bake: it proves the cause and the source)
+               keeps every stored height (run BEFORE bake: it proves the cause and the source)
     bake       re-sample the caps of the levels above the resident level; writes the tiles that differ (the first
                bake's tiles are kept under data/cache/moon/work/polar-backup; running it again writes nothing)
     resident   what the exact rule would change in the resident levels (a report: no tile is written)
@@ -105,12 +105,13 @@ def check_tile(key: tuple[int, int, int, int]) -> dict:
     d, lat, lon, _ = _lat_fp(face, level, x, y)
     h, data, scale = _stored(face, level, x, y)
     again = frt1.to_file_bytes(frt1.encode_height(h, hg.GLOBAL_SCALE))
+    same_heights = np.array_equal(frt1.from_file_bytes(again)["heights"].astype(np.float64), h)
     judged = np.abs(lat) >= CHECK_MIN_LAT
     old = hg.global_height(d[judged], level, _pyr(False))
     differ = np.floor(old / scale + 0.5) != np.floor(h[judged] / scale + 0.5)
     cap = cap_mask(face, level, x, y)
     return {"key": list(key), "judged": int(judged.sum()), "skipped": int((~judged).sum()), "differ": int(differ.sum()),
-            "inCap": int(cap.sum()), "encoderReproducesFile": again == data}
+            "inCap": int(cap.sum()), "encoderKeepsHeights": bool(same_heights), "encoderGivesTheFile": again == data}
 
 
 def resample_tile(key: tuple[int, int, int, int]) -> dict:
@@ -141,7 +142,10 @@ def bake_tile(key: tuple[int, int, int, int]) -> dict:
     data = out.pop("_file")
     out["newSha256"] = hashlib.sha256(data).hexdigest()
     out["newBytes"] = len(data)
-    out["written"] = out["newSha256"] != out["oldSha256"]
+    out["written"] = out["changedVertices"] > 0
+    if not out["written"]:                       # the same heights: the first bake's file stands, whatever its offset field
+        out["newSha256"], out["newBytes"] = out["oldSha256"], out["oldBytes"]
+        return out
     live = _tile_path(*key)
     if data != live.read_bytes():
         b = _backup_path(*key)
@@ -197,7 +201,7 @@ def main() -> None:
     if step == "check":
         keys = [k for L in range(0, hg.GLOBAL_MAX_LEVEL + 1) for k in cap_tiles(L)]
         res = _run(check_tile, keys, "check")
-        bad = [r for r in res if r["differ"] or not r["encoderReproducesFile"]]
+        bad = [r for r in res if r["differ"] or not r["encoderKeepsHeights"]]
         per = {str(L): {"tiles": sum(1 for r in res if r["key"][1] == L),
                         "verticesJudged": sum(r["judged"] for r in res if r["key"][1] == L),
                         "verticesNotJudged": sum(r["skipped"] for r in res if r["key"][1] == L),
@@ -205,9 +209,13 @@ def main() -> None:
                         "differ": sum(r["differ"] for r in res if r["key"][1] == L)} for L in range(0, hg.GLOBAL_MAX_LEVEL + 1)}
         _record("check", {"what": "the first bake's rule (exact_polar=False) on the fetched rows against the stored value of "
                                   f"every vertex poleward of {CHECK_MIN_LAT} deg of every cap tile; the encoder against every file",
-                          "levels": per, "tilesThatDiffer": [r["key"] for r in bad]})
-        rt.log(f"check: {len(res)} tiles, {sum(r['judged'] for r in res)} vertices judged, "
-               f"{sum(r['differ'] for r in res)} differ, {sum(1 for r in res if not r['encoderReproducesFile'])} files the encoder does not reproduce")
+                          "levels": per, "tilesThatDiffer": [r["key"] for r in bad],
+                          "filesTheEncoderGivesByteForByte": sum(1 for r in res if r["encoderGivesTheFile"]),
+                          "note": "a file encoded again from its own stored heights can differ in its offset field (the first "
+                                  "bake chose it from the unrounded extremes): the heights are what is compared"})
+        rt.log(f"check: {len(res)} tiles, {sum(r['judged'] for r in res)} vertices judged, {sum(r['differ'] for r in res)} differ; "
+               f"the encoder keeps the heights of {sum(1 for r in res if r['encoderKeepsHeights'])} files "
+               f"({sum(1 for r in res if r['encoderGivesTheFile'])} byte for byte)")
         if bad:
             raise SystemExit("check FAILED: the stored tiles are not what the first bake's rule gives on these rows")
         return

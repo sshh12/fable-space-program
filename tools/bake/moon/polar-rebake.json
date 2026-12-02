@@ -1,0 +1,5570 @@
+{
+ "source": "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif",
+ "bandRows": 4096,
+ "rule": "vertices with polar_taps > 8 (poleward of 82.82 deg) re-sampled with exact_polar; levels 4..6 written, the resident levels reported only",
+ "check": {
+  "what": "the first bake's rule (exact_polar=False) on the fetched rows against the stored value of every vertex poleward of 77.0 deg of every cap tile; the encoder against every file",
+  "levels": {
+   "0": {
+    "tiles": 2,
+    "verticesJudged": 5498,
+    "verticesNotJudged": 128664,
+    "verticesInCap": 1642,
+    "differ": 0
+   },
+   "1": {
+    "tiles": 8,
+    "verticesJudged": 23416,
+    "verticesNotJudged": 513232,
+    "verticesInCap": 7360,
+    "differ": 0
+   },
+   "2": {
+    "tiles": 8,
+    "verticesJudged": 90680,
+    "verticesNotJudged": 445968,
+    "verticesInCap": 27736,
+    "differ": 0
+   },
+   "3": {
+    "tiles": 8,
+    "verticesJudged": 356920,
+    "verticesNotJudged": 179728,
+    "verticesInCap": 107672,
+    "differ": 0
+   },
+   "4": {
+    "tiles": 24,
+    "verticesJudged": 1340184,
+    "verticesNotJudged": 269760,
+    "verticesInCap": 426016,
+    "differ": 0
+   },
+   "5": {
+    "tiles": 48,
+    "verticesJudged": 3219888,
+    "verticesNotJudged": 0,
+    "verticesInCap": 1710424,
+    "differ": 0
+   },
+   "6": {
+    "tiles": 136,
+    "verticesJudged": 9123016,
+    "verticesNotJudged": 0,
+    "verticesInCap": 6848952,
+    "differ": 0
+   }
+  },
+  "tilesThatDiffer": [],
+  "filesTheEncoderGivesByteForByte": 178,
+  "note": "a file encoded again from its own stored heights can differ in its offset field (the first bake chose it from the unrounded extremes): the heights are what is compared"
+ },
+ "baked": [
+  {
+   "key": [
+    4,
+    4,
+    7,
+    6
+   ],
+   "capVertices": 104,
+   "changedVertices": 8,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8448,
+    "lonDeg": -91.5602
+   },
+   "was": -660.0,
+   "now": -659.5,
+   "rmsDeltaInCapM": 0.14,
+   "oldSha256": "ab0135cd1f9a9199b7fab78e5ae0b6e1902fb953c2bb81806fb8818c6cfbff17",
+   "oldBytes": 98375,
+   "newSha256": "af5882c8f5b07ac46f00a724a72f74409626f7df74d0aad56c1ac63fc3a1b918",
+   "newBytes": 98371,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    8,
+    6
+   ],
+   "capVertices": 104,
+   "changedVertices": 13,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8474,
+    "lonDeg": -90.2229
+   },
+   "was": -542.5,
+   "now": -543.0,
+   "rmsDeltaInCapM": 0.18,
+   "oldSha256": "2221d1475e14df54ce3c1b5de692add930f894be4ed9f287a731ed754e1be817",
+   "oldBytes": 98531,
+   "newSha256": "4c20b891ae5d68deb843c431fbfb5e54df57df672723109215c699b72a390342",
+   "newBytes": 98530,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    6,
+    7
+   ],
+   "capVertices": 104,
+   "changedVertices": 12,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8508,
+    "lonDeg": -173.0686
+   },
+   "was": 1326.5,
+   "now": 1327.0,
+   "rmsDeltaInCapM": 0.17,
+   "oldSha256": "f8d30a5bd68f75220f4732d04857605ab733d10f79f4ff8ac286a8b31b09f630",
+   "oldBytes": 98690,
+   "newSha256": "706917203ce54bbe0d2ee3aa289d7c3fc7ffc4d6574ed8639df7abf2d63d17f0",
+   "newBytes": 98691,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    7,
+    7
+   ],
+   "capVertices": 53044,
+   "changedVertices": 45715,
+   "maxAbsDeltaM": 903.5,
+   "at": {
+    "latDeg": 89.9604,
+    "lonDeg": 45.0
+   },
+   "was": -904.5,
+   "now": -1.0,
+   "rmsDeltaInCapM": 40.24,
+   "oldSha256": "3482e56c2145c061c79c58b40363d21379222cff52e5ea1f04a25d8b8e97bb2f",
+   "oldBytes": 97642,
+   "pole": {
+    "was": -785.0,
+    "now": -10.5
+   },
+   "newSha256": "006b0911acff6c645e32b27b55a6f7a2e0885ef6248321d18c93eb7fa46a7198",
+   "newBytes": 98582,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    8,
+    7
+   ],
+   "capVertices": 53044,
+   "changedVertices": 45676,
+   "maxAbsDeltaM": 972.0,
+   "at": {
+    "latDeg": 89.8991,
+    "lonDeg": -56.3099
+   },
+   "was": -885.5,
+   "now": 86.5,
+   "rmsDeltaInCapM": 45.27,
+   "oldSha256": "e1f453738d62d6bd04b571a6570ad59599ea2ce58910de088f786a8fdd0a415e",
+   "oldBytes": 96336,
+   "pole": {
+    "was": -785.0,
+    "now": -10.5
+   },
+   "newSha256": "7adc468120787b45c4a374b590a92ba5279c7e9e3337afedd82c6bab7cf9c390",
+   "newBytes": 97435,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    9,
+    7
+   ],
+   "capVertices": 104,
+   "changedVertices": 11,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8209,
+    "lonDeg": -8.6955
+   },
+   "was": -893.5,
+   "now": -893.0,
+   "rmsDeltaInCapM": 0.16,
+   "oldSha256": "68aa27fa6831018b1d1740793780fdcfa35ceb48f245fc3c14223fd427e7329c",
+   "oldBytes": 92002,
+   "newSha256": "10a938139430a7578e44652b5735aa49e2067bf6e76b604a851fc51f11e6fe49",
+   "newBytes": 92006,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    6,
+    8
+   ],
+   "capVertices": 104,
+   "changedVertices": 15,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.875,
+    "lonDeg": 180.0
+   },
+   "was": -2422.5,
+   "now": -2423.0,
+   "rmsDeltaInCapM": 0.19,
+   "oldSha256": "848c3e8e8253afd6d9c759f7954eca010d9796eb21d585003bd2310bbf738abc",
+   "oldBytes": 99449,
+   "newSha256": "34aa1ce012ea93818a395b8b133d0237c7df980fe95f517af3225d0c4dcd8119",
+   "newBytes": 99451,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    7,
+    8
+   ],
+   "capVertices": 53044,
+   "changedVertices": 46344,
+   "maxAbsDeltaM": 1033.0,
+   "at": {
+    "latDeg": 89.8601,
+    "lonDeg": 90.0
+   },
+   "was": -912.5,
+   "now": 120.5,
+   "rmsDeltaInCapM": 48.46,
+   "oldSha256": "6fcc417d23eb862e91c4a32c0905edd10e3aafcb8f03771af4ef33dbd3f16ec3",
+   "oldBytes": 98751,
+   "pole": {
+    "was": -785.0,
+    "now": -10.5
+   },
+   "newSha256": "4d4bc7755a7aadfa5d754a98177fc1a1064fc3da688bf7b8eb624cc5bf2871fa",
+   "newBytes": 99411,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    8,
+    8
+   ],
+   "capVertices": 53044,
+   "changedVertices": 45573,
+   "maxAbsDeltaM": 1033.0,
+   "at": {
+    "latDeg": 89.8601,
+    "lonDeg": 90.0
+   },
+   "was": -912.5,
+   "now": 120.5,
+   "rmsDeltaInCapM": 43.86,
+   "oldSha256": "c9d80e8389e31c10693771523945f2b49a5f842a4ff17cca61f580169775d933",
+   "oldBytes": 97684,
+   "pole": {
+    "was": -785.0,
+    "now": -10.5
+   },
+   "newSha256": "785f16ed4376e7960783896810c823efc0beb703820d4c9a07bd7a79dd7554c9",
+   "newBytes": 98712,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    9,
+    8
+   ],
+   "capVertices": 104,
+   "changedVertices": 12,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8741,
+    "lonDeg": 0.8952
+   },
+   "was": -840.5,
+   "now": -841.0,
+   "rmsDeltaInCapM": 0.17,
+   "oldSha256": "379324034e5aba088714992a837f1a2d6c60b7ce4765d6f57d990a98287df2fb",
+   "oldBytes": 96324,
+   "newSha256": "de524bd8f30f2802254b088e29bc673121d4ca554772f006a94562898c907632",
+   "newBytes": 96321,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    7,
+    9
+   ],
+   "capVertices": 104,
+   "changedVertices": 11,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8367,
+    "lonDeg": 97.8153
+   },
+   "was": -1242.5,
+   "now": -1242.0,
+   "rmsDeltaInCapM": 0.16,
+   "oldSha256": "398309bb002eb701e8c6aa31c9c47fd3244ee6bcb3fbb25700568e6d6ce9c12f",
+   "oldBytes": 99704,
+   "newSha256": "193aea695f8e4ac52863755c9dfa2647ac15966a1c7f34ddca3559070b36c844",
+   "newBytes": 99707,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    8,
+    9
+   ],
+   "capVertices": 104,
+   "changedVertices": 9,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.9006,
+    "lonDeg": 88.6521
+   },
+   "was": -611.5,
+   "now": -611.0,
+   "rmsDeltaInCapM": 0.15,
+   "oldSha256": "606ffa0cfd7247a711ba35a44d8bb71a68834d34804701fef808a73675f6b40c",
+   "oldBytes": 98789,
+   "newSha256": "73d9be532c08a5bd68c32ec6583a7aeee935606e9c902ffd23b8bdcf165c36f9",
+   "newBytes": 98788,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    7,
+    6
+   ],
+   "capVertices": 104,
+   "changedVertices": 17,
+   "maxAbsDeltaM": 1.0,
+   "at": {
+    "latDeg": -82.9023,
+    "lonDeg": 90.4494
+   },
+   "was": 161.5,
+   "now": 160.5,
+   "rmsDeltaInCapM": 0.22,
+   "oldSha256": "a91e2fee8c1f4bcae246eb779496e2dc93960ec0d843da00e49000c87498387d",
+   "oldBytes": 98040,
+   "newSha256": "9978ea6c81ab19bcbb73f2f434bf0637e532525660e3930d5acc8105625155d9",
+   "newBytes": 98038,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    8,
+    6
+   ],
+   "capVertices": 104,
+   "changedVertices": 17,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.844,
+    "lonDeg": 88.217
+   },
+   "was": 266.0,
+   "now": 265.5,
+   "rmsDeltaInCapM": 0.2,
+   "oldSha256": "962cfdcfc79125e6709fb56ab60116725d941b778928a90c1c52c3c070befb7f",
+   "oldBytes": 99602,
+   "newSha256": "871127246691dd017cff44db54ddae9050a5c2d942226639ae72719b90cd2bba",
+   "newBytes": 99614,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    6,
+    7
+   ],
+   "capVertices": 104,
+   "changedVertices": 4,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.881,
+    "lonDeg": 175.5154
+   },
+   "was": -1513.0,
+   "now": -1512.5,
+   "rmsDeltaInCapM": 0.1,
+   "oldSha256": "49bbe3626c607ff9fdb6fe17e1ca30fdb20e6e434d8383a264a8f00dc67b16a0",
+   "oldBytes": 97894,
+   "newSha256": "27e7f77d1bb759017673ed113c311348048315050fef031d6a4f936bed937a90",
+   "newBytes": 97894,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    7,
+    7
+   ],
+   "capVertices": 53044,
+   "changedVertices": 43187,
+   "maxAbsDeltaM": 2286.5,
+   "at": {
+    "latDeg": -89.9604,
+    "lonDeg": -135.0
+   },
+   "was": -925.5,
+   "now": 1361.0,
+   "rmsDeltaInCapM": 88.49,
+   "oldSha256": "aac4e690301d082de3af6e9b2114d629f6d1a0f6603874cacc165c10d3dc9af2",
+   "oldBytes": 95989,
+   "pole": {
+    "was": -552.0,
+    "now": 1239.5
+   },
+   "newSha256": "5b0ef5bf5f1bb065a3479b44b15e8502f3f1e19b10a2a2df1eb295ca79bad4be",
+   "newBytes": 96800,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    8,
+    7
+   ],
+   "capVertices": 53044,
+   "changedVertices": 45051,
+   "maxAbsDeltaM": 2439.0,
+   "at": {
+    "latDeg": -89.9209,
+    "lonDeg": 45.0
+   },
+   "was": -1169.0,
+   "now": 1270.0,
+   "rmsDeltaInCapM": 55.78,
+   "oldSha256": "98912558c69b844fa3ddbf416d2b43f8b06113d8c950cc6c2a1a8acfd75b6928",
+   "oldBytes": 100058,
+   "pole": {
+    "was": -552.0,
+    "now": 1239.5
+   },
+   "newSha256": "550cd14e57768ea74735c79acdaf9f9351b11a8b4a3955b83b56676c81511833",
+   "newBytes": 100588,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    9,
+    7
+   ],
+   "capVertices": 104,
+   "changedVertices": 11,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8508,
+    "lonDeg": 6.9314
+   },
+   "was": -1278.0,
+   "now": -1277.5,
+   "rmsDeltaInCapM": 0.16,
+   "oldSha256": "a8d2fa7ac152e009cd986497bf61d1bee39fd3be12c7e8f4b02fa49927361593",
+   "oldBytes": 100424,
+   "newSha256": "ea99fd42ee0209c8bc53a36d5a5cb68522858fc0cb02eaa569899089f22c197b",
+   "newBytes": 100426,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    6,
+    8
+   ],
+   "capVertices": 104,
+   "changedVertices": 5,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8749,
+    "lonDeg": -179.7762
+   },
+   "was": -2015.5,
+   "now": -2016.0,
+   "rmsDeltaInCapM": 0.11,
+   "oldSha256": "1bd1ccaca41320d8cd660f2fd002037a32bedb3ef2f37310c0f112addb7eb402",
+   "oldBytes": 97632,
+   "newSha256": "44474f27df4aa4290cd33bf865befe43ce24759742782c82069f890cb32b59eb",
+   "newBytes": 97632,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    7,
+    8
+   ],
+   "capVertices": 53044,
+   "changedVertices": 44319,
+   "maxAbsDeltaM": 2470.0,
+   "at": {
+    "latDeg": -89.9209,
+    "lonDeg": -135.0
+   },
+   "was": -1062.5,
+   "now": 1407.5,
+   "rmsDeltaInCapM": 58.5,
+   "oldSha256": "166888871baa5179b3e0e133de02b80afdb62d1cc572532e3cd489774964e150",
+   "oldBytes": 97710,
+   "pole": {
+    "was": -552.0,
+    "now": 1239.5
+   },
+   "newSha256": "bfa628f34e11466b5c61d51ffdc580954de61b5900f36f7ac2b5a82aad217fe7",
+   "newBytes": 98319,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    8,
+    8
+   ],
+   "capVertices": 53044,
+   "changedVertices": 45541,
+   "maxAbsDeltaM": 2286.5,
+   "at": {
+    "latDeg": -89.9604,
+    "lonDeg": -135.0
+   },
+   "was": -925.5,
+   "now": 1361.0,
+   "rmsDeltaInCapM": 57.55,
+   "oldSha256": "9275466994bf6f83dbf37939af03a754dbfe45dfc88f0f76ee8526951fe7562a",
+   "oldBytes": 100083,
+   "pole": {
+    "was": -552.0,
+    "now": 1239.5
+   },
+   "newSha256": "e3b234fb7d142438c2eaf64a2fcfebdca1511ad88089500dca117976c74f7f07",
+   "newBytes": 100572,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    9,
+    8
+   ],
+   "capVertices": 104,
+   "changedVertices": 7,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.9025,
+    "lonDeg": 0.2247
+   },
+   "was": -1876.5,
+   "now": -1876.0,
+   "rmsDeltaInCapM": 0.13,
+   "oldSha256": "36591f42f864ce1c0485b70930530ecd90327db1020ed9147987b456165bbbf8",
+   "oldBytes": 98765,
+   "newSha256": "bea79af038371bd1e2e01f7f1f5734bfd1f66c60efecab1ad5affb4b2e36b013",
+   "newBytes": 98765,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    7,
+    9
+   ],
+   "capVertices": 104,
+   "changedVertices": 4,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8404,
+    "lonDeg": -97.5946
+   },
+   "was": -1069.0,
+   "now": -1069.5,
+   "rmsDeltaInCapM": 0.1,
+   "oldSha256": "1a59e4f226341aaa25fad8b8fcd45d7090cd3348367ee5c4d5028e3752985cb4",
+   "oldBytes": 99837,
+   "newSha256": "0fbb5e0a9069f30072737268f60aff2ec4eccd278b5aba67e7a2d610d84442aa",
+   "newBytes": 99834,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    4,
+    8,
+    9
+   ],
+   "capVertices": 104,
+   "changedVertices": 7,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.9006,
+    "lonDeg": -88.6521
+   },
+   "was": -1275.0,
+   "now": -1275.5,
+   "rmsDeltaInCapM": 0.13,
+   "oldSha256": "3d5011e158a3d200609e32d82853f841ead08a7bd22911062bacce90dc5d6be9",
+   "oldBytes": 99436,
+   "newSha256": "ccf5e2a9649826409b5e29e07c5c111d5c21c88082ba786c86fb78b25149bce9",
+   "newBytes": 99435,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    15,
+    13
+   ],
+   "capVertices": 288,
+   "changedVertices": 5,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8431,
+    "lonDeg": -92.0056
+   },
+   "was": -933.0,
+   "now": -932.5,
+   "rmsDeltaInCapM": 0.07,
+   "oldSha256": "c968d03aea048ef50c51cd78cdcf815429119bc0d798c600679bccddf519bbf6",
+   "oldBytes": 92175,
+   "newSha256": "19c8667935353eda09b471032bb57608f2f3372dab3f6c2d06da8d9f15680f42",
+   "newBytes": 92176,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    16,
+    13
+   ],
+   "capVertices": 288,
+   "changedVertices": 3,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8612,
+    "lonDeg": -86.4237
+   },
+   "was": -2652.5,
+   "now": -2652.0,
+   "rmsDeltaInCapM": 0.05,
+   "oldSha256": "ab6f3058d99088c3da02128f8e057aa860be11570ee37bb1b3c1ea4664e54a88",
+   "oldBytes": 91479,
+   "newSha256": "4bc56a44684321fb7764f13983dfc3618590dbfd544de808fab69c2238513b6b",
+   "newBytes": 91480,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    14,
+    14
+   ],
+   "capVertices": 22334,
+   "changedVertices": 9345,
+   "maxAbsDeltaM": 18.0,
+   "at": {
+    "latDeg": 84.5897,
+    "lonDeg": -132.2836
+   },
+   "was": -929.0,
+   "now": -911.0,
+   "rmsDeltaInCapM": 1.01,
+   "oldSha256": "0c6b2e8dcf8b79f4e70bb56357778ece46098a195192b956e135dccdfe8f298c",
+   "oldBytes": 90472,
+   "newSha256": "969572b4f61e5f0873a871462a7dbab5feb15d80aab8e0730a80de9760436830",
+   "newBytes": 90457,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    15,
+    14
+   ],
+   "capVertices": 61906,
+   "changedVertices": 43866,
+   "maxAbsDeltaM": 48.0,
+   "at": {
+    "latDeg": 86.3812,
+    "lonDeg": -91.106
+   },
+   "was": -2274.5,
+   "now": -2322.5,
+   "rmsDeltaInCapM": 3.4,
+   "oldSha256": "9f01c794141380a80967dd01371490289ef056736897ae334cd14642981e3d5b",
+   "oldBytes": 91359,
+   "newSha256": "7f9eafeb03edd24453633bcf91738c559fa47aa184aa3c9fdf433d62801b2976",
+   "newBytes": 91661,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    16,
+    14
+   ],
+   "capVertices": 61906,
+   "changedVertices": 43871,
+   "maxAbsDeltaM": 43.0,
+   "at": {
+    "latDeg": 86.2556,
+    "lonDeg": -88.7175
+   },
+   "was": -2212.0,
+   "now": -2169.0,
+   "rmsDeltaInCapM": 3.27,
+   "oldSha256": "d2d218d7a0c4054aca7eaa0c2e3ce26f01f1b03276f1d6b9195eef6dd2b7b83d",
+   "oldBytes": 90219,
+   "newSha256": "87fb1002e3c8784a966fea45af2b807eb1a5b981e2b9492022c9f364ed9225fa",
+   "newBytes": 90518,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    17,
+    14
+   ],
+   "capVertices": 22334,
+   "changedVertices": 10980,
+   "maxAbsDeltaM": 18.0,
+   "at": {
+    "latDeg": 84.7526,
+    "lonDeg": -45.2154
+   },
+   "was": -606.5,
+   "now": -624.5,
+   "rmsDeltaInCapM": 1.08,
+   "oldSha256": "3906eb43a6a653d23540e4bddeac35c538edcdee86e889b92c6a6fb2feb077e5",
+   "oldBytes": 89027,
+   "newSha256": "e1aa7f1d4cd8c16e8c2a0de252049bacb1090a65bff1b1c0042db9342059a8e3",
+   "newBytes": 89191,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    13,
+    15
+   ],
+   "capVertices": 288,
+   "changedVertices": 11,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8627,
+    "lonDeg": -175.0786
+   },
+   "was": -375.5,
+   "now": -376.0,
+   "rmsDeltaInCapM": 0.1,
+   "oldSha256": "b7c1ba57e5b1df9cf4530e8b05f0a52b60b9b16d74f4bc437aeb518b82469ccc",
+   "oldBytes": 90487,
+   "newSha256": "54c3e23226ef2df1babc3f784c035eedda36a1b3bdceffb6b40f67d9fb7c0e4a",
+   "newBytes": 90485,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    14,
+    15
+   ],
+   "capVertices": 61906,
+   "changedVertices": 42752,
+   "maxAbsDeltaM": 51.0,
+   "at": {
+    "latDeg": 86.2533,
+    "lonDeg": -177.6496
+   },
+   "was": -2739.5,
+   "now": -2688.5,
+   "rmsDeltaInCapM": 2.73,
+   "oldSha256": "e5bff0b6774a052dc1637d8ce9fbd5b222802469974adc9e6b7ba1178c6930de",
+   "oldBytes": 86784,
+   "newSha256": "716374a7a97f0cd55dc401648edb2d23fd18652e6def4e5204f721ae370da5db",
+   "newBytes": 87625,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    15,
+    15
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65370,
+   "maxAbsDeltaM": 899.5,
+   "at": {
+    "latDeg": 89.9802,
+    "lonDeg": 45.0
+   },
+   "was": -892.5,
+   "now": 7.0,
+   "rmsDeltaInCapM": 41.56,
+   "oldSha256": "aede6a944926912d21a5f8026aa54e64bee506de796598e18ff98ac9433293ba",
+   "oldBytes": 89644,
+   "pole": {
+    "was": -752.0,
+    "now": -8.5
+   },
+   "newSha256": "dd3ae04451f6c161907a1a4fd9a96f5a8cfe2263942e450a46e540bb06770345",
+   "newBytes": 92593,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    16,
+    15
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65073,
+   "maxAbsDeltaM": 926.0,
+   "at": {
+    "latDeg": 89.9496,
+    "lonDeg": -56.3099
+   },
+   "was": -882.0,
+   "now": 44.0,
+   "rmsDeltaInCapM": 44.61,
+   "oldSha256": "8ea32a4aaee9b7c77af6a6040c1b70dec0469516942cf74f4189be257fbefe85",
+   "oldBytes": 88191,
+   "pole": {
+    "was": -752.0,
+    "now": -8.5
+   },
+   "newSha256": "18d9531c41dd7d500095b47869ebe145d19cd5594a40f2f97c3a3f9723644ac0",
+   "newBytes": 91462,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    17,
+    15
+   ],
+   "capVertices": 61906,
+   "changedVertices": 44251,
+   "maxAbsDeltaM": 55.0,
+   "at": {
+    "latDeg": 86.2756,
+    "lonDeg": -15.4436
+   },
+   "was": -1217.5,
+   "now": -1162.5,
+   "rmsDeltaInCapM": 3.35,
+   "oldSha256": "93d3a9011081640514a8df4339e2e7a302c246598beeda531a2d1ec9e31e8594",
+   "oldBytes": 87893,
+   "newSha256": "dc2f114dbad5fd5dd479c3d05c97d7b5f2915597baf1340040b01e5f7ccd4b03",
+   "newBytes": 88683,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    18,
+    15
+   ],
+   "capVertices": 288,
+   "changedVertices": 12,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8428,
+    "lonDeg": -5.4667
+   },
+   "was": -320.0,
+   "now": -319.5,
+   "rmsDeltaInCapM": 0.1,
+   "oldSha256": "1c9de4e78d3b711c480fe808e5a2a2a654ca2523f9ee55edebb6c607f356788e",
+   "oldBytes": 84691,
+   "newSha256": "3c57dd8a72337dabd826b2208002f5f53c8421cee6acea7a477f5686d0a765a1",
+   "newBytes": 84688,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    13,
+    16
+   ],
+   "capVertices": 288,
+   "changedVertices": 11,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8198,
+    "lonDeg": 179.7779
+   },
+   "was": -2713.0,
+   "now": -2713.5,
+   "rmsDeltaInCapM": 0.1,
+   "oldSha256": "6dad0e1d5149f844ba5ccbb0692007da9ecd8cdd101feb1a452b2ba35c137536",
+   "oldBytes": 91756,
+   "newSha256": "beb940f8ebae7fed1c5e81364c36e644a1b85a29f57251d09811b97982aac8bf",
+   "newBytes": 91757,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    14,
+    16
+   ],
+   "capVertices": 61906,
+   "changedVertices": 43211,
+   "maxAbsDeltaM": 58.0,
+   "at": {
+    "latDeg": 86.0869,
+    "lonDeg": 161.6944
+   },
+   "was": -1157.0,
+   "now": -1215.0,
+   "rmsDeltaInCapM": 2.75,
+   "oldSha256": "7391ae9b82e67194ae8048c9f2523f6580ee79541144aa34c800b7f606f2291c",
+   "oldBytes": 91616,
+   "newSha256": "26f816599cc44afeb53c314d76de98ef7d2df293193f2e1c3e6e0e190637ac79",
+   "newBytes": 92023,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    15,
+    16
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65583,
+   "maxAbsDeltaM": 996.0,
+   "at": {
+    "latDeg": 89.8872,
+    "lonDeg": 82.875
+   },
+   "was": -965.5,
+   "now": 30.5,
+   "rmsDeltaInCapM": 47.11,
+   "oldSha256": "cec766e0364d7a0cea6b3310c49f4d76ad9170d6310821094ea970027413ff90",
+   "oldBytes": 89695,
+   "pole": {
+    "was": -752.0,
+    "now": -8.5
+   },
+   "newSha256": "1f7c8b9185169247586f1bb603dc29970c98b1e066bbb27a998046cf8906515f",
+   "newBytes": 92455,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    16,
+    16
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65310,
+   "maxAbsDeltaM": 1013.0,
+   "at": {
+    "latDeg": 89.8847,
+    "lonDeg": 75.9638
+   },
+   "was": -981.0,
+   "now": 32.0,
+   "rmsDeltaInCapM": 48.53,
+   "oldSha256": "9c3f46cfd8d6b3bbd03d1b9eb06010e7039b3c15ca143ece743d0abf0c990ea7",
+   "oldBytes": 89258,
+   "pole": {
+    "was": -752.0,
+    "now": -8.5
+   },
+   "newSha256": "78c5c52e32cd5bab36cb74ededcd755cc60906b6ca576bdd399e8f9fb6479258",
+   "newBytes": 92414,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    17,
+    16
+   ],
+   "capVertices": 61906,
+   "changedVertices": 43156,
+   "maxAbsDeltaM": 45.0,
+   "at": {
+    "latDeg": 85.6879,
+    "lonDeg": 22.6627
+   },
+   "was": -1240.5,
+   "now": -1285.5,
+   "rmsDeltaInCapM": 3.31,
+   "oldSha256": "530e791d3541b068126655aae4cd3ed218c41e0f40f4b576f9460d2a4027035e",
+   "oldBytes": 87232,
+   "newSha256": "8c116e98d7b4a4d20c2a023246373263bda3e30f326a7508ac925aba5e17420e",
+   "newBytes": 88398,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    18,
+    16
+   ],
+   "capVertices": 288,
+   "changedVertices": 12,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.875,
+    "lonDeg": 0.0
+   },
+   "was": -818.5,
+   "now": -818.0,
+   "rmsDeltaInCapM": 0.1,
+   "oldSha256": "f02d9da533d4dbd56ae87ae23ac2a5bb54a68a72e9251a12ae1be1f9d80c922c",
+   "oldBytes": 85933,
+   "newSha256": "4d898e2fc69662b2d09523317ed03fd4e26390178084f2946aab8a1125f96627",
+   "newBytes": 85931,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    14,
+    17
+   ],
+   "capVertices": 22334,
+   "changedVertices": 10909,
+   "maxAbsDeltaM": 16.5,
+   "at": {
+    "latDeg": 84.6914,
+    "lonDeg": 133.2965
+   },
+   "was": -1260.5,
+   "now": -1277.0,
+   "rmsDeltaInCapM": 1.27,
+   "oldSha256": "1e935300a2e220d16d20690f07c630cdda0d659dae5a692d1f4bd793e598564b",
+   "oldBytes": 91331,
+   "newSha256": "bbdf32aa0456208c6ba36adced17aee6d0cef9babc75afe35e6967ffb593239f",
+   "newBytes": 91303,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    15,
+    17
+   ],
+   "capVertices": 61906,
+   "changedVertices": 45112,
+   "maxAbsDeltaM": 58.5,
+   "at": {
+    "latDeg": 86.1599,
+    "lonDeg": 110.2146
+   },
+   "was": -1602.0,
+   "now": -1660.5,
+   "rmsDeltaInCapM": 3.8,
+   "oldSha256": "598e406b7b586a9bf4379c248d0e93e86b4240c4c39c5263e2c62bc2e7314182",
+   "oldBytes": 91962,
+   "newSha256": "13cb0b896707aed996e25b0f68af2f0eaefbbd3567a921a538086be6a3b45570",
+   "newBytes": 92177,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    16,
+    17
+   ],
+   "capVertices": 61906,
+   "changedVertices": 43949,
+   "maxAbsDeltaM": 56.5,
+   "at": {
+    "latDeg": 86.1571,
+    "lonDeg": 70.9065
+   },
+   "was": -1248.5,
+   "now": -1305.0,
+   "rmsDeltaInCapM": 3.94,
+   "oldSha256": "a9327951e5e3ffa8e4afcc39c1b5dcdde28f4bcbe8c38b3ffefecf33d33bbb8f",
+   "oldBytes": 93610,
+   "newSha256": "13aa47a314cef9c3e81486729b4a947a671c94f24572caed37e35db2accd7377",
+   "newBytes": 93841,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    17,
+    17
+   ],
+   "capVertices": 22334,
+   "changedVertices": 10863,
+   "maxAbsDeltaM": 18.5,
+   "at": {
+    "latDeg": 84.5366,
+    "lonDeg": 45.6205
+   },
+   "was": -1244.0,
+   "now": -1225.5,
+   "rmsDeltaInCapM": 1.16,
+   "oldSha256": "78f2dc5fd9d39850b4269f7d99d63656336cf63c78111245e112e673b48e0bed",
+   "oldBytes": 91154,
+   "newSha256": "2383a9ff397cc5807f6264087898bf647383a7b90c84aab246b47f2042763364",
+   "newBytes": 91230,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    15,
+    18
+   ],
+   "capVertices": 288,
+   "changedVertices": 8,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8453,
+    "lonDeg": 95.2449
+   },
+   "was": 80.5,
+   "now": 81.0,
+   "rmsDeltaInCapM": 0.08,
+   "oldSha256": "c815451822a69c6a877c111da60c33456279d7493f5c4a524e09cae34c6249b8",
+   "oldBytes": 91983,
+   "newSha256": "d58930a1e272d5b439e6d03bbddf05d73accbb6a1ba0a53146403ff22b69d736",
+   "newBytes": 91985,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    5,
+    16,
+    18
+   ],
+   "capVertices": 288,
+   "changedVertices": 8,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8857,
+    "lonDeg": 88.3186
+   },
+   "was": -706.0,
+   "now": -705.5,
+   "rmsDeltaInCapM": 0.08,
+   "oldSha256": "da026105d40ca582560fe3f95aa3bb013c78e15e9f0658430d6ef12134613393",
+   "oldBytes": 92209,
+   "newSha256": "d55b0a8b6c21ca1b08b5a28cbe8285fa221332ad83a71498b473431a815f85df",
+   "newBytes": 92212,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    15,
+    13
+   ],
+   "capVertices": 288,
+   "changedVertices": 14,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8194,
+    "lonDeg": 90.6662
+   },
+   "was": 323.5,
+   "now": 324.0,
+   "rmsDeltaInCapM": 0.11,
+   "oldSha256": "71976c4142e1a65055a3f39b0c7caf629f450dd72a94a569faa73e86f617f625",
+   "oldBytes": 87547,
+   "newSha256": "d29886cd00a198dcc628cec1aeeac0fae23cfd2bf2f4b9e3190ef4ec64631aaf",
+   "newBytes": 87546,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    16,
+    13
+   ],
+   "capVertices": 288,
+   "changedVertices": 19,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8204,
+    "lonDeg": 84.9966
+   },
+   "was": 1143.0,
+   "now": 1142.5,
+   "rmsDeltaInCapM": 0.13,
+   "oldSha256": "c30c0fa5c6c1397445b9e8ffb5f2c76ad28c52f7d6c4810512b4d1859a56b114",
+   "oldBytes": 92002,
+   "newSha256": "a3ac9afcf0097487a0c317bfa267d7cd88aa67f22bf72c8182ba22b93589afeb",
+   "newBytes": 92002,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    14,
+    14
+   ],
+   "capVertices": 22334,
+   "changedVertices": 8903,
+   "maxAbsDeltaM": 20.0,
+   "at": {
+    "latDeg": -84.3445,
+    "lonDeg": 137.6978
+   },
+   "was": -3178.0,
+   "now": -3198.0,
+   "rmsDeltaInCapM": 0.86,
+   "oldSha256": "470715f251ea73cf09754a9a69369396077e68f2f8b9a09497fbffa678dd29c1",
+   "oldBytes": 87793,
+   "newSha256": "1786aabcc16038b2728f1ae96dc4fa4bfb1acda79bbb0e4fbe15918371c3b5aa",
+   "newBytes": 87871,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    15,
+    14
+   ],
+   "capVertices": 61906,
+   "changedVertices": 40297,
+   "maxAbsDeltaM": 69.0,
+   "at": {
+    "latDeg": -86.1583,
+    "lonDeg": 110.873
+   },
+   "was": -2660.0,
+   "now": -2729.0,
+   "rmsDeltaInCapM": 2.49,
+   "oldSha256": "1ded9e192561bbc14e6dc8fd62ffbe9cde2077fce7cfb20370628b9cc7908c86",
+   "oldBytes": 85971,
+   "newSha256": "ca660e023ab1db566d1ce454d42d89bec9cd46cdbc6315504d863404785eca02",
+   "newBytes": 86349,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    16,
+    14
+   ],
+   "capVertices": 61906,
+   "changedVertices": 42359,
+   "maxAbsDeltaM": 52.5,
+   "at": {
+    "latDeg": -86.2257,
+    "lonDeg": 76.7352
+   },
+   "was": 650.5,
+   "now": 598.0,
+   "rmsDeltaInCapM": 3.11,
+   "oldSha256": "28246b61a0094c801b780d48c58ea0ff5c9fcfe1dda9019534bc4761201ba83d",
+   "oldBytes": 91770,
+   "newSha256": "b6a91d4f2f35ac924875cb4b7b358937cb13020923a7c84fa9fcac20c35d0bd5",
+   "newBytes": 91989,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    17,
+    14
+   ],
+   "capVertices": 22334,
+   "changedVertices": 9038,
+   "maxAbsDeltaM": 10.5,
+   "at": {
+    "latDeg": -84.4049,
+    "lonDeg": 42.6771
+   },
+   "was": 6164.0,
+   "now": 6174.5,
+   "rmsDeltaInCapM": 0.85,
+   "oldSha256": "83c63da8a278daefa520b274c2a70806095b438b0475aa114451c4976afbd9b1",
+   "oldBytes": 91262,
+   "newSha256": "097105025fc6e1b0aef0c9af3988d9a8c88afd1d61370c447cdb3ead2cd7bea8",
+   "newBytes": 91362,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    13,
+    15
+   ],
+   "capVertices": 288,
+   "changedVertices": 7,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8481,
+    "lonDeg": 173.8568
+   },
+   "was": -1365.0,
+   "now": -1365.5,
+   "rmsDeltaInCapM": 0.08,
+   "oldSha256": "379699f34577479ec99ca34888d2ccbbc2775f08c46883932f97ed08a2d1bcfa",
+   "oldBytes": 88002,
+   "newSha256": "204cd23b9ef967174cf786df2b02bd716b5676563e63a7a757a813388a906a75",
+   "newBytes": 88007,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    14,
+    15
+   ],
+   "capVertices": 61906,
+   "changedVertices": 40044,
+   "maxAbsDeltaM": 34.0,
+   "at": {
+    "latDeg": -85.8079,
+    "lonDeg": 159.9354
+   },
+   "was": -1489.0,
+   "now": -1523.0,
+   "rmsDeltaInCapM": 2.18,
+   "oldSha256": "2f23b2e590220cbffb9b94cfc79cbb9ea6fb03a29c4daf0e86bd358011c0c743",
+   "oldBytes": 88169,
+   "newSha256": "77de3ea1bd90a28a72e2cff63fff589cd37942ef2092c97669a6204ef917b43f",
+   "newBytes": 88703,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    15,
+    15
+   ],
+   "capVertices": 67081,
+   "changedVertices": 63954,
+   "maxAbsDeltaM": 2279.0,
+   "at": {
+    "latDeg": -89.9802,
+    "lonDeg": -135.0
+   },
+   "was": -937.0,
+   "now": 1342.0,
+   "rmsDeltaInCapM": 76.56,
+   "oldSha256": "9425e6c5293e74b5de2968bec7a50ab7e96f5a6159d3e099777e52123a5787d5",
+   "oldBytes": 85966,
+   "pole": {
+    "was": -458.5,
+    "now": 1241.5
+   },
+   "newSha256": "9e95d9bd8576fa3b3bf57d986e18d8153e3cb5fe2dc9c4d413d6908df213c03d",
+   "newBytes": 88590,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    16,
+    15
+   ],
+   "capVertices": 67081,
+   "changedVertices": 64653,
+   "maxAbsDeltaM": 2394.0,
+   "at": {
+    "latDeg": -89.9604,
+    "lonDeg": 45.0
+   },
+   "was": -1142.5,
+   "now": 1251.5,
+   "rmsDeltaInCapM": 54.1,
+   "oldSha256": "e6438d91c784bfa82233f4d096d72e543d74cfb8caeb3ca3429abb0db2e65771",
+   "oldBytes": 89765,
+   "pole": {
+    "was": -458.5,
+    "now": 1241.5
+   },
+   "newSha256": "cc981f69b5c7322bb32bfc61e2f45be4ac8512c36f9e35c0a740cc19dad26a03",
+   "newBytes": 91946,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    17,
+    15
+   ],
+   "capVertices": 61906,
+   "changedVertices": 42057,
+   "maxAbsDeltaM": 37.5,
+   "at": {
+    "latDeg": -86.0695,
+    "lonDeg": 11.27
+   },
+   "was": 1074.0,
+   "now": 1111.5,
+   "rmsDeltaInCapM": 2.53,
+   "oldSha256": "f0f958c6565fea8722b33eb3dee2d0d8b7e3a7fa0cc74e7e7165b18f68e796c3",
+   "oldBytes": 92702,
+   "newSha256": "4072111fe6372638f4accb2062b2ec0e623a7391f0109a9db71aae87afaa0916",
+   "newBytes": 93078,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    18,
+    15
+   ],
+   "capVertices": 288,
+   "changedVertices": 6,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8267,
+    "lonDeg": 6.6839
+   },
+   "was": -911.5,
+   "now": -911.0,
+   "rmsDeltaInCapM": 0.07,
+   "oldSha256": "317c81ca27bc1ac8c9efccba9f4450e02ac56b70d73fb940b6e05e507fa06d8e",
+   "oldBytes": 92096,
+   "newSha256": "147c0e71798bffd4b129721054ec0a4047157f33405b7717561f9cef94897db6",
+   "newBytes": 92094,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    13,
+    16
+   ],
+   "capVertices": 288,
+   "changedVertices": 8,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8887,
+    "lonDeg": -179.7758
+   },
+   "was": -2001.5,
+   "now": -2002.0,
+   "rmsDeltaInCapM": 0.08,
+   "oldSha256": "1f11fe878f74b6f685259cbdcdd96d9394e152de4adc498b5178c276ab2c4056",
+   "oldBytes": 87523,
+   "newSha256": "bd09be2b0eb2e054caee58c15dc23196dffb7b431d3a70117acc795d8ea42a20",
+   "newBytes": 87526,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    14,
+    16
+   ],
+   "capVertices": 61906,
+   "changedVertices": 40068,
+   "maxAbsDeltaM": 34.5,
+   "at": {
+    "latDeg": -86.2777,
+    "lonDeg": -176.5578
+   },
+   "was": -2762.5,
+   "now": -2797.0,
+   "rmsDeltaInCapM": 2.18,
+   "oldSha256": "e57ad5df3a0f1cff78f09b5068e488a3584aad04e2ea4da2ab67fec569ad2586",
+   "oldBytes": 86886,
+   "newSha256": "4f297cafc6936a841b9272e3d2a6f56732981a197b1344cb61e13dbd3145c4e1",
+   "newBytes": 87555,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    15,
+    16
+   ],
+   "capVertices": 67081,
+   "changedVertices": 64141,
+   "maxAbsDeltaM": 2461.0,
+   "at": {
+    "latDeg": -89.9604,
+    "lonDeg": -135.0
+   },
+   "was": -1089.0,
+   "now": 1372.0,
+   "rmsDeltaInCapM": 52.99,
+   "oldSha256": "357b5f0ee663636651b7c86de34c2681b06e6adf453ff06f39fbf9b2931b7dc2",
+   "oldBytes": 87016,
+   "pole": {
+    "was": -458.5,
+    "now": 1241.5
+   },
+   "newSha256": "bf3e35d832197e73006ef5b5f9a2f71f6cd24bbd33804c4f0a057468b8ab74aa",
+   "newBytes": 89096,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    16,
+    16
+   ],
+   "capVertices": 67081,
+   "changedVertices": 64652,
+   "maxAbsDeltaM": 2279.0,
+   "at": {
+    "latDeg": -89.9802,
+    "lonDeg": -135.0
+   },
+   "was": -937.0,
+   "now": 1342.0,
+   "rmsDeltaInCapM": 53.77,
+   "oldSha256": "3c2f1bfa4bd1f580f02dc693a4292cd470d7d8d0d6acb6166cb2f38746e74114",
+   "oldBytes": 89510,
+   "pole": {
+    "was": -458.5,
+    "now": 1241.5
+   },
+   "newSha256": "88c5820ac045b5e648b45091b63610fba3c2206e84808c6afa6568b3d7d0fd39",
+   "newBytes": 91513,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    17,
+    16
+   ],
+   "capVertices": 61906,
+   "changedVertices": 41939,
+   "maxAbsDeltaM": 35.0,
+   "at": {
+    "latDeg": -85.4458,
+    "lonDeg": -28.7646
+   },
+   "was": -1225.5,
+   "now": -1260.5,
+   "rmsDeltaInCapM": 2.55,
+   "oldSha256": "9eeb599e83698b9db1a25dfe066f03ce994f9b3f5c72d12b54bd3ab1a0ebdc6b",
+   "oldBytes": 91803,
+   "newSha256": "3eb167815ccf48629fbde4b0f32a576be6ee8ccc225a8e736dc131a2193dabc3",
+   "newBytes": 92137,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    18,
+    16
+   ],
+   "capVertices": 288,
+   "changedVertices": 8,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8199,
+    "lonDeg": -0.111
+   },
+   "was": -1908.5,
+   "now": -1909.0,
+   "rmsDeltaInCapM": 0.08,
+   "oldSha256": "876c32afb13ae9e43f0d775f0f9b50bfdcbc42ae12bfe2f807e33ac2809fa5ca",
+   "oldBytes": 91091,
+   "newSha256": "e6d8c34b2cf2203598d1fa32838a54fe840f6a4b7b3f0db601268b0f44a81827",
+   "newBytes": 91094,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    14,
+    17
+   ],
+   "capVertices": 22334,
+   "changedVertices": 8288,
+   "maxAbsDeltaM": 12.5,
+   "at": {
+    "latDeg": -84.8409,
+    "lonDeg": -135.1096
+   },
+   "was": -1759.5,
+   "now": -1747.0,
+   "rmsDeltaInCapM": 0.72,
+   "oldSha256": "b667bfc6dbcca3091a0ae08cce60a33402311e1f089f0c0c1b195079f39c52f1",
+   "oldBytes": 89428,
+   "newSha256": "9c2af7acbbd93434ab331bdd488d8f134a87ae90b81c59288dc4d5b0a6c8e86a",
+   "newBytes": 89476,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    15,
+    17
+   ],
+   "capVertices": 61906,
+   "changedVertices": 41066,
+   "maxAbsDeltaM": 40.5,
+   "at": {
+    "latDeg": -85.8108,
+    "lonDeg": -90.5729
+   },
+   "was": -2702.5,
+   "now": -2743.0,
+   "rmsDeltaInCapM": 2.35,
+   "oldSha256": "6f217c190fc1e61cc8e7d0cf9f4e2dad72d5a61d4870fe0a073f4770fc401155",
+   "oldBytes": 89947,
+   "newSha256": "5f2d9d391d5f8384ca359a2733b24c86cf44b392bbad823d32a66fb65c77f47c",
+   "newBytes": 90256,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    16,
+    17
+   ],
+   "capVertices": 61906,
+   "changedVertices": 42519,
+   "maxAbsDeltaM": 53.0,
+   "at": {
+    "latDeg": -85.7167,
+    "lonDeg": -80.9982
+   },
+   "was": -2644.0,
+   "now": -2697.0,
+   "rmsDeltaInCapM": 2.41,
+   "oldSha256": "63a29639dea7dbab4b5737233eb60c6da24e4c7f92fcc1c503d0ac107391bdad",
+   "oldBytes": 91973,
+   "newSha256": "89c6946ae02142913e00ef2a238e06cecfff79b97058fe0c2461b43e0f9d030b",
+   "newBytes": 92135,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    17,
+    17
+   ],
+   "capVertices": 22334,
+   "changedVertices": 9517,
+   "maxAbsDeltaM": 8.5,
+   "at": {
+    "latDeg": -84.3169,
+    "lonDeg": -51.2743
+   },
+   "was": -1389.5,
+   "now": -1381.0,
+   "rmsDeltaInCapM": 0.71,
+   "oldSha256": "3d3ebc7e168409dbe35eca7a0a986efb524619c9d99e0612cb0d77b1158cc1d6",
+   "oldBytes": 92988,
+   "newSha256": "6b398ad42899161fb442326a4a03c9d376a065a8b7907ee4f378fae7a1a7ad75",
+   "newBytes": 93001,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    15,
+    18
+   ],
+   "capVertices": 288,
+   "changedVertices": 9,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8428,
+    "lonDeg": -95.4667
+   },
+   "was": -405.5,
+   "now": -406.0,
+   "rmsDeltaInCapM": 0.09,
+   "oldSha256": "a38b159aa5fa05006a85bc9783a2c325227ab1b6acebd3ffbfc765b07a4399eb",
+   "oldBytes": 92724,
+   "newSha256": "4cce8e7d66968fe28e3908b7d35a1e15346a2c8479bd20959c9dfb167b1a75d9",
+   "newBytes": 92723,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    5,
+    16,
+    18
+   ],
+   "capVertices": 288,
+   "changedVertices": 5,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.875,
+    "lonDeg": -86.4167
+   },
+   "was": 1070.5,
+   "now": 1070.0,
+   "rmsDeltaInCapM": 0.07,
+   "oldSha256": "991b0e8253b8ba9b46941c098b26fa697b75e530f69c7d3e38b0f0d42d1f383a",
+   "oldBytes": 91130,
+   "newSha256": "bf261f46a5fd0f641245aa7a00c2039992b4698068d1423b038bb7b2afb0420f",
+   "newBytes": 91124,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    27
+   ],
+   "capVertices": 915,
+   "changedVertices": 12,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8199,
+    "lonDeg": -90.1666
+   },
+   "was": -315.0,
+   "now": -314.5,
+   "rmsDeltaInCapM": 0.06,
+   "oldSha256": "456fd38b6fdca309c62d1678b6ca97d77de4bde43c6afb0c570e039f14af3fae",
+   "oldBytes": 80621,
+   "newSha256": "d31a810e7042b9ec173ff9f1803f5892054ed829149d1b8ecbda09d71c91977b",
+   "newBytes": 80621,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    27
+   ],
+   "capVertices": 915,
+   "changedVertices": 14,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.826,
+    "lonDeg": -89.1665
+   },
+   "was": -13.5,
+   "now": -14.0,
+   "rmsDeltaInCapM": 0.06,
+   "oldSha256": "7b9065db46aac3c8939cca5c9edd5927ca16e8479c022bbdd0b07419a9bc5e46",
+   "oldBytes": 80857,
+   "newSha256": "5d1767f9ceee93aeb214d0c5d01d8a5329960a22bd14c096ba3df9733298a85d",
+   "newBytes": 80861,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    29,
+    28
+   ],
+   "capVertices": 12688,
+   "changedVertices": 874,
+   "maxAbsDeltaM": 1.5,
+   "at": {
+    "latDeg": 83.334,
+    "lonDeg": -123.5407
+   },
+   "was": 766.0,
+   "now": 764.5,
+   "rmsDeltaInCapM": 0.13,
+   "oldSha256": "eb52aa81d5ba4d2dc7d27faaa1fb1b3134b0a95201e535d8cd805b974ee1cc36",
+   "oldBytes": 77334,
+   "newSha256": "b5ae6f39d59b1e9d57084914258fdf67024501f319097eec58ef16bfce3ecaa8",
+   "newBytes": 77388,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    30,
+    28
+   ],
+   "capVertices": 48714,
+   "changedVertices": 9562,
+   "maxAbsDeltaM": 5.5,
+   "at": {
+    "latDeg": 83.8841,
+    "lonDeg": -118.1416
+   },
+   "was": 15.0,
+   "now": 20.5,
+   "rmsDeltaInCapM": 0.28,
+   "oldSha256": "80007b1aaa316bf6f70a18acae6ab13efeb24d246b89ed3bf8dcf1bd1246f8bc",
+   "oldBytes": 80250,
+   "newSha256": "08437483a61e5c14a23e2114d315de3c9fef9d95a69affedf40d568f9fd32b65",
+   "newBytes": 80329,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    28
+   ],
+   "capVertices": 65483,
+   "changedVertices": 18999,
+   "maxAbsDeltaM": 6.5,
+   "at": {
+    "latDeg": 84.3594,
+    "lonDeg": -100.3238
+   },
+   "was": -330.5,
+   "now": -337.0,
+   "rmsDeltaInCapM": 0.37,
+   "oldSha256": "20f70eabbdd9214873ec3dfdd053b550e483a410df4d4ce81bbac839601a7816",
+   "oldBytes": 80101,
+   "newSha256": "260f5e2c633426bfe58a988d2f8ca4ec9d9276d9667e84d445ae8510ab111428",
+   "newBytes": 80025,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    28
+   ],
+   "capVertices": 65483,
+   "changedVertices": 19937,
+   "maxAbsDeltaM": 10.5,
+   "at": {
+    "latDeg": 84.1741,
+    "lonDeg": -81.1913
+   },
+   "was": 653.0,
+   "now": 663.5,
+   "rmsDeltaInCapM": 0.41,
+   "oldSha256": "4ae192df0a88ed6704e2feb2828a6e8f93f265adda617e374acca82c558b844d",
+   "oldBytes": 79619,
+   "newSha256": "a18e47ad349890e8bd35ab22ed7a545d8e11e5b75cceac1f0c6899783746de74",
+   "newBytes": 79720,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    33,
+    28
+   ],
+   "capVertices": 48714,
+   "changedVertices": 10439,
+   "maxAbsDeltaM": 6.5,
+   "at": {
+    "latDeg": 84.0482,
+    "lonDeg": -69.5068
+   },
+   "was": -494.0,
+   "now": -500.5,
+   "rmsDeltaInCapM": 0.29,
+   "oldSha256": "1225157dcf6c5be666c65edbd871809a4d2d70ca8b758d96a8d444b18af20550",
+   "oldBytes": 79030,
+   "newSha256": "9110012624fa4ce233ee24cfc71c4d91591b66df467167f0972d6ff0746944ba",
+   "newBytes": 79073,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    34,
+    28
+   ],
+   "capVertices": 12688,
+   "changedVertices": 1140,
+   "maxAbsDeltaM": 2.5,
+   "at": {
+    "latDeg": 83.198,
+    "lonDeg": -56.7328
+   },
+   "was": -1039.5,
+   "now": -1037.0,
+   "rmsDeltaInCapM": 0.15,
+   "oldSha256": "156ee6c6a69f4a1c5c439bc1466ad417207a28ec2ea745ef602d6cce33c92155",
+   "oldBytes": 77236,
+   "newSha256": "19eea361def96df42c6e5f0fa7bd085b358116dffaab1f6ded65dee194cbfdb8",
+   "newBytes": 77246,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    28,
+    29
+   ],
+   "capVertices": 12688,
+   "changedVertices": 808,
+   "maxAbsDeltaM": 1.0,
+   "at": {
+    "latDeg": 83.1733,
+    "lonDeg": -143.9597
+   },
+   "was": -2183.0,
+   "now": -2182.0,
+   "rmsDeltaInCapM": 0.13,
+   "oldSha256": "df9f71a0a369a11973d02d317cd0563d7c75028824db10ef949aa7e12a035f62",
+   "oldBytes": 78776,
+   "newSha256": "3fb5926cce3af23283415fec41e4c53b46eb07dc01dae3f000159ce60316d69d",
+   "newBytes": 78802,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    29,
+    29
+   ],
+   "capVertices": 63871,
+   "changedVertices": 17627,
+   "maxAbsDeltaM": 12.0,
+   "at": {
+    "latDeg": 84.4793,
+    "lonDeg": -132.9016
+   },
+   "was": -2106.5,
+   "now": -2094.5,
+   "rmsDeltaInCapM": 0.39,
+   "oldSha256": "71ffeb60ad636e4b24e1f52ccaae78bf07156121217965357e5e7a2557c74f43",
+   "oldBytes": 78776,
+   "newSha256": "0a1f648e112269714c1da7b9be37fa7941e6f5a8cdc46da6f7af5de157087b00",
+   "newBytes": 78872,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    30,
+    29
+   ],
+   "capVertices": 67081,
+   "changedVertices": 44855,
+   "maxAbsDeltaM": 11.5,
+   "at": {
+    "latDeg": 85.5152,
+    "lonDeg": -118.4397
+   },
+   "was": 291.5,
+   "now": 303.0,
+   "rmsDeltaInCapM": 1.05,
+   "oldSha256": "0b77163d23673ecbd5084f934c106ed241bc4cdc9c3c2b8626cceee46d3e9ef5",
+   "oldBytes": 80307,
+   "newSha256": "41b249b9ceea178553c30669a5d3d88cfb825bb33d4f0ee94f47f15500aa1636",
+   "newBytes": 80680,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    29
+   ],
+   "capVertices": 67081,
+   "changedVertices": 53788,
+   "maxAbsDeltaM": 21.5,
+   "at": {
+    "latDeg": 86.3741,
+    "lonDeg": -91.2142
+   },
+   "was": -2314.0,
+   "now": -2335.5,
+   "rmsDeltaInCapM": 1.92,
+   "oldSha256": "2da1c24ccd2aacef8cd19b3d693fe9fd2424c43fbd5ae14e3b51166d03460274",
+   "oldBytes": 78479,
+   "newSha256": "fcd1cceaef62834639d4b0871e36053d188f7ae2c60da114d0974fcecbf291b5",
+   "newBytes": 78898,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    29
+   ],
+   "capVertices": 67081,
+   "changedVertices": 53917,
+   "maxAbsDeltaM": 29.5,
+   "at": {
+    "latDeg": 86.3885,
+    "lonDeg": -86.3407
+   },
+   "was": -2219.5,
+   "now": -2249.0,
+   "rmsDeltaInCapM": 2.0,
+   "oldSha256": "5daf60d6e1b2c24438cc5fc51368af48e9757fbbedfa6ecb6d4400fc6f353138",
+   "oldBytes": 80627,
+   "newSha256": "0448a057f45d8d9c4eb3d3ce372bfacc73a9f5223c0a807c138d3f6f128ede65",
+   "newBytes": 81085,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    33,
+    29
+   ],
+   "capVertices": 67081,
+   "changedVertices": 47411,
+   "maxAbsDeltaM": 12.5,
+   "at": {
+    "latDeg": 85.5295,
+    "lonDeg": -64.2751
+   },
+   "was": -607.5,
+   "now": -620.0,
+   "rmsDeltaInCapM": 1.13,
+   "oldSha256": "35477a4d2a59f1b9a511e2435f1685898bc36e8886b390ae27755b0fa5f38ed2",
+   "oldBytes": 77095,
+   "newSha256": "421306d3df4b81b8b5411532bca8d52bd9a370eca2de0733269d2600612b038e",
+   "newBytes": 77468,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    34,
+    29
+   ],
+   "capVertices": 63871,
+   "changedVertices": 21868,
+   "maxAbsDeltaM": 8.0,
+   "at": {
+    "latDeg": 84.7526,
+    "lonDeg": -45.2154
+   },
+   "was": -643.5,
+   "now": -651.5,
+   "rmsDeltaInCapM": 0.45,
+   "oldSha256": "b6eae8b2bbe37d1a49179b4ebd0bba432cd77e7fad12d0d70b29a046cb3388f0",
+   "oldBytes": 79900,
+   "newSha256": "85637e1eabbac82b0f6fddcecd3e9a91cb7c5785c71eda94819391516d6de505",
+   "newBytes": 79893,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    35,
+    29
+   ],
+   "capVertices": 12688,
+   "changedVertices": 890,
+   "maxAbsDeltaM": 1.0,
+   "at": {
+    "latDeg": 83.5063,
+    "lonDeg": -33.673
+   },
+   "was": -1134.5,
+   "now": -1133.5,
+   "rmsDeltaInCapM": 0.13,
+   "oldSha256": "d89000bc5d8627cb5b76a9c398a6dc44e502506b94be034449fcd854591f6167",
+   "oldBytes": 79335,
+   "newSha256": "df4786f298fd960d3606f6ef6403e6edf33e77394a7ee42050aac23ec61af1c1",
+   "newBytes": 79349,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    28,
+    30
+   ],
+   "capVertices": 48714,
+   "changedVertices": 8389,
+   "maxAbsDeltaM": 5.0,
+   "at": {
+    "latDeg": 84.0082,
+    "lonDeg": -161.839
+   },
+   "was": -2920.0,
+   "now": -2915.0,
+   "rmsDeltaInCapM": 0.23,
+   "oldSha256": "f498810da272502c63bb42dfcd506085953c55962f026ab11b476f060210c22c",
+   "oldBytes": 74021,
+   "newSha256": "70a4010bc849e0289510dd829545490fd7d637934cebac63e5b4746d31a32a2a",
+   "newBytes": 74095,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    29,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 43621,
+   "maxAbsDeltaM": 12.5,
+   "at": {
+    "latDeg": 85.1081,
+    "lonDeg": -136.9072
+   },
+   "was": -2744.0,
+   "now": -2731.5,
+   "rmsDeltaInCapM": 1.03,
+   "oldSha256": "00d45c96ccaea8148659ebfbb37d21b18722450284dcf27ce83a4fd1eed346fe",
+   "oldBytes": 71744,
+   "newSha256": "0c985e09c27bd709dd6836dd2733ca7f6d867c014f8e0c6f3c7bcaa78762ddb6",
+   "newBytes": 72638,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    30,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 58400,
+   "maxAbsDeltaM": 32.0,
+   "at": {
+    "latDeg": 86.609,
+    "lonDeg": -127.1296
+   },
+   "was": -619.0,
+   "now": -651.0,
+   "rmsDeltaInCapM": 2.71,
+   "oldSha256": "bfab31dfe0637809ddb208a70bf9d6cce82d3ffd2f650ba354092701f742b734",
+   "oldBytes": 80173,
+   "newSha256": "1051380ff37c1f59cfecda3938bb67b442078b5c54081a2ef69723b4e74bfdf9",
+   "newBytes": 81015,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 62410,
+   "maxAbsDeltaM": 49.5,
+   "at": {
+    "latDeg": 87.9666,
+    "lonDeg": -112.8623
+   },
+   "was": -308.5,
+   "now": -259.0,
+   "rmsDeltaInCapM": 5.3,
+   "oldSha256": "6cbf27550940879d61461c32d2279dda1ae57abb1caad5b7f1f37b2bfe66be22",
+   "oldBytes": 79144,
+   "newSha256": "de1010debfb324a0fbdd1f4b9a2d56a9e147d24cdabe09cf8df23fe8d02e5f60",
+   "newBytes": 80280,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 62491,
+   "maxAbsDeltaM": 52.5,
+   "at": {
+    "latDeg": 87.7518,
+    "lonDeg": -58.089
+   },
+   "was": -452.5,
+   "now": -400.0,
+   "rmsDeltaInCapM": 5.57,
+   "oldSha256": "ad5daf91176d844716ff89d3e43e358bc0406f915adc5c804d7a78327259d1a5",
+   "oldBytes": 80670,
+   "newSha256": "98fe5c432a9cc89842d6a8e0b073b844dfbdd6561d4e65e34eb824bc9873291c",
+   "newBytes": 81728,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    33,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 58525,
+   "maxAbsDeltaM": 30.0,
+   "at": {
+    "latDeg": 86.2514,
+    "lonDeg": -45.6794
+   },
+   "was": -811.5,
+   "now": -841.5,
+   "rmsDeltaInCapM": 2.71,
+   "oldSha256": "c943d66011076462696f903a2db14fa4874b6e74a50e58e557c88d6a88002472",
+   "oldBytes": 78475,
+   "newSha256": "b67d121291bbee8652cf1ae9833dfb5018cb7d668f2b23cb193bb055dc88faa4",
+   "newBytes": 79425,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    34,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 45714,
+   "maxAbsDeltaM": 17.0,
+   "at": {
+    "latDeg": 85.5128,
+    "lonDeg": -32.0337
+   },
+   "was": -1421.5,
+   "now": -1438.5,
+   "rmsDeltaInCapM": 1.27,
+   "oldSha256": "f696d2a4e61d26c2b199b1e69dad11b1f7370cb15f7fc543fd86a7640e96c6f0",
+   "oldBytes": 76844,
+   "newSha256": "9b56eb3da0b34a1bbb97d4e31e06d8cb7fec4a7d586b24e3c9cb9402c5a93a69",
+   "newBytes": 77648,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    35,
+    30
+   ],
+   "capVertices": 48714,
+   "changedVertices": 11111,
+   "maxAbsDeltaM": 4.5,
+   "at": {
+    "latDeg": 83.3389,
+    "lonDeg": -19.2872
+   },
+   "was": -1170.5,
+   "now": -1175.0,
+   "rmsDeltaInCapM": 0.3,
+   "oldSha256": "71c7fb457553f914034ebb8bfb564eb0e811fd244c6bc4693fe6e35a7b07dc86",
+   "oldBytes": 76631,
+   "newSha256": "9885ed36859245a1a5a06a299d6c5b79c490ca7fbc49f2013c74d764ba589556",
+   "newBytes": 76737,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    27,
+    31
+   ],
+   "capVertices": 915,
+   "changedVertices": 22,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8243,
+    "lonDeg": -173.1506
+   },
+   "was": 1100.0,
+   "now": 1100.5,
+   "rmsDeltaInCapM": 0.08,
+   "oldSha256": "072bb9c0f0d323c6b592760615a61e4778a827e74e710c9b7ad07dbc5461ad9f",
+   "oldBytes": 77368,
+   "newSha256": "00967f8fa42a3efc59c7fd5daba2a972bc3ca209084cde8ddb29bb812184fe47",
+   "newBytes": 77360,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    28,
+    31
+   ],
+   "capVertices": 65483,
+   "changedVertices": 18922,
+   "maxAbsDeltaM": 7.0,
+   "at": {
+    "latDeg": 83.5161,
+    "lonDeg": -179.5692
+   },
+   "was": 694.5,
+   "now": 687.5,
+   "rmsDeltaInCapM": 0.35,
+   "oldSha256": "ececc5869cee035f67ad83ac5d594aa31da85cfd2960ba008165014d5e34f1e1",
+   "oldBytes": 77714,
+   "newSha256": "95b555c982e417d5cec99cb3d12119c0cdf663def1f3f358edd392bdd1c299d7",
+   "newBytes": 77862,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    29,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 50905,
+   "maxAbsDeltaM": 28.5,
+   "at": {
+    "latDeg": 86.3256,
+    "lonDeg": -179.0197
+   },
+   "was": -2698.0,
+   "now": -2726.5,
+   "rmsDeltaInCapM": 1.59,
+   "oldSha256": "7798215d4d2fe6a23d73224ccf4805975cee2cf667a1b7ae012ddb4327b13d29",
+   "oldBytes": 73032,
+   "newSha256": "ade2d234d944d509ed80a00d8160ea20874d028cfd5b957d1326fb34880611df",
+   "newBytes": 75010,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    30,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 62920,
+   "maxAbsDeltaM": 48.5,
+   "at": {
+    "latDeg": 87.8757,
+    "lonDeg": -175.6591
+   },
+   "was": 141.0,
+   "now": 189.5,
+   "rmsDeltaInCapM": 5.76,
+   "oldSha256": "6538231cbc03b18839cb7e0d84aae2247d85e2a716b104949ed1f5d3f92ffd46",
+   "oldBytes": 77188,
+   "newSha256": "1cd17e4b959e07e659368ded96bde8ed089abfb48b5ca1dced05be7610f9c920",
+   "newBytes": 80152,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 66039,
+   "maxAbsDeltaM": 957.0,
+   "at": {
+    "latDeg": 89.9505,
+    "lonDeg": -98.1301
+   },
+   "was": -967.5,
+   "now": -10.5,
+   "rmsDeltaInCapM": 47.5,
+   "oldSha256": "4c4756d8837f4e19552f0d6b98411199263b364c75f25d58d3af0774182b4f5f",
+   "oldBytes": 75464,
+   "pole": {
+    "was": -772.0,
+    "now": -8.5
+   },
+   "newSha256": "82ec9f197e0a95b0a746478834333e44977449ebd4c1b306ad0cd21695eec0b4",
+   "newBytes": 81153,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65559,
+   "maxAbsDeltaM": 957.0,
+   "at": {
+    "latDeg": 89.9505,
+    "lonDeg": -98.1301
+   },
+   "was": -967.5,
+   "now": -10.5,
+   "rmsDeltaInCapM": 44.49,
+   "oldSha256": "36e5558cdc55408f5c1fbf67d3ffc573fd107bf221a19f3d66a240e0f3a5d34b",
+   "oldBytes": 73388,
+   "pole": {
+    "was": -772.0,
+    "now": -8.5
+   },
+   "newSha256": "0598b2f4ad67ed2f15d801fc432c1b8724ddcd55608922e41285e41b41db3257",
+   "newBytes": 80331,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    33,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 62033,
+   "maxAbsDeltaM": 71.5,
+   "at": {
+    "latDeg": 88.1228,
+    "lonDeg": -14.4503
+   },
+   "was": -1405.5,
+   "now": -1334.0,
+   "rmsDeltaInCapM": 6.09,
+   "oldSha256": "24208240d1f66068af7209df68c9dfe6fbd4e56395aa0528755494d776a612e9",
+   "oldBytes": 73834,
+   "newSha256": "257d2f6dc8b9c8d14184eff414503b910b9df59dc47bc905b46dc3168c2990e5",
+   "newBytes": 78008,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    34,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 53993,
+   "maxAbsDeltaM": 30.0,
+   "at": {
+    "latDeg": 86.2335,
+    "lonDeg": -15.3763
+   },
+   "was": -1192.5,
+   "now": -1162.5,
+   "rmsDeltaInCapM": 1.89,
+   "oldSha256": "1f7bf047c47f54e916a673ad46e5243f1ccc669b36fec7de3a885c24c2dc58db",
+   "oldBytes": 76964,
+   "newSha256": "50e9b68dae572ae665173a3f380adbaedf402875ee0e6eb835db0932006450db",
+   "newBytes": 78481,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    35,
+    31
+   ],
+   "capVertices": 65483,
+   "changedVertices": 21793,
+   "maxAbsDeltaM": 8.0,
+   "at": {
+    "latDeg": 84.562,
+    "lonDeg": -10.4166
+   },
+   "was": -1439.5,
+   "now": -1447.5,
+   "rmsDeltaInCapM": 0.48,
+   "oldSha256": "be1e687860c67082b3412a796c9b59c2807623868fc80b01e107f5a9d017f192",
+   "oldBytes": 78341,
+   "newSha256": "2e9b8a16d7bde889c78ab0a2d6c345fa630c317c97ef986d93139f0137956e55",
+   "newBytes": 78518,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    36,
+    31
+   ],
+   "capVertices": 915,
+   "changedVertices": 15,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8449,
+    "lonDeg": -5.8603
+   },
+   "was": -488.5,
+   "now": -489.0,
+   "rmsDeltaInCapM": 0.06,
+   "oldSha256": "06d56e2988b2ed7549fb558cc46160f4da45ad697c6ba0e4f4ced1da05ef93eb",
+   "oldBytes": 75235,
+   "newSha256": "ad19aa314a34acd41d8126fc7b7ed4170b5c9127d55035fa437730238552b73f",
+   "newBytes": 75221,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    27,
+    32
+   ],
+   "capVertices": 915,
+   "changedVertices": 19,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8819,
+    "lonDeg": 179.944
+   },
+   "was": -2379.5,
+   "now": -2379.0,
+   "rmsDeltaInCapM": 0.07,
+   "oldSha256": "f69037385e691261d66b1a7357cb25dfb534f9338d1653af1ed87e7a58233034",
+   "oldBytes": 76850,
+   "newSha256": "c3e3cdc1ddf910740099b53f71e1563a275271b76b945e2257c8a2c594c9e7ef",
+   "newBytes": 76845,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    28,
+    32
+   ],
+   "capVertices": 65483,
+   "changedVertices": 19677,
+   "maxAbsDeltaM": 10.5,
+   "at": {
+    "latDeg": 84.4665,
+    "lonDeg": 167.5573
+   },
+   "was": 490.5,
+   "now": 480.0,
+   "rmsDeltaInCapM": 0.38,
+   "oldSha256": "fd4b7724dabaa6bbe4a2a273b3ac11be3eae7ce68c8f433984985c99db011237",
+   "oldBytes": 80607,
+   "newSha256": "b8b729ee88b2cc89c2b24586dae658463c41b1a7be2e5afcf400aa316c4d8d3b",
+   "newBytes": 80900,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    29,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 48912,
+   "maxAbsDeltaM": 21.0,
+   "at": {
+    "latDeg": 85.9995,
+    "lonDeg": 154.0164
+   },
+   "was": -1104.0,
+   "now": -1125.0,
+   "rmsDeltaInCapM": 1.3,
+   "oldSha256": "fd6aa8d1d1476618ac1d320d5a184f02bbccfa6804a14bb83f472965aede2354",
+   "oldBytes": 75587,
+   "newSha256": "be9fb7777f0882f225179d92f1d70c0f28ad882caee916964778d683ab537270",
+   "newBytes": 76694,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    30,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 62608,
+   "maxAbsDeltaM": 61.0,
+   "at": {
+    "latDeg": 87.7797,
+    "lonDeg": 148.9125
+   },
+   "was": -1125.0,
+   "now": -1186.0,
+   "rmsDeltaInCapM": 5.65,
+   "oldSha256": "588ba0a91ec9d371d792d4fbbe2a3368fd803885a29aa16931aad3dec4678526",
+   "oldBytes": 78733,
+   "newSha256": "088e2bc437e1cc13bd68ee11660af309fefeb6eaec034b2c99458ef0a5a89c34",
+   "newBytes": 80971,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65874,
+   "maxAbsDeltaM": 985.0,
+   "at": {
+    "latDeg": 89.9505,
+    "lonDeg": 81.8699
+   },
+   "was": -1011.5,
+   "now": -26.5,
+   "rmsDeltaInCapM": 47.38,
+   "oldSha256": "2049312aaa2a4f571d13ce0542f19c1fce48b6a97989734f010d838f57f4e598",
+   "oldBytes": 73830,
+   "pole": {
+    "was": -772.0,
+    "now": -8.5
+   },
+   "newSha256": "b36752c1d4a969cd0a9857cb6e9be5bb479950bf9872465a821991e812563d03",
+   "newBytes": 79836,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65413,
+   "maxAbsDeltaM": 985.0,
+   "at": {
+    "latDeg": 89.9505,
+    "lonDeg": 81.8699
+   },
+   "was": -1011.5,
+   "now": -26.5,
+   "rmsDeltaInCapM": 57.86,
+   "oldSha256": "cbe4732cdf1fc926afcdbec29a5a37043aaff21265ede5dd5c9bd5bc771db0da",
+   "oldBytes": 70631,
+   "pole": {
+    "was": -772.0,
+    "now": -8.5
+   },
+   "newSha256": "6e5f47763fe19bcdcf4dc35f190adf837a17d93307109bc3725dcff7dc4df451",
+   "newBytes": 79036,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    33,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 62256,
+   "maxAbsDeltaM": 62.0,
+   "at": {
+    "latDeg": 88.1488,
+    "lonDeg": 11.989
+   },
+   "was": -1547.5,
+   "now": -1609.5,
+   "rmsDeltaInCapM": 5.93,
+   "oldSha256": "aee0cd020007b983fda78ea5039cbb7138389ebe0fb48954352ff2b31b53be44",
+   "oldBytes": 78420,
+   "newSha256": "b3f09c216d67e52163b2c99f26470171b88051b7feaf9f710abd12e268dbe13f",
+   "newBytes": 81478,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    34,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 53598,
+   "maxAbsDeltaM": 26.5,
+   "at": {
+    "latDeg": 86.0953,
+    "lonDeg": 6.9852
+   },
+   "was": -1389.0,
+   "now": -1415.5,
+   "rmsDeltaInCapM": 1.98,
+   "oldSha256": "01f07cc59c27cb9c284cbf8e3bb1e2edf25ca7da504c3b29e4d6f64c4a8f6e58",
+   "oldBytes": 69841,
+   "newSha256": "030780ece5c73d82b71f7c119d969902ef9e528bb9ded6d96ff8848395f9f6c9",
+   "newBytes": 72575,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    35,
+    32
+   ],
+   "capVertices": 65483,
+   "changedVertices": 21225,
+   "maxAbsDeltaM": 10.0,
+   "at": {
+    "latDeg": 84.4693,
+    "lonDeg": 8.2629
+   },
+   "was": -1516.0,
+   "now": -1526.0,
+   "rmsDeltaInCapM": 0.49,
+   "oldSha256": "e6b6de858a9cfecb5a1c6b964baf31c6c43754b8b325f2503f96db42ec6060c3",
+   "oldBytes": 77308,
+   "newSha256": "7af65ebc2b3df8a5577d473ff80f8eb27810179a22f38ffedeb6a3be8b5bda7c",
+   "newBytes": 77816,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    36,
+    32
+   ],
+   "capVertices": 915,
+   "changedVertices": 14,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8819,
+    "lonDeg": 0.112
+   },
+   "was": -816.5,
+   "now": -817.0,
+   "rmsDeltaInCapM": 0.06,
+   "oldSha256": "c8dc4a80e877cd17b05c467124ba050482bfa5f3ed53dea6b10e8c771b0758d2",
+   "oldBytes": 75953,
+   "newSha256": "912814d305cbf834b7ddc49a966830e5ed4fe728cf418211545556ab749a1396",
+   "newBytes": 75956,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    28,
+    33
+   ],
+   "capVertices": 48714,
+   "changedVertices": 8082,
+   "maxAbsDeltaM": 6.5,
+   "at": {
+    "latDeg": 84.2511,
+    "lonDeg": 161.2575
+   },
+   "was": -1252.5,
+   "now": -1259.0,
+   "rmsDeltaInCapM": 0.24,
+   "oldSha256": "5b503399c3913f9aef024c265b0e02cd671383c6865d51ae62863b332ca63195",
+   "oldBytes": 76406,
+   "newSha256": "8a3c9b4cec5e3fb195ad344e86799c50a298bbe82fd83bdfe13317d6b363f334",
+   "newBytes": 76498,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    29,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 43491,
+   "maxAbsDeltaM": 17.5,
+   "at": {
+    "latDeg": 84.5488,
+    "lonDeg": 148.2821
+   },
+   "was": -1799.5,
+   "now": -1782.0,
+   "rmsDeltaInCapM": 1.03,
+   "oldSha256": "47eba58a854436e63fa54bcc74c803d6602d9d55972137aea28490ef922afc8f",
+   "oldBytes": 79038,
+   "newSha256": "76e00c0f334e593c1b7b36eee53cb58bf97fb2470c920a1f2ad6ca482b98b97d",
+   "newBytes": 79439,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    30,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 59650,
+   "maxAbsDeltaM": 41.0,
+   "at": {
+    "latDeg": 86.9552,
+    "lonDeg": 131.3715
+   },
+   "was": -1265.0,
+   "now": -1306.0,
+   "rmsDeltaInCapM": 2.99,
+   "oldSha256": "6ea52c98ba195bb79e29880a1a354a9120e70d20f1abdab9cd21790b457c1e59",
+   "oldBytes": 80847,
+   "newSha256": "b0af87e5a4dc910e35ae1ebc53f970242e2955e6a554632594900528c59d3555",
+   "newBytes": 81824,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 63315,
+   "maxAbsDeltaM": 61.0,
+   "at": {
+    "latDeg": 88.1597,
+    "lonDeg": 98.9613
+   },
+   "was": -1344.5,
+   "now": -1405.5,
+   "rmsDeltaInCapM": 6.2,
+   "oldSha256": "d2f954d26ca328bef95d5726da71e99bcef0a2ff010f39a1f8339b993eb4da1d",
+   "oldBytes": 79235,
+   "newSha256": "fa07dbbe59b54360df9763c37ad2030e10bf1fb509351ad8eaabb8fd9c7f7b72",
+   "newBytes": 80880,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 63317,
+   "maxAbsDeltaM": 49.0,
+   "at": {
+    "latDeg": 87.7823,
+    "lonDeg": 72.7645
+   },
+   "was": -765.0,
+   "now": -814.0,
+   "rmsDeltaInCapM": 5.98,
+   "oldSha256": "e79be12b0ee33a2900a8e19bacdd3a62bbe84b95962b3fe1ea0dd13eca125bf6",
+   "oldBytes": 80461,
+   "newSha256": "5c2b87b2508d79d4cb24ff4fb24466d528a6baba00aa4515cb97844c5281de28",
+   "newBytes": 81724,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    33,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 59383,
+   "maxAbsDeltaM": 42.0,
+   "at": {
+    "latDeg": 86.8278,
+    "lonDeg": 44.1076
+   },
+   "was": -707.5,
+   "now": -749.5,
+   "rmsDeltaInCapM": 3.75,
+   "oldSha256": "3030c005ed4b7cc37daaa7a14c48e08cc10ef941f6115f2131b19d952eff04ef",
+   "oldBytes": 82893,
+   "newSha256": "0ec57efdc27a227378293344f77f746fc766a8b24e5aa7909da5a0b342d2ef66",
+   "newBytes": 83919,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    34,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 47006,
+   "maxAbsDeltaM": 16.5,
+   "at": {
+    "latDeg": 85.2822,
+    "lonDeg": 30.5859
+   },
+   "was": -1249.0,
+   "now": -1265.5,
+   "rmsDeltaInCapM": 1.28,
+   "oldSha256": "e56651e358f9546abb384ebfe1372fdbf05c003f3da8fd40995dfe117f6b8471",
+   "oldBytes": 79195,
+   "newSha256": "445ea40001df9f4edc7e807c28c2a42fee231659ca9eb0a9b5c78b84c4eae8ec",
+   "newBytes": 79929,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    35,
+    33
+   ],
+   "capVertices": 48714,
+   "changedVertices": 9517,
+   "maxAbsDeltaM": 12.5,
+   "at": {
+    "latDeg": 84.0381,
+    "lonDeg": 21.677
+   },
+   "was": -243.0,
+   "now": -230.5,
+   "rmsDeltaInCapM": 0.28,
+   "oldSha256": "0c4857a15b0013d477fa09be9c20ea27ff8bc2587d02e9553f9ee350acbc3001",
+   "oldBytes": 79352,
+   "newSha256": "512b0ad662c46f5f7fac83f5fdf5ab5946e6b7996d4c6e48372d8476e17f9187",
+   "newBytes": 79490,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    28,
+    34
+   ],
+   "capVertices": 12688,
+   "changedVertices": 879,
+   "maxAbsDeltaM": 1.5,
+   "at": {
+    "latDeg": 83.5155,
+    "lonDeg": 145.6785
+   },
+   "was": -1777.5,
+   "now": -1779.0,
+   "rmsDeltaInCapM": 0.13,
+   "oldSha256": "655b8da801c9574fbbb456440f4888dea6291f022b56af5a045430444bd81585",
+   "oldBytes": 79472,
+   "newSha256": "28210e0ec40087b52fa5ce008b6078dfbaf2409c28455a8da9b01a97fa9020d1",
+   "newBytes": 79487,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    29,
+    34
+   ],
+   "capVertices": 63871,
+   "changedVertices": 22753,
+   "maxAbsDeltaM": 7.5,
+   "at": {
+    "latDeg": 84.9242,
+    "lonDeg": 135.3898
+   },
+   "was": -989.0,
+   "now": -981.5,
+   "rmsDeltaInCapM": 0.57,
+   "oldSha256": "3b77db859d078472833090243f20c697d1fc729054921c66be74f181cd9b8d88",
+   "oldBytes": 78555,
+   "newSha256": "9a5d706f20ec88df411333cf483c780b6d177fa3b95c2a4bf49ce1d4ad5ae2cf",
+   "newBytes": 78699,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    30,
+    34
+   ],
+   "capVertices": 67081,
+   "changedVertices": 49948,
+   "maxAbsDeltaM": 21.5,
+   "at": {
+    "latDeg": 85.2656,
+    "lonDeg": 115.9608
+   },
+   "was": -1516.0,
+   "now": -1537.5,
+   "rmsDeltaInCapM": 1.47,
+   "oldSha256": "4bc30f4f4a69a744e4f5a0f12462e51182d62099da32a575c50399e557c192b5",
+   "oldBytes": 79977,
+   "newSha256": "01741fffe9002149a4b1123d69372cee1ba17b4bf7718b08dbf039e0f3a19566",
+   "newBytes": 80550,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    34
+   ],
+   "capVertices": 67081,
+   "changedVertices": 55747,
+   "maxAbsDeltaM": 25.0,
+   "at": {
+    "latDeg": 86.1534,
+    "lonDeg": 110.1786
+   },
+   "was": -1681.0,
+   "now": -1706.0,
+   "rmsDeltaInCapM": 2.3,
+   "oldSha256": "b8dc684e01757249cc1729e261c4a6ad40bbae16b00dedb6a46a1395d4ca4208",
+   "oldBytes": 81594,
+   "newSha256": "2da8e04d8d382eec968660088d8257bf106319a68051100eb7ae830f04715d5b",
+   "newBytes": 82288,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    34
+   ],
+   "capVertices": 67081,
+   "changedVertices": 54781,
+   "maxAbsDeltaM": 28.5,
+   "at": {
+    "latDeg": 84.7794,
+    "lonDeg": 76.5579
+   },
+   "was": -346.5,
+   "now": -318.0,
+   "rmsDeltaInCapM": 2.27,
+   "oldSha256": "2bfd41e8f7bb0a8d9deebc747f83a184fd14119a1fd2bf2f60a97c6c857de5c4",
+   "oldBytes": 83753,
+   "newSha256": "7ac3386eeb9dc3e00db79355cc713a60a4eac1d1972f9710c6369ad13957b8ce",
+   "newBytes": 84107,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    33,
+    34
+   ],
+   "capVertices": 67081,
+   "changedVertices": 45717,
+   "maxAbsDeltaM": 19.5,
+   "at": {
+    "latDeg": 85.3171,
+    "lonDeg": 52.447
+   },
+   "was": -534.0,
+   "now": -514.5,
+   "rmsDeltaInCapM": 1.27,
+   "oldSha256": "ec408861cbad78d71ecac079d7fae69c3249fef3238917bc82b66893ee17e056",
+   "oldBytes": 82008,
+   "newSha256": "46921e6a7740d02fa679b6afdcb61ece4712c3e2530e511e957cfaf9af48b734",
+   "newBytes": 82467,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    34,
+    34
+   ],
+   "capVertices": 63871,
+   "changedVertices": 22460,
+   "maxAbsDeltaM": 6.0,
+   "at": {
+    "latDeg": 84.8252,
+    "lonDeg": 46.1469
+   },
+   "was": -1411.0,
+   "now": -1417.0,
+   "rmsDeltaInCapM": 0.53,
+   "oldSha256": "5b6b171b5d36673dac0c138d5dbac4d3501cbc01f0f0df792c4c4941e0ce0432",
+   "oldBytes": 78620,
+   "newSha256": "1d4a91dbb9532aeea1c1f1b23f2d6721f3ea36ea4d10e3a2fd8338477fb25005",
+   "newBytes": 78810,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    35,
+    34
+   ],
+   "capVertices": 12688,
+   "changedVertices": 1082,
+   "maxAbsDeltaM": 1.0,
+   "at": {
+    "latDeg": 83.3441,
+    "lonDeg": 32.5264
+   },
+   "was": -1315.5,
+   "now": -1316.5,
+   "rmsDeltaInCapM": 0.15,
+   "oldSha256": "0a0e9af0cd4268971368145fef32cf91cd537cba695f118ecfda00c90176316e",
+   "oldBytes": 79883,
+   "newSha256": "21e79f1fc12081f9d89931d6b8dbb9bb54baa2014c11e749c82088ae008f2816",
+   "newBytes": 79898,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    29,
+    35
+   ],
+   "capVertices": 12688,
+   "changedVertices": 1168,
+   "maxAbsDeltaM": 1.0,
+   "at": {
+    "latDeg": 83.5055,
+    "lonDeg": 124.5592
+   },
+   "was": -1038.5,
+   "now": -1039.5,
+   "rmsDeltaInCapM": 0.16,
+   "oldSha256": "61067c16d75538fe32886121ecd1a817498d0596594a27eefb747bfc0f380453",
+   "oldBytes": 81019,
+   "newSha256": "08bdc317defe0c06ba84d94c6ea3596972dddcff3959544d51ba6e44643956b6",
+   "newBytes": 81025,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    30,
+    35
+   ],
+   "capVertices": 48714,
+   "changedVertices": 11697,
+   "maxAbsDeltaM": 8.5,
+   "at": {
+    "latDeg": 84.0238,
+    "lonDeg": 114.2338
+   },
+   "was": -575.0,
+   "now": -583.5,
+   "rmsDeltaInCapM": 0.31,
+   "oldSha256": "91954befdbf47ed650f7e4521558f289711b9f48b9f5b2798db4ebc27864d55b",
+   "oldBytes": 80973,
+   "newSha256": "edfa8134964928f2f9a3a28c201015b7946a9cdbd1abf35cd8b9e04bcbbb5e8f",
+   "newBytes": 80926,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    35
+   ],
+   "capVertices": 65483,
+   "changedVertices": 21791,
+   "maxAbsDeltaM": 8.0,
+   "at": {
+    "latDeg": 84.4875,
+    "lonDeg": 92.2472
+   },
+   "was": -331.0,
+   "now": -323.0,
+   "rmsDeltaInCapM": 0.49,
+   "oldSha256": "a8edc60dea6a6a3c2c39a4eacf1080262fa91b63ac2dc9c481e165e6974986f1",
+   "oldBytes": 84329,
+   "newSha256": "988ae38d2ceff00977d3e3d1ad1da1fc41c4c7ad0611a452bdcadf0fe2d0620b",
+   "newBytes": 84357,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    35
+   ],
+   "capVertices": 65483,
+   "changedVertices": 19935,
+   "maxAbsDeltaM": 9.0,
+   "at": {
+    "latDeg": 84.4381,
+    "lonDeg": 75.4063
+   },
+   "was": -1195.5,
+   "now": -1204.5,
+   "rmsDeltaInCapM": 0.41,
+   "oldSha256": "c3cb031470699bff51aa4db2ac5d65d822fe9b90d49f9853f99cbd68ab554893",
+   "oldBytes": 83276,
+   "newSha256": "23b3e4f431372a1b14f2edfda664cfc4c2931addbb232ab6dea999eae957d001",
+   "newBytes": 83341,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    33,
+    35
+   ],
+   "capVertices": 48714,
+   "changedVertices": 10078,
+   "maxAbsDeltaM": 7.0,
+   "at": {
+    "latDeg": 84.0801,
+    "lonDeg": 70.9678
+   },
+   "was": -913.0,
+   "now": -920.0,
+   "rmsDeltaInCapM": 0.28,
+   "oldSha256": "7e46ad03817535d76c29e0e8df620271b934817e7ddd2db174f42a67ace5baa0",
+   "oldBytes": 82565,
+   "newSha256": "424b3bc7e4c61f9a6ccc7a91c354b10605cb181067d166d6fee88cb1c4e55b04",
+   "newBytes": 82580,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    34,
+    35
+   ],
+   "capVertices": 12688,
+   "changedVertices": 1044,
+   "maxAbsDeltaM": 1.5,
+   "at": {
+    "latDeg": 83.0828,
+    "lonDeg": 50.5118
+   },
+   "was": -132.0,
+   "now": -130.5,
+   "rmsDeltaInCapM": 0.15,
+   "oldSha256": "9454d7160101873cf3650bddaff9deb49dd977307bac827f78a36ecfdb099d37",
+   "oldBytes": 80137,
+   "newSha256": "5bd747379928230a298ed8b17e028a74eaecc3ee87ad0e054f3c4b1227aa63be",
+   "newBytes": 80159,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    31,
+    36
+   ],
+   "capVertices": 915,
+   "changedVertices": 23,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8226,
+    "lonDeg": 97.4075
+   },
+   "was": -957.0,
+   "now": -957.5,
+   "rmsDeltaInCapM": 0.08,
+   "oldSha256": "5414bc4949af0812d9c6ac4588f1e52bb294c80c1962474e4e3b2884f3183416",
+   "oldBytes": 79062,
+   "newSha256": "8a0f0345723144b0bb78ee4847ad6d497f03006d7cb55b278cf5242f6276c7c9",
+   "newBytes": 79061,
+   "written": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    32,
+    36
+   ],
+   "capVertices": 915,
+   "changedVertices": 17,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": 82.8819,
+    "lonDeg": 90.0
+   },
+   "was": -322.0,
+   "now": -321.5,
+   "rmsDeltaInCapM": 0.07,
+   "oldSha256": "d8218b8748be944a6b2f34f97a766a2c57bb80c5e96d325f3f985537c3aa9911",
+   "oldBytes": 82363,
+   "newSha256": "e35161e1bcafc9de8b0c23da8082453cf565e651df2b9f8bb0f6d0b320ff9d59",
+   "newBytes": 82357,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    27
+   ],
+   "capVertices": 915,
+   "changedVertices": 30,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8266,
+    "lonDeg": 92.5571
+   },
+   "was": -582.0,
+   "now": -581.5,
+   "rmsDeltaInCapM": 0.09,
+   "oldSha256": "2651291e86f0d57ea74afa9d132183b8eefc68d0be1b57a1e1932aa1ea731101",
+   "oldBytes": 75794,
+   "newSha256": "f62b0a4ecf4a7b1746acda34e66371854904bc6c6fb0f9a9e3d4da63ef722a92",
+   "newBytes": 75792,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    27
+   ],
+   "capVertices": 915,
+   "changedVertices": 24,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8254,
+    "lonDeg": 88.8887
+   },
+   "was": 245.5,
+   "now": 245.0,
+   "rmsDeltaInCapM": 0.08,
+   "oldSha256": "0b30f0e20a7ec91d415392645c3a1453dad611485d79313923c4999ea0f29461",
+   "oldBytes": 76278,
+   "newSha256": "1c9dbd2aff1b38491e41e505788458960c75d1557338587d39a44fc20f1918b3",
+   "newBytes": 76275,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    29,
+    28
+   ],
+   "capVertices": 12688,
+   "changedVertices": 928,
+   "maxAbsDeltaM": 2.0,
+   "at": {
+    "latDeg": -83.2816,
+    "lonDeg": 127.1668
+   },
+   "was": -2986.5,
+   "now": -2988.5,
+   "rmsDeltaInCapM": 0.14,
+   "oldSha256": "10d1b50bc467ebef582619177e4b7f3b70d61ee4d3e4d20b23e601e7f70e9e5f",
+   "oldBytes": 74280,
+   "newSha256": "2fe370f3f2bc1a19f58f65ba905ba39651c05cf9e356c0099fd3ce8b46eff0be",
+   "newBytes": 74255,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    30,
+    28
+   ],
+   "capVertices": 48714,
+   "changedVertices": 10557,
+   "maxAbsDeltaM": 5.0,
+   "at": {
+    "latDeg": -83.8573,
+    "lonDeg": 108.7227
+   },
+   "was": -2097.0,
+   "now": -2102.0,
+   "rmsDeltaInCapM": 0.29,
+   "oldSha256": "8dfb7281aed7530af98fc7cf1cea0013b302bba0e1a8922638360a55daf4b6cd",
+   "oldBytes": 75184,
+   "newSha256": "c92811fd1df47ac14b23554d780b58f1f3bfca6bb7c92336d18082d93239cf13",
+   "newBytes": 75198,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    28
+   ],
+   "capVertices": 65483,
+   "changedVertices": 22466,
+   "maxAbsDeltaM": 7.5,
+   "at": {
+    "latDeg": -84.3109,
+    "lonDeg": 96.4022
+   },
+   "was": -3792.0,
+   "now": -3799.5,
+   "rmsDeltaInCapM": 0.53,
+   "oldSha256": "661086291a713e1611988f9b6563f48a195f4788fbb5719cce9a01ea4cb6e15e",
+   "oldBytes": 76825,
+   "newSha256": "7f46adbe29128c8106bb47c019cc6fcddd91833e3ee8da2706ed357ffe8b153f",
+   "newBytes": 76950,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    28
+   ],
+   "capVertices": 65483,
+   "changedVertices": 22859,
+   "maxAbsDeltaM": 28.5,
+   "at": {
+    "latDeg": -83.9071,
+    "lonDeg": 77.5849
+   },
+   "was": -2398.0,
+   "now": -2369.5,
+   "rmsDeltaInCapM": 0.5,
+   "oldSha256": "15543e41c4c7509fbae202dccb04e48927e73b36168dfcfddc79d90c2cad8a12",
+   "oldBytes": 79997,
+   "newSha256": "53c2af936ad1f30d9439dd4bd5a74faa71ad9dede00844eb144b8421c2a7f19e",
+   "newBytes": 80140,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    33,
+    28
+   ],
+   "capVertices": 48714,
+   "changedVertices": 11243,
+   "maxAbsDeltaM": 5.5,
+   "at": {
+    "latDeg": -84.297,
+    "lonDeg": 71.1
+   },
+   "was": -892.0,
+   "now": -897.5,
+   "rmsDeltaInCapM": 0.29,
+   "oldSha256": "93cbdc36ffc4bba8a8b4f2ae88ce4b19de8d97264ca07e1868d7353902837d6e",
+   "oldBytes": 80715,
+   "newSha256": "61bd607eed24ad1953414e71c062c80710181f298e4662e6661ebef35c75f23b",
+   "newBytes": 80771,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    34,
+    28
+   ],
+   "capVertices": 12688,
+   "changedVertices": 1447,
+   "maxAbsDeltaM": 1.5,
+   "at": {
+    "latDeg": -83.2088,
+    "lonDeg": 54.1756
+   },
+   "was": -514.0,
+   "now": -512.5,
+   "rmsDeltaInCapM": 0.17,
+   "oldSha256": "39a4f890b1eebd20ffb4b864b9b3a37c06af8e6224022327c97a0469b3d7e646",
+   "oldBytes": 78016,
+   "newSha256": "d00fffe4abb5bc867b943646ea3dede52ec217385fd832523b26996d87c2f1b5",
+   "newBytes": 78034,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    28,
+    29
+   ],
+   "capVertices": 12688,
+   "changedVertices": 1074,
+   "maxAbsDeltaM": 1.0,
+   "at": {
+    "latDeg": -83.1888,
+    "lonDeg": 141.8066
+   },
+   "was": -3251.0,
+   "now": -3250.0,
+   "rmsDeltaInCapM": 0.15,
+   "oldSha256": "1b416619b07b5e0b9dba581df41d36e26bac0f3fbf53b86c976389967ab8a65c",
+   "oldBytes": 76386,
+   "newSha256": "72fef8f52c7b9b31e9f95a0539bdd68bf12ed23cca3a2063061010f0bdef91c1",
+   "newBytes": 76410,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    29,
+    29
+   ],
+   "capVertices": 63871,
+   "changedVertices": 20353,
+   "maxAbsDeltaM": 13.0,
+   "at": {
+    "latDeg": -84.453,
+    "lonDeg": 138.516
+   },
+   "was": -3281.5,
+   "now": -3294.5,
+   "rmsDeltaInCapM": 0.46,
+   "oldSha256": "f839b292c5134c3c1cc78e5ff76593e52b62f8e2a1ca2ba4f38ca8bd4ad8ecb2",
+   "oldBytes": 73500,
+   "newSha256": "79958e9b42e8a9f516b702a258faabebc0fbe6008f4990707a8e946b1f3e178b",
+   "newBytes": 73736,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    30,
+    29
+   ],
+   "capVertices": 67081,
+   "changedVertices": 42142,
+   "maxAbsDeltaM": 14.5,
+   "at": {
+    "latDeg": -85.2698,
+    "lonDeg": 123.9948
+   },
+   "was": -3289.0,
+   "now": -3303.5,
+   "rmsDeltaInCapM": 1.01,
+   "oldSha256": "6a81f7c3e70864e1f34a3e529bbbe3893da34df1b49d1d301c56bb05c1d4c9f5",
+   "oldBytes": 72564,
+   "newSha256": "1a2d2e796917e7ac2ec679f198c8fd19c2d28001393435af57c37f6e8ebe9e4a",
+   "newBytes": 73385,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    29
+   ],
+   "capVertices": 67081,
+   "changedVertices": 52197,
+   "maxAbsDeltaM": 25.0,
+   "at": {
+    "latDeg": -86.2368,
+    "lonDeg": 97.679
+   },
+   "was": -950.0,
+   "now": -975.0,
+   "rmsDeltaInCapM": 1.74,
+   "oldSha256": "569f28559ce2d477c86ffd5b729f6558f4f5e1024114477f64e4f8f4e1fc822c",
+   "oldBytes": 76502,
+   "newSha256": "ca605cdae522250a350695e64feeeb1d224c593be7e226adf6d954c772719f2b",
+   "newBytes": 77112,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    29
+   ],
+   "capVertices": 67081,
+   "changedVertices": 52932,
+   "maxAbsDeltaM": 23.0,
+   "at": {
+    "latDeg": -85.8716,
+    "lonDeg": 78.7851
+   },
+   "was": -1020.5,
+   "now": -1043.5,
+   "rmsDeltaInCapM": 1.73,
+   "oldSha256": "b16467e0ad99585dc5811c52bc8c48f1c60eca43ad4d314eea1f1c8c53de869d",
+   "oldBytes": 78841,
+   "newSha256": "6fc004af373407ddb61187b5e64e4cfb186b4a1cf9e330a734861e45661b9319",
+   "newBytes": 79458,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    33,
+    29
+   ],
+   "capVertices": 67081,
+   "changedVertices": 44773,
+   "maxAbsDeltaM": 18.5,
+   "at": {
+    "latDeg": -85.7817,
+    "lonDeg": 62.926
+   },
+   "was": -1484.5,
+   "now": -1466.0,
+   "rmsDeltaInCapM": 1.11,
+   "oldSha256": "1fe4f956e9808fa1b062acebff1d7b934c12d5351a55fa3e93eaefb190c6dadd",
+   "oldBytes": 80105,
+   "newSha256": "4b1e82e41df88202f6620b81998c4a46e384f33e72b1610d5d09168c94647063",
+   "newBytes": 80549,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    34,
+    29
+   ],
+   "capVertices": 63871,
+   "changedVertices": 19624,
+   "maxAbsDeltaM": 8.5,
+   "at": {
+    "latDeg": -83.631,
+    "lonDeg": 41.0091
+   },
+   "was": 3472.0,
+   "now": 3480.5,
+   "rmsDeltaInCapM": 0.37,
+   "oldSha256": "8a35606f8969fb6a4d76032065483a384ba8a1a19b44950b78b9c73ec2c38612",
+   "oldBytes": 78527,
+   "newSha256": "2a3b34f39ff11f6683b44605a231532b266aab01db85a4698e9c41bab9964536",
+   "newBytes": 78780,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    35,
+    29
+   ],
+   "capVertices": 12688,
+   "changedVertices": 993,
+   "maxAbsDeltaM": 2.0,
+   "at": {
+    "latDeg": -83.1726,
+    "lonDeg": 36.5428
+   },
+   "was": 1634.5,
+   "now": 1632.5,
+   "rmsDeltaInCapM": 0.14,
+   "oldSha256": "c66550a4d2e6895f32e9e4798bc7225d244f9f7812fb9717afbc816ce2e5a36d",
+   "oldBytes": 79104,
+   "newSha256": "4dacaed140a33f4d0b7439bd6fa03dfb815e59fd2f81b8b9588f7bdbaeec08cb",
+   "newBytes": 79071,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    28,
+    30
+   ],
+   "capVertices": 48714,
+   "changedVertices": 8703,
+   "maxAbsDeltaM": 5.5,
+   "at": {
+    "latDeg": -84.1071,
+    "lonDeg": 157.4687
+   },
+   "was": -1929.0,
+   "now": -1934.5,
+   "rmsDeltaInCapM": 0.26,
+   "oldSha256": "db88a0005e341106e218796d682b561bad973030aa913ac7fb2d4e980d2acaa2",
+   "oldBytes": 74862,
+   "newSha256": "9b49519afc99e5aa6f70a44fcc221f5380a920181f5503d30da549f2223ef22d",
+   "newBytes": 74987,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    29,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 41136,
+   "maxAbsDeltaM": 14.0,
+   "at": {
+    "latDeg": -85.7817,
+    "lonDeg": 148.467
+   },
+   "was": -2146.0,
+   "now": -2160.0,
+   "rmsDeltaInCapM": 0.9,
+   "oldSha256": "5d28e643d840cccde33bbc0eb29e0428480ce01cd6f9896d9e4e976fecdb1164",
+   "oldBytes": 75218,
+   "newSha256": "cab20ada1cf0e25bdb601e2486ef0be0ad48f4827e569d87fbc50bd5dd543347",
+   "newBytes": 76179,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    30,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 55357,
+   "maxAbsDeltaM": 39.5,
+   "at": {
+    "latDeg": -86.7974,
+    "lonDeg": 133.4089
+   },
+   "was": -178.0,
+   "now": -217.5,
+   "rmsDeltaInCapM": 2.33,
+   "oldSha256": "e0170dcb3434d1bd5c7fcda1f2c8d6c5ac1719357238f42417b9f8db73e1f657",
+   "oldBytes": 70325,
+   "newSha256": "77a281bd2204b0db63605fcafcbeb44ee2eafefe1f291f5b816a5a28bd51ed2c",
+   "newBytes": 72297,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 61301,
+   "maxAbsDeltaM": 56.5,
+   "at": {
+    "latDeg": -88.1251,
+    "lonDeg": 108.0296
+   },
+   "was": -1716.5,
+   "now": -1773.0,
+   "rmsDeltaInCapM": 4.44,
+   "oldSha256": "bfd8d60df023fd86095c10816b99f7a915904208813cf7818043d0a6f20c8c90",
+   "oldBytes": 77260,
+   "newSha256": "401d5b38c39a397c1fba0eeb57bfc74e08fb56a6273b9e300054d154f0a0963f",
+   "newBytes": 78446,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 61148,
+   "maxAbsDeltaM": 61.0,
+   "at": {
+    "latDeg": -88.0632,
+    "lonDeg": 89.1727
+   },
+   "was": -672.5,
+   "now": -733.5,
+   "rmsDeltaInCapM": 4.44,
+   "oldSha256": "95b14fb80c7188aab290696af6803772f9918cc30e577d5481b10989c3ef6c0c",
+   "oldBytes": 77026,
+   "newSha256": "09246ca86b3fd900aa422ad1fe200561adfcd22c7c7e170ce13f68ecb2555f81",
+   "newBytes": 78249,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    33,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 55302,
+   "maxAbsDeltaM": 37.0,
+   "at": {
+    "latDeg": -86.7197,
+    "lonDeg": 35.5519
+   },
+   "was": -299.0,
+   "now": -262.0,
+   "rmsDeltaInCapM": 2.07,
+   "oldSha256": "35f69977cdf90a4c0ddd447373a97e4ceb7fbc78b410066aa689a8a9ab351b64",
+   "oldBytes": 78524,
+   "newSha256": "5d2d84668d8734a5e7b4b5000b8320a0dad16ffc9993bda4ad99eff3665cd171",
+   "newBytes": 79527,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    34,
+    30
+   ],
+   "capVertices": 67081,
+   "changedVertices": 45893,
+   "maxAbsDeltaM": 17.5,
+   "at": {
+    "latDeg": -85.0792,
+    "lonDeg": 35.9438
+   },
+   "was": 6656.0,
+   "now": 6673.5,
+   "rmsDeltaInCapM": 1.03,
+   "oldSha256": "dd3af7c9265fd35c623be99b28797a9f6c5fe6eabe7e483c73cd8f8f76993f58",
+   "oldBytes": 79633,
+   "newSha256": "7d98bb17cd23b75d027c8376487ba53902c0d084d0282dfc101d8d947ebd29ce",
+   "newBytes": 80314,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    35,
+    30
+   ],
+   "capVertices": 48714,
+   "changedVertices": 10037,
+   "maxAbsDeltaM": 4.0,
+   "at": {
+    "latDeg": -83.7161,
+    "lonDeg": 25.9685
+   },
+   "was": 3236.0,
+   "now": 3240.0,
+   "rmsDeltaInCapM": 0.26,
+   "oldSha256": "dd8d9fd67259a67252b0cbc2e55624b000a309b2e8ed9070943bd5b713b146e8",
+   "oldBytes": 79771,
+   "newSha256": "065fbc377552b1e16acb942a2ad6eb1b6d075bd799ca74b2990541ba67acc788",
+   "newBytes": 79846,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    27,
+    31
+   ],
+   "capVertices": 915,
+   "changedVertices": 16,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8261,
+    "lonDeg": 173.7641
+   },
+   "was": -1380.5,
+   "now": -1381.0,
+   "rmsDeltaInCapM": 0.07,
+   "oldSha256": "348a1a2ea8af3d444238df81943b6ef9b0393d200cd2bc19068f0eec084e4954",
+   "oldBytes": 75711,
+   "newSha256": "c06d780fd50642547e2da354f9dc753d91f782e664d33058dbff810ff9898a5c",
+   "newBytes": 75716,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    28,
+    31
+   ],
+   "capVertices": 65483,
+   "changedVertices": 19393,
+   "maxAbsDeltaM": 7.0,
+   "at": {
+    "latDeg": -84.1899,
+    "lonDeg": 171.3061
+   },
+   "was": -342.5,
+   "now": -349.5,
+   "rmsDeltaInCapM": 0.4,
+   "oldSha256": "d4935d68b96b3e5bd3bbe175377f687902c81437da2e789e696dc77e4543237c",
+   "oldBytes": 77844,
+   "newSha256": "d312f59683bca1e39f05cf56637cd2d98c0ba6087e2498b6da930d4d0c43c6de",
+   "newBytes": 78062,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    29,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 50844,
+   "maxAbsDeltaM": 26.5,
+   "at": {
+    "latDeg": -85.9169,
+    "lonDeg": 157.6891
+   },
+   "was": -1120.5,
+   "now": -1147.0,
+   "rmsDeltaInCapM": 1.4,
+   "oldSha256": "1367d696296fdc8215bcc468f703385761d7603eab2cb1cbd88ab640079aa1d1",
+   "oldBytes": 74557,
+   "newSha256": "5bfc4c3e862248b51b3c9d45d5a4e071c9f249b0d0dfe075d9a2841d50fef39d",
+   "newBytes": 76411,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    30,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 60283,
+   "maxAbsDeltaM": 46.5,
+   "at": {
+    "latDeg": -87.8746,
+    "lonDeg": 150.6525
+   },
+   "was": 75.0,
+   "now": 28.5,
+   "rmsDeltaInCapM": 4.45,
+   "oldSha256": "eec8338868d3cc1d03a59395700a83b356dc82af9f9b68a8707ed621054a21e1",
+   "oldBytes": 68682,
+   "newSha256": "08983b5392250132add14e878698610afc905ae01c147309381114733a767076",
+   "newBytes": 73333,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65342,
+   "maxAbsDeltaM": 2281.0,
+   "at": {
+    "latDeg": -89.9901,
+    "lonDeg": -135.0
+   },
+   "was": -943.0,
+   "now": 1338.0,
+   "rmsDeltaInCapM": 98.2,
+   "oldSha256": "d0e3565235deab1e1cccffb0b2573d864484dedd13e932882eba0f21387df115",
+   "oldBytes": 75280,
+   "pole": {
+    "was": -206.5,
+    "now": 1240.0
+   },
+   "newSha256": "775af847766f7250f0fe5fcc95c7b5dcc89fd41964dba9608a199e90250f91f4",
+   "newBytes": 79487,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65193,
+   "maxAbsDeltaM": 2385.5,
+   "at": {
+    "latDeg": -89.9802,
+    "lonDeg": 45.0
+   },
+   "was": -1129.0,
+   "now": 1256.5,
+   "rmsDeltaInCapM": 59.5,
+   "oldSha256": "c00b7c7b2dc7d9de4767865d780f675bff4a051639977f48ce5f0647b386b30e",
+   "oldBytes": 73344,
+   "pole": {
+    "was": -206.5,
+    "now": 1240.0
+   },
+   "newSha256": "b9c16b6f3888d747b464582dafb4667e0987380b28f0913bd13e9c9d78d4f41c",
+   "newBytes": 78482,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    33,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 61051,
+   "maxAbsDeltaM": 56.0,
+   "at": {
+    "latDeg": -87.6362,
+    "lonDeg": 22.2419
+   },
+   "was": -1648.5,
+   "now": -1704.5,
+   "rmsDeltaInCapM": 4.51,
+   "oldSha256": "b76fadb566fe5c9704e2b25067e1e9ac06eb763ed29d810213ebf889319a2777",
+   "oldBytes": 76033,
+   "newSha256": "1c4fe8daa9401a1666a01dd0c017f75b052901db4fe51d73bf5a268c4c9bad67",
+   "newBytes": 78748,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    34,
+    31
+   ],
+   "capVertices": 67081,
+   "changedVertices": 50456,
+   "maxAbsDeltaM": 24.0,
+   "at": {
+    "latDeg": -86.06,
+    "lonDeg": 5.0841
+   },
+   "was": 4358.0,
+   "now": 4334.0,
+   "rmsDeltaInCapM": 1.4,
+   "oldSha256": "b7ed8b716504175b66b2d507e4fff3be4bc79766bdb1024607ebe096ae9b51e9",
+   "oldBytes": 76705,
+   "newSha256": "4b1fe8fd901c3b15bfc2ce31130832103de023b604da440fa5e693fb5993fc71",
+   "newBytes": 78244,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    35,
+    31
+   ],
+   "capVertices": 65483,
+   "changedVertices": 19397,
+   "maxAbsDeltaM": 8.0,
+   "at": {
+    "latDeg": -84.5974,
+    "lonDeg": 7.5653
+   },
+   "was": -2343.5,
+   "now": -2351.5,
+   "rmsDeltaInCapM": 0.38,
+   "oldSha256": "1c939085e5a16d74f1ca544226c1f5cd20fca939aeda22a90b2c15379df14365",
+   "oldBytes": 80349,
+   "newSha256": "49167c600acce86a982405d06a10c617e44182383293560b702d751ef519e77e",
+   "newBytes": 80693,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    36,
+    31
+   ],
+   "capVertices": 915,
+   "changedVertices": 23,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8246,
+    "lonDeg": 6.3463
+   },
+   "was": -860.5,
+   "now": -860.0,
+   "rmsDeltaInCapM": 0.08,
+   "oldSha256": "532725b2c663a0d6c4ecf5c366a5b079ce799a31abf75bbdd85d7763c00c7dc9",
+   "oldBytes": 79374,
+   "newSha256": "d5acf6fb8c29e995875bcb64142c684383c9b1d6872705797dfb415d2e348abc",
+   "newBytes": 79373,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    27,
+    32
+   ],
+   "capVertices": 915,
+   "changedVertices": 13,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8337,
+    "lonDeg": 180.0
+   },
+   "was": -2078.5,
+   "now": -2079.0,
+   "rmsDeltaInCapM": 0.06,
+   "oldSha256": "245d0a6648cc2e446470227a4c8a25fd3840b7702e806a44d256457c7329d0b2",
+   "oldBytes": 75319,
+   "newSha256": "7c9b1fe83b17902860a094f260c5c1613e77727086d868e981e1a3660f7fda17",
+   "newBytes": 75309,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    28,
+    32
+   ],
+   "capVertices": 65483,
+   "changedVertices": 16125,
+   "maxAbsDeltaM": 12.5,
+   "at": {
+    "latDeg": -84.4402,
+    "lonDeg": -178.1315
+   },
+   "was": -2644.0,
+   "now": -2656.5,
+   "rmsDeltaInCapM": 0.35,
+   "oldSha256": "2448741304be53ecb1fc7a888b4ce51648458793a7ae32d9b24e8596d8a565ec",
+   "oldBytes": 73310,
+   "newSha256": "e74b6667feb4fddb5991ba1082ee1e737f66b0b88ce61fa0c0364f6c77499484",
+   "newBytes": 73656,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    29,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 50089,
+   "maxAbsDeltaM": 37.5,
+   "at": {
+    "latDeg": -86.2188,
+    "lonDeg": -174.5948
+   },
+   "was": -2952.0,
+   "now": -2989.5,
+   "rmsDeltaInCapM": 1.38,
+   "oldSha256": "cbe0039e92722a91f10332c9ba506acd355d46a1a5c1b4e3f25b04356c41b2a1",
+   "oldBytes": 73393,
+   "newSha256": "2384f93ec88bd062bedbbdc03c5a06c8560b40bb860954f4dbead9fd05a15ca1",
+   "newBytes": 75223,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    30,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 60732,
+   "maxAbsDeltaM": 55.5,
+   "at": {
+    "latDeg": -87.2794,
+    "lonDeg": -139.271
+   },
+   "was": -2000.0,
+   "now": -2055.5,
+   "rmsDeltaInCapM": 4.04,
+   "oldSha256": "95d3301ca97edc40002d4f89bc7d465ff7de4dfc336d34e6c3f38afa1c3a4ef7",
+   "oldBytes": 72673,
+   "newSha256": "9e2c25916a8f5c74e372263b84e72f2522a0b890cbee80da99162fe1f46dacc3",
+   "newBytes": 76754,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 64931,
+   "maxAbsDeltaM": 2447.5,
+   "at": {
+    "latDeg": -89.9802,
+    "lonDeg": -135.0
+   },
+   "was": -1102.5,
+   "now": 1345.0,
+   "rmsDeltaInCapM": 59.24,
+   "oldSha256": "37687ae8f1a1e43319534bdeadc50990640e46d9105d5c16ea9f63d7c1da775b",
+   "oldBytes": 73182,
+   "pole": {
+    "was": -206.5,
+    "now": 1240.0
+   },
+   "newSha256": "f3558766136f03829639c70350344a62fe874bea087ba2f227f4cc714f90adcc",
+   "newBytes": 78539,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 65458,
+   "maxAbsDeltaM": 2281.0,
+   "at": {
+    "latDeg": -89.9901,
+    "lonDeg": -135.0
+   },
+   "was": -943.0,
+   "now": 1338.0,
+   "rmsDeltaInCapM": 79.47,
+   "oldSha256": "d7f83144b903ffa5e0069aba7cd584a84fea078d7c79b526e20c44b5b43a316f",
+   "oldBytes": 75932,
+   "pole": {
+    "was": -206.5,
+    "now": 1240.0
+   },
+   "newSha256": "647dfb7ad55aa6a6a274b417ea66a0c6734d1e239593a3e58df38d7bf09393ad",
+   "newBytes": 80184,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    33,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 60276,
+   "maxAbsDeltaM": 71.5,
+   "at": {
+    "latDeg": -87.8776,
+    "lonDeg": -23.6942
+   },
+   "was": -465.0,
+   "now": -536.5,
+   "rmsDeltaInCapM": 3.8,
+   "oldSha256": "52910dbe508a8a12cc3ce4d115ce91bbff897f60bebf6110b95fa332c4e87e8f",
+   "oldBytes": 75054,
+   "newSha256": "ebd6608e3a296dc66eed05f21c379c8e8e15138b2fedb047a36941ead8e83a49",
+   "newBytes": 78152,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    34,
+    32
+   ],
+   "capVertices": 67081,
+   "changedVertices": 50284,
+   "maxAbsDeltaM": 43.0,
+   "at": {
+    "latDeg": -86.2674,
+    "lonDeg": -8.1756
+   },
+   "was": 1154.0,
+   "now": 1111.0,
+   "rmsDeltaInCapM": 1.52,
+   "oldSha256": "e42fb725128fdde56aba4aaa8cd8bf95598af0109c7c7feda7f4046530e4325d",
+   "oldBytes": 78000,
+   "newSha256": "442408a2b9869bbeee1a167c6c80bec7f216407a571763d1d389c07ad1f966ca",
+   "newBytes": 79286,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    35,
+    32
+   ],
+   "capVertices": 65483,
+   "changedVertices": 18591,
+   "maxAbsDeltaM": 5.0,
+   "at": {
+    "latDeg": -84.548,
+    "lonDeg": -3.9603
+   },
+   "was": 112.0,
+   "now": 107.0,
+   "rmsDeltaInCapM": 0.37,
+   "oldSha256": "78b35b1c601587f403dbf04df36f00a31e88990c585523dd0d64303d8ac08ebf",
+   "oldBytes": 77586,
+   "newSha256": "a6aa1090c863d85ec83f16774e7e8b4eb3e4240b56aa6abb70e1d538b3d319ca",
+   "newBytes": 77917,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    36,
+    32
+   ],
+   "capVertices": 915,
+   "changedVertices": 17,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8199,
+    "lonDeg": -0.111
+   },
+   "was": -1870.0,
+   "now": -1870.5,
+   "rmsDeltaInCapM": 0.07,
+   "oldSha256": "900424fc6b6cd5fc8e11f92ca24f75f785e8ef3c1eb6121c3ab4567449b130f8",
+   "oldBytes": 78165,
+   "newSha256": "06462a33ea21632c2c68ca636eb52a089d4beea23256a2635eef073abb352511",
+   "newBytes": 78168,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    28,
+    33
+   ],
+   "capVertices": 48714,
+   "changedVertices": 7122,
+   "maxAbsDeltaM": 3.0,
+   "at": {
+    "latDeg": -83.8068,
+    "lonDeg": -156.9537
+   },
+   "was": -3128.0,
+   "now": -3125.0,
+   "rmsDeltaInCapM": 0.21,
+   "oldSha256": "344d217aa37f31b5ddea8d4607cdd647f9e2fa19895862c630c59af36fe4c72e",
+   "oldBytes": 73572,
+   "newSha256": "a3c89b79b9ba549bc688eb802f4ac80958499e29187fbfae27fdbe1abf909fef",
+   "newBytes": 73629,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    29,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 39421,
+   "maxAbsDeltaM": 14.5,
+   "at": {
+    "latDeg": -85.2708,
+    "lonDeg": -140.5083
+   },
+   "was": -2738.0,
+   "now": -2752.5,
+   "rmsDeltaInCapM": 0.78,
+   "oldSha256": "c02ee41e85813c6bfff3837bb4d04a82098a56635cccced3544e0d5fe1468c92",
+   "oldBytes": 74895,
+   "newSha256": "c4d1aeea19f9b5ab276b6c4dc9c742e9f9e299818c7f3931e281f8d1df88e2e3",
+   "newBytes": 75489,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    30,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 54399,
+   "maxAbsDeltaM": 71.0,
+   "at": {
+    "latDeg": -87.4101,
+    "lonDeg": -135.656
+   },
+   "was": -1894.5,
+   "now": -1965.5,
+   "rmsDeltaInCapM": 2.41,
+   "oldSha256": "2a28a1bc827885b8e6e95e8a8c2b0b7d5f274dbb9632fd1a028b8416639d68c5",
+   "oldBytes": 72003,
+   "newSha256": "6a4746d4fe50700578bf79c0354c7648c458c1a510d9f6dca0ac69215fd234dd",
+   "newBytes": 73603,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 60741,
+   "maxAbsDeltaM": 46.5,
+   "at": {
+    "latDeg": -87.816,
+    "lonDeg": -104.8369
+   },
+   "was": -920.5,
+   "now": -967.0,
+   "rmsDeltaInCapM": 4.33,
+   "oldSha256": "44d3ca9d059da5e11a7b0663ed8bc9e5d8ea279ac7716379083514e01acfe809",
+   "oldBytes": 76505,
+   "newSha256": "0eb54ae7fe689802b361b97a1dd1b11f9e8bfb4a7d11e9bd62ad41a3f329edb5",
+   "newBytes": 77777,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 61155,
+   "maxAbsDeltaM": 57.0,
+   "at": {
+    "latDeg": -87.6749,
+    "lonDeg": -53.6813
+   },
+   "was": -1871.0,
+   "now": -1928.0,
+   "rmsDeltaInCapM": 4.72,
+   "oldSha256": "31ef736073cf2cb1c6617ed4ae78ef6cdda514a29b338b484dcccf5454482284",
+   "oldBytes": 76997,
+   "newSha256": "faeaa2cc4343d6e6cd6b56075d649165e60ed2948f6e1386d641196b747b07e8",
+   "newBytes": 78455,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    33,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 55672,
+   "maxAbsDeltaM": 25.5,
+   "at": {
+    "latDeg": -86.9853,
+    "lonDeg": -36.2324
+   },
+   "was": 229.5,
+   "now": 204.0,
+   "rmsDeltaInCapM": 1.87,
+   "oldSha256": "c595360d514ec1db7ae2f977a1fd0d9f955604fd15facb9bfeff2add677b8609",
+   "oldBytes": 76254,
+   "newSha256": "127f01ab60d23e32137e90eff1a04652d99f9bccf85f84c8ec69865421705655",
+   "newBytes": 77407,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    34,
+    33
+   ],
+   "capVertices": 67081,
+   "changedVertices": 43303,
+   "maxAbsDeltaM": 14.0,
+   "at": {
+    "latDeg": -85.7786,
+    "lonDeg": -26.0989
+   },
+   "was": 53.0,
+   "now": 39.0,
+   "rmsDeltaInCapM": 0.97,
+   "oldSha256": "f757c52d7f5838ebd96906ff90b2d7d4861a4ae2a93890136d8300a46f1db659",
+   "oldBytes": 77742,
+   "newSha256": "a53991c6c0a00ee1f06246f46f3fa11b5976375d53de98eb1d045c30de11e852",
+   "newBytes": 78289,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    35,
+    33
+   ],
+   "capVertices": 48714,
+   "changedVertices": 8963,
+   "maxAbsDeltaM": 5.0,
+   "at": {
+    "latDeg": -84.1256,
+    "lonDeg": -22.9754
+   },
+   "was": -2137.5,
+   "now": -2142.5,
+   "rmsDeltaInCapM": 0.25,
+   "oldSha256": "8bd343b2763da90ee08ff4f491f870bd5e91ba52d9eb737a1778bbb837d5b30e",
+   "oldBytes": 78719,
+   "newSha256": "bb71fc080857dd322c9d061704d401b155bedb0690aeb8dfd30a4365876c4f16",
+   "newBytes": 78679,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    28,
+    34
+   ],
+   "capVertices": 12688,
+   "changedVertices": 693,
+   "maxAbsDeltaM": 1.5,
+   "at": {
+    "latDeg": -83.4198,
+    "lonDeg": -146.8312
+   },
+   "was": -3152.0,
+   "now": -3153.5,
+   "rmsDeltaInCapM": 0.12,
+   "oldSha256": "cb4e323c75eea2803c7387d3f5e8630d5a92ac467635fadc62f6172c2c62b6dd",
+   "oldBytes": 74853,
+   "newSha256": "0e9a881a6621dd4aa9637191358b2534f67fb24cd7e01ad42fafb0b88b9a6494",
+   "newBytes": 74871,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    29,
+    34
+   ],
+   "capVertices": 63871,
+   "changedVertices": 15957,
+   "maxAbsDeltaM": 5.5,
+   "at": {
+    "latDeg": -84.8599,
+    "lonDeg": -134.1203
+   },
+   "was": -1778.5,
+   "now": -1773.0,
+   "rmsDeltaInCapM": 0.33,
+   "oldSha256": "8729cb332f3b06fedfc858c457f517020c550748ac14d946c5b37d7f1357764a",
+   "oldBytes": 77245,
+   "newSha256": "1a5e836346ddda9dbf9329fbf5170d8726210349019fd0de4b971112abfd7185",
+   "newBytes": 77330,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    30,
+    34
+   ],
+   "capVertices": 67081,
+   "changedVertices": 41037,
+   "maxAbsDeltaM": 13.0,
+   "at": {
+    "latDeg": -84.8318,
+    "lonDeg": -121.7595
+   },
+   "was": 1464.0,
+   "now": 1477.0,
+   "rmsDeltaInCapM": 0.85,
+   "oldSha256": "86833cf06474c89dd119d5c5dc6bfa896e2f7a6a035b4d8128e02438d82cc8cc",
+   "oldBytes": 78945,
+   "newSha256": "5153fdde163f11c66a48e9799ecd2cd81d66e35a0441e9c8539b91b703d50ef4",
+   "newBytes": 79438,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    34
+   ],
+   "capVertices": 67081,
+   "changedVertices": 49857,
+   "maxAbsDeltaM": 34.0,
+   "at": {
+    "latDeg": -86.0495,
+    "lonDeg": -100.0784
+   },
+   "was": -2355.0,
+   "now": -2389.0,
+   "rmsDeltaInCapM": 1.54,
+   "oldSha256": "ca9280d44172a597b6b3657f4b9f9eb570e20ecac074803ff1e9a16e6289a515",
+   "oldBytes": 76277,
+   "newSha256": "1b0162820d3c102d320a48d869e7cc545b4b8b01af873ef64d46064789aba33a",
+   "newBytes": 76792,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    34
+   ],
+   "capVertices": 67081,
+   "changedVertices": 50058,
+   "maxAbsDeltaM": 22.0,
+   "at": {
+    "latDeg": -86.2834,
+    "lonDeg": -74.1877
+   },
+   "was": -3229.0,
+   "now": -3207.0,
+   "rmsDeltaInCapM": 1.53,
+   "oldSha256": "e72ad883729b15a98bfddd2e933e45a0ff261852b49cf5b1abdea01c64a934cc",
+   "oldBytes": 77233,
+   "newSha256": "c9233d2e49b10c3aa2f687375c848c3662da7110eb9e74ec631cb00bd1ee7517",
+   "newBytes": 77728,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    33,
+    34
+   ],
+   "capVertices": 67081,
+   "changedVertices": 42112,
+   "maxAbsDeltaM": 20.0,
+   "at": {
+    "latDeg": -85.6254,
+    "lonDeg": -57.5779
+   },
+   "was": -3407.0,
+   "now": -3427.0,
+   "rmsDeltaInCapM": 0.87,
+   "oldSha256": "c34cd7afa363a7798fa602992808700582493fe0cc536b72918b664528474721",
+   "oldBytes": 77865,
+   "newSha256": "3ab28f8203695a2cd1978d1bd7a85ebef259636875733eb39171cef1400129ec",
+   "newBytes": 78210,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    34,
+    34
+   ],
+   "capVertices": 63871,
+   "changedVertices": 18581,
+   "maxAbsDeltaM": 8.5,
+   "at": {
+    "latDeg": -84.8306,
+    "lonDeg": -45.7654
+   },
+   "was": -3833.5,
+   "now": -3842.0,
+   "rmsDeltaInCapM": 0.34,
+   "oldSha256": "91ed2028e03507af6b4068e89b8fa3cd9fa6fa5a46582db9575582f7dd710182",
+   "oldBytes": 79416,
+   "newSha256": "84e2acab578ca174f68028844bbc25ed66d6e652dbc2843c836da07101dd10ef",
+   "newBytes": 79612,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    35,
+    34
+   ],
+   "capVertices": 12688,
+   "changedVertices": 1048,
+   "maxAbsDeltaM": 1.5,
+   "at": {
+    "latDeg": -83.2581,
+    "lonDeg": -37.2367
+   },
+   "was": 714.0,
+   "now": 712.5,
+   "rmsDeltaInCapM": 0.15,
+   "oldSha256": "a066babc675a5e02b79b5a0c3f49266be296f67d301dac181cc60cb2c926a222",
+   "oldBytes": 80218,
+   "newSha256": "fbcc8ccb847f74bb71ae694f85f2948c29fdb6d9e5c02b1b7ebfa9ed27343d32",
+   "newBytes": 80189,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    29,
+    35
+   ],
+   "capVertices": 12688,
+   "changedVertices": 946,
+   "maxAbsDeltaM": 2.0,
+   "at": {
+    "latDeg": -83.0911,
+    "lonDeg": -123.7861
+   },
+   "was": -1569.0,
+   "now": -1567.0,
+   "rmsDeltaInCapM": 0.14,
+   "oldSha256": "705af70c54ab594db782a4a07cb071866e074d278a5b519bce86687220244af7",
+   "oldBytes": 77309,
+   "newSha256": "49a6e178853ebdb96aeb3db5295d7357c7405db48443c0bf012ab94a1cd7f4c2",
+   "newBytes": 77349,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    30,
+    35
+   ],
+   "capVertices": 48714,
+   "changedVertices": 9761,
+   "maxAbsDeltaM": 4.5,
+   "at": {
+    "latDeg": -84.3124,
+    "lonDeg": -108.2129
+   },
+   "was": -299.5,
+   "now": -304.0,
+   "rmsDeltaInCapM": 0.25,
+   "oldSha256": "b6b25dbd1280ce644cba7e9e6f3ea14ecd2057317181dcf51c5ddd1b96b7290b",
+   "oldBytes": 75267,
+   "newSha256": "6435e17f9625a699485d8418a37c83db4946a4240848fde0a87821fe177ce2b1",
+   "newBytes": 75416,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    35
+   ],
+   "capVertices": 65483,
+   "changedVertices": 19604,
+   "maxAbsDeltaM": 7.0,
+   "at": {
+    "latDeg": -84.2641,
+    "lonDeg": -105.2185
+   },
+   "was": -1307.0,
+   "now": -1314.0,
+   "rmsDeltaInCapM": 0.4,
+   "oldSha256": "affc4a9f289ed8a17e703e1bb8b414200d62644b4cc3c1cb9978a62b48990ff2",
+   "oldBytes": 78779,
+   "newSha256": "6e2455c087cee38bfef729b13cb91a9c3c2016e4abf92398f5cec464d5134d4c",
+   "newBytes": 78917,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    35
+   ],
+   "capVertices": 65483,
+   "changedVertices": 21264,
+   "maxAbsDeltaM": 8.5,
+   "at": {
+    "latDeg": -84.1735,
+    "lonDeg": -72.6705
+   },
+   "was": 533.5,
+   "now": 542.0,
+   "rmsDeltaInCapM": 0.44,
+   "oldSha256": "f368d5c909538c4e06377f5cddadd55805bc99672736612d645160bd11c724b0",
+   "oldBytes": 81856,
+   "newSha256": "d869e8a3000fc9d82a28065ff1989d600802d25f7850820d0c6b5d6641d776eb",
+   "newBytes": 81892,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    33,
+    35
+   ],
+   "capVertices": 48714,
+   "changedVertices": 10093,
+   "maxAbsDeltaM": 7.0,
+   "at": {
+    "latDeg": -84.2638,
+    "lonDeg": -70.7724
+   },
+   "was": -355.0,
+   "now": -362.0,
+   "rmsDeltaInCapM": 0.27,
+   "oldSha256": "2e835b1f14f501fd73baf5b8ec22ea9ace18493c0cdbfaa48f2ec5a485829a4c",
+   "oldBytes": 80525,
+   "newSha256": "a0cdd12bb9aa9c8866c51b280ff2f3b1197889775a2ae48f4601ce2ed51ed333",
+   "newBytes": 80605,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    34,
+    35
+   ],
+   "capVertices": 12688,
+   "changedVertices": 1158,
+   "maxAbsDeltaM": 1.5,
+   "at": {
+    "latDeg": -83.4945,
+    "lonDeg": -56.8373
+   },
+   "was": -481.0,
+   "now": -482.5,
+   "rmsDeltaInCapM": 0.15,
+   "oldSha256": "0bb22a1acaac57320269ce3762bf737e64e0470d6204fc3ba377bb6ffef15ac1",
+   "oldBytes": 79668,
+   "newSha256": "6e236416b4205fb45372eb96bab23c7f53aec50ef36b1ef292000127393d3b6d",
+   "newBytes": 79658,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    31,
+    36
+   ],
+   "capVertices": 915,
+   "changedVertices": 20,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8286,
+    "lonDeg": -97.0216
+   },
+   "was": -825.5,
+   "now": -826.0,
+   "rmsDeltaInCapM": 0.07,
+   "oldSha256": "fdef8eafc6f6eec6b1b50f01442e5189abe0f218256dfaf6c5daee00f818190b",
+   "oldBytes": 81522,
+   "newSha256": "a2fe4c6779ad00c0baeda2a55d6b194f75ed3c5d54a43d153ffbda305a5eaaa3",
+   "newBytes": 81516,
+   "written": true
+  },
+  {
+   "key": [
+    5,
+    6,
+    32,
+    36
+   ],
+   "capVertices": 915,
+   "changedVertices": 28,
+   "maxAbsDeltaM": 0.5,
+   "at": {
+    "latDeg": -82.8812,
+    "lonDeg": -89.2159
+   },
+   "was": -701.5,
+   "now": -701.0,
+   "rmsDeltaInCapM": 0.09,
+   "oldSha256": "e3fc2ffdf2b8b44eec532a5aae885042c761458eba637877afc3b4b4604f79da",
+   "oldBytes": 79732,
+   "newSha256": "d3c8c213dbb46b70a54cff5fa85cec9f350e2b3a730666bc442dfb865992c080",
+   "newBytes": 79723,
+   "written": true
+  }
+ ],
+ "resident": [
+  {
+   "key": [
+    4,
+    0,
+    0,
+    0
+   ],
+   "capVertices": 821,
+   "changedVertices": 803,
+   "maxAbsDeltaM": 855.5,
+   "at": {
+    "latDeg": 87.2793,
+    "lonDeg": 9.4623
+   },
+   "was": -431.5,
+   "now": 424.0,
+   "rmsDeltaInCapM": 148.88,
+   "oldSha256": "6a4166bd303867a5d20d4a51c177601522339f68bc51be3fd79ff272fc0b0516",
+   "oldBytes": 112906,
+   "pole": {
+    "was": -716.5,
+    "now": -240.0
+   }
+  },
+  {
+   "key": [
+    5,
+    0,
+    0,
+    0
+   ],
+   "capVertices": 821,
+   "changedVertices": 804,
+   "maxAbsDeltaM": 2263.5,
+   "at": {
+    "latDeg": -88.1016,
+    "lonDeg": 45.0
+   },
+   "was": -1749.0,
+   "now": -4012.5,
+   "rmsDeltaInCapM": 305.89,
+   "oldSha256": "0054bb9d0abbe5f32a79fc2eec66a2e16846aaeac67a1ec50abc7871efd7d595",
+   "oldBytes": 115355,
+   "pole": {
+    "was": -745.5,
+    "now": 176.0
+   }
+  },
+  {
+   "key": [
+    4,
+    1,
+    0,
+    0
+   ],
+   "capVertices": 920,
+   "changedVertices": 892,
+   "maxAbsDeltaM": 752.0,
+   "at": {
+    "latDeg": 90.0,
+    "lonDeg": 0.0
+   },
+   "was": -765.5,
+   "now": -13.5,
+   "rmsDeltaInCapM": 121.97,
+   "oldSha256": "9e76ccceef2f47d38e1e2c2adede9f8d9c51001610b17e5f8fce50d616d9f4a9",
+   "oldBytes": 112586,
+   "pole": {
+    "was": -765.5,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    1,
+    1,
+    0
+   ],
+   "capVertices": 920,
+   "changedVertices": 890,
+   "maxAbsDeltaM": 1366.5,
+   "at": {
+    "latDeg": 87.9375,
+    "lonDeg": -49.3987
+   },
+   "was": -1230.0,
+   "now": -2596.5,
+   "rmsDeltaInCapM": 136.49,
+   "oldSha256": "a5316e247d0810f262a33d114d5ed9122976194c222ce4348b7d56e1f3f47f1f",
+   "oldBytes": 102101,
+   "pole": {
+    "was": -765.5,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    1,
+    0,
+    1
+   ],
+   "capVertices": 920,
+   "changedVertices": 891,
+   "maxAbsDeltaM": 1056.5,
+   "at": {
+    "latDeg": 89.1931,
+    "lonDeg": 123.6901
+   },
+   "was": -824.5,
+   "now": -1881.0,
+   "rmsDeltaInCapM": 124.07,
+   "oldSha256": "b3eb0ad1dfcd7ddefab7529616289858ef830d1401a4f6ac0ea8c6492a6c7fa9",
+   "oldBytes": 112576,
+   "pole": {
+    "was": -765.5,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    1,
+    1,
+    1
+   ],
+   "capVertices": 920,
+   "changedVertices": 878,
+   "maxAbsDeltaM": 752.0,
+   "at": {
+    "latDeg": 90.0,
+    "lonDeg": 0.0
+   },
+   "was": -765.5,
+   "now": -13.5,
+   "rmsDeltaInCapM": 124.25,
+   "oldSha256": "caa683046f4cbf81538fc1c02aa9390f0e3b51eab7b1b6b793f75b7dcbf10561",
+   "oldBytes": 106787,
+   "pole": {
+    "was": -765.5,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    5,
+    1,
+    0,
+    0
+   ],
+   "capVertices": 920,
+   "changedVertices": 885,
+   "maxAbsDeltaM": 1972.0,
+   "at": {
+    "latDeg": -89.6835,
+    "lonDeg": 135.0
+   },
+   "was": -363.0,
+   "now": -2335.0,
+   "rmsDeltaInCapM": 247.3,
+   "oldSha256": "39677cb905e04308dba5c8d0be5a7b6c01a910a5d149f384ceb9c12f07dd3709",
+   "oldBytes": 111973,
+   "pole": {
+    "was": -306.0,
+    "now": 626.5
+   }
+  },
+  {
+   "key": [
+    5,
+    1,
+    1,
+    0
+   ],
+   "capVertices": 920,
+   "changedVertices": 899,
+   "maxAbsDeltaM": 1972.0,
+   "at": {
+    "latDeg": -89.6835,
+    "lonDeg": 135.0
+   },
+   "was": -363.0,
+   "now": -2335.0,
+   "rmsDeltaInCapM": 242.61,
+   "oldSha256": "d6e6738c4cfe28fdb9712f865cc4c101ffe91e7057f9cb38b21157d6afe201f4",
+   "oldBytes": 111927,
+   "pole": {
+    "was": -306.0,
+    "now": 626.5
+   }
+  },
+  {
+   "key": [
+    5,
+    1,
+    0,
+    1
+   ],
+   "capVertices": 920,
+   "changedVertices": 889,
+   "maxAbsDeltaM": 2211.5,
+   "at": {
+    "latDeg": -89.367,
+    "lonDeg": -135.0
+   },
+   "was": -754.5,
+   "now": 1457.0,
+   "rmsDeltaInCapM": 250.75,
+   "oldSha256": "55b9b00709ed2f48737454a445a9af8a707a1fd409d9f6ba89d4486f2957b816",
+   "oldBytes": 111964,
+   "pole": {
+    "was": -306.0,
+    "now": 626.5
+   }
+  },
+  {
+   "key": [
+    5,
+    1,
+    1,
+    1
+   ],
+   "capVertices": 920,
+   "changedVertices": 894,
+   "maxAbsDeltaM": 1972.0,
+   "at": {
+    "latDeg": -89.6835,
+    "lonDeg": 135.0
+   },
+   "was": -363.0,
+   "now": -2335.0,
+   "rmsDeltaInCapM": 210.64,
+   "oldSha256": "b6e5e5bb8fda8a7e16066d9de9ce9b57518895c03c26a78acc52abb224f2eb73",
+   "oldBytes": 110661,
+   "pole": {
+    "was": -306.0,
+    "now": 626.5
+   }
+  },
+  {
+   "key": [
+    4,
+    2,
+    1,
+    1
+   ],
+   "capVertices": 3467,
+   "changedVertices": 3303,
+   "maxAbsDeltaM": 952.5,
+   "at": {
+    "latDeg": 89.7498,
+    "lonDeg": -63.4349
+   },
+   "was": -829.0,
+   "now": 123.5,
+   "rmsDeltaInCapM": 91.15,
+   "oldSha256": "642fc3823481ea0733e41c04cce74bc0d5bb6e92781da25701410c61bcf547a5",
+   "oldBytes": 109316,
+   "pole": {
+    "was": -793.5,
+    "now": -1.5
+   }
+  },
+  {
+   "key": [
+    4,
+    2,
+    2,
+    1
+   ],
+   "capVertices": 3467,
+   "changedVertices": 3273,
+   "maxAbsDeltaM": 1160.0,
+   "at": {
+    "latDeg": 88.0084,
+    "lonDeg": -51.8428
+   },
+   "was": -2019.0,
+   "now": -3179.0,
+   "rmsDeltaInCapM": 108.87,
+   "oldSha256": "ab8f8825217ad7c3cc9be1f179a187c6ee81cc05f69461e6cd22658b9a9679f8",
+   "oldBytes": 104733,
+   "pole": {
+    "was": -793.5,
+    "now": -1.5
+   }
+  },
+  {
+   "key": [
+    4,
+    2,
+    1,
+    2
+   ],
+   "capVertices": 3467,
+   "changedVertices": 3330,
+   "maxAbsDeltaM": 1620.5,
+   "at": {
+    "latDeg": 89.0979,
+    "lonDeg": 119.7449
+   },
+   "was": -1000.5,
+   "now": -2621.0,
+   "rmsDeltaInCapM": 102.19,
+   "oldSha256": "3abe739b7a60d0c70300b56be7ea20cb332e316a4661dcbd3a42570a3eb2c1a6",
+   "oldBytes": 109846,
+   "pole": {
+    "was": -793.5,
+    "now": -1.5
+   }
+  },
+  {
+   "key": [
+    4,
+    2,
+    2,
+    2
+   ],
+   "capVertices": 3467,
+   "changedVertices": 3260,
+   "maxAbsDeltaM": 823.5,
+   "at": {
+    "latDeg": 89.8417,
+    "lonDeg": -45.0
+   },
+   "was": -717.0,
+   "now": 106.5,
+   "rmsDeltaInCapM": 87.23,
+   "oldSha256": "b4bd7cd834836971374b7a691d87d985e35f02282bb0caf117652b94a00acc62",
+   "oldBytes": 106463,
+   "pole": {
+    "was": -793.5,
+    "now": -1.5
+   }
+  },
+  {
+   "key": [
+    5,
+    2,
+    1,
+    1
+   ],
+   "capVertices": 3467,
+   "changedVertices": 3257,
+   "maxAbsDeltaM": 2392.0,
+   "at": {
+    "latDeg": -89.5965,
+    "lonDeg": 123.6901
+   },
+   "was": -313.5,
+   "now": -2705.5,
+   "rmsDeltaInCapM": 186.39,
+   "oldSha256": "c89bfd59e1299a4762f9901d77f8ea5e69845e0a7b5d9d2f8d8b6d16dc770bef",
+   "oldBytes": 108289,
+   "pole": {
+    "was": -476.0,
+    "now": 1029.0
+   }
+  },
+  {
+   "key": [
+    5,
+    2,
+    2,
+    1
+   ],
+   "capVertices": 3467,
+   "changedVertices": 3332,
+   "maxAbsDeltaM": 2196.0,
+   "at": {
+    "latDeg": -89.8417,
+    "lonDeg": 45.0
+   },
+   "was": -1043.5,
+   "now": 1152.5,
+   "rmsDeltaInCapM": 159.42,
+   "oldSha256": "c0b0aef14d417f33ef80b4230bb60472607412892030c9b8a7085ca481160da6",
+   "oldBytes": 110461,
+   "pole": {
+    "was": -476.0,
+    "now": 1029.0
+   }
+  },
+  {
+   "key": [
+    5,
+    2,
+    1,
+    2
+   ],
+   "capVertices": 3467,
+   "changedVertices": 3312,
+   "maxAbsDeltaM": 2196.0,
+   "at": {
+    "latDeg": -89.8417,
+    "lonDeg": 45.0
+   },
+   "was": -1043.5,
+   "now": 1152.5,
+   "rmsDeltaInCapM": 183.47,
+   "oldSha256": "2bc3787bc9f977e38e43ded514bee832bbc1cf783e7785d2b51d3867f9acbed1",
+   "oldBytes": 109543,
+   "pole": {
+    "was": -476.0,
+    "now": 1029.0
+   }
+  },
+  {
+   "key": [
+    5,
+    2,
+    2,
+    2
+   ],
+   "capVertices": 3467,
+   "changedVertices": 3337,
+   "maxAbsDeltaM": 2196.0,
+   "at": {
+    "latDeg": -89.8417,
+    "lonDeg": 45.0
+   },
+   "was": -1043.5,
+   "now": 1152.5,
+   "rmsDeltaInCapM": 148.25,
+   "oldSha256": "2500480c4ce11d212ed676dc41bd102c072417cc070271f4665d2d1b26fb3da0",
+   "oldBytes": 109643,
+   "pole": {
+    "was": -476.0,
+    "now": 1029.0
+   }
+  },
+  {
+   "key": [
+    4,
+    3,
+    3,
+    3
+   ],
+   "capVertices": 13459,
+   "changedVertices": 12399,
+   "maxAbsDeltaM": 922.5,
+   "at": {
+    "latDeg": 89.9209,
+    "lonDeg": 45.0
+   },
+   "was": -927.5,
+   "now": -5.0,
+   "rmsDeltaInCapM": 60.66,
+   "oldSha256": "8cf47cfc30df5f78461c2366df27482e12859f4715226f90a5fca69fce74549f",
+   "oldBytes": 104193,
+   "pole": {
+    "was": -858.0,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    3,
+    4,
+    3
+   ],
+   "capVertices": 13459,
+   "changedVertices": 12246,
+   "maxAbsDeltaM": 1002.5,
+   "at": {
+    "latDeg": 89.7983,
+    "lonDeg": -56.3099
+   },
+   "was": -892.5,
+   "now": 110.0,
+   "rmsDeltaInCapM": 72.56,
+   "oldSha256": "d8d0af69bc830b9033418c92c75ab9a6d1e87b6eda964078e3283a47965d7659",
+   "oldBytes": 101199,
+   "pole": {
+    "was": -858.0,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    3,
+    3,
+    4
+   ],
+   "capVertices": 13459,
+   "changedVertices": 12472,
+   "maxAbsDeltaM": 1305.0,
+   "at": {
+    "latDeg": 89.1154,
+    "lonDeg": 124.6952
+   },
+   "was": -1455.5,
+   "now": -2760.5,
+   "rmsDeltaInCapM": 74.42,
+   "oldSha256": "94aa50d8a94b0417a5ab3f231a1561d65e620afcfe1bfff9efbcc4274d321819",
+   "oldBytes": 105315,
+   "pole": {
+    "was": -858.0,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    3,
+    4,
+    4
+   ],
+   "capVertices": 13459,
+   "changedVertices": 12299,
+   "maxAbsDeltaM": 967.5,
+   "at": {
+    "latDeg": 89.8749,
+    "lonDeg": 116.5651
+   },
+   "was": -824.0,
+   "now": 143.5,
+   "rmsDeltaInCapM": 60.33,
+   "oldSha256": "dd530d42b1abfde3cad1943bce8335dbe05173561b82b7550812ad0e1f3136d8",
+   "oldBytes": 103575,
+   "pole": {
+    "was": -858.0,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    5,
+    3,
+    3,
+    3
+   ],
+   "capVertices": 13459,
+   "changedVertices": 11938,
+   "maxAbsDeltaM": 2300.0,
+   "at": {
+    "latDeg": -89.7202,
+    "lonDeg": 126.8699
+   },
+   "was": -477.0,
+   "now": -2777.0,
+   "rmsDeltaInCapM": 126.63,
+   "oldSha256": "e26b048a9945c4f3233cda3ad9907add973b475e389d9d90291047007d8f847f",
+   "oldBytes": 103316,
+   "pole": {
+    "was": -481.5,
+    "now": 1202.5
+   }
+  },
+  {
+   "key": [
+    5,
+    3,
+    4,
+    3
+   ],
+   "capVertices": 13459,
+   "changedVertices": 12375,
+   "maxAbsDeltaM": 2499.5,
+   "at": {
+    "latDeg": -89.8417,
+    "lonDeg": 45.0
+   },
+   "was": -1221.0,
+   "now": 1278.5,
+   "rmsDeltaInCapM": 98.97,
+   "oldSha256": "c2143cc46cacbea4004f0c3195a9288e0a3bc0debf76f51768be6a534a69a450",
+   "oldBytes": 106553,
+   "pole": {
+    "was": -481.5,
+    "now": 1202.5
+   }
+  },
+  {
+   "key": [
+    5,
+    3,
+    3,
+    4
+   ],
+   "capVertices": 13459,
+   "changedVertices": 12255,
+   "maxAbsDeltaM": 2301.5,
+   "at": {
+    "latDeg": -89.7983,
+    "lonDeg": -146.3099
+   },
+   "was": -780.0,
+   "now": 1521.5,
+   "rmsDeltaInCapM": 105.75,
+   "oldSha256": "85017a1517b7fb756154b176347651f9af60c359ff3ae283c98e4dd1c87330fb",
+   "oldBytes": 104726,
+   "pole": {
+    "was": -481.5,
+    "now": 1202.5
+   }
+  },
+  {
+   "key": [
+    5,
+    3,
+    4,
+    4
+   ],
+   "capVertices": 13459,
+   "changedVertices": 12448,
+   "maxAbsDeltaM": 2258.5,
+   "at": {
+    "latDeg": -89.9209,
+    "lonDeg": -135.0
+   },
+   "was": -902.0,
+   "now": 1356.5,
+   "rmsDeltaInCapM": 94.39,
+   "oldSha256": "04bedf3e14246756a10b8024e2aaa4814c13f1fe78a77398fd09aeb08456ec11",
+   "oldBytes": 106179,
+   "pole": {
+    "was": -481.5,
+    "now": 1202.5
+   }
+  }
+ ]
+}
