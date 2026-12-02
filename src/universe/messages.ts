@@ -1141,7 +1141,7 @@ class Trail<T> {
  * costs the sessions aboard (but the author of a command) the island again. Request universe-directory-6 asks
  * the wire for the carrier that ends the list.
  */
-export const UNCARRIED = ['add', 'settle', 'clearing', 'input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'command abort', 'command lights', 'input unplaced', 'renew'] as const;
+export const UNCARRIED = ['add', 'settle', 'clearing', 'input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'command abort', 'command lights', 'input unplaced'] as const;
 export type Uncarried = (typeof UNCARRIED)[number];
 
 /** Why a session was sent an island: it entered one, it is in another, the island's epoch changed, it asked, or a call the wire cannot carry. */
@@ -1414,11 +1414,6 @@ export class HostMessages implements HostListener {
 
   islandClosed(islandId: string): void {
     this.logs.delete(islandId);
-  }
-
-  /** The host replaced the island by the one decoded from its checkpoint (`HostOptions.renew`): an island that was decoded is its replicas' to hold anew (island-core 1.6), so every session aboard is sent it. */
-  renewed(islandId: string): void {
-    this.log(islandId).uncarried.push({ what: 'renew', author: null });
   }
 
   effect(e: Effect): void {

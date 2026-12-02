@@ -671,15 +671,14 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // every batch both stores were handed, write by write, bytes included. The invariants of the lane hold on
   // every restored universe. `FUZZ_ISLAND_RESTORE_SEQUENCES` (default 12; the gate runs 1,000).
   //
-  // `renew` (`FUZZ_ISLAND_RENEW=1`): the hosts replace every island by its decoded checkpoint at each checkpoint
-  // (`HostOptions.renew`). Without it ONE THING OF src/sim/island CAN PART THE TWO, and seed 412 meets it: an
-  // island decoded from its codec has the Armed tier's schedule as a decode makes it, and a rails advance of it
-  // lands seven ticks on where the island that was never encoded does not move (request island-core-11). The
-  // host then steps one and coasts the other, and the two islands, equal by hash until there, part.
+  // (Until island-core's request 11 was mended, 19f02178, an island decoded from its codec landed a rails advance
+  // elsewhere than the island that was never encoded: seeds 412 and 727. The option that worked around it,
+  // `HostOptions.renew`, is gone. EVERY RESTORE OF EVERY SUITE NOW REFUSES AN INEXACT REPLAY: `HostRig.restore`
+  // throws when `UniverseHost.restoredInexact` names an island.)
   const RESTORES = Number(process.env.FUZZ_ISLAND_RESTORE_SEQUENCES ?? 12);
   const LANE_RULES = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
   /** One seed of the lane: the first difference between the run that was killed and restored and the one that never stopped ('' when there is none), and how many restores it held. */
-  async function restoreLane(seed: number, renew: boolean): Promise<{ difference: string; kills: number; operations: number }> {
+  async function restoreLane(seed: number): Promise<{ difference: string; kills: number; operations: number }> {
     const fresh = (): Pick<Model, 'denials' | 'counts' | 'pads' | 'notAsked'> => ({ denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
     const every = 3 + (seed % 9);
     const stayed: Trace = { lines: [], batches: [], restores: 0 };
@@ -687,7 +686,7 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     // (A seed that fails an invariant of the lane, which is the lane's own finding, must fail both runs at the same place.)
     const failure = async (trace: Trace, restore: boolean): Promise<string> => {
       try {
-        await sequence(seed, await hostRig(LANE_RULES, renew ? { renew: true } : {}), fresh(), { every, restore }, trace);
+        await sequence(seed, await hostRig(LANE_RULES), fresh(), { every, restore }, trace);
         return '';
       } catch (error) {
         return (error as Error).message.split('\n')[0]!;
@@ -708,42 +707,26 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   }
 
   it(`${RESTORES} sequences, each also killed and restored from its store before every n-th operation, go on as the ones that never stopped: answers, effects, hashes, timers and batches equal`, async () => {
-    const renew = process.env.FUZZ_ISLAND_RENEW === '1';
     let kills = 0;
     let compared = 0;
     const differences: string[] = [];
     for (let seed = FROM; seed < FROM + RESTORES; seed++) {
-      const r = await restoreLane(seed, renew);
+      const r = await restoreLane(seed);
       kills += r.kills;
       compared += r.operations;
       if (r.difference !== '') differences.push(r.difference);
     }
-    report(`island fuzz, restore lane${renew ? ' (islands renewed at their checkpoints)' : ''}: ${RESTORES} sequences from ${FROM}, ${kills} kills and restores, ${compared} operations compared, ${differences.length} sequences differ${differences.length > 0 ? `: ${differences.map((d) => d.split(',')[0]).join('; ')}` : ''}`);
+    report(`island fuzz, restore lane: ${RESTORES} sequences from ${FROM}, ${kills} kills and restores, ${compared} operations compared, ${differences.length} sequences differ${differences.length > 0 ? `: ${differences.map((d) => d.split(',')[0]).join('; ')}` : ''}`);
     expect(differences.slice(0, 3).join('\n\n')).toBe('');
     expect(kills).toBeGreaterThan(3 * RESTORES);
   }, 7_200_000);
 
-  it('seeds 412 and 727 with every island renewed at its checkpoints (`HostOptions.renew`): the restored universe goes on as the one that never stopped', async () => {
-    expect((await restoreLane(412, true)).difference).toBe('');
-    expect((await restoreLane(727, true)).difference).toBe('');
-  }, 600_000);
-
-  // SEED 727 ON HOSTS THAT DO NOT RENEW: the REPLAY of a journaled advance lands eleven ticks past the tick its
-  // row records (`ReplayLanding`: island-core-11 again). The restore does not fail on it: the island is made
-  // again from its checkpoint and brought to its journal's ticks (`UniverseHost.restoredInexact`), and here it
-  // goes on as the island that never stopped.
-  it('seed 727 without `renew`: an island whose replay lands a rails advance elsewhere than its journal says is brought to the journal\'s ticks, and the universe goes on as the one that never stopped', async () => {
-    expect((await restoreLane(727, false)).difference).toBe('');
-  }, 600_000);
-
-  // SEED 412 ON HOSTS THAT DO NOT RENEW (request island-core-11: a rails advance of the restored island landed seven
-  // ticks on where the never-encoded island did not move). It was `it.fails` at builder F3's stop. A PLAIN TEST
-  // SINCE BUILDER F4: with the host that lets a coasting island rest (`UniverseHost.rests`) the sequence no longer
-  // makes the calls that met it, on the tree of 2026-12-02 in which island-core's builder was mending the request
-  // (src/sim/island/armed.ts changed, not yet committed). Whether the island's own property holds is the island's
-  // test to say (the request asks for it beside `reads.test.ts`); this one says that this sequence is equal.
-  it('seed 412 without `renew` goes on as the universe that never stopped', async () => {
-    expect((await restoreLane(412, false)).difference).toBe('');
+  // SEEDS 412 AND 727, the two that met island-core-11 (412: the restored island coasted seven ticks where the other
+  // did not move, `it.fails` at builder F3's stop; 727: the replay of a journaled advance landed eleven ticks past
+  // its row). Plain tests since the island's fix: equal, and replayed exactly (an inexact replay throws in the rig).
+  it('seeds 412 and 727 go on as the universe that never stopped, every island replayed exactly', async () => {
+    expect((await restoreLane(412)).difference).toBe('');
+    expect((await restoreLane(727)).difference).toBe('');
   }, 600_000);
 
   // SEED 345 (found by the gate of 1,000 sequences at builder F1b's stop: operation 38, `jumpClock`: "island i18
@@ -753,6 +736,40 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // closed: the kept island's record counted a copy its island never held, for good (nothing admits what is
   // "already admitted"). The directory now tells the host of each copy that came with a merge: it enters the kept
   // island as a copy does, and a grant that came with it is that island's input.
+  // OPEN, FOUND BY THE GATE OF 1,000 AT BUILDER F4'S STOP (445 sequences clean, then this one; the seeds after 345
+  // had never been run): seed 446, operation 21 (`ship`): "s6 (passive) is solid for clock live and 22.2 m from s4
+  // of island i2, which was there: in one island, and no U5 pair". A ship that is entered 22 m from a craft whose
+  // pilot's socket is lost is admitted to that craft's island and no pair is opened. NOT ANALYSED TO ITS CAUSE.
+  // What is known: it fails the same way with the three things F4 changed in an island's life switched off by
+  // hand (resting, the row a report leaves as it is, the copies a merge hands over). `it.fails`: red when mended.
+  it.fails('OPEN, expected to fail: seed 446 holds every invariant (a ship entered 22 m from a craft, and no U5 pair)', async () => {
+    const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
+    await sequence(446, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+  });
+
+  // OPEN, FOUND BY THE SAME GATE (from seed 447 on: 300 sequences clean, then this one): seed 747, operation 35
+  // (`wait`): "s3 (unattended) is solid for clock live and 24.0 m from s2 of island i2, which was there: in one
+  // island, and no U5 pair", after `commit i2 s3` and `commit i2 s2` (two parked ships that were copies of one
+  // island, both committed into it). NOT ANALYSED TO ITS CAUSE. What is known: it fails the same way with the row
+  // rule of F4 switched off by hand. To be looked at first: the lane's own bookkeeping sees a pair apart only
+  // when one of the two is a vessel OF the island, so two copies that drifted together as copies were never
+  // "seen apart"; or `claims.commit` opens no pair for two ships that overlap only after the first was claimed.
+  it.fails('OPEN, expected to fail: seed 747 holds every invariant (two committed copies 24 m apart in one island, and no U5 pair)', async () => {
+    const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
+    await sequence(747, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+  });
+
+  // OPEN, THE THIRD OF THE SAME GATE (from seed 748 on: 183 sequences clean, then this one; 932 to 1,000 not run):
+  // seed 931, operation 8 (`contest`): "s3 (passive) is solid for clock c4 and 19.6 m from s2 of island i5, which
+  // was there: in one island, and no U5 pair". NOT ANALYSED. The three open seeds (446, 747, 931) have ONE symptom
+  // and distances of 19.6 to 24.0 m, just under the sum of two capsules' radii: TO BE LOOKED AT FIRST, the lane
+  // measures between the vessels' ORIGINS (`Island.stateOf`) and the directory between their centres of mass
+  // (the rows), a few metres apart, so a pair the lane calls overlapping may not touch for `claims.materialise`.
+  it.fails('OPEN, expected to fail: seed 931 holds every invariant (a parked ship 19.6 m from a craft in one island, and no U5 pair)', async () => {
+    const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
+    await sequence(931, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+  });
+
   it('seed 345 holds every invariant (a merge hands the copies of the island that goes to the island that is kept)', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     await sequence(345, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });

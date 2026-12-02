@@ -71,9 +71,8 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
   const terrainOf = (): TerrainProvider => options.terrain ?? flatTerrain(base.defs);
   const leo = base.system.body(base.earth).radius + 400_000;
   /**
-   * The island `islandId` as the host holds it NOW, whenever it is asked: a host that writes checkpoints replaces
-   * the island at each by the one a restart would make of it (`UniverseHost.renew`), and a restored rig holds
-   * new ones. An island that is gone answers as the last one that was held under the id.
+   * The island `islandId` as the host holds it NOW, whenever it is asked: a restored rig holds new islands. An
+   * island that is gone answers as the last one that was held under the id.
    */
   const live = (islandId: string): Island => {
     let last = out.host.islands.get(islandId)!.island;
@@ -178,6 +177,10 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       out.storage = new MemoryStorage(Infinity, stored, true);
       out.u = restoreUniverse({ defs: base.defs, system: base.system, rules: rulesNow, time: out.time, storage: out.storage, epochTick }, stored);
       out.host = await restoreHost({ universe: out.u, ...options, terrain: terrain ?? terrainOf() }, stored);
+      // EVERY RESTORE OF EVERY SUITE IS EXACT: the fallback that brings an island to its journal's ticks when its
+      // replay lands an advance elsewhere (`UniverseHost.restoredInexact`) is an emergency path of a deploy, and
+      // must be taken by nothing here.
+      if (out.host.restoredInexact.length > 0) throw new Error(`host rig: ${out.host.restoredInexact.length} island(s) were not replayed exactly: ${out.host.restoredInexact.join('; ')}`);
       listen(out.host);
     },
   };

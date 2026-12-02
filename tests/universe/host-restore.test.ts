@@ -285,7 +285,6 @@ const LONG_RULES = rulesWith({
 
 const SEEDS = (process.env.HOST_RESTORE_SEEDS ?? '1,2,3').split(',').map(Number);
 const POINTS = Number(process.env.HOST_RESTORE_POINTS ?? 24);
-const RENEW = process.env.HOST_RESTORE_RENEW === '1';
 
 describe('a host of real islands restored from its store', () => {
   it('a burn beside a parked station: restored at EVERY batch of ten seconds, the universe goes on as the one that never stopped (batches, transcript, hashes)', async () => {
@@ -325,13 +324,10 @@ describe('a host of real islands restored from its store', () => {
     expect(compared.batches).toBeGreaterThan(20 * points);
   }, 600_000);
 
-  // (`HOST_RESTORE_RENEW=1` flies it on hosts that replace every island by its decoded checkpoint at each
-  // checkpoint, `HostOptions.renew`: the way that is exact whatever island-core-11 decides. These seeds are equal
-  // without it; the island fuzzer's restore lane has a seed that is not.)
-  it(`THE LONG SEEDED SCENARIO (seeds ${SEEDS.join(', ')}; ${POINTS} restore points spread over each, and more in the middle of everything it does${RENEW ? '; islands renewed at their checkpoints' : ''}): every universe restored at a batch goes on as the one that never stopped`, async () => {
+  it(`THE LONG SEEDED SCENARIO (seeds ${SEEDS.join(', ')}; ${POINTS} restore points spread over each, and more in the middle of everything it does): every universe restored at a batch goes on as the one that never stopped`, async () => {
     for (const seed of SEEDS) {
       const s = longScenario(seed);
-      const a = await newFlight(LONG_RULES, { padDuties: false, renew: RENEW }, s.sessions);
+      const a = await newFlight(LONG_RULES, { padDuties: false }, s.sessions);
       await fly(a, s.script, s.slices);
       if (process.env.HOST_RESTORE_DUMP) writeFileSync(`${process.env.HOST_RESTORE_DUMP}/long-${seed}.txt`, a.lines.join('\n'));
       // IT HOLDS WHAT IT IS FOR: stagings, a merge by predicted approach and a parting, a claim, expiry, jumps, the two outages.
@@ -359,9 +355,9 @@ describe('a host of real islands restored from its store', () => {
       }
       for (const k of s.outages) cuts.push({ slice: k, phase: 'op', n: s.script(k).length - 2 });
       a.rg.host.dispose();
-      const never = await newFlight(LONG_RULES, { padDuties: false, renew: RENEW }, s.sessions);
+      const never = await newFlight(LONG_RULES, { padDuties: false }, s.sessions);
       const made = await flyCut(never, s.script, s.slices, cuts, false);
-      const killed = await newFlight(LONG_RULES, { padDuties: false, renew: RENEW }, s.sessions);
+      const killed = await newFlight(LONG_RULES, { padDuties: false }, s.sessions);
       const restored = await flyCut(killed, s.script, s.slices, cuts, true);
       expect(sameFlights(never, killed), `${what}: the universe killed and restored at ${restored.length} batches against the one that never stopped`).toBeNull();
       expect(restored.map((c) => `${c.slice}:${c.phase}:${c.n}`)).toEqual(made.map((c) => `${c.slice}:${c.phase}:${c.n}`));
@@ -371,7 +367,7 @@ describe('a host of real islands restored from its store', () => {
       expect(never.notes.filter((n) => n.startsWith('told'))).toHaveLength(s.outages.length);
       const fell = new Map<string, number>();
       for (const c of restored) for (const flag of c.flags.length > 0 ? c.flags : ['(nothing under way)']) fell.set(flag, (fell.get(flag) ?? 0) + 1);
-      report(`host restore${RENEW ? ' (renew)' : ''}, ${what}\n  killed and restored ${restored.length} times (${restored.filter((c) => c.phase === 'run').length} in the middle of the executor's pass, ${restored.filter((c) => c.phase === 'op').length} after an operation): ${killed.hashes.size} control ticks of islands, ${killed.batches.length} batches, ${killed.lines.length} transcript lines equal over the whole flight; the kills fell during: ${tally(fell)}`);
+      report(`host restore, ${what}\n  killed and restored ${restored.length} times (${restored.filter((c) => c.phase === 'run').length} in the middle of the executor's pass, ${restored.filter((c) => c.phase === 'op').length} after an operation): ${killed.hashes.size} control ticks of islands, ${killed.batches.length} batches, ${killed.lines.length} transcript lines equal over the whole flight; the kills fell during: ${tally(fell)}`);
       never.rg.host.dispose();
       killed.rg.host.dispose();
     }
@@ -478,6 +474,76 @@ describe('a host of real islands restored from its store', () => {
       expect(after, `kill at slice ${killAt}: control ticks at which a replica held the server's hash after the restart`).toBeGreaterThan(100);
       rg.host.dispose();
     }
+  }, 600_000);
+
+  // WRITE, THEN TELL, AS IT IS DECIDED (hand-off "F4", D66): only the promises that OUTLIVE A SOCKET wait for their
+  // batch: an acknowledgement, a seat, a queue place, a removal. Operations, control frames, keys and deltas go
+  // out at their tick, and a crash un-does what was sent of the ticks after the last durable batch. That is safe
+  // because every socket is lost at a restart and a replica that resumes is sent ONE `islandEnter`, which is
+  // the restored island: it keeps nothing of the island it held.
+  it('what a crash un-does: a replica that was SENT a burn the store never held resyncs with one islandEnter to the restored island, which stands before it, and holds the restored server\'s hash from there; the seats the directory told of stand, and no acknowledgement was sent for what was lost', async () => {
+    const rg = await hostRig(RULES, { padDuties: false, recordOps: true });
+    let feed = new HostMessages(rg.host);
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+    rg.ship('bravo', 'bob', { x: 0, y: 140, z: 0 }, v3.zero(), FERRY);
+    rg.seat('ann', 'alpha');
+    rg.seat('bob', 'bravo');
+    const ann = new Replica(rg, feed, 'ann');
+    const bob = new Replica(rg, feed, 'bob');
+    ann.hashes = new Map();
+    bob.hashes = new Map();
+    let server = new ServerHashes(rg);
+    const slice = async (k: number): Promise<void> => {
+      rg.time.advance(k % 3 === 2 ? 34 : 33);
+      await rg.host.runAwaited({ upMs: rg.time.upMs() });
+      for (const r of [ann, bob]) if (rg.u.pilots.get(r.accountId)?.connected) r.sync('keysAndDeltas');
+    };
+    for (let k = 0; k < 30; k++) await slice(k);
+    expect(server.compare(ann) + server.compare(bob)).toBeGreaterThan(20);
+    const acks = (r: Replica): number => r.kinds.get('inputAck') ?? 0;
+    const before = { ann: acks(ann), frames: bob.kinds.get('controlFrame') ?? 0, ops: bob.operations, tick: rg.host.islandOfMember('alpha')!.island.tick };
+    // FROM HERE THE STORE TAKES BATCHES AND MAKES NONE DURABLE. ann burns; bob, in the same island, is sent her levers.
+    rg.storage.lag();
+    const durable = rg.storage.durableSeq;
+    ann.press({ kind: 'controls', vesselId: 'alpha', controls: wireExact({ throttle: 1 }), sasHold: null });
+    for (let k = 30; k < 45; k++) await slice(k);
+    expect(rg.storage.durableSeq).toBe(durable);
+    // SENT, and not durable: the burn reached bob as a control frame and both replicas flew it; ann was NOT acknowledged.
+    expect(bob.kinds.get('controlFrame') ?? 0).toBeGreaterThan(before.frames);
+    expect(acks(ann)).toBe(before.ann);
+    const told = ann.island!.tick;
+    expect(told).toBeGreaterThan(before.tick + 40);
+    expect(rg.host.islandOfMember('alpha')!.island.seatOf('ann')!.controls.throttle).toBe(1);
+    // THE CRASH: the store holds what was durable, and nothing of the burn.
+    await rg.restore(rg.storage.read()!);
+    feed = new HostMessages(rg.host);
+    rg.time.down(40_000);
+    expect(rg.u.restarted(false)).toBe(40_000);
+    rg.host.settle();
+    const restored = rg.host.islandOfMember('alpha')!;
+    expect(restored.island.tick).toBeLessThan(told);
+    expect(restored.island.seatOf('ann')!.controls.throttle).toBe(0);
+    // WHAT THE DIRECTORY TOLD STANDS: both seats, in one island, on the live clock.
+    expect(rg.u.pilots.get('ann')).toMatchObject({ vesselId: 'alpha', clockId: 'live' });
+    expect(rg.u.pilots.get('bob')).toMatchObject({ vesselId: 'bravo', clockId: 'live' });
+    expect(rg.host.islandOfMember('bravo')).toBe(restored);
+    const enters = { ann: ann.enters, bob: bob.enters };
+    rg.u.socketBack('ann');
+    rg.u.socketBack('bob');
+    rg.host.settle();
+    ann.resume(feed);
+    bob.resume(feed);
+    server = new ServerHashes(rg);
+    ann.hashes = new Map();
+    bob.hashes = new Map();
+    for (let k = 45; k < 45 + 30 * 34; k++) await slice(k);
+    // ONE islandEnter each, which is the restored island (it stood BEFORE what they had been sent), and from the
+    // first control tick after it both hold the restored server's hash.
+    expect(ann.enters - enters.ann, JSON.stringify(ann.reasons())).toBe(1);
+    expect(bob.enters - enters.bob, JSON.stringify(bob.reasons())).toBe(1);
+    expect(server.compare(ann) + server.compare(bob)).toBeGreaterThan(100);
+    expect(ann.island!.seatOf('ann')!.controls.throttle).toBe(0);
+    rg.host.dispose();
   }, 600_000);
 
   it('WHAT A FAR SET HOLDS THAT MOVES: debris stepped in the Reduced tier and a ship that meets the air, restored while they fall: the far sets rebuilt from the store go on as the ones that never stopped, to the same fates at the same instants', async () => {

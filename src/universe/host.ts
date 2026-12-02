@@ -134,8 +134,6 @@ export interface HostListener {
   ops?(islandId: string, ops: readonly AppliedOp[]): void;
   /** A row of an island's journal as the host writes it: every call that changes the island, in order. */
   journal?(islandId: string, row: JournalRow): void;
-  /** The island was replaced by the island decoded from its checkpoint (`HostOptions.renew`): whoever holds a replica of it is sent the island. */
-  renewed?(islandId: string): void;
 }
 
 export interface HostOptions {
@@ -173,22 +171,6 @@ export interface HostOptions {
    * else (an in-process practice universe whose store is never read: `restoreHost` cannot restore it).
    */
   checkpoints?: CheckpointCadence | null;
-  /**
-   * AT EVERY CHECKPOINT OF THE CADENCE THE ISLAND GOES ON AS THE ISLAND A RESTART WOULD MAKE OF IT
-   * (`UniverseHost.renew`): it is replaced by the island decoded from the checkpoint's bytes. Default false.
-   *
-   * WHY IT EXISTS. An island that was restored from its codec has the same hash as the island that was never
-   * encoded and does NOT give the same answers in every case: where a rails advance lands with Armed members
-   * aboard follows the Armed tier's schedule, which is derived and is made anew at a decode (request
-   * island-core-11; the island fuzzer's restore lane, seed 412). The host then makes other calls on the two, and
-   * they part. With this option the island a host steps is, at every tick, its last checkpoint with the calls
-   * since then, which is what a restart replays: a restored universe cannot differ from it by anything the codec
-   * does not carry. WHAT IT COSTS: every session aboard is sent the island again at each checkpoint (an island
-   * that was decoded is its replicas' to hold anew, island-core 1.6: `HostListener.renewed`, the enter reason
-   * `renew`), the island's terrain slots are given back and asked for again (near the ground it waits for the
-   * answer, 5.6), `counters` begin again, and a member's `Vessel` is another object from there on.
-   */
-  renew?: boolean;
 }
 
 /** An island on its way between two hosts (workers, shards of one build), by value at a tick boundary (7.3). */
@@ -339,11 +321,7 @@ interface CarriedSeat {
 /** One island as the host holds it. */
 export interface HostedIsland {
   readonly id: string;
-  /**
-   * The island. A host with `HostOptions.renew` REPLACES IT, at every checkpoint of the cadence, by the island a
-   * restart would make of that checkpoint's bytes (`UniverseHost.renew`): whoever holds an island across
-   * advances asks the host for it again (`host.islands.get(id)?.island`).
-   */
+  /** The island (a restore that falls back on its journal's ticks makes it anew: `restoreFrom`). */
   island: Island;
   clockId: string;
   /** The journal of the island since it was made, in the order of the calls. */
@@ -440,8 +418,6 @@ export class UniverseHost {
   // ---- PERSISTENCE (the module comment): what the store holds of this host, and what is to be written with the next batch.
   /** The cadence of the checkpoints; null = this host persists nothing but the journal. */
   private readonly cadence: CheckpointCadence | null;
-  /** The island is replaced by its decoded checkpoint at every checkpoint of the cadence (`HostOptions.renew`). */
-  private readonly renews: boolean;
   /** The count of islands this host opened or took in (`HostedIsland.order`). */
   private opened = 0;
   /** The text of every document of the host's tables the store holds, by `table|key`: a document that did not change is not written again. */
@@ -462,8 +438,11 @@ export class UniverseHost {
   /**
    * The islands `restoreHost` could not replay to the hash of the island that was lost, each with why: the
    * island stands at its durable tick with every input and member of its journal, and may differ from the lost
-   * one in what the order of steps and rails advances alone decides (request island-core-11). Empty for a
-   * universe whose hosts renew their islands at checkpoints (`HostOptions.renew`).
+   * one in what the order of steps and rails advances alone decides. AN EMERGENCY PATH, EXPECTED EMPTY: since
+   * island-core's request 11 was mended an island decoded from its codec answers every call as the island that
+   * was never encoded (its own property test), so an exact replay cannot land elsewhere; a deploy that meets one
+   * all the same restores the island rather than fail, and says so here. Every suite's restore asserts it empty
+   * (`tests/universe/hostRig.ts`); an executor logs and counts it.
    */
   readonly restoredInexact: string[] = [];
   private codecDefs: { hash: string; resolver: DefResolver & { refOf: ReturnType<typeof libraryResolver>['refOf'] } } | null = null;
@@ -480,7 +459,6 @@ export class UniverseHost {
     this.materialise = options.materialise ?? null;
     this.ownerOf = options.ownerOf ?? null;
     this.cadence = options.checkpoints === undefined ? DEFAULT_CHECKPOINT_CADENCE : options.checkpoints;
-    this.renews = options.renew ?? false;
     this.u.hostJournals = true;
     // The host's part of every batch is handed over at the head of the directory's `flush` (`UniverseCore.hostWrites`).
     this.u.hostWrites = { write: () => this.writeAhead(), unwritten: () => this.unwrittenIslands.size > 0 || this.unwrittenFars.size > 0 };
@@ -530,11 +508,7 @@ export class UniverseHost {
     return far && object ? { far, object, clockId } : null;
   }
 
-  /** While a far set is rebuilt from the store: what the Reduced tier may fly is what the store says it flew (`restoreFar`). */
-  private forcedTier: ((vessel: Vessel) => boolean) | null = null;
-
   private protects(vessel: Vessel): boolean {
-    if (this.forcedTier) return this.forcedTier(vessel);
     if (this.protect(vessel)) return true;
     for (const p of this.u.pilots.values()) if (p.target === vessel.id || p.vesselId === vessel.id) return true;
     return false;
@@ -657,25 +631,6 @@ export class UniverseHost {
   checkpointAll(): void {
     if (this.cadence === null) return;
     for (const h of this.islands.values()) if (!h.tail) this.writeCheckpoint(h);
-  }
-
-  /**
-   * A CHECKPOINT AT THE CADENCE AFTER WHICH THE ISLAND GOES ON AS THE ISLAND A RESTART WOULD MAKE OF IT
-   * (`HostOptions.renew`, which says why and what it costs): the island is written (its codec's bytes) and then
-   * REPLACED by the island decoded from those bytes, at the same tick. The island that is let go gives its
-   * terrain slots back and the new one asks for what it needs; whoever holds a replica is told (`renewed`).
-   */
-  private renew(h: HostedIsland): void {
-    this.flushRun(h);
-    const bytes = h.island.encode();
-    this.writeCheckpoint(h, bytes);
-    h.island.dispose();
-    const island = decodeIsland(this.islandDeps, bytes);
-    island.recordOps = this.recordOps;
-    h.island = island;
-    this.recloned(h);
-    this.touched(h);
-    this.tell('renewed', h.id);
   }
 
   /** The checkpoint of an island is due (`HostOptions.checkpoints`: by ticks, or by the bytes its journal has grown by). */
@@ -904,7 +859,6 @@ export class UniverseHost {
       this.unwrittenFars.clear();
     } finally {
       this.restoring = false;
-      this.forcedTier = null;
     }
   }
 
@@ -1010,22 +964,9 @@ export class UniverseHost {
     const far = this.far(clockId);
     const free = vessel.hold === null;
     if (free && kind === 'rails' && orbit === null) throw new Error(`universe host: the far member "${id}" is on rails and the store holds no conic of it`);
-    // The tier is the store's: `add` is given the answers that make it (see above).
-    const inAir = kind !== 'rails';
-    this.forcedTier = () => kind === 'waiting';
-    const r = v3.clone(vessel.r);
-    const v = v3.clone(vessel.v);
-    if (free && this.inAir(bodyId, vessel.r, tick / TPS) !== inAir) {
-      const atm = this.frames.base(bodyId).def.atmosphere;
-      if (!atm) throw new Error(`universe host: the far member "${id}" is in the air of "${bodyId}", which has none`);
-      // (A place about the body that is in the air, or far above it, for the classification alone: the state is put back below.)
-      const radius = this.frames.info(bodyId).radius + (inAir ? atm.simTop / 2 : 2 * atm.simTop);
-      vessel.r = v3.scale(v3.normalize(vessel.r), radius);
-    }
-    const object = far.add(vessel, bodyId, tick, { bornTick, revision, orbit: free && kind === 'rails' ? orbit : null, railsEvent: free && kind === 'rails' ? event : null, order });
-    this.forcedTier = null;
-    vessel.r = r;
-    vessel.v = v;
+    // THE MEMBER AS IT WAS HELD (`FarSet.adopt`, island-core's answer to request 10): every field as the store
+    // gives it, nothing decided by where the vessel is or by what the host protects, the sink told nothing.
+    const object = far.adopt(vessel, bodyId, { tier: kind === 'reduced' ? 'reduced' : 'rails', waiting: kind === 'waiting', orbit: free && kind === 'rails' ? orbit : null, railsEvent: free && kind === 'rails' ? event : null, reducedTick: tick, bornTick, revision, order });
     if (UniverseHost.kindOf(object) !== kind) throw new Error(`universe host: the far member "${id}" was written as ${kind} and is ${UniverseHost.kindOf(object)} when it is made again`);
     this.home.set(id, clockId);
     this.farWritten.set(id, { object, clockId, bodyId, kind, tick, steppedTick: object.reducedTick, revision: object.revision, orbit: object.orbit, event: object.railsEvent });
@@ -1277,7 +1218,6 @@ export class UniverseHost {
   journaled(islandId: string): Island | null {
     const h = this.islands.get(islandId);
     if (!h) return null;
-    // (The island of the moment: a host with `HostOptions.renew` replaces it at each checkpoint.)
     const journaled = new Map<string | symbol, unknown>();
     journaled.set('applyInput', (input: IslandInput): InputReceipt => {
       // (The row keeps the controls as they were given: the caller's object is its own to change afterwards.)
@@ -2118,12 +2058,9 @@ export class UniverseHost {
     }
     this.settle();
     // The write-ahead batch goes to the store once per control tick (15.3); nothing waits for it. An island whose
-    // checkpoint is due is written whole with it (and, with `HostOptions.renew`, goes on as that checkpoint).
+    // checkpoint is due is written whole with it.
     if (cadence) {
-      if (this.islands.get(h.id) === h && this.checkpointDue(h)) {
-        if (this.renews) this.renew(h);
-        else this.writeCheckpoint(h);
-      }
+      if (this.islands.get(h.id) === h && this.checkpointDue(h)) this.writeCheckpoint(h);
       this.u.flush();
     }
     this.tell('advanced', h.id, report, rails);
