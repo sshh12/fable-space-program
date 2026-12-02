@@ -2184,7 +2184,8 @@ coreOf(ctx).quality.onRebuild('mySetting', async (p) => { /* reallocate what p s
   fix round of 2026-12-01, `post/governor.ts`): `pressure` (it trims above this share of the budget: 0.92),
   `share` (it restores a step while the frame predicted after the step is at or under this share: the
   solver's, 0.85), `pixelExponent` and `qualityExponent` (the prediction: the measured time times the ratio
-  of the pixel counts to the first power, or of the quality scales to the second). A profile the solver
+  of the pixel counts to the power `pixelExponent` for a resolution step, or the ratio of the quality scales
+  to the power `qualityExponent` for a quality step). A profile the solver
   chose is therefore a fixed point: trimmed by a peak, it comes back to its cap (within 300 frames by the
   unit test, 1.85 s after a one-second doubled load on the real renderer); a load between the two lines
   moves nothing. A step up that is followed by a trim within 90 frames has failed and the next one waits
