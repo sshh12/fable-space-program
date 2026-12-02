@@ -7,9 +7,73 @@ second (the host on real islands, LocalSession's first half), 3A (LocalSession: 
 (sections 0 to 9 but 1.G: the mutation check, the typed messages, merging by predicted approach, migration,
 the ground of an away body under the host, the faults 3A's gate found) and 3C (SECTION 0.0, which is the
 state now: the rule of a replica, the remaining messages, the pressure rule's notice and the cap, the merge
-pass on a grid, the rules fields; and what is NOT done: 0.F).
+pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
+the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
+pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
+fixed).
 
-## 0.0 THE STATE AT BUILDER 3C'S STOP (2026-12-01): READ THIS FIRST. It overrides what sections 0 to 9 say where they differ
+## 0.00 THE STATE AT BUILDER 3D'S STOP (2026-12-01, late): READ THIS FIRST. It overrides 0.0 and sections 0 to 9 where they differ
+
+Builder 3D (the sixth) had three items: the four adversarial cases still in part, the fuzzer's lane on real
+islands, the pressure notice at release scale; and, from the lead after review 1
+(`docs/qa/v2/universe-directory.review-1.md`), two points of its finding 20. ALL DONE. Nothing of the review's
+other findings was touched (the fix round's). Commits `4ea6c46d` to the one that holds this text.
+
+**Suites at the last commit.** `npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **34 files; 530 tests: 524 passed, 5 EXPECTED TO FAIL (`it.fails`, below), 1 skipped (the release-scale run, behind `PRESSURE_RELEASE_SCALE=1`), 0 failed** (through `node tools/dev/heavy.mjs --class=cpu`); golden `d534fd6218d2189d` (the mission on LocalSession bit-identical). `npm run typecheck:paths -- src/universe tests/universe`: OK. Boundaries 93 of 93. The mutation runner: **155 switches, 191 twins, every twin red ON AN ASSERTION**. NOT RUN by this builder: `npm run test:mission` (World's flight; nothing of it is under this package, and its one red is the tile pin of 0.E).
+
+### 0.00.A SEVEN FAULTS OF src/universe FOUND AND FIXED, each committed with the sequence that found it
+
+| # | Fault (what a player or an operator would have met) | Found by | Fix | Regression |
+|---|---|---|---|---|
+| 1 | A stranger reserved a parked ship at +0 on a clock of its own, jumped 40 days and committed there: THE GRANT TRAVELLED WITH THE ISLAND and the head of another owner's ship went past `liveTick + advanceLimit` | the repeated stranger claim, written whole | `timeRules.leaveCopies` (decision D43): the islands of a clock that jumps (its host's jump, U9's advance) part from their copies at the tick they leave | `rules-u1-u5` `U4.release.jump` (new switch, twin) |
+| 2 | A JUMP ON REAL ISLANDS DID NOT END: the directory held the island at the jump's tick, the real island stood where it left and was stepped there tick by tick, forming at every tick under the window of the tick it was going to (146,000 journal rows in 140 s of a ten-minute jump). No test had made a jump through `UniverseHost` | the same case, on real islands | `UniverseHost.land` / `rails`: the island lands in one rails advance before it is reported or formed; `upkeep` does nothing for an island in transit | `host.test.ts` "a jump (U8) on real islands" |
+| 3 | A PILOT WAS NOT AT THE HELM when her craft came back into an island: after a fork that jumps, after a rails warp above 4x, after a jump onto another clock. Her commands were acknowledged and applied to nothing | the same sequence; the second lane's helm check | the by-value hand-over compares the tick the other island STANDS at (`lastReportTick`); `UniverseHost.carried`: the seats of a vessel the directory holds with its pilots aboard are taken again where it enters | `host.test.ts` (two tests) |
+| 4 | A U5 PAIR DID NOT SURVIVE A FENCE: the copy came back INSIDE the other vessel with contact live | second lane, seed 129 | `claims.beginClearing` tells the island again, with the tick the pair began at (the 30 s do not begin anew) | `clearing.test.ts` (`U5.pair` twin) |
+| 5 | A PILOT WHO JUMPED ONTO ANOTHER CLOCK TOOK THE VESSELS SHE LEFT WITH HER: the island she left was held at her jump's tick on its old clock, its other vessels advanced there (seven hours in the seed; any length) | second lane, seed 200 | `clockPlan.settle` moves an island's tick only when everything it holds lands there (decision D44) | `rules-u6-u11` `U8.alone` (new switch, twin) |
+| 6 | AN ISLAND HELD FOR A RESERVATION STOOD STILL FOR GOOD, its pilot aboard: a ship parked a few seconds ahead of her clock inside her armed margin (admitted at the last control tick of an executor pass: the next plan does not move a held island and nobody asked). An attack one account can make | second lane, seed 162 | `UniverseHost.run` asks for an island its plan says is held for a reservation, and runs it on | `host.test.ts` "a held island asks (U4)" |
+| 7 | The host ran an island on the clock it had LEFT (U18 behind, a re-pacing): its far set, merge partners and copies were the old clock's. And an owner who took the seat of her parked ship was given the COPY an island of another clock held of it: two of one ship | second lane, seeds 75 and 105 | `UniverseHost.onClock`; `moveIn` never takes a clone | `host.test.ts` (two tests) |
+
+### 0.00.B The four adversarial cases (section 6 is updated: 17 of 17 written)
+
+| Case | File, twins (all red) | What it is |
+|---|---|---|
+| Repeated stranger claims | `adversarial-claims.test.ts`; `U2.liveAnchor`, `U4.release.jump`, `U4.release.fence`, `U4.reserve.fence`, `clock.cooldown` | REAL ISLANDS: one account between three parked ships of three owners at +0, +29 d and +58 d; the first touch is `Universe.commit` (as contact-docking's detection will call it); the epoch fence, the loser's offer by relation (a pilot behind and one ahead of the holder), the per-account limit on time requests, the join cooldown, release on parting; after every step no head past `liveTick + advanceLimit` and no owner's policy or window moved; the island replays from its checkpoint and journal to the live hash, a second run decides the same |
+| The vacant helm; the merged assembly's minimum | same file; `carry.limit`, `carry.accepted`, `U2.minimum`, `U2.limit` | DIRECTORY RECORDS (a docked assembly on real islands needs contact-docking's capture): reserve, touch, `Universe.dock`, the stranger the only pilot aboard; the maximum rate, a warp-to and a jump all stop at `liveTick` + the smallest limit of the craft whose owners have not agreed, naming the owner. NOT written as one scenario: "enter the island of an idle or disconnected pilot and propose 100,000x" (its parts are `U6.idle`, `carry.limit`, `U9.carry`) |
+| The chained in-phase jump through a crowded orbit | `adversarial-jumps.test.ts`; `U8.encounter`, `U8.arrival`, `U10.rescreen`, `U10.displayed` | DIRECTORY RECORDS: `inPhaseTick` (0.3 rad, a little under three days) through 300 passive objects with three crossers and one 40 m from the arrival; refused with the latest clean tick; flown by asking at every turn; every landing checked tick by tick for 30 s against everything solid; a clearance under 10,000x shortened by a later commit, never to a displayed tick (inconsistency (a) logged) |
+| The free-return claim at +10 days | `adversarial-chains.test.ts`; `U14.cap`, `U2.chainEnd`, `U2.horizon`, `U2.limit`, `U4.admit.window` | DIRECTORY RECORDS: two sphere changes before day ten; viewers at 3, 6.5 and 10 days get the patch that holds their tick (THE SEARCH EXTENDS BY DOUBLING: 1, 2, 4, 8, 16 patches, so "lazily" is at most twice what a viewer needs); a viewer past the end ("not computed"); the horizon on the second patch of an aim at the moon ("fate pending"); the claim at +10 d inside the owner's 30 days, refused at +31 d |
+
+### 0.00.C The fuzzer
+
+- **The second lane, on real islands** (`tests/universe/fuzz-islands.test.ts`; its header states the overlap invariant from U2 and U5 word by word). Default: 24 seeded sequences of 40 operations and the six seeds that found a fault (12 s; `FUZZ_ISLAND_SEQUENCES=1000` for the gate, about 90 s for 700): **1,200 operations on 286 real vessels, 5,518 s simulated; 55 U4 DENIALS with 55 offers by relation** (the first lane: 11 in 583,053 operations); refusals by kind in the run's report: `admit: Reserved by another clock` 64,358 (the host asks at every control tick), `admit: Not available this far ahead` 1,563, `admit: The vessel is ahead of the island` 911, `reserve: Reserved` 55, `jumpToTick: Only a coasting vessel can jump` 42, `jumpToClock: That clock is behind you` 21, `commit: No reservation` 19, and 13 further kinds (the join cooldown, the join distance, hold, the fence). U5 pairs opened and ended, the recovered one always the later arrival. Checked after every operation and every second: the first lane's invariants, the host against the directory, a seated pilot at the helm, no head past `liveTick + advanceLimit` without its owner aboard or accepting, the three pad invariants, and the overlap invariant.
+- **Left in as EXPECTED FAILURES (`it.fails`: green while broken, red when mended), FOR THE LEAD:** (i) seed 238: a copy inside the armed margin of a RESERVED COPY (not of one of the island's own vessels) is stepped out of the Armed tier and the host never asks for it; the directory measures the margin against the island's own vessels only, so it does not hold the island either; asked, it grants. It needs a decision on U4's "a member". (ii) seed 255, OPEN, NOT ANALYSED: after an attach onto an asked clock (U8b (ii)) an island holds a copy for the directory that is not in the island.
+- **Counted, not failed (the lead's):** two PARKED ships that overlap (U12 leaves them) of which one is then claimed: neither "became solid", U5 as written opens no pair, and contact is live between them.
+- **What a player sees of a pad** (review 1, findings 1, 9, 20 (a); `tests/universe/padView.ts`, looked at by BOTH lanes after every operation): never two vehicles on one pad on one clock; no seat unflown past `reservationHold`; no stay past `maxStayUpTime`. The first lane's 10,000 sequences count them; a new PAD CROWD in `fuzz.test.ts` decides (1,000 sequences, eight accounts, three pads, live and cohort slots, pad timers of seconds, the jump from a pad): **16,931 seats; 1,902 pairs on one pad on one clock, 4,235 seats unflown past the hold, 852 stays past the cap. ALL THREE FAIL TODAY** and are `it.fails` with the finding's number; pads.ts is untouched. The second lane makes no pad operation (a vehicle standing on a pad under `UniverseHost` needs the start placement only LocalSession has): its three counts are 0 by construction.
+- **The mutation runner** (finding 20 (b)): a twin must now fail an `expect`, not throw anything. **5 of 176 twins changed** (`U1.report`, `U4.losing.offer`, `U6.approach`, `U11.notice`, `U18.behind`: each test now states its rule in an assertion before the access that threw).
+
+### 0.00.D The pressure notice at release scale (`expiry.test.ts`, `PRESSURE_RELEASE_SCALE=1`; skipped otherwise: 171 s of CPU under load)
+
+DEFAULT rules (cap 50,000, threshold 35,000, floor 24 h, notice 3,600 s), 50,000 single-launch accounts at one
+launch per 6 s (83.3 h on the model clock), a ship and two spent stages each. The model is told what the
+census is told and reads every entry afresh every ten minutes against that. **The rule engages at launch
+32,590; the count then holds 35,610 to 35,611 (PLATEAU), peak 35,611, HEADROOM UNDER THE CAP 14,389; 17,450
+dates set, each an hour or more ahead; 16,807 ships went by pressure, EVERY ONE after its entry had shown that
+date for 3,600 s or longer; 42 owners came back half-way through their notice and kept their ships; 0
+launches refused, nothing taken at the cap.** A sweep over 35,000 rows under pressure costs about 30 ms
+(5,000 sweeps in the run): the number section 8 said was not measured.
+
+### 0.00.E For the lead and the fix round
+
+1. The two expected failures and the counted case of 0.00.C. 2. `UniverseHost.reserve(h, true)` asks for
+EVERY copy without a grant when the island is held for one: a copy 450 m away is reserved with it and the
+directory lets that grant go after `reservationReleaseDelay` (seen in the stranger-claims case; not changed:
+it changes which copies an island reserves, and with it the journal of any flight that has one). 3. A time
+request is judged on the island's last report (a control tick old under the executor): a jump granted to a
+craft that opened its throttle since cannot land on rails and comes forward by its steps (`land` says so);
+a gateway asks after a pass. 4. `Universe.timeRequest` jumps and rails warps on real islands had no test
+before today: faults 2, 3, 5 and 6 were all on that path. 5. New decisions D43, D44 (section 3); two new
+switches (section 9).
+
+## 0.0 THE STATE AT BUILDER 3C'S STOP (2026-12-01): it overrides what sections 0 to 9 say where they differ
 
 Builder 3C had the lead's list of nine items to close the package. DONE: D-A (the rule of a replica), item 2
 (the messages), item 4 (the merge pass), D-B and D-C (the pressure rule, the row's memory), item 8 (the rules
@@ -157,6 +221,8 @@ its golden `d534fd6218d2189d`.
    and asserts what is there (dilation, the notice, replay from the journal equal); (b) the pairing rule
    (deterministic: by id order, smallest pieces first, within a distance), as an island operation so that
    replicas and the journal carry it.
+(ITEMS 2 AND 3 BELOW ARE DONE by builder 3D: section 0.00. Item 1 is contact-docking's by the lead's decision; item 4 stands.)
+
 2. **The four adversarial cases still in part (list item 5; section 6): NOT written.** Repeated stranger
    claims against `liveTick + advanceLimit` (rule tests `U2.liveAnchor`, `U4.reserve.window` exist; the
    repeated-claim scenario on real islands does not); the vacant helm of a docked parked ship (needs a docked
@@ -469,6 +535,8 @@ GONE: `SchedulerRules`, `DEFAULT_SCHEDULER_RULES`, `HostOptions.scheduler`, `Uni
 | D39 | 15.5 (the cap binds; lead decision D-B) | At the cap, what no owner's retention keeps goes before a launch is refused, IN THIS ORDER: debris (anybody's: a spent stage is on its own clock, not its launcher's), then wrecks, then unowned craft; within each the oldest first by its own retention clock; reason `pressure`, no notice. At admission until there is room for the launch; at the end of every sweep down to the cap. A launch is refused only when nothing removable is left. A craft with an owner is never taken by a launch: it goes by its owner's date (the retention, or the date D38 set and showed), so at the cap a launch IS refused while the only objects left are owned craft whose date is ahead | "Never above the per-lobby cap" was the floors' bound, not the cap's: one object that was nobody's let every launch through. With the default rules the notice cannot make the cap refuse: it would take more than `cap - threshold` (15,000) arrivals inside one notice, and the pads seat 600 an hour |
 | D40 | 7.3 (the spatial hash of attended vessels) | The merge pass and the approach horizon read a grid of the members of the islands of one clock about one body, made again once a control tick; an island looks at the islands in the 27 cells about its members. The horizon is the same number as before (the far islands are asked exactly when the caller wants to coast further than the grid vouches for) | 499,500 pair looks a pass and a thousand passes a control tick at 1,000 islands before; 4.8 % of a core after |
 | D41 | 14 (the near tier's reference orbit) | A session holds, per island of its near tier, a reference orbit sent as `nearOrigin`: the island's own where it has one (the star's sphere), else the Kepler orbit through the first vessel seen of it, replaced when a vessel is further than the session's reach from it. The objects of a clock outside every island have one origin of their own (`farSetNumber`) | An island about a planet has no reference orbit (BCI); the wire's near vessel is a pose against one |
+| D43 | U4, U8, U9 (a reservation and a jump; builder 3D) | A reservation does not travel through a jump. The islands of a clock that jumps (its host's `jumpToTick`, the advance for a visitor) part from their copies at the tick they leave: an uncommitted reservation ends there as a journaled release, the vessel exactly as it was; at the arrival tick what is solid and near is admitted and reserved afresh under the window of THAT tick (U2), U5 for an overlap | A grant is made for the island's tick inside the solid window and the carry limit; the landing tick is another one (the copy's horizon, its chain's end or its owner's limit may lie between). Carried, a stranger reserved at +0, jumped and committed where it landed: the head went past `liveTick + advanceLimit`. The fork path of a jump dropped the reservation already (the old island dissolves); and an island with a copy inside its margin cannot land on rails |
+| D44 | U8, U1 (who lands with a jump; builder 3D) | `clockPlan.settle` moves an island's tick only when everything the island holds lands there (a jump of its clock settles every vessel of it, and the island's tick goes with the last). A vessel that goes on alone, onto another clock, takes neither the island's tick nor the vessels it leaves | `jumpToClock` settled the jumper while it was still in its island: the island she left was held at her jump's tick on its old clock, and its vessels' heads followed |
 | D42 | 26, 15.5 (rule values without a rules field) | `PendingRules` of `src/core/contracts/universe.ts` (`UniverseCore.pendingRules`): `pressureNotice`, `limitNoticeLead`, `screenWindowMin`, `screenWindowPerRate`. Request universe-directory-5 asks for them as rules fields in one layout change of the `rules` message | The wire's rules codec names every field |
 
 ## 4. Open requests
@@ -502,25 +570,25 @@ THE ACCEPTANCE TABLE OF THE BRIEF, in short: rule tests with removal MET; fuzzer
 
 ## 6. The adversarial cases of 28.2 (those that need no contact)
 
-"Rule test": asserted on directory records, with its mutation twin. "Real islands": through `UniverseHost` on islands of src/sim/island. 17 rows: 13 written as the case words them, 4 in part.
+"Rule test": asserted on directory records, with its mutation twin. "Real islands": through `UniverseHost` on islands of src/sim/island. 17 rows, ALL WRITTEN AND PASSING since builder 3D (the four that were in part: 0.00.B). What waits for contact-docking (first-touch detection, capture): the vacant helm ON REAL ISLANDS, the collision itself of the dropped stage and of the 65th vessel, fragment merging.
 
 | Case | State |
 |---|---|
 | Echo parking cleared or recovered | WRITTEN. One scenario (rules-u1-u5, "echo parking"): a pilot a minute ahead on a clock of her own parks where another pilot's ship will be and leaves; the live clock cannot admit the parked ship before its head; when it reaches it the parked ship is the later arrival, pushed clear, recovered after 30 s, the victim untouched. On real islands (`clearing.test.ts`): the pair is off from the tick the copy is in the island, the end by clearance and by recovery; nothing pushes there (contact-docking: request universe-directory-1) |
-| Repeated stranger claims do not move a ship beyond `liveTick + advanceLimit` | PART. Rule tests (U2.liveAnchor, U4.reserve.window); not as a repeated-claim scenario |
-| Carry limit: vacant helm of a docked parked ship; an idle or disconnected pilot's island at 100,000x; advancing an idle group | PART. The idle group is WRITTEN (`U9.carry`: refused with the tick the limit allows; the owner at the keys may accept); the carry limit stops a clock (`carry.limit`, `carry.accepted`); the vacant helm of a docked ship is not one scenario |
-| Merged assembly's limit is the minimum | WRITTEN, rule test (`U2.minimum`) |
+| Repeated stranger claims do not move a ship beyond `liveTick + advanceLimit` | WRITTEN AND PASSING on real islands (3D: `adversarial-claims.test.ts`, 0.00.B; five twins red). It found faults 1, 2 and 3 of 0.00.A |
+| Carry limit: vacant helm of a docked parked ship; an idle or disconnected pilot's island at 100,000x; advancing an idle group | WRITTEN AND PASSING: the vacant helm whole, on directory records (3D: `adversarial-claims.test.ts`; `carry.limit`, `carry.accepted` red); the idle group (`U9.carry`). On REAL islands the vacant helm waits for contact-docking (the capture that makes the docked assembly). The idle or disconnected pilot's island at 100,000x is covered by its rules (`U6.idle`, `carry.limit`), not as one scenario |
+| Merged assembly's limit is the minimum | WRITTEN AND PASSING, rule test (`U2.minimum`) and in the vacant-helm case (3D: the clock's carry limit and the parted assembly's window; `U2.minimum`, `U2.limit` red) |
 | Two islands at different ticks, one passive station, the same wall millisecond: docking speed and 1 km/s; identical in a replay | WRITTEN on real islands (second builder) |
 | Sweep, safing, fate and attach during a reservation | WRITTEN, rule tests with twins: the sweep (`expiry.passiveOnly`, `U4.order`), pad safing (`U4.order.safing`), a fate (`U4.order.fate`), the owner's attach seated in the holder's island (`U4.order.attach`) |
 | Fly-by releases with the head unchanged | WRITTEN on real islands |
 | The warp-pinning guest and the join cooldown | WRITTEN, rule test (`clock.cooldown`, `clock.guestForks`): the host is not slowed; 60 s, and 30 minutes after the host forked away |
 | An island split keeps one clock | WRITTEN, rule test (`clock.sticky`); on real islands the pair of the rendezvous parts again on one clock |
-| Jump refusal with its alternative; the chained in-phase jump through a crowded orbit | PART. U8 tests with one crosser (`U8.encounter`, `U8.arrival`); not with several, not with `inPhaseTick` in the chain |
+| Jump refusal with its alternative; the chained in-phase jump through a crowded orbit | WRITTEN AND PASSING (3D: `adversarial-jumps.test.ts`, 0.00.B; four twins red). `inPhaseTick` is called by the test: nothing in src/universe offers the in-phase jump yet (every `TimeOffer.inPhase` is false; the planner that offers it is the app's) |
 | Linked pilots on crossing orbits at 100,000x stopped by screening | WRITTEN, rule test with its twin (rules-u6-u11, "two linked pilots on crossing orbits"): both agree on 100,000x on one shared clock; the clock is at 1x from 10 s before they meet (`limitedBy` names both), both still flying, kilometres apart |
 | Clearance shortened by a later commit, never to a displayed tick | WRITTEN, rule test (`U10.rescreen`, `U10.displayed`) |
 | Logout 130 s before a live-clock impact; explicit leave during a burn; socket loss at 10,000,000x | WRITTEN, rule tests with twins. The logout (rules-u12-u19, "logging out 130 s before"): flown for the grace, passive for the 10 s that are left with its fate pending, flown unattended from its horizon; an explicit leave: passive at the leave tick, the same fate. The leave during a burn (`U16.throttle`) and the lost socket at 10,000,000x (`U16.hold`) are the first builder's |
 | A stage dropped by one pad's rocket is solid to a rocket launched two minutes later | WRITTEN on real islands (second builder) |
-| Debris on a free-return orbit viewed and claimed at +10 days; a viewer past the chain end | PART. The viewer past the chain's end is WRITTEN on a coast into the Moon's sphere (`U2.chainEnd`: "not computed this far ahead"; `U14.cap`); the claim at +10 days is not |
+| Debris on a free-return orbit viewed and claimed at +10 days; a viewer past the chain end | WRITTEN AND PASSING (3D: `adversarial-chains.test.ts`, 0.00.B; five twins red) |
 | A 65th vessel is still admitted | WRITTEN on real islands (second builder). Fragment merging beyond the budget: not built (1.L) |
 | Every expiry row; churn | WRITTEN, rule tests with a twin per row (`expiry.*`, `pressure.*`), the churn, and the churn under pressure (1.R (c)) |
 
@@ -702,6 +770,9 @@ Rule (its switch in `src/universe/ruleSwitch.ts`, whose table says what is off) 
 | `U4.release.delay` | rules-u1-u5 | RELEASE: a fly-by within 1 km without contact leaves the head unchanged and releases the reservation after 10 s outside the armed margin | red |
 | `U4.release.dissolve` | rules-u1-u5 | RELEASE when the island dissolves and when its epoch is fenced | red |
 | `U4.release.fence` | rules-u1-u5 | RELEASE when the island dissolves and when its epoch is fenced | red |
+| `U4.release.jump` (3D, new switch) | rules-u1-u5; adversarial-claims | RELEASE at a jump: a reservation does not travel through a jump of its island; the repeated stranger claims | red |
+| `U8.alone` (3D, new switch) | rules-u6-u11 | a pilot who jumps onto another clock goes alone: the island she leaves stays at its tick on its clock | red |
+| 3D's further twins of existing switches | adversarial-claims, adversarial-jumps, adversarial-chains, clearing | `U2.liveAnchor`, `U4.release.fence`, `U4.reserve.fence`, `clock.cooldown`, `carry.limit`, `carry.accepted`, `U2.minimum`, `U2.limit` (twice), `U8.encounter`, `U8.arrival`, `U10.rescreen`, `U10.displayed`, `U14.cap`, `U2.chainEnd`, `U2.horizon`, `U4.admit.window`, `U5.pair` | red (each on an assertion: 0.00.C) |
 | `U4.reserve.exclusive` | rules-u1-u5 | LOSING: the denied island loses its copy at the stamped tick and its pilot is offered a jump (behind) or hold and ask-to-advance (ahead) | red |
 | `U4.reserve.fence` | rules-u1-u5 | RESERVE: an island never steps a tick with an unreserved copy inside the armed margin; the grant is in memory, epoch-fenced, and does not move the head | red |
 | `U4.reserve.headStays` | rules-u1-u5 | RESERVE: an island never steps a tick with an unreserved copy inside the armed margin; the grant is in memory, epoch-fenced, and does not move the head | red |
