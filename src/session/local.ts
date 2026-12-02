@@ -23,7 +23,7 @@
  * members only, all of which this class has (`asWorld`, the one cast; they take an interface when they move
  * with session-switch).
  */
-import type { CommandResult, ControlInputs, PlayerCommands } from '@/core/contracts/controls';
+import type { ControlInputs, PlayerCommands } from '@/core/contracts/controls';
 import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS, type DefLibrary, type ScenarioDef } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import type { LocalSession, SessionDebug } from '@/core/contracts/session';
@@ -701,6 +701,3 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     };
   }
 }
-
-/** A command result for the callers that need one without a seat. */
-export const NOTHING_WAITS: CommandResult = { ok: false, reason: 'No launch request is waiting: a local session answers a spawn at once' };

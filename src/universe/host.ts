@@ -469,7 +469,7 @@ export class UniverseHost {
   took(islandId: string, report: AdvanceReport): void {
     const h = this.islands.get(islandId);
     if (!h) return;
-    this.absorb(h, report, false);
+    this.absorb(h, report);
     this.settle();
   }
 
@@ -614,7 +614,7 @@ export class UniverseHost {
           const left = { vessel: m.vessel, bornTick: m.bornTick, revision: m.revision, orbit: m.orbit, railsEvent: m.railsEvent };
           this.row(h, 'input', h.island.tick, input);
           const receipt = h.island.applyInput(input);
-          if (receipt.report) this.absorb(h, receipt.report, false);
+          if (receipt.report) this.absorb(h, receipt.report);
           h.replan.delete(input.vesselId);
           // The row is still there: the vessel only left THIS island (a copy denied or released, a vessel that
           // moves to another clock). The vessel itself goes back to the far set of the clock that paces it; a
@@ -632,7 +632,7 @@ export class UniverseHost {
         if (input.kind === 'reservation' && !h.island.member(input.vesselId)) return;
         this.row(h, 'input', h.island.tick, input);
         const receipt = h.island.applyInput(input);
-        if (receipt.report) this.absorb(h, receipt.report, false);
+        if (receipt.report) this.absorb(h, receipt.report);
         return;
       }
       case 'clearing': {
@@ -905,7 +905,7 @@ export class UniverseHost {
     this.clockDriver?.(h.clockId, island.tick);
     // What the objects outside the island did in this advance comes first (their events and fates), then the island's.
     this.farSaid();
-    this.absorb(h, report, true);
+    this.absorb(h, report);
     this.far(h.clockId).stampAges(island.tick);
     const cadence = rails || island.tick % CONTROL_TICK_STEPS === 0;
     if (cadence) {
@@ -919,9 +919,8 @@ export class UniverseHost {
   }
 
   /** What an advance did, as the directory must know it: vessels born, vessels gone, trajectories that changed. */
-  private absorb(h: HostedIsland, report: AdvanceReport, advance: boolean): void {
+  private absorb(h: HostedIsland, report: AdvanceReport): void {
     const island = h.island;
-    void advance;
     if (report.events.length > 0) this.listener.events?.({ islandId: h.id, clockId: h.clockId, bodyId: island.bodyId, tick: island.tick }, report.events);
     for (const a of report.arrivals) {
       const m = island.member(a.vesselId);
@@ -1377,7 +1376,7 @@ export class UniverseHost {
     this.row(h, 'input', h.island.tick, full);
     const receipt = h.island.applyInput(full);
     this.u.noteInput(accountId, stamp);
-    if (receipt.report) this.absorb(h, receipt.report, false);
+    if (receipt.report) this.absorb(h, receipt.report);
     this.listener.inputApplied?.(accountId, h.id, seq, stamp, receipt.appliedTick);
     this.settle();
     return { acceptance, receipt, seq };
