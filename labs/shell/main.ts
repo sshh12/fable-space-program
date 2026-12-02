@@ -223,7 +223,9 @@ async function boot(): Promise<void> {
 
   // The craft's own name on every card that names it (the fake's default name is a builder's word, not a craft's).
   const display = displayId && displayVehicle ? { vehicleId: displayId, parts: displayParts, vesselName: displayVehicle.name } : {};
-  const sim = createFakeSession(defs, { scene: 'pad', siteId: site.id, ut, ground: { height: padElevation, originHeight: -stackLow, clearance: homePad.mountHeight }, ...display });
+  // &scene=lowOrbit: the craft in a low orbit instead of on its pad (the Resume card's picture: a ship in orbit;
+  // the menu's flow to a pad means nothing on such a page).
+  const sim = createFakeSession(defs, { scene: query.get('scene') === 'lowOrbit' ? 'lowOrbit' : 'pad', siteId: site.id, ut, ground: { height: padElevation, originHeight: -stackLow, clearance: homePad.mountHeight }, ...display });
   const app = await createLabApp({ canvas, name: 'shell', defs, sim, features: [], autoReady: false });
   const errors = (m: string): void => app.testApi.reportError(m);
   const fonts = loadShellFonts('/assets/ui/fonts/', errors).then(() => {
@@ -529,7 +531,8 @@ async function boot(): Promise<void> {
   // Settings > Graphics: capability-settings' model over this page's renderer (settingsHost.ts), in place once the features declare their settings.
   const settingsHost: SettingsHost = { graphics: null };
   // The account: an existing one by default (Play goes straight to the deploy flow); &identity=new is the first Play.
-  const identity = createIdentityFixture({ callsign: query.get('identity') === 'new' ? null : 'PLOVER-7', taken: ['KESTREL-41', 'ORION', 'VEGA'], answerSeconds: 0.25, accounts: [{ callsign: 'KESTREL-41', recoveryCode: LAB_RECOVERY_CODE }] });
+  // &callsign=<string>: the account's callsign as the service states it (a test hands in a hostile one).
+  const identity = createIdentityFixture({ callsign: query.get('identity') === 'new' ? null : (query.get('callsign') ?? 'PLOVER-7'), taken: ['KESTREL-41', 'ORION', 'VEGA'], answerSeconds: 0.25, accounts: [{ callsign: 'KESTREL-41', recoveryCode: LAB_RECOVERY_CODE }] });
   const shell = createShell({
     root: uiRoot,
     canvas,

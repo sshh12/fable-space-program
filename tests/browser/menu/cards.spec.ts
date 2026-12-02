@@ -57,7 +57,6 @@ test('render the cards', async ({ page, pageLog }) => {
     if (homeLight === 'day') {
       await take('hub-launch', { subject: 'pad', siteId: home.id, padId: home.pads[0]!.id }, query, 'the home pad from the hold of the flight down, at its local noon');
       await take('hub-practice', { subject: 'turntable' }, query, 'the first craft the library can show, on its pad, at local noon');
-      await take('hub-resume', { subject: 'earth' }, query, 'the planet from the menu orbit above the dawn line');
     }
     // The sites are far apart in longitude: at the home pad's noon the other is in its night, and the reverse.
     for (let i = 0; i < all.length; i++) {
@@ -65,6 +64,12 @@ test('render the cards', async ({ page, pageLog }) => {
       await take(`site-${all[i]!.id}-${light}`, { subject: 'site', siteId: all[i]!.id }, query, `${all[i]!.name} from above with its pads in view, ${light} there (the home pad at its local ${homeLight === 'day' ? 'noon' : 'midnight'})`);
     }
   }
+  // Resume: a ship in orbit (review 2: the card showed a second arc of light). The lab's craft in a low orbit,
+  // seen from beside it with the planet behind; and the planet from the menu orbit, kept as a second picture.
+  const orbit = '&queue=free&live=0&scene=lowOrbit&reduced=1';
+  await openLab(page, orbit);
+  await take('hub-resume', { subject: 'turntable' }, orbit, 'the first craft the library can show, in a low orbit of the Earth');
+  await take('hub-earth', { subject: 'earth' }, orbit, 'the planet from the menu orbit, on the day side of the dawn line');
   const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: process.cwd() }).toString().trim();
   const manifest = {
     $comment: 'Pictures of the menu cards, rendered by the game itself: tests/browser/menu/cards.spec.ts with CARDS_RECORD=1, the shell lab (labs/shell) on the real render packages, real Chrome on the GPU of the build machine. Every picture is original work of this project (no outside source).',

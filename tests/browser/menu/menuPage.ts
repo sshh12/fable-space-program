@@ -80,7 +80,7 @@ declare global {
       view(h: { subject: string; siteId?: string; padId?: string }): void;
       endFlight(cause: string, reason?: string | null): void;
       sites: { id: string; name: string; pads: { id: string; name: string; class: string }[] }[];
-      shell: { machine: { send(e: unknown): boolean }; update(realDt: number): void };
+      shell: { machine: { send(e: unknown): boolean }; update(realDt: number): void; flightEnded(end: { cause: string; craftName: string | null; reason: string | null }): void };
     };
   }
 }
