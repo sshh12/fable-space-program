@@ -55,6 +55,8 @@ export interface FakeOptions {
   startHidden?: boolean;
   /** The simulation probe's times, ms, in order (default 60, 44, 43.7, 45: the first is the warm-up). */
   cpuProbes?: number[];
+  /** The p95 of the main thread's frame time in each window of a shot that asks for windows, ms (default: none given; the whole time's p95 is 4). */
+  cpuWindows?: number[];
 }
 
 export interface FakeHost extends CalibrationHost {
@@ -97,13 +99,16 @@ export function fakeHost(k: number, o: FakeOptions = {}): FakeHost {
       const g = groupsAt(shot.id, profile);
       const ms = Object.values(g).reduce((a, b) => a + b, 0);
       host.runs.push({ shotId: shot.id, profile, governor: opts.governor, attribution: opts.attribution, measureS: opts.measureS, ms });
+      opts.onStage?.('loading');
+      opts.onStage?.('settling');
+      opts.onStage?.('measuring');
       if (o.throwAt === call) throw new Error('the scenario did not load');
       const m = shots.find((s) => s.shotId === shot.id)!;
       const pixels = profilePixels(profile, displayPx, m.interior);
       if (o.lostAt === call) return { frames: [], cpuP95Ms: Number.NaN, pixels, lost: true, hidden: false };
       const n = o.frames ? o.frames(call, shot.id) : 60;
       const frames: FrameSample[] = Array.from({ length: n }, () => (o.perPass === false ? { total: ms, passes: {} } : { total: ms, passes: Object.fromEntries(Object.entries(g).map(([group, v]) => [PASS_OF[group]!, v])) }));
-      return { frames, cpuP95Ms: 4, pixels, lost: false, hidden: o.hiddenAt?.(call) ?? false };
+      return { frames, cpuP95Ms: 4, pixels, lost: false, hidden: o.hiddenAt?.(call) ?? false, ...(opts.cpuWindows && o.cpuWindows ? { cpuWindowsP95Ms: o.cpuWindows.slice(0, opts.cpuWindows) } : {}) };
     },
     async cpuProbe() {
       const list = o.cpuProbes ?? [60, 44, 43.7, 45];

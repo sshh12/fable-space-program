@@ -62,11 +62,13 @@
     "headroom": 2
   },
   "calibration": {
-    "$comment": "minFps: a shot with fewer measured frames per second of its measure time is not a measurement. idleWaitS: how long a shot waits for the renderer to be idle before it settles, at most. hiddenRetries: how often a shot is flown again after the tab was hidden under it. cpuProbes: simulation probes of the CPU score (the first warms up, the best of the rest counts).",
+    "$comment": "minFps: a shot with fewer measured frames per second of its measure time is not a measurement. idleWaitS: how long a shot waits for the renderer to be idle before it settles, at most. hiddenRetries: how often a shot is flown again after the tab was hidden under it. cpuProbes: simulation probes of the CPU score (the first warms up, the best of the rest counts). cpuWindows, cpuMeasureS: the CPU score's frame time is the least p95 of this many consecutive windows of the lift-off at the fixed profile, cpuMeasureS seconds in all (half a second a window: the second largest of about 30 frames).",
     "minFps": 2,
     "idleWaitS": 8,
     "hiddenRetries": 2,
-    "cpuProbes": 4
+    "cpuProbes": 4,
+    "cpuWindows": 3,
+    "cpuMeasureS": 1.5
   },
   "shots": [
     {

@@ -262,7 +262,7 @@ describe('the CPU score (finding 10, decision 9)', () => {
     expect(host.cpuCalls).toBe(table.calibration.cpuProbes);
     // The frame second: the lift-off as the game draws it (no attribution), at the minimum preset's cap and live levels, the rebuild setting left alone.
     const frame = host.runs.at(-1)!;
-    expect(frame).toMatchObject({ shotId: 'liftoff', attribution: false, governor: false, measureS: table.probe.measureS });
+    expect(frame).toMatchObject({ shotId: 'liftoff', attribution: false, governor: false, measureS: table.calibration.cpuMeasureS });
     expect(frame.profile).toEqual(cpuFrameProfile(table, settings, r.profile));
     expect([frame.profile.pixelCap, frame.profile.levels['clouds'], frame.profile.levels['terrain'], frame.profile.levels['shadows']]).toEqual([0.9, 'low', 'low', 'ultra']);
     // The same profile whatever the calibration chose (a slower GPU, another result): the same main-thread work.
@@ -272,6 +272,24 @@ describe('the CPU score (finding 10, decision 9)', () => {
     expect(rs.cpuScore).toBe(r.cpuScore);
     expect(r.cpu).toEqual({ frameP95Ms: 4, simMs: 43.7, probesMs: [60, 44, 43.7, 45] });
     expect(r.cpuScore).toBe(100);
+  });
+  it('takes the frame time as the best of several warm windows: a burst of another program spoils one window, not the score', async () => {
+    // Three windows of the measure time; the first was hit by something else on the machine.
+    const burst = await runCalibration(fakeHost(1, { cpuWindows: [9.5, 4.1, 4.3] }), table, opts());
+    expect(burst.cpu!.frameP95Ms).toBe(4.1);
+    const quiet = await runCalibration(fakeHost(1, { cpuWindows: [4.2, 4.1, 4.3] }), table, opts());
+    expect(quiet.cpuScore).toBe(burst.cpuScore);
+    // A window that measured nothing is not a best: it is left out; a host that gives no windows is read over the whole time.
+    expect((await runCalibration(fakeHost(1, { cpuWindows: [0, Number.NaN, 4.4] }), table, opts())).cpu!.frameP95Ms).toBe(4.4);
+    expect((await runCalibration(fakeHost(1), table, opts())).cpu!.frameP95Ms).toBe(4);
+    expect(table.calibration.cpuWindows).toBeGreaterThanOrEqual(3);
+  });
+  it('says what a shot is doing while it streams its scene (the first minute: the seconds are named)', async () => {
+    const seen: string[] = [];
+    await runCalibration(fakeHost(1), table, { ...opts(), onProgress: (p) => seen.push(progressLine(p)) });
+    expect(seen.some((l) => /^first look · lift-off · loading the scene · \d+ s$/.test(l))).toBe(true);
+    expect(seen.some((l) => /^shot 2 of \d+ · pad at dawn · loading the scene/.test(l))).toBe(true);
+    expect(seen.some((l) => /^shot 2 of \d+ · pad at dawn · \d+ s$/.test(l))).toBe(true);
   });
   it('is null, never a number, when a probe did not measure', async () => {
     const r = await runCalibration(fakeHost(1, { cpuProbes: [Number.NaN] }), table, opts());

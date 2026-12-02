@@ -51,7 +51,16 @@ export interface ShotRun {
   lost: boolean;
   /** The document was not visible at some moment of the shot: its frames are not a measurement. */
   hidden: boolean;
+  /**
+   * When the shot was asked for `cpuWindows`: the p95 of the main thread's frame time in each of that many
+   * consecutive, equal parts of the measure time, ms (the same zone as `cpuP95Ms`). The CPU score takes the
+   * least of them: another program's burst spoils one part, not the number.
+   */
+  cpuWindowsP95Ms?: number[];
 }
+
+/** What a shot is doing, for the progress line: streaming and building what it draws, then settling, then measuring. */
+export type ShotStage = 'loading' | 'settling' | 'measuring';
 
 export interface CalibrationHost {
   /** The quality settings the renderer's features declare (`coreOf(ctx).quality.settings()`). */
@@ -68,9 +77,10 @@ export interface CalibrationHost {
    * Fly a shot at a profile: apply it (`Renderer.setQuality`), start the shot's scenario, wait (at most
    * `idleWaitS`) until the renderer is idle, settle for `settleS`, then record `measureS` seconds of frames.
    * `governor` false pins the quality scale at 1 and the resolution at the profile's cap; `attribution` asks
-   * for per-pass GPU timings.
+   * for per-pass GPU timings. `cpuWindows` (the CPU score's shot) asks for `ShotRun.cpuWindowsP95Ms`.
+   * `onStage` is told when the shot starts loading, settling and measuring (the progress line says which).
    */
-  runShot(shot: ShotDef, profile: ResolutionProfile, opts: { governor: boolean; attribution: boolean; settleS: number; measureS: number; idleWaitS: number }): Promise<ShotRun>;
+  runShot(shot: ShotDef, profile: ResolutionProfile, opts: { governor: boolean; attribution: boolean; settleS: number; measureS: number; idleWaitS: number; cpuWindows?: number; onStage?: (stage: ShotStage) => void }): Promise<ShotRun>;
   /** Wall time of the fixed headless simulation workload of the CPU score (cpuScore.ts), ms. */
   cpuProbe(): Promise<number>;
 }
@@ -184,7 +194,7 @@ function session(host: CalibrationHost, table: QualityTable, opts: CalibrationOp
    * under (`hiddenRetries` times) or that has too few frames (once); then aborts. `fewOk` returns the
    * measurement with too few frames instead (the probe reads "below the minimum" from it).
    */
-  const fly = async (phase: CalibrationProgress['phase'], index: number, shot: ShotDef, profile: ResolutionProfile, o: { attribution: boolean; settleS: number; measureS: number; fewOk?: boolean }): Promise<ShotMeasurement> => {
+  const fly = async (phase: CalibrationProgress['phase'], index: number, shot: ShotDef, profile: ResolutionProfile, o: { attribution: boolean; settleS: number; measureS: number; fewOk?: boolean; cpuWindows?: number }): Promise<ShotMeasurement> => {
     let hiddenLeft = table.calibration.hiddenRetries;
     let fewLeft = 1;
     for (;;) {
@@ -195,7 +205,9 @@ function session(host: CalibrationHost, table: QualityTable, opts: CalibrationOp
       report(phase, index, shot.label);
       let run: ShotRun;
       try {
-        run = await host.runShot(shot, profile, { governor: false, attribution: o.attribution, settleS: o.settleS, measureS: o.measureS, idleWaitS: table.calibration.idleWaitS });
+        // The player is told what the seconds are: a shot that is still streaming and building its scene says so.
+        const onStage = (stage: ShotStage): void => report(phase, index, stage === 'loading' ? `${shot.label} · loading the scene` : shot.label);
+        run = await host.runShot(shot, profile, { governor: false, attribution: o.attribution, settleS: o.settleS, measureS: o.measureS, idleWaitS: table.calibration.idleWaitS, onStage, ...(o.cpuWindows ? { cpuWindows: o.cpuWindows } : {}) });
       } catch (e) {
         throw new ShotFailed(`the ${shot.label} shot failed (${e instanceof Error ? e.message : String(e)})`);
       }
@@ -204,7 +216,9 @@ function session(host: CalibrationHost, table: QualityTable, opts: CalibrationOp
         if (hiddenLeft-- > 0) continue;
         throw new CalibrationAborted('hidden', `the tab was not visible during the ${shot.label} shot`);
       }
-      const m = measureShot({ id: shot.id, interior: shot.camera === 'cockpit' }, run.frames, run.cpuP95Ms, run.pixels, profile.levels, settings, table.attribution);
+      // The CPU score's shot: the best of the windows' p95 (a host that gives no windows: the whole measure time's).
+      const windows = o.cpuWindows ? (run.cpuWindowsP95Ms ?? []).filter((x) => Number.isFinite(x) && x > 0) : [];
+      const m = measureShot({ id: shot.id, interior: shot.camera === 'cockpit' }, run.frames, windows.length > 0 ? Math.min(...windows) : run.cpuP95Ms, run.pixels, profile.levels, settings, table.attribution);
       if (validMeasurement(m, minFrames(o.measureS))) return m;
       if (o.fewOk && m.frames >= 1 && Number.isFinite(m.gpuP95)) return m;
       if (fewLeft-- > 0) continue;
@@ -263,8 +277,9 @@ export function cpuFrameProfile(table: QualityTable, settings: readonly Register
 }
 
 async function cpuIn(s: ReturnType<typeof session>, host: CalibrationHost, table: QualityTable, opts: CalibrationOptions, applied: ResolutionProfile, step: number): Promise<{ score: number | null; cpu: CalibrationResult['cpu'] }> {
-  // The frame time: one second of the confirmation shot as the game draws it (no attribution), at the fixed profile.
-  const frame = await s.fly('cpu', step, shotOf(table, table.confirm.shot), cpuFrameProfile(table, s.settings, applied, s.targetFps), { attribution: false, settleS: table.probe.settleS, measureS: table.probe.measureS, fewOk: true });
+  // The frame time: the confirmation shot as the game draws it (no attribution), at the fixed profile, as the
+  // BEST of several warm windows' p95 (decision 9: what another program does to one window is not this machine).
+  const frame = await s.fly('cpu', step, shotOf(table, table.confirm.shot), cpuFrameProfile(table, s.settings, applied, s.targetFps), { attribution: false, settleS: table.probe.settleS, measureS: table.calibration.cpuMeasureS, fewOk: true, cpuWindows: table.calibration.cpuWindows });
   const probesMs: number[] = [];
   for (let i = 0; i < table.calibration.cpuProbes; i++) probesMs.push(await host.cpuProbe());
   const simMs = bestProbe(probesMs);

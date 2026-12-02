@@ -19,7 +19,10 @@
  *                 `resident()` is false before
  *   visitShots()  open every shot in turn until the renderer is idle there (the spec records each shot's requests)
  *   probe()       the one-second probe alone (what a player who skips the calibration is left on)
- *   calibrate()   runCalibration over this page (refuses while not resident); the result is applied
+ *   calibrate()   runCalibration over this page (refuses while not resident); the result is applied and STORED
+ *                 as the app will store it (storeCalibration into localStorage under the adapter's key);
+ *                 an aborted calibration stores nothing. stored() reads the record back
+ *   idleLog       what was not idle, and when, while a shot waited for its scene (the probe's cold seconds)
  *   showShot(id, profile?)  place a shot for a picture or a measurement
  *   showScene(scene)        place any scenario with a chase or a cockpit camera (the measurements' scenes)
  *   cpuProbe()    the CPU score's simulation workload, ms
@@ -39,16 +42,20 @@ import { createFetchTileSource, createTerrainProvider } from '@/terrain';
 import { createMfdPainter, createNavballRenderer } from '@/ui';
 import {
   CalibrationNotReady,
+  GRAPHICS_STORE_KEY,
   loadNeeds,
   measureCpu,
   parseQualityTable,
+  presetOf,
   presetProfile,
   progressLine,
   prefetchNeeds,
+  readGraphics,
   residentFor,
   runCalibration,
   runProbe,
   seedPreset,
+  storeCalibration,
   type AdapterClass,
   type BenchNeeds,
   type CalibrationHost,
@@ -59,7 +66,9 @@ import {
   type ProbeResult,
   type ShotDef,
   type ShotRun,
+  type StoredGraphics,
 } from '@/bench';
+import { adapterKeyOf } from '@/gate/report';
 import { buildFeatures, FEATURE_PACKAGES, importPackages, importRealSession } from '../integration/features';
 import { createSlowGpu } from './slowGpu';
 
@@ -87,6 +96,12 @@ export interface BenchLab {
   probe(): Promise<ProbeResult>;
   calibrate(): Promise<CalibrationResult>;
   progress: CalibrationProgress[];
+  /** The record the last finished calibration stored for this adapter (null: nothing is stored). */
+  stored(): StoredGraphics | null;
+  /** Forget the stored record (a test starts from a machine that was never calibrated). */
+  forget(): void;
+  /** While a shot waited for its scene: at each change, the seconds since the wait began and who was not idle. */
+  idleLog: { shot: string; s: number; busy: string[] }[];
   setBallast(iterations: number): void;
   cpuProbe(): Promise<number>;
   /** The CPU score as a calibration ends with it: one second of the lift-off at the fixed profile, then the simulation probes. */
@@ -200,20 +215,38 @@ async function main(): Promise<void> {
         r();
       });
     });
-  /** Until the renderer is idle (its tiles, models and maps in), at most `maxS`. */
-  const idle = async (maxS: number, stop: () => boolean = () => false): Promise<boolean> => {
-    const until = performance.now() + 1000 * maxS;
+  /** Who is not idle now: the features by id, and 'core' when the renderer is busy with none of them (pipelines, meshes, a quality change). */
+  const busyNow = (): string[] => {
+    const f = built.features.filter((x) => x.isIdle !== undefined && !x.isIdle()).map((x) => x.id);
+    return f.length > 0 || app.renderer.isIdle() ? f : ['core'];
+  };
+  const idleLog: BenchLab['idleLog'] = [];
+  /** Until the renderer is idle (its tiles, models and maps in), at most `maxS`. `logAs` records who was busy, at each change. */
+  const idle = async (maxS: number, stop: () => boolean = () => false, logAs?: string): Promise<boolean> => {
+    const t0 = performance.now();
+    const until = t0 + 1000 * maxS;
+    let last = '';
+    const log = (): void => {
+      if (!logAs) return;
+      const busy = busyNow();
+      if (busy.join() === last) return;
+      last = busy.join();
+      idleLog.push({ shot: logAs, s: Math.round(performance.now() - t0) / 1000, busy });
+    };
     await nextFrame();
+    log();
     while (!app.renderer.isIdle()) {
       if (performance.now() >= until || stop()) return false;
       await nextFrame();
+      log();
     }
+    log();
     return true;
   };
   /** A shot placed as the calibration flies it: the scene, the idle wait, then the ignition. */
   const placeShot = async (shot: ShotDef, idleWaitS: number, stop?: () => boolean): Promise<void> => {
     await placeScene(sceneOf(shot));
-    await idle(idleWaitS, stop);
+    await idle(idleWaitS, stop, shot.id);
     if (shot.ignite) ignite();
     shotNow = shot.id;
   };
@@ -252,10 +285,23 @@ async function main(): Promise<void> {
         await app.renderer.setQuality!(profile);
         app.renderer.setGovernor(o.governor);
         app.renderer.setPerfAttribution(o.attribution);
+        o.onStage?.('loading');
         await placeShot(shot, o.idleWaitS, () => hidden);
+        o.onStage?.('settling');
         await seconds(o.settleS);
+        o.onStage?.('measuring');
         // One statistic for the main thread on both paths: the 'frame' zone's p95 over exactly the measured frames.
         app.renderer.resetPerf();
+        // The CPU score's shot: the same zone's p95 in each of `cpuWindows` equal parts of the measure time.
+        const windows: number[] = [];
+        const sampler = (async (): Promise<void> => {
+          const n = o.cpuWindows ?? 0;
+          for (let i = 0; i < n; i++) {
+            if (i > 0) app.renderer.resetPerf();
+            await seconds(o.measureS / n);
+            windows.push(app.renderer.perfSnapshot().cpu.p95);
+          }
+        })();
         if (timestamps) {
           app.renderer.onGpuFrame((f) => frames.push({ total: f.total, passes: o.attribution ? f.passes : {} }));
           await seconds(o.measureS);
@@ -278,9 +324,11 @@ async function main(): Promise<void> {
             frames.push({ total: performance.now() - t0, passes: {} });
           }
         }
-        const cpuP95Ms = app.renderer.perfSnapshot().cpu.p95;
+        await sampler;
+        // (With windows the whole time's p95 is not kept apart: the largest window's stands for it.)
+        const cpuP95Ms = windows.length > 0 ? Math.max(...windows) : app.renderer.perfSnapshot().cpu.p95;
         const [w, h] = app.renderer.frameContext?.renderSize ?? [canvas.width, canvas.height];
-        return { frames, cpuP95Ms, pixels: w * h, lost, hidden };
+        return { frames, cpuP95Ms, pixels: w * h, lost, hidden, ...(windows.length > 0 ? { cpuWindowsP95Ms: windows } : {}) };
       } finally {
         document.removeEventListener('visibilitychange', watch);
         app.renderer.onGpuFrame(null);
@@ -309,11 +357,26 @@ async function main(): Promise<void> {
       info.textContent = `CALIBRATING GRAPHICS FOR YOUR GPU\n${progressLine(p)}`;
     },
   });
+  // The store, as the app will use it (hand-off, "what app-integration-1 must do"): keyed on the adapter alone.
+  const adapterInfo = app.gpu.adapter.info;
+  const storeInput = (): Parameters<typeof storeCalibration>[0] => ({
+    table,
+    adapterKey: `bench-lab:${adapterKeyOf({ vendor: adapterInfo.vendor, architecture: adapterInfo.architecture, device: adapterInfo.device, description: adapterInfo.description })}`,
+    adapterClass,
+    context: null,
+    safe: query.get('safe') === '1',
+    storage: localStorage,
+    settingIds: settingIds(),
+    presetOf: (p) => presetOf({ table, settings: host.settings(), displayPx: host.displayPx() }, p),
+  });
   const bench: BenchLab = {
     seed,
     needs,
     problems,
     progress,
+    idleLog,
+    stored: () => readGraphics(localStorage, storeInput().adapterKey),
+    forget: () => localStorage.removeItem(GRAPHICS_STORE_KEY),
     settingIds,
     resident: () => host.resident(),
     setBallast: (n) => slow.setIterations(n),
@@ -358,8 +421,10 @@ async function main(): Promise<void> {
     async calibrate() {
       progress.length = 0;
       if (!host.resident()) throw new CalibrationNotReady();
+      // An aborted calibration throws here: nothing is stored and nothing is applied.
       const result = await runCalibration(host, table, options());
-      await app.renderer.setQuality!(result.profile);
+      const rec = storeCalibration(storeInput(), result, Date.now());
+      await app.renderer.setQuality!(rec.profile);
       info.textContent = `${result.outcome} · ${result.preset.toUpperCase()} · ${result.predictedWorstMs.toFixed(2)} ms predicted · confirm p95 ${result.confirm.measuredP95.toFixed(2)} ms`;
       return result;
     },

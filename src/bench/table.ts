@@ -86,6 +86,9 @@ export interface QualityTable {
     hiddenRetries: number;
     /** Simulation probes of the CPU score: the first warms the code up and is not counted, the best of the rest is. */
     cpuProbes: number;
+    /** The CPU score's frame time: this many consecutive windows of `cpuMeasureS` seconds in all; the least p95 of them counts. */
+    cpuWindows: number;
+    cpuMeasureS: number;
   };
   shots: ShotDef[];
   confirm: { shot: string; measureS: number };
@@ -202,6 +205,8 @@ export function parseQualityTable(json: unknown): QualityTable {
       idleWaitS: num(calibration['idleWaitS'], 'calibration.idleWaitS', 0, 120),
       hiddenRetries: num(calibration['hiddenRetries'], 'calibration.hiddenRetries', 0, 10),
       cpuProbes: num(calibration['cpuProbes'], 'calibration.cpuProbes', 2, 12),
+      cpuWindows: num(calibration['cpuWindows'], 'calibration.cpuWindows', 1, 12),
+      cpuMeasureS: num(calibration['cpuMeasureS'], 'calibration.cpuMeasureS', 0.5, 10),
     },
     shots,
     confirm: { shot: str(confirm['shot'], 'confirm.shot'), measureS: num(confirm['measureS'], 'confirm.measureS', 0.5, 30) },

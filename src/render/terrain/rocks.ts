@@ -20,6 +20,7 @@ import { coreOf, type Tracked } from '@/render/core';
 import type { TerrainAuthority } from '@/terrain';
 import type { MaterialSet, SurfaceParams } from './materials';
 import type { LodObserverFixed } from './quadtree';
+import { TERRAIN_QUALITY } from './quality';
 import { buildRockMesh, ROCK_LODS, ROCK_VARIANTS, ROCK_VERTEX_FLOATS } from './rockMesh';
 import { tileId } from './tileMath';
 
@@ -620,6 +621,8 @@ export class RockRenderer {
     this.unbuilt = 0;
     const t0 = performance.now();
     const pixelAngle = (2 * Math.tan(frame.camera.fovY / 2)) / frame.renderSize[1];
+    // The quality level's factor on the smallest rock drawn (quality.ts `rockPixels`; 1 at Ultra: the set's own value).
+    const rockPixels = coreOf(this.ctx).quality.params('terrain', TERRAIN_QUALITY)['rockPixels']!;
     for (const b of this.bodies) {
       const a = active.find((x) => x.id === b.info.id);
       const wasActive = b.active;
@@ -635,7 +638,7 @@ export class RockRenderer {
       b.prevRot = mat3.fromQuat(pose.prevQFixedToRoot);
       b.centre = pose.centerRelCam;
       b.prevCentre = pose.prevCenterRelCam;
-      b.rangePerRadius = 2 / (Math.max(p.rockMinPixels, 0.5) * pixelAngle);
+      b.rangePerRadius = 2 / (Math.max(p.rockMinPixels, 0.5) * rockPixels * pixelAngle);
       const range = p.rockRangeM;
 
       // Which chunks are in range changes slowly: scan again when an observer has moved a quarter chunk.
