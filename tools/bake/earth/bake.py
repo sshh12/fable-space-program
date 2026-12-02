@@ -36,7 +36,8 @@ skipped on a re-run with the same configuration):
                 first bake's memmap again, finds the overshoot groups and proves the stored tiles against the tools;
                 apply re-bakes the heights of levels 4-7 that read a repaired cell, and their water mask; albedo
                 re-bakes their imagery (the Blue Marble quadrants are fetched again) and land cover; resident reports
-                what the repair would change in the resident levels 0-3 (never written); the manifest is not touched
+                what the repair would change in the resident levels 0-3 (never written); apply and albedo give the
+                manifest its new contentHash (coastfix-manifest: the same for a repair applied before they did)
 
 Runs under the bake venv (data/cache/earth/venv), creating it from requirements.txt when missing.
 """
@@ -76,7 +77,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("step", choices=["site", "heights", "albedo", "watermask", "night", "landcover", "clouds",
                                      "globals", "region", "all", "manifest", "contact", "recovery", "cleanup",
                                      "status", "despike", "stage", "swap", "pads", "quality", "accept",
-                                     "coastfix-plan", "coastfix-apply", "coastfix-albedo", "coastfix-resident"])
+                                     "coastfix-plan", "coastfix-apply", "coastfix-albedo", "coastfix-resident", "coastfix-manifest"])
     ap.add_argument("--region", help="region id (data/defs/regions/<id>.json); default: every earth-* region that "
                                      "is not staged")
     # pads / quality (padresolve.py, groundquality.py): the site is named here, no site file is read

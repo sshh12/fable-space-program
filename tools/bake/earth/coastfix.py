@@ -40,8 +40,11 @@ the polar prefilter, so every level derives from the repaired source. For the EX
           data/cache/earth/work/coastfix-backup); then the layers derived from the heights for the same tiles
   resident   what the repair would change in the resident levels (0..RESIDENT_HEIGHT_LEVEL): a report, no tile written
 The resident levels are the stable surface of the simulation, pinned with the golden mission; they are NOT written
-here, and neither are the unit records or the manifest: the tile set keeps its contentHash until the lead moves the
-resident levels (docs/handoff/terrain-artefacts.md).
+here. A tile whose bytes change gets its new content hash in the same step: `apply` and `albedo` end by writing a
+record of the tiles they changed per layer (data/cache/earth/state/<layer>-earth-coastfix/applied.json) and the
+manifest; the record enters the layer's build hash (manifest.build_hash) and so the manifest's contentHash, and it
+is named so that it enters NEITHER the build hash of the layer's global scope NOR a region's: the configurations
+of the steps that depend on those (the global land cover, the regional layers) stand, and no unit is re-baked.
 """
 from __future__ import annotations
 
@@ -610,6 +613,31 @@ def apply_albedo(l7_changed: list[tuple[int, int, int]]) -> dict:
     return out
 
 
+# -- the manifest: a new content hash with the tiles ------------------------------------------------------------------
+STAMP_LAYERS = (("height", "heights"), ("watermask", "watermask"), ("albedo", "albedo"), ("landcover", "landcover"))
+
+
+def stamp_manifest() -> dict:
+    """Write the per-layer records of the tiles this repair changed and the manifest (module docstring)."""
+    from common import layout
+    from earth import manifest, region as regmod
+    rec = read_json(RECORD)
+    before = layout.read_manifest(paths.TILESET)["contentHash"]
+    for layer, key in STAMP_LAYERS:
+        if key not in rec:
+            continue
+        lines = sorted("/".join(str(v) for v in t["tile"]) + ":" + t["newSha256"]
+                       for level in range(7, PINNED, -1) for t in rec[key][str(level)])
+        write_json(paths.STATE / f"{layer}-{paths.TILESET}-coastfix" / "applied.json",
+                   {"cfg": CFG, "tiles": len(lines), "tilesSha256": sha256("\n".join(lines).encode("utf-8"))})
+    manifest.write_all(regmod.list_regions())
+    m = layout.read_manifest(paths.TILESET)
+    out = {"contentHashBefore": before, "contentHashAfter": m["contentHash"],
+           "build": {layer: m["layers"][layer]["build"] for layer, _ in STAMP_LAYERS}}
+    log(f"coastfix manifest: contentHash {before} -> {m['contentHash']}")
+    return out
+
+
 # -- the steps of bake.py ---------------------------------------------------------------------------------------------
 def _record(update: dict) -> dict:
     rec = read_json(RECORD) if RECORD.is_file() else {}
@@ -631,6 +659,7 @@ def step_apply() -> None:
                    "reproduction": {k: {"tiles": v["tiles"], "differ": len(v["differ"])} for k, v in plan_["reproduction"].items()},
                    "heights": heights_})
     _record({"watermask": apply_watermask(_changed(rec, "heights", 7))})
+    _record({"manifest": stamp_manifest()})
 
 
 def step_albedo() -> None:
@@ -638,6 +667,12 @@ def step_albedo() -> None:
     l7 = _changed(rec, "heights", 7)
     rec = _record({"albedo": apply_albedo(l7)})
     _record({"landcover": apply_landcover(l7)})
+    _record({"manifest": stamp_manifest()})
+
+
+def step_manifest() -> None:
+    """For a repair applied before the steps stamped the manifest themselves."""
+    _record({"manifest": stamp_manifest()})
 
 
 def step_resident() -> None:

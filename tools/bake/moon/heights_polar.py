@@ -10,7 +10,9 @@ and a tile that straddles the cap's edge changes only inside it. Shared vertices
 
 Only levels heights_global.EXACT_POLAR_MIN_LEVEL..GLOBAL_MAX_LEVEL are written. The levels below are the resident
 pyramid, pinned with the golden mission: `resident` reports what the exact rule would change in them, and writes
-no tile. The manifest is not touched (the tile coverage does not change).
+no tile. A tile whose bytes change gets its new content hash in the same step: `bake` enters the re-bake in the
+registry of the tile set (data/tiles/moon/regions.json, entry `global-polar-caps`: no rectangle, the hash of the
+re-baked tiles), from which the manifest's `layers.height.build` and with it its contentHash are made.
 
 Each step through the gate (node tools/dev/heavy.mjs --class=bake -- python -I tools/bake/moon/heights_polar.py <step>):
     fetch      the two polar bands of the source by HTTP range (1.5 GB into data/cache/moon/dl/lola118-polar)
@@ -19,6 +21,8 @@ Each step through the gate (node tools/dev/heavy.mjs --class=bake -- python -I t
     bake       re-sample the caps of the levels above the resident level; writes the tiles that differ (the first
                bake's tiles are kept under data/cache/moon/work/polar-backup; running it again writes nothing)
     resident   what the exact rule would change in the resident levels (a report: no tile is written)
+    stamp      give the manifest the content hash of the tile set as re-baked (bake does it itself; this step is for
+               a bake made before it did)
     cleanup    delete the fetched bands
 The record of every step is tools/bake/moon/polar-rebake.json.
 """
@@ -173,6 +177,30 @@ def _run(fn, keys: list, label: str) -> list:
     return sorted(done, key=lambda r: (r["key"][1], r["key"][0], r["key"][3], r["key"][2]))
 
 
+REGISTRY_ENTRY = "global-polar-caps"
+
+
+def stamp_manifest() -> dict:
+    """Enter the re-bake in the registry and write the manifest's height build from it: a new contentHash."""
+    import hashlib as _h
+    from moon import region
+    rec = rt.read_json(RECORD)
+    lines = sorted("/".join(str(v) for v in r["key"]) + ":" + r["newSha256"] for r in rec["baked"] if r["written"])
+    reg = rt.read_json(region.REGISTRY) if region.REGISTRY.is_file() else {}
+    reg[REGISTRY_ENTRY] = {"rects": {}, "sourceRects": {}, "scales": {}, "credits": [],
+                           "tilesSha256": _h.sha256("\n".join(lines).encode("utf-8")).hexdigest(), "tiles": len(lines)}
+    m = layout.read_manifest(rt.TILESET)
+    before = m["contentHash"]
+    layer = m["layers"]["height"]
+    layer["build"] = region.registry_build(reg)
+    layout.merge_layer(rt.TILESET, rt.MOON_RADIUS, "height", layer, attribution=[])
+    rt.write_json(region.REGISTRY, reg)
+    after = layout.read_manifest(rt.TILESET)["contentHash"]
+    out = {"contentHashBefore": before, "contentHashAfter": after, "heightBuild": layer["build"], "tiles": len(lines)}
+    rt.log(f"manifest: contentHash {before} -> {after} (height build {layer['build']}, {len(lines)} re-baked tiles)")
+    return out
+
+
 def _record(section: str, value) -> None:
     rec = rt.read_json(RECORD) if RECORD.is_file() else {}
     rec["source"] = lola.URL
@@ -185,7 +213,7 @@ def _record(section: str, value) -> None:
 
 def main() -> None:
     step = sys.argv[1] if len(sys.argv) > 1 else ""
-    if step not in ("fetch", "check", "bake", "resident", "cleanup"):
+    if step not in ("fetch", "check", "bake", "resident", "stamp", "cleanup"):
         raise SystemExit(__doc__)
     rt.check_python()
     rt.below_normal_priority()
@@ -195,6 +223,9 @@ def main() -> None:
     if step == "cleanup":
         lola.delete_polar_bands()
         rt.log("polar bands deleted")
+        return
+    if step == "stamp":
+        _record("manifest", stamp_manifest())
         return
     resident = range(0, hg.EXACT_POLAR_MIN_LEVEL)
     baked = range(hg.EXACT_POLAR_MIN_LEVEL, hg.GLOBAL_MAX_LEVEL + 1)
@@ -223,6 +254,8 @@ def main() -> None:
     keys = [k for L in levels for k in cap_tiles(L)]
     res = _run(bake_tile if step == "bake" else report_tile, keys, step)
     _record("baked" if step == "bake" else "resident", res)
+    if step == "bake":
+        _record("manifest", stamp_manifest())
     for L in levels:
         rows = [r for r in res if r["key"][1] == L]
         worst = max(rows, key=lambda r: r["maxAbsDeltaM"])

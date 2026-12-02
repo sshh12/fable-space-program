@@ -630,6 +630,12 @@ def bake_tile(task) -> tuple:
 
 
 # -- manifest ----------------------------------------------------------------------------------------------
+def registry_build(reg: dict) -> str:
+    """`layers.height.build`: a hash of the tile content of every entry of the registry (the regions, and the
+    re-bakes of global tiles that heights_polar.py enters there)."""
+    return hashlib.sha256(json.dumps({rid: e["tilesSha256"] for rid, e in sorted(reg.items())}).encode("utf-8")).hexdigest()[:16]
+
+
 def update_manifest(region: dict, rects: dict[int, list[dict]], source_rects: dict[int, list[dict]],
                     scales: dict[int, float], credits: list[str], tiles_sha: str) -> None:
     """Merge the region's rectangles (and those of every other registered region) into the height layer.
@@ -679,7 +685,7 @@ def update_manifest(region: dict, rects: dict[int, list[dict]], source_rects: di
     layer["sourceCoverage"] = {L: source_cov[L] for L in sorted(source_cov, key=int)}
     layer["heightScales"] = hs
     layer["sources"] = sources
-    layer["build"] = hashlib.sha256(json.dumps({rid: e["tilesSha256"] for rid, e in sorted(reg.items())}).encode("utf-8")).hexdigest()[:16]
+    layer["build"] = registry_build(reg)
     layout.merge_layer(region["tileset"], rt.MOON_RADIUS, "height", layer, attribution=credits)
     rt.write_json(REGISTRY, reg)
 
