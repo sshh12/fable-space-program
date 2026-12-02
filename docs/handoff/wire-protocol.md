@@ -4,8 +4,8 @@
 reads 0.8, point 6, first; the cost table, the capacity limit and the structure reserve in force are 0.9,
 points 3 to 5 and 9; server-persistence and deploy-loadtest read section 9.**
 Last verification (2026-12-01, tree at 3b30c55a and after): the package's paths typecheck (scoped); 15 test
-files, 220 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); the Chrome run
-is section 7; `check-stubs` OK. The WHOLE tree's typecheck is green (both projects through the gate, 0
+files, 220 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 33 of 33
+on this state (section 7); `check-stubs` OK. The WHOLE tree's typecheck is green (both projects through the gate, 0
 errors, the other packages' uncommitted work in the tree, HEAD 3b30c55a).
 
 The wire layer of the v2 multiplayer universe (ARCHITECTURE 13, 14, 16.1; brief `wire-protocol` in
@@ -1009,14 +1009,18 @@ round: the near tier in both bands, a landed pair with probes (contact form at 6
 
 ## 7. Chrome run
 
-NOT YET RUN IN CHROME: the state of 3b30c55a (0.9, points 9 and 10: the `rules` message with two more limits
-and the scheduler's five numbers, and the new shared case of the "for ever" tick, 33 cases in all). The run
-stood in the GPU gate's queue when this line was written; in Node the same 28 shared cases pass.
+**Last run, protocol 4 as of 0.9, points 9 and 10 (the `rules` message with two more limits and the
+scheduler's five numbers; the new shared case of the "for ever" tick), this package's paths as committed at
+3b30c55a (HEAD e76b37a at the start of the run): HeadlessChrome 157, 33 cases, 0 failed, 1,388 ms (1 Playwright
+test passed in 1.6 s; the harness reports that the working tree did not change during the run, and that the
+pages were served with 11 uncommitted files of other packages, `src/universe` and `src/core/contracts/universe.ts`,
+none of this package).** The 33: the 28 shared Node cases, the four fixtures and the WebSocket transport. The
+run waited 36 minutes for the one GPU slot.
 
-**Last run, protocol 4 with the lead's decisions of 2026-12-01 (0.9), this package's paths as committed at
+Before it, protocol 4 with the lead's first decisions of 2026-12-01 (0.9, points 1 to 8), this package's paths as committed at
 328b07b (HEAD ed8a0f0 at the start of the run): HeadlessChrome 157, 32 cases, 0 failed, 1,447 ms (1 Playwright
-test passed in 1.7 s; the harness reports that the working tree did not change during the run).** The same 32
-cases: the session cases run the real gateway session with the budget of 0.9 to the recorded frames, byte for
+test passed in 1.7 s; the harness reports that the working tree did not change during the run). The same 32
+cases as before it: the session cases run the real gateway session with the budget of 0.9 to the recorded frames, byte for
 byte; the fixtures include the re-recorded `entry-breakup`. The run waited 52 minutes for the one GPU slot.
 
 Before it, protocol 4 as of 0.8, 2026-12-01, tree at 2ddec8d: **HeadlessChrome 157, 32 cases, 0 failed, 1,240 ms (1
