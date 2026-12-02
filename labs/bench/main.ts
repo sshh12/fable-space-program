@@ -215,13 +215,25 @@ async function main(): Promise<void> {
         r();
       });
     });
-  /** Who is not idle now: the features by id, and 'core' when the renderer is busy with none of them (pipelines, meshes, a quality change). */
+  /**
+   * The exposure has settled: the meter's exposure is within a tenth of a stop of its target (it stops down at
+   * 0.5 EV a second at most: a scene that has just been placed is still adapting for a while). A shot waits
+   * for this as it waits for idle, before it settles and measures or is captured (the lead, 2026-12-01).
+   */
+  const EXPOSURE_SETTLED_EV = 0.1;
+  const exposureSettled = (): boolean => {
+    const e = app.renderer.exposureInfo();
+    return Math.abs(e.ev100 - e.targetEv100) <= EXPOSURE_SETTLED_EV;
+  };
+  const settled = (): boolean => app.renderer.isIdle() && exposureSettled();
+  /** Who is not idle now: the features by id, 'core' when the renderer is busy with none of them (pipelines, meshes, a quality change), and 'exposure' while it adapts. */
   const busyNow = (): string[] => {
     const f = built.features.filter((x) => x.isIdle !== undefined && !x.isIdle()).map((x) => x.id);
-    return f.length > 0 || app.renderer.isIdle() ? f : ['core'];
+    const busy = f.length > 0 || app.renderer.isIdle() ? f : ['core'];
+    return exposureSettled() ? busy : [...busy, 'exposure'];
   };
   const idleLog: BenchLab['idleLog'] = [];
-  /** Until the renderer is idle (its tiles, models and maps in), at most `maxS`. `logAs` records who was busy, at each change. */
+  /** Until the renderer is idle (its tiles, models and maps in) and the exposure has settled, at most `maxS`. `logAs` records who was busy, at each change. */
   const idle = async (maxS: number, stop: () => boolean = () => false, logAs?: string): Promise<boolean> => {
     const t0 = performance.now();
     const until = t0 + 1000 * maxS;
@@ -235,7 +247,7 @@ async function main(): Promise<void> {
     };
     await nextFrame();
     log();
-    while (!app.renderer.isIdle()) {
+    while (!settled()) {
       if (performance.now() >= until || stop()) return false;
       await nextFrame();
       log();
@@ -243,7 +255,10 @@ async function main(): Promise<void> {
     log();
     return true;
   };
-  /** A shot placed as the calibration flies it: the scene, the idle wait, then the ignition. */
+  /**
+   * A shot placed as the calibration flies it: the scene, the wait for idle and for the exposure, then the
+   * ignition. (What the ignition does to the exposure is the lift-off itself: its first seconds are the shot.)
+   */
   const placeShot = async (shot: ShotDef, idleWaitS: number, stop?: () => boolean): Promise<void> => {
     await placeScene(sceneOf(shot));
     await idle(idleWaitS, stop, shot.id);

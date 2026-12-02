@@ -23,6 +23,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { parseQualityTable, presetProfile, type BenchNeeds, type CalibrationResult, type ProbeResult, type ShotNeeds } from '@/bench';
 import { assertDiscreteGpu, expect, expectNoErrors, openPage, saveScreenshot, test, withGpuLock } from '../harness';
+import { settleExposure } from './exposureSettle';
 
 test.use({ viewport: { width: 2560, height: 1440 } });
 test.setTimeout(20 * 60_000);
@@ -115,6 +116,9 @@ async function shots(page: Page, tag: string): Promise<void> {
     await page.evaluate((id) => window.__bench!.showShot(id), s.id);
     await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 120_000 });
     await page.evaluate(() => window.__test!.waitFrames(90));
+    // A picture is taken at a settled exposure (the lift-off keeps brightening: it may run to the limit, and says so).
+    const e = await settleExposure(page);
+    if (!e.settled) console.log(`[bench] picture ${tag}-${s.id}: the exposure was still moving after ${e.seconds} s (EV100 ${e.ev100}, target ${e.targetEv100})`);
     await saveScreenshot(page, 'capability-settings', `bench-${tag}-${s.id}`);
   }
 }
@@ -167,6 +171,11 @@ test('the calibration on the reference GPU: seed preset first, refused until res
     save();
     console.log(`[bench] reference, ${wallS.toFixed(1)} s: ${line(result)}`);
     for (const s of result.shots) console.log(`[bench]   ${s.shotId}: p95 ${s.gpuP95.toFixed(2)} mean ${s.gpuMean.toFixed(2)} cpu p95 ${s.cpuP95.toFixed(2)} frames ${s.frames} ${JSON.stringify(Object.fromEntries(Object.entries(s.groups).map(([k, v]) => [k, Number(v.toFixed(3))])))}`);
+    // What each flight waited for before it settled and measured: the scene (who was not idle) and the exposure.
+    const waits = await page.evaluate(() => window.__bench!.idleLog.slice());
+    record['referenceWaits'] = waits;
+    save();
+    console.log(`[bench] the waits of the flights (seconds into the wait, who was not ready): ${waits.map((w) => `${w.shot} ${w.s.toFixed(2)} ${w.busy.join('+') || 'ready'}`).join(' | ')}`);
     expect(wallS).toBeLessThan(30);
     expect(result.outcome).toBe('calibrated');
     expect(result.preset).toBe('ultra');

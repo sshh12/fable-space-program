@@ -75,7 +75,10 @@ export interface CalibrationHost {
   whenVisible(): Promise<void>;
   /**
    * Fly a shot at a profile: apply it (`Renderer.setQuality`), start the shot's scenario, wait (at most
-   * `idleWaitS`) until the renderer is idle, settle for `settleS`, then record `measureS` seconds of frames.
+   * `idleWaitS`) until the renderer is idle AND its exposure has settled (`CoreRenderer.exposureInfo()`: the
+   * exposure within a tenth of a stop of its target; the meter stops down at 0.5 EV a second at most, so a
+   * scene that was just placed is still adapting), ignite where the shot ignites, settle for `settleS`,
+   * then record `measureS` seconds of frames.
    * `governor` false pins the quality scale at 1 and the resolution at the profile's cap; `attribution` asks
    * for per-pass GPU timings. `cpuWindows` (the CPU score's shot) asks for `ShotRun.cpuWindowsP95Ms`.
    * `onStage` is told when the shot starts loading, settling and measuring (the progress line says which).

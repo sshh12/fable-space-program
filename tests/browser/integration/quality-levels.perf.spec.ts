@@ -22,6 +22,7 @@ import { PNG } from 'pngjs';
 import type { QualityProfile } from '@/core/contracts/render';
 import { declaredModel, passAssigner, parseQualityTable, predictGroups, presetProfile, type ShotMeasurement } from '@/bench';
 import type { RegisteredSetting } from '@/render/core';
+import { settleExposure } from '../bench/exposureSettle';
 import { expect, test, withGpuLock } from '../harness';
 import { FRAME_VIEWS } from './budgetTable';
 import { expectClean, openIntegration, repoRoot } from './helpers';
@@ -111,6 +112,13 @@ function predictedCells(ultra: Measured, at: Measured, levels: Record<string, Le
     .map((s) => ({ group: s.setting.id, predicted: predicted[s.setting.id]!, measured: at.groups[s.setting.id]!, error: predicted[s.setting.id]! / at.groups[s.setting.id]! - 1 }));
 }
 
+/** A picture of the page at a settled exposure (a scene that keeps brightening, as a lift-off does, is taken at the limit and named). */
+async function picture(page: Page, file: string): Promise<void> {
+  const e = await settleExposure(page);
+  if (!e.settled) console.log(`[levels] ${path.basename(file)}: the exposure was still moving after ${e.seconds} s (EV100 ${e.ev100}, target ${e.targetEv100})`);
+  fs.writeFileSync(file, await page.screenshot());
+}
+
 /** The terrain feature's debug handle of the integration lab, in the page: the rock field on or off, and its instance count after `frames`. */
 async function rockField(page: Page, on: boolean | null, frames: number): Promise<number> {
   return page.evaluate(
@@ -187,7 +195,7 @@ test('the quality steps: pictures and GPU per preset in six scenes, every settin
         const m = await measure(page, preset(name), settings);
         (out['presets'] as Record<string, Measured>)[name] = m;
         const file = path.join(SCREENS, `levels-${scene.id}-${name}${tag}.png`);
-        fs.writeFileSync(file, await page.screenshot());
+        await picture(page, file);
         files.push(file);
         console.log(`[levels] ${scene.id} ${name}: ${m.meanMs.toFixed(2)} ms mean (scale ${m.renderScale.toFixed(3)}) ${JSON.stringify(Object.fromEntries(Object.entries(m.packages).map(([k, v]) => [k, Number(v.toFixed(2))])))}`);
       }
@@ -207,7 +215,7 @@ test('the quality steps: pictures and GPU per preset in six scenes, every settin
           // One setting alone at Low (the terrain where rocks count: at every level): a picture each, looked at on a sheet.
           if (level === 'low' || scene.rocks) {
             const file = path.join(SCREENS, `setting-${scene.id}-${id}-${level}${tag}.png`);
-            fs.writeFileSync(file, await page.screenshot());
+            await picture(page, file);
             if (level === 'low') lows.push(file);
           }
         }
@@ -225,7 +233,7 @@ test('the quality steps: pictures and GPU per preset in six scenes, every settin
         // The rock field drawn and not drawn at Ultra: its whole cost, which bounds what any rock level can save; then the count at each level.
         await rockField(page, false, 30);
         const off = await measure(page, preset('ultra'), settings);
-        fs.writeFileSync(path.join(SCREENS, `setting-${scene.id}-rocks-off${tag}.png`), await page.screenshot());
+        await picture(page, path.join(SCREENS, `setting-${scene.id}-rocks-off${tag}.png`));
         const instances = await rockField(page, true, 30);
         const on = await measure(page, preset('ultra'), settings);
         out['rocks'] = { on, off, wholeMs: on.meanMs - off.meanMs, instances };
