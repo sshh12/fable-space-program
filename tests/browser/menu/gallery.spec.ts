@@ -79,6 +79,27 @@ for (const [w, h] of SIZES) {
       await look('hub-universe');
       await press(page, 'KeyE', 'hub/settings');
       await look('hub-settings');
+      // Settings' pages: the graphics rows with the strip of the row in focus, the display rows, the callsign.
+      await press(page, 'Enter');
+      await page.waitForFunction(() => window.__shell!.hooks().settings === 'graphics');
+      await heroSettled(page, 60);
+      await look('hub-settings-graphics');
+      for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+      await look('hub-settings-graphics-row');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => window.__shell!.hooks().settings === 'list');
+      await press(page, 'ArrowDown', undefined, 'sec-display');
+      await press(page, 'Enter', undefined, 'set-scale');
+      await look('hub-settings-display');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => window.__shell!.hooks().settings === 'list');
+      await press(page, 'ArrowDown', undefined, 'sec-controls');
+      await press(page, 'ArrowDown', undefined, 'sec-callsign');
+      await press(page, 'Enter');
+      await page.waitForFunction(() => window.__shell!.hooks().settings === 'callsign');
+      await look('hub-settings-callsign');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => window.__shell!.hooks().settings === 'list');
       await press(page, 'KeyE', 'hub/credits');
       await look('hub-credits');
       await press(page, 'KeyE', 'hub/play', 'launch');
@@ -86,6 +107,16 @@ for (const [w, h] of SIZES) {
       await press(page, 'Enter', 'deploy/pad', 'pad-*');
       await heroSettled(page, 60);
       await look('deploy-pad');
+      // The wall map of the site: drawn while its sun is down, not by day (the globe shows its own coast then).
+      const map = await page.evaluate(() => {
+        const m = document.querySelector<SVGSVGElement>('[data-testid="site-map"]');
+        return m ? { opacity: Number(getComputedStyle(m).opacity), length: m.querySelector('path')?.getAttribute('d')?.length ?? 0 } : null;
+      });
+      expect(map, 'the pad screen has its site map').not.toBeNull();
+      if (light === 'night') {
+        expect(map!.opacity).toBe(1);
+        expect(map!.length, 'the coast is drawn').toBeGreaterThan(400);
+      } else expect(map!.opacity).toBe(0);
       await press(page, 'Enter', 'deploy/briefing');
       await heroSettled(page, 60);
       await look('deploy-briefing');

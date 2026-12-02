@@ -67,8 +67,9 @@ export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<Num
       lines.push(`${name} stays where it is.`);
       break;
     case 'orbiting':
-      statusParts.unshift(`ORBITING · ${formatApsis(r.apoapsisAltitude)} × ${formatApsis(r.periapsisAltitude)}`);
-      lines.push(`${name} stays in its orbit (periapsis ${formatApsis(r.periapsisAltitude)}).`);
+      // Above the body's true (flattened) surface, as the HUD's orbit block states them (src/ui/model.ts `shownApsides`; request presentation-sweep-12).
+      statusParts.unshift(`ORBITING · ${formatApsis(r.apoapsisAltitudeAsl)} × ${formatApsis(r.periapsisAltitudeAsl)}`);
+      lines.push(`${name} stays in its orbit (periapsis ${formatApsis(r.periapsisAltitudeAsl)}).`);
       break;
     case 'escaping':
       statusParts.unshift('ESCAPING');

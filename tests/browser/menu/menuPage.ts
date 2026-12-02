@@ -20,6 +20,8 @@ export interface Hooks {
   modal: string | null;
   lock: string | null;
   chip: boolean;
+  /** The page of Settings in view ('list' = its list), or null. */
+  settings: string | null;
 }
 
 export interface LastTransit {
@@ -44,6 +46,9 @@ declare global {
       setMenuHidden(on: boolean): void;
       exposure(): { ev100: number; targetEv100: number };
       tune(patch: Record<string, number | null>): Record<string, number | null>;
+      /** The quality profile the renderer has in force (null before the first setQuality). */
+      quality(): { pixelCap: number; levels: Record<string, string> } | null;
+      identity: { checks: number; failNextCheck(message: string): void };
       sun(siteId?: string, padId?: string): { elevationDeg: number; night: boolean };
       fixture: {
         setLink(s: string, r?: string | null): void;

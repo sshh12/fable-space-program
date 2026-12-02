@@ -6,9 +6,10 @@
  *                 Kepler orbit, so the composition holds at any time), drifting slowly (yaw and breathing).
  *   transitPath   the menu-to-pad flight: computed in float64 in the SITE BODY'S FIXED FRAME (the pad turns with
  *                 the body; an inertial path would leave it behind), log altitude from the eye to the pad, with a
- *                 hold at `holdAltitude` while a gate is open (a slow orbit of the pad, never a stall), and an
- *                 exposure hint that walks from the eye's exposure to the pad's over the lower part of the path,
- *                 so the meter has nothing left to catch up at the hand-over.
+ *                 hold at `holdAltitude` while a gate is open (a slow orbit of the pad, never a stall).
+ *   exposure      what the menu's camera asks of the exposure (`menuExposureHint` per screen, `transitExposure`
+ *                 along the dive): the values of `MENU_EXPOSURE`, chosen by looking; the meter exposes a frame for
+ *                 its bulk, and the bulk of a menu's backdrop is not its subject.
  *
  * Frames: positions are ROOT metres unless a name says `Fixed` (body-fixed, from the body's centre); the body's
  * `qFixedToRoot` and `rRoot` come from the frame's snapshot.
@@ -157,9 +158,91 @@ export interface TransitSample {
   upFixed: Vec3;
   /** Altitude above the pad surface, m. */
   altitude: number;
-  /** The exposure hint for this point: EV100 to head for and the rate to get there, EV per second. */
-  exposureHint: { targetEv100: number; rateEvPerS: number };
 }
+
+/** An exposure a camera asks for (`CameraState.exposureHint`, RENDER_API 19.4): the EV100 to head for and how fast, EV per second. */
+export interface ExposureAsk {
+  targetEv100: number;
+  rateEvPerS: number;
+}
+
+/**
+ * What the menu's camera asks of the exposure, CHOSEN BY LOOKING (tests/browser/menu/explore.spec.ts saves the
+ * rows these were picked from; docs/handoff/shell-menu.md section 8). The meter exposes a frame for its bulk, and
+ * the bulk of a menu's backdrop is not its subject: over the night side from the menu orbit it opens up until the
+ * sunrise line is a flat white band (EV 0.7), over a dark sea it sits on its floor (EV -6) and a floodlit pad a
+ * kilometre away is a white blob.
+ */
+export const MENU_EXPOSURE = {
+  /** The menu orbit (title, Play, the reading screens): the sunrise line keeps its colours, the night side its lights. */
+  earthEv: 5,
+  /** A site from above while its sun is down: the lights of its towns as points, not as smears (the coast is drawn by the menu). */
+  siteNightEv: 0,
+  /** One pad while its sun is down (the briefing, the hold): the floodlit apron and stack as a lit stage. */
+  padNightEv: 8.5,
+  /** The stages drawn apart by night, against the meter's reading: the floodlights stand on the tower, what is lifted above them is in the dark. */
+  stagesNightBiasEv: -2.5,
+  /** How fast a screen's exposure is taken on, EV per second. */
+  rateEvPerS: 2.5,
+  /** How fast the dive's exposure moves (no eye adapts this fast; the dive crosses twenty stops in ten seconds). */
+  transitRateEvPerS: 6,
+  /** The sun is this far under a site's horizon before the menu treats the site as in the night, deg. */
+  nightBelowDeg: -6,
+  /** By day the dive follows the meter once it reads within this many EV of the pad's sunlit prior (the sunlit ground is in view). */
+  dayFollowEv: 3,
+} as const;
+
+export type MenuExposure = { readonly [K in keyof typeof MENU_EXPOSURE]: number };
+
+/**
+ * The exposure a screen's hero asks for, or null to leave the scene to the meter (every sunlit hero: the craft on
+ * its pad, a site or a pad by day). `night` = the sun is down at the hero's site; `meteredEv` = the meter's own
+ * reading of the frame (`exposureInfo().targetEv100`), which the exposure never feeds back into.
+ */
+export function menuExposureHint(hero: { subject: 'earth' | 'turntable' | 'site' | 'pad' | 'flight'; exploded: boolean }, night: boolean, meteredEv: number, x: MenuExposure = MENU_EXPOSURE): ExposureAsk | null {
+  const rateEvPerS = x.rateEvPerS;
+  switch (hero.subject) {
+    case 'earth':
+      return { targetEv100: x.earthEv, rateEvPerS };
+    case 'site':
+      return night ? { targetEv100: x.siteNightEv, rateEvPerS } : null;
+    case 'pad':
+      return night ? { targetEv100: x.padNightEv, rateEvPerS } : null;
+    case 'turntable':
+      return night && hero.exploded ? { targetEv100: meteredEv + x.stagesNightBiasEv, rateEvPerS } : null;
+    case 'flight':
+      return null;
+  }
+}
+
+/**
+ * The exposure of the dive at `altitude` (m above the pad), down to its hold. Below the hold the pad fills the
+ * view and the host follows the meter, so that the hand-over lands on the settled exposure (`belowHold`).
+ *
+ * By day the camera leaves the menu orbit exposed for the night side of the terminator; walking that exposure up
+ * over the altitude, or following a meter that still sees the night side, left the sunlit globe WHITE for half the
+ * flight. So the dive takes on the pad's sunlit prior (`plan.padEv`) at once (the night side under the first
+ * second goes dark, as it does to a camera set for daylight) and follows the meter as soon as it reads the sunlit
+ * ground. By night it is exposed as the night screens are: the site's long exposure from high up, the floodlit
+ * pad's on the last kilometres; never the meter's, which sees a black sea.
+ */
+export function transitExposure(plan: Pick<TransitPlan, 'startEv' | 'padEv'> & { startAltitude: number }, altitude: number, night: boolean, meteredEv: number, x: MenuExposure = MENU_EXPOSURE): ExposureAsk {
+  const rateEvPerS = x.transitRateEvPerS;
+  if (!night) return { targetEv100: meteredEv >= plan.padEv - x.dayFollowEv ? meteredEv : plan.padEv, rateEvPerS };
+  const span = (hi: number, lo: number): number => (hi <= lo ? 1 : smooth(Math.log(hi / Math.max(altitude, 1)) / Math.log(hi / lo)));
+  const toSite = span(Math.max(plan.startAltitude, NIGHT_SITE_ALTITUDE), NIGHT_SITE_ALTITUDE);
+  const toPad = span(NIGHT_SITE_ALTITUDE, NIGHT_PAD_ALTITUDE);
+  return { targetEv100: plan.startEv + (x.siteNightEv - plan.startEv) * toSite + (x.padNightEv - x.siteNightEv) * toPad, rateEvPerS };
+}
+
+/** The exposure of the dive below its hold: the meter's reading, and by night never a longer exposure than the floodlit pad's. */
+export function belowHoldExposure(meteredEv: number, night: boolean, x: MenuExposure = MENU_EXPOSURE): number {
+  return night ? Math.max(meteredEv, x.padNightEv) : meteredEv;
+}
+
+/** By night the dive is on the site's exposure from this altitude down, and on the pad's from the second, m. */
+const NIGHT_SITE_ALTITUDE = 150_000;
+const NIGHT_PAD_ALTITUDE = 3_000;
 
 /**
  * The camera at progress `u` (0..1) of the path, body-fixed. `holdAngle` (rad) turns the camera about the pad's
@@ -218,13 +301,7 @@ export function transitSample(plan: TransitPlan, u: number, holdAngle = 0): Tran
   const arrive = hero && plan.endLookHeight !== undefined ? smooth(clamp(Math.log(hHold / Math.min(altitude, hHold)) / Math.log(hHold / h1), 0, 1)) : 0;
   const look = v3.add(padFixed, v3.scale(pad.u, altitude * 0.15 * (1 - arrive) + (plan.endLookHeight ?? 0) * arrive));
   const up = v3.normalize(over);
-  // Exposure: the eye's EV until 100 km, then toward the pad's prior, reaching it at the end of the path.
-  const w = smooth((Math.log(Math.max(h1 * 1.0001, 1e5)) - Math.log(Math.min(altitude, 1e5))) / (Math.log(Math.max(h1 * 1.0001, 1e5)) - Math.log(h1)));
-  const targetEv100 = plan.startEv + (plan.padEv - plan.startEv) * w;
-  // At least 2 EV a second: the pad's exposure may be refined from the meter on the last stretch, and the
-  // exposure must land on it by the hand-over.
-  const rateEvPerS = Math.max(2, (Math.abs(plan.padEv - plan.startEv) / Math.max(plan.duration, 1e-3)) * 4);
-  return { positionFixed: over, targetFixed: look, upFixed: up, altitude, exposureHint: { targetEv100, rateEvPerS } };
+  return { positionFixed: over, targetFixed: look, upFixed: up, altitude };
 }
 
 /** A body-fixed point to ROOT, with the body's pose of the frame. */

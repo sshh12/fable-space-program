@@ -76,10 +76,19 @@ test('every text of every screen is at least 4.5:1 over its backdrop, and the tr
       await waitModal(page, null);
     }
     if (tab === 'settings') {
-      await page.locator('[data-focus="set-controls"]').click();
+      await page.locator('[data-focus="sec-controls"]').click();
       await waitState(page, 'hub/settings/controls');
       await measure(page, screens, 'hub-controls', 'day');
       await press(page, 'Escape', 'hub/settings');
+      // The pages of Settings: the graphics rows and their strip over the craft on its pad, the display rows, the callsign.
+      for (const section of ['graphics', 'display', 'callsign']) {
+        await page.locator(`[data-focus="sec-${section}"]`).click();
+        await page.waitForFunction((s) => window.__shell!.hooks().settings === s, section);
+        await heroSettled(page, 30);
+        await measure(page, screens, `hub-settings-${section}`, 'day');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => window.__shell!.hooks().settings === 'list');
+      }
     }
   }
   await press(page, 'KeyE', 'hub/play');

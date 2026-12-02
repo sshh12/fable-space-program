@@ -31,4 +31,4 @@ export { createMapRig, MAP_FILL_LIGHT, MAP_FOCUS_SECONDS, MAP_MAX_DISTANCE, MAP_
 export { createViewManager, VIEW_BLEND_SECONDS, type ViewFrame, type ViewManager, type ViewManagerOptions } from './viewManager';
 export { buildAudioListener, buildLodObservers, OBSERVER_FOOTPRINT_MARGIN, OBSERVER_SURFACE_DISTANCE, pressureAtCamera, vesselGroundObserver } from './listener';
 export { createCameraInputMapper, type CameraInputContext, type CameraInputMapper, type CameraInputMapperOptions } from './cameraInput';
-export { fixedToRoot, holdPointFixed, holdProgress, lookAt, menuEye, padFrameFixed, rootToFixed, transitPathLength, transitPose, transitSample, type EyePose, type MenuEyeOptions, type TransitPlan, type TransitSample } from './menuRigs';
+export { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, menuExposureHint, menuEye, padFrameFixed, rootToFixed, transitExposure, transitPathLength, transitPose, transitSample, type ExposureAsk, type EyePose, type MenuExposure, type MenuEyeOptions, type TransitPlan, type TransitSample } from './menuRigs';

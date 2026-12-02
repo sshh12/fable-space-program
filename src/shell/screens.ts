@@ -13,12 +13,13 @@ import type { LobbySummary, PadClass, UniverseRules } from '@/core/contracts/net
 import type { SpawnRequest, SpawnSlot } from '@/core/contracts/session';
 import type { VehicleCapabilities } from '@/core/contracts/vehicle';
 import { presentableVehicleIds } from '@/core/access/presentable';
-import { padLocationOf } from '@/core/defs/sites';
-import { el, focusable, keyCap, playerText, scrollBox, setText, withUnit } from './dom/kit';
+import { padLocationOf, padsOf } from '@/core/defs/sites';
+import { el, focusable, keyCap, playerText, scrollBox, setText, svgEl, withUnit } from './dom/kit';
 import { leaveOutcome } from './leaveOutcome';
 import type { HubTab, ShellEvent, ShellState } from './machine';
 import { classOutlook, cohortLeadSeconds, launchesPerHour, padRows, type PadRow, type VehicleFit } from './pads';
 import { formatSpan, isNever, retentionSentence } from './rulesView';
+import { mapWeight, miniMap, siteMapOf } from './siteMap';
 import { formatSolarClock, solarViewAt } from './solar';
 import { formatEstimate, ordinal, sameRequest, type SpawnFlow, type SpawnPhase } from './spawnFlow';
 import type { HeroSubject, ShellDeps, ShellSession } from './types';
@@ -65,6 +66,12 @@ export interface ScreenView {
   onFocus?(id: string): void;
   /** Pads marked on the live globe: the shell moves each element to its pad every frame. */
   markers?: { siteId: string; padId: string; el: HTMLElement }[];
+  /**
+   * The wall map of a site (siteMap.ts): the shell draws its lines on the live globe through the host's
+   * projection whenever the camera has moved. `fadeNear`: the map and the markers fade as the camera closes in
+   * (the dive: the floodlit pad takes over from the drawing).
+   */
+  map?: { siteId: string; root: SVGSVGElement; path: SVGPathElement; fadeNear: boolean };
 }
 
 /** What the deploy flow has chosen so far. */
@@ -139,6 +146,8 @@ export interface ScreenCtx {
   holdingSeconds(): number;
   setScale(scale: number): void;
   setReduced(reduced: boolean): void;
+  /** The view a flight starts in (the briefing's choice and the Display settings'): kept between visits. */
+  setStartView(view: 'chase' | 'cockpit'): void;
   scale: number;
   reduced: boolean;
 }
@@ -691,6 +700,39 @@ function padStateWords(ctx: ScreenCtx, r: PadRow): { mark: string; value: string
   }
 }
 
+/**
+ * The wall map of a site for the live globe (siteMap.ts): an empty drawing the shell fills through the host's
+ * projection. Undefined when the library has no map of the site or the page cannot project.
+ */
+function wallMap(ctx: ScreenCtx, siteId: string, fadeNear: boolean): NonNullable<ScreenView['map']> | undefined {
+  if (!ctx.deps.projectGeo || !siteMapOf(ctx.deps.defs.sections, siteId)) return undefined;
+  const root = svgEl('svg', 'sh-map', { 'aria-hidden': 'true' });
+  const path = svgEl('path', '');
+  root.append(path);
+  root.dataset['weight'] = '0';
+  root.dataset['testid'] = 'site-map';
+  return { siteId, root, path, fadeNear };
+}
+
+/** The picture box of a site card by night: the site's wall map, north up, its pads marked. Null when the library has no map of the site. */
+function cardMap(ctx: ScreenCtx, site: LaunchSiteDef): SVGSVGElement | null {
+  const data = siteMapOf(ctx.deps.defs.sections, site.id);
+  const radius = ctx.deps.defs.bodies[site.bodyId]?.radius;
+  if (!data || radius === undefined) return null;
+  const W = 320;
+  const H = 180;
+  const loc = padLocationOf(site);
+  const mini = miniMap(data, loc, radius, W, H);
+  const svg = svgEl('svg', '', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' });
+  svg.append(svgEl('path', '', { d: mini.path }));
+  for (const pad of padsOf(site)) {
+    const l = padLocationOf(site, pad.id);
+    const p = mini.place(l.latDeg, l.lonDeg);
+    svg.append(svgEl('rect', '', { x: String(Math.round(p.x) - 2), y: String(Math.round(p.y) - 2), width: '4', height: '4', transform: `rotate(45 ${Math.round(p.x)} ${Math.round(p.y)})` }));
+  }
+  return svg;
+}
+
 export function padScreen(ctx: ScreenCtx): ScreenView {
   const { deps } = ctx;
   const vehicle = deps.defs.vehicles[ctx.sel.vehicleId ?? ''];
@@ -722,7 +764,8 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
   head.dataset['testid'] = 'class-outlook';
   const headFixed = `${num(ctx, outlook.padCount)} ${outlook.padCount === 1 ? 'pad takes' : 'pads take'} a ${cls} craft${perHour !== null ? ` · ${num(ctx, Math.round(perHour))} launches an hour` : ''}. `;
 
-  // Two site cards: the picture is the site by day or by night, as its own sun stands now.
+  // Two site cards: the picture is the site as its own sun stands now. By day a render of it; by night its wall
+  // map (the coast and the pads, drawn), never a black picture.
   const siteCards = sites.map((s) => {
     const c = card(ctx, `site-${s.id}`, null, '', s.name, '', () => {
       ctx.sel.siteId = s.id;
@@ -731,7 +774,7 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
     const img = el('span', 'sh-card-img');
     c.root.prepend(img);
     if (s.id === ctx.sel.siteId) c.root.classList.add('is-selected');
-    return { site: s, parts: c, img, lit: '' };
+    return { site: s, parts: c, img, lit: '', mini: cardMap(ctx, s) };
   });
   const usable = site ? rowsOf(site).filter((r) => r.usable) : [];
   const tooSmall = site ? rowsOf(site).length - usable.length : 0;
@@ -787,6 +830,9 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
   const markFocus = (padId: string | null): void => {
     for (const m of markers) m.el.dataset['on'] = String(m.padId === padId);
   };
+  // The site's wall map under the markers: all of it while the site's sun is down, none of it by day.
+  const map = site ? wallMap(ctx, site.id, false) : undefined;
+  if (map) stage.prepend(map.root);
 
   const live = (): void => {
     const o = outlookNow();
@@ -800,10 +846,14 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
       const lit = solar && solar.sunElevationDeg < -4 ? 'night' : 'day';
       if (c.lit !== lit) {
         c.lit = lit;
-        const url = cardUrl(ctx, `site-${c.site.id}-${lit}`);
-        c.img.hidden = url === null;
-        if (url) c.img.style.backgroundImage = `url("${encodeURI(url)}")`;
+        const mini = lit === 'night' ? c.mini : null;
+        const url = mini ? null : cardUrl(ctx, `site-${c.site.id}-${lit}`);
+        c.img.classList.toggle('sh-card-map', mini !== null);
+        c.img.replaceChildren(...(mini ? [mini] : []));
+        c.img.hidden = url === null && mini === null;
+        c.img.style.backgroundImage = url ? `url("${encodeURI(url)}")` : '';
       }
+      if (map && c.site.id === site?.id) map.root.dataset['weight'] = String(solar ? mapWeight(solar.sunElevationDeg) : 0);
       const free = rowsOf(c.site).filter((r) => r.usable && r.state?.state === 'free').length;
       const can = rowsOf(c.site).filter((r) => r.usable).length;
       setText(c.parts.kicker, solar ? `${formatSolarClock(solar.localSolarHours)} local · ${solar.phase}` : '');
@@ -831,6 +881,7 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
     main,
     stage,
     markers,
+    map,
     chrome: 'frame',
     bar: 'steps',
     prompts: () => {
@@ -892,7 +943,7 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
   const views = el('div', 'sh-seg');
   const viewButtons = (['chase', 'cockpit'] as const).map((view) => {
     const b = focusable(el('button', 'sh-seg-b'), `view-${view}`, () => {
-      sel.startView = view;
+      ctx.setStartView(view);
       paintViews();
     });
     b.textContent = view === 'chase' ? 'Outside' : vehicle.cockpit ? 'Cabin' : 'Camera';
@@ -929,6 +980,24 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
     return p !== null && sameRequest(p, request());
   };
   const foot = el('div', 'sh-group');
+  // A pad whose structures are not modelled yet (fleet-models-pads builds them) is a bare slab from the transit's
+  // hold: its briefing shows the SITE instead (the coast, the neighbouring pads, this pad's marker), as the pad
+  // screen does, and by night the site's wall map.
+  const bare = pad.structures.length === 0;
+  const stage = el('div', '');
+  const markers: NonNullable<ScreenView['markers']> = [];
+  const map = bare ? wallMap(ctx, site.id, false) : undefined;
+  if (bare && deps.project) {
+    for (const p of padsOf(site)) {
+      const m = el('div', 'sh-marker', el('i', ''), p.id === pad.id ? el('span', '', p.name) : null);
+      if (p.id === pad.id) m.dataset['on'] = 'true';
+      else m.dataset['dim'] = 'true';
+      m.dataset['pad'] = p.id;
+      stage.append(m);
+      markers.push({ siteId: site.id, padId: p.id, el: m });
+    }
+  }
+  if (map) stage.prepend(map.root);
   const queue = waitingHere() ? queueCard(ctx) : null;
   const closed = !ctx.practice ? liveClosedReason(ctx) : null;
   const launch = primary('launch-commit', 'Launch', pad.name, () => ctx.launch(request()), deps.keys.label('Enter'), closed);
@@ -938,17 +1007,25 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
     const slot = sel.slot;
     setText(when, slot.kind === 'live' ? 'Now, with everyone.' : slot.kind === 'cohort' ? `Now, ${spanOf(ctx, Math.max(0, cohortLeadSeconds(slot.tick, liveTickOf(ctx))))} ahead of everyone else, with your group. The others see you as an echo until your clocks meet.` : 'On your friend’s clock.');
     queue?.live();
+    if (map) {
+      const body = deps.snapshot()?.bodies.find((b) => b.id === site.bodyId);
+      const loc = padLocationOf(site, pad.id);
+      map.root.dataset['weight'] = String(body ? mapWeight(solarViewAt(body, loc.latDeg, loc.lonDeg).sunElevationDeg) : 0);
+    }
   };
   live();
   return {
     main,
     foot,
+    stage: bare ? stage : null,
+    markers,
+    map,
     chrome: 'frame',
     bar: 'steps',
     prompts: () => (waitingHere() ? [{ action: 'menu:edit', text: 'Leave the queue' }, { action: 'menu:back', text: 'Back' }] : [{ action: 'menu:activate', text: 'Launch' }, { action: 'menu:back', text: 'Back' }]),
     actions: { 'menu:edit': () => (waitingHere() ? (ctx.leaveRequest(), true) : false) },
     focus: queue ? 'leave-queue' : phase.kind === 'refused' && phase.alternative && 'site' in phase.alternative ? 'take-alternative' : 'launch-commit',
-    hero: () => ({ subject: 'pad', siteId: site.id, padId: pad.id }),
+    hero: () => (bare ? { subject: 'site', siteId: site.id, padId: pad.id } : { subject: 'pad', siteId: site.id, padId: pad.id }),
     key: () => {
       const p = ctx.spawn.phase();
       return `${waitingHere()}|${p.kind === 'refused' ? `${p.cause}:${p.reason}` : ''}|${!ctx.practice ? (liveClosedReason(ctx) ?? '') : ''}`;
@@ -969,15 +1046,32 @@ export function transitScreen(ctx: ScreenCtx, resumeName: string | null, request
   const box = el('div', 'sh-transit', el('div', 'sh-label', ctx.state.entry === 'resume' ? 'Resuming' : 'To the pad'), el('div', 'sh-card-title', heading), status);
   box.dataset['scrim'] = '';
   const stage = el('div', '', box);
+  // By night the dive's first seconds cross a dark sea: the site's wall map and the pad's marker lead the eye until
+  // the floodlit pad takes over (the shell fades both as the camera closes in).
+  const map = site && pad ? wallMap(ctx, site.id, true) : undefined;
+  const markers: NonNullable<ScreenView['markers']> = [];
+  if (map && site && pad && deps.project) {
+    const m = el('div', 'sh-marker', el('i', ''), el('span', '', pad.name));
+    m.dataset['on'] = 'true';
+    stage.prepend(map.root, m);
+    markers.push({ siteId: site.id, padId: pad.id, el: m });
+  }
   const live = (): void => {
     const words = ctx.transitStatus() ?? (ctx.spawn.phase().kind === 'requesting' ? 'Waiting for the launch to be confirmed' : '');
     setText(status, ctx.holdingSeconds() > TRANSIT_BACK_AFTER_S ? `${words}${words ? ' · ' : ''}Still waiting for the server.` : words);
     status.hidden = status.textContent === '';
+    if (map && site && pad) {
+      const body = deps.snapshot()?.bodies.find((b) => b.id === site.bodyId);
+      const loc = padLocationOf(site, pad.id);
+      map.root.dataset['weight'] = String(body ? mapWeight(solarViewAt(body, loc.latDeg, loc.lonDeg).sunElevationDeg) : 0);
+    }
   };
   live();
   return {
     main: el('div', ''),
     stage,
+    map,
+    markers,
     chrome: 'transit',
     bar: 'none',
     prompts: () => [{ action: 'transit:skip', text: 'Skip' }, ...(ctx.holdingSeconds() > TRANSIT_BACK_AFTER_S ? [{ action: 'transit:back', text: 'Back to the menu' }] : [])],

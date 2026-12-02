@@ -33,6 +33,11 @@
  * the scrim rectangles are published empty once, and a store change only sets a flag.
  */
 import type { SpawnRequest } from '@/core/contracts/session';
+import { padLocationOf } from '@/core/defs/sites';
+import { pageStorage, readPrefs, writePrefs, type MenuPrefs } from './prefs';
+import { calibrateScreen, settingsScreen } from './settingsScreen';
+import { progressWords, type SettingsSection } from './settingsView';
+import { mapPath, siteMapOf } from './siteMap';
 import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, revealInScroll, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
 import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, type IdentityFlow } from './identity';
 import { createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
@@ -44,6 +49,10 @@ import type { FlightEnd, ShellDeps, ShellSession } from './types';
 
 /** The HUD's text refresh rate: live text on the menu changes at most this often (frontend-ux 4.11). */
 const TEXT_HZ = 10;
+/** The dive's wall map: all of it while a kilometre spans fewer pixels than the first, none once it spans the second; measured over this much latitude, deg. */
+const MAP_FULL_PX_PER_KM = 12;
+const MAP_GONE_PX_PER_KM = 60;
+const MAP_SCALE_DEG = 0.05;
 /** The keys that act while a text field has the focus (they leave it or confirm it); every other key types. */
 const TEXT_FIELD_KEYS: ReadonlySet<string> = new Set(['Enter', 'NumpadEnter', 'Escape', 'ArrowUp', 'ArrowDown']);
 /** Seconds after a change during which the scrim follows the plates every frame (the enter animation, a scroll). */
@@ -80,7 +89,7 @@ export interface Shell {
   /** The element id that has the focus (test hook). */
   focused(): string | null;
   /** State, focus, the scrim rectangles last published, the open card (test hook: window.__shell). */
-  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number; rebuilds: number; modal: string | null; lock: string | null; chip: boolean };
+  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number; rebuilds: number; modal: string | null; lock: string | null; chip: boolean; /** The page of Settings in view ('list' = its list), or null when Settings is not. */ settings: string | null };
   dispose(): void;
 }
 
@@ -101,8 +110,14 @@ interface OpenModal {
 export function createShell(deps: ShellDeps): Shell {
   installShellStyles();
   const machine = createShellMachine();
-  let uiScale = deps.uiScale ?? 1;
-  let reduced = deps.reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // What the menu remembers between visits (review finding 31): read once, written when it changes. What the
+  // host states for this page (a size, less motion) wins over what is stored.
+  const storage = deps.storage === undefined ? pageStorage() : deps.storage;
+  const stored = readPrefs(storage);
+  let uiScale = deps.uiScale ?? stored.uiScale ?? 1;
+  /** "Less motion" as the player set it by hand (stored); null = the system's preference decides. */
+  let reducedChosen: boolean | null = stored.reducedMotion ?? null;
+  let reduced = deps.reducedMotion ?? reducedChosen ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const root = el('div', 'sh-root');
   root.dataset['shell'] = '';
   const applyLook = (): void => {
@@ -143,7 +158,24 @@ export function createShell(deps: ShellDeps): Shell {
   const practiceFlow = deps.practice ? createSpawnFlow(deps.practice.universe, deps.practice.stores) : null;
   const flow = (): SpawnFlow => (practiceOn() && practiceFlow ? practiceFlow : lobbyFlow);
 
-  const sel: S.Selection = { vehicleId: null, siteId: null, padId: null, slot: { kind: 'live' }, craftName: '', startView: 'chase', shipId: null, exploded: false, topic: null };
+  const sel: S.Selection = { vehicleId: null, siteId: null, padId: null, slot: { kind: 'live' }, craftName: stored.craftName ?? '', startView: stored.startView ?? 'chase', shipId: null, exploded: false, topic: null };
+  /** The page of Settings that is open (null = its list), and the one that was open last (the list's focus; kept between visits). */
+  let settingsPage: SettingsSection | null = null;
+  let lastSettingsPage: SettingsSection | null = stored.section ?? null;
+  /** The calibration while it runs: its last progress in words. */
+  let calibrating: { words: string } | null = null;
+  let lastPrefs = '';
+  const savePrefs = (): void => {
+    const st = machine.state();
+    const prefs: Partial<MenuPrefs> = { tab: st.main === 'hub' ? st.tab : (stored.tab ?? 'play'), startView: sel.startView, craftName: sel.craftName.slice(0, S.NAME_MAX), uiScale };
+    if (lastSettingsPage !== null) prefs.section = lastSettingsPage;
+    if (reducedChosen !== null) prefs.reducedMotion = reducedChosen;
+    const text = JSON.stringify(prefs);
+    if (text === lastPrefs) return;
+    lastPrefs = text;
+    if (prefs.tab !== undefined) stored.tab = prefs.tab;
+    writePrefs(storage, prefs);
+  };
   let transitText: string | null = null;
   let transitRequest: SpawnRequest | null = null;
   let resumeName: string | null = null;
@@ -514,6 +546,7 @@ export function createShell(deps: ShellDeps): Shell {
       );
   };
   watchStores(deps.lobby);
+  deps.intent({ kind: 'motion', reduced });
   if (deps.practice) watchStores(deps.practice);
 
   const ctx = (): S.ScreenCtx => ({
@@ -547,31 +580,91 @@ export function createShell(deps: ShellDeps): Shell {
     setScale: (s) => {
       uiScale = s;
       applyLook();
+      savePrefs();
       dirty = true;
       byScreen = true;
+      // Every plate has moved: the hero's free area and the scrim follow.
+      heroKey = '';
+      scrimFollow = SCRIM_FOLLOW_S;
     },
     setReduced: (r) => {
       reduced = r;
+      reducedChosen = r;
       applyLook();
+      deps.intent({ kind: 'motion', reduced });
+      savePrefs();
       dirty = true;
       byScreen = true;
+    },
+    setStartView: (v) => {
+      sel.startView = v;
+      savePrefs();
     },
     scale: uiScale,
     reduced,
   });
 
+  /** True when Settings is the screen in view (the hub's tab, or the flight menu's panel). */
+  const settingsShown = (st: ShellState): boolean => (st.main === 'hub' && st.tab === 'settings' && st.overlay === null) || (st.main === 'flightMenu' && overlayPanel === 'settings');
+  const openSettingsPage = (page: SettingsSection | null): void => {
+    if (page !== null) lastSettingsPage = page;
+    settingsPage = page;
+    savePrefs();
+    dirty = true;
+    byScreen = true;
+  };
+  /** The calibration from Settings: the menu steps aside while the host flies it, and comes back with what it found. */
+  const runCalibration = (): void => {
+    const c = deps.settings?.graphics?.calibration;
+    if (!c || !c.run || calibrating) return;
+    calibrating = { words: 'Starting' };
+    machine.send({ type: 'side', side: 'calibrate', on: true });
+    dirty = true;
+    byScreen = true;
+    const done = (r: { outcome: 'calibrated' | 'belowMinimum' | 'failed' | 'interrupted'; preset: string; notes: readonly string[] }): void => {
+      calibrating = null;
+      machine.send({ type: 'side', side: 'calibrate', on: false });
+      render();
+      const notes = r.notes.map((n) => el('p', 'sh-body sh-dim', n));
+      const kept = (deps.settings?.graphics?.overrides().length ?? 0) > 0 ? ' Your own choices are kept on top of it.' : '';
+      const preset = r.preset.length > 0 ? r.preset.charAt(0).toUpperCase() + r.preset.slice(1) : r.preset;
+      if (r.outcome === 'calibrated') openModal(notice('calibrated', 'Calibrated', [`This machine runs ${preset}.${kept}`, ...notes]));
+      else if (r.outcome === 'belowMinimum') openModal(notice('calibrated', 'Below the minimum', ['Even the lowest settings are slow on this graphics card. You can play; expect a low frame rate.', ...notes], 'warn'));
+      else if (r.outcome === 'interrupted') openModal(notice('calibrated', 'The calibration was interrupted', ['Nothing was changed. Run it again with this window in front.', ...notes]));
+      else openModal(notice('calibrated', 'The calibration did not finish', ['The safe values are in force. Run it again when nothing else loads the graphics card.', ...notes], 'warn'));
+    };
+    c.run((p) => {
+      if (calibrating) calibrating.words = progressWords(p);
+      stale = true;
+    }).then(done, (err: unknown) => done({ outcome: 'failed', preset: '', notes: [err instanceof Error ? err.message : String(err)] }));
+  };
+  /** A wall time as the player's own calendar states it ("1 Dec 2026, 19:37"). */
+  const wallDate = (wallMs: number): string => new Date(wallMs).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const settings = (c: S.ScreenCtx): S.ScreenView =>
-    M.settingsScreen(c, () => {
-      if (machine.state().main === 'hub') send({ type: 'overlay', overlay: 'controls' });
-      else {
-        overlayPanel = 'controls';
-        dirty = true;
-        byScreen = true;
-      }
+    settingsScreen(c, {
+      section: settingsPage,
+      last: lastSettingsPage,
+      open: openSettingsPage,
+      openControls: () => {
+        if (machine.state().main === 'hub') send({ type: 'overlay', overlay: 'controls' });
+        else {
+          overlayPanel = 'controls';
+          dirty = true;
+          byScreen = true;
+        }
+      },
+      calibrate: runCalibration,
+      chooseCallsign: () => {
+        if (machine.state().main === 'hub') send({ type: 'overlay', overlay: 'identity' });
+      },
+      formatWallDate: wallDate,
+      inFlight: machine.state().main === 'flightMenu',
     });
 
   const screenFor = (st: ShellState): S.ScreenView | null => {
     const c = ctx();
+    // The calibration holds the picture: one plate says which flight is on, whatever the menu showed.
+    if (calibrating && st.side.includes('calibrate')) return calibrateScreen(c, () => calibrating?.words ?? '', deps.settings?.graphics?.calibration.seconds ?? null);
     switch (st.main) {
       case 'boot':
       case 'gate':
@@ -880,9 +973,12 @@ export function createShell(deps: ShellDeps): Shell {
   };
 
   // ------------------------------------------------------------------------------------------ render and tick
+  /** The name of the screen in view: the state's, with the open page of Settings (its own focus memory, its own entrance). */
+  const screenName = (st: ShellState): string => (calibrating ? 'calibrate' : settingsShown(st) && settingsPage !== null ? `${stateName(st)}/${settingsPage}` : stateName(st));
   const render = (): void => {
     const st = machine.state();
-    const name = stateName(st);
+    const name = screenName(st);
+    savePrefs();
     dirty = false;
     byScreen = false;
     textClock = 0;
@@ -986,6 +1082,48 @@ export function createShell(deps: ShellDeps): Shell {
     }
   };
 
+  /**
+   * The wall map of the screen's site, drawn on the live globe: its lines are projected again whenever the camera
+   * has moved (three points of the map say so), its weight is the screen's (the site's night) times, on the dive,
+   * how far the camera still is (the floodlit pad takes over from the drawing as it closes in).
+   */
+  let mapKey = '';
+  const moveMap = (): void => {
+    const m = view?.map;
+    const project = deps.projectGeo;
+    if (!m || !project) return;
+    const data = siteMapOf(deps.defs.sections, m.siteId);
+    const site = deps.defs.sites[m.siteId];
+    if (!data || !site) return;
+    let weight = Number(m.root.dataset['weight'] ?? '0');
+    const loc = padLocationOf(site);
+    if (m.fadeNear && weight > 0) {
+      const a = project(m.siteId, loc.latDeg, loc.lonDeg);
+      const b = project(m.siteId, loc.latDeg + MAP_SCALE_DEG, loc.lonDeg);
+      // Pixels a kilometre spans at the site: none of the map is left once the camera is close.
+      const kmPerDeg = ((deps.defs.bodies[site.bodyId]?.radius ?? 0) * (Math.PI / 180)) / 1000;
+      const pxPerKm = a && b && kmPerDeg > 0 ? Math.hypot(a.x - b.x, a.y - b.y) / (MAP_SCALE_DEG * kmPerDeg) : 0;
+      weight *= Math.min(1, Math.max(0, (MAP_GONE_PX_PER_KM - pxPerKm) / (MAP_GONE_PX_PER_KM - MAP_FULL_PX_PER_KM)));
+    }
+    const opacity = (Math.round(weight * 50) / 50).toString();
+    if (m.root.style.opacity !== opacity) m.root.style.opacity = opacity;
+    if (m.fadeNear) for (const k of view?.markers ?? []) if (k.el.style.opacity !== opacity) k.el.style.opacity = opacity;
+    if (weight <= 0) return;
+    const s = stage.getBoundingClientRect();
+    const first = data.coast[0]?.[0];
+    const lastLine = data.coast[data.coast.length - 1];
+    const last = lastLine?.[lastLine.length - 1];
+    const at = (p: readonly [number, number] | undefined): string => {
+      const q = p ? project(m.siteId, p[0], p[1]) : null;
+      return q ? `${Math.round(q.x * 4)},${Math.round(q.y * 4)}` : 'x';
+    };
+    const centre = project(m.siteId, loc.latDeg, loc.lonDeg);
+    const key = `${m.siteId}|${at(first)}|${at(last)}|${centre ? `${Math.round(centre.x * 4)},${Math.round(centre.y * 4)}` : 'x'}|${Math.round(s.left)},${Math.round(s.top)}`;
+    if (key === mapKey && m.path.hasAttribute('d')) return;
+    mapKey = key;
+    m.path.setAttribute('d', mapPath(data, (lat, lon) => project(m.siteId, lat, lon), { x: s.left, y: s.top }));
+  };
+
   const firstFocusable = (): string | null => (modal ? modal.root : rail).querySelector<HTMLElement>('[data-focus]')?.dataset['focus'] ?? root.querySelector<HTMLElement>('.sh-stage [data-focus]')?.dataset['focus'] ?? null;
 
   const setFocus = (id: string | null, scroll: boolean): void => {
@@ -1030,6 +1168,8 @@ export function createShell(deps: ShellDeps): Shell {
 
   const runAction = (action: string): boolean => {
     const st = machine.state();
+    // While the calibration flies no key reaches the menu under it.
+    if (calibrating) return true;
     if (modal) {
       switch (action) {
         case 'menu:activate': {
@@ -1084,6 +1224,8 @@ export function createShell(deps: ShellDeps): Shell {
       if (action === 'menu:back') return false;
       if (st.main === 'title' && deps.boot().playReady) {
         send({ type: 'begin' });
+        // The hub opens where the player left it (kept in this browser).
+        if (stored.tab !== undefined && stored.tab !== 'play') send({ type: 'tab', tab: stored.tab });
         return true;
       }
       return false;
@@ -1120,6 +1262,11 @@ export function createShell(deps: ShellDeps): Shell {
       }
       case 'menu:back':
         if (st.lock !== null) return true;
+        // A page of Settings goes back to Settings' list.
+        if (settingsShown(st) && settingsPage !== null) {
+          openSettingsPage(null);
+          return true;
+        }
         if (st.main === 'flightMenu' && overlayPanel !== null) {
           overlayPanel = null;
           dirty = true;
@@ -1339,7 +1486,10 @@ export function createShell(deps: ShellDeps): Shell {
         } else if (view) tick();
         else stale = false;
       }
-      if (view) moveMarkers();
+      if (view) {
+        moveMarkers();
+        moveMap();
+      }
       if (scrimFollow > 0 && view) {
         scrimFollow -= realDt;
         publishScrim(false);
@@ -1401,7 +1551,7 @@ export function createShell(deps: ShellDeps): Shell {
     focused: () => focusId,
     hooks: () => {
       const st = machine.state();
-      return { state: stateName(st), main: st.main, side: st.side, focus: focusId, scrimRects: lastScrimCount, spawn: flow().phase().kind, practice: practiceOn(), textRefreshes, screenChanges, rebuilds, modal: modal?.spec.name ?? null, lock: st.lock, chip: chip.root !== null };
+      return { state: stateName(st), main: st.main, side: st.side, focus: focusId, scrimRects: lastScrimCount, spawn: flow().phase().kind, practice: practiceOn(), textRefreshes, screenChanges, rebuilds, modal: modal?.spec.name ?? null, lock: st.lock, chip: chip.root !== null, settings: settingsShown(st) ? (settingsPage ?? 'list') : null };
     },
     dispose() {
       window.removeEventListener('keydown', armTrap, { capture: true });

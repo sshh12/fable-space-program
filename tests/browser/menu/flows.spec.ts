@@ -505,3 +505,91 @@ test('finding 21: a new screen under a resting pointer does not take the focus f
   await waitFocus(page, 'craft-name');
   await expectNoErrors(page, pageLog);
 });
+
+test('finding 13: a callsign check that fails is made once for that name, never again every tick; another name is checked anew', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=free&identity=new');
+  await press(page, 'Enter', 'hub/play', 'launch');
+  await press(page, 'Enter', 'hub/play/identity', 'callsign');
+  const checks = (): Promise<number> => page.evaluate(() => window.__shell!.identity.checks);
+  // The service fails the next check (rate-limited, or down for a moment).
+  await page.evaluate(() => window.__shell!.identity.failNextCheck('The service is busy'));
+  await page.keyboard.type('heron-9');
+  await expect(page.locator('[data-testid="callsign-verdict"]')).toContainText('could not be checked (The service is busy). Change it to try again.');
+  const after = await checks();
+  expect(after).toBe(1);
+  // Three seconds of text ticks: the name has its answer (a failure), and the service is not asked again.
+  await settle(page, 180);
+  expect(await checks()).toBe(after);
+  // The callsign cannot be confirmed on a check that failed.
+  await expect(page.locator('[data-focus="callsign-confirm"]')).toHaveAttribute('aria-disabled', 'true');
+  // A changed name is a new question: one more check, and its answer.
+  await page.keyboard.type('1');
+  await expect(page.locator('[data-testid="callsign-verdict"]')).toContainText('is free');
+  expect(await checks()).toBe(after + 1);
+  await settle(page, 120);
+  expect(await checks()).toBe(after + 1);
+  await expectNoErrors(page, pageLog);
+});
+
+test('finding 18: the Enter that commits an input method composition is the text field own, never Launch', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=free');
+  await toBriefing(page);
+  await page.locator('[data-focus="craft-name"]').click();
+  await waitFocus(page, 'craft-name');
+  // The two forms a browser reports a composition's key in: `isComposing`, and the legacy key code 229.
+  await page.evaluate(() => {
+    const field = document.querySelector<HTMLInputElement>('[data-focus="craft-name"]')!;
+    field.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true, cancelable: true, isComposing: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Process', bubbles: true, cancelable: true, keyCode: 229 } as KeyboardEventInit));
+    field.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true, cancelable: true, isComposing: true }));
+  });
+  await settle(page, 30);
+  expect((await hooks(page)).state).toBe('deploy/briefing');
+  expect(await page.evaluate(() => window.__shell!.fixture.requests.length)).toBe(0);
+  // The same key outside a composition is the screen's primary action.
+  await page.evaluate(() => {
+    const field = document.querySelector<HTMLInputElement>('[data-focus="craft-name"]')!;
+    field.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  await waitMain(page, 'transit');
+  expect(await page.evaluate(() => window.__shell!.fixture.requests.length)).toBe(1);
+  await waitMain(page, 'flight');
+  await expectNoErrors(page, pageLog);
+});
+
+test('the briefing of a pad whose structures are not modelled yet shows its SITE: the coast, the neighbouring pads, the pad marked', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=free');
+  await press(page, 'Enter', 'hub/play');
+  await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
+  await press(page, 'Enter', 'deploy/pad', 'pad-*');
+  const site = (await page.evaluate(() => window.__shell!.sites[0]!))!;
+  const [modelled, bare] = [site.pads[0]!, site.pads[1]!];
+  // The second heavy pad has no model yet: from the transit's hold it is a bare slab, so its briefing frames the site.
+  await page.locator(`[data-focus="pad-${site.id}-${bare.id}"]`).hover();
+  await waitFocus(page, `pad-${site.id}-${bare.id}`);
+  await press(page, 'Enter', 'deploy/briefing', 'launch-commit');
+  await heroSettled(page, 40);
+  const hero = await page.evaluate(() => window.__shell!.hero());
+  expect(hero.subject).toBe('site');
+  await expect(page.locator('.sh-stage .sh-marker')).toHaveCount(site.pads.length);
+  const marked = page.locator('.sh-stage .sh-marker[data-on="true"]');
+  await expect(marked).toHaveCount(1);
+  await expect(marked.locator('span')).toHaveText(bare.name);
+  // The marked pad stands in the free area.
+  const box = (await marked.locator('i').boundingBox())!;
+  expect(box.x).toBeGreaterThan(hero.free.x0);
+  expect(box.x + box.width).toBeLessThan(hero.free.x1);
+  expect(box.y).toBeGreaterThan(hero.free.y0);
+  expect(box.y + box.height).toBeLessThan(hero.free.y1);
+  expect(await clipped(page)).toEqual([]);
+  await shot(page, 'briefing-bare-pad-1280');
+  // The pad that has its model is its own hero: the pad from the hold, no markers.
+  await press(page, 'Escape', 'deploy/pad');
+  await page.locator(`[data-focus="pad-${site.id}-${modelled.id}"]`).hover();
+  await waitFocus(page, `pad-${site.id}-${modelled.id}`);
+  await press(page, 'Enter', 'deploy/briefing', 'launch-commit');
+  await heroSettled(page, 40);
+  expect((await page.evaluate(() => window.__shell!.hero())).subject).toBe('pad');
+  await expect(page.locator('.sh-stage .sh-marker')).toHaveCount(0);
+  await expectNoErrors(page, pageLog);
+});

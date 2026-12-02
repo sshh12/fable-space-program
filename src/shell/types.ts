@@ -9,7 +9,6 @@ import type { DefLibrary, VehicleDef } from '@/core/contracts/defs';
 import type { UniverseRules } from '@/core/contracts/net';
 import type { ClientStores, SpawnRequest, UniverseCommands } from '@/core/contracts/session';
 import type { SimSnapshot } from '@/core/contracts/sim';
-import type { SettingsModel } from '@/core/contracts/ui';
 import type { VehicleCapabilities } from '@/core/contracts/vehicle';
 import type { ScrimRect } from './dom/kit';
 import type { NumberFormat } from './format';
@@ -65,16 +64,104 @@ export interface IdentityHost {
   generate(): string;
   rule(): string;
   create(name: string): Promise<{ recoveryCode: string }>;
+  /**
+   * Bind this browser to the account a recovery code belongs to (Settings > Callsign): `callsign()` is that
+   * account's afterwards. A code the service does not know answers with its words why. Absent = the page cannot
+   * take a code.
+   */
+  recover?(code: string): Promise<{ ok: true; callsign: string } | { ok: false; reason: string }>;
 }
 
-/** The settings the menu hosts (capability-settings owns what they are; the shell renders and edits them). */
+/**
+ * The graphics settings as the settings screen shows them: capability-settings' model (`GraphicsModel` of
+ * src/bench/settings.ts, structurally; src/shell imports only src/core). The names of the levels and presets, the
+ * resolutions a display can choose between and every predicted time are that model's.
+ */
+export interface GraphicsView {
+  /** The preset the profile is, or 'custom'. */
+  preset: string;
+  resolution: {
+    pixelCap: number;
+    /** The cap is the display's own pixels. */
+    native: boolean;
+    internalPx: readonly [number, number];
+    /** The lowest the dynamic resolution goes, and whether there is any range between it and the cap. */
+    floorPx: readonly [number, number];
+    dynamic: boolean;
+    displayPx: readonly [number, number];
+    /** What a change of the resolution may ask for on this display, ascending; the last is the display's own pixels. */
+    caps: readonly number[];
+  };
+  rows: readonly {
+    settingId: string;
+    label: string;
+    level: string;
+    /** The levels the setting offers, lowest first. */
+    levels: readonly string[];
+    /** 'live' = in force at the next frame; 'rebuild' = the renderer restarts the view under its one-second fade. */
+    apply: 'live' | 'rebuild';
+    /** Predicted GPU time of this setting in the heaviest shot, ms; null before a calibration. */
+    predictedMs: number | null;
+  }[];
+  /** The predicted frame against the governor's budget, ms. */
+  estimate: { gpuMs: number | null; budgetMs: number };
+  /** Wall time of the measurement the predictions come from; null = none. */
+  calibratedWallMs: number | null;
+}
+
+/** One change of the graphics settings. */
+export type GraphicsChange = { preset: string } | { settingId: string; level: string } | { pixelCap: number };
+
+/** The calibration's progress (capability-settings' `CalibrationProgress`, structurally). */
+export interface CalibrationProgressView {
+  phase: string;
+  index: number;
+  of: number;
+  label: string;
+  elapsedS: number;
+}
+
+/**
+ * The graphics part of Settings, hosted by the page (the app's `startGraphics` / `storeManual` /
+ * `Renderer.setQuality` wiring of docs/handoff/capability-settings.md section 10; the shell lab's
+ * labs/shell/settingsHost.ts). The shell shows what it states and asks for changes; it decides none of it.
+ */
+export interface GraphicsHost {
+  /** The model as it stands. After `apply` or `reset` was CALLED it has the new values at once; the picture follows. */
+  view(): GraphicsView;
+  /** The model as it WOULD stand after `change` (nothing is applied or stored): the time a level buys. */
+  preview(change: GraphicsChange): GraphicsView;
+  /** The presets, lowest first. */
+  presets: readonly string[];
+  /**
+   * Apply a change to the renderer and store it as the player's own choice. Resolves when it is in force: at the
+   * next frame, or after the one-second fade of a setting that restarts the view.
+   */
+  apply(change: GraphicsChange): Promise<void>;
+  /** Drop the player's own choices: back to what the calibration (or the starting preset) gave. */
+  reset(): Promise<void>;
+  /** The graphics adapter the profile is for, in the capability gate's words. */
+  adapter: string;
+  /** Where the profile's base came from: a calibration, its one-second look alone, a calibration that failed, or the starting preset of the adapter's class. */
+  origin(): 'calibration' | 'probe' | 'failed' | 'seed';
+  /** Why the calibration should be run again (capability-settings' `staleReasons`); empty when it is current. */
+  stale(): readonly ('notCalibrated' | 'benchVersion' | 'browser' | 'display')[];
+  /** What the player set by hand, by setting id ('pixelCap' = the resolution): it overrides the calibration. */
+  overrides(): readonly string[];
+  calibration: {
+    /** What a run flies, in order, in the table's words. */
+    shots: readonly string[];
+    /** About how long a run takes, s; null when the page does not know. */
+    seconds: number | null;
+    /** Run it; null when this page cannot (`unavailable` then says why, in the player's words). */
+    run: ((onProgress: (p: CalibrationProgressView) => void) => Promise<{ outcome: 'calibrated' | 'belowMinimum' | 'failed' | 'interrupted'; preset: string; notes: readonly string[] }>) | null;
+    unavailable: string | null;
+  };
+}
+
+/** The settings the menu hosts beside its own (capability-settings owns what the graphics settings are; the shell renders and edits them). */
 export interface SettingsHost {
-  model(): SettingsModel;
-  /** Rows of the graphics section with their predicted cost, from the capability package's model; empty before it exists. */
-  graphicsRows(): readonly { label: string; value: string; detail: string }[];
-  change(patch: { audio?: Partial<SettingsModel['audio']>; controls?: Partial<SettingsModel['controls']>; interface?: Partial<SettingsModel['interface']> }): void;
-  /** Re-run the calibration (Settings > Graphics), or null when the page cannot run it. */
-  runCalibration: (() => void) | null;
+  graphics: GraphicsHost | null;
 }
 
 /** The hero of a screen: what the camera shows in the free area. */
@@ -125,6 +212,8 @@ export type ShellIntent =
   | { kind: 'leave' }
   /** The player's explicit choice on the capture control (fullscreen and keyboard lock are opt-in). */
   | { kind: 'capture'; on: boolean }
+  /** "Less motion" as it stands (the player's stored choice, else the system's preference), said once at the start and at every change: the host stops the camera's drift. */
+  | { kind: 'motion'; reduced: boolean }
   /** The turntable (Hangar, choose a craft): turn the display vessel by `turn` steps (+ = to the right) and zoom by `zoom` steps (+ = closer). */
   | { kind: 'turntable'; turn: number; zoom: number }
   | { kind: 'watchPad'; siteId: string; padId: string }
@@ -169,6 +258,17 @@ export interface ShellDeps {
    * off the frame): the pad screen marks the pads of the site on the live globe with it. Absent = no markers.
    */
   project?(siteId: string, padId: string): { x: number; y: number } | null;
+  /**
+   * Where a point of a site's body (latitude and longitude, deg, at the site's own height) is on the screen now,
+   * CSS px of the viewport, or null when it is not in view: the wall map of a site (its coast, drawn while its
+   * sun is down) lies on the live globe through it. Absent = no map is drawn.
+   */
+  projectGeo?(siteId: string, latDeg: number, lonDeg: number): { x: number; y: number } | null;
+  /**
+   * Where the menu keeps what it remembers between visits (prefs.ts): the page's `localStorage` when absent, a
+   * store of the host's, or null for none.
+   */
+  storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   /**
    * The pictures the cards carry: renders of the game itself (public/assets/ui/cards, with their provenance),
    * as `id -> URL`. A card whose picture is not in the map shows none (never an empty box).

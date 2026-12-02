@@ -6,7 +6,8 @@
  * TICK, as a live universe's do), &rules=default|staging|local (the lobby's rules document), &ack=<s> (the
  * spawn's acknowledgement is held that long: the transit's holding drift), &refuse=1 (the first spawn is refused
  * with an alternative), &link=<LinkState state>, &admission=queued, &scale=<ui scale>, &reduced=1, &identity=new
- * (the first Play), &padhour=<local solar hour at the home pad>, &tune=<name>:<value>,... (what the camera asks
+ * (the first Play), &graphics=fresh|display|browser and &calibration=scripted (Settings > Graphics: settingsHost.ts),
+ * &padhour=<local solar hour at the home pad>, &tune=<name>:<value>,... (what the camera asks
  * of the exposure and how it frames a pad by night: `Tuning`), &holdboot=1 (the hangar's data is held back),
  * &planet=1 (the LabPlanet instead of the render packages, for quick looks), plus the lab app's renderer
  * parameters (governor=off, deterministic=1, ...).
@@ -34,6 +35,8 @@ import type { BodySnapshot } from '@/core/contracts/sim';
 import type { VehicleCapabilities } from '@/core/contracts/vehicle';
 import { presentableVehicles } from '@/core/access/presentable';
 import { createIdentityFixture } from '@/core/fakes/identityFixture';
+import { RECORDED_CALIBRATION, RECORDED_CALIBRATION_WALL_MS } from '@/core/fakes/recordedCalibration';
+import type { CalibrationResult } from '@/bench';
 import { deltaVToOrbit } from '@/sim/nav/reach';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { DIAMETER_TOLERANCE, LIMIT_TOLERANCE } from '@/sim/vessel/validate';
@@ -42,14 +45,15 @@ import { createFakeSession, FAKE_SESSION_DEFAULT_UT } from '@/core/fakes/fakeSes
 import { createMenuFixture, menuShipsFixture } from '@/core/fakes/menuStores';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { fixedToRoot, holdPointFixed, holdProgress, lookAt, menuEye, padFrameFixed, rootToFixed, transitPathLength, transitPose, transitSample, type EyePose, type TransitPlan } from '@/camera';
+import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, menuExposureHint, menuEye, padFrameFixed, rootToFixed, transitExposure, transitPathLength, transitPose, transitSample, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
 import { DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS } from '@/input';
 import { createLabApp, createLabPlanetFeature } from '@/render/core/lab';
-import { createShell, loadShellFonts, solarViewAt, type FlightEnd, type HeroSubject, type ShellIntent } from '@/shell';
+import { createShell, loadShellFonts, solarViewAt, type FlightEnd, type HeroSubject, type SettingsHost, type ShellIntent } from '@/shell';
 import { createTerrainProvider, createFetchTileSource } from '@/terrain';
 import { createMfdPainter, createNavballRenderer } from '@/ui';
 import { formatApsis, formatDeltaV, formatDuration, formatMass, formatNumber } from '@/ui/format';
 import { buildFeatures, importPackages, type FeaturePackage } from '../integration/features';
+import { createLabGraphicsHost } from './settingsHost';
 
 const query = new URLSearchParams(location.search);
 const MENU_ALTITUDE = 800_000;
@@ -58,34 +62,34 @@ const DEG = Math.PI / 180;
 /** The hold of the transit and the briefing's view of the pad: this high, this far out (below a fair-weather cloud base, the pad in view). */
 const HOLD_ALTITUDE = 600;
 const HOLD_RADIUS = 1900;
+/** The recovery code of the lab's second account (the identity fixture's KESTREL-41): Settings > Callsign > "Use a recovery code" takes it. */
+const LAB_RECOVERY_CODE = '7KQ2-M9XD-4TPW-CC8H-R3NV';
 /** Bearing of the last approach, east and north (from the south-south-west). */
 const APPROACH = { e: -0.36, n: -0.93 };
 
+/** The briefing's and the hold's distance and height by night, m: closer, so the floodlit apron and stack fill the free area as the pad's ground does by day (chosen by looking: explore.spec.ts). */
+const NIGHT_HOLD_ALTITUDE = 135;
+const NIGHT_HOLD_RADIUS = 340;
+/** A site from above: its pads span this share of the free area's smaller side (the island or the coast the site stands on is in view). */
+const SITE_SPAN = 0.2;
+
 /**
- * What the menu's camera asks of the exposure and how it frames a pad by night, as numbers that can be changed on
- * the page (`&tune=<name>:<value>,...` and `window.__shell.tune({...})`), so that each is chosen BY LOOKING. An EV of
- * null leaves the scene to the meter.
+ * What the menu's camera asks of the exposure (src/camera `MENU_EXPOSURE`) and how it frames a site and a night
+ * pad, as numbers that can be changed on the page (`&tune=<name>:<value>,...` and `window.__shell.tune({...})`), so
+ * that each can be chosen BY LOOKING (tests/browser/menu/explore.spec.ts). An EV of null leaves that screen to the
+ * meter.
  */
 interface Tuning {
-  /** The menu orbit (title, Play, the reading screens): EV100. */
   earthEv: number | null;
-  /** A site from above while its sun is down: EV100 (a long night photograph). */
   siteNightEv: number | null;
-  /** One pad while its sun is down (the briefing, the dive's last kilometres): EV100. */
   padNightEv: number | null;
-  /** The stages drawn apart by night: EV against the meter's reading (the floodlights are on the tower, not on what is lifted). */
   stagesNightBiasEv: number;
-  /** How fast the exposure moves to what a screen asks for, EV per second. */
   rateEvPerS: number;
-  /** The briefing's and the hold's distance and height by night, m (closer: the floodlit pad fills the free area). */
   nightHoldRadius: number;
   nightHoldAltitude: number;
-  /** A site from above: the pads span this share of the free area's smaller side. */
   siteSpan: number;
 }
-const TUNE_DEFAULTS: Tuning = { earthEv: null, siteNightEv: null, padNightEv: null, stagesNightBiasEv: 0, rateEvPerS: 2.5, nightHoldRadius: HOLD_RADIUS, nightHoldAltitude: HOLD_ALTITUDE, siteSpan: 0.4 };
-/** The sun is this far under the horizon before a site counts as in the night, deg. */
-const NIGHT_BELOW_DEG = -6;
+const TUNE_DEFAULTS: Tuning = { earthEv: MENU_EXPOSURE.earthEv, siteNightEv: MENU_EXPOSURE.siteNightEv, padNightEv: MENU_EXPOSURE.padNightEv, stagesNightBiasEv: MENU_EXPOSURE.stagesNightBiasEv, rateEvPerS: MENU_EXPOSURE.rateEvPerS, nightHoldRadius: NIGHT_HOLD_RADIUS, nightHoldAltitude: NIGHT_HOLD_ALTITUDE, siteSpan: SITE_SPAN };
 
 interface Hero {
   subject: HeroSubject;
@@ -228,7 +232,8 @@ async function boot(): Promise<void> {
   const bodyOf = (s: LaunchSiteDef): BodySnapshot => app.snapshot().bodies.find((b) => b.id === s.bodyId)!;
   const earthOf = (): BodySnapshot => bodyOf(site);
   const radius = defs.bodies[site.bodyId]!.radius;
-  const reduced = query.get('reduced') === '1';
+  // Less motion: the page's &reduced=1, else what the shell says (the player's stored choice or the system's preference).
+  let reduced = query.get('reduced') === '1';
   let t0 = performance.now();
   const whole = (): Hero['free'] => ({ x0: 0, y0: 0, x1: window.innerWidth, y1: window.innerHeight });
   let hero: Hero = { subject: 'earth', siteId: null, padId: null, vehicleId: null, exploded: false, free: whole() };
@@ -262,7 +267,7 @@ async function boot(): Promise<void> {
     const up = quat.rotate(body.qFixedToRoot, padFrame(s, padId).u);
     return Math.asin(Math.min(1, Math.max(-1, v3.dot(up, v3.normalize(body.sunDir))))) / DEG;
   };
-  const isNight = (s: LaunchSiteDef, padId?: string): boolean => sunElevation(s, padId) < NIGHT_BELOW_DEG;
+  const isNight = (s: LaunchSiteDef, padId?: string): boolean => sunElevation(s, padId) < MENU_EXPOSURE.nightBelowDeg;
   /** The plan of the flight to a pad from `startFixed`: the hold a few kilometres out, the end at the chase pose of a stack of this height. */
   const planTo = (s: LaunchSiteDef, padId: string, startFixed: Vec3, startEv: number, padEv: number): TransitPlan => {
     const l = padLocationOf(s, padId);
@@ -344,15 +349,13 @@ async function boot(): Promise<void> {
     const eye = fixedToRoot(body, holdPointFixed(plan));
     return { positionRoot: eye, qViewToRoot: lookAt(eye, fixedToRoot(body, v3.add(f.position, v3.scale(f.u, plan.holdAltitude * 0.15))), quat.rotate(body.qFixedToRoot, f.u)) };
   }
-  type Hint = { targetEv100: number; rateEvPerS: number } | null;
+  /** The exposure numbers in force: the shipped ones with the page's changes (an EV left to the meter is null in `tuning`). */
+  const exposureNow = (): MenuExposure => ({ ...MENU_EXPOSURE, earthEv: tuning.earthEv ?? MENU_EXPOSURE.earthEv, siteNightEv: tuning.siteNightEv ?? MENU_EXPOSURE.siteNightEv, padNightEv: tuning.padNightEv ?? MENU_EXPOSURE.padNightEv, stagesNightBiasEv: tuning.stagesNightBiasEv, rateEvPerS: tuning.rateEvPerS });
   /** What a screen's hero asks of the exposure (RENDER_API 19.4); null = the meter's own reading. */
-  const heroHint = (h: Hero): Hint => {
-    const rateEvPerS = tuning.rateEvPerS;
-    if (h.subject === 'earth') return tuning.earthEv !== null ? { targetEv100: tuning.earthEv, rateEvPerS } : null;
-    if (h.subject === 'site') return tuning.siteNightEv !== null && isNight(siteOf(h.siteId)) ? { targetEv100: tuning.siteNightEv, rateEvPerS } : null;
-    if (h.subject === 'pad') return tuning.padNightEv !== null && isNight(siteOf(h.siteId), h.padId ?? undefined) ? { targetEv100: tuning.padNightEv, rateEvPerS } : null;
-    if (h.subject === 'turntable' && h.exploded && tuning.stagesNightBiasEv !== 0 && isNight(site)) return { targetEv100: app.renderer.exposureInfo().targetEv100 + tuning.stagesNightBiasEv, rateEvPerS };
-    return null;
+  const heroHint = (h: Hero): ExposureAsk | null => {
+    if ((h.subject === 'earth' && tuning.earthEv === null) || (h.subject === 'site' && tuning.siteNightEv === null) || (h.subject === 'pad' && tuning.padNightEv === null)) return null;
+    const night = h.subject === 'site' ? isNight(siteOf(h.siteId)) : h.subject === 'pad' ? isNight(siteOf(h.siteId), h.padId ?? undefined) : h.subject === 'turntable' ? isNight(site) : false;
+    return menuExposureHint(h, night, app.renderer.exposureInfo().targetEv100, exposureNow());
   };
   const eyeFor = (h: Hero): EyePose => {
     const earth = earthOf();
@@ -374,14 +377,14 @@ async function boot(): Promise<void> {
     app.camera.settings.lensShift = shift[0] !== 0 || shift[1] !== 0 ? shift : null;
   };
   /** Where a ROOT point is on the screen, CSS px; null when it is behind the camera or off the frame. */
-  const toScreen = (p: Vec3): { x: number; y: number } | null => {
+  const toScreen = (p: Vec3, margin = 1): { x: number; y: number } | null => {
     if (!lastPose) return null;
     const v = quat.rotateInv(lastPose.qViewToRoot, v3.sub(p, lastPose.positionRoot));
     if (v.z >= -1) return null;
     const t = Math.tan(fovY() / 2);
     const ndcX = v.x / -v.z / (t * (window.innerWidth / window.innerHeight)) + lens[0];
     const ndcY = v.y / -v.z / t + lens[1];
-    if (Math.abs(ndcX) > 1 || Math.abs(ndcY) > 1) return null;
+    if (Math.abs(ndcX) > margin || Math.abs(ndcY) > margin) return null;
     return { x: ((ndcX + 1) / 2) * window.innerWidth, y: ((1 - ndcY) / 2) * window.innerHeight };
   };
 
@@ -406,24 +409,11 @@ async function boot(): Promise<void> {
     lens0: [number, number];
     /** The pad's sun is down: the dive is exposed as the night screens are, not by a meter that sees a black sea. */
     night: boolean;
-    /** The exposure the flight began at, EV100. */
-    ev0: number;
+    /** The altitude the flight began at, m above the pad. */
+    startAltitude: number;
+    /** Below the hold: the meter's reading as the exposure follows it to the hand-over, EV100. */
+    belowEv: number;
   }
-  /**
-   * The exposure of the dive (RENDER_API 19.4). By day the meter's own reading leads all the way down, at a rate no
-   * eye has: the camera leaves the menu orbit exposed for the night side of the terminator, and a ramp over the
-   * altitude left the sunlit globe white for half the flight. By night the dive is exposed as the night screens are:
-   * the long photograph of the site from high up, the floodlit pad's exposure on the last kilometres.
-   */
-  const transitHint = (tr: TransitRun, altitude: number): Hint => {
-    const metered = app.renderer.exposureInfo().targetEv100;
-    if (!tr.night || tuning.padNightEv === null) return { targetEv100: metered, rateEvPerS: 6 };
-    const siteEv = tuning.siteNightEv ?? tuning.padNightEv;
-    const span = (hi: number, lo: number): number => smooth(Math.min(1, Math.max(0, Math.log(hi / Math.max(altitude, 1)) / Math.log(hi / lo))));
-    const toSite = span(MENU_ALTITUDE, 150_000);
-    const toPad = span(150_000, 3_000);
-    return { targetEv100: tr.ev0 + (siteEv - tr.ev0) * toSite + (tuning.padNightEv - siteEv) * toPad, rateEvPerS: 6 };
-  };
   let transit: TransitRun | null = null;
   /** The last transit's record and the exposure at its hand-over (EV100), kept for the test after the transit ends. */
   let lastTransit: (TransitRun & { handOverEv: number | null; handOverTarget: number | null; handOverAt: number | null }) | null = null;
@@ -470,8 +460,10 @@ async function boot(): Promise<void> {
     }, GLIDE_S * 1000);
   };
 
+  // Settings > Graphics: capability-settings' model over this page's renderer (settingsHost.ts), in place once the features declare their settings.
+  const settingsHost: SettingsHost = { graphics: null };
   // The account: an existing one by default (Play goes straight to the deploy flow); &identity=new is the first Play.
-  const identity = createIdentityFixture({ callsign: query.get('identity') === 'new' ? null : 'PLOVER-7', taken: ['KESTREL-41', 'ORION', 'VEGA'], answerSeconds: 0.25 });
+  const identity = createIdentityFixture({ callsign: query.get('identity') === 'new' ? null : 'PLOVER-7', taken: ['KESTREL-41', 'ORION', 'VEGA'], answerSeconds: 0.25, accounts: [{ callsign: 'KESTREL-41', recoveryCode: LAB_RECOVERY_CODE }] });
   const shell = createShell({
     root: uiRoot,
     canvas,
@@ -499,14 +491,15 @@ async function boot(): Promise<void> {
       if (!caps) byVehicle.set(vehicle.id, (caps = analyzeVehicle(defs, vehicle, { rules, reachCost })));
       return caps;
     },
-    settings: null,
+    settings: settingsHost,
     identity,
     capacityReport: () => null,
     wallNow: () => Date.now(),
     captured: () => document.fullscreenElement !== null,
     reportError: errors,
-    reducedMotion: reduced,
-    uiScale: Number(query.get('scale') ?? '1'),
+    // What the page states wins over what the menu has stored; without a parameter the stored values stand.
+    reducedMotion: query.has('reduced') ? reduced : undefined,
+    uiScale: query.has('scale') ? Number(query.get('scale')) : undefined,
     cards,
     project: (siteId, padId) => {
       const s = sites.find((x) => x.id === siteId);
@@ -517,6 +510,15 @@ async function boot(): Promise<void> {
       // A pad on the far side of the globe is not in view, whatever the projection says.
       if (v3.dot(quat.rotate(body.qFixedToRoot, f.u), v3.sub(lastPose.positionRoot, p)) <= 0) return null;
       return toScreen(p);
+    },
+    projectGeo: (siteId, latDeg, lonDeg) => {
+      const s = sites.find((x) => x.id === siteId);
+      if (!s || !lastPose) return null;
+      const body = bodyOf(s);
+      const f = padFrameFixed(defs.bodies[s.bodyId]!.radius, latDeg, lonDeg, 0);
+      const p = fixedToRoot(body, f.position);
+      if (v3.dot(quat.rotate(body.qFixedToRoot, f.u), v3.sub(lastPose.positionRoot, p)) <= 0) return null;
+      return toScreen(p, 1.6);
     },
     intent(i) {
       switch (i.kind) {
@@ -534,7 +536,7 @@ async function boot(): Promise<void> {
           const s = siteOf(i.request.site);
           const body = bodyOf(s);
           const startFixed = rootToFixed(body, current().positionRoot);
-          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), ev0: ev() };
+          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, i.request.pad).position)), belowEv: 0 };
           lastTransit = null;
           glide = null;
           return;
@@ -559,6 +561,9 @@ async function boot(): Promise<void> {
         case 'turntable':
           turntable.yaw += i.turn * (Math.PI / 6);
           turntable.zoom = Math.min(2.5, Math.max(0.45, turntable.zoom * 0.8 ** i.zoom));
+          return;
+        case 'motion':
+          reduced = i.reduced;
           return;
         case 'capture':
           if (i.on) void document.documentElement.requestFullscreen().catch(() => undefined);
@@ -594,6 +599,22 @@ async function boot(): Promise<void> {
       await app.renderer.addFeature(f);
       bootSteps[2]!.done++;
     }
+  }
+  // Graphics settings: after every feature has declared its settings (the model's rows are theirs).
+  const graphicsAs = query.get('graphics');
+  try {
+    settingsHost.graphics = await createLabGraphicsHost({
+      gpu: app.gpu,
+      canvas,
+      settings: () => app.renderer.core.quality.settings(),
+      setQuality: (profile) => app.renderer.setQuality!(profile),
+      recorded: graphicsAs === 'fresh' ? null : { result: RECORDED_CALIBRATION as CalibrationResult, wallMs: RECORDED_CALIBRATION_WALL_MS },
+      staleAs: graphicsAs === 'display' || graphicsAs === 'browser' ? graphicsAs : null,
+      scriptedCalibration: query.get('calibration') === 'scripted',
+      reportError: errors,
+    });
+  } catch (err) {
+    errors(`shell lab: the graphics settings did not start: ${err instanceof Error ? err.message : String(err)}`);
   }
   bootSteps[2]!.finished = true;
   await fonts;
@@ -637,10 +658,11 @@ async function boot(): Promise<void> {
       // metering under a hint), so the hand-over lands on the pad's settled exposure, by day or by night.
       if (tr.u >= hold) {
         const metered = app.renderer.exposureInfo().targetEv100;
+        const lead = belowHoldExposure(metered, tr.night, exposureNow());
         if (!tr.metering) {
           tr.metering = true;
-          tr.plan.padEv = metered;
-        } else tr.plan.padEv += (metered - tr.plan.padEv) * Math.min(1, dt * 4);
+          tr.belowEv = lead;
+        } else tr.belowEv += (lead - tr.belowEv) * Math.min(1, dt * 4);
       }
       const sample = transitSample(tr.plan, tr.u, tr.holdAngle);
       const pose = transitPose(body, sample);
@@ -655,7 +677,7 @@ async function boot(): Promise<void> {
       const ease = smooth(Math.max(0, 1 - tr.steps.length / 60));
       // Below the hold the floodlit or sunlit pad is in view: the exposure may move as fast as an eye adapts
       // (8 EV a second) so it is on the pad's reading at the hand-over.
-      place(pose, [tr.lens0[0] * ease, tr.lens0[1] * ease], tr.metering && tr.u > hold ? { targetEv100: tr.plan.padEv, rateEvPerS: 8 } : transitHint(tr, sample.altitude));
+      place(pose, [tr.lens0[0] * ease, tr.lens0[1] * ease], tr.metering && tr.u > hold ? { targetEv100: tr.belowEv, rateEvPerS: 8 } : transitExposure({ startEv: tr.plan.startEv, padEv: tr.plan.padEv, startAltitude: tr.startAltitude }, sample.altitude, tr.night && tuning.padNightEv !== null, app.renderer.exposureInfo().targetEv100, exposureNow()));
       if (tr.u >= 1) {
         transit = null;
         lastTransit = { ...tr, handOverEv: ev(), handOverTarget: app.renderer.exposureInfo().targetEv100, handOverAt: performance.now() };
@@ -759,6 +781,9 @@ async function boot(): Promise<void> {
       hangarStep.finished = true;
     },
     resetClock: () => (t0 = performance.now()),
+    /** The identity fixture (its count of callsign checks, a check that fails once) and the quality profile the renderer has in force. */
+    identity,
+    quality: () => app.renderer.core.quality.profile(),
     /** Change what the menu's camera asks of the exposure and how it frames a pad by night (see Tuning); returns the values in force. */
     tune,
     /** The sun's elevation at a site's first pad (or at a pad), deg, and whether the menu treats it as night. */

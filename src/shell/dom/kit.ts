@@ -322,6 +322,30 @@ const SHELL_CSS = `
 .sh-error { color: var(--alert-ink); font-weight: 500; min-height: 1.4em; }
 .sh-error:empty { display: none; }
 
+/* ---- settings: values changed with left and right, the strip of a row's choices, the estimate ---- */
+.sh-valuerow, .sh-root button.sh-valuerow { min-height: max(42px, calc(4.9 * var(--u))); padding-top: calc(0.6 * var(--u)); padding-bottom: calc(0.6 * var(--u)); }
+.sh-stepper { display: inline-flex; align-items: center; gap: 0.35em; }
+.sh-stepper .sh-value { min-width: 4.6em; text-align: center; text-transform: uppercase; letter-spacing: 0.02em; }
+.sh-arrow { display: inline-flex; align-items: center; justify-content: center; width: 1.5em; height: 1.5em; font-size: 0.85em; color: var(--ink-2); cursor: pointer; pointer-events: auto; }
+.sh-row.is-focus .sh-arrow { color: var(--accent); }
+.sh-arrow[data-off="true"], .sh-row.is-focus .sh-arrow[data-off="true"] { color: var(--line-2); cursor: default; }
+.sh-mark.sh-own { background: var(--accent); border-radius: 50%; }
+.sh-profile { font-size: max(34px, calc(5.2 * var(--u))); font-weight: 700; line-height: 0.95; text-transform: uppercase; }
+.sh-cells { display: flex; flex: 1 1 auto; min-width: 0; align-items: stretch; gap: calc(0.8 * var(--u)); }
+.sh-stagecell[data-on="true"] { border-color: var(--accent); box-shadow: inset 0 calc(-1 * max(3px, calc(0.35 * var(--u)))) 0 var(--accent); }
+.sh-stagecell.sh-estimate-cell { flex: 0 0 auto; width: max(210px, calc(27 * var(--u))); max-width: none; justify-content: center; gap: 0.3em; }
+.sh-estimate-cell .sh-num { font-size: var(--f-num); line-height: 1.1; }
+.sh-estimate > i { transition: transform var(--t-base) var(--ease); }
+.sh-estimate[data-over="true"] > i { background: var(--warn); }
+
+/* ---- the wall map of a site by night: thin lines in the palette, under the markers ---- */
+.sh-map { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0; }
+.sh-map path { fill: none; stroke: var(--ink); stroke-opacity: 0.62; stroke-width: max(1px, calc(0.14 * var(--u))); stroke-linejoin: round; }
+.sh-card-img.sh-card-map { position: relative; background: rgb(5, 7, 10); }
+.sh-card-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sh-card-map path { fill: none; stroke: var(--ink); stroke-opacity: 0.62; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sh-card-map rect { fill: var(--accent); }
+
 .sh-enter { animation: sh-in var(--t-screen) var(--ease) both; }
 .sh-root[data-motion="reduced"] .sh-enter { animation-name: sh-fade; }
 @keyframes sh-in { from { opacity: 0; transform: translateX(calc(2 * var(--u))); } to { opacity: 1; transform: none; } }
@@ -338,6 +362,14 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, .
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   for (const c of children) if (c !== null && c !== false && c !== undefined) e.append(c);
+  return e;
+}
+
+/** Make an SVG element: tag, class names, attributes. */
+export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, cls: string, attrs: Record<string, string> = {}): SVGElementTagNameMap[K] {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  if (cls) e.setAttribute('class', cls);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   return e;
 }
 

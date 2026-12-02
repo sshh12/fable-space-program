@@ -4,7 +4,7 @@
  * reaches the pad's exposure at the end, and the menu eye keeps the sun just behind the limb.
  */
 import { describe, expect, it } from 'vitest';
-import { holdPointFixed, holdProgress, menuEye, padFrameFixed, transitPathLength, transitSample, type TransitPlan } from '@/camera/menuRigs';
+import { belowHoldExposure, holdPointFixed, holdProgress, MENU_EXPOSURE, menuEye, menuExposureHint, padFrameFixed, transitExposure, transitPathLength, transitSample, type TransitPlan } from '@/camera/menuRigs';
 import { latLonToDir } from '@/core/geo/cubeSphere';
 import { DEG } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
@@ -68,10 +68,55 @@ describe('the transit path', () => {
     expect(v3.len(v3.sub(jumped, transitSample(plan, 0.9999).positionFixed))).toBeGreaterThan(transitPathLength(plan, 0.9999, 0, 1, 0) + 1);
   });
 
-  it('walks the exposure from the eye to the pad over the lower path and lands on the pad exposure', () => {
-    expect(transitSample(plan, 0).exposureHint.targetEv100).toBeCloseTo(plan.startEv, 6);
-    expect(transitSample(plan, 1).exposureHint.targetEv100).toBeCloseTo(plan.padEv, 6);
-    expect(transitSample(plan, 0.5).exposureHint.rateEvPerS).toBeGreaterThan(0);
+});
+
+describe('what the menu asks of the exposure (RENDER_API 19.4; the values are chosen by looking)', () => {
+  const X = MENU_EXPOSURE;
+  const dive = { startEv: X.earthEv, padEv: 15, startAltitude: 800_000 };
+
+  it('by day the dive takes on the sunlit prior at once and follows the meter as soon as it reads the sunlit ground', () => {
+    // Over the night side the meter reads a long exposure: following it is what left the globe white.
+    expect(transitExposure(dive, 700_000, false, -2.6).targetEv100).toBe(15);
+    expect(transitExposure(dive, 200_000, false, 11.9).targetEv100).toBe(15);
+    // The sunlit ground is in view: the meter leads.
+    expect(transitExposure(dive, 14_000, false, 14.6).targetEv100).toBe(14.6);
+    expect(transitExposure(dive, 3_000, false, 15.4).targetEv100).toBe(15.4);
+    // Fast enough to cross ten stops inside two seconds of a ten-second dive.
+    expect(transitExposure(dive, 700_000, false, -2.6).rateEvPerS).toBeGreaterThanOrEqual(5);
+  });
+
+  it('by night the dive is exposed as the night screens are, never by a meter that sees a black sea', () => {
+    const at = (altitude: number): number => transitExposure(dive, altitude, true, -6).targetEv100;
+    expect(at(800_000)).toBeCloseTo(X.earthEv, 6);
+    expect(at(150_000)).toBeCloseTo(X.siteNightEv, 6);
+    expect(at(3_000)).toBeCloseTo(X.padNightEv, 6);
+    expect(at(400)).toBeCloseTo(X.padNightEv, 6);
+    // Between the two it moves one way only.
+    let last = at(150_000);
+    for (let h = 140_000; h >= 3_000; h -= 1_000) {
+      expect(at(h)).toBeGreaterThanOrEqual(last - 1e-9);
+      last = at(h);
+    }
+    // A dive that begins low (from the briefing's view of the pad) begins on the pad's exposure.
+    expect(transitExposure({ startEv: X.padNightEv, padEv: 5, startAltitude: 135 }, 135, true, -6).targetEv100).toBeCloseTo(X.padNightEv, 6);
+    // Below the hold the meter leads to the hand-over, and by night never to a longer exposure than the floodlit pad's.
+    expect(belowHoldExposure(11.4, true)).toBe(11.4);
+    expect(belowHoldExposure(-6, true)).toBe(X.padNightEv);
+    expect(belowHoldExposure(14.6, false)).toBe(14.6);
+  });
+
+  it('a screen asks for an exposure only where the meter cannot know the subject', () => {
+    expect(menuExposureHint({ subject: 'earth', exploded: false }, false, 0.7)).toEqual({ targetEv100: X.earthEv, rateEvPerS: X.rateEvPerS });
+    expect(menuExposureHint({ subject: 'site', exploded: false }, false, 15)).toBeNull();
+    expect(menuExposureHint({ subject: 'site', exploded: false }, true, -6)?.targetEv100).toBe(X.siteNightEv);
+    expect(menuExposureHint({ subject: 'pad', exploded: false }, false, 15)).toBeNull();
+    expect(menuExposureHint({ subject: 'pad', exploded: false }, true, -6)?.targetEv100).toBe(X.padNightEv);
+    // The craft whole on its floodlit pad is the meter's; its stages lifted above the floodlights are not.
+    expect(menuExposureHint({ subject: 'turntable', exploded: false }, true, 11.4)).toBeNull();
+    expect(menuExposureHint({ subject: 'turntable', exploded: true }, true, 11.4)?.targetEv100).toBeCloseTo(11.4 + X.stagesNightBiasEv, 6);
+    expect(menuExposureHint({ subject: 'turntable', exploded: true }, false, 15)).toBeNull();
+    // The flight is never the menu's to expose: with the menu closed, or open over a flight, nothing is asked.
+    expect(menuExposureHint({ subject: 'flight', exploded: false }, true, 3)).toBeNull();
   });
 });
 

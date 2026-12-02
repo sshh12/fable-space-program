@@ -330,4 +330,17 @@ describe('the leave line and the leave guard', () => {
     const menu = createFakeSession(defs, { scene: 'pad' }).snapshot();
     expect(leaveOutcome({ ...menu, activeVesselId: null }, rules, fmtLeave)).toBeNull();
   });
+
+  it('states the apsides above the true surface of the body, as the HUD does (request presentation-sweep-12)', () => {
+    // Over a flattened body the two pairs differ by the bulge: an orbit 774 km above the equator of a gas giant
+    // is 2,355 km above its reference radius. The line shows the pair the altimeter and the HUD's orbit block show.
+    const rules = defs.rules!['default']!;
+    const snap = createFakeSession(defs, { scene: 'lowOrbit' }).snapshot();
+    const bulged = { ...snap, readouts: { ...snap.readouts, apoapsisAltitude: 2_355_000, periapsisAltitude: 2_300_000, apoapsisAltitudeAsl: 774_000, periapsisAltitudeAsl: 719_000 } };
+    const line = leaveOutcome(bulged, rules, fmtLeave)!;
+    expect(line.status).toContain(`${formatApsis(774_000)} × ${formatApsis(719_000)}`);
+    expect(line.lines[0]).toContain(`periapsis ${formatApsis(719_000)}`);
+    expect(`${line.status} ${line.lines.join(' ')}`).not.toContain(formatApsis(2_355_000));
+    expect(`${line.status} ${line.lines.join(' ')}`).not.toContain(formatApsis(2_300_000));
+  });
 });

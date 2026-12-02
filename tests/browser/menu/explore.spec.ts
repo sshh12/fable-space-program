@@ -127,3 +127,14 @@ test('the site by day at three heights, and the whole dive by day and by night',
   console.log(`[explore dive]\n${log.join('\n')}`);
   await expectNoErrors(page, pageLog);
 });
+
+test('the menu orbit between the meter and the thin line', async ({ page, pageLog }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const log: string[] = [];
+  await openLab(page, '&queue=free&padhour=23');
+  for (const v of [2, 3.5, 5, 6.5, 8]) await look(page, `title-ev${v}`, { earthEv: v }, log);
+  await press(page, 'Enter', 'hub/play', 'launch');
+  for (const v of [2, 3.5, 5, 6.5, 8]) await look(page, `play-ev${v}`, { earthEv: v }, log);
+  console.log(`[explore orbit]\n${log.join('\n')}`);
+  await expectNoErrors(page, pageLog);
+});

@@ -24,6 +24,8 @@ export interface IdentityFixtureOptions {
   answerSeconds?: number;
   /** Seed of the generated callsigns and of the recovery code. */
   seed?: number;
+  /** Other accounts whose recovery codes the service knows (Settings > Callsign: "Use a recovery code"). */
+  accounts?: readonly { callsign: string; recoveryCode: string }[];
 }
 
 export interface IdentityFixture {
@@ -34,7 +36,13 @@ export interface IdentityFixture {
   generate(): string;
   /** The rule's words, for the field's caption. */
   rule(): string;
+  /** Bind this browser to the account a recovery code belongs to; a code no account has answers with the service's words. */
+  recover(code: string): Promise<{ ok: true; callsign: string } | { ok: false; reason: string }>;
   advance(dt: number): void;
+  /** How many callsign checks the service was asked for (a test counts them: one per name, never a retry loop). */
+  readonly checks: number;
+  /** The next check fails with this message (a service that is rate-limited or down for a moment). */
+  failNextCheck(message: string): void;
 }
 
 const WORDS = ['KESTREL', 'PLOVER', 'EGRET', 'TERN', 'PETREL', 'AVOCET', 'MERLIN', 'SWIFT', 'HERON', 'CORMORANT'];
@@ -51,6 +59,12 @@ export function createIdentityFixture(opts: IdentityFixtureOptions = {}): Identi
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed;
   };
+  // Recovery codes the service knows, compared without case, spaces or hyphens.
+  const plain = (code: string): string => code.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const codes = new Map<string, string>((opts.accounts ?? []).map((a) => [plain(a.recoveryCode), a.callsign.toUpperCase()]));
+  for (const a of opts.accounts ?? []) taken.add(a.callsign.toUpperCase());
+  let checks = 0;
+  let failCheck: string | null = null;
   let clock = 0;
   const pending: { at: number; run: () => void }[] = [];
   const later = <T>(f: () => T): Promise<T> =>
@@ -80,7 +94,21 @@ export function createIdentityFixture(opts: IdentityFixtureOptions = {}): Identi
   };
   return {
     callsign: () => callsign,
-    check: (name) => later(() => verdict(name)),
+    check: (name) => {
+      checks++;
+      const fail = failCheck;
+      failCheck = null;
+      return later(() => {
+        if (fail !== null) throw new Error(fail);
+        return verdict(name);
+      });
+    },
+    get checks() {
+      return checks;
+    },
+    failNextCheck: (message) => {
+      failCheck = message;
+    },
     create: (name) =>
       later(() => {
         const v = verdict(name);
@@ -93,7 +121,15 @@ export function createIdentityFixture(opts: IdentityFixtureOptions = {}): Identi
           for (let i = 0; i < 4; i++) s += CODE_ALPHABET[next() % CODE_ALPHABET.length];
           groups.push(s);
         }
+        codes.set(plain(groups.join('-')), callsign);
         return { recoveryCode: groups.join('-') };
+      }),
+    recover: (code) =>
+      later(() => {
+        const owner = codes.get(plain(code));
+        if (owner === undefined) return { ok: false as const, reason: 'No account has this code. Check it against the one you saved.' };
+        callsign = owner;
+        return { ok: true as const, callsign: owner };
       }),
     generate: () => {
       for (;;) {

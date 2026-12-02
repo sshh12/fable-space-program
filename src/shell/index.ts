@@ -3,7 +3,10 @@
  * the deploy flow with the visible launch queue, and the models behind its screens. docs/handoff/shell-menu.md.
  */
 export { createShell, type Shell } from './shell';
-export type { BootProgress, BootStep, FlightEnd, HeroSubject, IdentityHost, SettingsHost, ShellDeps, ShellIntent, ShellKey, ShellKeys, ShellSession } from './types';
+export type { BootProgress, BootStep, CalibrationProgressView, FlightEnd, GraphicsChange, GraphicsHost, GraphicsView, HeroSubject, IdentityHost, SettingsHost, ShellDeps, ShellIntent, ShellKey, ShellKeys, ShellSession } from './types';
+export { MENU_PREFS_KEY, readPrefs, writePrefs, type MenuPrefs } from './prefs';
+export { mapPath, mapWeight, miniMap, siteMapOf, SITE_MAPS_SECTION, type SiteMap, type SiteMapsFile } from './siteMap';
+export { SETTINGS_SECTIONS, type SettingsSection } from './settingsView';
 export { createShellMachine, DEPLOY_STEPS, HUB_TABS, INITIAL_SHELL_STATE, MAIN_STATES, SIDE_STATES, stateName, transition, type DeployStep, type HubTab, type MainState, type ShellEvent, type ShellMachine, type ShellState, type SideState } from './machine';
 export { createSpawnFlow, formatEstimate, ordinal, sameRequest, type RefusalCause, type SpawnFlow, type SpawnPhase } from './spawnFlow';
 export { classOutlook, classOutlooks, launchesPerHour, padHosts, padRows, PAD_CLASSES, usableClasses, type ClassOutlook, type PadRow, type VehicleFit } from './pads';

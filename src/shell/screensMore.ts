@@ -1,7 +1,7 @@
 /**
  * The menu's screens, second half: My Ships (what is kept, for how long and why; resume, rename, abandon with
  * its confirmation), the rules ("How this universe works": four large read-outs, the detail behind them),
- * Credits, the controls reference and Settings. See screens.ts for how a screen is built and patched.
+ * Credits and the controls reference (Settings is settingsScreen.ts). See screens.ts for how a screen is built and patched.
  */
 import type { PadClass, ShipRecord } from '@/core/contracts/net';
 import { presentableVehicleIds } from '@/core/access/presentable';
@@ -356,43 +356,4 @@ export function controlsScreen(ctx: ScreenCtx): ScreenView {
   const back = button('controls-back', 'Back', () => ctx.send({ type: 'back' }), keys.label('Escape'));
   const main = el('div', 'sh-rail-body', titles('Controls', 'Every key works without fullscreen. None needs Ctrl, Alt or the Windows key.'), scrollBox('controls-side', el('div', 'sh-btns', back)));
   return { main, stage: el('div', '', reading), chrome: 'frame', bar: ctx.state.main === 'hub' ? 'tabs' : 'none', prompts: () => [{ action: 'menu:down', text: 'Scroll' }, { action: 'menu:back', text: 'Back' }], hero: () => ({ subject: ctx.state.main === 'hub' ? 'earth' : 'flight' }) };
-}
-
-// ---------------------------------------------------------------------------------------------- settings
-
-export function settingsScreen(ctx: ScreenCtx, openControls: () => void): ScreenView {
-  const { deps } = ctx;
-  const list = el('div', 'sh-list');
-  const capture = row('set-capture', 'sh-none', 'Fullscreen and keyboard', 'Your choice: the game never takes the keyboard by itself', '', null, () => deps.intent({ kind: 'capture', on: !deps.captured() }));
-  const scale = row('set-scale', 'sh-none', 'Size of the menu', 'Enter makes it larger, then starts over', '', null, () => ctx.setScale(ctx.scale >= 1.3 - 1e-9 ? 0.85 : Math.round((ctx.scale + 0.15) * 100) / 100));
-  const motion = row('set-motion', 'sh-none', 'Less motion', 'Fades instead of slides; the camera stops drifting', '', null, () => ctx.setReduced(!ctx.reduced));
-  const controls = row('set-controls', 'sh-none', 'Controls', 'Every key of the flight and of the menu', 'Open', null, openControls);
-  list.append(capture.row, scale.row, motion.row, controls.row);
-  const groups: HTMLElement[] = [el('div', 'sh-group', el('div', 'sh-label', 'Display and keys'), list)];
-  const host = deps.settings;
-  const volumes: { parts: ReturnType<typeof row>; get: () => number }[] = [];
-  if (host) {
-    const g = el('div', 'sh-list');
-    const m = host.model();
-    g.append(row('set-preset', 'sh-none', 'Graphics', m.graphics.calibratedWallMs !== null ? 'Chosen by the benchmark' : 'From your graphics card', cap(m.graphics.preset), host.runCalibration ? 'Enter: run the benchmark' : null, () => host.runCalibration?.()).row);
-    for (const r of host.graphicsRows()) g.append(row(`set-g-${r.label}`, 'sh-none', r.label, r.detail, r.value, null, () => undefined).row);
-    const a = el('div', 'sh-list');
-    const vol = (id: string, label: string, get: () => number, set: (v: number) => void): void => {
-      const parts = row(`set-a-${id}`, 'sh-none', label, null, '', null, () => set(get() >= 1 - 1e-9 ? 0 : Math.min(1, Math.round((get() + 0.1) * 10) / 10)));
-      volumes.push({ parts, get });
-      a.append(parts.row);
-    };
-    vol('master', 'Volume', () => host.model().audio.master, (v) => host.change({ audio: { master: v } }));
-    for (const bus of ['music', 'ui'] as const) vol(bus, bus === 'music' ? 'Music' : 'Menu sounds', () => host.model().audio.buses[bus] ?? 1, (v) => host.change({ audio: { buses: { ...host.model().audio.buses, [bus]: v } } }));
-    groups.push(el('div', 'sh-group', el('div', 'sh-label', 'Graphics'), g), el('div', 'sh-group', el('div', 'sh-label', 'Sound'), a));
-  }
-  const main = el('div', 'sh-rail-body', titles('Settings'), scrollBox('settings', ...groups));
-  const live = (): void => {
-    setText(capture.value, deps.captured() ? 'On' : 'Off');
-    setText(scale.value, `${Math.round(ctx.scale * 100)} %`);
-    setText(motion.value, ctx.reduced ? 'On' : 'Off');
-    for (const v of volumes) setText(v.parts.value, `${Math.round(v.get() * 100)} %`);
-  };
-  live();
-  return { main, chrome: 'frame', bar: ctx.state.main === 'hub' ? 'tabs' : 'none', prompts: () => [{ action: 'menu:activate', text: 'Change' }, { action: 'menu:back', text: 'Back' }], focus: 'set-capture', hero: () => ({ subject: ctx.state.main === 'hub' ? 'earth' : 'flight' }), live };
 }
