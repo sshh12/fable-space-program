@@ -314,13 +314,50 @@ export class FarSet {
         o.railsEvent = from.railsEvent;
       } else this.toRails(o, utOfTick(tick));
     }
-    // Objects are advanced in the host's order, whatever the order they left the island in: the events of one advance come out in it.
-    let at = this.objects.length;
-    while (at > 0 && this.objects[at - 1]!.order > o.order) at--;
-    this.objects.splice(at, 0, o);
+    this.insert(o);
     this.regard(o);
     if (o.waiting) this.sink.needsRun?.(o, tick);
     return o;
+  }
+
+  /**
+   * A member AS IT WAS HELD BEFORE (a host that makes a far set again from what its store holds of each member,
+   * and a migration; request island-core-10): every field as given, NOTHING DECIDED by where the vessel is or by
+   * what the host protects, and the sink is told nothing. `add` decides the tier of a vessel that is handed
+   * over; a member that is made again has its tier already, and `add` would decide another for a Reduced piece
+   * or a waiting ship whose origin is above the top of the air while its centre of mass is below it (it entered
+   * through the event of its conic, which is the centre of mass's), and for a Reduced piece that was debris
+   * when it entered the tier and is protected now. The vessel is the object's state at `reducedTick` (a Reduced
+   * piece's last step, a waiting ship's entry) or wherever it was last brought to (on a conic, held: both are
+   * evaluated when asked for). The set's hold of an away body follows what the object needs, as after `add`.
+   * A state the set itself never holds is refused: a conic with anything but a free vessel on rails that does
+   * not wait, an event without a conic, a held vessel that is Reduced or waits, a free vessel on rails with
+   * neither a conic nor a wait.
+   */
+  adopt(vessel: Vessel, bodyId: string, state: { tier: 'rails' | 'reduced'; waiting: boolean; orbit: Orbit | null; railsEvent: RailsEvent | null; reducedTick: number; bornTick: number; revision: number; order: number }): FarObject {
+    const free = vessel.hold === null;
+    const refuse = (why: string): never => {
+      throw new Error(`far set: "${vessel.id}" cannot be adopted as given: ${why}`);
+    };
+    if (state.orbit !== null && (!free || state.tier !== 'rails' || state.waiting)) refuse('a conic is that of a free vessel on rails that does not wait');
+    if (state.orbit === null && state.railsEvent !== null) refuse('an event without a conic');
+    if (!free && (state.tier === 'reduced' || state.waiting)) refuse('a vessel held on its body is neither Reduced nor waiting');
+    if (state.tier === 'reduced' && state.waiting) refuse('a Reduced piece does not wait');
+    if (free && state.tier === 'rails' && !state.waiting && state.orbit === null) refuse('a free vessel on rails has a conic, or waits');
+    if (!(vessel.mp.mass > 0)) structureOf(vessel);
+    const o: FarObject = { vessel, bodyId, tier: state.tier, orbit: state.orbit, railsEvent: state.railsEvent, reducedTick: state.reducedTick, bornTick: state.bornTick, revision: state.revision, controllable: isControllable(vessel), env: new IslandEnv(this.frames.terrain, null), removed: false, waiting: state.waiting, order: state.order, ground: false };
+    o.env.sunDir = vessel.sun.dir;
+    o.env.sunVisibility = vessel.sun.visibility;
+    this.insert(o);
+    this.regard(o);
+    return o;
+  }
+
+  /** Objects are advanced in the host's order, whatever the order they came in: the events of one advance come out in it. */
+  private insert(o: FarObject): void {
+    let at = this.objects.length;
+    while (at > 0 && this.objects[at - 1]!.order > o.order) at--;
+    this.objects.splice(at, 0, o);
   }
 
   /**

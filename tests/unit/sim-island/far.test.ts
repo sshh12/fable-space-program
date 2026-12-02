@@ -6,15 +6,56 @@
  *  - The Reduced tier is for debris only (lead decision, fix round, finding 8): a vessel somebody can
  *    command, or with crew aboard, a deployed chute, a docked craft, or one the host protects, is never a
  *    2 Hz point mass. `receive` refuses it; one whose conic meets the air asks its host for a run.
+ *  - A far set that a restored host makes again takes each member AS IT WAS (`adopt`, request island-core-10):
+ *    the vessel by value and the fields the set kept about it, nothing decided anew. Made so at seeded points of
+ *    these flights it is the live set in every field and in everything the next advances do; `add` would decide
+ *    another tier in the request's two cases, which are flown here.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PartDef } from '@/core/contracts/defs';
-import { v3 } from '@/core/math/vec3';
-import { BodyFrames, FarSet, isDebris, type FarObject, type Island } from '@/sim/island';
-import { createCraft, structureOf, type Vessel } from '@/sim/vessel';
+import type { SimEvent } from '@/core/contracts/sim';
+import { hashLibrary } from '@/core/defs/hash';
+import { Prng } from '@/core/math/hash';
+import { quat } from '@/core/math/quat';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import { ceilTick, utOfTick } from '@/sim/clock';
+import { BodyFrames, comStateOf, FarSet, isDebris, orbitOf, type FarObject, type FarSink, type Island, type RailsEvent } from '@/sim/island';
+import { computeMassProps, createCraft, decodeVessel, encodeVessel, libraryResolver, structureOf, type Vessel } from '@/sim/vessel';
 import { createPart, emptyVessel } from '@/sim/vessel/assemble';
 import { viewOfFar } from '@/sim/view/host';
 import { islandAt, loadLibrary, orbiter, PILOT, setup, TICK0, VEHICLE, type Setup } from './helpers';
+
+/** What a host's store holds of one far member: the vessel by value (the vessel codec) and the fields the far set kept about it. */
+interface StoredFar {
+  bytes: Uint8Array;
+  bodyId: string;
+  tier: 'rails' | 'reduced';
+  waiting: boolean;
+  conic: { r0: Vec3; v0: Vec3; t0: number } | null;
+  railsEvent: RailsEvent | null;
+  reducedTick: number;
+  bornTick: number;
+  revision: number;
+  order: number;
+}
+
+/** What a far set told its host, in order. */
+interface FarLog {
+  lines: string[];
+  sink: FarSink;
+}
+
+function farLog(): FarLog {
+  const lines: string[] = [];
+  return {
+    lines,
+    sink: {
+      event: (e: SimEvent) => void lines.push(`event ${JSON.stringify(e)}`),
+      removed: (o, reason, ut) => void lines.push(`removed ${o.vessel.id} ${reason} ${ut}`),
+      needsRun: (o, tick) => void lines.push(`needsRun ${o.vessel.id} ${tick}`),
+    },
+  };
+}
 
 describe('the far set', () => {
   let s: Setup;
@@ -169,5 +210,280 @@ describe('the far set', () => {
     expect(none).toHaveLength(0);
     expect(d.waiting).toBe(false);
     expect(d.tier === 'reduced' || d.removed).toBe(true);
+  });
+
+  // ------------------------------------------------------------------ made again member by member (`adopt`)
+
+  /** What a store holds of the set's members: each vessel by value and the fields kept about it. */
+  function stored(far: FarSet): StoredFar[] {
+    const defsHash = hashLibrary(s.defs);
+    return far.objects
+      .filter((o) => !o.removed)
+      .map((o) => ({
+        bytes: encodeVessel(o.vessel, { defsHash }),
+        bodyId: o.bodyId,
+        tier: o.tier,
+        waiting: o.waiting,
+        conic: o.orbit ? { r0: v3.clone(o.orbit.r0), v0: v3.clone(o.orbit.v0), t0: o.orbit.t0 } : null,
+        railsEvent: o.railsEvent ? { ...o.railsEvent } : null,
+        reducedTick: o.reducedTick,
+        bornTick: o.bornTick,
+        revision: o.revision,
+        order: o.order,
+      }));
+  }
+
+  const revive = (m: StoredFar): Vessel => decodeVessel(m.bytes, { resolver: libraryResolver(s.defs) }).vessel;
+
+  /** A far set made again from a store, member by member, through `adopt`. */
+  function rebuilt(members: readonly StoredFar[], frames: BodyFrames, sink: FarSink, protect: FarSet['protect']): FarSet {
+    const far = new FarSet(frames, sink);
+    far.protect = protect;
+    for (const m of members) {
+      far.adopt(revive(m), m.bodyId, { tier: m.tier, waiting: m.waiting, orbit: m.conic ? orbitOf(frames, m.bodyId, { r: m.conic.r0, v: m.conic.v0 }, m.conic.t0) : null, railsEvent: m.railsEvent, reducedTick: m.reducedTick, bornTick: m.bornTick, revision: m.revision, order: m.order });
+    }
+    return far;
+  }
+
+  /** Everything a far set holds of its members, and its next run. */
+  function picture(far: FarSet): unknown {
+    const run = far.nextRun();
+    return {
+      nextRun: run ? { tick: run.tick, id: run.object.vessel.id } : null,
+      nextRunTick: far.nextRunTick(),
+      held: far.terrainHeld(),
+      members: far.objects
+        .filter((o) => !o.removed)
+        .map((o) => ({
+          id: o.vessel.id,
+          bodyId: o.bodyId,
+          tier: o.tier,
+          waiting: o.waiting,
+          conic: o.orbit ? { r0: o.orbit.r0, v0: o.orbit.v0, t0: o.orbit.t0, period: o.orbit.period } : null,
+          railsEvent: o.railsEvent,
+          reducedTick: o.reducedTick,
+          bornTick: o.bornTick,
+          revision: o.revision,
+          order: o.order,
+          controllable: o.controllable,
+          ground: o.ground,
+          r: o.vessel.r,
+          v: o.vessel.v,
+          q: o.vessel.q,
+          temps: o.vessel.parts.map((p) => p.temps.slice()),
+          sun: o.vessel.sun,
+        })),
+    };
+  }
+
+  /** One part as debris whose centre of mass is `along` metres up its own +Y from its origin. */
+  function longFragment(id: string, def: PartDef, along: number): Vessel {
+    const v = emptyVessel(id, def.name, createCraft(s.defs.vehicles[VEHICLE]!, { craftId: id }));
+    const part = createPart(def.id, def, 'debris');
+    part.pos = { x: 0, y: along, z: 0 };
+    v.parts.push(part);
+    structureOf(v);
+    computeMassProps(v);
+    return v;
+  }
+
+  /** The ellipse of the entry tests: from 400 km down to 60 km, started at its apoapsis. */
+  function onEntryEllipse(v: Vessel): Vessel {
+    const ra = radius + 400_000;
+    const rp = radius + 60_000;
+    v.r = { x: ra, y: 0, z: 0 };
+    v.v = { x: 0, y: Math.sqrt((2 * mu * rp) / (ra * (ra + rp))), z: 0 };
+    v.hold = null;
+    v.surface = 'none';
+    v.anchor = null;
+    return v;
+  }
+
+  it('a far set made again member by member through `adopt` is the live one: at seeded points of a debris fall, of two entries and of a coast, every field of every member, the next run, and all that the advances to the end do', () => {
+    const frames = new BodyFrames(s.system, s.deps.terrain);
+    const make = (far: FarSet): void => {
+      const from = (order: number): { bornTick: number; revision: number; orbit: null; railsEvent: null; order: number } => ({ bornTick: TICK0 - 40 * order, revision: order, orbit: null, railsEvent: null, order });
+      // A bare stage falling through the air at 90 km (Reduced from the start, to its fate).
+      const stage = fragment('stage', s.defs.parts['meridian-interstage-2']!, radius + 90_000, 0);
+      stage.v = { x: 0, y: 0.6 * Math.sqrt(mu / (radius + 90_000)), z: 0 };
+      far.add(stage, 'earth', TICK0, from(3));
+      // A capsule and a bare stage on the ellipse that meets the air: the one waits at its entry, the other is Reduced from there.
+      far.add(onEntryEllipse(orbiter(s.defs, 'bravo', 7, mu, radius)), 'earth', TICK0, from(1));
+      far.add(onEntryEllipse(fragment('shard', s.defs.parts['meridian-interstage-2']!, radius, 0)), 'earth', TICK0, from(4));
+      // A capsule on a circular orbit at 400 km: it coasts, and its conic is looked at again every revolution.
+      far.add(orbiter(s.defs, 'coaster', 7, mu, radius + 400_000, { x: 0, y: 9000, z: 0 }), 'earth', TICK0, from(2));
+    };
+    const live = farLog();
+    const far = new FarSet(frames, live.sink);
+    make(far);
+    expect(far.objects.map((o) => o.vessel.id)).toEqual(['bravo', 'coaster', 'stage', 'shard']);
+    // The flight: seeded stretches of single ticks and of rails advances, for two hours and a half.
+    const rng = new Prng(20261202);
+    const end = TICK0 + 120 * 9000;
+    const twins: { far: FarSet; log: FarLog; since: number; at: number }[] = [];
+    let tick = TICK0;
+    let points = 0;
+    const tiersSeen = new Set<string>();
+    while (tick < end) {
+      // A store written here, and a far set made again from it.
+      const members = stored(far);
+      const log = farLog();
+      const twin = rebuilt(members, frames, log.sink, far.protect);
+      expect(picture(twin), `made again at tick ${tick - TICK0}`).toEqual(picture(far));
+      for (const o of far.objects) if (!o.removed) tiersSeen.add(o.waiting ? 'waiting' : o.orbit ? 'conic' : o.tier);
+      twins.push({ far: twin, log, since: live.lines.length, at: tick });
+      points++;
+      const single = rng.next() < 0.3;
+      const to = Math.min(end, tick + (single ? 1 + Math.floor(40 * rng.next()) : 1 + Math.floor(120 * 600 * rng.next())));
+      for (const x of [far, ...twins.map((t) => t.far)]) {
+        if (single) for (let k = tick + 1; k <= to; k++) x.step(k);
+        else x.advanceTo(to);
+        x.compact();
+      }
+      tick = to;
+      // Every set that was made again goes on as the live one: the same members in the same states, the same things told.
+      const want = picture(far);
+      for (const t of twins) {
+        expect(picture(t.far), `made again at tick ${t.at - TICK0}, at tick ${tick - TICK0}`).toEqual(want);
+        expect(t.log.lines).toEqual(live.lines.slice(t.since));
+      }
+    }
+    expect(points).toBeGreaterThan(30);
+    // The flight met every way a member is held, and both fates.
+    expect([...tiersSeen].sort()).toEqual(['conic', 'reduced', 'waiting']);
+    expect(live.lines.filter((l) => l.startsWith('removed')).length).toBeGreaterThanOrEqual(2);
+    expect(live.lines.filter((l) => l.startsWith('needsRun'))).toHaveLength(1);
+  }, 120_000);
+
+  it('the two cases in which `add` would decide another tier than the member has: a waiting ship and a Reduced piece whose origin is above the top of the air while the centre of mass is below it, and a Reduced piece that is protected now', () => {
+    const frames = new BodyFrames(s.system, s.deps.terrain);
+    const top = s.defs.bodies['earth']!.atmosphere!.simTop;
+    const altitude = (r: Vec3, tick: number): number => frames.altitudeAt('earth', r, utOfTick(tick));
+    const from = { bornTick: TICK0 - 500, revision: 3, orbit: null, railsEvent: null, order: 0 };
+    // Where the ellipse meets the air: the direction the centre of mass offset is turned along, so that the origin stands above it.
+    const probe = new FarSet(frames, farLog().sink);
+    const scout = probe.add(onEntryEllipse(orbiter(s.defs, 'scout', 4, mu, radius)), 'earth', TICK0, from);
+    const entryTick = ceilTick(scout.railsEvent!.ut);
+    probe.advanceTo(entryTick);
+    const down = v3.neg(v3.normalize(comStateOf(scout.vessel).r));
+    const turned = (v: Vessel): Vessel => {
+      onEntryEllipse(v);
+      expect(v3.len(v.mp.com)).toBeGreaterThan(3);
+      v.q = quat.fromTo(v3.normalize(v.mp.com), down);
+      return v;
+    };
+
+    // CASE 1a: a ship that waits at its entry.
+    const liveShip = farLog();
+    const ships = new FarSet(frames, liveShip.sink);
+    const ship = ships.add(turned(orbiter(s.defs, 'ship', 4, mu, radius)), 'earth', TICK0, from);
+    ships.advanceTo(TICK0 + 120 * 3600);
+    expect(ship.waiting).toBe(true);
+    expect(altitude(ship.vessel.r, ship.reducedTick)).toBeGreaterThan(top);
+    expect(altitude(comStateOf(ship.vessel).r, ship.reducedTick)).toBeLessThan(top);
+    const shipStore = stored(ships);
+    // `add` looks at the origin: the ship is out of the air for it, and it is put on a new conic.
+    const asAdded = new FarSet(frames, farLog().sink).add(revive(shipStore[0]!), 'earth', ship.reducedTick, { ...from, revision: ship.revision });
+    expect(asAdded.waiting).toBe(false);
+    expect(asAdded.orbit).not.toBeNull();
+    expect(asAdded.revision).toBe(ship.revision + 1);
+    // `adopt` takes it as it was, and tells nobody; the island that then runs it flies the same flight.
+    const againShip = farLog();
+    const shipsAgain = rebuilt(shipStore, frames, againShip.sink, ships.protect);
+    expect(picture(shipsAgain)).toEqual(picture(ships));
+    expect(againShip.lines).toEqual([]);
+    const flown = [ships, shipsAgain].map((set) => {
+      const island = islandAt(s, 'earth');
+      island.add(orbiter(s.defs, 'alpha', 7, mu, radius + 400_000), { pilot: PILOT, attended: true });
+      expect(set.runsInto(island, island.tick)).toBe(1);
+      for (let k = 0; k < 240; k++) island.step();
+      expect(island.member('ship')!.mode).toBe('integrated');
+      return island.hash();
+    });
+    expect(flown[1]).toBe(flown[0]);
+
+    // CASE 1b: a piece of debris in the tick it entered the Reduced tier.
+    const livePiece = farLog();
+    const pieces = new FarSet(frames, livePiece.sink);
+    const piece = pieces.add(turned(longFragment('piece', s.defs.parts['meridian-interstage-2']!, 9)), 'earth', TICK0, from);
+    pieces.advanceTo(ceilTick(piece.railsEvent!.ut));
+    expect(piece.tier).toBe('reduced');
+    expect(altitude(piece.vessel.r, piece.reducedTick)).toBeGreaterThan(top);
+    expect(altitude(comStateOf(piece.vessel).r, piece.reducedTick)).toBeLessThan(top);
+    const pieceStore = stored(pieces);
+    const pieceAdded = new FarSet(frames, farLog().sink).add(revive(pieceStore[0]!), 'earth', piece.reducedTick, { ...from, revision: piece.revision });
+    expect(pieceAdded.tier).toBe('rails');
+    expect(pieceAdded.revision).toBe(piece.revision + 1);
+    const againPiece = farLog();
+    const piecesAgain = rebuilt(pieceStore, frames, againPiece.sink, pieces.protect);
+    expect(picture(piecesAgain)).toEqual(picture(pieces));
+    const sincePiece = livePiece.lines.length;
+    for (let t = piece.reducedTick; !piece.removed && t < TICK0 + 120 * 7200; ) {
+      t += 120 * 20;
+      pieces.advanceTo(t);
+      piecesAgain.advanceTo(t);
+      expect(picture(piecesAgain)).toEqual(picture(pieces));
+    }
+    expect(piece.removed).toBe(true);
+    expect(againPiece.lines).toEqual(livePiece.lines.slice(sincePiece));
+    expect(againPiece.lines.some((l) => l.startsWith('removed piece'))).toBe(true);
+
+    // CASE 2: a piece that was debris when it entered the Reduced tier, and that a session targets now.
+    const liveStage = farLog();
+    const stages = new FarSet(frames, liveStage.sink);
+    const stage = fragment('stage', s.defs.parts['meridian-interstage-2']!, radius + 90_000, 0);
+    stage.v = { x: 0, y: 0.6 * Math.sqrt(mu / (radius + 90_000)), z: 0 };
+    const falling = stages.add(stage, 'earth', TICK0, from);
+    stages.advanceTo(TICK0 + 1337);
+    stages.protect = (v) => v.id === 'stage';
+    expect(falling.tier).toBe('reduced');
+    const stageStore = stored(stages);
+    // `add` asks what the host protects: the piece would wait for a run, and the host would be asked for one.
+    const asked = farLog();
+    const guarded = new FarSet(frames, asked.sink);
+    guarded.protect = stages.protect;
+    expect(guarded.add(revive(stageStore[0]!), 'earth', falling.reducedTick, { ...from, revision: falling.revision }).waiting).toBe(true);
+    expect(asked.lines).toEqual([`needsRun stage ${falling.reducedTick}`]);
+    const againStage = farLog();
+    const stagesAgain = rebuilt(stageStore, frames, againStage.sink, stages.protect);
+    expect(picture(stagesAgain)).toEqual(picture(stages));
+    expect(againStage.lines).toEqual([]);
+    const sinceStage = liveStage.lines.length;
+    for (let t = TICK0 + 1337; !falling.removed && t < TICK0 + 120 * 3600; ) {
+      t += 77;
+      stages.advanceTo(t);
+      stagesAgain.advanceTo(t);
+      expect(picture(stagesAgain)).toEqual(picture(stages));
+    }
+    expect(falling.removed).toBe(true);
+    expect(againStage.lines).toEqual(liveStage.lines.slice(sinceStage));
+  }, 120_000);
+
+  it('`adopt` refuses a state the far set never holds, and decides nothing about one it does', () => {
+    const frames = new BodyFrames(s.system, s.deps.terrain);
+    const log = farLog();
+    const far = new FarSet(frames, log.sink);
+    const base = { tier: 'rails' as const, waiting: false, orbit: null, railsEvent: null, reducedTick: TICK0, bornTick: TICK0, revision: 0, order: 0 };
+    const free = (): Vessel => orbiter(s.defs, 'bravo', 7, mu, radius + 400_000);
+    const conic = orbitOf(frames, 'earth', comStateOf(free()), utOfTick(TICK0));
+    const event: RailsEvent = { ut: utOfTick(TICK0) + 100, kind: 'recheck', nextBodyId: null };
+    expect(() => far.adopt(free(), 'earth', base)).toThrow(/has a conic, or waits/);
+    expect(() => far.adopt(free(), 'earth', { ...base, railsEvent: event })).toThrow(/an event without a conic/);
+    expect(() => far.adopt(free(), 'earth', { ...base, orbit: conic, waiting: true })).toThrow(/a conic is that of a free vessel/);
+    expect(() => far.adopt(free(), 'earth', { ...base, orbit: conic, tier: 'reduced' })).toThrow(/a conic is that of a free vessel/);
+    expect(() => far.adopt(free(), 'earth', { ...base, tier: 'reduced', waiting: true })).toThrow(/does not wait/);
+    const held = free();
+    held.hold = 'ground';
+    expect(() => far.adopt(held, 'earth', { ...base, waiting: true })).toThrow(/held on its body/);
+    expect(far.objects).toHaveLength(0);
+    // In vacuum, far above the air, in an order of its own: as given, whatever `add` would have made of it.
+    const high = far.adopt(free(), 'earth', { ...base, tier: 'reduced', order: 7, revision: 5 });
+    const first = far.adopt(orbiter(s.defs, 'alpha', 7, mu, radius + 400_000), 'earth', { ...base, orbit: conic, railsEvent: event, order: 2 });
+    expect(high.tier).toBe('reduced');
+    expect(high.revision).toBe(5);
+    expect(first.orbit).toBe(conic);
+    expect(first.railsEvent).toBe(event);
+    expect(far.objects.map((o) => o.vessel.id)).toEqual(['alpha', 'bravo']);
+    expect(log.lines).toEqual([]);
   });
 });
