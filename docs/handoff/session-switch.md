@@ -6,6 +6,19 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-02 19:15 UTC, BUILDER 2 (the lead's answers: request session-switch-1 GRANTED; the deletion waits
+  for the step-cost measurement after universe-directory's commit for request session-switch-2). DONE SO FAR,
+  each its own commit: ad7274ee `labs/bench/main.ts` (a session takes its place once it is `ready`);
+  30f5e562 `deploy/bench/derating.ts` and 3ac81cb1 `tools/audio/entryProfile.ts` off `createWorld`, onto
+  `createSession` (the proofs: section 5a); b22c43ef `tests/browser/integration/session-frame.perf.spec.ts`
+  (the app's frame function and its sim stage with the real session: the honest form of the budget line).
+  QUEUED FOR THE GPU SLOT (19:08 UTC, behind another builder's batch), ONE RUN from the committed state
+  3ac81cb1, `out/scratch/session-switch-2/batch.mjs run1 imagesA imagesB frameA frameB gate`: the eight
+  session-driven reference images and the app's frame ON TWO ARMS (A: the base commit's tree with
+  `createSession` returning the single-clock host, a commit object on no branch made through an index of its
+  own; B: the base commit), then the gate's browser lines on HEAD. WORLD IS NOT DELETED. Nothing else of this
+  builder runs while that run is queued or running.
+
 - 2026-12-02 19:00 UTC, THE BUILDER'S STOP. Tree: the flip committed, World present and unused by any session,
   everything compiles; nothing of this package is running or queued. WORLD IS NOT DELETED and the deletion has
   not begun, for three reasons, each the lead's to decide: (1) three exact reference images are not at 0 pixels
