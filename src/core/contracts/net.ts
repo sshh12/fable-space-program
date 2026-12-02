@@ -418,6 +418,22 @@ export interface UniverseRules {
     islandEnterFreeBytes: number;
     /** Share of the sustained budget the relevant set and the view models (class 3) are guaranteed, 0..1. */
     relevantFloorShare: number;
+    /**
+     * Share of the sustained budget the `outcome` operations are guaranteed while one waits, 0..1 (lead decision
+     * of 2026-12-01). An outcome waits its member's turn, and the latest of a member takes a waiting one's place;
+     * this share bounds the wait of the last one: the bytes of the outcomes that wait before it and its own, over
+     * this share of `downstreamBytesPerSecond`.
+     */
+    outcomeFloorShare: number;
+    /**
+     * Share of the burst allowance (`downstreamBurstSeconds` at `downstreamBurstBytesPerSecond`) that is reserved
+     * for the island's STRUCTURE, 0..1 (lead decision of 2026-12-01): only an island operation that is no outcome,
+     * and an outcome that must go before one (the operation names the outcome's vessel), may draw it. The
+     * ordinary burst is that much shorter, so the allowance of a window is what it was. In bytes: this share x
+     * `downstreamBurstSeconds` x (`downstreamBurstBytesPerSecond` - `downstreamBytesPerSecond`), in any
+     * `downstreamBurstWindow`.
+     */
+    downstreamBurstStructureShare: number;
   };
 
   /** Where planning work runs (ARCHITECTURE 6.3). */
@@ -606,9 +622,9 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     timeMessageWindow: 10,
     subscriptionsPerSecond: 5,
     accountsPerAddressPerHour: 10,
-    // The wire layer's 26 limits (the default document states them since the tighten step after sub-wave 3.2;
-    // `WIRE_LIMIT_DEFAULTS` below names the same numbers for the wire layer; `deltaNearDistance` and
-    // `deltaFarRateFloor` joined them on 2026-12-01).
+    // The wire layer's 28 limits (the default document states them since the tighten step after sub-wave 3.2;
+    // `WIRE_LIMIT_DEFAULTS` below names the same numbers for the wire layer; `deltaNearDistance`,
+    // `deltaFarRateFloor`, `outcomeFloorShare` and `downstreamBurstStructureShare` joined them on 2026-12-01).
     upstreamBytesPerSecond: 16_000,
     upstreamBurstBytes: 80 * 1024,
     upstreamFramesPerSecond: 60,
@@ -635,6 +651,8 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     deltaFarRateFloor: 2,
     islandEnterFreeBytes: 256 * 1024,
     relevantFloorShare: 0.1,
+    outcomeFloorShare: 0.25,
+    downstreamBurstStructureShare: 0.05,
   },
   planning: {
     workerMaxEstimateMs: 50,
@@ -1172,6 +1190,8 @@ export const WIRE_LIMIT_DEFAULTS = {
   deltaFarRateFloor: DEFAULT_UNIVERSE_RULES.limits.deltaFarRateFloor,
   islandEnterFreeBytes: DEFAULT_UNIVERSE_RULES.limits.islandEnterFreeBytes,
   relevantFloorShare: DEFAULT_UNIVERSE_RULES.limits.relevantFloorShare,
+  outcomeFloorShare: DEFAULT_UNIVERSE_RULES.limits.outcomeFloorShare,
+  downstreamBurstStructureShare: DEFAULT_UNIVERSE_RULES.limits.downstreamBurstStructureShare,
 };
 
 export type WireLimits = UniverseRules['limits'];

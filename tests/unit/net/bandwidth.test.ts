@@ -6,8 +6,9 @@
  * records. Per scenario: what the island would cost at its target rate (the demand), what is delivered while the
  * burst allowance lasts and after it (the sustained figure, which is the one the 6 kB/s is about), the rate of
  * the NEAR members' deltas (never under 10 Hz), of the FAR members', of the near-tier message and of class 3
- * (what was shed), the largest island the budget carries at the floor, and whether what waits ever reaches the
- * caps at which a gateway closes the socket. The tables printed here are the ones in
+ * (what was shed), the largest island the budget carries at the floor, what a break-up draws of the structure
+ * reserve of the burst allowance, and whether what waits ever reaches the caps at which a gateway closes the
+ * socket. The tables printed here are the ones in
  * docs/handoff/wire-protocol.md, section 0.9.
  *
  * The break-up rows are a REAL one: the 42-part stack and the capsule of the island's own replica tests,
@@ -22,7 +23,7 @@ import { HandleTableOut } from '@/net/codec/handles';
 import { farDeltaKey, randomMessage } from '@/net/codec/messages';
 import type { IslandPose } from '@/net/codec/quant';
 import { Gen } from '@/net/codec/schema';
-import { budgetClassOf, OUTCOME_FLOOR_SHARE, type BudgetOptions, type DownstreamBudget } from '@/net/session/budget';
+import { budgetClassOf, type BudgetOptions, type DownstreamBudget } from '@/net/session/budget';
 import { budgetOptionsOf } from '@/net/session/server';
 import { advance, coastingEntry, deltaOf, keyOf, SCENE_CRAFT, scenePoses, type Motion } from '@/net/testing/scenes';
 import { loadLibrary, setup } from '../sim-island/helpers';
@@ -166,6 +167,9 @@ interface Tally {
   keys: number[];
   tier: number[];
   census: number[];
+  /** Bytes of pinned outcomes released in each second, and bytes paid from the structure reserve in each. */
+  pinned: number[];
+  reserve: number[];
   /** Released `islandOp` messages in the order they left, each with the time it left, s. */
   ops: { atS: number; op: IslandOpMessage }[];
   /** The first time at which the gateway's driver would close the socket as a slow consumer (driver.ts: what waits is over `sendQueueBytes`, or a record that nothing replaces is older than `sendQueueAge`); null = never. */
@@ -188,7 +192,7 @@ interface Tally {
 function run(seconds: number, opts: BudgetOptions, each: (k: number, gw: TestGateway) => void): Tally {
   const zeros = () => new Array<number>(seconds).fill(0);
   let second = 0;
-  const t: Tally = { bytes: zeros(), near: zeros(), far: zeros(), keys: zeros(), tier: zeros(), census: zeros(), ops: [], closed: null, maxWaitingBytes: 0, maxAgeS: 0, maxStaleS: 0, burstEndS: null, censusOffered: 0, budget: null as unknown as DownstreamBudget };
+  const t: Tally = { bytes: zeros(), near: zeros(), far: zeros(), keys: zeros(), tier: zeros(), census: zeros(), pinned: zeros(), reserve: zeros(), ops: [], closed: null, maxWaitingBytes: 0, maxAgeS: 0, maxStaleS: 0, burstEndS: null, censusOffered: 0, budget: null as unknown as DownstreamBudget };
   const gw = new TestGateway(opts, (sent) => {
     t.bytes[second]! += sent.record.length;
     if (sent.key === NEAR_KEY) t.near[second]!++;
@@ -202,6 +206,8 @@ function run(seconds: number, opts: BudgetOptions, each: (k: number, gw: TestGat
   t.budget = b;
   const bg = background();
   const sizes = new HandleTableOut();
+  let pinnedBefore = 0;
+  let reserveBefore = 0;
   const class3 = (m: ServerMessage): ServerMessage => {
     // What the record will weigh (its strings as handles after the first sight).
     t.censusOffered += encodeMessage(m, sizes).length;
@@ -219,6 +225,10 @@ function run(seconds: number, opts: BudgetOptions, each: (k: number, gw: TestGat
       gw.push(class3(bg.pads()));
       gw.push(bg.ack(k / 60));
     }
+    t.pinned[second]! += b.stats.pinnedBytes - pinnedBefore;
+    t.reserve[second]! += b.stats.structureReserveBytes - reserveBefore;
+    pinnedBefore = b.stats.pinnedBytes;
+    reserveBefore = b.stats.structureReserveBytes;
     const waiting = b.waitingBytes();
     const age = b.oldestWaitMs(now) / 1000;
     t.maxWaitingBytes = Math.max(t.maxWaitingBytes, waiting);
@@ -357,7 +367,7 @@ describe('the budget against real frames, per scenario', () => {
 
   it('the capacity limit: the largest island whose near members keep 10 Hz at 6 kB/s with every floor held', () => {
     const blob = new Uint8Array(3000).map((_, i) => (i * 31) & 0xff);
-    const outcomeRate = OUTCOME_FLOOR_SHARE * RATE;
+    const outcomeRate = limits.outcomeFloorShare * RATE;
     /**
      * Whether the budget, its burst spent, carries `near` near and `far` far members with every floor held;
      * `breaking`: while one member breaks (an outcome of 3 kB at every control tick), the outcomes at their share too.
@@ -444,10 +454,21 @@ describe('the budget against real frames, per scenario', () => {
       capsule = flyBreakup(s, 7, 3, FLOWN, ISLAND).steps;
     }, 600_000);
 
-    /** Replay a flown break-up through a gateway session, then let it drain for a minute. The pilot's own vessel is the craft that breaks. */
-    const replay = (steps: readonly FlownStep[], opts: BudgetOptions, offered: Map<number, number>): Tally =>
-      run(steps.length / 60 + 60, opts, (k, gw) => {
-        const st = steps[k];
+    /**
+     * Replay a flown break-up through a gateway session, then let it drain for a minute. The pilot's own vessel is
+     * the craft that breaks. `warm`: seconds of ten docking vessels before it, which spend the ORDINARY burst
+     * allowance (the structure reserve stays), so the break-up comes to a client whose burst minute is behind it.
+     */
+    const replay = (steps: readonly FlownStep[], opts: BudgetOptions, offered: Map<number, number>, warm = 0): Tally => {
+      const before = freeFlight('', 10, 0, 'docking', [2, 7]);
+      let ordinaryLeft = 0;
+      const t = run(warm + steps.length / 60 + 60, opts, (k, gw) => {
+        if (k < warm * 60) {
+          pushIsland(gw, before.island(k));
+          return;
+        }
+        if (warm > 0 && k === warm * 60) ordinaryLeft = gw.session.budget.burstLeft(gw.now);
+        const st = steps[k - warm * 60];
         if (!st) return;
         for (const op of st.ops) {
           offered.set(op.seq, gw.now / 1000);
@@ -460,6 +481,9 @@ describe('the budget against real frames, per scenario', () => {
         }
         if (st.delta) gw.push(st.delta);
       });
+      if (warm > 0) expect(ordinaryLeft).toBeLessThanOrEqual(0);
+      return t;
+    };
 
     it('what a real break-up costs: every operation with its vessel id, measured', () => {
       const lines: string[] = [];
@@ -482,8 +506,11 @@ describe('the budget against real frames, per scenario', () => {
       console.log(lines.join('\n'));
     });
 
-    it('through the gateway, within the burst allowance and after it: every operation that is no outcome at once and in order, an outcome before the operation that names its member, the near members at 10 Hz but for what the pinned outcomes cost', () => {
+    it('through the gateway, with the burst allowance and with the ORDINARY burst spent: every operation that is no outcome at once and in order, an outcome before the operation that names its member, the pinned outcomes paid from the structure reserve, and the near members at 10 Hz or more in every second', () => {
       const lines: string[] = [];
+      const WARM = 150;
+      const reserve = limits.downstreamBurstStructureShare * limits.downstreamBurstSeconds * (limits.downstreamBurstBytesPerSecond - RATE);
+      const NO_RESERVE: BudgetOptions = { ...budgetOptionsOf(limits), burstStructureShare: 0 };
       for (const [name, steps] of [
         ['the 42-part stack', stack],
         ['the capsule', capsule],
@@ -492,13 +519,19 @@ describe('the budget against real frames, per scenario', () => {
         const all = steps.flatMap((st) => st.ops);
         const structural = all.filter((op) => op.body.op !== 'outcome');
         const outcomesOffered = all.length - structural.length;
-        for (const [when, opts] of [
-          ['with the burst allowance', budgetOptionsOf(limits)],
-          ['after the burst minute', SPENT],
+        const during = Math.ceil(d.lastOpS) + 1;
+        for (const [when, opts, warm] of [
+          ['with the burst allowance', budgetOptionsOf(limits), 0],
+          ['the ordinary burst spent, the structure reserve there', budgetOptionsOf(limits), WARM],
+          ['the ordinary burst spent and NO reserve (the state before the reserve)', NO_RESERVE, WARM],
         ] as const) {
           const offered = new Map<number, number>();
-          const t = replay(steps, opts, offered);
-          const during = Math.ceil(d.lastOpS) + 1;
+          const t = replay(steps, opts, offered, warm);
+          const span = (xs: readonly number[]): number[] => xs.slice(warm, warm + during);
+          const near = span(t.near);
+          const keys = span(t.keys);
+          const pinned = span(t.pinned);
+          const drawn = span(t.reserve).reduce((n, x) => n + x, 0);
           const got = t.ops.map((o) => o.op);
           const outcomes = got.filter((op) => op.body.op === 'outcome');
           const wait = (pick: (op: IslandOpMessage) => boolean): number => Math.max(0, ...t.ops.filter((o) => pick(o.op)).map((o) => o.atS - offered.get(o.op.seq)!));
@@ -506,7 +539,9 @@ describe('the budget against real frames, per scenario', () => {
           lines.push(
             `${name}, ${when}: ${outcomes.length} of ${outcomesOffered} outcomes (${t.budget.stats.pinned} of them pinned before an operation that names their member, ${outcomesOffered - outcomes.length} replaced) and ${got.length - outcomes.length} of ${structural.length} other operations delivered; ` +
               `an operation that is no outcome waited at most ${wait((op) => op.body.op !== 'outcome').toFixed(2)} s, an outcome at most ${wait((op) => op.body.op === 'outcome').toFixed(2)} s after it was journaled; ` +
-              `delivered ${kB(mean(t.bytes, 0, during), 1)} kB/s over the ${during} s of the break-up (worst second ${kB(Math.max(...t.bytes), 1)}); NEAR deltas ${mean(t.near, 0, during).toFixed(1)} Hz meanwhile (worst second ${least(t.near, 0, during)}), FAR ${mean(t.far, 0, during).toFixed(1)} Hz; most waiting ${(t.maxWaitingBytes / 1000).toFixed(1)} kB; socket closed: ${t.closed ? `at +${t.closed.atS.toFixed(1)} s (${t.closed.why})` : 'never'}`,
+              `NEAR deltas ${mean(near).toFixed(1)} Hz, worst second ${Math.min(...near)} (with the keys of that second ${Math.min(...near.map((n, i) => n + keys[i]!))} pose updates at the fewest), FAR ${mean(span(t.far)).toFixed(1)} Hz; ` +
+              `pinned outcomes ${kB(pinned.reduce((n, x) => n + x, 0), 1)} kB in all, ${kB(worstWindow(pinned, 5) * 5, 1)} kB in the worst five seconds, ${kB(Math.max(...pinned), 1)} kB in the worst second; drawn from the reserve ${kB(drawn, 1)} of ${kB(opts === NO_RESERVE ? 0 : reserve, 1)} kB; ` +
+              `delivered ${kB(mean(span(t.bytes)), 1)} kB/s over the ${during} s of the break-up (worst second ${kB(Math.max(...span(t.bytes)), 1)}); most waiting ${(t.maxWaitingBytes / 1000).toFixed(1)} kB; socket closed: ${t.closed ? `at +${t.closed.atS.toFixed(1)} s (${t.closed.why})` : 'never'}`,
           );
           // No operation other than an outcome is ever dropped, and they leave in their order.
           expect(got.filter((op) => op.body.op !== 'outcome').map((op) => op.seq)).toEqual(structural.map((op) => op.seq));
@@ -520,24 +555,15 @@ describe('the budget against real frames, per scenario', () => {
           const arrived = new Set(outcomes.map((op) => op.seq));
           for (const [id, seq] of last) expect(arrived.has(seq), `the last outcome of ${id}`).toBe(true);
           expect(t.closed).toBeNull();
-          // The budget holds whatever is offered: never more than the sustained rate once the burst is spent.
-          if (opts === SPENT) expect(worstWindow(t.bytes, 10)).toBeLessThanOrEqual(RATE * 1.2);
-          if (opts === SPENT && least(t.near, 0, during) < FLOOR - 1) {
-            // Rule (a) makes the pinned outcomes records that must go, in order, before the operations, the keys and so
-            // the deltas that follow them: in the seconds in which they are more than the budget and its second of
-            // debt, the near deltas wait. What sustained rate would carry this break-up at the floor, without a burst?
-            let needed = 0;
-            for (let rate = RATE + 1000; rate <= 4 * RATE && needed === 0; rate += 1000) {
-              const again = replay(steps, { ...SPENT, bytesPerSecond: rate }, new Map());
-              if (least(again.near, 0, during) >= FLOOR - 1) needed = rate;
-            }
-            const worst = t.near.indexOf(least(t.near, 0, during));
-            const opBytes = t.ops.filter((o) => Math.floor(o.atS) === worst).reduce((n, o) => n + encodeMessage(o.op).length, 0);
-            lines.push(
-              `  ${name}: NEAR DELTAS UNDER THE FLOOR in ${t.near.slice(0, during).filter((n) => n < FLOOR - 1).length} of the ${during} seconds (the worst, second ${worst}: ${t.near[worst]} near deltas beside ${t.keys[worst]} keys, each the exact pose of every member; ${kB(t.bytes[worst]!, 1)} kB delivered, ${kB(opBytes, 1)} kB of it operations); fewest pose updates of the near members in a second (keys and near deltas): ${Math.min(...t.near.slice(0, during).map((n, i) => n + t.keys[i]!))}; a sustained ${needed / 1000} kB/s would carry the deltas alone at the floor without a burst`,
-            );
-            expect(needed).toBeGreaterThan(0);
-          }
+          if (opts === NO_RESERVE) continue;
+          // THE FLOOR, with the reserve of the rules: 10 near deltas or more in EVERY second of the break-up, the
+          // burst spent or not; the operations that are no outcome at once.
+          expect(Math.min(...near)).toBeGreaterThanOrEqual(FLOOR);
+          expect(wait((op) => op.body.op !== 'outcome')).toBeLessThanOrEqual(0.05);
+          // What the break-up draws is a part of the reserve: the margin of the rule's value.
+          expect(drawn).toBeLessThanOrEqual(reserve / 2);
+          // Past the burst the budget holds: the sustained rate and what was drawn of the reserve, no more.
+          if (warm > 0) expect(worstWindow(t.bytes, 10, warm) * 10).toBeLessThanOrEqual(RATE * 10 * 1.1 + drawn);
         }
       }
       console.log(lines.join('\n'));
@@ -551,7 +577,7 @@ describe('the budget against real frames, per scenario', () => {
       const whole: IslandOpMessage = { ...big, body: { op: 'outcome', slot: 0, outcomes: ['touchdown'], member: new Uint8Array(7656).map((_, i) => (i * 31) & 0xff) } };
       const lines: string[] = [];
       const SECONDS = 60;
-      const outcomeRate = OUTCOME_FLOOR_SHARE * RATE;
+      const outcomeRate = limits.outcomeFloorShare * RATE;
       for (const [name, sample, members, island] of [
         ['the largest piece of the capsule', largestOf(capsule), 1, 0],
         ['the largest piece of the stack', big, 1, 0],

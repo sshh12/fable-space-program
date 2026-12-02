@@ -585,11 +585,12 @@ const perClassLimits: Codec<Record<PadClass, PadLimits>> = struct<Record<PadClas
  * The wire-layer limits were optional members when the layout of protocol 2 was frozen and are required
  * since the contract tighten after sub-wave 3.2: the limits block has their presence bits, which every
  * sender sets; a document that arrives without one of them is refused (`badValue`). Protocol 4 appended
- * two (the near distance and the far floor of island deltas): 26 presence bits, in declaration order.
+ * four (the near distance and the far floor of island deltas, the outcomes' floor share, the structure share
+ * of the burst): 28 presence bits, in declaration order (a struct holds at most 30).
  */
-type WireLimitKey = 'upstreamBytesPerSecond' | 'upstreamBurstBytes' | 'upstreamFramesPerSecond' | 'upstreamBurstFrames' | 'pingsPerSecond' | 'timeSyncsPerSecond' | 'handshakeMessages' | 'plansPerSecond' | 'quicksPerSecond' | 'targetsPerSecond' | 'seatRequestsPerSecond' | 'nameRequestsPerSecond' | 'namesPerRequest' | 'inputSamplesPerFrame' | 'sendQueueBytes' | 'sendQueueAge' | 'downstreamBytesPerSecond' | 'downstreamBurstBytesPerSecond' | 'downstreamBurstSeconds' | 'downstreamBurstWindow' | 'deltaRateTarget' | 'deltaRateFloor' | 'islandEnterFreeBytes' | 'relevantFloorShare' | 'deltaNearDistance' | 'deltaFarRateFloor';
+type WireLimitKey = 'upstreamBytesPerSecond' | 'upstreamBurstBytes' | 'upstreamFramesPerSecond' | 'upstreamBurstFrames' | 'pingsPerSecond' | 'timeSyncsPerSecond' | 'handshakeMessages' | 'plansPerSecond' | 'quicksPerSecond' | 'targetsPerSecond' | 'seatRequestsPerSecond' | 'nameRequestsPerSecond' | 'namesPerRequest' | 'inputSamplesPerFrame' | 'sendQueueBytes' | 'sendQueueAge' | 'downstreamBytesPerSecond' | 'downstreamBurstBytesPerSecond' | 'downstreamBurstSeconds' | 'downstreamBurstWindow' | 'deltaRateTarget' | 'deltaRateFloor' | 'islandEnterFreeBytes' | 'relevantFloorShare' | 'deltaNearDistance' | 'deltaFarRateFloor' | 'outcomeFloorShare' | 'downstreamBurstStructureShare';
 type LimitsOnTheWire = Omit<R['limits'], WireLimitKey> & Partial<Pick<R['limits'], WireLimitKey>>;
-const WIRE_LIMIT_KEYS: readonly WireLimitKey[] = ['upstreamBytesPerSecond', 'upstreamBurstBytes', 'upstreamFramesPerSecond', 'upstreamBurstFrames', 'pingsPerSecond', 'timeSyncsPerSecond', 'handshakeMessages', 'plansPerSecond', 'quicksPerSecond', 'targetsPerSecond', 'seatRequestsPerSecond', 'nameRequestsPerSecond', 'namesPerRequest', 'inputSamplesPerFrame', 'sendQueueBytes', 'sendQueueAge', 'downstreamBytesPerSecond', 'downstreamBurstBytesPerSecond', 'downstreamBurstSeconds', 'downstreamBurstWindow', 'deltaRateTarget', 'deltaRateFloor', 'islandEnterFreeBytes', 'relevantFloorShare', 'deltaNearDistance', 'deltaFarRateFloor'];
+const WIRE_LIMIT_KEYS: readonly WireLimitKey[] = ['upstreamBytesPerSecond', 'upstreamBurstBytes', 'upstreamFramesPerSecond', 'upstreamBurstFrames', 'pingsPerSecond', 'timeSyncsPerSecond', 'handshakeMessages', 'plansPerSecond', 'quicksPerSecond', 'targetsPerSecond', 'seatRequestsPerSecond', 'nameRequestsPerSecond', 'namesPerRequest', 'inputSamplesPerFrame', 'sendQueueBytes', 'sendQueueAge', 'downstreamBytesPerSecond', 'downstreamBurstBytesPerSecond', 'downstreamBurstSeconds', 'downstreamBurstWindow', 'deltaRateTarget', 'deltaRateFloor', 'islandEnterFreeBytes', 'relevantFloorShare', 'deltaNearDistance', 'deltaFarRateFloor', 'outcomeFloorShare', 'downstreamBurstStructureShare'];
 
 function statedLimits(layout: Codec<LimitsOnTheWire>): Codec<R['limits']> {
   return {
@@ -780,9 +781,11 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     deltaRateFloor: opt(f64),
     islandEnterFreeBytes: opt(f64),
     relevantFloorShare: opt(f64),
-    // Appended on 2026-12-01 (within protocol 4): two more presence bits at the end of the block.
+    // Appended on 2026-12-01 (within protocol 4): four more presence bits at the end of the block.
     deltaNearDistance: opt(f64),
     deltaFarRateFloor: opt(f64),
+    outcomeFloorShare: opt(f64),
+    downstreamBurstStructureShare: opt(f64),
     }),
   ),
   planning: struct<R['planning']>({ workerMaxEstimateMs: f64, weakClientCpuScore: nullable(f64) }),

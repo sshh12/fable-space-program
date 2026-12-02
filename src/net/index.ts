@@ -48,7 +48,7 @@ export { ClientSession, type LaunchQueueState, type ClientAction, type ClientCon
 export { AccountLimits, budgetOptionsOf, ServerSession, type AuthResult, type IdentityProof, type ResumeResult, type ServerAction, type ServerConfig, type ServerPhase, type ServerRefusalRecord } from './session/server';
 export { ClientDriver, ServerDriver, type ClientDriverOptions, type ServerDriverOptions, type ServerHost } from './session/driver';
 export { InputBuffer, InputWindow, type InputBufferStats, type InputDrop } from './session/inputs';
-export { budgetClassOf, DownstreamBudget, OUTCOME_FLOOR_SHARE, type BudgetClass, type BudgetOptions, type BudgetStats, type OfferInfo, type Released } from './session/budget';
+export { budgetClassOf, DownstreamBudget, type BudgetClass, type BudgetOptions, type BudgetStats, type OfferInfo, type Released } from './session/budget';
 export { backoffMs, RateWindow } from './session/limits';
 
 // Injector.

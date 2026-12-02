@@ -7,6 +7,15 @@
  * (24 kB/s), for at most `burstSeconds` (60 s) in any `burstWindowSeconds` (600 s). An `islandEnter` is outside
  * the bucket up to `islandEnterFreeBytes` (256 kB); the excess is charged.
  *
+ * A SHARE OF THAT BURST ALLOWANCE IS RESERVED FOR STRUCTURE (`burstStructureShare`; lead decision of
+ * 2026-12-01): the ordinary burst is that much shorter, and what the share is worth beyond the sustained rate
+ * (share x `burstSeconds` x (`burstBytesPerSecond` - `bytesPerSecond`), in any window) can be drawn only by
+ * the records of level 1 below: the operations that are no outcome and the outcomes pinned before them. Never
+ * by a delta, class 3 or an outcome that a later one may replace. So an island whose ordinary burst is spent
+ * still has the bytes of a break-up, and the allowance of a window is what it was. A record of level 1 is
+ * paid from the bucket while the bucket holds its bytes (or the ordinary burst is there to repay a debt), else
+ * from the reserve, and only when that is used up on credit.
+ *
  * WHAT GOES FIRST: the floors are held by priority. `take(now)` goes down this list and stops at the first
  * record that is due and cannot be paid, so a lower level never spends what a waiting higher level needs:
  *
@@ -115,9 +124,12 @@ export interface BudgetStats {
   deltaRateHz: number;
   /** FAR deltas released. */
   farDeltas: number;
-  /** Outcomes released, and how many of them were pinned before an operation that names their member. */
+  /** Outcomes released, and how many of them were pinned before an operation that names their member, with their bytes. */
   outcomes: number;
   pinned: number;
+  pinnedBytes: number;
+  /** Bytes of operations and pinned outcomes paid from the structure reserve of the burst allowance (all time). */
+  structureReserveBytes: number;
   /** Burst time used, s (all time). */
   burstSeconds: number;
 }
@@ -132,8 +144,10 @@ export interface BudgetOptions {
   deltaRateTarget?: number;
   deltaRateFloor?: number;
   deltaFarRateFloor?: number;
-  /** Share of the sustained rate the outcomes are guaranteed while one waits, 0..1 (default `OUTCOME_FLOOR_SHARE`). */
+  /** Share of the sustained rate the outcomes are guaranteed while one waits, 0..1 (`limits.outcomeFloorShare`). */
   outcomeFloorShare?: number;
+  /** Share of the burst allowance that only operations and pinned outcomes may draw, 0..1 (`limits.downstreamBurstStructureShare`). */
+  burstStructureShare?: number;
 }
 
 /** What a record is, for the budget's rules. */
@@ -154,20 +168,18 @@ export interface Released {
 }
 
 const CONTACT_RATE_HZ = 60;
-/**
- * Share of the sustained rate the outcome blobs are guaranteed while one waits: a protocol constant until the
- * rules carry it (docs/handoff/wire-protocol.md 0.9). A quarter of 6 kB/s sends a 42-part stack (7.7 kB) in
- * 5.1 s and a piece of 3 kB in 2 s, and leaves ten docking vessels their 10 Hz.
- */
-export const OUTCOME_FLOOR_SHARE = 0.25;
 const NEAR_DELTA = 'islandDelta:';
 const FAR_DELTA = 'islandDeltaFar:';
 
 export class DownstreamBudget {
   readonly bytesPerSecond: number;
   readonly burstBytesPerSecond: number;
+  /** The ordinary burst allowance, s in any window: what the structure reserve leaves of `burstSeconds`. */
   private readonly burstSecondsMax: number;
   private readonly burstWindowMs: number;
+  /** The structure reserve, bytes in any window, and what was drawn of it: [time, bytes]. */
+  private readonly structureReserve: number;
+  private structureDraws: [number, number][] = [];
   private readonly enterFree: number;
   private readonly floorShare: number;
   private readonly outcomeShare: number;
@@ -208,11 +220,14 @@ export class DownstreamBudget {
     const d = WIRE_LIMIT_DEFAULTS;
     this.bytesPerSecond = opts.bytesPerSecond ?? d.downstreamBytesPerSecond;
     this.burstBytesPerSecond = opts.burstBytesPerSecond ?? d.downstreamBurstBytesPerSecond;
-    this.burstSecondsMax = opts.burstSeconds ?? d.downstreamBurstSeconds;
+    const burstSeconds = opts.burstSeconds ?? d.downstreamBurstSeconds;
+    const structureShare = opts.burstStructureShare ?? d.downstreamBurstStructureShare;
+    this.burstSecondsMax = burstSeconds * (1 - structureShare);
+    this.structureReserve = burstSeconds * structureShare * Math.max(0, this.burstBytesPerSecond - this.bytesPerSecond);
     this.burstWindowMs = (opts.burstWindowSeconds ?? d.downstreamBurstWindow) * 1000;
     this.enterFree = opts.islandEnterFreeBytes ?? d.islandEnterFreeBytes;
     this.floorShare = opts.relevantFloorShare ?? d.relevantFloorShare;
-    this.outcomeShare = opts.outcomeFloorShare ?? OUTCOME_FLOOR_SHARE;
+    this.outcomeShare = opts.outcomeFloorShare ?? d.outcomeFloorShare;
     this.rateTarget = opts.deltaRateTarget ?? d.deltaRateTarget;
     this.rateFloor = opts.deltaRateFloor ?? d.deltaRateFloor;
     this.farFloor = opts.deltaFarRateFloor ?? d.deltaFarRateFloor;
@@ -220,7 +235,7 @@ export class DownstreamBudget {
     this.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, burstSeconds: 0 };
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0 };
   }
 
   /** The lane of a record that is no operation. */
@@ -345,6 +360,15 @@ export class DownstreamBudget {
     return this.burstSecondsMax - used;
   }
 
+  /** Bytes of the structure reserve left in the window. */
+  structureLeft(nowMs: number): number {
+    const from = nowMs - this.burstWindowMs;
+    this.structureDraws = this.structureDraws.filter(([at]) => at > from);
+    let drawn = 0;
+    for (const [, bytes] of this.structureDraws) drawn += bytes;
+    return this.structureReserve - drawn;
+  }
+
   /** Everything waiting, at once (the socket is about to close: its last words go out), operations before the outcomes after them. */
   takeAll(): Released[] {
     const out: Released[] = [];
@@ -446,8 +470,17 @@ export class DownstreamBudget {
     // 0: control, into a debt of at most one second of budget.
     while (this.control.length > 0 && this.tokens > -this.bucket) this.release(this.control.shift()!, nowMs, out);
     if (this.control.length > 0) return out;
-    // 1: operations in order, each pinned outcome before the operation that names its member.
-    while (this.ops.length > 0 && this.mayBorrow(this.ops[0]!)) this.release(this.ops.shift()!, nowMs, out);
+    // 1: operations in order, each pinned outcome before the operation that names its member: from the bucket
+    // while it holds the bytes (or the ordinary burst is there to repay a debt), else from the structure reserve,
+    // else on credit.
+    while (this.ops.length > 0) {
+      const w = this.ops[0]!;
+      if (w.cost <= this.tokens || (this.burstLeft(nowMs) > 0 && this.mayBorrow(w))) this.release(w, nowMs, out);
+      else if (w.cost <= this.structureLeft(nowMs)) this.release(w, nowMs, out, true);
+      else if (this.mayBorrow(w)) this.release(w, nowMs, out);
+      else break;
+      this.ops.shift();
+    }
     if (this.ops.length > 0) return out;
     // 2: the island's own records, in order.
     while (this.island.length > 0 && this.mayBorrow(this.island[0]!)) this.release(this.island.shift()!, nowMs, out);
@@ -526,8 +559,11 @@ export class DownstreamBudget {
     return true;
   }
 
-  private release(w: Waiting, nowMs: number, out: Released[]): void {
-    this.tokens -= w.cost;
+  private release(w: Waiting, nowMs: number, out: Released[], fromReserve = false): void {
+    if (fromReserve) {
+      this.structureDraws.push([nowMs, w.cost]);
+      this.stats.structureReserveBytes += w.cost;
+    } else this.tokens -= w.cost;
     this.stats.sentBytes[w.cls] += w.record.length;
     if (w.key === null) this.stats.maxReliableWaitMs = Math.max(this.stats.maxReliableWaitMs, nowMs - w.since);
     if (w.key !== null && w.key.startsWith(NEAR_DELTA)) {
@@ -537,6 +573,7 @@ export class DownstreamBudget {
       this.deltaRate(nowMs);
     } else if (w.key !== null && w.key.startsWith(FAR_DELTA)) this.stats.farDeltas++;
     if (w.outcome) this.stats.outcomes++;
+    if (w.outcome && w.key === null) this.stats.pinnedBytes += w.record.length;
     // An outcome that had its turn is an ordinary reliable record from here on: no key.
     out.push({ record: w.record, key: w.outcome ? null : w.key });
   }

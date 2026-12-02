@@ -643,5 +643,7 @@ export function budgetOptionsOf(l: WireLimits): BudgetOptions {
     deltaRateTarget: l.deltaRateTarget,
     deltaRateFloor: l.deltaRateFloor,
     deltaFarRateFloor: l.deltaFarRateFloor,
+    outcomeFloorShare: l.outcomeFloorShare,
+    burstStructureShare: l.downstreamBurstStructureShare,
   };
 }

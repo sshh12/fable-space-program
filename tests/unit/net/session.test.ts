@@ -335,6 +335,65 @@ describe('the downstream budget', () => {
     expect(t2.tier / SPAN).toBeLessThan(2);
   });
 
+  it('a share of the burst allowance is reserved for structure: only operations and the outcomes pinned before them draw it, and only when the bucket and the ordinary burst cannot pay', () => {
+    const b = new DownstreamBudget({ burstSeconds: 60, burstStructureShare: 0.05 });
+    const RESERVE = 60 * 0.05 * (24_000 - 6000);
+    expect(b.structureLeft(0)).toBe(RESERVE);
+    const STEP = 1000 / 60;
+    let t = 0;
+    let seq = 0;
+    /** One 60 Hz step: deltas that want 24 kB/s, and whatever `more` offers; returns the near deltas released. */
+    const step = (more: () => void = () => undefined): number => {
+      b.offer(rec(400), 1, 'islandDelta:1', t);
+      more();
+      const near = b.take(t).filter((r) => r.key === 'islandDelta:1').length;
+      t += STEP;
+      return near;
+    };
+    // The ORDINARY burst is the allowance less the reserve: 57 s of the 60.
+    while (t < 200_000) step();
+    expect(b.stats.burstSeconds).toBeGreaterThan(56);
+    expect(b.stats.burstSeconds).toBeLessThanOrEqual(57.1);
+    expect(b.burstLeft(t)).toBeLessThanOrEqual(0);
+    // Deltas, class 3 and outcomes that wait their turn never draw the reserve, however short they are of bytes.
+    for (let k = 0; k < 300; k++) {
+      step(() => {
+        if (k % 30 === 0) b.offer(rec(300), 3, null, t);
+        b.offer(rec(2000), 1, null, t, { op: { outcomeOf: `1:m${seq++ % 3}`, names: [] } });
+      });
+    }
+    expect(b.structureLeft(t)).toBe(RESERVE);
+    expect(b.stats.structureReserveBytes).toBe(0);
+    for (let k = 0; k < 600; k++) step();
+    expect(b.waitingBytes()).toBeLessThan(1000);
+    // A member breaks: ten times a second an outcome of 3 kB and then a destroy that names its vessel, so the
+    // outcome is pinned: 30.5 kB/s of records that must go, against 6 kB/s. They are paid from the reserve, and
+    // the near deltas keep their 10 Hz in every second meanwhile.
+    const breaking = (): void => {
+      b.offer(rec(3000), 1, null, t, { op: { outcomeOf: '1:alpha', names: ['1:alpha'] } });
+      b.offer(rec(50), 1, null, t, { op: { outcomeOf: null, names: ['1:alpha'] } });
+    };
+    const before = b.stats.pinned;
+    const perSecond: number[] = [];
+    for (let second = 0; second < 1; second++) {
+      let near = 0;
+      for (let k = 0; k < 60; k++) near += step(k % 6 === 0 ? breaking : undefined);
+      perSecond.push(near);
+    }
+    expect(b.stats.pinned - before).toBe(10);
+    expect(b.stats.structureReserveBytes).toBeGreaterThan(10 * 3050 - 6000);
+    expect(b.stats.structureReserveBytes).toBeLessThanOrEqual(10 * 3050);
+    expect(Math.min(...perSecond)).toBeGreaterThanOrEqual(10);
+    expect(b.waitingBytes()).toBeLessThan(4000);
+    // The reserve is bytes in a window: what is drawn is gone until the window has passed, and it is never overdrawn.
+    while (b.structureLeft(t) >= 3050) for (let k = 0; k < 6; k++) step(k === 0 ? breaking : undefined);
+    expect(b.structureLeft(t)).toBeGreaterThanOrEqual(0);
+    expect(b.stats.structureReserveBytes).toBeLessThanOrEqual(RESERVE);
+    const drawnAt = t;
+    while (t < drawnAt + 600_000 + 1000) step();
+    expect(b.structureLeft(t)).toBe(RESERVE);
+  });
+
   it('(c) a record with a key replaces the waiting one IN PLACE; a key removes the deltas it obsoletes, near part and far part; reliable records keep their order', () => {
     const b = new DownstreamBudget();
     b.take(0);
