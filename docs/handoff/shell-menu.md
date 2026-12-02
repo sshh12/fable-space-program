@@ -63,8 +63,11 @@ answer with the account's NEW recovery code (the typed one is dead from that ans
 `renewRecoveryCode` rotates on request. The menu shows either through the recovery screen, locked until "I have
 saved it", with `beforeunload` armed for exactly that long.
 
-NOT THIS PACKAGE'S (unchanged, said again): `ClientStores.removedShips` (request shell-menu-8: the lead adds
-it), the leave guard (shell-menu-2: the app's), the lamp bloom itself (shell-menu-9: the render core's), the
+`ClientStores.removedShips` LANDED during the round (the lead's 2ac57cdf, request shell-menu-8 resolved): My
+Ships reads `session.stores.removedShips` since 32c5bd67 and the stand-in beside the stores is gone from
+`ShellSession`.
+
+NOT THIS PACKAGE'S (unchanged, said again): the leave guard (shell-menu-2: the app's), the lamp bloom itself (shell-menu-9: the render core's), the
 sea's concentric lines from 20 km (the ocean's), the cloud map's licence (the lead's), the other craft and pad
 models, menu audio, the real calibration host.
 
@@ -299,6 +302,9 @@ directory when the session has flown to its craft (the fixture's `arrived()`).
 | 14 | f93131e2 | ROUND 6: `explore.spec.ts` "the hub's Earth" only (the rows the orbit was chosen from: exposure, how far into the day, altitude, the limb's and the dawn line's place, behind a reading panel, another hour), 1920x1080, 3.3 min | Every row of the first page saved and LOOKED AT (`explore-earth-*`); the test itself red on its own walk (the second page opened on the tab the first was left on). Chosen from it: 6 deg into the day, EV 14 |
 | 15 | 653319a3 (the tree at a3f2c8a; served with two uncommitted files of src/universe, which the lab does not load) | Waited 36 min for the slot. The changed specs: displays 4, flows 23 (six new: review 2), the gallery 10 (five sizes, day and night), legibility 3, menu 4, settings 3; 44.5 min | 45 of 46. EVERY new and changed test green at its first run but one: flows "N2: a seat that lands under a resume's flight" FOUND A FAULT (a request that still waits under a resume's flight turned that flight round when its place moved: the camera rose back and the shell stayed in transit; mended in b6f33c35: only the flight to a request's own pad takes its place, its seat or its refusal). The plate 9.9 to 10.7 of 255 on every screen of every size OVER THE LIT PLANET; contrast day worst 6.97:1 (the title 9.08:1), states 6.86:1, night 6.78:1; the night hand-over 11.55 EV against 11.51 settled |
 
+| 16 | b6f33c35 | Waited 58 min (behind `ocean-batch1`, 47 min, then `lead-budget-compare`): the N2 test again, the hostile-name tests, the card record, the dive as shipped | VOID in one minute: every test failed at the lab's start. Cause, outside this package: the page server froze the ocean package's shader in the middle of an edit (`let patch = ...` in src/render/ocean/shaders/waterBrdf.ts: `patch` is a reserved word of WGSL), gone from its tree three minutes later. Since then the batch script begins with a PROBE (a short test that opens the lab whole, tried again a few times) before the long steps are spent |
+| 17 | b6f33c35, then 32c5bd67 for the last steps | Waited 5 min: the same batch | The N2 test GREEN (and "blocker 3 ... chip" again); the card record green (Resume: the craft in a low orbit over the lit planet: LOOKED AT, the craft off-centre, mended); the dive AS SHIPPED and the Hangar's twelve night bearings green: LOOKED AT (`explore-shipped-dive-day-*`: no dark frame at all by day, the lit globe with the sun's glint, the limb, the island, the pad; `-night-*`: the dawn side and the terminator's cloud in orange light, ONE dark frame of ten, the wall map at a 20 km scale, THE FINE COAST at 5 km with the pad's marker, the floodlit pad growing). `hostile.spec.ts` RED at its first run on a real fault: the bottom bar stated a lobby's name outside an isolated run (mended in b0717aa5; the spec now walks every screen before it asserts) |
+
 MEASURED IN ROUND 5 (run 13): menu DOM 0.066 ms a frame on Play and 0.110 ms on the pad screen under ticking
 stores (line 0.5; text 9.5 Hz); THE WHOLE DIVE from the menu orbit: 515 frames, p50 16.66 ms, p99 17.92, worst
 21.48, NONE at or above 33 (with its dark stretch at three times the pace); contrast with no text exempt: day 19
@@ -343,8 +349,8 @@ state pictures of the flows other than the ready chip.
 | the same by day | unchanged (the best screen); "TWR at the pad 1.30", "TWR 1.39 in vacuum" in the strip, the ladder's label says landings are not rated. At 1280x720 the strip's second line wraps | was 8 |
 | Choose a pad, by day | The island reads as a place WITHOUT its labels: its coast as a thin line on the live globe, through the cloud. The site cards are the sites' maps (sea blue by day, black by night) with the pads marked and "12:01 local · sun 65°"; the amber primary "To the briefing" | was 5.5: "a dark shape half under blobby cloud" |
 | Choose a pad, by night | unchanged: the wall map | was 7.5 |
-| Transit, by night | From close the coast is A COAST: the fine contour near the pads at the 5 km scale (`transit-1920x1080-night`), not eight straight segments | was 5.5 |
-| Transit, by day | starts over the lit globe (the menu orbit stands on the day side now); the ten frames as shipped: run 16 | was 7: "the first second is black" |
+| Transit, by night | Nine of the ten frames as shipped (run 17): it leaves over the lit dawn side and crosses the terminator's cloud in orange light (the best two frames of the night set), ONE dark frame, then the wall map at 20 km, and from close the coast is A COAST: the fine contour near the pads at the 5 km scale (also `transit-1920x1080-night`), not eight straight segments; the floodlit pad grows under its marker. In the last frame the lamps bloom into discs (the camera moves: shell-menu-9, the render core's) | was 5.5: "four tenths of the path are pure black, then ... a debug line" |
+| Transit, by day | NO dark frame: nine of the ten frames as shipped looked at on a sheet (run 17): the lit globe with the sun's glint, the limb with the globe under it, the island through cloud, the coast, the pad, the stack | was 7: "the first second is black" |
 | The ready pad | the card ("Not yet" with Esc; "Give up the pad" without a key), and the chip "Your pad is ready · Held for about 90 s more" with Go to the pad in focus (`ready-chip-universe-1280`) | was: "nothing shows a pad that is READY once its card is gone" |
 | Briefing, flight, flight menu, identity, cards, states | unchanged by design; the warning colour is the yellow-green with its triangle | - |
 
