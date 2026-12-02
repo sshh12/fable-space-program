@@ -53,6 +53,8 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES): Pr
     ship(id, owner, offset = v3.zero(), dv = v3.zero(), stagesFired = CAPSULE) {
       const vessel = orbiter(base.defs, id, stagesFired, base.mu, leo, offset, dv);
       for (const c of vessel.crafts) c.ownerId = owner;
+      // An owned craft has an account behind it (the expiry sweep, which the host runs when it is due, counts from its last session).
+      if (owner !== null) base.u.account(owner);
       const rec = host.enter(vessel, base.earth, base.u.liveTick());
       return { rec, vessel };
     },

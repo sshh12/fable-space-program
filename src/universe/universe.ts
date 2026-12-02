@@ -150,8 +150,8 @@ export class Universe extends UniverseCore {
   }
 
   /** Debris of an island leaves it for the Reduced tier of its pacing clock (6.2). */
-  toReduced(vesselId: string): boolean {
-    return toReduced(this, vesselId);
+  toReduced(vesselId: string, measuredDebris = false): boolean {
+    return toReduced(this, vesselId, measuredDebris);
   }
 
   /** The host's report of a Reduced piece; `coasting`: it left the air on a coast or came to rest, and is passive from here. */

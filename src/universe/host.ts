@@ -57,7 +57,7 @@ import {
   type IslandMember,
 } from '@/sim/island';
 import { makeOrbit, propagate } from '@/sim/orbit';
-import { anyPending, cloneVessel, structureOf, type Vessel } from '@/sim/vessel';
+import { anyPending, cloneVessel, isControllable, structureOf, type Vessel } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
 import { localState } from './clockPlan';
 import type { NewVessel } from './core';
@@ -84,6 +84,8 @@ export interface HostFate {
   /** Sub-point when it went, planetocentric, rad. */
   latitude: number;
   longitude: number;
+  /** Where it was when it went: a member of an island (the island's own events tell of it), or outside every island. */
+  from: 'island' | 'outside';
 }
 
 /** What a host tells whoever presents it (a `LocalSession`) or sends it on (a gateway). Every member is optional. */
@@ -124,6 +126,11 @@ export interface HostOptions {
    * is stored, and no island takes it.
    */
   materialise?: (rec: VesselRec) => Vessel | null;
+  /**
+   * Whose a craft is, when the vessel itself does not say (an in-process universe of one account: everything
+   * it launches and sheds is that account's). Default: the craft's own `ownerId`.
+   */
+  ownerOf?: (vessel: Vessel, craftId: string) => string | null;
 }
 
 /** One island as the host holds it. */
@@ -161,6 +168,7 @@ export class UniverseHost {
   private readonly recordOps: boolean;
   private readonly padDuties: boolean;
   private readonly materialise: ((rec: VesselRec) => Vessel | null) | null;
+  private readonly ownerOf: ((vessel: Vessel, craftId: string) => string | null) | null;
   private readonly fars = new Map<string, FarSet>();
   /** The clock whose far set holds a vessel the directory holds. */
   private readonly home = new Map<string, string>();
@@ -175,6 +183,10 @@ export class UniverseHost {
   private readonly inputSeq = new Map<string, number>();
   /** The neighbour lists of the islands (7.3): the passive vessels of other clocks that may come within the join distance before the next refresh. */
   private readonly neighbours = new Map<string, { tick: number; bodyId: string; ids: string[] }>();
+  /** Vessels entered for a seat that the island of that seat has not taken in yet. */
+  private readonly arriving = new Map<string, { vessel: Vessel; bodyId: string; tick: number }>();
+  /** Keep every island's journal in memory (`journalOf`, `checkpoint`). A long flight that replays nothing turns it off; the rows are written to the store either way. */
+  retainJournal = true;
   /** Copies of a passive vessel made for an island of another clock than the one that paces it (U4: islands of other clocks may hold copies at the same wall time). */
   private readonly clones = new WeakSet<Vessel>();
   private draining = false;
@@ -188,6 +200,7 @@ export class UniverseHost {
     this.recordOps = options.recordOps ?? false;
     this.padDuties = options.padDuties ?? true;
     this.materialise = options.materialise ?? null;
+    this.ownerOf = options.ownerOf ?? null;
     this.u.hostJournals = true;
   }
 
@@ -223,9 +236,6 @@ export class UniverseHost {
 
   private protects(vessel: Vessel): boolean {
     if (this.protect(vessel)) return true;
-    const rec = this.u.vessels.get(vessel.id);
-    if (!rec) return false;
-    if (rec.crafts.some((c) => c.command)) return true;
     for (const p of this.u.pilots.values()) if (p.target === vessel.id || p.vesselId === vessel.id) return true;
     return false;
   }
@@ -257,20 +267,23 @@ export class UniverseHost {
 
   private fateOf(vessel: Vessel, bodyId: string, r: Vec3, reason: HostFate['reason'], ut: number): HostFate {
     const fixed = quat.rotateInv(this.frames.orientAt(bodyId, ut), v3.normalize(r));
-    return { vesselId: vessel.id, name: vessel.name, vessel, bodyId, ut, reason, latitude: Math.atan2(fixed.z, Math.hypot(fixed.x, fixed.y)), longitude: Math.atan2(fixed.y, fixed.x) };
+    return { vesselId: vessel.id, name: vessel.name, vessel, bodyId, ut, reason, latitude: Math.atan2(fixed.z, Math.hypot(fixed.x, fixed.y)), longitude: Math.atan2(fixed.y, fixed.x), from: 'outside' };
   }
 
   // ------------------------------------------------------------------------- vessels of the directory
 
   /** The crafts of a vessel as the directory stores them. */
   craftsOf(vessel: Vessel): Craft[] {
+    const authority = isControllable(vessel);
     return vessel.crafts.map((c, i) => ({
       craftId: c.craftId,
       parent: c.parent,
-      ownerId: c.ownerId,
+      ownerId: this.ownerOf ? this.ownerOf(vessel, c.craftId) : c.ownerId,
       vehicleId: c.vehicleId,
       name: c.name,
-      command: vessel.parts.some((p) => p.craft === i && p.modules.some((m) => m.type === 'command')),
+      // Command AUTHORITY (the island's `controllable`: living crew in a command part, or remote avionics), which is
+      // what tells a ship from debris for every tier (island-core, decision 24).
+      command: authority && vessel.parts.some((p) => p.craft === i && p.modules.some((m) => m.type === 'command')),
       station: false,
       advanceLimit: null,
       abandonedBy: null,
@@ -299,13 +312,20 @@ export class UniverseHost {
    * set of `clockId` (the clock that will pace it; default the live clock). `vessel` is given in BCI of
    * `bodyId`. A session then takes its seat with `Universe.attach`.
    */
-  enter(vessel: Vessel, bodyId: string, tick: number, clockId: string = this.u.live.id): VesselRec {
+  enter(vessel: Vessel, bodyId: string, tick: number, clockId: string = this.u.live.id, options: { seated?: boolean } = {}): VesselRec {
     if (!(vessel.mp.mass > 0)) structureOf(vessel);
     const crafts = this.craftsOf(vessel);
+    // (`seated`: the craft a session is about to be seated in is its pilot's whether or not it has authority yet.)
+    if (options.seated && !crafts.some((c) => c.command)) crafts[0]!.command = true;
     const s = this.rowState(vessel, bodyId, vessel.r, vessel.v, tick);
     const rec = this.u.addPassive({ id: vessel.id, kind: this.kindOf(vessel, crafts), crafts, tick, bodyId, landed: s.landed, r: s.r, v: s.v, radius: structureOf(vessel).boundingRadius, massKg: vessel.mp.mass }, clockId);
-    this.far(clockId).add(vessel, bodyId, tick, { bornTick: tick, revision: 0, orbit: null, railsEvent: null, order: this.orderOf(vessel.id) });
-    this.home.set(vessel.id, clockId);
+    this.orderOf(vessel.id);
+    // `seated`: the vessel goes into the island of the seat exactly as it was given (no far set touches it between).
+    if (options.seated) this.arriving.set(vessel.id, { vessel, bodyId, tick });
+    else {
+      this.far(clockId).add(vessel, bodyId, tick, { bornTick: tick, revision: 0, orbit: null, railsEvent: null, order: this.orderOf(vessel.id) });
+      this.home.set(vessel.id, clockId);
+    }
     this.settle();
     return rec;
   }
@@ -367,7 +387,7 @@ export class UniverseHost {
     if (flush) this.flushRun(h);
     const epoch = this.u.islands.get(h.id)?.epoch ?? 0;
     const row: JournalRow = { islandId: h.id, epoch, kind, tick, input };
-    h.journal.push(row);
+    if (this.retainJournal) h.journal.push(row);
     this.u.write({ kind: 'journal', row });
   }
 
@@ -402,33 +422,69 @@ export class UniverseHost {
     const h = this.islands.get(islandId);
     if (!h) return null;
     const island = h.island;
+    const bound = new Map<string | symbol, unknown>();
+    bound.set('applyInput', (input: IslandInput): InputReceipt => {
+      this.row(h, 'input', island.tick, input);
+      return island.applyInput(input);
+    });
+    bound.set('settle', (vesselId: string): void => {
+      this.row(h, 'settle', island.tick, { vesselId });
+      island.settle(vesselId);
+    });
+    bound.set('refreshMargins', (): void => {
+      this.row(h, 'margins', island.tick, null);
+      island.refreshMargins();
+    });
     return new Proxy(island, {
       get: (target, prop) => {
-        if (prop === 'applyInput') {
-          return (input: IslandInput): InputReceipt => {
-            this.row(h, 'input', target.tick, input);
-            return target.applyInput(input);
-          };
-        }
-        if (prop === 'settle') {
-          return (vesselId: string): void => {
-            this.row(h, 'settle', target.tick, { vesselId });
-            target.settle(vesselId);
-          };
-        }
-        if (prop === 'refreshMargins') {
-          return (): void => {
-            this.row(h, 'margins', target.tick, null);
-            target.refreshMargins();
-          };
-        }
+        const known = bound.get(prop);
+        if (known !== undefined) return known;
         const value = Reflect.get(target, prop, target) as unknown;
-        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+        if (typeof value !== 'function') return value;
+        const fn = (value as (...args: unknown[]) => unknown).bind(target);
+        bound.set(prop, fn);
+        return fn;
       },
+      set: (target, prop, value) => Reflect.set(target, prop, value, target),
     });
   }
 
   // ------------------------------------------------------------------------------------ the effects
+
+  /** What the far sets said since the last call (events, fates, ships that need a run) reaches the directory and the listener, in order. */
+  private farSaid(): void {
+    for (let guard = 0; guard < 64 && this.deferredCalls.length > 0; guard++) {
+      const calls = this.deferredCalls.splice(0);
+      for (const call of calls) call();
+      this.drain();
+    }
+  }
+
+  /**
+   * What an input of a seat that was applied at once did (a staging command's splits and events), given by
+   * whoever applied it through `journaled(islandId).applyInput`: the directory learns of the vessels born.
+   */
+  took(islandId: string, report: AdvanceReport): void {
+    const h = this.islands.get(islandId);
+    if (!h) return;
+    this.absorb(h, report, false);
+    this.settle();
+  }
+
+  /** The objects of a clock that has no island to step them with: brought to `tick` (a session whose pilot's vessel is gone goes on with its clock). */
+  tickFar(clockId: string, tick: number, rails: boolean): void {
+    const far = this.far(clockId);
+    if (rails) far.advanceTo(tick);
+    else far.step(tick);
+    this.clockDriver?.(clockId, tick);
+    this.farSaid();
+    far.stampAges(tick);
+    if (rails || tick % CONTROL_TICK_STEPS === 0) {
+      this.reportFar(clockId, tick);
+      far.compact();
+    }
+    this.settle();
+  }
 
   /** Tell the directory what the far sets and the islands said, run its timers, and carry out what it decided. */
   settle(): void {
@@ -469,6 +525,11 @@ export class UniverseHost {
         // The body of the island is the body its first vessel is about where the host holds it.
         let bodyId = rec?.bodyId ?? u.system.rootId;
         for (const id of e.vesselIds) {
+          const arriving = this.arriving.get(id);
+          if (arriving) {
+            bodyId = arriving.bodyId;
+            break;
+          }
           const at = this.farObject(id);
           if (at) {
             at.far.sync(at.object, e.tick);
@@ -597,7 +658,7 @@ export class UniverseHost {
           fate ??= this.fateOf(at.object.vessel, at.object.bodyId, at.object.vessel.r, e.reason, (e.tick ?? at.object.reducedTick) / TPS);
           at.object.removed = true;
         }
-        this.forget(e.vesselId, fate ?? { vesselId: e.vesselId, name: e.vesselId, vessel: null, bodyId: u.system.rootId, ut: (e.tick ?? u.liveTick()) / TPS, reason: e.reason, latitude: 0, longitude: 0 });
+        this.forget(e.vesselId, fate ?? { vesselId: e.vesselId, name: e.vesselId, vessel: null, bodyId: u.system.rootId, ut: (e.tick ?? u.liveTick()) / TPS, reason: e.reason, latitude: 0, longitude: 0, from: 'outside' });
         this.listener.effect?.(e);
         return;
       }
@@ -636,6 +697,12 @@ export class UniverseHost {
       this.row(from, 'remove', from.island.tick, { vesselId, reason: 'left' });
       const vessel = from.island.remove(vesselId, 'left')!;
       this.add(h, vessel, options);
+      return;
+    }
+    const arriving = this.arriving.get(vesselId);
+    if (arriving) {
+      this.arriving.delete(vesselId);
+      this.add(h, arriving.vessel, { bornTick: arriving.tick, revision: 0 });
       return;
     }
     const row = this.u.vessels.get(vesselId);
@@ -834,6 +901,8 @@ export class UniverseHost {
   private after(h: HostedIsland, report: AdvanceReport, rails: boolean): void {
     const island = h.island;
     this.clockDriver?.(h.clockId, island.tick);
+    // What the objects outside the island did in this advance comes first (their events and fates), then the island's.
+    this.farSaid();
     this.absorb(h, report, true);
     this.far(h.clockId).stampAges(island.tick);
     const cadence = rails || island.tick % CONTROL_TICK_STEPS === 0;
@@ -862,7 +931,7 @@ export class UniverseHost {
     }
     for (const d of report.departures) {
       if (d.reason !== 'burnedUp' && d.reason !== 'impact' && d.reason !== 'destroyed') continue;
-      const fate: HostFate = { vesselId: d.vesselId, name: d.name, vessel: d.vessel, bodyId: d.bodyId, ut: d.ut, reason: d.reason, latitude: d.latitude, longitude: d.longitude };
+      const fate: HostFate = { vesselId: d.vesselId, name: d.name, vessel: d.vessel, bodyId: d.bodyId, ut: d.ut, reason: d.reason, latitude: d.latitude, longitude: d.longitude, from: 'island' };
       this.fates.set(d.vesselId, fate);
       h.replan.delete(d.vesselId);
       if (this.u.remove(d.vesselId, 'destroyed', true) === 'none') this.forget(d.vesselId, fate);
@@ -977,7 +1046,26 @@ export class UniverseHost {
     this.form(h);
     this.reportFar(h.clockId, h.island.tick);
     if (this.padDuties && this.islands.has(h.id)) this.range(h);
+    this.fragments(h);
+    // The expiry sweep of 15.5 when it is due (its budgets are the directory's; nothing else calls it here).
+    this.u.sweepIfDue();
+    this.drain();
     this.far(h.clockId).compact();
+  }
+
+  /**
+   * 7.4, 15.5: an uncontrollable fragment lighter than `contact.fragmentMassLimit` lives
+   * `contact.fragmentLifetime` of simulation, in an island or outside it: the host removes what it holds of
+   * the island's clock when that is over (reason `expired`, told like every removal).
+   */
+  private fragments(h: HostedIsland): void {
+    const c = this.u.rules.contact;
+    const over = (v: Vessel): boolean => v.mp.mass < c.fragmentMassLimit && v.age > c.fragmentLifetime;
+    const gone: string[] = [];
+    if (this.islands.has(h.id)) for (const m of h.island.members) if (!m.attended && !m.controllable && over(m.vessel)) gone.push(m.vessel.id);
+    for (const o of this.far(h.clockId).objects) if (!o.removed && !o.controllable && over(o.vessel)) gone.push(o.vessel.id);
+    for (const id of gone) this.u.remove(id, 'expired', true);
+    if (gone.length > 0) this.drain();
   }
 
   /** Formation about an island (ARCHITECTURE 7.3; the module comment). */
@@ -1190,16 +1278,26 @@ export class UniverseHost {
     const row = u.vessels.get(id);
     if (!row || row.islandId !== h.id) return false;
     let ok: boolean;
-    if (v.hold !== null) ok = u.toPassive(id);
-    else {
-      const s = island.stateOf(id)!;
+    // The row follows the vessel before the directory judges it: where it is, whether anybody can command it,
+    // and that nothing acts on it (the island's own rule let it go: nothing pending, nothing burning).
+    const s = island.stateOf(id)!;
+    const state = this.rowState(v, island.bodyId, s.r, s.v, island.tick);
+    const settleRow = (): void => {
+      if (row.headTick <= island.tick) u.setState(row, island.tick, island.bodyId, state.landed, state.r, state.v);
+      u.chains.delete(id);
+      row.integrated = false;
+      row.inContact = false;
+      if (!isControllable(v)) for (const c of row.crafts) c.command = false;
+    };
+    if (v.hold !== null) {
+      settleRow();
+      ok = u.toPassive(id);
+    } else {
       const com = v3.add(s.r, quat.rotate(v.q, v.mp.com));
       // Debris in the air goes on in the Reduced tier; a ship in the air stays, at full fidelity.
-      if (this.inAir(island.bodyId, com, island.ut)) ok = far.reducible(v) ? u.toReduced(id) : false;
+      if (this.inAir(island.bodyId, com, island.ut)) ok = far.reducible(v) ? u.toReduced(id, true) : false;
       else {
-        // Its row must be where it is now before it is the directory's (the head of a passive vessel is its state).
-        const state = this.rowState(v, island.bodyId, s.r, s.v, island.tick);
-        if (row.headTick <= island.tick) u.setState(row, island.tick, island.bodyId, state.landed, state.r, state.v);
+        settleRow();
         ok = u.toPassive(id);
       }
     }

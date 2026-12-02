@@ -12,7 +12,7 @@ import { releaseCopy, tickClaims, tickClearing } from './claims';
 import type { UniverseCore } from './core';
 import { isLost, removeVessel } from './expiry';
 import { watchFate } from './fates';
-import { DIRECTORY_ACCOUNT, type ClockRec, type IslandRec, type VesselRec } from './records';
+import { DIRECTORY_ACCOUNT, ticksOf, type ClockRec, type IslandRec, type VesselRec } from './records';
 import { rescreenAgainst } from './screening';
 
 /** What an island says about one of its vessels at the tick it reports. */
@@ -179,9 +179,10 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
   if (rec.status === 'attended' && !allowAttended) return false;
   const island = u.islands.get(rec.islandId);
   if (!island) return false;
-  // A fragment under the mass limit lives `fragmentLifetime` of simulation and no longer (15.5): it is not
-  // kept as a passive object at all.
-  if (rec.massKg < u.rules.contact.fragmentMassLimit && !rec.crafts.some((c) => c.command)) {
+  // A fragment under the mass limit lives `fragmentLifetime` of simulation and no longer (7.4, 15.5): one
+  // that is older is not kept as a passive object. A younger one is: the host of its pacing clock holds it
+  // and removes it when its lifetime is over (`fragmentExpired`); nothing a player sees goes before that.
+  if (fragmentExpired(u, rec, island.tick)) {
     removeVessel(u, rec, 'expired', true);
     return true;
   }
@@ -204,6 +205,15 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
   return true;
 }
 
+/** A fragment (under `contact.fragmentMassLimit`, no command aboard) whose `contact.fragmentLifetime` of simulation is over at `tick`: its age counts from the tick its youngest craft became part of it (the separation that made it). */
+export function fragmentExpired(u: UniverseCore, rec: VesselRec, tick: number): boolean {
+  const c = u.rules.contact;
+  if (rec.massKg >= c.fragmentMassLimit || rec.crafts.some((x) => x.command)) return false;
+  let born = -Infinity;
+  for (const x of rec.crafts) born = Math.max(born, x.joinedTick);
+  return Number.isFinite(born) ? tick - born > ticksOf(c.fragmentLifetime) : true;
+}
+
 /** No command part is aboard and no pilot has it as a target: the Reduced tier may fly it (6.2, lead decision of 2026-11-24: the Reduced tier is for debris only). */
 export function isDebrisRow(u: UniverseCore, rec: VesselRec): boolean {
   if (rec.crafts.some((c) => c.command)) return false;
@@ -217,11 +227,15 @@ export function isDebrisRow(u: UniverseCore, rec: VesselRec): boolean {
  * paces it, and it is solid to the islands of that clock (`absorb`). Refused (false) for anything that is no
  * debris, for an attended vessel and during contact.
  */
-export function toReduced(u: UniverseCore, vesselId: string): boolean {
+export function toReduced(u: UniverseCore, vesselId: string, measuredDebris = false): boolean {
   const rec = u.vessels.get(vesselId);
   if (!rec || rec.islandId === null || rec.status !== 'unattended' || rec.inContact || rec.softCapture) return false;
   const island = u.islands.get(rec.islandId);
-  if (!island || rec.clockId === null || !isDebrisRow(u, rec)) return false;
+  if (!island || rec.clockId === null) return false;
+  // `measuredDebris`: the island's host read it off the vessel (nobody can command it, nobody is aboard, no
+  // chute is open): the row follows what the vessel is now.
+  if (measuredDebris) for (const c of rec.crafts) c.command = false;
+  if (!isDebrisRow(u, rec)) return false;
   island.vessels.delete(rec.id);
   for (const key of [...island.clearing.keys()]) {
     const pair = island.clearing.get(key)!;
