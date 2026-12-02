@@ -18,7 +18,7 @@ Review 1, blocker 3: "the directory cannot be restored". F2 built THE DIRECTORY'
 there: `UniverseHost` (the islands, the far sets) is NOT restored yet (0.00000.G says exactly what is left).
 Commits are named `universe-directory: F2 ...`.
 
-**Suites at F2's last commit.** `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **45 files; 680 tests: 678 passed, 1 EXPECTED TO FAIL (island fuzzer seed 345, open as F1b left it), 1 skipped (the release-scale run), 0 failed**, 74 s; the mission on LocalSession holds the golden `d534fd6218d2189d` (bit-identical); typecheck of `src/universe src/session src/sim/orbit/conjunction src/core/contracts/universe.ts tests/universe tests/unit/session` OK; boundaries green (in that run). `FUZZ_RESTORE_SEQUENCES=1000 npx vitest run tests/universe/fuzz.test.ts`: green. NOT RUN by F2: `npm run test:mission`, the pressure run at release scale, the island gate of 1,000, the audit on the host suites.
+**Suites at F2's last commit.** `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **45 files; 680 tests: 678 passed, 1 EXPECTED TO FAIL (island fuzzer seed 345, open as F1b left it), 1 skipped (the release-scale run), 0 failed**, 74 s; the mission on LocalSession holds the golden `d534fd6218d2189d` (bit-identical); typecheck of `src/universe src/session src/sim/orbit/conjunction src/core/contracts/universe.ts tests/universe tests/unit/session` OK; boundaries green (in that run). `FUZZ_RESTORE_SEQUENCES=1000 npx vitest run tests/universe/fuzz.test.ts`: green. NOT RUN by F2: `npm run test:mission`, the pressure run at release scale, the island gate of 1,000, the restore lanes beyond 1,000 sequences. (The mutation runner, `mutation.test.ts`, is in the suite above and green; F2 added no switch.)
 
 ### 0.00000.A F2: restore. What restores, what does not yet
 
@@ -152,19 +152,24 @@ read): `claims.nearestMember` / `nearestOther`, `claims.refreshHold`, `pads.ts` 
   owner is told); pad hold and stay cap in UP-TIME (not expired by 40 s of wall time, not extended); the crash
   between two batches.
 - `tests/universe/storage-contract.test.ts` (12), `restore-measure.test.ts` (3: the numbers below).
-- `RESTORE_AUDIT=1 npx vitest run tests/universe/<files>`: run on 18 files of the rule suites (416 tests):
-  clean but for three tests that changed a record behind the directory's back (they say `touchRow` now).
-  NOT RUN CLEAN on the host suites (`host`, `messages`, `adversarial-islands`, `clearing`, `fuzz-islands`, ...):
-  the first run stalled (an audit at every tick of every island); the audit now looks at every 97th batch
-  under a host and that run was not repeated: DO IT FIRST (0.00000.G 1).
+- THE AUDIT OVER EVERY SUITE: `RESTORE_AUDIT=1 FUZZ_SEQUENCES=150 FUZZ_PAD_SEQUENCES=60 FUZZ_RESTORE_SEQUENCES=10
+  npx vitest run tests/universe --exclude tests/universe/measure.test.ts --exclude tests/universe/mutation.test.ts
+  --exclude tests/universe/restore-measure.test.ts`: 32 files, 518 tests, 206 s: **0 DIFFERENCES** between a
+  directory and its restored self, on directory records and under `UniverseHost` on real islands (host, messages,
+  adversarial-islands, clearing, merge-approach, migration, fork, replica-rule, lazy-terrain, fuzz-islands).
+  Three tests had changed a record behind the directory's back (they say `touchRow` now). TWO LIMITS: under a
+  host the audit looks at every 97th batch, run and drain only (at every one a flight of a minute takes
+  minutes: the first such run stalled); and FOUR TESTS ARE RED UNDER THE AUDIT BY CONSTRUCTION, green without
+  it: the two restore lanes of `fuzz.test.ts` and two of `restore.test.ts` compare batches, and the audit
+  writes batches of its own.
 
 ### 0.00000.G NOT DONE, exactly, in the order a successor takes it
 
-1. `RESTORE_AUDIT=1 FUZZ_SEQUENCES=150 FUZZ_PAD_SEQUENCES=60 npx vitest run tests/universe --exclude
-   tests/universe/measure.test.ts --exclude tests/universe/mutation.test.ts` (through `heavy.mjs`): every
-   difference it prints is a record changed in place without a touch UNDER A HOST (`host.ts` reads the maps
-   itself: `rec.bodyId`, `inputSeq` were found by hand; `messages.test`, `host.test`, `adversarial-islands`
-   showed differences before the sampling was added, not looked at).
+1. The audit under a host at EVERY batch (`RESTORE_AUDIT_EVERY` is the sample on directory records; under a
+   host it is 97 at least, `restore-audit.ts`): `storage.read()` copies the store at every audit, which is
+   what makes a flight slow; an audit that keeps a store of its own in step would look at every batch.
+   `host.ts` reads the directory's maps itself (`rec.bodyId` and `inputSeq` were changed there without a
+   touch, found by the first runs, mended): a new change in place there shows only if a sample meets it.
 2. `UniverseHost.restore`. What exists for it: `IslandCheckpoint` and `checkpoint` in the contract and the
    reducer; `StoredUniverse.islands`. What does NOT: (a) the host writes no `seq` on its journal rows and no
    checkpoint (at `islandOpen`, at a cadence a server hands in: there is no rules field for it); (b) `after()`
