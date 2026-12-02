@@ -66,7 +66,7 @@ export class ExposureMeter {
   /** METER2, rule 5: the meter's prior of about a second ago, and whether the light itself is rising. */
   private lightSlow: number | null = null;
   private lightRising = false;
-  private result: MeterResult = { targetEv100: 0, litFraction: 0, histogramWeight: 0, evHistogram: 0, evPrior: 0, outsideFraction: 0, evOutside: 0, outsideWeight: 0, sunlitFloor: 0, farLevel: 0, farWeight: 0 };
+  private result: MeterResult = { targetEv100: 0, litFraction: 0, histogramWeight: 0, evHistogram: 0, evPrior: 0, outsideFraction: 0, evOutside: 0, outsideWeight: 0, sunlitFloor: 0, farLevel: 0, farWeight: 0, incident: 0, incidentEv: 0 };
   private sunVis = 1;
 
   constructor(

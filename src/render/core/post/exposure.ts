@@ -326,6 +326,8 @@ export interface MeterInput {
    * subjects and under a low sun (METER2_*, below); 1 = the meter as it was before them.
    */
   look?: 1 | 2;
+  /** The candidate bound by the incident light (INCIDENT_MARGIN_EV; look 2's rules only). Absent or false: off, the default. */
+  incidentBound?: boolean;
   /**
    * How long a small emitter (METER2, rule 3) has stood in the frame, s: what it has earned by lasting.
    * Kept by the ExposureMeter; absent = 0 (a pulse).
@@ -381,6 +383,12 @@ export interface MeterResult {
    */
   farLevel: number;
   farWeight: number;
+  /**
+   * The candidate bound by the incident light: its weight, 0..1 (0 with the switch off, in a cabin, at night,
+   * with nothing in the sun's beam), and how far it moved the target, EV (0 or negative: a brighter frame).
+   */
+  incident: number;
+  incidentEv: number;
 }
 
 /** The sky counts in an exterior view from the end of nautical twilight (the sun 12 degrees under the horizon) and fully from the end of civil twilight (6 degrees). */
@@ -474,6 +482,41 @@ export const METER2_EMITTER_SCENE_FROM = 0.1;
  * 18 is between the two pictures of the A/B (out/screens/core-support/curve-ab/10-entry.png).
  */
 export const METER2_EV_MAX = 18;
+
+/**
+ * A CANDIDATE, BEHIND A SWITCH (`MeterInput.incidentBound`; RendererOptions.incidentBound, `coreincident=1`
+ * in a page's address, VITE_CORE_INCIDENT=1), OFF BY DEFAULT: THE INCIDENT-LIGHT BOUND. The meter reads
+ * reflected light, and a frame that is mostly a sunlit white subject (a cloud deck from orbit, snow, the
+ * Moon's surface) drags that subject towards the middle: the rules under the sun let the highlight term stop
+ * a daylight frame down to sunny 16 + SUNLIT_HIGHLIGHT_MAX_EV, where a perfect white diffuser square to the
+ * sun stands at 0.71 pre-exposed and a cloud top at light grey. A camera operator there meters the INCIDENT
+ * light: nothing diffuse can be brighter than a white surface in full sun, and that surface belongs at
+ * sunlit white. So, while the sun directly lights what is in the frame, the exposure is never darker than
+ *
+ *   EV100 = sunny16Ev(the sun's illuminance at the camera) + INCIDENT_MARGIN_EV
+ *
+ * which is where a perfect white diffuser square to that sun stands at 2^-margin (0.93) pre-exposed, a tenth
+ * of a stop under sunlit white (1.0, where the display curve's long shoulder begins): the margin keeps a
+ * real white (albedo 0.9) off the shoulder. It is a bound on one side: it only ever makes a frame brighter.
+ *   - The illuminance is the one the meter already has (`sunIlluminance x sunVisibility`): the star's at the
+ *     camera's distance from it (at Mars the bound is 1.2 stops lower with the light), times the visible
+ *     share of its disc (an eclipse, a limb), after the air on the way (a camera in space: all of it; inside
+ *     an atmosphere: what it takes beyond a clear air mass under a high sun, `sunThroughAir`). It is the
+ *     light AT THE CAMERA, not at each subject, and the meter is not told of clouds: under a cloud that
+ *     dims the direct sun the bound stands too high by the cloud's transmittance, which makes it weaker,
+ *     never wrong (it cannot brighten a frame beyond what the unclouded sun would allow).
+ *   - "The sun directly lights what is in the frame" is read from the frame as the bound from below reads
+ *     it: geometry at SUNLIT_SURFACE of a white card in that sun and more, over SUNLIT_EVIDENCE_FROM to
+ *     SUNLIT_EVIDENCE_FULL of the frame. Under an overcast, in a shadow and at night nothing is in the
+ *     beam and there is no bound.
+ *   - Its weight is the weight of the rules under the sun (`sunlit`): none in a cabin, none at twilight
+ *     where the sky is what lights the frame, none where one emitter fills the frame (METER2 rule 4: a
+ *     sheath is the scene). Emitters, the sun's disc and glints are not its subjects: they do not move it,
+ *     and what of them stands over white clips or rolls off on the shoulder.
+ * It acts on the target after the sky rule (which may stop a frame down for its sky by one stop: under
+ * the bound that stop ends at the incident exposure too) and before the camera's own compensation and floor.
+ */
+export const INCIDENT_MARGIN_EV = 0.1;
 
 /** True when the meter is told of an emitter outside a cabin and the largest of them is small (METER2, rule 3). */
 export function smallEmitterInFrame(emissive: readonly EmissiveHint[] | undefined): boolean {
@@ -573,6 +616,8 @@ export function meterExposure(m: MeterInput): MeterResult {
     evHistogram: mix(base.evHistogram, sky.evHistogram),
     evPrior: mix(base.evPrior, sky.evPrior),
     sunlitFloor: mix(base.sunlitFloor, sky.sunlitFloor),
+    incident: mix(base.incident, sky.incident),
+    incidentEv: mix(base.incidentEv, sky.incidentEv),
   };
 }
 
@@ -829,6 +874,21 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     }
   }
 
+  // The candidate (INCIDENT_MARGIN_EV): never darker than the incident-light exposure while the sun lights what is in the frame.
+  let incident = 0;
+  let incidentEv = 0;
+  if (m.incidentBound === true && look2 && sunlit > 0) {
+    // Geometry only (m.histogram, not the emitters), as the bound from below reads it.
+    let inBeam = 0;
+    for (let i = luminanceBin((SUNLIT_SURFACE * m.sunIlluminance * m.sunVisibility) / Math.PI); i < HISTOGRAM_BINS; i++) inBeam += m.histogram[i]!;
+    incident = sunlit * smooth(SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, inBeam / m.sampleCount);
+    const evMax = evSun + INCIDENT_MARGIN_EV;
+    if (ev > evMax) {
+      incidentEv = (evMax - ev) * incident;
+      ev += incidentEv;
+    }
+  }
+
   // What fills the frame through the windows stops the cabin's exposure down (request cockpit-7).
   let outsideFraction = 0;
   let evOutside = ev;
@@ -852,7 +912,7 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   ev -= m.exposureCompensation;
   ev = Math.max(EV_MIN, Math.min(look2 ? METER2_EV_MAX : EV_MAX, ev));
   if (m.minEv100 !== null) ev = Math.max(ev, m.minEv100);
-  return { targetEv100: ev, litFraction: stats.litFraction, histogramWeight: w, evHistogram, evPrior, outsideFraction, evOutside, outsideWeight, sunlitFloor, farLevel, farWeight };
+  return { targetEv100: ev, litFraction: stats.litFraction, histogramWeight: w, evHistogram, evPrior, outsideFraction, evOutside, outsideWeight, sunlitFloor, farLevel, farWeight, incident, incidentEv };
 }
 
 /**

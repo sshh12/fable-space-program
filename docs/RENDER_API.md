@@ -1252,6 +1252,28 @@ The meter's bounds under the sun are not moved: it holds a daylight frame betwee
 + 0.5 EV, so sunlit white lands between 253 and 211 of 255 with look 2 (it is 241 at sunny 16 itself), and
 between 247 and 211 with look 3.
 
+**A candidate behind its own switch, OFF by default: the bound by the incident light** (`RendererOptions.
+incidentBound`, `coreincident=1` in a page's address, `VITE_CORE_INCIDENT=1`; on a page opened with
+`coredebug=1` also `__core.setIncidentBound(on)`; `post/exposure.ts`, `INCIDENT_MARGIN_EV`; lead's order of
+2026-12-02, not a change of the default). The half stop above sunny 16 that the highlight term may take is
+what turns a frame of sunlit white (a cloud deck from orbit, snow, a white hull that is the only lit thing
+in the frame) light grey: a reflected-light meter drags a white subject towards the middle. With the switch
+on, while the sun directly lights what is in the frame, the target is never darker than
+`sunny16Ev(the sun's illuminance at the camera) + 0.1 EV`, where a perfect white diffuser square to the sun
+stands at 0.93 pre-exposed (241 of 255). It only ever brightens. The illuminance is the meter's own
+(`sunIlluminance x sunVisibility`: the star at the camera's distance, the visible share of its disc, the
+air on the way as `sunThroughAir` counts it), so the bound follows the light (1.2 stops lower at Mars); it is
+the light at the camera, not at each subject, and the meter is not told of clouds (under a cloud that dims
+the direct sun the bound is too high by the cloud's transmittance: weaker, never wrong). Its weight is the
+weight of the rules under the sun times the evidence of geometry in the beam (the bound from below's
+evidence): none in a cabin, at night, at twilight, under an overcast, or where one emitter fills the frame.
+Emitters, the sun's disc and glints do not move it: they clip or roll off. `ExposureInfo.incident` (the
+weight) and `incidentEv` (what it took off the target) read it back. Unit tests
+`tests/unit/render-core/exposureIncident.test.ts`; the A/B on the reference checkpoints:
+`CURVE_AB=incident` (`tests/browser/integration/curve-ab.spec.ts`), sheets
+`out/screens/core-support/curve-ab/incident-*.png`; what it does to which picture:
+docs/handoff/core-support.md section 20.
+
 **The meter of look 2** (`post/exposure.ts`, `METER2_*`; exterior and map views only, the cabin's metering
 is untouched):
 

@@ -97,6 +97,12 @@ export interface RendererOptions {
    * server, VITE_CORE_LOOK (a run that exercises a whole suite with it).
    */
   look?: Look;
+  /**
+   * A CANDIDATE of the meter, default false: by day the exposure is never darker than the incident-light
+   * exposure for the sun at the camera (post/exposure.ts, INCIDENT_MARGIN_EV; RENDER_API 13.1). Also
+   * `coreincident=1` in the page's address and VITE_CORE_INCIDENT=1 in the env of the page's server.
+   */
+  incidentBound?: boolean;
 }
 
 /** The env of the page's Vite server (undefined where the module is not served by Vite). */
@@ -145,6 +151,9 @@ export interface CoreDebugHandle {
   displayLevel(preExposed: number): number;
   /** The tonemap pass under another display curve from the next frame on (the A/B of a curve on one frame); the meter keeps its rules. */
   setLook(look: Look): void;
+  /** The meter's candidate bound by the incident light on or off from the next frame on (the A/B on one page; RendererOptions.incidentBound). */
+  setIncidentBound(on: boolean): void;
+  readonly incidentBound: boolean;
 }
 
 export interface ExposureInfo {
@@ -161,6 +170,9 @@ export interface ExposureInfo {
   outsideWeight: number;
   /** Weight of the bound from below under the sun (request vfx-7): 1 = held at sunny 16 - 0.5 EV or above. */
   sunlitFloor: number;
+  /** The candidate bound by the incident light (RendererOptions.incidentBound): its weight in the last frame, 0..1, and what it took off the target, EV (0 or negative). Both 0 with the switch off. */
+  incident: number;
+  incidentEv: number;
   /** Interior views: the gain on what lies beyond the cabin (1 = none; request cockpit-16) and what it follows. */
   farGain: number;
   farLevel: number;
@@ -398,6 +410,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const contactShader: ContactShader = opts.contactShader ?? (contactAsked === 'first' ? 'first' : 'near');
   const lookAsked = pageQuery.get('corelook') ?? VITE_ENV?.VITE_CORE_LOOK;
   const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookAsked === '3' ? 3 : DEFAULT_LOOK);
+  // A candidate of the meter, off by default (post/exposure.ts, INCIDENT_MARGIN_EV): never darker than the incident-light exposure.
+  let incidentBound = opts.incidentBound ?? (pageQuery.get('coreincident') ?? VITE_ENV?.VITE_CORE_INCIDENT) === '1';
   const shadowSwitches = (pageQuery.get('shadowdebug') ?? VITE_ENV?.VITE_CORE_SHADOW_DEBUG) === '1';
   const shaders: CoreShaderLibrary = createShaderLibrary(device, reportError, { warm: pipelineWarm });
   shaders.register('hash', HASH_WGSL);
@@ -993,6 +1007,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       litObjectInView: litObjectInView(snapshot, camera, bodies, vessels, rh, rw / rh) || sunDiscInView,
       // (Look 3 is look 2's meter: the long shoulder is a curve, not a rule of the exposure.)
       look: look === 1 ? 1 : 2,
+      incidentBound,
       ...(sunInFrame !== undefined ? { sunInFrame } : {}),
       ...(sunElevationSin !== undefined ? { sunElevationSin } : {}),
       // Where the direct sun is nearly gone the sky is what lights the frame (request atmosphere-clouds-11).
@@ -1596,7 +1611,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     },
     exposureInfo() {
       const m = meter.last();
-      return { ev100, targetEv100: m.targetEv100, exposure: exposureFromEv100(ev100), litFraction: m.litFraction, histogramWeight: m.histogramWeight, evPrior: m.evPrior, evHistogram: m.evHistogram, outsideFraction: m.outsideFraction, evOutside: m.evOutside, outsideWeight: m.outsideWeight, sunlitFloor: m.sunlitFloor, farGain, farLevel: m.farLevel, farWeight: m.farWeight, sunVisibility: meter.lastSunVisibility(), override: evOverride, hint: evHint };
+      return { ev100, targetEv100: m.targetEv100, exposure: exposureFromEv100(ev100), litFraction: m.litFraction, histogramWeight: m.histogramWeight, evPrior: m.evPrior, evHistogram: m.evHistogram, outsideFraction: m.outsideFraction, evOutside: m.evOutside, outsideWeight: m.outsideWeight, sunlitFloor: m.sunlitFloor, incident: m.incident, incidentEv: m.incidentEv, farGain, farLevel: m.farLevel, farWeight: m.farWeight, sunVisibility: meter.lastSunVisibility(), override: evOverride, hint: evHint };
     },
     async warm() {
       if (!pipelineWarm) return;
@@ -1644,6 +1659,12 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       setLook: (l) => {
         tonemap.setLook(l);
         handle.look = l;
+      },
+      setIncidentBound: (on) => {
+        incidentBound = on;
+      },
+      get incidentBound() {
+        return incidentBound;
       },
     };
     (globalThis as unknown as { __core?: CoreDebugHandle }).__core = handle;

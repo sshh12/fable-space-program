@@ -16,9 +16,10 @@
  *                     checkpoints captured as the image gate captures them (1280 x 720, frame-exact).
  *                     CURVE_AB_PHASE=alt adds, to the sheets of the scenes that have one, a picture pinned at
  *                     another exposure (what a rule that was not chosen would give), for the lead's judgment.
- *   CURVE_AB=shoulder the candidates "look 2 with a long shoulder" (looks 3 and 4) beside look 2 ON THE SAME FRAMES
- *                     (the tonemap pass switched on the page, `__core.setLook`): every reference checkpoint, held
- *                     against its reference image first, and the sheets shoulder-*.png.
+ *   CURVE_AB=incident the meter's candidate bound by the incident light beside the default ON THE SAME FRAMES
+ *                     (`__core.setIncidentBound`): every reference checkpoint, held against its reference image
+ *                     first, and the sheets incident-*.png. (The mode that made the sheets shoulder-*.png, the
+ *                     long-shoulder candidates beside look 2, went with the candidates on 2026-12-02.)
  *   CURVE_AB=padnight the pad at night (still 11b): which floodlights cast a shadow, against the rule as it was, and
  *                     over a slow orbit of the camera (request shell-menu-5); out/screens/core-support/pad-night/.
  * Without CURVE_AB every test skips itself.
@@ -595,37 +596,31 @@ test(`meter2 (${PHASE}): splashdown-at-dawn (the real app, the test pilot down t
   await sheet(page, path.join(OUT, 'meter2-splashdown-at-dawn.png'), 'Splashdown at dawn with the canopies in frame, look 2 before and after the change of the sky rule (the real app, scenario qa-drogues; wall time after the contact)', rows, DAWN_REFERENCE, 640);
 });
 
-// ------------------------------------- the candidates with a long shoulder beside look 2, on the same frames (shoulder)
+// ---------------------------- the candidate bound by the incident light beside the default, on the same frames (incident)
 //
-// CURVE_AB=shoulder: every reference checkpoint captured as the image gate captures it with look 2 (held against its
-// reference image on disk), then the SAME frame again with the tonemap pass under each candidate (looks 5 and 6, the
-// lead's "3b" and "3c"; the first round of 2026-12-01 was looks 3 and 4, kept under shoulder-held*/:
-// `__core.setLook`, the meter's rules untouched), with what differs counted; contact sheets shoulder-*.png for the
-// scenes of the lead's list, the overcast splashdown, the lunar surface and three instants of the dawn splashdown.
+// CURVE_AB=incident: every reference checkpoint captured as the image gate captures it (the default; held against
+// its reference image on disk), then the SAME page with the meter's candidate switched on (`__core.setIncidentBound`,
+// post/exposure.ts INCIDENT_MARGIN_EV) captured the same way, and the default once more (the switch moves nothing
+// by itself); what differs counted; contact sheets incident-*.png for the scenes of the lead's list.
 
-const SH = path.join(OUT, 'shoulder');
-const SH_LOOKS = [2, 5, 6] as const;
-const SH_LABELS: Record<number, string> = {
-  2: 'look 2 as it is (white at 2.33 pre-exposed)',
-  5: 'LOOK 3b (corelook=5): look 2 up to sunlit white, the long shoulder PER CHANNEL, white at 16',
-  6: 'LOOK 3c (corelook=6): 3b with four tenths of the hue held',
-};
-const SH_SHEETS: Record<string, string> = {
-  'pad-sunset': 'The pad at sunset, the sun 3 degrees up',
-  'ocean-climb-2m': 'Open ocean from 2 m under an overcast',
-  'ocean-climb-400km': 'Open ocean from 400 km: cloud tops',
+const INC = path.join(OUT, 'incident');
+const INC_SHEETS: Record<string, string> = {
+  'ocean-climb-400km': 'Open ocean from 400 km: a sunlit cloud deck',
   'ocean-climb-20km': 'Open ocean from 20 km: cloud tops',
   'leo-day': 'Low orbit over the day side',
-  'sweep-cockpit-leo': 'The cockpit in the parking orbit (the window, the attitude display)',
-  'sweep-app-cockpit': 'The game on the pad, cockpit view (the window)',
-  'reentry-peak-heating': 'The capsule in the plasma sheath at peak heating',
-  'leo-night': 'Low orbit over the night side: city lights',
-  'pad-noon': 'CONTROL, must not change below white: the pad at noon',
-  'ascent-10km': 'The stack and its plume at 10 km',
+  'leo-nadir-day': 'Low orbit, straight down on a continent by day',
+  'leo-terminator': 'Low orbit at the terminator',
+  'ascent-cloud-deck': 'The ascent through the cloud deck',
+  'ascent-40km': 'The ascent at 40 km',
+  'pad-noon': 'The pad at noon',
+  'pad-sunset': 'The pad at sunset, the sun 3 degrees up',
+  'ocean-climb-2m': 'Open ocean from 2 m under an overcast',
+  splashdown: 'Splashdown',
+  'parachute-descent': 'The parachute descent',
+  'lunar-orbit-low-sun': 'Low lunar orbit under a low sun',
+  'lunar-touchdown': 'The lunar touchdown: the surface in full sun',
+  'translunar-earth': 'The Earth from the translunar coast',
 };
-
-const setLook = (page: Page, look: number): Promise<void> =>
-  page.evaluate((l) => (globalThis as unknown as { __core: { setLook(look: number): void } }).__core.setLook(l), look);
 
 /** Of two pictures of one frame: the pixels that differ, and of those the ones whose first picture is under white (no channel from 240 up). */
 function differing(a: Buffer, b: Buffer): { pixels: number; underWhite: number; underWhiteMax: number; share: number } {
@@ -647,161 +642,131 @@ function differing(a: Buffer, b: Buffer): { pixels: number; underWhite: number; 
   return { pixels, underWhite, underWhiteMax, share: pixels / n };
 }
 
-/** Where the first picture is pure white (every channel from 250 up): the second picture's level there (mean of its channels), its mean and standard deviation - the relief a curve leaves in a cloud deck. */
-function reliefWhere(white: Buffer, shown: Buffer): { share: number; mean: number; std: number } {
-  const a = PNG.sync.read(white);
+interface Bulk {
+  /** Share of the frame that is the bright bulk, and how it was found. */
+  share: number;
+  how: string;
+  /** Display level (Rec.709 luma of the 8-bit channels, 0..255) of the bulk's pixels: median and 98th percentile. */
+  median: number;
+  p98: number;
+  /** Shares of the whole frame: every channel from 250 up; any channel at 255. */
+  white: number;
+  clipped: number;
+}
+
+/**
+ * The bright bulk of a frame, on the SAME pixels in both pictures: the pixels at display level 128 and more in the
+ * default picture, or its brightest tenth where that is under 1 % of the frame.
+ */
+function bulkOf(def: Buffer, shown: Buffer): Bulk {
+  const a = PNG.sync.read(def);
   const b = PNG.sync.read(shown);
-  let n = 0;
-  let sum = 0;
-  let sum2 = 0;
-  const total = a.width * a.height;
-  for (let i = 0; i < total; i++) {
-    if (a.data[4 * i]! < 250 || a.data[4 * i + 1]! < 250 || a.data[4 * i + 2]! < 250) continue;
-    const v = (b.data[4 * i]! + b.data[4 * i + 1]! + b.data[4 * i + 2]!) / 3;
-    n++;
-    sum += v;
-    sum2 += v * v;
+  const n = a.width * a.height;
+  const level = (img: PNG, i: number): number => 0.2126 * img.data[4 * i]! + 0.7152 * img.data[4 * i + 1]! + 0.0722 * img.data[4 * i + 2]!;
+  let from = 128;
+  let count = 0;
+  for (let i = 0; i < n; i++) if (level(a, i) >= from) count++;
+  let how = 'display level 128 and more in the default picture';
+  if (count < 0.01 * n) {
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < n; i++) hist[Math.round(level(a, i))]!++;
+    let acc = 0;
+    from = 255;
+    while (from > 0 && acc + hist[from]! < 0.1 * n) acc += hist[from--]!;
+    how = `the brightest tenth of the default picture (level ${from} and more)`;
   }
-  const mean = n > 0 ? sum / n : 0;
-  return { share: n / total, mean, std: n > 0 ? Math.sqrt(Math.max(0, sum2 / n - mean * mean)) : 0 };
+  const values: number[] = [];
+  let white = 0;
+  let clipped = 0;
+  for (let i = 0; i < n; i++) {
+    const r = b.data[4 * i]!;
+    const g = b.data[4 * i + 1]!;
+    const bl = b.data[4 * i + 2]!;
+    if (r >= 250 && g >= 250 && bl >= 250) white++;
+    if (r === 255 || g === 255 || bl === 255) clipped++;
+    if (level(a, i) >= from) values.push(level(b, i));
+  }
+  values.sort((x, y) => x - y);
+  const pct = (p: number): number => (values.length > 0 ? values[Math.min(values.length - 1, Math.floor(p * values.length))]! : 0);
+  return { share: values.length / n, how, median: pct(0.5), p98: pct(0.98), white: white / n, clipped: clipped / n };
 }
 
-const captionS = (ev100: number, png: Buffer, relief?: { share: number; mean: number; std: number }): string => {
-  const p = pictureNumbers(png);
-  const deck = relief && relief.share > 0.01 ? ` &middot; where look 2 is pure white (${(100 * relief.share).toFixed(1)} % of the frame): level ${relief.mean.toFixed(1)}, standard deviation ${relief.std.toFixed(2)}` : '';
-  return `EV100 ${ev100.toFixed(2)}${deck} &middot; pure white ${(100 * p.white).toFixed(2)} % of the frame &middot; a clipped channel ${(100 * p.anyClipped).toFixed(2)} % &middot; mean display level ${p.meanLevel.toFixed(0)} of 255 &middot; picture p95 Y ${p.p95Y.toFixed(3)}`;
-};
-
-/** Keep one scene's three pictures with their numbers, and make its sheet when it has one. */
-async function keepShoulder(page: Page, id: string, title: string | null, ev100: number, shots: Record<number, Buffer>, extra: Record<string, unknown>, back: { width: number; height: number }): Promise<void> {
-  fs.mkdirSync(SH, { recursive: true });
-  const numbers: Record<string, unknown> = { scene: id, ev100, ...extra };
-  for (const look of SH_LOOKS) {
-    fs.writeFileSync(path.join(SH, `${id}-look${look}.png`), shots[look]!);
-    const p = pictureNumbers(shots[look]!);
-    numbers[`look${look}`] = { white: p.white, anyClipped: p.anyClipped, meanLevel: p.meanLevel, medianY: p.medianY, p95Y: p.p95Y };
-    if (look !== 2) numbers[`differs${look}`] = differing(shots[2]!, shots[look]!);
-    numbers[`relief${look}`] = reliefWhere(shots[2]!, shots[look]!);
-  }
-  fs.writeFileSync(path.join(SH, `${id}.json`), JSON.stringify(numbers));
-  console.log(`[shoulder] ${id}: ${JSON.stringify(numbers)}`);
-  if (title !== null) await sheet(page, path.join(OUT, `shoulder-${id}.png`), title, [SH_LOOKS.map((look) => ({ label: SH_LABELS[look]!, png: shots[look]!, caption: captionS(ev100, shots[look]!, reliefWhere(shots[2]!, shots[look]!)) }))], 'the same frame under the three curves; the meter and the exposure are look 2\'s in all of them', 960, back);
+interface IncidentRead {
+  ev100: number;
+  targetEv100: number;
+  incident: number;
+  incidentEv: number;
+  override: number | null;
 }
+const readIncident = (page: Page): Promise<IncidentRead> =>
+  page.evaluate(() => {
+    const e = (globalThis as unknown as { __core: { renderer: { exposureInfo(): IncidentRead } } }).__core.renderer.exposureInfo();
+    return { ev100: e.ev100, targetEv100: e.targetEv100, incident: e.incident, incidentEv: e.incidentEv, override: e.override };
+  });
+const setIncident = (page: Page, on: boolean): Promise<void> =>
+  page.evaluate((x) => (globalThis as unknown as { __core: { setIncidentBound(on: boolean): void } }).__core.setIncidentBound(x), on);
 
-test.describe('the candidates with a long shoulder on the reference checkpoints', () => {
+test.describe('the candidate bound by the incident light on the reference checkpoints', () => {
   test.use({ viewport: SMALL, deviceScaleFactor: 1 });
   const manifest = readBaselineManifest();
   for (const name of Object.keys(manifest.checkpoints)) {
-    test(`shoulder: ${name}`, async ({ page }) => {
-      test.skip(MODE !== 'shoulder', 'CURVE_AB=shoulder renders look 2 beside the candidates with a long shoulder');
+    test(`incident: ${name}`, async ({ page }) => {
+      test.skip(MODE !== 'incident', 'CURVE_AB=incident renders the default beside the candidate bound by the incident light');
       const entry = manifest.checkpoints[name]!;
       if (entry.page === null) throw new Error(`checkpoint "${name}" is not framed`);
-      await openPage(page, withSwitches(entry.page, 2), { timeoutMs: 300_000 });
+      await openPage(page, `${entry.page}${entry.page.includes('?') ? '&' : '?'}coredebug=1`, { timeoutMs: 300_000 });
       await runBaselineSteps(page, entry.setup ?? [], 300_000);
-      // Look 2 as the gate takes it (a lead-in, then two identical captures), against the reference image on disk.
-      let two: Buffer;
+      // The default as the gate takes it (a lead-in, then two identical captures), against the reference image on disk.
+      let def: Buffer;
+      let exact = true;
       try {
-        two = (await captureReference(page, entry.frames, name, 300_000)).image;
+        def = (await captureReference(page, entry.frames, name, 300_000)).image;
       } catch {
-        two = await captureDeterministic(page, entry.frames, 300_000);
+        exact = false;
+        def = await captureDeterministic(page, entry.frames, 300_000);
       }
-      const core = await readCore(page);
-      expect(core.look, `${name}: the page runs look 2`).toBe(2);
+      const coreDef = await readIncident(page);
       const file = path.join(repoRoot, 'data', 'baselines', entry.file ?? `${name}.png`);
-      const reference = fs.existsSync(file) ? differing(fs.readFileSync(file), two) : null;
-      const shots: Record<number, Buffer> = { 2: two };
-      for (const look of [5, 6]) {
-        await setLook(page, look);
-        shots[look] = await captureDeterministic(page, entry.frames, 300_000);
-      }
-      // And look 2 once more: the frame is the frame (the switch itself moves nothing).
-      await setLook(page, 2);
-      const again = differing(two, await captureDeterministic(page, entry.frames, 300_000));
-      await keepShoulder(page, name, SH_SHEETS[name] ?? null, core.ev100, shots, { againstReference: reference, look2Again: again.pixels, targetEv100: core.targetEv100 }, SMALL);
+      const reference = fs.existsSync(file) ? differing(fs.readFileSync(file), def) : null;
+      await setIncident(page, true);
+      const cand = await captureDeterministic(page, entry.frames, 300_000);
+      const coreCand = await readIncident(page);
+      // And the default once more: the frame is the frame (the switch itself moves nothing).
+      await setIncident(page, false);
+      const again = differing(def, await captureDeterministic(page, entry.frames, 300_000));
+      const moved = differing(def, cand);
+      const bulkDef = bulkOf(def, def);
+      const bulkCand = bulkOf(def, cand);
+      fs.mkdirSync(INC, { recursive: true });
+      fs.writeFileSync(path.join(INC, `${name}-default.png`), def);
+      fs.writeFileSync(path.join(INC, `${name}-incident.png`), cand);
+      const numbers = { scene: name, exact, pinned: coreDef.override !== null, default: { ...coreDef, ...bulkDef }, incident: { ...coreCand, ...bulkCand }, moved, againstReference: reference, defaultAgain: again.pixels };
+      fs.writeFileSync(path.join(INC, `${name}.json`), JSON.stringify(numbers));
+      console.log(
+        `[incident] ${name}: EV100 ${coreDef.ev100.toFixed(2)} -> ${coreCand.ev100.toFixed(2)} (weight ${coreCand.incident.toFixed(2)}${coreDef.override !== null ? ', PINNED' : ''}); bright bulk (${(100 * bulkDef.share).toFixed(0)} % of the frame) median ${bulkDef.median.toFixed(0)} -> ${bulkCand.median.toFixed(0)}, p98 ${bulkDef.p98.toFixed(0)} -> ${bulkCand.p98.toFixed(0)}; pure white ${(100 * bulkDef.white).toFixed(2)} -> ${(100 * bulkCand.white).toFixed(2)} %, a clipped channel ${(100 * bulkDef.clipped).toFixed(2)} -> ${(100 * bulkCand.clipped).toFixed(2)} %; ${moved.pixels} pixels move (${(100 * moved.share).toFixed(1)} %); against the reference ${reference ? reference.pixels : 'none'}; the default again ${again.pixels}`,
+      );
+      const title = INC_SHEETS[name];
+      if (title === undefined) return;
+      const caption = (c: IncidentRead, b: Bulk): string =>
+        `EV100 ${c.ev100.toFixed(2)}${c.override !== null ? ' (pinned by the page)' : ''} &middot; the bright bulk (${(100 * b.share).toFixed(0)} % of the frame: ${b.how}): median ${b.median.toFixed(0)}, 98th percentile ${b.p98.toFixed(0)} of 255 &middot; pure white ${(100 * b.white).toFixed(2)} % of the frame &middot; a clipped channel ${(100 * b.clipped).toFixed(2)} %`;
+      await sheet(
+        page,
+        path.join(OUT, `incident-${name}.png`),
+        `${title} (${name})`,
+        [
+          [
+            { label: 'TODAY: the default (look 3, the meter as it is)', png: def, caption: caption(coreDef, bulkDef) },
+            { label: `CANDIDATE: never darker than the incident-light exposure (weight ${coreCand.incident.toFixed(2)}, ${coreCand.incidentEv.toFixed(2)} EV)`, png: cand, caption: `${caption(coreCand, bulkCand)} &middot; ${moved.pixels} pixels differ (${(100 * moved.share).toFixed(1)} %)` },
+          ],
+        ],
+        'the same page and frame; the candidate is the meter\'s bound alone (post/exposure.ts, INCIDENT_MARGIN_EV 0.1: a perfect white diffuser square to the sun at 0.93 pre-exposed), the curve is look 3 in both',
+        960,
+        SMALL,
+      );
     });
   }
 });
 
-for (const [id, still, title] of [
-  ['splashdown-overcast', '08-splashdown-overcast', 'Splashdown under overcast'],
-  ['lunar-surface', '07-lunar-surface', 'CONTROL, must not change below white: the lunar surface under a low sun'],
-] as const) {
-  test(`shoulder: ${id}`, async ({ page }) => {
-    test.skip(MODE !== 'shoulder', 'CURVE_AB=shoulder renders look 2 beside the candidates with a long shoulder');
-    const s = STILLS.find((x) => x.id === still)!;
-    await openPage(page, withSwitches(s.url, 2), { timeoutMs: 300_000 });
-    await s.setup(page);
-    await exposureSettled(page);
-    // One frame under the three curves: the scene held, the exposure pinned where it stands.
-    await page.evaluate(() => (window as unknown as { __lab?: { setPaused?(p: boolean): void } }).__lab?.setPaused?.(true));
-    await page.evaluate(() => window.__test!.waitFrames(8));
-    const core = await readCore(page);
-    await page.evaluate((ev) => (globalThis as unknown as { __core: { renderer: { setExposureOverride(ev: number | null): void } } }).__core.renderer.setExposureOverride(ev), core.ev100);
-    const shots: Record<number, Buffer> = {};
-    for (const look of SH_LOOKS) {
-      await setLook(page, look);
-      await page.evaluate(() => window.__test!.waitFrames(6));
-      shots[look] = await page.screenshot();
-    }
-    await keepShoulder(page, id, title, core.ev100, shots, {}, { width: 2560, height: 1440 });
-  });
-}
-
-test('shoulder: splashdown-at-dawn at three instants (the real app held at each, one frame under the three curves)', async ({ page }) => {
-  test.skip(MODE !== 'shoulder', 'CURVE_AB=shoulder renders look 2 beside the candidates with a long shoulder');
-  await openPage(page, withSwitches('/?scenario=qa-drogues&pilot=1&view=chase&scale=1&governor=off&mute=1&capture=0&hud=0', 2), { timeoutMs: 300_000 });
-  await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.brief().altitudeAsl < 150, undefined, { timeout: 15 * 60_000, polling: 250 });
-  const paused = (p: boolean): Promise<void> => page.evaluate((x) => (window as unknown as { __test: { setPaused(p: boolean): void } }).__test.setPaused(x), p);
-  const pin = (ev: number | null): Promise<void> => page.evaluate((x) => (globalThis as unknown as { __core: { renderer: { setExposureOverride(ev: number | null): void } } }).__core.renderer.setExposureOverride(x), ev);
-  const rows: { label: string; png: Buffer; caption: string }[][] = [];
-  const trace: { t: number; ev100: number }[] = [];
-  const hold = async (label: string, id: string): Promise<void> => {
-    await paused(true);
-    const core = await readCore(page);
-    await pin(core.ev100);
-    const shots: Record<number, Buffer> = {};
-    for (const look of SH_LOOKS) {
-      await setLook(page, look);
-      await page.evaluate(() => window.__test!.waitFrames(4));
-      shots[look] = await page.screenshot();
-    }
-    await setLook(page, 2);
-    await keepShoulder(page, `splashdown-at-dawn-${id}`, null, core.ev100, shots, { label }, { width: 2560, height: 1440 });
-    rows.push(SH_LOOKS.map((look) => ({ label: `${label}: ${look === 2 ? 'look 2' : look === 5 ? 'look 3b (per channel)' : 'look 3c (3b, part of the hue held)'}`, png: shots[look]!, caption: captionS(core.ev100, shots[look]!) })));
-    await pin(null);
-    await paused(false);
-  };
-  const wanted: [number, string, string][] = [[3, 'contact +3 s (the canopies in the frame)', '1'], [15, 'contact +15 s', '2']];
-  let contact: number | null = null;
-  let held = 0;
-  let first = true;
-  const t0 = Date.now();
-  for (;;) {
-    const b = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.brief());
-    if (first) {
-      first = false;
-      const from = Date.now();
-      await hold(`before the contact (${b.altitudeAsl.toFixed(0)} m)`, '0');
-      held += Date.now() - from;
-    }
-    // Wall time of the flight itself: the holds are not counted.
-    const t = (Date.now() - t0 - held) / 1000;
-    const core = await readCore(page);
-    if (contact === null && (b.situation === 'splashed' || b.altitudeAsl < 1.5)) contact = t;
-    if (contact !== null) trace.push({ t: t - contact, ev100: core.ev100 });
-    if (contact !== null && wanted.length > 0 && t - contact >= wanted[0]![0]) {
-      const [, label, id] = wanted.shift()!;
-      const from = Date.now();
-      await hold(label, id);
-      held += Date.now() - from;
-    }
-    if (contact !== null && wanted.length === 0) break;
-    if (contact === null && t > 600) throw new Error('no contact with the water in 600 s');
-  }
-  const at = (s: number): string => (trace.find((x) => x.t >= s)?.ev100 ?? NaN).toFixed(2);
-  console.log(`[shoulder] splashdown-at-dawn, the exposure followed in this flight (METER2 rule 5 in force): at the contact ${at(0)}, +0.5 s ${at(0.5)}, +1 s ${at(1)}, +2 s ${at(2)}, +3 s ${at(3)}, +5 s ${at(5)}, +10 s ${at(10)}, +14 s ${at(14)}; highest ${Math.max(...trace.map((x) => x.ev100)).toFixed(2)}`);
-  await sheet(page, path.join(OUT, 'shoulder-splashdown-at-dawn.png'), 'Splashdown at dawn at three instants (the real app held at each): look 2, look 3b, look 3c', rows, DAWN_REFERENCE, 640);
-});
 
 // ------------------------------------------------ the pad at night: which floodlights cast (request shell-menu-5)
 //
