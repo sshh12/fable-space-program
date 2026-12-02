@@ -9,7 +9,9 @@
  * the directory made again from the store (`restoreUniverse`), the host over it (`restoreHost`), on clocks
  * that stand where the store's last batch was written; the rig is that universe from there on.
  */
+import type { DefLibrary } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
+import type { BodySystem } from '@/sim/bodies/bodySystem';
 import type { SimEvent } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import type { JournalRow, StoredUniverse } from '@/core/contracts/universe';
@@ -63,10 +65,27 @@ export interface HostRig extends Rig {
   restore(stored?: StoredUniverse, terrain?: TerrainProvider): Promise<void>;
 }
 
-export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, options: Partial<Omit<HostOptions, 'universe'>> = {}): Promise<HostRig> {
-  const base = await rig(rules, undefined, new MemoryStorage(Infinity, null, true));
+export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, options: Partial<Omit<HostOptions, 'universe'>> = {}, given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null): Promise<HostRig> {
+  const base = await rig(rules, undefined, new MemoryStorage(Infinity, null, true), given);
+  const epochTick = given ? given.epochTick : EPOCH;
   const terrainOf = (): TerrainProvider => options.terrain ?? flatTerrain(base.defs);
   const leo = base.system.body(base.earth).radius + 400_000;
+  /**
+   * The island `islandId` as the host holds it NOW, whenever it is asked: a host that writes checkpoints replaces
+   * the island at each by the one a restart would make of it (`UniverseHost.renew`), and a restored rig holds
+   * new ones. An island that is gone answers as the last one that was held under the id.
+   */
+  const live = (islandId: string): Island => {
+    let last = out.host.islands.get(islandId)!.island;
+    return new Proxy(last, {
+      get: (_target, prop) => {
+        last = out.host.islands.get(islandId)?.island ?? last;
+        const value = Reflect.get(last, prop, last) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(last) : value;
+      },
+      set: (_target, prop, value) => Reflect.set(out.host.islands.get(islandId)?.island ?? last, prop, value),
+    });
+  };
   const listen = (host: UniverseHost): void => {
     host.listener = {
       events: (_source, events) => void out.events.push(...events),
@@ -112,7 +131,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       const islandId = out.u.vessel(vesselId)!.islandId;
       const hosted = islandId !== null ? out.host.islands.get(islandId) : null;
       if (!hosted) throw new Error(`host rig: no island was opened for ${vesselId}`);
-      return { islandId: hosted.id, island: hosted.island, clockId: seat.clockId };
+      return { islandId: hosted.id, island: live(hosted.id), clockId: seat.clockId };
     },
     run(seconds, runOptions = {}) {
       // In slices of a tenth of a second (a whole number of milliseconds and of ticks), so that islands of one
@@ -136,7 +155,8 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       }
     },
     island(vesselId) {
-      return out.host.islandOfMember(vesselId)?.island ?? null;
+      const hosted = out.host.islandOfMember(vesselId);
+      return hosted ? live(hosted.id) : null;
     },
     journal(islandId) {
       return out.host.journalOf(islandId);
@@ -146,7 +166,9 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       out.host.settle();
     },
     async restore(given, terrain) {
-      if (!given) out.u.flush();
+      // (A last batch, written even when nothing is pending: the store then holds the up-time of this moment, which
+      // is where the restored universe goes on. What a crash loses of up-time is the time since the last batch.)
+      if (!given) out.u.flush(true);
       const stored = given ?? out.storage.read();
       if (!stored) throw new Error('host rig: nothing was ever written: there is nothing to restore');
       const rulesNow = out.u.rules;
@@ -154,7 +176,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       out.host.dispose();
       out.time = new ManualTime(stored.upMs, stored.wallMs);
       out.storage = new MemoryStorage(Infinity, stored, true);
-      out.u = restoreUniverse({ defs: base.defs, system: base.system, rules: rulesNow, time: out.time, storage: out.storage, epochTick: EPOCH }, stored);
+      out.u = restoreUniverse({ defs: base.defs, system: base.system, rules: rulesNow, time: out.time, storage: out.storage, epochTick }, stored);
       out.host = await restoreHost({ universe: out.u, ...options, terrain: terrain ?? terrainOf() }, stored);
       listen(out.host);
     },

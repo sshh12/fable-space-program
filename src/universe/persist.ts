@@ -29,14 +29,14 @@ import { intervalName, type PadInterval } from './timetable';
  * The members of a record that are NOT in its document:
  *   clock    `vessels` (derived: the rows whose `clockId` it is), `planning` (true only inside one call),
  *            `members` and `acceptedBy` (documents of their own, one per account: `member`, `accepted`);
- *   island   `vessels` (derived: the rows it holds), `refused` (which refused calls are in the journal already:
- *            after a restart a fenced holder's call is journaled once more), and the five members of `look`;
+ *   island   `vessels` (derived: the rows it holds) and the five members of `look` (`refused`, which refused
+ *            calls were said already, IS in it since builder F3: a restored directory said one twice);
  *   account  `cpuSpent` (the CPU books of 26: of a clock a restart does not have);
  *   session  the two members of `input`.
  */
 const NOT_STORED = {
   clock: ['vessels', 'planning', 'members', 'acceptedBy'],
-  island: ['vessels', 'refused', 'tick', 'lastReportTick', 'lastReportUpMs', 'prevReportTick', 'prevReportUpMs'],
+  island: ['vessels', 'tick', 'lastReportTick', 'lastReportUpMs', 'prevReportTick', 'prevReportUpMs'],
   account: ['cpuSpent'],
   session: ['lastInputUpMs', 'lastStampedTick'],
 } as const;

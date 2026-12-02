@@ -84,10 +84,11 @@ export function rulesWith(over: { [K in keyof UniverseRules]?: Partial<UniverseR
 }
 
 /** `storage`: the store of the rig (a measurement of the DIRECTORY's memory hands in one that keeps no state: `new MemoryStorage(n)`). */
-export async function rig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, wallMs = 1_900_000_000_000, storage = new MemoryStorage()): Promise<Rig> {
-  const { defs, system } = await world();
+export async function rig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, wallMs = 1_900_000_000_000, storage = new MemoryStorage(), given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null): Promise<Rig> {
+  // (`given`: another world than the suites' library: the staged, Sun-rooted one of the away bodies.)
+  const { defs, system } = given ?? (await world());
   const time = new ManualTime(1_000_000, wallMs);
-  const u = new Universe({ defs, system, rules, time, storage, epochTick: EPOCH });
+  const u = new Universe({ defs, system, rules, time, storage, epochTick: given ? given.epochTick : EPOCH });
   const earth = system.rootId;
   // (Under RESTORE_AUDIT=1 every rig compares its directory with the one restored from its store, after every batch, run and drain: ./restore-audit.ts.)
   return auditing({

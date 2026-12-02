@@ -139,9 +139,10 @@ function restingRows(u: UniverseCore): VesselRec[] {
     if (rec && rec.landed && rec.pad === null) out.push(rec);
   }
   if (!ruleOff('pad.restAttended')) {
-    for (const island of u.islands.values()) {
+    // (By island and vessel id: who is told and recovered first does not follow the order things were made in.)
+    for (const island of [...u.islands.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
       if (island.dissolved) continue;
-      for (const id of island.vessels) {
+      for (const id of [...island.vessels].sort()) {
         const rec = u.vessels.get(id);
         // (A vehicle that has cleared its pad is at rest again when its island SAYS so, in a report after the clearance.)
         if (rec && rec.landed && rec.pad === null && (rec.clearedTick === null || rec.headTick > rec.clearedTick)) out.push(rec);

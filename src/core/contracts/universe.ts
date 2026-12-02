@@ -314,7 +314,10 @@ export interface WorldlineRow {
  *
  *   input     a stamped input (`input`: an `IslandInput` of src/sim/island), given to `applyInput`
  *   step      single steps up to `tick` (a run of `step()` calls: one row per run)
- *   advance   ONE rails advance with the tick it LANDED on (invariant 9: where advances land is state)
+ *   advance   ONE rails advance: the call as it was made (`input`: `{ to }`, the tick it was asked to reach) with
+ *             the tick it LANDED on (invariant 9: where advances land is state), which is the tick it stood at
+ *             when the island did not move: a rails advance is no read (it applies the inputs that are due and
+ *             runs the Armed tier's schedule ahead), and a replay asks the island what it was asked
  *   add       the host put a vessel in at `tick` (`bytes`: the vessel by value in the vessel codec, in BCI of
  *             the island's body at that tick; `input`: `{ vesselId, options, conic }`, the `AddOptions` of the
  *             call with its conic as the five numbers that make it)

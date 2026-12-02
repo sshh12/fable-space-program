@@ -72,15 +72,31 @@ export class Replica {
   private ops: IslandOpMessage[] = [];
   private states: { tick: number; slot: number; controls: WireControlState }[] = [];
   private told: { tick: number; event: SimEvent }[] = [];
-  private readonly out = new HandleTableOut();
-  private readonly into = new HandleTableIn();
+  private out = new HandleTableOut();
+  private into = new HandleTableIn();
   private readonly counter = new HandleTableOut();
 
   constructor(
     readonly rg: HostRig,
-    readonly feed: HostMessages,
+    public feed: HostMessages,
     readonly accountId: string,
   ) {}
+
+  /**
+   * THE SERVER WAS RESTARTED AND THE SESSION RESUMES (15.4): a new connection (the wire's handle tables begin
+   * again, no key is held) to the assembler of the restored host. What the client had sent and not seen
+   * acknowledged is forgotten: an acknowledgement is sent only for an input that is durable, so the restored
+   * island holds none of those, and the island the session is sent holds every input that was acknowledged.
+   * The replica it has stays until that island arrives.
+   */
+  resume(feed: HostMessages): void {
+    this.feed = feed;
+    this.out = new HandleTableOut();
+    this.into = new HandleTableIn();
+    this.key = null;
+    this.sent.clear();
+    this.due = [];
+  }
 
   /** The pilot presses something: the host is given it, and the client remembers what it sent. */
   press(input: SeatInput): void {
@@ -88,6 +104,10 @@ export class Replica {
     const answer = this.rg.host.input(this.accountId, input);
     expect(answer.acceptance.accepted).toBe(true);
     this.sent.set(answer.seq, { input, stampTick: h.island.tick });
+    // THE CLIENT APPLIES ITS OWN INPUT AT THE TICK IT STAMPED IT FOR (it stands there: it has just been brought to
+    // the server's tick); it does not wait for the acknowledgement, which is sent only when the batch that holds
+    // the input is durable (write, then tell) and says the tick again: a re-timed one is checked there.
+    this.due.push({ tick: h.island.tick, seq: answer.seq, input });
   }
 
   private count(m: ServerMessage, as: string = m.type): void {
@@ -163,7 +183,8 @@ export class Replica {
     const mine = this.sent.get(seq);
     if (!mine) throw new Error(`an input ${seq} was acknowledged that this client never sent`);
     this.sent.delete(seq);
-    this.due.push({ tick: appliedTick ?? mine.stampTick, seq, input: mine.input });
+    // (It was applied when it was pressed, at its stamp: the acknowledgement names the same tick.)
+    if ((appliedTick ?? mine.stampTick) !== mine.stampTick) throw new Error(`the input ${seq} of ${this.accountId} was stamped for tick ${mine.stampTick} and acknowledged as applied at ${appliedTick}`);
   }
 
   hosted() {

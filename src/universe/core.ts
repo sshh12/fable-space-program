@@ -594,7 +594,7 @@ export class UniverseCore {
    * the events written as they happened, then the document of every record that changed since the last batch
    * (./persist.ts). A batch is everything a restart needs of the decisions it holds, and nothing is in two.
    */
-  flush(): number {
+  flush(heartbeat = false): number {
     // (What the host of the islands has to write is of this batch: the islands stand where the directory does.)
     this.hostWrites?.write();
     // (A run of forecast segments is written by vessel and tick: a screening computes them for the rows it walks, in the order of an index.)
@@ -612,7 +612,11 @@ export class UniverseCore {
     // (What is not handed out yet is written as it will be handed out.)
     if (this.effects.length > 1) this.inCensusOrder(this.effects);
     collectState(this, this.pending);
-    if (this.pending.length === 0) return this.batchSeq;
+    // (`heartbeat`: a batch with nothing in it is written all the same. A batch carries the up-time and the wall
+    // time it was written at, and a restored universe goes on from the last one's (`StoredUniverse.upMs`): what a
+    // crash loses of up-time is the time since the last batch, whether or not anything was decided in it. A server
+    // writes one at every batch interval while a clock runs.)
+    if (this.pending.length === 0 && !heartbeat) return this.batchSeq;
     const writes = this.pending;
     this.pending = [];
     this.batchSeq++;

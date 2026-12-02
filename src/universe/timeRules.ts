@@ -444,7 +444,9 @@ export function planChainedJump(u: UniverseCore, rec: VesselRec, accountIds: rea
  */
 function leaveCopies(u: UniverseCore, clock: ClockRec): void {
   if (ruleOff('U4.release.jump')) return;
-  for (const island of [...u.islands.values()]) {
+  // (By island id: the releases are journaled inputs of the islands, told in the order they are made, and the order
+  // the islands were opened in is not what a restored directory holds. Found by the island fuzzer's restore lane, seed 886.)
+  for (const island of [...u.islands.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     if (island.clockId !== clock.id || island.dissolved) continue;
     for (const copy of [...island.copies.values()].sort(byVessel)) releaseCopy(u, island, copy.vesselId, 'parted');
   }

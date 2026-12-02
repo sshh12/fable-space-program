@@ -1141,7 +1141,7 @@ class Trail<T> {
  * costs the sessions aboard (but the author of a command) the island again. Request universe-directory-6 asks
  * the wire for the carrier that ends the list.
  */
-export const UNCARRIED = ['add', 'settle', 'clearing', 'input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'command abort', 'command lights', 'input unplaced'] as const;
+export const UNCARRIED = ['add', 'settle', 'clearing', 'input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'command abort', 'command lights', 'input unplaced', 'renew'] as const;
 export type Uncarried = (typeof UNCARRIED)[number];
 
 /** Why a session was sent an island: it entered one, it is in another, the island's epoch changed, it asked, or a call the wire cannot carry. */
@@ -1416,6 +1416,11 @@ export class HostMessages implements HostListener {
     this.logs.delete(islandId);
   }
 
+  /** The host replaced the island by the one decoded from its checkpoint (`HostOptions.renew`): an island that was decoded is its replicas' to hold anew (island-core 1.6), so every session aboard is sent it. */
+  renewed(islandId: string): void {
+    this.log(islandId).uncarried.push({ what: 'renew', author: null });
+  }
+
   effect(e: Effect): void {
     const u = this.u;
     switch (e.kind) {
@@ -1489,17 +1494,19 @@ export class HostMessages implements HostListener {
     const f = this.feed(accountId);
     const out: ServerMessage[] = [];
     // Write, then tell: the batch of what was decided so far goes to the store before anything of it goes out.
-    this.u.flush();
+    const flushed = this.u.flush();
     const durable = this.u.storage.durableSeq;
-    // WHAT A SESSION IS SENT OUT OF AN ISLAND IS WRITTEN FIRST TOO (the lead's decision on review 1, finding 3):
-    // the batch above holds every journal row and step up to here (`UniverseCore.hostWrites`), and an
-    // acknowledgement, an operation, a control frame and the island itself go out only when the store has made
-    // it durable. An `inputAck` promises an applied tick: after a crash that input IS applied at that tick (the
-    // restored island replays its row), or the acknowledgement was never sent. While the batch is not durable
-    // they wait where they are (the cursors do not move) and the next `take` hands them out, in order. Only
-    // the island's EVENTS go out at once, flagged `provisional`, as 15.1 has them (a crash shown late is worse
-    // than a crash that may be flown again: decision 53 d).
-    const written = durable >= this.u.writeSeq;
+    // AN ACKNOWLEDGEMENT IS WRITTEN FIRST TOO (the lead's decision on review 1, finding 3). An `inputAck` promises
+    // an applied tick: after a crash that input IS applied at that tick (the restored island replays its journal
+    // row), or the acknowledgement was never sent. The batch above holds every journal row up to here
+    // (`UniverseCore.hostWrites`); while the store has not made it durable the acknowledgements wait, and the
+    // next `take` hands them out. (The batch just handed over, not `writeSeq`, which also counts a batch still
+    // to be made for a decision the host has not carried out yet.)
+    // THE REST OF THE ISLAND'S STREAM IS NOT HELD, as 15.1 has it: operations, control frames and the island
+    // itself go out at their tick (a replica applies an operation AT its tick: one that arrives after the replica
+    // has left the tick is no operation any more), events flagged `provisional`. What a crash may undo of them is
+    // at most the flight since the last durable batch, and every session is sent the island after a restart.
+    const written = durable >= flushed;
     if (written && f.acks.length > 0) {
       out.push(inputAckOf(f.acks, f.marginMs));
       f.acks = [];
@@ -1509,8 +1516,7 @@ export class HostMessages implements HostListener {
     out.push(...f.queue.splice(0, told));
     const islandId = this.islandOf(accountId);
     const h = islandId !== null ? this.host.islands.get(islandId) : null;
-    if (islandId !== null && h && !written) this.seen(this.log(islandId), h.island);
-    else if (islandId !== null && h) {
+    if (islandId !== null && h) {
       const l = this.log(islandId);
       this.seen(l, h.island);
       const epoch = this.u.islands.get(islandId)?.epoch ?? 0;

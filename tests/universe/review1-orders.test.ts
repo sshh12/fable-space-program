@@ -7,11 +7,11 @@
  * Here: `solid.carryLimit` (the vessels and owners it names) and the expiry sweep (what lapses and goes, and in
  * which order its report and its effects say so). `clockPlan.situation` is in `review1-time.test.ts` (F1).
  * `timeRules.jumpToClock` (which attended vessel a refusal names) and `sessions.forkLostMembers` (the order of
- * the forks) walk by id since builder F1b and have NO two-directories test yet (hand-off 0.0000.C).
+ * the forks) walk by id since builder F1b; their two-directories tests are builder F3's, below.
  */
 import { describe, expect, it } from 'vitest';
 import { carryLimit } from '@/universe/solid';
-import { circular, fly, pick, rig, ship, type Rig } from './fixtures';
+import { beside, circular, fly, pick, rig, ship, type Rig } from './fixtures';
 
 const DAY_S = 86400;
 
@@ -72,6 +72,75 @@ describe('review 1, decisions by insertion order: two directories filled in diff
     // By id within a sweep: all ten lapse in one sweep and go in one sweep.
     expect(one.lapsed).toEqual([...one.lapsed].sort());
     expect(one.effects).toEqual([...one.effects].sort());
+    expect(two).toEqual(one);
+  });
+
+  it('timeRules.jumpToClock: of two attended vessels inside the join distance of the arrival, the refusal names the same one whatever order they came onto the clock', async () => {
+    const build = async (order: readonly string[]): Promise<{ reason: string; clockId: string }> => {
+      const rg = await rig();
+      const s = circular(rg.mu, 7_200_000);
+      // Two pilots on a cohort clock ahead of the live one, each a few hundred metres from where the jumper arrives; nobody is linked with her.
+      const cohort = rg.u.cohortClock(1);
+      const offsets: Record<string, number> = { bob: 300, cat: -300 };
+      for (const who of order) {
+        ship(rg, `${who}-ship`, who, beside(s, { x: 0, y: offsets[who]!, z: 0 }));
+        fly(rg, who, `${who}-ship`, cohort.id);
+      }
+      ship(rg, 'ann-ship', 'ann', s);
+      fly(rg, 'ann', 'ann-ship');
+      rg.effects();
+      const answer = rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'jumpToClock', clockId: cohort.id });
+      return { reason: answer.ok ? 'ok' : answer.reason ?? '', clockId: rg.u.pilots.get('ann')!.clockId ?? '' };
+    };
+    const one = await build(['bob', 'cat']);
+    const two = await build(['cat', 'bob']);
+    expect(one.reason).toBe('The arrival is inside the join distance of bob-ship, whose pilot is not linked with you');
+    expect(two).toEqual(one);
+  });
+
+  it('sessions.forkLostMembers: the lost members of a clock that runs on are forked in the order of their accounts, and their clocks take the same numbers, whatever order they joined in', async () => {
+    const build = async (order: readonly string[]): Promise<{ clocks: Record<string, string>; rates: Record<string, number> }> => {
+      const rg = await rig();
+      ship(rg, 'h', 'host', circular(rg.mu, 30_000_000));
+      fly(rg, 'host', 'h');
+      for (const [i, who] of ['amy', 'zed'].entries()) {
+        ship(rg, `${who}-ship`, who, circular(rg.mu, 33_000_000 + i * 2_000_000, 1.2, 2));
+        fly(rg, who, `${who}-ship`);
+      }
+      // The host's clock at 2x; both guests are linked with the host and jump onto it, in the given order.
+      for (const who of order) {
+        const link = rg.u.timeRequest('host', rg.u.liveTick(), { kind: 'link', accountId: who });
+        rg.u.timeRequest(who, rg.u.liveTick(), { kind: 'reply', proposalId: link.proposalId!, accept: true });
+      }
+      rg.u.timeRequest('host', rg.u.liveTick(), { kind: 'setRate', warpIndex: 1 });
+      rg.wait(1);
+      const hostClock = (): string => rg.u.pilots.get('host')!.clockId!;
+      for (const who of order) expect(rg.u.timeRequest(who, rg.u.liveTick(), { kind: 'jumpToClock', clockId: hostClock() }).ok, `${who} joins`).toBe(true);
+      const clock = rg.u.clocks.get(hostClock())!;
+      expect([...clock.members.keys()].sort()).toEqual(['amy', 'host', 'zed']);
+      // Both guests lose their sockets (in the order they joined); the host asks for more: the lost members are forked.
+      for (const who of order) rg.u.socketLost(who);
+      rg.wait(rg.u.rules.disconnect.sharedThrottleLatch + 1);
+      rg.effects();
+      const asked = rg.u.timeRequest('host', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 3 });
+      expect(asked.ok).toBe(true);
+      const clocks: Record<string, string> = {};
+      const rates: Record<string, number> = {};
+      for (const who of ['amy', 'host', 'zed']) {
+        clocks[who] = rg.u.pilots.get(who)!.clockId!;
+        rates[who] = rg.u.clocks.get(clocks[who]!)!.rate;
+      }
+      return { clocks, rates };
+    };
+    const one = await build(['amy', 'zed']);
+    const two = await build(['zed', 'amy']);
+    // Each lost member is on a clock of its own at 1x; the host's runs on.
+    expect(new Set(Object.values(one.clocks)).size).toBe(3);
+    expect(one.rates.amy).toBe(1);
+    expect(one.rates.zed).toBe(1);
+    expect(one.rates.host).toBeGreaterThan(1);
+    // By account id: amy's fork was made first, in both directories.
+    expect(Number(one.clocks.amy!.slice(1))).toBeLessThan(Number(one.clocks.zed!.slice(1)));
     expect(two).toEqual(one);
   });
 });

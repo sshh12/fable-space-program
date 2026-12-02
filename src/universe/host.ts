@@ -134,6 +134,8 @@ export interface HostListener {
   ops?(islandId: string, ops: readonly AppliedOp[]): void;
   /** A row of an island's journal as the host writes it: every call that changes the island, in order. */
   journal?(islandId: string, row: JournalRow): void;
+  /** The island was replaced by the island decoded from its checkpoint (`HostOptions.renew`): whoever holds a replica of it is sent the island. */
+  renewed?(islandId: string): void;
 }
 
 export interface HostOptions {
@@ -171,6 +173,22 @@ export interface HostOptions {
    * else (an in-process practice universe whose store is never read: `restoreHost` cannot restore it).
    */
   checkpoints?: CheckpointCadence | null;
+  /**
+   * AT EVERY CHECKPOINT OF THE CADENCE THE ISLAND GOES ON AS THE ISLAND A RESTART WOULD MAKE OF IT
+   * (`UniverseHost.renew`): it is replaced by the island decoded from the checkpoint's bytes. Default false.
+   *
+   * WHY IT EXISTS. An island that was restored from its codec has the same hash as the island that was never
+   * encoded and does NOT give the same answers in every case: where a rails advance lands with Armed members
+   * aboard follows the Armed tier's schedule, which is derived and is made anew at a decode (request
+   * island-core-11; the island fuzzer's restore lane, seed 412). The host then makes other calls on the two, and
+   * they part. With this option the island a host steps is, at every tick, its last checkpoint with the calls
+   * since then, which is what a restart replays: a restored universe cannot differ from it by anything the codec
+   * does not carry. WHAT IT COSTS: every session aboard is sent the island again at each checkpoint (an island
+   * that was decoded is its replicas' to hold anew, island-core 1.6: `HostListener.renewed`, the enter reason
+   * `renew`), the island's terrain slots are given back and asked for again (near the ground it waits for the
+   * answer, 5.6), `counters` begin again, and a member's `Vessel` is another object from there on.
+   */
+  renew?: boolean;
 }
 
 /** An island on its way between two hosts (workers, shards of one build), by value at a tick boundary (7.3). */
@@ -272,8 +290,9 @@ type HostedDoc = [clockId: string, opSeq: number, upkeepTick: number, behind: bo
 interface ShellGrid {
   /** Edge of a cell, m. */
   size: number;
-  /** The count of the body's clear orbits when it was made. */
+  /** The count of the body's clear orbits when it was made, and the count of rows that had ever entered a shell then (`UniverseCore.shellSeq`). */
   count: number;
+  entered: number;
   cells: Map<number, string[]>;
   /** Rows whose head is after the grid's tick. */
   ahead: string[];
@@ -320,7 +339,12 @@ interface CarriedSeat {
 /** One island as the host holds it. */
 export interface HostedIsland {
   readonly id: string;
-  readonly island: Island;
+  /**
+   * The island. A host with `HostOptions.renew` REPLACES IT, at every checkpoint of the cadence, by the island a
+   * restart would make of that checkpoint's bytes (`UniverseHost.renew`): whoever holds an island across
+   * advances asks the host for it again (`host.islands.get(id)?.island`).
+   */
+  island: Island;
   clockId: string;
   /** The journal of the island since it was made, in the order of the calls. */
   readonly journal: JournalRow[];
@@ -348,6 +372,8 @@ export interface HostedIsland {
   journalBytes: number;
   /** A RESTORED island whose journal tail could not be replayed to its end because the ground of its body was refused (15.4): the rows still to be applied. It stands, and nothing looks at it, until they are (`UniverseHost.run`). */
   tail?: JournalRow[] | null;
+  /** A restored island whose replay did not land a rails advance where its journal says and was brought to the journal's ticks instead (`UniverseHost.restoredInexact`). */
+  inexact?: boolean;
 }
 
 export class UniverseHost {
@@ -410,6 +436,8 @@ export class UniverseHost {
   // ---- PERSISTENCE (the module comment): what the store holds of this host, and what is to be written with the next batch.
   /** The cadence of the checkpoints; null = this host persists nothing but the journal. */
   private readonly cadence: CheckpointCadence | null;
+  /** The island is replaced by its decoded checkpoint at every checkpoint of the cadence (`HostOptions.renew`). */
+  private readonly renews: boolean;
   /** The count of islands this host opened or took in (`HostedIsland.order`). */
   private opened = 0;
   /** The text of every document of the host's tables the store holds, by `table|key`: a document that did not change is not written again. */
@@ -418,12 +446,20 @@ export class UniverseHost {
   private readonly unwrittenIslands = new Set<HostedIsland>();
   /** The far sets (by clock) whose objects may have changed since the last batch. */
   private readonly unwrittenFars = new Set<string>();
-  /** What the store holds of every vessel the host keeps outside its islands, by vessel id, and those ids by far set. */
+  /** What the store holds of every vessel the host keeps outside its islands, by vessel id; and how many of them as on their way to an island (`arriving`). */
   private readonly farWritten = new Map<string, FarWritten>();
+  private arrivingWritten = 0;
   /** Members of an island that are copies (`clones`), by island: the WeakSet cannot be listed. */
   private readonly cloneIds = new Map<string, Set<string>>();
   /** True while `restoreHost` rebuilds the host: nothing is told, written or decided. */
   private restoring = false;
+  /**
+   * The islands `restoreHost` could not replay to the hash of the island that was lost, each with why: the
+   * island stands at its durable tick with every input and member of its journal, and may differ from the lost
+   * one in what the order of steps and rails advances alone decides (request island-core-11). Empty for a
+   * universe whose hosts renew their islands at checkpoints (`HostOptions.renew`).
+   */
+  readonly restoredInexact: string[] = [];
   private codecDefs: { hash: string; resolver: DefResolver & { refOf: ReturnType<typeof libraryResolver>['refOf'] } } | null = null;
 
   constructor(options: HostOptions) {
@@ -438,6 +474,7 @@ export class UniverseHost {
     this.materialise = options.materialise ?? null;
     this.ownerOf = options.ownerOf ?? null;
     this.cadence = options.checkpoints === undefined ? DEFAULT_CHECKPOINT_CADENCE : options.checkpoints;
+    this.renews = options.renew ?? false;
     this.u.hostJournals = true;
     // The host's part of every batch is handed over at the head of the directory's `flush` (`UniverseCore.hostWrites`).
     this.u.hostWrites = { write: () => this.writeAhead(), unwritten: () => this.unwrittenIslands.size > 0 || this.unwrittenFars.size > 0 };
@@ -612,6 +649,31 @@ export class UniverseHost {
   }
 
   /**
+   * A CHECKPOINT AT THE CADENCE AFTER WHICH THE ISLAND GOES ON AS THE ISLAND A RESTART WOULD MAKE OF IT
+   * (`HostOptions.renew`, which says why and what it costs): the island is written (its codec's bytes) and then
+   * REPLACED by the island decoded from those bytes, at the same tick. The island that is let go gives its
+   * terrain slots back and the new one asks for what it needs; whoever holds a replica is told (`renewed`).
+   */
+  private renew(h: HostedIsland): void {
+    this.flushRun(h);
+    const bytes = h.island.encode();
+    this.writeCheckpoint(h, bytes);
+    h.island.dispose();
+    const island = decodeIsland(this.islandDeps, bytes);
+    island.recordOps = this.recordOps;
+    h.island = island;
+    this.recloned(h);
+    this.touched(h);
+    this.tell('renewed', h.id);
+  }
+
+  /** The checkpoint of an island is due (`HostOptions.checkpoints`: by ticks, or by the bytes its journal has grown by). */
+  private checkpointDue(h: HostedIsland): boolean {
+    const c = this.cadence;
+    return c !== null && !h.tail && (h.island.tick - h.checkpointTick >= c.ticks || h.journalBytes >= c.journalBytes);
+  }
+
+  /**
    * THE HOST'S PART OF A BATCH (`UniverseCore.hostWrites`): for every island that moved, the steps since its
    * last journal row, a checkpoint when the cadence says so, and its `hosted` document when it changed; for
    * every far set that was touched, the vessels that came to be held, changed, or are no longer held.
@@ -621,8 +683,6 @@ export class UniverseHost {
       for (const h of this.unwrittenIslands) {
         if (this.islands.get(h.id) !== h) continue;
         this.flushRun(h);
-        const c = this.cadence;
-        if (c !== null && !h.tail && (h.island.tick - h.checkpointTick >= c.ticks || h.journalBytes >= c.journalBytes)) this.writeCheckpoint(h);
         this.put('hosted', h.id, this.hostedDoc(h));
       }
       this.unwrittenIslands.clear();
@@ -631,7 +691,8 @@ export class UniverseHost {
       this.unwrittenFars.clear();
       return;
     }
-    if (this.unwrittenFars.size > 0 || this.arriving.size > 0 || this.farWritten.size > 0) this.writeFars();
+    // (Nothing to look at while no far set was touched and no vessel is, or was written as, on its way to an island.)
+    if (this.unwrittenFars.size > 0 || this.arriving.size > 0 || this.arrivingWritten > 0) this.writeFars();
   }
 
   /** What a far object is to the store: its kind (tier, or waiting for its run). */
@@ -659,11 +720,23 @@ export class UniverseHost {
         this.put('host', `tick/${id}`, tick);
         return;
       }
-      if (!same) this.u.write({ kind: 'dyn', vesselId: id, bytes: this.encode(vessel) });
+      if (!same) {
+        // WHAT IS DERIVED OF A VESSEL OUTSIDE AN ISLAND IS WRITTEN AS OF THE TICK ITS STATE IS OF, not as whoever
+        // looked at it last left it: its age (`FarSet.stampAges`), and on a conic its position and velocity (the
+        // conic's; a vessel at rest is where its anchor says, `rideBody`). Two universes that hold the same far
+        // member write the same bytes.
+        vessel.age = (tick - bornTick) / TPS;
+        if (kind === 'rails' && orbit !== null && vessel.hold === null) {
+          const s = railsStateAt(orbit, tick / TPS);
+          setFromCom(vessel, s.r, s.v);
+        } else if (kind === 'rails' && vessel.hold !== null) this.fars.get(clockId)?.sync(object as FarObject, tick);
+        this.u.write({ kind: 'dyn', vesselId: id, bytes: this.encode(vessel) });
+      }
       // (A document that is written with its vessel holds the tick of that state; one written alone, of a Reduced piece, the tick its stored vessel is of.)
       const stateTick = same && kind === 'reduced' ? w.tick : tick;
       this.put('far', id, [clockId, bodyId, kind, stateTick, bornTick, revision, order, orbit ? orbitDoc(orbit) : null, eventDoc(event), extra]);
       this.put('host', `tick/${id}`, stateTick === tick ? null : tick);
+      this.arrivingWritten += (kind === 'arriving' ? 1 : 0) - (w?.kind === 'arriving' ? 1 : 0);
       this.farWritten.set(id, { object, clockId, bodyId, kind, tick: stateTick, steppedTick: tick, revision, orbit, event });
     };
     for (const clockId of [...this.unwrittenFars].sort(byId)) {
@@ -677,14 +750,20 @@ export class UniverseHost {
         write(id, o, o.vessel, clockId, o.bodyId, UniverseHost.kindOf(o), o.reducedTick, o.bornTick, o.revision, o.order, o.orbit, o.railsEvent, null);
       }
     }
-    for (const [id, a] of this.arriving) {
+    for (const [id, a] of [...this.arriving].sort((x, y) => byId(x[0], y[0]))) {
       write(id, a, a.vessel, '', a.bodyId, 'arriving', a.tick, a.tick, 0, this.orderOf(id), null, null, { member: a.member ? addDoc(id, a.member) : null, seats: a.seats ? a.seats.map(seatDoc) : null });
     }
     // What the store holds of a vessel that is no longer held outside an island: gone with this batch.
+    const gone: string[] = [];
     for (const [id, w] of this.farWritten) {
       if (seen.has(id)) continue;
       // (Of a far set that was not looked at, the vessel is where it was.)
       if (w.kind !== 'arriving' && !this.unwrittenFars.has(w.clockId) && this.home.get(id) === w.clockId) continue;
+      gone.push(id);
+    }
+    // (By vessel id: the order the vessels came to be held in is not state.)
+    for (const id of gone.sort(byId)) {
+      if (this.farWritten.get(id)?.kind === 'arriving') this.arrivingWritten--;
       this.farWritten.delete(id);
       this.u.write({ kind: 'dyn', vesselId: id, bytes: null });
       this.put('far', id, null);
@@ -748,7 +827,7 @@ export class UniverseHost {
       }
       this.islandsVersion++;
       // Each island to its durable tick, by its journal: awaiting ground that is on its way; an island the provider refuses keeps its tail.
-      for (const h of [...this.islands.values()]) {
+      const replay = async (h: HostedIsland): Promise<void> => {
         for (let guard = 0; h.tail && !this.replayTail(h); guard++) {
           if (h.island.terrainRefusal() !== null) break;
           const pending = this.policy.pending();
@@ -757,6 +836,27 @@ export class UniverseHost {
             continue;
           }
           await pending;
+        }
+      };
+      for (const f of found) {
+        const h = this.islands.get(f.id)!;
+        try {
+          await replay(h);
+        } catch (error) {
+          if (!(error instanceof ReplayLanding)) throw error;
+          // THE ISLAND DID NOT LAND AN ADVANCE WHERE THE ISLAND THAT WROTE THE JOURNAL DID (request island-core-11:
+          // a decoded island's Armed schedule is not the one it grew). A restart must not fail on it: the island is
+          // made again from its checkpoint and brought, row by row, to the ticks the rows were written at
+          // (`replayRow`, tolerant). It holds every input and every member at the ticks the directory knows; what
+          // only the order of steps and advances decides (invariant 9: an attitude's last bits, a sun sample) may
+          // differ from the island that was lost. Said to whoever restores: `restoredInexact`.
+          h.island.dispose();
+          h.island = decodeIsland(this.islandDeps, f.bytes);
+          h.island.recordOps = this.recordOps;
+          h.tail = [...f.rows];
+          h.inexact = true;
+          this.restoredInexact.push(`${h.id}: ${error.message}`);
+          await replay(h);
         }
       }
 
@@ -818,7 +918,7 @@ export class UniverseHost {
     if (!tail) return true;
     const waits = (island: Island): boolean => this.islandWaits(h.id, island);
     let done = 0;
-    while (done < tail.length && replayRow(h.island, tail[done]!, this.codec.resolver, waits)) done++;
+    while (done < tail.length && replayRow(h.island, tail[done]!, this.codec.resolver, waits, h.inexact === true)) done++;
     if (done < tail.length) {
       tail.splice(0, done);
       return false;
@@ -868,6 +968,7 @@ export class UniverseHost {
       const a: Arriving = { vessel, bodyId, tick, ...(x.member !== null ? { member: addOptionsOf(x.member) } : {}), ...(x.seats !== null ? { seats: x.seats.map(seatOfDoc) } : {}) };
       this.arriving.set(id, a);
       this.farWritten.set(id, { object: a, clockId: '', bodyId, kind, tick, steppedTick: tick, revision: 0, orbit: null, event: null });
+      this.arrivingWritten++;
       return null;
     }
     const far = this.far(clockId);
@@ -1093,6 +1194,10 @@ export class UniverseHost {
 
   /** The `add` row of a vessel its caller puts into an island itself: the vessel by value as it is now, and the options of the call. */
   journalAdd(h: HostedIsland, vessel: Vessel, options: AddOptions): void {
+    // (The age of a member is the island's to say, from the tick it came into being: `Island.add` sets it so in the
+    // call that follows. A vessel that comes out of a far set carries whatever age it was last stamped with: the row
+    // holds the vessel as the island will hold it, not that.)
+    vessel.age = (h.island.tick - (options.bornTick ?? h.island.tick)) / TPS;
     this.row(h, 'add', h.island.tick, addDoc(vessel.id, options), true, this.encode(vessel));
   }
 
@@ -1136,33 +1241,42 @@ export class UniverseHost {
   journaled(islandId: string): Island | null {
     const h = this.islands.get(islandId);
     if (!h) return null;
-    const island = h.island;
-    const bound = new Map<string | symbol, unknown>();
-    bound.set('applyInput', (input: IslandInput): InputReceipt => {
+    // (The island of the moment: a host with `HostOptions.renew` replaces it at each checkpoint.)
+    const journaled = new Map<string | symbol, unknown>();
+    journaled.set('applyInput', (input: IslandInput): InputReceipt => {
       // (The row keeps the controls as they were given: the caller's object is its own to change afterwards.)
       const kept = input.kind === 'controls' && this.retainJournal ? { ...input, controls: { ...input.controls, translate: { ...input.controls.translate } }, sasHold: input.sasHold ? { ...input.sasHold } : null } : input;
-      this.row(h, 'input', island.tick, kept);
-      return island.applyInput(input);
+      this.row(h, 'input', h.island.tick, kept);
+      return h.island.applyInput(input);
     });
-    bound.set('settle', (vesselId: string): void => {
-      this.row(h, 'settle', island.tick, { vesselId });
-      island.settle(vesselId);
+    journaled.set('settle', (vesselId: string): void => {
+      this.row(h, 'settle', h.island.tick, { vesselId });
+      h.island.settle(vesselId);
     });
-    bound.set('refreshMargins', (): void => {
-      this.row(h, 'margins', island.tick, null);
-      island.refreshMargins();
+    journaled.set('refreshMargins', (): void => {
+      this.row(h, 'margins', h.island.tick, null);
+      h.island.refreshMargins();
     });
-    return new Proxy(island, {
-      get: (target, prop) => {
-        const known = bound.get(prop);
+    let boundTo = h.island;
+    const bound = new Map<string | symbol, unknown>();
+    return new Proxy(h.island, {
+      get: (_target, prop) => {
+        const known = journaled.get(prop);
         if (known !== undefined) return known;
+        const target = h.island;
+        if (target !== boundTo) {
+          bound.clear();
+          boundTo = target;
+        }
+        const kept = bound.get(prop);
+        if (kept !== undefined) return kept;
         const value = Reflect.get(target, prop, target) as unknown;
         if (typeof value !== 'function') return value;
         const fn = (value as (...args: unknown[]) => unknown).bind(target);
         bound.set(prop, fn);
         return fn;
       },
-      set: (target, prop, value) => Reflect.set(target, prop, value, target),
+      set: (_target, prop, value) => Reflect.set(h.island, prop, value, h.island),
     });
   }
 
@@ -1865,8 +1979,12 @@ export class UniverseHost {
       this.settle();
       return null;
     }
+    // THE CALL IS JOURNALED AS IT WAS MADE: the tick it was asked to reach and the tick it landed on, ALSO WHEN
+    // THE ISLAND DID NOT MOVE. A rails advance is no read: it applies the inputs that are due, takes the margins
+    // when a member is inside one, and runs the Armed tier's schedule ahead as far as it was asked to; an island
+    // that is replayed must be asked the same (found by the island fuzzer's restore lane, seed 412).
+    this.row(h, 'advance', h.island.tick, { to: landing }, false);
     if (h.island.tick === from) return null;
-    this.row(h, 'advance', h.island.tick, null, false);
     far.advanceTo(h.island.tick);
     this.after(h, report, true);
     return report;
@@ -1887,8 +2005,15 @@ export class UniverseHost {
       if (this.islands.has(h.id)) this.mergePass(h);
     }
     this.settle();
-    // The write-ahead batch goes to the store once per control tick (15.3); nothing waits for it.
-    if (cadence) this.u.flush();
+    // The write-ahead batch goes to the store once per control tick (15.3); nothing waits for it. An island whose
+    // checkpoint is due is written whole with it (and, with `HostOptions.renew`, goes on as that checkpoint).
+    if (cadence) {
+      if (this.islands.get(h.id) === h && this.checkpointDue(h)) {
+        if (this.renews) this.renew(h);
+        else this.writeCheckpoint(h);
+      }
+      this.u.flush();
+    }
     this.tell('advanced', h.id, report, rails);
   }
 
@@ -2356,8 +2481,10 @@ export class UniverseHost {
     const set = u.shells.get(bodyId);
     const count = set ? set.size : 0;
     const known = this.shellGrids.get(key);
-    if (known && known.count === count) return known;
-    const grid: ShellGrid = { size, count, cells: new Map(), ahead: [] };
+    // (The same rows as when it was made: as many, and none has entered a shell since. A count alone is the same
+    // after one row left and another came, and a grid that misses a row misses a neighbour.)
+    if (known && known.count === count && known.entered === u.shellSeq) return known;
+    const grid: ShellGrid = { size, count, entered: u.shellSeq, cells: new Map(), ahead: [] };
     const mu = u.system.body(bodyId).mu;
     for (const id of set ?? []) {
       const rec = u.vessels.get(id);
@@ -2922,13 +3049,18 @@ export function replayJournal(deps: IslandDeps, checkpoint: Uint8Array, rows: re
   return island;
 }
 
+/** A replayed rails advance landed on another tick than the one its row records (the island answered the call otherwise than the island that wrote the row: request island-core-11). */
+export class ReplayLanding extends Error {}
+
 /**
  * One row of a journal applied to its island: the call the row records. `waits`: asked before every step and
  * rails advance (the host's own rule: an island does not move while a terrain request of its own is in
  * flight, 7.6); false is answered, with the row not applied or applied in part, when it says so or when the
  * island holds for the ground of its body (5.6). Applying the same row again goes on where it stopped.
+ * `tolerant`: a rails advance is made TO THE TICK IT LANDED ON, however this island would have landed it (the
+ * second way of `restoreHost`, for an island whose exact replay threw `ReplayLanding`).
  */
-function replayRow(island: Island, row: JournalRow, resolver: DefResolver, waits: ((island: Island) => boolean) | null): boolean {
+function replayRow(island: Island, row: JournalRow, resolver: DefResolver, waits: ((island: Island) => boolean) | null, tolerant = false): boolean {
   switch (row.kind) {
     case 'input':
       island.applyInput(row.input as IslandInput);
@@ -2939,12 +3071,27 @@ function replayRow(island: Island, row: JournalRow, resolver: DefResolver, waits
         if (island.step().held) return false;
       }
       return true;
-    case 'advance':
-      if (island.tick >= row.tick) return true;
+    case 'advance': {
+      if (tolerant) {
+        // THE LANDING AS IT WAS RECORDED, whatever this island would choose: on rails toward that tick and no
+        // further (an advance that did not move is passed over), and by single steps over what is left when the
+        // island stops before it. Every later row then finds the island at the tick it was written for.
+        if (island.tick >= row.tick) return true;
+        if (waits?.(island)) return false;
+        if (island.advanceTo(row.tick).held) return false;
+        while (island.tick < row.tick) {
+          if (waits?.(island)) return false;
+          if (island.step().held) return false;
+        }
+        return true;
+      }
+      // (The call as it was made: toward the tick the host asked for; it lands where it landed then, which may be where it stood.)
+      const to = (row.input as { to?: number } | null)?.to ?? row.tick;
       if (waits?.(island)) return false;
-      if (island.advanceTo(row.tick).held) return false;
-      if (island.tick !== row.tick) throw new Error(`replay: a rails advance recorded as landing on tick ${row.tick} landed on ${island.tick}`);
+      if (island.advanceTo(to).held) return false;
+      if (island.tick !== row.tick) throw new ReplayLanding(`replay: a rails advance toward tick ${to} recorded as landing on tick ${row.tick} landed on ${island.tick}`);
       return true;
+    }
     case 'add': {
       if (!row.bytes) throw new Error(`replay: the add row ${row.seq ?? '?'} of "${row.islandId}" holds no vessel`);
       island.add(decodeVessel(row.bytes, { resolver }).vessel, addOptionsOf(row.input as StoredValue));

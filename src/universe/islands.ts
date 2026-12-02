@@ -186,7 +186,11 @@ export function reclockIsland(u: UniverseCore, island: IslandRec, clockId: strin
   island.clockId = clockId;
   for (const copy of island.copies.values()) {
     const rec = u.vessels.get(copy.vesselId);
-    if (rec?.reservation && rec.reservation.islandId === island.id) rec.reservation.clockId = clockId;
+    if (rec?.reservation && rec.reservation.islandId === island.id) {
+      rec.reservation.clockId = clockId;
+      // (Changed in place: the row is written with it. Found by the island fuzzer's restore lane, seed 21: a restored row named the island of before a merge.)
+      u.touchRow(rec);
+    }
   }
 }
 
@@ -417,6 +421,7 @@ export function completeMerge(u: UniverseCore, aId: string, bId: string): Island
     if (rec?.reservation && rec.reservation.islandId === gone.id) {
       rec.reservation.islandId = keep.id;
       rec.reservation.epoch = keep.epoch;
+      u.touchRow(rec);
     }
   }
   gone.copies.clear();
@@ -485,6 +490,8 @@ export function refusedCall(u: UniverseCore, island: IslandRec, epoch: number, c
   const seen = (island.refused ??= new Set());
   if (seen.has(key)) return;
   seen.add(key);
+  // (Which refusals were said is the island record's, written with it: a restored directory does not say one twice.)
+  u.touch('island', island.id);
   u.write({ kind: 'journal', row: { islandId: island.id, epoch: island.epoch, kind: 'refused', tick: island.tick, input: { call, epoch, holds: island.epoch } } });
   u.effect({ kind: 'log', what: 'fenced', detail: `${call} of ${island.id} with epoch ${epoch}: the island is at epoch ${island.epoch}` });
 }
@@ -496,7 +503,10 @@ export function fenceIsland(u: UniverseCore, islandId: string): number | null {
   island.epoch++;
   for (const id of island.vessels) {
     const rec = u.vessels.get(id);
-    if (rec?.reservation && rec.reservation.islandId === island.id) rec.reservation.epoch = island.epoch;
+    if (rec?.reservation && rec.reservation.islandId === island.id) {
+      rec.reservation.epoch = island.epoch;
+      u.touchRow(rec);
+    }
   }
   return island.epoch;
 }

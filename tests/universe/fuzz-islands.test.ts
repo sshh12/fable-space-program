@@ -44,6 +44,7 @@ import type { VesselRec } from '@/universe/records';
 import { isSolidFor } from '@/universe/solid';
 import { controls } from '../unit/sim-island/helpers';
 import { DAY, TPS, pick, rulesWith } from './fixtures';
+import { report } from './hostRestore';
 import { FERRY, hostRig, type HostRig } from './hostRig';
 import { lookAtPads, padFaults, padWatch, type PadWatch } from './padView';
 
@@ -91,6 +92,8 @@ interface Model {
   pads: PadWatch;
   /** Copies that stayed out of the Armed tier without a grant and without being asked for (the expected failure below). */
   notAsked: Set<string>;
+  /** The model walks the directory's maps by key (`walk`). */
+  ordered: boolean;
 }
 
 const pickOf = <T>(m: Model, list: readonly T[]): T | undefined => list[Math.floor(m.next() * list.length)];
@@ -136,7 +139,14 @@ function wait(m: Model, seconds: number): void {
 }
 
 const unseated = (m: Model): string[] => PILOTS.filter((a) => (m.rg.u.pilots.get(a)?.vesselId ?? null) === null);
-const seatedVessels = (m: Model): VesselRec[] => [...m.rg.u.pilots.values()].map((p) => (p.vesselId ? m.rg.u.vessels.get(p.vesselId) : undefined)).filter((r): r is VesselRec => !!r && r.islandId !== null);
+/**
+ * The records of one of the directory's maps as the model walks them: in the map's own order, or BY KEY when
+ * the run is compared with another run of its seed (`Model.ordered`, the restore lane: a restored directory
+ * holds its maps in key order, and the model must pick the same record in both).
+ */
+const walk = <T>(m: Model, list: Iterable<T>, key: (x: T) => string): T[] => (m.ordered ? [...list].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)) : [...list]);
+const self = (x: string): string => x;
+const seatedVessels = (m: Model): VesselRec[] => walk(m, m.rg.u.pilots.values(), (p) => p.accountId).map((p) => (p.vesselId ? m.rg.u.vessels.get(p.vesselId) : undefined)).filter((r): r is VesselRec => !!r && r.islandId !== null);
 const freeSpot = (m: Model): number => 4000 * (1 + m.spots.size) * (m.next() < 0.5 ? 1 : -1) * (0.5 + m.next());
 
 const OPERATIONS: [string, number, (m: Model) => void][] = [
@@ -181,17 +191,17 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
   ['farClaim', 2, (m) => {
     // A pilot comes to a parked ship of another owner past that owner's limit (31 to 45 days ahead).
     const account = unseated(m)[0];
-    const target = pickOf(m, [...m.rg.u.vessels.values()].filter((r) => r.status === 'passive' && m.spots.has(r.id) && r.crafts.some((c) => c.ownerId !== null && c.ownerId !== account)));
+    const target = pickOf(m, walk(m, m.rg.u.vessels.values(), (r) => r.id).filter((r) => r.status === 'passive' && m.spots.has(r.id) && r.crafts.some((c) => c.ownerId !== null && c.ownerId !== account)));
     if (!account || !target) return;
     const id = put(m, account, m.spots.get(target.id)!.ahead + 150, m.rg.u.liveTick() + Math.round(31 + m.next() * 14) * DAY);
     seat(m, account, id);
   }],
   ['attach', 4, (m) => {
     const account = pickOf(m, PILOTS)!;
-    const mine = [...(m.rg.u.owned.get(account) ?? [])].filter((id) => m.rg.u.vessels.get(id)?.status === 'passive');
+    const mine = walk(m, m.rg.u.owned.get(account) ?? [], self).filter((id) => m.rg.u.vessels.get(id)?.status === 'passive');
     const id = pickOf(m, mine);
     if (!id) return;
-    seat(m, account, id, m.next() < 0.4 ? pickOf(m, [...m.rg.u.clocks.keys()]) ?? null : null);
+    seat(m, account, id, m.next() < 0.4 ? pickOf(m, walk(m, m.rg.u.clocks.keys(), self)) ?? null : null);
   }],
   ['wait', 12, (m) => {
     const seconds = m.next() < 0.7 ? 1 + Math.floor(m.next() * 3) : 5 + Math.floor(m.next() * 30);
@@ -200,8 +210,8 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
   }],
   ['commit', 4, (m) => {
     // The first touch, as contact-docking's detection will call it: of a copy the island has reserved, or (it must be refused) of one it has not.
-    const island = pickOf(m, [...m.rg.u.islands.values()].filter((i) => i.copies.size > 0));
-    const copy = island ? pickOf(m, [...island.copies.values()]) : undefined;
+    const island = pickOf(m, walk(m, m.rg.u.islands.values(), (i) => i.id).filter((i) => i.copies.size > 0));
+    const copy = island ? pickOf(m, walk(m, island.copies.values(), (c) => c.vesselId)) : undefined;
     if (!island || !copy) return;
     const rec = m.rg.u.vessels.get(copy.vesselId)!;
     const reserved = rec.reservation?.islandId === island.id;
@@ -222,7 +232,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
   }],
   ['jumpClock', 4, (m) => {
     const account = pickOf(m, PILOTS)!;
-    const to = pickOf(m, [...m.rg.u.clocks.keys()]);
+    const to = pickOf(m, walk(m, m.rg.u.clocks.keys(), self));
     if (to) ask(m, account, { kind: 'jumpToClock', clockId: to });
   }],
   ['rate', 3, (m) => {
@@ -237,7 +247,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
   }],
   ['burn', 2, (m) => {
     // A pilot of a craft with an engine opens the throttle for two seconds (and is then not coasting: its requests say so).
-    const p = pickOf(m, [...m.rg.u.pilots.values()].filter((x) => x.vesselId !== null && !x.holding && m.rg.u.vessels.get(x.vesselId)?.status === 'attended'));
+    const p = pickOf(m, walk(m, m.rg.u.pilots.values(), (x) => x.accountId).filter((x) => x.vesselId !== null && !x.holding && m.rg.u.vessels.get(x.vesselId)?.status === 'attended'));
     if (!p || !p.vesselId) return;
     const spot = m.spots.get(p.vesselId);
     if (spot) spot.still = false;
@@ -261,7 +271,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
   }],
   ['advance', 2, (m) => {
     const account = pickOf(m, PILOTS)!;
-    const target = pickOf(m, [...m.rg.u.vessels.keys()]);
+    const target = pickOf(m, walk(m, m.rg.u.vessels.keys(), self));
     if (target) ask(m, account, { kind: 'askAdvance', vesselId: target });
   }],
   ['logout', 3, (m) => {
@@ -274,14 +284,14 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
     m.log.push(`logout ${account} ${kind.toFixed(2)}`);
   }],
   ['fence', 1, (m) => {
-    const island = pickOf(m, [...m.rg.u.islands.values()]);
+    const island = pickOf(m, walk(m, m.rg.u.islands.values(), (i) => i.id));
     if (!island) return;
     m.rg.u.fence(island.id);
     m.rg.host.settle();
     m.log.push(`fence ${island.id}`);
   }],
   ['crash', 1, (m) => {
-    const rec = pickOf(m, [...m.rg.u.vessels.values()].filter((r) => r.status === 'passive'));
+    const rec = pickOf(m, walk(m, m.rg.u.vessels.values(), (r) => r.id).filter((r) => r.status === 'passive'));
     if (!rec) return;
     m.rg.u.remove(rec.id, 'destroyed', m.next() < 0.5);
     m.rg.host.settle();
@@ -411,7 +421,7 @@ function invariants(m: Model): void {
   // Two PASSIVE vessels that overlap are on no clock (U12; decision 53 leaves them). They are remembered: when one
   // of such a pair is later claimed, neither became solid inside the other, and U5 as written opens no pair.
   // That case is COUNTED and told to the lead, not failed (hand-off 0.0).
-  const parked = [...u.vessels.values()].filter((r) => r.status === 'passive' && !r.landed);
+  const parked = walk(m, u.vessels.values(), (r) => r.id).filter((r) => r.status === 'passive' && !r.landed);
   for (let i = 0; i < parked.length; i++) {
     for (let j = i + 1; j < parked.length; j++) {
       const [a, b] = [parked[i]!, parked[j]!];
@@ -422,16 +432,17 @@ function invariants(m: Model): void {
   const c = u.rules.claim;
   const apart = new Set<string>();
   const standing = new Set<string>();
-  for (const rec of u.islands.values()) {
+  // (By key when the run is compared with another: asking whether a row is solid computes its chain, and how far a chain is computed is state.)
+  for (const rec of walk(m, u.islands.values(), (x) => x.id)) {
     const h = host.islands.get(rec.id)!;
     const clock = u.clocks.get(rec.clockId)!;
     const t = h.island.tick;
     const party = islandParty(u, rec);
     const inIsland = new Set(h.island.members.map((x) => x.vessel.id));
-    for (const aId of rec.vessels) {
+    for (const aId of walk(m, rec.vessels, self)) {
       const a = u.vessels.get(aId);
       if (!a || a.landed) continue;
-      for (const b of u.vessels.values()) {
+      for (const b of walk(m, u.vessels.values(), (x) => x.id)) {
         if (b === a || b.landed || b.status === 'tombstone') continue;
         const onClock = b.status !== 'passive' && b.clockId === clock.id;
         if (onClock && (b.islandId !== rec.id || b.id < a.id)) continue;
@@ -479,20 +490,69 @@ function invariants(m: Model): void {
   m.apart = apart;
 }
 
-function sequence(seed: number, rg: HostRig, shared: Pick<Model, 'denials' | 'counts' | 'pads' | 'notAsked'>): Model {
-  const m: Model = { rg, seed, next: rng(seed), log: [], n: 0, spots: new Map(), heads: new Map(), aboard: new Map(), ever: new Set(), apart: new Set(), overlaps: new Map(), laters: new Set(), parked: new Set(), claimedBeside: new Set(), unreserved: new Set(), seenEffects: 0, ...shared };
-  // Every refusal the directory makes is counted by kind: the host's own asks (admit, reserve) and the pilots'.
-  const u = rg.u as unknown as Record<string, (...args: unknown[]) => unknown>;
-  for (const name of ['admit', 'reserve', 'commit', 'attach', 'timeRequest']) {
-    const inner = u[name]!.bind(rg.u);
-    u[name] = (...args: unknown[]) => {
-      const out = inner(...args) as { ok: boolean; reason?: string };
-      const what = name === 'timeRequest' ? (args[2] as TimeRequest).kind : name;
-      count(m.counts, `${what} asked`);
-      if (!out.ok) count(m.denials, `${what}: ${kindOf(out.reason ?? 'refused')}`);
-      return out;
-    };
+/**
+ * What a run of a sequence leaves to be compared with another run of the same seed (the restore lane): per
+ * operation, what it logged of its answers, everything the host told since (effects, events, fates,
+ * acknowledgements), every island's tick and hash, the next timer; and every batch the store was handed.
+ */
+interface Trace {
+  lines: string[];
+  batches: string[];
+  restores: number;
+}
+
+/** Where the texts of two batches part: the first write that differs, both sides (`FUZZ_ISLAND_WINDOW=1`: with the writes around it). */
+function firstDifferentWrite(restored: string, never: string): string {
+  const x = JSON.parse(restored) as [number, number, number, unknown[]];
+  const y = JSON.parse(never) as [number, number, number, unknown[]];
+  for (let w = 0; w < Math.max(x[3].length, y[3].length); w++) {
+    const p = JSON.stringify(x[3][w] ?? null);
+    const q = JSON.stringify(y[3][w] ?? null);
+    if (p !== q) {
+      let more = '';
+      if (process.env.FUZZ_ISLAND_WINDOW) {
+        const show = (list: unknown[]): string => list.slice(Math.max(0, w - 4), w + 8).map((s) => JSON.stringify(s).slice(0, 330)).join('\n      ');
+        more += `\n  RESTORED around:\n      ${show(x[3])}\n  NEVER around:\n      ${show(y[3])}`;
+      }
+      return `write ${w}: ${p.slice(0, 1500)}\n   never: ${q.slice(0, 1500)}${more}`;
+    }
   }
+  return `the head: ${JSON.stringify(x.slice(0, 3))} against ${JSON.stringify(y.slice(0, 3))}`;
+}
+
+/** A value as the text two equal values share (bytes as their length and a sum of them; a number that is not finite by its name). */
+const text = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x instanceof Uint8Array ? `bytes(${x.length}:${x.reduce((n, b) => (n * 31 + b) >>> 0, 7)})` : typeof x === 'number' && !Number.isFinite(x) ? String(x) : x));
+
+/**
+ * `kill`: THE PROCESS DIES BEFORE EVERY `kill`-th OPERATION and the universe is made again from its store (a new
+ * directory, a new host: `HostRig.restore`), again and again; a run that is never stopped writes its pending
+ * batch at the same places and goes on. `trace`: what the run leaves to be compared.
+ */
+async function sequence(seed: number, rg: HostRig, shared: Pick<Model, 'denials' | 'counts' | 'pads' | 'notAsked'>, kill: { every: number; restore: boolean } | null = null, trace: Trace | null = null): Promise<Model> {
+  const m: Model = { rg, seed, next: rng(seed), log: [], n: 0, spots: new Map(), heads: new Map(), aboard: new Map(), ever: new Set(), apart: new Set(), overlaps: new Map(), laters: new Set(), parked: new Set(), claimedBeside: new Set(), unreserved: new Set(), seenEffects: 0, ...shared, ordered: kill !== null };
+  // Every refusal the directory makes is counted by kind: the host's own asks (admit, reserve) and the pilots'.
+  const counting = (): void => {
+    const u = rg.u as unknown as Record<string, (...args: unknown[]) => unknown>;
+    for (const name of ['admit', 'reserve', 'commit', 'attach', 'timeRequest']) {
+      const inner = u[name]!.bind(rg.u);
+      u[name] = (...args: unknown[]) => {
+        const out = inner(...args) as { ok: boolean; reason?: string };
+        const what = name === 'timeRequest' ? (args[2] as TimeRequest).kind : name;
+        count(m.counts, `${what} asked`);
+        if (!out.ok) count(m.denials, `${what}: ${kindOf(out.reason ?? 'refused')}`);
+        return out;
+      };
+    }
+    if (!trace) return;
+    const storage = rg.storage;
+    const write = storage.write.bind(storage);
+    storage.write = (batch): void => {
+      write(batch);
+      trace.batches.push(text([batch.seq, batch.upMs, batch.wallMs, batch.writes]));
+    };
+  };
+  counting();
+  const told = { log: 0, seen: 0, events: 0, fates: 0, acks: 0 };
   for (let i = 0; i < OPS; i++) {
     let roll = m.next() * TOTAL;
     let op = OPERATIONS[0]!;
@@ -506,10 +566,31 @@ function sequence(seed: number, rg: HostRig, shared: Pick<Model, 'denials' | 'co
       }
     }
     try {
+      if (kill && i > 0 && i % kill.every === 0) {
+        // (Both runs write a batch here, an empty one when nothing is pending: the store then holds the up-time of
+        // this moment, which is where a universe restored from it goes on. One of them then dies.)
+        rg.u.flush(true);
+        if (kill.restore) {
+          await rg.restore(rg.storage.read()!);
+          counting();
+          if (trace) trace.restores++;
+          // The restored universe holds every invariant where the one before it stood.
+          invariants(m);
+        }
+      }
       op[2](m);
       // One pass of the executor after every operation, as a shard makes ten a second: a jump lands, a seat is taken.
       rg.run(0.1, { maxSteps: 4000 });
       invariants(m);
+      if (trace) {
+        const islands = [...rg.host.islands.values()].sort((a, b) => (a.id < b.id ? -1 : 1)).map((h) => `${h.id}@${h.island.tick}=${h.island.hash()}`);
+        trace.lines.push(`${i} ${op[0]}: ${m.log.slice(told.log).join(' ; ')} || ${text(rg.seen.slice(told.seen))} || ${text(rg.events.slice(told.events))} || ${text(rg.fates.slice(told.fates).map((x) => [x.vesselId, x.reason, x.bodyId, x.ut, x.latitude, x.longitude, x.from]))} || ${text(rg.acks.slice(told.acks))} || ${islands.join(' ')} || timer ${rg.u.nextDueUpMs()}`);
+        told.log = m.log.length;
+        told.seen = rg.seen.length;
+        told.events = rg.events.length;
+        told.fates = rg.fates.length;
+        told.acks = rg.acks.length;
+      }
     } catch (error) {
       const refused = [...m.denials].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${v} x ${k}`).join('; ');
       throw new Error(`island fuzz seed ${seed}, operation ${i} (${op[0]}): ${(error as Error).message}\n${m.log.slice(-25).join('\n')}\nrefusals so far: ${refused}`, { cause: error });
@@ -537,7 +618,7 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     // Lifetimes of minutes, as in the first lane, so that expiry happens inside a sequence.
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     const seeds = [...new Set([...Array.from({ length: SEQUENCES }, (_, k) => FROM + k), ...(process.env.FUZZ_ISLAND_FROM ? [] : FOUND)])];
-    for (const seed of seeds) sequence(seed, await hostRig(rules), shared);
+    for (const seed of seeds) await sequence(seed, await hostRig(rules), shared);
     const denied = [...shared.denials].sort((a, b) => b[1] - a[1]);
     const total = denied.reduce((n, d) => n + d[1], 0);
     console.log(`island fuzz: ${seeds.length} sequences; ` + [...shared.counts].sort().map(([k, v]) => `${k} ${v}`).join(', '));
@@ -574,13 +655,92 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // `materialiseReachTime` (switch `U5.clear.met`; the rule test is in rules-u1-u5).
   it('seed 294 holds every invariant ("in one island, and no U5 pair")', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
-    sequence(294, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+    await sequence(294, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });
 
   it('seed 255 holds every invariant', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
-    sequence(255, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+    await sequence(255, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });
+
+  // THE RESTORE LANE (review 1, finding 3; builder F3): each sequence twice from one seed, once never stopped
+  // and once KILLED BEFORE EVERY n-th OPERATION (n = 3 to 11 by the seed) and made again from its store: a new
+  // directory (`restoreUniverse`), a new host (`restoreHost`: every island from its checkpoint and its journal,
+  // the far sets rebuilt), nothing else. Compared operation by operation: what it logged of its answers, every
+  // effect, event, fate and acknowledgement the host told, every island's tick and hash, the next timer; and
+  // every batch both stores were handed, write by write, bytes included. The invariants of the lane hold on
+  // every restored universe. `FUZZ_ISLAND_RESTORE_SEQUENCES` (default 12; the gate runs 1,000).
+  //
+  // `renew` (`FUZZ_ISLAND_RENEW=1`): the hosts replace every island by its decoded checkpoint at each checkpoint
+  // (`HostOptions.renew`). Without it ONE THING OF src/sim/island CAN PART THE TWO, and seed 412 meets it: an
+  // island decoded from its codec has the Armed tier's schedule as a decode makes it, and a rails advance of it
+  // lands seven ticks on where the island that was never encoded does not move (request island-core-11). The
+  // host then steps one and coasts the other, and the two islands, equal by hash until there, part.
+  const RESTORES = Number(process.env.FUZZ_ISLAND_RESTORE_SEQUENCES ?? 12);
+  const LANE_RULES = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
+  /** One seed of the lane: the first difference between the run that was killed and restored and the one that never stopped ('' when there is none), and how many restores it held. */
+  async function restoreLane(seed: number, renew: boolean): Promise<{ difference: string; kills: number; operations: number }> {
+    const fresh = (): Pick<Model, 'denials' | 'counts' | 'pads' | 'notAsked'> => ({ denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+    const every = 3 + (seed % 9);
+    const stayed: Trace = { lines: [], batches: [], restores: 0 };
+    const killed: Trace = { lines: [], batches: [], restores: 0 };
+    // (A seed that fails an invariant of the lane, which is the lane's own finding, must fail both runs at the same place.)
+    const failure = async (trace: Trace, restore: boolean): Promise<string> => {
+      try {
+        await sequence(seed, await hostRig(LANE_RULES, renew ? { renew: true } : {}), fresh(), { every, restore }, trace);
+        return '';
+      } catch (error) {
+        return (error as Error).message.split('\n')[0]!;
+      }
+    };
+    const a = await failure(stayed, false);
+    const b = await failure(killed, true);
+    const say = `island fuzz seed ${seed}, killed before every ${every}th operation: `;
+    const out = { difference: '', kills: killed.restores, operations: killed.lines.length };
+    const line = stayed.lines.findIndex((l, i) => i < killed.lines.length && l !== killed.lines[i]);
+    const batch = stayed.batches.findIndex((l, i) => i < killed.batches.length && l !== killed.batches[i]);
+    if (line >= 0) out.difference = `${say}operation ${line}:\n restored: ${killed.lines[line]!.slice(0, 3000)}\n   never: ${stayed.lines[line]!.slice(0, 3000)}\n and the first batch that differs, ${batch + 1}:\n restored: ${batch < 0 ? '(none)' : firstDifferentWrite(killed.batches[batch]!, stayed.batches[batch]!)}`;
+    else if (a !== b) out.difference = `${say}the restored run ended with "${b}", the one that never stopped with "${a}"`;
+    else if (killed.lines.length !== stayed.lines.length) out.difference = `${say}${killed.lines.length} operations against ${stayed.lines.length}`;
+    else if (batch >= 0) out.difference = `${say}batch ${batch + 1}:\n restored: ${firstDifferentWrite(killed.batches[batch]!, stayed.batches[batch]!)}`;
+    else if (killed.batches.length !== stayed.batches.length) out.difference = `${say}${killed.batches.length} batches against ${stayed.batches.length}`;
+    return out;
+  }
+
+  it(`${RESTORES} sequences, each also killed and restored from its store before every n-th operation, go on as the ones that never stopped: answers, effects, hashes, timers and batches equal`, async () => {
+    const renew = process.env.FUZZ_ISLAND_RENEW === '1';
+    let kills = 0;
+    let compared = 0;
+    const differences: string[] = [];
+    for (let seed = FROM; seed < FROM + RESTORES; seed++) {
+      const r = await restoreLane(seed, renew);
+      kills += r.kills;
+      compared += r.operations;
+      if (r.difference !== '') differences.push(r.difference);
+    }
+    report(`island fuzz, restore lane${renew ? ' (islands renewed at their checkpoints)' : ''}: ${RESTORES} sequences from ${FROM}, ${kills} kills and restores, ${compared} operations compared, ${differences.length} sequences differ${differences.length > 0 ? `: ${differences.map((d) => d.split(',')[0]).join('; ')}` : ''}`);
+    expect(differences.slice(0, 3).join('\n\n')).toBe('');
+    expect(kills).toBeGreaterThan(3 * RESTORES);
+  }, 7_200_000);
+
+  it('seeds 412 and 727 with every island renewed at its checkpoints (`HostOptions.renew`): the restored universe goes on as the one that never stopped', async () => {
+    expect((await restoreLane(412, true)).difference).toBe('');
+    expect((await restoreLane(727, true)).difference).toBe('');
+  }, 600_000);
+
+  // SEED 727 ON HOSTS THAT DO NOT RENEW: the REPLAY of a journaled advance lands eleven ticks past the tick its
+  // row records (`ReplayLanding`: island-core-11 again). The restore does not fail on it: the island is made
+  // again from its checkpoint and brought to its journal's ticks (`UniverseHost.restoredInexact`), and here it
+  // goes on as the island that never stopped.
+  it('seed 727 without `renew`: an island whose replay lands a rails advance elsewhere than its journal says is brought to the journal\'s ticks, and the universe goes on as the one that never stopped', async () => {
+    expect((await restoreLane(727, false)).difference).toBe('');
+  }, 600_000);
+
+  // OPEN, AND NOT THIS PACKAGE'S TO MEND (request island-core-11): seed 412 on hosts that do not renew. A rails
+  // advance of the restored island lands seven ticks on where the never-encoded island does not move.
+  it.fails('OPEN, expected to fail: seed 412 without `renew` goes on as the universe that never stopped (island-core-11)', async () => {
+    expect((await restoreLane(412, false)).difference).toBe('');
+  }, 600_000);
 
   // OPEN, FOUND BY THE GATE OF 1,000 SEQUENCES AT BUILDER F1b'S STOP (it ran 344 sequences clean after seed 294 was
   // mended, and stopped here): seed 345, operation 38 (`jumpClock`): "island i18 holds a copy of s3 for the
@@ -589,6 +749,6 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // clock. NOT ANALYSED. `it.fails`: red when it is mended; the seeds after 345 have never been run.
   it.fails('OPEN, expected to fail: seed 345 holds every invariant ("holds a copy for the directory and not in the island")', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
-    sequence(345, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+    await sequence(345, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });
 });
