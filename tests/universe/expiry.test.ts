@@ -628,6 +628,151 @@ describe('churn where the pressure rule must engage (ARCHITECTURE 15.5, 28.2; le
   }, 300_000);
 });
 
+/**
+ * PRESSURE_RELEASE_SCALE=1 runs it (the gate does): 83 hours of wall time on the model clock, 5,000 sweeps over
+ * up to 35,611 rows, two to three minutes of CPU, which is more than the rest of this suite together. The
+ * hour-long notice itself is in every run at a small cap (`pressure.notice`, above, on the default
+ * `PendingRules`), and under churn with the staging rules (the churn where the pressure rule must engage).
+ * MEASURED 2026-12-01 (hand-off 0.0): engaged at launch 32,590; plateau 35,610 to 35,611; headroom 14,389.
+ */
+const RELEASE_SCALE = process.env.PRESSURE_RELEASE_SCALE === '1';
+
+describe('the pressure notice at release scale (15.5; decision D38): the DEFAULT rules, their notice of an hour and their cap, on the model clock', () => {
+  it.skipIf(!RELEASE_SCALE)('50,000 single-launch accounts at the sustained rate of the complex: every removal by pressure had shown its date in the census for the whole notice, a session of the owner inside the notice renews, the count plateaus under the cap and no launch is refused', async () => {
+    const rg = await rig();
+    const e = rg.u.rules.expiry;
+    const noticeMs = rg.u.pendingRules.pressureNotice * 1000;
+    expect(noticeMs).toBe(3_600_000);
+    const threshold = Math.floor(e.pressureStart * e.lobbyObjectCap);
+    const pads = [...padsOf(rg.u).values()].length;
+    // The complex at its sustained rate (5.9): one launch every cycle / pads seconds (6 s with 25 pads and 150 s).
+    const every = (rg.u.rules.pads.meanCycle * 1000) / pads;
+    const LAUNCHES = 50_000;
+    interface Shown {
+      account: string;
+      seenWallMs: number;
+      /** What the census entry of the ship shows (the date and its rule), and since when it has shown that. */
+      atWallMs: number | null;
+      rule: string;
+      sinceWallMs: number;
+    }
+    const ships = new Map<string, Shown>();
+    const stages = new Set<string>();
+    const look = (id: string): { atWallMs: number | null; rule: string } => {
+      const view = expiryOf(rg.u, rg.u.vessel(id)!);
+      return { atWallMs: view.atWallMs, rule: view.rule };
+    };
+    const stats = { refused: 0, peak: 0, engagedAt: -1, pressure: 0, leastNoticeS: Infinity, stagesAtCap: 0, expired: 0, counts: [] as number[], audits: 0, pressured: 0, renewed: 0 };
+    /** Owners who come back half-way through their notice (one in 400 of those the rule reaches). */
+    const returning: { atWallMs: number; shipId: string; wasAtWallMs: number }[] = [];
+    const renewed = new Map<string, number>();
+    for (let i = 0; i < LAUNCHES; i++) {
+      rg.time.advance(every);
+      const wall = rg.time.wallMs();
+      // A session of the owner inside the notice: the date is the retention's again, and the census is told.
+      while (returning.length > 0 && returning[0]!.atWallMs <= wall) {
+        const back = returning.shift()!;
+        const s = ships.get(back.shipId)!;
+        expect(s.rule).toBe('pressureFloor');
+        expect(wall).toBeLessThan(back.wasAtWallMs);
+        seen(rg, s.account);
+        s.seenWallMs = wall;
+        expect(look(back.shipId).rule).toBe('craftRetention');
+        expect(pick(rg.u.drainEffects(), 'census').some((c) => c.vesselId === back.shipId)).toBe(true);
+        Object.assign(s, look(back.shipId), { sinceWallMs: wall });
+        renewed.set(back.shipId, back.wasAtWallMs);
+        stats.renewed++;
+      }
+      rg.u.sweepIfDue();
+      if (!admitLaunch(rg.u).ok) stats.refused++;
+      // What the directory told, in order: a census entry whose date changed, then (an hour or more later) the removal.
+      for (const fx of rg.effects()) {
+        if (fx.kind === 'census') {
+          const s = ships.get(fx.vesselId);
+          if (!s || !rg.u.vessels.has(fx.vesselId)) continue;
+          const now = look(fx.vesselId);
+          if (now.atWallMs === s.atWallMs && now.rule === s.rule) continue;
+          Object.assign(s, now, { sinceWallMs: wall });
+          if (now.rule === 'pressureFloor') {
+            stats.pressured++;
+            // THE DATE IS SET AHEAD BY THE NOTICE, and never before the floor after the owner's session.
+            expect(now.atWallMs!).toBeGreaterThanOrEqual(wall + noticeMs);
+            expect(now.atWallMs!).toBeGreaterThanOrEqual(s.seenWallMs + e.pressureFloorSingleSession * 1000);
+            if (stats.pressured % 400 === 0) returning.push({ atWallMs: wall + noticeMs / 2, shipId: fx.vesselId, wasAtWallMs: now.atWallMs! });
+          }
+          continue;
+        }
+        if (fx.kind !== 'removed') continue;
+        if (stages.delete(fx.vesselId)) {
+          if (fx.reason === 'pressure') stats.stagesAtCap++;
+          continue;
+        }
+        const s = ships.get(fx.vesselId);
+        if (!s) continue;
+        ships.delete(fx.vesselId);
+        if (fx.reason !== 'pressure') {
+          stats.expired++;
+          continue;
+        }
+        // EVERY REMOVAL BY PRESSURE WAS VISIBLE IN THE CENSUS FOR THE WHOLE NOTICE: the entry showed the shortened
+        // date, the ship did not go before it, and the entry had shown that very date for an hour or longer.
+        expect(s.rule, `${fx.vesselId} went by pressure while its entry showed ${s.rule} ${s.atWallMs}`).toBe('pressureFloor');
+        expect(wall).toBeGreaterThanOrEqual(s.atWallMs!);
+        expect(wall - s.sinceWallMs, `${fx.vesselId} showed its removal time for ${(wall - s.sinceWallMs) / 1000} s`).toBeGreaterThanOrEqual(noticeMs);
+        expect(wall - s.seenWallMs).toBeGreaterThanOrEqual(e.pressureFloorSingleSession * 1000);
+        expect(renewed.has(fx.vesselId), `${fx.vesselId} went by pressure after its owner's session inside the notice`).toBe(false);
+        stats.pressure++;
+        stats.leastNoticeS = Math.min(stats.leastNoticeS, (wall - s.sinceWallMs) / 1000);
+      }
+      const account = `c${i}`;
+      seen(rg, account);
+      ship(rg, `ship${i}`, account, circular(rg.mu, 6_771_000 + (i % 500) * 1000, 0.3 + (i % 7) * 0.1, i), rg.u.liveTick(), {}, 4, null);
+      debris(rg, `stage${i}a`, circular(rg.mu, 6_800_000 + (i % 300) * 1000, 0.5, i * 2), rg.u.liveTick(), account, null);
+      debris(rg, `stage${i}b`, circular(rg.mu, 6_900_000 + (i % 300) * 1000, 0.7, i * 3), rg.u.liveTick(), account, null);
+      rg.u.drainEffects();
+      ships.set(`ship${i}`, { account, seenWallMs: wall, ...look(`ship${i}`), sinceWallMs: wall });
+      stages.add(`stage${i}a`).add(`stage${i}b`);
+      if (rg.u.passiveCount > stats.peak) stats.peak = rg.u.passiveCount;
+      if (stats.engagedAt < 0 && stats.pressured > 0) stats.engagedAt = i;
+      if (i % 2500 === 2499) stats.counts.push(rg.u.passiveCount);
+      // THE CENSUS WAS TOLD OF EVERY CHANGE: every ten minutes each entry is read afresh and is what the model was told.
+      if (i % 100 === 99) {
+        stats.audits++;
+        for (const [id, s] of ships) {
+          const rec = rg.u.vessel(id)!;
+          const view = expiryOf(rg.u, rec);
+          if (view.atWallMs !== s.atWallMs || view.rule !== s.rule) throw new Error(`${id}: the entry shows ${view.rule} ${view.atWallMs}, the census was last told ${s.rule} ${s.atWallMs}`);
+          if (view.rule === 'pressureFloor' && rec.expiresWallMs !== view.atWallMs) throw new Error(`${id}: the row's date is not the entry's`);
+        }
+      }
+      if (i % 512 === 0) {
+        rg.u.flush();
+        rg.storage.batches.length = 0;
+      }
+    }
+    // NO LAUNCH REFUSED, nothing taken at the cap, and the cap never near.
+    expect(stats.refused).toBe(0);
+    expect(stats.stagesAtCap).toBe(0);
+    expect(stats.peak).toBeLessThan(e.lobbyObjectCap);
+    // The rule engaged (the count passed 70 % of the cap), and from then on the count is a PLATEAU: the threshold,
+    // the ships whose hour of notice is running, and what the launches between two sweeps add.
+    expect(stats.engagedAt).toBeGreaterThan(0);
+    const pipeline = Math.ceil(noticeMs / every);
+    const after = stats.counts.slice(Math.ceil((stats.engagedAt + 2 * pipeline) / 2500));
+    expect(after.length).toBeGreaterThanOrEqual(4);
+    for (const c of after) {
+      expect(c).toBeGreaterThanOrEqual(threshold);
+      expect(c).toBeLessThanOrEqual(threshold + pipeline + 3 * Math.ceil((e.sweepInterval * 1000) / every));
+    }
+    expect(stats.pressure).toBeGreaterThan(10_000);
+    expect(stats.leastNoticeS).toBeGreaterThanOrEqual(noticeMs / 1000);
+    // The owners who came back inside their notice kept their ships: not one went at the date it had been given.
+    expect(stats.renewed).toBeGreaterThan(20);
+    for (const id of renewed.keys()) expect(rg.u.vessels.has(id), `${id} is gone although its owner came back inside the notice`).toBe(true);
+    console.log(`pressure at release scale: ${LAUNCHES} single-launch accounts at one launch per ${(every / 1000).toFixed(0)} s (${((LAUNCHES * every) / 3_600_000).toFixed(1)} h of wall time) on the DEFAULT rules (cap ${e.lobbyObjectCap}, threshold ${threshold}, floor ${e.pressureFloorSingleSession / 3600} h, notice ${noticeMs / 1000} s); the rule engaged at launch ${stats.engagedAt}; passive count by 2,500 launches ${stats.counts.join(', ')}; PLATEAU ${Math.min(...after)} to ${Math.max(...after)}, peak ${stats.peak}, HEADROOM under the cap ${e.lobbyObjectCap - stats.peak}; ${stats.pressure} ships went by pressure, EVERY ONE after its census entry had shown its removal date for ${stats.leastNoticeS.toFixed(0)} s or longer (${stats.pressured} dates set, each an hour or more ahead; ${stats.audits} audits of every entry against what the census was told); ${stats.renewed} owners came back half-way through their notice and kept their ships; ${stats.expired} went by their own date; 0 launches refused, 0 objects taken at the cap`);
+  }, 600_000);
+});
+
 describe('churn (ARCHITECTURE 28.2)', () => {
   it('50,000 distinct accounts launch once each and never return, on staging rules: the passive count plateaus under the cap and no spawn is refused for the cap', async () => {
     const defs = await loadDefs(fsDefSource());
