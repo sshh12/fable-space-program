@@ -1,0 +1,268 @@
+/**
+ * THE GROUND OF AN AWAY BODY UNDER THE HOST (island-core hand-off 5.6; lead instruction of 2026-12-01). A body
+ * outside the launch sites' systems has heights only while an island or a far set holds it, and neither moves
+ * while what it needs is not in. On the staged, Sun-rooted library and the baked tiles, through `UniverseHost`:
+ *  - an island that comes into an away body's sphere on rails ADVANCES to the hand-over, HOLDS there until the
+ *    body is in, RESUMES, and is at every slice the island of a host whose provider had the body from the start
+ *    (the same hash, the same fate at the same instant); a wait that is answered is no overload (U18 is not
+ *    invoked); a host that does not await is behind, held for terrain, and holds its clock again when the body
+ *    is in;
+ *  - a load the provider REFUSES for its byte budget holds that island alone: its pilot is told in the
+ *    provider's words, the neighbour on the same clock runs on, and room made by the neighbour's leaving
+ *    brings the refused body in;
+ *  - every island the host retires gives its slot back: the provider holds nothing after the last one.
+ * Skipped without the baked tiles.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { DefLibrary } from '@/core/contracts/defs';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
+import type { SimEvent } from '@/core/contracts/sim';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
+import { utOfTick } from '@/sim/clock';
+import { assembleVessel, seededCraftIds, type Vessel } from '@/sim/vessel';
+import type { TerrainAuthority } from '@/terrain';
+import { UniverseHost, type HostFate } from '@/universe/host';
+import { ManualTime, MemoryStorage } from '@/universe/memory';
+import type { Effect } from '@/universe/records';
+import { Universe } from '@/universe/universe';
+import { createRealTerrain, loadLibraryOver } from '../../tools/sim/realWorld';
+import { TICK0, VEHICLE } from '../unit/sim-island/helpers';
+import { hasTiles, passOver, terrainOf } from '../unit/sim-island/lazyGround';
+
+const TPS = 120;
+const MIB = 1024 * 1024;
+const SITE: Vec3 = v3.normalize({ x: 0.48, y: -0.6, z: 0.64 });
+
+interface Lab {
+  u: Universe;
+  host: UniverseHost;
+  time: ManualTime;
+  terrain: TerrainAuthority;
+  events: SimEvent[];
+  fates: HostFate[];
+  effects: Effect[];
+  /** A crewed capsule of `owner` at a state about a body, entered at the live tick and its pilot seated. */
+  fly(id: string, owner: string, bodyId: string, r: Vec3, v: Vec3): string;
+  /** Move up-time by `seconds` in slices of `slice` seconds; the executor awaits the terrain that is on its way. */
+  run(seconds: number, slice?: number, each?: () => void): Promise<void>;
+}
+
+function capsule(defs: DefLibrary, craftId: string, owner: string, r: Vec3, v: Vec3): Vessel {
+  const vessel = assembleVessel(defs, VEHICLE, { stagesAlreadyFired: 7, craft: { craftId, joinedTick: TICK0, ids: seededCraftIds() } });
+  vessel.r = v3.clone(r);
+  vessel.v = v3.clone(v);
+  vessel.hold = null;
+  vessel.surface = 'none';
+  vessel.anchor = null;
+  for (const c of vessel.crafts) c.ownerId = owner;
+  return vessel;
+}
+
+function lab(defs: DefLibrary, system: BodySystem, terrain: TerrainAuthority): Lab {
+  const time = new ManualTime(1_000_000, 1_900_000_000_000);
+  const u = new Universe({ defs, system, rules: DEFAULT_UNIVERSE_RULES, time, storage: new MemoryStorage(), epochTick: TICK0 });
+  const host = new UniverseHost({ universe: u, terrain });
+  const out: Lab = {
+    u,
+    host,
+    time,
+    terrain,
+    events: [],
+    fates: [],
+    effects: [],
+    fly(id, owner, bodyId, r, v) {
+      u.account(owner);
+      host.enter(capsule(defs, id, owner, r, v), bodyId, u.liveTick());
+      u.connect(owner, owner.toUpperCase());
+      const seat = u.attach(owner, id);
+      if (!seat.ok) throw new Error(`${owner} could not be seated in ${id}: ${seat.reason}`);
+      host.settle();
+      return u.vessel(id)!.islandId!;
+    },
+    async run(seconds, slice = 1, each) {
+      for (let done = 0; done < seconds; done += slice) {
+        time.advance(Math.round(slice * 1000));
+        await host.runAwaited({ upMs: time.upMs() });
+        each?.();
+      }
+    },
+  };
+  host.listener = { events: (_s, events) => void out.events.push(...events), gone: (f) => void out.fates.push(f), effect: (e) => void out.effects.push(e) };
+  return out;
+}
+
+describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under the host', () => {
+  let defs: DefLibrary;
+  let system: BodySystem;
+  beforeAll(async () => {
+    defs = await loadLibraryOver();
+    system = createBodySystem(defs);
+  });
+
+  /** A capsule that comes into Iapetus's sphere from outside it (given about the planet) on a course into the ground at 3 km/s. */
+  function inbound(): { bodyId: string; r: Vec3; v: Vec3; seconds: number } {
+    const info = system.body('iapetus');
+    const pass = passOver(system, 'iapetus', SITE, -50_000, 3000, 1.05 * info.soiRadius! - info.radius, TICK0);
+    const moon = system.stateRelParent('iapetus', utOfTick(TICK0));
+    return { bodyId: info.parentId!, r: v3.add(pass.r, moon.r), v: v3.add(pass.v, moon.v), seconds: pass.periapsisUt - utOfTick(TICK0) };
+  }
+
+  async function arrival(lazy: boolean): Promise<{ lb: Lab; hashes: string[]; loadedAtStart: boolean; loadTick: number | null; crossing: number | null; behind: boolean }> {
+    const terrain = await terrainOf(defs, 'iapetus', lazy);
+    const loadedAtStart = terrain.bodyLoaded('iapetus');
+    const lb = lab(defs, system, terrain);
+    const start = inbound();
+    const islandId = lb.fly('alpha', 'ann', start.bodyId, start.r, start.v);
+    const hashes: string[] = [];
+    let loadTick: number | null = null;
+    let behind = false;
+    await lb.run(Math.ceil(start.seconds / 60) * 60 + 120, 60, () => {
+      const h = lb.host.islands.get(islandId);
+      if (h) hashes.push(`${h.island.tick} ${h.island.bodyId} ${h.island.hash()}`);
+      if (loadTick === null && terrain.bodyLoaded('iapetus') && h) loadTick = h.island.tick;
+      if (lb.u.pilots.get('ann')?.clockId !== undefined && lb.u.pilots.get('ann')!.clockId !== 'live' && lb.u.pilots.get('ann')!.clockId !== null) behind = true;
+    });
+    const crossing = lb.events.find((e) => e.type === 'soiChange');
+    return { lb, hashes, loadedAtStart, loadTick, crossing: crossing ? Math.round(crossing.ut * TPS) : null, behind };
+  }
+
+  it('an island that comes into the sphere of a lazy body advances to the hand-over, holds until the body is in, resumes, and is the island of a host that had the body from the start', async () => {
+    const lazy = await arrival(true);
+    const resident = await arrival(false);
+    expect(lazy.loadedAtStart).toBe(false);
+    expect(resident.loadedAtStart).toBe(true);
+    // It advanced on rails about the planet to the hand-over into the moon's sphere, and went on about the moon.
+    expect(lazy.crossing).not.toBeNull();
+    expect(lazy.crossing!).toBeGreaterThan(TICK0 + 300 * TPS);
+    expect(lazy.hashes.some((h) => h.includes(' saturn '))).toBe(true);
+    expect(lazy.hashes.some((h) => h.includes(' iapetus '))).toBe(true);
+    // The body was asked for at the hand-over (the new conic comes below the top) and was in by the end of that slice.
+    expect(lazy.loadTick).not.toBeNull();
+    expect(lazy.loadTick!).toBeGreaterThanOrEqual(lazy.crossing!);
+    expect(lazy.loadTick!).toBeLessThan(lazy.crossing! + 2 * 60 * TPS);
+    // It met the ground: the same fate at the same instant, and the same island at the end of every slice on the way.
+    expect(lazy.lb.fates.map((f) => `${f.vesselId} ${f.reason} ${f.bodyId} @${f.ut}`)).toEqual(resident.lb.fates.map((f) => `${f.vesselId} ${f.reason} ${f.bodyId} @${f.ut}`));
+    expect(lazy.lb.fates).toHaveLength(1);
+    expect(lazy.lb.fates[0]).toMatchObject({ vesselId: 'alpha', bodyId: 'iapetus' });
+    expect(lazy.hashes.length).toBeGreaterThan(100);
+    const first = lazy.hashes.findIndex((h, i) => h !== resident.hashes[i]);
+    expect(first, `first slice at which the two differ: ${first}: ${lazy.hashes[first]} / ${resident.hashes[first]}`).toBe(-1);
+    expect(lazy.hashes.length).toBe(resident.hashes.length);
+    // A wait that is answered is no overload: the pilot never left the live clock.
+    expect(lazy.behind).toBe(false);
+    // The island is gone with its vessel: nothing holds the body.
+    expect(lazy.lb.host.islands.size).toBe(0);
+    expect(lazy.lb.terrain.holdings().flatMap((h) => h.slots).filter((s) => s.startsWith('body:'))).toEqual([]);
+    lazy.lb.host.dispose();
+    expect(lazy.lb.terrain.holdings()).toEqual([]);
+    expect(lazy.lb.terrain.bodyLoaded('iapetus')).toBe(false);
+  }, 900_000);
+
+  it('a host that does not await is held for terrain (U18): the island stands, a held advance is no journal row, its pilot is told; with the body in it holds its clock again', async () => {
+    const terrain = await terrainOf(defs, 'iapetus', true);
+    const lb = lab(defs, system, terrain);
+    const info = system.body('iapetus');
+    const top = terrain.elevationRange('iapetus').max;
+    // A circular orbit under the ground gate (the top + the regime's altitude + 100 m): within reach of the ground from its first look.
+    const r0 = info.radius + top + 500;
+    const islandId = lb.fly('alpha', 'ann', 'iapetus', { x: r0, y: 0, z: 0 }, { x: 0, y: Math.sqrt(info.mu / r0), z: 0 });
+    const h = lb.host.islands.get(islandId)!;
+    const tick = h.island.tick;
+    // The executor, never awaiting: the island does not move, and nothing spins.
+    for (let k = 0; k < 3; k++) {
+      lb.time.advance(100);
+      lb.host.run({ upMs: lb.time.upMs() });
+    }
+    expect(h.island.tick).toBe(tick);
+    expect(lb.host.terrainPending()).not.toBeNull();
+    expect(lb.host.terrainRefusals()).toEqual([]);
+    // A step asked of it all the same answers HELD and is not journaled; a rails advance is not made.
+    const rows = lb.host.journalOf(islandId).length;
+    expect(lb.host.step(islandId)).toMatchObject({ held: true });
+    expect(lb.host.advanceTo(islandId, tick + 600)).toBeNull();
+    expect(h.island.tick).toBe(tick);
+    expect(lb.host.journalOf(islandId).filter((r) => r.kind === 'step' || r.kind === 'advance')).toHaveLength(0);
+    expect(lb.host.journalOf(islandId).length).toBe(rows);
+    // The wait outlasted a pass of the executor: the island is behind, held for terrain, on a clock of its own that stands.
+    const pilot = lb.u.pilots.get('ann')!;
+    const own = lb.u.clocks.get(pilot.clockId!)!;
+    expect(own.id).not.toBe('live');
+    expect(own).toMatchObject({ behind: true, rate: 0 });
+    expect(own.limitedBy).toMatchObject({ kind: 'held', text: 'Behind: held for terrain' });
+    expect(lb.effects.some((e) => e.kind === 'notice' && e.notice === 'behind' && e.accountIds.includes('ann'))).toBe(true);
+    // The body comes in: the island's clock runs again from where it stood, and the island with it.
+    await lb.host.terrainPending();
+    expect(terrain.bodyLoaded('iapetus')).toBe(true);
+    await lb.run(5, 0.1);
+    expect(own.rate).toBe(1);
+    expect(h.island.tick).toBeGreaterThan(tick + 4 * TPS);
+    expect(h.island.tick).toBe(lb.u.tickOf(own));
+    expect(lb.u.rejoinOffer('ann')).toMatchObject({ kind: 'rejoin' });
+    lb.host.dispose();
+    expect(terrain.holdings()).toEqual([]);
+  }, 300_000);
+
+  it('a load over the budget is a refusal that holds ONE island: its pilot is told in the provider\'s words, the neighbour runs on, and room made by the neighbour brings the body in', async () => {
+    // Room for one away body with a craft near its ground, not for two.
+    const terrain = await createRealTerrain(defs, { bodies: ['iapetus', 'mimas'], preload: 'launchSystems', cacheBytes: 30 * MIB });
+    const lb = lab(defs, system, terrain);
+    const low = (bodyId: string): { r: Vec3; v: Vec3 } => {
+      const info = system.body(bodyId);
+      const r0 = info.radius + terrain.elevationRange(bodyId).max + 500;
+      return { r: { x: r0, y: 0, z: 0 }, v: { x: 0, y: Math.sqrt(info.mu / r0), z: 0 } };
+    };
+    const a = low('iapetus');
+    const first = lb.fly('alpha', 'ann', 'iapetus', a.r, a.v);
+    await lb.run(2, 0.1);
+    expect(terrain.bodyLoaded('iapetus')).toBe(true);
+    const b = low('mimas');
+    const second = lb.fly('beta', 'bob', 'mimas', b.r, b.v);
+    const stuck = lb.host.islands.get(second)!;
+    const tick = stuck.island.tick;
+    lb.effects.length = 0;
+    await lb.run(3, 0.1);
+    // The second island holds; the refusal is the provider's own answer.
+    expect(terrain.bodyLoaded('mimas')).toBe(false);
+    expect(stuck.island.tick).toBe(tick);
+    const refusals = lb.host.terrainRefusals();
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]).toMatchObject({ islandId: second, bodyId: 'mimas' });
+    expect(refusals[0]!.text).toMatch(/^Terrain memory is full: mimas needs /);
+    // Its pilot is told, once, and the time strip says why the clock stands (U18: held).
+    const told = lb.effects.filter((e): e is Extract<Effect, { kind: 'notice' }> => e.kind === 'notice' && e.accountIds.includes('bob') && /^Terrain memory is full/.test(e.text));
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ notice: 'behind', vesselIds: ['beta'] });
+    const bobClock = lb.u.clocks.get(lb.u.pilots.get('bob')!.clockId!)!;
+    expect(bobClock).toMatchObject({ behind: true, rate: 0 });
+    expect(bobClock.limitedBy).toMatchObject({ kind: 'held', text: refusals[0]!.text });
+    // The neighbour is not affected: on the live clock, at the live tick.
+    const near = lb.host.islands.get(first)!;
+    expect(lb.u.pilots.get('ann')!.clockId).toBe('live');
+    expect(near.island.tick).toBe(lb.u.liveTick());
+    expect(near.island.tick).toBeGreaterThan(tick + 2 * TPS);
+    // The neighbour leaves and its craft is removed: its island is retired, its slots are given back, and the
+    // refused request is asked again and comes in.
+    expect(lb.u.leave('ann').ok).toBe(true);
+    lb.host.settle();
+    lb.u.remove('alpha', 'expired', true);
+    lb.host.settle();
+    expect(lb.host.islands.has(first)).toBe(false);
+    await lb.run(3, 0.1);
+    expect(terrain.bodyLoaded('mimas')).toBe(true);
+    expect(lb.host.terrainRefusals()).toEqual([]);
+    expect(stuck.island.tick).toBeGreaterThan(tick);
+    expect(bobClock.rate).toBe(1);
+    expect(terrain.holdings().map((h) => h.bodyId)).toEqual(['mimas']);
+    // Retired islands leave no slot: after the last one the provider holds nothing.
+    expect(lb.u.leave('bob').ok).toBe(true);
+    lb.host.settle();
+    lb.u.remove('beta', 'expired', true);
+    lb.host.settle();
+    expect(lb.host.islands.size).toBe(0);
+    expect(terrain.holdings().flatMap((h) => h.slots).filter((s) => s.startsWith('body:') || s.startsWith('vessel:'))).toEqual([]);
+    lb.host.dispose();
+    expect(terrain.holdings()).toEqual([]);
+    expect(terrain.loadedBodies().filter((id) => id === 'iapetus' || id === 'mimas')).toEqual([]);
+  }, 300_000);
+});

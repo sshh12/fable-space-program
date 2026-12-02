@@ -498,7 +498,7 @@ export class UniverseCore {
     }
     const before = chain.patches.length;
     const beforeEnd = chain.endTick;
-    extendChain(this.system, chain, toTick, { maxPatches: ruleOff('U14.cap') ? Number.MAX_SAFE_INTEGER : this.rules.time.forecastMaxPatches, terrainHeight: this.terrainHeight });
+    extendChain(this.system, chain, toTick, { maxPatches: ruleOff('U14.cap') ? Number.MAX_SAFE_INTEGER : this.rules.time.forecastMaxPatches, terrainHeight: this.terrainHeight, lostDistance: this.rules.expiry.lostDistance });
     if (rec.status === 'passive' && (chain.patches.length !== before || chain.endTick !== beforeEnd) && !ruleOff('U14.segments')) {
       // New forecast patches are worldline segments, published with their validity (U14).
       // A closed orbit that is clear for ever is the row's own state: nothing to store beside it.

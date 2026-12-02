@@ -22,7 +22,7 @@ import type { BodySystem } from '../../bodies/bodySystem';
 import { surfaceRadiusRange } from '../../bodies/shape';
 import type { CoarseHeightFn } from '../events';
 import { makeOrbit, propagate, type Orbit } from '../kepler';
-import { MAX_PATCH_SPAN, predictPatchesWithOrbits, type TrajectoryState } from '../patches';
+import { predictPatchesWithOrbits, type TrajectoryState } from '../patches';
 
 /** One conic of a chain with its validity in ticks. */
 export interface ChainPatch {
@@ -67,6 +67,12 @@ export interface ChainOptions {
   maxPatches: number;
   /** Coarse terrain height for the impact search; absent = the reference sphere (and the sea surface). */
   terrainHeight?: CoarseHeightFn | null;
+  /**
+   * The distance from the root at which a vessel is lost, m (`UniverseRules.expiry.lostDistance`): an open patch
+   * about the root ends there ('horizon'), and the chain with it: past it there is nothing to compute, the
+   * vessel is removed as lost. Absent: the predictor's span cap alone ends such a patch.
+   */
+  lostDistance?: number;
 }
 
 /** Most revolutions of a closed patch one chain searches for an encounter (decades of any orbit that can reach a child's sphere). */
@@ -153,14 +159,13 @@ export function extendChain(system: BodySystem, chain: ForecastChain, toTick: nu
   const needed = utOf(toTick);
   let count = Math.max(1, Math.min(options.maxPatches, chain.patches.length));
   let revolutions = 3;
-  // An open patch about the root runs to a horizon: ask for one that covers the tick.
-  const horizon = Math.min(MAX_PATCH_SPAN, Math.max(60 * 86400, (needed - t0) * 1.25 + 86400));
   for (;;) {
     chain.work += count;
     const { current } = predictPatchesWithOrbits(system, chain.start, t0, [], {
       maxPatches: count,
       encounterRevolutions: revolutions,
-      horizon,
+      // (An open patch about the root runs to the lost distance, or to the predictor's span cap.)
+      ...(options.lostDistance !== undefined ? { lostDistance: options.lostDistance } : {}),
       terrainHeight: options.terrainHeight ?? null,
       closestApproachSamples: 8,
     });
@@ -201,7 +206,7 @@ export function extendChain(system: BodySystem, chain: ForecastChain, toTick: nu
     chain.endTick = last.toTick;
     if (chain.endTick >= toTick) return chain;
     if (last.endReason === 'horizon') {
-      // The horizon asked for already covers the tick unless the span cap cut it: nothing further exists.
+      // The open patch about the root ended at the lost distance, or the span cap cut it: nothing further exists.
       chain.capped = true;
       return chain;
     }

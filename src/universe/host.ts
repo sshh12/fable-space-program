@@ -29,6 +29,16 @@
  *
  * Nothing here reads a clock or starts a timer: the caller says how much up-time it has (`run`), or steps an
  * island itself (`step`, `advanceTo`) and moves up-time through `clockDriver`.
+ *
+ * THE GROUND OF AN AWAY BODY (island-core hand-off 5.6). A body outside the launch sites' systems has heights
+ * only while somebody holds it: an island holds the body it is about while a member is within reach of its
+ * ground, a far set while an object it paces needs it, each under a slot of its own in the host's ONE terrain
+ * policy. Neither moves while what it needs is not in: `step` and `advanceTo` then answer a HELD report (the
+ * tick stands, no step is counted or journaled) and `terrainPending()` is the promise to await. The executor
+ * never spins on it: `run` leaves such an island where it is and `runAwaited` awaits the loader between its
+ * passes. An island whose wait outlasts a pass of the executor, or whose request the provider REFUSED for its
+ * byte budget, is BEHIND (U18: held for terrain; its pilots are told why, in the provider's words); every
+ * other island runs on. Every island and far set the host lets go of is disposed: its slots are released.
  */
 import type { SimEvent } from '@/core/contracts/sim';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
@@ -40,6 +50,8 @@ import {
   BodyFrames,
   comStateOf,
   computeRailsEvent,
+  railsEventOf,
+  refusalText,
   createIsland,
   decodeIsland,
   FarSet,
@@ -64,6 +76,7 @@ import { localState } from './clockPlan';
 import type { NewVessel } from './core';
 import type { VesselReport } from './islands';
 import type { BornVessel } from './lineage';
+import { padsOf } from './pads';
 import { TPS, type Craft, type Effect, type VesselRec } from './records';
 import { dilationOf } from './scheduler';
 import type { Universe } from './universe';
@@ -155,6 +168,11 @@ export interface HostedIsland {
   behind: boolean;
   /** The tick the host's control-tick work (the report, formation) last looked at. */
   upkeepTick: number;
+  /** The executor left it waiting for the ground of a body (its own, or of an object of its clock) in its last pass. */
+  terrainWait?: boolean;
+  /** It is behind because it is held for terrain (U18), and the refusal its pilots were told of, if any. */
+  terrainHold?: boolean;
+  terrainText?: string | null;
 }
 
 export class UniverseHost {
@@ -192,6 +210,8 @@ export class UniverseHost {
   private readonly neighbours = new Map<string, { tick: number; bodyId: string; ids: string[] }>();
   /** Vessels entered for a seat that the island of that seat has not taken in yet. */
   private readonly arriving = new Map<string, { vessel: Vessel; bodyId: string; tick: number }>();
+  /** The bodies that have a pad (the shared range of 9.4 is about them alone). */
+  private padBodies: Set<string> | null = null;
   /** Keep every island's journal in memory (`journalOf`, `checkpoint`). A long flight that replays nothing turns it off; the rows are written to the store either way. */
   retainJournal = true;
   /** Copies of a passive vessel made for an island of another clock than the one that paces it (U4: islands of other clocks may hold copies at the same wall time). */
@@ -201,7 +221,8 @@ export class UniverseHost {
   constructor(options: HostOptions) {
     this.u = options.universe;
     this.terrain = options.terrain;
-    this.frames = new BodyFrames(this.u.system, options.terrain);
+    // (The rules' lost distance: an open patch about the root is predicted that far, as the islands predict it.)
+    this.frames = new BodyFrames(this.u.system, options.terrain, {}, this.u.rules.expiry.lostDistance);
     this.policy = options.policy ?? new TerrainPolicy(options.terrain);
     this.scheduler = options.scheduler ?? DEFAULT_SCHEDULER_RULES;
     this.recordOps = options.recordOps ?? false;
@@ -235,7 +256,7 @@ export class UniverseHost {
         event: (e) => this.deferredCalls.push(() => this.farEvent(clockId, e)),
         removed: (o, reason, ut) => this.farGone(o, reason, ut),
         needsRun: (o, tick) => this.deferredCalls.push(() => void this.u.fateBegan(o.vessel.id, tick)),
-      });
+      }, { policy: this.policy, id: clockId });
       far.protect = (vessel) => this.protects(vessel);
       this.fars.set(clockId, far);
     }
@@ -505,6 +526,8 @@ export class UniverseHost {
   /** The objects of a clock that has no island to step them with: brought to `tick` (a session whose pilot's vessel is gone goes on with its clock). */
   tickFar(clockId: string, tick: number, rails: boolean): void {
     const far = this.far(clockId);
+    // (An object that waits for its body holds the clock that paces it: 5.6, rule 6.)
+    if (far.terrainHeld()) return;
     if (rails) far.advanceTo(tick);
     else far.step(tick);
     this.clockDriver?.(clockId, tick);
@@ -576,7 +599,7 @@ export class UniverseHost {
         if (rec) rec.bodyId = bodyId;
         const island = createIsland(this.islandDeps, { id: e.islandId, tick: e.tick, bodyId, rate: clock ? Math.min(clock.rate, u.rules.time.physicsWarpMax) : 1 });
         island.recordOps = this.recordOps;
-        const h: HostedIsland = { id: e.islandId, island, clockId: e.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: 0, behind: false, upkeepTick: -1 };
+        const h: HostedIsland = { id: e.islandId, island, clockId: e.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: 0, behind: false, upkeepTick: -1, terrainWait: false, terrainHold: false, terrainText: null };
         this.islands.set(h.id, h);
         for (const id of e.vesselIds) this.moveIn(h, id, e.tick);
         island.refreshMargins();
@@ -590,6 +613,8 @@ export class UniverseHost {
         // What is still in it are copies whose release the dissolved island was not told of: they go back as they came.
         for (const m of h.island.members.slice()) this.giveBack(h, m.vessel.id);
         this.flushRun(h);
+        // Let go: the island gives back the body and the discs it held (island-core 5.6, rule 5).
+        h.island.dispose();
         this.islands.delete(h.id);
         this.neighbours.delete(h.id);
         this.tell('islandClosed', h.id);
@@ -793,7 +818,8 @@ export class UniverseHost {
       if (!s || s.bodyId !== island.bodyId) return;
       setFromCom(copy, s.r, s.v);
       const orbit = orbitOf(this.frames, island.bodyId, s, island.ut);
-      options.conic = { orbit, event: computeRailsEvent(this.frames, island.bodyId, orbit, island.ut) };
+      // (A conic that comes below the top of an away body is never searched in the call that makes it: 'terrain'.)
+      options.conic = { orbit, event: railsEventOf(this.frames, island.bodyId, orbit, island.ut, false) };
     }
     this.add(h, copy, options);
   }
@@ -853,7 +879,7 @@ export class UniverseHost {
 
   private facts(h: HostedIsland): IslandFacts {
     const island = h.island;
-    return { tick: island.tick, tau: this.tauOf(h), thresholdWatch: island.thresholdWatch(), inContact: island.captures.length > 0, terrainPending: island.terrainPending() !== null, mustIntegrate: island.mustIntegrate() };
+    return { tick: island.tick, tau: this.tauOf(h), thresholdWatch: island.thresholdWatch(), inContact: island.captures.length > 0, terrainPending: this.waitsForTerrain(h), mustIntegrate: island.mustIntegrate() };
   }
 
   /** What the host knows of an island for the scheduler; null for an unknown island. */
@@ -897,9 +923,19 @@ export class UniverseHost {
     const h = this.islands.get(islandId);
     if (!h) return null;
     this.policy.throwIfBroken();
+    const far = this.far(h.clockId);
+    // A clock does not advance while an object it paces outside its islands waits for its body (5.6, rule 6).
+    if (far.terrainHeld()) return heldReport();
     const report = h.island.step();
+    if (report.held) {
+      // THE ADVANCE WAS NOT MADE (the island waits for the ground of its body): no step is counted or journaled;
+      // what the inputs that were due did is told.
+      this.absorb(h, report);
+      this.settle();
+      return report;
+    }
     h.stepRun++;
-    this.far(h.clockId).step(h.island.tick);
+    far.step(h.island.tick);
     this.after(h, report, false);
     return report;
   }
@@ -915,12 +951,19 @@ export class UniverseHost {
     if (!h || !(tick > h.island.tick) || h.island.mustIntegrate()) return null;
     this.policy.throwIfBroken();
     const far = this.far(h.clockId);
+    if (far.terrainHeld()) return null;
     const landing = Math.min(tick, far.nextRunTick());
     if (!(landing > h.island.tick)) return null;
     const from = h.island.tick;
     // (The steps before this advance are written first: the journal is the order of the calls.)
     this.flushRun(h);
     const report = h.island.advanceTo(landing);
+    if (report.held) {
+      // Not made (the ground of the island's body is not in): nothing is journaled as an advance.
+      this.absorb(h, report);
+      this.settle();
+      return null;
+    }
     if (h.island.tick === from) return null;
     this.row(h, 'advance', h.island.tick, null, false);
     far.advanceTo(h.island.tick);
@@ -1361,7 +1404,9 @@ export class UniverseHost {
     const rec = u.islands.get(h.id);
     if (!rec) return;
     const body = this.frames.info(island.bodyId);
-    for (const id of [...rec.vessels]) {
+    // (The range is where pads are: an impact point is never searched on a body without one, whose ground the host does not hold.)
+    this.padBodies ??= new Set([...padsOf(u).values()].map((p) => p.bodyId));
+    for (const id of this.padBodies.has(island.bodyId) ? [...rec.vessels] : []) {
       const row = u.vessels.get(id);
       if (!row || (row.pad === null && row.landed)) continue;
       const s = island.stateOf(id);
@@ -1438,7 +1483,7 @@ export class UniverseHost {
       const from = h.island.tick;
       let steps = 0;
       while (this.islands.get(plan.islandId) === h && h.island.tick < limit) {
-        if (h.island.terrainPending() !== null) break;
+        if (this.waitsForTerrain(h)) break;
         if (h.upkeepTick !== h.island.tick) {
           // Formation has not looked at this tick yet (a new island, an island that was held): it does before anything moves.
           this.upkeep(h);
@@ -1450,10 +1495,31 @@ export class UniverseHost {
           if (this.advanceTo(h.id, Math.min(limit, h.island.tick + this.formationHorizon(h))) !== null) continue;
         }
         if (steps >= maxSteps) break;
-        if (this.step(h.id) === null) break;
+        const stepped = this.step(h.id);
+        if (stepped === null || stepped.held) break;
         steps++;
       }
-      if (this.islands.get(plan.islandId) !== h || plan.lane === 'deferred') continue;
+      if (this.islands.get(plan.islandId) !== h) continue;
+      // Held for the ground of a body (U18): not an overload. An answer that is on its way is the caller's to await
+      // (`terrainPending`, `runAwaited`); a wait that outlasts a pass, or a refusal, puts the island behind.
+      if (this.waitsForTerrain(h)) {
+        const refusal = h.island.terrainRefusal() ?? this.fars.get(h.clockId)?.terrainRefusal() ?? null;
+        if (plan.lane !== 'deferred' && ((h.terrainWait === true && h.island.tick === from) || refusal !== null)) this.holdForTerrain(h, refusal !== null ? refusalText(refusal) : null);
+        h.terrainWait = true;
+        this.settle();
+        continue;
+      }
+      h.terrainWait = false;
+      if (plan.lane === 'deferred') continue;
+      if (h.terrainHold) {
+        // The ground is in: its clock runs again from where it stood (it stays behind until its pilots rejoin).
+        h.terrainHold = false;
+        h.terrainText = null;
+        h.behind = false;
+        this.u.holdsAgain(h.id);
+        this.settle();
+        continue;
+      }
       // U18 and the vessel budget of 7.2: an island that cannot hold its clock dilates; it is never refused anything.
       const asked = plan.dueTick - from;
       const short = h.island.tick < plan.dueTick && plan.heldFor.length === 0;
@@ -1468,9 +1534,17 @@ export class UniverseHost {
       this.settle();
     }
     // The objects of a clock that has no island are brought on with their clock (a Reduced piece, a fate under way).
-    for (const [clockId, far] of this.fars) {
+    for (const [clockId, far] of [...this.fars]) {
       const clock = this.u.clocks.get(clockId);
-      if (!clock || [...this.islands.values()].some((x) => x.clockId === clockId)) continue;
+      if (!clock) {
+        // The clock is gone and nothing is left of what it paced: the set is let go, with the bodies it held.
+        if (far.objects.every((o) => o.removed)) {
+          far.dispose();
+          this.fars.delete(clockId);
+        }
+        continue;
+      }
+      if ([...this.islands.values()].some((x) => x.clockId === clockId) || far.terrainHeld()) continue;
       if (!far.objects.some((o) => !o.removed && (o.tier === 'reduced' || o.railsEvent !== null))) continue;
       const tick = clock.unpaced ? this.farTick(far) + deferred : this.u.tickOf(clock);
       far.advanceTo(tick);
@@ -1480,6 +1554,94 @@ export class UniverseHost {
       this.settle();
     }
     return plans;
+  }
+
+  /** True while the island, or an object of its clock outside it, waits for the ground of a body: the island does not move (5.6). Asking is the request. */
+  private waitsForTerrain(h: HostedIsland): boolean {
+    // (Asking is the request: what the members need at this tick is asked for here.)
+    h.island.terrainPending();
+    if (h.island.terrainHeld() || (this.fars.get(h.clockId)?.terrainHeld() ?? false)) return true;
+    // A request of ITS OWN that is in flight (the disc under a member: a step's surface is final, 7.6). The
+    // policy is the host's one policy: what another island waits for, or was refused, is not this island's wait.
+    const policy = this.policy;
+    if (policy.pending() === null) return false;
+    if (policy.stateOf(`body:${h.id}`) === 'loading') return true;
+    for (const m of h.island.members) if (policy.stateOf(`vessel:${m.vessel.id}`) === 'loading') return true;
+    return false;
+  }
+
+  /** U18: an island held for terrain leaves onto a clock of its own that stands; its pilots are told, with the provider's refusal when that is why. */
+  private holdForTerrain(h: HostedIsland, text: string | null): void {
+    const rec = this.u.islands.get(h.id);
+    if (!rec) return;
+    if (!h.terrainHold) {
+      h.terrainHold = true;
+      h.behind = true;
+      this.u.fallBehind(h.id, 0, 'terrain');
+    }
+    if (text === null || text === h.terrainText) return;
+    h.terrainText = text;
+    const clock = this.u.clocks.get(rec.clockId);
+    if (clock?.limitedBy) {
+      clock.limitedBy = { ...clock.limitedBy, text };
+      this.u.effect({ kind: 'clock', clockId: clock.id });
+    }
+    const accountIds: string[] = [];
+    for (const p of this.u.pilots.values()) if (p.vesselId !== null && rec.vessels.has(p.vesselId)) accountIds.push(p.accountId);
+    this.u.effect({ kind: 'notice', accountIds: accountIds.sort(), notice: 'behind', text, vesselIds: [...rec.vessels].sort(), untilUpMs: null });
+  }
+
+  /**
+   * What holds for terrain that the provider REFUSED for its byte budget: the islands and the clocks whose
+   * objects wait, each with the provider's sentence. Such a request stays outstanding (`terrainPending` does
+   * not settle until memory comes free): a caller that must not wait for memory asks this before it awaits.
+   */
+  terrainRefusals(): { islandId: string | null; clockId: string; bodyId: string; text: string }[] {
+    const out: { islandId: string | null; clockId: string; bodyId: string; text: string }[] = [];
+    for (const h of [...this.islands.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const r = h.island.terrainRefusal();
+      if (r) out.push({ islandId: h.id, clockId: h.clockId, bodyId: r.bodyId, text: refusalText(r) });
+    }
+    for (const [clockId, far] of [...this.fars].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+      const r = far.terrainRefusal();
+      if (r) out.push({ islandId: null, clockId, bodyId: r.bodyId, text: refusalText(r) });
+    }
+    return out;
+  }
+
+  /**
+   * The executor with the await protocol of 7.6: `run`, and while an island or a far set waits for ground that
+   * is ON ITS WAY the loader's promise is awaited and the islands are brought on again, at the same up-time. A
+   * refused request is not awaited (it settles only when memory comes free): that island holds, the others
+   * are where their plans put them. Nothing is polled: every pass but the first follows a settled request.
+   */
+  async runAwaited(budget: StepBudget, options: { maxSteps?: number; deferredTicks?: number } = {}): Promise<IslandPlan[]> {
+    for (;;) {
+      const plans = this.run(budget, options);
+      const waits: Promise<void>[] = [];
+      for (const h of this.islands.values()) {
+        // An island that waits and was not refused waits for a request in flight: the policy's promise is that
+        // request's (it is the promise of a refusal only while nothing is in flight).
+        if (!this.waitsForTerrain(h) || h.island.terrainRefusal() !== null || (this.fars.get(h.clockId)?.terrainRefusal() ?? null) !== null) continue;
+        const p = this.policy.pending();
+        if (p !== null) waits.push(p);
+      }
+      for (const far of this.fars.values()) {
+        const p = far.terrainHeld() && far.terrainRefusal() === null ? this.policy.pending() : null;
+        if (p !== null) waits.push(p);
+      }
+      // Nothing waits for an answer that is on its way (what is left, if anything, was refused): done.
+      if (waits.length === 0) return plans;
+      await Promise.all(waits);
+    }
+  }
+
+  /** The host is let go (a shard that drains, a universe that ends): every island and far set gives back what it held of the terrain. */
+  dispose(): void {
+    for (const h of this.islands.values()) h.island.dispose();
+    for (const far of this.fars.values()) far.dispose();
+    this.islands.clear();
+    this.fars.clear();
   }
 
   private farTick(far: FarSet): number {
@@ -1496,6 +1658,11 @@ export class UniverseHost {
     for (const p of this.u.pilots.values()) if (p.vesselId !== null && rec.vessels.has(p.vesselId)) accountIds.push(p.accountId);
     this.tell('effect', { kind: 'notice', accountIds: accountIds.sort(), notice: 'keepOut', text: 'KEEP OUT: this island is above its vessel budget and runs behind', vesselIds: [...rec.vessels].sort(), untilUpMs: null });
   }
+}
+
+/** The report of an advance that was not made because an object of the island's clock waits for its body. */
+function heldReport(): AdvanceReport {
+  return { events: [], ops: [], commands: [], departures: [], arrivals: [], replan: [], incompleteTerrain: false, held: true, frameChange: null };
 }
 
 /**
