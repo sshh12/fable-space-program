@@ -122,7 +122,7 @@ const f32 = Math.fround;
 /**
  * "For ever" as a census entry states it: the largest distance from its head a tick of an entry can lie at on
  * the wire (the codec's signed varint, 2^52 - 1 ticks: 1.2 million years, beyond every tick a clock can reach
- * under the lead cap). A protocol constant, not a rule; request universe-directory-3 asks for its name in net.ts.
+ * under the lead cap). A protocol constant, not a rule; request universe-directory-4 asks for its name in net.ts.
  */
 export const CENSUS_FOR_EVER_TICKS = 2 ** 52 - 1;
 
