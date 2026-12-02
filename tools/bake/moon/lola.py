@@ -207,15 +207,16 @@ class RowBands:
 def _band_mips(band: np.ndarray) -> dict[int, np.ndarray]:
     """Block-mean mips 3..9 of one band with the arithmetic of build_stored_mips (float32 chain)."""
     f = 8
+    step = 128                                      # rows at a time (six workers each hold one such block)
     acc = np.zeros((band.shape[0] // f, WIDTH // f), dtype=np.float64)
-    for r0 in range(0, band.shape[0], 1024):
-        b = np.asarray(band[r0:r0 + 1024], dtype=np.int16)
+    for r0 in range(0, band.shape[0], step):
+        b = np.asarray(band[r0:r0 + step], dtype=np.int16)
         if np.count_nonzero(b == NODATA):
             raise ValueError("LOLA polar band contains nodata pixels")
         b = b.astype(np.float64)
         for dy in range(f):
             for dx in range(f):
-                acc[r0 // f:(r0 + 1024) // f] += b[dy::f, dx::f]
+                acc[r0 // f:(r0 + step) // f] += b[dy::f, dx::f]
     prev = (acc / (f * f)).astype(np.float32)
     out = {3: prev}
     for k in range(4, 10):

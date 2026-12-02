@@ -16,7 +16,8 @@ Each step through the gate (node tools/dev/heavy.mjs --class=bake -- python -I t
     fetch      the two polar bands of the source by HTTP range (1.5 GB into data/cache/moon/dl/lola118-polar)
     check      the first bake's rule on the fetched rows gives every stored value of the cap tiles, and the encoder
                gives every stored file, byte for byte (run BEFORE bake: it proves the cause and the source)
-    bake       re-sample the caps of the levels above the resident level; writes the tiles that differ
+    bake       re-sample the caps of the levels above the resident level; writes the tiles that differ (the first
+               bake's tiles are kept under data/cache/moon/work/polar-backup; running it again writes nothing)
     resident   what the exact rule would change in the resident levels (a report: no tile is written)
     cleanup    delete the fetched bands
 The record of every step is tools/bake/moon/polar-rebake.json.
@@ -39,6 +40,7 @@ from moon import lola, rt  # noqa: E402
 from moon.sampling import NMAX_LON_TAPS, footprint_m, polar_taps  # noqa: E402
 
 RECORD = Path(__file__).resolve().parent / "polar-rebake.json"
+BACKUP = rt.MOON_WORK / "polar-backup"      # the first bake's tiles that `bake` replaced
 POLAR_FACES = (4, 5)
 CHECK_MIN_LAT = 77.0       # check: vertices poleward of this read only rows inside the fetched bands
 _PYR: dict = {}
@@ -81,8 +83,15 @@ def cap_tiles(level: int) -> list[tuple[int, int, int, int]]:
     return out
 
 
+def _backup_path(face: int, level: int, x: int, y: int) -> Path:
+    return BACKUP / "height" / str(face) / str(level) / str(x) / f"{y}.hgt"
+
+
 def _stored(face: int, level: int, x: int, y: int) -> tuple[np.ndarray, bytes, float]:
-    data = _tile_path(face, level, x, y).read_bytes()
+    """The tile as the first bake left it: (heights, file bytes, scale). The copy kept by `bake` once it has
+    written the tile, the live file before."""
+    b = _backup_path(face, level, x, y)
+    data = b.read_bytes() if b.is_file() else _tile_path(face, level, x, y).read_bytes()
     t = frt1.from_file_bytes(data)
     return t["heights"].astype(np.float64), data, float(t["scale"])
 
@@ -133,8 +142,13 @@ def bake_tile(key: tuple[int, int, int, int]) -> dict:
     out["newSha256"] = hashlib.sha256(data).hexdigest()
     out["newBytes"] = len(data)
     out["written"] = out["newSha256"] != out["oldSha256"]
-    if out["written"]:
-        rt.write_tile(_tile_path(*key), data)
+    live = _tile_path(*key)
+    if data != live.read_bytes():
+        b = _backup_path(*key)
+        if not b.is_file():                  # the first bake's tile, kept for the record and for a restore
+            b.parent.mkdir(parents=True, exist_ok=True)
+            b.write_bytes(live.read_bytes())
+        rt.write_tile(live, data)
     return out
 
 
