@@ -190,6 +190,10 @@ const SHELL_CSS = `
 .sh-card[aria-disabled="true"] .sh-card-img { opacity: 0.35; }
 .sh-card[aria-disabled="true"] .sh-card-kicker { color: var(--ink-2); }
 .sh-cards-2 { display: grid; grid-template-columns: 1fr 1fr; gap: calc(1.2 * var(--u)); align-items: stretch; }
+/* Play on a short window: the type's floors make the rail relatively taller than the frame, so the two small cards
+   give up height first (a shallower picture, then none) and the universe row under them stays in view. */
+@media (max-height: 1000px) { .sh-cards-play .sh-card.sh-small .sh-card-img { aspect-ratio: 16 / 6; } }
+@media (max-height: 800px) { .sh-root .sh-cards-play .sh-card.sh-small .sh-card-img { display: none; } }
 
 .sh-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 2px; }
 .sh-row, .sh-root button.sh-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: calc(1.3 * var(--u)); min-height: max(46px, calc(5.4 * var(--u))); padding: calc(0.8 * var(--u)) calc(1.5 * var(--u)); background: var(--raise); transition: background-color var(--t-fast) var(--ease); }

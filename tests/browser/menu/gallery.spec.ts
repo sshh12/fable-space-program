@@ -65,6 +65,14 @@ for (const [w, h] of SIZES) {
       await look('title');
       await press(page, 'Enter', 'hub/play', 'launch');
       await look('hub-play');
+      // Play is whole at every size: the universe row stands in view under the cards (it was under the fold at 720).
+      const play = await page.evaluate(() => {
+        const box = document.querySelector<HTMLElement>('.sh-scroll[data-scroll="play"]')!;
+        const row = box.querySelector<HTMLElement>('[data-focus^="lobby-"]')!;
+        return { more: box.parentElement!.dataset['more'] === 'true', rowBottom: row.getBoundingClientRect().bottom, boxBottom: box.getBoundingClientRect().bottom };
+      });
+      expect(play.more, 'Play scrolls').toBe(false);
+      expect(play.rowBottom, 'the universe row is in view').toBeLessThanOrEqual(play.boxBottom + 0.5);
       await press(page, 'KeyE', 'hub/hangar');
       await heroSettled(page, 60);
       await look('hub-hangar');
