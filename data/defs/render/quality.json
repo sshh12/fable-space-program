@@ -1,6 +1,6 @@
 {
   "$comment": "Graphics presets, the resolution minima, the calibration's probe, shots and guards, and its cost attribution (capability-settings; ARCHITECTURE 24, frontend-ux 9.3-9.6; read by src/bench/table.ts). A preset is an internal pixel cap plus every declared setting at the preset's own level; \"native\" is the display's own pixels. The class hint seeds the preset the one-second probe is flown at. The files the shots need are in src/bench/needs.json. Timings of the reference GPU are in docs/handoff/capability-settings.md.",
-  "benchVersion": 2,
+  "benchVersion": 3,
   "targetFps": 60,
   "presets": {
     "low": {
@@ -35,7 +35,9 @@
     "qualityExponent": 0.14
   },
   "solver": {
+    "$comment": "budgetShare: every shot is predicted under this share of the budget. holdTolerance: a confirmation HOLDS at or under (budgetShare + holdTolerance) x the budget and with its mean at or under the share (the frame spread of p95 over the mean is 2 to 7 % on the reference GPU; the governor restores only under the share), so a held profile is a fixed point of the governor; above it the calibration re-solves or steps down. budgetShare + holdTolerance must stay under governor.pressure.",
     "budgetShare": 0.85,
+    "holdTolerance": 0.02,
     "pixelCaps": [
       0.9,
       1.2,
@@ -54,17 +56,26 @@
       "frameMs": 33.3
     }
   },
+  "canvas": {
+    "$comment": "A result is solved for a canvas (review 2, finding 1). regrow: a record applied to a canvas with more than this many times the pixels it was solved for is re-solved from its stored shots (pressure / share = 1.082: a profile at the share stays under the pressure line up to there even with a pixel exponent of 1). extrapolate: the re-solve carries a shot to at most this many times the pixels it was measured at (an exponent wrong by 0.1 moves the prediction by 15 % there); beyond it the answer stops at that bound and the calibration is offered again. settleS, settleMaxS: the canvas has its final size when it has not changed for settleS seconds; after settleMaxS of changes the run is aborted. restarts: how often a run is flown again after a resize under it.",
+    "regrow": 1.08,
+    "extrapolate": 4,
+    "settleS": 0.5,
+    "settleMaxS": 5,
+    "restarts": 2
+  },
   "probe": {
-    "$comment": "The one-second probe at the seed preset (not skippable): the shot it flies, and the headroom: the calibration's shots are flown at the highest preset the probe predicts under headroom x the governor's budget.",
+    "$comment": "The one-second probe at the seed preset (not skippable): the shot it flies, and the headroom: the shots are flown at the highest preset the probe predicts under headroom x the budget. disagree: a probe flown later on a stored record that reads more than this factor away from the record own probe (at the same profile and canvas) marks the record stale as another adapter.",
     "shot": "liftoff",
     "settleS": 1,
     "measureS": 1,
-    "headroom": 2
+    "headroom": 2,
+    "disagree": 1.5
   },
   "calibration": {
-    "$comment": "minFps: a shot with fewer measured frames per second of its measure time is not a measurement. idleWaitS: how long a shot waits for the renderer to be idle before it settles, at most. hiddenRetries: how often a shot is flown again after the tab was hidden under it. cpuProbes: simulation probes of the CPU score (the first warms up, the best of the rest counts). cpuWindows, cpuMeasureS: the CPU score's frame time is the least p95 of this many consecutive windows of the lift-off at the fixed profile, cpuMeasureS seconds in all (half a second a window: the second largest of about 30 frames). nominalSeconds: what the whole calibration takes on the reference machine (27.7 to 28.2 s over five runs), for a screen to say before this machine has run one.",
+    "$comment": "minFps: a shot with fewer measured frames per second of its measure time is not a measurement. idleWaitS: the safety bound of the wait for the scene before a shot (the reference machine needs 5 to 9 s for the first, cold one; a shot measured at the bound says so in the result). hiddenRetries: flights again after a hidden tab. cpuProbes: simulation probes of the CPU score (the first warms up, the best of the rest counts). cpuWindows, cpuMeasureS: the frame time of the CPU score is the least p95 of this many consecutive windows, cpuMeasureS seconds in all. nominalSeconds: the whole calibration on the reference machine.",
     "minFps": 2,
-    "idleWaitS": 8,
+    "idleWaitS": 20,
     "hiddenRetries": 2,
     "cpuProbes": 4,
     "cpuWindows": 3,

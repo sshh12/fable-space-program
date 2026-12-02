@@ -23,7 +23,7 @@ export interface GateReport {
   browser: string;
   untestedBrowser: boolean;
   mobile: boolean;
-  /** The DISPLAY in device pixels (the screen, not the window: page zoom and the window's size do not change it). */
+  /** The screen's CSS size times the device pixel ratio (the display in device pixels at 100 % page zoom; under page zoom Chromium scales the ratio, so this moves with it: `contextOf` divides it out). */
   displayPx: [number, number];
   dpr: number;
   refreshHz: number | null;
@@ -235,21 +235,103 @@ export function adapterKeyOf(a: { vendor: string; architecture: string; device?:
 }
 
 /**
+ * The limits and features that tell one adapter from another of the same key (review 2, finding 5: a
+ * laptop's integrated and discrete part of one family report the same vendor and architecture, and a stock
+ * Chrome fills neither `device` nor `description`). All of them are what WebGPU exposes to any page, without
+ * a permission. FIXED LISTS, so that a feature a later browser adds does not move the digest:
+ *  - every limit of the WebGPU specification that scales with the adapter's memory or its shader stage
+ *    counts (texture sizes, buffer and binding sizes, per-stage counts, compute workgroup sizes);
+ *  - the optional features that are a property of the hardware or its driver (the compressed texture
+ *    families, 16-bit floats in shaders, float blending and filtering, dual-source blending, ...).
+ * Chrome buckets limits into tiers, so two adapters of one family can still read alike: the stored record's
+ * own one-second probe covers that case (src/bench/boot.ts `storeProbeCheck`).
+ */
+export const TRAIT_LIMITS: readonly string[] = [
+  'maxTextureDimension1D',
+  'maxTextureDimension2D',
+  'maxTextureDimension3D',
+  'maxTextureArrayLayers',
+  'maxBindGroups',
+  'maxBindingsPerBindGroup',
+  'maxDynamicUniformBuffersPerPipelineLayout',
+  'maxDynamicStorageBuffersPerPipelineLayout',
+  'maxSampledTexturesPerShaderStage',
+  'maxSamplersPerShaderStage',
+  'maxStorageBuffersPerShaderStage',
+  'maxStorageTexturesPerShaderStage',
+  'maxUniformBuffersPerShaderStage',
+  'maxUniformBufferBindingSize',
+  'maxStorageBufferBindingSize',
+  'maxVertexBuffers',
+  'maxBufferSize',
+  'maxVertexAttributes',
+  'maxVertexBufferArrayStride',
+  'maxInterStageShaderVariables',
+  'maxColorAttachments',
+  'maxColorAttachmentBytesPerSample',
+  'maxComputeWorkgroupStorageSize',
+  'maxComputeInvocationsPerWorkgroup',
+  'maxComputeWorkgroupSizeX',
+  'maxComputeWorkgroupSizeY',
+  'maxComputeWorkgroupSizeZ',
+  'maxComputeWorkgroupsPerDimension',
+];
+export const TRAIT_FEATURES: readonly string[] = [
+  'bgra8unorm-storage',
+  'clip-distances',
+  'depth-clip-control',
+  'depth32float-stencil8',
+  'dual-source-blending',
+  'float32-blendable',
+  'float32-filterable',
+  'indirect-first-instance',
+  'rg11b10ufloat-renderable',
+  'shader-f16',
+  'subgroups',
+  'texture-compression-astc',
+  'texture-compression-astc-sliced-3d',
+  'texture-compression-bc',
+  'texture-compression-bc-sliced-3d',
+  'texture-compression-etc2',
+  'timestamp-query',
+];
+
+/** The digest of an adapter's traits: `has` its features, `limit` its limits by name (undefined: the browser does not name it). */
+export function adapterTraitsOf(has: (feature: string) => boolean, limit: (name: string) => number | undefined): string {
+  const parts: string[] = ['traits'];
+  for (let i = 0; i < TRAIT_LIMITS.length; i++) {
+    const v = limit(TRAIT_LIMITS[i]!);
+    parts.push(v === undefined ? '-' : String(v));
+  }
+  for (let i = 0; i < TRAIT_FEATURES.length; i++) parts.push(has(TRAIT_FEATURES[i]!) ? '1' : '0');
+  return hash64(parts.join('|'));
+}
+
+/**
  * What a calibration was measured under, beside the adapter: the browser family and major version and the
- * display's pixel count in half-stop buckets. A stored calibration whose context differs from today's is
- * STALE: it is offered again (src/bench/store.ts `staleReasons`), never forced, and what is applied does not
- * change. The display is the screen in device pixels (CSS size x dpr): page zoom and the window's size do
- * not move it.
+ * display's size in half-stop buckets. A stored calibration whose context differs from today's is STALE: it
+ * is offered again (src/bench/store.ts `staleReasons`), never forced, and what is applied does not change.
+ *
+ * THE DISPLAY IS THE SCREEN IN CSS PIXELS AS CHROMIUM REPORTS THEM (review 2, finding 6). Under page zoom
+ * Chromium keeps `screen.width` and `screen.height` and multiplies `devicePixelRatio` by the zoom, so the
+ * screen times the ratio (what this bucket was made of) moved with the zoom: 1440p at 125 % read as a larger
+ * display and the player was told the display had changed. `report.displayPx` is the screen times the
+ * ratio; divided by the ratio again it is the screen, which the zoom does not move. (What the bucket no
+ * longer sees is the operating system's own scale, which changes the ratio and the screen together; the
+ * pixel count that matters to a profile is the CANVAS, which a record now carries: store.ts `canvasPx`.
+ * Firefox shrinks the screen under zoom instead; it is not a browser the game runs in.)
  */
 export interface CalibrationContext {
   /** 'Chrome 142'. */
   browser: string;
-  /** round(2 x log2(display pixels)): 1080p is 42, 1440p 44, 4K 46. */
+  /** round(2 x log2(screen width x height in CSS pixels)): 1920 x 1080 is 42, 2560 x 1440 is 44, 3840 x 2160 is 46. */
   displayBucket: number;
 }
 
-export function contextOf(r: Pick<GateReport, 'browser' | 'displayPx'>): CalibrationContext {
+export function contextOf(r: Pick<GateReport, 'browser' | 'displayPx' | 'dpr'>): CalibrationContext {
   const m = /(\d+)/.exec(r.browser);
   const family = r.browser.split(' ')[0] || 'unknown';
-  return { browser: `${family} ${m ? m[1] : '0'}`, displayBucket: Math.round(2 * Math.log2(Math.max(1, r.displayPx[0] * r.displayPx[1]))) };
+  const dpr = r.dpr > 0 ? r.dpr : 1;
+  const screen = (r.displayPx[0] / dpr) * (r.displayPx[1] / dpr);
+  return { browser: `${family} ${m ? m[1] : '0'}`, displayBucket: Math.round(2 * Math.log2(Math.max(1, screen))) };
 }

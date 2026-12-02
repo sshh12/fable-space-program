@@ -70,7 +70,7 @@ describe('the quality table', () => {
     const broken = (patch: Record<string, unknown>): unknown => ({ ...raw, ...patch });
     expect(() => parseQualityTable(broken({ classHint: { discrete: 'epic', unknown: 'low', integrated: 'low' } }))).toThrow(/classHint.discrete/);
     expect(() => parseQualityTable(broken({ confirm: { shot: 'nowhere', measureS: 3 } }))).toThrow(/confirm.shot/);
-    expect(() => parseQualityTable(broken({ probe: { shot: 'nowhere', settleS: 1, measureS: 1, headroom: 2 } }))).toThrow(/probe.shot/);
+    expect(() => parseQualityTable(broken({ probe: { ...(raw['probe'] as object), shot: 'nowhere' } }))).toThrow(/probe.shot/);
     expect(() => parseQualityTable(broken({ resolution: { floorOfCap: 2, floorPixels: 0.9, interiorPixels: 2 } }))).toThrow(/resolution.floorOfCap/);
     expect(() => parseQualityTable(broken({ solver: { ...(raw['solver'] as object), pixelCaps: [2, 1] } }))).toThrow(/must ascend/);
     expect(() => parseQualityTable(broken({ attribution: { rules: { x: '(' }, ignore: 'a', fixedExponent: 1 } }))).toThrow(/attribution.rules.x/);

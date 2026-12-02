@@ -43,6 +43,13 @@ export interface GraphicsModel {
     displayPx: [number, number];
     /** What `setPixelCap` takes on this display, ascending; the last is `NATIVE_PIXEL_CAP`. */
     caps: number[];
+    /**
+     * The canvas the stored result was solved for, device pixels ("native" in a record means native of THIS
+     * canvas; null: nothing measured), and how: 'measured' on it, 'resolved' for it from the stored shots,
+     * or 'beyond' (the shots could not answer for a canvas this large: the calibration is offered again).
+     */
+    solvedForPx: [number, number] | null;
+    solvedBy: 'measured' | 'resolved' | 'beyond' | null;
   };
   rows: GraphicsRow[];
   /** The estimated-GPU bar: the predicted worst-shot p95 against the governor's budget, ms. */
@@ -67,6 +74,8 @@ export class GraphicsSettings {
     private readonly shots: readonly ShotMeasurement[] = [],
     private readonly calibratedWallMs: number | null = null,
     model?: CostModel,
+    /** The canvas the record was solved for and how (`StoredGraphics.canvasPx`, `.canvasSolve`). */
+    private readonly solvedFor: { px: [number, number] | null; by: 'measured' | 'resolved' | 'beyond' | null } = { px: null, by: null },
   ) {
     this.current = { ...profile, levels: { ...profile.levels } };
     this.model_ = model ?? declaredModel(settings, table.attribution);
@@ -77,13 +86,13 @@ export class GraphicsSettings {
    * and the cost model the calibration ended with (so the milliseconds are the same after a reload as right
    * after the run; a record without one predicts with the declared model).
    */
-  static fromRecord(table: QualityTable, settings: readonly RegisteredSetting[], displayPx: [number, number], rec: Pick<StoredGraphics, 'profile' | 'shots' | 'measuredAt' | 'model'>): GraphicsSettings {
-    return new GraphicsSettings(table, settings, displayPx, rec.profile, rec.shots, rec.measuredAt, rec.model ?? undefined);
+  static fromRecord(table: QualityTable, settings: readonly RegisteredSetting[], displayPx: [number, number], rec: Pick<StoredGraphics, 'profile' | 'shots' | 'measuredAt' | 'model'> & Partial<Pick<StoredGraphics, 'canvasPx' | 'canvasSolve'>>): GraphicsSettings {
+    return new GraphicsSettings(table, settings, displayPx, rec.profile, rec.shots, rec.measuredAt, rec.model ?? undefined, { px: rec.canvasPx ?? null, by: rec.canvasSolve ?? null });
   }
 
   /** A copy with the same table, settings, display, shots and cost model, at the current profile: change it without changing this one. */
   clone(): GraphicsSettings {
-    return new GraphicsSettings(this.table, this.settings, this.displayPx, this.current, this.shots, this.calibratedWallMs, this.model_);
+    return new GraphicsSettings(this.table, this.settings, this.displayPx, this.current, this.shots, this.calibratedWallMs, this.model_, this.solvedFor);
   }
 
   /**
@@ -171,6 +180,8 @@ export class GraphicsSettings {
         dynamic: outside.scaleMin < outside.scaleMax - 1e-6,
         displayPx: [...this.displayPx],
         caps: capsFor(this.table, this.displayPx),
+        solvedForPx: this.solvedFor.px ? [...this.solvedFor.px] : null,
+        solvedBy: this.solvedFor.by,
       },
       rows: this.settings.map(({ featureId, setting }) => ({
         settingId: setting.id,

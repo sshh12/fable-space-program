@@ -56,6 +56,7 @@ import {
   runProbe,
   seedPreset,
   storeCalibration,
+  whenCanvasSettled,
   type AdapterClass,
   type BenchNeeds,
   type CalibrationHost,
@@ -259,11 +260,12 @@ async function main(): Promise<void> {
    * A shot placed as the calibration flies it: the scene, the wait for idle and for the exposure, then the
    * ignition. (What the ignition does to the exposure is the lift-off itself: its first seconds are the shot.)
    */
-  const placeShot = async (shot: ShotDef, idleWaitS: number, stop?: () => boolean): Promise<void> => {
+  const placeShot = async (shot: ShotDef, idleWaitS: number, stop?: () => boolean): Promise<boolean> => {
     await placeScene(sceneOf(shot));
-    await idle(idleWaitS, stop, shot.id);
+    const reached = await idle(idleWaitS, stop, shot.id);
     if (shot.ignite) ignite();
     shotNow = shot.id;
+    return reached;
   };
 
   // Per-pass GPU timings when the device has timestamp queries; else the coarser path of runShot.
@@ -276,6 +278,9 @@ async function main(): Promise<void> {
   const host: CalibrationHost = {
     settings: () => app.renderer.core.quality.settings(),
     displayPx: () => [canvas.width, canvas.height],
+    // The canvas at its final size: unchanged for the table's settle time (a page that has just loaded, a window being dragged).
+    canvasSettled: () => whenCanvasSettled(() => [canvas.width, canvas.height], table.canvas, { now: () => performance.now(), wait: (ms) => new Promise((r) => setTimeout(r, ms)) }),
+    appliedProfile: () => app.renderer.core.quality.profile(),
     resident: () => residentFor(needs.shots, (p) => resident.has(p)),
     visible,
     whenVisible: () =>
@@ -295,13 +300,24 @@ async function main(): Promise<void> {
       let hidden = !visible();
       const watch = (): void => void (hidden ||= !visible());
       document.addEventListener('visibilitychange', watch);
+      // The canvas at any other size at any frame from here on: the frames of this shot are not one canvas's.
+      const size: [number, number] = [canvas.width, canvas.height];
+      let resized = false;
+      let watching = true;
+      const watchSize = (): void => {
+        if (!watching) return;
+        resized ||= canvas.width !== size[0] || canvas.height !== size[1];
+        requestAnimationFrame(watchSize);
+      };
+      requestAnimationFrame(watchSize);
+      let sceneIdle = true;
       const frames: FrameSample[] = [];
       try {
         await app.renderer.setQuality!(profile);
         app.renderer.setGovernor(o.governor);
         app.renderer.setPerfAttribution(o.attribution);
         o.onStage?.('loading');
-        await placeShot(shot, o.idleWaitS, () => hidden);
+        sceneIdle = await placeShot(shot, o.idleWaitS, () => hidden);
         o.onStage?.('settling');
         await seconds(o.settleS);
         o.onStage?.('measuring');
@@ -343,8 +359,10 @@ async function main(): Promise<void> {
         // (With windows the whole time's p95 is not kept apart: the largest window's stands for it.)
         const cpuP95Ms = windows.length > 0 ? Math.max(...windows) : app.renderer.perfSnapshot().cpu.p95;
         const [w, h] = app.renderer.frameContext?.renderSize ?? [canvas.width, canvas.height];
-        return { frames, cpuP95Ms, pixels: w * h, lost, hidden, ...(windows.length > 0 ? { cpuWindowsP95Ms: windows } : {}) };
+        resized ||= canvas.width !== size[0] || canvas.height !== size[1];
+        return { frames, cpuP95Ms, pixels: w * h, lost, hidden, resized, idle: sceneIdle, ...(windows.length > 0 ? { cpuWindowsP95Ms: windows } : {}) };
       } finally {
+        watching = false;
         document.removeEventListener('visibilitychange', watch);
         app.renderer.onGpuFrame(null);
         app.renderer.setPerfAttribution(false);
@@ -367,6 +385,8 @@ async function main(): Promise<void> {
     now: () => performance.now(),
     cpuReference: table.cpuReference,
     seed,
+    // One calibration at a time among the pages of the origin (the Web Locks API; a lease in localStorage without it).
+    exclusive: { locks: navigator.locks ?? null, storage: localStorage },
     onProgress: (p) => {
       progress.push(p);
       info.textContent = `CALIBRATING GRAPHICS FOR YOUR GPU\n${progressLine(p)}`;
@@ -377,12 +397,15 @@ async function main(): Promise<void> {
   const storeInput = (): Parameters<typeof storeCalibration>[0] => ({
     table,
     adapterKey: `bench-lab:${adapterKeyOf({ vendor: adapterInfo.vendor, architecture: adapterInfo.architecture, device: adapterInfo.device, description: adapterInfo.description })}`,
+    adapterTraits: null,
     adapterClass,
     context: null,
     safe: query.get('safe') === '1',
     storage: localStorage,
     settingIds: settingIds(),
     presetOf: (p) => presetOf({ table, settings: host.settings(), displayPx: host.displayPx() }, p),
+    // The canvas the stored profile is applied to: a record solved for a smaller one is solved again for this one.
+    canvas: { settings: host.settings(), displayPx: host.displayPx() },
   });
   const bench: BenchLab = {
     seed,

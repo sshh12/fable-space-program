@@ -62,6 +62,12 @@ export interface QualityTable {
   solver: {
     /** The solver keeps every shot's predicted p95 under this share of the governor's budget. */
     budgetShare: number;
+    /**
+     * A confirmation HOLDS at or under (budgetShare + holdTolerance) x the budget with its mean at or under
+     * the share: what the governor will hold (it restores only where the frame is predicted at or under the
+     * share). Above it the calibration re-solves or steps down (review 2, finding 2).
+     */
+    holdTolerance: number;
     /** The internal pixel caps it chooses between under the display's own pixels, megapixels, ascending; native is always the top. */
     pixelCaps: number[];
     /** Perceptual weight of one step of the pixel cap (the settings' weights are in their declarations). */
@@ -72,15 +78,26 @@ export interface QualityTable {
     minimum: { preset: PresetName; frameMs: number };
   };
   /**
+   * A result is solved for a canvas (review 2, finding 1). `regrow`: a record applied to a canvas with more
+   * than this many times the pixels it was solved for is re-solved from its stored shots. `extrapolate`: the
+   * re-solve carries a shot to at most this many times the pixels it was measured at; beyond it the answer
+   * stops at that bound and the calibration is offered again. `settleS` / `settleMaxS`: the canvas has its
+   * final size when it has not changed for settleS seconds; after settleMaxS of changes a run is aborted.
+   * `restarts`: how often a run is flown again after a resize under it.
+   */
+  canvas: { regrow: number; extrapolate: number; settleS: number; settleMaxS: number; restarts: number };
+  /**
    * The one-second probe (lead decision 6): the shot it flies at the seed preset before anything else, and
    * the headroom: the shots are then flown at the highest preset the probe predicts under `headroom` x the
-   * governor's budget, so a slow GPU never flies them at a few frames a second.
+   * governor's budget, so a slow GPU never flies them at a few frames a second. `disagree`: a probe flown
+   * later on a stored record that reads more than this factor away from the record's own probe, at the same
+   * profile and canvas, marks the record stale as another adapter's (review 2, finding 5).
    */
-  probe: { shot: string; settleS: number; measureS: number; headroom: number };
+  probe: { shot: string; settleS: number; measureS: number; headroom: number; disagree: number };
   calibration: {
     /** A shot with fewer measured frames than this per second of its measure time is not a measurement. */
     minFps: number;
-    /** How long a shot waits for the renderer to be idle (its tiles, models and maps in) before it settles, at most, s. */
+    /** How long a shot waits for the renderer to be idle (its tiles, models and maps in) before it settles, at most, s: a safety bound, not what ends the wait on the reference machine (a shot measured at the bound says so: `ShotRun.idle`). */
     idleWaitS: number;
     /** How often a shot is flown again after the tab was hidden under it, before the calibration gives up. */
     hiddenRetries: number;
@@ -152,6 +169,7 @@ export function parseQualityTable(json: unknown): QualityTable {
   const rules = obj(attribution['rules'], 'attribution.rules');
   const confirm = obj(t['confirm'], 'confirm');
   const probe = obj(t['probe'], 'probe');
+  const canvas = obj(t['canvas'], 'canvas');
   const calibration = obj(t['calibration'], 'calibration');
   const cpu = obj(t['cpuReference'], 'cpuReference');
   if (!Array.isArray(t['shots']) || t['shots'].length === 0) throw new TableError('shots', 'must be a non-empty list');
@@ -196,12 +214,20 @@ export function parseQualityTable(json: unknown): QualityTable {
     },
     solver: {
       budgetShare: num(solver['budgetShare'], 'solver.budgetShare', 0.1, 1),
+      holdTolerance: num(solver['holdTolerance'], 'solver.holdTolerance', 0, 0.2),
       pixelCaps: caps,
       resolutionWeight: num(solver['resolutionWeight'], 'solver.resolutionWeight', 0),
       confirmStepsMax: num(solver['confirmStepsMax'], 'solver.confirmStepsMax', 0, 8),
       minimum: { preset: preset(minimum['preset'], 'solver.minimum.preset'), frameMs: num(minimum['frameMs'], 'solver.minimum.frameMs', 1) },
     },
-    probe: { shot: str(probe['shot'], 'probe.shot'), settleS: num(probe['settleS'], 'probe.settleS', 0, 10), measureS: num(probe['measureS'], 'probe.measureS', 0.5, 10), headroom: num(probe['headroom'], 'probe.headroom', 1, 10) },
+    canvas: {
+      regrow: num(canvas['regrow'], 'canvas.regrow', 1, 4),
+      extrapolate: num(canvas['extrapolate'], 'canvas.extrapolate', 1, 64),
+      settleS: num(canvas['settleS'], 'canvas.settleS', 0, 10),
+      settleMaxS: num(canvas['settleMaxS'], 'canvas.settleMaxS', 0, 60),
+      restarts: num(canvas['restarts'], 'canvas.restarts', 0, 8),
+    },
+    probe: { shot: str(probe['shot'], 'probe.shot'), settleS: num(probe['settleS'], 'probe.settleS', 0, 10), measureS: num(probe['measureS'], 'probe.measureS', 0.5, 10), headroom: num(probe['headroom'], 'probe.headroom', 1, 10), disagree: num(probe['disagree'], 'probe.disagree', 1.05, 20) },
     calibration: {
       minFps: num(calibration['minFps'], 'calibration.minFps', 0.5, 60),
       idleWaitS: num(calibration['idleWaitS'], 'calibration.idleWaitS', 0, 120),
@@ -227,6 +253,9 @@ export function parseQualityTable(json: unknown): QualityTable {
     if (!table.shots.some((s) => s.id === id)) throw new TableError(field, `names no shot of the list (${table.shots.map((s) => s.id).join(', ')})`);
   if (new Set(table.shots.map((s) => s.id)).size !== table.shots.length) throw new TableError('shots', 'have duplicate ids');
   if (table.solver.budgetShare >= table.governor.pressure) throw new TableError('solver.budgetShare', 'must be under governor.pressure: a profile solved to the share has to sit under the line the governor trims at');
+  if (table.solver.budgetShare + table.solver.holdTolerance >= table.governor.pressure) throw new TableError('solver.holdTolerance', 'must leave budgetShare + holdTolerance under governor.pressure: a confirmation that holds must sit under the line the governor trims at');
+  if (table.canvas.regrow > table.governor.pressure / table.solver.budgetShare) throw new TableError('canvas.regrow', 'must be at most governor.pressure / solver.budgetShare: a profile solved to the share must stay under the pressure line on a canvas that is not re-solved');
+  if (table.canvas.settleMaxS < table.canvas.settleS) throw new TableError('canvas.settleMaxS', 'must be at least canvas.settleS');
   if (table.presets.ultra.pixelCap !== NATIVE_PIXEL_CAP) throw new TableError('presets.ultra.pixelCap', 'must be "native": the top of the scale is the display\'s own pixels');
   return table;
 }

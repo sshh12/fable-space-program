@@ -37,6 +37,8 @@ export interface GateHandoff {
   ms: number;
   /** What a calibration made now is stored with (the browser and the display: src/bench/store.ts). */
   context: CalibrationContext;
+  /** What tells this adapter from another of the same key (`GraphicsBootInput.adapterTraits` of src/bench); '' when none was read. */
+  traits: string;
 }
 
 declare global {
@@ -82,26 +84,67 @@ export async function startGate(opts: GateStart = {}): Promise<GateResult> {
     const report = emptyReport();
     report.reason = 'deviceFailed';
     report.reasonText = `The capability check failed: ${e instanceof Error ? e.message : String(e)}`;
-    result = { report, missing: [], warnings: [], insecure: false };
+    result = { report, missing: [], warnings: [], insecure: false, traits: '' };
   }
   const report = result.report;
-  window.__fspGate = { report, warnings: result.warnings, safe, ms: performance.now() - t0, context: contextOf(report) };
+  window.__fspGate = { report, warnings: result.warnings, safe, ms: performance.now() - t0, context: contextOf(report), traits: result.traits };
   document.documentElement.dataset['gate'] = report.pass ? 'pass' : `blocked:${report.reason}`;
   if (!report.pass) {
     showBlockPage(report, urls, result.insecure);
     return result;
   }
   showBanner(result.warnings);
+  const loadFailed = (message: string): void => {
+    document.documentElement.dataset['gate'] = 'loadFailed';
+    showLoadFailed(report, message, urls);
+  };
+  // A program that ARRIVES AND THROWS AS IT STARTS (review 2, finding 9d): until the program has taken the
+  // boot screen away (it removes #boot-splash when its own loading screen is up), an uncaught error or an
+  // unhandled rejection of the page shows the load-failed page with what was thrown, instead of the boot
+  // screen's "Still loading" line. Once the boot screen is gone the program owns its errors.
+  const stop = watchStart(loadFailed);
   try {
     const main = meta('fsp-main', '');
     if (opts.loadMain) await opts.loadMain();
     else if (main) await loadModule(main);
     else throw new Error('the page names no program (meta fsp-main)');
   } catch (e) {
-    document.documentElement.dataset['gate'] = 'loadFailed';
-    showLoadFailed(report, e instanceof Error ? e.message : String(e), urls);
+    stop();
+    loadFailed(e instanceof Error ? e.message : String(e));
   }
   return result;
+}
+
+/** The boot screen of the page (index.html): the program removes it when it has started. */
+const BOOT_SCREEN_ID = 'boot-splash';
+
+/**
+ * Watch the page from the pass to the program's start: the first uncaught error or unhandled rejection
+ * while the boot screen is still up is told to `failed` (once). Returns the function that ends the watch.
+ */
+function watchStart(failed: (message: string) => void): () => void {
+  let over = false;
+  const stop = (): void => {
+    over = true;
+    window.removeEventListener('error', onError);
+    window.removeEventListener('unhandledrejection', onRejection);
+  };
+  const told = (what: unknown): void => {
+    if (over) return;
+    stop();
+    // The program has started (its loading screen replaced the boot screen): from here on its errors are its own.
+    if (!document.getElementById(BOOT_SCREEN_ID)) return;
+    failed(`the game stopped as it started (${what instanceof Error ? what.message : String(what)})`);
+  };
+  function onError(e: ErrorEvent): void {
+    told(e.error !== undefined && e.error !== null ? e.error : e.message);
+  }
+  function onRejection(e: PromiseRejectionEvent): void {
+    told(e.reason);
+  }
+  window.addEventListener('error', onError);
+  window.addEventListener('unhandledrejection', onRejection);
+  return stop;
 }
 
 function emptyReport(): GateReport {

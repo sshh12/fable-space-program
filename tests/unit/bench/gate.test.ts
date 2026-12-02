@@ -269,6 +269,20 @@ describe('the keys of the stored settings (review finding 4)', () => {
     ];
     for (const [name, patch, brands] of cases) expect((await report(patch, brands)).fingerprint, name).toBe(ref.fingerprint);
   });
+  it('the gate hands on the adapter traits beside the key: equal for one adapter, different where a limit or a listed feature differs (review 2, finding 5)', async () => {
+    const traits = async (a: GateAdapter): Promise<string> => (await runGate(env(a))).traits;
+    const ref = await traits(fakeAdapter());
+    expect(ref).toMatch(/^[0-9a-f]{16}$/);
+    expect(await traits(fakeAdapter())).toBe(ref);
+    // The key is the same for all of these; the traits are not.
+    expect(await traits(fakeAdapter({ limits: { maxBufferSize: 2 ** 31 } }))).not.toBe(ref);
+    expect(await traits(fakeAdapter({ limits: { maxTextureDimension2D: 8192 } }))).not.toBe(ref);
+    expect((await runGate(env(fakeAdapter({ limits: { maxBufferSize: 2 ** 31 } })))).report.fingerprint).toBe((await runGate(env(fakeAdapter()))).report.fingerprint);
+    // A blocked visitor without an adapter has none, and the report itself does not carry them (they stay on the device).
+    const none = await runGate(env('none'));
+    expect(none.traits).toBe('');
+    expect(Object.keys((await runGate(env(fakeAdapter()))).report)).not.toContain('traits');
+  });
   it('another adapter has another key', () => {
     const base = { vendor: 'nvidia', architecture: 'blackwell' };
     const k = adapterKeyOf(base);
@@ -282,7 +296,20 @@ describe('the keys of the stored settings (review finding 4)', () => {
     const ref = contextOf(await report({}));
     expect(ref).toEqual({ browser: 'Chrome 142', displayBucket: 44 });
     expect(contextOf(await report({ windowCss: [1280, 700] }))).toEqual(ref);
-    expect(contextOf(await report({ windowCss: [2327, 1186], screenCss: [2327, 1309], dpr: 1.1 }))).toEqual(ref);
+    // PAGE ZOOM AS CHROMIUM REPORTS IT (review 2, finding 6): the screen keeps its CSS size, the ratio is
+    // multiplied by the zoom, the window's CSS size is divided by it. The values are those read in Chrome
+    // itself by tests/browser/gate/zoom.spec.ts (a profile whose default zoom level is set: the hand-off
+    // says how), on a 2560 x 1440 screen at an operating-system scale of 1.
+    // WAS: buckets 44, 45, 46, 43, 42 for the ratios 1.1, 1.25, 1.5, 0.9, 0.75 ("the display changed").
+    for (const zoom of [1.1, 1.25, 1.5, 0.9, 0.75, 2, 0.5]) {
+      const r = await report({ windowCss: [Math.round(2560 / zoom), Math.round(1305 / zoom)], screenCss: [2560, 1440], dpr: zoom });
+      expect(contextOf(r), `zoom ${zoom}`).toEqual(ref);
+      expect(r.displayPx).toEqual([Math.round(2560 * zoom), Math.round(1440 * zoom)]);
+    }
+    // The operating system's scale changes the screen's CSS size and the ratio together: 4K at 150 % is a
+    // 2560 x 1440 screen to the page, at 200 % a 1920 x 1080 one, zoomed or not.
+    expect(contextOf(await report({ screenCss: [2560, 1440], dpr: 1.5 }))).toEqual(ref);
+    expect(contextOf(await report({ screenCss: [1920, 1080], dpr: 2 * 1.25 })).displayBucket).toBe(42);
     expect(contextOf(await report({}, [{ brand: 'Google Chrome', version: '143' }])).browser).toBe('Chrome 143');
     expect(contextOf(await report({ screenCss: [3840, 2160] })).displayBucket).toBe(46);
     expect(contextOf(await report({ screenCss: [1920, 1080] })).displayBucket).toBe(42);

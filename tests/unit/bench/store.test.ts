@@ -49,7 +49,7 @@ const CHROME_142 = { browser: 'Chrome 142', displayBucket: 44 };
 const input = (storage: KeyValueStore | null, o: Partial<GraphicsBootInput> = {}): GraphicsBootInput => ({ table, adapterKey: 'adapter-a', adapterClass: 'discrete', context: CHROME_142, safe: false, storage, settingIds: ids, presetOf: (p) => presetOf({ table, settings, displayPx: display }, p), ...o });
 const record = (adapterKey: string, o: Partial<StoredGraphics> = {}): StoredGraphics => {
   const profile = presetProfile(table, 'high', ids);
-  return { adapterKey, origin: 'calibration', benchVersion: table.benchVersion, context: CHROME_142, measuredAt: 1, shots: [], cpuScore: 100, base: { profile, preset: 'high' }, overrides: { levels: {} }, profile, preset: 'high', predictedGpuMs: 5, floorShares: [], runMs: null, model: null, ...o };
+  return { adapterKey, adapterTraits: null, origin: 'calibration', benchVersion: table.benchVersion, context: CHROME_142, measuredAt: 1, shots: [], cpuScore: 100, base: { profile, preset: 'high' }, overrides: { levels: {} }, profile, preset: 'high', predictedGpuMs: 5, floorShares: [], runMs: null, model: null, canvasPx: null, canvasSolve: null, probe: null, probeDrift: null, ...o };
 };
 let calibrated: CalibrationResult | null = null;
 const calibration = async (): Promise<CalibrationResult> => (calibrated ??= await runCalibration(fakeHost(1), table, { now: () => 0, cpuReference: { frameP95Ms: 4, simMs: 43.7, simSteps: 1200 }, seed: 'high' }));
@@ -109,7 +109,9 @@ describe('the store', () => {
     expect(stored.runMs).toBe(31_500);
     expect(stored.model).toEqual(result.model);
     // What the screen shows right after the run, and what it shows from the record after a reload: the same milliseconds.
-    const live = new GraphicsSettings(table, settings, display, stored.profile, result.shots, stored.measuredAt, result.model).model();
+    const live = new GraphicsSettings(table, settings, display, stored.profile, result.shots, stored.measuredAt, result.model, { px: stored.canvasPx, by: stored.canvasSolve }).model();
+    // The record names the canvas it was solved for, and the model shows it (review 2, finding 1).
+    expect([stored.canvasPx, stored.canvasSolve, live.resolution.solvedForPx, live.resolution.solvedBy]).toEqual([display, 'measured', display, 'measured']);
     const read = readGraphics(s, 'adapter-a')!;
     const reloaded = GraphicsSettings.fromRecord(table, settings, display, read).model();
     expect(reloaded).toEqual(live);

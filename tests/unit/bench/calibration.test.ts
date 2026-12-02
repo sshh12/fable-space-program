@@ -13,6 +13,7 @@ import { declared, display, fakeHost, ids, settings, table } from './fixtures/fa
 const opts = (seed: PresetName = 'high', onProgress?: (p: CalibrationProgress) => void): CalibrationOptions => ({ now: () => 0, cpuReference: { frameP95Ms: 4, simMs: 43.7, simSteps: 1200 }, seed, onProgress });
 const budget = governorBudgetMs(table.targetFps);
 const limit = table.solver.budgetShare * budget;
+const hold = (table.solver.budgetShare + table.solver.holdTolerance) * budget;
 const SHOTS = table.shots.length;
 function memory(): KeyValueStore & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -194,11 +195,17 @@ describe('the confirmation measures the profile, and the model is corrected once
   it('a model that is optimistic for this GPU: corrected DOWNWARD, and the result holds', async () => {
     // The machine's settings do not get cheaper with fewer pixels at all (exponents 0), which the model expects.
     const truth = { ...declared, exponents: Object.fromEntries(ids.map((id) => [id, 0])), fixedExponent: 0.2 };
-    const host = fakeHost(2.2, { truth });
+    const host = fakeHost(2, { truth });
     const r = await runCalibration(host, table, opts());
     expect(r.confirm.resolved).toBe('down');
     expect(r.confirm.held).toBe(true);
-    expect(host.trueMs('liftoff', r.profile)).toBeLessThanOrEqual(budget);
+    // Held is what the governor will hold (review 2, finding 2): under the share plus the tolerance, not under the whole budget.
+    expect(host.trueMs('liftoff', r.profile)).toBeLessThanOrEqual(hold);
+    // The same machine 10 % slower cannot hold its lowest profile under that line (9.70 ms of 9.57): it says so, where it said "held" at 9.70 of 11.
+    const slower = await runCalibration(fakeHost(2.2, { truth }), table, opts());
+    expect([slower.confirm.held, slower.preset]).toEqual([false, 'low']);
+    expect(slower.confirm.measuredP95).toBeLessThanOrEqual(budget);
+    expect(slower.notes.join(' ')).toMatch(/the frame-rate governor holds 9.6 ms/);
     expect(r.confirm.runs).toBeLessThanOrEqual(2 + table.solver.confirmStepsMax);
   });
   it('terminates on a machine nothing holds on: at most 2 + confirmStepsMax confirmation runs, and it says not held', async () => {

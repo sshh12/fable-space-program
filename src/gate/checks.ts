@@ -9,7 +9,7 @@
  * `GATE_TIMEOUT_MS`. A GPU process that does not answer (a driver that hangs, a browser that lost its GPU
  * process) ends in the `deviceFailed` page with Reload, never on the boot screen.
  */
-import { adapterKeyOf, browserOf, FEATURE_WORDS, GATE_MIN_LIMITS, GATE_REQUIRED_FEATURES, gateClassify, isMobile, LIMIT_WORDS, needsKeyboard, type GateReason, type GateReport, type MobileSignals } from './report';
+import { adapterKeyOf, adapterTraitsOf, browserOf, FEATURE_WORDS, GATE_MIN_LIMITS, GATE_REQUIRED_FEATURES, gateClassify, isMobile, LIMIT_WORDS, needsKeyboard, type GateReason, type GateReport, type MobileSignals } from './report';
 
 /** The slice of a GPUAdapter the gate reads. */
 export interface GateAdapter {
@@ -48,6 +48,8 @@ export interface GateResult {
   warnings: string[];
   /** The page is not a secure context (the `noWebGpu` page then says so instead of "update the browser"). */
   insecure: boolean;
+  /** What tells this adapter from another of the same key (`adapterTraitsOf`); '' when no adapter was read. Stays on the device. */
+  traits: string;
 }
 
 /** Smallest window the menu is laid out for (frontend-ux 9.1 check 9): below it an overlay, not a block. */
@@ -86,12 +88,13 @@ export async function runGate(env: GateEnv): Promise<GateResult> {
   const missing: string[] = [];
   const warnings: string[] = [];
   let key = { vendor: '', architecture: '', device: '', description: '' };
+  let traits = '';
   const done = (reason: GateReason | null, text: string | null): GateResult => {
     report.pass = reason === null;
     report.reason = reason;
     report.reasonText = text;
     report.fingerprint = adapterKeyOf(key);
-    return { report, missing, warnings, insecure: !env.secureContext };
+    return { report, missing, warnings, insecure: !env.secureContext, traits };
   };
   const timeoutMs = env.timeoutMs === undefined ? GATE_TIMEOUT_MS : env.timeoutMs;
   const setTimer = env.setTimer || ((fn: () => void, ms: number): unknown => setTimeout(fn, ms));
@@ -131,6 +134,11 @@ export async function runGate(env: GateEnv): Promise<GateResult> {
   report.adapterClass = gateClassify(report.vendor, report.architecture, info.description || '');
   adapter.features.forEach((f) => report.features.push(f));
   report.features.sort();
+  const read = adapter;
+  traits = adapterTraitsOf(
+    (f) => read.features.has(f),
+    (name) => limitValue(read.limits, name),
+  );
   for (const name of Object.keys(GATE_MIN_LIMITS)) {
     const v = limitValue(adapter.limits, name);
     if (v !== undefined) report.limits[name] = v;

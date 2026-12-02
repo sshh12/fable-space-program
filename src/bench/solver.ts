@@ -2,8 +2,10 @@
  * The solver of frontend-ux 9.3: the internal pixel cap and the level of every declared setting that
  * maximise the perceptual weight (the pixel cap's steps x resolutionWeight + each setting's weight x its
  * level) while every shot's predicted p95 stays under budgetShare x the governor's budget; then a snap to a
- * named preset when every setting is within one level of it and the preset itself fits; then the step-down
- * after a confirmation run that came out over the budget.
+ * named preset when every setting is within one level of it, the preset itself fits AND ITS SCORE IS NOT
+ * LOWER (review 2, finding 8: the snap to High, 2.4 MP with every setting High, score 74, used to replace a
+ * solution of score 75 and more, which blocked the one step up of the pixel cap that holds); then the
+ * step-down after a confirmation run that does not hold.
  *
  * The pixel caps it chooses between are the table's caps that are below the display's own pixel count, and
  * NATIVE on top (`capsFor`): a display larger than the reference gets its own pixels when the measured cost
@@ -34,6 +36,11 @@ export interface SolveInput {
   targetFps?: number;
   /** The cost model (default: the declared one). */
   model?: CostModel;
+  /**
+   * The model's reach (a re-solve from stored shots for another canvas, boot.ts): pixel caps that would
+   * render more exterior pixels than this on the display are not candidates (the lowest cap always is).
+   */
+  maxPixels?: number;
 }
 
 export interface SolveResult {
@@ -49,6 +56,8 @@ export interface SolveResult {
   overBudget: boolean;
   /** Interior shots that are over the limit at the lowest profile and therefore did not bind the search (their prediction is in `predicted`). */
   exempt: string[];
+  /** The answer sits on the highest pixel cap `maxPixels` allowed while the display has higher ones: the shots could not say whether more would hold. */
+  capped: boolean;
 }
 
 const levelIndex = (l: QualityLevelName): number => QUALITY_LEVELS.indexOf(l);
@@ -110,12 +119,14 @@ export function solve(input: SolveInput): SolveResult {
   const targetFps = input.targetFps ?? table.targetFps;
   const limitMs = table.solver.budgetShare * governorBudgetMs(targetFps);
   const ids = settings.map((s) => s.setting.id);
-  const caps = capsFor(table, input.displayPx);
+  const every = capsFor(table, input.displayPx);
+  const maxPixels = input.maxPixels ?? Number.POSITIVE_INFINITY;
+  const caps = every.filter((c, i) => i === 0 || profilePixels(profileOf(table, c, {}, targetFps), input.displayPx) <= maxPixels);
   const lowest = profileOf(table, caps[0]!, Object.fromEntries(ids.map((id) => [id, 'low' as QualityLevelName])), targetFps);
   const atLowest = worstPrediction(input, lowest);
   const over = input.shots.filter((m) => atLowest.predicted[m.shotId]! > limitMs);
   const exempt = over.filter((m) => m.interior).map((m) => m.shotId);
-  if (over.some((m) => !m.interior) || exempt.length === input.shots.length) return { profile: lowest, preset: presetOf(input, lowest) ?? 'custom', predicted: atLowest.predicted, worstMs: atLowest.worst, limitMs, overBudget: true, exempt: [] };
+  if (over.some((m) => !m.interior) || exempt.length === input.shots.length) return { profile: lowest, preset: presetOf(input, lowest) ?? 'custom', predicted: atLowest.predicted, worstMs: atLowest.worst, limitMs, overBudget: true, exempt: [], capped: false };
   let best: { profile: ResolutionProfile; score: number; worst: number } | null = null;
   for (const cap of caps) {
     const levels: Record<string, QualityLevelName> = Object.fromEntries(ids.map((id) => [id, 'low' as QualityLevelName]));
@@ -144,20 +155,22 @@ export function solve(input: SolveInput): SolveResult {
     if (!best || score > best.score || (score === best.score && current < best.worst)) best = { profile: p, score, worst: current };
   }
   // (The lowest cap with every setting at Low fits the bound shots, so there is always a candidate.)
-  if (!best) return { profile: lowest, preset: presetOf(input, lowest) ?? 'custom', predicted: atLowest.predicted, worstMs: atLowest.worst, limitMs, overBudget: true, exempt: [] };
-  // Snap to the highest named preset that fits and that every setting of the solution is within one level of.
+  if (!best) return { profile: lowest, preset: presetOf(input, lowest) ?? 'custom', predicted: atLowest.predicted, worstMs: atLowest.worst, limitMs, overBudget: true, exempt: [], capped: false };
+  // Snap to the highest named preset that fits, that every setting of the solution is within one level of,
+  // and whose score is not lower than the solution's (a name is never bought with detail that holds).
   let chosen = best.profile;
   for (const name of [...PRESET_NAMES].reverse()) {
     const p = { ...presetProfile(table, name, ids), targetFps };
     const near = settings.every(({ setting }) => Math.abs(levelIndex(best.profile.levels[setting.id]!) - levelIndex(name)) <= 1);
     if (!near || Math.abs(capStep(table, input.displayPx, p.pixelCap) - capStep(table, input.displayPx, best.profile.pixelCap)) > 1) continue;
-    if (worstPrediction(input, p, exempt).worst <= limitMs) {
+    if (caps.includes(p.pixelCap) && worstPrediction(input, p, exempt).worst <= limitMs && scoreOf(input, p) >= best.score) {
       chosen = p;
       break;
     }
   }
   const w = worstPrediction(input, chosen, exempt);
-  return { profile: chosen, preset: presetOf(input, chosen) ?? 'custom', predicted: w.predicted, worstMs: w.worst, limitMs, overBudget: false, exempt };
+  const capped = caps.length < every.length && capStep(table, input.displayPx, chosen.pixelCap) >= caps.length - 1;
+  return { profile: chosen, preset: presetOf(input, chosen) ?? 'custom', predicted: w.predicted, worstMs: w.worst, limitMs, overBudget: false, exempt, capped };
 }
 
 /**

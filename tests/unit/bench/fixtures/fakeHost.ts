@@ -37,6 +37,17 @@ export const PASS_OF: Record<string, string> = { shadows: 'vehicle.shadow', ambi
 export interface FakeOptions {
   /** The display (default: the reference's 2560 x 1440). */
   displayPx?: [number, number];
+  /** The canvas by the number of flights made so far (a resize in the middle of a run); wins over `displayPx`. */
+  displayAt?: (flights: number) => [number, number];
+  /** The canvas changed size and came back within these calls (the flight reports it; the size read afterwards is the same). */
+  resizedAt?: (call: number) => boolean;
+  /** Something else sets this profile on the renderer during these calls (a settings screen, another run). */
+  outsideAt?: (call: number) => ResolutionProfile | null;
+  /** The frame-to-frame spread: every frame's times are multiplied by 1 + noise x u, u uniform in -1..1 from a seeded generator. */
+  noise?: number;
+  noiseSeed?: number;
+  /** The scene was not idle when the wait of these calls ended at its bound. */
+  notIdleAt?: (call: number) => boolean;
   resident?: boolean;
   /** The machine's true cost model (default: the declared one). */
   truth?: CostModel;
@@ -64,19 +75,30 @@ export interface FakeHost extends CalibrationHost {
   runs: { shotId: string; profile: ResolutionProfile; governor: boolean; attribution: boolean; measureS: number; ms: number }[];
   cpuCalls: number;
   show(): void;
-  /** The machine's true mean GPU ms of a shot at a profile. */
-  trueMs(shotId: string, profile: ResolutionProfile): number;
+  /** The machine's true mean GPU ms of a shot at a profile, on the canvas as it is now or on `canvas`. */
+  trueMs(shotId: string, profile: ResolutionProfile, canvas?: readonly [number, number]): number;
 }
 
 export function fakeHost(k: number, o: FakeOptions = {}): FakeHost {
-  const displayPx = o.displayPx ?? display;
+  const flights = (): number => host.runs.length;
+  const displayNow = (n = flights()): [number, number] => (o.displayAt ? o.displayAt(n) : (o.displayPx ?? display));
   const truth = o.truth ?? declared;
+  // A small seeded generator (mulberry32): the same host makes the same frames in every run of a test.
+  let seed = (o.noiseSeed ?? 1) >>> 0;
+  const uniform = (): number => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return (((t ^ (t >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+  };
+  let applied: ResolutionProfile | null = null;
   const shots = scaled(k);
   let visible = !o.startHidden;
   let wake: (() => void) | null = null;
-  const groupsAt = (shotId: string, profile: ResolutionProfile): Record<string, number> => {
+  const groupsAt = (shotId: string, profile: ResolutionProfile, canvas: readonly [number, number] = displayNow()): Record<string, number> => {
     const m = shots.find((s) => s.shotId === shotId)!;
-    const px = profilePixels(profile, displayPx, m.interior);
+    const px = profilePixels(profile, canvas, m.interior);
     const g = predictGroups(m, settings, profile.levels, px, truth);
     if (o.ballastMs) g['fixed'] = (g['fixed'] ?? 0) + (o.ballastMs * px) / m.pixels;
     return g;
@@ -85,7 +107,9 @@ export function fakeHost(k: number, o: FakeOptions = {}): FakeHost {
     runs: [],
     cpuCalls: 0,
     settings: () => settings,
-    displayPx: () => displayPx,
+    displayPx: () => displayNow(),
+    canvasSettled: async () => displayNow(),
+    appliedProfile: () => applied,
     resident: () => o.resident ?? true,
     visible: () => visible,
     whenVisible: () => (visible ? Promise.resolve() : new Promise<void>((r) => (wake = r))),
@@ -93,10 +117,12 @@ export function fakeHost(k: number, o: FakeOptions = {}): FakeHost {
       visible = true;
       wake?.();
     },
-    trueMs: (shotId, profile) => Object.values(groupsAt(shotId, profile)).reduce((a, b) => a + b, 0),
+    trueMs: (shotId, profile, canvas) => Object.values(groupsAt(shotId, profile, canvas)).reduce((a, b) => a + b, 0),
     async runShot(shot, profile, opts): Promise<ShotRun> {
       const call = host.runs.length;
-      const g = groupsAt(shot.id, profile);
+      const canvas = displayNow(call);
+      applied = profile;
+      const g = groupsAt(shot.id, profile, canvas);
       const ms = Object.values(g).reduce((a, b) => a + b, 0);
       host.runs.push({ shotId: shot.id, profile, governor: opts.governor, attribution: opts.attribution, measureS: opts.measureS, ms });
       opts.onStage?.('loading');
@@ -104,11 +130,16 @@ export function fakeHost(k: number, o: FakeOptions = {}): FakeHost {
       opts.onStage?.('measuring');
       if (o.throwAt === call) throw new Error('the scenario did not load');
       const m = shots.find((s) => s.shotId === shot.id)!;
-      const pixels = profilePixels(profile, displayPx, m.interior);
+      const pixels = profilePixels(profile, canvas, m.interior);
+      const outside = o.outsideAt?.(call) ?? null;
+      if (outside) applied = outside;
       if (o.lostAt === call) return { frames: [], cpuP95Ms: Number.NaN, pixels, lost: true, hidden: false };
       const n = o.frames ? o.frames(call, shot.id) : 60;
-      const frames: FrameSample[] = Array.from({ length: n }, () => (o.perPass === false ? { total: ms, passes: {} } : { total: ms, passes: Object.fromEntries(Object.entries(g).map(([group, v]) => [PASS_OF[group]!, v])) }));
-      return { frames, cpuP95Ms: 4, pixels, lost: false, hidden: o.hiddenAt?.(call) ?? false, ...(opts.cpuWindows && o.cpuWindows ? { cpuWindowsP95Ms: o.cpuWindows.slice(0, opts.cpuWindows) } : {}) };
+      const frames: FrameSample[] = Array.from({ length: n }, () => {
+        const f = o.noise ? 1 + o.noise * uniform() : 1;
+        return o.perPass === false ? { total: ms * f, passes: {} } : { total: ms * f, passes: Object.fromEntries(Object.entries(g).map(([group, v]) => [PASS_OF[group]!, v * f])) };
+      });
+      return { frames, cpuP95Ms: 4, pixels, lost: false, hidden: o.hiddenAt?.(call) ?? false, resized: o.resizedAt?.(call) ?? false, idle: !(o.notIdleAt?.(call) ?? false), ...(opts.cpuWindows && o.cpuWindows ? { cpuWindowsP95Ms: o.cpuWindows.slice(0, opts.cpuWindows) } : {}) };
     },
     async cpuProbe() {
       const list = o.cpuProbes ?? [60, 44, 43.7, 45];

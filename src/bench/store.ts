@@ -1,10 +1,10 @@
 /**
  * The graphics settings on this device (frontend-ux 9.6; user decision: settings stay on the device):
- * `localStorage['fsp.graphics.v1']` holds one record per ADAPTER (the gate's `adapterKeyOf`: a laptop that
- * switches GPUs keeps both), each with what was measured, the profile it gave (`base`), the player's own
- * choices on top of it (`overrides`), the profile applied (`profile` = base + overrides) and the governor's
- * record of the last sessions. Every access is wrapped: a private window that refuses storage gives "nothing
- * stored" and the game runs on the seed preset.
+ * `localStorage['fsp.graphics.v1']` holds one record per ADAPTER (the gate's `adapterKeyOf`, and beside it
+ * the gate's `adapterTraitsOf`: see below), each with what was measured, the canvas it was solved for, the
+ * profile it gave (`base`), the player's own choices on top of it (`overrides`), the profile applied
+ * (`profile` = base + overrides) and the governor's record of the last sessions. Every access is wrapped: a
+ * private window that refuses storage gives "nothing stored" and the game runs on the seed preset.
  *
  * THE PLAYER'S OWN CHOICE ALWAYS WINS AND IS NEVER LOST (lead decision 3, review finding 4):
  *  - the key is the adapter only; a new browser version, another window size, page zoom or another display
@@ -14,19 +14,40 @@
  *    STALE (`staleReasons`): it is offered again, never forced, and nothing applied changes until the
  *    player runs it;
  *  - a new calibration replaces `base` and the measurements, and the overrides are applied on top again.
- * A stored record is validated before use (`validRecord`): one the renderer would refuse is dropped.
+ *
+ * ONE KEY CAN BE TWO ADAPTERS (review 2, finding 5): in a stock Chrome the key is vendor and architecture,
+ * which a laptop's integrated and discrete part of one family share. Each record therefore also carries the
+ * adapter's TRAITS (a digest of limits and features that WebGPU exposes without a permission) and the
+ * one-second probe of its own run:
+ *  - a record whose traits are today's is read first; otherwise the newest record of the key is read all the
+ *    same (nothing of the player's is lost to a browser that changed a limit) and is STALE as 'adapter';
+ *    a calibration made then is stored BESIDE the other one, so a machine with two such adapters keeps both;
+ *  - where the traits are equal too, a one-second probe that reads more than `probe.disagree` away from the
+ *    record's own probe marks the record stale as 'adapter' (boot.ts `storeProbeCheck`).
+ *
+ * THE STORE TRUSTS NOTHING IT IS HANDED (review 2, finding 7): a record is validated in depth before it is
+ * read or written (`validRecord`: every shot a measurement, every number in its range), and a record that
+ * was measured EARLIER than the one in the storage never replaces it (`writeGraphics`): a settings screen or
+ * a second tab holding an old record cannot undo a newer calibration.
  */
 import type { QualityLevelName } from '@/core/contracts/render';
-import { QUALITY_LEVELS, validateProfile, type ResolutionProfile } from '@/render/core/quality';
+import { NATIVE_PIXEL_CAP, QUALITY_LEVELS, validateProfile, type ResolutionProfile } from '@/render/core/quality';
 import type { CostModel, ShotMeasurement } from './costModel';
-import { PRESET_NAMES, type PresetName } from './table';
+import { PRESET_NAMES, type PresetName, type QualityTable } from './table';
 
 export const GRAPHICS_STORE_KEY = 'fsp.graphics.v1';
-/** Adapters kept, the most recently used first. */
+/** Records kept, the most recently written first. */
 export const GRAPHICS_STORE_MAX = 4;
 /** The floor prompt: sessions in a row, and the share of flight time at the floor in each. */
 export const FLOOR_SESSIONS = 3;
 export const FLOOR_SHARE = 0.3;
+/** What a stored number may be at most: megapixels of a cap (the table's own range), a CPU score (100 is the reference machine), frames of a shot, milliseconds of a time. */
+const MAX_PIXEL_CAP_MP = 40;
+const MIN_PIXEL_CAP_MP = 0.1;
+const MAX_CPU_SCORE = 10_000;
+const MAX_FRAMES = 1_000_000;
+const MAX_MS = 600_000;
+const MAX_CANVAS_SIDE = 65_536;
 
 /** What a calibration was measured under, beside the adapter (the gate's `contextOf`). */
 export interface StoredContext {
@@ -44,6 +65,8 @@ export interface GraphicsOverrides {
 export interface StoredGraphics {
   /** The adapter's key (`CapabilityReport.fingerprint`). */
   adapterKey: string;
+  /** What tells this adapter from another of the same key (the gate's `adapterTraitsOf`, `window.__fspGate.traits`), as it was when the record was measured; null: unknown, or a record of before this member. */
+  adapterTraits: string | null;
   /** Where `base` came from: a full calibration, the one-second probe alone (the rest was skipped), a calibration that failed (the safe preset), or the seed preset of the class hint (nothing measured). */
   origin: 'calibration' | 'probe' | 'failed' | 'seed';
   benchVersion: number;
@@ -74,6 +97,26 @@ export interface StoredGraphics {
    * run. Null where no calibration made the record: the declared model is used.
    */
   model: CostModel | null;
+  /**
+   * The canvas `base` is solved for, device pixels (review 2, finding 1): "native" in `base.profile` means
+   * native of THIS canvas. Null: nothing was measured, or a record of before this member.
+   */
+  canvasPx: [number, number] | null;
+  /**
+   * How `base` came to be the answer for `canvasPx`: 'measured' (the run was flown on it), 'resolved' (solved
+   * again from the stored shots when the record was applied to a larger canvas: boot.ts `fitToCanvas`),
+   * 'beyond' (solved again as far as the shots reach, `canvas.extrapolate`: the calibration is stale as
+   * 'canvas' and offered). Null with `canvasPx` null.
+   */
+  canvasSolve: 'measured' | 'resolved' | 'beyond' | null;
+  /** The one-second probe of the run that measured the record (null: none, or a record of before this member). */
+  probe: ShotMeasurement | null;
+  /**
+   * Set when a one-second probe flown later on this record read more than `probe.disagree` away from
+   * `probe` (the factor now / then, at the same profile and canvas): the record is stale as 'adapter'. Null:
+   * no such probe, or it agreed.
+   */
+  probeDrift: number | null;
 }
 
 export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
@@ -94,52 +137,94 @@ export function overridesOf(base: ResolutionProfile, profile: ResolutionProfile)
   return o;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const finite = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 const isPreset = (v: unknown): v is PresetName | 'custom' => v === 'custom' || PRESET_NAMES.includes(v as PresetName);
-const okProfile = (p: unknown): p is ResolutionProfile => {
+const isLevel = (v: unknown): v is QualityLevelName => QUALITY_LEVELS.includes(v as QualityLevelName);
+const okCap = (v: unknown): boolean => v === NATIVE_PIXEL_CAP || finite(v, MIN_PIXEL_CAP_MP, MAX_PIXEL_CAP_MP);
+
+/** A profile the renderer takes, with its numbers in the ranges the table's parser gives them; with a table: on the table's own lines. */
+function okProfile(p: unknown, table?: QualityTable): p is ResolutionProfile {
+  if (!isObject(p)) return false;
   try {
-    validateProfile(p as ResolutionProfile);
-    return true;
+    validateProfile(p as unknown as ResolutionProfile);
   } catch {
     return false;
   }
-};
+  const x = p as unknown as ResolutionProfile;
+  if (!okCap(x.pixelCap) || !finite(x.renderScaleMin, 0.1, 1)) return false;
+  if (x.pixelFloor !== undefined && !finite(x.pixelFloor, 0, MAX_PIXEL_CAP_MP)) return false;
+  if (x.interiorPixelMin !== undefined && !finite(x.interiorPixelMin, 0, MAX_PIXEL_CAP_MP)) return false;
+  if (!table) return true;
+  // Bound by the table (review 2, finding 7): no cap under its lowest, its resolution minima, its governor lines.
+  if (x.pixelCap < table.solver.pixelCaps[0]! - 1e-9) return false;
+  if (x.renderScaleMin !== table.resolution.floorOfCap || x.pixelFloor !== table.resolution.floorPixels || x.interiorPixelMin !== table.resolution.interiorPixels) return false;
+  const g = x.governor;
+  return g === undefined || (g.pressure === table.governor.pressure && g.share === table.solver.budgetShare && g.qualityExponent === table.governor.qualityExponent && finite(g.pixelExponent, 0, REFIT_EXPONENT_MAX));
+}
+/** The largest pixel exponent a refit gives (costModel.ts). */
+const REFIT_EXPONENT_MAX = 1.5;
 
-/** A record as this module writes it and as the renderer takes it: anything else in the storage is not used. */
-export function validRecord(r: unknown): r is StoredGraphics {
-  if (typeof r !== 'object' || r === null) return false;
+/** A shot's measurement as `measureShot` gives it for a shot that measured something. */
+export function okMeasurement(m: unknown): m is ShotMeasurement {
+  if (!isObject(m)) return false;
+  if (typeof m['shotId'] !== 'string' || m['shotId'].length === 0 || typeof m['interior'] !== 'boolean' || typeof m['perPass'] !== 'boolean') return false;
+  if (!finite(m['pixels'], 1, MAX_CANVAS_SIDE * MAX_CANVAS_SIDE) || !Number.isInteger(m['frames']) || !finite(m['frames'], 1, MAX_FRAMES)) return false;
+  if (!finite(m['gpuP95'], Number.MIN_VALUE, MAX_MS) || !finite(m['gpuMean'], Number.MIN_VALUE, MAX_MS) || !finite(m['cpuP95'], 0, MAX_MS)) return false;
+  if (!isObject(m['levels']) || !Object.values(m['levels']).every(isLevel)) return false;
+  return isObject(m['groups']) && Object.values(m['groups']).every((v) => finite(v, 0, MAX_MS));
+}
+
+const okExponent = (e: unknown): boolean => finite(e, 0, 2);
+/** A cost model as `refitModel` gives it: every exponent a number in 0..2, the refit groups named. */
+function okModel(m: unknown): m is CostModel {
+  if (!isObject(m)) return false;
+  if (!isObject(m['exponents']) || !Object.values(m['exponents']).every(okExponent)) return false;
+  return okExponent(m['fixedExponent']) && Array.isArray(m['refit']) && m['refit'].every((g) => typeof g === 'string');
+}
+
+const okCanvas = (c: unknown): boolean => Array.isArray(c) && c.length === 2 && c.every((x) => Number.isInteger(x) && finite(x, 1, MAX_CANVAS_SIDE));
+const absentOrNull = (v: unknown): boolean => v === undefined || v === null;
+
+/**
+ * A record as this module writes it and as the renderer takes it: anything else in the storage is not used.
+ * In depth: every shot and the probe are measurements, every number is in its range (no pixel cap of a
+ * billionth of a megapixel, no CPU score of a billion), the canvas is a size. With a `table` the two profiles
+ * are also on the table's lines (its lowest cap, its resolution minima, its governor rule): what boot.ts
+ * asks of a record before it writes one. A record that passes never makes `GraphicsSettings` or the solver throw.
+ */
+export function validRecord(r: unknown, table?: QualityTable): r is StoredGraphics {
+  if (!isObject(r)) return false;
   const x = r as Partial<StoredGraphics>;
   if (typeof x.adapterKey !== 'string' || x.adapterKey.length === 0) return false;
+  if (!(absentOrNull(x.adapterTraits) || typeof x.adapterTraits === 'string')) return false;
   if (x.origin !== 'calibration' && x.origin !== 'probe' && x.origin !== 'failed' && x.origin !== 'seed') return false;
-  if (typeof x.benchVersion !== 'number' || !Number.isFinite(x.benchVersion)) return false;
-  if (!(x.measuredAt === null || (typeof x.measuredAt === 'number' && Number.isFinite(x.measuredAt)))) return false;
-  if (!(x.cpuScore === null || (typeof x.cpuScore === 'number' && Number.isFinite(x.cpuScore) && x.cpuScore > 0))) return false;
-  if (!(x.predictedGpuMs === null || (typeof x.predictedGpuMs === 'number' && Number.isFinite(x.predictedGpuMs)))) return false;
-  if (!okProfile(x.profile) || !isPreset(x.preset)) return false;
-  if (typeof x.base !== 'object' || x.base === null || !okProfile(x.base.profile) || !isPreset(x.base.preset)) return false;
+  if (!finite(x.benchVersion, 0, 1e9)) return false;
+  if (!(x.measuredAt === null || finite(x.measuredAt, 0, 1e16))) return false;
+  if (!(x.cpuScore === null || finite(x.cpuScore, Number.MIN_VALUE, MAX_CPU_SCORE))) return false;
+  if (!(x.predictedGpuMs === null || finite(x.predictedGpuMs, 0, MAX_MS))) return false;
+  if (!okProfile(x.profile, table) || !isPreset(x.preset)) return false;
+  if (!isObject(x.base) || !okProfile(x.base.profile, table) || !isPreset(x.base.preset)) return false;
   const o = x.overrides;
-  if (typeof o !== 'object' || o === null || typeof o.levels !== 'object' || o.levels === null) return false;
-  if (!Object.values(o.levels).every((l) => QUALITY_LEVELS.includes(l))) return false;
-  if (o.pixelCap !== undefined && !(Number.isFinite(o.pixelCap) && o.pixelCap > 0)) return false;
-  if (o.targetFps !== undefined && !(Number.isFinite(o.targetFps) && o.targetFps >= 20 && o.targetFps <= 360)) return false;
-  if (!(x.context === null || (typeof x.context === 'object' && typeof x.context.browser === 'string' && typeof x.context.displayBucket === 'number'))) return false;
-  if (!Array.isArray(x.shots) || !Array.isArray(x.floorShares) || !x.floorShares.every((s) => typeof s === 'number' && s >= 0 && s <= 1)) return false;
-  // The two members added later: absent in an older record (read as null), validated when present.
-  if (!(x.runMs === undefined || x.runMs === null || (typeof x.runMs === 'number' && Number.isFinite(x.runMs) && x.runMs >= 0))) return false;
-  if (!(x.model === undefined || x.model === null || okModel(x.model))) return false;
+  if (!isObject(o) || !isObject(o.levels) || !Object.values(o.levels).every(isLevel)) return false;
+  if (o.pixelCap !== undefined && !okCap(o.pixelCap)) return false;
+  if (o.targetFps !== undefined && !finite(o.targetFps, 20, 360)) return false;
+  if (!(x.context === null || (isObject(x.context) && typeof x.context.browser === 'string' && finite(x.context.displayBucket, 0, 200)))) return false;
+  if (!Array.isArray(x.shots) || !x.shots.every(okMeasurement)) return false;
+  if (!Array.isArray(x.floorShares) || !x.floorShares.every((s) => finite(s, 0, 1))) return false;
+  // The members added later: absent in an older record (read as null), validated when present.
+  if (!(absentOrNull(x.runMs) || finite(x.runMs, 0, 1e9))) return false;
+  if (!(absentOrNull(x.model) || okModel(x.model))) return false;
+  if (!(absentOrNull(x.canvasPx) || okCanvas(x.canvasPx))) return false;
+  if (!(absentOrNull(x.canvasSolve) || x.canvasSolve === 'measured' || x.canvasSolve === 'resolved' || x.canvasSolve === 'beyond')) return false;
+  if (absentOrNull(x.canvasPx) !== absentOrNull(x.canvasSolve)) return false;
+  if (!(absentOrNull(x.probe) || okMeasurement(x.probe))) return false;
+  if (!(absentOrNull(x.probeDrift) || finite(x.probeDrift, Number.MIN_VALUE, 1e6))) return false;
   return true;
 }
 
-const okExponent = (e: unknown): boolean => typeof e === 'number' && Number.isFinite(e) && e >= 0 && e <= 2;
-/** A cost model as `refitModel` gives it: every exponent a number in 0..2, the refit groups named. */
-function okModel(m: unknown): m is CostModel {
-  if (typeof m !== 'object' || m === null) return false;
-  const x = m as Partial<CostModel>;
-  if (typeof x.exponents !== 'object' || x.exponents === null || !Object.values(x.exponents).every(okExponent)) return false;
-  return okExponent(x.fixedExponent) && Array.isArray(x.refit) && x.refit.every((g) => typeof g === 'string');
-}
-
-/** A valid record with the later members stated (an older record has neither). */
-const withLaterMembers = (r: StoredGraphics): StoredGraphics => ({ ...r, runMs: r.runMs ?? null, model: r.model ?? null });
+/** A valid record with the later members stated (an older record has none of them). */
+const withLaterMembers = (r: StoredGraphics): StoredGraphics => ({ ...r, adapterTraits: r.adapterTraits ?? null, runMs: r.runMs ?? null, model: r.model ?? null, canvasPx: r.canvasPx ?? null, canvasSolve: r.canvasSolve ?? null, probe: r.probe ?? null, probeDrift: r.probeDrift ?? null });
 
 function readAll(storage: KeyValueStore | null): Document {
   if (!storage) return { records: [] };
@@ -147,29 +232,39 @@ function readAll(storage: KeyValueStore | null): Document {
     const raw = storage.getItem(GRAPHICS_STORE_KEY);
     if (!raw) return { records: [] };
     const doc = JSON.parse(raw) as Partial<Document>;
-    return { records: Array.isArray(doc.records) ? doc.records.filter(validRecord).map(withLaterMembers) : [] };
+    return { records: Array.isArray(doc.records) ? doc.records.filter((r) => validRecord(r)).map(withLaterMembers) : [] };
   } catch {
     return { records: [] };
   }
 }
 
-/** The record of this adapter, or null (nothing stored, the storage refused, or what is stored is not valid). */
-export function readGraphics(storage: KeyValueStore | null, adapterKey: string): StoredGraphics | null {
-  return readAll(storage).records.find((r) => r.adapterKey === adapterKey) ?? null;
+/** Two records are one adapter's: the same key, and the same traits where both state them. */
+const sameAdapter = (a: Pick<StoredGraphics, 'adapterKey'> & Partial<Pick<StoredGraphics, 'adapterTraits'>>, key: string, traits: string | null | undefined): boolean => a.adapterKey === key && (absentOrNull(a.adapterTraits) || absentOrNull(traits) || a.adapterTraits === traits);
+
+/**
+ * The record of this adapter, or null (nothing stored, the storage refused, or what is stored is not valid).
+ * With `traits` (the gate's `adapterTraitsOf`): the record measured under these traits when there is one;
+ * otherwise the newest record of the key, which `staleReasons` then calls stale as 'adapter'.
+ */
+export function readGraphics(storage: KeyValueStore | null, adapterKey: string, traits?: string | null): StoredGraphics | null {
+  const records = readAll(storage).records.filter((r) => r.adapterKey === adapterKey);
+  return records.find((r) => sameAdapter(r, adapterKey, traits)) ?? records[0] ?? null;
 }
 
-/** Why a stored record's measurement no longer describes this machine as it is now. */
-export type StaleReason = 'notCalibrated' | 'benchVersion' | 'browser' | 'display';
+/** Why a stored record's measurement no longer describes this machine as it is now: what the record and the gate's context say, and what the canvas and the adapter say (review 2). */
+export type ContextStaleReason = 'notCalibrated' | 'benchVersion' | 'browser' | 'display';
+export type StaleReason = ContextStaleReason | 'canvas' | 'adapter';
 
 /**
  * Why the calibration should be OFFERED again (never forced; the stored profile stays applied):
  *  - 'notCalibrated': the record holds no full calibration (the player skipped after the probe, or it failed);
  *  - 'benchVersion': the benchmark changed since;
  *  - 'browser' / 'display': it was measured under another browser version or another display.
- * A shell may offer loudly for the first three and keep 'browser' to a line on the settings screen.
+ * A shell may offer loudly for all but 'browser', which is a line on the settings screen. `staleNow` adds
+ * the two reasons of review 2 (the canvas, the adapter); `startGraphics` gives them all.
  */
-export function staleReasons(rec: StoredGraphics, benchVersion: number, context: StoredContext | null): StaleReason[] {
-  const out: StaleReason[] = [];
+export function staleReasons(rec: StoredGraphics, benchVersion: number, context: StoredContext | null): ContextStaleReason[] {
+  const out: ContextStaleReason[] = [];
   if (rec.origin !== 'calibration') out.push('notCalibrated');
   if (rec.benchVersion !== benchVersion) out.push('benchVersion');
   if (rec.origin === 'calibration' && rec.context && context) {
@@ -179,11 +274,35 @@ export function staleReasons(rec: StoredGraphics, benchVersion: number, context:
   return out;
 }
 
-/** Store a record (this adapter's replaced, moved to the front). False when the storage refused or the record is not valid. */
-export function writeGraphics(storage: KeyValueStore | null, rec: StoredGraphics): boolean {
-  if (!storage || !validRecord(rec)) return false;
+/**
+ * Every reason the calibration should be offered again: `staleReasons`, and
+ *  - 'canvas': the record is applied to a canvas so much larger than the one it was measured on that its
+ *    shots could not say what holds there (the profile in force is the highest they could answer for);
+ *  - 'adapter': the adapter's traits today (`traits`: the gate's `adapterTraitsOf`) are not the record's, or
+ *    a one-second probe disagreed with the record's own (`probeDrift`): the same key, another GPU.
+ * Both are offered loudly.
+ */
+export function staleNow(rec: StoredGraphics, benchVersion: number, context: StoredContext | null, traits?: string | null): StaleReason[] {
+  const out: StaleReason[] = staleReasons(rec, benchVersion, context);
+  if (rec.canvasSolve === 'beyond') out.push('canvas');
+  if ((rec.origin === 'calibration' || rec.origin === 'probe') && (!sameAdapter(rec, rec.adapterKey, traits) || !absentOrNull(rec.probeDrift))) out.push('adapter');
+  return out;
+}
+
+const measuredOrder = (r: Pick<StoredGraphics, 'measuredAt'>): number => r.measuredAt ?? Number.NEGATIVE_INFINITY;
+
+/**
+ * Store a record (this adapter's replaced, moved to the front). False when the storage refused, the record
+ * is not valid (with `table`: not on the table's lines either), or the storage holds a record of this
+ * adapter that was MEASURED LATER than this one: an older record never replaces a newer measurement.
+ * `measuredNow`: the record is a measurement made now (a calibration, a probe): it replaces whatever is there.
+ */
+export function writeGraphics(storage: KeyValueStore | null, rec: StoredGraphics, o: { table?: QualityTable; measuredNow?: boolean } = {}): boolean {
+  if (!storage || !validRecord(rec, o.table)) return false;
   const doc = readAll(storage);
-  const records = [rec, ...doc.records.filter((r) => r.adapterKey !== rec.adapterKey)].slice(0, GRAPHICS_STORE_MAX);
+  const mine = (r: StoredGraphics): boolean => sameAdapter(r, rec.adapterKey, rec.adapterTraits);
+  if (!o.measuredNow && doc.records.some((r) => mine(r) && measuredOrder(r) > measuredOrder(rec))) return false;
+  const records = [rec, ...doc.records.filter((r) => !mine(r))].slice(0, GRAPHICS_STORE_MAX);
   try {
     storage.setItem(GRAPHICS_STORE_KEY, JSON.stringify({ records }));
     return true;
