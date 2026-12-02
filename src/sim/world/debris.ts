@@ -9,10 +9,30 @@ import { padLocationOf } from '@/core/defs/sites';
 import { quat } from '@/core/math/quat';
 import { DEG, RAD } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
+import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
+import type { UniverseRules } from '@/core/contracts/net';
 import { dirFromLatLon } from '../frames/bodyFrames';
-import type { FarObject } from '../island';
+import type { BodyFrames, FarObject, FarSet, Island, TerrainPolicy } from '../island';
 import type { Vessel } from '../vessel';
-import type { World } from './sim';
+import type { Presenter } from '../view/presenter';
+
+/** What the debris rules and the record of fates read of their host (the single-clock host is one). */
+export interface DebrisHost {
+  readonly defs: DefLibrary;
+  readonly scenario: ScenarioDef;
+  readonly rules: UniverseRules;
+  readonly frames: BodyFrames;
+  readonly policy: Pick<TerrainPolicy, 'drop'>;
+  readonly view: Pick<Presenter, 'push'>;
+  readonly island: Pick<Island, 'member' | 'remove' | 'bodyId'>;
+  readonly far: Pick<FarSet, 'objects' | 'find' | 'discard'>;
+  readonly ut: number;
+  readonly active: Vessel;
+  readonly roster: readonly Vessel[];
+  /** Vessels that are gone since the last control tick. */
+  readonly gone: Set<Vessel>;
+  controllable(v: Vessel): boolean;
+}
 
 /** Uncontrollable vessels a session keeps. */
 export const MAX_DEBRIS = 24;
@@ -38,7 +58,7 @@ export class Debris {
   readonly fates: DebrisFate[] = [];
 
   constructor(
-    private readonly w: World,
+    private readonly w: DebrisHost,
     private readonly startPad: string,
   ) {}
 

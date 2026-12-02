@@ -13,6 +13,7 @@ import { createLocalSession, LocalUniverseSession } from '@/session';
 import { debrisDifferences, fatesOf, guardObserver, readGuard, sampleDifferences, survivorsOf, type GuardSample } from '../../../tools/sim/trajectoryGuard';
 import { repoRoot } from '../../../tools/sim/realWorld';
 import { flyOn, type Flown } from './helpers';
+import { MILESTONE_FILE, recorded, type MilestoneFile } from './recordMilestones';
 
 let flight: Flown;
 let samples: GuardSample[];
@@ -67,6 +68,22 @@ describe('the lunar-direct mission on createLocalSession against the trajectory 
     const golden = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests', 'mission', 'golden.json'), 'utf8')) as { hash: string; steps: number };
     expect(flight.run.stats.steps).toBe(golden.steps);
     expect(flight.hash).toBe(golden.hash);
+  });
+
+  it('the objectives observer of the universe: the 17 milestones are those the single-clock host observed, in every field (the id, the time and every number of the data, to the bit)', () => {
+    const golden = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests', 'mission', 'golden.json'), 'utf8')) as { hash: string; steps: number };
+    const file = JSON.parse(fs.readFileSync(MILESTONE_FILE, 'utf8')) as MilestoneFile;
+    // (The recording is of the flight the golden hash is of.)
+    expect([file.hash, file.steps]).toEqual([golden.hash, golden.steps]);
+    expect(file.milestones).toHaveLength(17);
+    const now = flight.run.last.milestones.map(recorded);
+    expect(now.map((m) => m.id)).toEqual(file.milestones.map((m) => m.id));
+    for (let i = 0; i < now.length; i++) expect(now[i], now[i]!.id).toEqual(file.milestones[i]);
+    // It is the observer of src/universe that kept them, attached to the pilot's craft.
+    const s = flight.sim as LocalUniverseSession;
+    expect(s.mission.constructor.name).toBe('ObjectivesObserver');
+    expect(s.mission.craftId).toBe(s.active.crafts[s.active.helm.craft]!.craftId);
+    expect(s.mission.vesselId()).toBe(flight.run.last.activeVesselId);
   });
 
   it('it flew in the universe: one pilot on the live clock at the end tick, every vessel left a row of the directory, every removed one gone from it', () => {

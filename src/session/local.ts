@@ -17,11 +17,11 @@
  * it is about, stepped with the pilot's clock: the pilot's rails warp is bounded by it, and the refusal names
  * the craft and the reason. Another craft's loss does not fail the objectives of the pilot's craft.
  *
- * What is still `World`'s: the view (`Presenter`, `Planning`, `PilotSeat`), the pacer, the warp ladder, the
- * commands and the objectives (`MissionWatch`) are the modules of src/sim/view and src/sim/world, which this
- * session hands itself to. Those of src/sim/world are typed against the class `World`; they read public
- * members only, all of which this class has (`asWorld`, the one cast; they take an interface when they move
- * with session-switch).
+ * What is shared with `World`: the view (`Presenter`, `Planning`, `PilotSeat`) of src/sim/view, and of
+ * src/sim/world the pacer, the warp ladder, the pilot's commands, the record of fates and the state hash,
+ * each of which takes the narrow interface it reads (`PacedClock`, `LadderHost`, `CommandHost`, `DebrisHost`,
+ * `HashedSession`): this session is one of each, with no cast. The objectives are the universe's observer
+ * (`ObjectivesObserver` of src/universe/objectives.ts), attached to the craft the pilot flies.
  */
 import type { ControlInputs, PlayerCommands } from '@/core/contracts/controls';
 import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS, type DefLibrary, type ScenarioDef } from '@/core/contracts/defs';
@@ -42,15 +42,14 @@ import { PilotSeat, type SeatHost } from '@/sim/view/seat';
 import { PILOT_ACCOUNT, type WorldStats } from '@/sim/world/api';
 import { makeCommands } from '@/sim/world/commands';
 import { Debris, type DebrisFate } from '@/sim/world/debris';
-import { MissionWatch } from '@/sim/world/mission';
 import { FramePacer, type PacedClock } from '@/sim/world/pacing';
-import type { World } from '@/sim/world/sim';
 import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, settleRequests, warmStartSurface } from '@/sim/world/start';
 import { sessionStateHash } from '@/sim/world/stateHash';
 import { WarpLadder } from '@/sim/world/warpLadder';
 import { UniverseHost, type HostFate, type HostedIsland } from '@/universe/host';
+import { ObjectivesObserver, vesselOfCraft } from '@/universe/objectives';
 import { ManualTime, MemoryStorage } from '@/universe/memory';
-import { debugSetTick, debugSetVesselState, islandsOfClock } from '@/universe/sessionSupport';
+import { debugSetTick, debugSetVesselState, islandsOfClock, settleOutside } from '@/universe/sessionSupport';
 import { Universe } from '@/universe/universe';
 
 export interface LocalSessionOptions {
@@ -61,9 +60,6 @@ export interface LocalSessionOptions {
   /** The render root of the snapshots: the active vessel's SOI body (default), or the library's root body, never replaced. */
   renderRoot?: 'soiBody' | 'rootBody';
 }
-
-/** The modules of src/sim/world read their host through the class `World`; this session has every public member they read. */
-const asWorld = (s: LocalUniverseSession): World => s as unknown as World;
 
 /** What another vessel is doing that holds the pilot's clock, in the words of the refusal that names it. */
 const HOLDS_THE_CLOCK: Record<IntegrationCause, string> = {
@@ -96,7 +92,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   readonly view: Presenter;
   readonly seat: PilotSeat;
   readonly ladder: WarpLadder;
-  readonly mission: MissionWatch;
+  /** The objectives of the craft the pilot flies (the scenario's craft; the craft of the vessel the pilot takes). */
+  readonly mission: ObjectivesObserver;
   readonly debris: Debris;
 
   /** The in-process universe: the directory, its host of islands, and the time and the store it was given. */
@@ -120,6 +117,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private started = false;
   private wasHeld = false;
   private wasGrounded = false;
+  /** The vessel that held the objectives' craft when last asked (the first row looked at the next time). */
+  private craftVessel: string | null = null;
 
   /** Every vessel of the session in the order it came into being (the order of the snapshot and of the state hash). */
   roster: Vessel[] = [];
@@ -160,8 +159,21 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.universeHost.retainJournal = false;
     this.frames = this.universeHost.frames;
     this.policy = this.universeHost.policy;
-    this.mission = new MissionWatch(asWorld(this));
-    this.debris = new Debris(asWorld(this), startPad);
+    this.mission = new ObjectivesObserver(defs, scenario, this.startCraftId, {
+      frames: this.frames,
+      terrain: opts.terrain,
+      ut: () => this.ut,
+      vesselOf: (craftId) => (this.craftVessel = vesselOfCraft(this.directory.vessels, craftId, this.craftVessel)),
+      islandOf: (vesselId) => this.universeHost.islandOfMember(vesselId)?.island ?? null,
+      patches: () => {
+        this.ensurePatches();
+        return this.plan.patches.current;
+      },
+      facts: () => ({ incompleteQueries: this.incompleteQueries, terrainWarpClamps: this.terrainWarpClamps, vesselCount: this.roster.length }),
+      resting: (bodyId, exceptVesselId) => this.restingOn(bodyId, exceptVesselId),
+      emit: (event) => this.view.push(event),
+    });
+    this.debris = new Debris(this, startPad);
     this.plan = new Planning(this.frames);
     this.plan.targetBodyId = scenario.target && defs.bodies[scenario.target] ? scenario.target : null;
     this.plan.onPatches = () => this.relimit();
@@ -175,7 +187,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       events: (source, events) => this.heard(source.islandId, source.bodyId, events),
       gone: (fate) => this.lost(fate),
     };
-    this.commands = makeCommands(asWorld(this));
+    this.commands = makeCommands(this);
     this.debug = this.makeDebug();
     // The scenario vessel on the surface the terrain authority has before its tiles are in: what the start's
     // terrain is asked for. A pad or landed start is placed again on the final surface (`initialise`).
@@ -339,8 +351,12 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.universeHost.settle();
     this.active = next;
     this.view.regain();
+    // (U8b (iii): a vessel the directory holds is seated on the live clock from its head; the head is where its far set has it now.)
+    settleOutside(this.universeHost, next.id, this.tick);
     const seat = u.attach(PILOT_ACCOUNT, next.id);
     this.universeHost.settle();
+    // The objectives are those of the craft the pilot flies.
+    this.mission.attach(next.crafts[next.helm.craft]?.craftId ?? next.id);
     this.follow();
     if (seat.ok && this.hostedIsland()) {
       if (held) this.seat.input({ kind: 'controls', vesselId: next.id, controls: held, sasHold: null });
@@ -352,6 +368,15 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.mustStamp = -1;
     this.view.push({ type: 'activeVesselChanged', ut: this.ut, vesselId: next.id, previousVesselId: prev.id });
     this.touch();
+  }
+
+  /** Where every other vessel of the session that is held on the surface of `bodyId` stands (the objectives' "left on the surface"). */
+  private *restingOn(bodyId: string, exceptVesselId: string): Iterable<Vec3> {
+    for (const v of this.roster) {
+      if (v.id === exceptVesselId || v.hold === null) continue;
+      const e = this.view.entry(v);
+      if (e && e.bodyId === bodyId) yield v.r;
+    }
   }
 
   /** The active vessel is gone: the nearest survivor takes over, a controllable one first, else the heaviest piece. */
@@ -467,25 +492,25 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       return;
     }
     const mine = this.hosted !== null && islandId === this.hosted.id;
-    const activeId = this.active.id;
     // (The positions of an island's events are in that island's frame: the view is told whose they are.)
     this.view.pushAll(events, bodyId, mine ? undefined : this.universeHost.islands.get(islandId)?.island);
-    for (const ev of events) {
-      if (mine) this.plan.noteEvent(ev);
-      // The objectives are the pilot's craft's: the loss of the crew of another craft does not fail them.
-      if (ev.type === 'crewLost' && ev.vesselId !== activeId) continue;
-      this.mission.note(ev, ev.vesselId === activeId);
-    }
+    if (mine) for (const ev of events) this.plan.noteEvent(ev);
+    // The objectives are those of the pilot's craft: the observer keeps the events of that craft's vessel and no other's.
+    this.mission.heard(events);
   }
 
   /** A vessel of the session is gone for good: its fate on record, out of the roster at the next control tick. */
   private lost(fate: HostFate): void {
-    const v = fate.vessel;
-    if (!v) return;
+    // (A member the directory removed by its own rule leaves its island before the host reads it: the fate then
+    // names the vessel only, and the vessel is the session's own. Hand-off 1.L states the host's gap.)
+    const v = fate.vessel ?? this.roster.find((x) => x.id === fate.vesselId) ?? null;
+    if (!v || this.gone.has(v)) return;
     const reason: DebrisFate['reason'] = fate.reason === 'burnedUp' || fate.reason === 'impact' || fate.reason === 'expired' || fate.reason === 'limit' ? fate.reason : fate.reason === 'pressure' ? 'limit' : 'lost';
     // (An island tells of its own member's end in its events; what ends outside one, or by the directory's rules, is announced here.)
     this.debris.fate(v, fate.bodyId, reason, fate.ut, fate.from === 'outside');
     this.gone.add(v);
+    // The pilot's own vessel, gone by the directory's rule (beyond the lost distance, rolled back): nothing is left to fly.
+    if (v === this.active && this.view.present && this.view.entry(v) === null) this.view.lose({ vesselId: v.id, name: v.name, vessel: v, bodyId: fate.bodyId, ut: fate.ut, reason: 'destroyed', latitude: fate.latitude, longitude: fate.longitude, revision: 0 });
   }
 
   /**
@@ -505,7 +530,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       const at = this.universeHost.vesselOf(a.vesselId);
       if (!at || this.roster.includes(at.vessel)) continue;
       this.roster.push(at.vessel);
-      if (a.fromVesselId === activeId) this.mission.record.separations.push(ut0);
+      if (a.fromVesselId === activeId) this.mission.noteSeparation(ut0);
       this.plan.stageInfoDirty = true;
     }
     for (const d of report.departures) {
@@ -524,9 +549,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /** Bookkeeping after a physics step (dt > 0) or a rails advance (dt = 0); `due`: at the control-tick cadence. */
   private afterAdvance(dt: number, due: boolean): void {
     if (this.view.present) {
-      const a = this.view.focus();
       this.seat.afterAdvance();
-      this.mission.observe(a, dt, due);
+      this.mission.observe(dt, due);
     }
     if (due) this.upkeep();
   }
@@ -585,7 +609,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     }
     if (!(landing > this.tick)) {
       // An event is due: time can only move on by integrating.
-      this.setWarpIndex(Math.min(this.ladder.index, MAX_PHYSICS_WARP_INDEX), this.ladder.dueReason(asWorld(this)));
+      this.setWarpIndex(Math.min(this.ladder.index, MAX_PHYSICS_WARP_INDEX), this.ladder.dueReason(this));
       return;
     }
     this.seat.hintImpact();
@@ -635,7 +659,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /** Recompute the highest allowed warp level, why, and the next warp-limiting event; step down if needed. */
   refreshWarp(): void {
     if (this.warpStamp === this.stateSerial) return;
-    this.ladder.refreshFor(asWorld(this));
+    this.ladder.refreshFor(this);
     this.nameTheHolder();
     if (this.ladder.index > this.ladder.max) {
       if (this.ladder.terrainClampActive) this.terrainWarpClamps++;
@@ -651,7 +675,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    */
   private nameTheHolder(): void {
     const h = this.hostedIsland();
-    if (!this.view.present || (h !== null && h.island.mustIntegrate())) return;
+    // (A clock that is held for ground that is not in says that, and the terrain authority's refusal behind it: `time.limitedBy`, kind 'held'.)
+    if (!this.view.present || this.ladder.limitKind === 'held' || (h !== null && h.island.mustIntegrate())) return;
     for (const o of this.otherIslands()) {
       for (const m of o.island.members) {
         const cause = o.island.integrationCause(m.vessel.id);
@@ -712,7 +737,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   }
 
   stateHash(): string {
-    return sessionStateHash(asWorld(this));
+    return sessionStateHash(this);
   }
 
   debrisLog(): readonly DebrisFate[] {

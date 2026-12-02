@@ -3,8 +3,24 @@
  * unit, booleans as 0/1, null/undefined as one marker, arrays in order, objects by sorted key.
  */
 import { hashU32 } from '@/core/math/hash';
-import { vesselStateHash } from '../vessel';
-import type { World } from './sim';
+import { vesselStateHash, type Vessel } from '../vessel';
+import type { Planning } from '../view/planning';
+import type { Presenter } from '../view/presenter';
+
+/** What the state hash of a session reads of it (the single-clock host is one). */
+export interface HashedSession {
+  readonly ut: number;
+  readonly revision: number;
+  readonly active: Vessel;
+  readonly roster: readonly Vessel[];
+  readonly ladder: { readonly index: number };
+  readonly plan: Pick<Planning, 'navballMode' | 'targetBodyId' | 'hashState'>;
+  readonly view: Pick<Presenter, 'entry'>;
+  readonly cheatCounter: number;
+  readonly incompleteQueries: number;
+  readonly mission: { readonly failed: boolean; readonly crewAlive: boolean; readonly milestones: { stateForHash(): unknown[] } };
+  readonly debris: { readonly fates: readonly { vesselId: string; ut: number; reason: string }[] };
+}
 
 const f64 = new Float64Array(1);
 const u32 = new Uint32Array(f64.buffer);
@@ -52,7 +68,7 @@ export class StateHasher {
  * vessel, every vessel in the order it came into being with its body, mode and tier, the plan, the
  * milestone state and the fates of the vessels that are gone.
  */
-export function sessionStateHash(w: World): string {
+export function sessionStateHash(w: HashedSession): string {
   const h = new StateHasher();
   h.num(w.ut);
   h.num(w.revision);

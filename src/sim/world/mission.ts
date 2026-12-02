@@ -11,11 +11,32 @@ import { nextRadiusCrossing } from '../orbit/events';
 import { makeOrbit } from '../orbit/kepler';
 import { helmCraft, radarAltitude, structureOf } from '../vessel';
 import { anyEngineBurning } from '../vessel/modules/engine';
-import type { PlanSubject } from '../view/planning';
+import type { Planning, PlanSubject } from '../view/planning';
+import type { Presenter } from '../view/presenter';
 import { comOf, type ViewVessel } from '../view/snapshot';
+import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
+import type { TerrainProvider } from '@/core/contracts/terrain';
+import type { BodyFrames } from '../island';
+import type { Vessel } from '../vessel';
 import { MilestoneEvaluator, type MilestoneFrame, type MilestoneHost, type OrbitSummary } from './milestones';
 import { FlightRecord } from './record';
-import type { World } from './sim';
+
+/** What the mission watch reads of its host (the single-clock host is one). */
+export interface MissionHost {
+  readonly defs: DefLibrary;
+  readonly scenario: ScenarioDef;
+  readonly frames: BodyFrames;
+  readonly terrain: TerrainProvider;
+  readonly view: Pick<Presenter, 'push' | 'focus' | 'envOf' | 'entry'>;
+  readonly plan: Pick<Planning, 'patches'>;
+  readonly ut: number;
+  /** The pilot's vessel, and every vessel of the session. */
+  readonly active: Vessel;
+  readonly roster: readonly Vessel[];
+  readonly incompleteQueries: number;
+  readonly terrainWarpClamps: number;
+  ensurePatches(): void;
+}
 
 export class MissionWatch implements MilestoneHost {
   readonly surfaceTargets: SurfaceTarget[];
@@ -26,7 +47,7 @@ export class MissionWatch implements MilestoneHost {
   crewAlive = true;
   liftoffUt: number | null = null;
 
-  constructor(private readonly w: World) {
+  constructor(private readonly w: MissionHost) {
     this.surfaceTargets = buildSurfaceTargets(w.defs, w.scenario);
     this.milestones = new MilestoneEvaluator(w.scenario.milestones);
     this.record = new FlightRecord(w.frames, w.terrain, this.surfaceTargets);

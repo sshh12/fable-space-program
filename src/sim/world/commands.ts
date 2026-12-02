@@ -12,13 +12,47 @@ import { nearestTick, utOfTick } from '../clock';
 import { orbitOf, railsEventOf, type AddOptions, type IslandCommand, type IslandMember } from '../island';
 import { propagate } from '../orbit/kepler';
 import { dockFace, findPartByKey, rideBody, type Vessel } from '../vessel';
+import type { DefLibrary } from '@/core/contracts/defs';
+import type { UniverseRules } from '@/core/contracts/net';
+import type { AdvanceReport, FarSet, Island } from '../island';
+import type { Planning } from '../view/planning';
+import type { Presenter } from '../view/presenter';
+import type { PilotSeat } from '../view/seat';
 import { PILOT_ACCOUNT } from './api';
 import type { World } from './sim';
 
 const ok: CommandResult = { ok: true };
 const refuse = (reason: string): CommandResult => ({ ok: false, reason });
 
-export function makeCommands(w: World): PlayerCommands {
+/** What the pilot's commands read and call of their host (the single-clock host is one). */
+export interface CommandHost {
+  readonly defs: DefLibrary;
+  readonly rules: UniverseRules;
+  readonly view: Pick<Presenter, 'present' | 'target' | 'targetHold' | 'entry'>;
+  readonly seat: Pick<PilotSeat, 'input' | 'sendReference' | 'dropNode' | 'setTarget'>;
+  readonly plan: Planning;
+  readonly ladder: { readonly index: number; readonly max: number; readonly limitedBy: string | null };
+  /** The pilot's island and the objects of the clock outside it. */
+  readonly island: Pick<Island, 'stateOf' | 'member' | 'bodyId'>;
+  readonly far: Pick<FarSet, 'find' | 'sync' | 'stateAt'>;
+  /** The pilot's vessel, and every vessel of the session. */
+  readonly active: Vessel;
+  readonly roster: readonly Vessel[];
+  readonly ut: number;
+  readonly tick: number;
+  /** Set to -1 when the warp limits must be looked at again. */
+  warpStamp: number;
+  touch(): void;
+  /** What an input of the seat that was applied at once did. */
+  absorb(report: AdvanceReport, ut0: number): void;
+  setWarpIndex(index: number, reason: string | null): void;
+  ensurePatches(): void;
+  refreshWarp(): void;
+  controllable(v: Vessel): boolean;
+  takeVessel(next: Vessel): void;
+}
+
+export function makeCommands(w: CommandHost): PlayerCommands {
   /** A command of the seat on the active vessel: applied by the island now. */
   const seat = (command: IslandCommand, fallback: string): CommandResult => {
     if (!w.view.present) return refuse('No vessel');

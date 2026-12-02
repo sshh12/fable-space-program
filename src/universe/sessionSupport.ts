@@ -226,6 +226,27 @@ function restate(host: UniverseHost, rec: VesselRec, vessel: Vessel, bodyId: str
   appeared(u, rec, u.live.id);
 }
 
+/**
+ * The row of a passive vessel the host holds outside the islands is brought to `tick`: its head and its state
+ * are where its far set has the vessel now, on the same coast (what `settle` of the directory does along the
+ * row's chain, read off the vessel itself). A pilot who then takes its seat is seated on the live clock from
+ * there (U8b (iii)). False when the host holds no such vessel outside an island, or it is not passive.
+ */
+export function settleOutside(host: UniverseHost, vesselId: string, tick: number): boolean {
+  const u = host.u;
+  const rec = u.vessels.get(vesselId);
+  const at = host.farObject(vesselId);
+  if (!rec || !at || rec.status !== 'passive' || rec.headTick >= tick) return false;
+  at.far.sync(at.object, tick);
+  if (at.object.removed || at.object.waiting || at.far.lagging(at.object)) return false;
+  const s = rowStateOf(host, at.object.vessel, at.object.bodyId, at.object.vessel.r, at.object.vessel.v, tick);
+  u.unindexPassive(rec);
+  u.setState(rec, tick, at.object.bodyId, s.landed, s.r, s.v);
+  u.chains.delete(vesselId);
+  u.indexPassive(rec);
+  return true;
+}
+
 /** A free vessel is put down at a state: nothing holds it there but clamps or the ground it is fixed to. */
 function place(vessel: Vessel, r: Vec3, v: Vec3): void {
   vessel.r = v3.clone(r);

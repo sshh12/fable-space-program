@@ -12,11 +12,35 @@ import type { BodyDef } from '@/core/contracts/defs';
 import type { BodySystem } from '../bodies/bodySystem';
 import { lookAheadWarpIndex, maxWarpIndexForAltitude, nextWarpEvent, warpFactor, type WarpEvent } from '../orbit/warp';
 import type { ManeuverNode } from '@/core/contracts/sim';
-import type { IntegrationCause } from '../island';
+import type { BodyFrames, FarSet, IntegrationCause, Island, TerrainRefusal } from '../island';
 import { refusalText, WARP_CLAMP_RADAR_ALTITUDE } from '../island/terrainPolicy';
 import { radarAltitude, structureOf } from '../vessel';
-import { privateClockView } from '../view/snapshot';
-import type { World } from './sim';
+import type { Planning, PlanSubject } from '../view/planning';
+import type { Presenter } from '../view/presenter';
+import { privateClockView, type ViewVessel } from '../view/snapshot';
+
+/** What the ladder reads of its host when it is asked about the pilot's vessel (`refreshFor`; the single-clock host is one). */
+export interface LadderHost {
+  readonly frames: BodyFrames;
+  readonly view: Pick<Presenter, 'focus' | 'subject' | 'present' | 'envOf'>;
+  /** The pilot's island. */
+  readonly island: Pick<Island, 'terrainFinalUnder' | 'integrationCause' | 'members'>;
+  readonly plan: Pick<Planning, 'patches' | 'nodes' | 'burnTimeFor' | 'nodeEvent'>;
+  /** The objectives' altitude alarms on the pilot's conic. */
+  readonly mission: { altitudeAlarms(a: ViewVessel, com: PlanSubject['com']): number[] };
+  readonly ut: number;
+  readonly railsWarpActive: boolean;
+  /** The clock is held for ground that is not in memory, and the terrain authority's refusal behind it. */
+  readonly held: boolean;
+  mustIntegrate(): boolean;
+  terrainRefusal(): TerrainRefusal | null;
+}
+
+/** What the ladder reads of its host when an event is due at the very tick of a rails advance (`dueReason`). */
+export interface LadderClock {
+  readonly far: Pick<FarSet, 'nextRun'>;
+  readonly tick: number;
+}
 
 /** Inertial body rate above which rails warp is refused, rad/s. */
 export const ROTATION_WARP_LIMIT = 0.5 * DEG;
@@ -100,13 +124,13 @@ export class WarpLadder {
    * Why the clock can only move on by integrating when a rails advance has an event due at this very tick: the
    * atmosphere entry of a vessel outside the island (it needs a run there) names that vessel.
    */
-  dueReason(w: World): string {
+  dueReason(w: LadderClock): string {
     const run = w.far.nextRun();
     return run !== null && run.tick <= w.tick ? `${run.object.vessel.name} is entering an atmosphere` : 'event due';
   }
 
   /** `refresh` with what the host's state says of the pilot's vessel, its plan and its terrain. */
-  refreshFor(w: World): void {
+  refreshFor(w: LadderHost): void {
     const a = w.view.focus();
     const v = a.vessel;
     const base = w.frames.base(a.bodyId);
