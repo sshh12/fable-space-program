@@ -247,7 +247,7 @@ class BodySystemImpl implements BodySystem {
         const s = b.shape;
         if (!(s.equatorialRadius > 0 && s.polarRadius > 0 && Number.isFinite(s.equatorialRadius) && Number.isFinite(s.polarRadius))) throw new DefError(file, 'shape needs positive equatorialRadius and polarRadius');
       }
-      const rot = rotationModel(b.rotation, kepler, id);
+      const rot = rotationModel(b.rotation, kepler ?? (e instanceof SecularKeplerEphemeris ? e : null), id);
       const childIds = this.ids.filter((c) => defs.bodies[c]!.parent === id && defs.bodies[c]!.gravityRole === 'attractor').sort();
       this.info.set(id, {
         id,

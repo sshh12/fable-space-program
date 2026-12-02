@@ -201,6 +201,31 @@ export class SecularKeplerEphemeris implements OrbitEphemeris {
     return TWO_PI / (this.nFixed ?? Math.sqrt(this.mu / this.def.a ** 3));
   }
 
+  /**
+   * The rate of the MEAN LONGITUDE at the epoch, rad/s: the mean motion plus the rates of the node and of the
+   * argument of periapsis. It is the rate at which the direction of the body turns about its parent on
+   * average, and so the spin of a body that keeps one face to its parent (rotation.ts, 'tidalLock').
+   */
+  get meanLongitudeRate(): number {
+    return this.elementsAt(this.epochUt).n + this.rate.node + this.rate.argPe;
+  }
+
+  /**
+   * The MEAN direction of the body from its parent at ut, a unit vector in the parent's BCI axes: its direction
+   * on the orbit of that instant with the true anomaly taken as the mean anomaly (the equation of the centre
+   * left out).
+   */
+  meanDirectionAt(ut: number): Vec3 {
+    const el = this.elementsAt(ut);
+    const u = el.argPe + el.M;
+    const cO = Math.cos(el.node);
+    const sO = Math.sin(el.node);
+    const cu = Math.cos(u);
+    const su = Math.sin(u);
+    const ci = Math.cos(el.i);
+    return quat.rotate(this.qPlaneToBci, { x: cO * cu - sO * su * ci, y: sO * cu + cO * su * ci, z: su * Math.sin(el.i) });
+  }
+
   stateAt(ut: number): StateVector {
     const el = this.elementsAt(ut);
     const rt = this.rate;
