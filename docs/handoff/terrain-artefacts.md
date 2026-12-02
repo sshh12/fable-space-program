@@ -299,3 +299,76 @@ know. To do it: the same derivation with the write (the `resident_report` loop i
 then the water mask, albedo and land cover of levels 3 to 0 for the same tiles.
 (The lead, 2026-12-02: the resident level stays byte-equal; the stable surface 280 to 380 m under the sea within
 1 km of the Ka Lae pad is the smoothing of an island by the coarse level, not this artefact.)
+
+## 6. Step one: the proofs that nothing else moved
+
+**(b) Only the affected tiles changed.** A SHA-256 of every file of both tile sets was taken before the first
+write and after the last of step one (`out/scratch/terrain-artefacts/hash_tiles.py`; the two inventories and the
+table of changed files with old and new checksum and bytes are `out/scratch/terrain-artefacts/evidence/
+tiles-before.tsv`, `tiles-after-step1.tsv`, `changed-step1.tsv`): **915,366 files before and after, 0 added, 0
+removed, 958 changed, 914,408 byte-equal.** The 958:
+
+| Body | Layer | Level 7 | Level 6 | Level 5 | Level 4 | Total |
+|---|---|---|---|---|---|---|
+| earth | height | 61 | 52 | 50 | 40 | 203 |
+| earth | watermask | 58 | 48 | 46 | 39 | 191 |
+| earth | albedo | 57 | 48 | 45 | 38 | 188 |
+| earth | landcover | 57 | 48 | 39 | 21 | 165 |
+| moon | height | - | 136 | 48 | 24 | 208 |
+
+and `earth/manifest.json`, `moon/manifest.json`, `moon/regions.json` (the content hashes, below). Level, address,
+old and new checksum of every tile: the two records (`coastfix.json`, `polar-rebake.json`) and `changed-step1.tsv`.
+The affected set was FOUND, not assumed: on the Earth by the rule over every whole-metre cell of the source and a
+superset of candidate tiles re-baked and compared byte for byte (6 of the 67 level-7 candidates and 126 / 99 / 86
+of the candidates of levels 6 / 5 / 4 came out identical and were not written); on the Moon every tile with a
+vertex the old rule touched.
+
+**(a) The resident pyramid and the regions the mission flies.** No file of levels 0 to 3 of any layer of either
+body is among the 958, and none of a regional level (Earth 8 to 12: Ka Lae and Madrakah; Moon 7 to 12:
+Tranquillitatis): all byte-equal by the inventory. (Step two, section 12, is where resident tiles change.)
+
+**What derives from the heights was rebuilt for the same tiles** (the Earth; nothing derives from heights on the
+Moon's tile set):
+- water mask: a texel whose height-sign fraction changed gets that fraction (the default rule of the mask:
+  coastlines follow the height sign), every other texel keeps its stored value; levels 6 to 4 are the mean of
+  the four stored children on the texels over a changed child. 16,994 / 6,432 / 2,472 / 947 texels in levels
+  7 / 6 / 5 / 4. NOT evaluated again for the changed texels: the two MODIS rules of the mask (inland water above
+  sea level, dry ground below it that is no part of the ocean): MODIS was not fetched for this;
+- albedo: the bake's own de-shaded sample of the SAME imagery (the eight Blue Marble quadrants, fetched again)
+  with the normals of the repaired heights: a ring's texels had been de-shaded with the slopes of a 5 km wall and
+  as land. 199 neighbour tiles whose heights did not change were sampled as a control and came out byte for byte.
+  16,836 / 4,754 / 1,407 / 473 texels;
+- land cover: the classifier on the stored albedo, night lights, water mask and height of each changed tile
+  (rings had been classed as rock and snow by their height), then the majority of the children: 11,880 / 2,339 /
+  247 / 40 texels;
+- night lights do not read heights; `globals/albedoLowRes.png` and the cloud map were left (0.35 degree pixels);
+- normals, skirts, the coarse shading: nothing of these is stored in the tile sets; the renderer derives them at
+  run time from the height tiles. The FRT1 header of each re-baked height tile carries its new range;
+- the declared elevation ranges of the two bodies (`data/defs/bodies`: Earth -10,930 .. 8,850 m, Moon -9,130 ..
+  10,790 m) did not come from an artefact (the rings stood under Everest; the lunar extremes are not polar).
+
+**Content hashes** (the lead, 2026-12-02: a tile whose bytes change gets its new content hash in the same step;
+`apply`, `albedo` and the Moon's `bake` now end with it): Earth `f5e6ef420bda7cea` -> **`3b11def6e1f052f5`**
+(only the four `build` fields of height, watermask, albedo, landcover differ in the manifest); Moon
+`597c5d666b132450` -> **`11fa952b2634d123`** (only `layers.height.build`). The Earth's records are named so that
+they enter each layer's build hash but neither the global scope's nor a region's: `bake.py landcover` still finds
+its 384 global units done (checked with EARTH_UNIT_MODE=dry).
+
+**The terrain guard**, re-pinned with the lead's recorder (the lead's decision; old files kept in
+`out/scratch/terrain-artefacts/evidence/terrain-guard.*.before.json`):
+- heights (`--resample`; groups and directions unchanged, 7 lines of the file differ): MOON, group `uniform`:
+  11 of 1,200 points changed on the collision query, 11 on the 25 m band, 14 on the 1,000 m band (indices 80,
+  201, 480, 503, 504, 639, 750, 757, 1074, 1098, 1184 on all three; 238, 699, 907 on the 1,000 m band only); 0 of
+  the 800 points of `landing:0.661471,23.435999`. The largest: #504 at 87.19 S 5.61 E, collision -2,638.69 ->
+  -2,648.63 m; band 1,000 m -2,568.62 -> -2,627.33 m; #1184 at 87.39 S: 149.54 -> 187.51 m on the 1,000 m band.
+  EARTH, group `uniform`: ONE of 1,200 points, #1116 at 33.75 S 80.62 W (the sea beside Alejandro Selkirk, whose
+  ring was repaired), on the two band queries only and by less than a centimetre (-1,510.45 and -1,517.88 m to
+  two decimals before and after); 0 on collision; 0 of the 3,000 points of the two sites and two pad fields.
+  (Three of these points, Moon #238 and #907 and the Earth's #1116, lie outside what was re-sampled: the stored
+  samples around them are the same; a re-written tile of level 4 or 5 holds them and the band query's arithmetic
+  is not bit-stable against its new header. Earlier I told the lead "0 of the Earth's 4,200": it is 1, at the bit
+  level.)
+- tiles (`--tiles-replaced --footprint` with the 634 directories of the 955 changed tiles, `--changed earth/.
+  --changed moon/.`): Earth 9,220 directories, 8,625 byte-identical, 594 of the footprint's 594 replaced, the root
+  as named, 0 added, 0 violations; Moon 2,344 directories, 2,303 byte-identical, 40 of 40 replaced, 0 violations.
+  The audit: `out/scratch/terrain-artefacts/evidence/guard-replaced-step1.json`.
