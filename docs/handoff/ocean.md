@@ -1504,3 +1504,65 @@ Looked at beside the recorded picture (sheets recorded | actual at half size, `o
 | `leo-nadir-day`, `translunar-earth`, `lunar-terminator-5000km` (431 px), `sweep-hud-leo` | mean 0.015 to 0.14 | by the numbers only, not looked at beside: the same shade | same |
 
 The other twelve are their recorded pictures to the bit.
+
+### 17.9 Item 5: the gallery under look 3, the level tests restated, the scores
+
+The gallery was shot again twice (15:55 as found, 17:12 after the items; `out/screens/ocean/`); looked at this
+round: `midday`, `sunset`, `overcast`, `alt3k`, `alt30k`, `splash`, the dawn set, the integrated set, the climb set
+and the gate's sheets. Not looked at again this round: `down150`, `alt500`, `alt10k`, `alt100k`, `leo`, the shore
+set, `refraction`, `night` (they were shot; their findings of the round-2 critique stand as they were).
+
+**What look 3 and the meter changed by themselves.** At and under sunlit white nothing (look 2 to the bit). The
+glint's core now reaches white: `alt3k` is a path of white points on a cream sheen (the curve's long shoulder; the
+"matte paint" of finding 3 is gone at 3 km; `alt30k` is still cream, no pixel at white: there the path is the mean).
+The meter moved the overcast and low-sun scenes, and that made the sea's faults larger: it exposes for the dark
+sea, so the sky stood at the top of the scale (the blank band over `ocean-climb-2m`, the blown dawn). With the sea
+at its right level the meter comes down again (EV 10.84 -> 11.65 at 2 m, 9.65 -> 12.1 at the dawn of 8 degrees).
+
+**Level tests restated** (display-referred where a picture is meant; all others scene-linear ratios, which no
+curve or meter touches): the far sea is 0.4 to 0.45 of the sky it MIRRORS (10 to 30 degrees up) at 7 m/s, by the
+integral and the unit test; against the band just above the horizon 0.32 under a clear sky (lab `midday`), 0.32
+under an even deck (the overcast splashdown), 0.20 and 0.29 under the two ocean-climb decks whose horizon band is
+twice the deck; looked down on from 35 to 50 degrees 0.05 to 0.09 of the sky above the horizon. Display: sunlit
+white stands at 241 of 255 as before; a glint pixel reaches 255 from about three times sunlit white.
+
+**What is now the worst**, in this order: (1) the near pass's cost (17.6); (2) whitecaps: flat white decals
+(`midday` has one at 230,372: a blunt white blob; finding 4 untouched); (3) the sun's path at 3 degrees: sparse
+sparkles, and the capsule's shadow along it (the test prints it); (4) wave faces from 2 m: low hummocks, a ruled
+horizon with a dark first row (finding 5 untouched); (5) filaments from 30 km still read as thin single lines
+(better than contours; a real slick is a broad soft band with a feathered edge); (6) foam as a material, the surf,
+shallow water (findings 7, 8, 10: untouched); (7) the sky the sea mirrors under a deck is a flat under-side until
+`ocean-14` is answered (no band under the deck's edge, no relief).
+
+**Scores** (10 = photograph; the critics have scored 0.5 to 1 under the builder so far):
+
+| Group | photo | player's eye | why |
+|---|---|---|---|
+| Overcast sea (climb 2 m / 200 m, the overcast splashdown) | 7 | 7.5 | a slate sea under a grey deck with a sheen, the horizon in the right contrast; no whitecap detail, flat under-side |
+| Dawn / low sun (dawn set, `sunset`, `pad-sunset`) | 6.5 | 7.5 | the sky keeps its colour, waves, a broken path, no box; the path at 3 degrees is thin |
+| Clear day near the surface (`midday`, `splash`, `shoreline`) | 6.5 | 7 | the horizon contrast is right; decal whitecaps, no wave faces |
+| Glint from altitude (`alt3k` to 20 km, `alt30k`) | 7 | 7.5 | sparkles at 3 km, no line art; cream sheen from 30 km |
+| Orbit | 7 | 7.5 | unchanged this round |
+| Splashdown hardware in the water (image, lap, shadow) | 6.5 | 7 | the image is the hull's, torn by ripples; no aerated water or crown checked this round |
+
+Overall, honestly: photo 6.5 to 7, player's eye 7 to 7.5. Not 8: the whitecaps, the wave faces and the foam are
+what a critic will see first in every near-surface frame, and they were not this round's items.
+
+### 17.10 What is left, exactly
+
+1. THE NEAR PASS'S COST against its waiver (17.6): measure whose it is (the profile's three new rows; the budget
+   table's rows with `BUDGET_COMPARE=1`), then the lean pipeline for the near patches that round 3 planned. If the
+   evaluated field in the forward chunk is what costs (0.33 / 0.47 ms "by being there"), the first cut is to keep
+   it out of the near patches' shader altogether.
+2. `ocean-15` (terrain-render): until the terrain's selection is a function of the camera, water shallower than
+   200 m and the land can still come up in a second state; `states.spec.ts` is the proof to re-run, and
+   `exact.spec.ts` still carries `shoreline`'s named floor (remove it when 20 loads are one picture).
+3. `ocean-14` (atmosphere-clouds): the drawn sky by direction; then `waterCloudAlong` and its coverage rule go.
+4. The low sun's path (3 degrees), with the capsule's shadow in it; the dawn pictures on c7d90fa4 were not taken.
+5. Filaments as broad soft bands from 20 km up; fronts untouched this round.
+6. The round-2 findings not touched: 4 (whitecaps), 5 (wave faces), 7 (surf), 8 (foam), 10 (shallow water), 12
+   (glitter cells as squares at 1 m), 13 (near / far texture at 6 km), 15 to 19.
+7. `vesselDampingHullRadii` 3: a capsule of 2 m stands in 14 m of damped water (the waterline needs about 1.3
+   radii); not changed, `swell.spec.ts` samples that zone.
+8. The mirror's lift is fitted for the sea of 7 m/s; on calmer unresolved slopes it turns the ray up too little
+   between 1 and 8 degrees (under 0.7 sigma, a degree or two).
