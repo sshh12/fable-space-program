@@ -18,6 +18,8 @@ F1b takes the rest of F1's list (0.000.F), one lead decision that changes findin
 fuzzer seed. Blocker 3 (the restore) is builder F2's. Commits are named `universe-directory: F1b ...`. This
 section is kept current at every commit: what is not in its table is as 0.000.A says.
 
+**Suites at F1b's last commit.** `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **42 files; 657 tests: 655 passed, 1 EXPECTED TO FAIL (island fuzzer seed 345, open), 1 skipped (the release-scale run), 0 failed**; golden `d534fd6218d2189d` (the mission on LocalSession bit-identical); `npm run typecheck:paths -- src/universe src/session src/sim/orbit/conjunction src/core/contracts/universe.ts tests/universe tests/unit/session`: OK; boundaries 93 of 93. NOT RUN by F1b: `npm run test:mission` (World's flight), the pressure run at release scale, the first fuzzer lane at 10,000 sequences beyond what the default suite runs.
+
 ### 0.0000.A What F1b did (state at its last commit)
 
 | Item | State | Test (twins) | Before -> now |
@@ -33,6 +35,12 @@ section is kept current at every commit: what is not in its table is as 0.000.A 
 | 16 | LocalSession: no `vesselRemoved` for a member the host's fragment rule removes | FIXED (`LocalUniverseSession.lost`: every removal the directory or the host decides is announced: `expired`, `limit`, `pressure`, `lost`, wherever the vessel was) | `tests/unit/sim-world/debris.test.ts` "an uncontrollable piece under 50 kg is removed 60 s after it came off", run on LocalSession (`--config tests/unit/session/onLocalSession.config.ts`) | red at `SimSnapshot.events` -> green. THE GATE ON LocalSession NOW: **5 red of 137** (6 before), below |
 | 17 | An owner who comes back is not told what was removed | FIXED | `review1-expiry.test.ts` "finding 17" x2 (`expiry.removedList`) | `ships` listed live craft only -> `ShipsMessage.removed` (`Universe.removedWhileAway(accountId)`, newest first): every craft that stopped being the account's while it had no session, with the reason and the wall time: a row removed (`recovered`, `lost`, `rolledBack`, ...) AND AN OWNERSHIP THAT LAPSED (`expired` at the sweep that made the craft unowned, `pressure` when the pressure rule did). Kept until the session that is told ends (a resume states it again); the newest 64 of an account |
 | 18 | No public entry for a rules change or a withdrawn pad | FIXED | `review1-pads.test.ts` "finding 18" x2 (`queue.withdrawn`, `queue.reason`, `queue.rulesChanged`) | `Universe.withdrawPad(site, pad)`: who waits is told the later estimate with `padWithdrawn` and the seconds; with no pad left `seatResult` "The pad was withdrawn and no other pad of the site takes the vehicle". `Universe.setRules(rules)`: the pads take the new limits, every live interval's timers are armed again, every clock that warps is planned again, the queue is validated: `seatResult` "The vehicle no longer fits a pad of this site (the rules changed)" / "The rules changed: all N ship slots are in use"; everybody else is told place and estimate again |
+
+| 19 (the rest) | `connect` does not sweep first | PARTLY: THE CAUSE F1 MET IS FOUND AND MENDED; `connect` STILL DOES NOT SWEEP | `review1-expiry.test.ts` "finding 19 (the rest)" (`expiry.ownerOnRecord`) | WHY craft of owners without an account record existed: a row can be made before its owner's first session (`addPassive`, a vessel a host enters, a restore that loads rows before accounts), and `lapseWallMs` read an unknown owner as lapsed at 0: ANY first sweep took those craft, not only one at `connect`. That was a fault: `core.indexOwners` puts the owner on record when a craft becomes its own (last seen then). With it, a sweep at the head of `connect` breaks 2 tests, not 78: `expiry.test.ts` "above 70 % of the cap ..." (its accounts are made by `connect`: the sweep runs while the test still fills the universe: 16 rows of 18) and `lifetimes.test.ts` "a vessel on its conic and a wreck at rest, removed by the sweep" (removed at the tick of the seat, not after its retention: NOT ANALYSED). The sweep at `connect` was taken out again |
+| The four total orders (for F2) | DONE in the code; TWO OF FOUR TESTED | `review1-orders.test.ts`: `solid.carryLimit` and the sweep, each on two directories filled in different orders | `carryLimit` names vessels and owners by id; the sweep walks rows, an account's rows and the accounts by id; `timeRules.jumpToClock` and `sessions.forkLostMembers` walk by id too, WITHOUT a two-directories test |
+| Seed 294 | FIXED AT ITS CAUSE, in src/universe (decision D52) | `fuzz-islands.test.ts` "seed 294 holds every invariant" (a plain test now); `rules-u1-u5.test.ts` `U5.clear.met` | a pair opened because the two WILL meet within 30 s was ended at the next report (they were still Ra + Rb + 5 m apart): contact live, the piloted ship 11.5 m inside the other 5.6 s later -> the pair stands until they are clear and no longer reach each other |
+| The island gate, 1,000 sequences | SEE 0.0000.C (the run and what it found) | `FUZZ_ISLAND_SEQUENCES=1000 npx vitest run tests/universe/fuzz-islands.test.ts` | never green before |
+| 20 (a) | **NOT DONE** | - | the first lane was NOT shown red with the carry limit, the U11 check of a fork and the pad hold removed by hand (no invariant was added for them); the second lane has NO pad operation |
 
 **The sim-world gate on LocalSession (finding 16), exactly: 5 red of 137.** (1) `debris.test.ts` "debris cap:
 keeps at most 24 uncontrollable vessels" (26 are kept): BY DESIGN, the universe's cap is the pressure rule of
@@ -53,6 +61,8 @@ another package, written against World): they are session-switch's to move when 
 | D50 | U10's screening, 26 (LEAD DECISION F11) | THE SHELL IS SORTED OUT BEFORE A CHAIN IS MADE (`screening.shellCandidates`): three certain "no"s from the row alone, the cheapest first: THE PLANE (a short interval: the row's orbit plane is further from the mover than the mover's fastest speed times the interval, plus the reach), THE BAND (as before), THE PATHS (`conicsApart` of src/sim/orbit/conjunction: two closed conics are nowhere within `d` when the radii they take near each node, over the arcs that can be within `d` of the other's plane, are further apart than `d`; undecided for open conics and planes closer than 30 degrees of arc allow: those are searched as before). What is left is screened exactly: the answers are the answers of before. KEPT AND RE-SCREENED INCREMENTALLY: for a mover on ONE conic the rows the band and the paths leave are kept with the mover's chain OBJECT (a changed trajectory is another object); the next screening of that trajectory asks them and the rows that ENTERED the shell since (`UniverseCore.shellLog`, written by `indexPassive`; 4,096 entries: older, the screening is made again). 256 kept at once, per directory, in a `WeakMap` of screening.ts (a cache: nothing of it is state). THE CPU BUDGET: `UniverseTimeSource.cpuMs?()` (optional, handed in by the server; `ManualTime.cpuPerRead(ms)` for a model); every time request of an account is timed and stays on its books (`AccountRec.cpuSpent`) for one `limits.timeMessageWindow`; a request that WOULD PLAN (a rate above the one in force and above the physics warp, warp-to, a jump, ask-to-advance) with the books at `limits.replanCpuBudget` or above is answered "Busy: try again in N s"; nothing is queued; slowing, stopping and hold are never refused for it | Review 1, finding 11 |
 
 | D51 | 9.4, the keep-out (LEAD DECISION F15) | A PAD IS NOT FREE WHILE ANY VESSEL IS AT REST INSIDE ITS KEEP-OUT (`pads.restingRows`): the landed passive rows and THE LANDED VESSELS OF THE ISLANDS, attended or not, that stand on no pad of their own. Not offered (`padStates`: `closed`), not given (`freePad`, `serveQueue`), and the plan of the pad is "free when the range has recovered it" (`keepOutWait`, a `LaunchDelay` sent as `padOccupied`: request universe-directory-8 asks for `keepOutBlocked`). `recoverResting` (the host calls it every second of an island) finds a vessel of an island there, TELLS ITS PILOTS ONCE (notice kind `range`) and counts `restRecoveryTime` from that tick of its island (`VesselRec.restSinceTick`; lift-off ends the count); then `removeVessel(..., 'recovered')`, the seat lost. A VEHICLE THAT HAS CLEARED ITS PAD is at rest again only by a report of its island after the clearance (`VesselRec.clearedTick`). SAFING takes the unattended landed members too (the clamps and stages a launch leaves are members of the launcher's island: with the keep-out closed by anything at rest they would hold the pad a recovery time longer); a craft with a pilot aboard is not wreckage. PRACTICE HAS NO SHARED RANGE: `Universe.padStates(site, facts, range = true)`, and LocalSession passes `false` (nothing is recovered there, so nothing at rest closes a pad: its launch clamps stay on the pad for ever) | Review 1, finding 15 |
+
+| D52 | U5, when a pair ends (the island fuzzer's seed 294) | "Until the two have first been Ra + Rb + 5 m apart" is said of a pair that HAS MET. U5 opens a pair also for a vessel the newcomer "would reach ballistically within 30 s": those two are that far apart when the pair begins. `claims.tickClearing` ends a pair by clearance when the two are that far apart AND no longer reach each other within `claim.materialiseReachTime` (`reachesBallistically`, on the rows as the island last reported them) | The pair of seed 294 was ended at the report after it began: contact was live for the meeting it had been opened for |
 
 **NOT MET / limits of findings 15 to 18, plainly.** (15) `recoverResting` runs when the host steps an island
 on a whole second: with every pilot in the menu nothing is recovered (as before). The keep-out is a circle on
@@ -99,7 +109,90 @@ other). Until then EVERY pair that does not drift apart ends in a relocation at 
 `pose` journal row and an `islandOp`: your input must leave both as they are, and the pair is ended (`on:
 false`) BEFORE the pose in the island's journal.
 
+### 0.0000.C NOT DONE by F1b, exactly, in the order a successor takes it
+
+1. **Finding 20 (a)**: the three scratch runs of the FIRST fuzzer lane (the clock's carry limit removed; the U11
+   check of a fork removed; the pad hold removed), each of which must go RED: the invariants that make it so
+   are not written. Pad operations with the three pad invariants in the SECOND lane (it needs a start
+   placement under `UniverseHost`; the keep-out rule of D51 and its `range` argument are what a vehicle on a
+   real pad meets).
+2. **The island gate of 1,000 sequences**: its state is the last line of this section; every failure it finds
+   is a bug to fix with its sequence as a regression test.
+3. **Finding 19, `connect`**: sweep first there too (one line in `sessions.connect`: `if (sweepDue(u)) sweep(u)`)
+   and mend the two tests it breaks (named in 0.0000.A); the second one is not understood.
+4. **Two-directories tests** for `timeRules.jumpToClock` (which attended vessel the refusal names) and
+   `sessions.forkLostMembers` (the order of the forks): the code walks by id, the tests are missing.
+5. **The mutation table of section 9** is not regenerated. F1b's new switches (19): `U5.relocate`, `.search`,
+   `.velocity`, `.active`, `U5.clear.met`, `queue.booked`, `queue.reason`, `queue.passed`, `queue.rulesChanged`,
+   `screen.kept`, `screen.paths`, `screen.plane`, `limits.replanCpu`, `fence.calls`, `link.onePerPair`,
+   `link.retry`, `pad.restAttended`, `expiry.removedList`, `expiry.ownerOnRecord` (19 with a twin each, all red
+   on their assertion in the suite; the guard `mutation.test.ts` is green).
+6. **Ground relocation** (D48's limit 1): two craft on the ground are not moved apart.
+7. Request `universe-directory-8` (three `LaunchDelay` kinds): when it lands, three lines of pads.ts.
+
+THE ISLAND GATE, as F1b left it: see the line `ISLAND GATE:` at the end of 0.0000.E.
+
+### 0.0000.D For the next packages (it adds to 0.000.G and section 7)
+
+- **F2 (the restore)**: 0.0000.E is the list as it stands now. New since F1: every sweep and `carryLimit` are
+  total orders on ids; an owner has an account record from the moment a craft is its own (restore accounts
+  before rows all the same: the record's `lastSessionWallMs` is what counts); the journal has two new row
+  kinds (`pose`: replayed; `refused`: passed over); a relocation changes a row's state WITHOUT a `vessel`
+  write (the island's `pose` row holds it; the next hand-over of the vessel writes the row).
+- **session-switch**: LocalSession changed in two places: `lost` announces `vesselRemoved` for every removal
+  the directory or the host decides; the pads store asks `padStates(site, null, false)` (no shared range). The
+  golden is `d534fd6218d2189d` still. The sim-world gate on LocalSession: 5 red of 137, each named above; the
+  two `lazySlots` tests are yours to move. `LaunchQueueEntry.reason` is never filled by LocalSession (it never
+  queues).
+- **server-persistence**: hand in `UniverseTimeSource.cpuMs` (a monotonic clock of the directory's thread):
+  without it no CPU budget applies. A shard's RPC makes the EPOCH argument of the eleven holder calls
+  mandatory (`null` is the directory's own side). `UniverseHost` takes `canonicalPose: canonicalPoseOp` of
+  src/net when its operations go to replicas. `Universe.setRules`, `.withdrawPad`, `.removedWhileAway` are the
+  operator's and the gateway's entries. The gateway bounds `ships.removed` (64, `accountRetention`); the host
+  hands the list newest first.
+- **netcode-client**: `spawnQueued.reason` is a `LaunchDelay` whenever the estimate grew, and when a vehicle
+  on the pad is past its planning cycle; three causes are sent as `padOccupied` until request -8 lands. A
+  time request can be answered "Busy: try again in N s" (never for slowing down or hold). A link or meet
+  request can be answered "Your request to that pilot is open: wait for the answer" / "That pilot has asked
+  you: answer the request" / "That pilot did not accept: you may ask again in N s". The notice kind `range`
+  carries "RANGE: moved N m to clear another craft" (U5's relocation: an `islandOp` `pose` follows, or the
+  `islandEnter` of the pair's end holds it) and "RANGE: inside the keep-out of pad X: move clear, or the craft
+  is recovered in N s". `ships.removed` is stated in every `ships` of the session that follows an absence.
+- **contact-docking**: 0.0000.B, "For contact-docking". A U5 pair now STANDS while the two close on each other
+  (D52): your stamped clearing input must keep contact off for the whole approach, not only for an overlap.
+
+### 0.0000.E STATE AND WHERE IT IS WRITTEN, as F1b left it (52 entries: the 41 of 0.000.E and 11 more)
+
+The table of 0.000.E stands, every entry of it. F1b ADDED 11 (nothing was removed): 7 NOT written
+(`restSinceTick`, `clearedTick`, the state a relocation set, `retryTick`, `removedShips`, `toldReason`, the
+rules in force), 2 transient (`refused`, `cpuSpent`), 2 derived (the shell log with the kept screenings; the
+pads' limits). The cooldown key `link:<to>` is inside F1's entry `cooldowns`. So: 15 written; F1's 9 derived
+and 4 more that are derived or transient; F1's 17 not written and 7 more.
+
+| State | Field | Where |
+|---|---|---|
+| Rows (`VesselRec`) | `restSinceTick` (D51: the island tick the range first found a vessel of an island at rest inside a keep-out) | NOT written. Restoring it as null gives the craft the whole `restRecoveryTime` again and tells its pilot once more |
+| | `clearedTick` (D51: the tick a vehicle cleared its pad) | NOT written. Needed only until the island's first report after the clearance; null after a restart reads a vehicle that is still reported landed inside its old keep-out as at rest (it is flying: its next report says so) |
+| | the state a RELOCATION set (D48) | NOT written by the directory at the move (`setState` without `writeRow`): the island's journal row `pose` holds it, and the row is written at the vessel's next hand-over |
+| Islands (`IslandRec`) | `clearing` pairs: `retryTick` (D48: a pair left standing at a timeout) | NOT written (a restart judges the pair at `sinceTick + clearingTimeout` again: at once) |
+| | `refused` (finding 13: the refused calls already journaled, by stale epoch and call) | transient (a restart journals a fenced holder's call once more) |
+| Accounts (`AccountRec`) | `cpuSpent` (finding 11) | transient (a window of CPU books: empty after a restart) |
+| | `removedShips` (finding 17) | NOT written as such. DERIVABLE for row removals (the `removed` write joined with the last `vessel` write of that id, for removals after the account's last `account` write); a LAPSE (reason `expired` / `pressure` at the sweep that made a craft unowned) has no write of its own: the `vessel` write of that sweep shows the owner gone |
+| | `cooldowns` gained the key `link:<to>` (finding 14) | NOT written (as the other cooldowns: 0.000.E) |
+| The launch queue (`QueueEntry`) | `toldReason` (D49) | NOT written (with the queue: 0.000.E) |
+| The shell log (`shellLog`, `shellSeq`), the kept screenings (`screening.ts`, a `WeakMap` by directory), `screenWork` | | derived / a cache / a count: empty after a restart, when every screening is made in full once |
+| Rules (`UniverseCore.rules`) | the rules in force after `setRules` | NOT written by the directory (the rules document is the operator's: a restart starts with the document it is given) |
+| Pads (`PadRec`) | `maxLiftoffMass`, `maxDiameter`, `keepOutRadius` | derived (site files and the rules in force: `pads.rulesChanged` sets them again) |
+
+ISLAND GATE: **NOT GREEN.** `FUZZ_ISLAND_SEQUENCES=1000` after seed 294 was mended: 344 sequences clean (it had
+never passed 294), then **seed 345 fails**, operation 38 (`jumpClock`): "island i18 holds a copy of s3 for the
+directory and not in the island": the symptom of seed 255, after a jump onto a clock. NOT ANALYSED; recorded as
+`it.fails` in `fuzz-islands.test.ts`. ONE failure found and fixed by the gate in this round (294), one found
+and open (345); sequences 346 to 1,000 have never been run (a run stops at its first failure: 102 s to 345).
+
 ## 0.000 THE FIX ROUND AFTER REVIEW 1 (builder F1, 2026-12-01 to 02). It overrides everything below where they differ
+
+
 
 Review 1 (`docs/qa/v2/universe-directory.review-1.md`: 3 blockers, 9 majors, 8 minors) is this round's work,
 everything but blocker 3 (the restore, builder F2's). Each fix has the reviewer's scenario as a test through the

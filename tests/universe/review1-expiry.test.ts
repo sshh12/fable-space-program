@@ -209,3 +209,29 @@ describe('review 1, finding 17: an owner who returns is told what was removed wh
     expect(list.every((r, i) => i === 0 || r.removedWallMs <= list[i - 1]!.removedWallMs)).toBe(true);
   });
 });
+
+/**
+ * REVIEW 1, FINDING 19, THE REST: a sweep at `connect` "lapsed every craft whose owner had no account record"
+ * (builder F1). WHY SUCH CRAFT EXISTED: `lapseWallMs` read an owner the directory had never heard of as lapsed
+ * at 0, and a row can be made before its owner's first session (a vessel entered by a host, `addPassive`, a
+ * restore that loads rows before accounts): the first sweep of ANY kind took those craft at once. That was the
+ * fault, and not only at `connect`.
+ */
+describe('review 1, finding 19 (the rest): an owner has an account record from the moment a craft is its own', () => {
+  rule(['expiry.ownerOnRecord'], 'a ship of an owner the directory never heard of (no session yet) is not lapsed by the first sweep: the owner is on record, last seen when the craft became its own, and the ship is kept the owner\'s retention from then', async () => {
+    const rg = await rig();
+    const e = rg.u.rules.expiry;
+    expect(rg.u.accounts.has('nan')).toBe(false);
+    ship(rg, 'hers', 'nan', circular(rg.mu, 7_300_000));
+    expect(rg.u.accounts.get('nan')).toMatchObject({ sessions: 0, lastSessionWallMs: rg.time.wallMs() });
+    const first = rg.u.sweep();
+    expect(first.lapsed).toEqual([]);
+    expect(rg.u.vessel('hers')!.crafts[0]!.ownerId).toBe('nan');
+    expect(expiryOf(rg.u, rg.u.vessel('hers')!).atWallMs).toBeGreaterThan(rg.time.wallMs() + (e.craftRetention - 1) * 1000);
+    // A day before the retention is over it is still hers; a day after, it has lapsed.
+    rg.wait(e.craftRetention - DAY_S);
+    expect(rg.u.sweep().lapsed).toEqual([]);
+    rg.wait(2 * DAY_S);
+    expect(rg.u.sweep().lapsed).toEqual(['hers']);
+  });
+});

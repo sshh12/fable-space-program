@@ -566,13 +566,13 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   // with the island's measure it holds. The directory let a copy go at a report that the host admitted again in
   // the same pass. (Which effect of that pass left the directory with a copy the island did not hold was NOT
   // traced: `UniverseHost.admitCopy` takes none of its silent returns in the seed.)
-  // OPEN, FOUND BY THE FIX ROUND (the seeds after 255 had never been run: every run stopped at 255). Seed 294: a
-  // parked ship whose head the live clock reaches while a piloted ship burns toward it; it is admitted and
-  // reserved at its head tick, 5.6 s later the two bounding spheres overlap (11.5 m) and there is no U5 pair. It
-  // fails the same way on the sources from before the fix round. NOT ANALYSED: either the island came to the
-  // join distance at the very tick the ship became solid (an approach: U5 as written opens no pair, and the
-  // fuzzer has no look at which it saw the two apart), or a pair is missing. `it.fails`: red when it is mended.
-  it.fails('OPEN, expected to fail: seed 294 holds every invariant ("in one island, and no U5 pair")', async () => {
+  // SEED 294, FOUND BY THE FIX ROUND AND MENDED BY BUILDER F1b (the seeds after 255 had never been run). A parked
+  // ship becomes solid 35 m ahead of a piloted one that closes at 4.4 m/s: U5 opens the pair (it "would reach
+  // ballistically within 30 s"), and `tickClearing` ENDED IT AT THE NEXT REPORT because the two were still
+  // Ra + Rb + 5 m apart: contact was live again, and 5.6 s later the piloted ship was 11.5 m inside the other
+  // with no pair. A pair ends by clearance when the two are that far apart AND no longer reach each other within
+  // `materialiseReachTime` (switch `U5.clear.met`; the rule test is in rules-u1-u5).
+  it('seed 294 holds every invariant ("in one island, and no U5 pair")', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     sequence(294, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });
@@ -580,5 +580,15 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   it('seed 255 holds every invariant', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     sequence(255, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+  });
+
+  // OPEN, FOUND BY THE GATE OF 1,000 SEQUENCES AT BUILDER F1b'S STOP (it ran 344 sequences clean after seed 294 was
+  // mended, and stopped here): seed 345, operation 38 (`jumpClock`): "island i18 holds a copy of s3 for the
+  // directory and not in the island". THE SAME SYMPTOM AS SEED 255, whose cause F1 mended without tracing which
+  // effect of a pass leaves the directory with a copy the island does not hold; here it follows a jump onto a
+  // clock. NOT ANALYSED. `it.fails`: red when it is mended; the seeds after 345 have never been run.
+  it.fails('OPEN, expected to fail: seed 345 holds every invariant ("holds a copy for the directory and not in the island")', async () => {
+    const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
+    sequence(345, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });
 });

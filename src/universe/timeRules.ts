@@ -509,7 +509,8 @@ function jumpToClock(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: Ves
     if (refusal) return refusal;
   } else if (rec.integrated || rec.inContact || rec.softCapture) return refuse('Only a coasting vessel can jump');
   // U8: not onto another pilot's clock inside the join distance of an attended vessel whose pilot is not linked with the jumper.
-  for (const id of to.vessels) {
+  // (By id: of several such vessels the refusal names the same one whatever order they came onto the clock.)
+  for (const id of [...to.vessels].sort()) {
     const other = u.vessels.get(id);
     if (!other || other.status !== 'attended') continue;
     if (u.pilotsAboard(id).every((p) => linked(u, p.accountId, pilot.accountId))) continue;

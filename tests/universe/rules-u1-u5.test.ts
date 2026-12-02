@@ -935,6 +935,56 @@ describe('U5: materialise', () => {
     expect(rg.u.vessels.get('echo')!.crafts[0]!.ownerId).toBe('eve');
   });
 
+  // THE ISLAND FUZZER'S SEED 294: U5 opens a pair for a vessel the newcomer "would reach ballistically within 30 s"
+  // as well as for one it overlaps. Those two are apart when the pair begins: read at the next report, "until the
+  // two have first been Ra + Rb + 5 m apart" ended the pair before they met, and contact was live for the meeting.
+  rule(['U5.clear.met'], 'a ship that becomes solid 35 m ahead of a piloted one that closes on it at 4.4 m/s: the pair is opened (it will be reached within 30 s) and STANDS while the two close and pass through each other; it ends when they are clear AND no longer reach each other', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 7_000_000);
+    const t0 = rg.u.liveTick();
+    const where = (tick: number): { r: Vec3; v: Vec3 } => coast(rg, s, t0, tick);
+    ship(rg, 'flown', 'gus', s, t0, {}, 6);
+    fly(rg, 'gus', 'flown');
+    const island = rg.u.islandOf('flown')!;
+    // The piloted ship moves along +x at 4.4 m/s against the orbit's own motion (it was flown so: `replan`).
+    const from = t0 + 2 * TPS;
+    const flownAt = (tick: number): { r: Vec3; v: Vec3 } => beside(where(tick), { x: (4.4 * (tick - from)) / TPS, y: 0, z: 0 }, { x: 4.4, y: 0, z: 0 });
+    rg.wait(1);
+    reportAt(rg, 'flown', flownAt, { replan: true });
+    rg.wait(1);
+    reportAt(rg, 'flown', flownAt, { replan: true });
+    expect(island.tick).toBe(from);
+    // A ship becomes solid 45 m ahead of its centre (35 m between the spheres), at rest on the orbit.
+    ship(rg, 'appears', 'ivy', beside(where(from), { x: 45, y: 0, z: 0 }), from, {}, 4);
+    expect(rg.u.admit(island.id, 'appears').ok).toBe(true);
+    expect(rg.u.reserve(island.id, island.epoch, 'appears').ok).toBe(true);
+    expect([...island.clearing.keys()]).toEqual(['appears|flown']);
+    rg.effects();
+    // They close: 35 m at 4.4 m/s is 8 s to the first touch of the spheres. THE PAIR STANDS at every report on the way in.
+    const gaps: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      rg.wait(1);
+      reportAt(rg, 'flown', flownAt, { replan: true });
+      gaps.push(rg.u.separation(rg.u.vessel('flown')!, rg.u.vessel('appears')!, island.tick)!.distance);
+      expect(island.clearing.size, `after ${i + 1} s, ${gaps.at(-1)!.toFixed(1)} m between the centres`).toBe(1);
+    }
+    // (Apart by more than Ra + Rb + 5 m at the first reports, inside each other at the last: contact was off all the way.)
+    expect(gaps[0]).toBeGreaterThan(6 + 4 + rg.u.rules.claim.materialiseClearance);
+    expect(gaps.at(-1)).toBeLessThan(6 + 4);
+    expect(pick(rg.effects(), 'clearing')).toEqual([]);
+    // It flies on through and out: the pair ends when the two are clear on the far side and part.
+    let ended = -1;
+    for (let i = 0; i < 20 && ended < 0; i++) {
+      rg.wait(1);
+      reportAt(rg, 'flown', flownAt, { replan: true });
+      if (island.clearing.size === 0) ended = rg.u.separation(rg.u.vessel('flown')!, rg.u.vessel('appears')!, island.tick)!.distance;
+    }
+    expect(ended).toBeGreaterThanOrEqual(6 + 4 + rg.u.rules.claim.materialiseClearance);
+    expect(pick(rg.effects(), 'clearing').at(-1)).toMatchObject({ a: 'appears', b: 'flown', on: false });
+    expect(rg.u.vessels.has('flown')).toBe(true);
+    expect(rg.u.vessels.has('appears')).toBe(true);
+  });
+
   rule(['U5.clear', 'U5.approach'], 'ends when the two have first been Ra + Rb + 5 m apart, and a vessel approached from afar is not a U5 pair', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 7_000_000);

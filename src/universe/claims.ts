@@ -233,7 +233,14 @@ export function tickClearing(u: UniverseCore, island: IslandRec): void {
       continue;
     }
     const sep = u.separation(a, b, island.tick);
-    if (sep && sep.distance >= a.radius + b.radius + u.rules.claim.materialiseClearance && !ruleOff('U5.clear')) {
+    // "UNTIL THE TWO HAVE FIRST BEEN Ra + Rb + 5 m APART" IS SAID OF A PAIR THAT HAS MET (the island fuzzer's seed
+    // 294). U5 opens a pair also for a vessel the newcomer "would reach ballistically within 30 s": those two ARE
+    // that far apart when the pair begins. Read at the next report, the clearance ended the pair before the two
+    // met: contact was live again, and 5.6 s later a piloted ship was inside the ship that had appeared 35 m
+    // ahead of it. A pair ends by clearance when the two are that far apart AND no longer reach each other within
+    // `materialiseReachTime`: what opened it has passed.
+    const apart = sep !== null && sep.distance >= a.radius + b.radius + u.rules.claim.materialiseClearance;
+    if (apart && (ruleOff('U5.clear.met') || !reachesBallistically(u, a, b, island.tick, u.rules.claim.materialiseReachTime)) && !ruleOff('U5.clear')) {
       island.clearing.delete(key);
       u.effect({ kind: 'clearing', islandId: island.id, a: pair.a, b: pair.b, later: pair.later, on: false, accel: 0, tick: island.tick });
       continue;

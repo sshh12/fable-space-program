@@ -341,6 +341,10 @@ export class UniverseCore {
     for (const c of rec.crafts) {
       const id = c.ownerId ?? c.abandonedBy;
       if (id === null) continue;
+      // AN OWNER HAS AN ACCOUNT RECORD (review 1, finding 19's rest). A craft whose owner the directory had never
+      // heard of (a vessel entered by a host, a row made before its owner's first session) read as "lapsed at 0":
+      // the first sweep took it at once. The owner is on record from the moment a craft is its own, last seen now.
+      if (c.ownerId !== null && !ruleOff('expiry.ownerOnRecord')) this.account(c.ownerId);
       let set = this.owned.get(id);
       if (!set) this.owned.set(id, (set = new Set()));
       set.add(rec.id);

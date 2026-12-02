@@ -133,7 +133,8 @@ export function forkLostMembers(u: UniverseCore, clock: ClockRec): void {
     return;
   }
   const tick = u.tickOf(clock);
-  for (const m of [...clock.members.values()]) {
+  // (By account id: the clocks the forks make take their numbers in the same order whatever order the members joined in.)
+  for (const m of [...clock.members.values()].sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0))) {
     const pilot = u.pilots.get(m.accountId);
     if (!pilot || pilot.connected) continue;
     if (u.pilotsAboard(m.vesselId).some((p) => p.connected)) continue;

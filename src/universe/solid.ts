@@ -160,7 +160,9 @@ export function carryLimit(u: UniverseCore, clock: ClockRec, accepting: Readonly
       if (rec) consider(rec);
     }
   }
-  return least === null ? null : { tick: Math.min(least, guardTick(u)), vesselIds, accountIds };
+  // The vessels and the owners that hold the limit, BY ID: the answer (and the text made of it) does not depend
+  // on the order the vessels came onto the clock (review 1, finding 3's list of decisions by insertion order).
+  return least === null ? null : { tick: Math.min(least, guardTick(u)), vesselIds: vesselIds.sort(), accountIds: accountIds.sort() };
 }
 
 /** How a vessel exists for a viewer, with the label and the one action that makes it reachable (5.4). */

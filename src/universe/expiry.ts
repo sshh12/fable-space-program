@@ -180,6 +180,9 @@ export function applyDeferred(u: UniverseCore, rec: VesselRec): void {
   }
 }
 
+/** The ids of a set in id order (a total order: the sweep decides alike whatever order the directory was filled in). */
+const byId = (set: ReadonlySet<string> | undefined): string[] => (set ? [...set].sort() : []);
+
 /** A craft loses its owner: unowned, the default lend policy, counted against nobody. The row's index follows. */
 function disown(u: UniverseCore, rec: VesselRec, craft: Craft, abandonedBy: string | null): void {
   u.unindexOwners(rec);
@@ -325,7 +328,7 @@ export function sweep(u: UniverseCore): SweepReport {
       const floor = a.sessions <= 1 ? e.pressureFloorSingleSession : e.pressureFloor;
       if (floor >= e.craftRetention) continue;
       const rows: VesselRec[] = [];
-      for (const id of u.owned.get(a.id) ?? []) {
+      for (const id of byId(u.owned.get(a.id))) {
         const rec = u.vessels.get(id);
         if (rec && rec.status === 'passive' && rec.pad === null) rows.push(rec);
       }
@@ -350,7 +353,7 @@ export function sweep(u: UniverseCore): SweepReport {
         continue;
       }
       // Its date has come: its craft lapse in this sweep; single craft go at once (reason `pressure`).
-      for (const id of [...(u.owned.get(a.id) ?? [])]) {
+      for (const id of byId(u.owned.get(a.id))) {
         const rec = u.vessels.get(id);
         if (!rec || rec.status !== 'passive' || rec.pad !== null) continue;
         if (rec.reservation !== null) {
@@ -377,7 +380,10 @@ export function sweep(u: UniverseCore): SweepReport {
 
   const debrisByOwner = new Map<string, VesselRec[]>();
   const unownedBySoi = new Map<string, VesselRec[]>();
-  for (const rec of [...u.vessels.values()]) {
+  // THE ROWS BY ID (review 1, finding 3's list of decisions by insertion order): what lapses, what goes and what
+  // the report and the effects say first does not depend on the order the directory was filled in, so a
+  // directory restored from its store sweeps as the one that never stopped.
+  for (const rec of [...u.vessels.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     if (rec.status === 'tombstone' || (rec.status !== 'passive' && !ruleOff('expiry.passiveOnly'))) continue;
     if (rec.pad !== null) continue;
     // Owners that lapsed: their craft become unowned (unowned-attached inside an assembly).
@@ -453,7 +459,7 @@ export function sweep(u: UniverseCore): SweepReport {
   // THE CAP BINDS (lead decision D-B): what the sweep's own rules leave above it goes, what is nobody's first.
   if (!ruleOff('pressure.capBinds')) for (const id of relieveCap(u, e.lobbyObjectCap)) report.removed.push({ vesselId: id, reason: 'pressure' });
   // An account with no ships and no session for `accountRetention` is deleted.
-  for (const a of [...u.accounts.values()]) {
+  for (const a of [...u.accounts.values()].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))) {
     if (u.pilots.has(a.id) || (u.owned.get(a.id)?.size ?? 0) > 0) continue;
     if (wall - a.lastSessionWallMs >= ms(e.accountRetention) && !ruleOff('expiry.account')) {
       u.accounts.delete(a.id);
