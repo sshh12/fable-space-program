@@ -171,12 +171,14 @@ export function computeOrbitalReadouts(input: OrbitalReadoutInput): OrbitalReado
       const tb = system.body(targetId);
       if (tb.parentId === bodyId && tb.ephemeris) relInc = relativeInclination(c.W, tb.ephemeris.normalAt(ut));
     }
-    // Inside the target's own sphere on an ARRIVAL (an open conic about the target; review 1, finding 8): the
-    // approach is the periapsis ahead, the same one the read-out named before the crossing. In a closed orbit
-    // about the target there is no approach to speak of (its periapsis is the orbit's own read-out) and the list
-    // stays empty; the relative inclination has no meaning about the target itself and stays null.
+    // Inside the target's own sphere (review 1, finding 8) the approach is the periapsis ahead about the target:
+    // on an arrival the same one the read-out named before the crossing, and in a closed orbit about the target
+    // the next periapsis of that orbit (of the plan, when there is one), so the tile that counted the arrival
+    // down goes on counting the next closest pass of the target's centre instead of going blank at the capture.
+    // A path that meets the ground before its periapsis has no approach: its impact marker says where it ends.
+    // The relative inclination has no meaning about the target itself and stays null.
     const pp = input.patches;
-    if (pp && (targetId !== bodyId || !closed)) closest = closestApproachToBody(system, pp.planned.length ? pp.planned : pp.current, targetId);
+    if (pp) closest = closestApproachToBody(system, pp.planned.length ? pp.planned : pp.current, targetId);
   }
   const target = targetId === null ? null : bodyTargetReadout(system, bodyId, r, v, ut, targetId, relInc, closest);
 

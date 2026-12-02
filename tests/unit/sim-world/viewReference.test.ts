@@ -28,6 +28,7 @@ const NOT_COMPARED: readonly ViewBlock[] = [];
  */
 const THREE_PERIODS = 'the three-period encounter search (ARCHITECTURE 8.4; request solar-system-sim-1, item 1): the coast of qa-translunar shows an encounter on a later revolution. Only the patches block; the flight is the same.';
 const NINE_RAILS_LEVELS = 'the warp table of nine rails levels (decision 40; MIGRATION_V2 step 4.1c, request solar-system-sim-2): a vessel held on a surface with no node ahead may take the top of the table, which is index 12 at 10,000,000x and was index 10 at 100,000x. Only warp.maxIndex and time.maxRate of the clock block; the clock, the level in use and the flight are the same.';
+const APPROACH_IN_ORBIT = "the target read-out inside the target's own sphere (review 1 of solar-system-sim, finding 8, its fix round on the lead's word): in a closed orbit about the targeted Moon readouts.target.closestApproaches names the next periapsis of that orbit, where it was empty. Only that list of the readouts block; the flight is the same.";
 const BY_DESIGN: readonly { sample: number; scenario: string; block: ViewBlock; was: string; is: string; why: string }[] = [
   ...(
     [
@@ -55,6 +56,30 @@ const BY_DESIGN: readonly { sample: number; scenario: string; block: ViewBlock; 
       [112, 'qa-lunar-surface', 'e621f4e5569c56d2', '1bbaf3a7eda03aea'],
     ] as const
   ).map(([sample, scenario, was, is]) => ({ sample, scenario, block: 'clock' as const, was, is, why: NINE_RAILS_LEVELS })),
+  ...(
+    [
+      [68, 'qa-lunar-orbit', '743292e54f9f99f9', '3f346be1100f7933'],
+      [69, 'qa-lunar-orbit', '7b9c1513e363f6a8', '248bac0f06d2036f'],
+      [70, 'qa-lunar-orbit', '87b848b293cbc917', '65dd1400a9963979'],
+      [71, 'qa-lunar-orbit', '464a109d8f0c01e8', '3a835e584ac09951'],
+      [72, 'qa-lunar-orbit', '0cb6725762f0a815', 'b0e8d7e9c05e19dd'],
+      [73, 'qa-lunar-orbit', 'ce07dbe1ed25bcfe', 'd315ed76424aef7d'],
+      [74, 'qa-lunar-orbit', 'f9b6577f32cb8f6d', '53bfe912f52d6ef4'],
+      [75, 'qa-lunar-orbit', 'd3ae92b89633606d', 'ba9989aafee4e200'],
+      [76, 'qa-lunar-orbit', 'b4eed584d39e7bd5', 'c1a891b420525308'],
+      [77, 'qa-lunar-orbit', '7890d39c172de78b', 'ee4ee29fdf6298c8'],
+      [90, 'qa-powered-descent', '9c65ccef3bf21963', '5bf38c4ec189b0e8'],
+      [91, 'qa-powered-descent', 'b98e0fb179625f9c', '3a0bdb150201bb78'],
+      [92, 'qa-powered-descent', 'f6328bc704314095', '9c1fe4f16760da54'],
+      [93, 'qa-powered-descent', 'c34cafd58601b732', 'ecadc5b95bd57da3'],
+      [94, 'qa-powered-descent', '3f782ee9eb6e48cf', '4c58b98f09b1da96'],
+      [95, 'qa-powered-descent', '4e1f76df030063b0', 'e6d3abe807c63d89'],
+      [96, 'qa-powered-descent', '23a311fc53b09c97', '84c01a7ea676e35e'],
+      [97, 'qa-powered-descent', 'df20ae14b3ef6250', '0d7ee7ef5a389832'],
+      [98, 'qa-powered-descent', 'fd018a6bb0b99e20', '624b9e8d8c06ead9'],
+      [99, 'qa-powered-descent', '16eb887d8e424f20', '064e6f9744b46264'],
+    ] as const
+  ).map(([sample, scenario, was, is]) => ({ sample, scenario, block: 'readouts' as const, was, is, why: APPROACH_IN_ORBIT })),
 ];
 
 /** The recording with the designed differences put in. */
@@ -106,7 +131,8 @@ describe('snapshot reference of the wave-3 World', () => {
   it('every block of every state equals the recording', () => {
     expect(firstDifference(expected(), got, NOT_COMPARED)).toBeNull();
     // What differs by design does differ from the recording: the patches block of twelve states of one scenario, the
-    // clock block of the six states in which a held vessel may take the top of the warp table, and nothing else.
+    // clock block of the six states in which a held vessel may take the top of the warp table, the readouts block of
+    // the twenty states in a closed orbit about the targeted Moon (its approach list), and nothing else.
     for (const d of BY_DESIGN) expect(reference.samples[d.sample]!.scenario, d.why).toBe(d.scenario);
     expect(BY_DESIGN.map((d) => got[d.sample]!.blocks[d.block] !== reference.samples[d.sample]!.blocks[d.block])).toEqual(BY_DESIGN.map(() => true));
   });

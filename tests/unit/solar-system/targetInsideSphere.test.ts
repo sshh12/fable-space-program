@@ -75,16 +75,47 @@ describe('Readouts.target for the body the vessel is about', () => {
     for (const a of readout(tPe + 600).approaches) expect(a.ut).toBeGreaterThan(tPe + 86400);
   });
 
-  it('in a closed orbit about the target there is no approach: the periapsis is a read-out of the orbit itself', () => {
+  // Was: 'in a closed orbit about the target there is no approach' (an empty list), which is what made finding 8
+  // a fix for arrivals only. A player who has captured at the Moon with the Moon still targeted sees the tile that
+  // counted the arrival down go blank; the approach to a body one orbits is the next periapsis of that orbit.
+  it('in a closed orbit about the target the approach is the next periapsis of that orbit, and after it the one after', () => {
+    const moon = system.body('moon');
+    const tPe = utOf(2029, 10, 1);
+    const rp = moon.radius + 100e3;
+    const vp = Math.sqrt(moon.mu / rp) * 1.05;
+    const orbit = makeOrbit('moon', moon.mu, { x: rp, y: 0, z: 0 }, { x: 0, y: vp, z: 0 }, tPe);
+    expect(orbit.period).not.toBeNull();
+    const period = orbit.period!;
+    for (const frac of [0.1, 0.5, 0.9, 1.3]) {
+      const ut = tPe + frac * period;
+      const s0 = propagate(orbit, ut);
+      const patches = predictPatches(system, { bodyId: 'moon', r: s0.r, v: s0.v }, ut, [], { targetBodyId: 'moon' });
+      const out = computeOrbitalReadouts({ system, bodyId: 'moon', r: s0.r, v: s0.v, ut, targetBodyId: 'moon', patches });
+      expect(out.period).not.toBeNull();
+      expect(out.target!.closestApproaches, `${frac} of a period`).toHaveLength(1);
+      const a = out.target!.closestApproaches[0]!;
+      // the next periapsis: one period after the last, at the periapsis radius and the periapsis speed
+      expect(Math.abs(a.ut - (tPe + Math.ceil(frac) * period)), `${frac} of a period`).toBeLessThan(1e-3);
+      expect(Math.abs(a.distance - rp), `${frac} of a period`).toBeLessThan(1e-3);
+      expect(Math.abs(a.relSpeed - vp), `${frac} of a period`).toBeLessThan(1e-6);
+      // it is the orbit's own periapsis read-out, said about the target
+      expect(Math.abs(a.distance - (out.periapsisAltitude + moon.radius))).toBeLessThan(1e-3);
+      expect(Math.abs(a.ut - ut - out.timeToPeriapsis!)).toBeLessThan(1e-3);
+      expect(out.target!.relativeInclination).toBeNull();
+      expect(out.target!.range).toBeCloseTo(v3.len(s0.r), 6);
+    }
+  });
+
+  it('a path about the target that meets the ground before its periapsis lists no approach', () => {
     const moon = system.body('moon');
     const ut = utOf(2029, 10, 1);
-    const r = { x: moon.radius + 100e3, y: 0, z: 0 };
-    const v = { x: 0, y: Math.sqrt(moon.mu / (moon.radius + 100e3)) * 1.05, z: 0 };
+    // falling from 200 km with a periapsis 300 km under the surface
+    const r = { x: moon.radius + 200e3, y: 0, z: 0 };
+    const v = { x: -400, y: Math.sqrt(moon.mu / (moon.radius + 200e3)) * 0.6, z: 0 };
     const patches = predictPatches(system, { bodyId: 'moon', r, v }, ut, [], { targetBodyId: 'moon' });
+    expect(patches.current[0]!.endReason).toBe('impact');
+    expect(patches.current[0]!.markers.some((m) => m.kind === 'periapsis')).toBe(false);
     const out = computeOrbitalReadouts({ system, bodyId: 'moon', r, v, ut, targetBodyId: 'moon', patches });
-    expect(out.period).not.toBeNull();
     expect(out.target!.closestApproaches).toEqual([]);
-    expect(out.target!.relativeInclination).toBeNull();
-    expect(out.target!.range).toBeCloseTo(moon.radius + 100e3, 6);
   });
 });

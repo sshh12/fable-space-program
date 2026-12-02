@@ -119,6 +119,23 @@ describe('Readouts.target for a body', () => {
     expect(Math.abs(t.range - v3.len(com.r)) / t.range).toBeLessThan(1e-12);
     expect(Math.abs(t.rangeRate - v3.dot(com.r, com.v) / v3.len(com.r))).toBeLessThan(1e-9);
     expect(t.relativeInclination).toBeNull();
-    expect(t.closestApproaches).toEqual([]);
+    // Was toEqual([]) (review 1 of solar-system-sim, finding 8, changed by its fix round on the lead's word): a
+    // player in lunar orbit with the Moon targeted saw the tile that had counted the arrival down go blank. The
+    // approach to the body one orbits is the next periapsis of that orbit: the periapsis marker of the patch.
+    expect(t.closestApproaches).toHaveLength(1);
+    const ca = t.closestApproaches[0]!;
+    const patches: readonly Patch[] = s.patches.planned.length ? s.patches.planned : s.patches.current;
+    const periapses = patches.filter((p) => p.bodyId === 'moon').flatMap((p) => p.markers.filter((m) => m.kind === 'periapsis'));
+    expect(periapses.length).toBeGreaterThan(0);
+    const nearest = periapses.reduce((a, b) => (v3.len(b.r) < v3.len(a.r) ? b : a));
+    expect(ca.ut).toBe(nearest.ut);
+    expect(ca.distance).toBe(v3.len(nearest.r));
+    expect(ca.ut).toBeGreaterThanOrEqual(s.ut);
+    // the speed at it: the vis-viva speed of the orbit at its periapsis, from the vessel's own state
+    const mu = defs.bodies['moon']!.mu;
+    const energy = v3.dot(com.v, com.v) / 2 - mu / v3.len(com.r);
+    const visViva = Math.sqrt(2 * (energy + mu / ca.distance));
+    expect(Math.abs(ca.relSpeed - visViva) / visViva).toBeLessThan(1e-9);
+    expect(Math.abs(ca.distance - (s.readouts.periapsisAltitude + defs.bodies['moon']!.radius))).toBeLessThan(1e-3);
   });
 });
