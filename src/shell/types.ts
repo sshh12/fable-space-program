@@ -207,9 +207,11 @@ export type ShellIntent =
   /**
    * The screen's hero and the area that is truly FREE for it, CSS px of the viewport: nothing of the menu covers
    * it (the rail, the bars, the strips and the panels of the screen are outside). The host frames the subject
-   * whole inside it. For 'turntable' `vehicleId` is the craft to show: always a PRESENTABLE vehicle.
+   * whole inside it. For 'turntable' `vehicleId` is the craft to show: always a PRESENTABLE vehicle. `quiet` = a
+   * reading panel stands over the free area (the rules, the credits, the controls): the planet is framed lower
+   * behind it (src/camera `menuFraming`).
    */
-  | { kind: 'frame'; screen: string; subject: HeroSubject; vehicleId: string | null; siteId: string | null; padId: string | null; exploded: boolean; free: { x0: number; y0: number; x1: number; y1: number } }
+  | { kind: 'frame'; screen: string; subject: HeroSubject; vehicleId: string | null; siteId: string | null; padId: string | null; exploded: boolean; quiet: boolean; free: { x0: number; y0: number; x1: number; y1: number } }
   /** Begin the transit to a pad for this request (the spawn is in flight; `practice` = a LocalSession's). */
   | { kind: 'transit'; request: SpawnRequest; practice: boolean }
   /** The spawn was acknowledged (gate G1 of the transit). */

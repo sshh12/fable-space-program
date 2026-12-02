@@ -1,11 +1,13 @@
 /**
  * The menu's camera paths (src/camera/menuRigs.ts): the transit starts at the eye and ends at the chase pose over
  * the pad, its altitude falls monotonically in log space, the hold sits at the hold altitude, the exposure hint
- * reaches the pad's exposure at the end, and the menu eye keeps the sun just behind the limb.
+ * reaches the pad's exposure at the end, and the menu eye stands over the day side of the dawn line with the limb and
+ * the line where the framing puts them.
  */
 import { describe, expect, it } from 'vitest';
-import { belowHoldExposure, holdPointFixed, holdProgress, MENU_EXPOSURE, menuEye, menuExposureHint, padFrameFixed, TRANSIT_DARK_PACE, transitExposure, transitPace, transitPathLength, transitSample, type TransitPlan } from '@/camera/menuRigs';
+import { belowHoldExposure, holdPointFixed, holdProgress, MENU_EXPOSURE, MENU_ORBIT, menuEye, menuExposureHint, menuFraming, padFrameFixed, TRANSIT_DARK_PACE, transitExposure, transitPace, transitPathLength, transitSample, type TransitPlan } from '@/camera/menuRigs';
 import { latLonToDir } from '@/core/geo/cubeSphere';
+import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
 
@@ -211,14 +213,91 @@ describe('the hero path (a hold from which the pad is in view; lead decision 5 o
 });
 
 describe('the menu eye', () => {
-  it('stands at its altitude with the sun just behind the limb', () => {
-    const body = { rRoot: v3.zero(), sunDir: v3.new(1, 0, 0), spinRoot: v3.new(0, 0, 7.29e-5) };
-    const eye = menuEye(body, R, { altitude: 800_000, sunBehindLimbDeg: 2, t: 0, drift: false });
-    expect(v3.len(eye.positionRoot)).toBeCloseTo(R + 800_000, 0);
+  const spin = v3.new(0, 0, 7.29e-5);
+  const opts = { altitude: MENU_ORBIT.altitude, dayDeg: MENU_ORBIT.dayDeg, alongDeg: MENU_ORBIT.alongDeg, rateDegPerS: MENU_ORBIT.rateDegPerS, t: 0, drift: false };
+  /** Where a ROOT direction from the eye stands in the picture: the tangents of its angles right of and above the view axis. */
+  const inPicture = (eye: ReturnType<typeof menuEye>, dir: ReturnType<typeof v3.new>): { x: number; y: number; ahead: boolean } => {
+    const v = quat.rotateInv(eye.qViewToRoot, dir);
+    return { x: v.x / -v.z, y: v.y / -v.z, ahead: v.z < 0 };
+  };
+  /** The point of the limb where the dawn line meets it, ahead of the eye (the one of the two that the eye heads for). */
+  const dawnOnLimb = (eye: ReturnType<typeof menuEye>, sun: ReturnType<typeof v3.new>): ReturnType<typeof v3.new> => {
+    const r = v3.len(eye.positionRoot);
     const up = v3.normalize(eye.positionRoot);
-    const dip = Math.acos(R / (R + 800_000));
-    const sunElevation = Math.asin(v3.dot(up, body.sunDir));
-    expect(sunElevation).toBeLessThan(-dip);
-    expect(sunElevation).toBeGreaterThan(-dip - 3 * DEG);
+    // The horizon is the circle of the sphere's points p with p . up = R^2 / r; on the dawn line p . sun = 0.
+    const centre = v3.scale(up, (R * R) / r);
+    const rho = R * Math.sqrt(1 - (R / r) ** 2);
+    const a = v3.normalize(v3.reject(sun, up));
+    const b = v3.cross(up, a);
+    const s = -v3.dot(centre, sun) / (rho * v3.dot(a, sun));
+    const c = Math.sqrt(1 - s * s);
+    const p1 = v3.add(centre, v3.scale(v3.add(v3.scale(a, s), v3.scale(b, c)), rho));
+    const p2 = v3.add(centre, v3.scale(v3.add(v3.scale(a, s), v3.scale(b, -c)), rho));
+    const fwd = quat.rotate(eye.qViewToRoot, v3.new(0, 0, -1));
+    return v3.dot(v3.sub(p1, eye.positionRoot), fwd) > v3.dot(v3.sub(p2, eye.positionRoot), fwd) ? p1 : p2;
+  };
+
+  it('stands over the day side of the dawn line with the sun on its right, at any time of the day', () => {
+    // The universe's hour is the sun's direction about the spin axis: the picture does not depend on it (nor on a longitude).
+    for (const hour of [0, 5, 11, 17, 23]) {
+      for (const tilt of [-23.4, 0, 23.4]) {
+        const h = (hour / 24) * 2 * Math.PI;
+        const sun = v3.normalize(v3.new(Math.cos(h) * Math.cos(tilt * DEG), Math.sin(h) * Math.cos(tilt * DEG), Math.sin(tilt * DEG)));
+        const eye = menuEye({ rRoot: v3.new(4e10, -2e10, 1e9), sunDir: sun, spinRoot: spin }, R, { ...opts, ...menuFraming({ x0: 690, y0: 76, x1: 1920, y1: 1022 }, { width: 1920, height: 1080 }, 60 * DEG, false) });
+        const rel = v3.sub(eye.positionRoot, v3.new(4e10, -2e10, 1e9));
+        expect(v3.len(rel)).toBeCloseTo(R + MENU_ORBIT.altitude, 0);
+        // The sun stands `dayDeg` above the level at the point under the eye: day, with long shadows.
+        expect(Math.asin(v3.dot(v3.normalize(rel), sun)) / DEG).toBeCloseTo(MENU_ORBIT.dayDeg, 6);
+        // The sun is on the right of the picture and the horizon is level.
+        const right = quat.rotate(eye.qViewToRoot, v3.new(1, 0, 0));
+        expect(v3.dot(right, sun)).toBeGreaterThan(0.8);
+        expect(Math.abs(v3.dot(right, v3.normalize(rel)))).toBeLessThan(1e-9);
+        // The spin carries the ground under the eye toward the sun: it is the DAWN line.
+        const ground = v3.cross(spin, v3.normalize(rel));
+        expect(v3.dot(ground, sun)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('puts the limb and the dawn line where the framing says, in a wide frame and a narrow one', () => {
+    const sun = v3.normalize(v3.new(0.3, -0.9, 0.2));
+    for (const [w, h] of [
+      [1280, 720],
+      [3440, 1440],
+    ] as const) {
+      for (const quiet of [false, true]) {
+        const free = { x0: 0.36 * w, y0: 0.07 * h, x1: w, y1: 0.95 * h };
+        const framing = menuFraming(free, { width: w, height: h }, 60 * DEG, quiet);
+        const eye = menuEye({ rRoot: v3.zero(), sunDir: sun, spinRoot: spin }, R, { ...opts, ...framing });
+        const at = inPicture(eye, v3.sub(dawnOnLimb(eye, sun), eye.positionRoot));
+        expect(at.ahead).toBe(true);
+        // In pixels of the frame: the point where the dawn line meets the limb.
+        const t = Math.tan(30 * DEG);
+        const px = ((at.x / (t * (w / h)) + 1) / 2) * w;
+        const py = ((1 - at.y / t) / 2) * h;
+        expect(px).toBeCloseTo(free.x0 + MENU_ORBIT.dawnAt * (free.x1 - free.x0), 0);
+        expect(py).toBeCloseTo(free.y0 + (quiet ? MENU_ORBIT.limbAtQuiet : MENU_ORBIT.limbAt) * (free.y1 - free.y0), 0);
+        // The lit globe is under the limb: the middle of the frame's lower edge looks at the ground.
+        const down = quat.rotate(eye.qViewToRoot, v3.normalize(v3.new(0, -t, -1)));
+        const b = v3.dot(eye.positionRoot, down);
+        expect(b * b - (v3.dot(eye.positionRoot, eye.positionRoot) - R * R)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('rides along the dawn line: the sun keeps its height and the framing holds; less motion stands still', () => {
+    const sun = v3.new(1, 0, 0);
+    const body = { rRoot: v3.zero(), sunDir: sun, spinRoot: spin };
+    const framing = menuFraming({ x0: 0, y0: 0, x1: 1920, y1: 1080 }, { width: 1920, height: 1080 }, 60 * DEG, false);
+    const a = menuEye(body, R, { ...opts, ...framing, t: 0, drift: true });
+    const b = menuEye(body, R, { ...opts, ...framing, t: 600, drift: true });
+    const moved = Math.acos(v3.dot(v3.normalize(a.positionRoot), v3.normalize(b.positionRoot))) / DEG;
+    expect(moved).toBeGreaterThan(0.5 * MENU_ORBIT.rateDegPerS * 600);
+    expect(Math.asin(v3.dot(v3.normalize(b.positionRoot), sun)) / DEG).toBeCloseTo(MENU_ORBIT.dayDeg, 6);
+    const at = inPicture(b, v3.sub(dawnOnLimb(b, sun), b.positionRoot));
+    expect(at.x).toBeCloseTo(Math.tan(framing.dawnRight), 6);
+    expect(at.y).toBeCloseTo(Math.tan(framing.limbRise), 6);
+    const still = menuEye(body, R, { ...opts, ...framing, t: 600, drift: false });
+    expect(v3.len(v3.sub(still.positionRoot, menuEye(body, R, { ...opts, ...framing, t: 0, drift: false }).positionRoot))).toBe(0);
   });
 });

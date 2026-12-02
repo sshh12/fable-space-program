@@ -310,7 +310,9 @@ export function titleScreen(ctx: ScreenCtx): ScreenView {
   const tickerText = el('span', 'sh-clip', '');
   const ticker = el('div', 'sh-ticker', el('b', '', 'Live'), tickerText);
   const utNode = el('span', 'sh-num', '');
-  stage.append(who, begin, el('div', 'sh-title-foot', ticker, el('span', '', utNode)));
+  const foot = el('div', 'sh-title-foot', ticker, el('span', '', utNode));
+  foot.dataset['scrim'] = '';
+  stage.append(who, begin, foot);
   const live = (): void => {
     const boot = deps.boot();
     const total = boot.steps.length;

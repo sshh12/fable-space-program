@@ -37,40 +37,103 @@ export function lookAt(eye: Vec3, target: Vec3, up: Vec3): Quat {
   return quat.fromBasis(r, u, v3.scale(f, -1));
 }
 
+/**
+ * THE HUB'S BACKDROP: THE LIT PLANET AT THE DAWN LINE (lead decision after review 2: nine screens were an arc of
+ * light on black). The eye rides along the terminator a little way into the day, as a craft on a dawn-dusk orbit
+ * does: the sunlit globe fills the lower part of the free area, the sun stands on the right and rakes the cloud
+ * tops, the dawn line runs from the foreground to the limb, and the night falls away at the left edge (under the
+ * menu's rail). Its place is taken from the SUN's direction, never from a longitude, so the picture is this one at
+ * any time of the universe's day; what turns under it is the globe. The numbers were chosen by looking
+ * (tests/browser/menu/explore.spec.ts, "the hub's Earth").
+ */
+export const MENU_ORBIT = {
+  /** Altitude of the eye, m. */
+  altitude: 800_000,
+  /** How far on the day's side of the dawn line the eye stands, deg of arc on the ground. */
+  dayDeg: 9,
+  /** Where along the dawn line it starts, deg from the equator toward the spin's north, and how fast it rides along it, deg a second. */
+  alongDeg: 0,
+  rateDegPerS: 0.02,
+  /** Where the limb stands in the free area, as a share of its height from the top: on the title and the hub, and behind a reading panel (lower, quieter). */
+  limbAt: 0.42,
+  limbAtQuiet: 0.66,
+  /** Where the dawn line meets the limb, as a share of the free area's width from its left edge. */
+  dawnAt: 0.2,
+} as const;
+
+export type MenuOrbit = { readonly [K in keyof typeof MENU_ORBIT]: number };
+
 export interface MenuEyeOptions {
   /** Altitude of the eye above the body's surface radius, m. */
   altitude: number;
-  /** How far the sun stands behind the limb as seen from the eye, deg (rim light). */
-  sunBehindLimbDeg: number;
-  /** Seconds since the menu began (the drift), and whether the drift runs (reduced motion stops it). */
+  /** How far on the day's side of the dawn line the eye stands, deg of arc. */
+  dayDeg: number;
+  /** Where along the dawn line the eye stands at t = 0, deg from the equator's dawn point toward the spin's north. */
+  alongDeg: number;
+  /** How fast it rides along the line, deg a second. */
+  rateDegPerS: number;
+  /** The limb ahead stands this far above the view axis, rad (negative: under it). */
+  limbRise: number;
+  /** The point where the dawn line meets the limb stands this far right of the view axis, rad (negative: left). */
+  dawnRight: number;
+  /** Seconds since the menu began (the ride), and whether it runs (less motion stops it). */
   t: number;
   drift: boolean;
 }
 
-/** The menu eye above the dawn terminator of `body` (radius `radius`), looking at the limb with the sun just behind it. */
+/**
+ * Where the limb and the dawn line go in the picture, as the two angles `menuEye` takes: the limb at
+ * `limbAt` of the free area's height, the point where the dawn line meets it at `dawnAt` of its width. `free` is
+ * in the viewport's own pixels; `quiet` = a reading panel stands over the free area.
+ */
+export function menuFraming(free: { x0: number; y0: number; x1: number; y1: number }, viewport: { width: number; height: number }, fovY: number, quiet: boolean, x: MenuOrbit = MENU_ORBIT): { limbRise: number; dawnRight: number } {
+  const t = Math.tan(fovY / 2);
+  const y = free.y0 + (quiet ? x.limbAtQuiet : x.limbAt) * (free.y1 - free.y0);
+  const px = free.x0 + x.dawnAt * (free.x1 - free.x0);
+  return { limbRise: Math.atan((1 - (2 * y) / viewport.height) * t), dawnRight: Math.atan((((2 * px) / viewport.width - 1) * t * viewport.width) / viewport.height) };
+}
+
+/**
+ * The menu eye over the day's side of the dawn line of `body` (radius `radius`): heading along the line with the
+ * sun on its right, looking down at the lit globe with the limb and the dawn line where `limbRise` and
+ * `dawnRight` put them.
+ */
 export function menuEye(body: Pick<BodySnapshot, 'rRoot' | 'sunDir' | 'spinRoot'>, radius: number, opts: MenuEyeOptions): EyePose {
   const sun = v3.normalize(body.sunDir);
   const spin = v3.len(body.spinRoot) > 0 ? v3.normalize(body.spinRoot) : v3.new(0, 0, 1);
-  // The dawn side: the terminator point that the spin carries into sunlight (east of the night, toward the sun).
-  let dawn = v3.normalize(v3.cross(spin, sun));
-  if (v3.len(dawn) < 1e-9) dawn = v3.anyOrthogonal(sun);
-  dawn = v3.scale(dawn, -1);
-  const yaw = opts.drift ? 0.2 * DEG * opts.t : 0;
+  // The dawn point of the equator: the terminator point that the spin carries into sunlight.
+  let dawn = v3.cross(spin, sun);
+  dawn = v3.len(dawn) < 1e-9 ? v3.anyOrthogonal(sun) : v3.scale(v3.normalize(dawn), -1);
+  // Along the dawn line toward the spin's north: an eye that heads this way has the sun on its right.
+  const north = v3.cross(dawn, sun);
+  const along = (opts.alongDeg + (opts.drift ? opts.rateDegPerS * opts.t : 0)) * DEG;
+  const onLine = v3.add(v3.scale(dawn, Math.cos(along)), v3.scale(north, Math.sin(along)));
+  const ahead = v3.add(v3.scale(dawn, -Math.sin(along)), v3.scale(north, Math.cos(along)));
+  const day = opts.dayDeg * DEG;
+  const up = v3.add(v3.scale(onLine, Math.cos(day)), v3.scale(sun, Math.sin(day)));
+  const sunward = v3.sub(v3.scale(sun, Math.cos(day)), v3.scale(onLine, Math.sin(day)));
   const breathe = opts.drift ? 1 + 0.03 * Math.sin((2 * Math.PI * opts.t) / 40) : 1;
   const r = radius + opts.altitude * breathe;
-  // Stand over the night side, as far from the terminator as the horizon's depression plus the sun's offset, so
-  // the sun sits just behind the limb ahead: the sunrise arc, the airglow and the night side's lights.
-  const dip0 = Math.acos(clamp(radius / r, -1, 1));
-  const back = dip0 + opts.sunBehindLimbDeg * DEG;
-  const up0 = v3.normalize(v3.add(v3.scale(dawn, Math.cos(back)), v3.scale(sun, -Math.sin(back))));
-  const up = quat.rotate(quat.fromAxisAngle(dawn, yaw), up0);
-  const eyeRel = v3.scale(up, r);
-  // Look toward the limb on the sun's side, raised above the horizon so the limb sits in the lower part of the frame.
-  const toSun = v3.normalize(v3.reject(sun, up));
   const dip = Math.acos(clamp(radius / r, -1, 1));
-  const lift = 14 * DEG;
-  const dir = v3.normalize(v3.add(v3.scale(toSun, Math.cos(dip - lift)), v3.scale(up, -Math.sin(dip - lift))));
-  const positionRoot = v3.add(body.rRoot, eyeRel);
+  // Where the dawn line meets the limb ahead, as a bearing from the heading (negative: on the left, the night's side).
+  const meets = Math.asin(clamp(-Math.tan(day) / Math.max(1e-6, Math.tan(dip)), -1, 1));
+  // The view's bearing and its pitch under the level, such that this point of the limb (at the bearing `meets`,
+  // `dip` under the level) stands at (`dawnRight`, `limbRise`) of the picture with the horizon level: two
+  // equations of the pinhole, solved in turn (they settle in a few rounds).
+  const tx = Math.tan(opts.dawnRight);
+  const ty = Math.tan(opts.limbRise);
+  let rel = opts.dawnRight;
+  let below = dip + opts.limbRise;
+  for (let i = 0; i < 6; i++) {
+    const c = Math.cos(rel) * Math.cos(dip);
+    below = Math.atan2(Math.sin(dip) + ty * c, c - ty * Math.sin(dip));
+    const k = tx * Math.cos(below);
+    rel = Math.atan(k) + Math.asin(clamp((tx * Math.tan(dip) * Math.sin(below)) / Math.hypot(1, k), -1, 1));
+  }
+  const bearing = meets - rel;
+  const level = v3.add(v3.scale(ahead, Math.cos(bearing)), v3.scale(sunward, Math.sin(bearing)));
+  const dir = v3.sub(v3.scale(level, Math.cos(below)), v3.scale(up, Math.sin(below)));
+  const positionRoot = v3.add(body.rRoot, v3.scale(up, r));
   return { positionRoot, qViewToRoot: lookAt(positionRoot, v3.add(positionRoot, dir), up) };
 }
 
@@ -175,12 +238,10 @@ export interface ExposureAsk {
  */
 export const MENU_EXPOSURE = {
   /**
-   * The menu orbit (title, Play, the reading screens): the sunrise line as a line. Chosen under look 3 from the row
-   * 2 / 3.5 / 5 / 6.5 / 8 (`explore-title-ev*`, `explore-play-ev*`): at 5 the arc is a flat pale band for most of its
-   * length; at 6.5 it has a bright core at the sunrise point and its blue above and orange below along the rest; at
-   * 8 the core is gone. The night side's lights do not show at any of the five from this orbit.
+   * The menu orbit (title, Play, the reading screens): the sunlit globe at the dawn line (`MENU_ORBIT`), exposed
+   * for its day side. The meter would average the black of space into it.
    */
-  earthEv: 6.5,
+  earthEv: 13.5,
   /** A site from above while its sun is down: the lights of its towns as points, not as smears (the coast is drawn by the menu). */
   siteNightEv: 0,
   /** One pad while its sun is down (the briefing, the hold): the floodlit apron and stack as a lit stage. */

@@ -185,6 +185,41 @@ test('the Hangar by night AS SHIPPED, turned in twelve steps: where the floodlig
   await expectNoErrors(page, pageLog);
 });
 
+test("the hub's Earth: the lit planet at the dawn line under rows of exposures, places and framings, at four times of the day", async ({ page, pageLog }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const log: string[] = [];
+  await openLab(page, '&queue=free&padhour=12');
+  // The exposure: the meter's own, and a row around a sunlit globe's.
+  await look(page, 'earth-title-meter', { earthEv: null }, log);
+  for (const v of [11.5, 12.5, 13.5, 14.5]) await look(page, `earth-title-ev${v}`, { earthEv: v }, log);
+  await tune(page, { earthEv: 13.5 });
+  await press(page, 'Enter', 'hub/play', 'launch');
+  // How far into the day the eye stands, how high, and where the limb goes.
+  for (const v of [3, 9, 16, 24]) await look(page, `earth-play-day${v}`, { orbitDayDeg: v }, log);
+  await tune(page, { orbitDayDeg: 9 });
+  for (const v of [400, 1500, 3000]) await look(page, `earth-play-alt${v}`, { orbitAltitude: v * 1000 }, log);
+  await tune(page, { orbitAltitude: 800_000 });
+  for (const v of [0.3, 0.55]) await look(page, `earth-play-limb${v}`, { limbAt: v }, log);
+  await tune(page, { limbAt: 0.42 });
+  for (const v of [0.05, 0.4]) await look(page, `earth-play-dawn${v}`, { dawnAt: v }, log);
+  await tune(page, { dawnAt: 0.2 });
+  // Behind a reading panel: lower.
+  await press(page, 'KeyE', 'hub/hangar');
+  await press(page, 'KeyE', 'hub/ships');
+  await look(page, 'earth-ships', {}, log);
+  await press(page, 'KeyE', 'hub/universe');
+  for (const v of [0.5, 0.66, 0.82]) await look(page, `earth-universe-quiet${v}`, { limbAtQuiet: v }, log);
+  // The same picture at any time of the universe's day: what turns under the eye is the globe.
+  for (const hour of [0, 6, 18]) {
+    await openLab(page, `&queue=free&padhour=${hour}&tune=earthEv:13.5`);
+    await look(page, `earth-title-hour${hour}`, {}, log);
+    await press(page, 'Enter', 'hub/play', 'launch');
+    await look(page, `earth-play-hour${hour}`, {}, log);
+  }
+  console.log(`[explore earth]\n${log.join('\n')}`);
+  await expectNoErrors(page, pageLog);
+});
+
 test('the menu orbit between the meter and the thin line', async ({ page, pageLog }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const log: string[] = [];

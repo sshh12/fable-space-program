@@ -1006,10 +1006,12 @@ export function createShell(deps: ShellDeps): Shell {
     if (h.subject === 'site') side.dataset['occupy'] = 'top';
     else delete side.dataset['occupy'];
     const free = freeArea();
-    const key = `${lastName}|${h.subject}|${h.vehicleId ?? ''}|${h.siteId ?? ''}|${h.padId ?? ''}|${h.exploded === true}|${Math.round(free.x0)},${Math.round(free.y0)},${Math.round(free.x1)},${Math.round(free.y1)}`;
+    // A reading panel over the free area: the planet goes lower behind it.
+    const quiet = stage.querySelector('.sh-reading') !== null;
+    const key = `${lastName}|${h.subject}|${h.vehicleId ?? ''}|${h.siteId ?? ''}|${h.padId ?? ''}|${h.exploded === true}|${quiet}|${Math.round(free.x0)},${Math.round(free.y0)},${Math.round(free.x1)},${Math.round(free.y1)}`;
     if (!force && key === heroKey) return;
     heroKey = key;
-    deps.intent({ kind: 'frame', screen: lastName, subject: h.subject, vehicleId: h.vehicleId ?? sel.vehicleId, siteId: h.siteId ?? null, padId: h.padId ?? null, exploded: h.exploded === true, free });
+    deps.intent({ kind: 'frame', screen: lastName, subject: h.subject, vehicleId: h.vehicleId ?? sel.vehicleId, siteId: h.siteId ?? null, padId: h.padId ?? null, exploded: h.exploded === true, quiet, free });
   };
 
   // ------------------------------------------------------------------------------------------ render and tick

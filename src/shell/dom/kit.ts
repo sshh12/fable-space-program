@@ -125,7 +125,7 @@ const SHELL_CSS = `
 .sh-root[data-chrome="title"] .sh-shade { display: block; background:
   linear-gradient(90deg, rgba(4, 6, 9, 0.82) 0%, rgba(4, 6, 9, 0.55) 26%, rgba(4, 6, 9, 0) 52%),
   linear-gradient(180deg, rgba(4, 6, 9, 0.7) 0%, rgba(4, 6, 9, 0) 20%),
-  linear-gradient(0deg, rgba(4, 6, 9, 0.88) 0%, rgba(4, 6, 9, 0.5) 12%, rgba(4, 6, 9, 0) 26%); }
+  linear-gradient(0deg, rgba(4, 6, 9, 0.6) 0%, rgba(4, 6, 9, 0.3) 10%, rgba(4, 6, 9, 0) 22%); }
 
 /* ---- type ---- */
 .sh-wordmark { font-family: ${F.display}; font-weight: 700; text-transform: uppercase; line-height: 0.86; letter-spacing: -0.01em; font-size: max(56px, calc(9 * var(--u))); }
@@ -308,7 +308,8 @@ const SHELL_CSS = `
 .sh-begin > span { display: block; animation: sh-pulse 2.8s ease-in-out infinite; }
 .sh-root[data-motion="reduced"] .sh-begin > span { animation: none; }
 @keyframes sh-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-.sh-title-foot { position: absolute; left: var(--pad-x); right: var(--pad-x); bottom: calc(4 * var(--u)); display: flex; align-items: baseline; justify-content: space-between; gap: calc(3 * var(--u)); font-family: ${F.label}; font-weight: 500; font-size: var(--f-body); letter-spacing: 0.06em; }
+/* The title's foot is the menu's bottom bar (the same plate, the same height): the lit planet stands behind it. */
+.sh-title-foot { position: absolute; left: 0; right: 0; bottom: 0; height: var(--bar-bottom); padding: 0 var(--pad-x); background: var(--plate); border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: calc(3 * var(--u)); font-family: ${F.label}; font-weight: 500; font-size: var(--f-body); letter-spacing: 0.06em; }
 .sh-ticker { display: flex; align-items: baseline; gap: 0.9em; min-width: 0; }
 .sh-ticker b { font-weight: 600; font-size: var(--f-label); letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); }
 .sh-transit { position: absolute; left: var(--pad-x); bottom: calc(3 * var(--u)); max-width: calc(70 * var(--u)); background: var(--plate); border: 1px solid var(--line); border-left: max(3px, calc(0.35 * var(--u))) solid var(--accent); padding: calc(1.4 * var(--u)) calc(2 * var(--u)); display: flex; flex-direction: column; gap: calc(0.4 * var(--u)); }

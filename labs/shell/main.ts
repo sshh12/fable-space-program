@@ -46,7 +46,7 @@ import { createFakeSession, FAKE_SESSION_DEFAULT_UT } from '@/core/fakes/fakeSes
 import { createMenuFixture, menuRemovedFixture, menuShipsFixture } from '@/core/fakes/menuStores';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, menuExposureHint, menuEye, padFrameFixed, rootToFixed, transitExposure, transitPace, transitPathLength, transitPose, transitSample, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
+import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, MENU_ORBIT, menuExposureHint, menuEye, menuFraming, padFrameFixed, rootToFixed, transitExposure, transitPace, transitPathLength, transitPose, transitSample, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
 import { createInputSystem, DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS } from '@/input';
 import { createLabApp, createLabPlanetFeature } from '@/render/core/lab';
 import { createShell, loadShellFonts, solarViewAt, type FlightEnd, type HeroSubject, type SettingsHost, type ShellIntent } from '@/shell';
@@ -57,7 +57,6 @@ import { buildFeatures, importPackages, type FeaturePackage } from '../integrati
 import { createLabGraphicsHost } from './settingsHost';
 
 const query = new URLSearchParams(location.search);
-const MENU_ALTITUDE = 800_000;
 const GLIDE_S = 1.8;
 const DEG = Math.PI / 180;
 /** The hold of the transit and the briefing's view of the pad: this high, this far out (below a fair-weather cloud base, the pad in view). */
@@ -91,8 +90,30 @@ interface Tuning {
   nightHoldRadius: number;
   nightHoldAltitude: number;
   siteSpan: number;
+  /** The menu orbit (src/camera `MENU_ORBIT`): its altitude (m), how far into the day it stands and where along the dawn line (deg), and where the limb and the dawn line go in the free area (shares). */
+  orbitAltitude: number;
+  orbitDayDeg: number;
+  orbitAlongDeg: number;
+  limbAt: number;
+  limbAtQuiet: number;
+  dawnAt: number;
 }
-const TUNE_DEFAULTS: Tuning = { earthEv: MENU_EXPOSURE.earthEv, siteNightEv: MENU_EXPOSURE.siteNightEv, padNightEv: MENU_EXPOSURE.padNightEv, stagesNightBiasEv: MENU_EXPOSURE.stagesNightBiasEv, rateEvPerS: MENU_EXPOSURE.rateEvPerS, nightHoldRadius: NIGHT_HOLD_RADIUS, nightHoldAltitude: NIGHT_HOLD_ALTITUDE, siteSpan: SITE_SPAN };
+const TUNE_DEFAULTS: Tuning = {
+  earthEv: MENU_EXPOSURE.earthEv,
+  siteNightEv: MENU_EXPOSURE.siteNightEv,
+  padNightEv: MENU_EXPOSURE.padNightEv,
+  stagesNightBiasEv: MENU_EXPOSURE.stagesNightBiasEv,
+  rateEvPerS: MENU_EXPOSURE.rateEvPerS,
+  nightHoldRadius: NIGHT_HOLD_RADIUS,
+  nightHoldAltitude: NIGHT_HOLD_ALTITUDE,
+  siteSpan: SITE_SPAN,
+  orbitAltitude: MENU_ORBIT.altitude,
+  orbitDayDeg: MENU_ORBIT.dayDeg,
+  orbitAlongDeg: MENU_ORBIT.alongDeg,
+  limbAt: MENU_ORBIT.limbAt,
+  limbAtQuiet: MENU_ORBIT.limbAtQuiet,
+  dawnAt: MENU_ORBIT.dawnAt,
+};
 
 interface Hero {
   subject: HeroSubject;
@@ -100,6 +121,8 @@ interface Hero {
   padId: string | null;
   vehicleId: string | null;
   exploded: boolean;
+  /** A reading panel stands over the free area: the planet is framed lower behind it. */
+  quiet: boolean;
   free: { x0: number; y0: number; x1: number; y1: number };
 }
 
@@ -242,7 +265,7 @@ async function boot(): Promise<void> {
   let reduced = query.get('reduced') === '1';
   let t0 = performance.now();
   const whole = (): Hero['free'] => ({ x0: 0, y0: 0, x1: window.innerWidth, y1: window.innerHeight });
-  let hero: Hero = { subject: 'earth', siteId: null, padId: null, vehicleId: null, exploded: false, free: whole() };
+  let hero: Hero = { subject: 'earth', siteId: null, padId: null, vehicleId: null, exploded: false, quiet: false, free: whole() };
   let lens: [number, number] = [0, 0];
   let lastPose: EyePose | null = null;
   let glide: { from: EyePose; fromLens: [number, number]; t: number } | null = null;
@@ -376,7 +399,10 @@ async function boot(): Promise<void> {
       const pose = turntablePose(earth, h);
       if (pose) return pose;
     }
-    return menuEye(earth, radius, { altitude: MENU_ALTITUDE, sunBehindLimbDeg: 2, t: (performance.now() - t0) / 1000, drift: !reduced });
+    // The hub's backdrop: the lit planet at the dawn line, the limb and the line where the free area wants them.
+    const orbit = { ...MENU_ORBIT, altitude: tuning.orbitAltitude, dayDeg: tuning.orbitDayDeg, alongDeg: tuning.orbitAlongDeg, limbAt: tuning.limbAt, limbAtQuiet: tuning.limbAtQuiet, dawnAt: tuning.dawnAt };
+    const framing = menuFraming(h.free, { width: window.innerWidth, height: window.innerHeight }, fovY(), h.quiet, orbit);
+    return menuEye(earth, radius, { altitude: orbit.altitude, dayDeg: orbit.dayDeg, alongDeg: orbit.alongDeg, rateDegPerS: orbit.rateDegPerS, ...framing, t: (performance.now() - t0) / 1000, drift: !reduced });
   };
   const current = (): EyePose => lastPose ?? eyeFor(hero);
   const smooth = (x: number): number => x * x * x * (x * (6 * x - 15) + 10);
@@ -475,7 +501,7 @@ async function boot(): Promise<void> {
     flightCamera = false;
     flightView = null;
     startGlide();
-    hero = { ...hero, subject: 'earth', free: whole() };
+    hero = { ...hero, subject: 'earth', quiet: false, free: whole() };
     if (leaveTimer !== null) clearTimeout(leaveTimer);
     leaveTimer = window.setTimeout(() => {
       leaveTimer = null;
@@ -554,9 +580,11 @@ async function boot(): Promise<void> {
           if (transit || flightCamera) return;
           // The turntable shows the display vessel only: the shell offers presentable vehicles, and this lab's is the first of them.
           const subject: HeroSubject = i.subject === 'flight' || (i.subject === 'turntable' && i.vehicleId !== displayId) ? 'earth' : i.subject;
-          const next: Hero = { subject, siteId: i.siteId, padId: i.padId, vehicleId: i.vehicleId, exploded: i.exploded && subject === 'turntable', free: i.free };
-          // A new subject is glided to; the same subject in another free area or state only moves its target.
-          if (next.subject !== hero.subject || next.siteId !== hero.siteId || next.padId !== hero.padId) startGlide();
+          const next: Hero = { subject, siteId: i.siteId, padId: i.padId, vehicleId: i.vehicleId, exploded: i.exploded && subject === 'turntable', quiet: i.quiet, free: i.free };
+          // A new subject is glided to; the same subject in another free area or state only moves its target. The
+          // planet is one subject with a framing per screen (the title, the hub, behind a reading panel): it is glided between them too.
+          const reframed = subject === 'earth' && (next.quiet !== hero.quiet || Math.abs(next.free.x0 - hero.free.x0) + Math.abs(next.free.y0 - hero.free.y0) + Math.abs(next.free.x1 - hero.free.x1) + Math.abs(next.free.y1 - hero.free.y1) > 8);
+          if (next.subject !== hero.subject || next.siteId !== hero.siteId || next.padId !== hero.padId || reframed) startGlide();
           hero = next;
           return;
         }
@@ -784,7 +812,7 @@ async function boot(): Promise<void> {
       app.setScrim(null);
       glide = null;
       arriving = true;
-      hero = { subject: h.subject, siteId: h.siteId ?? null, padId: h.padId ?? null, vehicleId: displayId, exploded: false, free: whole() };
+      hero = { subject: h.subject, siteId: h.siteId ?? null, padId: h.padId ?? null, vehicleId: displayId, exploded: false, quiet: false, free: whole() };
     },
     /** The host ends the flight (finding 6): the camera rises back and the shell explains. */
     endFlight: (cause: FlightEnd['cause'], reason: string | null = null) => {
