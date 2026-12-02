@@ -1027,8 +1027,11 @@ struct FsOut {
     skyHorizontal = textureSampleLevel(skyIrradianceLut, linearClamp, suv, layer, 0.0).rgb;
   }
   // Under cloud about a third of the blue sky is still seen, and the cloud base adds its white light.
-  // The same cloud terms for the sky the water mirrors (brdf_water works them out itself in the deferred pass).
-  waterCloudIn = waterCloudTerms(cl, sunAboveCloud, muS, skyHorizontal);
+  // The sky the water MIRRORS under cloud is looked up by brdf_water where the mirrored ray meets the layer
+  // (waterCloudAlong); it takes this pass's sun and sky for the cloud's under-side.
+  waterCloudSun = sunAboveCloud;
+  waterCloudSky = skyHorizontal;
+  waterCloudOn = select(1.0, 0.0, (prof & 256u) != 0u);
   amb.skyIrradiance = (skyHorizontal * mix(0.35, 1.0, cl.x) + cloudBase) * (0.5 + 0.5 * dot(s.n, s.up));
   if ((prof & 512u) == 0u) { lit += brdfWaterAmbient(s, amb); }
   if (seeBottom) { bottomFar += waterBodyAmbient(s, amb).bottom; }
@@ -1137,9 +1140,10 @@ struct FsOut {
   // smear, long up and down the view (the slopes towards and away from the eye turn the mirrored ray up and down),
   // that wobbles with the waves the eye sees as shapes. So the eye ray is mirrored at the SMOOTH surface (swell,
   // long waves, the long chop), turned by seven slopes of the finer waves' distribution along the view, and each
-  // of the seven rays is met with the hull's outline (an upright cylinder about the vessel's axis, from the water
-  // to its top): where a ray meets it, the hull's colour at that place of the picture, or its shaded side where the
-  // place is hidden or out of the frame. The same seven slopes for every pixel: an image, not a stipple.
+  // of the seven rays is followed through the hull's outline (an upright cylinder about the vessel's axis, from the
+  // water to its top: where a hull can be): where the picture shows the hull at a place on that way, the hull's
+  // colour there; a ray that passes the hull, or whose way lies outside the frame, mirrors the sky like any other
+  // water. The same seven slopes for every pixel: an image, not a stipple.
   var near = 0.0;
   var hull = vec4f(0.0);
   for (var i = 0u; i < min(oceanU.counts.y, OCEAN_MAX_VESSELS); i++) {
@@ -1201,24 +1205,40 @@ struct FsOut {
       let qb = dot(oh, mh);
       let disc = qb * qb - qa * (dot(oh, oh) - rc * rc);
       if (qa < 1e-8 || disc <= 0.0) { continue; }
-      let t = (-qb - sqrt(disc)) / qa;
-      if (t <= 0.0) { continue; }
-      let hgt = dot(ov, upR) + t * mu;
-      if (hgt <= 0.0 || hgt >= top) { continue; }
+      // The ray's way through the outline: from where it enters to where it leaves it, or rises above its top.
+      let root = sqrt(disc);
+      let t0 = max((-qb - root) / qa, 0.0);
+      let t1 = min((-qb + root) / qa, (top - dot(ov, upR)) / mu);
+      if (t1 <= t0) { continue; }
+      // The outline only says where a hull CAN be. The image is of the hull the picture shows: four places along
+      // that way, each looked up in the picture; the first that holds something standing in the air at the
+      // ray's own distance (not the bed, not the sheet, not the sky behind) is what the ray meets. A ray that
+      // meets nothing there goes on to the sky, which is what the water mirrors anyway: nothing is added. (Until
+      // this round such a ray took "the hull's shaded side", a quarter of the sky: every ray through the outline
+      // and past the hull, and all of them where the hull's place is outside the frame: a dark box under the
+      // capsule as wide as the outline, 0.62 bounding radii to each side and up to its top.)
+      var hit = false;
+      var col = vec3f(0.0);
+      for (var j = 0; j < 4 && !hit; j++) {
+        let t = mix(t0, t1, (f32(j) + 0.5) * 0.25);
+        let pu = projectToUv(posRel + m * t);
+        if (pu.w <= 0.0 || any(pu.xy <= vec2f(0.0)) || any(pu.xy >= vec2f(1.0))) { continue; }
+        let hp = vec2i(clamp(pu.xy * size, vec2f(0.0), size - 1.0));
+        let dq = textureLoad(sceneDepthOpaqueTex, hp, 0);
+        if (dq <= 0.0) { continue; }
+        let id = u32(textureLoad(gbufferMaterialTex, hp, 0).b * 255.0 + 0.5);
+        if (id == MATERIAL_TERRAIN || id == MATERIAL_REGOLITH || id == MATERIAL_WATER) { continue; }
+        // (The ray is at or behind the surface the picture shows there, by no more than the outline is deep.)
+        let behind = pu.w - viewZFromDepth(dq);
+        if (behind > -0.15 * rc && behind < 2.0 * rc) {
+          col = textureSampleLevel(sceneColorTex, linearClamp, pu.xy, 0.0).rgb / max(frame.exposure.x, 1e-30);
+          hit = true;
+        }
+      }
+      if (!hit) { continue; }
       if (!skyKnown) {
         sky = waterSkyRadiance(s, mw.xyz, alpha);
         skyKnown = true;
-      }
-      var col = sky * 0.25;
-      let pu = projectToUv(posRel + m * t);
-      if (pu.w > 0.0 && all(pu.xy > vec2f(0.0)) && all(pu.xy < vec2f(1.0))) {
-        let hp = vec2i(clamp(pu.xy * size, vec2f(0.0), size - 1.0));
-        let id = u32(textureLoad(gbufferMaterialTex, hp, 0).b * 255.0 + 0.5);
-        let dq = textureLoad(sceneDepthOpaqueTex, hp, 0);
-        // Only what stands in the air mirrors in the water (not the bed seen through it, not the far sheet).
-        if (dq > 0.0 && id != MATERIAL_TERRAIN && id != MATERIAL_REGOLITH && id != MATERIAL_WATER && abs(pu.w - viewZFromDepth(dq)) < 1.2 * hull.z) {
-          col = textureSampleLevel(sceneColorTex, linearClamp, pu.xy, 0.0).rgb / max(frame.exposure.x, 1e-30);
-        }
       }
       sum += (col - sky) * wk;
     }

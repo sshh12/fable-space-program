@@ -17,10 +17,12 @@
  *    with scale as in two-dimensional turbulence, so the small eddies bend the streamlines of the large ones
  *    rather than break them into rings). Its level sets are the streamlines;
  *  - mesoscale wind (110 km and 30 km): log-normal changes of the wind sea;
- *  - where the wind is light, slick FILAMENTS: single streamlines psi = const, at most one per 1 / FIELD.lines of
+ *  - where the wind is light, slick FILAMENTS: single lines near the streamlines psi = const (the level sets of psi
+ *    plus a MEANDER of a few hundred metres: wind and waves push a film about, and without it the bundles were the
+ *    exactly parallel, evenly spaced contours of a map; round of 2026-12-02), at most one per 1 / FIELD.lines of
  *    psi, each with its own place, width (tens to a few hundred metres on the sea, wider where the current is
- *    slow) and stretches where it thins to nothing; and FRONTS: bands between two streamlines, calm behind a sharp
- *    edge and returning to the open sea's roughness over a feathered one;
+ *    slow, soft-edged), strength, and stretches where it is faint or thins to nothing; and FRONTS: bands between
+ *    two streamlines, calm behind a sharp edge and returning to the open sea's roughness over a feathered one;
  *  - gusts (cat's paws, 0.9 x 1.8 km and 0.3 x 0.6 km), weak and broad: a soft change of the lobe's width, not a
  *    texture of strokes along the wind;
  *  - packets of internal waves (parallel bands 1.3 km apart, bent by the currents) in a few places.
@@ -55,26 +57,41 @@ export const FIELD = {
   lines: 34,
   /**
    * Filaments come in bundles: runs of lineBundle cells, a share lineDense of which are dense (a cell of a dense run
-   * holds a filament with probability lineInBundle, of the others with lineOutside).
+   * holds a filament with probability lineInBundle, of the others with lineOutside). (Until the round of
+   * 2026-12-02: half of the runs dense with 0.85 of their cells filled, and every filament an exact level set of the
+   * stream function: from 20 km up the bundles were five to eight evenly spaced, exactly parallel hairlines that
+   * closed into concentric rings around every eddy, the contours of a map.)
    */
   lineBundle: 6,
-  lineDense: 0.5,
-  lineInBundle: 0.85,
-  lineOutside: 0.1,
+  lineDense: 0.35,
+  lineInBundle: 0.55,
+  lineOutside: 0.12,
   /** A filament's half-width in cells, from..to; the widest it gets on the sea (m). */
-  lineHalfMin: 0.03,
+  lineHalfMin: 0.045,
   lineHalfMax: 0.14,
   lineHalfCap: 220,
   /**
    * Filaments fade out where the current is slower than this (|grad psi| per m, from..to): around the centre of an
    * eddy a streamline is a small ring, which a film swept there fills as a patch and does not trace.
    */
-  lineSlow0: 1.2e-5,
-  lineSlow1: 3.0e-5,
+  lineSlow0: 1.5e-5,
+  lineSlow1: 3.2e-5,
   /** Scale of the noise that makes filaments start and stop. */
   lineGate: 9000,
-  /** Covered fraction where a footprint holds many filaments. */
-  lineMean: 0.05,
+  /**
+   * A film does not lie on a streamline to the metre: wind and waves push it about. Two octaves of noise (periods in
+   * m, amplitudes in units of psi: about a third and a tenth of a filament cell) are added to the stream function
+   * the filaments are level sets of: neighbours wander towards and away from each other, no two run parallel for
+   * long, and a ring is no longer round.
+   */
+  meander0: 1100,
+  meanderA0: 0.0102,
+  meander1: 330,
+  meanderA1: 0.0034,
+  /** Scale of the noise that makes a filament strong in one stretch and faint in the next (each has its own level). */
+  linePatch: 2600,
+  /** Covered fraction (times strength) where a footprint holds many filaments. */
+  lineMean: 0.011,
   /**
    * Fronts: the level set frontLevel of a noise of this scale, bent by the currents (frontBend x psi); calm water
    * behind it returns to the open sea's roughness over frontTail (m); the edge itself is frontEdge (m) wide.
@@ -161,10 +178,11 @@ export const fieldOctave = (footprint: number, scale: number): number => 1 - smo
 
 /**
  * Fraction of a footprint `fp` (in noise units) centred `dist` (noise units, >= 0) from a line that lies within
- * `half` of the line (its edges soft over half its width even where the footprint is sharp).
+ * `half` of the line. Its edges are soft even where the footprint is sharp: full within 0.4 of the half width,
+ * nothing from 1.6 of it (a film thins out towards its edge; a ruled edge reads as a drawn line).
  */
 export function lineCover(dist: number, half: number, fp: number): number {
-  const w = Math.max(fp, 0.5 * half, 1e-9);
+  const w = Math.max(fp, 1.2 * half, 1e-9);
   const lo = Math.max(dist - 0.5 * w, -half);
   const hi = Math.min(dist + 0.5 * w, half);
   return saturate((hi - lo) / w);
@@ -189,6 +207,36 @@ export function fieldStream(x: number, y: number, footprint: number): { psi: num
 }
 
 /**
+ * The function slick filaments are level sets of, seen with `footprint` (m): the stream function `st` of the place
+ * with the meander (FIELD.meander0; a film does not lie on a streamline to the metre), and its gradient per chart
+ * metre. An octave of the meander fades out where the footprint no longer resolves it: the filament is then drawn
+ * on the streamline itself, spread over the band it wanders in (`blur`: the variance, in psi^2, of what has faded).
+ */
+export function fieldFilamentStream(x: number, y: number, footprint: number, st: { psi: number; gx: number; gy: number } = fieldStream(x, y, footprint)): { psi: number; gx: number; gy: number; blur: number } {
+  const F = FIELD;
+  let psi = st.psi;
+  let gx = st.gx;
+  let gy = st.gy;
+  const om0 = fieldOctave(footprint, F.meander0);
+  const om1 = fieldOctave(footprint, F.meander1);
+  if (om0 > 0) {
+    const m0 = fieldNoise2G(x / F.meander0 + 8.3, y / F.meander0 + 1.7, 31);
+    psi += F.meanderA0 * om0 * m0.v;
+    gx += (F.meanderA0 * om0 * m0.dx) / F.meander0;
+    gy += (F.meanderA0 * om0 * m0.dy) / F.meander0;
+  }
+  if (om1 > 0) {
+    const m1 = fieldNoise2G(x / F.meander1 + 2.2, y / F.meander1 + 9.4, 32);
+    psi += F.meanderA1 * om1 * m1.v;
+    gx += (F.meanderA1 * om1 * m1.dx) / F.meander1;
+    gy += (F.meanderA1 * om1 * m1.dy) / F.meander1;
+  }
+  // (0.168 = the variance of fieldNoise2.)
+  const blur = 0.168 * (F.meanderA0 * F.meanderA0 * (1 - om0 * om0) + F.meanderA1 * F.meanderA1 * (1 - om1 * om1));
+  return { psi, gx, gy, blur };
+}
+
+/**
  * The field before normalisation at wind-chart position (x along, y across; m). The footprint it is seen with is an
  * ellipse (chart m): `footprint` across the view, `major` along the unit direction (`vx`, `vy`) of the view on the
  * sea. With the defaults it is a disc.
@@ -208,19 +256,25 @@ export function fieldRaw(x: number, y: number, p: FieldParams, footprint: number
   let front = 0;
   {
     if (active > 0) {
-      const gl = Math.hypot(st.gx, st.gy);
-      // The footprint's extent across the streamlines (along the gradient of psi).
-      const al = gl > 0 ? Math.abs(st.gx * vx + st.gy * vy) / gl : 0;
+      // The function the filaments are level sets of: the stream function with the meander (FIELD.meander0).
+      const fl = fieldFilamentStream(x, y, major, st);
+      const psiL = fl.psi;
+      const gxL = fl.gx;
+      const gyL = fl.gy;
+      const gl = Math.hypot(gxL, gyL);
+      // The footprint's extent across the filaments (along the gradient of that function).
+      const al = gl > 0 ? Math.abs(gxL * vx + gyL * vy) / gl : 0;
       const fpd = Math.sqrt((major * al) ** 2 + footprint * footprint * (1 - al * al));
-      // Filaments: one streamline per cell of psi x lines, in the cells that hold one. Where it lies in its cell, how
-      // wide it is and where along its length it shows are the cell's own; its width on the sea is its width in psi
-      // over the current's speed. The cells on either side are looked at too, so a footprint that reaches across a
-      // cell boundary sees the neighbour's line.
+      // Filaments: one line per cell of psi x lines, in the cells that hold one. Where it lies in its cell, how
+      // wide it is, how strong, and where along its length it shows are the cell's own; its width on the sea is its
+      // width in psi over the gradient. The cells on either side are looked at too, so a footprint that reaches
+      // across a cell boundary sees the neighbour's line.
       const g = F.lines * gl;
-      const v = st.psi * F.lines;
+      const v = psiL * F.lines;
       const ci = Math.floor(v);
       const fpv = fpd * g;
       const gate = fieldNoise2(x / F.lineGate, y / F.lineGate, 16);
+      const patch = fieldNoise2(x / F.linePatch + 3.7, y / F.linePatch + 0.9, 33);
       let cov = 0;
       for (let j = -1; j <= 1; j++) {
         const h = fieldHash(ci + j, 7, 41);
@@ -228,12 +282,18 @@ export function fieldRaw(x: number, y: number, p: FieldParams, footprint: number
         if ((h & 1023) / 1024 >= (dense ? F.lineInBundle : F.lineOutside)) continue;
         const r2 = ((h >>> 10) & 1023) / 1024;
         const r3 = ((h >>> 20) & 1023) / 1024;
+        const r4 = (fieldHash(ci + j, 11, 53) & 1023) / 1024;
         const shown = smoothstep(-0.35, 0.25, gate + (r2 - 0.5) * 0.9);
         const half = Math.min((F.lineHalfMin + (F.lineHalfMax - F.lineHalfMin) * r3) * shown, F.lineHalfCap * g);
-        cov += lineCover(Math.abs(v - (ci + j + 0.2 + 0.6 * r2)), half, fpv);
+        // (Its own strength, and stretches where it is faint: a film is thick in one place and thin in the next.)
+        const strength = (0.55 + 0.45 * r4) * smoothstep(-0.35, 0.35, patch + (r4 - 0.5) * 0.8);
+        // The meander the footprint does not resolve: the same film spread over the band it wanders in.
+        const wide = Math.sqrt(half * half + 2 * fl.blur * F.lines * F.lines);
+        cov += lineCover(Math.abs(v - (ci + j + 0.2 + 0.6 * r2)), wide, fpv) * strength * (wide > 0 ? half / wide : 0);
       }
       const many = smoothstep(0.8, 1.6, fpv);
-      slick = (Math.min(cov, 1) * (1 - many) + F.lineMean * many) * active * smoothstep(F.lineSlow0, F.lineSlow1, gl);
+      // (Where the CURRENT is slow, whatever the meander adds to the gradient.)
+      slick = (Math.min(cov, 1) * (1 - many) + F.lineMean * many) * active * smoothstep(F.lineSlow0, F.lineSlow1, Math.hypot(st.gx, st.gy));
     }
     if (calm > 0) {
       // Fronts: one long line (a level set of a slow noise, bent by the currents), calm right behind it, the open

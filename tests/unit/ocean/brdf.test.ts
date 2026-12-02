@@ -10,10 +10,15 @@ import { loadDefs } from '@/core/defs/loader';
 import {
   cloudBaseIlluminance,
   cloudBaseLight,
+  cloudShowsSky,
+  facetIntegral,
+  WATER_IMAGERY_DEPTH,
   waterAmbientRadiance,
   waterBodyTransmission,
   waterBodyTransmissionAmbient,
   waterFresnel,
+  waterImageryShare,
+  waterMirrorLift,
   waterMirrorReflectance,
   waterRefractedCos,
   waterRrs,
@@ -69,8 +74,10 @@ describe('brdf_water, energy', () => {
     for (const noV of cosines) {
       for (const sigma of [0, 0.05, Math.sqrt(coxMunkVariance(t.windSpeed)), 0.4]) {
         const mirrored = waterMirrorReflectance(noV, sigma);
-        // The facets a viewer sees stand steeper to him than the mean plane: never more mirror than the flat sea.
-        expect(mirrored).toBeLessThanOrEqual(waterFresnel(noV) + 1e-12);
+        // A share of the sky, whatever the roughness (a rough sea mirrors less than a flat one at the horizon, and
+        // a little more from about 25 degrees up: the next tests).
+        expect(mirrored).toBeGreaterThanOrEqual(0.02);
+        expect(mirrored).toBeLessThanOrEqual(1);
         for (const o of optics) {
           for (const d of depths) {
             for (const a of albedos) {
@@ -88,21 +95,121 @@ describe('brdf_water, energy', () => {
   });
 });
 
-describe('brdf_water, the sky it mirrors under cloud', () => {
-  const sunE = 80000;
-  it('clear sky: the published sky, to the bit', () => {
-    for (const sky of [0, 3.7, 4212.5, 1e5]) for (const up of [0, 0.3, 1]) expect(waterSkyUnderCloud(sky, cloudBaseIlluminance(sunE, 0.5, 1, 1), 1, up)).toBe(sky);
+describe('brdf_water, what the visible facets mirror (the fits against the integral over a Gaussian sea)', () => {
+  // Slope variances of both components together: the sea of this body's wind, half and a fifth of it (the near
+  // field with part of the slopes resolved), a calm sea.
+  const variances = [coxMunkVariance(t.windSpeed), 0.02, 0.008, 0.002];
+  const degrees = [0.2, 1, 2, 4, 8, 12, 20, 30, 45];
+
+  it('the mean reflectance: within 0.035 of the integral from the horizon to 45 degrees', () => {
+    let worst = 0;
+    for (const variance of variances) {
+      const sigma = Math.sqrt(variance);
+      for (const deg of degrees) {
+        const grazing = (deg * Math.PI) / 180;
+        const truth = facetIntegral(grazing, sigma).reflectance;
+        const fit = waterMirrorReflectance(Math.sin(grazing), sigma);
+        worst = Math.max(worst, Math.abs(fit - truth));
+      }
+    }
+    expect(worst).toBeLessThan(0.035);
   });
 
-  it('closed deck: the deck, whatever the published sky holds', () => {
+  it('at the horizon a sea of 7 m/s mirrors 0.41 to 0.45 of its sky, a flat one nearly all; from 30 degrees up a rough sea mirrors more than a flat one', () => {
+    const sigma = Math.sqrt(coxMunkVariance(7));
+    expect(facetIntegral(0.0035, sigma).reflectance).toBeGreaterThan(0.43);
+    expect(facetIntegral(0.0035, sigma).reflectance).toBeLessThan(0.46);
+    expect(waterMirrorReflectance(0.0035, sigma)).toBeGreaterThan(0.41);
+    expect(waterMirrorReflectance(0.0035, sigma)).toBeLessThan(0.45);
+    // (Until 2026-12-02 the fit took the sigma of both slope components for that of one: 0.30.)
+    expect(waterMirrorReflectance(0.0035, 0.001)).toBeGreaterThan(0.97);
+    for (const deg of [30, 45]) {
+      const noV = Math.sin((deg * Math.PI) / 180);
+      expect(facetIntegral((deg * Math.PI) / 180, sigma).reflectance).toBeGreaterThan(waterFresnel(noV));
+      expect(waterMirrorReflectance(noV, sigma)).toBeGreaterThan(waterFresnel(noV));
+    }
+    // Looking straight down the roughness changes nothing.
+    expect(waterMirrorReflectance(1, sigma)).toBeCloseTo(0.02, 3);
+  });
+
+  it('the mean mirrored ray: 2 sigma of one component above the flat sea\'s at the horizon, below it from 20 degrees up', () => {
+    for (const variance of variances) {
+      const sigma = Math.sqrt(variance);
+      const one = sigma / Math.SQRT2;
+      // On the horizon: within 0.45 sigma of the integral. A degree or two above it the fit (made for the sea of
+      // 7 m/s, where a ray turned by a sigma sees another sky) turns the ray up as well, by no more than the integral.
+      expect(Math.abs(waterMirrorLift(Math.sin(0.0035), sigma) - facetIntegral(0.0035, sigma).lift)).toBeLessThan(0.45 * one);
+      for (const deg of [1, 2]) {
+        const grazing = (deg * Math.PI) / 180;
+        expect(waterMirrorLift(Math.sin(grazing), sigma)).toBeGreaterThan(0);
+        expect(waterMirrorLift(Math.sin(grazing), sigma)).toBeLessThan(facetIntegral(grazing, sigma).lift + 0.2 * one);
+      }
+      expect(waterMirrorLift(1e-4, sigma)).toBeCloseTo(2 * one, 2);
+    }
+    // The sea of 7 m/s, from the horizon to 8 degrees: within 0.4 sigma (3 degrees).
+    for (const deg of [0.2, 1, 2, 4, 8]) {
+      const grazing = (deg * Math.PI) / 180;
+      const s7 = Math.sqrt(coxMunkVariance(7));
+      expect(Math.abs(waterMirrorLift(Math.sin(grazing), s7) - facetIntegral(grazing, s7).lift)).toBeLessThan((0.4 * s7) / Math.SQRT2);
+    }
+    // The sea of 7 m/s: the far sea mirrors the sky some 15 degrees up; from 20 degrees the ray lies under the flat sea's.
+    const sigma = Math.sqrt(coxMunkVariance(7));
+    expect(facetIntegral(0.0035, sigma).lift).toBeGreaterThan(0.24);
+    expect(facetIntegral(0.0035, sigma).lift).toBeLessThan(0.28);
+    for (const deg of [20, 30]) {
+      const grazing = (deg * Math.PI) / 180;
+      expect(facetIntegral(grazing, sigma).lift).toBeLessThan(0);
+      expect(waterMirrorLift(Math.sin(grazing), sigma)).toBeLessThan(0);
+      // (The fit is the smaller turn there.)
+      expect(waterMirrorLift(Math.sin(grazing), sigma)).toBeGreaterThan(facetIntegral(grazing, sigma).lift);
+    }
+  });
+});
+
+describe('brdf_water, the imagery counts over a shelf only', () => {
+  it('full to 60 m, nothing from 150 m', () => {
+    expect(WATER_IMAGERY_DEPTH).toEqual([60, 150]);
+    for (const d of [0, 10, 60]) expect(waterImageryShare(d)).toBe(1);
+    expect(waterImageryShare(105)).toBeCloseTo(0.5, 9);
+    for (const d of [150, 200, 4000, 1e4]) expect(waterImageryShare(d)).toBe(0);
+  });
+
+  it('deep water takes nothing from the fragment under it: the same whatever its albedo and tint (request lead-9)', () => {
+    for (const o of optics) {
+      for (const d of [150, 200, 4000]) {
+        const plain = waterRrs(o.u, o.kappa, d, 0, 0.86, 0.8, 1);
+        for (const a of albedos) for (const tint of [0.25, 1, 4]) expect(waterRrs(o.u, o.kappa, d, a, 0.86, 0.8, tint)).toBe(plain);
+      }
+      // Over a shelf both count.
+      expect(waterRrs(o.u, o.kappa, 5, 0.6, 0.86, 0.8, 1)).toBeGreaterThan(waterRrs(o.u, o.kappa, 5, 0, 0.86, 0.8, 1));
+      expect(waterRrs(o.u, o.kappa, 30, 0, 0.86, 0.8, 4)).toBeGreaterThan(waterRrs(o.u, o.kappa, 30, 0, 0.86, 0.8, 1));
+    }
+  });
+});
+
+describe('brdf_water, the sky it mirrors under cloud', () => {
+  const sunE = 80000;
+  it('a ray that meets no cloud: the published sky, to the bit', () => {
+    for (const muS of [0.05, 0.5, 1]) for (const up of [0, 0.3, 1]) expect(cloudShowsSky(1, muS, up)).toBe(1);
+    for (const sky of [0, 3.7, 4212.5, 1e5]) expect(waterSkyUnderCloud(sky, cloudBaseIlluminance(sunE, 0.5, 1, 1), cloudShowsSky(1, 0.5, 0.3))).toBe(sky);
+  });
+
+  it('a closed cloud: its under-side, the same in every direction, whatever the published sky holds', () => {
     const base = cloudBaseIlluminance(sunE, 0.5, 0, 0.2);
     expect(base).toBeCloseTo(8000, 6);
-    for (const sky of [0, 5000, 1e6]) {
-      expect(waterSkyUnderCloud(sky, base, 0, 1)).toBeCloseTo(base / Math.PI, 9);
-      expect(waterSkyUnderCloud(sky, base, 0, 0)).toBeCloseTo(0.5 * (base / Math.PI), 9);
-    }
+    for (const sky of [0, 5000, 1e6]) for (const up of [0, 0.2, 1]) expect(waterSkyUnderCloud(sky, base, cloudShowsSky(0, 0.5, up))).toBeCloseTo(base / Math.PI, 9);
     // No sun over the horizon, no cloud base.
     expect(cloudBaseIlluminance(sunE, -0.1, 0, 0.2)).toBe(0);
+  });
+
+  it('a thin cloud hides less of the sky along a steep ray than along a flat one', () => {
+    // The beam of a sun 30 degrees up keeps a half: optical depth 0.35 straight up.
+    expect(cloudShowsSky(0.5, 0.5, 0.5)).toBeCloseTo(0.5, 12);
+    expect(cloudShowsSky(0.5, 0.5, 1)).toBeCloseTo(Math.SQRT1_2, 12);
+    expect(cloudShowsSky(0.5, 0.5, 0.25)).toBeCloseTo(0.25, 12);
+    // A ray on the horizon counts as 4.6 degrees up, a sun on it as 2.9.
+    expect(cloudShowsSky(0.5, 0.5, 0)).toBe(cloudShowsSky(0.5, 0.5, 0.08));
+    expect(cloudShowsSky(0.5, 0, 0.5)).toBe(cloudShowsSky(0.5, 0.05, 0.5));
   });
 
   it('the cloud base: as much light as the scene is lit with from it, in the colour of what falls on the cloud', () => {
@@ -119,22 +226,33 @@ describe('brdf_water, the sky it mirrors under cloud', () => {
     }
     expect(cloudBaseLight(sun, 0.5, 1, 1, sky)).toEqual([0, 0, 0]);
     expect(cloudBaseLight(sun, -0.1, 0, 0.3, sky)).toEqual([0, 0, 0]);
-    // The forward pass's variant takes the terms from the pass and holds no lookup of its own.
+    // Both variants of the chunk look the cloud up where the mirrored ray meets the layer, once; the forward pass's
+    // takes the sun and the sky from the pass and holds no other lookup.
     const forward = buildWaterBrdfWgsl([], { fieldFromPass: true });
-    expect(forward).toContain('fn waterCloud(s: Surface) -> vec4f { return waterCloudIn; }');
-    expect(forward).not.toContain('cloudLight(');
-    expect(buildWaterBrdfWgsl([])).toContain('let cl = cloudLight(s.pos, s.bodyIndex, s.up, r, sunDir);');
+    const deferred = buildWaterBrdfWgsl([]);
+    const lookup = 'cloudLight(look.xyz, s.bodyIndex, s.up, length(look.xyz - b.center.xyz), sunDir)';
+    for (const chunk of [forward, deferred]) {
+      expect(chunk.split('cloudLight(').length - 1).toBe(1);
+      expect(chunk).toContain(lookup);
+    }
+    expect(forward).toContain('return vec4f(waterCloudTerms(cl, waterCloudSun, dot(s.up, sunDir), waterCloudSky).rgb / PI, pow(clamp(cl.x, 0.0, 1.0), look.w));');
+    expect(forward).not.toContain('skyIrradianceUvFromRMuS(max(r, b.center.w), muS');
+    expect(deferred).toContain('return vec4f(waterCloudTerms(cl, sunE, muS, skyE).rgb / PI, show);');
   });
 
-  it('never more than the clear sky or the brightest deck alone', () => {
+  it('never more than the published sky and the light the cloud passes on together', () => {
     for (const sky of [100, 3000, 20000]) {
       for (const muS of [0.05, 0.3, 1]) {
         for (const total of [0, 0.1, 0.5, 1]) {
           for (const beam of [0, 0.05, 0.5, 1].filter((x) => x <= total)) {
             for (const up of [0, 0.5, 1]) {
-              const mirrored = waterSkyUnderCloud(sky, cloudBaseIlluminance(sunE, muS, beam, total), beam, up);
-              // (A deck that passed all of the sun on diffusely would have the luminance sunE muS / pi.)
-              expect(mirrored).toBeLessThanOrEqual(Math.max(sky, (sunE * muS) / Math.PI) * (1 + 1e-12));
+              const show = cloudShowsSky(beam, muS, up);
+              expect(show).toBeGreaterThanOrEqual(0);
+              expect(show).toBeLessThanOrEqual(1);
+              const mirrored = waterSkyUnderCloud(sky, cloudBaseIlluminance(sunE, muS, beam, total), show);
+              // (A cloud that passed all of the sun on diffusely would have the luminance sunE muS / pi.)
+              expect(mirrored).toBeLessThanOrEqual((sky + (sunE * muS * (total - beam)) / Math.PI) * (1 + 1e-12));
+              expect(mirrored).toBeGreaterThanOrEqual((sunE * muS * (total - beam)) / Math.PI - 1e-9);
             }
           }
         }
@@ -142,22 +260,23 @@ describe('brdf_water, the sky it mirrors under cloud', () => {
     }
   });
 
-  it('a sea under an overcast is darker than the deck, overhead and at the horizon (the blocker of round 3)', () => {
+  it('a sea under an overcast is darker than the deck at every angle: 0.4 to 0.5 of it at the horizon, a few per cent looked down on (requests core-9; the blocker of round 3)', () => {
     const sigma = Math.sqrt(coxMunkVariance(t.windSpeed));
     const base = cloudBaseIlluminance(sunE, 0.5, 0, 0.2);
-    const deckOverhead = base / Math.PI;
-    const deckAtHorizon = 0.5 * deckOverhead;
+    const deck = base / Math.PI;
     // The deferred pass lights the sea with a third of the clear sky's irradiance and the cloud base: a clear sky of up to three times the cloud base's light.
     for (const clearIrradiance of [0, base, 3 * base]) {
       const irradiance = 0.35 * clearIrradiance + base;
       for (const noV of cosines) {
-        // A flat sea mirrors the eye's ray to the same elevation; the published sky may hold anything (not seen under the deck).
-        const mirroredSky = waterSkyUnderCloud(1e6, base, 0, noV);
+        // The published sky may hold anything: it is not seen under the deck.
+        const mirroredSky = waterSkyUnderCloud(1e6, base, cloudShowsSky(0, 0.5, noV));
         let out = 0;
         for (const o of optics) out = Math.max(out, waterAmbientRadiance({ mirroredSky, skyIrradiance: irradiance, noV, sigma, rrs: waterRrs(o.u, o.kappa, 1e4, 0, 0.86, waterRefractedCos(noV)), foamCoverage: 0, foamAlbedo: t.foamAlbedo }));
-        expect(out).toBeLessThan(0.45 * deckOverhead);
-        // Towards the horizon (the eye's ray within 12 degrees of the sea) against the sky just above the horizon.
-        if (noV < 0.2) expect(out).toBeLessThan(0.7 * deckAtHorizon);
+        expect(out).toBeLessThan(0.55 * deck);
+        // The far sea (the eye's ray within a degree of it): the reference photographs' 0.45 of the sky.
+        if (noV < 0.02) expect(out).toBeGreaterThan(0.4 * deck);
+        // Looked down on from 45 degrees and steeper: Fresnel's few per cent and the water's own light.
+        if (noV > 0.7) expect(out).toBeLessThan(0.12 * deck);
       }
     }
   });
@@ -167,15 +286,24 @@ describe('brdf_water, the chunk says the same', () => {
   const wgsl = buildWaterBrdfWgsl([]);
   it.each([
     'fn waterFresnel(mu: f32) -> f32 { return 0.02 + 0.98 * pow5(1.0 - saturate(mu)); }',
-    'let mu = sqrt(sqrt(sq(sq(NoV)) + sq(sq(1.12 * sigma))));',
+    'let sigma = max(alpha / (WATER_GGX_KAPPA * 1.41421356), 1e-4);',
+    'let om = 1.0 - saturate(sqrt(NoV * NoV + sq(1.2 * sigma)));',
+    'let fresnel = 0.02 + 0.98 * (pow5(om) + 10.0 * om * om * om * sigma * sigma * (NoV * NoV / (NoV * NoV + 9.0 * sigma * sigma)));',
+    'let lift = sigma * 2.0 * (1.0 - x / 1.7) / (1.0 + 0.25 * x * x);',
     'let t = (1.0 - waterFresnel(NoL)) * (1.0 - waterFresnel(NoV)) / 0.9604;',
     'let t = (1.0 - 0.066) * (1.0 - waterFresnel(NoV)) / 0.9604;',
-    'let rrs = column + bottomAlbedo * (tb / PI);',
+    'const WATER_IMAGERY_DEPTH0 = 60.0;',
+    'const WATER_IMAGERY_DEPTH1 = 150.0;',
+    'o.shelf = 1.0 - smoothstep(WATER_IMAGERY_DEPTH0, WATER_IMAGERY_DEPTH1, o.depth);',
+    'deep *= mix(vec3f(1.0), tint, p.w * o.shelf);',
+    'let rrs = column + bottomAlbedo * (o.shelf * tb / PI);',
     'r.total = 0.5 * rrs / (1.0 - 1.5 * rrs);',
     'let beam = sunE * muS;',
     'return vec4f(whole * (luminance(beam) * share / max(luminance(whole), 1e-9)), cl.x);',
-    'return waterCloudTerms(cl, sunE, muS, skyE);',
-    'return sky * cl.a + cl.rgb * ((0.5 + 0.5 * saturate(dot(dir, s.up))) / PI);',
+    'let muF = max(dot(up, sunDir), 0.05);',
+    'let muD = max(du, 0.08);',
+    'let show = pow(clamp(cl.x, 0.0, 1.0), look.w);',
+    'return sky * cl.a + cl.rgb;',
     'let spec = waterSkyRadiance(s, m.xyz, alpha) * m.w;',
     'return (spec + body) * (1.0 - c) + foam * c;',
   ])('%s', (line) => {

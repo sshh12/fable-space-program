@@ -66,6 +66,36 @@ test('integrated: the capsule under its main chutes over the open sea, and at th
     expect(sea, 'the sea under the horizon against the sky above it (display-referred)').toBeLessThan(sky);
     expect(near, 'the near water against the sky above the horizon (display-referred)').toBeLessThan(sky);
   }
+  // From 150 m, as the chase camera of a FakeSim vessel stands (three of its stated radii of 55 m): the water in
+  // front of the capsule. Until the round of 2026-12-02 a dark box lay there, as wide as "the hull's outline" (0.62
+  // of that radius to each side) and down to the frame's edge: every mirrored ray that passed through the outline
+  // and missed the hull took a quarter of the sky. Now the water under the capsule is the water beside it.
+  await frame(30, 12, 150, 2);
+  await page.evaluate(() => window.__test!.waitFrames(60));
+  await waitIdle(page, 30);
+  const afar = await saveScreenshot(page, 'ocean', 'integrated-capsule-from-afar');
+  {
+    const png = PNG.sync.read(afar.buffer);
+    const lin = (v: number): number => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    const mean = (x0: number, x1: number, y0: number, y1: number): number => {
+      let sum = 0;
+      let n = 0;
+      for (let y = Math.round(y0 * png.height); y < Math.round(y1 * png.height); y++) {
+        for (let x = Math.round(x0 * png.width); x < Math.round(x1 * png.width); x++) {
+          const o = (y * png.width + x) * 4;
+          sum += 0.2126 * lin(png.data[o]!) + 0.7152 * lin(png.data[o + 1]!) + 0.0722 * lin(png.data[o + 2]!);
+          n++;
+        }
+      }
+      return sum / Math.max(n, 1);
+    };
+    // The lower third of the frame: its middle fifth (in front of the capsule) against the fifths beside it.
+    const under = mean(0.4, 0.6, 0.66, 0.96);
+    const beside = 0.5 * (mean(0.15, 0.35, 0.66, 0.96) + mean(0.65, 0.85, 0.66, 0.96));
+    console.log(`integrated-capsule-from-afar (display-referred): water in front of the capsule Y ${under.toFixed(4)}, beside it Y ${beside.toFixed(4)} (${(under / beside).toFixed(2)} x)`);
+    expect(under / beside, 'the water in front of the capsule against the water beside it').toBeGreaterThan(0.85);
+    expect(under / beside, 'the water in front of the capsule against the water beside it').toBeLessThan(1.2);
+  }
   // The sea from above the capsule, as the descent camera sees it.
   await frame(25, 55, 60, 2);
   await page.evaluate(() => window.__test!.waitFrames(60));

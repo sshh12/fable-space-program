@@ -15,12 +15,74 @@ export const waterFresnel = (mu: number): number => 0.02 + 0.98 * (1 - clamp01(m
 export const waterRefractedCos = (mu: number): number => Math.sqrt(Math.max(1 - (1 - mu * mu) / (WATER_IOR * WATER_IOR), 0));
 
 /**
- * Mean Fresnel reflectance of the facets a viewer sees (waterMirror().w): at grazing angles their mean incidence
- * cosine does not fall below about 1.12 sigma of the unresolved slopes (sigma = their root mean square).
+ * Mean Fresnel reflectance of the facets a viewer sees (waterMirror().w) on a sea whose unresolved slopes have the
+ * root mean square `sigma` (BOTH components together: sqrt of the slope variance; one component has sigma / sqrt 2)
+ * for a view at cosine `noV` to the shading normal. A fit to the integral over a Gaussian sea with every facet
+ * weighted by the area it shows the viewer (facetIntegral, the test's reference): at grazing angles the incidence
+ * cosine of the facets seen does not fall below about 1.2 times one component's sigma; above the horizon the
+ * convexity of Fresnel's curve adds 10 (1 - mu)^3 sigma^2 (its second derivative), which the first term already
+ * holds at grazing angles.
  */
 export function waterMirrorReflectance(noV: number, sigma: number): number {
-  const mu = (Math.max(noV, 1e-4) ** 4 + (1.12 * sigma) ** 4) ** 0.25;
-  return 0.02 + 0.98 * (1 - clamp01(mu)) ** 5;
+  const s = Math.max(sigma / Math.SQRT2, 1e-4);
+  const c = Math.max(noV, 1e-4);
+  const om = 1 - clamp01(Math.hypot(c, 1.2 * s));
+  return Math.min(1, 0.02 + 0.98 * (om ** 5 + 10 * om ** 3 * s * s * ((c * c) / (c * c + 9 * s * s))));
+}
+
+/**
+ * How far (rad) the mean ray the visible facets mirror lies above a flat sea's mirror ray (waterMirror's lift;
+ * each facet weighted by the area it shows and by what it reflects): 2 sigma of one component at the horizon,
+ * nothing at about 1.7 sigma above the plane, and below the flat sea's ray further up (the facets tilted away from
+ * the viewer reflect most).
+ */
+export function waterMirrorLift(noV: number, sigma: number): number {
+  const s = Math.max(sigma / Math.SQRT2, 1e-4);
+  const x = Math.max(noV, 1e-4) / s;
+  return (s * 2 * (1 - x / 1.7)) / (1 + 0.25 * x * x);
+}
+
+/**
+ * The integral the two fits stand for: a sea of Gaussian slopes (`sigma` = root mean square of both components
+ * together) seen at `grazing` rad above its mean plane; every facet that faces the viewer weighted by its
+ * projected area. Returns the mean Fresnel reflectance and the reflectance-weighted mean elevation of the mirrored
+ * rays above the flat sea's (rad). No masking of one wave by another (it takes the lowest facets of a sea seen
+ * under a degree or two, and lowers the reflectance there by a few hundredths).
+ */
+export function facetIntegral(grazing: number, sigma: number, steps = 240): { reflectance: number; lift: number } {
+  const s = sigma / Math.SQRT2;
+  const v = [Math.cos(grazing), 0, Math.sin(grazing)];
+  let w = 0;
+  let wf = 0;
+  let wfe = 0;
+  const reach = 5;
+  for (let i = 0; i < steps; i++) {
+    for (let j = 0; j < steps; j++) {
+      const sx = (-reach + (2 * reach * (i + 0.5)) / steps) * s;
+      const sy = (-reach + (2 * reach * (j + 0.5)) / steps) * s;
+      const nl = Math.hypot(sx, sy, 1);
+      const c = (sx * v[0]! + v[2]!) / nl;
+      if (c <= 0) continue;
+      const p = Math.exp(-(sx * sx + sy * sy) / (2 * s * s)) * c * nl;
+      const f = waterFresnel(c);
+      w += p;
+      wf += p * f;
+      wfe += p * f * Math.asin(Math.max(-1, Math.min(1, (2 * c) / nl - v[2]!)));
+    }
+  }
+  return { reflectance: wf / w, lift: wfe / wf - grazing };
+}
+
+/**
+ * Depths (m) between which the imagery colour of the fragment under the water stops counting (waterOptics().shelf):
+ * over a shelf it is the colour of the water and of its bed, over deep water it says nothing about either.
+ */
+export const WATER_IMAGERY_DEPTH: readonly [number, number] = [60, 150];
+
+/** How far the imagery colour counts for water of this depth (waterOptics().shelf): 1 over a shelf .. 0 over deep water. */
+export function waterImageryShare(depth: number): number {
+  const t = clamp01((depth - WATER_IMAGERY_DEPTH[0]) / (WATER_IMAGERY_DEPTH[1] - WATER_IMAGERY_DEPTH[0]));
+  return 1 - t * t * (3 - 2 * t);
 }
 
 /** Share of a light along cosine noL that the body term works with for a view along noV (waterBodyDirect's t). */
@@ -32,7 +94,8 @@ export const waterBodyTransmissionAmbient = (noV: number): number => ((1 - 0.066
 /**
  * Above-surface remote-sensing reflectance (1/sr) of one channel (waterRrsOf().total): u = bb / (a + bb), kappa =
  * a + bb (1/m), depth (m), the bed's albedo, the in-water cosines of the light and the view; deepScale = the
- * imagery tint on the deep term (0.25 to 4).
+ * imagery tint on the deep term (0.25 to 4) where the imagery counts in full. Tint and bed fade out with the depth
+ * (waterImageryShare): from WATER_IMAGERY_DEPTH[1] the result holds neither.
  */
 export function waterRrs(u: number, kappa: number, depth: number, bottomAlbedo: number, muW: number, muV: number, deepScale = 1): number {
   const du = 1.03 * Math.sqrt(1 + 2.4 * u);
@@ -41,12 +104,13 @@ export function waterRrs(u: number, kappa: number, depth: number, bottomAlbedo: 
   const mv = Math.max(muV, 0.05);
   const tc = Math.exp(-(1 / mw + du / mv) * kappa * depth);
   const tb = Math.exp(-(1 / mw + db / mv) * kappa * depth);
-  const rrs = (0.084 + 0.17 * u) * u * deepScale * (1 - tc) + bottomAlbedo * (tb / Math.PI);
+  const shelf = waterImageryShare(depth);
+  const rrs = (0.084 + 0.17 * u) * u * (1 + (deepScale - 1) * shelf) * (1 - tc) + bottomAlbedo * ((shelf * tb) / Math.PI);
   return (0.5 * rrs) / (1 - 1.5 * rrs);
 }
 
 /**
- * Illuminance of a horizontal face by the cloud base (waterCloud().rgb, the deferred pass's cloudBase): what the
+ * Illuminance of a horizontal face by the cloud base (waterCloudTerms().rgb, the deferred pass's cloudBase): what the
  * cloud passes on diffusely of a sun of illuminance sunE (after the air) standing at zenith cosine muS, for the
  * shares of cloudLight (beam, and beam plus diffuse).
  */
@@ -69,10 +133,19 @@ export function cloudBaseLight(sunE: readonly [number, number, number], muS: num
 }
 
 /**
- * The sky a water surface mirrors along a direction of up-component dirUp (waterSkyRadiance): of the published sky
- * the beam share, and the cloud base's own luminance (its illuminance / pi overhead, half of that at the horizon).
+ * The share of the sky behind a cloud that shows along a ray of up-component `rayUp` (waterCloudAlong().a), from
+ * the share `beamShare` the cloud leaves of the sun's beam (cloudLight().x) for a sun at zenith cosine `muS`: the
+ * optical depth the beam met, taken along the ray (cloudLight's floor on the sun's cosine; a ray counts as at
+ * least 4.6 degrees high).
  */
-export const waterSkyUnderCloud = (publishedSky: number, cloudBase: number, beamShare: number, dirUp: number): number => publishedSky * beamShare + cloudBase * ((0.5 + 0.5 * clamp01(dirUp)) / Math.PI);
+export const cloudShowsSky = (beamShare: number, muS: number, rayUp: number): number => clamp01(beamShare) ** (Math.max(muS, 0.05) / Math.max(rayUp, 0.08));
+
+/**
+ * The sky a water surface mirrors along a ray that meets a cloud (waterSkyRadiance): the published sky by the share
+ * of it that shows through the cloud along the ray, and the cloud's under-side, whose luminance is the illuminance
+ * the cloud sends down (`cloudBase`, lux on a horizontal face) / pi in every direction.
+ */
+export const waterSkyUnderCloud = (publishedSky: number, cloudBase: number, skyShare: number): number => publishedSky * skyShare + cloudBase / Math.PI;
 
 /** Radiance a water surface sends to the eye under the sky's diffuse light (brdfWaterAmbient), one channel. */
 export function waterAmbientRadiance(o: { mirroredSky: number; skyIrradiance: number; noV: number; sigma: number; rrs: number; foamCoverage: number; foamAlbedo: number }): number {

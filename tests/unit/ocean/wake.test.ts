@@ -5,7 +5,10 @@
  * simulation per frame).
  */
 import { describe, expect, it } from 'vitest';
-import { WAKE_FULL_SPEED, wakeChurn } from '@/render/ocean/vessels';
+import type { PartSnapshot, VesselSnapshot } from '@/core/contracts/sim';
+import { fsDefSource } from '@/core/defs/fsSource';
+import { loadDefs } from '@/core/defs/loader';
+import { hullRadius, WAKE_FULL_SPEED, wakeChurn } from '@/render/ocean/vessels';
 
 describe('wake churn', () => {
   it('a hull at rest churns nothing, whatever the time step', () => {
@@ -44,5 +47,35 @@ describe('wake churn', () => {
       expect(wakeChurn(1, 0.02, bad)).toBe(0);
     }
     expect(wakeChurn(1, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)).toBe(1);
+  });
+});
+
+const defs = await loadDefs(fsDefSource());
+
+describe('the hull that meets the water', () => {
+  // A part of the library with a sizeable envelope (any capsule or tank will do): the widest one.
+  const [id, def] = Object.entries(defs.parts).sort((a, b) => b[1].bounds.radius - a[1].bounds.radius)[0]!;
+  const own = Math.hypot(def.bounds.radius, (def.bounds.yMax - def.bounds.yMin) / 2) + Math.abs((def.bounds.yMin + def.bounds.yMax) / 2);
+  const part = (at: [number, number, number]): PartSnapshot => ({ def: id, localPos: { x: at[0], y: at[1], z: at[2] }, localRot: { x: 0, y: 0, z: 0, w: 1 } }) as unknown as PartSnapshot;
+  const vessel = (boundingRadius: number, parts: PartSnapshot[]): VesselSnapshot => ({ boundingRadius, parts }) as unknown as VesselSnapshot;
+
+  it('is the sphere of the parts\' envelopes about the origin, as the simulation derives the bounding radius', () => {
+    expect(hullRadius(vessel(1e3, [part([0, 0, 0])]), defs.parts)).toBeCloseTo(own, 9);
+    // A second part 7 m off to the side: its centre's distance and its own envelope.
+    const two = hullRadius(vessel(1e3, [part([0, 0, 0]), part([7, 0, 0])]), defs.parts);
+    expect(two).toBeCloseTo(Math.hypot(7, (def.bounds.yMin + def.bounds.yMax) / 2) + Math.hypot(def.bounds.radius, (def.bounds.yMax - def.bounds.yMin) / 2), 9);
+  });
+
+  it('a stand-in radius of a session does not make the hull larger than its parts (the FakeSim states 55 m for a capsule)', () => {
+    expect(hullRadius(vessel(55, [part([0, 0, 0])]), defs.parts)).toBeCloseTo(Math.min(55, own), 9);
+    expect(hullRadius(vessel(55, [part([0, 0, 0])]), defs.parts)).toBeLessThan(55);
+  });
+
+  it('never more than the snapshot states, and the snapshot\'s radius where the parts say nothing', () => {
+    expect(hullRadius(vessel(0.8, [part([0, 0, 0])]), defs.parts)).toBe(Math.min(0.8, own));
+    expect(hullRadius(vessel(2.6, []), defs.parts)).toBe(2.6);
+    expect(hullRadius(vessel(2.6, [{ ...part([0, 0, 0]), def: 'no-such-part' }]), defs.parts)).toBe(2.6);
+    // (Half a metre at least: every length of the water's answer is a multiple of it.)
+    expect(hullRadius(vessel(0.1, []), defs.parts)).toBe(0.5);
   });
 });

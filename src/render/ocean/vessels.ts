@@ -3,6 +3,7 @@
  * (so the drawn waterline follows the physics swell), splash ripples from 'splash' / water 'touchdown'
  * events, the vessel-centred wake / foam accumulation texture, and the 'ocean.wetness' slots for hull shading.
  */
+import type { DefLibrary } from '@/core/contracts/defs';
 import { OCEAN_WETNESS_BYTES, OCEAN_WETNESS_SLOTS, type FrameContext, type RenderContext } from '@/core/contracts/render';
 import type { VesselSnapshot } from '@/core/contracts/sim';
 import { oceanSwellHeight } from '@/core/geo/oceanSwell';
@@ -28,6 +29,29 @@ export function wakeChurn(waterSubmersion: number, dt: number, speed: number): n
   if (!(dt > 0) || !(speed > 0) || !(waterSubmersion > 0)) return 0;
   const moving = Math.min(1, speed / WAKE_FULL_SPEED);
   return Math.min(1, waterSubmersion * 2) * Math.min(1, dt * 0.6) * moving * moving;
+}
+
+/**
+ * The radius of the hull that meets the water (m): of the sphere about the vessel's origin that holds the envelopes
+ * of its parts (`PartDef.bounds`: a cylinder about the part's y axis, placed by the part's pose), which is how the
+ * simulation derives `VesselSnapshot.boundingRadius` (src/sim/vessel/structure.ts). Never more than the snapshot's
+ * radius, and that radius itself for a vessel without parts or with a part the library does not know. Why not the
+ * snapshot's alone: a session may state a stand-in there (the FakeSim of the labs: 55 m for every vessel), and
+ * every length of the water's answer to a hull is a multiple of this one: a capsule of 2 m then stood in a calm
+ * pond 165 m wide, its mirror image was sought in a column 68 m across, and its impact threw a ring of that size.
+ */
+export function hullRadius(v: VesselSnapshot, parts: DefLibrary['parts']): number {
+  const stated = Math.max(v.boundingRadius, 0.5);
+  if (v.parts.length === 0) return stated;
+  let radius = 0;
+  for (const p of v.parts) {
+    const def = parts[p.def];
+    if (!def) return stated;
+    const b = def.bounds;
+    const centre = v3.add(p.localPos, quat.rotate(p.localRot, { x: 0, y: (b.yMin + b.yMax) / 2, z: 0 }));
+    radius = Math.max(radius, v3.len(centre) + Math.hypot(b.radius, (b.yMax - b.yMin) / 2));
+  }
+  return Math.max(Math.min(stated, radius), 0.5);
 }
 
 /** Water surface height above the reference radius exactly as the physics evaluates it (sim/world environment). */
@@ -156,10 +180,10 @@ export class OceanVessels {
   }
 
   /** Vessels whose hull is in or close to the water of this body, active vessel first. */
-  private atWater(frame: FrameContext, t: OceanTunables, seaLevel: number, bodyId: string): { v: VesselSnapshot; dirFixed: Vec3; posFixed: Vec3; height: number; water: number }[] {
+  private atWater(frame: FrameContext, t: OceanTunables, seaLevel: number, bodyId: string): { v: VesselSnapshot; hull: number; dirFixed: Vec3; posFixed: Vec3; height: number; water: number }[] {
     const body = frame.snapshot.bodies.find((b) => b.id === bodyId);
     if (!body) return [];
-    const out: { v: VesselSnapshot; dirFixed: Vec3; posFixed: Vec3; height: number; water: number }[] = [];
+    const out: { v: VesselSnapshot; hull: number; dirFixed: Vec3; posFixed: Vec3; height: number; water: number }[] = [];
     for (const v of frame.snapshot.vessels) {
       if (v.bodyId !== bodyId) continue;
       const posFixed = quat.rotateInv(body.qFixedToRoot, v.r);
@@ -167,9 +191,10 @@ export class OceanVessels {
       const dirFixed = v3.scale(posFixed, 1 / r);
       const water = physicsWaterHeight(t, seaLevel, dirFixed, frame.snapshot.ut);
       const height = r - t.radius - water;
-      const reach = Math.max(v.boundingRadius, 0.5) * t.vesselDampingHullRadii;
+      const hull = hullRadius(v, this.ctx.defs.parts);
+      const reach = hull * t.vesselDampingHullRadii;
       if (height > reach && v.contact.waterSubmersion <= 0 && v.situation !== 'splashed') continue;
-      out.push({ v, dirFixed, posFixed, height, water });
+      out.push({ v, hull, dirFixed, posFixed, height, water });
     }
     out.sort((a, b) => (a.v.id === frame.snapshot.activeVesselId ? -1 : b.v.id === frame.snapshot.activeVesselId ? 1 : a.height - b.height));
     return out;
@@ -197,7 +222,8 @@ export class OceanVessels {
         const speed = e.speed;
         // What the shaders need of an impact, in one number: the hull's radius R0 to the centimetre, and above it
         // (in the third and fourth decimal) the strength of the impact, entry speed / 6 m/s up to 1 (request vfx-9).
-        const r0 = Math.round(Math.max(v.boundingRadius, 0.5) * 100) / 100;
+        const hull = hullRadius(v, this.ctx.defs.parts);
+        const r0 = Math.round(hull * 100) / 100;
         // (An impact the shaders cannot draw is none: a number that is not finite here would be in every pixel's sum.)
         if (!Number.isFinite(r0) || !Number.isFinite(speed) || !Number.isFinite(e.ut) || !Number.isFinite(xy.x) || !Number.isFinite(xy.y)) continue;
         // Once: a snapshot that is drawn for several frames (time standing still) brings its events every frame.
@@ -206,7 +232,7 @@ export class OceanVessels {
         }
         const w = this.wet.get(v.id) ?? { maxLevel: -Infinity, lastSplashUt: e.ut };
         w.lastSplashUt = e.ut;
-        w.maxLevel = Math.max(w.maxLevel, v.boundingRadius);
+        w.maxLevel = Math.max(w.maxLevel, hull);
         this.wet.set(v.id, w);
       }
     }
@@ -263,7 +289,7 @@ export class OceanVessels {
     for (const w of list.slice(0, MAX_VESSELS)) {
       const xy = chartCoords(chart, w.dirFixed);
       if (!xy) continue;
-      const hull = Math.max(w.v.boundingRadius, 0.5);
+      const hull = w.hull;
       const reach = hull * t.vesselDampingHullRadii;
       // Fully damped at the water, fading out as an entering vessel is still higher than its damping reach.
       const strength = 1 - smooth(hull, reach, w.height);
@@ -289,7 +315,7 @@ export class OceanVessels {
         const p = chartCoords(chart, w.dirFixed);
         if (!p) continue;
         const [cx, cy] = centre(p.x, p.y);
-        const hull = Math.max(w.v.boundingRadius, 0.5) / texel;
+        const hull = w.hull / texel;
         // A floating hull churns a ring of foam at its waterline in proportion to how much of it is wet.
         // Its speed through the water since the frame before: over the sea, and against the water's rise and fall.
         const was = this.moved.get(w.v.id);
@@ -310,7 +336,7 @@ export class OceanVessels {
         const p = chartCoords(chart, v3.normalize(quat.rotateInv(bodyPose.qFixedToRoot, v3.sub(v.rRoot, s.bodies.find((b) => b.id === bodyId)!.rRoot))));
         if (!p) continue;
         const [cx, cy] = centre(p.x, p.y);
-        out.wakeSources.push({ cx, cy, radius: (Math.max(v.boundingRadius, 0.5) * 2.2) / texel, ring: 0, amount: t.wakeFoamPerSplash });
+        out.wakeSources.push({ cx, cy, radius: (hullRadius(v, this.ctx.defs.parts) * 2.2) / texel, ring: 0, amount: t.wakeFoamPerSplash });
       }
     } else {
       this.wakeOrigin = null;
