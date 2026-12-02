@@ -409,7 +409,33 @@ says what the code now does and has not been seen doing. "At the bar" is judged 
 | Settings | hub-settings gallery (sheet): four rows | not a screen | NO | rebuilt (section 9); no picture |
 | Credits, Controls | hub-credits 1920x1080-night 1:1 and seven on a sheet; hub-controls-1280 (sheet) | grouped, readable; the blown limb shows as a white block in the gap between rail and panel; the keys' words stood in a different column per group | credits yes; controls close | one key column; the exposure |
 
-## 7. Left, in order (after round 5)
+## 7. Left, in order (after round 6)
+
+1. THE RUNS: section 5, the last rows, say what is green on the round's last commit and what was not run.
+2. Of review 2's per-screen table, NOT TAKEN (each small, none a finding with a number): the Settings list is
+   still four rows (Display's rows are not folded into it); My Ships' free area shows the planet, not the
+   selected ship's place (it needs the spectate view, item 3); the removed craft's explanation still stands
+   above its list (below it, it would be under the fold at 1280x720 while the line in focus is in view); the
+   stages apart are framed as before (the capsule end small); a crossing's name that touches the coast at
+   3840x2160 was not looked for again; at 1280x720 the stage strip's second line wraps since it says "in
+   vacuum". The Hangar's default bearing has the stack clear of the tower at every size by night (looked at);
+   by day the turntable turns.
+3. NOT BUILT, each one of the brief's (unchanged since round 5): the launch-window read-out and the friend's
+   clock on the pad screen; the spectate rig (`trackShip` is offered only where a host states `spectate.ship`;
+   `watchPad` goes out and nothing answers); craft ticks on the title; MENU AUDIO (the bus join); the
+   SettingsModel's flight rows.
+4. Browser tests still open: a takeover while queued; 100 opens of the flight menu. (Round 6 wrote the
+   hostile-name walk and the admission banner's test.)
+5. NOT THIS PACKAGE'S: the lamps' bloom while the camera moves (shell-menu-9, open: the dive's last frame by
+   night still shows it; the turntable no longer does); the sea's concentric lines from 20 km (the ocean's);
+   stars and the night side's lights from the menu orbit at a sunlit exposure (the scene's: none shows at EV
+   14); the cloud map's licence (the lead's; a procedural replacement is decided); the other craft and the
+   other pads' models; the real calibration host and the wiring (app-integration-1: section 0c says what it
+   must do); the leave guard (shell-menu-2); the identity service (section 0c: `recover` answers the new code).
+6. The site photographs of public/assets/ui/cards (`site-*-day`, `site-*-night`) are no longer shown or
+   recorded (the site cards are their maps).
+
+## 7b. Left after round 5 (SUPERSEDED by section 7; kept for its detail)
 
 1. Nothing is red: run 13 is green whole, the image gate was green in run 12. NOT RE-RUN after run 13: nothing
    changed after it but this note and request shell-menu-9. NOT LOOKED AT in run 13's set (only tested): the
