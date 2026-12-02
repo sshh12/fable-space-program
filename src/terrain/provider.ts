@@ -13,7 +13,7 @@
  * AN UNLOADED BODY HAS NO HEIGHTS, ONLY BOUNDS (review 1, finding 1). Synchronous queries never start a load (a
  * load whose completion no step awaits would make the simulation depend on I/O timing), and on a body that is not
  * loaded every one of them that describes the surface THROWS a `TerrainNotLoadedError`: heightAt, stableHeightAt,
- * pinnedBand, normalAt, surfaceKind, prewarmCollision, rocksNear, heightParts and the bakes.
+ * stableSurfaceBound, pinnedBand, normalAt, surfaceKind, prewarmCollision, rocksNear, heightParts and the bakes.
  * `diagnostics().unloadedQueries` counts the refusals. `elevationRange` (the definition's) and `bodyLoaded` always
  * answer; `residency` reports nothing resident.
  *
@@ -45,8 +45,10 @@ import { TileBaker, type GeometryBake, type NormalMaterialBake } from './baker';
 import { BodyTerrain } from './body';
 import { CollisionSurface } from './collision';
 import { tangentBasis } from './discTiles';
+import { PROVEN_SURFACES } from './provenSurfaces';
 import { toInstance } from './rocks';
 import type { SharedTileStore } from './sharedStore';
+import { amplificationBound, collisionQuadReach, stableBoundFromProof, type SurfaceProof } from './surfaceBounds';
 import { TileBudgetError, TileStore, type LayerRef, type TileRequest } from './tileStore';
 
 export interface TerrainProviderOptions {
@@ -182,6 +184,11 @@ interface BodyRuntime {
   baker: TileBaker;
   /** A lazy body whose collision memo is not charged against the budget yet (the first collision query or disc charges it). */
   memoUncharged: boolean;
+  /**
+   * What is proven about the body's data (the proof of its tile set by content hash, surfaceBounds.ts) with what the
+   * amplification can raise and the reach of a collision quad, m; null when the tile set has no proof.
+   */
+  proven: { proof: SurfaceProof; rise: number; quad: number; pinnedDrop: number } | null;
 }
 
 /**
@@ -242,7 +249,17 @@ export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSo
     const level = opts.residentLevel ?? (isHome ? undefined : Math.min(manifest.residentHeightLevel, def.terrain!.residentLevel ?? Infinity, opts.awayResidentLevel ?? AWAY_RESIDENT_LEVEL));
     const terrain = new BodyTerrain(def, manifest, store, sites, level);
     const capacity = opts.collisionCacheTiles ?? (isHome ? DEFAULT_COLLISION_TILES : AWAY_COLLISION_TILES);
-    return { terrain, collision: new CollisionSurface(terrain, capacity), baker: new TileBaker(terrain), memoUncharged: isLazy };
+    // a proof is of a tile set without sparse levels and of a body without flatten discs (surfaceBounds.ts)
+    const proof = terrain.heightCov.maxLevel === terrain.g && terrain.discs.length === 0 ? (PROVEN_SURFACES[manifest.contentHash] ?? null) : null;
+    const proven = proof
+      ? {
+          proof,
+          rise: amplificationBound(def, terrain.g, terrain.model).rise,
+          quad: collisionQuadReach(def.radius, terrain.maxRenderLevel),
+          pinnedDrop: amplificationBound(def, terrain.g, terrain.model, terrain.log2Lambda0 - terrain.residentLevel).drop,
+        }
+      : null;
+    return { terrain, collision: new CollisionSurface(terrain, capacity), baker: new TileBaker(terrain), memoUncharged: isLazy, proven };
   };
   /** Resolve the 'sample' flatten-disc elevations of a body from final data at the disc centres. */
   const sampleDiscs = async (b: BodyRuntime, slot: string): Promise<void> => {
@@ -587,6 +604,19 @@ export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSo
       if (!ids.includes(bodyId)) throw notServed(bodyId);
       const t = defs.bodies[bodyId]!.terrain!;
       return { min: t.minElevation, max: t.maxElevation };
+    },
+
+    stableSurfaceBound(bodyId: string, lambdaMin: number): number | null {
+      const b = loaded(bodyId, 'stableSurfaceBound');
+      if (Number.isNaN(lambdaMin)) throw new TypeError('terrain: lambdaMin is NaN');
+      if (!b.proven) return null;
+      const t = b.terrain;
+      // at or below the pinned band the stable surface is the resident level itself (no rounding of the band's logarithm)
+      const pinned = lambdaMin <= bandOf(b);
+      const level = pinned ? t.residentLevel : t.log2Lambda0 - Math.log2(lambdaMin);
+      // what the amplification can lower the stable surface itself by: nothing at a band above its longest component
+      const stableDrop = pinned ? b.proven.pinnedDrop : amplificationBound(defs.bodies[bodyId]!, t.g, t.model, Math.log2(lambdaMin)).drop;
+      return stableBoundFromProof(b.proven.proof, t.residentLevel, level, b.proven.rise, b.proven.quad, stableDrop);
     },
 
     rocksNear(bodyId: string, dir: Vec3, radius: number, minRadius: number): RockInstance[] {

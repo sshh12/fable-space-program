@@ -350,6 +350,27 @@ export interface TerrainProvider {
    * is the consumer's margin.
    */
   elevationRange(bodyId: string): { min: number; max: number };
+  /**
+   * HOW FAR THE GROUND CAN STAND ABOVE THE STABLE SURFACE, m: a PROVEN upper bound, over every direction of
+   * the body, of (ground - `stableHeightAt(bodyId, dir, lambdaMin)`), for the resident pyramid this provider
+   * holds of the body. The ground is every height this interface answers at a band no coarser than the stable
+   * surface's: the collision surface and `heightAt` at any `lambdaMin` up to it. Proven means no sampling: the
+   * data part comes from an exhaustive pass over every baked tile of the body, the procedural part from the
+   * amplification's bound by construction (src/terrain/surfaceBounds.ts says how; docs/handoff/
+   * solar-system-sim.md has the number per body).
+   *
+   * IT IS WHAT THE TRIGGER OF THE TERRAIN REGIME MUST EXCEED. A consumer that decides on the stable surface
+   * that a vessel is clear of the ground (the island: the terrain regime begins at a radar altitude above the
+   * stable surface, docs/handoff/island-core.md invariant 12) is right only while that altitude is greater
+   * than this bound: real ground may stand this far above the surface it measured from. Where the bound
+   * exceeds the trigger of the rules, the trigger must be raised to it on that body.
+   *
+   * NULL when nothing is proven for the body's data at the resident level in use (a tile set with no proof
+   * record: it was re-baked, or it has sparse levels): nothing may then be concluded from the stable surface
+   * about the ground above it. Throws `TerrainNotLoadedError` on a body that is not loaded (the bound belongs
+   * to the pyramid in memory, like the stable surface itself).
+   */
+  stableSurfaceBound(bodyId: string, lambdaMin: number): number | null;
 }
 
 /**

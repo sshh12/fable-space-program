@@ -47,6 +47,7 @@ export function flatTerrain(defs: DefLibrary, heights: Record<string, number> = 
       const t = defs.bodies[bodyId]?.terrain;
       return { min: t ? t.minElevation : 0, max: t ? t.maxElevation : 0 };
     },
+    stableSurfaceBound: (): number => 0,
   };
 }
 

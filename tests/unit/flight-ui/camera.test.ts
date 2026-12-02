@@ -508,6 +508,7 @@ describe('chase rig', () => {
     prewarmCollision: () => 0,
     residency: () => ({ availableLevel: 0, finalLevel: 0, complete: true }) as unknown as ReturnType<TerrainProvider['residency']>,
     elevationRange: () => ({ min: 0, max: height + 40 }),
+    stableSurfaceBound: () => 0,
   });
 
   it('never goes below a fake terrain', () => {
