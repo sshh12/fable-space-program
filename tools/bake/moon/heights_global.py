@@ -22,12 +22,12 @@ from moon.sampling import footprint_m  # noqa: E402
 
 GLOBAL_MAX_LEVEL = 6
 GLOBAL_SCALE = 0.5
-# Levels from this one up are sampled with the sampler's exact polar rule (sampling.EquirectPyramid). The levels
-# below it are the RESIDENT pyramid (manifest residentHeightLevel 3): the stable surface of the simulation, pinned
-# with the golden mission. They keep the first bake's rule, with its blur toward the poles, until the lead decides
-# otherwise (docs/handoff/terrain-artefacts.md lists what a corrected resident tile would change); then this
-# becomes 0 and heights_polar.py re-bakes their polar tiles.
-EXACT_POLAR_MIN_LEVEL = 4
+# Levels from this one up are sampled with the sampler's exact polar rule (sampling.EquirectPyramid): every level
+# since step two of terrain-artefacts (2026-12-02), when the polar caps of the RESIDENT pyramid (levels 0 to 3, the
+# stable surface of the simulation) were corrected too and the original mission kept its state hash. The live
+# resident tiles are PATCHES of the first bake's (heights_polar.py bake-resident: the first bake's offset kept), so
+# this bake gives their heights sample for sample and, for some of them, another offset field in the header.
+EXACT_POLAR_MIN_LEVEL = 0
 _PYR: dict = {}
 
 
