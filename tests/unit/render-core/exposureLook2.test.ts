@@ -99,26 +99,28 @@ describe('look 2 under a low sun: the dawn splashdown (request ocean-13)', () =>
     expect(target('dawnCanopies8s', 1) - target('dawnAfter15s', 1)).toBeGreaterThan(3.8);
   });
 
-  it('with look 2 the target moves by under three quarters of a stop from before the contact, through the canopies, to after it (9.69, 10.26, 10.28, 9.56)', () => {
+  it('with look 2 the target moves by a stop and a quarter at most from before the contact, through the canopies, to after it (10.02, 10.65, 10.77, 9.56), where it moved by three and a half', () => {
     // Until 2026-11-30 the sky's hold kept the four within a quarter stop (11.56 to 11.69), at the price of
-    // a sea at 0.03 pre-exposed. The sky now takes one stop at most, counted from the frame's mean, so what
-    // is left of the canopies (rule 2: the mean with them, half a stop) shows in the target.
+    // a sea at 0.03 pre-exposed. The sky now takes one stop over the frame's own target, so what rule 2
+    // leaves of the canopies in that target (the mean with them and a highlight term bounded at a stop:
+    // 9.65 and 9.77 against 9.02 and 8.56 without them) shows: 1.2 stops between the canopies and the
+    // frame after them. (Counted from the frame's mean, as the first cut of 7a33550 did, it was 9.69,
+    // 10.26, 10.28, 9.56: 0.7 of a stop; the pad at sunset then had 0.4 of a stop for its sky.)
     const names = ['dawnBefore', 'dawnCanopies5s', 'dawnCanopies8s', 'dawnAfter15s'];
     const evs = names.map((n) => target(n, 2));
-    expect(evs[0]).toBeCloseTo(9.694, 2);
-    expect(evs[1]).toBeCloseTo(10.257, 2);
-    expect(evs[2]).toBeCloseTo(10.277, 2);
+    expect(evs[0]).toBeCloseTo(10.023, 2);
+    expect(evs[1]).toBeCloseTo(10.648, 2);
+    expect(evs[2]).toBeCloseTo(10.773, 2);
     expect(evs[3]).toBeCloseTo(9.564, 2);
-    expect(Math.max(...evs) - Math.min(...evs)).toBeLessThan(0.75);
+    expect(Math.max(...evs) - Math.min(...evs)).toBeLessThan(1.25);
+    expect(target('dawnCanopies8s', 1) - target('dawnAfter15s', 1)).toBeGreaterThan(3.9);
     for (const name of names) {
-      // The sky is held, by a stop at most: its bulk would need two to three (it stands at 1.7 to 3.1 pre-exposed now, white)...
-      const held = target(name, 2) - target(name, 2, NO_SKY);
-      expect(held, name).toBeGreaterThan(0.5);
-      expect(held, name).toBeLessThanOrEqual(METER2_SKY_HOLD_MAX_EV + 1e-9);
-      expect(preExposed(percentile(input(name, 2).histogramSky as number[], 0.9), target(name, 2)), name).toBeGreaterThan(1.6);
-      // ... and the sea's median stands at 0.07 to 0.10 pre-exposed (0.015 to 0.03 with the sky held at 0.7).
+      // The sky is held by its stop: its bulk would need two to three (it stands at 1.2 to 3.1 pre-exposed now, white)...
+      expect(target(name, 2) - target(name, 2, NO_SKY), name).toBeCloseTo(METER2_SKY_HOLD_MAX_EV, 6);
+      expect(preExposed(percentile(input(name, 2).histogramSky as number[], 0.9), target(name, 2)), name).toBeGreaterThan(1.2);
+      // ... and the sea's median stands at 0.05 to 0.10 pre-exposed (0.015 to 0.03 with the sky held at 0.7).
       const sea = preExposed(percentile(input(name, 2).histogram, 0.5), target(name, 2));
-      expect(sea, name).toBeGreaterThan(0.065);
+      expect(sea, name).toBeGreaterThan(0.045);
       expect(sea, name).toBeLessThan(0.11);
     }
   });
@@ -132,14 +134,14 @@ describe('look 2 under a low sun: the dawn splashdown (request ocean-13)', () =>
   });
 });
 
-describe('look 2, rule 1: the sky is held at the cost of one stop at most (lead decision of 2026-11-30)', () => {
+describe('look 2, rule 1: the sky is held by one stop at most (lead decision of 2026-11-30)', () => {
   const scenes = ['oceanClimb2m', 'oceanClimb200m', 'padSunset', 'splashdownOvercast'];
 
   it('the overcast sea of the ocean climb, the pad at sunset and the splashdown under overcast: the frame without its sky is no longer near black', () => {
     // Target with look 2: as rendered until now -> now (the frame's own target without the rule).
     //   ocean-climb-2m     13.06 -> 10.84 (9.84)      ocean-climb-200m     13.06 -> 11.23 (11.02)
-    //   pad-sunset         12.19 ->  9.56 (9.15)      splashdown, overcast 11.69 -> 10.89 (9.89)
-    const now: Record<string, number> = { oceanClimb2m: 10.836, oceanClimb200m: 11.226, padSunset: 9.555, splashdownOvercast: 10.894 };
+    //   pad-sunset         12.19 -> 10.15 (9.15)      splashdown, overcast 11.69 -> 10.89 (9.89)
+    const now: Record<string, number> = { oceanClimb2m: 10.836, oceanClimb200m: 11.226, padSunset: 10.148, splashdownOvercast: 10.894 };
     const was: Record<string, number> = { oceanClimb2m: 13.064, oceanClimb200m: 13.064, padSunset: 12.189, splashdownOvercast: 11.689 };
     for (const name of scenes) {
       expect(target(name, 2), name).toBeCloseTo(now[name]!, 2);
@@ -147,31 +149,35 @@ describe('look 2, rule 1: the sky is held at the cost of one stop at most (lead 
       // The median of the frame without its sky, pre-exposed: 0.017, 0.022, 0.012, 0.062 as rendered until now ...
       const median = percentile(input(name, 2).histogram, 0.5);
       expect(preExposed(median, was[name]!), name).toBeLessThan(0.065);
-      // ... 0.079, 0.078, 0.074, 0.107 now (the pad at noon has its ground at 0.073).
-      expect(preExposed(median, target(name, 2)), name).toBeGreaterThan(0.07);
-      expect(preExposed(median, target(name, 2)), name).toBeLessThan(0.12);
+      // ... 0.079, 0.078, 0.049, 0.107 now (the pad at noon has its ground at 0.073): under the overcasts
+      // what is under the sky stands where the pad's ground stands at noon, at sunset two thirds of a stop
+      // under it (the sky has its stop there, on top of what the sunlit stack has taken).
+      expect(preExposed(median, target(name, 2)), name).toBeGreaterThan(name === 'padSunset' ? 0.045 : 0.07);
+      expect(preExposed(median, target(name, 2)), name).toBeLessThan(name === 'padSunset' ? 0.055 : 0.12);
     }
     expect(preExposed(percentile(input('padNoon', 2).histogram, 0.5), target('padNoon', 2))).toBeCloseTo(0.073, 3);
   });
 
-  it('bound (a): never more than one stop over the target without the rule, and what the highlight term has taken of that stop the sky does not take again', () => {
+  it('bound (a): never more than one stop over the target without the rule; under an overcast, what the highlight term has taken of that stop the sky does not take again', () => {
     const raise = (name: string): number => target(name, 2) - target(name, 2, NO_SKY);
     for (const name of [...scenes, 'dawnBefore', 'dawnCanopies5s', 'dawnCanopies8s', 'dawnAfter15s', 'padNoon', 'liftoff']) {
       expect(raise(name), name).toBeGreaterThanOrEqual(0);
       expect(raise(name), name).toBeLessThanOrEqual(METER2_SKY_HOLD_MAX_EV + 1e-9);
     }
-    // Frames whose own target is their mean (no highlight stands out): the whole stop.
+    // Under an overcast, frames whose own target is their mean (no highlight stands out): the whole stop.
     expect(raise('oceanClimb2m')).toBeCloseTo(1, 6);
     expect(raise('splashdownOvercast')).toBeCloseTo(1, 6);
-    expect(raise('dawnAfter15s')).toBeCloseTo(1, 6);
     // From 200 m the far sea mirrors the bright band under the deck and the highlight term has taken 0.8 of
     // the stop: the sky takes the other 0.2, and the two views of one sea come out alike (0.079 and 0.078).
     expect(raise('oceanClimb200m')).toBeCloseTo(0.202, 2);
-    // At sunset the sunlit stack and mount have taken 0.6: 0.4 is left (look 1 stood at 9.65, a tenth over).
-    expect(raise('padSunset')).toBeCloseTo(0.407, 2);
+    // Under a low sun (no overcast is read under 10 degrees) the sky has its whole stop, on top of what the
+    // sunlit stack and mount (0.6 at sunset) or two canopies (0.5 at dawn) have taken: the pad at sunset
+    // stands at 10.15, half a stop over look 1 (9.65).
+    for (const name of ['padSunset', 'dawnBefore', 'dawnCanopies5s', 'dawnCanopies8s', 'dawnAfter15s']) expect(raise(name), name).toBeCloseTo(1, 6);
     expect(target('padSunset', 1)).toBeCloseTo(9.648, 2);
-    // However bright the sky: the same target (the sky sixteen times as bright moves nothing more).
-    for (const name of scenes) expect(target(name, 2, skyMoved(name, 32)), name).toBeCloseTo(target(name, 2), 9);
+    // However bright the sky, the stop is the most. (Sixteen times as bright it is no overcast sky any
+    // more, so the stop counts from the target in every scene.)
+    for (const name of scenes) expect(target(name, 2, skyMoved(name, 32)) - target(name, 2, NO_SKY), name).toBeCloseTo(1, 6);
   });
 
   it('bound (b): never over the daylight bound for that sun (sunny 16 + half a stop), whatever the sky', () => {

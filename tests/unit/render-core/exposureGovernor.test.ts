@@ -1246,7 +1246,8 @@ describe('exterior metering at twilight: the sky lights the frame and counts (re
     // (METER2, rule 1 since the lead's decision of 2026-11-30: 7.60 while the sun's light still arrives; until
     // then the sky's 90th percentile was held at 0.7 pre-exposed whatever it cost, 10.69 for this sky, and the
     // target did not move from 2.3 degrees down). So with look 2 the sky comes in over the same two degrees,
-    // monotonic, no step over 0.6 EV: 7.60 -> 10.38.
+    // monotonic, no step over 0.7 EV: 7.60 -> 10.68 (the twilight metering, and the sky's stop on top of it
+    // as far as the sky needs it: 0.04 here).
     const held = at(2.3).targetEv100;
     expect(held).toBeCloseTo(at1(2.3) + 1, 6);
     expect(held).toBeCloseTo(7.6, 2);
@@ -1254,10 +1255,10 @@ describe('exterior metering at twilight: the sky lights the frame and counts (re
     for (const elevation of [2.1, 1.9, 1.7, 1.5, 1.3, 1.1, 0.9, 0.7, 0.5]) {
       const ev = at(elevation).targetEv100;
       expect(ev, `${elevation} deg, look 2`).toBeGreaterThanOrEqual(last2 - 0.05);
-      expect(ev - last2, `${elevation} deg, look 2`).toBeLessThan(0.6);
+      expect(ev - last2, `${elevation} deg, look 2`).toBeLessThan(0.7);
       last2 = ev;
     }
-    expect(last2).toBeCloseTo(10.38, 2);
+    expect(last2).toBeCloseTo(10.68, 2);
     // Twilight ends: from 6 to 12 degrees under the horizon the sky hands back to the night's metering (the
     // twilight rule, look 1). With look 2 a sky as bright as this one has its one stop at any hour (METER2,
     // rule 1 has no hour: 7.60 at -12 degrees as at 2.3); a night sky is far under the level and is not held.

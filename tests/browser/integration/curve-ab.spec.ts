@@ -14,6 +14,8 @@
  *                     CURVE_AB_PHASE=before on the tree as it is, then =after on the changed tree (which also
  *                     takes look 1 for comparison and makes the sheets meter2-*.png). The stills are reference
  *                     checkpoints captured as the image gate captures them (1280 x 720, frame-exact).
+ *                     CURVE_AB_PHASE=alt adds, to the sheets of the scenes that have one, a picture pinned at
+ *                     another exposure (what a rule that was not chosen would give), for the lead's judgment.
  * Without CURVE_AB every test skips itself.
  */
 import fs from 'node:fs';
@@ -440,38 +442,40 @@ test('curve A/B: 10-entry (the real app, scenario qa-entry flown by the test pil
 
 // ------------------------------------------------- the sky rule of look 2 before and after a change of it (meter2)
 
-const PHASE = process.env['CURVE_AB_PHASE'] === 'after' ? 'after' : 'before';
+const PHASE = process.env['CURVE_AB_PHASE'] === 'after' ? 'after' : process.env['CURVE_AB_PHASE'] === 'alt' ? 'alt' : 'before';
 const M2 = path.join(OUT, 'meter2');
 const SMALL = { width: 1280, height: 720 };
 const M2_LABELS: Record<string, string> = {
   look1: 'look 1 (for comparison: the curve and the meter before look 2)',
   before: 'look 2, the sky rule as it was (the sky held at 0.7 pre-exposed, whatever it cost the rest)',
-  after: 'look 2, the sky rule as it is now',
+  after: 'look 2, the sky rule as it is now (one stop over the frame\'s own target; under an overcast over its mean)',
+  alt: 'NOT CHOSEN, for comparison: look 2 pinned at another exposure',
+  cut1: 'look 2, the rule\'s first cut (7a33550: the stop counted from the frame\'s mean everywhere)',
 };
 
 const caption2 = (n: Numbers): string =>
   `EV100 ${n.ev100.toFixed(2)} &middot; mean display level ${(n.meanLevel ?? NaN).toFixed(0)} of 255 &middot; the frame without its sky: median at ${n.nonSkyMedian === null || n.nonSkyMedian === undefined ? '-' : `${n.nonSkyMedian.toFixed(0)} of 255`} &middot; picture median Y ${n.medianY.toFixed(3)}, p95 ${n.p95Y.toFixed(3)} &middot; white pixels ${(100 * n.white).toFixed(2)} % (any channel at 255: ${(100 * n.anyClipped).toFixed(2)} %)${n.sunlitWhite === null ? '' : ` &middot; sunlit white ${n.sunlitWhite.toFixed(0)}`}`;
 
-function keep2(dir: string, id: string, png: Buffer, numbers: Numbers, input: unknown): void {
+function keep2(dir: string, id: string, png: Buffer, numbers: Numbers, input: unknown, label?: string): void {
   fs.mkdirSync(path.join(M2, dir), { recursive: true });
   fs.writeFileSync(path.join(M2, dir, `${id}.png`), png);
-  fs.writeFileSync(path.join(M2, dir, `${id}.json`), JSON.stringify({ scene: id, numbers, input }));
+  fs.writeFileSync(path.join(M2, dir, `${id}.json`), JSON.stringify({ scene: id, numbers, input, ...(label ? { label } : {}) }));
   console.log(`[meter2] ${dir} ${id}: ${caption2(numbers).replace(/&middot;/g, '|')}`);
 }
 
 /** The sheet of one still once its picture before and its picture after exist: look 1 (if taken), before, after. */
 async function sheet2(page: Page, id: string, title: string, reference: string, back: { width: number; height: number }): Promise<void> {
   const cells: { label: string; png: Buffer; caption: string }[] = [];
-  for (const dir of ['look1', 'before', 'after']) {
+  for (const dir of ['look1', 'before', 'after', 'alt']) {
     const meta = path.join(M2, dir, `${id}.json`);
     if (!fs.existsSync(meta)) {
-      if (dir === 'look1') continue;
+      if (dir === 'look1' || dir === 'alt') continue;
       return;
     }
-    const numbers = (JSON.parse(fs.readFileSync(meta, 'utf8')) as { numbers: Numbers }).numbers;
-    cells.push({ label: M2_LABELS[dir]!, png: fs.readFileSync(path.join(M2, dir, `${id}.png`)), caption: caption2(numbers) });
+    const kept = JSON.parse(fs.readFileSync(meta, 'utf8')) as { numbers: Numbers; label?: string };
+    cells.push({ label: kept.label ?? M2_LABELS[dir]!, png: fs.readFileSync(path.join(M2, dir, `${id}.png`)), caption: caption2(kept.numbers) });
   }
-  await sheet(page, path.join(OUT, `meter2-${id}.png`), title, [cells], reference, 960, back);
+  await sheet(page, path.join(OUT, `meter2-${id}.png`), title, [cells], reference, cells.length > 3 ? 720 : 960, back);
 }
 
 const numbersOf = (core: Awaited<ReturnType<typeof readCore>>, png: Buffer): Numbers => ({
@@ -487,7 +491,7 @@ const numbersOf = (core: Awaited<ReturnType<typeof readCore>>, png: Buffer): Num
 });
 
 /** Reference checkpoints, captured as the image gate captures them. `sheet`: one of the lead's scenes; without it only the meter's input is kept (for replaying the rule on every metered checkpoint inside an atmosphere). */
-const CHECKPOINTS2: { name: string; title: string; reference: string; sheet: boolean }[] = [
+const CHECKPOINTS2: { name: string; title: string; reference: string; sheet: boolean; altEv?: number; altLabel?: string }[] = [
   {
     name: 'ocean-climb-2m',
     title: 'Open ocean from 2 m under an overcast (the reference checkpoint ocean-climb-2m)',
@@ -499,12 +503,18 @@ const CHECKPOINTS2: { name: string; title: string; reference: string; sheet: boo
     title: 'Open ocean from 200 m under an overcast (the reference checkpoint ocean-climb-200m)',
     reference: 'sea-surface-close/rough-sea-nato.jpg: "Sea Y 0.13 (85,95,104) is 0.2x the overcast sky (207,211,215)."; sky-ground-clouds/overcast-landscape.jpg: "cloud p5-p95 Y 0.136-0.243 (1.8x) ... the scene\'s brightest element is the sky"',
     sheet: true,
+    // The frame's own target is 11.02 (its highlight term has taken 0.8 of a stop over its mean).
+    altEv: 12.02,
+    altLabel: 'NOT CHOSEN, for comparison: pinned one full stop over the frame\'s own target (what the rule gives outside an overcast)',
   },
   {
     name: 'pad-sunset',
     title: 'The pad at sunset, the sun 3 degrees up in the west (the reference checkpoint pad-sunset)',
     reference: 'no photograph of a pad at sunset in the index; liftoff-ascent/artemis2-launch-1.jpg (dusk): "Plume core clipped against a dusk sky (Y 0.11, 88,91,107)"; sky-ground-clouds/sunset-crepuscular-pacific.jpg: "Clouds against the sun are dark silhouettes (50,50,46) with bright silver edges"',
     sheet: true,
+    // The frame's own target is 9.15 (0.6 of a stop over its mean): the rule gives 10.15.
+    altEv: 9.56,
+    altLabel: 'NOT CHOSEN, for comparison: pinned at the stop counted from the frame\'s mean (the rule\'s first cut, 7a33550)',
   },
   {
     name: 'pad-noon',
@@ -526,15 +536,16 @@ test.describe('the sky rule of look 2 on reference checkpoints', () => {
   for (const c of CHECKPOINTS2) {
     test(`meter2 (${PHASE}): ${c.name}`, async ({ page }) => {
       test.skip(MODE !== 'meter2', 'CURVE_AB=meter2 runs the before and after of the sky rule');
+      test.skip(PHASE === 'alt' && c.altEv === undefined, 'no other exposure to show for this scene');
       const entry = readBaselineManifest().checkpoints[c.name];
       if (!entry || entry.page === null) throw new Error(`no framed checkpoint "${c.name}" in the baseline manifest`);
       for (const look of PHASE === 'after' && c.sheet ? [1, 2] : [2]) {
-        await openPage(page, withSwitches(entry.page, look), { timeoutMs: 300_000 });
+        await openPage(page, withSwitches(PHASE === 'alt' ? `${entry.page}&ev=${c.altEv}` : entry.page, look), { timeoutMs: 300_000 });
         await runBaselineSteps(page, entry.setup ?? [], 300_000);
         const png = await captureDeterministic(page, entry.frames, 300_000);
         const core = await readCore(page);
         expect(core.look, `${c.name}: the page runs look ${look}`).toBe(look);
-        keep2(look === 1 ? 'look1' : PHASE, c.name, png, numbersOf(core, png), core.input);
+        keep2(look === 1 ? 'look1' : PHASE, c.name, png, numbersOf(core, png), core.input, PHASE === 'alt' ? c.altLabel : undefined);
       }
       if (c.sheet) await sheet2(page, c.name, c.title, c.reference, SMALL);
     });
@@ -542,7 +553,7 @@ test.describe('the sky rule of look 2 on reference checkpoints', () => {
 });
 
 test(`meter2 (${PHASE}): splashdown-overcast`, async ({ page }) => {
-  test.skip(MODE !== 'meter2', 'CURVE_AB=meter2 runs the before and after of the sky rule');
+  test.skip(MODE !== 'meter2' || PHASE === 'alt', 'CURVE_AB=meter2 runs the before and after of the sky rule');
   const s = STILLS.find((x) => x.id === '08-splashdown-overcast')!;
   for (const look of PHASE === 'after' ? [1, 2] : [2]) {
     await openPage(page, withSwitches(s.url, look), { timeoutMs: 300_000 });
@@ -557,7 +568,7 @@ test(`meter2 (${PHASE}): splashdown-overcast`, async ({ page }) => {
 });
 
 test(`meter2 (${PHASE}): splashdown-at-dawn (the real app, the test pilot down to the water; before the contact, +3 s, +8 s, +15 s of wall time)`, async ({ page }) => {
-  test.skip(MODE !== 'meter2', 'CURVE_AB=meter2 runs the before and after of the sky rule');
+  test.skip(MODE !== 'meter2' || PHASE === 'alt', 'CURVE_AB=meter2 runs the before and after of the sky rule');
   const { shots, samples } = await dawnSplashdown(page, 2);
   const dir = path.join(M2, PHASE);
   fs.mkdirSync(dir, { recursive: true });
@@ -565,11 +576,16 @@ test(`meter2 (${PHASE}): splashdown-at-dawn (the real app, the test pilot down t
   fs.writeFileSync(path.join(dir, 'splashdown-at-dawn.json'), JSON.stringify({ scene: 'splashdown-at-dawn', shots: shots.map((s) => ({ label: s.label, numbers: s.numbers })), samples }));
   for (const s of shots) console.log(`[meter2] ${PHASE} splashdown-at-dawn, ${s.label}: ${caption2(s.numbers).replace(/&middot;/g, '|')}`);
   const rows: { label: string; png: Buffer; caption: string }[][] = [];
-  for (const phase of ['before', 'after']) {
+  // (`cut1`: a flight kept aside by hand from an earlier cut of the rule; shown when it is there.)
+  for (const phase of ['before', 'cut1', 'after']) {
     const meta = path.join(M2, phase, 'splashdown-at-dawn.json');
-    if (!fs.existsSync(meta)) return;
+    if (!fs.existsSync(meta)) {
+      if (phase === 'cut1') continue;
+      return;
+    }
     const list = (JSON.parse(fs.readFileSync(meta, 'utf8')) as { shots: { label: string; numbers: Numbers }[] }).shots;
-    rows.push(list.map((m, i) => ({ label: `${phase === 'before' ? 'the sky rule as it was' : 'the sky rule as it is now'}: ${m.label}`, png: fs.readFileSync(path.join(M2, phase, `splashdown-at-dawn-${i}.png`)), caption: caption2(m.numbers) })));
+    const which = phase === 'before' ? 'the sky rule as it was' : phase === 'cut1' ? 'the first cut (the stop counted from the mean, 7a33550)' : 'the sky rule as it is now';
+    rows.push(list.map((m, i) => ({ label: `${which}: ${m.label}`, png: fs.readFileSync(path.join(M2, phase, `splashdown-at-dawn-${i}.png`)), caption: caption2(m.numbers) })));
   }
   await sheet(page, path.join(OUT, 'meter2-splashdown-at-dawn.png'), 'Splashdown at dawn with the canopies in frame, look 2 before and after the change of the sky rule (the real app, scenario qa-drogues; wall time after the contact)', rows, DAWN_REFERENCE, 640);
 });
