@@ -400,9 +400,10 @@ export function createShell(deps: ShellDeps): Shell {
    * at a time, in order, when no other card is open and the menu is in view. None displaces a card the player
    * is answering, and none is lost behind one.
    */
-  const notices: S.ModalSpec[] = [];
-  const queueNotice = (spec: S.ModalSpec): void => {
-    notices.push(spec);
+  const notices: { spec: S.ModalSpec; overFlight: boolean }[] = [];
+  /** `overFlight` = the card belongs to the flight menu too (the result of a calibration run from it); every other notice waits for the menu proper. */
+  const queueNotice = (spec: S.ModalSpec, overFlight = false): void => {
+    notices.push({ spec, overFlight });
     offerCards();
   };
   const offerCards = (): void => {
@@ -415,7 +416,8 @@ export function createShell(deps: ShellDeps): Shell {
       showPadReady();
       return;
     }
-    if (notices.length > 0 && (inMenu || st.main === 'flightMenu')) openModal(notices.shift()!, null, true);
+    const i = notices.findIndex((n) => inMenu || (n.overFlight && st.main === 'flightMenu'));
+    if (i >= 0) openModal(notices.splice(i, 1)[0]!.spec, null, true);
   };
 
   // ------------------------------------------------------------------------------------------ the launch request
@@ -587,11 +589,19 @@ export function createShell(deps: ShellDeps): Shell {
   const offLobbyFlow = lobbyFlow.subscribe((p) => onPhase(false, p));
   const offPracticeFlow = practiceFlow ? practiceFlow.subscribe((p) => onPhase(true, p)) : (): void => undefined;
 
-  /** The flight to a request's pad begins: only once that request is out (or its seat already stands). */
-  const beginTransit = (request: SpawnRequest): void => {
-    // The answer was faster than the card: the seat is here already, and the flight goes to it.
+  /**
+   * The flight to a request's pad begins. `out` = the request was sent before this call (after a `replace`): its
+   * answer may have been faster than the card that asked. A seat that is here already is flown to; a place in the
+   * queue or a refusal is shown by the briefing, with no flight.
+   */
+  const beginTransit = (request: SpawnRequest, out = false): void => {
     if (padReady && sameRequest(padReady.request, request)) {
       goToPad();
+      return;
+    }
+    if (out && flow().phase().kind !== 'requesting') {
+      dirty = true;
+      byScreen = true;
       return;
     }
     transitRequest = request;
@@ -631,7 +641,7 @@ export function createShell(deps: ShellDeps): Shell {
           new Promise<S.ModalAnswer>((resolve) => {
             leaveErr = null;
             void f
-              .replace(request, () => resolve(() => beginTransit(request)))
+              .replace(request, () => resolve(() => beginTransit(request, true)))
               .then((r) => {
                 const still = f.pending();
                 if (still !== null && !sameRequest(still, request)) resolve(`Your place could not be given up: ${r.ok ? 'the request still waits' : (r.reason ?? 'no reason given')}`);
@@ -819,10 +829,15 @@ export function createShell(deps: ShellDeps): Shell {
       const kept = (deps.settings?.graphics?.overrides().length ?? 0) > 0 ? ' Your own choices are kept on top of it.' : '';
       const preset = r.preset.length > 0 ? r.preset.charAt(0).toUpperCase() + r.preset.slice(1) : r.preset;
       // After a pad that came up meanwhile (its hold is running), in its turn: the result displaces nothing.
-      if (r.outcome === 'calibrated') queueNotice(notice('calibrated', 'Calibrated', [`This machine runs ${preset}.${kept}`, ...notes]));
-      else if (r.outcome === 'belowMinimum') queueNotice(notice('calibrated', 'Below the minimum', ['Even the lowest settings are slow on this graphics card. You can play; expect a low frame rate.', ...notes], 'warn'));
-      else if (r.outcome === 'interrupted') queueNotice(notice('calibrated', 'The calibration was interrupted', ['Nothing was changed. Run it again with this window in front.', ...notes]));
-      else queueNotice(notice('calibrated', 'The calibration did not finish', ['The safe values are in force. Run it again when nothing else loads the graphics card.', ...notes], 'warn'));
+      const said =
+        r.outcome === 'calibrated'
+          ? notice('calibrated', 'Calibrated', [`This machine runs ${preset}.${kept}`, ...notes])
+          : r.outcome === 'belowMinimum'
+            ? notice('calibrated', 'Below the minimum', ['Even the lowest settings are slow on this graphics card. You can play; expect a low frame rate.', ...notes], 'warn')
+            : r.outcome === 'interrupted'
+              ? notice('calibrated', 'The calibration was interrupted', ['Nothing was changed. Run it again with this window in front.', ...notes])
+              : notice('calibrated', 'The calibration did not finish', ['The safe values are in force. Run it again when nothing else loads the graphics card.', ...notes], 'warn');
+      queueNotice(said, true);
     };
     c.run((p) => {
       if (calibrating) calibrating.words = progressWords(p);
@@ -1825,7 +1840,7 @@ export function createShell(deps: ShellDeps): Shell {
         // over. The camera rises back as after a leave; the explanation opens when it is at the menu (`left()`).
         if (modal) closeModal();
         overlayPanel = null;
-        notices.push(words);
+        notices.push({ spec: words, overFlight: false });
         deps.intent({ kind: 'leave' });
         send({ type: 'ended' });
         render();

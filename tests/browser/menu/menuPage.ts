@@ -64,6 +64,7 @@ declare global {
         setPadLoad(load: string): void;
         failNextCommand(reason: string): void;
         failNextCancel(reason: string, answersOk?: boolean): void;
+        universe: { rename(craftId: string, name: string): Promise<unknown> };
         heldSeat: { vesselId: string; holdLeft: number } | null;
         rejectNext(message: string): void;
         setAckDelay(seconds: number): void;

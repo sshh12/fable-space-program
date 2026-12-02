@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CDPSession, Page } from '@playwright/test';
 import { expect, expectNoErrors, test, withGpuLock } from '../harness';
-import { hooks, openLab, press, waitMain } from './menuPage';
+import { hooks, openLab, press, waitMain, waitModal } from './menuPage';
 
 test.setTimeout(30 * 60_000);
 
@@ -88,7 +88,7 @@ test('the menu DOM costs at most 0.5 ms of main thread a frame, refreshes text a
     await page.waitForFunction(() => window.__shell!.hero().gliding === false);
     await page.evaluate(() => window.__test!.waitFrames(60));
     await page.evaluate(() => window.__shell!.fixture.advance(120));
-    await page.waitForFunction(() => window.__shell!.hooks().modal === 'padReady');
+    await waitModal(page, 'padReady');
     await press(page, 'Enter', 'transit');
     await waitMain(page, 'flight');
     const tr = (await page.evaluate(() => window.__shell!.lastTransit()))!;

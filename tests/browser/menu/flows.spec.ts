@@ -106,6 +106,14 @@ test('blocker 2 and finding 11: Abandon asks first and states the rule; Rename h
   await page.evaluate(() => window.__shell!.fixture.failNextCommand('The universe is saving. Try again in a moment.'));
   await page.keyboard.press('Delete');
   await waitModal(page, 'abandon');
+  // What cannot be undone starts on the way out (review 2, N5): Enter alone keeps the ship.
+  await waitFocus(page, 'modal-secondary');
+  await page.keyboard.press('Enter');
+  await waitModal(page, null);
+  expect(await count()).toBe(n);
+  await page.keyboard.press('Delete');
+  await waitModal(page, 'abandon');
+  await press(page, 'Tab', undefined, 'modal-primary');
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-testid="modal-abandon"] .sh-error')).toContainText('The universe is saving');
   expect(await count()).toBe(n);
@@ -179,11 +187,31 @@ test('blocker 3: a waiting request follows the player as a chip; its seat leads 
   await expect(page.locator('[data-testid="modal-padReady"]')).toContainText('Your pad is ready');
   await expect(page.locator('[data-testid="modal-padReady"]')).toContainText('held for you for about');
   await shot(page, 'modal-pad-ready-1280');
-  // The card holds the menu: no tab leaves it.
+  // The card holds the menu: no tab leaves it, and Delete (Abandon's key on My Ships) gives nothing up here (review 2, N5).
   await page.keyboard.press('KeyE');
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Delete');
+  await settle(page, 10);
   expect((await hooks(page)).state).toBe('hub/universe');
-  await press(page, 'Enter', 'transit');
+  expect((await hooks(page)).modal).toBe('padReady');
+  await expect(page.locator('[data-focus="modal-remove"] .sh-key')).toHaveCount(0);
+  // "Not yet" puts the card aside, and the pad stays ready (review 2, N1: state, not a card): the chip shows it
+  // with the hold that is left, and the focus stands on its way to the pad.
+  await page.keyboard.press('Escape');
+  await waitModal(page, null);
+  expect((await hooks(page)).state).toBe('hub/universe');
+  expect((await hooks(page)).padReady).toBe(true);
+  const ready = page.locator('[data-testid="ready-chip"]');
+  await expect(ready).toContainText('Your pad is ready');
+  await expect(ready).toContainText(/Held for about [\d.,\s]+(s|min) more/);
+  await expect(ready).toContainText('Launch Complex');
+  await waitFocus(page, 'chip-go');
+  await shot(page, 'ready-chip-universe-1280');
+  expect(await clipped(page)).toEqual([]);
+  // It follows the player, as the request did.
+  await press(page, 'KeyQ', 'hub/ships');
+  await expect(ready).toBeVisible();
+  await page.locator('[data-focus="chip-go"]').click();
+  await waitState(page, 'transit');
   await waitMain(page, 'flight');
   const flown = (await page.evaluate(() => window.__shell!.lastTransit()))!;
   expect(await page.evaluate(() => window.__shell!.fixture.requests.map((r) => r.pad))).toEqual([flown.pad]);
@@ -281,11 +309,11 @@ test('blocker 3: a seat that is not taken is held for the reservation hold; then
   await page.evaluate((hold) => window.__shell!.fixture.advance(hold + 1), rules.pads.reservationHold);
   await settle(page, 20);
   expect((await hooks(page)).modal).toBeNull();
-  // Seated once more: Delete gives the pad up at once, and nothing is rolled back later.
+  // Seated once more: "Give up the pad" gives it up at once, and nothing is rolled back later.
   await press(page, 'Escape', 'deploy/vehicle');
   await press(page, 'Escape', 'hub/play');
   await again();
-  await page.keyboard.press('Delete');
+  await page.locator('[data-focus="modal-remove"]').click();
   await waitModal(page, null);
   await expect(page.locator('.sh-status')).toContainText('You gave up the pad');
   expect((await hooks(page)).spawn).toBe('idle');
@@ -634,5 +662,251 @@ test('finding 17: the input context follows the shell, a held key does not cross
   await page.waitForFunction(() => !window.__shell!.hooks().side.includes('reconnecting'));
   expect((await hooks(page)).main).toBe('flightMenu');
   expect((await hooks(page)).rebuilds).toBe(before);
+  await expectNoErrors(page, pageLog);
+});
+
+// ------------------------------------------------------------------------------------------ review 2 (2026-12-02)
+
+/** Queue a launch (every pad is taken) and walk back to Play with the request waiting. */
+const queueAndGoToPlay = async (page: Parameters<typeof openLab>[0]): Promise<void> => {
+  await toBriefing(page);
+  await press(page, 'Enter');
+  await page.waitForFunction(() => window.__shell!.hooks().spawn === 'queued' && window.__shell!.hooks().state === 'deploy/briefing');
+  await press(page, 'Escape', 'deploy/pad');
+  await press(page, 'Escape', 'deploy/vehicle');
+  await press(page, 'Escape', 'hub/play');
+};
+
+test('review 2, N1: a pad that comes up under a calibration is kept, and offered FIRST when the calibration ends; the result waits its turn and the chip shows the pad meanwhile', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=full&calibration=scripted');
+  await queueAndGoToPlay(page);
+  for (const tab of ['hangar', 'ships', 'universe', 'settings']) await press(page, 'KeyE', `hub/${tab}`);
+  await page.locator('[data-focus="sec-graphics"]').click();
+  await page.waitForFunction(() => window.__shell!.hooks().settings === 'graphics');
+  await page.keyboard.press('KeyF');
+  await waitModal(page, 'calibrate');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__shell!.hooks().side.includes('calibrate'), undefined, { timeout: 15_000 });
+  // The seat lands while the calibration flies. No card goes over it (no key would reach one): the pad is kept.
+  await page.evaluate(() => window.__shell!.fixture.advance(120));
+  await page.waitForFunction(() => window.__shell!.hooks().padReady === true);
+  expect((await hooks(page)).modal).toBeNull();
+  expect((await hooks(page)).side).toContain('calibrate');
+  // The calibration ends: the ready pad is offered first (its hold is running), and it takes keys.
+  await waitModal(page, 'padReady');
+  expect((await hooks(page)).side).not.toContain('calibrate');
+  await expect(page.locator('[data-testid="modal-padReady"]')).toContainText('held for you for about');
+  // Put aside: the calibration's result in its turn, with the pad on the chip beside it.
+  await page.keyboard.press('Escape');
+  await waitModal(page, 'calibrated');
+  await expect(page.locator('[data-testid="ready-chip"]')).toContainText('Your pad is ready');
+  await shot(page, 'ready-chip-beside-card-1280');
+  await page.keyboard.press('Enter');
+  await waitModal(page, null);
+  // Nothing displaced it for good: the pad is still ready, and the chip leads to it.
+  expect((await hooks(page)).padReady).toBe(true);
+  await page.locator('[data-focus="chip-go"]').click();
+  await waitState(page, 'transit');
+  await waitMain(page, 'flight');
+  const flown = (await page.evaluate(() => window.__shell!.lastTransit()))!;
+  expect(await page.evaluate(() => window.__shell!.fixture.requests.map((r) => r.pad))).toEqual([flown.pad]);
+  await expectNoErrors(page, pageLog);
+});
+
+test('review 2, N1 and N5: a card that opens by itself takes no key in its first moment; a notice never takes the place of a card that is being answered', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=full');
+  await queueAndGoToPlay(page);
+  await press(page, 'KeyE', 'hub/hangar');
+  await press(page, 'KeyE', 'hub/ships', 'ship-ship-1');
+  // The player is renaming a ship when the pad comes up: the rename card stays, with what was typed.
+  await page.keyboard.press('KeyR');
+  await waitModal(page, 'rename');
+  await page.locator('[data-focus="modal-field"]').fill('Halfway there');
+  await page.evaluate(() => window.__shell!.fixture.advance(120));
+  await page.waitForFunction(() => window.__shell!.hooks().padReady === true);
+  await settle(page, 20);
+  expect((await hooks(page)).modal).toBe('rename');
+  expect(await page.locator('[data-focus="modal-field"]').inputValue()).toBe('Halfway there');
+  // The pad is on the chip while the other card is open.
+  await expect(page.locator('[data-testid="ready-chip"]')).toContainText('Your pad is ready');
+  // The rename is answered; in the SAME instant the ready card opens, and the Enter and the Delete that follow at once are not its answer.
+  await page.evaluate(() => {
+    const key = (code: string): void => void window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true }));
+    key('Escape');
+    window.__shell!.shell.update(0.02);
+    key('Enter');
+    key('Delete');
+  });
+  const h = await hooks(page);
+  expect(h.modal).toBe('padReady');
+  expect(h.padReady).toBe(true);
+  expect(h.state).toBe('hub/ships');
+  expect(await page.evaluate(() => window.__shell!.fixture.heldSeat !== null)).toBe(true);
+  // A moment later it takes keys.
+  await waitModal(page, 'padReady');
+  await press(page, 'Enter', 'transit');
+  await waitMain(page, 'flight');
+  await expectNoErrors(page, pageLog);
+});
+
+test('review 2, N2: Resume while a request waits asks first, as Launch and Practice do; a cancel that is not taken resumes nothing', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=full&resume=1');
+  await queueAndGoToPlay(page);
+  await press(page, 'KeyE', 'hub/hangar');
+  await press(page, 'KeyE', 'hub/ships', 'ship-ship-1');
+  await page.keyboard.press('Enter');
+  await waitModal(page, 'resumeLeavesRequest');
+  const card = page.locator('[data-testid="modal-resumeLeavesRequest"]');
+  await expect(card).toContainText('Give up your place?');
+  await expect(card).toContainText('Launch Complex');
+  await expect(card).toContainText('in line');
+  await expect(card).toContainText('Resuming a ship gives that place up');
+  await shot(page, 'modal-resume-leaves-request-1280');
+  // Keep my place: nothing changes.
+  await page.keyboard.press('Escape');
+  await waitModal(page, null);
+  expect((await hooks(page)).spawn).toBe('queued');
+  expect((await hooks(page)).state).toBe('hub/ships');
+  // A cancel the universe does not take: said in the card; nothing is resumed and the request still waits.
+  await page.evaluate(() => window.__shell!.fixture.failNextCancel('The universe is saving. Try again in a moment.'));
+  await page.keyboard.press('Enter');
+  await waitModal(page, 'resumeLeavesRequest');
+  await page.keyboard.press('Enter');
+  await expect(card.locator('.sh-error')).toContainText('could not be withdrawn: The universe is saving');
+  expect((await hooks(page)).spawn).toBe('queued');
+  expect((await hooks(page)).state).toBe('hub/ships');
+  // Give it up: the request is withdrawn FIRST, then the flight to the ship begins; no spawn is acknowledged to it.
+  await page.keyboard.press('Enter');
+  await waitState(page, 'transit');
+  expect(await page.evaluate(() => window.__shell!.fixture.stores.launchQueue.get())).toBeNull();
+  await waitMain(page, 'flight');
+  expect(await page.evaluate(() => window.__shell!.acknowledged())).toEqual([]);
+  expect(await page.evaluate(() => window.__shell!.fixture.requests.length)).toBe(1);
+  await expectNoErrors(page, pageLog);
+});
+
+test('review 2, N2: a seat that lands under a resume\'s flight is not that flight\'s acknowledgement and does not end it; it is kept as the ready pad, and its lapse is said at the menu', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=full&resume=1');
+  await queueAndGoToPlay(page);
+  await press(page, 'KeyE', 'hub/hangar');
+  await press(page, 'KeyE', 'hub/ships', 'ship-ship-1');
+  // A directory that says the request is withdrawn and seats it all the same: the one way a seat can land under a resume.
+  await page.evaluate(() => window.__shell!.fixture.failNextCancel('', true));
+  await page.keyboard.press('Enter');
+  await waitModal(page, 'resumeLeavesRequest');
+  await press(page, 'Enter', 'transit');
+  await page.evaluate(() => window.__shell!.fixture.advance(120));
+  await page.waitForFunction(() => window.__shell!.hooks().padReady === true);
+  // Never sent as the resume's acknowledgement (the pad craft's id went to the flight of a ship).
+  expect(await page.evaluate(() => window.__shell!.acknowledged())).toEqual([]);
+  await waitMain(page, 'flight');
+  expect(await page.evaluate(() => window.__shell!.acknowledged())).toEqual([]);
+  expect(await page.evaluate(() => window.__shell!.flown())).not.toMatch(/^menu-launch-/);
+  // The hold of the seat nobody flew to runs out: the directory rolls THAT craft back. The ship's flight goes on.
+  const hold = await page.evaluate(() => window.__shell!.fixture.stores.rules.get().pads.reservationHold);
+  await page.evaluate((s) => window.__shell!.fixture.advance(s + 1), hold);
+  await page.evaluate((s) => window.__shell!.shell.update(s + 1), hold);
+  await settle(page, 30);
+  expect((await hooks(page)).main).toBe('flight');
+  expect((await hooks(page)).padReady).toBe(false);
+  // Back at the menu the player is told what became of the pad, once.
+  await press(page, 'Escape', 'flightMenu', 'fm-resume');
+  for (const id of ['fm-settings', 'fm-controls', 'fm-rules', 'fm-leave']) await press(page, 'ArrowDown', undefined, id);
+  await press(page, 'Enter', 'leaving');
+  await waitState(page, 'hub/play');
+  await waitModal(page, 'padLapsed');
+  await expect(page.locator('[data-testid="modal-padLapsed"]')).toContainText('The pad went to the next launch');
+  await page.keyboard.press('Enter');
+  await waitModal(page, null);
+  await settle(page, 20);
+  expect((await hooks(page)).modal).toBeNull();
+  await expectNoErrors(page, pageLog);
+});
+
+test('review 2, N3: another launch whose cancel is not taken launches nothing, now or later: the card says so, the old request stands, and the flight begins only when the new request is out', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=full');
+  await toBriefing(page);
+  await press(page, 'Enter');
+  await page.waitForFunction(() => window.__shell!.hooks().spawn === 'queued' && window.__shell!.hooks().state === 'deploy/briefing');
+  const waiting = await page.evaluate(() => window.__shell!.fixture.requests[0]!.pad);
+  await press(page, 'Escape', 'deploy/pad');
+  const other = await page.locator('[data-focus^="pad-"]').evaluateAll((rows, taken) => rows.map((r) => (r as HTMLElement).dataset['focus']!).find((id) => !id.endsWith(`-${taken}`)) ?? null, waiting);
+  expect(other).not.toBeNull();
+  await page.locator(`[data-focus="${other}"]`).click();
+  await waitState(page, 'deploy/briefing');
+  // The universe does not take the cancel: the old request still waits.
+  await page.evaluate(() => window.__shell!.fixture.failNextCancel('The universe is saving. Try again in a moment.'));
+  await page.locator('[data-focus="launch-commit"]').click();
+  await waitModal(page, 'replaceRequest');
+  await page.keyboard.press('Enter');
+  const card = page.locator('[data-testid="modal-replaceRequest"]');
+  await expect(card.locator('.sh-error')).toContainText('could not be given up: The universe is saving');
+  // No flight began, nothing new was asked for, the old request is as it was.
+  let h = await hooks(page);
+  expect(h.state).toBe('deploy/briefing');
+  expect(h.modal).toBe('replaceRequest');
+  expect(h.spawn).toBe('queued');
+  expect(await page.evaluate(() => window.__shell!.transit())).toBeNull();
+  expect(await page.evaluate(() => window.__shell!.fixture.requests.length)).toBe(1);
+  await page.keyboard.press('Escape');
+  await waitModal(page, null);
+  // The old request is seated LATER: it is the old pad that is ready, and nothing was launched by itself meanwhile.
+  await page.evaluate(() => window.__shell!.fixture.advance(120));
+  await waitModal(page, 'padReady');
+  expect(await page.evaluate(() => window.__shell!.fixture.requests.map((r) => r.pad))).toEqual([waiting]);
+  h = await hooks(page);
+  expect(h.state).toBe('deploy/briefing');
+  expect(await page.evaluate(() => window.__shell!.transit())).toBeNull();
+  await press(page, 'Enter', 'transit');
+  expect((await page.evaluate(() => window.__shell!.transit()))!.pad).toBe(waiting);
+  await waitMain(page, 'flight');
+  await expectNoErrors(page, pageLog);
+});
+
+test('review 2, N4 and N11: a flight the host ends under a card of the flight menu is over; a card whose command never answers says so and lets Esc stop waiting', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=free&calibration=scripted');
+  await toBriefing(page);
+  await press(page, 'Enter', 'transit');
+  await waitMain(page, 'flight');
+  await press(page, 'Escape', 'flightMenu', 'fm-resume');
+  // Settings from the flight menu, and the calibration's card: it holds the menu.
+  await press(page, 'ArrowDown', undefined, 'fm-settings');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__shell!.hooks().settings === 'list');
+  await page.locator('[data-focus="sec-graphics"]').click();
+  await page.waitForFunction(() => window.__shell!.hooks().settings === 'graphics');
+  await page.keyboard.press('KeyF');
+  await waitModal(page, 'calibrate');
+  expect((await hooks(page)).lock).toBe('calibrate');
+  // The host ends the flight under it: the card goes, the camera rises back, and the explanation follows at the menu.
+  await page.evaluate(() => window.__shell!.endFlight('destroyed'));
+  await waitState(page, 'hub/play');
+  await waitModal(page, 'flightEnded');
+  await expect(page.locator('[data-testid="modal-flightEnded"]')).toContainText('Your craft is gone');
+  await page.keyboard.press('Enter');
+  await waitModal(page, null);
+  expect((await hooks(page)).lock).toBeNull();
+  expect((await hooks(page)).main).toBe('hub');
+  // N11: a command that never answers. The card waits, says so after a stated time, and Esc then stops waiting.
+  await press(page, 'KeyE', 'hub/hangar');
+  await press(page, 'KeyE', 'hub/ships', 'ship-ship-1');
+  await page.evaluate(() => {
+    window.__shell!.fixture.universe.rename = () => new Promise(() => undefined);
+  });
+  await page.keyboard.press('KeyR');
+  await waitModal(page, 'rename');
+  await page.locator('[data-focus="modal-field"]').fill('Never answered');
+  await page.keyboard.press('Enter');
+  // Before the card has said so, Esc does not leave it (the command may still answer).
+  await page.keyboard.press('Escape');
+  expect((await hooks(page)).modal).toBe('rename');
+  await expect(page.locator('[data-testid="modal-rename"] .sh-error')).toContainText('Still waiting for an answer', { timeout: 20_000 });
+  await expect(page.locator('[data-testid="modal-rename"] .sh-error')).toContainText('stops waiting');
+  await shot(page, 'modal-still-waiting-1280');
+  await page.keyboard.press('Escape');
+  await waitModal(page, null);
+  expect((await hooks(page)).lock).toBeNull();
+  await expect(page.locator('.sh-status')).toContainText('Stopped waiting');
+  await press(page, 'KeyE', 'hub/universe');
   await expectNoErrors(page, pageLog);
 });
