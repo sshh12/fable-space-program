@@ -130,3 +130,25 @@ Verbatim: "yes lets to visible queue for the lobby if full at launch time."
   refusal and not a silent move to a private clock. This settles lead item L1 of OPEN_QUESTIONS_V2 for
   `shell-menu` (the spawn flow) and `universe-directory` (the cohort scheduler); the lead's other levers
   (cohort horizon, launches per hour shown per class) remain rules data.
+
+## No more real tile datasets; everything else procedural (2026-12-02)
+
+Verbatim: "lets not use any more real title datasets, everything else should be procedural."
+
+The lead's reading ("title" is "tile"): this widens the elevation decision of 2026-11-13 from elevation to
+EVERY kind of real-world tile data - imagery and albedo, land cover, cloud maps, night lights, sky maps, any
+other baked raster of a real body.
+
+- **No new real dataset of any kind is fetched, baked or shipped from now on.** What is already baked and
+  shipped stays as it is (the Earth with its two regions, the Moon, the bodies of `planet-bake`, the sky),
+  including re-baking affected tiles FROM THE SAME SOURCES to mend a fault (as `terrain-artefacts` did).
+- **Whatever else is needed is PROCEDURAL**: the looks of the other 29 bodies (`planet-render`), any further
+  site or region, finer detail than the baked data holds, and every REPLACEMENT of a dataset that has to go.
+- **The global cloud map is replaced by a procedural cloud cover, not by another dataset.** The lead had
+  planned a NASA public-domain map for it (the present one states no licence): that plan is withdrawn. It is
+  the first item of the clouds' next visual round, and it takes 38 MB out of the cold start.
+- **If the regional Earth imagery (Sentinel-2 cloudless, CC BY-NC-SA 4.0) ever has to go** (a commercial
+  release), its replacement is procedural ground material, not another imagery source. Until the user says
+  so it stays.
+- This binds `planet-render`, `bodies-activation`, `fleet-models-pads`, `app-integration-1` and every
+  presentation package's visual round.
