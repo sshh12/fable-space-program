@@ -95,6 +95,29 @@ function timerInput(u: UniverseCore, pilot: PilotRec, timer: IslandTimer): void 
   islandInput(u, island, { ...stamp(island, tick), accountId: pilot.accountId, kind: 'timer', timer, vesselId: rec.id });
 }
 
+/**
+ * AN ACCEPTANCE IS A SEATED, CONNECTED OWNER'S (5.2: "idleness, absence and disconnection count as acceptance only
+ * up to the carry limit"; the lead's decision on the second review's finding N1, which REVERSES D77). The
+ * account is struck from the acceptances of a clock when its seat on it ends (explicitly, or by the grace after
+ * a lost socket), when its socket is declared lost, and when it stops following the author of the request it
+ * had accepted only by following (`timeRules`: `MemberRec.byFollow`). The set says itself that it changed, and
+ * the clock is looked at before the call returns (`clockPlan.settleCarry`): it is planned again and stops at the
+ * limit of the craft whose owner no longer agrees. True when an acceptance was struck. (Before, an acceptance
+ * stood until another request was in force: an owner who agreed to one warp and left was carried without bound;
+ * the reviewer's run: 468.7 days ahead against a limit of 30.)
+ */
+export function strikeAcceptance(u: UniverseCore, clock: ClockRec, accountId: string): boolean {
+  if (ruleOff('carry.seatEnds') || !clock.acceptedBy.has(accountId)) return false;
+  clock.acceptedBy.delete(accountId);
+  const member = clock.members.get(accountId);
+  if (member) {
+    member.accepted = false;
+    delete member.byFollow;
+    u.touchMembers(clock);
+  }
+  return true;
+}
+
 /** U16: the socket of a pilot is declared lost (it closed, or no frame came for `lossTimeout`). */
 export function socketLost(u: UniverseCore, accountId: string): void {
   const pilot = u.pilot(accountId);
@@ -102,6 +125,10 @@ export function socketLost(u: UniverseCore, accountId: string): void {
   const d = u.rules.disconnect;
   pilot.connected = false;
   pilot.lostUpMs = u.up;
+  // A pilot whose socket is lost agrees to nothing (`strikeAcceptance`); the acceptance stands again when the
+  // socket is back on the same seat (`socketBack`).
+  const seated = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
+  pilot.lostAccepted = seated && strikeAcceptance(u, seated, accountId) ? seated.id : null;
   // (What was removed while the account was away has been stated to this session up to here; what goes from now on has not.)
   pilot.removedTold = u.accounts.get(accountId)?.removedShips.length ?? 0;
   pilot.movedTold = u.accounts.get(accountId)?.movedShips?.length ?? 0;
@@ -173,6 +200,14 @@ export function socketBack(u: UniverseCore, accountId: string): void {
   padSocketBack(u, accountId);
   timerInput(u, pilot, 'socketBack');
   const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
+  // The acceptance that the loss struck stands again: the owner is seated and connected on the same clock.
+  const member = clock ? clock.members.get(accountId) : undefined;
+  if (clock && member && pilot.lostAccepted === clock.id) {
+    clock.acceptedBy.add(accountId);
+    member.accepted = true;
+    u.touchMembers(clock);
+  }
+  pilot.lostAccepted = null;
   if (clock && clock.kind === 'private' && clock.hostAccountId === accountId && clock.rate === 0 && !pilot.holding) {
     // The hold of the loss ends: the pilot is back at 1x where the clock stood.
     clock.requestedRate = 1;
@@ -223,6 +258,8 @@ function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok:
       if (account?.movedShips) account.movedShips = account.movedShips.slice(pilot.movedTold ?? account.movedShips.length);
     }
   };
+  // THE SEAT ENDS, AND THE ACCEPTANCE WITH IT (`strikeAcceptance`; whatever branch below ends it).
+  if (clock) strikeAcceptance(u, clock, accountId);
   if (!rec || !clock) {
     if (clock) {
       clock.members.delete(accountId);

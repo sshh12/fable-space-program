@@ -290,6 +290,8 @@ export interface MemberRec {
   requestedRate: number;
   /** Has explicitly accepted the request in force (made it, or answered its prompt, or follows its author). */
   accepted: boolean;
+  /** The acceptance was given ONLY BY FOLLOWING the author of the request in force (U6): it ends when the account stops following that author (`sessions.strikeAcceptance`). Absent: it is the account's own. */
+  byFollow?: boolean;
 }
 
 /** An open proposal on a clock (U6, U9) with who has answered. */
@@ -451,6 +453,8 @@ export interface PilotRec {
   removedTold: number;
   /** The same count of `AccountRec.movedShips` (absent: 0). */
   movedTold?: number;
+  /** The clock from whose acceptances the loss of the socket struck the account (`sessions.socketLost`): the acceptance stands again when the socket is back on the same seat. Null or absent: none. */
+  lostAccepted?: string | null;
 }
 
 /** A pad of a site as the directory keeps it: its class, its limits, where it is, and its one timetable. */

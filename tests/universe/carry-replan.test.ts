@@ -273,6 +273,102 @@ describe('the carry limit holds through every event that changes what a clock ca
     expect(rg.u.tickOf(clock) - rg.u.liveTick()).toBeGreaterThan(LIMIT * TPS);
   });
 
+  // THE SECOND REVIEW'S FINDING N1 (the lead's decision: D77 REVERSED): AN ACCEPTANCE DOES NOT OUTLIVE THE SEAT. The
+  // reviewer's run: one assembly of two craft, Ann's and Bob's, both aboard, Bob accepting what Ann's clock does;
+  // Bob leaves the seat. The clock kept `acceptedBy [ann, bob]` and ran on: 468.7 days ahead of the live clock
+  // after 400 s at 100,000x, against Bob's limit of 30 days. The control (Bob never aboard) stopped at his limit.
+  /** Ann's clock at 4x carrying ONE ASSEMBLY of her craft and Bob's (his limit: `LIMIT` s), Bob not aboard: the control. */
+  async function assemblyOfTwo(): Promise<Scene & { assemblyId: string }> {
+    const s = await scene();
+    s.claim();
+    expect(s.rg.u.commit(s.islandId, s.epoch, 'b').ok).toBe(true);
+    const assembly = s.rg.u.dock('a', 'b')!;
+    expect(assembly.crafts.map((c) => c.ownerId).sort()).toEqual(['ann', 'bob']);
+    // THE CONTROL: Bob has agreed to nothing, and the clock stops at his limit.
+    expect(s.clock.untilWhy).toBe('carryLimit');
+    expect(carryLimit(s.rg.u, s.clock)).toMatchObject({ vesselIds: [assembly.id], accountIds: ['bob'] });
+    return { ...s, assemblyId: assembly.id };
+  }
+  /** Bob comes aboard: taking a seat on a clock is accepting what it does, and nothing limits it. */
+  const aboard = (s: Scene & { assemblyId: string }): void => {
+    s.rg.u.connect('bob');
+    const seat = s.rg.u.attach('bob', s.assemblyId);
+    expect(seat.ok && seat.clockId).toBe(s.clock.id);
+    expect([...s.clock.acceptedBy].sort()).toEqual(['ann', 'bob']);
+    expect(carryLimit(s.rg.u, s.clock)).toBeNull();
+    expect(s.clock.untilWhy).not.toBe('carryLimit');
+  };
+  /** The clock is held to Bob's limit again, says so, and never stands past it while it runs. */
+  const limitedAgain = (s: Scene & { assemblyId: string }, seconds: number): void => {
+    expect(s.clock.acceptedBy.has('bob')).toBe(false);
+    expect(carryLimit(s.rg.u, s.clock)).toMatchObject({ vesselIds: [s.assemblyId], accountIds: ['bob'] });
+    // (A clock at 1x or below keeps its lead and needs no stop: U16 runs a shared clock at 1x while a bound member's socket is lost.)
+    if (s.clock.rate > 1) {
+      expect(s.clock.untilWhy).toBe('carryLimit');
+      expect(s.clock.limitedBy).toMatchObject({ kind: 'carryLimit', vesselIds: [s.assemblyId] });
+    }
+    s.check();
+    s.run(seconds);
+    expect(s.rg.u.tickOf(s.clock) - s.rg.u.liveTick()).toBeLessThanOrEqual(LIMIT * TPS);
+  };
+
+  rule('carry.seatEnds', 'N1, the reviewer\'s run: Bob, aboard the assembly and accepting, LEAVES THE SEAT: his acceptance ends with it, the clock is planned again in the call of the leave and stops at his limit, as in the control; a minute later it has not passed it', async () => {
+    const s = await assemblyOfTwo();
+    aboard(s);
+    s.run(2);
+    // THE EVENT.
+    expect(s.rg.u.leave('bob').ok).toBe(true);
+    expect(s.rg.u.vessel(s.assemblyId)).toMatchObject({ status: 'attended' });
+    limitedAgain(s, 60);
+  });
+
+  rule('carry.seatEnds', 'N1, by the socket: a DECLARED SOCKET LOSS strikes the acceptance at once (the clock stops at his limit while he is gone); the socket BACK on the same seat, it stands again; a loss that outlasts the grace ends the seat, and the acceptance stays struck', async () => {
+    const s = await assemblyOfTwo();
+    aboard(s);
+    // THE EVENT: his socket is declared lost.
+    s.rg.u.socketLost('bob');
+    limitedAgain(s, 3);
+    // Back inside the grace: seated and connected again, he accepts what the clock does as before.
+    s.rg.u.socketBack('bob');
+    expect([...s.clock.acceptedBy].sort()).toEqual(['ann', 'bob']);
+    expect(carryLimit(s.rg.u, s.clock)).toBeNull();
+    expect(s.clock.untilWhy).not.toBe('carryLimit');
+    // Lost again, for good: the grace ends the seat.
+    s.rg.u.socketLost('bob');
+    s.run(s.rg.u.rules.disconnect.reconnectGrace + 2);
+    expect(s.rg.u.pilots.has('bob')).toBe(false);
+    limitedAgain(s, 30);
+  });
+
+  rule('carry.seatEnds', 'N1, by following: Bob, linked with Ann and following her, is accepted without being asked when she makes a request; he STOPS FOLLOWING: an acceptance that was given only by following ends with it, and the clock stops at his limit; an acceptance that is his own (he took his seat) is not struck by it', async () => {
+    const s = await assemblyOfTwo();
+    aboard(s);
+    const { rg, clock } = s;
+    const now = (): number => rg.u.tickOf(clock);
+    // His own acceptance (the seat) is not one by following: following and un-following changes nothing.
+    const asked = rg.u.timeRequest('ann', now(), { kind: 'link', accountId: 'bob' });
+    expect(rg.u.timeRequest('bob', now(), { kind: 'reply', proposalId: asked.proposalId!, accept: true }).ok).toBe(true);
+    expect(rg.u.timeRequest('bob', now(), { kind: 'follow', accountId: 'ann' }).ok).toBe(true);
+    expect(rg.u.timeRequest('bob', now(), { kind: 'follow', accountId: null }).ok).toBe(true);
+    expect(clock.acceptedBy.has('bob')).toBe(true);
+    // He follows her again, and SHE asks the clock they share for a HIGHER rate (a slower one binds nobody and asks
+    // nobody): he is accepted by following, without a prompt.
+    expect(rg.u.timeRequest('bob', now(), { kind: 'follow', accountId: 'ann' }).ok).toBe(true);
+    expect(clock.kind).toBe('shared');
+    expect(rg.u.timeRequest('ann', now(), { kind: 'setRate', warpIndex: level(2) }).ok).toBe(true);
+    expect(clock.rate).toBe(2);
+    rg.wait(rg.u.rules.time.proposalInterval);
+    expect(rg.u.timeRequest('ann', now(), { kind: 'setRate', warpIndex: level(4) }).ok).toBe(true);
+    expect(clock.rate).toBe(4);
+    expect([...clock.acceptedBy].sort()).toEqual(['ann', 'bob']);
+    expect(clock.members.get('bob')).toMatchObject({ accepted: true, byFollow: true });
+    expect(carryLimit(rg.u, clock)).toBeNull();
+    // THE EVENT: he stops following.
+    expect(rg.u.timeRequest('bob', now(), { kind: 'follow', accountId: null }).ok).toBe(true);
+    expect(clock.members.get('bob')).toMatchObject({ accepted: false });
+    limitedAgain(s, 30);
+  });
+
   it('a seat taken and a request made: the owner who takes the seat of her claimed ship has accepted the request in force (no limit); the next request of somebody else is not hers, and her craft limits the clock again', async () => {
     const s = await scene();
     const { rg, clock } = s;

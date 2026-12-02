@@ -20,7 +20,7 @@ import { TPS, byAccount, byVessel, msOf, ticksOf, type ClockRec, type PilotRec, 
 import { ruleOff } from './ruleSwitch';
 import { screenAgainstClock, screenVessel } from './screening';
 import { carryLimit, partyOf } from './solid';
-import { forkLostMembers, seatPilot } from './sessions';
+import { forkLostMembers, seatPilot, strikeAcceptance } from './sessions';
 import { timerKind } from './timers';
 
 const refuse = (reason: string, alternativeTick?: number): TimeAnswer => (alternativeTick === undefined ? { ok: false, reason } : { ok: false, reason, alternativeTick });
@@ -53,6 +53,18 @@ function followersOn(u: UniverseCore, clock: ClockRec, accountId: string): strin
   return out;
 }
 
+/**
+ * A pilot stops following (`to`: whom she follows from here, or nobody): an acceptance she had given ONLY BY
+ * FOLLOWING ends with it (the second review's finding N1). The clock she sits on is looked at before the call
+ * returns, and stops at the limit of her craft.
+ */
+function unfollowed(u: UniverseCore, pilot: PilotRec, to: string | null): void {
+  const before = u.accountRec(pilot.accountId)?.follow ?? null;
+  const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
+  if (before === null || before === to || !clock || !clock.members.get(pilot.accountId)?.byFollow) return;
+  strikeAcceptance(u, clock, pilot.accountId);
+}
+
 /** The request in force on a clock is `author`'s: who has explicitly accepted it (5.2, carry limit). */
 function setAccepted(u: UniverseCore, clock: ClockRec, author: string, others: Iterable<string> = []): void {
   // (In place: the set says what was added and deleted, and each is written ahead as a document of its own.)
@@ -60,7 +72,20 @@ function setAccepted(u: UniverseCore, clock: ClockRec, author: string, others: I
   clock.acceptedBy.clear();
   for (const accountId of accepting) clock.acceptedBy.add(accountId);
   for (const m of clock.members.values()) m.accepted = clock.acceptedBy.has(m.accountId);
+  markFollowers(u, clock, author);
   u.touchMembers(clock);
+}
+
+/**
+ * Which acceptances of the request in force were given ONLY BY FOLLOWING its author (`MemberRec.byFollow`): a
+ * follower is accepted without being asked (U6) and is never prompted, so the acceptance of a member who
+ * follows the author is of that kind. It ends when she stops following (`sessions.strikeAcceptance`).
+ */
+function markFollowers(u: UniverseCore, clock: ClockRec, author: string): void {
+  for (const m of clock.members.values()) {
+    if (m.accepted && m.accountId !== author && u.accountRec(m.accountId)?.follow === author) m.byFollow = true;
+    else delete m.byFollow;
+  }
 }
 
 /**
@@ -129,6 +154,7 @@ function answerTimeRequest(u: UniverseCore, accountId: string, stampTick: number
       // 26: "a client cannot ... follow a player it is not linked with" (review 1, finding 7: a stranger set
       // follow, was kept through every rate change of the pilot it followed, and its situation capped that pilot).
       if (request.accountId !== null && !linked(u, accountId, request.accountId) && !ruleOff('U6.followLinked')) return refuse('You can follow only a pilot you are linked with');
+      unfollowed(u, pilot, request.accountId);
       u.account(accountId).follow = request.accountId;
       return { ok: true };
     case 'reply':
@@ -692,9 +718,16 @@ function unlink(u: UniverseCore, pilot: PilotRec, other: string): TimeAnswer {
   const theirs = u.account(other);
   mine.links.delete(other);
   theirs.links.delete(pilot.accountId);
-  // Follow needs the link: it ends with it, both ways.
-  if (mine.follow === other) mine.follow = null;
-  if (theirs.follow === pilot.accountId) theirs.follow = null;
+  // Follow needs the link: it ends with it, both ways (and with it an acceptance that was given only by following).
+  if (mine.follow === other) {
+    unfollowed(u, pilot, null);
+    mine.follow = null;
+  }
+  if (theirs.follow === pilot.accountId) {
+    const their = u.pilots.get(other);
+    if (their) unfollowed(u, their, null);
+    theirs.follow = null;
+  }
   const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
   if (clock) {
     rebind(u, clock);
@@ -854,6 +887,7 @@ function finishAdvance(u: UniverseCore, group: ClockRec, proposal: ProposalRec, 
   group.acceptedBy.clear();
   for (const accountId of proposal.accepted) group.acceptedBy.add(accountId);
   for (const m of group.members.values()) m.accepted = proposal.accepted.has(m.accountId);
+  markFollowers(u, group, proposal.fromAccountId);
   u.touchMembers(group);
   leaveCopies(u, group);
   repaceFrom(u, group);
