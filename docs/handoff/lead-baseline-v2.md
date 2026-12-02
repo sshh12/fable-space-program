@@ -2170,3 +2170,30 @@ the maintainer names for the deck from 20 km (not built).
   that is not there.)
 - The red window: from the commit of the bound's default (04:34) to the commit of the manifest (06:19), of
   which about an hour and a quarter was the queue for the one GPU slot.
+
+## 34. The sea views re-recorded after the ocean's visual round (2026-12-02; a successor records agent)
+
+**RUNNING STATE, 14:30 local (22:30 UTC): NOTHING IS RE-RECORDED YET.** This paragraph is replaced by the
+section's text when the batch below has run; until then it is what a successor needs.
+
+- The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
+  five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands
+  in the working tree's manifest in place of its `notExact`, uncommitted, by the rule "the lead removes the
+  reason and records it"); the self-check; the budget comparison; the wire's Chrome round trip at protocol 6
+  (`tests/browser/net`); `ClientStores.movedShips` (DONE: 109ee170, request shell-menu-8's second pass).
+- ONE BATCH is queued for the one GPU slot behind the ocean's, the menu's and the session switch's:
+  `node tools/dev/heavy.mjs --class=gpu --label=lead-records-batch -- node out/scratch/lead-records-2/batch.mjs`
+  (steps gate, ev, record, selfcheck, budget, net; each writes `<step>.log`, the state is `summary.json`,
+  `markers/<step>.done` when a step has ended; all under `out/scratch/lead-records-2/`). Its record step
+  takes only checkpoints that differ in its own gate, are named in `explained.txt`, and came out of the gate
+  as the very picture that was looked at beforehand (`ocean-run-actuals/`: the 20 captures of the ocean
+  builder's gate on c7d90fa4, by hash). The recorder takes `BASELINE_LOADS=5` since 19f941b4.
+- Looked at and explained before the batch (the 20 that differ on c7d90fa4; the builder's "21 and 12" are
+  20 and 13): the sea itself; around it single levels in the veil of the core's bloom, thinning with the
+  distance and gone within 256 px; the whole frame in `ocean-climb-2m` and `ocean-climb-200m` (the meter
+  under their overcast). `ocean-climb-20km` ALSO flips single levels both ways on its cloud banks and its
+  sky (half of the bank's pixels): taken for the meter moving by a hair, NOT YET PROVEN; the batch's `ev`
+  step proves or refutes it (the exposure on 76105494 and on HEAD, and the picture with `&ev=15.1` pinned on
+  both), and the checkpoint is recorded only if what holds no sea is then the same picture.
+- After the record step: look at `summary.json` (`record.results`), run `tools/dev/baseline-logic.test.ts`,
+  commit the manifest with STATUS's first bullet and PACKAGE_RULES 15a, then this section.
