@@ -49,11 +49,15 @@ const luma = (c: Rgb): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
  */
 export type Look = 1 | 2 | 3 | 4 | 5 | 6;
 /**
- * The game's look since the lead's decision of 2026-11-24 (docs/requests/ocean-10.md): the camera curve and
- * the meter's bounds. Look 1 (the curve and the meter as they were) stays reachable for one round, as the
- * comparison: `RendererOptions.look`, `corelook=1` in a page's address, VITE_CORE_LOOK=1.
+ * The game's look. Since the flip of 2026-12-01 (lead decision of 2026-12-01): look 3c, which is 6 on the
+ * switch until the candidates are deleted and it is renamed look 3: the camera curve of look 2 at and under
+ * sunlit white to the bit, and above it a long shoulder per channel with four tenths of the hue held
+ * (`LONG_SHOULDER[6]`). The meter's rules are look 2's and do not follow this constant. Look 2 (the game's
+ * look from 2026-11-24 to the flip) stays reachable for one round, and look 1 (the curve and the meter as
+ * they were before that) as before: `RendererOptions.look`, `corelook=2` or `=1` in a page's address,
+ * VITE_CORE_LOOK.
  */
-export const DEFAULT_LOOK: Look = 2;
+export const DEFAULT_LOOK: Look = 6;
 
 /**
  * The camera curve (look 2; lead decision in docs/requests/ocean-10.md). The present curve shows sunlit white

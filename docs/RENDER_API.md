@@ -1203,14 +1203,18 @@ the lead's proof over the integration lab is `tests/browser/shell/baseline-tooli
 
 ### 13.1 The look switch: the camera curve and the meter's bounds (requests `ocean-10`, `ocean-13`)
 
-`RendererOptions.look` (1 or 2), `corelook=1|2` in a page's address, `VITE_CORE_LOOK=1|2` in the env of a
-run's page server. **Look 2 is the game's look since the lead's decision of 2026-11-24** (`DEFAULT_LOOK`;
-docs/requests/ocean-10.md): the option, the tonemap pass, `displayLinear` / `agxDisplayLinear` and a
-`MeterInput` without `look` default to it. **Look 1 is the game as it was, to the pixel** (the tonemap pass
-compiles the text it always compiled and no rule of look 2 is evaluated; the reference images as recorded
-before the flip compared at 0 pixels with it); it stays reachable for one round, as the comparison, and
-goes after it. Each package re-states its level-holding tests under look 2 in its next round
-(`NOTICE-core-7` lists what is expected to be red until then).
+`RendererOptions.look`, `corelook=<n>` in a page's address, `VITE_CORE_LOOK=<n>` in the env of a run's page
+server. **Look 3c is the game's look since the flip of 2026-12-01** (lead decision of 2026-12-01;
+`DEFAULT_LOOK`): the option, the tonemap pass and `displayLinear` / `agxDisplayLinear` default to it. On the
+switch it is number 6, and stays 6 until the rejected candidates are deleted and it is renamed look 3
+(not made with the flip). It is look 2 AT AND UNDER SUNLIT WHITE, TO THE BIT, and a long shoulder per channel
+above it ("The curve of look 3c" below). THE METER IS LOOK 2'S: its rules are not the curve's, and a
+`MeterInput` without `look` keeps them. **Look 2** (the game's look from 2026-11-24 to the flip;
+docs/requests/ocean-10.md) stays reachable for one round as `corelook=2`, to tell "my change" from "the new
+curve". **Look 1 is the game as it was before 2026-11-24, to the pixel** (the tonemap pass compiles the text
+it always compiled and no rule of look 2 is evaluated); it stays reachable as `corelook=1`. Each package
+re-states its level-holding tests ABOVE SUNLIT WHITE in its next round (`NOTICE-core-7`, "The flip to look
+3c": nothing at or under it moves).
 
 **The curve of look 2** (`post/tonemap.ts`, `CAMERA_*`). The present curve from one stop under mid-grey
 down (shadows, the toe, every dark scene) and mid-grey itself where it is (117 of 255); above it the
@@ -1223,9 +1227,20 @@ Greys, of 255:
 |---|---|---|---|---|---|---|---|---|---|---|
 | look 1 | 117 | 151 | 168 | 185 | 193 | 206 | 218 | 225 | 237 | 247 |
 | look 2 | 117 | 161 | 190 | 224 | 241 | 253 | 255 | 255 | 255 | 255 |
+| look 3c (the default; `corelook=6`) | 117 | 161 | 190 | 224 | 241 | 247 | 249 | 250 | 253 | 254 |
+
+**The curve of look 3c** (`LONG_SHOULDER[6]`). Look 2 up to sunlit white (1.0 pre-exposed, 245 of 255), the
+same lines on the same numbers. Above it every channel by itself along a shoulder that is white only at 16
+pre-exposed (four stops over sunlit white), with four tenths of the colour held on its hue (look 2's value
+of the colour at the knee's brightness, lifted): a sunset sky keeps its warm side and its clouds, a flame a
+white core in an orange edge, a cloud deck or a window five to eight levels under look 2's white. Greys
+above the table's: 245 at 1.0, 249 at 2, 255 at 16. An orange (1, 0.55, 0.25) at 2 / 4 / 16 times sunlit
+white: 255,235,176 / 255,240,221 / 255,254,252 (look 2 at four times: 255,255,251). In warm highlights the
+red channel can stand at 255 while the picture is not white (known, and accepted with the look).
 
 The meter's bounds under the sun are not moved: it holds a daylight frame between sunny 16 - 0.5 EV and
-+ 0.5 EV, so sunlit white lands between 253 and 211 of 255 with look 2 (it is 241 at sunny 16 itself).
++ 0.5 EV, so sunlit white lands between 253 and 211 of 255 with look 2 (it is 241 at sunny 16 itself), and
+between 247 and 211 with look 3c.
 
 **The meter of look 2** (`post/exposure.ts`, `METER2_*`; exterior and map views only, the cabin's metering
 is untouched):
@@ -1298,31 +1313,32 @@ of what is under it there, which is more than the curve holds once the frame is 
 the sky. The pad at noon, the lift-off, low orbit, the glint, the lunar surface and the night: unchanged
 in exposure. Not cured by the meter: the entry's peak of g, where the vfx gives no hint (request `core-8`).
 
-**Candidates with a long shoulder: looks 3 and 4** (`LONG_SHOULDER` in `post/tonemap.ts`; the lead's order
-of 2026-12-01; behind the switch, `corelook=3|4`, NOT the default; the meter's rules are look 2's for
-both). Look 2 is white at 2.33 pre-exposed, 1.2 stops over sunlit white: a sunset sky, an overcast sky
-over a sea exposed for, a cabin window, a sheath's core stand over it. A candidate is look 2, the same
-lines on the same numbers, for every pixel whose brightest channel (on the inset primaries) is at or
-under its knee; above the knee the pixel is look 2's picture of the same colour at the knee's brightness,
-lifted along a shoulder that reaches white only at 16 pre-exposed (four stops over sunlit white) and
-mixed towards white on its own hue, no channel passing the brightest. Look 3 has the knee at sunlit white
-(1.0): under it the picture is look 2's to the bit, and ten code values are left for the four stops above.
-Look 4 has the knee where look 2's own shoulder begins (0.76): 31 code values for the shoulder, and
-sunlit white paper at 229 where look 2 has 241. Greys, of 255:
+**The long-shoulder candidates (history; `LONG_SHOULDER` in `post/tonemap.ts`, the lead's order of
+2026-12-01).** Look 2 is white at 2.33 pre-exposed, 1.2 stops over sunlit white: a sunset sky, an overcast
+sky over a sea exposed for, a cabin window, a sheath's core stand over it. Four candidates kept look 2 at
+and under a knee and gave what stands above it a shoulder that is white only at 16. Looks 3 and 4 held the
+colour on its hue (knee at sunlit white, and at 0.76 where look 2's own shoulder begins): they took a
+plume's white core and gave the canopies a salmon cast, and look 4 put sunlit white paper at 229;
+rejected. Look 5 ("3b") runs the shoulder per channel and holds no hue: the plume and the canopies are as
+in look 2, the sunset sky a pale cream; rejected. Look 6 ("3c") is look 5 with four tenths of the hue held,
+and is the game's look. The three rejected ones are still behind the switch (`corelook=3|4|5`) until the
+shader's text generator is tidied. Greys, of 255:
 
 | pre-exposed | 0.75 | 0.93 | 1.0 | 1.3 | 2 | 4 | 8 | 16 |
 |---|---|---|---|---|---|---|---|---|
 | look 2 | 224 | 241 | 245 | 253 | 255 | 255 | 255 | 255 |
-| look 3 | 224 | 241 | 245 | 247 | 249 | 253 | 254 | 255 |
+| looks 3, 5 and 3c | 224 | 241 | 245 | 247 | 249 | 253 | 254 | 255 |
 | look 4 | 224 | 229 | 230 | 235 | 242 | 249 | 254 | 255 |
 
-Measured on the reference checkpoints (2026-12-01, the pass switched on one and the same frame with
-`__core.setLook`; sheets `out/screens/core-support/curve-ab/shoulder-*.png`): with look 3 the sunset sky,
-the overcast skies, the cockpit's attitude display and lamps and the sheath get their colour back (a
-clipped channel in `pad-sunset` 14.6 -> 1.2 % of the frame, in `sweep-cockpit-leo` 6.0 -> 1.1 %; pure
-white in `ocean-climb-400km` 29.5 -> 0 %); a plume's core is no longer white (it must stand over 16 to be);
-no pixel under white changes; 30 of the 33 checkpoints would move, 8 of them in more than 1 % of their
-pixels; the tonemap and exposure line costs 0.056 ms where it cost 0.055. The lead decides.
+Measured by the maintainer on the reference checkpoints before the flip (2026-12-01, the pass switched on
+one and the same frame with `__core.setLook`; sheets `out/screens/core-support/curve-ab/shoulder-*.png`,
+numbers `curve-ab/shoulder/<name>.json`; docs/handoff/core-support.md section 18), look 2 -> look 3c, in %
+of the frame, pure white / a clipped channel: `pad-sunset` 10.5 -> 0.0 / 14.6 -> 5.2; `ocean-climb-2m`
+18.2 -> 1.5 / 12.0 -> 0.2; `sweep-cockpit-leo` 6.2 -> 0.6 / 6.0 -> 3.5; `reentry-peak-heating` pure white
+0.25 -> 0.13. No pixel at or under sunlit white changes; 30 of the 33 checkpoints move, 8 of them in more
+than 1 % of their pixels. No curve gives a cloud deck relief that its exposure has taken: the two
+checkpoints that pinned EV100 14 over a deck (`ocean-climb-400km`, `ocean-climb-20km`) are exposed by the
+meter since the re-record that follows the flip.
 
 **Read-outs for measurements.** `CoreRenderer.meterInput()` returns a copy of what the meter evaluated in
 the last frame (its three histograms as arrays, the hints, the sun): a recorded scene's metering can be

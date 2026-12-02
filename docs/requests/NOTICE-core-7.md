@@ -198,3 +198,34 @@ with `coredebug=1`. Nothing reads them in the game.
 
 ## Resolution
 Notice only.
+
+## The flip to look 3c (2026-12-01; the commit of this section): what moves, and what cannot
+
+By the lead's decision of 2026-12-01 the render core's default display curve is **look 3c** (`corelook=6` on
+the switch; `DEFAULT_LOOK` in `src/render/core/post/tonemap.ts`). The meter's rules, the exposure and the
+slow stop-down are as they were: they are look 2's and do not follow the default.
+
+- **AT AND UNDER SUNLIT WHITE (pre-exposed 1.0, display level 245) NOTHING MOVES.** The picture is look 2's
+  to the bit (measured before the flip on the 33 reference checkpoints: no pixel under white changed).
+- **ABOVE IT a level test must be re-stated.** A grey that look 2 showed at 253 to 255 (1.3 pre-exposed and
+  up) stands at 247 to 254 and is 255 only from 16 pre-exposed. A saturated bright colour keeps part of its
+  hue instead of going white or yellow (an orange at four times sunlit white: 255,240,221 where it was
+  255,255,251). The shares of "pure white" and of "a clipped channel" in skies, cloud tops, windows,
+  sheaths and plumes fall (the pad at sunset: pure white 10.5 -> 0 %, a clipped channel 14.6 -> 5.2 %). A
+  plume's core is white only where it stands over 16 pre-exposed.
+- **To tell "my change" from "the new curve"**: `corelook=2` in a page's address (or `VITE_CORE_LOOK=2` for
+  a whole run, `RendererOptions.look: 2`) is the look as it was until the flip, for one round. Look 1 is
+  still `corelook=1`.
+- **The reference images** are re-recorded by the lead's records agent straight after the flip: 30 of the
+  33 move with the curve (eight in more than 1 % of their pixels: `ocean-climb-400km`, `pad-sunset`,
+  `ocean-climb-20km`, `ocean-climb-2m`, `ocean-climb-200m`, `sweep-cockpit-leo`, `sweep-app-cockpit`,
+  `lunar-surface-cockpit`); with them the three that were stale since the meter's sky rule, and the two
+  cloud-deck views that pinned EV100 14 and are exposed by the meter from then on. Until the manifest of
+  that re-record is committed the image gate is red for everyone; after it the gate is yours again.
+- **Unit tests re-stated with the flip** (the render core's own): `tonemap.test.ts` (the default is 6; under
+  sunlit white it equals look 2 to the bit, above it it is never brighter) and `exposureGovernor.test.ts`
+  (the cabin's 5 % sun patch: 255 with look 2, 252 with the default). The features' unit suites did not
+  move. The render core's browser spec that states the page's look (`render-core/scrim.spec.ts`: 6 where
+  it said 2) is re-stated with the flip as well. A FEATURE'S browser spec that holds a level above white
+  (the cockpit's, the vfx's, the ocean's, the atmosphere's and the sky's level tests) is its owner's to
+  re-state in the next round, by the rule above.
