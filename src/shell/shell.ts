@@ -542,9 +542,11 @@ export function createShell(deps: ShellDeps): Shell {
     stale = true;
     const st = machine.state();
     const active = ofPractice === practiceOn();
+    // Only the flight to THIS request's pad is the request's own: a place, a seat or a refusal of any other
+    // request (one that still waits under a resume's flight, review 2 N2) never turns that flight round.
+    const itsFlight = st.main === 'transit' && active && st.entry === 'launch' && transitRequest !== null && (p.kind === 'idle' || sameRequest(transitRequest, p.request));
     if (p.kind === 'queued' || p.kind === 'requesting') {
-      leaveErr = p.kind === 'requesting' ? leaveErr : leaveErr;
-      if (p.kind === 'queued' && st.main === 'transit' && active) {
+      if (p.kind === 'queued' && itsFlight) {
         // The class is full: the camera rises back and the briefing shows the queue in the place of Launch.
         deps.intent({ kind: 'riseBack', reason: null });
         send({ type: 'waitForPad' });
@@ -556,7 +558,7 @@ export function createShell(deps: ShellDeps): Shell {
       // Only the flight to THIS request's pad takes the seat as its acknowledgement. A seat that lands under any
       // other flight (a resume's, review 2 N2; a pad the player is not flying to) is a ready pad like any other:
       // kept, and offered when the player is back in the menu.
-      if (st.main === 'transit' && active && st.entry === 'launch' && transitRequest !== null && sameRequest(transitRequest, p.request)) {
+      if (itsFlight) {
         deps.intent({ kind: 'spawnAcknowledged', vesselId: p.vesselId });
         return;
       }
@@ -573,7 +575,7 @@ export function createShell(deps: ShellDeps): Shell {
       return;
     }
     if (p.kind === 'refused') {
-      if (st.main === 'transit' && active) {
+      if (itsFlight) {
         deps.intent({ kind: 'riseBack', reason: p.reason });
         send({ type: 'spawnFailed' });
         return;
@@ -1063,7 +1065,16 @@ export function createShell(deps: ShellDeps): Shell {
   };
   const renderPrompts = (v: S.ScreenView, st: ShellState): void => {
     const table = st.main === 'transit' ? 'transit' : 'menu';
-    const list = modal ? [] : v.prompts().filter((p) => !(p.action === 'menu:secondary' && bannerOwnsKey())).slice(0, 5);
+    // While the focus stands on a control of the side column (the request's chip, the ready pad's, a banner's), Enter
+    // is that control's, whatever the screen calls its own Enter ("Read", "Resume"): the bar says "Select".
+    const onSide = focusId !== null && (byFocusId(side, focusId) ?? null) !== null;
+    const list = modal
+      ? []
+      : v
+          .prompts()
+          .filter((p) => !(p.action === 'menu:secondary' && bannerOwnsKey()))
+          .map((p) => (onSide && p.action === 'menu:activate' ? { ...p, text: 'Select' } : p))
+          .slice(0, 5);
     const key = `${table}|${list.map((p) => `${p.action}:${p.text}`).join('|')}`;
     if (key === promptKey) return;
     promptKey = key;

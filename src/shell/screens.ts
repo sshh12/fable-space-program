@@ -496,7 +496,7 @@ function vehicleDetail(ctx: ScreenCtx, v: VehicleDef): HTMLElement {
   grid.append(
     readout('Δv in vacuum', withUnit(fmt.deltaV(caps.deltaVTotal))).root,
     // At the pad: the first stage in the air it lifts off in (the strip states each burn's figure in vacuum; review 2, N17).
-    readout('Thrust to weight at the pad', caps.stages[0] ? fmt.number(caps.stages[0].twrSeaLevel, 2) : '—').root,
+    readout('TWR at the pad', caps.stages[0] ? fmt.number(caps.stages[0].twrSeaLevel, 2) : '—').root,
     readout('Lift-off mass', withUnit(fmt.mass(caps.massWet))).root,
     readout('Crew', caps.crewCapacity > 0 ? fmt.number(caps.crewCapacity) : 'None').root,
     readout('Inside view', caps.firstPerson === 'cockpit' ? 'Cabin' : 'Camera').root,
@@ -919,9 +919,10 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
       if (map && c.site.id === site?.id) setMapLook(map, solar ? solar.sunElevationDeg : null);
       const free = rowsOf(c.site).filter((r) => r.usable && r.state?.state === 'free').length;
       const can = rowsOf(c.site).filter((r) => r.usable).length;
-      // Local solar time and how high the sun stands (whole degrees; "below" under the horizon: the night; review 2, N16).
+      // Local solar time and the sun's elevation (whole degrees; negative under the horizon: the night; review 2, N16).
+      // Short enough for one line of a card at 1280 x 720 ("02:14 local · sun −55°").
       const sun = solar ? Math.round(solar.sunElevationDeg) : 0;
-      setText(c.parts.kicker, solar ? `${formatSolarClock(solar.localSolarHours)} local · sun ${num(ctx, Math.abs(sun))}° ${sun < 0 ? 'below' : 'up'}` : '');
+      setText(c.parts.kicker, solar ? `${formatSolarClock(solar.localSolarHours)} local · sun ${sun < 0 ? '−' : ''}${num(ctx, Math.abs(sun))}°` : '');
       setText(c.parts.text, can === 0 ? 'No pad for this craft' : free === 0 ? `${num(ctx, can)} ${can === 1 ? 'pad' : 'pads'}, none free now` : `${num(ctx, free)} of ${num(ctx, can)} ${can === 1 ? 'pad' : 'pads'} free`);
     }
     if (site) {
