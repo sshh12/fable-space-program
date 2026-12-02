@@ -30,7 +30,7 @@ import { padLimitsOf, padLocationOf } from '@/core/defs/sites';
 import { upMsAtTick } from './clock';
 import { cohortClock } from './clockPlan';
 import type { UniverseCore } from './core';
-import { capAllowsLaunch, removeVessel, slotsUsed, sweep } from './expiry';
+import { capAllowsLaunch, removeVessel, slotsUsed, sweep, sweepDue } from './expiry';
 import { islandInput, stamp } from './islands';
 import { TPS, ticksOf, type ClockRec, type PadRec, type PilotRec, type QueueEntry, type VehicleFacts, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
@@ -160,6 +160,9 @@ export function plannedFree(u: UniverseCore, pad: PadRec, now: number): number {
   const cycle = cycleTicks(u);
   const current = pad.timetable.at(now);
   if (!current) return pad.timetable.firstFree(now, cycle);
+  // A FINISHED interval is read by its end (review 1, finding 8): the ticks a rolled-back cohort seat used lie
+  // ahead of the live clock; nothing stands there, and the pad is free where they end.
+  if (current.phase === 'done' && !ruleOff('queue.doneEnd')) return pad.timetable.firstFree(current.toTick, cycle);
   const end = current.phase === 'safing' ? current.toTick : Math.max(current.fromTick + cycle, now + ticksOf(u.rules.pads.safingTime));
   return pad.timetable.firstFree(end, cycle, current);
 }
@@ -307,9 +310,11 @@ function armQueueTimer(u: UniverseCore, siteId: string, clockId: string): void {
   let first: number | null = null;
   for (const at of queuePlan(u, siteId, clockId).values()) if (first === null || at.tick < first) first = at.tick;
   if (first === null) return;
-  // A pad that frees serves the queue itself; this timer only looks again when the plan says a pad should
-  // be free, and never sooner than a safing from now (a keep-out that is not clear is not polled every tick).
-  const up = upMsAtTick(clock, Math.max(first, u.tickOf(clock) + ticksOf(u.rules.pads.safingTime)));
+  // A pad that frees by an event serves the queue itself; one that frees by the passing of ticks (a finished
+  // interval ahead of the clock) is served by this timer AT the tick the plan names. When the plan says a pad
+  // is free now and nobody could be seated (a keep-out that is not clear), it looks again a safing from now.
+  const now = u.tickOf(clock);
+  const up = upMsAtTick(clock, first > now ? first : now + ticksOf(u.rules.pads.safingTime));
   if (up !== null) u.arm(key, Math.max(up, u.up), () => serveQueue(u, siteId, clockId));
 }
 
@@ -357,6 +362,8 @@ export function admitLaunch(u: UniverseCore): { ok: true } | { ok: false; reason
  */
 export function spawn(u: UniverseCore, accountId: string, reqId: number, request: SpawnRequest, facts: VehicleFacts): SpawnAnswer {
   const refuse = (reason: string, alternative: { site: string; pad: string; slot: SpawnSlot } | null = null): SpawnAnswer => ({ state: 'refused', reason, alternative });
+  // 6.2: the sweep "runs first, before the answer, when the next request arrives" (review 1, finding 19).
+  if (sweepDue(u) && !ruleOff('expiry.sweepFirst')) sweep(u);
   const pilot = u.pilots.get(accountId);
   if (!pilot) return refuse('No session');
   if (u.queue.some((q) => q.accountId === accountId) && !ruleOff('queue.oneSpawn')) return refuse('A launch request of this session is already waiting');
@@ -376,6 +383,10 @@ export function spawn(u: UniverseCore, accountId: string, reqId: number, request
   if (!cap.ok) return refuse(cap.reason);
   const clock = clockOfSlot(u, accountId, request.slot);
   if (!clock) return refuse('No such launch slot');
+  // THE QUEUE IS SERVED IN ORDER (review 1, finding 8): whoever waits for a pad of this site on this clock is
+  // seated before a request that only now arrives. (A pad may have become free by the passing of ticks, with no
+  // event to serve the queue: the newcomer took it, and the first in the queue waited a hold longer.)
+  if (!ruleOff('queue.served') && u.queue.some((q) => q.request.site === request.site && q.clockId === clock.id)) serveQueue(u, request.site, clock.id);
   const tick = u.tickOf(clock);
   const pad = freePad(u, request, facts, tick);
   if (pad) {

@@ -65,7 +65,10 @@ export class VesselRec {
   mergedInto: string | null = null;
   splitInto: string[] | null = null;
   lineageTick: number | null = null;
+  /** Moves with every written change of the row and with every manoeuvre the census is told of (`islands.reportIsland`): the census delta and the planning cache are keyed by it. */
   revision = 0;
+  /** Up-time the census was last told of a trajectory of this row that changed otherwise than by coasting (at most once per `censusRefreshInterval`). */
+  toldUpMs = 0;
   /** Wall time the expiry rules count from; the date they give (null = not expiring) and the rule that gives it. */
   expiryBaseWallMs = 0;
   expiresWallMs: number | null = null;

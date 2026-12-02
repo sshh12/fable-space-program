@@ -241,10 +241,16 @@ export interface PendingRules {
    */
   screenWindowMin: number;
   screenWindowPerRate: number;
+  /**
+   * Review 1, finding 10 (`CensusEntry.thrusting`: "refreshed at 1 Hz and at burn end"): the census entry of a
+   * vessel whose trajectory changes otherwise than by coasting is stated again at most this often, and at the
+   * end of the change. Up-time, s. Asked for as `time.censusRefreshInterval` (request universe-directory-7).
+   */
+  censusRefreshInterval: number;
 }
 
-/** An hour of notice (lead decision D-B); a minute (decision D5); a day and 20 s per unit of rate (the first builder's values, hand-off section 8). */
-export const DEFAULT_PENDING_RULES: Readonly<PendingRules> = { pressureNotice: 3600, limitNoticeLead: 60, screenWindowMin: 86400, screenWindowPerRate: 20 };
+/** An hour of notice (lead decision D-B); a minute (decision D5); a day and 20 s per unit of rate (the first builder's values, hand-off section 8); a second (the contract's "1 Hz"). */
+export const DEFAULT_PENDING_RULES: Readonly<PendingRules> = { pressureNotice: 3600, limitNoticeLead: 60, screenWindowMin: 86400, screenWindowPerRate: 20, censusRefreshInterval: 1 };
 
 /** What the host of an island knows of it that the directory's records do not hold (the island's own state at its tick). */
 export interface IslandFacts {

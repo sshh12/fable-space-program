@@ -29,7 +29,19 @@ round are `tests/universe/review1-*.test.ts` and the places the table names.
 | 5 | A jump onto another clock is not screened against that clock's vessels | FIXED | `review1-time.test.ts` "finding 5" (`U8.clockArrival`): the victim coasting and burning | `{ ok: true }`, arrival 1,504 m away closing at 150 m/s -> refused "The arrival would pass victim too closely"; a coast 5 km clear arrives |
 | 6 | U11 only against the leaver's island | FIXED | `review1-time.test.ts` "finding 6" x2 (`U11.clock`): ON REAL ISLANDS the head-on pair in two islands; a passive ship not admitted yet | `setRate 2x` granted 25.6 s before contact -> refused "Cannot leave: contact with alpha predicted within 30 s" before the merge; granted at 40 s |
 | 7 | An unlinked stranger pins a warping pilot | FIXED | `review1-time.test.ts` "finding 7" x3 (`U6.followLinked`, `clock.guestSituation`, `clock.shedUnable`) | `follow` without a link ok, the host at 1x / 50x by the stranger's situation -> `follow` refused; a guest's situation is never read; a guest who joins a clock that warps faster than his situation allows is on a clock of his own at once |
+| 8 | The visible queue is not served in order | FIXED | `review1-pads.test.ts` "finding 8" x2 (`queue.doneEnd`, `queue.served`) | ann queued "65 s", carl seated ahead of her, ann seated after 95 s -> ann told 5 s and seated when the finished interval's ticks have passed; a newcomer is queued behind her |
 | 9 | A vehicle on its pad may jump | FIXED | `review1-pads.test.ts` "finding 9" x2 (`pad.noJump`, `pad.leave`) | jump +1 d from the pad ok, two vehicles on one pad on `cohort:2` -> refused "On the pad: ..."; a pilot who leaves gives the pad up |
+| 10 | The census delta never reports a manoeuvre | FIXED | `review1-census.test.ts` (`census.manoeuvre`): the reviewer's 20 s burn polled every 2 s | 20 deltas, none names the vessel, revision 2 before and after -> every delta of the burn names it; the revision moves 20 or 21 times in the 20 s, once more at the burn's end, never while it coasts |
+| 19 | The census document does not sweep first | FIXED for the census document and `spawn` (the lead's two); NOT for `connect`, which the review also names: a sweep at `connect` removes at once every craft whose owner has no account record yet (`lapseWallMs` reads an unknown account as lapsed at 0), which is what the fixtures of 78 tests make; tried and taken out | `review1-pads.test.ts` "finding 19" (`expiry.sweepFirst`) | an object past its removal time shown in the document and kept through a spawn -> the sweep that is due runs before the answer |
+| 11 | A rate request costs 160-200 ms with 10,000 objects in the shell | **NOT DONE** | - | nothing kept, nothing indexed, no CPU budget. WORSE BY ONE CALL: finding 6's fix screens a departure (`mayLeave`, every fork of a rate request, a jump, a hold) against the passive index over 30 s; not measured (0.000.F) |
+| 12 | The queue's estimate promises less than what is booked | **NOT DONE** (D13 stands; the reason on `spawnQueued` is in request universe-directory-7) | - | - |
+| 13 | The epoch fence is on four calls only | **NOT DONE** | - | - |
+| 14 | A stranger can prompt any pilot 36 times a minute | **NOT DONE** (`time.linkRetryInterval` is in request -7) | - | - |
+| 15 | A craft with its pilot aboard at rest in a keep-out | **NOT DONE** | - | - |
+| 16 | LocalSession: no `vesselRemoved` for a member the host's fragment rule removes | **NOT DONE**; the sim-world gate on LocalSession was not re-run | - | - |
+| 17 | An owner who comes back is not told what was removed | **NOT DONE** (the message member is in request -7) | - | - |
+| 18 | No public entry for a rules change or a withdrawn pad | **NOT DONE** | - | - |
+| 20 | What the proofs do not prove | PARTLY: (b) was done by 3D; (a) the three pad invariants are asserted in both directory lanes, BUT the first lane was NOT shown to go red with the carry limit, the U11 check of a fork and the pad hold removed by hand, and the second lane has NO pad operation; (c) `accountsPerAddressPerHour` is written into section 7 for server-persistence | - | - |
 | seeds | 238 and 255 of the island fuzzer | FIXED at one cause (0.000.D) | `review1-claims.test.ts` x2 (`U4.reserve.member`); both `it.fails` of `fuzz-islands.test.ts` are plain tests | copies out of the Armed tier and not asked for: 1 -> 0; seed 255 holds |
 
 (The other findings are added to this table as they are committed; what is not in it is NOT DONE.)
@@ -78,6 +90,115 @@ THE PUSH EXISTS (request universe-directory-1: nothing pushes on real islands) a
 pair has the notice RANGE: CLEARING and 30 s to fly clear by hand, and loses the ship if he does not: a pilot
 away from the keyboard can be removed by a ship parked into him. With the push (0.5 m/s^2 at most: 225 m in
 30 s) the timeout is reached only by structures larger than that.
+
+### 0.000.E STATE AND WHERE IT IS WRITTEN (for builder F2: every field of the directory a restart must restore)
+
+"written (where)": a `DirectoryWrite` of `src/core/contracts/universe.ts` holds it. "derived": made again from
+what is written. "NOT written": lost at a restart today. 41 entries: 15 written, 9 derived, 17 not written.
+
+| State (`UniverseCore`, `records.ts`) | Field | Where |
+|---|---|---|
+| Rows (`VesselRec`) | status, holder, epoch, head, state, radius, mass, crafts, clockId, reservation, lineage, expiry base and date | written (`vessel`: `rowOf`; `holder`; `reservation`; `removed`) |
+| | `pad` | derived (the `padInterval` of its vessel id that is not ended and not safing) |
+| | `integrated`, `inContact`, `softCapture` | NOT written (an island's next report states them; until then `mayLeave`, U8 and the extension of a stay read stale values: restore as false and hold time requests until the island has reported) |
+| | `committedUpMs` (NEW in this round: U5's order, D45) | NOT written. Needed only between two vessels of one kind; restoring it as the up-time of the row's last `vessel` write keeps the order |
+| | `revision` | NOT written (the census documents' and planning keys' counter: a restored directory must start every row ABOVE what a client may hold, or publish a new snapshot sequence) |
+| | `toldUpMs` (NEW: finding 10) | transient: 0 after a restart tells the census once more |
+| Deleted ids (`goneIds`) | | derived (`removed` writes) |
+| Passive index (`shells`, `wanderers`), `owned`, `passiveCount`, `fateWatch`, `chains` | | derived (rows; `worldline` rows of kind `forecast`) |
+| Clocks (`ClockRec`) | id, kind, tick0, anchorUpMs, rate, untilTick | written (`clock`) |
+| | `vessels` | derived (rows' `clockId`) |
+| | `leadTicks` of a cohort | derived (its id and `time.cohortBucket`) |
+| | `hostAccountId`, `members` (bound, requested rate, accepted), `requestedRate`, `acceptedBy`, `stopAtTick`, `proposals`, `behind` / `behindOf` / `behindRate`, `unpaced`, `limitedBy`, `untilWhy`, `clearedTo` | NOT written (review 1, finding 3 names them) |
+| Islands (`IslandRec`) | `vessels` | derived (`holder` writes) |
+| | id, clockId, epoch, tick, bodyId, `inputSeq`, `mergeTick` / `mergeWith`, `thresholdWatch` | NOT written by the directory (the host's checkpoint and journal hold the island; nothing ties an `IslandRec` to them at a restart) |
+| | `copies` | partly: a granted or committed copy is in the `reservation` writes; an admitted, ungranted one is NOT written (the host admits again) |
+| | `clearing` pairs | the journal row of kind `clearing` holds `a`, `b`, `on`, `sinceTick`; `later` and `laterByCommit` (NEW: D45) are NOT written (`laterArrival` gives `later` again; `laterByCommit` needs `committedUpMs`) |
+| | `heldFor`, the report ticks and up-times | derived at the island's next report |
+| Accounts (`AccountRec`) | `lastSessionWallMs`, `sessions` | written (`account`: at `connect`, at a seat, at the end of a session and, NEW, AT EVERY SWEEP for every account with a session: one write per online account per `sweepInterval`) |
+| | `links`, `follow`, `cooldowns`, `lastProposalUpMs`, `pressureRetention`, `pressureAtWallMs`, `callsign` | NOT written |
+| | `timeMessageUpMs` | transient (a rate-limit window: empty after a restart) |
+| Sessions (`PilotRec`) | everything (session id, seat, clock, holding, lost up-time, last stamp, target) | NOT written (the gateway resumes sessions; `flown` is derived from the interval's phase) |
+| Pads (`PadRec`) | the pads | derived (site files, rules) |
+| | `withdrawn` | NOT written |
+| | timetable intervals: ticks, vessel, account, clock, phase, `seatedUpMs`, `flownUpMs`, `stayDeadlineTick`, `stayExtended`, `graceUntilUpMs` (NEW: the five after the phase) | written (`padInterval`, at every change of an interval; identified by site, pad and vessel id) |
+| | the five timers of an interval | derived: `pads.armInterval(u, pad, interval)` for every interval that is not done arms them from those fields |
+| The launch queue (`queue`) | every entry | NOT written (finding 3: a waiting player loses the place across a deploy) |
+| Link and meet prompts (`pendingLinks`), fixed meetings (`meets`) | | NOT written |
+| Acts that wait for a release (`deferred`), islands that lost a claim (`denied`) | | NOT written (`denied` is in the `reservation` writes of result `denied` until the release) |
+| The id counter (`nextNumber`: `i<n>`, `c<n>`, `p<n>`, `l<n>`, `m<n>`, the queue's order), the craft-id source | | NOT written (finding 3: a new process issues `i1` again) |
+| The live clock, `liveHeldUntilUpMs` | | written (`clock`); the hold is `resume`'s |
+| `lastSweepWallMs`, the outage total | | derived (`outage` writes; the first request sweeps) |
+| Timers | clock stops, fates, pad intervals, the queue | derived from the above |
+| | graces and latches of a lost socket, proposals, link prompts | NOT written (their state is not) |
+
+**Decisions by insertion order** (the reviewer's list): `clockPlan.situation` walks the clock's vessels BY ID
+now (the limit names the same vessel whatever order they came in). NOT TOUCHED: `solid.carryLimit` (the order
+of the ids in its answer), `timeRules.jumpToClock` (which attended vessel the refusal names), `sessions
+.forkLostMembers`, the sweep's row order (`u.vessels.values()`, `u.owned`): each decides a text or the order
+of effects, not who is removed, and each must be a total order on ids before a restored directory can be
+compared with one that never stopped.
+
+### 0.000.F NOT DONE, exactly (a successor continues here, in the review's order)
+
+1. **Finding 12** (lead decision F12, D13 replaced): `pads.plannedFree` must quote the end of the BOOKED interval
+   once the occupant is past its planning cycle (with the extension when its engines run and it is not cut),
+   `queuePlan` must carry the reason ("The craft on the pad is still there: up to N s more"), `tellQueue` must
+   tell when the estimate grows and say why; `QueueEntry.toldReason`, the effect's `reason`, `SpawnAnswer`,
+   `LaunchQueueEntry.reason` in session.ts (the lead allowed that one member), a `SpawnQueuedView` in
+   `messages.ts` until request -7 lands. The test of `queue.estimate` in `pads.test.ts` states D13 and changes.
+   Also still D13: `armInterval` does not end an unflown seat at its interval's end when `reservationHold` is
+   longer than `meanCycle` (no rules document has that).
+2. **Finding 11** (lead decision F11): keep a clock's screening and re-screen incrementally; index the shell
+   (D32's grid); a CPU budget per account (`limits.replanCpuBudget` of request -7; an injected `cpuMs()` on
+   `UniverseTimeSource` was the plan, with a token bucket per account and the answer "Busy: try again in N
+   s"). THE DEPARTURE SCREENING OF FINDING 6 USES THE SAME INDEX: `screening.screenAgainstClock` walks the
+   passive shell for every fork. Nothing was measured in this round.
+3. **Finding 13**: the epoch on `admit`, `release`, `toPassive`, `toReduced`, `absorb`, `born`, `split`,
+   `decideMerge`, `completeMerge`, `fallBehind`, `holdsAgain` of `Universe`, refused and journaled as refused;
+   `UniverseHost` passes `rec.epoch` at each call.
+4. **Finding 14**: one open link or meet request per pair and `time.linkRetryInterval` (request -7; hold it in
+   `PendingRules`): `timeRules.askLink`, `askMeet`.
+5. **Finding 15** (lead decision F15): `pads.keepOutBlocked` and `recoverResting` read the islands' landed
+   members too; the pilot aboard is told; recovered after `restRecoveryTime`.
+6. **Finding 16**: `LocalUniverseSession.lost` (`src/session/local.ts` 620) announces `vesselRemoved` whatever
+   `fate.from` says; then re-run `--config tests/unit/session/onLocalSession.config.ts tests/unit/sim-world`
+   and say which are still red (the two `lazySlots` tests name World's slot: session-switch's).
+7. **Finding 17**: the removed-while-away list (request -7's `RemovedShip`); the store has the `removed` writes.
+8. **Finding 18**: `Universe.setRules(rules)` and `Universe.withdrawPad(site, pad)` with `revalidateQueue`
+   producing the `seatResult` reasons "the rules changed" and "the vehicle no longer fits".
+9. **Finding 20 (a)**: show the first lane red with the three rules removed by hand (add the invariants that
+   make it so); pad operations in the second lane (it needs a start placement under `UniverseHost`).
+10. **Seed 294** of the island fuzzer (0.000.D), and the gate of 1,000 sequences.
+11. The decision table: D13 is NOT replaced yet (finding 12). The mutation table of section 9 is not
+    regenerated: the round's new switches are `pad.intervalTimers`, `pad.noJump`, `pad.leave`,
+    `expiry.inSession`, `expiry.sweepFirst`, `U5.attendedMoves`, `U5.byCommit`, `U5.claimed`,
+    `U4.reserve.member`, `U8.clockArrival`, `U11.clock`, `U6.followLinked`, `clock.guestSituation`,
+    `clock.shedUnable`, `queue.served`, `queue.doneEnd`, `census.manoeuvre` (17; every twin red on its
+    assertion in the suite; the guard `mutation.test.ts` is green).
+
+### 0.000.G For the next packages (it adds to section 7)
+
+- **F2 (the restore)**: 0.000.E is the list. `pads.armInterval` is the one call that arms an interval's timers.
+  The sweep writes one `account` row per online account per `sweepInterval`: coalesce by account in a batch.
+- **server-persistence**: `limits.accountsPerAddressPerHour` is the GATEWAY's to enforce (ARCHITECTURE 26;
+  nothing in `src/universe` reads it, and nothing should: the directory never sees an address). The
+  `padInterval` write has seven more fields (0.000.E). A `spawn` and a census build run the sweep first when
+  it is due (finding 19): removals can come out of either. A row whose owner has NO account record is lapsed
+  by the first sweep (`expiry.lapseWallMs` answers 0 for it): restore the accounts before the rows.
+- **netcode-client**: the census delta names a vessel that manoeuvres, at most once per
+  `censusRefreshInterval` (1 s, `PendingRules`) and at the burn's end; `VesselRec.revision` moves with it, so
+  a planning key that names the vessel is superseded (`PlanningSuperseded`). `follow` is refused without a
+  mutual link ("You can follow only a pilot you are linked with"); a jump onto a clock can be refused "The
+  arrival would pass <id> too closely" with no alternative tick (the clock it aims at moves).
+- **session-switch**: nothing of LocalSession changed in this round (golden `d534fd6218d2189d`); finding 16 is
+  NOT done: the six red sim-world tests of review 1 stand as the review says.
+- **contact-docking**: D45 (0.000.B) and the reading of 0.000.C: the clearing effect's `later` can CHANGE while
+  a pair stands (a second `clearing` effect with `on: true`, the pair's own `tick`); the island input you build
+  must take it. A pair is opened at a claim too (`claims.commit`).
+- **the wire's builder**: `docs/requests/universe-directory-7.md` (it replaces request -5). Of its members
+  only `censusRefreshInterval` is read today (`PendingRules`); `linkRetryInterval`, `replanCpuBudget`, the
+  reason on `spawnQueued` and the removed list wait for findings 14, 11, 12 and 17.
 
 ## 0.00 THE STATE AT BUILDER 3D'S STOP (2026-12-01, late). It overrides 0.0 and sections 0 to 9 where they differ
 

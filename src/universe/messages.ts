@@ -105,7 +105,8 @@ import { vesselReadouts } from '@/sim/vessel/facade';
 import { rejoinOffer } from './behind';
 import { clockState, upMsAtTick } from './clock';
 import { localState, maxRateOf, screenWindowTicks } from './clockPlan';
-import { anchorCraft, expiryOf } from './expiry';
+import { anchorCraft, expiryOf, sweep, sweepDue } from './expiry';
+import { ruleOff } from './ruleSwitch';
 import type { HostFate, HostListener, UniverseHost } from './host';
 import { TPS, type ClockRec, type Effect, type TimeAnswer, type VesselRec } from './records';
 import { screenVessel } from './screening';
@@ -510,6 +511,9 @@ export class CensusBook {
 
   /** Look at the sphere again: a new sequence number when anything changed since the last look. */
   build(soi: BodyId): number {
+    // 6.2: the sweep "runs first, before the answer, when the next request arrives" (review 1, finding 19): with
+    // every pilot in the menu and no island nothing else runs it, and a document showed objects past their date.
+    if (sweepDue(this.u) && !ruleOff('expiry.sweepFirst')) sweep(this.u);
     let s = this.spheres.get(soi);
     if (!s) this.spheres.set(soi, (s = { seq: 0, revisions: new Map(), log: [] }));
     const changed: string[] = [];

@@ -8,9 +8,10 @@
 import { describe, expect } from 'vitest';
 import type { PadClass } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
-import { padsOf } from '@/universe/pads';
+import { CensusBook } from '@/universe/messages';
+import { padsOf, withdrawPad } from '@/universe/pads';
 import type { VehicleFacts } from '@/universe/records';
-import { TPS, pick, rig, type Rig } from './fixtures';
+import { TPS, circular, pick, rig, rulesWith, type Rig } from './fixtures';
 import { rule } from './mutation';
 import { lookAtPads, padFaults, padWatch } from './padView';
 
@@ -167,5 +168,70 @@ describe('review 1, finding 9: a vehicle on its pad does not leave the clock its
     expect(rg.u.passiveCount).toBe(0);
     expect(rg.u.padStates(siteId).find((p) => p.padId === pad)!.state).toBe('free');
     expect(rg.u.pilots.get('ann')).toMatchObject({ vesselId: null, clockId: null });
+  });
+});
+
+describe('review 1, finding 8: the visible queue is served in order', () => {
+  /** One usable heavy pad at the site (the others withdrawn), and a cohort seat on it that was never flown to: rolled back, it leaves a finished interval at ticks AHEAD of the live clock. Returns the rig 5 s of live time before those ticks end. */
+  async function finishedAhead(): Promise<{ rg: Rig; siteId: string; pad: string }> {
+    const rg = await rig();
+    const { siteId, byClass } = siteOf(rg);
+    const pad = byClass.heavy[0]!;
+    for (const other of byClass.heavy.slice(1)) withdrawPad(rg.u, siteId, other);
+    const bucket = rg.u.rules.time.cohortBucket;
+    const hold = rg.u.rules.pads.reservationHold;
+    const bob = launch(rg, 'bob', siteId, pad, 'heavy', { kind: 'cohort', tick: rg.u.liveTick() + bucket * TPS });
+    if (bob.state !== 'seated') throw new Error('bob not seated');
+    // The hold runs out: the cohort interval ends at the cohort's tick then, `bucket + hold` s ahead of where the live clock began.
+    rg.wait(hold);
+    expect(rg.u.vessels.has(bob.vesselId)).toBe(false);
+    rg.wait(bucket - 5);
+    rg.effects();
+    return { rg, siteId, pad };
+  }
+
+  rule('queue.doneEnd', 'a finished interval is read by its end: a live request 5 s before those ticks end is told 5 s, and is seated when they have passed', async () => {
+    const { rg, siteId, pad } = await finishedAhead();
+    const ann = launch(rg, 'ann', siteId, pad, 'heavy');
+    // The reviewer's run: "65 s" (one planning cycle from the finished interval's start, and a safing from now).
+    expect(ann).toMatchObject({ state: 'queued', position: 1, etaSeconds: 5 });
+    rg.wait(5);
+    expect(pick(rg.effects(), 'seatResult')).toEqual([expect.objectContaining({ accountId: 'ann', ok: true, clockId: 'live' })]);
+    expect(rg.u.pilots.get('ann')!.vesselId).not.toBeNull();
+  });
+
+  rule('queue.served', 'a request that arrives when the pad has become free by the passing of ticks does not go ahead of the one that waits: the first in the queue is seated, the newcomer queued behind', async () => {
+    const { rg, siteId, pad } = await finishedAhead();
+    expect(launch(rg, 'ann', siteId, pad, 'heavy')).toMatchObject({ state: 'queued', position: 1 });
+    rg.effects();
+    // Five seconds pass with nobody running the directory's timers (the host is busy, or nothing was due): carl asks.
+    rg.time.advance(5000);
+    const carl = launch(rg, 'carl', siteId, pad, 'heavy');
+    // The reviewer's run: carl was seated at once on that pad, and ann after his unflown seat was rolled back, 95 s later.
+    expect(carl).toMatchObject({ state: 'queued', position: 1 });
+    expect(pick(rg.effects(), 'seatResult')).toEqual([expect.objectContaining({ accountId: 'ann', ok: true })]);
+    expect(rg.u.pilots.get('ann')!.vesselId).not.toBeNull();
+    expect(rg.u.pilots.get('carl')!.vesselId).toBeNull();
+  });
+});
+
+describe('review 1, finding 19: the sweep runs first, before the answer', () => {
+  rule('expiry.sweepFirst', 'with every pilot in the menu and no island, a census document and a spawn do not show or keep what is past its removal time', async () => {
+    const e = rulesWith({ expiry: { debrisRetention: 600 } });
+    for (const ask of ['census', 'spawn'] as const) {
+      const rg = await rig(e);
+      const { siteId, byClass } = siteOf(rg);
+      rg.u.addPassive({ id: 'old', kind: 'debris', crafts: [{ craftId: 'old', parent: null, ownerId: null, vehicleId: 'x', name: 'old', command: false, station: false, advanceLimit: null, abandonedBy: null, joinedTick: rg.u.liveTick() }], tick: rg.u.liveTick(), bodyId: rg.earth, landed: false, r: circular(rg.mu, 8_000_000).r, v: circular(rg.mu, 8_000_000).v, radius: 2, massKg: 500 });
+      rg.u.connect('zed');
+      rg.u.sweep();
+      // Nobody asks for twenty minutes (no host upkeep, no timer): the debris is past its 600 s.
+      rg.time.advance(1_200_000);
+      expect(rg.u.vessels.has('old')).toBe(true);
+      if (ask === 'census') {
+        const doc = new CensusBook(rg.u, 2, 16).snapshot(rg.earth);
+        expect(doc.entries.map((x) => x.vesselId)).not.toContain('old');
+      } else launch(rg, 'zed', siteId, byClass.light[0]!);
+      expect(rg.u.vessels.has('old')).toBe(false);
+    }
   });
 });
