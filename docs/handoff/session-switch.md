@@ -99,12 +99,85 @@ awaiting `terrainPending()` before a block. Regimes and scenarios are those of d
 
 ## 4. What was retired or moved, and why
 
-(to come)
+### 4.1 Retired at the flip (74525ac1)
+
+| What | Why |
+|---|---|
+| `sessionsOverTheUniverse`, `tests/unit/session/onLocalSession.config.ts`, `onLocalSession.setup.ts` | The test-only switch: `createSession` IS the session over the universe now |
+| `tests/unit/session/gate.test.ts` (fleet-data's ten flights on both hosts, compared) | A comparison with a host that is going. Its last run (on 992b1e69, both hosts): 10 of 10 equal. The flights themselves stay in tests/unit/fleet |
+| The comparison in `tests/unit/session/local.test.ts` (the ascent on both hosts) | Now pins what both hosts had at the switch: 6,643 control ticks, 22,791 steps, 946 rails advances, three vessels, hash `16fd40b66be8e5f4` |
+| `tests/unit/sim-world/heldShip.test.ts` (2 tests) | World's held ship (a second ship about another body held at its entry state). In the universe every unattended commandable ship that meets air runs in its own island (D29): `tests/unit/session/heldShip.test.ts` |
+| `tests/unit/sim-world/debris.test.ts` "keeps at most 24 uncontrollable vessels" | World's own cap `MAX_DEBRIS`. The budget is the directory's rule (`expiry.debrisPerAccount`; tests/universe/expiry.test.ts). The test now says what the session does: a staging that makes the 25th and 26th piece removes none |
+| The two `lazySlots.test.ts` tests | NOT retired: they named World's island slot `body:local`; the island's slot is `body:<island id>` (the directory's id, `i2` in these scenes) |
+| `tests/unit/session/recordMilestones.ts` | Kept; its header says that the file in the repository was recorded on World (it is what pins the observer of src/universe to World's 17 milestones to the bit) and that a new recording would record the session itself |
+
+### 4.2 THE DELETION (step (c)): the plan, file by file
+
+Not started until the browser lines are green (section 0 says where this stands). A move changes no statement.
+
+| From src/sim/world | To | Notes |
+|---|---|---|
+| `pacing.ts` (`FramePacer`, `PacedClock`) | `src/session/pacing.ts` | imports `'../x'` become `'@/sim/x'` |
+| `warpLadder.ts` (`WarpLadder`, `LadderHost`) | `src/session/warpLadder.ts` | the same |
+| `commands.ts` | `src/session/commands.ts` | `makeCommands` and `CommandHost` only; `makeDebug`, `Left` and their imports die (LocalSession has its own debug: `makeDebug` of local.ts over src/universe/sessionSupport.ts) |
+| `stateHash.ts` (`StateHasher`, `sessionStateHash`, `HashedSession`) | `src/session/stateHash.ts` | users: local.ts, tests/unit/sim-world/viewReference.ts, tools/sim/hashParts.ts (which casts to `World`: `LocalUniverseSession` has the same public members) |
+| `debris.ts` | `src/session/debrisLog.ts` | only `DebrisFate` and the record (`Debris.fate`, `fates`); `sweep`, `expire`, `gone`, `MAX_DEBRIS`, `FRAGMENT_*` die |
+| `api.ts` | `src/session/api.ts` | `PILOT_ACCOUNT` and `WorldStats` (to be named `SessionStats`; tests/mission/harness.ts imports the type; the key `world` of out/mission/nominal.json stays); `CreateSimOptions`, `SimWorld` die |
+| `start.ts`, `scenarioStart.ts` | `src/sim/island/start.ts`, `scenarioStart.ts` | they read the island's environment and terrain policy; `tests/unit/sim-island/lazyBody.test.ts` lists `world/start.ts` among the modules that name `stableHeight(`: becomes `island/start.ts`; `tests/universe/messages.test.ts` imports `placeStart`, `settleLanded` (one line, marked) |
+| `milestones.ts`, `record.ts` | `src/universe/milestones.ts`, `src/universe/flightRecord.ts` (there is a `records.ts` already) | two import lines and a comment of `src/universe/objectives.ts` (marked commit in F7's directory: check `git status --short` first) |
+| `sim.ts` (`World`, `createWorld`), `mission.ts` (`MissionWatch`), `environment.ts`, `terrainPolicy.ts` | deleted | the single active vessel, the controls latch, `warpIndex`, the 25 km bubble, `failMission`, the O(n) entry loop and the O(n^2) proximity rule are all in these |
+
+Then: `src/sim/index.ts` exports `seededCraftIds` and `CraftIdSource` only; `tests/unit/sim-world/snapshotV2.test.ts`
+asserts `'createWorld' in simPackage` is false; `deploy/bench/derating.ts` and `tools/audio/entryProfile.ts`
+(request session-switch-1) call `createSession` with `renderRoot: 'rootBody'`; `git grep -n "sim/world\|createWorld\|SimWorld\|CreateSimOptions"`
+must find comments only (src/core/contracts/session.ts and simInternal.ts are the lead's; tools/dev/boundaries.test.ts
+uses `src/sim/world/a.ts` as a made-up path in its own fixtures).
+
+### 4.3 NOT MOVED: tests/unit/sim-world stays where it is
+
+The brief says "move tests/unit/sim-world to tests/universe and tests/unit/sim-island as the code moved". NOT
+DONE, and not started: the directory's `helpers.ts` (`flatTerrain`, `makeSim`, `loadLibrary`, the scenarios) is
+imported by seven files of four other packages (tests/unit/fakes, fleet, flight-ui, net/fixtures,
+tests/universe/hostRig.ts, which was in motion under builder F7 on the day) and its path is in the verify
+commands of five hand-offs. Its 26 files test the session through `createSession` and now run on
+`LocalSession`; their natural home is tests/unit/session (`snapshotCost.test.ts`, which builds an island and no
+session: tests/unit/sim-island). The move is a rename with import edits in other packages' files: the lead's to
+schedule when the tree is quiet.
 
 ## 5. Requests filed
 
-(none yet)
+- `docs/requests/session-switch-1.md` (to the lead): three edits outside the package's paths, made and marked:
+  labs/bench/main.ts (a session takes its place in the page's frame loop once it is ready), and, with the
+  deletion, deploy/bench/derating.ts and tools/audio/entryProfile.ts (`createWorld` -> `createSession`).
+- `docs/requests/session-switch-2.md` (to universe-directory): the host's work after every step of a Practice
+  session (section 3).
 
 ## 6. For bodies-activation and app-integration-1
 
-(to come)
+- `createSession(defs, scenarioId, { terrain, ids?, renderRoot? })` returns a `LocalUniverseSession`
+  (src/session/local.ts): a directory, its host of real islands, `rules/local.json`, one pilot on the live clock.
+  `createLocalSession` is the same under its own type; `diagnosticsOf(session)` has `debrisLog()`, `stats()`,
+  `clearance(a, b)`.
+- NO RE-BASELINE WAS MADE. The golden state hash is `d534fd6218d2189d` with 596,915 steps, before and after the
+  switch: MIGRATION_V2 principle 5 counted "re-baseline 3" for step 4.3 and it was not needed. `npm run
+  test:mission` is 38 of 39 for the one reason it was before the switch: the two tile-identity lines of
+  tests/mission/golden.json (the user's consent; not this package's).
+- AWAIT `session.ready` BEFORE THE FIRST SNAPSHOT (the contract's sentence; World answered before it, the
+  session over the universe throws: its craft enters the universe when its ground is in). `step`, `advance` and
+  `advanceRails` do nothing before `ready`. A page that replaces its session while its frame loop runs assigns
+  the new one after `await next.ready` (labs/bench/main.ts does since 25fda8d8; src/app/game.ts awaits before
+  its first frame). app-integration-1: the menu's flow from a card to a flight must do the same.
+- THE CLOCK HOLDS ON `held` (ground of an away body not in memory, or refused): `advance` then passes no time;
+  `terrainPending()` is null while a refusal stands: ask `terrainRefusal()`; `time.limitedBy` of kind 'held'
+  carries the sentence for the HUD.
+- A SECOND SHIP OF THE PILOT'S THAT MEETS AIR flies its entry by itself in its own island, about any body;
+  while it does, rails warp is refused by name; its loss does not fail the objectives of the craft the pilot
+  flies. There is no session cap on debris (section 4.1).
+- `debug.setUt` is FORWARD ONLY (a head never decreases); `debug.setVesselState` re-makes the pilot's island in
+  place. Capture tools that jumped backward on World have no equivalent (none was found in the tree).
+- An island's terrain slots are named by the island's id (`body:i<n>`), not `body:local`.
+- THE STEP COSTS 2 TO 9 MICROSECONDS MORE than on World (section 3); request session-switch-2.
+- bodies-activation: the transfer flights and the lazily loaded bodies were flown on the session over the
+  universe (section 2); `tests/unit/sim-world/lazySlots.test.ts` and `lazyBody.test.ts` run on it.
+- app-integration-1: the browser mission was NOT flown by this package (it is yours). `window.__test.simStats`
+  reads `diagnosticsOf(game.sim).stats()`: the same fields.
