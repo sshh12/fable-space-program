@@ -508,7 +508,7 @@ builder's uncommitted lines when this was written, as did src/sim/island/island.
 The lead's decision on R2.9's three roads: the bound becomes a function of PLACE for every body, and the island's
 trigger is computed for each member from the bound at its own sub-point. Built by one builder in one context
 (commits `terrain-bounds: ...`). What R2.1, R2.2 and R2.9 say of the per-body numbers stands; R2.9's "nothing
-changed" and "`stableSurfaceBound` still answers null for the two bodies" are SUPERSEDED: the Earth and the Moon answer their proven bound (6,580 m and 2,853 m as whole bodies, and `stableSurfaceBoundAt` at a place), the island's trigger is by place on them as on every body, and the original flight is still the golden. One premise of the decision did NOT hold and is stated below: the launch site is not under 1,200 m.
+changed" and "`stableSurfaceBound` still answers null for the two bodies" are SUPERSEDED: the Earth and the Moon answer their proven bound (6,580 m and 3,125 m as whole bodies; the Moon 2,853 m before its polar re-bake of 19:01; and `stableSurfaceBoundAt` at a place), the island's trigger is by place on them as on every body, and the original flight is still the golden. One premise of the decision did NOT hold and is stated below: the launch site is not under 1,200 m.
 
 ```ts
 interface TerrainProvider {
@@ -588,13 +588,15 @@ deepest level is g (a cell of the field is 64 x 64 cells of the finest tiles; 83
 body's worst place raises the bound over the nine cells about it, 0.15 % of the surface at level 6. The fields
 are 475 KB of generated text in all (246 KB the home bodies, 229 KB the 25 others), in the client and the server
 build; in memory a field is one byte a cell and one a node, decoded at its first use (the Earth 0.8 MiB).
+(The Moon's row of the table above is of the tiles before the polar re-bake; on the re-baked caps level 6 is
+35 KB, 0.18 % / 0.06 %, 0.058, the site 634 m: the table per body below.)
 
 (m. "Whole body": `stableSurfaceBound`. "Median place": the bound at the median cell. The shares are of the surface, by the envelope. Venus's amplification alone is 5,990 m, Mars's 1,663 m: R2.2.)
 
 | Body | Field level, cells | Text, B | Whole body | Median place | Over 1,200 m | Over 2,000 m | Change per m of ground |
 |---|---|---|---|---|---|---|---|
 | **earth** | 8, 393,216 | 209,948 | 6,580 | | 13.38 % | 0.68 % | 0.2714 |
-| **moon** | 6, 24,576 | 35,324 | 2,853 | | 0.15 % | 0.05 % | 0.0513 |
+| **moon** | 6, 24,576 | 35,328 | 3,125 | | 0.18 % | 0.06 % | 0.0580 |
 | venus | 6, 24,576 | 34,296 | 10,947 | 6,129 | 100.0 % | 100.0 % | 0.0593 |
 | ganymede | 5, 6,144 | 128 | 5,451 | 5,451 | 100.0 % | 100.0 % | 0.0000 |
 | mars | 6, 24,576 | 34,188 | 5,325 | 1,948 | 100.0 % | 71.1 % | 0.0724 |
@@ -681,7 +683,7 @@ are still in the data: the oceanic islands and the lunar poles are the fields' g
   THE MOON: GREEN on the tiles the pass read (18:31), and RED since 19:01: terrain-artefacts re-baked the polar
   caps (208 tiles of levels 4 to 6, 0f49bf72) WITHOUT A NEW CONTENT HASH, and the scan finds the sample of tile
   6/5/32/31 at (16, 240) 2,544 m above the stable surface, 121 m more than the field of the old tiles says there.
-  The test did what it is for. The Moon's field in the tree is of the tiles before that re-bake until the home tool is run again on it (`--bodies moon`, 263 s; queued behind terrain-artefacts' bake slot when this was written: the last paragraph of this section says whether it ran).
+  The test did what it is for. THE HOME TOOL WAS RUN AGAIN ON THE MOON at 19:13 (`--bodies moon`, 266 s): the field in the tree is of the re-baked caps, and the scan is green on it (the last paragraph of this section).
 - (b) NO STEP: per body, on 18 great circles of 30,000 points through a corner of the cube, across an edge and
   at random, and at 1 m steps 2 km either side of the corner and the edge, the bound changes by no more per metre
   than the record states (the Earth 0.16 measured, 0.2714 stated; Mars 0.047, 0.0724).
@@ -717,6 +719,17 @@ are still in the data: the oceanic islands and the lunar poles are the fields' g
 - The fields' greatest cells on the two home bodies are R2.9's two finds (the oceanic islands, the lunar poles):
   the tools are to be run again by terrain-artefacts after its bakes; no test pins their values.
 - Not run here: the browser suites; the whole unit tree (the suites named above were).
+
+**THE MOON AFTER ITS POLAR RE-BAKE** (terrain-artefacts, 0f49bf72: 208 tiles of levels 4 to 6 at the two caps, the
+resident levels 0 to 3 left as they were, the content hash unchanged). The home tool run again on it: the data
+bound 2,423 -> 2,694 m (89.80 S, level 4: the re-baked caps now stand that far above a stable surface that is
+still the first bake's), the body's bound 2,853 -> 3,125 m; the north cap 1,007 -> 1,326 m; outside 87.2
+degrees of latitude nothing moved (797 m at 66.76 N 2.29 W), and the mission's regions are the same cells (645,
+735, 799 m). The field: 35,328 B, the bound over 1,200 m on 0.18 % of the surface and over 2,000 m on 0.06 %,
+0.058 m per m. The Moon's scan (8,414 tiles: least slack of a sample 7.7 m, of the full detail 437.7 m) and the lunar descent are green on it, and the mission is 39 of 39 at d534fd6218d2189d on that tree (19:17).
+WHEN THE RESIDENT LEVELS OF THE CAPS ARE BAKED TOO (the re-bake's report: 26 tiles of levels 0 to 3 would move
+by up to 2,500 m) the stable surface itself changes there: the tool must be run again, and the Moon's bound
+should fall back toward the 800 m of its real relief.
 
 ## R1. The fix round after review 1 of the foundations (docs/qa/v2/solar-system-sim.review-1.md)
 

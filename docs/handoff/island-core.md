@@ -175,7 +175,7 @@ resident level in use (2), metres:
 | oberon, titania | 2,042, 2,034 | 3,296, 3,283 | | |
 | enceladus, rhea, iapetus, umbriel, ariel, charon | 1,661 to 1,364 | 2,709 to 2,253 | | |
 | ceres, deimos, dione, mimas, miranda, phobos, tethys | under 1,200 | 2,000 (the rules') | 1,800 | 1,300 |
-| the Earth, the Moon (as whole bodies; null until 2026-12-01) | 6,580, 2,853 | 10,277, 4,543 | | |
+| the Earth, the Moon (as whole bodies; null until 2026-12-01) | 6,580, 3,125 | 10,277, 4,962 | | |
 
 (These are the bodies' own bounds, the greatest anywhere on each. Since 2026-12-01 T under a member is made of the
 bound at its own sub-point: BY PLACE, below; this table is what T can reach at a body's worst place.)
@@ -197,7 +197,7 @@ builder terrain-bounds, not by this package's builders; docs/handoff/solar-syste
 side and has the numbers). The bound B of the formula above is now the bound AT THE MEMBER'S OWN SUB-POINT:
 the terrain authority's `stableSurfaceBoundAt(body, dirFixed, band)`, a continuous upper envelope of what is
 proven per cell of a grid over the body, never above the body's own `stableSurfaceBound`. FOR EVERY BODY, THE
-EARTH AND THE MOON INCLUDED: their bound is proven (6,580 m and 2,853 m as whole bodies) and no longer null,
+EARTH AND THE MOON INCLUDED: their bound is proven (6,580 m and 3,125 m as whole bodies) and no longer null,
 so what the paragraph and the table above say of "null: the Earth and the Moon" and section 7's "nothing is
 proven on the Earth and the Moon" are SUPERSEDED. T stays a function of the member's state alone, and the
 blend's two shares are as they were.
@@ -215,7 +215,7 @@ blend's two shares are as they were.
   GROUND_GATE_MARGIN` with the body's own bound, the greatest anywhere; under the rules' 50 km on every body
   today, so nothing moved there).
 - THE NUMBERS (R2.10's table). The Moon: T is the rules' 2 km on 99.8 % of the surface (the bound exceeds
-  1,200 m on 0.15 %, at the two poles: T up to 4.5 km there); the landing site of the original mission 634 m
+  1,200 m on 0.18 %, at the two poles: T up to 5.0 km there, on the caps as terrain-artefacts re-baked them); the landing site of the original mission 634 m
   (656 m within 30 km). The Earth: the bound exceeds 1,200 m on 13 % of the surface (the mountain ranges, the
   high islands and steep coasts) and 2,000 m on 0.7 %; K2 3,070 m (T 4,877 m), Dhaulagiri 2,958 m; THE LAUNCH
   SITE 1,585 m at the pad, 1,632 m within 10 km (T 2,592 to 2,665 m): NOT under 1,200 m as the decision
@@ -225,7 +225,7 @@ blend's two shares are as they were.
   level: 499 m of data within 2 km, and the amplification's worst case (796 m) on top. The pass was corrected
   (R2.10). The original flight does not move for it (below).
 - NO STEP, AND HOW MUCH PER TICK. The bound changes by at most G metres per metre of ground (R2.10's last
-  column: the Earth 0.27, the Moon 0.05, Mars and Venus under 0.1), so T by at most G / 0.65 per metre. Over a
+  column: the Earth 0.27, the Moon 0.06, Mars and Venus under 0.1), so T by at most G / 0.65 per metre. Over a
   control tick a member at ground speed v sees T move by G v / (0.65 x 30): the request of the regime's disc
   is still awaited before any of the regime's surface is taken (a tenth of T, 200 m at the least) while
   G v < 3,900 m/s, 14 km/s over the Earth's steepest cell. What a READ-OUT moves by from the trigger's change
