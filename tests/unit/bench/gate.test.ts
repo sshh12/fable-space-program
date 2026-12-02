@@ -306,6 +306,19 @@ describe('the keys of the stored settings (review finding 4)', () => {
       expect(contextOf(r), `zoom ${zoom}`).toEqual(ref);
       expect(r.displayPx).toEqual([Math.round(2560 * zoom), Math.round(1440 * zoom)]);
     }
+    // THE VALUES AS READ IN CHROME (run11 of the third fix round, tests/browser/gate/zoom.spec.ts,
+    // out/capability-settings/zoom.json): new-headless Chrome's screen is 800 x 600 at every zoom, the ratio is
+    // exactly the zoom, the window's outer size stays 1600 x 900 and its inner width goes 1578, 1435, 1262,
+    // 1052, 1753, 2104. The bucket there: 38 at every zoom (the screen times the ratio gave 38, 38, 39, 40, 37, 36).
+    const inChrome: [number, [number, number]][] = [
+      [1, [1578, 802]],
+      [1.1, [1435, 729]],
+      [1.25, [1262, 642]],
+      [1.5, [1052, 535]],
+      [0.9, [1753, 891]],
+      [0.75, [2104, 1069]],
+    ];
+    for (const [zoom, inner] of inChrome) expect(contextOf(await report({ windowCss: inner, screenCss: [800, 600], dpr: zoom })).displayBucket, `Chrome at ${zoom}`).toBe(38);
     // The operating system's scale changes the screen's CSS size and the ratio together: 4K at 150 % is a
     // 2560 x 1440 screen to the page, at 200 % a 1920 x 1080 one, zoomed or not.
     expect(contextOf(await report({ screenCss: [2560, 1440], dpr: 1.5 }))).toEqual(ref);

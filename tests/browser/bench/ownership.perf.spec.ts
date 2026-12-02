@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { parseQualityTable, presetProfile, type CalibrationResult, type StoredGraphics } from '@/bench';
-import { appUrl, assertDiscreteGpu, expect, expectNoErrors, openPage, test, withGpuLock } from '../harness';
+import { assertDiscreteGpu, expect, expectNoErrors, openPage, test, withGpuLock } from '../harness';
 
 test.setTimeout(30 * 60_000);
 
@@ -167,24 +167,27 @@ test('two visible pages of the game: neither calibrates while the other draws; a
     expect(await Promise.all(pages.map((p) => p.evaluate(() => window.__bench!.progress.length)))).toEqual([0, 0]);
     expect(await stored(pages[0]!)).toBeNull();
 
-    // The other tab closed: the run flies, alone on the GPU, and holds the origin's lock for its length.
+    // The other tab closed: the run flies, alone on the GPU, and holds the origin's lock for its length. (The
+    // lock is asked about from the calibrating page itself: a third page opened to ask took the front in run11,
+    // the calibrating page then drew one frame a second, and the run was rightly aborted as 'tooFewFrames'
+    // after two flights of the probe: review 2's finding 3 on the real renderer.)
     await pages[1]!.close();
-    const light = await context.newPage();
-    await light.goto(appUrl('/defs/render/quality.json'));
-    const lockFree = (): Promise<boolean> => light.evaluate(() => navigator.locks.request('fsp.calibration', { ifAvailable: true }, (lock) => lock !== null));
-    expect(await lockFree()).toBe(true);
+    await pages[0]!.bringToFront();
+    const held = (): Promise<string[]> => pages[0]!.evaluate(() => navigator.locks.query().then((q) => (q.held ?? []).map((l) => `${l.name}:${l.mode}`).sort()));
+    const before = await held();
     await start(pages[0]!, 'alone');
-    await light.waitForTimeout(5000);
-    const during = await lockFree();
+    await pages[0]!.waitForTimeout(5000);
+    const during = await held();
     const alone = await finished(pages[0]!, 'alone');
-    const after = await lockFree();
-    record['alone'] = { alone, lockFree: { during, after } };
+    const after = await held();
+    record['alone'] = { alone, locks: { before, during, after } };
     save();
     expect('result' in alone).toBe(true);
     if (!('result' in alone)) return;
     const liftoff = alone.result.shots.find((m) => m.shotId === 'liftoff')!;
-    console.log(`[ownership] with the other tab closed: ${describeResult(alone.result)}, lift-off p95 ${liftoff.gpuP95.toFixed(2)} ms over ${liftoff.frames} frames; the origin's lock free during the run: ${during}, after it: ${after}`);
-    expect([during, after]).toEqual([false, true]);
+    console.log(`[ownership] with the other tab closed: ${describeResult(alone.result)}, lift-off p95 ${liftoff.gpuP95.toFixed(2)} ms over ${liftoff.frames} frames; locks held before the run: ${before.join(', ')}; during it: ${during.join(', ')}; after it: ${after.join(', ')}`);
+    // The page says that it draws all along; the calibration's lock is held for the run and for nothing else.
+    expect([before, during, after]).toEqual([['fsp.drawing:shared'], ['fsp.calibration:exclusive', 'fsp.drawing:shared'], ['fsp.drawing:shared']]);
     expect([alone.result.outcome, alone.result.preset]).toEqual(['calibrated', 'ultra']);
     // Alone it draws every frame of the shot (the disturbed run of run10 drew 120 of 240).
     expect(liftoff.frames).toBeGreaterThan(200);
