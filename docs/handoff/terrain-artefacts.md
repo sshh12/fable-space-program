@@ -173,3 +173,45 @@ at the old cap edge: the rings either side of 7.18 degrees read 2.8 and 2.4 m (s
 LOLA source directly and fades out by 69 degrees), the manifest (coverage and scales unchanged). The declared
 elevation range (-9,130 .. 10,790 m) is not from the poles: the re-baked tiles span -5,030 .. 6,122 m within 3.6
 degrees of the south pole.
+
+## 7. THE RESIDENT LEVELS: the artefacts are in them too. NOT TOUCHED: the lead's decision
+
+Both artefacts reach levels 0 to 3 (the resident pyramid: the stable surface of the simulation, the boot pack, the
+far views). Nothing of them was written. What follows is what the tools WOULD write, computed and thrown away
+(`heights_polar.py resident`, `bake.py coastfix-resident`; per tile in the two records under `resident`).
+
+### 7.1 The Moon: 26 resident tiles, up to 2,500 m off within 7.18 degrees of the poles
+
+| Level | Tiles (face 4 = north, 5 = south) | Vertices that would change | Largest change, north | Largest change, south | The pole, north / south |
+|---|---|---|---|---|---|
+| 0 | 4/0/0/0, 5/0/0/0 | 803 + 804 | 855.5 m at 87.28 N | 2,263.5 m at 88.10 S (-1,749 -> -4,012.5) | -716.5 -> -240 / -745.5 -> 176 |
+| 1 | x 0..1, y 0..1 on both faces (8) | 3,551 + 3,567 | 1,366.5 m at 87.94 N | 2,211.5 m at 89.37 S | -765.5 -> -13.5 / -306 -> 626.5 |
+| 2 | x 1..2, y 1..2 (8) | 13,166 + 13,238 | 1,620.5 m at 89.10 N | 2,392 m at 89.60 S | -793.5 -> -1.5 / -476 -> 1,029 |
+| 3 | x 3..4, y 3..4 (8) | 49,416 + 49,016 | 1,305 m at 89.12 N (-1,455.5 -> -2,760.5) | 2,499.5 m at 89.84 S (-1,221 -> 1,278.5) | -858 -> -13.5 / -481.5 -> 1,202.5 |
+
+RMS of the change over the cap's vertices of a level-3 tile: 74 m (north), 127 m (south); nothing equatorward of
+82.82 degrees would move.
+
+**What this costs NOW (levels 4 to 6 right, level 3 not).** On a 300 m grid inside the caps
+(`moon_resident_effect.py`; sampled, the proof is the bounds tool's), ground minus stable surface:
+
+| | South, largest | North, largest |
+|---|---|---|
+| level 6 as first baked - level 3 as stored | +2,411 m (R2.9 proved 2,423) | +1,004 m (R2.9: 1,007) |
+| level 6 re-baked - level 3 as stored (the tree now) | **+2,643 m** at 89.81 S | **+1,319 m** at 89.38 N |
+| level 6 re-baked - level 3 corrected (not done) | **+243 m** | **+262 m** |
+
+So the Moon's proven bound does NOT fall with this job: it RISES by about 220 m at the south pole, because the
+ground there is now the real one (Shackleton's rim at 1,240 m, its floor below -2,800 m) and the stable surface is
+still the smear. With the 26 resident tiles corrected the caps would sit near 250 m and the Moon's bound would be
+the 797 m of 67.11 N.
+
+**What a corrected resident tile would change**: the stable surface under any flight within 218 km of a lunar pole
+(by up to 2.5 km: altitude above the stable surface, the terrain regime's trigger, impact prediction on rails,
+the map's ground); the bytes of 26 tiles of the boot pack (it holds the Moon's height levels 0 to 3) and so the
+boot pack and `deploy/boot-manifest.json`; the Moon's contentHash once the manifest states the new bake, hence
+`tests/mission/golden.json` (its tile hashes; the mission flies near the lunar equator and should keep its state
+hash, to be flown to know), the terrain guard's two files, and the reference checkpoints that show the whole Moon
+(`translunar-moon`, `lunar-terminator-20000km`, `lunar-terminator-5000km`: a few pixels at the polar limb). To do
+it: set `heights_global.EXACT_POLAR_MIN_LEVEL = 0` and run `heights_polar.py fetch`, `bake` (it then writes the
+caps of levels 0 to 6; levels 4 to 6 come out as they are).
