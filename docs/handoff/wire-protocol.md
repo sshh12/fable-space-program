@@ -4,9 +4,10 @@
 reads 0.8, point 6, first; the cost table and the capacity limit in force are 0.9, points 3 to 5.**
 Last verification (2026-12-01, tree at 328b07b and after): the package's paths typecheck (scoped); 15 test
 files, 218 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 32 of 32 on the tree
-of 0.8 (section 7; the run on this state waits for the GPU slot); `check-stubs` OK. The WHOLE tree's typecheck has one error from this round's contract change,
-in a file that is not this package's: `src/sim/island/ops.ts(97,30)` (island-core's adapter `wireBodyOf`;
-0.8, point 1, says what it becomes).
+of 0.8 (section 7; the run on this state waits for the GPU slot); `check-stubs` OK. The WHOLE tree's typecheck has no error
+from this package or its contract changes any more: island-core followed request island-core-7 in its commit
+efd300b. The three errors of the last run are other packages' work in progress (`src/session/local.ts(173,49)`,
+`tests/universe/rules-u1-u5.test.ts(245,8)` and `(368,8)`).
 
 The wire layer of the v2 multiplayer universe (ARCHITECTURE 13, 14, 16.1; brief `wire-protocol` in
 `docs/WORK_PACKAGES_V2.json`, wave 4.1): the message schema (the wire-message section of
@@ -347,8 +348,9 @@ case of the island's review (N2): the replica's own step made a separation that 
 another slot; by the id of the message it is known for one operation. An operation given to the island at
 another tick than its stamp is refused with that tick, and nothing changes.
 
-**The island's two adapters are island-core's** (`src/sim/island/ops.ts`; not edited here). After the contract
-change:
+**The island's two adapters are island-core's** (`src/sim/island/ops.ts`; not edited here). DONE SINCE by
+island-core, in its commit efd300b: `wireBodyOf` returns the body, and `opOfWire(body, stamp)` refuses a rebase
+whose epoch is not the stamp. What was asked, after the contract change:
 - `wireBodyOf` (`ops.ts:95-98`): line 97 no longer compiles (`TS2322`: the rebase it builds has no `tick`), and
   at run time the body it gives for a rebase is refused by the encoder. It becomes `return op.body;`: the
   island's body IS the wire's body now.
@@ -909,10 +911,10 @@ committed state. Both tools are deterministic: run again on the same tree they w
   chute event, so no `islandOp` and no chute PART-FAST from the real SESSION (the random-instance cases cover
   both). The recorded operations are those of `entry-breakup` (splits, destroys, outcomes); no `add`, `remove`,
   `rebase`, `replace` or `pose` is recorded: the random instances and `review.test.ts` exercise those.
-- **The whole tree's typecheck** (run twice on 2026-12-01) has errors only outside this package's paths. ONE
-  is from this round's contract change: `src/sim/island/ops.ts(97,30)` (0.8, point 1). The others are other
-  packages' work in progress and nothing of the wire: `src/sim/world/sim.ts(96,24)` and `(97,66)` (`ground` on
-  `CreateSimOptions`), and in the second run `tests/unit/solar-system/tidalLockRates.test.ts(39,12)`.
+- **The whole tree's typecheck** (three runs on 2026-12-01) has errors only outside this package's paths, and
+  since island-core's commit efd300b none from this round's contract changes (`src/sim/island/ops.ts(97,30)`
+  was the one: 0.8, point 1). What the last run shows is other packages' work in progress and nothing of the
+  wire: `src/session/local.ts(173,49)` (`restingOn`), `tests/universe/rules-u1-u5.test.ts(245,8)` and `(368,8)`.
 - **The slow-consumer age cap** counts only records that nothing replaces (confirmed by the lead: 0.9, point 1).
 - **THE CAPACITY LIMIT at 6 kB/s** (0.9, point 4): an island of 16 docking vessels within a kilometre of the
   pilot's own, or 11 thrusting at 3 g and all steering, with every floor held. `docking.islandVesselBudget` (64)
