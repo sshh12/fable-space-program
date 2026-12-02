@@ -2194,12 +2194,131 @@ section's text when the recording is made; until then it is what a successor nee
   takes only checkpoints that differ in its own gate, are named in `explained.txt`, and came out of the gate
   as the very picture that was looked at beforehand (`ocean-run-actuals/`: the 20 captures of the ocean
   builder's gate on c7d90fa4, by hash). The recorder takes `BASELINE_LOADS=5` since 19f941b4.
-- Looked at and explained before the batch (the 20 that differ on c7d90fa4; the builder's "21 and 12" are
-  20 and 13): the sea itself; around it single levels in the veil of the core's bloom, thinning with the
-  distance and gone within 256 px; the whole frame in `ocean-climb-2m` and `ocean-climb-200m` (the meter
-  under their overcast). `ocean-climb-20km` ALSO flips single levels both ways on its cloud banks and its
-  sky (half of the bank's pixels): taken for the meter moving by a hair, NOT YET PROVEN; the batch's `ev`
-  step proves or refutes it (the exposure on 76105494 and on HEAD, and the picture with `&ev=15.1` pinned on
-  both), and the checkpoint is recorded only if what holds no sea is then the same picture.
+- Looked at and explained before any recording: 34.1 and 34.2 below (the reading of step a, on the builder's
+  gate pictures of c7d90fa4). ONE POINT IS OPEN: `ocean-climb-20km` (34.1, the last paragraph); the batch's
+  `ev` step proves or refutes it, and the checkpoint is recorded only if what holds no sea is then the same
+  picture.
 - After the record step: look at `summary.json` (`record.results`), run `tools/dev/baseline-logic.test.ts`,
-  commit the manifest with STATUS's first bullet and PACKAGE_RULES 15a, then this section.
+  commit the manifest with STATUS's first bullet and PACKAGE_RULES 15a, then this section; close request
+  lead-9 in its file if the five loads agree (the lead's word of 22:20 UTC, with the builder's twenty loads).
+
+### 34.1 The reading of step (a): what differs on c7d90fa4, and why (before any recording)
+
+Read from the ocean builder's gate on the snapshot of c7d90fa4 (`out/scratch/ocean/batch3.log`, 13:05 to
+13:23 local, one load a checkpoint; its 20 captures are kept at `out/scratch/lead-records-2/ocean-run-actuals/`
+with their hashes). THE COUNT IS 20 AND 13, not the builder's 21 and 12: twenty differ (the twenty names of
+its table 17.8), thirteen are their references (eleven exact ones at 0 pixels: `ascent-cloud-deck`,
+`leo-night`, `leo-nadir-night`, `translunar-moon`, `lunar-terminator-20000km`, `lunar-orbit-low-sun`,
+`lunar-surface-cockpit`, `sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-rails-warp`, `sweep-app-cockpit`;
+and the two on a tolerance, `lunar-touchdown` in 0.222 % of its pixels and `sweep-lunar-orbit` at 0). No
+name is missing from the builder's list of those that differ.
+
+Every one of the twenty shows the daylit sea, and in every one the pixels that differ are of three kinds
+(tools: `explain.cjs` marks every differing pixel on the dimmed reference by the size of its difference,
+`veil.cjs` counts what differs by its distance from the changed sea, `count.cjs` and `chan.cjs` count a box):
+
+1. **The sea itself**: wherever water is drawn, open sea, the sea in cloud gaps, the Gulf of Suez and the
+   lakes under `leo-nadir-day`'s cloud sheet, the pools in the lava shelf behind `shoreline`'s shore, the sea
+   seen through the HUD's translucent panels (`sweep-hud-leo`: 1,757 pixels under the lower panels;
+   `sweep-app-pad`: under RESOURCES). Clouds, land, the vessel, the Moon, space and the HUD's opaque parts are
+   not marked.
+2. **Single levels around the changed sea: the veil of the core's bloom.** The bloom is a linear glare spread
+   over the whole frame (`src/render/core/post/postProcess.ts`), so a sea that became brighter adds a hair to
+   every pixel near it, and where a pixel stood at a rounding edge it flips. It is one level, of the sea's
+   sign, and it thins with the distance. `pad-sunset`, whose sea strip rose by 24 levels: of the pixels 4 to
+   8 px from the changed sea 23 % differ, at 16 to 32 px 6.5 %, at 64 to 128 px 0.64 %, at 128 to 256 px
+   0.05 %, beyond 256 px none; from 16 px on never by more than one level, 98 % of them brighter. The same
+   shape in `pad-noon` (651 such pixels beyond 16 px, none beyond 256), `sweep-app-pad` (3,824), `shoreline`
+   (899), and in the two chute views, where the sky over the horizon holds it: `splashdown` 2,727 pixels of
+   the 249,600 above the horizon, `parachute-descent` 1,129, all by one level, 96 and 92 % brighter. In the
+   views from altitude it is a handful: `ascent-10km` 12 pixels in the sky, `ascent-40km` 47,
+   `reentry-peak-heating` 29, a few on each hull.
+3. **The whole frame, through the meter: `ocean-climb-2m` and `ocean-climb-200m` only.** 99.99 and 99.98 %
+   of their pixels differ. Under their overcast the incident-light bound does not hold the exposure, the
+   meter follows the frame, and the brighter sea stops it down: the sky's mean level falls from 247 to 213
+   and from 244 to 206 while the far sea still rises (141 to 154, 142 to 156) and the near sea, which
+   mirrors little, falls with the exposure (53 to 42, 57 to 49). The builder's log has the exposure of
+   `ocean-climb-2m` on c7d90fa4 at EV100 12.12 (its hand-off: 10.84 before the round), so the stop is about
+   1.3 EV, not the 0.8 of the round's second form. THE OTHER OVERCAST VIEWS DO NOT MOVE WITH THE METER:
+   in `splashdown` and `parachute-descent` the sky is the same picture but for the veil (`splashdown`'s sky:
+   mean level 138.2 before and after).
+
+Where nothing but the sea differs, in numbers (pixels that differ in a box that holds no sea): `leo-day`
+space 0 of 372,480; `leo-terminator` space 0; `leo-nadir-day` the cloud sheet 0 of 176,421;
+`translunar-earth` space on both sides of the disc 0; `lunar-terminator-5000km` everything above the Earth,
+the Moon included, 0 of 762,880 (431 pixels differ, all of the Earth and a few beside it);
+`ocean-climb-400km` space 0; `sweep-hud-leo` and `sweep-separation-debris` space and the HUD's upper panels
+0 of 289,280 and of 385,280; `pad-noon` the top of the sky and the pad with the ground below y 430: 0;
+`pad-sunset` the ground below y 500: 0; `sweep-app-pad` the HUD's upper left panels and everything below
+y 530: 0.
+
+| Checkpoint | Pixels that differ | By up to | What differs |
+|---|---|---|---|
+| `ocean-climb-2m` | 921,550 (99.99 %) | 91 | the whole frame: the sea, and the meter |
+| `ocean-climb-200m` | 921,428 (99.98 %) | 79 | the whole frame: the sea, and the meter |
+| `ocean-climb-20km` | 327,755 (35.6 %) | 80 | the sea in the gaps (the filaments in the glint by up to 80); AND single levels on clouds and sky: see below |
+| `ocean-climb-400km` | 83,876 (9.1 %) | 17 | the sea in the cloud gaps |
+| `splashdown` | 672,441 (73.0 %) | 130 | the whole sea; the veil over the horizon |
+| `parachute-descent` | 660,356 (71.7 %) | 32 | the whole sea; the veil over the horizon |
+| `shoreline` | 259,921 (28.2 %) | 148 | the sea and the pools behind the shore; the veil |
+| `pad-noon` | 43,187 (4.7 %) | 22 | the sea strip under the horizon; the veil |
+| `pad-sunset` | 54,510 (5.9 %) | 67 | the sea strip; the veil, dense below it |
+| `sweep-app-pad` | 57,944 (6.3 %) | 164 | the sea strip with the sun's glitter, also through the RESOURCES panel; the veil |
+| `ascent-10km` | 369,903 (40.1 %) | 40 | the sea below, 98 % of it by one level; cloud shadows on the sea by up to 40 |
+| `ascent-40km` | 315,407 (34.2 %) | 14 | the same |
+| `leo-day` | 82,887 (9.0 %) | 10 | the sunlit open sea on the right of the disc |
+| `leo-terminator` | 119,681 (13.0 %) | 8 | the day side's sea |
+| `leo-nadir-day` | 66,401 (7.2 %) | 14 | the Mediterranean, the Gulf of Suez, the lakes |
+| `translunar-earth` | 25,548 (2.8 %) | 14 | the disc's sea |
+| `lunar-terminator-5000km` | 431 (0.05 %) | 10 | the Earth in the Moon's sky |
+| `reentry-peak-heating` | 230,743 (25.0 %) | 11 | the sea below |
+| `sweep-hud-leo` | 223,159 (24.2 %) | 10 | the Earth's sea, also through the HUD's lower panels |
+| `sweep-separation-debris` | 161,688 (17.5 %) | 11 | the Earth's sea |
+
+**The session switch (74525ac1), confirmed on that gate.** Of the six checkpoints on the real simulation and
+the two app pages, `sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-rails-warp` and `sweep-app-cockpit`
+are their references at 0 pixels and `sweep-lunar-orbit` at 0.000 % within its tolerance; `sweep-hud-leo`,
+`sweep-separation-debris` and `sweep-app-pad` differ in the sea alone (the boxes above; the vessel of
+`sweep-separation-debris` 6 pixels by one level, the hull of `sweep-hud-leo` a handful). The new session
+moved no pixel.
+
+**OPEN, one checkpoint: `ocean-climb-20km` differs in pixels that are not sea.** Besides the sea (the
+hairline ovals in the glint are gone: up to 80 levels) single levels flip on its CLOUD BANKS and in its SKY,
+and BOTH WAYS: inside the right bank (x 950-1279, y 520-719, no sea) 49.8 % of the pixels differ, each
+channel about 14 % one level down and 11 % one level up, 967 pixels by 2 to 4 levels; inside the left bank
+39 %; the sky above the horizon 7.4 %, three down for one up. This is neither the veil (one sign, thinning
+with distance) nor a plain change of exposure (one sign). The mean falls by the same hair everywhere that
+holds no sea (0.01 to 0.035 % of the level in the sky and in both banks), which is what an exposure about a
+thousandth of an EV darker would do; the two-way flips would then be the frame's temporal accumulation
+answering that hair (request lead-9's note of 2026-12-01 saw "a speckle of one level over the whole frame,
+the sky included" in `ocean-climb-2m` for the same reason). It is the one view of the twenty where the bound
+does not hold the exposure and the sky is not overcast. NOT PROVEN: the batch's `ev` step reads the
+exposure of this page on 76105494 and on HEAD and captures it with `&ev=15.1` pinned on both; if the banks
+and the sky are then one picture, it is the meter's answer to the sea and the checkpoint is recorded; if
+not, it is not recorded and the lead is told.
+
+### 34.2 The reading of step (a): each picture beside its predecessor (the pictures of c7d90fa4)
+
+Looked at as half-size sheets, reference left and c7d90fa4 right (`out/scratch/lead-records-2/preview/
+<name>.sheet.png`), with the marks beside them and details at full size where a line below names one. The
+builder's verdict is its table 17.8; mine is an independent look. Mean levels are of the 8-bit picture.
+
+| Checkpoint | The builder | My look |
+|---|---|---|
+| `ocean-climb-2m` | better | BETTER. The sky is a cloud deck over a bright band at the horizon where it was a blank pale band (mean 247 to 213); the sea is slate with a light sheen on the wave faces towards the horizon (far sea 141 to 154) where it was a flat warm grey. Agreed |
+| `ocean-climb-200m` | better; "the slick hairlines are faint streaks" | BETTER as a whole (the sky as above; the two long curved bands are gone). NOT AS THE BUILDER SAYS in one place: under the horizon at the left the slicks are two or three PALE BLUE FILMS WITH DRAWN EDGES (the largest about 250 px wide and 30 high, at the frame's left edge) and one pale upright streak ahead (x 505, y 180-260): they read as puddles, not as faint streaks. The whitecaps are still stark white blobs (the fault of section 22) |
+| `ocean-climb-20km` | better | BETTER: the hairline ovals in the sun's glint are gone, two or three faint wisps are left. See 34.1 for what else differs |
+| `ocean-climb-400km` | same | SAME |
+| `splashdown` | better | BETTER. The sea is a slate grey with wave texture that lightens to the horizon (far sea 80 to 103, near sea 27 to 33) where it was near black; the capsule stands among waves, the smooth dark patch around it is gone. Agreed |
+| `parachute-descent` | better | SAME, A SHADE LIGHTER: the far sea 102 to 114, the near sea 41 to 46, a little less blue. I would not call the picture better or worse; nothing in it reads differently |
+| `shoreline` | better | BETTER. The dark smear at the left, the concentric arcs and the diagonal streak (the faults of section 22) are gone; the glitter on the right as it was. Agreed |
+| `pad-noon` | better | BETTER, slightly: the two pale straight lines across the far sea are gone (seen at full size), the strip a shade lighter (97 to 102) |
+| `pad-sunset` | better, for the lead's eye | BETTER: the strip mirrors the evening sky, an evenly graded light blue-grey (120 to 144) where it was a dark grey with pale lines. It is flat (no texture or glitter at that distance) and its edge against the dark coast is hard; the largest change of a clear-sky view, as the builder says |
+| `sweep-app-pad` | better: "the glitter brighter and wider" | SAME TO SLIGHTLY BETTER: the glitter path is wider and more even, with less sparkle and no pale lines; the strip 78 to 84. Nothing a player would notice |
+| `ascent-10km`, `ascent-40km` | same | SAME. What moves by more than a level are the cloud shadows on the sea (by up to 40 and 14): they are lighter, the shaded sea mirrors the sky now |
+| `leo-day`, `leo-terminator`, `reentry-peak-heating`, `sweep-separation-debris` | same | SAME |
+| `leo-nadir-day`, `translunar-earth`, `lunar-terminator-5000km`, `sweep-hud-leo` | same (by the numbers, not looked at) | SAME (looked at: `leo-nadir-day` and `sweep-hud-leo` as sheets, the two discs as details) |
+
+Where I disagree with the builder: `ocean-climb-200m`'s slicks under the horizon (pale films with edges,
+for the ocean's next look), `parachute-descent` (same, not better), `sweep-app-pad` (hardly better). No
+picture is worse.
