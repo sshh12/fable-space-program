@@ -848,7 +848,8 @@ TAA, internal resolution) or `'resolved'` (TAA output, display resolution), `rea
 
 `createRenderer(canvas, gpu, defs, options)`: `options.quality` (partial `QualitySettings`),
 `tilesUrl` / `skyUrl` / `assetsUrl`, `onError`, `perfFeatures` (attribution mode), `governor` (partial
-`GovernorConfig`: `budgetMs`, `pressure`, `recovery`, `qualityMin`, ...).
+`GovernorConfig`: `budgetMs`, `pressure`, `share`, `pixelExponent`, `qualityExponent`, `qualityMin`, ...;
+section 20.2).
 
 ---
 
@@ -1118,8 +1119,10 @@ the HDR target at EV 15 (invisible in sunlight) and 0.25 at EV 10.
   (and with it the full glow) builds up over about two seconds. Darkening is immediate.
 - `frame.qualityScale` (0.5..1): multiply march step counts and particle counts by it. The core lowers it
   when the measured GPU time exceeds 92 % of the 11 ms budget and only when it is at 0.5 lowers the
-  internal resolution (`QualitySettings.renderScaleMin..Max`, steps of 1/16); recovery below 72 % runs in
-  the opposite order. It is 1 in deterministic mode.
+  internal resolution (`QualitySettings.renderScaleMin..Max`, steps of 1/16). It restores in the opposite
+  order, a step at a time, when the frame PREDICTED after the step is at or under 85 % of the budget, the
+  share the calibration's solver fills a profile to (section 20.2: the measured time scaled by the cost
+  model's exponents; the fixed recovery line of 72 % is gone since 2026-12-01). It is 1 in deterministic mode.
 
 ### Frame-exact capture (`renderExact`)
 
@@ -2177,6 +2180,21 @@ coreOf(ctx).quality.onRebuild('mySetting', async (p) => { /* reallocate what p s
   `RendererOptions.quality` (the labs' and the app's `scale=`) wins over all of it.
 - The governor's budget is `0.66 x 1000 / targetFps` (`governorBudgetMs`: 11 ms at 60 fps, as before); a
   `budgetMs` in `RendererOptions.governor` wins.
+- THE GOVERNOR'S RULE travels with the profile (`ResolutionProfile.governor: GovernorRule`, optional; second
+  fix round of 2026-12-01, `post/governor.ts`): `pressure` (it trims above this share of the budget: 0.92),
+  `share` (it restores a step while the frame predicted after the step is at or under this share: the
+  solver's, 0.85), `pixelExponent` and `qualityExponent` (the prediction: the measured time times the ratio
+  of the pixel counts to the first power, or of the quality scales to the second). A profile the solver
+  chose is therefore a fixed point: trimmed by a peak, it comes back to its cap (within 300 frames by the
+  unit test, 1.85 s after a one-second doubled load on the real renderer); a load between the two lines
+  moves nothing. A step up that is followed by a trim within 90 frames has failed and the next one waits
+  (300 frames, doubling to 4,800). Without a profile, or with one that has no rule, the defaults are the
+  same numbers (`DEFAULT_GOVERNOR`; data/defs/render/quality.json `governor` and `solver.budgetShare`).
+  Request capability-settings-7 asks for the member in the contract.
+- A RAISED pixel cap takes effect at once: `setQuality` with a higher cap puts the scale on the new cap on
+  the next frame (`governorRetarget`) and the governor judges it after its cooldown. A cap that rose for
+  another reason (a smaller window, the cabin's minimum) is approached by the restore rule; a lower cap is
+  followed at once, as before.
 - A setting not listed in `levels` is at 'ultra'. `coreOf(ctx).quality.profile()` is the profile in force
   (null before the first `setQuality`: every setting at 'ultra', no pixel cap, the renderer as it was).
 - The deprecated `RenderContext.quality` (`QualitySettings`) is kept equal to the resolved profile until the
