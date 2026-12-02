@@ -104,7 +104,14 @@ its `reason` text); `PadReleased`'s reasons.
 
 ### 5. What this package does when it lands (all in its own paths)
 
-Delete `PendingRules` / `DEFAULT_PENDING_RULES` (seven reads become `u.rules.*`); `HostMessages` puts
-`QueueEntry.reason` into `spawnQueued.reason` and the account's removed list into `ships.removed` (today both
-are built behind this package's own types: `SpawnQueuedView`, `RemovedShipView` of `src/universe/messages.ts`,
-field for field as above); request universe-directory-5 is closed by this one.
+Delete `PendingRules` / `DEFAULT_PENDING_RULES` (the reads become `u.rules.*`); `HostMessages` puts
+`QueueEntry.reason` into `spawnQueued.reason` and the account's removed list into `ships.removed`; request
+universe-directory-5 is closed by this one.
+
+### 6. State at the stop of fix builder F1 (2026-12-02; hand-off section 0.000)
+
+READ TODAY, from `PendingRules`: the four values of request -5 and `censusRefreshInterval` (finding 10, built).
+NOT READ YET, because their findings are not built (hand-off 0.000.F): `time.linkRetryInterval` (finding 14),
+`limits.replanCpuBudget` (finding 11), the reason on `spawnQueued` (finding 12), `ShipsMessage.removed`
+(finding 17). The members above are what those fixes will need; nothing in `src/universe` produces a `reason`
+or a removed list today, and `LaunchQueueEntry` of session.ts is unchanged.
