@@ -19,7 +19,13 @@
  *                                              tile set, tile count, the parts of every bound); bodies not
  *                                              named by --bodies keep their record
  *   src/terrain/provenSurfaces.ts              the proofs keyed by content hash, which the provider reads
- * and prints the table of the hand-off. No data is downloaded: every number comes from the baked tiles.
+ *   src/terrain/provenFields.ts                the same bound BY PLACE (src/terrain/surfaceField.ts): per cell of a
+ *                                              grid of level `fieldLevelOf` the greatest value of (a tile's net - the
+ *                                              net of its ancestor of the resident level in use on the same cells)
+ *                                              over every tile of every finer level that reaches into the cell
+ * and prints the table of the hand-off. No data is downloaded: every number comes from the baked tiles, read in a
+ * fixed order: the same tiles give the same files. Run it after every bake of a body (a tile set baked again has
+ * neither proof nor field, and the provider answers null for it).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,14 +35,24 @@ import { fsDefSource } from '../../src/core/defs/fsSource';
 import { loadDefs, overlayDefSource } from '../../src/core/defs/loader';
 import { BodyTerrain } from '../../src/terrain/body';
 import { createFsTileSource } from '../../src/terrain/fsTileSource';
+import { AWAY_RESIDENT_LEVEL } from '../../src/terrain/provider';
 import { SEAM_ALL } from '../../src/terrain/seams';
 import { amplificationBound, bezierNet, collisionQuadReach, NET_SIZE, PROVEN_STABLE_LEVELS, slopeBound, stableBoundFromProof, type SurfaceProof } from '../../src/terrain/surfaceBounds';
+import { encodeFieldCells, fieldUnit, SurfaceField, type SurfaceFieldRecord } from '../../src/terrain/surfaceField';
 import { TileStore } from '../../src/terrain/tileStore';
 import { tileNumber } from '../../src/terrain/util';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RECORD = path.join(repoRoot, 'tools', 'bodies', 'sources', 'terrain-bounds.json');
 const TABLE = path.join(repoRoot, 'src', 'terrain', 'provenSurfaces.ts');
+const FIELDS = path.join(repoRoot, 'src', 'terrain', 'provenFields.ts');
+/**
+ * The level of the field by place of a tile set whose deepest level is g: two levels below it (a cell of the field
+ * is 64 x 64 cells of the finest tiles), at most 6 (6 x 64 x 64 cells: a cell is 83 km across on Mars, 149 km on
+ * Venus). The stable surface is level 2: what stands above it has no structure finer than this that a trigger
+ * of kilometres could use, and the fields are compiled into every client.
+ */
+const fieldLevelOf = (g: number): number => Math.min(6, g + 2);
 const arg = (name: string): string | undefined => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
@@ -60,6 +76,13 @@ export interface BodyBoundsRecord {
   provenTop: number;
   provenBottom: number;
   /**
+   * The bound by place at the resident level an away body is held at: the description of the field in
+   * src/terrain/provenFields.ts (its level, unit and size, the greatest and the median value of
+   * `stableSurfaceBoundAt`, the share of the surface where it exceeds 1,200 m and 2,000 m and the most it changes
+   * per metre of ground).
+   */
+  field: { stableLevel: number; level: number; cells: number; unit: number; encodedBytes: number; beyondTheEnvelope: number; greatest: number; median: number; shareOver1200m: number; shareOver2000m: number; changePerMetreOfGround: number };
+  /**
    * Per resident level R: the proven bound of (ground - stable surface) at the pinned band, its data part alone, and
    * that band, m; and the WITNESS of the data part: the level whose surface stands highest above level R's, a
    * direction in the cell where the nets differ most, and the difference the two surfaces really have there (the
@@ -82,6 +105,14 @@ async function main(): Promise<void> {
     .sort();
   const fine = new Float64Array(NET_SIZE * NET_SIZE);
   const coarse = new Float64Array(NET_SIZE * NET_SIZE);
+  // the fields of the bodies this run does not name stay as they are
+  const fields: Record<string, SurfaceFieldRecord> = {};
+  if (fs.existsSync(FIELDS)) {
+    for (const line of fs.readFileSync(FIELDS, 'utf8').split('\n')) {
+      const m = /^ {2}'([0-9a-f]+)': (\{.*\}),$/.exec(line);
+      if (m) fields[m[1]!] = JSON.parse(m[2]!) as SurfaceFieldRecord;
+    }
+  }
   for (const id of ids) {
     const def = defs.bodies[id]!;
     const manifest = await tiles.manifest(def.terrain!.tileset);
@@ -108,6 +139,11 @@ async function main(): Promise<void> {
     /** Where above[i][j] was found: the tile of level j and the position in its net. */
     const where: ({ face: number; x: number; y: number; k: number } | null)[][] = above.map((row) => row.map(() => null));
     let count = 0;
+    // the field by place, of the stable level an away body is held at (the provider's own rule for it)
+    const fieldStable = Math.min(g, manifest.residentHeightLevel, def.terrain!.residentLevel ?? Infinity, AWAY_RESIDENT_LEVEL);
+    const FIELD_LEVEL = fieldLevelOf(g);
+    const nF = 2 ** FIELD_LEVEL;
+    const cellsOf = new Float32Array(6 * nF * nF);
     for (let j = 0; j <= g; j++) {
       const n = 2 ** j;
       for (let face = 0; face < 6; face++) {
@@ -168,6 +204,30 @@ async function main(): Promise<void> {
                 above[i]![j] = dHi;
                 where[i]![j] = { face, x, y, k: kHi };
               }
+              if (i === fieldStable) {
+                if (j >= FIELD_LEVEL) {
+                  const ti = (face * nF + (y >> (j - FIELD_LEVEL))) * nF + (x >> (j - FIELD_LEVEL));
+                  if (dHi > cellsOf[ti]!) cellsOf[ti] = dHi;
+                } else {
+                  // a cell of the tile lies in one cell of the field: the greatest of its 16 control values there
+                  const toField = 2 ** (FIELD_LEVEL - j);
+                  for (let cy = 0; cy < 256; cy++) {
+                    const ty = Math.floor((y + (cy + 0.5) / 256) * toField);
+                    for (let cx = 0; cx < 256; cx++) {
+                      let dMax = -Infinity;
+                      for (let b = 0; b < 4; b++) {
+                        const row = (3 * cy + b) * NET_SIZE + 3 * cx;
+                        for (let a = 0; a < 4; a++) {
+                          const v = fine[row + a]! - coarse[row + a]!;
+                          if (v > dMax) dMax = v;
+                        }
+                      }
+                      const ti = (face * nF + ty) * nF + Math.floor((x + (cx + 0.5) / 256) * toField);
+                      if (dMax > cellsOf[ti]!) cellsOf[ti] = dMax;
+                    }
+                  }
+                }
+              }
               if (j <= stableLevels && -dLo > above[j]![i]!) above[j]![i] = -dLo;
             }
           }
@@ -185,6 +245,26 @@ async function main(): Promise<void> {
     const dataMax = Math.max(...proof.levelMax);
     const lambda0 = (Math.PI * def.radius) / 256;
     const quad = collisionQuadReach(def.radius, def.terrain!.maxRenderLevel);
+    // THE FIELD: its greatest value is the proof's own (the top code stands for it), its coarse part the proof's
+    let fieldMax = 0;
+    for (let L = fieldStable + 1; L <= g; L++) fieldMax = Math.max(fieldMax, proof.above[fieldStable]![L]!);
+    const unit = fieldUnit(fieldMax);
+    const fieldRecord: SurfaceFieldRecord = {
+      stableLevel: fieldStable,
+      topLevel: g,
+      level: FIELD_LEVEL,
+      unit,
+      max: fieldMax,
+      allowance: 0,
+      coarse: proof.above.slice(0, fieldStable + 1).map((row) => row.slice(0, fieldStable + 1)),
+      slope: proof.slope.slice(0, fieldStable + 1),
+      cells: encodeFieldCells(cellsOf, unit),
+    };
+    fields[manifest.contentHash] = fieldRecord;
+    const field = new SurfaceField(fieldRecord);
+    // what the provider adds to the envelope at the pinned band (src/terrain/provider.ts)
+    const fieldBeyond = amp.rise + amplificationBound(def, g, terrain.model, terrain.log2Lambda0 - fieldStable).drop + proof.slope[fieldStable]! * quad;
+    const sortedCells = Array.from(cellsOf).sort((a, b) => a - b);
     const stable: BodyBoundsRecord['stable'] = {};
     for (let R = 0; R <= stableLevels; R++) {
       let witness: BodyBoundsRecord['stable'][string]['witness'] = null;
@@ -229,6 +309,19 @@ async function main(): Promise<void> {
       // from the rounded parts, so that the record's own numbers add up
       provenTop: up(dataMax + up(amp.rise)),
       provenBottom: down(dataMin - up(amp.drop)),
+      field: {
+        stableLevel: fieldStable,
+        level: FIELD_LEVEL,
+        cells: cellsOf.length,
+        unit,
+        encodedBytes: fieldRecord.cells.length,
+        beyondTheEnvelope: Math.ceil(fieldBeyond * 100) / 100,
+        greatest: Math.ceil(Math.min(field.top, fieldMax) + fieldBeyond),
+        median: Math.ceil(sortedCells[sortedCells.length >> 1]! + fieldBeyond),
+        shareOver1200m: Math.round(field.shareAbove(1200 - fieldBeyond) * 1e5) / 1e5,
+        shareOver2000m: Math.round(field.shareAbove(2000 - fieldBeyond) * 1e5) / 1e5,
+        changePerMetreOfGround: Math.ceil(field.slopeBound(def.radius) * 1e4) / 1e4,
+      },
       stable,
     };
     const seconds = Number(process.hrtime.bigint() - started) / 1e9;
@@ -239,7 +332,7 @@ async function main(): Promise<void> {
         Object.entries(stable)
           .map(([R, s]) => `L${R} data ${s.data.toFixed(0)}${s.witness ? ` (found ${s.witness.found.toFixed(0)})` : ''} bound ${s.bound.toFixed(0)}`)
           .join(', ') +
-        ` | ${seconds.toFixed(0)} s`,
+        ` | field L${FIELD_LEVEL} unit ${unit} m, ${fieldRecord.cells.length} B, median ${r.field.median} greatest ${r.field.greatest}, over 1,200 m ${(100 * r.field.shareOver1200m).toFixed(1)} % over 2,000 m ${(100 * r.field.shareOver2000m).toFixed(1)} % | ${seconds.toFixed(0)} s`,
     );
   }
   const sorted: typeof record = { description: record.description, bodies: {} };
@@ -259,7 +352,27 @@ ${rows}
 };
 `,
   );
-  console.log(`wrote ${path.relative(repoRoot, RECORD)} and ${path.relative(repoRoot, TABLE)} (${byHash.length} tile sets)`);
+  // only the fields of the tile sets the record names (a body baked again loses its old field)
+  const live = new Set(byHash.map((r) => r.contentHash));
+  const fieldRows = Object.keys(fields)
+    .filter((hash) => live.has(hash))
+    .sort()
+    .map((hash) => `  '${hash}': ${JSON.stringify(fields[hash])},`)
+    .join('\n');
+  fs.writeFileSync(
+    FIELDS,
+    `// Generated by tools/bodies/terrain-bounds.ts from an exhaustive pass over the baked height tiles: do not edit
+// (run the tool). The fields of surfaceField.ts (the bound of the stable surface by place, at the resident level an
+// away body is held at) by the content hash of the tile set each was proven on (\`TileManifest.contentHash\`);
+// tools/bodies/sources/terrain-bounds.json is the record.
+import type { SurfaceFieldRecord } from './surfaceField';
+
+export const PROVEN_FIELDS: Readonly<Record<string, SurfaceFieldRecord>> = {
+${fieldRows}
+};
+`,
+  );
+  console.log(`wrote ${path.relative(repoRoot, RECORD)}, ${path.relative(repoRoot, TABLE)} and ${path.relative(repoRoot, FIELDS)} (${byHash.length} tile sets)`);
 }
 
 main().catch((e: unknown) => {

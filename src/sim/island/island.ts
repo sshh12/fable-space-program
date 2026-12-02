@@ -1872,8 +1872,10 @@ export class IslandImpl implements Island {
     // On an away body only a member that has its ground is ever in the regime: one that is not within reach of the
     // ground meets none (it is answered from the top of the range), and asks no surface.
     const grounded = base.home || this.memberHasGround(rec, ut);
-    // The radar altitude at which the regime begins: the rules', or more where the body's real ground stands
-    // higher above the stable surface this is measured on, at its band (`regimeAltitude`).
+    // The radar altitude at which the regime begins: the rules', or more where the real ground stands higher above
+    // the stable surface this is measured on, at its band (`regimeAltitude`). Under which altitude the member is
+    // looked at AT ALL is the body's own (the greatest anywhere on it: no place asks for more); whether it is in
+    // the regime is decided below with the altitude under its own sub-point.
     const band = Math.max(0.3, 0.02 * Math.max(alt, 0));
     const regimeFrom = grounded ? regimeAltitude(base, terrain.requestRadarAltitude, band) : terrain.requestRadarAltitude;
     if (grounded && alt < Math.max(terrain.requestAltitude, base.top + regimeFrom + GROUND_GATE_MARGIN)) {
@@ -1893,7 +1895,8 @@ export class IslandImpl implements Island {
         let surface = stableHeight(this.deps.terrain, this.bodyId, dirFixed, band);
         if (base.def.ocean) surface = Math.max(surface, base.seaLevel);
         radar = alt - surface;
-        // (The trigger under the member's own sub-point: the bound may be stated per region.)
+        // THE TRIGGER BY PLACE: the bound of the ground above the stable surface at the member's own sub-point (the
+        // authority's `stableSurfaceBoundAt`, continuous in the direction), on every body, the home bodies included.
         regime = radar < regimeAltitude(base, terrain.requestRadarAltitude, band, dirFixed) || (alt < terrain.requestAltitude && ground < terrain.requestSpeed);
       }
     }

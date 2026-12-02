@@ -74,8 +74,9 @@ export interface GroundFacts {
    * `stableSurfaceBound` (or the host's own: `GroundOptions`); it answers null when nothing is proven for the
    * body. Null here = nothing is proven for this body (it was asked once and said so) or it has no terrain: the
    * rules' regime altitude stands, as it did before any body had a bound. Asked only where the stable surface
-   * itself is asked: of a body that is loaded. `dirFixed`: the body-fixed direction the bound is wanted under
-   * (the vessel's sub-point), for a bound that is stated per region; absent, and today always, the body's.
+   * itself is asked: of a body that is loaded. `dirFixed`: the body-fixed direction the bound is wanted at (the
+   * authority's `stableSurfaceBoundAt`: the bound BY PLACE, a continuous upper envelope of what is proven per
+   * cell of a grid over the body, never above the body's own); absent, the body's own, the greatest anywhere.
    */
   aboveStable: ((lambdaMin: number, dirFixed?: Vec3) => number | null) | null;
 }
@@ -128,7 +129,15 @@ export function bodyEnvBase(info: BodyInfo, ground: GroundFacts = HOME_GROUND): 
  * where B + a margin <= HAND_OVER_TO x altitude: the altitude is max(rules, (B + margin) / HAND_OVER_TO). (A
  * trigger of B + margin alone would still answer from the stable surface, wholly above HAND_OVER_FROM of it
  * and partly down to HAND_OVER_TO, at heights where that ground stands.) Where nothing is proven for the body
- * (the bound is null: the home bodies) the rules' altitude stands.
+ * (the bound is null: a tile set baked again since its proof) the rules' altitude stands.
+ *
+ * BY PLACE (the lead's decision of 2026-12-01). With `dirFixed` B is the bound AT THAT DIRECTION (the terrain
+ * authority's `stableSurfaceBoundAt`): the altitude under a member's own sub-point, for every body, the home
+ * bodies included. The bound is continuous in the direction, so the altitude is, and with it the hand-over of
+ * a query (`IslandEnv.terrainHeight`): nothing a member reads steps as it flies from a plain to a mountain.
+ * Over ground whose bound is within HAND_OVER_TO x rules - margin (1,200 m at the rules' 2 km) it is the
+ * rules' altitude to the bit. Without `dirFixed` B is the body's own, the greatest anywhere: what a body is
+ * looked at against as a whole (the altitude under which a member's regime is looked at at all).
  */
 export function regimeAltitude(base: BodyEnvBase, requestRadarAltitude: number, lambdaMin: number, dirFixed?: Vec3): number {
   if (base.aboveStable === null) return requestRadarAltitude;

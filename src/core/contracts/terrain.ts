@@ -365,12 +365,29 @@ export interface TerrainProvider {
    * than this bound: real ground may stand this far above the surface it measured from. Where the bound
    * exceeds the trigger of the rules, the trigger must be raised to it on that body.
    *
-   * NULL when nothing is proven for the body's data at the resident level in use (a tile set with no proof
-   * record: it was re-baked, or it has sparse levels): nothing may then be concluded from the stable surface
-   * about the ground above it. Throws `TerrainNotLoadedError` on a body that is not loaded (the bound belongs
+   * NULL when nothing is proven for the body's data at the resident level in use (a tile set with neither proof
+   * nor field: it was baked again since the pass over it): nothing may then be concluded from the stable
+   * surface about the ground above it. It is the greatest value of `stableSurfaceBoundAt` over the body. Throws `TerrainNotLoadedError` on a body that is not loaded (the bound belongs
    * to the pyramid in memory, like the stable surface itself).
    */
   stableSurfaceBound(bodyId: string, lambdaMin: number): number | null;
+  /**
+   * THE SAME BOUND AT A PLACE, m: a PROVEN upper bound of (ground - `stableHeightAt(bodyId, dir, lambdaMin)`) at
+   * the direction `dir` (body-fixed; it need not be unit), from the same exhaustive pass kept per cell of a grid
+   * over the body (src/terrain/surfaceField.ts). Two properties a consumer may rely on:
+   *  - IT IS NEVER BELOW THE TRUTH AT THE PLACE: the ground at `dir` stands no higher above the stable surface
+   *    at `dir` than this (it is an upper envelope of the cells: at least the bound of every cell the point lies
+   *    in), and it is never above `stableSurfaceBound(bodyId, lambdaMin)`, which is its greatest value.
+   *  - IT HAS NO STEP: it is continuous in `dir` over the whole body, across the cells, the faces and the corners
+   *    of the grid, and changes by a bounded amount per metre of ground. A consumer may therefore make a trigger
+   *    of it that follows a moving vessel (the island's terrain regime: the altitude at which the regime begins
+   *    under each member) without anything it derives from the trigger jumping.
+   * Like the stable surface it is a function of the body, the direction and the band alone, the same in every
+   * provider over the same library and data. NULL as `stableSurfaceBound` (nothing proven for the body's data);
+   * where a body has a bound but no field for the level it is held at, the body's own bound at every place.
+   * Throws `TerrainNotLoadedError` on a body that is not loaded.
+   */
+  stableSurfaceBoundAt(bodyId: string, dir: Vec3, lambdaMin: number): number | null;
 }
 
 /**

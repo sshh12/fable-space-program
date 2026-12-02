@@ -62,6 +62,19 @@
       },
       "provenTop": 4009.98,
       "provenBottom": -13286.44,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 2,
+        "encodedBytes": 8388,
+        "beyondTheEnvelope": 1215.87,
+        "greatest": 1531,
+        "median": 1312,
+        "shareOver1200m": 1,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0.0109
+      },
       "stable": {
         "0": {
           "witness": {
@@ -174,6 +187,19 @@
       },
       "provenTop": 5003.37,
       "provenBottom": -30974.539999999997,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 128,
+        "beyondTheEnvelope": 5003.33,
+        "greatest": 5004,
+        "median": 5004,
+        "shareOver1200m": 1,
+        "shareOver2000m": 1,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -292,6 +318,19 @@
       },
       "provenTop": 17818.379999999997,
       "provenBottom": -30620.809999999998,
+      "field": {
+        "stableLevel": 2,
+        "level": 6,
+        "cells": 24576,
+        "unit": 2,
+        "encodedBytes": 34692,
+        "beyondTheEnvelope": 464.07,
+        "greatest": 764,
+        "median": 493,
+        "shareOver1200m": 0,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0.0263
+      },
       "stable": {
         "0": {
           "witness": {
@@ -418,6 +457,19 @@
       },
       "provenTop": 7543.4800000000005,
       "provenBottom": -18028.199999999997,
+      "field": {
+        "stableLevel": 2,
+        "level": 6,
+        "cells": 24576,
+        "unit": 4,
+        "encodedBytes": 14628,
+        "beyondTheEnvelope": 635.72,
+        "greatest": 1365,
+        "median": 636,
+        "shareOver1200m": 0.00059,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0.0753
+      },
       "stable": {
         "0": {
           "witness": {
@@ -526,6 +578,19 @@
       },
       "provenTop": 1629.74,
       "provenBottom": -1291.85,
+      "field": {
+        "stableLevel": 2,
+        "level": 4,
+        "cells": 1536,
+        "unit": 1,
+        "encodedBytes": 32,
+        "beyondTheEnvelope": 29.71,
+        "greatest": 30,
+        "median": 30,
+        "shareOver1200m": 0,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -624,6 +689,19 @@
       },
       "provenTop": 3179.9100000000003,
       "provenBottom": -9056.26,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 128,
+        "beyondTheEnvelope": 1179.69,
+        "greatest": 1181,
+        "median": 1181,
+        "shareOver1200m": 0,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -736,6 +814,19 @@
       },
       "provenTop": 5261.14,
       "provenBottom": -7832.84,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 8,
+        "encodedBytes": 1852,
+        "beyondTheEnvelope": 544.07,
+        "greatest": 1661,
+        "median": 547,
+        "shareOver1200m": 0.00692,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0.0735
+      },
       "stable": {
         "0": {
           "witness": {
@@ -848,6 +939,19 @@
       },
       "provenTop": 5110.92,
       "provenBottom": -21526.59,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 128,
+        "beyondTheEnvelope": 3310.69,
+        "greatest": 3312,
+        "median": 3312,
+        "shareOver1200m": 1,
+        "shareOver2000m": 1,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -960,6 +1064,19 @@
       },
       "provenTop": 5450.9800000000005,
       "provenBottom": -33816.950000000004,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 128,
+        "beyondTheEnvelope": 5450.95,
+        "greatest": 5451,
+        "median": 5451,
+        "shareOver1200m": 1,
+        "shareOver2000m": 1,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -1072,6 +1189,19 @@
       },
       "provenTop": 12968.78,
       "provenBottom": -31729.8,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 128,
+        "beyondTheEnvelope": 1568.62,
+        "greatest": 1570,
+        "median": 1570,
+        "shareOver1200m": 1,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -1184,6 +1314,19 @@
       },
       "provenTop": 11453.22,
       "provenBottom": -28786.109999999997,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 128,
+        "beyondTheEnvelope": 3543.03,
+        "greatest": 3544,
+        "median": 3544,
+        "shareOver1200m": 1,
+        "shareOver2000m": 1,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -1308,6 +1451,19 @@
       },
       "provenTop": 27800.98,
       "provenBottom": -29090.309999999998,
+      "field": {
+        "stableLevel": 2,
+        "level": 6,
+        "cells": 24576,
+        "unit": 16,
+        "encodedBytes": 34188,
+        "beyondTheEnvelope": 1663.64,
+        "greatest": 5326,
+        "median": 1948,
+        "shareOver1200m": 1,
+        "shareOver2000m": 0.71075,
+        "changePerMetreOfGround": 0.0724
+      },
       "stable": {
         "0": {
           "witness": {
@@ -1440,6 +1596,19 @@
       },
       "provenTop": 5723.64,
       "provenBottom": -13063.44,
+      "field": {
+        "stableLevel": 2,
+        "level": 6,
+        "cells": 24576,
+        "unit": 8,
+        "encodedBytes": 34608,
+        "beyondTheEnvelope": 1171.66,
+        "greatest": 2304,
+        "median": 1258,
+        "shareOver1200m": 0.99945,
+        "shareOver2000m": 0.00182,
+        "changePerMetreOfGround": 0.0207
+      },
       "stable": {
         "0": {
           "witness": {
@@ -1560,6 +1729,19 @@
       },
       "provenTop": 10289.22,
       "provenBottom": -12206.14,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 8440,
+        "beyondTheEnvelope": 426.63,
+        "greatest": 527,
+        "median": 459,
+        "shareOver1200m": 0,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0.0144
+      },
       "stable": {
         "0": {
           "witness": {
@@ -1672,6 +1854,19 @@
       },
       "provenTop": 5329.570000000001,
       "provenBottom": -8486.73,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 8412,
+        "beyondTheEnvelope": 501.35,
+        "greatest": 613,
+        "median": 539,
+        "shareOver1200m": 0,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0.0094
+      },
       "stable": {
         "0": {
           "witness": {
@@ -1784,6 +1979,19 @@
       },
       "provenTop": 2695.21,
       "provenBottom": -15951.73,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 2,
+        "encodedBytes": 8348,
+        "beyondTheEnvelope": 1625.83,
+        "greatest": 2043,
+        "median": 1749,
+        "shareOver1200m": 1,
+        "shareOver2000m": 0.00053,
+        "changePerMetreOfGround": 0.0104
+      },
       "stable": {
         "0": {
           "witness": {
@@ -1896,6 +2104,19 @@
       },
       "provenTop": 2962.8700000000003,
       "provenBottom": -3068.4300000000003,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 940,
+        "beyondTheEnvelope": 39.29,
+        "greatest": 141,
+        "median": 40,
+        "shareOver1200m": 0,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0.185
+      },
       "stable": {
         "0": {
           "witness": {
@@ -2020,6 +2241,19 @@
       },
       "provenTop": 7131.1,
       "provenBottom": -7925.14,
+      "field": {
+        "stableLevel": 2,
+        "level": 6,
+        "cells": 24576,
+        "unit": 16,
+        "encodedBytes": 16376,
+        "beyondTheEnvelope": 624.25,
+        "greatest": 3355,
+        "median": 625,
+        "shareOver1200m": 0.09714,
+        "shareOver2000m": 0.00278,
+        "changePerMetreOfGround": 0.1163
+      },
       "stable": {
         "0": {
           "witness": {
@@ -2140,6 +2374,19 @@
       },
       "provenTop": 3128.17,
       "provenBottom": -11006.960000000001,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 128,
+        "beyondTheEnvelope": 1627.98,
+        "greatest": 1629,
+        "median": 1629,
+        "shareOver1200m": 1,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -2252,6 +2499,19 @@
       },
       "provenTop": 8420.5,
       "provenBottom": -11679.18,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 128,
+        "beyondTheEnvelope": 1120.33,
+        "greatest": 1121,
+        "median": 1121,
+        "shareOver1200m": 0,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -2370,6 +2630,19 @@
       },
       "provenTop": 3062.2000000000003,
       "provenBottom": -16826.34,
+      "field": {
+        "stableLevel": 2,
+        "level": 6,
+        "cells": 24576,
+        "unit": 1,
+        "encodedBytes": 512,
+        "beyondTheEnvelope": 2671.98,
+        "greatest": 2673,
+        "median": 2673,
+        "shareOver1200m": 1,
+        "shareOver2000m": 1,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -2490,6 +2763,19 @@
       },
       "provenTop": 2897.9100000000003,
       "provenBottom": -17549.739999999998,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 2,
+        "encodedBytes": 8336,
+        "beyondTheEnvelope": 1679.12,
+        "greatest": 2035,
+        "median": 1807,
+        "shareOver1200m": 1,
+        "shareOver2000m": 0.00339,
+        "changePerMetreOfGround": 0.0081
+      },
       "stable": {
         "0": {
           "witness": {
@@ -2602,6 +2888,19 @@
       },
       "provenTop": 2878.6200000000003,
       "provenBottom": -17482.429999999997,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 1,
+        "encodedBytes": 128,
+        "beyondTheEnvelope": 2878.58,
+        "greatest": 2879,
+        "median": 2879,
+        "shareOver1200m": 1,
+        "shareOver2000m": 1,
+        "changePerMetreOfGround": 0
+      },
       "stable": {
         "0": {
           "witness": {
@@ -2714,6 +3013,19 @@
       },
       "provenTop": 2366.8,
       "provenBottom": -13255.87,
+      "field": {
+        "stableLevel": 2,
+        "level": 5,
+        "cells": 6144,
+        "unit": 2,
+        "encodedBytes": 8372,
+        "beyondTheEnvelope": 1225.62,
+        "greatest": 1538,
+        "median": 1321,
+        "shareOver1200m": 1,
+        "shareOver2000m": 0,
+        "changePerMetreOfGround": 0.0083
+      },
       "stable": {
         "0": {
           "witness": {
@@ -2832,6 +3144,19 @@
       },
       "provenTop": 16968.78,
       "provenBottom": -43060.83,
+      "field": {
+        "stableLevel": 2,
+        "level": 6,
+        "cells": 24576,
+        "unit": 16,
+        "encodedBytes": 34296,
+        "beyondTheEnvelope": 5990.61,
+        "greatest": 10947,
+        "median": 6129,
+        "shareOver1200m": 1,
+        "shareOver2000m": 1,
+        "changePerMetreOfGround": 0.0593
+      },
       "stable": {
         "0": {
           "witness": {

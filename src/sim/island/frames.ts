@@ -27,9 +27,11 @@ export interface GroundOptions {
    * nothing is proven for the body, and the rules' `terrain.requestRadarAltitude` stands there). Absent: the
    * authority's. The terrain regime of a body begins no lower than its real ground needs (`regimeAltitude`), and
    * the ground ahead of a member's conic is looked for that much above the stable surface (`memberSurface`). It
-   * is asked only of a body whose stable surface is being asked (a loaded one).
+   * is asked only of a body whose stable surface is being asked (a loaded one). `dirFixed`: the body-fixed
+   * direction the bound is wanted at (the authority's `stableSurfaceBoundAt`: never above the body's own, and
+   * continuous in the direction); absent, the body's own.
    */
-  stableSurfaceBound?: (bodyId: string, lambdaMin: number) => number | null;
+  stableSurfaceBound?: (bodyId: string, lambdaMin: number, dirFixed?: Vec3) => number | null;
 }
 
 export class BodyFrames {
@@ -57,9 +59,16 @@ export class BodyFrames {
       const home = sites.length === 0 || (info.systemId !== null && homeSystems.has(info.systemId));
       const base = bodyEnvBase(info, { home, aboveStable: null });
       if (base.hasTerrain) {
-        // The bound of a body is the authority's (or the host's). A body for which nothing is proven says so once and is not asked again.
-        base.aboveStable = (lambdaMin: number): number | null => {
-          const bound = ground.stableSurfaceBound ? ground.stableSurfaceBound(id, lambdaMin) : terrain.stableSurfaceBound(id, lambdaMin);
+        // The bound of a body is the authority's (or the host's): BY PLACE where a direction is given (the trigger of the
+        // regime under a member's own sub-point, the hand-over of a query, the ground ahead of a conic), the body's own
+        // where none is (what a body is looked at against as a whole). A body for which nothing is proven says so once
+        // and is not asked again.
+        base.aboveStable = (lambdaMin: number, dirFixed?: Vec3): number | null => {
+          const bound = ground.stableSurfaceBound
+            ? ground.stableSurfaceBound(id, lambdaMin, dirFixed)
+            : dirFixed
+              ? terrain.stableSurfaceBoundAt(id, dirFixed, lambdaMin)
+              : terrain.stableSurfaceBound(id, lambdaMin);
           if (bound === null) base.aboveStable = null;
           return bound;
         };

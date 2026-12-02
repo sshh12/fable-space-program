@@ -149,7 +149,8 @@ blend's own two shares, in the same file, and scale with T). WHY NOT bound + mar
 is the whole answer only under 0.65 T; above 0.9 T a query is answered from the stable surface and between
 the two from a blend. Ground that stands B above the stable surface is met as it is only when B + margin <=
 0.65 T. With T = B + margin on Venus (B 10,947 m) a craft coming down on such ground would be 3 km inside it
-before a query saw it. `null` (nothing proven: the Earth and the Moon) is the rules' altitude, to the bit.
+before a query saw it. `null` (nothing proven: a tile set baked again since its pass; until 2026-12-01 the
+Earth and the Moon: BY PLACE, below) is the rules' altitude, to the bit.
 The bound is the provider's `stableSurfaceBound` (asked only of a loaded body, at the band of the query, and
 with the member's own sub-point passed on to the one place it is asked, `BodyEnvBase.aboveStable` made in
 `BodyFrames`: a bound stated per region is a change of that closure alone); a host may hand its own (`IslandDeps.ground`, `CreateSimOptions.ground`, `GroundOptions.stableSurfaceBound`).
@@ -173,7 +174,11 @@ resident level in use (2), metres:
 | mercury | 2,304 | 3,698 | 3,328 | 2,404 |
 | oberon, titania | 2,042, 2,034 | 3,296, 3,283 | | |
 | enceladus, rhea, iapetus, umbriel, ariel, charon | 1,661 to 1,364 | 2,709 to 2,253 | | |
-| ceres, deimos, dione, mimas, miranda, phobos, tethys; the Earth, the Moon (null) | under 1,200 | 2,000 (the rules') | 1,800 | 1,300 |
+| ceres, deimos, dione, mimas, miranda, phobos, tethys | under 1,200 | 2,000 (the rules') | 1,800 | 1,300 |
+| the Earth, the Moon (as whole bodies; null until 2026-12-01) | 6,580, 2,853 | 10,277, 4,543 | | |
+
+(These are the bodies' own bounds, the greatest anywhere on each. Since 2026-12-01 T under a member is made of the
+bound at its own sub-point: BY PLACE, below; this table is what T can reach at a body's worst place.)
 
 WHAT THE HIGHER TRIGGER COSTS. Only a member within reach of the ground is ever in the regime, and then one
 disc (1.5 km) per 500 m of ground travelled while its radar altitude is under T. On Venus it costs nothing in
@@ -186,6 +191,63 @@ pyramid). An orbit whose periapsis stays above the gate asks
 nothing at any speed. Ganymede's, Callisto's, Europa's, Triton's and Titan's bounds are the amplification's
 worst case, not ground that was found (the data's own part is under 1 m there): a tighter proof by the
 provider lowers T.
+
+**THE REGIME'S ALTITUDE BY PLACE** (the lead's decision of 2026-12-01 on the Earth and the Moon; built by the
+builder terrain-bounds, not by this package's builders; docs/handoff/solar-system-sim.md R2.10 is the provider's
+side and has the numbers). The bound B of the formula above is now the bound AT THE MEMBER'S OWN SUB-POINT:
+the terrain authority's `stableSurfaceBoundAt(body, dirFixed, band)`, a continuous upper envelope of what is
+proven per cell of a grid over the body, never above the body's own `stableSurfaceBound`. FOR EVERY BODY, THE
+EARTH AND THE MOON INCLUDED: their bound is proven (6,580 m and 2,853 m as whole bodies) and no longer null,
+so what the paragraph and the table above say of "null: the Earth and the Moon" and section 7's "nothing is
+proven on the Earth and the Moon" are SUPERSEDED. T stays a function of the member's state alone, and the
+blend's two shares are as they were.
+- WHAT CHANGED IN src/sim/island: the closure `BodyEnvBase.aboveStable` made in `BodyFrames` (frames.ts) asks
+  the authority's `stableSurfaceBoundAt` where a direction is given and `stableSurfaceBound` where none is;
+  `GroundOptions.stableSurfaceBound` (a host's own bound) has an optional third argument, the direction;
+  comments in environment.ts and in `regimeOf` (island.ts). Nothing else: the three places that asked with a
+  direction already did (`regimeOf`: the member's sub-point; `IslandEnv.terrainHeight`: the direction of the
+  query, which is what its radar altitude is measured under; `BodyFrames.memberSurface`: the point of the
+  conic the ground is looked for under, so the conic's ground is raised by the bound THERE and a pass over a
+  plain is no longer taken off its conic for a mountain elsewhere).
+- WHAT STAYS THE BODY'S OWN: everything about HOLDING a body (the ground gate: the top of the range + the
+  rules' altitude + 100 m; `withinReach`, `pathBelow`, `asksGround`), the ground ceiling, and the altitude under
+  which a member's regime is looked at at all (`regimeOf`: `base.top + regimeAltitude(base, rules, band) +
+  GROUND_GATE_MARGIN` with the body's own bound, the greatest anywhere; under the rules' 50 km on every body
+  today, so nothing moved there).
+- THE NUMBERS (R2.10's table). The Moon: T is the rules' 2 km on 99.8 % of the surface (the bound exceeds
+  1,200 m on 0.15 %, at the two poles: T up to 4.5 km there); the landing site of the original mission 634 m
+  (656 m within 30 km). The Earth: the bound exceeds 1,200 m on 13 % of the surface (the mountain ranges, the
+  high islands and steep coasts) and 2,000 m on 0.7 %; K2 3,071 m (T 4,879 m), Dhaulagiri 2,959 m; THE LAUNCH
+  SITE 1,585 m at the pad, 1,632 m within 10 km (T 2,592 to 2,665 m): NOT under 1,200 m as the decision
+  assumed. The record's 995 m there (R2.9) measured the ground above the SEA where the stable surface lies
+  under it; `IslandEnv.terrainHeight` measures the radar altitude of its hand-over from the stable surface
+  itself, and within a kilometre of the pad that surface is 280 to 380 m under the sea with the ground at sea
+  level: 499 m of data within 2 km, and the amplification's worst case (796 m) on top. The pass was corrected
+  (R2.10). The original flight does not move for it (below).
+- NO STEP, AND HOW MUCH PER TICK. The bound changes by at most G metres per metre of ground (R2.10's last
+  column: the Earth 0.27, the Moon 0.05, Mars and Venus under 0.1), so T by at most G / 0.65 per metre. Over a
+  control tick a member at ground speed v sees T move by G v / (0.65 x 30): the request of the regime's disc
+  is still awaited before any of the regime's surface is taken (a tenth of T, 200 m at the least) while
+  G v < 3,900 m/s, 14 km/s over the Earth's steepest cell. What a READ-OUT moves by from the trigger's change
+  alone, beyond the two surfaces' own change under the craft: (fine - stable) x the change of the regime's
+  share, and the share changes by at most 4 h / T^2 per metre of T at radar altitude h: per metre of ground at
+  most 4 h G |fine - stable| / (0.65 T^2). Measured (tests/unit/sim-island/boundByPlace.test.ts): from the
+  Tarim basin into the Karakoram at 240 m/s, 1.5 km over the stable surface, T rises from 2,000 to over
+  4,000 m; the test prints the largest change per tick (section 4.2's hand-over on the lunar descent: 0.90 m
+  per pilot tick).
+- TESTS (tests/unit/sim-island/boundByPlace.test.ts, on the shipped library and the baked tiles): a descent
+  onto K2 and onto Dhaulagiri (the ground stands more than 2 km above the stable surface: with the rules' 2 km
+  alone the craft is hundreds of metres inside the mountain before anything is met, shown by the same descent
+  with the host's bound null) and onto the Moon's worst place outside its polar pattern ends in contact AT the
+  ground: the centre of mass is never under the collision surface before the first contact by more than a
+  step's travel, and the first contact is made within the craft's size of it; the same hash at every control
+  tick with the tiles about the K2 descent resident and loaded on demand; the track of the paragraph above.
+  The tests of the per-body trigger (the table of tests below, 6 to 8: the Mars witness, the summit above
+  25 km, Venus's number) pass unchanged.
+- THE ORIGINAL FLIGHT: `npm run test:mission` 39 of 39 at d534fd6218d2189d with the Earth and the Moon on
+  the field (R2.10 has the runs). Not because the launch site's trigger is the rules' (it is 2.6 km): nothing
+  the flight decides, and no milestone's record, reads a height query between 1.8 and 2.4 km over the stable
+  surface above the pad.
 
 **THE GROUND CEILING IS THE BODY'S** (the lead's decision; request island-core-8 is its record).
 `VesselEnvironment.groundCeiling` (src/core/contracts/simInternal.ts): above it no ground query is made. It
@@ -565,7 +627,8 @@ has the rule as code (`applyStamped`, `stepBoth`); every replica test goes throu
     IT HOLDS FOR EVERY BODY (section 0.4): of an away body (one outside the launch sites' planet systems) a
     vessel has the ground only while its island, or the far set, holds the body for it; H there is the
     body's regime altitude `regimeAltitude` (the rules', or more where the proven bound of the real ground
-    above the stable surface asks for it); every other vessel is answered from the top of the body's
+    above the stable surface asks for it: since 2026-12-01 the bound AT THE MEMBER'S OWN SUB-POINT, on the
+    home bodies too: 0.4, BY PLACE); every other vessel is answered from the top of the body's
     elevation range, loaded or not, and the island does not move while a body it needs is not in. Read-outs
     are defined once `terrainPending()` has been asked and awaited after an advance, an add or a restore
     (between the two a member that has just come within reach reads the top of the range, a bound).
@@ -800,6 +863,12 @@ No step: the hand-over is quieter than the ground the pilot flies over below it.
    command part of the roster does. The shared universe gives every unattended commandable ship its own
    island (universe-directory).
 6. **Left of the ground of an away body** (0.4), each stated, none hidden in the code:
+   - THE TRIGGER IS BY PLACE since 2026-12-01 (0.4, BY PLACE; builder terrain-bounds): one closure in
+     frames.ts, an optional argument of `GroundOptions.stableSurfaceBound`, comments. The Earth and the Moon
+     are on it. What it leaves: over the launch site the trigger is 2.6 km, not the rules' 2 km (the proven
+     bound there is 1,585 m, of which 796 m are the amplification's worst case of the whole Earth; a bound of
+     the amplification by effective level would bring it under 1,200 m only away from the coast, where the
+     manifest's source rectangles end). The golden does not move.
    - `TerrainProvider.ensureLoaded` is still in the contract: nothing of src/sim calls it, but the renderer,
      the app's test hooks, labs, tools and other packages' tests do (request island-core-8, item 2).
    - A fast low pass WITHIN REACH OF THE GROUND on a body with a large bound sweeps discs (Ganymede: four a
@@ -874,11 +943,13 @@ the sample ticks; `tests/mission/rebaseline/2026-11-30-stable-after.json` the mi
 - A rails advance looks ahead with the attitudes of its start: where an attended member turns or tracks
   during the advance, the tick of a wake-up may differ from stepping by the origin's offset from the centre
   of mass (metres on a margin of 200 m), never by a pass through a margin.
-- The rule of invariant 12 holds where the regime's surface is within the hand-over of the stable one. On an
-  away body that is PROVEN: the regime's altitude is made of the provider's bound (0.4). On the Earth and the
-  Moon nothing is proven (`stableSurfaceBound` is null: their tile sets have sparse levels) and the trigger is
-  the rules' 2 km: ground that stands more than 0.65 x 2 km above the surface the pinned pyramid resolves
-  would be met late (the Moon's pinned band is 2,665 m; no such ground was found on the two).
+- The rule of invariant 12 holds where the regime's surface is within the hand-over of the stable one. That is
+  PROVEN on every body, the Earth and the Moon included since 2026-12-01: the regime's altitude under a member
+  is made of the provider's bound at its own sub-point (0.4, BY PLACE). (Before, the two home bodies were on
+  the rules' 2 km with nothing proven, and such ground WAS there: on K2 the ground stands 2,266 m above the
+  stable surface, and a descent onto it was 700 m inside the mountain before anything was met.) NOT in the
+  provider's proof: the blend rings of the pads' flatten discs, where the collision surface interpolates across
+  a quad in which the pad's weight changes (metres; docs/handoff/solar-system-sim.md R2.10).
 - **Between an advance and the next awaited `terrainPending()`** a member that has just come within reach of
   the ground of an away body reads the top of the range (a bound), not the surface; the step is not affected
   (it is not made before the body is in).

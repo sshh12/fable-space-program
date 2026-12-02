@@ -609,6 +609,7 @@ async function boot(): Promise<void> {
     residency: () => ({ availableLevel: 0, finalLevel: 0, complete: true }) as unknown as ReturnType<TerrainProvider['residency']>,
     elevationRange: (bodyId) => ({ min: groundOverride?.[bodyId] ?? LAB_GROUND[bodyId] ?? 0, max: groundOverride?.[bodyId] ?? LAB_GROUND[bodyId] ?? 0 }),
     stableSurfaceBound: () => 0,
+    stableSurfaceBoundAt: () => 0,
   };
   const chase = createChaseRig({ defs, terrain });
   const cockpit = createCockpitRig({ defs });
