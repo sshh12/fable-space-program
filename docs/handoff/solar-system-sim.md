@@ -154,7 +154,7 @@ and on the collision surface stay inside the range and no higher above the stabl
 | 6 | The closest-approach scan loses a minimum at either end | **fixed** (R1) | tests/unit/solar-system/closestApproachEnds.test.ts |
 | 7 | An open root patch is predicted for 60 days | **fixed**: to `PredictOptions.lostDistance` or MAX_PATCH_SPAN; and the sphere-entry search no longer crawls on a near-radial escape | tests/unit/solar-system/openRootPatch.test.ts |
 | 8 | No approach inside the target's own sphere | **fixed**, in a closed orbit too: the next periapsis | tests/unit/solar-system/targetInsideSphere.test.ts, tests/unit/sim-world/targetReadout.test.ts |
-| 9 | The chain search's two edges | **fixed**: the last sample interval; two open conics by their dynamics. The review's four far shallow minima were not reproduced and are not claimed | tests/unit/solar-system/chainApproach.test.ts |
+| 9 | The chain search's two edges | **fixed**: the last sample interval; two open conics by their dynamics. The review's four far shallow minima: found and fixed after review 2 (R2.11, N7: an approach listed twice) | tests/unit/solar-system/chainApproach.test.ts |
 | 10 | The 1 mm at 250 years is met by a function nothing calls | **the claim is withdrawn** (R1.6); the one call is island-core's and moves the golden | |
 | 11 | The Earth is in the equinox-of-date frame | **stated** (R1.5); request solar-system-sim-7 is with shell-menu, open | |
 | 12 | Three things depend on the step sequence | island-core's | |
@@ -404,6 +404,98 @@ regional one (671 m), which is the honest number where level 12 covers.
   faces), 2,423 m at the south pole and 1,007 m at the north, and again at 89.8 degrees in level 5: what a seam of
   the bake's polar data would look like (the next is 798 m at 87.17 S). Outside 87.2 degrees of latitude the
   Moon's worst is 797 m of data (67.11 N 2.11 W), 1,228 m with the amplification's worst case.
+
+### R2.11 After review 2 (docs/qa/v2/solar-system-sim.review-2.md): N1, N2, N3, N6, N7
+
+One short round (sim-minors, 2026-12-01), commits 3e32fc1 (N6), 024fad0 (N1 to N3), f2658a7 (N7). The mission
+after all five: **39 of 39 at d534fd6218d2189d**. The view reference (tests/unit/sim-world/viewReference.test.ts)
+did not move: no by-design entry was added. N4 needs nothing; N5 and N8 are not of this round.
+
+| | State | The test, on the code before and now |
+|---|---|---|
+| N1 a refusal hangs an awaiter | **fixed** (the policy's part; the runners and the contract are the lead's, 2aa6625, 5d20c66) | T11 in tests/unit/sim-world/lazySlots.test.ts: hung, passes; tests/unit/sim-island/terrainPolicy.test.ts 4 of 5 red, 5 of 5 |
+| N2 the impact hint's slot | **fixed**: the hint holds no body | T4: the body held under `impact:meridian-lunar`, now nothing held; T12b: 21 loads in 20 changes, now none |
+| N3 slot names | **fixed**: every policy's slots under a name of its own | T5: `TerrainNotLoadedError` inside `step()`, now the hashes of a session that was alone; the policy's test 3 of 3 red, 3 of 3 |
+| N6 the approach after it has passed | **fixed** | targetInsideSphere.test.ts and targetReadout.test.ts: 3 red (an approach -1 s, -600 s from now), 9 of 9 |
+| N7 the four far minima | **fixed**, and the cause found | chainApproach.test.ts: 300 seeded pairs against a 1 s brute force, 272 of 300, now 300 of 300 |
+
+**N6.** `closestApproachToBody(system, patches, targetId, ut)` (src/sim/nav/readouts.ts; a fourth argument, its
+one caller passes the present instant) reads only a marker that is not passed. One addition to the letter of
+the finding: a patch about the target that ends 'closed' is one revolution of an orbit that repeats, so its
+periapsis AHEAD is listed (the marker's instant plus whole periods) however long ago the list was predicted.
+Without it finding 8's tile ("in orbit it names the next periapsis") would go blank after the first periapsis of
+a coast on rails, where it showed a past one before.
+
+**N7.** The four were not passed over by the samples. A shallow far approach was LISTED TWICE: found from the
+sampled minimum over both its intervals and again from the turning of the range rate in one of them, and the two
+answers were taken for one when they lay within 0.01 s; two golden sections of a minimum thousands of
+kilometres deep in tens of thousands differ by more. The duplicate took the place of the third approach. Now
+every interval between two samples is searched at most once, and no two answers are compared. And as the review
+asked, a long piece is sampled by its dynamics: an interval of the grid of a piece with a closed conic is walked
+through by the local step (a 64th of the local period, as for two open conics) wherever that is under half the
+grid's (two ellipses of ten days: a grid of 3.75 h, the periapsis passed in minutes; one of two approaches
+300 s apart was found, now both); where it is not, the grid is what it was, to the bit. The step of two open
+conics is no longer held at a 200,000th of the piece (105 minutes on an escape of forty years, where both
+approaches of the two hyperbolas of finding 9 were found from six starts of thirteen; now from all): its floor
+is the tolerance, and a search that has used half its sample budget finishes in equal steps. The search ends
+with the `count`-th approach instead of sampling the whole span first. Signatures and options unchanged.
+- The test's 300 pairs are tests/unit/solar-system/chainPairs.ts (one seed; the reviewer's seeds are not in the
+  repository): sixty each of two low orbits, a hyperbola against a low orbit, two hyperbolas, two ellipses of
+  ten days at any phase, and two with their periapses together; the brute force has a propagator of its own
+  (the test holds it within 0.5 m of the simulation's; measured 0.02 m). Before: 9 pairs with an approach listed twice, 19 with an approach at the
+  periapsis of a ten-day ellipse not found. It costs the suite about thirty seconds.
+- For src/sim/orbit/conjunction: its suites (conjunction.test.ts, tests/universe/measure and rules-u1-u5) with
+  the chain test, 80 of 80 before and 86 of 86 after (three more are universe-directory's own new scenarios, three
+  the chain test's). A list can differ from before by up to the tolerance in an approach's instant (the search
+  brackets one interval where it bracketed two; measured 0.5 ms on 466 approaches), has no approach twice, and
+  can be longer about the periapsis of a long ellipse.
+- Cost, old and new alternating in one process, the machine loaded: three LEO orbits 0.093 ms, now 0.062 ms;
+  LEO against a 10-day ellipse over 30 days: the next three 23.97 ms, now 0.20 ms (it ends with the third);
+  every approach (466) 29.86 ms, now 25.93 ms.
+- Left, stated in the module: an approach narrower than a sample interval whose two ends show neither a
+  turning nor a lower sample (a maximum and a minimum inside one interval) is passed over.
+
+**N1, N2, N3: what a session holds of the terrain authority** (src/sim/island/terrainPolicy.ts,
+src/sim/view/seat.ts; these are the sentences for docs/handoff/island-core.md 0.4 and 5.6, which held another
+builder's uncommitted lines when this was written, as did src/sim/island/island.ts).
+- **N1, the rule.** `TerrainPolicy.pending()` is the requests IN FLIGHT and nothing else: it settles when every
+  one is answered, a refusal included, and is null while a refusal stands; the owner holds (`terrainHeld`) and
+  says why (`terrainRefusal`). A caller asks for the refusal after EVERY `terrainPending()`, before it awaits
+  and before it takes a null to mean that it can move (the session contract; `awaitSessionTerrain`). WHEN A
+  REFUSED REQUEST IS ASKED AGAIN, as a function of its own side's calls: (1) when the same policy lets go of a
+  slot; (2) at the owner's first LOOK after a body the refusal named as held is no longer loaded, which is the
+  session's NEXT call after somebody else's release; (3) at every 120th look otherwise (room that came free
+  without a body being released); (4) `retry(slot, true)`. A look is one `terrainPending()`, `terrainHeld()`,
+  `step()` or `advanceTo()` of an island and one `terrainHeld()` of a far set: every `terrainPending()`, `held`,
+  `step()`, rails advance and frame of a session. While it is asked again a request is in flight, not refused.
+  `settleRequests` (src/sim/world/start.ts) asks for the refusal once nothing is in flight: a start that is
+  refused rejects `ready` with the sentence, as before. This replaces 0.4 item 7's "`terrainPending()` then
+  stays non-null with a promise that settles when the request is in".
+- **N2, the choice: the hint holds NO body.** What the hint is for: a prefetch of the full-detail tiles at the
+  predicted impact point, so that the disc of the terrain regime is in memory when the craft gets there (in a
+  frame loop that does not await: no step on incomplete data, no warp clamp under 300 m). Nothing reads a height
+  through it: the marker, the plan and the read-outs take the stable surface, or the top of the range of a body
+  that is not held. So `PilotSeat.hintImpact` gives the island a point only where the marker stands on ground
+  the craft HAS (a home body; the island's own away body while `Island.hasGround`), and `null` at every look
+  without one (no impact any more, a marker on a body nobody holds, the vessel on the ground, the pilot gone to
+  another vessel), which lets the slot go. LOST without the body held: the head start of those tiles before the
+  hand-over into the body's sphere, for a point that was decided against the top of the range and is predicted
+  again on the surface as soon as the island holds the body, when the hint follows. NOT EXACT: the island lets
+  go of its body inside a step and the seat says null at the next control tick or before the next rails
+  advance, so the hint's slot can keep the body for one control tick more; and `Island.hintImpact` itself still
+  takes any point (the rule is its one caller's, stated in api.ts).
+- **N3, the choice: a name the policy takes, not one it is given.** Every policy takes its slots at the
+  authority under `policy-<n>/<slot as its owner calls it>`, n counted by the module, one for every policy made:
+  there is no id to pass and none to get wrong, so no two policies can hold, replace or release each other's
+  slots whatever their islands, far sets and vessels are called (two sessions of one scenario both have an
+  island 'local' and a vessel of the same id). Unique among the policies of one instance of the module, which is
+  where a provider object can be shared. `TerrainPolicy.name`, `providerSlot(slot)`, `ownSlot(providerSlot)`; the
+  owners' side is unchanged, and the universe host passes nothing new. This corrects 0.4's "give every set over
+  one provider its own `id`, or its own policy" to: every set over one POLICY its own `id`; sets over different
+  policies cannot meet. Inside one policy the names are still its owners' to keep apart.
+- Request island-core-9 (open, not blocking): tests/unit/session/lazyBody.test.ts:86 states the old promise and
+  is red; two filters of tests/universe/lazy-terrain.test.ts pass without testing; three comment sentences of
+  src/universe/host.ts describe the old promise.
 
 ## R1. The fix round after review 1 of the foundations (docs/qa/v2/solar-system-sim.review-1.md)
 
