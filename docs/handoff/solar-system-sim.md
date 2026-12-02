@@ -718,7 +718,9 @@ are still in the data: the oceanic islands and the lunar poles are the fields' g
 - The Earth's and the Moon's declared ELEVATION RANGES are still not proven (R2.8, unchanged).
 - The fields' greatest cells on the two home bodies are R2.9's two finds (the oceanic islands, the lunar poles):
   the tools are to be run again by terrain-artefacts after its bakes; no test pins their values.
-- Not run here: the browser suites; the whole unit tree (the suites named above were).
+- Not run here: the browser suites and the rest of the unit tree. Run besides the suites named above, on d5b21401
+  (19:20): tests/unit/sim-world, tests/unit/solar-system and tests/unit/flight-ui whole, 369 passed and 15 skipped
+  (the view reference and the scenario starts among them: no recorded read-out moved).
 
 **THE MOON AFTER ITS POLAR RE-BAKE** (terrain-artefacts, 0f49bf72: 208 tiles of levels 4 to 6 at the two caps, the
 resident levels 0 to 3 left as they were, the content hash unchanged). The home tool run again on it: the data
