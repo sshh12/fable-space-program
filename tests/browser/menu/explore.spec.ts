@@ -166,6 +166,25 @@ test('the whole dive AS SHIPPED, by day and by night: ten frames of each, from t
   await expectNoErrors(page, pageLog);
 });
 
+test('the Hangar by night AS SHIPPED, turned in twelve steps: where the floodlights stand against the stack', async ({ page, pageLog }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const log: string[] = [];
+  // Less motion: the turntable does not drift, so each picture is one bearing.
+  await openLab(page, '&queue=free&padhour=23&reduced=1');
+  await press(page, 'Enter', 'hub/play', 'launch');
+  await press(page, 'KeyE', 'hub/hangar');
+  await heroSettled(page, 60);
+  for (let i = 0; i < 12; i++) {
+    const e = await ev(page);
+    log.push(`hangar-night-turn${i}: ev ${e.ev100.toFixed(2)} (the meter's ${e.targetEv100.toFixed(2)})`);
+    await saveScreenshot(page, 'shell-menu', `explore-hangar-night-turn${i}`);
+    await page.keyboard.press('KeyL');
+    await settle(page, 90);
+  }
+  console.log(`[explore hangar night]\n${log.join('\n')}`);
+  await expectNoErrors(page, pageLog);
+});
+
 test('the menu orbit between the meter and the thin line', async ({ page, pageLog }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const log: string[] = [];
