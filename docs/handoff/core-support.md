@@ -1791,3 +1791,35 @@ columns, everything behind switches, the default look 2.
   `CURVE_AB=shoulder npx playwright test tests/browser/integration/curve-ab.spec.ts --project=functional
   -g "shoulder: <name>"` through `node tools/dev/heavy.mjs --class=gpu`. RENDER_API 13.1 has looks 3 and
   4 only: add 5 and 6 when the lead has chosen.
+- **The sheet batch ran and I read it** (36 of 36, 23.6 min; `out/scratch/core-support/perchannel.log`; the
+  bullet above was written while it ran: nothing is left for a successor but the lead's choice).
+  - THE METER'S OWN TARGET for the two pinned cloud frames: `ocean-climb-400km` 15.58 (rendered at its pin,
+    14.00: 1.6 stops over what the meter asks), `ocean-climb-20km` 15.11 (1.1 stops over). The deck's
+    relief where look 2 is pure white, standard deviation in levels: 400 km 0.86 (look 2) / 0.64 (3b) /
+    0.68 (3c); 20 km 0.91 / 0.51 / 0.50. No curve gives that deck relief; its exposure does.
+  - Pure white / a clipped channel, % of the frame, look 2 -> 3b -> 3c: `pad-sunset` 10.51 -> 0.17 -> 0.00 /
+    14.60 -> 1.63 -> 5.18; `ocean-climb-2m` 18.19 -> 5.55 -> 1.52 / 11.95 -> 0.01 -> 0.15;
+    `ocean-climb-200m` 10.05 -> 2.35 -> 0.37 / 6.39 -> 0.00 -> 0.01; splashdown under overcast 13.03 ->
+    0.19 -> 0.09 / 4.98 -> 0.07 -> 0.10; the dawn splashdown before the contact 12.87 -> 0.03 -> 0.00 /
+    23.27 -> 0.48 -> 11.68, at +3 s 3.39 -> 3.24 -> 1.88 / 16.57 -> 11.07 -> 15.00, at +15 s 10.41 -> 1.05
+    -> 0.00 / 16.51 -> 0.65 -> 8.19; `sweep-cockpit-leo` 6.23 -> 1.61 -> 0.64 / 6.01 -> 2.56 -> 3.51;
+    `sweep-app-cockpit` 0.32 -> 0.24 -> 0.17 / 4.50 -> 2.31 -> 4.22; `reentry-peak-heating` 0.25 -> 0.19 ->
+    0.13; `leo-night` 0.35 -> 0.24 -> 0.15; `ascent-10km` 0.07 -> 0.02 -> 0.00; `pad-noon` and `leo-day`
+    unchanged but for 0.03 and 0.04 % of their pixels.
+  - Either would move 30 of the 33 checkpoints (the same eight in more than 1 % of their pixels as in
+    section 17). Against the references this time: 28 identical; the three stale ones; `lunar-touchdown`
+    (not exact); and `sweep-app-pad` in 279 pixels, which was identical two hours before on the same
+    render core: the app's own page has moved in the tree since (not looked into; the lead's gate will say).
+  - WHAT I SEE (`shoulder-pad-sunset.png`, `shoulder-ascent-10km.png`, `shoulder-splashdown-at-dawn.png`).
+    3b: the plume has its white core in a yellow edge again and the canopies are white, yellow and orange
+    as in look 2; but the sunset sky is a pale cream with its clouds barely there and no orange (better
+    than look 2's blank, far from look 3's sky), and so is the dawn sky. 3c: the plume keeps a white core
+    (a little more orange around it), the sunset sky has its warm side and its clouds again and the dawn
+    sky its peach clouds; the canopies' white gores take a faint peach cast (nothing like look 3's
+    salmon). I WOULD SHIP 3c. Still wrong in it: (1) in warm highlights the red channel stands at 255
+    while the picture is not white (5 % of the sunset frame, 8 to 15 % of the dawn frames have a channel
+    at 255, 0 % pure white): the held share is not bounded after the outset as look 3's was; a bound
+    there costs the last of the plume's edge and is a number to try; (2) the white gores' cast, if the
+    lead's eye minds it: the share is one constant (`hue`, 0.4; 0.25 would halve it and the sky's warmth
+    with it); (3) the cloud decks and anything else between 1.0 and 2.3 pre-exposed are 5 to 8 levels
+    under look 2's white, in every candidate.
