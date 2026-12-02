@@ -431,7 +431,9 @@ describe('U18: overload and holds', () => {
     fly(rg, 'bob', 'b');
     const island = rg.u.islandOf('a')!;
     rg.effects();
-    const own = rg.u.fallBehind(island.id, 0.5)!;
+    // U18.behind: the island DOES leave onto a clock of its own.
+    expect(rg.u.fallBehind(island.id, 0.5)).not.toBeNull();
+    const own = rg.u.clocks.get(island.clockId)!;
     expect(own.behind).toBe(true);
     expect(own.rate).toBe(0.5);
     expect(own.limitedBy?.kind).toBe('held');

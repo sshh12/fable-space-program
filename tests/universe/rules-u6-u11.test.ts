@@ -128,6 +128,8 @@ describe('U6: rate', () => {
       if (before < 55 * TPS && before > 15 * TPS) rates.set(50, Math.max(rates.get(50) ?? 0, clock.rate));
       if (before < 9 * TPS) rates.set(1, Math.max(rates.get(1) ?? 0, clock.rate));
     }
+    // U6.approach: the clock was SEEN inside both bands (without the step-down it is past the approach before a look falls in either).
+    expect([...rates.keys()].sort((a, b) => a - b)).toEqual([1, 50]);
     expect(rates.get(50)).toBeLessThanOrEqual(50);
     expect(rates.get(1)).toBe(1);
   });
@@ -683,7 +685,10 @@ describe('U11: leaving a clock', () => {
     const clock = clockOf(rg, 'ann');
     expect(clock.kind).toBe('private');
     expect(clock.tick0).toBe(stamp);
-    const notice = pick(rg.effects(), 'notice').find((n) => n.notice === 'departure')!;
+    // U11.notice: the others ARE told of the departure.
+    const notices = pick(rg.effects(), 'notice').filter((n) => n.notice === 'departure');
+    expect(notices).toHaveLength(1);
+    const notice = notices[0]!;
     expect(notice.accountIds).toEqual(['bob']);
     expect(notice.untilUpMs).toBe(rg.time.upMs() + rg.u.rules.time.departureNoticeTime * 1000);
     // Bob is not affected: still on the live clock, at 1x.

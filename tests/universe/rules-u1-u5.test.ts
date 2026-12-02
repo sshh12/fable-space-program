@@ -45,6 +45,8 @@ describe('U1: forward only', () => {
     const head = rg.u.vessel('ferry')!.headTick;
     expect(head).toBe(first.tick);
     const island = rg.u.islandOf('ferry')!;
+    // U1.report: the report of an earlier tick is REFUSED where it comes in (it never reaches the state, which would throw).
+    expect(() => rg.u.report(island.id, island.epoch, head - 10, [at('ferry', rg.earth, near(rg, 'station', head, { x: 3000, y: 0, z: 0 }))])).not.toThrow();
     expect(rg.u.report(island.id, island.epoch, head - 10, [at('ferry', rg.earth, near(rg, 'station', head, { x: 3000, y: 0, z: 0 }))])).toBe(false);
     expect(rg.u.vessel('ferry')!.headTick).toBe(head);
     const rec = rg.u.vessel('ferry')!;
@@ -427,6 +429,8 @@ describe('U4: the claim in three steps', () => {
     const fx = rg.effects();
     const inputs = pick(fx, 'islandInput').filter((e) => e.islandId === ahead.id).map((e) => e.input);
     expect(inputs).toEqual([expect.objectContaining({ kind: 'reservation', state: 'denied', tick: ahead.tick }), expect.objectContaining({ kind: 'remove', vesselId: 'station', tick: ahead.tick })]);
+    // U4.losing.offer: the loser IS offered something.
+    expect(pick(fx, 'offer').map((o) => o.accountId)).toEqual(['bob']);
     const offer = pick(fx, 'offer').find((o) => o.accountId === 'bob')!;
     expect(offer.offers.map((o) => o.kind)).toEqual(['hold', 'askAdvance']);
     expect(ahead.heldFor.has('reservation')).toBe(false);
