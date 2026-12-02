@@ -399,5 +399,14 @@ describe('closestOnTrack and spheroidRadius', () => {
     }
     // the mean sphere of the definitions (58,232 km) stands 2,036 km below the equatorial surface
     expect(spheroidRadius(a, c, 0) - 58232e3).toBeCloseTo(2036e3, -3);
+    // and it is the simulation's own surface of reference (BodySystem.surfaceRadius) for the bodies with a shape
+    for (const id of ['saturn', 'jupiter', 'mercury', 'mars']) {
+      const shape = world.defs.bodies[id]!.shape!;
+      for (const lat of [0, 12, 45, -62, 90]) {
+        const own = spheroidRadius(shape.equatorialRadius, shape.polarRadius, Math.sin(lat * DEG));
+        const sim = world.system.surfaceRadius(id, { x: Math.cos(lat * DEG), y: 0, z: Math.sin(lat * DEG) });
+        expect(Math.abs(own - sim)).toBeLessThan(1e-6);
+      }
+    }
   });
 });

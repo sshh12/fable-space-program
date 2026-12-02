@@ -320,6 +320,9 @@ export interface ArrivalRecord {
   /** The lowest periapsis the plan may use, and the floor the capture burn is held to at the latitude of its periapsis (above the spheroid there). */
   periapsisFloor: number;
   captureFloor: number;
+  /** The approach periapsis above the spheroid under it at the capture's plan: by the pilot's own reckoning, and as the map's periapsis marker shows it (`Marker.altitudeAsl`; NaN when the marker has none). */
+  approachAltitudeOwn: number;
+  approachAltitudeAsl: number;
   /** The capture orbit as flown: periapsis, apoapsis, inclination to the moon's plane, and how far its periapsis lies out of that plane. */
   flownPeriapsis: number;
   flownApoapsis: number;
@@ -1457,16 +1460,21 @@ export class TransferPilot extends PilotCore {
   }
 
   /**
-   * The lowest a capture burn and the orbit it leaves may come to a body's centre: above its air's top plus
-   * KICK_FLOOR_MARGIN of it, or above its highest ground (the definition's declared `maxElevation`, the top of the
-   * terrain's elevation range: never a height query) plus CAPTURE_GROUND_MARGIN. Measured from the body's SPHEROID
-   * under the periapsis (`sinLat`: the sine of its planetocentric latitude; the equator, the highest, by default):
-   * the mean sphere of an oblate giant stands thousands of kilometres off its surface.
+   * The lowest a capture burn and the orbit it leaves may come to a body's centre, the higher of two:
+   *   - its air's top plus KICK_FLOOR_MARGIN of it, above the body's SPHEROID under the periapsis (`sinLat`: the
+   *     sine of its planetocentric latitude; the equator, the highest, by default): the air, its entry event and
+   *     the altitude read-outs follow the spheroid, and the mean sphere of an oblate giant stands thousands of
+   *     kilometres off it;
+   *   - its highest ground (the definition's declared `maxElevation`, the top of the terrain's elevation range:
+   *     never a height query) plus CAPTURE_GROUND_MARGIN, above the sphere of its REFERENCE RADIUS: terrain heights
+   *     are metres above that radius, whatever the body's shape.
    */
   private captureFloor(bodyId: string, sinLat = 0): number {
     const d = this.defs.bodies[bodyId]!;
-    const surface = d.shape ? spheroidRadius(d.shape.equatorialRadius, d.shape.polarRadius, sinLat) : d.radius;
-    return surface + (d.atmosphere ? (1 + KICK_FLOOR_MARGIN) * d.atmosphere.simTop : (d.terrain?.maxElevation ?? 0) + CAPTURE_GROUND_MARGIN);
+    const spheroid = d.shape ? spheroidRadius(d.shape.equatorialRadius, d.shape.polarRadius, sinLat) : d.radius;
+    const air = d.atmosphere ? spheroid + (1 + KICK_FLOOR_MARGIN) * d.atmosphere.simTop : 0;
+    const ground = d.terrain || !d.atmosphere ? d.radius + (d.terrain?.maxElevation ?? 0) + CAPTURE_GROUND_MARGIN : 0;
+    return Math.max(air, ground);
   }
 
   /** The unit vector of a body's north pole in the axes its vessels' states are in (its spin axis). */
@@ -1492,7 +1500,13 @@ export class TransferPilot extends PilotCore {
     const R = this.equatorialRadius(bodyId);
     // the floor under the periapsis of the approach: the spheroid at its latitude (the equatorial radius under a periapsis on the equator)
     const here = conicFromState(mu, this.v.r, this.v.v, s.simUt);
-    const floor = this.captureFloor(bodyId, v3.dot(here.P, this.poleOf(bodyId)));
+    const sinLat = v3.dot(here.P, this.poleOf(bodyId));
+    const floor = this.captureFloor(bodyId, sinLat);
+    // the approach periapsis above the spheroid: the pilot's own reckoning (the plan works in radii from the centre,
+    // on a burn not flown yet), and beside it what the map's periapsis marker shows (Marker.altitudeAsl)
+    const shape = this.defs.bodies[bodyId]!.shape;
+    const ownAsl = rp - (shape ? spheroidRadius(shape.equatorialRadius, shape.polarRadius, sinLat) : this.defs.bodies[bodyId]!.radius);
+    const shownAsl = s.patches.current[0]?.markers.find((m) => m.kind === 'periapsis')?.altitudeAsl ?? NaN;
     const soi = this.bodySnap(bodyId).soiRadius ?? 10 * this.defs.bodies[bodyId]!.radius;
     const have = this.rd.deltaVTotal - CAPTURE_RESERVE;
     let plan: CapturePlan | null = null;
@@ -1554,9 +1568,13 @@ export class TransferPilot extends PilotCore {
     };
     if (bodyId === this.targetId) this.captureRecord = record;
     else if (bodyId === this.planetId) this.planetCaptureRecord = record;
-    if (this.arrivalRecord && bodyId === this.planetId && bodyId !== this.targetId) this.arrivalRecord.captureFloor = floor;
+    if (this.arrivalRecord && bodyId === this.planetId && bodyId !== this.targetId) {
+      this.arrivalRecord.captureFloor = floor;
+      this.arrivalRecord.approachAltitudeOwn = ownAsl;
+      this.arrivalRecord.approachAltitudeAsl = shownAsl;
+    }
     this.note(
-      `capture under the retrograde hold: ${plan.burn.deltaV.toFixed(0)} m/s from T+${(plan.burn.ignitionUt - s.simUt).toFixed(0)} s for ${(plan.burn.cutoffUt - plan.burn.ignitionUt).toFixed(0)} s, ${(plan.periapsisUt - plan.burn.ignitionUt).toFixed(0)} s before the approach periapsis to ${(plan.burn.cutoffUt - plan.periapsisUt).toFixed(0)} s after it (the impulse there ${plan.impulsive.toFixed(0)} m/s: finite-burn loss ${(plan.burn.deltaV - plan.impulsive).toFixed(0)}), into an ellipse of apoapsis ${share.toFixed(4)} of the sphere; lowest ${((plan.burn.minRadius - R) / 1000).toFixed(1)} km on the way, periapsis left ${((plan.periapsis - R) / 1000).toFixed(1)} km (floor ${((floor - R) / 1000).toFixed(1)} km)`,
+      `capture under the retrograde hold: ${plan.burn.deltaV.toFixed(0)} m/s from T+${(plan.burn.ignitionUt - s.simUt).toFixed(0)} s for ${(plan.burn.cutoffUt - plan.burn.ignitionUt).toFixed(0)} s, ${(plan.periapsisUt - plan.burn.ignitionUt).toFixed(0)} s before the approach periapsis to ${(plan.burn.cutoffUt - plan.periapsisUt).toFixed(0)} s after it (the impulse there ${plan.impulsive.toFixed(0)} m/s: finite-burn loss ${(plan.burn.deltaV - plan.impulsive).toFixed(0)}), into an ellipse of apoapsis ${share.toFixed(4)} of the sphere; lowest ${((plan.burn.minRadius - R) / 1000).toFixed(1)} km on the way, periapsis left ${((plan.periapsis - R) / 1000).toFixed(1)} km (floor ${((floor - R) / 1000).toFixed(1)} km); the approach periapsis ${(ownAsl / 1000).toFixed(1)} km above the spheroid under it by the pilot's reckoning${Number.isFinite(shownAsl) ? `, ${(shownAsl / 1000).toFixed(1)} km by the map's marker` : ''}`,
     );
     const cut = energy;
     this.beginHeld({
@@ -1734,7 +1752,7 @@ export class TransferPilot extends PilotCore {
       if (this.tiny === null) this.tiny = this.crossingTooShort(0);
       const c = cur.conic;
       const x = NaN;
-      this.arrivalRecord = { choice: 'capture', byCost: false, flybyCost: null, captureCost: null, vinf: 0, declination: x, periapsis: c.p / (1 + c.e), apoapsis: c.p / (1 - c.e), inclination: x, captureDeltaV: x, nodeDeltaV: x, relativeSpeed: x, moonDeltaV: x, periapsisFloor: x, captureFloor: x, flownPeriapsis: x, flownApoapsis: x, flownInclination: x, flownApseLatitude: x, phasedApoapsis: x, phaseAtNode: x, nodeBurn: x, nodeRadial: x, meetingDistance: x, meetingSpeed: x };
+      this.arrivalRecord = { choice: 'capture', byCost: false, flybyCost: null, captureCost: null, vinf: 0, declination: x, periapsis: c.p / (1 + c.e), apoapsis: c.p / (1 - c.e), inclination: x, captureDeltaV: x, nodeDeltaV: x, relativeSpeed: x, moonDeltaV: x, periapsisFloor: x, captureFloor: x, flownPeriapsis: x, flownApoapsis: x, flownInclination: x, flownApseLatitude: x, phasedApoapsis: x, phaseAtNode: x, nodeBurn: x, nodeRadial: x, approachAltitudeOwn: x, approachAltitudeAsl: x, meetingDistance: x, meetingSpeed: x };
       this.ar = 3;
       return true;
     } else {
@@ -1783,7 +1801,7 @@ export class TransferPilot extends PilotCore {
       phaseAtNode: x,
       nodeBurn: x,
       nodeRadial: x,
-      meetingDistance: x,
+      approachAltitudeOwn: x, approachAltitudeAsl: x, meetingDistance: x,
       meetingSpeed: x,
     };
     if (seq) this.arrivalAimRadius = seq.periapsis;

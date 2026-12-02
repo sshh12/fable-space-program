@@ -259,6 +259,10 @@ describe.skipIf(!runs('dione'))('a second marginal body by flight: Dione from th
     expect(cap.plannedDeltaV - cap.impulsive).toBeLessThan(0.03 * cap.impulsive);
     expect(cap.lowestAltitude).toBeGreaterThan(cap.floorAltitude);
     expect(a.captureFloor).toBeGreaterThan(saturn.radius + 1.1 * saturn.atmosphere!.simTop + 1500e3);
+    // the pilot reckons the approach periapsis above the spheroid itself (its plan works in radii, on a burn not flown
+    // yet); the map's periapsis marker (Marker.altitudeAsl) shows the same altitude within a kilometre
+    expect(Math.abs(a.approachAltitudeOwn - a.approachAltitudeAsl)).toBeLessThan(1000);
+    expect(Math.abs(a.approachAltitudeOwn - cap.approachAltitude)).toBeLessThan(50e3);
     // THE PHASING is the capture orbit's period, not a burn: the far-node burn's radial part (what the capture left
     // of the timing) is under 15 % of it, and the burn is within 10 % of the plan's impulse at the node
     expect(Math.abs(a.nodeRadial)).toBeLessThan(0.15 * a.nodeBurn);
