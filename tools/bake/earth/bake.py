@@ -36,8 +36,12 @@ skipped on a re-run with the same configuration):
                 first bake's memmap again, finds the overshoot groups and proves the stored tiles against the tools;
                 apply re-bakes the heights of levels 4-7 that read a repaired cell, and their water mask; albedo
                 re-bakes their imagery (the Blue Marble quadrants are fetched again) and land cover; resident reports
-                what the repair would change in the resident levels 0-3 (never written); apply and albedo give the
+                what the repair would change in the resident levels 0-3 (a report); apply and albedo give the
                 manifest its new contentHash (coastfix-manifest: the same for a repair applied before they did)
+    coastfix-resident-apply | coastfix-resident-restore
+                step two: the resident levels 0-3 of the four layers, each height tile the first bake's file with the
+                changed samples patched in (its own scale and offset), proven local per tile; the manifest is stamped
+                by coastfix-manifest once the mission has kept its state hash; restore puts the first bake's back
 
 Runs under the bake venv (data/cache/earth/venv), creating it from requirements.txt when missing.
 """
@@ -77,7 +81,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("step", choices=["site", "heights", "albedo", "watermask", "night", "landcover", "clouds",
                                      "globals", "region", "all", "manifest", "contact", "recovery", "cleanup",
                                      "status", "despike", "stage", "swap", "pads", "quality", "accept",
-                                     "coastfix-plan", "coastfix-apply", "coastfix-albedo", "coastfix-resident", "coastfix-manifest"])
+                                     "coastfix-plan", "coastfix-apply", "coastfix-albedo", "coastfix-resident", "coastfix-manifest",
+                                     "coastfix-resident-apply", "coastfix-resident-restore"])
     ap.add_argument("--region", help="region id (data/defs/regions/<id>.json); default: every earth-* region that "
                                      "is not staged")
     # pads / quality (padresolve.py, groundquality.py): the site is named here, no site file is read

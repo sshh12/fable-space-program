@@ -1,7 +1,7 @@
 {
  "source": "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif",
  "bandRows": 4096,
- "rule": "vertices with polar_taps > 8 (poleward of 82.82 deg) re-sampled with exact_polar; levels 4..6 written, the resident levels reported only",
+ "rule": "vertices with polar_taps > 8 (poleward of 82.82 deg) re-sampled with exact_polar; levels 4..6 encoded anew (`baked`); the resident levels 0..3 reported (`resident`) and, when `residentBaked` is here, patched into the stored tiles in their own encoding",
  "check": {
   "what": "the first bake's rule (exact_polar=False) on the fetched rows against the stored value of every vertex poleward of 77.0 deg of every cap tile; the encoder against every file",
   "levels": {
@@ -5572,5 +5572,1073 @@
   "contentHashAfter": "11fa952b2634d123",
   "heightBuild": "334fa71ab664b187",
   "tiles": 208
- }
+ },
+ "residentBaked": [
+  {
+   "key": [
+    4,
+    0,
+    0,
+    0
+   ],
+   "vertices": 67081,
+   "capVertices": 821,
+   "changedVertices": 803,
+   "maxAbsDeltaM": 855.5,
+   "at": {
+    "latDeg": 87.2793,
+    "lonDeg": 9.4623
+   },
+   "was": -431.5,
+   "now": 424.0,
+   "rmsDeltaInCapM": 148.88,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -5654.0,
+    5410.5
+   ],
+   "rangeNowM": [
+    -5654.0,
+    5410.5
+   ],
+   "oldSha256": "6a4166bd303867a5d20d4a51c177601522339f68bc51be3fd79ff272fc0b0516",
+   "oldBytes": 112906,
+   "newSha256": "5de0f4b748a33e73b8067e144a8af8784cb01ad75c9a02ef309608fda75929c8",
+   "newBytes": 112908,
+   "written": true,
+   "pole": {
+    "was": -716.5,
+    "now": -240.0
+   }
+  },
+  {
+   "key": [
+    5,
+    0,
+    0,
+    0
+   ],
+   "vertices": 67081,
+   "capVertices": 821,
+   "changedVertices": 804,
+   "maxAbsDeltaM": 2263.5,
+   "at": {
+    "latDeg": -88.1016,
+    "lonDeg": 45.0
+   },
+   "was": -1749.0,
+   "now": -4012.5,
+   "rmsDeltaInCapM": 305.89,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -8395.5,
+    6182.5
+   ],
+   "rangeNowM": [
+    -8395.5,
+    6274.0
+   ],
+   "oldSha256": "0054bb9d0abbe5f32a79fc2eec66a2e16846aaeac67a1ec50abc7871efd7d595",
+   "oldBytes": 115355,
+   "newSha256": "ff8a6715c2d0d7d4a156863cf3286ffa64a4963bba5ab6aba706b0832500bcbb",
+   "newBytes": 115380,
+   "written": true,
+   "pole": {
+    "was": -745.5,
+    "now": 176.0
+   }
+  },
+  {
+   "key": [
+    4,
+    1,
+    0,
+    0
+   ],
+   "vertices": 67081,
+   "capVertices": 920,
+   "changedVertices": 892,
+   "maxAbsDeltaM": 752.0,
+   "at": {
+    "latDeg": 90.0,
+    "lonDeg": 0.0
+   },
+   "was": -765.5,
+   "now": -13.5,
+   "rmsDeltaInCapM": 121.97,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8304,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -4340.0,
+    5865.5
+   ],
+   "rangeNowM": [
+    -4340.0,
+    5865.5
+   ],
+   "oldSha256": "9e76ccceef2f47d38e1e2c2adede9f8d9c51001610b17e5f8fce50d616d9f4a9",
+   "oldBytes": 112586,
+   "newSha256": "1d97b9cea5613ddff16112152ded81879c93cbf664b6bc15b264024987a38952",
+   "newBytes": 112597,
+   "written": true,
+   "pole": {
+    "was": -765.5,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    1,
+    1,
+    0
+   ],
+   "vertices": 67081,
+   "capVertices": 920,
+   "changedVertices": 890,
+   "maxAbsDeltaM": 1366.5,
+   "at": {
+    "latDeg": 87.9375,
+    "lonDeg": -49.3987
+   },
+   "was": -1230.0,
+   "now": -2596.5,
+   "rmsDeltaInCapM": 136.49,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -4886.0,
+    1872.5
+   ],
+   "rangeNowM": [
+    -4886.0,
+    1872.5
+   ],
+   "oldSha256": "a5316e247d0810f262a33d114d5ed9122976194c222ce4348b7d56e1f3f47f1f",
+   "oldBytes": 102101,
+   "newSha256": "001911c81c649caa0d34c93140f277fd6f798694b19fb7bf91061407aa88d42a",
+   "newBytes": 102103,
+   "written": true,
+   "pole": {
+    "was": -765.5,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    1,
+    0,
+    1
+   ],
+   "vertices": 67081,
+   "capVertices": 920,
+   "changedVertices": 891,
+   "maxAbsDeltaM": 1056.5,
+   "at": {
+    "latDeg": 89.1931,
+    "lonDeg": 123.6901
+   },
+   "was": -824.5,
+   "now": -1881.0,
+   "rmsDeltaInCapM": 124.07,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8304,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -5974.0,
+    4829.0
+   ],
+   "rangeNowM": [
+    -5974.0,
+    4829.0
+   ],
+   "oldSha256": "b3eb0ad1dfcd7ddefab7529616289858ef830d1401a4f6ac0ea8c6492a6c7fa9",
+   "oldBytes": 112576,
+   "newSha256": "f10863c185dd97e8ff9d9c8ff9aa95686403285b6cd4310e881016ef966dbd1a",
+   "newBytes": 112597,
+   "written": true,
+   "pole": {
+    "was": -765.5,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    1,
+    1,
+    1
+   ],
+   "vertices": 67081,
+   "capVertices": 920,
+   "changedVertices": 878,
+   "maxAbsDeltaM": 752.0,
+   "at": {
+    "latDeg": 90.0,
+    "lonDeg": 0.0
+   },
+   "was": -765.5,
+   "now": -13.5,
+   "rmsDeltaInCapM": 124.25,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -5919.0,
+    2261.0
+   ],
+   "rangeNowM": [
+    -5919.0,
+    2261.0
+   ],
+   "oldSha256": "caa683046f4cbf81538fc1c02aa9390f0e3b51eab7b1b6b793f75b7dcbf10561",
+   "oldBytes": 106787,
+   "newSha256": "2031f78ae33f89dd78a82bb43ba2797bd9869bd147dcd0d7da70e96d801f3552",
+   "newBytes": 106823,
+   "written": true,
+   "pole": {
+    "was": -765.5,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    5,
+    1,
+    0,
+    0
+   ],
+   "vertices": 67081,
+   "capVertices": 920,
+   "changedVertices": 885,
+   "maxAbsDeltaM": 1972.0,
+   "at": {
+    "latDeg": -89.6835,
+    "lonDeg": 135.0
+   },
+   "was": -363.0,
+   "now": -2335.0,
+   "rmsDeltaInCapM": 247.3,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -7779.5,
+    5905.0
+   ],
+   "rangeNowM": [
+    -7779.5,
+    5905.0
+   ],
+   "oldSha256": "39677cb905e04308dba5c8d0be5a7b6c01a910a5d149f384ceb9c12f07dd3709",
+   "oldBytes": 111973,
+   "newSha256": "4ffa110fbbd79a893fc355d3814fd94b98012b7f5b434f4ad4aeaa7e1f16f65d",
+   "newBytes": 111996,
+   "written": true,
+   "pole": {
+    "was": -306.0,
+    "now": 626.5
+   }
+  },
+  {
+   "key": [
+    5,
+    1,
+    1,
+    0
+   ],
+   "vertices": 67081,
+   "capVertices": 920,
+   "changedVertices": 899,
+   "maxAbsDeltaM": 1972.0,
+   "at": {
+    "latDeg": -89.6835,
+    "lonDeg": 135.0
+   },
+   "was": -363.0,
+   "now": -2335.0,
+   "rmsDeltaInCapM": 242.61,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8441,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -4798.5,
+    6544.0
+   ],
+   "rangeNowM": [
+    -4798.5,
+    6575.5
+   ],
+   "oldSha256": "d6e6738c4cfe28fdb9712f865cc4c101ffe91e7057f9cb38b21157d6afe201f4",
+   "oldBytes": 111927,
+   "newSha256": "cdcdb05902d395c9f8a26dc05c90a5aef021560d4f9829dab6e02715be90dfcf",
+   "newBytes": 111944,
+   "written": true,
+   "pole": {
+    "was": -306.0,
+    "now": 626.5
+   }
+  },
+  {
+   "key": [
+    5,
+    1,
+    0,
+    1
+   ],
+   "vertices": 67081,
+   "capVertices": 920,
+   "changedVertices": 889,
+   "maxAbsDeltaM": 2211.5,
+   "at": {
+    "latDeg": -89.367,
+    "lonDeg": -135.0
+   },
+   "was": -754.5,
+   "now": 1457.0,
+   "rmsDeltaInCapM": 250.75,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -8560.5,
+    6233.5
+   ],
+   "rangeNowM": [
+    -8560.5,
+    6233.5
+   ],
+   "oldSha256": "55b9b00709ed2f48737454a445a9af8a707a1fd409d9f6ba89d4486f2957b816",
+   "oldBytes": 111964,
+   "newSha256": "36f48001317086fff2aab74fd0213f35e84607110c400196578deee6ae9313fb",
+   "newBytes": 111978,
+   "written": true,
+   "pole": {
+    "was": -306.0,
+    "now": 626.5
+   }
+  },
+  {
+   "key": [
+    5,
+    1,
+    1,
+    1
+   ],
+   "vertices": 67081,
+   "capVertices": 920,
+   "changedVertices": 894,
+   "maxAbsDeltaM": 1972.0,
+   "at": {
+    "latDeg": -89.6835,
+    "lonDeg": 135.0
+   },
+   "was": -363.0,
+   "now": -2335.0,
+   "rmsDeltaInCapM": 210.64,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8304,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -5638.5,
+    5217.5
+   ],
+   "rangeNowM": [
+    -5638.5,
+    5217.5
+   ],
+   "oldSha256": "b6e5e5bb8fda8a7e16066d9de9ce9b57518895c03c26a78acc52abb224f2eb73",
+   "oldBytes": 110661,
+   "newSha256": "8b9a793544a378faa5f0a3120d5d7dbacacec3bccfa54a77b43e330ced5749c9",
+   "newBytes": 110681,
+   "written": true,
+   "pole": {
+    "was": -306.0,
+    "now": 626.5
+   }
+  },
+  {
+   "key": [
+    4,
+    2,
+    1,
+    1
+   ],
+   "vertices": 67081,
+   "capVertices": 3467,
+   "changedVertices": 3303,
+   "maxAbsDeltaM": 952.5,
+   "at": {
+    "latDeg": 89.7498,
+    "lonDeg": -63.4349
+   },
+   "was": -829.0,
+   "now": 123.5,
+   "rmsDeltaInCapM": 91.15,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8329,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -5106.5,
+    4655.0
+   ],
+   "rangeNowM": [
+    -5106.5,
+    4655.0
+   ],
+   "oldSha256": "642fc3823481ea0733e41c04cce74bc0d5bb6e92781da25701410c61bcf547a5",
+   "oldBytes": 109316,
+   "newSha256": "54602fa00884930e850c83de0c79319cd079e37c756fc6d22c60c0c2578376dc",
+   "newBytes": 109363,
+   "written": true,
+   "pole": {
+    "was": -793.5,
+    "now": -1.5
+   }
+  },
+  {
+   "key": [
+    4,
+    2,
+    2,
+    1
+   ],
+   "vertices": 67081,
+   "capVertices": 3467,
+   "changedVertices": 3273,
+   "maxAbsDeltaM": 1160.0,
+   "at": {
+    "latDeg": 88.0084,
+    "lonDeg": -51.8428
+   },
+   "was": -2019.0,
+   "now": -3179.0,
+   "rmsDeltaInCapM": 108.87,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8329,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -4476.5,
+    1933.5
+   ],
+   "rangeNowM": [
+    -4476.5,
+    1933.5
+   ],
+   "oldSha256": "ab8f8825217ad7c3cc9be1f179a187c6ee81cc05f69461e6cd22658b9a9679f8",
+   "oldBytes": 104733,
+   "newSha256": "8e23a074248ef04bb4de32648ae5d0fc0423e2315807f7d552b23ee489357bf1",
+   "newBytes": 104795,
+   "written": true,
+   "pole": {
+    "was": -793.5,
+    "now": -1.5
+   }
+  },
+  {
+   "key": [
+    4,
+    2,
+    1,
+    2
+   ],
+   "vertices": 67081,
+   "capVertices": 3467,
+   "changedVertices": 3330,
+   "maxAbsDeltaM": 1620.5,
+   "at": {
+    "latDeg": 89.0979,
+    "lonDeg": 119.7449
+   },
+   "was": -1000.5,
+   "now": -2621.0,
+   "rmsDeltaInCapM": 102.19,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -5871.0,
+    2756.5
+   ],
+   "rangeNowM": [
+    -5871.0,
+    2756.5
+   ],
+   "oldSha256": "3abe739b7a60d0c70300b56be7ea20cb332e316a4661dcbd3a42570a3eb2c1a6",
+   "oldBytes": 109846,
+   "newSha256": "a4221b7a388e85e7be1dd8c1e80e85c7aaa3daed2cb19e8d99a8daf74874d18e",
+   "newBytes": 109881,
+   "written": true,
+   "pole": {
+    "was": -793.5,
+    "now": -1.5
+   }
+  },
+  {
+   "key": [
+    4,
+    2,
+    2,
+    2
+   ],
+   "vertices": 67081,
+   "capVertices": 3467,
+   "changedVertices": 3260,
+   "maxAbsDeltaM": 823.5,
+   "at": {
+    "latDeg": 89.8417,
+    "lonDeg": -45.0
+   },
+   "was": -717.0,
+   "now": 106.5,
+   "rmsDeltaInCapM": 87.23,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8227,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -4996.5,
+    2499.0
+   ],
+   "rangeNowM": [
+    -4996.5,
+    2499.0
+   ],
+   "oldSha256": "b4bd7cd834836971374b7a691d87d985e35f02282bb0caf117652b94a00acc62",
+   "oldBytes": 106463,
+   "newSha256": "1aa6a3ca3df2b1e8d3a384d364314874f5280c80ae389b148c7fb12ae6bb72dc",
+   "newBytes": 106501,
+   "written": true,
+   "pole": {
+    "was": -793.5,
+    "now": -1.5
+   }
+  },
+  {
+   "key": [
+    5,
+    2,
+    1,
+    1
+   ],
+   "vertices": 67081,
+   "capVertices": 3467,
+   "changedVertices": 3257,
+   "maxAbsDeltaM": 2392.0,
+   "at": {
+    "latDeg": -89.5965,
+    "lonDeg": 123.6901
+   },
+   "was": -313.5,
+   "now": -2705.5,
+   "rmsDeltaInCapM": 186.39,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8364,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -8367.5,
+    5055.0
+   ],
+   "rangeNowM": [
+    -8367.5,
+    5055.0
+   ],
+   "oldSha256": "c89bfd59e1299a4762f9901d77f8ea5e69845e0a7b5d9d2f8d8b6d16dc770bef",
+   "oldBytes": 108289,
+   "newSha256": "55e10357a74070daf26cf6e4eea62a690a7b486964cf35a3e302b360375b51dc",
+   "newBytes": 108350,
+   "written": true,
+   "pole": {
+    "was": -476.0,
+    "now": 1029.0
+   }
+  },
+  {
+   "key": [
+    5,
+    2,
+    2,
+    1
+   ],
+   "vertices": 67081,
+   "capVertices": 3467,
+   "changedVertices": 3332,
+   "maxAbsDeltaM": 2196.0,
+   "at": {
+    "latDeg": -89.8417,
+    "lonDeg": 45.0
+   },
+   "was": -1043.5,
+   "now": 1152.5,
+   "rmsDeltaInCapM": 159.42,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -4589.0,
+    6776.5
+   ],
+   "rangeNowM": [
+    -4589.0,
+    6802.5
+   ],
+   "oldSha256": "c0b0aef14d417f33ef80b4230bb60472607412892030c9b8a7085ca481160da6",
+   "oldBytes": 110461,
+   "newSha256": "9ccffb240efe7da5fc926b6a7c0094735901b19e53aedcce7d25d05fc1c4849b",
+   "newBytes": 110497,
+   "written": true,
+   "pole": {
+    "was": -476.0,
+    "now": 1029.0
+   }
+  },
+  {
+   "key": [
+    5,
+    2,
+    1,
+    2
+   ],
+   "vertices": 67081,
+   "capVertices": 3467,
+   "changedVertices": 3312,
+   "maxAbsDeltaM": 2196.0,
+   "at": {
+    "latDeg": -89.8417,
+    "lonDeg": 45.0
+   },
+   "was": -1043.5,
+   "now": 1152.5,
+   "rmsDeltaInCapM": 183.47,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8329,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -8965.5,
+    6257.0
+   ],
+   "rangeNowM": [
+    -8965.5,
+    6257.0
+   ],
+   "oldSha256": "2bc3787bc9f977e38e43ded514bee832bbc1cf783e7785d2b51d3867f9acbed1",
+   "oldBytes": 109543,
+   "newSha256": "5865dd9aaaa27e516cc6495b031d6511e7e1943008000e236da8ec158cf0da0e",
+   "newBytes": 109586,
+   "written": true,
+   "pole": {
+    "was": -476.0,
+    "now": 1029.0
+   }
+  },
+  {
+   "key": [
+    5,
+    2,
+    2,
+    2
+   ],
+   "vertices": 67081,
+   "capVertices": 3467,
+   "changedVertices": 3337,
+   "maxAbsDeltaM": 2196.0,
+   "at": {
+    "latDeg": -89.8417,
+    "lonDeg": 45.0
+   },
+   "was": -1043.5,
+   "now": 1152.5,
+   "rmsDeltaInCapM": 148.25,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8389,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -5439.0,
+    5452.5
+   ],
+   "rangeNowM": [
+    -5439.0,
+    5452.5
+   ],
+   "oldSha256": "2500480c4ce11d212ed676dc41bd102c072417cc070271f4665d2d1b26fb3da0",
+   "oldBytes": 109643,
+   "newSha256": "1c8f95d018a6539be8a832e9cdef227d7d9e8ed1f08329651b568db4b0cd73a9",
+   "newBytes": 109698,
+   "written": true,
+   "pole": {
+    "was": -476.0,
+    "now": 1029.0
+   }
+  },
+  {
+   "key": [
+    4,
+    3,
+    3,
+    3
+   ],
+   "vertices": 67081,
+   "capVertices": 13459,
+   "changedVertices": 12399,
+   "maxAbsDeltaM": 922.5,
+   "at": {
+    "latDeg": 89.9209,
+    "lonDeg": 45.0
+   },
+   "was": -927.5,
+   "now": -5.0,
+   "rmsDeltaInCapM": 60.66,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -4970.0,
+    2711.5
+   ],
+   "rangeNowM": [
+    -4993.0,
+    2711.5
+   ],
+   "oldSha256": "8cf47cfc30df5f78461c2366df27482e12859f4715226f90a5fca69fce74549f",
+   "oldBytes": 104193,
+   "newSha256": "132e0c72ef9cef2a3d71e4cd2e531bb15166a95da451526139bd496aeee258a8",
+   "newBytes": 104414,
+   "written": true,
+   "pole": {
+    "was": -858.0,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    3,
+    4,
+    3
+   ],
+   "vertices": 67081,
+   "capVertices": 13459,
+   "changedVertices": 12246,
+   "maxAbsDeltaM": 1002.5,
+   "at": {
+    "latDeg": 89.7983,
+    "lonDeg": -56.3099
+   },
+   "was": -892.5,
+   "now": 110.0,
+   "rmsDeltaInCapM": 72.56,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8276,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -3749.5,
+    2051.0
+   ],
+   "rangeNowM": [
+    -3749.5,
+    2051.0
+   ],
+   "oldSha256": "d8d0af69bc830b9033418c92c75ab9a6d1e87b6eda964078e3283a47965d7659",
+   "oldBytes": 101199,
+   "newSha256": "3fc8d04eb1bd6c931185965df9b7bfb0389abc194507f1673bb4c75369e274ba",
+   "newBytes": 101460,
+   "written": true,
+   "pole": {
+    "was": -858.0,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    3,
+    3,
+    4
+   ],
+   "vertices": 67081,
+   "capVertices": 13459,
+   "changedVertices": 12472,
+   "maxAbsDeltaM": 1305.0,
+   "at": {
+    "latDeg": 89.1154,
+    "lonDeg": 124.6952
+   },
+   "was": -1455.5,
+   "now": -2760.5,
+   "rmsDeltaInCapM": 74.42,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8267,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -4990.0,
+    2645.0
+   ],
+   "rangeNowM": [
+    -4990.0,
+    2645.0
+   ],
+   "oldSha256": "94aa50d8a94b0417a5ab3f231a1561d65e620afcfe1bfff9efbcc4274d321819",
+   "oldBytes": 105315,
+   "newSha256": "465161b1e31e20370991163e9ebc1082f124e2dcba5c6be3879b84e840239d4d",
+   "newBytes": 105455,
+   "written": true,
+   "pole": {
+    "was": -858.0,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    4,
+    3,
+    4,
+    4
+   ],
+   "vertices": 67081,
+   "capVertices": 13459,
+   "changedVertices": 12299,
+   "maxAbsDeltaM": 967.5,
+   "at": {
+    "latDeg": 89.8749,
+    "lonDeg": 116.5651
+   },
+   "was": -824.0,
+   "now": 143.5,
+   "rmsDeltaInCapM": 60.33,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8201,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -4014.0,
+    1439.0
+   ],
+   "rangeNowM": [
+    -4005.0,
+    1451.5
+   ],
+   "oldSha256": "dd530d42b1abfde3cad1943bce8335dbe05173561b82b7550812ad0e1f3136d8",
+   "oldBytes": 103575,
+   "newSha256": "656cf0da83aff78af373e6a4e10f713eee127318e948813d63417b623bce26fc",
+   "newBytes": 103792,
+   "written": true,
+   "pole": {
+    "was": -858.0,
+    "now": -13.5
+   }
+  },
+  {
+   "key": [
+    5,
+    3,
+    3,
+    3
+   ],
+   "vertices": 67081,
+   "capVertices": 13459,
+   "changedVertices": 11938,
+   "maxAbsDeltaM": 2300.0,
+   "at": {
+    "latDeg": -89.7202,
+    "lonDeg": 126.8699
+   },
+   "was": -477.0,
+   "now": -2777.0,
+   "rmsDeltaInCapM": 126.63,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8261,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": false,
+   "rangeWasM": [
+    -5816.0,
+    5132.0
+   ],
+   "rangeNowM": [
+    -5816.0,
+    5132.0
+   ],
+   "oldSha256": "e26b048a9945c4f3233cda3ad9907add973b475e389d9d90291047007d8f847f",
+   "oldBytes": 103316,
+   "newSha256": "7369c016172d36c641b9212ec8a1285d384fdd1b79d9e9677ac8e59bd9f5e776",
+   "newBytes": 103463,
+   "written": true,
+   "pole": {
+    "was": -481.5,
+    "now": 1202.5
+   }
+  },
+  {
+   "key": [
+    5,
+    3,
+    4,
+    3
+   ],
+   "vertices": 67081,
+   "capVertices": 13459,
+   "changedVertices": 12375,
+   "maxAbsDeltaM": 2499.5,
+   "at": {
+    "latDeg": -89.8417,
+    "lonDeg": 45.0
+   },
+   "was": -1221.0,
+   "now": 1278.5,
+   "rmsDeltaInCapM": 98.97,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8199,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -4468.0,
+    6929.5
+   ],
+   "rangeNowM": [
+    -4468.0,
+    6941.5
+   ],
+   "oldSha256": "c2143cc46cacbea4004f0c3195a9288e0a3bc0debf76f51768be6a534a69a450",
+   "oldBytes": 106553,
+   "newSha256": "aff61448f8d43ab1d66b42305173bb3b212e599f479a074d6ae24caa37d5b49e",
+   "newBytes": 106681,
+   "written": true,
+   "pole": {
+    "was": -481.5,
+    "now": 1202.5
+   }
+  },
+  {
+   "key": [
+    5,
+    3,
+    3,
+    4
+   ],
+   "vertices": 67081,
+   "capVertices": 13459,
+   "changedVertices": 12255,
+   "maxAbsDeltaM": 2301.5,
+   "at": {
+    "latDeg": -89.7983,
+    "lonDeg": -146.3099
+   },
+   "was": -780.0,
+   "now": 1521.5,
+   "rmsDeltaInCapM": 105.75,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8227,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -7656.0,
+    5425.5
+   ],
+   "rangeNowM": [
+    -7656.0,
+    5425.5
+   ],
+   "oldSha256": "85017a1517b7fb756154b176347651f9af60c359ff3ae283c98e4dd1c87330fb",
+   "oldBytes": 104726,
+   "newSha256": "b8852c888e17e06f407e5c5a330b39eee25418fba5e2ff169eb2b0b55fc27dd2",
+   "newBytes": 104900,
+   "written": true,
+   "pole": {
+    "was": -481.5,
+    "now": 1202.5
+   }
+  },
+  {
+   "key": [
+    5,
+    3,
+    4,
+    4
+   ],
+   "vertices": 67081,
+   "capVertices": 13459,
+   "changedVertices": 12448,
+   "maxAbsDeltaM": 2258.5,
+   "at": {
+    "latDeg": -89.9209,
+    "lonDeg": -135.0
+   },
+   "was": -902.0,
+   "now": 1356.5,
+   "rmsDeltaInCapM": 94.39,
+   "countsChangedOutsideCap": 0,
+   "maxAbsDeltaOutsideCapM": 0.0,
+   "leastLatOfAChangeDeg": 82.8199,
+   "scaleAndOffsetKept": true,
+   "anotherOffsetIfEncodedAnew": true,
+   "rangeWasM": [
+    -5714.0,
+    5563.0
+   ],
+   "rangeNowM": [
+    -5714.0,
+    5572.5
+   ],
+   "oldSha256": "04bedf3e14246756a10b8024e2aaa4814c13f1fe78a77398fd09aeb08456ec11",
+   "oldBytes": 106179,
+   "newSha256": "8028d369c671d5339776d9f9d5a990217eb7bc52124102d8115f3751c9e01c9a",
+   "newBytes": 106401,
+   "written": true,
+   "pole": {
+    "was": -481.5,
+    "now": 1202.5
+   }
+  }
+ ]
 }

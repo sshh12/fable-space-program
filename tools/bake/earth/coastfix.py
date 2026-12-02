@@ -613,6 +613,165 @@ def apply_albedo(l7_changed: list[tuple[int, int, int]]) -> dict:
     return out
 
 
+# -- step two: the resident levels 0..PINNED (docs/handoff/terrain-artefacts.md, section 12) --------------------------
+# A resident tile is the stable surface of the simulation, so its correction is LOCAL and proven per tile: a height
+# tile is the first bake's file with the changed samples patched in (common/hpatch.py: scale and offset kept, every
+# other sample the same 16-bit count), and no sample may change beyond RESIDENT_RADIUS_KM of a RING: of the samples
+# of level 7 that the repair changed (the place itself; the point the record names for a group can lie 40 km from the
+# far end of a ring along a coast). The radius of a level is the reach of the pyramid from level 7 down: a sample of
+# level L reads the level below within 1.42 of its own spacing (the stencil's corner and the bilinear cell's), and
+# the spacings from level 6 to L add up to 9.2 / 18.9 / 38.5 / 77.6 km at a face centre for L = 3 / 2 / 1 / 0.
+RESIDENT_RADIUS_KM = {3: 15.0, 2: 30.0, 1: 55.0, 0: 110.0}
+EARTH_RADIUS_KM = 6371.0088
+
+
+def _ring_dirs(rec: dict) -> np.ndarray:
+    """Unit directions (n, 3) of every level-7 sample that the repair changed (the first bake's tile against the
+    live one)."""
+    from common import cube, frt1
+    from earth import tiles
+    out = []
+    for f, x, y in _changed(rec, "heights", 7):
+        a = frt1.from_file_bytes(_original("height", f, 7, x, y))["heights"]
+        b = tiles.read_height(f, 7, x, y)
+        out.append(cube.height_tile_dirs(f, 7, x, y)[a != b])
+    return np.concatenate(out)
+
+
+def _km_to_ring(d: np.ndarray, ring: np.ndarray) -> np.ndarray:
+    """Great-circle distance, km, from each direction (n, 3) to the nearest changed sample of level 7."""
+    best = np.full(d.shape[0], -1.0)
+    for k in range(0, ring.shape[0], 4096):
+        best = np.maximum(best, (d @ ring[k:k + 4096].T).max(axis=1))
+    return EARTH_RADIUS_KM * np.arccos(np.clip(best, -1.0, 1.0))
+
+
+def resident_apply() -> tuple[dict, dict]:
+    """The heights of levels PINNED..0: each candidate tile derived whole from the level above as it stands on disk
+    (the bake's own full weighting), compared count by count with the first bake's tile and written as its patch.
+    A candidate without a changed count must be the first bake's file under the bake's own encoder, byte for byte.
+    Returns (rows per level, the proof per level); raises before a level is written when a sample would change
+    beyond the level's radius."""
+    from common import cube, frt1, hpatch
+    from earth import heights, hpyramid, tiles
+    rec = read_json(RECORD)
+    changed = _changed(rec, "heights", PINNED + 1)
+    ring = _ring_dirs(rec)
+    out: dict = {}
+    proof: dict = {}
+    for level in range(PINNED, -1, -1):
+        cand = _parent_candidates(changed, level + 1)
+        cache = hpyramid.TileCache(level + 1, tiles.read_height)
+        todo, rows, identical = [], [], 0
+        for f, x, y in cand:
+            was = _original("height", f, level, x, y)
+            h = hpyramid.downsample_tile(f, level, x, y, cache)
+            cache.trim()
+            data, ch = hpatch.patch(was, h)
+            anew = tiles.height_file_bytes(h, heights.GLOBAL_SCALE)
+            if not ch.any():
+                if anew != was:
+                    raise RuntimeError(f"coastfix resident: the bake does not give the stored tile {f}/{level}/{x}/{y}")
+                identical += 1
+                continue
+            old = frt1.from_file_bytes(was)["heights"].astype(np.float64)
+            now = frt1.from_file_bytes(data)["heights"].astype(np.float64)
+            km = _km_to_ring(cube.height_tile_dirs(f, level, x, y)[ch], ring)     # of the samples whose count changed
+            near = np.zeros(ch.shape, bool)
+            near[ch] = km <= RESIDENT_RADIUS_KM[level]                              # every other sample is beyond, or unchanged
+            st = _stats((f, x, y), level, old, data, was)
+            st.update({"samples": int(ch.size), "countsChanged": int(ch.sum()), "farthestChangeKm": round(float(km.max()), 1),
+                       "changedBeyondRadius": int((km > RESIDENT_RADIUS_KM[level]).sum()),
+                       "maxAbsDeltaBeyondRadiusM": float(np.abs(now - old)[~near].max()),
+                       "scaleAndOffsetKept": all(hpatch.counts(data)[0][k] == hpatch.counts(was)[0][k] for k in ("scale", "offset")),
+                       "anotherOffsetIfEncodedAnew": hpatch.counts(anew)[0]["offset"] != hpatch.counts(was)[0]["offset"]})
+            if st["changedBeyondRadius"] or st["maxAbsDeltaBeyondRadiusM"] or not st["scaleAndOffsetKept"]:
+                raise RuntimeError(f"coastfix resident: tile {f}/{level}/{x}/{y} would change beyond "
+                                   f"{RESIDENT_RADIUS_KM[level]} km of a ring ({st['farthestChangeKm']} km); level not written")
+            todo.append(((f, x, y), data))
+            rows.append(st)
+        for (f, x, y), data in todo:
+            _replace("height", f, level, x, y, data)
+        changed = [k for k, _ in todo]
+        out[str(level)] = rows
+        proof[str(level)] = {"candidates": len(cand), "identicalUnderTheBakesEncoder": identical, "changed": len(rows),
+                             "samplesChanged": sum(t["countsChanged"] for t in rows), "radiusKm": RESIDENT_RADIUS_KM[level],
+                             "farthestChangeKm": max(t["farthestChangeKm"] for t in rows),
+                             "changedBeyondRadius": 0, "maxAbsDeltaBeyondRadiusM": 0.0,
+                             "anotherOffsetIfEncodedAnew": sum(1 for t in rows if t["anotherOffsetIfEncodedAnew"])}
+        worst = max(rows, key=lambda t: t["maxAbsDeltaM"])
+        log(f"coastfix resident-apply: level {level}: {len(rows)} of {len(cand)} candidate tiles patched ({identical} "
+            f"byte for byte as stored), {proof[str(level)]['samplesChanged']} samples, none beyond {RESIDENT_RADIUS_KM[level]} "
+            f"km of a ring (farthest {proof[str(level)]['farthestChangeKm']} km); largest {worst['maxAbsDeltaM']} m at "
+            f"{worst['at']} ({worst['was']} -> {worst['now']})")
+    return out, proof
+
+
+def _texel_mask(layer: str, key, level: int) -> np.ndarray | None:
+    """The texels of a tile that differ from the first bake's (its kept original against the live file)."""
+    from earth import tiles
+    b = _backup_path(layer, key[0], level, key[1], key[2])
+    if not b.is_file():
+        return None
+    dec = _rgb_of if layer == "albedo" else _u8_of
+    a, c = dec(b.read_bytes()), dec(tiles.tile_file(layer, key[0], level, key[1], key[2]).read_bytes())
+    m = np.any(a != c, axis=-1) if layer == "albedo" else a != c
+    return m if m.any() else None
+
+
+def resident_layers() -> dict:
+    """Water mask, albedo and land cover of levels PINNED..0: a texel over a changed texel of the level above gets
+    the bake's pyramid rule on its four stored children (the mean; the mean in linear light; the majority); every
+    other texel keeps its stored value, in the same encoding (the encoder is checked against the stored file)."""
+    from common import frt1
+    from earth import landcover, tiles
+    rec = read_json(RECORD)
+    out: dict = {}
+    for layer in ("watermask", "albedo", "landcover"):
+        changed = {}
+        for k in _changed(rec, layer, PINNED + 1):
+            m = _texel_mask(layer, k, PINNED + 1)
+            if m is not None:
+                changed[k] = m
+        out[layer] = {}
+        for level in range(PINNED, -1, -1):
+            rows, nxt = [], {}
+            for (f, x, y), pm in sorted(_parents(changed).items()):
+                kids = tiles.children(f, level, x, y)
+                orig = _original(layer, f, level, x, y)
+                if layer == "albedo":
+                    red = tiles.linear_to_srgb8(tiles.box2(tiles.assemble_children(
+                        [tiles.srgb_to_linear(tiles.read_webp(layer, cf, level + 1, cx, cy)) for cf, _, cx, cy in kids])))
+                    before = _rgb_of(orig)
+                else:
+                    ch4 = [tiles.read_u8(layer, cf, level + 1, cx, cy) for cf, _, cx, cy in kids]
+                    red = (landcover.majority2(ch4) if layer == "landcover" else
+                           np.floor(tiles.box2(tiles.assemble_children([c.astype(np.float64) for c in ch4])) + 0.5).astype(np.uint8))
+                    before = _u8_of(orig)
+
+                def enc(a, layer=layer):
+                    return tiles.encode_webp(a, lossless=True) if layer == "albedo" else frt1.to_file_bytes(frt1.encode_u8(a), level=9)
+
+                a = before.copy()
+                a[pm] = red[pm]
+                ch = np.any(a != before, axis=-1) if layer == "albedo" else a != before
+                if not ch.any():
+                    continue
+                data = enc(a)
+                was = _replace(layer, f, level, x, y, data)
+                if was is not None:
+                    row = _row(layer, (f, x, y), level, was, data, int(ch.sum()))
+                    row.update({"texelsOverAChangedChild": int(pm.sum()), "encoderGivesTheStoredFile": enc(before) == orig})
+                    rows.append(row)
+                    nxt[(f, x, y)] = ch
+            out[layer][str(level)] = rows
+            changed = nxt
+            log(f"coastfix resident-apply: {layer} level {level}: {len(rows)} tiles written, "
+                f"{sum(t['changedTexels'] for t in rows)} texels; the encoder gives the stored file of "
+                f"{sum(1 for t in rows if t['encoderGivesTheStoredFile'])}")
+    return out
+
+
 # -- the manifest: a new content hash with the tiles ------------------------------------------------------------------
 STAMP_LAYERS = (("height", "heights"), ("watermask", "watermask"), ("albedo", "albedo"), ("landcover", "landcover"))
 
@@ -627,7 +786,7 @@ def stamp_manifest() -> dict:
         if key not in rec:
             continue
         lines = sorted("/".join(str(v) for v in t["tile"]) + ":" + t["newSha256"]
-                       for level in range(7, PINNED, -1) for t in rec[key][str(level)])
+                       for level in range(7, -1, -1) for t in rec[key].get(str(level), []))   # levels 3..0: step two
         write_json(paths.STATE / f"{layer}-{paths.TILESET}-coastfix" / "applied.json",
                    {"cfg": CFG, "tiles": len(lines), "tilesSha256": sha256("\n".join(lines).encode("utf-8"))})
     manifest.write_all(regmod.list_regions())
@@ -678,3 +837,39 @@ def step_manifest() -> None:
 def step_resident() -> None:
     rec = read_json(RECORD)
     _record({"resident": resident_report(_changed(rec, "heights", PINNED + 1))})
+
+
+def step_resident_apply() -> None:
+    """Step two. Writes the tiles and the record; the manifest is NOT stamped (the mission's state hash decides
+    first: then `coastfix-manifest`, or `coastfix-resident-restore`)."""
+    rows, proof = resident_apply()
+    rec = read_json(RECORD)
+    rec["heights"].update(rows)
+    rec["residentProof"] = proof
+    write_json(RECORD, rec, indent=1)
+    layers = resident_layers()
+    rec = read_json(RECORD)
+    for layer, by_level in layers.items():
+        rec[layer].update(by_level)
+    write_json(RECORD, rec, indent=1)
+
+
+def step_resident_restore() -> None:
+    """The first bake's tiles of levels 0..PINNED back from the kept originals, byte for byte, and out of the record."""
+    from earth import tiles
+    n = 0
+    for b in sorted(p for p in BACKUP.rglob("*") if p.is_file()):
+        layer, face, level, x, name = b.relative_to(BACKUP).parts
+        if int(level) > PINNED:
+            continue
+        live = tiles.tile_file(layer, int(face), int(level), int(x), int(name.split(".")[0]))
+        if live.read_bytes() != b.read_bytes():
+            tiles.write_file(live, b.read_bytes())
+            n += 1
+    rec = read_json(RECORD)
+    for key in ("heights", "watermask", "albedo", "landcover"):
+        for level in range(PINNED, -1, -1):
+            rec[key].pop(str(level), None)
+    rec.pop("residentProof", None)
+    write_json(RECORD, rec, indent=1)
+    log(f"coastfix resident-restore: {n} tiles of levels 0..{PINNED} put back as the first bake left them")

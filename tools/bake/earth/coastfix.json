@@ -5499,6 +5499,2073 @@
     "oldBytes": 95837,
     "newBytes": 95840
    }
+  ],
+  "3": [
+   {
+    "tile": [
+     0,
+     3,
+     1,
+     2
+    ],
+    "changedSamples": 23,
+    "maxAbsDeltaM": 419.0,
+    "at": {
+     "latDeg": -20.4884,
+     "lonDeg": -29.3578
+    },
+    "was": -138.0,
+    "now": -557.0,
+    "oldMaxM": 144.0,
+    "newMaxM": -15.5,
+    "oldSha256": "e2b0c6c14b6865552d169e612d083831f88384952f70488268bd2b270f946671",
+    "newSha256": "ca9d9aae4a477794da74a8ad20c8b422172d4f22a8888d2dc8fa638c5fd2c9ea",
+    "oldBytes": 86168,
+    "newBytes": 86167,
+    "samples": 67081,
+    "countsChanged": 23,
+    "farthestChangeKm": 6.2,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     1,
+     3
+    ],
+    "changedSamples": 15,
+    "maxAbsDeltaM": 379.0,
+    "at": {
+     "latDeg": -3.8207,
+     "lonDeg": -32.406
+    },
+    "was": 273.0,
+    "now": -106.0,
+    "oldMaxM": 1062.0,
+    "newMaxM": 1062.0,
+    "oldSha256": "8a0a17eb8658df2417ba7ba666c36a289c32ca4ad6c796800636ddd849ed7173",
+    "newSha256": "50c23d1754ab0371544b05516c1e3b2cc9a5b3dd811b43c608566246de63e00f",
+    "oldBytes": 88428,
+    "newBytes": 88429,
+    "samples": 67081,
+    "countsChanged": 15,
+    "farthestChangeKm": 5.0,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     0,
+     3,
+     2,
+     5
+    ],
+    "changedSamples": 10,
+    "maxAbsDeltaM": 148.5,
+    "at": {
+     "latDeg": 16.652,
+     "lonDeg": -24.6544
+    },
+    "was": 83.0,
+    "now": -65.5,
+    "oldMaxM": 1869.0,
+    "newMaxM": 1869.0,
+    "oldSha256": "3f247c1041ba1948748d01cfe86bbb2dd46c4af8fd218374d2b7b5f8ce047859",
+    "newSha256": "2bbc0837e57fb596f1932167ab770cc72b8593f0495e9610357a544a1f14631d",
+    "oldBytes": 84233,
+    "newBytes": 84233,
+    "samples": 67081,
+    "countsChanged": 10,
+    "farthestChangeKm": 4.5,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     0,
+     3,
+     2,
+     6
+    ],
+    "changedSamples": 58,
+    "maxAbsDeltaM": 126.0,
+    "at": {
+     "latDeg": 33.0707,
+     "lonDeg": -16.3805
+    },
+    "was": 127.0,
+    "now": 1.0,
+    "oldMaxM": 2574.0,
+    "newMaxM": 2574.0,
+    "oldSha256": "01c159f9178e10ab8c184dbb1e9799f3c34a402abc28822a672447b503a0ea8c",
+    "newSha256": "0926983b3219fca8f87b5874ad21e23b2f68c9a4ff23e88e1c503817e408523f",
+    "oldBytes": 90139,
+    "newBytes": 90139,
+    "samples": 67081,
+    "countsChanged": 58,
+    "farthestChangeKm": 5.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     0,
+     3,
+     3,
+     0
+    ],
+    "changedSamples": 24,
+    "maxAbsDeltaM": 397.5,
+    "at": {
+     "latDeg": -40.3407,
+     "lonDeg": -9.9697
+    },
+    "was": 386.5,
+    "now": -11.0,
+    "oldMaxM": 1144.5,
+    "newMaxM": 1144.5,
+    "oldSha256": "c4f9e4a2a31e6cb15121bfc0a714d3b643b32afdca665510806c19ba200a89d6",
+    "newSha256": "16eedd1d2550f6f251e28c8f88245f3551dca9214aaf5be3558208b222334190",
+    "oldBytes": 101841,
+    "newBytes": 101838,
+    "samples": 67081,
+    "countsChanged": 24,
+    "farthestChangeKm": 4.0,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     0,
+     3,
+     3,
+     2
+    ],
+    "changedSamples": 18,
+    "maxAbsDeltaM": 525.0,
+    "at": {
+     "latDeg": -15.8929,
+     "lonDeg": -5.6884
+    },
+    "was": 111.0,
+    "now": -414.0,
+    "oldMaxM": 518.0,
+    "newMaxM": 337.0,
+    "oldSha256": "c84406a0a39e7809d84507e805fbd68bddd359380938b83d9e05ce48c4561b1e",
+    "newSha256": "dfe0cb3113932843e37242579ae5f55e1917485c0f492260d65dfebc4767c244",
+    "oldBytes": 103284,
+    "newBytes": 103282,
+    "samples": 67081,
+    "countsChanged": 18,
+    "farthestChangeKm": 5.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     7,
+     2
+    ],
+    "changedSamples": 19,
+    "maxAbsDeltaM": 310.0,
+    "at": {
+     "latDeg": -12.3873,
+     "lonDeg": 43.6837
+    },
+    "was": 246.0,
+    "now": -64.0,
+    "oldMaxM": 2097.0,
+    "newMaxM": 2097.0,
+    "oldSha256": "db8b11e620679d6448155f5df2098348e88f628bc11e4b5648c9feef4ce00fc8",
+    "newSha256": "6464c71a667be86160c681814d8635b24224561340dd21b23c8543be88e5a949",
+    "oldBytes": 89965,
+    "newBytes": 89965,
+    "samples": 67081,
+    "countsChanged": 19,
+    "farthestChangeKm": 3.6,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     3,
+     1,
+     3
+    ],
+    "changedSamples": 10,
+    "maxAbsDeltaM": 28.5,
+    "at": {
+     "latDeg": -6.0664,
+     "lonDeg": 148.9705
+    },
+    "was": -0.5,
+    "now": -29.0,
+    "oldMaxM": 3776.0,
+    "newMaxM": 3776.0,
+    "oldSha256": "a97f0ba035ddd52bb8621d8a556ef6bf5767b97dca3f051d1e404e53ff255b94",
+    "newSha256": "40f8a4a96f7c27e3313a2bfba2f2b633b09096c1762dd4cc4183ca0ed3b06d97",
+    "oldBytes": 100367,
+    "newBytes": 100367,
+    "samples": 67081,
+    "countsChanged": 10,
+    "farthestChangeKm": 3.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     3,
+     1,
+     4
+    ],
+    "changedSamples": 53,
+    "maxAbsDeltaM": 322.0,
+    "at": {
+     "latDeg": 8.4335,
+     "lonDeg": 145.1509
+    },
+    "was": 42.0,
+    "now": -280.0,
+    "oldMaxM": 58.5,
+    "newMaxM": 26.5,
+    "oldSha256": "28de40c50e5c38394d8bab0522d0f480fabdb055d5ede43f987d1bfa2fb4a3e6",
+    "newSha256": "00d07d40f7c21180f20fc3674af8e8dd15f393c714d162c60d9fe6eb8448e030",
+    "oldBytes": 100431,
+    "newBytes": 100426,
+    "samples": 67081,
+    "countsChanged": 53,
+    "farthestChangeKm": 4.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     2,
+     4
+    ],
+    "changedSamples": 41,
+    "maxAbsDeltaM": 100.5,
+    "at": {
+     "latDeg": 6.9801,
+     "lonDeg": 158.2275
+    },
+    "was": 108.5,
+    "now": 8.0,
+    "oldMaxM": 383.0,
+    "newMaxM": 383.0,
+    "oldSha256": "92ce735f473f5f1e27b45b882277be37bbeb006a1c737e52b1d31f85e22f60ae",
+    "newSha256": "a691cb6d236b79f008912c7e7470bb41f0dfa3ef1c50537bd98f503b8127c572",
+    "oldBytes": 95857,
+    "newBytes": 95856,
+    "samples": 67081,
+    "countsChanged": 41,
+    "farthestChangeKm": 5.3,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     3
+    ],
+    "changedSamples": 25,
+    "maxAbsDeltaM": 54.5,
+    "at": {
+     "latDeg": -7.9467,
+     "lonDeg": 178.3778
+    },
+    "was": -116.5,
+    "now": -171.0,
+    "oldMaxM": 401.5,
+    "newMaxM": 401.5,
+    "oldSha256": "417fbebb9dce1fcac5125ceb788334e007155e5d76efe3daf0a2d4d407d0da6d",
+    "newSha256": "8f3152399039d07100be2b591377a2095c992d58133fb982f73e4e9e185cd53a",
+    "oldBytes": 102233,
+    "newBytes": 102232,
+    "samples": 67081,
+    "countsChanged": 25,
+    "farthestChangeKm": 5.2,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     4
+    ],
+    "changedSamples": 11,
+    "maxAbsDeltaM": 53.5,
+    "at": {
+     "latDeg": 11.3219,
+     "lonDeg": 167.5008
+    },
+    "was": -89.0,
+    "now": -142.5,
+    "oldMaxM": 22.0,
+    "newMaxM": 22.0,
+    "oldSha256": "0fd1264b7c28d4f0095ff11a226885f1cfccd029baaf31ec8f4f343e89851a72",
+    "newSha256": "ed666471df899167ed72089e3fae14d6f240cf4d2670b9122ef99836a8e3f6f3",
+    "oldBytes": 101926,
+    "newBytes": 101928,
+    "samples": 67081,
+    "countsChanged": 11,
+    "farthestChangeKm": 4.4,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     5
+    ],
+    "changedSamples": 6,
+    "maxAbsDeltaM": 112.0,
+    "at": {
+     "latDeg": 14.7145,
+     "lonDeg": 168.9485
+    },
+    "was": -105.5,
+    "now": -217.5,
+    "oldMaxM": 9.0,
+    "newMaxM": -37.5,
+    "oldSha256": "a741f91c1e9194354ab50823e9034a6a6484efefe32395bb9877d10e43470349",
+    "newSha256": "cdd780e9e2c46a714c3ecfe8c57c2b2147896706725986517a3e0f6a95c3a89b",
+    "oldBytes": 101927,
+    "newBytes": 101928,
+    "samples": 67081,
+    "countsChanged": 6,
+    "farthestChangeKm": 5.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     4,
+     4
+    ],
+    "changedSamples": 4,
+    "maxAbsDeltaM": 3.5,
+    "at": {
+     "latDeg": 0.782,
+     "lonDeg": -176.6467
+    },
+    "was": -1808.5,
+    "now": -1812.0,
+    "oldMaxM": -590.5,
+    "newMaxM": -590.5,
+    "oldSha256": "33366cf6071370a2bedd69bcd11eb0e01930b2a24c7120722b48f9ea6169234c",
+    "newSha256": "1904f5cdcde763b34e6b8399405c9ba7fc70b01084a093b5a469f64218690b77",
+    "oldBytes": 100842,
+    "newBytes": 100841,
+    "samples": 67081,
+    "countsChanged": 4,
+    "farthestChangeKm": 3.6,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     3,
+     5,
+     2
+    ],
+    "changedSamples": 24,
+    "maxAbsDeltaM": 126.0,
+    "at": {
+     "latDeg": -21.9304,
+     "lonDeg": -157.8906
+    },
+    "was": 17.5,
+    "now": -108.5,
+    "oldMaxM": 105.5,
+    "newMaxM": 105.5,
+    "oldSha256": "5e2c7f0f5788301ae3a1ddbed8e1a58a8281d4e3e901d9b7e42d509cfb7bbceb",
+    "newSha256": "508e40b0efddcfc2f8a2011d54746b617b0ffbea60585f369ae2c1e854f5421a",
+    "oldBytes": 101606,
+    "newBytes": 101607,
+    "samples": 67081,
+    "countsChanged": 24,
+    "farthestChangeKm": 4.7,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     3,
+     5,
+     3
+    ],
+    "changedSamples": 27,
+    "maxAbsDeltaM": 425.5,
+    "at": {
+     "latDeg": -8.9495,
+     "lonDeg": -157.9386
+    },
+    "was": 122.0,
+    "now": -303.5,
+    "oldMaxM": 203.5,
+    "newMaxM": -43.5,
+    "oldSha256": "4641c75757930b79479caa23ede3f9edd811def9a2d5cd6c92f665340b724f18",
+    "newSha256": "39df2e5760273ace8708ae654571f8cbd2749352bec7cad3a554124a168ddc97",
+    "oldBytes": 102126,
+    "newBytes": 102123,
+    "samples": 67081,
+    "countsChanged": 27,
+    "farthestChangeKm": 6.5,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     7,
+     1
+    ],
+    "changedSamples": 54,
+    "maxAbsDeltaM": 1118.5,
+    "at": {
+     "latDeg": -23.1539,
+     "lonDeg": -135.028
+    },
+    "was": 1135.5,
+    "now": 17.0,
+    "oldMaxM": 1135.5,
+    "newMaxM": 17.0,
+    "oldSha256": "65c8ba98f70142fcb01016e4c3b5eed944fef2cf19c579f96f8ca62f6bfdaa07",
+    "newSha256": "8b88eaa3827eb047d2e9eafbe48e9f9b9a262aad8ffd3a3cc8120991e947d671",
+    "oldBytes": 97962,
+    "newBytes": 97968,
+    "samples": 67081,
+    "countsChanged": 54,
+    "farthestChangeKm": 4.6,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     7,
+     2
+    ],
+    "changedSamples": 57,
+    "maxAbsDeltaM": 123.5,
+    "at": {
+     "latDeg": -18.2309,
+     "lonDeg": -140.8388
+    },
+    "was": 41.0,
+    "now": -82.5,
+    "oldMaxM": 61.0,
+    "newMaxM": 61.0,
+    "oldSha256": "116850f898ba59002807e29d055e60a2e3062a50f2a88afe65046c7f83b852db",
+    "newSha256": "753a0774636cb71c350273d969548177943d626001978779558292e083e038af",
+    "oldBytes": 99136,
+    "newBytes": 99136,
+    "samples": 67081,
+    "countsChanged": 57,
+    "farthestChangeKm": 3.9,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     2,
+     3,
+     0,
+     2
+    ],
+    "changedSamples": 13,
+    "maxAbsDeltaM": 124.5,
+    "at": {
+     "latDeg": -12.9683,
+     "lonDeg": 45.0841
+    },
+    "was": 107.5,
+    "now": -17.0,
+    "oldMaxM": 2496.5,
+    "newMaxM": 2496.5,
+    "oldSha256": "64c9a1fc7b50548c3ed95635a6c026031c5e7a9bd0e2f6bbcf7bf0819e123698",
+    "newSha256": "3a892f25c283891c9ba51760b42543d9529c785ce6a6d2bda26be571ab3aedec",
+    "oldBytes": 96157,
+    "newBytes": 96157,
+    "samples": 67081,
+    "countsChanged": 13,
+    "farthestChangeKm": 3.0,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     2,
+     3,
+     0,
+     3
+    ],
+    "changedSamples": 26,
+    "maxAbsDeltaM": 160.0,
+    "at": {
+     "latDeg": -9.3926,
+     "lonDeg": 46.3748
+    },
+    "was": -407.5,
+    "now": -567.5,
+    "oldMaxM": 53.0,
+    "newMaxM": 31.5,
+    "oldSha256": "f04d95e2072d6df52ff689bcf7c72e74cdedbd21a56572a386f7784a1c55fd7c",
+    "newSha256": "a6fbbe16bbad6ec969555ead4223badfd1d887628deb742e7f9803aa1c7fb7e8",
+    "oldBytes": 88928,
+    "newBytes": 88926,
+    "samples": 67081,
+    "countsChanged": 26,
+    "farthestChangeKm": 3.6,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     5,
+     3
+    ],
+    "changedSamples": 10,
+    "maxAbsDeltaM": 121.0,
+    "at": {
+     "latDeg": -10.4974,
+     "lonDeg": 105.6049
+    },
+    "was": 105.5,
+    "now": -15.5,
+    "oldMaxM": 2474.5,
+    "newMaxM": 2474.5,
+    "oldSha256": "4136e852d8ea0e336082d48f75afc85052c3a33ff33182aff6c7e406d084452d",
+    "newSha256": "89ce378914126689fddea425fa96f165b5112624caa4af471e415e31c820c994",
+    "oldBytes": 86274,
+    "newBytes": 86274,
+    "samples": 67081,
+    "countsChanged": 10,
+    "farthestChangeKm": 5.1,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     2,
+     3,
+     6,
+     3
+    ],
+    "changedSamples": 24,
+    "maxAbsDeltaM": 933.5,
+    "at": {
+     "latDeg": -8.242,
+     "lonDeg": 124.5085
+    },
+    "was": 1003.0,
+    "now": 69.5,
+    "oldMaxM": 2649.5,
+    "newMaxM": 2649.5,
+    "oldSha256": "5d3c70df3da946f33f6c9627698495b1535b471648564502e347e4999cf6d9e4",
+    "newSha256": "4ae0452fa60218d45c9f369e6c5cbd9782e518ae75b02b4ae4f8448e264c5bc5",
+    "oldBytes": 103127,
+    "newBytes": 103126,
+    "samples": 67081,
+    "countsChanged": 24,
+    "farthestChangeKm": 4.4,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     3,
+     0,
+     1
+    ],
+    "changedSamples": 41,
+    "maxAbsDeltaM": 964.5,
+    "at": {
+     "latDeg": -23.1672,
+     "lonDeg": -135.028
+    },
+    "was": 962.5,
+    "now": -2.0,
+    "oldMaxM": 962.5,
+    "newMaxM": 30.0,
+    "oldSha256": "515f48f66d6690707b3434ec0f13740bbe5993d462c7f29c4a3ffc86985e7a95",
+    "newSha256": "719564bf909ff28d910b32eaca7ba1d2d4bacb8382e61341c02a4555c9f00d65",
+    "oldBytes": 97762,
+    "newBytes": 97750,
+    "samples": 67081,
+    "countsChanged": 41,
+    "farthestChangeKm": 3.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     1,
+     6
+    ],
+    "changedSamples": 14,
+    "maxAbsDeltaM": 201.5,
+    "at": {
+     "latDeg": 29.1093,
+     "lonDeg": -118.3708
+    },
+    "was": 41.5,
+    "now": -160.0,
+    "oldMaxM": 2489.5,
+    "newMaxM": 2489.5,
+    "oldSha256": "1de55ae4e525a714bc0bb1d14bf8c3c2749a02dbf5e2a520cf52d39c393aedd4",
+    "newSha256": "f0d55b089ce6f31e0157b7f21080a375e52f3e5bec756278e0029fe7d55bf2e4",
+    "oldBytes": 100089,
+    "newBytes": 100088,
+    "samples": 67081,
+    "countsChanged": 14,
+    "farthestChangeKm": 4.3,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     3,
+     4,
+     1
+    ],
+    "changedSamples": 34,
+    "maxAbsDeltaM": 184.5,
+    "at": {
+     "latDeg": -33.6637,
+     "lonDeg": -78.8947
+    },
+    "was": 171.0,
+    "now": -13.5,
+    "oldMaxM": 368.5,
+    "newMaxM": 326.0,
+    "oldSha256": "609e0e7f0977749d71c8226667d1f6ef6efed3fb073ea1808c47f9960833b981",
+    "newSha256": "ce7dee15ffca0c600d3ce79664e166de63c55f19deaa110a766df2d4cf9db372",
+    "oldBytes": 99771,
+    "newBytes": 99766,
+    "samples": 67081,
+    "countsChanged": 34,
+    "farthestChangeKm": 5.3,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     4,
+     5
+    ],
+    "changedSamples": 21,
+    "maxAbsDeltaM": 108.5,
+    "at": {
+     "latDeg": 21.2287,
+     "lonDeg": -76.5445
+    },
+    "was": 64.5,
+    "now": -44.0,
+    "oldMaxM": 2273.0,
+    "newMaxM": 2273.0,
+    "oldSha256": "31ef9c69b5ac757f866a4b3a99274a38289bed66c2cf27f48321ec4cc3dc4395",
+    "newSha256": "62af2be0bdf763e1852c4a2d485d65fd48fd269c962f33d5c4143d93be425fc7",
+    "oldBytes": 94069,
+    "newBytes": 94073,
+    "samples": 67081,
+    "countsChanged": 21,
+    "farthestChangeKm": 5.4,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     3,
+     5,
+     4
+    ],
+    "changedSamples": 20,
+    "maxAbsDeltaM": 104.5,
+    "at": {
+     "latDeg": 12.2296,
+     "lonDeg": -68.2275
+    },
+    "was": -137.0,
+    "now": -241.5,
+    "oldMaxM": 4748.0,
+    "newMaxM": 4748.0,
+    "oldSha256": "dd43982958c27b610331e7883c6c0d3f8b03569a620d02b173910eabe88b74a2",
+    "newSha256": "7bdfb12a9b731427dd0f6351b54e5fdf155bab44c43c6a76ce0047772a39f1d7",
+    "oldBytes": 88287,
+    "newBytes": 88288,
+    "samples": 67081,
+    "countsChanged": 20,
+    "farthestChangeKm": 6.6,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     3,
+     5,
+     5
+    ],
+    "changedSamples": 32,
+    "maxAbsDeltaM": 42.5,
+    "at": {
+     "latDeg": 24.6481,
+     "lonDeg": -75.6482
+    },
+    "was": 13.5,
+    "now": -29.0,
+    "oldMaxM": 2320.0,
+    "newMaxM": 2320.0,
+    "oldSha256": "f7438cd1f1b0e7610ac4a5907e53be631a1a04107beb8816a3cc01a8494cd595",
+    "newSha256": "f7656715e63dd1654e4d164950c0ace6d3495cdc829ffb595d7a754e7fba8ea2",
+    "oldBytes": 99378,
+    "newBytes": 99379,
+    "samples": 67081,
+    "countsChanged": 32,
+    "farthestChangeKm": 4.6,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     4,
+     3,
+     1,
+     4
+    ],
+    "changedSamples": 14,
+    "maxAbsDeltaM": 43.5,
+    "at": {
+     "latDeg": 54.7472,
+     "lonDeg": 166.5782
+    },
+    "was": 148.0,
+    "now": 104.5,
+    "oldMaxM": 3275.5,
+    "newMaxM": 3275.5,
+    "oldSha256": "444067bb8623b1da79f94a71277538d62b3f830221fe145382b195ed5577c33f",
+    "newSha256": "cf534f31aed5b1689c608f03e8c4a90a48eba3e7eda584300058db32827d91dd",
+    "oldBytes": 94763,
+    "newBytes": 94763,
+    "samples": 67081,
+    "countsChanged": 14,
+    "farthestChangeKm": 5.4,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   }
+  ],
+  "2": [
+   {
+    "tile": [
+     0,
+     2,
+     0,
+     1
+    ],
+    "changedSamples": 24,
+    "maxAbsDeltaM": 193.5,
+    "at": {
+     "latDeg": -3.8678,
+     "lonDeg": -32.406
+    },
+    "was": -129.5,
+    "now": -323.0,
+    "oldMaxM": 1973.0,
+    "newMaxM": 1973.0,
+    "oldSha256": "2d5df9e09d2c23854f816215b527eb39800700b506190a6227adbbfd3ce7127c",
+    "newSha256": "486da7650d17053452584f28275a17d90e6b5d49f7c8981cbce6c3ac8378a75a",
+    "oldBytes": 94200,
+    "newBytes": 94198,
+    "samples": 67081,
+    "countsChanged": 24,
+    "farthestChangeKm": 11.7,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     0
+    ],
+    "changedSamples": 13,
+    "maxAbsDeltaM": 197.5,
+    "at": {
+     "latDeg": -40.3087,
+     "lonDeg": -9.9697
+    },
+    "was": 295.0,
+    "now": 97.5,
+    "oldMaxM": 295.0,
+    "newMaxM": 97.5,
+    "oldSha256": "c8aa0c47dacebe144b8a20bebdd7dffed52046ce8a1029760325afdfed2395e3",
+    "newSha256": "6e16b5720cda58e39b2721c40fe73baf042fa963ae828fa56cd3f7735cc49987",
+    "oldBytes": 104078,
+    "newBytes": 104079,
+    "samples": 67081,
+    "countsChanged": 13,
+    "farthestChangeKm": 9.9,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     1
+    ],
+    "changedSamples": 9,
+    "maxAbsDeltaM": 206.5,
+    "at": {
+     "latDeg": -15.9444,
+     "lonDeg": -5.6884
+    },
+    "was": 130.0,
+    "now": -76.5,
+    "oldMaxM": 130.0,
+    "newMaxM": -76.5,
+    "oldSha256": "6e3429bfad30026ea3bb43b6f72cd44e853d839ee0e5e02ab2dac86408c6e1e3",
+    "newSha256": "bebdc7c924be7da5486bad543f4cd685c1f62fe5598ed22e9b4669972bcd9c51",
+    "oldBytes": 104426,
+    "newBytes": 104428,
+    "samples": 67081,
+    "countsChanged": 9,
+    "farthestChangeKm": 10.0,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     2
+    ],
+    "changedSamples": 6,
+    "maxAbsDeltaM": 27.0,
+    "at": {
+     "latDeg": 16.6053,
+     "lonDeg": -24.6544
+    },
+    "was": -854.5,
+    "now": -881.5,
+    "oldMaxM": 1390.5,
+    "newMaxM": 1390.5,
+    "oldSha256": "4cb7bcc7cd29d019533fefc9ff195c5885c6aab9dbae5555dd23d03059b6e069",
+    "newSha256": "23ee233a2cb244366b523ee052a26570397dfd26dde2379e14ff7663f3e8514f",
+    "oldBytes": 89890,
+    "newBytes": 89889,
+    "samples": 67081,
+    "countsChanged": 6,
+    "farthestChangeKm": 7.3,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     3
+    ],
+    "changedSamples": 32,
+    "maxAbsDeltaM": 33.5,
+    "at": {
+     "latDeg": 28.1745,
+     "lonDeg": -17.1499
+    },
+    "was": 166.5,
+    "now": 133.0,
+    "oldMaxM": 3129.5,
+    "newMaxM": 3129.5,
+    "oldSha256": "01874b3105f8486b140f49851d307df4666f11f7a74973760aa72cb08390a2e4",
+    "newSha256": "5afcb8df618e8605ff75a8c374a3cfeae53642538dab1ca6c0a6303960f513eb",
+    "oldBytes": 100948,
+    "newBytes": 100948,
+    "samples": 67081,
+    "countsChanged": 32,
+    "farthestChangeKm": 9.7,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     0,
+     2,
+     3,
+     1
+    ],
+    "changedSamples": 14,
+    "maxAbsDeltaM": 96.5,
+    "at": {
+     "latDeg": -12.4259,
+     "lonDeg": 43.6837
+    },
+    "was": 34.0,
+    "now": -62.5,
+    "oldMaxM": 4039.0,
+    "newMaxM": 4039.0,
+    "oldSha256": "262e5a0b4dab69fdcbc290ac9f52a652f583393e51a8a3eb2dee9c04a298f388",
+    "newSha256": "e4c3c2ad5aa0778e92a0580a87f5bc868afebc5544158f363ebc38b57e393e4d",
+    "oldBytes": 94862,
+    "newBytes": 94861,
+    "samples": 67081,
+    "countsChanged": 14,
+    "farthestChangeKm": 7.2,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     2,
+     0,
+     1
+    ],
+    "changedSamples": 5,
+    "maxAbsDeltaM": 12.0,
+    "at": {
+     "latDeg": -6.1138,
+     "lonDeg": 148.9705
+    },
+    "was": -116.0,
+    "now": -128.0,
+    "oldMaxM": 4009.5,
+    "newMaxM": 4009.5,
+    "oldSha256": "43b7b9fe856bae5c6b12ebcfdea414feb58936fe59ee015b533198e70ee53eb8",
+    "newSha256": "46c5c557febeec99e21e29a93b45c8eee357aa791960f093581ffe04ce66b12c",
+    "oldBytes": 86128,
+    "newBytes": 86129,
+    "samples": 67081,
+    "countsChanged": 5,
+    "farthestChangeKm": 7.0,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     2,
+     0,
+     2
+    ],
+    "changedSamples": 29,
+    "maxAbsDeltaM": 87.0,
+    "at": {
+     "latDeg": 8.3847,
+     "lonDeg": 145.1133
+    },
+    "was": -706.5,
+    "now": -793.5,
+    "oldMaxM": 67.0,
+    "newMaxM": 67.0,
+    "oldSha256": "b4324c57dd75de66a3d6c2c2950fdff6e5a9611ce11d65218fdd440b6ddf42f1",
+    "newSha256": "c9efe30baf7a0f09d3b6ec611d339de9a7b02d895b32e7c6788c30260baf5e5c",
+    "oldBytes": 106890,
+    "newBytes": 106895,
+    "samples": 67081,
+    "countsChanged": 29,
+    "farthestChangeKm": 10.3,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     2,
+     1,
+     1
+    ],
+    "changedSamples": 14,
+    "maxAbsDeltaM": 21.5,
+    "at": {
+     "latDeg": -1.8959,
+     "lonDeg": 175.5328
+    },
+    "was": -573.0,
+    "now": -594.5,
+    "oldMaxM": 1492.5,
+    "newMaxM": 1492.5,
+    "oldSha256": "b904ba05f6ed0ecc8a65bdf9735fed882a611b86414344776f8a4c0a38b8d5f0",
+    "newSha256": "025ab52daf372293fd0efea6ec2174df553383f66707ec23b0c7483bfa21bf3b",
+    "oldBytes": 106915,
+    "newBytes": 106917,
+    "samples": 67081,
+    "countsChanged": 14,
+    "farthestChangeKm": 9.7,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     2,
+     1,
+     2
+    ],
+    "changedSamples": 40,
+    "maxAbsDeltaM": 46.5,
+    "at": {
+     "latDeg": 14.7145,
+     "lonDeg": 168.9485
+    },
+    "was": -621.0,
+    "now": -667.5,
+    "oldMaxM": 104.0,
+    "newMaxM": 98.0,
+    "oldSha256": "48fa1a342c3907509021356e9f01dba75cce0cfb635f59ef9272891d5728e3c9",
+    "newSha256": "e0c3aa2de62d35e21a63cf522725fd168e2a8f84fbd676572bb72f2dadcb4f31",
+    "oldBytes": 104733,
+    "newBytes": 104733,
+    "samples": 67081,
+    "countsChanged": 40,
+    "farthestChangeKm": 12.9,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     2,
+     1
+    ],
+    "changedSamples": 25,
+    "maxAbsDeltaM": 213.0,
+    "at": {
+     "latDeg": -8.9525,
+     "lonDeg": -157.9867
+    },
+    "was": -216.5,
+    "now": -429.5,
+    "oldMaxM": 1081.0,
+    "newMaxM": 1081.0,
+    "oldSha256": "925921f3639c1a077cf1c76bcfcdafada30a671c2d0927ddda157478ec6e4921",
+    "newSha256": "e1d84d4cb379cb7cd6001d57a28cbe79b4198717e8121fe33b06aa29dd0417d0",
+    "oldBytes": 106437,
+    "newBytes": 106436,
+    "samples": 67081,
+    "countsChanged": 25,
+    "farthestChangeKm": 14.3,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     2,
+     2,
+     2
+    ],
+    "changedSamples": 3,
+    "maxAbsDeltaM": 1.5,
+    "at": {
+     "latDeg": 0.782,
+     "lonDeg": -176.6467
+    },
+    "was": -2287.5,
+    "now": -2289.0,
+    "oldMaxM": 3427.5,
+    "newMaxM": 3427.5,
+    "oldSha256": "8851487fa880952e443366fa863dbf185abb75a40c01b088430bd38bc3ca97c1",
+    "newSha256": "79f3b13c73189183b426db18b18b918a4c39efd58884efbee3e7524ab19c776a",
+    "oldBytes": 103954,
+    "newBytes": 103954,
+    "samples": 67081,
+    "countsChanged": 3,
+    "farthestChangeKm": 9.0,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     2,
+     3,
+     0
+    ],
+    "changedSamples": 29,
+    "maxAbsDeltaM": 321.5,
+    "at": {
+     "latDeg": -23.1104,
+     "lonDeg": -135.0
+    },
+    "was": 287.5,
+    "now": -34.0,
+    "oldMaxM": 287.5,
+    "newMaxM": -13.0,
+    "oldSha256": "9ee8ffea0f0346809f759e7c2aef6dd3b506f9eb733ef637702bb292c34aa491",
+    "newSha256": "3c0a4b7ef151bce1de9b97bd4752ea3715ab0b14f741b01605198de24a61270c",
+    "oldBytes": 102747,
+    "newBytes": 102746,
+    "samples": 67081,
+    "countsChanged": 29,
+    "farthestChangeKm": 8.1,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     3,
+     1
+    ],
+    "changedSamples": 25,
+    "maxAbsDeltaM": 58.5,
+    "at": {
+     "latDeg": -18.2701,
+     "lonDeg": -140.8388
+    },
+    "was": -170.0,
+    "now": -228.5,
+    "oldMaxM": 781.0,
+    "newMaxM": 781.0,
+    "oldSha256": "59b7b09493684cafdd5d98983ae6b90e1c80cd5366b3ade23db3a6b38122bbde",
+    "newSha256": "e8c9727c91b296d8084e4c1ceff2c965c1f6fa7ba4ce7ef1dfedddd54f3ee204",
+    "oldBytes": 101807,
+    "newBytes": 101809,
+    "samples": 67081,
+    "countsChanged": 25,
+    "farthestChangeKm": 9.0,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     2,
+     2,
+     0,
+     1
+    ],
+    "changedSamples": 19,
+    "maxAbsDeltaM": 69.0,
+    "at": {
+     "latDeg": -9.3926,
+     "lonDeg": 46.3748
+    },
+    "was": -413.0,
+    "now": -482.0,
+    "oldMaxM": 2171.0,
+    "newMaxM": 2171.0,
+    "oldSha256": "fc5930523e5145a21f9b3eeb15b1ed84d9b0f5e5d95999ca345493dfbb40c306",
+    "newSha256": "c4c89b33a4ea04427e937e29638a1e46f2fb9341847484703542643ff881039f",
+    "oldBytes": 102116,
+    "newBytes": 102114,
+    "samples": 67081,
+    "countsChanged": 19,
+    "farthestChangeKm": 7.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     2,
+     2,
+     2,
+     1
+    ],
+    "changedSamples": 6,
+    "maxAbsDeltaM": 50.0,
+    "at": {
+     "latDeg": -10.4453,
+     "lonDeg": 105.6049
+    },
+    "was": -659.5,
+    "now": -709.5,
+    "oldMaxM": 1987.0,
+    "newMaxM": 1987.0,
+    "oldSha256": "90fc5ad7b3a98a68f903b6ed0ccf6e9d71e797b7e9d3b5caa0d5f771eddbcdd8",
+    "newSha256": "868e88fc5bc3231f0712ae180d78f4b90dd0f0f8aa48442b5d62ce2f54eb114a",
+    "oldBytes": 102316,
+    "newBytes": 102319,
+    "samples": 67081,
+    "countsChanged": 6,
+    "farthestChangeKm": 9.3,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     2,
+     2,
+     3,
+     1
+    ],
+    "changedSamples": 17,
+    "maxAbsDeltaM": 313.0,
+    "at": {
+     "latDeg": -8.242,
+     "lonDeg": 124.5085
+    },
+    "was": 551.5,
+    "now": 238.5,
+    "oldMaxM": 2256.0,
+    "newMaxM": 2256.0,
+    "oldSha256": "18ac5f88ce3f88bea5aa334ffdd9bffc14afc9db2752e4475869b0eaf1542b81",
+    "newSha256": "e0596130c52be34ccd038fc956f74cbaf323e82a7f04b8442bbe681e50c07195",
+    "oldBytes": 93504,
+    "newBytes": 93502,
+    "samples": 67081,
+    "countsChanged": 17,
+    "farthestChangeKm": 10.2,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     2,
+     0,
+     0
+    ],
+    "changedSamples": 19,
+    "maxAbsDeltaM": 321.5,
+    "at": {
+     "latDeg": -23.1104,
+     "lonDeg": -135.0
+    },
+    "was": 287.5,
+    "now": -34.0,
+    "oldMaxM": 287.5,
+    "newMaxM": -18.5,
+    "oldSha256": "395253b0bd30154575700594fe7b492899318557884432c7383f0a645b3706c0",
+    "newSha256": "746602702aff4caa77a2de81c828dbc77c1ab2090610e692d4cc30479f1ec14d",
+    "oldBytes": 103261,
+    "newBytes": 103255,
+    "samples": 67081,
+    "countsChanged": 19,
+    "farthestChangeKm": 8.2,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": true
+   },
+   {
+    "tile": [
+     3,
+     2,
+     0,
+     3
+    ],
+    "changedSamples": 8,
+    "maxAbsDeltaM": 58.0,
+    "at": {
+     "latDeg": 29.1193,
+     "lonDeg": -118.3274
+    },
+    "was": 392.0,
+    "now": 334.0,
+    "oldMaxM": 3571.5,
+    "newMaxM": 3571.5,
+    "oldSha256": "7d8733696cef832189b8ebcbbd42d331964298f396f02bf9a3e1dc902f40548d",
+    "newSha256": "ba4296e972f86cab67f3a95beb0a9843af47add189fe2e9cc2cde6e6b00c0b34",
+    "oldBytes": 101892,
+    "newBytes": 101892,
+    "samples": 67081,
+    "countsChanged": 8,
+    "farthestChangeKm": 8.2,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     2,
+     2,
+     0
+    ],
+    "changedSamples": 22,
+    "maxAbsDeltaM": 64.5,
+    "at": {
+     "latDeg": -33.7066,
+     "lonDeg": -78.9485
+    },
+    "was": -85.0,
+    "now": -149.5,
+    "oldMaxM": 5854.0,
+    "newMaxM": 5854.0,
+    "oldSha256": "c49a1a596c57d5b24d81b065cf6adddf6c01bdea3cecfd83b847b5d3444186db",
+    "newSha256": "09837d96067ac3908c43ca3c480aa2f1874aba22fdf6742fbefa9781046b003e",
+    "oldBytes": 103472,
+    "newBytes": 103471,
+    "samples": 67081,
+    "countsChanged": 22,
+    "farthestChangeKm": 12.5,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     2,
+     2,
+     1
+    ],
+    "changedSamples": 2,
+    "maxAbsDeltaM": 9.0,
+    "at": {
+     "latDeg": -26.2989,
+     "lonDeg": -79.9218
+    },
+    "was": -724.0,
+    "now": -733.0,
+    "oldMaxM": 5250.5,
+    "newMaxM": 5250.5,
+    "oldSha256": "3884fb8c1cba275edd07971a9fd421f191c6678c350f62f28c92059c59a5f02a",
+    "newSha256": "41145fd0eccaa9ff369449fdce7ca795044b46d527a970c716c665768f6fa393",
+    "oldBytes": 99837,
+    "newBytes": 99837,
+    "samples": 67081,
+    "countsChanged": 2,
+    "farthestChangeKm": 6.2,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     2,
+     2,
+     2
+    ],
+    "changedSamples": 37,
+    "maxAbsDeltaM": 37.5,
+    "at": {
+     "latDeg": 12.2912,
+     "lonDeg": -68.3724
+    },
+    "was": -591.5,
+    "now": -629.0,
+    "oldMaxM": 4384.0,
+    "newMaxM": 4384.0,
+    "oldSha256": "7939bc5fdc8d91615fc5d92d8d2cc600aabd3e27a518d53410ba81a7493d3c54",
+    "newSha256": "da52986dab984139439aa49aa0c092c4ce1fae672c821b12fc61dddc21aa150e",
+    "oldBytes": 101846,
+    "newBytes": 101843,
+    "samples": 67081,
+    "countsChanged": 37,
+    "farthestChangeKm": 11.0,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     4,
+     2,
+     0,
+     2
+    ],
+    "changedSamples": 8,
+    "maxAbsDeltaM": 22.0,
+    "at": {
+     "latDeg": 54.7472,
+     "lonDeg": 166.5782
+    },
+    "was": 60.0,
+    "now": 38.0,
+    "oldMaxM": 2623.0,
+    "newMaxM": 2623.0,
+    "oldSha256": "190fcbff9ffc644111bf131410ed461b2c46e6431f7b68866e0ed863b15ddf12",
+    "newSha256": "54c8761b12985620ae4c87331936c22f0e6a3585d69640a4e9eb7db52b6dea3e",
+    "oldBytes": 101148,
+    "newBytes": 101147,
+    "samples": 67081,
+    "countsChanged": 8,
+    "farthestChangeKm": 8.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   }
+  ],
+  "1": [
+   {
+    "tile": [
+     0,
+     1,
+     0,
+     0
+    ],
+    "changedSamples": 36,
+    "maxAbsDeltaM": 67.5,
+    "at": {
+     "latDeg": -40.3727,
+     "lonDeg": -9.9697
+    },
+    "was": -1135.5,
+    "now": -1203.0,
+    "oldMaxM": 1756.0,
+    "newMaxM": 1756.0,
+    "oldSha256": "a110ddad6cb10d2395b1a69c6e15e275e6bac9a47bd2c683aa1d561cf4112b85",
+    "newSha256": "feedaad06708847a38f6036d7243145c39350fb3b2894201c972d9260f34acc7",
+    "oldBytes": 102569,
+    "newBytes": 102570,
+    "samples": 67081,
+    "countsChanged": 36,
+    "farthestChangeKm": 27.9,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     0,
+     1,
+     0,
+     1
+    ],
+    "changedSamples": 25,
+    "maxAbsDeltaM": 10.0,
+    "at": {
+     "latDeg": 33.1153,
+     "lonDeg": -16.3289
+    },
+    "was": -877.0,
+    "now": -887.0,
+    "oldMaxM": 2766.5,
+    "newMaxM": 2766.5,
+    "oldSha256": "8f115460383c0f266c0d72365b2f550e1a60ba465d8a4d933ad17784a553c8fd",
+    "newSha256": "fcab0a8533903d4a8368aece15fa0018d121820f050e36adf05e3fff45cbb082",
+    "oldBytes": 103084,
+    "newBytes": 103084,
+    "samples": 67081,
+    "countsChanged": 25,
+    "farthestChangeKm": 19.5,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     0,
+     1,
+     1,
+     0
+    ],
+    "changedSamples": 11,
+    "maxAbsDeltaM": 29.5,
+    "at": {
+     "latDeg": -12.4142,
+     "lonDeg": 43.7422
+    },
+    "was": -135.0,
+    "now": -164.5,
+    "oldMaxM": 3484.5,
+    "newMaxM": 3484.5,
+    "oldSha256": "b37d237da92cfe6a90ed5b3b6bff41d1e69d25c6c1b70f7d6794bd0f8c6b019d",
+    "newSha256": "525b13e11e69f880f1263276fd3496449c274303732c03bf330ffefd98927908",
+    "oldBytes": 101939,
+    "newBytes": 101940,
+    "samples": 67081,
+    "countsChanged": 11,
+    "farthestChangeKm": 15.0,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     1,
+     0,
+     0
+    ],
+    "changedSamples": 13,
+    "maxAbsDeltaM": 5.5,
+    "at": {
+     "latDeg": -8.0018,
+     "lonDeg": 178.4337
+    },
+    "was": -2463.5,
+    "now": -2469.0,
+    "oldMaxM": 3452.0,
+    "newMaxM": 3452.0,
+    "oldSha256": "bc781ba9a32c7e7db7e5ee2e144aa5ff4b571c4bbba9c1901f38a853aaee0d37",
+    "newSha256": "31965bc67e08d5a5358a11e5aadb90f884f65f8739e68cfaa2910f483e995f9b",
+    "oldBytes": 101854,
+    "newBytes": 101856,
+    "samples": 67081,
+    "countsChanged": 13,
+    "farthestChangeKm": 23.5,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     1,
+     0,
+     1
+    ],
+    "changedSamples": 46,
+    "maxAbsDeltaM": 37.5,
+    "at": {
+     "latDeg": 8.3923,
+     "lonDeg": 145.1886
+    },
+    "was": -581.0,
+    "now": -618.5,
+    "oldMaxM": 2128.5,
+    "newMaxM": 2128.5,
+    "oldSha256": "e29aac86578756794f1398f43f556006ddef4e18439fe50931efc340d5835aad",
+    "newSha256": "690d474472c7b3213fa81e01c7b82f98907f02e1dc2ce23b923a02354f52d476",
+    "oldBytes": 108064,
+    "newBytes": 108058,
+    "samples": 67081,
+    "countsChanged": 46,
+    "farthestChangeKm": 25.4,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     1,
+     1,
+     0
+    ],
+    "changedSamples": 47,
+    "maxAbsDeltaM": 165.0,
+    "at": {
+     "latDeg": -23.1773,
+     "lonDeg": -135.0
+    },
+    "was": -35.0,
+    "now": -200.0,
+    "oldMaxM": 245.0,
+    "newMaxM": 245.0,
+    "oldSha256": "d428c4693cdc4105c4723bddcfeacf9c2c734558d05b35a21029d722fed06979",
+    "newSha256": "df5c3474f1a1d61983559e993de4e424dfc9e9c6885424cb3db14dceb808b08c",
+    "oldBytes": 105624,
+    "newBytes": 105623,
+    "samples": 67081,
+    "countsChanged": 47,
+    "farthestChangeKm": 21.7,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "changedSamples": 1,
+    "maxAbsDeltaM": 0.5,
+    "at": {
+     "latDeg": 0.6703,
+     "lonDeg": -176.6467
+    },
+    "was": -4212.5,
+    "now": -4213.0,
+    "oldMaxM": 2846.0,
+    "newMaxM": 2846.0,
+    "oldSha256": "0a1fbec47f80dc7ba628b7eb3d09c51e241c5af5a719a79dfad281b59ab05bee",
+    "newSha256": "4e729dd4d44d7dce70400520588aa2ab7d8c516f58ccf98877ccab481691adc3",
+    "oldBytes": 101788,
+    "newBytes": 101788,
+    "samples": 67081,
+    "countsChanged": 1,
+    "farthestChangeKm": 14.1,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     2,
+     1,
+     0,
+     0
+    ],
+    "changedSamples": 12,
+    "maxAbsDeltaM": 17.5,
+    "at": {
+     "latDeg": -9.4533,
+     "lonDeg": 46.2578
+    },
+    "was": -611.0,
+    "now": -628.5,
+    "oldMaxM": 2038.0,
+    "newMaxM": 2038.0,
+    "oldSha256": "36b0975fcbbb23a2cc0970e13a3c1147667a964e17ac94b33045145a8b04fe11",
+    "newSha256": "67b7716352ae7be23a8078390574f541e97ddcd47a43e40c1a464705d78002e8",
+    "oldBytes": 106297,
+    "newBytes": 106298,
+    "samples": 67081,
+    "countsChanged": 12,
+    "farthestChangeKm": 13.5,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     2,
+     1,
+     1,
+     0
+    ],
+    "changedSamples": 13,
+    "maxAbsDeltaM": 95.5,
+    "at": {
+     "latDeg": -8.242,
+     "lonDeg": 124.5085
+    },
+    "was": 372.5,
+    "now": 277.0,
+    "oldMaxM": 2010.5,
+    "newMaxM": 2010.5,
+    "oldSha256": "7f49cccab10fb88d6df03f3da03d6ba68cc58aaaa82078c46afebf05bad90bf1",
+    "newSha256": "7982cd8c6321623567220981167710577cd9672c9e97cd6a0356a81f20620d2b",
+    "oldBytes": 101053,
+    "newBytes": 101058,
+    "samples": 67081,
+    "countsChanged": 13,
+    "farthestChangeKm": 17.6,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     1,
+     0,
+     0
+    ],
+    "changedSamples": 12,
+    "maxAbsDeltaM": 165.0,
+    "at": {
+     "latDeg": -23.1773,
+     "lonDeg": -135.0
+    },
+    "was": -35.0,
+    "now": -200.0,
+    "oldMaxM": 272.5,
+    "newMaxM": 272.5,
+    "oldSha256": "30057963c287f322a6ff45b38dfe9724bbd1f98f3dade4f70682e1020191f519",
+    "newSha256": "96ebb05d2fe56e6f97d3d0c72db105d826d7381c9e62c72ba0f2b0c3d5a6cc80",
+    "oldBytes": 100030,
+    "newBytes": 100031,
+    "samples": 67081,
+    "countsChanged": 12,
+    "farthestChangeKm": 14.3,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     1,
+     0,
+     1
+    ],
+    "changedSamples": 7,
+    "maxAbsDeltaM": 23.5,
+    "at": {
+     "latDeg": 29.1193,
+     "lonDeg": -118.3274
+    },
+    "was": -525.5,
+    "now": -549.0,
+    "oldMaxM": 3601.5,
+    "newMaxM": 3601.5,
+    "oldSha256": "6c43e7dbab4abc1779ce1c04025fdd8323055695d671bb906da71c3355f0454e",
+    "newSha256": "5ed69959ce0cdbd08bd3f5b3188d43fc4a7ed682c5f5da626d6ba6e7029bd5b6",
+    "oldBytes": 101187,
+    "newBytes": 101187,
+    "samples": 67081,
+    "countsChanged": 7,
+    "farthestChangeKm": 15.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     1,
+     1,
+     0
+    ],
+    "changedSamples": 15,
+    "maxAbsDeltaM": 27.0,
+    "at": {
+     "latDeg": -33.7066,
+     "lonDeg": -78.9485
+    },
+    "was": -477.0,
+    "now": -504.0,
+    "oldMaxM": 5400.5,
+    "newMaxM": 5400.5,
+    "oldSha256": "02874969f7d56f07ac76122e35d30c0676ff1d679cae9849d177b449cb513ab5",
+    "newSha256": "7446737c1da4b948f4ce7a5e7ac3fa5146868efa809848b81893459ab6ea5ffd",
+    "oldBytes": 97124,
+    "newBytes": 97123,
+    "samples": 67081,
+    "countsChanged": 15,
+    "farthestChangeKm": 21.9,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     1,
+     1,
+     1
+    ],
+    "changedSamples": 29,
+    "maxAbsDeltaM": 19.0,
+    "at": {
+     "latDeg": 12.2832,
+     "lonDeg": -68.2758
+    },
+    "was": -1177.5,
+    "now": -1196.5,
+    "oldMaxM": 3756.0,
+    "newMaxM": 3756.0,
+    "oldSha256": "cd260967afb47bb3912c8cf64edf47e937b36d894d048a9d1831189a5cba42bf",
+    "newSha256": "e556268e7ee42b1989f2301cd70f149b5c344f7f8aee0678d103ae7c27ad777d",
+    "oldBytes": 102172,
+    "newBytes": 102173,
+    "samples": 67081,
+    "countsChanged": 29,
+    "farthestChangeKm": 20.8,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     4,
+     1,
+     0,
+     1
+    ],
+    "changedSamples": 4,
+    "maxAbsDeltaM": 8.0,
+    "at": {
+     "latDeg": 54.7472,
+     "lonDeg": 166.5782
+    },
+    "was": -120.5,
+    "now": -128.5,
+    "oldMaxM": 3232.0,
+    "newMaxM": 3232.0,
+    "oldSha256": "71835c8646256379e87e5b0482f926af81366a55d9298bef62912a96cf688a76",
+    "newSha256": "2c3e6fd8b6c65d7ea57c98b50cba96932964f9d3cbdc60e044cb603482d55e05",
+    "oldBytes": 103047,
+    "newBytes": 103048,
+    "samples": 67081,
+    "countsChanged": 4,
+    "farthestChangeKm": 15.5,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   }
+  ],
+  "0": [
+   {
+    "tile": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "changedSamples": 48,
+    "maxAbsDeltaM": 21.0,
+    "at": {
+     "latDeg": -20.5312,
+     "lonDeg": -29.3578
+    },
+    "was": -3254.5,
+    "now": -3275.5,
+    "oldMaxM": 3102.5,
+    "newMaxM": 3102.5,
+    "oldSha256": "b6de47127324eff16d0b0c9379ee1e95508bfcd6abe545af017dc728b811d439",
+    "newSha256": "46b4759132db71c462458d5dd586b1fc65f0d19af74588dd854bac286a746ff5",
+    "oldBytes": 104882,
+    "newBytes": 104878,
+    "samples": 67081,
+    "countsChanged": 48,
+    "farthestChangeKm": 47.3,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     1,
+     0,
+     0,
+     0
+    ],
+    "changedSamples": 68,
+    "maxAbsDeltaM": 46.5,
+    "at": {
+     "latDeg": -23.0434,
+     "lonDeg": -135.0
+    },
+    "was": -1520.5,
+    "now": -1567.0,
+    "oldMaxM": 3127.0,
+    "newMaxM": 3127.0,
+    "oldSha256": "00a0ce8873ff1534b4e1ecfd65caf007aad3de13ea6351eb3b40509531ab13af",
+    "newSha256": "aaed8baf906bfe7e016547ba19ba9c637704c2f7077f833fc168c7f713104078",
+    "oldBytes": 107278,
+    "newBytes": 107279,
+    "samples": 67081,
+    "countsChanged": 68,
+    "farthestChangeKm": 57.4,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     2,
+     0,
+     0,
+     0
+    ],
+    "changedSamples": 23,
+    "maxAbsDeltaM": 12.0,
+    "at": {
+     "latDeg": -8.4226,
+     "lonDeg": 124.5085
+    },
+    "was": -765.0,
+    "now": -777.0,
+    "oldMaxM": 5857.0,
+    "newMaxM": 5857.0,
+    "oldSha256": "fd0d65c964182ef1ef7827f97f9e473f9d5c9ee43610514b0701ce87a475be28",
+    "newSha256": "16f7e09d70f21426d9dae7dd00af115a5f0962c64e6d7f471319274e07421973",
+    "oldBytes": 106785,
+    "newBytes": 106785,
+    "samples": 67081,
+    "countsChanged": 23,
+    "farthestChangeKm": 39.4,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     3,
+     0,
+     0,
+     0
+    ],
+    "changedSamples": 37,
+    "maxAbsDeltaM": 46.5,
+    "at": {
+     "latDeg": -23.0434,
+     "lonDeg": -135.0
+    },
+    "was": -1520.5,
+    "now": -1567.0,
+    "oldMaxM": 4936.0,
+    "newMaxM": 4936.0,
+    "oldSha256": "430a930b92293f0049a82f8b505234ae1e03938f4c838215f8a2bc8dc721a534",
+    "newSha256": "57848186d59b34dee2b3419d10419ef367eb587ff7f14504be5bcada810558ab",
+    "oldBytes": 102838,
+    "newBytes": 102839,
+    "samples": 67081,
+    "countsChanged": 37,
+    "farthestChangeKm": 47.9,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   },
+   {
+    "tile": [
+     4,
+     0,
+     0,
+     0
+    ],
+    "changedSamples": 3,
+    "maxAbsDeltaM": 3.0,
+    "at": {
+     "latDeg": 54.7472,
+     "lonDeg": 166.5782
+    },
+    "was": -747.5,
+    "now": -750.5,
+    "oldMaxM": 3200.5,
+    "newMaxM": 3200.5,
+    "oldSha256": "37f3178cfd369b74eeb669afc5941366a0ffd6698b961e7f265dfe4a7bfa7302",
+    "newSha256": "d6f962ff428bb6aca5e8dba783f6d0faa7aad371043d5a24fb23adfd1774d004",
+    "oldBytes": 103609,
+    "newBytes": 103609,
+    "samples": 67081,
+    "countsChanged": 3,
+    "farthestChangeKm": 44.6,
+    "changedBeyondRadius": 0,
+    "maxAbsDeltaBeyondRadiusM": 0.0,
+    "scaleAndOffsetKept": true,
+    "anotherOffsetIfEncodedAnew": false
+   }
   ]
  },
  "watermask": {
@@ -7991,6 +10058,1064 @@
     "newSha256": "1ed36377f655b2525f1c13c17bff2179fe78b06918f521c4b1b3fa01200c4957",
     "oldBytes": 3248,
     "newBytes": 3249
+   }
+  ],
+  "3": [
+   {
+    "tile": [
+     0,
+     3,
+     1,
+     2
+    ],
+    "changedTexels": 6,
+    "oldSha256": "e4a3b400d28343655fd51f2450014743e9a32ce87336843745d842477af7ee5d",
+    "newSha256": "9d9f3bcf0d09a036ac448ae51e96663e59260aa78df14abaa72cce953235e1c8",
+    "oldBytes": 191,
+    "newBytes": 183,
+    "texelsOverAChangedChild": 8,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     1,
+     3
+    ],
+    "changedTexels": 7,
+    "oldSha256": "9987db7343a390208bbd7a6e3d5d561d05b5d1a8f6e74026a4646b8e8727c75e",
+    "newSha256": "b29f24144177c9d485711cab71a865afc78596ac2d3c05e9678bbe691cef766f",
+    "oldBytes": 1572,
+    "newBytes": 1569,
+    "texelsOverAChangedChild": 8,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     2,
+     5
+    ],
+    "changedTexels": 4,
+    "oldSha256": "98884e01d9f5be4baac2a085d51c7db5f07ed8c241d82a57abee0f8a761d6925",
+    "newSha256": "5530194d121f19ab13233a46da3d94164fa3fe02213e8e3fb9658602737bf512",
+    "oldBytes": 2180,
+    "newBytes": 2183,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     2,
+     6
+    ],
+    "changedTexels": 27,
+    "oldSha256": "072d3caa602c0369309ec45925bad077c153d1fba56587aa6322fb9fe61d917a",
+    "newSha256": "2eba8442b0a6cbb3426169440ab4243815e50fdc6d5e53403003a5472c1216d0",
+    "oldBytes": 844,
+    "newBytes": 836,
+    "texelsOverAChangedChild": 32,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     3,
+     0
+    ],
+    "changedTexels": 13,
+    "oldSha256": "0f65c558cbc725dbdffe6e78123b0ecb7b098ce717c342d88963fb6fce7c08d2",
+    "newSha256": "4e1166f37dbad2f1afaa312f47abd367df2327d5e53eefbdf3b2312e4d565bf3",
+    "oldBytes": 280,
+    "newBytes": 273,
+    "texelsOverAChangedChild": 13,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     3,
+     2
+    ],
+    "changedTexels": 10,
+    "oldSha256": "cfbc4b23a8d03f1d7d831a37ae64954336ca9454ca093859c118ad6139145c62",
+    "newSha256": "57db12dc86cea77d36d6b585d40a5b5f8ec538eb17591e673c0c7ab59ec81f18",
+    "oldBytes": 141,
+    "newBytes": 131,
+    "texelsOverAChangedChild": 10,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     7,
+     2
+    ],
+    "changedTexels": 11,
+    "oldSha256": "1f6307a3523055d3f1cdd9163f97adbe171a8990c1891b44277f6cc35650c0a5",
+    "newSha256": "10fc83f756c18b155ad9ecac8da2ab4a3d93b574784119e15f918690aa37bd3d",
+    "oldBytes": 3894,
+    "newBytes": 3893,
+    "texelsOverAChangedChild": 12,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     1,
+     3
+    ],
+    "changedTexels": 5,
+    "oldSha256": "73ed0051ae16edb2e931fb709ca5fd1060c2223468acb96a36466704d5c5f255",
+    "newSha256": "d89e7cc643d718aca0d4ebf1b38401aa7874984797b7900318b3888818bae716",
+    "oldBytes": 6896,
+    "newBytes": 6895,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     1,
+     4
+    ],
+    "changedTexels": 28,
+    "oldSha256": "3a6f089b37e45a126383f84e1371abe01516a2b5243a9b0a1a05abbca30890cb",
+    "newSha256": "fd80ab65fa21320d6c2e053b582d578614b0d6cdc22c8765449547e2c7342be1",
+    "oldBytes": 1068,
+    "newBytes": 1034,
+    "texelsOverAChangedChild": 28,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     2,
+     4
+    ],
+    "changedTexels": 24,
+    "oldSha256": "4c2b9d9ea99ee3fab2490625b780740565f7cd241857772893893bfd76e56aec",
+    "newSha256": "66ef15b55934d69a7546e2c2903f33057e827fd26e5346ac8bc3c2482c31dd70",
+    "oldBytes": 648,
+    "newBytes": 628,
+    "texelsOverAChangedChild": 24,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     3
+    ],
+    "changedTexels": 17,
+    "oldSha256": "be85b04b80c6984c63e4330aefb1d234631216cb58ed2aaf37ec5d2cf5622f42",
+    "newSha256": "887c0805d3ef7c52256f99e31d0906eb2c59d38d9ad2163ad573ab7c51b549a7",
+    "oldBytes": 842,
+    "newBytes": 829,
+    "texelsOverAChangedChild": 17,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     4
+    ],
+    "changedTexels": 5,
+    "oldSha256": "7e70339ddd68c9f1b00caf0d2ea5d684ea077a9c3cd485846edcf0dd421a747a",
+    "newSha256": "aa8fbe324e83a537e3eb6d7791e50aba70e274017e8c0ff3a23294fbd9f50715",
+    "oldBytes": 1285,
+    "newBytes": 1284,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     5
+    ],
+    "changedTexels": 3,
+    "oldSha256": "0ccfc5df773c99dcf0cff06c22b282e4ab9804993cc3f0561f58de2b9a616536",
+    "newSha256": "fc85264202ccea8d0e2d6be0d553379ad8276d86a18f2a2b762c2543e97e14df",
+    "oldBytes": 160,
+    "newBytes": 159,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     4,
+     4
+    ],
+    "changedTexels": 1,
+    "oldSha256": "ea3bf68b5687324cd9e9dfec98497f202cf4c7db86fd5fb133c7aa0ef9dddb9a",
+    "newSha256": "c9c43983bfa359280854c062d0f3a83883010f635a2b4dad3401d0ac768370c6",
+    "oldBytes": 127,
+    "newBytes": 128,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     5,
+     2
+    ],
+    "changedTexels": 11,
+    "oldSha256": "378ebf9c86ff58fb21783670ca33d5e47865b0cfafb412a554e196d095c09825",
+    "newSha256": "f456805970965019e9b6a96f61c37c730c42e349bbb8406969513a1001b5a168",
+    "oldBytes": 303,
+    "newBytes": 292,
+    "texelsOverAChangedChild": 11,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     5,
+     3
+    ],
+    "changedTexels": 14,
+    "oldSha256": "ba52c6e62ec5a2fb80bcff630be7330b0c77a4fc5783f41b95a9799fd80fdd8e",
+    "newSha256": "03c0b9e8aa86d03a62951cf62e9993cab6462e3777bac7edec0d729c3f98765c",
+    "oldBytes": 249,
+    "newBytes": 239,
+    "texelsOverAChangedChild": 14,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     7,
+     1
+    ],
+    "changedTexels": 21,
+    "oldSha256": "4139b58201dbab7340a0f4c57f6567c1b97d56d851ca4a2cae6e78ea421d5fa3",
+    "newSha256": "5f83bf77a79a6dea16cec866812d29ff65656eed8867da06cfe2b3c8fd6124c2",
+    "oldBytes": 478,
+    "newBytes": 468,
+    "texelsOverAChangedChild": 22,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     7,
+     2
+    ],
+    "changedTexels": 38,
+    "oldSha256": "49458bc41ae207f75ae22a0d142c9df35d70c650423f8eb3f99b008fd004ecea",
+    "newSha256": "818258a0b1b1035f599b74b312283c62843d5aeeb4cc93c05664bc10edd99b63",
+    "oldBytes": 852,
+    "newBytes": 841,
+    "texelsOverAChangedChild": 39,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     0,
+     2
+    ],
+    "changedTexels": 5,
+    "oldSha256": "5ed1fb5a6ad0eef03eb29589357a41c0c75c71733df7ac7e29bdc7f0a7f8aba1",
+    "newSha256": "326d9081d17b6bdb68f05ae3c9ad940c626dfb37b437da7af3b21105871f8a5f",
+    "oldBytes": 5509,
+    "newBytes": 5507,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     0,
+     3
+    ],
+    "changedTexels": 16,
+    "oldSha256": "58ab46e51266bfbce0a4fd595af0f7eb4a3d4cac4070e6c32a31fe4034f7a746",
+    "newSha256": "0e06a91c8db9da521e5aafcff380c1bb1198abf1ed877300dc3ab0d27e8d43bb",
+    "oldBytes": 581,
+    "newBytes": 577,
+    "texelsOverAChangedChild": 16,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     5,
+     3
+    ],
+    "changedTexels": 5,
+    "oldSha256": "b09fe1e16c9922ae955dd1bf1d5513f7c7b6fc611e5bc397857f0b4cc0a083bd",
+    "newSha256": "56993d3e1853e5b539d7d3e2a5673310ebe35e632fdf9995d22218e61b86896d",
+    "oldBytes": 7149,
+    "newBytes": 7149,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     6,
+     3
+    ],
+    "changedTexels": 12,
+    "oldSha256": "0cbbaad98ba46b6fc39ca919562d91fdc0e6a562456121755a939538c3e3f355",
+    "newSha256": "b6cf785f38e90a490ae7e56b81d04c3d9384e111a834e8a9aec9c73918388ebf",
+    "oldBytes": 9374,
+    "newBytes": 9376,
+    "texelsOverAChangedChild": 13,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     0,
+     1
+    ],
+    "changedTexels": 19,
+    "oldSha256": "e624dae7aec779e64b845af772447c92708183878aa94f18b14634fa7c35bca5",
+    "newSha256": "b2313dc267ff0b658938c5da3cd5debac1ec1bc70dfec009b42a15600b474227",
+    "oldBytes": 304,
+    "newBytes": 298,
+    "texelsOverAChangedChild": 20,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     1,
+     6
+    ],
+    "changedTexels": 7,
+    "oldSha256": "85ed9c2f77ab005cc530b2526518a681c6977955f6976a304108b933436c614e",
+    "newSha256": "a3bf7c9401ff1a7c3ef1667bbfdc546766305cf5eecabc53372bdbc0ab2f0216",
+    "oldBytes": 699,
+    "newBytes": 697,
+    "texelsOverAChangedChild": 7,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     4,
+     1
+    ],
+    "changedTexels": 18,
+    "oldSha256": "c3e39d8905b77b53f3d1632b00debbdb25235f96416bb448b3f612c6309953ef",
+    "newSha256": "97870c25d3c814e0f66448b88cab061541bdfdeb19eb8638f2d8333bdc7f4ecb",
+    "oldBytes": 199,
+    "newBytes": 194,
+    "texelsOverAChangedChild": 20,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     4,
+     5
+    ],
+    "changedTexels": 13,
+    "oldSha256": "f93c03b6a0cc3c1cb9fb8a7bc233831b5f320719e90e52058af4b2ae1f51b1d9",
+    "newSha256": "6c01617dc1df45aa3258b8adaa28b0e9000556a8ed098d91237ead50c8ac3b97",
+    "oldBytes": 8935,
+    "newBytes": 8933,
+    "texelsOverAChangedChild": 14,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     5,
+     4
+    ],
+    "changedTexels": 10,
+    "oldSha256": "ab6c53d9b1f95b42436cd8edb501f1e38ae7e3a00c85ffdd3cdafbed32149fe4",
+    "newSha256": "5400cb779da36f8d97ef005507a6e5a5738c978cfaf0fc9ca219ab919cd3e51a",
+    "oldBytes": 8979,
+    "newBytes": 8975,
+    "texelsOverAChangedChild": 11,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     5,
+     5
+    ],
+    "changedTexels": 20,
+    "oldSha256": "4bdfea8ca2d8d119912985cea3c9bf69b03f13f4f9ceadf461a168e13ccdf4a4",
+    "newSha256": "5ef1fca9feeab4ceae716c3ce778dc4082d055103145e6739b32d2badcb8877c",
+    "oldBytes": 3867,
+    "newBytes": 3864,
+    "texelsOverAChangedChild": 20,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     4,
+     3,
+     1,
+     4
+    ],
+    "changedTexels": 5,
+    "oldSha256": "a628942bc6f30460c4d130d80a1a4b5efec6ce168196256e0ce62fe54137e756",
+    "newSha256": "01bcc8364029f6b68cc908317acef96eb888b1d3004b2e02b0c7563568655501",
+    "oldBytes": 5640,
+    "newBytes": 5639,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   }
+  ],
+  "2": [
+   {
+    "tile": [
+     0,
+     2,
+     0,
+     1
+    ],
+    "changedTexels": 7,
+    "oldSha256": "f28fa37d06cc13a19ce616ad41f619b35426900c1d5a3140ea2caf180180e66f",
+    "newSha256": "365cbd83e9e26df4d53c040d0d5066b70e0fd2a8f0fb69891198703333846144",
+    "oldBytes": 4952,
+    "newBytes": 4947,
+    "texelsOverAChangedChild": 7,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     0
+    ],
+    "changedTexels": 4,
+    "oldSha256": "bd5c680dec9c2629a9581ca8ffb2e09e60b5375117f12cddbec7bb76f21addd8",
+    "newSha256": "2738b70d9ec769973056a19ebc52debea9da2356ad693ef3153f9e78e7f811d1",
+    "oldBytes": 197,
+    "newBytes": 196,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     1
+    ],
+    "changedTexels": 4,
+    "oldSha256": "69fa178899081a6a6cad2c6392636b36dcd5733d23bf9fe8849538735379b4b8",
+    "newSha256": "19fa28c974c0e32e375a8c4ca8f5c44af9095316df901a253bbe53ca1d6767ee",
+    "oldBytes": 162,
+    "newBytes": 162,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     2
+    ],
+    "changedTexels": 2,
+    "oldSha256": "534e289b6b6d49fb2f08778927db15846f7015cf337390907f3d7d37e0af7d6f",
+    "newSha256": "972036656a028795d65759d6fe894e11d9f82d26c59e050bd944821b2783ac96",
+    "oldBytes": 3588,
+    "newBytes": 3589,
+    "texelsOverAChangedChild": 2,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     3
+    ],
+    "changedTexels": 14,
+    "oldSha256": "a9aced8dff2085d4b83d3bb41a037088a1e8dd4ca0f0282ca012765191b0c9bc",
+    "newSha256": "59de7747cb1c4bcd4601eca6565eff0524351491ba280969bd7a05c4af26ac50",
+    "oldBytes": 3706,
+    "newBytes": 3704,
+    "texelsOverAChangedChild": 14,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     3,
+     1
+    ],
+    "changedTexels": 4,
+    "oldSha256": "91e19699af1a49253ccee55e54a8177821d2f1aac27117289c2c7cb679876a08",
+    "newSha256": "015e3cf3546d39d1086ef34e64d860e5fc194ea9c64778005466e4495506cc8d",
+    "oldBytes": 8269,
+    "newBytes": 8269,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     0,
+     1
+    ],
+    "changedTexels": 2,
+    "oldSha256": "46b15909cc34ab5332dc4e683f132ce3cba7326e858bb174d5b3e734546d0e71",
+    "newSha256": "ef61f4cb2b2b1086e32adf294f8c592f05bf56a03975a0502ad2a26b381e81a7",
+    "oldBytes": 9322,
+    "newBytes": 9323,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     0,
+     2
+    ],
+    "changedTexels": 12,
+    "oldSha256": "4dacb247cf3647d21790b8f62185140a844a4b3d74628dff76d45658a1b2b860",
+    "newSha256": "2268639eb5f36c3860374f0527af4e424ab7fa95c985c5dbbe48b382d7a13948",
+    "oldBytes": 812,
+    "newBytes": 802,
+    "texelsOverAChangedChild": 12,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     1,
+     1
+    ],
+    "changedTexels": 8,
+    "oldSha256": "7c62a67f45d0abf463c68c994afb3ccf3c58818f4b24b7d61a1a649bedb8e479",
+    "newSha256": "1d6a4bec9b075d2c39072e828a3e4f0b5185edd7e44cebaf29e052aa3d14763f",
+    "oldBytes": 3231,
+    "newBytes": 3227,
+    "texelsOverAChangedChild": 8,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     1,
+     2
+    ],
+    "changedTexels": 16,
+    "oldSha256": "66da25ee25aa8094254f5777bd8287d8f1e639cc318af41665bb815c1632bf4b",
+    "newSha256": "1dcce9b3ef594b778c6674a6515e38bbf8f0565f14a1ff55df421cfeaece4e6c",
+    "oldBytes": 894,
+    "newBytes": 890,
+    "texelsOverAChangedChild": 16,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     2,
+     1
+    ],
+    "changedTexels": 10,
+    "oldSha256": "2ce3c21849c14352d9692b32715e8d3969abd958d8f0d5d54f6430f475195604",
+    "newSha256": "9026129329312b558364f88d65d3de90d44c755f4055d565c9a331bb0e6137ba",
+    "oldBytes": 1060,
+    "newBytes": 1055,
+    "texelsOverAChangedChild": 11,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     2,
+     2
+    ],
+    "changedTexels": 1,
+    "oldSha256": "1a95e67a0f0452a2e7948701e10ae205deaa1e58e04ee24237d7d3db7c83987d",
+    "newSha256": "195220034ce6cd1134829bcb5a30418970d903be7517fb5bad1808b479da6b5c",
+    "oldBytes": 656,
+    "newBytes": 654,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     3,
+     0
+    ],
+    "changedTexels": 10,
+    "oldSha256": "6d55f27b2e8d1f4dbc171b31ed38ac1156976ff98f5f3b1e420632a945320667",
+    "newSha256": "01fc8f8c2ac7f81c376f87536df19d288a08f80aaba76afdc1533a485a00f4bf",
+    "oldBytes": 356,
+    "newBytes": 346,
+    "texelsOverAChangedChild": 10,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     3,
+     1
+    ],
+    "changedTexels": 16,
+    "oldSha256": "eefb86a560bfcd52a4b8bc50358a7553f7498568eb3b4850f21f34b5f00417cb",
+    "newSha256": "c98a21740d35dbc03c5b18c2ff85c38ab688268b411c76d2ab0c6a07cecba5f4",
+    "oldBytes": 1280,
+    "newBytes": 1276,
+    "texelsOverAChangedChild": 16,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     2,
+     0,
+     1
+    ],
+    "changedTexels": 8,
+    "oldSha256": "4cebfd07e2e320d8bac3552ffce5edadcefbe2737a5c3572b1c6207f5b75b21a",
+    "newSha256": "c8b55787d344fd69fb9f85bd05c21c411ad2773f62e721037f25ccbec88374ae",
+    "oldBytes": 3362,
+    "newBytes": 3361,
+    "texelsOverAChangedChild": 9,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     2,
+     2,
+     1
+    ],
+    "changedTexels": 3,
+    "oldSha256": "47ad4b5726efd3e02b4ccf5e736ccfb2d781693ffa2cac728b4b11ca01422913",
+    "newSha256": "aef25401e8b5070560bfab7b0881571161a6ca3f12f3421fbfe8690b6ec7b170",
+    "oldBytes": 4091,
+    "newBytes": 4092,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     2,
+     3,
+     1
+    ],
+    "changedTexels": 6,
+    "oldSha256": "a70401dc404abe63fab05858e46d315c2d74a9c74810db4ee6cb14a6f6eaf66d",
+    "newSha256": "f8e020a8f666857a233401bf9ffa230b30421c47ff45a4ddebe4dee784cf5531",
+    "oldBytes": 10043,
+    "newBytes": 10043,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     2,
+     0,
+     0
+    ],
+    "changedTexels": 6,
+    "oldSha256": "9f2239abb97aeb1e1cfb977c0f8dca6f6587d19b8d606beca7ffb166c553d0c3",
+    "newSha256": "b370a07993c57d87ffc3bef628d1aa09865023c65fad6fc10be78305974d5bfb",
+    "oldBytes": 230,
+    "newBytes": 224,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     2,
+     0,
+     3
+    ],
+    "changedTexels": 3,
+    "oldSha256": "75b5176919fd8befe447e6927c1367810e3056e48cb313baaa5ceff124733aae",
+    "newSha256": "f147336f57d39d5922d7a513bd81ff65422bcb5b67f1a6268f97a4727bc3fa51",
+    "oldBytes": 2513,
+    "newBytes": 2514,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     2,
+     2,
+     0
+    ],
+    "changedTexels": 8,
+    "oldSha256": "1011de4af73821afbd789713cb4c92adfe31e98b8a6217532cf736233d4eab02",
+    "newSha256": "8d038f0afde474009349aca07a7bb69c500212489c73a84ea179edb65a8d92bd",
+    "oldBytes": 5526,
+    "newBytes": 5523,
+    "texelsOverAChangedChild": 8,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     2,
+     2,
+     2
+    ],
+    "changedTexels": 23,
+    "oldSha256": "8f81b41637479254b3222a17bb308cc47f5377b1b5eafefe40f90801e140ccbc",
+    "newSha256": "e7dfdf66c8003ba767ea7cdfb0bcbe9db60c598aa5790997d4427996d5d45eec",
+    "oldBytes": 10584,
+    "newBytes": 10583,
+    "texelsOverAChangedChild": 25,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     4,
+     2,
+     0,
+     2
+    ],
+    "changedTexels": 3,
+    "oldSha256": "0d682382da0e1461c701f7f521b5f0f4fa61aa577226931ffc8719cb89fc136e",
+    "newSha256": "d7a66e404e8166d625f3db13f662dc8bd35479c75b788dcc32a1bf07feeb2388",
+    "oldBytes": 4839,
+    "newBytes": 4839,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   }
+  ],
+  "1": [
+   {
+    "tile": [
+     0,
+     1,
+     0,
+     0
+    ],
+    "changedTexels": 7,
+    "oldSha256": "ec9ebbe0dd666520decac61184d26534dfe4095c827d8c36d3c2aeb85ec70e31",
+    "newSha256": "d7fa1bd38ddf8d029d9ed1ddd89fd2c4c7b5fb50ff625e0880124cc353583b79",
+    "oldBytes": 2496,
+    "newBytes": 2493,
+    "texelsOverAChangedChild": 7,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     1,
+     0,
+     1
+    ],
+    "changedTexels": 8,
+    "oldSha256": "313c5d08ad0671b86b75833be9d3a94d18037dd419240383128c6b03e6e697f2",
+    "newSha256": "ec7b965b4ec191bddcb1db13e1baa27d542aab000c6926c65de122c96203a6fb",
+    "oldBytes": 3199,
+    "newBytes": 3198,
+    "texelsOverAChangedChild": 8,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     1,
+     1,
+     0
+    ],
+    "changedTexels": 1,
+    "oldSha256": "23b1f187fbe1e44d676967743e6ce4a372cdf7a15956b83561b006fd931d34eb",
+    "newSha256": "d8a04fc80eb3f506ebe421bd536f5cc6c35be039084c33b70b51fd87549f0719",
+    "oldBytes": 6747,
+    "newBytes": 6748,
+    "texelsOverAChangedChild": 2,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     1,
+     0,
+     0
+    ],
+    "changedTexels": 6,
+    "oldSha256": "1fc8508e888c14ba42586ae3703b19f0897dbbda6671f05015beaf44c6c7da9a",
+    "newSha256": "2ee1b8d0b10621c1de801fae2de5f13407255340c8dd20544295985c4bce9bc9",
+    "oldBytes": 8586,
+    "newBytes": 8584,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     1,
+     0,
+     1
+    ],
+    "changedTexels": 18,
+    "oldSha256": "9fe86014b6d0a6d69e1b12d4e2e28fc72378b11d808658d434c88c0608da1473",
+    "newSha256": "e8d25df1fabbabc29bfc2e0f056ca0cb53da2fcd6fe20a6804031e97a8d52dc9",
+    "oldBytes": 1576,
+    "newBytes": 1569,
+    "texelsOverAChangedChild": 18,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     1,
+     1,
+     0
+    ],
+    "changedTexels": 18,
+    "oldSha256": "96bbd9930236ed47f88f9803c6d035a6237995c1d1e06d90a6104ec5aa445502",
+    "newSha256": "09490cf53abf2cf434b20f9979fa8616b2b69454abd9d459dbfb37dca3592059",
+    "oldBytes": 1270,
+    "newBytes": 1254,
+    "texelsOverAChangedChild": 18,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "changedTexels": 1,
+    "oldSha256": "4f887b15b4e38c1084fb98594c338b6d858437675ee46503a3e2452190f2aacd",
+    "newSha256": "1140d508b259c9a2ce7f60869eefe3103e73465c08cf26519345ee53849fb81d",
+    "oldBytes": 385,
+    "newBytes": 379,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     1,
+     0,
+     0
+    ],
+    "changedTexels": 5,
+    "oldSha256": "b15a9949b6352dd4cb86d6e979741124585186c6a2e5ac6c8e41d37fc294da2e",
+    "newSha256": "e53f2d6e184100120aedc7777f0128d5388e86c040d3d3a582962a50839937d6",
+    "oldBytes": 2039,
+    "newBytes": 2039,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     1,
+     1,
+     0
+    ],
+    "changedTexels": 5,
+    "oldSha256": "d42f141e89d4a246c3444b00232d06c6c1083cf7aa32184c408d44d4d64f9388",
+    "newSha256": "665e62d83b419ec00e1761e5563255a2219fe2e939b4fc25dd25a340be46f1d8",
+    "oldBytes": 7477,
+    "newBytes": 7477,
+    "texelsOverAChangedChild": 7,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     1,
+     0,
+     0
+    ],
+    "changedTexels": 2,
+    "oldSha256": "23f016d950b3c6251e9a4781737b632b9c6e4f8ec446d1b899f1b7f8ed849ffa",
+    "newSha256": "796068b614c050e8a0b76a95ff2533706bf07071ef04427ce072a3f24afb94a3",
+    "oldBytes": 285,
+    "newBytes": 284,
+    "texelsOverAChangedChild": 2,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     1,
+     0,
+     1
+    ],
+    "changedTexels": 3,
+    "oldSha256": "633d11938b83e7a2701ec9b1354c3217c2f3f3f5cc5a3f9a1b41ea836294ddc6",
+    "newSha256": "d4c9e9ac5bd96ab758ad16f82121c277555f70d95a307f9e9290203c0e94d548",
+    "oldBytes": 6663,
+    "newBytes": 6663,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     1,
+     1,
+     0
+    ],
+    "changedTexels": 6,
+    "oldSha256": "d7757651454ff9406056d6e162b7f05f2a75ee075aadad038ed65d5730cb8579",
+    "newSha256": "ca3104dce286edd09f46b35f1d9b9f01598352516ad995dcfb15225c125fd639",
+    "oldBytes": 12288,
+    "newBytes": 12279,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     1,
+     1,
+     1
+    ],
+    "changedTexels": 10,
+    "oldSha256": "5d445758e2af52fb2ce2aa37e43366c2df228097162349685f4641fe0585c651",
+    "newSha256": "9e922ec65897f277e2c4dd5abdf4b6fa02d7df4fe48ea6b56d69904d67b99829",
+    "oldBytes": 9813,
+    "newBytes": 9813,
+    "texelsOverAChangedChild": 11,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     4,
+     1,
+     0,
+     1
+    ],
+    "changedTexels": 2,
+    "oldSha256": "172b191061049b4518961d91d1297d924bd57f7cf2e8bf23ffd8719e155a3fd5",
+    "newSha256": "03795764980ecd0538e953d3ad2a3a0bfe966394a53801e9fdaa6971b557721c",
+    "oldBytes": 14856,
+    "newBytes": 14857,
+    "texelsOverAChangedChild": 2,
+    "encoderGivesTheStoredFile": true
+   }
+  ],
+  "0": [
+   {
+    "tile": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "changedTexels": 10,
+    "oldSha256": "6432f7fac819fed99eeec0721ae51e0946cec77cb15bd1405b862cdfeda32add",
+    "newSha256": "c3d229af050bdce90acb98fdd03fc32720e8e69193c8e75b1699f97e6b019bea",
+    "oldBytes": 8413,
+    "newBytes": 8412,
+    "texelsOverAChangedChild": 11,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     0,
+     0,
+     0
+    ],
+    "changedTexels": 33,
+    "oldSha256": "37955b61a9bf439d846e7510d4b42edc664006fa3e279c254bebb767b9e54204",
+    "newSha256": "d4e12295497aec9517e4f9f62e863ffce01636d483643539f44dbf153768d2c9",
+    "oldBytes": 4797,
+    "newBytes": 4775,
+    "texelsOverAChangedChild": 37,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     0,
+     0,
+     0
+    ],
+    "changedTexels": 6,
+    "oldSha256": "913af588d4ec0961a3185ac673dd1e9c6f9112bf934d4531bbdccf24a4746335",
+    "newSha256": "08fc14d26bc4603c1c58055a16b244fc243a92856ef88e9f72cfa845ee1487b0",
+    "oldBytes": 11911,
+    "newBytes": 11911,
+    "texelsOverAChangedChild": 7,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     0,
+     0,
+     0
+    ],
+    "changedTexels": 16,
+    "oldSha256": "4c6696db96bcf81cc4da783f63b489f34217179b410ab579fbd152cfbfda5e4a",
+    "newSha256": "ad5cfdfbf6abf2048f9fdf41c3a8f29742fd2c0558d970bfd03731672585833f",
+    "oldBytes": 10068,
+    "newBytes": 10068,
+    "texelsOverAChangedChild": 19,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     4,
+     0,
+     0,
+     0
+    ],
+    "changedTexels": 2,
+    "oldSha256": "4b67cfe749e25ffced95b0c2805635f8c36ebb9953a6ab0eb25aff3cc8a83f9b",
+    "newSha256": "9826c499fdd3f91518987ce5f9dfd7f54b928e23a45be56ac1bb73ec66c915d4",
+    "oldBytes": 23353,
+    "newBytes": 23352,
+    "texelsOverAChangedChild": 2,
+    "encoderGivesTheStoredFile": true
    }
   ]
  },
@@ -11596,6 +14721,854 @@
     "oldBytes": 18972,
     "newBytes": 18958
    }
+  ],
+  "3": [
+   {
+    "tile": [
+     0,
+     3,
+     1,
+     2
+    ],
+    "changedTexels": 3,
+    "oldSha256": "a669569b24683379ace43251541b82d6dd48db6feedf90f1505ceba68d4ac611",
+    "newSha256": "b9f1995fee7e27a123747045e07a9561cfaed818fcf8c81ac42020a82d0d7462",
+    "oldBytes": 212,
+    "newBytes": 212,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     1,
+     3
+    ],
+    "changedTexels": 4,
+    "oldSha256": "0f465cc296d224ec9336e09e33276a732818c269ddaae5274a7f7e6055c5e782",
+    "newSha256": "35a5750c2748261fee700afbcdca7aaa390292cf799a4e3507ef33c0a2e567e5",
+    "oldBytes": 10986,
+    "newBytes": 10982,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     2,
+     5
+    ],
+    "changedTexels": 1,
+    "oldSha256": "31d3a6eb4fbc270cd34e62620bc33f4473e1fd656e8ece05469fac5f324800a7",
+    "newSha256": "3791cf4898ddf8fb2ece4d046c51492db6d05761023f6287eb603b0159a7fe40",
+    "oldBytes": 19292,
+    "newBytes": 19292,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     2,
+     6
+    ],
+    "changedTexels": 7,
+    "oldSha256": "db85fab937cde66f7b3791590b73d56050de43189725e8120893bcf42c81e347",
+    "newSha256": "bc9f67ea18a4c35f933f947a885b1100536f922e9fad9888d6ac47154c6daa26",
+    "oldBytes": 2802,
+    "newBytes": 2806,
+    "texelsOverAChangedChild": 16,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     3,
+     0
+    ],
+    "changedTexels": 11,
+    "oldSha256": "ed3c111679199489739d7e7c32d5084daea18dd64c1fea79761870a911c871b2",
+    "newSha256": "8f6590e1833acae16dea59dbf339d80bd9e2d104cef7a124e9ef37ed1ed58cfb",
+    "oldBytes": 430,
+    "newBytes": 430,
+    "texelsOverAChangedChild": 13,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     3,
+     2
+    ],
+    "changedTexels": 9,
+    "oldSha256": "1b94cecbfd4f504e4b4319bf88a9d9bfc68f359956f480ba08b50d7ada67a567",
+    "newSha256": "72240c19c6bd82c58a1c9a6af9977904bdcce8475bac7987b6eeaa3b2e2c02ff",
+    "oldBytes": 146,
+    "newBytes": 146,
+    "texelsOverAChangedChild": 10,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     7,
+     2
+    ],
+    "changedTexels": 6,
+    "oldSha256": "a8d724dabb165e39d028546626c5fe200cb2b6308b09fda035b06209e5ed6bd5",
+    "newSha256": "8f6a40ddc168e5ebc29d75aca8980797b807f79d698649e92203e9b4d8ced68e",
+    "oldBytes": 29082,
+    "newBytes": 29076,
+    "texelsOverAChangedChild": 9,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     1,
+     3
+    ],
+    "changedTexels": 2,
+    "oldSha256": "fe097dc4894ea1acffe469bb5f7c4105514332114ed62039f2eee26820872529",
+    "newSha256": "ebefac8ae775cea49b4f099b4409eb2cb49f9e9323c50f1e1f9655f2909bd884",
+    "oldBytes": 34018,
+    "newBytes": 33974,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     1,
+     4
+    ],
+    "changedTexels": 1,
+    "oldSha256": "7e5be52a203de4e9a358eb6642893aa841917091fb81d0ed7bf0d7377c0f5c7f",
+    "newSha256": "9c993af420e717850a5213723b18aec6401fb1b91d9c2f23e201c3152ed37889",
+    "oldBytes": 1920,
+    "newBytes": 1920,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     2,
+     4
+    ],
+    "changedTexels": 3,
+    "oldSha256": "01c5ba042b6da7de96ed48cb0da3ff5b7dcb6df3f4771e1ff64aeaa1006daf6d",
+    "newSha256": "2189e9e113e16d8ac078f548ff97576b4469d9355336510f72b20425f117e468",
+    "oldBytes": 1210,
+    "newBytes": 1210,
+    "texelsOverAChangedChild": 8,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     3
+    ],
+    "changedTexels": 9,
+    "oldSha256": "edfcdc32fcae6957103494f65a7687064d50ea357841f9a6759bcd50ec2f154e",
+    "newSha256": "48d80330ba45159943095dd21da3a32a9056fe43fc307804a45f815e062789fe",
+    "oldBytes": 1814,
+    "newBytes": 1812,
+    "texelsOverAChangedChild": 11,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     4
+    ],
+    "changedTexels": 1,
+    "oldSha256": "4abd205a45713c7bd2d2155fff70cc2ec3c576a4b2e7ac53cd8f585b2c4b1010",
+    "newSha256": "280b5d9d839420b3855f977ef2476eba00c622e3633e8b59776a3757300d20df",
+    "oldBytes": 2706,
+    "newBytes": 2706,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     5
+    ],
+    "changedTexels": 1,
+    "oldSha256": "09e3fd02e67b566203fab999cb166c27c71d0b84c0ce10a5337696968664b2c9",
+    "newSha256": "dcfc00e842ceddfb3ad0d7cffb9856d5a56992e18f27d57827e85c58947316e5",
+    "oldBytes": 200,
+    "newBytes": 202,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     5,
+     2
+    ],
+    "changedTexels": 5,
+    "oldSha256": "0ccfdd6c37d4855bd7f26c2a99a2d3c08e32ca33084b3803056f04eebcdc3ae1",
+    "newSha256": "16420e167b6da947adb41131a995b6c8470b4258f526a915e3255895bf8b60ea",
+    "oldBytes": 686,
+    "newBytes": 686,
+    "texelsOverAChangedChild": 9,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     5,
+     3
+    ],
+    "changedTexels": 4,
+    "oldSha256": "57654d95fd60610b497373d7d8a58c15d864a80ed5e436fcf92d52f8eb1d25dc",
+    "newSha256": "610b488a7fbc7b21a39514867479ef5e9985d84d4396728dfb3de88797a7cb8a",
+    "oldBytes": 440,
+    "newBytes": 440,
+    "texelsOverAChangedChild": 12,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     7,
+     1
+    ],
+    "changedTexels": 13,
+    "oldSha256": "d81148b8f3eb30181d9c04589fd1314140d28b85aa8fffdf4c0afc71b1f5b66a",
+    "newSha256": "8c3270087d16e7961e3687c8cf09b2d10ba4087cc702575a8c4be14ef6fff5a5",
+    "oldBytes": 1068,
+    "newBytes": 1072,
+    "texelsOverAChangedChild": 20,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     7,
+     2
+    ],
+    "changedTexels": 16,
+    "oldSha256": "b7cf0ee3779494f7b0341060cd5c44838d968fa74855ac1c6c4314c4b426417c",
+    "newSha256": "85e63a9f0dd836b6fd2fc58b630043edb1e43e9b9503d4ca2cf3340acda7341e",
+    "oldBytes": 2306,
+    "newBytes": 2308,
+    "texelsOverAChangedChild": 28,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     0,
+     2
+    ],
+    "changedTexels": 3,
+    "oldSha256": "6063af16801aab29c2716d475b4c0439a405a0c826fd96406576aa04b4a4c292",
+    "newSha256": "1a6156e67178d0d9087e9a59ae9abcbffe8c7a4b926d24305256ed9436c202ea",
+    "oldBytes": 35876,
+    "newBytes": 35876,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     0,
+     3
+    ],
+    "changedTexels": 6,
+    "oldSha256": "43b446493266cb3cdcae14f7de663bfe71f3e9c0ef395fbc0880cebfffee5215",
+    "newSha256": "f2db906750bdf917e00065344a2054f5b085d74a78e923345916544d977fcae4",
+    "oldBytes": 1030,
+    "newBytes": 1032,
+    "texelsOverAChangedChild": 12,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     5,
+     3
+    ],
+    "changedTexels": 2,
+    "oldSha256": "3b48c646c5876aabae85a4c5e57ffd3ffc8ab568268a51f7135925dff0397411",
+    "newSha256": "a7c54dfef2be59d91fe126982e8f0d1d20c06f42ca554a6ae113233062f4c4ce",
+    "oldBytes": 46166,
+    "newBytes": 46150,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     6,
+     3
+    ],
+    "changedTexels": 4,
+    "oldSha256": "fc55cbe9553f0818dad6d29d3b1fabd17320f9036e2df81e55ac3f0bebcea850",
+    "newSha256": "0a760d8d276e5899d12598afb7fe9eb68c87f649c1256100e5953879ebb6a6ba",
+    "oldBytes": 35540,
+    "newBytes": 35526,
+    "texelsOverAChangedChild": 8,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     0,
+     1
+    ],
+    "changedTexels": 14,
+    "oldSha256": "5df6c607c8da884ad8c0c5d74ce676d5765a7d1d2eff77671302af292e63261c",
+    "newSha256": "02fefbe3e16eac0165df3beaffb0d4fa7e4c2af9afe4031ead3a47845eae34c4",
+    "oldBytes": 476,
+    "newBytes": 474,
+    "texelsOverAChangedChild": 16,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     1,
+     6
+    ],
+    "changedTexels": 1,
+    "oldSha256": "0d0820db8d80854710a63f622579c26f66e49122c9f1962034ff84fa3c2fcc8c",
+    "newSha256": "7277ede8d771afdbed87a2baf74357d9890bb172bb23fbb100a080fbc8bb0392",
+    "oldBytes": 3184,
+    "newBytes": 3184,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     4,
+     1
+    ],
+    "changedTexels": 10,
+    "oldSha256": "a392a082f7c449ae164a7ff7c553ffbaacd9dc74c557debba9864b1975f6078f",
+    "newSha256": "a8654cd674b02c83f8c8e5c369f6c4163855ca23fa7a275d805f142ac44829b0",
+    "oldBytes": 278,
+    "newBytes": 278,
+    "texelsOverAChangedChild": 16,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     4,
+     5
+    ],
+    "changedTexels": 3,
+    "oldSha256": "625064bffbc879bf8914b342bf9828fffd7073aa5c7fe8f19cc5436981484c93",
+    "newSha256": "8e39e215505f5c1a0e94be54fa8e6c2aa0f68c41d21e216a9a5fbac0fa1ae1a3",
+    "oldBytes": 41820,
+    "newBytes": 41828,
+    "texelsOverAChangedChild": 8,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     5,
+     5
+    ],
+    "changedTexels": 4,
+    "oldSha256": "891c904edf047827a002907f31b1983e0d8823d2d336bfeda072f7e156774792",
+    "newSha256": "001ff1fccaa4ab505903497995057b121f235463cfe5cec6fc59e93078bc51c0",
+    "oldBytes": 14268,
+    "newBytes": 14270,
+    "texelsOverAChangedChild": 13,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     4,
+     3,
+     1,
+     4
+    ],
+    "changedTexels": 2,
+    "oldSha256": "4d6cf82452556eb719e46e70ecf46488e9706103faa179b8591e89e38fe3f723",
+    "newSha256": "a4c98437a6456db1028eff0d6cbcfd11e4365f645238b5f39bb31bade02f0f5a",
+    "oldBytes": 34650,
+    "newBytes": 34614,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   }
+  ],
+  "2": [
+   {
+    "tile": [
+     0,
+     2,
+     0,
+     1
+    ],
+    "changedTexels": 2,
+    "oldSha256": "6f1ea7438a0727719c338d89a9285e57ae877f98b3ff9e27b51126aa1dfc5398",
+    "newSha256": "b10cce23522dc036a551c8ff6def75c12fc5a1995110a382e8923a8c47cdde3d",
+    "oldBytes": 38676,
+    "newBytes": 38672,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     0
+    ],
+    "changedTexels": 3,
+    "oldSha256": "6b19f266307e0af2f0c124488429dd2108f321f389d786a0410ab462fef32cef",
+    "newSha256": "432f4ccffe79ae54e3018542e1ba0765e145b778c30a3d8fb190cfe3cfeb1654",
+    "oldBytes": 190,
+    "newBytes": 190,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     1
+    ],
+    "changedTexels": 3,
+    "oldSha256": "b37534def46e13326038dcfbf3a177569de42fe7246dd7e4fcfcdcca32f35435",
+    "newSha256": "d24a06b8186a9f642f5c7a9337a8871254885bc502d729e23b8d19cb7859870d",
+    "oldBytes": 138,
+    "newBytes": 138,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     1,
+     3
+    ],
+    "changedTexels": 2,
+    "oldSha256": "1dcf742f4265079edcb5e238a16bbd5b1e5d027ca0c31953a462e9619df447a5",
+    "newSha256": "d258a36cc9657f8eeee585cf4ef6ce56808f706e9cd5f879dea3bd5e09a6eeb7",
+    "oldBytes": 29854,
+    "newBytes": 29854,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     2,
+     3,
+     1
+    ],
+    "changedTexels": 1,
+    "oldSha256": "bf2b487a34b84a0514a2c7c1f18a09727ae0342d96c14e23baaeed6a9709e6b8",
+    "newSha256": "ae89352242bd61a96333f98b24be3aeff1abd10e4f8cb94721e8f17069fa05c1",
+    "oldBytes": 58300,
+    "newBytes": 58300,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     0,
+     1
+    ],
+    "changedTexels": 1,
+    "oldSha256": "d9bc75b35da996c25ef4fa5e92124d0abdd8a5159dd085663b08e1e883068a5d",
+    "newSha256": "612d351416401afa14a44b75ebc4bb64459198ee1ef0e10087e9a85e251ac7e1",
+    "oldBytes": 56286,
+    "newBytes": 56286,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     0,
+     2
+    ],
+    "changedTexels": 1,
+    "oldSha256": "707d088e76568c49ce8d756ce898766b1b9b8c1fc2c19741d82df26453466cb2",
+    "newSha256": "c22a5699db08d7a5c7037bc4b05a30a980442570c2a8a699501f22d80886efcf",
+    "oldBytes": 1290,
+    "newBytes": 1288,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     1,
+     1
+    ],
+    "changedTexels": 2,
+    "oldSha256": "04bb3ece6fcb7d90cdcb1efd434f978fa2f5e76af0174f98a95c0398d8728bfc",
+    "newSha256": "b7f8e9d8428ad76ba6fe9cea4a135ce7a6be9055a05fcbc342d9e393b986f58e",
+    "oldBytes": 7268,
+    "newBytes": 7268,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     1,
+     2
+    ],
+    "changedTexels": 5,
+    "oldSha256": "5d0b5cdc3b8b0928d084a946ac329b78cc5f4edf4158dada8c7938f2a71ff60e",
+    "newSha256": "f61cf8ebe1824c103b21e7d1571da3fbb98f3aae72277b476d2a4e0eb51641bf",
+    "oldBytes": 1376,
+    "newBytes": 1374,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     2,
+     1
+    ],
+    "changedTexels": 2,
+    "oldSha256": "1d00be7fd1aed81452ca76f4d6054b82e5b2c3a598b2ed530828c746740756b9",
+    "newSha256": "f5502958e5ec6912149c0eee4d31c09be71114e0093614baa76148a5767f3a15",
+    "oldBytes": 1806,
+    "newBytes": 1808,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     3,
+     0
+    ],
+    "changedTexels": 4,
+    "oldSha256": "9c3f0b099ccdeef2f6a64367b4474444d94f575b3277fbdf1445a946da78dda2",
+    "newSha256": "1b17e84367fe93efcca3ee2373798ecd5292cabd65f879022f1aaf94af508bff",
+    "oldBytes": 574,
+    "newBytes": 572,
+    "texelsOverAChangedChild": 7,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     2,
+     3,
+     1
+    ],
+    "changedTexels": 6,
+    "oldSha256": "4904078e0c133b515ec22c38c5c3d4300de20be4a2bd52ac10ebd746f153d7c2",
+    "newSha256": "379c48333725fc6d71ad4f61eb1594e9bd73a7959c8accdacf5e80d898eca8b5",
+    "oldBytes": 2614,
+    "newBytes": 2614,
+    "texelsOverAChangedChild": 12,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     2,
+     0,
+     1
+    ],
+    "changedTexels": 2,
+    "oldSha256": "7fb596e7b5c47f04d612876d41f0168a8c64a681882ef499670b6a6de996f2de",
+    "newSha256": "84cb39f753275d3d82cd9c2a8bf0b3f0beab3f89f97e4dd9bbf7212300e0123f",
+    "oldBytes": 13136,
+    "newBytes": 13132,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     2,
+     3,
+     1
+    ],
+    "changedTexels": 1,
+    "oldSha256": "9b4416349f783950fb95a06342f3d280ba83603553e87ac492691e8905f3d7a2",
+    "newSha256": "4b8c4477ff21197b2a9532e2326a9a6540405e71fbf6973e799863815ef06ff9",
+    "oldBytes": 56054,
+    "newBytes": 56190,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     2,
+     0,
+     0
+    ],
+    "changedTexels": 4,
+    "oldSha256": "5878b4562c142009668c0d1e76036564d6b9c2ef4229f095efa42ec33bfdf8e8",
+    "newSha256": "fbdfca45118379157fafd236408ac002f914ddb692b665cc59df7c67d3325f03",
+    "oldBytes": 246,
+    "newBytes": 246,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     2,
+     2,
+     0
+    ],
+    "changedTexels": 4,
+    "oldSha256": "0415938e014212c4c9ed7b8de885e70b0593199cf62e55ae4282f18d360b8e41",
+    "newSha256": "443180a3aa5357fb3e4b628ba34001a8d88eee78fafa3ae9644ff6794a8902b5",
+    "oldBytes": 35056,
+    "newBytes": 35056,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     2,
+     2,
+     2
+    ],
+    "changedTexels": 1,
+    "oldSha256": "a5d3fcf1c05963ff019af2952d9d0d386234966797431fbcb2ade872330e5687",
+    "newSha256": "92dc4f8aed44a4d039bb077f9299cb733fed512366c28ff1238920effa368374",
+    "oldBytes": 43388,
+    "newBytes": 43388,
+    "texelsOverAChangedChild": 7,
+    "encoderGivesTheStoredFile": true
+   }
+  ],
+  "1": [
+   {
+    "tile": [
+     0,
+     1,
+     0,
+     0
+    ],
+    "changedTexels": 2,
+    "oldSha256": "49296f41e15fb2d9f94b349451487fdfee0d2c5e5116900595b3522c1de96db8",
+    "newSha256": "901998ad8c4d67221408972d7f4039363c645ae74e8fbc64298670b1ad87b884",
+    "oldBytes": 12308,
+    "newBytes": 12302,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     1,
+     1,
+     0
+    ],
+    "changedTexels": 1,
+    "oldSha256": "e8991124266299f0fc5abddc44bc63b1125727db10e84ccfeeea5805fee5867e",
+    "newSha256": "ed146eb4a5bfe3793f7b03ebf90f962144442ce499d69cca61ab06c57b9448a1",
+    "oldBytes": 37336,
+    "newBytes": 37332,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     1,
+     0,
+     0
+    ],
+    "changedTexels": 2,
+    "oldSha256": "be51001df4198ba0d040088c2d0d02986006e11d1f80f089ed70495992eb9ffe",
+    "newSha256": "4f09138143b9431fa6d09956ce5bdf4119a9202b5104f33416c1e34d53029af8",
+    "oldBytes": 44016,
+    "newBytes": 44010,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     1,
+     0,
+     1
+    ],
+    "changedTexels": 3,
+    "oldSha256": "02c2200aa6671c0310a8e59e30a9f5dd5d04a305a506e9d909fd5ab2a1545780",
+    "newSha256": "4cfbf85f6932bbe185d2615967afb25a47cad4f24dce1dda18ce86f1fde28357",
+    "oldBytes": 3436,
+    "newBytes": 3436,
+    "texelsOverAChangedChild": 6,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     1,
+     1,
+     0
+    ],
+    "changedTexels": 6,
+    "oldSha256": "0d58a94498338a940536c00ee548631d4847bee1c2dbc8f1ef0b3fefa3ca9206",
+    "newSha256": "02f5c1b3985f12804bd03d0eaddfc0ef73f6bddd31a63fd615fec25134afb966",
+    "oldBytes": 2074,
+    "newBytes": 2076,
+    "texelsOverAChangedChild": 9,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     1,
+     0,
+     0
+    ],
+    "changedTexels": 1,
+    "oldSha256": "d9d7cbbfc5a2681de6f4bac86d6d2053be96ff7b4b5176e57f4e440cf1228e9b",
+    "newSha256": "cf13af0750a64d93ccd113474b0f39c23a38a5eb517e5c56217805f62ece1155",
+    "oldBytes": 6126,
+    "newBytes": 6128,
+    "texelsOverAChangedChild": 2,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     1,
+     0,
+     0
+    ],
+    "changedTexels": 1,
+    "oldSha256": "2758646156aa2d34ab593fd8e2700cb7f2bbef53050c8612c318ff01a38cac7a",
+    "newSha256": "f4fd27715bd56c50d67830b0d1d6658087dea64db6bf2987f501e1cfde93fc60",
+    "oldBytes": 284,
+    "newBytes": 284,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     1,
+     1,
+     0
+    ],
+    "changedTexels": 3,
+    "oldSha256": "6f019bc032e70a2c62e59fd83622f546d521b1d5be7941ec149aaca59d85e9ba",
+    "newSha256": "c0081cd355bc1cf413e4bb2c4660b644392a461b0fcb9b29385c4d7017e816ff",
+    "oldBytes": 53970,
+    "newBytes": 53978,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     1,
+     1,
+     1
+    ],
+    "changedTexels": 1,
+    "oldSha256": "f0a86fd82e49665aaa1da1b9104d442d85ccfa96e091ccea29d0ed0773a57b5d",
+    "newSha256": "d3eef397d341765d89f8877dbef6aa236f94e5489ced3ae1befc012fa9437b28",
+    "oldBytes": 29476,
+    "newBytes": 29442,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   }
+  ],
+  "0": [
+   {
+    "tile": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "changedTexels": 1,
+    "oldSha256": "291c287fb5f7bb1e727929756bca57623245cb7d0fa36dc04595956ac8bb4ae1",
+    "newSha256": "62b005cc7292465b7943b9a2df4358c3819a4d975e65efde2603a956a9c979fc",
+    "oldBytes": 41710,
+    "newBytes": 41726,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     0,
+     0,
+     0
+    ],
+    "changedTexels": 5,
+    "oldSha256": "d6713ff02a7295b644664d027091a8a959498a9bf1677b56354e99130364a8e7",
+    "newSha256": "e838a13defadf0abc0f24f508643075a7bb0df080e8b669f3351fe992dafee9b",
+    "oldBytes": 15402,
+    "newBytes": 15408,
+    "texelsOverAChangedChild": 10,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     0,
+     0,
+     0
+    ],
+    "changedTexels": 2,
+    "oldSha256": "b6f919c70a0b7c216dc46bd804e5fa9f19ce8ff7f7a90b38db9a44e25adcafe9",
+    "newSha256": "7d1c9743231db5214c27b26c9ba3673fb0465706233880a347a083d66d23ffdd",
+    "oldBytes": 31798,
+    "newBytes": 31806,
+    "texelsOverAChangedChild": 5,
+    "encoderGivesTheStoredFile": true
+   }
   ]
  },
  "landcover": {
@@ -13751,7 +17724,163 @@
     "oldBytes": 2322,
     "newBytes": 2323
    }
-  ]
+  ],
+  "3": [
+   {
+    "tile": [
+     0,
+     3,
+     2,
+     6
+    ],
+    "changedTexels": 1,
+    "oldSha256": "28f1cc3c72b102a32c5e84f528f6598bb22bcf47e02047531eea4597291e0042",
+    "newSha256": "1b8956d6b00233ba6ef68cfa35f1ed5e979438829c6cc5bc07b2bc7885caca47",
+    "oldBytes": 340,
+    "newBytes": 344,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     0,
+     3,
+     3,
+     2
+    ],
+    "changedTexels": 2,
+    "oldSha256": "b4454a788a609d37c46ba6d5f41faafef805838940e6d335f1a68d31aa567ffb",
+    "newSha256": "5ba89d03ac098cefda73ef1047d50d3190ff3c802d1517f2ae3c8767cff416a6",
+    "oldBytes": 116,
+    "newBytes": 109,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     3,
+     3
+    ],
+    "changedTexels": 1,
+    "oldSha256": "6c02f6d45d35018c7cfcd2a94427e9146935bd40132e7fbcb3c823b877bfdb26",
+    "newSha256": "79ca572da4c59ef7a00d5918091219ae32aa9c7a4113e5f238b80afb58006785",
+    "oldBytes": 143,
+    "newBytes": 140,
+    "texelsOverAChangedChild": 2,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     1,
+     3,
+     5,
+     2
+    ],
+    "changedTexels": 1,
+    "oldSha256": "d901d2aa6524bc6368e42983c95e820d4992086c8ebc3d9d6d2e5011e5652a23",
+    "newSha256": "5910cfb1f5a79334830face3e6b025e6b2baae056327f94ca76dba0ac4c38a67",
+    "oldBytes": 119,
+    "newBytes": 114,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     2,
+     3,
+     5,
+     3
+    ],
+    "changedTexels": 1,
+    "oldSha256": "802a71b42b26476268d6f9cdbbd8a1fecf2603e03bd229e72886180327b147ea",
+    "newSha256": "43e7853731dc8972aedee31931c115cc260c1167c7e62b6dad5b93fdf2427aab",
+    "oldBytes": 4009,
+    "newBytes": 4008,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     1,
+     6
+    ],
+    "changedTexels": 1,
+    "oldSha256": "7498e1da82fd389f853671ecb00f3bc0a035055eb36d1155716a27d6b9e5b041",
+    "newSha256": "91d61a235c3996a8cb54b9892dd9fd8e3b58da313d9fdb88e0933303c4f5bb36",
+    "oldBytes": 328,
+    "newBytes": 328,
+    "texelsOverAChangedChild": 3,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     3,
+     3,
+     4,
+     5
+    ],
+    "changedTexels": 2,
+    "oldSha256": "ff10ba942ba08b48bde0207632e583de7be9a05c05cb3bcb5fac74bd12362a8f",
+    "newSha256": "d0d20b294adc0456a6c9b7fe7a790d9b9b57101a9890fa762e719be1e4815dfb",
+    "oldBytes": 3225,
+    "newBytes": 3227,
+    "texelsOverAChangedChild": 4,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     4,
+     3,
+     1,
+     4
+    ],
+    "changedTexels": 1,
+    "oldSha256": "fec7b0287d2802e008e763d282d0f0ed6b1a7a651873e8cc060811c2c117b697",
+    "newSha256": "cc97c4304af30cd36f66e07672795fa85e7fb542c83e44a58296bd3d4289e25f",
+    "oldBytes": 4605,
+    "newBytes": 4605,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   }
+  ],
+  "2": [
+   {
+    "tile": [
+     3,
+     2,
+     2,
+     2
+    ],
+    "changedTexels": 1,
+    "oldSha256": "5e359f08e8f694b7ea257de7fe57ffbb1d047e48c6f6cf8512f98c21f33492d9",
+    "newSha256": "5cea45c12badc1a7efa1f5b3ed2f1aeb147be727ee1ece96f8e49589d5e71165",
+    "oldBytes": 4356,
+    "newBytes": 4354,
+    "texelsOverAChangedChild": 2,
+    "encoderGivesTheStoredFile": true
+   },
+   {
+    "tile": [
+     4,
+     2,
+     0,
+     2
+    ],
+    "changedTexels": 1,
+    "oldSha256": "5e6507c3fd4adff3d617ce3f04cc202d97dfd32d2a576917bcdd599e15f76603",
+    "newSha256": "f1f7736f3a6ea73899a2afce866a6ac7a2dfdc95688db5bde4cddf9623d854fe",
+    "oldBytes": 2296,
+    "newBytes": 2294,
+    "texelsOverAChangedChild": 1,
+    "encoderGivesTheStoredFile": true
+   }
+  ],
+  "1": [],
+  "0": []
  },
  "manifest": {
   "contentHashBefore": "f5e6ef420bda7cea",
@@ -13761,6 +17890,52 @@
    "watermask": "93ad09d30414ef5c",
    "albedo": "5f13852163b5be9e",
    "landcover": "9c0d5f883e8b67b0"
+  }
+ },
+ "residentProof": {
+  "3": {
+   "candidates": 88,
+   "identicalUnderTheBakesEncoder": 59,
+   "changed": 29,
+   "samplesChanged": 728,
+   "radiusKm": 15.0,
+   "farthestChangeKm": 6.6,
+   "changedBeyondRadius": 0,
+   "maxAbsDeltaBeyondRadiusM": 0.0,
+   "anotherOffsetIfEncodedAnew": 9
+  },
+  "2": {
+   "candidates": 53,
+   "identicalUnderTheBakesEncoder": 30,
+   "changed": 23,
+   "samplesChanged": 406,
+   "radiusKm": 30.0,
+   "farthestChangeKm": 14.3,
+   "changedBeyondRadius": 0,
+   "maxAbsDeltaBeyondRadiusM": 0.0,
+   "anotherOffsetIfEncodedAnew": 5
+  },
+  "1": {
+   "candidates": 23,
+   "identicalUnderTheBakesEncoder": 9,
+   "changed": 14,
+   "samplesChanged": 271,
+   "radiusKm": 55.0,
+   "farthestChangeKm": 27.9,
+   "changedBeyondRadius": 0,
+   "maxAbsDeltaBeyondRadiusM": 0.0,
+   "anotherOffsetIfEncodedAnew": 0
+  },
+  "0": {
+   "candidates": 6,
+   "identicalUnderTheBakesEncoder": 1,
+   "changed": 5,
+   "samplesChanged": 179,
+   "radiusKm": 110.0,
+   "farthestChangeKm": 57.4,
+   "changedBeyondRadius": 0,
+   "maxAbsDeltaBeyondRadiusM": 0.0,
+   "anotherOffsetIfEncodedAnew": 0
   }
  }
 }

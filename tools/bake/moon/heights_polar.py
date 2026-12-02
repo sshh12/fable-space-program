@@ -8,11 +8,16 @@ NMAX_LON_TAPS) with the exact rule and keeps every other stored value, so a tile
 and a tile that straddles the cap's edge changes only inside it. Shared vertices stay bit-identical between tiles
 (every value is a function of its direction alone).
 
-Only levels heights_global.EXACT_POLAR_MIN_LEVEL..GLOBAL_MAX_LEVEL are written. The levels below are the resident
-pyramid, pinned with the golden mission: `resident` reports what the exact rule would change in them, and writes
-no tile. A tile whose bytes change gets its new content hash in the same step: `bake` enters the re-bake in the
-registry of the tile set (data/tiles/moon/regions.json, entry `global-polar-caps`: no rectangle, the hash of the
-re-baked tiles), from which the manifest's `layers.height.build` and with it its contentHash are made.
+`bake` writes the levels ABOVE the resident pyramid (PINNED + 1..GLOBAL_MAX_LEVEL), each tile encoded anew. The
+levels 0..PINNED are the resident pyramid, the stable surface of the simulation: `resident` reports what the exact
+rule would change in them and writes no tile; `bake-resident` writes them as a PATCH of the stored tile in its own
+encoding (common/hpatch.py: scale and offset kept, every vertex outside the cap the same 16-bit count as before,
+only the header's range follows), proves per tile that nothing outside the cap moved, and does NOT stamp the
+manifest (the mission's state hash decides first: docs/handoff/terrain-artefacts.md, section 12);
+`restore-resident` puts the first bake's resident tiles back. A tile whose bytes change gets its new content hash
+with `stamp` (`bake` does it itself): the re-bake is entered in the registry of the tile set
+(data/tiles/moon/regions.json, entry `global-polar-caps`: no rectangle, the hash of the re-baked tiles), from which
+the manifest's `layers.height.build` and with it its contentHash are made.
 
 Each step through the gate (node tools/dev/heavy.mjs --class=bake -- python -I tools/bake/moon/heights_polar.py <step>):
     fetch      the two polar bands of the source by HTTP range (1.5 GB into data/cache/moon/dl/lola118-polar)
@@ -21,8 +26,10 @@ Each step through the gate (node tools/dev/heavy.mjs --class=bake -- python -I t
     bake       re-sample the caps of the levels above the resident level; writes the tiles that differ (the first
                bake's tiles are kept under data/cache/moon/work/polar-backup; running it again writes nothing)
     resident   what the exact rule would change in the resident levels (a report: no tile is written)
+    bake-resident     re-sample the caps of the resident levels 0..PINNED, patched into the stored tiles (above)
+    restore-resident  the first bake's resident tiles back from data/cache/moon/work/polar-backup, byte for byte
     stamp      give the manifest the content hash of the tile set as re-baked (bake does it itself; this step is for
-               a bake made before it did)
+               a bake made before it did, and for bake-resident once the mission has kept its state hash)
     cleanup    delete the fetched bands
 The record of every step is tools/bake/moon/polar-rebake.json.
 """
@@ -38,12 +45,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
-from common import cube, frt1, layout  # noqa: E402
+from common import cube, frt1, hpatch, layout  # noqa: E402
 from moon import heights_global as hg  # noqa: E402
 from moon import lola, rt  # noqa: E402
 from moon.sampling import NMAX_LON_TAPS, footprint_m, polar_taps  # noqa: E402
 
 RECORD = Path(__file__).resolve().parent / "polar-rebake.json"
+PINNED = 3                 # the manifest's residentHeightLevel: levels 0..PINNED are patched, never encoded anew
 BACKUP = rt.MOON_WORK / "polar-backup"      # the first bake's tiles that `bake` replaced
 POLAR_FACES = (4, 5)
 CHECK_MIN_LAT = 77.0       # check: vertices poleward of this read only rows inside the fetched bands
@@ -166,6 +174,50 @@ def report_tile(key: tuple[int, int, int, int]) -> dict:
     return out
 
 
+def patch_tile(key: tuple[int, int, int, int]) -> dict:
+    """A resident tile with its cap vertices re-sampled by the exact rule and written INTO THE STORED TILE (its own
+    scale and offset; hpatch). The proof of locality is measured on the two files as decoded: the counts that
+    differ outside the cap and the largest change of height there, both of which must be zero."""
+    face, level, x, y = key
+    d, lat, lon, _ = _lat_fp(face, level, x, y)
+    h, data, _ = _stored(face, level, x, y)
+    cap = cap_mask(face, level, x, y)
+    new = h.copy()
+    new[cap] = hg.global_height(d[cap], level, _pyr(True))
+    out_data, changed = hpatch.patch(data, new, cap)
+    head0, q0 = hpatch.counts(data)
+    head1, q1 = hpatch.counts(out_data)
+    now = frt1.from_file_bytes(out_data)["heights"].astype(np.float64)
+    delta = now - h
+    j, i = np.unravel_index(int(np.argmax(np.abs(delta))), delta.shape)
+    out = {"key": list(key), "vertices": int(cap.size), "capVertices": int(cap.sum()), "changedVertices": int(changed.sum()),
+           "maxAbsDeltaM": round(float(abs(delta[j, i])), 1), "at": _where(lat, lon, j, i),
+           "was": round(float(h[j, i]), 1), "now": round(float(now[j, i]), 1),
+           "rmsDeltaInCapM": round(float(np.sqrt(np.mean(delta[cap] ** 2))), 2),
+           "countsChangedOutsideCap": int((q1 != q0)[~cap].sum()),
+           "maxAbsDeltaOutsideCapM": float(np.abs(delta[~cap]).max()) if (~cap).any() else 0.0,
+           "leastLatOfAChangeDeg": round(float(np.abs(lat[changed]).min()), 4) if changed.any() else None,
+           "scaleAndOffsetKept": head0["scale"] == head1["scale"] and head0["offset"] == head1["offset"],
+           "anotherOffsetIfEncodedAnew": hpatch.counts(frt1.to_file_bytes(frt1.encode_height(now, hg.GLOBAL_SCALE)))[0]["offset"] != head0["offset"],
+           "rangeWasM": [head0["hMin"], head0["hMax"]], "rangeNowM": [head1["hMin"], head1["hMax"]],
+           "oldSha256": hashlib.sha256(data).hexdigest(), "oldBytes": len(data),
+           "newSha256": hashlib.sha256(out_data).hexdigest(), "newBytes": len(out_data), "written": bool(changed.any())}
+    pole = np.abs(lat) > 90.0 - 1e-9
+    if pole.any():
+        pj, pi = np.argwhere(pole)[0]
+        out["pole"] = {"was": round(float(h[pj, pi]), 1), "now": round(float(now[pj, pi]), 1)}
+    if out["countsChangedOutsideCap"] or out["maxAbsDeltaOutsideCapM"] or not out["scaleAndOffsetKept"]:
+        raise RuntimeError(f"bake-resident: tile {key} would change outside its cap; nothing written for it")
+    live = _tile_path(*key)
+    if out["written"] and out_data != live.read_bytes():
+        b = _backup_path(*key)
+        if not b.is_file():                  # the first bake's tile, kept for the record and for a restore
+            b.parent.mkdir(parents=True, exist_ok=True)
+            b.write_bytes(live.read_bytes())
+        rt.write_tile(live, out_data)
+    return out
+
+
 def _run(fn, keys: list, label: str) -> list:
     t0 = time.time()
     done = []
@@ -185,7 +237,8 @@ def stamp_manifest() -> dict:
     import hashlib as _h
     from moon import region
     rec = rt.read_json(RECORD)
-    lines = sorted("/".join(str(v) for v in r["key"]) + ":" + r["newSha256"] for r in rec["baked"] if r["written"])
+    lines = sorted("/".join(str(v) for v in r["key"]) + ":" + r["newSha256"]
+                   for r in rec["baked"] + rec.get("residentBaked", []) if r["written"])
     reg = rt.read_json(region.REGISTRY) if region.REGISTRY.is_file() else {}
     reg[REGISTRY_ENTRY] = {"rects": {}, "sourceRects": {}, "scales": {}, "credits": [],
                            "tilesSha256": _h.sha256("\n".join(lines).encode("utf-8")).hexdigest(), "tiles": len(lines)}
@@ -206,14 +259,16 @@ def _record(section: str, value) -> None:
     rec["source"] = lola.URL
     rec["bandRows"] = lola.POLAR_BAND_ROWS
     rec["rule"] = (f"vertices with polar_taps > {NMAX_LON_TAPS} (poleward of 82.82 deg) re-sampled with exact_polar; "
-                   f"levels {hg.EXACT_POLAR_MIN_LEVEL}..{hg.GLOBAL_MAX_LEVEL} written, the resident levels reported only")
+                   f"levels {PINNED + 1}..{hg.GLOBAL_MAX_LEVEL} encoded anew (`baked`); the resident levels 0..{PINNED} "
+                   f"reported (`resident`) and, when `residentBaked` is here, patched into the stored tiles in their "
+                   f"own encoding")
     rec[section] = value
     rt.write_json(RECORD, rec)
 
 
 def main() -> None:
     step = sys.argv[1] if len(sys.argv) > 1 else ""
-    if step not in ("fetch", "check", "bake", "resident", "stamp", "cleanup"):
+    if step not in ("fetch", "check", "bake", "resident", "bake-resident", "restore-resident", "stamp", "cleanup"):
         raise SystemExit(__doc__)
     rt.check_python()
     rt.below_normal_priority()
@@ -227,8 +282,31 @@ def main() -> None:
     if step == "stamp":
         _record("manifest", stamp_manifest())
         return
-    resident = range(0, hg.EXACT_POLAR_MIN_LEVEL)
-    baked = range(hg.EXACT_POLAR_MIN_LEVEL, hg.GLOBAL_MAX_LEVEL + 1)
+    resident = range(0, PINNED + 1)
+    baked = range(PINNED + 1, hg.GLOBAL_MAX_LEVEL + 1)
+    if step == "restore-resident":
+        n = 0
+        for key in (k for L in resident for k in cap_tiles(L)):
+            b = _backup_path(*key)
+            if b.is_file() and b.read_bytes() != _tile_path(*key).read_bytes():
+                rt.write_tile(_tile_path(*key), b.read_bytes())
+                n += 1
+        rt.log(f"restore-resident: {n} resident tiles put back as the first bake left them")
+        return
+    if step == "bake-resident":
+        res = _run(patch_tile, [k for L in resident for k in cap_tiles(L)], step)
+        _record("residentBaked", res)
+        for L in resident:
+            rows = [r for r in res if r["key"][1] == L]
+            worst = max(rows, key=lambda r: r["maxAbsDeltaM"])
+            rt.log(f"{step} level {L}: {len(rows)} cap tiles, {sum(1 for r in rows if r['written'])} written; "
+                   f"{sum(r['changedVertices'] for r in rows)} of {sum(r['vertices'] for r in rows)} vertices changed, "
+                   f"{sum(r['countsChangedOutsideCap'] for r in rows)} outside the cap (largest change there "
+                   f"{max(r['maxAbsDeltaOutsideCapM'] for r in rows)} m); no change equatorward of "
+                   f"{min(r['leastLatOfAChangeDeg'] for r in rows)} deg; largest change {worst['maxAbsDeltaM']} m at "
+                   f"{worst['at']} ({worst['was']} -> {worst['now']}) in {worst['key']}; "
+                   f"{sum(1 for r in rows if r['anotherOffsetIfEncodedAnew'])} tiles would get another offset if encoded anew")
+        return
     if step == "check":
         keys = [k for L in range(0, hg.GLOBAL_MAX_LEVEL + 1) for k in cap_tiles(L)]
         res = _run(check_tile, keys, "check")

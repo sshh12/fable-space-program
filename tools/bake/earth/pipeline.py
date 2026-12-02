@@ -39,7 +39,9 @@ def run(step: str, regions: list[str], region_given: bool = False, args=None) ->
     if step.startswith("coastfix-"):
         from earth import coastfix
         {"coastfix-plan": coastfix.plan, "coastfix-apply": coastfix.step_apply, "coastfix-albedo": coastfix.step_albedo,
-         "coastfix-resident": coastfix.step_resident, "coastfix-manifest": coastfix.step_manifest}[step]()
+         "coastfix-resident": coastfix.step_resident, "coastfix-manifest": coastfix.step_manifest,
+         "coastfix-resident-apply": coastfix.step_resident_apply,
+         "coastfix-resident-restore": coastfix.step_resident_restore}[step]()
         return
     if step == "site":
         from earth import site
