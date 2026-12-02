@@ -40,11 +40,11 @@ export interface Flight {
 /**
  * Fly it for `seconds`: `stages` stages gone (7: the capsule; 4: the stack of 42 parts), the entry seeded as
  * the replica tests seed it, the craft with an id as the directory issues them. `island` is the number the
- * messages carry. `replica`: for a replica to be held against the flight, it is PILOTED as the replica tests pilot
- * it (a pitch input and two stage commands at seeded ticks, so the replica's own step makes separations on a
- * timer) and the island's hash at every control tick is recorded.
+ * messages carry. `pilot`: it is PILOTED as the replica tests pilot it (a pitch input and two stage commands at
+ * seeded ticks, so a replica's own step makes separations on a timer). `hashes`: the island's hash at every
+ * control tick is recorded, for a replica to be held against.
  */
-export function flyBreakup(s: Setup, stages: number, seed: number, seconds: number, islandNumber: number, replica = false): Flight {
+export function flyBreakup(s: Setup, stages: number, seed: number, seconds: number, islandNumber: number, options: { pilot?: boolean; hashes?: boolean } = {}): Flight {
   const rng = new Prng(seed);
   const island: Island = islandAt(s, 'earth', 'authoritative');
   island.recordOps = true;
@@ -52,7 +52,7 @@ export function flyBreakup(s: Setup, stages: number, seed: number, seconds: numb
   const state = island.encode();
   const enter: IslandEnterMessage = { type: 'islandEnter', island: islandNumber, islandId: island.id, epoch: 1, tick: island.tick, members: island.members.map((m) => m.vessel.id), state: { encoding: 'raw', rawLength: state.length, bytes: state } };
   const inputs: Flight['inputs'] = [];
-  if (replica) {
+  if (options.pilot) {
     const p = new Prng(seed * 7919);
     const first = 5 + Math.floor(60 * p.next());
     const second = first + 5 + Math.floor(60 * p.next());
@@ -75,7 +75,7 @@ export function flyBreakup(s: Setup, stages: number, seed: number, seconds: numb
         if ((island.applyInput(given.input).report?.ops.length ?? 0) > 0) throw new Error('an input reported operations: they would have to travel before the step of their tick');
       }
       for (const op of island.step().ops) ops.push({ type: 'islandOp', island: islandNumber, epoch: 1, tick: op.tick, seq: ++seq, vesselId: op.vesselId, body: op.body, checksum: op.checksum });
-      if (replica && island.tick % 4 === 0) taken.push({ tick: island.tick, hash: island.hash() });
+      if (options.hashes && island.tick % 4 === 0) taken.push({ tick: island.tick, hash: island.hash() });
     }
     const members = island.members;
     const ids = members.map((m) => m.vessel.id);

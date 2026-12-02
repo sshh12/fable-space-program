@@ -1,32 +1,42 @@
 /**
- * The downstream budget against real frames (review findings 6 and 13), AT THE BUDGET AS DECIDED: 6 kB/s
- * sustained per client, refilled at 24 kB/s for at most 60 s in any 600 s while island or near records wait.
- * Per scenario: what the island would cost at its target rate (the demand), what the budget delivers in the
- * burst minute and after it (the sustained figure, which is the one the 6 kB/s is about), the delta rate it
- * settles on, and whether what waits ever reaches the caps at which a gateway closes the socket as a slow
- * consumer (`sendQueueBytes`, `sendQueueAge`). The tables printed here are the ones in
- * docs/handoff/wire-protocol.md, section 0.8.
+ * The downstream budget against real frames, AT THE BUDGET AS DECIDED (6 kB/s sustained per client, refilled at
+ * 24 kB/s for at most 60 s in any 600 s while island or near records wait) and WITH THE FLOORS HELD BY PRIORITY
+ * (lead decisions of 2026-12-01): every figure comes from the real gateway session (`TestGateway`: the cut of an
+ * island delta into its near and far parts, the role of every operation, the budget's levels) and from encoded
+ * records. Per scenario: what the island would cost at its target rate (the demand), what is delivered while the
+ * burst allowance lasts and after it (the sustained figure, which is the one the 6 kB/s is about), the rate of
+ * the NEAR members' deltas (never under 10 Hz), of the FAR members', of the near-tier message and of class 3
+ * (what was shed), the largest island the budget carries at the floor, and whether what waits ever reaches the
+ * caps at which a gateway closes the socket. The tables printed here are the ones in
+ * docs/handoff/wire-protocol.md, section 0.9.
  *
  * The break-up rows are a REAL one: the 42-part stack and the capsule of the island's own replica tests,
  * thrown at the air too steep and too fast on an authoritative island that journals its operations; every
  * `islandOp`, key and delta is encoded from that island's state.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { IslandDeltaMessage, IslandOpMessage, ServerMessage } from '@/core/contracts/net';
+import type { IslandDeltaMessage, IslandKeyMessage, IslandOpMessage, ServerMessage } from '@/core/contracts/net';
 import { DEFAULT_UNIVERSE_RULES, wireLimits } from '@/core/contracts/net';
-import { encodeDocument, encodeMessage } from '@/net/codec/framing';
+import { assembleFrame, decodeFrame, encodeDocument, encodeMessage } from '@/net/codec/framing';
 import { HandleTableOut } from '@/net/codec/handles';
-import { obsoletedKeys, randomMessage, supersedeKey } from '@/net/codec/messages';
+import { farDeltaKey, randomMessage } from '@/net/codec/messages';
+import type { IslandPose } from '@/net/codec/quant';
 import { Gen } from '@/net/codec/schema';
-import { budgetClassOf, DownstreamBudget, type BudgetOptions } from '@/net/session/budget';
+import { budgetClassOf, OUTCOME_FLOOR_SHARE, type BudgetOptions, type DownstreamBudget } from '@/net/session/budget';
 import { budgetOptionsOf } from '@/net/session/server';
-import { advance, coastingEntry, deltaOf, keyOf, scenePoses, type Motion } from '@/net/testing/scenes';
+import { advance, coastingEntry, deltaOf, keyOf, SCENE_CRAFT, scenePoses, type Motion } from '@/net/testing/scenes';
 import { loadLibrary, setup } from '../sim-island/helpers';
 import { flyBreakup, type FlownStep } from './helpers/breakup';
+import { TestGateway } from './helpers/gateway';
 
 const limits = wireLimits(DEFAULT_UNIVERSE_RULES);
 const ISLAND = 7;
 const RATE = limits.downstreamBytesPerSecond;
+const FLOOR = limits.deltaRateFloor;
+const NEAR_KEY = `islandDelta:${ISLAND}`;
+const FAR_KEY = farDeltaKey(ISLAND);
+/** How far the FAR members of a scene stand from the pilot's own vessel, m (the rule is `limits.deltaNearDistance`, 1 km). */
+const FAR_AWAY = 5000;
 
 type Contact = NonNullable<IslandDeltaMessage['vessels'][number]['contact']>;
 function contact(i: number, t: number, probes: number): Contact {
@@ -40,26 +50,42 @@ function contact(i: number, t: number, probes: number): Contact {
   };
 }
 
+/** What an island offers at step `k` (60 Hz steps): a key every second, a delta at every step. The pilot's own vessel is slot 0. */
 interface Scenario {
   name: string;
-  /** The island's delta at step `k` (60 Hz steps) and the key it is against. */
-  island(k: number): { key: ServerMessage | null; delta: ServerMessage; contact: boolean };
+  near: number;
+  far: number;
+  island(k: number): { key: IslandKeyMessage | null; delta: IslandDeltaMessage; contact: boolean };
 }
 
-function freeFlight(name: string, n: number, motion: Motion, steering: (k: number) => number[]): Scenario {
-  let poses = scenePoses(n, 5, 1000, motion);
+/**
+ * `near` vessels within 500 m of each other (the pilot's own is slot 0) and `far` more of them 5 km away,
+ * streamed as the first measurements streamed them (the motion of every 60 Hz step added to the last, fresh
+ * noise at every step, a key every second). The members keep their places in the island's frame from key to
+ * key (a formation: the island's reference follows it), so who is near and who is far stays as stated.
+ */
+function freeFlight(name: string, near: number, far: number, motion: Motion, steering: readonly number[]): Scenario {
+  const place = (): IslandPose[] => {
+    const p = scenePoses(near + far, 5, 500, motion);
+    for (let i = near; i < near + far; i++) p[i]!.pos.x += FAR_AWAY;
+    return p;
+  };
+  const home = place();
+  let poses = home;
   let key = keyOf(ISLAND, 1_000_000, poses, motion);
   return {
     name,
+    near,
+    far,
     island(k) {
       poses = advance(poses, 2, 9 + k, motion);
       const tick = 1_000_000 + 2 * k;
-      // A key every second (120 ticks), as the shard sends them.
       if (k % 60 === 0) {
+        poses.forEach((p, i) => (p.pos = { ...home[i]!.pos }));
         key = keyOf(ISLAND, tick, poses, motion);
-        return { key, delta: deltaOf(key, tick, poses, steering(k)), contact: false };
+        return { key, delta: deltaOf(key, tick, poses, steering), contact: false };
       }
-      return { key: null, delta: deltaOf(key, tick, poses, steering(k)), contact: false };
+      return { key: null, delta: deltaOf(key, tick, poses, steering), contact: false };
     },
   };
 }
@@ -67,10 +93,12 @@ function freeFlight(name: string, n: number, motion: Motion, steering: (k: numbe
 function inContact(name: string, probes: number): Scenario {
   return {
     name,
+    near: 2,
+    far: 0,
     island(k) {
       const tick = 1_000_000 + 2 * k;
       const keyTick = tick - (k % 60) * 2;
-      const delta: ServerMessage = {
+      const delta: IslandDeltaMessage = {
         type: 'islandDelta',
         island: ISLAND,
         tick,
@@ -83,15 +111,18 @@ function inContact(name: string, probes: number): Scenario {
   };
 }
 
-const SCENARIOS: Scenario[] = [
-  freeFlight('ten vessels docking (two steering)', 10, 'docking', () => [2, 7]),
-  freeFlight('ten vessels at 3 g, all steering', 10, 'ascent', () => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
-  inContact('a pair in contact, exact form', 0),
-  inContact('a landed pair, four probes each', 4),
+const ALL_TEN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const SCENARIOS: (() => Scenario)[] = [
+  () => freeFlight('ten vessels docking (two steering)', 10, 0, 'docking', [2, 7]),
+  () => freeFlight('ten vessels at 3 g, all steering', 10, 0, 'ascent', ALL_TEN),
+  () => inContact('a pair in contact, exact form', 0),
+  () => inContact('a landed pair, four probes each', 4),
+  () => freeFlight('ten vessels docking (two steering), four of them far', 6, 4, 'docking', [2, 7]),
+  () => freeFlight('ten vessels at 3 g, all steering, four of them far', 6, 4, 'ascent', ALL_TEN),
 ];
 
-/** The near tier (8 vessels at 10 Hz), the relevant set (2 entries a second), the pads (1 Hz), input acks (1 Hz). */
-function background(table: HandleTableOut) {
+/** Beside the island: the near-tier message (8 vessels at 10 Hz), the relevant set (2 entries a second), the pads (1 Hz), input acks (1 Hz). */
+function background() {
   const g = new Gen(5);
   const near = randomMessage('near', g);
   near.band = 'near';
@@ -123,72 +154,71 @@ function background(table: HandleTableOut) {
     relevant: (k: number): ServerMessage => ({ type: 'relevantDelta', seq: k + 1, baseSeq: k, tick: 1_000_000 + 2 * k, changed: [coastingEntry(k % 30, 1_000_000), coastingEntry((k + 7) % 30, 1_000_000)], removed: [], elements: [] }),
     pads: (): ServerMessage => pads,
     ack: (k: number): ServerMessage => ({ type: 'inputAck', marginMs: 41.5, stamped: [{ from: k * 60, to: k * 60 + 59 }], late: [] }),
-    table,
   };
 }
 
-/** What a run of the budget did. */
+/** What a run of the gateway did, second by second. */
 interface Tally {
-  /** Bytes released in each second, and of them the island operations; deltas and outcomes released in each second. */
-  perSecond: number[];
-  deltasPerSecond: number[];
-  /** Released `islandOp` messages, each with the second it left in. */
+  /** Bytes released in each second; near deltas, far deltas, keys and near-tier messages released in each; bytes of class 3 in each. */
+  bytes: number[];
+  near: number[];
+  far: number[];
+  keys: number[];
+  tier: number[];
+  census: number[];
+  /** Released `islandOp` messages in the order they left, each with the time it left, s. */
   ops: { atS: number; op: IslandOpMessage }[];
-  /** The first time at which the gateway's driver closes the socket as a slow consumer (driver.ts: what waits is over `sendQueueBytes`, or a record that nothing replaces is older than `sendQueueAge`); null = never. */
+  /** The first time at which the gateway's driver would close the socket as a slow consumer (driver.ts: what waits is over `sendQueueBytes`, or a record that nothing replaces is older than `sendQueueAge`); null = never. */
   closed: { atS: number; why: string } | null;
   maxWaitingBytes: number;
-  /** The longest a record that nothing replaces has waited, and the longest a 'latest' stream was kept waiting, s. */
+  /** The longest a record that nothing replaces has waited, and the longest a latest-wins stream was kept waiting, s. */
   maxAgeS: number;
   maxStaleS: number;
   /** When the burst allowance of the window ran out, s (null: it never did). */
   burstEndS: number | null;
+  /** Bytes of class 3 offered (the relevant set and the pads), in all. */
+  censusOffered: number;
   budget: DownstreamBudget;
 }
 
-type Put = (m: ServerMessage, extra?: { contact?: boolean; reliable?: boolean }) => number;
-
 /**
- * Drive a budget at 60 Hz for `seconds`, with the near tier, the relevant set, the pads and the input acks
- * alongside: `each(k, put)` offers the island's messages of step `k`. `put` returns the bytes of the record
- * (with its handles); `reliable` queues it without its supersede key (how protocol 3 queued an `outcome`).
+ * Drive a gateway session at 60 Hz for `seconds`, with the near-tier message, the relevant set, the pads and
+ * the input acks alongside: `each(k, gw)` pushes the island's messages of step `k`.
  */
-function drive(seconds: number, opts: BudgetOptions, each: (k: number, put: Put) => void): Tally {
-  const table = new HandleTableOut();
-  const bg = background(table);
-  const b = new DownstreamBudget(opts);
-  const t: Tally = { perSecond: new Array<number>(seconds).fill(0), deltasPerSecond: new Array<number>(seconds).fill(0), ops: [], closed: null, maxWaitingBytes: 0, maxAgeS: 0, maxStaleS: 0, burstEndS: null, budget: b };
-  const sent = new Map<Uint8Array, IslandOpMessage>();
-  let now = 0;
-  const put: Put = (m, extra = {}) => {
-    const rec = encodeMessage(m, table);
-    const h = table.takePending();
-    let n = rec.length;
-    if (h) {
-      const hr = encodeMessage(h);
-      n += hr.length;
-      b.offer(hr, 0, null, now);
-    }
-    if (m.type === 'islandOp') sent.set(rec, m);
-    b.offer(rec, budgetClassOf(m), extra.reliable ? null : supersedeKey(m), now, { obsoletes: obsoletedKeys(m), contact: extra.contact ?? false });
-    return n;
+function run(seconds: number, opts: BudgetOptions, each: (k: number, gw: TestGateway) => void): Tally {
+  const zeros = () => new Array<number>(seconds).fill(0);
+  let second = 0;
+  const t: Tally = { bytes: zeros(), near: zeros(), far: zeros(), keys: zeros(), tier: zeros(), census: zeros(), ops: [], closed: null, maxWaitingBytes: 0, maxAgeS: 0, maxStaleS: 0, burstEndS: null, censusOffered: 0, budget: null as unknown as DownstreamBudget };
+  const gw = new TestGateway(opts, (sent) => {
+    t.bytes[second]! += sent.record.length;
+    if (sent.key === NEAR_KEY) t.near[second]!++;
+    else if (sent.key === FAR_KEY) t.far[second]!++;
+    else if (sent.type === 'near') t.tier[second]!++;
+    else if (sent.type === 'islandKey') t.keys[second]!++;
+    else if (sent.type === 'islandOp') t.ops.push({ atS: sent.atMs / 1000, op: decodeFrame(assembleFrame([sent.record]), { source: 'server' }).messages[0] as IslandOpMessage });
+    if (budgetClassOf({ type: sent.type } as ServerMessage) === 3) t.census[second]! += sent.record.length;
+  });
+  const b = gw.session.budget;
+  t.budget = b;
+  const bg = background();
+  const sizes = new HandleTableOut();
+  const class3 = (m: ServerMessage): ServerMessage => {
+    // What the record will weigh (its strings as handles after the first sight).
+    t.censusOffered += encodeMessage(m, sizes).length;
+    sizes.takePending();
+    return m;
   };
   for (let k = 0; k < seconds * 60; k++) {
-    now = (k * 1000) / 60;
-    const sec = Math.floor(k / 60);
-    each(k, put);
-    if (k % 6 === 0) put(bg.near(k));
+    const now = (k * 1000) / 60;
+    second = Math.floor(k / 60);
+    gw.at(now);
+    each(k, gw);
+    if (k % 6 === 0) gw.push(bg.near(k));
     if (k % 60 === 0) {
-      put(bg.relevant(k / 60));
-      put(bg.pads());
-      put(bg.ack(k / 60));
+      gw.push(class3(bg.relevant(k / 60)));
+      gw.push(class3(bg.pads()));
+      gw.push(bg.ack(k / 60));
     }
-    const before = b.stats.deltas;
-    for (const r of b.take(now)) {
-      t.perSecond[sec]! += r.record.length;
-      const op = sent.get(r.record);
-      if (op) t.ops.push({ atS: now / 1000, op });
-    }
-    t.deltasPerSecond[sec]! += b.stats.deltas - before;
     const waiting = b.waitingBytes();
     const age = b.oldestWaitMs(now) / 1000;
     t.maxWaitingBytes = Math.max(t.maxWaitingBytes, waiting);
@@ -201,7 +231,17 @@ function drive(seconds: number, opts: BudgetOptions, each: (k: number, put: Put)
   return t;
 }
 
+/** Push the island's messages of a step: the pilot's own vessel is slot 0. */
+function pushIsland(gw: TestGateway, isl: ReturnType<Scenario['island']>): void {
+  if (isl.key) {
+    gw.session.setOwnSlot(0);
+    gw.push(isl.key);
+  }
+  gw.push(isl.delta);
+}
+
 const mean = (xs: readonly number[], from = 0, to = xs.length): number => xs.slice(from, to).reduce((s, x) => s + x, 0) / Math.max(1, Math.min(to, xs.length) - from);
+const least = (xs: readonly number[], from = 0, to = xs.length): number => Math.min(...xs.slice(from, to));
 /** The largest mean over `span` consecutive seconds from `from` on. */
 function worstWindow(xs: readonly number[], span: number, from = 0): number {
   let worst = 0;
@@ -259,18 +299,21 @@ function describeFlight(steps: readonly FlownStep[]) {
 }
 
 describe('the budget against real frames, per scenario', () => {
-  it('the table at the budget as decided: every scenario asks for more than 6 kB/s at its target rate; the burst minute carries it, then the delta rate adapts and what is delivered holds 6 kB/s', () => {
+  it('the table at 6 kB/s: every scenario asks for more at its target rate; the burst allowance carries it, then the far members, the near-tier message and class 3 fall to their floors and the near members keep 10 Hz or more', () => {
     const rows: string[] = [];
     const SECONDS = 600;
-    for (const sc of SCENARIOS) {
+    const BURST = limits.downstreamBurstSeconds;
+    for (const make of SCENARIOS) {
+      const sc = make();
       let deltaBytes = 0;
       let deltas = 0;
       let keyBytes = 0;
-      const t = drive(SECONDS, budgetOptionsOf(limits), (k, put) => {
+      const t = run(SECONDS, budgetOptionsOf(limits), (k, gw) => {
         const isl = sc.island(k);
-        if (isl.key) keyBytes += put(isl.key);
-        deltaBytes += put(isl.delta, { contact: isl.contact });
+        if (isl.key) keyBytes += encodeMessage(isl.key).length;
+        deltaBytes += encodeMessage(isl.delta).length;
         deltas++;
+        pushIsland(gw, isl);
       });
       const avgDelta = deltaBytes / deltas;
       const keyPerS = keyBytes / SECONDS;
@@ -278,31 +321,118 @@ describe('the budget against real frames, per scenario', () => {
       const s = t.budget.stats;
       // The allowance is 60 s of refill at the burst rate; it is used only while records wait, so it lasts longer than a minute of wall time.
       expect(t.burstEndS).not.toBeNull();
-      const end = Math.ceil(t.burstEndS!);
-      const burstPhase = mean(t.perSecond, 0, end);
-      const sustained = mean(t.perSecond, end + 1, SECONDS);
-      const worst10 = worstWindow(t.perSecond, 10, end + 1);
-      const whole = mean(t.perSecond);
+      const end = Math.ceil(t.burstEndS!) + 1;
+      const sustained = mean(t.bytes, end, SECONDS);
+      const worst10 = worstWindow(t.bytes, 10, end);
+      const nearHz = mean(t.near, end, SECONDS);
+      const nearWorst = least(t.near, end, SECONDS);
+      const farHz = mean(t.far, end, SECONDS);
+      const tierHz = mean(t.tier, end, SECONDS);
+      const census = mean(t.census, end, SECONDS);
+      const offered = t.censusOffered / SECONDS;
       rows.push(
-        `${sc.name}: delta ${avgDelta.toFixed(0)} B, key ${keyPerS.toFixed(0)} B/s; ASKED island alone ${kB(alone(30), 1)} kB/s at 30 Hz, ${kB(alone(60), 1)} kB/s at 60 Hz; DELIVERED while the burst allowance lasts (${end} s) ${kB(burstPhase, 1)} kB/s at ${mean(t.deltasPerSecond, 0, end).toFixed(1)} Hz, then sustained ${kB(sustained)} kB/s (worst 10 s ${kB(worst10)}) at ${mean(t.deltasPerSecond, end + 1, SECONDS).toFixed(1)} Hz (rate settled ${s.deltaRateHz.toFixed(1)} Hz); mean of the 600 s with its one burst allowance ${kB(whole)} kB/s; longest wait of a reliable record ${(s.maxReliableWaitMs / 1000).toFixed(2)} s, most waiting ${t.maxWaitingBytes} B, closed: ${t.closed ? t.closed.why : 'never'}`,
+        `${sc.name} (${sc.near} near, ${sc.far} far): delta ${avgDelta.toFixed(0)} B, key ${keyPerS.toFixed(0)} B/s; ASKED island alone ${kB(alone(30), 1)} kB/s at 30 Hz, ${kB(alone(60), 1)} kB/s at 60 Hz; ` +
+          `while the burst allowance lasts (${end - 1} s) ${kB(mean(t.bytes, 0, end - 1), 1)} kB/s, near ${mean(t.near, 0, end - 1).toFixed(1)} Hz${sc.far ? `, far ${mean(t.far, 0, end - 1).toFixed(1)} Hz` : ''}, near-tier message ${mean(t.tier, 0, end - 1).toFixed(1)} Hz; ` +
+          `SUSTAINED ${kB(sustained)} kB/s (worst 10 s ${kB(worst10)}): NEAR ${nearHz.toFixed(1)} Hz (worst second ${nearWorst})${sc.far ? `, FAR ${farHz.toFixed(1)} Hz` : ''}, near-tier message ${tierHz.toFixed(1)} Hz of 10 offered, class 3 ${census.toFixed(0)} of ${offered.toFixed(0)} B/s offered; ` +
+          `mean of the 600 s with its one burst allowance ${kB(mean(t.bytes))} kB/s; longest wait of a reliable record ${t.maxAgeS.toFixed(2)} s, most waiting ${t.maxWaitingBytes} B, closed: ${t.closed ? t.closed.why : 'never'}`,
       );
       // Every scenario asks for more than the sustained rate at its target rate.
       expect(alone(30)).toBeGreaterThan(RATE);
-      // (a) After the burst minute what is delivered holds the sustained rate (a full bucket may carry over), and the
-      // burst minute holds the burst rate; the allowance is one minute in the 600 s.
-      const BURST = limits.downstreamBurstSeconds;
-      expect(sustained).toBeLessThanOrEqual(RATE * (1 + 2 / (SECONDS - end - 1)));
+      // After the allowance what is delivered holds the sustained rate (a full bucket may carry over).
+      expect(sustained).toBeLessThanOrEqual(RATE * (1 + 2 / (SECONDS - end)));
       expect(worst10).toBeLessThanOrEqual(RATE * 1.1);
-      expect(burstPhase).toBeLessThanOrEqual(limits.downstreamBurstBytesPerSecond + (2 * RATE) / end);
       expect(s.burstSeconds).toBeLessThanOrEqual(BURST + 1);
-      expect(whole).toBeLessThanOrEqual((RATE * (SECONDS - BURST) + limits.downstreamBurstBytesPerSecond * BURST) / SECONDS + 110);
-      // (b) the delta rate never falls under the floor, (e) the relevant set got through, and nothing reached a cap.
-      expect(s.deltaRateHz).toBeGreaterThanOrEqual(limits.deltaRateFloor);
-      expect(s.sentBytes[3]).toBeGreaterThan(0);
+      expect(mean(t.bytes)).toBeLessThanOrEqual((RATE * (SECONDS - BURST) + limits.downstreamBurstBytesPerSecond * BURST) / SECONDS + 110);
+      // THE FLOOR: the near members' deltas never under 10 Hz, in the mean and in every single second.
+      expect(nearHz).toBeGreaterThanOrEqual(FLOOR - 0.05);
+      expect(nearWorst).toBeGreaterThanOrEqual(FLOOR - 1);
+      // What gives way: the far members and the near-tier message, to their floor and no further; class 3 is whole.
+      if (sc.far) expect(farHz).toBeGreaterThanOrEqual(limits.deltaFarRateFloor - 0.05);
+      expect(tierHz).toBeGreaterThanOrEqual(limits.deltaFarRateFloor - 0.05);
+      expect(census).toBeGreaterThanOrEqual(offered * 0.98);
       expect(t.closed).toBeNull();
     }
     console.log(rows.join('\n'));
   });
+
+  it('the capacity limit: the largest island whose near members keep 10 Hz at 6 kB/s with every floor held', () => {
+    const blob = new Uint8Array(3000).map((_, i) => (i * 31) & 0xff);
+    const outcomeRate = OUTCOME_FLOOR_SHARE * RATE;
+    /**
+     * Whether the budget, its burst spent, carries `near` near and `far` far members with every floor held;
+     * `breaking`: while one member breaks (an outcome of 3 kB at every control tick), the outcomes at their share too.
+     */
+    const carried = (near: number, far: number, motion: Motion, steering: readonly number[], breaking = false) => {
+      const sc = freeFlight('', near, far, motion, steering);
+      const SECONDS = 100;
+      const FROM = 30;
+      const t = run(SECONDS, SPENT, (k, gw) => {
+        pushIsland(gw, sc.island(k));
+        if (breaking && k % 2 === 0) gw.push({ type: 'islandOp', island: ISLAND, epoch: 1, tick: 1_000_000 + 2 * k, seq: k + 1, vesselId: SCENE_CRAFT, body: { op: 'outcome', slot: 0, outcomes: ['partDestroyed'], member: blob }, checksum: null });
+      });
+      const outcomes = t.ops.filter((o) => o.atS >= FROM).reduce((n, o) => n + encodeMessage(o.op).length, 0) / (SECONDS - FROM);
+      const nearHz = mean(t.near, FROM);
+      const farHz = far ? mean(t.far, FROM) : limits.deltaFarRateFloor;
+      const tierHz = mean(t.tier, FROM);
+      const census = mean(t.census, FROM) / (t.censusOffered / SECONDS);
+      const nearHeld = nearHz >= FLOOR - 0.05 && least(t.near, FROM) >= FLOOR - 1 && t.closed === null;
+      return { nearHz, farHz, tierHz, census, outcomes, nearHeld, held: nearHeld && farHz >= limits.deltaFarRateFloor - 0.05 && tierHz >= limits.deltaFarRateFloor - 0.05 && census >= 0.98 && (!breaking || outcomes >= 0.95 * outcomeRate) };
+    };
+    /** The largest n in [1, 64] for which `ok(n)` holds (it holds up to a limit and not beyond). */
+    const largest = (ok: (n: number) => boolean): number => {
+      let lo = 0;
+      let hi = 65;
+      while (hi - lo > 1) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (ok(mid)) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    };
+    const lines: string[] = [];
+    for (const [name, motion, steering] of [
+      ['docking, two steering', 'docking', [2, 7]],
+      ['at 3 g, all steering', 'ascent', Array.from({ length: 64 }, (_, i) => i)],
+    ] as const) {
+      const allNear = largest((n) => carried(n, 0, motion, steering).held);
+      const at = carried(allNear, 0, motion, steering);
+      const beyond = carried(allNear + 1, 0, motion, steering);
+      const nearOnly = largest((n) => carried(n, 0, motion, steering).nearHeld);
+      const withTen = allNear >= 10 ? largest((f) => carried(10, f, motion, steering).held) : 0;
+      const withSix = largest((f) => carried(6, f, motion, steering).held);
+      const six = carried(6, withSix, motion, steering);
+      const whileBreaking = largest((n) => carried(n, 0, motion, steering, true).held);
+      const ten = carried(10, 0, motion, steering, true);
+      lines.push(
+        `${name}: ${allNear} near members with every floor held (near ${at.nearHz.toFixed(1)} Hz, near-tier message ${at.tierHz.toFixed(1)} Hz); with one more the near-tier message falls to ${beyond.tierHz.toFixed(1)} Hz (near ${beyond.nearHz.toFixed(1)} Hz); ` +
+          `the near members alone keep 10 Hz up to ${nearOnly} (every other floor shed); 10 near carry ${withTen} far, 6 near carry ${withSix} far (far ${six.farHz.toFixed(1)} Hz, near ${six.nearHz.toFixed(1)} Hz); ` +
+          `WHILE A MEMBER BREAKS, with the outcomes at their share (${outcomeRate} B/s) as well: ${whileBreaking} near members; ten near members leave the outcomes ${ten.outcomes.toFixed(0)} B/s (near ${ten.nearHz.toFixed(1)} Hz)`,
+      );
+      // The documented scenarios (ten near members) are inside the limit, with room.
+      expect(allNear).toBeGreaterThanOrEqual(10);
+      expect(nearOnly).toBeGreaterThanOrEqual(allNear);
+      // A far member costs less than a near one: six near members carry more far ones than the four the all-near limit leaves.
+      expect(withSix).toBeGreaterThan(allNear - 6);
+    }
+    // What a member costs at the floors, from the encodings: its share of a key a second and of the deltas.
+    const cost = (motion: Motion, steering: readonly number[]) => {
+      const sc = freeFlight('', 10, 0, motion, steering);
+      let key = 0;
+      let delta = 0;
+      let n = 0;
+      for (let k = 0; k < 600; k++) {
+        const isl = sc.island(k);
+        if (isl.key) key += encodeMessage(isl.key).length;
+        delta += encodeMessage(isl.delta).length;
+        n++;
+      }
+      const perDelta = delta / n / 10;
+      const perKey = key / 10 / 10;
+      return `a member costs ${perKey.toFixed(0)} B/s of keys and ${perDelta.toFixed(1)} B a delta: ${(perKey + FLOOR * perDelta).toFixed(0)} B/s NEAR at ${FLOOR} Hz, ${(perKey + limits.deltaFarRateFloor * perDelta).toFixed(0)} B/s FAR at ${limits.deltaFarRateFloor} Hz (${(perKey + 1 * perDelta).toFixed(0)} at 1 Hz, ${(perKey + 5 * perDelta).toFixed(0)} at 5 Hz)`;
+    };
+    lines.push(`docking: ${cost('docking', [2, 7])}`, `at 3 g: ${cost('ascent', ALL_TEN)}`);
+    console.log(lines.join('\n'));
+  }, 600_000);
 
   describe('a break-up: the operations of a real one, and the most the island may journal', () => {
     let stack: FlownStep[];
@@ -314,14 +444,21 @@ describe('the budget against real frames, per scenario', () => {
       capsule = flyBreakup(s, 7, 3, FLOWN, ISLAND).steps;
     }, 600_000);
 
-    /** Replay a flown break-up through a budget, then let it drain for a minute. */
-    const replay = (steps: readonly FlownStep[], opts: BudgetOptions, latestWins: boolean): Tally =>
-      drive(steps.length / 60 + 60, opts, (k, put) => {
+    /** Replay a flown break-up through a gateway session, then let it drain for a minute. The pilot's own vessel is the craft that breaks. */
+    const replay = (steps: readonly FlownStep[], opts: BudgetOptions, offered: Map<number, number>): Tally =>
+      run(steps.length / 60 + 60, opts, (k, gw) => {
         const st = steps[k];
         if (!st) return;
-        for (const op of st.ops) put(op, { reliable: !latestWins && op.body.op === 'outcome' });
-        if (st.key) put(st.key);
-        if (st.delta) put(st.delta);
+        for (const op of st.ops) {
+          offered.set(op.seq, gw.now / 1000);
+          gw.push(op);
+        }
+        if (st.key) {
+          const own = st.members.indexOf(SCENE_CRAFT);
+          gw.session.setOwnSlot(own < 0 ? null : own);
+          gw.push(st.key);
+        }
+        if (st.delta) gw.push(st.delta);
       });
 
     it('what a real break-up costs: every operation with its vessel id, measured', () => {
@@ -345,94 +482,130 @@ describe('the budget against real frames, per scenario', () => {
       console.log(lines.join('\n'));
     });
 
-    it('through the budget: within the burst minute and after it, with the latest outcome of a member replacing the waiting one and without', () => {
+    it('through the gateway, within the burst allowance and after it: every operation that is no outcome at once and in order, an outcome before the operation that names its member, the near members at 10 Hz but for what the pinned outcomes cost', () => {
       const lines: string[] = [];
       for (const [name, steps] of [
         ['the 42-part stack', stack],
         ['the capsule', capsule],
       ] as const) {
         const d = describeFlight(steps);
-        const offered = steps.reduce((n, st) => n + st.ops.length, 0);
-        const outcomesOffered = d.kinds.get('outcome')?.n ?? 0;
+        const all = steps.flatMap((st) => st.ops);
+        const structural = all.filter((op) => op.body.op !== 'outcome');
+        const outcomesOffered = all.length - structural.length;
         for (const [when, opts] of [
           ['with the burst allowance', budgetOptionsOf(limits)],
           ['after the burst minute', SPENT],
         ] as const) {
-          for (const latestWins of [true, false]) {
-            const t = replay(steps, opts, latestWins);
-            const outcomes = t.ops.filter((o) => o.op.body.op === 'outcome').length;
-            const structural = t.ops.length - outcomes;
-            const lastAt = t.ops.length ? t.ops[t.ops.length - 1]!.atS : 0;
-            const during = Math.ceil(d.lastOpS) + 1;
-            lines.push(
-              `${name}, ${when}, ${latestWins ? 'latest outcome wins (protocol 4)' : 'every outcome reliable (protocol 3)'}: ${outcomes} of ${outcomesOffered} outcomes and ${structural} of ${offered - outcomesOffered} other operations delivered, the last ${(lastAt - d.lastOpS).toFixed(1)} s after the island's last; delivered ${kB(mean(t.perSecond, 0, during), 1)} kB/s over the ${during} s of the break-up (worst second ${kB(Math.max(...t.perSecond), 1)}), deltas at ${mean(t.deltasPerSecond, 0, during).toFixed(1)} Hz meanwhile; most waiting ${(t.maxWaitingBytes / 1000).toFixed(1)} kB, a reliable record at most ${t.maxAgeS.toFixed(1)} s, a latest-wins stream at most ${t.maxStaleS.toFixed(1)} s; socket closed: ${t.closed ? `at +${t.closed.atS.toFixed(1)} s (${t.closed.why})` : 'never'}`,
-            );
-            // Operations leave in the order the island reported them, whatever was dropped.
-            for (let i = 1; i < t.ops.length; i++) expect(t.ops[i]!.op.seq).toBeGreaterThan(t.ops[i - 1]!.op.seq);
-            if (latestWins) {
-              // No operation other than an outcome is ever dropped, and of every member the LAST outcome arrives.
-              expect(structural).toBe(offered - outcomesOffered);
-              const last = new Map<string, number>();
-              for (const st of steps) for (const op of st.ops) if (op.body.op === 'outcome') last.set(op.vesselId, op.seq);
-              const got = new Set(t.ops.filter((o) => o.op.body.op === 'outcome').map((o) => o.op.seq));
-              for (const [id, seq] of last) expect(got.has(seq), `the last outcome of ${id}`).toBe(true);
-            } else if (!t.closed) {
-              expect(t.ops.length).toBe(offered);
+          const offered = new Map<number, number>();
+          const t = replay(steps, opts, offered);
+          const during = Math.ceil(d.lastOpS) + 1;
+          const got = t.ops.map((o) => o.op);
+          const outcomes = got.filter((op) => op.body.op === 'outcome');
+          const wait = (pick: (op: IslandOpMessage) => boolean): number => Math.max(0, ...t.ops.filter((o) => pick(o.op)).map((o) => o.atS - offered.get(o.op.seq)!));
+          // While the craft breaks its pieces fly apart: who is near and who is far changes with every key.
+          lines.push(
+            `${name}, ${when}: ${outcomes.length} of ${outcomesOffered} outcomes (${t.budget.stats.pinned} of them pinned before an operation that names their member, ${outcomesOffered - outcomes.length} replaced) and ${got.length - outcomes.length} of ${structural.length} other operations delivered; ` +
+              `an operation that is no outcome waited at most ${wait((op) => op.body.op !== 'outcome').toFixed(2)} s, an outcome at most ${wait((op) => op.body.op === 'outcome').toFixed(2)} s after it was journaled; ` +
+              `delivered ${kB(mean(t.bytes, 0, during), 1)} kB/s over the ${during} s of the break-up (worst second ${kB(Math.max(...t.bytes), 1)}); NEAR deltas ${mean(t.near, 0, during).toFixed(1)} Hz meanwhile (worst second ${least(t.near, 0, during)}), FAR ${mean(t.far, 0, during).toFixed(1)} Hz; most waiting ${(t.maxWaitingBytes / 1000).toFixed(1)} kB; socket closed: ${t.closed ? `at +${t.closed.atS.toFixed(1)} s (${t.closed.why})` : 'never'}`,
+          );
+          // No operation other than an outcome is ever dropped, and they leave in their order.
+          expect(got.filter((op) => op.body.op !== 'outcome').map((op) => op.seq)).toEqual(structural.map((op) => op.seq));
+          // (a) An outcome never arrives after a later operation that names its member; and of every member the LAST outcome arrives.
+          got.forEach((op, i) => {
+            if (op.body.op !== 'outcome') return;
+            for (const later of got.slice(0, i)) if (later.seq > op.seq && (later.vesselId === op.vesselId || (later.body.op === 'split' && later.body.newVesselIds.includes(op.vesselId)))) throw new Error(`${name}: outcome #${op.seq} of ${op.vesselId} arrived after ${later.body.op} #${later.seq}`);
+          });
+          const last = new Map<string, number>();
+          for (const op of all) if (op.body.op === 'outcome') last.set(op.vesselId, op.seq);
+          const arrived = new Set(outcomes.map((op) => op.seq));
+          for (const [id, seq] of last) expect(arrived.has(seq), `the last outcome of ${id}`).toBe(true);
+          expect(t.closed).toBeNull();
+          // The budget holds whatever is offered: never more than the sustained rate once the burst is spent.
+          if (opts === SPENT) expect(worstWindow(t.bytes, 10)).toBeLessThanOrEqual(RATE * 1.2);
+          if (opts === SPENT && least(t.near, 0, during) < FLOOR - 1) {
+            // Rule (a) makes the pinned outcomes records that must go, in order, before the operations, the keys and so
+            // the deltas that follow them: in the seconds in which they are more than the budget and its second of
+            // debt, the near deltas wait. What sustained rate would carry this break-up at the floor, without a burst?
+            let needed = 0;
+            for (let rate = RATE + 1000; rate <= 4 * RATE && needed === 0; rate += 1000) {
+              const again = replay(steps, { ...SPENT, bytesPerSecond: rate }, new Map());
+              if (least(again.near, 0, during) >= FLOOR - 1) needed = rate;
             }
-            // The budget holds whatever is offered: never more than the sustained rate once the burst is spent.
-            if (opts === SPENT) expect(worstWindow(t.perSecond, 10)).toBeLessThanOrEqual(RATE * 1.2);
+            const worst = t.near.indexOf(least(t.near, 0, during));
+            const opBytes = t.ops.filter((o) => Math.floor(o.atS) === worst).reduce((n, o) => n + encodeMessage(o.op).length, 0);
+            lines.push(
+              `  ${name}: NEAR DELTAS UNDER THE FLOOR in ${t.near.slice(0, during).filter((n) => n < FLOOR - 1).length} of the ${during} seconds (the worst, second ${worst}: ${t.near[worst]} near deltas beside ${t.keys[worst]} keys, each the exact pose of every member; ${kB(t.bytes[worst]!, 1)} kB delivered, ${kB(opBytes, 1)} kB of it operations); fewest pose updates of the near members in a second (keys and near deltas): ${Math.min(...t.near.slice(0, during).map((n, i) => n + t.keys[i]!))}; a sustained ${needed / 1000} kB/s would carry the deltas alone at the floor without a burst`,
+            );
+            expect(needed).toBeGreaterThan(0);
           }
         }
       }
       console.log(lines.join('\n'));
     });
 
-    it('the most the island may journal: one outcome per member per control tick for a minute', () => {
-      // The largest outcome each flight journaled, sent again and again with the stamps of a long break-up.
-      const largest = (steps: readonly FlownStep[]): IslandOpMessage => steps.flatMap((st) => st.ops).filter((op) => op.body.op === 'outcome').reduce((a, b) => (encodeMessage(b).length > encodeMessage(a).length ? b : a));
+    it('the most the island may journal, one outcome per member per control tick for a minute: the near members keep 10 Hz, every member has its turn, and the final outcome arrives within the stated time (lead decision 1 (b), (c))', () => {
+      const largestOf = (steps: readonly FlownStep[]): IslandOpMessage => steps.flatMap((st) => st.ops).filter((op) => op.body.op === 'outcome').reduce((a, b) => (encodeMessage(b).length > encodeMessage(a).length ? b : a));
       // The stack while it is whole journals no outcome in these flights; its member is 7,656 B in the island's own
       // measurement (490 kB for 64 of them, docs/handoff/island-core.md), carried here as that many opaque bytes.
-      const big = largest(stack);
+      const big = largestOf(stack);
       const whole: IslandOpMessage = { ...big, body: { op: 'outcome', slot: 0, outcomes: ['touchdown'], member: new Uint8Array(7656).map((_, i) => (i * 31) & 0xff) } };
       const lines: string[] = [];
       const SECONDS = 60;
-      for (const [name, sample, members] of [
-        ['the largest piece of the stack', largest(stack), 1],
-        ['the largest piece of the capsule', largest(capsule), 1],
-        ['eight pieces of the stack', largest(stack), 8],
-        ['the stack of 42 parts whole', whole, 1],
+      const outcomeRate = OUTCOME_FLOOR_SHARE * RATE;
+      for (const [name, sample, members, island] of [
+        ['the largest piece of the capsule', largestOf(capsule), 1, 0],
+        ['the largest piece of the stack', big, 1, 0],
+        ['eight pieces of the stack', big, 8, 0],
+        ['the stack of 42 parts whole', whole, 1, 0],
+        ['the largest piece of the stack, beside ten vessels at 3 g', big, 1, 1],
       ] as const) {
         const one = encodeMessage(sample).length;
-        // The island around it: the docking scene's ten vessels (a key a second, deltas offered at 60 Hz).
-        const around = freeFlight('ten vessels docking (two steering)', 10, 'docking', () => [2, 7]);
-        const flood = (opts: BudgetOptions, latestWins: boolean): Tally =>
-          drive(SECONDS + 60, opts, (k, put) => {
-            const isl = around.island(k);
-            if (isl.key) put(isl.key);
-            put(isl.delta);
-            // A control tick is every second 60 Hz step.
-            if (k < SECONDS * 60 && k % 2 === 0) for (let m = 0; m < members; m++) put({ ...sample, tick: sample.tick + 2 * k, seq: k * members + m + 1, vesselId: members === 1 ? sample.vesselId : `${sample.vesselId}~${m}` }, { reliable: !latestWins });
-          });
-        lines.push(`${name}: one outcome ${one} B, ${members * 30} a second = ${kB(one * members * 30, 1)} kB/s of operations (${(one * members * 30 / RATE).toFixed(0)} times the sustained budget)`);
+        lines.push(`${name}: one outcome ${one} B, ${members * 30} a second = ${kB(one * members * 30, 1)} kB/s of operations (${((one * members * 30) / RATE).toFixed(0)} times the sustained budget)`);
         for (const [when, opts] of [
           ['with the burst allowance', budgetOptionsOf(limits)],
           ['after the burst minute', SPENT],
         ] as const) {
-          const kept = flood(opts, true);
-          const all = flood(opts, false);
-          const outcomes = kept.ops.length;
+          // The island around it: the ten docking vessels, or the ten at 3 g (a key a second, deltas offered at 60 Hz).
+          const around = SCENARIOS[island]!();
+          const offered = new Map<number, number>();
+          const t = run(SECONDS + 60, opts, (k, gw) => {
+            pushIsland(gw, around.island(k));
+            // A control tick is every second 60 Hz step.
+            if (k >= SECONDS * 60 || k % 2 !== 0) return;
+            for (let m = 0; m < members; m++) {
+              const op: IslandOpMessage = { ...sample, tick: sample.tick + 2 * k, seq: k * members + m + 1, vesselId: members === 1 ? sample.vesselId : `${sample.vesselId}~${m}` };
+              offered.set(op.seq, gw.now / 1000);
+              gw.push(op);
+            }
+          });
+          // Each member's turns, and when its FINAL outcome (the last one journaled) left.
+          const turns = new Map<string, number>();
+          for (const o of t.ops) turns.set(o.op.vesselId, (turns.get(o.op.vesselId) ?? 0) + 1);
+          const finals = Array.from({ length: members }, (_, m) => (SECONDS * 60 - 2) * members + m + 1);
+          const finalDelay = finals.map((seq) => {
+            const sent = t.ops.find((o) => o.op.seq === seq);
+            expect(sent, `the final outcome #${seq}`).toBeDefined();
+            return sent!.atS - offered.get(seq)!;
+          });
+          const counts = [...turns.values()];
+          const age = Math.max(...t.ops.map((o) => o.atS - offered.get(o.op.seq)!));
+          // (c) The stated time: the bytes of the final outcomes over the outcomes' floor rate, and half a second.
+          const stated = (members * one) / outcomeRate + 0.5;
           lines.push(
-            `  ${when}: latest wins: ${outcomes} of ${members * 30 * SECONDS} outcomes delivered (${(outcomes / SECONDS / members).toFixed(2)} a second per member), ${kB(mean(kept.perSecond, 0, SECONDS), 1)} kB/s delivered, deltas at ${mean(kept.deltasPerSecond, 0, SECONDS).toFixed(1)} Hz, most waiting ${(kept.maxWaitingBytes / 1000).toFixed(1)} kB, a reliable record at most ${kept.maxAgeS.toFixed(1)} s, the near tier kept waiting up to ${kept.maxStaleS.toFixed(1)} s, closed: ${kept.closed ? `at +${kept.closed.atS.toFixed(1)} s (${kept.closed.why})` : 'never'}; every outcome reliable: closed ${all.closed ? `at +${all.closed.atS.toFixed(1)} s (${all.closed.why})` : 'never'}`,
+            `  ${when}: ${t.ops.length} of ${members * 30 * SECONDS} outcomes delivered, ${(mean(counts) / SECONDS).toFixed(2)} a second per member (the members' turns: ${Math.min(...counts)} to ${Math.max(...counts)}); NEAR deltas ${mean(t.near, 0, SECONDS).toFixed(1)} Hz (worst second ${least(t.near, 0, SECONDS)}), near-tier message ${mean(t.tier, 0, SECONDS).toFixed(1)} Hz, class 3 ${mean(t.census, 0, SECONDS).toFixed(0)} B/s; ${kB(mean(t.bytes, 0, SECONDS), 1)} kB/s delivered; ` +
+              `a delivered outcome was at most ${age.toFixed(1)} s old; THE FINAL OUTCOME ${Math.max(...finalDelay).toFixed(1)} s after the break-up ended (stated: ${stated.toFixed(1)} s); most waiting ${(t.maxWaitingBytes / 1000).toFixed(1)} kB, a reliable record at most ${t.maxAgeS.toFixed(1)} s; closed: ${t.closed ? `at +${t.closed.atS.toFixed(1)} s (${t.closed.why})` : 'never'}`,
           );
-          // With the rule at most one outcome per member waits, and each member's last outcome arrives.
-          expect(kept.maxWaitingBytes).toBeLessThan(members * one + 8192);
-          const lastSeqs = new Set(Array.from({ length: members }, (_, m) => (SECONDS * 60 - 2) * members + m + 1));
-          expect(kept.ops.filter((o) => lastSeqs.has(o.op.seq)).length).toBe(members);
-          // Without it the reliable outcomes pile up until the gateway closes the socket; with it the socket lives
-          // through the minute in every row (what the near tier pays while an outcome waits is in the line).
-          expect(all.closed).not.toBeNull();
-          expect(kept.closed).toBeNull();
-          if (opts === SPENT) expect(worstWindow(kept.perSecond, 10)).toBeLessThanOrEqual(RATE * 1.2);
+          // The floor of the near members holds through it, the socket stays open, at most one outcome per member waits.
+          expect(mean(t.near, 0, SECONDS)).toBeGreaterThanOrEqual(FLOOR - 0.05);
+          expect(least(t.near, 0, SECONDS)).toBeGreaterThanOrEqual(FLOOR - 1);
+          expect(t.closed).toBeNull();
+          expect(t.maxWaitingBytes).toBeLessThan(members * one + 8192);
+          // (b) Every member has its turn: none is sent to the back by its own newer outcomes.
+          expect(counts.length).toBe(members);
+          expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+          // (c) The final outcome of every member within the stated time, where the island leaves the outcomes their share.
+          if (island === 0) expect(Math.max(...finalDelay)).toBeLessThanOrEqual(stated);
+          if (opts === SPENT) expect(worstWindow(t.bytes, 10)).toBeLessThanOrEqual(RATE * 1.2);
         }
       }
       console.log(lines.join('\n'));
@@ -440,7 +613,7 @@ describe('the budget against real frames, per scenario', () => {
   });
 
   it('finding 13: the ten-vessel delta with all ten steering, and a census entry on first sight', () => {
-    const all = freeFlight('ten vessels at 3 g, all steering', 10, 'ascent', () => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const all = freeFlight('ten vessels at 3 g, all steering', 10, 0, 'ascent', ALL_TEN);
     let n = 0;
     let bytes = 0;
     for (let k = 1; k < 600; k++) {

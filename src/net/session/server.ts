@@ -24,18 +24,20 @@
  *    stamped message is refused (fail closed);
  *  - the gateway's input buffer with acknowledged ticks and the `inputAck` sent with keys and deltas (the
  *    margin reported at most once per second);
- *  - the per-client downstream budget (DownstreamBudget) with session-local handles;
+ *  - the per-client downstream budget (DownstreamBudget) with session-local handles; an island delta is cut
+ *    into the members NEAR the pilot's own vessel and the FAR ones, which the budget sends at rates of their
+ *    own (`setOwnSlot`; `limits.deltaNearDistance`, `deltaFarRateFloor`);
  *  - declared loss: a ping every `disconnect.pingInterval` when idle, the socket lost after
  *    `disconnect.lossTimeout` without a frame.
  */
-import type { ClientMessage, ClockState, RateLimitedMessage, ResumedSeat, ServerMessage, SessionRefusal, SpawnQueuedMessage, UniverseRules, WireLimits } from '@/core/contracts/net';
+import type { ClientMessage, ClockState, IslandKeyMessage, RateLimitedMessage, ResumedSeat, ServerMessage, SessionRefusal, SpawnQueuedMessage, UniverseRules, WireLimits } from '@/core/contracts/net';
 import { TICKS_PER_SECOND, WIRE_CONSTANTS, WIRE_PROTOCOL_VERSION, wireLimits } from '@/core/contracts/net';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { SeatResult, Subscriptions } from '@/core/contracts/session';
 import type { DecodeError } from '../codec/bytes';
 import { encodeMessage } from '../codec/framing';
 import { HandleTableOut } from '../codec/handles';
-import { obsoletedKeys, supersedeKey } from '../codec/messages';
+import { farDeltaKey, obsoletedKeys, operationRole, supersedeKey } from '../codec/messages';
 import { clockTickAt } from '../time/sync';
 import type { CloseInfo } from '../transport/types';
 import { CLOSE } from '../transport/types';
@@ -152,6 +154,10 @@ export class ServerSession {
   private lastFrameAt = 0;
   private lastSentAt = 0;
   private pingSeq = 0;
+  /** The slot of the pilot's own vessel in the island's keys and deltas (`setOwnSlot`); null: not known. */
+  private ownSlot: number | null = null;
+  /** The last key sent, and the slots of its members that are FAR from the pilot's own vessel. */
+  private keyView: { island: number; tick: number; far: Set<number> } | null = null;
   /** Drops per kind waiting for their one `rateLimited` answer, and when the window ends. */
   private readonly drops = new Map<RateLimitedMessage['what'], { count: number; ids: number[]; until: number }>();
 
@@ -300,6 +306,18 @@ export class ServerSession {
   }
 
   /** The shard applied input `seq` at `tick`. */
+  /**
+   * The slot of the pilot's OWN vessel in the keys and deltas of its island (the vessel's index in the island's
+   * member order), or null when the pilot has none. With it the session sends the members farther than
+   * `limits.deltaNearDistance` from that vessel (between the positions of the last key) in deltas of their own,
+   * which give way before the near members' do (the budget's levels 5 and 7). The host sets it when it seats
+   * the pilot in an island and whenever the island's member order changes; it takes effect with the next key.
+   * While it is null every member is NEAR: no delta is cut.
+   */
+  setOwnSlot(slot: number | null): void {
+    this.ownSlot = slot;
+  }
+
   inputApplied(seq: number, tick: number): void {
     this.inputs.applied(seq, tick);
   }
@@ -561,12 +579,43 @@ export class ServerSession {
     this.out({ kind: 'phase', phase: p });
   }
 
-  /** Encode a message (against the session's handles) and offer it to the budget. */
+  /** Offer a message to the budget: a delta of an island with far members as its near part and its far part. */
   private queue(m: ServerMessage): void {
+    if (m.type === 'islandKey') this.classify(m);
+    const view = this.keyView;
+    if (m.type === 'islandDelta' && view !== null && view.far.size > 0 && view.island === m.island && view.tick === m.keyTick) {
+      // A delta lists the vessels it carries: each part is a delta against the same key, under a key of its own.
+      const near = m.vessels.filter((v) => !view.far.has(v.slot));
+      const far = m.vessels.filter((v) => view.far.has(v.slot));
+      if (near.length > 0) this.offer({ ...m, vessels: near }, supersedeKey(m));
+      if (far.length > 0) this.offer({ ...m, vessels: far }, farDeltaKey(m.island));
+      return;
+    }
+    this.offer(m, supersedeKey(m));
+  }
+
+  /** The members of a key that are FAR from the pilot's own vessel (none while its slot is not known, or not in the key). */
+  private classify(key: IslandKeyMessage): void {
+    const far = new Set<number>();
+    const own = this.ownSlot === null ? undefined : key.vessels.find((v) => v.slot === this.ownSlot);
+    if (own) {
+      const reach = this.limits.deltaNearDistance;
+      for (const v of key.vessels) {
+        const dx = v.pos.x - own.pos.x;
+        const dy = v.pos.y - own.pos.y;
+        const dz = v.pos.z - own.pos.z;
+        if (dx * dx + dy * dy + dz * dz > reach * reach) far.add(v.slot);
+      }
+    }
+    this.keyView = { island: key.island, tick: key.tick, far };
+  }
+
+  /** Encode a message (against the session's handles) and offer it to the budget under `key`. */
+  private offer(m: ServerMessage, key: string | null): void {
     const record = encodeMessage(m, this.handles);
     const handles = this.handles.takePending();
     if (handles) this.budget.offer(encodeMessage(handles), 0, null, this.now);
-    this.budget.offer(record, budgetClassOf(m), supersedeKey(m), this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null) });
+    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op: operationRole(m) });
   }
 
   /** Release what the budget allows now (`closing`: everything, the socket is about to close). */
@@ -593,5 +642,6 @@ export function budgetOptionsOf(l: WireLimits): BudgetOptions {
     relevantFloorShare: l.relevantFloorShare,
     deltaRateTarget: l.deltaRateTarget,
     deltaRateFloor: l.deltaRateFloor,
+    deltaFarRateFloor: l.deltaFarRateFloor,
   };
 }

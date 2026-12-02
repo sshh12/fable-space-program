@@ -8,19 +8,93 @@
  * The flights are the island's own (tests/unit/sim-island/replica.test.ts, finding N2 of its second review):
  * the capsule and the stack of 42 parts thrown at the air, where a destroy removes a whole member in the same
  * step as another member's split, so the slots of the two islands differ.
+ *
+ * And the lead's decision 1 (a) of 2026-12-01, end to end: the same break-up through the REAL gateway session
+ * under a budget that makes its outcomes wait. What the session releases, in the order and at the times it
+ * releases it, is given to `RollbackReplica`, which is what a predicting client does with a late operation.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { IslandEnterMessage, IslandOpMessage } from '@/core/contracts/net';
-import { decodeFrame, encodeFrame } from '@/net/codec/framing';
-import { decodeIsland, opOfWire, sameOperation, type AppliedOp } from '@/sim/island';
+import { DEFAULT_UNIVERSE_RULES, wireLimits } from '@/core/contracts/net';
+import { assembleFrame, decodeFrame, encodeFrame } from '@/net/codec/framing';
+import { budgetOptionsOf } from '@/net/session/server';
+import { decodeIsland, opOfWire, sameOperation, type AppliedOp, type Island, type IslandDeps } from '@/sim/island';
 import { loadLibrary, setup, type Setup } from '../sim-island/helpers';
 import { flyBreakup } from './helpers/breakup';
+import { TestGateway } from './helpers/gateway';
 
 /** Through the wire: the messages a client holds after decoding the frame a server encoded. */
 function overTheWire<T extends IslandEnterMessage | IslandOpMessage>(messages: readonly T[]): T[] {
   const res = decodeFrame(encodeFrame(messages), { source: 'server', maxBytes: 64 * 1024 * 1024 });
   if (!res.ok) throw new Error(JSON.stringify(res.error));
   return res.messages as T[];
+}
+
+/**
+ * What a predicting client does with the operations it receives (docs/handoff/island-core.md 1.4, wire-protocol
+ * 0.9): it runs ahead of them, keeps the bytes of its island at every tick it has stood at (after its own step
+ * to the tick, before any operation of that stamp), and when an operation arrives it ROLLS BACK to the stamp,
+ * APPLIES the operations of that stamp in the order of their `seq`, and REPLAYS to where it stood, applying
+ * again at their stamps the operations it had. The order of ARRIVAL is no order of application: an outcome may
+ * arrive after operations of other vessels that were journaled after it.
+ */
+class RollbackReplica {
+  private island: Island;
+  /** The island's bytes at each tick, before the operations stamped with it. */
+  private readonly before = new Map<number, Uint8Array>();
+  /** Every operation received, by stamp and `seq`. */
+  private readonly log: IslandOpMessage[] = [];
+  rollbacks = 0;
+  /** The deepest rollback, ticks. */
+  deepest = 0;
+
+  constructor(
+    private readonly deps: IslandDeps,
+    enter: IslandEnterMessage,
+  ) {
+    this.island = decodeIsland(deps, enter.state.bytes, { mode: 'predict' });
+    this.before.set(this.island.tick, enter.state.bytes);
+  }
+
+  get tick(): number {
+    return this.island.tick;
+  }
+
+  private applyStamped(island: Island): void {
+    for (const m of this.log) if (m.tick === island.tick) island.applyReported({ tick: m.tick, vesselId: m.vesselId, body: opOfWire(m.body, m.tick)!, checksum: m.checksum });
+  }
+
+  private step(): void {
+    this.island.step();
+    this.before.set(this.island.tick, this.island.encode());
+    this.applyStamped(this.island);
+  }
+
+  /** Predict ahead to `tick`. */
+  advanceTo(tick: number): void {
+    while (this.island.tick < tick) this.step();
+  }
+
+  /** An operation arrives, late as every operation does. */
+  receive(m: IslandOpMessage): void {
+    const at = this.log.findIndex((x) => x.tick > m.tick || (x.tick === m.tick && x.seq > m.seq));
+    this.log.splice(at < 0 ? this.log.length : at, 0, m);
+    const present = this.island.tick;
+    const kept = this.before.get(m.tick);
+    if (!kept) throw new Error(`operation #${m.seq} is stamped ${m.tick}: the replica kept no state of that tick`);
+    this.island = decodeIsland(this.deps, kept, { mode: 'predict' });
+    this.applyStamped(this.island);
+    this.rollbacks++;
+    this.deepest = Math.max(this.deepest, present - m.tick);
+    while (this.island.tick < present) this.step();
+  }
+
+  /** The island's hash at a tick it has stood at, with the operations of that stamp applied. */
+  hashAt(tick: number): string {
+    const island = decodeIsland(this.deps, this.before.get(tick)!, { mode: 'predict' });
+    this.applyStamped(island);
+    return island.hash();
+  }
 }
 
 describe('a replica fed from the wire alone (request island-core-7)', () => {
@@ -37,7 +111,7 @@ describe('a replica fed from the wire alone (request island-core-7)', () => {
       ['the capsule', 7, [3, 9]],
     ] as const) {
       for (const seed of seeds) {
-        const flight = flyBreakup(s, stages, seed, 8, 1, true);
+        const flight = flyBreakup(s, stages, seed, 8, 1, { pilot: true, hashes: true });
         const enter = overTheWire([flight.enter])[0]!;
         const replica = decodeIsland(s.deps, enter.state.bytes, { mode: 'predict' });
         expect(replica.tick).toBe(enter.tick);
@@ -92,7 +166,7 @@ describe('a replica fed from the wire alone (request island-core-7)', () => {
       ['the 42-part stack', 4, 9],
       ['the capsule', 7, 3],
     ] as const) {
-      const flight = flyBreakup(s, stages, seed, 16, 1, true);
+      const flight = flyBreakup(s, stages, seed, 16, 1, { pilot: true, hashes: true });
       const all = flight.steps.flatMap((st) => st.ops);
       const lastOutcome = new Map<string, number>();
       for (const m of all) if (m.body.op === 'outcome') lastOutcome.set(m.vesselId, m.seq);
@@ -134,6 +208,76 @@ describe('a replica fed from the wire alone (request island-core-7)', () => {
       lines.push(`${name}, seed ${seed}: ${dropped} of ${all.filter((m) => m.body.op === 'outcome').length} outcomes dropped, the other ${all.length - dropped} operations applied; the hashes differ at ${differing} of ${before} control ticks before the last outcome (+${((settled - enter.tick) / 120).toFixed(1)} s) and at none of the ${after} from it on`);
     }
     console.log(lines.join('\n'));
+  }, 300_000);
+
+  it("lead decision 1 (a): outcome, operation, outcome of one member through the gateway under a budget that makes outcomes wait: the earlier outcome leaves before the operation, and a replica fed the gateway's output holds the server's hash from the last outcome on", () => {
+    const flight = flyBreakup(s, 4, 3, 16, 1, { hashes: true });
+    const all = flight.steps.flatMap((st) => st.ops);
+    const inbox: IslandOpMessage[] = [];
+    // A quarter of the sustained budget and no burst: the outcomes of the break-up queue up behind their share.
+    const gw = new TestGateway({ ...budgetOptionsOf(wireLimits(DEFAULT_UNIVERSE_RULES)), bytesPerSecond: 1500, burstSeconds: 0 }, (sent) => {
+      if (sent.type === 'islandOp') inbox.push(decodeFrame(assembleFrame([sent.record]), { source: 'server' }).messages[0] as IslandOpMessage);
+    });
+    const replica = new RollbackReplica(s.deps, overTheWire([flight.enter])[0]!);
+    const arrived: IslandOpMessage[] = [];
+    for (let k = 0; k < flight.steps.length + 120 * 60; k++) {
+      gw.at((k * 1000) / 60);
+      const st = flight.steps[k];
+      if (st) {
+        for (const op of st.ops) gw.push(op);
+        // The client predicts as far as the server stands; what the gateway lets through arrives behind it.
+        replica.advanceTo(st.tick);
+      }
+      for (const m of inbox.splice(0)) {
+        arrived.push(m);
+        replica.receive(m);
+      }
+      if (!st && gw.session.budget.waitingCount === 0) break;
+    }
+    expect(gw.session.budget.waitingCount).toBe(0);
+    const names = (op: IslandOpMessage, vesselId: string): boolean => op.vesselId === vesselId || (op.body.op === 'split' && op.body.newVesselIds.includes(vesselId));
+    const stats = gw.session.budget.stats;
+    const outcomes = arrived.filter((m) => m.body.op === 'outcome');
+    // Every operation that is no outcome arrived, in its order; some outcomes were pinned, the others had their turn
+    // or were replaced by a later one of their member.
+    expect(arrived.filter((m) => m.body.op !== 'outcome').map((m) => m.seq)).toEqual(all.filter((m) => m.body.op !== 'outcome').map((m) => m.seq));
+    expect(stats.pinned).toBeGreaterThan(0);
+    expect(outcomes.length + stats.superseded[1]).toBe(all.filter((m) => m.body.op === 'outcome').length);
+    // (a) THE CASE: an outcome of a member that left right before an operation naming that member (it was waiting,
+    // and was pinned), with a later outcome of the same member after the operation.
+    const cases = arrived.flatMap((op, i) => {
+      const before = arrived[i - 1];
+      if (op.body.op === 'outcome' || !before || before.body.op !== 'outcome' || !names(op, before.vesselId) || before.seq > op.seq) return [];
+      const later = arrived.slice(i + 1).find((x) => x.body.op === 'outcome' && x.vesselId === before.vesselId && x.seq > op.seq);
+      return later ? [`outcome #${before.seq}, ${op.body.op} #${op.seq}, outcome #${later.seq} of ${before.vesselId}`] : [];
+    });
+    expect(cases.length).toBeGreaterThan(0);
+    // No outcome ever arrives after a later operation that names its member; what arrives out of the order of
+    // `seq` is always an outcome (it waited its turn while operations of other vessels went ahead).
+    let highest = 0;
+    let behind = 0;
+    arrived.forEach((op, i) => {
+      if (op.seq < highest) {
+        expect(op.body.op).toBe('outcome');
+        behind++;
+        for (const earlier of arrived.slice(0, i)) if (earlier.seq > op.seq && earlier.body.op !== 'outcome') expect(names(earlier, op.vesselId), `outcome #${op.seq} after ${earlier.body.op} #${earlier.seq}`).toBe(false);
+      }
+      highest = Math.max(highest, op.seq);
+    });
+    // The replica: the server's hash at every control tick from the stamp of the last outcome on.
+    const settled = Math.max(...outcomes.map((m) => m.tick));
+    let compared = 0;
+    for (const step of flight.steps) {
+      for (const h of step.hashes) {
+        if (h.tick < settled) continue;
+        if (replica.hashAt(h.tick) !== h.hash) throw new Error(`tick +${h.tick - flight.enter.tick}: every operation has arrived and the replica is not the server`);
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(10);
+    console.log(
+      `through the gateway at 1.5 kB/s: ${arrived.length} of ${all.length} operations arrived (${outcomes.length} outcomes, ${stats.pinned} of them pinned before an operation that names their member, ${stats.superseded[1]} replaced); ${cases.length} case(s) of decision 1 (a), the first: ${cases[0]}; ${behind} outcomes arrived behind operations of other vessels with a higher seq; the replica rolled back ${replica.rollbacks} times, at most ${replica.deepest} ticks (${(replica.deepest / 120).toFixed(1)} s), and has the server's hash at ${compared} control ticks from the last outcome on`,
+    );
   }, 300_000);
 
   it('an operation whose stamp is not the tick the replica stands at is refused by the island with that tick (a predicting client rolls back to it)', () => {

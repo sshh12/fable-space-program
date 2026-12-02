@@ -405,6 +405,15 @@ export interface UniverseRules {
     /** Island delta rate per client: the target and the floor, Hz (the rate adapts between them to what the budget leaves). */
     deltaRateTarget: number;
     deltaRateFloor: number;
+    /**
+     * The rate class of an island member, per client (lead decision of 2026-12-01). NEAR: the pilot's own vessel
+     * and the members within `deltaNearDistance` (m, between the positions of the last key) of it: their deltas
+     * never fall under `deltaRateFloor`. FAR: every other member: its deltas are sent between `deltaFarRateFloor`
+     * (Hz) and the near members' rate, and give way before the near members' do. The vessels of the near-tier
+     * message keep `deltaFarRateFloor` as well when the budget binds.
+     */
+    deltaNearDistance: number;
+    deltaFarRateFloor: number;
     /** An island-enter message up to this many bytes is outside the bucket; beyond it the excess is charged. */
     islandEnterFreeBytes: number;
     /** Share of the sustained budget the relevant set and the view models (class 3) are guaranteed, 0..1. */
@@ -597,8 +606,9 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     timeMessageWindow: 10,
     subscriptionsPerSecond: 5,
     accountsPerAddressPerHour: 10,
-    // The wire layer's 24 limits (the default document states them since the tighten step after sub-wave 3.2;
-    // `WIRE_LIMIT_DEFAULTS` below names the same numbers for the wire layer).
+    // The wire layer's 26 limits (the default document states them since the tighten step after sub-wave 3.2;
+    // `WIRE_LIMIT_DEFAULTS` below names the same numbers for the wire layer; `deltaNearDistance` and
+    // `deltaFarRateFloor` joined them on 2026-12-01).
     upstreamBytesPerSecond: 16_000,
     upstreamBurstBytes: 80 * 1024,
     upstreamFramesPerSecond: 60,
@@ -621,6 +631,8 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     downstreamBurstWindow: 600,
     deltaRateTarget: 30,
     deltaRateFloor: 10,
+    deltaNearDistance: 1000,
+    deltaFarRateFloor: 2,
     islandEnterFreeBytes: 256 * 1024,
     relevantFloorShare: 0.1,
   },
@@ -1129,7 +1141,7 @@ export const WIRE_PROTOCOL_VERSION = 4;
 
 /**
  * The wire layer's limits as the DEFAULT rules document states them (`DEFAULT_UNIVERSE_RULES.limits`: one
- * statement of each number). Every rules document carries the 24 fields since the tighten step after
+ * statement of each number). Every rules document carries these fields since the tighten step after
  * sub-wave 3.2, so nothing is completed from this table any more; it is what a test or a tool that builds
  * limits in code starts from. Units as on the fields.
  */
@@ -1156,6 +1168,8 @@ export const WIRE_LIMIT_DEFAULTS = {
   downstreamBurstWindow: DEFAULT_UNIVERSE_RULES.limits.downstreamBurstWindow,
   deltaRateTarget: DEFAULT_UNIVERSE_RULES.limits.deltaRateTarget,
   deltaRateFloor: DEFAULT_UNIVERSE_RULES.limits.deltaRateFloor,
+  deltaNearDistance: DEFAULT_UNIVERSE_RULES.limits.deltaNearDistance,
+  deltaFarRateFloor: DEFAULT_UNIVERSE_RULES.limits.deltaFarRateFloor,
   islandEnterFreeBytes: DEFAULT_UNIVERSE_RULES.limits.islandEnterFreeBytes,
   relevantFloorShare: DEFAULT_UNIVERSE_RULES.limits.relevantFloorShare,
 };
@@ -1651,7 +1665,16 @@ export interface IslandOpMessage {
   epoch: number;
   /** THE STAMP: the tick the server's island stood at when the operation was complete. The client applies it when its own island stands at this tick: after its own step from tick - 1, before the inputs and the step of this tick. */
   tick: number;
-  /** Increases by one per operation of the island. */
+  /**
+   * The island's count of its operations: it increases by one per operation at the SENDER, and the operations
+   * of one stamp are applied in its order (`tick`, then `seq`). What a client RECEIVES is NOT contiguous: a gap
+   * means outcomes were superseded (a later `outcome` of the same vessel took the place of one that was still
+   * waiting to be sent; no other operation is ever dropped), and a gap is no fault. Every operation that is not
+   * an `outcome` arrives in strictly increasing `seq`. An `outcome` arrives after every operation of a lower
+   * `seq` that is not an outcome, and before every operation of a higher `seq` that names its own vessel; it
+   * may arrive AFTER operations of a higher `seq` that name other vessels (it waits its turn under the
+   * downstream budget while they are sent ahead). A receiver applies by stamp and `seq`, never by arrival.
+   */
   seq: number;
   /**
    * The vessel the operation names, by the id it had BEFORE the operation (the member at the body's slot; the

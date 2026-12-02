@@ -16,7 +16,7 @@ import { ClientSession } from '@/net/session/client';
 import { ClientDriver, ServerDriver, type ServerHost } from '@/net/session/driver';
 import { ManualScheduler } from '@/net/time/scheduler';
 import { createLoopbackPair, type LoopbackTransport } from '@/net/transport/loopback';
-import { CLOSE } from '@/net/transport/types';
+import { CLOSE, type Transport } from '@/net/transport/types';
 
 const rules = DEFAULT_UNIVERSE_RULES;
 const live: ClockState = {
@@ -54,9 +54,10 @@ interface Gateway {
   forwarded: ClientMessage[];
 }
 
-/** A gateway driver on a loopback; `withClock`: the host sets the pilot's clock after the welcome. */
-function gateway(sch: ManualScheduler, withClock: boolean, host: Partial<ServerHost> = {}): Gateway {
-  const [client, server] = createLoopbackPair(sch);
+/** A gateway driver on a loopback; `withClock`: the host sets the pilot's clock after the welcome; `wrap`: what the driver is given as its socket. */
+function gateway(sch: ManualScheduler, withClock: boolean, host: Partial<ServerHost> = {}, wrap: (server: Transport) => Transport = (t) => t): Gateway {
+  const [client, serverEnd] = createLoopbackPair(sch);
+  const server = wrap(serverEnd);
   const g: Gateway = {
     sch,
     client,
@@ -282,6 +283,52 @@ describe('blocker 2: floods', () => {
       h.sch.advanceBy(33);
     }
     expect(h.closes).toEqual([CLOSE.slowConsumer]);
+  });
+
+  it('a client that does not READ is still caught when only outcomes are waiting: what the budget releases is a reliable record behind the socket, and the sender\'s age cap closes it', () => {
+    // The client goes on sending (pings: it is not declared lost) but takes nothing more off its socket: what the
+    // gateway hands the socket from then on stays in the socket's buffer.
+    let stalled = false;
+    let held = 0;
+    const sch = new ManualScheduler();
+    const g = gateway(sch, true, {}, (server) => ({
+      kind: 'stalling(loopback)',
+      get state() {
+        return server.state;
+      },
+      get bufferedAmount() {
+        return stalled ? held : server.bufferedAmount;
+      },
+      setHandler: (h) => server.setHandler(h),
+      send: (frame) => {
+        if (stalled) held += frame.length;
+        else server.send(frame);
+      },
+      close: (code, reason) => server.close(code, reason),
+    }));
+    online(g);
+    stalled = true;
+    const outcome = (k: number): ServerMessage => ({ type: 'islandOp', island: 1, epoch: 1, tick: 1000 + 4 * k, seq: k + 1, vesselId: 'k7x2m9q4b1zt', body: { op: 'outcome', slot: 0, outcomes: ['partDestroyed'], member: new Uint8Array(3000).fill(k & 0xff) }, checksum: null });
+    const from = sch.now();
+    let closedAt = -1;
+    let waitingMost = 0;
+    for (let k = 0; k < 60 * 30 && g.closes.length === 0; k++) {
+      // ONLY outcomes of one member: in the budget one waits at a time, whatever the client does.
+      g.driver.push(outcome(k));
+      if (k % 30 === 0) g.client.send(encodeFrame([{ type: 'ping', seq: k }]));
+      sch.advanceBy(33);
+      waitingMost = Math.max(waitingMost, g.driver.session.budget.waitingBytes());
+      if (g.closes.length > 0) closedAt = (sch.now() - from) / 1000;
+    }
+    expect(g.errors).toEqual([]);
+    expect(g.closes).toEqual([CLOSE.slowConsumer]);
+    // The budget never held more than the member's one outcome; the socket's buffer filled to the sender's
+    // high-water mark (64 KiB, at the burst rate) and the first record held back after it aged `sendQueueAge`.
+    expect(waitingMost).toBeLessThan(2 * 3100);
+    expect(held).toBeGreaterThan(64 * 1024);
+    expect(closedAt).toBeGreaterThan(l.sendQueueAge);
+    expect(closedAt).toBeLessThan(l.sendQueueAge + 8);
+    console.log(`a client that stopped reading, only outcomes offered: closed as a slow consumer after ${closedAt.toFixed(1)} s (${(held / 1024).toFixed(0)} KiB in the socket's buffer, at most ${waitingMost} B waiting in the budget)`);
   });
 });
 

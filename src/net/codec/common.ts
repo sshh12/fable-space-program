@@ -582,14 +582,14 @@ const padLimits: Codec<PadLimits> = struct<PadLimits>({ maxLiftoffMass: f64, max
 const perClassLimits: Codec<Record<PadClass, PadLimits>> = struct<Record<PadClass, PadLimits>>({ light: padLimits, medium: padLimits, heavy: padLimits });
 
 /**
- * The 24 wire-layer limits were optional members when the layout of protocol 2 was frozen and are required
- * since the contract tighten after sub-wave 3.2. THE LAYOUT IS UNCHANGED: the limits block still has their
- * presence bits, which every sender now sets; a document that arrives without one of them is refused
- * (`badValue`), where it used to be completed from the defaults.
+ * The wire-layer limits were optional members when the layout of protocol 2 was frozen and are required
+ * since the contract tighten after sub-wave 3.2: the limits block has their presence bits, which every
+ * sender sets; a document that arrives without one of them is refused (`badValue`). Protocol 4 appended
+ * two (the near distance and the far floor of island deltas): 26 presence bits, in declaration order.
  */
-type WireLimitKey = 'upstreamBytesPerSecond' | 'upstreamBurstBytes' | 'upstreamFramesPerSecond' | 'upstreamBurstFrames' | 'pingsPerSecond' | 'timeSyncsPerSecond' | 'handshakeMessages' | 'plansPerSecond' | 'quicksPerSecond' | 'targetsPerSecond' | 'seatRequestsPerSecond' | 'nameRequestsPerSecond' | 'namesPerRequest' | 'inputSamplesPerFrame' | 'sendQueueBytes' | 'sendQueueAge' | 'downstreamBytesPerSecond' | 'downstreamBurstBytesPerSecond' | 'downstreamBurstSeconds' | 'downstreamBurstWindow' | 'deltaRateTarget' | 'deltaRateFloor' | 'islandEnterFreeBytes' | 'relevantFloorShare';
+type WireLimitKey = 'upstreamBytesPerSecond' | 'upstreamBurstBytes' | 'upstreamFramesPerSecond' | 'upstreamBurstFrames' | 'pingsPerSecond' | 'timeSyncsPerSecond' | 'handshakeMessages' | 'plansPerSecond' | 'quicksPerSecond' | 'targetsPerSecond' | 'seatRequestsPerSecond' | 'nameRequestsPerSecond' | 'namesPerRequest' | 'inputSamplesPerFrame' | 'sendQueueBytes' | 'sendQueueAge' | 'downstreamBytesPerSecond' | 'downstreamBurstBytesPerSecond' | 'downstreamBurstSeconds' | 'downstreamBurstWindow' | 'deltaRateTarget' | 'deltaRateFloor' | 'islandEnterFreeBytes' | 'relevantFloorShare' | 'deltaNearDistance' | 'deltaFarRateFloor';
 type LimitsOnTheWire = Omit<R['limits'], WireLimitKey> & Partial<Pick<R['limits'], WireLimitKey>>;
-const WIRE_LIMIT_KEYS: readonly WireLimitKey[] = ['upstreamBytesPerSecond', 'upstreamBurstBytes', 'upstreamFramesPerSecond', 'upstreamBurstFrames', 'pingsPerSecond', 'timeSyncsPerSecond', 'handshakeMessages', 'plansPerSecond', 'quicksPerSecond', 'targetsPerSecond', 'seatRequestsPerSecond', 'nameRequestsPerSecond', 'namesPerRequest', 'inputSamplesPerFrame', 'sendQueueBytes', 'sendQueueAge', 'downstreamBytesPerSecond', 'downstreamBurstBytesPerSecond', 'downstreamBurstSeconds', 'downstreamBurstWindow', 'deltaRateTarget', 'deltaRateFloor', 'islandEnterFreeBytes', 'relevantFloorShare'];
+const WIRE_LIMIT_KEYS: readonly WireLimitKey[] = ['upstreamBytesPerSecond', 'upstreamBurstBytes', 'upstreamFramesPerSecond', 'upstreamBurstFrames', 'pingsPerSecond', 'timeSyncsPerSecond', 'handshakeMessages', 'plansPerSecond', 'quicksPerSecond', 'targetsPerSecond', 'seatRequestsPerSecond', 'nameRequestsPerSecond', 'namesPerRequest', 'inputSamplesPerFrame', 'sendQueueBytes', 'sendQueueAge', 'downstreamBytesPerSecond', 'downstreamBurstBytesPerSecond', 'downstreamBurstSeconds', 'downstreamBurstWindow', 'deltaRateTarget', 'deltaRateFloor', 'islandEnterFreeBytes', 'relevantFloorShare', 'deltaNearDistance', 'deltaFarRateFloor'];
 
 function statedLimits(layout: Codec<LimitsOnTheWire>): Codec<R['limits']> {
   return {
@@ -780,6 +780,9 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     deltaRateFloor: opt(f64),
     islandEnterFreeBytes: opt(f64),
     relevantFloorShare: opt(f64),
+    // Appended on 2026-12-01 (within protocol 4): two more presence bits at the end of the block.
+    deltaNearDistance: opt(f64),
+    deltaFarRateFloor: opt(f64),
     }),
   ),
   planning: struct<R['planning']>({ workerMaxEstimateMs: f64, weakClientCpuScore: nullable(f64) }),

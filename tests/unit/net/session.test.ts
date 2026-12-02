@@ -229,48 +229,116 @@ describe('the downstream budget', () => {
     expect(b.stats.burstSeconds).toBeLessThanOrEqual(120.1);
   });
 
-  it('(b) island deltas adapt between the floor and the target to the sizes produced; contact deltas go at 60 Hz from the burst', () => {
-    const b = new DownstreamBudget({ burstSeconds: 0 });
-    let deltas = 0;
-    for (let t = 0; t < 20_000; t += 1000 / 60) {
-      b.offer(rec(300), 1, 'islandDelta:1', t);
-      for (const r of b.take(t)) if (r.key === 'islandDelta:1' && t >= 10_000) deltas++;
-    }
-    // 6000 x 0.9 x 0.8 / 300 = 14.4 Hz.
-    expect(b.stats.deltaRateHz).toBeCloseTo(14.4, 1);
-    expect(deltas / 10).toBeGreaterThan(13);
-    expect(deltas / 10).toBeLessThan(15.5);
-    // Small deltas: the target, never more.
-    const small = new DownstreamBudget({ burstSeconds: 0 });
-    let n = 0;
-    for (let t = 0; t < 10_000; t += 1000 / 60) {
-      small.offer(rec(60), 1, 'islandDelta:1', t);
-      for (const r of small.take(t)) if (r.key === 'islandDelta:1' && t >= 5000) n++;
-    }
-    expect(n / 5).toBeLessThanOrEqual(30.5);
-    expect(n / 5).toBeGreaterThan(28);
-    // Huge deltas: the floor, never less.
-    const big = new DownstreamBudget({ burstSeconds: 0 });
-    n = 0;
-    for (let t = 0; t < 20_000; t += 1000 / 60) {
-      big.offer(rec(500), 1, 'islandDelta:1', t);
-      for (const r of big.take(t)) if (r.key === 'islandDelta:1' && t >= 10_000) n++;
-    }
-    expect(big.stats.deltaRateHz).toBe(10);
+  it('(b) near deltas take what the budget leaves, between the floor and the target; contact deltas go at 60 Hz from the burst', () => {
+    const rate = (size: number, opts = { burstSeconds: 0 }, extra: (b: DownstreamBudget, t: number) => void = () => undefined): number => {
+      const b = new DownstreamBudget(opts);
+      let n = 0;
+      for (let t = 0; t < 20_000; t += 1000 / 60) {
+        b.offer(rec(size), 1, 'islandDelta:1', t);
+        extra(b, t);
+        for (const r of b.take(t)) if (r.key === 'islandDelta:1' && t >= 10_000) n++;
+      }
+      return n / 10;
+    };
+    // Alone: everything the bucket holds, 6000 / 300 = 20 Hz; small deltas: the target, never more; huge ones: 12 Hz.
+    expect(rate(300)).toBeGreaterThan(19.5);
+    expect(rate(300)).toBeLessThanOrEqual(20.1);
+    expect(rate(60)).toBeGreaterThan(29);
+    expect(rate(60)).toBeLessThanOrEqual(30.1);
+    expect(rate(500)).toBeGreaterThan(11.5);
+    expect(rate(500)).toBeLessThanOrEqual(12.1);
+    // THE FLOOR IS HELD BY PRIORITY: beside a relevant set, a near-tier message and outcomes that each want the
+    // whole budget, deltas of 500 B (5 kB/s at the floor) still go at 10 Hz.
+    let seq = 0;
+    const crowded = rate(500, { burstSeconds: 0 }, (b, t) => {
+      b.offer(rec(900), 3, null, t);
+      b.offer(rec(400), 2, 'near:near', t);
+      b.offer(rec(2000), 1, null, t, { op: { outcomeOf: `1:m${seq++ % 4}`, names: [] } });
+    });
+    expect(crowded).toBeGreaterThanOrEqual(9.9);
+    expect(crowded).toBeLessThanOrEqual(10.1);
     // Contact: 60 Hz while the burst allowance lasts.
     const contact = new DownstreamBudget();
-    n = 0;
+    let n = 0;
     for (let t = 0; t < 10_000; t += 1000 / 60) {
       contact.offer(rec(160), 1, 'islandDelta:1', t, { contact: true });
       for (const r of contact.take(t)) if (r.key === 'islandDelta:1' && t >= 5000) n++;
     }
     expect(n / 5).toBeGreaterThan(55);
+    expect(contact.deltaRate(10_000)).toBeGreaterThan(55);
   });
 
-  it('(c) a record with a key replaces the waiting one IN PLACE; a key removes the deltas it obsoletes; reliable records keep their order', () => {
+  it('what is shed in which order: outcomes to their share, far deltas and the near-tier message to the far floor, class 3 to its share, the near deltas last', () => {
+    const b = new DownstreamBudget({ burstSeconds: 0 });
+    const got = { near: 0, far: 0, tier: 0, census: 0, outcomes: 0 };
+    let member = 0;
+    const FROM = 20_000;
+    const SPAN = 40;
+    for (let t = 0; t < FROM + SPAN * 1000; t += 1000 / 60) {
+      // An island that asks 60 Hz x (300 + 150) B, a near-tier message of 200 B at 60 Hz, 9 kB/s of class 3, and an
+      // outcome of 1,500 B for one of three members at every step.
+      b.offer(rec(300), 1, 'islandDelta:1', t);
+      b.offer(rec(150), 1, 'islandDeltaFar:1', t);
+      b.offer(rec(200), 2, 'near:near', t);
+      if (Math.round(t / (1000 / 60)) % 6 === 0) b.offer(rec(900), 3, null, t);
+      b.offer(rec(1500), 1, null, t, { op: { outcomeOf: `1:m${member++ % 3}`, names: [] } });
+      for (const r of b.take(t)) {
+        if (t < FROM) continue;
+        if (r.key === 'islandDelta:1') got.near++;
+        else if (r.key === 'islandDeltaFar:1') got.far++;
+        else if (r.key === 'near:near') got.tier++;
+        else if (r.record.length === 900) got.census += 900;
+        else if (r.record.length === 1500) got.outcomes += 1500;
+      }
+    }
+    // The floors: far deltas and the near-tier message 2 Hz each, class 3 a tenth (600 B/s), outcomes a quarter
+    // (1,500 B/s); the near deltas take the rest: (6000 - 300 - 400 - 600 - 1500) / 300 = 10.7 Hz.
+    expect(got.far / SPAN).toBeCloseTo(2, 1);
+    expect(got.tier / SPAN).toBeCloseTo(2, 1);
+    expect(got.census / SPAN).toBeGreaterThan(540);
+    expect(got.census / SPAN).toBeLessThan(660);
+    expect(got.outcomes / SPAN).toBeGreaterThan(1350);
+    expect(got.outcomes / SPAN).toBeLessThan(1650);
+    expect(got.near / SPAN).toBeGreaterThan(10.3);
+    expect(got.near / SPAN).toBeLessThan(11.1);
+    const line = (g: typeof got): string => `near ${(g.near / SPAN).toFixed(1)} Hz, far ${(g.far / SPAN).toFixed(2)} Hz, near-tier message ${(g.tier / SPAN).toFixed(2)} Hz, class 3 ${(g.census / SPAN).toFixed(0)} B/s, outcomes ${(g.outcomes / SPAN).toFixed(0)} B/s`;
+    console.log(`shed order, near deltas of 300 B: ${line(got)}`);
+    // With near deltas of 500 B the floors no longer all fit beside 10 Hz of them (5 kB/s + 600 + 300 + 400 + 1500):
+    // the outcomes give way first (nothing is left for them), then the near-tier message; the near deltas keep 10 Hz.
+    const tight = new DownstreamBudget({ burstSeconds: 0 });
+    const t2 = { near: 0, far: 0, tier: 0, census: 0, outcomes: 0 };
+    for (let t = 0; t < FROM + SPAN * 1000; t += 1000 / 60) {
+      tight.offer(rec(500), 1, 'islandDelta:1', t);
+      tight.offer(rec(150), 1, 'islandDeltaFar:1', t);
+      tight.offer(rec(200), 2, 'near:near', t);
+      if (Math.round(t / (1000 / 60)) % 6 === 0) tight.offer(rec(900), 3, null, t);
+      tight.offer(rec(1500), 1, null, t, { op: { outcomeOf: `1:m${member++ % 3}`, names: [] } });
+      for (const r of tight.take(t)) {
+        if (t < FROM) continue;
+        if (r.key === 'islandDelta:1') t2.near++;
+        else if (r.key === 'islandDeltaFar:1') t2.far++;
+        else if (r.key === 'near:near') t2.tier++;
+        else if (r.record.length === 900) t2.census += 900;
+        else if (r.record.length === 1500) t2.outcomes += 1500;
+      }
+    }
+    expect(t2.near / SPAN).toBeGreaterThanOrEqual(9.9);
+    expect(t2.near / SPAN).toBeLessThanOrEqual(10.1);
+    expect(t2.census / SPAN).toBeGreaterThan(540);
+    console.log(`shed order, near deltas of 500 B: ${line(t2)}`);
+    expect(t2.outcomes / SPAN).toBeLessThan(100);
+    // What 10 Hz of the near deltas and the floor of class 3 leave (6000 - 5000 - 600) is all the far floor gets.
+    const farBytes = (t2.far * 150 + t2.tier * 200) / SPAN;
+    expect(farBytes).toBeGreaterThan(330);
+    expect(farBytes).toBeLessThan(410);
+    expect(t2.far / SPAN).toBeLessThan(2);
+    expect(t2.tier / SPAN).toBeLessThan(2);
+  });
+
+  it('(c) a record with a key replaces the waiting one IN PLACE; a key removes the deltas it obsoletes, near part and far part; reliable records keep their order', () => {
     const b = new DownstreamBudget();
     b.take(0);
-    // Drain the bucket so everything waits.
+    // Drain the bucket so everything below the island's own records waits.
     b.offer(rec(6000), 1, null, 0);
     expect(b.take(0)).toHaveLength(1);
     const a1 = rec(10).fill(1);
@@ -279,34 +347,36 @@ describe('the downstream budget', () => {
     b.offer(rec(10).fill(9), 3, null, 0);
     b.offer(a2, 3, 'pads', 0);
     b.offer(rec(50), 1, 'islandDelta:4', 0);
-    b.offer(rec(80), 1, 'islandKey:4', 0, { obsoletes: 'islandDelta:4' });
+    b.offer(rec(50), 1, 'islandDeltaFar:4', 0);
+    b.offer(rec(80), 1, 'islandKey:4', 0, { obsoletes: ['islandDelta:4', 'islandDeltaFar:4'] });
     const out = b.take(2000);
-    // Class 3 goes first here from its floor credit, in its own order: the newer pads in the older one's place.
-    expect(out.map((r) => r.key)).toEqual(['pads', null, 'islandKey:4']);
-    expect(out[0]!.record[0]).toBe(2);
+    // The island's key first, then class 3 in its own order: the newer pads in the older one's place.
+    expect(out.map((r) => r.key)).toEqual(['islandKey:4', 'pads', null]);
+    expect(out[1]!.record[0]).toBe(2);
     expect(b.stats.superseded[3]).toBe(1);
-    expect(b.stats.superseded[1]).toBe(1);
+    expect(b.stats.superseded[1]).toBe(2);
   });
 
-  it('(d) an island enter is free up to 256 kB and charged beyond; (e) class 3 keeps its floor under a saturated island', () => {
+  it('(d) an island enter is free up to 256 kB and charged beyond; (e) class 3 keeps its floor under an island that wants everything', () => {
     const b = new DownstreamBudget({ burstSeconds: 0 });
     b.take(0);
     b.offer(rec(200 * 1024), 1, null, 0, { islandEnter: true });
     b.offer(rec(500), 3, null, 0);
-    expect(b.take(0).map((r) => r.record.length)).toEqual([500, 200 * 1024]);
+    expect(b.take(0).map((r) => r.record.length)).toEqual([200 * 1024, 500]);
     b.offer(rec(300 * 1024), 1, null, 0, { islandEnter: true });
     // 44 kB charged: it waits for a full bucket, then takes the bucket into its debt.
     expect(b.take(1)).toHaveLength(0);
     expect(b.take(1000)).toHaveLength(1);
-    // A saturated island (30 kB/s of reliable records) and a relevant set that wants 9 kB/s.
+    // An island that wants 30 kB/s of deltas and a relevant set that wants 9 kB/s.
     const s = new DownstreamBudget({ burstSeconds: 0 });
-    for (let t = 0; t <= 100_000; t += 100) {
-      s.offer(rec(3000), 1, null, t);
-      s.offer(rec(900), 3, null, t);
+    for (let t = 0; t <= 100_000; t += 1000 / 60) {
+      s.offer(rec(500), 1, 'islandDelta:1', t);
+      if (Math.round(t / (1000 / 60)) % 6 === 0) s.offer(rec(900), 3, null, t);
       s.take(t);
     }
     const share = s.stats.sentBytes[3] / (s.stats.sentBytes[1] + s.stats.sentBytes[3]);
     expect(share).toBeGreaterThan(0.09);
+    expect(share).toBeLessThan(0.11);
     expect(s.stats.sentBytes[1] + s.stats.sentBytes[3]).toBeLessThanOrEqual(6000 * 100 + 6000 + 3000);
   });
 

@@ -644,8 +644,9 @@ add('spawnQueued', 37, 'server', 'reliable', fieldsOf('spawnQueued', { reqId: ui
 add('handles', 38, 'server', 'reliable', fieldsOf('handles', { entries: array(struct<{ handle: number; id: string }>({ handle: uint, id: text }), 1_000_000) }));
 add('clock', 39, 'server', 'reliable', fieldsOf('clock', { role: enumOf(['own', 'live'] as const), clock: clockState, maxRate: f64, offers: array(timeOffer, 64) }));
 add('islandEnter', 40, 'server', 'reliable', fieldsOf('islandEnter', { island: uint, islandId: id, epoch: uint, tick, members: array(id, 65536), state: wireBlob }));
-// Reliable and in order, with ONE exception: a waiting `outcome` is dropped when a later `outcome` of the same
-// member is queued (`supersedeKey`): the whole member travels in each, so only the latest matters.
+// Reliable. An `outcome` is the one operation a gateway's budget may drop: a later `outcome` of the same member
+// takes the place of one still waiting (`operationRole`, src/net/session/budget.ts); every other operation is
+// sent, in order, ahead of everything.
 add('islandOp', 41, 'server', 'reliable', handWritten('islandOp', islandOp));
 add('islandKey', 42, 'server', 'latest', islandKeyCodec, islandKeyCodec);
 add('islandDelta', 43, 'server', 'latest', islandDeltaCodec, islandDeltaCodec);
@@ -724,20 +725,14 @@ export function randomMessage<K extends WireMessageType>(type: K, g: Gen): MsgOf
   return specOf(type).codec.random(g);
 }
 
-/** The prefix of the supersede key of an `outcome` operation. */
-const OUTCOME_KEY = 'outcome:';
-
 /**
- * The key under which a message supersedes an older queued one (null: the message is never dropped): the
- * type, and the island for island frames, of the 'latest' messages; and for an `outcome` operation the island
- * and the vessel it names. An `outcome` carries the whole member as it is at its stamp, so a later one of the
- * same member makes a waiting one useless (island-core 1.4: a sender short of budget drops the older ones);
- * every other operation is reliable.
+ * The key under which a 'latest' message supersedes an older queued one, in place (null: the message is
+ * never replaced by its key): the type, and the island for island frames. An island operation has no such
+ * key: what may take the place of a waiting `outcome` is said by `operationRole`, and only a queue that knows
+ * the operations around it (the downstream budget) may do it.
  */
 export function supersedeKey(m: WireMessage): string | null {
   switch (m.type) {
-    case 'islandOp':
-      return m.body.op === 'outcome' ? `${OUTCOME_KEY}${m.island}:${m.vesselId}` : null;
     case 'islandKey':
     case 'islandDelta':
       return `${m.type}:${m.island}`;
@@ -757,22 +752,47 @@ export function supersedeKey(m: WireMessage): string | null {
 }
 
 /**
- * How a record with `key` takes the place of a waiting record with the same key. A 'latest' message takes the
- * waiting one's PLACE in the queue (it never moves behind what followed it). An `outcome` operation does
- * not: operations reach a client in the order of their stamps and sequence numbers, and the operations
- * queued since the waiting outcome (a split or a destroy of the same vessel) come before the newer outcome,
- * so the waiting one is dropped and the newer one queues at the END.
+ * The key of the FAR part of an island's deltas. A gateway session sends the members far from the pilot's
+ * own vessel in delta messages of their own (the same `islandDelta`, with those members only), at a rate of
+ * their own; this is the key they supersede each other under. `supersedeKey` of a delta is the near part's.
  */
-export function supersedesAtEnd(key: string): boolean {
-  return key.startsWith(OUTCOME_KEY);
+export function farDeltaKey(island: number): string {
+  return `islandDeltaFar:${island}`;
+}
+
+/** What a queue must know of an island operation to keep the order the island needs. */
+export interface OperationRole {
+  /**
+   * For an `outcome`: the member it is the whole state of, as a key (island and vessel id). A later outcome
+   * with the same key may take the place of this one while it waits. Null for every other operation, which is
+   * never dropped.
+   */
+  outcomeOf: string | null;
+  /**
+   * The members the operation names, as keys of the same form: its vessel, and for a split the vessels it
+   * makes. An `outcome` of one of them that is still waiting must be sent BEFORE this operation (the
+   * operation applies to the state that outcome establishes) and can no longer be replaced.
+   */
+  names: string[];
+}
+
+/** The role of an island operation in a sender's queue; null for every other message. */
+export function operationRole(m: WireMessage): OperationRole | null {
+  if (m.type !== 'islandOp') return null;
+  const member = (vesselId: string): string => `${m.island}:${vesselId}`;
+  if (m.body.op === 'outcome') return { outcomeOf: member(m.vesselId), names: [member(m.vesselId)] };
+  const names = [member(m.vesselId)];
+  if (m.body.op === 'split') for (const made of m.body.newVesselIds) if (made !== m.vesselId) names.push(member(made));
+  return { outcomeOf: null, names };
 }
 
 /**
  * Keys of queued records a message makes useless: a key of an island makes the queued deltas of that island
- * useless (they are against an older key the client will no longer hold when they arrive).
+ * useless, near part and far part (they are against an older key the client will no longer hold when they
+ * arrive). Empty for every other message.
  */
-export function obsoletedKeys(m: WireMessage): string | null {
-  return m.type === 'islandKey' ? `islandDelta:${m.island}` : null;
+export function obsoletedKeys(m: WireMessage): string[] {
+  return m.type === 'islandKey' ? [`islandDelta:${m.island}`, farDeltaKey(m.island)] : [];
 }
 
 /**

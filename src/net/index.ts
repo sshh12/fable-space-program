@@ -9,7 +9,7 @@
 export { ByteReader, ByteWriter, WireEncodeError, type DecodeError, type DecodeErrorCode, type StringTableIn, type StringTableOut } from './codec/bytes';
 export { assembleFrame, decodeDocument, decodeFrame, encodeDocument, encodeFrame, encodeMessage, FrameReader, FrameWriter, MAX_CLIENT_FRAME_MESSAGES, writeMessage, type DecodeOptions, type FrameResult, type FrameSource } from './codec/framing';
 export { DocumentStrings, HandleTableIn, HandleTableOut, MAX_HANDLES } from './codec/handles';
-export { canonicalPoseOp, deltaMatchesKey, isCanonicalPoseOp, MESSAGE_SPECS, obsoletedKeys, randomMessage, specByCode, specOf, supersedeKey, supersedesAtEnd, type Delivery, type MessageSpec, type Sender as MessageSender } from './codec/messages';
+export { canonicalPoseOp, deltaMatchesKey, farDeltaKey, isCanonicalPoseOp, MESSAGE_SPECS, obsoletedKeys, operationRole, randomMessage, specByCode, specOf, supersedeKey, type Delivery, type MessageSpec, type OperationRole, type Sender as MessageSender } from './codec/messages';
 export { canonicalConic, canonicalRadius, expandConic } from './codec/census';
 export {
   ATT_SCALE,
@@ -48,7 +48,7 @@ export { ClientSession, type LaunchQueueState, type ClientAction, type ClientCon
 export { AccountLimits, budgetOptionsOf, ServerSession, type AuthResult, type IdentityProof, type ResumeResult, type ServerAction, type ServerConfig, type ServerPhase, type ServerRefusalRecord } from './session/server';
 export { ClientDriver, ServerDriver, type ClientDriverOptions, type ServerDriverOptions, type ServerHost } from './session/driver';
 export { InputBuffer, InputWindow, type InputBufferStats, type InputDrop } from './session/inputs';
-export { budgetClassOf, DownstreamBudget, type BudgetClass, type BudgetOptions, type BudgetStats, type OfferInfo } from './session/budget';
+export { budgetClassOf, DownstreamBudget, OUTCOME_FLOOR_SHARE, type BudgetClass, type BudgetOptions, type BudgetStats, type OfferInfo, type Released } from './session/budget';
 export { backoffMs, RateWindow } from './session/limits';
 
 // Injector.

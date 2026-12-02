@@ -3,8 +3,10 @@
  * transport in frames when its buffered amount is below a high-water mark. A 'latest' message (a key, a
  * delta, the near tier, a list-like view model) replaces a queued message with the same supersede key IN
  * PLACE (never moving behind what followed it), and a key removes the queued deltas it obsoletes; a
- * 'reliable' message is never dropped and keeps its order, except that an `outcome` operation drops a queued
- * `outcome` of the same member and queues at the end. Handles that a message needs are queued before it.
+ * 'reliable' message is never dropped and keeps its order: an island operation among them, an `outcome`
+ * included (which outcome may take another's place is decided before this queue, in the downstream budget,
+ * which knows the operations around it; here every outcome is a record a client that does not read lets pile
+ * up). Handles that a message needs are queued before it.
  * The queue is capped in bytes and in age (`overflowed`): over a cap the owner closes the socket.
  */
 import type { WireMessage } from '@/core/contracts/net';
@@ -12,7 +14,7 @@ import { WIRE_CONSTANTS } from '@/core/contracts/net';
 import { varUintSize } from '../codec/bytes';
 import { encodeMessage } from '../codec/framing';
 import type { HandleTableOut } from '../codec/handles';
-import { supersedeKey, supersedesAtEnd } from '../codec/messages';
+import { farDeltaKey, supersedeKey } from '../codec/messages';
 import type { Transport } from './types';
 
 export interface SenderOptions {
@@ -70,15 +72,14 @@ export class Sender {
   /** Queue a message (encoded now, against `table` for its handles). */
   push(m: WireMessage, table: HandleTableOut | null = null, nowMs = 0): void {
     const { records, key } = recordsOf(m, table);
-    if (m.type === 'islandKey') this.drop(`islandDelta:${m.island}`);
+    if (m.type === 'islandKey') this.dropDeltas(String(m.island));
     for (let i = 0; i < records.length; i++) this.pushRecord(records[i]!, i === records.length - 1 ? key : null, nowMs);
   }
 
-  /** Queue an encoded record; a non-null key supersedes a queued record with the same key: in place, or (an `outcome` operation) dropped with the newer one at the end. */
+  /** Queue an encoded record; a non-null key supersedes a queued record with the same key, in place. */
   pushRecord(record: Uint8Array, key: string | null, nowMs = 0): void {
     if (key !== null) {
-      if (key.startsWith('islandKey:')) this.drop(`islandDelta:${key.slice('islandKey:'.length)}`);
-      if (supersedesAtEnd(key)) this.drop(key);
+      if (key.startsWith('islandKey:')) this.dropDeltas(key.slice('islandKey:'.length));
       const i = this.queue.findIndex((q) => q.key === key);
       if (i >= 0) {
         this.bytesQueued += record.length - this.queue[i]!.record.length;
@@ -89,6 +90,12 @@ export class Sender {
     }
     this.queue.push({ record, key, at: nowMs });
     this.bytesQueued += record.length;
+  }
+
+  /** Drop the queued deltas of an island, near part and far part (a key of the island makes them useless). */
+  private dropDeltas(island: string): void {
+    this.drop(`islandDelta:${island}`);
+    this.drop(farDeltaKey(Number(island)));
   }
 
   /** Drop queued records with `key`. */

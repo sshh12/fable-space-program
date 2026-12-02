@@ -1,35 +1,64 @@
 /**
- * The per-client downstream budget (ARCHITECTURE 13.6, 29.2), with the lead's decisions of 2026-11-16:
- *  (a) `bytesPerSecond` (6 kB/s) is the SUSTAINED average per client, not an instantaneous cap: while records
- *      wait, the bucket refills at `burstBytesPerSecond` (24 kB/s), for at most `burstSeconds` (60 s) in any
- *      `burstWindowSeconds` (600 s) - meant for contact, docking and landing;
- *  (b) the island DELTA RATE adapts per client to what the budget leaves: between `deltaRateTarget` (30 Hz)
- *      and `deltaRateFloor` (10 Hz), from the delta sizes actually produced; deltas in the exact contact form
- *      go at up to 60 Hz while the burst allowance lasts;
- *  (c) list-like view models are latest-wins per type (their supersede keys, messages.ts);
- *  (d) an `islandEnter` is outside the bucket up to `islandEnterFreeBytes` (256 kB); the excess is charged;
- *  (e) class 3 has a guaranteed floor (`relevantFloorShare` of the sustained rate): the near tier and the
- *      relevant set are never starved by the island.
- * Classes: 0 control (session, results, events, clocks, handles), 1 the pilot's island, 2 the near tier, 3 the
- * relevant set and the view models. `take(now)` releases in class order while tokens last; a lower class never
- * spends what a waiting higher class needs, except class 3's floor. Control records go first and may take the
- * bucket into debt down to minus one burst second; beyond that they wait too, and a socket whose waiting bytes
- * pass the rules' `sendQueueBytes` is closed by its driver. A record with a supersede key replaces a waiting
- * record with the same key IN PLACE; a key also removes the waiting records it obsoletes (the deltas against
- * an older key). Records without a key are never dropped and keep their order. An `outcome` operation is the
- * one keyed record that is an operation: a newer one of the same member drops the waiting one and queues at
- * the END (`supersedesAtEnd`), so operations leave in the order they were offered and at most one outcome per
- * member ever waits, however long the member keeps breaking. The driver's age cap (`sendQueueAge`) is held
- * against the records that nothing replaces (`oldestWaitMs`): a 'latest' stream that a breaking island keeps
- * waiting is stale, not a queue.
+ * The per-client downstream budget (ARCHITECTURE 13.6, 29.2), with the lead's decisions of 2026-11-16 and of
+ * 2026-12-01.
+ *
+ * ONE BUCKET. `bytesPerSecond` (6 kB/s) is the SUSTAINED average per client, not an instantaneous cap: while
+ * records of the island or of the near-tier message wait, the bucket refills at `burstBytesPerSecond`
+ * (24 kB/s), for at most `burstSeconds` (60 s) in any `burstWindowSeconds` (600 s). An `islandEnter` is outside
+ * the bucket up to `islandEnterFreeBytes` (256 kB); the excess is charged.
+ *
+ * WHAT GOES FIRST: the floors are held by priority. `take(now)` goes down this list and stops at the first
+ * record that is due and cannot be paid, so a lower level never spends what a waiting higher level needs:
+ *
+ *   0  control (session, results, events, clocks, handles)                    may borrow one second of budget
+ *   1  operations: every island operation that is not an `outcome`, in the     may borrow
+ *      order offered; before each, the waiting outcome of a member it names
+ *   2  the island's own records: enter, keys, input acknowledgements,          may borrow
+ *      `durable`, `islandSlow`
+ *   3  NEAR deltas at `deltaRateFloor` (10 Hz)                                 may borrow
+ *   4  class 3 (the relevant set and the view models) up to its floor credit    may borrow half as deep
+ *      (`relevantFloorShare`)
+ *   5  FAR deltas and the near-tier messages at `deltaFarRateFloor` (2 Hz)      may borrow half as deep
+ *   6  outcomes up to their floor credit (`outcomeFloorShare`), one member      may borrow half as deep
+ *      after another
+ *   7  what is left, in this order: NEAR deltas up to the target rate (30 Hz; 60 Hz in the exact contact
+ *      form while the burst allowance lasts), class 3, FAR deltas up to the target rate, the near-tier
+ *      messages, outcomes
+ *
+ * So when the budget binds, the sender sheds in this order: the outcome blobs (the latest of a member takes
+ * the waiting one's place: their rate falls to their floor share), the far members' delta rate (to its
+ * floor), the refresh of class 3 (to its floor), and last the near members' delta rate, which does not fall
+ * under its floor while levels 0 to 2 leave it the bytes. A level that may borrow takes the bucket into
+ * debt: levels 0 to 3 to at most one second of budget, the floors of levels 4 to 6 to at most half a second.
+ * So a record of level 0 to 3 is never held up by what a lower level spent, a floor is paid when it is due,
+ * and the sustained rate holds over any span (the debt is bounded, and it is repaid before level 7 gets a
+ * byte).
+ *
+ * NEAR and FAR are the two parts a gateway session cuts an island delta into (src/net/session/server.ts): the
+ * pilot's own vessel and the members within `deltaNearDistance` of it under the key `islandDelta:<island>`,
+ * the other members under `islandDeltaFar:<island>`.
+ *
+ * OPERATIONS AND OUTCOMES (`OfferInfo.op`). An operation that is not an outcome is never dropped. An
+ * `outcome` is the whole member, so a later outcome of the same member takes the place of one that still
+ * waits: IN PLACE, with its queue position and its age, so a member that keeps breaking is not sent to the
+ * back by its own newer outcomes. But an operation that names a member applies to the state the member's
+ * waiting outcome establishes: when one is offered, that outcome is PINNED: it moves to level 1, right before
+ * the operation, and nothing replaces it any more (a later outcome of the member starts a new turn). A
+ * released outcome carries no key: a sender queue behind this budget never drops one.
+ *
+ * Records with a supersede key (keys, deltas, the near-tier message, the view models) replace a waiting
+ * record of the same key IN PLACE; a key of an island removes the waiting deltas it obsoletes. Records
+ * without a key are never dropped and keep their order. The driver's age cap (`sendQueueAge`) is held
+ * against the records that nothing replaces (`oldestWaitMs`): a stream this budget keeps waiting is stale,
+ * not a queue; a client that does not read is caught behind the budget, in the sender (driver.ts).
  */
 import type { WireMessage } from '@/core/contracts/net';
 import { WIRE_LIMIT_DEFAULTS } from '@/core/contracts/net';
-import { supersedesAtEnd } from '../codec/messages';
+import type { OperationRole } from '../codec/messages';
 
 export type BudgetClass = 0 | 1 | 2 | 3;
 
-/** The class a server message is sent in. */
+/** The class a server message is sent in: 0 control, 1 the pilot's island, 2 the near-tier message, 3 the relevant set and the view models. */
 export function budgetClassOf(m: WireMessage): BudgetClass {
   switch (m.type) {
     case 'islandEnter':
@@ -62,24 +91,33 @@ export function budgetClassOf(m: WireMessage): BudgetClass {
 
 interface Waiting {
   record: Uint8Array;
+  /** The supersede key; for an outcome that may still be replaced, the key of its member. */
   key: string | null;
+  cls: BudgetClass;
   since: number;
   /** Bytes charged to the bucket (less than the record for an island enter). */
   cost: number;
-  /** Not released before this time (the adaptive delta rate). */
-  notBefore: number;
+  /** A near delta with a vessel in the exact contact form. */
+  contact: boolean;
+  /** An `outcome` operation (waiting for its member's turn, or pinned among the operations). */
+  outcome: boolean;
 }
 
 export interface BudgetStats {
   /** Bytes released per class. */
   sentBytes: [number, number, number, number];
-  /** Records dropped because a newer one with the same key replaced them (or a key obsoleted them), per class. */
+  /** Records dropped because a newer one with the same key replaced them (or a key obsoleted them), per class; outcomes replaced count in class 1. */
   superseded: [number, number, number, number];
-  /** Longest time a keyless (reliable) record waited, ms. */
+  /** Longest time a record that nothing replaces waited, ms. */
   maxReliableWaitMs: number;
-  /** Island deltas released, and the current adaptive delta rate, Hz. */
+  /** NEAR deltas released, and how many of them in the last second, Hz. */
   deltas: number;
   deltaRateHz: number;
+  /** FAR deltas released. */
+  farDeltas: number;
+  /** Outcomes released, and how many of them were pinned before an operation that names their member. */
+  outcomes: number;
+  pinned: number;
   /** Burst time used, s (all time). */
   burstSeconds: number;
 }
@@ -93,18 +131,37 @@ export interface BudgetOptions {
   relevantFloorShare?: number;
   deltaRateTarget?: number;
   deltaRateFloor?: number;
+  deltaFarRateFloor?: number;
+  /** Share of the sustained rate the outcomes are guaranteed while one waits, 0..1 (default `OUTCOME_FLOOR_SHARE`). */
+  outcomeFloorShare?: number;
 }
 
 /** What a record is, for the budget's rules. */
 export interface OfferInfo {
-  /** Waiting records with this key become useless (removed). */
-  obsoletes?: string | null;
+  /** Waiting records with one of these keys become useless (removed). */
+  obsoletes?: readonly string[] | null;
   islandEnter?: boolean;
   /** An island delta with a vessel in the exact contact form. */
   contact?: boolean;
+  /** An island operation: what it is in the queue (`operationRole` of the message). */
+  op?: OperationRole | null;
+}
+
+/** Records released, in the order to send them, each with the key a sender queue may still supersede it under. */
+export interface Released {
+  record: Uint8Array;
+  key: string | null;
 }
 
 const CONTACT_RATE_HZ = 60;
+/**
+ * Share of the sustained rate the outcome blobs are guaranteed while one waits: a protocol constant until the
+ * rules carry it (docs/handoff/wire-protocol.md 0.9). A quarter of 6 kB/s sends a 42-part stack (7.7 kB) in
+ * 5.1 s and a piece of 3 kB in 2 s, and leaves ten docking vessels their 10 Hz.
+ */
+export const OUTCOME_FLOOR_SHARE = 0.25;
+const NEAR_DELTA = 'islandDelta:';
+const FAR_DELTA = 'islandDeltaFar:';
 
 export class DownstreamBudget {
   readonly bytesPerSecond: number;
@@ -113,20 +170,38 @@ export class DownstreamBudget {
   private readonly burstWindowMs: number;
   private readonly enterFree: number;
   private readonly floorShare: number;
+  private readonly outcomeShare: number;
   private readonly rateTarget: number;
   private readonly rateFloor: number;
-  /** One second of the sustained rate: the bucket's size, and the control debt limit. */
+  private readonly farFloor: number;
+  /** One second of the sustained rate: the bucket's size, and the debt limit of the levels that may borrow. */
   private readonly bucket: number;
   private tokens: number;
-  private floorTokens: number;
+  /** Floor credit of class 3 and of the outcomes, bytes. */
+  private censusCredit: number;
+  private outcomeCredit: number;
   private last: number | null = null;
-  private readonly classes: Waiting[][] = [[], [], [], []];
+  /** The lanes: control, operations (with pinned outcomes), the island's own records, near deltas, far deltas, the near-tier messages, class 3, outcomes (one turn per member). */
+  private readonly control: Waiting[] = [];
+  private readonly ops: Waiting[] = [];
+  private readonly island: Waiting[] = [];
+  private readonly near: Waiting[] = [];
+  private readonly far: Waiting[] = [];
+  private readonly tier: Waiting[] = [];
+  private readonly census: Waiting[] = [];
+  private readonly outcomes: Waiting[] = [];
+  private readonly lanes: readonly Waiting[][] = [this.control, this.ops, this.island, this.near, this.far, this.tier, this.census, this.outcomes];
   /** Burst intervals [start, end] in the window, ms. */
   private bursts: [number, number][] = [];
   private bursting = false;
-  /** Delta sizes seen (moving average) and the release time of the last delta per island. */
-  private avgDelta = 0;
-  private readonly lastDelta = new Map<string, number>();
+  /** The schedule of every rate-bound key (deltas, the near-tier messages): the time its last release counts from, ms. */
+  private readonly lastRelease = new Map<string, number>();
+  /** The near delta streams that are running: the size and the time of the last delta released of each key. */
+  private readonly nearStreams = new Map<string, { cost: number; at: number; contact: boolean }>();
+  /** The last time a near delta that was due had to wait for its bytes, ms. */
+  private nearShortAt = -Infinity;
+  /** Release times of the near deltas of the last second, ms. */
+  private readonly nearTimes: number[] = [];
   readonly stats: BudgetStats;
 
   constructor(opts: BudgetOptions = {}) {
@@ -137,89 +212,127 @@ export class DownstreamBudget {
     this.burstWindowMs = (opts.burstWindowSeconds ?? d.downstreamBurstWindow) * 1000;
     this.enterFree = opts.islandEnterFreeBytes ?? d.islandEnterFreeBytes;
     this.floorShare = opts.relevantFloorShare ?? d.relevantFloorShare;
+    this.outcomeShare = opts.outcomeFloorShare ?? OUTCOME_FLOOR_SHARE;
     this.rateTarget = opts.deltaRateTarget ?? d.deltaRateTarget;
     this.rateFloor = opts.deltaRateFloor ?? d.deltaRateFloor;
+    this.farFloor = opts.deltaFarRateFloor ?? d.deltaFarRateFloor;
     this.bucket = this.bytesPerSecond;
     this.tokens = this.bucket;
-    this.floorTokens = this.bucket * this.floorShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: this.rateTarget, burstSeconds: 0 };
+    this.censusCredit = this.bucket * this.floorShare;
+    this.outcomeCredit = this.bucket * this.outcomeShare;
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, burstSeconds: 0 };
   }
 
-  /** Offer a record in a class; `key` non-null makes it supersede a waiting record with that key: in place, or (an `outcome` operation) dropped with the newer one at the end. */
+  /** The lane of a record that is no operation. */
+  private laneOf(cls: BudgetClass, key: string | null): Waiting[] {
+    if (cls === 0) return this.control;
+    if (cls === 2) return this.tier;
+    if (cls === 3) return this.census;
+    if (key !== null && key.startsWith(FAR_DELTA)) return this.far;
+    if (key !== null && key.startsWith(NEAR_DELTA)) return this.near;
+    return this.island;
+  }
+
+  /**
+   * Offer a record in a class. `key` non-null makes it replace a waiting record with that key, in place.
+   * `info.op` says an island operation (class 1): an outcome replaces the waiting outcome of its member in
+   * place; any other operation pins the waiting outcomes of the members it names before itself.
+   */
   offer(record: Uint8Array, cls: BudgetClass, key: string | null, nowMs: number, info: OfferInfo = {}): void {
-    if (info.obsoletes) {
-      for (const q of this.classes) {
+    for (const gone of info.obsoletes ?? []) {
+      for (const q of [this.near, this.far]) {
         for (let i = q.length - 1; i >= 0; i--) {
-          if (q[i]!.key === info.obsoletes) {
+          if (q[i]!.key === gone) {
             q.splice(i, 1);
             this.stats.superseded[cls]++;
           }
         }
       }
     }
-    const isDelta = key !== null && key.startsWith('islandDelta:');
-    let notBefore = nowMs;
-    if (isDelta) {
-      this.avgDelta = this.avgDelta === 0 ? record.length : 0.9 * this.avgDelta + 0.1 * record.length;
-      const hz = info.contact && this.burstLeft(nowMs) > 0 ? CONTACT_RATE_HZ : this.deltaRate(nowMs);
-      notBefore = (this.lastDelta.get(key) ?? -Infinity) + 1000 / hz;
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false };
+    if (cls === 1 && info.op) {
+      this.offerOperation(w, info.op);
+      return;
     }
-    const w: Waiting = { record, key, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, notBefore };
-    const q = this.classes[cls]!;
+    const q = this.laneOf(cls, key);
     if (key !== null) {
       const i = q.findIndex((x) => x.key === key);
       if (i >= 0) {
+        // In place: a newer key or sample takes the older one's turn (never moves behind what followed it).
+        w.since = q[i]!.since;
+        q[i] = w;
         this.stats.superseded[cls]++;
-        if (supersedesAtEnd(key)) {
-          // An operation: the waiting one is dropped, the newer one goes behind the operations queued since.
-          q.splice(i, 1);
-        } else {
-          // In place: a newer key or sample takes the older one's turn (never moves behind what followed it).
-          w.since = q[i]!.since;
-          q[i] = w;
-          return;
-        }
+        return;
       }
     }
     q.push(w);
   }
 
-  /** The adaptive island delta rate now, Hz: what the budget leaves (without class 3's floor), between the floor and the target. */
+  private offerOperation(w: Waiting, role: OperationRole): void {
+    if (role.outcomeOf !== null) {
+      w.key = role.outcomeOf;
+      w.outcome = true;
+      const i = this.outcomes.findIndex((x) => x.key === role.outcomeOf);
+      if (i >= 0) {
+        // The newest blob in the waiting one's place: its turn and its age stay.
+        w.since = this.outcomes[i]!.since;
+        this.outcomes[i] = w;
+        this.stats.superseded[1]++;
+        return;
+      }
+      this.outcomes.push(w);
+      return;
+    }
+    // The operation applies to the state a waiting outcome of a member it names establishes: that outcome goes
+    // first, in order with the operations, and is no longer anybody's to replace.
+    for (let i = 0; i < this.outcomes.length; ) {
+      const o = this.outcomes[i]!;
+      if (o.key !== null && role.names.includes(o.key)) {
+        this.outcomes.splice(i, 1);
+        o.key = null;
+        this.ops.push(o);
+        this.stats.pinned++;
+      } else i++;
+    }
+    w.key = null;
+    this.ops.push(w);
+  }
+
+  /** NEAR deltas released in the last second, Hz: what the budget leaves them, between the floor and the target. */
   deltaRate(nowMs: number): number {
-    const rate = this.burstLeft(nowMs) > 0 && this.bursting ? this.burstBytesPerSecond : this.bytesPerSecond;
-    const share = rate * (1 - this.floorShare) * 0.8;
-    const hz = this.avgDelta > 0 ? share / this.avgDelta : this.rateTarget;
-    this.stats.deltaRateHz = Math.max(this.rateFloor, Math.min(this.rateTarget, hz));
+    while (this.nearTimes.length > 0 && this.nearTimes[0]! <= nowMs - 1000) this.nearTimes.shift();
+    this.stats.deltaRateHz = this.nearTimes.length;
     return this.stats.deltaRateHz;
   }
 
   /** Bytes waiting per class, and in all. */
   waitingBytes(cls?: BudgetClass): number {
     let n = 0;
-    for (const [c, q] of this.classes.entries()) if (cls === undefined || c === cls) for (const w of q) n += w.record.length;
+    for (const q of this.lanes) for (const w of q) if (cls === undefined || w.cls === cls) n += w.record.length;
     return n;
   }
 
   get waitingCount(): number {
-    return this.classes.reduce((n, q) => n + q.length, 0);
+    return this.lanes.reduce((n, q) => n + q.length, 0);
   }
 
   /**
    * Age of the oldest waiting record that nothing replaces, ms (0 when none waits): what the driver holds
-   * against the rules' `sendQueueAge`. A record with a supersede key is not counted: it is ONE record however
-   * long its stream waits (the near tier behind a breaking island, the last outcome of a member), so its age is
-   * no sign of a queue that grows; what such records hold is bounded by the byte cap.
+   * against the rules' `sendQueueAge`. A record with a supersede key and an outcome that a later one of its
+   * member may replace are not counted: each is ONE record however long its stream waits (the near-tier
+   * message behind a breaking island, the turn of a member that keeps breaking), so its age is no sign of a
+   * queue that grows; what such records hold is bounded by the byte cap.
    */
   oldestWaitMs(nowMs: number): number {
     let oldest = nowMs;
-    for (const q of this.classes) for (const w of q) if (w.key === null) oldest = Math.min(oldest, w.since);
+    for (const q of this.lanes) for (const w of q) if (w.key === null) oldest = Math.min(oldest, w.since);
     return nowMs - oldest;
   }
 
-  /** Age of the oldest waiting record that a newer one of its key would replace, ms (0 when none waits): how stale the 'latest' streams are. */
+  /** Age of the oldest waiting record that a newer one would replace, ms (0 when none waits): how stale the latest-wins streams are. */
   oldestLatestWaitMs(nowMs: number): number {
     let oldest = nowMs;
-    for (const q of this.classes) for (const w of q) if (w.key !== null) oldest = Math.min(oldest, w.since);
+    for (const q of this.lanes) for (const w of q) if (w.key !== null) oldest = Math.min(oldest, w.since);
     return nowMs - oldest;
   }
 
@@ -232,22 +345,86 @@ export class DownstreamBudget {
     return this.burstSecondsMax - used;
   }
 
-  /** Everything waiting, at once (the socket is about to close: its last words go out). */
-  takeAll(): { record: Uint8Array; key: string | null }[] {
-    const out: { record: Uint8Array; key: string | null }[] = [];
-    for (const q of this.classes) {
-      for (const w of q) out.push({ record: w.record, key: w.key });
+  /** Everything waiting, at once (the socket is about to close: its last words go out), operations before the outcomes after them. */
+  takeAll(): Released[] {
+    const out: Released[] = [];
+    for (const q of this.lanes) {
+      for (const w of q) out.push({ record: w.record, key: w.outcome ? null : w.key });
       q.length = 0;
     }
     return out;
   }
 
-  /** Records to send now, in order (control first), with their supersede keys. */
-  take(nowMs: number): { record: Uint8Array; key: string | null }[] {
+  /** Whether a record of a level that may borrow can go: the bucket ends no deeper than one second in debt (a record of more than two seconds of budget waits for a full bucket). */
+  private mayBorrow(w: Waiting): boolean {
+    return w.cost <= 2 * this.bucket ? this.tokens - w.cost >= -this.bucket : this.tokens >= this.bucket;
+  }
+
+  /**
+   * Whether a record of a FLOOR under the near deltas (levels 4 to 6) can go: the bucket ends no deeper than
+   * half a second in debt, so a floor is paid when it is due and not when the levels above have left the bucket
+   * some bytes, and the deeper half of the debt stays with the levels above (a record of more than a second and
+   * a half of budget waits for a full bucket).
+   */
+  private floorPays(w: Waiting): boolean {
+    return w.cost <= 1.5 * this.bucket ? this.tokens - w.cost >= -this.bucket / 2 : this.tokens >= this.bucket;
+  }
+
+  /**
+   * What the levels under the near deltas may spend of what is left. NOTHING while the near members are short
+   * of their target rate (within the last second a near delta that was due had to wait for its bytes): then
+   * everything under them stays at its floor. Otherwise the bytes that still leave the next near delta of
+   * every running stream payable when it comes due.
+   */
+  private spareOfNear(nowMs: number): number {
+    if (nowMs - this.nearShortAt < 1000) return -Infinity;
+    const rate = this.bursting ? this.burstBytesPerSecond : this.bytesPerSecond;
+    let reserved = 0;
+    for (const [key, stream] of this.nearStreams) {
+      if (nowMs - stream.at >= 1000) {
+        this.nearStreams.delete(key);
+        continue;
+      }
+      // The delta that waits, or the like of the one that has just left and whose next is not offered yet.
+      const waiting = this.near.find((w) => w.key === key);
+      const target = stream.contact && this.burstLeft(nowMs) > 0 ? CONTACT_RATE_HZ : this.rateTarget;
+      const wait = Math.max(0, this.dueAt(key, target) - nowMs) / 1000;
+      reserved += Math.max(0, (waiting ? waiting.cost : stream.cost) - wait * rate);
+    }
+    for (const w of this.near) if (w.key === null || !this.nearStreams.has(w.key)) reserved += w.cost;
+    return this.tokens - reserved;
+  }
+
+  /**
+   * What the outcome whose turn it is has of its floor credit beyond what it may borrow: these bytes stay in
+   * the bucket while the credit adds up, so the outcome is paid when its credit is whole and not some seconds
+   * later, when the bytes have been gathered as well (a 42-part stack is more than a second of budget).
+   */
+  private reservedForOutcome(): number {
+    const head = this.outcomes[0];
+    return head ? Math.min(this.bucket, Math.max(0, Math.min(this.outcomeCredit, head.cost) - this.bucket / 2)) : 0;
+  }
+
+  /** Whether `spare` bytes cover a record (a record larger than the bucket waits for a full one). */
+  private affords(w: Waiting, spare: number): boolean {
+    return w.cost <= spare || (w.cost > this.bucket && spare >= this.bucket);
+  }
+
+  /** When a rate-bound key is due at `hz`, ms. */
+  private dueAt(key: string | null, hz: number): number {
+    return key === null ? -Infinity : (this.lastRelease.get(key) ?? -Infinity) + 1000 / hz;
+  }
+
+  private targetOf(w: Waiting, nowMs: number): number {
+    return w.contact && this.burstLeft(nowMs) > 0 ? CONTACT_RATE_HZ : this.rateTarget;
+  }
+
+  /** Records to send now, in order. */
+  take(nowMs: number): Released[] {
     if (this.last !== null && nowMs > this.last) {
       const dt = (nowMs - this.last) / 1000;
-      // (a) While records of the island or the near tier wait and the allowance lasts, refill at the burst rate.
-      const pressed = this.classes[1]!.length + this.classes[2]!.length > 0 && this.tokens < this.bucket;
+      // While records of the island or of the near-tier message wait and the allowance lasts, refill at the burst rate.
+      const pressed = this.ops.length + this.island.length + this.near.length + this.far.length + this.tier.length + this.outcomes.length > 0 && this.tokens < this.bucket;
       const burst = pressed && this.burstLeft(nowMs) > 0;
       if (burst) {
         const lastB = this.bursts[this.bursts.length - 1];
@@ -257,56 +434,110 @@ export class DownstreamBudget {
       }
       this.bursting = burst;
       this.tokens = Math.min(this.bucket, this.tokens + dt * (burst ? this.burstBytesPerSecond : this.bytesPerSecond));
-      this.floorTokens = Math.min(this.bucket, this.floorTokens + dt * this.bytesPerSecond * this.floorShare);
+      // The floors are shares of the SUSTAINED rate, taken from the same bucket, never extra bytes. An outcome
+      // larger than the bucket gathers its own size.
+      this.censusCredit = Math.min(this.bucket, this.censusCredit + dt * this.bytesPerSecond * this.floorShare);
+      const head = this.outcomes[0];
+      this.outcomeCredit = Math.min(Math.max(this.bucket, head ? head.cost : 0), this.outcomeCredit + dt * this.bytesPerSecond * this.outcomeShare);
     }
     this.last = nowMs;
-    const out: { record: Uint8Array; key: string | null }[] = [];
-    // Control: first, into a debt of at most one second of budget.
-    const ctl = this.classes[0]!;
-    let n = 0;
-    while (n < ctl.length && this.tokens > -this.bucket) this.release(ctl[n++]!, 0, nowMs, out);
-    ctl.splice(0, n);
-    const fits = (w: Waiting): boolean => w.cost <= this.tokens || (w.cost > this.bucket && this.tokens >= this.bucket);
-    // (e) Class 3 goes first while its floor credit covers its head record (the tokens are kept for it until it
-    // fits): the floor is a share of the same bucket, never more bytes.
-    const q3 = this.classes[3]!;
-    while (q3.length > 0) {
-      const w = q3[0]!;
+    const out: Released[] = [];
+
+    // 0: control, into a debt of at most one second of budget.
+    while (this.control.length > 0 && this.tokens > -this.bucket) this.release(this.control.shift()!, nowMs, out);
+    if (this.control.length > 0) return out;
+    // 1: operations in order, each pinned outcome before the operation that names its member.
+    while (this.ops.length > 0 && this.mayBorrow(this.ops[0]!)) this.release(this.ops.shift()!, nowMs, out);
+    if (this.ops.length > 0) return out;
+    // 2: the island's own records, in order.
+    while (this.island.length > 0 && this.mayBorrow(this.island[0]!)) this.release(this.island.shift()!, nowMs, out);
+    if (this.island.length > 0) return out;
+    // 3: the near deltas that are due at the floor rate.
+    if (!this.takeDue(this.near, () => this.rateFloor, (w) => this.mayBorrow(w), nowMs, out)) return out;
+    // 4: class 3 while its floor credit covers its head record (the bytes are kept for it until it fits).
+    while (this.census.length > 0) {
+      const w = this.census[0]!;
       const credit = Math.min(w.cost, this.bucket);
-      if (w.notBefore > nowMs || this.floorTokens < credit) break;
-      if (!fits(w)) return out;
-      this.floorTokens -= credit;
-      this.release(w, 3, nowMs, out);
-      q3.shift();
+      if (this.censusCredit < credit) break;
+      if (!this.floorPays(w)) return out;
+      this.censusCredit -= credit;
+      this.release(this.census.shift()!, nowMs, out);
     }
-    for (let c = 1 as BudgetClass; c <= 3; c = (c + 1) as BudgetClass) {
-      const q = this.classes[c]!;
-      let i = 0;
-      while (i < q.length) {
+    // 5: the far deltas and the near-tier messages that are due at the far floor.
+    if (!this.takeDue(this.far, () => this.farFloor, (w) => this.floorPays(w), nowMs, out)) return out;
+    if (!this.takeDue(this.tier, () => this.farFloor, (w) => this.floorPays(w), nowMs, out)) return out;
+    // 6: outcomes while their floor credit covers the member whose turn it is.
+    while (this.outcomes.length > 0) {
+      const w = this.outcomes[0]!;
+      if (this.outcomeCredit < w.cost) break;
+      if (!this.floorPays(w)) return out;
+      this.outcomeCredit -= w.cost;
+      this.release(this.outcomes.shift()!, nowMs, out);
+    }
+    // 7: what is left: near deltas up to the target, class 3, far deltas up to the target, the near-tier messages, outcomes.
+    if (!this.takeDue(this.near, (w) => this.targetOf(w, nowMs), (w) => this.affords(w, this.tokens - this.reservedForOutcome()), nowMs, out)) return out;
+    // Under the near deltas: only what leaves the next of them payable as well.
+    const spend = (q: Waiting[], due: (w: Waiting) => boolean): boolean => {
+      for (let i = 0; i < q.length; ) {
         const w = q[i]!;
-        if (w.notBefore > nowMs) {
+        if (!due(w)) {
           i++;
           continue;
         }
-        // A lower class never spends what a waiting higher class needs.
-        if (!fits(w)) return out;
-        this.release(w, c, nowMs, out);
+        if (!this.affords(w, this.spareOfNear(nowMs) - (w.outcome ? 0 : this.reservedForOutcome()))) return false;
         q.splice(i, 1);
+        if (w.key !== null && !w.outcome) {
+          const at = this.dueAt(w.key, this.rateTarget);
+          this.lastRelease.set(w.key, nowMs - at < 1000 / this.rateTarget ? at : nowMs);
+        }
+        this.release(w, nowMs, out);
       }
-    }
+      return true;
+    };
+    if (!spend(this.census, () => true)) return out;
+    if (!spend(this.far, (w) => this.dueAt(w.key, this.rateTarget) <= nowMs)) return out;
+    if (!spend(this.tier, () => true)) return out;
+    spend(this.outcomes, () => true);
     return out;
   }
 
-  private release(w: Waiting, cls: BudgetClass, nowMs: number, out: { record: Uint8Array; key: string | null }[]): void {
-    this.tokens -= w.cost;
-    this.stats.sentBytes[cls] += w.record.length;
-    if (w.key === null) this.stats.maxReliableWaitMs = Math.max(this.stats.maxReliableWaitMs, nowMs - w.since);
-    if (w.key !== null && w.key.startsWith('islandDelta:')) {
-      // The schedule counts from when the delta was due (a release on the next send tick does not stretch the
-      // period), unless it went much later than due.
-      this.lastDelta.set(w.key, nowMs - w.notBefore < 1000 / this.rateTarget ? w.notBefore : nowMs);
-      this.stats.deltas++;
+  /**
+   * Release the records of a rate-bound lane that are due at `hz` (a record without a key is always due) and
+   * that `pays` says can go. False when one is due and cannot be paid: the levels below wait for it.
+   */
+  private takeDue(q: Waiting[], hz: (w: Waiting) => number, pays: (w: Waiting) => boolean, nowMs: number, out: Released[]): boolean {
+    for (let i = 0; i < q.length; ) {
+      const w = q[i]!;
+      const rate = hz(w);
+      const due = this.dueAt(w.key, rate);
+      if (due > nowMs) {
+        i++;
+        continue;
+      }
+      if (!pays(w)) return false;
+      q.splice(i, 1);
+      // A near delta that waited a target period or more past the time it was due (and offered): the stream is short.
+      if (q === this.near && nowMs - Math.max(due, w.since) >= 1000 / this.rateTarget) this.nearShortAt = nowMs;
+      // The schedule counts from when the record was due (a release some send ticks later does not stretch the
+      // period: a floor is a rate), unless it went a whole period late.
+      if (w.key !== null) this.lastRelease.set(w.key, nowMs - due < 1000 / rate ? due : nowMs);
+      this.release(w, nowMs, out);
     }
-    out.push({ record: w.record, key: w.key });
+    return true;
+  }
+
+  private release(w: Waiting, nowMs: number, out: Released[]): void {
+    this.tokens -= w.cost;
+    this.stats.sentBytes[w.cls] += w.record.length;
+    if (w.key === null) this.stats.maxReliableWaitMs = Math.max(this.stats.maxReliableWaitMs, nowMs - w.since);
+    if (w.key !== null && w.key.startsWith(NEAR_DELTA)) {
+      this.stats.deltas++;
+      this.nearStreams.set(w.key, { cost: w.cost, at: nowMs, contact: w.contact });
+      this.nearTimes.push(nowMs);
+      this.deltaRate(nowMs);
+    } else if (w.key !== null && w.key.startsWith(FAR_DELTA)) this.stats.farDeltas++;
+    if (w.outcome) this.stats.outcomes++;
+    // An outcome that had its turn is an ordinary reliable record from here on: no key.
+    out.push({ record: w.record, key: w.outcome ? null : w.key });
   }
 }
