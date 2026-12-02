@@ -97,7 +97,9 @@ test('the interior resolution minimum: the legibility of the instrument text per
   fs.mkdirSync(OUT, { recursive: true });
   fs.mkdirSync(SCREENS, { recursive: true });
   await withGpuLock(async () => {
-    const info = await openIntegration(page, 'sim=real&scenario=qa-leo&hud=0&withart=1&governor=off&paused=1', { timeoutMs: 240_000 });
+    // The captures: the frozen start (deterministic, paused), as the reference checkpoints of the cabin are taken.
+    const QUERY = 'sim=real&scenario=qa-leo&hud=0&withart=1&governor=off&paused=1';
+    await openIntegration(page, `${QUERY}&deterministic=1`, { timeoutMs: 240_000 });
     await page.evaluate(() => window.__integration!.sitInCockpit(0, 0));
     await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 180_000 });
     const ids = await page.evaluate(() => window.__lab!.renderer.core.quality.settings().map((s) => s.setting.id));
@@ -123,6 +125,10 @@ test('the interior resolution minimum: the legibility of the instrument text per
         if (e > best.e) best = { x, y, e };
       }
     }
+    // The costs: the same view on a page that runs (a held deterministic page draws no frames to time).
+    const info = await openIntegration(page, QUERY, { timeoutMs: 240_000 });
+    await page.evaluate(() => window.__integration!.sitInCockpit(0, 0));
+    await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 180_000 });
     const rows: { cap: number; renderSize: [number, number]; legibility: number; worstBlock: number; gpuLowMs: number }[] = [];
     for (const cap of caps) {
       const img = captures.get(cap)!;

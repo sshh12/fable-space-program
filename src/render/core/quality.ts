@@ -131,13 +131,19 @@ export const CORE_QUALITY: FeatureQualityDecl = {
       id: 'ambientOcclusion',
       label: 'Ambient occlusion',
       levels: [
-        { name: 'low', params: { slices: 1, steps: 4 } },
-        { name: 'medium', params: { slices: 2, steps: 4 } },
+        // A level changes NOISE, not exposure (review finding 11): the steps per side stay 6 at every level.
+        // The horizon of a slice is the maximum over its steps, so fewer steps find less occlusion and the
+        // picture gets brighter (4 steps: the overcast splashdown +6.1 of 255 in its mean display level, the
+        // parachute descent +2.2). Fewer SLICES only add noise, which the temporal resolve averages.
+        { name: 'low', params: { slices: 1, steps: 6 } },
+        { name: 'medium', params: { slices: 1, steps: 6 } },
         { name: 'high', params: { slices: 2, steps: 6 } },
         { name: 'ultra', params: { slices: 2, steps: 6 } },
       ],
       apply: 'live',
-      costModel: { exponent: 1, ratios: { low: 0.62, medium: 0.86, high: 1, ultra: 1 }, constantMs: 0 },
+      // 0.72: interpolated between the three samplings measured before (4, 8 and 12 samples a pixel: 0.058,
+      // 0.081 and 0.095 ms in the lift-off); 1 x 6 itself has not been timed.
+      costModel: { exponent: 1, ratios: { low: 0.72, medium: 0.72, high: 1, ultra: 1 }, constantMs: 0 },
       weight: 1,
     },
   ],

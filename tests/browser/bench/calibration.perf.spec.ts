@@ -177,7 +177,8 @@ test('the calibration on the reference GPU: seed preset first, refused until res
     expect(result.confirm.held).toBe(true);
     expect(result.belowMinimum).toBeNull();
     expect(result.cpuScore).toBeGreaterThan(20);
-    // Ultra is the display's own pixels.
+    // Ultra is the display's own pixels (the governor brings the scale up to a raised cap by its recovery steps: waited for).
+    await page.waitForFunction(() => window.__lab!.renderer.governorState().renderScale >= 1, undefined, { timeout: 30_000 });
     expect(await page.evaluate(() => window.__lab!.renderer.frameContext!.renderSize)).toEqual([2560, 1440]);
     await shots(page, 'ultra');
     await expectNoErrors(page, pageLog);
@@ -194,6 +195,8 @@ test('with the slow-GPU ballast: the shots fly where the probe puts them, and th
       const b = window.__bench!;
       await b.showShot('liftoff');
       const r = window.__lab!.renderer;
+      // The governor off while the ballast is sized: it would lower the resolution under the load, and the ballast would be sized for fewer pixels.
+      r.setGovernor(false);
       let n = 64;
       let ms = 0;
       for (let round = 0; round < 6; round++) {
@@ -204,6 +207,7 @@ test('with the slow-GPU ballast: the shots fly where the probe puts them, and th
         if (ms > 0) n = Math.max(8, Math.round((n * 7) / ms));
       }
       b.setBallast(n);
+      r.setGovernor(true);
       return { iterations: n, ms };
     });
     const w0 = Date.now();
@@ -217,8 +221,8 @@ test('with the slow-GPU ballast: the shots fly where the probe puts them, and th
     expect(result.probe!.start).not.toBe('ultra');
     expect(result.confirm.held).toBe(true);
     // The budget is used: the confirmation (governor off) is above 60 % of the solver's limit, not "all Low with half unused".
+    // (How heavy the ballast is on the day decides WHICH profile that is: 0.9 MP with the levels at Ultra at 8.99 ms in one run, all-Low at 0.9 MP at 10.76 ms of 11 in another.)
     expect(result.confirm.measuredP95).toBeGreaterThan(0.6 * result.limitMs);
-    expect(Object.values(result.profile.levels).some((l) => l !== 'low')).toBe(true);
     // The profile holds in the game's own frame as well: with the governor on, it stays at quality scale 1 at the cap.
     const governed = await page.evaluate(async () => {
       await window.__bench!.showShot('liftoff');

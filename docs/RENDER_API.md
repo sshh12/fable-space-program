@@ -2132,7 +2132,7 @@ coreOf(ctx).quality.onRebuild('mySetting', async (p) => { /* reallocate what p s
 | Setting | Declared by | Apply | Parameters low / medium / high / ultra | Where it acts |
 |---|---|---|---|---|
 | `shadows` | core | rebuild | `mapSize` 1024 / 1536 / 2048 / 2048 | side of the sun-shadow cascade array (`ShadowSystem.setMapSize`; republishes `'shadow.cascades'`) |
-| `ambientOcclusion` | core | live | `slices` x `steps` 1x4 / 2x4 / 2x6 / 2x6 | the GTAO pass (`lighting/ao.ts`, one pipeline per sampling) |
+| `ambientOcclusion` | core | live | `slices` x `steps` 1x6 / 1x6 / 2x6 / 2x6 (the steps stay 6: fewer steps find less occlusion and brighten the picture; fewer slices only add noise) | the GTAO pass (`lighting/ao.ts`, one pipeline per sampling) |
 | `clouds` | atmosphere | live | `steps` 48 / 64 / 80 / 96 | the step budget of a cloud ray (`clouds.ts stepBudget`), before `qualityScale` |
 | `atmosphere` | atmosphere | live | `steps` 12 / 16 / 20 / 24 | samples of a shell that fills the view (`select.ts baseSteps`) |
 | `terrain` | terrain | live | `pxPerQuad` 14 / 11 / 9 / 8 | the on-screen quad size the LOD selection aims at (`lodK`) |
