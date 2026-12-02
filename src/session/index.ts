@@ -9,7 +9,8 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';
 import type { TerrainProvider } from '@/core/contracts/terrain';
-import { createWorld, type CraftIdSource, type DebrisFate, type SimWorld, type WorldStats } from '@/sim';
+import { createWorld, type CraftIdSource, type DebrisFate, type WorldStats } from '@/sim';
+import { LocalUniverseSession } from './local';
 
 export interface SessionOptions {
   /** The terrain authority the simulation collides with. */
@@ -28,8 +29,9 @@ export interface SessionDiagnostics {
 }
 
 export type { DebrisFate, WorldStats };
+export { LocalUniverseSession, type LocalSessionOptions } from './local';
 
-const diagnostics = new WeakMap<LocalSession, SimWorld>();
+const diagnostics = new WeakMap<LocalSession, SessionDiagnostics>();
 
 /** Create the session of scenario `scenarioId` of the definition library, on the given terrain authority. */
 export function createSession(defs: DefLibrary, scenarioId: string, options: SessionOptions): LocalSession {
@@ -38,7 +40,19 @@ export function createSession(defs: DefLibrary, scenarioId: string, options: Ses
   return world;
 }
 
-/** The diagnostics of a session made by `createSession`. */
+/**
+ * The session of scenario `scenarioId` as a `LocalSession` over the in-process universe of src/universe (a
+ * directory, its host of islands, `rules/local.json`): what `createSession` returns once session-switch has
+ * made it the default (MIGRATION_V2 step 4.3). Until then it stands beside it, with the same options, and
+ * `diagnosticsOf` reads it as it reads a session of `createSession`.
+ */
+export function createLocalSession(defs: DefLibrary, scenarioId: string, options: SessionOptions & { renderRoot?: 'soiBody' | 'rootBody' }): LocalUniverseSession {
+  const session = new LocalUniverseSession(defs, scenarioId, options);
+  diagnostics.set(session, session);
+  return session;
+}
+
+/** The diagnostics of a session made by `createSession` or by `createLocalSession`. */
 export function diagnosticsOf(session: LocalSession): SessionDiagnostics {
   const world = diagnostics.get(session);
   if (!world) throw new Error('diagnosticsOf: not a session made by createSession');
