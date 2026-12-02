@@ -7,8 +7,8 @@ force are 0.9, points 3 to 5 and 9; server-persistence and deploy-loadtest read 
 reads 0.10 and section 9 for the names it must now read.**
 Last verification (2026-12-01, tree at 8cfc33db and after): the package's paths typecheck (scoped); 15 test
 files, 222 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them; the injector's
-real-timer line failed once in the full run under load and passed alone: section 5); the Chrome run is
-section 7; the WHOLE tree's typecheck is green (both projects through the gate, 0 errors, the other packages'
+real-timer line failed once in the full run under load and passed alone: section 5); Chrome 33 of 33 on
+this state (section 7); the WHOLE tree's typecheck is green (both projects through the gate, 0 errors, the other packages'
 uncommitted work in the tree).
 
 The wire layer of the v2 multiplayer universe (ARCHITECTURE 13, 14, 16.1; brief `wire-protocol` in
@@ -1099,12 +1099,18 @@ round: the near tier in both bands, a landed pair with probes (contact form at 6
 
 ## 7. Chrome run
 
-NOT YET RUN IN CHROME: protocol 5 (0.10), this package's paths as committed at 8cfc33db. The run stood in the
-GPU gate's queue when this line was written. The command, from a committed state of this package's paths:
-`node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional`
-(expected: 33 cases, 0 failed; the same 28 shared cases pass in Node).
+**Last run, PROTOCOL 5 (0.10), this package's paths as committed at 8cfc33db (HEAD 818fb9c at the start of the
+run): HeadlessChrome 157, 33 cases, 0 failed, 1,334 ms (1 Playwright test passed in 1.5 s; the harness reports
+that the working tree did not change during the run, and that the pages were served with 5 uncommitted files
+of other packages, `src/session/local.ts` and four of `src/universe`, none of this package).** The 33 as
+before: the 28 shared Node cases (the random round trip of every message type among them: `rules`,
+`spawnQueued`, `welcome` and `ships` in their new layouts), the four fixtures and the WebSocket transport. The
+run waited 35 minutes in the GPU gate's queue, behind the lead's reference-image record. The command:
+`node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional`.
 
-**Last run, protocol 4 as of 0.9, points 9 and 10 (the `rules` message with two more limits and the
+Before it, protocol 4 at its end:
+
+**Protocol 4 as of 0.9, points 9 and 10 (the `rules` message with two more limits and the
 scheduler's five numbers; the new shared case of the "for ever" tick), this package's paths as committed at
 3b30c55a (HEAD e76b37a at the start of the run): HeadlessChrome 157, 33 cases, 0 failed, 1,388 ms (1 Playwright
 test passed in 1.6 s; the harness reports that the working tree did not change during the run, and that the
