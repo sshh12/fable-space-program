@@ -424,7 +424,9 @@ export class UniverseHost {
     const island = h.island;
     const bound = new Map<string | symbol, unknown>();
     bound.set('applyInput', (input: IslandInput): InputReceipt => {
-      this.row(h, 'input', island.tick, input);
+      // (The row keeps the controls as they were given: the caller's object is its own to change afterwards.)
+      const kept = input.kind === 'controls' && this.retainJournal ? { ...input, controls: { ...input.controls, translate: { ...input.controls.translate } }, sasHold: input.sasHold ? { ...input.sasHold } : null } : input;
+      this.row(h, 'input', island.tick, kept);
       return island.applyInput(input);
     });
     bound.set('settle', (vesselId: string): void => {
