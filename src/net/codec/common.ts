@@ -657,6 +657,11 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     watchGroundTime: f64,
     reducedStep: f64,
     coastTimeToRails: f64,
+    // The scheduler's numbers (request universe-directory-2), appended on 2026-12-01 within protocol 4.
+    lagTauDivisor: f64,
+    lagZeroTau: f64,
+    jitterControlTicks: f64,
+    deferredSlice: f64,
   }),
   claim: struct<R['claim']>({
     joinDistanceBase: f64,
@@ -674,6 +679,8 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     reachAcceleration: f64,
     referenceOffsetMax: f64,
     seatReach: f64,
+    // Appended with the scheduler's numbers of `time` above.
+    neighbourRefresh: f64,
   }),
   disconnect: struct<R['disconnect']>({
     pingInterval: f64,

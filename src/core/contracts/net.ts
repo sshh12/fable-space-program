@@ -155,6 +155,20 @@ export interface UniverseRules {
     reducedStep: number;
     /** 6.2 (request island-core-2): a member that has coasted with nothing acting on it this long goes on rails, s. Default 0.5 s. */
     coastTimeToRails: number;
+    /**
+     * 6.2 (request universe-directory-2): the commit lag of an island in the trailing lane is at most
+     * `tau / lagTauDivisor` (and at most `lagCap`), where `tau` is the island's smallest reach time to a solid
+     * vessel of another owner; it is zero once `tau <= lagZeroTau`, s of the island's own ticks. Defaults 20, 4 s.
+     */
+    lagTauDivisor: number;
+    lagZeroTau: number;
+    /** 6.2 (request universe-directory-2): the jitter buffer of the real-time lane, in control ticks: an input stamped this far ahead of the island's tick is accepted at its stamp. Default 2. */
+    jitterControlTicks: number;
+    /**
+     * 6.2 (request universe-directory-2): a fate that began in the Reduced tier and that nothing paces (the
+     * deferred lane) is worked off in slices of this long, s of the island's own ticks. Default 60 s.
+     */
+    deferredSlice: number;
   };
 
   /** Claiming a passive vessel and materialising beside one (ARCHITECTURE U4, U5, 7.3). */
@@ -197,6 +211,11 @@ export interface UniverseRules {
      * one beyond it. Default 27 km (v1's bubble).
      */
     seatReach: number;
+    /**
+     * 7.3 (request universe-directory-2): the list of the passive vessels that may come within the join
+     * distance of an island is made again this often, s of the island's clock. Default 10 s.
+     */
+    neighbourRefresh: number;
   };
 
   /** Loss of a socket and leaving (ARCHITECTURE U16). */
@@ -515,6 +534,10 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     watchGroundTime: 2,
     reducedStep: 0.5,
     coastTimeToRails: 0.5,
+    lagTauDivisor: 20,
+    lagZeroTau: 4,
+    jitterControlTicks: 2,
+    deferredSlice: 60,
   },
   claim: {
     joinDistanceBase: 1000,
@@ -532,6 +555,7 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     reachAcceleration: 60,
     referenceOffsetMax: 30_000,
     seatReach: 27_000,
+    neighbourRefresh: 10,
   },
   disconnect: {
     pingInterval: 1,
@@ -705,6 +729,11 @@ export const UNIVERSE_RULE_TIMERS: Readonly<Record<string, TimerBase>> = {
   'time.watchGroundTime': 'ticks',
   'time.reducedStep': 'ticks',
   'time.coastTimeToRails': 'ticks',
+  // The scheduler's durations (request universe-directory-2): the first and the last in the island's own ticks,
+  // the neighbour refresh in the ticks of the island's clock.
+  'time.lagZeroTau': 'ticks',
+  'time.deferredSlice': 'ticks',
+  'claim.neighbourRefresh': 'ticks',
   'pads.restRecoveryTime': 'ticks',
   'expiry.craftRetention': 'wall',
   'expiry.unownedAssemblyRetention': 'wall',
@@ -1926,6 +1955,18 @@ export interface OsculatingElements {
   bodyId: BodyId;
   conic: ConicElements;
 }
+
+/**
+ * "For ever" as a census entry states it (request universe-directory-4): the largest distance from its
+ * `headTick` at which a tick of an entry travels, 2^52 - 1 ticks (1.2 million years: beyond every tick a
+ * clock reaches under the lead cap). `chainEndTick`, `horizonTick` and `limitTick` go as their distance from
+ * the head in the codec's signed varint; a patch that ends at `chainEndTick` says so with a flag, any other
+ * patch end goes as its distance from the patch's start. A sender whose own "for ever" is later (the chain
+ * of a clear orbit, a vessel at rest) states `headTick + CENSUS_FOR_EVER_TICKS`, and ends the last patch
+ * there; a receiver shows a `chainEndTick` at exactly that distance from the head as "for ever", not as a
+ * date. The encoder refuses a tick further from the head. A protocol constant, not a rule.
+ */
+export const CENSUS_FOR_EVER_TICKS = 2 ** 52 - 1;
 
 /**
  * Server -> client: the pilot's relevant set (ARCHITECTURE 14, tier C1), in full. Entries travel in the census

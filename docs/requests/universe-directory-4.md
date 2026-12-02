@@ -56,3 +56,40 @@ signed varint, at most 2^52 - 1). `src/universe/messages.ts` therefore sends `he
 (2^52 - 1 ticks, 1.2 million years), and a client has to know that value to show "clear" instead of a date. Asked for: one exported constant in net.ts (the
 largest tick offset a census entry can carry, meaning "for ever"), read by `messages.ts` and by the client's
 census store in place of each side's own number.
+
+## Resolution of sections 1 and 3 (wire-protocol, 2026-12-01, on the lead's grant)
+
+Section 2 (the two literals that reach a player) is the lead's and is not answered here.
+
+**Section 1, items 1 to 3: done as asked, in one commit of wire-protocol.**
+
+- `src/core/contracts/net.ts`: `UniverseRules.time.lagTauDivisor` (20), `.lagZeroTau` (4 s),
+  `.jitterControlTicks` (2), `.deferredSlice` (60 s) at the end of `time`; `UniverseRules.claim.neighbourRefresh`
+  (10 s) at the end of `claim`; the same values in `DEFAULT_UNIVERSE_RULES`; in `UNIVERSE_RULE_TIMERS`
+  `time.lagZeroTau`, `time.deferredSlice` and `claim.neighbourRefresh`, all three on the base `'ticks'` (the
+  contract has three bases: the island's own ticks and the ticks of its clock are both `'ticks'`; which of the
+  two is stated on each field).
+- `src/net/codec/common.ts`: the five entries, appended to the two structs (five more float64 in the `rules`
+  message). INSIDE PROTOCOL 4, no bump: by the wire's version rule a version is one delivered round, and this
+  round (2026-12-01: `vesselId`, the limits of the budget, these five) is delivered as one. A build of an
+  earlier commit of the day does not read the `rules` message of a later one. No transcript and no fixture
+  holds a `rules` message (the transcripts recorded again are the same bytes); what fixes the layout is the
+  codec's round trip of 1,000 random documents in Node and in Chrome.
+- `data/defs/rules`: nothing to write. The files are overrides of the default document, `default.json` states
+  nothing, and the staging file shortens the timers on the WALL clock only; `npx tsx tools/sim/writeRules.ts
+  --check` says "as derived" for all three with the five fields in the contract.
+
+**Section 1, item 4 is universe-directory's** (as the request says): delete `SchedulerRules` and
+`DEFAULT_SCHEDULER_RULES`, read `u.rules.time.lagTauDivisor`, `.lagZeroTau`, `.jitterControlTicks`,
+`.deferredSlice` and `u.rules.claim.neighbourRefresh`. Until then both statements of the five numbers exist
+and are equal.
+
+**Section 3: done.** `CENSUS_FOR_EVER_TICKS` (2^52 - 1) is exported from the wire-message section of
+`src/core/contracts/net.ts`, under the name `src/universe/messages.ts` already uses, with what it means for
+a sender and a receiver. It IS the codec's bound (`MAX_VARINT_SIGNED` of `src/net/codec/bytes.ts`; a test
+holds the two equal): `chainEndTick`, `horizonTick` and `limitTick` travel as their distance from the head, a
+patch that ends at `chainEndTick` says so with a flag. Test in Node and in Chrome
+(`tests/unit/net/cases/codecCases.ts`): 200 entries whose chain, and whose last patch, end at
+`headTick + CENSUS_FOR_EVER_TICKS` come back to the same values in `relevantFull` and `relevantDelta`; one tick
+further the encoder refuses. Left for universe-directory: `messages.ts` imports the constant in place of its
+own (one line), and netcode-client's census store reads the same one.

@@ -3,10 +3,10 @@
  * seeded random instances, keys are bit-exact, deltas reconstruct within the quantisation bounds of
  * ARCHITECTURE 13.4, conics travel in their canonical form, framing and its errors.
  */
-import type { DeltaPose, IslandOpBody, KeyVessel, WireMessage } from '@/core/contracts/net';
+import { CENSUS_FOR_EVER_TICKS, type DeltaPose, type IslandOpBody, type KeyVessel, type WireMessage } from '@/core/contracts/net';
 import { conicFromState } from '@/core/math/conic';
-import { ByteReader, ByteWriter, WireEncodeError } from '@/net/codec/bytes';
-import { canonicalConic, expandConic, readConic, writeConic } from '@/net/codec/census';
+import { ByteReader, ByteWriter, MAX_VARINT_SIGNED, WireEncodeError } from '@/net/codec/bytes';
+import { canonicalConic, expandConic, randomEntry, readConic, writeConic } from '@/net/codec/census';
 import { assembleFrame, decodeDocument, decodeFrame, encodeDocument, encodeFrame, encodeMessage, FrameReader, type FrameSource } from '@/net/codec/framing';
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { canonicalPoseOp, isCanonicalPoseOp, MESSAGE_SPECS, randomMessage, type MessageSpec } from '@/net/codec/messages';
@@ -386,6 +386,38 @@ export const codecCases: NetCase[] = [
         equal(back.ok && back.document, doc, `document ${i}`);
       }
       ok(!decodeDocument(encodeFrame([{ type: 'ping', seq: 1 }])).ok, 'a ping is not a document');
+    },
+  },
+  {
+    name: 'a census entry says "for ever" with CENSUS_FOR_EVER_TICKS: a chain end and a last patch at that distance from the head travel exactly, one tick further is refused by the encoder',
+    run() {
+      equal(CENSUS_FOR_EVER_TICKS, MAX_VARINT_SIGNED, 'the constant is the largest distance the signed varint carries');
+      const g = new Gen(52);
+      const tick = 112_588_898_260;
+      const refused = (m: WireMessage): boolean => {
+        try {
+          encodeMessage(m, new HandleTableOut());
+          return false;
+        } catch (err) {
+          return err instanceof WireEncodeError;
+        }
+      };
+      let withPatch = 0;
+      for (let i = 0; i < 200; i++) {
+        const e = randomEntry(g, tick);
+        const forEver = e.headTick + CENSUS_FOR_EVER_TICKS;
+        ok(Number.isSafeInteger(forEver), `entry ${i}: head + for ever is a tick`);
+        // The chain ends "for ever", and so does its last patch (a clear orbit); an entry at rest has no patch.
+        const patches = e.patches.map((p, k) => (k === e.patches.length - 1 ? { ...p, toTick: forEver } : p));
+        if (patches.length > 0) withPatch++;
+        const entry = { ...e, chainEndTick: forEver, patches };
+        const full: WireMessage = { type: 'relevantFull', seq: i, tick, entries: [entry] };
+        equal(roundTrip(full, 'server').back, full, `entry ${i} in the relevant set`);
+        const delta: WireMessage = { type: 'relevantDelta', seq: i + 1, baseSeq: i, tick, changed: [entry], removed: [], elements: [] };
+        equal(roundTrip(delta, 'server').back, delta, `entry ${i} in a delta of the relevant set`);
+        ok(refused({ ...full, entries: [{ ...entry, chainEndTick: forEver + 1 }] }), `entry ${i}: a chain end one tick past for ever is refused`);
+      }
+      ok(withPatch > 100, `${withPatch} of 200 entries had a patch that ends for ever`);
     },
   },
 ];
