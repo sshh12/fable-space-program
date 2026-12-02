@@ -1,4 +1,72 @@
-# Hand-off: shell-menu (wave 4.1) - RUNNING STATE after round 5 (fifth builder, 2026-12-02)
+# Hand-off: shell-menu (wave 4.1) - RUNNING STATE after round 6 (sixth builder, 2026-12-02)
+
+ROUND 6 IS SECTION 0c (READ FIRST) AND SECTION 12 (review 2, finding by finding). Sections 0b to 11 are the
+earlier rounds' own words; where round 6 changed what they describe, 0c and 12 say so.
+
+## 0c. Round 6 in short (after review 2, `docs/qa/v2/shell-menu.review-2.md`: acceptable as finished, front end 6.5 of 10)
+
+The round's brief: the reviewer's three changes, then every finding N1 to N17 and N-A, the palette and the
+developer's words. What is true at the round's last commit is in the table of section 12; the browser runs of
+the round are rows 14 onward of section 5.
+
+1. THE HUB HAS AN EARTH. The menu eye rides the DAWN LINE on the day's side, as a craft on a dawn-dusk orbit
+   does (`src/camera/menuRigs.ts`: `MENU_ORBIT`, `menuEye`, `menuFraming`): 800 km up, 6 degrees of arc into the
+   day, heading along the line with the sun on its right. The sunlit globe fills the lower part of the free
+   area, the low sun rakes the cloud tops, the dawn line runs from the foreground to the limb at a fifth of the
+   free area's width, and the night falls away at the left edge, under the rail. Its place is taken from the
+   SUN's direction, never from a longitude, so the composition is this one at any time of the universe's day;
+   what turns under it is the globe (looked at 12 h apart: `explore-earth-title-hour0`). It rides along the line
+   at 0.02 deg a second (less motion stops it). Each screen has its framing: the limb at 0.42 of the free
+   area's height on the title, Play, My Ships and Settings; at 0.66 behind a reading panel (Universe, Credits,
+   Controls: the `frame` intent's new `quiet`), and the camera glides between the two. Exposure EV 14 by
+   `exposureHint` (chosen from a row: up to 13.5 a cloud deck is one white shape). The title's foot is the
+   menu's bottom bar (a plate: the lit planet stands behind it). No stars and no night lights at a sunlit
+   exposure: said, not hidden.
+2. THE ONE OWNER IS FINISHED (N1 to N3): section 12.
+3. THE NIGHT AND PAD PASS (N-A, N12, the pad screen by day, the day transit's first second): section 12.
+
+API of round 6 (for app-integration-1 and the identity service; every one is the shell's own type):
+
+```ts
+// src/camera
+MENU_ORBIT { altitude, dayDeg, alongDeg, rateDegPerS, limbAt, limbAtQuiet, dawnAt };  type MenuOrbit
+menuFraming(free, viewport: { width, height }, fovY, quiet, x = MENU_ORBIT): { limbRise, dawnRight }
+menuEye(body, radius, { altitude, dayDeg, alongDeg, rateDegPerS, limbRise, dawnRight, t, drift }): EyePose   // sunBehindLimbDeg is GONE
+MENU_EXPOSURE.earthEv = 14
+turntableDrifts(night, reducedMotion): boolean        // by night the turntable stands unless the player turns it (shell-menu-9)
+// src/shell
+ShellIntent 'frame' += quiet: boolean                 // a reading panel stands over the free area
+ShellDeps += spectate?: { ship?: boolean }            // 'trackShip' is answered: My Ships offers "Show on the map" (absent: it does not)
+IdentityHost.recover(code): Promise<{ ok: true; callsign; recoveryCode } | { ok: false; reason }>   // CHANGED: the NEW code (ARCHITECTURE 25: rotated on use)
+IdentityHost += renewRecoveryCode?(): Promise<{ ok: true; recoveryCode } | { ok: false; reason }>   // frontend-ux 5.14: regenerate
+SpawnFlow.replace(request, sent?: () => void)         // bounded; `sent` when the NEW request is out
+Shell.hooks() += modalReady, padReady
+ModalSpec += irreversible?: boolean                   // the focus starts on the way out
+siteMap.ts: SiteMap.near?, coastFor(map, pxPerKm), NEAR_COAST_FROM_PX_PER_KM, MAP_DAY_WEIGHT, mapLook(sunElevationDeg)
+machine: 'ended' applies under a card's lock and releases it
+// src/core/fakes
+MenuFixture += failNextCancel(reason, answersOk?);  IdentityFixture: recover rotates, += renewRecoveryCode(), knows(code)
+// labs/shell
+&resume=1 (a resume is accepted: the page's craft stands in for the ship), &callsign=<string>, &scene=lowOrbit,
+&tune += orbitAltitude, orbitDayDeg, orbitAlongDeg, limbAt, limbAtQuiet, dawnAt;  __shell.acknowledged(), flown()
+```
+
+FOR app-integration-1: (a) the hub's camera is `menuEye(earth, radius, { ...MENU_ORBIT's four numbers,
+...menuFraming(intent.free, viewport, fovY, intent.quiet), t, drift })` with `exposureHint` EV `MENU_EXPOSURE.earthEv`,
+and a glide whenever the `frame` intent's `quiet` or free area changes; (b) `turntableDrifts` decides the
+turntable's own turning; (c) a roll-back the directory reports ends the flight ONLY when it is the flown
+vessel's (the lab's `flown`): a seat nobody flew to is the shell's own count (`padReady`); (d) a host with a
+spectate view states `spectate.ship`.
+
+FOR THE PACKAGE THAT IMPLEMENTS THE IDENTITY SERVICE (netcode-client / universe-directory): `recover` must
+answer with the account's NEW recovery code (the typed one is dead from that answer on), and
+`renewRecoveryCode` rotates on request. The menu shows either through the recovery screen, locked until "I have
+saved it", with `beforeunload` armed for exactly that long.
+
+NOT THIS PACKAGE'S (unchanged, said again): `ClientStores.removedShips` (request shell-menu-8: the lead adds
+it), the leave guard (shell-menu-2: the app's), the lamp bloom itself (shell-menu-9: the render core's), the
+sea's concentric lines from 20 km (the ocean's), the cloud map's licence (the lead's), the other craft and pad
+models, menu audio, the real calibration host.
 
 This note is the running state after the review of 2026-11-24 (`docs/qa/v2/shell-menu.review-1.md`: 3 blockers, 15
 majors, front end 4 of 10), the fix round of the third builder (sections 0 to 5: its own words, kept), round 4
@@ -490,3 +558,38 @@ menuShipsFixture(defs, nowWallMs)                                    // its thir
 For the app (app-integration-1), round 5 adds: fly the dive at `transitPace(...)` times its speed, eased (the
 lab: a fifth of a second), with `padInFrame` = the pad on this side of the globe and inside the frame; hand
 `removedShips` in with the lobby session; the wall map needs nothing new (`ShellDeps.projectGeo` as before).
+
+## 12. Round 6: review 2, finding by finding
+
+"Unit" = `npx vitest run tests/unit/shell tests/unit/fakes src/input src/shell src/core/fakes tools/dev/boundaries.test.ts`
+(20 files). "Browser" names the test; whether it has RUN GREEN is the last column, from the runs of section 5
+(rows 14 onward). A test that "fails on the code before" was written against review 2's own evidence: what the
+old code did is stated.
+
+| # | Finding | What was done | The test (old code against new) | Run green? |
+|---|---|---|---|---|
+| change 1 | The hub has no Earth | Section 0c, item 1 | unit `menuRigs.test.ts` "the menu eye" (three tests: the sun's height at the point under the eye, the sun on the right, the dawn line and the limb at the framing's pixels at 1280x720 and 3440x1440, both framings; the ride); browser: the gallery's pictures, the contrast | see section 5 |
+| N1 | A ready pad lives only in its card | `shell.ts` `holdPadReady`: the seat is STATE from the moment it lands until the player goes to it, gives it up or its hold runs out. Its card opens whenever no other card is open and the menu is in view (`offerCards`, every frame); "Not yet" (Esc) puts it aside; whenever the card is not open the chip shows "Your pad is ready · Held for about 70 s more" with Go to the pad and Give it up, and the focus lands on Go. Notices of the menu's own (a lapsed pad, an ended request, an ended flight, a calibration's result) QUEUE behind an open card and behind the ready card; none displaces a card the player is answering | flows "review 2, N1: a pad that comes up under a calibration ..." (old: the result card replaced the ready card and the pad lapsed unseen); "review 2, N1 and N5: ... a notice never takes the place of a card that is being answered" (old: the ready card closed the rename card); "blocker 3 ... chip" (the card put aside, the chip, the flight from the chip) | |
+| N2 | Resume is outside the rule | `shell.ts` `resume`: with a request waiting, the card "Give up your place?" (cancel first, then the flight; a cancel that is not taken is said in the card and resumes nothing); with a pad ready, "Give up the pad?" (`padInTheWay`, which Launch and Practice ask too). A seat is acknowledged ONLY to the flight that goes to its own request (`onPhase`): under a resume's flight it becomes the ready pad, kept for the menu. The lab: `&resume=1` accepts a resume; a roll-back ends only the flight of its own vessel | flows "review 2, N2: Resume while a request waits asks first ..." (old: no card; the transit began with the request still queued); "review 2, N2: a seat that lands under a resume's flight ..." (old: `spawnAcknowledged` with the pad craft's id went to the resume's flight, and the lab's roll-back ended the ship's flight) | |
+| N3 | `replace` waits without bound, then launches unasked | `spawnFlow.ts` `replace`: a cancel that is not taken, with the old request still waiting, is that refusal AT ONCE; the old request is as it was; nothing is sent later. `shell.ts` `launch`: the card "Give up your place?" holds the menu until the NEW request is out (`sent`), then the flight begins (`beginTransit`); a new request that queues at once shows its place with no flight; an old seat that stood becomes the ready pad | unit `spawnFlow.test.ts` "replace is BOUNDED ..." (probe F; old: never returned, then `refused > requesting` by itself) and "replace says when the NEW request is out ..."; flows "review 2, N3: another launch whose cancel is not taken ..." (old: the transit began at once) | unit: yes |
+| N4 | A flight ended under a card leaves a dead flight | `machine.ts`: `ended` applies under a card's lock and releases it; `shell.ts` `flightEnded` closes the open card first | unit `model.test.ts` "a flight the host ends while a card holds the flight menu ..." (probe M3; old: `ended` and `left` refused); flows "review 2, N4 and N11 ..." | unit: yes |
+| N5 | An unbidden card takes keys at once | A card the menu opens by itself takes no key and no click for 0.4 s (`UNBIDDEN_CARD_DEAF_S`), has no key cap on its destructive action and Delete does nothing on it; an irreversible card (Abandon) starts with the focus on its way out (`ModalSpec.irreversible`) | flows "review 2, N1 and N5" (Esc, then Enter and Delete in the same instant the ready card opens: old: Delete gave the pad up); "blocker 3 ..." (Delete on the ready card does nothing, no cap); "blocker 2" (Enter alone keeps the ship) | |
+| N6 | A used recovery code cannot be replaced | `IdentityHost.recover` answers with the NEW code; the menu shows it through the recovery screen (`replacedCodeFlow`, the identity lock, "The code you typed is used up ..."); the recover card and "New recovery code" are offered in the hub only, with no request pending and no pad ready | settings "... a recovery code" (the old code is dead in the service, the new one is shown and holds the menu) | |
+| N7 | The code is lost at the page's edge | `beforeunload` is armed exactly while a code is unconfirmed; Settings > Callsign has "New recovery code" (`IdentityHost.renewRecoveryCode`), asked first | settings, the same test (a cancelable `beforeunload` is prevented while the code shows, not after) | |
+| N8 | An unknown removal reason throws | `notices.ts` `removedWords` has a default ("Removed") | unit `notices.test.ts` "a reason of a newer wire ..." (old: threw) | yes |
+| N9 | "Rolled back" names a timer the contract does not state | Both sentences (My Ships' detail, the flight-ended card) state the rule and name no clock as the one that ran out | unit `notices.test.ts`; displays "My Ships states what was removed" | unit: yes |
+| N10 | Two controls claim F under a link banner | While a banner offers its action, the screen's own F leaves the bottom bar and its caps are not shown (`claimKey`) | by reading; NO browser test of its own (the admission banner's test is still open: section 7, item 3 of round 5) | - |
+| N11 | A card whose command never answers | After 8 s (`CARD_PATIENCE_S`) the card says "Still waiting for an answer · Esc stops waiting", and Esc then closes it with a note | flows "review 2, N4 and N11 ..." (a rename that never answers) | |
+| N12 | The dive's wall map is coarse from close | THE COAST IS TRACED AGAIN NEAR THE PADS (chosen over fading the map out, which leaves a black frame with one dot): 40 m cells thinned to 12 m inside a square that holds every pad with 8 km to spare (Ka Lae 570 points, Madrakah 1,696), drawn in place of the map's own lines from 5 px a kilometre (`coastFor`) | unit `siteMaps.test.ts` (five times the points a kilometre; none outside its square); looked at: section 6 | unit: yes |
+| N13 | An unbroken long name overflows | `overflow-wrap: anywhere` on every isolated run (`bdi`); `hostile.spec.ts`: two hostile strings through EVERY screen that shows a player's string | browser `hostile.spec.ts` (two tests) | |
+| N14 | "Show on the map" does nothing | Offered only where the host states `spectate.ship` | by reading (the lab states none: the button, the key and the prompt are gone there) | - |
+| N15 | R resets every graphics choice at once | A card asks first and names how many; a reset that fails says so in the card | settings "the graphics rows ..." | |
+| N16 | Two date styles; no sun elevation | One style, the UT's ("2026-12-01 19:37", the player's clock); the site cards state "12:01 local · sun 71° up" | settings (the date's form) | |
+| N17 | Two unlabelled thrust-to-weight figures | "Thrust to weight at the pad" (read-out), "TWR 1.39 in vacuum" (the strip); the ladder's label says that it rates no landing (the craft's own description is fleet-data's file) | by looking: section 6 | - |
+| N-A | The turntable drifts by night | `turntableDrifts`: by night it stands unless the player turns it | unit `menuRigs.test.ts`; looked at: section 6 | unit: yes |
+| - | The pad screen by day | The coast alone lies on the globe at half weight by day (`mapLook`; no graticule, names or scale); the site cards show the site's MAP at any hour (sea blue by day); the screen has its primary action ("To the briefing") | unit `siteMapDrawing.test.ts`; the gallery (day: opacity 0.5, the coast drawn, no label) | unit: yes |
+| - | Accent and warning one hue apart | THE WARNING MOVED: #DDE84F (31 degrees of hue from the accent's amber, was 9; 14.8:1 on the plate), and a shape with it: a triangle before warning text, a warning plate's label and a warning card's title; the link's dot a triangle while stale, a square while down | the contrast test (every text) | |
+| - | Developer's words | "Sound comes with a later update ..."; "The calibration is not available here."; "That ship cannot be reached right now."; the fake's vessel carries the craft's name | settings (the sound line, the calibration line) | |
+| - | The Resume card's picture, the first black second | Resume: the craft in a low orbit (`&scene=lowOrbit`, the card record); the dive starts over the lit globe now | looked at: section 6 | - |
+
+NOT DONE in round 6, exactly: section 7.
