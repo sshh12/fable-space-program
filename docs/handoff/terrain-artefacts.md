@@ -4,8 +4,19 @@ Two artefacts in the baked terrain of the Earth and the Moon, found by the exhau
 `tools/bodies/terrain-bounds-home.ts` (docs/handoff/solar-system-sim.md R2.9): their cause, the fix in the bake
 tools, the affected tiles re-baked from the sources the project already uses, and what was left alone.
 
-**State of this note: IN PROGRESS (2026-12-01).** Sections 1 to 3 (causes, rules, tools) are final. The numbers of
-sections 4 onward are filled in as each step is run; a section that says "not yet run" has not been.
+**State (2026-12-02): STEP ONE IS DONE AND COMMITTED** (the Earth's levels 4 to 7, the Moon's 4 to 6, what derives
+from them, the content hashes, the guard, the local packs, the bounds). **STEP TWO (the resident levels 0 to 3,
+ordered by the lead on 2026-12-02) IS NOT STARTED** (section 12). Three things wait for someone who may do them:
+- the BUCKET is behind the local packs: `npx tsx tools/pack/cli.ts upload --sets=earth,moon
+  --boot=05306b43e522bcdb53821910d92ad23f` has NOT been run (section 9);
+- `tests/mission/golden.json` still names the old tile hashes, so the mission suite is 38 of 39 with the flight's
+  state hash unchanged; re-recording its two `tiles` lines was refused to this session (section 8);
+- the 33 reference checkpoints record the old tile hashes (the lead's records agent; section 10).
+
+Sections: 1 causes, 2 rules, 3 tools, 4 the Earth's numbers, 5 the Moon's numbers, 6 the proofs of step one,
+7 the resident levels (what is wrong in them, not written), 8 scan, bounds, tests, mission, 9 packs and the
+deploy step, 10 what is not fixed, 11 reference checkpoints, 12 step two. (Sections 5 and 7 were written before
+4: they stand in that order below.)
 
 ## 1. The causes
 
@@ -116,13 +127,11 @@ Every step through the gate (`node tools/dev/heavy.mjs --class=bake -- <command>
 - `heights_global.py` (the full bake) uses the exact rule from level 4 up and the first rule below, so it
   reproduces the tile set as it now is.
 
-**What is NOT touched, on purpose**: the manifests (`data/tiles/earth/manifest.json`, `data/tiles/moon/manifest.json`)
-and with them the contentHash of both tile sets; the unit records of the Earth bake (`data/cache/earth/state`:
-`manifest.build_hash` reads them); every tile of levels 0 to 3 of every layer. The mission's golden test asserts
-the contentHash of both sets (`tests/mission/full-mission.test.ts`), 33 reference checkpoints record it, the boot
-pack holds both manifests and the level 0-3 tiles. SO TWO TILE SETS NOW CARRY THE SAME contentHash: the one before
-this job and the one after, which differ in the tiles listed in sections 4 and 5. The pack INDEX hash tells them
-apart (section 9). The contentHash should move when the lead moves the resident levels (section 7).
+**What is NOT touched in step one**: every tile of levels 0 to 3 of every layer, every regional tile, and the unit
+records of the Earth bake that the dependent steps read (`data/cache/earth/state`). **The manifests DO get their
+new contentHash in the same step that changes a tile** (the lead, 2026-12-02: content hashes are truth; the first
+runs of this job had kept them, because the mission's golden test asserts them, and were stamped afterwards with
+`coastfix-manifest` and `heights_polar.py stamp`): section 6.
 
 ## 5. The Moon: what was run, and the numbers
 
@@ -393,7 +402,8 @@ changed-pack-objects-step1.json`, made by `pack_objects.py` from `deploy/pack-se
 
 **NOTHING WAS UPLOADED and no cloud resource was touched.** Until the deploy step runs
 `npx tsx tools/pack/cli.ts upload --sets=earth,moon --boot=05306b43e522bcdb53821910d92ad23f` (7.74 GB; it also
-rewrites the two tracked files below), the deployed game serves the tiles as they were, artefacts included.
+rewrites the two tracked files below), a deploy serves the OLD tiles under the OLD manifests: consistent, with
+the artefacts.
 
 **`deploy/pack-sets.json` and `deploy/boot-manifest.json` are NOT updated** (the lead asked for it; the session's
 permission system refused the write, and it was not worked round). They state what is IN THE BUCKET and the
@@ -454,3 +464,160 @@ there: from low altitude with one of the places, or a lunar pole, inside the hor
   from 100 km the horizon is 19.5 degrees away, the caps start 82.8 degrees from the equator).
 - After step two (resident tiles) the whole-disc views of the Moon and the Earth could move by a few pixels at
   the polar limb and at the islands.
+
+## 12. STEP TWO: the resident tiles (levels 0 to 3), by a second builder (2026-12-02)
+
+The lead's order, in this order: (a) say what it amounts to before a tile is written; (b) a local correction,
+proven per tile; (c) the original mission decides (state hash `d534fd6218d2189d`); (d) the commands for the user
+and the deploy step; (e) look. Each part below is filled in as it is run; a part that says "not yet run" has not
+been.
+
+### 12.1 (a) What the artefact amounts to in the resident tiles (written BEFORE any resident tile)
+
+From the two reports of step one (`coastfix-resident`, `heights_polar.py resident`: the fixed pipeline's value
+minus the stored one, per tile in the records under `resident`; no tile written). The spacing of a level's samples
+at a face centre: level 3 4.9 km (Earth) / 1.33 km (Moon), level 2 9.8 / 2.7, level 1 19.5 / 5.3, level 0 39 / 10.7.
+
+**Earth: 71 height tiles; DERIVED FROM THE FINER LEVEL.** Every level below 7 is the full weighting of the stored
+level above (`hpyramid.downsample_tile`: (1, 2, 1) / 4 in both directions over the bilinear surface of level L +
+1), so the source of a corrected level-3 tile is the repaired level 4 on disk, of level 2 the corrected level 3,
+and so on. The error is the ring's share of the average: it halves to quarters with each level.
+
+| Level | Tiles | Samples off | The largest error, where | Next places |
+|---|---|---|---|---|
+| 3 | 29 | 728 (4 to 58 a tile) | **1,118.5 m** too high at Mangareva, 23.15 S 135.03 W (1/3/7/1: 1,135.5 m stored, 17 m right); 964.5 m at the same island across the face edge (3/3/0/1) | Alor strait 933.5 (2/3/6/3), St Helena 525 (0/3/3/2), Penrhyn 425.5 (1/3/5/3), Trindade 419 (0/3/1/2), Gough 397.5 (0/3/3/0), F. de Noronha 379 (0/3/1/3), 8.44 N 145.13 E 322 (1/3/1/4), Moheli 310 (0/3/7/2) |
+| 2 | 23 | 406 (2 to 40) | **321.5 m** at Mangareva (1/2/3/0 and 3/2/0/0: 287.5 -> -34) | Alor strait 313 (2/2/3/1), Penrhyn 213 (1/2/2/1), St Helena 206.5 (0/2/1/1) |
+| 1 | 14 | 271 (1 to 47) | **165 m** at Mangareva (1/1/1/0 and 3/1/0/0: -35 -> -200) | Alor strait 95.5 (2/1/1/0), Trindade 67.5 (0/1/0/0) |
+| 0 | 5 | 179 (3 to 68) | **46.5 m** at Mangareva (1/0/0/0 and 3/0/0/0: -1,520.5 -> -1,567) | Trindade 21 (0/0/0/0), Alor strait 12 (2/0/0/0) |
+
+Every error is the stored value TOO HIGH (a ring removed lowers the average), on faces 0 to 4 (none on the
+south polar face). The other 6 x (64 + 16 + 4 + 1) - 71 = 439 resident height tiles of the Earth carry nothing.
+
+**Moon: 26 height tiles; BAKED INDEPENDENTLY FROM THE SOURCE.** Every level is the LOLA mosaic filtered at the
+level's own spacing (`heights_global.global_height`); no level reads another. So a resident level is corrected by
+the fixed sampler (`exact_polar`) on its own cap vertices (poleward of 82.82 degrees), not from levels 4 to 6.
+The error does NOT shrink with the level: it is the meridian blur of the old rule, the same at every level.
+
+| Level | Tiles | Vertices off (north + south) | The largest error, north | The largest error, south |
+|---|---|---|---|---|
+| 0 | 4/0/0/0, 5/0/0/0 | 803 + 804 | 855.5 m at 87.28 N 9.46 E (-431.5 stored, 424 right) | **2,263.5 m** at 88.10 S 45.0 E, the floor of Shoemaker (-1,749 stored, -4,012.5 right) |
+| 1 | 4 + 4 | 3,551 + 3,567 | 1,366.5 m at 87.94 N 49.40 W | **2,211.5 m** at 89.37 S 135 W (-754.5 -> 1,457) |
+| 2 | 4 + 4 | 13,166 + 13,238 | 1,620.5 m at 89.10 N 119.74 E | **2,392 m** at 89.60 S 123.69 E (-313.5 -> -2,705.5) |
+| 3 | 4 + 4 | 49,416 + 49,016 | 1,305 m at 89.12 N 124.70 E | **2,499.5 m** at 89.84 S 45 E, the rim of Shackleton (-1,221 -> 1,278.5) |
+
+Both signs (rims stored too low, floors too high); RMS over a level-3 tile's cap 74 m (north), 127 m (south). The
+other 6 x 85 - 26 = 484 resident height tiles of the Moon have no vertex in a cap.
+
+**How the correction is written (the lead's rule of locality).** A corrected tile is the OLD tile's decoded
+payload with the affected samples replaced: the header's scale and offset are kept, so every other sample is the
+same 16-bit count as before and decodes through the same arithmetic; only the header's range (hMin, hMax) follows
+the new samples. A bake from scratch would choose the offset from the new extremes and so could shift every count
+of a tile whose extreme was in the artefact (the same heights, other bytes): that is why the tiles are PATCHED and
+not re-encoded (step one's re-encoded tiles of levels 4 and 5 moved three guard points outside the re-sampled
+area at the bit level, section 6).
+
+## 8. The scan for outliers, the bounds, the tests, the mission (end of step one)
+
+**Scan of every baked global height tile of the Earth, levels 4 to 7** (`out/scratch/terrain-artefacts/
+scan_baked.py`, 130,560 tiles; "before" reads the first bake's tiles from the tools' backups). Criterion: a stored
+vertex ABOVE SEA LEVEL that stands T or more above the mean of its two neighbours along a grid axis.
+
+| | Level 7 | Level 6 | Level 5 | Level 4 |
+|---|---|---|---|---|
+| T = 1,000 m, before | 201 in 35 tiles | 43 in 13 | 29 in 10 | 15 in 4 |
+| T = 1,000 m, after | 130 in 26 tiles | 5 in 4 | 1 in 1 | 13 in 3 |
+| T = 500 m, before | 1,707 in 183 tiles | 481 in 83 | 1,317 in 144 | 3,968 in 176 |
+| T = 500 m, after | 1,231 in 159 tiles | 196 in 59 | 1,172 in 124 | 3,932 in 167 |
+
+The rings are gone (71 + 38 + 28 + 2 vertices at T = 1,000 m), but the count is NOT zero, and what is left is of
+ANOTHER kind, found by this scan and not touched: **the same overshoot of the source goes DOWNWARD too**. The
+tiles that still count hold a land vertex beside a pit of the sea floor kilometres deep (the vertex is right, its
+neighbour is the hole): the Antarctic ice front and coast (73 of the 130: 74.0 S 25.8 W, 69.8 S 1.5 W, 69.7 S
+20 E, 72.7 S 19.1 W), Norfolk Island (19; a sample of -5,704 m beside the island), Suruga Bay in Japan (-7,900
+m), 9.95 S 150.2 W, 5.86 N 162.45 W. They are under the sea: nothing collides with them and the water hides
+them; they do enter the bounds tool's sea-floor terms. The rest of the 130 are a few whole-metre features under
+the 500 m threshold of the rule (the South China Sea reefs at 82 to 563 m, Howland and Baker, Kiritimati,
+section 10) and real steep coasts (Cedros, Cape Verde). (Levels 4 and 5 at T = 500 m are mountains: at 2.4 and
+1.2 km spacing a ridge stands 500 m over its neighbours.) The scan over all vertices, sea floor included
+(|second difference| of 1,000 m or more): level 7 22,764 -> 21,937, level 6 8,857 -> 8,426: the sea floor's own
+pits and trenches dominate it. For the Moon the check is the dense grid against the source (section 5).
+
+**Bounds** (`node tools/dev/heavy.mjs --class=bake -- npx tsx tools/bodies/terrain-bounds-home.ts`, the tool as
+its builder left it at d5b21401, not edited; run after the last bake of step one; the record and the compiled
+field `src/terrain/provenFieldsHome.ts` committed as the lead ordered):
+
+| Body | Bound before -> after | Data bound | By level (data) | The worst place now |
+|---|---|---|---|---|
+| earth (`3b11def6e1f052f5`) | 6,580 -> **5,875 m** | 5,782 -> **5,077 m** | L4 1,452, L5 3,257, L6 4,360 (as before), L7 5,782 -> 5,077 | 0.09 S 164.62 W, 7/1/81/63: ground 199 m over a stable surface near -4,880 m |
+| moon (`11fa952b2634d123`) | 2,853 -> **3,125 m** | 2,423 -> **2,694 m** | L4 2,694, L5 2,667, L6 2,657 | 89.80 S 50.7 E, 4/5/8/7: ground 1,436 m; then 1,326 m at 89.38 N; the first place off the poles is 797 m at 66.76 N |
+
+The Earth's bound did not fall to the mountains' 2,266 m, for a reason outside this job: since 2026-12-01 the
+tool counts a place's whole height over the stable surface WHERE IT IS, under the sea included (R2.10), no
+longer the smaller of that and the height over the sea. Under it every islet and seamount that rises from deep
+sea which level 3 does not resolve counts the depth of the sea: the list is now 0.09 S 164.62 W (ground 199 m),
+12.16 N 112.94 E (563 m), a seamount at 7.03 N 142.06 W (-408 m), 16.32 N 119.17 E (525 m), ... The eight ring
+places of R2.9 (Trindade 5,782, the Alor strait 4,870, St Helena 4,010, Fernando de Noronha 3,871, Gough 3,856,
+Penrhyn 2,984, Mangareva 2,739, Kosrae 2,179) are no longer in it; under R2.9's own definition the first place
+left of that table is K2 at 2,266 m. Some of the new leaders are whole-metre features under the 500 m threshold
+(section 10). The Moon's bound ROSE, as section 7.1 predicts: it falls only with step two.
+
+**Tests after the bounds pass**: `npx vitest run tests/unit/terrain-core tests/unit/sim-island`: 37 files, 293
+of 293 passed (the guard on its new pins, the dominance tests of the field over the new tiles).
+`tools/bake/moon/test_sampling_polar.py` 4 of 4, `tools/bake/earth/test_coastfix.py` 4 of 4.
+
+**The mission** (`npm run test:mission`, 136 s, on the tree of step one): **38 of 39, and the flight's state
+hash is `d534fd6218d2189d`, unchanged** (the flight log the run writes, `out/mission/nominal.json`: `hash`; a
+copy with the run's output in `out/scratch/terrain-artefacts/evidence/`). The one failure is the tile-identity
+line of the golden (`full-mission.test.ts:522`, in the determinism test, before its hash assertion): golden.json
+names the tile sets `f5e6ef420bda7cea` and `597c5d666b132450`, the manifests now state `3b11def6e1f052f5` and
+`11fa952b2634d123`. The lead granted the re-recording of those two lines with the suite's own switch; **the
+session's permission system refused `MISSION_UPDATE_GOLDEN=1 npm run test:mission`** (a golden record is the
+user's to re-record) and it was not worked round: `tests/mission/golden.json` is byte-equal to HEAD. TO DO, by
+whoever may: `MISSION_UPDATE_GOLDEN=1 node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`, and check
+that the diff of golden.json is exactly the two lines under `tiles`. Until then the suite is 38 of 39.
+
+**Intermediates deleted at the end**: the Earth's source memmap (7.5 GB) with its records, the Blue Marble
+quadrants, the MODIS tiles fetched for the rule that was dropped, the Moon's polar bands (1.5 GB). Kept: the
+first bake's 955 tiles under `data/cache/earth/work/coastfix-backup/` and `data/cache/moon/work/polar-backup/`
+(36 MB; the restore, and the "before" of every check above), the evidence under
+`out/scratch/terrain-artefacts/evidence/`.
+
+## 12. STEP TWO (the resident tiles): ordered by the lead on 2026-12-02, NOT STARTED
+
+The lead's order: after step one is committed, consistent and green, correct the resident tiles too (26 on the
+Moon, 71 on the Earth), as a second step with its own proof; keep it only if the mission's state hash stays
+`d534fd6218d2189d`, otherwise restore byte for byte and file it under `docs/qa/v2/held/terrain-resident-tiles/`.
+This builder stopped at the end of step one (its context budget). What step two needs, in order:
+
+**(a) What the artefact amounts to at each resident level, and how the tiles are made** (measured in step one,
+section 7): Moon, largest error by level 0 / 1 / 2 / 3: 2,263.5 / 2,211.5 / 2,392 / 2,499.5 m (south), 855.5 /
+1,366.5 / 1,620.5 / 1,305 m (north); every level of the Moon is baked INDEPENDENTLY from the source (the LOLA
+pyramid filtered at the level's own spacing), so each resident level is corrected by re-sampling its own cap
+vertices. Earth, largest error by level 3 / 2 / 1 / 0: 1,118.5 / 321.5 / 165 / 46.5 m (Mangareva); every level
+below 7 is DERIVED from the stored level above (full weighting, `hpyramid.downsample_tile`), so level 3 is
+corrected by deriving it from the repaired level 4, level 2 from the new 3, and so on.
+
+**(b) Locality, to be proven per tile.** Moon: only the vertices with `polar_taps > 8` are re-sampled, every
+other stored value is copied: the count of changed vertices per tile is in the record (`resident`), and the
+largest change outside the cap is zero by construction (the tile's other samples are the stored ones; compare
+the decoded tiles to state it as a measured zero). Earth: derive each candidate tile whole and compare with the
+stored one: a sample changes only where its stencil reaches a changed sample of the level above; state per tile
+the count of changed samples and the largest change beyond a radius of each of the 65 places (level 3: 3 samples
+of 4.9 km; the report already lists the changed-sample counts: 14 to 54 per level-3 tile).
+
+**(c) The commands.**
+- Moon: set `heights_global.EXACT_POLAR_MIN_LEVEL = 0`; `heights_polar.py fetch` (the bands were deleted in the
+  cleanup of step one; 52 s), `check` (must again report 0 of 14,159,602... the levels 4 to 6 are now the exact
+  rule's, so `check` as written compares the FIRST rule and will report those as differing: run it for levels 0
+  to 3 only, or skip it: its proof was made in step one and is recorded), `bake` (it writes the caps of levels 0
+  to 3; levels 4 to 6 come out as they are and are not written), `cleanup`.
+- Earth: a write mode beside `coastfix.resident_report` (the same loop, `_replace("height", ...)` instead of the
+  comparison), then for the changed tiles of levels 3 to 0 the water mask (`apply_watermask` continued below
+  level 4 by its parents rule), albedo and land cover (`apply_albedo` / `apply_landcover` parents rules), then
+  `stamp_manifest`. The memmap is not needed (level 3 derives from the stored level 4).
+- Then, as in step one: the inventory diff against `tiles-after-step1.tsv` (only tiles of levels 0 to 3 at the
+  listed places may differ); the guard re-pinned with the footprint; the packs and the boot pack (the boot pack
+  holds height levels 0 and 1 of both bodies); `tools/bodies/terrain-bounds-home.ts`; `tests/unit/terrain-core`
+  and `tests/unit/sim-island`; `npm run test:mission` and the decision the lead gave.
+- The first bake's tiles of step one are kept for a restore under `data/cache/earth/work/coastfix-backup/` and
+  `data/cache/moon/work/polar-backup/` (955 files; delete them when step one is accepted for good).
