@@ -19,6 +19,8 @@
  *   CURVE_AB=shoulder the candidates "look 2 with a long shoulder" (looks 3 and 4) beside look 2 ON THE SAME FRAMES
  *                     (the tonemap pass switched on the page, `__core.setLook`): every reference checkpoint, held
  *                     against its reference image first, and the sheets shoulder-*.png.
+ *   CURVE_AB=padnight the pad at night (still 11b): which floodlights cast a shadow, against the rule as it was, and
+ *                     over a slow orbit of the camera (request shell-menu-5); out/screens/core-support/pad-night/.
  * Without CURVE_AB every test skips itself.
  */
 import fs from 'node:fs';
@@ -799,4 +801,78 @@ test('shoulder: splashdown-at-dawn at three instants (the real app held at each,
   const at = (s: number): string => (trace.find((x) => x.t >= s)?.ev100 ?? NaN).toFixed(2);
   console.log(`[shoulder] splashdown-at-dawn, the exposure followed in this flight (METER2 rule 5 in force): at the contact ${at(0)}, +0.5 s ${at(0.5)}, +1 s ${at(1)}, +2 s ${at(2)}, +3 s ${at(3)}, +5 s ${at(5)}, +10 s ${at(10)}, +14 s ${at(14)}; highest ${Math.max(...trace.map((x) => x.ev100)).toFixed(2)}`);
   await sheet(page, path.join(OUT, 'shoulder-splashdown-at-dawn.png'), 'Splashdown at dawn at three instants (the real app held at each): look 2, look 3b, look 3c', rows, DAWN_REFERENCE, 640);
+});
+
+// ------------------------------------------------ the pad at night: which floodlights cast (request shell-menu-5)
+//
+// CURVE_AB=padnight: the still 11b (the pad under its floodlights) with look 2 and with the default look; in each the
+// spots that ask for a shadow, the two that cast and the two the rule as it was would have chosen (the brightest at
+// the camera); then a slow orbit of the camera round the stack with the changes of the casting set counted. The
+// sheet puts the picture recorded on 2026-11-24 (look 2, before the budget's stable choice) beside today's.
+
+interface SpotProbe {
+  asking: number;
+  lights: number;
+  casting: number[];
+  asItWas: number[];
+  cost: unknown;
+}
+
+const spotProbe = (page: Page): Promise<SpotProbe> =>
+  page.evaluate(() => {
+    type L = { kind: string; castShadow?: boolean; dirRelCam?: unknown; posRelCam: { x: number; y: number; z: number }; intensity: [number, number, number]; range: number };
+    const r = (globalThis as unknown as { __core: { renderer: { frameContext: { lights: L[] } | null; spotShadowChoice(): { light: number; slot: number }[]; passStats(): Record<string, unknown> } } }).__core.renderer;
+    const lights = r.frameContext?.lights ?? [];
+    const asking = lights.map((l, i) => ({ l, i })).filter((x) => x.l.kind === 'spot' && x.l.castShadow === true && x.l.dirRelCam !== undefined);
+    const score = (l: L): number => (0.2126 * l.intensity[0] + 0.7152 * l.intensity[1] + 0.0722 * l.intensity[2]) / Math.max(l.posRelCam.x ** 2 + l.posRelCam.y ** 2 + l.posRelCam.z ** 2, l.range * l.range * 0.01, 1);
+    return {
+      asking: asking.length,
+      lights: lights.length,
+      casting: r.spotShadowChoice().map((c) => c.light).sort((a, b) => a - b),
+      asItWas: [...asking].sort((a, b) => score(b.l) - score(a.l)).slice(0, 2).map((x) => x.i).sort((a, b) => a - b),
+      cost: r.passStats()['core.spotShadows'] ?? null,
+    };
+  });
+
+test('pad at night: the floodlights that cast, against the rule as it was, and over a slow orbit of the camera', async ({ page }) => {
+  test.skip(MODE !== 'padnight', 'CURVE_AB=padnight looks at the shadowed spots of the night pad');
+  const s = STILLS.find((x) => x.id === '11b-pad-at-night')!;
+  const dir = path.join(repoRoot, 'out', 'screens', 'core-support', 'pad-night');
+  fs.mkdirSync(dir, { recursive: true });
+  const cells: { label: string; png: Buffer; caption: string }[] = [];
+  const before = path.join(OUT, 'single', '11b-pad-at-night-look2.png');
+  if (fs.existsSync(before)) cells.push({ label: 'BEFORE: recorded 2026-11-24, look 2, the two brightest at the camera cast', png: fs.readFileSync(before), caption: 'out/screens/core-support/curve-ab/single/11b-pad-at-night-look2.png' });
+  for (const look of [2, 0]) {
+    await openPage(page, look === 0 ? `${s.url}&coredebug=1` : withSwitches(s.url, look), { timeoutMs: 300_000 });
+    await s.setup(page);
+    await exposureSettled(page);
+    const png = await page.screenshot();
+    const core = await readCore(page);
+    const probe = await spotProbe(page);
+    fs.writeFileSync(path.join(dir, look === 0 ? 'pad-night-default.png' : 'pad-night-look2.png'), png);
+    console.log(`[padnight] look ${core.look}: EV100 ${core.ev100.toFixed(2)}; ${probe.lights} lights, ${probe.asking} spots ask for a shadow; casting ${JSON.stringify(probe.casting)}, the rule as it was ${JSON.stringify(probe.asItWas)}; core.spotShadows ${JSON.stringify(probe.cost)}`);
+    expect(probe.casting.length).toBe(Math.min(2, probe.asking));
+    cells.push({ label: `AFTER: today, look ${core.look}${look === 0 ? ' (the default)' : ''}; casting ${JSON.stringify(probe.casting)}, as it was ${JSON.stringify(probe.asItWas)}`, png, caption: `EV100 ${core.ev100.toFixed(2)} &middot; ${probe.asking} spots ask &middot; white pixels ${(100 * pictureNumbers(png).white).toFixed(2)} %` });
+    if (look !== 0) continue;
+    // A slow orbit round the stack, there and back: 2 degrees a step at 190 m (6.6 m of camera travel).
+    const changes: string[] = [];
+    let last = probe.casting.join();
+    const walk = async (from: number, to: number, step: number): Promise<void> => {
+      for (let yaw = from; step > 0 ? yaw <= to : yaw >= to; yaw += step) {
+        await orbitStack(page, yaw, 8, 190);
+        await page.evaluate(() => window.__test!.waitFrames(2));
+        const now = (await spotProbe(page)).casting.join();
+        if (now !== last) changes.push(`${yaw} deg [${last}] -> [${now}]`);
+        last = now;
+      }
+    };
+    await walk(35, 395, 2);
+    const there = changes.length;
+    await walk(395, 35, -2);
+    console.log(`[padnight] orbit there (${there} changes) and back (${changes.length - there}): ${changes.join('; ')}`);
+    // A set that flickered would change many times: with n masts round the pad it changes n times a revolution at most.
+    expect(there).toBeLessThanOrEqual(Math.max(2, probe.asking));
+    expect(changes.length - there).toBeLessThanOrEqual(Math.max(2, probe.asking));
+  }
+  await sheet(page, path.join(dir, 'pad-night-before-after.png'), 'The pad at night under its floodlights: before and after the stable choice of the shadowed spots (request shell-menu-5)', [cells], s.reference, 1280);
 });
