@@ -3,10 +3,10 @@
 **State: protocol version 4, with the lead's decisions of 2026-12-01 built in (section 0.9). netcode-client
 reads 0.8, point 6, first; the cost table, the capacity limit and the structure reserve in force are 0.9,
 points 3 to 5 and 9; server-persistence and deploy-loadtest read section 9.**
-Last verification (2026-12-01, tree at df32bf9 and after): the package's paths typecheck (scoped); 15 test
-files, 219 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 32 of 32
-on this state (section 7); `check-stubs` OK. The WHOLE tree's typecheck is green (both projects through the
-gate, 0 errors, the other packages' uncommitted work in the tree).
+Last verification (2026-12-01, tree at 3b30c55a and after): the package's paths typecheck (scoped); 15 test
+files, 220 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); the Chrome run
+is section 7; `check-stubs` OK. The WHOLE tree's typecheck is green (both projects through the gate, 0
+errors, the other packages' uncommitted work in the tree, HEAD 3b30c55a).
 
 The wire layer of the v2 multiplayer universe (ARCHITECTURE 13, 14, 16.1; brief `wire-protocol` in
 `docs/WORK_PACKAGES_V2.json`, wave 4.1): the message schema (the wire-message section of
@@ -550,8 +550,9 @@ sixty lines, fed by the real gateway session):
 Still protocol version 4: one version per delivered round, as in every round before (the fix round changed
 layouts several times within version 1). What changed on the wire after 0.8: the `rules` message carries two
 more limits and, with the second set of decisions (point 9), two more again (four presence bits appended to the
-limits block: 28), so a build before df32bf9 does not read that one message of a later build; no other layout
-moved. The transcripts re-recorded to the same bytes.
+limits block: 28), and the scheduler's five numbers at the end of its `time` and `claim` blocks (point 10), so
+a build before 3b30c55a does not read that one message of a later build; no other layout moved. No transcript
+and no fixture holds a `rules` message: the transcripts re-recorded to the same bytes each time.
 The fixture `entry-breakup` re-recorded with 375 of its 91,996 bytes changed, all inside island-core's blobs
 (its commit 7b55c78), none in a layout.
 
@@ -777,6 +778,34 @@ or more.
 - Unit test of the mechanism: `session.test.ts` (who draws it and when; never overdrawn; whole again after
   the window). `DownstreamBudget.structureLeft(nowMs)`, `stats.structureReserveBytes`, `stats.pinnedBytes`.
 
+**10. The scheduler's five numbers as rules fields, and the census entry's "for ever" tick** (request
+universe-directory-4, sections 1 and 3; granted by the lead; commit 3b30c55a; the request file states the
+resolution).
+
+- **The fields** (the lead's section of `net.ts`, by grant): `time.lagTauDivisor` 20, `time.lagZeroTau` 4 s,
+  `time.jitterControlTicks` 2, `time.deferredSlice` 60 s, `claim.neighbourRefresh` 10 s; the same values in
+  `DEFAULT_UNIVERSE_RULES`; the three durations in `UNIVERSE_RULE_TIMERS` on the base `'ticks'` (the contract
+  has three bases; the island's own ticks and the ticks of its clock are both `'ticks'`, and each field says
+  which). The rules codec names every field of the document, so a field added to `UniverseRules` does not
+  compile until `src/net/codec/common.ts` carries it: such a field is a request against this package.
+- **On the wire:** five more float64 in the `rules` message, at the end of its `time` and `claim` blocks.
+  INSIDE PROTOCOL 4, with the two limits of point 9 as ONE step of that message's layout: a version is one
+  delivered round, and the round of 2026-12-01 is delivered as one. Nothing recorded holds a `rules` message;
+  its layout is held by the round trip of 1,000 random documents (Node and Chrome).
+- **The rules files** need nothing: they are overrides of the default document (`default.json` states
+  nothing; staging shortens the wall-clock timers only). `npx tsx tools/sim/writeRules.ts --check`: "as
+  derived" for all three.
+- **Not done here, and whose it is:** `SchedulerRules` / `DEFAULT_SCHEDULER_RULES` of
+  `src/core/contracts/universe.ts` and their readers in `src/universe` (universe-directory's next builder).
+  Until then the five numbers are stated twice, equal.
+- **`CENSUS_FOR_EVER_TICKS`** (2^52 - 1, exported from the wire-message section of `net.ts`): the largest
+  distance from its `headTick` a tick of a census entry travels (`chainEndTick`, `horizonTick`, `limitTick` go
+  as their distance from the head in the signed varint; a patch that ends at `chainEndTick` says so with a
+  flag). A sender whose "for ever" is later states `headTick + CENSUS_FOR_EVER_TICKS`; a receiver shows a
+  `chainEndTick` at exactly that distance as "for ever". It equals the codec's `MAX_VARINT_SIGNED` (asserted).
+  Shared case (Node and Chrome): 200 entries whose chain and last patch end there come back to the same
+  values in `relevantFull` and `relevantDelta`; one tick further the encoder refuses.
+
 ## 1. Acceptance, as the reviewer laid it out: proven / claimed / not done
 
 Proven = a test or a measurement in this repository shows it now; claimed = measured once (machine-dependent or
@@ -801,7 +830,8 @@ run by hand), not a standing test; not done = stated.
 ## 2. Public API (exact signatures; all exported from `src/net/index.ts`)
 
 ### Contract: the wire-message section of `src/core/contracts/net.ts` (owned by this package from now on)
-`WIRE_PROTOCOL_VERSION = 4`; `WIRE_CONSTANTS` (protocol constants that are not universe rules: `inputRepeatMs`
+`WIRE_PROTOCOL_VERSION = 4`; `CENSUS_FOR_EVER_TICKS = 2^52 - 1` ("for ever" in a census entry: 0.9, point 10);
+`WIRE_CONSTANTS` (protocol constants that are not universe rules: `inputRepeatMs`
 250, `inputBufferMs` 5000, `reconnectBackoffMs` [500, 1000, 2000, 4000, 8000], `reconnectSteadyMs` 15000,
 `reconnectJitter` 0.25, `downstreamBytesPerSecond` 6000, `maxPredictionMs` 500, `handshakeTimeoutMs` 10000,
 `requestMemory` 256, `maxClientFrameBytes` 64 KiB, `maxFrameBytes` 8 MiB). Every universe timer and limit is
@@ -866,7 +896,7 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 
 ```
 npm run typecheck:paths -- src/net src/core/contracts tests/unit/net tests/browser/net
-node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts   # 219 tests, 15 files
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts   # 220 tests, 15 files
 node tools/dev/heavy.mjs --class=cpu -- npx tsx src/net/bench.ts
 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional
 node tools/dev/check-stubs.mjs
@@ -937,8 +967,9 @@ committed state. Both tools are deterministic: run again on the same tree they w
   chute event, so no `islandOp` and no chute PART-FAST from the real SESSION (the random-instance cases cover
   both). The recorded operations are those of `entry-breakup` (splits, destroys, outcomes); no `add`, `remove`,
   `rebase`, `replace` or `pose` is recorded: the random instances and `review.test.ts` exercise those.
-- **The whole tree's typecheck** is green in the last run (2026-12-01, after df32bf9, both projects through the
-  gate, the other packages' uncommitted work in the tree: 0 errors). Earlier runs of the day had errors
+- **The whole tree's typecheck** is green in the last run (2026-12-01, HEAD 3b30c55a, both projects through the
+  gate, the other packages' uncommitted work in the tree: 0 errors; the five new rules fields and the two
+  limits broke no file outside this package's paths). Earlier runs of the day had errors
   outside this package's paths only: `src/sim/island/ops.ts(97,30)` from this round's contract change until
   island-core's commit efd300b (0.8, point 1), and three of other packages' work in progress.
 - **The slow-consumer age cap** counts only records that nothing replaces (confirmed by the lead: 0.9, point 1).
@@ -978,6 +1009,10 @@ round: the near tier in both bands, a landed pair with probes (contact form at 6
 
 ## 7. Chrome run
 
+NOT YET RUN IN CHROME: the state of 3b30c55a (0.9, points 9 and 10: the `rules` message with two more limits
+and the scheduler's five numbers, and the new shared case of the "for ever" tick, 33 cases in all). The run
+stood in the GPU gate's queue when this line was written; in Node the same 28 shared cases pass.
+
 **Last run, protocol 4 with the lead's decisions of 2026-12-01 (0.9), this package's paths as committed at
 328b07b (HEAD ed8a0f0 at the start of the run): HeadlessChrome 157, 32 cases, 0 failed, 1,447 ms (1 Playwright
 test passed in 1.7 s; the harness reports that the working tree did not change during the run).** The same 32
@@ -1008,13 +1043,20 @@ and the page's favicon request returned 404 (the page now has an icon of its own
   adapters that follow.
 - `docs/requests/lead-10.md` (the lead, the velocity reference): made at protocol 3 (0.7) and left with an open
   status line then; marked resolved on 2026-12-01 with what was done.
+- `docs/requests/universe-directory-4.md` (universe-directory, against `net.ts`, the rules codec and the rules
+  files): sections 1 (items 1 to 3) and 3 RESOLVED on 2026-12-01 on the lead's grant (0.9, point 10; the file
+  states the resolution). Its item 4 of section 1 is universe-directory's own; its section 2 is the lead's.
 - No other request against this package's paths was open when this note was written (2026-12-01):
   `capability-settings-3` names `net.ts` for the lead's part of it.
 - Contract changes: the wire-message section of `net.ts` (this package's own), and, under the fix round's
   authorisation, the optional limits fields of `UniverseRules.limits` with `WIRE_LIMIT_DEFAULTS`, `wireLimits()`
   and `WIRE_RANGES` (section 0.1). Nothing else of the lead's section was changed. In the round of 2026-12-01,
   by the lead's grant: `IslandOpMessage.vesselId`, `rebase.tick`, the doc comments of `IslandOpMessage.tick` and
-  `IslandOpBody`, and `WIRE_PROTOCOL_VERSION` 4. Nothing else.
+  `IslandOpBody`, and `WIRE_PROTOCOL_VERSION` 4; with the lead's decisions of that day the comment of
+  `IslandOpMessage.seq` and four limits (`deltaNearDistance`, `deltaFarRateFloor`, `outcomeFloorShare`,
+  `downstreamBurstStructureShare`, each in the default document and `WIRE_LIMIT_DEFAULTS`); on request
+  universe-directory-4 the five scheduler fields of `time` and `claim` with their defaults and timers, and
+  `CENSUS_FOR_EVER_TICKS` in the wire section. Nothing else.
 
 ## 9. For the next packages
 
@@ -1036,6 +1078,14 @@ and the page's favicon request returned 404 (the page now has an icon of its own
   Untold, every member is NEAR: no delta is cut, nothing of the island's deltas is shed before the near
   members' rate, and the capacity limit below is that of near members alone (16 or 11, in place of 10 near
   and 14 far). A wrong slot makes the wrong members far: their poses at 2 Hz when the budget binds.
+- **universe-directory, after commit 3b30c55a** (request universe-directory-4): the five scheduler numbers
+  are `u.rules.time.lagTauDivisor`, `.lagZeroTau`, `.jitterControlTicks`, `.deferredSlice` and
+  `u.rules.claim.neighbourRefresh`; `SchedulerRules` and `DEFAULT_SCHEDULER_RULES` can go.
+  `src/universe/messages.ts` imports `CENSUS_FOR_EVER_TICKS` from `@/core/contracts/net` in place of its own
+  constant of the same name and value. A further field of `UniverseRules` needs its entry in
+  `src/net/codec/common.ts` (it does not compile without): a request against this package.
+- **netcode-client, the census store**: a `chainEndTick` at `headTick + CENSUS_FOR_EVER_TICKS` is "for ever"
+  (a clear orbit, a vessel at rest): show no date for it.
 - **universe-directory**: emit the server messages of net.ts as typed objects; answer `names` with `nameInfo` (census documents carry no names: 0.6); fill `KeyVessel.acc` with the thrust acceleration of a thrusting vessel at the key; `spawnQueued` carries the launch
   queue (place and an honest wait from the pad timetable) and ends with `seatResult` or `spawnCancel`; census
   entries must have parallel `craftIds` / `ownerIds` / `ownerCallsigns`, whole-ms `expiresWallMs`, and a radius
