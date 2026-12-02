@@ -449,10 +449,12 @@ function invariants(m: Model): void {
         standing.add(key);
         // They came together by their own motion: contact's business, not a materialisation.
         if (m.apart.has(key) && !m.overlaps.has(key)) continue;
-        if (m.parked.has(a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`)) {
-          if (!m.claimedBeside.has(key)) count(m.counts, 'claimed while overlapping another parked ship (no U5 pair: for the lead)');
+        // Two ships that were parked inside each other (U12), one of which is now on a clock (claimed, or its owner
+        // took the seat): A U5 PAIR LIKE ANY OTHER since the lead's decision F4 (it was counted and passed over
+        // before): the invariant below holds it to the pair and its 30 s.
+        if (m.parked.has(a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`) && !m.claimedBeside.has(key)) {
+          count(m.counts, 'on a clock while overlapping a ship it was parked inside (a U5 pair since F4)');
           m.claimedBeside.add(key);
-          continue;
         }
         let o = m.overlaps.get(key);
         if (!o) m.overlaps.set(key, (o = { sinceTick: t, memberSinceTick: null }));

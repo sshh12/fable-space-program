@@ -75,8 +75,16 @@ export class VesselRec {
   softCapture = false;
   /** The pad it stands on, as `site/pad`; null when it stands on none. */
   pad: string | null = null;
-  /** Up-time at which it last became solid for clocks past its head (it went passive, or its reservation was released): U5 looks at this. */
-  appearedUpMs = 0;
+  /**
+   * Up-time at which ITS PRESENCE WHERE IT IS, ON THE COAST IT IS ON, WAS COMMITTED (U5; lead decision F4 of
+   * 2026-12-01, which replaces D9). A passive vessel committed its coast from its head on when it went passive
+   * (its owner parked it): whatever clock reaches a tick of that coast later finds it there first. The release
+   * of an uncommitted reservation and the owner's taking the seat leave it: the vessel is exactly as it was. A
+   * vessel on a clock commits its presence when it becomes solid there by an act (a jump's landing, the end of
+   * a cruise, a claim) and again whenever its island reports that its trajectory changed otherwise than by
+   * coasting (it was flown to where it is).
+   */
+  committedUpMs = 0;
 
   constructor(
     readonly id: string,
@@ -180,8 +188,12 @@ export interface IslandRec {
   inputSeq: number;
   /** A threshold watch is on (6.2): no commit lag. */
   thresholdWatch: boolean;
-  /** U5 pairs under clearance in this island: `a|b` -> the tick it began and the later arrival. */
-  clearing: Map<string, { a: string; b: string; later: string; sinceTick: number }>;
+  /**
+   * U5 pairs under clearance in this island: `a|b` -> the tick it began, the later arrival as the pair stands
+   * (`claims.laterArrival`: an attended vessel against one that is not, else `laterByCommit`), and which of the
+   * two had committed its presence later in up-time when the pair began.
+   */
+  clearing: Map<string, { a: string; b: string; later: string; laterByCommit: string; sinceTick: number }>;
   dissolved: boolean;
   /** The tick and the up-time of the island's last report (what it has looked at; U5 tells an appearance from an approach by it). */
   lastReportTick: number;

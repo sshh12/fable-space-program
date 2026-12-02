@@ -12,7 +12,49 @@ the four adversarial cases written whole, the fuzzer's lane on real islands with
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
 fixed).
 
-## 0.00 THE STATE AT BUILDER 3D'S STOP (2026-12-01, late): READ THIS FIRST. It overrides 0.0 and sections 0 to 9 where they differ
+## 0.000 THE FIX ROUND AFTER REVIEW 1 (builder F1, 2026-12-01 to 02): READ THIS FIRST. It overrides everything below where they differ
+
+Review 1 (`docs/qa/v2/universe-directory.review-1.md`: 3 blockers, 9 majors, 8 minors) is this round's work,
+everything but blocker 3 (the restore, builder F2's). Each fix has the reviewer's scenario as a test through the
+public surface and a mutation twin; commits are named `universe-directory: F1 finding <n>`. The tests of the
+round are `tests/universe/review1-*.test.ts` and the places the table names.
+
+### 0.000.A The findings (state at the last commit of the round)
+
+| # | Finding | State | Test (twins) | Before -> now |
+|---|---|---|---|---|
+| 1 | Pad timers keyed by the pad | FIXED | `review1-pads.test.ts` "finding 1" x2 (`pad.intervalTimers`); the three pad invariants of `padView.ts` asserted in `fuzz.test.ts` (both of its lanes) | pad crowd of 1,000 sequences: 1,902 pairs on one pad on one clock, 4,235 seats unflown past the hold, 852 stays past the cap -> 0, 0, 0 |
+| 2 | An open session does not renew | FIXED | `review1-expiry.test.ts` x4 (`expiry.inSession`): default rules (16-day session; logout on day 15) and staging rules (20-minute session; its logout) | parked ship removed on day 16 with its owner online; both ships unowned at logout -> kept, "Kept while its owner is online", 14 days counted from the session's END |
+| 4 | U5 lets a live pilot have a parked ship removed | FIXED as the lead decided (F4, decision D45 below), WITH ONE READING TO CONFIRM (0.000.C) | `rules-u1-u5.test.ts` U5 block x5 (`U5.attendedMoves`, `U5.byCommit`, `U5.claimed`), `clearing.test.ts` on real islands x5 | the parked ship of the absent owner recovered -> the pilot who stands there is the later arrival; his ship is recovered at the timeout, the parked one is as it was |
+| 9 | A vehicle on its pad may jump | FIXED | `review1-pads.test.ts` "finding 9" x2 (`pad.noJump`, `pad.leave`) | jump +1 d from the pad ok, two vehicles on one pad on `cohort:2` -> refused "On the pad: ..."; a pilot who leaves gives the pad up |
+
+(The other findings are added to this table as they are committed; what is not in it is NOT DONE.)
+
+### 0.000.B Decisions of the round (they replace or add to section 3)
+
+| # | Section | Decision | Why |
+|---|---|---|---|
+| D45 | U5 (REPLACES D9; lead decision F4 of 2026-12-01) | THE LATER ARRIVAL of a U5 pair (`claims.laterArrival`): (1) of an attended vessel and one that is not, THE ATTENDED ONE (an unattended vessel is never recovered in favour of an attended one: it can move, its pilot is told, the other's owner is away); (2) of two attended or two unattended ones, the one whose presence there was COMMITTED LATER IN UP-TIME (`VesselRec.committedUpMs`, as it stood when the pair began: `laterByCommit` is kept with the pair): a passive vessel commits its coast when it goes passive (not when a reservation of it is released, not when its owner takes the seat), a vessel on a clock when it lands from a jump, ends a cruise, or its island reports a trajectory change; (3) equal: the larger id. The later arrival is judged again at every report (a pilot who leaves, an owner who takes the seat). A CLAIMED SHIP THAT OVERLAPS ANOTHER PARKED ONE IS A PAIR (`claims.commit`): the one parked second is the later one | D9 made a ship parked ahead "arrive now" when the live clock reached its head: review 1, finding 4 |
+| D46 | 9.4, 5.9 (a vehicle on its pad) | A vehicle that stands on its pad is on the clock its interval was booked on until it has cleared: no jump, hold, join or ask-to-advance from a pad (a rate request is answered 1x as anywhere in a launch range; a meeting may be fixed, the two meet after the launch); a pilot who leaves the craft on its pad, or whose session ends there, gives the pad up at once (rolled back, no debris) | "There is no rails warp on a pad"; session.ts: "the session gives the pad up earlier with detach()"; a passive vehicle left on a pad could be attached to on another clock |
+| D47 | 15.5 (who is in session) | An account with a `PilotRec` is in session, seated or not, connected or inside its grace: no lapse, no removal of its craft by date, `expiryOf` = "Kept while its owner is online" with no date; every sweep writes its session time ahead; the end of the session (the grace) renews once more | Review 1, finding 2 |
+
+### 0.000.C FOR THE LEAD: one reading of decision F4 that must be confirmed
+
+The lead's sentence: "the attended vessel can move and is the one inhibited, pushed and, at the timeout,
+recovered (to its last clean state, as U5 says of the later arrival)". BUILT: at the timeout the later arrival
+is REMOVED with the reason `recovered`, as U5 words it ("recovered (removed, reason `recovered`)"); its pilot
+loses the seat and is told. NOT BUILT: any restore of an attended vessel to an earlier state ("its last clean
+state"): the directory holds no earlier state of an attended vessel, and U1 forbids an earlier tick. What
+follows from the decision as built, and the lead should know before contact-docking builds the clearing input:
+(1) THE 28.2 CASE "park inside a recorded echo and log out" now ends with THE ATTENDED VICTIM as the later
+arrival (rule 1 names it whatever the commit order says): the pair is cleared by moving the victim, and
+ARCHITECTURE 26's sentence "U5 clears or recovers the intruder within 30 s" no longer describes it. (2) UNTIL
+THE PUSH EXISTS (request universe-directory-1: nothing pushes on real islands) an attended pilot inside a U5
+pair has the notice RANGE: CLEARING and 30 s to fly clear by hand, and loses the ship if he does not: a pilot
+away from the keyboard can be removed by a ship parked into him. With the push (0.5 m/s^2 at most: 225 m in
+30 s) the timeout is reached only by structures larger than that.
+
+## 0.00 THE STATE AT BUILDER 3D'S STOP (2026-12-01, late). It overrides 0.0 and sections 0 to 9 where they differ
 
 Builder 3D (the sixth) had three items: the four adversarial cases still in part, the fuzzer's lane on real
 islands, the pressure notice at release scale; and, from the lead after review 1

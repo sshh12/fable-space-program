@@ -137,7 +137,11 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
     rec.softCapture = r.softCapture;
     if (r.radius !== undefined) rec.radius = r.radius;
     if (r.massKg !== undefined) rec.massKg = r.massKg;
-    if (moved) u.chains.delete(rec.id);
+    if (moved) {
+      u.chains.delete(rec.id);
+      // It was flown to where it is: its presence there is committed now (U5, lead decision F4).
+      rec.committedUpMs = u.up;
+    }
   }
   // Beyond the lost distance a flight ends (15.5): removed, reason `lost`, its pilot told.
   for (const r of reports) {
@@ -161,9 +165,14 @@ export function reclockIsland(u: UniverseCore, island: IslandRec, clockId: strin
   }
 }
 
-/** Everything that follows from a vessel having become solid for clocks past its head: U5 looks at it, its fate is watched, clearances are re-screened. */
-export function appeared(u: UniverseCore, rec: VesselRec, pacingClockId: string | null): void {
-  rec.appearedUpMs = u.up;
+/**
+ * Everything that follows from a vessel having become solid for clocks past its head: its fate is watched,
+ * clearances are re-screened, and, when its coast is committed HERE (`committed`: it went passive, it was
+ * entered), U5 counts its arrival from now. A released, uncommitted reservation commits nothing: the vessel is
+ * exactly as it was, and so is the up-time its coast was committed at.
+ */
+export function appeared(u: UniverseCore, rec: VesselRec, pacingClockId: string | null, committed = true): void {
+  if (committed) rec.committedUpMs = u.up;
   watchFate(u, rec, pacingClockId);
   rescreenAgainst(u, rec);
   // (U12: a passive vessel has no timer and nothing steps it. The mutation gives it a timer of its own.)

@@ -477,8 +477,8 @@ function cruise(u: UniverseCore, clock: ClockRec, tick: number, rate: number): v
     } else if (!above && rec.status === 'cruising' && !ruleOff('U7.island')) {
       settle(u, rec, tick);
       rec.status = 'attended';
-      // It arrives beside whatever is there: U5 treats it as the later arrival.
-      rec.appearedUpMs = u.up;
+      // It arrives beside whatever is there: its presence at this tick is committed now (U5).
+      rec.committedUpMs = u.up;
       openIsland(u, clock, [rec.id], tick, 'materialise');
       u.writeRow(rec);
     }

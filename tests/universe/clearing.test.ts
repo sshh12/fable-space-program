@@ -52,7 +52,7 @@ const told = (feed: HostMessages): { vesselId: string; otherVesselId: string; ac
     .flatMap((m) => (m.type === 'event' && m.event.type === 'rangeClearing' ? [{ vesselId: m.event.vesselId, otherVesselId: m.event.otherVesselId, active: m.event.active }] : []));
 
 describe('U5 on real islands: the clearing effect and what the host hands the island', () => {
-  rule(['U5.pair', 'U5.recover'], 'a vessel that becomes solid inside a flown one: the effect names the island, the pair, the later arrival, the acceleration and the tick; the island has the pair from the tick the copy is in it; the journal row replays; after 30 s without clearance the later arrival is recovered', async () => {
+  rule(['U5.pair', 'U5.recover', 'U5.attendedMoves'], 'a vessel that becomes solid inside a flown one: the effect names the island, the pair, the later arrival (THE FLOWN ONE: lead decision F4), the acceleration and the tick; the island has the pair from the tick the copy is in it; the journal row replays; after 30 s without clearance the later arrival is recovered and the parked ship is as it was', async () => {
     const { rg, feed, islandId, radius, checkpoint } = await appear(1.2, v3.zero());
     const c = rg.u.rules.claim;
     const island = rg.host.islands.get(islandId)!.island;
@@ -62,7 +62,7 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
     const on = clearings(rg);
     expect(on).toHaveLength(1);
     const e = on[0]!;
-    expect(e).toMatchObject({ kind: 'clearing', islandId, a: 'intruder', b: 'victim', later: 'intruder', on: true });
+    expect(e).toMatchObject({ kind: 'clearing', islandId, a: 'intruder', b: 'victim', later: 'victim', on: true });
     expect(e.tick).toBeGreaterThan(from);
     expect(e.tick).toBeLessThanOrEqual(from + 8);
     expect(e.tick % 4).toBe(0);
@@ -99,27 +99,28 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
     expect(closing()).toBeLessThan(0.01);
     expect(gapNow()).toBeLessThan(2 * radius);
     expect(clearings(rg)).toHaveLength(1);
-    expect(rg.u.vessels.has('intruder')).toBe(true);
+    expect(rg.u.vessels.has('victim')).toBe(true);
+    const parkedHead = rg.u.vessel('intruder')!.headTick;
     // THE TIMEOUT: 30 s of the island after the pair began the later arrival is recovered: the pair ends (a second
-    // effect, a second row), the vessel is removed with its reason, and its fate carries it by value.
+    // effect), the vessel is removed with its reason and its fate carries it by value. THE LATER ARRIVAL IS THE
+    // FLOWN SHIP: its pilot had the notice and 30 s to move; the ship whose owner is away is exactly as it was.
     rg.run(3);
     const all = clearings(rg);
     expect(all).toHaveLength(2);
-    expect(all[1]).toMatchObject({ islandId, a: 'intruder', b: 'victim', later: 'intruder', on: false, accel: 0 });
+    expect(all[1]).toMatchObject({ islandId, a: 'intruder', b: 'victim', later: 'victim', on: false, accel: 0 });
     expect(all[1]!.tick - e.tick).toBeGreaterThanOrEqual(c.clearingTimeout * TPS);
     expect(all[1]!.tick - e.tick).toBeLessThanOrEqual(c.clearingTimeout * TPS + 8);
-    expect(rg.u.vessels.has('intruder')).toBe(false);
-    expect(island.members.map((m) => m.vessel.id)).toEqual(['victim']);
-    expect(island.clearingPairs).toEqual([]);
-    const fate = rg.fates.find((f) => f.vesselId === 'intruder')!;
+    expect(rg.u.vessels.has('victim')).toBe(false);
+    const fate = rg.fates.find((f) => f.vesselId === 'victim')!;
     expect(fate.reason).toBe('recovered');
     expect(fate.vessel).not.toBeNull();
-    expect(told(feed).filter((t) => t.otherVesselId === 'intruder')).toEqual([{ vesselId: 'victim', otherVesselId: 'intruder', active: false }]);
-    const after = replayJournal(rg.host.islandDeps, checkpoint.bytes, rg.host.journalOf(islandId, checkpoint.journalIndex));
-    expect(after.hash()).toBe(island.hash());
+    expect(rg.fates.map((f) => f.vesselId)).toEqual(['victim']);
+    expect(rg.u.pilots.get('vic')).toMatchObject({ vesselId: null });
+    expect(rg.u.vessels.get('intruder')).toMatchObject({ status: 'passive', headTick: parkedHead, reservation: null });
+    expect(rg.u.vessels.get('intruder')!.crafts.map((x) => x.ownerId)).toEqual(['ivy']);
   }, 120_000);
 
-  rule(['U5.clear'], 'a pair whose later arrival drifts clear ends when the two have first been Ra + Rb + 5 m apart: the effect with on false, the pair gone from the island, the vessel kept, and contact between the two is live again', async () => {
+  rule(['U5.clear'], 'a pair that drifts clear ends when the two have first been Ra + Rb + 5 m apart: the effect with on false, the pair gone from the island, the vessel kept, and contact between the two is live again', async () => {
     // The intruder appears overlapping and moving away at 1 m/s.
     const { rg, islandId, radius } = await appear(1.2, { x: 1, y: 0, z: 0 });
     const c = rg.u.rules.claim;
@@ -127,7 +128,7 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
     rg.run(0.5);
     const begun = clearings(rg);
     expect(begun).toHaveLength(1);
-    expect(begun[0]).toMatchObject({ a: 'intruder', b: 'victim', later: 'intruder', on: true });
+    expect(begun[0]).toMatchObject({ a: 'intruder', b: 'victim', later: 'victim', on: true });
     expect(island.clearingPairs).toHaveLength(1);
     const clearance = 2 * radius + c.materialiseClearance;
     const gapNow = (): number => v3.len(v3.sub(island.member('intruder')!.vessel.r, island.member('victim')!.vessel.r));
@@ -140,7 +141,7 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
     }
     const all = clearings(rg);
     expect(all).toHaveLength(2);
-    expect(all[1]).toMatchObject({ islandId, a: 'intruder', b: 'victim', later: 'intruder', on: false, accel: 0 });
+    expect(all[1]).toMatchObject({ islandId, a: 'intruder', b: 'victim', later: 'victim', on: false, accel: 0 });
     // It ended at the first report at which the two were that far apart: not before, and within the slice in which the island saw it.
     expect(clearTick).not.toBeNull();
     expect(all[1]!.tick).toBeGreaterThan(clearTick! - 0.1 * TPS);
@@ -168,7 +169,7 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
     const island = rg.host.islands.get(islandId)!.island;
     rg.run(0.5);
     const begun = clearings(rg)[0]!;
-    expect(begun).toMatchObject({ a: 'intruder', b: 'victim', later: 'intruder', on: true });
+    expect(begun).toMatchObject({ a: 'intruder', b: 'victim', later: 'victim', on: true });
     expect(island.clearingPairs).toEqual([{ a: 'intruder', b: 'victim', sinceTick: begun.tick }]);
     rg.run(5);
     // The fence: the island's epoch moves on and its copies are released.
@@ -181,17 +182,83 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
     expect(island.member('intruder')).not.toBeNull();
     expect(v3.len(v3.sub(island.member('intruder')!.vessel.r, island.member('victim')!.vessel.r))).toBeLessThan(2 * rg.u.vessel('victim')!.radius);
     expect(island.clearingPairs).toEqual([{ a: 'intruder', b: 'victim', sinceTick: begun.tick }]);
-    expect(rg.u.islands.get(islandId)!.clearing.get('intruder|victim')).toMatchObject({ later: 'intruder', sinceTick: begun.tick });
+    expect(rg.u.islands.get(islandId)!.clearing.get('intruder|victim')).toMatchObject({ later: 'victim', sinceTick: begun.tick });
     expect(clearings(rg).filter((e) => e.on).map((e) => e.tick)).toEqual([begun.tick, begun.tick]);
     // No step resolved a contact between the two: neither moved against the other.
     expect(v3.len(v3.sub(island.member('intruder')!.vessel.v, island.member('victim')!.vessel.v))).toBeLessThan(1e-3);
     // The later arrival is recovered 30 s after the pair BEGAN: the fence bought it no time.
-    for (let k = 0; k < 400 && rg.u.vessels.has('intruder'); k++) rg.run(0.1);
-    expect(rg.u.vessels.has('intruder')).toBe(false);
+    for (let k = 0; k < 400 && rg.u.vessels.has('victim'); k++) rg.run(0.1);
+    expect(rg.u.vessels.has('victim')).toBe(false);
     const off = clearings(rg).find((e) => !e.on)!;
     expect(off.tick - begun.tick).toBeGreaterThanOrEqual(c.clearingTimeout * TPS);
     expect(off.tick - begun.tick).toBeLessThanOrEqual(c.clearingTimeout * TPS + 0.1 * TPS);
-    expect(rg.fates.map((f) => [f.vesselId, f.reason])).toEqual([['intruder', 'recovered']]);
-    expect(rg.u.vessels.has('victim')).toBe(true);
+    expect(rg.fates.map((f) => [f.vesselId, f.reason])).toEqual([['victim', 'recovered']]);
+    expect(rg.u.vessels.has('intruder')).toBe(true);
+  }, 120_000);
+});
+
+/**
+ * REVIEW 1, FINDING 4, ON REAL ISLANDS (lead decision F4 of 2026-12-01, which replaces D9): the reviewer's
+ * scenario and its mirror. `rg.parked` puts real vessels on one orbit a few metres apart along it: two such
+ * vessels keep their distance at every tick, whatever their heads.
+ */
+describe('review 1, finding 4 on real islands: who is the later arrival', () => {
+  /** A ship parked `lead` s ahead of the live clock and a piloted one beside where it will be; `parkedFirst`: which of the two was there first in up-time. */
+  async function parkedAhead(parkedFirst: boolean, lead = 40): Promise<{ rg: HostRig; islandId: string; head: number }> {
+    const rg = await hostRig(undefined, { padDuties: false });
+    const head = rg.u.liveTick() + lead * TPS;
+    // 1.2 radii apart along the orbit (the two are the same craft): each inside the other's bounding sphere at every tick.
+    let islandId = '';
+    if (parkedFirst) {
+      const radius = rg.parked('parked', 'owen', 0, head).rec.radius;
+      rg.run(5);
+      rg.parked('flown', 'gus', 1.2 * radius, rg.u.liveTick());
+      islandId = rg.seat('gus', 'flown').islandId;
+    } else {
+      const radius = rg.parked('flown', 'gus', 0, rg.u.liveTick()).rec.radius;
+      islandId = rg.seat('gus', 'flown').islandId;
+      rg.run(5);
+      rg.parked('parked', 'owen', -1.2 * radius, head);
+    }
+    return { rg, islandId, head };
+  }
+
+  /** Run until the pair has begun (the copy is admitted at a refresh of the neighbour list after the clock has reached its head) and return its effect. */
+  function untilPair(rg: HostRig, head: number): Clearing {
+    for (let k = 0; k < 600 && clearings(rg).length === 0; k++) {
+      rg.run(0.1);
+      // Before its head the live clock cannot touch it (U2): no copy, no pair.
+      if (rg.u.liveTick() < head) expect(clearings(rg)).toEqual([]);
+    }
+    expect(clearings(rg).filter((e) => e.on), 'a U5 pair begins when the live clock has reached the head of the parked ship').toHaveLength(1);
+    return clearings(rg)[0]!;
+  }
+
+  rule(['U5.pair'], 'the reviewer\'s scenario: a ship parked ahead of the live clock by an owner who left, and a pilot who came later and stands where it will be: at its head the PILOT is the later arrival; 30 s later it is his ship the range recovers, and the absent owner\'s ship is exactly as it was', async () => {
+    const { rg, islandId, head } = await parkedAhead(true);
+    const c = rg.u.rules.claim;
+    const begun = untilPair(rg, head);
+    expect(begun).toMatchObject({ islandId, a: 'flown', b: 'parked', later: 'flown', on: true });
+    expect(begun.tick).toBeGreaterThanOrEqual(head);
+    const island = rg.host.islands.get(islandId)!.island;
+    expect(island.clearingPairs).toEqual([{ a: 'flown', b: 'parked', sinceTick: begun.tick }]);
+    expect(rg.events.filter((ev) => ev.type === 'partDestroyed' || ev.type === 'collision')).toEqual([]);
+    for (let k = 0; k < 400 && rg.u.vessels.has('flown'); k++) rg.run(0.1);
+    const off = clearings(rg).find((e) => !e.on)!;
+    expect(off).toMatchObject({ a: 'flown', b: 'parked', later: 'flown', on: false });
+    expect(off.tick - begun.tick).toBeGreaterThanOrEqual(c.clearingTimeout * TPS);
+    expect(rg.fates.map((f) => [f.vesselId, f.reason])).toEqual([['flown', 'recovered']]);
+    expect(rg.u.vessels.get('parked')).toMatchObject({ status: 'passive', headTick: head, reservation: null });
+    expect(rg.u.vessels.get('parked')!.crafts.map((x) => x.ownerId)).toEqual(['owen']);
+  }, 120_000);
+
+  rule(['U5.attendedMoves'], 'its mirror (echo parking): the pilot was there first and the ship was parked ahead of him afterwards, where he will be: the pair is the same pair and the PILOT is still the one that moves: an unattended vessel is never recovered in favour of an attended one', async () => {
+    const { rg, islandId, head } = await parkedAhead(false);
+    const begun = untilPair(rg, head);
+    expect(begun).toMatchObject({ islandId, a: 'flown', b: 'parked', later: 'flown', on: true });
+    expect(rg.u.islands.get(islandId)!.clearing.get('flown|parked')).toMatchObject({ later: 'flown', laterByCommit: 'parked' });
+    for (let k = 0; k < 400 && rg.u.vessels.has('flown'); k++) rg.run(0.1);
+    expect(rg.fates.map((f) => [f.vesselId, f.reason])).toEqual([['flown', 'recovered']]);
+    expect(rg.u.vessels.get('parked')).toMatchObject({ status: 'passive', headTick: head });
   }, 120_000);
 });

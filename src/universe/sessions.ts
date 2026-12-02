@@ -277,8 +277,8 @@ export function takeSeat(u: UniverseCore, pilot: PilotRec, rec: VesselRec, clock
     rec.clockId = clock.id;
     clock.vessels.add(rec.id);
     rec.status = clock.rate > u.rules.time.physicsWarpMax ? 'cruising' : 'attended';
-    // It arrives beside whatever is at this tick on this clock (U8b: no arrival check, U5 applies).
-    rec.appearedUpMs = u.up;
+    // It is beside whatever is at this tick on this clock (U8b: no arrival check, U5 applies). Its coast was
+    // committed when it was parked: taking the seat commits nothing anew (`VesselRec.committedUpMs`).
     if (rec.status === 'attended') openIsland(u, clock, [rec.id], tick, 'seat');
   } else if (rec.status === 'unattended' || rec.status === 'reduced') rec.status = 'attended';
   const member: MemberRec = { accountId: pilot.accountId, vesselId: rec.id, bound: false, requestedRate: clock.kind === 'private' && clock.members.size === 0 ? clock.requestedRate : Math.max(1, Math.min(clock.rate, clock.requestedRate)), accepted: true };

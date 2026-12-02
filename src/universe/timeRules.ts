@@ -424,10 +424,10 @@ function jumpToTick(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: Vess
     const other = u.vessels.get(id);
     if (!other || other.status === 'passive' || other.status === 'tombstone') continue;
     settle(u, other, toTick);
-    other.appearedUpMs = u.up;
+    other.committedUpMs = u.up;
   }
   settle(u, rec, toTick);
-  rec.appearedUpMs = u.up;
+  rec.committedUpMs = u.up;
   planClock(u, target, toTick);
   u.writeRow(rec);
   return { ok: true, clockId: target.id };
@@ -468,7 +468,7 @@ function jumpToClock(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: Ves
     repaceFrom(u, clock);
   }
   settle(u, rec, toTick);
-  rec.appearedUpMs = u.up;
+  rec.committedUpMs = u.up;
   const arrivals = [...to.members.keys()].sort();
   moveVesselToClock(u, rec, to, toTick, true);
   if (!party) a.cooldowns.set('join', u.up + u.rules.time.joinCooldown * 1000);
@@ -734,7 +734,7 @@ function finishAdvance(u: UniverseCore, group: ClockRec, proposal: ProposalRec, 
     const rec = u.vessels.get(id);
     if (rec && rec.status !== 'passive' && rec.status !== 'tombstone') {
       settle(u, rec, toTick);
-      rec.appearedUpMs = u.up;
+      rec.committedUpMs = u.up;
     }
   }
   group.requestedRate = Math.min(group.requestedRate, 1);

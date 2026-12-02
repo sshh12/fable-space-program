@@ -254,7 +254,7 @@ describe('measured (the acceptance lines)', () => {
       rec.vy = 7000.5 + i;
       rec.vz = -0.25 * i - 0.5;
       rec.expiryBaseWallMs = proto.expiryBaseWallMs + i;
-      rec.appearedUpMs = 1_000_000 + i;
+      rec.committedUpMs = 1_000_000 + i;
       return rec;
     });
     const crafts = part((i) => [craft(`c${i}`, i % 3 === 0 ? `owner${i % 997}` : null, { command: i % 3 === 0 })]);
