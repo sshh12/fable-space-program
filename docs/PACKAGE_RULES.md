@@ -189,15 +189,21 @@ VIDEO_SCHEDULER_INTERNAL_ERROR, in the GPU driver): at 15:35 with four WebGPU Ch
      changes when every feature reports idle, which is a finding, not a tolerance to raise. A checkpoint
      marked `exact` in the manifest (most are) passes only when NO pixel differs from its reference; the
      few that are not exact say why and name the request that would make them so. They were
-     re-recorded on 2026-12-01 under LOOK 3, the render core's default since commit 92a7368d (the
-     candidate "3c", `corelook=6` on the switch: look 2 at and under sunlit white to the bit, a long
-     shoulder above it; lead decision of 2026-12-01), with the meter's sky rule, the re-baked Earth and
-     Moon tiles and two cloud-deck views that are exposed by the meter since (each note says so). 30 of
+     re-recorded on 2026-12-01 under LOOK 3, the render core's default since commit 92a7368d
+     (`corelook=3`: look 2 at and under sunlit white to the bit, a long shoulder above it; lead decision
+     of 2026-12-01), with the meter's sky rule and the re-baked Earth and Moon tiles; and nine of them
+     again on 2026-12-02: six that the meter's INCIDENT-LIGHT BOUND moves (on by default since commit
+     d620f1fc: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV;
+     `ocean-climb-400km`, `leo-nadir-day`, `translunar-earth`, `sweep-hud-leo`,
+     `sweep-separation-debris`, `sweep-app-pad`) and three whose pages no longer pin an exposure
+     (`lunar-terminator-20000km`, `lunar-terminator-5000km`, `shoreline`). No page of the manifest pins
+     an exposure now: every reference image is exposed by the meter (each note says so). 30 of
      the 33 are exact; `lunar-touchdown` (lead-8), `shoreline` (lead-9) and `sweep-lunar-orbit` (core-7)
      are compared within a tolerance. From then on the gate is yours to use: at full quality and with no
      menu open NOT ONE PIXEL of an exact checkpoint may move. A change that is MEANT to move pixels says
      which checkpoints it moves and asks the lead to re-record them. To tell your change from the new
-     curve, open the page with `corelook=2` (the look as it was until the flip; kept for one round). A
+     curve, open the page with `corelook=2` (the look as it was until the flip; kept for one round); from
+     the incident-light bound, with `coreincident=0` (the meter as it was; also one round). A
      view of the FAR SEA can come up in a second state on some loads (a thin line under the horizon, a
      few hundred to 1,500 pixels by a few levels; request lead-9): the gate gives an exact checkpoint up
      to three loads for that, and a comparison of your own that takes ONE load of such a view is
