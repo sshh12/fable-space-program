@@ -18,7 +18,8 @@ import type { IslandInput } from '@/sim/island';
 import { structureOf } from '@/sim/vessel';
 import { replayJournal } from '@/universe/host';
 import { controls } from '../unit/sim-island/helpers';
-import { TPS } from './fixtures';
+import type { UniverseRules } from '@/core/contracts/net';
+import { TPS, rulesWith } from './fixtures';
 import { FERRY, hostRig, type HostRig } from './hostRig';
 import { rule } from './mutation';
 
@@ -42,9 +43,9 @@ interface Pass {
   kept: string;
 }
 
-/** Fly one pass. `first`: which craft is entered and seated first (the order of the islands). */
-async function pass(closing: number, geometry: 'headOn' | 'crossing', mode: Mode, first: 'alpha' | 'beta' = 'alpha'): Promise<Pass> {
-  const rg = await hostRig(undefined, { padDuties: false });
+/** Fly one pass. `first`: which craft is entered and seated first (the order of the islands). `throttle`: of the craft under thrust (`burning`). */
+async function pass(closing: number, geometry: 'headOn' | 'crossing', mode: Mode, first: 'alpha' | 'beta' = 'alpha', rules: UniverseRules | undefined = undefined, throttle = 0.2): Promise<Pass> {
+  const rg = await hostRig(rules, { padDuties: false });
   const c = rg.u.rules.claim;
   const join = c.joinDistanceBase + c.joinClosingTime * closing;
   // Six seconds of flight and 1.5 km outside the join distance at the start.
@@ -64,8 +65,8 @@ async function pass(closing: number, geometry: 'headOn' | 'crossing', mode: Mode
   // slow crossing a burn of half a minute carries the burning craft a kilometre out of the encounter: there BOTH
   // burn alike, so the pass is the same pass and both islands are integrated.)
   if (mode === 'burning') {
-    expect(rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.2 }), sasHold: null }).receipt?.accepted).toBe(true);
-    if (geometry === 'crossing' && closing <= 100) expect(rg.host.input('bob', { kind: 'controls', vesselId: 'beta', controls: controls({ throttle: 0.2 }), sasHold: null }).receipt?.accepted).toBe(true);
+    expect(rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle }), sasHold: null }).receipt?.accepted).toBe(true);
+    if (geometry === 'crossing' && closing <= 100) expect(rg.host.input('bob', { kind: 'controls', vesselId: 'beta', controls: controls({ throttle }), sasHold: null }).receipt?.accepted).toBe(true);
   }
   const radii = structureOf(rg.host.vesselOf('alpha')!.vessel).boundingRadius + structureOf(rg.host.vesselOf('beta')!.vessel).boundingRadius;
   const measure = (): { gap: number; closing: number } => {
@@ -201,6 +202,50 @@ describe('two attended craft in separate islands are in one island before the di
       }, 300_000);
     }
   }
+
+  // REVIEW 2, N5. The reviewer: 60 km/s head-on, the mover burning: still two islands at a gap of 119,449 m and one
+  // island first at 118,949 m, against an armed margin of 120,200 m; "sound" at 15.5 km/s and, coasting, at
+  // 60 km/s. It is the PHASE of the control tick and no property of the thrust: the merge tick was the first control
+  // tick inside the join distance, which is up to a control tick of closing inside it (1,000 m at 30 km/s, 2,000 m
+  // at 60, 4,000 m at 120), and the join distance leaves 800 m to the armed margin.
+  for (const closing of [30_000, 60_000, 120_000]) {
+    rule('merge.tickAhead', `head-on at ${closing / 1000} km/s, coasting and with the mover under thrust, in both orders of the islands: one island while the gap is still OUTSIDE THE JOIN DISTANCE, a control tick of closing at most (review 2, N5)`, async () => {
+      for (const mode of ['inStep', 'burning'] as const) {
+        const ticks: number[] = [];
+        for (const first of ['alpha', 'beta'] as const) {
+          const p = await pass(closing, 'headOn', mode, first);
+          const label = `head-on ${closing} m/s ${mode}, ${first} first`;
+          expect(p.closing, label).toBeGreaterThan(closing * 0.97);
+          // THE PROOF: not only outside the armed margin: outside the join distance of the closing speed they have there.
+          expect(p.gap, `${label}: the gap at the merge tick against the armed margin`).toBeGreaterThan(p.armedMargin);
+          expect(p.gap, `${label}: the gap at the merge tick against the join distance`).toBeGreaterThan(p.joinDistance);
+          // And no earlier than it must be: within a control tick of closing of the join distance (and what the burn took off the straight line).
+          expect(p.gap, label).toBeLessThanOrEqual(p.joinDistance + (p.closing * 4) / TPS + 50);
+          expect(p.mergeTick, label).toBeGreaterThanOrEqual(p.decidedAt);
+          expect(p.together, label).toBe(true);
+          ticks.push(p.mergeTick);
+        }
+        // The order of the islands decides nothing.
+        expect(ticks[1], `head-on ${closing} m/s ${mode}`).toBe(ticks[0]);
+      }
+    }, 600_000);
+  }
+
+  rule('merge.thrustAhead', 'rules that leave 5 m between the join distance and the armed margin, head-on at 100 m/s, the mover at full throttle for the whole approach (it closes 6 m more than its straight line in the two seconds of the look-ahead, and its armed margin grows by 12 m): the merge tick allows for the worst-case acceleration of the rules, and the two are one island outside the armed margin of the closing speed they then have', async () => {
+    const base = rulesWith({}).claim;
+    const rules = rulesWith({ claim: { armedMarginBase: base.joinDistanceBase - 5 } });
+    for (const first of ['alpha', 'beta'] as const) {
+      const p = await pass(100, 'headOn', 'burning', first, rules, 1);
+      const label = `head-on 100 m/s at full throttle, ${first} first`;
+      // (The burn did close the pair faster than it came.)
+      expect(p.closing, label).toBeGreaterThan(101);
+      expect(p.gap, `${label}: the gap at the merge tick against the armed margin`).toBeGreaterThan(p.armedMargin);
+      // The allowance is the rules' worst case over the look-ahead (a t (t / 2 + armedClosingTime), t the lead and a control tick), less what the rules leave already.
+      const t = rules.claim.joinClosingTime + 4 / TPS;
+      expect(p.gap, label).toBeLessThanOrEqual(p.joinDistance + rules.claim.reachAcceleration * t * (t / 2 + rules.claim.armedClosingTime) + (p.closing * 4) / TPS);
+      expect(p.together, label).toBe(true);
+    }
+  }, 600_000);
 
   it('both orders of the islands, a second run and a replay of the journal: the same merge tick and the same island', async () => {
     for (const closing of [1000, 14_000]) {

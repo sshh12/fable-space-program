@@ -341,13 +341,16 @@ export function tellQueue(u: UniverseCore, siteId: string, clockId: string, all 
   if (!clock) return;
   const now = u.tickOf(clock);
   const plan = queuePlan(u, siteId, clockId);
+  const quoted = quoteNow(u);
   for (const [entry, at] of plan) {
-    const etaSeconds = Math.max(0, (at.tick - now) / TPS);
-    const readyWallMs = u.wall + etaSeconds * 1000;
+    // (Nobody is there to be told: the place stands, and is stated again when the session is back, `padSocketBack`.)
+    if (absent(u, entry)) continue;
+    const etaSeconds = heldSeconds(u, clock) + Math.max(0, (at.tick - now) / TPS);
+    const readyMs = quoted + etaSeconds * 1000;
     const told = entry.toldPosition !== 0;
-    const grownMs = told ? readyWallMs - entry.toldReadyWallMs : 0;
-    const moved = Math.abs(readyWallMs - entry.toldReadyWallMs) > u.rules.pads.safingTime * 1000;
-    const passed = grownMs > TICK_MS && u.wall >= entry.toldReadyWallMs - TICK_MS && !ruleOff('queue.passed');
+    const grownMs = told ? readyMs - entry.toldReadyUpMs : 0;
+    const moved = Math.abs(readyMs - entry.toldReadyUpMs) > u.rules.pads.safingTime * 1000;
+    const passed = grownMs > TICK_MS && quoted >= entry.toldReadyUpMs - TICK_MS && !ruleOff('queue.passed');
     let reason: LaunchDelay | null = at.delay;
     if (grownMs > TICK_MS) reason = { kind: at.delay?.kind ?? why ?? 'padOccupied', seconds: grownMs / 1000 };
     if (ruleOff('queue.reason')) reason = null;
@@ -355,10 +358,39 @@ export function tellQueue(u: UniverseCore, siteId: string, clockId: string, all 
     // (A reason that lapses while the estimate stands needs no message; a new one is stated.)
     if (!all && entry.toldPosition === at.position && !moved && !passed && (kind === null || kind === entry.toldReason)) continue;
     entry.toldPosition = at.position;
-    entry.toldReadyWallMs = readyWallMs;
+    entry.toldReadyUpMs = readyMs;
     entry.toldReason = kind;
     u.effect({ kind: 'spawnQueued', accountId: entry.accountId, reqId: entry.reqId, position: at.position, etaSeconds, padClass: entry.padClass, reason });
   }
+}
+
+/**
+ * THE QUEUE AFTER AN OUTAGE (review 2, N7).
+ *
+ * (a) A QUOTE IS A MOMENT OF UP-TIME. The wait of a request is counted on its clock, and the clocks stand while
+ * the universe is down: so does the quote (`QueueEntry.toldReadyUpMs`). It was a wall time, which runs through
+ * an outage: after two hours down a request was told `padOccupied, 7200 s` on an estimate of 140 s. A reason's
+ * seconds are what the WAIT grew by. And the wait does include the rest of a resume window (5.2: the live clock
+ * and the cohorts are held): the estimate says so when it is made inside one, and nothing grows at its end.
+ *
+ * (b) A REQUEST WHOSE SESSION IS NOT THERE IS NOT SEATED. A session whose socket is lost keeps its place for its
+ * reconnect grace (5.9: the place is the session's) and is passed over by a pad that frees: whoever waits behind
+ * it and is there is seated. It is seated, in its place, when its socket is back (`padSocketBack` serves the
+ * queue), and dropped with its session when the grace ends (`sessionGone`). No pad stands held for nobody: before,
+ * a request that never resumed after a restart was seated in its turn and its pad stood held until the pad's
+ * disconnect grace rolled the seat back.
+ */
+const quoteNow = (u: UniverseCore): number => (ruleOff('queue.upTime') ? u.wall : u.up);
+
+/** What is left of a resume window on a clock that it holds, s. */
+function heldSeconds(u: UniverseCore, clock: ClockRec): number {
+  if (u.liveHeldUntilUpMs === null || (clock.kind !== 'live' && clock.kind !== 'cohort')) return 0;
+  return Math.max(0, u.liveHeldUntilUpMs - u.up) / 1000;
+}
+
+/** True for a waiting request whose session has lost its socket (it is in its reconnect grace: `sessions.socketLost`). */
+function absent(u: UniverseCore, entry: QueueEntry): boolean {
+  return u.pilots.get(entry.accountId)?.connected === false && !ruleOff('queue.absent');
 }
 
 /** The plan of a site changed otherwise than by a pad freeing (a stay extended, a vehicle cleared early): every queue of the site is told. */
@@ -375,7 +407,8 @@ export function serveQueue(u: UniverseCore, siteId: string, clockId: string): vo
   if (!clock) return;
   for (let guard = 0; guard < 1000; guard++) {
     const tick = u.tickOf(clock);
-    const left = waiting(u, siteId, clockId);
+    // (Who is there: a request whose session has lost its socket keeps its place and is passed over, N7.)
+    const left = waiting(u, siteId, clockId).filter((q) => !absent(u, q));
     if (left.length === 0) break;
     let seated = false;
     // Each free pad, the smallest class first, takes the first request of the largest class it may serve.
@@ -405,6 +438,10 @@ function armQueueTimer(u: UniverseCore, siteId: string, clockId: string): void {
   u.disarm(key);
   const clock = u.clockOf(clockId);
   if (!clock) return;
+  // (For the requests whose sessions are there: a pad that frees while only absent sessions wait seats nobody,
+  // and the queue is served again when one of them is back. The first tick is the plan's first all the same: a
+  // pad planned for an absent request takes the next one that is there.)
+  if (!waiting(u, siteId, clockId).some((q) => !absent(u, q))) return;
   let first: number | null = null;
   for (const at of queuePlan(u, siteId, clockId).values()) if (first === null || at.tick < first) first = at.tick;
   if (first === null) return;
@@ -416,7 +453,8 @@ function armQueueTimer(u: UniverseCore, siteId: string, clockId: string): void {
   // AND WHEN THE TIME AN ENTRY WAS LAST TOLD COMES (lead decision F12): a plan that is later by then is told there, with its reason.
   if (!ruleOff('queue.passed')) {
     for (const q of waiting(u, siteId, clockId)) {
-      const toldUp = u.up + (q.toldReadyWallMs - u.wall);
+      if (absent(u, q)) continue;
+      const toldUp = u.up + (q.toldReadyUpMs - quoteNow(u));
       if (q.toldPosition !== 0 && toldUp > u.up && (up === null || toldUp < up)) up = toldUp;
     }
   }
@@ -499,7 +537,7 @@ export function spawn(u: UniverseCore, accountId: string, reqId: number, request
     return { state: 'seated', vesselId: rec.id, clockId: clock.id, siteId: pad.siteId, padId: pad.padId };
   }
   if (ruleOff('queue.waits')) return refuse('Every pad of the class is taken');
-  const entry: QueueEntry = { accountId, reqId, request, facts, padClass, clockId: clock.id, seq: u.nextNumber(), toldPosition: 0, toldReadyWallMs: 0, toldReason: null };
+  const entry: QueueEntry = { accountId, reqId, request, facts, padClass, clockId: clock.id, seq: u.nextNumber(), toldPosition: 0, toldReadyUpMs: 0, toldReason: null };
   u.queue.push(entry);
   tellQueue(u, request.site, clock.id);
   armQueueTimer(u, request.site, clock.id);
@@ -877,11 +915,11 @@ export function padSocketBack(u: UniverseCore, accountId: string): void {
     armInterval(u, found.pad, found.interval);
   }
   const entry = u.queue.find((q) => q.accountId === accountId);
-  // A resume inside the grace keeps the place: the directory states it again.
-  if (entry && !ruleOff('queue.resume')) {
-    entry.toldPosition = 0;
-    tellQueue(u, entry.request.site, entry.clockId);
-  }
+  if (!entry) return;
+  // A resume inside the grace keeps the place: the directory states it again. And the session is there again:
+  // a pad that freed while it was not, and that nobody behind it took, is its own now (N7).
+  if (!ruleOff('queue.resume')) entry.toldPosition = 0;
+  serveQueue(u, entry.request.site, entry.clockId);
 }
 
 /**

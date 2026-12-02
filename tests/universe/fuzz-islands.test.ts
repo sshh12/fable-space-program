@@ -39,11 +39,12 @@ import { describe, expect, it } from 'vitest';
 import { WARP_LEVELS } from '@/core/contracts/defs';
 import type { TimeRequest } from '@/core/contracts/net';
 import { v3 } from '@/core/math/vec3';
+import { comStateOf, type Island } from '@/sim/island';
 import { islandParty } from '@/universe/claims';
+import { rowRadius } from '@/universe/host';
 import type { VesselRec } from '@/universe/records';
 import { switchRulesOff, type RuleSwitch } from '@/universe/ruleSwitch';
 import { isSolidFor } from '@/universe/solid';
-import { structureOf } from '@/sim/vessel';
 import { controls } from '../unit/sim-island/helpers';
 import { DAY, TPS, pick, rulesWith } from './fixtures';
 import { report } from './hostRestore';
@@ -102,6 +103,12 @@ interface Model {
   /** The model walks the directory's maps by key (`walk`). */
   ordered: boolean;
 }
+
+/** The centre of mass of a member where the island has it at its tick (the point a row holds: `UniverseHost.rowState`). */
+const comOf = (island: Island, id: string): { x: number; y: number; z: number } => {
+  const vessel = island.member(id)!.vessel;
+  return v3.add(island.stateOf(id)!.r, v3.sub(comStateOf(vessel).r, vessel.r));
+};
 
 const pickOf = <T>(m: Model, list: readonly T[]): T | undefined => list[Math.floor(m.next() * list.length)];
 const count = (map: Map<string, number>, key: string, n = 1): void => void map.set(key, (map.get(key) ?? 0) + n);
@@ -531,18 +538,19 @@ function invariants(m: Model): void {
         if (onClock && (b.islandId !== rec.id || b.id < a.id)) continue;
         if (!onClock && !(b.status === 'passive' && isSolidFor(u, b, clock, party, t))) continue;
         const member = inIsland.has(b.id);
-        // THE MEASURE (builder F5; seeds 446, 747, 931). Two members of one island: THE ISLAND'S OWN, between the
-        // vessels' origins with the island's bounding radii (what contact and capture are evaluated in). A vessel
-        // that is not in the island: the directory's rows, the centres of mass on their conics with the rows'
-        // radii, each the sphere about the centre of mass that contains the island's sphere (`host.rowRadius`):
-        // two vessels that overlap by the island's measure overlap by the rows', so a pair that the rows call
-        // apart and the island then calls overlapping has moved. (Before, the lane compared the island's
-        // distance with the rows' radii, and the rows held the island's radius about another point.)
+        // THE MEASURE IS ONE (builder F7; review 2, N4; seeds 446, 747, 931): THE VESSELS' EXTENTS ABOUT THEIR
+        // CENTRES OF MASS (`host.rowRadius`), between the centres of mass. Two members of one island: where the
+        // ISLAND has them at its tick, with the extents of the vessels as the island holds them now. A vessel that
+        // is not in the island: the directory's rows, the centres of mass on their conics with the rows' radii,
+        // which are that same extent as last reported. (F5 measured two members as the island does, between
+        // origins with the island's bounding radii about the origins, while a row held the sum of that radius and
+        // the distance of the centre of mass from the origin; with a row that holds the extent itself that measure
+        // would call for a U5 pair between two craft whose hulls are fifteen metres apart: seed 446.)
         let distance: number | null = null;
         let reach = a.radius + b.radius;
         if (member) {
-          distance = v3.dist(h.island.stateOf(a.id)!.r, h.island.stateOf(b.id)!.r);
-          reach = structureOf(h.island.member(a.id)!.vessel).boundingRadius + structureOf(h.island.member(b.id)!.vessel).boundingRadius;
+          distance = v3.dist(comOf(h.island, a.id), comOf(h.island, b.id));
+          reach = rowRadius(h.island.member(a.id)!.vessel) + rowRadius(h.island.member(b.id)!.vessel);
         } else if (a.headTick <= t) distance = u.separation(a, b, t)?.distance ?? null;
         if (distance === null) continue;
         const key = `${rec.id}|${a.id}|${b.id}`;

@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import type { JournalRow } from '@/core/contracts/universe';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { canonicalPoseOp, isCanonicalPoseOp } from '@/net';
-import { replayJournal } from '@/universe/host';
+import { replayJournal, rowRadius } from '@/universe/host';
 import { HostMessages } from '@/universe/messages';
 import type { Effect } from '@/universe/records';
 import { orbiter } from '../unit/sim-island/helpers';
@@ -517,28 +517,50 @@ describe('review 1, finding 4 on real islands: who is the later arrival', () => 
 // RADII, and a radius about the origin is no radius about the centre of mass: 31.9 m apart against 26.5 m, "not
 // overlapping", and no pair was opened: contact and capture stayed on between a craft and one that had appeared
 // inside its bounding sphere. A row's radius is the radius of the sphere about the row's point (`host.rowRadius`).
-describe('the measure of a U5 pair is the sphere about the point the row holds (the island fuzzer\'s seed 446)', () => {
-  rule('row.radius', 'a ship that becomes solid 22 m ahead of a long vehicle with its pilot aboard, inside its bounding sphere by the island\'s measure while their centres of mass are further apart than the two bounding radii: the rows\' spheres contain the island\'s, and U5 opens the pair in the directory and in the island', async () => {
+//
+// BUILDER F7 (review 2, N4): THAT SPHERE IS THE VESSEL'S EXTENT ABOUT ITS CENTRE OF MASS AND NO MORE. F5 made it the
+// sphere about the centre of mass that CONTAINS the island's sphere about the origin, which is about 2.5 times the
+// vessel; the ship of seed 446 was "inside" the ferry by it. It is not: the ferry's origin is at its nose, its
+// hull lies behind it, and the ship stands 22 m AHEAD of the nose: the two hulls are more than ten metres apart.
+// U5 is about a vessel that becomes solid inside another: no pair. A ship that appears where the ferry's hull is
+// is one.
+describe('the measure of a U5 pair is the extent of each vessel about the point its row holds (the island fuzzer\'s seed 446; review 2, N4)', () => {
+  /** A ferry with its pilot aboard and a ship entered `ahead` metres ahead of its origin, once the ship is in the island. */
+  async function beside(ahead: number) {
     const rg = await hostRig(undefined, { padDuties: false });
     rg.parked('ferry', 'dan', 0, rg.u.liveTick(), FERRY);
     const islandId = rg.seat('dan', 'ferry').islandId;
     rg.run(1);
-    rg.parked('capsule', 'own', 22, rg.u.liveTick());
+    rg.parked('capsule', 'own', ahead, rg.u.liveTick());
     const hosted = rg.host.islands.get(islandId)!;
     for (let k = 0; k < 150 && !hosted.island.member('capsule'); k++) rg.run(0.1);
     const island = hosted.island;
     expect(island.member('capsule')).toBeTruthy();
     const ferry = rg.u.vessel('ferry')!;
     const capsule = rg.u.vessel('capsule')!;
-    // The case: overlapping by the island's measure; the centres of mass further apart than the island's two radii.
     const origins = v3.dist(island.stateOf('ferry')!.r, island.stateOf('capsule')!.r);
-    const radii = structureOf(island.member('ferry')!.vessel).boundingRadius + structureOf(island.member('capsule')!.vessel).boundingRadius;
+    const islandRadii = structureOf(island.member('ferry')!.vessel).boundingRadius + structureOf(island.member('capsule')!.vessel).boundingRadius;
     const rows = rg.u.separation(ferry, capsule, Math.max(island.tick, ferry.headTick, capsule.headTick))!.distance;
-    expect(origins).toBeLessThan(radii - 2);
-    expect(rows).toBeGreaterThan(radii);
-    // The rows' spheres contain the island's: whatever overlaps for the island overlaps for the directory.
-    expect(ferry.radius + capsule.radius).toBeGreaterThan(rows);
-    expect(ferry.radius).toBeGreaterThanOrEqual(structureOf(island.member('ferry')!.vessel).boundingRadius + v3.len(island.member('ferry')!.vessel.mp.com) - 1e-9);
+    return { rg, islandId, island, ferry, capsule, origins, islandRadii, rows };
+  }
+
+  it('a ship that becomes solid 22 m ahead of a ferry\'s nose is inside the island\'s sphere about the ferry\'s origin and 12 m clear of its extent about its centre of mass: NO pair, contact stays on between the two', async () => {
+    const { rg, islandId, island, ferry, capsule, origins, islandRadii, rows } = await beside(22);
+    // The case of seed 446: overlapping by the island's spheres about the origins; the centres of mass 31.9 m apart.
+    expect(origins).toBeLessThan(islandRadii - 2);
+    expect(rows).toBeGreaterThan(islandRadii);
+    // The rows hold the extents about the centres of mass (a ferry 14.7 m where the sum gave 32.9 m), and by them the two are apart.
+    expect(ferry.radius).toBe(rowRadius(island.member('ferry')!.vessel));
+    expect(ferry.radius).toBeLessThan(0.7 * structureOf(island.member('ferry')!.vessel).boundingRadius);
+    expect(rows - ferry.radius - capsule.radius).toBeGreaterThan(10);
+    expect([...rg.u.islands.get(islandId)!.clearing.keys()]).toEqual([]);
+    expect(island.clearingPairs).toEqual([]);
+    expect(clearings(rg)).toEqual([]);
+  }, 120_000);
+
+  it('a ship that becomes solid where the ferry\'s hull is (8 m behind its nose): the extents overlap and U5 opens the pair in the directory and in the island', async () => {
+    const { rg, islandId, island, ferry, capsule, rows } = await beside(-8);
+    expect(rows).toBeLessThan(ferry.radius + capsule.radius - 2);
     // The pair, from the tick the copy is in the island: in the directory's record and in the island (contact off).
     expect([...rg.u.islands.get(islandId)!.clearing.keys()]).toEqual(['capsule|ferry']);
     expect(island.clearingPairs.some((p) => (p.a === 'ferry' && p.b === 'capsule') || (p.a === 'capsule' && p.b === 'ferry'))).toBe(true);

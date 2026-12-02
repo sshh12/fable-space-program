@@ -485,9 +485,13 @@ export interface QueueEntry {
   clockId: string;
   /** Order of arrival. */
   seq: number;
-  /** What was last told: the place and the wall time the wait was estimated to end at. */
+  /**
+   * What was last told: the place and the moment the wait was estimated to end at, IN UP-TIME (review 2, N7: a
+   * wait is counted on the clocks, which stand while the universe is down; kept as a wall time, every quote
+   * was "passed" by the length of an outage and the next telling gave that length as a pad's delay).
+   */
   toldPosition: number;
-  toldReadyWallMs: number;
+  toldReadyUpMs: number;
   /** The kind of delay last told with the estimate (lead decision F12); null = the plain plan. */
   toldReason: import('@/core/contracts/net').LaunchDelay['kind'] | null;
 }

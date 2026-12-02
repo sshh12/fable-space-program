@@ -11,6 +11,7 @@ import type { StoredUniverse } from '@/core/contracts/universe';
 import { padsOf } from '@/universe/pads';
 import { ToldGate } from '@/universe/told';
 import { HEAVY_FACTS, circular, fly, heavyCrowd, heavyRequest, pick, rig, rulesWith, ship, type Rig } from './fixtures';
+import { rule } from './mutation';
 import { restoredFrom, stateDiff } from './restore-audit';
 
 /** The directory is killed at its last batch and comes back from its store, in the same rig. `downSeconds`: the universe was down that long (the wall clock moved, up-time did not). */
@@ -133,16 +134,101 @@ describe('the directory restored from its store (15.4; review 1, finding 3)', ()
     back.wait(2);
     expect(back.u.liveTick()).toBeGreaterThan(tickAtKill);
     // The sessions that filled the other pads never come back: the pad's disconnect grace (20 s from the restart)
-    // rolls their seats back, and THE QUEUE OF BEFORE THE RESTART IS SERVED IN ITS ORDER: bob, then cat.
+    // rolls their seats back, and THE QUEUE OF BEFORE THE RESTART IS SERVED IN ITS ORDER, FOR WHO IS THERE: bob.
+    // cat has not resumed: it keeps its place and takes no pad (review 2, N7: the test below).
     const later = back.effects();
     const seated = pick(later, 'seatResult').filter((s) => s.ok);
-    expect(seated.map((s) => [s.accountId, s.reqId])).toEqual([['bob', 2], ['cat', 3]]);
-    expect(back.u.queue).toEqual([]);
-    // And the reconnect grace (from the restart) ends the sessions that did not resume.
+    expect(seated.map((s) => [s.accountId, s.reqId])).toEqual([['bob', 2]]);
+    expect(back.u.queue.map((q) => q.accountId)).toEqual(['cat']);
+    // And the reconnect grace (from the restart) ends the sessions that did not resume, cat's request with its session.
     back.wait(back.u.rules.disconnect.reconnectGrace);
     expect(back.u.pilots.has('fill-1')).toBe(false);
     expect(back.u.pilots.has('cat')).toBe(false);
+    expect(back.u.queue).toEqual([]);
     expect([...back.u.pilots.keys()].sort()).toEqual(['ann', 'bob', 'dan']);
+  });
+
+  // REVIEW 2, N7: THE QUEUE AFTER AN OUTAGE. The reviewer's restart: three restores in a row, the last after two
+  // hours down, then `restarted`; q1 (bob) resumes, q2 (cat) never does. Seen then: a waiting request was told
+  // `padOccupied, seconds: 7200` on an estimate of 140 s, and q2 was seated in its turn 60 s after the restart, its
+  // pad held for a pilot who was not there until the grace rolled the seat back.
+  rule('queue.absent', 'the reviewer\'s restart (three restores, the last after two hours down; q1 resumes, q2 never does): q1 is told its place at once with an estimate that holds the rest of the resume window and nothing of the outage; a pad that frees seats q1; q2 keeps its place, is told nothing, takes NO pad, and its request ends with its session at the grace', async () => {
+    const { rg, pad } = await crowd();
+    rg.wait(5);
+    rg.effects();
+    const quotedUp = (r: Rig, who: string): number => r.u.queue.find((q) => q.accountId === who)!.toldReadyUpMs;
+    const left = (quotedUp(rg, 'bob') - rg.time.upMs()) / 1000;
+    expect(left).toBeGreaterThan(60);
+    const catQuote = quotedUp(rg, 'cat');
+    const back = killed(killed(killed(rg), 0), 7200);
+    expect(back.u.restarted(false)).toBe(7_200_000);
+    expect(back.u.queue.map((q) => [q.accountId, q.toldPosition])).toEqual([['bob', 1], ['cat', 2]]);
+    // q1 resumes a second after the restart: its place again, at once, and the wait as it is: what was left of it
+    // when the universe went down, and the 29 s the live clock is still held. No reason: nothing grew by a pad.
+    back.wait(1);
+    back.effects();
+    back.u.socketBack('bob');
+    const told = pick(back.effects(), 'spawnQueued');
+    expect(told.map((q) => q.accountId)).toEqual(['bob']);
+    expect(told[0]).toMatchObject({ position: 1, reason: null });
+    expect(told[0]!.etaSeconds).toBeCloseTo(left + back.u.rules.time.resumeWindow - 1, 3);
+    // The pads' disconnect grace (20 s of up-time from the restart) rolls back the seats of the sessions that did
+    // not come back; the resume window ends at 30 s. Up to 45 s after the restart:
+    back.wait(44);
+    const fx = back.effects();
+    // q1 is seated on a pad that freed.
+    expect(pick(fx, 'seatResult').filter((s) => s.ok).map((s) => [s.accountId, s.reqId])).toEqual([['bob', 2]]);
+    // q2 is not there: it keeps its place and its quote, is told nothing, and NO PAD IS HELD FOR IT: every pad of
+    // the site but q1's is free.
+    expect(back.u.queue.map((q) => q.accountId)).toEqual(['cat']);
+    expect(quotedUp(back, 'cat')).toBe(catQuote);
+    expect(pick(fx, 'spawnQueued').filter((q) => q.accountId === 'cat')).toEqual([]);
+    const held = [...padsOf(back.u).values()].filter((p) => p.siteId === pad.siteId).flatMap((p) => p.timetable.intervals.filter((i) => i.phase !== 'done' && i.phase !== 'safing').map((i) => i.accountId));
+    expect(held).toEqual(['bob']);
+    expect([...back.u.vessels.values()].filter((v) => v.crafts.some((c) => c.ownerId === 'cat'))).toEqual([]);
+    // Nobody was told a delay of the outage's length, at any moment.
+    for (const q of [...told, ...pick(fx, 'spawnQueued')]) expect(q.reason?.seconds ?? 0).toBeLessThan(back.u.rules.time.resumeWindow);
+    // The reconnect grace ends q2's session, and its request with it: refused, with the reason.
+    back.wait(back.u.rules.disconnect.reconnectGrace);
+    expect(back.u.pilots.has('cat')).toBe(false);
+    expect(back.u.queue).toEqual([]);
+    expect(pick(back.effects(), 'seatResult')).toContainEqual(expect.objectContaining({ accountId: 'cat', ok: false, reason: 'The session ended' }));
+  });
+
+  it('a request whose session comes back inside its grace AFTER a pad has freed is seated there and then, in its place', async () => {
+    const { rg } = await crowd();
+    rg.wait(5);
+    const back = killed(rg, 40);
+    back.u.restarted(false);
+    back.wait(1);
+    back.u.socketBack('cat');
+    // 35 s after the restart: the fillers' seats are rolled back, the live clock runs. bob, FIRST in the queue, is
+    // not back: cat, behind it, has a pad; bob still has the first place.
+    back.wait(34);
+    const fx = back.effects();
+    expect(pick(fx, 'seatResult').filter((s) => s.ok).map((s) => s.accountId)).toEqual(['cat']);
+    expect(back.u.queue.map((q) => q.accountId)).toEqual(['bob']);
+    // bob is back 40 s after the restart, inside the reconnect grace: seated at once on a pad that stands free.
+    back.wait(5);
+    expect(back.u.pilots.get('bob')).toMatchObject({ connected: false });
+    back.u.socketBack('bob');
+    expect(pick(back.effects(), 'seatResult')).toContainEqual(expect.objectContaining({ accountId: 'bob', reqId: 2, ok: true }));
+    expect(back.u.queue).toEqual([]);
+  });
+
+  rule('queue.upTime', 'a quote is a moment of up-time: the wall clock steps two hours while the universe is up (a corrected clock, a suspended host) and a request leaves the queue: who still waits is not told that its wait grew by 7,200 s for an occupied pad; its place moved, its estimate did not', async () => {
+    const { rg } = await crowd();
+    rg.wait(5);
+    rg.effects();
+    const cat = rg.u.queue.find((q) => q.accountId === 'cat')!;
+    const quote = cat.toldReadyUpMs;
+    rg.time.down(7_200_000);
+    expect(rg.u.cancelSpawn('bob')).toBe(true);
+    const told = pick(rg.effects(), 'spawnQueued');
+    expect(told.map((q) => [q.accountId, q.position])).toEqual([['cat', 1]]);
+    expect(told[0]!.reason?.seconds ?? 0).toBeLessThan(60);
+    // (The estimate SHRANK: the launch ahead of it is gone.)
+    expect(cat.toldReadyUpMs).toBeLessThanOrEqual(quote);
   });
 
   it('an outage longer than the resume window and the grace: a session that comes back late has lost its seat, and its craft is where it was, its own, with every date moved by the outage', async () => {

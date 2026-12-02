@@ -230,19 +230,40 @@ const JOURNAL_ROW_OVERHEAD = 64;
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * THE RADIUS OF A ROW IS THE RADIUS OF A SPHERE ABOUT THE ROW'S POINT (the island fuzzer's seeds 446, 747 and
- * 931). A row holds the state of the vessel's CENTRE OF MASS (the point that is on the conic); the island's
- * bounding radius of a vessel is measured about its ORIGIN, and the island measures every pair between origins.
- * Written to the row as it was, that radius made a sphere about the wrong point: a long vehicle has its centre of
- * mass ten metres and more from its origin, and the directory judged two craft whose bounding spheres overlapped
- * as apart (U5 opened no pair for a ship that became solid inside another; a claimed ship beside a parked one
- * was not a pair), or as overlapping when they were not. The row's radius is the bounding radius PLUS THE
- * DISTANCE OF THE CENTRE OF MASS FROM THE ORIGIN: the sphere about the centre of mass that contains the island's
- * sphere of the vessel whatever its attitude. Every measure the directory makes on rows (U5, the join distance
- * and the armed margin of a copy, U8, U10, U11) is then at least as early as the island's own.
+ * THE EXTENT OF A VESSEL ABOUT ITS CENTRE OF MASS: THE ONE MEASURE OF THE DIRECTORY (review 2, N4; the island
+ * fuzzer's seed 446). A row holds the state of the vessel's CENTRE OF MASS (the point that is on the conic), so
+ * its radius is the radius of a sphere about THAT point: the largest distance from the centre of mass of any
+ * point of any part's bound (`PartDef.bounds`: a cylinder about the part's own axis, the bound the island's
+ * structure makes its `boundingRadius` about the vessel's ORIGIN from). Every part lies inside it whatever the
+ * attitude, so two vessels whose hulls overlap overlap by it; and nothing is added to it: it is the smallest
+ * sphere about the centre of mass that holds those bounds (a capsule 5.0 m, a ferry 14.7 m, a whole stack 74 m).
+ *
+ * Every measure the directory makes on rows reads it (`VesselRec.radius`): the U5 pair and the place the range
+ * moves a vessel to, the reach of the screening (U8, U10), `mayLeave` (U11), the join distance and the armed
+ * margin of a copy; and the fuzzer's lane on real islands measures two vessels by this function and no other.
+ * The island's own tests of its members (`Island.reach`, its Armed tier) stay the island's: spheres of
+ * `Structure.boundingRadius` about the origins. The two differ by less than the two vessels' lengths, the host
+ * hands the island's own measurement to the directory where the island decided by it (`admit`, `reserve`), and
+ * neither is a bound of the other.
+ *
+ * (Before: the row held the island's radius about the origin, a sphere about the wrong point, and a ship that
+ * became solid inside a long vehicle was "apart" (seed 446); then that radius PLUS the distance of the centre of
+ * mass from the origin, the sphere about the centre of mass that contains the island's sphere: sound and about
+ * 2.2 times too large (a ferry 32.9 m, a whole stack 164.7 m), so that two ferries at rest 60 m apart were refused a warp
+ * for a "contact predicted": proximity alone blocked, against U11. The switch `row.radius` gives that sum.)
  */
 export function rowRadius(vessel: Vessel): number {
-  return structureOf(vessel).boundingRadius + (ruleOff('row.radius') ? 0 : v3.len(vessel.mp.com));
+  const st = structureOf(vessel);
+  const com = vessel.mp.com;
+  if (ruleOff('row.radius')) return st.boundingRadius + v3.len(com);
+  let radius = 0;
+  for (const p of vessel.parts) {
+    // (The centre of mass in the part's own frame; the farthest point of a cylinder about the frame's Y axis is on the rim of one of its two ends, on the side away from the point.)
+    const b = p.def.bounds;
+    const at = quat.rotateInv(p.rot, v3.sub(com, p.pos));
+    radius = Math.max(radius, Math.hypot(Math.hypot(at.x, at.z) + b.radius, Math.max(Math.abs(at.y - b.yMin), Math.abs(at.y - b.yMax))));
+  }
+  return radius;
 }
 
 /** A conic as the five values that make it (`makeOrbit`): what a journal row and a `far` document hold of one. */
@@ -2405,9 +2426,11 @@ export class UniverseHost {
     const spread = (maxTick - minTick + CONTROL_TICK_STEPS) / TPS;
     const closing = 2 * (vmax + c.reachAcceleration * spread);
     const join = c.joinDistanceBase + c.joinClosingTime * closing;
-    // What the merge rule looks at (`approachTick`: inside the join distance within the closing time, from where
-    // the two stand, the lagging one brought forward), and what a rails advance may not pass within a neighbour refresh.
-    const merge = join + 2 * rmax + closing * (c.joinClosingTime + CONTROL_TICK_STEPS / TPS + 3 * spread);
+    // What the merge rule looks at (`approachTick`: inside the join distance, a control tick of relative motion and
+    // the thrust of the look-ahead within the closing time, from where the two stand, the lagging one brought
+    // forward), and what a rails advance may not pass within a neighbour refresh.
+    const ahead = c.joinClosingTime + CONTROL_TICK_STEPS / TPS;
+    const merge = join + 2 * rmax + closing * (c.joinClosingTime + 2 * CONTROL_TICK_STEPS / TPS + 3 * spread) + c.reachAcceleration * ahead * (ahead / 2 + c.armedClosingTime);
     const size = Math.max(merge, join + 2 * rmax + closing * (c.neighbourRefresh + spread) + (c.reachAcceleration * c.neighbourRefresh * c.neighbourRefresh) / 2);
     const cells = new Map<number, string[]>();
     for (const m of members) {
@@ -2791,8 +2814,23 @@ export class UniverseHost {
    * between the bounding spheres against `joinDistanceBase + joinClosingTime x closing speed`) on the pair's
    * relative motion, each member on a straight line from its state at its island's tick. Null when no pair
    * comes that near within the lead. Over the lead a straight line is the coast to within the tide of the pair's
-   * separation (centimetres) and, under thrust, to within what the margin to the armed distance allows; a pair
-   * that changes course is judged again at the next control tick.
+   * separation (centimetres); a pair that changes course is judged again at the next control tick, until its
+   * merge tick is decided.
+   *
+   * THE MARGIN OF THE PREDICTION (review 2, N5). The two must be ONE island before either is inside the other's
+   * armed margin, at every closing speed, coasting or under thrust. Two things stood between the rule above
+   * and that:
+   *   1. A MERGE TICK IS A CONTROL TICK, and the first control tick INSIDE the join distance is up to a control
+   *      tick of relative motion inside it: 2,000 m at 60 km/s, where the join distance leaves 800 m to the armed
+   *      margin (seen: two islands at a gap of 119,449 m, armed margin 120,200 m). The tick is the first at which
+   *      the pair is within ONE CONTROL TICK OF ITS RELATIVE SPEED of the join distance: at the tick before it was
+   *      not, so at this one it is still outside the join distance itself (switch `merge.tickAhead`).
+   *   2. A MOVER UNDER THRUST is nearer at the merge tick than its straight line, and closes faster: by the
+   *      worst-case mutual acceleration of the rules (`claim.reachAcceleration`, the bound every reach time is
+   *      computed with) over the look-ahead (the lead and that control tick), `a t^2 / 2` of distance and
+   *      `armedClosingTime x a t` of armed margin. What the join distance does not already leave to the armed
+   *      margin at the pair's closing speed is added (`thrustAhead`: nothing with the default rules, where the
+   *      two bases are 800 m apart; switch `merge.thrustAhead`).
    */
   private approachTick(a: HostedIsland, b: HostedIsland): number | null {
     const c = this.u.rules.claim;
@@ -2801,6 +2839,11 @@ export class UniverseHost {
     const first = Math.ceil(at / CONTROL_TICK_STEPS) * CONTROL_TICK_STEPS;
     const da = (at - a.island.tick) / TPS;
     const db = (at - b.island.tick) / TPS;
+    const controlTick = ruleOff('merge.tickAhead') ? 0 : CONTROL_TICK_STEPS / TPS;
+    const ahead = lead + CONTROL_TICK_STEPS / TPS;
+    const thrust = ruleOff('merge.thrustAhead') ? 0 : c.reachAcceleration * ahead * (ahead / 2 + c.armedClosingTime);
+    /** What the thrust of the look-ahead needs beyond what the join distance leaves to the armed margin at this closing speed, m. */
+    const thrustAhead = (closing: number): number => Math.max(0, thrust - (c.joinDistanceBase - c.armedMarginBase) - (c.joinClosingTime - c.armedClosingTime) * closing);
     // (The mutation: only where the two stand now is looked at, as before this rule: a pair that is already inside.)
     const steps = ruleOff('merge.predicted') ? 0 : Math.ceil((lead * TPS) / CONTROL_TICK_STEPS);
     let best: number | null = null;
@@ -2814,15 +2857,16 @@ export class UniverseHost {
         const w = v3.sub(mb.s.v, sa.v);
         const d0 = v3.sub(v3.addScaled(mb.s.r, mb.s.v, mb.s.exact ? 0 : db), v3.addScaled(sa.r, sa.v, sa.exact ? 0 : da));
         const reach = ra + mb.radius;
+        const speed = v3.len(w);
         // Not inside within the lead at any closing speed: the next pair.
-        if (v3.len(d0) - reach > c.joinDistanceBase + (c.joinClosingTime + lead) * v3.len(w) + (first - at) / TPS * v3.len(w)) continue;
+        if (v3.len(d0) - reach > c.joinDistanceBase + (c.joinClosingTime + lead + controlTick) * speed + (first - at) / TPS * speed + thrust) continue;
         for (let k = 0; k <= steps; k++) {
           const tick = k === 0 ? at : first + (k - 1) * CONTROL_TICK_STEPS;
           if (best !== null && tick >= best) break;
           const d = v3.addScaled(d0, w, (tick - at) / TPS);
           const dist = v3.len(d);
-          const closing = dist > 0 ? -v3.dot(d, w) / dist : 0;
-          if (dist - reach <= c.joinDistanceBase + c.joinClosingTime * Math.max(0, closing)) {
+          const closing = dist > 0 ? Math.max(0, -v3.dot(d, w) / dist) : 0;
+          if (dist - reach <= c.joinDistanceBase + c.joinClosingTime * closing + controlTick * speed + thrustAhead(closing)) {
             best = tick;
             break;
           }
