@@ -1243,8 +1243,9 @@ Owned paths as before: `src/render/ocean/**`, `labs/ocean/**`, `tests/browser/oc
 `data/defs/render/earth.ocean.json`, this file. New files: `src/render/ocean/fingerprint.ts`,
 `tests/browser/ocean/states.spec.ts`, `dawn.spec.ts`, `climb.spec.ts`. Requests filed: `ocean-14`
 (atmosphere-clouds: the drawn sky by direction), `ocean-15` (terrain-render: the selection at idle depends on
-residency). One GPU slot for four agents all day: a batch waited 79 and 35 minutes at the gate (the holders:
-capability-settings' bench, then shell-menu's batch).
+residency). One GPU slot for four agents all day: the round's batches waited 79, 17 and 135 minutes at the gate
+(the holders: capability-settings' bench and shell-menu's batch for the first; shell-menu-6's batch, about 113
+minutes, then harness-proof for the third), and the fourth was queued behind four others.
 
 ### 17.1 Item 1: the far sea's second state (request `lead-9`)
 
@@ -1297,7 +1298,7 @@ water, a little less violet: green +7 %, blue -8 % of the body term).
 
 **Proof**: `tests/browser/ocean/states.spec.ts` (each of `sweep-app-pad`, `pad-noon`, `ocean-climb-2m`,
 `shoreline` over `OCEAN_STATES_LOADS` fresh loads, default 20, every load's picture against the first load's; a
-load that differs prints where, and which inputs were not the first load's). Results in 17.6.
+load that differs prints where, and which inputs were not the first load's). Results in 17.8.
 
 ### 17.2 Item 2: the dark box in the water under the capsule
 
@@ -1428,8 +1429,8 @@ restated; `states.spec` on `shoreline`, 8 loads: one picture). Looked at: `dawn-
 ### 17.6 Numbers, before and after
 
 Before = the batch of 15:55 on the tree as the round found it (2936f2d1); after = the batch of 17:12 (b2f5f4e9,
-the first form of the mirror under cloud; the second form, 8e35feaf, changes the cloudy rows again and is run by the
-batch queued at 18:24: its log is `out/scratch/ocean/batch3.log`).
+the first form of the mirror under cloud; the second form, 8e35feaf, and the final one, c7d90fa4, change the cloudy
+rows again: their numbers are in 17.8, from `out/scratch/ocean/batch3.log`).
 
 | What (scene-linear unless said) | before | after |
 |---|---|---|
@@ -1463,6 +1464,8 @@ shader" 0.33 / 0.47 (0.06 / 0.04). The profile now ends with three more rows for
 the mirror's cloud terms, without the meander, and the shipped pass measured again), and the queued batch runs
 the budget table's rows `splashdown` and `pad lift-off` with `BUDGET_COMPARE=1`. `brdf_water` in the core's
 lighting: LEO +0.187 ms p50 (was +0.173), 10 km +0.316 (+0.281). FFT 0.062 ms, 10 km and LEO 0: held.
+MEASURED SINCE, on c7d90fa4 (17.8): of the 0.33 / 0.47 ms "by being in the shader", 0.32 / 0.38 was the mirror's
+cloud terms inlined at every call of `waterSkyRadiance`, and the meander next to nothing; cured in 49b7a5b9.
 
 ### 17.7 The mirror under cloud, final form (c7d90fa4), and the state the sea was declared stable in
 
@@ -1504,6 +1507,36 @@ Looked at beside the recorded picture (sheets recorded | actual at half size, `o
 | `leo-nadir-day`, `translunar-earth`, `lunar-terminator-5000km` (431 px), `sweep-hud-leo` | mean 0.015 to 0.14 | by the numbers only, not looked at beside: the same shade | same |
 
 The other twelve are their recorded pictures to the bit.
+
+**The proof of item 1 on c7d90fa4** (`states.spec.ts`, batch of 21:24; every load opened and captured as the gate
+does, compared with the first load's picture; per-load hashes in `out/screens/ocean/states-<checkpoint>.json`):
+
+| Checkpoint | loads | pictures that differ from the first | |
+|---|---|---|---|
+| `shoreline` | 20 | 0 | on load 19 the terrain's other state was there (`scene.depthOpaque`, `gbuffer.albedo / normal / material`, `scene.colorCopy` hashed differently from load 1) and the picture is the same to the bit |
+| `pad-noon` | 20 | 0 | the G-buffer the same on all twenty |
+| `ocean-climb-2m` | 20 | 0 | a metered view: no one-level speckle either |
+| `sweep-app-pad` | 10 | 0 | load 11 did not open: "[test-api] terrain tile worker: Failed to fetch", not the sea's; ten loads are owed |
+
+So `shoreline` can be recorded as exact. What can still differ from load to load is the terrain where it is seen
+(`ocean-15`).
+
+**Numbers on the final form** (c7d90fa4 where it differs from 17.6's "after"): `ocean-climb-2m` far sea / band
+0.197 on 8e35feaf (the gate's picture of c7d90fa4 looked at: a slate sea with a sheen on the wave faces);
+`ocean-climb-200m` 0.293; overcast splashdown 0.319 / 0.093 (sun 35), 0.163 / 0.048 (sun 12); clear sky 0.317 /
+0.069; dawn at 8 degrees EV 12.13, sky 0.91.
+
+**Perf on c7d90fa4, and the cause** (batch of 22:21): the lab's near pass 0.994 ms (splashdown) and 1.266 ms
+(coast) as shipped; without the mirror's cloud terms (`setCloudMirror(false)`) 0.671 and 0.891: THEIR PRESENCE
+COST 0.32 AND 0.38 ms UNDER A CLEAR SKY, where they are never taken; without the meander 0.963 / 1.294 (0.03 /
+nothing). The budget table (`BUDGET_COMPARE=1`): `pad lift-off` holds (ocean 0.262 -> 0.310 ms, the frame's median
++1.3 %); `splashdown` FAILS (ocean 1.105 -> 1.549 ms, the frame's median 4.37 -> 4.82 ms, +10.3 % against the
+3 % line). Cause: `waterSkyRadiance` is inlined at every place the forward pass calls it (the ambient term, each
+of the seven taps of a hull's image, the debug view) and the cloud lookup went with it. Commit 49b7a5b9: the pass
+works the two factors out once per pixel (`waterCloudOf`) and hands them in (`waterCloudIn`), as the pass handed
+its cloud light in before this round. Same formulas on the same inputs. Its check (the gate's pictures against
+those of c7d90fa4 kept in `out/scratch/ocean/gate-c7d90fa4/`, the profile, the budget row) is batch `ocean-batch4`,
+log `out/scratch/ocean/batch4.log`.
 
 ### 17.9 Item 5: the gallery under look 3, the level tests restated, the scores
 
@@ -1550,13 +1583,15 @@ what a critic will see first in every near-surface frame, and they were not this
 
 ### 17.10 What is left, exactly
 
-1. THE NEAR PASS'S COST against its waiver (17.6): measure whose it is (the profile's three new rows; the budget
-   table's rows with `BUDGET_COMPARE=1`), then the lean pipeline for the near patches that round 3 planned. If the
-   evaluated field in the forward chunk is what costs (0.33 / 0.47 ms "by being there"), the first cut is to keep
-   it out of the near patches' shader altogether.
+1. THE NEAR PASS'S COST against its waiver (17.6, 17.8): the round's own part was the mirror's cloud terms
+   (0.32 / 0.38 ms), taken out of the inlined path in 49b7a5b9; what that commit measures is in 17.8's last
+   paragraph. What stays over the waiver's 0.73 / 0.94 after it is not this round's (every term the round did not
+   touch has risen since 2026-11-12); the lean pipeline for the near patches that round 3 planned is the next cut.
 2. `ocean-15` (terrain-render): until the terrain's selection is a function of the camera, water shallower than
-   200 m and the land can still come up in a second state; `states.spec.ts` is the proof to re-run, and
-   `exact.spec.ts` still carries `shoreline`'s named floor (remove it when 20 loads are one picture).
+   150 m (the imagery's share of the sea's colour ends between 60 and 150 m) and the land can still come up in a
+   second state; `states.spec.ts` is the proof to re-run (`sweep-app-pad` owes ten loads: `OCEAN_STATES_CHECKPOINTS=
+   sweep-app-pad`), and `exact.spec.ts` still carries `shoreline`'s named floor (the lead's to remove now that 20
+   loads are one picture).
 3. `ocean-14` (atmosphere-clouds): the drawn sky by direction; then `waterCloudAlong` and its coverage rule go.
 4. The low sun's path (3 degrees), with the capsule's shadow in it; the dawn pictures on c7d90fa4 were not taken.
 5. Filaments as broad soft bands from 20 km up; fronts untouched this round.
