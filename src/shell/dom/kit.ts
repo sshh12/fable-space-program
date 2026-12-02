@@ -103,7 +103,9 @@ const SHELL_CSS = `
 .sh-root *, .sh-root *::before, .sh-root *::after { box-sizing: border-box; }
 :where(.sh-root button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; pointer-events: auto; outline: none; }
 .sh-root :focus { outline: none; }
-.sh-root bdi, .sh-name { unicode-bidi: isolate; }
+/* A player's string is isolated from the line it sits in, and a word of it with no break in it (a name of 32 letters) breaks where the box ends instead of pushing out of it (review 2, N13). */
+.sh-root bdi, .sh-name { unicode-bidi: isolate; overflow-wrap: anywhere; }
+.sh-key.sh-key-off { display: none; }
 .sh-clip { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-nb { white-space: nowrap; }
 

@@ -1019,9 +1019,27 @@ export function createShell(deps: ShellDeps): Shell {
     }
   };
 
+  /**
+   * ONE CONTROL CLAIMS A KEY (review 2, N10). While a link banner offers its action on the secondary key, that key
+   * is the banner's from every screen: the screen's own entry for it leaves the bottom bar and the caps of that
+   * key on the screen's controls are not shown (the controls stay, for the arrows and the pointer).
+   */
+  let capsOff = false;
+  const bannerOwnsKey = (): boolean => banner.action !== null && machine.state().lock === null;
+  const claimKey = (): void => {
+    const owns = bannerOwnsKey();
+    if (!owns && !capsOff) return;
+    capsOff = owns;
+    const code = keyOf('menu', 'menu:secondary');
+    const label = code ? deps.keys.label(code) : null;
+    for (const k of Array.from(root.querySelectorAll<HTMLElement>('.sh-rail .sh-key, .sh-stage .sh-key'))) {
+      const off = owns && k.textContent === label && !(banner.root?.contains(k) ?? false);
+      if (k.classList.contains('sh-key-off') !== off) k.classList.toggle('sh-key-off', off);
+    }
+  };
   const renderPrompts = (v: S.ScreenView, st: ShellState): void => {
     const table = st.main === 'transit' ? 'transit' : 'menu';
-    const list = modal ? [] : v.prompts().slice(0, 5);
+    const list = modal ? [] : v.prompts().filter((p) => !(p.action === 'menu:secondary' && bannerOwnsKey())).slice(0, 5);
     const key = `${table}|${list.map((p) => `${p.action}:${p.text}`).join('|')}`;
     if (key === promptKey) return;
     promptKey = key;
@@ -1289,6 +1307,7 @@ export function createShell(deps: ShellDeps): Shell {
     liveStatus();
     liveChip();
     liveBanner();
+    claimKey();
     renderPrompts(view, st);
   };
 
