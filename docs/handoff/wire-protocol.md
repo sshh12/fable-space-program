@@ -1,9 +1,10 @@
 # wire-protocol: hand-off (protocol 4, 2026-12-01)
 
-**State: protocol version 4. What changed last is section 0.8; netcode-client reads 0.8, point 6, first.**
-Last verification (2026-12-01, tree at 2ddec8d and after): the package's paths typecheck (scoped); 15 test
-files, 214 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 32 of 32
-(section 7); `check-stubs` OK. The WHOLE tree's typecheck has one error from this round's contract change,
+**State: protocol version 4, with the lead's decisions of 2026-12-01 built in (section 0.9). netcode-client
+reads 0.8, point 6, first; the cost table and the capacity limit in force are 0.9, points 3 to 5.**
+Last verification (2026-12-01, tree at 328b07b and after): the package's paths typecheck (scoped); 15 test
+files, 218 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 32 of 32 on the tree
+of 0.8 (section 7; the run on this state waits for the GPU slot); `check-stubs` OK. The WHOLE tree's typecheck has one error from this round's contract change,
 in a file that is not this package's: `src/sim/island/ops.ts(97,30)` (island-core's adapter `wireBodyOf`;
 0.8, point 1, says what it becomes).
 
@@ -65,6 +66,7 @@ not carry. Nothing under `data/defs/rules` was edited (PACKAGE_RULES 7a). Defaul
 | `deltaRateTarget` / `deltaRateFloor` | 30 / 10 | Hz |
 | `islandEnterFreeBytes` | 262,144 | bytes |
 | `relevantFloorShare` | 0.1 | share of the sustained rate |
+| `deltaNearDistance` / `deltaFarRateFloor` (since 2026-12-01: 0.9) | 1,000 / 2 | m / Hz |
 
 ### 0.2 Bytes per second per scenario (`bandwidth.test.ts`, real encoded frames, ten minutes each)
 
@@ -106,7 +108,9 @@ account across gateways (the gateway's windows are per account only within one g
 `MARGIN_REPORT_MS` 1000 (margin reports), the contact delta rate 60 Hz, the client's `MAX_RETRY_AFTER_MS` 10 min,
 time-sync burst 4 probes 250 ms apart then every 10 ping intervals, `lateApplied` memory 256, at most 64 ids per
 `rateLimited`, `MAX_CLIENT_FRAME_MESSAGES` 256, the lead's half-input-interval step (derived from
-`inputsPerSecond`).
+`inputsPerSecond`). Since 2026-12-01: `OUTCOME_FLOOR_SHARE` 0.25 (the share of the sustained rate the outcome
+blobs are guaranteed while one waits: 0.9), and how deep the budget's levels may borrow (levels 0 to 3 one
+second of budget, the floors of levels 4 to 6 half a second).
 
 ### 0.5 The size lines after the review of 2026-11-17
 
@@ -385,28 +389,25 @@ perhaps through a relay that decoded and encoded it again. All must hold the sam
   already) taken. The canonical form is within 2.38 steps of 2^-34 per component, 3.2e-10 rad and 0.5 µrad/s
   of the pose given (the delta's attitude bound is 5e-10 rad).
 
-**3. The latest `outcome` of a member replaces the waiting one (new in this round).**
-
-An `outcome` carries the whole member as it is at its stamp, so a later one of the same member makes a
-waiting one useless (island-core 1.4: "a sender that is short of budget drops the older ones").
-- `supersedeKey(m)` gives an `outcome` operation the key `outcome:<island>:<vesselId>`; the budget and the
-  sender drop a waiting record of that key and queue the newer one AT THE END (`supersedesAtEnd`), not in the
-  older one's place: the operations queued since (a split or a destroy of that vessel) come first, so
-  operations still leave in the order of their stamps and sequence numbers.
-- Every other operation is reliable and is never dropped.
-- That the island bears it (`replica.test.ts`, the extreme: of every member ONLY its last outcome arrives, on
-  three piloted flights of the stack and one of the capsule): 9 of 17, 10 of 22, 10 of 20 and 2 of 7 outcomes
+**3. The latest `outcome` of a member replaces the waiting one.** As first built here (the newer one queued
+at the END, under a supersede key the sender queue used too) this is REPLACED by 0.9, point 1: in place, never
+across an operation that names the member, with a bound after the event. What stands of it:
+- An outcome is the whole member, and the island bears the loss of every outcome that a later one of its
+  member replaced (`replica.test.ts`, the extreme: of every member ONLY its last outcome arrives, on three
+  piloted flights of the stack and one of the capsule): 9 of 17, 10 of 22, 10 of 20 and 2 of 7 outcomes
   dropped; every other operation applies without a refusal; the replica's hash differs from the server's at
   most control ticks while outcomes are outstanding (109 of 115, 246 of 252, 116 of 122, 35 of 199) and at
   NONE from the last outcome on (365, 228, 358 and 281 control ticks).
 - The age cap of a socket (`sendQueueAge`, 10 s) is held against the records that nothing replaces
-  (`DownstreamBudget.oldestWaitMs`). Before, a 'latest' record kept the time of the first one it replaced, so a
-  near tier that a breaking island kept waiting for 10 s closed the socket as a slow consumer, though nothing
-  was piling up. What 'latest' records hold is bounded by the byte cap. **This is a change of the gateway's
-  slow-consumer rule (review finding 2) beyond the four items of this round: for the lead to confirm.** A
-  reliable record that waits 10 s closes the socket as before (`drivers.test.ts`).
+  (`DownstreamBudget.oldestWaitMs`): confirmed by the lead (0.9, point 1, says how a client that does not read
+  is still caught).
 
 **4. The cost tables at the budget as decided** (`bandwidth.test.ts`; every figure from encoded frames).
+
+(MEASURED BEFORE THE FLOORS WERE HELD BY PRIORITY: what an island ASKS, the sizes and the real break-up's
+operations stand; what is DELIVERED to each stream, the near members' rates and the break-up rows IN FORCE are
+0.9, points 3 to 5. The two rows at 8.6 and 8.7 Hz below are the finding the lead's decision 2 answers; the
+"what is paid" of the long break-up, the near tier not sent for its whole length, no longer happens.)
 
 The budget: 6 kB/s sustained per client; while island or near records wait the bucket refills at 24 kB/s, for
 at most 60 s of such refill in any 600 s. The 60 s are spent only while records wait, so the allowance lasts
@@ -495,31 +496,258 @@ its 45 operations by vessel id at their stamps (12 splits, 10 destroys, 23 outco
 stream. The three session fixtures were re-recorded with it: `leo-coast-rcs` and `ascent-staging` to the same
 bytes, `entry-chutes` 3 B longer (the simulation it comes from moved; the codec did not).
 
-**6. For netcode-client, plainly** (the island's rule is docs/handoff/island-core.md 1.4; `replica.test.ts`
-here is that rule on decoded messages):
+**6. For netcode-client, plainly** (rewritten to the state of 0.9; the island's rule is
+docs/handoff/island-core.md 1.4; `RollbackReplica` in `tests/unit/net/replica.test.ts` is the whole of it in
+sixty lines, fed by the real gateway session):
 - **Every operation reaches a predicting client LATE.** The client predicts ahead of the server, so its island
   stands past the stamp when the operation arrives. `Island.applyReported` refuses an operation at any other
   tick than its stamp (`IslandOpError`, `info.problem` 'tick', `info.tick` the operation's tick) and changes
   nothing. That is the island telling the client where to go: ROLL BACK to the stamp (the bytes of the island
-  kept for every tick the server has not confirmed), APPLY the operations of that stamp in `seq` order, REPLAY
-  to the present. There is no way round the refusal.
+  kept for every tick the server has not confirmed), APPLY the operations of that stamp, REPLAY to the present.
+  There is no way round the refusal.
 - Give the island `{ tick: m.tick, vesselId: m.vesselId, body: m.body, checksum: m.checksum }`. The member is
   found by `vesselId`. Never read a slot of the body against your own member list.
-- **Hashes are comparable at CONTROL ticks only** (`tick % 4 = 0`). Between them a piece born of a threshold
-  split may differ for up to three ticks.
+- **Apply by stamp and `seq`, never by arrival.** Keep every operation you received in a log ordered by
+  (`tick`, `seq`): after a rollback apply the operations of a stamp in `seq` order, and while replaying apply
+  again, at their stamps, the ones you already had. On ARRIVAL only the operations that are no outcome are in
+  `seq` order. An `outcome` waits its member's turn at the gateway, so it can arrive after operations of
+  OTHER vessels with a higher `seq` and a later stamp: roll back to its stamp all the same. It never arrives
+  after an operation that names its own vessel.
+- **A gap in `seq` is no fault.** It means outcomes were superseded: a later outcome of the same member took
+  the place of one that still waited. No split, destroy, add, remove, rebase, replace or pose is ever dropped.
+- **What you see of a long break-up.** The structural operations arrive at once (within 0.25 s of being
+  journaled in the worst measured break-up): the pieces exist. The STATE of a member that breaks is your local
+  prediction, held at its limits, until that member's turn comes; then its NEWEST outcome arrives (the whole
+  member at that stamp: roll back, apply, replay), not the ones in between. Under the sustained budget one
+  breaking member has a turn about every two seconds (3 kB outcomes), each of eight every twelve; with burst
+  allowance left, four times a second. When it has stopped breaking its final outcome follows within the
+  stated time (0.9, point 1 (c): 0.1 to 1.5 s measured for one member, 15.6 s for the last of eight).
+- **How far back you must be able to roll.** As far as an operation can be late: the delays above, plus the
+  network, plus your lead. An outcome delivered under the sustained budget was at most 5.2 s old in the real
+  break-up and 15.6 s in the eight-member case. An operation stamped before the oldest state you kept cannot be
+  applied by rollback.
+- **Hashes are comparable at CONTROL ticks only** (`tick % 4 = 0`): between them a piece born of a threshold
+  split may differ for up to three ticks. And from a threshold event of a member until that member's outcome
+  has arrived, its state is not the server's and the island's hash differs at control ticks (measured: at
+  nearly every one): that is no desync. From the last outcome on the hashes agree again.
+- **What the gateway sheds when the budget binds, in this order,** and so what you get less of: (1) outcome
+  blobs (as above); (2) the deltas of the FAR members of your island, down to 2 Hz, and the near-tier message,
+  down to 2 Hz; (3) the refresh of the relevant set and the view models, down to a tenth of the budget; (4)
+  last, the deltas of the NEAR members (your own vessel and the members within a kilometre of it at the last
+  key), down to 10 Hz and no further. Operations that are no outcome are never held back.
+- **A delta carries a PART of the island's members**: the near part or the far part, each a delta against the
+  same key (`deltaMatchesKey` as before). A member a delta does not list keeps its last pose: extrapolate it.
+  Which members are near is the gateway's choice for your client and is not signalled; a key lists every member.
 - **The frame-up is never an operation.** The first reference orbit of a member set about the star is made by
   every holder of the island's bytes at its first step or rails advance. Only later rebases travel, each with
   its epoch in `body.tick` (equal to the message's `tick`).
-- **The latest `outcome` for a member replaces earlier ones.** A gateway short of budget drops a waiting
-  outcome when a later one of the same vessel is queued. So the `seq` of the operations you receive only ever
-  rises but has GAPS (each gap is an outcome that a later one replaced; no split, destroy, add, remove, rebase,
-  replace or pose is ever dropped). From a gap until the later outcome of that member arrives, the member's
-  state is not the server's and the island's hash differs at control ticks (measured: at nearly every one):
-  that is no desync and no reason to ask for the island again. From the last outcome on the hashes agree
-  again (point 3). An outcome that does arrive is applied at its stamp like every operation. The wire does not
-  say WHICH member a gap belongs to; it is always one that a later outcome names.
 - A `pose` arrives in its canonical form and is applied as it is.
 - `entry-breakup.fspw` is a real stream to build against (enter, operations, keys, deltas).
+
+### 0.9 The lead's decisions of 2026-12-01 on protocol 4: the outcome rule, the floors held by priority, the capacity limit
+
+Still protocol version 4: one version per delivered round, as in every round before (the fix round changed
+layouts several times within version 1). What changed on the wire after 0.8: the `rules` message carries two
+more limits (two presence bits appended to the limits block), so a build of commits 2ddec8d to 0f8d7cd does not
+read that one message of a later build; no other layout moved. The transcripts re-recorded to the same bytes.
+The fixture `entry-breakup` re-recorded with 375 of its 91,996 bytes changed, all inside island-core's blobs
+(its commit 7b55c78), none in a layout.
+
+**1. An outcome: the latest of a member wins, under three conditions** (`DownstreamBudget`, `operationRole`;
+this replaces 0.8, point 3).
+
+- **(a) Order against structure.** An operation that names a member applies to the state that member's waiting
+  outcome establishes. So when an operation that is no outcome is offered, the waiting outcome of every member
+  it names (its vessel, and the vessels a split makes) is PINNED: it goes right before the operation, in the
+  operations' own order, and nothing replaces it any more. A later outcome of that member starts a new turn.
+  (Dropping the earlier one instead is wrong in general: a separation on a timer journals no later outcome.)
+  - Test at the budget (`review.test.ts`): outcome, destroy, outcome of one member leave in that order.
+  - Test end to end (`replica.test.ts`): the 42-part stack through the REAL gateway session at 1.5 kB/s. 44 of
+    45 operations arrive (22 outcomes, 14 of them pinned, 1 replaced); 6 cases of outcome, operation, outcome
+    of one member (the first: outcome #6, split #9, outcome #23 of the craft). `RollbackReplica`, fed what the
+    session released in the order and at the times it released it, holds the server's hash at all 228 control
+    ticks from the last outcome on. It rolled back 44 times, at most 1,477 ticks (12.3 s at that quarter of the
+    budget).
+- **(b) In place.** A later outcome takes the waiting one's queue position and its age: a member that keeps
+  breaking keeps its turn. Test: of eight members that each journal an outcome at every control tick for a
+  minute, every one has 4 or 5 turns after the burst (31 or 32 with it); none is sent to the back.
+- **(c) A bound after the event.** The outcomes have a floor share of the sustained rate
+  (`OUTCOME_FLOOR_SHARE`, a quarter: 1,500 B/s) whenever one waits, and the bytes of the outcome whose turn it
+  is are kept in the bucket while its share adds up. STATED TIME for the final outcome of a member after its
+  break-up has ended: the bytes of the final outcomes waiting before it and its own, over 1,500 B/s, and half a
+  second. Asserted in the long break-up (ten docking vessels around it, the burst spent):
+
+  | Breaking | Final outcome after the break-up ended | Stated |
+  |---|---|---|
+  | One piece of the capsule, 1,694 B | 0.1 s | 1.6 s |
+  | One piece of the stack, 3,017 B | 1.4 s | 2.5 s |
+  | The stack whole, 7,704 B | 1.5 s | 5.6 s |
+  | Eight pieces of the stack at once, 24 kB | 15.6 s for the last of the eight | 16.6 s |
+
+  Longer than 5 s, and why: eight members that stop breaking at once leave 24 kB of final outcomes, which is
+  16 s of the outcomes' share; they arrive one member after another, the first after 2 s. And beside ten
+  vessels at 3 g the island leaves the outcomes 0.7 kB/s, not their 1.5 (outcomes are what is shed first):
+  the same rule then gives 4.8 s for a piece of 3 kB (measured: 1.9 s) and 11.6 s for the stack whole (not
+  measured).
+- **The age cap** (`sendQueueAge`) does not count a record that a later one replaces, as confirmed. HOW A CLIENT
+  THAT DOES NOT READ IS STILL CAUGHT when only outcomes are waiting: an outcome the budget releases is a
+  reliable record from there on (it leaves the budget without a key; the sender queue never replaces or drops an
+  operation). What the client does not take fills its socket's buffer to the sender's high-water mark (64 KiB),
+  then the sender's own queue, whose age and byte caps count every record. Measured (`drivers.test.ts`, a client
+  that goes on sending but stops reading, only outcomes of one member offered): closed 4003 after 12.8 s, with at
+  most one outcome (3 kB) waiting in the budget throughout. A client that sends nothing either is declared lost
+  after `lossTimeout` (3 s).
+- **NOT HELD AS WRITTEN: `seq` strictly increasing on arrival.** (b) itself rules it out: of two members whose
+  outcomes wait, the first keeps its place and leaves with its NEWEST outcome, before the second member's
+  older one. And an operation that is no outcome goes ahead of the outcomes of other members that wait. What
+  holds, and is the contract's sentence on `IslandOpMessage.seq` now:
+  - every operation that is not an outcome arrives in strictly increasing `seq`;
+  - an outcome arrives after every operation of a lower `seq` that is not an outcome, and before every
+    operation of a higher `seq` that names its member;
+  - a gap means outcomes were superseded, and is no fault;
+  - a receiver applies by stamp and `seq`, never by arrival (in the test above 18 outcomes arrived behind
+    operations of other vessels with a higher `seq`).
+  No receiver in `src/net` checks `seq` (the client session hands operations on untouched). If arrival in `seq`
+  order is wanted instead, every operation has to wait behind the outcome blobs journaled before it: then
+  either the small operations are seconds late or the blobs are sent ahead of the near members' deltas.
+
+**2. The floors are held by priority** (`src/net/session/budget.ts`, its header is the rule).
+
+What existed: one adaptive rate for the whole island delta of a client (30 Hz down to 10 Hz, computed from the
+delta sizes, with nothing to enforce it: 8.6 Hz was delivered in two rows of 0.8); the near-tier message
+(`near`, vessels outside the island, its two bands); the relevant set and the view models with a floor share;
+the census documents, which never ride the socket. No near / far distinction inside the island.
+
+What is built, the smallest form:
+- **A rate class per island member, per client.** NEAR: the pilot's own vessel and the members within
+  `limits.deltaNearDistance` of it, between the positions of the last key. FAR: the others. The gateway session
+  cuts every `islandDelta` into its near part and its far part: two delta messages against the same key, each
+  with its members only, under the keys `islandDelta:<island>` and `islandDeltaFar:<island>`. No layout
+  changed: a delta has always listed the vessels it carries. A member a delta leaves out keeps its last pose.
+- **`ServerSession.setOwnSlot(slot: number | null)`**: the host tells the session the slot of the pilot's own
+  vessel in the island's keys, when it seats the pilot and whenever the member order changes; it takes effect
+  with the next key. While it is null (and until the universe calls it) every member is NEAR: no delta is cut,
+  which is the behaviour of 0.8.
+- **The levels of `take`**, first to last: (0) control; (1) every operation that is no outcome, in order, with
+  the pinned outcomes; (2) the island's own records (enter, keys, input acks, `durable`, `islandSlow`); (3) the
+  NEAR deltas at `deltaRateFloor`; (4) class 3 up to its floor share; (5) the FAR deltas and the near-tier
+  message at `deltaFarRateFloor`; (6) outcomes up to their floor share; (7) what is left, in this order: NEAR
+  deltas up to the target, class 3, FAR deltas up to the target, the near-tier message, outcomes. A level waits
+  when a level above it has a record that is due and cannot be paid. Levels 0 to 3 may take the bucket one
+  second of budget into debt, the floors of 4 to 6 half a second, level 7 never: so a floor is paid when it is
+  due, and the sustained rate holds (the debt is bounded and repaid before level 7 gets a byte). While a near
+  delta has had to wait for its bytes within the last second, nothing under the near deltas gets more than
+  its floor.
+- **So the sender sheds, in this order:** outcome blobs (to their share, latest-wins), the far members' delta
+  rate and the near-tier message (to 2 Hz), the refresh of class 3 (to its share), and last the near members'
+  delta rate, down to 10 Hz and no further. Operations that are no outcome are always sent at once.
+
+Rule fields added to `UniverseRules.limits` (the default document states them through
+`DEFAULT_UNIVERSE_RULES`; `data/defs/rules/default.json` states nothing and stays equal), proposed values:
+
+| Field | Value | Why, with the measured cost |
+|---|---|---|
+| `deltaNearDistance` | 1,000 m | the base of the island's join distance (`claim.joinDistanceBase`) |
+| `deltaFarRateFloor` | 2 Hz | the rate of the near-tier message's far band. A far member costs 133 B/s docking and 167 B/s at 3 g (its 80 / 93 B/s share of the key and two deltas of 26.5 / 37 B); at 1 Hz 107 / 130 B/s, at 5 Hz 213 / 278 B/s. A near member at 10 Hz costs 345 / 463 B/s |
+
+One number is a protocol constant and not a rule yet, because the grant named two fields: `OUTCOME_FLOOR_SHARE`
+(0.25, `budget.ts`; `BudgetOptions.outcomeFloorShare`). It belongs in the rules with the other two.
+
+**3. The four scenarios and two with far members, at 6 kB/s** (`bandwidth.test.ts`, through the real gateway
+session, 600 s each; beside the island an 8-vessel near-tier message offered at 10 Hz, 227 B/s of class 3 and
+an `inputAck` a second). Sustained = after the burst allowance is spent.
+
+| Scenario (near, far) | Asked at 30 Hz | While the allowance lasts | Sustained | NEAR, sustained (worst second) | FAR | Near-tier message | Class 3 |
+|---|---|---|---|---|---|---|---|
+| Ten docking, two steering (10, 0) | 8.7 kB/s | 87 s: 10.9 kB/s, near 30 Hz | 6.00 kB/s | **17.1 Hz** (16) | - | 2.0 of 10 Hz | whole |
+| Ten at 3 g, all steering (10, 0) | 12.1 kB/s | 86 s: 14.2 kB/s, near 30 Hz | 6.00 kB/s | **11.8 Hz** (11) | - | 2.0 of 10 Hz | whole |
+| A pair in contact, exact form (2, 0) | 8.0 kB/s (15.7 at 60 Hz) | 63 s: 17.7 kB/s, near 59.5 Hz | 6.00 kB/s | **20.1 Hz** (20) | - | 2.0 of 10 Hz | whole |
+| A landed pair, four probes each (2, 0) | 13.6 kB/s (27.0 at 60 Hz) | 61 s: 23.8 kB/s, near 49.9 Hz | 6.00 kB/s | **11.7 Hz** (11) | - | 2.0 of 10 Hz | whole |
+| Ten docking, four of them far (6, 4) | 8.7 kB/s | 87 s: 11.1 kB/s, near and far 30 Hz | 6.00 kB/s | **26.1 Hz** (24) | 2.5 Hz | 2.0 of 10 Hz | whole |
+| Ten at 3 g, four of them far (6, 4) | 12.1 kB/s | 77 s: 14.4 kB/s, near and far 30 Hz | 6.00 kB/s | **17.8 Hz** (17) | 2.0 Hz | 2.0 of 10 Hz | whole |
+
+Read plainly:
+- Every row asks for more than 6 kB/s and gets 6.00 kB/s sustained (a 10 s window at most 6.06).
+- **The near members hold 10 Hz or more in every row, in the mean and in every single second.** The two rows
+  that delivered 8.6 and 8.7 Hz in 0.8 deliver 11.8 and 11.7 Hz.
+- What was shed in every row: the near-tier message from 10 Hz to its floor of 2 Hz, and where there are far
+  members their deltas to 2.0 to 2.5 Hz. Class 3 offered less than its floor share and was whole. The near rate
+  is what the rest leaves: under its 30 Hz target in every row.
+- No reliable record waited (0.00 s), at most 0.6 kB waited, no socket closed.
+
+**4. THE CAPACITY LIMIT: the largest island the budget carries with the near members at 10 Hz** (the same
+test, the burst spent, a key a second; "every floor held" = near 10 Hz, far and near-tier message 2 Hz, class 3
+whole):
+
+| | Docking, two steering | At 3 g, all steering |
+|---|---|---|
+| NEAR members, every floor held | **16** | **11** |
+| ... or 10 near and this many far | 14 | 4 |
+| ... or 6 near and this many far | 25 | 15 |
+| NEAR members at 10 Hz with every other floor shed (one more: under 10 Hz) | 17 | 12 |
+| NEAR members while one member breaks, the outcomes at their 1.5 kB/s as well | 11 | 8 |
+| What ten near members leave the outcomes of a breaking member | 1,474 B/s | 694 B/s |
+
+Stated plainly: **at 6 kB/s a client is carried an island of 16 docking vessels within a kilometre of its own,
+or 11 thrusting at 3 g and all steering.** Beyond that the near-tier message falls under its floor first
+(to 0 at 17 docking), then the near members under 10 Hz (at 18 docking, 13 at 3 g). `docking.islandVesselBudget`
+allows 64 vessels in an island: their keys alone are 5.1 to 6.0 kB/s. An island past the limit is carried for
+as long as the burst allowance lasts; after it only a larger sustained budget, a longer key interval for far
+members (a format change) or fewer near members carries it.
+
+**5. A break-up at 6 kB/s** (the flights of 0.8; the pilot's own vessel is the craft that breaks).
+
+The island's cap, one outcome per member per control tick for a minute, the burst spent (with it in brackets):
+
+| Breaking, beside ten docking vessels | Outcomes delivered per member | NEAR (worst second) | Near-tier message | Oldest outcome delivered |
+|---|---|---|---|---|
+| One piece of the capsule, 1,694 B (51 kB/s offered) | 0.93 a second (6.3) | 11.6 Hz (10) | 2.0 Hz | 0.1 s |
+| One piece of the stack, 3,017 B (91 kB/s) | 0.53 a second (4.0) | 11.6 Hz (10) | 2.0 Hz | 1.4 s |
+| Eight pieces of the stack (724 kB/s) | 0.08 a second each (0.52) | 11.6 Hz (10) | 2.0 Hz | 15.6 s |
+| The stack whole, 7,704 B (231 kB/s) | 0.20 a second (0.63) | 11.9 Hz (9) | 2.1 Hz | 1.5 s |
+| One piece of the stack, beside ten vessels at 3 g | 0.27 a second (3.1) | 10.2 Hz (10) | 2.0 Hz | 1.9 s |
+
+The near members keep 10 Hz through it, class 3 is whole, no reliable record waits longer than 0.4 s, at most
+one outcome per member waits (25 kB for eight), the socket stays open, every member's last outcome arrives.
+
+The real break-up, every operation of the flight through the gateway:
+
+| | The 42-part stack | The capsule |
+|---|---|---|
+| With the burst allowance | 23 of 23 outcomes and all 22 others; none waited more than 0.20 s; NEAR 29.7 Hz (worst second 28) | 9 of 9 and all 6; NEAR 29.9 Hz (29) |
+| After it | 23 of 23 outcomes (10 pinned, none replaced) and all 22 others; an operation that is no outcome waited at most 0.25 s, an outcome at most 5.2 s; NEAR 16.3 Hz in the mean, **worst second 6** | 9 of 9 and all 6; an outcome at most 0.5 s; NEAR 25.6 Hz (11) |
+
+**THE ONE ROW UNDER THE FLOOR: the break-up of the 42-part stack when it comes after the burst allowance is
+spent.** In 2 of its 15 seconds fewer than 9 near deltas leave (6 in the worst, beside 2 keys, each the exact
+pose of every member: 8 pose updates of the near members in that second). Why: rule (a) makes the pinned
+outcomes records that must go, in order, before the operations that name their members, and the keys and so
+the deltas follow those. The flight journals up to 13.0 kB of operations in one second; in the worst second
+for the deltas 6.2 kB left the gateway, 3.9 kB of it operations, against 6 kB and one second of debt. The
+floor was not lowered. What would carry it: **a sustained 8 kB/s** (measured: the smallest whole kB/s at which
+no second of the break-up has fewer than 9 near deltas, without a burst), or burst allowance left when the
+break-up comes (then 28 near deltas in its worst second). The capsule holds the floor.
+
+**6. For netcode-client: 0.8, point 6, is rewritten to this state.** In short: apply by stamp and `seq`, never
+by arrival; a gap in `seq` is no fault; of a member that breaks you get its newest outcome when its turn comes
+and predict it until then; far members of your island arrive at 2 Hz when the budget binds, near ones at 10 Hz
+or more.
+
+**7. For universe-directory (the host of the gateway sessions).**
+- Call `session.setOwnSlot(slot)` before the key of every change of the pilot's seat or of the island's member
+  order. Without it nothing is shed from the far members and the capacity limit is that of near members alone.
+- Operations: hand the session every operation the island reports, outcomes included, in the island's order.
+  Do not fold, drop or reorder them: the budget does (a), (b) and (c), and it needs the structural operations in
+  their order to know what an outcome must go before.
+- A key after every step that changes the member set is what the measured break-up assumes (59 keys in 40 s for
+  the stack). Each is a mandatory record of 80 to 93 B per member.
+
+**8. Open for the lead.**
+- The contract's sentence on `seq` is the one of point 1, not "strictly increasing on arrival": to confirm.
+- `OUTCOME_FLOOR_SHARE` (0.25) is a constant in `budget.ts` until it is a rules field.
+- `IslandDeltaMessage`'s comment does not say that a delta may carry a part of the members (the near part, the
+  far part). It was not among the lines this round could edit: one sentence.
+- The stack's break-up after the burst allowance: 8 kB/s sustained, or accept 6 near deltas and 2 keys in its
+  worst second.
 
 ## 1. Acceptance, as the reviewer laid it out: proven / claimed / not done
 
@@ -573,7 +801,7 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 - `encodeDocument(doc)`, `decodeDocument(bytes)` (census documents as HTTP bodies, own string table)
 - `HandleTableOut { handleOf(s); takePending(): HandlesMessage | null }`, `HandleTableIn { lookup(h); apply(msg) }`, `DocumentStrings`
 - `MESSAGE_SPECS`, `specOf(type)`, `specByCode(code)`, `randomMessage(type, gen)`, `class Gen(seed)`
-- `supersedeKey(m: WireMessage): string | null` (the key of a 'latest' message, and `outcome:<island>:<vesselId>` for an `outcome` operation; null: never dropped), `supersedesAtEnd(key: string): boolean` (true for an outcome's key: the waiting record is dropped and the newer one queues at the end; false: replaced in place), `obsoletedKeys(m)`, `deltaMatchesKey(delta, heldIsland, heldKeyTick)`
+- `supersedeKey(m: WireMessage): string | null` (the key of a 'latest' message; null for everything else, every island operation included), `farDeltaKey(island: number): string` (the key of the far part of an island's deltas), `operationRole(m: WireMessage): OperationRole | null` (`{ outcomeOf: string | null; names: string[] }`: what a queue must know of an island operation, 0.9), `obsoletedKeys(m: WireMessage): string[]` (the near and the far delta key of a key's island), `deltaMatchesKey(delta, heldIsland, heldKeyTick)`
 - `canonicalPoseOp(op: Extract<IslandOpBody, { op: 'pose' }>): Extract<IslandOpBody, { op: 'pose' }>` (THE form of a pose correction: the only one the encoder takes; throws `WireEncodeError` for an attitude that is not unit within 1e-6, a rate beyond 2^40 urad/s or a value that is not finite), `isCanonicalPoseOp(op): boolean` (0.8, point 2)
 - `quantizePose(key: KeyVessel | IslandPose, dtTicks, cur: IslandPose, out: DeltaPose)`, `dequantizePose(key, dtTicks, d, out): boolean`, `nearAttitude(q)`, `nearQuat(L, a, b, c, out)`, `quatAngle(p, q)`, scales `POS_FINE` .. `NEAR_ATT_SCALE`
 - `canonicalConic(c)`, `expandConic(...)`, `canonicalRadius(r)`
@@ -593,11 +821,11 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 
 ### Session layer (pure machines + drivers)
 - `class ClientSession(cfg: { build; defsHash; cpuScore; accountId; rules?; random; protocol? })`: `connect()`, `leave()`, `spawn(req): reqId`, `attach(vesselId, clockId?)`, `detach()`, `cancelSpawn(reqId)`, `command(tick, cmd)`, `time(tick, req)`, `target(ref)`, `plan(craftId, data)`, `quick(phrase, to)`, `subscribe(change)`, `input(controls, applyTick, sasHold?)`; events `tick(now)`, `transportOpen()`, `transportClosed(info)`, `messages(list)`, `malformed(error)`, `signed(signature)`; `drain(): ClientAction[]`, `nextDeadline()`, `linkState(): LinkState`; state `phase`, `session`, `vesselId`, `clock` (sync estimate), `inputMarginMs`, `inputs`, `pendingRequests`, `currentSubscriptions`
-- `class ServerSession(cfg: ServerConfig, nowMs, upMs)`: client events `messages`, `malformed`, `transportClosed`; host `authResult(AuthResult)`, `resumeResult(ResumeResult)`, `seatResult`, `spawnQueued`, `commandResult`, `setClock`, `inputApplied(seq, tick)`, `push(m)`, `takeOver()`, `end(reason, text)`, `abort(code, reason)`, `retainedInputs()`; `AuthResult` / `ResumeResult` carry an optional `limits: AccountLimits`; `tick(now, up)`, `drain(): ServerAction[]`, `nextDeadline()`
+- `class ServerSession(cfg: ServerConfig, nowMs, upMs)`: client events `messages`, `malformed`, `transportClosed`; host `authResult(AuthResult)`, `resumeResult(ResumeResult)`, `seatResult`, `spawnQueued`, `commandResult`, `setClock`, `setOwnSlot(slot: number | null)` (the slot of the pilot's own vessel in its island's keys: 0.9, point 2), `inputApplied(seq, tick)`, `push(m)`, `takeOver()`, `end(reason, text)`, `abort(code, reason)`, `retainedInputs()`; `AuthResult` / `ResumeResult` carry an optional `limits: AccountLimits`; `tick(now, up)`, `drain(): ServerAction[]`, `nextDeadline()`
 - `class ClientDriver({ session, scheduler, connect(attempt, nextCandidate), sign(nonce, serverId, build), onMessage?, onLink?, onFrameOut?, sender? })`: `start()`, `enter(fn)`, `stop()`
 - `class ServerDriver({ transport, scheduler, config, upMs(), wallMs?(), host: ServerHost, onFrameIn?, sender? })`: `enter(fn)`, `push(m)`, `authResult(r)`, `resumeResult(r)`; `interface ServerHost { verifyAuth(req: IdentityProof, driver); resume(req: IdentityProof & { session, relevantSeq }, driver); forward(message, driver); lost?(info, driver); phase?(phase, driver); error?(e, driver) }`; `IdentityProof { accountId, signature, nonce, serverId, build (the client's), cpuScore }` (the host answers the two checks by calling the driver)
-- `DownstreamBudget` methods a driver uses: `offer(record, cls, key, nowMs, info?)`, `take(nowMs)`, `takeAll()`, `waitingBytes(cls?)`, `waitingCount`, `oldestWaitMs(nowMs)` (the oldest record that nothing replaces: what the age cap is held against), `oldestLatestWaitMs(nowMs)` (how stale the 'latest' streams are), `burstLeft(nowMs)`, `deltaRate(nowMs)`, `stats`
-- `InputWindow`, `InputBuffer`, `DownstreamBudget({ bytesPerSecond?, burstBytesPerSecond?, burstSeconds?, burstWindowSeconds?, islandEnterFreeBytes?, relevantFloorShare?, deltaRateTarget?, deltaRateFloor? })` (`budgetOptionsOf(wireLimits(rules))`) with `budgetClassOf(m)`, `AccountLimits`, `RateWindow`, `backoffMs(attempt, random)`
+- `DownstreamBudget` methods a driver uses: `offer(record, cls, key, nowMs, info?: OfferInfo)` (`OfferInfo { obsoletes?: readonly string[] | null; islandEnter?: boolean; contact?: boolean; op?: OperationRole | null }`), `take(nowMs): Released[]` and `takeAll(): Released[]` (`Released { record; key }`: an outcome leaves without a key), `waitingBytes(cls?)`, `waitingCount`, `oldestWaitMs(nowMs)` (the oldest record that nothing replaces: what the age cap is held against), `oldestLatestWaitMs(nowMs)` (how stale the latest-wins streams are), `burstLeft(nowMs)`, `deltaRate(nowMs)` (near deltas released in the last second), `stats` (`sentBytes`, `superseded`, `maxReliableWaitMs`, `deltas`, `deltaRateHz`, `farDeltas`, `outcomes`, `pinned`, `burstSeconds`); `OUTCOME_FLOOR_SHARE`
+- `InputWindow`, `InputBuffer`, `DownstreamBudget({ bytesPerSecond?, burstBytesPerSecond?, burstSeconds?, burstWindowSeconds?, islandEnterFreeBytes?, relevantFloorShare?, deltaRateTarget?, deltaRateFloor?, deltaFarRateFloor?, outcomeFloorShare? })` (`budgetOptionsOf(wireLimits(rules))`) with `budgetClassOf(m)`, `AccountLimits`, `RateWindow`, `backoffMs(attempt, random)`
 - Transcripts (`src/net/testing/transcripts.ts`, a testing module): `runTranscript(t, { link, rules?, client?, server? }): { outcome, recorded }`, `parseTranscript(json)`, `recordedFrames(entries)`; the pluggable halves `TranscriptClientHalf`, `TranscriptServerSide`
 
 ### Injector and recorder
@@ -610,7 +838,7 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 
 ```
 npm run typecheck:paths -- src/net src/core/contracts tests/unit/net tests/browser/net
-node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts   # 214 tests, 15 files
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts   # 218 tests, 15 files
 node tools/dev/heavy.mjs --class=cpu -- npx tsx src/net/bench.ts
 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional
 node tools/dev/check-stubs.mjs
@@ -637,8 +865,10 @@ committed state. Both tools are deterministic: run again on the same tree they w
   in the last bit of P, Q, W (ARCHITECTURE 3: clients compare with tolerance).
 - **Delivery**: 'latest' = `islandKey`, `islandDelta` (per island), `near` (per band), `durable`, and the
   list-like view models `pads`, `ships`, `assembly`, `roster`, `prompts`, `conjunctions` (per type); a newer one
-  replaces the waiting one in place, and a key removes the waiting deltas of its island. An `outcome` operation
-  drops a waiting `outcome` of the same member and queues at the end (0.8, point 3). Everything else,
+  replaces the waiting one in place, and a key removes the waiting deltas of its island. In the downstream budget an
+  `outcome` operation takes the place of a waiting `outcome` of the same member, unless an operation that names
+  the member was offered since (0.9, point 1). A delta of an island with far members travels as its near part
+  and its far part (0.9, point 2). Everything else,
   `islandSlow` and every other operation included, is reliable. Inputs are reliable messages (a resume sends its catch-up in several).
 - **Session rules a gateway and a client get for free**: version/build/defsHash refusal before the challenge;
   resume by token AND a signature over a fresh nonce, with `ResumedSeat.lastInputSeq` so the client retires
@@ -683,10 +913,17 @@ committed state. Both tools are deterministic: run again on the same tree they w
   is from this round's contract change: `src/sim/island/ops.ts(97,30)` (0.8, point 1). The others are other
   packages' work in progress and nothing of the wire: `src/sim/world/sim.ts(96,24)` and `(97,66)` (`ground` on
   `CreateSimOptions`), and in the second run `tests/unit/solar-system/tidalLockRates.test.ts(39,12)`.
-- **The slow-consumer age cap** counts only records that nothing replaces (0.8, point 3: for the lead to confirm).
-- **`IslandOpMessage.seq`** still increases by one per operation at the SENDER; a receiver sees gaps where an
-  outcome was replaced. The contract's comment on `seq` was not among the members this round could edit: one
-  sentence for the lead to add.
+- **The slow-consumer age cap** counts only records that nothing replaces (confirmed by the lead: 0.9, point 1).
+- **THE CAPACITY LIMIT at 6 kB/s** (0.9, point 4): an island of 16 docking vessels within a kilometre of the
+  pilot's own, or 11 thrusting at 3 g and all steering, with every floor held. `docking.islandVesselBudget` (64)
+  is far beyond it.
+- **One measured row goes under the near floor** (0.9, point 5): the break-up of the 42-part stack when it
+  comes after the burst allowance is spent (6 near deltas and 2 keys in its worst second; 8 kB/s sustained
+  would carry it).
+- **Who is near** is decided from the positions of the last key, once a second: a member that crosses the
+  kilometre changes class at the next key.
+- **`IslandOpMessage.seq`** increases by one per operation at the SENDER. On arrival it is not contiguous and,
+  for outcomes, not in order: the contract's comment says what holds (0.9, point 1; to be confirmed by the lead).
 
 ## 6. Fixtures to re-record from FakeSession scenes (once presentation-sweep has built it)
 
@@ -748,8 +985,11 @@ and the page's favicon request returned 404 (the page now has an icon of its own
   rebase with its `tick`). The encoder THROWS on an empty `vesselId`, an `add` of another vessel, a rebase whose
   epoch is not the stamp, and on a `pose` that is not canonical: for a pose correction
   `const c = canonicalPoseOp(p); island.applyOp(c)` and send the island's report of it, never `applyOp(p)`.
-  Send every outcome the island journals: the gateway's budget keeps the latest per member when it is short
-  (the universe need not fold or drop them). Many members with an outcome at once are that many records of up to 7.7 kB:
+  Send every outcome the island journals, in the island's order with the other operations: the gateway's budget
+  keeps the latest per member when it is short, and never across an operation that names the member (do not
+  fold, drop or reorder them: 0.9, point 7). Call `session.setOwnSlot(slot)` before the key of every change of
+  the pilot's seat or of the island's member order: without it no member is far and nothing of the island's
+  deltas is shed before the near members' rate. Many members with an outcome at once are that many records of up to 7.7 kB:
   the 1 MiB send cap is the bound (0.8, point 4).
 - **universe-directory**: emit the server messages of net.ts as typed objects; answer `names` with `nameInfo` (census documents carry no names: 0.6); fill `KeyVessel.acc` with the thrust acceleration of a thrusting vessel at the key; `spawnQueued` carries the launch
   queue (place and an honest wait from the pad timetable) and ends with `seatResult` or `spawnCancel`; census
@@ -757,9 +997,9 @@ and the page's favicon request returned 404 (the page now has an icon of its own
   that travels on a 1 cm grid (rounded up); a forecast chain's first patch starting at the head and the last
   ending at `chainEndTick` is the cheap case.
 - **netcode-client, operations: 0.8, point 6, is the list** (every operation is late and is refused at the
-  wrong tick: roll back to the stamp, apply, replay; hashes at control ticks only; the frame-up is never an
-  operation; the latest outcome of a member replaces earlier ones, so `seq` has gaps; the member by
-  `vesselId`). `tests/unit/net/replica.test.ts` is that rule on decoded messages, `entry-breakup.fspw` a real
+  wrong tick: roll back to the stamp, apply by stamp and `seq` and never by arrival, replay; hashes at control
+  ticks only; the frame-up is never an operation; the latest outcome of a member replaces earlier ones, so
+  `seq` has gaps; the member by `vesselId`; a delta carries a part of the members; what is shed in which order). `tests/unit/net/replica.test.ts` is that rule on decoded messages, `entry-breakup.fspw` a real
   stream.
 - **netcode-client**: label census objects through `ClientSession.lookupNames` and cache the `nameInfo` answers; build `NetSession` on `ClientSession` + `ClientDriver` (or a driver of your own on the
   same machine); decode island frames with `FrameReader` (no allocation) and rebuild poses with
