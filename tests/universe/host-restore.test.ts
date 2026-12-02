@@ -240,6 +240,9 @@ function longScenario(seed: number): Scenario {
  * Reduced tier and burns up or meets the ground; the ship waits at its entry and is flown by an island of its
  * own that the directory opens for it (U13).
  */
+/** Slices of the air scenario: its ship meets the ground about 490 s in. */
+const AIR_SLICES = Number(process.env.HOST_RESTORE_AIR_SLICES ?? 5200);
+
 function airScenario(seed: number): Scenario {
   const next = rng(seed);
   const at = new Map<number, Operation[]>();
@@ -263,14 +266,13 @@ function airScenario(seed: number): Scenario {
     low('hulk-1', 'debris', 0.4 + 0.1 * next(), 150 + 100 * next(), 150_000),
     low('hulk-2', 'debris', 1.3 + 0.1 * next(), 250 + 100 * next(), 146_000),
     low('hulk-3', 'debris', 2.2 + 0.1 * next(), 250 + 100 * next(), 141_000),
+    // A SHIP of an owner who is away (U13): the directory opens an island of its own for it at its horizon, and it
+    // is flown there at full fidelity to its fate (`fate-run.test.ts`; builder F4 mended what F3 found here: the
+    // island was let go and opened again in every pass).
+    low('wanderer', 'ship', 3.1 + 0.1 * next(), 200 + 100 * next(), 148_000),
     seat('ann', 'alpha'),
   ]);
-  // (NO SHIP IS IN IT. A ship nobody attends that meets the air on its conic is not flown under `UniverseHost`:
-  // its fate island is opened, the ship added, the island dissolved and the ship passive again in every pass of
-  // the executor, at its entry tick for ever (160 islands in 19 s here). Found by this scenario, not analysed, not
-  // builder F3's: hand-off "F3", FOUND AND NOT MENDED. A far member that WAITS for its run is therefore restored
-  // by `restoreFar` and compared by no suite.)
-  return { script: (k) => at.get(k) ?? [], slices: 3000, sessions: ['ann'], outages: [] };
+  return { script: (k) => at.get(k) ?? [], slices: AIR_SLICES, sessions: ['ann'], outages: [] };
 }
 
 /** Rules of a small universe under pressure: debris of minutes, a cap of a few rows, a short reconnect grace. */
@@ -488,10 +490,27 @@ describe('a host of real islands restored from its store', () => {
     // The three pieces of debris were flown by the Reduced tier and are gone by the simulation's own outcome.
     expect(during.get('reduced') ?? 0, what).toBeGreaterThan(50);
     expect(fates.filter((l) => /^gone hulk-/.test(l)).length, what).toBe(3);
+    // The ship was flown in ONE island of its own, opened for its fate, to the simulation's own outcome.
+    expect(a.lines.filter((l) => /^opened \S+ live fate$/.test(l)).length, what).toBe(1);
+    expect(during.get('run') ?? 0, what).toBeGreaterThan(50);
+    expect(fates.filter((l) => /^gone wanderer /.test(l)).length, what).toBe(1);
     const points = pickPoints(a, POINTS, 8);
-    const held = await holdTo(a, s.script, s.slices, points, 'the air scenario', 30, 6);
-    report(`host restore, far sets: ${what}\n  ${held.points} restore points (${held.deep} flown to the end and restored again on the way): ${held.hashes} control ticks, ${held.batches} batches, ${held.lines} transcript lines equal; where they fell: ${tally(held.flags)}; ${tally(held.phases)}`);
+    // WHILE NOTHING IS NEAR THE GROUND everything is compared, the batches and the slice each thing fell in too.
+    // Under the ground ceiling the ship's island asks for the discs under it, and WHEN a held island goes on is
+    // the loader's to say (a process that was restarted awaits another load than the one it was killed in):
+    // from there every hash, every fate and every line told is compared, not the slice it fell in.
+    const ground = a.marks.find((m) => m.flags.includes('terrain'))?.slice ?? s.slices;
+    const high = points.filter((i) => a.marks[i]!.slice + 30 < ground);
+    const held = await holdTo(a, s.script, s.slices, high, 'the air scenario', 30, 0);
+    // KILLED IN THE MIDDLE OF THE SHIP'S ENTRY (and once under the ground ceiling), FLOWN TO THE FATES, killed again
+    // on the way: the run goes on in the restored island to the same fate at the same instant.
+    const some = (list: number[], n: number): number[] => list.filter((_, k) => Math.floor((k * n) / list.length) !== Math.floor(((k - 1) * n) / list.length) || k === 0).slice(0, n);
+    const through = [...some(points.filter((i) => a.marks[i]!.flags.includes('run') && a.marks[i]!.slice < ground), 4), ...some(points.filter((i) => a.marks[i]!.slice >= ground), 1)];
+    const flown = await holdTo(a, s.script, s.slices, through, 'the air scenario, flown to the fates', 30, 1, false);
+    report(`host restore, far sets: ${what}\n  ${held.points} restore points above the ground ceiling: ${held.hashes} control ticks, ${held.batches} batches, ${held.lines} transcript lines equal; where they fell: ${tally(held.flags)}; ${tally(held.phases)}\n  ${flown.points} more flown to the fates and restored again on the way (${flown.deep}): ${flown.hashes} control ticks, ${flown.lines} transcript lines equal; where they fell: ${tally(flown.flags)}`);
     expect(held.flags.get('reduced') ?? 0).toBeGreaterThan(5);
+    expect(held.flags.get('run') ?? 0).toBeGreaterThan(5);
+    expect(flown.deep).toBeGreaterThanOrEqual(4);
     a.rg.host.dispose();
   }, 1_800_000);
 });

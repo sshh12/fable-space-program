@@ -339,6 +339,11 @@ export function absorb(u: UniverseCore, islandId: string, vesselId: string): boo
   const rec = u.vessels.get(vesselId);
   if (!island || island.dissolved || !rec || rec.status !== 'reduced' || rec.islandId !== null) return false;
   if (rec.clockId !== island.clockId) return false;
+  // U1: a piece that ANOTHER island of its clock has stepped past this island's tick is not taken in here (the far
+  // set of a clock is stepped by whichever of its islands is ahead in the executor's pass): its head would go
+  // back, and the island would hold it in a state of a later tick than its own. It is taken in when the island
+  // stands there. (Found by the restore suite's air scenario: a piece shed by a ship in its fate island.)
+  if (rec.headTick > island.tick && !ruleOff('U1.absorb')) return false;
   rec.status = 'unattended';
   rec.integrated = true;
   if (island.tick > rec.headTick) rec.headTick = island.tick;

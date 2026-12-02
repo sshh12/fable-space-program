@@ -17,6 +17,7 @@
 export const RULE_SWITCHES = {
   'U1.head': ['U1', 'a state is set at a tick before the head without a throw (core.setState)'],
   'U1.report': ['U1', 'an island may report a tick before the one it stands at (islands.reportIsland)'],
+  'U1.absorb': ['U1', 'a Reduced piece whose head is after an island\'s tick is absorbed there: its head goes back (islands.absorb)'],
   'U1.jumpBack': ['U1', 'a jump to an earlier tick or onto a clock that is behind is not refused (timeRules.jumpToTick, jumpToClock)'],
   'U2.horizon': ['U2', 'the window does not end at the horizon (solid.solidWindow)'],
   'U2.chainEnd': ['U2', 'the window does not end where the computed chain ends (solid.solidWindow)'],
@@ -104,6 +105,7 @@ export const RULE_SWITCHES = {
   'U12': ['U12', 'a passive vessel has a timer of its own that runs every second (islands.appeared)'],
   'U13.due': ['U13', 'no fate starts when the pacing clock reaches the horizon (fates.fateDue)'],
   'U13.ship': ['U13', 'the fate of a ship is flown in the Reduced tier like debris (fates.startFate)'],
+  'U13.stays': ['U13', 'a ship that has reached its horizon in an island of its own is let go passive: its fate begins again at once, in the next island, and it is never flown (fates.atHorizon)'],
   'U13.owner': ['U13', 'a fate starts although the owner is flying the vessel (fates.startFate)'],
   'U13.unpaced': ['U13', 'an object whose private pacing clock ended is never resolved un-paced: the live clock paces it (fates.watchFate)'],
   'U13.reach': ['U13', 'an object whose private pacing clock ended is resolved un-paced although another owner\'s vessel is within reach of its arc (fates.watchFate)'],

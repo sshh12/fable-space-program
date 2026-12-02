@@ -2326,6 +2326,11 @@ export class UniverseHost {
       if (o.removed) continue;
       far.sync(o, tick);
       if (o.removed || o.waiting || o.bodyId !== island.bodyId) continue;
+      // A Reduced piece that another island of the clock has stepped PAST this tick (the far set is stepped by
+      // whichever island is ahead in the pass) is not judged here: its state is of a later tick than the members
+      // it would be measured against, and it cannot enter an island that stands before it (U1; `islands.absorb`
+      // refuses it too). The island looks again at its next control tick.
+      if (o.tier === 'reduced' && o.reducedTick > tick) continue;
       const at = far.stateAt(o, tick);
       const reach = island.reach({ r: at.r, v: at.v, radius: structureOf(o.vessel).boundingRadius });
       if (!reach.joins) continue;
@@ -2640,6 +2645,10 @@ export class UniverseHost {
       const com = v3.add(s.r, quat.rotate(v.q, v.mp.com));
       // Debris in the air goes on in the Reduced tier; a ship in the air stays, at full fidelity.
       if (this.inAir(island.bodyId, com, island.ut)) ok = far.reducible(v) ? u.toReduced(id, true, epoch) : false;
+      // A SHIP AT ITS HORIZON STAYS TOO (U13): the island the directory opened for its fate stands at the last whole
+      // tick before the air, where the ship is "not in the air" yet. Let go there it is passive, its fate begins at
+      // once in the next island, and no island ever flies it (`Universe.atHorizon` reads the chain the fate starts by).
+      else if (u.atHorizon(id, island.tick)) ok = false;
       else {
         settleRow();
         ok = u.toPassive(id, epoch);

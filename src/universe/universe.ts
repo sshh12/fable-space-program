@@ -15,7 +15,7 @@ import { timerKind } from './timers';
 import type { Vec3 } from '@/core/math/vec3';
 import { fallBehind, holdsAgain, rejoin, rejoinOffer } from './behind';
 import { admit, beginReservation, commit, releaseCopy, requestReservation, type ClaimAnswer } from './claims';
-import { fateBegan } from './fates';
+import { atHorizon, fateBegan } from './fates';
 import { acceptInput, planIslands } from './scheduler';
 import { reanchor, scheduleTick } from './clock';
 import { cohortClock, planClock, touchClock } from './clockPlan';
@@ -259,6 +259,11 @@ export class Universe extends UniverseCore {
   /** The host saw a passive vessel meet the air or the ground at `tick`: its fate begins (U13). */
   fateBegan(vesselId: string, tick: number): boolean {
     return fateBegan(this, vesselId, tick);
+  }
+
+  /** U13: the coast of a vessel that is no debris has reached its horizon by `tick`: its run is flown where it is (a host asks before it lets a coasting member go passive). */
+  atHorizon(vesselId: string, tick: number): boolean {
+    return atHorizon(this, vesselId, tick);
   }
 
   // ----------------------------------------------------------------------------------------- scheduler

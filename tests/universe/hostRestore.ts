@@ -51,7 +51,8 @@ export interface Mark {
    * What the universe was in the middle of when the batch was written (where the restore points fell): `burn` (a
    * member under thrust), `merge` (a merge decided and not yet made: between its two ticks), `terrain` (an
    * island waiting or held for the ground of a body), `copy` (an island holds an admitted copy), `reduced` (a
-   * piece in the Reduced tier), `waiting` (a ship at its entry, waiting for its run), `held` (the live clock in
+   * piece in the Reduced tier), `waiting` (a ship at its entry, waiting for its run), `run` (a ship nobody attends
+   * is flown through the air in an island of its own, U13), `held` (the live clock in
    * its resume window), `lost` (a session whose socket is lost, inside its grace), `queued` (an input stamped
    * for a later tick is queued in an island).
    */
@@ -137,7 +138,11 @@ function flagsOf(f: Flight): string[] {
     if (rec && rec.copies.size > 0) flags.add('copy');
     if (h.terrainWait || h.terrainHold || h.island.terrainHeld()) flags.add('terrain');
     if (h.island.nextEvent()?.kind === 'input') flags.add('queued');
-    for (const m of h.island.members) if (anyEngineBurning(m.vessel)) flags.add('burn');
+    for (const m of h.island.members) {
+      if (anyEngineBurning(m.vessel)) flags.add('burn');
+      // (U13: a ship nobody attends, flown through the air in an island of its own.)
+      if (!m.attended && m.controllable && m.mode === 'integrated' && h.island.members.length === 1) flags.add('run');
+    }
   }
   for (const clock of u.clocks.values()) {
     for (const o of host.far(clock.id).objects) {

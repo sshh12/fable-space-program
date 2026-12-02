@@ -188,6 +188,23 @@ export function fateBegan(u: UniverseCore, vesselId: string, tick: number): bool
 }
 
 /**
+ * U13, asked by the host of an island BEFORE it lets a coasting member nobody attends go passive (formation,
+ * 7.3): HAS THE COAST OF THIS VESSEL REACHED ITS HORIZON BY `tick`, AND IS ITS FATE A RUN IN AN ISLAND? Then it
+ * is where its run is flown already and it stays: passive, its fate would begin again at this very tick, in
+ * another island, which would let it go again (found under `UniverseHost`: an island of its own opened by the
+ * fate timer at the horizon, the last whole tick BEFORE the air, held a ship that was "not in the air", parted
+ * it, and the next pass opened the next island, for ever). The answer is read off the SAME chain `startFate`
+ * reads, so the two cannot disagree about a tick. Debris is not held by it: its fate is the Reduced tier's.
+ */
+export function atHorizon(u: UniverseCore, vesselId: string, tick: number): boolean {
+  const rec = u.vessels.get(vesselId);
+  if (!rec || rec.landed || rec.status === 'tombstone' || ruleOff('U13.stays')) return false;
+  if (isDebrisRow(u, rec) || ruleOff('U13.ship')) return false;
+  const chain = u.chainOf(rec, rec.headTick + 1);
+  return chain !== null && chain.horizonTick !== null && chain.horizonTick <= tick;
+}
+
+/**
  * A private clock has ended, jumped or gone above the physics warp (`ended`: nobody is left on it): what it
  * merely paced is re-paced by the rule of 5.1. A coasting vessel nobody attends goes passive where it is.
  */
