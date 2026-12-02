@@ -578,7 +578,7 @@ export function meterExposure(m: MeterInput): MeterResult {
 
 /** One metering: `withSky` counts the sky's pixels as lit ones and lets the rules under the sun go (exterior and map views at twilight). */
 function meterOnce(m: MeterInput, withSky: boolean): MeterResult {
-  if ((m.look ?? DEFAULT_LOOK) === 2 && m.kind !== 'interior') {
+  if ((m.look ?? DEFAULT_LOOK) !== 1 && m.kind !== 'interior') {
     // Look 2, rule 3: a small emitter may raise the target by METER2_EMITTER_SMALL_EV over the frame without emitters.
     let largest = 0;
     for (const e of m.emissive ?? []) if (!e.inside && e.luminance >= LUMINANCE_FLOOR && e.coverage > 0) largest = Math.max(largest, Math.min(1, e.coverage));
@@ -661,7 +661,8 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   }
   const stats = interior ? histogramStats(m.histogramNear, m.sampleCount, Infinity) : histogramStats(histogram, m.sampleCount);
   // Look 2, rule 2: under a low sun and where the sky counts, the frame's bulk (what stands far over it counts at a bound).
-  const look2 = (m.look ?? DEFAULT_LOOK) === 2 && !interior;
+  // (Every look but 1 has look 2's rules: the default may be a later curve.)
+  const look2 = (m.look ?? DEFAULT_LOOK) !== 1 && !interior;
   let bulkWeight = 0;
   let bulk: HistogramStats | null = null;
   if (look2) {

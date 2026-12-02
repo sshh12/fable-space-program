@@ -1823,3 +1823,95 @@ columns, everything behind switches, the default look 2.
     lead's eye minds it: the share is one constant (`hue`, 0.4; 0.25 would halve it and the sky's warmth
     with it); (3) the cloud decks and anything else between 1.0 and 2.3 pre-exposed are 5 to 8 levels
     under look 2's white, in every candidate.
+
+## 19. The flip to look 3 (PREPARED, NOT MADE; the lead's decision of 2026-12-01, night)
+
+Decided: "look 3c" (the long shoulder per channel with four tenths of the hue; today `corelook=6`,
+`LONG_SHOULDER[6]` in `src/render/core/post/tonemap.ts`) becomes the game's look. The two meter rules are
+dropped. The flip waits for the lead's word (thirty checkpoints move; two builders gate against the present
+images): default and re-record back to back, once. My context ended here; whoever is alive makes the flip
+from this section. Nothing below is done except where it says DONE.
+
+**DONE now (no behaviour change, commit of this section):** the meter no longer asks "is the look 2?" but
+"is it not look 1?" (`post/exposure.ts` `meterOnce` and `meterFrame`, `post/exposureMeter.ts` `adapt`), so a
+`MeterInput` without a look keeps look 2's rules whatever `DEFAULT_LOOK` becomes. The renderer already hands
+the meter 1 or 2 (`renderer.ts`: `look: look === 1 ? 1 : 2`). Unit suites 339 of 339.
+
+**The flip, minimal (one line):** `src/render/core/post/tonemap.ts` line 56,
+`export const DEFAULT_LOOK: Look = 2;` -> `= 6;`. Everything else follows it: `agxDisplayLinear` /
+`displayLinear` / the `Tonemap` constructor default, `renderer.ts` line 386 (the page parameter's fallback).
+Look 2 stays reachable for one round as `corelook=2` (and `RendererOptions.look: 2`, `VITE_CORE_LOOK=2`);
+look 1 as `corelook=1` as before.
+
+**The flip with the names made final (recommended, the same commit; I did NOT land the renaming: it
+touches the shader's text generator and I would not leave the shared tree with a half-renamed core):**
+- `Look = 1 | 2 | 3`; `LONG_SHOULDER = { 3: { knee: 1, white: 16, power: 2, desaturate: 1.5, perChannel:
+  true, hue: 0.4 } }`; `DEFAULT_LOOK = 3`. Delete the entries 3, 4 and 5 of today (the hue-held candidate,
+  its lower-knee variant and "3b") and with them the branch of `agxDisplayLinear` that scales the colour to
+  the knee for a look WITHOUT `perChannel` (its bound after the outset, `hue` / `top`), and in `withLook`
+  the `toLong` text and the `outsetHeld` replacement. KEEP `longShoulderGrey`, the `perChannel` branch, and
+  the helper `camLook2` (look 3c runs look 2's lines a second time on the colour at the knee).
+- `renderer.ts` line 386: the parameter accepts '1', '2', '3' (drop '4', '5', '6').
+- `tests/unit/render-core/tonemapShoulder.test.ts`: the first four describes are about the candidates that
+  go (delete them); the fifth ("the long shoulder PER CHANNEL") stays with `PER = [3]`, its look-5 test
+  ("a bright saturated light goes to white ... where look 3 kept it orange") goes, and its look-6 test
+  keeps only what it says of the shipped curve: the orange (1, 0.55, 0.25) at 2 / 4 / 16 times is
+  255,235,176 / 255,240,221 / 255,254,252 of 255, its hue within 10 degrees of the knee's, its luminance
+  never falling along a ray, white (all channels over 253) at 40 times; greys 246.8 / 249.4 / 252.5 /
+  254.4 at 1.3 / 2 / 4 / 8 pre-exposed, 255 at 16, equal to look 2 to the last bit for every colour under
+  the knee; the shader has `fn camLook2(` and `let camAtKnee = camLook2(lin * (1.000000000 / camM));`.
+- `tests/browser/integration/curve-ab.spec.ts`, `CURVE_AB=shoulder`: `SH_LOOKS` and the two `setLook`
+  loops name looks 5 and 6: either delete the mode (its job is done) or leave it at `[2, 3]`.
+
+**Unit tests whose expectations change with the default** (run `npx vitest run tests/unit/render-core`
+after the one-line flip and re-state what is red; what I expect from the names and a grep, NOT from a
+run, since a run needs the default changed in the shared tree):
+- `tonemap.test.ts:135` `expect(DEFAULT_LOOK).toBe(2)` -> the new default; the comment above it.
+- `tonemap.test.ts`, the describe of the camera curve (from line 120): wherever a grey ABOVE 1.0
+  pre-exposed is asserted with the default look or with `DEFAULT_LOOK`: 1.3 -> 253 becomes 246.8, 1.86 ->
+  255 becomes 249.0, 2.33 -> 255 becomes 250.2, "white at CAMERA_WHITE" holds for look 2 only (pin those
+  lines to `look: 2`, as the look-1 statements were pinned at the first flip). The smoothness bound (3.5
+  levels per twentieth of a stop above mid-grey) still holds: the shoulder is flatter.
+- `exposureGovernor.test.ts`: the cockpit level tests that state "with look 2 the sun patch is 255" and
+  "cloud tops through the cabin's gain at 254 and up" (they pass the look explicitly where they compare
+  looks; where they take the default, a value above sunlit white comes out 5 to 9 levels lower: 255 ->
+  246 to 250). `exposureLook2.test.ts`, `exposureStopDown.test.ts`: the meter's, not the curve's: unchanged.
+- Browser, mine: `tests/browser/render-core/scrim.spec.ts` asserts the page's look (2, and its look-1
+  twin): re-state to the new default. `integration/exposure.spec.ts`, `contact`, `exact`, `shadows`: no
+  level above white that I know of; run them.
+
+**RENDER_API 13.1, the text to change:** the head ("Look 2 is the game's look since ... 2026-11-24") ->
+look 3 since the flip, look 2 reachable for one round, look 1 as before; the greys table gets the row of
+look 3 (224 / 241 / 245 at 0.75 / 0.93 / 1.0, then 247 / 249 / 253 / 254 / 255 at 1.3 / 2 / 4 / 8 / 16);
+"The curve of look 2" gets a paragraph "The curve of look 3: look 2 up to sunlit white (1.0 pre-exposed,
+245 of 255); above it every channel by itself along a shoulder that is white only at 16 (four stops over
+sunlit white), with four tenths of the colour held on its hue (look 2's value of the colour at the knee's
+brightness, lifted), so a sunset sky keeps its warm side and a flame a white core in an orange edge";
+the paragraph "Candidates with a long shoulder: looks 3 and 4" goes (or shrinks to one sentence of
+history: the hue-held candidate and the lower knee were looked at and rejected, sheets under
+`out/screens/core-support/curve-ab/shoulder-held/`). The meter's rules 1 to 6 do not change.
+
+**The NOTICE for the packages** (a new section in `docs/requests/NOTICE-core-7.md`, or NOTICE-core-8):
+"The default display curve is look 3 since <commit>. AT AND UNDER SUNLIT WHITE (pre-exposed 1.0, display
+level 245) NOTHING MOVES: the picture is look 2's to the bit (measured: no pixel under white changed in
+32 of 33 reference checkpoints; in `sweep-app-pad` only under the HUD's translucent overlay). ABOVE IT a
+level test must be re-stated: a grey that look 2 showed at 253 to 255 (1.3 pre-exposed and up) stands at
+247 to 254 and is 255 only from 16 pre-exposed; a saturated bright colour keeps part of its hue instead
+of going white or yellow (an orange at four times sunlit white: 255,240,221 where it was 255,255,251);
+'pure white' and 'clipped channel' shares of skies, cloud tops, windows, sheaths and plumes fall (pad at
+sunset: pure white 10.5 -> 0 %, a clipped channel 14.6 -> 5.2 %; cloud tops from orbit: 29 -> 0 % pure
+white at the old pin). A plume's core is white only where it stands over 16 pre-exposed. Look 2 stays as
+`corelook=2` for one round to tell 'my change' from 'the new curve'. Exposure, the meter's rules and
+everything under white: unchanged." The checkpoints that move: 30 of 33 (three have nothing over
+white; eight move in more than 1 % of their pixels: `ocean-climb-400km`, `pad-sunset`,
+`ocean-climb-20km`, `ocean-climb-2m`, `ocean-climb-200m`, `sweep-cockpit-leo`, `sweep-app-cockpit`,
+`lunar-surface-cockpit`), plus the two the records agent unpins (`ocean-climb-400km`, `-20km`: the
+meter's own target is 15.58 and 15.11) and the three stale ones of the sky rule.
+
+**`sweep-app-pad` against its reference: 279 pixels, by 6 levels at most, ALL IN ONE BOX at the right
+edge (x 1109 to 1279, y 227 to 265 of 1280 x 720)**; the rest of the frame is identical to the bit, and
+the same checkpoint was identical to the bit two hours earlier on the same render core. So it is not the
+meter, not the slow stop-down (a frame-exact capture does not go through it) and not the curve: it is one
+HUD panel at the right edge, its text or the shade under it. Commits to look at, not mine: `804ade40`
+(shell-menu: the shade under a card is a plain dark layer over the sharp scene) and `5a182ba2`
+(presentation-sweep: the shown altitudes). Script: `out/scratch/core-support/where279.mjs`.

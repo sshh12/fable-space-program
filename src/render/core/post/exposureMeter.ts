@@ -133,7 +133,7 @@ export class ExposureMeter {
   /** The exposure a step on: with look 2, in exterior and map views, it stops down slowly unless the light itself rises (METER2, rule 5). */
   adapt(current: number, target: number, dt: number): number {
     const m = this.input;
-    if (!m || (m.look ?? DEFAULT_LOOK) !== 2 || m.kind === 'interior' || this.lightRising) return adaptEv100(current, target, dt);
+    if (!m || (m.look ?? DEFAULT_LOOK) === 1 || m.kind === 'interior' || this.lightRising) return adaptEv100(current, target, dt);
     return adaptEv100StoppingDownSlowly(current, target, dt);
   }
 
