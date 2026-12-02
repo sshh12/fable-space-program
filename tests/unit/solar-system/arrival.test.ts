@@ -11,7 +11,9 @@
  *     velocity VECTORS on the three conics, the least sum again by a fine scan, the rings kept clear;
  *   - `phasedApoapsis` (the phasing by the capture orbit's period): the two half ellipses flown by the simulation's
  *     Kepler propagation and the moon taken from the simulation's ephemeris: the miss at the tangent point;
- *   - `closestOnTrack` against brute force, `spheroidRadius` against the ellipse.
+ *   - `closestOnTrack` against brute force, `spheroidRadius` against the ellipse;
+ *   - `closingPass` (the closing speed toward a moon and the miss distance to aim at): the pass as a conic about
+ *     the moon from the sphere's edge: its periapsis.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { KeplerOrbitDef } from '../../../src/core/contracts/defs';
@@ -24,6 +26,7 @@ import {
   bodyTrack,
   captureSequence,
   closestOnTrack,
+  closingPass,
   moonCaptureDeltaV,
   phasedApoapsis,
   planMoonArrival,
@@ -326,6 +329,31 @@ describe('phasedApoapsis: the phasing by the period of the capture orbit', () =>
     expect(Math.abs(arc)).toBeLessThan(5000);
     if (process.env['SOLAR_SYSTEM_VERBOSE'])
       console.log(`${moonId}: apoapsis ${(got.apoapsis / nominal).toFixed(5)} of the nominal, meeting ${((tMeet - tPeri) / 86400).toFixed(2)} d after the capture, the moon ${arc.toFixed(0)} m from the tangent direction (${(arc / v3.len(moon) / DEG).toExponential(2)} deg)`);
+  });
+});
+
+describe('closingPass: the closing on a moon from beside it', () => {
+  // [moon mu, the orbit radius wanted about it, its sphere]
+  it.each([
+    ['a 1,100 km moon', 7.311607e10, 1.05e6, 1.954e6],
+    ['a 22 km moon', 7.087e5, 14.9e3, 16.56e3],
+    ['a moon with a deep well', 4.9e12, 1.84e6, 6.61e7],
+  ] as const)('%s: a pass at the closing speed and the miss distance, from the edge of the sphere, has its periapsis at the radius wanted', (_name, mu, rp, soi) => {
+    for (const factor of [1.01, 1.25, 3]) {
+      const { speed, offset } = closingPass(mu, rp, soi, factor);
+      // at the sphere's edge, moving at `speed` along -x on a line `offset` from the centre
+      const x = Math.sqrt(soi * soi - offset * offset);
+      expect(offset).toBeLessThan(soi);
+      const c = conicFromState(mu, { x, y: offset, z: 0 }, { x: -speed, y: 0, z: 0 }, 0);
+      expect(Math.abs(c.p / (1 + c.e) - rp) / rp).toBeLessThan(1e-9);
+    }
+    // the least speed: at factor 1 the pass must be aimed at the very edge of the sphere
+    const least = closingPass(mu, rp, soi, 1);
+    expect(Math.abs(least.offset - soi) / soi).toBeLessThan(1e-9);
+    // below it no line through the sphere keeps the periapsis up: the widest pass falls lower
+    const slow = 0.8 * least.speed;
+    const graze = conicFromState(mu, { x: 0, y: soi, z: 0 }, { x: -slow, y: 0, z: 0 }, 0);
+    expect(graze.p / (1 + graze.e)).toBeLessThan(rp);
   });
 });
 

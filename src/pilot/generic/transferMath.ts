@@ -901,8 +901,8 @@ const RAD = Math.PI / 180;
  * `v0` about the parent at `nowUt`, from the snapshot). The elements give the position in the plane frame of the
  * definition at any time; the observation fixes that frame's orientation in the parent's axes (the position now and
  * the orbit normal now, in both frames). The osculating conic of the snapshot is no substitute over a long lead:
- * its period is that of the instantaneous velocity, not the fitted mean motion (Dione: about 250 km in half a day,
- * tens of degrees over a capture orbit of months). The velocity is the central difference of the position over two
+ * its period is that of the instantaneous velocity, not the fitted mean motion (a moon of a giant: about 250 km in half
+ * a day, tens of degrees over a capture orbit of months). The velocity is the central difference of the position over two
  * seconds. Without Kepler elements (`orbit` null): the osculating conic `osculating`, or the one of the observation.
  */
 export function bodyTrack(orbit: TrackElements | null, muSum: number, osculating: ConicElements | null, r0: Vec3, v0: Vec3, nowUt: number): BodyTrack {
@@ -1016,8 +1016,8 @@ export interface ArrivalAim {
  * of motion far out) at the excess speed `vinf` with the periapsis radius `rp`, the one whose PERIAPSIS LIES IN THE
  * MOON'S PLANE (unit normal `W`) and which rounds the planet THE WAY THE MOON GOES. The capture orbit then has its
  * apse line in the moon's plane: its far apoapsis is a node, where the plane is turned into the moon's for the
- * least, and nothing has to be reversed. The asymptote is seldom in the moon's plane (its declination: Saturn's
- * equator is tilted 26.7 deg to its orbit), so the capture orbit is inclined: sin i = sin(declination) / sin(turn),
+ * least, and nothing has to be reversed. The asymptote is seldom in the moon's plane (its declination: a giant's
+ * equator can be tilted tens of degrees to its orbit), so the capture orbit is inclined: sin i = sin(declination) / sin(turn),
  * with turn = acos(1 / e) the angle from the periapsis to the outgoing asymptote. Null when no periapsis at this
  * radius can lie in the plane (e cos(declination) < 1: the periapsis must be higher, or the asymptote flatter).
  */
@@ -1171,6 +1171,20 @@ export function planMoonArrival(a: MoonArrivalInput): MoonArrivalPlan {
   }
   const choice = capture && (!flyby || capture.cost < flyby.cost) ? 'capture' : flyby ? 'flyby' : null;
   return { flyby, capture, choice };
+}
+
+/**
+ * The closing on a moon from a place beside it, outside its sphere (radius `soi`), to a periapsis `rp` about it:
+ * the closing speed, `factor` times the least that reaches that periapsis from the sphere's edge at all
+ * (sqrt(2 mu rp / (soi (soi + rp))): below it even a pass aimed at the very edge of the sphere falls lower), and
+ * the miss distance to aim the pass at, from the moon's centre, for that periapsis (the energy and the angular
+ * momentum of the pass from the sphere's edge in). A craft at rest beside a moon with a real well falls straight
+ * onto it: the velocity match of a rendezvous leaves the craft this speed instead of stopping it. `atLeast`: a
+ * closing speed the pass has anyway (a gap to close in a given time), taken when it is the larger.
+ */
+export function closingPass(muMoon: number, rp: number, soi: number, factor: number, atLeast = 0): { speed: number; offset: number } {
+  const speed = Math.max(atLeast, factor * Math.sqrt((2 * muMoon * rp) / (soi * (soi + rp))));
+  return { speed, offset: (rp * Math.sqrt(speed * speed + 2 * muMoon * (1 / rp - 1 / soi))) / speed };
 }
 
 /**
