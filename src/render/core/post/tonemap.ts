@@ -47,7 +47,7 @@ const luma = (c: Rgb): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
  * Which display curve (the one switch of request ocean-10 and ocean-13, RendererOptions.look): 1 = the curve
  * as it is; 2 = the camera curve above mid-grey (below) and, in the meter, the bounds of exposure.ts.
  */
-export type Look = 1 | 2;
+export type Look = 1 | 2 | 3 | 4;
 /**
  * The game's look since the lead's decision of 2026-11-24 (docs/requests/ocean-10.md): the camera curve and
  * the meter's bounds. Look 1 (the curve and the meter as they were) stays reachable for one round, as the
@@ -88,21 +88,87 @@ const CAMERA_SHOULDER_POWER = (CAMERA_GAIN * (CAMERA_WHITE - CAMERA_SHOULDER_X))
 /** The camera curve's display-linear value of a grey (before the mix with the present curve). */
 export const cameraGrey = (x: number): number =>
   x <= CAMERA_SHOULDER_X ? CAMERA_GAIN * x : 1 - (1 - CAMERA_SHOULDER_FROM) * (1 - Math.min((x - CAMERA_SHOULDER_X) / (CAMERA_WHITE - CAMERA_SHOULDER_X), 1)) ** CAMERA_SHOULDER_POWER;
+/** How far a channel is on the camera curve (0 under one stop below mid-grey, 1 from mid-grey up). */
+const cameraMix = (x: number): number => {
+  const u = Math.min(Math.max((Math.log2(Math.max(x, 1e-10) / 0.18) - CAMERA_BLEND_FROM) / (CAMERA_BLEND_TO - CAMERA_BLEND_FROM), 0), 1);
+  return u * u * (3 - 2 * u);
+};
 /** One channel through the curve of the look (the value AgX's look and outset then take). */
 const channelCurve = (x: number, look: Look): number => {
   const present = agxCurve(x);
   if (look === 1) return present;
-  const u = Math.min(Math.max((Math.log2(Math.max(x, 1e-10) / 0.18) - CAMERA_BLEND_FROM) / (CAMERA_BLEND_TO - CAMERA_BLEND_FROM), 0), 1);
-  return present + (cameraGrey(x) ** (1 / AGX_GREY_POWER) - present) * (u * u * (3 - 2 * u));
+  return present + (cameraGrey(x) ** (1 / AGX_GREY_POWER) - present) * cameraMix(x);
 };
+
+/**
+ * CANDIDATES, behind the switch, not the default (the lead's order of 2026-12-01): look 2 with a LONG
+ * SHOULDER. Look 2 is white at CAMERA_WHITE (2.33 pre-exposed, 1.2 stops over sunlit white): a sunset sky,
+ * cloud tops, a cabin window and a sheath's core all stand over it. A candidate is look 2, the same
+ * arithmetic, for every pixel whose brightest channel (on the inset primaries) is at or under `knee`; above
+ * it the pixel is look 2's picture of the SAME COLOUR AT THE KNEE'S BRIGHTNESS (the colour scaled down until
+ * its brightest channel stands at the knee, through look 2's own lines: so there is no step at the knee),
+ * lifted from there: every channel by what a grey gains on the long shoulder (1 - (1 - grey(knee)) x
+ * (1 - t)^power, t = the stops over the knee / the stops from the knee to `white`), and mixed towards the
+ * brightest by t^desaturate. So the colour is HELD ON ITS HUE on the way to white (towards white along the
+ * pixel's own hue, as a film scan's highlights go), where look 2 takes each channel to white by itself and
+ * an orange turns yellow first. After the outset no channel passes the level of the brightest (the look's
+ * saturation clips one before the others in look 2); that bound comes in over the first stop above the
+ * knee, where a saturated colour's clipped channel comes down by a few levels while the others rise.
+ *   look 3: the knee at sunlit white (1.0 pre-exposed, 245 of 255): the picture at and under sunlit white is
+ *           look 2's; what is left for the four stops above it is ten code values.
+ *   look 4: the knee where look 2's own shoulder begins (0.76, 224 of 255): 31 code values for the shoulder,
+ *           and sunlit white paper at 229 where look 2 has 241.
+ */
+export interface LongShoulder {
+  knee: number;
+  white: number;
+  power: number;
+  desaturate: number;
+}
+export const LONG_SHOULDER: Partial<Record<Look, LongShoulder>> = {
+  3: { knee: 1, white: 16, power: 2, desaturate: 1.5 },
+  4: { knee: CAMERA_SHOULDER_X, white: 16, power: 2, desaturate: 1.5 },
+};
+/** A grey's display-linear value on a candidate's curve (look 2's up to the knee). */
+export const longShoulderGrey = (x: number, s: LongShoulder): number =>
+  x <= s.knee ? cameraGrey(x) : 1 - (1 - cameraGrey(s.knee)) * (1 - Math.min(Math.max(Math.log2(x / s.knee) / Math.log2(s.white / s.knee), 0), 1)) ** s.power;
 
 /** AgX with the pass's look: pre-exposed scene-linear sRGB -> display-linear sRGB (before the OETF). */
 export function agxDisplayLinear(c: Rgb, look: Look = DEFAULT_LOOK): [number, number, number] {
-  let v = mul(AGX_INSET, [Math.max(c[0], 0), Math.max(c[1], 0), Math.max(c[2], 0)]);
-  v = v.map((x) => channelCurve(x, look)) as [number, number, number];
+  const lin0 = mul(AGX_INSET, [Math.max(c[0], 0), Math.max(c[1], 0), Math.max(c[2], 0)]);
+  const s = LONG_SHOULDER[look];
+  const m = Math.max(lin0[0], lin0[1], lin0[2]);
+  // A candidate above its knee: the colour at the knee's brightness (the same lines as look 2 below).
+  const scale = s ? s.knee / Math.max(m, s.knee) : 1;
+  const curve: Look = look === 1 ? 1 : 2;
+  let v = lin0.map((x) => channelCurve(x * scale, curve)) as [number, number, number];
+  let hue = 0;
+  let top = 1;
+  if (s && m > s.knee) {
+    const tm = Math.min(Math.log2(m / s.knee) / Math.log2(s.white / s.knee), 1);
+    const dm = longShoulderGrey(m, s);
+    const lift = dm / cameraGrey(s.knee);
+    const white = tm ** s.desaturate;
+    v = v.map((x) => {
+      const g = Math.max(x, 0) ** AGX_GREY_POWER * lift;
+      return (g + (dm - g) * white) ** (1 / AGX_GREY_POWER);
+    }) as [number, number, number];
+    const o = Math.min(Math.max(Math.log2(m / s.knee), 0), 1);
+    hue = o * o * (3 - 2 * o);
+    top = dm ** (1 / 2.2);
+  }
   v = v.map((x) => Math.max(x, 0) ** 1.12) as [number, number, number];
   const l = luma(v);
   v = mul(AGX_OUTSET, [l + 1.15 * (v[0] - l), l + 1.15 * (v[1] - l), l + 1.15 * (v[2] - l)]);
+  if (hue > 0) {
+    const max = Math.max(v[0], v[1], v[2]);
+    const lum = luma(v);
+    if (max > top && max > lum) {
+      const k = Math.min(Math.max((top - lum) / (max - lum), 0), 1);
+      const h = hue;
+      v = v.map((x) => x + (lum + (x - lum) * k - x) * h) as [number, number, number];
+    }
+  }
   return v.map((x) => Math.min(Math.max(x, 0), 1) ** 2.2) as [number, number, number];
 }
 
@@ -321,7 +387,51 @@ function withLook(text: string, look: Look): string {
   v = mix(v, pow(max(camGrey, vec3f(0.0)), vec3f(${(1 / AGX_GREY_POWER).toFixed(9)})), camMix);
 `;
   if (text.split(from).length !== 2) throw new Error('tonemap: the lines of agx() that look 2 replaces are not in the shader text');
-  return text.replace(from, to);
+  const s = LONG_SHOULDER[look];
+  if (!s) return text.replace(from, to);
+  // A candidate with a long shoulder (LONG_SHOULDER): look 2's lines, the same expressions for a pixel at or
+  // under the knee, and above it the brightest channel's shoulder with the colour held on its hue.
+  const f = (x: number): string => x.toFixed(9);
+  const span = Math.log2(s.white / s.knee);
+  const rest = 1 - cameraGrey(s.knee);
+  const toLong = `  let camIn = inset * max(c, vec3f(0.0));
+  // A candidate with a long shoulder (tonemap.ts, LONG_SHOULDER): above the knee, the colour at the knee's
+  // brightness through look 2's lines (a factor of exactly 1 at and under the knee) ...
+  let camM = max(camIn.r, max(camIn.g, camIn.b));
+  let lin = camIn * (${f(s.knee)} / max(camM, ${f(s.knee)}));
+  var v = (clamp(log2(max(lin, vec3f(1e-10))), vec3f(minEv), vec3f(maxEv)) - minEv) / (maxEv - minEv);
+  v = agxContrast(v);
+  let camU = clamp((lin - vec3f(${f(CAMERA_SHOULDER_X)})) / ${f(CAMERA_WHITE - CAMERA_SHOULDER_X)}, vec3f(0.0), vec3f(1.0));
+  let camGrey = select(vec3f(1.0) - ${f(1 - CAMERA_SHOULDER_FROM)} * pow(vec3f(1.0) - camU, vec3f(${f(CAMERA_SHOULDER_POWER)})), ${f(CAMERA_GAIN)} * lin, lin <= vec3f(${f(CAMERA_SHOULDER_X)}));
+  let camMix = smoothstep(vec3f(${CAMERA_BLEND_FROM.toFixed(1)}), vec3f(${CAMERA_BLEND_TO.toFixed(1)}), log2(max(lin, vec3f(1e-10)) / 0.18));
+  v = mix(v, pow(max(camGrey, vec3f(0.0)), vec3f(${f(1 / AGX_GREY_POWER)})), camMix);
+  // ... then lifted along the shoulder and towards white, the hue held.
+  var camHue = 0.0;
+  var camTop = 1.0;
+  if (camM > ${f(s.knee)}) {
+    let camTm = clamp(log2(camM / ${f(s.knee)}) / ${f(span)}, 0.0, 1.0);
+    let camDm = 1.0 - ${f(rest)} * pow(1.0 - camTm, ${f(s.power)});
+    let camLifted = pow(max(v, vec3f(0.0)), vec3f(${f(AGX_GREY_POWER)})) * (camDm / ${f(1 - rest)});
+    v = pow(mix(camLifted, vec3f(camDm), pow(camTm, ${f(s.desaturate)})), vec3f(${f(1 / AGX_GREY_POWER)}));
+    camHue = smoothstep(0.0, 1.0, log2(camM / ${f(s.knee)}));
+    camTop = pow(camDm, ${f(1 / 2.2)});
+  }
+`;
+  const outset = `  v = outset * v;
+`;
+  const outsetHeld = `  v = outset * v;
+  if (camHue > 0.0) {
+    // The hue held on the way to white: no channel passes the level of the pixel's brightest.
+    let camMax = max(v.r, max(v.g, v.b));
+    let camLum = dot(v, vec3f(0.2126, 0.7152, 0.0722));
+    if (camMax > camTop && camMax > camLum) {
+      let camK = clamp((camTop - camLum) / (camMax - camLum), 0.0, 1.0);
+      v = mix(v, vec3f(camLum) + (v - vec3f(camLum)) * camK, camHue);
+    }
+  }
+`;
+  if (text.split(outset).length !== 2) throw new Error('tonemap: the outset line of agx() is not in the shader text once');
+  return text.replace(from, toLong).replace(outset, outsetHeld);
 }
 
 /**
@@ -379,8 +489,9 @@ export const SCRIM_SPLIT_MAX_SHARE = 0.6;
 export class Tonemap {
   private readonly baseLayout: GPUBindGroupLayout;
   private readonly scrimLayout: GPUBindGroupLayout;
-  private readonly basePipeline: Tracked<GPURenderPipeline>;
-  private readonly scrimPipeline: Tracked<GPURenderPipeline>;
+  private basePipeline!: Tracked<GPURenderPipeline>;
+  private scrimPipeline!: Tracked<GPURenderPipeline>;
+  private readonly build: (look: Look) => void;
   private readonly uniform: GPUBuffer;
   private baseGroup: GPUBindGroup | null = null;
   private scrimGroup: GPUBindGroup | null = null;
@@ -430,8 +541,22 @@ export class Tonemap {
         });
       });
     // Both under the same look: the display transform of a pixel is the same whichever of them shades it.
-    this.basePipeline = pipeline('core.tonemap', tonemapBaseWgsl(look), this.baseLayout);
-    this.scrimPipeline = pipeline('core.tonemap.scrim', tonemapWgsl(look), this.scrimLayout);
+    this.build = (l) => {
+      this.basePipeline = pipeline('core.tonemap', tonemapBaseWgsl(l), this.baseLayout);
+      this.scrimPipeline = pipeline('core.tonemap.scrim', tonemapWgsl(l), this.scrimLayout);
+    };
+    this.build(look);
+  }
+
+  /**
+   * The pass under another display curve, from the next frame on (measurement pages only: the A/B of a curve
+   * on one and the same frame; the meter's rules are not touched). The pipelines of the curve before stay
+   * with the shader library.
+   */
+  setLook(look: Look): void {
+    if (look === this.info.look) return;
+    this.build(look);
+    this.info.look = look;
   }
 
   /** The stage's tracked pipelines, for `shaders.warm`: both, so the first frame of a menu compiles nothing. */

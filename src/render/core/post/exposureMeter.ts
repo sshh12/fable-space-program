@@ -8,7 +8,8 @@
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { Perf } from '../perf';
 import type { CoreShaderLibrary, Tracked } from '../shaders/library';
-import { adaptEv100, adaptEv100Cut, HISTOGRAM_BINS, HISTOGRAM_MIN_LOG2, HISTOGRAM_RANGE_LOG2, INTERIOR_RANGE, LUMINANCE_FLOOR, meterExposure, SKY_METER_MAX, smallEmitterInFrame, type MeterInput, type MeterResult } from './exposure';
+import { adaptEv100, adaptEv100Cut, adaptEv100StoppingDownSlowly, lightRises, HISTOGRAM_BINS, HISTOGRAM_MIN_LOG2, HISTOGRAM_RANGE_LOG2, INTERIOR_RANGE, LUMINANCE_FLOOR, meterExposure, SKY_METER_MAX, smallEmitterInFrame, type MeterInput, type MeterResult } from './exposure';
+import { DEFAULT_LOOK } from './tonemap';
 
 /** Histograms in the buffer: geometry, near geometry, sky. */
 const SECTIONS = 3;
@@ -62,6 +63,9 @@ export class ExposureMeter {
   private sampleCount = 1;
   private input: MeterInput | null = null;
   private emitterHeld = 0;
+  /** METER2, rule 5: the meter's prior of about a second ago, and whether the light itself is rising. */
+  private lightSlow: number | null = null;
+  private lightRising = false;
   private result: MeterResult = { targetEv100: 0, litFraction: 0, histogramWeight: 0, evHistogram: 0, evPrior: 0, outsideFraction: 0, evOutside: 0, outsideWeight: 0, sunlitFloor: 0, farLevel: 0, farWeight: 0 };
   private sunVis = 1;
 
@@ -102,6 +106,10 @@ export class ExposureMeter {
     this.emitterHeld = small ? this.emitterHeld + Math.max(0, dt) : Math.max(0, this.emitterHeld - Math.max(0, dt));
     this.input = { ...input, emitterHeldSeconds: this.emitterHeld, histogram: this.histogram, histogramNear: this.histogramNear, histogramSky: this.histogramSky, sampleCount: this.sampleCount };
     this.result = meterExposure(this.input);
+    // Whether the light itself is rising (METER2, rule 5): then the exposure follows it as it always did.
+    const light = lightRises(this.lightSlow, this.result.evPrior, dt);
+    this.lightSlow = light.slow;
+    this.lightRising = light.rising;
     return this.result;
   }
 
@@ -118,10 +126,15 @@ export class ExposureMeter {
   /** The temporal sequences start again (a frame-exact capture): what a small emitter has earned by lasting is forgotten. */
   restartEmitterHold(): void {
     this.emitterHeld = 0;
+    this.lightSlow = null;
+    this.lightRising = false;
   }
 
+  /** The exposure a step on: with look 2, in exterior and map views, it stops down slowly unless the light itself rises (METER2, rule 5). */
   adapt(current: number, target: number, dt: number): number {
-    return adaptEv100(current, target, dt);
+    const m = this.input;
+    if (!m || (m.look ?? DEFAULT_LOOK) !== 2 || m.kind === 'interior' || this.lightRising) return adaptEv100(current, target, dt);
+    return adaptEv100StoppingDownSlowly(current, target, dt);
   }
 
   /** The same within CUT_ADAPT_SECONDS of a cut between views (request cockpit-14). */

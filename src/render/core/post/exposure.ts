@@ -902,6 +902,47 @@ export function followExposureHint(current: number, targetEv100: number, rateEvP
   return Math.abs(d) <= step ? targetEv100 : current + Math.sign(d) * step;
 }
 
+/**
+ * METER2, rule 5: THE METER STOPS DOWN SLOWLY (lead decision of 2026-12-01), in exterior and map views with
+ * look 2. `adaptEv100` follows a brighter frame with 2.5 EV per second at least and exponentially beyond
+ * (92 % of any jump within a second): the splash crown of the dawn splashdown, a quarter of the lit pixels
+ * at ten times the sea for one second, took the exposure from 9.55 to 11.69 and the sea two stops down, and
+ * a second later it was gone. A camera operator's auto-iris does not chase that: the exposure RISES by
+ * METER2_STOP_DOWN_EV_PER_S (half a stop a second) while the frame is under METER2_STOP_DOWN_GAP_EV (three
+ * stops) over its exposure. Opening up is as it was, and so are a cut between views, a frame-exact capture
+ * and the first frame (none of them comes through here), and a state that has converged.
+ * Two things it does not slow, because they are not a subject coming into the frame:
+ *  - a frame more than the gap over-exposed is not a picture (mid-grey at three stops over is white with the
+ *    camera curve): the part beyond the gap is taken at the present rate, the last three stops slowly;
+ *  - THE LIGHT ITSELF: while the meter's prior rises (the sun's light at the camera: a sunrise, the end of
+ *    an eclipse, a lit body coming into a dark frame; an emitter the effects announce: an ignition, a
+ *    sheath) the present law holds. `lightRises` keeps the prior's value of about a second ago
+ *    (METER2_LIGHT_TAU) and says so while the prior stands more than METER2_LIGHT_RISE_EV over it. Without
+ *    it a lift-off at night (4 -> 12.5) would be a white frame for the first seconds of the flame.
+ */
+export const METER2_STOP_DOWN_EV_PER_S = 0.5;
+export const METER2_STOP_DOWN_GAP_EV = 3;
+export const METER2_LIGHT_TAU = 1;
+export const METER2_LIGHT_RISE_EV = 0.1;
+
+/** `adaptEv100` with the rise bounded (METER2, rule 5): the present law down to the gap, half a stop a second inside it. */
+export function adaptEv100StoppingDownSlowly(current: number, target: number, dt: number): number {
+  const fast = adaptEv100(current, target, dt);
+  if (!(target > current)) return fast;
+  const slow = Math.min(target, current + METER2_STOP_DOWN_EV_PER_S * Math.max(0, dt));
+  return Math.max(slow, Math.min(fast, target - METER2_STOP_DOWN_GAP_EV));
+}
+
+/**
+ * Whether the light itself is rising (METER2, rule 5): `slow` is the meter's prior of about a second ago
+ * (null before the first frame and after a restart), `evPrior` the prior now. Returns the value to keep and
+ * whether the prior stands over it.
+ */
+export function lightRises(slow: number | null, evPrior: number, dt: number): { slow: number; rising: boolean } {
+  const kept = slow === null ? evPrior : slow + (evPrior - slow) * (1 - Math.exp(-Math.max(0, dt) / METER2_LIGHT_TAU));
+  return { slow: kept, rising: evPrior - kept > METER2_LIGHT_RISE_EV };
+}
+
 /** Exposure during the CUT_ADAPT_SECONDS after a cut between views: on the target with the time constant CUT_ADAPT_TAU. */
 export function adaptEv100Cut(current: number, target: number, dt: number): number {
   return current + (target - current) * (1 - Math.exp(-Math.max(0, dt) / CUT_ADAPT_TAU));

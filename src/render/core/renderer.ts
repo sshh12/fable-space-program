@@ -140,6 +140,8 @@ export interface CoreDebugHandle {
   look: Look;
   /** Display level, 0..255, that the curve in use gives a grey of this pre-exposed scene value. */
   displayLevel(preExposed: number): number;
+  /** The tonemap pass under another display curve from the next frame on (the A/B of a curve on one frame); the meter keeps its rules. */
+  setLook(look: Look): void;
 }
 
 export interface ExposureInfo {
@@ -381,7 +383,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const contactAsked = pageQuery.get('contact') ?? VITE_ENV?.VITE_CORE_CONTACT;
   const contactShader: ContactShader = opts.contactShader ?? (contactAsked === 'first' ? 'first' : 'near');
   const lookAsked = pageQuery.get('corelook') ?? VITE_ENV?.VITE_CORE_LOOK;
-  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : DEFAULT_LOOK);
+  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookAsked === '3' ? 3 : lookAsked === '4' ? 4 : DEFAULT_LOOK);
   const shadowSwitches = (pageQuery.get('shadowdebug') ?? VITE_ENV?.VITE_CORE_SHADOW_DEBUG) === '1';
   const shaders: CoreShaderLibrary = createShaderLibrary(device, reportError, { warm: pipelineWarm });
   shaders.register('hash', HASH_WGSL);
@@ -968,7 +970,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       sunVisibility,
       // The solar disc itself counts: a camera pointed at the unoccluded sun stops down to the daylight exposure.
       litObjectInView: litObjectInView(snapshot, camera, bodies, vessels, rh, rw / rh) || sunDiscInView,
-      look,
+      // (The candidates with a long shoulder, looks 3 and 4, are look 2's meter.)
+      look: look === 1 ? 1 : 2,
       ...(sunInFrame !== undefined ? { sunInFrame } : {}),
       ...(sunElevationSin !== undefined ? { sunElevationSin } : {}),
       // Where the direct sun is nearly gone the sky is what lights the frame (request atmosphere-clouds-11).
@@ -1598,11 +1601,16 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   // A handle for measurements on any page, the app's included (`coredebug=1` in the page's address): the
   // renderer's read-outs and the display level (0..255) of a pre-exposed grey under the curve in use.
   if (pageQuery.get('coredebug') === '1') {
-    (globalThis as unknown as { __core?: CoreDebugHandle }).__core = {
+    const handle: CoreDebugHandle = {
       renderer,
       look,
-      displayLevel: (preExposed) => 255 * srgbEncode(Math.min(Math.max(displayLinear([preExposed, preExposed, preExposed], look)[1], 0), 1)),
+      displayLevel: (preExposed) => 255 * srgbEncode(Math.min(Math.max(displayLinear([preExposed, preExposed, preExposed], handle.look)[1], 0), 1)),
+      setLook: (l) => {
+        tonemap.setLook(l);
+        handle.look = l;
+      },
     };
+    (globalThis as unknown as { __core?: CoreDebugHandle }).__core = handle;
   }
   return renderer;
 }
