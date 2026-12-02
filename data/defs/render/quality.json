@@ -17,10 +17,10 @@
     }
   },
   "resolution": {
-    "$comment": "floorOfCap: the governor's resolution floor as a fraction of the cap's scale (0.6 linear is 36 % of the cap's pixels: the range the temporal upscale held at Ultra before profiles existed). floorPixels: never under 0.9 MP (1280 x 720), whatever the fraction says: below it the upscale to a 1440p display is more than 2 x per axis; the Low cap sits on it and has no dynamic range. interiorPixels: in the cockpit neither the cap nor the floor is under this (the instrument displays' digits stay legible; measured, docs/handoff/capability-settings.md).",
+    "$comment": "floorOfCap: the governor's resolution floor as a fraction of the cap's scale (0.6 linear is 36 % of the cap's pixels: the range the temporal upscale held at Ultra before profiles existed). floorPixels: never under 0.9 MP (1280 x 720), whatever the fraction says: below it the upscale to a 1440p display is more than 2 x per axis; the Low cap sits on it and has no dynamic range. interiorPixels: in the cockpit neither the cap nor the floor is under this (2 MP: the lowest cap at which every text block of the instrument displays correlates with the native picture by 0.95 or more, and at which the eye reads every value and label: tests/browser/bench/interior.perf.spec.ts).",
     "floorOfCap": 0.6,
     "floorPixels": 0.9,
-    "interiorPixels": 2.4
+    "interiorPixels": 2
   },
   "classHint": {
     "discrete": "high",

@@ -217,8 +217,9 @@ test('with the slow-GPU ballast: the shots fly where the probe puts them, and th
     console.log(`[bench] ballast ${ballast.iterations} iterations (${ballast.ms.toFixed(2)} ms at the seed): ${line(result)}`);
     expect(result.outcome).toBe('calibrated');
     expect(result.preset).not.toBe('ultra');
-    // The shots were not flown at the display's own pixels: the probe put them lower.
-    expect(result.probe!.start).not.toBe('ultra');
+    // The shots flew where the probe put them: none at more than the headroom over the budget (a ballast of 7 ms at the seed
+    // leaves Ultra inside it; a heavier one is flown at High or Medium: the runs of 2026-12-01 in the hand-off, and the unit tests).
+    for (const s of result.shots) expect(s.gpuP95, s.shotId).toBeLessThanOrEqual(1.15 * table.probe.headroom * result.confirm.budgetMs);
     expect(result.confirm.held).toBe(true);
     // The budget is used: the confirmation (governor off) is above 60 % of the solver's limit, not "all Low with half unused".
     // (How heavy the ballast is on the day decides WHICH profile that is: 0.9 MP with the levels at Ultra at 8.99 ms in one run, all-Low at 0.9 MP at 10.76 ms of 11 in another.)

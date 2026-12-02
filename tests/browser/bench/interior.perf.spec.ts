@@ -11,9 +11,12 @@
  *  - LEGIBILITY at a cap is the mean, over those blocks, of the normalised cross-correlation of the cap's
  *    luminance with the native one: 1 is the same glyphs, and a smear that no longer shows the strokes
  *    falls towards 0;
- *  - the minimum is the lowest cap whose legibility is at least `THRESHOLD`; the crops of the densest text
- *    region at every cap are saved, and side by side (out/screens/capability-settings/interior-<cap>.png,
- *    interior-sheet.png), and LOOKED AT: the number is kept only if the eye agrees.
+ *  - the minimum is the lowest cap at which EVERY text block correlates with the native one by at least
+ *    `THRESHOLD` (the worst block, not the mean: at 0.9 MP the mean is 0.88 while the values are smears);
+ *    the crops of the densest text region at every cap are saved, and side by side
+ *    (out/screens/capability-settings/interior-<cap>.png, interior-sheet.png), and LOOKED AT: the threshold
+ *    is where the eye agrees (2026-12-01: at 1.6 MP the small rows are still doubled strokes, at 2 MP every
+ *    value and label reads).
  * The cost: the GPU time of the cockpit frame at each cap with every setting at Low (what the Low preset
  * costs in the cabin with that minimum).
  * Output: out/capability-settings/interior.json.
@@ -36,7 +39,7 @@ const SCREENS = path.join(repoRoot, 'out', 'screens', 'capability-settings');
 const table = parseQualityTable(JSON.parse(fs.readFileSync(path.join(repoRoot, 'data', 'defs', 'render', 'quality.json'), 'utf8')));
 const BLOCK = 32;
 const TEXT_SHARE = 0.03;
-const THRESHOLD = 0.8;
+const THRESHOLD = 0.95;
 const CROP: [number, number] = [640, 400];
 const NATIVE = 1000;
 
@@ -151,14 +154,16 @@ test('the interior resolution minimum: the legibility of the instrument text per
     const sheet = new PNG({ width: perRow * CROP[0], height: 2 * CROP[1] });
     caps.forEach((cap, i) => PNG.bitblt(crop(captures.get(cap)!, best.x, best.y, CROP[0], CROP[1]), sheet, 0, 0, CROP[0], CROP[1], (i % perRow) * CROP[0], Math.floor(i / perRow) * CROP[1]));
     fs.writeFileSync(path.join(SCREENS, 'interior-sheet.png'), PNG.sync.write(sheet));
-    const minimum = rows.find((r) => r.legibility >= THRESHOLD);
+    const minimum = rows.find((r) => r.worstBlock >= THRESHOLD);
     fs.writeFileSync(path.join(OUT, 'interior.json'), JSON.stringify({ at: new Date().toISOString(), viewport: [w, h], textBlocks: text.length, crop: [best.x, best.y, ...CROP], threshold: THRESHOLD, rows, minimumCap: minimum ? minimum.cap : null, inTable: table.resolution.interiorPixels }, null, 2));
     for (const r of rows) console.log(`[interior] cap ${r.cap === NATIVE ? 'native' : `${r.cap} MP`} (${r.renderSize.join(' x ')}): legibility ${r.legibility.toFixed(3)} (worst block ${r.worstBlock.toFixed(2)}), the cabin at Low levels ${r.gpuLowMs.toFixed(2)} ms`);
-    console.log(`[interior] ${text.length} text blocks; crop at ${best.x},${best.y}; the lowest cap with legibility >= ${THRESHOLD}: ${minimum ? minimum.cap : 'none'}; the table has ${table.resolution.interiorPixels} MP`);
+    console.log(`[interior] ${text.length} text blocks; crop at ${best.x},${best.y}; the lowest cap whose worst text block is >= ${THRESHOLD}: ${minimum ? minimum.cap : 'none'}; the table has ${table.resolution.interiorPixels} MP`);
     // Legibility rises with the resolution, and a cap of the table passes.
     expect(rows.at(-1)!.legibility).toBeGreaterThan(0.999);
     expect(rows[0]!.legibility).toBeLessThan(rows.at(-1)!.legibility);
     expect(minimum).toBeDefined();
+    // The table's interior minimum is that cap.
+    expect(table.resolution.interiorPixels).toBe(minimum!.cap);
     await page.evaluate((p) => window.__lab!.renderer.setQuality!(p), at(NATIVE, 'ultra'));
     await expectClean(page, pageLog, info);
   });

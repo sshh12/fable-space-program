@@ -131,19 +131,21 @@ export const CORE_QUALITY: FeatureQualityDecl = {
       id: 'ambientOcclusion',
       label: 'Ambient occlusion',
       levels: [
-        // A level changes NOISE, not exposure (review finding 11): the steps per side stay 6 at every level.
-        // The horizon of a slice is the maximum over its steps, so fewer steps find less occlusion and the
-        // picture gets brighter (4 steps: the overcast splashdown +6.1 of 255 in its mean display level, the
-        // parachute descent +2.2). Fewer SLICES only add noise, which the temporal resolve averages.
-        { name: 'low', params: { slices: 1, steps: 6 } },
-        { name: 'medium', params: { slices: 1, steps: 6 } },
+        // A level changes detail and noise, not exposure (review finding 11): every level has TWO slices.
+        // One slice's cosine-weighted arc is above 1 on one side of a tilted surface and below it on the other
+        // (two perpendicular slices average to 1), and the pass clamps what it stores at 1: with one slice the
+        // occlusion of every grazing surface is over-stated, the sea of the overcast splashdown gets darker,
+        // the exposure meter opens up, and the PICTURE got brighter by 6.1 of 255 in its mean display level
+        // (the parachute descent 2.2, the sunset pad 1.2), with 4 steps and with 6 alike. The steps are what a
+        // level lowers; their own effect on the level of the picture was under 0.1.
+        { name: 'low', params: { slices: 2, steps: 4 } },
+        { name: 'medium', params: { slices: 2, steps: 4 } },
         { name: 'high', params: { slices: 2, steps: 6 } },
         { name: 'ultra', params: { slices: 2, steps: 6 } },
       ],
       apply: 'live',
-      // 0.72: interpolated between the three samplings measured before (4, 8 and 12 samples a pixel: 0.058,
-      // 0.081 and 0.095 ms in the lift-off); 1 x 6 itself has not been timed.
-      costModel: { exponent: 1, ratios: { low: 0.72, medium: 0.72, high: 1, ultra: 1 }, constantMs: 0 },
+      // 0.86: 2 x 4 as measured in the lift-off (0.081 of 0.095 ms).
+      costModel: { exponent: 1, ratios: { low: 0.86, medium: 0.86, high: 1, ultra: 1 }, constantMs: 0 },
       weight: 1,
     },
   ],
