@@ -1736,3 +1736,58 @@ Commits: `cebd480` (the rule, the candidates, their tests, `core-9`), and this s
   changes); its sheet is there for looking at.
 - Open as before: `core-8` (vfx), `core-7` (sky), `core-5` (app shell), `core-6` (flight-ui),
   `terrain-render-10` (not started), the glint from orbit; new: `core-9` (ocean, atmosphere).
+
+## 18. Shared-code maintainer, 2026-12-01 (night): the long shoulder per channel (looks 5 and 6); the cloud deck from 400 km is a PINNED exposure; for a successor
+
+The lead's decision on the first shoulder sheets (the coordinator's message): the slow stop-down stands
+as built; the long shoulder is right, holding the hue is wrong (the plume's white core, the canopies,
+a pink cast on the deck), look 4's knee is rejected; wanted: the shoulder PER CHANNEL ("3b"), a "3c" with
+part of the hue restored, two meter rules for the cloud deck from 400 km, the same fifteen sheets in three
+columns, everything behind switches, the default look 2.
+
+- **Done and committed (`40e260ab`)**: look 5 ("3b") and look 6 ("3c") behind the switch (`corelook=5|6`),
+  with unit tests (`tonemapShoulder.test.ts`, 14 in all); unit suites 332 of 332. Look 5: every channel
+  through look 2's curve up to 1.0 and the long shoulder above (white at 16). Look 6: look 5 with four
+  tenths of look 3's lifted value mixed in above the knee (a FIXED mix of two values that are both look 2
+  at the knee and both rise along a colour's ray: a share that came in gradually let an orange's
+  luminance fall by one to three levels on the way; the first two tries are in the commit message).
+  What the numbers already say before any picture: PER CHANNEL, WITH TEN CODE VALUES ABOVE THE KNEE, A
+  COLOUR IS NEAR WHITE AS SOON AS ALL ITS CHANNELS ARE OVER 1.0. An orange (1, 0.55, 0.25) at 4 times is
+  253,250,245 with look 5 (look 3: 252,227,202; look 6: 255,240,221). So 3b gives the plume its white core
+  and will give the sunset sky much less colour than look 3 did (a sky whose three channels all stand
+  over 1.0 comes out cream, a few levels apart); 3c is the one that can keep both. The sheets decide.
+- **The two meter rules are NOT built, and I advise against them as stated. The premise is not so.**
+  (1) `ocean-climb-400km` and `ocean-climb-20km` are not exposed by the meter: their pages carry `ev=14`
+  (the manifest; with `shoreline` at 14 and the two lunar terminators at 13 they are the five pinned
+  checkpoints). EV100 14.00 is that pin, a stop under sunny 16 (15.05); the 29 % of pure white is the
+  pin's. Where the meter sets the exposure in orbit by day it stands AT OR OVER sunny 16: `leo-day`
+  15.02, `sweep-hud-leo` 15.27, `leo-nadir-day` 15.58 (a continent filling the frame: the highlight term,
+  up to the bound of sunny 16 + 0.5), with 0.00 to 0.03 % of pure white. The shoulder batch of this
+  section keeps the meter's own target for every checkpoint (`targetEv100` in
+  `out/screens/core-support/curve-ab/shoulder/<name>.json`): read the 400 km frame's there. The cure for
+  that picture is the manifest's (drop `ev=14` from the two pages, or pin 15), the lead's to make.
+  (2) "Black space is not a subject" is how the meter already works: `histogramStats` takes the frame's
+  mean over the LIT pixels alone (`sum / lit`; a lit object on black is not rendered grey); the unlit
+  share only moves the weight between the histogram and the prior, and the prior is sunny 16.
+  (3) "A broad bright area is held at or under sunlit white" exists by day as the bounds under the sun
+  (the highlight term raises the target up to sunny 16 + 0.5, where sunlit white stands at 0.66
+  pre-exposed). Outside daylight it would bind in the dawn splashdown: two sunlit canopies are a broad
+  bright area (13 % of the lit pixels) six stops over white, and a stop for them is a stop off the sea
+  while they stand in the frame, the opposite of the hold just built. If the lead still wants it after
+  (1), it is the sky rule's block in `meterFrame` with the sky's histogram joined to the geometry's, and
+  wants its own recorded frames first (a snow field, a hull filling the view).
+- **Running when this was written: the sheet batch** (`out/scratch/core-support/batch_perchannel.mjs`
+  through the gate, label core-shoulder-3b3c; log `out/scratch/core-support/perchannel.log`): all 33
+  checkpoints, the overcast splashdown, the lunar surface and the dawn flight, three columns (look 2,
+  look 5 = 3b, look 6 = 3c) on the same frames; sheets `out/screens/core-support/curve-ab/shoulder-*.png`
+  (the first round's, looks 3 and 4, are under `shoulder-held/`), numbers per scene
+  `curve-ab/shoulder/<name>.json` (pure white, a clipped channel, `relief5` / `relief6`: the level and
+  its standard deviation where look 2 is pure white; `differs5` / `differs6`: the pixels each changes;
+  `againstReference`; `targetEv100`). `node out/scratch/core-support/shoulder_summary.mjs` prints the
+  table and how many checkpoints each would move. FOR A SUCCESSOR, if this section ends here: read that
+  table, LOOK at `shoulder-pad-sunset.png`, `shoulder-ascent-10km.png`, `shoulder-splashdown-at-dawn.png`,
+  `shoulder-ocean-climb-400km.png`, `shoulder-sweep-cockpit-leo.png`, and say which to ship (my
+  expectation, not a finding: 3c) and what is still wrong in it; a re-run of one scene is
+  `CURVE_AB=shoulder npx playwright test tests/browser/integration/curve-ab.spec.ts --project=functional
+  -g "shoulder: <name>"` through `node tools/dev/heavy.mjs --class=gpu`. RENDER_API 13.1 has looks 3 and
+  4 only: add 5 and 6 when the lead has chosen.
