@@ -30,6 +30,7 @@ export const RULE_SWITCHES = {
   'U4.admit.distance': ['U4', 'a copy is admitted from outside the join distance (claims.admit)'],
   'U4.admit.window': ['U4', 'a copy is admitted outside the solid window, and one reserved by another clock (claims.admit)'],
   'U4.reserve.hold': ['U4', 'an ungranted copy inside the armed margin does not hold the island (claims.refreshHold)'],
+  'U4.reserve.member': ['U4', 'a copy is measured against the island\'s own vessels only: one beside a RESERVED COPY does not hold the island, and the directory parts what the host admits again (claims.refreshHold, tickClaims)'],
   'U4.reserve.exclusive': ['U4', 'a reserved vessel is granted again (claims.requestReservation)'],
   'U4.reserve.fence': ['U4', 'a request with an old epoch is answered (claims.requestReservation, commit)'],
   'U4.reserve.window': ['U4', 'a reservation is granted outside the solid window (claims.requestReservation)'],

@@ -528,7 +528,7 @@ function sequence(seed: number, rg: HostRig, shared: Pick<Model, 'denials' | 'co
 }
 
 /** The seeds that found a fault of src/universe (each fixed with a test of its own; hand-off 0.0): run with every run of the lane. */
-const FOUND = [75, 105, 129, 162, 200, 238];
+const FOUND = [75, 105, 129, 162, 200, 238, 255];
 
 describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second lane)', () => {
   const shared = { denials: new Map<string, number>(), counts: new Map<string, number>(), pads: padWatch(), notAsked: new Set<string>() };
@@ -552,17 +552,21 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     expect(denied.length).toBeGreaterThan(8);
   }, 1_800_000);
 
-  // EXPECTED TO FAIL TODAY, FOR THE LEAD (found by seed 238; not fixed by builder 3D: it needs a decision on U4's
-  // "a member comes within the armed margin" for a copy beside a RESERVED COPY). `it.fails` is green while the
-  // fault stands and goes red when it is mended: then it becomes a plain `it`, and the count above a throw.
-  it.fails('FOR THE LEAD, expected to fail: no copy stays out of the Armed tier without a grant and without being asked for (U4: no touch without a reservation)', () => {
+  // MENDED BY THE FIX ROUND (found by seed 238): a copy beside a RESERVED COPY is measured against every other
+  // member of its island, as the island measures it (`claims.nearestOther`, `hangsTogether`; the rule tests are
+  // tests/universe/review1-claims.test.ts). Before: the directory parted it at every report and the host admitted
+  // it again at the next, out of the Armed tier and without a grant.
+  it('seed 238: no copy stays out of the Armed tier without a grant and without being asked for (U4: no touch without a reservation)', () => {
     expect([...shared.notAsked]).toEqual([]);
   });
 
-  // OPEN, NOT ANALYSED (builder 3D stopped here): the first failing seed after the six that were fixed. A pilot
-  // attaches to her parked ship on a clock she asks for (U8b (ii)); afterwards an island holds a copy for the
-  // directory that is not in the island. `it.fails`: green while it fails, red when it is mended.
-  it.fails('OPEN, expected to fail: seed 255 holds every invariant ("island i13 holds a copy of s6 for the directory and not in the island")', async () => {
+  // SEED 255 (left open and not analysed by builder 3D: "island i13 holds a copy of s6 for the directory and not in
+  // the island", after an attach onto an asked clock). ITS CAUSE IS SEED 238'S: with the measure of `claims.ts`
+  // on the island's own vessels only (the switch `U4.reserve.member` off) it fails again with the same message;
+  // with the island's measure it holds. The directory let a copy go at a report that the host admitted again in
+  // the same pass. (Which effect of that pass left the directory with a copy the island did not hold was NOT
+  // traced: `UniverseHost.admitCopy` takes none of its silent returns in the seed.)
+  it('seed 255 holds every invariant', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     sequence(255, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });

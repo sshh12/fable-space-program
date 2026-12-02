@@ -50,6 +50,56 @@ export function nearestMember(u: UniverseCore, island: IslandRec, rec: VesselRec
   return best;
 }
 
+/**
+ * WHAT A COPY'S ARMED MARGIN AND ITS PARTING ARE MEASURED AGAINST (U4: "when a member comes within the armed
+ * margin"; the island fuzzer's seed 238, left open for the fix round). The island sorts a member out of the
+ * Armed tier when ANY other member is inside its armed margin, a parked copy included, and its host admits
+ * what is inside the join distance of any member and keeps what hangs together with the island's own vessels
+ * through members no further than the parting distance apart. The directory measured against the island's own
+ * vessels only: a copy beside a reserved copy was stepped out of the Armed tier without holding the island, and
+ * the directory let go at every report what the host admitted again at the next (a `remove` and an `add` of the
+ * island every control tick). Both measures are the island's now:
+ *
+ *   `nearestOther`   the nearest member of the island, its own vessels and its other copies;
+ *   `hangsTogether`  the copies that are chained to one of the island's own vessels through copies, each link
+ *                    no longer than `islandPartFactor` times the join distance.
+ */
+export function nearestOther(u: UniverseCore, island: IslandRec, rec: VesselRec): { gap: number; closingSpeed: number; memberId: string } | null {
+  let best = nearestMember(u, island, rec);
+  for (const id of island.copies.keys()) {
+    const m = u.vessels.get(id);
+    if (!m || m === rec) continue;
+    const s = u.separation(m, rec, island.tick);
+    if (!s) continue;
+    const gap = s.distance - m.radius - rec.radius;
+    if (!best || gap < best.gap || (gap === best.gap && id < best.memberId)) best = { gap, closingSpeed: s.closingSpeed, memberId: id };
+  }
+  return best;
+}
+
+export function hangsTogether(u: UniverseCore, island: IslandRec): Set<string> {
+  const linked = new Set<string>();
+  const reached: VesselRec[] = [];
+  for (const id of [...island.vessels].sort()) {
+    const m = u.vessels.get(id);
+    if (m) reached.push(m);
+  }
+  const left = new Set([...island.copies.keys()].sort());
+  for (let i = 0; i < reached.length && left.size > 0; i++) {
+    const from = reached[i]!;
+    for (const id of [...left]) {
+      const c = u.vessels.get(id);
+      const s = c ? u.separation(from, c, island.tick) : null;
+      if (!c || !s) continue;
+      if (s.distance - from.radius - c.radius > u.rules.claim.islandPartFactor * joinDistance(u, s.closingSpeed)) continue;
+      left.delete(id);
+      linked.add(id);
+      reached.push(c);
+    }
+  }
+  return linked;
+}
+
 /** True when the two would overlap now or within `seconds` on their coasts (sampled each second). */
 function reachesBallistically(u: UniverseCore, a: VesselRec, b: VesselRec, tick: number, seconds: number): boolean {
   for (let s = 0; s <= seconds; s++) {
@@ -224,7 +274,7 @@ function refreshHold(u: UniverseCore, island: IslandRec): void {
       break;
     }
     const rec = u.vessels.get(copy.vesselId);
-    const near = rec ? nearestMember(u, island, rec) : null;
+    const near = rec ? (ruleOff('U4.reserve.member') ? nearestMember(u, island, rec) : nearestOther(u, island, rec)) : null;
     if (near && near.gap <= armedMargin(u, near.closingSpeed)) {
       held = true;
       break;
@@ -418,18 +468,21 @@ export function releaseCopy(u: UniverseCore, island: IslandRec, vesselId: string
  * a copy that has parted (beyond `islandPartFactor` times the join distance) leaves the island.
  */
 export function tickClaims(u: UniverseCore, island: IslandRec): void {
+  const own = ruleOff('U4.reserve.member');
+  // (Before any copy leaves in this pass: what hangs together is judged on the island as it stands at this report.)
+  const linked = own ? null : hangsTogether(u, island);
   for (const copy of [...island.copies.values()]) {
     const rec = u.vessels.get(copy.vesselId);
     if (!rec || rec.status !== 'passive') {
       island.copies.delete(copy.vesselId);
       continue;
     }
-    const near = nearestMember(u, island, rec);
+    const near = own ? nearestMember(u, island, rec) : nearestOther(u, island, rec);
     if (!near) continue;
     const inside = near.gap <= armedMargin(u, near.closingSpeed);
     if (inside) copy.outsideSinceTick = null;
     else if (copy.outsideSinceTick === null) copy.outsideSinceTick = island.tick;
-    const parted = near.gap > u.rules.claim.islandPartFactor * joinDistance(u, near.closingSpeed);
+    const parted = linked ? !linked.has(copy.vesselId) : near.gap > u.rules.claim.islandPartFactor * joinDistance(u, near.closingSpeed);
     const lapsed = copy.outsideSinceTick !== null && island.tick - copy.outsideSinceTick >= ticksOf(u.rules.claim.reservationReleaseDelay) && !ruleOff('U4.release.delay');
     if (copy.reservation === 'granted') {
       if (lapsed) {
