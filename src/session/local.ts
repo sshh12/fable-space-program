@@ -58,7 +58,7 @@ import type { VehicleFacts } from '@/universe/records';
 import { debugSetTick, debugSetVesselState, islandsOfClock, settleOutside } from '@/universe/sessionSupport';
 import { Universe } from '@/universe/universe';
 import { createPlanningService } from './planning';
-import { censusEntryOf, practicePad, SessionStore, shipRecordOf } from './stores';
+import { assemblyOf, censusEntryOf, feedEventOf, practicePad, SessionStore, shipRecordOf } from './stores';
 
 export interface LocalSessionOptions {
   /** The terrain authority the simulation collides with. */
@@ -134,6 +134,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private readonly held_: LocalStores;
   private subscriptions: Subscriptions = {};
   private readonly feedLines: FeedEvent[] = [];
+  private feedCount = 0;
   /** The pad each craft of the session was put on (the scenario's, and every spawned one), and whether the session has flown to it. */
   private readonly onPad = new Map<string, { site: string; pad: string; flown: boolean }>();
   /** Wall time the pilot last took the seat of a vessel, by vessel id. */
@@ -894,7 +895,16 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     s.ships.invalidate();
     s.pads.invalidate();
     s.presence.invalidate();
+    // (The assembly view changes with the vessel the pilot is aboard and with that vessel's craft.)
+    const seated = this.directory.pilots.get(PILOT_ACCOUNT)?.vesselId ?? null;
+    const row = seated !== null ? this.directory.vessels.get(seated) : null;
+    const aboard = row ? `${row.id}:${row.crafts.length}:${row.revision}` : '';
+    if (aboard !== this.aboardSeen) {
+      this.aboardSeen = aboard;
+      s.assembly.invalidate();
+    }
   }
+  private aboardSeen = '';
 
   /** The listeners of the stores are told of what changed (after a step, an advance, a command: never inside the directory's own work). */
   private flushStores(): void {
@@ -903,11 +913,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     s.ships.flush();
     s.pads.flush();
     s.presence.flush();
+    s.assembly.flush();
     s.feed.flush();
   }
 
   private say(kind: FeedEvent['kind'], text: string, vesselIds: string[]): void {
-    this.feedLines.push({ id: `f${this.feedLines.length + 1}-${this.tick}`, wallMs: this.time.wallMs(), tick: this.tick, kind, text, vesselIds, callsigns: [PILOT_ACCOUNT], provisional: false });
+    // (One source of truth: the line a socket's `feed` message carries is made by the same function.)
+    this.feedLines.push(feedEventOf(++this.feedCount, this.time.wallMs(), this.tick, kind, text, vesselIds, [PILOT_ACCOUNT], false));
     if (this.feedLines.length > FEED_LINES) this.feedLines.splice(0, this.feedLines.length - FEED_LINES);
     this.held_.feed.invalidate();
   }
@@ -982,8 +994,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         }
         return out;
       }),
-      // (A vessel of several craft exists once contact-docking docks two: until then the pilot is aboard a single craft.)
-      assembly: fixed<AssemblyView | null>(null),
+      // (A vessel of several craft exists once contact-docking docks two: until then the pilot is aboard a single
+      // craft and the view is null. The view is the one a socket's `assembly` message carries.)
+      assembly: new SessionStore<AssemblyView | null>(() => assemblyOf(this.universeHost, PILOT_ACCOUNT).view),
       roster: fixed<readonly RosterEntry[]>([]),
       rules: fixed(this.rules),
       presence: new SessionStore(() => {
