@@ -23,10 +23,10 @@ import { utOfTick } from '@/sim/clock';
 import { assembleVessel, createCraft, seededCraftIds, structureOf, type Vessel } from '@/sim/vessel';
 import { createPart, emptyVessel } from '@/sim/vessel/assemble';
 import type { TerrainAuthority } from '@/terrain';
-import { UniverseHost, type HostFate } from '@/universe/host';
+import { restoreHost, UniverseHost, type HostFate } from '@/universe/host';
 import { ManualTime, MemoryStorage } from '@/universe/memory';
 import type { Effect } from '@/universe/records';
-import { Universe } from '@/universe/universe';
+import { restoreUniverse, Universe } from '@/universe/universe';
 import { createRealTerrain, loadLibraryOver } from '../../tools/sim/realWorld';
 import { TICK0, VEHICLE } from '../unit/sim-island/helpers';
 import { hasTiles, passOver, terrainOf } from '../unit/sim-island/lazyGround';
@@ -375,5 +375,103 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
     lb.host.dispose();
     expect(terrain.holdings()).toEqual([]);
     expect(terrain.loadedBodies().filter((id) => id === 'iapetus' || id === 'mimas')).toEqual([]);
+  }, 300_000);
+
+  // A TERRAIN REFUSAL DURING A RESTORE (15.4, U18; the lead's item for builder F4). The universe is killed while two
+  // islands fly low over two away bodies; the restarted process is given a terrain authority whose memory holds
+  // ONE of the two. `restoreHost` must come back: the island whose body fits is replayed to its durable tick; the
+  // other stands with the rest of its journal, nothing looks at it, the executor holds it for terrain and tells
+  // its pilot in the provider's words; the first runs on. With room it replays its tail and goes on.
+  it('a terrain refusal during a restore: with the memory one body short the island whose body fits is restored exactly and runs on, the other stands with the rest of its journal, is held and its pilot is told; when room is made it replays its tail and goes on', async () => {
+    const low = (bodyId: string, terrain: TerrainAuthority): { r: Vec3; v: Vec3 } => {
+      const info = system.body(bodyId);
+      const r0 = info.radius + terrain.elevationRange(bodyId).max + 500;
+      return { r: { x: r0, y: 0, z: 0 }, v: { x: 0, y: Math.sqrt(info.mu / r0), z: 0 } };
+    };
+    // THE FIRST LIFE: room for both bodies, and a store that keeps what it is handed.
+    const roomy = await createRealTerrain(defs, { bodies: ['iapetus', 'mimas'], preload: 'launchSystems', cacheBytes: 512 * MIB });
+    const storage = new MemoryStorage(Infinity, null, true);
+    const time = new ManualTime(1_000_000, 1_900_000_000_000);
+    const u = new Universe({ defs, system, rules: DEFAULT_UNIVERSE_RULES, time, storage, epochTick: TICK0 });
+    const host = new UniverseHost({ universe: u, terrain: roomy });
+    const fly = (id: string, owner: string, bodyId: string): string => {
+      const s = low(bodyId, roomy);
+      u.account(owner);
+      host.enter(capsule(defs, id, owner, s.r, s.v), bodyId, u.liveTick());
+      u.connect(owner, owner.toUpperCase());
+      expect(u.attach(owner, id).ok).toBe(true);
+      host.settle();
+      return u.vessel(id)!.islandId!;
+    };
+    const first = fly('alpha', 'ann', 'iapetus');
+    const second = fly('beta', 'bob', 'mimas');
+    // (Thirteen seconds: each craft coasts alone, so its island rests between the looks of formation, and the
+    // journal of each holds at least one rails advance, which a replay cannot make without the ground of its body.)
+    for (let k = 0; k < 130; k++) {
+      time.advance(100);
+      await host.runAwaited({ upMs: time.upMs() });
+    }
+    expect(roomy.bodyLoaded('iapetus') && roomy.bodyLoaded('mimas')).toBe(true);
+    const lived = { a: host.islands.get(first)!.island, b: host.islands.get(second)!.island };
+    expect(lived.b.tick).toBeGreaterThan(TICK0);
+    const at = { a: { tick: lived.a.tick, hash: lived.a.hash() }, b: { tick: lived.b.tick, hash: lived.b.hash() } };
+    // THE KILL, and a process that comes back with memory for one away body.
+    u.flush(true);
+    const stored = storage.read()!;
+    host.dispose();
+    const tight = await createRealTerrain(defs, { bodies: ['iapetus', 'mimas'], preload: 'launchSystems', cacheBytes: 30 * MIB });
+    const time2 = new ManualTime(stored.upMs, stored.wallMs);
+    const u2 = restoreUniverse({ defs, system, rules: DEFAULT_UNIVERSE_RULES, time: time2, storage: new MemoryStorage(Infinity, stored, true), epochTick: TICK0 }, stored);
+    const host2 = await restoreHost({ universe: u2, terrain: tight }, stored);
+    const effects: Effect[] = [];
+    host2.listener = { effect: (e) => void effects.push(e) };
+    expect(host2.restoredInexact).toEqual([]);
+    expect(tight.bodyLoaded('iapetus')).toBe(true);
+    expect(tight.bodyLoaded('mimas')).toBe(false);
+    // The island whose body fits is the island that was killed, to the hash. The other stands with its journal's rest.
+    const a2 = host2.islands.get(first)!;
+    const b2 = host2.islands.get(second)!;
+    expect(a2.tail ?? null).toBeNull();
+    expect({ tick: a2.island.tick, hash: a2.island.hash() }).toEqual(at.a);
+    expect(b2.tail?.length ?? 0).toBeGreaterThan(0);
+    expect(b2.island.tick).toBeLessThanOrEqual(at.b.tick);
+    // The universe goes on: bob's island is held for terrain (U18) and he is told why; ann's runs on.
+    u2.socketBack('ann');
+    u2.socketBack('bob');
+    host2.settle();
+    const stood = b2.island.tick;
+    for (let k = 0; k < 130; k++) {
+      time2.advance(100);
+      await host2.runAwaited({ upMs: time2.upMs() });
+    }
+    const refusals = host2.terrainRefusals();
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]).toMatchObject({ islandId: second, bodyId: 'mimas' });
+    expect(b2.island.tick).toBe(stood);
+    expect(b2.terrainHold).toBe(true);
+    const told = effects.filter((e): e is Extract<Effect, { kind: 'notice' }> => e.kind === 'notice' && e.accountIds.includes('bob') && /^Terrain memory is full/.test(e.text));
+    expect(told).toHaveLength(1);
+    expect(u2.pilots.get('ann')!.clockId).toBe('live');
+    expect(a2.behind).toBe(false);
+    expect(a2.island.tick).toBeGreaterThan(at.a.tick);
+    // ROOM IS MADE (the neighbour leaves and its craft is removed): the body comes in, the tail is replayed to
+    // the island that was killed, and the island goes on from there.
+    expect(u2.leave('ann').ok).toBe(true);
+    host2.settle();
+    u2.remove('alpha', 'expired', true);
+    host2.settle();
+    let replayed: string | null = null;
+    for (let k = 0; k < 10 * (DEFAULT_UNIVERSE_RULES.claim.neighbourRefresh + 2); k++) {
+      time2.advance(100);
+      await host2.runAwaited({ upMs: time2.upMs() });
+      if (replayed === null && !b2.tail && b2.island.tick === at.b.tick) replayed = b2.island.hash();
+    }
+    expect(tight.bodyLoaded('mimas')).toBe(true);
+    expect(b2.tail ?? null).toBeNull();
+    expect(host2.terrainRefusals()).toEqual([]);
+    expect(b2.island.tick).toBeGreaterThanOrEqual(at.b.tick);
+    // (Where the replay ended at the tick of the kill and was seen there, it is the island that was killed.)
+    if (replayed !== null) expect(replayed).toBe(at.b.hash);
+    host2.dispose();
   }, 300_000);
 });

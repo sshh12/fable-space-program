@@ -15,13 +15,14 @@ fixed).
 ## 0.0000000 BUILDER F4 (THE SHORT LIST BEFORE THE VERIFICATION, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
 
 F4 had eight items. **Items 1, 2 (a), 2 (c), the coasting half of 2 (b), the cause of item 3's seed 345, items 6
-and 7, the tables of item 8 and the uptake of island-core's fix (`renew` gone) are DONE; item 4 is MET FOR TWO
-RULES OF THREE; the moving half of 2 (b) and item 5 are NOT DONE; the plain island gate of item 3 is NOT GREEN
-(three seeds open)** (0.0000000.H says each exactly).
+and 7, the refusal half of item 5, the tables of item 8 and the uptake of island-core's fix (`renew` gone; the
+restore lane's gate of 1,000 green) are DONE; item 4 is MET FOR TWO RULES OF THREE; the moving half of 2 (b)
+and the waiting ship of item 5 are NOT DONE; the plain island gate of item 3 is NOT GREEN (three seeds open)**
+(0.0000000.H says each exactly).
 Commits are named `universe-directory: F4 ...`. Every file change of this round was made with Write and Edit; one
 `sed` was attempted on a test file and was refused by the harness before it ran.
 
-**Suites at F4's last commit.** `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **48 files; 707 tests: 703 passed, 3 EXPECTED TO FAIL (the island fuzzer's seeds 446, 747 and 931, open: 0.0000000.E), 1 skipped (the release-scale run), 0 failed**, 106 s, on the tree with island-core's commits 92d26c00 and 19f02178; the mission on LocalSession holds the golden `d534fd6218d2189d` (LocalSession's flight and its directory rows are untouched: it writes nothing ahead, and the two changes that touch a row or a pass are a host's that does); typecheck of `src/universe src/session src/core/contracts/universe.ts tests/universe tests/unit/session` OK; boundaries green; the mutation runner green (three switches more, each with its twin: `U13.stays`, `U1.absorb`, `report.coasting`). NOT RUN by F4: `npm run test:mission`, the pressure run at release scale, `RESTORE_AUDIT=1`.
+**Suites at F4's last commit.** `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **48 files; 708 tests: 704 passed, 3 EXPECTED TO FAIL (the island fuzzer's seeds 446, 747 and 931, open: 0.0000000.E), 1 skipped (the release-scale run), 0 failed**, 107 s, on the tree with island-core's commits 92d26c00, 19f02178 and 885f6f0d; the mission on LocalSession holds the golden `d534fd6218d2189d` (LocalSession's flight and its directory rows are untouched: it writes nothing ahead, and the two changes that touch a row or a pass are a host's that does); typecheck of `src/universe src/session src/core/contracts/universe.ts tests/universe tests/unit/session` OK; boundaries green; the mutation runner green (three switches more, each with its twin: `U13.stays`, `U1.absorb`, `report.coasting`). NOT RUN by F4: `npm run test:mission`, the pressure run at release scale, `RESTORE_AUDIT=1`.
 
 ### 0.0000000.A Item 1: a ship nobody attends that meets the air IS flown under the host (DONE)
 
@@ -174,10 +175,10 @@ the two is a vessel OF the island (two copies that drift together as copies were
 1,000 had never been run before F4: whether these three are older than this round is not known (446 is not from
 resting, the row rule or the merge fix).
 
-THE RESTORE LANE'S GATE of 1,000 on hosts as they are (`renew` is gone;
-`FUZZ_ISLAND_FROM=1 FUZZ_ISLAND_RESTORE_SEQUENCES=1000 ... -t "killed and restored"`): STARTED on the tree of
-commit 5087f005 and still running when this text was committed; its result is the line this paragraph is
-replaced by, or F4's last report. Until then: the lane's 12 default sequences and seeds 412 and 727 are equal.
+**THE RESTORE LANE'S GATE OF 1,000 IS GREEN** on hosts as they are (`renew` is gone; every restore asserts that no
+island was replayed inexactly): `FUZZ_ISLAND_FROM=1 FUZZ_ISLAND_RESTORE_SEQUENCES=1000 ... -t "killed and
+restored"` on the tree of commit 5087f005 with island-core's 19f02178: **1,000 sequences, 5,993 kills and
+restores, 39,926 operations compared, 0 sequences differ** (1,187 s). It found nothing.
 
 ### 0.0000000.E2 Item 4, review finding 20 (a): PARTLY MET (two of three), and what the third found
 
@@ -209,8 +210,8 @@ invariant can be thrown and the run with `carry.limit` off must go red. The seco
   names an island. Zero in `host-restore.test.ts`, seeds 412 and 727 (one plain test), the lane's 12 sequences.
 - NOT CHECKED BY F4: island-core's hand-off 1.6 on what a decoded island does NOT re-report (carried receipts,
   outcomes not yet written): those must be durable in the batch before a kill; D66 (0.0000000.F) was written
-  before that text and must be read against it. The kill-and-restore of an island in the terrain regime of an
-  AWAY body waits for the island's next commit (the lead's word): item 5 (i).
+  before that text and must be read against it. The island's last commit (885f6f0d: the terrain regime about an
+  away body is a rule on state) is in the tree the suites and item 5 (i) ran on.
 
 ### 0.0000000.F Items 6 and 7
 
@@ -253,9 +254,13 @@ THE GROUND stay a stated limit for contact-docking (0.0000000.I has the case).
 2. **Item 4, review finding 20 (a), the carry limit**: 0.0000000.E2. The lane is red without the U11 check and
    without the pad hold; it is NOT red without the carry limit, and the invariant that would make it so fails
    with every rule on (a clock is not planned again at a claim, a commit or a dock).
-3. **Item 5**: (i) a terrain REFUSAL during a restore (the memory budget one body short: the restored island
-   holds with its tail, its session is told, the others run on): NOT TESTED (the path is F3's, read and not
-   run). (ii) A far ship that was WAITING for its run when the universe was killed (`FarObject.waiting`): NOT
+3. **Item 5**: (i) a terrain REFUSAL during a restore: DONE (`lazy-terrain.test.ts`, "a terrain refusal during a
+   restore", on the tree with island-core's 885f6f0d): two islands low over two away bodies, killed; the
+   restarted process has memory for one body: the island whose body fits is restored to the hash of the island
+   that was killed and runs on; the other stands with the rest of its journal, is held for terrain (U18) and its
+   pilot is told in the provider's words, once; when room is made it replays its tail and goes on. The restore
+   of an island in the terrain regime of an away body (`host-restore.test.ts`, 38 restore points, 7 while it
+   waited for the ground) is equal on that tree. (ii) A far ship that was WAITING for its run when the universe was killed (`FarObject.waiting`): NOT
    TESTED. It is reached only when the fate is deferred by a reservation of ANOTHER clock's island (U4: the
    directory's timer starts every other fate at the horizon, one tick before the far set would make the ship
    wait); the air scenario has no such island, and no restore point of any suite carries the flag `waiting`.
