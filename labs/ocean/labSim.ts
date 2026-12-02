@@ -67,6 +67,10 @@ export class OceanLabWorld {
       scenario: inner.scenario,
       ready: inner.ready,
       terrainPending: () => inner.terrainPending(),
+      get held() {
+        return inner.held;
+      },
+      terrainRefusal: () => inner.terrainRefusal(),
       advance: (dt, cb) => inner.advance(dt, cb),
       step: () => inner.step(),
       advanceRails: (t) => inner.advanceRails(t),

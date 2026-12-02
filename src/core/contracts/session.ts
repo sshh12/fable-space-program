@@ -20,6 +20,7 @@ import type { ControlInputs, CommandResult, PlayerCommands } from './controls';
 import type { BodyId, DefLibrary, ScenarioDef, SiteId, VehicleId } from './defs';
 import type { AssemblyView, CensusEntry, FeedEvent, LinkState, LobbySummary, PadClass, PadState, PresenceSummary, Prompt, RosterEntry, ShipRecord, TargetRef, UniverseRules } from './net';
 import type { Marker, Patch, SimSnapshot } from './sim';
+import type { TerrainRefusal } from './terrain';
 
 // ------------------------------------------------------------------------------------------------ stores
 
@@ -322,6 +323,19 @@ export interface SessionDebug {
  * whenever it is non-null BEFORE the next step()/advanceRails()/advance(); the state hash is defined only
  * under that rule. The browser loop does not wait: it keeps rendering and relies on the rule that warp is
  * clamped to 1x below 300 m radar altitude until final data is resident.
+ *
+ * A REFUSED LOAD NEVER COMES IN BY WAITING. The terrain authority may refuse a load for its byte budget (the
+ * body of an away world beside what is held already). The session then holds its clock (`held`: a step or
+ * an advance does nothing) until the ground is in, which in a session of one caller is never. What
+ * `terrainPending()` does meanwhile is NOT part of the contract: its promise may stay open, or settle at the
+ * refusal with the clock still held. So the rule for a caller that awaits is: ASK `terrainRefusal()` AFTER
+ * EVERY CALL OF `terrainPending()`, before the promise is awaited and before a null is taken to mean that
+ * the session can move, and end the run with the refusal's sentence (`terrainRefusalText`, terrain.ts) when
+ * there is one (`awaitSessionTerrain` of src/pilot/runner.ts is that loop; the headless runner stops with
+ * the reason 'terrainRefused'). `ready` rejects with the same sentence when the start itself is refused. The
+ * browser loop does not wait and resumes by itself when memory comes free; the player is told by the
+ * snapshot: `time.limitedBy` of kind 'held' carries the sentence, and the flight HUD shows it in the time
+ * strip.
  */
 export interface LocalSession extends FlightSession {
   /** The scenario this session was created from: the spawn recipe and, optionally, the objectives of its craft. */
@@ -331,8 +345,26 @@ export interface LocalSession extends FlightSession {
    * surface warmed, pad elevation resolved). Await it before the first step, advance or snapshot.
    */
   readonly ready: Promise<void>;
-  /** Null when no terrain request of the session is outstanding; otherwise a promise that resolves when all are in. */
+  /**
+   * Null when the session waits for no terrain request; otherwise a promise for the requests in flight.
+   * Asking may itself ask the terrain authority for what the session needs now. A request may be REFUSED:
+   * the promise then stays open or settles with the ground still missing (either is allowed), so ask
+   * `terrainRefusal()` after every call of this, before awaiting and before going on.
+   */
   terrainPending(): Promise<void> | null;
+  /**
+   * True while the clock may not move: the session needs ground that is not in memory yet (the body of an
+   * away world a vessel is within reach of, the disc under one). `step`, `advanceRails` and `advance` then
+   * do nothing; a caller that awaits `terrainPending()` before each never meets it. Always false in a
+   * session whose terrain is all in memory from the start (a fake, a lab's simulation).
+   */
+  readonly held: boolean;
+  /**
+   * The terrain authority REFUSED, for its byte budget, ground the clock is held for; null = none (always,
+   * in a session whose terrain is all in memory). A read: it asks for nothing and changes nothing. While it
+   * is non-null the clock stays held whatever `terrainPending()` answers (the terrain protocol above).
+   */
+  terrainRefusal(): TerrainRefusal | null;
   /** Exactly one PHYSICS_DT step of integrated time (headless harness). */
   step(): void;
   /**

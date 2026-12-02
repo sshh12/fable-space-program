@@ -427,6 +427,24 @@ export type TerrainLoadResult =
       slot: string;
     };
 
+/**
+ * THE REFUSAL: the authority's answer to a load that does not fit its byte budget. It is what a session
+ * holds its clock for when ground it needs cannot come into memory (`LocalSession.terrainRefusal`,
+ * session.ts): the body, what the load needed, the budget, and what is held and by whom.
+ */
+export type TerrainRefusal = Extract<TerrainLoadResult, { ok: false; reason: 'overBudget' }>;
+
+const MIB = 1024 * 1024;
+
+/**
+ * A refusal in ONE sentence: what a session shows a player (`TimeView.limitedBy`, kind 'held') and what a
+ * headless run ends with. One statement of it, for every session and every runner.
+ */
+export function terrainRefusalText(r: TerrainRefusal): string {
+  const held = r.held.map((h) => h.bodyId).join(', ');
+  return `Terrain memory is full: ${r.bodyId} needs ${(r.neededBytes / MIB).toFixed(1)} MiB more, ${(r.usedBytes / MIB).toFixed(0)} of ${(r.budgetBytes / MIB).toFixed(0)} MiB are in use${held ? ` (held: ${held})` : ''}`;
+}
+
 /** A collidable rock placed by the shared hash (same instances are drawn by the renderer). */
 export interface RockInstance {
   /** Unit body-fixed direction of the rock's base point and its height above the reference radius. */

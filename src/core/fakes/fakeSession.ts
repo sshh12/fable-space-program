@@ -621,6 +621,13 @@ export class FakeSession implements LocalSession {
   terrainPending(): Promise<void> | null {
     return null;
   }
+  /** The terrain of this session is all in memory: the clock is never held for ground, and nothing is refused (session.ts, the terrain protocol). */
+  get held(): boolean {
+    return false;
+  }
+  terrainRefusal(): null {
+    return null;
+  }
 
   setControls(inputs: ControlInputs): void {
     this.controls = { ...inputs, translate: v3.clone(inputs.translate), throttle: clamp(inputs.throttle, 0, 1) };

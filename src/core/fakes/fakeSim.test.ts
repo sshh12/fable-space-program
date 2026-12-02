@@ -269,6 +269,9 @@ describe('FakeSim', () => {
     const sim = createFakeSim(defs, { scene: 'lunarOrbit' });
     await sim.ready;
     expect(sim.terrainPending()).toBeNull();
+    // The fake's terrain is all in memory: its clock is never held for ground and nothing is refused (session.ts, the terrain protocol).
+    expect(sim.held).toBe(false);
+    expect(sim.terrainRefusal()).toBeNull();
     for (let i = 0; i < 30; i++) sim.advance(1 / 144);
     const s = sim.snapshot();
     expect(s.simUt).toBe(s.ut);

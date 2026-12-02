@@ -170,6 +170,13 @@ export class LabSim implements LocalSession {
   terrainPending(): Promise<void> | null {
     return null;
   }
+  /** The terrain of this session is all in memory: the clock is never held for ground, and nothing is refused (session.ts, the terrain protocol). */
+  get held(): boolean {
+    return false;
+  }
+  terrainRefusal(): null {
+    return null;
+  }
   setControls(): void {
     this.fake.setControls({ ...NEUTRAL_CONTROLS, translate: v3.zero() });
   }
