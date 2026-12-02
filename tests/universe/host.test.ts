@@ -251,4 +251,58 @@ describe('UniverseHost: a jump (U8) on real islands', () => {
     expect(rg.journal(islandId).length).toBeLessThan(120);
     expect(Math.abs(v3.dist(at('p1'), at('mal-1')) - 150)).toBeLessThan(0.5);
   });
+
+  // FOUND BY BUILDER 3D (the second lane's check that a seated pilot is at the helm of an attended member): a craft
+  // the directory held with its pilot aboard came back into an island with nobody at the helm. Above the physics
+  // warp it cruises on rails outside every island; on its way onto another clock it enters an island that stands
+  // at another tick. The pilot's commands were acknowledged and applied to nothing.
+  it('a pilot is at the helm again when its craft comes back into an island: after a rails warp (U7) and after a jump onto another pilot\'s clock, with what it had latched', async () => {
+    const rg = await hostRig();
+    rg.parked('mal-1', 'mal', 0);
+    // Another pilot an hour ahead on a clock of her own, 6 km behind on the orbit (outside the join distance).
+    rg.parked('kim-1', 'kim', -6000, EPOCH + 3600 * TPS);
+    rg.seat('mal', 'mal-1');
+    const kim = rg.seat('kim', 'kim-1');
+    expect(kim.clockId).not.toBe('live');
+    rg.run(2);
+    rg.host.input('mal', { kind: 'reference', vesselId: 'mal-1', reference: 'orbit' });
+    const helm = () => {
+      const h = rg.host.islandOfMember('mal-1');
+      return h ? { clockId: h.clockId, tick: h.island.tick, attended: h.island.member('mal-1')!.attended, pilot: h.island.member('mal-1')!.pilot, seat: h.island.seatOf('mal') } : null;
+    };
+    expect(helm()).toMatchObject({ clockId: 'live', attended: true, pilot: 'mal', seat: { vesselId: 'mal-1', reference: 'orbit' } });
+    // Rails warp: above the physics warp the craft is the directory's, on no island.
+    const warp = rg.u.timeRequest('mal', rg.u.liveTick(), { kind: 'setRate', warpIndex: 7 });
+    expect(warp.ok).toBe(true);
+    expect(warp.rate!).toBeGreaterThan(rg.u.rules.time.physicsWarpMax);
+    rg.run(1);
+    expect(rg.u.vessel('mal-1')!.status).toBe('cruising');
+    expect(helm()).toBeNull();
+    const clock = rg.u.clocks.get(rg.u.pilots.get('mal')!.clockId!)!;
+    // Back to 1x: in an island before a control input is accepted (U7), its pilot at the helm, the reference as it was.
+    expect(rg.u.timeRequest('mal', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 })).toMatchObject({ ok: true, rate: 1 });
+    rg.run(1);
+    expect(rg.u.vessel('mal-1')!.status).toBe('attended');
+    expect(helm()).toMatchObject({ clockId: clock.id, tick: rg.u.tickOf(clock), attended: true, pilot: 'mal', seat: { vesselId: 'mal-1', reference: 'orbit' } });
+    const sas = rg.host.input('mal', { kind: 'command', vesselId: 'mal-1', command: { kind: 'sas', on: true } });
+    expect(sas.receipt?.outcome).toMatchObject({ ok: true, vesselId: 'mal-1' });
+    // Onto the other pilot's clock, most of an hour ahead: an island of its own there (6 km apart), the pilot at the helm.
+    rg.run(11);
+    const kimClock = rg.u.clocks.get(kim.clockId)!;
+    expect(rg.u.tickOf(kimClock)).toBeGreaterThan(rg.u.tickOf(clock) + 600 * TPS);
+    expect(rg.u.timeRequest('mal', rg.u.tickOf(clock), { kind: 'jumpToClock', clockId: kim.clockId })).toMatchObject({ ok: true });
+    rg.run(1);
+    expect(helm()).toMatchObject({ clockId: kim.clockId, tick: rg.u.tickOf(kimClock), attended: true, pilot: 'mal', seat: { vesselId: 'mal-1', reference: 'orbit' } });
+    expect(rg.host.input('mal', { kind: 'command', vesselId: 'mal-1', command: { kind: 'rcs', on: true } }).receipt?.outcome).toMatchObject({ ok: true });
+    // One who leaves while the directory holds the craft is not seated when it is taken out again by its next pilot.
+    expect(rg.u.timeRequest('mal', rg.u.tickOf(kimClock), { kind: 'setRate', warpIndex: 7 }).ok).toBe(true);
+    rg.run(1);
+    rg.u.leave('mal');
+    rg.host.settle();
+    expect(rg.u.vessel('mal-1')!.status).toBe('passive');
+    const again = rg.seat('mal', 'mal-1');
+    expect(again.island.member('mal-1')).toMatchObject({ attended: true, pilot: 'mal' });
+    const seats = rg.journal(again.islandId).filter((r) => r.kind === 'input' && (r.input as { kind: string }).kind === 'seat');
+    expect(seats).toHaveLength(1);
+  });
 });

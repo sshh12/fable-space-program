@@ -284,6 +284,13 @@ export class UniverseHost {
   private islandsVersion = 0;
   /** Vessels entered for a seat that the island of that seat has not taken in yet. */
   private readonly arriving = new Map<string, { vessel: Vessel; bodyId: string; tick: number; member?: AddOptions; seats?: CarriedSeat[] }>();
+  /**
+   * The seats of a vessel that left its island for the directory WITH ITS PILOTS ABOARD (above the physics warp
+   * it cruises on rails; on its way onto another clock it goes to an island that stands at another tick): they
+   * are taken again in the island it enters (6.1: a hand-over is by value; U7: it is in an island, its pilot at
+   * the helm, before a control input is accepted).
+   */
+  private readonly carried = new Map<string, { pilot: string | null; attended: boolean; seats: CarriedSeat[] }>();
   /** The bodies that have a pad (the shared range of 9.4 is about them alone). */
   private padBodies: Set<string> | null = null;
   /** Keep every island's journal in memory (`journalOf`, `checkpoint`). A long flight that replays nothing turns it off; the rows are written to the store either way. */
@@ -728,7 +735,10 @@ export class UniverseHost {
           return;
         }
         const from = e.from.kind === 'island' ? this.islands.get(e.from.islandId) : null;
-        if (from && from.island.member(e.vesselId)) this.moveOut(from, e.vesselId);
+        if (from && from.island.member(e.vesselId)) {
+          this.carry(from.island, e.vesselId);
+          this.moveOut(from, e.vesselId);
+        }
         return;
       }
       case 'admit': {
@@ -795,6 +805,8 @@ export class UniverseHost {
             const clockId = row.clockId ?? (row.status === 'passive' ? u.live.id : h.clockId);
             this.far(clockId).add(left.vessel, h.island.bodyId, h.island.tick, { bornTick: left.bornTick, revision: left.revision, orbit: left.orbit, railsEvent: left.railsEvent, order: this.orderOf(input.vesselId) });
             this.home.set(input.vesselId, clockId);
+            // On its way to an island that stands at ANOTHER tick (a jump onto a clock): its pilots stay aboard.
+            if (left.seats.length > 0 && (row.status === 'attended' || row.status === 'cruising')) this.carried.set(input.vesselId, { pilot: left.pilot, attended: left.attended, seats: left.seats });
           }
           h.island.refreshMargins();
           this.row(h, 'margins', h.island.tick, null);
@@ -840,6 +852,17 @@ export class UniverseHost {
         this.tell('effect', e);
         return;
       }
+      case 'seat': {
+        // A seat that ended while the directory held the vessel (a leave, a grace that ran out at warp) does not wait for it.
+        if (e.vesselId === null) {
+          for (const [id, kept] of this.carried) {
+            kept.seats = kept.seats.filter((s) => s.accountId !== e.accountId);
+            if (kept.seats.length === 0) this.carried.delete(id);
+          }
+        }
+        this.tell('effect', e);
+        return;
+      }
       default:
         this.tell('effect', e);
     }
@@ -847,6 +870,7 @@ export class UniverseHost {
 
   private forget(vesselId: string, fate: HostFate): void {
     this.home.delete(vesselId);
+    this.carried.delete(vesselId);
     this.policy.drop(`vessel:${vesselId}`);
     this.tell('gone', fate);
   }
@@ -893,7 +917,30 @@ export class UniverseHost {
     const waited = at.object.waiting;
     const o = at.far.take(vesselId, tick);
     if (!o) return;
-    this.add(h, o.vessel, { bornTick: o.bornTick, revision: o.revision, conic: o.orbit ? { orbit: o.orbit, event: o.railsEvent } : undefined, entering: waited || o.waiting ? true : undefined });
+    // The pilots who stayed aboard while the directory held it (`carried`) are at their seats again, the helm with
+    // what it had latched; one who has left since is not.
+    const kept = this.carried.get(vesselId);
+    this.carried.delete(vesselId);
+    const seats = kept ? kept.seats.filter((s) => this.u.pilots.get(s.accountId)?.vesselId === vesselId) : [];
+    const helm = kept && kept.pilot !== null && seats.some((s) => s.accountId === kept.pilot) ? kept.pilot : null;
+    this.add(h, o.vessel, {
+      bornTick: o.bornTick,
+      revision: o.revision,
+      conic: o.orbit ? { orbit: o.orbit, event: o.railsEvent } : undefined,
+      entering: waited || o.waiting ? true : undefined,
+      ...(helm !== null ? { pilot: helm } : {}),
+      ...(seats.length > 0 && kept?.attended ? { attended: true } : {}),
+    });
+    this.reseat(h, vesselId, helm !== null ? seats : seats.map((s) => ({ ...s, helm: false })));
+  }
+
+  /** A vessel leaves its island for the directory: when its pilots stay aboard (the row says so), their seats wait with it. */
+  private carry(island: Island, vesselId: string): void {
+    const row = this.u.vessels.get(vesselId);
+    const m = island.member(vesselId);
+    if (!row || !m || (row.status !== 'attended' && row.status !== 'cruising')) return;
+    const seats = this.seatsOf(island, vesselId);
+    if (seats.length > 0) this.carried.set(vesselId, { pilot: m.pilot, attended: m.attended, seats });
   }
 
   /** The seats of the pilots aboard a member as its island holds them: who is at the helm, and what each has latched. */
@@ -916,14 +963,17 @@ export class UniverseHost {
    */
   private reseat(h: HostedIsland, vesselId: string, seats: readonly CarriedSeat[]): void {
     const rec = this.u.islands.get(h.id);
-    if (!rec || seats.length === 0) return;
+    if (seats.length === 0) return;
     const give = (input: IslandInput): void => {
       this.row(h, 'input', h.island.tick, input);
       const receipt = h.island.applyInput(input);
       if (receipt.report) this.absorb(h, receipt.report);
     };
+    // (An island the directory opened and dissolved within one request, a fork that goes on above the physics
+    // warp, has no record to number its inputs by: the vessel passes through it with its seats, and nothing follows.)
+    let passing = 0;
     for (const s of seats) {
-      const at = (): { tick: number; accountId: string; seq: number } => ({ tick: h.island.tick, accountId: s.accountId, seq: rec.inputSeq++ });
+      const at = (): { tick: number; accountId: string; seq: number } => ({ tick: h.island.tick, accountId: s.accountId, seq: rec ? rec.inputSeq++ : passing++ });
       if (!s.helm) {
         give({ ...at(), kind: 'seat', vesselId, aboard: true });
         continue;
