@@ -888,7 +888,8 @@ CPU_RECORD=1 ... cpu.perf.spec.ts                                   # the CPU re
    probe check), the menu's (request capability-settings-9), the lead's line in STATUS (request -8), and
    deploy-loadtest's policy (section 0.6).
 6. Found and not mended: the shots after an ignition are flown with its smoke still in the air (section 13).
-7. `tests/browser/integration/curve-ab.spec.ts` (the render core's A/B instrument of the display curve, in
-   a directory this package owns for the wave) still names looks 1 and 2, which the tone mapper's switch no
-   longer has since 45ecd585: it is the maintainer's to retire or to point at look 3. This package's own
-   one use of a look value (`BUDGET_LOOK` in budget.perf.spec.ts) names 3.
+7. The lead's notice of 2026-12-02 (the shipped look is named 3): this package's one use of a look value,
+   `BUDGET_LOOK` in budget.perf.spec.ts, names 3 now (it took 1 and 2 for an A/B). The other file of this
+   package's directories that names looks, `tests/browser/integration/curve-ab.spec.ts`, is the render core's
+   A/B instrument of the display curve against looks 1 and 2, which the switch still reaches for one round
+   (docs/STATUS.md): it is the maintainer's and was left as it is.
