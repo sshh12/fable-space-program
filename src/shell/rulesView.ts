@@ -53,6 +53,16 @@ export type PadsByClass = Record<PadClass, number>;
 
 const NBSP = ' ';
 
+/**
+ * What a player notices of the Earth's frame (request solar-system-sim-7; ARCHITECTURE 8.2): the Earth's orbit
+ * follows the equinox of date (its own seasons), every other body the J2000 frame, so the Earth stands ahead of
+ * its real place by the general precession, 0.4 to 0.7 degrees between 2030 and 2050, and a transfer window
+ * falls about a day from the real calendar date. The figures are the ephemeris' (solar-system-sim's review 1,
+ * finding 11), not rules of a universe: they are stated here once, in that package's words.
+ */
+const EARTH_FRAME_NOTE =
+  'The planets and moons follow fitted orbits of the real solar system. The Earth keeps the calendar of its own seasons, which puts it up to 0.7 degrees ahead of its real place through 2050: launch windows to other planets fall within about a day of the real dates.';
+
 /** True for a duration that a document states as "never" (local rules: the largest number a double carries exactly). */
 export const isNever = (seconds: number): boolean => !Number.isFinite(seconds) || seconds >= Number.MAX_SAFE_INTEGER;
 
@@ -241,6 +251,7 @@ export function rulesView(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'
         summary: 'The server decides every outcome',
         lines: [
           line('', 'The server simulates everything. What you see is what everyone sees, and nothing is decided on your machine.'),
+          line('', EARTH_FRAME_NOTE),
           line('expiry.lobbyObjectCap', `A universe holds at most ${n(e.lobbyObjectCap)} stored objects.`),
           line('limits.commandsPerSecond', `No cheats exist. A connection may send ${n(rules.limits.commandsPerSecond)} commands and ${n(rules.limits.inputsPerSecond)} control inputs a second.`),
           line('limits.accountsPerAddressPerHour', `At most ${n(rules.limits.accountsPerAddressPerHour)} new callsigns per address per hour.`),

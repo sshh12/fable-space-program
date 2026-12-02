@@ -447,3 +447,61 @@ test('finding 8: live stores patch the text in place (no rebuild at rest), and a
   await waitState(page, 'deploy/briefing');
   await expectNoErrors(page, pageLog);
 });
+
+test('finding 4: another pad while a request waits asks first, names the waiting request, and is cancel-then-spawn', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=full');
+  await toBriefing(page);
+  await press(page, 'Enter');
+  await page.waitForFunction(() => window.__shell!.hooks().spawn === 'queued' && window.__shell!.hooks().state === 'deploy/briefing');
+  const waiting = await page.evaluate(() => window.__shell!.fixture.requests[0]!.pad);
+  await press(page, 'Escape', 'deploy/pad');
+  // Another pad of the site: its briefing shows Launch (this pad is not the one that waits) and the chip beside it.
+  const other = await page.locator('[data-focus^="pad-"]').evaluateAll((rows, taken) => rows.map((r) => (r as HTMLElement).dataset['focus']!).find((id) => !id.endsWith(`-${taken}`)) ?? null, waiting);
+  expect(other).not.toBeNull();
+  await page.locator(`[data-focus="${other}"]`).click();
+  await waitState(page, 'deploy/briefing');
+  await expect(page.locator('[data-focus="launch-commit"]')).toBeVisible();
+  await expect(page.locator('[data-testid="request-chip"]')).toBeVisible();
+  await page.locator('[data-focus="launch-commit"]').click();
+  await waitModal(page, 'replaceRequest');
+  await expect(page.locator('[data-testid="modal-replaceRequest"]')).toContainText('Launch Complex 1');
+  await expect(page.locator('[data-testid="modal-replaceRequest"]')).toContainText('in line');
+  await shot(page, 'modal-replace-request-1280');
+  // Keep my place: nothing is sent, the old request still waits.
+  await page.keyboard.press('Escape');
+  await waitModal(page, null);
+  expect(await page.evaluate(() => window.__shell!.fixture.requests.length)).toBe(1);
+  expect((await hooks(page)).spawn).toBe('queued');
+  // Give it up: the old request is withdrawn, then the new one is asked for (and waits in its turn: every pad is taken).
+  await page.locator('[data-focus="launch-commit"]').click();
+  await waitModal(page, 'replaceRequest');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__shell!.fixture.requests.length === 2 && window.__shell!.hooks().spawn === 'queued' && window.__shell!.hooks().state === 'deploy/briefing', undefined, { timeout: 30_000 });
+  const asked = await page.evaluate(() => window.__shell!.fixture.requests.map((r) => r.pad));
+  expect(asked[0]).toBe(waiting);
+  expect(asked[1]).not.toBe(waiting);
+  expect(other!.endsWith(`-${asked[1]}`)).toBe(true);
+  await expect(page.locator('[data-testid="launch-queue"]')).toContainText('in line');
+  await expect(page.locator('[data-testid="request-chip"]')).toHaveCount(0);
+  await expectNoErrors(page, pageLog);
+});
+
+test('finding 21: a new screen under a resting pointer does not take the focus from the keys', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=free');
+  await press(page, 'Enter', 'hub/play', 'launch');
+  // The pointer comes to rest on the Launch card; from here on only keys are used.
+  await page.locator('[data-focus="launch"]').hover();
+  await waitFocus(page, 'launch');
+  await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
+  await settle(page, 30);
+  expect((await hooks(page)).focus).toMatch(/^vehicle-/);
+  // On the pad screen a site card lies where the pointer rests: the focus stays on the pad the keys chose.
+  await press(page, 'Enter', 'deploy/pad', 'pad-*');
+  await settle(page, 60);
+  expect((await hooks(page)).focus).toMatch(/^pad-/);
+  await press(page, 'Enter', 'deploy/briefing', 'launch-commit');
+  // The pointer moves again: it takes the focus as before.
+  await page.locator('[data-focus="craft-name"]').hover();
+  await waitFocus(page, 'craft-name');
+  await expectNoErrors(page, pageLog);
+});

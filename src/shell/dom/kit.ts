@@ -11,8 +11,9 @@
  *    under 12 px, key caps never under 11 px.
  *  - The unit `u` is the HUD's (`min(1vh, 0.5625vw)`) times the UI scale. The frame is anchored to the VIEWPORT'S
  *    edges, not to a centred 16:9 box: on an ultrawide display the rail keeps its width and the hero gets the room.
- *  - The plate has one value everywhere (`--plate`, 92 % opaque): a white cloud deck behind it moves it by a few
- *    levels, never to grey. The scrim step under it only softens what shows through (wide blur, strong dim).
+ *  - The plate has one value everywhere (`--plate`, 97 % opaque, as the HUD's plates are): the limb at full
+ *    white or a cloud deck behind it moves it by a level or two, never to grey (the gallery spec measures it on
+ *    every screen). The scrim step under it only softens what shows through (wide blur, strong dim).
  *  - "Disabled" is a treatment (a dashed edge, no hover, a reason in words), never unreadable text: every text
  *    that carries information keeps the ink's contrast.
  *  - Nothing is clipped: content that does not fit scrolls inside `scrollBox`, which shows a thin bar and a
@@ -83,7 +84,7 @@ const SHELL_CSS = `
   --u: calc(min(1vh, 0.5625vw) * var(--sh-scale, 1));
   --ink: ${C.ink}; --ink-2: ${C.ink2};
   --accent: ${C.accent}; --data: ${C.data}; --ok: ${C.ok}; --warn: ${C.warn}; --alert: ${C.alert}; --alert-ink: #F4979A;
-  --plate: rgba(8, 10, 14, 0.92); --raise: rgba(236, 230, 218, 0.055); --raise-2: rgba(236, 230, 218, 0.11);
+  --plate: rgba(8, 10, 14, 0.97); --raise: rgba(236, 230, 218, 0.055); --raise-2: rgba(236, 230, 218, 0.11);
   --line: rgba(236, 230, 218, 0.16); --line-2: rgba(236, 230, 218, 0.34);
   --rail: max(calc(64 * var(--u)), 470px); --bar-top: max(calc(7 * var(--u)), 52px); --bar-bottom: max(calc(5.4 * var(--u)), 44px);
   --pad-x: max(calc(4.2 * var(--u)), 28px);
@@ -247,7 +248,7 @@ const SHELL_CSS = `
 .sh-queue { border: 1px solid var(--line-2); background: var(--raise); padding: calc(1.6 * var(--u)) calc(1.8 * var(--u)); display: flex; flex-direction: column; gap: calc(0.7 * var(--u)); }
 .sh-queue-place { font-family: ${F.display}; font-weight: 700; font-size: max(34px, calc(5.2 * var(--u))); line-height: 0.95; text-transform: uppercase; font-feature-settings: 'tnum' 1; }
 .sh-queue[data-stale="true"] { border-color: var(--warn); }
-.sh-queue[data-stale="true"] .sh-queue-place { opacity: 0.5; }
+.sh-queue[data-stale="true"] .sh-queue-place { color: var(--ink-2); }
 .sh-side { position: absolute; right: var(--pad-x); top: calc(2 * var(--u)); width: min(calc(56 * var(--u)), 44%); min-width: 300px; display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); pointer-events: none; }
 .sh-plate { background: var(--plate); border: 1px solid var(--line); border-radius: 2px; padding: calc(1.5 * var(--u)) calc(1.8 * var(--u)); display: flex; flex-direction: column; gap: calc(0.7 * var(--u)); pointer-events: auto; }
 .sh-plate[data-tone="warn"] { border-color: var(--warn); }
@@ -291,7 +292,7 @@ const SHELL_CSS = `
 .sh-bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--accent); transform-origin: left center; transform: scaleX(0); }
 .sh-title-who { position: absolute; right: var(--pad-x); top: calc(5 * var(--u)); text-align: right; font-family: ${F.label}; font-weight: 500; font-size: var(--f-body); letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.7; }
 .sh-title-who .sh-num { font-size: var(--f-num); letter-spacing: 0.02em; }
-.sh-begin { position: absolute; left: 50%; bottom: calc(20 * var(--u)); transform: translateX(-50%); padding: calc(1.3 * var(--u)) calc(3.4 * var(--u)); background: var(--plate); border: 1px solid var(--line-2); border-radius: 2px;
+.sh-begin { position: absolute; left: 50%; bottom: calc(11 * var(--u)); transform: translateX(-50%); padding: calc(1.3 * var(--u)) calc(3.4 * var(--u)); background: var(--plate); border: 1px solid var(--line-2); border-radius: 2px;
   font-family: ${F.display}; font-weight: 600; font-size: max(22px, calc(2.8 * var(--u))); letter-spacing: 0.3em; text-transform: uppercase; white-space: nowrap; }
 .sh-begin[hidden] { display: none; }
 .sh-begin > span { display: block; animation: sh-pulse 2.8s ease-in-out infinite; }
@@ -299,7 +300,7 @@ const SHELL_CSS = `
 @keyframes sh-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 .sh-title-foot { position: absolute; left: var(--pad-x); right: var(--pad-x); bottom: calc(4 * var(--u)); display: flex; align-items: baseline; justify-content: space-between; gap: calc(3 * var(--u)); font-family: ${F.label}; font-weight: 500; font-size: var(--f-body); letter-spacing: 0.06em; }
 .sh-ticker { display: flex; align-items: baseline; gap: 0.9em; min-width: 0; }
-.sh-ticker b { font-weight: 600; font-size: var(--f-label); letter-spacing: 0.18em; color: var(--accent); }
+.sh-ticker b { font-weight: 600; font-size: var(--f-label); letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); }
 .sh-transit { position: absolute; left: var(--pad-x); bottom: calc(3 * var(--u)); max-width: calc(70 * var(--u)); background: var(--plate); border: 1px solid var(--line); border-left: max(3px, calc(0.35 * var(--u))) solid var(--accent); padding: calc(1.4 * var(--u)) calc(2 * var(--u)); display: flex; flex-direction: column; gap: calc(0.4 * var(--u)); }
 
 /* ---- modal: a card that holds the menu ---- */
@@ -479,7 +480,7 @@ export interface ScrimRect {
 
 /** At most this many rectangles reach the scrim step (UI_SCRIM_SLOTS of the render contract). */
 export const SCRIM_SLOTS = 8;
-/** The scrim under every plate: the widest blur (shapes and colours only) and a strong dim, so the 92 % plate over it has one value. */
+/** The scrim under every plate: the widest blur (shapes and colours only) and a strong dim, so the 97 % plate over it has one value. */
 export const PLATE_SCRIM = { blur: 1, dim: 0.14 } as const;
 
 /**

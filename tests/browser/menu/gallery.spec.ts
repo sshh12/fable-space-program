@@ -7,10 +7,15 @@
  *
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/menu/gallery.spec.ts --project=functional
  */
+import { PNG } from 'pngjs';
 import { expect, expectNoErrors, saveScreenshot, test } from '../harness';
 import { clipped, heroSettled, openLab, press, settle, smallText, waitModal, waitState } from './menuPage';
 
 test.setTimeout(20 * 60_000);
+
+/** The plate's mean level (0..255) may differ by this much between screens, and no pixel of it may be brighter than this. */
+const PLATE_SPREAD_MAX = 5;
+const PLATE_LEVEL_MAX = 24;
 
 const SIZES: readonly (readonly [number, number])[] = [
   [1280, 720],
@@ -25,9 +30,34 @@ for (const [w, h] of SIZES) {
     test(`the screens at ${w} x ${h}, ${light}`, async ({ page, pageLog }) => {
       await page.setViewportSize({ width: w, height: h });
       const problems: string[] = [];
+      const plate: { name: string; mean: number; max: number }[] = [];
       const look = async (name: string): Promise<void> => {
-        await settle(page, 40);
-        await saveScreenshot(page, 'shell-menu', `${name}-${w}x${h}-${light}`);
+        await heroSettled(page, 40);
+        const shot = await saveScreenshot(page, 'shell-menu', `${name}-${w}x${h}-${light}`);
+        // The plate's value: the empty margin at the rail's right edge, whatever the scene behind it.
+        const strip = await page.evaluate(() => {
+          const rail = document.querySelector<HTMLElement>('.sh-rail');
+          if (!rail || rail.offsetParent === null || document.querySelector('.sh-modal[data-open="true"]')) return null;
+          const r = rail.getBoundingClientRect();
+          const pad = parseFloat(getComputedStyle(rail.querySelector('.sh-titles') ?? rail).paddingRight) || 28;
+          return { x0: r.right - pad * 0.7, x1: r.right - 6, y0: r.top + 12, y1: r.bottom - 12, dpr: devicePixelRatio };
+        });
+        if (strip) {
+          const img = PNG.sync.read(shot.buffer);
+          let sum = 0;
+          let n = 0;
+          let max = 0;
+          for (let y = Math.round(strip.y0 * strip.dpr); y < strip.y1 * strip.dpr; y += 3) {
+            for (let x = Math.round(strip.x0 * strip.dpr); x < strip.x1 * strip.dpr; x += 2) {
+              const i = (y * img.width + x) * 4;
+              const l = 0.2126 * img.data[i]! + 0.7152 * img.data[i + 1]! + 0.0722 * img.data[i + 2]!;
+              sum += l;
+              n++;
+              if (l > max) max = l;
+            }
+          }
+          plate.push({ name, mean: sum / n, max });
+        }
         for (const c of await clipped(page)) problems.push(`${name}: ${c}`);
         for (const s of await smallText(page)) problems.push(`${name}: "${s.text}" is ${s.px.toFixed(1)} px`);
       };
@@ -82,6 +112,12 @@ for (const [w, h] of SIZES) {
       await press(page, 'Escape', 'flightMenu', 'fm-resume');
       await look('flight-menu');
       expect(problems).toEqual([]);
+      // ONE constant dark plate (review, "across every screen"; lead decision 4): over the limb at full white, a
+      // sunlit cloud deck or a night pad the rail has the same value, within a few levels of 255.
+      const means = plate.map((p) => p.mean);
+      console.log(`[plate ${w}x${h} ${light}] ${plate.map((p) => `${p.name} ${p.mean.toFixed(1)}/${p.max.toFixed(0)}`).join(', ')}`);
+      expect(Math.max(...means) - Math.min(...means), 'the plate differs between screens').toBeLessThanOrEqual(PLATE_SPREAD_MAX);
+      expect(Math.max(...plate.map((p) => p.max)), 'the brightest pixel of the plate').toBeLessThanOrEqual(PLATE_LEVEL_MAX);
       await expectNoErrors(page, pageLog);
     });
   }

@@ -9,7 +9,7 @@ import { padsOf } from '@/core/defs/sites';
 import { clipText, el, focusable, keyCap, playerText, scrollBox, setText, withUnit } from './dom/kit';
 import { PAD_CLASSES, padHosts } from './pads';
 import { formatSpan, isNever, retentionSentence, rulesView, type PadsByClass } from './rulesView';
-import { button, NAME_MAX, primary, readout, row, titles, type ScreenCtx, type ScreenView } from './screens';
+import { button, NAME_MAX, primary, readout, row, titles, vehicleTitle, type ScreenCtx, type ScreenView } from './screens';
 
 const cap = (s: string): string => (s.length > 0 ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const isolate = (s: string, max = NAME_MAX): string => `⁨${clipText(s, max)}⁩`;
@@ -141,8 +141,7 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
       const s = all.find((x) => x.vesselId === p.id);
       if (!s) continue;
       const k = keptFor(s, now, span);
-      const vehicle = deps.defs.vehicles[s.vehicleId]?.name ?? s.vehicleId;
-      setText(p.parts.sub, `${vehicle} · ${where(s, ctx)}`);
+      setText(p.parts.sub, where(s, ctx));
       setText(p.parts.value, k.value);
       setText(p.parts.caption, k.caption);
       p.parts.value.className = k.soon ? 'sh-warn' : '';
@@ -153,8 +152,10 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
     if (!s) return;
     const b = resumeBlock(s, offered.has(s.vehicleId), ctx.linkUp());
     // What renews what, as ARCHITECTURE 15.5 has it: the server's own reason first, then the rule.
-    why.replaceChildren(playerText(s.expiry.reasonText, 160), s.expiry.protectedBy !== null ? ` Kept by ${isolate(s.expiry.protectedBy)}'s visits too.` : '', ` ${retentionSentence(rules, deps.format)}`);
-    setText(facts, `${s.crew > 0 ? `${deps.format.number(s.crew)} crew · ` : ''}Δv left ${withUnit(deps.format.deltaV(s.deltaVRemaining))}${s.nodesSaved > 0 ? ` · ${deps.format.number(s.nodesSaved)} planned burns saved` : ''}`);
+    const reason = s.expiry.reasonText.trim();
+    why.replaceChildren(playerText(/[.!?]$/.test(reason) ? reason : `${reason}.`, 160), s.expiry.protectedBy !== null ? ` Kept by ${isolate(s.expiry.protectedBy)}'s visits too.` : '', ` ${retentionSentence(rules, deps.format)}`);
+    const vehicle = deps.defs.vehicles[s.vehicleId];
+    setText(facts, `${vehicle ? `${vehicleTitle(ctx, vehicle)} · ` : ''}${s.crew > 0 ? `${deps.format.number(s.crew)} crew · ` : ''}Δv left ${withUnit(deps.format.deltaV(s.deltaVRemaining))}${s.nodesSaved > 0 ? ` · ${deps.format.number(s.nodesSaved)} planned burns saved` : ''}`);
     setText(block, b ?? '');
     block.hidden = b === null;
     go.root.setAttribute('aria-disabled', String(b !== null));

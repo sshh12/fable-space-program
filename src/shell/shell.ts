@@ -1157,6 +1157,8 @@ export function createShell(deps: ShellDeps): Shell {
     if (e.isComposing || e.keyCode === 229) return;
     // Under the "make the window larger" overlay the menu takes no key.
     if (tooSmall()) return;
+    // The keys have the focus now: what comes to lie under a resting pointer does not take it (finding 21).
+    pointerMoved = false;
     // A key acts on the screen as it stands: a rebuild the text clock has not drawn yet is drawn first.
     if (dirty && (byScreen || !handsOn())) render();
     const editing = e.target instanceof HTMLInputElement;
@@ -1198,7 +1200,12 @@ export function createShell(deps: ShellDeps): Shell {
     if (modal && !modal.root.contains(t)) return;
     setFocus(t.dataset['focus']!, false);
   };
+  let pointerAt = { x: NaN, y: NaN };
   const onPointerMove = (e: PointerEvent): void => {
+    // Only a pointer that MOVED takes the focus: the browser sends over and move events of its own when the page
+    // changes under a pointer at rest (a new screen, a list that scrolls), and those are not the player's hand.
+    if (e.clientX === pointerAt.x && e.clientY === pointerAt.y) return;
+    pointerAt = { x: e.clientX, y: e.clientY };
     // The first move after the keys were used takes the focus to what is under the pointer (its `pointerover` came before the move).
     if (!pointerMoved) {
       pointerMoved = true;
