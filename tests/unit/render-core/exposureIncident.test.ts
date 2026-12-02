@@ -1,6 +1,7 @@
 /**
- * THE CANDIDATE BOUND BY THE INCIDENT LIGHT (post/exposure.ts, INCIDENT_MARGIN_EV; `MeterInput.incidentBound`,
- * RendererOptions.incidentBound, `coreincident=1`): off by default; by day, while the sun directly lights what
+ * THE BOUND BY THE INCIDENT LIGHT (post/exposure.ts, INCIDENT_MARGIN_EV; `MeterInput.incidentBound`,
+ * RendererOptions.incidentBound): THE RENDERER'S DEFAULT since 2026-12-02 (INCIDENT_BOUND_DEFAULT;
+ * `coreincident=0` turns it off), stated by a meter input; by day, while the sun directly lights what
  * is in the frame, the exposure is never darker than sunny 16 of the sun at the camera + the margin, where a
  * perfect white diffuser square to the sun stands a tenth of a stop under sunlit white. On synthetic frames (a
  * sunlit cloud deck, a snow field, a hull against black space) and on the recorded inputs of
@@ -10,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { EXPOSURE_K, HISTOGRAM_BINS, INCIDENT_MARGIN_EV, SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, SUNLIT_HIGHLIGHT_MAX_EV, SUNLIT_SURFACE, exposureFromEv100, luminanceBin, meterExposure, sunny16Ev, type MeterInput } from '@/render/core/post/exposure';
+import { EXPOSURE_K, HISTOGRAM_BINS, INCIDENT_BOUND_DEFAULT, INCIDENT_MARGIN_EV, incidentBoundAsked, SUNLIT_EVIDENCE_FROM, SUNLIT_EVIDENCE_FULL, SUNLIT_HIGHLIGHT_MAX_EV, SUNLIT_SURFACE, exposureFromEv100, luminanceBin, meterExposure, sunny16Ev, type MeterInput } from '@/render/core/post/exposure';
 
 const SUN = 128000;
 const N = 100000;
@@ -61,8 +62,23 @@ const recorded = (name: string): MeterInput => {
   return { ...p, histogram: dense(p.histogram), histogramNear: dense(p.histogramNear), ...(p.histogramSky ? { histogramSky: dense(p.histogramSky) } : {}), look: 2 } as MeterInput;
 };
 
-describe('the candidate bound by the incident light', () => {
-  it('is off by default: without the switch no target moves, and the result says so', () => {
+describe('the bound by the incident light', () => {
+  it('is the renderer\'s default; the switch turns it off; an option decides over the switch', () => {
+    expect(INCIDENT_BOUND_DEFAULT).toBe(true);
+    // No option, no switch: the default. `coreincident=0` (or VITE_CORE_INCIDENT=0) is the meter as it was.
+    expect(incidentBoundAsked(undefined, null)).toBe(true);
+    expect(incidentBoundAsked(undefined, undefined)).toBe(true);
+    expect(incidentBoundAsked(undefined, '0')).toBe(false);
+    expect(incidentBoundAsked(undefined, '1')).toBe(true);
+    // A value the switch does not know is the default, as with the look.
+    expect(incidentBoundAsked(undefined, 'off')).toBe(true);
+    expect(incidentBoundAsked(undefined, '')).toBe(true);
+    // RendererOptions.incidentBound decides when it is given.
+    expect(incidentBoundAsked(false, '1')).toBe(false);
+    expect(incidentBoundAsked(true, '0')).toBe(true);
+  });
+
+  it('a meter input states it: one that does not ask is the meter without the bound; no target moves, and the result says so', () => {
     expect(INCIDENT_MARGIN_EV).toBe(0.1);
     const deck = frame(DECK);
     expect(meterExposure(deck).incident).toBe(0);

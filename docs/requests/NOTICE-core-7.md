@@ -268,3 +268,31 @@ No pixel moved and no behaviour of the game changed. What changed is what things
   - `tests/browser/shell/baseline-look.spec.ts`: a custody run of the default must now say
     `BASELINE_EXPECT_LOOK=3` (the page reports `__core.look` 3 where it reported 6).
   - `tests/browser/integration/budget.perf.spec.ts` `BUDGET_LOOK=1|2`: unaffected.
+
+## The incident-light bound is the default (2026-12-02; the commit of this section)
+
+By the lead's decision of 2026-12-02 the meter's bound by the incident light is ON by default
+(`INCIDENT_BOUND_DEFAULT` in `src/render/core/post/exposure.ts`; it was a candidate behind `coreincident=1`
+for a day).
+
+- **What it does**: by day, while the sun directly lights what is in the frame, the exposure is never
+  darker than sunny 16 for the sun at the camera plus 0.1 EV (a perfect white diffuser square to the sun at
+  241 of 255). It has one side: it only ever makes a frame BRIGHTER, by 0.4 EV at most.
+- **What moves**: a frame that is mostly sunlit white and that the meter used to stop down for its
+  highlights: a cloud deck from orbit, the Earth from afar, a sunlit hull against black space, the pad in
+  full sun by a few hundredths of a stop. Nothing moves in a cabin, at night, at twilight, under an
+  overcast, where an emitter fills the frame, or on the Moon's surface (regolith stands two stops under
+  the bound).
+- **To tell "my change" from "the bound"**: `coreincident=0` in a page's address (or `VITE_CORE_INCIDENT=0`
+  for a whole run, `RendererOptions.incidentBound: false`) is the meter as it was, for one round.
+- **Unit tests**: a `MeterInput` states the bound itself; one without `incidentBound` is the meter without
+  it, so no unit test of the meter moves. `tests/unit/render-core/exposureIncident.test.ts` states the
+  default (`incidentBoundAsked`). A BROWSER test of yours that holds a level or an EV100 in a sunlit-white
+  frame may read up to 0.4 EV brighter: re-state it by the rule above, or pin `coreincident=0` if the test
+  is about something else.
+- **The reference images**: the maintainer's batch names six that move (`ocean-climb-400km`,
+  `leo-nadir-day`, `translunar-earth`, `sweep-hud-leo`, `sweep-separation-debris`, `sweep-app-pad`). The
+  lead's records agent re-records what the gate shows moving straight after this commit, together with
+  three pages that no longer pin an exposure (`lunar-terminator-20000km`, `lunar-terminator-5000km`,
+  `shoreline`). Until the manifest of that re-record is committed the image gate is red on those
+  checkpoints for everyone.

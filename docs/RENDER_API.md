@@ -1252,13 +1252,17 @@ The meter's bounds under the sun are not moved: it holds a daylight frame betwee
 + 0.5 EV, so sunlit white lands between 253 and 211 of 255 with look 2 (it is 241 at sunny 16 itself), and
 between 247 and 211 with look 3.
 
-**A candidate behind its own switch, OFF by default: the bound by the incident light** (`RendererOptions.
-incidentBound`, `coreincident=1` in a page's address, `VITE_CORE_INCIDENT=1`; on a page opened with
-`coredebug=1` also `__core.setIncidentBound(on)`; `post/exposure.ts`, `INCIDENT_MARGIN_EV`; lead's order of
-2026-12-02, not a change of the default). The half stop above sunny 16 that the highlight term may take is
+**The bound by the incident light, ON BY DEFAULT since 2026-12-02** (lead decision of that day, on the
+maintainer's sheets; `post/exposure.ts`, `INCIDENT_MARGIN_EV`, `INCIDENT_BOUND_DEFAULT`,
+`incidentBoundAsked`). TO TURN IT OFF, which is the meter as it was until then and is kept for one round:
+`coreincident=0` in a page's address, `VITE_CORE_INCIDENT=0` in the env of a run's page server,
+`RendererOptions.incidentBound: false`; on a page opened with `coredebug=1` also
+`__core.setIncidentBound(on)`. (`coreincident=1` still means on.) A `MeterInput` states the bound itself
+(`incidentBound`): one without the member is the meter without it, so no unit test of the meter moved with
+the default. The half stop above sunny 16 that the highlight term may take is
 what turns a frame of sunlit white (a cloud deck from orbit, snow, a white hull that is the only lit thing
-in the frame) light grey: a reflected-light meter drags a white subject towards the middle. With the switch
-on, while the sun directly lights what is in the frame, the target is never darker than
+in the frame) light grey: a reflected-light meter drags a white subject towards the middle. With the
+bound, while the sun directly lights what is in the frame, the target is never darker than
 `sunny16Ev(the sun's illuminance at the camera) + 0.1 EV`, where a perfect white diffuser square to the sun
 stands at 0.93 pre-exposed (241 of 255). It only ever brightens. The illuminance is the meter's own
 (`sunIlluminance x sunVisibility`: the star at the camera's distance, the visible share of its disc, the
@@ -1272,7 +1276,10 @@ weight) and `incidentEv` (what it took off the target) read it back. Unit tests
 `tests/unit/render-core/exposureIncident.test.ts`; the A/B on the reference checkpoints:
 `CURVE_AB=incident` (`tests/browser/integration/curve-ab.spec.ts`), sheets
 `out/screens/core-support/curve-ab/incident-*.png`; what it does to which picture:
-docs/handoff/core-support.md section 20.
+docs/handoff/core-support.md section 20 (a frame of sunlit white is brighter by up to 0.4 EV: the cloud deck
+from 400 km 15.58 -> 15.18, the Earth from afar, a hull against black space; nothing gets darker and no
+clipped share rises). The reference images it moves were re-recorded on 2026-12-02
+(docs/handoff/lead-baseline-v2.md section 33).
 
 **The meter of look 2** (`post/exposure.ts`, `METER2_*`; exterior and map views only, the cabin's metering
 is untouched):

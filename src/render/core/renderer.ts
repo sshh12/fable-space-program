@@ -35,7 +35,7 @@ import { TextureManager } from './mesh/textures';
 import { Perf, type GpuFrameRecord } from './perf';
 import { ExposureMeter } from './post/exposureMeter';
 import { FarExposure } from './post/farExposure';
-import { CUT_ADAPT_SECONDS, CUT_ADAPT_TAU, EV_DARK_FLOOR, exposureFromEv100, exposureHintOf, followExposureHint, interiorFarGain, sunThroughAir, type EmissiveHint, type MeterInput } from './post/exposure';
+import { CUT_ADAPT_SECONDS, CUT_ADAPT_TAU, EV_DARK_FLOOR, exposureFromEv100, exposureHintOf, followExposureHint, incidentBoundAsked, interiorFarGain, sunThroughAir, type EmissiveHint, type MeterInput } from './post/exposure';
 import { DEFAULT_GOVERNOR, governorRetarget, governorRuleOf, governorStep, initialGovernorState, type GovernorConfig, type GovernorState } from './post/governor';
 import { PostProcess } from './post/postProcess';
 import { atFloor, CORE_QUALITY, governorBudgetMs, legacyQualityView, QualityState, resolutionLimits, type GovernorReport, type ResolutionProfile } from './quality';
@@ -98,9 +98,11 @@ export interface RendererOptions {
    */
   look?: Look;
   /**
-   * A CANDIDATE of the meter, default false: by day the exposure is never darker than the incident-light
-   * exposure for the sun at the camera (post/exposure.ts, INCIDENT_MARGIN_EV; RENDER_API 13.1). Also
-   * `coreincident=1` in the page's address and VITE_CORE_INCIDENT=1 in the env of the page's server.
+   * The meter's bound by the incident light, DEFAULT TRUE since 2026-12-02 (lead decision): by day the
+   * exposure is never darker than the incident-light exposure for the sun at the camera (post/exposure.ts,
+   * INCIDENT_MARGIN_EV, INCIDENT_BOUND_DEFAULT; RENDER_API 13.1). `false` turns it off: the meter as it was
+   * until then, kept for one round. So do `coreincident=0` in the page's address and VITE_CORE_INCIDENT=0
+   * in the env of the page's server.
    */
   incidentBound?: boolean;
 }
@@ -151,7 +153,7 @@ export interface CoreDebugHandle {
   displayLevel(preExposed: number): number;
   /** The tonemap pass under another display curve from the next frame on (the A/B of a curve on one frame); the meter keeps its rules. */
   setLook(look: Look): void;
-  /** The meter's candidate bound by the incident light on or off from the next frame on (the A/B on one page; RendererOptions.incidentBound). */
+  /** The meter's bound by the incident light on or off from the next frame on (the A/B on one page; RendererOptions.incidentBound). */
   setIncidentBound(on: boolean): void;
   readonly incidentBound: boolean;
 }
@@ -410,8 +412,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const contactShader: ContactShader = opts.contactShader ?? (contactAsked === 'first' ? 'first' : 'near');
   const lookAsked = pageQuery.get('corelook') ?? VITE_ENV?.VITE_CORE_LOOK;
   const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookAsked === '3' ? 3 : DEFAULT_LOOK);
-  // A candidate of the meter, off by default (post/exposure.ts, INCIDENT_MARGIN_EV): never darker than the incident-light exposure.
-  let incidentBound = opts.incidentBound ?? (pageQuery.get('coreincident') ?? VITE_ENV?.VITE_CORE_INCIDENT) === '1';
+  // The meter's incident-light bound, on by default (post/exposure.ts, INCIDENT_BOUND_DEFAULT): never darker than the
+  // incident-light exposure. `coreincident=0` / VITE_CORE_INCIDENT=0 turn it off.
+  let incidentBound = incidentBoundAsked(opts.incidentBound, pageQuery.get('coreincident') ?? VITE_ENV?.VITE_CORE_INCIDENT);
   const shadowSwitches = (pageQuery.get('shadowdebug') ?? VITE_ENV?.VITE_CORE_SHADOW_DEBUG) === '1';
   const shaders: CoreShaderLibrary = createShaderLibrary(device, reportError, { warm: pipelineWarm });
   shaders.register('hash', HASH_WGSL);

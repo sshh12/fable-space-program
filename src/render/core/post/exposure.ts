@@ -326,7 +326,11 @@ export interface MeterInput {
    * subjects and under a low sun (METER2_*, below); 1 = the meter as it was before them.
    */
   look?: 1 | 2;
-  /** The candidate bound by the incident light (INCIDENT_MARGIN_EV; look 2's rules only). Absent or false: off, the default. */
+  /**
+   * The bound by the incident light (INCIDENT_MARGIN_EV; look 2's rules only). A meter input STATES it: absent
+   * or false is the meter without the bound. The renderer asks for it by default since 2026-12-02
+   * (INCIDENT_BOUND_DEFAULT, incidentBoundAsked).
+   */
   incidentBound?: boolean;
   /**
    * How long a small emitter (METER2, rule 3) has stood in the frame, s: what it has earned by lasting.
@@ -384,7 +388,7 @@ export interface MeterResult {
   farLevel: number;
   farWeight: number;
   /**
-   * The candidate bound by the incident light: its weight, 0..1 (0 with the switch off, in a cabin, at night,
+   * The bound by the incident light: its weight, 0..1 (0 with the switch off, in a cabin, at night,
    * with nothing in the sun's beam), and how far it moved the target, EV (0 or negative: a brighter frame).
    */
   incident: number;
@@ -484,8 +488,10 @@ export const METER2_EMITTER_SCENE_FROM = 0.1;
 export const METER2_EV_MAX = 18;
 
 /**
- * A CANDIDATE, BEHIND A SWITCH (`MeterInput.incidentBound`; RendererOptions.incidentBound, `coreincident=1`
- * in a page's address, VITE_CORE_INCIDENT=1), OFF BY DEFAULT: THE INCIDENT-LIGHT BOUND. The meter reads
+ * THE INCIDENT-LIGHT BOUND (`MeterInput.incidentBound`). THE RENDERER ASKS FOR IT BY DEFAULT since 2026-12-02
+ * (lead decision; INCIDENT_BOUND_DEFAULT below). It is turned OFF, which is the meter as it was until then
+ * and is kept for one round, by RendererOptions.incidentBound: false, by `coreincident=0` in a page's
+ * address or by VITE_CORE_INCIDENT=0 in the env of the page's server. The meter reads
  * reflected light, and a frame that is mostly a sunlit white subject (a cloud deck from orbit, snow, the
  * Moon's surface) drags that subject towards the middle: the rules under the sun let the highlight term stop
  * a daylight frame down to sunny 16 + SUNLIT_HIGHLIGHT_MAX_EV, where a perfect white diffuser square to the
@@ -517,6 +523,22 @@ export const METER2_EV_MAX = 18;
  * the bound that stop ends at the incident exposure too) and before the camera's own compensation and floor.
  */
 export const INCIDENT_MARGIN_EV = 0.1;
+
+/** The renderer's default for the incident-light bound: on (lead decision of 2026-12-02; it was a candidate, off, for a day). */
+export const INCIDENT_BOUND_DEFAULT = true;
+
+/**
+ * Whether a renderer asks its meter for the incident-light bound: the option when it is given
+ * (RendererOptions.incidentBound), else the switch (`coreincident` in the page's address, VITE_CORE_INCIDENT
+ * in the env of the page's server: '0' is off, '1' is on), else the default. Anything else the switch says
+ * is the default.
+ */
+export function incidentBoundAsked(option: boolean | undefined, switchValue: string | null | undefined): boolean {
+  if (option !== undefined) return option;
+  if (switchValue === '0') return false;
+  if (switchValue === '1') return true;
+  return INCIDENT_BOUND_DEFAULT;
+}
 
 /** True when the meter is told of an emitter outside a cabin and the largest of them is small (METER2, rule 3). */
 export function smallEmitterInFrame(emissive: readonly EmissiveHint[] | undefined): boolean {
@@ -874,7 +896,7 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     }
   }
 
-  // The candidate (INCIDENT_MARGIN_EV): never darker than the incident-light exposure while the sun lights what is in the frame.
+  // The incident-light bound (INCIDENT_MARGIN_EV): never darker than the incident-light exposure while the sun lights what is in the frame.
   let incident = 0;
   let incidentEv = 0;
   if (m.incidentBound === true && look2 && sunlit > 0) {
