@@ -228,13 +228,8 @@ test('the quality steps: pictures and GPU per preset in six scenes, every settin
         fs.writeFileSync(path.join(SCREENS, `setting-${scene.id}-rocks-off${tag}.png`), await page.screenshot());
         const instances = await rockField(page, true, 30);
         const on = await measure(page, preset('ultra'), settings);
-        const instancesAt: Record<string, number> = {};
-        for (const level of PRESETS) {
-          await page.evaluate((p) => window.__lab!.renderer.setQuality!(p), { ...preset('ultra'), levels: { ...preset('ultra').levels, terrain: level } });
-          instancesAt[level] = await rockField(page, null, 60);
-        }
-        out['rocks'] = { on, off, wholeMs: on.meanMs - off.meanMs, instances, instancesAt };
-        console.log(`[levels] ${scene.id} rocks: ${instances} instances, ${(on.meanMs - off.meanMs).toFixed(3)} ms of ${on.meanMs.toFixed(2)} (terrain group ${(on.groups['terrain'] ?? 0).toFixed(3)} against ${(off.groups['terrain'] ?? 0).toFixed(3)}, shadows ${(on.groups['shadows'] ?? 0).toFixed(3)} against ${(off.groups['shadows'] ?? 0).toFixed(3)}); instances per terrain level ${JSON.stringify(instancesAt)}`);
+        out['rocks'] = { on, off, wholeMs: on.meanMs - off.meanMs, instances };
+        console.log(`[levels] ${scene.id} rocks: ${instances} instances, ${(on.meanMs - off.meanMs).toFixed(3)} ms of ${on.meanMs.toFixed(2)} (terrain group ${(on.groups['terrain'] ?? 0).toFixed(3)} against ${(off.groups['terrain'] ?? 0).toFixed(3)}, shadows ${(on.groups['shadows'] ?? 0).toFixed(3)} against ${(off.groups['shadows'] ?? 0).toFixed(3)})`);
       }
       if (scene.id === 'liftoff') {
         for (const cap of table.solver.pixelCaps) {

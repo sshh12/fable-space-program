@@ -121,8 +121,8 @@
     "measureS": 3
   },
   "cpuReference": {
-    "frameP95Ms": 4.53,
-    "simMs": 46.4,
+    "frameP95Ms": 3.92,
+    "simMs": 47,
     "simSteps": 1200
   },
   "attribution": {

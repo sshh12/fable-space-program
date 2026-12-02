@@ -21,8 +21,7 @@ describe('quality declarations', () => {
     expect(q.params('ambientOcclusion')).toEqual({ slices: 2, steps: 6 });
     expect(q.params('clouds')).toEqual({ steps: 96 });
     expect(q.params('atmosphere')).toEqual({ steps: 24 });
-    // (rockPixels 1: the smallest rock drawn is the material set's own rockMinPixels, times one.)
-    expect(q.params('terrain')).toEqual({ pxPerQuad: 8, rockPixels: 1 });
+    expect(q.params('terrain')).toEqual({ pxPerQuad: 8 });
     expect(q.params('effects')).toEqual({ particles: 1, march: 1 });
     expect(legacyQualityView(q, 0.5, 1, { renderScaleMin: 0.5, renderScaleMax: 1, terrainPxPerQuad: 8, shadowResolution: 2048, cloudSteps: 96, atmosphereSteps: 24 })).toEqual({
       renderScaleMin: 0.5,
