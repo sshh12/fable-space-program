@@ -372,3 +372,85 @@ its 384 global units done (checked with EARTH_UNIT_MODE=dry).
   --changed moon/.`): Earth 9,220 directories, 8,625 byte-identical, 594 of the footprint's 594 replaced, the root
   as named, 0 added, 0 violations; Moon 2,344 directories, 2,303 byte-identical, 40 of 40 replaced, 0 violations.
   The audit: `out/scratch/terrain-artefacts/evidence/guard-replaced-step1.json`.
+
+## 9. Packs, and what the deploy step must do. THE BUCKET IS BEHIND THE LOCAL PACKS
+
+Local packs rebuilt for the changed tiles only (the 47 old packs that held a changed tile were found through the
+old index and deleted first, so `data/packs` stayed at 17.12 GB, under its 20 GB cap; `tools/pack/cli.ts tiles`,
+`check`, `prune`):
+
+| Set | contentHash, bucket -> local | Index, bucket -> local | Packs | To upload |
+|---|---|---|---|---|
+| earth | `f5e6ef420bda7cea` -> `3b11def6e1f052f5` | `a98a3b8296b684fa1e21397ecf6ff6ae` (4,971,726 B) -> `3c325891d246a2aa607db20569983649` (4,971,666 B) | 72 -> 71; 33 in both | 38 packs + the index, 6.567 GB |
+| moon | `597c5d666b132450` -> `11fa952b2634d123` | `d0bf71642a10307c08252b60b8ef2ad9` (1,658,921 B) -> `e447b71d07f0907d45da3ef486d7b412` (1,658,921 B) | 27 -> 27; 19 in both | 8 packs + the index, 1.169 GB |
+| boot | built from earth `ab20fdfc579d4015`, moon `597c5d666b132450` -> earth `3b11def6e1f052f5`, moon `11fa952b2634d123` | `5b7c3d4fe9256522a06c637853572595` (19,969,602 B) -> `05306b43e522bcdb53821910d92ad23f` (19,976,619 B) | client build 7bc21a26da2aba3d -> 27b6d15117275575 (the newest local one) | 1 object |
+
+`cli.ts check` after the re-pack: every tile through the pack source against the plain files, **0 mismatches**
+(moon 164,874 tiles; earth 750,486 tiles, 10.72 GB). The list of every changed pack object (path
+`data/packs/<set>/<hash>.pack`, hash = the first 32 hex digits of its SHA-256, bytes; the 47 the bucket holds
+that no local index names any more; the 46 new ones) is `out/scratch/terrain-artefacts/evidence/
+changed-pack-objects-step1.json`, made by `pack_objects.py` from `deploy/pack-sets.json` and the local pointers.
+
+**NOTHING WAS UPLOADED and no cloud resource was touched.** Until the deploy step runs
+`npx tsx tools/pack/cli.ts upload --sets=earth,moon --boot=05306b43e522bcdb53821910d92ad23f` (7.74 GB; it also
+rewrites the two tracked files below), the deployed game serves the tiles as they were, artefacts included.
+
+**`deploy/pack-sets.json` and `deploy/boot-manifest.json` are NOT updated** (the lead asked for it; the session's
+permission system refused the write, and it was not worked round). They state what is IN THE BUCKET and the
+deployed roles read them (`deploy/main.ts`: the pack-list service; `deploy/roles/shell.ts`: the boot manifest), so
+as they stand a deploy keeps working on the old objects. The local stack reads `data/packs/*/current.json`
+(`packSetsFromDir`), which is current; for the boot pack its launcher serves the tracked one WHILE THAT PACK IS
+STILL LOCAL (`data/packs/boot/5b7c3d4f...pack`, which holds the old manifests: the Earth's of 2026-11-10, before
+Madrakah, and the Moon's old one), so a client of the local stack that takes its manifests from the boot pack
+finds no compiled bounds field for them (the provider answers null). Either the upload above, or deleting the
+old local boot pack so that the launcher takes the newest, settles it: the lead's call.
+
+## 10. What is NOT fixed (plainly)
+
+- **The resident levels 0 to 3 of both bodies** carry both artefacts (section 7). Step two, ordered by the lead on
+  2026-12-02, is NOT done (section 12).
+- **The Moon's bound of the stable surface does not fall**: it rises, because levels 4 to 6 are right and level
+  3 is not (section 7.1 and section 8).
+- **Whole-metre groups the rule leaves** (all in the record's `notTaken`): rule 3, no land-model cell near and
+  no sea enclosed: the Gardner Pinnacles 861 m (24.99 N 168.01 W; really two rocks of 52 m), Funafuti 873 m
+  (8.46 S 179.07 E; an atoll), Oroluk's second group 806 m (7.57 N 155.31 E; an atoll), 4.06 S 175.73 E 550 m
+  (no island there that I know of); and two real islands held in whole metres, which is why the rule cannot
+  take the four: Visokoi 1,181 m (published 1,005 m) and Silhouette 618 m (published 740 m). Rule 5: two groups
+  on the Antarctic Peninsula's islands (real). Rule 4: 19 land masses and lake surfaces.
+- **Rings under 500 m**: among the groups that touch the sea the survey counted 83 with an excess of 300 to 500
+  m, 220 with 200 to 300 m and 694 with 100 to 200 m over the land model near them. Some are overshoot of the
+  same kind at a smaller scale (Penrhyn keeps a hill of 101 m, Taongi 123 m, Mangareva 119 km2 of "land", the
+  two specks either side of Trindade 134 m and 54 m), some are real coast in whole metres; the rule does not
+  tell them apart and leaves them all. The known 20 to 50 m specks of bake-earth section 9 are of this family.
+- **Martin Vaz** (0.3 km2) is under the sea at level 7: the land model holds it as two cells of 14.5 m at most.
+- **The water mask of the changed texels is the height sign alone** (section 6); the mask's reference file of
+  inland classes (`data/cache/earth/verify/watermask-inland`) was not rewritten.
+- **Atoll lagoons are deep**: a repaired group far from land-model cells is filled from the sea around it (Onotoa
+  down to -185 m, the bank at 8.44 N 145.13 E to -1,422 m): under water, as it should be, but not surveyed depths.
+- **The same polar blur is in the 25 away bodies and in the Moon's albedo** (section 1.2): not touched.
+- **`bake.py landcover` on a cleaned cache** finds its units done and then fails in `_top_levels` (the level-3
+  intermediates are deleted by cleanup): as before this job, seen while checking; nothing is written by it.
+- **The image gate**: `tests/browser/baselines.manifest.json` records the old tile hashes for all 33 checkpoints
+  (the lead's records agent re-records them); until then the gate's custody check names the tile snapshot as
+  changed (earth and moon) on every checkpoint.
+
+## 11. Which reference checkpoints could show a changed tile
+
+Changed tiles are levels 4 to 7 (Earth: within a few kilometres of the 65 places of section 4, all oceanic
+islands and a few coasts; Moon: poleward of 82.82 degrees). A view shows them only where it draws those levels
+there: from low altitude with one of the places, or a lunar pole, inside the horizon.
+- CAN: the low-Earth-orbit views if their ground point is within about 1,600 km (200 km altitude) of one of the
+  65 places: `leo-day`, `leo-terminator`, `leo-night` (FakeSim low orbit at the site's latitude, 19 degrees:
+  the nearest repaired places to Hawaii are Howland, 3,000 km, and the Marshalls and Tuamotus beyond; the orbit
+  crosses the tropics all round the globe, so it depends on the longitude the scene stands at), and the three on
+  the real simulation in the parking orbit `sweep-hud-leo`, `sweep-cockpit-leo`, `sweep-separation-debris`
+  (qa-leo's state vector: the same band of latitudes). At 200 to 300 km a ring of 2 km is a few pixels at most.
+- CANNOT by geometry: `leo-nadir-day` / `leo-nadir-night` (30.2 N 31.3 E, Egypt, straight down); `shoreline`,
+  `pad-*`, `ascent-*`, `sweep-app-*` (Hawaii: no repaired place within 3,000 km); `ocean-climb-*` (8 N 140 W
+  looking east-south-east: open ocean to the horizon; the Marquesas are south); `parachute-descent`, `splashdown`,
+  `reentry-peak-heating` (open Pacific); `translunar-earth`, `translunar-moon`, `lunar-terminator-20000km`,
+  `lunar-terminator-5000km` (whole discs from far: they draw levels 0 to 3, which did not change in step one);
+  `lunar-orbit-low-sun`, `sweep-lunar-orbit`, `lunar-touchdown`, `lunar-surface-cockpit` (near the lunar equator:
+  from 100 km the horizon is 19.5 degrees away, the caps start 82.8 degrees from the equator).
+- After step two (resident tiles) the whole-disc views of the Moon and the Earth could move by a few pixels at
+  the polar limb and at the islands.
