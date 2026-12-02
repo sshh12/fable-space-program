@@ -1444,3 +1444,140 @@ By the lead's decision in docs/requests/ocean-10.md ("Lead decision on the A/B (
   `docs/requests/NOTICE-core-7.md`, section "The flip". I ran nobody else's suite under look 2.
 - Open as before: `core-8` (vfx: the sheath's hint at the peak of g), `terrain-render-10` (not started),
   the glint from orbit (option 2, decided after the ocean's round).
+
+## 16. Shared-code maintainer, 2026-11-30 and 2026-12-01: the sky rule of look 2 within the lead's bounds
+
+The reference images recorded under look 2 (d1b38ec) had three frames much darker than a camera gives:
+`ocean-climb-2m`, `ocean-climb-200m` (the overcast sea near black) and `pad-sunset` (the ground and the
+stack near black). The cause was METER2 rule 1, which held the sky's 90th percentile at 0.7 pre-exposed
+whatever it cost the rest of the frame (three stops in those scenes). The lead decided (2026-11-30, by
+the coordinator's message; it is in no request file): the sky rule may darken a frame by one stop at most
+against the target without it, never past the daylight bounds for that sun, and under an overcast the
+sky's bulk may run to 0.95 before the rule acts.
+
+- **The rule as shipped** (`ff09ca5`, the second cut; the first was `7a33550`; `post/exposure.ts`,
+  RENDER_API 13.1 rule 1). The target is raised towards the exposure that shows the sky's 90th percentile
+  at 0.7, within: (a) one stop (`METER2_SKY_HOLD_MAX_EV`) over the frame's own target, and under an
+  overcast over what the frame asks for without its highlights (`evMeanOnly`: the mean term and the prior);
+  (b) sunny 16 for that sun + 0.5 EV while the rules under the sun hold; (c) 0.95 instead of 0.7 under an
+  overcast (`METER2_SKY_MAX_OVERCAST`). An overcast is read from the frame (the meter is not told of the
+  clouds): the sun 10 to 25 degrees up and more, no geometry as bright as a surface in its beam, the sky's
+  median under 0.15 to 0.2 of a white card on the ground in that beam (the game's overcasts: 0.08 to 0.14;
+  a clear sky with its horizon in the frame: 0.19 to 0.23).
+- **Two cuts, and the one decision left to the lead.** The first cut counted the stop from the frame's
+  mean everywhere. I took it back after looking at the sheets: it is tighter than the decision, and it
+  left the pad at sunset 0.4 of a stop for its sky (EV100 9.56: a quarter of the frame a blank white). The
+  second cut counts from the target, as the decision says, and keeps the mean only under an overcast,
+  where it is what makes the sea come out alike from 2 m and from 200 m and inside the lead's numbers for
+  an overcast sea (picture median Y 0.124 and 0.125; a full stop over the target puts the 200 m view at
+  0.069, which the fourth picture of `meter2-ocean-climb-200m.png` shows). THE PRICE IS AT DAWN: the
+  canopies raise the frame's own target by 1.2 stops (rule 2 bounds a bright subject, it does not remove
+  it), and with the sky's stop on top of that instead of inside it the sea is 1.1 to 1.3 stops darker
+  while the canopies stand in the frame than before the contact (0.4 to 0.9 in the first cut; 3.6 to 4
+  with look 1). No constant does both: the sunset wants the frame darker against its ground for the sky's sake
+  (the ground's median at 57 of 255), the dawn wants the sea kept while two sunlit canopies are in it, and
+  to the meter the two frames are the same kind (a low sun, a sky three stops over, a sunlit subject). I
+  also tried rule 2's own constants offline on the recorded frames (`METER2_SUBJECT_STOPS` 2 -> 1 holds
+  the dawn within 0.7 of a stop and takes the pad at sunset to 9.39, its sky whiter than in the first cut):
+  the same trade. If the lead wants the dawn's hold before the sunset's sky, the first cut is one line
+  (`evFrom` = `evFromMean` always) and moves `pad-sunset` alone; both are in the sheets side by side
+  (`meter2-pad-sunset.png` third and fourth picture, `meter2-splashdown-at-dawn.png` second and third row).
+- **Numbers per scene** (the rule as it was -> as shipped; EV100; mean display level of the rows under the
+  horizon, "subject": the sea, the ground and the stack, and of the rows above it, "sky", of 255
+  (`out/core-support/core_support_region_levels.mjs`); share of the frame with a clipped channel, and pure
+  white in brackets):
+
+  | scene | EV100 | subject | sky | clipped (white) |
+  |---|---|---|---|---|
+  | `ocean-climb-2m` | 13.06 -> 10.84 | 32 -> 86 | 168 -> 254 | 0.0 -> 11.9 % (18.2) |
+  | `ocean-climb-200m` | 13.06 -> 11.23 | 39 -> 87 | 164 -> 249 | 0.0 -> 6.4 % (10.1) |
+  | `pad-sunset` | 12.19 -> 10.15 | 22 -> 65 | 159 -> 248 | 2.3 -> 14.6 % (10.5) |
+  | splashdown under overcast | 11.69 -> 10.89 | 68 -> 92 | 210 -> 248 | 0.2 -> 4.8 % (12.6) |
+  | dawn, before the contact | 11.56 -> 9.87 | 37 -> 81 | 180 -> 245 | 4.3 -> 23.3 % (12.9) |
+  | dawn, contact + 3 s | 11.56 -> 10.77 | 43 -> 48 | 181 -> 192 | 11.6 -> 10.5 % (3.5) |
+  | dawn, contact + 8 s | 11.69 -> 10.77 | 39 -> 57 | 190 -> 219 | 11.2 -> 13.9 % (4.4) |
+  | dawn, contact + 15 s | 11.69 -> 9.53 | 33 -> 87 | 178 -> 250 | 3.4 -> 15.9 % (8.6) |
+  | `pad-noon` (control) | 14.58 | 82 | 150 | 0.0 %: identical to the bit |
+  | `leo-day` (control) | 15.02 | whole frame 64.3 | | 0.04 %: identical to the bit |
+
+  The median of the frame without its sky (from the meter's histogram, of 255): 22 -> 78, 29 -> 78,
+  16 -> 57, 67 -> 96; at dawn 34, 31, 29, 27 -> 85, 54, 50, 84. With look 1 for comparison: the two ocean
+  views at 9.84 and 11.02 (subject 116 and 93, sky 234 and 210), the pad at sunset at 9.65 (79, 218), the
+  overcast splashdown at 9.89 (124, 223): under half a per cent clipped in each, on its long shoulder. The first
+  cut: `pad-sunset` 9.56 (83, 254, 24.9 %), the dawn 9.70, 10.31, 10.08, 9.52 (the sea's median 91, 71,
+  71, 84).
+- **Does the dawn splashdown hold through the splash?** Through the canopies within 1.3 stops (the
+  exposure the camera follows: 9.55 before the contact, 10.65 to 10.90 with the canopies in the frame,
+  9.34 to 9.70 after they have gone under), where look 1 went to 12.5 and the sea to black. NOT in the
+  first second: the splash crown itself is a quarter of the lit pixels at ten times the sea, the frame's
+  own target rises by 2.2 to 2.7 stops with either look, and the exposure follows: 9.55 -> 11.69 within a
+  second, still 11.05 a second later (it falls more slowly than it rises), then the canopies' 10.8. The old hold used to hide that (11.56 throughout). No rule of the meter
+  bounds a bright thing that large; if that second must not darken it is a slower rise of the exposure
+  or the app's exposure hint through the splash (`CameraState.exposureHint`), and the lead's to decide.
+  Written to the ocean in `ocean-13`.
+- **What is not right in the sheets** (`out/screens/core-support/curve-ab/meter2-*.png`: look 1, the rule
+  as it was, the rule as shipped, and where there is one a picture that was not chosen). The sea, the
+  ground and the stack are back. THE SKIES ARE WHITE: a blank in `ocean-climb-2m`, a white band over the
+  horizon with the deck above it gone pale in `ocean-climb-200m`, the glow and the lower half of the sky
+  at sunset (the upper half keeps its blue and its clouds), near white with the risers all but lost
+  against it in the overcast splashdown, white before and after the splash at dawn. That is no longer the
+  meter: at the exposure of what is under it the sky's bulk stands at 1.2 to 3.3 pre-exposed after its
+  stop, and look 2's curve shows 253 of 255 from 1.3 and white from 2.33; look 1 showed the same skies
+  pale with their clouds at the same exposure. The sky's 90th percentile is 11 to 60 times the median of
+  what is under it in these frames. Ways on, all the lead's: accept it; a longer shoulder for look 2
+  above sunlit white (a curve decision: every reference image again); or a gain on the sky's pixels in
+  exterior views, the graduated filter a photographer uses for exactly this (the cabin's windows have its
+  like, `interiorFarGain`; it would move only frames whose sky stands over white). I recommend the last
+  as its own item, and no further change of the meter.
+- **Twilight is not this rule.** From the sun's last degree and a half on, the twilight metering
+  (`atmosphere-clouds-11`) meters sky and ground together and has no one-stop bound: the recorded pad
+  frame would go from 10.15 with the sun 3 degrees up to 12.2 with it on the horizon (a what-if on the
+  recorded histograms, `out/core-support/core_support_twilight_handover.ts`): the ground goes dark there
+  as it did with the sky held. If the bound is meant for twilight too, it is the same decision again; not
+  touched.
+- **(c) is exercised by no scene of today**: in every overcast frame recorded the sky needs more than its
+  stop even to stand at 0.95, so (a) binds first. It is tested on those frames with their sky made darker.
+- **Tests.** `exposureLook2.test.ts` (13): four inputs recorded on 2026-11-30 (`oceanClimb2m`,
+  `oceanClimb200m`, `padSunset`, `splashdownOvercast` in fixtures/meterRecords.json), each bound by itself;
+  the dawn test re-stated twice (within a quarter stop at 11.6 -> within three quarters at 9.7 to 10.3 ->
+  within a stop and a quarter at 9.6 to 10.8). `exposureGovernor.test.ts`: the synthetic dusk with look 2,
+  10.69 -> 7.60 while the sun's light arrives, the sky coming in over the last two degrees as with look 1.
+  Old and new values in the messages of `7a33550` and `ff09ca5`. Unit (render-core, camera, audio): 310 of
+  310. Browser, on the second cut: render-core and the lab's exposure spec 54 of 54 (out/scratch/core-support/meter2-final.log); on the first cut render-core 47 of 47 and the lab's exposure, contact, exact and shadows specs 19 of 19. Nothing of mine in a browser spec had to be re-stated.
+- **Which reference checkpoints move**: `pad-sunset`, `ocean-climb-2m`, `ocean-climb-200m`, and no other.
+  My gate run on the first cut (2026-12-01, the pages served HEAD c773848): 30 of 33 the same, the 27
+  exact ones at 0 pixels, those three different in the whole frame on every load (mean difference 70.8,
+  60.0 and 55.9 levels); the records agent's run found the same. The second cut moves `pad-sunset` again
+  and nothing else: the two ocean views, `pad-noon`, `leo-day`, `splashdown`, `parachute-descent` and
+  `sweep-app-pad`, captured as the gate captures them, are identical to the bit to the first cut's
+  pictures, and a frame in which the rule does not raise the target cannot depend on how its bound is
+  counted. I edited neither the manifest nor data/baselines.
+- **For the records agent: the statistic of the budget table's rows** (the graphics-settings review's
+  finding 13: one line of the LEO row at 0.59 ms in one state and 0.76 to 0.79 in another, in both arms
+  of an A/B). I have not run the table (it is not mine to run) and do not know what the two states are;
+  this is from reading `budget.perf.spec.ts`. A row holds, per package, the median over 6 windows of 240
+  frames of the window's p99, and the gate holds the SUM of those within 3 % of the baseline (LEO: 3.04
+  ms, so 0.09 ms). Two things keep that from carrying a 3 % line, and they want different cures. (1) A
+  p99 of 240 frames is its third largest sample: three frames decide it. Keep the p99 for what it is good
+  at, the budget's ceilings, which have room; hold "unchanged within 3 %" on the frame's median instead,
+  which every row and the baseline already carry (`frame.typical`: the median over the windows of the
+  frame's median GPU time less the lab's own passes; LEO 2.44 ms). If a tail statistic is wanted beside
+  it, the window's p95 (its twelfth largest). (2) The two states read as states of a page LOAD: the six
+  windows of one load agree with each other, so no statistic taken inside one load can average them out,
+  a median of p95s no more than a median of p99s. So measure a row over five fresh loads (the arms of an
+  A/B alternating, load by load), take the median over the loads, and record the smallest and the
+  largest load beside it in the baseline; the gate then reads "the median now is more than 3 % over the
+  LARGEST load of the baseline", and an A/B "the two arms' ranges do not overlap". A row whose own loads
+  spread by more than its line says so in the table instead of passing or failing by the draw. And name
+  the state: log per load the pass that carries the difference (`passStats`), because a line that has two
+  values has a cause, and it is worth more than the statistic that hides it.
+- **The A/B's tool.** `tests/browser/integration/curve-ab.spec.ts`: `CURVE_AB=meter2` with
+  `CURVE_AB_PHASE=before` on the tree as it is, `=after` on the changed tree (also takes look 1 and makes
+  the sheets), `=alt` adds a picture pinned at an exposure that was not chosen to the scenes that name
+  one. The checkpoint stills are captured as the gate captures them: my "before" captures of
+  `ocean-climb-2m`, `pad-sunset`, `pad-noon` and `leo-day` are the reference images to the bit. Replay
+  outside the browser: `out/core-support/core_support_sky_rule_probe.ts` (every record under
+  curve-ab/meter2/), `core_support_dawn_detail.ts` (a flight sample by sample). Scratch files from now on
+  under `out/scratch/core-support/` (the session's scratch directory is gone).
+- Open as before: `core-8` (vfx), `core-7` (sky), `core-5` (app shell), `core-6` (flight-ui),
+  `terrain-render-10` (not started), the glint from orbit.

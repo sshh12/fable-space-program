@@ -1230,9 +1230,31 @@ The meter's bounds under the sun are not moved: it holds a daylight frame betwee
 **The meter of look 2** (`post/exposure.ts`, `METER2_*`; exterior and map views only, the cabin's metering
 is untouched):
 
-1. *The sky's bulk does not clip.* Inside an atmosphere the target is at least the exposure that shows the
-   sky's 90th percentile at 0.7 pre-exposed (217 of 255: where an overcast sky stands in a photograph), by
-   the sky's share of the frame (none under 2 %, full from 10 %). By day it never binds.
+1. *The sky's bulk is held, by one stop at most* (lead decision of 2026-11-30; until commit 7a33550 it
+   was held whatever it cost, which was three stops over an overcast sea and at sunset). Inside an
+   atmosphere the target is raised towards the exposure that shows the sky's 90th percentile at 0.7
+   pre-exposed (217 of 255), by the sky's share of the frame (none under 2 %, full from 10 %), within
+   three bounds:
+   (a) one stop at most (`METER2_SKY_HOLD_MAX_EV`) over the target the frame has without the rule: at
+   sunset and at dawn the sky gets its stop, as a photographer gives it, and runs to white beyond it.
+   Under an overcast (as read in c) the stop is counted from what the frame asks for without its
+   highlights (its mean and the prior): nothing there is sunlit, what stands over the mean is the sea
+   mirroring the bright band under the deck, and it has already taken 0.8 of a stop from 200 m up, so the
+   sea is exposed alike from 2 m and from 200 m (ff09ca5; the first cut counted from the mean everywhere,
+   which left the pad at sunset 0.4 of a stop for its sky);
+   (b) never over the daylight bound for that sun (sunny 16 of the sun as it arrives + 0.5 EV, while the
+   rules under the sun hold);
+   (c) under an overcast the sky's bulk may stand at 0.95 pre-exposed (243 of 255,
+   `METER2_SKY_MAX_OVERCAST`) before the rule acts at all. The meter is not told of the clouds; it reads an
+   overcast from the frame: the sun stands 10 to 25 degrees up and more, no geometry in the frame is as
+   bright as a surface in its beam (the evidence of the bound from below), and the sky's median is under
+   0.15 to 0.2 of a white card lying on the ground in that beam (`METER2_OVERCAST_SKY_FULL` / `_NONE`; the
+   game's overcasts: 0.08 to 0.14, a clear sky with its horizon in the frame: 0.19 to 0.23).
+   By day it never binds. A sky that needs more than its stop runs to white: under an overcast the frame
+   without its sky then stands at 0.08 to 0.11 pre-exposed (the pad's ground at noon: 0.073), under a low
+   sun at 0.05 to 0.10, and the sky's bulk at 1.2 to 3.3 (the curve shows 253 of 255 from 1.3 and white
+   from 2.33). The twilight metering of section 13 is not this rule and has no such bound: from the sun's
+   last degree and a half on, sky and ground are metered together and the ground goes dark.
 2. *Under a low sun a small bright subject does not set the exposure.* Inside an atmosphere, with the sun
    under 25 degrees (fully under 10) and above the end of twilight, and wherever the sky counts, for a frame
    that is a scene (lit pixels over 10 to 30 % of it): what stands more than 2 stops over the 75th
@@ -1249,11 +1271,19 @@ is untouched):
    rules under the sun let go.
 5. The scale ends at EV100 18 (16.5 with look 1).
 
-Measured (the A/B of 2026-11-17, `tests/browser/integration/curve-ab.spec.ts`; sheets under
-`out/screens/core-support/curve-ab/`): the dawn splashdown of the real app, EV100 from before the contact
-to 15 s after it, 8.44 to 12.55 with look 1 (the sea black while the canopies stand in the frame) and 11.56
-to 11.86 with look 2; splashdown under overcast 9.90 -> 11.69 (the sky from white to light grey, the sea
-at Y 0.11); the pad at noon, the lift-off, low orbit, the glint, the lunar surface and the night unchanged
+Measured (the A/B of 2026-11-17 for the two looks and of 2026-12-01 for the sky rule within its bounds,
+`tests/browser/integration/curve-ab.spec.ts`; sheets under `out/screens/core-support/curve-ab/`, the sky
+rule's as `meter2-*.png`). The dawn splashdown of the real app, EV100 before the contact / with the
+canopies in the frame / 15 s after it: 8.9 / 12.5 / 8.5 with look 1 (the sea black for the eight seconds
+of the canopies), 9.87 / 10.77 / 9.53 with look 2 (the sea's median at 85, 54 and 50, and 84 of 255). In
+the first second after the contact the splash crown itself, a quarter of the lit pixels at ten times the
+sea, takes the frame's own target up by 2.2 to 2.7 stops with either look, and the exposure follows it
+(9.55 -> 11.69, still 11.05 a second later). Look 1 -> look 2: splashdown under overcast 9.89 -> 10.89;
+the open sea under an overcast (the checkpoints `ocean-climb-2m` and `-200m`) 9.84 -> 10.84 and 11.02 ->
+11.23; the pad at sunset 9.65 -> 10.15. In all of these the sky's bulk stands at 1.2 to 3.3 pre-exposed
+and 5 to 23 % of the frame has a clipped channel: the sky's 90th percentile is 11 to 60 times the median
+of what is under it there, which is more than the curve holds once the frame is exposed for what is under
+the sky. The pad at noon, the lift-off, low orbit, the glint, the lunar surface and the night: unchanged
 in exposure. Not cured by the meter: the entry's peak of g, where the vfx gives no hint (request `core-8`).
 
 **Read-outs for measurements.** `CoreRenderer.meterInput()` returns a copy of what the meter evaluated in

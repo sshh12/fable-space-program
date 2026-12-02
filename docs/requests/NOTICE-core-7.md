@@ -87,5 +87,57 @@ Each owner re-states in its next round; what I expect, by package:
   (the entry's peak of heating 18.0, was 16.5; the dawn splashdown 11.6 throughout).
 - Perf specs are not expected to move.
 
+## The sky rule within bounds (2026-12-01, commits 7a33550 and ff09ca5): what the list above says of the sky's hold is void
+
+The reference images under look 2 had the overcast sea and the pad at sunset near black, and the lead
+decided (2026-11-30): the sky rule may darken a frame by one stop at most, never past the daylight bound
+for that sun, and under an overcast the sky may stand at 0.95 pre-exposed before the rule acts. METER2
+rule 1 is rebuilt to that (RENDER_API 13.1, rule 1, has it with its numbers; `exposure.ts`). A changed
+behaviour, announced here; nothing is removed from the API (`METER2_SKY_MAX` is still 0.7; new exports:
+`METER2_SKY_HOLD_MAX_EV` 1, `METER2_SKY_MAX_OVERCAST` 0.95, `METER2_OVERCAST_SKY_FULL` 0.15 / `_NONE` 0.2).
+
+**What moves**: with look 2, an exterior or map frame inside an atmosphere whose sky stood over 0.7
+pre-exposed at the frame's own exposure: an overcast, a low sun, dawn and dusk down to the sun's last
+degree and a half (from there the twilight metering takes over, which is not this rule and has no such bound).
+Such a frame was exposed for its sky; it is now exposed one stop at most over its own target (under an
+overcast: over what its mean asks for), and its sky runs to white. Measured (EV100, as it was -> now; the
+median of the frame without its sky, of 255; the share of the frame with a clipped channel):
+
+| scene | EV100 | non-sky median | clipped |
+|---|---|---|---|
+| open sea under an overcast, 2 m (`ocean-climb-2m`) | 13.06 -> 10.84 | 22 -> 78 | 0.0 -> 11.9 % |
+| the same from 200 m (`ocean-climb-200m`) | 13.06 -> 11.23 | 29 -> 78 | 0.0 -> 6.4 % |
+| the pad at sunset, the sun 3 degrees up (`pad-sunset`) | 12.19 -> 10.15 | 16 -> 57 | 2.3 -> 14.6 % |
+| splashdown under overcast (the ocean's `overcast-sea-sun35`) | 11.69 -> 10.89 | 67 -> 96 | 0.2 -> 4.8 % |
+| dawn splashdown of the app: before the contact | 11.56 -> 9.87 | 34 -> 85 | 4.3 -> 23.3 % |
+| contact + 3 s and + 8 s (the canopies in the frame) | 11.56, 11.69 -> 10.77, 10.77 | 31, 29 -> 54, 50 | 11.6, 11.2 -> 10.5, 13.9 % |
+| contact + 15 s | 11.69 -> 9.53 | 27 -> 84 | 3.4 -> 15.9 % |
+
+**What does not**: every frame by day and everything outside an atmosphere (the rule did not bind there and
+does not): `pad-noon`, `leo-day`, `splashdown`, `parachute-descent` and `sweep-app-pad` came out identical
+to the bit before and after the change.
+
+For the lists above:
+- **ocean**: the dawn splashdown no longer "stands at EV100 11.6 throughout" with the sea at Y 0.03: it
+  stands at 9.5 to 9.9 before and after and at 10.65 to 10.9 while the canopies are in the frame (8.5 / 12.5
+  / 8.5 with look 1), the sea's median at 85, 50 to 54, and 84 of 255 (27 to 34 before). NEW TO KNOW: in
+  the first second after the contact the splash crown itself (a quarter of the lit pixels at ten times the
+  sea) takes the frame's own target up by 2.2 to 2.7 stops, with either look, and the exposure follows it
+  (9.55 -> 11.69 within a second, 11.05 a second later); the sky's hold used to hide that. Under overcast:
+  10.89, not 11.69; the sea's median at 96 of 255, the sky near white (it was light grey with its texture).
+- **atmosphere**: sunset and overcast frames are exposed for what is under the sky again, a stop at most
+  over the frame's own target; their sky is white over much of its area (5 to 23 % of the frame with a
+  clipped channel in the scenes above), not "held at 0.7". Clipped-share bounds of such frames will say so.
+  Twilight frames (the sun under a degree and a half, where sky and ground are metered together) are
+  metered as they were (my synthetic dusk: 10.69 -> 10.68).
+- **app, mission, flight-ui**: an exposure asserted at the dawn splashdown: the numbers above, not 11.6.
+- **the reference images**: `ocean-climb-2m`, `ocean-climb-200m` and `pad-sunset` differ from their
+  references in the whole frame until the lead's records agent has re-recorded them (PACKAGE_RULES 15a
+  names them stale); no other checkpoint moves.
+- **one decision is the lead's still** (hand-off core-support, section 16): under a low sun the sky's stop
+  counts from the frame's own target (as shipped: the sunset sky keeps its upper half, the sea at dawn is
+  1.1 to 1.3 stops darker while the canopies stand in the frame) or from its mean (the first cut: the
+  sunset sky a blank, 0.4 to 0.9 at dawn). Whichever it is, `pad-sunset` is the only checkpoint it moves.
+
 ## Resolution
 Notice only.

@@ -1,4 +1,4 @@
-Status: open (the bound is built behind the render core's look switch, which is off until the lead decides: see the maintainer's note of 2026-11-24)
+Status: open (the bound is in force with look 2, the default since 1d91c88; the sky's hold was bounded on 2026-12-01, ff09ca5: see the maintainer's note of 2026-12-01 for the scene's numbers; the ocean re-states its acceptance, and the splash crown's own second is a decision for the lead)
 From: ocean
 Owner path: src/render/core/post/exposure.ts (the meter), render core
 Blocking: yes        (the mission's last scene: the sea goes black for seconds after the splashdown; the ocean's part is fixed, the camera's is not)
@@ -79,3 +79,47 @@ With look 2 (rules and numbers in RENDER_API 13.1, `METER2_*` in exposure.ts):
 Unit tests on your scene's recorded frames: `tests/unit/render-core/exposureLook2.test.ts`. Your acceptance
 (no KNOWN line; then the sea's level in every sample) is to be stated when the switch is flipped; the
 sea's level will be the one above, not today's 0.127.
+
+## Maintainer's note (core-support, 2026-12-01): the sky's hold is bounded; your scene's numbers again
+
+Look 2 is the game's look since 2026-11-24 (1d91c88), so the bound you asked for is in force. One of its
+rules has changed since (commits 7a33550 and ff09ca5, the lead's decision of 2026-11-30): the sky's bulk
+was held at 0.7 pre-exposed whatever it cost, which in your scene was 2.7 stops and a sea at Y 0.03; it is
+now held by one stop at most over the frame's own target (RENDER_API 13.1, rule 1; the decision came from
+the reference images `ocean-climb-2m`, `ocean-climb-200m` and `pad-sunset`, whose sea and ground were
+near black).
+
+Your scene, the real app flown again (2026-12-01; `out/screens/core-support/curve-ab/meter2-splashdown-at-dawn.png`:
+the rule as it was, a first cut that is not shipped, the rule as it is):
+
+| | before the contact | +3 s | +8 s | +15 s |
+|---|---|---|---|---|
+| EV100, the rule as it was | 11.56 | 11.56 | 11.69 | 11.69 |
+| EV100 now | 9.87 | 10.77 | 10.77 | 9.53 |
+| the sea's median (the frame without its sky), of 255: was | 34 | 31 | 29 | 27 |
+| now | 85 | 54 | 50 | 84 |
+| EV100 with look 1, for comparison | 8.9 | 12.5 | 12.5 | 8.5 |
+
+So the canopies no longer take the sea to black: they cost it 1.1 to 1.3 stops against the frame before
+the contact, where they cost three and a half (rule 2 bounds what they do to the frame's own target at about
+1.2 stops; the sky's stop comes on top of that before, with and after them). The sea is 0.8 to 2.2 stops
+brighter than in my sheet 09 at every moment. What it costs: the dawn sky is white over most of its area
+before and after the splash (23 and 16 % of the frame with a clipped channel); it keeps its colour in the
+two pictures with the canopies.
+
+Whether 1.1 to 1.3 stops is a hold is the lead's to say, and there is a choice in it: counting the sky's
+stop from the frame's mean (the first cut, the sheet's middle row) the canopies cost the sea 0.4 to 0.9 of
+a stop (its median 91, 71, 71, 84), and the pad at sunset loses its sky to white. One line of the meter
+either way (hand-off core-support, section 16).
+
+Not cured, and new to you because the sky's hold used to hide it: in the first second after the contact
+the splash crown itself is a quarter of the lit pixels at ten times the sea (the 75th percentile of the
+metered pixels goes from 159 to 1,100 cd/m^2 for a second), the frame's own target rises by 2.2 to 2.7
+stops with either look, and the exposure follows it: 9.55 -> 11.69 within a second, still 11.05 a second
+later, then the canopies' 10.8. No rule of mine bounds a bright thing that large; if the sea must not
+darken in that second it is a slower rise of the exposure or the app's exposure hint through the splash
+(`CameraState.exposureHint`), and a decision for the lead.
+
+Your acceptance in `warp-splash.spec.ts` is yours to re-state on these numbers once the lead has chosen
+(NOTICE-core-7 has the table). Unit tests on your scene's recorded frames:
+`tests/unit/render-core/exposureLook2.test.ts`.
