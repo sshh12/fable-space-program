@@ -342,6 +342,51 @@ describe('U8: jump, hold, meet', () => {
     expect(rg.u.timeRequest('ann', now, { kind: 'jumpToTick', tick: pass + 3600 * TPS }).ok).toBe(true);
   });
 
+  // THE ISLAND FUZZER'S SEEDS 2321 AND 2430 (found by the gate's third thousand at builder F6's stop: "s4 is solid
+  // for clock c7 and 4.6 m from s3, which was there: 37527.6 s inside it, past the 30 s of U5"). A pilot whose
+  // island had CLAIMED a parked ship that stood inside his (a U5 pair open) jumped his clock ahead. The claimed
+  // ship is no passive vessel, so the jump's screening did not look at it; it does not jump with the clock
+  // either (nobody is aboard): it was left where it was, the pilot landed inside it again, and the 30 s of U5
+  // began anew, as often as he jumped.
+  // (And, found by seeds 184 and 1001 once the commit order made a ship that was parked inside a pilot's the later
+  // arrival: the same with a ship the island has only RESERVED. `jumpRefusal` screens no reserved vessel; the jump
+  // releases the reservation, and the clock lands inside the ship it had been holding.)
+  rule('U8.leftBehind', 'a jump of a clock is screened against what it LEAVES BEHIND, a ship its island has claimed (nobody aboard) and a ship its island has only reserved: 6 m from the jumper: "an encounter lies on the way"; 40 m: no encounter, but the arrival beside it is too close; 800 m: the jump is made, and the ship stays behind, passive at the tick the clock left, reserved by nobody', async () => {
+    for (const [gap, refusal, committed] of [[6, /An encounter with b lies on the way/, true], [40, /The arrival would pass b too closely/, true], [800, null, true], [6, /An encounter with b lies on the way/, false], [40, /The arrival would pass b too closely/, false], [800, null, false]] as const) {
+      const rg = await solo();
+      expect(rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(2) }).ok).toBe(true);
+      const clock = clockOf(rg, 'ann');
+      expect(clock).toMatchObject({ kind: 'private', hostAccountId: 'ann' });
+      rg.wait(1);
+      expect(reportSelf(rg, 'a')).toBe(true);
+      const island = rg.u.islandOf('a')!;
+      const rec = rg.u.vessel('a')!;
+      // Bob's parked ship, `gap` m from hers; her island admits it, reserves it and commits it (a first touch): it
+      // is a vessel of her clock from here, with nobody aboard.
+      ship(rg, 'b', 'bob', beside({ r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } }, { x: gap, y: 0, z: 0 }), island.tick);
+      expect(rg.u.admit(island.id, 'b').ok, `admit at ${gap} m`).toBe(true);
+      expect(rg.u.reserve(island.id, island.epoch, 'b').ok).toBe(true);
+      if (committed) expect(rg.u.commit(island.id, island.epoch, 'b').ok).toBe(true);
+      const held = committed ? { status: 'unattended', clockId: clock.id, islandId: island.id } : { status: 'passive', islandId: null, reservation: expect.objectContaining({ islandId: island.id, clockId: clock.id, committed: false }) };
+      expect(rg.u.vessel('b')).toMatchObject(held);
+      const now = rg.u.tickOf(clock);
+      const answer = rg.u.timeRequest('ann', now, { kind: 'jumpToTick', tick: now + 60 * TPS });
+      const what = `the jump beside b at ${gap} m, ${committed ? 'claimed' : 'reserved'}`;
+      if (refusal) {
+        expect(answer.ok, what).toBe(false);
+        expect(answer.reason, what).toMatch(refusal);
+        expect(rg.u.vessel('b'), what).toMatchObject(held);
+        expect(rg.u.tickOf(clock)).toBeLessThan(now + 30 * TPS);
+      } else {
+        expect(answer.ok, what).toBe(true);
+        expect(rg.u.tickOf(clock)).toBeGreaterThanOrEqual(now + 60 * TPS);
+        // It did not jump with the clock: it is passive where the clock left it, and nobody's reservation holds it.
+        expect(rg.u.vessel('b'), what).toMatchObject({ status: 'passive', islandId: null, reservation: null });
+        expect(rg.u.vessel('b')!.headTick).toBeLessThanOrEqual(now);
+      }
+    }
+  });
+
   rule('U8.joinDistance', 'a jump onto another pilot\'s clock is refused inside the join distance of an attended vessel whose pilot is not linked', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 30_000_000);

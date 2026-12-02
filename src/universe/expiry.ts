@@ -16,7 +16,7 @@
 import type { ExpiryView } from '@/core/contracts/net';
 import type { RemovalReason } from '@/core/contracts/universe';
 import { chainStateAt } from '@/sim/orbit/conjunction';
-import { removeThroughHolder } from './claims';
+import { refreshHold, removeThroughHolder } from './claims';
 import type { UniverseCore } from './core';
 import { startFate, watchFate } from './fates';
 import { dissolveIsland, islandInput, stamp } from './islands';
@@ -126,6 +126,11 @@ export function removeVessel(u: UniverseCore, rec: VesselRec, reason: RemovalRea
     if (!island.copies.has(rec.id)) continue;
     island.copies.delete(rec.id);
     islandInput(u, island, { ...stamp(island), kind: 'remove', vesselId: rec.id, reason: 'removed' });
+    // THE HOLD GOES WITH THE COPY (U4): an island that stood for the reservation of this copy stands for nothing
+    // now. (It was left held: a held island reports nothing at a later tick and asks for no copy it does not
+    // have, so it stood at that tick for good. The island fuzzer's seed 2497: a parked ship destroyed while one
+    // island had it reserved and another held it inside its armed margin, waiting.)
+    if (!ruleOff('U4.removed.hold')) refreshHold(u, island);
   }
   if (rec.islandId !== null) {
     const island = u.islandRec(rec.islandId);

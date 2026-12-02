@@ -498,6 +498,36 @@ function jumpToTick(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: Vess
       const blocked = jumpRefusal(u, other, staying.map((m) => m.accountId), tick, toTick);
       if (blocked) return refuse(`${id} cannot make the jump: ${blocked.reason}`, blocked.alternativeTick);
     }
+    // WHAT THE JUMP LEAVES BEHIND (U11, U10, U8; the island fuzzer's seeds 2321 and 2430). The vessels of the clock
+    // that nobody stays aboard of do not jump with it (`repaceFrom` below: a ship the island claimed, a ship that
+    // flies on without its pilot): they go on from this tick as what they are, and are solid for the clock again
+    // when it lands. The jumper LEAVES them and ARRIVES beside them, and is screened against each as against any
+    // other vessel: no encounter on the way, no arrival inside the clearance. (`jumpRefusal` screens against the
+    // passive vessels only, and these are not passive until the jump has been made: a pilot whose ship stood
+    // INSIDE a ship the range was clearing it from jumped half a minute ahead, landed inside it again, and the
+    // 30 s of U5 began anew, as often as he jumped.)
+    if (!ruleOff('U8.leftBehind') && !rec.landed) {
+      const t = u.rules.time;
+      const jumping = new Set<string>([rec.id, ...staying.map((m) => m.vesselId)]);
+      const exempt = new Set<string>();
+      for (const a of staying) for (const p of partyOf(u, a.accountId)) exempt.add(p);
+      const lookahead = ticksOf(t.jumpArrivalLookahead);
+      const alternative = (hitTick: number): number => Math.max(tick, hitTick - lookahead - ticksOf(t.jumpAlternativeLead));
+      // (Of what the clock leaves alone: its own vessels that do not jump, and THE COPIES ITS ISLANDS HAVE RESERVED,
+      // which `leaveCopies` releases at this tick: `jumpRefusal` screens no reserved vessel, the jumper's own
+      // included. Every other passive vessel was screened there, under its own rules.)
+      const left = (h: { id: string }): boolean => {
+        if (jumping.has(h.id)) return false;
+        const other = u.vessels.get(h.id);
+        return clock.vessels.has(h.id) || (other !== undefined && other.status === 'passive' && other.reservation?.clockId === clock.id);
+      };
+      const first = (from: number, to: number, margin: number): { id: string; tick: number } | undefined =>
+        [...screenAgainstClock(u, rec, clock, exempt, from, to, margin).hits, ...screenVessel(u, rec, clock, exempt, from, to, margin).hits].filter(left).sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0];
+      const way = first(tick, toTick, t.encounterMargin);
+      if (way) return refuse(`An encounter with ${way.id} lies on the way`, alternative(way.tick));
+      const arrival = first(toTick, toTick + lookahead, t.jumpArrivalClearance);
+      if (arrival) return refuse(`The arrival would pass ${arrival.id} too closely`, alternative(arrival.tick));
+    }
     const shed = shedGuests(u, clock, pilot.accountId, tick, Math.min(clock.rate, 1));
     if (shed) return shed;
     // What the clock merely paced does not jump with it (5.1), and neither does what its islands had reserved.

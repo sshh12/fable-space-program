@@ -425,7 +425,7 @@ export function beginReservation(u: UniverseCore, islandId: string, vesselId: st
   return true;
 }
 
-function refreshHold(u: UniverseCore, island: IslandRec): void {
+export function refreshHold(u: UniverseCore, island: IslandRec): void {
   let held = false;
   for (const copy of island.copies.values()) {
     if (copy.reservation === 'granted') continue;

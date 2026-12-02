@@ -40,7 +40,7 @@
  * byte budget, is BEHIND (U18: held for terrain; its pilots are told why, in the provider's words); every
  * other island runs on. Every island and far set the host lets go of is disposed: its slots are released.
  */
-import type { ControlInputs } from '@/core/contracts/controls';
+import { NEUTRAL_CONTROLS, type ControlInputs } from '@/core/contracts/controls';
 import type { SimEvent } from '@/core/contracts/sim';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
@@ -1621,6 +1621,22 @@ export class UniverseHost {
             kept.seats = kept.seats.filter((s) => s.accountId !== e.accountId);
             if (kept.seats.length === 0) this.carried.delete(id);
             this.putCarried(id);
+          }
+        } else if (!this.islandOfMember(e.vesselId) && !ruleOff('host.cruisingSeat')) {
+          // A SEAT TAKEN IN A VESSEL THE DIRECTORY HOLDS: an owner who attaches to her parked ship ON A CLOCK THAT RUNS
+          // ABOVE THE PHYSICS WARP is seated in a ship that cruises, and no island is opened for it (U8b (ii)). She is
+          // aboard from here: her seat waits with the vessel like the seats of a ship that went cruising with its
+          // pilots (`carried`), and is taken in the island the vessel enters when its clock comes down (`moveIn`).
+          // The first aboard is at the helm, the controls neutral. (Found by the island fuzzer's seeds 2124 and 2818:
+          // the vessel entered its island without her, "seated in s2 and not at a seat of it".)
+          const kept = this.carried.get(e.vesselId) ?? { pilot: null, attended: false, seats: [] };
+          if (!kept.seats.some((s) => s.accountId === e.accountId)) {
+            const helm = kept.pilot === null;
+            kept.seats.push({ accountId: e.accountId, helm, controls: { ...NEUTRAL_CONTROLS, translate: { ...NEUTRAL_CONTROLS.translate } }, sasHold: null, reference: 'surface' });
+            if (helm) kept.pilot = e.accountId;
+            kept.attended = true;
+            this.carried.set(e.vesselId, kept);
+            this.putCarried(e.vesselId);
           }
         }
         this.tell('effect', e);

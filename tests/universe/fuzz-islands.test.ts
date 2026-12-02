@@ -400,8 +400,14 @@ function invariants(m: Model): void {
       // (Aboard: at a seat of it, at hold too. An owner who left a moment ago took it there herself: the look before had her aboard.)
       const aboard = new Set([...u.pilots.values()].filter((p) => p.vesselId === id).map((p) => p.accountId));
       for (const account of m.aboard.get(id) ?? []) aboard.add(account);
+      // (U2: "`limit` is infinite for the viewer's own vessels, for party members' vessels": an owner who is in the
+      // party of the island that took her ship, or reserved it, is not limited by it. Before builder F6 the lane
+      // did not know a party: seed 2946, a pilot linked with the owner of a ship she had parked beside, 32 days
+      // ahead; the link made the ship solid for her, and the first touch took it there.)
+      const taker = rec.islandId !== null ? u.islands.get(rec.islandId) : rec.reservation ? u.islands.get(rec.reservation.islandId) : undefined;
+      const party = taker ? islandParty(u, taker) : new Set<string>();
       for (const c of rec.crafts) {
-        if (c.ownerId === null || aboard.has(c.ownerId) || clock?.acceptedBy.has(c.ownerId)) continue;
+        if (c.ownerId === null || aboard.has(c.ownerId) || clock?.acceptedBy.has(c.ownerId) || party.has(c.ownerId)) continue;
         if (rec.headTick > live + u.advancePolicyTicks(c) + TPS) fail(`${id} was taken to ${(rec.headTick - live) / DAY} days ahead: past the limit of ${c.ownerId}, who is not aboard and has not agreed`);
       }
     }
@@ -717,7 +723,12 @@ async function sequence(seed: number, rg: HostRig, shared: Pick<Model, 'denials'
 }
 
 /** The seeds that found a fault of src/universe (each fixed with a test of its own; hand-off 0.0): run with every run of the lane. */
-const FOUND = [75, 105, 129, 162, 200, 238, 255];
+// (Builder F6, from the gate's third thousand and from the gate re-run after the commit order of review 2's N2: 2124
+// and 2818, a seat taken in a ship that cruises (cruising-seat.test.ts); 2321 and 2430, a jump out of and into a
+// ship the clock leaves behind, and 184, 1001 and 1707, the same with a ship its island had only reserved
+// (rules-u6-u11.test.ts, `U8.leftBehind`); 2497, an island left held for a copy that was removed
+// (rules-u1-u5.test.ts, `U4.removed.hold`); 2946, the lane's own: it did not know that a party is not limited, U2.)
+const FOUND = [75, 105, 129, 162, 200, 238, 255, 1001, 2124, 2321, 2497, 2946];
 
 describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second lane)', () => {
   const shared = { denials: new Map<string, number>(), counts: new Map<string, number>(), pads: padWatch(), notAsked: new Set<string>() };

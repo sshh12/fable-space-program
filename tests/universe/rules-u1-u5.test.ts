@@ -233,6 +233,32 @@ describe('U4: the claim in three steps', () => {
     expect(island.copies.has('ahead')).toBe(false);
   });
 
+  // THE ISLAND FUZZER'S SEED 2497 (found by the gate's third thousand at builder F6's stop: "island i10 stands at X;
+  // the directory holds it at Y ... held for [reservation]", with no copy in it). A parked ship was destroyed while
+  // one island held it inside its armed margin, unreserved and waiting: the copy left the record, the hold did
+  // not, and a held island reports nothing at a later tick and asks for no copy it does not have.
+  rule('U4.removed.hold', 'a copy that holds its island (unreserved, inside the armed margin) is REMOVED from the universe: the hold goes with the copy, and the island steps again', async () => {
+    const rg = await stationAndFerry();
+    const island = rg.u.islandOf('ferry')!;
+    reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 900, y: 0, z: 0 }));
+    expect(rg.u.admit(island.id, 'station').ok).toBe(true);
+    rg.wait(1);
+    expect(reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 150 + 15, y: 0, z: 0 })).ok).toBe(true);
+    expect(island.heldFor.has('reservation')).toBe(true);
+    const where = rg.u.stateAt(rg.u.vessel('ferry')!, island.tick)!;
+    // THE EVENT: the station is destroyed (a removal that does not wait).
+    rg.effects();
+    expect(rg.u.remove('station', 'destroyed', true)).toBe('removed');
+    expect(pick(rg.effects(), 'islandInput').map((e) => e.input)).toContainEqual(expect.objectContaining({ kind: 'remove', vesselId: 'station' }));
+    expect(island.copies.size).toBe(0);
+    expect([...island.heldFor]).toEqual([]);
+    // It steps again: its next report, a second later, is taken.
+    rg.wait(1);
+    const tick = rg.u.liveTick();
+    expect(rg.u.report(island.id, island.epoch, tick, [at('ferry', rg.earth, coast(rg, where, island.tick, tick))])).toBe(true);
+    expect(island.tick).toBe(tick);
+  });
+
   rule(['U4.reserve.hold', 'U4.reserve.fence', 'U4.reserve.headStays'], 'RESERVE: an island never steps a tick with an unreserved copy inside the armed margin; the grant is in memory, epoch-fenced, and does not move the head', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;
