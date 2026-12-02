@@ -258,7 +258,6 @@ export function createShell(deps: ShellDeps): Shell {
     modalLayer.replaceChildren(dialog);
     root.dataset['modal'] = 'true';
     modalLayer.dataset['open'] = 'true';
-    modalLayer.dataset['scrim'] = '';
     modalLayer.setAttribute('aria-label', spec.title);
     const locked = machine.state().lock === null && machine.send({ type: 'lock', name: spec.name });
     modal = { spec, remove, root: dialog, field, error, live, busy: false, locked, returnTo };

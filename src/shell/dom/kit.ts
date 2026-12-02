@@ -306,7 +306,8 @@ const SHELL_CSS = `
 .sh-transit { position: absolute; left: var(--pad-x); bottom: calc(3 * var(--u)); max-width: calc(70 * var(--u)); background: var(--plate); border: 1px solid var(--line); border-left: max(3px, calc(0.35 * var(--u))) solid var(--accent); padding: calc(1.4 * var(--u)) calc(2 * var(--u)); display: flex; flex-direction: column; gap: calc(0.4 * var(--u)); }
 
 /* ---- modal: a card that holds the menu ---- */
-.sh-modal { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(4, 6, 9, 0.74); pointer-events: auto; z-index: 5; }
+/* The shade under a card is a plain dark layer over the sharp scene (no blurred copy of a bright limb or cloud deck under it). */
+.sh-modal { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(4, 6, 9, 0.82); pointer-events: auto; z-index: 5; }
 .sh-modal[data-open="true"] { display: flex; }
 .sh-dialog { width: min(calc(78 * var(--u)), 92vw); min-width: min(440px, 92vw); max-height: 88vh; overflow-y: auto; background: rgb(12, 14, 18); border: 1px solid var(--line-2); border-top: max(3px, calc(0.35 * var(--u))) solid var(--accent); border-radius: 2px; padding: calc(2.6 * var(--u)) calc(3 * var(--u)); display: flex; flex-direction: column; gap: calc(1.4 * var(--u)); scrollbar-width: thin; }
 .sh-dialog[data-tone="warn"] { border-top-color: var(--warn); }
