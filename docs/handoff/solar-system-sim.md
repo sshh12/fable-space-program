@@ -3,7 +3,308 @@
 Wave 4.1, MIGRATION_V2 step 4.1c. The Sun-rooted body system, prediction and navigation at solar-system scale,
 lazy terrain residency, reach, the transfer pilot and the activation tool. Built 2026-11-24 by one agent in one
 context; this file is the running state and the hand-off (PACKAGE_RULES 17). A successor continues from section 0
-and `git log -- <owned paths>`.
+and `git log -- <owned paths>`. THE FOUNDATIONS AFTER REVIEW 1 ARE R2 (the second builder: final) AND R1 (the
+first builder: as written, its superseded statements marked).
+
+## R2. The fix round, second builder: the bounds proven, the shown altitudes, findings 7, 8, 9, 15 (13 held)
+
+Built 2026-12-01 by the second builder of the fix round, after R1 (which stays below as written, with its
+superseded statements marked). Commits: 32a0137 (the stable surface's bound), ce99092 (the proven elevation
+ranges), then finding 15, finding 9, finding 7, finding 8, the shown altitudes of request solar-system-sim-6, and
+this section. The mission was flown after each group on the mission's path, each time 39 of 39 at the golden
+d534fd6218d2189d (R2.6).
+
+### R2.1 FOR ISLAND-CORE'S BUILDER: the bound of the stable surface
+
+```ts
+interface TerrainProvider {
+  // ... every member of R1.1, and:
+  stableSurfaceBound(bodyId: string, lambdaMin: number): number | null;   // NEW; throws TerrainNotLoadedError on a body that is not loaded
+}
+```
+
+`stableSurfaceBound(bodyId, lambdaMin)` is a PROVEN upper bound, over every direction of the body, of
+(ground - `stableHeightAt(bodyId, dir, lambdaMin)`) for the resident pyramid the provider holds; the ground is the
+collision surface and `heightAt` at any band no coarser than the stable one. `lambdaMin` at or below the pinned
+band (pass 0) gives the bound of the stable surface the island uses. `null` means NOTHING IS PROVEN for the body's
+data: a tile set with sparse levels or a body with flatten discs (THE EARTH AND THE MOON), or a tile set baked
+again since its proof (the proofs are keyed by `TileManifest.contentHash`).
+
+**What the island must do with it.** The terrain regime begins at a radar altitude H above the stable surface
+(invariant 12; `rules.terrain.requestRadarAltitude`, 2 km) and is safe only if real ground never stands higher
+above the stable surface than the altitude down to which the stable surface is still what a query answers. With
+B = `stableSurfaceBound(body, 0)`: real ground may stand B above the surface the island measures from, so a
+vessel at a radar altitude h above the stable surface may be only h - B above the ground. By the island's own
+statement of its limit (its hand-off, section 7) the stable surface answers down to 0.9 H: H must exceed B / 0.9.
+The stricter reading, that a touch of real ground is judged on the regime's surface ALONE (the hand-over is
+complete at 0.65 H), needs H above B / 0.65. Which of the two, and the margin, is the island's builder's to
+decide; either way H is per body, `max(rules.terrain.requestRadarAltitude, that)`, in every place the 2 km stands
+today (the trigger in `island.ts`, the hand-over in `environment.ts`, the Armed tier's terrain proximity). Where
+the bound is `null` (the Earth, the Moon) nothing changes: the rules' value stands, as flown. TWELVE of the 25
+away bodies have B above 2 km (R2.2); three of them by
+their data alone, attained: on Venus the real ground stands 4,404 m above the stable surface, on Mars 3,500 m, on
+Pluto 2,399 m. R1.2's "inside the 1,800 m except Venus" was a lattice miss of the sampling tool (its 400,000
+directions stand 19 km apart on Mars): Mars and Pluto are outside it too, at level 3 as well (2,914 m and 2,640 m
+found).
+
+**The top.** `elevationRange(id).max` of every away body is now a proven top (R2.2): above `radius + max` there is
+no ground. It rose on every body (Callisto 296 -> 5,004 m, Ganymede 323 -> 5,451 m, Venus 11,231 -> 16,969 m,
+Mars 26,205 -> 27,801 m): everything the island derives from `def.terrain.maxElevation` moves with it, with no
+change of code.
+
+### R2.2 The two bounds: how they are proven, and the table
+
+**The proof** (src/terrain/surfaceBounds.ts; tools/bodies/terrain-bounds.ts; no sampling anywhere in it):
+1. The surface of a data level is the Catmull-Rom bicubic of its tiles: on every cell a bicubic polynomial, which
+   lies inside its 16 Bezier control values. The largest and smallest control value of a tile's net (769 x 769
+   values) bound the surface over the whole tile.
+2. A cell of a finer level lies in one cell of a coarser level of the same face, so over it the coarser surface is
+   a polynomial too; its control values on the fine cell are the polynomial's blossom at the sub-interval's ends.
+   The difference of the two nets is the net of the difference: its extremes bound (fine level - coarse level).
+3. Every height the provider answers is a convex combination of level surfaces (the data chain of
+   src/terrain/evaluator.ts is D += c (bicubic_L - D), 0 <= c <= 1) plus the amplification. The stable surface at
+   its pinned band is the surface of the resident level alone.
+4. The amplification is bounded by construction: a point reads the 2 x 2 x 2 block of hash cells of each crater
+   class, `slots` candidates a cell, so at most 8 x slots craters of a class reach it; one raises the ground by at
+   most a fresh rim of the class's largest diameter and lowers it by at most its depth and a quarter of its
+   rounding; the noise octaves and the rocks by the model's own analytic bound. A worst case no body comes near
+   (eight fresh craters of the largest diameter of every class with their rims through one point), which is why
+   the bottom is so far down and why the bodies of bare reference surface (Ganymede, Callisto, Triton) carry bounds
+   of kilometres: proven, and far from tight. Tightening it means enumerating the crater field per body; it was not
+   done.
+5. The collision surface is the bilinear of the ground at the vertices of a quad: the bound adds the slope of the
+   stable data across one quad (centimetres to a metre) and, where the resident level is the tile set's deepest
+   (Deimos; any body held at its deepest level), what the amplification can lower the stable surface itself by.
+
+`node tools/dev/heavy.mjs --class=bake -- npx tsx tools/bodies/terrain-bounds.ts [--bodies a,b]` makes ONE
+EXHAUSTIVE PASS over every height tile of every level of a body (seams reconciled as at run time): 41,550 tiles on
+the 25 away bodies, 12 minutes on a loaded machine (Mars, Mercury and Pluto 8,190 tiles and 100 to 200 s each).
+(The commit message of 32a0137 says 43,494 tiles: wrong, it is 41,550.) It writes
+tools/bodies/sources/terrain-bounds.json (per body: content hash, tile count, the extremes of every level, of every
+(level - stable level) pair for stable levels 0 to 3, the slope, the parts of every bound, and a WITNESS: the
+difference the two surfaces really have in the cell where the nets differ most) and src/terrain/provenSurfaces.ts
+(the proofs by content hash, which the provider reads). tools/bodies/lib/build.mjs takes `maxElevation` and
+`minElevation` from that record and refuses a body whose baked manifest states another content hash. A body baked
+again has no bound and no generated terrain section until the tool is run on it.
+
+**The table** (m; resident level 2 is what every away body is held at; "found" is the witness: how much of the
+proven data bound is attained; sorted by the bound):
+
+| Body | Tiles | Top: data + rise = declared | Bottom: data - drop = declared | Band L2 | **L2: data (found) + rise = bound** | L3: data (found), bound | Over 2 km |
+|---|---|---|---|---|---|---|---|
+| venus | 2,046 | 10,979 + 5,990 = 16,969 | -4,522 - 38,538 = -43,061 | 18,567 | **4,956 (4,404) + 5,990 = 10,947** | 3,640 (3,336), 9,632 | **yes, by its data** |
+| ganymede | 510 | 0 + 5,451 = 5,451 | -0 - 33,817 = -33,817 | 8,072 | **0 (0) + 5,451 = 5,451** | 0, 5,595 | yes (the amplification's worst case) |
+| mars | 8,190 | 26,138 + 1,663 = 27,801 | -18,374 - 10,717 = -29,091 | 10,399 | **3,661 (3,500) + 1,663 = 5,325** | 3,101 (2,914), 4,766 | **yes, by its data** |
+| callisto | 510 | 0 + 5,003 = 5,004 | -0 - 30,975 = -30,975 | 7,395 | **0 (0) + 5,003 = 5,003** | 0, 5,034 | yes (the amplification's worst case) |
+| io | 510 | 7,910 + 3,543 = 11,454 | -5,790 - 22,996 = -28,787 | 5,588 | **1 (1) + 3,543 = 3,544** | 0, 3,629 | yes (the amplification's worst case) |
+| pluto | 8,190 | 6,509 + 623 = 7,132 | -4,102 - 3,823 = -7,926 | 3,646 | **2,730 (2,399) + 623 = 3,355** | 3,003 (2,640), 3,629 | **yes, by its data** |
+| europa | 510 | 1,800 + 3,311 = 5,111 | -1,300 - 20,226 = -21,527 | 4,788 | **1 (1) + 3,311 = 3,311** | 0, 3,314 | yes (the amplification's worst case) |
+| triton | 510 | 0 + 2,879 = 2,879 | -0 - 17,482 = -17,483 | 4,150 | **0 (0) + 2,879 = 2,879** | 0, 2,956 | yes (the amplification's worst case) |
+| titan | 2,046 | 390 + 2,672 = 3,063 | -290 - 16,536 = -16,827 | 7,899 | **1 (1) + 2,672 = 2,673** | 0 (0), 2,672 | yes (the amplification's worst case) |
+| mercury | 8,190 | 4,553 + 1,171 = 5,724 | -5,383 - 7,681 = -13,064 | 7,484 | **1,132 (1,039) + 1,171 = 2,304** | 923 (859), 2,095 | yes (data and worst case) |
+| oberon | 510 | 1,071 + 1,624 = 2,696 | -6,072 - 9,880 = -15,952 | 2,336 | **416 (388) + 1,624 = 2,042** | 0, 1,632 | yes (the amplification's worst case) |
+| titania | 510 | 1,220 + 1,677 = 2,898 | -7,329 - 10,221 = -17,550 | 2,420 | **355 (291) + 1,677 = 2,034** | 0, 1,682 | yes (the amplification's worst case) |
+| enceladus | 510 | 4,727 + 534 = 5,262 | -4,571 - 3,262 = -7,833 | 773 | **1,117 (1,067) + 534 = 1,661** | 0, 577 | no |
+| rhea | 510 | 1,500 + 1,628 = 3,129 | -1,100 - 9,907 = -11,007 | 2,342 | **1 (1) + 1,628 = 1,629** | 0, 1,634 | no |
+| iapetus | 510 | 11,400 + 1,569 = 12,969 | -22,200 - 9,530 = -31,730 | 2,253 | **1 (1) + 1,569 = 1,569** | 0, 1,586 | no |
+| umbriel | 510 | 1,144 + 1,223 = 2,367 | -5,723 - 7,533 = -13,256 | 1,794 | **312 (297) + 1,223 = 1,537** | 0, 1,230 | no |
+| ariel | 510 | 2,798 + 1,212 = 4,010 | -5,822 - 7,464 = -13,287 | 1,776 | **314 (308) + 1,212 = 1,530** | 0, 1,219 | no |
+| charon | 2,046 | 6,910 + 634 = 7,544 | -14,133 - 3,895 = -18,029 | 1,859 | **729 (609) + 634 = 1,364** | 525 (455), 1,162 | no |
+| dione | 510 | 2,000 + 1,180 = 3,180 | -1,800 - 7,256 = -9,057 | 1,722 | **1 (1) + 1,180 = 1,180** | 0, 1,181 | no |
+| tethys | 510 | 7,300 + 1,120 = 8,421 | -4,800 - 6,879 = -11,680 | 1,629 | **1 (1) + 1,120 = 1,121** | 0, 1,128 | no |
+| ceres | 2,046 | 17,358 + 461 = 17,819 | -27,651 - 2,969 = -30,621 | 1,441 | **299 (290) + 461 = 763** | 89 (86), 553 | no |
+| miranda | 510 | 4,830 + 499 = 5,330 | -5,447 - 3,040 = -8,487 | 723 | **111 (93) + 499 = 612** | 0, 518 | no |
+| mimas | 510 | 9,864 + 425 = 10,290 | -9,638 - 2,568 = -12,207 | 608 | **99 (92) + 425 = 526** | 0, 429 | no |
+| phobos | 510 | 2,939 + 24 = 2,963 | -2,929 - 139 = -3,069 | 34 | **101 (99) + 24 = 140** | 0, 59 | no |
+| deimos | 126 | 1,604 + 26 = 1,630 | -1,136 - 156 = -1,292 | 19 | **0 + 26 = 30** | (level 2 is its deepest) | no |
+
+Twelve bodies exceed the rules' 2 km at level 2: Venus, Mars and Pluto by their data alone (attained to 89, 96
+and 88 %); Mercury by data and worst case together (1,132 + 1,171); Ganymede, Callisto, Io, Europa, Triton,
+Titan, Oberon and Titania by the amplification's worst case alone (their data stands within 1 m to 416 m of the
+stable surface). Level 3 (65 MiB a body instead of 16) brings NONE of the first four under 2 km and only Oberon
+and Titania of the others: the level is a choice of memory, not of safety, and the trigger must come from the
+bound. The Earth and the Moon: NOT PROVEN (sparse levels; their ranges are the lead's data, on the mission's
+path, untouched); `stableSurfaceBound` answers null for them and nothing of theirs changed.
+
+What the proven ranges cost: the top rises by the amplification's worst case (the island loads a body and enters
+the terrain regime that much higher; the warp shell of src/sim/orbit/warp.ts and the transfer pilot's floors,
+radius + maxElevation + margin, move by the same: Dione +1,111 m, Callisto +4,708 m, Mercury +1,157 m). The bottom
+falls by up to 38 km (Venus), 34 km (Ganymede): only the renderer's horizon occluder (radius + minElevation,
+src/render/terrain/feature.ts:611) reads it, and culls less behind the horizon on those bodies; say so to
+terrain-render at activation.
+
+Tests: tests/unit/terrain-core/surfaceBounds.test.ts (10: the net against the run-time bicubic itself, equal at
+the cell corners, 20,000 random points each inside its cell's control values; a coarser tile's net on finer
+cells at 2, 4, 16 and 256 cells to one), tests/unit/terrain-core/provenBounds.test.ts (51 on the 25 bodies: the
+record is of the live data and the provider's table holds the same proof; EVERY stored sample of EVERY tile of
+the finest level, read from the tile files without the tool's arithmetic, inside the proven extremes and the
+declared range; the declared range is the proven one to the metre; on the three highest summits and the lowest
+point of the stable surface and two fixed places, with full detail loaded, 1,500 points a body at a band of 2 m
+and on the collision surface stay inside the range and no higher above the stable surface than the bound).
+
+### R2.3 The findings, final
+
+| # | Finding | State | Test |
+|---|---|---|---|
+| 1 | The ground of a lazy body does not exist for the physics | provider's side **fixed** (R1.1); the bounds the island decides on **proven** (R2.2); the island's side is island-core's | tests/unit/terrain-core/lazyResidency.test.ts, provenBounds.test.ts |
+| 2 | The dry run passes on a library the mission fails on | **fixed** (R1.4) | the dry run itself |
+| 3 | 65.4 MiB per body, pinned, nothing released | provider's side **fixed** (R1.2); the calls of `release` are island-core's | tests/unit/terrain-core/terrainBudget.test.ts |
+| 4 | Altitudes above the mean sphere on an oblate body | **fixed**: the atmosphere event and the warp limit (R1), and the shown values are in the snapshot (R2.4; request solar-system-sim-6 resolved); one line of island-core's is left (R1.1 item 7) | tests/unit/solar-system/oblateAltitudes.test.ts |
+| 5 | A giant has a solid sphere | island-core's (done there: a2b470e) | |
+| 6 | The closest-approach scan loses a minimum at either end | **fixed** (R1) | tests/unit/solar-system/closestApproachEnds.test.ts |
+| 7 | An open root patch is predicted for 60 days | **fixed**: to `PredictOptions.lostDistance` or MAX_PATCH_SPAN; and the sphere-entry search no longer crawls on a near-radial escape | tests/unit/solar-system/openRootPatch.test.ts |
+| 8 | No approach inside the target's own sphere | **fixed**, in a closed orbit too: the next periapsis | tests/unit/solar-system/targetInsideSphere.test.ts, tests/unit/sim-world/targetReadout.test.ts |
+| 9 | The chain search's two edges | **fixed**: the last sample interval; two open conics by their dynamics. The review's four far shallow minima were not reproduced and are not claimed | tests/unit/solar-system/chainApproach.test.ts |
+| 10 | The 1 mm at 250 years is met by a function nothing calls | **the claim is withdrawn** (R1.6); the one call is island-core's and moves the golden | |
+| 11 | The Earth is in the equinox-of-date frame | **stated** (R1.5); request solar-system-sim-7 is with shell-menu, open | |
+| 12 | Three things depend on the step sequence | island-core's | |
+| 13 | Sphere events to 1e-3 s | **HELD FOR THE LEAD, not committed** (R2.5) | |
+| 14 | The dry run deletes a tree that holds junctions | **fixed** (R1.4) | tests/unit/solar-system/activateLayout.test.ts |
+| 15 | `tidalLock` needs a frozen ellipse | **fixed**: the rate of the mean longitude from a kepler orbit with rates | tests/unit/solar-system/tidalLockRates.test.ts |
+
+Finding 7, for callers. `predictPatches` with no `horizon` runs an open patch about the root to
+`PredictOptions.lostDistance` (pass `rules.expiry.lostDistance`) and never beyond MAX_PATCH_SPAN; an explicit
+`horizon` wins; `DEFAULT_HORIZON` is exported for a caller that wants v1's 60 days. Two callers pass neither and
+changed: the rails (src/sim/island/rails.ts:41: an escape about the root is looked at again after 40 years or at
+the lost distance, where it was every 60 days) and the view's planning (src/sim/view/planning.ts:171, :204);
+both should pass `lostDistance`. src/sim/orbit/conjunction/chain.ts passes its own horizon and is unchanged.
+Found with it: `findSoiEntry` stepped by distance over the vessel's PERIAPSIS speed, which for an escape that left
+almost radially is as good as unbounded: every step fell to the 30 s floor (172,800 samples a child on the 60
+days; the forty years did not finish in three minutes). For an open conic whose periapsis lies outside the window
+the speed bound is now its largest speed in the window; a closed conic is searched to the bit as before.
+
+Finding 8, what a player sees. With the Moon targeted: on the coast the tile counts down to the periapsis of the
+flyby; inside the Moon's sphere the same periapsis (R1); after the capture, in orbit, it used to go blank and now
+names the next periapsis of the orbit (of the plan when there is one): time, distance from the centre, speed
+there. A path that meets the ground before its periapsis lists none. Twenty recorded states of
+tests/unit/sim-world/viewReference.test.ts differ in the readouts block by design and are entered there.
+
+Finding 9, for src/sim/orbit/conjunction. Same signature and options; lists can be longer (an approach in the last
+sample interval; a second approach of two open conics inside what was one sample); a piece on which either conic
+is closed is sampled to the bit as before. Before and after: two low orbits with their third approach 20 s and
+37 s before the span's end, 2 found, now 3; two flybys of the Earth 300 s apart on six days, 1 found (-492 s,
+2,142 km), now both (+896 s, 2,256 km).
+
+### R2.4 The shown altitudes (finding 4; request solar-system-sim-6, granted and resolved)
+
+In every snapshot since 1c4ebd5: `Readouts.apoapsisAltitudeAsl`, `Readouts.periapsisAltitudeAsl` (required),
+`Marker.altitudeAsl` (on every marker that states `altitude`) and `Marker.vacuumPeriapsisAltitudeAsl` (on the
+entry marker): the apsides and the marker points above the body's SURFACE OF REFERENCE (the spheroid of its shape
+under the point, less the sea level), the altimeter's convention. The four reference-radius fields keep their
+meaning and, on the shipped library, their bits; pilots and planners read them. `computeOrbitalReadouts().altitudeAsl`
+is above the surface of reference at its source too.
+
+**FOR THE HUD'S OWNER (flight-ui): show, and judge "below the surface" and "inside the air" on,
+`readouts.periapsisAltitudeAsl` and `readouts.apoapsisAltitudeAsl`** (src/ui/model.ts:342-384 and :737,
+src/ui/hud/hud.ts:1276 and src/ui/mfd/mfdPainter.ts:192 read `periapsisAltitude` / `apoapsisAltitude` today).
+**FOR THE MAP'S OWNER (map-multiplayer): the labels show `marker.altitudeAsl` and
+`marker.vacuumPeriapsisAltitudeAsl`** (src/map/labels.ts:93-98 formats `m.altitude` and
+`m.vacuumPeriapsisAltitude` today). Until they switch, the screens read as before: right on the Earth and the
+Moon, off by the bulge on a body with a shape (2,355 km shown for 774 km at Jupiter's equator).
+
+Edited beyond the delegation (the contract's four members, the two lines of src/sim/view/snapshot.ts, the fake
+session), each the least that keeps the tree compiling and its suites green; the lead may own or undo them:
+src/map/testing/syntheticSnapshots.ts, labs/flight-ui/flightState.ts (the pair, equal to the existing one),
+src/audio/config.ts (two keys in its table of every read-out), tests/unit/fakes/fakeSession.test.ts (the two paths
+beside their twins in the conformance table), tests/unit/sim-world/viewReference.ts (the four added members left
+out of the hashed blocks: with them in, all 200 recorded states differ; with them out, the readouts and patches
+blocks equal the recording in every state but the designed ones).
+
+### R2.5 Finding 13: HELD FOR THE LEAD, not committed, not in the tree
+
+The change is one line: `EVENT_TIME_TOLERANCE` 1e-3 -> 1e-6 in src/sim/orbit/events.ts:23 (the Brent roots and the
+golden-section refinements of the sphere-entry search). It MOVES THE FLIGHT, as expected, and nothing else of
+this round does: so it is not committed and not in the working tree (other builders fly the shared tree). The
+patch and the records are in out/scratch/sss-foundations-2/finding13/ (git-ignored: finding13.patch, before.json,
+after.json, the two comparison tables, the mission suite's log).
+
+How it was measured: an isolated copy of the committed tree at 1c4ebd5 (`git archive HEAD`, with links to
+node_modules and data/tiles; none of the other builders' uncommitted work), the flight recorded with
+tools/dev/record-mission-baseline.ts before and after the one line, compared with its `--envelope` against the
+flight before (`--reference`), and the whole mission suite run on the changed copy.
+
+| | Before (1c4ebd5) | With finding 13 |
+|---|---|---|
+| State hash | d534fd6218d2189d (the golden) | 8c17600333a0fae4 |
+| Steps | 596,915 | 596,935 |
+| Milestones | 17 | 17 |
+
+What moved, milestone by milestone (event time; the state differences are in the table of
+finding13/f13-envelope-vs-before.log): LIFTOFF to TLI_COMPLETE: NOTHING, every number equal. MOON_SOI_ENTER:
+27.5 microseconds EARLIER (the review measured the entries 0.13 to 0.66 ms late), da/a 6.6e-11, e 3.2e-11.
+LUNAR_ORBIT, LUNAR_TOUCHDOWN, LUNAR_LIFTOFF: the same event times, states equal to 1e-11 and better. Then the
+scripted pilot's 30 Hz decisions carry the difference on: MOON_SOI_EXIT +154.5 ms (da/a 4.9e-6),
+EARTH_PERIGEE_TARGETED +166.7 ms, ENTRY_INTERFACE +91.7 ms, DROGUE_DEPLOY +200.0 ms, MAIN_DEPLOY +166.7 ms,
+SPLASHDOWN +258.3 ms.
+
+THE ENVELOPE: all 17 milestones about the same body in the same situation and inside twice the controls' spread
+(the allowed differences there are 107 s to 1,430 s in event time from the Moon's sphere on: the envelope is a
+sanity bound after TLI, as tools/dev/mission-baseline.ts says of itself). THE MISSION SUITE: 34 of 39; every
+gate of the flight passes (the landing, the entry corridor, the splashdown, the perturbed flights, the browser
+loop). The five that fail are the pins, each of which a re-record replaces: the golden (hash and step count), the
+trajectory guard's attended craft at 400 ticks, its launch clamps (130 samples, from sample 265 on: the same
+states at ticks 0.8 to 1.6 s apart), its debris fates (ONE piece outside: the Kestrel apex cover comes down
+698.3 m from the recorded place, against the guard's 500 m), and the QA scenarios on disk (captures of the flight:
+tools/sim/captureScenarios.ts). One more pin moves outside the mission: tests/unit/sim-world/viewReference.test.ts
+(the readouts block of the recorded qa-translunar states, first at sample 46: the approach it predicts changes in
+its last digits); the orbit, navigation, world and island suites are otherwise green on the changed copy (463
+pass; on the copy without the change that test passes too). (The same tool's comparison against tests/mission/baseline-v1.json puts
+STAGE_SEP_1 outside by 0.042 s of 0.033 s for the flight before AND after alike: that is today's golden against
+the v1 baseline, not this change.)
+
+What it buys: the sphere crossings of every vessel to a microsecond instead of a fraction of a millisecond (the
+review: 6.6 cm after three days past the Moon, 4.2 mm at Neptune), at a few more Brent steps per crossing. What
+it costs: one more re-record of the golden, the trajectory guard, the QA captures and whatever was captured from
+them. The lead decides; to apply it: the patch, then the re-record.
+
+### R2.6 The original flight
+
+`node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`, each time 39 of 39, which asserts the golden
+d534fd6218d2189d (tests/mission/golden.json):
+- on the shared tree with 32a0137 and ce99092 committed and findings 7, 8, 9 and 15 in it (16:29, 200 s);
+- again with the sphere-entry search's speed bound of finding 7 (16:37, 186 s): then b711ffb, 9a1888f, 7d7a8f5
+  and 347368c were committed, one finding each;
+- with the shown altitudes in the tree (16:46): then 1c4ebd5;
+- and the committed tree BY ITSELF: an isolated copy of 1c4ebd5 (`git archive HEAD`, none of the other builders'
+  uncommitted work) recorded with tools/dev/record-mission-baseline.ts flies state hash d534fd6218d2189d in
+  596,915 steps, 17 milestones.
+The shared tree held island-core's uncommitted work on the terrain regime throughout; the flight was the golden
+with it each time. At 1c4ebd5 two suites fail in the shared tree with that work and not from this package:
+tests/unit/sim-world/scenario.test.ts (the pad start: `terrain.pending` true) and the `session` block of twenty
+lunar-direct states of tests/unit/sim-world/viewReference.test.ts; both passed ten minutes earlier on 347368c
+(the commit message of 1c4ebd5 says "an hour": ten minutes), and both pass on the isolated copy of 1c4ebd5.
+
+### R2.7 Acceptance of the fix round
+
+| Line | State | Evidence |
+|---|---|---|
+| `elevationRange(id).max` and `.min` are proven bounds for every body | **MET for the 25 away bodies**, by an exhaustive pass over every baked tile plus the amplification's bound by construction; **NOT for the Earth and the Moon** (sparse levels; the lead's data on the mission's path; unchanged) | R2.2; provenBounds.test.ts |
+| A test per body: the declared range contains every height of an exhaustive or adversarial scan | **Met** (25 bodies): every stored sample of the finest level; 1,500 points on the summits and the lowest ground at a band of 2 m and on the collision surface | provenBounds.test.ts (51) |
+| A contract member with a proven bound of (ground - stable surface) for the resident level in use | **Met**: `stableSurfaceBound`; null where nothing is proven (the Earth, the Moon) | 32a0137; R2.1, R2.2 |
+| The bound for each lazy body, and which exceed 2 km | **Met**: the table; twelve exceed it, three by their data alone | R2.2 |
+| The shown altitudes in the snapshot, the golden unchanged, the request resolved, the line for the HUD and the map | **Met**; the screens themselves are their owners' | R2.4; 1c4ebd5 |
+| Finding 7 | **Met** | openRootPatch.test.ts (3) |
+| Finding 9, signatures kept | **Met** for the two edges; the four far shallow minima of the review not reproduced | chainApproach.test.ts (8) |
+| Finding 15 | **Met** | tidalLockRates.test.ts (3) |
+| Finding 13 | **Measured, held** | R2.5 |
+| Finding 8 in a closed orbit | **Met** | targetInsideSphere.test.ts (3), targetReadout.test.ts |
+| The original flight after every commit on its path | **Met**: 39 of 39 at d534fd6218d2189d, three runs | R2.6 |
+
+### R2.8 What is left, and for whom
+
+- **The lead**: the decision on finding 13 (R2.5); the Earth's and the Moon's ranges and stable bound are not
+  proven (a pass over their sparse levels and a bound of the `earth-landcover` model would be needed, and their
+  declared ranges are on the mission's path); the edits beyond the delegation (R2.4).
+- **island-core**: the trigger of the terrain regime from `stableSurfaceBound` per body (R2.1); `lostDistance`
+  to the rails' and the planning's `predictPatches` (R2.3, finding 7); R1.1's list is otherwise as it was.
+- **flight-ui, map-multiplayer**: show the `Asl` members (R2.4).
+- **terrain-render, at activation**: the horizon occluder reads `minElevation`, which is now a proven bottom tens
+  of kilometres down on the bodies of procedural craters (R2.2).
+- **The transfer pilot's builder**: the declared tops rose (Dione +1,111 m, Callisto +4,708 m, Mercury +1,157 m,
+  Venus +5,738 m); its floors are radius + maxElevation + margin. Its flights were not re-flown here.
+- **Not done**: a tighter proven bound of the amplification (enumerating the crater field per body), which would
+  bring Ganymede, Callisto, Io, Europa, Triton, Titan, Oberon and Titania under 2 km and the bottoms back up.
+  shell-menu's sentence (request solar-system-sim-7) is with its builder.
 
 ## R1. The fix round after review 1 of the foundations (docs/qa/v2/solar-system-sim.review-1.md)
 
@@ -114,6 +415,10 @@ per home body plus the Earth's land cover. At the default budget of 384 MiB one 
 landers (measured: 381.0 MiB in use; the ninth is refused with a result). The review's probe F3b failed at the
 fourth.
 
+> SUPERSEDED BY R2.2. The table below is SAMPLED and too low: its lattice missed Mars (1,420 m here, 3,500 m
+> found by the exhaustive pass) and Pluto (1,582 m here, 2,399 m), so "inside the 1,800 m except Venus" is false.
+> The proven bounds per body, at levels 2 and 3, are the table of R2.2.
+
 **The level, with numbers** (`AWAY_RESIDENT_LEVEL = 2`, `TerrainProviderOptions.awayResidentLevel`;
 `node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/bodies/stable-surface.ts`: 400,000 lattice directions per
 body and a local search from the 64 worst; the real ground is the height function at a band of 8 m with every data
@@ -146,7 +451,7 @@ on Mars and Pluto. The level is a rule of the provider keyed on the library's la
 the staged terrain files all state `residentLevel: 3` (bodies-ephemeris's), and a per-body choice (Mars at 3) would
 be that field with the cap lifted. Every host of one universe must use the same `awayResidentLevel`.
 
-THE TOP IS NOT PROVEN, ONLY SAMPLED. Nothing here proves that no ground stands above `elevationRange.max`: the
+(SUPERSEDED: since ce99092 the top and the bottom of every away body are proven, R2.2.) THE TOP IS NOT PROVEN, ONLY SAMPLED. Nothing here proved that no ground stands above `elevationRange.max`: the
 declared tops are the bakes' data maxima and the procedural detail rides on them. What was measured: the stable
 surface stays inside the range at 500 directions on each of the 25 away bodies (lazyResidency.test.ts), and
 `stable-surface.ts` prints the highest fine ground it finds against the declared top; it was run on FOUR bodies
@@ -155,6 +460,8 @@ the tops are tight: a consumer deciding "certainly no ground" keeps its own marg
 `requestRadarAltitude + 100` is far above anything seen).
 
 ### R1.3 The findings
+
+(The first builder's table, as it stood. THE FINAL TABLE IS R2.3.)
 
 | # | Finding | State | Test |
 |---|---|---|---|
@@ -210,6 +517,9 @@ src/sim/island/rails.ts (the tick it already has, into `propagateAtTick(o, epoch
 bits of every rails state, so it moves the golden and needs the envelope proof and a re-record: R1.1 item 8.
 
 ### R1.7 What is left of this round (the builder stopped here on its context budget)
+
+(SUPERSEDED: findings 7, 9 and 15 are fixed, R2.3; the request's contract step and producer lines are in,
+R2.4; finding 13 is measured and held for the lead, R2.5. What is left now: R2.8.)
 
 - **Finding 7**: `runChain` (src/sim/orbit/patches.ts:180) ends an open patch about the root at `horizon` (60
   days). To build: `PredictOptions.lostDistance` (the rules' `expiry.lostDistance`), an open root patch running
@@ -468,7 +778,25 @@ ownChain(current, planned), targetChain, { count, horizon, targetHeadUt })`; `la
 - `node tools/bodies/activate.mjs [--dry-run] [--keep] [--skip-start-time]` (flies the mission: R1.4); `npx tsx tools/bodies/activate-check.ts --defs <root> [--reference <root>]`; `npx tsx tools/bodies/activate-flight.ts` (the flight alone, on the library of the layout it stands in); `npx tsx tools/bodies/stable-surface.ts [--bodies a,b] [--samples n] [--levels 3,2,1]` (R1.2); `tools/bodies/lib/layout.mjs`: `linkDir(target, at, links)`, `unlinkDir(at)`, `linksUnder(dir)`, `removeLayout(work, links, removeTree?)`.
 - New in src/sim/orbit and src/sim/nav in the fix round (R1.3, finding 4): `surfaceRadiusInertial(system, bodyId, dirInertial): number`, `surfaceAltitudeEntryTime(system, o, altitude, tFrom): number | null`, `SURFACE_SHELL_MIN_STEP` (events.ts); `markerAltitudeAsl(system, marker): number | undefined`, `vacuumPeriapsisAltitudeAsl(system, patch): number` (patches.ts); `apsisAltitudesAsl(system, bodyId, r, v, ut): { apoapsisAltitudeAsl; periapsisAltitudeAsl }` (nav/readouts.ts).
 
+### Added by the fix round's second builder (R2)
+- `TerrainProvider.stableSurfaceBound(bodyId: string, lambdaMin: number): number | null` (the contract; R2.1).
+- src/terrain/surfaceBounds.ts: `interface SurfaceProof { levelMin: number[]; levelMax: number[]; above: number[][]; slope: number[] }`,
+  `bezierNet(q: Int16Array, scale: number, offset: number, cell0X: number, cell0Y: number, cellsPerCell: number, out: Float64Array): void`,
+  `amplificationBound(def: BodyDef, globalMaxLevel: number, model: AmplificationModel, log2Band?: number): { rise: number; drop: number; basis: string }`,
+  `stableBoundFromProof(proof: SurfaceProof, residentLevel: number, level: number, rise: number, quadReach: number, stableDrop?: number): number | null`,
+  `slopeBound`, `shortestCell`, `collisionQuadReach`, `NET_SIZE`, `PROVEN_STABLE_LEVELS`; src/terrain/provenSurfaces.ts:
+  `PROVEN_SURFACES: Readonly<Record<string, SurfaceProof>>` by content hash (generated).
+- tools/bodies/terrain-bounds.ts (the exhaustive pass; R2.2); tools/bodies/sources/terrain-bounds.json (its record).
+- src/sim/orbit/patches.ts: `PredictOptions.lostDistance?: number`; `horizon` absent no longer means 60 days (R2.3).
+- src/sim/bodies: `SecularKeplerEphemeris.meanLongitudeRate: number`, `.meanDirectionAt(ut: number): Vec3`;
+  `rotationModel(def: RotationDef, orbit: KeplerEphemeris | SecularKeplerEphemeris | null, bodyId: string): RotationModel`.
+- src/sim/nav/readouts.ts: `computeOrbitalReadouts` states `apoapsisAltitudeAsl` and `periapsisAltitudeAsl`;
+  src/sim/orbit/patches.ts: every marker with `altitude` states `altitudeAsl`, the entry marker
+  `vacuumPeriapsisAltitudeAsl` (the contract's members of request solar-system-sim-6; R2.4).
+
 ## 3. Acceptance, measured
+
+(The lines of the fix round after review 1 are in R2.7.)
 
 (Machine shared with five other packages; timings provisional.)
 
@@ -705,6 +1033,13 @@ cost more than a near miss made the search leave Jupiter (fixed: MOON_MISS, NO_E
   refuses every height query until the island holds the body. Switch the terrain consumers to `preload: 'launchSystems'` (request -1 item 6: realWorld.ts:73,
   game.ts:182). After the activation the shipped root is the Sun: request -4 must be in first, or every craft that
   leaves the Earth's sphere is broken in the shipped game too. The reach table's four open bodies: request -3.
+- **flight-ui (the HUD and the MFD)**: show `readouts.periapsisAltitudeAsl` and `readouts.apoapsisAltitudeAsl`, and
+  judge "below the surface" and "inside the air" on them (R2.4); `readouts.target.closestApproaches[0]` is the next
+  periapsis while the vessel orbits its target (R2.3, finding 8).
+- **map-multiplayer (the map's labels)**: show `marker.altitudeAsl` and `marker.vacuumPeriapsisAltitudeAsl` (R2.4).
+- **island-core**: the trigger of the terrain regime from `stableSurfaceBound` per body (R2.1: twelve away bodies
+  need more than the rules' 2 km); `lostDistance: rules.expiry.lostDistance` to the rails' and the planning's
+  `predictPatches` (R2.3, finding 7).
 - **contact-docking**: relative state and LVLH are in src/sim/nav/target.ts (port alignment is yours).
 - **map-multiplayer**: targetApproach markers from `targetApproachMarkers`; `Patch.bodyPosAtEnd` stays the body
   at the patch end (the at-intercept anchor is computed on the map side, RENDER_API 19.1).
