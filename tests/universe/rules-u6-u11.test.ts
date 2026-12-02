@@ -579,6 +579,49 @@ describe('U10: nothing tunnels through warp', () => {
     expect(c2.limitedBy?.kind).not.toBe('encounter');
   });
 
+  // ADVERSARIAL CASE of 28.2: "linked pilots on crossing orbits at 100,000x stopped by screening".
+  rule('U10.screen', 'two linked pilots on crossing orbits who agree on 100,000x: the members of the clock are screened against each other and the clock is at 1x from 10 s before they meet, both still flying', async () => {
+    const rg = await rig();
+    const from = rg.u.liveTick();
+    // High enough for the ladder to allow 100,000x. They meet three hours from now, 5 m apart, on planes 63 degrees apart: about 1.5 km/s of closing speed.
+    const sa = circular(rg.mu, 200_000_000);
+    const encounter = from + 3 * 3600 * TPS;
+    ship(rg, 'a', 'ann', sa);
+    ship(rg, 'b', 'bob', crossing(rg, sa, from, encounter, 5));
+    fly(rg, 'ann', 'a');
+    fly(rg, 'bob', 'b');
+    const link = rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'link', accountId: 'bob' });
+    rg.u.timeRequest('bob', rg.u.liveTick(), { kind: 'reply', proposalId: link.proposalId!, accept: true });
+    rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'setRate', warpIndex: 1 });
+    rg.wait(1);
+    rg.u.timeRequest('bob', rg.u.liveTick(), { kind: 'jumpToClock', clockId: clockOf(rg, 'ann').id });
+    const clock = clockOf(rg, 'ann');
+    expect(clock.kind).toBe('shared');
+    expect(clockOf(rg, 'bob')).toBe(clock);
+    rg.u.timeRequest('bob', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 });
+    rg.u.timeRequest('ann', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 });
+    expect(clock.rate).toBe(1);
+    // Both agree on 100,000x: the three hours would pass in a tenth of a second.
+    const proposal = rg.u.timeRequest('ann', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: level(100_000) });
+    rg.u.timeRequest('bob', rg.u.tickOf(clock), { kind: 'reply', proposalId: proposal.proposalId!, accept: true });
+    expect(clock.rate).toBe(100_000);
+    const stop = encounter - rg.u.rules.time.encounterLeadTime * TPS;
+    expect(Math.abs(clock.untilTick! - stop)).toBeLessThanOrEqual(2);
+    expect(clock.limitedBy).toMatchObject({ kind: 'encounter', vesselIds: ['a', 'b'] });
+    for (let i = 0; i < 3; i++) rg.wait(1);
+    // The clock ran to the stop and has been at 1x since: it is short of the encounter, and the two have not passed each other.
+    expect(clock.rate).toBe(1);
+    const now = rg.u.tickOf(clock);
+    expect(now).toBeGreaterThan(stop);
+    expect(now).toBeLessThan(stop + 3 * TPS);
+    expect(now).toBeLessThan(encounter);
+    expect(rg.u.vessel('a')!.status).toBe('attended');
+    expect(rg.u.vessel('b')!.status).toBe('attended');
+    expect(clockOf(rg, 'bob')).toBe(clock);
+    const gap = v3.len(v3.sub(coast(rg, sa, from, now).r, coast(rg, crossing(rg, sa, from, encounter, 5), from, now).r));
+    expect(gap).toBeGreaterThan(5_000);
+  });
+
   rule(['U10.rescreen', 'U10.displayed'], 'a later commit is re-screened against a clearance already granted: untilTick is shortened, but never to a tick the client has displayed', async () => {
     const rg = await solo();
     const clock = clockOf(rg, 'ann');

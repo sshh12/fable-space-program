@@ -3,10 +3,11 @@
  * materialising beside a vessel. One test (or more) per rule, each failing when the rule is removed.
  */
 import { describe, expect, it } from 'vitest';
+import { WARP_LEVELS } from '@/core/contracts/defs';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { TICK_FOR_EVER } from '@/sim/orbit/conjunction';
 import { isSolidFor, mayInteract, solidWindow, viewOf } from '@/universe/solid';
-import { DAY, EPOCH, TPS, YEAR, at, beside, circular, craft, debris, fly, pick, rig, rulesWith, ship, towardMoon, type Rig } from './fixtures';
+import { DAY, EPOCH, TPS, YEAR, at, beside, circular, coast, craft, debris, fly, pick, rig, rulesWith, ship, towardMoon, type Rig } from './fixtures';
 import { rule } from './mutation';
 
 /** The state of a passive vessel at a tick (Earth frame), shifted by an offset and a velocity difference. */
@@ -514,6 +515,69 @@ describe('U5: materialise', () => {
     reportAt(rg, 'victim', (t) => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v }));
     expect(rg.u.vessels.has('intruder')).toBe(false);
     expect(pick(rg.effects(), 'removed')).toContainEqual(expect.objectContaining({ vesselId: 'intruder', reason: 'recovered' }));
+    expect(island.clearing.size).toBe(0);
+  });
+
+  // ADVERSARIAL CASE of 28.2: "echo parking cleared or recovered", as one scenario with the logout.
+  rule(['U5.pair', 'U4.admit.window'], 'echo parking: a pilot a minute ahead on a clock of her own parks where another pilot\'s ship WILL be and leaves; the live clock cannot touch the parked ship before its head, and when it reaches it the parked ship is the later arrival: pushed clear, recovered after 30 s, the victim untouched', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 30_000_000);
+    const t0 = rg.u.liveTick();
+    const where = (tick: number): { r: Vec3; v: Vec3 } => coast(rg, s, t0, tick);
+    ship(rg, 'victim', 'vic', s, t0, {}, 6);
+    ship(rg, 'echo', 'eve', circular(rg.mu, 31_000_000, 1.2, 2), t0, {}, 4);
+    fly(rg, 'vic', 'victim');
+    fly(rg, 'eve', 'echo');
+    const island = rg.u.islandOf('victim')!;
+    // Eve goes a minute ahead on a clock of her own ...
+    rg.u.timeRequest('eve', rg.u.liveTick(), { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(100) });
+    rg.wait(1.2);
+    const own = rg.u.clocks.get(rg.u.pilots.get('eve')!.clockId!)!;
+    expect(own.kind).toBe('private');
+    rg.u.timeRequest('eve', rg.u.tickOf(own), { kind: 'setRate', warpIndex: 0 });
+    const ahead = rg.u.tickOf(own);
+    expect(ahead - rg.u.liveTick()).toBeGreaterThan(50 * TPS);
+    // ... flies to where the victim will be at that tick, 3 m from its centre (her island reports it), and leaves.
+    const hers = rg.u.islandOf('echo')!;
+    expect(rg.u.report(hers.id, hers.epoch, ahead, [at('echo', rg.earth, beside(where(ahead), { x: 3, y: 0, z: 0 }), { replan: true })])).toBe(true);
+    expect(rg.u.leave('eve').ok).toBe(true);
+    const echo = rg.u.vessel('echo')!;
+    expect(echo.status).toBe('passive');
+    expect(echo.headTick).toBe(ahead);
+    rg.effects();
+    // For the live clock the parked ship is not there yet: it cannot be admitted, claimed or pushed before its head (U2).
+    let admitted = false;
+    let refusals = 0;
+    for (let i = 0; i < 80 && !admitted; i++) {
+      rg.wait(1);
+      const { tick } = reportAt(rg, 'victim', where);
+      const answer = rg.u.admit(island.id, 'echo');
+      if (tick < ahead) {
+        expect(answer).toMatchObject({ ok: false, reason: 'The vessel is ahead of the island' });
+        expect(pick(rg.effects(), 'clearing')).toEqual([]);
+        refusals++;
+      } else {
+        // The live clock has reached its head: it has only now become solid, inside the victim.
+        expect(answer.ok).toBe(true);
+        admitted = true;
+      }
+    }
+    expect(refusals).toBeGreaterThan(40);
+    expect(admitted).toBe(true);
+    const fx = rg.effects();
+    expect(pick(fx, 'clearing')).toEqual([expect.objectContaining({ islandId: island.id, a: 'echo', b: 'victim', later: 'echo', on: true })]);
+    expect(pick(fx, 'clearing')[0]!.accel).toBeCloseTo((2 * (6 + 4 + 5 - 3)) / (15 * 15), 3);
+    expect(pick(fx, 'notice').some((n) => n.text === 'RANGE: CLEARING' && n.accountIds.includes('vic'))).toBe(true);
+    expect(rg.u.reserve(island.id, island.epoch, 'echo').ok).toBe(true);
+    // Nothing clears it (her ship is nobody's to fly): 30 s later the range recovers the later arrival. The victim flies on.
+    for (let i = 0; i < 31; i++) {
+      rg.wait(1);
+      reportAt(rg, 'victim', where);
+    }
+    expect(rg.u.vessels.has('echo')).toBe(false);
+    expect(pick(rg.effects(), 'removed')).toContainEqual(expect.objectContaining({ vesselId: 'echo', reason: 'recovered' }));
+    expect(rg.u.vessel('victim')!.status).toBe('attended');
+    expect(rg.u.islandOf('victim')).toBe(island);
     expect(island.clearing.size).toBe(0);
   });
 

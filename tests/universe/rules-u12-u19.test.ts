@@ -336,6 +336,58 @@ describe('U16: disconnect and logout', () => {
     expect(b.status).toBe('passive');
   });
 
+  // ADVERSARIAL CASE of 28.2: "logout 130 s before a live-clock impact".
+  rule(['U16.grace', 'U13.ship'], 'logging out 130 s before the ship meets the air on the live clock does not save it: after a lost socket it is flown for the grace, passive for the 10 s that are left, and its fate begins at its horizon; an explicit leave makes it passive at once, with the same fate at the same tick', async () => {
+    const rg = await rig();
+    const grace = rg.u.rules.disconnect.reconnectGrace;
+    const lead = grace + 10;
+    const a = ship(rg, 'a', 'ann', falling(rg));
+    const horizon = rg.u.chains.get('a')!.horizonTick!;
+    rg.wait((horizon - rg.u.liveTick()) / TPS - lead);
+    fly(rg, 'ann', 'a');
+    expect(a.status).toBe('attended');
+    expect((horizon - rg.u.liveTick()) / TPS).toBeCloseTo(lead, 1);
+    // The socket is lost 130 s before the horizon: the ship is the pilot's for the grace, on the live clock.
+    rg.u.socketLost('ann');
+    rg.wait(grace - 1);
+    expect(a.status).toBe('attended');
+    expect(a.clockId).toBe('live');
+    rg.wait(1);
+    // The grace is over ten seconds before the horizon: passive where it is, nobody's seat, and its fate is watched.
+    expect(a.status).toBe('passive');
+    expect(a.headTick).toBe(rg.u.liveTick());
+    expect(rg.u.pilots.has('ann')).toBe(false);
+    expect(rg.u.chains.get('a')!.horizonTick).toBe(horizon);
+    expect(viewOf(rg.u, a, rg.u.live, 'bob', horizon).presence).toBe('solid');
+    expect(viewOf(rg.u, a, rg.u.live, 'bob', horizon + 1).label).toBe('fatePending');
+    rg.effects();
+    rg.wait((horizon - rg.u.liveTick()) / TPS + 0.1);
+    // At the horizon it is flown, unattended, at full fidelity: it was not removed, not frozen, and not carried past the air on its conic.
+    expect(a.status).toBe('unattended');
+    expect(a.headTick).toBe(horizon);
+    expect(a.clockId).toBe('live');
+    expect(pick(rg.effects(), 'islandOpen')).toEqual([expect.objectContaining({ clockId: 'live', tick: horizon, vesselIds: ['a'], reason: 'fate' })]);
+    expect(rg.u.vessels.has('a')).toBe(true);
+    // The explicit leave: no grace. The coasting ship is passive at the leave tick and its fate is the same.
+    const rg2 = await rig();
+    const b = ship(rg2, 'b', 'bob', falling(rg2));
+    const horizon2 = rg2.u.chains.get('b')!.horizonTick!;
+    expect(horizon2).toBe(horizon);
+    rg2.wait((horizon2 - rg2.u.liveTick()) / TPS - lead);
+    fly(rg2, 'bob', 'b');
+    const leaveTick = rg2.u.liveTick();
+    expect(rg2.u.leave('bob').ok).toBe(true);
+    expect(b.status).toBe('passive');
+    expect(b.headTick).toBe(leaveTick);
+    // (The pilot is at the menu: connected, without a seat.)
+    expect(rg2.u.pilots.get('bob')!.vesselId).toBeNull();
+    rg2.effects();
+    rg2.wait((horizon2 - rg2.u.liveTick()) / TPS + 0.1);
+    expect(b.status).toBe('unattended');
+    expect(b.headTick).toBe(horizon2);
+    expect(pick(rg2.effects(), 'islandOpen')).toEqual([expect.objectContaining({ clockId: 'live', tick: horizon2, vesselIds: ['b'], reason: 'fate' })]);
+  });
+
   rule('U16.contact', 'a vessel is never taken from an island during contact', async () => {
     const rg = await rig();
     ship(rg, 'a', 'ann', circular(rg.mu, 30_000_000));
