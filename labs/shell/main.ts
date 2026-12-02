@@ -6,7 +6,8 @@
  * TICK, as a live universe's do), &rules=default|staging|local (the lobby's rules document), &ack=<s> (the
  * spawn's acknowledgement is held that long: the transit's holding drift), &refuse=1 (the first spawn is refused
  * with an alternative), &link=<LinkState state>, &admission=queued, &scale=<ui scale>, &reduced=1, &identity=new
- * (the first Play), &graphics=fresh|display|browser and &calibration=scripted (Settings > Graphics: settingsHost.ts),
+ * (the first Play), &away=0 (nothing was removed while the owner was away), &queuestep=<s> (seconds a step of the
+ * launch queue takes), &graphics=fresh|display|browser and &calibration=scripted (Settings > Graphics: settingsHost.ts),
  * &padhour=<local solar hour at the home pad>, &tune=<name>:<value>,... (what the camera asks
  * of the exposure and how it frames a pad by night: `Tuning`), &holdboot=1 (the hangar's data is held back),
  * &planet=1 (the LabPlanet instead of the render packages, for quick looks), plus the lab app's renderer
@@ -42,7 +43,7 @@ import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { DIAMETER_TOLERANCE, LIMIT_TOLERANCE } from '@/sim/vessel/validate';
 import { assembleVessel, splitForStage, vesselPartSnapshots } from '@/sim/vessel/public';
 import { createFakeSession, FAKE_SESSION_DEFAULT_UT } from '@/core/fakes/fakeSession';
-import { createMenuFixture, menuShipsFixture } from '@/core/fakes/menuStores';
+import { createMenuFixture, menuRemovedFixture, menuShipsFixture } from '@/core/fakes/menuStores';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, menuExposureHint, menuEye, padFrameFixed, rootToFixed, transitExposure, transitPathLength, transitPose, transitSample, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
@@ -215,11 +216,14 @@ async function boot(): Promise<void> {
 
   // The lobby: the menu fixture (no network), its stores live. Practice: the same fixture on the local rules, its own pads, never queuing.
   const rulesId = query.get('rules') ?? 'default';
-  const lobbyRules: UniverseRules | undefined = defs.rules?.[rulesId];
   const fixture = createMenuFixture(defs, {
     rulesId,
     padLoad: (query.get('queue') as 'free' | 'busy' | 'full' | null) ?? 'busy',
-    ships: menuShipsFixture(defs, Date.now(), lobbyRules),
+    ships: menuShipsFixture(defs, Date.now()),
+    // A returning owner is told what was removed while away (My Ships); &away=0: nothing was.
+    removed: query.get('away') === '0' ? [] : menuRemovedFixture(defs, Date.now()),
+    // &queuestep=<s>: the launch queue moves up one place every so many seconds (a test that steps it itself asks for a long one).
+    queueStepSeconds: query.has('queuestep') ? Number(query.get('queuestep')) : undefined,
     ackDelaySeconds: Number(query.get('ack') ?? '0'),
     link: (query.get('link') as LinkState['state'] | null) ?? 'online',
     admission: query.get('admission') === 'queued' ? { status: 'queued', position: 214, etaSeconds: 190 } : undefined,

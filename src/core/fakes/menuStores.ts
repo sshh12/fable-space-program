@@ -19,10 +19,15 @@
  * answer of a spawn that does not queue that long (a slow acknowledgement: the transit's holding drift);
  * `refuseNext` refuses the next spawn with an alternative (the transit re-targets). Deterministic: time moves
  * only through `advance`.
+ *
+ * Protocol 5 (2026-12-01). An estimate that GROWS states why (`LaunchQueueEntry.reason`, a `LaunchDelay`: the
+ * live lobby's overstaying pad, or `delayQueue`), and states nothing while it is the timetable's plan. What was
+ * removed while the account had no session is `removedShips` (`menuRemovedFixture`). The ships of
+ * `menuShipsFixture` carry the expiry the directory states to an owner who is online.
  */
 import type { CommandResult } from '../contracts/controls';
 import type { DefLibrary, SiteId } from '../contracts/defs';
-import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type AssemblyView, type CensusEntry, type FeedEvent, type LinkState, type LobbySummary, type PadClass, type PadState, type PresenceSummary, type Prompt, type RosterEntry, type ShipRecord, type UniverseRules } from '../contracts/net';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type AssemblyView, type CensusEntry, type FeedEvent, type LaunchDelay, type LinkState, type LobbySummary, type PadClass, type PadState, type PresenceSummary, type Prompt, type RemovedShip, type RosterEntry, type ShipRecord, type UniverseRules } from '../contracts/net';
 import type { ClientStores, LaunchQueueEntry, SeatResult, SpawnRequest, Store, UniverseCommands } from '../contracts/session';
 import { presentableVehicleIds } from '../access/presentable';
 import { padOf, padsOf } from '../defs/sites';
@@ -58,6 +63,8 @@ export interface MenuStoresOptions {
   padLoad?: MenuPadLoad;
   /** The account's ships (My Ships). Default none. */
   ships?: ShipRecord[];
+  /** What the universe removed while the account had no session (`ShipsMessage.removed`), as the wire states it: oldest first. Default none. */
+  removed?: RemovedShip[];
   /** Admission state of the lobby (default 'open'); `queued` with a place and an estimate is the admission queue. */
   admission?: { status: LobbySummary['status']; position: number | null; etaSeconds: number | null };
   /** Seconds of `advance` per step of the launch queue (default 30). */
@@ -95,6 +102,18 @@ export interface MenuFixture {
   failNextCommand(reason: string): void;
   /** Turn the live stores on or off (`MenuStoresOptions.live`). */
   setLive(on: boolean): void;
+  /**
+   * What the universe removed of the account's craft while it had no session (`RemovedShip`; the wire's
+   * `ShipsMessage.removed`, protocol 5). `ClientStores` has no member for it yet (request shell-menu-8), so it
+   * stands beside `stores`, where the shell's session type reads it. Settable, as a session sets it from a `ships` message.
+   */
+  readonly removedShips: Store<readonly RemovedShip[]> & { set(value: readonly RemovedShip[]): void };
+  /**
+   * THE DIRECTORY'S ESTIMATE GROWS (`LaunchDelay`; lead decision F12 of 2026-12-01): the waiting request's wait
+   * is `reason.seconds` longer for `reason.kind`, and the entry states that reason until the queue next moves up,
+   * when the estimate is the timetable's plan again. Nothing happens while nothing is queued.
+   */
+  delayQueue(reason: LaunchDelay): void;
   /**
    * THE HOLD OF A SEAT NOBODY FLEW TO (lead decision of 2026-11-30 on request shell-menu-6): a craft that was
    * seated stands on its pad for `rules.pads.reservationHold` seconds of `advance`, counted from the seat. A
@@ -214,8 +233,12 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     launchQueue: new MenuStore<LaunchQueueEntry | null>(null),
   };
 
-  /** The request that waits for its answer (queued or held by the acknowledgement delay). */
-  let waiting: { request: SpawnRequest; resolve: (r: SeatResult) => void; queued: boolean; position: number; clock: number; ackAt: number; slip: number } | null = null;
+  /**
+   * The request that waits for its answer (queued or held by the acknowledgement delay). `slip` is how far the
+   * estimate stands over the timetable's plan, s, and `reason` why it last grew (null while it is the plan).
+   */
+  let waiting: { request: SpawnRequest; resolve: (r: SeatResult) => void; queued: boolean; position: number; clock: number; ackAt: number; slip: number; reason: LaunchDelay | null } | null = null;
+  const removedShips = new MenuStore<readonly RemovedShip[]>(opts.removed ?? []);
   let time = 0;
   let seq = 0;
 
@@ -239,9 +262,16 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     if (!waiting?.queued) return;
     const etaSeconds = waiting.position * stepSeconds - waiting.clock + waiting.slip;
     const now = stores.launchQueue.get();
-    // A new entry only when the place or the estimate moved (the estimate is stated in whole seconds).
-    if (now && now.request === waiting.request && now.position === waiting.position && Math.round(now.etaSeconds) === Math.round(etaSeconds)) return;
-    stores.launchQueue.set({ request: waiting.request, padClass: classOfRequest(waiting.request), position: waiting.position, etaSeconds });
+    // A new entry only when the place, the estimate or its reason moved (the estimate is stated in whole seconds).
+    if (now && now.request === waiting.request && now.position === waiting.position && Math.round(now.etaSeconds) === Math.round(etaSeconds) && (now.reason ?? null) === waiting.reason) return;
+    stores.launchQueue.set({ request: waiting.request, padClass: classOfRequest(waiting.request), position: waiting.position, etaSeconds, reason: waiting.reason });
+  };
+  /** The estimate grows by `reason.seconds`, and the entry says why (`LaunchQueueEntry.reason`). */
+  const grow = (reason: LaunchDelay): void => {
+    if (!waiting?.queued) return;
+    waiting.slip += reason.seconds;
+    waiting.reason = reason;
+    publishQueue();
   };
   const publishLive = (): void => {
     liveSeconds++;
@@ -257,8 +287,13 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
       const line: FeedEvent = { id: `live-${liveSeconds}`, wallMs: 0, tick: liveTick, kind: 'launch', text: `${who} ${what}`, vesselIds: [], callsigns: [who], provisional: false };
       stores.feed.set([...n, line].slice(-20));
     }
-    // A pad that overstays: the estimate slips back (it grows), and recovers at the next step of the queue.
-    if (waiting?.queued && liveSeconds % 4 === 0 && rand() < 0.6) waiting.slip += stepSeconds * 0.4;
+    // A pad that overstays: the estimate slips back (it grows) and the entry says why; it recovers at the next
+    // step of the queue. The craft on the pad is still there; a second slip of the same step is its extended
+    // stay; now and then a pad of the class is withdrawn instead.
+    if (waiting?.queued && liveSeconds % 4 === 0 && rand() < 0.6) {
+      const kind: LaunchDelay['kind'] = rand() < 0.2 ? 'padWithdrawn' : waiting.reason === null ? 'padOccupied' : 'stayExtended';
+      grow({ kind, seconds: stepSeconds * 0.4 });
+    }
   };
   const ships = (): ShipRecord[] => stores.ships.get().slice();
   const command = (apply: () => string | null): Promise<CommandResult> => {
@@ -288,7 +323,7 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
           return;
         }
         const queued = padLoad === 'full' && request.slot.kind === 'live';
-        waiting = { request, resolve, queued, position: opts.queueStart ?? 3, clock: 0, ackAt: time + ackDelay, slip: 0 };
+        waiting = { request, resolve, queued, position: opts.queueStart ?? 3, clock: 0, ackAt: time + ackDelay, slip: 0, reason: null };
         publishQueue();
       });
     },
@@ -359,7 +394,9 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
         waiting.clock += seconds;
         while (waiting && waiting.clock >= stepSeconds) {
           waiting.clock -= stepSeconds;
+          // The queue moves up: the estimate is the timetable's plan again, with no reason to state.
           waiting.slip = 0;
+          waiting.reason = null;
           if (waiting.position <= 1) seat(waiting.request);
           else waiting.position -= 1;
         }
@@ -395,6 +432,10 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     setLive(on) {
       live = on;
     },
+    removedShips,
+    delayQueue(reason) {
+      grow(reason);
+    },
     arrived() {
       held = null;
     },
@@ -408,19 +449,40 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
   };
 }
 
-/** Ships for My Ships, naming the first vehicle of the library: one in orbit, one landed, one flown elsewhere. */
-export function menuShipsFixture(defs: DefLibrary, nowWallMs: number, rules: UniverseRules = defs.rules?.['default'] ?? DEFAULT_UNIVERSE_RULES): ShipRecord[] {
+/**
+ * Ships for My Ships, naming the first vehicle of the library: one in orbit, one landed, one flown elsewhere.
+ * Their expiry is what the directory states to an owner WHO IS ONLINE, as My Ships' reader always is
+ * (src/universe/expiry.ts `expiryOf`, since review 1 of universe-directory): no date counts while a session of
+ * the owner exists ("Kept while its owner is online"; the retention runs from the session's end), and a craft in
+ * flight does not expire at all. tests/unit/fakes/menuStoresProtocol5.test.ts holds the sentences to the directory's.
+ */
+export function menuShipsFixture(defs: DefLibrary, nowWallMs: number): ShipRecord[] {
   // The ships are of a vehicle the library can show (every part has a visual) when it has one: My Ships resumes them.
   const vehicleId = presentableVehicleIds(defs)[0] ?? Object.keys(defs.vehicles).sort()[0] ?? '';
   const bodies = Object.keys(defs.bodies);
   const home = bodies.includes('earth') ? 'earth' : bodies[0]!;
   const moon = bodies.find((b) => b !== home && defs.bodies[b]!.parent === home) ?? home;
   const day = 86400_000;
-  const keep = rules.expiry.craftRetention * 1000;
+  const online = { atWallMs: null, rule: 'craftRetention', reasonText: 'Kept while its owner is online', protectedBy: null };
   const base = { vehicleId, isAssembly: false, members: [], crew: 3, nodesSaved: 0, flownBy: null, headTick: 0, presence: 'solid' as const };
   return [
-    { ...base, craftId: 'ship-1', vesselId: 'ship-1', name: 'Meridian 3', situation: 'orbiting', bodyId: home, orbit: { apoapsisAltitude: 412_000, periapsisAltitude: 398_000, inclination: 0.33 }, surface: null, deltaVRemaining: 4210, lastFlownWallMs: nowWallMs - 2 * 3600_000, expiry: { atWallMs: nowWallMs - 2 * 3600_000 + keep, rule: 'craftRetention', reasonText: 'Kept since your last visit', protectedBy: null }, nodesSaved: 2, sessionState: 'idle' },
-    { ...base, craftId: 'ship-2', vesselId: 'ship-2', name: 'Lander A', situation: 'landed', bodyId: moon, orbit: null, surface: { latitude: 0.0118, longitude: 0.4096 }, deltaVRemaining: 1840, lastFlownWallMs: nowWallMs - 13 * day, expiry: { atWallMs: nowWallMs - 13 * day + keep, rule: 'craftRetention', reasonText: 'Kept since your last visit', protectedBy: null }, sessionState: 'idle' },
-    { ...base, craftId: 'ship-3', vesselId: 'ship-3', name: 'Kite 2', situation: 'suborbital', bodyId: home, orbit: { apoapsisAltitude: 160_000, periapsisAltitude: -2_100_000, inclination: 0.2 }, surface: null, deltaVRemaining: 120, lastFlownWallMs: nowWallMs - 60_000, expiry: { atWallMs: null, rule: 'craftRetention', reasonText: 'Kept while it is flown', protectedBy: null }, sessionState: 'flownElsewhere' },
+    { ...base, craftId: 'ship-1', vesselId: 'ship-1', name: 'Meridian 3', situation: 'orbiting', bodyId: home, orbit: { apoapsisAltitude: 412_000, periapsisAltitude: 398_000, inclination: 0.33 }, surface: null, deltaVRemaining: 4210, lastFlownWallMs: nowWallMs - 2 * 3600_000, expiry: online, nodesSaved: 2, sessionState: 'idle' },
+    { ...base, craftId: 'ship-2', vesselId: 'ship-2', name: 'Lander A', situation: 'landed', bodyId: moon, orbit: null, surface: { latitude: 0.0118, longitude: 0.4096 }, deltaVRemaining: 1840, lastFlownWallMs: nowWallMs - 13 * day, expiry: online, sessionState: 'idle' },
+    { ...base, craftId: 'ship-3', vesselId: 'ship-3', name: 'Kite 2', situation: 'suborbital', bodyId: home, orbit: { apoapsisAltitude: 160_000, periapsisAltitude: -2_100_000, inclination: 0.2 }, surface: null, deltaVRemaining: 120, lastFlownWallMs: nowWallMs - 60_000, expiry: { atWallMs: null, rule: 'attended', reasonText: 'In flight: nothing in flight expires', protectedBy: null }, sessionState: 'flownElsewhere' },
+  ];
+}
+
+/**
+ * What a returning owner is told was removed while the account had no session (`ShipsMessage.removed`), as the
+ * wire states it: oldest first. Three craft of the vehicle My Ships can show: a ship whose time ran out, a craft
+ * that flew on to its end with nobody at the controls, and a craft left standing on its pad.
+ */
+export function menuRemovedFixture(defs: DefLibrary, nowWallMs: number): RemovedShip[] {
+  const vehicleId = presentableVehicleIds(defs)[0] ?? Object.keys(defs.vehicles).sort()[0] ?? '';
+  const day = 86400_000;
+  return [
+    { craftId: 'gone-1', vesselId: 'gone-1', name: 'Meridian 1', vehicleId, reason: 'expired', removedWallMs: nowWallMs - 9 * day },
+    { craftId: 'gone-2', vesselId: 'gone-2', name: 'Kite 1', vehicleId, reason: 'destroyed', removedWallMs: nowWallMs - 3 * day - 5 * 3600_000 },
+    { craftId: 'gone-3', vesselId: 'gone-3', name: 'Meridian 2', vehicleId, reason: 'rolledBack', removedWallMs: nowWallMs - 26 * 3600_000 },
   ];
 }
