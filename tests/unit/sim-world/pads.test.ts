@@ -119,7 +119,8 @@ describe('the pad of a scenario', () => {
       return load(bodyId, dir, radius, slot);
     };
     await makeSim(lib, onPad(lib, 'second'), terrain);
-    const pad = asked.find((x) => x.slot === 'pad')!;
+    // (The slot as the terrain authority knows it: the session's policy's own name, then 'pad'.)
+    const pad = asked.find((x) => /^policy-[0-9]+\/pad$/.test(x.slot))!;
     expect(pad.radius).toBe(second.blendRadius + 600);
   });
 

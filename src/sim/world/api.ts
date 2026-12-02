@@ -59,8 +59,11 @@ export interface SimWorld extends LocalSession {
   readonly held: boolean;
   /**
    * The terrain authority REFUSED, for its byte budget, ground the clock is held for; null = none. While it
-   * stands `terrainPending()` does not settle: a headless caller asks this before it awaits, and ends its run
-   * with `refusalText` of it (the snapshot's `time.limitedBy` says the same to a player).
+   * stands nothing is pending (`terrainPending()` settled at the refusal and answers null) and the clock is
+   * held all the same: a headless caller asks this after every `terrainPending()`, and ends its run with
+   * `refusalText` of it (the snapshot's `time.limitedBy` says the same to a player). The request is asked again
+   * by the session's own calls (src/sim/island/terrainPolicy.ts: at the next call after a body the refusal named
+   * was released, and at every 120th otherwise).
    */
   terrainRefusal(): TerrainRefusal | null;
 }

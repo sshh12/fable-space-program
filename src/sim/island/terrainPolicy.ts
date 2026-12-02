@@ -19,19 +19,46 @@
  * promise, for a body it has in memory too): whoever waits for a slot waits at the same points over an
  * authority that has the data resident as over one that reads it.
  *
- * A REQUEST THE AUTHORITY REFUSES FOR ITS BYTE BUDGET IS NO ERROR. The slot is 'refused', `refusal()` and
- * `refusals()` give the authority's own answer, and where the simulation waits for the slot (`blocking`: a body
- * a member needs, the disc under a member) `pending()` stays non-null after the refusal: a promise that settles
- * when the request is in at last. It is asked again whenever this policy lets go of a slot (memory came free),
- * and when its owner says `retry`. What a slot held is given back to the authority when the slot is dropped
- * (`drop`: a vessel gone, an impact marker gone, an island that left its body): a lazily served body no slot
- * holds any more is released there.
+ * A REQUEST THE AUTHORITY REFUSES FOR ITS BYTE BUDGET IS NO ERROR, AND NOBODY WAITS ON IT (review 2 of
+ * solar-system-sim, N1). The slot is 'refused', `refusal()` and `refusals()` give the authority's own answer, and
+ * `pending()` SETTLES AT THE REFUSAL as at every other answer: it is the promise of the requests in flight and of
+ * nothing else, and null while a refusal stands. (It used to stay open until the refused request was in, which
+ * only somebody else's release could bring about: whoever awaited it waited for ever.) Where the simulation
+ * needs the slot (`blocking`: a body a member needs, the disc under a member) its owner holds and says why
+ * (`Island.terrainHeld` and `terrainRefusal`, the far set's): a caller that awaits asks for the refusal after
+ * every `pending()`, before it awaits and before it takes a null to mean that it can move.
+ *
+ * WHEN A REFUSED REQUEST IS ASKED AGAIN. The authority tells nobody that memory came free, so a refused request
+ * is asked again by the calls of its own side and by nothing else (a count of calls, never a clock):
+ *  1. when this policy lets go of a slot (`drop`): memory came free here, and every refused slot is asked at once;
+ *  2. at a LOOK of the slot's owner at which a body the refusal named as held is no longer loaded: somebody else
+ *     let go of it, and the owner's NEXT call asks. A look is `retry(slot)`: an island looks once in each of its
+ *     `terrainPending()`, `terrainHeld()`, `step()` and `advanceTo()`, a far set once in each `terrainHeld()`; so
+ *     every `terrainPending()`, `held`, `step()`, rails advance and frame of a session is a look at what holds it;
+ *  3. at every `RETRY_EVERY`-th look otherwise (room that came free without a body being released: a disc, a
+ *     collision memo, tiles nobody pins);
+ *  4. at once when the owner says so (`retry(slot, true)`).
+ * A request that is being asked again is in flight like any other: `pending()` is its promise, and it is not
+ * listed as a refusal until it is answered.
+ *
+ * What a slot held is given back to the authority when the slot is dropped (`drop`: a vessel gone, an impact
+ * marker gone, an island that left its body): a lazily served body no slot holds any more is released there.
+ *
+ * THE SLOTS OF A POLICY ARE ITS OWN (review 2 of solar-system-sim, N3). The authority knows a slot by its name
+ * alone, and releases a body with the last name that holds it. Every policy therefore takes its slots under a
+ * NAME OF ITS OWN, put before the slot as its owner calls it: 'body:local' of the policy 'policy-7' is
+ * 'policy-7/body:local' at the authority (`providerSlot`). The name is a number this module counts, one for every
+ * policy made, so no two policies can hold, replace or release each other's slots whatever their islands, their
+ * far sets and their vessels are called: two sessions of one scenario over one authority both have an island
+ * 'local' and a vessel of the same id. Inside ONE policy the names are its owners' to keep apart (an island by
+ * its id, a far set by its `id`, a vessel by its id); everything on this side of the policy (`hold`, `track`,
+ * `stateOf`, `drop`, `refusals`) names a slot as its owner does.
  *
  * A disc counts as final only once its request is in. `isFinalAt` answers "does a contact probe or a
  * low-altitude radar query at this point use final data" without touching the provider for points inside a
  * resolved disc, and asks `residency()` otherwise.
  */
-import type { TerrainLoadResult, TerrainProvider } from '@/core/contracts/terrain';
+import { terrainRefusalText, type TerrainLoadResult, type TerrainProvider, type TerrainRefusal } from '@/core/contracts/terrain';
 import { v3, type Vec3 } from '@/core/math/vec3';
 
 export const IMPACT_DISC_RADIUS = 3000;
@@ -45,13 +72,16 @@ export const SLOW_GROUND_SPEED = 200;
 export const WARP_CLAMP_RADAR_ALTITUDE = 300;
 /** Margin by which a point must lie inside a resolved disc to be known final without asking, m. */
 const DISC_MARGIN = 20;
-/** A refused request is asked again at every this-many-th `retry` of its owner (the owner asks at every look: a count, no clock). */
+/**
+ * A refused request is asked again at every this-many-th look of its owner when nothing else says that memory
+ * came free (the module comment, rule 3; a count of the owner's calls, no clock).
+ */
 export const RETRY_EVERY = 120;
 
-/** The authority's answer to a load that does not fit its byte budget (src/core/contracts/terrain.ts). */
-export type TerrainRefusal = Extract<TerrainLoadResult, { reason: 'overBudget' }>;
+/** The authority's answer to a load that does not fit its byte budget: the contract's type (src/core/contracts/terrain.ts), under the name this module's callers import. */
+export type { TerrainRefusal };
 
-/** 'loading': asked, not answered; 'in': held; 'refused': over the budget (asked again at the next chance); 'failed': an I/O error (`error`). */
+/** 'loading': asked, not answered; 'in': held; 'refused': over the budget (asked again by the module comment's rule); 'failed': an I/O error (`error`). */
 export type TerrainHoldState = 'loading' | 'in' | 'refused' | 'failed';
 
 interface Hold {
@@ -59,39 +89,33 @@ interface Hold {
   /** The disc the slot pins, or null: the body alone. */
   disc: { bodyRadius: number; dir: Vec3; radius: number } | null;
   state: TerrainHoldState;
-  /** The simulation waits for this slot: while it is refused, `pending()` is non-null. */
+  /** The simulation needs this slot: while it is refused its owner holds, and `refusal()` is its refusal (false: a hint's). */
   blocking: boolean;
   /** Request serial: an answer only counts for the request that is still current for the slot. */
   serial: number;
   /** The authority's last refusal of this request; null once it is in (and before any). */
   refusal: TerrainRefusal | null;
-  /** `retry` calls since the request was last asked. */
+  /** Looks of the owner (`retry`) since the request was last asked. */
   polls: number;
 }
 
-const MIB = 1024 * 1024;
-
-/** A refusal in a sentence a session can show. */
-export function refusalText(r: TerrainRefusal): string {
-  const held = r.held.map((h) => h.bodyId).join(', ');
-  return `Terrain memory is full: ${r.bodyId} needs ${(r.neededBytes / MIB).toFixed(1)} MiB more, ${(r.usedBytes / MIB).toFixed(0)} of ${(r.budgetBytes / MIB).toFixed(0)} MiB are in use${held ? ` (held: ${held})` : ''}`;
-}
+/** A refusal in a sentence a session can show: the contract's `terrainRefusalText`, one statement of it for a session and for a headless runner outside src/sim. */
+export const refusalText = terrainRefusalText;
 
 const loads = (h: Hold): number => (h.state === 'loading' ? 1 : 0);
-/** Refused and waited for: also while it is being asked again. */
-const blocks = (h: Hold): number => (h.blocking && (h.state === 'refused' || (h.state === 'loading' && h.refusal !== null)) ? 1 : 0);
+
+/** Policies made so far: each takes the next number for its name, so that no two have the same (the module comment, THE SLOTS OF A POLICY). Not simulation state: nothing a step or a hash reads names a slot. */
+let policiesMade = 0;
 
 export class TerrainPolicy {
+  /** The policy's own name, unique among the policies of this module: what stands before each of its slots at the authority. */
+  readonly name: string = `policy-${++policiesMade}`;
   private readonly slots = new Map<string, Hold>();
   /** Requests in flight, and the promise that settles when none is. */
   private loading = 0;
   private waiter: Promise<void> | null = null;
   private release: (() => void) | null = null;
   private fail: ((e: unknown) => void) | null = null;
-  /** Blocking slots the authority refused, and the promise that settles when all of them are in or dropped. */
-  private blocked = 0;
-  private blockedWaiter: Promise<void> | null = null;
-  private unblock: (() => void) | null = null;
   private serial = 0;
   /** First I/O error of a request (re-thrown by the world on the next step). */
   error: unknown = null;
@@ -102,22 +126,35 @@ export class TerrainPolicy {
 
   constructor(private readonly terrain: TerrainProvider) {}
 
+  /** The name under which the authority knows `slot` of this policy (its holders, its refusals and its diagnostics list it so): the policy's name, then the slot as its owner calls it. */
+  providerSlot(slot: string): string {
+    return `${this.name}/${slot}`;
+  }
+
+  /** The other way: a name of the authority's (one of its holders) as the slot its owner calls it, when it is one of this policy's; else null. */
+  ownSlot(providerSlot: string): string | null {
+    const prefix = `${this.name}/`;
+    return providerSlot.startsWith(prefix) ? providerSlot.slice(prefix.length) : null;
+  }
+
   /** Throw the error of a request that failed (a host and an island ask before they advance). */
   throwIfBroken(): void {
     if (this.error !== null) throw this.error instanceof Error ? this.error : new Error(String(this.error));
   }
 
   /**
-   * Null when nothing is outstanding. While a request is in flight: a promise that settles when every request
-   * so far is answered. Else, while a blocking request stands refused: a promise that settles when it is in
-   * (`refusal()` says which; a caller that must not wait for memory to come free asks that before it awaits).
+   * Null when no request is in flight; else a promise that settles when every request so far is ANSWERED: in,
+   * refused or failed (it rejects with the first I/O error). A refusal settles it like any other answer and
+   * leaves nothing pending: what the simulation then holds for is `refusal()`, which a caller asks after every
+   * call of this.
    */
   pending(): Promise<void> | null {
-    if (this.loading > 0) return this.waiter;
-    return this.blocked > 0 ? this.blockedWaiter : null;
+    return this.loading > 0 ? this.waiter : null;
   }
 
+  /** The count of requests in flight follows a change of one (`delta`: +1 asked, -1 answered or forgotten). */
   private load(delta: number): void {
+    if (delta === 0) return;
     if (delta > 0 && this.loading === 0) {
       this.waiter = new Promise<void>((resolve, reject) => {
         this.release = resolve;
@@ -137,35 +174,11 @@ export class TerrainPolicy {
     }
   }
 
-  private block(delta: number): void {
-    if (delta > 0 && this.blocked === 0) {
-      this.blockedWaiter = new Promise<void>((resolve) => {
-        this.unblock = resolve;
-      });
-    }
-    this.blocked += delta;
-    if (this.blocked === 0) {
-      const unblock = this.unblock;
-      this.unblock = null;
-      this.blockedWaiter = null;
-      unblock?.();
-    }
-  }
-
-  /** The counts follow a change of what is outstanding: what begins is counted before what ends, so that nobody who waits is let go between the two. */
-  private shift(loading: number, blocked: number): void {
-    if (blocked > 0) this.block(blocked);
-    if (loading > 0) this.load(loading);
-    if (loading < 0) this.load(loading);
-    if (blocked < 0) this.block(blocked);
-  }
-
   private set(h: Hold, state: TerrainHoldState, refusal: TerrainRefusal | null): void {
     const l = loads(h);
-    const b = blocks(h);
     h.state = state;
     h.refusal = refusal;
-    this.shift(loads(h) - l, blocks(h) - b);
+    this.load(loads(h) - l);
   }
 
   /** Ask the authority for what `h` describes; its answer settles the slot while `h` is still the slot's request. */
@@ -174,7 +187,8 @@ export class TerrainPolicy {
     h.serial = serial;
     h.polls = 0;
     this.set(h, 'loading', h.refusal);
-    const p = h.disc ? this.terrain.loadDisc(h.bodyId, h.disc.dir, h.disc.radius, slot) : this.terrain.loadBody(h.bodyId, slot);
+    const named = this.providerSlot(slot);
+    const p = h.disc ? this.terrain.loadDisc(h.bodyId, h.disc.dir, h.disc.radius, named) : this.terrain.loadBody(h.bodyId, named);
     p.then(
       (r) => {
         if (this.slots.get(slot) !== h || h.serial !== serial) return;
@@ -182,7 +196,7 @@ export class TerrainPolicy {
         else if (r.reason === 'overBudget') {
           this.refused++;
           this.set(h, 'refused', r);
-        } else this.broke(h, new Error(`terrain: slot "${slot}" was released under its own request for "${h.bodyId}" (two requesters share the slot)`));
+        } else this.broke(h, new Error(`terrain: slot "${named}" was released under its own request for "${h.bodyId}" (two owners of this policy call a slot "${slot}", or somebody released it at the authority by its name)`));
       },
       (e: unknown) => {
         const error = e ?? new Error('terrain request failed');
@@ -200,11 +214,12 @@ export class TerrainPolicy {
 
   private put(slot: string, bodyId: string, disc: Hold['disc'], blocking: boolean): Promise<TerrainLoadResult> {
     const old = this.slots.get(slot);
-    // (Entered as answered: `issue` counts it in flight. The request it replaces is counted out after that.)
+    // (Entered as answered: `issue` counts it in flight. The request it replaces is counted out after that, so that
+    // nobody who awaits is let go between the two.)
     const h: Hold = { bodyId, disc, state: 'failed', blocking, serial: 0, refusal: null, polls: 0 };
     this.slots.set(slot, h);
     const p = this.issue(slot, h);
-    if (old) this.shift(-loads(old), -blocks(old));
+    if (old) this.load(-loads(old));
     return p;
   }
 
@@ -215,11 +230,7 @@ export class TerrainPolicy {
   hold(slot: string, bodyId: string, blocking = true): void {
     const cur = this.slots.get(slot);
     if (cur && cur.bodyId === bodyId && cur.disc === null && cur.state !== 'failed') {
-      if (blocking && !cur.blocking) {
-        const b = blocks(cur);
-        cur.blocking = true;
-        this.shift(0, blocks(cur) - b);
-      }
+      if (blocking) cur.blocking = true;
       return;
     }
     void this.put(slot, bodyId, null, blocking).catch(() => undefined);
@@ -258,19 +269,31 @@ export class TerrainPolicy {
   }
 
   /**
-   * The owner of a refused slot looks at it again (it does at every look at its own state): the request is
-   * asked again at every `RETRY_EVERY`-th look (memory may have come free elsewhere), and at once with `now`.
+   * A LOOK of the owner of a refused slot (it looks whenever it asks where its own state stands): the request is
+   * asked again when a body its refusal named as held is no longer loaded (memory came free elsewhere: the look
+   * after the release asks), at every `RETRY_EVERY`-th look otherwise, and at once with `now` (the module
+   * comment, rules 2 to 4). Nothing for a slot that is not refused.
    */
   retry(slot: string, now = false): void {
     const h = this.slots.get(slot);
     if (!h || h.state !== 'refused') return;
-    if (!now && ++h.polls < RETRY_EVERY) return;
+    if (!now && ++h.polls < RETRY_EVERY && !this.cameFree(h)) return;
     void this.issue(slot, h).catch(() => undefined);
   }
 
-  /** The refusal that holds the simulation (the first blocking slot the authority refused, in the order the slots were first asked for); null = none. */
+  /** A body the authority named as held when it refused `h` is no longer loaded: its holder let go of it. */
+  private cameFree(h: Hold): boolean {
+    if (h.refusal === null) return false;
+    for (const held of h.refusal.held) if (!this.terrain.bodyLoaded(held.bodyId)) return true;
+    return false;
+  }
+
+  /**
+   * The refusal that holds the simulation (the first blocking slot that stands refused, in the order the slots
+   * were first asked for); null = none. A request that is being asked again is in flight, not refused.
+   */
   refusal(): TerrainRefusal | null {
-    if (this.blocked === 0) return null;
+    if (this.refused === 0) return null;
     for (const h of this.slots.values()) if (h.blocking && h.state === 'refused') return h.refusal;
     return null;
   }
@@ -293,9 +316,10 @@ export class TerrainPolicy {
     const h = this.slots.get(slot);
     if (!h) return;
     this.slots.delete(slot);
-    this.terrain.release(slot);
-    this.shift(-loads(h), -blocks(h));
+    this.terrain.release(this.providerSlot(slot));
     for (const [other, o] of this.slots) if (o.state === 'refused') void this.issue(other, o).catch(() => undefined);
+    // (Counted out after what it brought into flight: nobody who awaits is let go between the two.)
+    this.load(-loads(h));
   }
 
   /** True when the full-detail surface at the point is built from final data. */

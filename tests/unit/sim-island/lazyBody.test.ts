@@ -56,10 +56,12 @@ function ahead(from: Vec3, along: Vec3, distance: number, radius: number): Vec3 
   return v3.normalize(v3.addScaled(from, along, distance / radius));
 }
 
-/** The host's part of one step: the terrain the island asks for is awaited before it (the whole protocol). */
+/** The host's part of one step: the terrain the island asks for is awaited before it (the whole protocol). A refusal would hold the island for ever: it fails the test with the authority's sentence. */
 async function stepAwaited(island: Island): Promise<ReturnType<Island['step']>> {
   for (;;) {
     for (let p = island.terrainPending(); p !== null; p = island.terrainPending()) await p;
+    const refused = island.terrainRefusal();
+    if (refused !== null) throw new Error(`stepAwaited: ${refusalText(refused)}`);
     const report = island.step();
     if (!report.held) return report;
   }
@@ -183,8 +185,8 @@ describe.skipIf(!hasTiles('iapetus'))('a lazy body: the same state, the same ste
     const first = lazy.hashes.findIndex((h, i) => h !== resident.hashes[i]);
     expect(first, `first control tick at which the two differ: ${first}`).toBe(-1);
     expect(lazy.island.member('alpha')).not.toBeNull();
-    // The island holds the body under its own slot, and nothing of it stays when the island is let go.
-    expect(lazy.terrain.holdings().map((h) => [h.bodyId, h.slots.includes('body:r')])).toEqual([['iapetus', true]]);
+    // The island holds the body under its own slot (its policy's name, then 'body:<island>'), and nothing of it stays when the island is let go.
+    expect(lazy.terrain.holdings().map((h) => [h.bodyId, h.slots.some((s) => /^policy-[0-9]+\/body:r$/.test(s))])).toEqual([['iapetus', true]]);
     lazy.island.dispose();
     expect(lazy.terrain.bodyLoaded('iapetus')).toBe(false);
     expect(lazy.terrain.holdings()).toEqual([]);
@@ -303,11 +305,17 @@ describe.skipIf(!hasTiles('earth', 'moon', ...FIRST, ...OTHERS, ...MORE))('memor
       islands.set(bodyId, island);
       return island;
     };
-    /** Eight steps by the protocol; false as soon as the authority refuses something the island waits for. */
+    /**
+     * Eight steps by the protocol; false as soon as the authority refuses something the island waits for. The
+     * refusal is asked for after EVERY `terrainPending()`: the promise settles at a refusal as at any other
+     * answer, and nothing is pending after it (review 2, N1).
+     */
     const settle = async (island: Island): Promise<boolean> => {
       for (let k = 0; k < 8; ) {
-        for (let p = island.terrainPending(); p !== null; p = island.terrainPending()) {
+        for (;;) {
+          const p = island.terrainPending();
           if (island.terrainRefusal() !== null) return false;
+          if (p === null) break;
           await p;
         }
         if (!island.step().held) k++;
@@ -318,8 +326,8 @@ describe.skipIf(!hasTiles('earth', 'moon', ...FIRST, ...OTHERS, ...MORE))('memor
 
     for (const id of FIRST) expect(await settle(await land(id)), id).toBe(true);
     expect(held()).toEqual([...FIRST].sort());
-    // Each is held by its island's body slot and by the disc under its lander.
-    for (const h of terrain.holdings()) expect(h.slots).toEqual([`body:${h.bodyId}`, `vessel:lander-${h.bodyId}`]);
+    // Each is held by its island's body slot and by the disc under its lander, under the policy's own name.
+    for (const h of terrain.holdings()) expect(h.slots).toEqual([policy.providerSlot(`body:${h.bodyId}`), policy.providerSlot(`vessel:lander-${h.bodyId}`)]);
     const used = terrain.diagnostics().cache;
     expect(used.bytes + used.charged).toBeLessThanOrEqual(used.budget);
     // Five are let go: everything of them is given back.
@@ -345,7 +353,8 @@ describe.skipIf(!hasTiles('earth', 'moon', ...FIRST, ...OTHERS, ...MORE))('memor
     expect(refusal.held.map((h) => h.bodyId)).toContain('mercury');
     expect(refusalText(refusal)).toMatch(new RegExp(`^Terrain memory is full: ${refusedAt} needs `));
     console.info(`the budget ends at ${refusedAt}, with ${refusal.held.length} away bodies held: ${refusalText(refusal)}`);
-    // The island holds: a step asked of it does nothing, says so, and throws nothing; the wait stays open.
+    // The island holds: a step asked of it does nothing, says so, and throws nothing. Nobody waits on the refusal:
+    // the promise settled at it, nothing is pending, and the refusal stands for whoever asks.
     const tick = stuck.tick;
     const before = stuck.hash();
     for (let k = 0; k < 4; k++) expect(stuck.step().held).toBe(true);
@@ -353,7 +362,8 @@ describe.skipIf(!hasTiles('earth', 'moon', ...FIRST, ...OTHERS, ...MORE))('memor
     expect(stuck.tick).toBe(tick);
     expect(stuck.hash()).toBe(before);
     expect(stuck.terrainHeld()).toBe(true);
-    expect(stuck.terrainPending()).not.toBeNull();
+    expect(stuck.terrainPending()).toBeNull();
+    expect(stuck.terrainRefusal()).toMatchObject({ reason: 'overBudget', bodyId: refusedAt });
     // The others go on meanwhile.
     expect(islands.get('mercury')!.step().held).toBe(false);
     // Room is made by letting one go: the refused request is asked again and comes in, and the island moves.

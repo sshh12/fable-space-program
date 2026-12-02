@@ -97,11 +97,31 @@ export class PilotSeat {
     h.touch();
   }
 
-  /** The terrain disc at the predicted impact point of the pilot's vessel (the island does the rest of the terrain work itself). */
+  /** The vessel whose predicted impact point the island was last given (taken back when the pilot leaves that vessel). */
+  private hinted: string | null = null;
+
+  /**
+   * The terrain disc at the predicted impact point of the pilot's vessel (the island does the rest of the terrain
+   * work itself). It is a PREFETCH of the full-detail ground where the craft is predicted to come down, so that
+   * the disc of the terrain regime is in memory when it gets there; nothing reads a height through it (the marker
+   * itself, the plan and the read-outs take the stable surface, or the top of the range of a body that is not
+   * held). So THE HINT HOLDS NO BODY (review 2 of solar-system-sim, N2): it is given only where the marker
+   * stands on ground the craft HAS (a home body, or the island's own away body while the island holds it for the
+   * craft: `Island.hasGround`), and the island is told `null` at every look at which there is no such marker
+   * (the plan has no impact any more, the marker went over to a body nobody holds, the vessel stands on the
+   * ground, the pilot left it), so that the hint's slot is let go and with it whatever it kept in memory. A marker
+   * on a body the island does not hold was decided against the top of that body's range: no load is made for
+   * it; the island asks for the body when the craft comes within reach of its ground, the plan is made again on
+   * its surface, and the hint follows then.
+   */
   hintImpact(): void {
     const h = this.h;
+    const id = h.active.id;
+    if (this.hinted !== null && this.hinted !== id) h.island.hintImpact(this.hinted, null);
     const marker = h.view.present && h.active.hold === null ? h.plan.impactMarker() : null;
-    if (marker) h.island.hintImpact(h.active.id, marker);
+    const given = marker !== null && (h.frames.base(marker.bodyId).home || (marker.bodyId === h.island.bodyId && h.island.hasGround(id))) ? marker : null;
+    h.island.hintImpact(id, given);
+    this.hinted = given !== null ? id : null;
   }
 
   /** Remove a node: the event of a flown one, the SAS mode that has nothing left to hold. */

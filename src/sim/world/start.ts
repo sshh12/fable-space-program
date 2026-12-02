@@ -157,13 +157,15 @@ export async function awaitStartTerrain(defs: DefLibrary, frames: BodyFrames, po
   await settleRequests(policy, `scenarios/${sc.id}.json`);
 }
 
-/** Wait until every terrain request so far is in; a request the authority refuses for its budget ends the wait with its words. */
+/**
+ * Wait until every terrain request so far is answered; a request the simulation needs that the authority refused
+ * for its budget ends the wait with the authority's words. (The policy's promise settles at a refusal as at any
+ * other answer: the refusal is asked for once nothing is in flight.)
+ */
 export async function settleRequests(policy: TerrainPolicy, what: string): Promise<void> {
-  for (let waiting = policy.pending(); waiting !== null; waiting = policy.pending()) {
-    const refused = policy.refusal();
-    if (refused !== null) throw new Error(`${what}: ${refusalText(refused)}`);
-    await waiting;
-  }
+  for (let waiting = policy.pending(); waiting !== null; waiting = policy.pending()) await waiting;
+  const refused = policy.refusal();
+  if (refused !== null) throw new Error(`${what}: ${refusalText(refused)}`);
 }
 
 /** Build the collision surface under a vessel that starts on the ground, so that its first step meets no cold cache. */

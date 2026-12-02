@@ -602,20 +602,28 @@ export interface Island {
   /** Any member under a threshold watch (ARCHITECTURE 6.2: the commit lag is 0 then). */
   thresholdWatch(): boolean;
   /**
-   * Null when no terrain request is outstanding; otherwise a promise that settles when every request so far is
-   * in. Asked before every `step` and `advanceTo` and awaited, it is the whole protocol: what the members need
-   * at the island's tick is requested by this call itself (the BODY of an away body whose ground a member is
-   * within reach of, as the discs of the terrain regime are requested by the step). A request the authority
-   * REFUSED for its byte budget stays outstanding (`terrainRefusal` says so): the promise settles when it is in.
+   * Null when no terrain request is in flight; otherwise a promise that settles when every request so far is
+   * ANSWERED. Asked before every `step` and `advanceTo` and awaited, it is the whole protocol while the
+   * authority has room: what the members need at the island's tick is requested by this call itself (the BODY
+   * of an away body whose ground a member is within reach of, as the discs of the terrain regime are requested
+   * by the step). A request the authority REFUSED for its byte budget is answered too: the promise settles at
+   * the refusal, nothing is pending after it, and the island is held all the same. So ask `terrainRefusal()`
+   * after every call of this, before awaiting and before taking a null to mean that the island can move.
    */
   terrainPending(): Promise<void> | null;
   /**
    * True while the island may not move: it needs ground that is not in (an away body a member is within reach
    * of, or the disc under a member in the terrain regime that the authority refused). `step` and `advanceTo`
-   * then do nothing (`AdvanceReport.held`). The call asks for what is needed and asks a refused request again.
+   * then do nothing (`AdvanceReport.held`). The call asks for what is needed, and is a LOOK at a refused
+   * request: `TerrainPolicy` says at which looks it is asked again (at the first after a body its refusal named
+   * was released, at every 120th otherwise; `terrainPending`, `step` and `advanceTo` look once each as well).
    */
   terrainHeld(): boolean;
-  /** The authority's refusal that holds the island (its body, or the disc under a member): what a session shows (`refusalText`). Null = none. */
+  /**
+   * The authority's refusal that holds the island (its body, or the disc under a member): what a session shows
+   * (`refusalText`). Null = none, also while the refused request is being asked again (it is in flight then,
+   * and `terrainPending` is its promise). A read.
+   */
   terrainRefusal(): TerrainRefusal | null;
   /**
    * True when the member has the ground of the island's body: the body is home, or the member is within reach
@@ -630,7 +638,11 @@ export interface Island {
   /**
    * The predicted impact point of a member, for the terrain disc there (ARCHITECTURE 7.6). The host that
    * has a prediction passes it at control ticks; a hint changes which data is requested and never a number
-   * of the state, so it is not an input.
+   * of the state, so it is not an input. `null`: there is no such point (any more), and the disc that held an
+   * away body for the hint is given back. THE HOST PASSES NULL WHENEVER IT HAS NO POINT, and a point only on
+   * ground the member has (`hasGround`; a home body): the slot of a hint holds its body like any other
+   * request, so a point on a body the island does not hold would load that whole body, and one that is never
+   * taken back keeps it (review 2 of solar-system-sim, N2; `PilotSeat.hintImpact` of src/sim/view is that host).
    */
   hintImpact(vesselId: string, point: { bodyId: string; latitude: number; longitude: number } | null): void;
 

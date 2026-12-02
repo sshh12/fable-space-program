@@ -59,7 +59,11 @@ export interface FarObject {
 export interface FarOptions {
   /** The terrain request policy the set holds bodies with (a host hands it its own: `terrainPending` is then one promise). Default: one of the set's own. */
   policy?: TerrainPolicy;
-  /** The name in the set's slots, 'far:<id>:<body>'. Default 'far': two sets over one terrain authority need two. */
+  /**
+   * The name in the set's slots, 'far:<id>:<body>'. Default 'far'. Two sets over ONE POLICY need two (a host with
+   * a far set per clock gives each its clock's id). Sets over different policies need nothing: every policy takes
+   * its slots under a name of its own (`TerrainPolicy.providerSlot`), whatever its sets are called.
+   */
   id?: string;
 }
 
