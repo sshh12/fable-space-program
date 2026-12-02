@@ -157,4 +157,41 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
     expect(rel).toBeGreaterThan(0.99);
     expect(rel).toBeLessThan(1.01);
   }, 120_000);
+
+  // FOUND BY THE SECOND LANE OF THE FUZZER (seed 129: "the directory has the U5 pair and the island has contact
+  // on"). A fence (U4) releases the island's copies; the island lets them go and admits them again at its next
+  // control tick. The directory still had the pair and told nobody: the copy came back INSIDE the other vessel
+  // with contact live between the two.
+  rule('U5.pair', 'a U5 pair survives a fence of its island: the copy comes back into the island with contact off for the pair, and the 30 s of U5 count from the tick the pair began at, not from the fence', async () => {
+    const { rg, islandId } = await appear(1.2, v3.zero());
+    const c = rg.u.rules.claim;
+    const island = rg.host.islands.get(islandId)!.island;
+    rg.run(0.5);
+    const begun = clearings(rg)[0]!;
+    expect(begun).toMatchObject({ a: 'intruder', b: 'victim', later: 'intruder', on: true });
+    expect(island.clearingPairs).toEqual([{ a: 'intruder', b: 'victim', sinceTick: begun.tick }]);
+    rg.run(5);
+    // The fence: the island's epoch moves on and its copies are released.
+    const epoch = rg.u.islands.get(islandId)!.epoch;
+    expect(rg.u.fence(islandId)).toBe(epoch + 1);
+    expect(rg.u.islands.get(islandId)!.copies.has('intruder')).toBe(false);
+    rg.run(0.5);
+    // The copy is in the island again, overlapping the victim as before, AND THE PAIR IS OFF IN THE ISLAND, since the tick it began at.
+    expect(rg.u.islands.get(islandId)!.copies.has('intruder')).toBe(true);
+    expect(island.member('intruder')).not.toBeNull();
+    expect(v3.len(v3.sub(island.member('intruder')!.vessel.r, island.member('victim')!.vessel.r))).toBeLessThan(2 * rg.u.vessel('victim')!.radius);
+    expect(island.clearingPairs).toEqual([{ a: 'intruder', b: 'victim', sinceTick: begun.tick }]);
+    expect(rg.u.islands.get(islandId)!.clearing.get('intruder|victim')).toMatchObject({ later: 'intruder', sinceTick: begun.tick });
+    expect(clearings(rg).filter((e) => e.on).map((e) => e.tick)).toEqual([begun.tick, begun.tick]);
+    // No step resolved a contact between the two: neither moved against the other.
+    expect(v3.len(v3.sub(island.member('intruder')!.vessel.v, island.member('victim')!.vessel.v))).toBeLessThan(1e-3);
+    // The later arrival is recovered 30 s after the pair BEGAN: the fence bought it no time.
+    for (let k = 0; k < 400 && rg.u.vessels.has('intruder'); k++) rg.run(0.1);
+    expect(rg.u.vessels.has('intruder')).toBe(false);
+    const off = clearings(rg).find((e) => !e.on)!;
+    expect(off.tick - begun.tick).toBeGreaterThanOrEqual(c.clearingTimeout * TPS);
+    expect(off.tick - begun.tick).toBeLessThanOrEqual(c.clearingTimeout * TPS + 0.1 * TPS);
+    expect(rg.fates.map((f) => [f.vesselId, f.reason])).toEqual([['intruder', 'recovered']]);
+    expect(rg.u.vessels.has('victim')).toBe(true);
+  }, 120_000);
 });

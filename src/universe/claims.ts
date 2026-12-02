@@ -120,14 +120,21 @@ function materialise(u: UniverseCore, island: IslandRec, rec: VesselRec, near: {
 /** Open a U5 pair in an island: contact off, the later arrival inhibited and pushed clear. */
 export function beginClearing(u: UniverseCore, island: IslandRec, a: VesselRec, b: VesselRec, laterId: string): void {
   const key = pairKey(a.id, b.id);
-  if (island.clearing.has(key)) return;
   const [first, second] = a.id < b.id ? [a, b] : [b, a];
-  island.clearing.set(key, { a: first.id, b: second.id, later: laterId, sinceTick: island.tick });
   const sep = u.separation(a, b, island.tick);
   const need = a.radius + b.radius + u.rules.claim.materialiseClearance - (sep ? sep.distance : 0);
   const t = u.rules.claim.clearingTime;
   // Sized to cover the distance to clearance in `clearingTime` from rest, capped.
   const accel = Math.min(u.rules.claim.clearingAccelMax, Math.max(0, (2 * need) / (t * t)));
+  const stands = island.clearing.get(key);
+  if (stands) {
+    // THE PAIR STANDS ALREADY and the copy has come into the island again (it left it meanwhile: the island was
+    // fenced, U4). The island is told again, WITH THE TICK THE PAIR BEGAN AT: contact stays off for the two, and
+    // the bound of U5 does not begin anew.
+    u.effect({ kind: 'clearing', islandId: island.id, a: stands.a, b: stands.b, later: stands.later, on: true, accel, tick: stands.sinceTick });
+    return;
+  }
+  island.clearing.set(key, { a: first.id, b: second.id, later: laterId, sinceTick: island.tick });
   u.effect({ kind: 'clearing', islandId: island.id, a: first.id, b: second.id, later: laterId, on: true, accel, tick: island.tick });
   const pilots = [...u.pilotsAboard(a.id), ...u.pilotsAboard(b.id)].map((p) => p.accountId);
   if (pilots.length > 0) u.effect({ kind: 'notice', accountIds: pilots, notice: 'clearing', text: 'RANGE: CLEARING', vesselIds: [first.id, second.id], untilUpMs: null });
