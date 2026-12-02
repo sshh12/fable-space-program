@@ -32,14 +32,13 @@ export interface ShellKeys {
 
 /** The session the menu acts on: its stores and its universe commands (a NetSession's, a LocalSession's, a fixture's). */
 export interface ShellSession {
+  /**
+   * `stores.removedShips` (the lead's `ClientStores` member since request shell-menu-8, 2026-12-02) is what the
+   * universe removed of the account's craft while it had no session: My Ships states it, newest first, with
+   * when and why. Absent = the session states none (Practice never does).
+   */
   stores: ClientStores;
   universe: UniverseCommands;
-  /**
-   * What the universe removed of the account's craft while it had no session (the wire's `ShipsMessage.removed`,
-   * protocol 5): My Ships states it, newest first, with when and why. Here, beside `stores`, until `ClientStores`
-   * has the member (request shell-menu-8); absent = the session states none (Practice never does).
-   */
-  removedShips?: Store<readonly RemovedShip[]>;
 }
 
 /** One step of the cold start as the title's status line reports it (real progress, ARCHITECTURE 23, 29.2). */

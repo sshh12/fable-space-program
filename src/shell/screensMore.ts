@@ -131,7 +131,7 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
 
   // What the universe removed while the owner had no session (ARCHITECTURE 15.5: a removal is shown as such, with
   // its reason), newest first. A line takes the focus and explains itself; it offers nothing to do: the craft is gone.
-  const removedNow = (): RemovedShip[] => newestFirst(deps.lobby.removedShips?.get() ?? []);
+  const removedNow = (): RemovedShip[] => newestFirst(deps.lobby.stores.removedShips?.get() ?? []);
   const removed = removedNow();
   /** The removed craft the focus is on, or null while it is on a ship or elsewhere. */
   let goneId: string | null = ships.length === 0 ? (removed[0]?.craftId ?? null) : null;
