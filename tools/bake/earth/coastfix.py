@@ -9,13 +9,25 @@ record of each tile's maximum, written when the tiles were first copied, shows t
 
 THE RULE (CFG). W = the cells that are a whole number of metres above 0. A GROUP is an 8-connected set of W
 (longitude wraps). A group is an OVERSHOOT when
-  1. it touches the sea (one of its neighbours is at or below 0 m), and
+  1. it touches the sea (one of its neighbours is at or below 0 m);
   2. its highest cell stands at least MIN_EXCESS_M above the highest land-model cell (positive, not in W) within
-     LAND_NEAR_CELLS cells of the group, or above sea level where there is none.
-Every cell of an overshoot group is sea floor: it gets the harmonic interpolation (the mean of its four neighbours,
-iterated to a fixed point) between the sound sea cells around the group and SEA LEVEL at the land cells around it,
-at most SEA_MAX_M. Land-model cells and sea cells are never changed, and W groups below the threshold stay as
-they are (ETOPO's small whole-metre specks, bake-earth hand-off section 9).
+     LAND_NEAR_CELLS cells of the group, or above sea level where there is none;
+  3. it has a shore to climb toward or to stand around: land-model cells within LAND_NEAR_CELLS cells, or a sea cell
+     that it encloses (a lagoon: no atoll rim stands MIN_EXCESS_M above the sea);
+  4. it is a coastal ring, not a land mass: at most MAX_GROUP_CELLS cells;
+  5. it lies equatorward of the polar prefilter (etopo.prefilter_limit_deg): poleward of it the land of ETOPO is
+     itself in whole metres (the islands off the Antarctic Peninsula).
+Rules 3 to 5 keep the land that ETOPO holds in whole metres: the Caucasus (one group of 823,000 cells), Visokoi and
+Silhouette (whole islands with no land-model cell: they pass rules 1 and 2). No rule on the source alone tells such
+an island from an overshoot that has neither a land-model cell near nor a lagoon (Funafuti, Oroluk, the Gardner
+Pinnacles): those stay, and the record lists them. The water mask's own source (MODIS MOD44W) was tried as rule 3
+and is not used: it holds no land at Visokoi and twice St Helena's area as land. Every cell of an overshoot group is
+sea floor: it gets the harmonic interpolation (the mean of its four neighbours, iterated to a fixed point) between
+the sound sea cells around the group and SEA LEVEL at the land cells around it, at most SEA_MAX_M. Land-model cells
+and sea cells are never changed. W groups that fail a rule stay as they are (among them ETOPO's small whole-metre
+specks, bake-earth hand-off section 9); the groups that pass rules 1 and 2 and fail rule 3 or 5 are listed in the
+record with the rule they fail, and so is every group larger than rule 4 allows that holds a cell of MIN_EXCESS_M
+(rules 1 and 2 are not evaluated on a land mass).
 
 WHERE IT RUNS. In a bake from scratch, etopo.build_memmap repairs the memmap after the tiles are copied and before
 the polar prefilter, so every level derives from the repaired source. For the EXISTING bake, `bake.py coastfix`:
@@ -42,9 +54,10 @@ import numpy as np
 from earth import etopo, paths
 from earth.util import log, read_json, write_json
 
-CFG = {"v": 1, "minExcessM": 500.0, "landNearCells": 3, "seaMaxM": -1.0}
+CFG = {"v": 1, "minExcessM": 500.0, "landNearCells": 3, "maxGroupCells": 5000, "seaMaxM": -1.0}
 MIN_EXCESS_M = CFG["minExcessM"]
 LAND_NEAR_CELLS = CFG["landNearCells"]
+MAX_GROUP_CELLS = CFG["maxGroupCells"]
 SEA_MAX_M = CFG["seaMaxM"]
 WHOLE_DIR = paths.WORK / "coastfix-whole"          # per source tile: the whole positive cells (global row, col, metres)
 CELLS = paths.WORK / "coastfix-cells.npz"          # the repaired cells: row, col, old and new counts, group
@@ -133,10 +146,17 @@ def find(mm) -> dict:
     bounds = np.searchsorted(lab[order], np.arange(n + 1))
     eight = np.ones((3, 3), bool)
     pad = LAND_NEAR_CELLS + 1
-    out_r, out_c, out_old, out_new, out_g, groups = [], [], [], [], [], []
+    out_r, out_c, out_old, out_new, out_g, groups, kept = [], [], [], [], [], [], []
+    polar = etopo.prefilter_limit_deg()
     for g in np.flatnonzero(gmax >= MIN_EXCESS_M):
         idx = order[bounds[g]:bounds[g + 1]]
         gr, gc = row[idx], col[idx]
+        k0 = int(np.argmax(val[idx]))
+        where = {"latDeg": round(float(etopo.lat_of_row(gr[k0])), 4),
+                 "lonDeg": round(-180.0 + (gc[k0] + 0.5) / etopo.CELLS_PER_DEG, 4), "cells": int(idx.size), "maxM": float(gmax[g])}
+        if idx.size > MAX_GROUP_CELLS:                           # rule 4 (and no window of a continent is read)
+            kept.append(dict(where, fails="4: a land mass, not a coastal ring"))
+            continue
         # columns relative to the group's first cell, unwrapped across the date line
         rel = (gc - gc[0] + W // 2) % W - W // 2
         r0, r1 = int(gr.min()) - pad, int(gr.max()) + pad + 1
@@ -147,8 +167,8 @@ def find(mm) -> dict:
         win = _window(mm, r0, r1, c0, c1)
         cells = np.zeros(win.shape, bool)
         cells[gr - r0, gc[0] + rel - c0] = True
-        if not np.array_equal(np.sort(win[cells]), np.sort(val[idx])):
-            raise ValueError("coastfix: the memmap does not hold the source values of a group (already repaired or filtered?)")
+        if float(np.abs(etopo.lat_of_row(gr)).max()) < polar and not np.array_equal(np.sort(win[cells]), np.sort(val[idx])):
+            raise ValueError("coastfix: the memmap does not hold the source values of a group (already repaired?)")
         # every whole positive cell of the window (other groups too): what is positive and not whole is the land model
         lo, hi = np.searchsorted(row, [r0, r1])
         wr, wc = row[lo:hi], col[lo:hi]
@@ -164,10 +184,18 @@ def find(mm) -> dict:
         land_top = float(win[near].max()) if near.any() else 0.0
         if gmax[g] - land_top < MIN_EXCESS_M:
             continue                                             # rule 2
-        fill = _harmonic(~cells, np.minimum(win, 0.0))
-        new = np.minimum(fill[cells], SEA_MAX_M)
+        lagoon = int((ndimage.binary_fill_holes(cells) & ~cells & (win <= 0.0)).sum())
+        where = dict(where, landModelTopNearM=round(land_top, 1), landModelCellsNear=int(near.sum()), enclosedSeaCells=lagoon)
+        if not near.any() and lagoon == 0:
+            kept.append(dict(where, fails="3: no land model near and no sea enclosed (an island in whole metres, or an overshoot the rule cannot tell from one)"))
+            continue
+        if float(np.abs(etopo.lat_of_row(gr)).max()) >= polar:
+            kept.append(dict(where, fails="5: in the polar rows"))
+            continue
         jj, ii = np.nonzero(cells)
         k = int(np.argmax(win[cells]))
+        fill = _harmonic(~cells, np.minimum(win, 0.0))
+        new = np.minimum(fill[cells], SEA_MAX_M)
         out_r.append(jj + r0)
         out_c.append((ii + c0) % W)
         out_old.append(np.floor(win[cells] / etopo.UNIT + 0.5).astype(np.int16))
@@ -177,11 +205,11 @@ def find(mm) -> dict:
                        "lonDeg": round(-180.0 + ((ii[k] + c0) % W + 0.5) / etopo.CELLS_PER_DEG, 4),
                        "cells": int(jj.size), "maxM": float(gmax[g]), "landModelTopNearM": round(land_top, 1),
                        "landModelCellsNear": int(near.sum()), "seaCellsNext": int((ring & (win <= 0.0)).sum()),
+                       "enclosedSeaCells": lagoon,
                        "repairedMinM": round(float(new.min()), 1), "repairedMaxM": round(float(new.max()), 1)})
     cat = (lambda v, t: np.concatenate(v).astype(t) if v else np.zeros(0, t))
     cells = (cat(out_r, np.int64), cat(out_c, np.int64), cat(out_old, np.int16), cat(out_new, np.int16), cat(out_g, np.int32))
-    return {"cells": cells, "groups": groups, "wholeCells": int(row.size), "wholeGroups": n,
-            "groupsOverThresholdNotRepaired": int((gmax >= MIN_EXCESS_M).sum()) - len(groups)}
+    return {"cells": cells, "groups": groups, "notTaken": kept, "wholeCells": int(row.size), "wholeGroups": n}
 
 
 def repair_memmap(mm) -> dict:
@@ -307,9 +335,6 @@ def plan() -> None:
     mm = etopo.open_memmap()
     found = find(mm)
     r, c, old, new, g = found["cells"]
-    if r.size and float(np.abs(etopo.lat_of_row(r)).max()) > etopo.prefilter_limit_deg() - 0.1:
-        raise RuntimeError("coastfix plan: an overshoot group lies in the prefiltered polar rows: a patch cannot repair "
-                           "it before the prefilter; bake those rows from scratch")
     np.savez_compressed(CELLS, row=r, col=c, old=old, new=new, group=g)
     cand = _l7_candidates(r, c)
     log(f"coastfix plan: {len(found['groups'])} overshoot groups, {r.size} cells; {len(cand)} level-7 candidate tiles")
@@ -329,8 +354,7 @@ def plan() -> None:
             cache.trim()
         checks[str(level)] = {"tiles": len(level_c), "differ": bad}
     write_json(PLAN, {"cfg": CFG, "groups": found["groups"], "cells": int(r.size), "wholeCells": found["wholeCells"],
-                      "wholeGroups": found["wholeGroups"],
-                      "groupsOverThresholdNotRepaired": found["groupsOverThresholdNotRepaired"],
+                      "wholeGroups": found["wholeGroups"], "notTaken": found["notTaken"],
                       "l7Candidates": [list(k) for k in cand], "reproduction": checks})
     for level, c_ in checks.items():
         log(f"coastfix plan: level {level}: the tools give {c_['tiles'] - len(c_['differ'])} of {c_['tiles']} stored "
@@ -605,7 +629,7 @@ def step_apply() -> None:
     heights_ = apply_heights()
     rec = _record({"cfg": CFG, "source": etopo.BASE, "groups": plan_["groups"], "cells": plan_["cells"],
                    "wholeCells": plan_["wholeCells"], "wholeGroups": plan_["wholeGroups"],
-                   "groupsOverThresholdNotRepaired": plan_["groupsOverThresholdNotRepaired"],
+                   "notTaken": plan_["notTaken"],
                    "reproduction": {k: {"tiles": v["tiles"], "differ": len(v["differ"])} for k, v in plan_["reproduction"].items()},
                    "heights": heights_})
     _record({"watermask": apply_watermask(_changed(rec, "heights", 7))})
