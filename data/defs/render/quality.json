@@ -70,7 +70,7 @@
       "camera": "chase",
       "chaseDistanceM": 300,
       "settleS": 1,
-      "measureS": 3,
+      "measureS": 2.5,
       "ignite": false,
       "tiles": "resident"
     },
@@ -92,7 +92,7 @@
       "camera": "chase",
       "chaseDistanceM": 60,
       "settleS": 1,
-      "measureS": 3,
+      "measureS": 2.5,
       "ignite": false,
       "tiles": "coarse"
     },

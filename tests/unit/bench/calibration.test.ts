@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { governorBudgetMs } from '@/render/core/quality';
-import { CalibrationAborted, CalibrationNotReady, measuredResult, measureShot, presetProfile, profilePixels, progressLine, runCalibration, runProbe, scoreOf, solve, startGraphics, storeCalibration, storeProbe, validMeasurement, type CalibrationOptions, type CalibrationProgress, type KeyValueStore, type PresetName } from '@/bench';
+import { CalibrationAborted, CalibrationNotReady, cpuFrameProfile, measuredResult, measureShot, presetProfile, profilePixels, progressLine, runCalibration, runProbe, scoreOf, solve, startGraphics, storeCalibration, storeProbe, validMeasurement, type CalibrationOptions, type CalibrationProgress, type KeyValueStore, type PresetName } from '@/bench';
 import { declared, display, fakeHost, ids, settings, table } from './fixtures/fakeHost';
 
 const opts = (seed: PresetName = 'high', onProgress?: (p: CalibrationProgress) => void): CalibrationOptions => ({ now: () => 0, cpuReference: { frameP95Ms: 4, simMs: 43.7, simSteps: 1200 }, seed, onProgress });
@@ -48,8 +48,8 @@ describe('a calibration never returns what it did not measure (finding 3)', () =
     const once = fakeHost(1, { hiddenAt: (call) => call === 2 });
     const r = await runCalibration(once, table, opts());
     expect(r.outcome).toBe('calibrated');
-    // The probe, the four shots with the lift-off flown twice, the confirmation.
-    expect(once.runs.map((x) => x.shotId)).toEqual(['liftoff', 'pad-dawn', 'liftoff', 'liftoff', 'leo-terminator', 'cockpit', ...Array.from({ length: r.confirm.runs }, () => 'liftoff')]);
+    // The probe, the four shots with the lift-off flown twice, the confirmation flights (none: Ultra was flown), the CPU frame second.
+    expect(once.runs.map((x) => x.shotId)).toEqual(['liftoff', 'pad-dawn', 'liftoff', 'liftoff', 'leo-terminator', 'cockpit', ...Array.from({ length: r.confirm.runs }, () => 'liftoff'), 'liftoff']);
     const always = fakeHost(1, { hiddenAt: (call) => call >= 1 });
     await expect(runCalibration(always, table, opts())).rejects.toMatchObject({ reason: 'hidden' });
     expect(always.runs).toHaveLength(1 + 1 + table.calibration.hiddenRetries);
@@ -142,7 +142,8 @@ describe('the one-second probe comes first (finding 9, decisions 4 and 6)', () =
     const host = fakeHost(30);
     const r = await runCalibration(host, table, opts('low'));
     expect(r.outcome).toBe('belowMinimum');
-    expect(host.runs).toHaveLength(1);
+    // The probe, and the one second of the CPU score: none of the four shots.
+    expect(host.runs.map((x) => [x.shotId, x.attribution])).toEqual([['liftoff', true], ['liftoff', false]]);
     expect(r.preset).toBe('low');
     expect(r.belowMinimum!.frameMs).toBeGreaterThan(table.solver.minimum.frameMs);
     expect(r.notes.join(' ')).toMatch(/the minimum is 33\.3 ms/);
@@ -163,10 +164,13 @@ describe('the confirmation measures the profile, and the model is corrected once
     await runCalibration(host, table, opts());
     expect(host.runs.every((x) => x.governor === false)).toBe(true);
   });
-  it('on the reference timings: Ultra, confirmed in one run, nothing to correct', async () => {
+  it('on the reference timings: Ultra, which the shots flew at: the lift-off shot is the confirmation, no second flight', async () => {
     const host = fakeHost(1);
     const r = await runCalibration(host, table, opts());
-    expect([r.preset, r.confirm.runs, r.confirm.steps, r.confirm.held, r.confirm.resolved]).toEqual(['ultra', 1, 0, true, 'none']);
+    expect([r.preset, r.confirm.runs, r.confirm.reused, r.confirm.steps, r.confirm.held, r.confirm.resolved]).toEqual(['ultra', 0, true, 0, true, 'none']);
+    expect(r.confirm.measuredP95).toBeCloseTo(r.shots.find((m) => m.shotId === 'liftoff')!.gpuP95, 9);
+    // The probe, the four shots, the CPU frame second: six flights.
+    expect(host.runs).toHaveLength(1 + SHOTS + 1);
     expect(profilePixels(r.profile, display)).toBe(display[0] * display[1]);
   });
   it('the slow-GPU ballast (a pixel-bound load the declared model under-scales): corrected UPWARD to the best profile that holds', async () => {
@@ -203,7 +207,7 @@ describe('the confirmation measures the profile, and the model is corrected once
     const r = await runCalibration(host, table, opts('medium'));
     expect(r.confirm.held).toBe(false);
     expect(r.confirm.runs).toBeLessThanOrEqual(2 + table.solver.confirmStepsMax);
-    expect(host.runs.length).toBeLessThanOrEqual(1 + SHOTS + 2 + table.solver.confirmStepsMax);
+    expect(host.runs.length).toBeLessThanOrEqual(1 + SHOTS + 2 + table.solver.confirmStepsMax + 1);
   });
   it('an upward step that does not hold is taken back: the first profile, which was measured to hold, stands', async () => {
     // The lift-off alone gets a load at the higher resolution that the refit cannot see from below.
@@ -226,7 +230,8 @@ describe('the confirmation measures the profile, and the model is corrected once
     expect(r.notes.join(' ')).toMatch(/no per-pass GPU timings/);
     expect(r.confirm.held).toBe(true);
     expect(['low', 'medium', 'high']).toContain(r.preset);
-    const confirmed = host.runs.slice(1 + SHOTS).map((x) => JSON.stringify(x.profile));
+    // The start preset was flown by the shots; every other preset is flown at most once (the last flight is the CPU frame second).
+    const confirmed = [JSON.stringify(host.runs[1]!.profile), ...host.runs.slice(1 + SHOTS, -1).map((x) => JSON.stringify(x.profile))];
     expect(new Set(confirmed).size).toBe(confirmed.length);
     expect(confirmed.length).toBeLessThanOrEqual(4);
   });
@@ -246,10 +251,20 @@ async function shotsOf(host: ReturnType<typeof fakeHost>) {
 }
 
 describe('the CPU score (finding 10, decision 9)', () => {
-  it('is the best of the warm simulation probes (the first is not counted) with the confirmation frame time', async () => {
+  it('is the best of the warm simulation probes (the first is not counted) with the frame time of one second at a fixed profile', async () => {
     const host = fakeHost(1, { cpuProbes: [60, 44, 43.7, 45] });
     const r = await runCalibration(host, table, opts());
     expect(host.cpuCalls).toBe(table.calibration.cpuProbes);
+    // The frame second: the lift-off as the game draws it (no attribution), at the minimum preset's cap and live levels, the rebuild setting left alone.
+    const frame = host.runs.at(-1)!;
+    expect(frame).toMatchObject({ shotId: 'liftoff', attribution: false, governor: false, measureS: table.probe.measureS });
+    expect(frame.profile).toEqual(cpuFrameProfile(table, settings, r.profile));
+    expect([frame.profile.pixelCap, frame.profile.levels['clouds'], frame.profile.levels['terrain'], frame.profile.levels['shadows']]).toEqual([0.9, 'low', 'low', 'ultra']);
+    // The same profile whatever the calibration chose (a slower GPU, another result): the same main-thread work.
+    const slow = fakeHost(3);
+    const rs = await runCalibration(slow, table, opts());
+    expect({ ...slow.runs.at(-1)!.profile, levels: { ...slow.runs.at(-1)!.profile.levels, shadows: 'ultra' } }).toEqual(frame.profile);
+    expect(rs.cpuScore).toBe(r.cpuScore);
     expect(r.cpu).toEqual({ frameP95Ms: 4, simMs: 43.7, probesMs: [60, 44, 43.7, 45] });
     expect(r.cpuScore).toBe(100);
   });

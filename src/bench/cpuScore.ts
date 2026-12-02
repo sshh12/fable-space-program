@@ -3,16 +3,19 @@
  *
  *   cpuScore = 100 x sqrt( (frameRef / frame) x (simRef / sim) )
  *
- *  - `frame`: the p95 of the main thread's frame time over the measured frames of the confirmation shot (the
- *    lift-off): the page's 'frame' zone as the renderer's perf reports it (`PerfSnapshot.cpu.p95` over
- *    exactly those frames). ONE statistic, read the same way whether the device has timestamp queries or not.
+ *  - `frame`: the p95 of the main thread's frame time over one second of the lift-off at a FIXED profile
+ *    (calibration.ts `cpuFrameProfile`: the minimum preset's pixel cap and live levels, no attribution, the
+ *    same main-thread work on every machine whatever profile the calibration chose): the page's 'frame' zone
+ *    as the renderer's perf reports it (`PerfSnapshot.cpu.p95` over exactly those frames). ONE statistic,
+ *    read the same way whether the device has timestamp queries or not.
  *  - `sim`: the wall time of `simSteps` steps of a local session flying the lift-off scenario headless, as
  *    the BEST of several warm probes (`bestProbe`: the first run of a page compiles the code and is 13 to
  *    15 % slower; it is flown and not counted).
- *  - `frameRef` and `simRef`: the same two numbers on the reference machine (quality.json `cpuReference`),
- *    the frame time recorded in the APP's frame zone (its session, HUD, map, audio and renderer), which is
- *    where a player's score is taken; the reference therefore scores 100 in the app, and a client half as
- *    fast in both scores 50. The geometric mean keeps one slow half from hiding behind a fast one.
+ *  - `frameRef` and `simRef`: the same two numbers on the reference machine (quality.json `cpuReference`).
+ *    The reference scores 100 on the page it was recorded on, and a client half as fast in both scores 50.
+ *    The frame zone of the APP holds more than the bench lab's (the HUD, the map, the audio): the reference
+ *    must be recorded on the app's own calibration host once app-integration-1 has one (the hand-off says
+ *    how; until then it is the bench lab's). The geometric mean keeps one slow half from hiding behind a fast one.
  *
  * The score is a capacity hint for the server, never a gate, and it is sent only from a calibration that
  * measured both numbers (`null` otherwise: src/bench/calibration.ts). How it relates to a client's own

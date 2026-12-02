@@ -22,7 +22,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { parseQualityTable, type BenchNeeds, type CalibrationResult, type ProbeResult, type ShotNeeds } from '@/bench';
+import { parseQualityTable, presetProfile, type BenchNeeds, type CalibrationResult, type ProbeResult, type ShotNeeds } from '@/bench';
 import { assertDiscreteGpu, expect, expectNoErrors, openPage, saveScreenshot, test, withGpuLock } from '../harness';
 
 test.use({ viewport: { width: 2560, height: 1440 } });
@@ -172,6 +172,8 @@ test('the calibration on the reference GPU: seed preset first, refused until res
     expect(result.outcome).toBe('calibrated');
     expect(result.preset).toBe('ultra');
     expect(result.probe).toMatchObject({ seed: 'high', preset: 'ultra', start: 'ultra' });
+    // Ultra is what the shots flew at: the lift-off shot (governor off) is the confirmation, no second flight.
+    expect(result.confirm).toMatchObject({ reused: true, runs: 0 });
     expect(result.confirm.held).toBe(true);
     expect(result.belowMinimum).toBeNull();
     expect(result.cpuScore).toBeGreaterThan(20);
@@ -236,25 +238,49 @@ test('a tab that is not visible is waited for, and the calibration says so', asy
     await openPage(page, '/labs/bench/', { timeoutMs: 240_000 });
     await assertDiscreteGpu(page);
     expect((await page.evaluate(() => window.__bench!.warmUp())).failed).toEqual([]);
-    // Another tab in front: this page is hidden for real (no frames are drawn in it).
-    const other = await context.newPage();
-    await other.goto('about:blank');
-    await other.bringToFront();
-    await page.waitForFunction(() => document.visibilityState === 'hidden', undefined, { timeout: 15_000 });
+    // The window minimised: the page is hidden for real (the browser draws no frame in it). A browser that
+    // does not hide a minimised window (some headless modes) gets the page's own visibility state switched
+    // instead, which exercises the waiting but not the missing frames; the run says which it was.
+    const cdp = await context.newCDPSession(page);
+    const { windowId } = (await cdp.send('Browser.getWindowForTarget')) as { windowId: number };
+    const isHidden = (): Promise<boolean> => page.evaluate(() => document.visibilityState === 'hidden');
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } });
+    let mode: 'minimised' | 'emulated' = 'minimised';
+    for (let i = 0; i < 20 && !(await isHidden()); i++) await new Promise((r) => setTimeout(r, 250));
+    if (!(await isHidden())) {
+      mode = 'emulated';
+      await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+      await page.evaluate(() => {
+        (window as unknown as { __visible: boolean }).__visible = false;
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => ((window as unknown as { __visible: boolean }).__visible ? 'visible' : 'hidden') });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    }
+    // (Polled by a timer: a hidden page has no animation frames to poll on.)
+    const framesBefore = await page.evaluate(() => window.__lab!.renderer.frameContext?.frameIndex ?? 0);
     const pending = page.evaluate(() => window.__bench!.calibrate());
-    await page.waitForFunction(() => window.__bench!.progress.some((p) => p.phase === 'waiting'), undefined, { timeout: 15_000 });
-    const whileHidden = await page.evaluate(() => ({ progress: window.__bench!.progress.map((p) => p.phase), info: document.getElementById('info')!.textContent }));
+    await page.waitForFunction(() => window.__bench!.progress.some((p) => p.phase === 'waiting'), undefined, { timeout: 20_000, polling: 250 });
+    await new Promise((r) => setTimeout(r, 3000));
+    const whileHidden = await page.evaluate(() => ({ progress: window.__bench!.progress.map((p) => p.phase), info: document.getElementById('info')!.textContent, frames: window.__lab!.renderer.frameContext?.frameIndex ?? 0 }));
+    // Three seconds on: still waiting, nothing flown, nothing measured.
     expect(whileHidden.progress).toEqual(['waiting']);
     expect(whileHidden.info).toMatch(/paused · bring this tab to the front/);
-    await page.bringToFront();
+    if (mode === 'minimised') {
+      expect(whileHidden.frames - framesBefore).toBeLessThan(10);
+      await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+    } else {
+      await page.evaluate(() => {
+        (window as unknown as { __visible: boolean }).__visible = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    }
     const result: CalibrationResult = await pending;
-    record['hiddenTab'] = { whileHidden, result };
+    record['hiddenTab'] = { mode, whileHidden, framesWhileHidden: whileHidden.frames - framesBefore, result };
     save();
-    console.log(`[bench] started hidden, then shown: ${line(result)}`);
+    console.log(`[bench] started hidden (${mode}; ${whileHidden.frames - framesBefore} frames drawn in 3 s hidden), then shown: ${line(result)}`);
     expect(result.outcome).toBe('calibrated');
     expect(result.preset).toBe('ultra');
     expect(result.shots.every((s) => s.frames >= 60)).toBe(true);
-    await other.close();
     await expectNoErrors(page, pageLog);
   });
 });
@@ -265,14 +291,25 @@ test('an integrated class hint is not the last word: the probe alone puts this G
     await assertDiscreteGpu(page);
     expect(await page.evaluate(() => window.__bench!.seed)).toBe('low');
     expect((await page.evaluate(() => window.__bench!.warmUp())).failed).toEqual([]);
+    // Cold: straight after the page came up, the pad not yet idle (the probe waits for it, at most idleWaitS).
+    const c0 = Date.now();
+    const cold: ProbeResult = await page.evaluate(() => window.__bench!.probe());
+    const coldS = (Date.now() - c0) / 1000;
+    // Warm: the scene is in (what the app has behind its title): one second to settle, one to measure.
+    const seedProfile = presetProfile(table, 'low', await page.evaluate(() => window.__bench!.settingIds()));
+    await page.evaluate((p) => window.__bench!.showShot('pad-dawn', p), seedProfile);
+    await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 120_000 });
     const w0 = Date.now();
     const probe: ProbeResult = await page.evaluate(() => window.__bench!.probe());
-    record['probeFromLow'] = { wallS: (Date.now() - w0) / 1000, probe };
+    const warmS = (Date.now() - w0) / 1000;
+    record['probeFromLow'] = { coldS, warmS, cold, probe };
     save();
-    console.log(`[bench] the probe at Low on this GPU, ${((Date.now() - w0) / 1000).toFixed(1)} s: ${probe.measurement.gpuP95.toFixed(2)} ms (${probe.measurement.frames} frames) -> a skip leaves ${probe.preset} (predicted ${probe.predictedMs.toFixed(2)} ms), the shots would fly at ${probe.start}`);
+    console.log(`[bench] the probe at Low on this GPU: ${warmS.toFixed(1)} s with the pad idle (${coldS.toFixed(1)} s straight after the page came up): ${probe.measurement.gpuP95.toFixed(2)} ms (${probe.measurement.frames} frames) -> a skip leaves ${probe.preset} (predicted ${probe.predictedMs.toFixed(2)} ms), the shots would fly at ${probe.start}`);
     expect(probe.seed).toBe('low');
     expect(probe.preset).toBe('ultra');
-    expect((Date.now() - w0) / 1000).toBeLessThan(8);
+    expect(cold.preset).toBe('ultra');
+    expect(warmS).toBeLessThan(4.5);
+    expect(coldS).toBeLessThan(table.calibration.idleWaitS + 4.5);
     await expectNoErrors(page, pageLog);
   });
 });

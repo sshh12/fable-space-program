@@ -16,8 +16,12 @@
  *         confirmed, then at most `confirmStepsMax` single steps down, each confirmed;
  *       - the confirmation inside the budget and the re-solved profile higher (the model was pessimistic):
  *         ONE step up to it, confirmed; if it does not hold, the first profile stands (it was measured to hold).
- *     At most 2 + confirmStepsMax confirmation runs: the loop cannot run on.
- *  4. Below the minimum (a warning, never a block), and the CPU score from the best of several warm probes.
+ *     At most 2 + confirmStepsMax confirmation runs: the loop cannot run on. When the solved profile IS the
+ *     profile the shots were flown at, the lift-off shot is that measurement already (governor off, per-pass)
+ *     and no second flight is made (`confirm.reused`).
+ *  4. Below the minimum (a warning, never a block), and the CPU score (`measureCpu`): the main thread's frame
+ *     time in one second of the lift-off at a FIXED profile (the minimum preset's pixel cap and live levels,
+ *     the same work on every machine whatever profile was chosen) and the best of several warm simulation probes.
  *
  * A CALIBRATION NEVER RETURNS WHAT IT DID NOT MEASURE (lead decision 2):
  *  - it refuses to start while `host.resident()` is false (`CalibrationNotReady`);
@@ -115,8 +119,8 @@ export interface CalibrationResult {
   limitMs: number;
   probe: { seed: PresetName; preset: PresetName; start: PresetName; gpuP95: number; frames: number } | null;
   shots: ShotMeasurement[];
-  /** The last confirmation: its p95 (governor off), the budget, how many confirmation runs, how many steps down, and what the re-solve did. */
-  confirm: { measuredP95: number; budgetMs: number; runs: number; steps: number; held: boolean; resolved: 'none' | 'up' | 'upRejected' | 'down' };
+  /** The last confirmation: its p95 (governor off), the budget, how many confirmation flights, whether the lift-off shot itself was the confirmation (the solved profile is the one the shots flew at), how many steps down, and what the re-solve did. */
+  confirm: { measuredP95: number; budgetMs: number; runs: number; reused: boolean; steps: number; held: boolean; resolved: 'none' | 'up' | 'upRejected' | 'down' };
   /** The cost model the result was solved with (the exponents refit on this machine are named in `refit`). */
   model: CostModel;
   /** Set when the minimum preset cannot hold the minimum frame time in the confirmation shot (a warning, never a block). */
@@ -246,6 +250,39 @@ async function probeIn(s: ReturnType<typeof session>, _host: CalibrationHost, ta
   };
 }
 
+/**
+ * The profile the CPU score's frame time is measured at: the minimum preset's pixel cap and its level of
+ * every LIVE setting (the same main-thread work on every machine), every 'rebuild' setting left as it is in
+ * `applied` (no fade for a one-second measurement; a rebuild setting sizes GPU resources, not CPU work).
+ */
+export function cpuFrameProfile(table: QualityTable, settings: readonly RegisteredSetting[], applied: ResolutionProfile, targetFps = table.targetFps): ResolutionProfile {
+  const min = table.solver.minimum.preset;
+  const base = presetProfile(table, min, []);
+  const levels = Object.fromEntries(settings.map(({ setting }) => [setting.id, setting.apply === 'rebuild' ? (applied.levels[setting.id] ?? 'ultra') : min]));
+  return { ...base, targetFps, levels };
+}
+
+async function cpuIn(s: ReturnType<typeof session>, host: CalibrationHost, table: QualityTable, opts: CalibrationOptions, applied: ResolutionProfile, step: number): Promise<{ score: number | null; cpu: CalibrationResult['cpu'] }> {
+  // The frame time: one second of the confirmation shot as the game draws it (no attribution), at the fixed profile.
+  const frame = await s.fly('cpu', step, shotOf(table, table.confirm.shot), cpuFrameProfile(table, s.settings, applied, s.targetFps), { attribution: false, settleS: table.probe.settleS, measureS: table.probe.measureS, fewOk: true });
+  const probesMs: number[] = [];
+  for (let i = 0; i < table.calibration.cpuProbes; i++) probesMs.push(await host.cpuProbe());
+  const simMs = bestProbe(probesMs);
+  const frameP95Ms = frame.cpuP95;
+  if (!(Number.isFinite(simMs) && simMs > 0 && Number.isFinite(frameP95Ms) && frameP95Ms > 0)) return { score: null, cpu: null };
+  return { score: cpuScoreOf({ frameP95Ms, simMs }, opts.cpuReference), cpu: { frameP95Ms, simMs, probesMs } };
+}
+
+/**
+ * The CPU score alone, as a calibration ends with it (the frame time at the fixed profile, the simulation
+ * probes): for a page that measures it apart (tests/browser/bench/cpu.perf.spec.ts). `applied` is the
+ * profile in force; the host is left on the fixed profile (apply yours again).
+ */
+export async function measureCpu(host: CalibrationHost, table: QualityTable, opts: CalibrationOptions, applied: ResolutionProfile): Promise<{ score: number | null; cpu: CalibrationResult['cpu'] }> {
+  if (!host.resident()) throw new CalibrationNotReady();
+  return cpuIn(session(host, table, opts, 1), host, table, opts, applied, 1);
+}
+
 export async function runCalibration(host: CalibrationHost, table: QualityTable, opts: CalibrationOptions): Promise<CalibrationResult> {
   if (!host.resident()) throw new CalibrationNotReady();
   // The steps of the progress line: the probe, the shots, the confirmation, the processor.
@@ -257,27 +294,19 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
   let model = declaredModel(settings, table.attribution);
   let probe: ProbeResult | null = opts.probe ?? null;
   const probeSummary = (): CalibrationResult['probe'] => (probe ? { seed: probe.seed, preset: probe.preset, start: probe.start, gpuP95: probe.measurement.gpuP95, frames: probe.measurement.frames } : null);
-  const noConfirm = { measuredP95: Number.NaN, budgetMs, runs: 0, steps: 0, held: false, resolved: 'none' as const };
+  const noConfirm = { measuredP95: Number.NaN, budgetMs, runs: 0, reused: false, steps: 0, held: false, resolved: 'none' as const };
   const failed = (why: string): CalibrationResult => {
     notes.push(`${why[0]!.toUpperCase()}${why.slice(1)}: the ${table.safePreset} preset is used.`);
     return { outcome: 'failed', profile: s.preset(table.safePreset), preset: table.safePreset, predicted: {}, predictedWorstMs: Number.NaN, limitMs, probe: probeSummary(), shots, confirm: noConfirm, model, belowMinimum: null, cpuScore: null, cpu: null, notes, wallMs: opts.now() - s.t0 };
   };
-  /** The CPU score: several simulation probes (the first warms up), the frame time of the given measurement. */
-  const cpu = async (frameP95Ms: number): Promise<{ score: number | null; cpu: CalibrationResult['cpu'] }> => {
-    s.report('cpu', steps, 'processor');
-    const probesMs: number[] = [];
-    for (let i = 0; i < table.calibration.cpuProbes; i++) probesMs.push(await host.cpuProbe());
-    const simMs = bestProbe(probesMs);
-    if (!(Number.isFinite(simMs) && simMs > 0 && Number.isFinite(frameP95Ms) && frameP95Ms > 0)) return { score: null, cpu: null };
-    return { score: cpuScoreOf({ frameP95Ms, simMs }, opts.cpuReference), cpu: { frameP95Ms, simMs, probesMs } };
-  };
+  const cpu = (applied: ResolutionProfile): Promise<{ score: number | null; cpu: CalibrationResult['cpu'] }> => cpuIn(s, host, table, opts, applied, steps);
 
   try {
     probe ??= await probeIn(s, host, table, opts);
     const min = table.solver.minimum;
     if (probe.belowMinimum) {
       notes.push(`At the ${min.preset} preset the lift-off takes about ${probe.belowMinimum.frameMs.toFixed(0)} ms of GPU time per frame; the minimum is ${min.frameMs} ms.`);
-      const c = await cpu(probe.measurement.cpuP95);
+      const c = await cpu(probe.profile);
       s.report('done', steps, 'done');
       return { outcome: 'belowMinimum', profile: probe.profile, preset: probe.preset, predicted: { [probe.measurement.shotId]: probe.predictedMs }, predictedWorstMs: probe.predictedMs, limitMs, probe: probeSummary(), shots: [probe.measurement], confirm: noConfirm, model, belowMinimum: probe.belowMinimum, cpuScore: c.score, cpu: c.cpu, notes, wallMs: opts.now() - s.t0 };
     }
@@ -291,7 +320,11 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
     let profile: ResolutionProfile;
     let last: ShotMeasurement;
     let runs = 0;
+    let reused = false;
     let down = 0;
+    /** The profile the shots flew at IS this one on this display: the lift-off shot is its measurement. */
+    const flownAt = (p: ResolutionProfile): boolean => profilePixels(p, displayPx) === profilePixels(start, displayPx) && settings.every(({ setting }) => (p.levels[setting.id] ?? 'ultra') === (start.levels[setting.id] ?? 'ultra'));
+    const measuredFirst = (): ShotMeasurement => shots.find((m) => m.shotId === confirmDef.id)!;
     let resolved: CalibrationResult['confirm']['resolved'] = 'none';
 
     if (!shots.every((m) => m.perPass)) {
@@ -301,8 +334,9 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
       const order = PRESET_NAMES;
       let i = order.indexOf(probe.start);
       profile = s.preset(order[i]!);
-      last = await confirmAt(profile);
-      runs++;
+      // The shots flew at this preset: the lift-off shot is its measurement.
+      last = measuredFirst();
+      reused = true;
       if (last.gpuP95 <= limitMs) {
         while (i + 1 < order.length) {
           const higher = s.preset(order[i + 1]!);
@@ -312,6 +346,7 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
           i++;
           profile = higher;
           last = m;
+          reused = false;
           resolved = 'up';
         }
       } else {
@@ -320,6 +355,7 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
           down++;
           profile = s.preset(order[i]!);
           last = await confirmAt(profile);
+          reused = false;
           runs++;
         }
       }
@@ -330,12 +366,17 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
         for (const id of ids) notes.push(`The ${shotOf(table, id).label} view is over the budget at its minimum resolution (${predicted[id]!.toFixed(1)} ms predicted): it did not hold the other views down.`);
       };
       profile = first.profile;
-      last = await confirmAt(profile);
-      runs++;
-      // This machine's own exponents, from the confirmation shot at two resolutions; the confirmation is
-      // from now on the measurement of that shot (the nearest to the answer).
-      const measuredFirst = shots.find((m) => m.shotId === confirmDef.id)!;
-      model = refitModel(model, measuredFirst, last, settings);
+      const firstShot = measuredFirst();
+      if (flownAt(profile)) {
+        last = firstShot;
+        reused = true;
+      } else {
+        last = await confirmAt(profile);
+        runs++;
+      }
+      // This machine's own exponents, from the confirmation shot at two resolutions (nothing to refit when
+      // it was flown once); the confirmation is from now on the measurement of that shot (the nearest to the answer).
+      model = refitModel(model, firstShot, last, settings);
       const replace = (m: ShotMeasurement): void => void shots.splice(shots.findIndex((x) => x.shotId === confirmDef.id), 1, m);
       replace(last);
       const again = solve(input());
@@ -348,6 +389,7 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
           down++;
           resolved = 'down';
           last = await confirmAt(profile);
+          reused = false;
           runs++;
           replace(last);
           next = stepDown(input(), profile, last);
@@ -359,6 +401,7 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
         if (m.gpuP95 <= budgetMs) {
           profile = again.profile;
           last = m;
+          reused = false;
           replace(m);
           resolved = 'up';
         } else {
@@ -381,7 +424,7 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
     const belowMinimum = (isMin || last.perPass) && atMinimum > min.frameMs ? { preset: min.preset, frameMs: atMinimum, limitMs: min.frameMs } : null;
     if (belowMinimum) notes.push(`At the ${min.preset} preset the lift-off takes ${atMinimum.toFixed(1)} ms of GPU time per frame; the minimum is ${min.frameMs} ms.`);
     if (model.refit.length > 0) notes.push(`Cost model refit on this GPU for: ${model.refit.join(', ')}.`);
-    const c = await cpu(last.cpuP95);
+    const c = await cpu(profile);
     s.report('done', steps, 'done');
     const pixels = profilePixels(profile, displayPx);
     if (pixels < displayPx[0] * displayPx[1]) notes.push(`Internal resolution ${(pixels / 1e6).toFixed(2)} MP.`);
@@ -394,7 +437,7 @@ export async function runCalibration(host: CalibrationHost, table: QualityTable,
       limitMs,
       probe: probeSummary(),
       shots,
-      confirm: { measuredP95: last.gpuP95, budgetMs, runs, steps: down, held: last.gpuP95 <= budgetMs, resolved },
+      confirm: { measuredP95: last.gpuP95, budgetMs, runs, reused, steps: down, held: last.gpuP95 <= budgetMs, resolved },
       model,
       belowMinimum,
       cpuScore: c.score,
@@ -422,5 +465,5 @@ export function measuredResult(result: CalibrationResult, table: QualityTable): 
     const measureS = def.id === table.confirm.shot ? Math.min(def.measureS, table.confirm.measureS) : def.measureS;
     if (!validMeasurement(m, Math.max(3, Math.ceil(table.calibration.minFps * measureS)))) return false;
   }
-  return Number.isFinite(result.confirm.measuredP95) && result.confirm.measuredP95 > 0 && result.confirm.runs >= 1;
+  return Number.isFinite(result.confirm.measuredP95) && result.confirm.measuredP95 > 0 && (result.confirm.runs >= 1 || result.confirm.reused);
 }

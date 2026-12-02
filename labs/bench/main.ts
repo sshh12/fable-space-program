@@ -23,6 +23,7 @@
  *   showShot(id, profile?)  place a shot for a picture or a measurement
  *   showScene(scene)        place any scenario with a chase or a cockpit camera (the measurements' scenes)
  *   cpuProbe()    the CPU score's simulation workload, ms
+ *   cpuScore()    the CPU score alone (measureCpu: the frame second at the fixed profile and the probes)
  */
 import type { LocalSession } from '@/core/contracts/session';
 import type { SimSnapshot } from '@/core/contracts/sim';
@@ -39,6 +40,7 @@ import { createMfdPainter, createNavballRenderer } from '@/ui';
 import {
   CalibrationNotReady,
   loadNeeds,
+  measureCpu,
   parseQualityTable,
   presetProfile,
   progressLine,
@@ -87,6 +89,8 @@ export interface BenchLab {
   progress: CalibrationProgress[];
   setBallast(iterations: number): void;
   cpuProbe(): Promise<number>;
+  /** The CPU score as a calibration ends with it: one second of the lift-off at the fixed profile, then the simulation probes. */
+  cpuScore(): Promise<{ score: number | null; cpu: CalibrationResult['cpu'] }>;
   settingIds(): string[];
   problems: string[];
 }
@@ -314,6 +318,12 @@ async function main(): Promise<void> {
     resident: () => host.resident(),
     setBallast: (n) => slow.setIterations(n),
     cpuProbe: () => host.cpuProbe(),
+    async cpuScore() {
+      const applied = app.renderer.core.quality.profile() ?? presetProfile(table, seed, settingIds());
+      const r = await measureCpu(host, table, options(), applied);
+      await app.renderer.setQuality!(applied);
+      return r;
+    },
     async showScene(scene) {
       await placeScene(scene);
       if (scene.ignite) ignite();
