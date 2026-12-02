@@ -49,8 +49,13 @@ export function lookAt(eye: Vec3, target: Vec3, up: Vec3): Quat {
 export const MENU_ORBIT = {
   /** Altitude of the eye, m. */
   altitude: 800_000,
-  /** How far on the day's side of the dawn line the eye stands, deg of arc on the ground. */
-  dayDeg: 9,
+  /**
+   * How far on the day's side of the dawn line the eye stands, deg of arc on the ground. From the row 3 / 9 / 16 /
+   * 24 (`explore-earth-play-day*`): at 3 the night takes two fifths of the globe in view, at 9 the line has left
+   * the free area for the rail, from 16 on the light is flat noon. Between the first two: the line in the frame,
+   * the low sun on the cloud tops beside it.
+   */
+  dayDeg: 6,
   /** Where along the dawn line it starts, deg from the equator toward the spin's north, and how fast it rides along it, deg a second. */
   alongDeg: 0,
   rateDegPerS: 0.02,
@@ -239,9 +244,12 @@ export interface ExposureAsk {
 export const MENU_EXPOSURE = {
   /**
    * The menu orbit (title, Play, the reading screens): the sunlit globe at the dawn line (`MENU_ORBIT`), exposed
-   * for its day side. The meter would average the black of space into it.
+   * for its day side. Chosen under look 3 from the row 11.5 / 12.5 / 13.5 / 14.5 and the meter's own
+   * (`explore-earth-title-*`): up to 13.5 a cloud deck is one white shape, at 14.5 (and under the meter, which
+   * reads about that with the incident-light bound) it has its relief. A fixed value all the same: the meter's
+   * moves with how much of the frame a screen leaves to the black of space.
    */
-  earthEv: 13.5,
+  earthEv: 14,
   /** A site from above while its sun is down: the lights of its towns as points, not as smears (the coast is drawn by the menu). */
   siteNightEv: 0,
   /** One pad while its sun is down (the briefing, the hold): the floodlit apron and stack as a lit stage. */

@@ -257,6 +257,61 @@ describe('one owner of the request', () => {
     expect(p.kind === 'seated' && p.request).toEqual(request);
   });
 
+  it('replace is BOUNDED: a cancel that is not taken, with the old request still waiting, is that refusal at once; nothing is launched later by itself (review 2, N3; probe F)', async () => {
+    const h = manual();
+    const flow = createSpawnFlow(h.universe, h.stores);
+    const seen = kinds(flow);
+    void flow.spawn(request);
+    h.stores.launchQueue.set(entryOf(request, 2));
+    h.onCancel = () => Promise.resolve({ ok: false, reason: 'The universe did not answer.' });
+    let sent = 0;
+    // The answer comes with the cancel's: no later than a few turns of the event loop, with the old request unanswered.
+    const answer = await Promise.race([flow.replace(other, () => sent++), flush().then(flush).then(() => 'never returned' as const)]);
+    expect(answer).toEqual({ ok: false, reason: 'The universe did not answer.', alternative: null });
+    expect(sent).toBe(0);
+    expect(h.spawns).toEqual([request]);
+    // The old request is as it was: still queued, still the player's to leave.
+    const p = flow.phase();
+    expect(p.kind === 'queued' && p.request).toEqual(request);
+    expect(flow.pending()).toEqual(request);
+    // The old request is refused LATER (the directory's own reason): that is its own end, and the new one is not sent.
+    h.stores.launchQueue.set(null);
+    h.answer({ ok: false, reason: 'The pad was closed.', alternative: null });
+    await flush();
+    expect(h.spawns).toEqual([request]);
+    expect(sent).toBe(0);
+    const end = flow.phase();
+    expect(end.kind === 'refused' && end.request).toEqual(request);
+    expect(end.kind === 'refused' && end.cause).toBe('refused');
+    expect(seen.slice(-2)).toEqual(['requesting', 'refused:refused']);
+  });
+
+  it('replace says when the NEW request is out, once, after the old one has ended; never for a seat that stood (N3)', async () => {
+    const f = createMenuFixture(defs, { padLoad: 'full' });
+    const flow = createSpawnFlow(f.universe, f.stores);
+    void flow.spawn(request);
+    const order: string[] = [];
+    flow.subscribe((p) => order.push(p.kind));
+    const next = flow.replace(other, () => order.push(`sent:${f.requests.length}:${flow.pending()?.name ?? ''}`));
+    await flush();
+    f.advance(1);
+    expect((await next).ok).toBe(true);
+    // The new request was out (the second the universe received, pending in the flow) when `sent` was called.
+    expect(order.filter((k) => k.startsWith('sent'))).toEqual([`sent:2:${other.name}`]);
+    expect(order.indexOf(`sent:2:${other.name}`)).toBeGreaterThan(order.indexOf('requesting'));
+    // A seat that stood: nothing was sent, and nothing says so.
+    const h = manual();
+    const flow2 = createSpawnFlow(h.universe, h.stores);
+    void flow2.spawn(request);
+    h.onCancel = () => {
+      h.answer(seat);
+      return Promise.resolve({ ok: false, reason: 'No launch request is waiting.' });
+    };
+    let sent = 0;
+    await flow2.replace(other, () => sent++);
+    expect(sent).toBe(0);
+  });
+
   it('a spawn promise that REJECTS ends the request with its reason, and the next launch works (finding 12)', async () => {
     const f = createMenuFixture(defs, { padLoad: 'free' });
     const flow = createSpawnFlow(f.universe, f.stores);

@@ -192,11 +192,11 @@ test("the hub's Earth: the lit planet at the dawn line under rows of exposures, 
   // The exposure: the meter's own, and a row around a sunlit globe's.
   await look(page, 'earth-title-meter', { earthEv: null }, log);
   for (const v of [11.5, 12.5, 13.5, 14.5]) await look(page, `earth-title-ev${v}`, { earthEv: v }, log);
-  await tune(page, { earthEv: 13.5 });
+  await tune(page, { earthEv: 14 });
   await press(page, 'Enter', 'hub/play', 'launch');
   // How far into the day the eye stands, how high, and where the limb goes.
   for (const v of [3, 9, 16, 24]) await look(page, `earth-play-day${v}`, { orbitDayDeg: v }, log);
-  await tune(page, { orbitDayDeg: 9 });
+  await tune(page, { orbitDayDeg: 6 });
   for (const v of [400, 1500, 3000]) await look(page, `earth-play-alt${v}`, { orbitAltitude: v * 1000 }, log);
   await tune(page, { orbitAltitude: 800_000 });
   for (const v of [0.3, 0.55]) await look(page, `earth-play-limb${v}`, { limbAt: v }, log);
@@ -209,9 +209,13 @@ test("the hub's Earth: the lit planet at the dawn line under rows of exposures, 
   await look(page, 'earth-ships', {}, log);
   await press(page, 'KeyE', 'hub/universe');
   for (const v of [0.5, 0.66, 0.82]) await look(page, `earth-universe-quiet${v}`, { limbAtQuiet: v }, log);
+  // Back on Play: the hub opens on the tab it was left on.
+  await press(page, 'KeyE', 'hub/settings');
+  await press(page, 'KeyE', 'hub/credits');
+  await press(page, 'KeyE', 'hub/play', 'launch');
   // The same picture at any time of the universe's day: what turns under the eye is the globe.
   for (const hour of [0, 6, 18]) {
-    await openLab(page, `&queue=free&padhour=${hour}&tune=earthEv:13.5`);
+    await openLab(page, `&queue=free&padhour=${hour}`);
     await look(page, `earth-title-hour${hour}`, {}, log);
     await press(page, 'Enter', 'hub/play', 'launch');
     await look(page, `earth-play-hour${hour}`, {}, log);

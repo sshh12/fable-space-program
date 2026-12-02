@@ -14,7 +14,9 @@
  *                      cancels any pending request: lead decision 2; request shell-menu-6 asks for the contract's
  *                      words). Never throws: a command that fails says why.
  *   replace(request)   another offer while one is pending: cancel, wait for the old answer, then spawn. A seat
- *                      that lands during the cancel STANDS and the new request is not sent.
+ *                      that lands during the cancel STANDS and the new request is not sent. BOUNDED: a cancel the
+ *                      universe does not take, with the old request still waiting, is answered with that refusal
+ *                      at once; the old request stays as it was and the new one is never sent later by itself.
  *   acknowledge()      back to idle after a seat was taken or a refusal was read.
  *
  * A flow that finds an entry in the store it did not ask for ADOPTS it (a shell created over a session whose
@@ -57,7 +59,8 @@ export interface SpawnFlow {
   pending(): SpawnRequest | null;
   spawn(request: SpawnRequest): Promise<SeatResult>;
   cancel(): Promise<CommandResult>;
-  replace(request: SpawnRequest): Promise<SeatResult>;
+  /** `sent` is called once, when the NEW request is out (never when the old one stood, or could not be withdrawn). */
+  replace(request: SpawnRequest, sent?: () => void): Promise<SeatResult>;
   acknowledge(): void;
   subscribe(listener: (phase: SpawnPhase) => void): () => void;
   dispose(): void;
@@ -229,12 +232,16 @@ export function createSpawnFlow(universe: UniverseCommands, stores: Pick<ClientS
     pending: () => (phase.kind === 'requesting' || phase.kind === 'queued' ? phase.request : null),
     spawn,
     cancel,
-    async replace(request) {
+    async replace(request, sent) {
       if (isPending()) {
         const old = pending;
         replacing = true;
         try {
           const withdrawn = await cancel();
+          // Not taken, and the old request still waits: that refusal, AT ONCE. The old request is as it was and
+          // nothing new is asked for, now or when the old one ends (review 2, N3: waiting here for the old answer
+          // had no bound, and the new request then went out by itself, long after the player had asked).
+          if (!withdrawn.ok && isPending()) return { ok: false, reason: withdrawn.reason ?? 'The waiting request could not be withdrawn.', alternative: null };
           if (old) {
             const answer = await old;
             // The seat landed while the request was being withdrawn: it stands, and nothing new is asked for.
@@ -246,7 +253,10 @@ export function createSpawnFlow(universe: UniverseCommands, stores: Pick<ClientS
         }
       }
       if (phase.kind !== 'idle') phase = { kind: 'idle' };
-      return spawn(request);
+      const asked = spawn(request);
+      // The new request is out: only now may the flight to its pad begin.
+      sent?.();
+      return asked;
     },
     acknowledge() {
       if (phase.kind === 'refused' || phase.kind === 'seated') set({ kind: 'idle' });
