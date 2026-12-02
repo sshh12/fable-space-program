@@ -1,9 +1,32 @@
-# Hand-off: shell-menu (wave 4.1) - RUNNING STATE after round 4 (fourth builder), stopped at 8a4df6ac
+# Hand-off: shell-menu (wave 4.1) - RUNNING STATE after round 5 (fifth builder, 2026-12-02)
 
-The package is NOT finished, and ROUND 4 IS NOT VERIFIED IN THE BROWSER. This note is the running state after the
-review of 2026-11-24 (`docs/qa/v2/shell-menu.review-1.md`: 3 blockers, 15 majors, front end 4 of 10), the fix
-round of the third builder (sections 0 to 5: its own words, kept, with round 4's changes marked) and round 4
-(sections 0a, 6 to 10). History: `git log --oneline -- src/shell src/camera src/input labs/shell tests/browser/menu`.
+This note is the running state after the review of 2026-11-24 (`docs/qa/v2/shell-menu.review-1.md`: 3 blockers, 15
+majors, front end 4 of 10), the fix round of the third builder (sections 0 to 5: its own words, kept), round 4
+(sections 0a, 6 to 10: built, never run in a browser) and ROUND 5 (section 0b, the runs 10 to 12 of section 5, the
+screens table of section 6, section 7 "left", section 11): the first browser pass of round 4, what it showed, the
+screens LOOKED AT under look 3 at five sizes by day and by night, and the three displays of protocol 5.
+History: `git log --oneline -- src/shell src/camera src/input labs/shell tests/browser/menu`.
+
+## 0b. Round 5 in short
+
+- RUN, real Chrome, through the gate, each from a committed state: run 10 (the smoke of round 4's specs and the
+  1080p gallery: 8 of 10), run 11 (EVERY functional menu spec: 42 of 46 in 38.9 min), run 12 (the whole pass again
+  with the perf project and the reference-image gate: section 5 has its result). Round 4's code ran at the first
+  try with four faults (section 5, rows 10 and 11); findings 13, 17, 18 and 31 are now proven in the browser.
+- THE SPOT-SHADOW WARNING (request shell-menu-5) IS GONE since the render core's 5cee44cd: the six night tests end
+  green, their own assertions and `expectNoErrors`.
+- LOOKED AT: every screen of the gallery at 1920x1080 by day and by night on contact sheets and the changed ones
+  1:1 (run 10), then the sets of run 11 at 1280x720, 2560x1440, 3440x1440 and 3840x2160 on sheets with the night
+  pad screen, Settings > Graphics, the dive's frames and the limb crops 1:1. Section 6 is the table: per screen
+  what was seen, at the bar or not, and the picture's name.
+- FOUND BY LOOKING, AND CHANGED: the menu orbit's exposure (6.5, from the row under look 3); the dive's first
+  three seconds were a BLACK frame by day and by night (flown at three times the pace now); the night dive lost
+  its map 20 km up and then showed it again over the lit pad (the scale was measured wrongly); the wall map was
+  an outline (it has a graticule, named crossings and a scale bar now); Play at 720 (whole now); the strip's
+  baselines in Settings; "3.2 days ago"; a banner and the chip over a pad's name at 720.
+- BUILT: the three displays of protocol 5 (section 11), each with its browser test over ticking stores; request
+  shell-menu-8 (the `ClientStores` member for what was removed while away).
+- NOT DONE, in order: section 7.
 
 ## 0a. Round 4 in short: what is true at 8a4df6ac
 
@@ -37,6 +60,11 @@ package's code: 804ade4.
 
 ## 1. How to run and verify
 
+- Round 5: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/menu --project=functional`
+  is every menu spec (47 tests, about 40 min; `EXPLORE=1` adds the picture rows of `explore.spec.ts`, of which
+  "AS SHIPPED" saves ten frames of the dive by day and by night with no value changed on the page);
+  `displays.spec.ts` is the three displays of protocol 5; the lab takes `&away=0` (nothing was removed while
+  away) and `&queuestep=<s>` (seconds a step of the launch queue takes). Unit: 225 pass (17 files) at e52bba24.
 - Unit: `npx vitest run tests/unit/shell tests/unit/fakes src/input` (202 pass at 8a4df6ac);
   `tools/dev/boundaries.test.ts` and `tests/unit/fakes/deprecated.test.ts` pass on today's tree.
   `SITE_MAPS_RECORD=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/shell/siteMaps.test.ts`
@@ -77,17 +105,17 @@ run 5 (cf3ab27: menu 4 of 4, the gallery by day at five sizes); section 5 has ev
 | 10 | Informative text exempted as disabled | FIXED | no opacity on any control; unavailable craft and pads are one line; NO text is exempt in the spec. Run 6: day 16 screens, 717 texts, worst 6.97:1; states 17, 619 texts, worst 6.97:1; night 4 screens, 163 texts, worst 7.44:1 (out/screens/shell-menu/contrast-{day,states,night}.json) |
 | 11 | My Ships unreadable by keyboard | FIXED | browser: flows "blocker 2 and finding 11" - Down reaches the ship flown elsewhere, its reason shows, the bar offers no Resume |
 | 12 | A rejected spawn stops all launching | FIXED | unit "a spawn promise that REJECTS ..." |
-| 13 | A failed callsign check retried for ever | FIXED in code; test WRITTEN, NOT RUN | one check per name (`identity.ts` `live`); flows "finding 13" (the fixture's `failNextCheck` and `checks`: one check, none in three seconds of ticks, a changed name is checked anew) |
+| 13 | A failed callsign check retried for ever | FIXED | one check per name (`identity.ts` `live`); browser (runs 10, 11): flows "finding 13" (the fixture's `failNextCheck` and `checks`: one check, none in three seconds of ticks, a changed name is checked anew) |
 | 14 | The leave line contradicts itself | FIXED | unit; browser: menu.spec reads "goes back to the hangar", no "kept for", "stands on the pad" |
 | 15 | The free area is not free | FIXED | browser: menu.spec - the top and the base of the stack inside the free area and more than 55 % of the frame's height apart; pad names inside the free area |
 | 16 | Launches per hour not shown | FIXED | unit; browser: the rules screen's "launches an hour from"; the pad screen's head line ("6 pads take a heavy craft · 144 launches an hour") |
-| 17 | The lab hides flow gaps | PARTLY; round 4's part NOT RUN | the transit goes to the request's site and pad (asserted); a resume is refused with its reason; `flightEnded` has a hook. Round 4: the lab has the real `createInputSystem` (the context intent switches it, its `flightMenu` action opens the menu, its capture is the menu's fullscreen control), the shell sets the side states `calibrate` (its own run), `reconnecting` and `queued` (from the link store); flows "finding 17". NEEDS THE APP: `watchPad` and `trackShip` (no spectate rig, no map here), `blocked` (the gate's), a craft on any pad but the first, a ship to resume |
-| 18 | No IME guard | FIXED in code; test WRITTEN, NOT RUN | `isComposing` / keyCode 229; flows "finding 18" |
+| 17 | The lab hides flow gaps | PARTLY; round 4's part in the browser (runs 10, 11: flows "finding 17") | the transit goes to the request's site and pad (asserted); a resume is refused with its reason; `flightEnded` has a hook. Round 4: the lab has the real `createInputSystem` (the context intent switches it, its `flightMenu` action opens the menu, its capture is the menu's fullscreen control), the shell sets the side states `calibrate` (its own run), `reconnecting` and `queued` (from the link store); flows "finding 17". NEEDS THE APP: `watchPad` and `trackShip` (no spectate rig, no map here), `blocked` (the gate's), a craft on any pad but the first, a ship to resume |
+| 18 | No IME guard | FIXED | `isComposing` / keyCode 229; browser (runs 10, 11): flows "finding 18" |
 | 19 | Title keys | FIXED | browser: Escape, Backspace, Tab, F2, Shift do not begin |
 | 20-25 | mouse back once, hover guard, Tab order, ids never in a selector, long and bidi names, one number rule | FIXED in code; 21 in the browser | flows "finding 21" (a new screen under a resting pointer does not take the focus); `byFocusId`, `playerText` (bdi, clipped), `withUnit`, `ordinal(n, number)`; no hostile-name test yet |
 | 26, 27 | controls reference reachable and in words; the transit names the request's pad | FIXED | browser: menu.spec (Settings > Controls, "Previous tab") |
 | 28-30 | in-flight cost, small-window keys, takeover wording | FIXED in code | a closed menu still has `hidden: true, scrim: 0` asserted |
-| 31 | Settings not stored; Enter only cycles | BUILT, unit-tested, NOT RUN in the browser | `prefs.ts` (per browser profile, field by field, every access in try/catch: unit "what the menu remembers between visits"); left / right change a value, Enter steps up and starts over; settings.spec "remember is restored" |
+| 31 | Settings not stored; Enter only cycles | FIXED | `prefs.ts` (per browser profile, field by field, every access in try/catch: unit "what the menu remembers between visits"); left / right change a value, Enter steps up and starts over; browser (run 11): settings.spec "remember is restored". Run 10 found the stored tab NOT restored: of three ways off the title one applied it, and drawing Play first stored Play (`begin()` in shell.ts takes both steps before the hub is drawn) |
 | 33, 34 | mask the recovery picture; the leave guard | open | request shell-menu-2 |
 
 ## 3. Lead decisions of the round, as built
@@ -181,6 +209,8 @@ directory when the session has flown to its craft (the fixture's `arrived()`).
 | 7 | 804ade4 | the three tests that show cards | 3 of 3 (the shade under a card without the blurred copy of the scene) |
 | 8 | a2252f31 | round 4: `explore.spec.ts` only (EXPLORE=1), 44 pictures | both tests ran to their end and saved every picture; both are red on shell-menu-5's warning alone (`shadow.spot0` / `spot1` "index count of 0"). Read from it: the meter's EV at the menu orbit 0.65, at the night site and the far night pad -6 (its floor), at the close night pad 11.4; the dive by day STILL white at u 0.4 when it only follows the meter (it reads the night side first) |
 | 9 | b79d60a9, then 8a4df6ac | round 4: the new specs as a smoke run | NEVER STARTED: queued twice behind other agents' GPU runs, cancelled. out/shell-menu/run-9.log holds only the gate's waiting lines |
+| 10 | 90b40143 | ROUND 5, the first browser pass of round 4: its new specs and the gallery at 1920x1080 by day and by night (waited 29 min for the slot, ran 8.9 min) | 8 of 10. Green at the first try: the five new flows tests (13, 17, 18, the briefing of a pad without a model), the "orbit between" row, BOTH galleries (the wall map, the night hold, Settings' pages, the transit's exposure: nothing clipped, no text under the floors, the plate 9.9 to 11.1 of 255) and the stale-calibration test. Red: the settings spec asked for a date that starts with a digit ("Dec 1, 2026"); the stored hub tab was not restored (finding 31). NO spot-shadow warning (core 5cee44cd) |
+| 11 | 9fdea887 | EVERY functional menu spec, 47 tests, 38.9 min | 42 passed, 4 failed, 1 skipped (the card render). Flows 17 of 17, menu 4 of 4, the gallery 10 of 10 (five sizes, day and night, with the new map and Play assertions), mouse, practice 2, retarget, cold start, the night legibility and hand-over (11.54 EV against 11.52 settled), the shipped dive, displays 3 of 4. Red, each mended at its cause in e52bba24: day contrast (the stepper's arrow at a value's end, 2.74:1: no longer drawn); state contrast (at 1280x720 a banner and the chip reached onto a pad's name on the site view, 1.35:1: the side column takes its band off a site's free area); settings "Restarting the view" (read after the restart was over); displays "removed" (the test's own walk). Contrast otherwise: day worst 6.97:1 over 19 screens, night worst 4.72:1 (a crossing's name of the wall map) |
 
 Measured (run 4 unless said): menu DOM 0.403 ms a frame on the hub and 0.277 ms on the pad screen under ticking
 stores (line 0.5); text 9.5 Hz; the WHOLE dive from the menu orbit (the ready card's flight): 599 frames, p50
@@ -273,6 +303,15 @@ at no exposure does the land appear. So:
   dive it carries the request's pad as a marker and fades between 12 and 60 px a kilometre. The site card by
   night is the same map (`miniMap`), north up, pads as amber marks. NOT drawn: the terminator (at a site's
   night it is thousands of kilometres out of a 280 km frame), pad outlines (3 px at that height).
+- ROUND 5, after looking at it (`deploy-pad-1920x1080-night` of runs 10 and 11): the coast alone read as an
+  outline, not as a map. Under the coast there is now THE GRATICULE (whole degrees around the coast, hairlines at
+  a quarter of the coast's weight), every crossing NAMED ("19° N 157° W", with a dark halo that cuts the lines
+  behind the letters; a name that would stand on a pad's marker or its name, on the scale bar, or be cut by the
+  frame's edge is left out), and A SCALE BAR of a round length at the foot of the free area ("50 km" over a site;
+  on the dive it steps down with the altitude). On the dive the map and the pad's marker stay until a kilometre
+  spans 0.65 of the free area's height (the camera under two kilometres: the floodlit pad is the picture); before,
+  they left 20 km up and came back in the last seconds (the scale was measured over 5 km of latitude, which from
+  close by runs to the horizon). The gallery asserts the graticule, the names (none on a marker) and the scale.
 
 ## 9. Settings, as built (frontend-ux 5.14, 9.6)
 
@@ -313,4 +352,59 @@ a page goes to the list. `Shell.hooks().settings` names the page.
   named, the wall map by night) instead of a bare slab from the hold; `pad.structures.length === 0` decides it
   in `briefingScreen`, so a pad that gets its model gets its own briefing view with no change here. The transit
   to such a pad still ends at an empty pad in this lab (one craft, on the first pad).
-- FOR app-integration-1: section 4's two paragraphs.
+- FOR app-integration-1: section 4's two paragraphs, and section 11's last paragraph.
+
+## 11. Round 5: the three displays of protocol 5, and what else changed
+
+The server sends no sentence for any of the three; the words are the menu's (`src/shell/notices.ts`, unit
+`tests/unit/shell/notices.test.ts`), with every number from the rules document in force.
+
+1. THE LAUNCH QUEUE'S REASON (`LaunchQueueEntry.reason`, a `LaunchDelay { kind, seconds }`). `delayWords`: "The
+   craft on the pad is still there: up to 3 min more." (`padOccupied`), "The craft on the pad has extended its
+   stay: ..." (`stayExtended`), "A pad of this size was taken out of use: ..." (`padWithdrawn`); the bound is
+   rounded UP (140 s is "up to 3 min"), a reason that adds no time states the cause alone, a kind of a newer wire
+   reads "The wait has grown." It stands on the queue card under the estimate and on the request chip, in plain
+   ink (the warning colour still marks a stale place only), patched in place, and goes when the estimate is the
+   planned one again. Browser: `displays.spec.ts`, two tests (a stepped queue: each kind, card and chip, 0
+   rebuilds; and over the live lobby, which lets a pad overstay). Pictures `launch-queue-reason-1280`,
+   `request-chip-reason-1280`.
+2. REMOVED WHILE AWAY (`ShipsMessage.removed`, `RemovedShip`). `ClientStores` HAS NO MEMBER FOR IT (request
+   shell-menu-8, open): until it has, the shell reads `ShellSession.removedShips?: Store<readonly RemovedShip[]>`
+   beside `stores` (a two-line change in `types.ts` and `screensMore.ts` when the member lands). My Ships: the
+   head says "3 of 10 ships · 3 removed while you were away"; under the ships a list "Removed while you were
+   away", newest first, each line the name (a text node, isolated, clipped), a short reason and "26 h ago"; a
+   line takes the focus, the detail then reads "Why it was removed" with the rule's own numbers (`removedWords`:
+   seven reasons), and nothing but Back is offered. Browser: `displays.spec.ts` "My Ships states what was
+   removed" (order, the detail for `expired` and `rolledBack`, a hostile name as text, one rebuild when the list
+   changes and none at rest, no section when nothing was removed). Picture `hub-ships-removed-1280`.
+3. KEPT WHILE ITS OWNER IS ONLINE. The directory states no date for the ships of an owner who has a session
+   (`expiryOf`: `atWallMs: null`, rule `craftRetention`, "Kept while its owner is online"), and My Ships' reader
+   always has one: the rows say "Kept · while you are online" (`keptWords`; "while an owner is online" for an
+   assembly, "while it is flown", "while on its pad", "no end date" under rules that never remove), the detail
+   gives the store's sentence and the rule ("kept for 14 days after your last visit ends"), and a date the store
+   DOES state is still a time left, in the warning colour in its last day. The rules screen follows: "Nothing
+   expires while you are online ... the 14 days begin when your visit ends", and a date the pressure rule
+   shortened "is shown on the ship at least 60 min before it acts" (`expiry.pressureNotice`). The fixture's ships
+   state exactly what the directory states (held word for word to `src/universe/expiry.ts` by
+   `tests/unit/fakes/menuStoresProtocol5.test.ts`). Browser: `displays.spec.ts` "an online owner". Pictures
+   `hub-ships-online-1280`, `hub-ships-dated-1280`.
+
+API of round 5:
+
+```ts
+// src/shell
+ShellSession += removedShips?: Store<readonly RemovedShip[]>          // until ClientStores has it (shell-menu-8)
+notices.ts: delayWords(reason, fmt), removedWords(r, nowWallMs, rules, fmt), agoWords, newestFirst, keptWords(expiry, nowWallMs, rules, fmt)
+siteMap.ts += graticuleOf(map, stepDeg = 1, sampleDeg = 0.25), degreeLabel(latDeg, lonDeg), scaleBar(pxPerKm, maxPx, num?)
+ScreenView.map += grid, graticule, labels, scale
+retentionSentence: "... after your last visit ends; any visit renews all of them."
+// src/camera
+MENU_EXPOSURE.earthEv = 6.5;  TRANSIT_DARK_PACE = 3;  transitPace(plan, night, padInFrame, meteredEv, x?): number
+// src/core/fakes/menuStores.ts
+MenuStoresOptions += removed;  MenuFixture += removedShips (settable), delayQueue(reason);  menuRemovedFixture(defs, nowWallMs)
+menuShipsFixture(defs, nowWallMs)                                    // its third argument (the rules) is gone
+```
+
+For the app (app-integration-1), round 5 adds: fly the dive at `transitPace(...)` times its speed, eased (the
+lab: a fifth of a second), with `padInFrame` = the pad on this side of the globe and inside the frame; hand
+`removedShips` in with the lobby session; the wall map needs nothing new (`ShellDeps.projectGeo` as before).
