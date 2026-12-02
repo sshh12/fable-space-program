@@ -47,7 +47,7 @@ import { createFakeSession, FAKE_SESSION_DEFAULT_UT } from '@/core/fakes/fakeSes
 import { createMenuFixture, menuRemovedFixture, menuShipsFixture } from '@/core/fakes/menuStores';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, MENU_ORBIT, menuExposureHint, menuEye, menuFraming, padFrameFixed, rootToFixed, transitExposure, transitPace, transitPathLength, transitPose, transitSample, turntableDrifts, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
+import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, MENU_ORBIT, menuExposureHint, menuEye, menuFraming, padFrameFixed, rootToFixed, transitExposure, transitPace, transitPathLength, transitPose, transitSample, transitTurnIn, turntableDrifts, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
 import { createInputSystem, DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS } from '@/input';
 import { createLabApp, createLabPlanetFeature } from '@/render/core/lab';
 import { createShell, loadShellFonts, solarViewAt, type FlightEnd, type HeroSubject, type SettingsHost, type ShellIntent } from '@/shell';
@@ -472,6 +472,9 @@ async function boot(): Promise<void> {
     belowEv: number;
     /** How fast the path runs now, as a factor of its own speed (`transitPace`, eased). */
     pace: number;
+    /** Where the camera looked when the flight began (view to ROOT), and the seconds since: the view turns onto the path from it. */
+    q0: EyePose['qViewToRoot'];
+    elapsed: number;
   }
   let transit: TransitRun | null = null;
   /** The last transit's record and the exposure at its hand-over (EV100), kept for the test after the transit ends. */
@@ -609,7 +612,7 @@ async function boot(): Promise<void> {
           const s = siteOf(i.request.site);
           const body = bodyOf(s);
           const startFixed = rootToFixed(body, current().positionRoot);
-          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, vesselId: null, resume: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, i.request.pad).position)), belowEv: 0, pace: 1 };
+          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, vesselId: null, resume: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, i.request.pad).position)), belowEv: 0, pace: 1, q0: current().qViewToRoot, elapsed: 0 };
           lastTransit = null;
           glide = null;
           return;
@@ -642,7 +645,7 @@ async function boot(): Promise<void> {
           const body = bodyOf(site);
           const startFixed = rootToFixed(body, current().positionRoot);
           const request: SpawnRequest = { vehicleId: displayId ?? '', site: site.id, pad: homePad.id, slot: { kind: 'live' }, name: '' };
-          transit = { plan: planTo(site, homePad.id, startFixed, ev(), sunEvAt(site, homePad.id)), site, u: 0, speed: 1, holdAngle: 0, acknowledged: true, vesselId: i.vesselId, resume: true, practice: false, request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(site, homePad.id), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(site, homePad.id).position)), belowEv: 0, pace: 1 };
+          transit = { plan: planTo(site, homePad.id, startFixed, ev(), sunEvAt(site, homePad.id)), site, u: 0, speed: 1, holdAngle: 0, acknowledged: true, vesselId: i.vesselId, resume: true, practice: false, request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(site, homePad.id), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(site, homePad.id).position)), belowEv: 0, pace: 1, q0: current().qViewToRoot, elapsed: 0 };
           lastTransit = null;
           glide = null;
           return;
@@ -771,7 +774,12 @@ async function boot(): Promise<void> {
         } else tr.belowEv += (lead - tr.belowEv) * Math.min(1, dt * 4);
       }
       const sample = transitSample(tr.plan, tr.u, tr.holdAngle);
-      const pose = transitPose(body, sample);
+      // The dive turns in: over its first seconds the view goes from where the menu looked onto the path's own
+      // direction (src/camera `transitTurnIn`: a cut showed an unloaded quarter of the globe in one frame of 600 ms).
+      tr.elapsed += dt;
+      const onPath = transitPose(body, sample);
+      const turned = transitTurnIn(tr.elapsed);
+      const pose: EyePose = turned < 1 ? { positionRoot: onPath.positionRoot, qViewToRoot: quat.normalize(slerp(tr.q0, onPath.qViewToRoot, turned)) } : onPath;
       const fixed = rootToFixed(body, pose.positionRoot);
       if (tr.last) {
         tr.steps.push(v3.len(v3.sub(fixed, tr.last.fixed)));

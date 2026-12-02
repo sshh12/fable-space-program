@@ -5,7 +5,7 @@
  * the line where the framing puts them.
  */
 import { describe, expect, it } from 'vitest';
-import { belowHoldExposure, holdPointFixed, holdProgress, MENU_EXPOSURE, MENU_ORBIT, menuEye, menuExposureHint, menuFraming, padFrameFixed, TRANSIT_DARK_PACE, transitExposure, transitPace, transitPathLength, transitSample, turntableDrifts, type TransitPlan } from '@/camera/menuRigs';
+import { belowHoldExposure, holdPointFixed, holdProgress, MENU_EXPOSURE, MENU_ORBIT, menuEye, menuExposureHint, menuFraming, padFrameFixed, TRANSIT_DARK_PACE, transitExposure, transitPace, TRANSIT_TURN_IN_S, transitPathLength, transitSample, transitTurnIn, turntableDrifts, type TransitPlan } from '@/camera/menuRigs';
 import { latLonToDir } from '@/core/geo/cubeSphere';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
@@ -209,6 +209,26 @@ describe('the hero path (a hold from which the pad is in view; lead decision 5 o
     expect(horizontal(end.positionFixed)).toBeCloseTo(Math.hypot(hero.endOffsetEnu.x, hero.endOffsetEnu.y), 0);
     // It arrives looking at the middle of the stack.
     expect(v3.dot(v3.sub(end.targetFixed, pad.position), pad.u)).toBeCloseTo(hero.endLookHeight!, 3);
+  });
+});
+
+describe('the dive turns in (the cut to the path showed an unloaded quarter of the globe: one frame of 600 ms)', () => {
+  it('the view turns onto the path over the first seconds, eased at both ends, and is the path own from then on', () => {
+    expect(transitTurnIn(0)).toBe(0);
+    expect(transitTurnIn(TRANSIT_TURN_IN_S)).toBe(1);
+    expect(transitTurnIn(TRANSIT_TURN_IN_S * 3)).toBe(1);
+    expect(transitTurnIn(TRANSIT_TURN_IN_S / 2)).toBeCloseTo(0.5, 6);
+    // No frame turns the view by more than a small share of the whole turn (at 60 frames a second: under 2 %).
+    let last = 0;
+    for (let t = 1 / 60; t <= TRANSIT_TURN_IN_S; t += 1 / 60) {
+      const k = transitTurnIn(t);
+      expect(k).toBeGreaterThanOrEqual(last);
+      expect(k - last).toBeLessThan(0.02);
+      last = k;
+    }
+    // Slow at both ends: the first and the last frame turn it least.
+    expect(transitTurnIn(1 / 60)).toBeLessThan(0.0001);
+    expect(1 - transitTurnIn(TRANSIT_TURN_IN_S - 1 / 60)).toBeLessThan(0.0001);
   });
 });
 

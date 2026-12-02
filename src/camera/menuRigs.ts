@@ -343,6 +343,19 @@ export function transitPace(plan: Pick<TransitPlan, 'padEv'>, night: boolean, pa
   return dark ? TRANSIT_DARK_PACE : 1;
 }
 
+/**
+ * THE DIVE TURNS IN, IT DOES NOT CUT. The menu eye looks along the dawn line; the path looks toward the pad, a
+ * quarter of the globe to one side. Cut to the path's direction in its first frame, the view showed a part of
+ * the globe that nothing had loaded, and that frame took 600 ms (measured twice: frame 0 of 593, the others
+ * under 20 ms). Over the dive's first `TRANSIT_TURN_IN_S` seconds the view turns from where the menu looked onto
+ * the path's own direction: `transitTurnIn(seconds)` is the share of the turn that is made, 0..1, eased at both
+ * ends. The position is the path's from the first frame (the motion bound is unchanged).
+ */
+export const TRANSIT_TURN_IN_S = 1.6;
+export function transitTurnIn(seconds: number): number {
+  return smooth(seconds / TRANSIT_TURN_IN_S);
+}
+
 /** The exposure of the dive below its hold: the meter's reading, and by night never a longer exposure than the floodlit pad's. */
 export function belowHoldExposure(meteredEv: number, night: boolean, x: MenuExposure = MENU_EXPOSURE): number {
   return night ? Math.max(meteredEv, x.padNightEv) : meteredEv;
