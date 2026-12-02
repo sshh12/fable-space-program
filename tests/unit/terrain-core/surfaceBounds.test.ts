@@ -95,6 +95,9 @@ describe('the net of a coarser tile on the cells of a finer one', () => {
     [4, 192, 64],
     [16, 240, 0],
     [256, 255, 255],
+    // a footprint HALF a cell wide (a tile nine levels finer), from a cell edge and from the middle of a cell
+    [512, 100, 37],
+    [512, 127.5, 200.5],
   ])('is the same surface at %i fine cells to a coarse one, from cell (%i, %i)', (per, cell0X, cell0Y) => {
     bezierNet(coarse.q, coarse.scale, coarse.offset, cell0X, cell0Y, per, net);
     const rand = generator(per);

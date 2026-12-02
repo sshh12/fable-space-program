@@ -72,32 +72,39 @@ interface NetAxis {
   /** Per net position: the cell (0-based, relative to the first cell of the footprint) whose stencil it reads. */
   cell: Int32Array;
 }
-const axes = new Map<number, NetAxis>();
+const axes = new Map<string, NetAxis>();
 
 /**
- * The weights of one axis of a net over a footprint of 256 FINE cells, of which `n` lie in one cell of the tile
- * that is read: net position m is control value m mod 3 of fine cell floor(m / 3) (the last position is control
- * value 3 of the last cell), and fine cell k is the sub-interval [(k mod n) / n, (k mod n + 1) / n] of cell
- * floor(k / n). The control values of a cubic over [a, b] are its blossom at (a,a,a), (a,a,b), (a,b,b), (b,b,b).
+ * The weights of one axis of a net over a footprint of 256 FINE cells, of which `n` (a power of two) lie in one cell
+ * of the tile that is read, the footprint beginning `phase` of a cell into its first cell (0 when the footprint
+ * begins on a cell edge; a footprint smaller than a cell, n = 512, begins at 0 or at half a cell). Net position m
+ * is control value m mod 3 of fine cell floor(m / 3) (the last position is control value 3 of the last cell), and
+ * fine cell k is the sub-interval [a, a + 1 / n] of cell floor(phase + k / n), a its fraction. The control values
+ * of a cubic over [a, b] are its blossom at (a,a,a), (a,a,b), (a,b,b), (b,b,b).
  */
-function netAxis(n: number): NetAxis {
-  let ax = axes.get(n);
+function netAxis(n: number, phase: number): NetAxis {
+  const key = `${n}:${phase}`;
+  let ax = axes.get(key);
   if (ax) return ax;
+  if (!(n >= 1 && Number.isInteger(Math.log2(n)) && Number.isInteger(phase * n) && phase >= 0 && phase < 1)) {
+    throw new RangeError(`bezierNet: ${n} fine cells to a cell from ${phase} of a cell is no footprint of the tile pyramid`);
+  }
   const w = new Float64Array(NET_SIZE * 4);
   const cell = new Int32Array(NET_SIZE);
   for (let m = 0; m < NET_SIZE; m++) {
     const k = Math.min(HEIGHT_TILE_CELLS - 1, Math.floor(m / 3));
     const q = m - 3 * k;
-    const a = (k % n) / n;
+    const c = phase + k / n;
+    const a = c - Math.floor(c);
     const b = a + 1 / n;
     const t1 = q === 3 ? b : a;
     const t2 = q >= 2 ? b : a;
     const t3 = q >= 1 ? b : a;
-    cell[m] = Math.floor(k / n);
+    cell[m] = Math.floor(c);
     for (let s = 0; s < 4; s++) w[4 * m + s] = blossom(CR[s]!, t1, t2, t3);
   }
   ax = { w, cell };
-  axes.set(n, ax);
+  axes.set(key, ax);
   return ax;
 }
 
@@ -106,33 +113,36 @@ const rowScratch = new Float64Array((HEIGHT_TILE_CELLS + 3) * NET_SIZE);
 /**
  * The Bezier net of a height tile over a square footprint of 256 x 256 fine cells (module comment, facts 1 and
  * 2), in metres, into out[my * NET_SIZE + mx]. `q`, `scale`, `offset`: the tile's stored samples (259 x 259,
- * value = offset + scale * q). `cellsPerCell` = 1 with `cell0X` = `cell0Y` = 0 is the tile's own net; for a
- * tile `d` levels coarser than the footprint's, `cellsPerCell` = 2^d and (`cell0X`, `cell0Y`) is the tile's
- * cell at the footprint's low corner: (x mod 2^d) * 256 / 2^d of the fine tile's index. `cellsPerCell` must
- * divide 256.
+ * value = offset + scale * q; decoded heights with scale 1 and offset 0 serve as well). `cellsPerCell` = 1 with
+ * `cell0X` = `cell0Y` = 0 is the tile's own net; for a tile `d` levels coarser than the footprint's,
+ * `cellsPerCell` = 2^d and (`cell0X`, `cell0Y`) is the tile's cell at the footprint's low corner:
+ * (x mod 2^d) * 256 / 2^d of the fine tile's index, a whole cell for d <= 8 and a half for d = 9, where the
+ * footprint is half a cell wide.
  */
-export function bezierNet(q: Int16Array, scale: number, offset: number, cell0X: number, cell0Y: number, cellsPerCell: number, out: Float64Array): void {
-  if (!Number.isInteger(HEIGHT_TILE_CELLS / cellsPerCell)) throw new RangeError(`bezierNet: ${cellsPerCell} fine cells to a cell do not divide a tile of ${HEIGHT_TILE_CELLS} cells`);
+export function bezierNet(q: ArrayLike<number>, scale: number, offset: number, cell0X: number, cell0Y: number, cellsPerCell: number, out: Float64Array): void {
   const S = HEIGHT_TILE_STORED;
-  const ax = netAxis(cellsPerCell);
-  const rows = HEIGHT_TILE_CELLS / cellsPerCell + 3;
+  const bx = Math.floor(cell0X);
+  const by = Math.floor(cell0Y);
+  const axX = netAxis(cellsPerCell, cell0X - bx);
+  const axY = netAxis(cellsPerCell, cell0Y - by);
+  const rows = axY.cell[NET_SIZE - 1]! + 4;
   const tmp = rowScratch;
   for (let r = 0; r < rows; r++) {
-    const base = (cell0Y + r) * S + cell0X;
+    const base = (by + r) * S + bx;
     const to = r * NET_SIZE;
     for (let m = 0; m < NET_SIZE; m++) {
-      const i = base + ax.cell[m]!;
+      const i = base + axX.cell[m]!;
       const k = 4 * m;
-      tmp[to + m] = ax.w[k]! * q[i]! + ax.w[k + 1]! * q[i + 1]! + ax.w[k + 2]! * q[i + 2]! + ax.w[k + 3]! * q[i + 3]!;
+      tmp[to + m] = axX.w[k]! * q[i]! + axX.w[k + 1]! * q[i + 1]! + axX.w[k + 2]! * q[i + 2]! + axX.w[k + 3]! * q[i + 3]!;
     }
   }
   for (let my = 0; my < NET_SIZE; my++) {
-    const r0 = ax.cell[my]! * NET_SIZE;
+    const r0 = axY.cell[my]! * NET_SIZE;
     const k = 4 * my;
-    const w0 = ax.w[k]! * scale;
-    const w1 = ax.w[k + 1]! * scale;
-    const w2 = ax.w[k + 2]! * scale;
-    const w3 = ax.w[k + 3]! * scale;
+    const w0 = axY.w[k]! * scale;
+    const w1 = axY.w[k + 1]! * scale;
+    const w2 = axY.w[k + 2]! * scale;
+    const w3 = axY.w[k + 3]! * scale;
     const to = my * NET_SIZE;
     for (let mx = 0; mx < NET_SIZE; mx++) {
       out[to + mx] = offset + w0 * tmp[r0 + mx]! + w1 * tmp[r0 + NET_SIZE + mx]! + w2 * tmp[r0 + 2 * NET_SIZE + mx]! + w3 * tmp[r0 + 3 * NET_SIZE + mx]!;
