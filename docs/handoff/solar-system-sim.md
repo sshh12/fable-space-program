@@ -300,9 +300,12 @@ lunar-direct states of tests/unit/sim-world/viewReference.test.ts; both passed t
 
 ### R2.8 What is left, and for whom
 
-- **The lead**: finding 13 is decided (held, R2.5); the Earth's and the Moon's ranges and stable bound are not
-  proven (a pass over their sparse levels and a bound of the `earth-landcover` model would be needed, and their
-  declared ranges are on the mission's path); the edits beyond the delegation (R2.4).
+- **The lead**: finding 13 is decided (held, R2.5); the edits beyond the delegation are accepted (R2.4). THE ROAD
+  FOR THE EARTH AND THE MOON (R2.9): their stable bound is proven (6,580 m and 2,853 m; under 1,200 m on
+  everything the original mission flies) and `stableSurfaceBound` still answers null for them; a bound by region
+  (`stableSurfaceBoundAt`, from the record's table per level-6 tile) is not built. Their declared ELEVATION RANGES
+  are still not proven (on the mission's path, the lead's data). And two finds in the baked data for the bakes'
+  owners: oceanic islands kilometres too high on the Earth, a pattern at the Moon's poles (R2.9).
 - **island-core**: the trigger of the terrain regime from `stableSurfaceBound` per body (R2.1); `lostDistance`
   to the rails' and the planning's `predictPatches` (R2.3, finding 7); R1.1's list is otherwise as it was.
 - **flight-ui, map-multiplayer**: show the `Asl` members (R2.4).
