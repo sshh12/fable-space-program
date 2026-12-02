@@ -556,7 +556,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   step(): void {
     this.policy.throwIfBroken();
-    if (this.held) return;
+    // (Before `ready` there is no start state to move: the craft enters the universe when its ground is in. A frame
+    // loop that never awaits passes its frames and the clock stands, as it does while the session is held.)
+    if (!this.started || this.held) return;
     const burnFrom = this.noSeat ? null : this.seat.beforeStep(this.tick % CONTROL_TICK_STEPS === 0);
     const ut0 = this.ut;
     const h = this.hostedIsland();
@@ -723,7 +725,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   advanceRails(targetUt: number): number {
     this.policy.throwIfBroken();
-    if (targetUt > this.ut) this.advanceRailsToTick(ceilTick(targetUt));
+    if (this.started && targetUt > this.ut) this.advanceRailsToTick(ceilTick(targetUt));
     return this.ut;
   }
 
@@ -774,8 +776,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   advance(realDt: number, onControlTick?: () => void): void {
     this.policy.throwIfBroken();
-    // A hold is rate 0 (`PlayerCommands.hold`): the frames go by and the clock stands.
-    if (this.holding) return;
+    // A hold is rate 0 (`PlayerCommands.hold`): the frames go by and the clock stands. So it does before `ready`.
+    if (this.holding || !this.started) return;
     this.pacer.advance(realDt, onControlTick);
   }
 
