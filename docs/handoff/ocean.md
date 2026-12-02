@@ -1394,3 +1394,33 @@ them the ocean's: the FakeSim pond (17.2: 165 m of damped water around the capsu
 point; and the strip is the capsule's own shadow, 25 m long under an 8-degree sun, with ruled edges because the
 water it falls on was flat), and the mean Fresnel (17.3: the sea mirrored two thirds of what it should at grazing
 angles, which is every angle of a dawn view). The third is the meter's (the sky's level; `ocean-13`).
+
+### 17.5 What the first browser run of the items showed, and what was changed after it
+
+Batch of 17:12 (HEAD b2f5f4e9 / a5c3e110; functional 46 of 47, the one failure the far view's own assertion, since
+restated; `states.spec` on `shoreline`, 8 loads: one picture). Looked at: `dawn-el3-into`, `dawn-el8-into`,
+`climb-ocean-climb-2m`, `climb-ocean-climb-20km` (and its glint enlarged), `alt30k`, `alt3k`, `midday`, `overcast`,
+`splash`, `integrated-capsule-from-afar`.
+
+- **The dawn** became a picture: the sky keeps its colour (EV 12.26 at 8 degrees, was 9.65: the sea is brighter, the
+  meter stops down, the sky is no longer blown), the sea has waves around the capsule, the sun's path is broken by
+  the capsule's ragged shadow, no box. Left: at 3 degrees the path is a column of sparse sparkles (few facets in a
+  near pixel, and the capsule's shadow lies along it).
+- **Under cloud, first form of the mirror** (the cloud of the PIXEL's own mirrored ray, the published sky behind
+  it): `ocean-climb-2m` showed pale blue-white patches with the outlines of wave facets on the left half of the
+  sea (thin cloud in those directions let the published table through, which holds a bright cloud of its own there:
+  mirrored twice), and `dawn-el8-into` a dark region where rays met a cumulus (a side-lit cloud is not its
+  under-side). Changed (8e35feaf): the published sky is the sky wherever the sun reaches the water; in a cloud's
+  shade the cloud is looked up along the mirrored ray of the sea as a whole (the flat sea's ray turned by the full
+  slope variance), and behind a veil the clear sky's mean luminance shows, the published sky only where the ray is
+  clear or nearly so. Clear weather: no lookup along the ray at all.
+- **The ocean lab's `overcast` preset** was a flat ultramarine sea under a white sky (EV 6.5): its deck (optical
+  depth 9) passed no light in the lighting's terms, so the mirror, which shows the deck the scene is lit with, was
+  black. The lab's deck now passes what a deck of optical depth 1 passes, and the sky the lab draws, tables and
+  probes under it is that deck's under-side, even in every direction (`labs/ocean/labSky.ts`).
+- **Filaments**: the bundles are gone in `ocean-climb-20km` (two or three faint single wisps left) and in `alt30k`
+  (single irregular lines, bright in the glint's core, dark on its flanks); they still read thin there, so the
+  profile was made softer and wider (full on the line only, half at the half width, nothing from twice it; half
+  widths 0.05 to 0.17 of a cell).
+- **The capsule's image** in the lab's `splash`: a soft pale smear under the float, torn by the ripples, where
+  the grey column with ruled sides was (finding 9 of the round-2 critique).
