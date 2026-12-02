@@ -36,17 +36,23 @@
  * the sequences therefore do not make: threshold outcomes not yet written between two control ticks, and the
  * receipts of queued inputs that an input arriving at their tick brought forward (the next advance reports
  * them). The generator gives an input for the island's own tick only when nothing queued is due at it.
- * NOT RUN HERE: an island held for the ground of a lazily loaded away body (these fixtures have a flat terrain
- * on which every body is home), and `applyReported` (a replica's call).
+ * The sequences run on the flat terrain of the unit fixtures, on which every body is home. THE GROUND OF AN AWAY
+ * BODY, loaded on demand, has two flights of its own at the end of this file (the island held for the body,
+ * resumed, in the terrain regime and out of it, the body let go), decoded after every call. NOT RUN: a refusal
+ * of the terrain authority, and `applyReported` (a replica's call).
  *
  * `DECODED_REPORT=<file>` appends what a run counted; `DECODED_SEEDS`, `DECODED_CALLS`, `DECODED_LANDING_CALLS`
  * size it; `DECODED_AUDIT=0` runs the comparison without the assertion mode.
  */
 import fs from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { DefLibrary } from '@/core/contracts/defs';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import { hashLibrary } from '@/core/defs/hash';
 import { Prng } from '@/core/math/hash';
+import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
+import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
 import {
   ArmedAuditError,
@@ -57,15 +63,19 @@ import {
   FarSet,
   IslandOpError,
   orbitOf,
+  refusalText,
   type AdvanceReport,
   type FarSink,
   type Island,
   type IslandCommand,
+  type IslandDeps,
   type IslandInput,
   type IslandTimer,
   type PairHook,
   type ReservationState,
 } from '@/sim/island';
+import type { TerrainAuthority } from '@/terrain';
+import { hasTiles, terrainOf } from './lazyGround';
 import { encodeMember } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
 import { assembleVessel, decodeVessel, encodeVessel, hashBytes, libraryResolver, seededCraftIds, type Vessel } from '@/sim/vessel';
@@ -160,10 +170,10 @@ function newRig(cfg: Config): Rig {
   return { cfg, island: dress(cfg, createIsland(cfg.s.deps, { id: 'i-1', tick: TICK0, bodyId: cfg.bodyId })), far: new FarSet(cfg.frames, SINK), order: 0 };
 }
 
-/** The island decoded from the bytes of `rig`'s, and the far set made again member by member from what a store holds of each. */
-function decoded(rig: Rig): Rig {
-  const { cfg } = rig;
-  const island = dress(cfg, decodeIsland(cfg.s.deps, rig.island.encode()));
+/** The island decoded from the bytes of `rig`'s (over `deps`: a host's own, or another terrain authority's), and the far set made again member by member from what a store holds of each. */
+function decoded(rig: Rig, deps: IslandDeps = rig.cfg.s.deps): Rig {
+  const cfg: Config = deps === rig.cfg.s.deps ? rig.cfg : { ...rig.cfg, s: { ...rig.cfg.s, deps } };
+  const island = dress(cfg, decodeIsland(deps, rig.island.encode()));
   const far = new FarSet(cfg.frames, SINK);
   for (const o of rig.far.objects) {
     if (o.removed) continue;
@@ -930,4 +940,209 @@ describe('an island decoded from its codec answers every call as the island that
     }
     expect(live.island.bodyId).toBe('earth');
   });
+});
+
+// ------------------------------------------------------- an away body whose ground is loaded on demand
+
+/** The site of the away-body flights (a body-fixed direction of Iapetus; that of `lazyBody.test.ts`). */
+const SITE: Vec3 = v3.normalize({ x: 0.48, y: -0.6, z: 0.64 });
+
+/**
+ * THE STATE A SERVER IS RESTORED IN WHILE A CRAFT IS NEAR THE GROUND OF ANOTHER WORLD. Two flights about Iapetus
+ * on the baked tiles, the body served LAZILY (nothing of it in memory until an island holds it): one comes down
+ * from 60 km on a path that meets the ground (the island asks for the body, is HELD, goes on when it is in,
+ * enters the terrain regime, and a vessel is put in beside it inside the regime), one climbs from inside the
+ * regime out of it and, faster than the body's escape speed, out of reach (the body is let go). The host's
+ * protocol is the whole of it: `terrainPending` is awaited before every advance and every read; a step asked of
+ * an island that is held does nothing and says so. AFTER EVERY CALL, BEFORE THE ISLAND LOOKS AT ANYTHING AGAIN,
+ * it is decoded: most copies over the same terrain authority under a policy of their own (each asks for the
+ * body, is held and waits as any island), every twentieth over an authority that holds NOTHING; each copy is
+ * given the calls that follow and compared after each, once what it needs has been awaited: the return, the
+ * tick, the reads, every member's terrain regime and ground, the hash. Skipped without the baked tiles.
+ * (A refusal of the authority for its byte budget is not flown here.)
+ */
+describe.skipIf(!hasTiles('iapetus'))('an island decoded about an away body whose ground is loaded on demand answers as the island that was never encoded', () => {
+  let defs: DefLibrary;
+  let system: BodySystem;
+  let stable: number;
+  beforeAll(async () => {
+    defs = await loadLibraryOver();
+    system = createBodySystem(defs);
+    stable = (await terrainOf(defs, 'iapetus', false)).stableHeightAt('iapetus', SITE, 40);
+  }, 300_000);
+
+  /**
+   * The host's protocol before an advance and before a read: what the island needs is asked for and awaited.
+   * While something is in flight the island may be HELD (it needs a body that is not in): a step asked of it
+   * then does nothing and says so, which is asked here once each time, to see it said. Returns how often.
+   */
+  async function awaited(island: Island): Promise<number> {
+    let held = 0;
+    for (let p = island.terrainPending(); p !== null; p = island.terrainPending()) {
+      if (island.terrainHeld()) {
+        held++;
+        const tick = island.tick;
+        const hash = island.hash();
+        const refusal = island.step();
+        if (!refusal.held || island.tick !== tick || island.hash() !== hash) throw new Error(`an island that is held stepped all the same (tick ${tick} to ${island.tick})`);
+      }
+      await p;
+    }
+    const refused = island.terrainRefusal();
+    if (refused !== null) throw new Error(`the terrain authority refused: ${refusalText(refused)}`);
+    return held;
+  }
+
+  /** One call through the protocol; what it returned, and how often the island was held before it. */
+  async function through(rig: Rig, op: Op): Promise<{ got: string; held: number }> {
+    const held = await awaited(rig.island);
+    const got = exec(rig, op);
+    if (got !== null && typeof got === 'object' && (got as { held?: boolean }).held === true) throw new Error(`the island is held after what it needs was awaited (${say(op)})`);
+    return { got: JSON.stringify(got, plain), held };
+  }
+
+  /** What the island says of itself once what it needs has been awaited: the picture of every other test, and every member's terrain regime and ground. Also how often it was held meanwhile. */
+  async function seen(rig: Rig): Promise<{ text: string; held: number }> {
+    const held = await awaited(rig.island);
+    const island = rig.island;
+    return { held, text: JSON.stringify({ ...(picture(rig, true) as object), regimes: island.members.map((m) => [m.vessel.id, m.terrainRegime, island.hasGround(m.vessel.id)]) }, plain) };
+  }
+
+  interface Flown {
+    calls: number;
+    points: number;
+    compared: number;
+    held: number;
+    heldDecoded: number;
+    fresh: number;
+    regime: Set<string>;
+    left: Set<string>;
+    released: boolean;
+    terrain: TerrainAuthority;
+  }
+
+  /**
+   * A flight: the members at `above` metres over the stable surface of the site with `velocity(up, east, ground)`,
+   * then the calls `plan` gives (null: the flight is over). Every difference of a decoded copy throws.
+   */
+  async function flight(name: string, above: number, velocity: (up: Vec3, east: Vec3, ground: Vec3) => Vec3, plan: (rig: Rig, n: number, f: Flown) => Op | null): Promise<Flown> {
+    const terrain = await terrainOf(defs, 'iapetus', true);
+    const deps: IslandDeps = { defs, system, terrain, rules: DEFAULT_UNIVERSE_RULES };
+    const cfg: Config = { name, s: { defs, system, deps }, bodyId: 'iapetus', frames: new BodyFrames(system, terrain, undefined, DEFAULT_UNIVERSE_RULES.expiry.lostDistance), defsHash: hashLibrary(defs), initial: [], maxMembers: 9, contactRange: 0 };
+    const info = system.body('iapetus');
+    const up = quat.rotate(system.orientation('iapetus', utOfTick(TICK0)), SITE);
+    const r = v3.scale(up, info.radius + stable + above);
+    const ground = v3.cross(info.spin, r);
+    const east = v3.normalize(ground);
+    const v = velocity(up, east, ground);
+    const live = newRig(cfg);
+    const f: Flown = { calls: 0, points: 0, compared: 0, held: 0, heldDecoded: 0, fresh: 0, regime: new Set(), left: new Set(), released: false, terrain };
+    // The pilot's craft, and a second one 900 m to the east that nobody is aboard.
+    const first: Op[] = [
+      { k: 'add', craft: { id: 'alpha', stages: 7, r, v }, pilot: PILOT },
+      { k: 'add', craft: { id: 'bravo', stages: 7, r: v3.addScaled(r, east, 900), v }, pilot: null },
+      { k: 'settle', id: 'alpha' },
+      { k: 'settle', id: 'bravo' },
+      { k: 'margins' },
+    ];
+    const twins: { rig: Rig; at: number; long: boolean }[] = [];
+    let loaded = false;
+    for (let n = 0; ; n++) {
+      const op = n < first.length ? first[n]! : plan(live, n - first.length, f);
+      if (op === null) break;
+      const made = await through(live, op);
+      f.calls++;
+      f.held += made.held;
+      for (const twin of twins) {
+        const again = await through(twin.rig, op);
+        f.heldDecoded += again.held;
+        if (again.got !== made.got) throw new Error(`${name}: the island decoded after call ${twin.at} returns from call ${n + 1} (${say(op)}) otherwise than the island that was never encoded:${parting(made.got, again.got)}`);
+      }
+      // Decoded here, before the island that was never encoded looks at anything again.
+      const long = f.points % 20 === 10;
+      if (long) f.fresh++;
+      twins.push({ rig: decoded(live, long ? { defs, system, terrain: await terrainOf(defs, 'iapetus', true), rules: DEFAULT_UNIVERSE_RULES } : deps), at: n + 1, long });
+      f.points++;
+      const want = await seen(live);
+      f.held += want.held;
+      for (const twin of twins) {
+        const got = await seen(twin.rig);
+        f.heldDecoded += got.held;
+        f.compared++;
+        if (got.text !== want.text) throw new Error(`${name}: the island decoded after call ${twin.at} is, after call ${n + 1} (${say(op)}), not the island that was never encoded:${parting(want.text, got.text)}`);
+      }
+      // A copy over the host's own authority goes on for six calls; one over an authority of its own for sixty (it holds the body a second time).
+      for (let k = twins.length - 1; k >= 0; k--) {
+        const twin = twins[k]!;
+        if (n + 1 - twin.at < (twin.long ? 60 : 6)) continue;
+        twin.rig.island.dispose();
+        twins.splice(k, 1);
+      }
+      for (const m of live.island.members) {
+        if (m.terrainRegime) f.regime.add(m.vessel.id);
+        else if (f.regime.has(m.vessel.id)) f.left.add(m.vessel.id);
+      }
+      if (terrain.bodyLoaded('iapetus')) loaded = true;
+      else if (loaded) f.released = true;
+    }
+    for (const twin of twins) twin.rig.island.dispose();
+    const last = live.island.member('alpha');
+    const where = last ? `alpha ${Math.round(v3.len(live.island.stateOf('alpha')!.r) - info.radius - stable)} m over the stable surface of the site's height, ${last.mode}, ${String(live.island.integrationCause('alpha'))}, ` : '';
+    live.island.dispose();
+    tell(`decoded islands, ${name}: ${where}${live.island.tick - TICK0} ticks, ${f.calls} calls, ${f.points} decode points (${f.fresh} over a terrain authority that held nothing), ${f.compared} comparisons, held ${f.held} times (the copies ${f.heldDecoded} times), in the regime: ${[...f.regime].join(', ') || '-'}, out of it again: ${[...f.left].join(', ') || '-'}, the body let go: ${f.released}`);
+    return f;
+  }
+
+  /** The next call of a host that flies whatever the island allows: a step where a member must be integrated, else a rails advance. */
+  const fly = (rig: Rig, span: number): Op => (rig.island.mustIntegrate() ? { k: 'step' } : { k: 'advance', to: rig.island.tick + span });
+
+  it('coming down from 60 km: held for the body its path meets, resumed, into the terrain regime, a vessel put in beside it there', async () => {
+    let inRegime = 0;
+    let guest = -1;
+    const f = await flight(
+      'Iapetus, the descent',
+      60_000,
+      (up, _east, ground) => v3.add(ground, v3.scale(up, -350)),
+      (rig, n) => {
+        const island = rig.island;
+        const alpha = island.member('alpha');
+        if (!alpha || n > 2500) return null;
+        if (alpha.terrainRegime) inRegime++;
+        if (inRegime > 260) return null;
+        // Forty calls into the regime a vessel is put in 700 m from the pilot's craft, inside the regime itself; the margins are taken five calls later.
+        if (inRegime === 40 && guest < 0) {
+          guest = n;
+          const s = island.stateOf('alpha')!;
+          return { k: 'add', craft: { id: 'charlie', stages: 7, r: v3.add(s.r, v3.scale(v3.normalize(v3.cross(s.r, s.v)), 700)), v: v3.clone(s.v) }, pilot: null };
+        }
+        if (guest >= 0 && n === guest + 5) return { k: 'margins' };
+        return fly(rig, 240);
+      },
+    );
+    expect(f.held).toBeGreaterThan(0);
+    expect(f.heldDecoded).toBeGreaterThan(0);
+    expect(f.fresh).toBeGreaterThan(3);
+    expect([...f.regime].sort()).toEqual(['alpha', 'bravo', 'charlie']);
+    expect(f.points).toBeGreaterThan(300);
+  }, 1_800_000);
+
+  it('climbing from inside the terrain regime: out of the regime, out of reach of the ground, the body let go', async () => {
+    let after = 0;
+    const f = await flight(
+      'Iapetus, the climb',
+      1200,
+      // (Faster than the body's escape speed: a craft that would fall back stays within reach of the ground all the way.)
+      (up, _east, ground) => v3.add(ground, v3.scale(up, 800)),
+      (rig, n, flown) => {
+        if (rig.island.members.length === 0 || n > 4000) return null;
+        if (flown.released && after++ > 20) return null;
+        return fly(rig, n < 700 ? 240 : 2400);
+      },
+    );
+    expect(f.held).toBeGreaterThan(0);
+    expect([...f.regime].sort()).toEqual(['alpha', 'bravo']);
+    expect([...f.left].sort()).toEqual(['alpha', 'bravo']);
+    expect(f.released).toBe(true);
+    expect(f.points).toBeGreaterThan(100);
+  }, 1_800_000);
 });

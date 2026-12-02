@@ -96,7 +96,17 @@ that do not renew: the restore lane over seeds 400 to 439 and 716 to 731 equal, 
 green, and NOT ONE `ReplayLanding` constructed in them (so `restoredInexact` stayed empty; the gate of 1,000 is
 yours to run). What a checkpoint still does not hold, each a REPORT and no state (hand-off 1.6, the table): the
 receipts of queued inputs that an input arriving at their tick brought forward (the next advance reports them),
-and threshold outcomes not yet written between two control ticks. One bit of state about an AWAY body is not
-written either (a member that came since the island last looked at the terrain regimes: at most three ticks
-of another `terrainRegime` flag after a restore that falls between the two); it is the lead's to decide.
+and threshold outcomes not yet written between two control ticks (hand-off 1.6, WHAT A DECODED ISLAND DOES NOT
+REPORT AGAIN, says exactly which reports a host makes durable before a kill).
 Re-run: `npx vitest run tests/unit/sim-island/decoded.test.ts`, your restore lane.
+
+SECOND PART OF THE ROUND (the lead's word after the first report). About an AWAY body one more memory was
+found and removed: the island knew which members had come since it last looked at the terrain regimes, and a
+copy decoded between a vessel's coming (added, born) and that look left it out of the regime until the next
+control tick. The rule reads the state now: about an away body every member that is not in the regime is
+looked at at every look (`terrainPending`, the start of every step and advance), so it is in the regime at
+once, in the decoded copy as in the island that was never encoded. Home bodies are untouched. The property
+test has two flights about Iapetus with the body loaded on demand (held, resumed, into the regime, a vessel
+put in beside the craft there, out of the regime, out of reach), decoded after every call, every twentieth
+copy over a terrain authority that holds nothing: 1,328 decode points, 12,656 comparisons, 0 differences;
+both fail on the tree before. A refusal of the authority is not flown there.

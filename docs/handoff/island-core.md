@@ -38,7 +38,8 @@ steps and 65,670 rails advances in the run's own record (`out/mission/nominal.js
 suite is **38 of 39**, the one red being the two tile-set identity lines of the golden (the Earth's and the
 Moon's tiles were re-baked since it was recorded; re-recording waits for the user's consent: not this
 package's, and not touched). `npx vitest run src/sim tests/unit/sim-island tests/unit/sim-world
-tools/dev/boundaries.test.ts`: 390 of 390 in 50 files.
+tools/dev/boundaries.test.ts`: 392 of 392 in 50 files. Both again, with the same three numbers of the flight,
+after the round's second part (the regimes about an away body, 0.6).
 
 ### 0.2 The second review's findings (docs/qa/v2/island-core.review-2.md)
 
@@ -266,12 +267,16 @@ was 25 km for every body (`TERRAIN_QUERY_CEILING`, and a literal in the proximit
 hands over `max(25 km, top + GROUND_CEILING_MARGIN)` per body: 25 km on the Earth, the Moon and every staged
 body but MARS (top 27,801 m: 32,801 m). Before, a craft above 25 km flew through Olympus Mons.
 
-**A NEWCOMER'S REGIME** (away bodies only). A member that is added, born or restored about an away body is put
-in the terrain regime at the island's next look (`terrainPending`, the next advance), with the disc under it
-asked for, instead of at the next control tick; one that is restored in the regime keeps what its bytes say
-and has its disc asked for again. About a home body the regime of a newcomer is looked at where it always
-was, at the next control tick (nothing moves there; a member restored inside the regime about the Earth or the
-Moon takes up to three steps on whatever is resident, as before).
+**ENTERING THE REGIME AT ONCE** (away bodies only; the rule as the sixth builder left it, 0.6). About an away
+body a member that is NOT in the terrain regime is looked at at EVERY look of the island (`terrainPending`,
+the start of every step and rails advance, once the island has the ground it needs): one that is added, born
+or come down inside the regime is in it at once, with the disc under it asked for, instead of at the next
+control tick. A member that IS in the regime leaves it where it always did, at the work of a control tick; one
+that is restored in the regime keeps what its bytes say and has its disc asked for again. The rule reads the
+member's state and nothing else (until 0.6 it looked only at members that "came since the last look", which
+`encode` does not write). About a home body the regimes are looked at where they always were, at the control
+ticks (nothing moves there; a member restored inside the regime about the Earth or the Moon takes up to three
+steps on whatever is resident, as before).
 
 **What changed in section 1 under universe-directory.** No signature you call changed incompatibly. NEW on
 `Island`: `terrainHeld()`, `terrainRefusal()`, `hasGround(id)`, `dispose()` (CALL IT for every island you let
@@ -420,7 +425,7 @@ schedule was made unable to answer otherwise, and is HELD to the rule by an asse
   0.028 and 0.012 us per member-second stepped at 100, 1,000 and 10,000 members; 0.018, 0.007 and 0.007 as
   islands of 64 by rails advances; one conic change 0.22, 1.1 and 26 ms.
 
-**The property test** (`tests/unit/sim-island/decoded.test.ts`, 5 tests, about 100 s; `DECODED_REPORT=<file>`
+**The property test** (`tests/unit/sim-island/decoded.test.ts`, 7 tests, about 120 s; `DECODED_REPORT=<file>`
 appends the counts, `DECODED_SEEDS`, `DECODED_CALLS`, `DECODED_AUDIT=0`). Seven configurations (Armed members
 beside integrated ones; the same with a pair hook that puts members within 150 m in the contact regime; a
 converging cluster; neighbours that ignite; three craft at the edge of the Moon's sphere, which the island
@@ -451,10 +456,32 @@ crosses; the star's sphere at 1 AU and at 30 AU), the assertion mode on in every
   ticks on, the decoded one stood); the hand-over put off at a landing (the never-encoded island handed over
   one step later, the decoded one not at all). The slot order of events of one tick was made by reading; no
   test differed on it.
-- NOT IN IT, said plainly: an island HELD for the ground of a lazily loaded away body (the sequences run on
-  the flat terrain of the unit fixtures, where every body is home; universe-directory's restore suite has that
-  case); threshold outcomes; an input given for the island's tick while one queued for it is due (the last
-  three rows of the table in 1.6 are why).
+- **THE GROUND OF AN AWAY BODY, loaded on demand** (the lead's second word on this round; the same file, two
+  flights about Iapetus on the baked tiles, skipped without them; the sequences above run on the flat terrain
+  of the unit fixtures, where every body is home). One comes down from 60 km on a path that meets the ground:
+  the island asks for the body, is HELD, goes on when it is in, enters the terrain regime, and a vessel is put
+  in 700 m beside the pilot's craft inside the regime. One climbs from inside the regime out of it and, faster
+  than the escape speed, out of reach: the body is let go. The host's protocol throughout (`terrainPending`
+  awaited before every advance and read; a step asked of a held island does nothing, says `held`, and is
+  checked to change neither tick nor hash). AFTER EVERY CALL, before the never-encoded island looks at
+  anything again, it is decoded: most copies over the same authority under their own policy (each asks, is
+  held, waits), every twentieth over an authority that holds NOTHING; each goes on for 6 (60) calls and is
+  compared after each. **The descent: 345 calls and decode points (17 over an authority that held nothing),
+  3,234 comparisons, the copies held 345 times. The climb: 983 calls and decode points (49), 9,422
+  comparisons, the copies held 961 times. 0 differences.**
+- **What the away-body flights found: the member that "came since the last look".** About an away body the
+  island put a vessel that was added or born inside the terrain regime into it at its next look, and knew
+  which vessels those were by a flag `encode` does not write; a copy decoded between a vessel's coming and
+  that look left it out of the regime until the next control tick (the `terrainRegime` flag of the hash, and
+  when its disc is asked for). Both flights failed on it on the tree before (the climb at its first call, the
+  descent at the vessel put in beside the craft). MENDED BY A RULE ON THE STATE, nothing written: about an away
+  body every member that is NOT in the regime is looked at at every look (0.4, ENTERING THE REGIME AT ONCE;
+  `IslandImpl.regimeLook`), so a member that comes down into the regime between two control ticks is in it up
+  to three ticks earlier than before, whoever it is; leaving is where it was, at the control ticks; home bodies
+  are untouched (the mission's flight is the proof).
+- NOT IN IT, said plainly: a REFUSAL of the terrain authority (its byte budget); threshold outcomes; an input
+  given for the island's tick while one queued for it is due (1.6, WHAT A DECODED ISLAND DOES NOT REPORT
+  AGAIN, is why); `applyReported`.
 
 **For universe-directory (the host).** Nothing is called differently. `HostOptions.renew` is no longer needed
 (and its cost with it). The fuzzer's restore lane on hosts that do not renew, run on this tree: seed 412 by
@@ -821,10 +848,33 @@ every field of the island and of a member that `encode` does not write; 0.6):**
 | `counters`, names, `previous`, the environments' caches, `stateTick` / `sunTick` of an Armed member | nothing but themselves (`counters` begin again; an Armed member's sun sample is a function of the tick and its conic) |
 | `recordOps`, the pair hook, the assertion mode | the host's settings: it sets them again on the island it decodes |
 | Terrain requests, hints, the island's hold of an away body, `groundActive` | what the terrain authority is asked and `terrainPending` returns. On an away body nothing a member reads of its ground is defined before the first awaited `terrainPending()` after a decode (invariant 12 says so of every restore) |
-| The operations the island made itself in its last step (`own`) | `applyReported` of its own copy (1.4: it falls back on the state) |
-| Outcomes not yet written (a threshold outcome since the last control tick, `recordOps`) | A REPORT: the `outcome` operation of the next control tick is not written. No state |
-| **The receipts brought forward** (`carried`): an input that arrives AT the island's tick while inputs queued for that tick are due applies them all (1.3), and what the others did (their command outcomes, events, operations, arrivals) is reported by the NEXT `step` / `advanceTo` | A REPORT: that next report is without them. No state. A host that never gives an input for the island's tick while it has queued one for it (1.3: it gives them before the island reaches the tick), or that writes no checkpoint between such an input and the next advance, never meets it |
-| **About an AWAY body: that a member came since the island last looked at the regimes** (`regimeSeen`) | STATE, for at most three ticks: a member added or born inside the terrain regime is put in it at the island's next look (0.4); decoded between the two, it is put in it at the next control tick instead (the `terrainRegime` flag of the hash, and when its disc is asked for). About a home body nothing. NOT MENDED: it is one bit a member that `encode` would have to write, or another rule for a newcomer (the lead's) |
+| The operations the island made itself in its last step (`own`) | `applyReported` of its own copy (1.4: it falls back on the state; item 4 below) |
+| Outcomes not yet written, and the receipts brought forward | TWO REPORTS, no state: the next paragraph says exactly which |
+
+(Until the sixth builder's round the island also remembered, about an AWAY body, which members had come since it
+last looked at the terrain regimes, and a decoded island left such a member out of the regime for up to three
+ticks. That memory is gone: 0.4, ENTERING THE REGIME AT ONCE; 0.6.)
+
+**WHAT A DECODED ISLAND DOES NOT REPORT AGAIN** (a restored island, and a replica made at an `islandEnter`):
+whoever needs one of these after a kill has made it durable BEFORE the kill. The STATE that each of them
+speaks of is in the bytes in every case.
+1. **Whatever a call has returned.** The island keeps no report: every `AdvanceReport` of a `step` or an
+   `advanceTo` (events, operations, command outcomes, departures, arrivals, re-plans, the frame change) and
+   every `InputReceipt` is the caller's the moment it is returned.
+2. **The receipts brought forward.** When an input stamped for the island's tick (or earlier) is given while
+   inputs QUEUED for that tick are still due, the call applies all of them (1.3) and returns the receipt of
+   the input that was given, alone. What the queued ones did, each one's command outcome (`commands`) and the
+   events, operations, departures, arrivals, re-plans and frame change of applying it, is held for the report
+   of the NEXT `step` or `advanceTo`, and is not written by `encode`: an island decoded between that call and
+   that advance never reports it.
+3. **The outcomes not yet written.** An authoritative island with `recordOps` writes, in the step that ENDS on
+   a control tick, one `outcome` operation for every member that had a threshold outcome, or was born of one,
+   in a step since the last control tick (1.4). Which members those are is not written by `encode`: an island
+   decoded at a tick that is not a control tick does not write the `outcome` operations of the control tick
+   that follows for the steps before the decode. (Their `split` and `destroy` operations and their events were
+   returned by those steps: item 1.)
+4. **A replica's own copies** (1.4): after a decode `applyReported` does not know which operations of its last
+   step the island made itself, and tells them by the state instead; a split that makes no vessel it cannot tell.
 
 ### 1.7 `mode: 'predict'` may and may not
 
@@ -935,8 +985,8 @@ pairs, U5 pairs, capture slots, seats sorted by account, queued inputs in the ca
   tests/unit/sim-world/lazyBody.test.ts` (12 tests, about 60 s; the baked tiles of the staged bodies).
 - A decoded island against the island that was never encoded, and the far set made again (0.6):
   `DECODED_REPORT=<file> node tools/dev/heavy.mjs --class=cpu -- npx vitest run
-  tests/unit/sim-island/decoded.test.ts tests/unit/sim-island/far.test.ts` (12 tests, about 100 s; the file
-  gets the counts). As a consumer: `FUZZ_ISLAND_FROM=400 FUZZ_ISLAND_RESTORE_SEQUENCES=40 npx vitest run
+  tests/unit/sim-island/decoded.test.ts tests/unit/sim-island/far.test.ts` (14 tests, about 120 s; the file
+  gets the counts; two of them need the baked tiles of Iapetus). As a consumer: `FUZZ_ISLAND_FROM=400 FUZZ_ISLAND_RESTORE_SEQUENCES=40 npx vitest run
   tests/universe/fuzz-islands.test.ts -t "killed and restored"` (universe-directory's lane, hosts that do not renew).
 - The second review's tests alone: `npx vitest run tests/unit/sim-island/replica.test.ts
   tests/unit/sim-island/reads.test.ts tests/unit/sim-island/linked.test.ts tests/unit/sim-island/inputs.test.ts

@@ -151,8 +151,6 @@ export interface Rec {
   gateUt: number | null;
   /** Armed: its conic comes within reach of the ground of the island's body (the island holds the body for it). Not state: the conic says it. */
   groundPath: boolean;
-  /** The member's terrain regime has been looked at since it came (false: `newcomers` does at the island's next look). Not state. */
-  regimeSeen: boolean;
   /** What the Armed tier's schedule knows of this member (./armed.ts); events that carry another serial are void. Not state. */
   model: ArmedModel | null;
   serial: number;
@@ -670,8 +668,8 @@ export class IslandImpl implements Island {
     } else if (this.groundBody !== null && (this.groundBody !== this.bodyId || this.recs.length === 0 || (this.tick % CONTROL_TICKS === 0 && !this.needsGround(this.deps.rules.terrain.requestRadarAltitude)))) {
       this.dropGround();
     }
-    // The members that came since the last look are put in the regime they are created or were restored in.
-    if (this.regimeDue && free) this.newcomers();
+    // About an away body: a member that is not in the terrain regime is looked at at every look (`regimeLook`).
+    if (free && !base.home) this.regimeLook();
     // (Nothing was ever refused: no slot to look at.)
     if (this.policy.refused === 0) return free;
     for (const rec of this.active) {
@@ -903,7 +901,6 @@ export class IslandImpl implements Island {
       armedAt: -1,
       gateUt: null,
       groundPath: false,
-      regimeSeen: false,
       model: null,
       serial: 0,
       evSerial: 0,
@@ -923,7 +920,6 @@ export class IslandImpl implements Island {
     for (let k = i; k < this.recs.length; k++) this.recs[k]!.slot = k;
     this.byVesselId.set(rec.vessel.id, rec);
     this.activate(rec);
-    this.regimeDue = true;
   }
 
   add(vessel: Vessel, options: AddOptions = {}): IslandMember {
@@ -968,8 +964,6 @@ export class IslandImpl implements Island {
   /** Put a decoded member back exactly as it was encoded: its state is already in the island's frame, and nothing is derived. */
   restoreMember(vessel: Vessel, o: AddOptions): Rec {
     const rec = this.newRec(vessel, o);
-    // (Its regime is what its bytes say: `newcomers` only asks for its disc again.)
-    rec.regimeSeen = true;
     this.insert(rec);
     this.sunToEnv(rec);
     return rec;
@@ -1829,35 +1823,37 @@ export class IslandImpl implements Island {
   }
 
   /**
-   * The members that came since the last look (added, born of another, restored) about an AWAY body, once the
-   * island has the ground they need. One that is created inside the terrain regime is in it AT ONCE, with the
-   * disc under it asked for, and not only from the next control tick (up to three steps on data nobody asked
-   * for: on a lazy body that is the resident pyramid alone). One that is restored in the regime keeps what its
-   * bytes say (the regime of a member is state) and has its disc asked for again. A host that awaits
-   * `terrainPending` before its next advance has the disc under every such member. (About a home body the
-   * regime of a newcomer is looked at where it always was, at the next control tick: nothing moves there.)
+   * THE REGIMES AT A LOOK, about an AWAY body, once the island has the ground its members need (`groundGate`:
+   * before every step and rails advance, and when a host asks `terrainPending`). A member that is NOT in the
+   * terrain regime is looked at at EVERY look: one that is created, put in, born or come down inside the regime
+   * is in it AT ONCE, with the disc under it asked for, and not only from the next control tick (up to three
+   * steps on data nobody asked for: on a lazy body that is the resident pyramid alone). A member that IS in the
+   * regime stays in it until the work of a control tick finds it out of it (`terrainWork`); here its disc is
+   * asked for again when the policy does not hold it (an island that was decoded has asked for nothing yet). A
+   * host that awaits `terrainPending` before its next advance has the disc under every such member.
+   * THE RULE READS THE MEMBER'S STATE AND NOTHING THE ISLAND REMEMBERS. It used to look only at the members
+   * that "came since the last look", a memory `encode` does not write: an island decoded between a vessel's
+   * coming and that look left it out of the regime until the next control tick, where the island that was
+   * never encoded had it in (request island-core-11). (About a home body the regimes are looked at where they
+   * always were, on the control-tick cadence: nothing moves there.)
    */
-  private newcomers(): void {
-    this.regimeDue = false;
+  private regimeLook(): void {
     const base = this.frames.base(this.bodyId);
+    if (!base.hasTerrain) return;
     for (const rec of this.active) {
-      if (base.home || !base.hasTerrain) rec.regimeSeen = true;
-      else if (!rec.regimeSeen) this.regimeOf(rec);
-      else if (rec.terrainRegime && this.policy.stateOf(`vessel:${rec.vessel.id}`) === null && this.memberHasGround(rec, this.ut)) {
+      if (!rec.terrainRegime) this.regimeOf(rec);
+      else if (this.policy.stateOf(`vessel:${rec.vessel.id}`) === null && this.memberHasGround(rec, this.ut)) {
         const r = this.posOf(rec, this.ut);
         this.policy.track(`vessel:${rec.vessel.id}`, this.bodyId, base.info.radius, quat.rotateInv(this.frames.orientAt(this.bodyId, this.ut), v3.normalize(r)), VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE);
       }
     }
   }
-  /** A member came since the regimes were last looked at (`newcomers`). Not state. */
-  private regimeDue = false;
 
   /** The terrain regime of one member at the island's tick, the disc under it, and the warming of where a piloted one comes down. */
   private regimeOf(rec: Rec): void {
     const base = this.frames.base(this.bodyId);
     const terrain = this.deps.rules.terrain;
     const ut = this.ut;
-    rec.regimeSeen = true;
     if (!base.hasTerrain) {
       rec.terrainRegime = false;
       return;
