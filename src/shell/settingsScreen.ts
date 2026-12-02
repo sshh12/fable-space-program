@@ -213,7 +213,8 @@ function graphicsScreen(ctx: ScreenCtx, x: SettingsExtras, g: GraphicsHost): Scr
     const rowLabel = graphicsRows(v, g, fmt).find((r) => r.id === focusRow)?.label ?? '';
     cells.forEach((c, i) => {
       const p = cellParts[i]!;
-      setText(p.label, i === 0 ? rowLabel : ' ');
+      // The row's name stands over its first level; the other cells keep that line (a no-break space), so every level's name is on one baseline.
+      setText(p.label, i === 0 ? rowLabel : ' ');
       setText(p.name, c.name);
       setText(p.cost, c.cost || '—');
       setText(p.frame, c.frame || 'not measured yet');
