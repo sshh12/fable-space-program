@@ -398,9 +398,12 @@ Review 2 (`docs/qa/v2/universe-directory.review-2.md`, section 2):
 Every rule on. A shared machine (about ten agents, three CPU slots): durations are not stated. WHAT deab8ef6
 CHANGES FOR A HOST THAT WRITES AHEAD (the hosts of every gate): `UniverseHost.settle` returns before a loop that
 would do nothing, `rowRadius` answers the same number from its last call, `tell` makes no closure; `flush` changes
-only under `checkpoints: null`, and the observer is not in a gate. THE THREE GATES OF THE TABLE WERE STARTED AGAIN
-ON deab8ef6 at 19:19 UTC; this paragraph is replaced by their result when they end. Until it is, the gates of
-record are the rows below, on 8356e0fc.
+only under `checkpoints: null`, and the observer is not in a gate. **THE THREE GATES OF THE TABLE WERE RUN AGAIN ON
+deab8ef6, THE FINAL TREE, WITH THE SAME COMMANDS, AND ARE GREEN WITH THE SAME COUNTS TO THE LAST DIGIT: the plain
+island gate 3,000 sequences, 0 failed; the restore lane on real islands 1,000 sequences, 6,002 kills and restores,
+39,994 operations compared, 0 sequences differ; the first lane 10,000 sequences, 599,660 operations, green, its
+restore lane and the pad crowd's 1,000 sequences each, 11,835 kills and restores, 239,000 lines each, all equal.**
+The rows below are the same gates on 8356e0fc.
 
 | Gate | Command (through `node tools/dev/heavy.mjs --class=cpu --`) | Tree | Result |
 |---|---|---|---|
