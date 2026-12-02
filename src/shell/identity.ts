@@ -30,12 +30,20 @@ export interface IdentityFlow {
   checking: boolean;
   /** When the name last changed (performance.now ms); the check waits CHECK_AFTER_S after it. */
   typedAt: number;
-  /** The code, from the account's creation until the player confirms it is saved; null otherwise. */
+  /** The code, from the moment the service states it until the player confirms it is saved; null otherwise. */
   recoveryCode: string | null;
+  /**
+   * Where the code came from: the account's creation, a recovery (the code that was typed is used up: this is the
+   * one that works now, ARCHITECTURE 25) or a new code asked for in Settings (the old one stopped working).
+   */
+  why: 'created' | 'recovered' | 'renewed';
   error: string | null;
 }
 
-export const newIdentityFlow = (): IdentityFlow => ({ phase: 'choose', name: '', check: null, checkedName: '', checking: false, typedAt: 0, recoveryCode: null, error: null });
+export const newIdentityFlow = (): IdentityFlow => ({ phase: 'choose', name: '', check: null, checkedName: '', checking: false, typedAt: 0, recoveryCode: null, why: 'created', error: null });
+
+/** The flow of a code that replaces one (after a recovery, or a new code from Settings): shown and held exactly as at creation. */
+export const replacedCodeFlow = (recoveryCode: string, why: 'recovered' | 'renewed'): IdentityFlow => ({ ...newIdentityFlow(), phase: 'shown', recoveryCode, why });
 
 /**
  * True when Play must pass through the identity screen first: a page with the seam and no callsign yet, or a
@@ -216,7 +224,7 @@ function recoveryView(ctx: ScreenCtx, host: IdentityHost, flow: IdentityFlow, do
     a.click();
     setText(said, 'Saved to your downloads.');
   });
-  const saved = primary('recovery-saved', 'I have saved it', 'On to the hangar', () => {
+  const saved = primary('recovery-saved', 'I have saved it', flow.why === 'created' ? 'On to the hangar' : 'Back to Settings', () => {
     // Confirmed: the code leaves the memory and the page before anything else happens.
     flow.recoveryCode = null;
     codeNode.textContent = '';
@@ -229,9 +237,11 @@ function recoveryView(ctx: ScreenCtx, host: IdentityHost, flow: IdentityFlow, do
     codeNode,
     el('div', 'sh-btns', copy, download, said),
     el('p', 'sh-body', 'If this browser forgets you (cleared data, a private window), this code is the only way back to ', playerText(callsign, CALLSIGN_FIELD_MAX), ' and your ships.'),
+    // A code that replaces one: say plainly that the old one is dead (the player may still hold it on paper).
+    ...(flow.why === 'recovered' ? [el('p', 'sh-body', 'The code you typed is used up and no longer works. This is the one that works from now on.')] : flow.why === 'renewed' ? [el('p', 'sh-body', 'The code you saved before no longer works. This is the one that works from now on.')] : []),
     el('p', 'sh-body sh-dim', 'We cannot recover it for you. It is shown until you confirm below, and never again.'),
   );
-  const main = el('div', 'sh-rail-body', titles('Save your recovery code', el('span', '', 'Welcome, ', playerText(callsign, CALLSIGN_FIELD_MAX))), body);
+  const main = el('div', 'sh-rail-body', titles(flow.why === 'created' ? 'Save your recovery code' : 'Save your new recovery code', el('span', '', flow.why === 'recovered' ? 'Welcome back, ' : flow.why === 'renewed' ? 'For ' : 'Welcome, ', playerText(callsign, CALLSIGN_FIELD_MAX))), body);
   main.dataset['testid'] = 'recovery';
   return {
     main,

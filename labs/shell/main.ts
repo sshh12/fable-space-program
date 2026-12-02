@@ -221,7 +221,8 @@ async function boot(): Promise<void> {
     });
   };
 
-  const display = displayId ? { vehicleId: displayId, parts: displayParts } : {};
+  // The craft's own name on every card that names it (the fake's default name is a builder's word, not a craft's).
+  const display = displayId && displayVehicle ? { vehicleId: displayId, parts: displayParts, vesselName: displayVehicle.name } : {};
   const sim = createFakeSession(defs, { scene: 'pad', siteId: site.id, ut, ground: { height: padElevation, originHeight: -stackLow, clearance: homePad.mountHeight }, ...display });
   const app = await createLabApp({ canvas, name: 'shell', defs, sim, features: [], autoReady: false });
   const errors = (m: string): void => app.testApi.reportError(m);
@@ -627,7 +628,7 @@ async function boot(): Promise<void> {
         case 'resume': {
           if (query.get('resume') !== '1') {
             // This lab's session holds one craft, on its pad: there is no ship to fly to, and it says so.
-            window.setTimeout(() => shell.flightEnded({ cause: 'resumeRefused', craftName: null, reason: 'This page has no ship to fly to: its session holds one craft, on the pad.' }), 600);
+            window.setTimeout(() => shell.flightEnded({ cause: 'resumeRefused', craftName: null, reason: 'That ship cannot be reached right now.' }), 600);
             return;
           }
           // &resume=1: the resume is ACCEPTED. This page's one craft stands in for the ship: the flight goes to it,

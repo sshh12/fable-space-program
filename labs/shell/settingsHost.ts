@@ -139,7 +139,7 @@ export async function createLabGraphicsHost(deps: LabGraphicsDeps): Promise<Grap
       // How long a run takes: this record's own run when it has one, else the table's nominal time (the reference
       // machine's; request shell-menu-7, granted).
       seconds: record?.runMs != null ? record.runMs / 1000 : table.calibration.nominalSeconds,
-      unavailable: deps.scriptedCalibration ? null : 'Not on this page: it shows the menu alone and has no flight to measure. The game runs it.',
+      unavailable: deps.scriptedCalibration ? null : 'The calibration is not available here.',
       run: deps.scriptedCalibration
         ? (onProgress) => {
             // The screen's states only: the run's steps at a tenth of their length, nothing measured, the record as it was.
@@ -149,7 +149,7 @@ export async function createLabGraphicsHost(deps: LabGraphicsDeps): Promise<Grap
                 onProgress({ phase: steps[i]!.phase, index: i, of: shots.length, label: steps[i]!.label, elapsedS: 0 });
                 await new Promise((r) => setTimeout(r, 700));
               }
-              return { outcome: 'calibrated' as const, preset: gs.model().preset, notes: ['This page played the run’s steps only: nothing was measured.'] };
+              return { outcome: 'calibrated' as const, preset: gs.model().preset, notes: ['This was a rehearsal of the steps: nothing was measured.'] };
             })();
           }
         : null,

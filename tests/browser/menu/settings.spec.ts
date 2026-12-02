@@ -59,7 +59,9 @@ test('Settings > Graphics: the profile of this machine, a change applied to the 
   // The list: what can be set, with what is in force; one honest line about sound and no row for it.
   await expect(page.locator('[data-focus="sec-graphics"]')).toContainText('Chosen for this machine');
   await expect(page.locator('[data-focus="sec-graphics"]')).toContainText('Ultra');
-  await expect(page.locator('[data-testid="sound-line"]')).toContainText('not built yet');
+  // In a player's words, not a builder's (review 2, "developer words on player screens").
+  await expect(page.locator('[data-testid="sound-line"]')).toContainText('comes with a later update');
+  await expect(page.locator('[data-testid="sound-line"]')).not.toContainText('not built');
   await expect(page.locator('[data-focus^="sec-"]')).toHaveCount(4);
   await shot(page, 'settings-list-1280');
   expect(await clipped(page)).toEqual([]);
@@ -84,7 +86,7 @@ test('Settings > Graphics: the profile of this machine, a change applied to the 
   await expect(page.locator('[data-testid="graphics-estimate"]')).toContainText(/\d of 11\.0 ms/);
   // This page cannot fly the calibration and says so in words; the action is there, closed.
   await expect(page.locator('[data-focus="set-calibrate"]')).toHaveAttribute('aria-disabled', 'true');
-  await expect(page.locator('[data-testid="graphics-calibration"]')).toContainText('Not on this page');
+  await expect(page.locator('[data-testid="graphics-calibration"]')).toContainText('The calibration is not available here');
   // The hero is the craft on its pad: the scene every setting shows in.
   expect((await page.evaluate(() => window.__shell!.hero())).subject).toBe('turntable');
   expect(await clipped(page)).toEqual([]);
@@ -135,8 +137,18 @@ test('Settings > Graphics: the profile of this machine, a change applied to the 
   await page.locator('[data-focus="set-clouds"] .sh-arrow').first().click();
   await page.waitForFunction(() => window.__shell!.quality()?.levels['clouds'] === 'medium', undefined, { timeout: 15_000 });
 
-  // R: back to the calibration's values; nothing of the player's is left, and the screen says whose values these are.
+  // R: back to the calibration's values. It ASKS first (review 2, N15: every own choice went at one key): "Keep my choices" changes nothing.
   await page.keyboard.press('KeyR');
+  await waitModal(page, 'resetGraphics');
+  await expect(page.locator('[data-testid="modal-resetGraphics"]')).toContainText('The 2 settings you changed yourself');
+  await page.keyboard.press('Escape');
+  await waitModal(page, null);
+  expect((await quality(page))?.levels['clouds']).toBe('medium');
+  // Confirmed: nothing of the player's is left, and the screen says whose values these are.
+  await page.keyboard.press('KeyR');
+  await waitModal(page, 'resetGraphics');
+  await page.keyboard.press('Enter');
+  await waitModal(page, null);
   await page.waitForFunction(() => {
     const l = window.__shell!.quality()?.levels;
     return l?.['clouds'] === 'ultra' && l?.['shadows'] === 'ultra';
@@ -154,6 +166,9 @@ test('Settings > Graphics: the profile of this machine, a change applied to the 
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__shell!.quality()?.levels['clouds'] === 'low', undefined, { timeout: 15_000 });
   await page.keyboard.press('KeyR');
+  await waitModal(page, 'resetGraphics');
+  await expect(page.locator('[data-testid="modal-resetGraphics"]')).toContainText('The one setting you changed yourself');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__shell!.quality()?.levels['clouds'] === 'ultra', undefined, { timeout: 15_000 });
 
   // Back: the page, then the list, then Play.
@@ -272,8 +287,49 @@ test('a stale calibration is said plainly; nothing measured shows no cost; the c
   await page.locator('.sh-dialog input').fill('7kq2 m9xd 4tpw cc8h r3nv');
   await page.keyboard.press('Enter');
   await waitModal(page, null);
-  await expect(page.locator('.sh-status')).toContainText('Welcome back');
+  // THE CODE IS ROTATED ON USE (ARCHITECTURE 25; review 2, N6): the one that was typed is dead, and the new one
+  // is shown through the recovery screen exactly as at creation, holding the menu until it is confirmed.
+  const hooksNow = (): Promise<{ state: string; lock: string | null }> => page.evaluate(() => window.__shell!.hooks());
+  await page.waitForFunction(() => window.__shell!.hooks().lock === 'identity');
+  const code = page.locator('[data-testid="recovery-code"]');
+  await expect(page.locator('[data-testid="recovery"]')).toContainText('Save your new recovery code');
+  await expect(page.locator('[data-testid="recovery"]')).toContainText('Welcome back, KESTREL-41');
+  await expect(page.locator('[data-testid="recovery"]')).toContainText('The code you typed is used up');
+  const first = (await code.innerText()).trim();
+  expect(first).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/);
+  expect(first).not.toBe('7KQ2-M9XD-4TPW-CC8H-R3NV');
+  expect(await page.evaluate((c) => [window.__shell!.identity.knows('7KQ2-M9XD-4TPW-CC8H-R3NV'), window.__shell!.identity.knows(c)], first)).toEqual([false, true]);
+  await shot(page, 'identity-recovery-rotated-1280');
+  // No key, tab or Back leaves it; and the page's own edge is guarded while the code is unconfirmed (N7).
+  const before = (await hooksNow()).state;
+  for (const key of ['Escape', 'Backspace', 'KeyQ', 'KeyE']) await page.keyboard.press(key);
+  expect((await hooksNow()).state).toBe(before);
+  const leaves = (): Promise<boolean> =>
+    page.evaluate(() => {
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+  expect(await leaves()).toBe(true);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__shell!.hooks().lock === null);
+  await settingsPage(page, 'callsign');
+  expect(await leaves()).toBe(false);
   await expect(page.locator('.sh-rail')).toContainText('KESTREL-41');
   await expect(page.locator('.sh-who')).toContainText('KESTREL-41');
+  // A new code on request (frontend-ux 5.14): asked first; the old one stops working; shown the same way.
+  await page.locator('[data-focus="set-renew-code"]').click();
+  await waitModal(page, 'renewCode');
+  await expect(page.locator('.sh-dialog')).toContainText('stops working at once');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__shell!.hooks().lock === 'identity');
+  await expect(page.locator('[data-testid="recovery"]')).toContainText('The code you saved before no longer works');
+  const second = (await code.innerText()).trim();
+  expect(second).not.toBe(first);
+  expect(await page.evaluate(([a, b]) => [window.__shell!.identity.knows(a!), window.__shell!.identity.knows(b!)], [first, second])).toEqual([false, true]);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__shell!.hooks().lock === null);
+  await settingsPage(page, 'callsign');
+  await expect(code).toHaveCount(0);
   await expectNoErrors(page, pageLog);
 });

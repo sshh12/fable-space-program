@@ -72,10 +72,19 @@ export interface IdentityHost {
   create(name: string): Promise<{ recoveryCode: string }>;
   /**
    * Bind this browser to the account a recovery code belongs to (Settings > Callsign): `callsign()` is that
-   * account's afterwards. A code the service does not know answers with its words why. Absent = the page cannot
-   * take a code.
+   * account's afterwards. THE CODE IS ROTATED ON USE (ARCHITECTURE 25: "entering it on a new device binds that
+   * device's key and rotates the code"): the code that was typed no longer works, and the answer carries the
+   * account's NEW code. The menu shows it through the recovery screen exactly as at the account's creation: the
+   * menu is held until the player confirms it is saved (review 2, N6: the answer used to be the callsign alone,
+   * and a player who had recovered once held a dead code and was shown no new one). A code the service does not
+   * know answers with its words why. Absent = the page cannot take a code.
    */
-  recover?(code: string): Promise<{ ok: true; callsign: string } | { ok: false; reason: string }>;
+  recover?(code: string): Promise<{ ok: true; callsign: string; recoveryCode: string } | { ok: false; reason: string }>;
+  /**
+   * A new recovery code for this account (frontend-ux 5.14: "regenerate: invalidates the old one"): the old code
+   * stops working with the answer, and the new one is shown as at creation. Absent = the page offers none.
+   */
+  renewRecoveryCode?(): Promise<{ ok: true; recoveryCode: string } | { ok: false; reason: string }>;
 }
 
 /**
@@ -285,6 +294,11 @@ export interface ShellDeps {
    * as `id -> URL`. A card whose picture is not in the map shows none (never an empty box).
    */
   cards?: Readonly<Record<string, string>>;
+  /**
+   * The spectate views the host has: `ship` = it answers the 'trackShip' intent (My Ships then offers "Show on the
+   * map"). Absent = none: the menu offers no control whose intent nothing would answer (review 2, N14).
+   */
+  spectate?: { ship?: boolean };
   /** The fullscreen and keyboard capture state the input system reports. */
   captured(): boolean;
   intent(i: ShellIntent): void;

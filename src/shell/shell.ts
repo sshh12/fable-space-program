@@ -39,7 +39,7 @@ import { calibrateScreen, settingsScreen } from './settingsScreen';
 import { progressWords, type SettingsSection } from './settingsView';
 import { mapPath, scaleBar, siteMapOf } from './siteMap';
 import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, revealInScroll, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
-import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, type IdentityFlow } from './identity';
+import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, replacedCodeFlow, type IdentityFlow } from './identity';
 import { createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
 import { delayWords } from './notices';
 import { formatSpan, isNever } from './rulesView';
@@ -868,6 +868,17 @@ export function createShell(deps: ShellDeps): Shell {
       chooseCallsign: () => {
         if (machine.state().main === 'hub') send({ type: 'overlay', overlay: 'identity' });
       },
+      showNewCode: (code, why) => {
+        // Exactly as at creation (review 2, N6): the code is in the flow, the recovery screen shows it, and the
+        // menu is held until "I have saved it". The page is offered in the hub only.
+        if (machine.state().main !== 'hub') return;
+        identityFlow = replacedCodeFlow(code, why);
+        machine.send({ type: 'overlay', overlay: 'identity' });
+        machine.send({ type: 'lock', name: 'identity' });
+        dirty = true;
+        byScreen = true;
+        render();
+      },
       formatWallDate: wallDate,
       inFlight: machine.state().main === 'flightMenu',
     });
@@ -886,9 +897,12 @@ export function createShell(deps: ShellDeps): Shell {
         if (st.overlay === 'lobby') return S.lobbyScreen(c);
         if (st.overlay === 'identity' && deps.identity) {
           return identityScreen(c, deps.identity, identityFlow, () => {
+            const why = identityFlow.why;
             identityFlow = newIdentityFlow();
             machine.send({ type: 'unlock' });
-            enterLive();
+            // A first code leads on to the hangar; a code that replaced one goes back to where it was asked for (Settings > Callsign).
+            if (why === 'created') enterLive();
+            else send({ type: 'back' });
           });
         }
         switch (st.tab) {
@@ -1731,6 +1745,14 @@ export function createShell(deps: ShellDeps): Shell {
       send({ type: 'openFlightMenu' });
     } else if (st.main !== 'leaving') runAction(st.main === 'transit' ? 'transit:back' : 'menu:back');
   };
+  // The page's edge (review 2, N7): a reload, a closed tab or a Back past the trap while a recovery code is shown
+  // and not yet confirmed would lose it for good. The browser asks before it leaves, for exactly that long.
+  const onBeforeUnload = (e: BeforeUnloadEvent): void => {
+    if (identityFlow.recoveryCode === null) return;
+    e.preventDefault();
+    e.returnValue = '';
+  };
+  window.addEventListener('beforeunload', onBeforeUnload);
   window.addEventListener('keydown', armTrap, { capture: true });
   window.addEventListener('pointerdown', armTrap, { capture: true });
   window.addEventListener('keydown', onKeyDown);
@@ -1881,6 +1903,7 @@ export function createShell(deps: ShellDeps): Shell {
       return { state: stateName(st), main: st.main, side: st.side, focus: focusId, scrimRects: lastScrimCount, spawn: flow().phase().kind, practice: practiceOn(), textRefreshes, screenChanges, rebuilds, modal: modal?.spec.name ?? null, modalReady: modal === null || (armed(modal) && !modal.busy), padReady: padReady !== null, lock: st.lock, chip: chip.root !== null, settings: settingsShown(st) ? (settingsPage ?? 'list') : null };
     },
     dispose() {
+      window.removeEventListener('beforeunload', onBeforeUnload);
       window.removeEventListener('keydown', armTrap, { capture: true });
       window.removeEventListener('pointerdown', armTrap, { capture: true });
       window.removeEventListener('keydown', onKeyDown);

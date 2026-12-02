@@ -33,6 +33,11 @@ export interface SettingsExtras {
   calibrate(): void;
   /** To the choice of a callsign (the first Play's screen). */
   chooseCallsign(): void;
+  /**
+   * The account has a NEW recovery code (the typed one was used up by a recovery, or the player asked for a new
+   * one): the shell shows it through the recovery screen and holds the menu until it is confirmed as saved.
+   */
+  showNewCode(recoveryCode: string, why: 'recovered' | 'renewed'): void;
   /** A wall time as a date and time in the player's own zone. */
   formatWallDate(wallMs: number): string;
   /** True when the menu is over a flight (the flight menu's Settings): the flight is the scene behind. */
@@ -99,12 +104,12 @@ function listScreen(ctx: ScreenCtx, x: SettingsExtras): ScreenView {
   const { deps } = ctx;
   const g = deps.settings?.graphics ?? null;
   const list = el('div', 'sh-list');
-  const graphics = row('sec-graphics', 'sh-none', 'Graphics', g ? '' : 'This page has no graphics settings', '', '', () => x.open('graphics'), g === null);
+  const graphics = row('sec-graphics', 'sh-none', 'Graphics', g ? '' : 'Not available here', '', '', () => x.open('graphics'), g === null);
   const display = row('sec-display', 'sh-none', 'Display', 'The size of the menu, motion, fullscreen, where a flight starts', '', 'menu', () => x.open('display'));
   const controls = row('sec-controls', 'sh-none', 'Controls', 'Every key of the flight and of the menu', null, null, () => x.openControls());
   const callsign = row('sec-callsign', 'sh-none', 'Callsign', 'Who you are here, and the recovery code', '', null, () => x.open('callsign'));
   list.append(graphics.row, display.row, controls.row, callsign.row);
-  const sound = el('p', 'sh-note', el('b', '', 'Sound'), ' is not built yet: the menu is silent, and its volumes will be set here.');
+  const sound = el('p', 'sh-note', el('b', '', 'Sound'), ' comes with a later update. The game is silent for now; its volumes will be set here.');
   sound.dataset['testid'] = 'sound-line';
   const main = el('div', 'sh-rail-body', titles('Settings', 'Kept in this browser'), scrollBox('settings', list, sound));
   const live = (): void => {
@@ -237,24 +242,37 @@ function graphicsScreen(ctx: ScreenCtx, x: SettingsExtras, g: GraphicsHost): Scr
     'set-reset',
     'Back to the calibration’s values',
     () => {
-      busy++;
-      setText(working, 'Applying');
-      void g.reset().then(
-        () => {
-          busy--;
-          ctx.note('Your own choices are gone: the calibration’s values are in force');
-          repaint();
+      // Every choice of the player's own goes at once: asked first, and a reset that fails says so (review 2, N15).
+      const own = g.overrides().length;
+      ctx.modal({
+        name: 'resetGraphics',
+        title: 'Back to the calibration’s values?',
+        body: [own === 1 ? 'The one setting you changed yourself goes back to what the calibration chose.' : `The ${deps.format.number(own)} settings you changed yourself go back to what the calibration chose.`, 'You can change them again at any time.'],
+        primary: {
+          text: 'Reset them',
+          run: async () => {
+            busy++;
+            setText(working, 'Applying');
+            repaint();
+            try {
+              await g.reset();
+            } catch (e) {
+              busy--;
+              repaint();
+              return `The settings could not be reset: ${e instanceof Error ? e.message : String(e)}`;
+            }
+            busy--;
+            ctx.note('Your own choices are gone: the calibration’s values are in force');
+            repaint();
+            return null;
+          },
         },
-        () => {
-          busy--;
-          repaint();
-        },
-      );
-      repaint();
+        secondary: { text: 'Keep my choices' },
+      });
     },
     deps.keys.label('KeyR'),
   );
-  const calibration = el('div', 'sh-group', el('div', 'sh-btns', calibrate, reset), el('p', 'sh-body sh-dim', c.run === null ? (c.unavailable ?? 'This page cannot run the calibration.') : calibrationWords(c, fmt)));
+  const calibration = el('div', 'sh-group', el('div', 'sh-btns', calibrate, reset), el('p', 'sh-body sh-dim', c.run === null ? (c.unavailable ?? 'The calibration is not available here.') : calibrationWords(c, fmt)));
   calibration.dataset['testid'] = 'graphics-calibration';
 
   const repaint = (): void => {
@@ -422,7 +440,31 @@ function callsignScreen(ctx: ScreenCtx, x: SettingsExtras): ScreenView {
   const buttons = el('div', 'sh-btns');
   if (identity && name === null && up) buttons.append(button('set-choose-callsign', 'Choose a callsign', () => x.chooseCallsign(), null));
   const recover = identity?.recover;
-  if (identity && recover) {
+  const renew = identity?.renewRecoveryCode;
+  // A code changes whose session this is, and its new code holds the menu until it is saved: both are offered in
+  // the hub only, with no launch request waiting and no pad ready (review 2, N6).
+  const requestNow = (): boolean => ctx.spawn.pending() !== null || ctx.spawn.phase().kind === 'seated';
+  const closed = x.inFlight ? 'A recovery code is used or renewed from the menu, not during a flight.' : requestNow() ? 'A recovery code can be used or renewed once your launch request is over.' : null;
+  if (identity && renew && name !== null && closed === null) {
+    const spec: ModalSpec = {
+      name: 'renewCode',
+      title: 'Make a new recovery code?',
+      body: ['The code you saved stops working at once.', 'The new one is shown once: have something to write on, or a place to save a file.'],
+      primary: {
+        text: 'Make a new code',
+        run: async () => {
+          const r = await renew.call(identity);
+          if (!r.ok) return r.reason;
+          return () => x.showNewCode(r.recoveryCode, 'renewed');
+        },
+      },
+      secondary: { text: 'Keep my code' },
+    };
+    const b = button('set-renew-code', 'New recovery code', () => ctx.modal(spec), null);
+    if (!up) b.setAttribute('aria-disabled', 'true');
+    buttons.append(b);
+  }
+  if (identity && recover && closed === null) {
     const spec: ModalSpec = {
       name: 'recover',
       title: 'Use a recovery code',
@@ -435,10 +477,8 @@ function callsignScreen(ctx: ScreenCtx, x: SettingsExtras): ScreenView {
           if (code === '') return 'Type the code you saved.';
           const r = await recover.call(identity, code);
           if (!r.ok) return r.reason;
-          return () => {
-            ctx.note('Welcome back');
-            ctx.rebuild();
-          };
+          // The typed code is used up (ARCHITECTURE 25): the new one is shown as at creation, and holds the menu until it is saved.
+          return () => x.showNewCode(r.recoveryCode, 'recovered');
         },
       },
       secondary: { text: 'Not now' },
@@ -447,7 +487,7 @@ function callsignScreen(ctx: ScreenCtx, x: SettingsExtras): ScreenView {
     if (!up) b.setAttribute('aria-disabled', 'true');
     buttons.append(b);
   }
-  const cannot = !identity ? 'This page has no account service.' : !recover ? 'This page cannot take a recovery code.' : !up ? 'The universe cannot be reached now: a recovery code is checked there.' : null;
+  const cannot = !identity || !recover ? 'Recovery codes are not available here.' : closed !== null ? closed : !up ? 'The universe cannot be reached now: a recovery code is checked there.' : null;
   buttons.append(back(ctx, x));
   const main = el('div', 'sh-rail-body', titles('Callsign', 'Settings'), scrollBox('settings-callsign', el('div', 'sh-readouts sh-two', who.root), lines, cannot !== null ? el('p', 'sh-note', cannot) : null, buttons));
   return {
@@ -457,7 +497,7 @@ function callsignScreen(ctx: ScreenCtx, x: SettingsExtras): ScreenView {
     prompts: () => [{ action: 'menu:activate', text: 'Select' }, { action: 'menu:back', text: 'Back' }],
     focus: buttons.querySelector<HTMLElement>('[data-focus]')?.dataset['focus'],
     hero: heroOf(x, 'earth'),
-    key: () => `${identity?.callsign() ?? ''}|${ctx.linkUp()}`,
+    key: () => `${identity?.callsign() ?? ''}|${ctx.linkUp()}|${requestNow()}`,
   };
 }
 

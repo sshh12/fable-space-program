@@ -113,7 +113,9 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
   const why = el('p', 'sh-body', '');
   const block = el('p', 'sh-body sh-dim', '');
   const facts = el('p', 'sh-body sh-dim', '');
-  const actions = el('div', 'sh-btns', button('ship-rename', 'Rename', () => void rename(), deps.keys.label('KeyR')), button('ship-abandon', 'Abandon', () => void abandon(), deps.keys.label('Delete')), button('ship-track', 'Show on the map', () => void track(), deps.keys.label('KeyF')));
+  // "Show on the map" is offered only where a host answers it (review 2, N14: a button and a key that did nothing).
+  const canTrack = deps.spectate?.ship === true;
+  const actions = el('div', 'sh-btns', button('ship-rename', 'Rename', () => void rename(), deps.keys.label('KeyR')), button('ship-abandon', 'Abandon', () => void abandon(), deps.keys.label('Delete')), ...(canTrack ? [button('ship-track', 'Show on the map', () => void track(), deps.keys.label('KeyF'))] : []));
   const track = (): boolean => {
     const s = selected();
     if (!s) return false;
@@ -214,10 +216,10 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
       // A removed craft offers nothing but the way back.
       if (!s || goneId !== null) return [{ action: 'menu:back', text: 'Back' }];
       const can = resumeBlock(s, offered.has(s.vehicleId), ctx.linkUp()) === null;
-      return [...(can ? [{ action: 'menu:activate', text: 'Resume' }] : []), ...(ctx.linkUp() ? [{ action: 'menu:edit', text: 'Rename' }, { action: 'menu:remove', text: 'Abandon' }] : []), { action: 'menu:secondary', text: 'Map' }, { action: 'menu:back', text: 'Back' }];
+      return [...(can ? [{ action: 'menu:activate', text: 'Resume' }] : []), ...(ctx.linkUp() ? [{ action: 'menu:edit', text: 'Rename' }, { action: 'menu:remove', text: 'Abandon' }] : []), ...(canTrack ? [{ action: 'menu:secondary', text: 'Map' }] : []), { action: 'menu:back', text: 'Back' }];
     },
     // The keys of a ship act on the selected ship, never while the focus is on a craft that is gone.
-    actions: { 'menu:secondary': () => goneId === null && track(), 'menu:edit': () => goneId === null && rename(), 'menu:remove': () => goneId === null && abandon() },
+    actions: { 'menu:secondary': () => canTrack && goneId === null && track(), 'menu:edit': () => goneId === null && rename(), 'menu:remove': () => goneId === null && abandon() },
     focus: ctx.sel.shipId ? `ship-${ctx.sel.shipId}` : removed[0] ? `gone-${removed[0].craftId}` : undefined,
     hero: () => ({ subject: 'earth' }),
     key: () => `${shipsNow().map((s) => `${s.vesselId}:${s.name}`).join('|')}#${removedNow().map((r) => r.craftId).join('|')}`,
