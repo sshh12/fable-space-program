@@ -834,16 +834,21 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
   const usable = site ? rowsOf(site).filter((r) => r.usable) : [];
   const tooSmall = site ? rowsOf(site).length - usable.length : 0;
   const list = el('div', 'sh-list');
+  const choose = (r: (typeof usable)[number]): void => {
+    ctx.sel.siteId = r.siteId;
+    ctx.sel.padId = r.padId;
+    ctx.sel.slot = { kind: 'live' };
+    // A refusal that has been read stays on this screen: the next briefing starts clean.
+    ctx.spawn.acknowledge();
+    ctx.send({ type: 'step', step: 'briefing' });
+  };
+  // The screen's one primary action, as every screen of the flow has it (review 2: this one had none): on to the
+  // briefing of the pad in focus (the pad chosen before, or the first, while the focus is elsewhere).
+  let padInFocus = usable.find((r) => r.padId === ctx.sel.padId) ?? usable[0] ?? null;
+  const go = padInFocus ? primary('to-briefing', 'To the briefing', padInFocus.name, () => padInFocus && choose(padInFocus), deps.keys.label('Enter')) : null;
   const padParts = usable.map((r) => {
     const w = padStateWords(ctx, r);
-    const parts = row(`pad-${r.siteId}-${r.padId}`, w.mark, r.name, r.class === cls ? `${cap(r.class)} pad` : `${cap(r.class)} pad · larger than this craft needs`, w.value, w.caption, () => {
-      ctx.sel.siteId = r.siteId;
-      ctx.sel.padId = r.padId;
-      ctx.sel.slot = { kind: 'live' };
-      // A refusal that has been read stays on this screen: the next briefing starts clean.
-      ctx.spawn.acknowledge();
-      ctx.send({ type: 'step', step: 'briefing' });
-    });
+    const parts = row(`pad-${r.siteId}-${r.padId}`, w.mark, r.name, r.class === cls ? `${cap(r.class)} pad` : `${cap(r.class)} pad · larger than this craft needs`, w.value, w.caption, () => choose(r));
     list.append(parts.row);
     return { padId: r.padId, parts };
   });
@@ -891,7 +896,7 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
 
   const live = (): void => {
     const o = outlookNow();
-    const wait = o.horizonFull ? 'No launch slot is free as far ahead as slots are given out. Launching now puts you in the queue.' : o.liveWaitSeconds === null ? 'The pads have not reported yet.' : o.liveWaitSeconds === 0 ? 'A pad is free now.' : `The next pad frees in ${formatEstimate(o.liveWaitSeconds)}.`;
+    const wait = o.horizonFull ? 'Every launch slot that is given out ahead is taken. Launching now puts you in the queue.' : o.liveWaitSeconds === null ? 'The pads have not reported yet.' : o.liveWaitSeconds === 0 ? 'A pad is free now.' : `The next pad frees in ${formatEstimate(o.liveWaitSeconds)}.`;
     setText(head, headFixed + wait);
     const snap = deps.snapshot();
     for (const c of siteCards) {
@@ -939,6 +944,7 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
   const focus = phase.kind === 'refused' && phase.alternative && 'site' in phase.alternative ? 'take-alternative' : ctx.sel.padId && usable.some((r) => r.padId === ctx.sel.padId) ? `pad-${ctx.sel.siteId}-${ctx.sel.padId}` : best && best.site === ctx.sel.siteId ? `pad-${best.site}-${best.pad}` : usable[0] ? `pad-${usable[0].siteId}-${usable[0].padId}` : `site-${ctx.sel.siteId}`;
   return {
     main,
+    foot: go?.root ?? null,
     stage,
     markers,
     map,
@@ -973,8 +979,15 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
           ctx.rebuild();
         }
         markFocus(null);
-      } else if (id.startsWith('pad-') && site) markFocus(id.slice(`pad-${site.id}-`.length));
-      else markFocus(null);
+      } else if (id.startsWith('pad-') && site) {
+        const padId = id.slice(`pad-${site.id}-`.length);
+        markFocus(padId);
+        const r = usable.find((x) => x.padId === padId);
+        if (r && go) {
+          padInFocus = r;
+          setText(go.sub, r.name);
+        }
+      } else if (id !== 'to-briefing') markFocus(null);
     },
   };
 }
