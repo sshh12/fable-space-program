@@ -171,7 +171,9 @@ describe('the fate of a vessel the directory removes carries the vessel, about i
     const expected = subPoint(rg, a.vessel!.r, a.ut);
     expect(a.latitude).toBeCloseTo(expected.latitude, 9);
     expect(a.longitude).toBeCloseTo(expected.longitude, 9);
-    expect(a.ut * TPS).toBeGreaterThan(head + 600 * TPS);
+    // (At its retention, not before: the session that seated the pilot swept when it opened (review 1, finding 19),
+    // so the sweeps fall on whole minutes from there and the one that removes it is the one of the 600th second.)
+    expect(a.ut * TPS).toBeGreaterThanOrEqual(head + 600 * TPS);
     const w = rg.fates.find((f) => f.vesselId === 'wreck')!;
     expect(w).toMatchObject({ reason: 'expired', bodyId: rg.moon });
     expect(w.vessel).not.toBeNull();

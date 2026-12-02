@@ -13,7 +13,7 @@ import { describe, expect } from 'vitest';
 import { WIRE_CONSTANTS, type UniverseRules } from '@/core/contracts/net';
 import { expiryOf } from '@/universe/expiry';
 import { censusEntryOf, shipsOf } from '@/universe/messages';
-import { circular, fly, pick, rig, ship, world, type Rig } from './fixtures';
+import { circular, debris, fly, pick, rig, ship, world, type Rig } from './fixtures';
 import { hostRig } from './hostRig';
 import { rule } from './mutation';
 
@@ -233,5 +233,23 @@ describe('review 1, finding 19 (the rest): an owner has an account record from t
     expect(rg.u.sweep().lapsed).toEqual([]);
     rg.wait(2 * DAY_S);
     expect(rg.u.sweep().lapsed).toEqual(['hers']);
+  });
+
+  rule(['expiry.connectSweep'], 'a session that opens sweeps first when a sweep is due: debris that is past its date while nobody swept is gone before the session is told of anything, and a sweep that is not due is not made', async () => {
+    const rg = await rig();
+    const e = rg.u.rules.expiry;
+    debris(rg, 'old', circular(rg.mu, 7_300_000), rg.u.liveTick(), null, null);
+    // Nobody is here and nobody sweeps for longer than a piece of debris is kept.
+    rg.time.advance((e.debrisRetention + 60) * 1000);
+    expect(rg.u.vessels.has('old')).toBe(true);
+    rg.u.connect('ann');
+    expect(rg.u.vessels.has('old')).toBe(false);
+    expect(pick(rg.effects(), 'removed')).toEqual([expect.objectContaining({ vesselId: 'old', reason: 'expired' })]);
+    // A second session inside the sweep interval: no sweep is due, none is made.
+    debris(rg, 'young', circular(rg.mu, 7_400_000), rg.u.liveTick(), null, null);
+    const swept = rg.u.lastSweepWallMs;
+    rg.time.advance(Math.floor((e.sweepInterval * 1000) / 2));
+    rg.u.connect('bob');
+    expect(rg.u.lastSweepWallMs).toBe(swept);
   });
 });

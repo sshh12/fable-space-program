@@ -257,7 +257,10 @@ describe('the expiry table', () => {
 
 describe('the pressure rule', () => {
   rule(['pressure.engage', 'pressure.order', 'pressure.floor'], 'above 70 % of the cap, abandoned ships go before any launch is refused: single-session accounts first, then by oldest last session, down to the floors', async () => {
-    const rg = await rig(rulesWith({ expiry: { lobbyObjectCap: 20, pressureStart: 0.7 } }));
+    // (No sweep is due while the universe is filled: a session that opens sweeps first when one is due, review 1
+    // finding 19, and the accounts of this test are made by sessions over two days and a half. The sweeps the
+    // test is about are the ones it makes.)
+    const rg = await rig(rulesWith({ expiry: { lobbyObjectCap: 20, pressureStart: 0.7, sweepInterval: 100 * 3600 } }));
     const e = rg.u.rules.expiry;
     // 18 parked ships of 18 accounts, a day and a bit apart; the regular (two sessions) is the oldest.
     seen(rg, 'regular');
@@ -300,7 +303,7 @@ describe('the pressure rule', () => {
     expect(expiryOf(rg.u, next).rule).toBe('craftRetention');
     // DOWN TO THE FLOORS and no further: with the threshold at 6 of 20 the rule wants twelve gone, and takes only
     // the six whose owner was last seen a floor ago or more. Nobody seen inside its floor loses a ship to pressure.
-    const tight = await rig(rulesWith({ expiry: { lobbyObjectCap: 20, pressureStart: 0.3 } }));
+    const tight = await rig(rulesWith({ expiry: { lobbyObjectCap: 20, pressureStart: 0.3, sweepInterval: 100 * 3600 } }));
     seen(tight, 'regular');
     seen(tight, 'regular');
     ship(tight, 'r', 'regular', circular(tight.mu, 7_000_000));

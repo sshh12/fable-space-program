@@ -12,6 +12,259 @@ the four adversarial cases written whole, the fuzzer's lane on real islands with
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
 fixed).
 
+## 0.000000 BUILDER F3 (THE HOST IS RESTORED, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
+
+F2 restored the directory. F3 built the other half of review 1's blocker 3: **`UniverseHost` writes what a
+restart needs and `restoreHost(options, stored)` makes it again over the restored directory**: every island from
+its checkpoint and its journal's tail, the far sets REBUILT from the vessels the store holds by value (the
+lead's decision: no image of a far set, no second codec), the host's own bookkeeping. Commits are named
+`universe-directory: F3 ...`. Requests filed: `docs/requests/island-core-10.md` (a member of `FarSet` that takes
+a far member as it was held: not blocking) and **`docs/requests/island-core-11.md` (an island decoded from its
+codec does not land a rails advance where the island that was never encoded does: it is what stands between
+this package and "the same hashes after every restore"; 0.000000.E)**.
+
+**Suites at F3's last commit.** `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **47 files; 697 tests: 694 passed, 2 EXPECTED TO FAIL (island fuzzer seed 345, open as F1b left it; seed 412 of the restore lane without `renew`: island-core-11), 1 skipped (the release-scale run), 0 failed**, 92 s; the mission on LocalSession holds the golden `d534fd6218d2189d`; typecheck of `src/universe src/session src/core/contracts/universe.ts tests/universe tests/unit/session` OK; boundaries 93 of 93; the mutation runner green (one switch more: `expiry.connectSweep`, with its twin). `RESTORE_REPORT=<file>` appends what the restore suites and `host-measure.test.ts` counted and measured (the output of a passing test is not shown). NOT RUN by F3: `npm run test:mission`, the pressure run at release scale, the plain island gate of 1,000, `RESTORE_AUDIT=1` over the suites, the restore lane of 1,000 with `renew`.
+
+**One rule was breached once, and is said here:** the first lines of `copyDoc` / `copyBatch` were appended to `src/universe/stored.ts` with a shell here-document instead of the Edit tool. The file was read back and is as intended; every other change of this round was made with Write and Edit.
+
+### 0.000000.A F3: the host. What restores, what does not yet
+
+| Piece | State |
+|---|---|
+| The host writes ahead | DONE. `seq` on every journal row; an island's checkpoint when it is opened (the EMPTY island: every vessel then enters it by an `add` row, by value), when it arrives by value (`immigrate`), when a debug mutator makes it anew (`adopt`), and at the cadence (`HostOptions.checkpoints`: by ticks and by journal bytes; `DEFAULT_CHECKPOINT_CADENCE` in the contract: 60 s, 256 kB); `bytes: null` when it closes. NO structural change needs a checkpoint: a merge, a split and a hand-over are `add` and `remove` rows, and an `add` row holds the vessel by value in the vessel codec (`JournalRow.bytes`). All of it in the batch of the decision: `UniverseCore.hostWrites.write()` runs at the head of EVERY `Universe.flush`, whoever calls it (the steps not yet journaled, the checkpoint that is due, the documents that changed) |
+| `restoreHost(options, stored)` | DONE (`async`: it awaits the ground of an away body). Islands in the order the host held them, each `decodeIsland(checkpoint)` + its tail replayed row by row under the host's own rule (no step while a terrain request of its own is in flight); far sets rebuilt (`restoreFar`); orders, input numbers, carried seats, neighbour lists, `arriving` vessels. Nothing is decided, written or told by it; decisions not yet handed out are the directory's pending effects and the first `settle` carries them out. `Universe.restarted(buildChanged)` is the caller's, after |
+| Terrain | DONE: the restore awaits what every island and far set needs; an island whose replay a REFUSAL stops stands with the rest of its journal (`HostedIsland.tail`), nothing looks at it, and the executor's first pass holds it for terrain as it holds an island the provider refuses while it runs (`run` goes on with the tail when the ground is in). NOT RUN on a refusing provider (the path is read, not tested) |
+| Write, then tell, out of an island | PARTLY, by decision D62: the `inputAck` waits for the batch that holds its journal row to be durable (`HostMessages.take`); operations, control frames and the island itself are NOT held (a replica applies an operation at its tick). Events as before (`provisional`) |
+| The suite on real islands | DONE: 0.000000.D |
+| The fuzzer's second lane, killed and restored | DONE: 0.000000.D. Gate of 1,000: 0.000000.D |
+| Same hashes after EVERY restore | **NOT MET in one known case, and not this package's to mend**: 0.000000.E (island-core-11). With `HostOptions.renew` it is met in every case found |
+| A ship that waits at its entry for its run (`FarObject.waiting`) | restored by `restoreFar`, compared by NO suite: a ship nobody attends that meets the air is not flown under `UniverseHost` at all (0.000000.G, found and not mended) |
+| LocalSession | writes nothing ahead (`checkpoints: null`) and cannot be restored: by intent |
+
+### 0.000000.B THE HOST'S STATE AND WHERE IT IS WRITTEN (every entry: written, derived or transient)
+
+| State | Where |
+|---|---|
+| An island (members, tiers, queued inputs, seats, timers, merge tick, clearing pairs) | written: `checkpoint` + `journal` rows with `seq` (the island's own codec and replay) |
+| `HostedIsland.clockId`, `opSeq`, `upkeepTick`, `behind`, `terrainWait`, `terrainHold`, `terrainText`, `replan`, which members are copies (`clones`), `order` | written: `hosted/<islandId>` (a list of 10), with every batch in which it changed (in flight: every control tick, `upkeepTick`) |
+| `HostedIsland.seq`, `checkpointTick`, `journalBytes` | derived (the checkpoint and the tail the store holds) |
+| `stepRun` | none at a batch (written as a `step` row by `writeAhead`) |
+| A far member: the vessel | written: `dyn` (the vessel codec), when it came to be held and when its tier changed |
+| its clock (`home`), body, tier / waiting, conic and epoch, next event, the tick its state is of, `bornTick`, `revision`, `order` | written: `far/<vesselId>` (a list of 10), with the vessel and again when any of them changed (compared at every batch, member by member) |
+| a Reduced piece's state since its vessel was written | derived: its stored vessel stepped by its own model to the tick `host/tick/<id>` names (written with every step, 2 Hz) |
+| its position and velocity on a conic or at rest, its age | derived (the conic or the anchor at whatever tick it is asked for; the tick less `bornTick`): no decision reads what it was last brought to (`farStateAt`, `fragments`) |
+| `orders`, `arrivals`, `opened` | written: `host/order/<vesselId>` (deleted when the vessel is gone), `host/ids` |
+| `inputSeq` | written: `host/seq/<accountId>`, with every accepted input |
+| `carried` (the seats of a vessel that cruises with its pilots) | written: `host/carried/<vesselId>` |
+| `neighbours` | written: `host/near/<islandId>` (at every scan) |
+| `arriving` | written: `far/<vesselId>` of kind `arriving` (the member options and seats it goes with) + `dyn` |
+| `fates`, `departed` | transient (set and taken inside one drain). LIMIT: a removal the directory DEFERS (a reserved vessel) outlives the batch; after a restart its fate is made from where the vessel is, not from what the simulation said |
+| `deferredCalls`, `draining`, `padBodies`, `shellGrids`, `islandGrids`, `islandsVersion`, `docs`, `farWritten`, `unwritten...` | transient or cache (a grid decides nothing: 0.000000.F) |
+| `HostMessages` (what each session was sent) | not restored: every session's connection is gone at a restart; its first `take` holds the island (reason `entered`) |
+
+**A far member, part by part** (the lead's question; `UniverseHost.restoreFar` says the same): the vessel is
+`dyn`; clock, body, conic with its epoch, next event, tier, `bornTick`, `revision`, order are `far/<id>`, written
+with the decision that changed them (a sphere crossing, a re-examination, an atmosphere entry, a pacing clock
+that changed are found by comparing the object with what is written, at every batch); a Reduced piece that is
+being stepped is its stored vessel and one number (`host/tick/<id>`); the pacing clock is the row's
+(`VesselRow.clockId`) and the far set's (`far/<id>`); an age is derived; a pending fate's instant is the
+directory's (`fateWatch`, the fate timers) and the object's own event. THE TIER IS THE STORE'S: `FarSet.add`
+decides it from where the origin is and what the host protects, so `restoreFar` answers `protect` as the stored
+tier says and, when the origin is within the vessel's own length of the top of the air, gives `add` the vessel at
+a place that is in the air or not as the tier says (island-core-10 asks for `FarSet.adopt` instead).
+
+### 0.000000.C The checkpoint cadence, and why
+
+`DEFAULT_CHECKPOINT_CADENCE = { ticks: 60 s, journalBytes: 256 kB }` (`src/core/contracts/universe.ts`; the
+executor hands in its own: `HostOptions.checkpoints`). Measured (`tests/universe/host-measure.test.ts`, this
+machine, other jobs running): a checkpoint is 3.7 kB for one member, 19 kB for 8, 141 kB for 64 (2.2 to 2.4 kB a
+member), written in 0.2 / 0.9 / 5.2 ms and read in 0.4 / 0.4 / 2.8 ms. A burning island's journal is 3.3 kB/s
+(one `step` row per control tick), a coasting one's 1.3 kB/s at ten rails advances a second. So at 60 s a
+checkpoint is 2 % of what a burning island of one writes anyway (62 B/s against 3.3 kB/s), and the tail a
+restart replays is at most 60 s: **86 us a tick for a burning ferry, 0.62 s of CPU for the whole tail** (rails
+rows cost microseconds). Shorter buys little restore time and costs nothing; longer makes a restart of 1,000
+burning islands minutes of replay. The byte bound is for an island that takes vessels in fast (an `add` row is
+the vessel: 2 kB each): its tail is cut when it has grown to two checkpoints of a large island.
+
+### 0.000000.D The suites (what was run, what was equal)
+
+- `tests/universe/host-restore.test.ts` (harness `hostRestore.ts`), all green, run with the suite:
+  - **THE LONG SEEDED SCENARIO** (seeds 1, 2, 3; about 230 s, 10,200 to 10,700 batches each): four pilots; a burn
+    stamped ahead (queued in the island) toward a parked station of another owner, the copy reserved and
+    COMMITTED; a second pilot closing from two kilometres, the islands MERGED by predicted approach, thruster
+    inputs from both in one island, a burn away and a SPLIT; two STAGINGS (6 vessels born, their fragments
+    expired by the host's rule, 10 removals); a rate above the physics warp, a jump, a hold; sockets lost and
+    back; an OUTAGE OF 40 s (everybody resumes inside the window) and ONE OF TWO HOURS (nobody resumes: every
+    seat ends by the grace; a new session afterwards). Each seed is flown by TWO universes whose executor pass
+    is CUT at the same batches (`flyCut`), one of which is ALSO made again from its store at each cut, again
+    and again: **50 kills a seed (43 or 44 in the middle of the executor's pass, 6 or 7 after an operation),
+    which fell during: a burn 10 or 11, a pending merge (between its two ticks) 3 or 4, an admitted copy 46 to
+    48, a queued input 3, the resume window 3 or 4, a lost socket 12 or 13; every batch (bytes included), every
+    transcript line (the answer of every operation, every effect, event, operation, acknowledgement, fate,
+    island made or dropped), every slice (ticks, clocks, the next timer) and every island's hash at every
+    control tick (10,069 to 10,558 a seed) EQUAL over the whole flight.** The batch before each outage is one
+    of the kills: the restored universe is told by `Universe.restarted`, the other by the three calls that make
+    one, and they stay equal.
+  - a burn beside a parked station restored at EVERY ONE of 253 batches;
+  - **far sets**: three pieces of debris flown by the Reduced tier to their burn-up, 44 restore points (32
+    while a piece was being stepped; 7 flown to the end and restored again on the way): equal;
+  - **an away body** (skipped without the baked tiles of `iapetus`): an island that comes into the sphere of a
+    body whose ground is not loaded, 37 restore points (6 while it waited for the ground), each restored with a
+    terrain authority that holds nothing: every hash, every fate and every line equal (NOT the slice a thing
+    fell in: when a held island goes on is the loader's to say);
+  - **write, then tell** with a store that lags; **a replica** that followed before the kill (three kills,
+    one inside a burn), restarted with `Universe.restarted` after 40 s: ONE `islandEnter` each when its session
+    resumes, the acknowledged throttle stands, and from the first control tick after it both replicas hold the
+    server's hash.
+- `tests/universe/fuzz-islands.test.ts`, THE RESTORE LANE: each sequence twice from one seed, once killed
+  before every n-th operation (n = 3 to 11) and restored; answers, effects, events, fates, acknowledgements,
+  hashes, timers and every batch compared. 12 sequences with the suite (76 kills).
+  **THE GATE, `FUZZ_ISLAND_FROM=1 FUZZ_ISLAND_RESTORE_SEQUENCES=1000` (hosts as they are by default, no
+  `renew`): 1,000 sequences, 5,975 kills and restores, 39,805 operations compared: 999 EQUAL, 1 DIFFERS: seed
+  412 (island-core-11, 0.000000.E).** It ran on the tree before `connect` swept first and before the last
+  comments; the 12 of the suite and the seeds 412 and 727 ran after. `FUZZ_ISLAND_RENEW=1` runs the lane on
+  hosts that renew; with it seeds 412 to 431 were run (equal), the gate of 1,000 was NOT.
+- WHAT THE SUITES FOUND, each mended with its seed: 0.000000.F.
+- NOT RUN: the restore on a provider that refuses; `renew` on the long scenario beyond one pass of three seeds
+  (equal); `RESTORE_AUDIT=1` over the host suites at every batch (F2's item 1: the audit still samples under a
+  host; a per-batch audit of the DIRECTORY ran once on one scenario, 381 batches, 0 differences).
+
+### 0.000000.E NOT MET: an island that was decoded is not, in every answer, the island that was not (island-core-11)
+
+Same hash, and yet `advanceTo` lands elsewhere: the Armed tier's schedule is derived and is made anew at a
+decode. The host journals where an advance landed and steps when it did not move, so the two islands are then
+given different calls and part (invariant 9). FOUND: fuzz seed 412 (the restored universe coasts seven ticks
+where the other does not move: `it.fails` in `fuzz-islands.test.ts`), seed 727 (the REPLAY of a journaled advance
+lands 11 ticks past its row). WHAT THIS PACKAGE DOES ABOUT IT:
+1. An advance is journaled as the call that was made (`input: { to }`, also when the island did not move).
+2. A restore never fails on it: an island whose exact replay throws `ReplayLanding` is made again from its
+   checkpoint and brought to the ticks its rows were written at (`replayRow`, tolerant;
+   `UniverseHost.restoredInexact` lists them). Seed 727 is equal so.
+3. `HostOptions.renew` (default OFF): at every checkpoint of the cadence the island is replaced by the island
+   decoded from that checkpoint, so that the island a host steps IS its last checkpoint and the calls since:
+   what a restart replays. Seeds 412 and 727 are equal with it. COST: every session aboard is sent the island
+   at each checkpoint (`HostListener.renewed`, enter reason `renew`), terrain slots are asked for again,
+   `counters` begin again, a member's `Vessel` is another object. It goes when island-core-11 lands.
+A REPLICA IS A DECODED ISLAND TOO: the same thing can part a client from its server (not seen in the suites).
+
+### 0.000000.F Found by the suites and mended (each by the seed that found it)
+
+| Seed | What | Mended in |
+|---|---|---|
+| fuzz 21 | a row's reservation changed IN PLACE at a merge, a re-clocking and a fence was never written: a restored row named the island of before the merge | `islands.ts` (`touchRow` at the three) |
+| fuzz 58 | a universe in which nothing is decided writes no batch, and a restored one goes on from the last batch's up-time: 35 s of the live clock were lost | `Universe.flush(heartbeat)`: an empty batch that carries the up-time (0.000000.H) |
+| fuzz 119 | a fenced holder's refused call was logged again after a restart | `IslandRec.refused` is written with the record |
+| fuzz 886 | the copies of a jumping clock's islands were released in the order the islands were opened | `timeRules.leaveCopies` by island id (and `pads.restingRows`) |
+| fuzz 6 | the neighbour scan's grid of clear orbits was valid for "as many rows": one row gone and one come left a neighbour unseen (a restored host, with no grid, saw it) | `ShellGrid.entered` (`UniverseCore.shellSeq`) |
+| fuzz 5, 104 | `add` rows and `dyn` held whatever age and position the vessel was last brought to; vessels let go were deleted in the order they had come | written as of the tick the state is of; by id |
+| fuzz 4, 190 | the LANE's own invariants computed forecast chains in map order (how far a chain is computed is state) | the model walks by key in the restore lane (`walk`) |
+| (by reading) | the host walked an island record's vessel set, a clock's vessels and its far sets in the order they were filled in | `report`, `range`, `reportFar`, the far loop of `run`: by id |
+| the long scenario | a restore point in the MIDDLE of the executor's pass was compared by taking the pass up again at the same up-time, which is not what a restart does and is not the same for an island that makes progress in every pass (the cruise of a pilot above the physics warp) | the harness: `flyCut`, two universes whose pass is cut at the same batch, one of them also restored |
+
+### 0.000000.G FOUND AND NOT MENDED (not the restore's; each is somebody's next step)
+
+1. **A ship nobody attends that meets the air on its conic is not flown under `UniverseHost`**: its fate island
+   is opened at the entry tick, the ship added, the island dissolved and the ship passive again IN EVERY PASS
+   of the executor, at its entry state for ever (160 islands in 19 s). No test of U13's run exists on real
+   islands (`rules-u12-u19.test.ts` is on records). Not analysed. `host-restore.test.ts` has no ship in the air
+   for it.
+2. `UniverseHost.rehome` moves a far object between far sets by splicing: the hold of an away body's ground
+   stays with the old set (island-core-10, second point).
+3. A removal the directory defers keeps its fate in memory only (0.000000.B).
+4. A host that holds every passive vessel BY VALUE cannot hold 50,000: `FarSet.step` walks every object at
+   every tick of every island of the clock (it did before F3), and F3's `writeFars` walks the far set of the
+   island's clock at every batch. 15.2's "a parked ship is never kept as a live `Vessel`" needs an eviction
+   from the far set (the `dyn` and `far/<id>` of an evicted vessel are what `materialise` would read): NOT BUILT.
+
+### 0.000000.H THE STORAGE CONTRACT, EXTENDED, for server-persistence (measured 2026-12-02; provisional)
+
+- **New in the contract** (`src/core/contracts/universe.ts`; `applyBatch` is the rule, `storage-contract.ts`
+  compares `dyn` too): tables `hosted`, `far`, `host` (`HOST_TABLES`: documents like every other; the directory
+  never reads them); the write `{ kind: 'dyn', vesselId, bytes | null }` and `StoredUniverse.dyn` (15.2
+  `vessel.dyn`: the vessel codec's bytes; a `removed` write does NOT delete it, the host does);
+  `JournalRow.bytes` (the vessel of an `add` row) and `JournalRow.input` is a document in every row the host
+  writes (`MemoryStorage(limit, from, apart = true)` copies and CHECKS every document: the host rig's store);
+  an `advance` row's `input` is `{ to }` and its `tick` may be the tick it stood at; `CheckpointCadence`.
+- **A heartbeat**: `Universe.flush(true)` writes a batch with nothing in it. A restored universe goes on from
+  the up-time of the store's last batch: write one at least every batch interval while a clock runs, or a
+  crash loses the up-time since the last decision (seconds of the live clock in an idle universe).
+- **Restore, measured**: 51,000 vessel rows, 1,000 islands (their checkpoints 63 kB, 8 journal rows each):
+  the directory AND the host in 263 ms. A far member (a capsule): `dyn` 2,042 B, `far` 213 B, 0.07 ms to make
+  again. A full tail is up to 0.62 s of replay per burning island (0.000000.C).
+- **What one island writes** (raw: one batch per control tick or rails advance, as the host flushes; "merged":
+  one transaction per 250 ms keeping the newest of a key, journal rows all kept):
+
+  | One island | raw | merged |
+  |---|---|---|
+  | coasting, one pilot (ten rails advances a second) | 40 rows/s, 6.1 kB/s | 20 rows/s, 2.9 kB/s |
+  | burning, one pilot | 120 rows/s, 17.8 kB/s | 40 rows/s, 5.0 kB/s |
+  | docking range: two pilots and a station, 4 inputs/s | 164 rows/s, 28.4 kB/s | 60 rows/s, 8.4 kB/s |
+
+  Per control tick of a stepped island: a `step` row 109 B, `hosted` 103 B, `look` 103 B, and `mirror` 276 B per
+  member it reports; per rails advance the same with an `advance` row of 127 B; an input 292 B (its row) + 71 B
+  + 54 B. Checkpoints are noise (62 B/s per member).
+- **A lobby of 40** (each pilot an island of its own): IDLE, all coasting: raw 1,600 rows/s, 246 kB/s; merged
+  800 rows/s, 118 kB/s; it falls with the rate the executor advances a coasting island at (one advance a
+  second: 24 kB/s raw). BUSY, all burning: raw 4,800 rows/s, 712 kB/s; merged 1,600 rows/s, 199 kB/s, of which
+  132 kB/s are `step` rows: A STORE MAY KEEP ONLY THE LAST `step` ROW OF A RUN OF THEM (it says "steps up to
+  this tick"), which leaves 4 x (109 + 276 + 103 + 103) B = 2.4 kB/s per pilot, 95 kB/s for the 40.
+- **THE MIRROR ROW**: it is the directory's copy of what an island last reported of a member (state vector,
+  radius, mass, integrated / in contact / soft capture), which every OTHER clock and island decides by (the
+  solid window, screenings, the neighbour scan, the join distance of a jump) and which a restored directory
+  must hold as the island left it. Under a host with checkpoints it is DERIVABLE (replay the island to
+  `look.lastReportTick` and read it) and NOT DERIVED: as built, exactness needs it in the batch of the report.
+  At the merged rate it is 1.1 kB/s per burning member. Deriving it (the host re-states the rows of its islands
+  at a restore, before the directory is asked anything) would take 46 % off the busy lobby: NOT BUILT.
+
+### 0.000000.I Decisions of F3
+
+| # | Decision | Why |
+|---|---|---|
+| D60 | A far set is rebuilt through `FarSet.add` from `dyn` and `far/<id>`; nothing reads a far member's last-brought position or stamped age (the lead's decision on F2's open question) | No second codec; a far member is a function of what is written |
+| D61 | The checkpoint of an island that is opened is the EMPTY island; no structural change needs one | An `add` row is the vessel by value: the journal from row 0 is the island |
+| D62 | Only the acknowledgement waits for durability; operations, control frames and the island go out at their tick | A replica applies an operation AT its tick: one that arrives after is no operation. The lead asked for "everything a session is sent out of an island": NOT MET for those three, on purpose; holding them needs a durable-tick protocol in netcode-client |
+| D63 | A restore never fails on a landing that differs: tolerant replay, and it says so (`restoredInexact`) | A deploy that cannot restore an island is worse than an island whose attitude's last bits differ |
+| D64 | `renew` exists and is OFF | It is exact whatever island-core-11 decides, and it costs every session an `islandEnter` a minute |
+| D65 | `connect` sweeps first when a sweep is due (review 1, finding 19's rest; switch `expiry.connectSweep`) | 15.5 "before it answers anything" |
+
+### 0.000000.J The leftovers of the fix round (the lead's list, in its order)
+
+1. (i) The island gate: seed 345 is OPEN as F1b left it (`it.fails`). One cause was tried and is NOT it: making
+   `UniverseHost.admitCopy` release the copy at the directory in its two silent returns (the far set does not
+   give the vessel up at the island's tick; the row has no state about the island's body at that tick) leaves
+   the seed failing as before, and was taken out again. The gate of 1,000 PLAIN sequences was NOT RUN by F3
+   (the restore lane's never-stopped half runs the same sequences with the model walking by key, and its 1,000
+   seeds ended alike in both universes; it does not print which of them failed an invariant).
+2. (ii) Finding 20 (a): NOT DONE.
+3. (iii) DONE: `review1-orders.test.ts`, `timeRules.jumpToClock` and `sessions.forkLostMembers` on two
+   directories filled in different orders.
+4. (iv) DONE: `connect` sweeps first (D65; `review1-expiry.test.ts` with its twin). The two tests it broke:
+   `expiry.test.ts` "above 70 % of the cap" made its accounts by sessions over two and a half days, so the
+   pressure rule acted while it filled the universe (its rules now make no sweep due meanwhile);
+   `lifetimes.test.ts` "a vessel on its conic and a wreck at rest" asserted the removal AFTER the retention: it
+   is removed AT it, because the sweeps now fall on whole minutes from the seat (understood: `>=`).
+5. (v) Two craft overlapping ON THE GROUND: NO CODE; STATED AS A LIMIT FOR contact-docking. As D48's limit 1
+   has it: the directory has no ground to put a craft on, so a later arrival that stands on the ground is never
+   moved; an attended one whose pilot gave an input within `time.idleTime` stands on with contact off between
+   the two, and the pair is judged again every `claim.clearingTimeout`; an idle or unattended one is recovered
+   at the timeout. The conservative alternative (never recover a landed craft with a pilot aboard, idle or
+   not) is one condition in `claims.atTimeout` and a rule test; it was not made because the stamped clearing
+   input of contact-docking is what moves a craft on the ground, and until it exists every such pair either
+   stands or ends in a recovery.
+
+### 0.000000.K For the next packages
+
+- **server-persistence**: 0.000000.H. Call `storageContract` with your store (it now carries `dyn` and the
+  host's tables); `restoreUniverse(deps, stored)`, then `await restoreHost({ universe, terrain, ... }, stored)`,
+  then `universe.restarted(buildChanged)`, then `host.settle()`. Read `host.restoredInexact` and log it. Hand in
+  `checkpoints` and decide `renew` (0.000000.E). Write a heartbeat batch. `host.checkpointAll()` before a
+  graceful stop (a journal is of one build). An `inputAck` leaves `take` only when `storage.durableSeq` has
+  reached the batch `take` wrote.
+- **netcode-client**: after a restart every session is sent ONE `islandEnter` (reason `entered`) at its first
+  `take`; an `inputAck` may come a batch later than the input was applied (apply your own input at its stamp,
+  the acknowledgement confirms the tick); with `renew` on, an `islandEnter` with reason `renew` once per
+  checkpoint; island-core-11 concerns your replica too.
+
 ## 0.00000 BUILDER F2 (THE RESTORE, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
 
 Review 1, blocker 3: "the directory cannot be restored". F2 built THE DIRECTORY'S SIDE whole and stopped

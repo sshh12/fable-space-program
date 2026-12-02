@@ -27,7 +27,7 @@ import { commit, islandParty } from './claims';
 import { scheduleTick } from './clock';
 import { dropClockIfEmpty, forkVessel, mayLeave, newPrivateClock, planClock, rebind, settle, touchClock } from './clockPlan';
 import type { UniverseCore } from './core';
-import { renew } from './expiry';
+import { renew, sweep, sweepDue } from './expiry';
 import { padGivenUp, padSocketBack, padSocketLost, sessionGone } from './pads';
 import { repaceFrom } from './fates';
 import { appeared, islandInput, openIsland, stamp, toPassive } from './islands';
@@ -41,6 +41,10 @@ export type SeatAnswer = { ok: true; vesselId: string; clockId: string } | { ok:
 
 /** A session of an account opens. A second session of the account takes the first one over: the account's seat stays with the account. */
 export function connect(u: UniverseCore, accountId: string, callsign: string, sessionId: string): PilotRec {
+  // THE SWEEP FIRST, when one is due (15.5: "before it answers anything"; review 1, finding 19): what is past its
+  // date is gone before the session is told of anything, and the owner's own craft are renewed by a session that
+  // counts from what the sweep left (a craft that lapsed while nobody swept has lapsed).
+  if (!ruleOff('expiry.connectSweep') && sweepDue(u)) sweep(u);
   const account = u.account(accountId, callsign);
   account.callsign = callsign;
   account.sessions++;

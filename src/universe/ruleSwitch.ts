@@ -160,6 +160,7 @@ export const RULE_SWITCHES = {
   'queue.estimate': ['queue', 'the estimate ignores the vehicles on the pads and the launches ahead (pads.queuePlan)'],
   'expiry.ownerOnRecord': ['15.5', 'a craft whose owner has no account record stays so: it reads as lapsed at 0 and the first sweep takes it (core.indexOwners)'],
   'expiry.removedList': ['15.5', 'a craft removed while its owner has no session is not kept for the owner\'s return (core.deleteRow)'],
+  'expiry.connectSweep': ['15.5', 'a session that opens does not sweep first when a sweep is due: it is told of craft that are past their date (sessions.connect)'],
   'queue.rulesChanged': ['queue', 'a rules change leaves a waiting request whose vehicle fits no pad any more, or whose account is over the ship slots, in the queue (pads.rulesChanged)'],
   'link.onePerPair': ['26', 'a second link or meet request to a pilot is opened while the first is unanswered (timeRules.mayPrompt)'],
   'link.retry': ['26', 'a pilot who refused or let lapse a link or meet request is asked again at once (timeRules.mayPrompt)'],

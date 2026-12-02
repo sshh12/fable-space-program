@@ -244,10 +244,11 @@ export interface CheckpointCadence {
 export const DEFAULT_CHECKPOINT_CADENCE: Readonly<CheckpointCadence> = { ticks: 60 * TICKS_PER_SECOND, journalBytes: 256 * 1024 };
 
 /**
- * A checkpoint of an island (15.1, 15.3): its bytes in the island codec at `tick`, and what its host keeps
- * beside them (`host`, a document of src/universe/host.ts). `journalSeq` is the `seq` of the first journal row
- * that is NOT in it: the island is the checkpoint with the rows `seq >= journalSeq` replayed on it, in order.
- * `bytes: null` closes the island: its checkpoint and its journal may be dropped.
+ * A checkpoint of an island (15.1, 15.3): its bytes in the island codec at `tick`. `journalSeq` is the `seq` of
+ * the first journal row that is NOT in it: the island is the checkpoint with the rows `seq >= journalSeq`
+ * replayed on it, in order. `bytes: null` closes the island: its checkpoint and its journal may be dropped.
+ * `host`: a document an executor may keep with the checkpoint; `UniverseHost` writes null (what it keeps beside
+ * an island moves at every control tick and is the document `hosted/<islandId>`).
  */
 export interface IslandCheckpoint {
   islandId: string;
