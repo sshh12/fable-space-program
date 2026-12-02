@@ -863,6 +863,37 @@ test('review 2, N3: another launch whose cancel is not taken launches nothing, n
   await expectNoErrors(page, pageLog);
 });
 
+test('review 2, N10: while a link banner offers its action on F, no control of the screen claims F; the banner gone, the screen has its key back', async ({ page, pageLog }) => {
+  // A full lobby: the admission banner offers Practice on the secondary key, on every screen of the menu.
+  await openLab(page, '&queue=free&admission=queued');
+  await press(page, 'Enter', 'hub/play');
+  const banner = page.locator('[data-testid="link-banner"]');
+  await expect(banner).toContainText('The lobby is full');
+  await expect(banner.locator('.sh-key')).toHaveText('F');
+  for (const tab of ['hangar', 'ships', 'universe', 'settings']) await press(page, 'KeyE', `hub/${tab}`);
+  await page.locator('[data-focus="sec-graphics"]').click();
+  await page.waitForFunction(() => window.__shell!.hooks().settings === 'graphics');
+  // Graphics has an F of its own ("Run the calibration again"): its cap is not shown and the bar does not state it.
+  const own = page.locator('[data-focus="set-calibrate"] .sh-key');
+  await expect(own).toBeHidden();
+  const shown = (): Promise<string[]> => page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('.sh-root .sh-key')).filter((k) => k.offsetParent !== null && k.textContent === 'F').map((k) => k.closest('[data-testid], [data-focus]')?.getAttribute('data-testid') ?? k.closest('[data-focus]')?.getAttribute('data-focus') ?? '?'));
+  expect(await shown()).toEqual(['link-banner']);
+  // The banner gone: the screen's F is back, on the control and in the bar.
+  await page.evaluate(() => (window.__shell!.fixture as unknown as { setAdmission(a: { status: string; position: number | null; etaSeconds: number | null }): void }).setAdmission({ status: 'open', position: null, etaSeconds: null }));
+  await expect(banner).toHaveCount(0);
+  await expect(own).toBeVisible();
+  expect((await shown()).length).toBeGreaterThan(0);
+  expect(await shown()).not.toContain('link-banner');
+  // Back under the banner, F is the banner's: Practice begins, and nothing of the screen ran.
+  await page.evaluate(() => (window.__shell!.fixture as unknown as { setAdmission(a: { status: string; position: number | null; etaSeconds: number | null }): void }).setAdmission({ status: 'queued', position: 214, etaSeconds: 190 }));
+  await expect(banner).toContainText('The lobby is full');
+  await expect(own).toBeHidden();
+  await page.keyboard.press('KeyF');
+  await page.waitForFunction(() => window.__shell!.hooks().practice === true);
+  expect((await hooks(page)).modal).toBeNull();
+  await expectNoErrors(page, pageLog);
+});
+
 test('review 2, N4 and N11: a flight the host ends under a card of the flight menu is over; a card whose command never answers says so and lets Esc stop waiting', async ({ page, pageLog }) => {
   await openLab(page, '&queue=free&calibration=scripted');
   await toBriefing(page);
