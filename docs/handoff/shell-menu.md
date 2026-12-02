@@ -282,7 +282,29 @@ says what the code now does and has not been seen doing. "At the bar" is judged 
 | Settings | hub-settings gallery (sheet): four rows | not a screen | NO | rebuilt (section 9); no picture |
 | Credits, Controls | hub-credits 1920x1080-night 1:1 and seven on a sheet; hub-controls-1280 (sheet) | grouped, readable; the blown limb shows as a white block in the gap between rail and panel; the keys' words stood in a different column per group | credits yes; controls close | one key column; the exposure |
 
-## 7. Left, in order
+## 7. Left, in order (after round 5)
+
+1. Whatever run 12 leaves red or unseen: section 5, row 12, says it exactly.
+2. NOT BUILT, each one of the brief's: the launch-window read-out and the friend's clock on the pad screen; the
+   spectate rig (the intents `watchPad` and `trackShip` go out; there is no rig and no map in this lab); craft
+   ticks on the title; MENU AUDIO (blocked on the join of the buses: one line in Settings says so); the
+   SettingsModel's flight rows (look sensitivity, invert, HUD scale, nameplates, feed: nothing in the menu's lab
+   consumes them).
+3. Browser tests still open: a hostile name through EVERY screen (round 5 has one on the removed list only), the
+   admission banner, a takeover while queued, 100 opens of the flight menu.
+4. NOT THIS PACKAGE'S, and not built round: the other seven craft and the other pads' models
+   (fleet-models-pads: the briefing of a pad without a model shows its site, section 10); the real calibration
+   host and the wiring into the app (app-integration-1: sections 4 and 11); what section 6's last column names
+   in the scene (the night side's lights from the menu orbit, the floodlights' bloom on the stack, the sea's
+   lines from 20 km).
+5. Requests: shell-menu-8 OPEN (`ClientStores.removedShips`; the shell reads its own stand-in meanwhile);
+   shell-menu-5 RESOLVED by the render core (5cee44cd: no warning in runs 10 to 12); shell-menu-7 granted, and
+   the lab's host is on it (`fromRecord`, the model's own `preview`, the record's run time); shell-menu-2 and -4
+   open; presentation-sweep-12: My Ships still needs the ship record's `Asl` pair (the contract's).
+6. The night cards `site-*-night` of public/assets/ui/cards are no longer shown (the map is) and can go at the
+   next card record.
+
+## 7a. What round 4 left (SUPERSEDED by section 7; kept for its detail)
 
 1. RUN round 4 from 8a4df6ac (the tree was never run in Chrome). First the smoke:
    `EXPLORE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/menu/settings.spec.ts tests/browser/menu/flows.spec.ts tests/browser/menu/explore.spec.ts --project=functional -g "Settings > Graphics|remember is restored|stale calibration|finding 13|finding 18|finding 17|not modelled yet|orbit between"`.
