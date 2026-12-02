@@ -10,7 +10,7 @@ import type { SimEvent, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim
 import type { VesselEnvironment } from '@/core/contracts/simInternal';
 import type { Vec3 } from '@/core/math/vec3';
 import { utOfTick } from '../clock';
-import { IslandEnv, type Departure, type FarSet, type Island } from '../island';
+import { IslandEnv, type Departure, type FarSet, type Island, type IslandMember } from '../island';
 import type { BodyFrames } from '../island/frames';
 import { vesselClearance, type Vessel } from '../vessel';
 import { RenderRoot } from './frame';
@@ -31,7 +31,15 @@ export interface HostBlocks extends Pick<SnapshotSource, 'warp' | 'scenario' | '
 export interface PresentedHost {
   readonly frames: BodyFrames;
   readonly plan: Planning;
+  /** The pilot's island. */
   readonly island: Island;
+  /**
+   * Every OTHER island the session sees (the islands of its clock: a ship of the pilot's that flies unattended
+   * in an island of its own, whatever body it is about). A vessel of the roster that is a member of one of
+   * them is in the snapshot as a member there: tier 'full', solid at the clock's tick, and said to be behind
+   * (`presence`, `timeOffset`) while its island stands at an earlier tick. Absent or empty: a host of one island.
+   */
+  readonly islands?: readonly Island[];
   readonly far: FarSet;
   /** Every vessel of the clock in the order the snapshot lists them, and those that are gone since the last control tick. */
   readonly roster: readonly Vessel[];
@@ -96,12 +104,26 @@ export class Presenter {
     return this.lost === null;
   }
 
+  /** The island of the session that holds `v` as a member, with the member: the pilot's, or another the session sees. Null when none does. */
+  private memberOf(v: Vessel): { island: Island; member: IslandMember } | null {
+    const h = this.h;
+    const m = h.island.member(v.id);
+    if (m && m.vessel === v) return { island: h.island, member: m };
+    if (h.islands) {
+      for (const island of h.islands) {
+        const other = island.member(v.id);
+        if (other && other.vessel === v) return { island, member: other };
+      }
+    }
+    return null;
+  }
+
   /** A vessel of the roster as the view reads it, brought to the clock's tick; null when it is gone. */
   entry(v: Vessel): ViewVessel | null {
     const h = this.h;
     if (h.gone.has(v)) return null;
-    const m = h.island.member(v.id);
-    if (m && m.vessel === v) return viewOfMember(h.island, m);
+    const at = this.memberOf(v);
+    if (at) return viewOfMember(at.island, at.member, at.island === h.island ? at.island.tick : h.tick);
     const o = h.far.find(v.id);
     return o && o.vessel === v ? viewOfFar(h.far, o, h.tick) : null;
   }
@@ -124,7 +146,8 @@ export class Presenter {
     const h = this.h;
     const ut = utOfTick(h.tick);
     if (e === this.lost) return h.frames.aim(this.lostEnv, e.bodyId, e.r, ut);
-    if (h.island.member(e.vessel.id)?.vessel === e.vessel) return h.island.environmentOf(e.vessel.id)!;
+    const at = this.memberOf(e.vessel);
+    if (at) return at.island.environmentOf(e.vessel.id)!;
     const o = h.far.find(e.vessel.id);
     return o ? h.far.envOf(o, ut) : e.env;
   }
@@ -143,18 +166,25 @@ export class Presenter {
 
   // -------------------------------------------------------------------------------- what the host tells
 
-  /** An event into the queue. `bodyId`: the SOI body its positions were produced about (an event of a vessel's step). */
-  push(e: SimEvent, bodyId?: string): void {
-    if (bodyId !== undefined) this.root.noteEvent(e, bodyId, this.h.island.bodyId === bodyId ? this.h.island.reference : null);
+  /**
+   * An event into the queue. `bodyId`: the SOI body its positions were produced about (an event of a vessel's
+   * step); `island`: the island whose step produced it (default: the pilot's), whose reference orbit they are
+   * offsets from while it is about that body.
+   */
+  push(e: SimEvent, bodyId?: string, island?: Island): void {
+    if (bodyId !== undefined) {
+      const from = island ?? this.h.island;
+      this.root.noteEvent(e, bodyId, from.bodyId === bodyId ? from.reference : null);
+    }
     this.events.push(e);
     if (this.events.length > MAX_PENDING_EVENTS) this.events.splice(0, this.events.length - MAX_PENDING_EVENTS);
     this.eventsView = null;
   }
 
-  /** The events of one advance of the island, each with the body its positions were produced about (`eventBodies`). */
-  pushAll(events: readonly SimEvent[], bodyNow: string): void {
+  /** The events of one advance of an island (default: the pilot's), each with the body its positions were produced about (`eventBodies`). */
+  pushAll(events: readonly SimEvent[], bodyNow: string, island?: Island): void {
     const bodies = eventBodies(events, bodyNow);
-    for (let i = 0; i < events.length; i++) this.push(events[i]!, bodies[i]);
+    for (let i = 0; i < events.length; i++) this.push(events[i]!, bodies[i], island);
   }
 
   clearEvents(): void {

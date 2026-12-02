@@ -14,8 +14,14 @@ import { comOf, type ViewVessel } from './snapshot';
  * A member of an island at the island's tick. An Armed member is on its conic: the snapshot calls its
  * translation 'rails'. In an island with a reference orbit the member's own `r`, `v` are offsets: the view is
  * given the state about the body (`Island.stateOf`) and the reference point, and reads no other.
+ *
+ * `clockTick`: the tick of the viewer's clock, when the island is not the viewer's own (a session sees every
+ * island of its clock: a ship of the pilot's that flies unattended in an island of its own). An island that
+ * stands BEHIND that tick (it waits for the ground of its body) shows its members where they stand, said to be
+ * behind with the contract's words (`heldOffset`: 'projectedEcho' and the ticks); at the clock's tick they are
+ * solid, like the viewer's own.
  */
-export function viewOfMember(island: Island, m: IslandMember): ViewVessel {
+export function viewOfMember(island: Island, m: IslandMember, clockTick: number = island.tick): ViewVessel {
   const v = m.vessel;
   const reference = island.reference;
   let r = v.r;
@@ -27,7 +33,7 @@ export function viewOfMember(island: Island, m: IslandMember): ViewVessel {
     vel = s.v;
     frame = { reference, r: v3.sub(s.r, v.r), v: v3.sub(s.v, v.v) };
   }
-  return { vessel: v, bodyId: island.bodyId, r, v: vel, frame, tier: 'full', mode: m.mode === 'armed' ? 'rails' : m.mode, orbit: m.orbit, revision: m.revision, env: island.environmentOf(v.id)!, previous: m.previous, reducedTick: island.tick, heldOffset: null };
+  return { vessel: v, bodyId: island.bodyId, r, v: vel, frame, tier: 'full', mode: m.mode === 'armed' ? 'rails' : m.mode, orbit: m.orbit, revision: m.revision, env: island.environmentOf(v.id)!, previous: m.previous, reducedTick: island.tick, heldOffset: island.tick < clockTick ? island.tick - clockTick : null };
 }
 
 /**

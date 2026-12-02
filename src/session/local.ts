@@ -30,10 +30,10 @@ import type { LocalSession, SessionDebug } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { clockUpMsAt } from '@/core/contracts/universe';
-import { v3 } from '@/core/math/vec3';
+import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
-import { ceilTick, tickOfInstant, utOfTick } from '@/sim/clock';
-import type { AdvanceReport, BodyFrames, FarSet, IntegrationCause, Island, IslandCounters, TerrainPolicy } from '@/sim/island';
+import { ceilTick, nearestTick, tickOfInstant, utOfTick } from '@/sim/clock';
+import type { AdvanceReport, BodyFrames, FarSet, IntegrationCause, Island, IslandCounters, TerrainPolicy, TerrainRefusal } from '@/sim/island';
 import { warpFactor } from '@/sim/orbit/warp';
 import { seededCraftIds, type CraftIdSource, type Vessel } from '@/sim/vessel';
 import { PATCH_REFRESH_STEPS, Planning } from '@/sim/view/planning';
@@ -45,11 +45,12 @@ import { Debris, type DebrisFate } from '@/sim/world/debris';
 import { MissionWatch } from '@/sim/world/mission';
 import { FramePacer, type PacedClock } from '@/sim/world/pacing';
 import type { World } from '@/sim/world/sim';
-import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from '@/sim/world/start';
+import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, settleRequests, warmStartSurface } from '@/sim/world/start';
 import { sessionStateHash } from '@/sim/world/stateHash';
 import { WarpLadder } from '@/sim/world/warpLadder';
 import { UniverseHost, type HostFate, type HostedIsland } from '@/universe/host';
 import { ManualTime, MemoryStorage } from '@/universe/memory';
+import { debugSetTick, debugSetVesselState, islandsOfClock } from '@/universe/sessionSupport';
 import { Universe } from '@/universe/universe';
 
 export interface LocalSessionOptions {
@@ -77,6 +78,7 @@ const HOLDS_THE_CLOCK: Record<IntegrationCause, string> = {
   entry: 'is about to enter an atmosphere or to meet the ground',
 };
 
+const NO_ISLANDS: readonly Island[] = [];
 const NO_COUNTERS: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, armedTests: 0, armedSweeps: 0 };
 
 export class LocalUniverseSession implements LocalSession, PresentedHost, PacedClock, SeatHost {
@@ -116,6 +118,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /** The tick of the session's clock (the pilot's island's while there is one). */
   private clockTick: number;
   private started = false;
+  private wasHeld = false;
+  private wasGrounded = false;
 
   /** Every vessel of the session in the order it came into being (the order of the snapshot and of the state hash). */
   roster: Vessel[] = [];
@@ -208,9 +212,24 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.stateSerial++;
   }
 
-  /** The cached command-authority flag of a vessel, as the island or the far set keeps it. */
+  /**
+   * Every other island the session sees beside the pilot's (`PresentedHost.islands`): the islands of its clock
+   * (a ship of the pilot's that flies unattended in an island of its own). The snapshot lists their members.
+   */
+  get islands(): readonly Island[] {
+    const all = this.universeHost.islands;
+    if (all.size === 0 || (all.size === 1 && this.hostedIsland() !== null)) return NO_ISLANDS;
+    const out: Island[] = [];
+    for (const h of islandsOfClock(this.universeHost, this.directory.live.id)) if (h !== this.hosted) out.push(h.island);
+    return out;
+  }
+
+  /** The cached command-authority flag of a vessel, as its island (the pilot's or another of the session) or the far set keeps it. */
   controllable(v: Vessel): boolean {
-    return this.island.member(v.id)?.controllable ?? this.far.find(v.id)?.controllable ?? false;
+    const h = this.hostedIsland();
+    const mine = h ? h.island.member(v.id) : null;
+    if (mine) return mine.controllable;
+    return this.universeHost.islandOfMember(v.id)?.island.member(v.id)?.controllable ?? this.far.find(v.id)?.controllable ?? false;
   }
 
   /** The place of a vessel in the order the session's vessels came into being. */
@@ -275,6 +294,11 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.seat.sendReference();
     if (kind !== 'pad') this.mission.liftoffUt = sc.startUt;
     if (kind === 'pad' || kind === 'landed') warmStartSurface(this.frames, this.island.bodyId, this.active, this.ut);
+    // The island has the ground of its body before it is read: the body of an away world the craft starts within reach of is asked for and awaited.
+    if (this.held) {
+      await settleRequests(this.policy, `scenarios/${this.scenario.id}.json`);
+      void this.held;
+    }
     for (const v of this.roster) this.island.settle(v.id);
     this.plan.patchesDirty = true;
     this.plan.stageInfoDirty = true;
@@ -370,8 +394,36 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.plan.ensurePatches(this.view.subject());
   }
 
+  /**
+   * The clock may not move: an island of the session, or an object outside them, needs ground that is not in
+   * memory yet (`Island.terrainHeld`, `FarSet.terrainHeld`: the body of an away world a vessel is within reach
+   * of). A step or an advance asked of the session then does nothing; a caller that awaits `terrainPending()`
+   * before each never meets it. (The question itself asks the terrain authority for what is needed.)
+   */
+  get held(): boolean {
+    let held = this.far.terrainHeld();
+    for (const h of this.universeHost.islands.values()) if (h.island.terrainHeld()) held = true;
+    // The pilot's craft has the ground of its body, or has it no more: the plan is made again on the surface it now has.
+    const mine = this.hostedIsland();
+    const grounded = mine !== null && this.view.present && this.frames.awayGround(mine.island.bodyId) && mine.island.hasGround(this.active.id);
+    if (grounded !== this.wasGrounded) this.plan.patchesDirty = true;
+    if (held !== this.wasHeld || grounded !== this.wasGrounded) this.touch();
+    this.wasGrounded = grounded;
+    return (this.wasHeld = held);
+  }
+
+  /** The terrain authority's refusal that holds the clock (over its byte budget), null = none. */
+  terrainRefusal(): TerrainRefusal | null {
+    for (const h of this.universeHost.islands.values()) {
+      const refused = h.island.terrainRefusal();
+      if (refused !== null) return refused;
+    }
+    return this.far.terrainRefusal();
+  }
+
   step(): void {
     this.policy.throwIfBroken();
+    if (this.held) return;
     const burnFrom = this.seat.beforeStep(this.tick % CONTROL_TICK_STEPS === 0);
     const ut0 = this.ut;
     const h = this.hostedIsland();
@@ -416,7 +468,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     }
     const mine = this.hosted !== null && islandId === this.hosted.id;
     const activeId = this.active.id;
-    this.view.pushAll(events, bodyId);
+    // (The positions of an island's events are in that island's frame: the view is told whose they are.)
+    this.view.pushAll(events, bodyId, mine ? undefined : this.universeHost.islands.get(islandId)?.island);
     for (const ev of events) {
       if (mine) this.plan.noteEvent(ev);
       // The objectives are the pilot's craft's: the loss of the crew of another craft does not fail them.
@@ -518,7 +571,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   }
 
   advanceRailsToTick(requestTick: number): void {
-    if (!(requestTick > this.tick)) return;
+    if (!(requestTick > this.tick) || this.held) return;
     this.refresh();
     if (this.mustIntegrate()) return;
     const h = this.hostedIsland();
@@ -629,6 +682,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   }
 
   terrainPending(): Promise<void> | null {
+    // What the islands and the objects outside them need now is asked for by the question itself (`held`).
+    void this.held;
     return this.policy.pending();
   }
 
@@ -681,12 +736,36 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   // --------------------------------------------------------------------------------------------- debug
 
+  /** After a debug mutator: the pilot's island may have been made anew, and everything the view derived of the old state is void. */
+  private afterDebug(): void {
+    this.follow();
+    if (this.view.present && this.hostedIsland()) {
+      this.seat.sendReference();
+      if (this.view.follow()) this.touch();
+    }
+    this.far.stampAges(this.tick);
+    this.plan.patchesDirty = true;
+    this.warpStamp = -1;
+    this.mustStamp = -1;
+    this.touch();
+  }
+
+  /**
+   * The debug mutators (`SessionDebug`: tests and scenario capture; every call counts as a cheat). The teleport
+   * and the time jump are the universe's (`src/universe/sessionSupport.ts`): the row of the directory, the
+   * island record, the island and the far set move with the vessel, and the live clock's mapping with the
+   * clock. They exist in an in-process universe only: the universe refuses them unless the caller owns the
+   * time it runs on and is alone in it, and a network session has no `debug` at all.
+   */
   private makeDebug(): SessionDebug {
-    const refuse = (what: string): never => {
-      throw new Error(`debug.${what}: not available on a LocalSession over the universe (a teleport or a time jump of a vessel the directory holds); use a session made by createSession`);
-    };
     return {
-      setVesselState: (): void => refuse('setVesselState'),
+      setVesselState: (vesselId: string, bodyId: string, r: Vec3, v: Vec3): void => {
+        const vessel = this.roster.find((x) => x.id === vesselId && this.view.entry(x) !== null);
+        if (!vessel || !this.defs.bodies[bodyId] || !v3.isFinite(r) || !v3.isFinite(v)) throw new Error('debug.setVesselState: unknown vessel or body, or a state that is not finite');
+        debugSetVesselState(this.universeHost, this.time, this.tick, vesselId, bodyId, r, v);
+        this.cheatCounter++;
+        this.afterDebug();
+      },
       setResource: (vesselId: string, partInstanceId: string, resource: string, kg: number): void => {
         const vessel = this.roster.find((x) => x.id === vesselId && this.view.entry(x) !== null);
         const part = vessel?.parts.find((p) => p.instanceId === partInstanceId);
@@ -697,7 +776,18 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         this.plan.stageInfoDirty = true;
         this.touch();
       },
-      setUt: (): void => refuse('setUt'),
+      setUt: (ut: number): void => {
+        if (!Number.isFinite(ut)) throw new Error('debug.setUt: invalid time');
+        // The clock stays on the tick grid: the time is set to the whole tick nearest to the request.
+        const tick = nearestTick(ut);
+        const from = this.ut;
+        debugSetTick(this.universeHost, this.time, this.tick, tick);
+        this.cheatCounter++;
+        this.clockTick = tick;
+        // The plan moves with the clock.
+        for (const n of this.plan.nodes) n.ut += utOfTick(tick) - from;
+        this.afterDebug();
+      },
     };
   }
 }
