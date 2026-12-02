@@ -270,7 +270,7 @@ describe('the pressure rule', () => {
       rg.time.advance(2 * HOUR);
     }
     expect(rg.u.passiveCount).toBe(18);
-    const notice = rg.u.pendingRules.pressureNotice * 1000;
+    const notice = rg.u.rules.expiry.pressureNotice * 1000;
     // Above the threshold (14). The sweep that finds it DECIDES (lead decision D-B): the single-session accounts
     // older than their floor (24 h), oldest first, as many as the count needs, are given the date their ships go.
     const decided = rg.u.sweep();
@@ -321,7 +321,7 @@ describe('the pressure rule', () => {
 
   rule('pressure.notice', 'THE PRESSURE RULE IS VISIBLE BEFORE IT ACTS: a retention it shortens is set ahead by the notice, every census entry shows the date from the sweep that decided it, nothing goes before it, and a session of the owner inside the notice renews as always', async () => {
     const rg = await rig(rulesWith({ expiry: { lobbyObjectCap: 20, pressureStart: 0.7 } }));
-    const notice = rg.u.pendingRules.pressureNotice * 1000;
+    const notice = rg.u.rules.expiry.pressureNotice * 1000;
     // 16 parked ships of single-session accounts, all seen two days ago: every one is past its floor.
     for (let i = 0; i < 16; i++) {
       seen(rg, `a${String(i).padStart(2, '0')}`);
@@ -471,8 +471,8 @@ const CHURN_NOTICE = 30;
 async function churnUnderPressure(cap: number, launches: number, everyMs: number | null, regularEvery: number): Promise<{ every: number; threshold: number; refused: number; peak: number; peakAfterSweep: number; counts: number[]; pressure: number; expired: number; pressureRegular: number; pressuredAccounts: number; shownChecked: number; leastNoticeS: number; stagesByPressure: number; unownedAtCap: number; admittedAtCap: number; longestKeptS: number }> {
   const defs = await loadDefs(fsDefSource());
   const staging = defs.rules!.staging!;
-  const rg = await rig({ ...staging, expiry: { ...staging.expiry, lobbyObjectCap: cap } });
-  rg.u.pendingRules = { ...rg.u.pendingRules, pressureNotice: CHURN_NOTICE };
+  // (The staging document's own notice is its hour with a day shortened to a minute, 2.5 s; the churn keeps the harder 30 s.)
+  const rg = await rig({ ...staging, expiry: { ...staging.expiry, lobbyObjectCap: cap, pressureNotice: CHURN_NOTICE } });
   const noticeMs = CHURN_NOTICE * 1000;
   const e = rg.u.rules.expiry;
   const threshold = Math.floor(e.pressureStart * e.lobbyObjectCap);
@@ -644,7 +644,7 @@ describe('churn where the pressure rule must engage (ARCHITECTURE 15.5, 28.2; le
  * PRESSURE_RELEASE_SCALE=1 runs it (the gate does): 83 hours of wall time on the model clock, 5,000 sweeps over
  * up to 35,611 rows, two to three minutes of CPU, which is more than the rest of this suite together. The
  * hour-long notice itself is in every run at a small cap (`pressure.notice`, above, on the default
- * `PendingRules`), and under churn with the staging rules (the churn where the pressure rule must engage).
+ * rules), and under churn with the staging rules (the churn where the pressure rule must engage).
  * MEASURED 2026-12-01 (hand-off 0.0): engaged at launch 32,590; plateau 35,610 to 35,611; headroom 14,389.
  */
 const RELEASE_SCALE = process.env.PRESSURE_RELEASE_SCALE === '1';
@@ -653,7 +653,7 @@ describe('the pressure notice at release scale (15.5; decision D38): the DEFAULT
   it.skipIf(!RELEASE_SCALE)('50,000 single-launch accounts at the sustained rate of the complex: every removal by pressure had shown its date in the census for the whole notice, a session of the owner inside the notice renews, the count plateaus under the cap and no launch is refused', async () => {
     const rg = await rig();
     const e = rg.u.rules.expiry;
-    const noticeMs = rg.u.pendingRules.pressureNotice * 1000;
+    const noticeMs = rg.u.rules.expiry.pressureNotice * 1000;
     expect(noticeMs).toBe(3_600_000);
     const threshold = Math.floor(e.pressureStart * e.lobbyObjectCap);
     const pads = [...padsOf(rg.u).values()].length;

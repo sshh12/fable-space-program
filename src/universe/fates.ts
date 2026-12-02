@@ -65,7 +65,7 @@ export function watchFate(u: UniverseCore, rec: VesselRec, pacingClockId: string
   let pacing = pacingClockId !== null ? u.clocks.get(pacingClockId) : null;
   if (!paces(u, pacing)) {
     // 5.1: un-paced at once when nothing of another owner is within reach of its arc; else the live clock.
-    const chain = u.chainOf(rec, rec.headTick + ticksOf(u.pendingRules.screenWindowMin));
+    const chain = u.chainOf(rec, rec.headTick + ticksOf(u.rules.time.screenWindowMin));
     const horizon = chain?.horizonTick ?? null;
     if (horizon !== null && !ruleOff('U13.unpaced') && (ruleOff('U13.reach') || !othersInReach(u, rec, horizon))) {
       startFate(u, rec, null);
@@ -118,7 +118,7 @@ export function fateDue(u: UniverseCore, clockId: string): void {
       if (chain.horizonTick <= now) startFate(u, rec, clock);
     } else if (chain.terminal === null && !chain.capped && chain.endTick <= now) {
       // A horizon search needs more of the chain (U14): the least screening window past the clock.
-      u.chainOf(rec, now + ticksOf(u.pendingRules.screenWindowMin));
+      u.chainOf(rec, now + ticksOf(u.rules.time.screenWindowMin));
     }
   }
   armFateTimer(u, clock);
@@ -203,7 +203,7 @@ export function repaceFrom(u: UniverseCore, clock: ClockRec, ended = false): voi
     // An island is of one clock: what is re-paced leaves the island it shared with vessels that stay.
     if (island && island.vessels.size > 1) island = splitIsland(u, island.id, [id]) ?? island;
     const tick = island ? island.tick : rec.headTick;
-    const reach = !rec.landed && othersInReach(u, rec, tick + ticksOf(u.pendingRules.screenWindowMin));
+    const reach = !rec.landed && othersInReach(u, rec, tick + ticksOf(u.rules.time.screenWindowMin));
     clock.vessels.delete(id);
     let pacing: ClockRec;
     if (!reach) {

@@ -137,7 +137,7 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
     // once per `censusRefreshInterval` of up-time while that goes on, and at once when it ends (the burn's end, a
     // landing, a sphere change). The planning cache is keyed by the same revision.
     const ended = (rec.integrated && !r.integrated) || r.landed !== rec.landed || r.bodyId !== rec.bodyId;
-    const due = moved && (ended || u.up - rec.toldUpMs >= u.pendingRules.censusRefreshInterval * 1000);
+    const due = moved && (ended || u.up - rec.toldUpMs >= u.rules.time.censusRefreshInterval * 1000);
     u.setState(rec, tick, r.bodyId, r.landed, r.r, r.v);
     if (due && !ruleOff('census.manoeuvre')) {
       rec.toldUpMs = u.up;

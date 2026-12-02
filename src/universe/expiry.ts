@@ -319,7 +319,7 @@ export function sweep(u: UniverseCore): SweepReport {
     if (ruleOff('pressure.order')) owners.reverse();
     let projected = u.passiveCount;
     // THE NOTICE (lead decision D-B): a shortened retention is SET AHEAD, never applied in the sweep that decides it.
-    const notice = ruleOff('pressure.notice') ? 0 : ms(u.pendingRules.pressureNotice);
+    const notice = ruleOff('pressure.notice') ? 0 : ms(e.pressureNotice);
     for (const a of owners) {
       if (projected <= threshold) break;
       const floor = a.sessions <= 1 ? e.pressureFloorSingleSession : e.pressureFloor;

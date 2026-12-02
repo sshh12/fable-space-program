@@ -10,7 +10,7 @@
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { CensusKind, UniverseRules } from '@/core/contracts/net';
-import { DEFAULT_PENDING_RULES, type DirectoryWrite, type PendingRules, type RemovalReason, type UniverseStorage, type UniverseTimeSource, type VesselRow } from '@/core/contracts/universe';
+import type { DirectoryWrite, RemovalReason, UniverseStorage, UniverseTimeSource, VesselRow } from '@/core/contracts/universe';
 import type { BodySystem } from '@/sim/bodies/bodySystem';
 import type { CoarseHeightFn } from '@/sim/orbit';
 import { makeOrbit } from '@/sim/orbit';
@@ -38,8 +38,6 @@ export interface UniverseDeps {
   terrainHeight?: CoarseHeightFn | null;
   /** Issues the ids of launched craft. Default: a seeded counter per vehicle (tests and replays are reproducible). */
   craftIds?: CraftIdSource;
-  /** The rule values the rules document does not hold yet (request universe-directory-5). Default: `DEFAULT_PENDING_RULES`. */
-  pendingRules?: PendingRules;
 }
 
 interface Timer {
@@ -68,8 +66,6 @@ export class UniverseCore {
   readonly defs: DefLibrary;
   readonly system: BodySystem;
   rules: UniverseRules;
-  /** Rule values on their way into the rules document (request universe-directory-5). */
-  pendingRules: PendingRules;
   readonly time: UniverseTimeSource;
   readonly storage: UniverseStorage;
   readonly terrainHeight: CoarseHeightFn | null;
@@ -132,7 +128,6 @@ export class UniverseCore {
     this.defs = deps.defs;
     this.system = deps.system;
     this.rules = deps.rules;
-    this.pendingRules = deps.pendingRules ?? DEFAULT_PENDING_RULES;
     this.time = deps.time;
     this.storage = deps.storage;
     // Without a state-only surface from the host, every ground-related decision (a horizon, a fate) uses the

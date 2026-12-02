@@ -12,11 +12,18 @@
  * that queue is empty: a heavy vehicle has nothing but the heavy pads, so a light request that came
  * earlier does not take one from it.
  *
- * THE ESTIMATE is the tick at which the request would be seated if every vehicle now on a pad took one
- * planning cycle from its seat (`pads.meanCycle`, and no pad is free sooner than a safing from now) and
- * every launch ahead of it took one planning cycle too, by the queue's own order (`plannedFree`,
- * `queuePlan`). It is never earlier than the earliest tick at which the timetable plans a pad free for the
- * class, and it grows, second by second, while a vehicle overstays its planning cycle.
+ * THE ESTIMATE NEVER PROMISES LESS THAN WHAT IS BOOKED (lead decision F12 of 2026-12-01; it replaces D13;
+ * review 1, finding 12). The tick at which the request would be seated, by the queue's own order, when every
+ * launch ahead of it takes one planning cycle (`pads.meanCycle`) and every vehicle now on a pad is read so
+ * (`padPlan`, `queuePlan`):
+ *   INSIDE ITS PLANNING CYCLE (one `meanCycle` from its seat): the plan's quote, the end of that cycle, and no
+ *     pad free sooner than a safing from now;
+ *   PAST IT: THE END OF ITS BOOKED INTERVAL (the stay cap and the safing after it, with its extension once its
+ *     engines run; the interval after it where that cuts the stay), which the timetable knows to the tick, and
+ *     A REASON: the kind (`LaunchDelay`: 'padOccupied', 'stayExtended') and the seconds it adds.
+ * An estimate may shrink freely. WHEN IT GROWS THE ENTRY IS TOLD WHY, and no quote is passed in silence: the
+ * queue's timer fires when the time last told to an entry has come, and an entry whose plan is later than what
+ * it was told is told again there, with the reason (`tellQueue`).
  *
  * THE HOLD (session.ts, request shell-menu-6). A seated craft its session has NOT flown to is held for
  * `pads.reservationHold` of up-time from the seat; then it is rolled back to the hangar (no debris), the
@@ -24,7 +31,7 @@
  * flies to the craft: 300 s of the pad's clock, one `stayExtension` while engines run, an up-time cap that
  * can only roll back.
  */
-import type { PadClass, PadState } from '@/core/contracts/net';
+import type { LaunchDelay, PadClass, PadState } from '@/core/contracts/net';
 import type { SpawnRequest, SpawnSlot } from '@/core/contracts/session';
 import { padLimitsOf, padLocationOf } from '@/core/defs/sites';
 import { upMsAtTick } from './clock';
@@ -43,7 +50,7 @@ const rank = (c: PadClass): number => CLASS_ORDER.indexOf(c);
 
 export type SpawnAnswer =
   | { state: 'seated'; vesselId: string; clockId: string; siteId: string; padId: string }
-  | { state: 'queued'; position: number; etaSeconds: number; padClass: PadClass }
+  | { state: 'queued'; position: number; etaSeconds: number; padClass: PadClass; /** Why the estimate is longer than the plain plan (lead decision F12); null while it is the planned one. */ reason: LaunchDelay | null }
   | { state: 'refused'; reason: string; alternative: { site: string; pad: string; slot: SpawnSlot } | null };
 
 /** The pads of every site of the library, from the site files (made once; `withdrawn` and the timetables are the state). */
@@ -151,20 +158,31 @@ export function earliestCohortSlot(u: UniverseCore, siteId: string, facts: Vehic
 }
 
 /**
- * The tick at which the timetable PLANS a pad to have a slot free, for a clock that stands at `now`: every
- * quote of a wait is made with it. The vehicle that stands on the pad is planned to take one planning cycle
- * from its seat (`pads.meanCycle`), and no pad is planned free sooner than a safing from now; an interval in
- * safing ends where it says. Intervals that lie ahead are as booked.
+ * The tick at which the timetable PLANS a pad to have a slot free, for a clock that stands at `now`, and why
+ * that is later than the plain plan: every quote of a wait is made with it (lead decision F12). Intervals that
+ * lie ahead are as booked; an interval in safing ends where it says; a finished one where it ended. The vehicle
+ * that stands on the pad:
+ *   inside its planning cycle (`pads.meanCycle` from its seat): the end of that cycle, and no sooner than a
+ *     safing from now;
+ *   past it: THE END OF ITS BOOKED INTERVAL (never sooner than a safing from now), with the delay that adds
+ *     over the plain plan: 'stayExtended' once its stay was extended, else 'padOccupied'.
  */
-export function plannedFree(u: UniverseCore, pad: PadRec, now: number): number {
+export function padPlan(u: UniverseCore, pad: PadRec, now: number): { tick: number; delay: LaunchDelay | null } {
   const cycle = cycleTicks(u);
   const current = pad.timetable.at(now);
-  if (!current) return pad.timetable.firstFree(now, cycle);
+  if (!current) return { tick: pad.timetable.firstFree(now, cycle), delay: null };
   // A FINISHED interval is read by its end (review 1, finding 8): the ticks a rolled-back cohort seat used lie
   // ahead of the live clock; nothing stands there, and the pad is free where they end.
-  if (current.phase === 'done' && !ruleOff('queue.doneEnd')) return pad.timetable.firstFree(current.toTick, cycle);
-  const end = current.phase === 'safing' ? current.toTick : Math.max(current.fromTick + cycle, now + ticksOf(u.rules.pads.safingTime));
-  return pad.timetable.firstFree(end, cycle, current);
+  if (current.phase === 'done' && !ruleOff('queue.doneEnd')) return { tick: pad.timetable.firstFree(current.toTick, cycle), delay: null };
+  if (current.phase === 'safing') return { tick: pad.timetable.firstFree(current.toTick, cycle, current), delay: null };
+  const plain = Math.max(current.fromTick + cycle, now + ticksOf(u.rules.pads.safingTime));
+  const booked = Math.max(current.toTick, plain);
+  if (now < current.fromTick + cycle || booked === plain || ruleOff('queue.booked')) return { tick: pad.timetable.firstFree(plain, cycle, current), delay: null };
+  return { tick: pad.timetable.firstFree(booked, cycle, current), delay: { kind: current.stayExtended ? 'stayExtended' : 'padOccupied', seconds: (booked - plain) / TPS } };
+}
+
+export function plannedFree(u: UniverseCore, pad: PadRec, now: number): number {
+  return padPlan(u, pad, now).tick;
 }
 
 /** The wait for a live pad of the vehicle's class at a site, s, as the timetable plans it: 0 when one is free now. */
@@ -224,16 +242,20 @@ function waiting(u: UniverseCore, siteId: string, clockId: string): QueueEntry[]
  * own class first (then the next smaller), each launch takes one planning cycle. The tick each waiting
  * request would be seated at.
  */
-export function queuePlan(u: UniverseCore, siteId: string, clockId: string): Map<QueueEntry, { position: number; tick: number }> {
+export function queuePlan(u: UniverseCore, siteId: string, clockId: string): Map<QueueEntry, { position: number; tick: number; delay: LaunchDelay | null }> {
   const clock = u.clocks.get(clockId);
-  const out = new Map<QueueEntry, { position: number; tick: number }>();
+  const out = new Map<QueueEntry, { position: number; tick: number; delay: LaunchDelay | null }>();
   if (!clock) return out;
   const now = u.tickOf(clock);
   const cycle = cycleTicks(u);
   const left = waiting(u, siteId, clockId);
   const position = new Map<QueueEntry, number>();
   for (const c of CLASS_ORDER) left.filter((q) => q.padClass === c).forEach((q, i) => position.set(q, i + 1));
-  const pads = [...padsOf(u).values()].filter((p) => p.siteId === siteId && !p.withdrawn).map((p) => ({ pad: p, free: plannedFree(u, p, now), current: p.timetable.at(now) }));
+  // (What delays a pad delays every request planned behind the vehicle that stands on it.)
+  const pads = [...padsOf(u).values()].filter((p) => p.siteId === siteId && !p.withdrawn).map((p) => {
+    const plan = padPlan(u, p, now);
+    return { pad: p, free: plan.tick, delay: plan.delay, current: p.timetable.at(now) };
+  });
   for (let guard = 0; left.length > 0 && guard < 100_000; guard++) {
     // The pad that frees next (earliest tick, then the smallest class, then by id).
     pads.sort((a, b) => a.free - b.free || rank(a.pad.class) - rank(b.pad.class) || (a.pad.padId < b.pad.padId ? -1 : 1));
@@ -243,7 +265,7 @@ export function queuePlan(u: UniverseCore, siteId: string, clockId: string): Map
       let pick: QueueEntry | null = null;
       for (const r of classesServed(slot.pad.class)) pick ??= firstWaiting(left, (q) => rank(q.padClass) === r && fits(slot.pad, q.facts));
       if (!pick) continue;
-      out.set(pick, { position: position.get(pick) ?? 1, tick: ruleOff('queue.estimate') ? now : slot.free });
+      out.set(pick, { position: position.get(pick) ?? 1, tick: ruleOff('queue.estimate') ? now : slot.free, delay: slot.delay });
       left.splice(left.indexOf(pick), 1);
       slot.free = slot.pad.timetable.firstFree(slot.free + cycle, cycle, slot.current);
       served = true;
@@ -254,8 +276,21 @@ export function queuePlan(u: UniverseCore, siteId: string, clockId: string): Map
   return out;
 }
 
-/** Tell each waiting session its place and estimate when either changed. `all`: tell everybody (a resume). */
-export function tellQueue(u: UniverseCore, siteId: string, clockId: string, all = false): void {
+/** One tick of wall time, ms: two estimates of one plan tick, made at two moments, differ by less. */
+const TICK_MS = 1000 / TPS;
+
+/**
+ * Tell each waiting session its place and estimate when either changed. `all`: tell everybody (a resume).
+ * `why`: what changed the plan, when the caller knows it and the plan itself does not say (a withdrawn pad).
+ *
+ * LEAD DECISION F12. An estimate may shrink freely. One that GROWS says why: the delay of the plan (the
+ * vehicle on the pad is past its planning cycle, or has extended its stay), else `why`, else 'padOccupied'
+ * (the request now waits for a pad that is taken longer), with the seconds it adds to what the entry was last
+ * told. An entry is told again when its place changed, when the estimate moved by more than a safing, when
+ * the reason changed, AND WHEN THE TIME IT WAS LAST TOLD HAS COME while the plan is later: no quote is passed
+ * in silence (the queue's timer fires at that time: `armQueueTimer`).
+ */
+export function tellQueue(u: UniverseCore, siteId: string, clockId: string, all = false, why: LaunchDelay['kind'] | null = null): void {
   const clock = u.clocks.get(clockId);
   if (!clock) return;
   const now = u.tickOf(clock);
@@ -263,11 +298,28 @@ export function tellQueue(u: UniverseCore, siteId: string, clockId: string, all 
   for (const [entry, at] of plan) {
     const etaSeconds = Math.max(0, (at.tick - now) / TPS);
     const readyWallMs = u.wall + etaSeconds * 1000;
+    const told = entry.toldPosition !== 0;
+    const grownMs = told ? readyWallMs - entry.toldReadyWallMs : 0;
     const moved = Math.abs(readyWallMs - entry.toldReadyWallMs) > u.rules.pads.safingTime * 1000;
-    if (!all && entry.toldPosition === at.position && !moved) continue;
+    const passed = grownMs > TICK_MS && u.wall >= entry.toldReadyWallMs - TICK_MS && !ruleOff('queue.passed');
+    let reason: LaunchDelay | null = at.delay;
+    if (grownMs > TICK_MS) reason = { kind: at.delay?.kind ?? why ?? 'padOccupied', seconds: grownMs / 1000 };
+    if (ruleOff('queue.reason')) reason = null;
+    const kind = reason?.kind ?? null;
+    // (A reason that lapses while the estimate stands needs no message; a new one is stated.)
+    if (!all && entry.toldPosition === at.position && !moved && !passed && (kind === null || kind === entry.toldReason)) continue;
     entry.toldPosition = at.position;
     entry.toldReadyWallMs = readyWallMs;
-    u.effect({ kind: 'spawnQueued', accountId: entry.accountId, reqId: entry.reqId, position: at.position, etaSeconds, padClass: entry.padClass });
+    entry.toldReason = kind;
+    u.effect({ kind: 'spawnQueued', accountId: entry.accountId, reqId: entry.reqId, position: at.position, etaSeconds, padClass: entry.padClass, reason });
+  }
+}
+
+/** The plan of a site changed otherwise than by a pad freeing (a stay extended, a vehicle cleared early): every queue of the site is told. */
+function tellSite(u: UniverseCore, siteId: string, why: LaunchDelay['kind'] | null = null): void {
+  for (const clockId of [...new Set(u.queue.filter((q) => q.request.site === siteId).map((q) => q.clockId))].sort()) {
+    tellQueue(u, siteId, clockId, false, why);
+    armQueueTimer(u, siteId, clockId);
   }
 }
 
@@ -314,7 +366,14 @@ function armQueueTimer(u: UniverseCore, siteId: string, clockId: string): void {
   // interval ahead of the clock) is served by this timer AT the tick the plan names. When the plan says a pad
   // is free now and nobody could be seated (a keep-out that is not clear), it looks again a safing from now.
   const now = u.tickOf(clock);
-  const up = upMsAtTick(clock, first > now ? first : now + ticksOf(u.rules.pads.safingTime));
+  let up = upMsAtTick(clock, first > now ? first : now + ticksOf(u.rules.pads.safingTime));
+  // AND WHEN THE TIME AN ENTRY WAS LAST TOLD COMES (lead decision F12): a plan that is later by then is told there, with its reason.
+  if (!ruleOff('queue.passed')) {
+    for (const q of waiting(u, siteId, clockId)) {
+      const toldUp = u.up + (q.toldReadyWallMs - u.wall);
+      if (q.toldPosition !== 0 && toldUp > u.up && (up === null || toldUp < up)) up = toldUp;
+    }
+  }
   if (up !== null) u.arm(key, Math.max(up, u.up), () => serveQueue(u, siteId, clockId));
 }
 
@@ -394,12 +453,12 @@ export function spawn(u: UniverseCore, accountId: string, reqId: number, request
     return { state: 'seated', vesselId: rec.id, clockId: clock.id, siteId: pad.siteId, padId: pad.padId };
   }
   if (ruleOff('queue.waits')) return refuse('Every pad of the class is taken');
-  const entry: QueueEntry = { accountId, reqId, request, facts, padClass, clockId: clock.id, seq: u.nextNumber(), toldPosition: 0, toldReadyWallMs: 0 };
+  const entry: QueueEntry = { accountId, reqId, request, facts, padClass, clockId: clock.id, seq: u.nextNumber(), toldPosition: 0, toldReadyWallMs: 0, toldReason: null };
   u.queue.push(entry);
   tellQueue(u, request.site, clock.id);
   armQueueTimer(u, request.site, clock.id);
   const at = queuePlan(u, request.site, clock.id).get(entry);
-  return { state: 'queued', position: at?.position ?? entry.toldPosition, etaSeconds: at ? Math.max(0, (at.tick - tick) / TPS) : 0, padClass };
+  return { state: 'queued', position: at?.position ?? entry.toldPosition, etaSeconds: at ? Math.max(0, (at.tick - tick) / TPS) : 0, padClass, reason: ruleOff('queue.reason') ? null : (at?.delay ?? null) };
 }
 
 /**
@@ -607,6 +666,8 @@ function stayDue(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
     setStay(u, pad, interval, interval.stayDeadlineTick + ticksOf(u.rules.pads.stayExtension), true);
     writeInterval(u, pad, interval);
     armInterval(u, pad, interval);
+    // Whoever waits behind it is told at once that the wait grew, and why (lead decision F12).
+    tellSite(u, pad.siteId, 'stayExtended');
   } else rollBack(u, pad, interval, 'The longest stay on the pad has passed');
 }
 
@@ -626,6 +687,8 @@ export function padCleared(u: UniverseCore, vesselId: string, tick: number): boo
   pad.timetable.setEnd(interval, tick + (ruleOff('pad.safing') ? 0 : ticksOf(u.rules.pads.safingTime)));
   writeInterval(u, pad, interval);
   armInterval(u, pad, interval);
+  // The wait behind it is known to the tick now: whoever waits is told when that moved the estimate.
+  tellSite(u, pad.siteId);
   return true;
 }
 

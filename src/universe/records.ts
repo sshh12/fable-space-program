@@ -280,6 +280,8 @@ export interface QueueEntry {
   /** What was last told: the place and the wall time the wait was estimated to end at. */
   toldPosition: number;
   toldReadyWallMs: number;
+  /** The kind of delay last told with the estimate (lead decision F12); null = the plain plan. */
+  toldReason: import('@/core/contracts/net').LaunchDelay['kind'] | null;
 }
 
 export type NoticeKind = 'departure' | 'arrival' | 'clearing' | 'keepOut' | 'range' | 'info' | 'inconsistency' | 'behind';
@@ -321,7 +323,7 @@ export type Effect =
   | { kind: 'seat'; accountId: string; vesselId: string | null; clockId: string | null }
   | { kind: 'prompt'; accountId: string; proposalId: string; clockId: string }
   | { kind: 'padReleased'; accountId: string | null; siteId: string; padId: string; reason: 'cleared' | 'rolledBack' | 'safed' }
-  | { kind: 'spawnQueued'; accountId: string; reqId: number; position: number; etaSeconds: number; padClass: 'light' | 'medium' | 'heavy' }
+  | { kind: 'spawnQueued'; accountId: string; reqId: number; position: number; etaSeconds: number; padClass: 'light' | 'medium' | 'heavy'; /** Why the estimate is longer than the plain plan, or than what was told before (lead decision F12); null while it is the planned one. */ reason: import('@/core/contracts/net').LaunchDelay | null }
   | { kind: 'seatResult'; accountId: string; reqId: number; ok: boolean; vesselId: string | null; clockId: string | null; reason: string | null }
   | { kind: 'log'; what: string; detail: string };
 

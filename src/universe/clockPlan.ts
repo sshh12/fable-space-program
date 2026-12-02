@@ -288,7 +288,7 @@ export function maxRateOf(u: UniverseCore, accountId: string): number {
 
 /** The interval a warp at `rate` is screened over (U10), ticks: it grows with the rate, and is never shorter than the least window. */
 export function screenWindowTicks(u: UniverseCore, rate: number): number {
-  return Math.max(ticksOf(u.pendingRules.screenWindowMin), Math.round(rate * u.pendingRules.screenWindowPerRate * TPS));
+  return Math.max(ticksOf(u.rules.time.screenWindowMin), Math.round(rate * u.rules.time.screenWindowPerRate * TPS));
 }
 
 /** The rate a clock's host or bound members ask for. */
@@ -449,7 +449,7 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
     }
     // U17: the lead cap, and the carry limit of 5.2, both anchored to the live clock. At 1x or below the
     // lead does not grow, so neither stops the clock; a clock that stands within a minute of one says so.
-    const near = ticksOf(u.pendingRules.limitNoticeLead);
+    const near = ticksOf(u.rules.time.limitNoticeLead);
     const cap = ruleOff('U17') ? Number.MAX_SAFE_INTEGER : u.liveTick() + ticksOf(t.leadCap);
     if (rate > 1) {
       if (cap <= now) {

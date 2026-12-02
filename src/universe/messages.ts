@@ -685,9 +685,9 @@ export function padsMessageOf(u: Universe, siteIds: readonly SiteId[]): PadsMess
   return { type: 'pads', pads: siteIds.flatMap((id) => u.padStates(id)) };
 }
 
-/** `spawnQueued` from the directory's effect: the place and the honest wait, with the server's wall clock. */
+/** `spawnQueued` from the directory's effect: the place and the honest wait, with the server's wall clock, and why the wait is longer than the plain plan (lead decision F12). */
 export function spawnQueuedOf(u: Universe, e: Extract<Effect, { kind: 'spawnQueued' }>): SpawnQueuedMessage {
-  return { type: 'spawnQueued', reqId: e.reqId, position: e.position, etaSeconds: e.etaSeconds, serverMs: Math.round(u.wall), padClass: e.padClass };
+  return { type: 'spawnQueued', reqId: e.reqId, position: e.position, etaSeconds: e.etaSeconds, serverMs: Math.round(u.wall), padClass: e.padClass, reason: e.reason };
 }
 
 /** `seatResult` from the directory's effect. */

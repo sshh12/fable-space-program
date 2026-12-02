@@ -235,3 +235,106 @@ describe('review 1, finding 19: the sweep runs first, before the answer', () => 
     }
   });
 });
+
+/**
+ * REVIEW 1, FINDING 12 (lead decision F12; D13 replaced): the reviewer's run. Every heavy pad of the site taken
+ * and flown to; one more request at 10 s. Under D13 it was told "140 s", nothing for 150 s, then "20 s" every
+ * 40 s until it was seated after 290 s. What a waiting player is promised now: NO QUOTE IS EVER PASSED WITHOUT A
+ * LATER ONE, WITH ITS REASON, HAVING BEEN SENT FIRST.
+ */
+describe('review 1, finding 12: the estimate of the queue never promises less than what is booked', () => {
+  type Told = { atWallMs: number; readyWallMs: number; etaSeconds: number; reason: { kind: string; seconds: number } | null };
+
+  /** The reviewer's run, second by second, until the request is seated: every message it was sent, and the checks of the promise at every second. */
+  async function run(enginesRun: boolean, othersAt: readonly number[] = []): Promise<{ told: Told[]; seatedAfter: number; rg: Rig; start: number }> {
+    const rg = await rig();
+    const { siteId, byClass } = siteOf(rg);
+    const start = rg.time.wallMs();
+    const occupants: string[] = [];
+    for (const [i, pad] of byClass.heavy.entries()) {
+      const a = launch(rg, `h${i}`, siteId, pad, 'heavy');
+      if (a.state !== 'seated') throw new Error('not seated');
+      rg.u.flownTo(`h${i}`);
+      occupants.push(a.vesselId);
+    }
+    rg.wait(10);
+    rg.effects();
+    const first = launch(rg, 'late', siteId, byClass.heavy[0]!, 'heavy');
+    expect(first).toMatchObject({ state: 'queued', position: 1, etaSeconds: rg.u.rules.pads.meanCycle - 10, reason: null });
+    const told: Told[] = [];
+    let seatedAfter = -1;
+    const take = (): void => {
+      for (const e of rg.effects()) {
+        if (e.kind === 'spawnQueued' && e.accountId === 'late') told.push({ atWallMs: rg.time.wallMs(), readyWallMs: rg.time.wallMs() + e.etaSeconds * 1000, etaSeconds: e.etaSeconds, reason: e.reason });
+        if (e.kind === 'seatResult' && e.accountId === 'late' && e.ok && seatedAfter < 0) seatedAfter = (rg.time.wallMs() - start) / 1000;
+      }
+    };
+    take();
+    expect(told).toHaveLength(1);
+    for (let s = 0; s < 900 && seatedAfter < 0; s++) {
+      rg.wait(1);
+      // (Engines that run on every pad: each island reports its vehicle as integrated, and each stay is extended once.)
+      if (enginesRun) for (const id of occupants) if (rg.u.vessels.has(id)) rg.u.vessel(id)!.integrated = true;
+      // (More requests, behind the first.)
+      const at = othersAt.indexOf((rg.time.wallMs() - start) / 1000);
+      if (at >= 0) expect(launch(rg, `later${at}`, siteId, byClass.heavy[0]!, 'heavy')).toMatchObject({ state: 'queued', position: 2 + at });
+      take();
+      if (seatedAfter >= 0) break;
+      // THE PROMISE: the quote in force has not been passed. When its time came, a later one had replaced it.
+      const quote = told.at(-1)!;
+      expect(rg.time.wallMs(), `at ${(rg.time.wallMs() - start) / 1000} s the request still waits and the last quote, made at ${(quote.atWallMs - start) / 1000} s, was ${quote.etaSeconds} s`).toBeLessThanOrEqual(quote.readyWallMs + 1000 / TPS);
+    }
+    return { told, seatedAfter, rg, start };
+  }
+
+  rule(['queue.booked', 'queue.reason'], 'the reviewer\'s run: the fifth request is told 140 s; when that time comes it is told the end of what is BOOKED (the stay cap and the safing: 170 s more) and WHY (padOccupied), and it is seated inside that quote; every quote that grew carried its reason and the seconds it added', async () => {
+    const { told, seatedAfter, rg, start } = await run(false);
+    const p = rg.u.rules.pads;
+    // Seated when the stay cap rolled the first pad back: 300 s after the seats (D13 told "20 s" four times on the way).
+    expect(seatedAfter).toBe(p.maxStay);
+    expect(told.map((t) => [Math.round(t.etaSeconds), t.reason?.kind ?? null, t.reason ? Math.round(t.reason.seconds) : null])).toEqual([
+      [p.meanCycle - 10, null, null],
+      // At 150 s, the moment the first quote names: the booked end is 300 + 20 s after the seats.
+      [p.maxStay + p.safingTime - p.meanCycle, 'padOccupied', p.maxStay + p.safingTime - p.meanCycle],
+    ]);
+    // The second quote was made when the first one's time came, not after it.
+    expect(told[1]!.atWallMs).toBeLessThanOrEqual(told[0]!.readyWallMs + 1000 / TPS);
+    for (let i = 1; i < told.length; i++) {
+      const grown = told[i]!.readyWallMs - told[i - 1]!.readyWallMs;
+      if (grown > 1000 / TPS) {
+        expect(told[i]!.reason, `the quote of ${told[i]!.etaSeconds} s grew by ${grown / 1000} s`).not.toBeNull();
+        expect(told[i]!.reason!.seconds).toBeCloseTo(grown / 1000, 1);
+      }
+    }
+    // Never seated later than the quote in force.
+    expect(start + seatedAfter * 1000).toBeLessThanOrEqual(told.at(-1)!.readyWallMs + 1000 / TPS);
+  });
+
+  rule(['queue.passed'], 'requests that arrive inside the last safing of the planning cycle move the plan by seconds: the first growth is told at once with its reason; a further one of 5 s is not worth a message, and the request is STILL told the booked end, and why, AT THE TIME ITS OWN QUOTE NAMES, not when the plan next looks', async () => {
+    // (At 140 s the plan of the pad is "a safing from now", 160 s: ten seconds later than the first request was
+    // told. At 145 s it is 165 s: five seconds more, under the safing that makes a message. The plan's own timer
+    // would look again at 165 s.)
+    const { told, seatedAfter, rg, start } = await run(false, [140, 145]);
+    const p = rg.u.rules.pads;
+    expect(seatedAfter).toBe(p.maxStay);
+    expect(told.map((t) => [(t.atWallMs - start) / 1000, Math.round(t.etaSeconds), t.reason?.kind ?? null, t.reason ? Math.round(t.reason.seconds) : null])).toEqual([
+      [10, p.meanCycle - 10, null, null],
+      [140, p.safingTime, 'padOccupied', 10],
+      // At 160 s, the time the quote in force names: the booked end, 160 s more.
+      [140 + p.safingTime, p.maxStay + p.safingTime - (140 + p.safingTime), 'padOccupied', p.maxStay + p.safingTime - (140 + p.safingTime)],
+    ]);
+  });
+
+  rule(['queue.reason'], 'with engines running on every pad each stay is extended once: the request is told at once that the wait grew by the extension, and why (stayExtended); it is seated inside the last quote', async () => {
+    const { told, seatedAfter, rg } = await run(true);
+    const p = rg.u.rules.pads;
+    expect(seatedAfter).toBe(p.maxStay + p.stayExtension);
+    expect(told.map((t) => [Math.round(t.etaSeconds), t.reason?.kind ?? null, t.reason ? Math.round(t.reason.seconds) : null])).toEqual([
+      [p.meanCycle - 10, null, null],
+      [p.maxStay + p.safingTime - p.meanCycle, 'padOccupied', p.maxStay + p.safingTime - p.meanCycle],
+      // At 300 s the first stay is extended by 120 s: 140 s to the new booked end, 120 s more than was told.
+      [p.stayExtension + p.safingTime, 'stayExtended', p.stayExtension],
+    ]);
+    expect(told[2]!.atWallMs).toBeLessThan(told[1]!.readyWallMs);
+  });
+});

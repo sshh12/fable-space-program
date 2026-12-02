@@ -390,14 +390,20 @@ describe('the visible launch queue', () => {
     // The plan the estimate comes from never puts two requests in one slot.
     const plan = [...queuePlan(rg.u, siteId, 'live').values()].map((p) => p.tick).sort((a, b) => a - b);
     for (let i = heavy.length; i < plan.length; i++) expect(plan[i]! - plan[i - heavy.length]!).toBeGreaterThanOrEqual(cycle * TPS);
-    // A vehicle that overstays its planning cycle pushes the estimate out: no pad is planned free sooner than a safing from now.
+    // A vehicle that overstays its planning cycle (lead decision F12, which replaces D13's "a safing from now"):
+    // the pad is planned free at the END OF WHAT IS BOOKED, the stay cap and the safing after it, and the plan says why.
     rg.effects();
     rg.wait(cycle + 30);
     const lateLive = rg.u.liveTick();
     const first = queuePlan(rg.u, siteId, 'live');
     const soonest = Math.min(...[...first.values()].map((p) => p.tick));
-    expect(soonest - lateLive).toBe(rg.u.rules.pads.safingTime * TPS);
-    expect(pick(rg.effects(), 'spawnQueued').length).toBeGreaterThanOrEqual(0);
+    const p = rg.u.rules.pads;
+    expect(soonest - lateLive).toBe((p.maxStay + p.safingTime - (cycle + 30)) * TPS);
+    expect([...first.values()][0]!.delay).toEqual({ kind: 'padOccupied', seconds: p.maxStay + p.safingTime - (cycle + 30) - p.safingTime });
+    // Every waiting request was told so when its first quote's time came, with the reason.
+    const again = pick(rg.effects(), 'spawnQueued');
+    expect(again.length).toBeGreaterThanOrEqual(heavy.length);
+    expect(again.every((m) => m.reason !== null && m.reason.kind === 'padOccupied')).toBe(true);
   });
 
   rule('queue.order', 'a pad that frees seats the first in the queue; the others are told their new place; a cancel ends a request', async () => {

@@ -219,41 +219,6 @@ export interface StepBudget {
   upMs: number;
 }
 
-/**
- * RULE VALUES THAT `UniverseRules` DOES NOT HOLD YET (request universe-directory-5 asks for them as rules
- * fields in ONE further layout change of the `rules` message; the wire's codec names every field, so they
- * cannot be added from this package). A universe is given its own (`UniverseDeps.pending`); nothing in
- * src/universe states one of these numbers. (The scheduler's five numbers that stood here are rules fields
- * since 2026-12-01: `time.lagTauDivisor`, `.lagZeroTau`, `.jitterControlTicks`, `.deferredSlice`,
- * `claim.neighbourRefresh`.)
- */
-export interface PendingRules {
-  /**
-   * 15.5, lead decision D-B: a retention the pressure rule shortens is SET AHEAD: the shortened removal time is
-   * at least this long after the sweep that decides it, so every census entry and My Ships show it for that
-   * long before the removal. Wall time, s. Asked for as `expiry.pressureNotice`.
-   */
-  pressureNotice: number;
-  /** A clock at 1x that stands within this of its lead cap or its carry limit says so in `limitedBy` (decision D5). Ticks of the clock, s. Asked for as `time.limitNoticeLead`. */
-  limitNoticeLead: number;
-  /**
-   * U10: the interval a warp is screened over is `max(screenWindowMin, rate x screenWindowPerRate)`; a fate's
-   * chain is computed `screenWindowMin` ahead when its pacing clock ended or its horizon search needs more.
-   * Ticks of the clock, s; and s of clock per unit of rate. Asked for as `time.screenWindowMin`, `time.screenWindowPerRate`.
-   */
-  screenWindowMin: number;
-  screenWindowPerRate: number;
-  /**
-   * Review 1, finding 10 (`CensusEntry.thrusting`: "refreshed at 1 Hz and at burn end"): the census entry of a
-   * vessel whose trajectory changes otherwise than by coasting is stated again at most this often, and at the
-   * end of the change. Up-time, s. Asked for as `time.censusRefreshInterval` (request universe-directory-7).
-   */
-  censusRefreshInterval: number;
-}
-
-/** An hour of notice (lead decision D-B); a minute (decision D5); a day and 20 s per unit of rate (the first builder's values, hand-off section 8); a second (the contract's "1 Hz"). */
-export const DEFAULT_PENDING_RULES: Readonly<PendingRules> = { pressureNotice: 3600, limitNoticeLead: 60, screenWindowMin: 86400, screenWindowPerRate: 20, censusRefreshInterval: 1 };
-
 /** What the host of an island knows of it that the directory's records do not hold (the island's own state at its tick). */
 export interface IslandFacts {
   /** Where the island stands. */
