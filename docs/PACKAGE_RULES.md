@@ -202,8 +202,12 @@ VIDEO_SCHEDULER_INTERNAL_ERROR, in the GPU driver): at 15:35 with four WebGPU Ch
      few hundred to 1,500 pixels by a few levels; request lead-9): the gate gives an exact checkpoint up
      to three loads for that, and a comparison of your own that takes ONE load of such a view is
      repeated before it is believed.
-     (The budget baseline, `tests/browser/budget.baseline.json`, was NOT re-recorded: it
-     predates the flip, and look 2 adds 0.007 ms to the tonemap and exposure line.) To find WHAT moves in a page that is not
+     (The budget baseline, `tests/browser/budget.baseline.json`, was re-recorded in the same session,
+     and its gate changed: every row is the MEDIAN LOAD OF FIVE FRESH PAGE LOADS, and `BUDGET_COMPARE=1`
+     holds the FRAME'S MEDIAN within 3 % of the largest recorded load; it measures one load and four
+     more only when that one is over the line. The p99s remain the statistic of the budget's lines and
+     of the 11 ms. For an A/B of your own: `BUDGET_LOADS=5` per arm, and the arms' ranges must not
+     overlap.) To find WHAT moves in a page that is not
      frame-exact: `BASELINE_EXACT_PROBE=<checkpoint>` with `tests/browser/shell/baseline-exact-probe.spec.ts`
      (several captures, where each pair differs, a picture with the pixels marked). A feature with a clock,
      a history or a phase of its own restarts it in `resetTemporal()` (RENDER_API section 13).

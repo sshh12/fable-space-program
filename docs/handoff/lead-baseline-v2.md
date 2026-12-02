@@ -1805,3 +1805,260 @@ them), and 83 files were saved and 14 commits made under the run; the pages saw 
   596,915 steps, read from that tree's golden.json in the run's command; both configurations typecheck.
 - STILL WAITING on the lead's word: ONE re-record of the stale reference images (`pad-sunset`,
   `ocean-climb-2m`, `ocean-climb-200m` and whatever the display-curve candidate moves).
+
+## 32. The flip to look 3 and the one re-record (2026-12-01, 20:10 to the end of the evening)
+
+The lead's order: a pre-audit under look 2 on today's tree with every difference traced to a commit; the
+flip of the default (`DEFAULT_LOOK` 6, the maintainer's candidate "3c") by the recipe of
+`docs/handoff/core-support.md` section 19; the two pinned pages unpinned; all 33 recorded once under the new
+default with the re-baked tiles; the budget baseline re-recorded with a row statistic that can carry a 3 %
+line. The golden file's two tile-identity lines are NOT touched (the user's consent; MIGRATION_V2 principle 5
+says since e066e828 that they record the data's identity and are not a re-baseline of the flight).
+
+### 32.1 The pre-audit under look 2 (the gate, 20:48 to 21:14)
+
+`BASELINE_EXPECT_LOOK=2 node tools/dev/heavy.mjs --class=gpu -- npx playwright test
+tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts --project=functional`
+(log `out/scratch/lead-records/preaudit-look2.log`). Pages frozen at HEAD f3a3aee with five uncommitted files
+in what pages load (`data/defs/render/quality.json`: the calibration's two CPU reference numbers; four files
+of `src/universe`); both pages ran look 2; tiles on disk during the whole run: Earth `2344143b520fd3c4`,
+Moon `76a83c421fcae8c9` (both steps of the re-bake). 26 of 33 the same, 7 differ on every one of three loads:
+
+| Checkpoint | Result | Where | Cause |
+|---|---|---|---|
+| `pad-sunset` | 921,600 px, up to 138 | the whole frame (exposure) | the meter of look 2: the sky rule 7a33550, and ff09ca5 (the rule's stop counts from the frame's own target), which took part of it back (it was up to 173 at 7a33550 alone) |
+| `ocean-climb-2m` | 921,600 px, up to 121 | the whole frame | the same two commits |
+| `ocean-climb-200m` | 921,600 px, up to 115 | the whole frame | the same two commits |
+| `translunar-earth` | 264 px, up to 6 | one patch of the disc, x 530-559, y 279-324 | the re-baked tiles: the Earth's resident levels (terrain-artefacts befaad27, from the repair 62cb2260) |
+| `translunar-moon` | 2,933 px, up to 10 (mean 1.1) | single pixels all over the disc, dense at the south cap | the Moon's re-bake: the polar caps 0f49bf72 and the resident levels befaad27 |
+| `lunar-terminator-20000km` | 909 px, up to 15 | x 554-644, y 197-572: the limb at the caps, nearly all at the south | the same |
+| `lunar-terminator-5000km` | 681 px, up to 23 | x 521-648, y 596-677: the south cap | the same |
+| `pad-noon` | SAME on load 2; load 1 another state: 1,527 px, up to 4, x 0-605, y 206-259 | a thin line across the far sea | no commit: request lead-9 (the far sea's second state) |
+| `lunar-touchdown`, `shoreline`, `sweep-lunar-orbit` (not exact) | same within their tolerances (0.763 %, 0.209 %, 0 % of the pixels) | | |
+| the other 22, the LEO views and `sweep-app-pad` among them | same, 0 pixels on the first load | | |
+
+Not as the terrain builder expected: the LEO views (`leo-*`, `sweep-hud-leo`, `sweep-cockpit-leo`,
+`sweep-separation-debris`) show NO changed pixel. For the terrain builder to say: in `translunar-moon` the
+changed pixels are not only at the caps but single pixels by one level across the whole disc (0.32 %);
+either a quantity of the whole body moved or the resident patches reach further than the caps. To the eye
+the Moon is the same picture.
+
+### 32.2 `sweep-app-pad`'s 279 pixels: no commit, no HUD panel - the far sea's second state (lead-9)
+
+The maintainer's sheet batch of 20:05 reported 279 pixels in one box at the right edge (x 1109-1279,
+y 227-265) and took it for a HUD panel. It is neither a wanted change nor a new fault:
+
+- The gate of 20:48 drew the reference TO THE BIT on its first load, with every candidate commit in the tree
+  (804ade40 the menu's shade, 72e5f709 / 5a182ba2 the shown altitudes, b414a4b4 the bound by place, 6fd04a8c
+  LC-1's limit, 1c4ebd58).
+- The same 279-pixel picture, to the bit (sha256 `d2d25fbd39e943d6`), was already drawn at 00:20 that day,
+  before any of those commits, by a gate run of the maintainer's on a page server frozen at c773848: "OTHER
+  STATE OR MOVED (load 1 of 3): 279 pixels differ, by up to 6", then "same on load 2"
+  (`out/core-support/meter2-after.log`). One tree, two pictures; the batch of 20:05 was one load and landed on
+  the second.
+- Where: two thin, slightly sloped bands of the far sea in the sun's glitter (y 227-233 and y 255-265, out to
+  the frame's edge). 233 of the pixels are bare sea between and beside two HUD boxes (up to 6 levels), 46 lie
+  under the slightly translucent body of the RESOURCES panel (1 or 2 levels). Between the bands nothing
+  differs, in the sea or under the panel; the panel's opaque title, its text and the stage tile are identical.
+
+It is the line across the far sea of request lead-9 (open since 2026-11-16; owner: the ocean, with
+terrain-render's far water sheet), which had not shown in the app's page before; the request has the note.
+Consequence for everyone who compares ONE load of a far-sea view (a sheet batch, an A/B): a difference of a
+few hundred pixels just under the horizon is repeated before it is believed. The gate's three loads for an
+exact checkpoint exist for this.
+
+### 32.3 The flip (commit 92a7368d, 21:16)
+
+Prepared in a worktree and applied as one patch (`out/scratch/lead-records/flip.patch`, six files): the one
+line (`DEFAULT_LOOK = 6`; the switch numbers stay, the renaming of 3c to "look 3" in the shader's text
+generator is NOT made: `corelook=3` is still a rejected candidate, so the documents say "look 3c" where a
+switch number could be meant), RENDER_API 13.1 (the head, the greys row, "The curve of look 3c", the
+candidates as history), NOTICE-core-7 ("The flip to look 3c"), and the expectations that name the default or
+hold a level above sunlit white: `tests/unit/render-core/tonemap.test.ts` (the default is 6; equal to look 2
+to the bit at and under sunlit white, never brighter above), `exposureGovernor.test.ts` (the cabin's 5 % sun
+patch: over 254.9 with look 2 pinned, 252.2 with the default) and the render core's browser spec
+`tests/browser/render-core/scrim.spec.ts` (the page's look is 6; not run in this session). NOTHING ELSE
+moved: the render core's and every feature's unit suites on the flipped tree, 100 files, 1,075 tests pass
+(1 skipped as before); typecheck clean in both configurations. Greys of look 3c, of 255: 117 / 161 / 190 /
+224 / 241 / 245 at 0.18 / 0.36 / 0.52 / 0.75 / 0.93 / 1.0 pre-exposed as look 2, then 247 / 249 / 250 / 253 /
+254 / 255 at 1.3 / 1.86 / 2.33 / 4 / 8 / 16 (look 2: 253, then 255).
+
+### 32.4 Pinned exposures
+
+`ocean-climb-20km` and `ocean-climb-400km` lost `&ev=14` (script `m1-unpin.cjs`; their `exposure` line says
+the meter chooses since this recording). Three other pages pin an exposure; NOT changed, for the lead:
+
+| Checkpoint | Pin | The meter's own target | |
+|---|---|---|---|
+| `lunar-terminator-20000km` | 13 | 14.26 | 1.3 stops darker if unpinned; the pin is "as the terrain's terminator specs" and keeps the two distances at one exposure |
+| `lunar-terminator-5000km` | 13 | 13.15 | the meter would choose nearly this |
+| `shoreline` | 14 | 14.58 | 0.6 stop darker if unpinned; "as the water specs"; not exact (lead-9) |
+
+### 32.5 The recording (22:14 to 23:01) and the self-check (23:03 to 23:18)
+
+The window in which the gate was red for everyone: from the flip (21:16:49) to the commit of the manifest
+with STATUS and rule 15a (a5ee3037, 23:02:59); 55 minutes of it were the queue for the one GPU slot behind
+another package's bench run.
+
+`BASELINE_RECORD="<note>" BASELINE_ONLY=<all 33> BASELINE_EXPECT_LOOK=6 node tools/dev/heavy.mjs --class=gpu
+-- npx playwright test tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts
+--project=functional` (log `out/scratch/lead-records/record-look3.log`; the note is in
+`record-note.txt` and in every entry). Pages frozen at HEAD 99db0ef, no uncommitted file in what pages
+load; both pages' renderers read look 6; tiles Earth `2344143b520fd3c4`, Moon `76a83c421fcae8c9` before and
+after, and in every entry's tile snapshot. Between the pre-audit's tree and this one the presentation paths
+moved only in the menu's shell, the bench lab and the terrain's rock level, which capability-settings took
+out again (dfd95c65: a factor that was 1 at full quality); the check below shows that no picture moved
+with them. Every checkpoint: a lead-in capture thrown away, two that must agree, three fresh loads.
+
+- 32 of 33 came out as before: 29 exact at the first attempt, `lunar-touchdown` (lead-8), `shoreline`
+  (lead-9) and `sweep-lunar-orbit` (core-7) on their tolerances with their reasons kept.
+- `pad-sunset`: its three loads were NOT one picture (0.109 % of the pixels by up to 8 levels: the far sea's
+  second state, request lead-9). Recorded again twice by itself (`record-pad-sunset-2.log`, `-3.log`; the
+  empty `notExact` the recorder had written taken out of the manifest between them): six loads in a row one
+  picture, sha256 `ebfb2837502bacf5`: EXACT. So 30 exact, 3 not, as in the look-2 set.
+- The self-check under look 6 on HEAD a5ee303 (`selfcheck-look3.log`, 15.4 minutes): 33 of 33. 32 on the
+  first load (the 29 exact ones at 0 pixels; `lunar-touchdown` 0.160 % of its pixels, within its tolerance;
+  `shoreline` and `sweep-lunar-orbit` at 0). `ocean-climb-2m` on its SECOND load: its first was another
+  state, 83,779 pixels by up to 8 levels, a speckle of one level over the whole frame, sky included. That
+  is new in size and it has a reason: the page meters, the meter's overcast rule follows the frame's mean,
+  and the scene's second state moves the exposure by a hair, which flips the rounding of one pixel in
+  eleven. The cause is still lead-9's (the request has the note); what it means for the gate is that a
+  metered sea view's second state is no longer "a few hundred pixels under the horizon".
+
+What moved against the look-2 set, measured on the PNGs (`sheets.cjs`: old | new at half size under
+`out/scratch/lead-records/sheets/`, with the count of pixels that differ WHERE THE OLD PICTURE STOOD UNDER
+SUNLIT WHITE, every channel under 245: the new curve is the old one there):
+
+| Checkpoints | Pixels that differ | Of them under white | Why |
+|---|---|---|---|
+| `leo-nadir-day`, `sweep-map-translunar` | 0 | 0 | nothing over white: the same file, the same hash |
+| `pad-noon`, `ascent-cloud-deck`, `ascent-10km`, `ascent-40km`, `leo-day`, `leo-terminator`, `leo-night`, `leo-nadir-night`, `lunar-orbit-low-sun`, `lunar-surface-cockpit`, `reentry-peak-heating`, `parachute-descent`, `splashdown`, `shoreline`, `sweep-hud-leo`, `sweep-separation-debris`, `sweep-lunar-orbit`, `sweep-rails-warp`, `sweep-app-cockpit` (19) | 0.004 to 4.7 %, none brighter | 0 | the curve alone |
+| `sweep-cockpit-leo` | 9.5 % | 1 pixel by 1 level | the curve (the one pixel: at 1225,105; not looked into) |
+| `sweep-app-pad` | 0.53 % | 1,248, x 1081-1233, y 218-275 | the curve under the HUD's translucent boxes over the sun's glitter (the scene is over white there, the composite under it) |
+| `lunar-touchdown` | 0.41 % | 1,479 by up to 5 | the curve, and its dust (not exact, lead-8) |
+| `translunar-earth`, `translunar-moon`, `lunar-terminator-20000km`, `-5000km` | 0.03 / 0.32 / 0.10 / 0.09 % | 263 / 2,933 / 909 / 681: the pre-audit's pixels | the re-baked tiles (and nothing of the curve but a few limb pixels in the terminators) |
+| `pad-sunset`, `ocean-climb-2m`, `ocean-climb-200m` | 100 %, brighter (mean level 62 to 115, 57 to 115, 64 to 118) | nearly all | the meter's sky rule, and the curve in the sky |
+| `ocean-climb-20km`, `ocean-climb-400km` | 100 % and 52 %, darker (mean 172 to 123, 106 to 74) | most | the meter instead of the pin (EV100 15.11 and 15.58 where it was 14), and the curve |
+
+(The commit message of a5ee3037 says "to the bit in 24 checkpoints"; the count is 21: the two identical ones
+and the nineteen of the second row.)
+
+### 32.6 What the pictures show that is not simply the same picture through the new curve
+
+Looked at every one beside its look-2 predecessor (the half-size sheets; the details at full size:
+`sheets/detail-*.png`). The items of the look-2 list (section 29), each better, same or worse:
+
+- **Cockpit: the attitude display** (`sweep-cockpit-leo`): BETTER. It was a white and yellow ball with the sky
+  half and the ladder gone; it is pale blue over pale orange with the ladder and the horizon readable. Still
+  pale (the display stands over sunlit white in that cabin exposure: the cockpit's own finding stays). The
+  lit annunciator lamps have a colour again. Pure white 3.35 to 0.12 % of the frame.
+- **Cockpit: the window** (`sweep-app-cockpit`): BETTER. The sky in the window keeps its blue to the top
+  where it ran to white-cyan. `lunar-surface-cockpit`: the same, the sunlit ground a little less flat.
+- **vfx: the sheath's core** (`reentry-peak-heating`): SAME, a little better: still a white core in a pink
+  edge (pure white 0.18 to 0.06 %); the pink and orange gradient of look 1 is not back. The plume
+  (`ascent-10km`): a cream gradient in the core where it was blank white; its yellow and orange edge as it
+  was. Canopies: the same.
+- **Sky / planet: city lights** (`leo-night`, `leo-nadir-night`): slightly BETTER: smaller white cores
+  (0.27 to 0.10 %), the warm colour runs further in.
+- **Atmosphere: cloud decks.** `ocean-climb-400km` and `ocean-climb-20km`, now exposed by the meter: BETTER in
+  relief (pure white 8.7 % to 0; every part of the deck has shape) but the deck reads LIGHT GREY, not white:
+  from 400 km its median is 179 of 255 and its brightest pixel 209; from 20 km median 147, brightest 218.
+  The meter leaves a stop of room over a frame that is mostly sunlit cloud. `leo-day`: the cloud tops the
+  same, a few less blank. `ascent-*`: the same.
+- **Core (the meter) with the ocean**: `ocean-climb-2m`, `ocean-climb-200m`: the sea is readable again (it was
+  near black in the look-2 set), and THE OVERCAST SKY IS A NEARLY BLANK PALE BAND: the whole sky between
+  levels 244 and 254 at 2 m (median 247), 237 to 253 at 200 m; its clouds can barely be made out. Not
+  clipped (a channel at 255 in 0.15 % and 0.01 % of the frame), which is the curve's doing; the level is the
+  meter's (the overcast rule of ff09ca5; request core-9 says the overcast's brightness is the scene's).
+  Against the look-2 reference: the sea better, the sky worse.
+- **Core (the meter) with the atmosphere**: `pad-sunset`: the ground and the vehicle are readable (mean 62 to
+  115), the sky is pale cream with its clouds faint (the top quarter of the frame between 237 and 254); the
+  warm side holds near the horizon; no pure white (it was 10.5 % under look 2 at this exposure, by the
+  maintainer's sheets), a channel at 255 in 5.2 %. Against the look-2 reference (which was a stop and more
+  darker): the scene better, the sky's colour worse.
+- **Terrain data**: the re-baked tiles change nothing the eye finds at these framings (the Moon from afar and
+  at the terminator, the Earth from translunar distance).
+- **Vehicle, terrain, the Moon, the map, the HUD**: the same pictures.
+
+Not a fault of a picture, and for the lead: three pages still pin an exposure (32.4); the far sea's second
+state showed four times this evening (`pad-noon`, `pad-sunset`, `ocean-climb-2m`, and `sweep-app-pad` in the
+maintainer's runs).
+
+### 32.7 The budget baseline, re-recorded with a row statistic that can carry a 3 % line (23:19 to 00:13)
+
+What was chosen, and why. The maintainer's proposal (`docs/handoff/core-support.md` section 16) has two
+cures and both are taken, with one amendment:
+
+1. **The 3 % line is held on the FRAME'S MEDIAN** (`frame.typical`: the median over six windows of 240 frames
+   of the frame's median GPU time, less the lab's own passes), not on the sum of the packages' p99s. A p99 of
+   240 frames is its third largest sample. The p99s stay what they are good for: the budget's lines and the
+   11 ms, which have room.
+2. **A recorded row is the MEDIAN LOAD of five fresh page loads** (by the frame's median; the row is that one
+   load whole, not a mix), and every load's two frame numbers are kept beside it (`rows[*].loads`). The gate
+   reads: the frame's median now may not stand more than 3 % over the LARGEST recorded load. A row whose
+   recorded loads spread by more than the line says so (TWO STATES) and names the passes that differ between
+   its cheapest and its dearest load.
+3. **The amendment: a compare measures ONE load, and four more only when that one is over the line**, then
+   judges the median load. Five loads of ten rows are 54 minutes of the one GPU slot; a builder's gate run
+   should cost that only when a row is in doubt. `BUDGET_LOADS=<n>` sets the loads by hand (an A/B: five per
+   arm, load by load, and the two arms' ranges must not overlap).
+
+Code: `tests/browser/integration/budgetTable.ts` (`RECORD_LOADS`, `medianLoad`, `loadSpread`, `RowLoads`,
+`compareWithBaseline` on the median with `largest`, `twoStates` and the sum as information; the baseline's
+version is 2), `budget.perf.spec.ts` (the loads, the lines `[budget loads]`), `tools/dev/budget-table.test.ts`
+(22 tests; the recorded file must hold five loads a row and be its own median load). A baseline of version 1
+still reads (one load: the largest load is the row).
+
+The recording (`out/scratch/lead-records/budget-record.log`; HEAD a09e3135; 10 rows, every one within its
+lines and waivers as before; other agents' CPU jobs were running, the GPU slot was the run's alone):
+
+| Row | Frame median, ms (the five loads) | Spread | Sum of the p99s, ms (the five loads) | Spread | Against the baseline of 2026-11-13: median / sum |
+|---|---|---|---|---|---|
+| pad lift-off | 5.095 (5.080 to 5.106) | 0.5 % | 5.530 (5.354 to 5.605) | 4.7 % | -0.9 % / -10.4 % |
+| ascent 10-40 km | 2.858 (2.850 to 2.863) | 0.5 % | 3.107 (3.080 to 3.119) | 1.3 % | 0.0 % / -8.7 % |
+| LEO | 2.442 (2.431 to 2.449) | 0.8 % | 2.618 (2.618 to 2.625) | 0.3 % | +0.1 % / -13.8 % |
+| LEO cockpit | 2.741 (2.736 to 2.743) | 0.2 % | 3.004 (2.898 to 3.009) | 3.8 % | +0.5 % / -16.0 % |
+| lunar descent | 2.838 (2.833 to 2.844) | 0.4 % | 2.954 (2.954 to 2.962) | 0.3 % | 0.0 % / -13.7 % |
+| reentry | 2.391 (2.390 to 2.394) | 0.2 % | 2.611 (2.595 to 2.611) | 0.6 % | -0.2 % / -13.7 % |
+| splashdown | 4.370 (4.313 to 4.373) | 1.4 % | 4.519 (4.467 to 4.519) | 1.2 % | +0.6 % / -20.2 % |
+| stony ground | 5.249 (5.239 to 5.257) | 0.3 % | 5.604 (5.544 to 5.604) | 1.1 % | -0.1 % / -10.4 % |
+| among kiawe | 4.588 (4.562 to 4.594) | 0.7 % | 5.007 (4.846 to 5.007) | 3.3 % | -0.5 % / -10.6 % |
+| thickets from 120 m | 5.566 (5.554 to 5.582) | 0.5 % | 5.940 (5.848 to 5.940) | 1.6 % | -0.4 % / -10.6 % |
+
+What the table says about the choice. (a) The frame's median repeats within 1.4 % from load to load in
+every row; the sum of the p99s does not within 3 % in three of ten (pad lift-off 4.7 %, LEO cockpit 3.8 %,
+among kiawe 3.3 %): the old gate could fail by the draw. (b) Against the baseline of three weeks ago the
+frame's MEDIAN is where it was in every row (-0.9 to +0.6 %), after the scrim, the quality levels and the
+flip, while the SUM OF THE P99S is 9 to 20 % LOWER in every row, in every package: the first recording's
+p99s carried a tail that this one does not, and a gate held on them would have said "faster" for a frame
+that costs the same. (c) No row has two states by the frame's median today. Two rows have TWO VALUES of the
+sum: `LEO cockpit` at 2.90 or 3.00 (0.1 ms; three loads and two) and `splashdown`'s median at 4.31 to 4.33
+or 4.37 (0.05 ms); neither reaches its line, and the spec names the passes when one does. The LEO row's
+two states of the graphics-settings review (finding 13: one line at 0.59 or 0.76 to 0.79 ms) did not come
+up in five loads here.
+
+### 32.8 State, and what is open
+
+Commits of this section: 92a7368d (the flip), e066e828 (principle 5: the golden's tile lines), a5ee3037 (the
+manifest, STATUS, rule 15a, the first note of lead-9), and the commit of this text (the budget statistic and
+its baseline, this section, the second note of lead-9).
+
+The PNGs for the branch `baselines/2026-12-01-look3` (the lead pushes it): all 33 under `data/baselines`;
+31 are new bytes, `leo-nadir-day.png` and `sweep-map-translunar.png` are the files of the look-2 branch. The
+look-2 set is kept at `out/scratch/lead-records/look2-set/` until the branch is pushed.
+
+Open, none of it mine to decide:
+- The golden's two tile-identity lines (the user's consent; the suite reads 38 of 39).
+- Three pinned exposures (32.4).
+- lead-9: the far sea's second state now moves a metered view's whole frame by one level (its second note).
+- For the terrain builder: the single pixels over the whole lunar disc in `translunar-moon` (32.1), and that
+  no LEO view shows a changed tile.
+- For the lead's eye: the overcast sky at the sea stations and the sky at sunset stand in the top fifteen
+  levels of the scale; the cloud deck from 400 km reads light grey (32.6).
+- The renaming of 3c to "look 3" in the core (its recipe: core-support's hand-off section 19), after which
+  RENDER_API, NOTICE-core-7, the scrim spec and the two unit tests say 3 where they say 6 or 3c.
+- `tests/browser/render-core/scrim.spec.ts` states the page's look as 6 and was not run in this session.
+
+Scratch (`out/scratch/lead-records/`): the logs named above; `flip.patch` and the scripts `f1` to `f4`; the
+picture tools `diff-where.cjs` (where two pictures differ), `diff-map.cjs` (an enlarged map of a box),
+`strip.cjs`, `sheets.cjs` (old | new with the under-white count), `pair.cjs`, `contact.cjs`.

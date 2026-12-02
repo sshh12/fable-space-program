@@ -16,10 +16,13 @@ import {
   FRAME_VIEWS,
   judgeRow,
   LEAD_LINES,
+  loadSpread,
+  medianLoad,
   NAMED_WAIVERS,
   oversAgainstBaseline,
   packageLines,
   PACKAGES,
+  RECORD_LOADS,
   TABLE_CHECKPOINTS,
   TABLE_WAIVERS,
   tableWaiverOf,
@@ -169,25 +172,72 @@ describe('the recorded baseline and the sweep\'s gate', () => {
     expect(Object.keys(again.rows)).toEqual(['LEO', 'reentry']);
     expect(again.rows['LEO']!.frame.sum).toBe(7.3);
     expect(again.rows['reentry']!.frame.sum).toBe(6.4);
-    expect(again).toMatchObject({ version: 1, note: meta.note, method: meta.method });
+    expect(again).toMatchObject({ version: 2, note: meta.note, method: meta.method });
     expect(JSON.parse(JSON.stringify(again))).toEqual(again);
   });
 
-  it('the summed GPU time may rise by 3 % and no more; a faster frame is reported, not failed', () => {
+  it('the frame\'s median may stand 3 % over the recorded one and no more; a faster frame is reported, not failed; the sum of the p99s is information', () => {
     const baseline = withBaselineRow(null, row(), meta);
     expect(BASELINE_TOLERANCE).toBe(0.03);
     const same = compareWithBaseline(baseline, row())!;
-    expect(same).toMatchObject({ row: 'LEO', baseline: 7.15, now: 7.15, change: 0, regressed: false, packages: [] });
-    expect(compareWithBaseline(baseline, row({ frame: { sum: 7.15 * 1.029, typical: 5.1 } }))!.regressed).toBe(false);
-    const slower = compareWithBaseline(baseline, row({ frame: { sum: 7.15 * 1.04, typical: 5.3 }, measured: { ...row().measured, vehicle: 0.99 } }))!;
+    expect(same).toMatchObject({ row: 'LEO', baseline: 5.1, largest: 5.1, now: 5.1, change: 0, regressed: false, twoStates: false, sum: { baseline: 7.15, now: 7.15, change: 0 }, packages: [] });
+    expect(compareWithBaseline(baseline, row({ frame: { sum: 7.15, typical: 5.1 * 1.029 } }))!.regressed).toBe(false);
+    // The sum of the p99s alone decides nothing: three frames of a window can move it.
+    expect(compareWithBaseline(baseline, row({ frame: { sum: 7.15 * 1.08, typical: 5.1 } }))!.regressed).toBe(false);
+    const slower = compareWithBaseline(baseline, row({ frame: { sum: 7.15 * 1.04, typical: 5.1 * 1.04 }, measured: { ...row().measured, vehicle: 0.99 } }))!;
     expect(slower.regressed).toBe(true);
     expect(slower.packages).toEqual(['vehicle 0.700 -> 0.990 ms']);
-    expect(describeBaselineComparison(slower)).toBe('LEO: summed GPU time 7.44 ms against the recorded 7.15 ms (+4.0 %): ROSE by more than 3 %; packages that moved: vehicle 0.700 -> 0.990 ms');
-    const faster = compareWithBaseline(baseline, row({ frame: { sum: 6.5, typical: 4.8 } }))!;
+    expect(describeBaselineComparison(slower)).toBe(
+      "LEO: the frame's median 5.30 ms against the recorded 5.10 ms (+4.0 %): ROSE by more than 3 % over the largest recorded load; the sum of the p99s 7.44 ms against 7.15 ms (+4.0 %); packages that moved: vehicle 0.700 -> 0.990 ms",
+    );
+    const faster = compareWithBaseline(baseline, row({ frame: { sum: 6.5, typical: 4.6 } }))!;
     expect(faster.regressed).toBe(false);
-    expect(describeBaselineComparison(faster)).toMatch(/\(-9\.1 %\)$/);
+    expect(describeBaselineComparison(faster)).toMatch(/\(-9\.8 %\); the sum of the p99s 6\.50 ms against 7\.15 ms \(-9\.1 %\)$/);
     // A package that moved by less than 0.02 ms is noise, whatever the percentage.
     expect(compareWithBaseline(baseline, row({ measured: { ...row().measured, ocean: 0.095 } }))!.packages).toEqual([]);
+  });
+
+  it('a recorded row is the median load of its fresh loads, whole, with every load kept; the line is held against the largest of them', () => {
+    expect(RECORD_LOADS).toBe(5);
+    const load = (typical: number, sum: number, vehicle: number): BudgetRow => row({ frame: { sum, typical }, measured: { ...row().measured, vehicle } });
+    const five = [load(5.12, 7.2, 0.71), load(5.05, 7.4, 0.72), load(5.2, 7.1, 0.73), load(5.1, 7.15, 0.7), load(5.08, 7.3, 0.74)];
+    const { row: mid, loads } = medianLoad(five);
+    // The median by the frame's median is the load at 5.10, and the row is that load whole (not a mix of loads).
+    expect(mid).toBe(five[3]);
+    expect(loads).toEqual({ typical: [5.12, 5.05, 5.2, 5.1, 5.08], sum: [7.2, 7.4, 7.1, 7.15, 7.3] });
+    expect(medianLoad([five[0]!]).row).toBe(five[0]);
+    expect(medianLoad([five[0]!, five[1]!]).row).toBe(five[1]); // an even count: the lower of the two middle loads
+    expect(() => medianLoad([])).toThrow(/at least one load/);
+    expect(loadSpread(loads.typical)).toBeCloseTo((5.2 - 5.05) / 5.05, 12);
+    expect(loadSpread([5.1])).toBe(0);
+
+    const baseline = withBaselineRow(null, mid, meta, loads);
+    expect(baseline.rows['LEO']!.loads).toEqual(loads);
+    expect(baseline.rows['LEO']!.frame).toEqual({ sum: 7.15, typical: 5.1 });
+    expect(JSON.parse(JSON.stringify(baseline))).toEqual(baseline);
+    // 5.2 is the largest recorded load: a load of today's at 5.30 (3.9 % over the median, 1.9 % over the largest) is the row's own spread, not a rise.
+    const within = compareWithBaseline(baseline, load(5.3, 7.3, 0.7))!;
+    expect(within).toMatchObject({ baseline: 5.1, largest: 5.2, regressed: false, twoStates: false });
+    expect(within.change).toBeCloseTo(0.2 / 5.1, 12);
+    expect(describeBaselineComparison(within)).toMatch(/^LEO: the frame's median 5\.30 ms against the recorded 5\.10 ms \(\+3\.9 %; the largest recorded load 5\.20 ms\); the sum/);
+    expect(compareWithBaseline(baseline, load(5.2 * 1.031, 7.3, 0.7))!.regressed).toBe(true);
+    // The frame over 11 ms is excused against the largest recorded load's sum as well.
+    const heavy = withBaselineRow(null, row({ frame: { sum: 11.2, typical: 9.4 } }), meta, { typical: [9.4, 9.5, 9.3], sum: [11.2, 11.5, 11.1] });
+    const again = row({ frame: { sum: 11.7, typical: 9.5 } });
+    expect(oversAgainstBaseline(heavy, again, judgeRow(again))).toEqual({ fresh: [], asRecorded: ['frame: 11.70 ms against 11 ms'] });
+    const worse = row({ frame: { sum: 11.9, typical: 9.5 } });
+    expect(oversAgainstBaseline(heavy, worse, judgeRow(worse)).fresh).toEqual(['frame: 11.90 ms against 11 ms']);
+  });
+
+  it('a row whose recorded loads spread by more than the line says so: it has more than one state and cannot hold 3 %', () => {
+    // One pass 0.2 ms dearer in two of five loads (the graphics-settings review's finding 13).
+    const loads = { typical: [2.44, 2.62, 2.45, 2.63, 2.44], sum: [3.04, 3.22, 3.05, 3.23, 3.04] };
+    const baseline = withBaselineRow(null, row({ frame: { sum: 3.05, typical: 2.45 } }), meta, loads);
+    const c = compareWithBaseline(baseline, row({ frame: { sum: 3.22, typical: 2.62 } }))!;
+    expect(c).toMatchObject({ baseline: 2.45, largest: 2.63, regressed: false, twoStates: true });
+    expect(describeBaselineComparison(c)).toMatch(/THE RECORDED LOADS SPREAD BY MORE THAN THE LINE/);
+    // Above the dearer state by more than the line it still fails.
+    expect(compareWithBaseline(baseline, row({ frame: { sum: 3.4, typical: 2.72 } }))!.regressed).toBe(true);
   });
 
   it('rows are comparable only with the same packages loaded, and only when recorded', () => {
@@ -254,7 +304,7 @@ describe('the recorded baseline (tests/browser/budget.baseline.json)', () => {
 
   it.skipIf(recorded === null)('holds the seven checkpoints and the three whole-frame views, every one with all packages and under 11 ms', () => {
     const b = recorded!;
-    expect(b.version).toBe(1);
+    expect(b.version).toBe(2);
     expect(b.note.length).toBeGreaterThan(8);
     expect(Object.keys(b.rows)).toEqual(['pad lift-off', 'ascent 10-40 km', 'LEO', 'LEO cockpit', 'lunar descent', 'reentry', 'splashdown', ...FRAME_VIEWS.map((v) => v.name)]);
     for (const [name, r] of Object.entries(b.rows)) {
@@ -264,6 +314,13 @@ describe('the recorded baseline (tests/browser/budget.baseline.json)', () => {
       expect(r.frame.sum, name).toBeLessThan(FRAME_BUDGET_MS);
       // The sum is the sum of what was measured.
       expect(Object.values(r.measured).reduce((s, x) => s + x, 0), name).toBeCloseTo(r.frame.sum, 1);
+      // Recorded from RECORD_LOADS fresh page loads; the row is the median load by the frame's median, whole.
+      expect(r.loads?.typical, name).toHaveLength(RECORD_LOADS);
+      expect(r.loads?.sum, name).toHaveLength(RECORD_LOADS);
+      const at = r.loads!.typical.indexOf(r.frame.typical);
+      expect(at, name).toBeGreaterThanOrEqual(0);
+      expect([...r.loads!.typical].sort((x, y) => x - y)[(RECORD_LOADS - 1) >> 1], name).toBe(r.frame.typical);
+      expect(r.loads!.sum, name).toContain(r.frame.sum);
     }
   });
 

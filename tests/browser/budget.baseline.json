@@ -1,7 +1,7 @@
 {
- "version": 1,
- "note": "lead (lead-baseline-v2), 2026-11-12 18:41: the pre-sweep baseline of the summed GPU budget table, tree at 9a873e0, every gate slot free during the run",
- "method": "p99 GPU ms per package, 2560 x 1440 internal, qualityScale 1, attribution mode, ballast to about 9 ms per frame; the median over 6 windows of 240 frames of the window's p99; the frame is the sum of the packages' p99s",
+ "version": 2,
+ "note": "lead's records agent, 2026-12-01 (night): re-recorded in the session of the flip to look 3 (the default since commit 92a7368d) and of the image re-record, with the row statistic of core-support's hand-off section 16: every row is the median load of five fresh page loads (by the frame's median), each load's frame numbers kept in loads; the 3 % line of BUDGET_COMPARE is held on the frame's median against the largest recorded load. Other agents' CPU jobs were running (the GPU slot was this run's alone).",
+ "method": "p99 GPU ms per package, 2560 x 1440 internal, qualityScale 1, attribution mode, ballast to about 9 ms per frame; the median over 6 windows of 240 frames of the window's p99; the frame is the sum of the packages' p99s, and its median (typical) the median over the windows of the frame's median GPU time less the lab's own passes; a recorded row is the median load, by the frame's median, of 5 fresh page loads (every load's frame numbers are kept in `loads`); the 3 % line of BUDGET_COMPARE is held on the frame's median against the largest recorded load",
  "rows": {
   "pad lift-off": {
    "kind": "lines",
@@ -15,14 +15,14 @@
     "vfx"
    ],
    "measured": {
-    "core": 0.8629920000000001,
-    "terrain": 2.3475520000000003,
-    "vehicle": 0.113008,
-    "ocean": 0.36152000000000006,
-    "sky": 0.0452,
-    "atmosphere": 1.518592,
-    "vfx": 0.8286720000000001,
-    "cockpit": 0.07696
+    "core": 0.67416,
+    "terrain": 2.20888,
+    "vehicle": 0.113376,
+    "ocean": 0.26168,
+    "sky": 0.045376,
+    "atmosphere": 1.315104,
+    "vfx": 0.813984,
+    "cockpit": 0.077792
    },
    "budget": {
     "core": 3,
@@ -36,11 +36,27 @@
     "ui": 0.1
    },
    "frame": {
-    "sum": 6.1744959999999995,
-    "typical": 5.143312
+    "sum": 5.530352,
+    "typical": 5.094976000000001
    },
-   "at": "2026-11-13T02:42:20.452Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     5.105328000000002,
+     5.079744000000001,
+     5.106048000000002,
+     5.092544,
+     5.094976000000001
+    ],
+    "sum": [
+     5.604976,
+     5.550784,
+     5.354335999999999,
+     5.527616,
+     5.530352
+    ]
+   },
+   "at": "2026-12-02T07:25:13.606Z",
+   "commit": "a09e3135"
   },
   "ascent 10-40 km": {
    "kind": "lines",
@@ -54,20 +70,20 @@
     "vfx"
    ],
    "measured": {
-    "core": 0.5243200000000001,
-    "terrain": 0.8111200000000001,
-    "vehicle": 0.008704,
+    "core": 0.528384,
+    "terrain": 0.648848,
+    "vehicle": 0.008624,
     "ocean": 0.000096,
-    "sky": 0.046655999999999996,
-    "atmosphere": 1.6336,
-    "vfx": 0.288064,
-    "cockpit": 0.07055999999999998
+    "sky": 0.042511999999999994,
+    "atmosphere": 1.495136,
+    "vfx": 0.29288000000000003,
+    "cockpit": 0.070688
    },
    "budget": {
     "core": 3,
     "terrain": 2,
     "vehicle": 1.3000000000000003,
-    "cockpit": 0,
+    "cockpit": 0.15,
     "atmosphere": 2.2,
     "ocean": 0.3,
     "sky": 0.2,
@@ -75,11 +91,27 @@
     "ui": 0.1
    },
    "frame": {
-    "sum": 3.40312,
-    "typical": 2.856528
+    "sum": 3.1071680000000006,
+    "typical": 2.8578880000000013
    },
-   "at": "2026-11-13T02:43:26.098Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     2.8632000000000017,
+     2.8578880000000013,
+     2.8618400000000013,
+     2.8578400000000004,
+     2.850064000000001
+    ],
+    "sum": [
+     3.118576,
+     3.1071680000000006,
+     3.081872,
+     3.0796480000000006,
+     3.0935840000000003
+    ]
+   },
+   "at": "2026-12-02T07:30:19.656Z",
+   "commit": "a09e3135"
   },
   "LEO": {
    "kind": "lines",
@@ -93,20 +125,20 @@
     "vfx"
    ],
    "measured": {
-    "core": 0.683216,
-    "terrain": 0.6708000000000001,
-    "vehicle": 0.013951999999999999,
+    "core": 0.58408,
+    "terrain": 0.53104,
+    "vehicle": 0.013872,
     "ocean": 0.000096,
-    "sky": 0.039855999999999996,
-    "atmosphere": 1.5054400000000001,
-    "vfx": 0.005056,
-    "cockpit": 0.097376
+    "sky": 0.041232000000000005,
+    "atmosphere": 1.326304,
+    "vfx": 0.005104000000000001,
+    "cockpit": 0.096528
    },
    "budget": {
     "core": 3,
     "terrain": 1.9,
     "vehicle": 0.8999999999999999,
-    "cockpit": 0,
+    "cockpit": 0.15,
     "atmosphere": 2.2,
     "ocean": 0.1,
     "sky": 0.3,
@@ -114,11 +146,27 @@
     "ui": 0.1
    },
    "frame": {
-    "sum": 3.0357920000000003,
-    "typical": 2.440112
+    "sum": 2.6182560000000006,
+    "typical": 2.4419520000000023
    },
-   "at": "2026-11-13T02:44:29.050Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     2.435968,
+     2.4419520000000023,
+     2.447616000000002,
+     2.4305760000000003,
+     2.448928000000001
+    ],
+    "sum": [
+     2.625104,
+     2.6182560000000006,
+     2.6225760000000005,
+     2.620992,
+     2.62048
+    ]
+   },
+   "at": "2026-12-02T07:35:03.822Z",
+   "commit": "a09e3135"
   },
   "LEO cockpit": {
    "kind": "lines",
@@ -132,14 +180,14 @@
     "vfx"
    ],
    "measured": {
-    "core": 1.024416,
-    "terrain": 1.0556480000000001,
-    "vehicle": 0.035488000000000006,
+    "core": 0.8875040000000001,
+    "terrain": 0.862992,
+    "vehicle": 0.035456,
     "ocean": 0.000096,
-    "sky": 0.030992000000000002,
-    "atmosphere": 0.758896,
-    "vfx": 0.004848,
-    "cockpit": 0.643984
+    "sky": 0.031456,
+    "atmosphere": 0.738208,
+    "vfx": 0.005072,
+    "cockpit": 0.423184
    },
    "budget": {
     "core": 3,
@@ -153,11 +201,27 @@
     "ui": 0.1
    },
    "frame": {
-    "sum": 3.574368,
-    "typical": 2.7264320000000017
+    "sum": 3.003968,
+    "typical": 2.7408480000000015
    },
-   "at": "2026-11-13T02:45:33.050Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     2.742512000000002,
+     2.7408480000000015,
+     2.738128000000002,
+     2.7412000000000014,
+     2.736240000000002
+    ],
+    "sum": [
+     2.90424,
+     3.003968,
+     2.898368,
+     3.009104,
+     2.9016640000000007
+    ]
+   },
+   "at": "2026-12-02T07:39:47.466Z",
+   "commit": "a09e3135"
   },
   "lunar descent": {
    "kind": "lines",
@@ -171,20 +235,20 @@
     "vfx"
    ],
    "measured": {
-    "core": 0.869712,
-    "terrain": 2.147728,
-    "vehicle": 0.015376,
+    "core": 0.654,
+    "terrain": 1.894368,
+    "vehicle": 0.015024,
     "ocean": 0.000096,
-    "sky": 0.037456,
+    "sky": 0.040864,
     "atmosphere": 0,
-    "vfx": 0.22825600000000001,
-    "cockpit": 0.10425600000000002
+    "vfx": 0.22855999999999999,
+    "cockpit": 0.100592
    },
    "budget": {
     "core": 3,
     "terrain": 2.6999999999999997,
     "vehicle": 0.8,
-    "cockpit": 0,
+    "cockpit": 0.15,
     "atmosphere": 0,
     "ocean": 0,
     "sky": 0.3,
@@ -192,11 +256,27 @@
     "ui": 0.1
    },
    "frame": {
-    "sum": 3.4228799999999997,
-    "typical": 2.8380319999999997
+    "sum": 2.9535039999999997,
+    "typical": 2.8380960000000015
    },
-   "at": "2026-11-13T02:46:39.685Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     2.83456,
+     2.8380960000000015,
+     2.8328000000000007,
+     2.8443360000000015,
+     2.8412960000000007
+    ],
+    "sum": [
+     2.9615200000000006,
+     2.9535039999999997,
+     2.9570080000000005,
+     2.9539679999999997,
+     2.9561119999999996
+    ]
+   },
+   "at": "2026-12-02T07:44:46.792Z",
+   "commit": "a09e3135"
   },
   "reentry": {
    "kind": "lines",
@@ -210,20 +290,20 @@
     "vfx"
    ],
    "measured": {
-    "core": 0.862592,
-    "terrain": 0.27556800000000004,
-    "vehicle": 0.005823999999999999,
+    "core": 0.6577599999999999,
+    "terrain": 0.282784,
+    "vehicle": 0.006144,
     "ocean": 0.000096,
-    "sky": 0.040256,
-    "atmosphere": 1.4251679999999998,
-    "vfx": 0.28414400000000006,
-    "cockpit": 0.10796800000000001
+    "sky": 0.040015999999999996,
+    "atmosphere": 1.2172640000000001,
+    "vfx": 0.27804799999999996,
+    "cockpit": 0.10699199999999999
    },
    "budget": {
     "core": 3,
     "terrain": 1.6,
     "vehicle": 0.5,
-    "cockpit": 0,
+    "cockpit": 0.15,
     "atmosphere": 2.2,
     "ocean": 0.1,
     "sky": 0.2,
@@ -231,11 +311,27 @@
     "ui": 0.1
    },
    "frame": {
-    "sum": 3.0216160000000003,
-    "typical": 2.3958400000000006
+    "sum": 2.609104,
+    "typical": 2.3909279999999997
    },
-   "at": "2026-11-13T02:47:44.326Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     2.3913279999999997,
+     2.3900479999999984,
+     2.3909279999999997,
+     2.3940319999999993,
+     2.390351999999999
+    ],
+    "sum": [
+     2.610624,
+     2.595024,
+     2.609104,
+     2.6109440000000004,
+     2.599392
+    ]
+   },
+   "at": "2026-12-02T07:49:31.439Z",
+   "commit": "a09e3135"
   },
   "splashdown": {
    "kind": "lines",
@@ -249,20 +345,20 @@
     "vfx"
    ],
    "measured": {
-    "core": 0.887952,
-    "terrain": 1.6387040000000002,
-    "vehicle": 0.00272,
-    "ocean": 1.309072,
-    "sky": 0.045152,
-    "atmosphere": 1.39664,
-    "vfx": 0.25915200000000005,
-    "cockpit": 0.10108800000000001
+    "core": 0.679504,
+    "terrain": 1.3617759999999999,
+    "vehicle": 0.00264,
+    "ocean": 1.104976,
+    "sky": 0.044992000000000004,
+    "atmosphere": 1.1657760000000001,
+    "vfx": 0.04048,
+    "cockpit": 0.098512
    },
    "budget": {
     "core": 3,
     "terrain": 1.9,
     "vehicle": 0.5,
-    "cockpit": 0,
+    "cockpit": 0.15,
     "atmosphere": 2,
     "ocean": 0.9,
     "sky": 0.2,
@@ -270,11 +366,27 @@
     "ui": 0.1
    },
    "frame": {
-    "sum": 5.66048,
-    "typical": 4.342080000000002
+    "sum": 4.518656,
+    "typical": 4.370192000000002
    },
-   "at": "2026-11-13T02:48:53.392Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     4.3248,
+     4.371344,
+     4.312736000000001,
+     4.370192000000002,
+     4.373184
+    ],
+    "sum": [
+     4.475199999999999,
+     4.516031999999999,
+     4.466912,
+     4.518656,
+     4.517487999999999
+    ]
+   },
+   "at": "2026-12-02T07:54:51.119Z",
+   "commit": "a09e3135"
   },
   "stony ground": {
    "kind": "frame",
@@ -288,22 +400,38 @@
     "vfx"
    ],
    "measured": {
-    "core": 0.8495359999999998,
-    "terrain": 3.5795519999999996,
-    "vehicle": 0.005136,
-    "ocean": 0.161968,
-    "sky": 0.045904,
-    "atmosphere": 1.5151839999999999,
-    "vfx": 0.00544,
-    "cockpit": 0.0744
+    "core": 0.6424320000000001,
+    "terrain": 3.3204640000000003,
+    "vehicle": 0.00456,
+    "ocean": 0.161376,
+    "sky": 0.045168,
+    "atmosphere": 1.3320000000000003,
+    "vfx": 0.005568,
+    "cockpit": 0.07275200000000001
    },
    "budget": {},
    "frame": {
-    "sum": 6.257119999999999,
-    "typical": 5.253568
+    "sum": 5.604320000000002,
+    "typical": 5.249295999999999
    },
-   "at": "2026-11-13T02:50:09.986Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     5.249295999999999,
+     5.250032000000003,
+     5.257024,
+     5.2483840000000015,
+     5.239455999999999
+    ],
+    "sum": [
+     5.604320000000002,
+     5.543696,
+     5.588559999999999,
+     5.603456,
+     5.5911040000000005
+    ]
+   },
+   "at": "2026-12-02T08:01:08.358Z",
+   "commit": "a09e3135"
   },
   "among kiawe": {
    "kind": "frame",
@@ -317,22 +445,38 @@
     "vfx"
    ],
    "measured": {
-    "core": 0.7294879999999999,
-    "terrain": 2.615888,
-    "vehicle": 0.005456,
-    "ocean": 0.26196800000000003,
-    "sky": 0.078032,
-    "atmosphere": 1.814352,
-    "vfx": 0.00528,
-    "cockpit": 0.06862399999999999
+    "core": 0.6075680000000001,
+    "terrain": 2.4460800000000003,
+    "vehicle": 0.0056,
+    "ocean": 0.16022399999999998,
+    "sky": 0.078528,
+    "atmosphere": 1.6148959999999999,
+    "vfx": 0.005376,
+    "cockpit": 0.068384
    },
    "budget": {},
    "frame": {
-    "sum": 5.599087999999999,
-    "typical": 4.611727999999999
+    "sum": 5.0066559999999996,
+    "typical": 4.587952
    },
-   "at": "2026-11-13T02:51:28.375Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     4.561616000000001,
+     4.588959999999998,
+     4.593600000000001,
+     4.577792000000002,
+     4.587952
+    ],
+    "sum": [
+     4.84648,
+     4.8911679999999995,
+     4.9011999999999984,
+     4.909919999999999,
+     5.0066559999999996
+    ]
+   },
+   "at": "2026-12-02T08:07:25.073Z",
+   "commit": "a09e3135"
   },
   "thickets from 120 m": {
    "kind": "frame",
@@ -346,22 +490,38 @@
     "vfx"
    ],
    "measured": {
-    "core": 0.966656,
-    "terrain": 3.736592,
-    "vehicle": 0.00808,
-    "ocean": 0.189216,
-    "sky": 0.039984,
-    "atmosphere": 1.6073120000000003,
-    "vfx": 0.005472,
-    "cockpit": 0.07358400000000001
+    "core": 0.741344,
+    "terrain": 3.50568,
+    "vehicle": 0.008095999999999999,
+    "ocean": 0.184288,
+    "sky": 0.03984,
+    "atmosphere": 1.36248,
+    "vfx": 0.005552,
+    "cockpit": 0.073008
    },
    "budget": {},
    "frame": {
-    "sum": 6.646896,
-    "typical": 5.59
+    "sum": 5.940287999999999,
+    "typical": 5.566319999999998
    },
-   "at": "2026-11-13T02:52:40.588Z",
-   "commit": "9a873e0"
+   "loads": {
+    "typical": [
+     5.556608,
+     5.568416,
+     5.566319999999998,
+     5.554415999999999,
+     5.581744000000002
+    ],
+    "sum": [
+     5.847615999999999,
+     5.926639999999999,
+     5.940287999999999,
+     5.921391999999998,
+     5.935088
+    ]
+   },
+   "at": "2026-12-02T08:13:33.512Z",
+   "commit": "a09e3135"
   }
  }
 }

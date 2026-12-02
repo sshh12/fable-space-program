@@ -31,8 +31,15 @@
 export const FRAME_BUDGET_MS = 11;
 /** A package without a line at a checkpoint may cost this much before it is treated as over its (zero) budget. */
 export const UNBUDGETED_MS = 0.1;
-/** The sweep's gate: a row's summed GPU time may not rise by more than this share of the recorded baseline. */
+/**
+ * The gate that asks "unchanged": a row's FRAME MEDIAN (`frame.typical`) may not stand more than this share
+ * over the largest load of the recorded baseline. (Until 2026-12-01 the line was held on the sum of the
+ * packages' p99s: a p99 of 240 frames is its third largest sample, so three frames decided a 3 % line. The
+ * p99s stay what the budget's ceilings are held on, which have room.)
+ */
 export const BASELINE_TOLERANCE = 0.03;
+/** Fresh page loads a row of the recorded baseline is measured over (BUDGET_RECORD), and at most in a compare. */
+export const RECORD_LOADS = 5;
 
 export const PACKAGES = ['terrain', 'vehicle', 'cockpit', 'ocean', 'sky', 'atmosphere', 'vfx'] as const;
 export type BudgetPackage = (typeof PACKAGES)[number];
@@ -231,12 +238,42 @@ export interface BaselineRow {
   measured: Record<string, number>;
   budget: Record<string, number>;
   frame: { sum: number; typical: number };
+  /**
+   * The fresh page loads the row was recorded from, in the order measured: each load's frame median and its
+   * sum of the p99s. The row's own numbers are those of the MEDIAN LOAD by the frame's median. Absent in a
+   * baseline of version 1 (one load).
+   */
+  loads?: RowLoads;
   at: string;
   commit: string;
 }
 
+/** Every load of a row: its frame median (`typical`) and its sum of the p99s, in the order measured. */
+export interface RowLoads {
+  typical: number[];
+  sum: number[];
+}
+
+/**
+ * A row measured over several fresh page loads: THE MEDIAN LOAD by the frame's median, whole (for an even
+ * count the lower of the two middle ones), so that every number of the row is of one and the same load;
+ * and every load's two frame numbers. A page load can come up in another state than the one before it (one
+ * pass 0.2 ms dearer in every window of that load): the six windows of a load agree with each other, so no
+ * statistic taken inside one load averages that out; the median over loads does, and the loads kept beside
+ * it show the row's own spread.
+ */
+export function medianLoad<T extends BudgetRow>(loads: readonly T[]): { row: T; loads: RowLoads } {
+  if (loads.length === 0) throw new Error('a row needs at least one load');
+  const order = loads.map((_, i) => i).sort((a, b) => loads[a]!.frame.typical - loads[b]!.frame.typical || a - b);
+  return { row: loads[order[(loads.length - 1) >> 1]!]!, loads: { typical: loads.map((l) => l.frame.typical), sum: loads.map((l) => l.frame.sum) } };
+}
+
+/** (largest - smallest) / smallest of a row's loads; 0 for a single load. */
+export const loadSpread = (xs: readonly number[]): number => (xs.length < 2 ? 0 : (Math.max(...xs) - Math.min(...xs)) / Math.min(...xs));
+
 export interface BudgetBaseline {
-  version: 1;
+  /** 2 since 2026-12-01: rows carry their loads and the gate's line is on the frame's median. 1: one load per row. */
+  version: 1 | 2;
   /** The lead's note of the recording (who, when, on what tree, how quiet the machine was). */
   note: string;
   /** How the numbers were taken (resolution, windows): a later run compares like with like. */
@@ -245,41 +282,69 @@ export interface BudgetBaseline {
 }
 
 /** The baseline with `row` put in (the lead's recording: a row measured again replaces its entry). */
-export function withBaselineRow(baseline: BudgetBaseline | null, row: BudgetRow, meta: { note: string; method: string; at: string; commit: string }): BudgetBaseline {
+export function withBaselineRow(baseline: BudgetBaseline | null, row: BudgetRow, meta: { note: string; method: string; at: string; commit: string }, loads?: RowLoads): BudgetBaseline {
   if (meta.note.trim().length < 8) throw new Error('recording the budget baseline needs the lead\'s note (BUDGET_RECORD="<who, when, why>")');
   const rows = { ...(baseline?.rows ?? {}) };
-  rows[row.checkpoint] = { kind: row.kind, loaded: [...row.loaded], measured: { ...row.measured }, budget: { ...row.budget }, frame: { sum: row.frame.sum, typical: row.frame.typical }, at: meta.at, commit: meta.commit };
-  return { version: 1, note: meta.note.trim(), method: meta.method, rows };
+  rows[row.checkpoint] = {
+    kind: row.kind,
+    loaded: [...row.loaded],
+    measured: { ...row.measured },
+    budget: { ...row.budget },
+    frame: { sum: row.frame.sum, typical: row.frame.typical },
+    ...(loads ? { loads: { typical: [...loads.typical], sum: [...loads.sum] } } : {}),
+    at: meta.at,
+    commit: meta.commit,
+  };
+  return { version: 2, note: meta.note.trim(), method: meta.method, rows };
 }
 
 export interface BaselineComparison {
   row: string;
+  /** The recorded frame median (the median load's), ms. */
   baseline: number;
+  /** The largest recorded load's frame median (the same number for a row recorded from one load). */
+  largest: number;
+  /** The frame median now. */
   now: number;
   /** (now - baseline) / baseline. */
   change: number;
-  /** True when the summed GPU time rose by more than the tolerance. */
+  /** True when the frame's median stands more than the tolerance over the LARGEST recorded load. */
   regressed: boolean;
+  /** True when the recorded loads themselves spread by more than the tolerance: a row with more than one state, which cannot hold the line. */
+  twoStates: boolean;
+  /** The sum of the packages' p99s then and now (information: it is the statistic of the ceilings, not of this line). */
+  sum: { baseline: number; now: number; change: number };
   /** Packages whose own time moved by more than the tolerance and by more than 0.02 ms (information). */
   packages: string[];
 }
 
 /**
- * A measured row against the recorded baseline: the SUM of the packages' p99s may not rise by more than
- * `tolerance` (a faster frame is reported, not failed). Null when the baseline has no such row, or was
- * recorded with other packages loaded (the sums are then not comparable).
+ * A measured row against the recorded baseline: the FRAME'S MEDIAN may not stand more than `tolerance` over
+ * the largest load the row was recorded from (a faster frame is reported, not failed). Null when the
+ * baseline has no such row, or was recorded with other packages loaded (the frames are then not comparable).
  */
 export function compareWithBaseline(baseline: BudgetBaseline, row: BudgetRow, tolerance = BASELINE_TOLERANCE): BaselineComparison | null {
   const then = baseline.rows[row.checkpoint];
   if (!then || [...then.loaded].sort().join() !== [...row.loaded].sort().join()) return null;
-  const change = (row.frame.sum - then.frame.sum) / then.frame.sum;
+  const typicals = then.loads && then.loads.typical.length > 0 ? then.loads.typical : [then.frame.typical];
+  const largest = Math.max(...typicals);
   const packages: string[] = [];
   for (const pkg of new Set([...Object.keys(then.measured), ...Object.keys(row.measured)])) {
     const a = then.measured[pkg] ?? 0;
     const b = row.measured[pkg] ?? 0;
     if (Math.abs(b - a) > 0.02 && Math.abs(b - a) > tolerance * Math.max(a, 1e-9)) packages.push(`${pkg} ${a.toFixed(3)} -> ${b.toFixed(3)} ms`);
   }
-  return { row: row.checkpoint, baseline: then.frame.sum, now: row.frame.sum, change, regressed: change > tolerance, packages };
+  return {
+    row: row.checkpoint,
+    baseline: then.frame.typical,
+    largest,
+    now: row.frame.typical,
+    change: (row.frame.typical - then.frame.typical) / then.frame.typical,
+    regressed: row.frame.typical > largest * (1 + tolerance),
+    twoStates: loadSpread(typicals) > tolerance,
+    sum: { baseline: then.frame.sum, now: row.frame.sum, change: (row.frame.sum - then.frame.sum) / then.frame.sum },
+    packages,
+  };
 }
 
 /** A package's time counts as unchanged against the baseline within the tolerance or this many ms, whichever is more. */
@@ -287,9 +352,9 @@ export const PACKAGE_NOISE_MS = 0.02;
 
 /**
  * The verdict's failures, split for the gate that asks "unchanged": `asRecorded` are the lines that are
- * over while their package's time (or the frame's sum) has not risen against the recorded row by more than
- * the tolerance (for a package: or by PACKAGE_NOISE_MS); `fresh` is everything else, and all of them when
- * the baseline has no comparable row.
+ * over while their package's time (or the frame's sum of the p99s, against the largest recorded load's) has
+ * not risen against the recorded row by more than the tolerance (for a package: or by PACKAGE_NOISE_MS);
+ * `fresh` is everything else, and all of them when the baseline has no comparable row.
  */
 export function oversAgainstBaseline(baseline: BudgetBaseline | null, row: BudgetRow, verdict: RowVerdict, tolerance = BASELINE_TOLERANCE): { fresh: string[]; asRecorded: string[] } {
   const then = baseline?.rows[row.checkpoint];
@@ -298,7 +363,10 @@ export function oversAgainstBaseline(baseline: BudgetBaseline | null, row: Budge
   verdict.over.forEach((message, i) => {
     const about = verdict.overOf[i]!;
     let unchanged = false;
-    if (comparable && about === 'frame') unchanged = row.frame.sum - then.frame.sum <= tolerance * then.frame.sum;
+    if (comparable && about === 'frame') {
+      const top = Math.max(then.frame.sum, ...(then.loads?.sum ?? []));
+      unchanged = row.frame.sum - top <= tolerance * top;
+    }
     else if (comparable && about !== 'loaded') {
       const a = then.measured[about];
       const b = row.measured[about];
@@ -310,9 +378,12 @@ export function oversAgainstBaseline(baseline: BudgetBaseline | null, row: Budge
 }
 
 export function describeBaselineComparison(c: BaselineComparison): string {
+  const pct = (x: number): string => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)} %`;
   return (
-    `${c.row}: summed GPU time ${c.now.toFixed(2)} ms against the recorded ${c.baseline.toFixed(2)} ms (${c.change >= 0 ? '+' : ''}${(c.change * 100).toFixed(1)} %)` +
-    (c.regressed ? `: ROSE by more than ${(BASELINE_TOLERANCE * 100).toFixed(0)} %` : '') +
+    `${c.row}: the frame's median ${c.now.toFixed(2)} ms against the recorded ${c.baseline.toFixed(2)} ms (${pct(c.change)}${c.largest > c.baseline ? `; the largest recorded load ${c.largest.toFixed(2)} ms` : ''})` +
+    (c.regressed ? `: ROSE by more than ${(BASELINE_TOLERANCE * 100).toFixed(0)} % over the largest recorded load` : '') +
+    (c.twoStates ? '; THE RECORDED LOADS SPREAD BY MORE THAN THE LINE (a row with more than one state: a finding against the pass that carries it)' : '') +
+    `; the sum of the p99s ${c.sum.now.toFixed(2)} ms against ${c.sum.baseline.toFixed(2)} ms (${pct(c.sum.change)})` +
     (c.packages.length > 0 ? `; packages that moved: ${c.packages.join(', ')}` : '')
   );
 }

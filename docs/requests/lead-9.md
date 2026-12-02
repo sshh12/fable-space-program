@@ -90,3 +90,22 @@ For whoever takes this request: the app's page shows it too, so it is not the la
 that is one load (a sheet batch, an A/B) can land on the second state and report a difference that no
 commit made. Until this is fixed a single-load comparison of a far-sea view is repeated before it is
 believed.
+
+## Lead note (2026-12-01, night): through the meter the second state is a whole-frame difference
+
+In the session that re-recorded the set under look 3 (hand-off lead-baseline-v2, section 32) the second
+state came up three more times in about sixty loads of views with the sea in them:
+
+- `pad-sunset`, recording: the three loads were not one picture (0.109 % of the pixels, up to 8 levels); six
+  loads recorded after it were one picture, and the checkpoint is exact on that.
+- `ocean-climb-2m`, the self-check (23:13, HEAD a5ee303): load 1 differed from the recording in 83,779
+  pixels, 9 % of the frame, by up to 8 levels: a speckle of ONE level over the whole frame, the sky
+  included; load 2 was the recording to the bit. This page meters (no pinned exposure), and since the
+  meter's overcast rule (ff09ca5) the exposure follows the frame's mean: the line across the far sea moves
+  the exposure by a hair, and the rounding of one pixel in eleven flips. Under the look-2 set this
+  checkpoint's sea was near black and the same event would have shown as the line alone.
+- `pad-noon`, the gate before the flip: the line alone (1,527 pixels), as in 2026-11-16.
+
+So the acceptance below is worth more now: while the line exists, every metered view of the sea has a
+second picture that differs everywhere, and a one-load comparison (an A/B, a sheet) of such a view can
+report "the whole frame moved by one level" with nothing changed.

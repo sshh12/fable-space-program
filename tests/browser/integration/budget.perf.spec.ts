@@ -34,9 +34,15 @@
  * package: measured, budget, waivers.
  *
  * THE BASELINE (the lead's act, on a quiet machine): BUDGET_RECORD="<who, when, why>" writes every row of
- * the run into tests/browser/budget.baseline.json (tracked). A run without it prints each row against that
- * file; BUDGET_COMPARE=1 also ASSERTS that no row's summed GPU time rose by more than 3 % (the gate of the
- * presentation sweep, to be run on a machine as quiet as the recording's). In that mode a line that is over
+ * the run into tests/browser/budget.baseline.json (tracked). A RECORDED ROW IS THE MEDIAN LOAD OF FIVE FRESH
+ * PAGE LOADS (by the frame's median), with every load's frame numbers kept beside it: a page load can come
+ * up in another state than the one before, and nothing measured inside one load averages that out
+ * (core-support's hand-off, section 16). A run without BUDGET_RECORD prints each row against that file;
+ * BUDGET_COMPARE=1 also ASSERTS that no row's FRAME MEDIAN stands more than 3 % over the largest recorded
+ * load (the gate that asks "unchanged", to be run on a machine as quiet as the recording's): it measures one
+ * load, and only when that one is over the line four more, and judges the median load. BUDGET_LOADS=<n>
+ * sets the loads of a run by hand (an A/B: five loads per arm, the arms' ranges must not overlap). The p99s
+ * are the statistic of the budget's lines and of the 11 ms, as before. In compare mode a line that is over
  * while its package costs what it cost when the baseline was recorded is reported, not failed: the gate
  * asks "unchanged", and the recorded baseline holds such rows (the pad's terrain; the cockpit where it has
  * no line). Without BUDGET_COMPARE every line is asserted as before. BUDGET_QUALITY=ultra applies the Ultra preset
@@ -48,7 +54,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, withGpuLock } from '../harness';
 import { spawnSync } from 'node:child_process';
-import { compareWithBaseline, describeBaselineComparison, FRAME_BUDGET_MS, FRAME_VIEWS, judgeRow, LEAD_LINES, oversAgainstBaseline, packageLines, TABLE_CHECKPOINTS, UNBUDGETED_MS, withBaselineRow, type BudgetBaseline, type TableLine } from './budgetTable';
+import { BASELINE_TOLERANCE, compareWithBaseline, describeBaselineComparison, FRAME_BUDGET_MS, FRAME_VIEWS, judgeRow, LEAD_LINES, loadSpread, medianLoad, oversAgainstBaseline, packageLines, RECORD_LOADS, TABLE_CHECKPOINTS, UNBUDGETED_MS, withBaselineRow, type BudgetBaseline, type TableLine } from './budgetTable';
 import { expectClean, openIntegration, PACKAGE_OWNER, record, repoRoot, save, settle, type FeaturePackage, type LabInfo } from './helpers';
 
 test.use({ viewport: { width: 2560, height: 1440 } });
@@ -153,7 +159,7 @@ const ROWS: { checkpoint: string; kind: 'lines' | 'frame'; scene: Scene; index: 
 ];
 const owner = (pkg: string): string => (pkg in PACKAGE_OWNER ? PACKAGE_OWNER[pkg as FeaturePackage] : pkg);
 const BASELINE_FILE = path.join(repoRoot, 'tests', 'browser', 'budget.baseline.json');
-const METHOD = `p99 GPU ms per package, 2560 x 1440 internal, qualityScale 1, attribution mode, ballast to about 9 ms per frame; the median over ${WINDOWS} windows of ${WINDOW_FRAMES} frames of the window's p99; the frame is the sum of the packages' p99s`;
+const METHOD = `p99 GPU ms per package, 2560 x 1440 internal, qualityScale 1, attribution mode, ballast to about 9 ms per frame; the median over ${WINDOWS} windows of ${WINDOW_FRAMES} frames of the window's p99; the frame is the sum of the packages' p99s, and its median (typical) the median over the windows of the frame's median GPU time less the lab's own passes; a recorded row is the median load, by the frame's median, of ${RECORD_LOADS} fresh page loads (every load's frame numbers are kept in \`loads\`); the 3 % line of BUDGET_COMPARE is held on the frame's median against the largest recorded load`;
 const readBaseline = (): BudgetBaseline | null => {
   try {
     return JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')) as BudgetBaseline;
@@ -166,7 +172,7 @@ for (const { checkpoint, kind, scene, index } of ROWS) {
   test(`${kind === 'lines' ? 'summed GPU budget' : 'whole frame under 11 ms'}: ${checkpoint}`, async ({ page, pageLog }) => {
     test.setTimeout(40 * 60_000);
     let info!: LabInfo;
-    const row = await withGpuLock(async (): Promise<Row> => {
+    const measureLoad = (): Promise<Row> => withGpuLock(async (): Promise<Row> => {
       // BUDGET_LOOK=1|2 (capability-settings): the page on that display curve (`corelook=`, RENDER_API 13.1), for an A/B of a row.
       const look = process.env.BUDGET_LOOK === '1' || process.env.BUDGET_LOOK === '2' ? `&corelook=${process.env.BUDGET_LOOK}` : '';
       info = await openIntegration(page, `${scene.query}&hud=0&perf=features&scale=1&governor=off&ballast=1${look}`);
@@ -273,7 +279,37 @@ for (const { checkpoint, kind, scene, index } of ROWS) {
         renderScale: Math.min(...m.windows.map((w) => w.renderScale)),
       };
     });
+    // THE ROW IS THE MEDIAN LOAD of the loads measured (budgetTable.ts medianLoad): five for a recording, one
+    // otherwise; a compare whose one load is over the line measures four more before it judges.
+    const recordNote = process.env.BUDGET_RECORD ?? '';
+    const wantedLoads = Math.max(1, Math.round(Number(process.env.BUDGET_LOADS ?? (recordNote !== '' ? RECORD_LOADS : 1))));
+    const measuredLoads: Row[] = [];
+    for (let i = 0; i < wantedLoads; i++) measuredLoads.push(await measureLoad());
+    if (recordNote === '' && process.env.BUDGET_COMPARE && measuredLoads.length < RECORD_LOADS) {
+      const recorded = readBaseline();
+      if (recorded && compareWithBaseline(recorded, medianLoad(measuredLoads).row)?.regressed) {
+        console.log(`  [budget baseline] ${checkpoint}: the frame's median of ${measuredLoads.length} load(s) is over the line; measuring up to ${RECORD_LOADS} loads before judging`);
+        while (measuredLoads.length < RECORD_LOADS) measuredLoads.push(await measureLoad());
+      }
+    }
+    const { row, loads } = medianLoad(measuredLoads);
     writeTable(row);
+    if (measuredLoads.length > 1) {
+      const spread = loadSpread(loads.typical);
+      console.log(`  [budget loads] ${checkpoint}: ${measuredLoads.length} fresh loads, the frame's median ${loads.typical.map((x) => x.toFixed(3)).join(', ')} ms (the row is the load at ${row.frame.typical.toFixed(3)}; spread ${(spread * 100).toFixed(1)} %); the sum of the p99s ${loads.sum.map((x) => x.toFixed(3)).join(', ')} ms`);
+      if (spread > BASELINE_TOLERANCE) {
+        // Name the state: the passes whose median time differs between the cheapest and the dearest load.
+        const lo = measuredLoads.reduce((a, b) => (b.frame.typical < a.frame.typical ? b : a));
+        const hi = measuredLoads.reduce((a, b) => (b.frame.typical > a.frame.typical ? b : a));
+        const moved = [...new Set([...Object.keys(lo.passes), ...Object.keys(hi.passes)])]
+          .filter((name) => !name.startsWith('lab-'))
+          .map((name) => ({ name, a: lo.passes[name]?.p50 ?? 0, b: hi.passes[name]?.p50 ?? 0 }))
+          .filter((x) => Math.abs(x.b - x.a) > 0.02)
+          .sort((x, y) => Math.abs(y.b - y.a) - Math.abs(x.b - x.a))
+          .slice(0, 6);
+        console.log(`  [budget loads] ${checkpoint}: THE LOADS SPREAD BY MORE THAN THE LINE OF ${(BASELINE_TOLERANCE * 100).toFixed(0)} % (a row with more than one state). Passes that differ between the cheapest and the dearest load (median ms): ${moved.length > 0 ? moved.map((x) => `${x.name} ${x.a.toFixed(3)} -> ${x.b.toFixed(3)}`).join(', ') : 'none by more than 0.02 ms'}`);
+      }
+    }
     console.log(
       `[budget ${checkpoint}] loaded ${row.loaded.join(', ') || 'none'}; ${Object.entries(row.measured)
         .map(([k, v]) => `${k} ${v.toFixed(3)} (${row.spread[k]!.min.toFixed(3)}-${row.spread[k]!.max.toFixed(3)}) / ${(row.budget[k] ?? 0).toFixed(2)}`)
@@ -289,20 +325,19 @@ for (const { checkpoint, kind, scene, index } of ROWS) {
     for (const u of verdict.unbudgeted) console.log(`  ${u}`);
 
     // The recorded baseline: written by the lead's recording run, printed otherwise, asserted for the sweep's gate.
-    const recordNote = process.env.BUDGET_RECORD ?? '';
     if (recordNote !== '') {
       const head = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' });
-      const next = withBaselineRow(readBaseline(), row, { note: recordNote, method: METHOD, at: new Date().toISOString(), commit: head.status === 0 ? head.stdout.trim() : 'unknown' });
+      const next = withBaselineRow(readBaseline(), row, { note: recordNote, method: METHOD, at: new Date().toISOString(), commit: head.status === 0 ? head.stdout.trim() : 'unknown' }, loads);
       fs.writeFileSync(BASELINE_FILE, `${JSON.stringify(next, null, 1)}\n`);
-      console.log(`  [budget baseline] recorded ${checkpoint}: summed GPU time ${row.frame.sum.toFixed(2)} ms`);
+      console.log(`  [budget baseline] recorded ${checkpoint}: the frame's median ${row.frame.typical.toFixed(2)} ms (loads ${Math.min(...loads.typical).toFixed(2)} to ${Math.max(...loads.typical).toFixed(2)}), the sum of the p99s ${row.frame.sum.toFixed(2)} ms`);
     } else {
       const baseline = readBaseline();
       const compared = baseline ? compareWithBaseline(baseline, row) : null;
       if (compared) console.log(`  [budget baseline] ${describeBaselineComparison(compared)}`);
       else console.log(`  [budget baseline] no recorded row to compare ${checkpoint} with (${baseline ? 'not recorded, or recorded with other packages loaded' : 'tests/browser/budget.baseline.json is not recorded yet'})`);
       if (process.env.BUDGET_COMPARE) {
-        // The sweep's gate asks "unchanged": the sum within 3 % of the recorded row, and no line over that
-        // was not over, at the same cost, when the baseline was recorded.
+        // The gate that asks "unchanged": the frame's median within 3 % of the largest recorded load, and no
+        // line over that was not over, at the same cost, when the baseline was recorded.
         expect(compared, `${checkpoint}: BUDGET_COMPARE needs a recorded baseline row with the same packages loaded`).not.toBeNull();
         expect(compared!.regressed, describeBaselineComparison(compared!)).toBe(false);
         const split = oversAgainstBaseline(baseline, row, verdict);
