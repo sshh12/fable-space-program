@@ -12,7 +12,8 @@
  */
 import path from 'node:path';
 import type { MilestoneRecord, SimSnapshot } from '@/core/contracts/sim';
-import { createMissionPilot, type MissionPilotOptions } from '@/pilot';
+import { terrainRefusalText } from '@/core/contracts/terrain';
+import { awaitSessionTerrain, createMissionPilot, type MissionPilotOptions } from '@/pilot';
 import { openSession, type DiagnosedSession } from './realWorld';
 import { createRealTerrain, loadLibrary } from './realWorld';
 
@@ -74,8 +75,11 @@ export async function flyFrames(opts: FramesOptions = {}): Promise<FramesFlight>
   let physicsFrames = 0;
   const t0 = performance.now();
   while (!stop && frames < maxFrames) {
-    if (awaitTerrain) for (let p = sim.terrainPending(); p !== null; p = sim.terrainPending()) await p;
-    else if (frames % 2 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    if (awaitTerrain) {
+      // A load the terrain authority refused never settles (session.ts, the terrain protocol): the flight ends with its sentence.
+      const refused = await awaitSessionTerrain(sim);
+      if (refused !== null) throw new Error(`flyFrames: the session holds its clock for ground that cannot be loaded, after ${frames} frames: ${terrainRefusalText(refused)}`);
+    } else if (frames % 2 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     const stepsBefore = sim.stats().steps;
     const utBefore = sim.peek().simUt;
     sim.advance(FRAME_SECONDS, onControlTick);

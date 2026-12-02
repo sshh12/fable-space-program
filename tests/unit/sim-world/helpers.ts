@@ -7,9 +7,10 @@ import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
-import type { TerrainProvider, TerrainResidency } from '@/core/contracts/terrain';
+import { terrainRefusalText, type TerrainProvider, type TerrainResidency } from '@/core/contracts/terrain';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
+import { awaitSessionTerrain } from '@/pilot';
 import { createRealTerrain, loadLibrary, openSession, type DiagnosedSession } from '../../../tools/sim/realWorld';
 
 export { loadLibrary, createRealTerrain };
@@ -81,9 +82,10 @@ export function stepUntil(sim: LocalSession, cond: (s: SimSnapshot) => boolean, 
   return -1;
 }
 
-/** Wait for every terrain request of the sim (the await protocol). */
+/** Wait for every terrain request of the sim (the await protocol). A refused load would never settle: it fails the test with the authority's sentence. */
 export async function settleTerrain(sim: LocalSession): Promise<void> {
-  for (let p = sim.terrainPending(); p !== null; p = sim.terrainPending()) await p;
+  const refused = await awaitSessionTerrain(sim);
+  if (refused !== null) throw new Error(`settleTerrain: ${terrainRefusalText(refused)}`);
 }
 
 /** An 'orbit' scenario about a body with the vehicle configuration of `stagesAlreadyFired`. */

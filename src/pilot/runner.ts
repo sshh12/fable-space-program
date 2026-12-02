@@ -2,14 +2,17 @@
  * Headless flight loop (docs/research/sim-design.md 4.3) under the terrain protocol of the Sim contract:
  *
  *   await sim.ready
- *   loop:  await sim.terrainPending() while it is non-null
+ *   loop:  await sim.terrainPending() while it is non-null, asking sim.terrainRefusal() after every call
+ *          of it: a load the terrain authority REFUSED for its byte budget never comes in, and the run ends
+ *          with the refusal's sentence (stop reason 'terrainRefused') instead of hanging on a promise that
+ *          stays open or stepping a clock that is held (`awaitSessionTerrain`)
  *          at every tick that is a whole multiple of CONTROL_TICK_STEPS (before the step from it), and
  *          before every rails advance (at whatever tick the clock stands):
  *              controls = pilot.update(sim.peek(), commands, dt);  sim.setControls(controls)
  *          sim.needsIntegration or physics warp ?  sim.step()
  *                                                :  sim.advanceRails(min(sim.nextEventUt, ut + warpFactor / 60))
  *
- * Only `ready`, `terrainPending`, `peek`, `setControls`, `commands`, `step`, `advanceRails`,
+ * Only `ready`, `terrainPending`, `terrainRefusal`, `peek`, `setControls`, `commands`, `step`, `advanceRails`,
  * `needsIntegration` and `nextEventUt` of the Sim are used. Every control input and command is recorded
  * in an input log that `replayHeadless` feeds back through the same loop: the replayed run reproduces the
  * state hash of the original.
@@ -19,6 +22,7 @@ import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS } from '@/core/contract
 import { TICKS_PER_SECOND, type TargetRef } from '@/core/contracts/net';
 import type { LocalSession } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type SimSnapshot } from '@/core/contracts/sim';
+import { terrainRefusalText, type TerrainRefusal } from '@/core/contracts/terrain';
 
 /** Real-time frame the rails quantum mirrors (the browser's 60 Hz). */
 export const RAILS_FRAME = 1 / 60;
@@ -45,7 +49,31 @@ export interface InputLogEntry {
   controls?: ControlInputs;
 }
 
-export type StopReason = 'done' | 'pilotFailure' | 'missionFailed' | 'cheat' | 'nan' | 'simTimeLimit' | 'tickLimit' | 'until' | 'logEnd';
+/** 'terrainRefused': the terrain authority refused, for its byte budget, ground the session holds its clock for; `failure` is its sentence. */
+export type StopReason = 'done' | 'pilotFailure' | 'missionFailed' | 'cheat' | 'nan' | 'simTimeLimit' | 'tickLimit' | 'until' | 'logEnd' | 'terrainRefused';
+
+/**
+ * Await every outstanding terrain request of a session: the terrain protocol of the session contract
+ * (src/core/contracts/session.ts), for every headless loop. Returns null when everything is in, or the
+ * refusal that stands: the caller ends its run with `terrainRefusalText` of it.
+ *
+ * A request the terrain authority REFUSED for its byte budget never comes in (the session holds its clock
+ * for it, and in a session of one caller nothing else frees the memory). What the pending promise does
+ * then is the session's business: it may stay open, or settle at the refusal with the clock still held.
+ * So the session is asked for a refusal after EVERY call of `terrainPending()`: before the promise is
+ * awaited (a promise that stays open would hang the run) and before the answer "nothing is pending" is
+ * believed (a clock that is still held would be stepped for ever without moving).
+ */
+export async function awaitSessionTerrain(sim: Pick<LocalSession, 'terrainPending' | 'terrainRefusal'>): Promise<TerrainRefusal | null> {
+  for (;;) {
+    // The question itself asks the authority for what the session needs now, so it comes first.
+    const pending = sim.terrainPending();
+    const refused = sim.terrainRefusal();
+    if (refused !== null) return refused;
+    if (pending === null) return null;
+    await pending;
+  }
+}
 
 export interface RunStats {
   /** Control ticks, physics steps and rails advances of the run. */
@@ -232,7 +260,13 @@ async function runLoop(sim: LocalSession, driver: Driver, opts: RunOptions, log:
 
   while (reason === null) {
     if (awaitTerrain) {
-      for (let p = sim.terrainPending(); p !== null; p = sim.terrainPending()) await p;
+      const refused = await awaitSessionTerrain(sim);
+      if (refused !== null) {
+        // The clock is held for ground that cannot come into memory: the run ends here, and says why.
+        reason = 'terrainRefused';
+        failure = terrainRefusalText(refused);
+        break;
+      }
     }
     if (tick % CONTROL_TICK_STEPS === 0 || (!sim.needsIntegration && warpIndex > MAX_PHYSICS_WARP_INDEX)) {
       snapshot = sim.peek();

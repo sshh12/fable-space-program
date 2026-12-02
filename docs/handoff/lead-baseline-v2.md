@@ -1778,3 +1778,30 @@ follows on the lead's word (`BASELINE_RECORD="<note>" BASELINE_ONLY=<names> BASE
 name the three so that the gate's users do not take them for theirs. The page server served 7 uncommitted
 files at that run's start (the render core's quality code and two files of universe-directory's among
 them), and 83 files were saved and 14 commits made under the run; the pages saw none of those.
+
+## 31. A terrain refusal must not hang a runner (2026-12-01; request universe-directory-3, item 1)
+
+- THE SCRATCH DIRECTORY IS NOW `C:\dev\fable-space-game\out\scratch\lead-records\` (git-ignored). The old one
+  under the user's temp directory is gone, with the look-1 copies and the tools that were in it; the look-1
+  reference set survives on the branch `baselines/2026-11-17`.
+- The contract: `LocalSession.held`, `LocalSession.terrainRefusal()`; `TerrainRefusal` and
+  `terrainRefusalText` in the terrain contract; the rule "ask for a refusal after every call of
+  `terrainPending()`" in the terrain protocol, right whether a refusal leaves the pending promise open or
+  settles it (a builder is changing the terrain policy to the second).
+- The runners: `awaitSessionTerrain` (src/pilot/runner.ts); the headless loop stops with the reason
+  `'terrainRefused'` and the sentence; `tools/sim/flyFrames.ts` throws.
+  `tests/unit/pilot/terrainRefusal.test.ts` (11 tests) flies both behaviours.
+- NOT edited: `src/sim/island/terrainPolicy.ts` (the request's resolution says what its owner can make one).
+- HOW IT WAS COMMITTED: three of the files also carried other packages' uncommitted hunks (the terrain
+  contract, the fake session, the sim-world helpers), so the two commits were built as patches of the
+  lead's hunks only (`r8-patches.cjs` in the scratch directory), applied to a clean worktree of HEAD for the
+  proof and to the index for the commit: what was flown is what was committed.
+- A WORKTREE INSIDE THE REPOSITORY (`out/scratch/lead-records/<name>`) needs no `node_modules` link: modules
+  resolve from the parent directories; call the main tree's binaries by path
+  (`node <repo>/node_modules/vitest/vitest.mjs run` with `MISSION=1` for the mission,
+  `<repo>/node_modules/.bin/tsc`). It still needs the `data/tiles` junction: remove it with
+  `cmd /c rmdir` BEFORE `git worktree remove`.
+- The mission on that worktree (HEAD bba27c2 plus the two patches): 39 of 39, golden `d534fd6218d2189d`,
+  596,915 steps, read from that tree's golden.json in the run's command; both configurations typecheck.
+- STILL WAITING on the lead's word: ONE re-record of the stale reference images (`pad-sunset`,
+  `ocean-climb-2m`, `ocean-climb-200m` and whatever the display-curve candidate moves).
