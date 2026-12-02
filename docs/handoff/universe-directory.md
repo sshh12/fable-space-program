@@ -5,49 +5,61 @@ Package: the rules of the shared universe as pure, headless TypeScript (ARCHITEC
 lead's facts of 2026-11-24 to 30 (the island's tiers, protocol 3, the launch queue and the seat, 25 pads,
 the held ship, the lost distance, the top of the elevation range).
 
-## 0. Where the work stands (first builder's stop)
+## 0. Where the work stands (second builder, RUNNING; last commit of `git log --oneline -- src/universe`)
 
 | Scope item | State | Evidence |
 |---|---|---|
-| A. Directory: records, worldline rows, tombstones and lineage, holder and epoch, hand-over as an in-memory flip written ahead, per-body passive index | BUILT. Memory per passive vessel: 731 B measured against "about 0.5 kB", NOT MET | `src/universe/core.ts`, `records.ts`, `lineage.ts`, `islands.ts`; rule tests and the fuzzer |
-| B. Clocks: closed form with `untilTick`, the four kinds, sticky membership, bound and guest, fork, follow, carry limit, live clock with the resume window | BUILT | `tests/universe/clocks.test.ts` 12 |
-| C. Rules U1-U19, U8b | BUILT at the directory level; first-touch DETECTION is contact-docking's (the commit path exists) | `rules-u1-u5.test.ts` 20, `rules-u6-u11.test.ts` 25, `rules-u12-u19.test.ts` 15; the fuzzer |
-| D. Forecast chains and screening | BUILT and measured (section 5) | `src/sim/orbit/conjunction/conjunction.test.ts` 11; re-screen in `rules-u6-u11` (U10) |
-| E. Island lifecycle with the REAL island, the scheduler interface, lagCap / tau / acceptance window, InputAck | NOT BUILT. The directory side exists (island records, reports, merge tick, split, fence, `fallBehind`); the types of the scheduler are in `src/core/contracts/universe.ts` and nothing implements them | section 1 |
-| F. Pads, the visible launch queue, expiry with the pressure rule | BUILT | `pads.test.ts` 18 (the launch-slot model run included), `expiry.test.ts` 10 (every row, the pressure rule, churn) |
-| F. Objectives observer, admission hooks beyond the launch cap, UniverseHost (typed messages of net.ts) | NOT BUILT | section 1 |
-| G. LocalSession beside World, `createLocalSession`, the mission on it | NOT BUILT | section 1 |
-| The model-based fuzzer | BUILT and GREEN: 10,000 sequences of 120 operations (22 kinds), the invariants after every operation | `tests/universe/fuzz.test.ts`; see section 5 |
-| Adversarial cases of 28.2 | PARTLY: those the rule tests cover are listed in section 6; the rest are not written | section 6 |
+| A. Directory: records, worldline rows, tombstones and lineage, holder and epoch, hand-over as an in-memory flip written ahead, per-body passive index | BUILT. Memory per passive vessel: 731 B measured against "about 0.5 kB", NOT MET (remark (e) is open) | `src/universe/core.ts`, `records.ts`, `lineage.ts`, `islands.ts`; rule tests and the fuzzer |
+| B. Clocks | BUILT | `tests/universe/clocks.test.ts` 12 |
+| C. Rules U1-U19, U8b | BUILT at the directory level; first-touch DETECTION is contact-docking's (the commit path exists) | `rules-u1-u5` 20, `rules-u6-u11` 25, `rules-u12-u19` 16; the fuzzer |
+| D. Forecast chains and screening | BUILT and measured (section 5) | `src/sim/orbit/conjunction/conjunction.test.ts` 11 |
+| **E. Island lifecycle on REAL islands, the scheduler interface, lagCap / tau / the acceptance window, every input acknowledged** | **BUILT** (second builder): `src/universe/scheduler.ts`, `src/universe/host.ts` (`UniverseHost`, `replayJournal`). NOT built of E: migration by value between WORKERS (the island codec round trip is island-core's and tested there; the host moves vessels by value between islands and far sets), deterministic fragment merging above the budget (contact-docking makes the fragments) | `tests/universe/host.test.ts` 8, `adversarial-islands.test.ts` 6 |
+| F. Pads, the visible launch queue, expiry with the pressure rule | BUILT (first builder) | `pads.test.ts` 18, `expiry.test.ts` 10 |
+| F. Objectives observer | NOT BUILT | section 1 |
+| F. UniverseHost's typed MESSAGES of net.ts (`clock`, `islandEnter`, `islandOp`, `islandKey`, `islandDelta`, `inputAck`, `relevantFull` / `relevantDelta`, census documents, `conjunctions`, `event`, `spawnQueued`, `seatResult`, `pads`, `ships`, `prompts`, `notice`) | NOT BUILT. The host has the facts every one of them is made of (`HostListener`: events with their source, `inputApplied` with the applied tick, `advanced` with the report whose `ops` are `AppliedOp`, every other effect in order); nothing assembles the messages | section 1 |
+| G. LocalSession beside World, `createLocalSession`, the mission on it | NOT BUILT; the design is decided and written down (section 1.G) | |
+| The model-based fuzzer | BUILT and GREEN on directory records (10,000 sequences); the lane on real islands (remark (d)) is NOT built | `tests/universe/fuzz.test.ts` |
+| Adversarial cases of 28.2 | section 6: 6 more on real islands; the list of what is still unwritten is there | |
+| Lead remarks (a)-(f) | (a) mutation check NOT built; (b) partly (section 6); (c) NOT done; (d) NOT done; (e) NOT done; (f) partly: D15 is still a removal at the hand-over to passive (see 1.G, "fragments") | |
+
+Suites at the last commit: `npx vitest run tests/universe src/sim/orbit/conjunction`: **131 of 131** (11 files, 66 s with the fuzzer). `npm run typecheck:paths -- src/universe src/core/contracts/universe.ts tests/universe`: OK.
 
 ## 1. Exactly what is next (in this order)
 
-1. The adversarial cases still open (section 6): each is a scenario over rules that exist.
-2. Memory per passive row: 731 B against "about 0.5 kB". A row costs a `VesselRec` (33 fields), one craft
-   (10 fields), two id strings, and an entry in each of `vessels`, `issuedIds`, a shell set and the owner
-   index. Cuts that change no behaviour: `issuedIds` only for ids that are no longer rows; the craft of a
-   one-craft debris row folded into the row; the flags packed into one number.
-3. The limits of section 8.
-4. E: `src/universe/scheduler.ts` (`IslandPlan` per island from `StepBudget`: lane, `targetTick`,
-   `limitTick`, `dueTick`, L = min(lagCap, tau / 20), 0 at tau <= 4 s and under a threshold watch;
-   `InputAcceptance`), then `src/universe/host.ts`: real islands of `src/sim/island` behind the effects
-   (`islandOpen` -> `createIsland` / `add`; `islandInput` -> `applyInput`; `admit` -> `add` with
-   `admittedFromHead`; `handover`; reports from `island.members` / `stateOf` / `reach`), the proximity pass
-   over the passive index, the journal with the LANDING tick of every rails advance, a merge atomic to the
-   journal (never `encode()` / `hash()` between two adds of a merge), every input held to "queued before its
-   tick", the vessel budget as dilation through `fallBehind`.
-5. F rest: the objectives observer (milestones.ts logic attached to ONE craft: another craft's loss does not
-   fail it), UniverseHost's typed messages (keys exact: `clock`, `islandEnter`, `islandOp`, `islandKey`,
-   `islandDelta`, `inputAck`, `relevantFull` / `relevantDelta`, the census documents, `conjunctions`,
-   `event` with the provisional flag, `spawnQueued`, `seatResult`, `pads`, `ships`, `prompts`, `notice`).
-6. G: `src/session` (`createLocalSession` beside `createSession`), rules/local.json, the stores (launchQueue
-   always null, `cancelSpawn` reports that nothing waits), the in-process PlanningService, and the two
-   HOST-LEVEL TESTS OF THE HELD SHIP the lead asked for (a pilot about the Moon with a second ship of theirs
-   re-entering at the Earth: it runs in ITS OWN island at full fidelity, the pilot's rails warp is refused
-   with a reason that NAMES THE CRAFT; the same about one body; the objectives of the pilot's craft are not
-   failed by the other craft's loss). Then the mission on `createLocalSession` against the guard as it
-   stands then (golden `d534fd6218d2189d` since island-core fcc609c; say the commit compared at; replay the
-   SAME sequence of landing ticks: the session hash counts advances).
+### 1.G LocalSession (the largest open piece; the design, decided)
+
+`src/session/local.ts`, `createLocalSession(defs, scenarioId, options)` beside `createSession`. The mission must be THE SAME SEQUENCE OF CALLS on the pilot's island as `World` makes (the guard asserts steps, rails advances and the end tick, and the attended craft to the bit), so:
+
+1. **One universe, one host, one pilot on the LIVE clock, and the session owns up-time.** `new Universe({ rules: defs.rules.local, time: ManualTime, storage: MemoryStorage, epochTick: tick of scenario.startUt })`, `new UniverseHost({ universe, terrain, padDuties: false })`. `host.clockDriver = (clockId, tick) =>` advance the `ManualTime` to `clockUpMsAt(live, tick)`: the live clock reads the pilot's island tick at 1x, at 4x and through rails warp alike, so the directory's own rate rules (launch range, cruising above the physics warp) never engage and the pilot stays `relation: 'live'`, offset 0 (`TimeView` of a solo session, net.ts). Warp is the session moving up-time, limited by `WarpLadder` of src/sim/world (v1's ladder: the guard's rails advances are its landings).
+2. **Start**: `placeStart` / `awaitStartTerrain` / `settleLanded` / `warmStartSurface` of src/sim/world/start.ts as `World.place` and `initialise` use them; then `host.enter(vessel, bodyId, tick)`, `u.connect('local')`, `u.attach('local', vessel.id)` (U8b (iii): the live clock), `host.settle()`, `u.flownTo('local')`. The craft's owner must be the account (`crafts[].ownerId = 'local'` before `enter`), or `attach` refuses.
+3. **`step()`** = `seat.beforeStep`, `host.step(pilotIslandId)` (it steps the island, the far set of the clock, tells the directory, runs formation at control ticks), then EVERY OTHER island of the clock one tick (a second ship of the pilot's in its own island: the held ship, lead item 4), then the session's own bookkeeping exactly as `World.step` (`seat.afterStep`, `revision++`, `mission.observe`, at control ticks the roster and the hand-over of the pilot). **`advanceRailsToTick`** as `World`'s, with `landing = min(request, ladder.event, every island's nextEvent, far.nextRunTick)` and `host.advanceTo`; an island that lands early bounds the others.
+4. **The view**: `Presenter`, `Planning`, `PilotSeat`, `FramePacer` take host interfaces (`PresentedHost`, `SeatHost`, `PacedClock`) and work as they are. `host.journaled(islandId)` is the `Island` the seat and the view hold (its `applyInput`, `settle`, `refreshMargins` are journaled). `far` = `host.far('live')`. The roster is kept from `HostListener.born` / `gone` (order: `host.orderOf`).
+5. **`MissionWatch`, `Debris`, `WarpLadder.refreshFor`, `makeCommands`, `makeDebug`, `sessionStateHash` take a `World`** (a class with private members: no other class is assignable). They read only public members (`defs, scenario, terrain, rules, system, frames, policy, plan, view, seat, ladder, far, mission, debris, island, roster, active, gone, revision, stepCount, railsWarpActive, stateSerial, warpStamp, cheatCounter, incompleteQueries, terrainWarpClamps, tick, ut, touch, controllable, orderOf, mustIntegrate, ensurePatches, absorb, form, takeVessel, setWarpIndex, refreshWarp, refresh, relimit, liveInput, newIsland`). EITHER request the lead for those six modules to take an interface (the clean form; they move with session-switch anyway), OR hand them the session through ONE documented cast. The objectives observer of F is `MissionWatch`'s logic attached to ONE craft id (it must follow the craft through `takeVessel`, and another craft's crew loss must not fail it: `MissionWatch.note` fails on ANY `crewLost` today, which is the held ship's fault the lead named).
+6. **What will differ from World and must be decided before the guard is compared** (found while building the host; none is settled):
+   - **`Craft.command`** is set by `UniverseHost.craftsOf` from "has a part with a command module". The Reduced tier's rule (`isDebris` of src/sim/island/far.ts) is command AUTHORITY (`isControllable`: living crew or remote avionics) and no crew aboard. A spent ascent stage with an empty cockpit is debris for `World` (the guard's "Heron ascent stage burnedUp" is a Reduced-tier fate) and would be a SHIP for `isDebrisRow` (an island of its own at full fidelity, where it breaks up: another fate and one more piece). Set `command` from `isControllable(vessel)` and let `UniverseHost.protects` rest on `isDebris` plus the pilots' targets and seats.
+   - **Fragments (D15, lead remark (f))**: the directory removes a fragment under `contact.fragmentMassLimit` at the moment it would go passive; `World` lets it live `contact.fragmentLifetime` of simulation (`Debris.sweep`) wherever it is. Build: `toPassive` removes it only when it is already older than the lifetime (age from the craft's `joinedTick`), and the HOST removes what it holds (members and far objects) at the control-tick cadence when its age passes the lifetime (`u.remove(id, 'expired', true)`), which is `World`'s rule and removes nothing a player sees before its 60 s.
+   - **A waiting ship** (a commandable vessel whose conic meets the air) gets an island of ITS OWN through `fateBegan` (the lead's decision), where `World` takes it into the pilot's island: no such vessel is in the mission; the two host-level tests of the held ship are to be written on this.
+   - **The debris cap** `MAX_DEBRIS` (24, a constant of `World`) is `expiry.debrisPerAccount` in the directory's sweep: call `u.sweepIfDue()` from the host's control-tick work. No `limit` fate is in the guard.
+   - The session hash (`sessionStateHash`) counts steps and rails advances and hashes `[bodyId, mode, tier]` of every roster vessel through `view.entry`: the far set's tiers must be `World`'s.
+7. Stores (`ClientStores`: `launchQueue` always null), `UniverseCommands` (`spawn` answers at once; `cancelSpawn` resolves `{ ok: false, reason }`: nothing waits), the in-process `PlanningService` over `Planning`, `SessionDebug` (through the host: remove, set, add; every call counts in `cheatCounter`).
+8. Then `tests/unit/session`: the mission on `createLocalSession` against `tests/mission/trajectory-guard.json` (the harness's `fly` takes a session factory: `tools/sim/realWorld.ts` `openSession` is the lead's; a copy of the 60 lines of `fly` in the test is enough), the journal replay of the PILOT'S island from a checkpoint in the parking orbit to the end of TLI (`host.checkpoint`, `host.journalOf`, `replayJournal`: asserted today on small flights in `host.test.ts`), and the two held-ship tests.
+
+### 1.F The observer and the messages
+
+- `src/universe/objectives.ts`: see 1.G item 5.
+- `UniverseHost` messages: one function per message over the host's state, keys exact (net.ts): `islandEnter` from `host.checkpoint(id)` and `island.members`; `islandOp` from `AdvanceReport.ops` (`AppliedOp.tick`, `.vesselId`, `wireBodyOf(op)`, `.checksum`; set `HostOptions.recordOps`; `HostedIsland.opSeq` is the per-island sequence); `inputAck` from `HostListener.inputApplied` (stamped ranges and late entries); `clock` from `clockState` (clock.ts) with `rejoinOffer` / `viewOf` offers; `relevantFull` / `relevantDelta` and the census documents from the rows (`rowOf`, `chainOf`, `expiryOf`, `limitTickFor`); `event` with `provisional` = the batch of its tick is not durable yet (`storage.durableSeq` against `u.flush()`'s sequence); `spawnQueued`, `seatResult`, `pads`, `prompts`, `notice` from the effects of the same names.
+
+### 1.R The lead's remarks, as they stand
+
+(a) mutation check: NOT built. The seam: a `disabled: Set<string>` on `UniverseCore` read at each rule's one decisive line, a vitest file that runs each rule's own test with the rule off and expects the failure. (b) section 6. (c) a churn at the staging rules' scale with the cap at the plateau: NOT written. (d) the fuzzer's lane on real islands: `tests/universe/hostRig.ts` is the rig for it (real vessels, the executor); NOT written; the "overlapping one that was there first" invariant NOT added. (e) memory 731 B: NOT touched. (f) D15 above; the other numbers of the decisions were not audited.
+
+### 1.L Known gaps of the host (each small, none hidden)
+
+- `mergePass` decides a merge when a member of one island is already inside the join distance of the other, at the later of the two ticks; it does not predict the approach (7.3 "driven by predicted approach").
+- The neighbour list scans every passive row about the island's body every `neighbourRefresh` (10 s of the island's clock): no spatial hash; measured only at the tests' sizes.
+- A vessel that leaves an island for another clock while it is being integrated (a fork during a burn) goes through the far set, which puts a free vessel on rails: it is integrated again in the new island only when the island's own rule says so.
+- `JournalRow` of kind `add` holds the vessel BY VALUE as an in-memory clone: server-persistence encodes it with the vessel codec (`encodeVessel`) when it stores the row.
+- `HostOptions.materialise` (the stored vessel of a row the host holds nothing of) is the seam for a universe restored from its store: nothing calls it in the tests but the admission path.
 
 ## 2. Files and public API
 
@@ -71,6 +83,8 @@ the held ship, the lost distance, the top of the elevation range).
 | `src/universe/expiry.ts` | `sweep`, `sweepDue`, `expiryOf`, `removeVessel`, `abandon`, `renew`, `noteOutage`, `slotsUsed`, `anchorCraft`, `capAllowsLaunch`, `isLost` |
 | `src/universe/lineage.ts` | `bornInIsland`, `dock`, `undock` (ids of ARCHITECTURE 3) |
 | `src/universe/memory.ts` | `ManualTime`, `MemoryStorage` |
+| `src/universe/scheduler.ts` | `planIsland`, `planIslands` (`IslandPlan` per island from `StepBudget` and the host's `IslandFacts`), `laneOf`, `commitLagTicks`, `acceptInput` (`InputAcceptance`), `dilationOf`, `ownersInIsland` |
+| `src/universe/host.ts` | `class UniverseHost`: real islands behind the effects; `replayJournal(deps, checkpointBytes, rows)`; `HostListener`, `HostFate`, `HostedIsland`, `SeatInput` |
 
 `Universe` (every method is a rule module's function; after any call `drainEffects()` is what was decided
 for the outside, in order, and `flush()` hands the write-ahead batch to the store):
@@ -94,6 +108,29 @@ fallBehind(islandId, rate, why?); holdsAgain(islandId); rejoinOffer(accountId); 
 addPassive(NewVessel, pacingClockId?); remove(vesselId, reason, now?)
 sweepIfDue(); sweep(); noteOutage(fromWallMs, toWallMs)
 ```
+
+`UniverseHost` (src/universe/host.ts; the tests' rig is `tests/universe/hostRig.ts`):
+
+```ts
+new UniverseHost({ universe, terrain, policy?, scheduler?, recordOps?, padDuties?, materialise? })
+enter(vessel, bodyId, tick, clockId = 'live') -> VesselRec    // a vessel by value: a passive row and the vessel in the far set of its pacing clock
+settle()                                                      // tell the directory what islands and far sets said, run its timers, carry out its effects
+step(islandId) -> AdvanceReport | null                        // one tick: the island, the far set of its clock, the directory, formation at control ticks
+advanceTo(islandId, tick) -> AdvanceReport | null             // a rails advance; island.tick says where it landed; the journal holds that tick
+run({ upMs }, { maxSteps?, deferredTicks? }) -> IslandPlan[]  // the in-process executor: every island toward its plan; an island short of its due tick is behind (U18)
+input(accountId, SeatInput, stampTick?) -> { acceptance, receipt, seq }   // 6.2: applied at the stamp or re-timed; acknowledged through listener.inputApplied
+checkpoint(islandId) -> { bytes, journalIndex, tick }; journalOf(islandId, fromIndex?) -> JournalRow[]
+journaled(islandId) -> Island                                 // the island with applyInput / settle / refreshMargins journaled (a session's seat and view hold this)
+islands: Map<string, HostedIsland>; far(clockId) -> FarSet; farObject(vesselId); vesselOf(vesselId); islandOfMember(vesselId); orderOf(vesselId)
+factsOf(islandId) -> IslandFacts; terrainPending() -> Promise<void> | null; form(hosted); mergePass(); report(hosted)
+listener: HostListener   // events(source, events), advanced(islandId, report, rails), born, gone(HostFate), islandOpened, islandClosed, inputApplied, effect
+clockDriver: (clockId, tick) => void   // the in-process owner of up-time moves it when an island of the clock has reached the tick
+protect: (vessel) => boolean           // the host's own reasons to keep a vessel out of the Reduced tier
+```
+
+New on `Universe`: `admit(islandId, vesselId, measured?)`, `release(islandId, vesselId)`, `toReduced(vesselId)`, `reportReduced(vesselId, tick, state, coasting)`, `absorb(islandId, vesselId)`, `fateBegan(vesselId, tick)`, `recoverResting()`, `plan(budget, factsOf, scheduler?)`, `acceptInput(islandId, epoch, stampTick, islandTick, budget?)`. New effects: `reduced`, `paced`, `absorbed`. `UniverseCore.hostJournals`: set by a host; the directory then leaves the islands' journal to it.
+
+`src/core/contracts/universe.ts` gained: `JournalRow.kind` (`input`, `step`, `advance`, `add`, `remove`, `settle`, `margins`, `clearing`), `SchedulerRules` with `DEFAULT_SCHEDULER_RULES`, `IslandFacts`, and on `IslandPlan`: `epoch`, `acceptanceTicks`, `overBudget`, a nullable `targetTick` / `limitTick` (the deferred lane has no schedule).
 
 `Effect` (records.ts) is everything the directory hands out: `islandInput` (an `IslandInput` of
 src/sim/island, stamped and journaled: reservation, timer, remove, mergeAt, rate, destruct, seat),
@@ -123,6 +160,13 @@ src/sim/island, stamped and journaled: reservation, timer, remove, mergeAt, rate
 | D17 | 16 (take-over) | A second session of an account keeps the account's SEAT (one `PilotRec` per account) and drops the waiting launch request | "It is a new session and does not inherit the waiting request" |
 | D18 | 15.5 / lead (lost) | `isLost` (the body system's `boundaryOf`) ends a flight: a passive vessel at the sweep, a flown one at its island's report, a cruising one when its clock is planned | Nothing else called `boundaryOf` |
 | D19 | lead (ground) | Without a state-only surface from the host (`UniverseDeps.terrainHeight`, which must be the stable surface) every horizon uses the TOP of the body's declared elevation range | Conservative, and never a height query on a body that may not be loaded |
+| D20 | 6.2 / lead 2026-11-24 (the fate of debris) | The fate of DEBRIS is flown in the Reduced tier of its pacing clock (status `reduced`, held by the directory, stepped by the host's far set, solid to the islands of that clock: `absorb`); the fate of a SHIP is an unattended run in an island of its own. Debris for the directory (`isDebrisRow`): no craft with command aboard and no pilot seated in it or targeting it. OWNERSHIP IS NOT CONSIDERED, as in island-core's `isDebris`, although the lead's sentence lists "owned": the mission's fates are recorded with island-core's rule | U13 says "an unattended run"; 6.2's table and the lead's decision say which tier |
+| D21 | 7.2, 15.3 (the journal) | The journal of an island is the sequence of calls its HOST makes on it, written by the host alone in that order (`UniverseCore.hostJournals`); a directory without a host (a model run) writes its own decisions | The directory decides before the host's pending run of steps is written: two writers put the rows out of order |
+| D22 | U4 (the copy) | An Armed copy is the vessel BY VALUE: the vessel itself for an island of the clock that paces it, a clone at the island's tick on the committed coast for an island of another clock. A denied or released copy goes back as it came (the vessel to the far set of its pacing clock; a clone is dropped) | "Islands on other clocks may hold copies of the same vessel at the same wall time" |
+| D23 | 7.3 (formation) | Parting: a member that no longer hangs together with an attended member and has nothing pending or burning leaves (passive; Reduced when debris in the air; a ship in the air stays). Joining: objects of the island's clock by the island's own reach at every control tick; passive vessels of other clocks through a neighbour list made again every `SchedulerRules.neighbourRefresh`. A rails advance goes no further than the smallest reach time of what is not in the island | World's rule about its one pilot, for every island |
+| D24 | 6.2, 7.3 (numbers without a rules field) | `SchedulerRules` of src/core/contracts/universe.ts: `lagTauDivisor` 20, `lagZeroTau` 4 s, `jitterControlTicks` 2, `neighbourRefresh` 10 s, `deferredSlice` 60 s. Request universe-directory-2 asks for them in `UniverseRules` | The architecture states them; the rules document does not hold them; no literal of them is in src/universe |
+| D25 | U2, U4 (reserved before admission) | A vessel that is reserved by another clock when an island reaches the join distance is not admitted at all: no copy, no request, no denial. The pilot's offer by relation is then `viewOf`'s (label `inUse`) | U2: "passive, not reserved by another clock" |
+| D26 | 6.1 (the merge tick) | Two islands of one clock about one body merge at the later of their two ticks, decided when a member of one is inside the join distance of the other | Islands of one clock stand within a control tick of each other under the executor; a predicted merge tick is section 1.L |
 
 ## 4. Open requests
 
