@@ -231,10 +231,22 @@ describe('the expiry table', () => {
     const island = rg.u.islandOf('flown')!;
     expect(rg.u.admit(island.id, 'beside').ok).toBe(true);
     expect(rg.u.reserve(island.id, island.epoch, 'beside').ok).toBe(true);
+    // A ship in an island WITHOUT its owner: bob's session ended while his engine ran, and the ship flies on unattended.
+    // (An attended ship has its owner online, who is in session: review 1, finding 2. This one's owner is away.)
+    const far = circular(rg.mu, 12_000_000, 0.3, 2, 1);
+    ship(rg, 'running', 'bob', far);
+    fly(rg, 'bob', 'running');
+    const run = rg.u.islandOf('running')!;
+    rg.u.report(run.id, run.epoch, rg.u.liveTick(), [at('running', rg.earth, far, { integrated: true })]);
+    rg.u.socketLost('bob');
+    rg.wait(rg.u.rules.disconnect.reconnectGrace + 1);
+    expect(rg.u.pilots.has('bob')).toBe(false);
+    expect(rg.u.vessels.get('running')).toMatchObject({ status: 'unattended' });
     rg.time.down(10 * DAYMS);
     const report = rg.u.sweep();
     expect(report.removed).toEqual([]);
     expect(report.deferred).toEqual(['beside']);
+    expect(rg.u.vessels.has('running')).toBe(true);
     expect(rg.u.vessels.has('flown')).toBe(true);
     expect(rg.u.vessels.has('beside')).toBe(true);
     // The removal waits for the release (U4).

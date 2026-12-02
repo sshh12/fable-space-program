@@ -152,6 +152,7 @@ export const RULE_SWITCHES = {
   'expiry.owned': ['expiry', 'a commanded craft does not lapse with its owner\'s retention (expiry.sweep)'],
   'expiry.unowned': ['expiry', 'an unowned ship is not removed after unownedShipLifetime (expiry.sweep)'],
   'expiry.renew': ['expiry', 'a session does not renew the account\'s craft (expiry.renew)'],
+  'expiry.inSession': ['expiry', 'an open session does not keep renewing: the retention counts from the session\'s START, and the session\'s end does not renew (expiry.inSession)'],
   'expiry.slots': ['expiry', 'craft abandoned while docked do not count against the ship slots (expiry.slotsUsed)'],
   'expiry.slotCap': ['expiry', 'a launch past shipSlotsPerAccount is not refused (pads.spawn)'],
   'expiry.docked': ['expiry', 'an assembly is removed with the first of its owners to lapse (expiry.sweep)'],

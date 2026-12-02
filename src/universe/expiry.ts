@@ -25,6 +25,20 @@ import { ruleOff } from './ruleSwitch';
 
 const ms = (seconds: number): number => (seconds >= Number.MAX_SAFE_INTEGER / 1000 ? Number.MAX_SAFE_INTEGER : seconds * 1000);
 
+/**
+ * AN ACCOUNT WITH A SESSION IS IN SESSION (review 1, finding 2; 15.5: "14 days after the owner's last session
+ * ... any session of the owner renews all of the owner's craft"). A `PilotRec` is a session, with or without a
+ * seat, connected or inside its reconnect grace. While it exists the account's "last session" is NOW: its
+ * craft do not lapse, their entries say "kept while its owner is online", every sweep moves
+ * `lastSessionWallMs` to the sweep's wall time (written ahead: a restart finds a session time no older than one
+ * sweep), and the end of the session renews once more, so the retention counts from the session's END. (Before:
+ * renewed at `connect` and at a seat only, the date counted from the session's START: a parked ship was removed
+ * on day 16 with its owner online, and every ship of a long session lapsed at logout.)
+ */
+export function inSession(u: UniverseCore, accountId: string): boolean {
+  return u.pilots.has(accountId) && !ruleOff('expiry.inSession');
+}
+
 /** The retention of an account's craft, ms: the rules', or what the pressure rule shortened it to. */
 export function retentionMs(u: UniverseCore, account: AccountRec): number {
   return ms(account.pressureRetention ?? u.rules.expiry.craftRetention);
@@ -38,6 +52,8 @@ export function retentionMs(u: UniverseCore, account: AccountRec): number {
 export function lapseWallMs(u: UniverseCore, accountId: string): number {
   const a = u.accounts.get(accountId);
   if (!a) return 0;
+  // An owner who is online does not lapse: the date begins to count when the session ends.
+  if (inSession(u, accountId)) return Number.MAX_SAFE_INTEGER;
   if (a.pressureAtWallMs !== null) return a.pressureAtWallMs;
   const at = a.lastSessionWallMs + retentionMs(u, a);
   return at > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : at;
@@ -64,6 +80,8 @@ export function expiryOf(u: UniverseCore, rec: VesselRec): ExpiryView {
   const cap = (at: number): number | null => (at >= Number.MAX_SAFE_INTEGER ? null : at);
   if (protector !== null) {
     const assembly = rec.crafts.length > 1;
+    // No date that passes while the owner is here (finding 2): the entry says why it is kept.
+    if (inSession(u, protector)) return { atWallMs: null, rule: 'craftRetention', reasonText: 'Kept while its owner is online', protectedBy: assembly ? u.callsignOf(protector) : null };
     const after = ms(assembly ? e.unownedAssemblyRetention : e.unownedCraftRetention);
     const account = u.accounts.get(protector);
     const pressured = account?.pressureRetention != null;
@@ -269,6 +287,14 @@ export function sweep(u: UniverseCore): SweepReport {
   const wall = u.wall;
   u.lastSweepWallMs = wall;
   const report: SweepReport = { removed: [], lapsed: [], deferred: [], accountsDeleted: [], pressured: [] };
+  // Every account with a session is in session NOW (finding 2): its last session is this sweep's wall time,
+  // written ahead. By account id, so that the batch is the same whatever order the sessions opened in.
+  for (const accountId of [...u.pilots.keys()].sort()) {
+    const a = u.accounts.get(accountId);
+    if (!a || !inSession(u, accountId)) continue;
+    a.lastSessionWallMs = wall;
+    u.write({ kind: 'account', accountId, lastSessionWallMs: wall, sessions: a.sessions });
+  }
   const remove = (rec: VesselRec, reason: RemovalReason): void => {
     if (removeVessel(u, rec, reason) === 'removed') report.removed.push({ vesselId: rec.id, reason });
     else report.deferred.push(rec.id);

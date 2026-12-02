@@ -171,6 +171,14 @@ export function socketBack(u: UniverseCore, accountId: string): void {
  * its head, any other is flown to rest by an unattended run paced by its pacing clock.
  */
 export function endSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok: boolean; reason?: string } {
+  const answer = leaveSeat(u, accountId, explicit);
+  // The SESSION ended with it (lost past its grace): the account's last session is this instant, and the
+  // retention of every craft it owns counts from here (15.5; review 1, finding 2), the one it flew included.
+  if (answer.ok && !u.pilots.has(accountId) && !ruleOff('expiry.inSession')) renew(u, accountId);
+  return answer;
+}
+
+function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok: boolean; reason?: string } {
   const pilot = u.pilots.get(accountId);
   if (!pilot) return { ok: false, reason: 'No session' };
   for (const key of ['grace', 'latch', 'deadRot', 'deadThr']) u.disarm(`${key}:${accountId}`);
