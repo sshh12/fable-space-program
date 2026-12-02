@@ -25,6 +25,9 @@
  * (the lead writes it; tools/dev/baseline-logic.test.ts fails on the tracked manifest until it is there).
  * The lead then LOOKS at every PNG (a baseline of a broken picture is worthless), commits the manifest and
  * keeps a copy of data/baselines outside the working tree.
+ * BASELINE_LOADS=<n> records from n fresh loads instead of three (never fewer): for a picture that has shown a
+ * second state on some loads (the far sea of request lead-9), where three loads that agree say too little. The
+ * entry keeps the number of loads; `exact` still means that every one of them was the same picture.
  *
  * SELF-CHECK, which is also THE GATE of a refactor that must not move a pixel (without BASELINE_RECORD;
  * part of the functional project): every recorded checkpoint (BASELINE_ONLY=a,b: the named ones) is opened
@@ -42,7 +45,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareToBaseline, describeComparison, expect, openCheckpoint, readBaselineManifest, recordBaseline, test } from '../harness';
+import { BASELINE_LOADS, compareToBaseline, describeComparison, expect, openCheckpoint, readBaselineManifest, recordBaseline, test } from '../harness';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const manifest = readBaselineManifest();
@@ -51,6 +54,8 @@ const only = (process.env.BASELINE_ONLY ?? '').split(',').map((s) => s.trim()).f
 const [width, height] = manifest.viewport;
 /** Fresh loads an exact checkpoint gets in the self-check before it counts as moved (BASELINE_EXACT_TRIES; 1 = the first load decides). */
 const EXACT_TRIES = Math.max(1, Number(process.env.BASELINE_EXACT_TRIES ?? 3));
+/** Fresh loads a recording is made from (BASELINE_LOADS; three, or more for a picture with a second state on some loads). */
+const RECORD_LOADS = Math.max(BASELINE_LOADS, Math.floor(Number(process.env.BASELINE_LOADS ?? BASELINE_LOADS)) || BASELINE_LOADS);
 
 test.use({ viewport: { width, height }, deviceScaleFactor: 1 });
 
@@ -60,14 +65,14 @@ test.describe('reference images: record', () => {
     const wanted = only.length > 0 ? only.includes(name) : c.status !== 'recorded';
     if (!wanted) continue;
     test(`record ${name}`, async ({ page }) => {
-      test.setTimeout(15 * 60_000);
+      test.setTimeout(RECORD_LOADS * 5 * 60_000);
       const { entry, selfDifference, loads, leadInDifferingPixels } = await recordBaseline(
         page,
         name,
         async (p) => {
           await openCheckpoint(p, name);
         },
-        { note },
+        { note, loads: RECORD_LOADS },
       );
       console.log(`[baseline] ${name}: the discarded lead-in capture of each load differed from the capture used in ${leadInDifferingPixels.join(', ')} pixels (request core-7)`);
       console.log(`[baseline] ${name}: recorded ${entry.file} (${entry.width} x ${entry.height}, sha256 ${entry.sha256!.slice(0, 16)}); ${loads} loads differ by at most mean ${selfDifference.meanAbs.toFixed(5)}, p99.9 ${selfDifference.p999}; tolerance mean ${entry.tolerance!.meanAbs.toFixed(5)}, p99.9 ${entry.tolerance!.p999}`);
