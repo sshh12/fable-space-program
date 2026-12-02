@@ -367,10 +367,11 @@ export interface IslandRec {
   thresholdWatch: boolean;
   /**
    * U5 pairs under clearance in this island: `a|b` -> the tick it began, the later arrival as the pair stands
-   * (`claims.laterArrival`: an attended vessel against one that is not, else `laterByCommit`), and which of the
-   * two had committed its presence later in up-time when the pair began.
+   * (`claims.laterArrival`: the commit order, else the attended one, else the larger id), which of the two had
+   * committed its presence later in up-time when the pair began, and whether the two commits could not be
+   * ordered then (`tied`: only then does who is aboard decide).
    */
-  clearing: Map<string, { a: string; b: string; later: string; laterByCommit: string; sinceTick: number; /** The tick of a timeout at which the pair was left standing (no clean place, its pilot flying): judged again `clearingTimeout` after it. */ retryTick?: number }>;
+  clearing: Map<string, { a: string; b: string; later: string; laterByCommit: string; tied?: boolean; sinceTick: number; /** The tick of a timeout at which the pair was left standing (no clean place, its pilot flying): judged again `clearingTimeout` after it. */ retryTick?: number }>;
   dissolved: boolean;
   /** Calls refused for an old epoch that are in the journal already, as `<epoch>:<call>` (`islands.refusedCall`). Written with the record. */
   refused?: Set<string>;
@@ -406,6 +407,27 @@ export interface AccountRec {
   pressureAtWallMs: number | null;
   /** The craft of the account that were removed while it had no session, oldest first (`Universe.removedWhileAway`; review 1, finding 17). Emptied when the session that was told ends. */
   removedShips: import('@/core/contracts/net').RemovedShip[];
+  /** The craft of the account that the range MOVED while it had no session (U5 at the timeout), oldest first (`Universe.movedWhileAway`). Emptied like `removedShips`. Absent: none. */
+  movedShips?: MovedShip[];
+}
+
+/**
+ * A craft of an account that the range moved to clear another craft while its owner had no session (U5 at the
+ * timeout: by the commit order the later arrival of a pair can be a ship whose owner is away; the second review's
+ * finding N2). Nothing was removed: the ship is where the range put it, and its owner is told that, how far, and
+ * when. NO MESSAGE OF THE WIRE CARRIES IT YET (`ShipsMessage` has `removed` only: docs/requests/universe-directory-9.md).
+ */
+export interface MovedShip {
+  craftId: string;
+  /** The vessel that holds it. */
+  vesselId: string;
+  name: string;
+  vehicleId: VehicleId;
+  /** The craft it was moved clear of, and how far, m. */
+  awayFromVesselId: string;
+  distance: number;
+  /** Wall time of the move, ms since the Unix epoch. */
+  movedWallMs: number;
 }
 
 /** The session of an account: at most one (a second one takes the first over). */
@@ -427,6 +449,8 @@ export interface PilotRec {
   target: string | null;
   /** How many entries of its account's removed-while-away list had been stated to this session when its socket was lost (what was added after that is kept for the next session). */
   removedTold: number;
+  /** The same count of `AccountRec.movedShips` (absent: 0). */
+  movedTold?: number;
 }
 
 /** A pad of a site as the directory keeps it: its class, its limits, where it is, and its one timetable. */

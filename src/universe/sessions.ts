@@ -104,6 +104,7 @@ export function socketLost(u: UniverseCore, accountId: string): void {
   pilot.lostUpMs = u.up;
   // (What was removed while the account was away has been stated to this session up to here; what goes from now on has not.)
   pilot.removedTold = u.accounts.get(accountId)?.removedShips.length ?? 0;
+  pilot.movedTold = u.accounts.get(accountId)?.movedShips?.length ?? 0;
   if (!ruleOff('U16.grace')) u.arm(`grace:${accountId}`, u.up + d.reconnectGrace * 1000, GRACE_END, accountId);
   const rec = pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
   const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
@@ -219,6 +220,7 @@ function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok:
       // restart that is everything the graces of the restart took).
       const account = u.accountRec(accountId);
       if (account) account.removedShips = account.removedShips.slice(pilot.removedTold);
+      if (account?.movedShips) account.movedShips = account.movedShips.slice(pilot.movedTold ?? account.movedShips.length);
     }
   };
   if (!rec || !clock) {

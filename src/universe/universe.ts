@@ -23,7 +23,7 @@ import { UniverseCore, type NewVessel, type UniverseDeps } from './core';
 import { abandon, noteOutage, removeVessel, sweep, sweepDue, type SweepReport } from './expiry';
 import { absorb, appeared, completeMerge, decideMerge, fenceIsland, refusedCall, reportIsland, reportReduced, splitIsland, toPassive, toReduced, type VesselReport } from './islands';
 import { bornInIsland, dock, undock, type BornVessel, type Piece } from './lineage';
-import type { ClockRec, IslandRec, PilotRec, TimeAnswer, VehicleFacts, VesselRec } from './records';
+import type { ClockRec, IslandRec, MovedShip, PilotRec, TimeAnswer, VehicleFacts, VesselRec } from './records';
 import { connect, endSeat, seatPilot, socketBack, socketLost, type SeatAnswer } from './sessions';
 import { ruleOff } from './ruleSwitch';
 import { timeRequest } from './timeRules';
@@ -215,6 +215,16 @@ export class Universe extends UniverseCore {
    */
   removedWhileAway(accountId: string): RemovedShip[] {
     return [...(this.accounts.get(accountId)?.removedShips ?? [])].reverse();
+  }
+
+  /**
+   * WHAT THE RANGE MOVED WHILE THE ACCOUNT HAD NO SESSION (U5 at the timeout; the second review's finding N2): each
+   * craft of the account that was moved clear of another craft since its last session ended, with the distance
+   * and the wall time, NEWEST FIRST; kept and bounded as `removedWhileAway` is. Nothing was removed. No message
+   * of the wire carries it yet (docs/requests/universe-directory-9.md asks for `ShipsMessage.moved`).
+   */
+  movedWhileAway(accountId: string): MovedShip[] {
+    return [...(this.accounts.get(accountId)?.movedShips ?? [])].reverse();
   }
 
   // ------------------------------------------------------------------------------------------- islands

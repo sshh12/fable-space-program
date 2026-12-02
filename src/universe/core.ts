@@ -925,6 +925,23 @@ export class UniverseCore {
     if (list.length > WIRE_CONSTANTS.removedShipsMax) list.splice(0, list.length - WIRE_CONSTANTS.removedShipsMax);
   }
 
+  /**
+   * THE RANGE MOVED A VESSEL (U5 at the timeout): each of its craft whose owner has no session is kept for that
+   * owner's return, as a removal is (`Universe.movedWhileAway`; the newest `removedShipsMax` of an account). An
+   * owner with a session is told now, when aboard by the notice of the move.
+   */
+  rangeMoved(rec: VesselRec, awayFromVesselId: string, distance: number): void {
+    for (const craft of rec.crafts) {
+      const ownerId = craft.ownerId;
+      if (ownerId === null || this.pilots.get(ownerId)?.connected || ruleOff('U5.movedList')) continue;
+      const account = this.account(ownerId);
+      const list = (account.movedShips ??= []);
+      this.touch('account', ownerId);
+      list.push({ craftId: craft.craftId, vesselId: rec.id, name: craft.name, vehicleId: craft.vehicleId, awayFromVesselId, distance, movedWallMs: this.wall });
+      if (list.length > WIRE_CONSTANTS.removedShipsMax) list.splice(0, list.length - WIRE_CONSTANTS.removedShipsMax);
+    }
+  }
+
   /** Take a vessel off the clock it is on or paced by. */
   leaveClock(rec: VesselRec): void {
     if (rec.clockId === null) return;

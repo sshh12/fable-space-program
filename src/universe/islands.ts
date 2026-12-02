@@ -42,6 +42,13 @@ export interface VesselReport {
    * report without it is taken as a state to set.
    */
   still?: boolean;
+  /**
+   * NOTHING OF ITS OWN ACTS ON IT: no engine, no thruster, no stage sequence, no air, no contact. It is on its
+   * conic, or its island integrates it only because another vessel is near (the island's `margin`) or because a
+   * run was asked for (`entry`). A host says so; a report without it is taken as a vessel that was flown. What
+   * it decides: whether a report that moves the row commits the vessel's presence anew (U5's commit order).
+   */
+  coasts?: boolean;
 }
 
 export const joinDistance = (u: UniverseCore, closingSpeed: number): number => u.rules.claim.joinDistanceBase + u.rules.claim.joinClosingTime * Math.max(0, closingSpeed);
@@ -147,6 +154,9 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
     const rec = u.vessels.get(r.vesselId);
     if (!rec || rec.islandId !== island.id) continue;
     const moved = r.replan || r.integrated || rec.integrated || r.landed !== rec.landed || r.bodyId !== rec.bodyId;
+    // NOTHING OF ITS OWN MOVED IT (`VesselReport.coasts`): its island steps it, or took it off its conic, only
+    // because another vessel is near. It is where its coast put it: its presence there is not committed anew.
+    const drifted = r.coasts === true && !r.integrated && !rec.integrated && !r.inContact && !r.softCapture && r.landed === rec.landed && r.bodyId === rec.bodyId && !ruleOff('U5.coastCommit');
     // THE CENSUS IS TOLD OF A MANOEUVRE (review 1, finding 10; `CensusEntry.thrusting`: "its elements are refreshed
     // at 1 Hz and at burn end"; 5.4: an echo of an attended vessel is "updated when its pilot manoeuvres"). The
     // row's revision moves when its island reports a trajectory that changed otherwise than by coasting: at most
@@ -181,8 +191,11 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
     if (r.massKg !== undefined) rec.massKg = r.massKg;
     if (moved) {
       u.chains.delete(rec.id);
-      // It was flown to where it is: its presence there is committed now (U5, lead decision F4).
-      rec.committedUpMs = u.up;
+      // It was flown to where it is: its presence there is committed now (U5's order: `claims.laterArrival`).
+      // NOT when nothing of its own acts on it (`drifted`): an owner who sits in her parked ship while a ship that
+      // was parked inside hers is cleared has gone nowhere, and is the earlier one at her next seating too (the
+      // second review's finding N2: on real islands her ship leaves its conic the moment the other is near).
+      if (!drifted) rec.committedUpMs = u.up;
     }
   }
   // Beyond the lost distance a flight ends (15.5): removed, reason `lost`, its pilot told.
@@ -262,7 +275,12 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
   u.write({ kind: 'worldline', row: { vesselId: rec.id, kind: rec.landed ? 'landed' : 'conic', bodyId: rec.bodyId, fromTick: rec.headTick, toTick: rec.headTick, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz }, samples: null } });
   u.indexPassive(rec);
   u.writeRow(rec);
-  appeared(u, rec, pacing);
+  // GOING PASSIVE COMMITS NOTHING ANEW (U5's order, the second review's finding N2): the vessel coasts on from
+  // where it is, on the trajectory its last manoeuvre left it on, and that manoeuvre's report committed its
+  // presence (`reportIsland`: `committedUpMs` moves when a report moves the row). An owner who sat in her parked
+  // ship and left it is where she was all along: a ship that was parked inside hers meanwhile came later, at
+  // her next seating as at this one. (Before, leaving the seat made her the later arrival for good.)
+  appeared(u, rec, pacing, ruleOff('U5.passiveCommit'));
   if (island.vessels.size === 0) dissolveIsland(u, island);
   return true;
 }

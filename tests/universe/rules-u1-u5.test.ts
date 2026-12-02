@@ -530,12 +530,13 @@ describe('U4: the claim in three steps', () => {
 });
 
 describe('U5: materialise', () => {
-  // LEAD DECISION F4 of 2026-12-01 (it replaces D9): an unattended vessel is never recovered in favour of an attended
-  // one. The attended vessel can move: it is the later arrival, pushed clear, and recovered when 30 s do not clear it.
+  // THE LEAD'S DECISION ON THE SECOND REVIEW'S FINDING N2 (2026-12-02; it corrects decision F4, which had replaced
+  // D9): THE LATER ARRIVAL IS DECIDED BY THE COMMIT ORDER ALONE, attended or not; "the attended one moves" is the
+  // tie-break when the two commits cannot be ordered.
   // LEAD DECISION D-U5 of 2026-12-02: "recovered" at the timeout is a RELOCATION. The later arrival is moved along
-  // the line of centres to Ra + Rb + jumpArrivalClearance, the relative velocity along that line taken out, and
-  // its pilot keeps the ship and is told how far it was moved.
-  rule(['U5.pair', 'U5.recover', 'U5.attendedMoves', 'U5.relocate'], 'a ship that becomes solid inside a piloted one: contact off for the pair, THE PILOTED SHIP is the later arrival (it can move): pushed clear, and when 30 s do not clear it MOVED TO CLEARANCE along the line of centres (60 m between the centres: 6 + 4 + 50), its idle pilot still aboard and told; the parked ship is exactly as it was', async () => {
+  // the line of centres to Ra + Rb + jumpArrivalClearance, the relative velocity along that line taken out; a
+  // pilot aboard keeps the ship and is told how far it was moved, an owner who is away is told when she is back.
+  rule(['U5.pair', 'U5.recover', 'U5.byCommit', 'U5.relocate', 'U5.movedList'], 'a ship that becomes solid inside a piloted one that was there before it: contact off for the pair, THE SHIP THAT CAME LATER is the later arrival, pilot aboard or not: pushed clear, and when 30 s do not clear it the island claims it (U4) and it is MOVED TO CLEARANCE along the line of centres (60 m between the centres: 6 + 4 + 50); the pilot who was there first is neither inhibited, moved nor told of a move; the absent owner keeps her ship and is told when she is back', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 7_000_000);
     ship(rg, 'victim', 'vic', s, rg.u.liveTick(), {}, 6);
@@ -549,6 +550,183 @@ describe('U5: materialise', () => {
     const vicNow = rg.u.stateAt(rg.u.vessel('victim')!, tick)!;
     reportAt(rg, 'victim', () => ({ r: vicNow.r, v: vicNow.v }));
     ship(rg, 'intruder', 'ivy', beside({ r: vicNow.r, v: vicNow.v }, { x: 3, y: 0, z: 0 }), tick, {}, 4);
+    expect(rg.u.vessel('intruder')!.committedUpMs).toBeGreaterThan(rg.u.vessel('victim')!.committedUpMs);
+    rg.effects();
+    expect(rg.u.admit(island.id, 'intruder').ok).toBe(true);
+    const fx = rg.effects();
+    const clearing = pick(fx, 'clearing');
+    expect(clearing).toHaveLength(1);
+    expect(clearing[0]).toMatchObject({ a: 'intruder', b: 'victim', later: 'intruder', on: true });
+    expect(island.clearing.get('intruder|victim')).toMatchObject({ later: 'intruder', laterByCommit: 'intruder' });
+    expect(island.clearing.get('intruder|victim')!.tied).toBeUndefined();
+    // Sized to reach clearance in 15 s, capped at 0.5 m/s^2: (6 + 4 + 5 - 3) m in 15 s is 0.107 m/s^2.
+    expect(clearing[0]!.accel).toBeCloseTo((2 * 12) / (15 * 15), 6);
+    expect(clearing[0]!.accel).toBeLessThanOrEqual(rg.u.rules.claim.clearingAccelMax);
+    expect(pick(fx, 'notice').some((n) => n.text === 'RANGE: CLEARING' && n.accountIds.includes('vic'))).toBe(true);
+    expect(island.clearing.size).toBe(1);
+    // Inside the armed margin the island holds until it has the reservation (U4), as for any copy.
+    expect(island.heldFor.has('reservation')).toBe(true);
+    expect(rg.u.reserve(island.id, island.epoch, 'intruder').ok).toBe(true);
+    // It does not clear (nothing in this model moves either): after 30 s the later vessel is MOVED, not removed.
+    const victimAt = (): { r: Vec3; v: Vec3 } => rg.u.stateAt(rg.u.vessel('victim')!, rg.u.liveTick())!;
+    for (let i = 0; i < 29; i++) {
+      rg.wait(1);
+      expect(reportAt(rg, 'victim', (t) => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v })).ok).toBe(true);
+    }
+    expect(pick(rg.effects(), 'relocate')).toEqual([]);
+    expect(rg.u.movedWhileAway('ivy')).toEqual([]);
+    rg.wait(1);
+    const before = victimAt();
+    const intruderBefore = rg.u.stateAt(rg.u.vessel('intruder')!, rg.u.liveTick())!;
+    reportAt(rg, 'victim', () => ({ r: before.r, v: before.v }));
+    const done = rg.effects();
+    expect(pick(done, 'removed')).toEqual([]);
+    const moved = pick(done, 'relocate');
+    expect(moved).toEqual([expect.objectContaining({ islandId: island.id, vesselId: 'intruder', awayFrom: 'victim', tick: island.tick })]);
+    // Along the line of centres, away from the ship that was there first: from 3 m to 60 m between the centres.
+    expect(moved[0]!.distance).toBeCloseTo(57, 1);
+    expect(rg.u.separation(rg.u.vessel('victim')!, rg.u.vessel('intruder')!, island.tick)!.distance).toBeCloseTo(6 + 4 + rg.u.rules.time.jumpArrivalClearance, 6);
+    const line = v3.normalize(v3.sub(intruderBefore.r, before.r));
+    expect(v3.len(v3.sub(v3.normalize(moved[0]!.dr), line))).toBeLessThan(1e-6);
+    // The pair ended. THE PILOT WHO WAS THERE FIRST is where he was, aboard, and is told of no move.
+    expect(pick(done, 'clearing').at(-1)).toMatchObject({ a: 'intruder', b: 'victim', on: false });
+    expect(island.clearing.size).toBe(0);
+    expect(rg.u.pilots.get('vic')).toMatchObject({ vesselId: 'victim' });
+    expect(rg.u.vessel('victim')).toMatchObject({ status: 'attended', islandId: island.id, x: before.r.x, y: before.r.y, z: before.r.z });
+    expect(pick(done, 'notice').filter((n) => n.notice === 'range')).toEqual([]);
+    // THE SHIP THAT CAME LATER was claimed by the island for the move (U4: the range's move is a force on it) and
+    // flies on as its unattended member, its owner's still; she has no session and is told when she is back.
+    expect(rg.u.vessels.get('intruder')).toMatchObject({ status: 'unattended', islandId: island.id, headTick: island.tick });
+    expect(rg.u.vessels.get('intruder')!.crafts[0]!.ownerId).toBe('ivy');
+    expect(rg.u.movedWhileAway('ivy')).toEqual([expect.objectContaining({ craftId: rg.u.vessels.get('intruder')!.crafts[0]!.craftId, vesselId: 'intruder', awayFromVesselId: 'victim' })]);
+    expect(rg.u.movedWhileAway('ivy')[0]!.distance).toBeCloseTo(57, 1);
+    expect(rg.u.movedWhileAway('vic')).toEqual([]);
+  });
+
+  rule(['U5.attendedMoves'], 'THE TIE-BREAK: two ships whose presence was committed at the same up-time, one with its pilot aboard: the commits cannot be ordered, and the ATTENDED one is the later arrival (it can move, and its owner is there to be told), whatever the ids', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 7_000_000);
+    // Both are entered in the same instant; the piloted one has the SMALLER id.
+    ship(rg, 'alpha', 'ann', s, rg.u.liveTick(), {}, 6);
+    ship(rg, 'zulu', 'zoe', beside(s, { x: 3, y: 0, z: 0 }), rg.u.liveTick(), {}, 4);
+    expect(rg.u.vessel('zulu')!.committedUpMs).toBe(rg.u.vessel('alpha')!.committedUpMs);
+    fly(rg, 'ann', 'alpha');
+    const island = rg.u.islandOf('alpha')!;
+    rg.effects();
+    expect(rg.u.admit(island.id, 'zulu').ok).toBe(true);
+    expect(pick(rg.effects(), 'clearing')).toEqual([expect.objectContaining({ a: 'alpha', b: 'zulu', later: 'alpha', on: true })]);
+    expect(island.clearing.get('alpha|zulu')).toMatchObject({ later: 'alpha', laterByCommit: 'zulu', tied: true });
+  });
+
+  // THE SECOND REVIEW'S FINDING N2, THE REVIEWER'S RUN: the owner's ship parked; a stranger's ship parked LATER in
+  // up-time, 3 m from its centre, its pilot gone; the owner comes back three times. Under F4 ("an unattended vessel
+  // is never cleared in favour of an attended one", as the first rule) she was the later arrival at every
+  // seating: inhibited for 30 s and moved 57 m, and the stranger's ship never moved. By the commit order she is
+  // where she was all along: taking the seat commits nothing anew, and neither does leaving it.
+  rule(['U5.byCommit', 'U5.passiveCommit', 'U5.movedList'], 'N2, the returning owner, three seatings: (1) her clock has not reached the head of the ship a stranger parked inside hers AFTER her: nothing of his is there; (2) the pair opens with HIS ship as the later arrival, she leaves 20 s into it and nothing was moved; (3) the pair opens in the first second and at 30 s THE STRANGER\'S SHIP is moved 57 m: hers is where it was, she is told of no move, and he is told when he is back', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 7_000_000);
+    const t0 = rg.u.liveTick();
+    const where = (tick: number): { r: Vec3; v: Vec3 } => coast(rg, s, t0, tick);
+    const home = ship(rg, 'home', 'olga', s, t0, {}, 6);
+    const committed = home.committedUpMs;
+    // The stranger parks LATER in up-time, with the head of his ship 40 s ahead of the live clock, and is gone.
+    rg.wait(5);
+    const head = rg.u.liveTick() + 40 * TPS;
+    const squat = ship(rg, 'squat', 'stan', beside(where(head), { x: 3, y: 0, z: 0 }), head, {}, 4);
+    expect(squat.committedUpMs).toBeGreaterThan(committed);
+    const look = (): { ok: boolean; tick: number } => reportAt(rg, 'home', where);
+
+    // (1) Her clock has not reached his head: his ship is not there for it (U2), and there is no pair.
+    fly(rg, 'olga', 'home');
+    let island = rg.u.islandOf('home')!;
+    for (let i = 0; i < 10; i++) {
+      rg.wait(1);
+      expect(look().tick).toBeLessThan(head);
+      expect(rg.u.admit(island.id, 'squat').ok).toBe(false);
+    }
+    expect(pick(rg.effects(), 'clearing')).toEqual([]);
+    expect(rg.u.leave('olga').ok).toBe(true);
+    expect(home).toMatchObject({ status: 'passive', committedUpMs: committed });
+
+    // (2) She takes her seat again (U8b seats her at the head of her own ship, on a clock of her own: his ship is
+    // on her way to the live clock) and her clock reaches his head: the pair opens, HIS ship is the later arrival.
+    rg.wait(40);
+    fly(rg, 'olga', 'home');
+    island = rg.u.islandOf('home')!;
+    for (let i = 0; i < 80 && look().tick <= head; i++) rg.wait(1);
+    expect(look().tick).toBeGreaterThan(head);
+    rg.effects();
+    expect(rg.u.admit(island.id, 'squat').ok).toBe(true);
+    expect(pick(rg.effects(), 'clearing')).toEqual([expect.objectContaining({ a: 'home', b: 'squat', later: 'squat', on: true })]);
+    expect(rg.u.reserve(island.id, island.epoch, 'squat').ok).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      rg.wait(1);
+      expect(look().ok).toBe(true);
+    }
+    // She leaves 20 s into it: nothing was moved, his ship is as he parked it, and she has committed nothing anew.
+    expect(rg.u.leave('olga').ok).toBe(true);
+    const second = rg.effects();
+    expect(pick(second, 'relocate')).toEqual([]);
+    expect(pick(second, 'removed')).toEqual([]);
+    expect(squat).toMatchObject({ status: 'passive', headTick: head, reservation: null });
+    expect(home).toMatchObject({ status: 'passive', committedUpMs: committed });
+
+    // (3) She is back: the pair opens in the first second, and 30 s later the range moves THE STRANGER'S SHIP.
+    fly(rg, 'olga', 'home');
+    island = rg.u.islandOf('home')!;
+    rg.wait(1);
+    look();
+    rg.effects();
+    expect(rg.u.admit(island.id, 'squat').ok).toBe(true);
+    const begun = pick(rg.effects(), 'clearing');
+    expect(begun).toEqual([expect.objectContaining({ a: 'home', b: 'squat', later: 'squat', on: true })]);
+    expect(rg.u.reserve(island.id, island.epoch, 'squat').ok).toBe(true);
+    const done: ReturnType<typeof rg.effects> = [];
+    for (let i = 0; i < 31 && pick(done, 'relocate').length === 0; i++) {
+      rg.wait(1);
+      expect(look().ok).toBe(true);
+      done.push(...rg.effects());
+    }
+    const moved = pick(done, 'relocate');
+    expect(moved).toEqual([expect.objectContaining({ islandId: island.id, vesselId: 'squat', awayFrom: 'home' })]);
+    expect(moved[0]!.distance).toBeCloseTo(57, 1);
+    expect(moved[0]!.tick - begun[0]!.tick).toBeGreaterThanOrEqual(rg.u.rules.claim.clearingTimeout * TPS);
+    expect(pick(done, 'removed')).toEqual([]);
+    // HER SHIP IS WHERE HER COAST PUTS IT, she is aboard, and no notice of a move is hers.
+    const hers = where(island.tick);
+    expect(home).toMatchObject({ status: 'attended', islandId: island.id, x: hers.r.x, y: hers.r.y, z: hers.r.z });
+    expect(rg.u.pilots.get('olga')).toMatchObject({ vesselId: 'home' });
+    expect(pick(done, 'notice').filter((n) => n.notice === 'range')).toEqual([]);
+    expect(rg.u.separation(home, squat, island.tick)!.distance).toBeCloseTo(6 + 4 + rg.u.rules.time.jumpArrivalClearance, 6);
+    // THE STRANGER KEEPS HIS SHIP, 57 m from where he parked it, and is told when he is back (no session of his is open).
+    expect(squat.crafts[0]!.ownerId).toBe('stan');
+    expect(rg.u.movedWhileAway('stan')).toEqual([expect.objectContaining({ vesselId: 'squat', awayFromVesselId: 'home', name: squat.crafts[0]!.name })]);
+    expect(rg.u.movedWhileAway('stan')[0]!.distance).toBeCloseTo(57, 1);
+    expect(rg.u.movedWhileAway('olga')).toEqual([]);
+  });
+
+  rule(['U5.pair', 'U5.recover', 'U5.relocate'], 'F4\'s case as it was (kept for the timeout\'s move of a PILOTED later arrival): a pilot who flies into a parked ship: the piloted ship came later, is pushed clear, and when 30 s do not clear it MOVED TO CLEARANCE along the line of centres (60 m between the centres: 6 + 4 + 50), its idle pilot still aboard and told; the parked ship is exactly as it was', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 7_000_000);
+    ship(rg, 'victim', 'vic', s, rg.u.liveTick(), {}, 6);
+    fly(rg, 'vic', 'victim');
+    const island = rg.u.islandOf('victim')!;
+    rg.wait(1);
+    reportAt(rg, 'victim', (t) => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v }));
+    // The intruder goes passive 3 m from the victim's centre (a hold, a logout): it has just appeared.
+    rg.wait(1);
+    const tick = rg.u.liveTick();
+    const vicNow = rg.u.stateAt(rg.u.vessel('victim')!, tick)!;
+    reportAt(rg, 'victim', () => ({ r: vicNow.r, v: vicNow.v }));
+    ship(rg, 'intruder', 'ivy', beside({ r: vicNow.r, v: vicNow.v }, { x: 3, y: 0, z: 0 }), tick, {}, 4);
+    // THE PILOT MANOEUVRES AFTER IT APPEARED (his island reports a trajectory that changed, at the place he stands
+    // at): his presence there is committed now, later than the parked ship's.
+    rg.wait(1);
+    const burnt = rg.u.liveTick();
+    const vicThen = rg.u.stateAt(rg.u.vessel('victim')!, burnt)!;
+    expect(rg.u.report(island.id, island.epoch, burnt, [at('victim', rg.earth, { r: vicThen.r, v: vicThen.v }, { replan: true })])).toBe(true);
+    expect(rg.u.vessel('victim')!.committedUpMs).toBeGreaterThan(rg.u.vessel('intruder')!.committedUpMs);
     rg.effects();
     expect(rg.u.admit(island.id, 'intruder').ok).toBe(true);
     const fx = rg.effects();
@@ -819,6 +997,9 @@ describe('U5: materialise', () => {
   rule(['U5.relocate.active'], 'no clean place (two craft ON THE GROUND: the directory has no ground to put one on): an attended vessel whose pilot is giving control inputs is NEVER removed: the pair stands and is judged again 30 s later; a pilot who has given none for the idle time loses the ship, reason recovered', async () => {
     const rg = await rig();
     const ground = { x: 0.3, y: 1.1, z: 120 };
+    // A craft whose owner is away rests on the spot; the piloted one comes to stand on it AFTER it (the commit order: he is the later arrival).
+    rg.u.addPassive({ id: 'lander', kind: 'ship', crafts: [craft('lander', 'ivy')], tick: rg.u.liveTick(), bodyId: rg.earth, landed: true, r: ground, v: v3.zero(), radius: 4, massKg: 10_000 }, 'live');
+    rg.wait(1);
     rg.u.addPassive({ id: 'flown', kind: 'ship', crafts: [craft('flown', 'gus')], tick: rg.u.liveTick(), bodyId: rg.earth, landed: true, r: ground, v: v3.zero(), radius: 6, massKg: 10_000 }, 'live');
     fly(rg, 'gus', 'flown');
     const island = rg.u.islandOf('flown')!;
@@ -830,8 +1011,7 @@ describe('U5: materialise', () => {
     rest();
     rg.wait(1);
     rest();
-    // A craft becomes solid on the same spot (its owner's hold ended there).
-    rg.u.addPassive({ id: 'lander', kind: 'ship', crafts: [craft('lander', 'ivy')], tick: island.tick, bodyId: rg.earth, landed: true, r: ground, v: v3.zero(), radius: 4, massKg: 10_000 }, 'live');
+    // The craft that was there first comes into his island.
     expect(rg.u.admit(island.id, 'lander').ok).toBe(true);
     expect(rg.u.reserve(island.id, island.epoch, 'lander').ok).toBe(true);
     expect(island.clearing.get('flown|lander')).toMatchObject({ later: 'flown' });
@@ -861,9 +1041,11 @@ describe('U5: materialise', () => {
   });
 
   // ADVERSARIAL CASE of 28.2: "echo parking cleared or recovered", as one scenario with the logout. THE MIRROR OF
-  // REVIEW 1'S FINDING 4 (the same mechanism with the roles named the other way round; the rule cannot tell them
-  // apart, and under the lead's decision F4 it does not try): the piloted ship is the one that is cleared.
-  rule(['U5.pair', 'U4.admit.window', 'U5.attendedMoves'], 'echo parking: a pilot a minute ahead on a clock of her own parks where another pilot\'s ship WILL be and leaves; the live clock cannot touch the parked ship before its head, and when it reaches it the pair is cleared by moving THE PILOTED SHIP: the ship of the pilot who left is never recovered in favour of an attended one', async () => {
+  // REVIEW 1'S FINDING 4 (the same mechanism with the roles named the other way round). THE COMMIT ORDER TELLS THEM
+  // APART (the lead's decision on the second review's finding N2): the pilot was there first, the ship was parked
+  // where he will be AFTERWARDS: the echo-parked ship is the later arrival, the one that is inhibited and pushed.
+  // Here the pilot moves aside by his own hand before the 30 s are over, and the pair ends by clearance.
+  rule(['U5.pair', 'U4.admit.window', 'U5.byCommit'], 'echo parking: a pilot a minute ahead on a clock of her own parks where another pilot\'s ship WILL be and leaves; the live clock cannot touch the parked ship before its head, and when it reaches it THE ECHO-PARKED SHIP IS THE LATER ARRIVAL (it was committed there after him); the pilot moves aside, the pair ends by clearance, nobody is recovered and the parked ship is as it was', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 30_000_000);
     const t0 = rg.u.liveTick();
@@ -909,12 +1091,13 @@ describe('U5: materialise', () => {
     expect(refusals).toBeGreaterThan(40);
     expect(admitted).toBe(true);
     const fx = rg.effects();
-    expect(pick(fx, 'clearing')).toEqual([expect.objectContaining({ islandId: island.id, a: 'echo', b: 'victim', later: 'victim', on: true })]);
+    expect(pick(fx, 'clearing')).toEqual([expect.objectContaining({ islandId: island.id, a: 'echo', b: 'victim', later: 'echo', on: true })]);
+    expect(island.clearing.get('echo|victim')).toMatchObject({ later: 'echo', laterByCommit: 'echo' });
     expect(pick(fx, 'clearing')[0]!.accel).toBeCloseTo((2 * (6 + 4 + 5 - 3)) / (15 * 15), 3);
     expect(pick(fx, 'notice').some((n) => n.text === 'RANGE: CLEARING' && n.accountIds.includes('vic'))).toBe(true);
     expect(rg.u.reserve(island.id, island.epoch, 'echo').ok).toBe(true);
-    // THE PILOT MOVES (the push of U5, or his own hand): 12 m along the line of centres in the 15 s the
-    // acceleration is sized for. The pair ends by clearance; nobody is recovered; her parked ship is as it was.
+    // THE PILOT MOVES ASIDE BY HIS OWN HAND: 12 m along the line of centres in 15 s. The pair ends by clearance;
+    // nobody is recovered or moved by the range; her parked ship is as it was.
     const accel = pick(fx, 'clearing')[0]!.accel;
     const t1 = island.tick;
     const pushed = (tick: number): { r: Vec3; v: Vec3 } => {

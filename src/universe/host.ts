@@ -2235,7 +2235,10 @@ export class UniverseHost {
     const free = v.hold === null;
     // Not coasting: something of its own acts on it (a stage sequence, an engine), or the air does.
     const integrated = anyPending(v) || anyEngineBurning(v) || (free && this.inAir(island.bodyId, state.r, island.ut));
-    return { vesselId: v.id, bodyId: island.bodyId, landed: state.landed, r: state.r, v: state.v, integrated, inContact: free && v.contact.anyContact, softCapture: island.captures.some((c) => c.a === v.id || c.b === v.id), replan, radius: rowRadius(v), massKg: v.mp.mass, still: this.cadence !== null && m.mode !== 'integrated' };
+    // (What integrates it, by the island's own names: nothing, or only who is near, or a run that was asked for.)
+    const cause = island.integrationCause(v.id);
+    const coasts = !integrated && (cause === null || cause === 'margin' || cause === 'entry');
+    return { vesselId: v.id, bodyId: island.bodyId, landed: state.landed, r: state.r, v: state.v, integrated, inContact: free && v.contact.anyContact, softCapture: island.captures.some((c) => c.a === v.id || c.b === v.id), replan, radius: rowRadius(v), massKg: v.mp.mass, still: this.cadence !== null && m.mode !== 'integrated', coasts };
   }
 
   /** Tell the directory where the island stands (its members that are not Armed: an Armed member is on the conic its row holds). */

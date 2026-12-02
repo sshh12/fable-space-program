@@ -168,39 +168,51 @@ function materialise(u: UniverseCore, island: IslandRec, rec: VesselRec, near: {
 
 /**
  * U5, WHICH OF A PAIR IS THE LATER ARRIVAL: the one that is inhibited, pushed clear and, when the pair does
- * not clear in `clearingTimeout`, recovered. LEAD DECISION F4 of 2026-12-01 (it replaces D9; review 1, finding 4):
+ * not clear in `clearingTimeout`, moved to clearance. LEAD DECISION OF 2026-12-02 ON THE SECOND REVIEW'S FINDING N2
+ * (it corrects the lead's decision F4 of 2026-12-01, which had replaced D9; review 1, finding 4):
  *
- *   1. AN UNATTENDED VESSEL IS NEVER RECOVERED IN FAVOUR OF AN ATTENDED ONE. Of an attended vessel and one
- *      that is not (a parked ship's copy, a claimed ship, a ship that flies on without its pilot) the attended
- *      one is the later arrival: it can move, its owner is there to be told, and the other's owner is not.
- *   2. Two attended vessels, or two that are not: THE ONE WHOSE PRESENCE THERE WAS COMMITTED LATER IN UP-TIME
- *      (`VesselRec.committedUpMs`), AS IT STOOD WHEN THE PAIR BEGAN (`laterByCommit`, kept with the pair). A
- *      ship parked ahead of a clock committed its coast when its owner parked it, whatever clock reaches its
- *      head first; a ship that is flown into another commits then. A claim commits nothing anew: of two parked
- *      ships inside each other the one that was parked second is the later one, whichever is touched.
- *   3. Equal up-times: the larger vessel id (a total order: a restored directory decides alike).
+ *   1. THE COMMIT ORDER ALONE: THE ONE WHOSE PRESENCE THERE WAS COMMITTED LATER IN UP-TIME
+ *      (`VesselRec.committedUpMs`), AS IT STOOD WHEN THE PAIR BEGAN (`laterByCommit`, kept with the pair),
+ *      ATTENDED OR NOT. A ship parked ahead of a clock committed its coast when its owner parked it, whatever
+ *      clock reaches its head first; a ship that is flown into another commits then; a claim commits nothing
+ *      anew, and neither does TAKING A SEAT: an owner who comes back to her parked ship is where she was, and a
+ *      stranger who parked inside her ship after her is the later arrival, pilot aboard or gone. (The range
+ *      moves a ship a few tens of metres and deletes nothing: D-U5. An absent owner is told when she is back:
+ *      `UniverseCore.rangeMoved`.)
+ *   2. THE TWO COMMITS CANNOT BE ORDERED (equal up-times; `tied`, kept with the pair): of an attended vessel
+ *      and one that is not, the ATTENDED one is the later arrival, as the pair stands now: it can move, and its
+ *      owner is there to be told.
+ *   3. Still undecided: the larger vessel id (a total order: a restored directory decides alike).
  *
  * (D9 gave the arrival to the vessel "that became solid for that clock later": a ship parked ahead arrived
  * "now" when the live clock reached its head, so a pilot who stood where it would be had the absent owner's
- * ship recovered.)
+ * ship recovered. F4 put "an unattended vessel is never cleared in favour of an attended one" FIRST: a returning
+ * owner then yielded to a stranger who had parked inside her ship after her; she was inhibited for 30 s and
+ * moved 57 m at every seating, and the stranger's ship never moved.)
  */
-export function laterArrival(a: VesselRec, b: VesselRec, byCommit: string = laterByCommit(a, b)): string {
+export function laterArrival(a: VesselRec, b: VesselRec, byCommit: string = laterByCommit(a, b), tied: boolean = commitsTied(a, b)): string {
   const attendedA = a.status === 'attended';
   const attendedB = b.status === 'attended';
-  if (attendedA !== attendedB && !ruleOff('U5.attendedMoves')) return attendedA ? a.id : b.id;
+  if (tied && attendedA !== attendedB && !ruleOff('U5.attendedMoves')) return attendedA ? a.id : b.id;
   return byCommit;
 }
 
-/** Rule 2 and 3 of `laterArrival`: the vessel whose presence was committed later in up-time, else the larger id. */
+/** Rule 1 and 3 of `laterArrival`: the vessel whose presence was committed later in up-time, else the larger id. */
 export function laterByCommit(a: VesselRec, b: VesselRec): string {
-  if (a.committedUpMs !== b.committedUpMs && !ruleOff('U5.byCommit')) return a.committedUpMs > b.committedUpMs ? a.id : b.id;
+  if (!commitsTied(a, b)) return a.committedUpMs > b.committedUpMs ? a.id : b.id;
   return a.id > b.id ? a.id : b.id;
+}
+
+/** The commits of two vessels cannot be ordered: the same up-time (rule 2 of `laterArrival`). */
+export function commitsTied(a: VesselRec, b: VesselRec): boolean {
+  return a.committedUpMs === b.committedUpMs || ruleOff('U5.byCommit');
 }
 
 /** Open a U5 pair in an island: contact off, the later arrival inhibited and pushed clear. */
 export function beginClearing(u: UniverseCore, island: IslandRec, a: VesselRec, b: VesselRec): void {
   const byCommit = laterByCommit(a, b);
-  const laterId = laterArrival(a, b, byCommit);
+  const tied = commitsTied(a, b);
+  const laterId = laterArrival(a, b, byCommit, tied);
   const key = pairKey(a.id, b.id);
   const [first, second] = a.id < b.id ? [a, b] : [b, a];
   const sep = u.separation(a, b, island.tick);
@@ -216,7 +228,7 @@ export function beginClearing(u: UniverseCore, island: IslandRec, a: VesselRec, 
     u.effect({ kind: 'clearing', islandId: island.id, a: stands.a, b: stands.b, later: stands.later, on: true, accel, tick: stands.sinceTick });
     return;
   }
-  island.clearing.set(key, { a: first.id, b: second.id, later: laterId, laterByCommit: byCommit, sinceTick: island.tick });
+  island.clearing.set(key, tied ? { a: first.id, b: second.id, later: laterId, laterByCommit: byCommit, tied: true, sinceTick: island.tick } : { a: first.id, b: second.id, later: laterId, laterByCommit: byCommit, sinceTick: island.tick });
   u.effect({ kind: 'clearing', islandId: island.id, a: first.id, b: second.id, later: laterId, on: true, accel, tick: island.tick });
   const pilots = [...u.pilotsAboard(a.id), ...u.pilotsAboard(b.id)].map((p) => p.accountId);
   if (pilots.length > 0) u.effect({ kind: 'notice', accountIds: pilots, notice: 'clearing', text: 'RANGE: CLEARING', vesselIds: [first.id, second.id], untilUpMs: null });
@@ -246,8 +258,9 @@ export function tickClearing(u: UniverseCore, island: IslandRec): void {
       continue;
     }
     // Who is aboard may have changed since the pair began (a pilot left, an owner took the seat of her parked
-    // ship): the later arrival is judged as the pair stands now, and the island is told when it is the other one.
-    const later = laterArrival(a, b, pair.laterByCommit);
+    // ship): where the two commits could not be ordered the later arrival is judged as the pair stands now, and
+    // the island is told when it is the other one. (A pair whose commits are ordered keeps its later arrival.)
+    const later = laterArrival(a, b, pair.laterByCommit, pair.tied === true);
     if (later !== pair.later) {
       pair.later = later;
       const need = a.radius + b.radius + u.rules.claim.materialiseClearance - (sep ? sep.distance : 0);
@@ -320,6 +333,8 @@ function atTimeout(u: UniverseCore, island: IslandRec, key: string, pair: Cleari
     u.effect({ kind: 'census', vesselId: later.id });
     const pilots = u.pilotsAboard(later.id).map((p) => p.accountId);
     if (pilots.length > 0) u.effect({ kind: 'notice', accountIds: pilots, notice: 'range', text: `RANGE: moved ${Math.round(place.distance)} m to clear another craft`, vesselIds: [later.id, earlier.id], untilUpMs: null });
+    // (An owner who is away is told when she is back: the later arrival by the commit order can be her parked ship.)
+    u.rangeMoved(later, earlier.id, place.distance);
     return;
   }
   const flown = later.status === 'attended' && u.pilotsAboard(later.id).some((p) => p.connected && u.up - p.lastInputUpMs < u.rules.time.idleTime * 1000);

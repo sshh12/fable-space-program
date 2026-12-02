@@ -25,11 +25,35 @@ import { Replica, ServerHashes, flyControlTicks, sameIsland } from './replica';
 
 type Clearing = Extract<Effect, { kind: 'clearing' }>;
 
+/**
+ * `intruder` (another owner's, unattended) is entered NOW with its head at `head`, `gap` x the victim's radius
+ * from where the victim's coast puts it at that tick, with `dv`: it becomes solid inside the victim when the
+ * victim's clock reaches that tick. CALLED IN THE INSTANT THE VICTIM WAS ENTERED, the two commits cannot be
+ * ordered, and the piloted ship is the later arrival by the tie-break (`claims.laterArrival`, rule 2: the
+ * lead's decision on the second review's finding N2). These tests are about what happens to a PILOTED later
+ * arrival; a later arrival whose owner is away is the last describe of this file.
+ */
+function enterIntruder(rg: HostRig, head: number, gap: number, dv: Vec3): void {
+  const row = rg.u.vessel('victim')!;
+  const on = rg.u.stateAt(row, head)!;
+  const about = rg.system.stateRoot(rg.earth, head / TPS);
+  const at = { r: v3.sub(on.r, about.r), v: v3.sub(on.v, about.v) };
+  const vessel = orbiter(rg.defs, 'intruder', CAPSULE, rg.mu, rg.leo);
+  vessel.r = { x: at.r.x + gap * row.radius, y: at.r.y, z: at.r.z };
+  vessel.v = v3.add(at.v, dv);
+  for (const c of vessel.crafts) c.ownerId = 'ivy';
+  rg.u.account('ivy');
+  rg.host.enter(vessel, rg.earth, head);
+  expect(rg.u.vessel('intruder')!.committedUpMs).toBe(row.committedUpMs);
+}
+
 /** A pilot flying `victim` for a second, then `intruder` (another owner's, unattended) appearing `gap` x its radius away with `dv`. */
 async function appear(gap: number, dv: Vec3): Promise<{ rg: HostRig; feed: HostMessages; islandId: string; radius: number; checkpoint: { bytes: Uint8Array; journalIndex: number; tick: number } }> {
   const rg = await hostRig(undefined, { padDuties: false });
   const feed = new HostMessages(rg.host);
   rg.ship('victim', 'vic');
+  // (Its head one control tick after the second the pilot flies first: it appears at the first control tick after `appear` returns.)
+  enterIntruder(rg, rg.u.liveTick() + TPS + 4, gap, dv);
   const islandId = rg.seat('vic', 'victim').islandId;
   rg.run(1);
   const row = rg.u.vessel('victim')!;
@@ -39,19 +63,12 @@ async function appear(gap: number, dv: Vec3): Promise<{ rg: HostRig; feed: HostM
   rg.host.input('vic', { kind: 'command', vesselId: 'victim', command: { kind: 'lights' } });
   const now = rg.u.liveTick();
   expect(rg.host.islands.get(islandId)!.island.tick).toBe(now);
-  const on = rg.u.stateAt(row, now)!;
-  const about = rg.system.stateRoot(rg.earth, now / TPS);
-  const at = { r: v3.sub(on.r, about.r), v: v3.sub(on.v, about.v) };
   const radius = row.radius;
-  // The intruder becomes solid for the live clock now, overlapping the victim (a hold, a logout, a released claim: U5's appearances).
-  const vessel = orbiter(rg.defs, 'intruder', CAPSULE, rg.mu, rg.leo);
-  vessel.r = { x: at.r.x + gap * radius, y: at.r.y, z: at.r.z };
-  vessel.v = v3.add(at.v, dv);
-  for (const c of vessel.crafts) c.ownerId = 'ivy';
-  rg.u.account('ivy');
+  // The intruder becomes solid for the live clock at the next control tick, overlapping the victim (a ship parked ahead whose head the clock reaches: U5's appearances).
+  expect(rg.u.vessel('intruder')!.headTick).toBe(now + 4);
+  expect(rg.host.islands.get(islandId)!.island.member('intruder')).toBeNull();
   const checkpoint = rg.host.checkpoint(islandId)!;
   feed.take('vic');
-  rg.host.enter(vessel, rg.earth, now);
   return { rg, feed, islandId, radius, checkpoint };
 }
 
@@ -65,7 +82,7 @@ const told = (feed: HostMessages): { vesselId: string; otherVesselId: string; ac
     .flatMap((m) => (m.type === 'event' && m.event.type === 'rangeClearing' ? [{ vesselId: m.event.vesselId, otherVesselId: m.event.otherVesselId, active: m.event.active }] : []));
 
 describe('U5 on real islands: the clearing effect and what the host hands the island', () => {
-  rule(['U5.pair', 'U5.recover', 'U5.attendedMoves', 'U5.relocate'], 'a vessel that becomes solid inside a flown one: the effect names the island, the pair, the later arrival (THE FLOWN ONE: lead decision F4), the acceleration and the tick; the island has the pair from the tick the copy is in it; the journal row replays; after 30 s without clearance the later arrival is MOVED TO CLEARANCE by a journaled pose correction (lead decision D-U5): its idle pilot keeps the ship, the parked ship is as it was, and a replay of the journal is the island', async () => {
+  rule(['U5.pair', 'U5.recover', 'U5.relocate'], 'a vessel that becomes solid inside a flown one: the effect names the island, the pair, the later arrival (THE FLOWN ONE: the two were committed in one instant, and the tie goes to the ship with its pilot aboard), the acceleration and the tick; the island has the pair from the tick the copy is in it; the journal row replays; after 30 s without clearance the later arrival is MOVED TO CLEARANCE by a journaled pose correction (lead decision D-U5): its idle pilot keeps the ship, the parked ship is as it was, and a replay of the journal is the island', async () => {
     const { rg, feed, islandId, radius, checkpoint } = await appear(1.2, v3.zero());
     const c = rg.u.rules.claim;
     const island = rg.host.islands.get(islandId)!.island;
@@ -249,15 +266,10 @@ describe('U5 at the timeout: the move reaches a replica as an operation (lead de
     const rg = await hostRig(undefined, { recordOps: true, padDuties: false, canonicalPose: canonicalPoseOp });
     const feed = new HostMessages(rg.host);
     rg.ship('victim', 'vic');
+    // (Entered in the instant the victim was, its head a second ahead: the piloted ship is the later arrival by the tie-break.)
+    enterIntruder(rg, rg.u.liveTick() + TPS, 1.2, v3.zero());
     const islandId = rg.seat('vic', 'victim').islandId;
     rg.run(1);
-    const row = rg.u.vessel('victim')!;
-    const vessel = orbiter(rg.defs, 'intruder', CAPSULE, rg.mu, rg.leo);
-    vessel.r = { x: row.x + 1.2 * row.radius, y: row.y, z: row.z };
-    vessel.v = { x: row.vx, y: row.vy, z: row.vz };
-    for (const c of vessel.crafts) c.ownerId = 'ivy';
-    rg.u.account('ivy');
-    rg.host.enter(vessel, rg.earth, row.headTick);
     const server = new ServerHashes(rg);
     const vic = new Replica(rg, feed, 'vic');
     vic.hashes = new Map();
@@ -369,13 +381,90 @@ describe('review 1, finding 4 on real islands: who is the later arrival', () => 
     bothAlive(rg, islandId, head, begun);
   }, 120_000);
 
-  rule(['U5.attendedMoves', 'U5.relocate'], 'its mirror (echo parking): the pilot was there first and the ship was parked ahead of him afterwards, where he will be: the pair is the same pair and the PILOT is still the one that moves: an unattended vessel is never moved or recovered in favour of an attended one, and the pilot keeps his ship', async () => {
+  // THE MIRROR NO LONGER ENDS AS THE SCENARIO DOES (the lead's decision on the second review's finding N2: the commit
+  // order alone). Under F4 the pilot moved here too, because he was the attended one: whoever parked a ship where
+  // a pilot would be had that pilot inhibited for 30 s and moved 57 m. The ship that was parked there AFTER him is
+  // the later arrival: the range claims it and moves IT; nothing is removed, and its absent owner is told.
+  rule(['U5.byCommit', 'U5.relocate'], 'its mirror (echo parking): the pilot was there first and the ship was parked ahead of him afterwards, where he will be: the pair is the same pair and THE ECHO-PARKED SHIP is the later arrival; 30 s later the range claims it and moves IT to clearance; the pilot is neither moved nor told of a move, both ships are alive, and the absent owner is told when she is back', async () => {
     const { rg, islandId, head } = await parkedAhead(false);
     const begun = untilPair(rg, head);
-    expect(begun).toMatchObject({ islandId, a: 'flown', b: 'parked', later: 'flown', on: true });
-    expect(rg.u.islands.get(islandId)!.clearing.get('flown|parked')).toMatchObject({ later: 'flown', laterByCommit: 'parked' });
-    bothAlive(rg, islandId, head, begun);
+    expect(begun).toMatchObject({ islandId, a: 'flown', b: 'parked', later: 'parked', on: true });
+    expect(rg.u.islands.get(islandId)!.clearing.get('flown|parked')).toMatchObject({ later: 'parked', laterByCommit: 'parked' });
+    const island = rg.host.islands.get(islandId)!.island;
+    const flownCommitted = rg.u.vessel('flown')!.committedUpMs;
+    for (let k = 0; k < 400 && relocations(rg).length === 0 && rg.u.vessels.has('parked'); k++) rg.run(0.1);
+    expect(relocations(rg)).toEqual([expect.objectContaining({ islandId, vesselId: 'parked', awayFrom: 'flown' })]);
+    const move = relocations(rg)[0]!;
+    expect(move.tick - begun.tick).toBeGreaterThanOrEqual(rg.u.rules.claim.clearingTimeout * TPS);
+    expect(clearings(rg).filter((e) => !e.on)).toEqual([expect.objectContaining({ a: 'flown', b: 'parked', later: 'parked', on: false, tick: move.tick })]);
+    expect(rg.fates).toEqual([]);
+    // Ra + Rb + jumpArrivalClearance between the centres, in the island.
+    const clearance = 2 * rg.u.vessel('flown')!.radius + rg.u.rules.time.jumpArrivalClearance;
+    expect(v3.len(v3.sub(island.stateOf('flown')!.r, island.stateOf('parked')!.r))).toBeGreaterThan(clearance - 0.05);
+    // THE PILOT WAS NOT MOVED: the one move names the other ship, his presence is committed where it was (his
+    // island stepped him beside the other for 30 s, which is no manoeuvre of his; a move by the range commits
+    // anew), he is aboard, and no notice of a move is his.
+    expect(rg.u.vessel('flown')!.committedUpMs).toBe(flownCommitted);
+    expect(rg.u.vessel('parked')!.committedUpMs).toBeGreaterThan(flownCommitted);
+    expect(rg.u.pilots.get('gus')).toMatchObject({ vesselId: 'flown' });
+    expect(island.member('flown')!.pilot).toBe('gus');
+    expect(rg.seen.filter((e) => e.kind === 'notice' && e.notice === 'range')).toEqual([]);
+    // THE ECHO-PARKED SHIP IS ITS OWNER'S STILL, claimed by the island for the move (U4), and she is told when she is back.
+    expect(rg.u.vessels.get('parked')!.crafts.map((x) => x.ownerId)).toEqual(['owen']);
+    expect(['unattended', 'passive']).toContain(rg.u.vessels.get('parked')!.status);
+    expect(rg.u.movedWhileAway('owen')).toEqual([expect.objectContaining({ vesselId: 'parked', awayFromVesselId: 'flown' })]);
+    expect(rg.u.movedWhileAway('owen')[0]!.distance).toBeCloseTo(move.distance, 6);
+    // Contact is live again between the two and nothing touches: they fly on side by side.
+    rg.run(10);
+    expect(rg.events.filter((ev) => ev.type === 'partDestroyed' || ev.type === 'collision')).toEqual([]);
+    expect(rg.u.vessels.has('flown')).toBe(true);
+    expect(rg.u.vessels.has('parked')).toBe(true);
   }, 120_000);
+
+  // THE SECOND REVIEW'S FINDING N2 ON REAL ISLANDS: the owner's ship parked; strangers' ships parked LATER in up-time
+  // inside it, their heads ahead of the live clock; the owner comes back and sits. Under F4 she was inhibited for
+  // 30 s and moved 57 m, and the stranger's ship never moved. (The seatings one by one are in rules-u1-u5.test.ts.
+  // What only real islands show: her ship LEAVES ITS CONIC the moment the other is near, and is stepped beside it
+  // for 30 s; that is no manoeuvre of hers and commits nothing: `VesselReport.coasts`. Without it she would be the
+  // later arrival against the SECOND ship, which was parked long before her island took her off her conic.)
+  rule(['U5.byCommit', 'U5.coastCommit', 'U5.movedList'], 'N2, the returning owner: a stranger\'s ship parked inside hers AFTER her is the later arrival when her clock reaches its head: 30 s later the range claims it and moves IT, she is neither moved nor told of a move, and he is told when he is back; and she has gone nowhere meanwhile: a second ship that was parked inside hers is the later arrival too when ITS head comes', async () => {
+    const rg = await hostRig(undefined, { padDuties: false });
+    const radius = rg.parked('home', 'olga', 0, rg.u.liveTick()).rec.radius;
+    const committed = rg.u.vessel('home')!.committedUpMs;
+    rg.run(5);
+    const head1 = rg.u.liveTick() + 40 * TPS;
+    const head2 = rg.u.liveTick() + 160 * TPS;
+    rg.parked('squat', 'stan', 1.2 * radius, head1);
+    rg.parked('late', 'lars', -1.2 * radius, head2);
+    const islandId = rg.seat('olga', 'home').islandId;
+    expect(rg.u.pilots.get('olga')).toMatchObject({ clockId: 'live' });
+    const pairsOf = (other: string): Clearing[] => clearings(rg).filter((e) => e.on && (e.a === other || e.b === other));
+    // Before the first head nothing of theirs is there for her clock (U2).
+    for (let k = 0; k < 900 && pairsOf('squat').length === 0; k++) {
+      rg.run(0.1);
+      if (rg.u.liveTick() < head1) expect(clearings(rg)).toEqual([]);
+    }
+    expect(pairsOf('squat')).toEqual([expect.objectContaining({ islandId, later: 'squat', on: true })]);
+    for (let k = 0; k < 400 && relocations(rg).length === 0; k++) rg.run(0.1);
+    expect(relocations(rg)).toEqual([expect.objectContaining({ islandId, vesselId: 'squat', awayFrom: 'home' })]);
+    expect(relocations(rg)[0]!.tick - pairsOf('squat')[0]!.tick).toBeGreaterThanOrEqual(rg.u.rules.claim.clearingTimeout * TPS);
+    // SHE WAS STEPPED BESIDE IT FOR 30 s AND HAS COMMITTED NOTHING ANEW; she is aboard, and no notice of a move is hers.
+    expect(rg.u.vessel('home')!.committedUpMs).toBe(committed);
+    expect(rg.u.pilots.get('olga')).toMatchObject({ vesselId: 'home' });
+    expect(rg.seen.filter((e) => e.kind === 'notice' && e.notice === 'range')).toEqual([]);
+    expect(rg.u.movedWhileAway('stan')).toEqual([expect.objectContaining({ vesselId: 'squat', awayFromVesselId: 'home' })]);
+    expect(rg.u.movedWhileAway('olga')).toEqual([]);
+    // THE SECOND SHIP, at its head: she has sat there all the while, and it is the later arrival too.
+    for (let k = 0; k < 1500 && pairsOf('late').length === 0; k++) rg.run(0.1);
+    expect(pairsOf('late')).toEqual([expect.objectContaining({ islandId, later: 'late', on: true })]);
+    for (let k = 0; k < 400 && relocations(rg).length < 2; k++) rg.run(0.1);
+    expect(relocations(rg).map((m) => [m.vesselId, m.awayFrom])).toEqual([['squat', 'home'], ['late', 'home']]);
+    expect(rg.u.vessel('home')!.committedUpMs).toBe(committed);
+    expect(rg.fates).toEqual([]);
+    for (const id of ['home', 'squat', 'late']) expect(rg.u.vessels.has(id), id).toBe(true);
+    expect(rg.events.filter((ev) => ev.type === 'partDestroyed' || ev.type === 'collision')).toEqual([]);
+    rg.host.dispose();
+  }, 240_000);
 
   // A TRIPLE OVERLAP (lead decision D-U5): the flown ship inside TWO parked ones. The first pair (by its key) is
   // judged first and its move must be clear of the third vessel too; the second pair then finds the two apart.
