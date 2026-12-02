@@ -200,6 +200,8 @@ export interface IslandRec {
    */
   clearing: Map<string, { a: string; b: string; later: string; laterByCommit: string; sinceTick: number; /** The tick of a timeout at which the pair was left standing (no clean place, its pilot flying): judged again `clearingTimeout` after it. */ retryTick?: number }>;
   dissolved: boolean;
+  /** Calls refused for an old epoch that are in the journal already, as `<epoch>:<call>` (`islands.refusedCall`). Transient. */
+  refused?: Set<string>;
   /** The tick and the up-time of the island's last report (what it has looked at; U5 tells an appearance from an approach by it). */
   lastReportTick: number;
   lastReportUpMs: number;

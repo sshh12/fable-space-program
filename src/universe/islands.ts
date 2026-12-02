@@ -116,7 +116,11 @@ export function openIsland(u: UniverseCore, clock: ClockRec, vesselIds: string[]
  */
 export function reportIsland(u: UniverseCore, islandId: string, epoch: number, tick: number, reports: readonly VesselReport[], thresholdWatch = false): boolean {
   const island = u.islands.get(islandId);
-  if (!island || island.dissolved || epoch !== island.epoch) return false;
+  if (!island || island.dissolved) return false;
+  if (epoch !== island.epoch) {
+    refusedCall(u, island, epoch, 'report');
+    return false;
+  }
   if (tick < island.tick && !ruleOff('U1.report')) return false;
   if (island.mergeTick !== null && tick > island.mergeTick) return false;
   const clock = u.clocks.get(island.clockId);
@@ -465,6 +469,20 @@ function unstuck(u: UniverseCore, clock: ClockRec, vesselIds: readonly string[],
  * The shard of an island is presumed dead, or the island was recovered elsewhere: its epoch is fenced.
  * Whatever still carries the old epoch is refused from now on, and its uncommitted reservations end (U4).
  */
+/**
+ * A call that carried an old epoch was refused (6.1; review 1, finding 13): written to the island's journal as a
+ * row of kind `refused`, with the call, the epoch it carried and the epoch in force. Once per call and stale
+ * epoch: a holder that was fenced and goes on calling leaves one row for each thing it tried.
+ */
+export function refusedCall(u: UniverseCore, island: IslandRec, epoch: number, call: string): void {
+  const key = `${epoch}:${call}`;
+  const seen = (island.refused ??= new Set());
+  if (seen.has(key)) return;
+  seen.add(key);
+  u.write({ kind: 'journal', row: { islandId: island.id, epoch: island.epoch, kind: 'refused', tick: island.tick, input: { call, epoch, holds: island.epoch } } });
+  u.effect({ kind: 'log', what: 'fenced', detail: `${call} of ${island.id} with epoch ${epoch}: the island is at epoch ${island.epoch}` });
+}
+
 export function fenceIsland(u: UniverseCore, islandId: string): number | null {
   const island = u.islands.get(islandId);
   if (!island) return null;

@@ -109,7 +109,7 @@ function rowStateOf(host: UniverseHost, vessel: Vessel, bodyId: string, r: Vec3,
 function releaseCopies(host: UniverseHost, h: HostedIsland): void {
   const rec = host.u.islands.get(h.id);
   if (!rec) return;
-  for (const id of [...rec.copies.keys()].sort()) host.u.release(h.id, id);
+  for (const id of [...rec.copies.keys()].sort()) host.u.release(h.id, id, host.epochOf(h.id));
   host.drain();
 }
 
@@ -314,7 +314,7 @@ export function debugSetVesselState(host: UniverseHost, time: unknown, tick: num
       journal(host, h, 'remove', { vesselId, reason: 'removed' });
       vessel = island.remove(vesselId, 'removed')!;
       const islandRec = u.islands.get(h.id);
-      if (islandRec?.copies.has(vesselId)) u.release(h.id, vesselId);
+      if (islandRec?.copies.has(vesselId)) u.release(h.id, vesselId, host.epochOf(h.id));
       else if (islandRec && rec.islandId === h.id) {
         if (u.pilotsAboard(vesselId, true).length > 0) throw new Error(`debug.setVesselState: ${vesselId} has a pilot aboard who is not seated in it`);
         releaseToDirectory(u, rec, islandRec, at0);

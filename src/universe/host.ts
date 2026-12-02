@@ -550,6 +550,15 @@ export class UniverseHost {
     this.row(h, 'step', h.island.tick, null, false);
   }
 
+  /**
+   * The epoch at which this host holds an island: every call it makes to the directory about the island states
+   * it (6.1; review 1, finding 13). In one process the host holds what the directory's record says; a shard
+   * states the epoch it was handed.
+   */
+  epochOf(islandId: string): number {
+    return this.u.islands.get(islandId)?.epoch ?? 0;
+  }
+
   private row(h: HostedIsland, kind: JournalRow['kind'], tick: number, input: unknown, flush = true): void {
     if (flush) this.flushRun(h);
     const epoch = this.u.islands.get(h.id)?.epoch ?? 0;
@@ -1054,7 +1063,7 @@ export class UniverseHost {
     const source = at ? { vessel: at.object.vessel, bornTick: at.object.bornTick, revision: at.object.revision } : held ? held.island.member(vesselId)! : null;
     if (!source) {
       // The host has no vessel for the row (nothing stored of it): the island cannot hold a copy, and says so.
-      this.u.release(h.id, vesselId);
+      this.u.release(h.id, vesselId, this.epochOf(h.id));
       return;
     }
     const copy = cloneVessel(source.vessel);
@@ -1294,7 +1303,7 @@ export class UniverseHost {
       if (!m || this.u.vessels.has(a.vesselId)) continue;
       this.orderOf(a.vesselId);
       const born = this.bornOf(island, m);
-      if (this.u.islands.has(h.id)) this.u.born(h.id, born);
+      if (this.u.islands.has(h.id)) this.u.born(h.id, born, this.epochOf(h.id));
       this.tell('born', h.id, a.vesselId, a.fromVesselId);
     }
     for (const d of report.departures) {
@@ -1567,7 +1576,7 @@ export class UniverseHost {
         const anchor = island.anchorId;
         for (const group of groups) {
           if (anchor !== null && group.has(anchor)) continue;
-          if (u.split(h.id, [...group].filter((id) => rec.vessels.has(id)).sort())) changed = true;
+          if (u.split(h.id, [...group].filter((id) => rec.vessels.has(id)).sort(), this.epochOf(h.id))) changed = true;
           this.drain();
         }
         if (!this.islands.has(h.id)) return;
@@ -1591,7 +1600,7 @@ export class UniverseHost {
       if (!reach.joins) continue;
       const row = u.vessels.get(o.vessel.id);
       if (!row) continue;
-      const ok = row.status === 'passive' ? u.admit(h.id, row.id, { gap: reach.distance, closingSpeed: reach.closingSpeed }).ok : row.status === 'reduced' ? u.absorb(h.id, row.id) : false;
+      const ok = row.status === 'passive' ? u.admit(h.id, row.id, { gap: reach.distance, closingSpeed: reach.closingSpeed }, this.epochOf(h.id)).ok : row.status === 'reduced' ? u.absorb(h.id, row.id, this.epochOf(h.id)) : false;
       if (!ok) continue;
       this.drain();
       changed = true;
@@ -1629,7 +1638,7 @@ export class UniverseHost {
       if (!s) continue;
       const reach = island.reach({ r: s.r, v: s.v, radius: rec.radius });
       if (!reach.joins) continue;
-      if (!u.admit(h.id, id, { gap: reach.distance, closingSpeed: reach.closingSpeed }).ok) continue;
+      if (!u.admit(h.id, id, { gap: reach.distance, closingSpeed: reach.closingSpeed }, this.epochOf(h.id)).ok) continue;
       this.drain();
       any = true;
     }
@@ -1797,7 +1806,7 @@ export class UniverseHost {
         if (!pending) {
           if (ra.mergeTick !== null || rb.mergeTick !== null) continue;
           const at = this.approachTick(a, b);
-          if (at === null || !this.u.decideMerge(a.id, b.id, at)) continue;
+          if (at === null || !this.u.decideMerge(a.id, b.id, at, [this.epochOf(a.id), this.epochOf(b.id)])) continue;
           this.drain();
         }
         const tick = this.u.islands.get(a.id)?.mergeTick ?? null;
@@ -1805,7 +1814,7 @@ export class UniverseHost {
         // Both stand at the merge tick: the directory is told where, then the flip.
         this.report(a);
         this.report(b);
-        this.u.completeMerge(a.id, b.id);
+        this.u.completeMerge(a.id, b.id, [this.epochOf(a.id), this.epochOf(b.id)]);
         this.drain();
         const kept = this.islands.get(a.id) ?? this.islands.get(b.id);
         if (kept) {
@@ -1870,7 +1879,7 @@ export class UniverseHost {
     const rec = u.islands.get(h.id);
     if (rec?.copies.has(id)) {
       // An uncommitted copy: released, and the vessel is exactly as it was (U4).
-      const ok = u.release(h.id, id);
+      const ok = u.release(h.id, id, this.epochOf(h.id));
       this.drain();
       return ok;
     }
@@ -1888,16 +1897,17 @@ export class UniverseHost {
       row.inContact = false;
       if (!isControllable(v)) for (const c of row.crafts) c.command = false;
     };
+    const epoch = this.epochOf(h.id);
     if (v.hold !== null) {
       settleRow();
-      ok = u.toPassive(id);
+      ok = u.toPassive(id, epoch);
     } else {
       const com = v3.add(s.r, quat.rotate(v.q, v.mp.com));
       // Debris in the air goes on in the Reduced tier; a ship in the air stays, at full fidelity.
-      if (this.inAir(island.bodyId, com, island.ut)) ok = far.reducible(v) ? u.toReduced(id, true) : false;
+      if (this.inAir(island.bodyId, com, island.ut)) ok = far.reducible(v) ? u.toReduced(id, true, epoch) : false;
       else {
         settleRow();
-        ok = u.toPassive(id);
+        ok = u.toPassive(id, epoch);
       }
     }
     this.drain();
@@ -2057,7 +2067,7 @@ export class UniverseHost {
         h.terrainHold = false;
         h.terrainText = null;
         h.behind = false;
-        this.u.holdsAgain(h.id);
+        this.u.holdsAgain(h.id, this.epochOf(h.id));
         this.settle();
         continue;
       }
@@ -2069,11 +2079,11 @@ export class UniverseHost {
       const short = h.island.tick < due && plan.heldFor.length === 0;
       if (short && !h.behind) {
         h.behind = true;
-        this.u.fallBehind(h.id, Math.min(dilationOf(asked, h.island.tick - from), 1 - Number.EPSILON), 'overload');
+        this.u.fallBehind(h.id, Math.min(dilationOf(asked, h.island.tick - from), 1 - Number.EPSILON), 'overload', this.epochOf(h.id));
         if (plan.overBudget) this.keepOut(h);
       } else if (!short && h.behind && h.island.tick >= due) {
         h.behind = false;
-        this.u.holdsAgain(h.id);
+        this.u.holdsAgain(h.id, this.epochOf(h.id));
       }
       this.settle();
     }
@@ -2123,7 +2133,7 @@ export class UniverseHost {
     if (!h.terrainHold) {
       h.terrainHold = true;
       h.behind = true;
-      this.u.fallBehind(h.id, 0, 'terrain');
+      this.u.fallBehind(h.id, 0, 'terrain', this.epochOf(h.id));
     }
     if (text === null || text === h.terrainText) return;
     h.terrainText = text;

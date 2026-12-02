@@ -160,11 +160,13 @@ export interface WorldlineRow {
  *   clearing  a U5 pair switched on or off (`input`: `{ a, b, on, sinceTick }`)
  *   pose      a pose correction of a member at `tick` (`input`: `{ vesselId, r, v, q, w }`, the island's `pose`
  *             operation as it was applied, to the bit: U5's relocation at the timeout, lead decision D-U5)
+ *   refused   NOT A CALL ON THE ISLAND: a holder's call to the directory that carried an old epoch and was
+ *             refused (6.1; `input`: `{ call, epoch, holds }`). A replay passes it over.
  */
 export interface JournalRow {
   islandId: string;
   epoch: number;
-  kind: 'input' | 'advance' | 'step' | 'add' | 'remove' | 'settle' | 'margins' | 'clearing' | 'pose';
+  kind: 'input' | 'advance' | 'step' | 'add' | 'remove' | 'settle' | 'margins' | 'clearing' | 'pose' | 'refused';
   tick: number;
   input: unknown;
 }

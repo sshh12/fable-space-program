@@ -20,7 +20,7 @@ import { reanchor, scheduleTick } from './clock';
 import { cohortClock, touchClock } from './clockPlan';
 import { UniverseCore, type NewVessel, type UniverseDeps } from './core';
 import { abandon, noteOutage, removeVessel, sweep, sweepDue, type SweepReport } from './expiry';
-import { absorb, appeared, completeMerge, decideMerge, fenceIsland, reportIsland, reportReduced, splitIsland, toPassive, toReduced, type VesselReport } from './islands';
+import { absorb, appeared, completeMerge, decideMerge, fenceIsland, refusedCall, reportIsland, reportReduced, splitIsland, toPassive, toReduced, type VesselReport } from './islands';
 import { bornInIsland, dock, undock, type BornVessel, type Piece } from './lineage';
 import type { ClockRec, IslandRec, PilotRec, TimeAnswer, VehicleFacts, VesselRec } from './records';
 import { connect, endSeat, seatPilot, socketBack, socketLost, type SeatAnswer } from './sessions';
@@ -137,13 +137,35 @@ export class Universe extends UniverseCore {
     return reportIsland(this, islandId, epoch, tick, reports, thresholdWatch);
   }
 
+  /**
+   * THE EPOCH FENCE ON EVERY CALL A HOLDER MAKES (6.1: "writes, frames and events that carry an old epoch are
+   * rejected"; review 1, finding 13). `report`, `reserve`, `commit` and `acceptInput` took the island's epoch;
+   * `admit`, `release`, `toPassive`, `toReduced`, `absorb`, `born`, `split`, `decideMerge`, `completeMerge`,
+   * `fallBehind` and `holdsAgain` take it now, as their LAST argument: the epoch at which the caller holds the
+   * island. An old one is REFUSED (the call's own "no": false, null, `{ ok: false, reason: 'Fenced' }`), nothing
+   * is taken, and the refusal is written to the island's journal as a row of kind `refused` (once per call
+   * and stale epoch: a holder that goes on calling does not fill the journal). `null` (the default) is the
+   * directory's own side: its rules, the in-process model. A host or a shard always states its epoch
+   * (`UniverseHost` does at every call); server-persistence's RPC carries it.
+   */
+  private holds(islandId: string | null, epoch: number | null, call: string): boolean {
+    if (epoch === null || islandId === null || ruleOff('fence.calls')) return true;
+    const island = this.islands.get(islandId);
+    // (No such island: the call's own check answers.)
+    if (!island || island.epoch === epoch) return true;
+    refusedCall(this, island, epoch, call);
+    return false;
+  }
+
   /** U4 ADMIT. `measured`: the gap and the closing speed to the nearest member as the island's host measured them (`Island.reach`). */
-  admit(islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null = null): ClaimAnswer {
+  admit(islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null = null, epoch: number | null = null): ClaimAnswer {
+    if (!this.holds(islandId, epoch, 'admit')) return { ok: false, reason: 'Fenced' };
     return admit(this, islandId, vesselId, measured);
   }
 
   /** U4 RELEASE by the island's own measurement: the copy has parted from everything it hung together with. */
-  release(islandId: string, vesselId: string): boolean {
+  release(islandId: string, vesselId: string, epoch: number | null = null): boolean {
+    if (!this.holds(islandId, epoch, 'release')) return false;
     const island = this.islands.get(islandId);
     if (!island || !island.copies.has(vesselId)) return false;
     releaseCopy(this, island, vesselId, 'parted');
@@ -151,7 +173,8 @@ export class Universe extends UniverseCore {
   }
 
   /** Debris of an island leaves it for the Reduced tier of its pacing clock (6.2). */
-  toReduced(vesselId: string, measuredDebris = false): boolean {
+  toReduced(vesselId: string, measuredDebris = false, epoch: number | null = null): boolean {
+    if (!this.holds(this.vessels.get(vesselId)?.islandId ?? null, epoch, 'toReduced')) return false;
     return toReduced(this, vesselId, measuredDebris);
   }
 
@@ -161,7 +184,8 @@ export class Universe extends UniverseCore {
   }
 
   /** A Reduced piece enters an island of its pacing clock as a member (6.2). */
-  absorb(islandId: string, vesselId: string): boolean {
+  absorb(islandId: string, vesselId: string, epoch: number | null = null): boolean {
+    if (!this.holds(islandId, epoch, 'absorb')) return false;
     return absorb(this, islandId, vesselId);
   }
 
@@ -194,19 +218,24 @@ export class Universe extends UniverseCore {
     return commit(this, islandId, epoch, vesselId);
   }
 
-  toPassive(vesselId: string): boolean {
+  toPassive(vesselId: string, epoch: number | null = null): boolean {
+    if (!this.holds(this.vessels.get(vesselId)?.islandId ?? null, epoch, 'toPassive')) return false;
     return toPassive(this, vesselId);
   }
 
-  decideMerge(a: string, b: string, mergeTick: number): boolean {
+  /** `epochs`: the epochs at which the caller holds `a` and `b` (one host holds both; two shards agree through the directory). */
+  decideMerge(a: string, b: string, mergeTick: number, epochs: readonly [number, number] | null = null): boolean {
+    if (!this.holds(a, epochs ? epochs[0] : null, 'decideMerge') || !this.holds(b, epochs ? epochs[1] : null, 'decideMerge')) return false;
     return decideMerge(this, a, b, mergeTick);
   }
 
-  completeMerge(a: string, b: string): IslandRec | null {
+  completeMerge(a: string, b: string, epochs: readonly [number, number] | null = null): IslandRec | null {
+    if (!this.holds(a, epochs ? epochs[0] : null, 'completeMerge') || !this.holds(b, epochs ? epochs[1] : null, 'completeMerge')) return null;
     return completeMerge(this, a, b);
   }
 
-  split(islandId: string, vesselIds: readonly string[]): IslandRec | null {
+  split(islandId: string, vesselIds: readonly string[], epoch: number | null = null): IslandRec | null {
+    if (!this.holds(islandId, epoch, 'split')) return null;
     return splitIsland(this, islandId, vesselIds);
   }
 
@@ -214,7 +243,8 @@ export class Universe extends UniverseCore {
     return fenceIsland(this, islandId);
   }
 
-  born(islandId: string, v: BornVessel): VesselRec | null {
+  born(islandId: string, v: BornVessel, epoch: number | null = null): VesselRec | null {
+    if (!this.holds(islandId, epoch, 'born')) return null;
     return bornInIsland(this, islandId, v);
   }
 
@@ -227,11 +257,13 @@ export class Universe extends UniverseCore {
   }
 
   /** U18: the executor of an island says what it achieves (`rate` of real time, 0 = held). */
-  fallBehind(islandId: string, rate: number, why: 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' = 'overload'): ClockRec | null {
+  fallBehind(islandId: string, rate: number, why: 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' = 'overload', epoch: number | null = null): ClockRec | null {
+    if (!this.holds(islandId, epoch, 'fallBehind')) return null;
     return fallBehind(this, islandId, rate, why);
   }
 
-  holdsAgain(islandId: string): void {
+  holdsAgain(islandId: string, epoch: number | null = null): void {
+    if (!this.holds(islandId, epoch, 'holdsAgain')) return;
     holdsAgain(this, islandId);
   }
 

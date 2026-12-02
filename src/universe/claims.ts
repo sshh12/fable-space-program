@@ -23,7 +23,7 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import { chainStateAt, type ForecastChain } from '@/sim/orbit/conjunction';
 import type { UniverseCore } from './core';
 import { applyDeferred, removeVessel } from './expiry';
-import { appeared, armedMargin, handOver, islandInput, islandPilots, joinDistance, stamp } from './islands';
+import { appeared, armedMargin, handOver, islandInput, islandPilots, joinDistance, refusedCall, stamp } from './islands';
 import { TPS, ticksOf, type CopyRec, type IslandRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { guardTick, partyOf, solidWindow } from './solid';
@@ -446,7 +446,10 @@ function offerByRelation(u: UniverseCore, island: IslandRec, rec: VesselRec): vo
 export function requestReservation(u: UniverseCore, islandId: string, epoch: number, vesselId: string): ClaimAnswer {
   const island = u.islands.get(islandId);
   if (!island || island.dissolved) return { ok: false, reason: 'No such island' };
-  if (epoch !== island.epoch && !ruleOff('U4.reserve.fence')) return { ok: false, reason: 'Fenced' };
+  if (epoch !== island.epoch && !ruleOff('U4.reserve.fence')) {
+    refusedCall(u, island, epoch, 'reserve');
+    return { ok: false, reason: 'Fenced' };
+  }
   const copy = island.copies.get(vesselId);
   const rec = u.vessels.get(vesselId);
   if (!copy) return { ok: false, reason: 'Not admitted' };
@@ -515,7 +518,10 @@ export function commit(u: UniverseCore, islandId: string, epoch: number, vesselI
   const island = u.islands.get(islandId);
   const rec = u.vessels.get(vesselId);
   if (!island || !rec) return { ok: false, reason: 'No such island or vessel' };
-  if (epoch !== island.epoch && !ruleOff('U4.reserve.fence')) return { ok: false, reason: 'Fenced' };
+  if (epoch !== island.epoch && !ruleOff('U4.reserve.fence')) {
+    refusedCall(u, island, epoch, 'commit');
+    return { ok: false, reason: 'Fenced' };
+  }
   // Committed before: the island holds it already.
   if (rec.islandId === islandId && rec.status !== 'passive') return { ok: true };
   const res = rec.reservation;
