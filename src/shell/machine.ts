@@ -83,12 +83,13 @@ export function transition(state: ShellState, event: ShellEvent): ShellState | n
   if (state.side.includes('blocked') && !(event.type === 'side' && event.side === 'blocked')) return null;
   // A modal card holds the menu: only its release and the side states (the link's, recorded under it) apply.
   if (event.type === 'unlock') return state.lock !== null ? at({ lock: null }) : null;
+  // The host's ending of a flight is not a step of the player's: it applies under a card too and lets the card go
+  // (review 2, N4: the lock refused it, the menu stayed on a flight that was over, and "Back to the flight" entered it).
+  if (event.type === 'ended') return state.main === 'flight' || state.main === 'flightMenu' ? at({ main: 'leaving', lock: null }) : null;
   if (state.lock !== null && event.type !== 'side') return null;
   switch (event.type) {
     case 'lock':
       return at({ lock: event.name });
-    case 'ended':
-      return state.main === 'flight' || state.main === 'flightMenu' ? at({ main: 'leaving' }) : null;
     case 'side':
       return state.side.includes(event.side) === event.on ? null : at({ side: withSide(state.side, event.side, event.on) });
     case 'booted':

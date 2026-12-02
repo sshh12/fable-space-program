@@ -100,6 +100,13 @@ export interface MenuFixture {
   rejectNext(message: string): void;
   /** The next rename or abandon answers `{ ok: false, reason }`. */
   failNextCommand(reason: string): void;
+  /**
+   * The next `cancelSpawn` is NOT taken: it answers `{ ok: false, reason }` and the request goes on waiting as it
+   * was (a universe that cannot be asked just now). With `answersOk` it answers `{ ok: true }` and the request
+   * STILL goes on waiting: a directory that says a request is withdrawn and seats it all the same (what the
+   * shell must survive, never what a directory should do).
+   */
+  failNextCancel(reason: string, answersOk?: boolean): void;
   /** Turn the live stores on or off (`MenuStoresOptions.live`). */
   setLive(on: boolean): void;
   /**
@@ -156,6 +163,7 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
   let refusal: { reason: string; alternative: { site: SiteId; pad: string } | null } | null = null;
   let rejection: string | null = null;
   let commandFailure: string | null = null;
+  let cancelFailure: { reason: string; answersOk: boolean } | null = null;
   let live = opts.live ?? false;
   /** Live stores: the whole seconds published so far, the presence drift and the deterministic noise behind both. */
   let liveSeconds = 0;
@@ -330,6 +338,11 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     // Cancels ANY pending request of the session, queued or not yet answered (lead decision of the fix round;
     // the wire's `spawnCancel` does the same; request shell-menu-6 asks for the contract's words).
     cancelSpawn(): Promise<CommandResult> {
+      if (cancelFailure !== null) {
+        const f = cancelFailure;
+        cancelFailure = null;
+        return Promise.resolve(f.answersOk ? { ok: true } : { ok: false, reason: f.reason });
+      }
       if (!waiting) return Promise.resolve({ ok: false, reason: 'No launch request is waiting.' });
       finish({ ok: false, reason: waiting.queued ? 'You left the launch queue.' : 'You withdrew the launch request.', alternative: null });
       return Promise.resolve({ ok: true });
@@ -428,6 +441,9 @@ export function createMenuFixture(defs: DefLibrary, opts: MenuStoresOptions = {}
     },
     failNextCommand(reason) {
       commandFailure = reason;
+    },
+    failNextCancel(reason, answersOk = false) {
+      cancelFailure = { reason, answersOk };
     },
     setLive(on) {
       live = on;

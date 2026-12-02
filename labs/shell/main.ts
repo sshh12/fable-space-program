@@ -8,7 +8,8 @@
  * with an alternative), &link=<LinkState state>, &admission=queued, &scale=<ui scale>, &reduced=1, &identity=new
  * (the first Play), &away=0 (nothing was removed while the owner was away), &queuestep=<s> (seconds a step of the
  * launch queue takes), &graphics=fresh|display|browser and &calibration=scripted (Settings > Graphics: settingsHost.ts),
- * &padhour=<local solar hour at the home pad>, &tune=<name>:<value>,... (what the camera asks
+ * &resume=1 (a resume is ACCEPTED: the page's one craft stands in for the ship and the flight goes to it; without it
+ * a resume is refused with the reason), &padhour=<local solar hour at the home pad>, &tune=<name>:<value>,... (what the camera asks
  * of the exposure and how it frames a pad by night: `Tuning`), &holdboot=1 (the hangar's data is held back),
  * &planet=1 (the LabPlanet instead of the render packages, for quick looks), plus the lab app's renderer
  * parameters (governor=off, deterministic=1, ...).
@@ -442,6 +443,10 @@ async function boot(): Promise<void> {
     speed: number;
     holdAngle: number;
     acknowledged: boolean;
+    /** The vessel the flight goes to: the seat's (from the shell's acknowledgement) or the resumed ship's; null until known. */
+    vesselId: string | null;
+    /** The flight of a resume (&resume=1): to a ship, not to a seat. */
+    resume: boolean;
     practice: boolean;
     request: SpawnRequest;
     steps: number[];
@@ -466,6 +471,10 @@ async function boot(): Promise<void> {
   /** The last transit's record and the exposure at its hand-over (EV100), kept for the test after the transit ends. */
   let lastTransit: (TransitRun & { handOverEv: number | null; handOverTarget: number | null; handOverAt: number | null }) | null = null;
   let flightCamera = false;
+  /** The vessel that is flown (from the hand-over until the camera is back at the menu); null in the menu. */
+  let flown: string | null = null;
+  /** Every vessel the shell acknowledged a spawn for, in order (test hook: a seat is acknowledged only to the flight that goes to it). */
+  const acknowledged: string[] = [];
   /** The transit's last point, body-fixed: the lab's flight camera stands there (it turns with the Earth). */
   let flightView: { site: LaunchSiteDef; sample: ReturnType<typeof transitSample> } | null = null;
 
@@ -500,6 +509,7 @@ async function boot(): Promise<void> {
   const riseToMenu = (): void => {
     flightCamera = false;
     flightView = null;
+    flown = null;
     startGlide();
     hero = { ...hero, subject: 'earth', quiet: false, free: whole() };
     if (leaveTimer !== null) clearTimeout(leaveTimer);
@@ -592,13 +602,17 @@ async function boot(): Promise<void> {
           const s = siteOf(i.request.site);
           const body = bodyOf(s);
           const startFixed = rootToFixed(body, current().positionRoot);
-          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, i.request.pad).position)), belowEv: 0, pace: 1 };
+          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, vesselId: null, resume: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, i.request.pad).position)), belowEv: 0, pace: 1 };
           lastTransit = null;
           glide = null;
           return;
         }
         case 'spawnAcknowledged':
-          if (transit) transit.acknowledged = true;
+          acknowledged.push(i.vesselId);
+          if (transit) {
+            transit.acknowledged = true;
+            transit.vesselId = i.vesselId;
+          }
           return;
         case 'riseBack':
           if (transit && i.reason === 'skip') transit.speed = 4;
@@ -610,10 +624,22 @@ async function boot(): Promise<void> {
         case 'leave':
           riseToMenu();
           return;
-        case 'resume':
-          // This lab's session holds one craft, on its pad: there is no ship to fly to, and it says so.
-          window.setTimeout(() => shell.flightEnded({ cause: 'resumeRefused', craftName: null, reason: 'This page has no ship to fly to: its session holds one craft, on the pad.' }), 600);
+        case 'resume': {
+          if (query.get('resume') !== '1') {
+            // This lab's session holds one craft, on its pad: there is no ship to fly to, and it says so.
+            window.setTimeout(() => shell.flightEnded({ cause: 'resumeRefused', craftName: null, reason: 'This page has no ship to fly to: its session holds one craft, on the pad.' }), 600);
+            return;
+          }
+          // &resume=1: the resume is ACCEPTED. This page's one craft stands in for the ship: the flight goes to it,
+          // with no spawn and no seat (an attach has nothing to wait for), and hands over as a launch's does.
+          const body = bodyOf(site);
+          const startFixed = rootToFixed(body, current().positionRoot);
+          const request: SpawnRequest = { vehicleId: displayId ?? '', site: site.id, pad: homePad.id, slot: { kind: 'live' }, name: '' };
+          transit = { plan: planTo(site, homePad.id, startFixed, ev(), sunEvAt(site, homePad.id)), site, u: 0, speed: 1, holdAngle: 0, acknowledged: true, vesselId: i.vesselId, resume: true, practice: false, request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(site, homePad.id), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(site, homePad.id).position)), belowEv: 0, pace: 1 };
+          lastTransit = null;
+          glide = null;
           return;
+        }
         case 'turntable':
           turntable.yaw += i.turn * (Math.PI / 6);
           turntable.zoom = Math.min(2.5, Math.max(0.45, turntable.zoom * 0.8 ** i.zoom));
@@ -634,8 +660,14 @@ async function boot(): Promise<void> {
     },
   });
 
-  // A seat nobody flew to inside its hold: the directory rolled the craft back and tells the session; the shell explains.
-  for (const f of [fixture, practice]) f.onRolledBack((_vesselId, craftName) => shell.flightEnded({ cause: 'rolledBack', craftName, reason: null }));
+  // A seat nobody flew to inside its hold: the directory rolled the craft back and tells the session; the shell
+  // explains. While ANOTHER craft is flown (a resumed ship, with a seat that came up under its flight) the
+  // roll-back is not that flight's end: the shell keeps its own count of the hold and says so at the menu.
+  for (const f of [fixture, practice])
+    f.onRolledBack((vesselId, craftName) => {
+      if (flown !== null && flown !== vesselId) return;
+      shell.flightEnded({ cause: 'rolledBack', craftName, reason: null });
+    });
 
   // Features: the render packages of the integration lab (opaque geometry, sky, atmosphere, ocean), or the LabPlanet.
   const wanted: FeaturePackage[] = ['terrain', 'vehicle', 'ocean', 'sky', 'atmosphere'];
@@ -752,8 +784,10 @@ async function boot(): Promise<void> {
         flightCamera = true;
         flightView = { site: tr.site, sample };
         app.camera.settings.exposureHint = null;
-        // The session has flown to its craft: the seat's hold is over (the pad's longest stay runs from here).
-        (tr.practice ? practice : fixture).arrived();
+        // The session has flown to its craft: the seat's hold is over (the pad's longest stay runs from here). A
+        // resume flew to a ship: a seat that waits meanwhile is still held, and still nobody's flight.
+        if (!tr.resume) (tr.practice ? practice : fixture).arrived();
+        flown = tr.vesselId;
         shell.handOver();
       }
     } else if (flightCamera) {
@@ -827,6 +861,9 @@ async function boot(): Promise<void> {
       return { feature: vesselFeature ? { status: vesselFeature.status?.(), stats: vesselFeature.stats } : null, active: v ? { id: v.id, vehicleId: v.vehicleId, parts: v.parts.length, crafts: v.crafts.length } : null };
     },
     transit: () => (transit ? { u: transit.u, holding: transit.holding, steps: transit.steps.slice(), acknowledged: transit.acknowledged, site: transit.request.site, pad: transit.request.pad } : null),
+    /** The vessels the shell acknowledged a spawn for, in order, and the vessel that is flown now. */
+    acknowledged: () => acknowledged.slice(),
+    flown: () => flown,
     /** The last finished transit: per-frame steps and their bounds (m), frame times (ms), the exposure at the hand-over and now. */
     lastTransit: () =>
       lastTransit ? { steps: lastTransit.steps.slice(), bounds: lastTransit.bounds.slice(), frameMs: lastTransit.frameMs.slice(), handOverEv: lastTransit.handOverEv, handOverTarget: lastTransit.handOverTarget, secondsSince: lastTransit.handOverAt === null ? null : (performance.now() - lastTransit.handOverAt) / 1000, evNow: ev(), site: lastTransit.request.site, pad: lastTransit.request.pad } : null,

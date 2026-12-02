@@ -112,6 +112,24 @@ describe('the state machine', () => {
     expect(transition(transition(hub, { type: 'back' })!, { type: 'depart' })!.main).toBe('transit');
   });
 
+  it('a flight the host ends while a card holds the flight menu is over: the card lets go, the camera rises back, and no key enters the dead flight (review 2, N4; probe M3)', () => {
+    const flight = go([{ type: 'booted' }, { type: 'gatePassed' }, { type: 'begin' }, { type: 'launch' }, { type: 'step', step: 'briefing' }, { type: 'commit' }, { type: 'seated' }]);
+    const card = transition(transition(flight, { type: 'openFlightMenu' })!, { type: 'lock', name: 'calibrate' })!;
+    expect(card.lock).toBe('calibrate');
+    // Under the card the player's own steps are refused, as before.
+    expect(transition(card, { type: 'closeFlightMenu' })).toBeNull();
+    expect(transition(card, { type: 'leave' })).toBeNull();
+    // The host's ending is not: it applies, and the lock is gone with it.
+    const ended = transition(card, { type: 'ended' })!;
+    expect(ended.main).toBe('leaving');
+    expect(ended.lock).toBeNull();
+    expect(transition(ended, { type: 'closeFlightMenu' })).toBeNull();
+    expect(stateName(transition(ended, { type: 'left' })!)).toBe('hub/play');
+    // In the menu a card still holds against it (there is no flight to end).
+    const hubCard = go([{ type: 'booted' }, { type: 'gatePassed' }, { type: 'begin' }, { type: 'lock', name: 'abandon' }]);
+    expect(transition(hubCard, { type: 'ended' })).toBeNull();
+  });
+
   it('the history of visited states is bounded', () => {
     const m = createShellMachine();
     for (const e of [{ type: 'booted' }, { type: 'gatePassed' }, { type: 'begin' }] as const) m.send(e);

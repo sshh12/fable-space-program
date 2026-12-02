@@ -73,6 +73,13 @@ const SCRIM_FOLLOW_S = 0.6;
 const NOTE_S = 6;
 /** Seconds after the menu has said that a held pad lapsed during which the directory's roll-back notice for it is not shown again. */
 const LAPSE_ECHO_S = 30;
+/**
+ * A card the menu opens BY ITSELF (the ready pad, a notice) takes no key and no click for this long, s: the key
+ * the player was pressing for the screen under it is not the card's answer (review 2, N5).
+ */
+const UNBIDDEN_CARD_DEAF_S = 0.4;
+/** A card whose command has not answered after this long says so and lets Esc stop waiting, s (review 2, N11). */
+const CARD_PATIENCE_S = 8;
 /** Keys that are never "any key" on the title: the browser's and the system's own. */
 const NOT_ANY_KEY = /^(Tab|F\d{1,2}|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Meta(Left|Right)|OS(Left|Right)|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen|Pause|Audio.*|Media.*|Browser.*|Launch.*)$/;
 
@@ -101,7 +108,7 @@ export interface Shell {
   /** The element id that has the focus (test hook). */
   focused(): string | null;
   /** State, focus, the scrim rectangles last published, the open card (test hook: window.__shell). */
-  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number; rebuilds: number; modal: string | null; lock: string | null; chip: boolean; /** The page of Settings in view ('list' = its list), or null when Settings is not. */ settings: string | null };
+  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number; rebuilds: number; modal: string | null; /** False while the open card takes no key yet (a card the menu opened by itself, in its first moment) or waits for its command's answer. */ modalReady: boolean; /** A seat waits for the player to go to it (the ready pad: state, whether or not its card is open). */ padReady: boolean; lock: string | null; chip: boolean; /** The page of Settings in view ('list' = its list), or null when Settings is not. */ settings: string | null };
   dispose(): void;
 }
 
@@ -113,6 +120,12 @@ interface OpenModal {
   error: HTMLElement;
   live: HTMLElement;
   busy: boolean;
+  /** When the card's command was sent (performance.now ms), and whether it has waited so long that Esc may stop waiting. */
+  busySince: number;
+  stoppable: boolean;
+  /** A card the menu opened by itself: no key cap on its destructive action, and no key or click before `armedAt` (performance.now ms). */
+  unbidden: boolean;
+  armedAt: number;
   /** True when the machine was locked by this card (the identity lock is the identity screen's own). */
   locked: boolean;
   /** The control that had the focus when the card opened: it has it again when the card closes. */
@@ -214,12 +227,13 @@ export function createShell(deps: ShellDeps): Shell {
   /** Where the live flow goes once the identity screen is done. */
   let afterIdentity: DeployStep = 'vehicle';
   let modal: OpenModal | null = null;
-  /** The seat that waits for the player to go to it, and the seconds the rules still hold the craft on the pad. */
-  let padReady: { request: SpawnRequest; vesselId: string; practice: boolean; left: number | null } | null = null;
+  /**
+   * The seat that waits for the player to go to it, the seconds the rules still hold the craft on the pad, and
+   * whether the player put its card aside (the chip then shows it; `holdPadReady`).
+   */
+  let padReady: { request: SpawnRequest; vesselId: string; practice: boolean; left: number | null; aside: boolean } | null = null;
   /** Seconds for which the directory's own word about a pad that lapsed is not said a second time. */
   let lapsedFor = 0;
-  /** The explanation to show once the camera is back at the menu. */
-  let pendingNotice: S.ModalSpec | null = null;
   let leaveErr: string | null = null;
   let note: { text: string; left: number } | null = null;
   let pointerDown = false;
@@ -269,7 +283,9 @@ export function createShell(deps: ShellDeps): Shell {
     setFocus(m.returnTo && byFocusId(root, m.returnTo) ? m.returnTo : (view?.focus && byFocusId(root, view.focus) ? view.focus : firstFocusable()), false);
     publishScrim(false);
   };
-  const openModal = (spec: S.ModalSpec, remove: { text: string; run(): void } | null = null): void => {
+  /** True once a card takes keys and clicks (a card the menu opened by itself is deaf for its first moment). */
+  const armed = (m: OpenModal): boolean => performance.now() >= m.armedAt;
+  const openModal = (spec: S.ModalSpec, remove: { text: string; run(): void } | null = null, unbidden = false): void => {
     const returnTo = modal ? modal.returnTo : focusId;
     if (modal) closeModal();
     const dialog = el('div', 'sh-dialog');
@@ -305,10 +321,12 @@ export function createShell(deps: ShellDeps): Shell {
     }
     if (remove) {
       const b = focusable(el('button', 'sh-btn'), 'modal-remove', () => {
+        if (!modal || modal.busy || !armed(modal)) return;
         closeModal();
         remove.run();
       });
-      b.append(...(del ? [keyCap(deps.keys.label(del))] : []), remove.text);
+      // On a card the player did not ask for, the action that gives something up has no bare key (N5): it is reached with the arrows or the pointer.
+      b.append(...(del && !unbidden ? [keyCap(deps.keys.label(del))] : []), remove.text);
       buttons.append(b);
     }
     dialog.append(error, buttons);
@@ -317,17 +335,20 @@ export function createShell(deps: ShellDeps): Shell {
     modalLayer.dataset['open'] = 'true';
     modalLayer.setAttribute('aria-label', spec.title);
     const locked = machine.state().lock === null && machine.send({ type: 'lock', name: spec.name });
-    modal = { spec, remove, root: dialog, field, error, live, busy: false, locked, returnTo };
+    modal = { spec, remove, root: dialog, field, error, live, busy: false, busySince: 0, stoppable: false, unbidden, armedAt: unbidden ? performance.now() + UNBIDDEN_CARD_DEAF_S * 1000 : 0, locked, returnTo };
     promptKey = '';
     liveModal();
-    setFocus(field ? 'modal-field' : 'modal-primary', false);
+    // What cannot be undone starts on the way out, never on the act (N5).
+    setFocus(field ? 'modal-field' : spec.irreversible && spec.secondary ? 'modal-secondary' : 'modal-primary', false);
     if (field) field.select();
     publishScrim(false);
   };
   const runModal = async (): Promise<void> => {
     const m = modal;
-    if (!m || m.busy) return;
+    if (!m || m.busy || !armed(m)) return;
     m.busy = true;
+    m.busySince = performance.now();
+    m.stoppable = false;
     setText(m.error, '');
     let answer: S.ModalAnswer = null;
     try {
@@ -347,17 +368,55 @@ export function createShell(deps: ShellDeps): Shell {
   };
   const cancelModal = (): void => {
     const m = modal;
-    if (!m || m.busy || !m.spec.secondary) return;
+    if (!m || !armed(m)) return;
+    if (m.busy) {
+      // A command that never answers does not hold the menu for ever (N11): once the card has said so, Esc stops
+      // waiting. The command is not taken back: its answer, if it still comes, changes what it changes.
+      if (!m.stoppable) return;
+      closeModal();
+      setNote('Stopped waiting for an answer. If it still comes, it counts.');
+      return;
+    }
+    if (!m.spec.secondary) return;
     closeModal();
     m.spec.secondary.run?.();
   };
   const liveModal = (): void => {
-    if (!modal?.spec.live) return;
-    const text = modal.spec.live();
-    modal.live.hidden = text === null;
-    if (text !== null) setText(modal.live, text);
+    const m = modal;
+    if (!m) return;
+    if (m.busy && !m.stoppable && performance.now() - m.busySince >= CARD_PATIENCE_S * 1000) {
+      m.stoppable = true;
+      const esc = keyOf('menu', 'menu:back');
+      setText(m.error, `Still waiting for an answer${esc ? ` · ${deps.keys.label(esc)} stops waiting` : ''}`);
+    }
+    if (!m.spec.live) return;
+    const text = m.spec.live();
+    m.live.hidden = text === null;
+    if (text !== null) setText(m.live, text);
   };
   const notice = (name: string, title: string, body: (Node | string)[], tone?: 'warn'): S.ModalSpec => ({ name, title, body, primary: { text: 'OK', run: () => undefined }, ...(tone ? { tone } : {}) });
+  /**
+   * Cards the menu opens by itself (a notice of the host's, the end of a request, a calibration's result): one
+   * at a time, in order, when no other card is open and the menu is in view. None displaces a card the player
+   * is answering, and none is lost behind one.
+   */
+  const notices: S.ModalSpec[] = [];
+  const queueNotice = (spec: S.ModalSpec): void => {
+    notices.push(spec);
+    offerCards();
+  };
+  const offerCards = (): void => {
+    if (modal || calibrating) return;
+    const st = machine.state();
+    if (st.lock !== null) return;
+    const inMenu = st.main === 'title' || st.main === 'hub' || st.main === 'deploy';
+    // The ready pad first: its hold is running.
+    if (padReady && !padReady.aside && inMenu) {
+      showPadReady();
+      return;
+    }
+    if (notices.length > 0 && (inMenu || st.main === 'flightMenu')) openModal(notices.shift()!, null, true);
+  };
 
   // ------------------------------------------------------------------------------------------ the launch request
   const requestLine = (r: SpawnRequest): HTMLElement => S.requestWords(ctx(), r);
@@ -402,24 +461,79 @@ export function createShell(deps: ShellDeps): Shell {
     (p.practice && practiceFlow ? practiceFlow : lobbyFlow).acknowledge();
     if (modal?.spec.name === 'padReady') closeModal();
     const hold = (p.practice && deps.practice ? deps.practice : deps.lobby).stores.rules.get().pads.reservationHold;
-    openModal(notice('padLapsed', 'The pad went to the next launch', [el('p', 'sh-body', requestLine(p.request)), `A pad that is ready is held for ${span(hold)}. Nobody came, so it was given on and your craft is back in the hangar.`, 'Nothing is lost. Launch again when you are ready.']));
+    queueNotice(notice('padLapsed', 'The pad went to the next launch', [el('p', 'sh-body', requestLine(p.request)), `A pad that is ready is held for ${span(hold)}. Nobody came, so it was given on and your craft is back in the hangar.`, 'Nothing is lost. Launch again when you are ready.']));
   };
-  const openPadReady = (request: SpawnRequest, vesselId: string, practice: boolean): void => {
+  /** The seconds the ready pad is still held, coarse on purpose: the directory keeps the hold's clock, this is the menu's count of it. */
+  const holdWords = (): string | null => (padReady && padReady.left !== null ? `about ${span(Math.max(10, Math.ceil(padReady.left / 10) * 10))}` : null);
+  /**
+   * A READY PAD IS STATE, NOT A CARD (review 2, N1). The seat is kept here from the moment it lands until the
+   * player goes to it, gives it up, or its hold runs out. Its card is how the state is offered: it opens when no
+   * other card is open and the menu is in view (`offerCards`, every frame), so a card that takes its place, a
+   * notice, a calibration or a flight only delays it; whenever its card is not open the request chip shows the
+   * pad and leads to it.
+   */
+  const holdPadReady = (request: SpawnRequest, vesselId: string, practice: boolean): void => {
     const rules = (practice && deps.practice ? deps.practice : deps.lobby).stores.rules.get();
     // A seated craft the session has not flown to is held for the rules' reservation hold, counted from the seat.
     const hold = rules.pads.reservationHold;
-    padReady = { request, vesselId, practice, left: isNever(hold) ? null : hold };
+    padReady = { request, vesselId, practice, left: isNever(hold) ? null : hold, aside: false };
+    stale = true;
+    offerCards();
+  };
+  const showPadReady = (): void => {
+    const p = padReady;
+    if (!p) return;
+    const inHub = machine.state().main !== 'title';
     openModal(
       {
         name: 'padReady',
         title: 'Your pad is ready',
-        body: [el('p', 'sh-body', requestLine(request)), 'Your craft stands on the pad.'],
-        // Coarse on purpose: the directory keeps the hold's clock, this is the menu's count of it.
-        live: () => (padReady && padReady.left !== null ? `It is held for you for about ${span(Math.max(10, Math.ceil(padReady.left / 10) * 10))} more. Then the pad goes to the next launch.` : null),
+        body: [el('p', 'sh-body', requestLine(p.request)), 'Your craft stands on the pad.'],
+        live: () => {
+          const held = holdWords();
+          return held !== null ? `It is held for you for ${held} more. Then the pad goes to the next launch.` : null;
+        },
         primary: { text: 'Go to the pad', run: () => goToPad },
+        // Put aside, the pad stays ready: the chip shows it and leads to it (the title has no chip: there the card stays).
+        ...(inHub
+          ? {
+              secondary: {
+                text: 'Not yet',
+                run: () => {
+                  if (!padReady) return;
+                  padReady.aside = true;
+                  liveChip();
+                  if (byFocusId(root, 'chip-go')) setFocus('chip-go', false);
+                },
+              },
+            }
+          : {}),
       },
       { text: 'Give up the pad', run: () => releasePad('You gave up the pad. Your craft is back in the hangar.') },
+      true,
     );
+  };
+  /**
+   * A ready pad stands in the way of another launch, a resume or Practice (the session has one seat): the player
+   * is asked first, and the pad is given up before `then` runs. False when no pad is ready.
+   */
+  const padInTheWay = (consequence: string, primaryText: string, then: () => void): boolean => {
+    const p = padReady;
+    if (!p) return false;
+    openModal({
+      name: 'giveUpPad',
+      title: 'Give up the pad?',
+      body: [el('p', 'sh-body', requestLine(p.request), ' stands ready on its pad.'), consequence],
+      primary: {
+        text: primaryText,
+        run: () => () => {
+          releasePad('You gave up the pad. Your craft is back in the hangar.');
+          then();
+        },
+      },
+      secondary: { text: 'Keep my pad' },
+    });
+    return true;
   };
 
   const onPhase = (ofPractice: boolean, p: SpawnPhase): void => {
@@ -437,13 +551,10 @@ export function createShell(deps: ShellDeps): Shell {
     }
     leaveErr = null;
     if (p.kind === 'seated') {
-      if (st.main === 'transit' && active) {
-        if (transitRequest && !sameRequest(transitRequest, p.request)) {
-          // The earlier request was seated while it was being withdrawn: that seat stands, and the flight goes there.
-          transitRequest = p.request;
-          deps.intent({ kind: 'transit', request: p.request, practice: ofPractice });
-          setNote('Your earlier pad came up first: going there.');
-        }
+      // Only the flight to THIS request's pad takes the seat as its acknowledgement. A seat that lands under any
+      // other flight (a resume's, review 2 N2; a pad the player is not flying to) is a ready pad like any other:
+      // kept, and offered when the player is back in the menu.
+      if (st.main === 'transit' && active && st.entry === 'launch' && transitRequest !== null && sameRequest(transitRequest, p.request)) {
         deps.intent({ kind: 'spawnAcknowledged', vesselId: p.vesselId });
         return;
       }
@@ -456,7 +567,7 @@ export function createShell(deps: ShellDeps): Shell {
         deps.intent({ kind: 'spawnAcknowledged', vesselId: p.vesselId });
         return;
       }
-      if (st.main === 'title' || st.main === 'hub' || st.main === 'deploy') openPadReady(p.request, p.vesselId, ofPractice);
+      holdPadReady(p.request, p.vesselId, ofPractice);
       return;
     }
     if (p.kind === 'refused') {
@@ -470,38 +581,96 @@ export function createShell(deps: ShellDeps): Shell {
       const f = ofPractice && practiceFlow ? practiceFlow : lobbyFlow;
       f.acknowledge();
       if (p.cause === 'left') setNote('You called off the launch.');
-      else if (st.main === 'title' || st.main === 'hub' || st.main === 'deploy') openModal(notice('requestEnded', p.cause === 'lost' ? 'Your place in the queue is gone' : 'Your launch request ended', [el('p', 'sh-body', requestLine(p.request)), el('p', 'sh-body', playerText(p.reason, 240))], 'warn'));
+      else queueNotice(notice('requestEnded', p.cause === 'lost' ? 'Your place in the queue is gone' : 'Your launch request ended', [el('p', 'sh-body', requestLine(p.request)), el('p', 'sh-body', playerText(p.reason, 240))], 'warn'));
     }
   };
   const offLobbyFlow = lobbyFlow.subscribe((p) => onPhase(false, p));
   const offPracticeFlow = practiceFlow ? practiceFlow.subscribe((p) => onPhase(true, p)) : (): void => undefined;
 
-  const doLaunch = (request: SpawnRequest, replace: boolean): void => {
-    const f = flow();
-    f.acknowledge();
-    leaveErr = null;
+  /** The flight to a request's pad begins: only once that request is out (or its seat already stands). */
+  const beginTransit = (request: SpawnRequest): void => {
+    // The answer was faster than the card: the seat is here already, and the flight goes to it.
+    if (padReady && sameRequest(padReady.request, request)) {
+      goToPad();
+      return;
+    }
     transitRequest = request;
     resumeName = null;
     send({ type: 'commit' });
     deps.intent({ kind: 'transit', request, practice: practiceOn() });
-    void (replace ? f.replace(request) : f.spawn(request));
+  };
+  const doLaunch = (request: SpawnRequest): void => {
+    const f = flow();
+    f.acknowledge();
+    leaveErr = null;
+    beginTransit(request);
+    void f.spawn(request);
   };
   const placeWords = (f: SpawnFlow): string => {
     const p = f.phase();
     return p.kind === 'queued' || p.kind === 'requesting' ? S.queueWords(ctx(), p).place.toLowerCase() : '';
   };
   const launch = (request: SpawnRequest): void => {
-    const waiting = flow().pending();
+    if (padInTheWay('Launching something else gives that pad up.', 'Give it up and launch', () => launch(request))) return;
+    const f = flow();
+    const waiting = f.pending();
     if (waiting && sameRequest(waiting, request)) return;
     if (!waiting) {
-      doLaunch(request, false);
+      doLaunch(request);
       return;
     }
     openModal({
       name: 'replaceRequest',
       title: 'Give up your place?',
-      body: [el('p', 'sh-body', requestLine(waiting), ` is waiting: ${placeWords(flow())}.`), 'Launching something else gives that place up.'],
-      primary: { text: 'Give it up and launch', run: () => () => doLaunch(request, true) },
+      body: [el('p', 'sh-body', requestLine(waiting), ` is waiting: ${placeWords(f)}.`), 'Launching something else gives that place up.'],
+      primary: {
+        text: 'Give it up and launch',
+        // The card holds the menu until the place IS given up and the new request is out (review 2, N3): the
+        // flight begins then, and not at all when the old request stood or could not be withdrawn.
+        run: () =>
+          new Promise<S.ModalAnswer>((resolve) => {
+            leaveErr = null;
+            void f
+              .replace(request, () => resolve(() => beginTransit(request)))
+              .then((r) => {
+                const still = f.pending();
+                if (still !== null && !sameRequest(still, request)) resolve(`Your place could not be given up: ${r.ok ? 'the request still waits' : (r.reason ?? 'no reason given')}`);
+                // The old request ended with a seat: it stands, and the ready pad says so.
+                else resolve(null);
+              });
+          }),
+      },
+      secondary: { text: 'Keep my place' },
+    });
+  };
+  /** A resume while a launch request waits, or a pad stands ready, is inside the one-owner rule as a launch and Practice are (review 2, N2). */
+  const resume = (vesselId: string, name: string): void => {
+    const go = (): void => {
+      resumeName = name;
+      transitRequest = null;
+      deps.intent({ kind: 'resume', vesselId });
+      send({ type: 'resume' });
+    };
+    if (padInTheWay('Resuming a ship gives that pad up.', 'Give it up and resume', () => resume(vesselId, name))) return;
+    const waiting = lobbyFlow.pending();
+    if (!waiting) {
+      go();
+      return;
+    }
+    openModal({
+      name: 'resumeLeavesRequest',
+      title: 'Give up your place?',
+      body: [el('p', 'sh-body', requestLine(waiting), ` is waiting: ${placeWords(lobbyFlow)}.`), 'Resuming a ship gives that place up.'],
+      primary: {
+        text: 'Give it up and resume',
+        run: async () => {
+          const r = await lobbyFlow.cancel();
+          if (!r.ok && lobbyFlow.pending() !== null) return `The request could not be withdrawn: ${r.reason ?? 'no reason given'}`;
+          // A seat that landed meanwhile stands: the ready pad takes over (the phase said so).
+          if (lobbyFlow.phase().kind === 'seated' || padReady !== null) return null;
+          return go;
+        },
+      },
       secondary: { text: 'Keep my place' },
     });
   };
@@ -532,6 +701,7 @@ export function createShell(deps: ShellDeps): Shell {
   };
   const startPractice = (step: DeployStep = 'vehicle'): void => {
     if (!deps.practice) return;
+    if (padReady && !padReady.practice && padInTheWay('Practice is offline: starting it gives that pad up.', 'Give it up and practise', () => startPractice(step))) return;
     const waiting = lobbyFlow.pending();
     if (!waiting) {
       enterPractice(step);
@@ -592,12 +762,7 @@ export function createShell(deps: ShellDeps): Shell {
     startLive: () => startLive(machine.state().main === 'hub' && machine.state().tab === 'hangar' ? 'pad' : 'vehicle'),
     startPractice: () => startPractice(machine.state().main === 'hub' && machine.state().tab === 'hangar' ? 'pad' : 'vehicle'),
     linkUp,
-    resume: (vesselId, name) => {
-      resumeName = name;
-      transitRequest = null;
-      deps.intent({ kind: 'resume', vesselId });
-      send({ type: 'resume' });
-    },
+    resume,
     modal: (spec) => openModal(spec),
     note: setNote,
     transitStatus: () => transitText,
@@ -653,10 +818,11 @@ export function createShell(deps: ShellDeps): Shell {
       const notes = r.notes.map((n) => el('p', 'sh-body sh-dim', n));
       const kept = (deps.settings?.graphics?.overrides().length ?? 0) > 0 ? ' Your own choices are kept on top of it.' : '';
       const preset = r.preset.length > 0 ? r.preset.charAt(0).toUpperCase() + r.preset.slice(1) : r.preset;
-      if (r.outcome === 'calibrated') openModal(notice('calibrated', 'Calibrated', [`This machine runs ${preset}.${kept}`, ...notes]));
-      else if (r.outcome === 'belowMinimum') openModal(notice('calibrated', 'Below the minimum', ['Even the lowest settings are slow on this graphics card. You can play; expect a low frame rate.', ...notes], 'warn'));
-      else if (r.outcome === 'interrupted') openModal(notice('calibrated', 'The calibration was interrupted', ['Nothing was changed. Run it again with this window in front.', ...notes]));
-      else openModal(notice('calibrated', 'The calibration did not finish', ['The safe values are in force. Run it again when nothing else loads the graphics card.', ...notes], 'warn'));
+      // After a pad that came up meanwhile (its hold is running), in its turn: the result displaces nothing.
+      if (r.outcome === 'calibrated') queueNotice(notice('calibrated', 'Calibrated', [`This machine runs ${preset}.${kept}`, ...notes]));
+      else if (r.outcome === 'belowMinimum') queueNotice(notice('calibrated', 'Below the minimum', ['Even the lowest settings are slow on this graphics card. You can play; expect a low frame rate.', ...notes], 'warn'));
+      else if (r.outcome === 'interrupted') queueNotice(notice('calibrated', 'The calibration was interrupted', ['Nothing was changed. Run it again with this window in front.', ...notes]));
+      else queueNotice(notice('calibrated', 'The calibration did not finish', ['The safe values are in force. Run it again when nothing else loads the graphics card.', ...notes], 'warn'));
     };
     c.run((p) => {
       if (calibrating) calibrating.words = progressWords(p);
@@ -867,6 +1033,13 @@ export function createShell(deps: ShellDeps): Shell {
   // site framed under it does not move each time a reason comes or goes.
   chip.reason.style.visibility = 'hidden';
   chip.reason.textContent = ' ';
+  // The ready pad's own chip: shown whenever the pad is ready and its card is not open (another card stands in
+  // its place, or the player put it aside): the pad, the hold that is left, and the way to it.
+  const readyChip = { hold: el('span', 'sh-body', ''), what: el('p', 'sh-body sh-dim', ''), request: null as SpawnRequest | null };
+  const readyChipWanted = (): boolean => {
+    const st = machine.state();
+    return padReady !== null && modal?.spec.name !== 'padReady' && (st.main === 'hub' || st.main === 'deploy');
+  };
   const chipWanted = (): Extract<SpawnPhase, { kind: 'queued' | 'requesting' }> | null => {
     const st = machine.state();
     if (st.main !== 'hub' && st.main !== 'deploy') return null;
@@ -877,14 +1050,25 @@ export function createShell(deps: ShellDeps): Shell {
     return p;
   };
   const liveChip = (): void => {
-    const p = chipWanted();
-    const key = p ? 'on' : 'off';
+    const ready = readyChipWanted();
+    const p = ready ? null : chipWanted();
+    const key = ready ? 'ready' : p ? 'on' : 'off';
     if (key !== chipKey) {
       chipKey = key;
       chip.root?.remove();
       chip.root = null;
       chip.request = null;
-      if (p) {
+      readyChip.request = null;
+      if (ready) {
+        const go = S.button('chip-go', 'Go to the pad', () => goToPad());
+        const giveUp = S.button('chip-release', 'Give it up', () => releasePad('You gave up the pad. Your craft is back in the hangar.'));
+        const r = el('div', 'sh-plate', el('div', 'sh-label', 'Your pad is ready'), el('div', 'sh-chipline', readyChip.hold), readyChip.what, el('div', 'sh-btns', go, giveUp));
+        r.dataset['scrim'] = '';
+        r.dataset['testid'] = 'ready-chip';
+        r.dataset['tone'] = 'ready';
+        chip.root = r;
+        side.prepend(r);
+      } else if (p) {
         const leave = S.button('chip-leave', 'Leave', () => leaveRequest());
         const r = el('div', 'sh-plate', el('div', 'sh-label', 'Your launch request'), el('div', 'sh-chipline', chip.place, chip.wait), chip.reason, chip.what, chip.staleNote, chip.error, el('div', 'sh-btns', leave));
         r.dataset['scrim'] = '';
@@ -893,6 +1077,15 @@ export function createShell(deps: ShellDeps): Shell {
         side.prepend(r);
       }
       scrimFollow = SCRIM_FOLLOW_S;
+    }
+    if (ready && padReady && chip.root) {
+      const held = holdWords();
+      setText(readyChip.hold, held !== null ? `Held for ${held} more` : 'Held for you');
+      if (readyChip.request !== padReady.request) {
+        readyChip.request = padReady.request;
+        readyChip.what.replaceChildren(requestLine(padReady.request));
+      }
+      return;
     }
     if (!p || !chip.root) return;
     const w = S.queueWords(ctx(), p);
@@ -1264,6 +1457,8 @@ export function createShell(deps: ShellDeps): Shell {
     // While the calibration flies no key reaches the menu under it.
     if (calibrating) return true;
     if (modal) {
+      // A card the menu opened by itself takes no key in its first moment: the key was meant for the screen under it (N5).
+      if (!armed(modal)) return true;
       switch (action) {
         case 'menu:activate': {
           const e = focusId ? byFocusId(modal.root, focusId) : null;
@@ -1276,7 +1471,8 @@ export function createShell(deps: ShellDeps): Shell {
           cancelModal();
           return true;
         case 'menu:remove':
-          if (modal.remove && !modal.busy) {
+          // Only on a card the player asked for: one that came by itself has no destructive key (N5).
+          if (modal.remove && !modal.busy && !modal.unbidden) {
             const r = modal.remove;
             closeModal();
             r.run();
@@ -1568,6 +1764,8 @@ export function createShell(deps: ShellDeps): Shell {
         padReady.left -= realDt;
         if (padReady.left <= 0) lapsePad();
       }
+      // The ready pad's card, then a notice that waits: whenever no card is open and the menu is in view.
+      if (!modal && (padReady !== null || notices.length > 0)) offerCards();
       textClock += realDt;
       if (textClock >= 1 / TEXT_HZ) {
         textClock = 0;
@@ -1605,11 +1803,8 @@ export function createShell(deps: ShellDeps): Shell {
       overlayPanel = null;
       send({ type: 'left' });
       render();
-      if (pendingNotice) {
-        const n = pendingNotice;
-        pendingNotice = null;
-        openModal(n);
-      }
+      // Back at the menu: a pad that came up meanwhile, then what the host had to say about the flight.
+      offerCards();
     },
     openFlightMenu() {
       overlayPanel = null;
@@ -1621,28 +1816,29 @@ export function createShell(deps: ShellDeps): Shell {
       if (end.cause === 'rolledBack' && (st.main === 'title' || st.main === 'hub' || st.main === 'deploy')) {
         // The directory's word about a pad nobody came to: the ready card's own end, said once.
         if (padReady) lapsePad();
-        else if (lapsedFor <= 0) openModal(endWords(end));
+        else if (lapsedFor <= 0) queueNotice(endWords(end));
         return;
       }
       const words = endWords(end);
       if (st.main === 'flight' || st.main === 'flightMenu') {
-        // The camera rises back as after a leave; the card opens when it is at the menu (`left()`).
+        // A card that holds the flight menu goes first (review 2, N4): what it asked about is a flight that is
+        // over. The camera rises back as after a leave; the explanation opens when it is at the menu (`left()`).
+        if (modal) closeModal();
         overlayPanel = null;
-        pendingNotice = words;
+        notices.push(words);
         deps.intent({ kind: 'leave' });
         send({ type: 'ended' });
         render();
       } else if (st.main === 'transit') {
         deps.intent({ kind: 'riseBack', reason: end.reason });
         send({ type: 'spawnFailed' });
-        openModal(words);
-      } else if (st.main === 'leaving') pendingNotice = words;
-      else openModal(words);
+        queueNotice(words);
+      } else queueNotice(words);
     },
     focused: () => focusId,
     hooks: () => {
       const st = machine.state();
-      return { state: stateName(st), main: st.main, side: st.side, focus: focusId, scrimRects: lastScrimCount, spawn: flow().phase().kind, practice: practiceOn(), textRefreshes, screenChanges, rebuilds, modal: modal?.spec.name ?? null, lock: st.lock, chip: chip.root !== null, settings: settingsShown(st) ? (settingsPage ?? 'list') : null };
+      return { state: stateName(st), main: st.main, side: st.side, focus: focusId, scrimRects: lastScrimCount, spawn: flow().phase().kind, practice: practiceOn(), textRefreshes, screenChanges, rebuilds, modal: modal?.spec.name ?? null, modalReady: modal === null || (armed(modal) && !modal.busy), padReady: padReady !== null, lock: st.lock, chip: chip.root !== null, settings: settingsShown(st) ? (settingsPage ?? 'list') : null };
     },
     dispose() {
       window.removeEventListener('keydown', armTrap, { capture: true });

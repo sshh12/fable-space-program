@@ -122,6 +122,8 @@ export interface ModalSpec {
   primary: { text: string; run(value: string): ModalAnswer | Promise<ModalAnswer> };
   /** Esc. Absent = the card can only be confirmed. */
   secondary?: { text: string; run?(): void };
+  /** The primary action cannot be undone (a ship abandoned, a ready pad given up): the focus starts on the way out, so Enter alone never does it. */
+  irreversible?: boolean;
   /** Text that changes while the card is open (the hold of a ready pad). */
   live?(): string | null;
 }

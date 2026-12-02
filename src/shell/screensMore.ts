@@ -84,6 +84,7 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
     ctx.modal({
       name: 'abandon',
       tone: 'warn',
+      irreversible: true,
       title: 'Abandon this ship?',
       body: [el('p', 'sh-body', playerText(s.name, NAME_MAX), ` · ${where(s, ctx)}`), effect, 'Nobody can take it back, you included.'],
       primary: {

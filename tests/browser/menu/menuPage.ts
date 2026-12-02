@@ -18,6 +18,10 @@ export interface Hooks {
   screenChanges: number;
   rebuilds: number;
   modal: string | null;
+  /** False while the open card takes no key yet, or waits for its command's answer. */
+  modalReady: boolean;
+  /** A seat waits for the player (the ready pad as state). */
+  padReady: boolean;
   lock: string | null;
   chip: boolean;
   /** The page of Settings in view ('list' = its list), or null. */
@@ -43,6 +47,9 @@ declare global {
       hooks(): Hooks;
       transit(): { u: number; holding: boolean; steps: number[]; acknowledged: boolean; site: string; pad: string } | null;
       lastTransit(): LastTransit | null;
+      /** The vessels the shell acknowledged a spawn for, in order, and the vessel that is flown now. */
+      acknowledged(): string[];
+      flown(): string | null;
       setMenuHidden(on: boolean): void;
       exposure(): { ev100: number; targetEv100: number };
       tune(patch: Record<string, number | null>): Record<string, number | null>;
@@ -56,6 +63,8 @@ declare global {
         advance(seconds: number): void;
         setPadLoad(load: string): void;
         failNextCommand(reason: string): void;
+        failNextCancel(reason: string, answersOk?: boolean): void;
+        heldSeat: { vesselId: string; holdLeft: number } | null;
         rejectNext(message: string): void;
         setAckDelay(seconds: number): void;
         /** The waiting request's estimate grows by `seconds` for `kind` (`LaunchDelay`), stated until the queue next moves up. */
@@ -139,8 +148,19 @@ export async function heroSettled(page: Page, frames = 20): Promise<void> {
   await settle(page, frames);
 }
 
-/** Wait for a modal card by its name (null = none). */
-export const waitModal = (page: Page, name: string | null): Promise<unknown> => page.waitForFunction((n) => window.__shell!.hooks().modal === n, name, { timeout: 30_000 });
+/**
+ * Wait for a modal card by its name (null = none), and until it TAKES KEYS: a card the menu opens by itself (the
+ * ready pad, a notice) is deaf for its first moment, and a key pressed before would be lost, as a player's is.
+ */
+export const waitModal = (page: Page, name: string | null): Promise<unknown> =>
+  page.waitForFunction(
+    (n) => {
+      const h = window.__shell!.hooks();
+      return h.modal === n && (n === null || h.modalReady);
+    },
+    name,
+    { timeout: 30_000 },
+  );
 
 /**
  * What of the menu is CLIPPED: a plate that leaves the viewport, a bar, a rail or a box whose content is wider
