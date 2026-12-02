@@ -292,7 +292,7 @@ describe('a run that was killed', () => {
     expect(fs.readdirSync(snapshots())).toEqual([]);
   });
 
-  it('a directory without run.json is left for a minute and then removed; a file or a link under the snapshots is never touched', () => {
+  it('a half-made snapshot without run.json is left for a minute and then removed; a file, a link or somebody else\'s directory under the snapshots is never touched', () => {
     const unmarked = path.join(snapshots(), 'run-unmarked');
     fs.mkdirSync(path.join(unmarked, 'tree', 'src'), { recursive: true });
     fs.writeFileSync(path.join(unmarked, 'tree', 'src', 'half.ts'), 'half written');
@@ -303,15 +303,24 @@ describe('a run that was killed', () => {
     fs.writeFileSync(path.join(snapshots(), 'a-note.txt'), 'not a snapshot');
     const foreignLink = path.join(snapshots(), 'a-link');
     fs.symlinkSync(outside, foreignLink, 'junction');
+    // A directory that is not a snapshot: no run.json, and something in it that a snapshot never holds.
+    const foreign = path.join(snapshots(), 'somebody-elses');
+    fs.mkdirSync(path.join(foreign, 'tree'), { recursive: true });
+    fs.writeFileSync(path.join(foreign, 'notes.txt'), 'kept');
     const now = Date.now();
     expect(cleanDeadSnapshots(snapshots(), { now })).toEqual({ removed: [], kept: ['run-unmarked'], failed: [] });
     expect(cleanDeadSnapshots(snapshots(), { now: now + SNAPSHOT_UNMARKED_GRACE_MS + 5_000 })).toEqual({ removed: ['run-unmarked'], kept: [], failed: [] });
+    expect(cleanDeadSnapshots(snapshots(), { now: now + 10 * SNAPSHOT_MAX_AGE_MS, alive: () => false })).toEqual({ removed: [], kept: [], failed: [] });
     expect(fs.existsSync(unmarked)).toBe(false);
     expect(read(repo, 'node_modules/pkg/index.js')).toBe('module.exports = "the package";\n');
-    expect(fs.readdirSync(snapshots()).sort()).toEqual(['a-link', 'a-note.txt']);
+    expect(fs.readdirSync(snapshots()).sort()).toEqual(['a-link', 'a-note.txt', 'somebody-elses']);
+    expect(fs.readFileSync(path.join(foreign, 'notes.txt'), 'utf8')).toBe('kept');
     expect(fs.readFileSync(path.join(outside, 'precious.txt'), 'utf8')).toBe('intact');
     removeLink(foreignLink);
     fs.unlinkSync(path.join(snapshots(), 'a-note.txt'));
+    fs.unlinkSync(path.join(foreign, 'notes.txt'));
+    fs.rmdirSync(path.join(foreign, 'tree'));
+    fs.rmdirSync(foreign);
     expect(fs.readFileSync(path.join(outside, 'precious.txt'), 'utf8')).toBe('intact');
   });
 });

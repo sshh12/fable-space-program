@@ -338,12 +338,17 @@ export interface Cleaning {
   failed: string[];
 }
 
+/** What a snapshot's directory holds beside `run.json`: the export, the export's own index while it is made, the server's cache. */
+const SNAPSHOT_ENTRIES: readonly string[] = ['tree', 'index', 'index.lock', 'vite-cache'];
+
 /**
  * Remove the snapshots that dead runs left under `base`, links first. A snapshot is dead when the process
  * its `run.json` names is gone, when it is older than SNAPSHOT_MAX_AGE_MS, or when its pid is this very
- * process's and it was made before this process started (a pid given out again); a directory with no
- * readable `run.json` when it has stood unchanged for SNAPSHOT_UNMARKED_GRACE_MS. Never throws: what cannot
- * be removed is reported and tried again by the next run.
+ * process's and it was made before this process started (a pid given out again). A directory with no
+ * readable `run.json` is a snapshot only when it holds nothing but what a snapshot holds (a run killed in
+ * its first instant, a removal cut off before its last step), and is dead when it has stood unchanged for
+ * SNAPSHOT_UNMARKED_GRACE_MS; any other directory, file or link under `base` is somebody else's and is
+ * never touched. Never throws: what cannot be removed is reported and tried again by the next run.
  */
 export function cleanDeadSnapshots(base: string, o: { now?: number; alive?: (pid: number) => boolean } = {}): Cleaning {
   const now = o.now ?? Date.now();
@@ -366,7 +371,10 @@ export function cleanDeadSnapshots(base: string, o: { now?: number; alive?: (pid
       if (run && typeof run.pid === 'number' && typeof run.startedMs === 'number') {
         const reused = run.pid === process.pid && run.startedMs < processStartMs - 5000;
         dead = reused || !alive(run.pid) || now - run.startedMs > SNAPSHOT_MAX_AGE_MS;
-      } else dead = now - st.mtimeMs > SNAPSHOT_UNMARKED_GRACE_MS;
+      } else {
+        if (!namesIn(dir).every((entry) => SNAPSHOT_ENTRIES.includes(entry))) continue;
+        dead = now - st.mtimeMs > SNAPSHOT_UNMARKED_GRACE_MS;
+      }
       if (!dead) {
         out.kept.push(name);
         continue;
