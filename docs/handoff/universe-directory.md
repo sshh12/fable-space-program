@@ -12,6 +12,226 @@ the four adversarial cases written whole, the fuzzer's lane on real islands with
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
 fixed).
 
+## 0.00000 BUILDER F2 (THE RESTORE, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
+
+Review 1, blocker 3: "the directory cannot be restored". F2 built THE DIRECTORY'S SIDE whole and stopped
+there: `UniverseHost` (the islands, the far sets) is NOT restored yet (0.00000.G says exactly what is left).
+Commits are named `universe-directory: F2 ...`.
+
+**Suites at F2's last commit.** `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **45 files; 680 tests: 678 passed, 1 EXPECTED TO FAIL (island fuzzer seed 345, open as F1b left it), 1 skipped (the release-scale run), 0 failed**, 74 s; the mission on LocalSession holds the golden `d534fd6218d2189d` (bit-identical); typecheck of `src/universe src/session src/sim/orbit/conjunction src/core/contracts/universe.ts tests/universe tests/unit/session` OK; boundaries green (in that run). `FUZZ_RESTORE_SEQUENCES=1000 npx vitest run tests/universe/fuzz.test.ts`: green. NOT RUN by F2: `npm run test:mission`, the pressure run at release scale, the island gate of 1,000, the audit on the host suites.
+
+### 0.00000.A F2: restore. What restores, what does not yet
+
+| Piece | State |
+|---|---|
+| The contract's read side | DONE. `UniverseStorage.read(): StoredUniverse` (the last durable batch's `seq`, `upMs`, `wallMs`; vessel rows; removed ids; worldlines; the keyed documents by table; per island its checkpoint and journal tail; outages). `DirectoryWrite` gained `row` (20 tables, `DirectoryTable`) and `checkpoint`; `JournalRow.seq`; `VesselRow` gained `reservationTick`, `pad`, `fate`, `live`; a batch carries `wallMs` |
+| The reference rules of a store | DONE. `src/universe/stored.ts` `applyBatch` (the rules stated at `DirectoryWrite`, as code); `MemoryStorage` is that and nothing else, `lag()` / `settle()` make it durable LATER, `new MemoryStorage(n)` keeps no state (LocalSession) |
+| The suite ANY store runs | DONE. `tests/universe/storage-contract.ts` `storageContract(name, make)`: 6 tests; run on `MemoryStorage` both ways (`storage-contract.test.ts`, 12). server-persistence calls it with its Postgres store |
+| The restore entry | DONE for the directory: `restoreUniverse(deps, stored)` (= `new Universe(deps, stored)`), and `Universe.restarted(buildChanged)` (the outage, the resume window, every socket lost: the three things a restart is, in the order that matters) |
+| Every record written ahead | DONE: 0.00000.B. No entry of the two lists (0.000.E, 0.0000.E) is "NOT written" any more |
+| Timers | DONE: data (`src/universe/timers.ts`: key, up-time, order, kind, arguments), stored (`timer/<key>`), armed again to the same up-time AND the same order among equals. No timer holds a record: it names it |
+| Ids | DONE: 0.00000.C |
+| Write, then tell | DONE at the three places found: 0.00000.D |
+| Decisions that do not depend on history | DONE for what the suites reach: 0.00000.E |
+| The suite that decides, ON DIRECTORY RECORDS | DONE: 0.00000.F. Both fuzzer lanes, 1,000 sequences each, every sequence ALSO killed and restored every 5 to 17 operations (about 11,850 kills a lane): every answer, effect, write and timer's up-time equal |
+| The suite that decides, ON REAL ISLANDS | **NOT DONE**: `UniverseHost` has no restore. Items (a) island hashes and the long seeded scenario through the host do not exist |
+| `UniverseHost.restore` | **NOT DONE** (0.00000.G) |
+| The leftovers (item 7 of F2's brief: seed 345, finding 20 (a), `connect` sweeps first, ground relocation) | **NOT DONE**, none of them. Request -8 stands as filed |
+
+### 0.00000.B STATE AND WHERE IT IS WRITTEN (it replaces 0.000.E and 0.0000.E)
+
+HOW (three mechanisms, each in `src/universe/core.ts`, `records.ts`, `persist.ts`):
+1. A record that is SET or DELETED says so itself: `RecordMap` (clocks, islands, accounts, sessions, chains,
+   prompts, meetings, deferred, denied, busy; a clock's members and acceptances; `PadTimetable`'s callback).
+2. A VESSEL ROW says its own changes: the members of `VesselRec` that are accessors mark the row (`rows`: the
+   whole row is written) or its live part (`live`: the `mirror` document); `setState` marks the live part.
+   What is changed IN PLACE is said by whoever does it: `touchRow(rec)` (crafts, a member of the reservation).
+3. A record that is CHANGED IN PLACE is looked at when a rule took it through `u.clockOf(id)`, `u.islandRec(id)`,
+   `u.pilot(id)`, `u.accountRec(id)` / `u.account(id)` (the rule modules do; the scheduler, the report and
+   the messages read the maps themselves), or when somebody says `u.touch(table, key)`. A record that was
+   touched and did not change costs one comparison of its document and writes nothing (`changed.written`).
+At `flush()` `collectState` writes one `vessel` per changed row AS IT STANDS THEN and one `row` per changed
+document. THE CHECK THAT NOTHING IS MISSED: `tests/universe/restore-audit.ts` (`RESTORE_AUDIT=1`): every rig
+compares its directory with the one restored from its store MEMBER BY MEMBER, generically (a member a later
+builder adds is compared without anybody remembering to), after every batch, run and drain.
+
+| Record | Member | Where |
+|---|---|---|
+| `VesselRec` | status, holder, epoch, crafts, clockId, reservation (with its tick), lineage, expiry base and date, kind, `pad`, that its fate is watched | written: `vessel` (one per row and batch) |
+| | head, state, radius, mass, `integrated`, `inContact`, `softCapture`, `committedUpMs`, `revision`, `toldUpMs`, `restSinceTick`, `clearedTick` | written: in the `vessel` write (`live` and the row's columns), and ALONE as `mirror/<id>` (a list of 19) when nothing else changed: every report of an island, a relocation |
+| `goneIds` | | derived (`removed`) |
+| `shells`, `wanderers`, `owned`, `passiveCount` | | derived (the rows) |
+| `fateWatch` | | written (`VesselRow.fate`) |
+| `chains` | | written: `chain/<id>` (where it starts and the ticks it was asked to reach, in order: the same chain is computed again; how far a chain is computed IS state, U2) |
+| `shellLog`, `shellSeq`, the kept screenings, `screenWork` | | cache / count: empty after a restart |
+| `ClockRec` | everything but the next three | written: `clock/<id>` |
+| | `members`, `acceptedBy` | written: `member/<clock>/<account>`, `accepted/<clock>/<account>` (one document per account: the live clock holds a crowd) |
+| | `vessels` | derived (rows that are not passive and name the clock) |
+| | `planning` | transient (true inside one call) |
+| `IslandRec` | clock, epoch, body, `inputSeq`, merge, `thresholdWatch`, `copies`, `clearing` (with `later`, `laterByCommit`, `retryTick`), `heldFor`, `dissolved` | written: `island/<id>` |
+| | `tick`, the two reports' ticks and up-times | written: `look/<id>` (a list of 5; every report) |
+| | `vessels` | derived (rows it holds) |
+| | `refused` | transient |
+| `AccountRec` | everything but `cpuSpent` (links, follow, cooldowns, `timeMessageUpMs`, `lastProposalUpMs`, pressure, callsign, `removedShips`, last session, sessions) | written: `account/<id>` |
+| | `cpuSpent` | transient (a CPU clock a restart does not have) |
+| `PilotRec` | seat, clock, socket, hold, flown, target, `removedTold` (NEW) | written: `session/<account>` |
+| | `lastInputUpMs`, `lastStampedTick` | written: `input/<account>` (a list of 2; every input) |
+| `PadRec` | the pads, their limits | derived (site files, rules) |
+| | `withdrawn` | written: `pad/<site>/<pad>` |
+| | every interval, whole | written: `interval/<site>/<pad>@<vehicle>` (deleted when removed or pruned) |
+| The launch queue | every entry with what it was told | written: `queue/<order number>` |
+| `pendingLinks`, `meets`, `deferred`, `denied`, `busy` | | written: `prompt`, `meeting`, `deferred`, `denied`, `busy` |
+| Timers | every armed timer | written: `timer/<key>` |
+| The counters | `counter` (i, c, p, l, m, the queue's order), `timerSeq`, craft ids issued per vehicle | written: `meta/ids` |
+| The rules in force | | written: `meta/rules` (at the first batch and at `setRules`; a restore takes the store's) |
+| `liveHeldUntilUpMs`, `lastSweepWallMs` | | written: `meta/live`, `meta/sweep` |
+| Effects not handed out yet | | written: `meta/effects` (when a batch is written before its effects are drained) |
+| `restoredAt`, `changed`, `pending`, `hostJournals`, `upOverride` | | not state |
+
+COUNT: of F1's 17 and F1b's 7 "NOT written" entries, 0 remain. Derived: 7 (gone ids; the passive index, owner
+index and count; a clock's vessels; an island's vessels; the pads and their limits). Transient or cache: 5.
+
+### 0.00000.C Ids survive a restart (decision D53)
+
+THE COUNTER IS PERSISTED, in the same batch as the decision that used the number (`meta/ids`: the counter
+behind `i<n>`, `c<n>`, `p<n>`, `l<n>`, `m<n>` and the queue's order; the timers' order; how many craft ids each
+vehicle was given). WHY IT CANNOT COLLIDE: a batch is one transaction, so an id is durable exactly when the
+count above it is; a number whose batch was lost named nothing durable and nothing that was told (0.00000.D).
+The incarnation was NOT put into the ids (every id of every test and message would change, and it would add
+nothing the batch does not give). The default craft-id source is the directory's own now (the ids of
+`seededCraftIds`, counted in `craftIssued`); a server that hands in its own source must make it restart-safe
+itself. A journal row is named `(islandId, seq)` (`JournalRow.seq`, from 0, no gaps): THE HOST DOES NOT WRITE
+`seq` YET (0.00000.G).
+
+### 0.00000.D Write, then tell (decision D54)
+
+Places found where the package told before it wrote, and what was done:
+1. `HostMessages.take` handed out seat results, queue places, notices, pad releases, offers, the clocks and the
+   prompts before any batch: it now flushes first and holds each of those with the number of its batch until
+   `storage.durableSeq` has reached it (the island's own stream, operations, control frames, input
+   acknowledgements, events, is NOT held: 15.1 lets one batch of flight be flown again).
+2. An ANSWER of a call (`spawn`, `attach`, a time request) is returned before the batch: `ToldGate`
+   (`src/universe/told.ts`) holds it with `Universe.writeSeq`; a gateway releases it when durable. `writeSeq`
+   counts a batch that is still to be made (anything touched, any effect pending).
+3. A batch written BEFORE its effects were drained lost them at a crash: they are in the batch (`meta/effects`)
+   and the restored directory hands them out.
+Tests: `restore.test.ts` "a crash between two batches loses nothing that was told" (a store that lags: not
+told while not durable; the crash restores a directory without the decision; told once durable; the crash
+after that restores it; effects pending at the batch come out of the restored directory). NOT DONE:
+`UniverseHost` still flushes once per island control tick and LocalSession reads its stores, not `take`:
+nothing in LocalSession is gated (its store is durable at once).
+
+### 0.00000.E Decisions that do not depend on history (it adds to the four of F1b)
+
+A restored directory holds every map and set in KEY order. Changed to a total order on ids: the rate inputs
+of a clock's islands, the fate timers of the cohorts (the order timers are armed in is state), the removal of
+a row's copies, `rescreenAgainst`'s clocks, the prompts of a proposal and of an advance, the targets of a
+screening, the release of an island's copies (a jump, a dissolve, a fence, `tickClaims`), the merge's copies,
+the host's reservation requests; a run of `census` effects and a run of `worldline` writes are handed out by
+vessel id (`drainEffects`, `flush`). A pad interval is named by its VEHICLE (`intervalName`), not by its first
+tick: an interval cut to nothing shares its first tick with the next booking (found by the pad crowd).
+STILL BY INSERTION ORDER, not reached by any suite (each a first-of-equals only on exactly equal floats or a
+read): `claims.nearestMember` / `nearestOther`, `claims.refreshHold`, `pads.ts` 118 (the first clock found),
+`solid.carryLimit`'s walk (its answer is sorted). THE TWO-DIRECTORIES TESTS for `timeRules.jumpToClock` and
+`sessions.forkLostMembers` are STILL MISSING (both lanes of the fuzzer walk through both, killed and restored).
+
+### 0.00000.F The suites
+
+- `tests/universe/fuzz.test.ts`, "a directory killed and restored from its store goes on as the one that never
+  stopped": each sequence runs twice from one seed, once never stopped, once KILLED BEFORE EVERY n-th OPERATION
+  (n = 5 to 17 by the seed) with the effects of the operation before not yet handed out, restored from the
+  store, again and again (a restore of a restore of a restore). Compared line by line: what every operation
+  logged of its answers, every effect, every write of every batch, the next timer's up-time. The lane's
+  invariants hold on the restored directory. Default 60 sequences per lane; `FUZZ_RESTORE_SEQUENCES=1000` RAN
+  GREEN ON BOTH LANES (about 11,850 kills each). The model picks and walks by id in this lane (`Model.ordered`).
+- `tests/universe/restore.test.ts` (6): member-by-member equality, a restore writes and tells nothing, a
+  restore of a restore, a store read backwards; ids; a restart inside the resume window (40 s down: the live
+  clock stands and is held; every session lost at the restart; who resumes has seat, craft and place; the
+  queue of before is served in its order); an outage of 3 h (every date and "last seen" moved by it; nobody
+  resumes: seats end by the grace, the craft coasts, its owner's; the pad seat rolled back is in the list its
+  owner is told); pad hold and stay cap in UP-TIME (not expired by 40 s of wall time, not extended); the crash
+  between two batches.
+- `tests/universe/storage-contract.test.ts` (12), `restore-measure.test.ts` (3: the numbers below).
+- `RESTORE_AUDIT=1 npx vitest run tests/universe/<files>`: run on 18 files of the rule suites (416 tests):
+  clean but for three tests that changed a record behind the directory's back (they say `touchRow` now).
+  NOT RUN CLEAN on the host suites (`host`, `messages`, `adversarial-islands`, `clearing`, `fuzz-islands`, ...):
+  the first run stalled (an audit at every tick of every island); the audit now looks at every 97th batch
+  under a host and that run was not repeated: DO IT FIRST (0.00000.G 1).
+
+### 0.00000.G NOT DONE, exactly, in the order a successor takes it
+
+1. `RESTORE_AUDIT=1 FUZZ_SEQUENCES=150 FUZZ_PAD_SEQUENCES=60 npx vitest run tests/universe --exclude
+   tests/universe/measure.test.ts --exclude tests/universe/mutation.test.ts` (through `heavy.mjs`): every
+   difference it prints is a record changed in place without a touch UNDER A HOST (`host.ts` reads the maps
+   itself: `rec.bodyId`, `inputSeq` were found by hand; `messages.test`, `host.test`, `adversarial-islands`
+   showed differences before the sampling was added, not looked at).
+2. `UniverseHost.restore`. What exists for it: `IslandCheckpoint` and `checkpoint` in the contract and the
+   reducer; `StoredUniverse.islands`. What does NOT: (a) the host writes no `seq` on its journal rows and no
+   checkpoint (at `islandOpen`, at a cadence a server hands in: there is no rules field for it); (b) `after()`
+   must write the pending step run (`flushRun`) before `u.flush()`, so that an island's durable tick is its
+   reported tick; (c) the island from checkpoint and journal (`replayJournal` does it) with `replan` gathered
+   again for the ticks after the look tick; (d) what the host keeps beside an island (`MigratingIsland` is the
+   list: `opSeq`, `upkeepTick`, `replan`, `clones`, `orders`; and `behind`, the terrain hold); (e) THE HOST'S
+   OWN STATE: `orders` / `arrivals`, `inputSeq` by account, `carried` (the seats of a vessel that cruises with
+   its pilots), `neighbours` (the refresh tick decides when a copy is admitted), `arriving`; (f) THE FAR SETS:
+   vessels by value. `FarSet` (src/sim/island) has no codec, and nothing writes a vessel's dynamic state
+   (`dyn` of 15.2): a request `island-core-10` for `FarSet.encode()` / `decodeFarSet()` was NOT filed, because
+   the alternative (start with empty far sets and `HostOptions.materialise` from a store of `dyn` that
+   server-persistence owns) is the architecture's own and must be decided first; Reduced-tier pieces in flight
+   are in neither.
+3. The suite on real islands (item 5 of F2's brief): the long seeded scenario, island hashes at every later
+   control tick, full transcripts through `HostMessages`.
+4. UNDER A HOST THE STATE VECTOR OF `mirror` IS DERIVABLE (replay the island to its look tick and read it):
+   not built. Until it is, every report writes a `mirror` of 242 B per member (numbers below).
+5. The leftovers of the fix round, untouched: seed 345 and the island gate to 1,000; finding 20 (a); `connect`
+   sweeps first; two craft on the ground; the two-directories tests of 0.0000.C 4; the mutation table.
+   F2 added NO mutation twin: the restore has no rule switch.
+
+### 0.00000.H THE STORAGE CONTRACT, for server-persistence (measured 2026-12-02, this machine, other jobs running: provisional)
+
+- **One transaction** = one batch (`write`), whole or not at all. Batches are numbered from 1 without gaps; one
+  that was seen is passed over. A store may put several batches into one transaction; it may then keep only
+  the newest document of a `(table, key)` and the newest `vessel` of an id inside it. NEVER half a batch.
+- **What a restart reads, in this order** (`DIRECTORY_TABLES`; `loadState`): `meta` (rules, ids, the hold, the
+  sweep, pending effects), `account`, `clock`, `member`, `accepted`, `island`, `look`, the vessel rows with
+  `mirror` laid over them, `chain`, `session`, `input`, `pad`, `interval`, `queue`, `prompt`, `meeting`,
+  `deferred`, `denied`, `busy`, `timer`. Accounts before rows. The order of rows inside a table is not read.
+- **The time source of a restored directory** goes on from `stored.upMs`; `restarted(buildChanged)` measures
+  the outage from `stored.wallMs` to the wall clock.
+- **Numbers must come back to the bit, the sign of a zero included** (the suite checks it: jsonb does not keep
+  `-0`). A document is at most what its record is: a clock a few hundred bytes, the rules a few kB.
+- **Deliberately NOT stored**: the passive index, the owner index, the pads (site files), a clock's and an
+  island's vessel sets, the kept screenings and the shell log, `cpuSpent`, `refused`, `planning`. `holder`,
+  `reservation`, `account`, `clock`, `padInterval` are EVENTS (an event log may keep them): no restart reads them.
+- **Rows and bytes per decision** (JSON): a spawn that is seated 17 writes, 3.5 kB (the `vessel` 860 B); a
+  launch request that waits 7, 1.3 kB; a control input 1 `input` document, 71 B (the journal row is the
+  host's); a report of an island of one vessel 2 (`mirror` 242 B, `look` 103 B); a rate request to 100x 18,
+  3.5 kB; a session connects 5, 0.8 kB; a socket lost 3, 0.5 kB.
+- **A sweep over 51,000 rows**: the first after they were made gives every row its date: 50,000 `vessel`
+  writes, 46 MB, 188 ms with its batch; the next, with 1,000 accounts in session: 2,001 writes (an `account`
+  document and event per online account), 0.4 MB, 35 ms.
+- **A minute of a busy lobby** (40 pilots, each in an island reporting 30 times a second, 2 inputs a second, a
+  rate request each per 30 s, a launch per 10 s): 72,000 batches (1,200 a second: one per island and control
+  tick), 149,871 writes, 25.4 MB: 423 kB/s, 10.6 kB per pilot and second, of which the reports (`mirror`,
+  `look`) are 413 kB/s. AN HOUR: 1.5 GB raw. Keeping the newest of a key per 250 ms transaction: 55 kB/s for
+  the 40 (1.4 kB per pilot and second). Making a batch costs 3.4 us.
+- **Restore**: 51,000 vessel rows (45.6 MB as JSON, 894 B a row), 1,000 islands, 3,000 accounts, 1,000
+  sessions, 9,004 documents (1.3 MB): THE DIRECTORY IS RESTORED IN 122 TO 160 ms (2.4 to 3.1 us a row); the
+  in-process store is copied in 3 to 10 ms. Directory memory per passive row is as before (the bound of
+  `measure.test.ts` holds; the number was not read back).
+
+### 0.00000.I Decisions of F2
+
+| # | Decision | Why |
+|---|---|---|
+| D53 | Ids: the counter is persisted in the batch of the decision (0.00000.C) | It cannot collide and no id changes |
+| D54 | Write, then tell: at the pull (`take`), by the batch number, and `ToldGate` for answers; the island's stream is not held (0.00000.D) | 15.1 |
+| D55 | A restore is the state and nothing else; what a restart DOES is `restarted(buildChanged)`: the outage is the wall time since the store's last batch; the graces of U16 and of a pad begin AT THE RESTART, in up-time, for every session | 15.4, U19. A session that resumes inside its grace has everything; the pad's disconnect grace (30 s by default) is what bounds a seat on a pad, not the resume window |
+| D56 | What is removed while its owner's session exists but its socket is lost is kept for the owner's NEXT session (`PilotRec.removedTold`; `wentWhileAway` asks `connected`) | After a restart every owner is in that state: the seat a pad's grace rolled back was told to nobody |
+| D57 | The keyed state is one generic write (`row`: table, key, document) and the documents are the records themselves (`encodeDoc`: sets and maps in key order) less a named list of members | A member somebody adds is stored and compared without a second place to remember; a store never looks inside |
+| D58 | One `vessel` write per row and batch, as the row stands at the batch (not one per change) | Fewer bytes, and a row in the store is never older than its batch |
+| D59 | A clock's members and acceptances are documents of their own | With 1,000 pilots on the live clock a seat rewrote a document of 57 kB |
+
 ## 0.0000 THE SECOND FIX BUILDER (F1b, 2026-12-02): READ THIS FIRST. It overrides 0.000 and everything below where they differ
 
 F1b takes the rest of F1's list (0.000.F), one lead decision that changes finding 4's fix (D-U5) and the open

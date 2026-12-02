@@ -20,25 +20,29 @@ import type { UniverseRules } from '@/core/contracts/net';
 import { createChain, extendChain, type ForecastChain } from '@/sim/orbit/conjunction';
 import type { Timer, UniverseCore } from './core';
 import { padsOf } from './pads';
-import { VesselRec, type AccountRec, type ClockRec, type DeferredAct, type Effect, type IslandRec, type PilotRec, type QueueEntry } from './records';
+import { VesselRec, type AccountRec, type ClockRec, type DeferredAct, type Effect, type IslandRec, type MemberRec, type PilotRec, type QueueEntry } from './records';
 import { ruleOff } from './ruleSwitch';
 import { decodeDoc, docText, encodeDoc } from './stored';
 import { intervalName, type PadInterval } from './timetable';
 
 /**
  * The members of a record that are NOT in its document:
- *   clock    `vessels` (derived: the rows whose `clockId` it is), `planning` (true only inside one call);
+ *   clock    `vessels` (derived: the rows whose `clockId` it is), `planning` (true only inside one call),
+ *            `members` and `acceptedBy` (documents of their own, one per account: `member`, `accepted`);
  *   island   `vessels` (derived: the rows it holds), `refused` (which refused calls are in the journal already:
  *            after a restart a fenced holder's call is journaled once more), and the five members of `look`;
  *   account  `cpuSpent` (the CPU books of 26: of a clock a restart does not have);
  *   session  the two members of `input`.
  */
 const NOT_STORED = {
-  clock: ['vessels', 'planning'],
+  clock: ['vessels', 'planning', 'members', 'acceptedBy'],
   island: ['vessels', 'refused', 'tick', 'lastReportTick', 'lastReportUpMs', 'prevReportTick', 'prevReportUpMs'],
   account: ['cpuSpent'],
   session: ['lastInputUpMs', 'lastStampedTick'],
 } as const;
+
+/** Members below which a clock that was touched has all its members looked at (a bound of work, not a rule: `collectState`). */
+const SMALL_CLOCK = 32;
 
 /** The tables whose documents are written at every touch, without comparing them with what the store holds (they move at every control tick, and hold state vectors: `docText`). */
 const UNCOMPARED: readonly DirectoryTable[] = ['mirror', 'look'];
@@ -55,8 +59,9 @@ function intervalOf(u: UniverseCore, key: string): PadInterval | null {
 export function docOf(u: UniverseCore, table: DirectoryTable, key: string): StoredValue | null {
   switch (table) {
     case 'mirror': {
+      // As a list, in the order of `MIRROR` (it is written at every control tick of an island for every member it reports: no member names).
       const rec = u.vessels.get(key);
-      return rec ? (u.liveOf(rec) as unknown as StoredValue) : null;
+      return rec ? [rec.headTick, rec.bodyId, rec.landed, rec.x, rec.y, rec.z, rec.vx, rec.vy, rec.vz, rec.radius, rec.massKg, rec.integrated, rec.inContact, rec.softCapture, rec.committedUpMs, rec.revision, rec.toldUpMs, rec.restSinceTick, rec.clearedTick] : null;
     }
     case 'chain': {
       const chain = u.chains.get(key);
@@ -65,6 +70,15 @@ export function docOf(u: UniverseCore, table: DirectoryTable, key: string): Stor
     case 'clock': {
       const clock = u.clocks.get(key);
       return clock ? encodeDoc(clock, NOT_STORED.clock) : null;
+    }
+    case 'member': {
+      const at = key.indexOf('/');
+      const member = u.clocks.get(key.slice(0, at))?.members.get(key.slice(at + 1));
+      return member ? encodeDoc(member) : null;
+    }
+    case 'accepted': {
+      const at = key.indexOf('/');
+      return u.clocks.get(key.slice(0, at))?.acceptedBy.has(key.slice(at + 1)) ? 1 : null;
     }
     case 'island': {
       const island = u.islands.get(key);
@@ -193,6 +207,16 @@ export function collectState(u: UniverseCore, out: DirectoryWrite[]): void {
     for (const id of c.mirrors) set.add(id);
     c.mirrors.clear();
   }
+  // A clock that was touched and has few members: its members are looked at with it (whoever changed one of
+  // them in place had the clock in hand). A crowd (the live clock, a cohort) is not walked: its members are
+  // looked at when they are set, deleted or named (`UniverseCore.touchMembers`).
+  const clocks = c.keys.get('clock');
+  if (clocks) {
+    for (const id of clocks) {
+      const clock = u.clocks.get(id);
+      if (clock && clock.members.size <= SMALL_CLOCK) u.touchMembers(clock);
+    }
+  }
   // What is still to be handed to the host is part of the batch (`meta/effects`), and gone from it once it was handed out.
   if (u.effects.length > 0 || c.written.get('meta')?.has('effects')) u.touch('meta', 'effects');
   if (c.keys.size === 0 && c.tables.size === 0) return;
@@ -263,8 +287,31 @@ function stateInto(rec: VesselRec, live: VesselLive): void {
   rec.clearedTick = live.clearedTick;
 }
 
+/** The live part of a row from its `mirror` document (the list `docOf` makes). */
+function mirrorInto(rec: VesselRec, m: readonly StoredValue[]): void {
+  rec.headTick = m[0] as number;
+  rec.bodyId = m[1] as string;
+  rec.landed = m[2] as boolean;
+  rec.x = m[3] as number;
+  rec.y = m[4] as number;
+  rec.z = m[5] as number;
+  rec.vx = m[6] as number;
+  rec.vy = m[7] as number;
+  rec.vz = m[8] as number;
+  rec.radius = m[9] as number;
+  rec.massKg = m[10] as number;
+  rec.integrated = m[11] as boolean;
+  rec.inContact = m[12] as boolean;
+  rec.softCapture = m[13] as boolean;
+  rec.committedUpMs = m[14] as number;
+  rec.revision = m[15] as number;
+  rec.toldUpMs = m[16] as number;
+  rec.restSinceTick = m[17] as number | null;
+  rec.clearedTick = m[18] as number | null;
+}
+
 /** A row of the store as the record it was. A row written before `live` existed (no restart needs one of those: a store begins with this contract) has its index columns alone. */
-function recOf(row: VesselRow, mirror: VesselLive | null): VesselRec {
+function recOf(row: VesselRow, mirror: readonly StoredValue[] | null): VesselRec {
   const state = row.state;
   const rec = new VesselRec(row.vesselId, row.kind, row.crafts.map((c) => ({ ...c })), row.headTick, state ? state.bodyId : '', row.radius, row.massKg);
   rec.status = row.status;
@@ -278,8 +325,11 @@ function recOf(row: VesselRow, mirror: VesselLive | null): VesselRec {
   rec.expiryBaseWallMs = row.expiryBaseWallMs;
   rec.expiresWallMs = row.expiresWallMs;
   rec.pad = row.pad ?? null;
-  const live = mirror ?? row.live;
-  if (live) stateInto(rec, live);
+  // The live part: the mirror the store kept after the row, else the row's own (its head, state, radius and mass are the row's columns).
+  const own = row.live;
+  const liveState = own?.state ?? row.state;
+  if (mirror) mirrorInto(rec, mirror);
+  else if (own && liveState) stateInto(rec, { ...own, headTick: row.headTick, state: liveState, radius: row.radius, massKg: row.massKg });
   return rec;
 }
 
@@ -315,7 +365,9 @@ export function loadState(u: UniverseCore, stored: StoredUniverse, core: CoreLoa
 
   // Accounts before rows (an owner the directory had never heard of would be put on record as seen now).
   for (const [id, doc] of table('account')) u.accounts.set(id, { ...(decodeDoc(doc) as AccountRec), cpuSpent: [] });
-  for (const [id, doc] of table('clock')) u.clocks.set(id, { ...(decodeDoc(doc) as ClockRec), vessels: new Set() });
+  for (const [id, doc] of table('clock')) u.clocks.set(id, { ...(decodeDoc(doc) as ClockRec), vessels: new Set(), members: new Map(), acceptedBy: new Set() });
+  for (const [key, doc] of table('member')) u.clocks.get(key.slice(0, key.indexOf('/')))?.members.set(key.slice(key.indexOf('/') + 1), decodeDoc(doc) as MemberRec);
+  for (const [key] of table('accepted')) u.clocks.get(key.slice(0, key.indexOf('/')))?.acceptedBy.add(key.slice(key.indexOf('/') + 1));
   const liveClock = u.clocks.get('live');
   if (!liveClock) throw new Error('universe: the store holds no live clock');
   u.live = liveClock;
@@ -330,7 +382,7 @@ export function loadState(u: UniverseCore, stored: StoredUniverse, core: CoreLoa
   const mirrors = stored.rows.get('mirror') ?? new Map<string, StoredValue>();
   for (const id of [...stored.vessels.keys()].sort()) {
     const row = stored.vessels.get(id)!;
-    const rec = recOf(row, (mirrors.get(id) as VesselLive | undefined) ?? null);
+    const rec = recOf(row, (mirrors.get(id) as StoredValue[] | undefined) ?? null);
     rec.watch = u.rowWatch;
     u.vessels.set(id, rec);
     if (rec.status === 'tombstone') continue;

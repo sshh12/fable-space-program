@@ -128,6 +128,7 @@ export function socketLost(u: UniverseCore, accountId: string): void {
   // The member counts as asking 1x for itself; when the others run on, it is forked (U11).
   const member = clock.members.get(accountId);
   if (member) member.requestedRate = Math.min(member.requestedRate, 1);
+  u.touchMembers(clock, accountId);
   if (clock.kind !== 'live' && clock.kind !== 'cohort') forkLostMembers(u, clock);
 }
 

@@ -370,7 +370,11 @@ export function onClockStop(u: UniverseCore, clockId: string): void {
   const max = u.rules.time.physicsWarpMax;
   const drop = (rate: number): void => {
     clock.requestedRate = Math.min(clock.requestedRate, rate);
-    for (const m of clock.members.values()) m.requestedRate = Math.min(m.requestedRate, rate);
+    for (const m of clock.members.values()) {
+      if (m.requestedRate <= rate) continue;
+      m.requestedRate = rate;
+      u.touchMembers(clock, m.accountId);
+    }
   };
   switch (clock.untilWhy) {
     case 'encounter':
@@ -637,7 +641,12 @@ export function dropClockIfEmpty(u: UniverseCore, clock: ClockRec): boolean {
  */
 export function rebind(u: UniverseCore, clock: ClockRec): void {
   if (clock.kind === 'live' || clock.kind === 'cohort') {
-    for (const m of clock.members.values()) m.bound = true;
+    // (Only a member that changes is written ahead: this clock holds a crowd.)
+    for (const m of clock.members.values()) {
+      if (m.bound) continue;
+      m.bound = true;
+      u.touchMembers(clock, m.accountId);
+    }
     return;
   }
   const members = [...clock.members.values()];

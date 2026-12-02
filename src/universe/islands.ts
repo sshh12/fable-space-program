@@ -12,7 +12,7 @@ import { releaseCopy, tickClaims, tickClearing } from './claims';
 import type { UniverseCore } from './core';
 import { isLost, removeVessel } from './expiry';
 import { watchFate } from './fates';
-import { DIRECTORY_ACCOUNT, ticksOf, type ClockRec, type IslandRec, type VesselRec } from './records';
+import { DIRECTORY_ACCOUNT, byVessel, ticksOf, type ClockRec, type IslandRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { rescreenAgainst } from './screening';
 import { timerKind } from './timers';
@@ -349,7 +349,7 @@ export function absorb(u: UniverseCore, islandId: string, vesselId: string): boo
 export function dissolveIsland(u: UniverseCore, island: IslandRec): void {
   if (island.dissolved) return;
   island.dissolved = true;
-  if (!ruleOff('U4.release.dissolve')) for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'dissolved');
+  if (!ruleOff('U4.release.dissolve')) for (const copy of [...island.copies.values()].sort(byVessel)) releaseCopy(u, island, copy.vesselId, 'dissolved');
   if (island.mergeWith !== null) {
     const other = u.islandRec(island.mergeWith);
     if (other && !other.dissolved) {
@@ -410,7 +410,7 @@ export function completeMerge(u: UniverseCore, aId: string, bId: string): Island
     keep.vessels.add(id);
     handOver(u, rec, keep, tick);
   }
-  for (const copy of gone.copies.values()) {
+  for (const copy of [...gone.copies.values()].sort(byVessel)) {
     const mine = keep.copies.get(copy.vesselId);
     if (!mine || (mine.reservation !== 'granted' && copy.reservation === 'granted')) keep.copies.set(copy.vesselId, copy);
     const rec = u.vessels.get(copy.vesselId);
@@ -492,7 +492,7 @@ export function refusedCall(u: UniverseCore, island: IslandRec, epoch: number, c
 export function fenceIsland(u: UniverseCore, islandId: string): number | null {
   const island = u.islandRec(islandId);
   if (!island) return null;
-  if (!ruleOff('U4.release.fence')) for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'fenced');
+  if (!ruleOff('U4.release.fence')) for (const copy of [...island.copies.values()].sort(byVessel)) releaseCopy(u, island, copy.vesselId, 'fenced');
   island.epoch++;
   for (const id of island.vessels) {
     const rec = u.vessels.get(id);

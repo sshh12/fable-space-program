@@ -23,6 +23,7 @@ export const msOf = (seconds: number): number => Math.round(seconds * 1000);
  */
 export const byId = <T extends { id: string }>(a: T, b: T): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 export const byAccount = <T extends { accountId: string }>(a: T, b: T): number => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0);
+export const byVessel = <T extends { vesselId: string }>(a: T, b: T): number => (a.vesselId < b.vesselId ? -1 : a.vesselId > b.vesselId ? 1 : 0);
 
 /** The account id directory decisions are stamped with as island inputs: it sorts before every account. */
 export const DIRECTORY_ACCOUNT = '';

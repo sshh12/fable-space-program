@@ -135,20 +135,21 @@ export interface VesselRow {
    *   reservationTick  the island tick the reservation in force was granted at (null with no reservation);
    *   pad              the pad it stands on, as `site/pad`;
    *   fate             its fate is watched by the clock that paces it (U13);
-   *   live             what its island last reported of it and what the rules count from (`VesselLive`).
+   *   live             the members of `VesselLive` the row does not hold itself (its head, radius and mass are
+   *                    the row's; its state is the row's, and is here only for a tombstone, whose `state` is null).
    */
   reservationTick?: number | null;
   pad?: string | null;
   fate?: boolean;
-  live?: VesselLive;
+  live?: Omit<VesselLive, 'headTick' | 'state' | 'radius' | 'massKg'> & { state?: RowState };
 }
 
 /**
  * The part of a row that moves WITHOUT a written change of the row: what its island reported of it at the
  * island's last control tick, and the small counters the rules keep beside it. It is inside every `vessel`
- * write (`VesselRow.live`), and it is written ALONE, as the keyed row `mirror/<vesselId>`, when nothing else of
- * the row changed (every control tick of an island for each member it reports): a store keeps the newest
- * of the two, by the order of the writes.
+ * write (the row's own columns and `VesselRow.live`), and it is written ALONE, as the keyed document
+ * `mirror/<vesselId>`, when nothing else of the row changed (every control tick of an island for each member
+ * it reports): a store keeps the newest of the two, by the order of the writes.
  */
 export interface VesselLive {
   headTick: number;
@@ -180,10 +181,13 @@ export type StoredValue = null | boolean | number | string | StoredValue[] | { [
  * (`src/universe/restore.ts`: the directory's records with their sets and maps in key order); a store keeps
  * them as they are and never looks inside.
  *
- *   mirror    key vesselId     `VesselLive` of a row whose index columns did not change (deleted by the store
- *                               when a `vessel` or `removed` write of that id follows)
+ *   mirror    key vesselId     the live part of a row whose index columns did not change, as a list (`VesselLive`'s
+ *                               members with the state vector spelled out; deleted by the store when a `vessel` or
+ *                               `removed` write of that id follows)
  *   chain     key vesselId     the forecast chain somebody needed (U14): where it starts and how far it was asked
- *   clock     key clockId      a clock whole: schedule, host, members, proposals, acceptances, stop tick, U18 state
+ *   clock     key clockId      a clock: schedule, host, proposals, stop tick, U18 state (not its members: a crowd is on the live clock)
+ *   member    key clockId/accountId   one member of a clock: its vessel, whether it is bound, the rate it asks for
+ *   accepted  key clockId/accountId   that account accepted the request in force on that clock
  *   island    key islandId     an island as the directory knows it: clock, epoch, body, copies, U5 pairs, merge
  *   look      key islandId     the tick of the island and its last two reports (moves at every control tick)
  *   account   key accountId    links, follow, cooldowns, the windows of 26, the pressure date, the removed-while-away list
@@ -202,10 +206,10 @@ export type StoredValue = null | boolean | number | string | StoredValue[] | { [
  *             (the rules in force), `live` (the hold of the resume window), `sweep` (the last expiry sweep),
  *             `effects` (decisions not yet handed to the host when the batch was written)
  */
-export type DirectoryTable = 'mirror' | 'chain' | 'clock' | 'island' | 'look' | 'account' | 'session' | 'input' | 'pad' | 'interval' | 'queue' | 'prompt' | 'meeting' | 'deferred' | 'denied' | 'busy' | 'timer' | 'meta';
+export type DirectoryTable = 'mirror' | 'chain' | 'clock' | 'member' | 'accepted' | 'island' | 'look' | 'account' | 'session' | 'input' | 'pad' | 'interval' | 'queue' | 'prompt' | 'meeting' | 'deferred' | 'denied' | 'busy' | 'timer' | 'meta';
 
 /** Every table of `DirectoryTable`, in the order a restart reads them. */
-export const DIRECTORY_TABLES: readonly DirectoryTable[] = ['meta', 'account', 'clock', 'island', 'look', 'mirror', 'chain', 'session', 'input', 'pad', 'interval', 'queue', 'prompt', 'meeting', 'deferred', 'denied', 'busy', 'timer'];
+export const DIRECTORY_TABLES: readonly DirectoryTable[] = ['meta', 'account', 'clock', 'member', 'accepted', 'island', 'look', 'mirror', 'chain', 'session', 'input', 'pad', 'interval', 'queue', 'prompt', 'meeting', 'deferred', 'denied', 'busy', 'timer'];
 
 /**
  * A checkpoint of an island (15.1, 15.3): its bytes in the island codec at `tick`, and what its host keeps

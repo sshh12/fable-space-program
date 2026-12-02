@@ -16,7 +16,7 @@ import { dropClockIfEmpty, forkVessel, mayLeave, moveVesselToClock, newPrivateCl
 import type { UniverseCore } from './core';
 import { repaceFrom } from './fates';
 import { joinDistance, toPassive } from './islands';
-import { TPS, byAccount, msOf, ticksOf, type ClockRec, type PilotRec, type ProposalRec, type TimeAnswer, type VesselRec } from './records';
+import { TPS, byAccount, byVessel, msOf, ticksOf, type ClockRec, type PilotRec, type ProposalRec, type TimeAnswer, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { screenAgainstClock, screenVessel } from './screening';
 import { carryLimit, partyOf } from './solid';
@@ -55,8 +55,12 @@ function followersOn(u: UniverseCore, clock: ClockRec, accountId: string): strin
 
 /** The request in force on a clock is `author`'s: who has explicitly accepted it (5.2, carry limit). */
 function setAccepted(u: UniverseCore, clock: ClockRec, author: string, others: Iterable<string> = []): void {
-  clock.acceptedBy = new Set([author, ...followersOn(u, clock, author), ...others]);
+  // (In place: the set says what was added and deleted, and each is written ahead as a document of its own.)
+  const accepting = [author, ...followersOn(u, clock, author), ...others];
+  clock.acceptedBy.clear();
+  for (const accountId of accepting) clock.acceptedBy.add(accountId);
   for (const m of clock.members.values()) m.accepted = clock.acceptedBy.has(m.accountId);
+  u.touchMembers(clock);
 }
 
 /**
@@ -442,7 +446,7 @@ function leaveCopies(u: UniverseCore, clock: ClockRec): void {
   if (ruleOff('U4.release.jump')) return;
   for (const island of [...u.islands.values()]) {
     if (island.clockId !== clock.id || island.dissolved) continue;
-    for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'parted');
+    for (const copy of [...island.copies.values()].sort(byVessel)) releaseCopy(u, island, copy.vesselId, 'parted');
   }
 }
 
@@ -474,7 +478,11 @@ function jumpToTick(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: Vess
   }
   setAccepted(u, target, pilot.accountId, aboard);
   target.requestedRate = Math.min(target.requestedRate, 1);
-  for (const m of target.members.values()) m.requestedRate = Math.min(m.requestedRate, 1);
+  for (const m of target.members.values()) {
+    if (m.requestedRate <= 1) continue;
+    m.requestedRate = 1;
+    u.touchMembers(target, m.accountId);
+  }
   target.stopAtTick = null;
   // Every vessel that is still on the clock lands at the tick, on its own coast; each arrives beside
   // whatever is there (U5 treats it as the later arrival).
@@ -841,8 +849,10 @@ function finishAdvance(u: UniverseCore, group: ClockRec, proposal: ProposalRec, 
     const refusal = ruleOff('U9.coasting') ? null : jumpRefusal(u, rec, [...members, ...proposal.accepted], groupTick, toTick);
     if (refusal && !/carry limit/.test(refusal.reason ?? '')) return fail(refusal.reason ?? 'The way is not clean');
   }
-  group.acceptedBy = new Set(proposal.accepted);
+  group.acceptedBy.clear();
+  for (const accountId of proposal.accepted) group.acceptedBy.add(accountId);
   for (const m of group.members.values()) m.accepted = proposal.accepted.has(m.accountId);
+  u.touchMembers(group);
   leaveCopies(u, group);
   repaceFrom(u, group);
   for (const id of [...group.vessels].sort()) {

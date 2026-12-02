@@ -20,7 +20,7 @@ import type { Vec3 } from '@/core/math/vec3';
 import { committedTick, newClock, scheduleTick } from './clock';
 import { assertIssuedId, type CraftIdSource } from '@/sim/vessel';
 import { collectState, loadState } from './persist';
-import { TPS, VesselRec, ticksOf, type AccountRec, type ClockRec, type Craft, type DeferredAct, type Effect, type IslandRec, type PadRec, type PilotRec, type QueueEntry } from './records';
+import { TPS, VesselRec, ticksOf, type AccountRec, type ClockRec, type Craft, type DeferredAct, type Effect, type IslandRec, type MemberRec, type PadRec, type PilotRec, type QueueEntry } from './records';
 import { ruleOff } from './ruleSwitch';
 import { timerDue, type TimerArg } from './timers';
 
@@ -54,6 +54,72 @@ export class RecordMap<V> extends Map<string, V> {
   override clear(): void {
     if (this.mark) for (const key of this.keys()) this.mark(key);
     super.clear();
+  }
+}
+
+/** A set of ids that says which of its members were added or deleted (`RecordMap`'s sibling). */
+export class RecordSet extends Set<string> {
+  private mark: ((member: string) => void) | null = null;
+
+  watched(mark: (member: string) => void): this {
+    this.mark = mark;
+    return this;
+  }
+
+  override add(member: string): this {
+    this.mark?.(member);
+    return super.add(member);
+  }
+
+  override delete(member: string): boolean {
+    this.mark?.(member);
+    return super.delete(member);
+  }
+
+  override clear(): void {
+    if (this.mark) for (const member of this) this.mark(member);
+    super.clear();
+  }
+}
+
+/** The key of a member's document and of an acceptance: the clock and the account (a clock id holds no `/`). */
+export const memberKey = (clockId: string, accountId: string): string => `${clockId}/${accountId}`;
+
+/**
+ * The clocks. A CLOCK'S MEMBERS AND ITS ACCEPTANCES ARE DOCUMENTS OF THEIR OWN (`member/<clock>/<account>`,
+ * `accepted/<clock>/<account>`): the live clock holds a crowd, and a pilot who takes a seat on it must not
+ * rewrite the crowd. A clock that enters the directory gets a members map and an acceptance set that say
+ * what was set, added and deleted; a change INSIDE a member is said by `UniverseCore.touchMembers`.
+ */
+class ClockMap extends RecordMap<ClockRec> {
+  constructor(private readonly touch: (table: DirectoryTable, key: string) => void) {
+    super();
+    this.watched((id) => touch('clock', id));
+  }
+
+  override set(id: string, clock: ClockRec): this {
+    if (!(clock.members instanceof RecordMap)) {
+      const members = new RecordMap<MemberRec>();
+      for (const [accountId, m] of clock.members) members.set(accountId, m);
+      clock.members = members.watched((accountId) => this.touch('member', memberKey(id, accountId)));
+      for (const accountId of members.keys()) this.touch('member', memberKey(id, accountId));
+    }
+    if (!(clock.acceptedBy instanceof RecordSet)) {
+      const accepted = new RecordSet();
+      for (const accountId of clock.acceptedBy) accepted.add(accountId);
+      clock.acceptedBy = accepted.watched((accountId) => this.touch('accepted', memberKey(id, accountId)));
+      for (const accountId of accepted) this.touch('accepted', memberKey(id, accountId));
+    }
+    return super.set(id, clock);
+  }
+
+  override delete(id: string): boolean {
+    const clock = this.get(id);
+    if (clock) {
+      for (const accountId of clock.members.keys()) this.touch('member', memberKey(id, accountId));
+      for (const accountId of clock.acceptedBy) this.touch('accepted', memberKey(id, accountId));
+    }
+    return super.delete(id);
   }
 }
 
@@ -114,7 +180,7 @@ export class UniverseCore {
   readonly goneIds = new Set<string>();
   /** Every vessel id ever issued: an id is never reused (ARCHITECTURE 3). (No second entry per live row: the row itself says that its id is taken.) */
   readonly issuedIds = { has: (id: string): boolean => this.vessels.has(id) || this.goneIds.has(id) };
-  readonly clocks = new RecordMap<ClockRec>().watched((id) => this.touch('clock', id));
+  readonly clocks: RecordMap<ClockRec> = new ClockMap((table, key) => this.touch(table, key));
   readonly islands = new RecordMap<IslandRec>().watched((id) => {
     this.touch('island', id);
     this.touch('look', id);
@@ -309,6 +375,12 @@ export class UniverseCore {
     const account = this.accounts.get(id);
     if (account) this.touch('account', id);
     return account;
+  }
+
+  /** Members of a clock were changed in place (what they ask for, whether they are bound or have accepted): their documents are looked at by the next batch. `accountId`: that one alone. */
+  touchMembers(clock: ClockRec, accountId: string | null = null): void {
+    if (accountId !== null) this.touch('member', memberKey(clock.id, accountId));
+    else for (const id of clock.members.keys()) this.touch('member', memberKey(clock.id, id));
   }
 
   /** The index row of a vessel changed otherwise than through `writeRow` (nothing a client is told of): written whole by the next batch. */
@@ -682,7 +754,18 @@ export class UniverseCore {
       reservationTick: rec.reservation ? rec.reservation.tick : null,
       pad: rec.pad,
       fate: rec.clockId !== null && (this.fateWatch.get(rec.clockId)?.has(rec.id) ?? false),
-      live: this.liveOf(rec),
+      live: {
+        integrated: rec.integrated,
+        inContact: rec.inContact,
+        softCapture: rec.softCapture,
+        committedUpMs: rec.committedUpMs,
+        revision: rec.revision,
+        toldUpMs: rec.toldUpMs,
+        restSinceTick: rec.restSinceTick,
+        clearedTick: rec.clearedTick,
+        // (A tombstone has no state; a restart holds what the directory held of it.)
+        ...(rec.status === 'tombstone' ? { state: this.liveOf(rec).state } : {}),
+      },
     };
   }
 

@@ -24,7 +24,7 @@ import { chainStateAt, type ForecastChain } from '@/sim/orbit/conjunction';
 import type { UniverseCore } from './core';
 import { applyDeferred, removeVessel } from './expiry';
 import { appeared, armedMargin, handOver, islandInput, islandPilots, joinDistance, refusedCall, stamp } from './islands';
-import { TPS, ticksOf, type CopyRec, type IslandRec, type VesselRec } from './records';
+import { TPS, byVessel, ticksOf, type CopyRec, type IslandRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { guardTick, partyOf, solidWindow } from './solid';
 
@@ -623,7 +623,7 @@ export function tickClaims(u: UniverseCore, island: IslandRec): void {
   const own = ruleOff('U4.reserve.member');
   // (Before any copy leaves in this pass: what hangs together is judged on the island as it stands at this report.)
   const linked = own ? null : hangsTogether(u, island);
-  for (const copy of [...island.copies.values()]) {
+  for (const copy of [...island.copies.values()].sort(byVessel)) {
     const rec = u.vessels.get(copy.vesselId);
     if (!rec || rec.status !== 'passive') {
       island.copies.delete(copy.vesselId);

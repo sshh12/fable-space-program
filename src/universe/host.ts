@@ -1374,7 +1374,7 @@ export class UniverseHost {
   private reserve(h: HostedIsland, all: boolean): void {
     const rec = this.u.islands.get(h.id);
     if (!rec) return;
-    for (const copy of [...rec.copies.values()]) {
+    for (const copy of [...rec.copies.values()].sort((a, b) => (a.vesselId < b.vesselId ? -1 : a.vesselId > b.vesselId ? 1 : 0))) {
       if (copy.reservation === 'granted') continue;
       if (!all && h.island.integrationCause(copy.vesselId) !== 'margin') continue;
       this.u.beginReservation(h.id, copy.vesselId);
