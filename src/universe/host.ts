@@ -40,6 +40,7 @@
  * byte budget, is BEHIND (U18: held for terrain; its pilots are told why, in the provider's words); every
  * other island runs on. Every island and far set the host lets go of is disposed: its slots are released.
  */
+import type { ControlInputs } from '@/core/contracts/controls';
 import type { SimEvent } from '@/core/contracts/sim';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
@@ -151,6 +152,16 @@ export interface HostOptions {
   ownerOf?: (vessel: Vessel, craftId: string) => string | null;
 }
 
+/** The seat of a pilot aboard a vessel that moves between islands by value. */
+interface CarriedSeat {
+  accountId: string;
+  /** It flies the vessel (the helm): its controls are the latched ones. */
+  helm: boolean;
+  controls: ControlInputs;
+  sasHold: Vec3 | null;
+  reference: 'surface' | 'orbit';
+}
+
 /** One island as the host holds it. */
 export interface HostedIsland {
   readonly id: string;
@@ -209,7 +220,7 @@ export class UniverseHost {
   /** The neighbour lists of the islands (7.3): the passive vessels of other clocks that may come within the join distance before the next refresh. */
   private readonly neighbours = new Map<string, { tick: number; bodyId: string; ids: string[] }>();
   /** Vessels entered for a seat that the island of that seat has not taken in yet. */
-  private readonly arriving = new Map<string, { vessel: Vessel; bodyId: string; tick: number }>();
+  private readonly arriving = new Map<string, { vessel: Vessel; bodyId: string; tick: number; member?: AddOptions; seats?: CarriedSeat[] }>();
   /** The bodies that have a pad (the shared range of 9.4 is about them alone). */
   private padBodies: Set<string> | null = null;
   /** Keep every island's journal in memory (`journalOf`, `checkpoint`). A long flight that replays nothing turns it off; the rows are written to the store either way. */
@@ -665,7 +676,7 @@ export class UniverseHost {
           // (Reading the member brings an Armed one to the tick: the vessel that leaves is the vessel of this tick.)
           const m = h.island.member(input.vesselId);
           if (!m) return;
-          const left = { vessel: m.vessel, bornTick: m.bornTick, revision: m.revision, orbit: m.orbit, railsEvent: m.railsEvent };
+          const left = { vessel: m.vessel, bornTick: m.bornTick, revision: m.revision, orbit: m.orbit, railsEvent: m.railsEvent, pilot: m.pilot, attended: m.attended, seats: this.seatsOf(h.island, input.vesselId) };
           this.row(h, 'input', h.island.tick, input);
           const receipt = h.island.applyInput(input);
           if (receipt.report) this.absorb(h, receipt.report);
@@ -674,7 +685,19 @@ export class UniverseHost {
           // moves to another clock). The vessel itself goes back to the far set of the clock that paces it; a
           // copy made for this island is dropped. A row that is gone is a vessel that is gone.
           const row = u.vessels.get(input.vesselId);
-          if (row && !this.clones.has(left.vessel) && !this.farObject(input.vesselId)) {
+          const next = row && row.islandId !== null && row.islandId !== h.id ? u.islands.get(row.islandId) : null;
+          if (row && next && next.tick === h.island.tick && !this.clones.has(left.vessel) && (row.status === 'attended' || row.status === 'unattended')) {
+            // ON ITS WAY TO ANOTHER ISLAND AT THIS VERY TICK (a fork, a jump onto a clock of this tick): by value, exactly
+            // as it is. No far set touches it between: a member under thrust stays integrated, its engines, its
+            // attitude and its timers go on to the tick, and the pilots aboard keep their seats and what they latched.
+            this.arriving.set(input.vesselId, {
+              vessel: left.vessel,
+              bodyId: h.island.bodyId,
+              tick: h.island.tick,
+              member: { bornTick: left.bornTick, revision: left.revision, conic: left.orbit ? { orbit: left.orbit, event: left.railsEvent } : undefined, ...(left.pilot !== null ? { pilot: left.pilot } : {}), ...(left.attended ? { attended: true } : {}) },
+              seats: left.seats,
+            });
+          } else if (row && !this.clones.has(left.vessel) && !this.farObject(input.vesselId)) {
             const clockId = row.clockId ?? (row.status === 'passive' ? u.live.id : h.clockId);
             this.far(clockId).add(left.vessel, h.island.bodyId, h.island.tick, { bornTick: left.bornTick, revision: left.revision, orbit: left.orbit, railsEvent: left.railsEvent, order: this.orderOf(input.vesselId) });
             this.home.set(input.vesselId, clockId);
@@ -749,16 +772,20 @@ export class UniverseHost {
     const from = this.islandOfMember(vesselId);
     if (from && from !== h) {
       const m = from.island.member(vesselId)!;
-      const options: AddOptions = { bornTick: m.bornTick, revision: m.revision, conic: m.orbit ? { orbit: m.orbit, event: m.railsEvent } : undefined };
+      // (Who flies it and who is aboard move with the vessel: a merge or a split changes no seat.)
+      const options: AddOptions = { bornTick: m.bornTick, revision: m.revision, conic: m.orbit ? { orbit: m.orbit, event: m.railsEvent } : undefined, ...(m.pilot !== null ? { pilot: m.pilot } : {}), ...(m.attended ? { attended: true } : {}) };
+      const seats = this.seatsOf(from.island, vesselId);
       this.row(from, 'remove', from.island.tick, { vesselId, reason: 'left' });
       const vessel = from.island.remove(vesselId, 'left')!;
       this.add(h, vessel, options);
+      this.reseat(h, vesselId, seats);
       return;
     }
     const arriving = this.arriving.get(vesselId);
     if (arriving) {
       this.arriving.delete(vesselId);
-      this.add(h, arriving.vessel, { bornTick: arriving.tick, revision: 0 });
+      this.add(h, arriving.vessel, arriving.member ?? { bornTick: arriving.tick, revision: 0 });
+      this.reseat(h, vesselId, arriving.seats ?? []);
       return;
     }
     const row = this.u.vessels.get(vesselId);
@@ -768,6 +795,43 @@ export class UniverseHost {
     const o = at.far.take(vesselId, tick);
     if (!o) return;
     this.add(h, o.vessel, { bornTick: o.bornTick, revision: o.revision, conic: o.orbit ? { orbit: o.orbit, event: o.railsEvent } : undefined, entering: waited || o.waiting ? true : undefined });
+  }
+
+  /** The seats of the pilots aboard a member as its island holds them: who is at the helm, and what each has latched. */
+  private seatsOf(island: Island, vesselId: string): CarriedSeat[] {
+    const out: CarriedSeat[] = [];
+    const helm = island.member(vesselId)?.pilot ?? null;
+    for (const p of this.u.pilotsAboard(vesselId, true)) {
+      const seat = island.seatOf(p.accountId);
+      if (!seat || seat.vesselId !== vesselId) continue;
+      out.push({ accountId: p.accountId, helm: p.accountId === helm, controls: { ...seat.controls, translate: { ...seat.controls.translate } }, sasHold: seat.sasHold ? { ...seat.sasHold } : null, reference: seat.reference });
+    }
+    return out;
+  }
+
+  /**
+   * The seats a vessel came with are taken again in the island it entered (6.1: a hand-over moves a vessel BY
+   * VALUE, and who is aboard, who flies and what was latched are part of it): journaled inputs of that island,
+   * stamped by the directory at the island's tick. The helm's seat exists already (the vessel was added with
+   * its pilot); it gets its latched controls and its velocity reference back, so a burn goes on.
+   */
+  private reseat(h: HostedIsland, vesselId: string, seats: readonly CarriedSeat[]): void {
+    const rec = this.u.islands.get(h.id);
+    if (!rec || seats.length === 0) return;
+    const give = (input: IslandInput): void => {
+      this.row(h, 'input', h.island.tick, input);
+      const receipt = h.island.applyInput(input);
+      if (receipt.report) this.absorb(h, receipt.report);
+    };
+    for (const s of seats) {
+      const at = (): { tick: number; accountId: string; seq: number } => ({ tick: h.island.tick, accountId: s.accountId, seq: rec.inputSeq++ });
+      if (!s.helm) {
+        give({ ...at(), kind: 'seat', vesselId, aboard: true });
+        continue;
+      }
+      give({ ...at(), kind: 'reference', vesselId, reference: s.reference });
+      give({ ...at(), kind: 'controls', vesselId, controls: s.controls, sasHold: s.sasHold });
+    }
   }
 
   /** A member leaves its island for the far set of the clock that paces it: on its conic, held on its body, or in the Reduced tier. */

@@ -279,6 +279,11 @@ export class UniverseCore {
     return this.batchSeq;
   }
 
+  /** The number of the batch that holds, or will hold, everything decided so far (against `storage.durableSeq`: what is not durable yet is provisional, 15.1). */
+  get writeSeq(): number {
+    return this.batchSeq + (this.pending.length > 0 ? 1 : 0);
+  }
+
   get pendingWrites(): number {
     return this.pending.length;
   }

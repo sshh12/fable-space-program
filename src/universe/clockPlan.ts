@@ -172,6 +172,29 @@ function situation(u: UniverseCore, clock: ClockRec, tick: number): Situation {
   return { cap, limitedBy };
 }
 
+/**
+ * The highest rate a pilot may request now, as a factor (the time strip's `maxRate`): what the situation of
+ * its clock allows (U6), and on the live or a cohort clock, where a rate request forks, what its own vessel's
+ * does. The largest warp level that is not above that cap.
+ */
+export function maxRateOf(u: UniverseCore, accountId: string): number {
+  const pilot = u.pilots.get(accountId);
+  const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
+  if (!pilot || !clock) return WARP_LEVELS[0];
+  const own = clock.kind === 'private' || clock.kind === 'shared';
+  const judged: ClockRec = own ? clock : { ...clock, kind: 'private', behindRate: null, vessels: new Set(pilot.vesselId !== null ? [pilot.vesselId] : []) };
+  const cap = situation(u, judged, u.tickOf(clock)).cap;
+  let best: number = WARP_LEVELS[0];
+  for (const l of WARP_LEVELS) if (l <= cap) best = l;
+  return best;
+}
+
+/** The interval a warp at `rate` is screened over (U10), ticks: it grows with the rate, and is never shorter than a day. */
+export function screenWindowTicks(u: UniverseCore, rate: number): number {
+  void u;
+  return Math.max(ticksOf(86400), Math.round(rate * 20 * TPS));
+}
+
 /** The rate a clock's host or bound members ask for. */
 function requested(clock: ClockRec): number {
   if (clock.kind === 'live' || clock.kind === 'cohort') return 1;
@@ -379,7 +402,7 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
       }
       if (!blocked) {
         // U10: screened in a window that grows with the rate; the clock is cleared to its end and no further.
-        const windowTicks = Math.max(ticksOf(86400), Math.round(rate * 20 * TPS));
+        const windowTicks = screenWindowTicks(u, rate);
         const far = Math.min(stop.tick ?? now + windowTicks, now + windowTicks);
         const screened = ruleOff('U10.screen') ? { first: null, computedTo: far } : screenClock(u, clock, now, far);
         const lead = ticksOf(t.encounterLeadTime);

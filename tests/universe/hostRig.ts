@@ -9,7 +9,7 @@ import type { JournalRow } from '@/core/contracts/universe';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { Island } from '@/sim/island';
 import type { Vessel } from '@/sim/vessel';
-import { UniverseHost, type HostFate } from '@/universe/host';
+import { UniverseHost, type HostFate, type HostOptions } from '@/universe/host';
 import type { Effect, VesselRec } from '@/universe/records';
 import { orbiter } from '../unit/sim-island/helpers';
 import { flatTerrain } from '../unit/sim-world/helpers';
@@ -34,13 +34,15 @@ export interface HostRig extends Rig {
   seat(accountId: string, vesselId: string, clockId?: string | null): { islandId: string; island: Island; clockId: string };
   /** Move up-time by `seconds` and let the executor bring every island to its plan. */
   run(seconds: number, options?: { maxSteps?: number }): void;
+  /** The same with the await protocol of the terrain (7.6): for islands near the ground. `each` is called after every slice of a tenth of a second. */
+  fly(seconds: number, each?: () => void): Promise<void>;
   island(vesselId: string): Island | null;
   journal(islandId: string): JournalRow[];
 }
 
-export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES): Promise<HostRig> {
+export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, options: Partial<Omit<HostOptions, 'universe'>> = {}): Promise<HostRig> {
   const base = await rig(rules);
-  const host = new UniverseHost({ universe: base.u, terrain: flatTerrain(base.defs) });
+  const host = new UniverseHost({ universe: base.u, terrain: flatTerrain(base.defs), ...options });
   const leo = base.system.body(base.earth).radius + 400_000;
   const out: HostRig = {
     ...base,
@@ -77,6 +79,16 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES): Pr
         base.time.advance(slice);
         done += slice;
         host.run({ upMs: base.time.upMs() }, options);
+      }
+    },
+    async fly(seconds, each) {
+      const total = Math.round(seconds * 1000);
+      for (let done = 0; done < total; ) {
+        const slice = Math.min(100, total - done);
+        base.time.advance(slice);
+        done += slice;
+        await host.runAwaited({ upMs: base.time.upMs() });
+        each?.();
       }
     },
     island(vesselId) {

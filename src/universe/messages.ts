@@ -1,0 +1,982 @@
+/**
+ * THE TYPED MESSAGES OF THE HOST (docs/ARCHITECTURE.md 13.3, 14; src/core/contracts/net.ts, protocol 4): one
+ * function per message over the state of a `UniverseHost` and its directory, in the exact types of the wire
+ * contract, and `HostMessages`, which listens to a host and hands each session what it must be sent, in order.
+ *
+ * WHAT A REPLICA OF AN ISLAND IS GIVEN (tier A). A client holds its pilot's island as a predicting replica
+ * (island-core hand-off 1.4, 1.7). It is the server's island at every control tick when it is given:
+ *
+ *   islandEnter   the island in the island codec, when the pilot enters it AND WHENEVER IT RE-FORMED: a call
+ *                 on the island that no operation of the wire carries (a member added or taken by formation, a
+ *                 merge, a split, a directory input: reservation, seat, timer, rate, merge tick, destruct, a
+ *                 clearing pair; another pilot's control input). The journal says which calls those are;
+ *   islandOp      every operation of the island's reports as it is (its stamp, its vessel id, its body, its
+ *                 checksum), numbered per island;
+ *   inputAck      every input of the pilot with the tick it was applied at: the replica applies its own input
+ *                 at that tick, after the operations of that stamp. It is sent BEFORE an `islandEnter` of the
+ *                 same batch: the island of an `islandEnter` holds every input acknowledged before it (applied,
+ *                 or queued for its tick), so the client retires them all.
+ *
+ * `islandKey` is the exact pose of every stepped member (for a viewer that does not predict, and as the check of
+ * one that does); `islandDelta` is built against a key with the WIRE'S OWN quantiser, which the caller hands
+ * in (`PoseQuantiser`: src/universe may not import src/net).
+ *
+ * THE PROVISIONAL FLAG (15.1, decision 53 d). An event carries `provisional: true` while the write-ahead batch
+ * that holds its tick is not durable (`UniverseStorage.durableSeq` behind the directory's batch number); the
+ * `durable` message says up to which tick the pilot's island is.
+ *
+ * Nothing here keeps simulation state: every function reads the host. No name of a body, a vehicle or a site,
+ * and no number of the rules, is stated here.
+ */
+import type { BodyId, SiteId } from '@/core/contracts/defs';
+import type {
+  CensusDeltaDocument,
+  CensusEntry,
+  CensusPatch,
+  CensusSnapshotDocument,
+  ClockMessage,
+  Conjunction,
+  ConjunctionsMessage,
+  DeltaPose,
+  DurableMessage,
+  EventMessage,
+  InputAckMessage,
+  IslandDeltaMessage,
+  IslandEnterMessage,
+  IslandKeyMessage,
+  IslandOpMessage,
+  KeyVessel,
+  NameInfoMessage,
+  NoticeMessage,
+  OsculatingElements,
+  PadsMessage,
+  PresenceSummary,
+  Prompt,
+  PromptsMessage,
+  RelevantDeltaMessage,
+  RelevantFullMessage,
+  RosterEntry,
+  RosterMessage,
+  RulesMessage,
+  SeatResultMessage,
+  ServerMessage,
+  ShipRecord,
+  ShipsMessage,
+  SpawnQueuedMessage,
+  TimeOffer,
+  WireControlState,
+} from '@/core/contracts/net';
+import type { SimEvent } from '@/core/contracts/sim';
+import type { JournalRow } from '@/core/contracts/universe';
+import type { Quat } from '@/core/math/quat';
+import { quat } from '@/core/math/quat';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import type { AppliedOp, Island, IslandInput, IslandMember } from '@/sim/island';
+import { makeOrbit, propagate } from '@/sim/orbit';
+import { vesselReadouts } from '@/sim/vessel/facade';
+import { rejoinOffer } from './behind';
+import { clockState, upMsAtTick } from './clock';
+import { localState, maxRateOf, screenWindowTicks } from './clockPlan';
+import { expiryOf } from './expiry';
+import type { HostFate, HostListener, UniverseHost } from './host';
+import { TPS, type ClockRec, type Effect, type VesselRec } from './records';
+import { screenVessel } from './screening';
+import { limitTickFor, partyOf, viewOf } from './solid';
+import type { Universe } from './universe';
+
+/** The pose of a member as a delta is quantised from it (the wire's `IslandPose`). */
+export interface PoseState {
+  pos: Vec3;
+  vel: Vec3;
+  att: Quat;
+  rate: Vec3;
+}
+
+/** The wire's quantiser of a pose against a key (`quantizePose` of src/net): handed in by whoever may import src/net. */
+export type PoseQuantiser = (key: KeyVessel, dtTicks: number, cur: PoseState, out: DeltaPose) => void;
+
+/** A key with the vessel ids its slots name (a delta names a vessel by its slot in the last key). */
+export interface KeyFrame {
+  message: IslandKeyMessage;
+  vesselIds: string[];
+}
+
+const f32 = Math.fround;
+
+/**
+ * "For ever" as a census entry states it: the largest distance from its head a tick of an entry can lie at on
+ * the wire (the codec's signed varint, 2^52 - 1 ticks: 1.2 million years, beyond every tick a clock can reach
+ * under the lead cap). A protocol constant, not a rule; request universe-directory-3 asks for its name in net.ts.
+ */
+export const CENSUS_FOR_EVER_TICKS = 2 ** 52 - 1;
+
+/** The number of an island in every frame of it (u32, unique in the lobby while the island lives): the directory's own count of its islands. */
+export function islandNumber(islandId: string): number {
+  const n = /^i(\d+)$/.exec(islandId);
+  if (n) return Number(n[1]) >>> 0;
+  // An island that was not numbered by this directory: FNV-1a of its id.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < islandId.length; i++) h = Math.imul(h ^ islandId.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
+// ------------------------------------------------------------------------------------------- the island
+
+/** `islandEnter`: the complete island at its tick, in the island codec (raw; a gateway may deflate the blob). */
+export function islandEnterOf(host: UniverseHost, islandId: string): IslandEnterMessage | null {
+  const h = host.islands.get(islandId);
+  const rec = host.u.islands.get(islandId);
+  if (!h || !rec) return null;
+  const bytes = h.island.encode();
+  return { type: 'islandEnter', island: islandNumber(islandId), islandId, epoch: rec.epoch, tick: h.island.tick, members: h.island.members.map((m) => m.vessel.id), state: { encoding: 'raw', rawLength: bytes.length, bytes } };
+}
+
+/** `islandOp`: one operation of an island's report, as it is. `seq` is the island's count of its operations. */
+export function islandOpOf(host: UniverseHost, islandId: string, op: AppliedOp, seq: number): IslandOpMessage {
+  return { type: 'islandOp', island: islandNumber(islandId), epoch: host.u.islands.get(islandId)?.epoch ?? 0, tick: op.tick, seq, vesselId: op.vesselId, body: op.body, checksum: op.checksum };
+}
+
+const axis = (x: number): number => Math.max(-127, Math.min(127, Math.round(x * 127)));
+
+/** The applied control state of a member as island frames carry it: the helm's latched controls, SAS and RCS. */
+export function wireControlsOf(island: Island, m: IslandMember): WireControlState {
+  const v = m.vessel;
+  const seat = m.pilot !== null ? island.seatOf(m.pilot) : null;
+  const c = seat?.controls ?? v.appliedControls;
+  const hold = seat?.sasHold ?? v.sas.holdDir;
+  return {
+    throttle: Math.max(0, Math.min(255, Math.round(c.throttle * 255))),
+    pitch: axis(c.pitch),
+    yaw: axis(c.yaw),
+    roll: axis(c.roll),
+    tx: axis(c.translate.x),
+    ty: axis(c.translate.y),
+    tz: axis(c.translate.z),
+    sasEnabled: v.sas.enabled,
+    rcsEnabled: v.rcsEnabled,
+    fineControl: v.fineControl,
+    sasMode: v.sas.mode,
+    sasHold: hold ? { x: f32(hold.x), y: f32(hold.y), z: f32(hold.z) } : null,
+    velocityReference: seat?.reference ?? 'orbit',
+  };
+}
+
+const poseOf = (m: IslandMember): PoseState => ({ pos: m.vessel.r, vel: m.vessel.v, att: m.vessel.q, rate: m.vessel.w });
+
+/**
+ * `islandKey`: the exact state of every STEPPED member at the island's tick (a member on rails, at rest or Armed
+ * is a function of the tick on both sides). Position and velocity are the member's own in the island's frame
+ * (offsets from the reference orbit where the island has one), float64; attitude and rates as float32 values;
+ * `acc` the proper acceleration of a thrusting member in island axes.
+ */
+export function islandKeyOf(host: UniverseHost, islandId: string): KeyFrame | null {
+  const h = host.islands.get(islandId);
+  if (!h) return null;
+  const vessels: KeyVessel[] = [];
+  const vesselIds: string[] = [];
+  for (const m of h.island.members) {
+    if (m.mode !== 'integrated') continue;
+    const v = m.vessel;
+    const a = v.thrust > 0 ? quat.rotate(v.q, v.properAccel) : null;
+    vessels.push({
+      slot: vessels.length,
+      pos: { ...v.r },
+      vel: { ...v.v },
+      att: { x: f32(v.q.x), y: f32(v.q.y), z: f32(v.q.z), w: f32(v.q.w) },
+      rate: { x: f32(v.w.x), y: f32(v.w.y), z: f32(v.w.z) },
+      acc: a ? { x: f32(a.x), y: f32(a.y), z: f32(a.z) } : null,
+      controls: wireControlsOf(h.island, m),
+    });
+    vesselIds.push(v.id);
+  }
+  return { message: { type: 'islandKey', island: islandNumber(islandId), tick: h.island.tick, vessels }, vesselIds };
+}
+
+/**
+ * `islandDelta`: the stepped members at the island's tick against `key`, quantised by the wire's own
+ * quantiser. Null when the stepped members are no longer those of the key (a key must be sent: a delta
+ * names a vessel by its slot in the last key) or the island is gone.
+ */
+export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFrame, quantise: PoseQuantiser): IslandDeltaMessage | null {
+  const h = host.islands.get(islandId);
+  if (!h || h.island.tick < key.message.tick) return null;
+  const stepped = h.island.members.filter((m) => m.mode === 'integrated');
+  if (stepped.length !== key.vesselIds.length || stepped.some((m, i) => m.vessel.id !== key.vesselIds[i])) return null;
+  const dt = h.island.tick - key.message.tick;
+  return {
+    type: 'islandDelta',
+    island: key.message.island,
+    tick: h.island.tick,
+    keyTick: key.message.tick,
+    vessels: stepped.map((m, slot) => {
+      const pose = {} as DeltaPose;
+      quantise(key.message.vessels[slot]!, dt, poseOf(m), pose);
+      const now = wireControlsOf(h.island, m);
+      const was = key.message.vessels[slot]!.controls;
+      const same = (Object.keys(now) as (keyof WireControlState)[]).every((k) => (k === 'sasHold' ? JSON.stringify(now.sasHold) === JSON.stringify(was.sasHold) : now[k] === was[k]));
+      return { slot, pose, controls: same ? null : now, partFast: null, contact: null };
+    }),
+  };
+}
+
+/** One acknowledged input of a pilot: its sequence number, the tick it was stamped for and the tick it was applied at. */
+export interface AppliedInput {
+  seq: number;
+  stampTick: number;
+  appliedTick: number;
+}
+
+/** `inputAck`: the pilot's inputs as applied: inclusive ranges of those applied at their stamp, one entry for each applied later. */
+export function inputAckOf(inputs: readonly AppliedInput[], marginMs: number | null): InputAckMessage {
+  const stamped: { from: number; to: number }[] = [];
+  const late: { seq: number; appliedTick: number }[] = [];
+  for (const a of [...inputs].sort((x, y) => x.seq - y.seq)) {
+    if (a.appliedTick !== a.stampTick) late.push({ seq: a.seq, appliedTick: a.appliedTick });
+    else if (stamped.length > 0 && stamped[stamped.length - 1]!.to === a.seq - 1) stamped[stamped.length - 1]!.to = a.seq;
+    else stamped.push({ from: a.seq, to: a.seq });
+  }
+  return { type: 'inputAck', marginMs: marginMs === null ? null : Math.round(marginMs * 10) / 10, stamped, late };
+}
+
+// --------------------------------------------------------------------------------------------- the clock
+
+/** The actions the time model offers a pilot now (5.4): the rejoin of U18, what its target's relation offers, a fixed meeting. */
+export function offersOf(u: Universe, accountId: string): TimeOffer[] {
+  const pilot = u.pilots.get(accountId);
+  const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
+  if (!pilot || !clock) return [];
+  const out: TimeOffer[] = [];
+  const rejoin = rejoinOffer(u, accountId);
+  if (rejoin) out.push(rejoin);
+  const target = pilot.target !== null ? u.vessel(pilot.target) : null;
+  if (target && target.id !== pilot.vesselId) out.push(...viewOf(u, target, clock, accountId, u.tickOf(clock)).offers);
+  const meet = u.meets.get(accountId);
+  if (meet) out.push({ kind: 'meet', accountId: meet.with, atTick: meet.tick, label: 'MEET' });
+  return out;
+}
+
+/** `clock`: the pilot's own clock (`own`) or the live clock (`live`), with what the time strip needs beside it. */
+export function clockMessageOf(u: Universe, accountId: string, role: 'own' | 'live'): ClockMessage | null {
+  const pilot = u.pilots.get(accountId);
+  const clock = role === 'live' ? u.live : pilot?.clockId ? u.clocks.get(pilot.clockId) ?? null : null;
+  if (!clock) return null;
+  return {
+    type: 'clock',
+    role,
+    clock: clockState(clock, (id) => u.callsignOf(id), (id) => u.isIdle(id)),
+    maxRate: role === 'own' ? maxRateOf(u, accountId) : 1,
+    offers: role === 'own' ? offersOf(u, accountId) : [],
+  };
+}
+
+// -------------------------------------------------------------------------------------------- the census
+
+/** A whole number of milliseconds, or null (the wire carries `expiresWallMs` as whole ms). */
+const wholeMs = (ms: number | null): number | null => (ms === null ? null : Math.round(ms));
+
+/**
+ * One object of the universe as every viewer receives it. The forecast is what the directory has computed
+ * for it (at least its first patch; a landed vessel has none): the first patch starts at the head and the
+ * last ends at `chainEndTick`. Whether it is solid for a viewer is the viewer's to decide from this (U2).
+ */
+export function censusEntryOf(u: Universe, rec: VesselRec): CensusEntry {
+  const head = u.headOf(rec);
+  const chain = rec.landed ? null : u.chainOf(rec, rec.headTick + 1);
+  // A chain that never ends (a clear orbit; a vessel at rest has none) ends "for ever" after its head.
+  const forEver = head + CENSUS_FOR_EVER_TICKS;
+  const chainEndTick = chain ? Math.min(chain.endTick, forEver) : forEver;
+  const patches: CensusPatch[] = [];
+  if (chain) for (const p of chain.patches) patches.push({ bodyId: p.bodyId, conic: p.orbit.conic, fromTick: p.fromTick, toTick: Math.min(p.toTick, chainEndTick), forecast: true });
+  const expiry = expiryOf(u, rec);
+  return {
+    vesselId: rec.id,
+    craftIds: rec.crafts.map((c) => c.craftId),
+    kind: rec.kind,
+    name: rec.crafts[0]?.name ?? rec.id,
+    vehicleId: rec.crafts[0]?.vehicleId ?? '',
+    ownerIds: rec.crafts.map((c) => c.ownerId),
+    ownerCallsigns: rec.crafts.map((c) => (c.ownerId === null ? null : u.callsignOf(c.ownerId))),
+    bodyId: rec.bodyId,
+    patches,
+    landed: rec.landed ? { bodyId: rec.bodyId, latitude: rec.x, longitude: rec.y, altitude: rec.z } : null,
+    headTick: head,
+    horizonTick: chain ? chain.horizonTick : null,
+    chainEndTick,
+    clockId: rec.status === 'passive' ? null : rec.clockId,
+    reservedBy: rec.reservation ? rec.reservation.clockId : null,
+    limitTick: limitTickFor(u, rec, null),
+    // (On the wire the radius travels on a 1 cm grid, rounded up: stated so here, so that both sides hold one number.)
+    radius: Math.ceil(rec.radius * 100) / 100,
+    expiresWallMs: wholeMs(expiry.atWallMs),
+    thrusting: rec.integrated,
+    revision: rec.revision,
+  };
+}
+
+/** A census entry as a public document carries it: no name and no callsign (names are static metadata, fetched once). */
+export function documentEntryOf(entry: CensusEntry): CensusEntry {
+  return { ...entry, name: '', ownerCallsigns: entry.ownerCallsigns.map(() => null) };
+}
+
+/** `nameInfo`: the names of vessels and the callsigns of accounts a client asked for; ids the universe does not know are left out. */
+export function nameInfoOf(u: Universe, vesselIds: readonly string[], accountIds: readonly string[]): NameInfoMessage {
+  const vessels: { id: string; name: string }[] = [];
+  for (const id of vesselIds) {
+    const rec = u.vessels.get(id);
+    if (rec && rec.status !== 'tombstone') vessels.push({ id, name: rec.crafts[0]?.name ?? id });
+  }
+  const accounts: { id: string; callsign: string }[] = [];
+  for (const id of accountIds) {
+    const a = u.accounts.get(id);
+    if (a) accounts.push({ id, callsign: a.callsign });
+  }
+  return { type: 'nameInfo', vessels, accounts };
+}
+
+/**
+ * The public census of the spheres of influence (tier C2): a snapshot and sequence-numbered deltas, the same
+ * for every viewer. `build` is O(rows of the sphere); a delta is answered from the changes kept since
+ * `keep` builds ago, else the client fetches the snapshot.
+ */
+export class CensusBook {
+  private readonly spheres = new Map<BodyId, { seq: number; revisions: Map<string, number>; log: { seq: number; changed: string[]; removed: string[] }[] }>();
+
+  constructor(
+    private readonly u: Universe,
+    /** When a client polls again, s (the publisher's setting, 13.1), and how many builds of changes are kept for deltas. */
+    private readonly pollAfterS: number,
+    private readonly keep: number,
+  ) {}
+
+  private rows(soi: BodyId): VesselRec[] {
+    const out: VesselRec[] = [];
+    for (const rec of this.u.vessels.values()) if (rec.status !== 'tombstone' && rec.bodyId === soi) out.push(rec);
+    return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+
+  /** Look at the sphere again: a new sequence number when anything changed since the last look. */
+  build(soi: BodyId): number {
+    let s = this.spheres.get(soi);
+    if (!s) this.spheres.set(soi, (s = { seq: 0, revisions: new Map(), log: [] }));
+    const changed: string[] = [];
+    const seen = new Set<string>();
+    for (const rec of this.rows(soi)) {
+      seen.add(rec.id);
+      if (s.revisions.get(rec.id) !== rec.revision) {
+        s.revisions.set(rec.id, rec.revision);
+        changed.push(rec.id);
+      }
+    }
+    const removed: string[] = [];
+    for (const id of [...s.revisions.keys()]) {
+      if (seen.has(id)) continue;
+      s.revisions.delete(id);
+      removed.push(id);
+    }
+    if (changed.length > 0 || removed.length > 0 || s.seq === 0) {
+      s.seq++;
+      s.log.push({ seq: s.seq, changed, removed: removed.sort() });
+      if (s.log.length > this.keep) s.log.splice(0, s.log.length - this.keep);
+    }
+    return s.seq;
+  }
+
+  snapshot(soi: BodyId): CensusSnapshotDocument {
+    const seq = this.build(soi);
+    return { type: 'censusSnapshot', soi, seq, wallMs: Math.round(this.u.wall), tick: this.u.liveTick(), pollAfterS: this.pollAfterS, entries: this.rows(soi).map((r) => documentEntryOf(censusEntryOf(this.u, r))) };
+  }
+
+  /** The changes from `baseSeq` to now; null when that base is no longer kept (or was never built): the snapshot is the answer. */
+  delta(soi: BodyId, baseSeq: number): CensusDeltaDocument | null {
+    const seq = this.build(soi);
+    const s = this.spheres.get(soi)!;
+    if (baseSeq > seq || baseSeq < 1) return null;
+    const first = s.log[0];
+    if (baseSeq < seq && (!first || first.seq > baseSeq + 1)) return null;
+    const changed = new Set<string>();
+    const removed = new Set<string>();
+    for (const entry of s.log) {
+      if (entry.seq <= baseSeq) continue;
+      for (const id of entry.changed) {
+        changed.add(id);
+        removed.delete(id);
+      }
+      for (const id of entry.removed) {
+        removed.add(id);
+        changed.delete(id);
+      }
+    }
+    const entries: CensusEntry[] = [];
+    for (const id of [...changed].sort()) {
+      const rec = this.u.vessels.get(id);
+      if (rec && rec.status !== 'tombstone' && rec.bodyId === soi) entries.push(documentEntryOf(censusEntryOf(this.u, rec)));
+    }
+    return { type: 'censusDelta', soi, seq, baseSeq, wallMs: Math.round(this.u.wall), tick: this.u.liveTick(), pollAfterS: this.pollAfterS, changed: entries, removed: [...removed].sort() };
+  }
+}
+
+/** Where a row is about `bodyId` at `tick` on its committed coast (no chain is kept for a clear orbit); null when it is not there. */
+function coastAt(u: Universe, rec: VesselRec, bodyId: string, tick: number): { r: Vec3; v: Vec3 } | null {
+  if (rec.landed) {
+    if (rec.bodyId !== bodyId) return null;
+    const s = u.stateAt(rec, Math.max(tick, rec.headTick));
+    if (!s) return null;
+    const about = u.system.stateRoot(bodyId, Math.max(tick, rec.headTick) / TPS);
+    return { r: v3.sub(s.r, about.r), v: v3.sub(s.v, about.v) };
+  }
+  if (rec.status === 'passive' && u.shells.get(rec.bodyId)?.has(rec.id)) {
+    if (rec.bodyId !== bodyId) return null;
+    const at = propagate(makeOrbit(bodyId, u.system.body(bodyId).mu, { x: rec.x, y: rec.y, z: rec.z }, { x: rec.vx, y: rec.vy, z: rec.vz }, rec.headTick / TPS), Math.max(tick, rec.headTick) / TPS);
+    return { r: at.r, v: at.v };
+  }
+  const s = localState(u, rec, Math.max(tick, u.headOf(rec)));
+  return s && s.bodyId === bodyId ? { r: s.r, v: s.v } : null;
+}
+
+/**
+ * The ids of a pilot's RELEVANT SET (tier C1): its own ships, its target, the vessels of its party, stations,
+ * and every vessel about its body within `distance` of its own (the session's subscription; the directory
+ * states no default). Sorted.
+ */
+export function relevantIdsOf(u: Universe, accountId: string, distance: number): string[] {
+  const out = new Set<string>();
+  for (const id of u.owned.get(accountId) ?? []) out.add(id);
+  const pilot = u.pilots.get(accountId);
+  if (pilot?.target) {
+    const t = u.vessel(pilot.target);
+    if (t) out.add(t.id);
+  }
+  for (const mate of partyOf(u, accountId)) {
+    const p = u.pilots.get(mate);
+    if (p?.vesselId) out.add(p.vesselId);
+  }
+  const own = pilot?.vesselId ? u.vessel(pilot.vesselId) : null;
+  const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
+  const tick = clock ? u.tickOf(clock) : null;
+  const me = own && tick !== null ? coastAt(u, own, own.bodyId, tick) : null;
+  for (const rec of u.vessels.values()) {
+    if (rec.status === 'tombstone' || out.has(rec.id)) continue;
+    if (rec.crafts.some((c) => c.station)) {
+      out.add(rec.id);
+      continue;
+    }
+    if (!me || !own || tick === null || rec.bodyId !== own.bodyId) continue;
+    const s = coastAt(u, rec, own.bodyId, tick);
+    if (s && v3.dist(s.r, me.r) <= distance) out.add(rec.id);
+  }
+  return [...out].filter((id) => u.vessels.get(id)?.status !== 'tombstone').sort();
+}
+
+/** The osculating elements of a thrusting craft of the relevant set (sent at 1 Hz while it thrusts). */
+export function elementsOf(u: Universe, rec: VesselRec): OsculatingElements | null {
+  if (rec.landed || !rec.integrated) return null;
+  const tick = u.headOf(rec);
+  const o = makeOrbit(rec.bodyId, u.system.body(rec.bodyId).mu, { x: rec.x, y: rec.y, z: rec.z }, { x: rec.vx, y: rec.vy, z: rec.vz }, rec.headTick / TPS);
+  return { vesselId: rec.id, tick, bodyId: rec.bodyId, conic: o.conic };
+}
+
+/** `conjunctions`: the pilot's screened encounters (inside `Ra + Rb + encounterMargin`) and warnings (inside the arrival clearance) over the window a warp is screened with. */
+export function conjunctionsOf(u: Universe, accountId: string): ConjunctionsMessage | null {
+  const pilot = u.pilots.get(accountId);
+  const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
+  const rec = pilot?.vesselId ? u.vessel(pilot.vesselId) : null;
+  if (!pilot || !clock || !rec) return null;
+  const list: Conjunction[] = [];
+  if (!rec.landed && !rec.integrated) {
+    const from = u.tickOf(clock);
+    const to = from + screenWindowTicks(u, Math.max(1, clock.rate));
+    const exempt = partyOf(u, accountId);
+    const t = u.rules.time;
+    const seen = new Set<string>();
+    for (const hit of screenVessel(u, rec, clock, exempt, from, to, t.encounterMargin).hits) {
+      seen.add(hit.id);
+      list.push({ otherVesselId: hit.id, tick: hit.tick, distance: hit.distance, relSpeed: hit.relSpeed, severity: 'encounter' });
+    }
+    for (const hit of screenVessel(u, rec, clock, exempt, from, to, t.jumpArrivalClearance).hits) {
+      if (!seen.has(hit.id)) list.push({ otherVesselId: hit.id, tick: hit.tick, distance: hit.distance, relSpeed: hit.relSpeed, severity: 'warning' });
+    }
+    list.sort((a, b) => a.tick - b.tick || (a.otherVesselId < b.otherVesselId ? -1 : 1));
+  }
+  return { type: 'conjunctions', list };
+}
+
+// ---------------------------------------------------------------------------------- events and durability
+
+/**
+ * True while what the directory has decided so far is not durable: the batch that holds it (the next one,
+ * when writes are pending) is beyond the store's `durableSeq`.
+ */
+export function provisionalNow(u: Universe): boolean {
+  return u.storage.durableSeq < u.writeSeq;
+}
+
+/** `event`: a simulation event with its tick and the epoch of its holder, provisional until its batch is durable. */
+export function eventMessageOf(event: SimEvent, tick: number, epoch: number, provisional: boolean): EventMessage {
+  return { type: 'event', tick, epoch, event: provisional ? { ...event, provisional: true } : event };
+}
+
+/** `durable`: the tick up to which an island is durable (what a batch that the store has made durable held of it). */
+export function durableOf(tick: number): DurableMessage {
+  return { type: 'durable', tick };
+}
+
+// ------------------------------------------------------------------------- the menu's and the map's stores
+
+/** `pads`: the pads of the sites a session watches (replaces the list). */
+export function padsMessageOf(u: Universe, siteIds: readonly SiteId[]): PadsMessage {
+  return { type: 'pads', pads: siteIds.flatMap((id) => u.padStates(id)) };
+}
+
+/** `spawnQueued` from the directory's effect: the place and the honest wait, with the server's wall clock. */
+export function spawnQueuedOf(u: Universe, e: Extract<Effect, { kind: 'spawnQueued' }>): SpawnQueuedMessage {
+  return { type: 'spawnQueued', reqId: e.reqId, position: e.position, etaSeconds: e.etaSeconds, serverMs: Math.round(u.wall), padClass: e.padClass };
+}
+
+/** `seatResult` from the directory's effect. */
+export function seatResultOf(e: Extract<Effect, { kind: 'seatResult' }>): SeatResultMessage {
+  return { type: 'seatResult', reqId: e.reqId, result: e.ok && e.vesselId !== null ? { ok: true, vesselId: e.vesselId, clockId: e.clockId } : { ok: false, reason: e.reason ?? 'Refused', alternative: null } };
+}
+
+/** `notice` from the directory's effect: the keep-out of an island above its budget, else information. */
+export function noticeOf(e: Extract<Effect, { kind: 'notice' }>): NoticeMessage {
+  return { type: 'notice', kind: e.notice === 'keepOut' ? 'keepOut' : 'info', text: e.text, untilUpMs: e.untilUpMs };
+}
+
+/** `prompts`: the open prompt cards of an account (replaces the list): proposals it must answer, links and meetings asked of it. */
+export function promptsOf(u: Universe, accountId: string): PromptsMessage {
+  const prompts: Prompt[] = [];
+  for (const clock of u.clocks.values()) {
+    const member = clock.members.get(accountId);
+    if (!member) continue;
+    for (const p of clock.proposals) {
+      if (p.accepted.has(accountId) || p.declined.has(accountId) || p.fromAccountId === accountId) continue;
+      if (!member.bound && clock.hostAccountId !== accountId) continue;
+      const advance = p.kind === 'advance';
+      prompts.push({ id: p.id, kind: advance ? 'advanceRequest' : 'warpProposal', fromCallsign: p.fromCallsign, text: advance ? `${p.fromCallsign} asks you to advance to their time` : `${p.fromCallsign} proposes ${p.rate}x`, expiresUpMs: p.expiresUpMs, onExpire: 'decline' });
+    }
+  }
+  for (const [id, link] of u.pendingLinks) {
+    if (link.to !== accountId) continue;
+    const from = u.callsignOf(link.from);
+    prompts.push({ id, kind: link.meetTick === null ? 'link' : 'meet', fromCallsign: from, text: link.meetTick === null ? `${from} asks to link` : `${from} asks to meet`, expiresUpMs: null, onExpire: 'decline' });
+  }
+  return { type: 'prompts', prompts: prompts.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
+}
+
+/** `rules`: the rules document in force. */
+export function rulesOf(u: Universe): RulesMessage {
+  return { type: 'rules', rules: u.rules };
+}
+
+/** Who is where, for the title and the hub. */
+export function presenceOf(u: Universe): PresenceSummary {
+  const byBody: Record<BodyId, number> = {};
+  let flying = 0;
+  for (const p of u.pilots.values()) {
+    const rec = p.vesselId !== null ? u.vessel(p.vesselId) : null;
+    if (!rec) continue;
+    flying++;
+    byBody[rec.bodyId] = (byBody[rec.bodyId] ?? 0) + 1;
+  }
+  return { online: u.pilots.size, flying, byBody, queued: u.queue.length };
+}
+
+/** `roster`, the lobby list: every connected pilot as the asker sees it (one page; the gateway pages it). */
+export function rosterOf(u: Universe, accountId: string): RosterMessage {
+  const me = u.pilots.get(accountId);
+  const mine = me?.clockId ? u.clocks.get(me.clockId) : null;
+  const party = partyOf(u, accountId);
+  const entries: RosterEntry[] = [];
+  for (const p of [...u.pilots.values()].sort((a, b) => (a.accountId < b.accountId ? -1 : 1))) {
+    if (p.accountId === accountId) continue;
+    const rec = p.vesselId !== null ? u.vessel(p.vesselId) : null;
+    const theirs = p.clockId ? u.clocks.get(p.clockId) : null;
+    entries.push({
+      accountId: p.accountId,
+      callsign: u.callsignOf(p.accountId),
+      relation: rec !== null && rec.id === me?.vesselId ? 'docked' : 'lobby',
+      vesselId: rec?.id ?? null,
+      bodyId: rec?.bodyId ?? null,
+      timeOffset: mine && theirs ? u.tickOf(theirs) - u.tickOf(mine) : 0,
+      linked: party.has(p.accountId),
+      blocked: false,
+    });
+  }
+  return { type: 'roster', filter: 'lobby', cursor: null, next: null, entries };
+}
+
+/** `ships`: the account's ships (My Ships), each with the row's facts and the vessel's own figures where the host holds the vessel. */
+export function shipsOf(host: UniverseHost, accountId: string): ShipsMessage {
+  const u = host.u;
+  const ships: ShipRecord[] = [];
+  const pilot = u.pilots.get(accountId);
+  const live = u.liveTick();
+  for (const id of [...(u.owned.get(accountId) ?? [])].sort()) {
+    const rec = u.vessels.get(id);
+    if (!rec || rec.status === 'tombstone') continue;
+    const at = host.vesselOf(id);
+    let crew = 0;
+    let deltaV = 0;
+    if (at) {
+      for (const p of at.vessel.parts) crew += p.command ? p.command.crew.length : 0;
+      const h = at.islandId !== null ? host.islands.get(at.islandId) : null;
+      const far = h ? null : host.farObject(id);
+      const env = h ? h.island.environmentOf(id) : far ? far.far.envOf(far.object, u.headOf(rec) / TPS) : null;
+      if (env) deltaV = vesselReadouts(at.vessel, env).deltaVTotal;
+    }
+    const body = u.system.body(rec.bodyId);
+    let orbit: ShipRecord['orbit'] = null;
+    let situation = 'Landed';
+    if (!rec.landed) {
+      const o = makeOrbit(rec.bodyId, body.mu, { x: rec.x, y: rec.y, z: rec.z }, { x: rec.vx, y: rec.vy, z: rec.vz }, rec.headTick / TPS);
+      const c = o.conic;
+      const closed = c.e < 1;
+      orbit = { apoapsisAltitude: closed ? c.p / (1 - c.e) - body.radius : Number.MAX_VALUE, periapsisAltitude: c.p / (1 + c.e) - body.radius, inclination: c.inc };
+      const top = Math.max(body.def.atmosphere ? body.def.atmosphere.simTop : 0, body.def.terrain ? body.def.terrain.maxElevation : 0);
+      situation = rec.integrated ? 'In flight' : !closed ? 'Escaping' : orbit.periapsisAltitude > top ? 'In orbit' : 'Sub-orbital';
+    }
+    const flownBy = u.pilotsAboard(rec.id, true).map((p) => p.accountId);
+    const others = u.ownersOf(rec).filter((o) => o !== accountId);
+    for (const c of rec.crafts) {
+      if (c.ownerId !== accountId || !c.command) continue;
+      ships.push({
+        craftId: c.craftId,
+        vesselId: rec.id,
+        name: c.name,
+        vehicleId: c.vehicleId,
+        isAssembly: rec.crafts.length > 1,
+        members: others.map((o) => u.callsignOf(o)),
+        situation,
+        bodyId: rec.bodyId,
+        orbit,
+        surface: rec.landed ? { latitude: rec.x, longitude: rec.y } : null,
+        crew,
+        deltaVRemaining: deltaV,
+        lastFlownWallMs: Math.round(u.accounts.get(accountId)?.lastSessionWallMs ?? rec.expiryBaseWallMs),
+        expiry: expiryOf(u, rec),
+        nodesSaved: 0,
+        sessionState: flownBy.length === 0 ? 'idle' : flownBy.includes(accountId) ? (pilot?.vesselId === rec.id ? 'flownHere' : 'flownElsewhere') : 'flownByOther',
+        flownBy: flownBy.length > 0 && !flownBy.includes(accountId) ? u.callsignOf(flownBy[0]!) : null,
+        headTick: u.headOf(rec),
+        presence: u.headOf(rec) > live ? 'recordedEcho' : 'solid',
+      });
+    }
+  }
+  return { type: 'ships', ships };
+}
+
+// ------------------------------------------------------------------------------------------ the assembler
+
+interface IslandLog {
+  /** Every operation reported since the island was made, as its message. */
+  ops: IslandOpMessage[];
+  /** Calls that no operation carries, for everybody: the island re-formed. */
+  reforms: number;
+  /** Control inputs applied, by their author (re-forms for everybody else). */
+  inputsBy: Map<string, number>;
+  /** (batch number, island tick) at the control-tick writes that are not durable yet, and the tick up to which the island is. */
+  written: { seq: number; tick: number }[];
+  durableTick: number;
+}
+
+interface Feed {
+  islandId: string | null;
+  epoch: number;
+  /** The island's re-forms this session has been sent the island for, and how many of its operations. */
+  signature: number;
+  opCursor: number;
+  acks: AppliedInput[];
+  marginMs: number | null;
+  queue: ServerMessage[];
+  ownClock: boolean;
+  liveClock: boolean;
+  prompts: boolean;
+  relevantSeq: number;
+  relevantSent: Map<string, number> | null;
+  durableTick: number;
+}
+
+/**
+ * Listens to a host (`host.taps`) and assembles, per session, the messages it must be sent since the last
+ * `take`, in order. The policy of WHEN to send keys, deltas, the relevant set and the view models (their
+ * rates and the downstream budget) is the gateway's: it asks `key`, `delta`, `relevant`, and the one-shot
+ * functions above when it wants them.
+ */
+export class HostMessages implements HostListener {
+  private readonly logs = new Map<string, IslandLog>();
+  private readonly feeds = new Map<string, Feed>();
+
+  constructor(readonly host: UniverseHost) {
+    host.taps.push(this);
+  }
+
+  private get u(): Universe {
+    return this.host.u;
+  }
+
+  private log(islandId: string): IslandLog {
+    let l = this.logs.get(islandId);
+    if (!l) this.logs.set(islandId, (l = { ops: [], reforms: 0, inputsBy: new Map(), written: [], durableTick: -1 }));
+    return l;
+  }
+
+  private feed(accountId: string): Feed {
+    let f = this.feeds.get(accountId);
+    if (!f) this.feeds.set(accountId, (f = { islandId: null, epoch: 0, signature: -1, opCursor: 0, acks: [], marginMs: null, queue: [], ownClock: true, liveClock: true, prompts: false, relevantSeq: 0, relevantSent: null, durableTick: -1 }));
+    return f;
+  }
+
+  /** The sessions that follow an island: the pilots aboard its vessels. */
+  private aboard(islandId: string): string[] {
+    const rec = this.u.islands.get(islandId);
+    if (!rec) return [];
+    const out: string[] = [];
+    for (const p of this.u.pilots.values()) if (p.vesselId !== null && rec.vessels.has(p.vesselId)) out.push(p.accountId);
+    return out.sort();
+  }
+
+  // ------------------------------------------------------------------------------------ what the host says
+
+  ops(islandId: string, ops: readonly AppliedOp[]): void {
+    const h = this.host.islands.get(islandId);
+    if (!h) return;
+    const l = this.log(islandId);
+    for (const op of ops) l.ops.push(islandOpOf(this.host, islandId, op, ++h.opSeq));
+  }
+
+  journal(islandId: string, row: JournalRow): void {
+    if (row.kind === 'step' || row.kind === 'advance') return;
+    const l = this.log(islandId);
+    if (row.kind === 'input') {
+      const input = row.input as IslandInput;
+      if (input.kind === 'controls' || input.kind === 'reference' || input.kind === 'command') {
+        l.inputsBy.set(input.accountId, (l.inputsBy.get(input.accountId) ?? 0) + 1);
+        return;
+      }
+    }
+    l.reforms++;
+  }
+
+  inputApplied(accountId: string, islandId: string, seq: number, stampTick: number, appliedTick: number): void {
+    const f = this.feed(accountId);
+    f.acks.push({ seq, stampTick, appliedTick });
+    const h = this.host.islands.get(islandId);
+    const clock = h ? this.u.clocks.get(h.clockId) : null;
+    const at = clock ? upMsAtTick(clock, stampTick) : null;
+    f.marginMs = at === null ? f.marginMs : at - this.u.up;
+  }
+
+  events(source: { islandId: string | null; clockId: string; bodyId: string; tick: number }, events: readonly SimEvent[]): void {
+    // An island's event is provisional until the island is durable up to its tick (the batch of that control tick
+    // is written after the step that made the event); an event of the directory's own, while writes are pending.
+    const provisional = source.islandId !== null ? source.tick > this.durableTickOf(this.log(source.islandId)) : provisionalNow(this.u);
+    const to = source.islandId !== null ? this.aboard(source.islandId) : [...(this.u.clocks.get(source.clockId)?.members.keys() ?? [])].sort();
+    const epoch = source.islandId !== null ? this.u.islands.get(source.islandId)?.epoch ?? 0 : 0;
+    for (const accountId of to) for (const e of events) this.feed(accountId).queue.push(eventMessageOf(e, source.tick, epoch, provisional));
+  }
+
+  advanced(islandId: string): void {
+    // The write-ahead batch of a control tick: which batch holds the island up to this tick.
+    const h = this.host.islands.get(islandId);
+    if (!h) return;
+    const l = this.log(islandId);
+    const seq = this.u.writeSeq;
+    const last = l.written[l.written.length - 1];
+    if (last && last.seq === seq) last.tick = h.island.tick;
+    else l.written.push({ seq, tick: h.island.tick });
+  }
+
+  gone(fate: HostFate): void {
+    const reason = fate.reason === 'destroyed' ? null : fate.reason;
+    if (reason === null) return;
+    const rec = fate.vessel;
+    const owners = new Set<string>();
+    if (rec) for (const c of rec.crafts) if (c.ownerId !== null) owners.add(c.ownerId);
+    const event: SimEvent = { type: 'vesselRemoved', ut: fate.ut, vesselId: fate.vesselId, reason };
+    for (const accountId of owners) if (this.u.pilots.has(accountId)) this.feed(accountId).queue.push(eventMessageOf(event, Math.round(fate.ut * TPS), 0, provisionalNow(this.u)));
+  }
+
+  islandClosed(islandId: string): void {
+    this.logs.delete(islandId);
+  }
+
+  effect(e: Effect): void {
+    const u = this.u;
+    switch (e.kind) {
+      case 'clock': {
+        const clock = u.clocks.get(e.clockId);
+        if (e.clockId === u.live.id) for (const f of this.feeds.values()) f.liveClock = true;
+        if (clock) for (const accountId of clock.members.keys()) this.feed(accountId).ownClock = true;
+        return;
+      }
+      case 'seat':
+        if (u.pilots.has(e.accountId)) this.feed(e.accountId).ownClock = true;
+        return;
+      case 'prompt':
+        this.feed(e.accountId).prompts = true;
+        return;
+      case 'notice':
+        if (e.notice === 'inconsistency') return;
+        for (const accountId of e.accountIds) this.feed(accountId).queue.push(noticeOf(e));
+        return;
+      case 'offer': {
+        // The loser's offer by relation (U4): the event `claimLost` with the action open to this pilot.
+        const pilot = u.pilots.get(e.accountId);
+        if (!pilot || pilot.vesselId === null || e.vesselId === null) return;
+        const clock = pilot.clockId ? u.clocks.get(pilot.clockId) : null;
+        const tick = clock ? u.tickOf(clock) : u.liveTick();
+        this.feed(e.accountId).queue.push(eventMessageOf({ type: 'claimLost', ut: tick / TPS, vesselId: pilot.vesselId, otherVesselId: e.vesselId, offer: e.offers[0] ?? null }, tick, 0, false));
+        return;
+      }
+      case 'clearing': {
+        // U5, "RANGE: CLEARING": told to the pilots of both vessels, each about the other.
+        for (const [mine, other] of [[e.a, e.b], [e.b, e.a]] as const) {
+          for (const p of u.pilotsAboard(mine)) this.feed(p.accountId).queue.push(eventMessageOf({ type: 'rangeClearing', ut: e.tick / TPS, vesselId: mine, otherVesselId: other, active: e.on }, e.tick, u.islands.get(e.islandId)?.epoch ?? 0, provisionalNow(u)));
+        }
+        return;
+      }
+      case 'padReleased': {
+        if (e.accountId === null || !u.pilots.has(e.accountId)) return;
+        const tick = u.liveTick();
+        this.feed(e.accountId).queue.push(eventMessageOf({ type: 'padReleased', ut: tick / TPS, vesselId: '', siteId: e.siteId, padId: e.padId, reason: e.reason }, tick, 0, provisionalNow(u)));
+        return;
+      }
+      case 'spawnQueued':
+        this.feed(e.accountId).queue.push(spawnQueuedOf(u, e));
+        return;
+      case 'seatResult':
+        this.feed(e.accountId).queue.push(seatResultOf(e));
+        return;
+      default:
+        return;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------- what a session is sent
+
+  /** The island a session's pilot is in, as the host holds it. */
+  private islandOf(accountId: string): string | null {
+    const pilot = this.u.pilots.get(accountId);
+    const rec = pilot?.vesselId ? this.u.vessel(pilot.vesselId) : null;
+    return rec && rec.islandId !== null && this.host.islands.has(rec.islandId) ? rec.islandId : null;
+  }
+
+  /**
+   * Everything for one session since the last call, in order: `inputAck`, then the island (`islandEnter` when
+   * the pilot entered one or it re-formed, else its operations), the clocks that changed, and what
+   * the directory decided for the account (events, notices, the launch queue, seat results, prompts).
+   */
+  take(accountId: string): ServerMessage[] {
+    const f = this.feed(accountId);
+    const out: ServerMessage[] = [];
+    if (f.acks.length > 0) {
+      out.push(inputAckOf(f.acks, f.marginMs));
+      f.acks = [];
+    }
+    const islandId = this.islandOf(accountId);
+    if (islandId !== null) {
+      const l = this.log(islandId);
+      const epoch = this.u.islands.get(islandId)?.epoch ?? 0;
+      let others = 0;
+      for (const [author, n] of l.inputsBy) if (author !== accountId) others += n;
+      const signature = l.reforms + others;
+      if (f.islandId !== islandId || f.epoch !== epoch || f.signature !== signature) {
+        const enter = islandEnterOf(this.host, islandId);
+        if (enter) out.push(enter);
+        f.islandId = islandId;
+        f.epoch = epoch;
+        f.signature = signature;
+      } else for (let i = f.opCursor; i < l.ops.length; i++) out.push(l.ops[i]!);
+      f.opCursor = l.ops.length;
+    } else f.islandId = null;
+    if (f.ownClock) {
+      const m = clockMessageOf(this.u, accountId, 'own');
+      if (m) out.push(m);
+      f.ownClock = false;
+    }
+    if (f.liveClock) {
+      const m = clockMessageOf(this.u, accountId, 'live');
+      if (m) out.push(m);
+      f.liveClock = false;
+    }
+    out.push(...f.queue);
+    f.queue = [];
+    if (f.prompts) {
+      out.push(promptsOf(this.u, accountId));
+      f.prompts = false;
+    }
+    return out;
+  }
+
+  /**
+   * `durable` (the gateway sends it at 1 Hz): the tick up to which the session's island is durable, when that
+   * has moved since it was last asked; null otherwise. Events up to it are no longer provisional.
+   */
+  durable(accountId: string): DurableMessage | null {
+    const f = this.feed(accountId);
+    const islandId = this.islandOf(accountId);
+    if (islandId === null) return null;
+    const l = this.log(islandId);
+    const tick = this.durableTickOf(l);
+    if (tick <= f.durableTick) return null;
+    f.durableTick = tick;
+    return durableOf(tick);
+  }
+
+  /** What is durable of an island: the last tick whose batch the store has made durable. */
+  private durableTickOf(l: IslandLog): number {
+    for (const w of l.written) if (w.seq <= this.u.storage.durableSeq && w.tick > l.durableTick) l.durableTick = w.tick;
+    l.written = l.written.filter((w) => w.seq > this.u.storage.durableSeq);
+    return l.durableTick;
+  }
+
+  /** The key of the session's island now (the gateway sends one a second, and after a change of the stepped members). */
+  key(accountId: string): KeyFrame | null {
+    const islandId = this.islandOf(accountId);
+    return islandId !== null ? islandKeyOf(this.host, islandId) : null;
+  }
+
+  /** A delta of the session's island against `key`; null when a key must be sent instead. */
+  delta(accountId: string, key: KeyFrame, quantise: PoseQuantiser): IslandDeltaMessage | null {
+    const islandId = this.islandOf(accountId);
+    return islandId !== null && islandNumber(islandId) === key.message.island ? islandDeltaOf(this.host, islandId, key, quantise) : null;
+  }
+
+  /**
+   * The session's relevant set within `distance` of its vessel: in full the first time and whenever `full` is
+   * asked (a resume without the client's sequence number), else the changes against what it was last sent.
+   * Null when nothing changed.
+   */
+  relevant(accountId: string, distance: number, full = false): RelevantFullMessage | RelevantDeltaMessage | null {
+    const u = this.u;
+    const f = this.feed(accountId);
+    const ids = relevantIdsOf(u, accountId, distance);
+    const tick = u.liveTick();
+    const revisions = new Map<string, number>();
+    for (const id of ids) revisions.set(id, u.vessels.get(id)!.revision);
+    if (full || f.relevantSent === null) {
+      f.relevantSent = revisions;
+      f.relevantSeq++;
+      return { type: 'relevantFull', seq: f.relevantSeq, tick, entries: ids.map((id) => censusEntryOf(u, u.vessels.get(id)!)) };
+    }
+    const changed: CensusEntry[] = [];
+    const elements: OsculatingElements[] = [];
+    for (const id of ids) {
+      const rec = u.vessels.get(id)!;
+      if (f.relevantSent.get(id) !== rec.revision) changed.push(censusEntryOf(u, rec));
+      const e = elementsOf(u, rec);
+      if (e) elements.push(e);
+    }
+    const removed = [...f.relevantSent.keys()].filter((id) => !revisions.has(id)).sort();
+    if (changed.length === 0 && removed.length === 0 && elements.length === 0) return null;
+    const baseSeq = f.relevantSeq;
+    f.relevantSent = revisions;
+    f.relevantSeq++;
+    return { type: 'relevantDelta', seq: f.relevantSeq, baseSeq, tick, changed, removed, elements };
+  }
+
+  /** The session is gone: what was kept for it is dropped. */
+  drop(accountId: string): void {
+    this.feeds.delete(accountId);
+  }
+}
