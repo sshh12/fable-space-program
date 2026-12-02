@@ -96,10 +96,25 @@ export interface PoseState {
 /** The wire's quantiser of a pose against a key (`quantizePose` of src/net): handed in by whoever may import src/net. */
 export type PoseQuantiser = (key: KeyVessel, dtTicks: number, cur: PoseState, out: DeltaPose) => void;
 
-/** A key with the vessel ids its slots name (a delta names a vessel by its slot in the last key). */
+/**
+ * A key with the vessel id of each of its entries (`vesselIds[i]` is the vessel of `message.vessels[i]`). A SLOT
+ * is the vessel's index in the island's member order at the key's tick (`IslandEnterMessage.members` at that
+ * tick): keys and deltas name a vessel by it.
+ */
 export interface KeyFrame {
   message: IslandKeyMessage;
   vesselIds: string[];
+}
+
+/**
+ * The key of a SESSION's island with the session's own vessel BY ID and its slot in that key (null when the
+ * pilot's vessel is not among the stepped members, or the pilot has none). The wire's gateway session must be
+ * told the slot before it is given the key (`ServerSession.setOwnSlot(ownSlot)`: the members near it keep the
+ * delta floor, the far ones give way first); it is whoever pushes the key that tells it.
+ */
+export interface SessionKey extends KeyFrame {
+  ownVesselId: string | null;
+  ownSlot: number | null;
 }
 
 const f32 = Math.fround;
@@ -180,7 +195,7 @@ export function islandKeyOf(host: UniverseHost, islandId: string): KeyFrame | nu
     const v = m.vessel;
     const a = v.thrust > 0 ? quat.rotate(v.q, v.properAccel) : null;
     vessels.push({
-      slot: vessels.length,
+      slot: m.slot,
       pos: { ...v.r },
       vel: { ...v.v },
       att: { x: f32(v.q.x), y: f32(v.q.y), z: f32(v.q.z), w: f32(v.q.w) },
@@ -202,18 +217,20 @@ export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFram
   const h = host.islands.get(islandId);
   if (!h || h.island.tick < key.message.tick) return null;
   const stepped = h.island.members.filter((m) => m.mode === 'integrated');
-  if (stepped.length !== key.vesselIds.length || stepped.some((m, i) => m.vessel.id !== key.vesselIds[i])) return null;
+  // (The same stepped members at the same slots: a member that came or went, stepped or not, moves the slots.)
+  if (stepped.length !== key.vesselIds.length || stepped.some((m, i) => m.vessel.id !== key.vesselIds[i] || m.slot !== key.message.vessels[i]!.slot)) return null;
   const dt = h.island.tick - key.message.tick;
   return {
     type: 'islandDelta',
     island: key.message.island,
     tick: h.island.tick,
     keyTick: key.message.tick,
-    vessels: stepped.map((m, slot) => {
+    vessels: stepped.map((m, i) => {
+      const slot = m.slot;
       const pose = {} as DeltaPose;
-      quantise(key.message.vessels[slot]!, dt, poseOf(m), pose);
+      quantise(key.message.vessels[i]!, dt, poseOf(m), pose);
       const now = wireControlsOf(h.island, m);
-      const was = key.message.vessels[slot]!.controls;
+      const was = key.message.vessels[i]!.controls;
       const same = (Object.keys(now) as (keyof WireControlState)[]).every((k) => (k === 'sasHold' ? JSON.stringify(now.sasHold) === JSON.stringify(was.sasHold) : now[k] === was[k]));
       return { slot, pose, controls: same ? null : now, partFast: null, contact: null };
     }),
@@ -986,10 +1003,18 @@ export class HostMessages implements HostListener {
     return l.durableTick;
   }
 
-  /** The key of the session's island now (the gateway sends one a second, and after a change of the stepped members). */
-  key(accountId: string): KeyFrame | null {
+  /**
+   * The key of the session's island now (the gateway sends one a second, and after a change of the stepped
+   * members), with the session's own vessel by id and its slot in this key: the gateway tells its wire session
+   * the slot (`setOwnSlot`) before it pushes the key.
+   */
+  key(accountId: string): SessionKey | null {
     const islandId = this.islandOf(accountId);
-    return islandId !== null ? islandKeyOf(this.host, islandId) : null;
+    const frame = islandId !== null ? islandKeyOf(this.host, islandId) : null;
+    if (!frame) return null;
+    const ownVesselId = this.u.pilots.get(accountId)?.vesselId ?? null;
+    const at = ownVesselId !== null ? frame.vesselIds.indexOf(ownVesselId) : -1;
+    return { ...frame, ownVesselId, ownSlot: at >= 0 ? frame.message.vessels[at]!.slot : null };
   }
 
   /** A delta of the session's island against `key`; null when a key must be sent instead. */

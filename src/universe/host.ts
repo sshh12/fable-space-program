@@ -79,6 +79,7 @@ import type { VesselReport } from './islands';
 import type { BornVessel } from './lineage';
 import { padsOf } from './pads';
 import { TPS, type Craft, type Effect, type VesselRec } from './records';
+import { ruleOff } from './ruleSwitch';
 import { dilationOf } from './scheduler';
 import type { Universe } from './universe';
 
@@ -1050,7 +1051,8 @@ export class UniverseHost {
     this.policy.throwIfBroken();
     const far = this.far(h.clockId);
     if (far.terrainHeld()) return null;
-    const landing = Math.min(tick, far.nextRunTick());
+    // (Never past the moment a member of another island of the clock could be inside the join distance: 6.1, 7.3.)
+    const landing = Math.min(tick, far.nextRunTick(), h.island.tick + this.approachHorizon(h));
     if (!(landing > h.island.tick)) return null;
     const from = h.island.tick;
     // (The steps before this advance are written first: the journal is the order of the calls.)
@@ -1077,7 +1079,8 @@ export class UniverseHost {
     this.farSaid();
     this.absorb(h, report);
     this.far(h.clockId).stampAges(island.tick);
-    const cadence = rails || island.tick % CONTROL_TICK_STEPS === 0;
+    // (An island that has come to its pending merge tick looks at once, whatever the tick: the other may stand there already.)
+    const cadence = rails || island.tick % CONTROL_TICK_STEPS === 0 || island.mergeTick === island.tick;
     if (cadence) {
       this.upkeep(h);
       this.mergePass();
@@ -1206,6 +1209,29 @@ export class UniverseHost {
       if (!rec || rec.status !== 'passive' || island.member(id)) continue;
       const s = this.passiveStateAt(rec, island.bodyId, Math.max(tick, rec.headTick));
       if (s) look(s.r, s.v, rec.radius);
+    }
+    return Math.min(horizon, this.approachHorizon(h));
+  }
+
+  /**
+   * How far an island may coast before a member of ANOTHER island of its clock about its body could be inside
+   * the join distance (the island's own reach time, with the worst-case mutual acceleration), ticks; at least
+   * one control tick. The merge is decided before that (`mergePass`): no rails advance passes an encounter of
+   * two islands, whoever asks for the advance. An island that stands at an earlier or a later tick is judged
+   * where it stands, with the difference taken off the time.
+   */
+  private approachHorizon(h: HostedIsland): number {
+    let horizon = Infinity;
+    if (this.islands.size < 2 || ruleOff('merge.predicted')) return horizon;
+    const island = h.island;
+    for (const other of this.islands.values()) {
+      if (other === h || other.clockId !== h.clockId || other.island.bodyId !== island.bodyId) continue;
+      const apart = Math.abs(other.island.tick - island.tick);
+      for (const m of other.island.members) {
+        const s = other.island.stateOf(m.vessel.id)!;
+        const tau = island.reach({ r: s.r, v: s.v, radius: structureOf(m.vessel).boundingRadius }).tau;
+        if (Number.isFinite(tau)) horizon = Math.min(horizon, Math.max(CONTROL_TICK_STEPS, Math.floor(tau * TPS) - apart));
+      }
     }
     return horizon;
   }
@@ -1389,9 +1415,16 @@ export class UniverseHost {
   }
 
   /**
-   * Islands of one clock about one body that are inside the join distance of each other merge (6.1, 7.3). The
-   * directory decides the merge tick, the later of the two islands' ticks; both are told and neither steps
-   * past it; when both stand there the island that holds the anchor of the union takes the other's vessels.
+   * MERGING BY PREDICTED APPROACH (6.1, 7.3). Two islands of one clock about one body merge at the tick at
+   * which a member of one WILL BE inside the join distance of a member of the other, decided as soon as that
+   * tick lies within `claim.joinClosingTime` of the later of the two islands (`approachTick`: the pair's
+   * relative motion from where the two stand, the lagging one brought to the other's tick). Both are told the
+   * tick and neither steps past it (`mergeAt`, a journaled input; a rails advance lands on it); when both stand
+   * there the island that holds the anchor of the union takes the other's vessels, by value, with their seats.
+   * The join distance leaves `joinDistanceBase - armedMarginBase` and the same closing time to the armed
+   * margin, where contact begins to be evaluated: the pair is in ONE island before that, at any closing speed,
+   * whether the islands keep step, one lags, or one coasts on rails while the other integrates (an island
+   * never coasts further than another island's member could take to reach it: `formationHorizon`).
    */
   mergePass(): void {
     if (this.islands.size < 2) return;
@@ -1408,8 +1441,8 @@ export class UniverseHost {
         const pending = ra.mergeWith === b.id && rb.mergeWith === a.id;
         if (!pending) {
           if (ra.mergeTick !== null || rb.mergeTick !== null) continue;
-          if (!this.near(a, b)) continue;
-          if (!this.u.decideMerge(a.id, b.id, Math.max(a.island.tick, b.island.tick))) continue;
+          const at = this.approachTick(a, b);
+          if (at === null || !this.u.decideMerge(a.id, b.id, at)) continue;
           this.drain();
         }
         const tick = this.u.islands.get(a.id)?.mergeTick ?? null;
@@ -1428,13 +1461,49 @@ export class UniverseHost {
     }
   }
 
-  /** True when a member of one island is inside the join distance of the other (the islands' own reach, at their ticks). */
-  private near(a: HostedIsland, b: HostedIsland): boolean {
-    for (const m of b.island.members) {
-      const s = b.island.stateOf(m.vessel.id)!;
-      if (a.island.reach({ r: s.r, v: s.v, radius: structureOf(m.vessel).boundingRadius }).joins) return true;
+  /**
+   * The first control tick, from the later of the two islands' ticks on and within `claim.joinClosingTime` of
+   * it, at which a member of `b` is inside the join distance of a member of `a`: the islands' own rule (the gap
+   * between the bounding spheres against `joinDistanceBase + joinClosingTime x closing speed`) on the pair's
+   * relative motion, each member on a straight line from its state at its island's tick. Null when no pair
+   * comes that near within the lead. Over the lead a straight line is the coast to within the tide of the pair's
+   * separation (centimetres) and, under thrust, to within what the margin to the armed distance allows; a pair
+   * that changes course is judged again at the next control tick.
+   */
+  private approachTick(a: HostedIsland, b: HostedIsland): number | null {
+    const c = this.u.rules.claim;
+    const lead = c.joinClosingTime;
+    const at = Math.max(a.island.tick, b.island.tick);
+    const first = Math.ceil(at / CONTROL_TICK_STEPS) * CONTROL_TICK_STEPS;
+    const da = (at - a.island.tick) / TPS;
+    const db = (at - b.island.tick) / TPS;
+    // (The mutation: only where the two stand now is looked at, as before this rule: a pair that is already inside.)
+    const steps = ruleOff('merge.predicted') ? 0 : Math.ceil((lead * TPS) / CONTROL_TICK_STEPS);
+    let best: number | null = null;
+    const membersB = b.island.members.map((m) => ({ s: b.island.stateOf(m.vessel.id)!, radius: structureOf(m.vessel).boundingRadius }));
+    for (const ma of a.island.members) {
+      const sa = a.island.stateOf(ma.vessel.id)!;
+      const ra = structureOf(ma.vessel).boundingRadius;
+      for (const mb of membersB) {
+        const w = v3.sub(mb.s.v, sa.v);
+        const d0 = v3.sub(v3.addScaled(mb.s.r, mb.s.v, db), v3.addScaled(sa.r, sa.v, da));
+        const reach = ra + mb.radius;
+        // Not inside within the lead at any closing speed: the next pair.
+        if (v3.len(d0) - reach > c.joinDistanceBase + (c.joinClosingTime + lead) * v3.len(w) + (first - at) / TPS * v3.len(w)) continue;
+        for (let k = 0; k <= steps; k++) {
+          const tick = k === 0 ? at : first + (k - 1) * CONTROL_TICK_STEPS;
+          if (best !== null && tick >= best) break;
+          const d = v3.addScaled(d0, w, (tick - at) / TPS);
+          const dist = v3.len(d);
+          const closing = dist > 0 ? -v3.dot(d, w) / dist : 0;
+          if (dist - reach <= c.joinDistanceBase + c.joinClosingTime * Math.max(0, closing)) {
+            best = tick;
+            break;
+          }
+        }
+      }
     }
-    return false;
+    return best;
   }
 
   /** A member that has parted leaves its island, as far as the directory and the far set take it. True when it left. */
@@ -1584,6 +1653,8 @@ export class UniverseHost {
       const from = h.island.tick;
       let steps = 0;
       while (this.islands.get(plan.islandId) === h && h.island.tick < limit) {
+        // A merge decided while this island ran: it does not step past the merge tick (6.1); the other island comes there.
+        if (h.island.mergeTick !== null && h.island.tick >= h.island.mergeTick) break;
         if (this.waitsForTerrain(h)) break;
         if (h.upkeepTick !== h.island.tick) {
           // Formation has not looked at this tick yet (a new island, an island that was held): it does before anything moves.
@@ -1622,13 +1693,16 @@ export class UniverseHost {
         continue;
       }
       // U18 and the vessel budget of 7.2: an island that cannot hold its clock dilates; it is never refused anything.
-      const asked = plan.dueTick - from;
-      const short = h.island.tick < plan.dueTick && plan.heldFor.length === 0;
+      // (A merge decided while it ran: it is due at the merge tick and no further, 6.1. Waiting there for the other
+      // island is no overload: the two are one island at that tick.)
+      const due = h.island.mergeTick !== null ? Math.min(plan.dueTick, h.island.mergeTick) : plan.dueTick;
+      const asked = due - from;
+      const short = h.island.tick < due && plan.heldFor.length === 0;
       if (short && !h.behind) {
         h.behind = true;
         this.u.fallBehind(h.id, Math.min(dilationOf(asked, h.island.tick - from), 1 - Number.EPSILON), 'overload');
         if (plan.overBudget) this.keepOut(h);
-      } else if (!short && h.behind && h.island.tick >= plan.dueTick) {
+      } else if (!short && h.behind && h.island.tick >= due) {
         h.behind = false;
         this.u.holdsAgain(h.id);
       }

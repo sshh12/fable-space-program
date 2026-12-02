@@ -120,6 +120,7 @@ export const RULE_SWITCHES = {
   'clock.shedGuests': ['5.2', 'guests who do not follow stay on the host\'s clock when its rate changes (timeRules.shedGuests)'],
   'clock.cooldown': ['5.2', 'no join cooldown (timeRules.jumpToClock)'],
   'clock.lowest': ['5.2', 'a shared clock runs at the HIGHEST request of its bound members (clockPlan.requested)'],
+  'merge.predicted': ['6.1/7.3', 'two islands merge only when a member of one is already inside the join distance of the other where they stand, and a rails advance does not stop for another island (host.approachTick, approachHorizon)'],
   'carry.limit': ['5.2', 'the carry limit does not stop a clock (clockPlan.planClock)'],
   'carry.accepted': ['5.2', 'a craft whose owner made the request limits the clock like any other (solid.carryLimit)'],
   'pad.overlap': ['pads', 'a timetable books an interval over another (timetable.PadTimetable.book, setEnd)'],

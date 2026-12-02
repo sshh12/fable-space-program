@@ -13,18 +13,20 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { CensusEntry, IslandOpMessage, PadState, ServerMessage, UniverseRules } from '@/core/contracts/net';
-import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, wireLimits } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
 import type { ClientStores, LaunchQueueEntry } from '@/core/contracts/session';
 import { v3 } from '@/core/math/vec3';
-import { decodeDocument, decodeFrame, encodeDocument, encodeFrame } from '@/net/codec/framing';
+import { assembleFrame, decodeDocument, decodeFrame, encodeDocument, encodeFrame } from '@/net/codec/framing';
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { dequantizePose, makePose, quantizePose } from '@/net/codec/quant';
 import { decodeIsland, opOfWire, type Island, type IslandInput } from '@/sim/island';
 import { seededCraftIds } from '@/sim/vessel';
 import { placeStart, settleLanded } from '@/sim/world/start';
 import type { SeatInput } from '@/universe/host';
-import { CensusBook, HostMessages, censusEntryOf, nameInfoOf, padsMessageOf, presenceOf, rosterOf, rulesOf, shipsOf, type KeyFrame } from '@/universe/messages';
+import { budgetOptionsOf } from '@/net/session/server';
+import { CensusBook, HostMessages, censusEntryOf, nameInfoOf, padsMessageOf, presenceOf, rosterOf, rulesOf, shipsOf, type KeyFrame, type SessionKey } from '@/universe/messages';
+import { TestGateway } from '../unit/net/helpers/gateway';
 import { controls, orbiter } from '../unit/sim-island/helpers';
 import { TPS } from './fixtures';
 import { FERRY, hostRig, type HostRig } from './hostRig';
@@ -191,8 +193,11 @@ describe('a replica fed only the host\'s messages, through the wire\'s codec, is
         const [decoded] = overTheWire([delta], new HandleTableOut(), new HandleTableIn());
         if (decoded?.type !== 'islandDelta') throw new Error('not a delta');
         for (const dv of decoded.vessels) {
-          expect(dequantizePose(key.message.vessels[dv.slot]!, decoded.tick - decoded.keyTick, dv.pose!, pose)).toBe(true);
-          const m = h.island.member(key.vesselIds[dv.slot]!)!;
+          const at = key.message.vessels.findIndex((kv) => kv.slot === dv.slot);
+          expect(dequantizePose(key.message.vessels[at]!, decoded.tick - decoded.keyTick, dv.pose!, pose)).toBe(true);
+          const m = h.island.member(key.vesselIds[at]!)!;
+          // A slot is the vessel's index in the island's member order (what `islandEnter.members` lists).
+          expect(h.island.members[dv.slot]!.vessel.id).toBe(key.vesselIds[at]);
           expect(v3.dist(pose.pos, m.vessel.r)).toBeLessThan(2e-3);
           expect(v3.dist(pose.vel, m.vessel.v)).toBeLessThan(1e-4);
           deltas++;
@@ -325,6 +330,73 @@ describe('a replica fed only the host\'s messages, through the wire\'s codec, is
     // It was a burn, not a coast: the island integrated bob's craft under thrust while ann's replica held it.
     expect(burning).toBe(true);
     console.info(`rendezvous: merged at slice ${merged}, ${compared} control ticks compared; islandEnter ann ${ann.enters}, bob ${bob.enters}`);
+  }, 600_000);
+});
+
+describe('the session\'s own vessel, by id and by slot, for the wire\'s near tier', () => {
+  it('six piloted craft under thrust in one island, through the REAL gateway session at a budget that binds: told the own slot, the session keeps the near members at the delta floor and sheds the far ones; untold, it cannot', async () => {
+    // A line of six ferries: the own one, two within the near distance of it (the rules' deltaNearDistance), three beyond it.
+    const flight = async (tell: boolean): Promise<{ near: number; far: number; ownRate: number; seconds: number; slots: (number | null)[] }> => {
+      const { rg, feed } = await rigWithMessages();
+      const limits = wireLimits(rg.u.rules);
+      const along = [0, 0.3, 0.6, 1.3, 1.9, 2.5].map((f) => f * limits.deltaNearDistance);
+      along.forEach((y, i) => {
+        rg.ship(`f${i}`, `p${i}`, { x: 0, y, z: 0 }, v3.zero(), FERRY);
+        rg.seat(`p${i}`, `f${i}`);
+      });
+      await rg.fly(1);
+      // One island (each is within the join distance of its neighbour); everybody burns, so every member is stepped.
+      for (let i = 0; i < along.length; i++) expect(rg.host.input(`p${i}`, { kind: 'controls', vesselId: `f${i}`, controls: controls({ throttle: 1 }), sasHold: null }).receipt?.accepted).toBe(true);
+      await rg.fly(0.5);
+      const h = rg.host.islandOfMember('f0')!;
+      expect(h.island.members.map((m) => m.vessel.id)).toEqual(along.map((_, i) => `f${i}`));
+      expect(h.island.members.every((m) => m.mode === 'integrated')).toBe(true);
+      // The real gateway session with a quarter of the sustained budget.
+      const sent: { atMs: number; slots: number[]; far: boolean }[] = [];
+      const gw = new TestGateway({ ...budgetOptionsOf(limits), bytesPerSecond: limits.downstreamBytesPerSecond / 4, burstBytesPerSecond: limits.downstreamBytesPerSecond / 4 }, (s) => {
+        if (s.type !== 'islandDelta') return;
+        const res = decodeFrame(assembleFrame([s.record]), { source: 'server' });
+        if (!res.ok || res.messages[0]?.type !== 'islandDelta') throw new Error('not a delta');
+        sent.push({ atMs: s.atMs, slots: res.messages[0].vessels.map((v) => v.slot), far: s.key !== null && s.key.startsWith('islandDeltaFar') });
+      });
+      const slots: (number | null)[] = [];
+      let key: SessionKey | null = null;
+      let ms = 0;
+      const seconds = 20;
+      // Keys once a second, a delta at each of the island's control ticks between (30 Hz, the rules' target).
+      for (let k = 0; k < seconds * 30; k++) {
+        rg.time.advance(k % 3 === 2 ? 34 : 33);
+        ms += k % 3 === 2 ? 34 : 33;
+        await rg.host.runAwaited({ upMs: rg.time.upMs() });
+        gw.at(ms);
+        const delta = key !== null && k % 30 !== 0 ? feed.delta('p0', key, quantizePose) : null;
+        if (delta) gw.push(delta);
+        else {
+          key = feed.key('p0')!;
+          // THE HOST SAYS WHICH MEMBER IS THE SESSION'S OWN: by id, and by its slot in this key.
+          expect(key.ownVesselId).toBe('f0');
+          expect(key.message.vessels[key.vesselIds.indexOf('f0')]!.slot).toBe(key.ownSlot);
+          slots.push(key.ownSlot);
+          if (tell) gw.session.setOwnSlot(key.ownSlot);
+          gw.push(key.message);
+        }
+      }
+      const own = h.island.member('f0')!.slot;
+      const withOwn = sent.filter((s) => s.slots.includes(own));
+      return { near: sent.filter((s) => !s.far).length / seconds, far: sent.filter((s) => s.far).length / seconds, ownRate: withOwn.length / seconds, seconds, slots };
+    };
+    const told = await flight(true);
+    const untold = await flight(false);
+    const limits = wireLimits(DEFAULT_UNIVERSE_RULES);
+    expect(told.slots.every((s) => s === 0)).toBe(true);
+    // Told: the deltas are cut; the near part (the own vessel and the two beside it) holds the floor, the far part gives way.
+    expect(told.far).toBeGreaterThan(0);
+    expect(told.ownRate).toBeGreaterThanOrEqual(limits.deltaRateFloor * 0.95);
+    expect(told.far).toBeLessThan(told.near);
+    // Untold, every member counts as near: nothing is cut, and the own vessel's poses arrive less often at the same budget.
+    expect(untold.far).toBe(0);
+    expect(untold.ownRate).toBeLessThan(told.ownRate);
+    console.info(`near tier at ${limits.downstreamBytesPerSecond / 4} B/s, six members: told the own slot ${told.ownRate.toFixed(1)} Hz for the own vessel (near part ${told.near.toFixed(1)} Hz, far part ${told.far.toFixed(1)} Hz); untold ${untold.ownRate.toFixed(1)} Hz`);
   }, 600_000);
 });
 
