@@ -103,18 +103,32 @@ export function bodyTargetReadout(
 }
 
 /**
- * The same approach as `closestApproachOnPatches` with the speed relative to the target at it: the
- * vessel's velocity on the patch at the marker (the marker's position is on the conic) less the target's
- * about the patch's body at that time; for a periapsis about the target itself, the speed at periapsis.
+ * The approach AHEAD of `ut` on a patch list, with the speed relative to the target at it: the nearest of the
+ * markers `closestApproachOnPatches` reads that are not passed yet, the vessel's velocity on the patch at the
+ * marker (the marker's position is on the conic) less the target's about the patch's body at that time; for a
+ * periapsis about the target itself, the speed at periapsis.
+ *
+ * `ut` is the present instant (review 2 of solar-system-sim, N6). A patch list is predicted once and read for
+ * as long as the vessel coasts on it, and the patch about the target holds its periapsis marker for the whole
+ * stay in the sphere: a marker the present has passed is no approach, and is not listed ("17,474 km in
+ * -7,290 s"). One revolution of a closed orbit about the target (a patch that ends 'closed', drawn once) repeats:
+ * its periapsis comes again every period, and the one ahead is the approach, however long ago the list was made.
  */
-export function closestApproachToBody(system: BodySystem, patches: readonly Patch[], targetId: string): { ut: number; distance: number; relSpeed: number } | null {
+export function closestApproachToBody(system: BodySystem, patches: readonly Patch[], targetId: string, ut: number): { ut: number; distance: number; relSpeed: number } | null {
   let best: { ut: number; distance: number; patch: Patch; r: Vec3 } | null = null;
   for (const p of patches) {
     for (const m of p.markers) {
       let d: number | null = null;
+      let at = m.ut;
       if (m.kind === 'closestApproach' && m.value !== undefined && p.bodyId !== targetId) d = m.value;
-      else if (m.kind === 'periapsis' && p.bodyId === targetId) d = v3.len(m.r);
-      if (d !== null && (!best || d < best.distance)) best = { ut: m.ut, distance: d, patch: p, r: m.r };
+      else if (m.kind === 'periapsis' && p.bodyId === targetId) {
+        d = v3.len(m.r);
+        if (at < ut && p.endReason === 'closed') {
+          const period = 2 * Math.PI * Math.sqrt((p.conic.a * p.conic.a * p.conic.a) / p.conic.mu);
+          at += Math.ceil((ut - at) / period) * period;
+        }
+      }
+      if (d !== null && at >= ut && (!best || d < best.distance)) best = { ut: at, distance: d, patch: p, r: m.r };
     }
   }
   if (!best) return null;
@@ -178,9 +192,10 @@ export function computeOrbitalReadouts(input: OrbitalReadoutInput): OrbitalReado
     // the next periapsis of that orbit (of the plan, when there is one), so the tile that counted the arrival
     // down goes on counting the next closest pass of the target's centre instead of going blank at the capture.
     // A path that meets the ground before its periapsis has no approach: its impact marker says where it ends.
-    // The relative inclination has no meaning about the target itself and stays null.
+    // The relative inclination has no meaning about the target itself and stays null. Only an approach that is
+    // ahead of `ut` is one (review 2, N6): the list may have been predicted long before.
     const pp = input.patches;
-    if (pp) closest = closestApproachToBody(system, pp.planned.length ? pp.planned : pp.current, targetId);
+    if (pp) closest = closestApproachToBody(system, pp.planned.length ? pp.planned : pp.current, targetId, ut);
   }
   const target = targetId === null ? null : bodyTargetReadout(system, bodyId, r, v, ut, targetId, relInc, closest);
 

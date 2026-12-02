@@ -138,4 +138,32 @@ describe('Readouts.target for a body', () => {
     expect(Math.abs(ca.relSpeed - visViva) / visViva).toBeLessThan(1e-9);
     expect(Math.abs(ca.distance - (s.readouts.periapsisAltitude + defs.bodies['moon']!.radius))).toBeLessThan(1e-3);
   });
+
+  // Review 2 of solar-system-sim, N6: a session on rails keeps the patch list it predicted before the periapsis, and
+  // the read-out went on naming that periapsis after it had passed ("in -7,290 s"). What is listed is ahead of now.
+  it('past the periapsis, on the patch list of before it, the approach listed is the periapsis ahead', async () => {
+    const sim = await makeSim(defs, 'qa-lunar-orbit', terrain);
+    expect(sim.commands.setTarget({ kind: 'body', id: 'moon' }).ok).toBe(true);
+    const s0 = sim.peek();
+    const first = s0.readouts.target!.closestApproaches[0]!;
+    const period = s0.readouts.period!;
+    expect(first.ut).toBeGreaterThan(s0.simUt);
+    // the coast, on rails, to ten minutes past that periapsis
+    const until = first.ut + 600;
+    for (let guard = 0; guard < 20_000 && sim.peek().simUt < until; guard++) {
+      const ut = sim.peek().simUt;
+      if (sim.needsIntegration || !(sim.advanceRails(until) > ut)) sim.step();
+    }
+    const s1 = sim.peek();
+    expect(s1.simUt).toBeGreaterThanOrEqual(until);
+    expect(s1.simUt).toBeLessThan(first.ut + period);
+    const list = s1.readouts.target!.closestApproaches;
+    for (const ca of list) expect(ca.ut, `an approach ${(ca.ut - s1.simUt).toFixed(0)} s from now`).toBeGreaterThanOrEqual(s1.simUt);
+    // the orbit is closed: the next periapsis, one period after the one that passed, at the same distance and speed
+    expect(list).toHaveLength(1);
+    expect(Math.abs(list[0]!.ut - (first.ut + period))).toBeLessThan(1);
+    expect(Math.abs(list[0]!.distance - first.distance)).toBeLessThan(1e-3);
+    expect(Math.abs(list[0]!.relSpeed - first.relSpeed)).toBeLessThan(1e-6);
+    expect(Math.abs(list[0]!.ut - s1.simUt - s1.readouts.timeToPeriapsis!)).toBeLessThan(1);
+  });
 });

@@ -75,6 +75,76 @@ describe('Readouts.target for the body the vessel is about', () => {
     for (const a of readout(tPe + 600).approaches) expect(a.ut).toBeGreaterThan(tPe + 86400);
   });
 
+  // Review 2, N6 (its probe G6 flown on): a session on rails keeps the patch list it predicted BEFORE the pass, and
+  // the patch about the Moon that holds the periapsis marker spans the whole stay in the sphere. At +60,000 s,
+  // 7,290 s after the periapsis, the read-out said "17,474 km in -7,290 s".
+  it('probe G6 flown on: on the patch list predicted before the periapsis, the approach is listed until it is passed and not after', () => {
+    const moon = system.body('moon');
+    const tPe = utOf(2029, 10, 1);
+    const up = v3.normalize(system.stateRelParent('moon', tPe).r);
+    const along = v3.normalize(v3.reject(system.stateRelParent('moon', tPe).v, up));
+    const flyby = makeOrbit('moon', moon.mu, v3.scale(up, 17.474e6), v3.scale(along, -1361), tPe);
+    const tIn = nextRadiusCrossing(flyby, moon.soiRadius!, -1, tPe - 30 * 86400)!;
+    // the list a session holds through the pass: predicted one minute inside the sphere
+    const t0 = tIn + 60;
+    const s0 = propagate(flyby, t0);
+    const patches = predictPatches(system, { bodyId: 'moon', r: s0.r, v: s0.v }, t0, [], { targetBodyId: 'moon' });
+    const about = patches.current[0]!;
+    expect(about.bodyId).toBe('moon');
+    expect(about.markers.some((m) => m.kind === 'periapsis' && Math.abs(m.ut - tPe) < 1e-3)).toBe(true);
+    // it began before the periapsis and still spans the instants read below
+    expect(about.tStart).toBeLessThan(tPe);
+    expect(about.tEnd).toBeGreaterThan(tPe + 7290);
+    const approachesAt = (ut: number): { ut: number; distance: number; relSpeed: number }[] => {
+      const s = propagate(flyby, ut);
+      return computeOrbitalReadouts({ system, bodyId: 'moon', r: s.r, v: s.v, ut, targetBodyId: 'moon', patches }).target!.closestApproaches;
+    };
+    for (const before of [tPe - t0 - 1, 3600, 1]) {
+      const list = approachesAt(tPe - before);
+      expect(list, `${before} s before the periapsis`).toHaveLength(1);
+      expect(Math.abs(list[0]!.ut - tPe)).toBeLessThan(1e-3);
+      expect(Math.abs(list[0]!.distance - 17.474e6)).toBeLessThan(1e-3);
+      expect(Math.abs(list[0]!.relSpeed - 1361)).toBeLessThan(1e-6);
+    }
+    // past it no approach is named in the past: whatever is listed is ahead, a later approach on the way after the flyby
+    for (const after of [1, 600, 7290]) {
+      const ut = tPe + after;
+      for (const a of approachesAt(ut)) {
+        expect(a.ut, `${after} s after the periapsis: an approach ${(a.ut - ut).toFixed(0)} s from now`).toBeGreaterThanOrEqual(ut);
+        expect(a.ut).toBeGreaterThan(tPe + 86400);
+        expect(a.distance).toBeGreaterThan(10 * 17.474e6);
+      }
+    }
+  });
+
+  // The same in a closed orbit about the target, where finding 8's fix names the next periapsis: the session's list
+  // is one revolution drawn once ('closed'), predicted before its periapsis and kept while the craft coasts round.
+  it('in a closed orbit about the target, on the patch list predicted a revolution ago, the approach is the periapsis ahead', () => {
+    const moon = system.body('moon');
+    const tPe = utOf(2029, 10, 1);
+    const rp = moon.radius + 100e3;
+    const vp = Math.sqrt(moon.mu / rp) * 1.05;
+    const orbit = makeOrbit('moon', moon.mu, { x: rp, y: 0, z: 0 }, { x: 0, y: vp, z: 0 }, tPe);
+    const period = orbit.period!;
+    const t0 = tPe - 0.25 * period;
+    const s0 = propagate(orbit, t0);
+    const patches = predictPatches(system, { bodyId: 'moon', r: s0.r, v: s0.v }, t0, [], { targetBodyId: 'moon' });
+    expect(patches.current).toHaveLength(1);
+    expect(patches.current[0]!.endReason).toBe('closed');
+    for (const frac of [-0.2, -0.001, 0.001, 0.4, 0.999, 1.5, 2.25]) {
+      const ut = tPe + frac * period;
+      const s = propagate(orbit, ut);
+      const list = computeOrbitalReadouts({ system, bodyId: 'moon', r: s.r, v: s.v, ut, targetBodyId: 'moon', patches }).target!.closestApproaches;
+      expect(list, `${frac} of a period after the first periapsis`).toHaveLength(1);
+      const a = list[0]!;
+      expect(a.ut, `${frac} of a period`).toBeGreaterThanOrEqual(ut);
+      // the periapsis ahead of now: the first, then one period on for every revolution since
+      expect(Math.abs(a.ut - (tPe + Math.max(0, Math.ceil(frac)) * period)), `${frac} of a period`).toBeLessThan(1e-3);
+      expect(Math.abs(a.distance - rp)).toBeLessThan(1e-3);
+      expect(Math.abs(a.relSpeed - vp)).toBeLessThan(1e-6);
+    }
+  });
+
   // Was: 'in a closed orbit about the target there is no approach' (an empty list), which is what made finding 8
   // a fix for arrivals only. A player who has captured at the Moon with the Moon still targeted sees the tile that
   // counted the arrival down go blank; the approach to a body one orbits is the next periapsis of that orbit.
