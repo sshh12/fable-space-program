@@ -33,8 +33,22 @@ export { LocalUniverseSession, type LocalSessionOptions } from './local';
 
 const diagnostics = new WeakMap<LocalSession, SessionDiagnostics>();
 
+/**
+ * THE GATE'S SWITCH (session-switch, MIGRATION_V2 step 4.3; tests only). While it is on, `createSession`
+ * returns the session over the in-process universe, so every suite that flies on `createSession` (the
+ * mission, the transfer and fleet flights, the fake session's conformance tests, the sim-world suites) can be
+ * run on `LocalSession` without a line of its own changing: `tests/unit/session/onLocalSession.config.ts` is
+ * a vitest configuration whose set-up file turns it on. It is off unless something turns it on, nothing in
+ * `src` does, and session-switch removes it together with `createWorld`.
+ */
+let overTheUniverse = false;
+export function sessionsOverTheUniverse(on: boolean): void {
+  overTheUniverse = on;
+}
+
 /** Create the session of scenario `scenarioId` of the definition library, on the given terrain authority. */
 export function createSession(defs: DefLibrary, scenarioId: string, options: SessionOptions): LocalSession {
+  if (overTheUniverse) return createLocalSession(defs, scenarioId, options);
   const world = createWorld(defs, scenarioId, options.ids ? { terrain: options.terrain, ids: options.ids } : { terrain: options.terrain });
   diagnostics.set(world, world);
   return world;
