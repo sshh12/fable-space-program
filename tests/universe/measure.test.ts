@@ -9,6 +9,7 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { v3 } from '@/core/math/vec3';
 import { createChain, extendChain, type ScreenCounters } from '@/sim/orbit/conjunction';
+import { VesselRec } from '@/universe/records';
 import { screenVessel } from '@/universe/screening';
 import { orbiter } from '../unit/sim-island/helpers';
 import { DAY, TPS, YEAR, beside, circular, craft, crossing, debris, fly, rig, ship, type Rig } from './fixtures';
@@ -181,7 +182,19 @@ describe('measured (the acceptance lines)', () => {
       return keep.length > 0 ? bytes : 0;
     };
     const proto = rg.u.vessels.get('m7')!;
-    const record = part((i) => Object.assign(Object.create(Object.getPrototypeOf(proto) as object), proto, { id: `r${i}`, x: i + 0.5, y: i * 1.5 + 0.25, z: -i - 0.5, vx: i * 0.001 + 0.5, vy: 7000.5 + i, vz: -0.25 * i - 0.5, headTick: proto.headTick + i, expiryBaseWallMs: proto.expiryBaseWallMs + i }));
+    const none: never[] = [];
+    const record = part((i) => {
+      const rec = new VesselRec(`r${i}`, 'debris', none, proto.headTick + i, rg.earth, 2, 400.5);
+      rec.x = i + 0.5;
+      rec.y = i * 1.5 + 0.25;
+      rec.z = -i - 0.5;
+      rec.vx = i * 0.001 + 0.5;
+      rec.vy = 7000.5 + i;
+      rec.vz = -0.25 * i - 0.5;
+      rec.expiryBaseWallMs = proto.expiryBaseWallMs + i;
+      rec.appearedUpMs = 1_000_000 + i;
+      return rec;
+    });
     const crafts = part((i) => [craft(`c${i}`, i % 3 === 0 ? `owner${i % 997}` : null, { command: i % 3 === 0 })]);
     const mapEntry = part((() => {
       const m = new Map<string, number>();
