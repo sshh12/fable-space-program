@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 77d3c1f)
 From: the lead (contract owner), for island-core's request island-core-2
 Owner path: src/core/contracts/net.ts, the wire section (`WireCommand`), and src/net (wire-protocol)
 Blocking: no (the island takes the reference as an input of its own, `IslandInput` `kind: 'reference'`; a
@@ -31,3 +31,17 @@ network session cannot send it yet)
 2. Say whether the longer rules document is a layout change that wants `WIRE_PROTOCOL_VERSION` 3 (a client
    and a server of one build always agree, and the Hello refuses another build), or stays within version 2
    as an addition; and re-record whatever of yours holds a rules document if something does.
+
+## Resolution
+Made by wire-protocol at protocol version 3 (commit 77d3c1f, 2026-11-24; docs/handoff/wire-protocol.md 0.7);
+the status line was left open then and is set by the builder of the round of 2026-12-01.
+
+1. `WireCommand` has `{ kind: 'velocityReference'; reference: 'surface' | 'orbit' }` with its codec: a command
+   like every other (reliable, stamped, acknowledged by `commandResult`, counted under `commandsPerSecond`,
+   forwarded to the universe, which hands it to the island as its `reference` input). The APPLIED state also
+   travels to every client, as one bit of `WireControlState.velocityReference` (keys, deltas, the near tier).
+2. The rules document: its wire-layer limits are optional members of the layout with presence bits, so a
+   longer document is an addition to that block, not a new layout of the message; protocol 3 came from the
+   layouts of that round (the new command kind, the control state's bit, two kinds of island operation). No
+   transcript or fixture holds a `rules` message. Since then protocol 4 (docs/handoff/wire-protocol.md 0.8,
+   0.9) appended two limits to the same block in the same way (`deltaNearDistance`, `deltaFarRateFloor`).

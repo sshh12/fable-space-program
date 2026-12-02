@@ -972,7 +972,10 @@ and the page's favicon request returned 404 (the page now has an icon of its own
 - `docs/requests/island-core-7.md` (island-core, against the contract and this package's `islandOp` encoder):
   RESOLVED in the round of 2026-12-01 as written (0.8, point 1); its resolution names the lines of island-core's
   adapters that follow.
-- No other request against this package's paths was open when this note was written (2026-12-01).
+- `docs/requests/lead-10.md` (the lead, the velocity reference): made at protocol 3 (0.7) and left with an open
+  status line then; marked resolved on 2026-12-01 with what was done.
+- No other request against this package's paths was open when this note was written (2026-12-01):
+  `capability-settings-3` names `net.ts` for the lead's part of it.
 - Contract changes: the wire-message section of `net.ts` (this package's own), and, under the fix round's
   authorisation, the optional limits fields of `UniverseRules.limits` with `WIRE_LIMIT_DEFAULTS`, `wireLimits()`
   and `WIRE_RANGES` (section 0.1). Nothing else of the lead's section was changed. In the round of 2026-12-01,
