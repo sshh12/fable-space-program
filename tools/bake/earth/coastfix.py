@@ -159,9 +159,7 @@ def find(mm) -> dict:
             continue
         # columns relative to the group's first cell, unwrapped across the date line
         rel = (gc - gc[0] + W // 2) % W - W // 2
-        r0, r1 = int(gr.min()) - pad, int(gr.max()) + pad + 1
-        if r0 < 0 or r1 > H:
-            raise ValueError("coastfix: an overshoot group at the grid's polar edge")
+        r0, r1 = max(0, int(gr.min()) - pad), min(H, int(gr.max()) + pad + 1)   # cut at a pole: rule 5 keeps such a group
         c0 = int(gc[0] + rel.min()) - pad
         c1 = int(gc[0] + rel.max()) + pad + 1
         win = _window(mm, r0, r1, c0, c1)
