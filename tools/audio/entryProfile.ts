@@ -1,6 +1,6 @@
 /**
  * The mission's entry as the sound model sees it: the capsule alone on the lunar-return trajectory of the
- * nominal vacuum perigee, flown by the mission pilot through the real Sim on the real Earth tiles
+ * nominal vacuum perigee, flown by the mission pilot through the real session on the real Earth tiles
  * (tools/sim/entryCorridor.ts), sampled twice a second from five seconds before the entry interface
  * (122 km) to ten seconds after splashdown. What is kept is what the audio model reads of the active vessel:
  * aero state, g-load, situation, parachutes, radar altitude, events.
@@ -17,7 +17,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import { createMissionPilot, runHeadless } from '@/pilot';
-import { createWorld } from '@/sim';
+import { createSession } from '@/session';
 import { entryScenario } from '../sim/entryCorridor';
 import { createRealTerrain, loadLibrary, repoRoot } from '../sim/realWorld';
 
@@ -52,8 +52,8 @@ async function main(): Promise<void> {
   const base = defs.scenarios['lunar-direct']!;
   const sc = entryScenario(defs, base, perigeeKm * 1000);
   const lib: DefLibrary = { ...defs, scenarios: { ...defs.scenarios, [sc.id]: sc } };
-  // The render root stays the root body for the whole flight (v1's createSim): the profile reads ROOT positions.
-  const sim = createWorld(lib, sc.id, { renderRoot: 'rootBody', terrain });
+  // The render root stays the root body for the whole flight: the profile reads ROOT positions.
+  const sim = createSession(lib, sc.id, { renderRoot: 'rootBody', terrain });
   const pilot = createMissionPilot(lib, sc);
   await sim.ready;
 
