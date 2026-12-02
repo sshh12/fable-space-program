@@ -1915,3 +1915,127 @@ meter, not the slow stop-down (a frame-exact capture does not go through it) and
 HUD panel at the right edge, its text or the shade under it. Commits to look at, not mine: `804ade40`
 (shell-menu: the shade under a card is a plain dark layer over the sharp scene) and `5a182ba2`
 (presentation-sweep: the shown altitudes). Script: `out/scratch/core-support/where279.mjs`.
+
+## 20. Shared-code maintainer, 2026-12-02: the spot-shadow warning and the budget of shadowed spots (shell-menu-5); the names made one (look 3); a candidate bound by the incident light
+
+A successor to the maintainer of sections 14 to 19, one round of three jobs. Commits: `5cee44cd` (the
+warning's cause; the budget's first cut), `b770c05f`, `017cf748` (a second cut, WITHDRAWN by `3b6a3076`),
+`25b51c99` (the request resolved), `c5485f4a` (the renaming), `18be2f9c` (the candidate), `3b6a3076` (the
+budget's third and final cut), and this section's. Scratch: `out/scratch/core-support-2/` (the batches'
+logs `batch_a.log`, `batch_b.log`, `batch_c.log`).
+
+**THE IMAGE GATE ON THE FINAL TREE** (`3b6a3076`; `tests/browser/shell/baselines.record.spec.ts`, comparing,
+2026-12-02 11:59 to 12:14 UTC, `batch_c.log`): 33 of 33 the same, the 30 exact checkpoints at 0 pixels,
+`lunar-touchdown` (0.94 % of pixels, inside its tolerance), `shoreline` and `sweep-lunar-orbit` (0 pixels)
+inside theirs. The same on `18be2f9c` an hour before (`batch_b.log`: 33 of 33, 30 exact at 0). So nothing of
+this round moved a pixel at the default: not the shadow passes, not the renaming, not the candidate with
+its switch off.
+
+### Job 1: request shell-menu-5 (resolved)
+- **The cause.** `Calling [RenderPassEncoder "shadow.spot0"].Draw with an index count of 0 is unusual`: the
+  mesh system drew `drawIndexed(0)` in the shadow passes for a caster whose level of detail has no triangles
+  (a model's EMPTY far LOD: the capsule's window glass, a pad's small panels). The G-buffer walks the LOD's
+  material groups, and an empty LOD has none; the shadow passes drew `lod.indexCount` whole. Not a fault of
+  vehicle-pad: no request written. **The fix** (`mesh/meshSystem.ts`): an empty LOD is skipped in every shadow
+  pass (sun cascades and spot maps), a material group without indices in every pass.
+- **The menu's night spec** (`npx playwright test tests/browser/menu --grep night --project=functional`):
+  6 passed, no warning, on `5cee44cd` (08:59 UTC) and again on the final tree (12:16 UTC, 4 skipped by the
+  menu's own conditions).
+- **The budget of shadowed spots** (`shadows/spotShadows.ts`, `SpotShadowChooser`; RENDER_API section 7,
+  `FrameContext.lights`). `SPOT_SHADOW_MAX` stays 2; any number of spots may ask, the others light
+  unshadowed, nothing is logged. Which two: of the spots whose beam can reach the picture (the sphere round
+  the cone against the frustum), the two brightest at the camera (the rule as it always was: a fresh choice,
+  and its layers, are the old ones wherever every beam is in the picture); a holder keeps its map and its
+  layer until another is 1.25 times as bright at the camera (`SPOT_SHADOW_KEEP`); a camera cut and a
+  frame-exact restart start afresh. A light has no id in the contract: it is held as the same lamp (range,
+  cone, radius) pointing the same way, within a tenth of its range of where it stood against the camera.
+- **THREE CUTS, AND WHY (read this before touching it).** The first cut was the rule above with the share
+  of the picture as a factor. Its run on the real pad seemed to show 13 changes of the casting set in one
+  orbit, and I re-cut the choice to "weight in the picture" (`017cf748`). That was a MISREADING: the site
+  feature sorts its lamps by distance before it pushes them (`src/render/vehicle/siteFeature.ts`,
+  `lamps.sort`), so a light's position in `frame.lights` changes while the light does not, and my probe
+  counted positions. The run of the second cut showed what "weight" does on the pad: it prefers the masts
+  BEYOND the vehicle, whose shadows fall on faces the camera does not see. Withdrawn; the probe now tells
+  lamps apart by their beam axis. The menu builder's batch that began 11:23 UTC ran on the second cut (its
+  night-pad pictures have the far masts casting: a difference I could barely see at 340 m).
+- **Measured on the real pad** (the integration lab's night pad, `CURVE_AB=padnight`, final tree): 16
+  lights, 5 or 6 spots ask; in the still (190 m) and at the menu's hold (340 m out, 135 m up) from two sides
+  the casting lamps are the old rule's two. An orbit at 190 m in steps of 2 degrees: 5 changes of the set
+  there and 5 back (the old rule: 6 and 6), one lamp at a time ([0,1] -> [1,2] -> [2,3] -> [3,4] -> [4,5] ->
+  [0,5]), at 99, 159, 219, 279, 339 degrees on the way there and 321, 261, 201, 141, 81 on the way back: each
+  9 degrees past the point where two masts are equally bright, never back and forth. In the core's lab (four
+  masts, `lighting.spec.ts`): 4 changes there (12, 96, 186, 282 degrees), back at 262, 166, 80.
+- **What changed in the pad's night picture: nothing.** `out/screens/core-support/pad-night/
+  pad-night-before-after.png` (looked at): three views, the same frames with the old rule's two spots forced
+  (`CoreRenderer.setSpotShadowOverride`) beside the budget's choice: the same lamps in every view, the
+  pictures alike; they differ in as many pixels as two captures of that page differ by themselves (21 to
+  30 %: the lab's night pad is not frame-exact).
+- **Cost.** GPU: the same two maps as before: `core.spotShadows` p50 0.026 ms on the real night pad
+  (2560 x 1440, functional project, the GPU slot alone, not under the perf lock: provisional), 0.072 ms with
+  the lab stand's casters. CPU: the choice walks the asking spots twice (at most 16 lights). The core's
+  lines of the budget table were NOT re-measured in this round (no perf-project run of mine).
+- Tests: `tests/unit/render-core/spotShadows.test.ts` (8), `tests/browser/render-core/lighting.spec.ts`
+  "a night pad with every floodlight in view" (lab: `&farempty=1`, `inputs.setFloodlights`), render-core
+  browser suite 48 of 48 on `18be2f9c`, its lighting, mesh and shadows specs 24 of 24 on the final tree.
+- NOT MINE, for the lead: the contract's comment on `LocalLight.castShadow` (`src/core/contracts/render.ts`)
+  still says "the 2 brightest such spots at the camera": true again, minus the hold and the gate.
+
+### Job 2: the names made one (no pixel moved)
+`Look = 1 | 2 | 3`, `DEFAULT_LOOK = 3`, `LONG_SHOULDER` one record; the switch is `corelook=3|2|1`
+(`RendererOptions.look`, `VITE_CORE_LOOK`); anything else is the default. The hue-held candidates, the
+low knee and the per-channel one without the held share are out of `agxDisplayLinear`, `withLook` and the
+switch. Proof: shader texts of looks 1 and 2 equal to the byte; the default's equal but for one comment
+line; the CPU twin equal on 8,112 values (`look_snapshot.ts`, `look-before.json`, `look-after.json`); the
+gate above. Unit: `tonemapShoulder.test.ts` re-stated (5), `tonemap.test.ts`; suite 220 of 220 with the new
+`exposureIncident.test.ts`. RENDER_API 13.1 and NOTICE-core-7 ("The names made one") corrected; the NOTICE
+lists the lead-owned places that still say "3c" or `corelook=6` (the manifest: NO page URL names a look; its
+33 notes do; PACKAGE_RULES 15a; STATUS; lead-baseline-v2; `baseline-look.spec.ts` now expects 3).
+
+### Job 3: the candidate bound by the incident light (behind `coreincident=1`, default OFF)
+`post/exposure.ts` `INCIDENT_MARGIN_EV` (0.1), `MeterInput.incidentBound`, `RendererOptions.incidentBound`,
+`VITE_CORE_INCIDENT=1`, `__core.setIncidentBound`; RENDER_API 13.1. While the sun directly lights what is in
+the frame the target is at most `sunny16Ev(the sun at the camera) + 0.1`: a perfect white diffuser square to
+the sun at 0.93 pre-exposed. One-sided (it never darkens). WHAT I USED for the light: the meter's own
+`sunIlluminance x sunVisibility` (the star at the camera's distance, the visible share of the disc, the air
+as `sunThroughAir` counts it): at the CAMERA, not at each subject; the meter is not told of clouds. Weight:
+the rules under the sun x the evidence of geometry in the beam. Cost: no GPU; on, one pass over the upper
+bins of the histogram per metering; off, one test.
+
+The batch (`CURVE_AB=incident`, all 33 checkpoints as the gate captures them, default, candidate, default
+again: the default again identical in all 33; `batch_b.log`; numbers `curve-ab/incident/<name>.json`,
+sheets `curve-ab/incident-<name>.png` for the fifteen). The bright bulk = the pixels at display level 128
+and more in the default picture, the same pixels in both.
+
+| frame | EV100 | bulk median | bulk 98th pct | pure white / clipped, % | verdict |
+|---|---|---|---|---|---|
+| `ocean-climb-400km` | 15.58 -> 15.18 | 186 -> 210 | 194 -> 219 | 0 / 0 both | BETTER: the deck reads white, its relief kept |
+| `leo-nadir-day` | 15.58 -> 15.18 | 177 -> 200 | 193 -> 219 | 0 / 0 both | BETTER: a dull grey sheet becomes cloud |
+| `translunar-earth` | 15.33 -> 15.18 | 178 -> 187 | 231 -> 239 | 0 / 0 both | a little better (the Earth's clouds whiter) |
+| `ocean-climb-20km` | 15.11 = | 174 | 209 | 0 / 0 | SAME (already at the incident exposure) |
+| `leo-day` 15.02, `leo-terminator` 10.65, `ascent-cloud-deck` 15.08, `ascent-40km` 14.58, `pad-noon` 14.58, `pad-sunset` 10.15, `ocean-climb-2m` 10.84, `splashdown` 13.42, `parachute-descent` 13.42, `lunar-orbit-low-sun` 11.77, `lunar-touchdown` 13.03 | = | = | = | = | SAME, to the bit (0 pixels) |
+
+Outside the fifteen it moves `sweep-hud-leo` (15.27 -> 15.14: a hull against black space, its 98th
+percentile 230 -> 235, clipped share 0.20 % unchanged), `sweep-separation-debris` (15.36 -> 15.14, 225 ->
+236, 0.19 % unchanged) and `sweep-app-pad` (15.15 -> 15.12: 79 % of its pixels by a level, nothing to see).
+**IF IT BECAME THE DEFAULT, SIX CHECKPOINTS MOVE**: `leo-nadir-day`, `ocean-climb-400km`, `sweep-app-pad`,
+`sweep-hud-leo`, `sweep-separation-debris`, `translunar-earth`; the other 27 not by a pixel.
+- NOTHING GETS WORSE that I can find: no frame darkens (by construction), no pure white or clipped share
+  rises in any of the 33. A sunlit hull against black is a little brighter, not clipped. The Moon's surface
+  is not touched: regolith stands two stops under the bound, and the bound has one side.
+- WHAT IT DOES NOT CURE. (1) The deck from 20 km (median 174): the meter is already at the incident
+  exposure there; a level deck under a sun 40 degrees up reflects 0.64 of a card square to the sun. An
+  incident reading ON THE HORIZONTAL (the sun's illuminance x the sine of its elevation) would lift it by
+  0.64 stop, and put a hull square to the sun at 1.45 pre-exposed, on the shoulder: a second candidate if
+  the lead wants it, not built. (2) Clouds that are sky pixels (`ascent-cloud-deck`: weight 0, no geometry
+  in the beam; its cumulus stands at 139 / 163 at the incident exposure itself): not the meter's.
+- I WOULD SHIP IT: small, physical, one-sided, six checkpoints, the two cloud frames visibly better.
+- LOOKED AT: the sheets of `ocean-climb-400km`, `leo-nadir-day`, `translunar-earth`, `lunar-touchdown`,
+  `ocean-climb-20km`, `ascent-cloud-deck`. NOT OPENED one by one: the other nine sheets, whose two pictures
+  are identical to the bit and whose left picture is the reference image to the bit.
+- Unit: `tests/unit/render-core/exposureIncident.test.ts` (6).
+
+### Open after this round
+- The lead's decision on the candidate (and the six re-records if it ships); the horizontal variant.
+- The lead-owned names (NOTICE-core-7, last section).
+- As before: `core-8` (vfx), `core-7` (sky), `core-5` (app shell), `core-6` (flight-ui), `core-9` (ocean,
+  atmosphere), `terrain-render-10` (not started), the glint from orbit.

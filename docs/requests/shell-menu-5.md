@@ -1,4 +1,4 @@
-Status: resolved (core-support, 2026-12-02; commit 5cee44cd, the choice of the casting spots re-cut in 017cf748)
+Status: resolved (core-support, 2026-12-02; commit 5cee44cd; the choice of the casting spots final in 3b6a3076)
 From: shell-menu
 Owner path: src/render/core (renderer.ts spot shadow passes, `meshes.drawSpotShadows`) or src/render/vehicle (what it submits to them)
 Blocking: no for the package (its night test's only failure); yes for any page that ends in `expectNoErrors` with the lunar stack on a flood-lit pad at night
@@ -35,7 +35,12 @@ them. Nothing else should change.
   models and its lights are registered as they should be.
 - **The menu's own night spec** on 5cee44cd (`npx playwright test tests/browser/menu --grep night
   --project=functional`, through the gate, 2026-12-02 08:59 UTC): 6 passed (the five night galleries and
-  `legibility.spec.ts` "at a night pad"), 2 skipped by the grep's own describe, NO warning.
+  `legibility.spec.ts` "at a night pad"), 2 skipped by the grep's own describe, NO warning. Again on the final
+  tree (3b6a3076, 12:16 UTC): 6 passed, 4 skipped, no warning.
 - **Also in this round, the core's side of "many floodlights"**: five spots of the pad ask for a shadow and two
-  cast (the budget, `SPOT_SHADOW_MAX`); which two is now a stable choice (RENDER_API section 7,
-  `FrameContext.lights`; `shadows/spotShadows.ts`), and nothing is logged for the three that light unshadowed.
+  cast (the budget, `SPOT_SHADOW_MAX`): the two brightest at the camera, as before, and a lamp that casts keeps
+  its map until another is 1.25 times as bright (RENDER_API section 7, `FrameContext.lights`;
+  `shadows/spotShadows.ts`); nothing is logged for the three that light unshadowed. The pad's night picture is
+  unchanged: the same lamps cast at the menu's hold (docs/handoff/core-support.md section 20). A cut of the
+  budget that was in the tree from 017cf748 to 3b6a3076 (2026-12-02, about 09:30 to 11:27 UTC) chose other
+  masts: a menu run that began in that window shows the far masts' shadows at the night pad.
