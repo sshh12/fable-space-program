@@ -263,6 +263,34 @@ km, debris on a conic that comes below the top), not the bodies with a vessel in
 shard goes on, that island holds until memory comes free (it retries by itself) or its members are taken
 away; a host that journals must not journal a held advance as an advance.
 
+### 0.5 The view reads the SET OF ISLANDS a session sees (universe-directory, builder 3A, 2026-12-01; commit 2416547)
+
+`src/sim/view` was changed by universe-directory for one thing (its hand-off 1.G item 6): a session over the
+universe steps several islands (a ship of the pilot's that flies unattended in an island of its own), and
+the presenter read one island and the far set, so such a ship was stepped and absent from
+`SimSnapshot.vessels`.
+
+- `PresentedHost.islands?: readonly Island[]` (presenter.ts): every OTHER island the session sees beside
+  `island` (the pilot's). Optional: a host of one island states nothing and is read exactly as before (`World`
+  does not have the member; the mission on it is 39 of 39 at `d534fd6218d2189d` after the change).
+- `Presenter.entry(v)`, `.envOf(e)`: a vessel of the roster is read as a member of whichever of those islands
+  holds it (the pilot's first), else as an object of the far set. `viewOfMember(island, m, clockTick?)`
+  (host.ts): the third argument is the tick of the viewer's clock when the island is not the viewer's own; a
+  member of an island that stands BEHIND it has `heldOffset = island.tick - clockTick` (negative), which the
+  snapshot states as `presence: 'projectedEcho'` with `timeOffset` (the contract's words for a vessel behind
+  the viewer, as for a held ship); at the clock's tick it is solid, tier 'full'. Default: the island's own
+  tick, `heldOffset` null (unchanged).
+- `Presenter.push(e, bodyId?, island?)` and `.pushAll(events, bodyNow, island?)`: the island whose step
+  produced the events (default: the pilot's), so that an `explosion` position is moved to the render root from
+  THAT island's frame (its reference orbit about the star).
+- Not changed: `subject()`, `follow()`, `reset()`, `target()`, the snapshot builders. `clearance()` compares
+  two vessels about one body by their own `r` and is exact only when both are in one frame (two islands with
+  reference orbits about the star are not: nothing asks it across islands today).
+
+Tests: `tests/unit/session/islands.test.ts` (the ship in its own island about the pilot's body and about
+another: listed with its island's state, tier 'full', solid, a target with a read-out, gone when it is lost;
+a member of an island behind the clock is a projected echo with the ticks).
+
 ## 1. The island API, exactly (`src/sim/island/index.ts`; types and doc comments in `api.ts`)
 
 For `universe-directory`, `netcode-client`, `server-persistence`, `contact-docking` and the wire package.
