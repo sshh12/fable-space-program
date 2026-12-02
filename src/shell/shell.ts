@@ -621,6 +621,11 @@ export function createShell(deps: ShellDeps): Shell {
     return p.kind === 'queued' || p.kind === 'requesting' ? S.queueWords(ctx(), p).place.toLowerCase() : '';
   };
   const launch = (request: SpawnRequest): void => {
+    // The pad that stands ready IS this launch (its card was put aside): the flight goes to it.
+    if (padReady && sameRequest(padReady.request, request)) {
+      goToPad();
+      return;
+    }
     if (padInTheWay('Launching something else gives that pad up.', 'Give it up and launch', () => launch(request))) return;
     const f = flow();
     const waiting = f.pending();
