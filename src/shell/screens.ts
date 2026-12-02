@@ -17,6 +17,7 @@ import { padLocationOf, padsOf } from '@/core/defs/sites';
 import { el, focusable, keyCap, playerText, scrollBox, setText, svgEl, withUnit } from './dom/kit';
 import { leaveOutcome } from './leaveOutcome';
 import type { HubTab, ShellEvent, ShellState } from './machine';
+import { delayWords } from './notices';
 import { classOutlook, cohortLeadSeconds, launchesPerHour, padRows, type PadRow, type VehicleFit } from './pads';
 import { formatSpan, isNever, retentionSentence } from './rulesView';
 import { mapWeight, miniMap, siteMapOf } from './siteMap';
@@ -618,12 +619,18 @@ const staleWords = (phase: Extract<SpawnPhase, { kind: 'queued' }>): string =>
 export function queueCard(ctx: ScreenCtx): { root: HTMLElement; live(): void } {
   const place = el('div', 'sh-queue-place', '');
   const wait = el('p', 'sh-body', '');
+  wait.dataset['testid'] = 'queue-wait';
+  // Why the estimate grew, when the directory says so (a kind and the seconds it adds: the words are the menu's).
+  // Plain ink: a longer wait is the queue's ordinary life, not a fault.
+  const reason = el('p', 'sh-body', '');
+  reason.dataset['testid'] = 'queue-reason';
+  reason.hidden = true;
   const what = el('p', 'sh-body sh-dim', '');
   const stale = el('p', 'sh-body sh-warn', '');
   const error = el('p', 'sh-error', '');
   const label = el('div', 'sh-label', '');
   const leave = button('leave-queue', 'Leave the queue', () => ctx.leaveRequest(), ctx.deps.keys.label('KeyR'));
-  const root = el('div', 'sh-queue', label, place, wait, what, stale, error, el('div', 'sh-btns', leave));
+  const root = el('div', 'sh-queue', label, place, wait, reason, what, stale, error, el('div', 'sh-btns', leave));
   root.dataset['testid'] = 'launch-queue';
   let shown: SpawnRequest | null = null;
   const live = (): void => {
@@ -633,6 +640,9 @@ export function queueCard(ctx: ScreenCtx): { root: HTMLElement; live(): void } {
     setText(label, phase.kind === 'queued' ? `Launch queue · ${phase.entry.padClass} pads` : 'Launch request');
     setText(place, w.place);
     setText(wait, w.wait);
+    const why = phase.kind === 'queued' ? delayWords(phase.entry.reason, ctx.deps.format) : null;
+    reason.hidden = why === null;
+    if (why !== null) setText(reason, why);
     if (shown !== phase.request) {
       shown = phase.request;
       what.replaceChildren(requestWords(ctx, phase.request));

@@ -41,6 +41,7 @@ import { mapPath, siteMapOf } from './siteMap';
 import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, revealInScroll, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
 import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, type IdentityFlow } from './identity';
 import { createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
+import { delayWords } from './notices';
 import { formatSpan, isNever } from './rulesView';
 import * as S from './screens';
 import * as M from './screensMore';
@@ -836,7 +837,9 @@ export function createShell(deps: ShellDeps): Shell {
   };
 
   // The pending request as a chip that follows the player: craft, site, place, estimated wait, Leave.
-  const chip = { root: null as HTMLElement | null, place: el('span', 'sh-num', ''), wait: el('span', 'sh-body', ''), what: el('p', 'sh-body sh-dim', ''), staleNote: el('p', 'sh-body sh-warn', ''), error: el('p', 'sh-error', ''), request: null as SpawnRequest | null };
+  const chip = { root: null as HTMLElement | null, place: el('span', 'sh-num', ''), wait: el('span', 'sh-body', ''), reason: el('p', 'sh-body', ''), what: el('p', 'sh-body sh-dim', ''), staleNote: el('p', 'sh-body sh-warn', ''), error: el('p', 'sh-error', ''), request: null as SpawnRequest | null };
+  chip.reason.dataset['testid'] = 'queue-reason';
+  chip.reason.hidden = true;
   const chipWanted = (): Extract<SpawnPhase, { kind: 'queued' | 'requesting' }> | null => {
     const st = machine.state();
     if (st.main !== 'hub' && st.main !== 'deploy') return null;
@@ -856,7 +859,7 @@ export function createShell(deps: ShellDeps): Shell {
       chip.request = null;
       if (p) {
         const leave = S.button('chip-leave', 'Leave', () => leaveRequest());
-        const r = el('div', 'sh-plate', el('div', 'sh-label', 'Your launch request'), el('div', 'sh-chipline', chip.place, chip.wait), chip.what, chip.staleNote, chip.error, el('div', 'sh-btns', leave));
+        const r = el('div', 'sh-plate', el('div', 'sh-label', 'Your launch request'), el('div', 'sh-chipline', chip.place, chip.wait), chip.reason, chip.what, chip.staleNote, chip.error, el('div', 'sh-btns', leave));
         r.dataset['scrim'] = '';
         r.dataset['testid'] = 'request-chip';
         chip.root = r;
@@ -868,6 +871,13 @@ export function createShell(deps: ShellDeps): Shell {
     const w = S.queueWords(ctx(), p);
     setText(chip.place, w.place);
     setText(chip.wait, p.kind === 'queued' ? w.wait.split(' · ')[0]!.toLowerCase() : '');
+    // Why the estimate grew, while the directory states it: the chip grows by a line, and its backdrop with it.
+    const why = p.kind === 'queued' ? delayWords(p.entry.reason, deps.format) : null;
+    if (chip.reason.hidden !== (why === null)) {
+      chip.reason.hidden = why === null;
+      scrimFollow = SCRIM_FOLLOW_S;
+    }
+    if (why !== null) setText(chip.reason, why);
     if (chip.request !== p.request) {
       chip.request = p.request;
       chip.what.replaceChildren(requestLine(p.request));
