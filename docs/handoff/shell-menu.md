@@ -1,11 +1,31 @@
-# Hand-off: shell-menu (wave 4.1) - RUNNING STATE of the fix round (third builder)
+# Hand-off: shell-menu (wave 4.1) - RUNNING STATE after round 4 (fourth builder), stopped at 8a4df6ac
 
-The package is NOT finished. This note is the running state of the fix round after the review of 2026-11-24
-(`docs/qa/v2/shell-menu.review-1.md`: 3 blockers, 15 majors, front end 4 of 10). It says what is fixed with its
-evidence, which screens were looked at, and what is left, in order. History:
-`git log --oneline -- src/shell src/camera src/input labs/shell tests/browser/menu`.
+The package is NOT finished, and ROUND 4 IS NOT VERIFIED IN THE BROWSER. This note is the running state after the
+review of 2026-11-24 (`docs/qa/v2/shell-menu.review-1.md`: 3 blockers, 15 majors, front end 4 of 10), the fix
+round of the third builder (sections 0 to 5: its own words, kept, with round 4's changes marked) and round 4
+(sections 0a, 6 to 10). History: `git log --oneline -- src/shell src/camera src/input labs/shell tests/browser/menu`.
 
-## 0. What the round did
+## 0a. Round 4 in short: what is true at 8a4df6ac
+
+- LOOKED AT: all 258 pictures of the third builder's set (out/screens/shell-menu: about 60 opened one by one,
+  the others on contact sheets of 4 to 7 at 500 to 1000 px a picture: enough for composition, not for small
+  type), and the 44 pictures of the exposure rows of run 8 (`explore-*`). Section 6 has what was seen.
+- FOUND BY LOOKING, AND FIXED IN CODE: the whole dive by day was a WHITE frame for half its length; the
+  refusal's alternative pushed the rail 26 px sideways; the request chip broke inside a pad's name; state
+  pictures were taken in mid-glide; the menu orbit's sunrise line was a flat white band (the meter reads EV 0.7
+  there); the night screens (section 8).
+- BUILT: the night screens (section 8), Settings on capability-settings' model and what the menu stores
+  (section 9), the leftovers (section 10). Commits a2252f31, b79d60a9, 8a4df6ac.
+- VERIFIED: unit only. `tests/unit/shell tests/unit/fakes src/input` 202 pass, `tools/dev/boundaries.test.ts`
+  and the deprecation test pass, `typecheck:paths` clean for every path touched, check-stubs clean.
+- NOT VERIFIED: NOTHING OF b79d60a9 AND 8a4df6ac HAS RUN IN CHROME. The one browser run of the round is run 8
+  (the exposure rows, at a2252f31). A smoke run of the new specs was queued twice for the one GPU slot behind
+  other agents' runs for about an hour in all, never started, and was cancelled when the builder had to stop
+  (no process of it is left). So the Settings screen, the wall map, the night hold, the exposure values in
+  force, the input system in the lab and every new browser test are UNSEEN and UNRUN: expect first-run faults.
+- The reference-image gate was NOT run (and must not be before docs/STATUS.md says "recorded under look 3").
+
+## 0. What the third builder's round did
 
 The shell was rebuilt on the review, logic and front end together: `src/shell/{shell,screens,screensMore,identity,
 spawnFlow,machine,rulesView,leaveOutcome,types}.ts`, `src/shell/dom/kit.ts`, `src/camera/menuRigs.ts` (the hero
@@ -17,11 +37,19 @@ package's code: 804ade4.
 
 ## 1. How to run and verify
 
-- Unit: `npx vitest run tests/unit/shell tests/unit/fakes/menuStores.test.ts tests/unit/fakes/identityFixture.test.ts src/input`
-  (176 pass). `tools/dev/boundaries.test.ts` fails on `src/sim/orbit/conjunction/chain.ts` (not this package's);
-  `tests/unit/fakes/deprecated.test.ts` rule "html" on the root index.html (capability-settings').
-- Lab: `/labs/shell/?governor=off&queue=free|busy|full&live=0&rules=default|staging|local&ack=<s>&refuse=1&link=<state>&admission=queued&scale=<x>&reduced=1&identity=new&padhour=<h>&holdboot=1&planet=1`.
-  The lobby's stores TICK by default (`&live=0` freezes them).
+- Unit: `npx vitest run tests/unit/shell tests/unit/fakes src/input` (202 pass at 8a4df6ac);
+  `tools/dev/boundaries.test.ts` and `tests/unit/fakes/deprecated.test.ts` pass on today's tree.
+  `SITE_MAPS_RECORD=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/shell/siteMaps.test.ts`
+  traces data/defs/visuals/menu/siteMaps.json again from the baked tiles (7 s).
+- Lab: `/labs/shell/?governor=off&queue=free|busy|full&live=0&rules=default|staging|local&ack=<s>&refuse=1&link=<state>&admission=queued&scale=<x>&reduced=1&identity=new&padhour=<h>&holdboot=1&planet=1`,
+  and since round 4 `&tune=<name>:<value>,...` (the camera's exposure and night framing: `Tuning` in
+  labs/shell/main.ts; also `__shell.tune({...})`), `&graphics=fresh|display|browser`, `&calibration=scripted`.
+  The lobby's stores TICK by default (`&live=0` freezes them). Without `&scale` / `&reduced` the menu's stored
+  size and motion stand (they are kept in `localStorage['fsp.menu.v1']`).
+- Round 4's specs: `settings.spec.ts` (3 tests), `explore.spec.ts` (skipped unless `EXPLORE=1`: rows of
+  exposures and framings to choose from by looking), five tests appended to `flows.spec.ts` (findings 13, 17, 18,
+  the briefing of a pad without a model), the gallery with Settings' pages and the wall map. `heroSettled` and
+  `shot` now wait for the camera AND for the exposure (`hero().arriving`).
 - Browser (ONE GPU slot, through the gate): `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/menu --project=functional`
   (`cards.spec.ts` is skipped unless `CARDS_RECORD=1`); the perf project: `--project=perf` (NOT re-run this round).
   Specs: `menu.spec.ts` (keyboard flow, heroes in the free area, Back everywhere, the Hangar's stage view, the
@@ -49,17 +77,17 @@ run 5 (cf3ab27: menu 4 of 4, the gallery by day at five sizes); section 5 has ev
 | 10 | Informative text exempted as disabled | FIXED | no opacity on any control; unavailable craft and pads are one line; NO text is exempt in the spec. Run 6: day 16 screens, 717 texts, worst 6.97:1; states 17, 619 texts, worst 6.97:1; night 4 screens, 163 texts, worst 7.44:1 (out/screens/shell-menu/contrast-{day,states,night}.json) |
 | 11 | My Ships unreadable by keyboard | FIXED | browser: flows "blocker 2 and finding 11" - Down reaches the ship flown elsewhere, its reason shows, the bar offers no Resume |
 | 12 | A rejected spawn stops all launching | FIXED | unit "a spawn promise that REJECTS ..." |
-| 13 | A failed callsign check retried for ever | FIXED in code | one check per name (`identity.ts` `live`); no test of its own |
+| 13 | A failed callsign check retried for ever | FIXED in code; test WRITTEN, NOT RUN | one check per name (`identity.ts` `live`); flows "finding 13" (the fixture's `failNextCheck` and `checks`: one check, none in three seconds of ticks, a changed name is checked anew) |
 | 14 | The leave line contradicts itself | FIXED | unit; browser: menu.spec reads "goes back to the hangar", no "kept for", "stands on the pad" |
 | 15 | The free area is not free | FIXED | browser: menu.spec - the top and the base of the stack inside the free area and more than 55 % of the frame's height apart; pad names inside the free area |
 | 16 | Launches per hour not shown | FIXED | unit; browser: the rules screen's "launches an hour from"; the pad screen's head line ("6 pads take a heavy craft · 144 launches an hour") |
-| 17 | The lab hides flow gaps | PARTLY | the transit goes to the request's site and pad (asserted); a resume is refused with its reason instead of hanging; `flightEnded` has a hook. STILL: no InputSystem in the lab (`setContext` has no caller), `watchPad` and `trackShip` ignored, the side states calibrate / queued / blocked are set by nothing, one craft only (a launch from another pad arrives at an empty pad) |
-| 18 | No IME guard | FIXED in code | `isComposing` / keyCode 229; no test |
+| 17 | The lab hides flow gaps | PARTLY; round 4's part NOT RUN | the transit goes to the request's site and pad (asserted); a resume is refused with its reason; `flightEnded` has a hook. Round 4: the lab has the real `createInputSystem` (the context intent switches it, its `flightMenu` action opens the menu, its capture is the menu's fullscreen control), the shell sets the side states `calibrate` (its own run), `reconnecting` and `queued` (from the link store); flows "finding 17". NEEDS THE APP: `watchPad` and `trackShip` (no spectate rig, no map here), `blocked` (the gate's), a craft on any pad but the first, a ship to resume |
+| 18 | No IME guard | FIXED in code; test WRITTEN, NOT RUN | `isComposing` / keyCode 229; flows "finding 18" |
 | 19 | Title keys | FIXED | browser: Escape, Backspace, Tab, F2, Shift do not begin |
 | 20-25 | mouse back once, hover guard, Tab order, ids never in a selector, long and bidi names, one number rule | FIXED in code; 21 in the browser | flows "finding 21" (a new screen under a resting pointer does not take the focus); `byFocusId`, `playerText` (bdi, clipped), `withUnit`, `ordinal(n, number)`; no hostile-name test yet |
 | 26, 27 | controls reference reachable and in words; the transit names the request's pad | FIXED | browser: menu.spec (Settings > Controls, "Previous tab") |
 | 28-30 | in-flight cost, small-window keys, takeover wording | FIXED in code | a closed menu still has `hidden: true, scrim: 0` asserted |
-| 31 | Settings not stored; Enter only cycles | NOT DONE | |
+| 31 | Settings not stored; Enter only cycles | BUILT, unit-tested, NOT RUN in the browser | `prefs.ts` (per browser profile, field by field, every access in try/catch: unit "what the menu remembers between visits"); left / right change a value, Enter steps up and starts over; settings.spec "remember is restored" |
 | 33, 34 | mask the recovery picture; the leave guard | open | request shell-menu-2 |
 
 ## 3. Lead decisions of the round, as built
@@ -103,7 +131,39 @@ src/camera: TransitPlan += holdRadius?, endLookHeight?; holdPointFixed(plan, hol
 createMenuFixture: live?: boolean; rejectNext, failNextCommand, setLive, arrived, onRolledBack, heldSeat; cancelSpawn withdraws any pending request; rename / abandon act on the ships store
 ```
 
-For the app (app-integration): build `ShellDeps.project` from the view's projection; frame each `HeroSubject`
+Round 4 (b79d60a9, 8a4df6ac):
+
+```ts
+// src/camera/menuRigs.ts
+MENU_EXPOSURE = { earthEv: 5, siteNightEv: 0, padNightEv: 8.5, stagesNightBiasEv: -2.5, rateEvPerS: 2.5, transitRateEvPerS: 6, nightBelowDeg: -6, dayFollowEv: 3 }
+menuExposureHint(hero: { subject, exploded }, night, meteredEv, x = MENU_EXPOSURE, arriving = false): ExposureAsk | null
+transitExposure(plan: { startEv, padEv, startAltitude }, altitude, night, meteredEv, x?): ExposureAsk     // down to the hold
+belowHoldExposure(meteredEv, night, x?): number                                                        // below it
+TransitSample -= exposureHint
+// src/shell
+ShellDeps += projectGeo?(siteId, latDeg, lonDeg): { x, y } | null;  += storage?: Pick<Storage, 'getItem' | 'setItem'> | null
+ShellDeps.settings: SettingsHost = { graphics: GraphicsHost | null }      // the old model() / graphicsRows() / change() / runCalibration are gone
+GraphicsHost: view(), preview(change), presets, apply(change): Promise<void>, reset(), adapter, origin(), stale(), overrides(),
+              calibration: { shots, seconds | null, run: ((onProgress) => Promise<{ outcome, preset, notes }>) | null, unavailable }
+GraphicsChange = { preset } | { settingId, level } | { pixelCap };  GraphicsView = bench's GraphicsModel, structurally
+IdentityHost += recover?(code): Promise<{ ok: true; callsign } | { ok: false; reason }>
+ShellIntent += { kind: 'motion'; reduced: boolean }                       // at the start and at every change: stop the camera's drift
+Shell.hooks() += settings: 'list' | 'graphics' | 'display' | 'callsign' | null
+readPrefs / writePrefs / MENU_PREFS_KEY ('fsp.menu.v1'), siteMapOf / mapPath / mapWeight / miniMap / SITE_MAPS_SECTION, SETTINGS_SECTIONS
+// src/core/fakes
+createIdentityFixture: += accounts, recover(code), checks, failNextCheck(message);  recordedCalibration.ts: RECORDED_CALIBRATION, RECORDED_CALIBRATION_WALL_MS
+```
+
+For the app (app-integration), round 4 adds: give the camera `menuExposureHint` for the hero of the 'frame'
+intent (night = the sun under `MENU_EXPOSURE.nightBelowDeg` at the hero's site; `arriving` = during the glide to
+a hero and until the exposure is within 0.15 EV of what the screen wants, as labs/shell/main.ts does) and
+`transitExposure` / `belowHoldExposure` along the dive; hold a night pad from 340 m out and 135 m up
+(`NIGHT_HOLD_*` of the lab) and frame a site so its pads span a fifth of the free area; build
+`ShellDeps.projectGeo`; build `SettingsHost.graphics` over `startGraphics` / `storeManual` / `Renderer.setQuality`
+as labs/shell/settingsHost.ts does (with the app's own record and its real `CalibrationHost` as `calibration.run`);
+honour the 'motion' intent. The hint ends with the menu: with no menu open the camera asks for nothing.
+
+For the app (app-integration), from the third round: build `ShellDeps.project` from the view's projection; frame each `HeroSubject`
 into `free`; call `flightEnded` on the directory's roll-back, a takeover, a destroyed vessel, a session lost
 and a refused resume; start the chase rig at `TransitPlan.endOffsetEnu` looking at `endLookHeight`; tell the
 directory when the session has flown to its craft (the fixture's `arrived()`).
@@ -119,6 +179,8 @@ directory when the session has flown to its craft (the fixture's `arrived()`).
 | 5 | cf3ab27 | legibility, gallery, menu | gallery by day 5 of 5 with the stricter clip check, menu 4 of 4, states. Day contrast: the screen's amber primary button under a card's shade at 1.46:1 (it now stands down while a card is open) |
 | 6 | bba27c2 | legibility + flows | 14 of 15: flows 12 of 12, contrast by day and in the states with nothing below 4.5:1. Red: the night test, after all of its own assertions, on shell-menu-5 |
 | 7 | 804ade4 | the three tests that show cards | 3 of 3 (the shade under a card without the blurred copy of the scene) |
+| 8 | a2252f31 | round 4: `explore.spec.ts` only (EXPLORE=1), 44 pictures | both tests ran to their end and saved every picture; both are red on shell-menu-5's warning alone (`shadow.spot0` / `spot1` "index count of 0"). Read from it: the meter's EV at the menu orbit 0.65, at the night site and the far night pad -6 (its floor), at the close night pad 11.4; the dive by day STILL white at u 0.4 when it only follows the meter (it reads the night side first) |
+| 9 | b79d60a9, then 8a4df6ac | round 4: the new specs as a smoke run | NEVER STARTED: queued twice behind other agents' GPU runs, cancelled. out/shell-menu/run-9.log holds only the gate's waiting lines |
 
 Measured (run 4 unless said): menu DOM 0.403 ms a frame on the hub and 0.277 ms on the pad screen under ticking
 stores (line 0.5); text 9.5 Hz; the WHOLE dive from the menu orbit (the ready card's flight): 599 frames, p50
@@ -135,50 +197,120 @@ The last full pass is run 4; after it `dom/kit.ts`, `shell.ts`, `screens.ts`, `r
 changed, covered by runs 5 to 7 except mouse, practice, retarget, cold start and perf, which were NOT re-run
 after cf3ab27.
 
-## 6. Screens (pictures in out/screens/shell-menu/: `<screen>-<width>x<height>-<day|night>.png` from the gallery, `<name>-1280.png` from the other specs)
+## 6. Screens: what was LOOKED AT in round 4, and where each stands
 
-Every screen is saved at 1280x720, 1920x1080, 2560x1440, 3440x1440 and 3840x2160, by day and by night (the
-gallery of run 5: 16 screens x 10). The clip, type-floor and plate checks ran on ALL of them. LOOKED AT by eye
-are the pictures named here (about 40 of the 250); the rest were only measured.
+THE PICTURES IN out/screens/shell-menu ARE STILL THE THIRD BUILDER'S (runs 4 to 7; the galleries are run 5's)
+plus run 8's `explore-*` rows. Every one of them was looked at in round 4: "1:1" = opened by itself, "sheet" =
+on a contact sheet (composition only). NO PICTURE EXISTS YET OF ANY SCREEN AS ROUND 4 LEFT IT: the last column
+says what the code now does and has not been seen doing. "At the bar" is judged on what was seen.
 
-| Screen | Hero | At the bar? | Pictures looked at | What still holds it down |
+| Screen | Looked at (round 4) | What was seen | At the bar, as seen? | Changed in round 4, UNSEEN |
 |---|---|---|---|---|
-| Title | the limb from the menu orbit | close | title-1920x1080-day (before the call to action moved below the limb; the moved one NOT looked at) | the limb is what the renderer gives at that sun angle (a flat white band); no craft ticks |
-| Cold start | - | not judged | none of the new one (the test reads the line and the bar) | - |
-| Play | the limb | yes | hub-play-1280, hub-play-1920x1080-day | the Launch picture is hazy (the pad at noon from 1.9 km) |
-| Hangar / Choose a craft | the whole stack on its pad, 88 % of the free height; the stages apart | yes | deploy-vehicle-1280, hub-hangar-1920x1080-day, hub-hangar-stages-1280, deploy-vehicle-with-chip-3440x1440-day | ONE craft (seven are being built); "can reach" stops at Moon orbit under a tagline that says landing (the analysis' ladder) |
-| Choose a pad | the site from above, its pads named on the globe | by day | deploy-pad-1280, deploy-pad-1920x1080-day, deploy-pad-3440x1440-night | by night the globe is black but for the lights (the names still read); the ground is soft at that height; no launch-window read-out, no friend's clock |
-| Briefing | the pad from the flight's own hold | yes at LC-1 | mouse-briefing-1280 (an older framing), launch-queue-1280, launch-queue-1920x1080-day, backdrop-day-deploy-briefing | every pad but LC-1 is a bare slab (no structures in the site files: fleet-data-6) and has no craft in this lab |
-| Launch queue | as the briefing | yes | launch-queue-1280, launch-queue-1920x1080-day | - |
-| Request chip, ready pad, confirmations, flight-ended cards | - | yes for those looked at | deploy-vehicle-with-chip-3440x1440-day, modal-pad-ready-1920x1080-day, modal-abandon-1280 (twice) | modal-rename, modal-replace-request, modal-pad-lapsed, modal-flight-ended-*, request-chip-* NOT looked at |
-| Spawn refused, offline banner, briefing-reconnecting | - | measured only | none | not looked at (contrast and clip checks passed) |
-| Transit | the pad ahead; the hold 1.9 km out with the pad in view | by day | transit-holding-1280 (day), transit-1920x1080-night | by night the dive is a black frame with the pad's lights as one dot until the last kilometres |
-| Flight hand-over, flight menu | the craft whole at the end pose | yes | flight-menu-1920x1080-day | the fake names its craft "Fake vessel"; no HUD in the lab |
-| Identity | the limb | yes | identity-recovery-1280 | identity-callsign-1280 NOT looked at |
-| My Ships | the limb | yes | hub-ships-1920x1080-day (black hero, fixed), hub-ships-1920x1080-night | no picture of the ships themselves |
-| Universe | the limb beside the reading panel | yes | hub-universe-1280, hub-universe-3840x2160-day | no live solar-system board, no capacity report in the lab |
-| Settings | the limb | no | hub-settings-1280x720-day | four rows; Enter cycles; nothing stored; no graphics rows |
-| Credits, Controls, the universe's page | the limb | credits yes | hub-credits-1280x720-day | hub-controls-1280 and hub-lobby-1280 NOT looked at |
+| Title | title 1280x720-day, 1920x1080-day, 3440x1440-day, 1920x1080-night 1:1; the other six on a sheet; explore-title-meter / ev9 / 10.5 / 12 / 13.5 | Composed at every size (wordmark left, presence right, the call to action under the limb, ticker and UT at the foot); on 3440 the eye goes to the limb's bright middle, then down to the call to action. The limb is a flat white band at the meter's EV 0.65; at EV 9 a thin crisp line with its orange and blue and a black globe | close: the band is the fault | the menu orbit asks for EV 5 (between the two rows that were seen; `explore.spec.ts` "orbit between" saves 2 / 3.5 / 5 / 6.5 / 8 to choose from) |
+| Cold start | coldstart-loading-1280 (sheet) | wordmark, one line and one bar, on black | yes for what it is | - |
+| Play | hub-play 1280x720-day, 1920x1080-night, 3440x1440-day 1:1; seven on a sheet; offline-banner-1280 1:1 | reads as a game's front end: one hero card with a render, two small ones, the universe row. At 720 the universe row is under the fold behind a "More" cue. The limb behind it is the blown band; the Resume card's picture is a small limb | yes at 1080 and up; 720: the row under the fold | the exposure (as the title) |
+| Hangar / Choose a craft | hub-hangar 1280x720-day, 1920x1080-night, 3440x1440-day 1:1 and seven on a sheet; deploy-vehicle-with-chip 1280x720-day 1:1 and seven on a sheet; turntable pictures (sheet) | the best screen: the whole stack in the free area by day and floodlit by night, the stage strip under it; on 3440 the stack stands in the middle of the free area between the lightning towers. The request chip covers nothing of the stack but broke "Launch Complex / 1" | yes, day and night | the chip's names do not break |
+| Stages apart | hub-hangar-stages 1920x1080-night, 3440x1440-day 1:1; eight on a sheet; explore-stages-night-bias 0 / -1.5 / -3 / -4.5 | by day good; by night the lifted stages are in the dark (the floodlights stand on the tower): two lit cylinders in a black frame | day yes, night no | by night 2.5 EV under the meter (the row at -3 shows the upper stages and the capsule) |
+| Choose a pad | deploy-pad 1280x720-day, 1920x1080-night, 3440x1440-day 1:1; seven on a sheet; request-chip-pad, spawn-refused 1:1; explore-site-* (11) | by day a live overhead view with the pads named, but only the island's tip and blocky cloud texels; by night a black globe with two smeared town lights and a black site card. At EV 8, 5, 2, -1, -4 and at the meter's -6 the land does NOT appear: no exposure carries this screen at night. From higher (explore-site-day-span0.25 / 0.15) the island reads as a place | day: adequate; night: NO | the site from higher (pads span a fifth of the free area); by night EV 0 and THE DRAWN WALL MAP (section 8); the night site card is the map; the refusal no longer shifts the rail |
+| Briefing / launch queue | deploy-briefing 1280x720-day, 1920x1080-night, 3440x1440-day 1:1; seven on a sheet; launch-queue 1280x720-day, 3440x1440-day 1:1 and seven on a sheet; briefing-reconnecting, launch-queue-left, practice-briefing (1:1 or sheet); explore-pad-night-* (17) | by day a good establishing shot at every size (the pad small but placed, the coast curving away; the queue card reads as a headline). By night a white blob in a black frame (the meter sits on -6). At 380 m and EV 8 the floodlit apron and stack read as a lit stage | day yes; night NO | by night a hold 340 m out and 135 m up at EV 8.5; a pad without a model is briefed by its site (section 10) |
+| Transit | transit 1280x720-day 1:1 and ALL TEN of the gallery; transit-1280, transit-holding-1280; explore-dive-day / -night (14) | THE GALLERY'S DAY TRANSIT IS A PURE WHITE FRAME AT ALL FIVE SIZES (the whole dive from the hub; never opened before). The dive from the briefing by day is good. By night: black, then one dot, then a blown stack | NO, day and night | by day the sunlit prior at once, then the meter; by night the night screens' exposures, the wall map and the pad's marker until the camera is close |
+| Flight hand-over, flight menu | flight and flight-menu galleries (sheets); flight-menu-night, flight-night-* (sheet) | the craft whole, lit, by day and by night; the menu calm | yes | - |
+| Cards (ready pad, rename, abandon, replace, lapsed, ended, refused resume, Practice leaves) | modal-pad-ready gallery (sheet); the eight modal-*-1280 (sheets) | clear, one primary action. The gallery's and the lapsed card's pictures predate 804ade4 and still show the blurred limb under the shade | yes (as of 804ade4's three pictures) | - |
+| Identity | identity-callsign-1280 1:1; identity-recovery-1280 (third builder) | clean, one field, the verdict, one primary action | yes | - |
+| My Ships | hub-ships 1280x720-day, 3440x1440-day 1:1; seven on a sheet; flown-elsewhere (sheet) | rows readable, the expiry as the right-hand value. The "day" pictures show a thin crisp limb and the "night" ones the blown band: the same view at two moments of the exposure's settling (the picture was taken while the meter still came down from the Hangar) | yes | the orbit has ONE exposure whatever screen came before |
+| Universe, lobby page | hub-universe 1280x720-day, 3440x1440-day 1:1; seven on a sheet; hub-lobby, hub-universe-pads (sheet) | four read-outs, the topics, a reading panel; on 3440 rail, panel and limb side by side | yes for a reading screen | - |
+| Settings | hub-settings gallery (sheet): four rows | not a screen | NO | rebuilt (section 9); no picture |
+| Credits, Controls | hub-credits 1920x1080-night 1:1 and seven on a sheet; hub-controls-1280 (sheet) | grouped, readable; the blown limb shows as a white block in the gap between rail and panel; the keys' words stood in a different column per group | credits yes; controls close | one key column; the exposure |
 
 ## 7. Left, in order
 
-1. LOOK at the pictures section 6 marks as not looked at, and at each screen at the sizes not yet looked at
-   (most screens were looked at at one or two sizes only).
-2. One more full pass from HEAD with the perf project (the last full pass is run 4, section 5).
-3. Browser tests still to write: a hostile name (right-to-left, 200 characters) through every screen, the
-   admission queue's banner, a takeover while queued, 100 opens and closes of the flight menu, the IME guard,
-   the callsign check that fails once (finding 13).
-4. Settings: stored scale and motion, left / right to change a value, the graphics rows of
-   capability-settings' model (the lab passes `settings: null`).
-5. The lab: an InputSystem (the context intent has no consumer), `watchPad`, `trackShip`, a craft on the pad
-   that was asked for (today one craft, on LC-1), the side states calibrate / queued / blocked.
-6. Not started: the launch-window read-out and the friend's clock (the planning service in the menu), the
-   spectate rig, the resume flight's log-distance arc (a resume is refused in the lab), craft ticks on the
-   title, AUDIO (blocked on the join of `AudioBusNameV2` into `AudioBusName`; nothing is built in its place),
-   the HUD and the map on the shell's type AND palette (request shell-menu-4: the menu is now Dawn Line amber
-   on warm white).
-7. Requests: shell-menu-2 (the app's leave guard) and shell-menu-4 open; shell-menu-5 open (the spot shadow's
-   empty draw: it alone keeps the six night tests red); shell-menu-6 GRANTED (the contract's words are in
-   session.ts at 673d92f; the fake session's `launchQueue` scene still cancels a queued request only and should
-   follow). solar-system-sim-7 is TAKEN: its sentence is on the rules screen, topic "One shared universe"
-   (96b59db); the request file is that package's to close.
+1. RUN round 4 from 8a4df6ac (the tree was never run in Chrome). First the smoke:
+   `EXPLORE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/menu/settings.spec.ts tests/browser/menu/flows.spec.ts tests/browser/menu/explore.spec.ts --project=functional -g "Settings > Graphics|remember is restored|stale calibration|finding 13|finding 18|finding 17|not modelled yet|orbit between"`.
+   Expect first-run faults in: settingsScreen.ts (the value rows, the strip, the notices), labs/shell/settingsHost.ts
+   (the record's start, `setQuality` at boot), the wall map (`moveMap` in shell.ts, `projectGeo` in the lab), the
+   input system's order with the shell's key listener, `hero().arriving` never clearing on a drifting scene
+   (`heroSettled` then times out at 60 s: widen `ARRIVED_EV` or settle on a timer).
+2. The whole functional pass and the gallery (now 21 screens x 10), then LOOK: the hub at EV 5 against the rows of
+   "orbit between" (change `MENU_EXPOSURE.earthEv` to the row that keeps the line's colours AND the night side's
+   lights); the night pad screen with its map and the night site card; the night briefing; the dive by day
+   (no white frame: `explore.spec.ts` second test saves seven frames of it) and by night; Settings' three pages
+   at five sizes (the strip with 8 to 11 cells on 2560 and wider; the rail's scroll at 720); the briefing of
+   Launch Complex 2. Fill section 6's last column with pictures.
+3. The perf project (`menu.perf`) under ticking stores, with the map: `mapPath` projects about 170 to 290 points
+   whenever the camera moves (every frame of a glide and of the night dive); the 0.5 ms line is measured on
+   screens at rest.
+4. After docs/STATUS.md says "recorded under look 3": the gallery once more (the bright screens: hub-play by day,
+   the briefing), then THE REFERENCE-IMAGE GATE. Round 4 changed no file on a checkpoint's page (src/shell,
+   src/camera/menuRigs.ts, src/core/fakes, labs/shell, data/defs/visuals/menu, the specs); the camera asks for an
+   exposure only through a menu rig, so with no menu open nothing can move. Not run.
+5. Not done in round 4: Play at 1280x720 keeps its universe row under the fold; the night cards of
+   public/assets/ui/cards (`site-*-night`) are no longer shown (the map is) and can go at the next card record;
+   the third builder's list of browser tests still open (a hostile name through every screen, the admission
+   banner, a takeover while queued, 100 opens of the flight menu); the launch-window read-out, the friend's
+   clock, the spectate rig, craft ticks on the title, AUDIO (blocked: one line in Settings says so).
+6. Requests: shell-menu-7 FILED (capability-settings: the calibration's duration, the stored cost model, a
+   preview on the model). shell-menu-2 and -4 open; shell-menu-5 open (the lead has it: it alone turned run 8
+   red). presentation-sweep-12: the shell's own part is done (the leave line); its My Ships part needs the ship
+   record's `Asl` pair (the contract's).
+
+## 8. The night screens (lead decision), as built
+
+What run 8 showed: the meter exposes a frame for its bulk and the bulk of a menu's backdrop is not its subject
+(EV 0.65 over the night side from the menu orbit, -6 over a dark sea). (a) THE EXPOSURE HINT carries the menu orbit,
+the night pad from close, the stages by night and the dive. (b) It does NOT carry a site from above by night:
+at no exposure does the land appear. So:
+
+- `MENU_EXPOSURE` (src/camera/menuRigs.ts) holds every value; `menuExposureHint` per screen, `transitExposure` and
+  `belowHoldExposure` along the dive (below the hold the meter leads, so the hand-over still lands on the settled
+  exposure: the "hand-over within 1 EV" test is unchanged and NOT RE-RUN). While the camera glides to a hero and
+  until the exposure has arrived, a sunlit hero is led to the meter's reading at 6 EV a second (the render core
+  stops down at half a stop a second over the last three stops since cebd480); arrived, it is the meter's again.
+- The night hold: 340 m out, 135 m up (the briefing's view and the transit's hold are the same point).
+- THE WALL MAP: data/defs/visuals/menu/siteMaps.json (Ka Lae 1 line of 167 points, Madrakah 8 lines of 283: the
+  sea-level contour of the game's own terrain within 150 km, at full detail within 45 km of the first pad),
+  drawn as one SVG path in the stage through `ShellDeps.projectGeo` (re-projected only when the camera moved),
+  weighted by the site's sun (`mapWeight`: none above -1 deg, all below -8 deg), under the pads' markers. On the
+  dive it carries the request's pad as a marker and fades between 12 and 60 px a kilometre. The site card by
+  night is the same map (`miniMap`), north up, pads as amber marks. NOT drawn: the terminator (at a site's
+  night it is thousands of kilometres out of a 280 km frame), pad outlines (3 px at that height).
+
+## 9. Settings, as built (frontend-ux 5.14, 9.6)
+
+A list (Graphics, Display, Controls, Callsign; one line: "Sound is not built yet") and a page per part; Back from
+a page goes to the list. `Shell.hooks().settings` names the page.
+
+- GRAPHICS is capability-settings' model and nothing else (settingsView.ts turns it into words; unit-tested over
+  the real `GraphicsSettings`): "Chosen for this machine" / "Your own choice, over the calibration", the preset as
+  the headline, "<adapter> · calibrated <date>"; a notice per stale reason ("... made on another display. Its
+  values still apply; run it again ...") and for the player's own settings (marked with a dot); rows Preset,
+  Resolution (with the floor it drops to) and one per declared setting with its predicted milliseconds and
+  "applies at once" / "the view restarts for a second"; LEFT / RIGHT change, Enter steps up and starts over, the
+  mouse has the arrows and THE STRIP (every level of the row in focus with its time and the frame's, the level in
+  force marked, an estimate cell with the bar against the budget and "Applying" / "Restarting the view" while a
+  change is pending); the bottom bar says "Clouds: High · applied to the view behind"; R resets to the
+  calibration's values; F runs the calibration after a card that says what it flies and how long; while it runs
+  the side state `calibrate` is on, no key reaches the menu, one plate says which flight is on; a card states the
+  outcome. The hero is the craft on its pad (from the flight menu: the flight).
+- THE LAB (labs/shell/settingsHost.ts): the real model, store and `setQuality`; its own record under
+  `lab.shell.fsp.graphics.v1` (never the game's); started from a RECORDED calibration of the reference machine
+  (src/core/fakes/recordedCalibration.ts, checked against `measuredResult` and `storeCalibration` in node). IT
+  CANNOT FLY THE CALIBRATION (no real session): the action is closed with "Not on this page ... The game runs it";
+  `&calibration=scripted` plays the steps for the screen's states and measures nothing. The app's
+  `CalibrationHost` (capability-settings hand-off, section 10, item 9) is what makes it real.
+- DISPLAY: the size of the menu (85 / 100 / 115 / 130 %), less motion, fullscreen and keyboard, where a flight
+  starts. CALLSIGN: the callsign, "Use a recovery code" (a card with a field; `IdentityHost.recover`).
+- STORED per browser profile (`fsp.menu.v1`, prefs.ts): the hub's tab (the hub opens there), the Settings page
+  last open, the start view, the craft's name of the last briefing, the size, less motion when the player set it.
+- NOT built: the SettingsModel's flight rows (look sensitivity, invert, HUD scale, nameplates, feed: nothing in
+  the menu's lab consumes them), audio.
+
+## 10. Leftovers of the brief, and for other packages
+
+- presentation-sweep-12, the shell's part: leaveOutcome.ts states `apoapsisAltitudeAsl` / `periapsisAltitudeAsl`
+  (unit: "states the apsides above the true surface").
+- FOR fleet-models-pads: every pad but Launch Complex 1 has no structures yet. Until it has, the briefing of such
+  a pad shows its SITE (the pad screen's view: the coast, the other pads as small marks, this pad marked and
+  named, the wall map by night) instead of a bare slab from the hold; `pad.structures.length === 0` decides it
+  in `briefingScreen`, so a pad that gets its model gets its own briefing view with no change here. The transit
+  to such a pad still ends at an empty pad in this lab (one craft, on the first pad).
+- FOR app-integration-1: section 4's two paragraphs.
