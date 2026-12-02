@@ -296,6 +296,9 @@ directory when the session has flown to its craft (the fixture's `arrived()`).
 | 12 | 3063051b | One hold of the slot (waited 91 min for it behind three other batches): every functional spec, the perf project, THE REFERENCE-IMAGE GATE | THE GATE IS GREEN: all 33 checkpoints compare clean in 17.8 min, 0 pixels on every exact one. Two first loads were another state and their reference on the second load (`ocean-climb-2m` 63,210 pixels by up to 8 levels; `sweep-app-pad` 264 pixels by up to 6): the far-sea kind of request lead-9, for the lead. THE MENU PART IS VOID: all 47 functional tests and the perf test failed at the lab's start. Cause, outside this package and mended inside it: the page server froze capability-settings' review-2 work as saved (committed three minutes later as 23085bdf), in which a measured calibration result must state the canvas it was solved for; the lab's recorded calibration did not, the store refused it, and the lab reports that as a page error. The recording states it now (8afed5e2) and a unit test holds it to the store |
 | 13 | 8afed5e2 (the tree at d620f1fc: the core's final rule for shadowed spots, 3b6a3076, and the meter's incident-light bound as the default) | One hold (waited 48 min): EVERY functional menu spec, then the perf project | ALL GREEN. Functional 47 of 47 in 39.7 min (1 skipped: the card render): displays 4 of 4, the shipped dive and the Hangar's twelve bearings, flows 17 of 17, the gallery 10 of 10 (five sizes, day and night), legibility 3 of 3, menu 4 of 4, mouse, practice 2, retarget, cold start, settings 3 of 3. No spot-shadow warning. Perf 1 of 1 |
 
+| 14 | f93131e2 | ROUND 6: `explore.spec.ts` "the hub's Earth" only (the rows the orbit was chosen from: exposure, how far into the day, altitude, the limb's and the dawn line's place, behind a reading panel, another hour), 1920x1080, 3.3 min | Every row of the first page saved and LOOKED AT (`explore-earth-*`); the test itself red on its own walk (the second page opened on the tab the first was left on). Chosen from it: 6 deg into the day, EV 14 |
+| 15 | 653319a3 (the tree at a3f2c8a; served with two uncommitted files of src/universe, which the lab does not load) | Waited 36 min for the slot. The changed specs: displays 4, flows 23 (six new: review 2), the gallery 10 (five sizes, day and night), legibility 3, menu 4, settings 3; 44.5 min | 45 of 46. EVERY new and changed test green at its first run but one: flows "N2: a seat that lands under a resume's flight" FOUND A FAULT (a request that still waits under a resume's flight turned that flight round when its place moved: the camera rose back and the shell stayed in transit; mended in b6f33c35: only the flight to a request's own pad takes its place, its seat or its refusal). The plate 9.9 to 10.7 of 255 on every screen of every size OVER THE LIT PLANET; contrast day worst 6.97:1 (the title 9.08:1), states 6.86:1, night 6.78:1; the night hand-over 11.55 EV against 11.51 settled |
+
 MEASURED IN ROUND 5 (run 13): menu DOM 0.066 ms a frame on Play and 0.110 ms on the pad screen under ticking
 stores (line 0.5; text 9.5 Hz); THE WHOLE DIVE from the menu orbit: 515 frames, p50 16.66 ms, p99 17.92, worst
 21.48, NONE at or above 33 (with its dark stretch at three times the pace); contrast with no text exempt: day 19
@@ -318,7 +321,34 @@ The last full pass is run 4; after it `dom/kit.ts`, `shell.ts`, `screens.ts`, `r
 changed, covered by runs 5 to 7 except mouse, practice, retarget, cold start and perf, which were NOT re-run
 after cf3ab27.
 
-## 6. Screens: what was LOOKED AT in round 5 (under look 3), and where each stands
+## 6. Screens after round 6: what was LOOKED AT (run 15's set, the lit planet), and where each stands
+
+Pictures: out/screens/shell-menu, `<screen>-<width>x<height>-<day|night>.png` of run 15 (every screen at the five
+sizes by day and by night is in the folder; a later run rewrites the same names). Looked at on contact sheets
+of three or four at 960 px a picture (composition, colour, collisions; not small type), and 1:1 where said:
+1280x720 day (title, Play, My Ships, Settings, the pad screen, the briefing, the transit, the ready card);
+1280x720 night (Play, the Hangar); 1920x1080 night (title, the Hangar, the pad screen, the briefing, Universe,
+Credits, the transit, Settings > Graphics); 2560x1440 night (title, Play, the stages apart) and day (the pad
+screen); 3440x1440 day (title, Play, the pad screen) and night (Universe, the Hangar); 3840x2160 day (title,
+Credits) and night (My Ships, the Hangar); 1:1: `explore-earth-title-ev13.5`, `explore-earth-play-day9`,
+`ready-chip-universe-1280`. NOT looked at this round: the flight and flight-menu pictures (unchanged), the
+state pictures of the flows other than the ready chip.
+
+| Screen | What is seen now | Against review 2's row |
+|---|---|---|
+| Title | THE LIT PLANET: the globe fills the lower three fifths, the dawn line at the left with the low sun on the cloud tops beside it, the blue limb, black space above for the wordmark and the presence; on 3440 a sun glint on the sea at the right. The foot is a plate (the menu's bottom bar). By "night" (12 h on) the same picture over another part of the globe | was 6: "95 % of the frame is black" |
+| Play, My Ships, Settings (list, Display, Callsign) | The planet in the free area with the limb at two fifths of its height and the dawn line at its left edge; composed at all five sizes. My Ships has no dead "Show on the map"; Settings says sound in a player's words | was 6.5 / 7 / 6: "the arc on black" |
+| Universe, Credits, Controls | The reading panel, with the planet lower behind and beside it (on 3440 the free area to the right of the panel is the planet) | was 7: "a reading screen over black" |
+| Hangar, Choose a craft, the stages apart, Settings > Graphics BY NIGHT | THE TURNTABLE STANDS STILL: the lamps are small points on the tower and the stack reads floodlit, at 1280, 1920, 2560, 3440 and 3840 wide. NO flat disc in any picture of the set | was 6: "about six discs at 1920, about ten at 2560 and 3440" |
+| the same by day | unchanged (the best screen); "TWR at the pad 1.30", "TWR 1.39 in vacuum" in the strip, the ladder's label says landings are not rated. At 1280x720 the strip's second line wraps | was 8 |
+| Choose a pad, by day | The island reads as a place WITHOUT its labels: its coast as a thin line on the live globe, through the cloud. The site cards are the sites' maps (sea blue by day, black by night) with the pads marked and "12:01 local · sun 65°"; the amber primary "To the briefing" | was 5.5: "a dark shape half under blobby cloud" |
+| Choose a pad, by night | unchanged: the wall map | was 7.5 |
+| Transit, by night | From close the coast is A COAST: the fine contour near the pads at the 5 km scale (`transit-1920x1080-night`), not eight straight segments | was 5.5 |
+| Transit, by day | starts over the lit globe (the menu orbit stands on the day side now); the ten frames as shipped: run 16 | was 7: "the first second is black" |
+| The ready pad | the card ("Not yet" with Esc; "Give up the pad" without a key), and the chip "Your pad is ready · Held for about 90 s more" with Go to the pad in focus (`ready-chip-universe-1280`) | was: "nothing shows a pad that is READY once its card is gone" |
+| Briefing, flight, flight menu, identity, cards, states | unchanged by design; the warning colour is the yellow-green with its triangle | - |
+
+THE ROWS BELOW ARE ROUND 5'S (the screens before the lit planet; kept for what they say about the scene).
 
 Pictures: out/screens/shell-menu, the gallery as `<screen>-<width>x<height>-<day|night>.png` (runs 10 to 12; a later
 run rewrites the same names). "1:1" = the picture opened by itself; "sheet" = on a contact sheet of four to ten
