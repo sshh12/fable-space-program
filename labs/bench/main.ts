@@ -190,12 +190,8 @@ async function main(): Promise<void> {
   const sceneOf = (shot: ShotDef): BenchScene => ({ ...shot, yawDeg: 250, pitchDeg: 8 });
   /** Start a scene's scenario and place its camera; the pilot does not ignite yet (`ignite`). */
   const placeScene = async (shot: BenchScene): Promise<void> => {
-    // (session-switch, request session-switch-1: the page's frame loop draws from `current` at every frame and never
-    // awaits, and a session answers a snapshot only once its start state is usable (`LocalSession.ready`): the new
-    // session takes the place of the old one when it is.)
-    const next = createSession(defs, shot.scenario, { terrain });
-    await next.ready;
-    current = next;
+    current = createSession(defs, shot.scenario, { terrain });
+    await current.ready;
     follow = null;
     if (shot.camera === 'cockpit') {
       app.camera.settings.kind = 'interior';
