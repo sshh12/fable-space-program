@@ -215,3 +215,87 @@ hash, to be flown to know), the terrain guard's two files, and the reference che
 (`translunar-moon`, `lunar-terminator-20000km`, `lunar-terminator-5000km`: a few pixels at the polar limb). To do
 it: set `heights_global.EXACT_POLAR_MIN_LEVEL = 0` and run `heights_polar.py fetch`, `bake` (it then writes the
 caps of levels 0 to 6; levels 4 to 6 come out as they are).
+
+## 4. The Earth: what was run, and the numbers
+
+`bake.py coastfix-plan`, `coastfix-apply`, `coastfix-resident`, `coastfix-albedo` on 2026-12-02 (UTC); record
+`tools/bake/earth/coastfix.json` (every group; per tile: key, samples or texels changed, largest change with its
+place, old and new SHA-256 and bytes).
+
+**plan (the cause, proven).** The memmap of the first bake built again from the 288 source tiles (4.8 GB fetched
+again, 169 s to copy). On it, `heights.l7_tile` gives all 67 level-7 candidate tiles, and `hpyramid.downsample_tile`
+on the stored children all 182, 223 and 208 candidates of levels 6, 5 and 4, **byte for byte** (0 differ). The
+rule finds **65 overshoot groups, 9,006 source cells** among 10,217,855 whole-metre cells above sea level in
+640,672 groups.
+
+**The 65 groups** (the record has all; highest cell, m): Alor strait 8.25 S 124.51 E 5,264; Trindade 5,193;
+Martin Vaz 3,846; Fernando de Noronha 3,677 / 3,370 / 1,802; Gough 3,600; St Helena 3,478; Mangareva (Gambier)
+2,893 / 2,802 / 1,524 / 1,367 / 1,305; Penrhyn 2,683 / 2,422; Kosrae 2,090; Taongi 1,998 (by the lagoon clause);
+Mangaia 1,996 / 1,677; Alejandro Selkirk 1,985; Robinson Crusoe 1,905; La Gomera 1,817 / 1,697 / 1,354 / 1,292 /
+1,150 / 1,048; Moheli 1,710; Guadalupe 1,672; Christmas Island 1,633 / 1,313; La Palma 1,563; the north coast of
+Cuba at 21.2 N 76.5 W 1,541 / 1,178 / 663; Porto Santo 1,533; Aldabra 1,489 / 965; San Ambrosio 1,365; Bering
+Island 1,289; Pohnpei 1,281; the Desertas 1,192; Bonaire 1,065; Faraulep 956; Santa Luzia (Cape Verde) 944;
+Oroluk 875; Chuuk 847; Eleuthera and Cat Island (Bahamas) 763 / 740 / 726; Mayotte 750; the Tuamotus (Hao and
+three at 21.7 S 140.6 W) 691 / 725 / 662 / 552; Rongelap 703; Howland 614; Jaluit 613; 8.44 N 145.13 E (a bank)
+603; the south coast of New Britain 593; Manuae 553; Mangole (Sula) 550; Nukufetau 519; Onotoa 511; the Yucatan
+coast at 19.27 N 87.66 W 508.
+
+**apply (written).** Heights, levels 7 to 4: **61 + 52 + 50 + 40 = 203 tiles** (faces 0 to 4; 15,116,437 ->
+15,100,107 bytes); 41,880 samples of level 7 changed (11,705 / 3,721 / 1,487 in levels 6 / 5 / 4). The largest
+change: 5,711.5 m at 8.25 S 124.51 E (5,704 -> -7.5 m) in 2/7/107/52; in levels 6, 5, 4 the same place: 5,085,
+3,505.5, 2,239.5 m. The highest sample of the changed level-7 tiles falls from 5,704 m to 3,589 m (Teide, in a
+tile that also holds a ring of La Gomera).
+
+**The named islands** (`earth_verify.py`: the level-7 surface on a 100 m grid; published figures are a yardstick
+only, from general references):
+
+| Island | Published summit / area | Before: highest, land area | After: highest, land area | L6 / L5 / L4 highest, before -> after |
+|---|---|---|---|---|
+| Trindade | 620 m / 10.1 km2 | 5,160 m, 33.1 km2 | 474 m, 11.3 km2 | 3,354 / 2,341 / 965 -> 395 / 259 / 67 |
+| St Helena | 818 m / 122 km2 | 3,502 m, 182.8 km2 | 720 m, 132.5 km2 | 2,655 / 2,054 / 848 -> 670 / 615 / 520 |
+| Fernando de Noronha | 323 m / 18.4 km2 (26 with the islets) | 3,501 m, 49.0 km2 | 329 m, 21.2 km2 | 2,568 / 1,521 / 820 -> 105 / 66 / 24 |
+| Gough | 910 m / 65 km2 | 3,614 m, 106.7 km2 | 851 m, 69.4 km2 | 2,534 / 1,721 / 831 -> 810 / 732 / 635 |
+| Kosrae | 634 m / 110 km2 | 1,836 m, 150.9 km2 | 481 m, 135.6 km2 | 834 / 392 / 191 -> 391 / 263 / 190 |
+| Mangareva (Gambier) | 441 m / about 30 km2 | 3,167 m, 195.6 km2 | 319 m, 119.1 km2 | 2,775 / 2,341 / 1,646 -> 277 / 220 / 95 |
+| Penrhyn (atoll) | 5 m / 9.8 km2 | 2,688 m, 158.3 km2 | 101 m, 19.4 km2 | 2,294 / 1,786 / 761 -> 89 / 56 / -0.5 |
+| Alor strait, 8.25 S 124.51 E | (the mountains of Alor beside it) | 5,554 m | 1,240 m (Alor itself, 8.34 S 124.60 E) | 4,624 / 3,314 / 2,082 -> 1,213 / 1,154 / 1,067 |
+| Martin Vaz | 175 m / 0.3 km2 | 3,657 m, 10.3 km2 | -1.8 m, no land | 2,830 / 1,706 / 566 -> under the sea |
+| Ascension (control: no ring) | 859 m / 88 km2 | 714 m, 106.8 km2 | 714 m, 106.8 km2 (unchanged) | 658 / 497 / 368, unchanged |
+
+Tolerance: a level-7 sample is the Catmull-Rom of 463 m cell MEANS, so a sharp summit reads low, never high:
+0 to 28 % under the published height here (Fernando de Noronha +2 %, Gough -7 %, St Helena -12 %, Trindade and
+Kosrae -24 %, Mangareva -28 %); Ascension, which never had a ring, reads -17 %. Coastline: after the repair the
+land is the footprint of the land model, 9 to 23 % over the published areas (a 300 m sample spacing and reef flats).
+Three things to know: MARTIN VAZ no longer breaks the surface (the land model holds it as two cells of at most
+14.5 m; what stood there was the ring); PENRHYN keeps a 101 m hill and MANGAREVA 119 km2 of land where the
+published land is 30: whole-metre groups UNDER the 500 m threshold of the rule, which stay (section 10).
+
+Pictures (looked at): `out/screens/terrain-artefacts/earth-trindade.png`, `earth-st-helena.png` (shaded level 7
+and a west-east profile, before and after: a wall of 5.2 km and 3.5 km round the island, then the island alone),
+`moon-poles-before.png`, `moon-poles-after.png` (levels 6, 5, 4, 3 at both poles: the starburst gone from 6, 5, 4,
+Shackleton a crisp crater; level 3 keeps it), `moon-poles-profile.png` (level 6 against the raw source through
+both poles: a 2.3 km notch at the south pole before, the line of the source after).
+
+### 7.2 The Earth: 71 resident tiles would change, up to 1,118 m in level 3
+
+`bake.py coastfix-resident` derives levels 3 to 0 from the repaired level 4 with the same code as the bake and
+compares with the stored tiles (nothing written):
+
+| Level | Tiles that would change (over 100 m / over 10 m) | The largest |
+|---|---|---|
+| 3 | 29 (23 / 28) | 1,118.5 m at Mangareva in 1/3/7/1 (1,135.5 -> 17 m); 964.5 m in 3/3/0/1 (the same island across the face edge); 933.5 m at the Alor strait in 2/3/6/3; St Helena 525 m (0/3/3/2: 111 -> -414); Penrhyn 425.5 m (1/3/5/3); Trindade 419 m (0/3/1/2: -138 -> -557); Gough 397.5 m (0/3/3/0); F. de Noronha 379 m (0/3/1/3); 8.44 N 145.13 E 322 m; Moheli 310 m; Guadalupe 201.5 m; Robinson Crusoe 184.5 m |
+| 2 | 23 (7 / 21) | 321.5 m at Mangareva (1/2/3/0 and 3/2/0/0); 313 m at the Alor strait (2/2/3/1); 213 m at Penrhyn |
+| 1 | 14 (2 / 11) | 165 m at Mangareva (1/1/1/0, 3/1/0/0); 95.5 m at the Alor strait |
+| 0 | 5 (0 / 4) | 46.5 m at Mangareva (1/0/0/0, 3/0/0/0); 21 m at Trindade (0/0/0/0) |
+
+**What this costs now**: where a ring stood, the stable surface (level 3) still carries its share of it: over
+Mangareva it stands 1,118 m too high, over St Helena 525 m, over Trindade 419 m. The ground (levels 4 to 7) is
+right; the stable surface there is a hill of a few level-3 samples (5 km each) that does not exist.
+**What a corrected resident tile would change**: the stable surface within about 10 km of each of the 65 places,
+by the amounts above; the bytes of the boot pack (Earth heights of levels 0 to 3) and its manifest; the guard and
+the golden tile hashes again; the far views of the Earth in the reference set at the pixel level. The original
+mission flies over none of the 65 places below the stable regime, so its state hash should hold; to be flown to
+know. To do it: the same derivation with the write (the `resident_report` loop is the write minus the write),
+then the water mask, albedo and land cover of levels 3 to 0 for the same tiles.
+(The lead, 2026-12-02: the resident level stays byte-equal; the stable surface 280 to 380 m under the sea within
+1 km of the Ka Lae pad is the smoothing of an island by the coarse level, not this artefact.)
