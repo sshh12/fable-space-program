@@ -72,8 +72,10 @@ export class UniverseCore {
 
   /** Live rows and tombstones by vessel id. */
   readonly vessels = new Map<string, VesselRec>();
-  /** Every vessel id ever issued: an id is never reused (ARCHITECTURE 3). */
-  readonly issuedIds = new Set<string>();
+  /** The ids of rows that were deleted. With the live rows and the tombstones they are every vessel id ever issued. */
+  readonly goneIds = new Set<string>();
+  /** Every vessel id ever issued: an id is never reused (ARCHITECTURE 3). (No second entry per live row: the row itself says that its id is taken.) */
+  readonly issuedIds = { has: (id: string): boolean => this.vessels.has(id) || this.goneIds.has(id) };
   readonly clocks = new Map<string, ClockRec>();
   readonly islands = new Map<string, IslandRec>();
   readonly accounts = new Map<string, AccountRec>();
@@ -305,7 +307,6 @@ export class UniverseCore {
   /** Enter a new vessel as a passive row held by the directory. Throws when the id was ever used (ARCHITECTURE 3). */
   addVessel(v: NewVessel, wallMs = this.wall): VesselRec {
     if (this.issuedIds.has(v.id)) throw new Error(`universe: vessel id "${v.id}" was issued before (ids are never reused)`);
-    this.issuedIds.add(v.id);
     const rec = new VesselRec(v.id, v.kind, v.crafts, v.tick, v.bodyId, v.radius, v.massKg);
     rec.landed = v.landed;
     rec.x = v.r.x;
@@ -443,6 +444,7 @@ export class UniverseCore {
     this.leaveClock(rec);
     this.unindexOwners(rec);
     this.vessels.delete(rec.id);
+    this.goneIds.add(rec.id);
     this.chains.delete(rec.id);
     this.deferred.delete(rec.id);
     this.write({ kind: 'removed', vesselId: rec.id, reason, wallMs: this.wall });

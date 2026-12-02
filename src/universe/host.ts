@@ -78,6 +78,7 @@ import type { NewVessel } from './core';
 import type { VesselReport } from './islands';
 import type { BornVessel } from './lineage';
 import { padsOf } from './pads';
+import { bandOf } from './screening';
 import { TPS, type Craft, type Effect, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { dilationOf } from './scheduler';
@@ -169,6 +170,23 @@ export interface MigratingIsland {
   orders: [vesselId: string, order: number][];
 }
 
+/** The clear orbits about a body by cell at a tick (`UniverseHost.shellGrid`). */
+interface ShellGrid {
+  /** Edge of a cell, m. */
+  size: number;
+  /** The count of the body's clear orbits when it was made. */
+  count: number;
+  cells: Map<number, string[]>;
+  /** Rows whose head is after the grid's tick. */
+  ahead: string[];
+}
+
+/** Grids kept at once (a cache, not a rule: the islands of a handful of clocks about a handful of bodies refresh in one interval). */
+const SHELL_GRIDS_KEPT = 16;
+/** The cell index of a coordinate, clamped so that three of them make one exact number (far cells fold together: more candidates, never fewer). */
+const cellOf = (x: number, size: number): number => Math.max(-32767, Math.min(32767, Math.floor(x / size)));
+const cellKey = (ix: number, iy: number, iz: number): number => ((Math.max(-32767, Math.min(32767, ix)) + 32768) * 65536 + (Math.max(-32767, Math.min(32767, iy)) + 32768)) * 65536 + (Math.max(-32767, Math.min(32767, iz)) + 32768);
+
 /** The seat of a pilot aboard a vessel that moves between islands by value. */
 interface CarriedSeat {
   accountId: string;
@@ -238,6 +256,8 @@ export class UniverseHost {
   private readonly inputSeq = new Map<string, number>();
   /** The neighbour lists of the islands (7.3): the passive vessels of other clocks that may come within the join distance before the next refresh. */
   private readonly neighbours = new Map<string, { tick: number; bodyId: string; ids: string[] }>();
+  /** The grids of the neighbour scan (`shellGrid`), by body and grid tick. */
+  private readonly shellGrids = new Map<string, ShellGrid>();
   /** Vessels entered for a seat that the island of that seat has not taken in yet. */
   private readonly arriving = new Map<string, { vessel: Vessel; bodyId: string; tick: number; member?: AddOptions; seats?: CarriedSeat[] }>();
   /** The bodies that have a pad (the shared range of 9.4 is about them alone). */
@@ -1398,6 +1418,12 @@ export class UniverseHost {
     return s && s.bodyId === bodyId ? { r: s.r, v: s.v } : null;
   }
 
+  /** The neighbour list of an island as a scan makes it now (diagnostics and the measurement of its cost; the host keeps its own, refreshed every `neighbourRefresh`). */
+  neighboursOf(islandId: string): string[] {
+    const h = this.islands.get(islandId);
+    return h ? this.scanNeighbours(h) : [];
+  }
+
   private scanNeighbours(h: HostedIsland): string[] {
     const u = this.u;
     const island = h.island;
@@ -1414,20 +1440,86 @@ export class UniverseHost {
     const c = u.rules.claim;
     const seconds = this.scheduler.neighbourRefresh;
     const out: string[] = [];
-    const look = (id: string): void => {
+    // THE RADIAL BAND: a row whose conic stays outside the shell the island can reach before the next refresh is
+    // not propagated at all. The shell: the anchor's radius, the island's extent, and the slack below with the
+    // largest relative speed two coasting vessels at this radius can have (each under the escape speed there).
+    const mu = u.system.body(island.bodyId).mu;
+    const radius = v3.len(anchor.r);
+    const fastest = v3.len(anchor.v) + Math.sqrt((2 * mu) / Math.max(1, radius - extent));
+    const shell = extent + c.joinDistanceBase + (seconds + c.joinClosingTime) * fastest + 0.5 * c.reachAcceleration * seconds * seconds;
+    const look = (id: string, coasting: boolean): void => {
       const rec = u.vessels.get(id);
       if (!rec || rec.status !== 'passive' || rec.headTick > tick + seconds * TPS) return;
       // The objects of the island's own clock are judged on their own states, every control tick (`form`).
       if (this.home.get(id) === h.clockId) return;
+      if (coasting) {
+        const band = bandOf(u, rec);
+        if (band.rp - rec.radius > radius + shell || band.ra + rec.radius < radius - shell) return;
+      }
       const s = this.passiveStateAt(rec, island.bodyId, Math.max(tick, rec.headTick));
       if (!s) return;
       const rel = v3.dist(s.v, anchor.v);
       const slack = c.joinDistanceBase + (seconds + c.joinClosingTime) * rel + 0.5 * c.reachAcceleration * seconds * seconds;
       if (v3.dist(s.r, anchor.r) - extent - rec.radius <= slack) out.push(id);
     };
-    for (const id of u.shells.get(island.bodyId) ?? []) look(id);
-    for (const id of u.wanderers) look(id);
+    // The clear orbits about the body are asked of THE GRID of this refresh interval (a coarse spatial hash, built
+    // once for every island that makes its list in the interval): the rows in the cells within reach of the anchor,
+    // where the reach is the shell's slack and what a row can have moved since the grid's tick.
+    const interval = Math.max(1, Math.round(seconds * TPS));
+    const gridTick = Math.floor(tick / interval) * interval;
+    const reach = shell + seconds * fastest;
+    const grid = this.shellGrid(island.bodyId, gridTick, interval, reach);
+    const span = Math.ceil(reach / grid.size);
+    const cx = cellOf(anchor.r.x, grid.size);
+    const cy = cellOf(anchor.r.y, grid.size);
+    const cz = cellOf(anchor.r.z, grid.size);
+    for (let ix = cx - span; ix <= cx + span; ix++) {
+      for (let iy = cy - span; iy <= cy + span; iy++) {
+        for (let iz = cz - span; iz <= cz + span; iz++) {
+          const ids = grid.cells.get(cellKey(ix, iy, iz));
+          if (ids) for (const id of ids) look(id, true);
+        }
+      }
+    }
+    for (const id of grid.ahead) look(id, true);
+    for (const id of u.wanderers) look(id, false);
     return out.sort();
+  }
+
+  /**
+   * The clear orbits about a body in a grid of cubic cells at a tick of the neighbour grid (a multiple of the
+   * refresh interval): each row where its conic puts it at that tick, or where it stands at its head when its
+   * head lies within the interval (it moves less than an interval's flight from there to any tick of the
+   * interval: the asker's reach covers that). One propagation per row per interval, whatever the number of
+   * islands; a row whose head is after the interval is kept beside the grid (`ahead`). A
+   * grid is made again when the count of the body's clear orbits has changed; a handful of ticks are kept (the
+   * islands of other clocks stand at other ticks).
+   */
+  private shellGrid(bodyId: string, gridTick: number, interval: number, size: number): ShellGrid {
+    const u = this.u;
+    const key = `${bodyId}@${gridTick}`;
+    const set = u.shells.get(bodyId);
+    const count = set ? set.size : 0;
+    const known = this.shellGrids.get(key);
+    if (known && known.count === count) return known;
+    const grid: ShellGrid = { size, count, cells: new Map(), ahead: [] };
+    const mu = u.system.body(bodyId).mu;
+    for (const id of set ?? []) {
+      const rec = u.vessels.get(id);
+      if (!rec || rec.status !== 'passive') continue;
+      if (rec.headTick > gridTick + interval) {
+        grid.ahead.push(id);
+        continue;
+      }
+      const r = rec.headTick >= gridTick ? rec : propagate(makeOrbit(bodyId, mu, { x: rec.x, y: rec.y, z: rec.z }, { x: rec.vx, y: rec.vy, z: rec.vz }, rec.headTick / TPS), gridTick / TPS).r;
+      const cell = cellKey(cellOf(r.x, size), cellOf(r.y, size), cellOf(r.z, size));
+      const ids = grid.cells.get(cell);
+      if (ids) ids.push(id);
+      else grid.cells.set(cell, [id]);
+    }
+    if (!known && this.shellGrids.size >= SHELL_GRIDS_KEPT) this.shellGrids.delete(this.shellGrids.keys().next().value as string);
+    this.shellGrids.set(key, grid);
+    return grid;
   }
 
   /**

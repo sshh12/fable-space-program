@@ -10,7 +10,9 @@ import { describe, expect, it } from 'vitest';
 import { v3 } from '@/core/math/vec3';
 import { createChain, extendChain, type ScreenCounters } from '@/sim/orbit/conjunction';
 import { screenVessel } from '@/universe/screening';
+import { orbiter } from '../unit/sim-island/helpers';
 import { DAY, TPS, YEAR, beside, circular, craft, crossing, debris, fly, rig, ship, type Rig } from './fixtures';
+import { CAPSULE, hostRig } from './hostRig';
 
 v8.setFlagsFromString('--expose-gc');
 const gc = vm.runInNewContext('gc') as () => void;
@@ -32,6 +34,43 @@ function shell(rg: Rig, count: number, seed = 5): void {
     rg.u.addPassive({ id: `d${i}`, kind: 'debris', crafts: [craft(`d${i}`, null, { command: false })], tick: rg.u.liveTick(), bodyId: rg.earth, landed: false, r: s.r, v, radius: 2, massKg: 400 }, null);
   }
 }
+
+describe('measured: the neighbour list (ARCHITECTURE 7.3; hand-off 1.L)', () => {
+  it('the scan of every passive row about the body, with 10,000 passive rows and 1, 100 and 1,000 islands: per scan and as a share of one core at the refresh', async () => {
+    const lines: string[] = [];
+    for (const [where, altitude] of [['inside the shell of the 10,000', 629_000], ['400 km below it', 229_000]] as const) {
+      for (const count of [1, 100, 1000]) {
+        const rg = await hostRig(undefined, { padDuties: false });
+        shell(rg, 10_000);
+        const radius = rg.system.body(rg.earth).radius + altitude;
+        const next = rng(3);
+        // Real islands, each one coasting pilot's capsule, spread round the orbit.
+        const ids: string[] = [];
+        for (let i = 0; i < count; i++) {
+          const angle = next() * 2 * Math.PI;
+          const vessel = orbiter(rg.defs, `p${i}`, CAPSULE, rg.mu, radius);
+          const speed = Math.sqrt(rg.mu / radius);
+          vessel.r = { x: radius * Math.cos(angle), y: radius * Math.sin(angle), z: 0 };
+          vessel.v = { x: -speed * Math.sin(angle), y: speed * Math.cos(angle), z: 0 };
+          for (const c of vessel.crafts) c.ownerId = `a${i}`;
+          rg.u.account(`a${i}`);
+          rg.host.enter(vessel, rg.earth, rg.u.liveTick());
+          ids.push(rg.seat(`a${i}`, `p${i}`).islandId);
+        }
+        // Each island's list is made once (compiled code), then timed.
+        for (const id of ids.slice(0, 20)) rg.host.neighboursOf(id);
+        const t0 = performance.now();
+        let listed = 0;
+        for (const id of ids) listed += rg.host.neighboursOf(id).length;
+        const perScan = (performance.now() - t0) / ids.length;
+        const share = (perScan * count) / (rg.host.scheduler.neighbourRefresh * 1000);
+        lines.push(`  ${count} islands ${where}: ${perScan.toFixed(2)} ms a scan, ${(listed / count).toFixed(1)} rows listed an island, ${(share * 100).toFixed(1)} % of one core at a refresh every ${rg.host.scheduler.neighbourRefresh} s`);
+        if (count === 1) expect(perScan).toBeLessThan(200);
+      }
+    }
+    console.log(`the neighbour list, 10,000 passive rows in one shell (7,000 km +- 10 km):\n${lines.join('\n')}`);
+  }, 600_000);
+});
 
 describe('measured (the acceptance lines)', () => {
   it('screening one orbit change against 10,000 passive objects in one shell', async () => {
@@ -128,7 +167,31 @@ describe('measured (the acceptance lines)', () => {
     rg.storage.batches.length = 0;
     gc();
     const perVessel = (process.memoryUsage().heapUsed - before) / count;
-    console.log(`directory memory: ${perVessel.toFixed(0)} bytes per passive vessel (${count} rows of one craft, the row, its craft, its ids and its index entries; no chain is resident)`);
+    // What a row is stored as: the write-ahead row (`VesselRow`) as JSON, the form a store keeps or sends.
+    let stored = 0;
+    for (let i = 0; i < 1000; i++) stored += JSON.stringify(rg.u.rowOf(rg.u.vessels.get(`m${i * 50}`)!)).length;
+    // Where the bytes are: the same count of each part alone, measured the same way.
+    const part = (make: (i: number) => unknown): number => {
+      gc();
+      const from = process.memoryUsage().heapUsed;
+      const keep: unknown[] = new Array(count);
+      for (let i = 0; i < count; i++) keep[i] = make(i);
+      gc();
+      const bytes = (process.memoryUsage().heapUsed - from) / count;
+      return keep.length > 0 ? bytes : 0;
+    };
+    const proto = rg.u.vessels.get('m7')!;
+    const record = part((i) => Object.assign(Object.create(Object.getPrototypeOf(proto) as object), proto, { id: `r${i}`, x: i + 0.5, y: i * 1.5 + 0.25, z: -i - 0.5, vx: i * 0.001 + 0.5, vy: 7000.5 + i, vz: -0.25 * i - 0.5, headTick: proto.headTick + i, expiryBaseWallMs: proto.expiryBaseWallMs + i }));
+    const crafts = part((i) => [craft(`c${i}`, i % 3 === 0 ? `owner${i % 997}` : null, { command: i % 3 === 0 })]);
+    const mapEntry = part((() => {
+      const m = new Map<string, number>();
+      return (i: number): unknown => m.set(`k${i}`, i);
+    })());
+    const setEntry = part((() => {
+      const s = new Set<string>();
+      return (i: number): unknown => s.add(`k${i}`);
+    })());
+    console.log(`directory memory: ${perVessel.toFixed(0)} bytes per passive vessel (${count} rows of one craft, the row, its craft, its ids and its index entries; no chain is resident). Stored: ${(stored / 1000).toFixed(0)} bytes a row as JSON. Where the memory is, each part alone: the record ${record.toFixed(0)} B (30 fields; a number that is no small integer is a heap number of its own), its craft list ${crafts.toFixed(0)} B (the array, the craft's 10 fields, its id), an entry of the rows' map with its key string ${mapEntry.toFixed(0)} B, an entry of an index set ${setEntry.toFixed(0)} B`);
     expect(rg.u.passiveCount).toBe(count + 1000);
     expect(rg.u.chains.size).toBe(0);
     expect(perVessel).toBeLessThan(1500);
