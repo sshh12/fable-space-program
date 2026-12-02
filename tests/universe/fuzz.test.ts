@@ -20,8 +20,11 @@ import { padsOf } from '@/universe/pads';
 import type { VehicleFacts } from '@/universe/records';
 import { mayInteract, solidWindow } from '@/universe/solid';
 import { TPS, at, beside, circular, coast, craft, rig, rulesWith, type Rig } from './fixtures';
+import { lookAtPads, padFaults, padWatch, padWatchReset, type PadWatch } from './padView';
 
 const SEQUENCES = Number(process.env.FUZZ_SEQUENCES ?? 10_000);
+/** The pad crowd (below): sequences that are almost all pad operations, on pad rules of seconds. */
+const PAD_SEQUENCES = Number(process.env.FUZZ_PAD_SEQUENCES ?? 1_000);
 /** The first seed (a failing seed is re-run alone with FUZZ_FROM=<seed> FUZZ_SEQUENCES=1). */
 const FROM = Number(process.env.FUZZ_FROM ?? 1);
 const OPS = 120;
@@ -47,6 +50,9 @@ interface Model {
   reqId: number;
   /** A jump that was accepted: the vessel and the tick it arrived at, to check the arrival rule against. */
   arrivals: { vesselId: string; tick: number }[];
+  /** What a player sees of the pads (./padView.ts): looked at after every operation, its faults counted, not thrown. */
+  pads: PadWatch;
+  seed: number;
 }
 
 const pickOf = <T>(m: Model, list: readonly T[]): T | undefined => list[Math.floor(m.next() * list.length)];
@@ -337,7 +343,68 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
     }
   }],
 ];
-const TOTAL = OPERATIONS.reduce((n, o) => n + o[1], 0);
+
+/**
+ * THE PAD CROWD (review 1, finding 20 (a): "four accounts and 120 operations a sequence make two clocks on one
+ * pad rare"). Eight accounts on three pads, live and cohort slots mixed, sessions that fly to their craft and
+ * sessions that never do, sockets that drop, and the jump from a pad of finding 9: the ordinary state of a
+ * busy complex (5.9: the reservoir IS live and cohort clocks on the same pads).
+ */
+const CROWD = ['ann', 'bob', 'cat', 'dan', 'eve', 'fay', 'gus', 'hal'];
+const seatedOnPad = (m: Model, account: string) => {
+  const p = m.rg.u.pilots.get(account);
+  const rec = p?.vesselId ? m.rg.u.vessels.get(p.vesselId) : null;
+  return p && rec && rec.pad !== null ? { pilot: p, rec } : null;
+};
+const PAD_OPERATIONS: [string, number, (m: Model) => void][] = [
+  ['spawn', 10, (m) => {
+    const account = pickOf(m, CROWD)!;
+    m.rg.u.connect(account);
+    const pad = pickOf(m, [...padsOf(m.rg.u).values()].filter((p) => p.class === 'light').slice(0, 3))!;
+    const bucket = m.rg.u.rules.time.cohortBucket * TPS;
+    const slot = m.next() < 0.5 ? ({ kind: 'live' } as const) : ({ kind: 'cohort', tick: m.rg.u.liveTick() + (1 + Math.floor(m.next() * 2)) * bucket } as const);
+    const a = m.rg.u.spawn(account, m.reqId++, { vehicleId: 'x', site: pad.siteId, pad: pad.padId, slot, name: 'F' }, { ...LIGHT });
+    m.log.push(`spawn ${account} ${pad.key} ${slot.kind} -> ${a.state}`);
+  }],
+  ['flown', 5, (m) => {
+    const account = pickOf(m, CROWD)!;
+    m.log.push(`flown ${account} -> ${m.rg.u.flownTo(account)}`);
+  }],
+  ['cleared', 3, (m) => {
+    const seat = seatedOnPad(m, pickOf(m, CROWD)!);
+    const clock = seat?.pilot.clockId ? m.rg.u.clocks.get(seat.pilot.clockId) : null;
+    if (seat && clock && seat.pilot.flown) m.log.push(`cleared ${seat.rec.id} -> ${m.rg.u.padCleared(seat.rec.id, m.rg.u.tickOf(clock))}`);
+  }],
+  ['cancel', 1, (m) => {
+    const account = pickOf(m, CROWD)!;
+    m.log.push(`cancel ${account} -> ${m.rg.u.cancelSpawn(account)}`);
+  }],
+  ['wait', 12, (m) => {
+    const seconds = m.next() < 0.7 ? m.next() * 4 : m.next() * 25;
+    m.rg.wait(seconds);
+    for (const id of [...m.rg.u.islands.keys()]) reportIsland(m, id);
+    m.log.push(`wait ${seconds.toFixed(2)}`);
+  }],
+  ['socket', 2, (m) => {
+    const account = pickOf(m, CROWD)!;
+    const kind = m.next();
+    if (kind < 0.5) m.rg.u.socketLost(account);
+    else if (kind < 0.8) m.rg.u.socketBack(account);
+    else m.rg.u.leave(account);
+    m.log.push(`socket ${account} ${kind.toFixed(2)}`);
+  }],
+  ['jump', 1, (m) => {
+    // Finding 9: a vehicle on its pad asks to jump, to a tick or onto a cohort clock.
+    const account = pickOf(m, CROWD)!;
+    const seat = seatedOnPad(m, account);
+    const clock = seat?.pilot.clockId ? m.rg.u.clocks.get(seat.pilot.clockId) : null;
+    if (!seat || !clock) return;
+    const tick = m.rg.u.tickOf(clock);
+    const cohort = pickOf(m, [...m.rg.u.clocks.values()].filter((c) => c.kind === 'cohort'));
+    const a = cohort && m.next() < 0.5 ? m.rg.u.timeRequest(account, tick, { kind: 'jumpToClock', clockId: cohort.id }) : m.rg.u.timeRequest(account, tick, { kind: 'jumpToTick', tick: tick + 600 * TPS });
+    m.log.push(`jump from the pad ${account} -> ${a.ok ? 'ok' : a.reason}`);
+  }],
+];
 
 function invariants(m: Model): void {
   const { u } = m.rg;
@@ -405,6 +472,9 @@ function invariants(m: Model): void {
     if (p.vesselId !== null && !u.vessel(p.vesselId)) fail(`${p.accountId} sits in ${p.vesselId}, which is gone`);
   }
   for (const pad of u.pads.values()) if (!pad.timetable.consistent()) fail(`the timetable of ${pad.key} overlaps`);
+  // What a player SEES of a pad: two vehicles on one pad on one clock, a seat unflown past its hold, a stay past
+  // its cap. COUNTED, not thrown: review 1 (findings 1 and 9) says they fail today, and the tests below say so.
+  lookAtPads(u, m.pads, `seed ${m.seed}`);
   // No jump arrived with an approach inside Ra + Rb + clearance in the look-ahead: checked by brute force.
   for (const arrival of m.arrivals.splice(0)) {
     const rec = u.vessels.get(arrival.vesselId);
@@ -430,12 +500,14 @@ function invariants(m: Model): void {
   }
 }
 
-function sequence(seed: number, rg: Rig): Model {
-  const m: Model = { rg, next: rng(seed), log: [], heads: new Map(), ever: new Set(), n: 0, reqId: 1, arrivals: [] };
-  for (let i = 0; i < OPS; i++) {
-    let roll = m.next() * TOTAL;
-    let op = OPERATIONS[0]!;
-    for (const candidate of OPERATIONS) {
+function sequence(seed: number, rg: Rig, pads: PadWatch, operations: [string, number, (m: Model) => void][] = OPERATIONS, count = OPS): Model {
+  padWatchReset(pads);
+  const m: Model = { rg, next: rng(seed), log: [], heads: new Map(), ever: new Set(), n: 0, reqId: 1, arrivals: [], pads, seed };
+  const total = operations.reduce((n, o) => n + o[1], 0);
+  for (let i = 0; i < count; i++) {
+    let roll = m.next() * total;
+    let op = operations[0]!;
+    for (const candidate of operations) {
       roll -= candidate[1];
       if (roll < 0) {
         op = candidate;
@@ -464,10 +536,11 @@ describe('the model-based fuzzer (ARCHITECTURE 28.2)', () => {
     const seen = new Map<string, number>();
     const count = (what: string, n = 1): void => void seen.set(what, (seen.get(what) ?? 0) + n);
     let slowest = { seed: 0, ms: 0 };
+    const pads = padWatch();
     for (let seed = FROM; seed < FROM + SEQUENCES; seed++) {
       const rg = await rig(rules);
       const started = performance.now();
-      const m = sequence(seed, rg);
+      const m = sequence(seed, rg, pads);
       const took = performance.now() - started;
       if (took > slowest.ms) slowest = { seed, ms: took };
       // A sequence is a few hundred microseconds of rules: one that takes seconds has found a loop that does not end by itself.
@@ -486,10 +559,46 @@ describe('the model-based fuzzer (ARCHITECTURE 28.2)', () => {
     }
     console.log(`fuzz: slowest sequence ${slowest.seed} (${slowest.ms.toFixed(1)} ms)`);
     console.log(`fuzz: ${SEQUENCES} sequences, ${operations} operations, ${vessels} vessels; ` + [...seen].sort().map(([k, v]) => `${k} ${v}`).join(', '));
+    console.log(`fuzz: what a player sees of a pad in these sequences (counted, not asserted here: the pad crowd below decides): two vehicles on one pad on one clock ${padFaults(pads, 'twoOnPad')}, seats unflown past the hold ${padFaults(pads, 'unflownPastHold')}, stays past the up-time cap ${padFaults(pads, 'stayPastCap')}`);
     // The sequences did something: vessels were made, flown and claimed.
     if (SEQUENCES < 1000) return;
     expect(operations).toBeGreaterThan(SEQUENCES * 10);
     expect(vessels).toBeGreaterThan(SEQUENCES * 2);
     expect(grants).toBeGreaterThan(SEQUENCES / 20);
   }, 1_800_000);
+});
+
+describe('what a player sees of a pad, in a pad crowd on directory records (review 1, findings 1, 9 and 20 (a))', () => {
+  const pads = padWatch();
+  let seats = 0;
+
+  it(`${PAD_SEQUENCES} sequences of ${OPS} pad operations (eight accounts, three pads, live and cohort slots) hold every invariant of the fuzzer after every operation`, async () => {
+    // Pad timers of seconds, so that a hold, a stay and its cap all run out inside a sequence.
+    const rules = rulesWith({ pads: { reservationHold: 20, maxStay: 30, stayExtension: 10, maxStayUpTime: 60, disconnectGrace: 10, safingTime: 4, meanCycle: 30 }, time: { cohortHorizon: 1800 }, expiry: { sweepInterval: 1 } });
+    let operations = 0;
+    for (let seed = FROM; seed < FROM + PAD_SEQUENCES; seed++) {
+      const m = sequence(seed, await rig(rules), pads, PAD_OPERATIONS);
+      operations += m.log.length;
+      seats += m.log.filter((l) => l.startsWith('spawn') && l.endsWith('seated')).length;
+    }
+    const first = (fault: 'twoOnPad' | 'unflownPastHold' | 'stayPastCap'): string => pads.faults.get(fault)?.first ?? 'none';
+    console.log(`fuzz, the pad crowd: ${PAD_SEQUENCES} sequences, ${operations} operations, ${seats} seats on a pad. WHAT A PLAYER SEES: two vehicles on one pad on one clock ${padFaults(pads, 'twoOnPad')} (first: ${first('twoOnPad')}); seats unflown past the hold ${padFaults(pads, 'unflownPastHold')} (first: ${first('unflownPastHold')}); stays past the up-time cap ${padFaults(pads, 'stayPastCap')} (first: ${first('stayPastCap')})`);
+    expect(seats).toBeGreaterThan(PAD_SEQUENCES);
+  }, 600_000);
+
+  // EXPECTED TO FAIL TODAY (review 1, finding 1: the five timers of a pad are keyed by the pad, not by the
+  // interval; finding 9: a vehicle on its pad may jump). `it.fails` is green while the invariant is broken and
+  // goes RED when the fix round mends pads.ts: the builder then turns each into a plain `it`.
+  it.fails('FINDING 1 / 9, expected to fail until pads.ts is mended: never two vehicles standing on one pad on one clock', () => {
+    expect(seats).toBeGreaterThan(0);
+    expect(padFaults(pads, 'twoOnPad'), pads.faults.get('twoOnPad')?.first).toBe(0);
+  });
+  it.fails('FINDING 1, expected to fail until pads.ts is mended: no seat its session has not flown to stands on its pad past reservationHold', () => {
+    expect(seats).toBeGreaterThan(0);
+    expect(padFaults(pads, 'unflownPastHold'), pads.faults.get('unflownPastHold')?.first).toBe(0);
+  });
+  it.fails('FINDING 1, expected to fail until pads.ts is mended: no vehicle stands on its pad past the up-time cap of its stay', () => {
+    expect(seats).toBeGreaterThan(0);
+    expect(padFaults(pads, 'stayPastCap'), pads.faults.get('stayPastCap')?.first).toBe(0);
+  });
 });
