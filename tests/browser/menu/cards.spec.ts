@@ -46,30 +46,18 @@ test('render the cards', async ({ page, pageLog }) => {
     cards.push({ id, file, view, query, note });
   };
   const sites = async (): Promise<{ id: string; name: string; pads: { id: string }[] }[]> => page.evaluate(() => window.__shell!.sites);
-  // Two loads: the home pad at its local noon, and at its local midnight.
-  for (const [query, homeLight] of [
-    ['&queue=free&live=0&padhour=12', 'day'],
-    ['&queue=free&live=0&padhour=0', 'night'],
-  ] as const) {
-    await openLab(page, query);
-    const all = await sites();
-    const home = all[0]!;
-    if (homeLight === 'day') {
-      await take('hub-launch', { subject: 'pad', siteId: home.id, padId: home.pads[0]!.id }, query, 'the home pad from the hold of the flight down, at its local noon');
-      await take('hub-practice', { subject: 'turntable' }, query, 'the first craft the library can show, on its pad, at local noon');
-    }
-    // The sites are far apart in longitude: at the home pad's noon the other is in its night, and the reverse.
-    for (let i = 0; i < all.length; i++) {
-      const light = i === 0 ? homeLight : homeLight === 'day' ? 'night' : 'day';
-      await take(`site-${all[i]!.id}-${light}`, { subject: 'site', siteId: all[i]!.id }, query, `${all[i]!.name} from above with its pads in view, ${light} there (the home pad at its local ${homeLight === 'day' ? 'noon' : 'midnight'})`);
-    }
-  }
+  // The home pad at its local noon. (The site cards carry no photograph since round 6: each shows its site's map,
+  // drawn from data/defs/visuals/menu/siteMaps.json, at any hour.)
+  const noon = '&queue=free&live=0&padhour=12';
+  await openLab(page, noon);
+  const home = (await sites())[0]!;
+  await take('hub-launch', { subject: 'pad', siteId: home.id, padId: home.pads[0]!.id }, noon, 'the home pad from the hold of the flight down, at its local noon');
+  await take('hub-practice', { subject: 'turntable' }, noon, 'the first craft the library can show, on its pad, at local noon');
   // Resume: a ship in orbit (review 2: the card showed a second arc of light). The lab's craft in a low orbit,
-  // seen from beside it with the planet behind; and the planet from the menu orbit, kept as a second picture.
+  // seen from beside it with the planet behind.
   const orbit = '&queue=free&live=0&scene=lowOrbit&reduced=1';
   await openLab(page, orbit);
   await take('hub-resume', { subject: 'turntable' }, orbit, 'the first craft the library can show, in a low orbit of the Earth');
-  await take('hub-earth', { subject: 'earth' }, orbit, 'the planet from the menu orbit, on the day side of the dawn line');
   const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: process.cwd() }).toString().trim();
   const manifest = {
     $comment: 'Pictures of the menu cards, rendered by the game itself: tests/browser/menu/cards.spec.ts with CARDS_RECORD=1, the shell lab (labs/shell) on the real render packages, real Chrome on the GPU of the build machine. Every picture is original work of this project (no outside source).',

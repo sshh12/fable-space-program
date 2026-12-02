@@ -1041,7 +1041,8 @@ export function createShell(deps: ShellDeps): Shell {
     if (status.dataset['v'] !== `s:${text}`) {
       status.dataset['v'] = `s:${text}`;
       status.classList.remove('sh-accent');
-      status.replaceChildren(text);
+      // A lobby's name is the universe's string, not the menu's: isolated from the bar it stands in (found by hostile.spec.ts).
+      status.replaceChildren(!practiceOn() && lobby ? playerText(lobby.name, 48) : text);
     }
   };
 

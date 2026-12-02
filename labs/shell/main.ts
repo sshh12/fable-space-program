@@ -357,7 +357,9 @@ async function boot(): Promise<void> {
     const fill = 0.88 * Math.max(0.2, share.h);
     const dist = (tall / (2 * Math.tan(fovY() / 2) * fill)) * turntable.zoom;
     const pitch = 0.07;
-    const target = v3.add(vessel.rRoot, v3.scale(up, stackLow + tall / 2));
+    // On the pad the stack stands along the local up from its foot; in orbit (&scene=lowOrbit) it lies along its
+    // flight and the camera looks at its middle.
+    const target = query.get('scene') === 'lowOrbit' ? vessel.rRoot : v3.add(vessel.rRoot, v3.scale(up, stackLow + tall / 2));
     const around = v3.add(v3.scale(east, Math.cos(yaw)), v3.scale(north, Math.sin(yaw)));
     const eye = v3.add(target, v3.add(v3.scale(around, dist * Math.cos(pitch)), v3.scale(up, dist * Math.sin(pitch))));
     return { positionRoot: eye, qViewToRoot: lookAt(eye, target, up) };

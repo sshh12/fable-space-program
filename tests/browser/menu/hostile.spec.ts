@@ -20,6 +20,9 @@ test.setTimeout(15 * 60_000);
 const MARKUP = '‮<img src=x onerror=__pwn()>';
 const WIDE = 'W'.repeat(32);
 
+/** What the walk found, screen by screen. */
+let problems: string[] = [];
+
 /** The screen as it stands: nothing is made of the string but text, each occurrence is isolated, nothing leaves its box. */
 async function check(page: Page, where: string, marker: string, expectShown = true): Promise<void> {
   await settle(page, 12);
@@ -51,12 +54,13 @@ async function check(page: Page, where: string, marker: string, expectShown = tr
     }
     return out;
   }, marker.replace(/^‮/, ''));
-  if (expectShown) expect(found.shown, `${where}: the string is on the screen`).toBeGreaterThan(0);
-  expect(found.made, `${where}: an element was made of a player's string`).toBe(0);
-  expect(found.ran, `${where}: a handler in a player's string ran`).toBe(0);
-  expect(found.loose, `${where}: a player's string that is not isolated`).toEqual([]);
-  expect(found.wide, `${where}: a player's string outside its box`).toEqual([]);
-  expect(await clipped(page), `${where}: clipped`).toEqual([]);
+  // Every screen is walked before anything is asserted: one run names every fault, not the first.
+  if (expectShown && found.shown === 0) problems.push(`${where}: the string is not on the screen`);
+  if (found.made !== 0) problems.push(`${where}: ${found.made} element(s) made of a player's string`);
+  if (found.ran !== 0) problems.push(`${where}: a handler in a player's string ran`);
+  for (const l of found.loose) problems.push(`${where}: not isolated: ${l}`);
+  for (const w of found.wide) problems.push(`${where}: outside its box: ${w}`);
+  for (const c of await clipped(page)) problems.push(`${where}: clipped: ${c}`);
 }
 
 /** Hand the string in everywhere a session states one. */
@@ -81,6 +85,7 @@ for (const [label, hostile] of [
   ['32 wide letters with no break', WIDE],
 ] as const) {
   test(`a hostile string through every screen that shows a player's string: ${label}`, async ({ page, pageLog }) => {
+    problems = [];
     // The stores at rest: what the test plants stays planted (the live lobby would write its own names over it).
     await openLab(page, `&queue=full&live=0&callsign=${encodeURIComponent(hostile)}`);
     await plant(page, hostile);
@@ -158,6 +163,7 @@ for (const [label, hostile] of [
     await check(page, 'the flight-ended card', hostile);
     await page.keyboard.press('Enter');
     await waitModal(page, null);
+    expect(problems).toEqual([]);
     await expectNoErrors(page, pageLog);
   });
 }
