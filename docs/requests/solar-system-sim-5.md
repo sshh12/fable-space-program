@@ -1,4 +1,4 @@
-Status: resolved for sections 1-3 (fleet-data, the commit that adds the section "Resolution" below); section 4 moved to contact-docking's acceptance (lead decision of 2026-11-30; request fleet-data-8)
+Status: resolved for sections 1-3 and for addendum 2 (fleet-data; the sections "Resolution" below); section 4 moved to contact-docking's acceptance (lead decision of 2026-11-30; request fleet-data-8); Miranda awaits a lead decision
 From: solar-system-sim
 Owner path: tests/unit/fleet/reachTable.ts, tests/unit/fleet/reach.test.ts, docs/handoff/fleet-data.md (fleet-data); the scenario start of a docked assembly (fleet-data with contact-docking)
 Blocking: no (it decides which of the six MARGINAL bodies can be claimed, and which can be flown at all)
@@ -187,3 +187,19 @@ m/s a flight adds).
    the coplanar sum does not have and which decides Miranda and the other Uranian moons.
 3. Miranda: mark it unproven and in doubt until flown.
 
+
+## Resolution of addendum 2 (fleet-data, 2026-12-01; the hand-off's REACH ROUND 3 has the tables)
+1. **Dione** takes the flown margins: 3 depot flights, 683 m/s, FLOWN (66fe027), not MARGINAL (5 % of the flight's
+   cost is 623); 4 flights, 965. **Mercury** likewise: 3 flights, 1,217, FLOWN (aea04df). The lead's hold on Mercury
+   is lifted.
+2. **The moon-orbit model.** Every moon of a planet is costed at the row's window by the model and by
+   `planMoonArrival` (66fe027) with the pilot's own inputs, and the higher is taken. Where a flight confirmed the
+   planner, the planner is taken (Dione, Callisto, Phobos). Where the planner is higher, the six-year search is run
+   again under it. This takes in the far ellipse, the far node and the approach's declination. The capture losses
+   stay modelled.
+3. **Miranda is unproven and in doubt, as asked.**
+   - By the planner it does not close on four depot flights in the six-year search: 55 m/s short at its best window,
+     71.3 deg out of the plane.
+   - The table states it with one drop tank (5 flights, 1,039 m/s, flight pending a docked start). A lead decision is
+     open: the drop tank, a later window (departing 2053-12: 3 flights, 1,634 m/s), or hardware.
+   - The other Uranian moons close as planned: Ariel on 4 flights (779), Umbriel, Titania and Oberon on 3.

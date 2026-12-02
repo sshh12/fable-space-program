@@ -1,6 +1,93 @@
 # Hand-off: fleet-data (wave 4.1)
 
-## REACH ROUND (2026-11-30: request solar-system-sim-5; this section supersedes every reach statement below)
+## REACH ROUND 3 (2026-12-01: request solar-system-sim-5, addendum 2; this section supersedes every reach statement below)
+
+`npx tsx tests/unit/fleet/reachTable.ts` prints the table (about 95 s under the cpu gate), and
+`tests/unit/fleet/reach.test.ts` holds it. No vehicle or part definition changed.
+
+**What changed in the rule.**
+- **Every moon of a planet is costed twice, at the row's own window.** (That is 20 moons: Phobos and Deimos, the
+  four Jovian, six Saturnian and five Uranian moons, Triton and Charon.)
+  - The MODEL is deltaVToOrbit's coplanar sum. It uses the arrival SPEED alone, never its direction: it assumes the
+    approach lies in the moon's plane.
+  - The PLANNER is the transfer pilot's own `planMoonArrival` (66fe027), given exactly the pilot's inputs
+    (`moonArrivalInput`, a copy of `TransferPilot.arrivalInput`): the B-plane aim, flyby against capture sequence,
+    a tiny moon met by the capture sequence, the periapsis floor on the spheroid, and Saturn's rings. Its sIn is
+    the window arc's own arrival excess velocity: the arc deltaVToOrbit chose, rebuilt by `windowArc` and checked
+    against the departure leg.
+- **The row takes the HIGHER of the two.** Where a flight confirmed the planner (`ARRIVAL_CONFIRMED_BY_FLIGHT`:
+  Dione, Callisto, Phobos, 66fe027), it takes the planner's, lower or not.
+- **A second search where the planner is higher.** There the six-year search is run again under the higher of the
+  two (`plannedWindow`). Its window is taken where it is cheaper; the moon's plane is held at the middle of the
+  arrivals in the search, and the arrival at the window found is planned at its own instant.
+- **Losses are as before.** The departure from the refuel orbit is planned by integration. Every other loss is
+  modelled, the planner's capture legs included.
+- **A whole flight of a row's own profile, from the refuel orbit, states the flight's margin (FLOWN)** (`FLOWN`).
+  This applies to Mercury (aea04df) and Dione (66fe027). Mercury's hold is lifted: its flight has reported.
+
+**Rows that changed** (against 11bb48b). The arrival columns are model / planner impulses in m/s, with the
+approach's angle out of the moon's plane.
+
+| Body | Was | Now: depot flights, LH2, delta-v | Margin, m/s | Arrival model / planner, angle | Evidence |
+|---|---|---|---|---|---|
+| **Miranda** | 3, 802 | **does not close on four (full tanks): -55**; 5 flights with 1 drop tank, 225 t, 11,419 | 1,039 | 3,842 / **4,949**, 71.3 deg (window 2030-08 to 2047-05) | PLANNED; **a lead decision is open (below)** |
+| Ariel | 3, 1,279 | **4**, 180 t, 10,234 | 779 (3 close at 504 M) | 3,360 / 4,119, 67.7 deg | PLANNED |
+| Umbriel | 3, 1,424 | 3, 171.5 t, 9,944 | 830 | 3,225 / 3,794, 67.6 deg | PLANNED |
+| Titania | 3, 1,625 | 3, 171.5 t, 9,944 | 1,490 | 3,020 / 3,136, 67.7 deg | PLANNED |
+| Oberon | 3, 1,802 | 3, 171.5 t, 9,944 | 1,680 (2 close at 29 M) | 2,860 / 2,948, 67.6 deg | PLANNED |
+| Europa | 3, 870 | 3, 171.5 t, 9,944 | 863 | 5,448 / 5,597, 3.6 deg | PLANNED |
+| Io | 5 (1), 917 | 5 (1 drop tank) | 970 | 6,488 / 6,705, 4.0 deg | PLANNED; docked start pending |
+| Enceladus | 6 (2), 1,576 | **5 (1 drop tank)** | 722 | 5,957 / 5,958, 20.7 deg | PLANNED; docked start pending |
+| Mimas | 6 (2), 937 | 6 (2 drop tanks) | 848 | 6,712 / 6,581, 19.2 deg (the model is higher at the window searched) | MODELLED; docked start pending |
+| Callisto | 2, 1,211 | 2, 126.5 t, 8,222 | 1,856 | 3,647 / 3,044, 3.8 deg | PLANNED, confirmed by flight (66fe027) |
+| Phobos | 0, 647 | 0, 88.4 t, 6,439 | 939 | 1,860 / 1,572, 1.8 deg | PLANNED, confirmed by flight (66fe027) |
+| Dione | 3, 333 M | 3, 171.5 t, 9,944 | **683, FLOWN** (4 flights: 965; computed for 3: 524) | 4,919 / 4,779, 20.6 deg | FLOWN (66fe027) |
+| Mercury | 4, 768 (held M) | **3**, 171.5 t, 9,944 | **1,217, FLOWN** (4 flights: 1,525; computed for 3: 516) | - | FLOWN (aea04df) |
+
+**Unchanged rows.**
+- In these the model is higher than the planner, so the model stays: Triton (approach -37.7 deg; planner 1,913 against
+  2,366), Charon (-37.2 deg; 2,296 against 2,432), Deimos, Ganymede, Iapetus, Rhea, Titan, and Tethys (5,215 against
+  5,418).
+- Pluto is a planet: no change.
+
+**MARGINAL now:** Charon 130, Pluto 359 and Tethys 124 (at four flights), all MODELLED. Charon and Pluto stand only
+on broken-plane arcs. Every Uranian moon's arrival is PLANNED. Proven by flight: Mercury, Dione (their whole
+profile), and the arrival planner of Callisto and Phobos.
+
+**Miranda: what the row assumed, and the season.**
+- The 11bb48b row assumed nothing about the plane: the model's moon arrival is a sum of speeds.
+- Its window (a broken-plane arc) reached Uranus in 2051-02, near the planet's equinox. The approach was 84.6 deg out
+  of Miranda's plane (Uranus's moons orbit in its equator, tilted 98 deg).
+- Under the planner, the cheapest window of the six-year search departs 2030-08-24 and arrives 2047-05-02, 71.3 deg
+  out of the plane:
+  - capture at Uranus 2,154 m/s, far node 172, at Miranda 2,624: 4,949 against the model's 3,842;
+  - departure 4,884 and plane change 121.
+- That is 55 m/s short on four depot flights.
+- No window of the six years arrives near the moons' plane. The search departs from 2029-09 to 2035-09, with times of
+  flight of 0.6 to 1.5 Hohmann times, so every arrival falls within about ten years of the 2050 equinox. The four
+  other Uranian moons arrive in the same season, 67-68 deg out (they still close, at the margins above).
+- Searched longer (`plannedWindow(defs, 'miranda', true, true, years)`, with the table's losses):
+
+| Search | Best window | Angle | Three depot flights | Four |
+|---|---|---|---|---|
+| 6 years (the table's) | departs 2030-08-24, arrives 2047-05-02 | 71.3 deg | -330 | -55 |
+| 15 years | departs 2043-11-13, arrives 2065-09-19 | 43.1 deg | 941 | 1,217 |
+| 25 years or more | departs 2053-12-06, arrives 2069-02-26 (Uranus's solstice about 2070) | 5.8 deg | 1,634 | 1,910 |
+
+**Miranda: the decision, and the smallest changes that close it (none made).**
+- (a) **A rule that already exists: one depot kept docked as a drop tank** under the operating rule. That is 5 flights
+  and 1,039 m/s, with the flight pending a docked start (request fleet-data-8). The table states this today.
+- (b) **A rule change: a departure window later than the table's six years.** Departing 2043-11 closes on three
+  depot flights with 941 m/s; departing 2053-12 (arriving near Uranus's solstice) closes on three with 1,634.
+- (c) **Hardware.** About 2.6 t more LH2 capacity on the cruiser closes it at zero margin. A margin over 5 % (about
+  680 m/s) needs about 39 t more, a fifth `tank-lh2-9m`. Neither is costed against the ascent.
+
+**The six-flight claim.**
+- Every body still closes on paper with at most six depot flights; the most is Mimas, with 6 (2 kept docked).
+- Miranda now closes only with a drop tank it did not need before, so it stops there for the lead's decision.
+- Four bodies close only with drop tanks: Enceladus, Io, Mimas and Miranda.
+
+## REACH ROUND (2026-11-30: request solar-system-sim-5; superseded where REACH ROUND 3 above differs)
 
 `npx tsx tests/unit/fleet/reachTable.ts` prints this table, and `tests/unit/fleet/reach.test.ts` holds it. No
 vehicle or part definition changed.

@@ -67,3 +67,10 @@ margin over 5 %; with 5 it closes at 626 m/s, MARGINAL.
      plane.
    - The start at least one revolution before the departure perigee.
    - The three are broken-plane arcs (plane changes of 195, 142 and 191 m/s).
+
+## Miranda (2026-12-01; a lead decision is open)
+By the transfer pilot's arrival planner, Miranda does not close on four depot flights within the table's six-year
+search (55 m/s short; the approach is 71.3 deg out of its plane near Uranus's equinox). The table states it with ONE
+depot kept docked as a drop tank under the operating rule above: 5 depot flights, 1,039 m/s, from the same docked
+start (depot 1 at `sc-side-port`). If the lead takes that, Miranda joins this request. If the lead takes a later
+window instead (departing 2053-12: 3 flights, 1,634 m/s), it does not. See the hand-off's REACH ROUND 3.

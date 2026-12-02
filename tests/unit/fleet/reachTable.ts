@@ -8,10 +8,14 @@
  *     t the burn time at the cruiser's thrust and mass and omega the angular rate at the burn point (the perigee
  *     of the parking or refuel orbit for burns at the launch body, a near-parabolic periapsis at the target);
  *     the corrections allowance is kept;
+ *   - a moon of a planet: its arrival the HIGHER of the model's coplanar sum and the transfer pilot's own planner
+ *     (planMoonArrival, 66fe027) at the row's window, or the planner where a flight confirmed it (effectiveLegs);
+ *     a whole flight of a row's profile states its margin (FLOWN);
  *   - the profile: the cruiser leaves the pad with two of its four tanks full, burns from low orbit to the refuel
  *     orbit (the high elliptical orbit of deltaVToOrbit), takes what it needs from Pelican Heavy depots there (each
- *     brings DEPOT_LOAD), and departs; where four full tanks are not enough, one more depot stays docked at its
- *     H port as a drop tank (fed across the port, then cast off).
+ *     brings DEPOT_LOAD), and departs; where four full tanks are not enough, one or two more depots stay docked at
+ *     its H ports as drop tanks, flown by the operating rule (dropTankSchedule: moved across the port in a coast,
+ *     cast off empty).
  * One answer: the single-refuel margins here are what `analyzeVehicle`'s ladder states when it is given the same
  * reach function (reach.test.ts holds them equal).
  *
@@ -20,8 +24,14 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs, overlayDefSource } from '@/core/defs/loader';
-import { DEFAULT_PARKING_ALTITUDE, deltaVToOrbit, launchBodyOf, REFUEL_HIGH_ORBIT_SOI_SHARE, type ReachResult } from '@/sim/nav/reach';
-import { planEscape, type BurnEngine } from '@/pilot/generic/transferMath';
+import { quat } from '@/core/math/quat';
+import { DEG } from '@/core/math/scalar';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import { CAPTURE_GROUND_MARGIN, KICK_FLOOR_MARGIN, RING_CLEARANCE, TINY_MOON_CROSSING, TINY_ORBIT_BAND_SHARE, TransferPilot } from '@/pilot/generic/transfer';
+import { planEscape, planMoonArrival, type BurnEngine, type MoonArrivalInput } from '@/pilot/generic/transferMath';
+import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
+import { DEFAULT_PARKING_ALTITUDE, deltaVToOrbit, launchBodyOf, lowOrbitRadius, REFUEL_HIGH_ORBIT_SOI_SHARE, type ReachLeg, type ReachResult } from '@/sim/nav/reach';
+import { bestTransfer, BROKEN_PLANE_SHARES, brokenPlaneArc, captureDeltaV, departureDeltaV, hohmannTransferTime, synodicPeriod, transferArc, type TransferArc } from '@/sim/nav/transfer';
 import { analyzeVehicle, type ReachCost } from '@/sim/vessel/analyze';
 
 export const G0 = 9.80665;
@@ -29,14 +39,6 @@ export const G0 = 9.80665;
 export const SEARCH_SPAN = 6 * 365.25 * 86400;
 /** A margin under this share of the cost is MARGINAL (the losses of a real flight can take it). */
 export const MARGINAL_SHARE = 0.05;
-
-/**
- * Rows held MARGINAL whatever their margin, and why (lead decision of 2026-11-30: Mercury stays MARGINAL until the
- * transfer pilot's flight reports its 5 km/s capture, whose loss is only modelled here).
- */
-export const HELD_MARGINAL: Readonly<Record<string, string>> = {
-  mercury: 'held until the transfer pilot flies its 5 km/s capture (lead decision of 2026-11-30)',
-};
 
 /** What a row that closes only with depots docked as drop tanks can claim (lead decision of 2026-11-30). */
 export const DOCKED_START_PENDING = 'reach by calculation; flight pending a docked start (request fleet-data-8)';
@@ -114,6 +116,8 @@ export interface Costed {
   capture: number;
   result: ReachResult;
   legs: CostedLeg[];
+  /** A moon's arrival: the model's and the planner's, and which is taken. */
+  arrival: ArrivalCompare | null;
 }
 
 const results = new WeakMap<DefLibrary, Map<string, ReachResult>>();
@@ -170,6 +174,280 @@ export function legLoss(defs: DefLibrary, bodyId: string, name: string, impulsiv
   return planned !== null ? { loss: planned, source: 'planned' } : { loss: burnLoss(impulsive, m, c, omega), source: 'modelled' };
 }
 
+// ------------------------------------------------------------------ the arrival at a moon, as the pilot plans it
+
+/**
+ * Moons whose arrival by the pilot's planner a flight has confirmed (solar-system-sim 66fe027: Dione from the
+ * refuel orbit, Callisto from the 200 km orbit, Phobos on the 6.5 km/s stack; each by the capture sequence the
+ * planner chose). Their rows take the planner's arrival whether it is higher or lower than the model's.
+ */
+export const ARRIVAL_CONFIRMED_BY_FLIGHT: Readonly<Record<string, string>> = {
+  dione: '66fe027',
+  callisto: '66fe027',
+  phobos: '66fe027',
+};
+
+/**
+ * Whole flights of a row's own profile (from the high refuel orbit with the row's depot count of LH2), by the
+ * propellant read-out of solar-system-sim's flight tests: the margin left, m/s, per depot count. A row with one
+ * states this margin and is judged MARGINAL on it.
+ */
+export const FLOWN: Readonly<Record<string, { commit: string; margins: Readonly<Record<number, number>> }>> = {
+  mercury: { commit: 'aea04df', margins: { 3: 1217, 4: 1525 } },
+  dione: { commit: '66fe027', margins: { 3: 683, 4: 965 } },
+};
+
+const systems = new WeakMap<DefLibrary, BodySystem>();
+function systemFor(defs: DefLibrary): BodySystem {
+  let s = systems.get(defs);
+  if (!s) systems.set(defs, (s = createBodySystem(defs)));
+  return s;
+}
+
+/** Whether a body is a moon of a planet (not of the launch body): its arrival is the pilot's arrival for a moon. */
+export function isPlanetMoon(defs: DefLibrary, bodyId: string): boolean {
+  const b = defs.bodies[bodyId]!;
+  if (!b.parent || b.parent === launchBodyOf(defs)) return false;
+  const p = defs.bodies[b.parent]!;
+  return p.parent !== null && p.emission === null;
+}
+
+/**
+ * The heliocentric arc of a row's window: deltaVToOrbit states its departure instant, its time of flight and the
+ * plane change of a broken-plane arc; the arc is that one (the direct Lambert arc, or the broken-plane arc whose
+ * plane change it states).
+ */
+export function windowArc(defs: DefLibrary, bodyId: string, result: ReachResult): TransferArc | null {
+  if (result.departUt === null) return null;
+  const system = systemFor(defs);
+  const origin = launchBodyOf(defs);
+  const b = defs.bodies[bodyId]!;
+  const planetId = isPlanetMoon(defs, bodyId) ? b.parent! : bodyId;
+  const brk = result.legs.find((l) => /plane change/i.test(l.name));
+  if (!brk) return transferArc(system, origin, planetId, result.departUt, result.transferTime);
+  let best: TransferArc | null = null;
+  for (const share of BROKEN_PLANE_SHARES) {
+    const arc = brokenPlaneArc(system, origin, planetId, result.departUt, result.transferTime, share);
+    if (arc && (!best || Math.abs(arc.breakDeltaV! - brk.deltaV) < Math.abs(best.breakDeltaV! - brk.deltaV))) best = arc;
+  }
+  return best;
+}
+
+/** What `planMoonArrival` is asked by the pilot (TransferPilot.arrivalInput), from the definitions and the ephemeris at the arrival. */
+export function moonArrivalInput(defs: DefLibrary, moonId: string, vInfArrive: Vec3, arriveUt: number): { input: MoonArrivalInput; tiny: boolean } {
+  const system = systemFor(defs);
+  const moon = defs.bodies[moonId]!;
+  const planetId = moon.parent!;
+  const planet = defs.bodies[planetId]!;
+  const vinf = v3.len(vInfArrive);
+  const eq = (id: string): number => defs.bodies[id]!.shape?.equatorialRadius ?? defs.bodies[id]!.radius;
+  const soi = (id: string): number => system.body(id).soiRadius ?? 10 * defs.bodies[id]!.radius;
+  const aM = system.orbitConic(moonId, arriveUt)!.a;
+  // a tiny moon: a flyby tangent to its orbit crosses its sphere in less than TINY_MOON_CROSSING
+  const vrel = Math.sqrt(vinf * vinf + (2 * planet.mu) / aM) - Math.sqrt(planet.mu / aM);
+  const tiny = vrel > 0 && (2 * soi(moonId)) / vrel < TINY_MOON_CROSSING;
+  const top = moon.radius + (moon.terrain?.maxElevation ?? 0);
+  const rpMoon = tiny ? top + TINY_ORBIT_BAND_SHARE * (soi(moonId) - top) : eq(moonId) + TransferPilot.defaultPeriapsisAltitude(defs, moonId);
+  const captureFloor = eq(planetId) + (planet.atmosphere ? (1 + KICK_FLOOR_MARGIN) * planet.atmosphere.simTop : (planet.terrain?.maxElevation ?? 0) + CAPTURE_GROUND_MARGIN);
+  const floor = Math.max(eq(planetId) + TransferPilot.defaultPeriapsisAltitude(defs, planetId), captureFloor);
+  const rings = planet.rings ?? [];
+  return {
+    tiny,
+    input: {
+      mu: planet.mu,
+      sIn: v3.scale(vInfArrive, 1 / vinf),
+      vinf,
+      W: system.orbitNormal(moonId, arriveUt)!,
+      moonOrbitRadius: aM,
+      moonMu: moon.mu,
+      moonPeriapsis: rpMoon,
+      moonApoapsis: tiny ? rpMoon : Math.max(rpMoon * 1.01, 0.3 * soi(moonId)),
+      apoapsis: Math.max(floor * 1.01, 0.3 * soi(planetId)),
+      periapsisFloor: floor,
+      rings,
+      ringNormal: rings.length > 0 ? quat.rotate(system.orientation(planetId, arriveUt), { x: 0, y: 0, z: 1 }) : null,
+      ringClearance: RING_CLEARANCE,
+    },
+  };
+}
+
+/** The pilot's planned arrival at a moon from an approach: its burns as legs (impulses), or null where the planner finds no way. */
+export interface PlannedArrival {
+  choice: 'flyby' | 'capture' | null;
+  tiny: boolean;
+  /** The approach's angle out of the moon's plane, deg. */
+  declination: number;
+  legs: ReachLeg[];
+  cost: number;
+}
+
+export function plannedMoonArrival(defs: DefLibrary, moonId: string, vInfArrive: Vec3, arriveUt: number): PlannedArrival {
+  const { input, tiny } = moonArrivalInput(defs, moonId, vInfArrive, arriveUt);
+  const plan = planMoonArrival(input);
+  const declination = Math.asin(Math.max(-1, Math.min(1, v3.dot(input.sIn, input.W)))) / DEG;
+  // the pilot meets a tiny moon by the capture sequence whatever the flyby costs
+  const choice = tiny ? (plan.capture ? 'capture' : null) : plan.choice;
+  if (choice === 'capture') {
+    const c = plan.capture!;
+    return {
+      choice,
+      tiny,
+      declination,
+      cost: c.cost,
+      legs: [
+        { name: 'capture at the planet into the far ellipse (planned)', deltaV: c.captureDeltaV },
+        { name: 'turn at the far node into the moon’s plane (a plane change, with the periapsis onto its orbit; planned)', deltaV: c.nodeDeltaV },
+        { name: 'capture at the moon on the tangent pass (planned)', deltaV: c.moonDeltaV },
+      ],
+    };
+  }
+  if (choice === 'flyby') return { choice, tiny, declination, cost: plan.flyby!.cost, legs: [{ name: 'capture at the moon on the flyby (planned)', deltaV: plan.flyby!.cost }] };
+  return { choice: null, tiny, declination, cost: Infinity, legs: [] };
+}
+
+/**
+ * The model's arrival at a moon of a planet from the excess speed va (deltaVToOrbit's moonOfPlanet without
+ * aerobraking: the cheaper of the flyby at the moon's orbit and the capture at the planet into an ellipse touching
+ * it, each into the moon's low circular orbit).
+ */
+function modelMoonArrival(system: BodySystem, planetId: string, moonId: string, va: number, ut: number): number {
+  const muP = system.body(planetId).mu;
+  const muM = system.body(moonId).mu;
+  const aM = system.orbitConic(moonId, ut)!.a;
+  const vMoon = Math.sqrt(muP / aM);
+  const rLow = lowOrbitRadius(system, moonId);
+  const vPassA = Math.sqrt(va * va + (2 * muP) / aM);
+  const a = captureDeltaV(muM, rLow, rLow, Math.abs(vPassA - vMoon));
+  const rpP = lowOrbitRadius(system, planetId);
+  const vApoB = Math.sqrt(muP * (2 / aM - 2 / (rpP + aM)));
+  const b = captureDeltaV(muP, rpP, Math.max(aM, rpP), va) + captureDeltaV(muM, rLow, rLow, Math.abs(vMoon - vApoB));
+  return Math.min(a, b);
+}
+
+/**
+ * The best window of the six-year search for a moon UNDER THE ARRIVAL THE TABLE TAKES: the departure (from the
+ * refuel orbit, or from the parking orbit) plus the higher of the model's and the planner's arrival, by
+ * src/sim/nav/transfer.ts `bestTransfer` one synodic period at a time as deltaVToOrbit searches (a broken-plane
+ * arc where cheaper). The search holds the moon's plane at the middle of the arrivals it can reach (a moon's node
+ * precesses a few degrees in twenty years: Miranda 3.4); the arrival at the window found is planned at its own
+ * instant. Used where the planner is higher than the model at the model's window: there another window can be
+ * cheaper for the pilot (the season of a tilted planet decides the approach's angle to the moons' plane).
+ */
+export function plannedWindow(defs: DefLibrary, bodyId: string, refuelled: boolean, brokenPlane: boolean, span = SEARCH_SPAN): TransferArc | null {
+  const system = systemFor(defs);
+  const origin = launchBodyOf(defs);
+  const planetId = defs.bodies[bodyId]!.parent!;
+  const sunId = system.body(origin).parentId!;
+  const muS = system.body(sunId).mu;
+  const o = system.body(origin);
+  const rPark = o.radius + DEFAULT_PARKING_ALTITUDE;
+  const raRefuel = REFUEL_HIGH_ORBIT_SOI_SHARE * o.soiRadius!;
+  const vPeri = Math.sqrt(o.mu * (2 / rPark - 2 / (rPark + raRefuel)));
+  const depart = (vd: number): number => (refuelled ? Math.sqrt(vd * vd + (2 * o.mu) / rPark) - vPeri : departureDeltaV(o.mu, rPark, vd));
+  const fromUt = Math.min(...Object.values(defs.scenarios).map((s) => s.startUt));
+  const r1 = system.orbitConic(origin, fromUt)!.a;
+  const r2 = system.orbitConic(planetId, fromUt)!.a;
+  const syn = Math.min(synodicPeriod(muS, r1, r2), 20 * 365.25 * 86400);
+  const mid = fromUt + span / 2 + hohmannTransferTime(muS, r1, r2);
+  const cost = (a: Vec3, b: Vec3): number => {
+    const va = v3.len(b);
+    return depart(v3.len(a)) + Math.max(modelMoonArrival(system, planetId, bodyId, va, fromUt), plannedMoonArrival(defs, bodyId, b, mid).cost);
+  };
+  let arc: TransferArc | null = null;
+  for (let t = fromUt; t < fromUt + span; t += syn) {
+    const w = bestTransfer(system, origin, planetId, t, Math.min(fromUt + span, t + syn), { cost, brokenPlane });
+    if (w && Number.isFinite(w.cost) && (!arc || w.cost < arc.cost)) arc = w;
+  }
+  return arc;
+}
+
+/** The arrival legs of a row: the model's (deltaVToOrbit's coplanar sum) beside the planner's, and which is taken. */
+export interface ArrivalCompare {
+  model: number;
+  planned: number;
+  taken: 'model' | 'planned';
+  why: string;
+  choice: 'flyby' | 'capture' | null;
+  tiny: boolean;
+  declination: number;
+  arriveUt: number;
+  /** The model's window (deltaVToOrbit's), or one searched under the planner's arrival (plannedWindow). */
+  window: string;
+}
+
+export interface Effective {
+  result: ReachResult;
+  /** The legs flown: deltaVToOrbit's, with a moon's arrival legs replaced by the planner's where it is taken. */
+  legs: ReachLeg[];
+  arrival: ArrivalCompare | null;
+}
+
+const effective = new WeakMap<DefLibrary, Map<string, Effective>>();
+/**
+ * A row's legs as the table flies them. For a moon of a planet the arrival is costed twice at the row's window:
+ * by the model (the coplanar sum) and by the pilot's own planner (`planMoonArrival`, 66fe027: the B-plane aim,
+ * the flyby against the capture sequence, rings and the air's floor read from the definitions); the planner's is
+ * taken where it is HIGHER, or where a flight confirmed it (ARRIVAL_CONFIRMED_BY_FLIGHT), the model's elsewhere.
+ * The table never promises an arrival the pilot cannot plan (none: the arrival costs Infinity).
+ */
+export function effectiveLegs(defs: DefLibrary, bodyId: string, refuelled: boolean, brokenPlane: boolean): Effective {
+  let m = effective.get(defs);
+  if (!m) effective.set(defs, (m = new Map()));
+  const key = `${bodyId}|${refuelled}|${brokenPlane}`;
+  const hit = m.get(key);
+  if (hit) return hit;
+  const result = legsOf(defs, bodyId, refuelled, brokenPlane);
+  let out: Effective = { result, legs: result.legs, arrival: null };
+  const arc = isPlanetMoon(defs, bodyId) ? windowArc(defs, bodyId, result) : null;
+  if (arc) {
+    const first = result.legs.findIndex((l) => /^capture/i.test(l.name));
+    const model = result.legs.slice(first).reduce((s, l) => s + l.deltaV, 0);
+    const p = plannedMoonArrival(defs, bodyId, arc.vInfArrive, arc.arriveUt);
+    const confirmed = ARRIVAL_CONFIRMED_BY_FLIGHT[bodyId];
+    const takePlanned = p.cost > model || (confirmed !== undefined && Number.isFinite(p.cost));
+    const why = !Number.isFinite(p.cost) ? 'the planner finds no way in' : confirmed !== undefined ? `confirmed by flight (${confirmed})` : p.cost > model ? 'the planner is higher' : 'the model is higher';
+    out = {
+      result,
+      legs: takePlanned ? [...result.legs.slice(0, first), ...(Number.isFinite(p.cost) ? p.legs : [{ name: 'no arrival the pilot can plan', deltaV: Infinity }])] : result.legs,
+      arrival: { model, planned: p.cost, taken: takePlanned ? 'planned' : 'model', why, choice: p.choice, tiny: p.tiny, declination: p.declination, arriveUt: arc.arriveUt, window: 'deltaVToOrbit' },
+    };
+    // Where the planner is higher (or finds no way) at the model's window, another window can be cheaper for the
+    // pilot: the best of the six years under the higher of the two is taken when it is.
+    // (Searched for a row's own profile, refuelled on a broken-plane arc; the direct figures and the direct-arc
+    // figures beside a row take the planner at the model's window, an upper bound of what the search would find.)
+    if (takePlanned && confirmed === undefined && refuelled && brokenPlane) {
+      const w = plannedWindow(defs, bodyId, refuelled, brokenPlane);
+      if (w) {
+        const q = plannedMoonArrival(defs, bodyId, w.vInfArrive, w.arriveUt);
+        const system = systemFor(defs);
+        const o = system.body(launchBodyOf(defs));
+        const rPark = o.radius + DEFAULT_PARKING_ALTITUDE;
+        const vPeri = Math.sqrt(o.mu * (2 / rPark - 2 / (rPark + REFUEL_HIGH_ORBIT_SOI_SHARE * o.soiRadius!)));
+        const vd = v3.len(w.vInfDepart);
+        const dep = result.legs.find((l) => /^departure/i.test(l.name))!;
+        const modelB = modelMoonArrival(system, defs.bodies[bodyId]!.parent!, bodyId, v3.len(w.vInfArrive), Math.min(...Object.values(defs.scenarios).map((s) => s.startUt)));
+        const arrivalB = Math.max(q.cost, modelB);
+        const legsB: ReachLeg[] = [
+          ...result.legs.slice(0, result.legs.indexOf(dep)),
+          { name: dep.name, deltaV: refuelled ? Math.sqrt(vd * vd + (2 * o.mu) / rPark) - vPeri : departureDeltaV(o.mu, rPark, vd) },
+          ...(w.breakDeltaV ? [{ name: 'plane change of the broken-plane arc', deltaV: w.breakDeltaV }] : []),
+          ...(q.cost >= modelB ? q.legs : [{ name: 'capture at the moon (the coplanar sum of the model at this window)', deltaV: modelB }]),
+        ];
+        const sum = (ls: readonly ReachLeg[]): number => ls.reduce((s, l) => s + l.deltaV, 0);
+        if (Number.isFinite(arrivalB) && sum(legsB) < sum(out.legs)) {
+          out = {
+            result: { ...result, legs: legsB, transferTime: w.tof, departUt: w.departUt },
+            legs: legsB,
+            arrival: { model: modelB, planned: q.cost, taken: q.cost >= modelB ? 'planned' : 'model', why: `the planner is higher at the window of the model; this window is the cheapest of six years under the higher of the two, and at it the ${q.cost >= modelB ? 'planner' : 'model'} is higher`, choice: q.choice, tiny: q.tiny, declination: q.declination, arriveUt: w.arriveUt, window: 'searched under the planner' },
+          };
+        }
+      }
+    }
+  }
+  m.set(key, out);
+  return out;
+}
+
 /**
  * The legs of `deltaVToOrbit` with the finite-burn losses of a cruiser that starts the 'after' legs at mass m0After:
  * the departure from the refuel orbit as the pilot plans it, every other leg by the model.
@@ -178,7 +456,8 @@ export function costed(defs: DefLibrary, bodyId: string, refuelled: boolean, c: 
   const origin = launchBodyOf(defs);
   const body = defs.bodies[bodyId]!;
   if (refuelled && body.parent === origin) return null;
-  const result = legsOf(defs, bodyId, refuelled, brokenPlane);
+  const eff = effectiveLegs(defs, bodyId, refuelled, brokenPlane);
+  const result = eff.result;
   let before = 0;
   let after = 0;
   let m = m0Before;
@@ -186,7 +465,7 @@ export function costed(defs: DefLibrary, bodyId: string, refuelled: boolean, c: 
   let capture = 0;
   const legs: CostedLeg[] = [];
   if (pastRefuel) m = m0After;
-  for (const leg of result.legs) {
+  for (const leg of eff.legs) {
     if (/departure from the high/i.test(leg.name) && !pastRefuel) {
       pastRefuel = true;
       m = m0After;
@@ -200,7 +479,7 @@ export function costed(defs: DefLibrary, bodyId: string, refuelled: boolean, c: 
     if (/capture/i.test(leg.name)) capture += eff;
   }
   after += result.allowances.corrections;
-  return { before, after, capture, result, legs };
+  return { before, after, capture, result, legs, arrival: eff.arrival };
 }
 
 /** The transfer rate (kg/s) of the depot's docking port: the only way its propellant reaches the cruiser. */
@@ -247,9 +526,10 @@ export interface DropTankSchedule {
  * of that cruise; then the remaining legs, each after a coast that moves what is left.
  */
 export function dropTankSchedule(defs: DefLibrary, c: Cruiser, depot: { load: number; dry: number }, bodyId: string, k: number, rate: number, brokenPlane = true): DropTankSchedule {
-  const result = legsOf(defs, bodyId, true, brokenPlane);
-  const from = result.legs.findIndex((l) => /departure from the high/i.test(l.name));
-  const burns = result.legs.slice(from).map((l) => ({ name: l.name, impulsive: l.deltaV }));
+  const eff = effectiveLegs(defs, bodyId, true, brokenPlane);
+  const result = eff.result;
+  const from = eff.legs.findIndex((l) => /departure from the high/i.test(l.name));
+  const burns = eff.legs.slice(from).map((l) => ({ name: l.name, impulsive: l.deltaV }));
   burns.splice(1, 0, { name: 'corrections allowance (in the cruise)', impulsive: result.allowances.corrections });
   let own = c.capacity;
   let tanks: number[] = Array.from({ length: k }, () => depot.load);
@@ -309,9 +589,18 @@ export interface ReachRow {
   marginal: boolean;
   /** The legs of the stated profile with each loss and its source. */
   legs: CostedLeg[];
-  /** Why the row is MARGINAL whatever its margin (HELD_MARGINAL), or what it can claim (DOCKED_START_PENDING). */
-  held?: string;
+  /** What a drop-tank row can claim (DOCKED_START_PENDING). */
   pending?: string;
+  /**
+   * The row's evidence: FLOWN (a whole flight of its profile: the margin is the flight's, FLOWN), PLANNED (its arrival
+   * is the pilot's planner's), MODELLED (its arrival is the model's); the departure from the refuel orbit is planned
+   * by integration in every refuelled row, every other loss is modelled.
+   */
+  evidence: 'FLOWN' | 'PLANNED' | 'MODELLED';
+  /** A moon's arrival at the row's window: the model's and the planner's, and which is taken. */
+  arrival: ArrivalCompare | null;
+  /** A FLOWN row: the flight's commit, and the margin the table computes for the same depot count. */
+  flown?: { commit: string; computedMargin: number };
   /** With full tanks (the depot flights that fill them), where that is more than the stated count. */
   fullTanks?: { depots: number; margin: number; marginal: boolean };
   /** A drop-tank row: its burns, transfers and drops under the operating rule. */
@@ -349,7 +638,7 @@ export function reachTable(defs: DefLibrary): ReachTable {
     const refuel = costed(defs, b.id, true, c, ascent, full);
     let row: ReachRow;
     if (directMargin >= 0 || !refuel) {
-      row = { bodyId: b.id, direct: direct.after, directMargin, before: refuel?.before ?? 0, after: refuel?.after ?? direct.after, singleRefuelMargin: directMargin, depots: 0, propellant: c.afterAscent, deltaVWith: dvAscent, dropTank: false, margin: directMargin, cost: direct.after, marginal: false, legs: direct.legs };
+      row = { bodyId: b.id, direct: direct.after, directMargin, before: refuel?.before ?? 0, after: refuel?.after ?? direct.after, singleRefuelMargin: directMargin, depots: 0, propellant: c.afterAscent, deltaVWith: dvAscent, dropTank: false, margin: directMargin, cost: direct.after, marginal: false, legs: direct.legs, evidence: 'MODELLED', arrival: direct.arrival };
     } else {
       // At the refuel orbit with what is left; each depot brings its load, the tanks hold the capacity.
       const atRefuel = ascent * Math.exp(-refuel.before / c.ve) - c.dry;
@@ -365,14 +654,33 @@ export function reachTable(defs: DefLibrary): ReachTable {
       let closes: ReachRow | null = null;
       for (let d = 1; d <= fill && chosen === null; d++) {
         const p = profile(d);
-        const r: ReachRow = { bodyId: b.id, direct: direct.after, directMargin, before: refuel.before, after: p.k.after, singleRefuelMargin: single, depots: d, propellant: p.prop, deltaVWith: dvOf(p.prop), dropTank: false, margin: p.margin, cost: p.k.before + p.k.after, marginal: false, legs: p.k.legs };
+        const r: ReachRow = { bodyId: b.id, direct: direct.after, directMargin, before: refuel.before, after: p.k.after, singleRefuelMargin: single, depots: d, propellant: p.prop, deltaVWith: dvOf(p.prop), dropTank: false, margin: p.margin, cost: p.k.before + p.k.after, marginal: false, legs: p.k.legs, evidence: 'MODELLED', arrival: refuel.arrival };
         if (p.margin > 0 && closes === null) closes = r;
         if (p.margin > 0 && !marginalOf(p.margin, r.cost)) chosen = r;
       }
       chosen ??= closes;
+      // A whole flight of the row's profile: its margins replace the computed ones (the fewest depot flights it
+      // flew whose margin is not MARGINAL, judged on the flight's own cost).
+      const fl = FLOWN[b.id];
+      if (fl) {
+        let pick: ReachRow | null = null;
+        for (const d of Object.keys(fl.margins).map(Number).sort((x, y) => x - y)) {
+          const p = profile(d);
+          const spent = dvOf(p.prop) - fl.margins[d]!;
+          const r: ReachRow = { bodyId: b.id, direct: direct.after, directMargin, before: refuel.before, after: spent, singleRefuelMargin: single, depots: d, propellant: p.prop, deltaVWith: dvOf(p.prop), dropTank: false, margin: fl.margins[d]!, cost: refuel.before + spent, marginal: false, legs: p.k.legs, evidence: 'FLOWN', arrival: refuel.arrival, flown: { commit: fl.commit, computedMargin: p.margin } };
+          pick ??= r;
+          if (!marginalOf(r.margin, r.cost)) {
+            pick = r;
+            break;
+          }
+        }
+        chosen = pick;
+        closes = null;
+      }
       if (chosen) {
         if (closes && closes.depots < chosen.depots) chosen.closesWith = { depots: closes.depots, margin: closes.margin };
-        if (chosen.depots < fill) chosen.fullTanks = { depots: fill, margin: single, marginal: marginalOf(single, refuel.before + refuel.after) };
+        const fullMargin = fl?.margins[fill] ?? single;
+        if (chosen.depots < fill) chosen.fullTanks = { depots: fill, margin: fullMargin, marginal: marginalOf(fullMargin, refuel.before + refuel.after) };
         if (marginalOf(chosen.margin, chosen.cost) && chosen.legs.some((l) => /plane change/i.test(l.name))) {
           const arc = profile(chosen.depots, false);
           chosen.directArc = { cost: arc.k.before + arc.k.after, margin: arc.margin };
@@ -385,7 +693,7 @@ export function reachTable(defs: DefLibrary): ReachTable {
         for (let k = 1; k <= dropPorts && (best === null || marginalOf(best.margin, best.cost)); k++) {
           const s = dropTankSchedule(defs, c, depot, b.id, k, rate);
           const m = s.feasible ? Math.min(dvAscent - refuel.before, s.margin) : -Infinity;
-          const next: ReachRow = { bodyId: b.id, direct: direct.after, directMargin, before: refuel.before, after: s.after, singleRefuelMargin: single, depots: fill + k, propellant: c.capacity + k * depot.load, deltaVWith: s.after + s.margin, dropTank: true, dropTanks: k, margin: m, cost: refuel.before + s.after, marginal: false, legs: [...raise, ...s.steps.map((x) => x.leg)], schedule: s };
+          const next: ReachRow = { bodyId: b.id, direct: direct.after, directMargin, before: refuel.before, after: s.after, singleRefuelMargin: single, depots: fill + k, propellant: c.capacity + k * depot.load, deltaVWith: s.after + s.margin, dropTank: true, dropTanks: k, margin: m, cost: refuel.before + s.after, marginal: false, legs: [...raise, ...s.steps.map((x) => x.leg)], schedule: s, evidence: 'MODELLED', arrival: refuel.arrival };
           if (best && best.margin > 0 && marginalOf(next.margin, next.cost)) break;
           if (best && best.margin > 0) next.closesWith = { depots: best.depots, margin: best.margin };
           best = next;
@@ -397,8 +705,8 @@ export function reachTable(defs: DefLibrary): ReachTable {
         }
       }
     }
-    row.marginal = marginalOf(row.margin, row.cost) || HELD_MARGINAL[b.id] !== undefined;
-    if (HELD_MARGINAL[b.id] !== undefined) row.held = HELD_MARGINAL[b.id];
+    row.marginal = marginalOf(row.margin, row.cost);
+    if (row.evidence !== 'FLOWN' && row.arrival?.taken === 'planned') row.evidence = 'PLANNED';
     if (row.dropTank) row.pending = DOCKED_START_PENDING;
     rows.push(row);
   }
@@ -425,7 +733,7 @@ if (process.argv[1]?.endsWith('reachTable.ts')) {
   console.log(`cruiser: dry ${(c.dry / 1000).toFixed(1)} t, ${(c.capacity / 1000).toFixed(0)} t LH2 full (${f(c.ve * Math.log((c.dry + c.capacity) / c.dry))} m/s), ${(c.afterAscent / 1000).toFixed(1)} t after its ascent; depot ${(t.depot.load / 1000).toFixed(0)} t, dry ${(t.depot.dry / 1000).toFixed(1)} t`);
   for (const r of t.rows) {
     const legs = r.legs.map((l) => `${l.name.split(' ').slice(0, 2).join(' ')} ${f(l.impulsive)}+${f(l.loss)}${l.source[0]!.toUpperCase()}`).join('; ');
-    console.log(`${r.bodyId.padEnd(10)} depots ${r.depots}${r.dropTank ? ` (${r.dropTanks} as drop tanks)` : ''} LH2 ${(r.propellant / 1000).toFixed(1)} t ${f(r.deltaVWith)} m/s, cost ${f(r.cost)} (after ${f(r.after)}), margin ${f(r.margin)}${r.marginal ? ' MARGINAL' : ''}${r.held ? ` (${r.held})` : ''}${r.pending ? ` [${r.pending}]` : ''}${r.schedule ? `\n           schedule: ${r.schedule.steps.map((x) => `${x.moved.some((y) => y > 0) || x.dropped ? `coast moves ${x.moved.map((y) => (y / 1000).toFixed(1)).join('+')} t, drops ${x.dropped}; ` : ''}${x.leg.name.split(' ').slice(0, 2).join(' ')} at ${(x.massBefore / 1000).toFixed(1)} t burns ${(x.burnt / 1000).toFixed(1)} of ${(x.ownBefore / 1000).toFixed(1)} t`).join(' | ')}; longest transfer ${r.schedule.transferSeconds.toFixed(0)} s in a ${(r.schedule.arcSeconds / 86400).toFixed(0)}-day arc${r.schedule.feasible ? '' : ` INFEASIBLE: ${r.schedule.reason}`}` : ''}` +
+    console.log(`${r.bodyId.padEnd(10)} depots ${r.depots}${r.dropTank ? ` (${r.dropTanks} as drop tanks)` : ''} LH2 ${(r.propellant / 1000).toFixed(1)} t ${f(r.deltaVWith)} m/s, cost ${f(r.cost)} (after ${f(r.after)}), margin ${f(r.margin)}${r.marginal ? ' MARGINAL' : ''} ${r.evidence}${r.flown ? ` (${r.flown.commit}; computed ${f(r.flown.computedMargin)})` : ''}${r.arrival ? ` {arrival: model ${f(r.arrival.model)}, planner ${Number.isFinite(r.arrival.planned) ? f(r.arrival.planned) : 'none'}, ${r.arrival.taken} taken; ${r.arrival.declination.toFixed(1)} deg out of the moon's plane; window ${r.arrival.window}, arriving ${new Date(Date.UTC(2000, 0, 1, 12) + r.arrival.arriveUt * 1000).toISOString().slice(0, 10)}}` : ''}${r.pending ? ` [${r.pending}]` : ''}${r.schedule ? `\n           schedule: ${r.schedule.steps.map((x) => `${x.moved.some((y) => y > 0) || x.dropped ? `coast moves ${x.moved.map((y) => (y / 1000).toFixed(1)).join('+')} t, drops ${x.dropped}; ` : ''}${x.leg.name.split(' ').slice(0, 2).join(' ')} at ${(x.massBefore / 1000).toFixed(1)} t burns ${(x.burnt / 1000).toFixed(1)} of ${(x.ownBefore / 1000).toFixed(1)} t`).join(' | ')}; longest transfer ${r.schedule.transferSeconds.toFixed(0)} s in a ${(r.schedule.arcSeconds / 86400).toFixed(0)}-day arc${r.schedule.feasible ? '' : ` INFEASIBLE: ${r.schedule.reason}`}` : ''}` +
       `${r.fullTanks ? ` | full tanks (${r.fullTanks.depots}): ${f(r.fullTanks.margin)}${r.fullTanks.marginal ? ' MARGINAL' : ''}` : ''}${r.closesWith ? ` | closes with ${r.closesWith.depots}: ${f(r.closesWith.margin)} MARGINAL` : ''}${r.directArc ? ` | direct arc: cost ${f(r.directArc.cost)}, margin ${f(r.directArc.margin)}` : ''}\n           ${legs}`);
   }
 }

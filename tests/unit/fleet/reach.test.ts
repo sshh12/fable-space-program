@@ -1,20 +1,25 @@
 /**
  * Reach by refuelling (fleet-data scope E): every body of the staged 32-body library closes with the Albatross and
  * a stated number of Pelican Heavy depot flights (reachTable.ts: deltaVToOrbit's legs at their best window over
- * six years, broken-plane arcs, no aerobraking, a finite-burn loss per leg with its source). Each row's margin is
- * the margin of ITS depot count (request solar-system-sim-5, section 1). The MARGINAL rows are named here exactly,
- * so a change in either direction is seen; none is flown (hand-off). And one answer: `analyzeVehicle`'s ladder,
- * given the same reach function, states the table's full-tank margins.
+ * six years, broken-plane arcs, no aerobraking, a finite-burn loss per leg with its source; a moon's arrival the
+ * higher of the model's and the pilot's planner's). Each row's margin is the margin of ITS depot count (request
+ * solar-system-sim-5, section 1), a flight's where one flew the profile. The MARGINAL rows and the drop-tank rows
+ * are named here exactly, so a change in either direction is seen. And one answer: `analyzeVehicle`'s ladder, given
+ * the same reach function, states the table's full-tank margins.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
-import { DOCKED_START_PENDING, portRateOf, reachCostFor, reachTable, stagedLibrary, type ReachTable } from './reachTable';
+import { v3 } from '@/core/math/vec3';
+import { ARRIVAL_CONFIRMED_BY_FLIGHT, DOCKED_START_PENDING, effectiveLegs, FLOWN, isPlanetMoon, portRateOf, reachCostFor, reachTable, stagedLibrary, windowArc, type ReachTable } from './reachTable';
 
-/** MARGINAL rows: under 5 % of their cost at their stated depot count, and Mercury held (closed on paper, not flown). */
-const MARGINAL = ['charon', 'dione', 'mercury', 'pluto', 'tethys'];
-/** The rows that close only with depots kept docked as drop tanks: no scenario can start them today. */
-const DOCKED_START = ['enceladus', 'io', 'mimas'];
+/** MARGINAL rows: under 5 % of their cost at their stated depot count (closed on paper, not flown). */
+const MARGINAL = ['charon', 'pluto', 'tethys'];
+/**
+ * The rows that close only with depots kept docked as drop tanks: no scenario can start them today. Miranda joined
+ * them on 2026-12-01 (its arrival as the pilot plans it): a lead decision is open on it (hand-off).
+ */
+const DOCKED_START = ['enceladus', 'io', 'mimas', 'miranda'];
 
 // The reach function searches six years of windows for every body: these tests take tens of seconds.
 vi.setConfig({ testTimeout: 300_000 });
@@ -24,7 +29,7 @@ let table: ReachTable;
 beforeAll(async () => {
   defs = await stagedLibrary();
   table = reachTable(defs);
-}, 120_000);
+}, 300_000);
 
 describe('reach by refuelling: the Albatross and the Pelican Heavy depots', () => {
   it('covers every attractor of the staged library but the launch body', () => {
@@ -57,7 +62,7 @@ describe('reach by refuelling: the Albatross and the Pelican Heavy depots', () =
       const atRefuel = ascent * Math.exp(-r.before / c.ve) - c.dry;
       const prop = r.dropTank ? c.capacity + r.dropTanks! * table.depot.load : Math.min(c.capacity, atRefuel + r.depots * table.depot.load);
       expect(r.propellant, r.bodyId).toBeCloseTo(prop, 0);
-      if (!r.dropTank) {
+      if (!r.dropTank && r.evidence !== 'FLOWN') {
         expect(r.deltaVWith, r.bodyId).toBeCloseTo(dv(prop), 3);
         expect(r.margin, r.bodyId).toBeCloseTo(Math.min(dv(c.afterAscent) - r.before, r.deltaVWith - r.after), 3);
       }
@@ -95,10 +100,58 @@ describe('reach by refuelling: the Albatross and the Pelican Heavy depots', () =
       expect(s.transferSeconds).toBeLessThan(0.001 * s.arcSeconds);
       expect(r.margin, r.bodyId).toBeCloseTo(Math.min(c.ve * Math.log((c.dry + c.afterAscent) / c.dry) - r.before, s.margin), 3);
     }
-    // One drop tank does not carry Mimas under the rule (the capture lacks propellant); Enceladus needs two for a margin over 5 %.
+    // One drop tank does not carry Mimas under the rule; Enceladus, Io and Miranda close with one, over 5 %.
     const mimas = table.rows.find((x) => x.bodyId === 'mimas')!;
     expect(mimas.dropTanks).toBe(2);
     expect(mimas.closesWith).toBeUndefined();
+  });
+
+  it('a moon is reached as the pilot plans it: the arrival is the higher of the model and the planner, or the planner a flight confirmed', () => {
+    const moons = table.rows.filter((r) => isPlanetMoon(defs, r.bodyId));
+    expect(moons.length).toBe(20);
+    const earth = defs.bodies['earth']!;
+    const rp = earth.radius + 200e3;
+    const vPeri = Math.sqrt(earth.mu * (2 / rp - 2 / (rp + 0.4 * (earth.soiRadius as number))));
+    for (const r of moons) {
+      const a = r.arrival!;
+      expect(a, r.bodyId).not.toBeNull();
+      const confirmed = ARRIVAL_CONFIRMED_BY_FLIGHT[r.bodyId] !== undefined;
+      expect(a.taken, r.bodyId).toBe(confirmed || a.planned > a.model ? 'planned' : 'model');
+      // the row's arrival legs are the one taken
+      const arrival = r.legs.filter((l) => /^capture|^turn at the far node/i.test(l.name)).reduce((s, l) => s + l.impulsive, 0);
+      expect(arrival, r.bodyId).toBeCloseTo(a.taken === 'planned' ? a.planned : a.model, 3);
+      if (!confirmed) expect(arrival, r.bodyId).toBeGreaterThanOrEqual(Math.min(a.model, a.planned) - 1e-6);
+      // the planner was asked at the row's own window: deltaVToOrbit's arc, reconstructed, gives its departure
+      if (a.window === 'deltaVToOrbit' && r.depots > 0) {
+        const e = effectiveLegs(defs, r.bodyId, true, true);
+        const arc = windowArc(defs, r.bodyId, e.result)!;
+        const vd = v3.len(arc.vInfDepart);
+        const dep = e.result.legs.find((l) => /^departure from the high/i.test(l.name))!;
+        expect(Math.sqrt(vd * vd + (2 * earth.mu) / rp) - vPeri, r.bodyId).toBeCloseTo(dep.deltaV, 0);
+      }
+    }
+    // Uranus's moons: the table's windows arrive near the planet's equinox, the approach far out of the moons' plane.
+    for (const id of ['ariel', 'miranda', 'oberon', 'titania', 'umbriel']) {
+      const r = table.rows.find((x) => x.bodyId === id)!;
+      expect(r.arrival!.taken, id).toBe('planned');
+      expect(Math.abs(r.arrival!.declination), id).toBeGreaterThan(60);
+    }
+    // Miranda does not close on four depot flights as the pilot plans it: its row needs a drop tank it did not need before.
+    const miranda = table.rows.find((x) => x.bodyId === 'miranda')!;
+    expect(miranda.singleRefuelMargin).toBeLessThan(0);
+    expect(miranda.dropTanks).toBe(1);
+  });
+
+  it('a whole flight of a row\'s profile states its margin: Mercury and Dione on three depot flights', () => {
+    for (const [id, f] of Object.entries(FLOWN)) {
+      const r = table.rows.find((x) => x.bodyId === id)!;
+      expect(r.evidence, id).toBe('FLOWN');
+      expect(r.depots, id).toBe(3);
+      expect(r.margin, id).toBe(f.margins[3]);
+      expect(r.marginal, id).toBe(false);
+      // the table's own computation of the same profile is the more demanding
+      expect(r.flown!.computedMargin, id).toBeLessThan(r.margin);
+    }
   });
 
   it('every loss states its source: the departure from the refuel orbit as the pilot plans it, the rest modelled, none flown', () => {
