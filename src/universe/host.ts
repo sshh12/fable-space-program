@@ -354,6 +354,17 @@ export class UniverseHost {
     return this.farObject(rec.id);
   }
 
+  /**
+   * A vessel of a row of the directory that the host holds nowhere at this moment (it was taken out of its island
+   * or its far set by value) is held again in the far set of `clockId`, given in BCI of `bodyId` at `tick`. For
+   * the debug mutators of an in-process session (./sessionSupport.ts); nothing of the host itself calls it.
+   */
+  hold(vessel: Vessel, bodyId: string, tick: number, clockId: string, from: { bornTick: number; revision: number }): FarObject {
+    const o = this.far(clockId).add(vessel, bodyId, tick, { bornTick: from.bornTick, revision: from.revision, orbit: null, railsEvent: null, order: this.orderOf(vessel.id) });
+    this.home.set(vessel.id, clockId);
+    return o;
+  }
+
   /** The vessel `vesselId` wherever the host holds it: in an island or in a far set. Null when it is gone. */
   vesselOf(vesselId: string): { vessel: Vessel; islandId: string | null; bodyId: string } | null {
     for (const h of this.islands.values()) {
