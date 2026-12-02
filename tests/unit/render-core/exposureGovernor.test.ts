@@ -834,7 +834,7 @@ describe('interior metering: bright areas of a few per cent of the frame (reques
     const patchExposed = 30 * 64 * exposureFromEv100(r.targetEv100);
     expect(patchExposed).toBeGreaterThan(2.33);
     expect(255 * srgbEncode(displayLinear([patchExposed, patchExposed, patchExposed], 2)[1])).toBeGreaterThan(254.9);
-    // ... and with the game's look since the flip (look 3c: look 2 up to sunlit white, then a long shoulder
+    // ... and with the game's look since the flip (look 3: look 2 up to sunlit white, then a long shoulder
     // that is white only at 16 pre-exposed) the patch is bright and not blank: over sunlit white's 245, under 254.
     expect(patchLevel).toBeGreaterThan(246);
     expect(patchLevel).toBeLessThan(254);

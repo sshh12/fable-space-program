@@ -192,17 +192,19 @@ by the old speed, not by construction): `atmosphere/lab.ts` `settle` (24), `vehi
 `settle`, `menu/menuPage.ts` `settle` (40) and `heroSettled` (20). After a cut, a load or a sun the test
 turned they still are; after a camera move to a brighter view they are not.
 
-**Additive, off by default**: looks 3 and 4 of the display curve's switch (`corelook=3|4`), candidates
-"look 2 with a long shoulder" for the lead's A/B (RENDER_API 13.1); `__core.setLook(look)` on pages opened
-with `coredebug=1`. Nothing reads them in the game.
+**Additive, off by default** (as it stood on 2026-12-01; SUPERSEDED on 2026-12-02, see "The names made one"
+at the end of this file): candidates "look 2 with a long shoulder" for the lead's A/B behind the display
+curve's switch, then its values 3 and 4 (RENDER_API 13.1); `__core.setLook(look)` on pages opened with
+`coredebug=1`. Nothing read them in the game, and they are deleted.
 
 ## Resolution
 Notice only.
 
-## The flip to look 3c (2026-12-01; the commit of this section): what moves, and what cannot
+## The flip to look 3 (2026-12-01; the commit of this section): what moves, and what cannot
 
-By the lead's decision of 2026-12-01 the render core's default display curve is **look 3c** (`corelook=6` on
-the switch; `DEFAULT_LOOK` in `src/render/core/post/tonemap.ts`). The meter's rules, the exposure and the
+By the lead's decision of 2026-12-01 the render core's default display curve is **look 3** (`DEFAULT_LOOK` in
+`src/render/core/post/tonemap.ts`; from the flip to 2026-12-02 it was called "look 3c" and was `corelook=6`
+on the switch: see "The names made one" at the end of this file). The meter's rules, the exposure and the
 slow stop-down are as they were: they are look 2's and do not follow the default.
 
 - **AT AND UNDER SUNLIT WHITE (pre-exposed 1.0, display level 245) NOTHING MOVES.** The picture is look 2's
@@ -222,10 +224,47 @@ slow stop-down are as they were: they are look 2's and do not follow the default
   `lunar-surface-cockpit`); with them the three that were stale since the meter's sky rule, and the two
   cloud-deck views that pinned EV100 14 and are exposed by the meter from then on. Until the manifest of
   that re-record is committed the image gate is red for everyone; after it the gate is yours again.
-- **Unit tests re-stated with the flip** (the render core's own): `tonemap.test.ts` (the default is 6; under
-  sunlit white it equals look 2 to the bit, above it it is never brighter) and `exposureGovernor.test.ts`
-  (the cabin's 5 % sun patch: 255 with look 2, 252 with the default). The features' unit suites did not
-  move. The render core's browser spec that states the page's look (`render-core/scrim.spec.ts`: 6 where
-  it said 2) is re-stated with the flip as well. A FEATURE'S browser spec that holds a level above white
+- **Unit tests re-stated with the flip** (the render core's own): `tonemap.test.ts` (the default, then the
+  switch's value 6 and 3 since 2026-12-02; under sunlit white it equals look 2 to the bit, above it it is
+  never brighter) and `exposureGovernor.test.ts` (the cabin's 5 % sun patch: 255 with look 2, 252 with the
+  default). The features' unit suites did not move. The render core's browser spec that states the page's
+  look (`render-core/scrim.spec.ts`) is re-stated with the flip as well. A FEATURE'S browser spec that holds a level above white
   (the cockpit's, the vfx's, the ocean's, the atmosphere's and the sky's level tests) is its owner's to
   re-state in the next round, by the rule above.
+
+## The names made one (2026-12-02): the shipped curve is LOOK 3, `corelook=3`; the switch has the values 3, 2 and 1
+
+No pixel moved and no behaviour of the game changed. What changed is what things are called.
+
+- **Before** (from the flip, 92a7368d, to 2026-12-02): the default curve was called "look 3c" and was the
+  switch's value 6 (`corelook=6`, `DEFAULT_LOOK = 6`, `LONG_SHOULDER[6]`); the values 3, 4 and 5 were three
+  rejected candidates (the colour held on its hue alone; that with a lower knee; the shoulder per channel
+  without the held share, "3b").
+- **Now**: the default curve is **look 3** (`corelook=3`, `DEFAULT_LOOK = 3`, `Look = 1 | 2 | 3`,
+  `LONG_SHOULDER` is one record). The rejected candidates are deleted from the shader's text generator, the
+  CPU twin (`agxDisplayLinear`) and the switch. **Look 2** (`corelook=2`) and **look 1** (`corelook=1`) stay
+  reachable for one more round, as before.
+- **A page address or a server env that still says `corelook=6`** (or 4, 5, or anything that is not 1, 2 or 3)
+  gets the default, which is the same curve as before. `RendererOptions.look` and `__core.setLook` take 1, 2
+  or 3 (a TypeScript error otherwise).
+- **Proof that nothing moved**: the shader text of the default look, with and without the scrim, is the old
+  text to the byte except one comment line (sha256 of the text without comments equal); the texts of looks
+  1 and 2 are equal to the byte; the CPU twin gives the same numbers for 8,112 values over eight colours and
+  21 stops (`out/scratch/core-support-2/look_snapshot.ts`, `look-before.json` against `look-after.json`); the
+  image gate after the renaming is in docs/handoff/core-support.md section 20.
+- **Unit tests re-stated**: `tonemapShoulder.test.ts` now states the shipped curve alone (5 tests; the 9 that
+  held the deleted candidates are gone); `tonemap.test.ts` (the default is 3).
+- **FOR THE LEAD, places outside the core's paths that still name the old numbers** (not edited by the
+  maintainer):
+  - `tests/browser/baselines.manifest.json`: NO page URL of the manifest names a look value (none has
+    `corelook=` or `look=`); the 33 `note` texts of the re-record say "the candidate 3c; corelook=6 on the
+    switch" (lines 68, 132, 243, 343, 443, 507, 586, 665, 729, 793, 870, 947, 1024, 1101, 1180, 1280, 1379,
+    1443, 1507, 1571, 1635, 1702, 1766, 1830, 1894, 1958, 2036, 2112, 2215, 2279, 2401, 2470, 2539): true of
+    the day they were written; `corelook=6` now means "the default", so each stays right in effect.
+  - `docs/PACKAGE_RULES.md` 15a (line 193: "the candidate "3c", `corelook=6` on the switch").
+  - `docs/STATUS.md` lines 19 and 27 ("3c").
+  - `docs/handoff/lead-baseline-v2.md` lines 1812, 1873 to 1876, 2058 to 2059 (its own log of the flip: "the
+    renaming ... is NOT made" is now made).
+  - `tests/browser/shell/baseline-look.spec.ts`: a custody run of the default must now say
+    `BASELINE_EXPECT_LOOK=3` (the page reports `__core.look` 3 where it reported 6).
+  - `tests/browser/integration/budget.perf.spec.ts` `BUDGET_LOOK=1|2`: unaffected.

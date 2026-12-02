@@ -131,14 +131,14 @@ describe("the camera curve (look 2; request ocean-10): the scene's own line abov
         expect(displayLinear(c, 2)).toEqual(displayLinear(c, 1));
       }
     }
-    // The default is look 3c since the flip of 2026-12-01 (DEFAULT_LOOK 6, the switch's number for it): the camera
-    // curve of look 2 at and under sunlit white TO THE BIT, and above it a long shoulder per channel, never
-    // brighter than look 2. Look 2 was the default from 2026-11-24 to the flip; look 1 is the text the pass
-    // always compiled.
-    expect(DEFAULT_LOOK).toBe(6);
+    // The default is look 3 since the flip of 2026-12-01 (it was the switch's value 6, "3c", until the renaming of
+    // 2026-12-02): the camera curve of look 2 at and under sunlit white TO THE BIT, and above it a long shoulder
+    // per channel, never brighter than look 2. Look 2 was the default from 2026-11-24 to the flip; look 1 is the
+    // text the pass always compiled.
+    expect(DEFAULT_LOOK).toBe(3);
     for (let s = -8; s <= 8; s += 0.5) {
       const c = grey(s);
-      expect(displayLinear(c)).toEqual(displayLinear(c, 6));
+      expect(displayLinear(c)).toEqual(displayLinear(c, 3));
       if (c[1] <= 1) expect(displayLinear(c)).toEqual(displayLinear(c, 2));
       else expect(displayLinear(c)[1]).toBeLessThanOrEqual(displayLinear(c, 2)[1]);
     }

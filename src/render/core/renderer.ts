@@ -88,11 +88,13 @@ export interface RendererOptions {
   contactShader?: ContactShader;
   /**
    * The one switch of the display curve and the meter's bounds (requests ocean-10, ocean-13; RENDER_API
-   * section 13.1). 2 (the default since the lead's decision of 2026-11-24, DEFAULT_LOOK) = the camera curve
-   * above mid-grey (post/tonemap.ts) and the meter's bounds on small bright subjects and under a low sun
-   * (post/exposure.ts); 1 = both as they were before, to the pixel, kept for one round as the comparison.
-   * Also by the page's address, `corelook=1` (`look` is taken by two labs' cameras), and by the env of the
-   * page's server, VITE_CORE_LOOK=1 (a run that exercises a whole suite with it).
+   * section 13.1). 3 (the default since the lead's decision of 2026-12-01, DEFAULT_LOOK) = the camera curve
+   * above mid-grey with a long shoulder above sunlit white (post/tonemap.ts) and the meter's bounds on small
+   * bright subjects and under a low sun (post/exposure.ts); 2 = the same without the long shoulder (the
+   * default from 2026-11-24 to 2026-12-01), kept for one round; 1 = curve and meter as they were before
+   * that, to the pixel, kept for one round as the comparison. Also by the page's address, `corelook=3|2|1`
+   * (`look` is taken by two labs' cameras; any other value is the default), and by the env of the page's
+   * server, VITE_CORE_LOOK (a run that exercises a whole suite with it).
    */
   look?: Look;
 }
@@ -395,7 +397,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const contactAsked = pageQuery.get('contact') ?? VITE_ENV?.VITE_CORE_CONTACT;
   const contactShader: ContactShader = opts.contactShader ?? (contactAsked === 'first' ? 'first' : 'near');
   const lookAsked = pageQuery.get('corelook') ?? VITE_ENV?.VITE_CORE_LOOK;
-  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookAsked === '3' ? 3 : lookAsked === '4' ? 4 : lookAsked === '5' ? 5 : lookAsked === '6' ? 6 : DEFAULT_LOOK);
+  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookAsked === '3' ? 3 : DEFAULT_LOOK);
   const shadowSwitches = (pageQuery.get('shadowdebug') ?? VITE_ENV?.VITE_CORE_SHADOW_DEBUG) === '1';
   const shaders: CoreShaderLibrary = createShaderLibrary(device, reportError, { warm: pipelineWarm });
   shaders.register('hash', HASH_WGSL);
@@ -989,7 +991,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       sunVisibility,
       // The solar disc itself counts: a camera pointed at the unoccluded sun stops down to the daylight exposure.
       litObjectInView: litObjectInView(snapshot, camera, bodies, vessels, rh, rw / rh) || sunDiscInView,
-      // (The candidates with a long shoulder, looks 3 and 4, are look 2's meter.)
+      // (Look 3 is look 2's meter: the long shoulder is a curve, not a rule of the exposure.)
       look: look === 1 ? 1 : 2,
       ...(sunInFrame !== undefined ? { sunInFrame } : {}),
       ...(sunElevationSin !== undefined ? { sunElevationSin } : {}),
