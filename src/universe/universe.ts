@@ -52,6 +52,44 @@ export function restoreUniverse(deps: UniverseDeps, stored: StoredUniverse): Uni
   return new Universe(deps, stored);
 }
 
+/** Why an island is behind its clock (U18). */
+export type BehindCause = 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge';
+
+/**
+ * THE CALLS OF A HOLDER OF ISLANDS (6.1): what a host, or the RPC of a shard, calls on the directory about an
+ * island it holds. EVERY ONE CARRIES THE EPOCH AT WHICH THE CALLER HOLDS THE ISLAND, and none can be made without
+ * it: a call with an old epoch is refused and journaled (`Universe.holder`). `decideMerge` and `completeMerge`
+ * carry both islands' epochs (one host holds both; two shards agree through the directory).
+ */
+export interface HolderCalls {
+  report(islandId: string, epoch: number, tick: number, reports: readonly VesselReport[], thresholdWatch?: boolean): boolean;
+  acceptInput(islandId: string, epoch: number, stampTick: number, islandTick: number, budget?: StepBudget): InputAcceptance;
+  reserve(islandId: string, epoch: number, vesselId: string): ClaimAnswer;
+  commit(islandId: string, epoch: number, vesselId: string): ClaimAnswer;
+  /** `measured`: the gap and the closing speed to the nearest member as the island's host measured them (`Island.reach`); null: the directory's rows give them. */
+  admit(islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null, epoch: number): ClaimAnswer;
+  release(islandId: string, vesselId: string, epoch: number): boolean;
+  toReduced(vesselId: string, measuredDebris: boolean, epoch: number): boolean;
+  absorb(islandId: string, vesselId: string, epoch: number): boolean;
+  toPassive(vesselId: string, epoch: number): boolean;
+  decideMerge(a: string, b: string, mergeTick: number, epochs: readonly [number, number]): boolean;
+  completeMerge(a: string, b: string, epochs: readonly [number, number]): IslandRec | null;
+  split(islandId: string, vesselIds: readonly string[], epoch: number): IslandRec | null;
+  born(islandId: string, v: BornVessel, epoch: number): VesselRec | null;
+  fallBehind(islandId: string, rate: number, why: BehindCause, epoch: number): ClockRec | null;
+  holdsAgain(islandId: string, epoch: number): void;
+}
+
+/** The calls of the directory's own side that a holder makes through `Universe.holder`, with its epoch. */
+export type OwnSideCall = 'admit' | 'release' | 'toReduced' | 'absorb' | 'toPassive' | 'decideMerge' | 'completeMerge' | 'split' | 'born' | 'fallBehind' | 'holdsAgain';
+
+/**
+ * THE DIRECTORY AS A HOLDER HAS IT: everything of `Universe`, and the own-side forms of the holder's calls
+ * WITHOUT A CALL SIGNATURE: `held.admit(...)` does not compile; `held.holder.admit(..., epoch)` does. (A
+ * `Universe` is one, by a cast where a holder is made: `UniverseHost`.)
+ */
+export type HeldUniverse = Universe & { readonly [K in OwnSideCall]: never };
+
 export class Universe extends UniverseCore {
   constructor(deps: UniverseDeps, stored: StoredUniverse | null = null) {
     super(deps, stored);
@@ -235,17 +273,44 @@ export class Universe extends UniverseCore {
 
   /**
    * THE EPOCH FENCE ON EVERY CALL A HOLDER MAKES (6.1: "writes, frames and events that carry an old epoch are
-   * rejected"; review 1, finding 13). `report`, `reserve`, `commit` and `acceptInput` took the island's epoch;
-   * `admit`, `release`, `toPassive`, `toReduced`, `absorb`, `born`, `split`, `decideMerge`, `completeMerge`,
-   * `fallBehind` and `holdsAgain` take it now, as their LAST argument: the epoch at which the caller holds the
-   * island. An old one is REFUSED (the call's own "no": false, null, `{ ok: false, reason: 'Fenced' }`), nothing
-   * is taken, and the refusal is written to the island's journal as a row of kind `refused` (once per call
-   * and stale epoch: a holder that goes on calling does not fill the journal). `null` (the default) is the
-   * directory's own side: its rules, the in-process model. A host or a shard always states its epoch
-   * (`UniverseHost` does at every call); server-persistence's RPC carries it.
+   * rejected"; review 1, finding 13; review 2, section 1 row 13). TWO SURFACES, TOLD APART BY THEIR TYPES:
+   *
+   *   `Universe.holder` (`HolderCalls`)   what a HOLDER of islands calls: a host, a shard's RPC. Every call
+   *       carries the epoch at which the caller holds the island, as a `number` that cannot be left out or be
+   *       null. An old one is REFUSED (the call's own "no": false, null, `{ ok: false, reason: 'Fenced' }`),
+   *       nothing is taken, and the refusal is written to the island's journal as a row of kind `refused` (once
+   *       per call and stale epoch: a holder that goes on calling does not fill the journal).
+   *   the methods of `Universe` itself     THE DIRECTORY'S OWN SIDE: its rules and the in-process model that
+   *       drives them without a host (the rule suites, the fuzzer's first lane). `admit`, `release`, `toPassive`,
+   *       `toReduced`, `absorb`, `born`, `split`, `decideMerge`, `completeMerge`, `fallBehind` and `holdsAgain`
+   *       take NO epoch here and check none. (Before builder F7 they took an optional one, and a holder that
+   *       left it out, or passed null, was not checked.)
+   *
+   * A holder is given a directory whose own-side calls it cannot make: `HeldUniverse`, in which they have no
+   * call signature (`UniverseHost.u` is one). `report`, `reserve`, `commit` and `acceptInput` have always taken
+   * the epoch and are the same call on both surfaces.
    */
-  private holds(islandId: string | null, epoch: number | null, call: string): boolean {
-    if (epoch === null || islandId === null || ruleOff('fence.calls')) return true;
+  readonly holder: HolderCalls = {
+    report: (islandId, epoch, tick, reports, thresholdWatch = false) => this.report(islandId, epoch, tick, reports, thresholdWatch),
+    acceptInput: (islandId, epoch, stampTick, islandTick, budget) => this.acceptInput(islandId, epoch, stampTick, islandTick, budget),
+    reserve: (islandId, epoch, vesselId) => this.reserve(islandId, epoch, vesselId),
+    commit: (islandId, epoch, vesselId) => this.commit(islandId, epoch, vesselId),
+    admit: (islandId, vesselId, measured, epoch) => (this.holds(islandId, epoch, 'admit') ? this.admit(islandId, vesselId, measured) : { ok: false, reason: 'Fenced' }),
+    release: (islandId, vesselId, epoch) => this.holds(islandId, epoch, 'release') && this.release(islandId, vesselId),
+    toReduced: (vesselId, measuredDebris, epoch) => this.holds(this.vessels.get(vesselId)?.islandId ?? null, epoch, 'toReduced') && this.toReduced(vesselId, measuredDebris),
+    absorb: (islandId, vesselId, epoch) => this.holds(islandId, epoch, 'absorb') && this.absorb(islandId, vesselId),
+    toPassive: (vesselId, epoch) => this.holds(this.vessels.get(vesselId)?.islandId ?? null, epoch, 'toPassive') && this.toPassive(vesselId),
+    decideMerge: (a, b, mergeTick, epochs) => this.holds(a, epochs[0], 'decideMerge') && this.holds(b, epochs[1], 'decideMerge') && this.decideMerge(a, b, mergeTick),
+    completeMerge: (a, b, epochs) => (this.holds(a, epochs[0], 'completeMerge') && this.holds(b, epochs[1], 'completeMerge') ? this.completeMerge(a, b) : null),
+    split: (islandId, vesselIds, epoch) => (this.holds(islandId, epoch, 'split') ? this.split(islandId, vesselIds) : null),
+    born: (islandId, v, epoch) => (this.holds(islandId, epoch, 'born') ? this.born(islandId, v) : null),
+    fallBehind: (islandId, rate, why, epoch) => (this.holds(islandId, epoch, 'fallBehind') ? this.fallBehind(islandId, rate, why) : null),
+    holdsAgain: (islandId, epoch) => void (this.holds(islandId, epoch, 'holdsAgain') && this.holdsAgain(islandId)),
+  };
+
+  /** True when the caller holds the island at `epoch`; else the refusal is journaled (`refusedCall`). */
+  private holds(islandId: string | null, epoch: number, call: string): boolean {
+    if (islandId === null || ruleOff('fence.calls')) return true;
     const island = this.islands.get(islandId);
     // (No such island: the call's own check answers.)
     if (!island || island.epoch === epoch) return true;
@@ -254,14 +319,12 @@ export class Universe extends UniverseCore {
   }
 
   /** U4 ADMIT. `measured`: the gap and the closing speed to the nearest member as the island's host measured them (`Island.reach`). */
-  admit(islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null = null, epoch: number | null = null): ClaimAnswer {
-    if (!this.holds(islandId, epoch, 'admit')) return { ok: false, reason: 'Fenced' };
+  admit(islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null = null): ClaimAnswer {
     return this.done(admit(this, islandId, vesselId, measured));
   }
 
   /** U4 RELEASE by the island's own measurement: the copy has parted from everything it hung together with. */
-  release(islandId: string, vesselId: string, epoch: number | null = null): boolean {
-    if (!this.holds(islandId, epoch, 'release')) return false;
+  release(islandId: string, vesselId: string): boolean {
     const island = this.islands.get(islandId);
     if (!island || !island.copies.has(vesselId)) return false;
     releaseCopy(this, island, vesselId, 'parted');
@@ -269,8 +332,7 @@ export class Universe extends UniverseCore {
   }
 
   /** Debris of an island leaves it for the Reduced tier of its pacing clock (6.2). */
-  toReduced(vesselId: string, measuredDebris = false, epoch: number | null = null): boolean {
-    if (!this.holds(this.vessels.get(vesselId)?.islandId ?? null, epoch, 'toReduced')) return false;
+  toReduced(vesselId: string, measuredDebris = false): boolean {
     return this.done(toReduced(this, vesselId, measuredDebris));
   }
 
@@ -280,8 +342,7 @@ export class Universe extends UniverseCore {
   }
 
   /** A Reduced piece enters an island of its pacing clock as a member (6.2). */
-  absorb(islandId: string, vesselId: string, epoch: number | null = null): boolean {
-    if (!this.holds(islandId, epoch, 'absorb')) return false;
+  absorb(islandId: string, vesselId: string): boolean {
     return this.done(absorb(this, islandId, vesselId));
   }
 
@@ -319,24 +380,19 @@ export class Universe extends UniverseCore {
     return this.done(commit(this, islandId, epoch, vesselId));
   }
 
-  toPassive(vesselId: string, epoch: number | null = null): boolean {
-    if (!this.holds(this.vessels.get(vesselId)?.islandId ?? null, epoch, 'toPassive')) return false;
+  toPassive(vesselId: string): boolean {
     return this.done(toPassive(this, vesselId));
   }
 
-  /** `epochs`: the epochs at which the caller holds `a` and `b` (one host holds both; two shards agree through the directory). */
-  decideMerge(a: string, b: string, mergeTick: number, epochs: readonly [number, number] | null = null): boolean {
-    if (!this.holds(a, epochs ? epochs[0] : null, 'decideMerge') || !this.holds(b, epochs ? epochs[1] : null, 'decideMerge')) return false;
+  decideMerge(a: string, b: string, mergeTick: number): boolean {
     return decideMerge(this, a, b, mergeTick);
   }
 
-  completeMerge(a: string, b: string, epochs: readonly [number, number] | null = null): IslandRec | null {
-    if (!this.holds(a, epochs ? epochs[0] : null, 'completeMerge') || !this.holds(b, epochs ? epochs[1] : null, 'completeMerge')) return null;
+  completeMerge(a: string, b: string): IslandRec | null {
     return this.done(completeMerge(this, a, b));
   }
 
-  split(islandId: string, vesselIds: readonly string[], epoch: number | null = null): IslandRec | null {
-    if (!this.holds(islandId, epoch, 'split')) return null;
+  split(islandId: string, vesselIds: readonly string[]): IslandRec | null {
     return this.done(splitIsland(this, islandId, vesselIds));
   }
 
@@ -344,8 +400,7 @@ export class Universe extends UniverseCore {
     return this.done(fenceIsland(this, islandId));
   }
 
-  born(islandId: string, v: BornVessel, epoch: number | null = null): VesselRec | null {
-    if (!this.holds(islandId, epoch, 'born')) return null;
+  born(islandId: string, v: BornVessel): VesselRec | null {
     return this.done(bornInIsland(this, islandId, v));
   }
 
@@ -358,13 +413,11 @@ export class Universe extends UniverseCore {
   }
 
   /** U18: the executor of an island says what it achieves (`rate` of real time, 0 = held). */
-  fallBehind(islandId: string, rate: number, why: 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' = 'overload', epoch: number | null = null): ClockRec | null {
-    if (!this.holds(islandId, epoch, 'fallBehind')) return null;
+  fallBehind(islandId: string, rate: number, why: BehindCause = 'overload'): ClockRec | null {
     return this.done(fallBehind(this, islandId, rate, why));
   }
 
-  holdsAgain(islandId: string, epoch: number | null = null): void {
-    if (!this.holds(islandId, epoch, 'holdsAgain')) return;
+  holdsAgain(islandId: string): void {
     holdsAgain(this, islandId);
     this.settled();
   }

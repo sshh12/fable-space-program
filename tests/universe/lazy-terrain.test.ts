@@ -165,7 +165,9 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
     expect(lazy.behind).toBe(false);
     // The island is gone with its vessel: nothing holds the body.
     expect(lazy.lb.host.islands.size).toBe(0);
-    expect(lazy.lb.terrain.holdings().flatMap((h) => h.slots).filter((s) => s.startsWith('body:'))).toEqual([]);
+    // (A holder's name at the authority is `<policy name>/<slot>`: the slots as their owner calls them; request island-core-9.)
+    expect(lazy.lb.terrain.holdings().flatMap((h) => h.slots).map((s) => s.replace(/^policy-[0-9]+[/]/, '')).filter((s) => s.startsWith('body:'))).toEqual([]);
+    expect(lazy.lb.terrain.holdings().flatMap((h) => h.slots)).toEqual([]);
     lazy.lb.host.dispose();
     expect(lazy.lb.terrain.holdings()).toEqual([]);
     expect(lazy.lb.terrain.bodyLoaded('iapetus')).toBe(false);
@@ -371,7 +373,7 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
     lb.u.remove('beta', 'expired', true);
     lb.host.settle();
     expect(lb.host.islands.size).toBe(0);
-    expect(terrain.holdings().flatMap((h) => h.slots).filter((s) => s.startsWith('body:') || s.startsWith('vessel:'))).toEqual([]);
+    expect(terrain.holdings().flatMap((h) => h.slots).map((s) => s.replace(/^policy-[0-9]+[/]/, '')).filter((s) => s.startsWith('body:') || s.startsWith('vessel:'))).toEqual([]);
     lb.host.dispose();
     expect(terrain.holdings()).toEqual([]);
     expect(terrain.loadedBodies().filter((id) => id === 'iapetus' || id === 'mimas')).toEqual([]);

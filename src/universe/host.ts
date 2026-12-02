@@ -90,7 +90,7 @@ import { bandOf } from './screening';
 import { TPS, type Craft, type Effect, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { dilationOf } from './scheduler';
-import type { Universe } from './universe';
+import type { HeldUniverse, Universe } from './universe';
 
 /** An input of a pilot's seat without its stamp (the host stamps it): controls, the velocity reference, a command. */
 export type SeatInput = { [K in 'controls' | 'reference' | 'command']: Omit<Extract<IslandInput, { kind: K }>, 'tick' | 'accountId' | 'seq'> }['controls' | 'reference' | 'command'];
@@ -408,7 +408,8 @@ export interface HostedIsland {
 }
 
 export class UniverseHost {
-  readonly u: Universe;
+  /** The directory, AS A HOLDER HAS IT: what the host says of an island it holds goes through `u.holder`, with the island's epoch (`HeldUniverse`: the directory's own-side forms of those calls cannot be made on it). */
+  readonly u: HeldUniverse;
   readonly frames: BodyFrames;
   readonly policy: TerrainPolicy;
   readonly terrain: TerrainProvider;
@@ -497,7 +498,7 @@ export class UniverseHost {
   private codecDefs: { hash: string; resolver: DefResolver & { refOf: ReturnType<typeof libraryResolver>['refOf'] } } | null = null;
 
   constructor(options: HostOptions) {
-    this.u = options.universe;
+    this.u = options.universe as HeldUniverse;
     this.terrain = options.terrain;
     // (The rules' lost distance: an open patch about the root is predicted that far, as the islands predict it.)
     this.frames = new BodyFrames(this.u.system, options.terrain, {}, this.u.rules.expiry.lostDistance);
@@ -1837,7 +1838,7 @@ export class UniverseHost {
     const source = at ? { vessel: at.object.vessel, bornTick: at.object.bornTick, revision: at.object.revision } : held ? held.island.member(vesselId)! : null;
     if (!source) {
       // The host has no vessel for the row (nothing stored of it): the island cannot hold a copy, and says so.
-      this.u.release(h.id, vesselId, this.epochOf(h.id));
+      this.u.holder.release(h.id, vesselId, this.epochOf(h.id));
       return;
     }
     const copy = cloneVessel(source.vessel);
@@ -2093,7 +2094,7 @@ export class UniverseHost {
    *
    *   1. a member must be integrated (`mustIntegrate`): every tick, as the scheduler allows;
    *   2. an event of its own is due by the clock's tick: a queued input, the entry or the ground of its member's
-   *      conic, its merge tick, the run of a ship of its clock that meets the air (`FarSet.nextRunTick`);
+   *      conic, its merge tick;
    *   3. the directory holds it at a later tick (a jump: `land`), or holds it for a reservation;
    *   4. formation must look again (`formationHorizon`: the reach time of whatever is not in it, and never longer
    *      than the neighbour list is good for, `claim.neighbourRefresh`);
@@ -2108,13 +2109,29 @@ export class UniverseHost {
    * or written while it rests; the next call on it is ONE rails advance to whichever of the above comes first,
    * and that call is its journal's next row: a restart replays the same calls. It is not behind (U18) while it
    * rests. True when island `h` rests up to `limit`.
+   *
+   * WHAT IS NOT ASKED (review 2, N6: a clause without a test, shown redundant and removed by builder F7): "the
+   * run of a ship of its clock that meets the air" (`FarSet.nextRunTick() <= limit`: do not rest, land at that
+   * entry). No island need land there, and none is the better for it:
+   *   (i) THE RUN IS THE DIRECTORY'S TO START, and it does, before any island is moved: its fate timer fires at
+   *       the ship's HORIZON, the last whole tick before the air (`fates.fateDue`), every pass begins with the
+   *       timers that are due (`settle`), and the island of the run takes the ship out of the far set; when this
+   *       rule is asked the far set holds no ship with an entry at or before the clock's tick, so the clause was
+   *       true whenever it was read;
+   *   (ii) where a fate may not begin yet (its ship is reserved: U4, the fate waits for the release), the far
+   *       set makes the ship wait AT ITS ENTRY TICK whatever tick it is brought to (`FarSet.advanceOnRails`: the
+   *       state of `ceilTick(entry)`, `needsRun` with that tick), so no landing at that tick is needed for the
+   *       run to begin where it must;
+   *   (iii) the far set of a clock is brought on by whichever of its islands moves (`step`, `rails`), and by the
+   *       executor itself when all of them rest (`run`): a resting island that lands at another vessel's entry
+   *       adds a journal row and a landing of its own, and nothing else.
+   * (`advanceTo` still never passes that tick: an island that does move lands there, as its journal has it.)
    */
   private rests(h: HostedIsland, limit: number): boolean {
     const island = h.island;
     if (island.members.length !== 1 || island.mergeTick !== null || h.behind) return false;
     const next = island.nextEvent();
-    if (next !== null && next.tick <= limit) return false;
-    return (this.fars.get(h.clockId)?.nextRunTick() ?? Infinity) > limit;
+    return next === null || next.tick > limit;
   }
 
   /**
@@ -2235,7 +2252,7 @@ export class UniverseHost {
       if (!m || this.u.vessels.has(a.vesselId)) continue;
       this.orderOf(a.vesselId);
       const born = this.bornOf(island, m);
-      if (this.u.islands.has(h.id)) this.u.born(h.id, born, this.epochOf(h.id));
+      if (this.u.islands.has(h.id)) this.u.holder.born(h.id, born, this.epochOf(h.id));
       this.tell('born', h.id, a.vesselId, a.fromVesselId);
     }
     for (const d of report.departures) {
@@ -2293,11 +2310,11 @@ export class UniverseHost {
     }
     h.replan.clear();
     this.touched(h);
-    let ok = this.u.report(h.id, rec.epoch, island.tick, reports, island.thresholdWatch());
+    let ok = this.u.holder.report(h.id, rec.epoch, island.tick, reports, island.thresholdWatch());
     if (!ok && rec.heldFor.has('reservation')) {
       // U4: it holds at its tick until the reservation is answered; in process the answer is immediate.
       this.reserve(h, true);
-      ok = this.u.report(h.id, rec.epoch, island.tick, reports, island.thresholdWatch());
+      ok = this.u.holder.report(h.id, rec.epoch, island.tick, reports, island.thresholdWatch());
     }
     return ok;
   }
@@ -2314,7 +2331,7 @@ export class UniverseHost {
       if (copy.reservation === 'granted') continue;
       if (!all && h.island.integrationCause(copy.vesselId) !== 'margin') continue;
       this.u.beginReservation(h.id, copy.vesselId);
-      this.u.reserve(h.id, rec.epoch, copy.vesselId);
+      this.u.holder.reserve(h.id, rec.epoch, copy.vesselId);
       this.drain();
     }
   }
@@ -2536,7 +2553,7 @@ export class UniverseHost {
         const anchor = island.anchorId;
         for (const group of groups) {
           if (anchor !== null && group.has(anchor)) continue;
-          if (u.split(h.id, [...group].filter((id) => rec.vessels.has(id)).sort(), this.epochOf(h.id))) changed = true;
+          if (u.holder.split(h.id, [...group].filter((id) => rec.vessels.has(id)).sort(), this.epochOf(h.id))) changed = true;
           this.drain();
         }
         if (!this.islands.has(h.id)) return;
@@ -2565,7 +2582,7 @@ export class UniverseHost {
       if (!reach.joins) continue;
       const row = u.vessels.get(o.vessel.id);
       if (!row) continue;
-      const ok = row.status === 'passive' ? u.admit(h.id, row.id, { gap: reach.distance, closingSpeed: reach.closingSpeed }, this.epochOf(h.id)).ok : row.status === 'reduced' ? u.absorb(h.id, row.id, this.epochOf(h.id)) : false;
+      const ok = row.status === 'passive' ? u.holder.admit(h.id, row.id, { gap: reach.distance, closingSpeed: reach.closingSpeed }, this.epochOf(h.id)).ok : row.status === 'reduced' ? u.holder.absorb(h.id, row.id, this.epochOf(h.id)) : false;
       if (!ok) continue;
       this.drain();
       changed = true;
@@ -2605,7 +2622,7 @@ export class UniverseHost {
       if (!s) continue;
       const reach = island.reach({ r: s.r, v: s.v, radius: rec.radius });
       if (!reach.joins) continue;
-      if (!u.admit(h.id, id, { gap: reach.distance, closingSpeed: reach.closingSpeed }, this.epochOf(h.id)).ok) continue;
+      if (!u.holder.admit(h.id, id, { gap: reach.distance, closingSpeed: reach.closingSpeed }, this.epochOf(h.id)).ok) continue;
       this.drain();
       any = true;
     }
@@ -2789,7 +2806,7 @@ export class UniverseHost {
         if (!pending) {
           if (ra.mergeTick !== null || rb.mergeTick !== null) continue;
           const at = this.approachTick(a, b);
-          if (at === null || !this.u.decideMerge(a.id, b.id, at, [this.epochOf(a.id), this.epochOf(b.id)])) continue;
+          if (at === null || !this.u.holder.decideMerge(a.id, b.id, at, [this.epochOf(a.id), this.epochOf(b.id)])) continue;
           this.drain();
         }
         const tick = this.u.islands.get(a.id)?.mergeTick ?? null;
@@ -2797,7 +2814,7 @@ export class UniverseHost {
         // Both stand at the merge tick: the directory is told where, then the flip.
         this.report(a);
         this.report(b);
-        this.u.completeMerge(a.id, b.id, [this.epochOf(a.id), this.epochOf(b.id)]);
+        this.u.holder.completeMerge(a.id, b.id, [this.epochOf(a.id), this.epochOf(b.id)]);
         this.drain();
         const kept = this.islands.get(a.id) ?? this.islands.get(b.id);
         if (kept) {
@@ -2885,7 +2902,7 @@ export class UniverseHost {
     const rec = u.islands.get(h.id);
     if (rec?.copies.has(id)) {
       // An uncommitted copy: released, and the vessel is exactly as it was (U4).
-      const ok = u.release(h.id, id, this.epochOf(h.id));
+      const ok = u.holder.release(h.id, id, this.epochOf(h.id));
       this.drain();
       return ok;
     }
@@ -2906,18 +2923,18 @@ export class UniverseHost {
     const epoch = this.epochOf(h.id);
     if (v.hold !== null) {
       settleRow();
-      ok = u.toPassive(id, epoch);
+      ok = u.holder.toPassive(id, epoch);
     } else {
       const com = v3.add(s.r, quat.rotate(v.q, v.mp.com));
       // Debris in the air goes on in the Reduced tier; a ship in the air stays, at full fidelity.
-      if (this.inAir(island.bodyId, com, island.ut)) ok = far.reducible(v) ? u.toReduced(id, true, epoch) : false;
+      if (this.inAir(island.bodyId, com, island.ut)) ok = far.reducible(v) ? u.holder.toReduced(id, true, epoch) : false;
       // A SHIP AT ITS HORIZON STAYS TOO (U13): the island the directory opened for its fate stands at the last whole
       // tick before the air, where the ship is "not in the air" yet. Let go there it is passive, its fate begins at
       // once in the next island, and no island ever flies it (`Universe.atHorizon` reads the chain the fate starts by).
       else if (u.atHorizon(id, island.tick)) ok = false;
       else {
         settleRow();
-        ok = u.toPassive(id, epoch);
+        ok = u.holder.toPassive(id, epoch);
       }
     }
     this.drain();
@@ -2994,7 +3011,7 @@ export class UniverseHost {
     // (An island that rests stands where its last landing left it: it comes to its clock's tick first.)
     this.rouse(h);
     const stamp = stampTick ?? h.island.tick;
-    const acceptance = this.u.acceptInput(h.id, rec.epoch, stamp, h.island.tick);
+    const acceptance = this.u.holder.acceptInput(h.id, rec.epoch, stamp, h.island.tick);
     if (!acceptance.accepted) return { acceptance, receipt: null, seq };
     this.inputSeq.set(accountId, seq);
     // (The number is written with the input it names: a restart does not issue it again.)
@@ -3102,7 +3119,7 @@ export class UniverseHost {
         h.terrainHold = false;
         h.terrainText = null;
         h.behind = false;
-        this.u.holdsAgain(h.id, this.epochOf(h.id));
+        this.u.holder.holdsAgain(h.id, this.epochOf(h.id));
         this.settle();
         continue;
       }
@@ -3115,11 +3132,11 @@ export class UniverseHost {
       const short = h.island.tick < due && plan.heldFor.length === 0 && !resting.has(h);
       if (short && !h.behind) {
         h.behind = true;
-        this.u.fallBehind(h.id, Math.min(dilationOf(asked, h.island.tick - from), 1 - Number.EPSILON), 'overload', this.epochOf(h.id));
+        this.u.holder.fallBehind(h.id, Math.min(dilationOf(asked, h.island.tick - from), 1 - Number.EPSILON), 'overload', this.epochOf(h.id));
         if (plan.overBudget) this.keepOut(h);
       } else if (!short && h.behind && h.island.tick >= due) {
         h.behind = false;
-        this.u.holdsAgain(h.id, this.epochOf(h.id));
+        this.u.holder.holdsAgain(h.id, this.epochOf(h.id));
       }
       this.settle();
     }
@@ -3173,7 +3190,7 @@ export class UniverseHost {
     if (!h.terrainHold) {
       h.terrainHold = true;
       h.behind = true;
-      this.u.fallBehind(h.id, 0, 'terrain', this.epochOf(h.id));
+      this.u.holder.fallBehind(h.id, 0, 'terrain', this.epochOf(h.id));
     }
     if (text === null || text === h.terrainText) return;
     h.terrainText = text;
@@ -3189,8 +3206,11 @@ export class UniverseHost {
 
   /**
    * What holds for terrain that the provider REFUSED for its byte budget: the islands and the clocks whose
-   * objects wait, each with the provider's sentence. Such a request stays outstanding (`terrainPending` does
-   * not settle until memory comes free): a caller that must not wait for memory asks this before it awaits.
+   * objects wait, each with the provider's sentence. A refused request is ANSWERED: nothing is pending for it
+   * (`terrainPending` is the requests in flight and nothing else), and the island or the clock holds all the
+   * same. It is asked again by the looks of its owner, which `waitsForTerrain` and the executor make in every
+   * pass (at the first look after a body the refusal named was released, at every 120th otherwise, and at once
+   * when the host's policy lets go of a slot): a caller that must know what holds for memory asks this.
    */
   terrainRefusals(): { islandId: string | null; clockId: string; bodyId: string; text: string }[] {
     const out: { islandId: string | null; clockId: string; bodyId: string; text: string }[] = [];
@@ -3208,7 +3228,7 @@ export class UniverseHost {
   /**
    * The executor with the await protocol of 7.6: `run`, and while an island or a far set waits for ground that
    * is ON ITS WAY the loader's promise is awaited and the islands are brought on again, at the same up-time. A
-   * refused request is not awaited (it settles only when memory comes free): that island holds, the others
+   * refused request is not awaited (it is answered: nothing is in flight for it): that island holds, the others
    * are where their plans put them. Nothing is polled: every pass but the first follows a settled request.
    */
   async runAwaited(budget: StepBudget, options: { maxSteps?: number; deferredTicks?: number } = {}): Promise<IslandPlan[]> {
@@ -3217,7 +3237,7 @@ export class UniverseHost {
       const waits: Promise<void>[] = [];
       for (const h of this.islands.values()) {
         // An island that waits and was not refused waits for a request in flight: the policy's promise is that
-        // request's (it is the promise of a refusal only while nothing is in flight).
+        // request's (a refusal has no promise: it is answered, and asked again by its owner's looks).
         if (!this.waitsForTerrain(h) || h.island.terrainRefusal() !== null || (this.fars.get(h.clockId)?.terrainRefusal() ?? null) !== null) continue;
         const p = this.policy.pending();
         if (p !== null) waits.push(p);

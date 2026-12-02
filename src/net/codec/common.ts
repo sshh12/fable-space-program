@@ -18,6 +18,7 @@ import type {
   FeedEvent,
   LaunchDelay,
   LendPolicy,
+  MovedShip,
   PadClass,
   PadState,
   Prompt,
@@ -448,6 +449,17 @@ export const removedShip: Codec<RemovedShip> = struct<RemovedShip>({
   vehicleId: id,
   reason: enumOf(REMOVED_REASONS),
   removedWallMs: f64,
+});
+
+/** A craft the range moved while its owner was away (protocol 6, request universe-directory-9): four ids, the owner's name for it, how far it was moved (a finite float64, not negative), the wall time. */
+export const movedShip: Codec<MovedShip> = struct<MovedShip>({
+  craftId: id,
+  vesselId: id,
+  name: clientName,
+  vehicleId: id,
+  awayFromVesselId: id,
+  distance: ranged(0, Number.MAX_VALUE),
+  movedWallMs: f64,
 });
 
 type PortView = AssemblyCraftView['ports'][number];

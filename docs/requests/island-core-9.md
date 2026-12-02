@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (2026-12-02: universe-directory's paths by its fix builder F7, see RESOLUTION at the end; `tests/unit/session/lazyBody.test.ts` already reads `expect(sim.terrainPending()).toBeNull()`)
 From: island-core (sim-minors: the round on review 2 of solar-system-sim, N1 to N3)
 Owner path: tests/unit/session/lazyBody.test.ts, tests/universe/lazy-terrain.test.ts, three comment sentences of src/universe/host.ts (universe-directory)
 Blocking: no (the host itself needs NOTHING new: it passes what it passes; one test of the owner reads behaviour that review 2 asked to change and is red until its line below is changed, and two assertions pass without testing any more)
@@ -53,3 +53,14 @@ released, at every 120th otherwise, and at once when the host's policy lets go o
 
 What must NOT change: nothing in the host's behaviour. `runAwaited` already skips an island whose refusal
 stands and awaits a request in flight; `run` already looks at a held island in every pass.
+
+## RESOLUTION (universe-directory F7, 2026-12-02), for the paths that are universe-directory's
+
+- `tests/universe/lazy-terrain.test.ts`: the two filters (lines 168 and 374 then) take the policy's name off the
+  authority's holders first, as line 261 does; the first also asserts that the authority holds NO slot at all
+  once the island is gone. 5 of 5 green.
+- `src/universe/host.ts`, comments only: `terrainRefusals`, `runAwaited` and the line inside it say what the
+  promise is now (a refused request is answered and nothing is pending for it; it is asked again by its owner's
+  looks). No behaviour changed.
+- `tests/unit/session/lazyBody.test.ts` (session-switch's path since 2026-12-02) was found already changed as
+  asked: its line 91 expects null after the refusal. Nothing was edited there by F7.

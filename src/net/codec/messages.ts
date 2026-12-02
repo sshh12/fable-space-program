@@ -29,6 +29,7 @@ import {
   handle,
   launchDelay,
   lendPolicyPatch,
+  movedShip,
   padClass,
   padState,
   prompt,
@@ -668,7 +669,8 @@ add('conjunctions', 53, 'server', 'latest', fieldsOf('conjunctions', { list: arr
 add('durable', 54, 'server', 'latest', fieldsOf('durable', { tick }));
 add('pads', 55, 'server', 'latest', fieldsOf('pads', { pads: array(padState, 4096) }));
 // `removed` (protocol 5): at most `WIRE_CONSTANTS.removedShipsMax` entries either way; the gateway session bounds what it is handed.
-add('ships', 56, 'server', 'latest', fieldsOf('ships', { ships: array(shipRecord, 1024), removed: opt(array(removedShip, WIRE_CONSTANTS.removedShipsMax)) }));
+// `moved` (protocol 6, request universe-directory-9): the same bound; its sender states at most that many, none older than the account retention.
+add('ships', 56, 'server', 'latest', fieldsOf('ships', { ships: array(shipRecord, 1024), removed: opt(array(removedShip, WIRE_CONSTANTS.removedShipsMax)), moved: opt(array(movedShip, WIRE_CONSTANTS.removedShipsMax)) }));
 add('assembly', 57, 'server', 'latest', fieldsOf('assembly', { view: nullable(assemblyView) }));
 add(
   'roster',

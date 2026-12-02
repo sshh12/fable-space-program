@@ -860,7 +860,13 @@ export function shipsOf(host: UniverseHost, accountId: string): ShipsMessage {
     }
   }
   // What was removed while the owner had no session (15.5; review 1, finding 17), newest first: the gateway's session bounds and orders what travels.
-  return { type: 'ships', ships, removed: u.removedWhileAway(accountId) };
+  // WHAT THE RANGE MOVED while the owner had no session (U5 at the timeout; review 2, N2; request universe-directory-9;
+  // switch `U5.movedTold`), as the wire states it: oldest first, none older than the account retention on the wall
+  // clock (an account away that long is itself removed), at most the directory's `removedShipsMax` (it keeps no
+  // more: `UniverseCore.rangeMoved`). The gateway's session does not bound this list: its sender does.
+  const oldest = u.wall - u.rules.expiry.accountRetention * 1000;
+  const moved = ruleOff('U5.movedTold') ? [] : u.movedWhileAway(accountId).filter((m) => m.movedWallMs >= oldest).reverse();
+  return { type: 'ships', ships, removed: u.removedWhileAway(accountId), moved };
 }
 
 // -------------------------------------------------------------------------- the slow part state (2 Hz)

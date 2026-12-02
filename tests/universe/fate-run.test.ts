@@ -16,9 +16,9 @@ import { describe, expect, it } from 'vitest';
 import { WARP_LEVELS } from '@/core/contracts/defs';
 import { v3 } from '@/core/math/vec3';
 import { replayJournal, type HostListener } from '@/universe/host';
-import { orbiter } from '../unit/sim-island/helpers';
+import { controls, orbiter } from '../unit/sim-island/helpers';
 import { at, beside, circular, coast, fly, rig, ship, TPS } from './fixtures';
-import { CAPSULE, hostRig, type HostRig } from './hostRig';
+import { CAPSULE, FERRY, hostRig, type HostRig } from './hostRig';
 import { rule } from './mutation';
 
 /** The islands the host opened and dropped, as it said so. */
@@ -58,8 +58,8 @@ describe('what the run of a fate found: the far set of a clock is stepped by whi
     const tick = rg.u.liveTick();
     expect(rg.u.report(island.id, island.epoch, tick, [at('alpha', rg.earth, where(tick))])).toBe(true);
     const piece = { r: beside(where(tick), { x: 30, y: 0, z: 0 }).r, v: where(tick).v };
-    expect(rg.u.born(island.id, { id: 'stage', kind: 'debris', crafts: [{ craftId: 'stage', parent: null, ownerId: 'ann', vehicleId: 'x', name: 'stage', command: false, station: false, advanceLimit: null, abandonedBy: null, joinedTick: tick }], bodyId: rg.earth, landed: false, ...piece, radius: 2, massKg: 400 }, island.epoch)).not.toBeNull();
-    expect(rg.u.toReduced('stage', true, island.epoch)).toBe(true);
+    expect(rg.u.holder.born(island.id, { id: 'stage', kind: 'debris', crafts: [{ craftId: 'stage', parent: null, ownerId: 'ann', vehicleId: 'x', name: 'stage', command: false, station: false, advanceLimit: null, abandonedBy: null, joinedTick: tick }], bodyId: rg.earth, landed: false, ...piece, radius: 2, massKg: 400 }, island.epoch)).not.toBeNull();
+    expect(rg.u.holder.toReduced('stage', true, island.epoch)).toBe(true);
     // The far set, stepped by another island of the clock, reports the piece four ticks on.
     rg.wait(0.1);
     const ahead = { r: beside(where(tick + 4), { x: 30, y: 0, z: 0 }).r, v: where(tick + 4).v };
@@ -67,11 +67,11 @@ describe('what the run of a fate found: the far set of a clock is stepped by whi
     expect(rg.u.vessel('stage')).toMatchObject({ status: 'reduced', headTick: tick + 4 });
     // The island stands at `tick` still: the piece is not taken in there, and is as it was.
     expect(island.tick).toBe(tick);
-    expect(rg.u.absorb(island.id, 'stage', island.epoch)).toBe(false);
+    expect(rg.u.holder.absorb(island.id, 'stage', island.epoch)).toBe(false);
     expect(rg.u.vessel('stage')).toMatchObject({ status: 'reduced', islandId: null, headTick: tick + 4 });
     // At the piece's tick the island takes it in.
     expect(rg.u.report(island.id, island.epoch, tick + 4, [at('alpha', rg.earth, where(tick + 4))])).toBe(true);
-    expect(rg.u.absorb(island.id, 'stage', island.epoch)).toBe(true);
+    expect(rg.u.holder.absorb(island.id, 'stage', island.epoch)).toBe(true);
     expect(rg.u.vessel('stage')).toMatchObject({ status: 'unattended', islandId: island.id, headTick: tick + 4 });
     expect(rg.u.report(island.id, island.epoch, tick + 4, [at('alpha', rg.earth, where(tick + 4)), at('stage', rg.earth, ahead, { integrated: true })])).toBe(true);
   });
@@ -159,7 +159,60 @@ describe('U13 on real islands: a ship nobody attends that meets the air', () => 
     300_000,
   );
 
-  it('the same while its owner flies another ship about the Moon on a clock of her own: the ship runs in its own island about the Earth on that clock, the owner\'s rails warp is bounded by it and the limit names the craft, and she has it back when the run is over', async () => {
+  // REVIEW 2, N6. `UniverseHost.rests` had a clause: an island does not rest while a ship of its clock's far set
+  // meets the air by the clock's tick (it lands at that entry instead). Replaced by `return true`, every test
+  // stayed green; builder F7 showed it redundant and removed it (the comment of `rests`: the directory's timer
+  // starts the run at the HORIZON, before any island is moved; the far set makes an entering ship wait at its entry
+  // tick whatever tick it is brought to; whichever island moves, or the executor, brings the far set on). What that
+  // argument says, on real islands:
+  it('a lone island that RESTS on the clock that paces the ship does not land at the ship\'s horizon or at its entry, and the run is the run of a universe in which that island is stepped at every tick (its pilot burns): the same horizon, and ten seconds on the same island to the bit (review 2, N6)', async () => {
+    const flight = async (burns: boolean) => {
+      const rg = await hostRig();
+      const seen = islandsOf(rg);
+      sinking(rg, 's', 'ann');
+      // bob's island: one vessel of the live clock, 3,000 km from the ship. Coasting, it rests between formation's
+      // looks; under thrust it is stepped at every tick and steps the far set of its clock with it.
+      rg.parked('b', 'bob', 3_000_000, undefined, FERRY);
+      const bobs = rg.seat('bob', 'b').islandId;
+      if (burns) expect(rg.host.input('bob', { kind: 'controls', vesselId: 'b', controls: controls({ throttle: 0.05 }), sasHold: null }).receipt?.accepted).toBe(true);
+      const rec = rg.u.vessels.get('s')!;
+      expect(rec).toMatchObject({ status: 'passive', clockId: 'live' });
+      // Where bob's island stood after each tenth of a second, up to the horizon and ten seconds on.
+      const stood: number[] = [];
+      const look = (): void => void stood.push(rg.host.islands.get(bobs)!.island.tick);
+      for (let k = 0; k < 150 && rec.status === 'passive'; k++) await rg.fly(1, look);
+      expect(rec.status).toBe('unattended');
+      await rg.fly(10, look);
+      const opened = seen.opened.filter((o) => o.reason === 'fate');
+      expect(opened).toHaveLength(1);
+      const own = rg.host.islandOfMember('s')!;
+      expect(own.id).toBe(opened[0]!.id);
+      // (The first row of the run's journal is of the tick its island was opened at: the ship's horizon.)
+      const horizon = rg.journal(own.id)[0]!.tick;
+      const out = { horizon, tick: own.island.tick, hash: own.island.hash(), stood, rows: rg.journal(bobs).map((r) => r.tick), live: rg.u.liveTick() };
+      rg.host.dispose();
+      return out;
+    };
+    const stepped = await flight(true);
+    const rested = await flight(false);
+    const still = (stood: number[]): number => stood.filter((tick, k) => k > 0 && tick === stood[k - 1]).length;
+    // The control: bob's island was stepped in every slice, to the clock.
+    expect(still(stepped.stood)).toBe(0);
+    // The run began at the same horizon, tick for tick with its clock, and is the same island ten seconds on.
+    expect(rested.horizon).toBe(stepped.horizon);
+    expect(rested.tick).toBe(stepped.tick);
+    expect(rested.tick).toBe(rested.live);
+    expect(rested.hash).toBe(stepped.hash);
+    // bob's island RESTED through it: it stood still in most slices (it is moved only when formation must look
+    // again), it stood before the horizon when the run began and past it ten seconds later, and no row of its
+    // journal is of the horizon or of the tick after it (the ship's entry).
+    expect(still(rested.stood)).toBeGreaterThan(rested.stood.length / 2);
+    expect(rested.rows.filter((tick) => tick === rested.horizon || tick === rested.horizon + 1)).toEqual([]);
+    expect(rested.stood.some((tick) => tick < rested.horizon)).toBe(true);
+    expect(rested.stood[rested.stood.length - 1]).toBeGreaterThan(rested.horizon);
+  }, 300_000);
+
+  it('the same while its owner flies another ship about the Moon on a clock of her own:the ship runs in its own island about the Earth on that clock, the owner\'s rails warp is bounded by it and the limit names the craft, and she has it back when the run is over', async () => {
     const rg = await hostRig();
     const seen = islandsOf(rg);
     const moon = rg.system.body(rg.moon);

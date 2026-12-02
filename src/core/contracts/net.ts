@@ -1235,7 +1235,7 @@ export interface CapabilityReport {
 // added here by request.
 
 /** Version of the wire protocol. `HelloMessage.protocol` must equal the server's or the session is refused. */
-export const WIRE_PROTOCOL_VERSION = 5;
+export const WIRE_PROTOCOL_VERSION = 6;
 
 /**
  * The wire layer's limits as the DEFAULT rules document states them (`DEFAULT_UNIVERSE_RULES.limits`: one
@@ -2123,6 +2123,26 @@ export interface RemovedShip {
   removedWallMs: number;
 }
 
+/**
+ * A craft of the account that the range MOVED clear of another craft while its owner had no session (request
+ * universe-directory-9; ARCHITECTURE 5 U5 at the timeout: by the commit order the later arrival of a pair can
+ * be a ship whose owner is away). Nothing was removed: the craft is where the range put it. The menu words the
+ * line from the distance and the date; the server sends no sentence.
+ */
+export interface MovedShip {
+  craftId: string;
+  /** The vessel that holds it. */
+  vesselId: string;
+  /** The craft's name as its owner gave it (a client's name: at most `WIRE_RANGES.maxNameBytes`, no control characters). */
+  name: string;
+  vehicleId: VehicleId;
+  /** The vessel it was moved clear of, and how far, m (finite, not negative). */
+  awayFromVesselId: string;
+  distance: number;
+  /** Wall time of the move, ms since the Unix epoch. */
+  movedWallMs: number;
+}
+
 export interface ShipsMessage {
   type: 'ships';
   ships: ShipRecord[];
@@ -2134,6 +2154,14 @@ export interface ShipsMessage {
    * `WIRE_CONSTANTS.removedShipsMax` (64) travel; the codec refuses a longer list.
    */
   removed?: RemovedShip[];
+  /**
+   * What the range moved since the account's last session ended (protocol 6, request universe-directory-9),
+   * oldest first; empty or absent when nothing was. Stated as `removed` is: in the first `ships` of a session
+   * and until that session ends. BOUNDED BY ITS SENDER (the universe keeps the newest
+   * `WIRE_CONSTANTS.removedShipsMax` of an account and states none older than
+   * `UniverseRules.expiry.accountRetention`); the codec refuses a longer list.
+   */
+  moved?: MovedShip[];
 }
 
 export interface AssemblyMessage {

@@ -417,20 +417,10 @@ export interface AccountRec {
  * A craft of an account that the range moved to clear another craft while its owner had no session (U5 at the
  * timeout: by the commit order the later arrival of a pair can be a ship whose owner is away; the second review's
  * finding N2). Nothing was removed: the ship is where the range put it, and its owner is told that, how far, and
- * when. NO MESSAGE OF THE WIRE CARRIES IT YET (`ShipsMessage` has `removed` only: docs/requests/universe-directory-9.md).
+ * when: `ShipsMessage.moved` of the wire (protocol 6, request universe-directory-9; `messages.shipsOf`). The
+ * shape is the wire's.
  */
-export interface MovedShip {
-  craftId: string;
-  /** The vessel that holds it. */
-  vesselId: string;
-  name: string;
-  vehicleId: VehicleId;
-  /** The craft it was moved clear of, and how far, m. */
-  awayFromVesselId: string;
-  distance: number;
-  /** Wall time of the move, ms since the Unix epoch. */
-  movedWallMs: number;
-}
+export type MovedShip = import('@/core/contracts/net').MovedShip;
 
 /** The session of an account: at most one (a second one takes the first over). */
 export interface PilotRec {

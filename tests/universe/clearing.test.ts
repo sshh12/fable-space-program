@@ -13,15 +13,16 @@ import { describe, expect, it } from 'vitest';
 import type { JournalRow } from '@/core/contracts/universe';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { canonicalPoseOp, isCanonicalPoseOp } from '@/net';
+import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { replayJournal, rowRadius } from '@/universe/host';
-import { HostMessages } from '@/universe/messages';
+import { HostMessages, shipsOf } from '@/universe/messages';
 import type { Effect } from '@/universe/records';
 import { orbiter } from '../unit/sim-island/helpers';
 import { TPS } from './fixtures';
 import { structureOf } from '@/sim/vessel';
 import { CAPSULE, FERRY, hostRig, type HostRig } from './hostRig';
 import { rule } from './mutation';
-import { Replica, ServerHashes, flyControlTicks, sameIsland } from './replica';
+import { Replica, ServerHashes, flyControlTicks, overTheWire, sameIsland } from './replica';
 
 type Clearing = Extract<Effect, { kind: 'clearing' }>;
 
@@ -468,6 +469,59 @@ describe('review 1, finding 4 on real islands: who is the later arrival', () => 
 
   // A TRIPLE OVERLAP (lead decision D-U5): the flown ship inside TWO parked ones. The first pair (by its key) is
   // judged first and its move must be clear of the third vessel too; the second pair then finds the two apart.
+  // REQUEST universe-directory-9 (builder F7): the directory kept the list (`Universe.movedWhileAway`) and no
+  // message of the wire carried it. `ShipsMessage.moved` (protocol 6) does: the host states it beside `removed`.
+  rule('U5.movedTold', 'the owner of a ship the range moved while he was away is told by the wire: back with a new session, his `ships` message states the move (the craft, the vessel it was moved clear of, how far, when), it arrives through the wire\'s codec as stated, and it is stated until that session ends; the owner who sat there is told of none', async () => {
+    const rg = await hostRig(undefined, { padDuties: false });
+    const radius = rg.parked('home', 'olga', 0, rg.u.liveTick()).rec.radius;
+    rg.run(5);
+    rg.parked('squat', 'stan', 1.2 * radius, rg.u.liveTick() + 20 * TPS);
+    rg.seat('olga', 'home');
+    for (let k = 0; k < 900 && relocations(rg).length === 0; k++) rg.run(0.1);
+    const move = relocations(rg)[0]!;
+    expect(move).toMatchObject({ vesselId: 'squat', awayFrom: 'home' });
+    const movedAt = rg.u.wall;
+    rg.run(3);
+    // Stan comes back: a new session. What its `ships` message says, as a client holds it after the wire.
+    rg.u.connect('stan', 'STAN');
+    const stated = shipsOf(rg.host, 'stan');
+    const [arrived] = overTheWire([stated], new HandleTableOut(), new HandleTableIn());
+    if (arrived?.type !== 'ships') throw new Error('not a ships message');
+    expect(arrived.moved).toHaveLength(1);
+    const craft = rg.u.vessel('squat')!.crafts[0]!;
+    expect(arrived.moved![0]).toMatchObject({ craftId: craft.craftId, vesselId: 'squat', name: craft.name, vehicleId: craft.vehicleId, awayFromVesselId: 'home' });
+    expect(arrived.moved![0]!.distance).toBeCloseTo(move.distance, 6);
+    expect(Math.abs(arrived.moved![0]!.movedWallMs - movedAt)).toBeLessThan(200);
+    expect(arrived.moved).toEqual(stated.moved);
+    expect(arrived.removed).toEqual([]);
+    // His ship is in the list where the range put it.
+    expect(arrived.ships.map((s) => s.vesselId)).toContain('squat');
+    // Olga, who was aboard hers all the while, is told of no move.
+    expect(shipsOf(rg.host, 'olga').moved).toEqual([]);
+    // Stated again while that session lasts (a resume states it again), and no more once it has ended.
+    rg.u.socketLost('stan');
+    rg.run(5);
+    rg.u.socketBack('stan');
+    expect(shipsOf(rg.host, 'stan').moved).toHaveLength(1);
+    rg.u.socketLost('stan');
+    rg.run(rg.u.rules.disconnect.reconnectGrace + 1);
+    rg.u.connect('stan', 'STAN');
+    expect(shipsOf(rg.host, 'stan').moved).toEqual([]);
+    // A move older than the account retention is not stated (an account away that long is itself removed).
+    const again = await hostRig(undefined, { padDuties: false });
+    const r2 = again.parked('home', 'olga', 0, again.u.liveTick()).rec.radius;
+    again.run(5);
+    again.parked('squat', 'stan', 1.2 * r2, again.u.liveTick() + 20 * TPS);
+    again.seat('olga', 'home');
+    for (let k = 0; k < 900 && again.u.movedWhileAway('stan').length === 0; k++) again.run(0.1);
+    expect(again.u.movedWhileAway('stan')).toHaveLength(1);
+    again.time.down((again.u.rules.expiry.accountRetention + 1) * 1000);
+    again.u.connect('stan', 'STAN');
+    expect(shipsOf(again.host, 'stan').moved).toEqual([]);
+    rg.host.dispose();
+    again.host.dispose();
+  }, 240_000);
+
   rule(['U5.relocate.search'], 'a triple overlap resolves deterministically: one move puts the flown ship clear of BOTH parked ones, all three are alive, and a replay of the island\'s journal from a checkpoint before it makes the same move to the hash; a second run decides the same place', async () => {
     const run = async (): Promise<{ dr: Vec3; hash: string; gaps: number[] }> => {
       const rg = await hostRig(undefined, { padDuties: false });
