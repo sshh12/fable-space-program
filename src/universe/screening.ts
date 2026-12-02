@@ -14,7 +14,7 @@ import { committedTick, limit, scheduleTick } from './clock';
 import { rearmClock } from './clockPlan';
 import type { UniverseCore } from './core';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
-import { TPS, msOf, ticksOf, type ClockRec, type VesselRec } from './records';
+import { TPS, byId, msOf, ticksOf, type ClockRec, type VesselRec } from './records';
 
 /** One control tick, s: how far apart the rows of two vessels of one clock may stand. */
 const CONTROL_SECONDS = CONTROL_TICK_STEPS / TPS;
@@ -208,7 +208,8 @@ export function screenObjects(u: UniverseCore, mover: VesselRec, chain: Forecast
       if (c) out.push({ id: rec.id, radius: rec.radius, chain: c, fromTick: Math.max(fromTick, rec.headTick), toTick: TICK_FOR_EVER });
     }
   }
-  return out;
+  // (By id: the order of the indexes the targets were found in is not state, and the order of the hits is the order of the targets.)
+  return out.sort(byId);
 }
 
 export interface Screening {
@@ -304,7 +305,7 @@ export function screenClock(u: UniverseCore, clock: ClockRec, fromTick: number, 
  */
 export function rescreenAgainst(u: UniverseCore, rec: VesselRec): void {
   if (rec.status !== 'passive' || rec.landed || ruleOff('U10.rescreen')) return;
-  for (const clock of u.clocks.values()) {
+  for (const clock of [...u.clocks.values()].sort(byId)) {
     if (clock.clearedTo === null || clock.rate <= u.rules.time.physicsWarpMax) continue;
     const now = committedTick(clock, u.up, u.rules);
     const until = Math.min(clock.clearedTo, clock.untilTick ?? clock.clearedTo);

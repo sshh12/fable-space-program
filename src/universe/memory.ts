@@ -3,7 +3,8 @@
  * source its owner advances, and a store that keeps the write-ahead batches in memory. A `LocalSession`,
  * the tests and the load model use them; a server gives its own.
  */
-import type { DirectoryWrite, UniverseStorage, UniverseTimeSource } from '@/core/contracts/universe';
+import type { DirectoryWrite, StoredUniverse, UniverseStorage, UniverseTimeSource } from '@/core/contracts/universe';
+import { applyBatch, copyStored, emptyStored, type Batch } from './stored';
 
 /** Up-time and wall time as two counters the owner moves. The wall clock moves with up-time unless `down` moves it alone. */
 export class ManualTime implements UniverseTimeSource {
@@ -50,20 +51,60 @@ export class ManualTime implements UniverseTimeSource {
   }
 }
 
-/** A store that keeps every batch, durable at once. `limit` keeps only the newest batches (a long model run). */
+/**
+ * A store that keeps every batch, durable at once, and what the batches add up to (`read`: the reference
+ * `applyBatch` of ./stored.ts and nothing else). `limit` keeps only the newest batches and NO state (a long
+ * run that is never restored: a `LocalSession`): `read` then answers null.
+ *
+ * `lag()` makes it a store that takes a batch and makes it durable LATER (`settle`): what a database does.
+ * A batch that was taken and is not durable is in `batches` and is not in `read()`.
+ */
 export class MemoryStorage implements UniverseStorage {
-  readonly batches: { seq: number; upMs: number; writes: DirectoryWrite[] }[] = [];
+  readonly batches: Batch[] = [];
   durableSeq = 0;
   /** Writes taken in all, by kind. */
   readonly counts = new Map<string, number>();
+  private readonly state: StoredUniverse | null;
+  /** Batches taken that are not durable yet (`lag`). */
+  private readonly taken: Batch[] = [];
+  private lagging = false;
 
-  constructor(private readonly limit = Infinity) {}
+  /** `from`: what the store already holds (a store that was read at a restart and goes on taking the batches of the restored directory). */
+  constructor(private readonly limit = Infinity, from: StoredUniverse | null = null) {
+    this.state = limit === Infinity ? (from ? copyStored(from) : emptyStored()) : null;
+    if (from) this.durableSeq = from.seq;
+  }
 
-  write(batch: { seq: number; upMs: number; writes: DirectoryWrite[] }): void {
+  write(batch: Batch): void {
     for (const w of batch.writes) this.counts.set(w.kind, (this.counts.get(w.kind) ?? 0) + 1);
     this.batches.push(batch);
     if (this.batches.length > this.limit) this.batches.splice(0, this.batches.length - this.limit);
+    if (this.lagging) {
+      this.taken.push(batch);
+      return;
+    }
+    if (this.state) applyBatch(this.state, batch);
     this.durableSeq = batch.seq;
+  }
+
+  /** From now on a batch is taken at `write` and durable only at `settle`. */
+  lag(on = true): void {
+    if (!on) this.settle();
+    this.lagging = on;
+  }
+
+  /** The batches taken up to `seq` (all of them by default) are durable now. */
+  settle(seq = Infinity): void {
+    while (this.taken.length > 0 && this.taken[0]!.seq <= seq) {
+      const batch = this.taken.shift()!;
+      if (this.state) applyBatch(this.state, batch);
+      this.durableSeq = batch.seq;
+    }
+  }
+
+  /** What is durable, as a restart reads it; null when nothing was written, or when this store keeps no state (`limit`). The answer is the caller's own copy. */
+  read(): StoredUniverse | null {
+    return this.state && this.state.seq > 0 ? copyStored(this.state) : null;
   }
 
   /** Every write of a kind, oldest first. */

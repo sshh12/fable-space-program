@@ -21,6 +21,11 @@ import { isDebrisRow, openIsland, reclockIsland, splitIsland, toPassive } from '
 import { ticksOf, type ClockRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { screenVessel } from './screening';
+import { timerKind } from './timers';
+
+/** The timer of the earliest tick a fate paced by a clock needs; and of the moment the live clock reaches a waiting echo's head. */
+const FATE_DUE = timerKind('fateDue', (u, clockId: string) => fateDue(u, clockId));
+const JOIN_LIVE = timerKind('joinLive', (u, vesselId: string, waitingClockId: string) => joinLive(u, vesselId, waitingClockId));
 
 /** May `clock` pace an object that nobody attends (5.1)? */
 function paces(u: UniverseCore, clock: ClockRec | null | undefined): clock is ClockRec {
@@ -58,11 +63,13 @@ export function watchFate(u: UniverseCore, rec: VesselRec, pacingClockId: string
   for (const set of u.fateWatch.values()) set.delete(rec.id);
   const before = rec.clockId;
   rec.clockId = null;
+  // (Which clock paces a row, and that its fate is watched, are columns of the row: written ahead with this decision.)
+  u.touchRow(rec);
   if (rec.landed || u.shells.get(rec.bodyId)?.has(rec.id)) {
     if (before !== null) u.effect({ kind: 'paced', vesselId: rec.id, clockId: null });
     return;
   }
-  let pacing = pacingClockId !== null ? u.clocks.get(pacingClockId) : null;
+  let pacing = pacingClockId !== null ? u.clockOf(pacingClockId) : null;
   if (!paces(u, pacing)) {
     // 5.1: un-paced at once when nothing of another owner is within reach of its arc; else the live clock.
     const chain = u.chainOf(rec, rec.headTick + ticksOf(u.rules.time.screenWindowMin));
@@ -97,12 +104,12 @@ export function armFateTimer(u: UniverseCore, clock: ClockRec): void {
   if (earliest === null) return;
   const at = upMsAtTick(clock, earliest);
   if (at === null) return;
-  u.arm(key, Math.max(at, u.up), () => fateDue(u, clock.id));
+  u.arm(key, Math.max(at, u.up), FATE_DUE, clock.id);
 }
 
 /** The pacing clock has reached a tick one of its fates needs. */
 export function fateDue(u: UniverseCore, clockId: string): void {
-  const clock = u.clocks.get(clockId);
+  const clock = u.clockOf(clockId);
   const set = u.fateWatch.get(clockId);
   if (!clock || !set || ruleOff('U13.due')) return;
   const now = u.tickOf(clock);
@@ -131,6 +138,7 @@ export function fateDue(u: UniverseCore, clockId: string): void {
  */
 export function startFate(u: UniverseCore, rec: VesselRec, clock: ClockRec | null, atTick: number | null = null): void {
   for (const set of u.fateWatch.values()) set.delete(rec.id);
+  u.touchRow(rec);
   if (rec.reservation !== null && !ruleOff('U4.order.fate')) {
     const list = u.deferred.get(rec.id) ?? [];
     if (!list.some((d) => d.kind === 'fate')) list.push({ kind: 'fate' });
@@ -173,7 +181,7 @@ export function startFate(u: UniverseCore, rec: VesselRec, clock: ClockRec | nul
 export function fateBegan(u: UniverseCore, vesselId: string, tick: number): boolean {
   const rec = u.vessels.get(vesselId);
   if (!rec || rec.status !== 'passive' || rec.landed) return false;
-  const pacing = rec.clockId !== null ? u.clocks.get(rec.clockId) ?? null : null;
+  const pacing = rec.clockId !== null ? u.clockOf(rec.clockId) ?? null : null;
   startFate(u, rec, pacing && u.clocks.has(pacing.id) ? pacing : u.live, tick);
   if (pacing) armFateTimer(u, pacing);
   return rec.status !== 'passive';
@@ -199,7 +207,7 @@ export function repaceFrom(u: UniverseCore, clock: ClockRec, ended = false): voi
     if (!rec || (rec.status !== 'unattended' && rec.status !== 'reduced')) continue;
     if (u.pilotsAboard(id).length > 0) continue;
     if (!rec.integrated && !rec.inContact && !rec.softCapture && toPassive(u, id)) continue;
-    let island = rec.islandId !== null ? u.islands.get(rec.islandId) ?? null : null;
+    let island = rec.islandId !== null ? u.islandRec(rec.islandId) ?? null : null;
     // An island is of one clock: what is re-paced leaves the island it shared with vessels that stay.
     if (island && island.vessels.size > 1) island = splitIsland(u, island.id, [id]) ?? island;
     const tick = island ? island.tick : rec.headTick;
@@ -213,8 +221,7 @@ export function repaceFrom(u: UniverseCore, clock: ClockRec, ended = false): voi
       // It waits as a projected echo; the live clock paces it from the moment it reaches its head.
       pacing = newPrivateClock(u, null, tick, 0);
       const at = upMsAtTick(u.live, tick);
-      const waiting = pacing;
-      if (at !== null) u.arm(`repace:${id}`, Math.max(at, u.up), () => joinLive(u, id, waiting.id));
+      if (at !== null) u.arm(`repace:${id}`, Math.max(at, u.up), JOIN_LIVE, id, pacing.id);
     } else {
       pacing = newPrivateClock(u, null, tick, 1);
       pacing.behind = true;
@@ -230,12 +237,12 @@ export function repaceFrom(u: UniverseCore, clock: ClockRec, ended = false): voi
 
 function joinLive(u: UniverseCore, vesselId: string, waitingClockId: string): void {
   const rec = u.vessels.get(vesselId);
-  const waiting = u.clocks.get(waitingClockId);
+  const waiting = u.clockOf(waitingClockId);
   if (!rec || !waiting || rec.clockId !== waitingClockId) return;
   waiting.vessels.delete(vesselId);
   rec.clockId = u.live.id;
   u.live.vessels.add(vesselId);
-  const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
+  const island = rec.islandId !== null ? u.islandRec(rec.islandId) : null;
   if (island) reclockIsland(u, island, u.live.id);
   dropClockIfEmpty(u, waiting);
   u.writeRow(rec);

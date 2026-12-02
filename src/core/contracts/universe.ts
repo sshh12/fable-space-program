@@ -129,6 +129,130 @@ export interface VesselRow {
   /** Wall time the expiry rules count from, and the removal date they give (null = not expiring). */
   expiryBaseWallMs: number;
   expiresWallMs: number | null;
+  /**
+   * WHAT A RESTART NEEDS BESIDE THE INDEX COLUMNS (review 1, finding 3). A store keeps the row whole; a row
+   * written before these existed reads as their defaults (`restoreUniverse`).
+   *   reservationTick  the island tick the reservation in force was granted at (null with no reservation);
+   *   pad              the pad it stands on, as `site/pad`;
+   *   fate             its fate is watched by the clock that paces it (U13);
+   *   live             what its island last reported of it and what the rules count from (`VesselLive`).
+   */
+  reservationTick?: number | null;
+  pad?: string | null;
+  fate?: boolean;
+  live?: VesselLive;
+}
+
+/**
+ * The part of a row that moves WITHOUT a written change of the row: what its island reported of it at the
+ * island's last control tick, and the small counters the rules keep beside it. It is inside every `vessel`
+ * write (`VesselRow.live`), and it is written ALONE, as the keyed row `mirror/<vesselId>`, when nothing else of
+ * the row changed (every control tick of an island for each member it reports): a store keeps the newest
+ * of the two, by the order of the writes.
+ */
+export interface VesselLive {
+  headTick: number;
+  /** (Of a tombstone: the state it had when it became one.) */
+  state: RowState;
+  radius: number;
+  massKg: number;
+  /** Not coasting; in contact; in soft capture (the island's last report). */
+  integrated: boolean;
+  inContact: boolean;
+  softCapture: boolean;
+  /** Up-time its presence where it is was committed at (U5's order of arrival). */
+  committedUpMs: number;
+  /** The census and planning revision of the row, and the up-time the census was last told of a manoeuvre. */
+  revision: number;
+  toldUpMs: number;
+  /** The island tick the range first found it at rest inside a keep-out; the tick it cleared its pad. */
+  restSinceTick: number | null;
+  clearedTick: number | null;
+}
+
+/** A value a store keeps as a document: null, booleans, finite numbers (the sign of zero included), strings, arrays and plain objects of them. */
+export type StoredValue = null | boolean | number | string | StoredValue[] | { [key: string]: StoredValue };
+
+/**
+ * THE KEYED STATE OF THE DIRECTORY (review 1, finding 3): everything a restart needs that is not a vessel's
+ * index row, a journal row or a checkpoint. Each is ONE DOCUMENT under `(table, key)`; a write replaces the
+ * document, a write of `null` deletes it. The documents are made and read by src/universe alone
+ * (`src/universe/restore.ts`: the directory's records with their sets and maps in key order); a store keeps
+ * them as they are and never looks inside.
+ *
+ *   mirror    key vesselId     `VesselLive` of a row whose index columns did not change (deleted by the store
+ *                               when a `vessel` or `removed` write of that id follows)
+ *   chain     key vesselId     the forecast chain somebody needed (U14): where it starts and how far it was asked
+ *   clock     key clockId      a clock whole: schedule, host, members, proposals, acceptances, stop tick, U18 state
+ *   island    key islandId     an island as the directory knows it: clock, epoch, body, copies, U5 pairs, merge
+ *   look      key islandId     the tick of the island and its last two reports (moves at every control tick)
+ *   account   key accountId    links, follow, cooldowns, the windows of 26, the pressure date, the removed-while-away list
+ *   session   key accountId    the session of an account: its seat, its clock, the socket's state
+ *   input     key accountId    the up-time and the stamp of the session's last input (moves with every input)
+ *   pad       key site/pad     what an operator set on a pad (withdrawn)
+ *   interval  key site/pad@name   one interval of a pad's timetable, whole (`name`: the vehicle that stands in it)
+ *   queue     key order number one waiting launch request with what it was last told
+ *   prompt    key prompt id    an open link or meet request
+ *   meeting   key accountId    a meeting fixed between two pilots
+ *   deferred  key vesselId     acts that wait for a reserved vessel's release (U4)
+ *   denied    key vesselId     the islands that were denied its reservation
+ *   busy      key vesselId     a removal, a fate or an attach of it is in progress
+ *   timer     key timer key    an armed timer: its up-time, its order among equals, its kind and arguments
+ *   meta      keys `ids` (the counters behind every id the directory issues and the timers' order), `rules`
+ *             (the rules in force), `live` (the hold of the resume window), `sweep` (the last expiry sweep),
+ *             `effects` (decisions not yet handed to the host when the batch was written)
+ */
+export type DirectoryTable = 'mirror' | 'chain' | 'clock' | 'island' | 'look' | 'account' | 'session' | 'input' | 'pad' | 'interval' | 'queue' | 'prompt' | 'meeting' | 'deferred' | 'denied' | 'busy' | 'timer' | 'meta';
+
+/** Every table of `DirectoryTable`, in the order a restart reads them. */
+export const DIRECTORY_TABLES: readonly DirectoryTable[] = ['meta', 'account', 'clock', 'island', 'look', 'mirror', 'chain', 'session', 'input', 'pad', 'interval', 'queue', 'prompt', 'meeting', 'deferred', 'denied', 'busy', 'timer'];
+
+/**
+ * A checkpoint of an island (15.1, 15.3): its bytes in the island codec at `tick`, and what its host keeps
+ * beside them (`host`, a document of src/universe/host.ts). `journalSeq` is the `seq` of the first journal row
+ * that is NOT in it: the island is the checkpoint with the rows `seq >= journalSeq` replayed on it, in order.
+ * `bytes: null` closes the island: its checkpoint and its journal may be dropped.
+ */
+export interface IslandCheckpoint {
+  islandId: string;
+  epoch: number;
+  tick: number;
+  journalSeq: number;
+  bytes: Uint8Array | null;
+  host: StoredValue;
+}
+
+/**
+ * WHAT A STORE HOLDS, as a restart reads it (15.4). It is the result of applying every batch up to `seq`, in
+ * order, by the rules stated at `DirectoryWrite` (`applyBatch` of src/universe/stored.ts is those rules as
+ * code, and the suite `tests/universe/storage-contract.ts` holds any store to them):
+ *
+ *   seq, upMs   the last batch that is durable and the directory up-time it was written at: the new
+ *               directory's batch counter and its up-time counter go on from them;
+ *   wallMs      the wall time of that batch: the outage of a restart is from there to the wall time the new
+ *               directory starts at (`Universe.restarted`);
+ *   vessels     the newest `vessel` row of every id that was not `removed` (a `holder` or `reservation` write
+ *               is the event of a change whose row is in the same batch: a restart reads the row alone);
+ *   removed     every id that was removed, with the reason and the wall time (an id is never issued again);
+ *   worldlines  the forecast segments of a vessel written since its last `forecastDiscarded` (a cache: the
+ *               restore does not read them);
+ *   rows        the newest document of every `(table, key)` that was not deleted;
+ *   islands     per island that is not closed: its newest checkpoint and the journal rows from
+ *               `checkpoint.journalSeq` on, in `seq` order;
+ *   outages     every `outage` write, in order.
+ *
+ * The order of the entries of a map is the store's own: `restoreUniverse` reads none of it.
+ */
+export interface StoredUniverse {
+  seq: number;
+  upMs: number;
+  wallMs: number;
+  vessels: Map<string, VesselRow>;
+  removed: Map<string, { reason: RemovalReason; wallMs: number }>;
+  worldlines: Map<string, WorldlineRow[]>;
+  rows: Map<DirectoryTable, Map<string, StoredValue>>;
+  islands: Map<string, { checkpoint: IslandCheckpoint | null; journal: JournalRow[] }>;
+  outages: { fromWallMs: number; toWallMs: number }[];
 }
 
 /** One committed or forecast stretch of a worldline (ARCHITECTURE 5.1, U14). */
@@ -169,10 +293,33 @@ export interface JournalRow {
   kind: 'input' | 'advance' | 'step' | 'add' | 'remove' | 'settle' | 'margins' | 'clearing' | 'pose' | 'refused';
   tick: number;
   input: unknown;
+  /**
+   * The row's place in the journal of its island, from 0, without gaps: `(islandId, seq)` names a row once and
+   * for ever (an island id is never issued twice, across restarts: `meta/ids`). Rows of an island reach the
+   * store in `seq` order. Absent on a row no host wrote (a directory that is driven without one: the model).
+   */
+  seq?: number;
 }
 
-/** Everything the directory writes ahead, in the order the decisions were taken. */
+/**
+ * Everything the directory writes ahead, in the order the decisions were taken. HOW A STORE APPLIES A BATCH
+ * (all of it or none of it: a batch is one transaction):
+ *
+ *   vessel             replaces the row of `row.vesselId`; deletes `mirror/<vesselId>`
+ *   removed            deletes the row, its worldlines, `mirror/<id>` and `chain/<id>`; the id is kept as removed
+ *   worldline          appended to the vessel's segments; `forecastDiscarded` drops them
+ *   holder, reservation, account, clock, padInterval   EVENTS of a change whose state is in the same batch
+ *                      (a `vessel` write, a `row` of `clock`, `account` or `interval`): an event log may keep
+ *                      them; a restart does not read them
+ *   row                replaces the document `(table, key)`; `row: null` deletes it
+ *   journal            appended to the island's journal (a row with a `seq`)
+ *   checkpoint         replaces the island's checkpoint and drops its journal rows before `journalSeq`;
+ *                      `bytes: null` drops the island's checkpoint and journal
+ *   outage             appended
+ */
 export type DirectoryWrite =
+  | { kind: 'row'; table: DirectoryTable; key: string; row: StoredValue | null }
+  | { kind: 'checkpoint'; checkpoint: IslandCheckpoint }
   | { kind: 'vessel'; row: VesselRow }
   | { kind: 'removed'; vesselId: string; reason: RemovalReason; wallMs: number }
   | { kind: 'worldline'; row: WorldlineRow }
@@ -214,9 +361,26 @@ export type DirectoryWrite =
  * provisional events to clients (ARCHITECTURE 15.1).
  */
 export interface UniverseStorage {
-  write(batch: { seq: number; upMs: number; writes: DirectoryWrite[] }): void;
+  /** `seq` counts from 1 without gaps; `upMs` and `wallMs` are the directory up-time and the wall time the batch was handed over at. */
+  write(batch: { seq: number; upMs: number; wallMs: number; writes: DirectoryWrite[] }): void;
   readonly durableSeq: number;
+  /**
+   * THE READ SIDE (15.4): what the store holds as of its last durable batch, for the one reader there is: a
+   * directory that starts (`restoreUniverse(deps, await storage.read())`). Null when nothing was ever written
+   * (a new universe is made instead). A batch that was taken and is not durable is not in it. The directory
+   * never calls it while it runs.
+   */
+  read(): StoredUniverse | null | Promise<StoredUniverse | null>;
 }
+
+/**
+ * WRITE, THEN TELL (15.1; review 1, finding 3). Nothing the directory decided may reach a player before the
+ * batch that holds it is durable: an answer of a call, an effect, a message built from either. The number of
+ * that batch is `Universe.writeSeq` read after the call (or after `drainEffects`); it may be passed on when
+ * `storage.durableSeq` has reached it (`ToldGate` of src/universe/told.ts holds what waits). With a store that
+ * is durable at `write` (the in-process one) that is after the next `flush()`.
+ */
+export type ToldAt = number;
 
 // ------------------------------------------------------------------------------------------- scheduler
 

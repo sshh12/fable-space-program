@@ -20,7 +20,7 @@ import { removeThroughHolder } from './claims';
 import type { UniverseCore } from './core';
 import { startFate, watchFate } from './fates';
 import { dissolveIsland, islandInput, stamp } from './islands';
-import { TPS, type AccountRec, type Craft, type VesselRec } from './records';
+import { TPS, byId as recordsById, type AccountRec, type Craft, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 
 const ms = (seconds: number): number => (seconds >= Number.MAX_SAFE_INTEGER / 1000 ? Number.MAX_SAFE_INTEGER : seconds * 1000);
@@ -50,7 +50,7 @@ export function retentionMs(u: UniverseCore, account: AccountRec): number {
  * earlier than the notice after the sweep that decided it; lead decision D-B).
  */
 export function lapseWallMs(u: UniverseCore, accountId: string): number {
-  const a = u.accounts.get(accountId);
+  const a = u.accountRec(accountId);
   if (!a) return 0;
   // An owner who is online does not lapse: the date begins to count when the session ends.
   if (inSession(u, accountId)) return Number.MAX_SAFE_INTEGER;
@@ -83,7 +83,7 @@ export function expiryOf(u: UniverseCore, rec: VesselRec): ExpiryView {
     // No date that passes while the owner is here (finding 2): the entry says why it is kept.
     if (inSession(u, protector)) return { atWallMs: null, rule: 'craftRetention', reasonText: 'Kept while its owner is online', protectedBy: assembly ? u.callsignOf(protector) : null };
     const after = ms(assembly ? e.unownedAssemblyRetention : e.unownedCraftRetention);
-    const account = u.accounts.get(protector);
+    const account = u.accountRec(protector);
     const pressured = account?.pressureRetention != null;
     const rule = pressured ? 'pressureFloor' : 'craftRetention';
     // THE DATE SHOWN IS THE EARLIEST THE VESSEL CAN GO, AND IT IS SHOWN BEFORE IT ACTS. A single craft of an
@@ -122,13 +122,13 @@ export function removeVessel(u: UniverseCore, rec: VesselRec, reason: RemovalRea
   u.busy.set(rec.id, 'removal');
   let tick: number | null = null;
   // Copies of it in islands that admitted it leave those islands.
-  for (const island of u.islands.values()) {
+  for (const island of [...u.islands.values()].sort(recordsById)) {
     if (!island.copies.has(rec.id)) continue;
     island.copies.delete(rec.id);
     islandInput(u, island, { ...stamp(island), kind: 'remove', vesselId: rec.id, reason: 'removed' });
   }
   if (rec.islandId !== null) {
-    const island = u.islands.get(rec.islandId);
+    const island = u.islandRec(rec.islandId);
     if (island) {
       tick = island.tick;
       island.vessels.delete(rec.id);
@@ -141,7 +141,7 @@ export function removeVessel(u: UniverseCore, rec: VesselRec, reason: RemovalRea
     }
   }
   for (const p of u.pilotsAboard(rec.id, true)) {
-    const clock = p.clockId !== null ? u.clocks.get(p.clockId) : null;
+    const clock = p.clockId !== null ? u.clockOf(p.clockId) : null;
     clock?.members.delete(p.accountId);
     p.vesselId = null;
     p.clockId = null;
@@ -173,7 +173,7 @@ export function applyDeferred(u: UniverseCore, rec: VesselRec): void {
     if (!u.vessels.has(rec.id)) return;
     if (act.kind === 'remove' || act.kind === 'safing') removeVessel(u, rec, act.reason);
     else if (rec.status === 'passive') {
-      const pacing = rec.clockId !== null ? u.clocks.get(rec.clockId) ?? null : null;
+      const pacing = rec.clockId !== null ? u.clockOf(rec.clockId) ?? null : null;
       if (pacing) startFate(u, rec, pacing);
       else watchFate(u, rec, null);
     }
@@ -248,6 +248,7 @@ export function renew(u: UniverseCore, accountId: string): void {
     const at = expiryOf(u, rec).atWallMs;
     if (at !== rec.expiresWallMs) {
       rec.expiresWallMs = at;
+      u.touchRow(rec);
       u.effect({ kind: 'census', vesselId: rec.id });
     }
   }
@@ -260,12 +261,14 @@ export function noteOutage(u: UniverseCore, fromWallMs: number, toWallMs: number
   for (const a of u.accounts.values()) {
     a.lastSessionWallMs += length;
     if (a.pressureAtWallMs !== null) a.pressureAtWallMs += length;
+    u.touch('account', a.id);
   }
   for (const rec of u.vessels.values()) {
     rec.expiryBaseWallMs += length;
     if (rec.expiresWallMs !== null) rec.expiresWallMs += length;
   }
   if (u.lastSweepWallMs !== null) u.lastSweepWallMs += length;
+  u.touch('meta', 'sweep');
   u.write({ kind: 'outage', fromWallMs, toWallMs });
   return true;
 }
@@ -289,11 +292,12 @@ export function sweep(u: UniverseCore): SweepReport {
   const e = u.rules.expiry;
   const wall = u.wall;
   u.lastSweepWallMs = wall;
+  u.touch('meta', 'sweep');
   const report: SweepReport = { removed: [], lapsed: [], deferred: [], accountsDeleted: [], pressured: [] };
   // Every account with a session is in session NOW (finding 2): its last session is this sweep's wall time,
   // written ahead. By account id, so that the batch is the same whatever order the sessions opened in.
   for (const accountId of [...u.pilots.keys()].sort()) {
-    const a = u.accounts.get(accountId);
+    const a = u.accountRec(accountId);
     if (!a || !inSession(u, accountId)) continue;
     a.lastSessionWallMs = wall;
     u.write({ kind: 'account', accountId, lastSessionWallMs: wall, sessions: a.sessions });
@@ -308,7 +312,7 @@ export function sweep(u: UniverseCore): SweepReport {
   if (u.passiveCount > threshold && !ruleOff('pressure.engage')) {
     const owners: AccountRec[] = [];
     for (const [accountId, set] of u.owned) {
-      const a = u.accounts.get(accountId);
+      const a = u.accountRec(accountId);
       if (!a || u.pilots.has(accountId)) continue;
       let passive = false;
       for (const id of set) {
@@ -342,6 +346,7 @@ export function sweep(u: UniverseCore): SweepReport {
           const at = expiryOf(u, rec).atWallMs;
           if (at !== rec.expiresWallMs) {
             rec.expiresWallMs = at;
+            u.touchRow(rec);
             u.effect({ kind: 'census', vesselId: rec.id });
           }
         }
@@ -426,6 +431,7 @@ export function sweep(u: UniverseCore): SweepReport {
     const view = expiryOf(u, rec);
     if (view.atWallMs !== rec.expiresWallMs) {
       rec.expiresWallMs = view.atWallMs;
+      u.touchRow(rec);
       u.effect({ kind: 'census', vesselId: rec.id });
     }
     if (view.atWallMs !== null && view.atWallMs <= wall) {

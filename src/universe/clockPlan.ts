@@ -24,11 +24,15 @@ import type { UniverseCore } from './core';
 import { isLost, removeVessel } from './expiry';
 import { armFateTimer, repaceFrom } from './fates';
 import { dissolveIsland, handOver, islandInput, joinDistance, openIsland, stamp } from './islands';
-import { TPS, ticksOf, type ClockRec, type MemberRec, type VesselRec } from './records';
+import { TPS, byId, ticksOf, type ClockRec, type MemberRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { screenAgainstClock, screenClock, screenVessel } from './screening';
 import { carryLimit, partyOf } from './solid';
 import { checkMeet } from './timeRules';
+import { timerKind } from './timers';
+
+/** The timer of a clock's stop tick. */
+const CLOCK_STOP = timerKind('clockStop', (u, clockId: string) => onClockStop(u, clockId));
 
 const DEG = Math.PI / 180;
 
@@ -79,7 +83,7 @@ export function mayLeave(u: UniverseCore, rec: VesselRec, tick: number): { ok: t
   if (ruleOff('U11.contact')) return { ok: true };
   if (rec.inContact) return { ok: false, reason: 'Cannot leave while in contact', vesselIds: [] };
   if (rec.softCapture) return { ok: false, reason: 'Cannot leave during soft capture', vesselIds: [] };
-  const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
+  const island = rec.islandId !== null ? u.islandRec(rec.islandId) : null;
   if (!island) return { ok: true };
   // (U11: proximity alone never blocks. The mutation refuses a departure with anything else in the island.)
   if (ruleOff('U11.proximity') && island.vessels.size + island.copies.size > 1) return { ok: false, reason: 'Cannot leave: another vessel is near', vesselIds: [] };
@@ -109,7 +113,7 @@ export function mayLeave(u: UniverseCore, rec: VesselRec, tick: number): { ok: t
   // vessels of the clock's other islands (two islands merge two seconds of closing time before the join
   // distance: at 100 m/s that is 12 s before contact, and the departure was open for the 18 s before that), what
   // the clock paces outside its islands, and the passive vessels that are solid for it and not admitted yet.
-  const clock = rec.clockId !== null ? u.clocks.get(rec.clockId) : null;
+  const clock = rec.clockId !== null ? u.clockOf(rec.clockId) : null;
   if (clock && !rec.landed && !ruleOff('U11.clock')) {
     const exempt = new Set<string>();
     for (const p of u.pilotsAboard(rec.id)) for (const x of partyOf(u, p.accountId)) exempt.add(x);
@@ -126,7 +130,7 @@ export function settle(u: UniverseCore, rec: VesselRec, tick: number): void {
   // EVERYTHING IT HOLDS LANDS THERE: a jump of its clock (U8, U9) settles every vessel of the clock, and the
   // island's tick goes with the last of them. A vessel that goes on ALONE (a jump onto another clock) does not
   // take the island's tick, nor through it the vessels it leaves behind: they stay at theirs, on their clock.
-  const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
+  const island = rec.islandId !== null ? u.islandRec(rec.islandId) : null;
   const all = (): boolean => ruleOff('U8.alone') || [...island!.vessels].every((id) => id === rec.id || (u.vessels.get(id)?.headTick ?? tick) >= tick);
   if (island && island.tick < tick && (island.mergeTick === null || tick <= island.mergeTick) && all()) island.tick = tick;
   if (tick <= rec.headTick || rec.landed) {
@@ -158,7 +162,7 @@ export function holdsRate(u: UniverseCore, clock: ClockRec, vesselId: string): b
   if (aboard.length === 0 || clock.kind === 'live' || clock.kind === 'cohort') return true;
   if (clock.kind === 'private') return aboard.some((p) => p.accountId === clock.hostAccountId);
   return aboard.some((p) => {
-    const follow = u.accounts.get(p.accountId)?.follow ?? null;
+    const follow = u.accountRec(p.accountId)?.follow ?? null;
     return clock.members.get(p.accountId)?.bound === true && (follow === null || follow === p.accountId || !clock.members.has(follow));
   });
 }
@@ -274,8 +278,8 @@ function situation(u: UniverseCore, clock: ClockRec, tick: number): Situation {
  * does. The largest warp level that is not above that cap.
  */
 export function maxRateOf(u: UniverseCore, accountId: string): number {
-  const pilot = u.pilots.get(accountId);
-  const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
+  const pilot = u.pilot(accountId);
+  const clock = pilot?.clockId ? u.clockOf(pilot.clockId) : null;
   if (!pilot || !clock) return WARP_LEVELS[0];
   // (A pilot who does not hold the clock's rate, a guest, forks when it asks: what its own vessel allows.)
   const own = (clock.kind === 'private' || clock.kind === 'shared') && (pilot.vesselId === null || holdsRate(u, clock, pilot.vesselId));
@@ -311,7 +315,7 @@ function requested(clock: ClockRec): number {
 function targetApproach(u: UniverseCore, clock: ClockRec, fromTick: number, toTick: number): Approach | null {
   let first: Approach | null = null;
   for (const m of clock.members.values()) {
-    const pilot = u.pilots.get(m.accountId);
+    const pilot = u.pilot(m.accountId);
     const mover = u.vessels.get(m.vesselId);
     const target = pilot?.target ? u.vessel(pilot.target) : null;
     if (!mover || !target || mover === target || mover.landed || target.landed) continue;
@@ -349,15 +353,15 @@ export function rearmClock(u: UniverseCore, clock: ClockRec): void {
   u.disarm(key);
   if (clock.untilTick !== null && clock.rate > 0) {
     const at = upMsAtTick(clock, clock.untilTick);
-    if (at !== null) u.arm(key, at, () => onClockStop(u, clock.id));
+    if (at !== null) u.arm(key, at, CLOCK_STOP, clock.id);
   }
   armFateTimer(u, clock);
-  for (const cohort of u.clocks.values()) if (cohort.kind === 'cohort' && clock.kind === 'live') armFateTimer(u, cohort);
+  if (clock.kind === 'live') for (const cohort of [...u.clocks.values()].sort(byId)) if (cohort.kind === 'cohort') armFateTimer(u, cohort);
 }
 
 /** The schedule has reached the tick the plan stopped at: act on what it was and plan again from there. */
 export function onClockStop(u: UniverseCore, clockId: string): void {
-  const clock = u.clocks.get(clockId);
+  const clock = u.clockOf(clockId);
   if (!clock || clock.untilTick === null) return;
   if (scheduleTick(clock, u.up) < clock.untilTick) {
     rearmClock(u, clock);
@@ -556,7 +560,7 @@ export function planClock(u: UniverseCore, clock: ClockRec, atTick?: number): vo
   cruise(u, clock, now, rate);
   reanchor(clock, u.up, now, rate, stop.tick, limitedBy ?? (rate < asked || stop.why === 'carryLimit' || stop.why === 'leadCap' || stop.why === 'encounter' ? stop.limit : null));
   clock.untilWhy = stop.why;
-  for (const island of u.islands.values()) if (island.clockId === clock.id) islandInput(u, island, { ...stamp(island, Math.max(island.tick, now)), kind: 'rate', rate });
+  for (const island of [...u.islands.values()].sort(byId)) if (island.clockId === clock.id) islandInput(u, island, { ...stamp(island, Math.max(island.tick, now)), kind: 'rate', rate });
   touchClock(u, clock);
   if (rate > t.physicsWarpMax) repaceFrom(u, clock);
 }
@@ -571,7 +575,7 @@ function cruise(u: UniverseCore, clock: ClockRec, tick: number, rate: number): v
     const rec = u.vessels.get(id);
     if (!rec || rec.status === 'tombstone' || rec.status === 'passive') continue;
     if (above && rec.status === 'attended' && rec.islandId !== null) {
-      const island = u.islands.get(rec.islandId);
+      const island = u.islandRec(rec.islandId);
       settle(u, rec, tick);
       rec.status = 'cruising';
       if (island) {
@@ -595,7 +599,7 @@ function cruise(u: UniverseCore, clock: ClockRec, tick: number, rate: number): v
 export function cohortClock(u: UniverseCore, k: number): ClockRec {
   if (k <= 0) return u.live;
   const id = `cohort:${k}`;
-  let c = u.clocks.get(id);
+  let c = u.clockOf(id);
   if (!c) {
     const lead = k * ticksOf(u.rules.time.cohortBucket);
     c = newClock(id, 'cohort', u.live.tick0 + lead, u.live.anchorUpMs, u.live.rate, null);
@@ -639,8 +643,8 @@ export function rebind(u: UniverseCore, clock: ClockRec): void {
   const members = [...clock.members.values()];
   let bound = 0;
   for (const m of members) {
-    const a = u.accounts.get(m.accountId);
-    m.bound = members.some((o) => o !== m && (o.vesselId === m.vesselId || (a?.links.has(o.accountId) === true && u.accounts.get(o.accountId)?.links.has(m.accountId) === true)));
+    const a = u.accountRec(m.accountId);
+    m.bound = members.some((o) => o !== m && (o.vesselId === m.vesselId || (a?.links.has(o.accountId) === true && u.accountRec(o.accountId)?.links.has(m.accountId) === true)));
     if (m.bound) bound++;
   }
   if (bound >= 2) {
@@ -660,11 +664,11 @@ export function rebind(u: UniverseCore, clock: ClockRec): void {
  * in an island of its own. Members keep what they asked for; `bound` is settled by `rebind`.
  */
 export function moveVesselToClock(u: UniverseCore, rec: VesselRec, toClock: ClockRec, tick: number, accepted: boolean): void {
-  const from = rec.clockId !== null ? u.clocks.get(rec.clockId) : null;
+  const from = rec.clockId !== null ? u.clockOf(rec.clockId) : null;
   const aboard = u.pilotsAboard(rec.id);
   if (rec.status !== 'cruising') settle(u, rec, Math.max(tick, rec.headTick));
   if (rec.islandId !== null) {
-    const island = u.islands.get(rec.islandId);
+    const island = u.islandRec(rec.islandId);
     if (island) {
       island.vessels.delete(rec.id);
       for (const key of [...island.clearing.keys()]) {
@@ -714,7 +718,7 @@ export function moveVesselToClock(u: UniverseCore, rec: VesselRec, toClock: Cloc
 export function forkVessel(u: UniverseCore, rec: VesselRec, tick: number, rate: number, hostAccountId: string | null): { ok: true; clock: ClockRec } | { ok: false; reason: string } {
   const leave = mayLeave(u, rec, tick);
   if (!leave.ok) return leave;
-  const from = rec.clockId !== null ? u.clocks.get(rec.clockId) : null;
+  const from = rec.clockId !== null ? u.clockOf(rec.clockId) : null;
   const stayed: string[] = [];
   if (from) for (const m of from.members.values()) if (m.vesselId !== rec.id) stayed.push(m.accountId);
   const clock = newPrivateClock(u, hostAccountId, tick, rate);

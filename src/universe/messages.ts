@@ -1240,6 +1240,24 @@ export class HostMessages implements HostListener {
   private feedSeq = 0;
 
   /**
+   * WRITE, THEN TELL (15.1; review 1, finding 3). What the DIRECTORY decided for a session (a seat result, a
+   * place in the launch queue, a notice, a pad released, an offer, its clock, a prompt) is not handed out by
+   * `take` before the batch that holds the decision is durable: a crash after a player was told would
+   * otherwise restore a universe in which it never happened. Each such message is kept with the number of
+   * that batch (`Universe.writeSeq` when it was made); `take` hands the batch to the store first and stops at
+   * the first message whose batch the store has not made durable. With a store that is durable when it takes
+   * a batch nothing ever waits. (The island's own stream, its operations, control frames, input
+   * acknowledgements and events, is NOT held: 15.1 lets at most one batch of flight be flown again after a
+   * crash, and an event says `provisional` while that can still happen.)
+   */
+  private readonly writtenAt = new WeakMap<ServerMessage, number>();
+
+  private decided(accountId: string, message: ServerMessage): void {
+    this.writtenAt.set(message, this.u.writeSeq);
+    this.feed(accountId).queue.push(message);
+  }
+
+  /**
    * The session's replica is not the server's island any more (the client found a pose out of tolerance, or
    * resumed): its next `take` holds the island.
    */
@@ -1415,7 +1433,7 @@ export class HostMessages implements HostListener {
         return;
       case 'notice':
         if (e.notice === 'inconsistency') return;
-        for (const accountId of e.accountIds) this.feed(accountId).queue.push(noticeOf(e));
+        for (const accountId of e.accountIds) this.decided(accountId, noticeOf(e));
         return;
       case 'offer': {
         // The loser's offer by relation (U4): the event `claimLost` with the action open to this pilot.
@@ -1423,7 +1441,7 @@ export class HostMessages implements HostListener {
         if (!pilot || pilot.vesselId === null || e.vesselId === null) return;
         const clock = pilot.clockId ? u.clocks.get(pilot.clockId) : null;
         const tick = clock ? u.tickOf(clock) : u.liveTick();
-        this.feed(e.accountId).queue.push(eventMessageOf({ type: 'claimLost', ut: tick / TPS, vesselId: pilot.vesselId, otherVesselId: e.vesselId, offer: e.offers[0] ?? null }, tick, 0, false));
+        this.decided(e.accountId, eventMessageOf({ type: 'claimLost', ut: tick / TPS, vesselId: pilot.vesselId, otherVesselId: e.vesselId, offer: e.offers[0] ?? null }, tick, 0, false));
         return;
       }
       case 'clearing': {
@@ -1436,14 +1454,14 @@ export class HostMessages implements HostListener {
       case 'padReleased': {
         if (e.accountId === null || !u.pilots.has(e.accountId)) return;
         const tick = u.liveTick();
-        this.feed(e.accountId).queue.push(eventMessageOf({ type: 'padReleased', ut: tick / TPS, vesselId: '', siteId: e.siteId, padId: e.padId, reason: e.reason }, tick, 0, provisionalNow(u)));
+        this.decided(e.accountId, eventMessageOf({ type: 'padReleased', ut: tick / TPS, vesselId: '', siteId: e.siteId, padId: e.padId, reason: e.reason }, tick, 0, false));
         return;
       }
       case 'spawnQueued':
-        this.feed(e.accountId).queue.push(spawnQueuedOf(u, e));
+        this.decided(e.accountId, spawnQueuedOf(u, e));
         return;
       case 'seatResult':
-        this.feed(e.accountId).queue.push(seatResultOf(e));
+        this.decided(e.accountId, seatResultOf(e));
         return;
       default:
         return;
@@ -1470,12 +1488,16 @@ export class HostMessages implements HostListener {
   take(accountId: string, frames: SessionFrames | null = null): ServerMessage[] {
     const f = this.feed(accountId);
     const out: ServerMessage[] = [];
+    // Write, then tell: the batch of what was decided so far goes to the store before anything of it goes out.
+    this.u.flush();
+    const durable = this.u.storage.durableSeq;
     if (f.acks.length > 0) {
       out.push(inputAckOf(f.acks, f.marginMs));
       f.acks = [];
     }
-    out.push(...f.queue);
-    f.queue = [];
+    let told = 0;
+    while (told < f.queue.length && (this.writtenAt.get(f.queue[told]!) ?? 0) <= durable) told++;
+    out.push(...f.queue.splice(0, told));
     const islandId = this.islandOf(accountId);
     const h = islandId !== null ? this.host.islands.get(islandId) : null;
     if (islandId !== null && h) {
@@ -1506,6 +1528,8 @@ export class HostMessages implements HostListener {
       f.uncarriedCursor = l.uncarried.end;
       this.trim(islandId, l);
     } else f.islandId = null;
+    // (The clocks and the prompts are told as they stand: not while what they stand at is not durable.)
+    if (provisionalNow(this.u)) return out;
     if (f.ownClock) {
       const m = clockMessageOf(this.u, accountId, 'own');
       if (m) out.push(m);

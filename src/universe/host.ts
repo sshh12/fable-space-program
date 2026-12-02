@@ -1013,7 +1013,8 @@ export class UniverseHost {
    * its pilot); it gets its latched controls and its velocity reference back, so a burn goes on.
    */
   private reseat(h: HostedIsland, vesselId: string, seats: readonly CarriedSeat[]): void {
-    const rec = this.u.islands.get(h.id);
+    // (The inputs below take their numbers from the directory's record of the island: it changes, and is written ahead.)
+    const rec = this.u.islandRec(h.id);
     if (seats.length === 0) return;
     const give = (input: IslandInput): void => {
       this.row(h, 'input', h.island.tick, input);
@@ -1315,7 +1316,7 @@ export class UniverseHost {
     }
     for (const id of report.replan) h.replan.add(id);
     if (report.frameChange) {
-      const rec = this.u.islands.get(h.id);
+      const rec = this.u.islandRec(h.id);
       if (rec) rec.bodyId = island.bodyId;
       for (const m of island.members) h.replan.add(m.vessel.id);
     }

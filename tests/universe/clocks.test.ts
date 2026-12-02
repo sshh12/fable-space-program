@@ -266,6 +266,9 @@ describe('the carry limit', () => {
     // Somebody else's craft is aboard (docked): its owner has not accepted.
     rg.u.vessel('a')!.crafts.push({ craftId: 'ferry', parent: null, ownerId: 'bob', vehicleId: 'meridian-lunar', name: 'ferry', command: true, station: false, advanceLimit: 2 * 86400, abandonedBy: null, joinedTick: EPOCH });
     rg.u.account('bob');
+    // (A craft put aboard behind the directory's back: the row is said to have changed and its owners are indexed, as docking does.)
+    rg.u.indexOwners(rg.u.vessel('a')!);
+    rg.u.touchRow(rg.u.vessel('a')!);
     const tick = rg.u.tickOf(clock);
     rg.u.timeRequest('ann', tick, { kind: 'setRate', warpIndex: level(100000) });
     expect(clock.untilTick).not.toBeNull();

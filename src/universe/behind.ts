@@ -23,8 +23,8 @@ import { timeRequest } from './timeRules';
  * their own; islands and pilots of the clock they leave are not touched. Returns that clock.
  */
 export function fallBehind(u: UniverseCore, islandId: string, rate: number, why: 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' = 'overload'): ClockRec | null {
-  const island = u.islands.get(islandId);
-  const from = island ? u.clocks.get(island.clockId) : null;
+  const island = u.islandRec(islandId);
+  const from = island ? u.clockOf(island.clockId) : null;
   if (!island || !from || !(rate >= 0 && rate < 1) || ruleOff('U18.behind')) return null;
   const text = why === 'overload' ? 'Behind: this island cannot hold real time' : `Behind: held for ${why === 'pilots' ? 'its pilots' : why === 'merge' ? 'a merge' : why === 'terrain' ? 'terrain' : 'a reservation answer'}`;
   const held = limit('held', text, [...island.vessels].sort());
@@ -77,8 +77,8 @@ export function fallBehind(u: UniverseCore, islandId: string, rate: number, why:
 
 /** The island holds real time again: its clock runs at what its pilots ask (it stays where it is: behind, until they rejoin). */
 export function holdsAgain(u: UniverseCore, islandId: string): void {
-  const island = u.islands.get(islandId);
-  const clock = island ? u.clocks.get(island.clockId) : null;
+  const island = u.islandRec(islandId);
+  const clock = island ? u.clockOf(island.clockId) : null;
   if (!island || !clock || !clock.behind) return;
   if (clock.behindOf === null) clock.behind = false;
   clock.behindRate = null;
@@ -88,9 +88,9 @@ export function holdsAgain(u: UniverseCore, islandId: string): void {
 
 /** The one key of U18: rejoin the clock that was left, offered when every vessel of the pilot's clock is quiescent. */
 export function rejoinOffer(u: UniverseCore, accountId: string): TimeOffer | null {
-  const pilot = u.pilots.get(accountId);
-  const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
-  const left = clock?.behindOf ? u.clocks.get(clock.behindOf) : null;
+  const pilot = u.pilot(accountId);
+  const clock = pilot?.clockId ? u.clockOf(pilot.clockId) : null;
+  const left = clock?.behindOf ? u.clockOf(clock.behindOf) : null;
   const rec = pilot?.vesselId ? u.vessel(pilot.vesselId) : null;
   if (!clock || !left || !rec || !clock.behind || ruleOff('U18.rejoin')) return null;
   if ((rec.integrated || rec.inContact || rec.softCapture) && !ruleOff('U18.quiescent')) return null;
@@ -100,8 +100,8 @@ export function rejoinOffer(u: UniverseCore, accountId: string): TimeOffer | nul
 
 /** Rejoin the clock that was left: a jump onto it (U8) that the join cooldown does not delay (it is a return). */
 export function rejoin(u: UniverseCore, accountId: string): TimeAnswer {
-  const pilot = u.pilots.get(accountId);
-  const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
+  const pilot = u.pilot(accountId);
+  const clock = pilot?.clockId ? u.clockOf(pilot.clockId) : null;
   if (!pilot || !clock || !clock.behind || clock.behindOf === null) return { ok: false, reason: 'Not behind' };
   const account = u.account(accountId);
   const general = account.cooldowns.get('join');

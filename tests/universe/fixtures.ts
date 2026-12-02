@@ -10,14 +10,46 @@ import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { makeOrbit, propagate } from '@/sim/orbit';
 import type { VesselReport } from '@/universe/islands';
 import { ManualTime, MemoryStorage } from '@/universe/memory';
-import type { Craft, Effect, VesselRec } from '@/universe/records';
+import { padsOf } from '@/universe/pads';
+import type { Craft, Effect, VehicleFacts, VesselRec } from '@/universe/records';
 import { Universe } from '@/universe/universe';
 import { loadLibrary } from '../../tools/sim/realWorld';
+import { auditing } from './restore-audit';
 
 export const TPS = 120;
 /** The lobby epoch of the tests: a tick on the grid in 2029. */
 export const EPOCH = 112_588_900_000;
 export const DAY = 86400 * TPS;
+/** What a host would measure of a small launcher that every light pad takes, and of one only a heavy pad takes (a spawn is given facts, never a vehicle). */
+export const LIGHT_FACTS: VehicleFacts = { vehicleId: 'light-test', massKg: 40_000, diameter: 2, radius: 12, command: true };
+export const HEAVY_FACTS: VehicleFacts = { vehicleId: 'heavy-test', massKg: 2_500_000, diameter: 9.4, radius: 55, command: true };
+
+/**
+ * A PAD CROWD: every heavy pad of the site that has the most of them is taken by a heavy vehicle on the live
+ * clock (`first` on the first pad, `fill-<n>` on the others), so that the next heavy request of that site
+ * waits. Returns the site, its heavy pads and the vessel `first` is seated in.
+ */
+export function heavyCrowd(rg: Rig, first: string): { siteId: string; pads: string[]; seat: string } {
+  const bySite = new Map<string, string[]>();
+  for (const p of padsOf(rg.u).values()) if (p.class === 'heavy') bySite.set(p.siteId, [...(bySite.get(p.siteId) ?? []), p.padId]);
+  const [siteId, pads] = [...bySite.entries()].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1))[0]!;
+  pads.sort();
+  let seat = '';
+  pads.forEach((pad, i) => {
+    const account = i === 0 ? first : `fill-${i}`;
+    rg.u.connect(account);
+    const a = rg.u.spawn(account, 1000 + i, { vehicleId: HEAVY_FACTS.vehicleId, name: `craft of ${account}`, site: siteId, pad, slot: { kind: 'live' } }, HEAVY_FACTS);
+    if (a.state !== 'seated') throw new Error(`heavyCrowd: ${account} was not seated on ${siteId}/${pad}: ${JSON.stringify(a)}`);
+    if (i === 0) seat = a.vesselId;
+  });
+  return { siteId, pads, seat };
+}
+
+/** A heavy launch request of `account` for the first heavy pad of a site that `heavyCrowd` filled. */
+export function heavyRequest(rg: Rig, account: string, crowd: { siteId: string; pads: string[] }, reqId: number): ReturnType<Universe['spawn']> {
+  if (!rg.u.pilots.has(account)) rg.u.connect(account);
+  return rg.u.spawn(account, reqId, { vehicleId: HEAVY_FACTS.vehicleId, name: `craft of ${account}`, site: crowd.siteId, pad: crowd.pads[0]!, slot: { kind: 'live' } }, HEAVY_FACTS);
+}
 export const YEAR = 365.25 * DAY;
 
 let cached: Promise<{ defs: DefLibrary; system: BodySystem }> | null = null;
@@ -51,13 +83,14 @@ export function rulesWith(over: { [K in keyof UniverseRules]?: Partial<UniverseR
   return base as unknown as UniverseRules;
 }
 
-export async function rig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, wallMs = 1_900_000_000_000): Promise<Rig> {
+/** `storage`: the store of the rig (a measurement of the DIRECTORY's memory hands in one that keeps no state: `new MemoryStorage(n)`). */
+export async function rig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, wallMs = 1_900_000_000_000, storage = new MemoryStorage()): Promise<Rig> {
   const { defs, system } = await world();
   const time = new ManualTime(1_000_000, wallMs);
-  const storage = new MemoryStorage();
   const u = new Universe({ defs, system, rules, time, storage, epochTick: EPOCH });
   const earth = system.rootId;
-  return {
+  // (Under RESTORE_AUDIT=1 every rig compares its directory with the one restored from its store, after every batch, run and drain: ./restore-audit.ts.)
+  return auditing({
     u,
     time,
     storage,
@@ -66,12 +99,15 @@ export async function rig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, wallMs 
     earth,
     moon: system.body(earth).childIds[0]!,
     mu: system.body(earth).mu,
-    wait(seconds: number): void {
-      time.advance(Math.round(seconds * 1000));
-      u.run();
+    // (Through the rig as it is when they are called: a suite that restores the directory puts the restored one, its clocks and its store in the rig.)
+    wait(this: Rig, seconds: number): void {
+      this.time.advance(Math.round(seconds * 1000));
+      this.u.run();
     },
-    effects: () => u.drainEffects(),
-  };
+    effects(this: Rig): Effect[] {
+      return this.u.drainEffects();
+    },
+  });
 }
 
 /** State on a circular orbit about the Earth: radius, inclination, node and argument of latitude. */

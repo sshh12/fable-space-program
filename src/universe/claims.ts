@@ -124,7 +124,7 @@ function reservationInput(u: UniverseCore, island: IslandRec, vesselId: string, 
  * not solid for the island (U2) or is outside the join distance of every member.
  */
 export function admit(u: UniverseCore, islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null = null): ClaimAnswer {
-  const island = u.islands.get(islandId);
+  const island = u.islandRec(islandId);
   const rec = u.vessels.get(vesselId);
   if (!island || island.dissolved) return { ok: false, reason: 'No such island' };
   if (!rec || rec.status !== 'passive') return { ok: false, reason: 'Not a passive vessel' };
@@ -402,7 +402,7 @@ function clearPlace(u: UniverseCore, island: IslandRec, later: VesselRec, earlie
 
 /** The island has asked and waits for the answer: it holds at its tick (U18) until `requestReservation` has answered. */
 export function beginReservation(u: UniverseCore, islandId: string, vesselId: string): boolean {
-  const island = u.islands.get(islandId);
+  const island = u.islandRec(islandId);
   const copy = island?.copies.get(vesselId);
   if (!island || !copy || copy.reservation === 'granted') return false;
   copy.reservation = 'requested';
@@ -431,7 +431,7 @@ function refreshHold(u: UniverseCore, island: IslandRec): void {
 
 function offerByRelation(u: UniverseCore, island: IslandRec, rec: VesselRec): void {
   const res = rec.reservation;
-  const holder = res ? u.clocks.get(res.clockId) : null;
+  const holder = res ? u.clockOf(res.clockId) : null;
   if (!res || !holder || ruleOff('U4.losing.offer')) return;
   const holderTick = u.tickOf(holder);
   for (const accountId of islandPilots(u, island)) {
@@ -451,7 +451,7 @@ function offerByRelation(u: UniverseCore, island: IslandRec, rec: VesselRec): vo
  * refused (the island was fenced). A denial removes the copy at the island's tick and offers by relation.
  */
 export function requestReservation(u: UniverseCore, islandId: string, epoch: number, vesselId: string): ClaimAnswer {
-  const island = u.islands.get(islandId);
+  const island = u.islandRec(islandId);
   if (!island || island.dissolved) return { ok: false, reason: 'No such island' };
   if (epoch !== island.epoch && !ruleOff('U4.reserve.fence')) {
     refusedCall(u, island, epoch, 'reserve');
@@ -461,7 +461,7 @@ export function requestReservation(u: UniverseCore, islandId: string, epoch: num
   const rec = u.vessels.get(vesselId);
   if (!copy) return { ok: false, reason: 'Not admitted' };
   if (copy.reservation === 'granted') return { ok: true };
-  const clock = u.clocks.get(island.clockId);
+  const clock = u.clockOf(island.clockId);
   let reason: string | null = null;
   if (!rec || rec.status !== 'passive') reason = 'Not a passive vessel';
   else if (rec.reservation !== null && !ruleOff('U4.reserve.exclusive')) reason = 'Reserved';
@@ -522,7 +522,7 @@ export function requestReservation(u: UniverseCore, islandId: string, epoch: num
  * the island's tick and the island holds it from now on. Unconditional for the reservation holder.
  */
 export function commit(u: UniverseCore, islandId: string, epoch: number, vesselId: string): ClaimAnswer {
-  const island = u.islands.get(islandId);
+  const island = u.islandRec(islandId);
   const rec = u.vessels.get(vesselId);
   if (!island || !rec) return { ok: false, reason: 'No such island or vessel' };
   if (epoch !== island.epoch && !ruleOff('U4.reserve.fence')) {
@@ -533,7 +533,7 @@ export function commit(u: UniverseCore, islandId: string, epoch: number, vesselI
   if (rec.islandId === islandId && rec.status !== 'passive') return { ok: true };
   const res = rec.reservation;
   if ((!res || res.islandId !== islandId || res.epoch !== island.epoch) && !(ruleOff('U4.commit.reservation') && rec.status === 'passive')) return { ok: false, reason: 'No reservation' };
-  const clock = u.clocks.get(island.clockId);
+  const clock = u.clockOf(island.clockId);
   if (!clock) return { ok: false, reason: 'No clock' };
   const at = u.stateAt(rec, island.tick);
   if (!at) return { ok: false, reason: 'Not computed at the island tick' };
@@ -553,6 +553,7 @@ export function commit(u: UniverseCore, islandId: string, epoch: number, vesselI
   u.unindexPassive(rec);
   u.passiveCount--;
   u.fateWatch.forEach((set) => set.delete(rec.id));
+  u.touchRow(rec);
   rec.status = 'unattended';
   rec.clockId = clock.id;
   clock.vessels.add(rec.id);
@@ -605,7 +606,7 @@ export function releaseCopy(u: UniverseCore, island: IslandRec, vesselId: string
     if (losers) {
       u.denied.delete(vesselId);
       for (const id of [...losers].sort()) {
-        const other = u.islands.get(id);
+        const other = u.islandRec(id);
         if (other && !other.dissolved && u.vessels.has(vesselId)) u.effect({ kind: 'log', what: 'readmit', detail: `${vesselId} is free again for ${id}` });
       }
     }
@@ -666,7 +667,7 @@ function releaseReservation(u: UniverseCore, island: IslandRec, copy: CopyRec): 
  */
 export function removeThroughHolder(u: UniverseCore, rec: VesselRec, reason: RemovalReason): boolean {
   const res = rec.reservation;
-  const island = res ? u.islands.get(res.islandId) : null;
+  const island = res ? u.islandRec(res.islandId) : null;
   if (!res || !island) return false;
   island.copies.delete(rec.id);
   islandInput(u, island, { ...stamp(island), kind: 'remove', vesselId: rec.id, reason: 'removed' });

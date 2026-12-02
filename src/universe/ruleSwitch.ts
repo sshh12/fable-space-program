@@ -215,6 +215,9 @@ const off = new Set<RuleSwitch>();
 /** True while the rule `id` is switched off (a mutation run of the tests). Always false in a process that never calls `switchRulesOff`. */
 export const ruleOff = (id: RuleSwitch): boolean => off.size !== 0 && off.has(id);
 
+/** True while any rule is switched off (the suites' audits stand aside in a mutation run: a universe without one of its rules is not what they are about). */
+export const anyRuleOff = (): boolean => off.size !== 0;
+
 /**
  * TEST ONLY (tests/universe/mutation.ts is the one caller): switch rules off until the returned function is
  * called. Nothing under src/ may import this.

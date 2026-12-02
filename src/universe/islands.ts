@@ -15,6 +15,10 @@ import { watchFate } from './fates';
 import { DIRECTORY_ACCOUNT, ticksOf, type ClockRec, type IslandRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { rescreenAgainst } from './screening';
+import { timerKind } from './timers';
+
+/** The timer a passive vessel has when rule U12 is switched off (the mutation seam: with the rule there is none). */
+const PASSIVE_AGAIN: string = timerKind('passiveAgain', (u, vesselId: string) => u.arm(`passive:${vesselId}`, u.up + 1000, PASSIVE_AGAIN, vesselId));
 
 /** What an island says about one of its vessels at the tick it reports. */
 export interface VesselReport {
@@ -115,7 +119,7 @@ export function openIsland(u: UniverseCore, clock: ClockRec, vesselIds: string[]
  * tick would pass a pending merge tick, or when it runs ahead of the island's clock: nothing is taken.
  */
 export function reportIsland(u: UniverseCore, islandId: string, epoch: number, tick: number, reports: readonly VesselReport[], thresholdWatch = false): boolean {
-  const island = u.islands.get(islandId);
+  const island = u.islandRec(islandId);
   if (!island || island.dissolved) return false;
   if (epoch !== island.epoch) {
     refusedCall(u, island, epoch, 'report');
@@ -127,6 +131,8 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
   if (clock && tick > u.tickOf(clock) + 1) return false;
   // U4: an island never steps a tick in which an unreserved copy would be inside the contact margin.
   if (tick > island.tick && island.heldFor.has('reservation')) return false;
+  // (Where the island stands and what it reported are written ahead with the batch of this report: `look/<island>`, `mirror/<vessel>`.)
+  u.touch('look', island.id);
   island.prevReportTick = island.lastReportTick;
   island.prevReportUpMs = island.lastReportUpMs;
   island.tick = tick;
@@ -143,6 +149,7 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
     const ended = (rec.integrated && !r.integrated) || r.landed !== rec.landed || r.bodyId !== rec.bodyId;
     const due = moved && (ended || u.up - rec.toldUpMs >= u.rules.time.censusRefreshInterval * 1000);
     u.setState(rec, tick, r.bodyId, r.landed, r.r, r.v);
+    u.touchLive(rec);
     if (due && !ruleOff('census.manoeuvre')) {
       rec.toldUpMs = u.up;
       rec.revision++;
@@ -194,10 +201,7 @@ export function appeared(u: UniverseCore, rec: VesselRec, pacingClockId: string 
   watchFate(u, rec, pacingClockId);
   rescreenAgainst(u, rec);
   // (U12: a passive vessel has no timer and nothing steps it. The mutation gives it a timer of its own.)
-  if (ruleOff('U12')) {
-    const again = (): void => u.arm(`passive:${rec.id}`, u.up + 1000, again);
-    again();
-  }
+  if (ruleOff('U12')) u.arm(`passive:${rec.id}`, u.up + 1000, PASSIVE_AGAIN, rec.id);
 }
 
 /**
@@ -210,7 +214,7 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
   if (!rec || rec.islandId === null || rec.status === 'passive' || rec.status === 'tombstone') return false;
   if (rec.integrated || ((rec.inContact || rec.softCapture) && !ruleOff('U16.contact'))) return false;
   if (rec.status === 'attended' && !allowAttended) return false;
-  const island = u.islands.get(rec.islandId);
+  const island = u.islandRec(rec.islandId);
   if (!island) return false;
   // A fragment under the mass limit lives `fragmentLifetime` of simulation and no longer (7.4, 15.5): one
   // that is older is not kept as a passive object. A younger one is: the host of its pacing clock holds it
@@ -225,7 +229,7 @@ export function toPassive(u: UniverseCore, vesselId: string, allowAttended = fal
     const pair = island.clearing.get(key)!;
     if (pair.a === rec.id || pair.b === rec.id) island.clearing.delete(key);
   }
-  if (rec.clockId !== null) u.clocks.get(rec.clockId)?.vessels.delete(rec.id);
+  if (rec.clockId !== null) u.clockOf(rec.clockId)?.vessels.delete(rec.id);
   rec.clockId = null;
   rec.status = 'passive';
   u.passiveCount++;
@@ -275,7 +279,7 @@ export function isDebrisRow(u: UniverseCore, rec: VesselRec): boolean {
 export function toReduced(u: UniverseCore, vesselId: string, measuredDebris = false): boolean {
   const rec = u.vessels.get(vesselId);
   if (!rec || rec.islandId === null || rec.status !== 'unattended' || rec.inContact || rec.softCapture) return false;
-  const island = u.islands.get(rec.islandId);
+  const island = u.islandRec(rec.islandId);
   if (!island || rec.clockId === null) return false;
   // `measuredDebris`: the island's host read it off the vessel (nobody can command it, nobody is aboard, no
   // chute is open): the row follows what the vessel is now.
@@ -308,7 +312,7 @@ export function reportReduced(u: UniverseCore, vesselId: string, tick: number, s
   u.chains.delete(rec.id);
   if (!coasting) return true;
   const pacing = rec.clockId;
-  if (pacing !== null) u.clocks.get(pacing)?.vessels.delete(rec.id);
+  if (pacing !== null) u.clockOf(pacing)?.vessels.delete(rec.id);
   rec.clockId = null;
   rec.status = 'passive';
   rec.integrated = false;
@@ -327,7 +331,7 @@ export function reportReduced(u: UniverseCore, vesselId: string, tick: number, s
  * island's. Refused when the object is paced by another clock (it is not solid to this island).
  */
 export function absorb(u: UniverseCore, islandId: string, vesselId: string): boolean {
-  const island = u.islands.get(islandId);
+  const island = u.islandRec(islandId);
   const rec = u.vessels.get(vesselId);
   if (!island || island.dissolved || !rec || rec.status !== 'reduced' || rec.islandId !== null) return false;
   if (rec.clockId !== island.clockId) return false;
@@ -347,7 +351,7 @@ export function dissolveIsland(u: UniverseCore, island: IslandRec): void {
   island.dissolved = true;
   if (!ruleOff('U4.release.dissolve')) for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'dissolved');
   if (island.mergeWith !== null) {
-    const other = u.islands.get(island.mergeWith);
+    const other = u.islandRec(island.mergeWith);
     if (other && !other.dissolved) {
       other.mergeTick = null;
       other.mergeWith = null;
@@ -364,8 +368,8 @@ export function dissolveIsland(u: UniverseCore, island: IslandRec): void {
  * distance): both are told, and neither steps past it until the merge has completed (6.1).
  */
 export function decideMerge(u: UniverseCore, aId: string, bId: string, mergeTick: number): boolean {
-  const a = u.islands.get(aId);
-  const b = u.islands.get(bId);
+  const a = u.islandRec(aId);
+  const b = u.islandRec(bId);
   if (!a || !b || a === b || a.clockId !== b.clockId) return false;
   if (a.mergeTick !== null || b.mergeTick !== null) return false;
   if (mergeTick < a.tick || mergeTick < b.tick) return false;
@@ -383,8 +387,8 @@ export function decideMerge(u: UniverseCore, aId: string, bId: string, mergeTick
  * is not at the merge tick yet.
  */
 export function completeMerge(u: UniverseCore, aId: string, bId: string): IslandRec | null {
-  const a = u.islands.get(aId);
-  const b = u.islands.get(bId);
+  const a = u.islandRec(aId);
+  const b = u.islandRec(bId);
   if (!a || !b || a.mergeWith !== b.id || b.mergeWith !== a.id || a.mergeTick === null) return null;
   if (a.tick !== a.mergeTick || b.tick !== a.mergeTick) return null;
   const tick = a.mergeTick;
@@ -435,8 +439,8 @@ export function completeMerge(u: UniverseCore, aId: string, bId: string): Island
  * changes a clock). Copies stay with the island they were admitted to.
  */
 export function splitIsland(u: UniverseCore, islandId: string, vesselIds: readonly string[]): IslandRec | null {
-  const island = u.islands.get(islandId);
-  const clock = island ? u.clocks.get(island.clockId) : null;
+  const island = u.islandRec(islandId);
+  const clock = island ? u.clockOf(island.clockId) : null;
   if (!island || !clock) return null;
   const moving = vesselIds.filter((id) => island.vessels.has(id));
   if (moving.length === 0 || moving.length === island.vessels.size) return null;
@@ -486,7 +490,7 @@ export function refusedCall(u: UniverseCore, island: IslandRec, epoch: number, c
 }
 
 export function fenceIsland(u: UniverseCore, islandId: string): number | null {
-  const island = u.islands.get(islandId);
+  const island = u.islandRec(islandId);
   if (!island) return null;
   if (!ruleOff('U4.release.fence')) for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'fenced');
   island.epoch++;

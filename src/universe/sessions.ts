@@ -35,6 +35,7 @@ import { type ClockRec, type IslandRec, type MemberRec, type PilotRec, type Vess
 import { screenVessel } from './screening';
 import { ruleOff } from './ruleSwitch';
 import { isSolidFor, partyOf } from './solid';
+import { timerKind } from './timers';
 
 export type SeatAnswer = { ok: true; vesselId: string; clockId: string } | { ok: false; reason: string };
 
@@ -44,7 +45,7 @@ export function connect(u: UniverseCore, accountId: string, callsign: string, se
   account.callsign = callsign;
   account.sessions++;
   renew(u, accountId);
-  let pilot = u.pilots.get(accountId);
+  let pilot = u.pilot(accountId);
   if (pilot) {
     // A second session takes the first over: it does not inherit a waiting launch request (5.9).
     if (pilot.sessionId !== sessionId) sessionGone(u, accountId);
@@ -53,13 +54,13 @@ export function connect(u: UniverseCore, accountId: string, callsign: string, se
     pilot.lastInputUpMs = u.up;
     return pilot;
   }
-  pilot = { accountId, sessionId, connected: true, lostUpMs: null, vesselId: null, clockId: null, holding: false, lastInputUpMs: u.up, lastStampedTick: 0, flown: false, target: null };
+  pilot = { accountId, sessionId, connected: true, lostUpMs: null, vesselId: null, clockId: null, holding: false, lastInputUpMs: u.up, lastStampedTick: 0, flown: false, target: null, removedTold: 0 };
   u.pilots.set(accountId, pilot);
   return pilot;
 }
 
 function islandOf(u: UniverseCore, rec: VesselRec | null): IslandRec | null {
-  return rec && rec.islandId !== null ? u.islands.get(rec.islandId) ?? null : null;
+  return rec && rec.islandId !== null ? u.islandRec(rec.islandId) ?? null : null;
 }
 
 /** The pilot's island holds nothing of another owner and nobody else is aboard the pilot's vessel. */
@@ -73,10 +74,17 @@ function isSolo(u: UniverseCore, pilot: PilotRec, rec: VesselRec, island: Island
   return true;
 }
 
+/** The end of the reconnect grace of a lost socket; and the latches of U16, which become island inputs of the session's pilot (the session as it is when the latch ends: a timer names it by its account). */
+const GRACE_END = timerKind('graceEnd', (u, accountId: string) => void endSeat(u, accountId, false));
+const LOST_TIMER = timerKind('lostTimer', (u, accountId: string, timer: string) => {
+  const pilot = u.pilot(accountId);
+  if (pilot) timerInput(u, pilot, timer as IslandTimer);
+});
+
 function timerInput(u: UniverseCore, pilot: PilotRec, timer: IslandTimer): void {
   const rec = pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
   const island = islandOf(u, rec);
-  const clock = pilot.clockId !== null ? u.clocks.get(pilot.clockId) : null;
+  const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
   if (!rec || !island) return;
   // Up-time becomes "at tick k": the tick of the island's clock at this instant (never before the island).
   const tick = Math.max(island.tick, clock ? u.tickOf(clock) : island.tick);
@@ -85,20 +93,22 @@ function timerInput(u: UniverseCore, pilot: PilotRec, timer: IslandTimer): void 
 
 /** U16: the socket of a pilot is declared lost (it closed, or no frame came for `lossTimeout`). */
 export function socketLost(u: UniverseCore, accountId: string): void {
-  const pilot = u.pilots.get(accountId);
+  const pilot = u.pilot(accountId);
   if (!pilot || !pilot.connected) return;
   const d = u.rules.disconnect;
   pilot.connected = false;
   pilot.lostUpMs = u.up;
-  if (!ruleOff('U16.grace')) u.arm(`grace:${accountId}`, u.up + d.reconnectGrace * 1000, () => endSeat(u, accountId, false));
+  // (What was removed while the account was away has been stated to this session up to here; what goes from now on has not.)
+  pilot.removedTold = u.accounts.get(accountId)?.removedShips.length ?? 0;
+  if (!ruleOff('U16.grace')) u.arm(`grace:${accountId}`, u.up + d.reconnectGrace * 1000, GRACE_END, accountId);
   const rec = pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
-  const clock = pilot.clockId !== null ? u.clocks.get(pilot.clockId) : null;
+  const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
   padSocketLost(u, accountId);
   if (!rec || !clock || pilot.holding) return;
   const island = islandOf(u, rec);
   timerInput(u, pilot, 'socketLost');
   if (isSolo(u, pilot, rec, island)) {
-    if (!ruleOff('U16.latch')) u.arm(`latch:${accountId}`, u.up + d.soloLatchTime * 1000, () => timerInput(u, pilot, 'latchEnd'));
+    if (!ruleOff('U16.latch')) u.arm(`latch:${accountId}`, u.up + d.soloLatchTime * 1000, LOST_TIMER, accountId, 'latchEnd');
     if (clock.kind === 'private' && clock.rate > 1 && !ruleOff('U16.hold')) {
       // Hold at max(last stamped tick, committed head): nothing runs on for years.
       const at = Math.min(scheduleTick(clock, u.up), Math.max(pilot.lastStampedTick, u.tickOf(clock)));
@@ -111,8 +121,8 @@ export function socketLost(u: UniverseCore, accountId: string): void {
     return;
   }
   if (!ruleOff('U16.deadMan')) {
-    u.arm(`deadRot:${accountId}`, u.up + d.sharedRotationLatch * 1000, () => timerInput(u, pilot, 'deadManRotation'));
-    u.arm(`deadThr:${accountId}`, u.up + d.sharedThrottleLatch * 1000, () => timerInput(u, pilot, 'deadManThrottle'));
+    u.arm(`deadRot:${accountId}`, u.up + d.sharedRotationLatch * 1000, LOST_TIMER, accountId, 'deadManRotation');
+    u.arm(`deadThr:${accountId}`, u.up + d.sharedThrottleLatch * 1000, LOST_TIMER, accountId, 'deadManThrottle');
   }
   if (ruleOff('U16.oneX')) return;
   // The member counts as asking 1x for itself; when the others run on, it is forked (U11).
@@ -127,7 +137,7 @@ export function socketLost(u: UniverseCore, accountId: string): void {
  */
 export function forkLostMembers(u: UniverseCore, clock: ClockRec): void {
   let wanted = 0;
-  for (const m of clock.members.values()) if (u.pilots.get(m.accountId)?.connected && (m.bound || clock.hostAccountId === m.accountId)) wanted = Math.max(wanted, m.requestedRate);
+  for (const m of clock.members.values()) if (u.pilot(m.accountId)?.connected && (m.bound || clock.hostAccountId === m.accountId)) wanted = Math.max(wanted, m.requestedRate);
   if (wanted <= 1) {
     if (clock.kind === 'shared') planClock(u, clock);
     return;
@@ -135,7 +145,7 @@ export function forkLostMembers(u: UniverseCore, clock: ClockRec): void {
   const tick = u.tickOf(clock);
   // (By account id: the clocks the forks make take their numbers in the same order whatever order the members joined in.)
   for (const m of [...clock.members.values()].sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0))) {
-    const pilot = u.pilots.get(m.accountId);
+    const pilot = u.pilot(m.accountId);
     if (!pilot || pilot.connected) continue;
     if (u.pilotsAboard(m.vesselId).some((p) => p.connected)) continue;
     const rec = u.vessels.get(m.vesselId);
@@ -148,7 +158,7 @@ export function forkLostMembers(u: UniverseCore, clock: ClockRec): void {
 
 /** The socket is back inside the grace: the open timers close and the latched controls stand. */
 export function socketBack(u: UniverseCore, accountId: string): void {
-  const pilot = u.pilots.get(accountId);
+  const pilot = u.pilot(accountId);
   if (!pilot || pilot.connected) return;
   pilot.connected = true;
   pilot.lostUpMs = null;
@@ -156,7 +166,7 @@ export function socketBack(u: UniverseCore, accountId: string): void {
   for (const key of ['grace', 'latch', 'deadRot', 'deadThr']) u.disarm(`${key}:${accountId}`);
   padSocketBack(u, accountId);
   timerInput(u, pilot, 'socketBack');
-  const clock = pilot.clockId !== null ? u.clocks.get(pilot.clockId) : null;
+  const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
   if (clock && clock.kind === 'private' && clock.hostAccountId === accountId && clock.rate === 0 && !pilot.holding) {
     // The hold of the loss ends: the pilot is back at 1x where the clock stood.
     clock.requestedRate = 1;
@@ -180,7 +190,7 @@ export function endSeat(u: UniverseCore, accountId: string, explicit: boolean): 
 }
 
 function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok: boolean; reason?: string } {
-  const pilot = u.pilots.get(accountId);
+  const pilot = u.pilot(accountId);
   if (!pilot) return { ok: false, reason: 'No session' };
   for (const key of ['grace', 'latch', 'deadRot', 'deadThr']) u.disarm(`${key}:${accountId}`);
   // A vehicle on its pad does not stay there without its pilot (9.4; session.ts: "the session gives the pad up
@@ -188,7 +198,7 @@ function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok:
   const onPad = pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
   if (onPad && onPad.pad !== null && u.pilotsAboard(onPad.id, true).length === 1 && !ruleOff('pad.leave')) padGivenUp(u, onPad, explicit ? 'You left the craft on its pad: it was rolled back to the hangar' : 'The session ended on the pad: the craft was rolled back to the hangar');
   const rec = pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
-  const clock = pilot.clockId !== null ? u.clocks.get(pilot.clockId) : null;
+  const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
   const release = (): void => {
     pilot.vesselId = null;
     pilot.clockId = null;
@@ -199,9 +209,11 @@ function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok:
       // The session is lost past its grace: its waiting launch request goes with it (5.9).
       sessionGone(u, accountId);
       u.pilots.delete(accountId);
-      // The session that was told what had been removed while its owner was away has ended: the next one is told what goes from here.
-      const account = u.accounts.get(accountId);
-      if (account) account.removedShips = [];
+      // The session that was told what had been removed while its owner was away has ended: the next one is told what
+      // goes from here, AND WHAT WENT WHILE THIS SESSION'S SOCKET WAS LOST (it was never stated to anybody: after a
+      // restart that is everything the graces of the restart took).
+      const account = u.accountRec(accountId);
+      if (account) account.removedShips = account.removedShips.slice(pilot.removedTold);
     }
   };
   if (!rec || !clock) {
@@ -328,7 +340,7 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
   if (pilot.vesselId === rec.id && !pilot.holding && pilot.clockId !== null && rec.status !== 'passive') return { ok: true, vesselId: rec.id, clockId: pilot.clockId };
   if (pilot.clockId !== null) {
     // Seated at hold, or on a clock without a vessel: that membership ends before the new seat is taken.
-    const old = u.clocks.get(pilot.clockId);
+    const old = u.clockOf(pilot.clockId);
     if (old) {
       old.members.delete(pilot.accountId);
       dropClockIfEmpty(u, old);
@@ -340,15 +352,15 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
   try {
     // (i) The clock of the island that holds or has reserved the vessel.
     if (rec.status !== 'passive' && rec.clockId !== null) {
-      const clock = u.clocks.get(rec.clockId);
+      const clock = u.clockOf(rec.clockId);
       if (clock) {
         takeSeat(u, pilot, rec, clock, Math.max(rec.headTick, u.tickOf(clock)));
         return { ok: true, vesselId: rec.id, clockId: clock.id };
       }
     }
     if (rec.reservation !== null && !ruleOff('U4.order.attach')) {
-      const island = u.islands.get(rec.reservation.islandId);
-      const clock = u.clocks.get(rec.reservation.clockId);
+      const island = u.islandRec(rec.reservation.islandId);
+      const clock = u.clockOf(rec.reservation.clockId);
       if (island && clock) {
         // An owner who attaches to a reserved vessel is seated on the holder's clock (U4).
         u.busy.delete(rec.id);
@@ -361,7 +373,7 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
     }
     // (ii) The clock the pilot asked for, when the vessel is already solid to it.
     if (askedClockId !== null && !ruleOff('U8b.asked')) {
-      const asked = u.clocks.get(askedClockId);
+      const asked = u.clockOf(askedClockId);
       if (asked) {
         const tick = u.tickOf(asked);
         const account = u.account(pilot.accountId);
@@ -391,7 +403,7 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
 
 /** A leave check for the flight menu: what leaving now does to the craft (the menu states it before the player leaves, U16). */
 export function leaveOutcome(u: UniverseCore, accountId: string): 'passive' | 'unattendedRun' | 'stays' | 'none' {
-  const pilot = u.pilots.get(accountId);
+  const pilot = u.pilot(accountId);
   const rec = pilot?.vesselId ? u.vessel(pilot.vesselId) : null;
   if (!pilot || !rec) return 'none';
   if (u.pilotsAboard(rec.id).length > 1) return 'stays';

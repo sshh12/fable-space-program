@@ -10,7 +10,7 @@
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import { WIRE_CONSTANTS, type CensusKind, type UniverseRules } from '@/core/contracts/net';
-import type { DirectoryWrite, RemovalReason, UniverseStorage, UniverseTimeSource, VesselRow } from '@/core/contracts/universe';
+import type { DirectoryTable, DirectoryWrite, RemovalReason, StoredUniverse, UniverseStorage, UniverseTimeSource, VesselLive, VesselRow } from '@/core/contracts/universe';
 import type { BodySystem } from '@/sim/bodies/bodySystem';
 import type { CoarseHeightFn } from '@/sim/orbit';
 import { makeOrbit } from '@/sim/orbit';
@@ -18,12 +18,44 @@ import { TICK_FOR_EVER, chainStateAt, createChain, extendChain, orbitClearForEve
 import { quat } from '@/core/math/quat';
 import type { Vec3 } from '@/core/math/vec3';
 import { committedTick, newClock, scheduleTick } from './clock';
-import { seededCraftIds, type CraftIdSource } from '@/sim/vessel';
+import { assertIssuedId, type CraftIdSource } from '@/sim/vessel';
+import { collectState, loadState } from './persist';
 import { TPS, VesselRec, ticksOf, type AccountRec, type ClockRec, type Craft, type DeferredAct, type Effect, type IslandRec, type PadRec, type PilotRec, type QueueEntry } from './records';
 import { ruleOff } from './ruleSwitch';
+import { timerDue, type TimerArg } from './timers';
 
 /** Entries of `shellLog` kept (a cache bound, not a rule: a kept screening that is older is made again). */
 const SHELL_LOG_KEPT = 4096;
+
+/**
+ * A map of records by id that says which of its keys were set or deleted (review 1, finding 3): the record
+ * of that key is written ahead in the batch of the decision. A change INSIDE a record is said by whoever
+ * makes it (`UniverseCore.touch`); reading and walking the map cost what they cost on a plain `Map`.
+ */
+export class RecordMap<V> extends Map<string, V> {
+  private mark: ((key: string) => void) | null = null;
+
+  /** Name what is told of a key that was set or deleted. (Not a constructor argument: `Map`'s own constructor may call `set`.) */
+  watched(mark: (key: string) => void): this {
+    this.mark = mark;
+    return this;
+  }
+
+  override set(key: string, value: V): this {
+    this.mark?.(key);
+    return super.set(key, value);
+  }
+
+  override delete(key: string): boolean {
+    this.mark?.(key);
+    return super.delete(key);
+  }
+
+  override clear(): void {
+    if (this.mark) for (const key of this.keys()) this.mark(key);
+    super.clear();
+  }
+}
 
 export interface UniverseDeps {
   defs: DefLibrary;
@@ -43,11 +75,14 @@ export interface UniverseDeps {
   craftIds?: CraftIdSource;
 }
 
-interface Timer {
+/** An armed timer (./timers.ts): data, so that a store keeps it and a restart arms it again. */
+export interface Timer {
   upMs: number;
+  /** Its place among timers of the same up-time: the order they were armed in. */
   seq: number;
   key: string;
-  fn: () => void;
+  kind: string;
+  args: TimerArg[];
   cancelled: boolean;
 }
 
@@ -79,14 +114,20 @@ export class UniverseCore {
   readonly goneIds = new Set<string>();
   /** Every vessel id ever issued: an id is never reused (ARCHITECTURE 3). (No second entry per live row: the row itself says that its id is taken.) */
   readonly issuedIds = { has: (id: string): boolean => this.vessels.has(id) || this.goneIds.has(id) };
-  readonly clocks = new Map<string, ClockRec>();
-  readonly islands = new Map<string, IslandRec>();
-  readonly accounts = new Map<string, AccountRec>();
-  readonly pilots = new Map<string, PilotRec>();
+  readonly clocks = new RecordMap<ClockRec>().watched((id) => this.touch('clock', id));
+  readonly islands = new RecordMap<IslandRec>().watched((id) => {
+    this.touch('island', id);
+    this.touch('look', id);
+  });
+  readonly accounts = new RecordMap<AccountRec>().watched((id) => this.touch('account', id));
+  readonly pilots = new RecordMap<PilotRec>().watched((id) => {
+    this.touch('session', id);
+    this.touch('input', id);
+  });
   /** Forecast chains and coasts that somebody needed, by vessel id (U14: lazy). */
-  readonly chains = new Map<string, ForecastChain>();
+  readonly chains = new RecordMap<ForecastChain>().watched((id) => this.touch('chain', id));
   /** Acts that wait for a reserved vessel's release (U4). */
-  readonly deferred = new Map<string, DeferredAct[]>();
+  readonly deferred = new RecordMap<DeferredAct[]>().watched((id) => this.touch('deferred', id));
   /** The per-body passive index: closed orbits that are clear for ever, by the body they circle. */
   readonly shells = new Map<string, Set<string>>();
   /**
@@ -103,25 +144,27 @@ export class UniverseCore {
   /** Passive vessels with a pacing clock and a horizon to watch (U13), by pacing clock id. */
   readonly fateWatch = new Map<string, Set<string>>();
   /** A removal, a fate or an attach of a vessel is in progress: no reservation is granted meanwhile (U4). */
-  readonly busy = new Map<string, 'removal' | 'fate' | 'attach'>();
+  readonly busy = new RecordMap<'removal' | 'fate' | 'attach'>().watched((id) => this.touch('busy', id));
   /** Islands that were denied a vessel's reservation, by vessel: the copy is admitted again when it is released (U4). */
-  readonly denied = new Map<string, Set<string>>();
+  readonly denied = new RecordMap<Set<string>>().watched((id) => this.touch('denied', id));
   /** Vessels by the accounts that own a craft aboard or abandoned one while it was docked (ship slots, renewal, the pressure rule). */
   readonly owned = new Map<string, Set<string>>();
   /** Wall time of the last expiry sweep, and the total outage the deadlines were extended by, ms. */
   lastSweepWallMs: number | null = null;
   /** The pads of every site, by `site/pad`, and the launch requests that wait for one, in order of arrival (5.9). */
   readonly pads = new Map<string, PadRec>();
-  queue: QueueEntry[] = [];
+  private waiting: QueueEntry[] = [];
   /** Issues the ids of launched craft (a seeded source locally; the server's own). */
   craftIds: CraftIdSource;
+  /** How many craft ids the directory's own source has issued, by vehicle (the default of `craftIds`: stored, `meta/ids`). */
+  readonly craftIssued = new Map<string, number>();
   /** Link and meet prompts that wait for their answer, by prompt id; meetings fixed, by account (U8). */
-  readonly pendingLinks = new Map<string, { from: string; to: string; meetTick: number | null }>();
-  readonly meets = new Map<string, { with: string; tick: number }>();
+  readonly pendingLinks = new RecordMap<{ from: string; to: string; meetTick: number | null }>().watched((id) => this.touch('prompt', id));
+  readonly meets = new RecordMap<{ with: string; tick: number }>().watched((id) => this.touch('meeting', id));
   /** Count of passive rows (the cap of 15.5 counts these). */
   passiveCount = 0;
 
-  readonly live: ClockRec;
+  live: ClockRec;
   /** While the live clock is held in its resume window: the up-time it runs again at. */
   liveHeldUntilUpMs: number | null = null;
 
@@ -136,7 +179,28 @@ export class UniverseCore {
   private upOverride: number | null = null;
   private counter = 0;
 
-  constructor(deps: UniverseDeps) {
+  /**
+   * WHAT CHANGED SINCE THE LAST BATCH (review 1, finding 3): the records whose document is written ahead by
+   * the next `flush`, by table and key; the tables to be looked through whole; the vessel rows to be written
+   * whole, and those of which only the live part moved (`VesselLive`). `written` is the text of every
+   * document the store holds, by table and key: a record that was touched and did not change is not written.
+   */
+  readonly changed = {
+    keys: new Map<DirectoryTable, Set<string>>(),
+    tables: new Set<DirectoryTable>(),
+    rows: new Set<string>(),
+    mirrors: new Set<string>(),
+    written: new Map<DirectoryTable, Map<string, string>>(),
+  };
+
+  /** A directory that was restored from a store: the up-time and the wall time of the last batch the store held (what `Universe.restarted` measures the outage from). Null for a universe that began here. */
+  restoredAt: { upMs: number; wallMs: number } | null = null;
+
+  /** What every row of this directory tells its changes to (`VesselRec.watch`). */
+  readonly rowWatch = { rows: this.changed.rows, live: this.changed.mirrors };
+
+  /** `stored`: what a store holds of this universe (a restart, ./restore.ts); absent, a new universe begins. */
+  constructor(deps: UniverseDeps, stored: StoredUniverse | null = null) {
     this.defs = deps.defs;
     this.system = deps.system;
     this.rules = deps.rules;
@@ -146,10 +210,120 @@ export class UniverseCore {
     // TOP of the body's declared elevation range: conservative, and never a height query on a body that
     // may not be loaded.
     this.terrainHeight = deps.terrainHeight ?? ((bodyId: string): number => deps.defs.bodies[bodyId]?.terrain?.maxElevation ?? 0);
-    this.craftIds = deps.craftIds ?? seededCraftIds();
+    // The default source of craft ids: a counter per vehicle (the ids of `seededCraftIds`), KEPT IN THE STATE
+    // so that a restart goes on counting: an id is never issued twice.
+    this.craftIds = deps.craftIds ?? {
+      next: (vehicleId: string): string => {
+        const n = (this.craftIssued.get(vehicleId) ?? 0) + 1;
+        this.craftIssued.set(vehicleId, n);
+        this.touch('meta', 'ids');
+        const id = n === 1 ? vehicleId : `${vehicleId}-${n}`;
+        assertIssuedId(id, 'universe');
+        return id;
+      },
+    };
     this.live = newClock('live', 'live', deps.epochTick, this.upNow(), 1, null);
+    if (stored) {
+      this.batchSeq = stored.seq;
+      this.restoredAt = { upMs: stored.upMs, wallMs: stored.wallMs };
+      loadState(this, stored, {
+        ids: (counter, timerSeq) => {
+          this.counter = counter;
+          this.timerSeq = timerSeq;
+        },
+        timer: (t) => {
+          this.timerByKey.set(t.key, t);
+          this.timers.push(t);
+        },
+      });
+      // (Sorted by up-time and order, the array is the heap it must be.)
+      this.timers.sort((a, b) => a.upMs - b.upMs || a.seq - b.seq);
+      return;
+    }
     this.clocks.set(this.live.id, this.live);
+    this.touch('meta', 'rules');
     this.write({ kind: 'clock', clockId: 'live', clock: { id: 'live', kind: 'live', tick0: this.live.tick0, anchorUpMs: this.live.anchorUpMs, rate: 1, untilTick: null } });
+  }
+
+  /** The launch requests that wait for a pad, in order of arrival. (Whoever reads them may change one: the queue is looked through at the next batch.) */
+  get queue(): QueueEntry[] {
+    this.changed.tables.add('queue');
+    return this.waiting;
+  }
+
+  set queue(entries: QueueEntry[]) {
+    this.changed.tables.add('queue');
+    this.waiting = entries;
+  }
+
+  /** The waiting request of order number `seq`, and the order numbers of all of them, as a store keeps them (./persist.ts: reading these changes nothing). */
+  queueEntry(seq: number): QueueEntry | null {
+    return this.waiting.find((q) => q.seq === seq) ?? null;
+  }
+
+  queueKeys(): string[] {
+    return this.waiting.map((q) => String(q.seq));
+  }
+
+  // ------------------------------------------------------------------------------------ what changed
+
+  /** The record `key` of `table` changed (or may have): its document is written ahead by the next batch when it differs from what the store holds. */
+  touch(table: DirectoryTable, key: string): void {
+    let set = this.changed.keys.get(table);
+    if (!set) this.changed.keys.set(table, (set = new Set()));
+    set.add(key);
+  }
+
+  /**
+   * A RECORD FOR A CALLER THAT MAY CHANGE IT: the clock, the island, the session or the account `id`, looked at
+   * by the next batch (`touch`). The rules that decide take their records through these; what only reads, and
+   * what runs at every control tick of an island (the scheduler, the report, the messages), reads the maps
+   * themselves and says `touch` where it changes something. A record that was touched and did not change
+   * costs one comparison of its document at the batch and writes nothing.
+   */
+  clockOf(id: string): ClockRec | undefined {
+    const clock = this.clocks.get(id);
+    if (clock) this.touch('clock', id);
+    return clock;
+  }
+
+  islandRec(id: string): IslandRec | undefined {
+    const island = this.islands.get(id);
+    if (island) {
+      this.touch('island', id);
+      this.touch('look', id);
+    }
+    return island;
+  }
+
+  pilot(accountId: string): PilotRec | undefined {
+    const pilot = this.pilots.get(accountId);
+    if (pilot) {
+      this.touch('session', accountId);
+      this.touch('input', accountId);
+    }
+    return pilot;
+  }
+
+  accountRec(id: string): AccountRec | undefined {
+    const account = this.accounts.get(id);
+    if (account) this.touch('account', id);
+    return account;
+  }
+
+  /** The index row of a vessel changed otherwise than through `writeRow` (nothing a client is told of): written whole by the next batch. */
+  touchRow(rec: VesselRec): void {
+    this.changed.rows.add(rec.id);
+  }
+
+  /** Only what moves between two written changes of a row changed (`VesselLive`: an island's report, a count of the rules). */
+  touchLive(rec: VesselRec): void {
+    this.changed.mirrors.add(rec.id);
+  }
+
+  /** The counters behind the ids and the timers' order, and the timers themselves, as a store keeps them (./persist.ts). */
+  stateOfTimers(): { counter: number; timerSeq: number; timer: (key: string) => Timer | null; keys: () => string[] } {
+    return { counter: this.counter, timerSeq: this.timerSeq, timer: (key) => this.timerByKey.get(key) ?? null, keys: () => [...this.timerByKey.keys()] };
   }
 
   // ------------------------------------------------------------------------------------------- time
@@ -180,15 +354,23 @@ export class UniverseCore {
 
   /** A deterministic counter for the ids the directory issues itself (clocks, islands, proposals). */
   nextNumber(): number {
+    // (Written ahead in the batch of the decision that used the number, `meta/ids`: an id is durable exactly when
+    // the count above it is, so a restart never issues an id that anything durable names.)
+    this.touch('meta', 'ids');
     return ++this.counter;
   }
 
   // ----------------------------------------------------------------------------------------- timers
 
-  /** Arm (or re-arm) the timer `key` for `upMs`. */
-  arm(key: string, upMs: number, fn: () => void): void {
+  /**
+   * Arm (or re-arm) the timer `key` for `upMs`: when it is due, what `kind` names is done with `args`
+   * (./timers.ts: ids and numbers; the timer is written ahead as it is armed and a restart arms it again).
+   */
+  arm(key: string, upMs: number, kind: string, ...args: TimerArg[]): void {
     this.disarm(key);
-    const timer: Timer = { upMs, seq: this.timerSeq++, key, fn, cancelled: false };
+    const timer: Timer = { upMs, seq: this.timerSeq++, key, kind, args, cancelled: false };
+    this.touch('timer', key);
+    this.touch('meta', 'ids');
     this.timerByKey.set(key, timer);
     // A binary heap ordered by (upMs, seq).
     const heap = this.timers;
@@ -209,6 +391,7 @@ export class UniverseCore {
     if (timer) {
       timer.cancelled = true;
       this.timerByKey.delete(key);
+      this.touch('timer', key);
     }
   }
 
@@ -256,10 +439,13 @@ export class UniverseCore {
       const due = this.nextDueUpMs();
       if (due === null || due > now) break;
       const timer = this.popTimer()!;
-      if (this.timerByKey.get(timer.key) === timer) this.timerByKey.delete(timer.key);
+      if (this.timerByKey.get(timer.key) === timer) {
+        this.timerByKey.delete(timer.key);
+        this.touch('timer', timer.key);
+      }
       this.upOverride = Math.min(now, Math.max(timer.upMs, 0));
       try {
-        timer.fn();
+        timerDue(this, timer.kind, timer.args);
       } finally {
         this.upOverride = null;
       }
@@ -270,32 +456,100 @@ export class UniverseCore {
 
   effect(e: Effect): void {
     this.effects.push(e);
+    // What an effect tells of is a record that changed (or may have): its document is looked at by the next batch.
+    switch (e.kind) {
+      case 'clock':
+        this.touch('clock', e.clockId);
+        break;
+      case 'islandInput':
+      case 'admit':
+      case 'clearing':
+      case 'absorbed':
+        this.touch('island', e.islandId);
+        break;
+      case 'seat':
+        this.touch('session', e.accountId);
+        break;
+      case 'prompt':
+        this.touch('clock', e.clockId);
+        break;
+      default:
+        break;
+    }
   }
 
-  /** Take what the directory decided since the last call, in order. */
+  /**
+   * Take what the directory decided since the last call, in order. (A run of `census` effects, "the census
+   * entry of this row changed", is handed out by vessel id: a screening says it of the rows it walks, and the
+   * order it walks them in is the order of an index, which is not state.)
+   */
   drainEffects(): Effect[] {
     const out = this.effects;
     this.effects = [];
+    this.inCensusOrder(out);
     return out;
+  }
+
+  private inCensusOrder(out: Effect[]): void {
+    for (let i = 0; i < out.length; i++) {
+      if (out[i]!.kind !== 'census') continue;
+      let end = i + 1;
+      while (end < out.length && out[end]!.kind === 'census') end++;
+      if (end - i > 1) {
+        const run = (out.slice(i, end) as Extract<Effect, { kind: 'census' }>[]).sort((a, b) => (a.vesselId < b.vesselId ? -1 : a.vesselId > b.vesselId ? 1 : 0));
+        for (let k = 0; k < run.length; k++) out[i + k] = run[k]!;
+      }
+      i = end - 1;
+    }
   }
 
   write(w: DirectoryWrite): void {
     this.pending.push(w);
+    // (A hand-over and a reservation are events of a change of the vessel's row: the row is in the same batch.)
+    if (w.kind === 'holder' || w.kind === 'reservation') this.changed.rows.add(w.vesselId);
   }
 
-  /** Hand the pending writes to the store as one batch (the host calls it once per control tick or sooner). */
+  /**
+   * Hand the pending writes to the store as one batch (the host calls it once per control tick or sooner):
+   * the events written as they happened, then the document of every record that changed since the last batch
+   * (./persist.ts). A batch is everything a restart needs of the decisions it holds, and nothing is in two.
+   */
   flush(): number {
+    // (A run of forecast segments is written by vessel and tick: a screening computes them for the rows it walks, in the order of an index.)
+    const events = this.pending;
+    for (let i = 0; i < events.length; i++) {
+      if (events[i]!.kind !== 'worldline') continue;
+      let end = i + 1;
+      while (end < events.length && events[end]!.kind === 'worldline') end++;
+      if (end - i > 1) {
+        const run = (events.slice(i, end) as Extract<DirectoryWrite, { kind: 'worldline' }>[]).sort((a, b) => (a.row.vesselId < b.row.vesselId ? -1 : a.row.vesselId > b.row.vesselId ? 1 : a.row.fromTick - b.row.fromTick));
+        for (let k = 0; k < run.length; k++) events[i + k] = run[k]!;
+      }
+      i = end - 1;
+    }
+    // (What is not handed out yet is written as it will be handed out.)
+    if (this.effects.length > 1) this.inCensusOrder(this.effects);
+    collectState(this, this.pending);
     if (this.pending.length === 0) return this.batchSeq;
     const writes = this.pending;
     this.pending = [];
     this.batchSeq++;
-    this.storage.write({ seq: this.batchSeq, upMs: this.up, writes });
+    this.storage.write({ seq: this.batchSeq, upMs: this.up, wallMs: this.wall, writes });
     return this.batchSeq;
   }
 
-  /** The number of the batch that holds, or will hold, everything decided so far (against `storage.durableSeq`: what is not durable yet is provisional, 15.1). */
+  /** Anything is waiting for the next batch: an event, or a record that was touched (it may turn out unchanged). */
+  private get unwritten(): boolean {
+    const c = this.changed;
+    return this.pending.length > 0 || c.keys.size > 0 || c.tables.size > 0 || c.rows.size > 0 || c.mirrors.size > 0 || this.effects.length > 0;
+  }
+
+  /**
+   * The number of the batch that holds, or will hold, everything decided so far (against `storage.durableSeq`:
+   * what is not durable yet is provisional, 15.1; nothing of it may be told to a player before, `ToldAt`).
+   */
   get writeSeq(): number {
-    return this.batchSeq + (this.pending.length > 0 ? 1 : 0);
+    return this.batchSeq + (this.unwritten ? 1 : 0);
   }
 
   get pendingWrites(): number {
@@ -320,6 +574,7 @@ export class UniverseCore {
   addVessel(v: NewVessel, wallMs = this.wall): VesselRec {
     if (this.issuedIds.has(v.id)) throw new Error(`universe: vessel id "${v.id}" was issued before (ids are never reused)`);
     const rec = new VesselRec(v.id, v.kind, v.crafts, v.tick, v.bodyId, v.radius, v.massKg);
+    rec.watch = this.rowWatch;
     rec.landed = v.landed;
     rec.x = v.r.x;
     rec.y = v.r.y;
@@ -387,6 +642,7 @@ export class UniverseCore {
   /** Set the state of a row at a tick. U1: a head never decreases. */
   setState(rec: VesselRec, tick: number, bodyId: string, landed: boolean, r: Vec3, v: Vec3): void {
     if (tick < rec.headTick && !ruleOff('U1.head')) throw new Error(`universe: head of "${rec.id}" would decrease from ${rec.headTick} to ${tick} (U1)`);
+    this.changed.mirrors.add(rec.id);
     rec.headTick = tick;
     rec.bodyId = bodyId;
     rec.landed = landed;
@@ -423,12 +679,41 @@ export class UniverseCore {
       lineageTick: rec.lineageTick,
       expiryBaseWallMs: rec.expiryBaseWallMs,
       expiresWallMs: rec.expiresWallMs,
+      reservationTick: rec.reservation ? rec.reservation.tick : null,
+      pad: rec.pad,
+      fate: rec.clockId !== null && (this.fateWatch.get(rec.clockId)?.has(rec.id) ?? false),
+      live: this.liveOf(rec),
     };
   }
 
+  /** What moves between two written changes of a row (`VesselLive`). */
+  liveOf(rec: VesselRec): VesselLive {
+    return {
+      headTick: rec.headTick,
+      // (Of a tombstone: the state it had when it became one. Not a state of any vessel: a restart holds what the directory held.)
+      state: rec.landed
+        ? { kind: 'landed', bodyId: rec.bodyId, latitude: rec.x, longitude: rec.y, altitude: rec.z }
+        : { kind: 'conic', bodyId: rec.bodyId, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } },
+      radius: rec.radius,
+      massKg: rec.massKg,
+      integrated: rec.integrated,
+      inContact: rec.inContact,
+      softCapture: rec.softCapture,
+      committedUpMs: rec.committedUpMs,
+      revision: rec.revision,
+      toldUpMs: rec.toldUpMs,
+      restSinceTick: rec.restSinceTick,
+      clearedTick: rec.clearedTick,
+    };
+  }
+
+  /**
+   * A change of a row that the census is told of. The row is written ahead by the next batch AS IT STANDS
+   * THEN: one `vessel` write per row and batch, whatever the number of changes (review 1, finding 3).
+   */
   writeRow(rec: VesselRec): void {
     rec.revision++;
-    this.write({ kind: 'vessel', row: this.rowOf(rec) });
+    this.changed.rows.add(rec.id);
     this.effect({ kind: 'census', vesselId: rec.id });
   }
 
@@ -476,8 +761,11 @@ export class UniverseCore {
    * loss is kept for its return (`Universe.removedWhileAway`), the newest `removedShipsMax` of an account.
    */
   wentWhileAway(rec: VesselRec, craft: Craft, ownerId: string, reason: RemovalReason): void {
-    if (this.pilots.has(ownerId) || ruleOff('expiry.removedList')) return;
+    // (An owner whose session is there but whose socket is lost is told nothing now: it is told when it resumes,
+    // or by its next session. At a restart that is every owner.)
+    if (this.pilots.get(ownerId)?.connected || ruleOff('expiry.removedList')) return;
     const list = this.account(ownerId).removedShips;
+    this.touch('account', ownerId);
     list.push({ craftId: craft.craftId, vesselId: rec.id, name: craft.name, vehicleId: craft.vehicleId, reason, removedWallMs: this.wall });
     if (list.length > WIRE_CONSTANTS.removedShipsMax) list.splice(0, list.length - WIRE_CONSTANTS.removedShipsMax);
   }
@@ -538,7 +826,16 @@ export class UniverseCore {
     }
     const before = chain.patches.length;
     const beforeEnd = chain.endTick;
+    const beforeEnded = chain.terminal !== null || chain.capped;
+    const beforeHorizon = chain.horizonTick;
     extendChain(this.system, chain, toTick, { maxPatches: ruleOff('U14.cap') ? Number.MAX_SAFE_INTEGER : this.rules.time.forecastMaxPatches, terrainHeight: this.terrainHeight, lostDistance: this.rules.expiry.lostDistance });
+    if (chain.patches.length !== before || chain.endTick !== beforeEnd || (chain.terminal !== null || chain.capped) !== beforeEnded || chain.horizonTick !== beforeHorizon) {
+      // HOW FAR A CHAIN IS COMPUTED IS STATE (U2: the solid window ends where the computed chain ends). The chain is
+      // a function of where it starts and of the ticks it was asked to reach, in order: those are what is stored
+      // (`chain/<vesselId>`), and a restart computes the same chain from them.
+      (chain.asked ??= []).push(toTick);
+      this.touch('chain', rec.id);
+    }
     if (rec.status === 'passive' && (chain.patches.length !== before || chain.endTick !== beforeEnd) && !ruleOff('U14.segments')) {
       // New forecast patches are worldline segments, published with their validity (U14).
       // A closed orbit that is clear for ever is the row's own state: nothing to store beside it.
@@ -605,7 +902,7 @@ export class UniverseCore {
     if (!a) {
       a = { id, callsign, sessions: 0, lastSessionWallMs: this.wall, links: new Set(), follow: null, timeMessageUpMs: [], cpuSpent: [], lastProposalUpMs: null, cooldowns: new Map(), pressureRetention: null, pressureAtWallMs: null, removedShips: [] };
       this.accounts.set(id, a);
-    }
+    } else this.touch('account', id);
     return a;
   }
 

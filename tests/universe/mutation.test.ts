@@ -65,7 +65,8 @@ describe('the mutation seam', () => {
     }
     expect(offenders).toEqual([]);
     // The module hands out the table, the reader and the one writer: no set, no object that holds one.
-    expect(Object.keys(seam).sort()).toEqual(['RULE_SWITCHES', 'ruleOff', 'switchRulesOff']);
+    // (`anyRuleOff` is a second reader: "is any rule off": the suites' audits stand aside in a mutation run.)
+    expect(Object.keys(seam).sort()).toEqual(['RULE_SWITCHES', 'anyRuleOff', 'ruleOff', 'switchRulesOff']);
     // The reader lives in src/universe alone: a session, a host option or a message cannot carry a switch.
     const outside = files(join(ROOT, 'src')).filter((f) => !f.replace(/\\/g, '/').includes('/src/universe/') && /ruleOff\(/.test(readFileSync(f, 'utf8')));
     expect(outside).toEqual([]);

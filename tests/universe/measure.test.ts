@@ -12,6 +12,7 @@ import { createChain, extendChain, type ScreenCounters } from '@/sim/orbit/conju
 import { VesselRec } from '@/universe/records';
 import { screenVessel } from '@/universe/screening';
 import { orbiter } from '../unit/sim-island/helpers';
+import { MemoryStorage } from '@/universe/memory';
 import { DAY, TPS, YEAR, beside, circular, craft, crossing, debris, fly, rig, ship, type Rig } from './fixtures';
 import { CAPSULE, hostRig } from './hostRig';
 
@@ -206,7 +207,8 @@ describe('measured (the acceptance lines)', () => {
   }, 120_000);
 
   it('directory memory per passive vessel', async () => {
-    const rg = await rig();
+    // (A store that keeps the newest batches and no state: what is measured is the directory, not what a store in the same process holds of it.)
+    const rg = await rig(undefined, undefined, new MemoryStorage(4));
     const count = 50_000;
     shell(rg, 1000, 9);
     rg.effects();

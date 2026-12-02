@@ -16,6 +16,14 @@ export const TPS = TICKS_PER_SECOND;
 export const ticksOf = (seconds: number): number => Math.round(seconds * TPS);
 export const msOf = (seconds: number): number => Math.round(seconds * 1000);
 
+/**
+ * THE ORDER OF A WALK THAT DECIDES OR SAYS SOMETHING (review 1, finding 3): by id. A directory restored from
+ * its store holds its maps and sets in key order, the one that never stopped in the order things happened:
+ * whatever is done to "each island of the clock" or "each clock" in turn is done in this order, in both.
+ */
+export const byId = <T extends { id: string }>(a: T, b: T): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+export const byAccount = <T extends { accountId: string }>(a: T, b: T): number => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0);
+
 /** The account id directory decisions are stamped with as island inputs: it sorts before every account. */
 export const DIRECTORY_ACCOUNT = '';
 
@@ -44,10 +52,52 @@ export type DeferredAct =
  * (`landed` true). Kept flat, on purpose: 50,000 of these are resident.
  */
 export class VesselRec {
-  status: VesselStatus = 'passive';
+  /**
+   * WHO IS TOLD THAT THE ROW CHANGED (review 1, finding 3): the directory's sets of rows to write ahead with
+   * the next batch, whole (`rows`: an index column changed) or their live part alone (`live`: `VesselLive`).
+   * Set when the row enters the directory. THE MEMBERS BELOW THAT ARE WRITTEN AS A PAIR OF ACCESSORS SAY SO
+   * THEMSELVES when they are assigned: no rule has to remember to. What is changed in place is said by
+   * whoever changes it (`UniverseCore.touchRow`): the crafts, a member of the reservation, the kind; and the
+   * state vector and what an island reports with it (`UniverseCore.setState`, `touchLive`).
+   */
+  watch: { rows: Set<string>; live: Set<string> } | null = null;
+
+  private rowChanged(): void {
+    this.watch?.rows.add(this.id);
+  }
+
+  private liveChanged(): void {
+    this.watch?.live.add(this.id);
+  }
+
+  private _status: VesselStatus = 'passive';
+  get status(): VesselStatus {
+    return this._status;
+  }
+  set status(v: VesselStatus) {
+    this._status = v;
+    this.rowChanged();
+  }
+
+  private _islandId: string | null = null;
   /** The island that holds it; null = the directory. */
-  islandId: string | null = null;
-  epoch = 0;
+  get islandId(): string | null {
+    return this._islandId;
+  }
+  set islandId(v: string | null) {
+    this._islandId = v;
+    this.rowChanged();
+  }
+
+  private _epoch = 0;
+  get epoch(): number {
+    return this._epoch;
+  }
+  set epoch(v: number) {
+    this._epoch = v;
+    this.rowChanged();
+  }
+
   headTick: number;
   bodyId: BodyId;
   landed = false;
@@ -59,29 +109,136 @@ export class VesselRec {
   vz = 0;
   radius: number;
   massKg: number;
+
+  private _clockId: string | null = null;
   /** The clock it is on (attended, cruising) or paced by (unattended, reduced, and a passive vessel's pacing clock for its fate). */
-  clockId: string | null = null;
-  reservation: Reservation | null = null;
-  mergedInto: string | null = null;
-  splitInto: string[] | null = null;
-  lineageTick: number | null = null;
+  get clockId(): string | null {
+    return this._clockId;
+  }
+  set clockId(v: string | null) {
+    this._clockId = v;
+    this.rowChanged();
+  }
+
+  private _reservation: Reservation | null = null;
+  get reservation(): Reservation | null {
+    return this._reservation;
+  }
+  set reservation(v: Reservation | null) {
+    this._reservation = v;
+    this.rowChanged();
+  }
+
+  private _mergedInto: string | null = null;
+  get mergedInto(): string | null {
+    return this._mergedInto;
+  }
+  set mergedInto(v: string | null) {
+    this._mergedInto = v;
+    this.rowChanged();
+  }
+
+  private _splitInto: string[] | null = null;
+  get splitInto(): string[] | null {
+    return this._splitInto;
+  }
+  set splitInto(v: string[] | null) {
+    this._splitInto = v;
+    this.rowChanged();
+  }
+
+  private _lineageTick: number | null = null;
+  get lineageTick(): number | null {
+    return this._lineageTick;
+  }
+  set lineageTick(v: number | null) {
+    this._lineageTick = v;
+    this.rowChanged();
+  }
+
   /** Moves with every written change of the row and with every manoeuvre the census is told of (`islands.reportIsland`): the census delta and the planning cache are keyed by it. */
   revision = 0;
   /** Up-time the census was last told of a trajectory of this row that changed otherwise than by coasting (at most once per `censusRefreshInterval`). */
   toldUpMs = 0;
+
+  private _expiryBaseWallMs = 0;
   /** Wall time the expiry rules count from; the date they give (null = not expiring) and the rule that gives it. */
-  expiryBaseWallMs = 0;
-  expiresWallMs: number | null = null;
+  get expiryBaseWallMs(): number {
+    return this._expiryBaseWallMs;
+  }
+  set expiryBaseWallMs(v: number) {
+    this._expiryBaseWallMs = v;
+    this.rowChanged();
+  }
+
+  private _expiresWallMs: number | null = null;
+  get expiresWallMs(): number | null {
+    return this._expiresWallMs;
+  }
+  set expiresWallMs(v: number | null) {
+    this._expiresWallMs = v;
+    this.rowChanged();
+  }
+
+  private _integrated = false;
   /** Not coasting: thrust, atmosphere or contact acts on it (reported by its island). */
-  integrated = false;
-  inContact = false;
-  softCapture = false;
+  get integrated(): boolean {
+    return this._integrated;
+  }
+  set integrated(v: boolean) {
+    if (v !== this._integrated) this.liveChanged();
+    this._integrated = v;
+  }
+
+  private _inContact = false;
+  get inContact(): boolean {
+    return this._inContact;
+  }
+  set inContact(v: boolean) {
+    if (v !== this._inContact) this.liveChanged();
+    this._inContact = v;
+  }
+
+  private _softCapture = false;
+  get softCapture(): boolean {
+    return this._softCapture;
+  }
+  set softCapture(v: boolean) {
+    if (v !== this._softCapture) this.liveChanged();
+    this._softCapture = v;
+  }
+
+  private _pad: string | null = null;
   /** The pad it stands on, as `site/pad`; null when it stands on none. */
-  pad: string | null = null;
+  get pad(): string | null {
+    return this._pad;
+  }
+  set pad(v: string | null) {
+    this._pad = v;
+    this.rowChanged();
+  }
+
+  private _restSinceTick: number | null = null;
   /** A vessel of an island at rest inside a pad's keep-out: the island tick the range first found it there (`pads.recoverResting`, lead decision F15); null otherwise. */
-  restSinceTick: number | null = null;
+  get restSinceTick(): number | null {
+    return this._restSinceTick;
+  }
+  set restSinceTick(v: number | null) {
+    if (v !== this._restSinceTick) this.liveChanged();
+    this._restSinceTick = v;
+  }
+
+  private _clearedTick: number | null = null;
   /** The tick at which it cleared the pad it was launched from (`pads.padCleared`): it is at rest inside a keep-out again only by a report of its island after that. */
-  clearedTick: number | null = null;
+  get clearedTick(): number | null {
+    return this._clearedTick;
+  }
+  set clearedTick(v: number | null) {
+    this._clearedTick = v;
+    this.liveChanged();
+  }
+
+  private _committedUpMs = 0;
   /**
    * Up-time at which ITS PRESENCE WHERE IT IS, ON THE COAST IT IS ON, WAS COMMITTED (U5; lead decision F4 of
    * 2026-12-01, which replaces D9). A passive vessel committed its coast from its head on when it went passive
@@ -91,7 +248,13 @@ export class VesselRec {
    * a cruise, a claim) and again whenever its island reports that its trajectory changed otherwise than by
    * coasting (it was flown to where it is).
    */
-  committedUpMs = 0;
+  get committedUpMs(): number {
+    return this._committedUpMs;
+  }
+  set committedUpMs(v: number) {
+    this._committedUpMs = v;
+    this.liveChanged();
+  }
 
   constructor(
     readonly id: string,
@@ -257,6 +420,8 @@ export interface PilotRec {
   /** Has flown to the craft it was seated in on a pad (9.4: `maxStay` starts then). */
   flown: boolean;
   target: string | null;
+  /** How many entries of its account's removed-while-away list had been stated to this session when its socket was lost (what was added after that is kept for the next session). */
+  removedTold: number;
 }
 
 /** A pad of a site as the directory keeps it: its class, its limits, where it is, and its one timetable. */

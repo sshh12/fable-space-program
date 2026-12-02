@@ -34,7 +34,7 @@ export interface BornVessel {
 }
 
 function enterIsland(u: UniverseCore, island: IslandRec, rec: VesselRec, attended: boolean): void {
-  const clock = u.clocks.get(island.clockId);
+  const clock = u.clockOf(island.clockId);
   u.unindexPassive(rec);
   u.passiveCount--;
   rec.status = attended ? 'attended' : 'unattended';
@@ -47,7 +47,7 @@ function enterIsland(u: UniverseCore, island: IslandRec, rec: VesselRec, attende
 
 /** A vessel is born inside an island at the island's tick (ids are the simulation's, pure functions of ids: a replay issues the same). */
 export function bornInIsland(u: UniverseCore, islandId: string, v: BornVessel): VesselRec | null {
-  const island = u.islands.get(islandId);
+  const island = u.islandRec(islandId);
   if (!island) return null;
   const existing = u.vessels.get(v.id);
   const rec =
@@ -69,7 +69,7 @@ export function dock(u: UniverseCore, baseId: string, otherId: string): VesselRe
   const other = u.vessels.get(otherId);
   if (!base || !other || base === other || base.islandId === null || base.islandId !== other.islandId) return null;
   if (!mayInteract(u, base, other)) return null;
-  const island = u.islands.get(base.islandId);
+  const island = u.islandRec(base.islandId);
   if (!island) return null;
   const tick = island.tick;
   const pilots = [...u.pilotsAboard(base.id), ...u.pilotsAboard(other.id)];
@@ -103,13 +103,13 @@ export function dock(u: UniverseCore, baseId: string, otherId: string): VesselRe
   u.indexOwners(keep);
   for (const rec of gone) {
     island.vessels.delete(rec.id);
-    const clock = rec.clockId !== null ? u.clocks.get(rec.clockId) : null;
+    const clock = rec.clockId !== null ? u.clockOf(rec.clockId) : null;
     clock?.vessels.delete(rec.id);
     u.entomb(rec, tick, keep.id, null);
   }
   for (const p of pilots) {
     p.vesselId = keep.id;
-    const clock = p.clockId !== null ? u.clocks.get(p.clockId) : null;
+    const clock = p.clockId !== null ? u.clockOf(p.clockId) : null;
     const m = clock?.members.get(p.accountId);
     if (m) m.vesselId = keep.id;
     u.effect({ kind: 'seat', accountId: p.accountId, vesselId: keep.id, clockId: p.clockId });
@@ -139,7 +139,7 @@ export interface Piece {
 export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readonly Piece[], seatCraft: (accountId: string) => string | null = () => null): VesselRec[] {
   const whole = u.vessels.get(assemblyVesselId);
   if (!whole || whole.islandId === null || pieces.length < 2) return [];
-  const island = u.islands.get(whole.islandId);
+  const island = u.islandRec(whole.islandId);
   if (!island) return [];
   const tick = island.tick;
   const craftOf = new Map(whole.crafts.map((c) => [c.craftId, c] as const));
@@ -185,7 +185,7 @@ export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readon
     const rec = out[index >= 0 ? index : Math.max(0, keeper)]!;
     p.vesselId = rec.id;
     rec.status = 'attended';
-    const clock = p.clockId !== null ? u.clocks.get(p.clockId) : null;
+    const clock = p.clockId !== null ? u.clockOf(p.clockId) : null;
     const m = clock?.members.get(p.accountId);
     if (m) m.vesselId = rec.id;
     u.effect({ kind: 'seat', accountId: p.accountId, vesselId: rec.id, clockId: p.clockId });
@@ -193,7 +193,7 @@ export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readon
   if (!out.includes(whole)) {
     // The assembly id's last multi-craft piece is gone: a tombstone that names what it became.
     island.vessels.delete(whole.id);
-    const clock = whole.clockId !== null ? u.clocks.get(whole.clockId) : null;
+    const clock = whole.clockId !== null ? u.clockOf(whole.clockId) : null;
     clock?.vessels.delete(whole.id);
     whole.crafts = [];
     u.entomb(whole, tick, null, ids);

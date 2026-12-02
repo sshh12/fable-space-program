@@ -51,6 +51,8 @@ async function strangerClaims(): Promise<Claims> {
   rg.parked('mal-1', 'mal', 0);
   const parked = { p1: rg.parked('p1', 'own1', 150), p2: rg.parked('p2', 'own2', -150), hub: rg.parked('hub', 'own3', 600) };
   parked.hub.rec.crafts[0]!.station = true;
+  // (A craft changed in place, behind the directory's back: the row is said to have changed, as a rule that did it would say.)
+  rg.u.touchRow(parked.hub.rec);
   const policy = { p1: t.advanceLimitDefault * TPS, p2: t.advanceLimitDefault * TPS, hub: t.advanceLimitStation * TPS };
   const start = { p1: rowOf(parked.p1.rec), p2: rowOf(parked.p2.rec), hub: rowOf(parked.hub.rec) };
   /** NOTHING THE STRANGER DOES SHORTENS OR LENGTHENS ANOTHER OWNER'S LIMITS, and no head is past `liveTick + advanceLimit`. */

@@ -60,6 +60,12 @@ export interface ForecastChain {
   capped: boolean;
   /** Patch computations spent on this chain (a cost counter; not state). */
   work: number;
+  /**
+   * The ticks `extendChain` was asked to reach, in order, by the calls that changed the chain (kept by whoever
+   * must make the same chain again: `extendChain` is a function of the chain as it stands and of the tick asked
+   * for, so a new chain from the same start, extended to these ticks in this order, is this chain).
+   */
+  asked?: number[];
 }
 
 export interface ChainOptions {

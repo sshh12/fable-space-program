@@ -155,6 +155,8 @@ describe('the fate of a vessel the directory removes carries the vessel, about i
     expect(rg.u.vessel('wreck')).toMatchObject({ landed: true, bodyId: rg.moon });
     // Neither has a command part or an owner that counts: both expire after their retention; a pilot elsewhere keeps the universe awake.
     for (const id of ['drifting', 'wreck']) for (const c of rg.u.vessel(id)!.crafts) c.command = false;
+    // (Crafts changed in place, behind the directory's back: the rows are said to have changed.)
+    for (const id of ['drifting', 'wreck']) rg.u.touchRow(rg.u.vessel(id)!);
     lunar(rg, 'watch', 'ann', 300_000);
     rg.seat('ann', 'watch');
     rg.run(600 + 120);

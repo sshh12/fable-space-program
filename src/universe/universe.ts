@@ -10,7 +10,8 @@
 import type { PadState, RemovedShip, TimeOffer, TimeRequest, UniverseRules } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
 import { cancelSpawn, flownTo, padCleared, padStates, rangeSafety, recoverResting, rulesChanged, spawn, withdrawPad, type SpawnAnswer } from './pads';
-import type { InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget } from '@/core/contracts/universe';
+import type { InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget, StoredUniverse } from '@/core/contracts/universe';
+import { timerKind } from './timers';
 import type { Vec3 } from '@/core/math/vec3';
 import { fallBehind, holdsAgain, rejoin, rejoinOffer } from './behind';
 import { admit, beginReservation, commit, releaseCopy, requestReservation, type ClaimAnswer } from './claims';
@@ -27,9 +28,33 @@ import { connect, endSeat, seatPilot, socketBack, socketLost, type SeatAnswer } 
 import { ruleOff } from './ruleSwitch';
 import { timeRequest } from './timeRules';
 
+/** The end of the resume window: the live clock runs again. */
+const LIVE_RESUME = timerKind('liveResume', (u) => (u as Universe).resumed());
+
+/**
+ * THE DIRECTORY OF A UNIVERSE THAT WAS RUNNING BEFORE (15.4; review 1, finding 3): every record the store
+ * holds, as it was when the store's last durable batch was written, and everything derived made again from
+ * them (./persist.ts). Nothing is decided, written or told by it: the directory that comes back is the one
+ * that wrote the batch, with the same ids to issue next, the same timers armed for the same up-times in the
+ * same order, the same queue with every place, the same intervals in the same phase. `deps.time` goes on
+ * from `stored.upMs` (up-time does not run while the universe is down: nothing that counts on it expires
+ * across an outage, U19). The rules in force are the store's; `deps.rules` is what a NEW universe starts with
+ * (a new rules document is `setRules`, after).
+ *
+ * WHAT A RESTART IS beyond that is said by the caller, in this order: `noteOutage(from, to)` (the wall time
+ * the universe was down: every expiry date moves by it), `resume(liveTick, buildChanged)` (the resume window:
+ * the live clock and the cohorts are held, 5.2) and, for every session of before, `socketLost` (its socket is
+ * gone: the grace and the latches of U16 begin NOW, in up-time; a session that resumes inside the grace has
+ * its seat, its craft and its place in the queue, and one that does not is ended by the grace as after any
+ * lost socket). `UniverseHost.restore` (./host.ts) does the same for a directory with its islands.
+ */
+export function restoreUniverse(deps: UniverseDeps, stored: StoredUniverse): Universe {
+  return new Universe(deps, stored);
+}
+
 export class Universe extends UniverseCore {
-  constructor(deps: UniverseDeps) {
-    super(deps);
+  constructor(deps: UniverseDeps, stored: StoredUniverse | null = null) {
+    super(deps, stored);
   }
 
   // ------------------------------------------------------------------------------------- the live clock
@@ -43,12 +68,42 @@ export class Universe extends UniverseCore {
     const hold = ruleOff('clock.resume') ? 0 : (buildChanged ? this.rules.time.resumeWindowBuildChange : this.rules.time.resumeWindow) * 1000;
     reanchor(this.live, this.up, liveTick, 0, null, null);
     this.liveHeldUntilUpMs = this.up + hold;
+    this.touch('meta', 'live');
     this.followLive();
-    this.arm('liveResume', this.liveHeldUntilUpMs, () => {
-      reanchor(this.live, this.up, scheduleTick(this.live, this.up), 1, null, null);
-      this.liveHeldUntilUpMs = null;
-      this.followLive();
-    });
+    this.arm('liveResume', this.liveHeldUntilUpMs, LIVE_RESUME);
+  }
+
+  /**
+   * THE RESTART, said once to a directory that was restored (15.4, U16, U19), in the order that matters:
+   *   1. THE OUTAGE: the wall time from the store's last batch to now. Every expiry date moves by it (U19:
+   *      nothing expires because the universe was down). Up-time did not run: no hold, grace, stay or cap that
+   *      counts on it moved or passed.
+   *   2. THE RESUME WINDOW: the live clock stands at the tick its stored mapping gives and is held (30 s; 90 s
+   *      when the build changed), the cohorts with it.
+   *   3. EVERY SESSION'S SOCKET IS GONE: declared lost NOW, in account order. The reconnect grace, the latches
+   *      of U16 and a pad's disconnect grace begin at this up-time. A session that resumes inside its grace
+   *      (`socketBack`) has its seat, its craft, its clock and its place in the launch queue, which it is
+   *      told again there; one that does not is ended by the grace exactly as after any lost socket
+   *      (its craft goes passive or flies on unattended; a seat on a pad is rolled back).
+   * Returns the length of the outage, ms. A universe that was not restored does nothing and answers 0.
+   */
+  restarted(buildChanged: boolean): number {
+    if (!this.restoredAt) return 0;
+    const from = this.restoredAt.wallMs;
+    const down = Math.max(0, this.wall - from);
+    this.restoredAt = null;
+    if (down > 0) noteOutage(this, from, from + down);
+    this.resume(scheduleTick(this.live, this.up), buildChanged);
+    for (const accountId of [...this.pilots.keys()].sort()) socketLost(this, accountId);
+    return down;
+  }
+
+  /** The resume window has passed (the timer `liveResume`): the live clock and the cohorts run again from where they stood. */
+  resumed(): void {
+    reanchor(this.live, this.up, scheduleTick(this.live, this.up), 1, null, null);
+    this.liveHeldUntilUpMs = null;
+    this.touch('meta', 'live');
+    this.followLive();
   }
 
   private followLive(): void {
@@ -120,11 +175,13 @@ export class Universe extends UniverseCore {
     if (!p.flown && p.vesselId !== null) flownTo(this, accountId);
     p.lastInputUpMs = this.up;
     if (stampTick > p.lastStampedTick) p.lastStampedTick = stampTick;
+    this.touch('input', accountId);
   }
 
   setTarget(accountId: string, vesselId: string | null): void {
     const p = this.pilots.get(accountId);
     if (p) p.target = vesselId;
+    this.touch('session', accountId);
   }
 
   abandon(accountId: string, craftId: string): boolean {
@@ -336,6 +393,8 @@ export class Universe extends UniverseCore {
    */
   setRules(rules: UniverseRules): void {
     this.rules = rules;
+    // (The rules in force are part of what a restart reads: `meta/rules`.)
+    this.touch('meta', 'rules');
     rulesChanged(this);
     // (A clock at 1x has no plan the rules could change; one that warps, or is asked to, is planned again by the new ladder, caps and windows.)
     for (const clock of [...this.clocks.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) if (this.clocks.has(clock.id) && (clock.rate > 1 || clock.requestedRate > 1)) planClock(this, clock);

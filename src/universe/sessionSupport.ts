@@ -87,7 +87,7 @@ interface SeatKept {
 
 /** A row of the island's journal, written as the host writes its own. */
 function journal(host: UniverseHost, h: HostedIsland, kind: JournalRow['kind'], input: unknown): void {
-  const row: JournalRow = { islandId: h.id, epoch: host.u.islands.get(h.id)?.epoch ?? 0, kind, tick: h.island.tick, input };
+  const row: JournalRow = { islandId: h.id, epoch: host.u.islandRec(h.id)?.epoch ?? 0, kind, tick: h.island.tick, input };
   if (host.retainJournal) h.journal.push(row);
   host.u.write({ kind: 'journal', row });
 }
@@ -107,7 +107,7 @@ function rowStateOf(host: UniverseHost, vessel: Vessel, bodyId: string, r: Vec3,
 
 /** The copies an island holds go back as they came (U4 RELEASE): a copy is no member to carry through a debug mutator. */
 function releaseCopies(host: UniverseHost, h: HostedIsland): void {
-  const rec = host.u.islands.get(h.id);
+  const rec = host.u.islandRec(h.id);
   if (!rec) return;
   for (const id of [...rec.copies.keys()].sort()) host.u.release(h.id, id, host.epochOf(h.id));
   host.drain();
@@ -149,7 +149,7 @@ function takeAll(host: UniverseHost, h: HostedIsland): Left[] {
  */
 function remake(host: UniverseHost, h: HostedIsland, tick: number, bodyId: string, members: readonly { vessel: Vessel; options: AddOptions }[], seats: readonly SeatKept[]): HostedIsland {
   const u = host.u;
-  const rec = u.islands.get(h.id);
+  const rec = u.islandRec(h.id);
   if (!rec) throw new Error(`universe: the island ${h.id} is not the directory's`);
   // (The steps made since the last row are written before the island they were made on is given up.)
   host.journalOf(h.id, Number.MAX_SAFE_INTEGER);
@@ -196,7 +196,7 @@ function releaseToDirectory(u: Universe, rec: VesselRec, island: IslandRec, tick
     const pair = island.clearing.get(key)!;
     if (pair.a === rec.id || pair.b === rec.id) island.clearing.delete(key);
   }
-  if (rec.clockId !== null) u.clocks.get(rec.clockId)?.vessels.delete(rec.id);
+  if (rec.clockId !== null) u.clockOf(rec.clockId)?.vessels.delete(rec.id);
   rec.clockId = null;
   rec.status = 'passive';
   rec.integrated = false;
@@ -274,7 +274,7 @@ export function debugSetVesselState(host: UniverseHost, time: unknown, tick: num
   if (!rec || rec.status === 'tombstone' || (!h && !at) || !u.defs.bodies[bodyId] || !v3.isFinite(r) || !v3.isFinite(v)) throw new Error('debug.setVesselState: unknown vessel or body, or a state that is not finite');
   if (h && rec.islandId === h.id && rec.status === 'attended') {
     const island = h.island;
-    const islandRec = u.islands.get(h.id)!;
+    const islandRec = u.islandRec(h.id)!;
     const here = island.bodyId;
     const at0 = island.tick;
     const seats = seatsOf(u, island);
@@ -313,7 +313,7 @@ export function debugSetVesselState(host: UniverseHost, time: unknown, tick: num
       const at0 = island.tick;
       journal(host, h, 'remove', { vesselId, reason: 'removed' });
       vessel = island.remove(vesselId, 'removed')!;
-      const islandRec = u.islands.get(h.id);
+      const islandRec = u.islandRec(h.id);
       if (islandRec?.copies.has(vesselId)) u.release(h.id, vesselId, host.epochOf(h.id));
       else if (islandRec && rec.islandId === h.id) {
         if (u.pilotsAboard(vesselId, true).length > 0) throw new Error(`debug.setVesselState: ${vesselId} has a pilot aboard who is not seated in it`);

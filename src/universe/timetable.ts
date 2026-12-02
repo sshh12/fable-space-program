@@ -38,9 +38,20 @@ export interface PadInterval {
 
 import { ruleOff } from './ruleSwitch';
 
+/**
+ * WHAT NAMES AN INTERVAL WITHIN ITS PAD, for ever: the vehicle that stands in it (an id is never reused, and a
+ * vehicle is seated once); an interval without one, its first tick. (NOT the first tick alone: an interval
+ * that was cut to nothing, [t, t), does not keep the next one from being booked at t.) A timer of the
+ * interval and its document in the store carry this name (`interval/<site>/<pad>@<name>`).
+ */
+export const intervalName = (interval: PadInterval): string => interval.vesselId ?? `#${interval.fromTick}`;
+
 export class PadTimetable {
   /** Intervals in tick order. */
   readonly intervals: PadInterval[] = [];
+
+  /** `changed`: told of every interval that was booked, moved or taken out (the directory writes it ahead: `interval/<pad>@<fromTick>`). */
+  constructor(private readonly changed: ((interval: PadInterval) => void) | null = null) {}
 
   /** Index of the first interval whose end is after `tick`. */
   private firstEndingAfter(tick: number): number {
@@ -52,6 +63,11 @@ export class PadTimetable {
       else lo = mid + 1;
     }
     return lo;
+  }
+
+  /** The interval of that name (`intervalName`), or null. */
+  named(name: string): PadInterval | null {
+    return this.intervals.find((i) => intervalName(i) === name) ?? null;
   }
 
   /** The interval that contains `tick`, or null. */
@@ -90,6 +106,7 @@ export class PadTimetable {
     if (!this.isFree(fromTick, length) && !ruleOff('pad.overlap')) throw new Error(`pad timetable: [${fromTick}, ${fromTick + length}) overlaps an interval`);
     const interval: PadInterval = { fromTick, toTick: fromTick + length, vesselId: who.vesselId, accountId: who.accountId, clockId: who.clockId, phase: 'reserved', seatedUpMs: who.upMs ?? 0, flownUpMs: null, stayDeadlineTick: null, stayExtended: false, graceUntilUpMs: null };
     this.intervals.splice(this.firstEndingAfter(fromTick), 0, interval);
+    this.changed?.(interval);
     return interval;
   }
 
@@ -103,6 +120,7 @@ export class PadTimetable {
     let end = Math.max(interval.fromTick, toTick);
     if (next && end > next.fromTick && !ruleOff('pad.overlap')) end = next.fromTick;
     interval.toTick = end;
+    this.changed?.(interval);
     return end;
   }
 
@@ -110,13 +128,14 @@ export class PadTimetable {
   remove(interval: PadInterval): void {
     const index = this.intervals.indexOf(interval);
     if (index >= 0) this.intervals.splice(index, 1);
+    this.changed?.(interval);
   }
 
   /** Drop history that ended before `tick` (nothing can book before the live clock). */
   prune(tick: number): void {
     let n = 0;
     while (n < this.intervals.length && this.intervals[n]!.toTick <= tick && this.intervals[n]!.phase === 'done') n++;
-    if (n > 0) this.intervals.splice(0, n);
+    if (n > 0) for (const gone of this.intervals.splice(0, n)) this.changed?.(gone);
   }
 
   /** No two intervals overlap and they are in order: the invariant of 5.9, checked by the suites. */

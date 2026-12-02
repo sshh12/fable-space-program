@@ -19,12 +19,16 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import { padsOf } from '@/universe/pads';
 import type { VehicleFacts } from '@/universe/records';
 import { mayInteract, solidWindow } from '@/universe/solid';
+import { encodeDoc } from '@/universe/stored';
+import { restoredFrom } from './restore-audit';
 import { TPS, at, beside, circular, coast, craft, rig, rulesWith, type Rig } from './fixtures';
 import { lookAtPads, padFaults, padWatch, padWatchReset, type PadWatch } from './padView';
 
 const SEQUENCES = Number(process.env.FUZZ_SEQUENCES ?? 10_000);
 /** The pad crowd (below): sequences that are almost all pad operations, on pad rules of seconds. */
 const PAD_SEQUENCES = Number(process.env.FUZZ_PAD_SEQUENCES ?? 1_000);
+/** Sequences of each lane that are run a second time with the directory killed and restored every few operations (the gate runs 1,000). */
+const RESTORE_SEQUENCES = Number(process.env.FUZZ_RESTORE_SEQUENCES ?? 60);
 /** The first seed (a failing seed is re-run alone with FUZZ_FROM=<seed> FUZZ_SEQUENCES=1). */
 const FROM = Number(process.env.FUZZ_FROM ?? 1);
 const OPS = 120;
@@ -53,9 +57,21 @@ interface Model {
   /** What a player sees of the pads (./padView.ts): looked at after every operation, its faults counted, not thrown. */
   pads: PadWatch;
   seed: number;
+  /**
+   * The lane of the restore: THE MODEL'S OWN CHOICES do not read the order of the directory's maps (a restored
+   * directory holds them in key order): it picks from, and walks, lists in id order. (The other lanes keep the
+   * order things happened in: their sequences are the sequences of every gate so far.)
+   */
+  ordered: boolean;
 }
 
-const pickOf = <T>(m: Model, list: readonly T[]): T | undefined => list[Math.floor(m.next() * list.length)];
+const nameOf = (x: unknown): string => (typeof x === 'string' ? x : x === null || typeof x !== 'object' ? String(x) : String((x as { id?: string; key?: string; vesselId?: string }).id ?? (x as { key?: string }).key ?? (x as { vesselId?: string }).vesselId ?? ''));
+/** A list as the model walks it: as it is, or by id in the lane of the restore. */
+const inOrder = <T>(m: Model, list: Iterable<T>): T[] => (m.ordered ? [...list].sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : nameOf(a) > nameOf(b) ? 1 : 0)) : [...list]);
+const pickOf = <T>(m: Model, list: readonly T[]): T | undefined => {
+  const from = inOrder(m, list);
+  return from[Math.floor(m.next() * from.length)];
+};
 
 /** The hub every vessel is born near: a high clear orbit, so that warps and jumps are allowed and vessels meet. */
 function hub(rg: Rig, tick: number): { r: Vec3; v: Vec3 } {
@@ -77,7 +93,7 @@ function reportIsland(m: Model, islandId: string, flags: { integrated?: boolean;
   if (!island || !clock) return;
   const tick = Math.max(island.tick, Math.min(rg.u.tickOf(clock), island.mergeTick ?? Infinity));
   const reports = [];
-  for (const id of island.vessels) {
+  for (const id of inOrder(m, island.vessels)) {
     const rec = rg.u.vessels.get(id);
     if (!rec) continue;
     if (rec.landed) {
@@ -98,7 +114,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
     let centre = hub(m.rg, tick);
     // More often than not beside a vessel some island holds, at or before that island's tick: what islands meet.
     const island = pickOf(m, [...m.rg.u.islands.values()]);
-    const member = island ? m.rg.u.vessels.get([...island.vessels][0] ?? '') : null;
+    const member = island ? m.rg.u.vessels.get(inOrder(m, island.vessels)[0] ?? '') : null;
     if (island && member && !member.landed && m.next() < 0.6) {
       const here = stateOf(m.rg, member.id, island.tick);
       if (here) {
@@ -180,7 +196,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
   ['wait', 10, (m) => {
     const seconds = m.next() < 0.7 ? m.next() * 3 : m.next() * 40;
     m.rg.wait(seconds);
-    for (const id of [...m.rg.u.islands.keys()]) reportIsland(m, id);
+    for (const id of inOrder(m, m.rg.u.islands.keys())) reportIsland(m, id);
     m.log.push(`wait ${seconds.toFixed(2)}`);
   }],
   ['flags', 2, (m) => {
@@ -196,7 +212,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
     if (!island || passive.length === 0) return;
     // Mostly the passive vessel nearest the island (that is what an island meets), sometimes any.
     let rec = pickOf(m, passive)!;
-    const member = m.rg.u.vessels.get([...island.vessels][0] ?? '');
+    const member = m.rg.u.vessels.get(inOrder(m, island.vessels)[0] ?? '');
     const taken = passive.filter((r) => r.reservation !== null && r.reservation.islandId !== island.id);
     // Sometimes a vessel another island has reserved: the loser's path.
     if (taken.length > 0 && m.next() < 0.3) rec = pickOf(m, taken)!;
@@ -248,7 +264,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
   ['move', 4, (m) => {
     // A vessel of an island flies somewhere else relative to what the island holds copies of: claims are released, pairs clear.
     const island = pickOf(m, [...m.rg.u.islands.values()]);
-    const rec = island ? m.rg.u.vessels.get([...island.vessels][0] ?? '') : null;
+    const rec = island ? m.rg.u.vessels.get(inOrder(m, island.vessels)[0] ?? '') : null;
     const clock = island ? m.rg.u.clocks.get(island.clockId) : null;
     if (!island || !rec || !clock || rec.landed) return;
     const tick = Math.max(island.tick, Math.min(m.rg.u.tickOf(clock), island.mergeTick ?? Infinity));
@@ -296,7 +312,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
   ['split', 2, (m) => {
     const island = pickOf(m, [...m.rg.u.islands.values()].filter((i) => i.vessels.size > 1));
     if (!island) return;
-    const made = m.rg.u.split(island.id, [[...island.vessels][0]!]);
+    const made = m.rg.u.split(island.id, [inOrder(m, island.vessels)[0]!]);
     m.log.push(`split ${island.id} -> ${made?.id}`);
   }],
   ['fence', 1, (m) => {
@@ -382,7 +398,7 @@ const PAD_OPERATIONS: [string, number, (m: Model) => void][] = [
   ['wait', 12, (m) => {
     const seconds = m.next() < 0.7 ? m.next() * 4 : m.next() * 25;
     m.rg.wait(seconds);
-    for (const id of [...m.rg.u.islands.keys()]) reportIsland(m, id);
+    for (const id of inOrder(m, m.rg.u.islands.keys())) reportIsland(m, id);
     m.log.push(`wait ${seconds.toFixed(2)}`);
   }],
   ['socket', 2, (m) => {
@@ -500,11 +516,41 @@ function invariants(m: Model): void {
   }
 }
 
-function sequence(seed: number, rg: Rig, pads: PadWatch, operations: [string, number, (m: Model) => void][] = OPERATIONS, count = OPS): Model {
+/**
+ * THE LANE OF THE RESTORE (review 1, finding 3). `told`: what the directory says after every operation is
+ * written down: what the operation logged of its answers, every effect, every write of the batches, the
+ * up-time of the next timer. `killEvery`: before every n-th operation THE DIRECTORY IS KILLED AND RESTORED FROM
+ * ITS STORE, at the batch that holds the operation before, with the effects of that operation not yet handed
+ * out (a crash between the write and the telling): the rest of the sequence runs on the restored directory.
+ */
+interface RestoreLane {
+  told: string[];
+  killEvery?: number;
+  kills?: number;
+}
+
+function sequence(seed: number, rg: Rig, pads: PadWatch, operations: [string, number, (m: Model) => void][] = OPERATIONS, count = OPS, lane: RestoreLane | null = null): Model {
   padWatchReset(pads);
-  const m: Model = { rg, next: rng(seed), log: [], heads: new Map(), ever: new Set(), n: 0, reqId: 1, arrivals: [], pads, seed };
+  const m: Model = { rg, next: rng(seed), log: [], heads: new Map(), ever: new Set(), n: 0, reqId: 1, arrivals: [], pads, seed, ordered: lane !== null };
   const total = operations.reduce((n, o) => n + o[1], 0);
+  let batches = rg.storage.batches.length;
   for (let i = 0; i < count; i++) {
+    if (lane) {
+      // The batch of the operation before is written; what it decided for the outside is not handed out yet.
+      rg.u.flush();
+      if (lane.killEvery && i > 0 && i % lane.killEvery === 0) {
+        const kept = rg.storage.batches.slice(batches);
+        const r = restoredFrom(rg, rg.storage.read()!, rg.u.rules);
+        rg.u = r.u;
+        rg.time = r.time;
+        rg.storage = r.storage;
+        // (The store that was read took those batches before the kill: they are part of what is told of the operation.)
+        rg.storage.batches.push(...kept);
+        batches = 0;
+        lane.kills = (lane.kills ?? 0) + 1;
+      }
+    }
+    const logged = m.log.length;
     let roll = m.next() * total;
     let op = operations[0]!;
     for (const candidate of operations) {
@@ -517,8 +563,17 @@ function sequence(seed: number, rg: Rig, pads: PadWatch, operations: [string, nu
     try {
       // FUZZ_TRACE=<file>: the operation about to run and the log so far, written before it runs (to find one that does not end).
       if (process.env.FUZZ_TRACE) appendFileSync(process.env.FUZZ_TRACE, `${i} ${op[0]} | ${m.log.at(-1) ?? ''}\n`);
+      if (lane && i > 0) {
+        // What the operation before decided is told now (after the kill, when there was one), then this one runs.
+        const effects = rg.u.drainEffects();
+        rg.u.flush();
+        const written = rg.storage.batches.slice(batches);
+        batches = rg.storage.batches.length;
+        lane.told.push(`${i - 1} fx ${JSON.stringify(encodeDoc(effects))} w ${JSON.stringify(encodeDoc(written))} due ${rg.u.nextDueUpMs()}`);
+      }
       op[2](m);
       invariants(m);
+      if (lane) lane.told.push(`${i} ${op[0]} ${m.log.slice(logged).join(' ; ')}`);
     } catch (error) {
       throw new Error(`fuzz seed ${seed}, operation ${i} (${op[0]}): ${(error as Error).message}\n${m.log.slice(-25).join('\n')}`);
     }
@@ -603,4 +658,45 @@ describe('what a player sees of a pad, in a pad crowd on directory records (revi
     expect(seats).toBeGreaterThan(0);
     expect(padFaults(pads, 'stayPastCap'), pads.faults.get('stayPastCap')?.first).toBe(0);
   });
+});
+
+describe('a directory killed and restored from its store goes on as the one that never stopped (review 1, finding 3; 15.4)', () => {
+  /**
+   * Each sequence runs twice from the same seed: once on a directory that never stops, once on one that is
+   * killed before every n-th operation (n from 5 to 17 by the seed) and restored from its store, again and again
+   * (a restore of a restore of a restore). EVERYTHING THE TWO SAY IS COMPARED, operation by operation: the
+   * answers the operations log, every effect, every write of every batch, the next timer's up-time. The
+   * invariants of the lane hold on the restored directory throughout (they throw in `sequence`).
+   */
+  async function lane(name: string, rules: Parameters<typeof rig>[0], operations: [string, number, (m: Model) => void][]): Promise<void> {
+    let kills = 0;
+    let lines = 0;
+    for (let seed = FROM; seed < FROM + RESTORE_SEQUENCES; seed++) {
+      const whole: RestoreLane = { told: [] };
+      sequence(seed, await rig(rules), padWatch(), operations, OPS, whole);
+      const killed: RestoreLane = { told: [], killEvery: 5 + (seed % 13) };
+      sequence(seed, await rig(rules), padWatch(), operations, OPS, killed);
+      kills += killed.kills ?? 0;
+      lines += whole.told.length;
+      const at = whole.told.findIndex((line, i) => line !== killed.told[i]);
+      if (at >= 0) {
+        const a = whole.told[at]!;
+        const b = killed.told[at] ?? '(nothing)';
+        let c = 0;
+        while (c < a.length && a[c] === b[c]) c++;
+        throw new Error(`${name}, seed ${seed}, killed every ${killed.killEvery} operations: the restored directory first differs at line ${at} (${a.slice(0, 40)}), column ${c}:\n  never stopped: ...${a.slice(Math.max(0, c - 200), c + 300)}\n  restored:      ...${b.slice(Math.max(0, c - 200), c + 300)}\n  before: ${whole.told.slice(Math.max(0, at - 3), at).map((l) => l.slice(0, 200)).join('\n          ')}`);
+      }
+      expect(killed.told.length).toBe(whole.told.length);
+    }
+    console.log(`fuzz, restored: ${name}: ${RESTORE_SEQUENCES} sequences, ${kills} kills and restores, ${lines} lines of what the directory said, all equal`);
+    expect(kills).toBeGreaterThan(RESTORE_SEQUENCES * 5);
+  }
+
+  it(`the first lane: ${RESTORE_SEQUENCES} sequences, each also killed and restored every 5 to 17 operations: every answer, effect, write and timer equal`, async () => {
+    await lane('the first lane', rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 }, time: { cohortHorizon: 1800 } }), OPERATIONS);
+  }, 1_800_000);
+
+  it(`the pad crowd: ${RESTORE_SEQUENCES} sequences, each also killed and restored every 5 to 17 operations: every answer, effect, write and timer equal`, async () => {
+    await lane('the pad crowd', rulesWith({ pads: { reservationHold: 20, maxStay: 30, stayExtension: 10, maxStayUpTime: 60, disconnectGrace: 10, safingTime: 4, meanCycle: 30 }, time: { cohortHorizon: 1800 }, expiry: { sweepInterval: 1 } }), PAD_OPERATIONS);
+  }, 1_800_000);
 });
