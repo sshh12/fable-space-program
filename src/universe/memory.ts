@@ -23,6 +23,19 @@ export class ManualTime implements UniverseTimeSource {
     return this.wall;
   }
 
+  /**
+   * A CPU clock for the budget of 26 (`limits.replanCpuBudget`), when its owner sets one: a real one (a
+   * measurement), or `cpuPerRead`, which makes every time request cost that many ms (a model: the clock is
+   * read twice about a request). Unset: nothing is charged.
+   */
+  cpuMs?: () => number;
+
+  /** Make every read of the CPU clock `ms` later than the one before: each time request then costs `ms`. */
+  cpuPerRead(ms: number): void {
+    let now = 0;
+    this.cpuMs = () => (now += ms);
+  }
+
   /** The universe runs for `ms`: both clocks move. */
   advance(ms: number): void {
     if (ms < 0) throw new Error('ManualTime: time only moves forward');

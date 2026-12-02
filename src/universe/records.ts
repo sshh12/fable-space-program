@@ -219,6 +219,8 @@ export interface AccountRec {
   follow: string | null;
   /** Rate limits (26): up-times of the last `Time` messages, of the last proposal, and cooldowns by key. */
   timeMessageUpMs: number[];
+  /** 26, `limits.replanCpuBudget`: what the account's time requests took of the directory's CPU, each with the up-time it was spent at (one window of them). Transient. */
+  cpuSpent: { upMs: number; ms: number }[];
   lastProposalUpMs: number | null;
   cooldowns: Map<string, number>;
   /** Retention shortened by the pressure rule, s; null = the rules' retention. */

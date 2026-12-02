@@ -135,3 +135,57 @@ export function conicMinima(a: ConicElements, b: ConicElements, samples = 72): C
   out.sort((p, q) => p.distance - q.distance);
   return out;
 }
+
+/** The radii a conic takes over the true anomalies [nu - half, nu + half], m (a closed conic; `half` under a quarter turn). */
+function radialRange(c: ConicElements, nu: number, half: number): { lo: number; hi: number } {
+  const at = (x: number): number => c.p / (1 + c.e * Math.cos(x));
+  let lo = Math.min(at(nu - half), at(nu), at(nu + half));
+  let hi = Math.max(at(nu - half), at(nu), at(nu + half));
+  // The periapsis (nu = 0) or the apoapsis (nu = pi) inside the arc is the extreme.
+  const turn = 2 * Math.PI;
+  const fromPeri = Math.abs(nu - turn * Math.round(nu / turn));
+  if (fromPeri <= half) lo = c.p / (1 + c.e);
+  if (Math.PI - fromPeri <= half) hi = c.p / (1 - c.e);
+  return { lo, hi };
+}
+
+/** The widest arc about a node, as a sine, for which `conicsApart` decides: beyond it the planes are too near each other and the minima are searched. */
+const APART_MAX_SINE = 0.5;
+
+/**
+ * A CERTAIN "NO" for the path filter, without a search (review 1, finding 11): true when two CLOSED conics
+ * about one body are nowhere within `d` of each other, whatever the phases. Never true for a pair that does
+ * come that close; false means "not decided here" (search the minima).
+ *
+ * Two points within `d` of each other are each within `d` of the OTHER orbit's plane. A point of A at the
+ * in-plane angle theta from the line of nodes is `r sin(theta) sin(I)` from B's plane (I: the angle between
+ * the planes), so it lies within `asin(d / (rp sin I))` of a node, and so does the point of B, about the same
+ * node. Their radii then differ by `d` at most. When the radii A takes over its arc about a node and the
+ * radii B takes over its arc there are further apart than `d`, at both nodes, the conics are apart.
+ */
+export function conicsApart(a: ConicElements, b: ConicElements, d: number): boolean {
+  if (a.period === null || b.period === null || !(a.e < 1) || !(b.e < 1) || !(d >= 0)) return false;
+  // The line of nodes: W_a x W_b, whose length is sin(I).
+  const nx = a.W.y * b.W.z - a.W.z * b.W.y;
+  const ny = a.W.z * b.W.x - a.W.x * b.W.z;
+  const nz = a.W.x * b.W.y - a.W.y * b.W.x;
+  const sinI = Math.sqrt(nx * nx + ny * ny + nz * nz);
+  if (!(sinI > 0)) return false;
+  const sa = d / ((a.p / (1 + a.e)) * sinI);
+  const sb = d / ((b.p / (1 + b.e)) * sinI);
+  if (!(sa <= APART_MAX_SINE) || !(sb <= APART_MAX_SINE)) return false;
+  const ha = Math.asin(sa);
+  const hb = Math.asin(sb);
+  const ux = nx / sinI;
+  const uy = ny / sinI;
+  const uz = nz / sinI;
+  // The anomaly of the ascending node direction on each conic; the other node is half a turn on.
+  const nuA = Math.atan2(ux * a.Q.x + uy * a.Q.y + uz * a.Q.z, ux * a.P.x + uy * a.P.y + uz * a.P.z);
+  const nuB = Math.atan2(ux * b.Q.x + uy * b.Q.y + uz * b.Q.z, ux * b.P.x + uy * b.P.y + uz * b.P.z);
+  for (const turn of [0, Math.PI]) {
+    const ra = radialRange(a, nuA + turn, ha);
+    const rb = radialRange(b, nuB + turn, hb);
+    if (!(ra.lo > rb.hi + d || rb.lo > ra.hi + d)) return false;
+  }
+  return true;
+}

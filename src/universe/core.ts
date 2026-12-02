@@ -22,6 +22,9 @@ import { seededCraftIds, type CraftIdSource } from '@/sim/vessel';
 import { TPS, VesselRec, ticksOf, type AccountRec, type ClockRec, type Craft, type DeferredAct, type Effect, type IslandRec, type PadRec, type PilotRec, type QueueEntry } from './records';
 import { ruleOff } from './ruleSwitch';
 
+/** Entries of `shellLog` kept (a cache bound, not a rule: a kept screening that is older is made again). */
+const SHELL_LOG_KEPT = 4096;
+
 export interface UniverseDeps {
   defs: DefLibrary;
   system: BodySystem;
@@ -86,6 +89,15 @@ export class UniverseCore {
   readonly deferred = new Map<string, DeferredAct[]>();
   /** The per-body passive index: closed orbits that are clear for ever, by the body they circle. */
   readonly shells = new Map<string, Set<string>>();
+  /**
+   * Every row that ENTERED a shell, in order (review 1, finding 11): a screening that was kept for a trajectory
+   * asks only the rows written here since (`screening.shellCandidates`). The newest `SHELL_LOG_KEPT`; a kept
+   * screening older than the log is made again. Derived: empty after a restart, when nothing is kept either.
+   */
+  shellLog: { seq: number; id: string; bodyId: string }[] = [];
+  shellSeq = 0;
+  /** What the screenings have cost so far, counted (a measure for an operator and the suites; no rule reads it): rows of a shell whose band and path were asked. */
+  readonly screenWork = { rowsAsked: 0 };
   /** Passive vessels whose chain can leave its first conic (a sphere of influence, a horizon), and landed ones. */
   readonly wanderers = new Set<string>();
   /** Passive vessels with a pacing clock and a horizon to watch (U13), by pacing clock id. */
@@ -473,6 +485,8 @@ export class UniverseCore {
       let set = this.shells.get(rec.bodyId);
       if (!set) this.shells.set(rec.bodyId, (set = new Set()));
       set.add(rec.id);
+      this.shellLog.push({ seq: ++this.shellSeq, id: rec.id, bodyId: rec.bodyId });
+      if (this.shellLog.length > 2 * SHELL_LOG_KEPT) this.shellLog.splice(0, this.shellLog.length - SHELL_LOG_KEPT);
     } else this.wanderers.add(rec.id);
   }
 
@@ -570,7 +584,7 @@ export class UniverseCore {
   account(id: string, callsign = id): AccountRec {
     let a = this.accounts.get(id);
     if (!a) {
-      a = { id, callsign, sessions: 0, lastSessionWallMs: this.wall, links: new Set(), follow: null, timeMessageUpMs: [], lastProposalUpMs: null, cooldowns: new Map(), pressureRetention: null, pressureAtWallMs: null };
+      a = { id, callsign, sessions: 0, lastSessionWallMs: this.wall, links: new Set(), follow: null, timeMessageUpMs: [], cpuSpent: [], lastProposalUpMs: null, cooldowns: new Map(), pressureRetention: null, pressureAtWallMs: null };
       this.accounts.set(id, a);
     }
     return a;

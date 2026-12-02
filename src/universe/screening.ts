@@ -7,7 +7,9 @@
  * radial band before any chain is built; `wanderers` (everything whose coast can leave its first conic)
  * are always looked at. A passive vessel is screened only inside its solid window for the viewer.
  */
-import { TICK_FOR_EVER, patchBand, screenChain, type ForecastChain, type ScreenCounters, type ScreenHit, type ScreenObject } from '@/sim/orbit/conjunction';
+import { conicFromState } from '@/core/math/conic';
+import { propagate } from '@/sim/orbit';
+import { TICK_FOR_EVER, conicsApart, patchBand, screenChain, type ChainPatch, type ForecastChain, type ScreenCounters, type ScreenHit, type ScreenObject } from '@/sim/orbit/conjunction';
 import { committedTick, limit, scheduleTick } from './clock';
 import { rearmClock } from './clockPlan';
 import type { UniverseCore } from './core';
@@ -35,6 +37,145 @@ export function bandOf(u: UniverseCore, rec: VesselRec): { rp: number; ra: numbe
 }
 
 /**
+ * THE SHELL, SORTED OUT BEFORE ANY CHAIN IS MADE (review 1, finding 11; lead decision F11). The clear orbits
+ * about a body are thousands; a screening made a chain and searched the minima of two conics for every one of
+ * them that shared the mover's radial band, at every request. Three certain "no"s are asked of each row first,
+ * from the row alone (no chain, no search), in the order of their cost:
+ *
+ *   THE PLANE   (a short interval: a departure, an arrival). A clear orbit stays in its plane. The mover is
+ *               `|W . r|` from that plane at the interval's beginning and comes no nearer than its fastest
+ *               speed (at its periapsis) times the interval lets it: further than the reach, it is not met.
+ *   THE BAND    the two radial bands do not come within reach (as before).
+ *   THE PATHS   `conicsApart`: the two conics are nowhere within reach of each other, whatever the phases.
+ *
+ * What is left (a few of ten thousand) is screened exactly, as before: the answer is the same answer.
+ *
+ * KEPT, AND RE-SCREENED INCREMENTALLY. The band and the paths do not depend on the interval, so for a mover
+ * on ONE conic (a single patch: a closed orbit that is clear) the rows they leave are kept with the mover's
+ * chain (`KeptShell`: the chain object is the trajectory; a changed trajectory is another object). The next
+ * screening of that trajectory asks only those rows and THE ROWS THAT ENTERED THE SHELL SINCE (`shellLog`: every
+ * row that becomes a clear passive orbit is written there, in order). A row that left the shell, was reserved
+ * or changed is seen as it stands when it is asked.
+ */
+interface KeptShell {
+  chain: ForecastChain;
+  bodyId: string;
+  /** What the kept answer depends on beside the trajectory: the reach of the mover beyond a row's own radius. */
+  reach: number;
+  /** `shellSeq` when the rows were sorted out. */
+  seq: number;
+  /** The rows the band and the paths did not exclude, by id. */
+  near: string[];
+}
+
+/** Kept shells held at once (a cache: one per vessel that warps; the oldest goes). */
+const KEPT_SHELLS = 256;
+const keptShells = new WeakMap<UniverseCore, Map<string, KeptShell>>();
+
+/** The rows of the shells the mover's chain passes that are not certainly out of reach over [fromTick, toTick], by id. */
+function shellCandidates(u: UniverseCore, mover: VesselRec, chain: ForecastChain, clock: ClockRec | null, viewer: Viewer, fromTick: number, toTick: number, margin: number): string[] {
+  const patches = chain.patches.filter((p) => p.toTick >= fromTick && p.fromTick <= toTick);
+  const out: string[] = [];
+  const single = patches.length === 1 && chain.patches.length === 1 ? patches[0]! : null;
+  let kept = keptShells.get(u);
+  if (!kept) keptShells.set(u, (kept = new Map()));
+  const reach = mover.radius + margin;
+  if (single && !ruleOff('screen.kept')) {
+    const known = kept.get(mover.id);
+    const log = u.shellLog;
+    // Kept for this very trajectory, and every row that entered the shell since is still in the log.
+    if (known && known.chain === chain && known.bodyId === single.bodyId && known.reach === reach && (log.length === 0 ? known.seq === u.shellSeq : known.seq >= log[0]!.seq - 1)) {
+      const again = new Set(known.near);
+      for (let i = log.length - 1; i >= 0 && log[i]!.seq > known.seq; i--) {
+        const rec = log[i]!.bodyId === single.bodyId ? u.vessels.get(log[i]!.id) : null;
+        if (rec && rec !== mover && rec.status === 'passive' && !pathsApart(u, single, rec, reach)) again.add(rec.id);
+      }
+      known.near = [...again].filter((id) => u.shells.get(single.bodyId)?.has(id)).sort();
+      known.seq = u.shellSeq;
+      return shortInterval(u, mover, single, known.near, fromTick, toTick, margin);
+    }
+  }
+  const seenBodies = new Set<string>();
+  for (const patch of patches) {
+    const shell = u.shells.get(patch.bodyId);
+    if (!shell || seenBodies.has(patch.bodyId)) continue;
+    seenBodies.add(patch.bodyId);
+    const own = patches.filter((p) => p.bodyId === patch.bodyId);
+    const plane = single ? planeTest(u, single, fromTick, toTick) : null;
+    const near: string[] = [];
+    for (const id of shell) {
+      const rec = u.vessels.get(id);
+      if (!rec || rec === mover) continue;
+      if (plane && plane(rec, reach + rec.radius)) continue;
+      if (own.every((p) => pathsApart(u, p, rec, reach))) continue;
+      out.push(id);
+      near.push(id);
+    }
+    // (The plane depends on the interval: what is kept is sorted out without it, at the next long screening.)
+    if (single && !plane && !ruleOff('screen.kept')) {
+      if (!kept.has(mover.id) && kept.size >= KEPT_SHELLS) kept.delete(kept.keys().next().value as string);
+      kept.set(mover.id, { chain, bodyId: single.bodyId, reach, seq: u.shellSeq, near: near.sort() });
+    }
+  }
+  return out;
+}
+
+/** The band and the paths: true when the row's conic never comes within `reach` plus its radius of the patch's. */
+function pathsApart(u: UniverseCore, patch: ChainPatch, rec: VesselRec, reach: number): boolean {
+  u.screenWork.rowsAsked++;
+  if (rec.bodyId !== patch.bodyId || rec.landed) return false;
+  const band = patchBand(patch);
+  const b = bandOf(u, rec);
+  const d = reach + rec.radius;
+  if (band.rp > b.ra + d || b.rp > band.ra + d) return true;
+  if (ruleOff('screen.paths')) return false;
+  const conic = u.chains.get(rec.id)?.patches[0]?.orbit.conic ?? conicFromState(u.system.body(rec.bodyId).mu, { x: rec.x, y: rec.y, z: rec.z }, { x: rec.vx, y: rec.vy, z: rec.vz }, rec.headTick / TPS);
+  return conicsApart(patch.orbit.conic, conic, d);
+}
+
+/**
+ * The plane test of an interval that is short against the mover's way round its orbit; null when it would
+ * exclude nothing (the mover crosses every plane in the interval). The answer: true when the row's plane is
+ * out of the mover's reach for the whole interval.
+ */
+function planeTest(u: UniverseCore, patch: ChainPatch, fromTick: number, toTick: number): ((rec: VesselRec, reach: number) => boolean) | null {
+  if (ruleOff('screen.plane')) return null;
+  const c = patch.orbit.conic;
+  const at = chainStateOfPatch(patch, Math.max(fromTick, patch.fromTick));
+  if (!at || c.period === null) return null;
+  // The fastest the mover is anywhere on its conic (at its periapsis), for the whole interval.
+  const travel = Math.sqrt(c.mu / c.p) * (1 + c.e) * ((toTick - fromTick) / TPS);
+  const r = Math.sqrt(at.x * at.x + at.y * at.y + at.z * at.z);
+  if (!(travel < r)) return null;
+  return (rec, reach) => {
+    if (rec.bodyId !== patch.bodyId) return false;
+    const hx = rec.y * rec.vz - rec.z * rec.vy;
+    const hy = rec.z * rec.vx - rec.x * rec.vz;
+    const hz = rec.x * rec.vy - rec.y * rec.vx;
+    const h = Math.sqrt(hx * hx + hy * hy + hz * hz);
+    return h > 0 && Math.abs(hx * at.x + hy * at.y + hz * at.z) > (reach + travel) * h;
+  };
+}
+
+/** Position on a patch at a tick about the patch's body. */
+function chainStateOfPatch(patch: ChainPatch, tick: number): { x: number; y: number; z: number } | null {
+  const s = propagate(patch.orbit, tick / TPS);
+  return Number.isFinite(s.r.x) ? s.r : null;
+}
+
+/** The kept rows of a mover on one conic, for this interval: the plane test sorts out those the interval cannot reach. */
+function shortInterval(u: UniverseCore, mover: VesselRec, patch: ChainPatch, near: readonly string[], fromTick: number, toTick: number, margin: number): string[] {
+  const plane = planeTest(u, patch, fromTick, toTick);
+  if (!plane) return [...near];
+  const out: string[] = [];
+  for (const id of near) {
+    const rec = u.vessels.get(id);
+    if (rec && !plane(rec, mover.radius + margin + rec.radius)) out.push(id);
+  }
+  return out;
+}
+
+/**
  * The objects a chain is screened against over [fromTick, toTick] for a viewer: every passive vessel that
  * is not reserved by another clock, with the ticks between which it is solid, and the other coasting
  * vessels of `clock`. `margin` widens the band filter by the largest threshold in play.
@@ -51,21 +192,9 @@ export function screenObjects(u: UniverseCore, mover: VesselRec, chain: Forecast
     if (!c) return;
     out.push({ id: rec.id, radius: rec.radius, chain: c, fromTick: rec.headTick, toTick: w.toTick });
   };
-  const seenBodies = new Set<string>();
-  for (const patch of chain.patches) {
-    if (patch.toTick < fromTick || patch.fromTick > toTick) continue;
-    const band = patchBand(patch);
-    const shell = u.shells.get(patch.bodyId);
-    if (!shell || seenBodies.has(patch.bodyId)) continue;
-    seenBodies.add(patch.bodyId);
-    for (const id of shell) {
-      const rec = u.vessels.get(id);
-      if (!rec || rec === mover) continue;
-      const b = bandOf(u, rec);
-      const reach = mover.radius + rec.radius + margin;
-      if (band.rp > b.ra + reach || b.rp > band.ra + reach) continue;
-      push(rec);
-    }
+  for (const id of shellCandidates(u, mover, chain, clock, viewer, fromTick, toTick, margin)) {
+    const rec = u.vessels.get(id);
+    if (rec) push(rec);
   }
   for (const id of u.wanderers) {
     const rec = u.vessels.get(id);

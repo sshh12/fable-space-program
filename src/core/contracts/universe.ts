@@ -33,6 +33,13 @@ import type { Vec3 } from '../math/vec3';
 export interface UniverseTimeSource {
   upMs(): number;
   wallMs(): number;
+  /**
+   * The CPU time the directory's thread has spent, ms, from any origin: read twice about a time request to
+   * charge the account for what its planning took (`UniverseRules.limits.replanCpuBudget`; review 1, finding
+   * 11). A server hands in a monotonic clock of its process; absent, nothing is charged and no request is
+   * answered "busy". It decides NO state of the universe but that refusal: a replay hands in none.
+   */
+  cpuMs?(): number;
 }
 
 /**

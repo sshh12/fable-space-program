@@ -15,6 +15,7 @@ import {
   chainHorizon,
   chainStateAt,
   conicMinima,
+  conicsApart,
   createChain,
   extendChain,
   inPhaseTick,
@@ -154,6 +155,68 @@ describe('forecast chains (U14)', () => {
 });
 
 describe('the minimum distance of two conics', () => {
+  // The certain "no" of the path filter (review 1, finding 11): it may leave a pair undecided, never call a pair apart that is not.
+  it('conicsApart never says "apart" of two conics that come within the distance: 4,000 seeded pairs of a crowded shell against a brute-force minimum over both curves, and it decides nearly all of them', () => {
+    const next = rng(11);
+    const elliptic = (rp: number, ra: number, inc: number, lan: number, arg: number): Orbit => {
+      const s = circular(rp, inc, lan, arg);
+      return orbitOf({ r: s.r, v: v3.scale(v3.normalize(s.v), Math.sqrt(mu * (2 / rp - 2 / (rp + ra)))) });
+    };
+    /** The least distance of two closed conics, by brute force: 360 points of A against the nearest of 360 points of B, refined five times about the best pair. */
+    const least = (a: Orbit, b: Orbit): number => {
+      const pts = (o: Orbit, from: number, to: number, n: number): Vec3[] => Array.from({ length: n + 1 }, (_, i) => conicPosition(o.conic, from + ((to - from) * i) / n));
+      let span = Math.PI;
+      let ca = 0;
+      let cb = 0;
+      let best = Infinity;
+      for (let round = 0; round < 5; round++) {
+        const pa = pts(a, ca - span, ca + span, 360);
+        const pb = pts(b, cb - span, cb + span, 360);
+        let ia = 0;
+        let ib = 0;
+        best = Infinity;
+        for (let i = 0; i < pa.length; i++) {
+          for (let j = 0; j < pb.length; j++) {
+            const d = v3.dist(pa[i]!, pb[j]!);
+            if (d < best) {
+              best = d;
+              ia = i;
+              ib = j;
+            }
+          }
+        }
+        ca = ca - span + (2 * span * ia) / 360;
+        cb = cb - span + (2 * span * ib) / 360;
+        span /= 40;
+      }
+      return best;
+    };
+    let decided = 0;
+    let checked = 0;
+    const PAIRS = 4000;
+    for (let i = 0; i < PAIRS; i++) {
+      const a = elliptic(6_900_000 + next() * 150_000, 7_050_000 + next() * 150_000, next() * Math.PI, next() * 2 * Math.PI, next() * 2 * Math.PI);
+      const b = elliptic(6_990_000 + next() * 10_000, 7_000_000 + next() * 10_000, next() * Math.PI, next() * 2 * Math.PI, next() * 2 * Math.PI);
+      const d = 20 + next() * 2000;
+      const apart = conicsApart(a.conic, b.conic, d);
+      if (apart) decided++;
+      // The brute force is slow: every pair the filter calls apart in the first 60, and every 100th after.
+      if (apart && (i < 60 || i % 100 === 0)) {
+        checked++;
+        expect(least(a, b), `pair ${i}: called apart at ${d.toFixed(0)} m`).toBeGreaterThan(d);
+      }
+      // The search agrees: a pair the minima find within the distance is never called apart.
+      const minima = conicMinima(a.conic, b.conic);
+      if (minima.length > 0 && minima[0]!.distance <= d) expect(apart, `pair ${i}: the minima find ${minima[0]!.distance.toFixed(1)} m within ${d.toFixed(0)} m`).toBe(false);
+    }
+    expect(checked).toBeGreaterThan(60);
+    expect(decided / PAIRS).toBeGreaterThan(0.9);
+    // What it does not decide: open conics, and planes too near each other.
+    const flat = elliptic(7_000_000, 7_000_000, 0.4, 0.2, 0.3);
+    const flat2 = elliptic(7_300_000, 7_300_000, 0.4 + 1e-6, 0.2, 0.3);
+    expect(conicsApart(flat.conic, flat2.conic, 100)).toBe(false);
+  }, 120_000);
+
   it('two circles of one radius in different planes cross on their node line, twice', () => {
     const a = orbitOf(circular(6_871_000, 0.4, 0.2, 0.3));
     const b = orbitOf(circular(6_871_000, 1.2, 1.9, 2.0));

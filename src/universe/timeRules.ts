@@ -58,8 +58,59 @@ function setAccepted(u: UniverseCore, clock: ClockRec, author: string, others: I
   for (const m of clock.members.values()) m.accepted = clock.acceptedBy.has(m.accountId);
 }
 
+/**
+ * 26, `limits.replanCpuBudget` (review 1, finding 11; lead decision F11): THE DIRECTORY'S CPU TIME ONE ACCOUNT'S
+ * TIME REQUESTS MAY SPEND ON PLANNING inside every `timeMessageWindow`. Every time request of an account is
+ * timed (`UniverseTimeSource.cpuMs`, handed in by whoever may read a clock; without it nothing is counted) and
+ * what it took is on the account's books for one window. A request that WOULD PLAN (a rate above the one in
+ * force, a warp-to, a jump, an ask-to-advance) while the books stand at the budget or above is answered
+ * "Busy: try again in N s", N the seconds until enough has left the window; nothing is queued. A request that
+ * slows the clock, stops it or holds is never refused for it (U7, U17: hold is always available).
+ * So one account costs the thread, per window, at most the budget and the one plan that took it over.
+ */
+function cpuWait(u: UniverseCore, accountId: string): number {
+  const a = u.account(accountId);
+  const windowMs = u.rules.limits.timeMessageWindow * 1000;
+  a.cpuSpent = a.cpuSpent.filter((s) => u.up - s.upMs < windowMs);
+  let sum = 0;
+  for (const s of a.cpuSpent) sum += s.ms;
+  const budget = u.rules.limits.replanCpuBudget;
+  if (sum < budget) return 0;
+  // The up-time at which enough of the oldest has left the window.
+  for (const s of a.cpuSpent) {
+    sum -= s.ms;
+    if (sum < budget) return Math.max(1, Math.ceil((s.upMs + windowMs - u.up) / 1000));
+  }
+  return Math.max(1, Math.ceil(windowMs / 1000));
+}
+
+/** True for a request that can make the directory plan: screen a trajectory, re-plan a clock at a higher rate. */
+function wouldPlan(u: UniverseCore, accountId: string, request: TimeRequest): boolean {
+  if (request.kind === 'warpTo' || request.kind === 'jumpToTick' || request.kind === 'jumpToClock' || request.kind === 'askAdvance') return true;
+  if (request.kind !== 'setRate') return false;
+  const pilot = u.pilots.get(accountId);
+  const clock = pilot && pilot.clockId !== null ? u.clocks.get(pilot.clockId) : null;
+  const asked = WARP_LEVELS[Math.max(0, Math.min(WARP_LEVELS.length - 1, Math.round(request.warpIndex)))]!;
+  return asked > u.rules.time.physicsWarpMax && (!clock || asked > clock.rate);
+}
+
 /** The one entry: a `Time` message of a pilot. */
 export function timeRequest(u: UniverseCore, accountId: string, stampTick: number, request: TimeRequest): TimeAnswer {
+  const cpu = u.time.cpuMs ? u.time.cpuMs.bind(u.time) : null;
+  if (cpu && !ruleOff('limits.replanCpu') && wouldPlan(u, accountId, request)) {
+    const wait = cpuWait(u, accountId);
+    if (wait > 0) return refuse(`Busy: try again in ${wait} s`);
+  }
+  const before = cpu ? cpu() : 0;
+  const answer = answerTimeRequest(u, accountId, stampTick, request);
+  if (cpu) {
+    const ms = cpu() - before;
+    if (ms > 0) u.account(accountId).cpuSpent.push({ upMs: u.up, ms });
+  }
+  return answer;
+}
+
+function answerTimeRequest(u: UniverseCore, accountId: string, stampTick: number, request: TimeRequest): TimeAnswer {
   const pilot = u.pilots.get(accountId);
   if (!pilot) return refuse('No session');
   if (!timeMessageAllowed(u, accountId)) return refuse('Too many time requests: wait a moment');
