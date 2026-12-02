@@ -111,6 +111,8 @@ export class UniverseCore {
   liveHeldUntilUpMs: number | null = null;
 
   effects: Effect[] = [];
+  /** A host of real islands is attached (`UniverseHost`): it writes the islands' journals, in the order of its calls. */
+  hostJournals = false;
   private pending: DirectoryWrite[] = [];
   private batchSeq = 0;
   private timers: Timer[] = [];

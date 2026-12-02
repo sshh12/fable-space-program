@@ -43,7 +43,9 @@ export function stamp(island: IslandRec, tick = island.tick): { tick: number; ac
 
 export function islandInput(u: UniverseCore, island: IslandRec, input: IslandInput): void {
   u.effect({ kind: 'islandInput', islandId: island.id, input });
-  u.write({ kind: 'journal', row: { islandId: island.id, epoch: island.epoch, kind: 'input', tick: input.tick, input } });
+  // The journal is the sequence of calls on the island (7.2): its host writes every row in the order it makes
+  // the calls. A directory without a host of islands (a model run) writes its own decisions itself.
+  if (!u.hostJournals) u.write({ kind: 'journal', row: { islandId: island.id, epoch: island.epoch, kind: 'input', tick: input.tick, input } });
 }
 
 /** The pilots aboard the vessels of an island, by account id. */

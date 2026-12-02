@@ -61,14 +61,35 @@ describe('U13: fate', () => {
     expect(stage.status).toBe('passive');
     rg.effects();
     rg.wait(1.1);
-    expect(stage.status).toBe('unattended');
+    // Debris meets the air in the REDUCED TIER of its pacing clock (6.2; the lead's decision of 2026-11-24: the
+    // Reduced tier is for debris only): the directory holds it, no island is opened for it.
+    expect(stage.status).toBe('reduced');
     expect(stage.headTick).toBe(horizon);
     expect(stage.clockId).toBe('live');
-    const open = pick(rg.effects(), 'islandOpen');
-    expect(open).toEqual([expect.objectContaining({ clockId: 'live', tick: horizon, vesselIds: ['stage'], reason: 'fate' })]);
-    // It is solid to the islands of its pacing clock: on the live clock, held by an island.
+    const fx = rg.effects();
+    expect(pick(fx, 'reduced')).toEqual([{ kind: 'reduced', vesselId: 'stage', clockId: 'live', tick: horizon, from: null }]);
+    expect(pick(fx, 'islandOpen')).toEqual([]);
+    expect(stage.holder).toEqual({ kind: 'directory' });
+    // It is solid to the islands of its pacing clock: on the live clock, to be absorbed by an island that comes near.
     expect(rg.u.live.vessels.has('stage')).toBe(true);
-    expect(rg.u.islandOf('stage')).not.toBeNull();
+  });
+
+  it('the fate of a SHIP is an unattended run at full fidelity: an island of its own on its pacing clock, opened at the horizon', async () => {
+    const rg = await rig();
+    const parked = ship(rg, 'parked', 'pat', falling(rg, 1));
+    const horizon = rg.u.chains.get('parked')!.horizonTick!;
+    rg.wait((horizon - rg.u.liveTick()) / TPS - 1);
+    expect(parked.status).toBe('passive');
+    rg.effects();
+    rg.wait(1.1);
+    expect(parked.status).toBe('unattended');
+    expect(parked.headTick).toBe(horizon);
+    expect(parked.clockId).toBe('live');
+    const fx = rg.effects();
+    expect(pick(fx, 'islandOpen')).toEqual([expect.objectContaining({ clockId: 'live', tick: horizon, vesselIds: ['parked'], reason: 'fate' })]);
+    expect(pick(fx, 'reduced')).toEqual([]);
+    expect(rg.u.live.vessels.has('parked')).toBe(true);
+    expect(rg.u.islandOf('parked')).not.toBeNull();
   });
 
   it('a ship and a piece of debris alike; unless its owner flies it first', async () => {
@@ -88,7 +109,7 @@ describe('U13: fate', () => {
     const rg = await rig();
     // Nothing near: un-paced, on a clock of its own that nobody is on.
     const lonely = rg.u.addPassive({ id: 'lonely', kind: 'debris', crafts: [], tick: rg.u.liveTick(), bodyId: rg.earth, landed: false, ...falling(rg, 2), radius: 2, massKg: 300 }, null);
-    expect(lonely.status).toBe('unattended');
+    expect(lonely.status).toBe('reduced');
     const own = rg.u.clocks.get(lonely.clockId!)!;
     expect(own.unpaced).toBe(true);
     expect(own.members.size).toBe(0);

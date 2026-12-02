@@ -205,10 +205,17 @@ export interface SchedulerRules {
   lagTauDivisor: number;
   lagZeroTau: number;
   jitterControlTicks: number;
+  /** 7.3: the list of passive vessels that may come within the join distance of an island is made again this often, s of the island's clock. */
+  neighbourRefresh: number;
+  /** A fate that began in the Reduced tier is worked off in slices of this many seconds of its own time when nothing paces it (the deferred lane). */
+  deferredSlice: number;
 }
 
-/** The values of ARCHITECTURE 6.2 ("L <= min(lagCap, tau / 20) and L = 0 once tau <= 4 s", "a jitter buffer of two control ticks"). */
-export const DEFAULT_SCHEDULER_RULES: Readonly<SchedulerRules> = { lagTauDivisor: 20, lagZeroTau: 4, jitterControlTicks: 2 };
+/**
+ * The values of ARCHITECTURE 6.2 ("L <= min(lagCap, tau / 20) and L = 0 once tau <= 4 s", "a jitter buffer of
+ * two control ticks") and 7.3 ("a neighbour list of passive vessels ... refreshed every 10 s of clock time").
+ */
+export const DEFAULT_SCHEDULER_RULES: Readonly<SchedulerRules> = { lagTauDivisor: 20, lagZeroTau: 4, jitterControlTicks: 2, neighbourRefresh: 10, deferredSlice: 60 };
 
 /** What the host of an island knows of it that the directory's records do not hold (the island's own state at its tick). */
 export interface IslandFacts {
