@@ -12,140 +12,24 @@
  * universe feeds is filled from the host's messages.
  */
 import { describe, expect, it } from 'vitest';
-import type { CensusEntry, IslandOpMessage, PadState, ServerMessage, UniverseRules } from '@/core/contracts/net';
+import type { CensusEntry, PadState, ServerMessage } from '@/core/contracts/net';
 import { DEFAULT_UNIVERSE_RULES, wireLimits } from '@/core/contracts/net';
-import type { SimEvent } from '@/core/contracts/sim';
 import type { ClientStores, LaunchQueueEntry } from '@/core/contracts/session';
 import { v3 } from '@/core/math/vec3';
-import { assembleFrame, decodeDocument, decodeFrame, encodeDocument, encodeFrame } from '@/net/codec/framing';
+import { assembleFrame, decodeDocument, decodeFrame, encodeDocument } from '@/net/codec/framing';
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { dequantizePose, makePose, quantizePose } from '@/net/codec/quant';
-import { decodeIsland, opOfWire, type Island, type IslandInput } from '@/sim/island';
 import { seededCraftIds } from '@/sim/vessel';
 import { placeStart, settleLanded } from '@/sim/world/start';
-import type { SeatInput } from '@/universe/host';
 import { budgetOptionsOf } from '@/net/session/server';
-import { CensusBook, HostMessages, censusEntryOf, nameInfoOf, padsMessageOf, presenceOf, rosterOf, rulesOf, shipsOf, type KeyFrame, type SessionKey } from '@/universe/messages';
+import { CensusBook, censusEntryOf, nameInfoOf, padsMessageOf, presenceOf, rosterOf, rulesOf, shipsOf, type KeyFrame, type SessionKey } from '@/universe/messages';
 import { TestGateway } from '../unit/net/helpers/gateway';
 import { controls, orbiter } from '../unit/sim-island/helpers';
 import { TPS } from './fixtures';
-import { FERRY, hostRig, type HostRig } from './hostRig';
+import { FERRY } from './hostRig';
+import { Replica, overTheWire, rigWithMessages, sameIsland, wireExact } from './replica';
 
-/** Through the wire: the messages a client holds after decoding the frame a server encoded. */
-function overTheWire(messages: readonly ServerMessage[], out: HandleTableOut, into: HandleTableIn): ServerMessage[] {
-  if (messages.length === 0) return [];
-  const frame = encodeFrame(messages, out);
-  // The strings the frame names by handle are sent first, once (the session's `handles` message).
-  const handles = out.takePending();
-  if (handles) {
-    const first = decodeFrame(encodeFrame([handles], out), { source: 'server', handles: into });
-    if (!first.ok) throw new Error(`the wire refused the handles: ${JSON.stringify(first.error)}`);
-  }
-  const res = decodeFrame(frame, { source: 'server', maxBytes: 256 * 1024 * 1024, handles: into });
-  if (!res.ok) throw new Error(`the wire refused a frame of the host's messages: ${JSON.stringify(res.error)} (${messages.map((m) => m.type).join(', ')})`);
-  return res.messages as ServerMessage[];
-}
-
-/** A client's side of one session: the predicting replica of its island, fed by messages alone. */
-class Replica {
-  island: Island | null = null;
-  enters = 0;
-  operations = 0;
-  kinds = new Map<string, number>();
-  events: SimEvent[] = [];
-  private readonly sent = new Map<number, { input: SeatInput; stampTick: number }>();
-  private due: { tick: number; seq: number; input: SeatInput }[] = [];
-  private ops: IslandOpMessage[] = [];
-  private readonly out = new HandleTableOut();
-  private readonly into = new HandleTableIn();
-
-  constructor(
-    private readonly rg: HostRig,
-    private readonly feed: HostMessages,
-    readonly accountId: string,
-  ) {}
-
-  /** The pilot presses something: the host is given it, and the client remembers what it sent. */
-  press(input: SeatInput): void {
-    const h = this.rg.host.islandOfMember(input.vesselId)!;
-    const answer = this.rg.host.input(this.accountId, input);
-    expect(answer.acceptance.accepted).toBe(true);
-    this.sent.set(answer.seq, { input, stampTick: h.island.tick });
-  }
-
-  /** Take what the host has for this session, through the wire, and bring the replica to the host's tick. Returns the decoded batch. */
-  sync(): ServerMessage[] {
-    const batch = overTheWire(this.feed.take(this.accountId), this.out, this.into);
-    for (const m of batch) {
-      this.kinds.set(m.type, (this.kinds.get(m.type) ?? 0) + 1);
-      if (m.type === 'inputAck') {
-        for (const range of m.stamped) for (let seq = range.from; seq <= range.to; seq++) this.acknowledged(seq, null);
-        for (const late of m.late) this.acknowledged(late.seq, late.appliedTick);
-      } else if (m.type === 'islandEnter') {
-        // The island as the server has it: every input acknowledged before it is in it (applied or queued).
-        this.island = decodeIsland(this.rg.host.islandDeps, m.state.bytes, { mode: 'predict' });
-        expect(this.island.tick).toBe(m.tick);
-        expect(this.island.members.map((x) => x.vessel.id)).toEqual(m.members);
-        this.due = [];
-        this.ops = [];
-        this.enters++;
-      } else if (m.type === 'islandOp') {
-        this.ops.push(m);
-        this.operations++;
-      } else if (m.type === 'event') this.events.push(m.event);
-    }
-    const h = this.hosted();
-    if (h && this.island) this.to(h.island.tick);
-    return batch;
-  }
-
-  private acknowledged(seq: number, appliedTick: number | null): void {
-    const mine = this.sent.get(seq);
-    if (!mine) throw new Error(`an input ${seq} was acknowledged that this client never sent`);
-    this.sent.delete(seq);
-    this.due.push({ tick: appliedTick ?? mine.stampTick, seq, input: mine.input });
-  }
-
-  hosted() {
-    const pilot = this.rg.u.pilots.get(this.accountId);
-    return pilot?.vesselId ? this.rg.host.islandOfMember(pilot.vesselId) : null;
-  }
-
-  /** Island-core 1.4: at each tick the operations of that stamp in their order, then the pilot's inputs of that tick, then the advance. */
-  private to(tick: number): void {
-    const island = this.island!;
-    for (;;) {
-      const now = island.tick;
-      expect(this.ops.filter((o) => o.tick < now), 'an operation arrived for a tick the replica has left').toEqual([]);
-      for (const m of this.ops.filter((o) => o.tick === now).sort((a, b) => a.seq - b.seq)) island.applyReported({ tick: m.tick, vesselId: m.vesselId, body: opOfWire(m.body, m.tick)!, checksum: m.checksum });
-      this.ops = this.ops.filter((o) => o.tick !== now);
-      for (const d of this.due.filter((x) => x.tick <= now).sort((a, b) => a.seq - b.seq)) island.applyInput({ ...d.input, tick: now, accountId: this.accountId, seq: d.seq } as IslandInput);
-      this.due = this.due.filter((x) => x.tick > now);
-      if (now >= tick) return;
-      let next = tick;
-      for (const o of this.ops) if (o.tick > now) next = Math.min(next, o.tick);
-      for (const d of this.due) next = Math.min(next, d.tick);
-      if (!island.mustIntegrate()) island.advanceTo(next);
-      if (island.tick === now) island.step();
-    }
-  }
-}
-
-/** The check of one slice: the replica holds the host's island at a control tick. Returns whether the slice was compared. */
-function sameIsland(r: Replica): boolean {
-  const h = r.hosted();
-  if (!h || !r.island || h.island.tick % 4 !== 0) return false;
-  expect(r.island.tick).toBe(h.island.tick);
-  expect(r.island.members.map((m) => m.vessel.id), `members at tick ${h.island.tick}`).toEqual(h.island.members.map((m) => m.vessel.id));
-  expect(r.island.hash(), `the replica's island at control tick ${h.island.tick} (after ${r.enters} islandEnter and ${r.operations} operations)`).toBe(h.island.hash());
-  return true;
-}
-
-async function rigWithMessages(rules: UniverseRules = DEFAULT_UNIVERSE_RULES): Promise<{ rg: HostRig; feed: HostMessages }> {
-  // (No shared range: the craft of these flights are entered by value, not launched through a pad of the directory.)
-  const rg = await hostRig(rules, { recordOps: true, padDuties: false });
-  return { rg, feed: new HostMessages(rg.host) };
-}
+// (The client's side of a session, the replica and its rule: tests/universe/replica.ts.)
 
 describe('a replica fed only the host\'s messages, through the wire\'s codec, is the host\'s island at control ticks', () => {
   it('a launch from the pad, the staging and the spent stage leaving', async () => {
@@ -214,9 +98,10 @@ describe('a replica fed only the host\'s messages, through the wire\'s codec, is
     expect(altitude).toBeGreaterThan(20_000);
     expect(compared).toBeGreaterThan(2000);
     expect(deltas).toBeGreaterThan(1000);
-    // The island was sent again only when it re-formed (the seat, pieces born and leaving): a handful of times in 25,000 ticks.
-    expect(ann.enters).toBeGreaterThan(1);
-    expect(ann.enters).toBeLessThan(40);
+    // THE ISLAND WAS SENT ONCE, when the session entered it: the stagings are the pilot's own inputs, the spent
+    // stage leaving is a `remove` operation.
+    expect(ann.reasons()).toEqual([['entered', 1]]);
+    expect(ann.kinds.get('islandOp') ?? 0).toBeGreaterThan(0);
     // The events of the flight reached the session, and the pilot's inputs were acknowledged.
     expect(ann.events.map((e) => e.type)).toEqual(expect.arrayContaining(['stageFired', 'clampsReleased', 'decoupled']));
     expect(ann.kinds.get('inputAck')).toBeGreaterThanOrEqual(2);
@@ -255,7 +140,7 @@ describe('a replica fed only the host\'s messages, through the wire\'s codec, is
     expect(durable).not.toBeNull();
     expect(durable!.tick).toBeGreaterThanOrEqual(last);
     expect(feed.durable('ann')).toBeNull();
-    console.info(`break-up: ${compared} control ticks compared, ${ann.enters} islandEnter, operations ${JSON.stringify([...bodies])}`);
+    console.info(`break-up: ${compared} control ticks compared, islandEnter ${JSON.stringify(ann.reasons())}, operations ${JSON.stringify([...bodies])}`);
   }, 600_000);
 
   it('a rendezvous of two craft: two islands merge, and both pilots\' replicas hold the island through the approach and a burn', async () => {
@@ -305,7 +190,7 @@ describe('a replica fed only the host\'s messages, through the wire\'s codec, is
       }
       // The durable tick: it never passes what the store has not made durable, and moves on when it has. (Bob
       // trims his throttle every slice meanwhile: every slice has an input of its own to make durable.)
-      if (burnt && slice >= merged + 52 && slice <= merged + 72) bob.press({ kind: 'controls', vesselId: 'beta', controls: controls({ throttle: slice % 2 === 0 ? 1 : 0.9 }), sasHold: null });
+      if (burnt && slice >= merged + 52 && slice <= merged + 72) bob.press({ kind: 'controls', vesselId: 'beta', controls: wireExact({ throttle: slice % 2 === 0 ? 1 : 0.9 }), sasHold: null });
       if (one && slice === merged + 52) {
         lag = true;
         lagFrom = ann.hosted()!.island.tick;
@@ -320,16 +205,21 @@ describe('a replica fed only the host\'s messages, through the wire\'s codec, is
     });
     expect(merged).toBeGreaterThan(0);
     expect(burnt).toBe(true);
-    // One island holds both from the merge on, and each replica was given it again when it re-formed (the merge;
-    // the other pilot's inputs, which no operation carries).
+    // One island holds both from the merge on. NEITHER REPLICA WAS SENT THE ISLAND FOR THE OTHER PILOT'S LEVERS (23
+    // inputs of bob's reached ann as control frames): each was sent it when it entered, when the merge was
+    // decided (the merge tick is a directory input, which the wire cannot carry) and at the merge itself (ann: a
+    // vessel entered with its seat; bob: he is in another island). After his burn bob leaves: the island splits,
+    // he is in another island again, and ann, who stayed, is sent a `remove` operation and no island.
     expect(together).toBe(true);
     expect(heldBack).toBeGreaterThan(10);
-    expect(ann.enters).toBeGreaterThanOrEqual(3);
-    expect(bob.enters).toBeGreaterThanOrEqual(2);
+    expect(ann.reasons()).toEqual([['entered', 1], ['input mergeAt', 1], ['add', 1]]);
+    expect(bob.reasons()).toEqual([['entered', 1], ['input mergeAt', 1], ['moved', 2]]);
+    expect(ann.kinds.get('controlFrame') ?? 0).toBeGreaterThanOrEqual(20);
+    expect(bob.kinds.get('controlFrame') ?? 0).toBe(0);
     expect(compared).toBeGreaterThan(4000);
     // It was a burn, not a coast: the island integrated bob's craft under thrust while ann's replica held it.
     expect(burning).toBe(true);
-    console.info(`rendezvous: merged at slice ${merged}, ${compared} control ticks compared; islandEnter ann ${ann.enters}, bob ${bob.enters}`);
+    console.info(`rendezvous: merged at slice ${merged}, ${compared} control ticks compared; islandEnter ann ${JSON.stringify(ann.reasons())}, bob ${JSON.stringify(bob.reasons())}; control frames to ann ${ann.kinds.get('controlFrame')}`);
   }, 600_000);
 });
 

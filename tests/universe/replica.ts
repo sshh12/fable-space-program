@@ -1,0 +1,270 @@
+/**
+ * A CLIENT'S SIDE OF ONE SESSION for the suites of the host's messages: the predicting replica of its island,
+ * fed by NOTHING but what `HostMessages` hands the session (each batch through the wire's own codec) and its
+ * pilot's own inputs. It follows the rule of `src/universe/messages.ts`:
+ *
+ *   - an `islandEnter` IS the island: whatever preceded it in the stream is in it and is forgotten;
+ *   - the operations stamped k, in their order, when it stands at k (island-core 1.4);
+ *   - then its own inputs acknowledged for k;
+ *   - then the control state every key and delta reports at k for a member that is not its own, given to that
+ *     member's helm as inputs (`inputsOfControlState`), in the order they arrived;
+ *   - then the stage and legs commands the island's events of k tell of (`inputOfCommandEvent`);
+ *   - then its own advance.
+ *
+ * It also plays the gateway of its session: it holds the key it was last pushed, asks for its messages with
+ * that key (the control frames are deltas against it), pushes a key a second and a delta at the near tier's
+ * floor between, and counts every byte it is sent by message type.
+ */
+import { expect } from 'vitest';
+import type { IslandOpMessage, ServerMessage, UniverseRules, WireControlState } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
+import type { SimEvent } from '@/core/contracts/sim';
+import { decodeFrame, encodeFrame, encodeMessage } from '@/net/codec/framing';
+import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
+import { quantizePose } from '@/net/codec/quant';
+import { decodeIsland, opOfWire, type Island, type IslandInput } from '@/sim/island';
+import type { SeatInput } from '@/universe/host';
+import { HostMessages, controlsOfWire, inputOfCommandEvent, inputsOfControlState, type EnterReason, type SessionKey } from '@/universe/messages';
+import { TPS } from './fixtures';
+import { hostRig, type HostRig } from './hostRig';
+
+/** Through the wire: the messages a client holds after decoding the frame a server encoded. */
+export function overTheWire(messages: readonly ServerMessage[], out: HandleTableOut, into: HandleTableIn): ServerMessage[] {
+  if (messages.length === 0) return [];
+  const frame = encodeFrame(messages, out);
+  // The strings the frame names by handle are sent first, once (the session's `handles` message).
+  const handles = out.takePending();
+  if (handles) {
+    const first = decodeFrame(encodeFrame([handles], out), { source: 'server', handles: into });
+    if (!first.ok) throw new Error(`the wire refused the handles: ${JSON.stringify(first.error)}`);
+  }
+  const res = decodeFrame(frame, { source: 'server', maxBytes: 256 * 1024 * 1024, handles: into });
+  if (!res.ok) throw new Error(`the wire refused a frame of the host's messages: ${JSON.stringify(res.error)} (${messages.map((m) => m.type).join(', ')})`);
+  return res.messages as ServerMessage[];
+}
+
+/** A pilot's levers as the wire carries them and the island latches them: what a gateway hands the host for an input sample. */
+export function wireExact(c: { throttle?: number; pitch?: number; yaw?: number; roll?: number }): ReturnType<typeof controlsOfWire> {
+  const axis = (x: number | undefined): number => Math.round((x ?? 0) * 127);
+  return controlsOfWire({ throttle: Math.round((c.throttle ?? 0) * 255), pitch: axis(c.pitch), yaw: axis(c.yaw), roll: axis(c.roll), tx: 0, ty: 0, tz: 0 });
+}
+
+export class Replica {
+  island: Island | null = null;
+  enters = 0;
+  operations = 0;
+  /** Messages received, and the bytes of their records, by type; control frames (a delta `take` handed out) apart from the gateway's own deltas. */
+  kinds = new Map<string, number>();
+  bytes = new Map<string, number>();
+  events: SimEvent[] = [];
+  /** The key the session's gateway last pushed. */
+  key: SessionKey | null = null;
+  /** Commands of other helms this replica applied off the island's events. */
+  commandsFromEvents = 0;
+  /**
+   * When set: the replica's hash at EVERY control tick it stands at, by `<island>@<tick>` (null at the tick of an
+   * `islandEnter`: that island holds the inputs of its tick already, the server's hash of the tick was taken before them).
+   */
+  hashes: Map<string, string | null> | null = null;
+  private entered = -1;
+  private readonly sent = new Map<number, { input: SeatInput; stampTick: number }>();
+  private due: { tick: number; seq: number; input: SeatInput }[] = [];
+  private ops: IslandOpMessage[] = [];
+  private states: { tick: number; slot: number; controls: WireControlState }[] = [];
+  private told: { tick: number; event: SimEvent }[] = [];
+  private readonly out = new HandleTableOut();
+  private readonly into = new HandleTableIn();
+  private readonly counter = new HandleTableOut();
+
+  constructor(
+    readonly rg: HostRig,
+    readonly feed: HostMessages,
+    readonly accountId: string,
+  ) {}
+
+  /** The pilot presses something: the host is given it, and the client remembers what it sent. */
+  press(input: SeatInput): void {
+    const h = this.rg.host.islandOfMember(input.vesselId)!;
+    const answer = this.rg.host.input(this.accountId, input);
+    expect(answer.acceptance.accepted).toBe(true);
+    this.sent.set(answer.seq, { input, stampTick: h.island.tick });
+  }
+
+  private count(m: ServerMessage, as: string = m.type): void {
+    this.kinds.set(as, (this.kinds.get(as) ?? 0) + 1);
+    let n = encodeMessage(m, this.counter).length;
+    const handles = this.counter.takePending();
+    if (handles) n += encodeMessage(handles).length;
+    this.bytes.set(as, (this.bytes.get(as) ?? 0) + n);
+  }
+
+  /**
+   * Take what the host has for this session, through the wire, then (the gateway's own frames) a key when a
+   * second has passed or a delta cannot be made, else a delta when `frames` asks for one; and bring the
+   * replica to the host's tick. Returns the decoded batch of `take`.
+   */
+  sync(frames: 'none' | 'keys' | 'keysAndDeltas' = 'keys'): ServerMessage[] {
+    const batch = overTheWire(this.feed.take(this.accountId, this.key ? { key: this.key, quantise: quantizePose } : null), this.out, this.into);
+    for (const m of batch) {
+      this.count(m, m.type === 'islandDelta' ? 'controlFrame' : m.type);
+      this.receive(m);
+    }
+    const h = this.hosted();
+    if (h && frames !== 'none') {
+      const number = this.key?.message.island;
+      const delta = this.key !== null && h.island.tick - this.key.message.tick < TPS ? this.feed.delta(this.accountId, this.key, quantizePose) : null;
+      if (delta === null || number === undefined) {
+        this.key = this.feed.key(this.accountId);
+        if (this.key) {
+          const [key] = overTheWire([this.key.message], this.out, this.into);
+          this.count(key!);
+          this.receive(key!);
+        }
+      } else if (frames === 'keysAndDeltas') {
+        const [d] = overTheWire([delta], this.out, this.into);
+        this.count(d!);
+        this.receive(d!);
+      }
+    }
+    if (h && this.island) this.to(h.island.tick);
+    return batch;
+  }
+
+  private receive(m: ServerMessage): void {
+    if (m.type === 'inputAck') {
+      for (const range of m.stamped) for (let seq = range.from; seq <= range.to; seq++) this.acknowledged(seq, null);
+      for (const late of m.late) this.acknowledged(late.seq, late.appliedTick);
+    } else if (m.type === 'islandEnter') {
+      // The island as the server has it: everything before it in the stream is in it.
+      this.island = decodeIsland(this.rg.host.islandDeps, m.state.bytes, { mode: 'predict' });
+      expect(this.island.tick).toBe(m.tick);
+      expect(this.island.members.map((x) => x.vessel.id)).toEqual(m.members);
+      this.due = [];
+      this.ops = [];
+      this.states = [];
+      this.told = [];
+      this.key = null;
+      this.entered = m.tick;
+      this.enters++;
+    } else if (m.type === 'islandOp') {
+      this.ops.push(m);
+      this.operations++;
+    } else if (m.type === 'islandKey') {
+      for (const v of m.vessels) this.states.push({ tick: m.tick, slot: v.slot, controls: v.controls });
+    } else if (m.type === 'islandDelta') {
+      for (const v of m.vessels) if (v.controls) this.states.push({ tick: m.tick, slot: v.slot, controls: v.controls });
+    } else if (m.type === 'event') {
+      this.events.push(m.event);
+      if (m.event.type === 'stageFired' || m.event.type === 'legsToggled') this.told.push({ tick: m.tick, event: m.event });
+    }
+  }
+
+  private acknowledged(seq: number, appliedTick: number | null): void {
+    const mine = this.sent.get(seq);
+    if (!mine) throw new Error(`an input ${seq} was acknowledged that this client never sent`);
+    this.sent.delete(seq);
+    this.due.push({ tick: appliedTick ?? mine.stampTick, seq, input: mine.input });
+  }
+
+  hosted() {
+    const pilot = this.rg.u.pilots.get(this.accountId);
+    return pilot?.vesselId ? this.rg.host.islandOfMember(pilot.vesselId) : null;
+  }
+
+  /** Why the host sent this session an island, with how often. */
+  reasons(): [EnterReason, number][] {
+    return [...this.feed.entersOf(this.accountId)];
+  }
+
+  private to(tick: number): void {
+    const island = this.island!;
+    for (;;) {
+      const now = island.tick;
+      expect(this.ops.filter((o) => o.tick < now), 'an operation arrived for a tick the replica has left').toEqual([]);
+      for (const m of this.ops.filter((o) => o.tick === now).sort((a, b) => a.seq - b.seq)) island.applyReported({ tick: m.tick, vesselId: m.vesselId, body: opOfWire(m.body, m.tick)!, checksum: m.checksum });
+      this.ops = this.ops.filter((o) => o.tick !== now);
+      // (The island at a control tick, as it stands there before any input of that tick: what `ServerHashes` took of the server's.)
+      if (this.hashes && now % 4 === 0 && !this.hashes.has(`${island.id}@${now}`)) this.hashes.set(`${island.id}@${now}`, this.entered === now ? null : island.hash());
+      for (const d of this.due.filter((x) => x.tick <= now).sort((a, b) => a.seq - b.seq)) island.applyInput({ ...d.input, tick: now, accountId: this.accountId, seq: d.seq } as IslandInput);
+      this.due = this.due.filter((x) => x.tick > now);
+      // The other helms: the control state the frames report at this tick, then the commands the events tell of.
+      expect(this.states.filter((s) => s.tick < now), 'a control state arrived for a tick the replica has left').toEqual([]);
+      for (const s of this.states.filter((x) => x.tick === now)) {
+        const m = island.members[s.slot];
+        if (!m || m.pilot === this.accountId) continue;
+        for (const input of inputsOfControlState(island, m.vessel.id, s.controls, now)) island.applyInput(input);
+      }
+      this.states = this.states.filter((x) => x.tick !== now);
+      for (const t of this.told.filter((x) => x.tick === now)) {
+        if (island.member(t.event.vesselId)?.pilot === this.accountId) continue;
+        const input = inputOfCommandEvent(island, t.event);
+        if (!input) continue;
+        island.applyInput(input);
+        this.commandsFromEvents++;
+      }
+      this.told = this.told.filter((x) => x.tick > now);
+      if (now >= tick) return;
+      let next = tick;
+      for (const o of this.ops) if (o.tick > now) next = Math.min(next, o.tick);
+      for (const d of this.due) next = Math.min(next, d.tick);
+      for (const s of this.states) next = Math.min(next, s.tick);
+      for (const t of this.told) next = Math.min(next, t.tick);
+      if (!island.mustIntegrate()) island.advanceTo(next);
+      if (island.tick === now) island.step();
+    }
+  }
+}
+
+/** The check of one slice: the replica holds the host's island at a control tick. Returns whether the slice was compared. */
+export function sameIsland(r: Replica): boolean {
+  const h = r.hosted();
+  if (!h || !r.island || h.island.tick % 4 !== 0) return false;
+  expect(r.island.tick).toBe(h.island.tick);
+  expect(r.island.members.map((m) => m.vessel.id), `members at tick ${h.island.tick}`).toEqual(h.island.members.map((m) => m.vessel.id));
+  expect(r.island.hash(), `the replica of ${r.accountId} at control tick ${h.island.tick} (after ${r.enters} islandEnter ${JSON.stringify(r.reasons())} and ${r.operations} operations)`).toBe(h.island.hash());
+  return true;
+}
+
+/** The server's hash of every island at every control tick it stands at, taken when the host has done its work of that tick and before any input of it. */
+export class ServerHashes {
+  readonly at = new Map<string, string>();
+
+  constructor(rg: HostRig) {
+    rg.host.taps.push({
+      advanced: (islandId) => {
+        const h = rg.host.islands.get(islandId);
+        if (h && h.island.tick % 4 === 0) this.at.set(`${islandId}@${h.island.tick}`, h.island.hash());
+      },
+    });
+  }
+
+  /** Every control tick the replica stood at holds the server's hash of that island at that tick. Returns how many were compared. */
+  compare(r: Replica): number {
+    let n = 0;
+    for (const [where, hash] of r.hashes ?? []) {
+      if (hash === null) continue;
+      const server = this.at.get(where);
+      // (A control tick the server's island passed on rails is no tick it stood at; the replica lands where it lands.)
+      if (server === undefined) continue;
+      expect(hash, `the replica of ${r.accountId} at ${where} (islandEnter ${JSON.stringify(r.reasons())}, ${r.operations} operations)`).toBe(server);
+      n++;
+    }
+    return n;
+  }
+}
+
+/** Up-time in slices of one control tick (30 a second); `each` after every slice. */
+export async function flyControlTicks(rg: HostRig, seconds: number, each: (slice: number) => void): Promise<void> {
+  const slices = Math.round(seconds * 30);
+  for (let k = 0; k < slices; k++) {
+    rg.time.advance(k % 3 === 2 ? 34 : 33);
+    await rg.host.runAwaited({ upMs: rg.time.upMs() });
+    each(k);
+  }
+}
+
+export async function rigWithMessages(rules: UniverseRules = DEFAULT_UNIVERSE_RULES): Promise<{ rg: HostRig; feed: HostMessages }> {
+  // (No shared range: the craft of these flights are entered by value, not launched through a pad of the directory.)
+  const rg = await hostRig(rules, { recordOps: true, padDuties: false });
+  return { rg, feed: new HostMessages(rg.host) };
+}
