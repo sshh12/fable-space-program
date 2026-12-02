@@ -39,8 +39,11 @@ the polar prefilter, so every level derives from the repaired source. For the EX
           average a changed sample, and writes the tiles that differ (the originals are kept under
           data/cache/earth/work/coastfix-backup); then the layers derived from the heights for the same tiles
   resident   what the repair would change in the resident levels (0..RESIDENT_HEIGHT_LEVEL): a report, no tile written
-The resident levels are the stable surface of the simulation, pinned with the golden mission; they are NOT written
-here. A tile whose bytes change gets its new content hash in the same step: `apply` and `albedo` end by writing a
+  resident-apply   STEP TWO: the resident levels written, each tile a patch of the first bake's in its own encoding
+          (common/hpatch.py), proven local per tile; the manifest is stamped by `manifest` once the original mission has
+          kept its state hash; resident-restore puts the first bake's tiles of those levels back
+The resident levels are the stable surface of the simulation: `apply` and `albedo` never write them, and
+`resident-apply` writes them only as local patches. A tile whose bytes change gets its new content hash in the same step: `apply` and `albedo` end by writing a
 record of the tiles they changed per layer (data/cache/earth/state/<layer>-earth-coastfix/applied.json) and the
 manifest; the record enters the layer's build hash (manifest.build_hash) and so the manifest's contentHash, and it
 is named so that it enters NEITHER the build hash of the layer's global scope NOR a region's: the configurations
@@ -244,7 +247,7 @@ def sha256(data: bytes) -> str:
 
 # -- the patch of an existing bake: heights ------------------------------------------------------------------------
 PLAN = paths.WORK / "coastfix-plan.json"
-PINNED = paths.RESIDENT_HEIGHT_LEVEL          # levels 0..PINNED are never written here
+PINNED = paths.RESIDENT_HEIGHT_LEVEL          # levels 0..PINNED: never encoded anew, patched by step two only
 REACH_DEG = 0.02                              # a cell reaches samples within 2 cells (0.0083 deg) and one border sample
 
 
@@ -444,8 +447,8 @@ def resident_report(l4_changed: list[tuple[int, int, int]]) -> dict:
 
 
 # -- the patch of an existing bake: the layers derived from the heights ----------------------------------------------
-# Only texels whose own inputs changed are recomputed, and the levels 0..PINNED are not written (the boot pack and
-# the resident pyramid hold them). The night layer does not read heights.
+# Only texels whose own inputs changed are recomputed, and these functions do not write the levels 0..PINNED (the boot
+# pack and the resident pyramid hold them: `resident_layers`, step two, does). The night layer does not read heights.
 def _row(layer: str, key, level: int, was: bytes, data: bytes, changed_texels: int) -> dict:
     return {"tile": [key[0], level, key[1], key[2]], "changedTexels": changed_texels, "oldSha256": sha256(was),
             "newSha256": sha256(data), "oldBytes": len(was), "newBytes": len(data)}

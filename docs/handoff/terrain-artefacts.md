@@ -6,13 +6,17 @@ tools, the affected tiles re-baked from the sources the project already uses, an
 
 **State (2026-12-02): STEP ONE IS DONE AND COMMITTED** (the Earth's levels 4 to 7, the Moon's 4 to 6, what derives
 from them, the content hashes, the guard, the local packs, the bounds) by the first builder. **STEP TWO (the
-resident levels 0 to 3, ordered by the lead on 2026-12-02) is a SECOND builder's** (section 12; the first
-builder's notes for it are section 13). Three things of step one wait for someone who may do them:
+resident levels 0 to 3, ordered by the lead on 2026-12-02) IS DONE AND COMMITTED by a second builder** (section
+12): 233 resident files patched locally, the original mission's state hash unchanged (`d534fd6218d2189d`), so
+the correction stands; content hashes earth `2344143b520fd3c4`, moon `76a83c421fcae8c9`. Three things wait for
+someone who may do them (the commands and final hashes are in section 9.0):
 - the BUCKET is behind the local packs: `npx tsx tools/pack/cli.ts upload --sets=earth,moon
-  --boot=05306b43e522bcdb53821910d92ad23f` has NOT been run (section 9);
+  --boot=bfcb7fec5ce7cf783a578ac9bc63908a` has NOT been run;
 - `tests/mission/golden.json` still names the old tile hashes, so the mission suite is 38 of 39 with the flight's
-  state hash unchanged; re-recording its two `tiles` lines was refused to this session (section 8);
-- the 33 reference checkpoints record the old tile hashes (the lead's records agent; section 10).
+  state hash unchanged; re-recording its two `tiles` lines needs the user's consent and was not attempted;
+- the 33 reference checkpoints record the old tile hashes (the lead's records agent; sections 10, 12.6).
+And one finding for the lead: the Earth's proven bound did not fall (5,875 m), for a reason that is not the
+rings (section 12.3, 4 and 12.7).
 
 Sections: 1 causes, 2 rules, 3 tools, 4 the Earth's numbers, 5 the Moon's numbers, 6 the proofs of step one,
 7 the resident levels (what is wrong in them, not written), 8 scan, bounds, tests, mission, 9 packs and the
@@ -186,6 +190,9 @@ elevation range (-9,130 .. 10,790 m) is not from the poles: the re-baked tiles s
 degrees of the south pole.
 
 ## 7. THE RESIDENT LEVELS: the artefacts are in them too. NOT TOUCHED: the lead's decision
+
+(AS IT STOOD AT THE END OF STEP ONE. Step two, section 12, has since written exactly what this section reports,
+tile for tile and to the half metre.)
 
 Both artefacts reach levels 0 to 3 (the resident pyramid: the stable surface of the simulation, the boot pack, the
 far views). Nothing of them was written. What follows is what the tools WOULD write, computed and thrown away
@@ -454,10 +461,9 @@ old local boot pack so that the launcher takes the newest, settles it: the lead'
 
 ## 10. What is NOT fixed (plainly)
 
-- **The resident levels 0 to 3 of both bodies** carry both artefacts (section 7). Step two, ordered by the lead on
-  2026-12-02, is NOT done (section 12).
-- **The Moon's bound of the stable surface does not fall**: it rises, because levels 4 to 6 are right and level
-  3 is not (section 7.1 and section 8).
+- (DONE in step two, section 12: the resident levels 0 to 3 of both bodies carried both artefacts; they are
+  corrected, and the Moon's bound of the stable surface fell from 3,125 m to 1,228 m. What step two itself
+  leaves is section 12.7; the Earth's bound did not fall, for another reason.)
 - **Whole-metre groups the rule leaves** (all in the record's `notTaken`): rule 3, no land-model cell near and
   no sea enclosed: the Gardner Pinnacles 861 m (24.99 N 168.01 W; really two rocks of 52 m), Funafuti 873 m
   (8.46 S 179.07 E; an atoll), Oroluk's second group 806 m (7.57 N 155.31 E; an atoll), 4.06 S 175.73 E 550 m
@@ -653,6 +659,94 @@ nothing the flight keeps depends on one.)
      (707 files in them), the root as named, 0 added, 0 violations; Moon 2,344 directories, **2,329
      byte-identical, 14 of 14 replaced**, 0 violations (`evidence/guard-replaced-step2.json`). This reads every
      file of both sets against the recording made after step one.
+4. The bounds pass, LAST (`node tools/dev/heavy.mjs --class=bake -- npx tsx tools/bodies/terrain-bounds-home.ts`,
+   the tool not edited, 19 minutes; its record and the compiled field `src/terrain/provenFieldsHome.ts` committed):
+
+   | Body | Data bound, before -> after | By level 4 / 5 / 6 (/ 7) | Bound | Field | The worst place now |
+   |---|---|---|---|---|---|
+   | moon (`76a83c421fcae8c9`) | 2,694 -> **797 m** | 2,693 / 2,667 / 2,656 -> **375 / 559 / 797** | 3,125 -> **1,228 m** | unit 16 -> 4 m, 35,328 -> 34,008 B | 66.76 N 2.29 W (6/4/45/31), the first place off the poles, as section 7.1 predicted; then 757 m at 80.91 N, 692 m at 11.61 S: no polar place among the ten |
+   | earth (`2344143b520fd3c4`) | 5,077 -> **5,077 m** | 1,451 / 3,257 / 4,360 / 5,077, all as before | 5,875 m, as before | unit 16 m, 209,948 B, as before | 0.09 S 164.62 W (7/1/81/63), as before |
+
+   The mission's regions keep their data bounds (pad 499 m, 30 km about it 836 m; landing 77 / 227 / 359 m);
+   with the Moon's finer unit the envelope at the landing site reads 635 m (645) and its bound 507 m (508).
+
+   **THE EARTH'S BOUND DID NOT FALL, AND THE RINGS ARE NOT WHY** (the lead: "if it does not, find out why").
+   None of the ten worst places lies within 60 km of one of the 65 repaired groups, and step one had already
+   taken the eight ring places out of the list; correcting level 3 at the rings changes the bound only there.
+   All ten are STEEP SEAMOUNTS whose top is at or near the sea surface, counted whole over a stable surface 4
+   to 5 km down since R2.10's sea rule (a cell whose ground can stand above the sea, the amplification's 796 m
+   included, counts its whole height over the stable surface): ground 199, 563, -408, 525, -122, -388, -560,
+   505, -106, -354 m. The leader was looked at in the source (`ETOPO_2022_v1_15s_N00W165`, fetched again and
+   deleted): three cells of -65 m on a summit whose flanks fall to -5,400 m within four cells (1.9 km); NO cell
+   above the sea. The baked level 7 has ONE sample at +164 m there: **the Catmull-Rom of the level-7 bake
+   overshoots a needle** ((9 x -65 x 2 + 1,225 + 1,863) / 16 = +120 m in one dimension). So this is a third
+   thing, of another kind than the two artefacts of this job, NOT touched: a phantom rock of 164 m in the open
+   ocean at 0.09 S 164.62 W (and 442 m at 12.16 N 112.94 E, 206 m at 16.32 N 119.17 E, which were not looked at
+   in the source), and a bound that these needles hold at 5,077 m. Under R2.9's definition (the smaller of the
+   height over the stable surface and over the sea) the first place would be K2 at 2,266 m.
+5. `node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/terrain-core tests/unit/sim-island` after
+   the bounds pass: **37 files, 293 of 293** (the guard on its new pins; the dominance tests: every stored sample
+   of the finest tiles under the provider's stable surface plus the field, on both bodies).
+   `tools/bake/common/test_hpatch.py` 3 of 3 (in both bake environments).
+6. **The mission again, on the FINAL state** (the new content hashes and the new field: the Moon's field now
+   rounds to 4 m, so the trigger of the terrain regime at the landing site is not the same number as before):
+   `out/mission/nominal.json` has **`hash: d534fd6218d2189d`**, 596,915 steps, tiles earth `2344143b520fd3c4`,
+   moon `76a83c421fcae8c9`; 38 of 39 (the same one assertion). Against step one's flight log: 7 of 1,696 fields
+   differ, the 5 wall-clock ones and the two tile hashes; no read-out moved. Copies:
+   `out/scratch/terrain-artefacts-2/evidence/mission-nominal-final.json`, `mission-run-final.log` (and
+   `-tiles-only` for the first flight).
+
+### 12.4 (d) For the user and the deploy step
+
+Section 9.0: the final hashes, the command that re-records the golden record's two tile-identity lines (the
+user's consent; not run, `golden.json` byte-equal to HEAD), and the one upload command with its size (not run;
+`deploy/pack-sets.json` and `deploy/boot-manifest.json` untouched).
+
+### 12.7 What step two leaves (plainly)
+
+- **The Earth's proven bound is still 5,875 m (data 5,077 m)**: steep seamounts under R2.10's sea rule, and at
+  least one of them lifted 229 m above its source by the level-7 bake's Catmull-Rom, to a rock of 164 m in the
+  open ocean (12.3, 4). A third defect, the lead's to order: a monotone (overshoot-free) sampler at level 7 near
+  such needles, or a look at whether the sea rule should count a top that the source holds under the sea.
+- **The 33 reference checkpoints and `golden.json` name the old content hashes** (9.0; 12.6): the records agent
+  and the user.
+- **The bucket is two steps behind** (9.0).
+- **What section 10 lists stays as it is**: rings under 500 m, Martin Vaz, the water mask of changed texels by
+  the height sign alone (the resident levels too: their texels are means of their children), the polar blur in
+  the 25 away bodies and in the Moon's albedo.
+- **A bake from scratch** gives the same resident HEIGHTS sample for sample but, for 14 of the Earth's 71 and
+  up to 14 of the Moon's 26 corrected tiles, another offset field (so other bytes and another file hash): the
+  live tiles are patches on purpose (12.1). Whoever bakes from scratch must expect the guard's tile pins and
+  the content hash to move for that reason alone.
+- **Kept for a restore**: the first bake's 233 resident files beside step one's 955 under
+  `data/cache/earth/work/coastfix-backup/` and `data/cache/moon/work/polar-backup/` (47 MB);
+  `bake.py coastfix-resident-restore` and `heights_polar.py restore-resident` put them back (then stamp, re-pack,
+  re-pin and run the bounds pass again). Deleted: the fetched polar bands (1.5 GB), the one ETOPO tile fetched
+  for the look at the source, step one's superseded boot pack.
+
+### 12.6 Which of the 33 reference checkpoints could show a corrected resident tile
+
+Resident tiles are what a view draws of ground that is FAR: a whole disc, or the ground toward the horizon from
+orbit. What changed: on the Moon everything within 7.18 degrees (218 km) of a pole, by up to 2.5 km, in all four
+levels (a starburst becomes craters: under the grazing sun of a pole that is a different pattern of light and
+shadow, not a shift of a pixel); on the Earth 4 to 68 samples a tile at the 65 places (at most 1.1 km at level
+3, 46.5 m at level 0) and 8 to 375 texels a level of colour and water mask.
+- CAN, the Moon's caps: `translunar-moon`, `lunar-terminator-20000km`, `lunar-terminator-5000km` (the whole
+  disc or most of it: each cap is 436 km of the 3,474 km disc, foreshortened at the limb; where the terminator
+  or the limb crosses a cap the relief there is new).
+- CAN, the Earth's islands, at the pixel level at most: `translunar-earth` (the whole disc: single samples and
+  texels of levels 0 to 2 at the 65 places, where they are on the lit side); and the views from low orbit that
+  section 11 already names for step one, if one of the 65 places lies inside their horizon, since the ground
+  toward the horizon is drawn from the resident levels: `leo-day`, `leo-terminator`, `leo-night`,
+  `sweep-hud-leo`, `sweep-cockpit-leo`, `sweep-separation-debris`.
+- CANNOT by geometry: `leo-nadir-day` / `leo-nadir-night` (Egypt, straight down), `shoreline`, `pad-*`,
+  `ascent-*`, `sweep-app-*` (Hawaii: no corrected place within 3,000 km), `ocean-climb-*`, `parachute-descent`,
+  `splashdown`, `reentry-peak-heating` (open Pacific, no corrected place inside the horizon),
+  `lunar-orbit-low-sun`, `sweep-lunar-orbit`, `lunar-touchdown`, `lunar-surface-cockpit` (near the lunar
+  equator: the horizon from 100 km is 19.5 degrees away, the caps begin 82.8 degrees from the equator; the Earth
+  in the lunar sky is a few pixels).
+- All 33 record the tile sets' content hashes in `tests/browser/baselines.manifest.json` and so name both sets
+  as changed until the lead's records agent re-records them (as after step one).
 
 ### 12.5 (e) Looked at: two islands and both poles, resident level and level 5, before and after
 
