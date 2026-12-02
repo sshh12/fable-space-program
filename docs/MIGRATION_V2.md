@@ -170,6 +170,17 @@ tree as read on 2026-11-10. Nothing in this file has been executed.
    free and needs no run. An edit of a field inside the projection is still followed, before its commit, by
    `npx vitest run tests/unit/sim-vessel/codec.test.ts tools/dev/guard-pins.test.ts` and
    `npm run test:mission` through the gate, and is the lead's decision.
+   **Not a re-baseline: the two tile-identity lines of `tests/mission/golden.json` (the lead, 2026-12-01).**
+   Beside the flight's hash and step count the file records, under `tiles`, the content hashes of the
+   Earth's and the Moon's tile sets the flight was flown on. Those two lines are A RECORD OF THE DATA'S
+   IDENTITY, not a number of the flight. When tiles are re-baked and the flight flown on the new tiles keeps
+   its state hash, the two lines are re-recorded WITH THE FLIGHT'S HASH UNCHANGED, and that is not one of the
+   twelve. The case of 2026-12-01 (the terrain artefacts, `docs/handoff/terrain-artefacts.md`): Earth
+   `f5e6ef420bda7cea` -> `2344143b520fd3c4`, Moon `597c5d666b132450` -> `76a83c421fcae8c9`; the flight on
+   the corrected tiles is `d534fd6218d2189d`, 596,915 steps, as before. Like every write of the golden file
+   it is made with `MISSION_UPDATE_GOLDEN=1` and needs the USER's consent; until it is given the mission
+   suite reads 38 of 39, the one failure being the tile identities, and nobody edits the file by hand.
+
 6. **The tree is green at every commit**: `npm run typecheck`, the unit suites, `tools/dev/boundaries.test.ts`
    and `npm run test:mission` pass; the definition library loads. Contract changes that would break a
    consumer are made as expand, sweep, contract: the lead adds the new fields (step 3.0), the producer
