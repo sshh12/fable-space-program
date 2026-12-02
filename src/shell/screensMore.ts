@@ -3,10 +3,11 @@
  * its confirmation), the rules ("How this universe works": four large read-outs, the detail behind them),
  * Credits and the controls reference (Settings is settingsScreen.ts). See screens.ts for how a screen is built and patched.
  */
-import type { PadClass, ShipRecord } from '@/core/contracts/net';
+import type { PadClass, RemovedShip, ShipRecord } from '@/core/contracts/net';
 import { presentableVehicleIds } from '@/core/access/presentable';
 import { padsOf } from '@/core/defs/sites';
 import { clipText, el, focusable, keyCap, playerText, scrollBox, setText, withUnit } from './dom/kit';
+import { keptWords, newestFirst, removedWords } from './notices';
 import { PAD_CLASSES, padHosts } from './pads';
 import { formatSpan, isNever, retentionSentence, rulesView, type PadsByClass } from './rulesView';
 import { button, NAME_MAX, primary, readout, row, titles, vehicleTitle, type ScreenCtx, type ScreenView } from './screens';
@@ -20,14 +21,6 @@ function where(s: ShipRecord, ctx: ScreenCtx): string {
   const body = ctx.deps.defs.bodies[s.bodyId]?.name ?? s.bodyId;
   if (s.orbit && s.situation === 'orbiting') return `Orbiting ${body} · ${withUnit(ctx.deps.format.apsis(s.orbit.apoapsisAltitude))} × ${withUnit(ctx.deps.format.apsis(s.orbit.periapsisAltitude))}`;
   return `${cap(s.situation)} · ${body}`;
-}
-
-/** How long a ship is still kept, coarse: "13 days", "22 h", "40 min"; and whether that is soon (the last day). */
-function keptFor(s: ShipRecord, now: number, span: (seconds: number) => string): { value: string; caption: string; soon: boolean } {
-  if (s.expiry.atWallMs === null) return { value: 'Kept', caption: s.sessionState === 'idle' ? 'no end date' : 'while it is flown', soon: false };
-  const left = Math.max(0, (s.expiry.atWallMs - now) / 1000);
-  const soon = left < 86400;
-  return { value: span(left), caption: soon ? 'left · expires soon' : 'kept for', soon };
 }
 
 /** Why a ship cannot be resumed from here, or null when it can. */
@@ -126,12 +119,31 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
     deps.intent({ kind: 'trackShip', vesselId: s.vesselId });
     return true;
   };
-  detail.append(el('div', 'sh-label', 'Why it is kept'), why, facts, block, actions);
+  const detailLabel = el('div', 'sh-label', 'Why it is kept');
+  detail.append(detailLabel, why, facts, block, actions);
   const go = primary('ship-resume', 'Resume', '', () => {
     const s = selected();
-    if (s) resume(s);
+    if (s && goneId === null) resume(s);
   }, deps.keys.label('Enter'));
-  const body = scrollBox('ships', ships.length > 0 ? list : el('p', 'sh-note', 'No ship yet. A ship you fly is kept here.'), ships.length > 0 ? detail : null);
+
+  // What the universe removed while the owner had no session (ARCHITECTURE 15.5: a removal is shown as such, with
+  // its reason), newest first. A line takes the focus and explains itself; it offers nothing to do: the craft is gone.
+  const removedNow = (): RemovedShip[] => newestFirst(deps.lobby.removedShips?.get() ?? []);
+  const removed = removedNow();
+  /** The removed craft the focus is on, or null while it is on a ship or elsewhere. */
+  let goneId: string | null = ships.length === 0 ? (removed[0]?.craftId ?? null) : null;
+  const goneSelected = (): RemovedShip | undefined => (goneId === null ? undefined : removedNow().find((r) => r.craftId === goneId));
+  const goneList = el('div', 'sh-list');
+  const goneParts = removed.map((r) => {
+    const p = row(`gone-${r.craftId}`, 'sh-none', playerText(r.name, NAME_MAX), '', '', 'removed', () => undefined);
+    p.row.classList.add('sh-static');
+    goneList.append(p.row);
+    return { id: r.craftId, parts: p };
+  });
+  const gone = removed.length > 0 ? el('div', 'sh-group', el('div', 'sh-label', 'Removed while you were away'), goneList) : null;
+  if (gone) gone.dataset['testid'] = 'ships-removed';
+  const none = el('p', 'sh-note', removed.length > 0 ? 'You have no ship now. A ship you fly is kept here.' : 'No ship yet. A ship you fly is kept here.');
+  const body = scrollBox('ships', ships.length > 0 ? list : none, ships.length > 0 || removed.length > 0 ? detail : null, gone);
   const main = el('div', 'sh-rail-body', titles('My ships', slots), body);
   const live = (): void => {
     const now = deps.wallNow();
@@ -140,14 +152,42 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
     for (const p of parts) {
       const s = all.find((x) => x.vesselId === p.id);
       if (!s) continue;
-      const k = keptFor(s, now, span);
+      const k = keptWords(s.expiry, now, rules, deps.format);
       setText(p.parts.sub, where(s, ctx));
       setText(p.parts.value, k.value);
       setText(p.parts.caption, k.caption);
       p.parts.value.className = k.soon ? 'sh-warn' : '';
       p.parts.mark.className = `sh-mark ${s.sessionState === 'idle' ? 'sh-free' : 'sh-busy'}`;
-      p.parts.row.classList.toggle('is-selected', s.vesselId === ctx.sel.shipId);
+      p.parts.row.classList.toggle('is-selected', s.vesselId === ctx.sel.shipId && goneId === null);
     }
+    const gones = removedNow();
+    for (const p of goneParts) {
+      const r = gones.find((x) => x.craftId === p.id);
+      if (!r) continue;
+      const w = removedWords(r, now, rules, deps.format);
+      setText(p.parts.sub, w.label);
+      setText(p.parts.value, w.ago);
+      p.parts.row.classList.toggle('is-selected', r.craftId === goneId);
+    }
+    // The detail explains the line in focus: a removed craft (when, and why in the rule's own numbers), else the selected ship.
+    const g = goneSelected();
+    setText(detailLabel, g ? 'Why it was removed' : 'Why it is kept');
+    actions.hidden = g !== undefined;
+    if (g) {
+      const w = removedWords(g, now, rules, deps.format);
+      const key = `${g.craftId}|${w.why}`;
+      if (why.dataset['gone'] !== key) {
+        why.dataset['gone'] = key;
+        why.replaceChildren(w.why);
+      }
+      const vehicle = deps.defs.vehicles[g.vehicleId];
+      setText(facts, `${vehicle ? `${vehicleTitle(ctx, vehicle)} · ` : ''}removed ${w.ago}`);
+      block.hidden = true;
+      go.root.setAttribute('aria-disabled', 'true');
+      setText(go.sub, 'Removed: nothing to resume');
+      return;
+    }
+    why.dataset['gone'] = '';
     const s = selected();
     if (!s) return;
     const b = resumeBlock(s, offered.has(s.vehicleId), ctx.linkUp());
@@ -169,22 +209,24 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
     bar: 'tabs',
     prompts: () => {
       const s = selected();
-      if (!s) return [{ action: 'menu:back', text: 'Back' }];
+      // A removed craft offers nothing but the way back.
+      if (!s || goneId !== null) return [{ action: 'menu:back', text: 'Back' }];
       const can = resumeBlock(s, offered.has(s.vehicleId), ctx.linkUp()) === null;
       return [...(can ? [{ action: 'menu:activate', text: 'Resume' }] : []), ...(ctx.linkUp() ? [{ action: 'menu:edit', text: 'Rename' }, { action: 'menu:remove', text: 'Abandon' }] : []), { action: 'menu:secondary', text: 'Map' }, { action: 'menu:back', text: 'Back' }];
     },
-    actions: { 'menu:secondary': track, 'menu:edit': rename, 'menu:remove': abandon },
-    focus: ctx.sel.shipId ? `ship-${ctx.sel.shipId}` : undefined,
+    // The keys of a ship act on the selected ship, never while the focus is on a craft that is gone.
+    actions: { 'menu:secondary': () => goneId === null && track(), 'menu:edit': () => goneId === null && rename(), 'menu:remove': () => goneId === null && abandon() },
+    focus: ctx.sel.shipId ? `ship-${ctx.sel.shipId}` : removed[0] ? `gone-${removed[0].craftId}` : undefined,
     hero: () => ({ subject: 'earth' }),
-    key: () => shipsNow().map((s) => `${s.vesselId}:${s.name}`).join('|'),
+    key: () => `${shipsNow().map((s) => `${s.vesselId}:${s.name}`).join('|')}#${removedNow().map((r) => r.craftId).join('|')}`,
     live,
     onFocus: (id) => {
-      if (!id.startsWith('ship-')) return;
-      const sid = id.slice('ship-'.length);
-      if (shipsNow().some((s) => s.vesselId === sid) && sid !== ctx.sel.shipId) {
-        ctx.sel.shipId = sid;
-        live();
-      }
+      const before = goneId;
+      goneId = id.startsWith('gone-') && removedNow().some((r) => r.craftId === id.slice('gone-'.length)) ? id.slice('gone-'.length) : null;
+      const sid = id.startsWith('ship-') ? id.slice('ship-'.length) : null;
+      const picked = sid !== null && sid !== ctx.sel.shipId && shipsNow().some((s) => s.vesselId === sid);
+      if (picked) ctx.sel.shipId = sid;
+      if (picked || goneId !== before) live();
     },
   };
 }

@@ -9,7 +9,7 @@ import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type PadState } from '@/core/
 import { quat } from '@/core/math/quat';
 import { createShellMachine, DEPLOY_STEPS, HUB_TABS, INITIAL_SHELL_STATE, MAIN_STATES, stateName, transition, type ShellState } from '@/shell/machine';
 import { classOutlook, launchesPerHour, padHosts, padRows, padTakes, usableClasses } from '@/shell/pads';
-import { formatSpan, rulesView } from '@/shell/rulesView';
+import { formatSpan, retentionSentence, rulesView } from '@/shell/rulesView';
 import { solarViewAt } from '@/shell/solar';
 import { createFakeSession } from '@/core/fakes/fakeSession';
 import { leaveOutcome, shouldGuardUnload } from '@/shell/leaveOutcome';
@@ -238,6 +238,14 @@ describe('the rules screen', () => {
     expect(line('expiry.craftRetention')).toContain(`${span(r.expiry.craftRetention)} after your last visit`);
     expect(line('expiry.craftRetention')).toContain('renews all of them');
     expect(v.sections.flatMap((s) => s.lines.map((l) => l.text)).join(' ')).not.toMatch(/last fl(y|ew)/);
+    // As the directory counts it since protocol 5: no date while the owner is online, the time from the visit's end.
+    expect(line('expiry.craftRetention')).toContain('Nothing expires while you are online');
+    expect(line('expiry.craftRetention')).toContain('kept while its owner is online');
+    expect(v.headlines.find((h) => h.id === 'kept')!.caption).toContain('Nothing expires while you are online');
+    expect(retentionSentence(r, fmt)).toContain(`${span(r.expiry.craftRetention)} after your last visit ends`);
+    // A date the pressure rule shortened is announced: the notice is the rules' own.
+    expect(line('expiry.pressureStart')).toContain(`at least ${span(r.expiry.pressureNotice)} before it acts`);
+    expect(line('expiry.pressureStart')).not.toContain('always shows the date');
     // The pressure rule: its threshold, the cap it is a share of, both floors, and who goes first.
     const pressure = line('expiry.pressureStart');
     for (const part of [`${formatNumber(r.expiry.pressureStart * 100)}`, formatNumber(r.expiry.lobbyObjectCap), span(r.expiry.pressureFloorSingleSession), span(r.expiry.pressureFloor), 'visited only once', 'No launch is refused']) expect(pressure, part).toContain(part);

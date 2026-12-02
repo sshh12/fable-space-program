@@ -148,7 +148,7 @@ export function rulesView(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'
         field: 'expiry.craftRetention',
         label: 'Your ships are kept',
         value: never ? 'For ever' : span(e.craftRetention),
-        caption: never ? 'Nothing here expires.' : 'after your last visit. Any visit renews every ship you own.',
+        caption: never ? 'Nothing here expires.' : 'after your last visit ends. Nothing expires while you are online. Any visit renews every ship you own.',
       },
       {
         id: 'pressure',
@@ -178,7 +178,12 @@ export function rulesView(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'
         title: 'Your ships stay',
         summary: never ? 'Kept for ever' : `Kept ${keptFor} after your last visit`,
         lines: [
-          line('expiry.craftRetention', never ? 'Your ships are kept for ever.' : `Every ship you own is kept for ${keptFor} after your last visit. Any visit renews all of them at once: you do not have to fly each one.`),
+          line(
+            'expiry.craftRetention',
+            never
+              ? 'Your ships are kept for ever.'
+              : `Every ship you own is kept for ${keptFor} after your last visit. Nothing expires while you are online: a ship's entry then says "kept while its owner is online", and the ${keptFor} begin when your visit ends. Any visit renews all of them at once: you do not have to fly each one.`,
+          ),
           line('expiry.shipSlots', `You can own ${n(e.shipSlots)} ships. A ship you abandon while it is docked still counts until its station is gone. One launch more than that asks which ship to give up.`),
           line('expiry.unownedAssemblyRetention', `A docked ship is never removed alone. A station is kept as long as any owner aboard is still inside their ${keptFor}; a ship whose owner has lapsed stays attached, unowned. When no owner is left the whole station is removed together after ${span(e.unownedAssemblyRetention)}.`),
           line('expiry.unownedCraftRetention', `A ship you abandon (not docked) is removed ${span(e.unownedCraftRetention)} later. Nobody can claim it.`),
@@ -186,7 +191,7 @@ export function rulesView(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'
             'expiry.pressureStart',
             never
               ? 'Ships are never removed to make space.'
-              : `Crowding: above ${share(e.pressureStart)} of ${n(e.lobbyObjectCap)} stored objects, ships are kept for a shorter time, starting with players who visited only once and then by the oldest last visit. Never less than ${span(e.pressureFloorSingleSession)} for a one-visit player and ${span(e.pressureFloor)} for anyone else. My Ships always shows the date that applies. No launch is refused for space while such ships remain.`,
+              : `Crowding: above ${share(e.pressureStart)} of ${n(e.lobbyObjectCap)} stored objects, ships are kept for a shorter time, starting with players who visited only once and then by the oldest last visit. Never less than ${span(e.pressureFloorSingleSession)} for a one-visit player and ${span(e.pressureFloor)} for anyone else, and a date shortened this way is shown on the ship at least ${span(e.pressureNotice)} before it acts. No launch is refused for space while such ships remain.`,
           ),
           line('expiry.outageExtensionThreshold', `These deadlines run in real time (the wall clock), not on a ship's own clock. An outage longer than ${span(e.outageExtensionThreshold)} extends every deadline by its length.`),
           line('expiry.debrisRetention', `Debris (a piece with nothing to command it) is removed ${span(e.debrisRetention)} after it has drifted clear of every craft, and you may have ${n(e.debrisPerAccount)} pieces at most. A wreck on the ground is removed after ${span(e.wreckRetention)}.`),
@@ -267,5 +272,6 @@ export function rulesView(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'
  */
 export function retentionSentence(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'>): string {
   if (isNever(rules.expiry.craftRetention)) return 'Your ships are kept.';
-  return `Your ships are kept for ${formatSpan(rules.expiry.craftRetention, (x, d = 0) => fmt.number(x, d))} after your last visit; any visit renews all of them.`;
+  // The directory counts from the END of the owner's last session: while a session exists nothing of the owner's lapses.
+  return `Your ships are kept for ${formatSpan(rules.expiry.craftRetention, (x, d = 0) => fmt.number(x, d))} after your last visit ends; any visit renews all of them.`;
 }

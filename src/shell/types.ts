@@ -6,8 +6,8 @@
  * framing and flights, the input context, the keyboard capture) it asks for as an intent.
  */
 import type { DefLibrary, VehicleDef } from '@/core/contracts/defs';
-import type { UniverseRules } from '@/core/contracts/net';
-import type { ClientStores, SpawnRequest, UniverseCommands } from '@/core/contracts/session';
+import type { RemovedShip, UniverseRules } from '@/core/contracts/net';
+import type { ClientStores, SpawnRequest, Store, UniverseCommands } from '@/core/contracts/session';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import type { VehicleCapabilities } from '@/core/contracts/vehicle';
 import type { ScrimRect } from './dom/kit';
@@ -34,6 +34,12 @@ export interface ShellKeys {
 export interface ShellSession {
   stores: ClientStores;
   universe: UniverseCommands;
+  /**
+   * What the universe removed of the account's craft while it had no session (the wire's `ShipsMessage.removed`,
+   * protocol 5): My Ships states it, newest first, with when and why. Here, beside `stores`, until `ClientStores`
+   * has the member (request shell-menu-8); absent = the session states none (Practice never does).
+   */
+  removedShips?: Store<readonly RemovedShip[]>;
 }
 
 /** One step of the cold start as the title's status line reports it (real progress, ARCHITECTURE 23, 29.2). */
