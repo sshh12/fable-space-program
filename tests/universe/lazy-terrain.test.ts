@@ -15,12 +15,13 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
-import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
-import { assembleVessel, seededCraftIds, type Vessel } from '@/sim/vessel';
+import { assembleVessel, createCraft, seededCraftIds, structureOf, type Vessel } from '@/sim/vessel';
+import { createPart, emptyVessel } from '@/sim/vessel/assemble';
 import type { TerrainAuthority } from '@/terrain';
 import { UniverseHost, type HostFate } from '@/universe/host';
 import { ManualTime, MemoryStorage } from '@/universe/memory';
@@ -59,9 +60,20 @@ function capsule(defs: DefLibrary, craftId: string, owner: string, r: Vec3, v: V
   return vessel;
 }
 
-function lab(defs: DefLibrary, system: BodySystem, terrain: TerrainAuthority): Lab {
+/** One part as a vessel of its own (debris: nobody can command it). */
+function fragment(defs: DefLibrary, id: string, r: Vec3, v: Vec3): Vessel {
+  const def = defs.parts['meridian-interstage-2']!;
+  const piece = emptyVessel(id, def.name, createCraft(defs.vehicles[VEHICLE]!, { craftId: id }));
+  piece.parts.push(createPart(def.id, def, 'debris'));
+  piece.r = v3.clone(r);
+  piece.v = v3.clone(v);
+  structureOf(piece);
+  return piece;
+}
+
+function lab(defs: DefLibrary, system: BodySystem, terrain: TerrainAuthority, rules: UniverseRules = DEFAULT_UNIVERSE_RULES): Lab {
   const time = new ManualTime(1_000_000, 1_900_000_000_000);
-  const u = new Universe({ defs, system, rules: DEFAULT_UNIVERSE_RULES, time, storage: new MemoryStorage(), epochTick: TICK0 });
+  const u = new Universe({ defs, system, rules, time, storage: new MemoryStorage(), epochTick: TICK0 });
   const host = new UniverseHost({ universe: u, terrain });
   const out: Lab = {
     u,
@@ -202,6 +214,93 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
     lb.host.dispose();
     expect(terrain.holdings()).toEqual([]);
   }, 300_000);
+
+  /**
+   * Ann on the live clock low over Iapetus, and a piece of debris of the live clock on its way into the ground;
+   * `withBob`: bob on a PRIVATE clock low over the same body, with a piece of debris that clock paces, until
+   * his side leaves. The slots of terrain holders are the provider's names: each island holds the body under
+   * its own id and each far set under its clock's.
+   */
+  async function twoClocks(withBob: boolean): Promise<{ lb: Lab; hashes: string[]; fate: string[]; slotsWhileBoth: string[]; slotsAfterBob: string[] }> {
+    const terrain = await terrainOf(defs, 'iapetus', true);
+    // (The debris of this test is one light part: with no mass under the fragment limit it lives to its fate, not 60 s.)
+    const lb = lab(defs, system, terrain, { ...DEFAULT_UNIVERSE_RULES, contact: { ...DEFAULT_UNIVERSE_RULES.contact, fragmentMassLimit: 0 } });
+    const info = system.body('iapetus');
+    const r0 = info.radius + terrain.elevationRange('iapetus').max + 500;
+    const speed = Math.sqrt(info.mu / r0);
+    const annIsland = lb.fly('alpha', 'ann', 'iapetus', { x: r0, y: 0, z: 0 }, { x: 0, y: speed, z: 0 });
+    const a = passOver(system, 'iapetus', SITE, -50_000, 500, 60_000, lb.u.liveTick());
+    lb.host.enter(fragment(defs, 'junk-a', a.r, a.v), 'iapetus', lb.u.liveTick());
+    let bobIsland = '';
+    let bobClock = '';
+    if (withBob) {
+      lb.fly('beta', 'bob', 'iapetus', { x: -r0, y: 0, z: 0 }, { x: 0, y: -speed, z: 0 });
+      // Bob asks for physics warp: he forks onto a private clock, and his island is an island of that clock.
+      expect(lb.u.timeRequest('bob', lb.u.liveTick(), { kind: 'setRate', warpIndex: 1 }).ok).toBe(true);
+      lb.host.settle();
+      bobClock = lb.u.pilots.get('bob')!.clockId!;
+      bobIsland = lb.u.vessel('beta')!.islandId!;
+      expect(bobClock).not.toBe('live');
+      const b = passOver(system, 'iapetus', v3.normalize({ x: -0.3, y: 0.7, z: -0.5 }), -50_000, 520, 90_000, lb.u.tickOf(lb.u.clocks.get(bobClock)!));
+      lb.host.enter(fragment(defs, 'junk-b', b.r, b.v), 'iapetus', lb.u.tickOf(lb.u.clocks.get(bobClock)!), bobClock);
+    }
+    const hashes: string[] = [];
+    const record = (): void => {
+      const h = lb.host.islands.get(annIsland);
+      if (h) hashes.push(`${h.island.tick} ${h.island.hash()}`);
+    };
+    await lb.run(20, 0.1, record);
+    const slots = (): string[] => terrain.holdings().flatMap((h) => h.slots).sort();
+    const slotsWhileBoth = slots();
+    if (withBob) {
+      // Bob's side leaves: his craft and his clock's debris are removed, his island and his clock's far set are let go.
+      expect(lb.u.leave('bob').ok).toBe(true);
+      lb.host.settle();
+      lb.u.remove('beta', 'expired', true);
+      lb.u.remove('junk-b', 'expired', true);
+      lb.host.settle();
+      expect(lb.host.islands.has(bobIsland)).toBe(false);
+    }
+    await lb.run(1, 0.1, record);
+    const slotsAfterBob = slots();
+    await lb.run(Math.ceil(a.periapsisUt - lb.u.liveTick() / TPS) + 30, 0.1, record);
+    return { lb, hashes, fate: lb.fates.filter((f) => f.vesselId === 'junk-a').map((f) => `${f.reason} @${f.ut} ${f.latitude} ${f.longitude}`), slotsWhileBoth, slotsAfterBob };
+  }
+
+  it('two clocks about one away body over one provider: each island and each far set holds it under its own name; the side of one clock leaves, and the other steps on as if it had been alone; nothing is held after both', async () => {
+    const alone = await twoClocks(false);
+    const both = await twoClocks(true);
+    // While both were there: an island and a far set of each clock held the body, four names in all.
+    expect(alone.slotsWhileBoth.filter((s) => s.startsWith('body:') || s.startsWith('far:'))).toHaveLength(2);
+    const held = both.slotsWhileBoth.filter((s) => s.startsWith('body:') || s.startsWith('far:'));
+    expect(held).toHaveLength(4);
+    expect(new Set(held).size).toBe(4);
+    expect(held.filter((s) => s.startsWith('far:')).sort()).toEqual([expect.stringMatching(/^far:c[0-9]+:iapetus$/), 'far:live:iapetus']);
+    // After bob's side left, the live clock's island and far set hold it as when they were alone.
+    expect(both.slotsAfterBob).toEqual(alone.slotsAfterBob);
+    expect(both.lb.terrain.bodyLoaded('iapetus')).toBe(true);
+    // Ann's island is the island of the run without bob at every slice, before he left and after; the live clock's
+    // debris met the ground at the same instant, at the same place.
+    expect(both.hashes.length).toBe(alone.hashes.length);
+    expect(both.hashes.length).toBeGreaterThan(400);
+    const first = both.hashes.findIndex((h, i) => h !== alone.hashes[i]);
+    expect(first, `first slice at which ann's island differs: ${first}`).toBe(-1);
+    expect(alone.fate).toHaveLength(1);
+    expect(alone.fate[0]).toMatch(/^impact /);
+    expect(both.fate).toEqual(alone.fate);
+    expect(both.lb.host.terrainRefusals()).toEqual([]);
+    // Ann leaves too: nothing holds the body after both.
+    for (const run of [alone, both]) {
+      expect(run.lb.u.leave('ann').ok).toBe(true);
+      run.lb.host.settle();
+      run.lb.u.remove('alpha', 'expired', true);
+      run.lb.host.settle();
+      await run.lb.run(1, 0.1);
+      expect(run.lb.host.islands.size).toBe(0);
+      expect(run.lb.terrain.holdings()).toEqual([]);
+      expect(run.lb.terrain.bodyLoaded('iapetus')).toBe(false);
+    }
+  }, 600_000);
 
   it('a load over the budget is a refusal that holds ONE island: its pilot is told in the provider\'s words, the neighbour runs on, and room made by the neighbour brings the body in', async () => {
     // Room for one away body with a craft near its ground, not for two.
