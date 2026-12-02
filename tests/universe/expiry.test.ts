@@ -271,7 +271,8 @@ describe('the pressure rule', () => {
     expect(report.pressured.length).toBeGreaterThan(0);
     const next = rg.u.vessel('o04')!;
     rg.u.accounts.get('once04')!.pressureRetention = e.pressureFloorSingleSession;
-    expect(expiryOf(rg.u, next)).toMatchObject({ rule: 'pressureFloor', atWallMs: rg.u.accounts.get('once04')!.lastSessionWallMs + (e.pressureFloorSingleSession + e.unownedCraftRetention) * 1000 });
+    // (The earliest it can go: a single craft under pressure goes when its owner is past the floor, with no time as an unowned craft.)
+    expect(expiryOf(rg.u, next)).toMatchObject({ rule: 'pressureFloor', atWallMs: rg.u.accounts.get('once04')!.lastSessionWallMs + e.pressureFloorSingleSession * 1000 });
     // A session of the owner ends the shortening.
     seen(rg, 'once04');
     expect(rg.u.accounts.get('once04')!.pressureRetention).toBeNull();
@@ -318,6 +319,148 @@ describe('the pressure rule', () => {
     expect(admitLaunch(mixed.u)).toEqual({ ok: true });
     expect(mixed.u.passiveCount).toBe(6);
   });
+});
+
+/**
+ * The churn with a cap the pressure rule must work against: accounts launch once each (every `regularEvery`-th
+ * has had a session before) and never return. Each launch leaves a parked ship and two spent stages. At every
+ * launch the model checks the promises of 15.5 on its own books, not on the directory's.
+ */
+async function churnUnderPressure(cap: number, launches: number, everyMs: number | null, regularEvery: number): Promise<{ every: number; threshold: number; refused: number; peak: number; counts: number[]; pressure: number; expired: number; pressureRegular: number; pressuredAccounts: number; shownChecked: number; unannounced: number; admittedAtCap: number; longestKeptS: number }> {
+  const defs = await loadDefs(fsDefSource());
+  const staging = defs.rules!.staging!;
+  const rg = await rig({ ...staging, expiry: { ...staging.expiry, lobbyObjectCap: cap } });
+  const e = rg.u.rules.expiry;
+  const threshold = Math.floor(e.pressureStart * e.lobbyObjectCap);
+  const every = everyMs ?? (staging.pads.meanCycle * 1000) / [...padsOf(rg.u).values()].length;
+  interface Parked {
+    id: string;
+    account: string;
+    floorMs: number;
+    seenWallMs: number;
+    /** What My Ships showed at the last look: the date and its rule. */
+    shown: { atWallMs: number | null; rule: string };
+  }
+  const live = new Map<string, Parked>();
+  const stages = new Map<string, { floorMs: number; seenWallMs: number }>();
+  const stats = { every, threshold, refused: 0, peak: 0, counts: [] as number[], pressure: 0, expired: 0, pressureRegular: 0, pressuredAccounts: 0, shownChecked: 0, unannounced: 0, admittedAtCap: 0, longestKeptS: 0 };
+  const pressured = new Set<string>();
+  for (let i = 0; i < launches; i++) {
+    rg.time.advance(every);
+    rg.u.sweepIfDue();
+    const admitted = admitLaunch(rg.u).ok;
+    const wall = rg.time.wallMs();
+    // What went, by the directory's own account of it.
+    let regularWent = false;
+    for (const r of pick(rg.effects(), 'removed')) {
+      stages.delete(r.vesselId);
+      const parked = live.get(r.vesselId);
+      if (!parked) continue;
+      live.delete(r.vesselId);
+      if (r.reason !== 'pressure') {
+        stats.expired++;
+        continue;
+      }
+      stats.pressure++;
+      if (parked.floorMs === e.pressureFloor * 1000) {
+        stats.pressureRegular++;
+        regularWent = true;
+      }
+      // NOBODY SEEN INSIDE ITS FLOOR LOSES A SHIP TO PRESSURE.
+      expect(wall - parked.seenWallMs, `${r.vesselId} went ${(wall - parked.seenWallMs) / 1000} s after its owner was seen`).toBeGreaterThanOrEqual(parked.floorMs);
+      // THE COUNTDOWN SHOWN AND THE REMOVAL. A ship whose entry showed the shortened date never goes before it. A
+      // ship the pressure rule reaches and takes in ONE sweep showed the long date until it went (counted: the
+      // rule shortens only as many owners as the count needs, oldest first, so that is the usual case).
+      if (parked.shown.rule === 'pressureFloor') {
+        expect(parked.shown.atWallMs).toBe(parked.seenWallMs + parked.floorMs);
+        expect(wall).toBeGreaterThanOrEqual(parked.shown.atWallMs!);
+        stats.shownChecked++;
+      } else {
+        expect(parked.shown.rule).toBe('craftRetention');
+        stats.unannounced++;
+      }
+      stats.longestKeptS = Math.max(stats.longestKeptS, (wall - parked.seenWallMs) / 1000);
+    }
+    const pastFloor = [...live.values()].filter((p) => wall - p.seenWallMs >= p.floorMs);
+    // DOWN TO THE FLOORS UNTIL THE COUNT IS BACK UNDER THE THRESHOLD: after a sweep that left the count above it, nothing past its floor is left.
+    if (rg.u.passiveCount > threshold && rg.u.lastSweepWallMs === wall) expect(pastFloor.map((p) => p.id)).toEqual([]);
+    // SINGLE-SESSION ACCOUNTS FIRST: a regular's ship went only when no single-session account past its floor kept one.
+    if (regularWent) expect(pastFloor.filter((p) => p.floorMs === e.pressureFloorSingleSession * 1000).map((p) => p.id)).toEqual([]);
+    if (admitted && rg.u.passiveCount >= e.lobbyObjectCap) stats.admittedAtCap++;
+    if (!admitted) {
+      stats.refused++;
+      // A LAUNCH IS REFUSED FOR THE CAP ONLY WHEN EVERY REMAINING OBJECT BELONGS TO AN ACCOUNT SEEN INSIDE ITS FLOOR.
+      // (The model's own books: every passive object is a parked ship or a spent stage attributed to its launcher.)
+      expect(rg.u.passiveCount).toBeGreaterThanOrEqual(e.lobbyObjectCap);
+      expect(live.size + stages.size).toBe(rg.u.passiveCount);
+      expect(pastFloor).toEqual([]);
+      expect([...stages.values()].filter((p) => wall - p.seenWallMs >= p.floorMs)).toEqual([]);
+      continue;
+    }
+    const account = `c${i}`;
+    const regular = i % regularEvery === regularEvery - 1;
+    if (regular) seen(rg, account);
+    seen(rg, account);
+    ship(rg, `ship${i}`, account, circular(rg.mu, 6_771_000 + (i % 500) * 1000, 0.3 + (i % 7) * 0.1, i), rg.u.liveTick(), {}, 4, null);
+    debris(rg, `stage${i}a`, circular(rg.mu, 6_800_000 + (i % 300) * 1000, 0.5, i * 2), rg.u.liveTick(), account, null);
+    debris(rg, `stage${i}b`, circular(rg.mu, 6_900_000 + (i % 300) * 1000, 0.7, i * 3), rg.u.liveTick(), account, null);
+    const floorMs = (regular ? e.pressureFloor : e.pressureFloorSingleSession) * 1000;
+    live.set(`ship${i}`, { id: `ship${i}`, account, floorMs, seenWallMs: wall, shown: { atWallMs: null, rule: '' } });
+    for (const id of [`stage${i}a`, `stage${i}b`]) stages.set(id, { floorMs, seenWallMs: wall });
+    // My Ships, looked at after every launch.
+    for (const p of live.values()) {
+      const view = expiryOf(rg.u, rg.u.vessel(p.id)!);
+      p.shown = { atWallMs: view.atWallMs, rule: view.rule };
+      if (view.rule === 'pressureFloor') pressured.add(p.account);
+    }
+    if (rg.u.passiveCount > stats.peak) stats.peak = rg.u.passiveCount;
+    if (i % Math.floor(launches / 10) === Math.floor(launches / 10) - 1) stats.counts.push(rg.u.passiveCount);
+    if (i % 512 === 0) {
+      rg.u.flush();
+      rg.storage.batches.length = 0;
+    }
+  }
+  stats.pressuredAccounts = pressured.size;
+  return stats;
+}
+
+describe('churn where the pressure rule must engage (ARCHITECTURE 15.5, 28.2; lead remark (c))', () => {
+  it('staging rules with a cap under the natural plateau: abandoned ships go by pressure, single-session accounts first and nobody inside its floor, the count plateaus at the threshold, no launch is refused, and no ship goes before the date My Ships showed', async () => {
+    // Without pressure this churn plateaus at about 162 objects (the test below): a cap of 100 puts the threshold (70) under it.
+    const s = await churnUnderPressure(100, 10_000, null, 25);
+    expect(s.threshold).toBe(70);
+    expect(s.pressure).toBeGreaterThan(9_000);
+    expect(s.refused).toBe(0);
+    expect(s.peak).toBeLessThan(100);
+    // The plateau is the threshold and what one launch adds before the next sweep.
+    for (const c of s.counts.slice(1)) {
+      expect(c).toBeGreaterThanOrEqual(s.threshold);
+      expect(c).toBeLessThanOrEqual(s.threshold + 3);
+    }
+    expect(s.admittedAtCap).toBe(0);
+    expect(s.shownChecked + s.unannounced).toBe(s.pressure);
+    console.log(`churn under pressure, staging rules with a cap of 100 (threshold ${s.threshold}): 10,000 launches at one per ${(s.every / 1000).toFixed(1)} s; passive count by 1,000 launches ${s.counts.join(', ')}; peak ${s.peak}; ${s.pressure} ships went by pressure (${s.pressureRegular} of regulars), ${s.expired} by their own date; 0 launches refused; a ship was kept at most ${s.longestKeptS.toFixed(0)} s after its owner's session (floors 60 s and 180 s; 960 s without pressure); of the removals by pressure ${s.shownChecked} had shown the shortened date before (none went before it) and ${s.unannounced} showed the long date until the sweep that took them; ${s.pressuredAccounts} accounts showed a shortened date at some launch`);
+  }, 300_000);
+
+  it('a cap inside the floors: launches are refused, each one only while every remaining object belongs to an account seen inside its floor, and the count never passes the cap', async () => {
+    // Ten launches fall inside the single-session floor (60 s at one per 6 s): a cap of 8 is reached by ships whose owners were all just seen.
+    const s = await churnUnderPressure(8, 3_000, null, 25);
+    expect(s.refused).toBeGreaterThan(300);
+    expect(s.pressure).toBeGreaterThan(1_000);
+    // The cap is judged when a launch is admitted: no launch was admitted at or above it. What an admitted launch
+    // then leaves (here its ship and two spent stages, the stages for their 5 s) stands above the count it was admitted at.
+    expect(s.admittedAtCap).toBe(0);
+    expect(s.peak).toBeLessThanOrEqual(8 + 2);
+    console.log(`churn at a cap of 8 (threshold ${s.threshold}): 3,000 launch attempts at one per ${(s.every / 1000).toFixed(1)} s; ${s.refused} refused (every remaining object was a recent pilot's each time), none admitted at the cap, peak ${s.peak} (the cap and the two stages of the launch admitted last), ${s.pressure} ships went by pressure, ${s.shownChecked} after showing the shortened date`);
+  }, 300_000);
+
+  it('the same cap with spent stages among the objects at every admission (launches three times as fast as the stages expire): the stages are their launchers\' and count like their ships', async () => {
+    const s = await churnUnderPressure(8, 3_000, 2_000, 25);
+    expect(s.refused).toBeGreaterThan(1_000);
+    expect(s.admittedAtCap).toBe(0);
+    expect(s.peak).toBeLessThanOrEqual(8 + 2);
+    console.log(`churn at a cap of 8 with stages about (one launch attempt per 2 s, stages kept 5 s): ${s.refused} of 3,000 refused, none admitted at the cap, peak ${s.peak}, ${s.pressure} ships went by pressure`);
+  }, 300_000);
 });
 
 describe('churn (ARCHITECTURE 28.2)', () => {

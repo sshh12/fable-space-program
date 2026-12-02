@@ -61,7 +61,12 @@ export function expiryOf(u: UniverseCore, rec: VesselRec): ExpiryView {
     const assembly = rec.crafts.length > 1;
     const after = ms(assembly ? e.unownedAssemblyRetention : e.unownedCraftRetention);
     const account = u.accounts.get(protector);
-    const rule = account?.pressureRetention != null ? 'pressureFloor' : 'craftRetention';
+    const pressured = account?.pressureRetention != null;
+    const rule = pressured ? 'pressureFloor' : 'craftRetention';
+    // THE DATE SHOWN IS THE EARLIEST THE VESSEL CAN GO. A single craft of an account the pressure rule has
+    // reached is removed in the sweep in which its owner is past the floor (reason `pressure`), with no time
+    // as an unowned craft after it; it is kept longer only while the count is back under the threshold.
+    if (pressured && !assembly) return { atWallMs: cap(lastLapse), rule, reasonText: 'Kept after its owner was last seen (shortened: the universe is nearly full)', protectedBy: null };
     return { atWallMs: cap(lastLapse + after), rule, reasonText: assembly ? 'Kept while an owner in the assembly is active' : 'Kept after its owner was last seen', protectedBy: assembly ? u.callsignOf(protector) : null };
   }
   if (hasCommand(rec)) {
