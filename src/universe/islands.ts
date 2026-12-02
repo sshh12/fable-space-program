@@ -160,7 +160,10 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
     // (the storage contract: an idle universe writes almost nothing), and a restored directory holds the same
     // row. Whatever moves it, or changes what it is, sets the row at the report's tick as before; so does every
     // report of a member the island integrates, thrusters and all.
-    const same = r.still === true && !moved && rec.integrated === r.integrated && rec.inContact === r.inContact && rec.softCapture === r.softCapture && (r.radius === undefined || r.radius === rec.radius) && (r.massKg === undefined || r.massKg === rec.massKg) && tick >= rec.headTick;
+    // (Only for a vessel that is ALONE in its island: where an island holds more, the rules that measure its vessels
+    // and copies against each other at its reports read the rows as of the report: `tickClearing`, `tickClaims`.
+    // Found by the island fuzzer's gate, seed 196: a U5 pair judged on a row that stood at an older tick.)
+    const same = r.still === true && island.vessels.size === 1 && island.copies.size === 0 && !moved && rec.integrated === r.integrated && rec.inContact === r.inContact && rec.softCapture === r.softCapture && (r.radius === undefined || r.radius === rec.radius) && (r.massKg === undefined || r.massKg === rec.massKg) && tick >= rec.headTick;
     if (same && !ruleOff('report.coasting')) continue;
     u.setState(rec, tick, r.bodyId, r.landed, r.r, r.v);
     u.touchLive(rec);
