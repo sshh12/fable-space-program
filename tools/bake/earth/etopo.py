@@ -71,9 +71,17 @@ def open_memmap(mode: str = "r") -> np.ndarray:
 
 
 def delete_memmap() -> None:
+    """Delete the memmap WITH the records of how far it was built. (The copy and prefilter markers used to stay:
+    a later build then found every tile 'already copied', created an empty memmap and called it ready.)"""
+    import shutil
+    from earth import coastfix
     for p in (DONE, MEMMAP):
         if p.exists():
             p.unlink()
+    for d in (paths.STATE / "etopo_copied", paths.STATE / "etopo_prefilter"):
+        if d.is_dir():
+            shutil.rmtree(d)
+    coastfix.clear()
     log("etopo: global memmap deleted")
 
 
@@ -81,17 +89,24 @@ def lat_of_row(r) -> np.ndarray:
     return 90.0 - (np.asarray(r, np.float64) + 0.5) / CELLS_PER_DEG
 
 
-def build_memmap() -> None:
-    """Download all tiles (3 at a time, resumable), copy them into the memmap, delete each tile once copied."""
+def build_memmap(repair: bool = True) -> None:
+    """Download all tiles (3 at a time, resumable), copy them into the memmap, delete each tile once copied.
+    `repair`: the coastal overshoot of the source is repaired (coastfix.py) before the polar prefilter; False
+    gives the memmap of the first bake (coastfix's `plan` proves the stored tiles against it)."""
+    from earth import coastfix
     if memmap_ready():
+        if repair != coastfix.APPLIED.is_file():
+            raise RuntimeError(f"etopo: the memmap on disk was built with repair={not repair}; delete it first")
         log("etopo: global memmap ready")
         return
     names = tile_names()
+    copied_dir = paths.STATE / "etopo_copied"
     if MEMMAP.is_file():
         mm = np.load(MEMMAP, mmap_mode="r+")
     else:
+        if copied_dir.is_dir() and any(copied_dir.iterdir()):
+            raise RuntimeError("etopo: copy records without a memmap (left by an earlier delete): run etopo.delete_memmap()")
         mm = np.lib.format.open_memmap(MEMMAP, mode="w+", dtype=np.int16, shape=(H, W))
-    copied_dir = paths.STATE / "etopo_copied"
     copied_dir.mkdir(parents=True, exist_ok=True)
     todo = [n for n in names if not (copied_dir / n).is_file()]
     log(f"etopo: {len(names) - len(todo)} of {len(names)} tiles already in the memmap")
@@ -116,6 +131,7 @@ def build_memmap() -> None:
             err = float(np.max(np.abs(back - a)))
             if err > UNIT / 2 + 1e-3:
                 raise ValueError(f"{n}: memmap copy error {err}")
+            coastfix.collect(n, a)
             (copied_dir / n).write_text(f"{float(a.min())} {float(a.max())}", encoding="utf-8")
             p.unlink()
             sha = p.with_name(p.name + ".sha256")
@@ -124,15 +140,22 @@ def build_memmap() -> None:
             if i % 12 == 0 or i == len(todo):
                 log(f"etopo: {i}/{len(todo)} tiles copied ({time.time() - t0:.0f} s)")
     mm.flush()
+    if repair and not coastfix.APPLIED.is_file():
+        coastfix.repair_memmap(mm)
     del mm
     _prefilter_poles()
     DONE.write_text("ok", encoding="utf-8")
 
 
+def prefilter_limit_deg() -> float:
+    """Rows poleward of this latitude are low-passed along longitude in the memmap."""
+    return math.degrees(math.acos(LON_PREFILTER_RATIO / 1.25))
+
+
 def _prefilter_poles() -> None:
     from earth.sample import lon_prefilter_rows
     mm = np.load(MEMMAP, mmap_mode="r+")
-    lim = math.degrees(math.acos(LON_PREFILTER_RATIO / 1.25))
+    lim = prefilter_limit_deg()
     rows = np.nonzero(np.abs(lat_of_row(np.arange(H))) > lim)[0]
     log(f"etopo: longitude prefilter on {rows.size} polar rows (|lat| > {lim:.1f})")
     runs = np.split(rows, np.nonzero(np.diff(rows) != 1)[0] + 1)   # north cap, south cap

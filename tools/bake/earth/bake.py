@@ -31,6 +31,12 @@ skipped on a re-run with the same configuration):
                 --nominal, --fixed, --azimuth, --classes; writes data/staged/sites/<site>.pads.json
     quality     ground-quality material at the pads of --region (groundquality.py): resolution, slope histograms,
                 top-down renders (out/bake/earth/site-bake/)
+    coastfix-plan | coastfix-apply | coastfix-albedo | coastfix-resident
+                the repair of the source's coastal overshoot in the EXISTING global bake (coastfix.py): plan builds the
+                first bake's memmap again, finds the overshoot groups and proves the stored tiles against the tools;
+                apply re-bakes the heights of levels 4-7 that read a repaired cell, and their water mask; albedo
+                re-bakes their imagery (the Blue Marble quadrants are fetched again) and land cover; resident reports
+                what the repair would change in the resident levels 0-3 (never written); the manifest is not touched
 
 Runs under the bake venv (data/cache/earth/venv), creating it from requirements.txt when missing.
 """
@@ -69,7 +75,8 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["site", "heights", "albedo", "watermask", "night", "landcover", "clouds",
                                      "globals", "region", "all", "manifest", "contact", "recovery", "cleanup",
-                                     "status", "despike", "stage", "swap", "pads", "quality", "accept"])
+                                     "status", "despike", "stage", "swap", "pads", "quality", "accept",
+                                     "coastfix-plan", "coastfix-apply", "coastfix-albedo", "coastfix-resident"])
     ap.add_argument("--region", help="region id (data/defs/regions/<id>.json); default: every earth-* region that "
                                      "is not staged")
     # pads / quality (padresolve.py, groundquality.py): the site is named here, no site file is read

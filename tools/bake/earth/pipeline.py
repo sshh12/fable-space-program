@@ -36,6 +36,11 @@ def run(step: str, regions: list[str], region_given: bool = False, args=None) ->
         for r in regions:
             groundquality.run(r, args)
         return
+    if step.startswith("coastfix-"):
+        from earth import coastfix
+        {"coastfix-plan": coastfix.plan, "coastfix-apply": coastfix.step_apply, "coastfix-albedo": coastfix.step_albedo,
+         "coastfix-resident": coastfix.step_resident}[step]()
+        return
     if step == "site":
         from earth import site
         for r in regions:

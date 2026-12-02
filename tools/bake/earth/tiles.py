@@ -52,10 +52,15 @@ def dirs_latlon(d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 # -- heights -----------------------------------------------------------------------------------------------
-def write_height(face: int, level: int, x: int, y: int, h: np.ndarray, preferred_scale: float) -> int:
+def height_file_bytes(h: np.ndarray, preferred_scale: float) -> bytes:
+    """A height tile as its file's bytes."""
     if h.shape != (259, 259):
         raise ValueError("height tile must be 259 x 259")
-    data = frt1.to_file_bytes(frt1.encode_height(h, preferred_scale), level=9)
+    return frt1.to_file_bytes(frt1.encode_height(h, preferred_scale), level=9)
+
+
+def write_height(face: int, level: int, x: int, y: int, h: np.ndarray, preferred_scale: float) -> int:
+    data = height_file_bytes(h, preferred_scale)
     write_file(tile_file("height", face, level, x, y), data)
     return len(data)
 

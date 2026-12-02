@@ -28,18 +28,22 @@ SOURCES_GLOBAL = ["NOAA NCEI ETOPO 2022 15 arc-second surface elevation (public 
 
 
 # -- global ------------------------------------------------------------------------------------------------
+def l7_tile(mm, face: int, x: int, y: int) -> np.ndarray:
+    """The 259 x 259 samples of a level-7 tile from the global source memmap (Catmull-Rom)."""
+    d = cube.height_tile_dirs(face, 7, x, y).reshape(-1, 3)
+    lat, lon = tiles.dirs_latlon(d)
+    cx = (lon + 180.0) * etopo.CELLS_PER_DEG - 0.5
+    cy = (90.0 - lat) * etopo.CELLS_PER_DEG - 0.5
+    return sample.bicubic(mm, cx, cy, True, etopo.UNIT).reshape(259, 259)
+
+
 def _l7_unit(u: tuple[int, int, int]) -> int:
     face, bx, by = u
     mm = etopo.open_memmap()
     n = 0
     for x in range(bx * L7_BLOCK, (bx + 1) * L7_BLOCK):
         for y in range(by * L7_BLOCK, (by + 1) * L7_BLOCK):
-            d = cube.height_tile_dirs(face, 7, x, y).reshape(-1, 3)
-            lat, lon = tiles.dirs_latlon(d)
-            cx = (lon + 180.0) * etopo.CELLS_PER_DEG - 0.5
-            cy = (90.0 - lat) * etopo.CELLS_PER_DEG - 0.5
-            h = sample.bicubic(mm, cx, cy, True, etopo.UNIT).reshape(259, 259)
-            n += tiles.write_height(face, 7, x, y, h, GLOBAL_SCALE)
+            n += tiles.write_height(face, 7, x, y, l7_tile(mm, face, x, y), GLOBAL_SCALE)
     return n
 
 
@@ -56,6 +60,10 @@ def _pyr_unit(u: tuple[int, int, int, int]) -> int:
     return n
 
 
+# The repair of the source's coastal overshoot (coastfix.py, in etopo.build_memmap) is deliberately NOT a field of
+# this configuration: the existing bake was patched in place above the resident level (bake.py coastfix-apply), its
+# unit records and its manifest build hash stand, and the tile set keeps its contentHash until the lead moves the
+# resident levels. A bake from scratch repairs the source first and so moves levels 0-3 as well.
 GLOBAL_CFG = {"v": 2, "scale": GLOBAL_SCALE, "src": "etopo2022-15s", "prefilter": etopo.LON_PREFILTER_RATIO}
 
 
