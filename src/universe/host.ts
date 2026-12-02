@@ -1153,15 +1153,37 @@ export class UniverseHost {
     return at ? { vessel: at.object.vessel, islandId: null, bodyId: at.object.bodyId } : null;
   }
 
-  /** The hosted island that holds a member `vesselId`. */
+  /**
+   * The hosted island that holds a member `vesselId`: the island the directory names as its holder; else THE
+   * ISLAND THAT HOLDS THE VESSEL ITSELF (an island of its pacing clock holds the object, as a member or as an
+   * Armed copy); else an island of another clock that holds a copy made for it by value (`clones`).
+   *
+   * (Builder F6; the island fuzzer's seeds 1268 and 1842. It was "the first island that holds a member of that
+   * id": while the vessel passes from one island to another, a seat's island that merges into its neighbour in
+   * the pass of the seat, its row names the island it is going to, and the first island found could be one of
+   * ANOTHER clock holding a clone. `moveIn` then found "no vessel to move", the vessel stayed in the island that
+   * closed and went back to the far set, and the directory counted it in an island that never held it. Switch
+   * `host.itself`.)
+   */
   islandOfMember(vesselId: string): HostedIsland | null {
     const rec = this.u.vessels.get(vesselId);
     if (rec && rec.islandId !== null) {
       const h = this.islands.get(rec.islandId);
       if (h && h.island.member(vesselId)) return h;
     }
-    for (const h of this.islands.values()) if (h.island.member(vesselId)) return h;
-    return null;
+    let copy: HostedIsland | null = null;
+    for (const h of this.islands.values()) {
+      const m = h.island.member(vesselId);
+      if (!m) continue;
+      if (!this.clones.has(m.vessel) || ruleOff('host.itself')) return h;
+      copy ??= h;
+    }
+    return copy;
+  }
+
+  /** Which members of an island are copies made for it by value (the vessel itself is elsewhere), by id: for whoever checks the host against the directory. */
+  clonesOf(islandId: string): string[] {
+    return [...(this.cloneIds.get(islandId) ?? [])].sort(byId);
   }
 
   // ---------------------------------------------------------------------------------------- journal
@@ -1490,7 +1512,13 @@ export class UniverseHost {
           // roll-back, a recovery). What left is kept for the `removed` effect that follows: the fate carries it.
           if (!row && !this.clones.has(left.vessel)) this.departed.set(input.vesselId, { vessel: left.vessel, bodyId: h.island.bodyId, ut: h.island.ut });
           const next = row && row.islandId !== null && row.islandId !== h.id ? u.islands.get(row.islandId) : null;
-          if (row && next && next.lastReportTick === h.island.tick && !this.clones.has(left.vessel) && (row.status === 'attended' || row.status === 'unattended')) {
+          // THE VESSEL ITSELF IS IN THE ISLAND ITS ROW NAMES ALREADY: a copy that an island of another clock committed
+          // is the vessel from there (`committed`), and what left here is the object an island of the clock that
+          // paced it held as a copy (`claims.dropCopies`). It is nobody's: it goes nowhere.
+          const elsewhere = next !== null && next !== undefined && !!this.islands.get(next.id)?.island.member(input.vesselId);
+          if (elsewhere) {
+            // (Nothing more: neither on its way nor back to a far set.)
+          } else if (row && next && next.lastReportTick === h.island.tick && !this.clones.has(left.vessel) && (row.status === 'attended' || row.status === 'unattended')) {
             // ON ITS WAY TO ANOTHER ISLAND AT THIS VERY TICK (a fork, a jump onto a clock of this tick): by value, exactly
             // as it is. No far set touches it between: a member under thrust stays integrated, its engines, its
             // attitude and its timers go on to the tick, and the pilots aboard keep their seats and what they latched.

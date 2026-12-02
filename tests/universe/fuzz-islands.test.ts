@@ -120,10 +120,76 @@ function put(m: Model, owner: string | null, ahead: number, tick: number, along 
   return id;
 }
 
+/**
+ * THE HOST AND THE DIRECTORY HOLD THE SAME THINGS IN THE SAME ISLANDS (builder F6; seeds 1268 and 1842), looked at
+ * AFTER EVERY CALL OF AN OPERATION ONCE ITS EFFECTS ARE CARRIED OUT (`settled`), before the executor's next pass
+ * can mend anything, and at every look of `invariants`:
+ *   - every vessel the directory counts in an island has a row that names that island, IS A MEMBER of the island
+ *     the host runs, as THE VESSEL ITSELF (not a copy made by value), and is in no far set;
+ *   - every copy the directory counts in an island is a member of it, of a row that is PASSIVE (U4: a copy is a
+ *     copy of a passive vessel), and a granted one is reserved by that island AT ITS EPOCH;
+ *   - every member of every island is one of the two, and every copy the host made by value is a copy for the
+ *     directory;
+ *   - every reservation is fenced by the epoch its island has now;
+ *   - the vessel itself is held ONCE: in one island, or in one far set, never in two places.
+ * (Before, the first three were looked at after an executor pass only, and a copy of a vessel that had stopped
+ * being passive stayed in the records until its island's next report: `claims.dropCopies`.)
+ */
+function membership(m: Model, where: string): void {
+  const { u, host } = m.rg;
+  const fail = (text: string): never => {
+    throw new Error(`${text} [${where}]`);
+  };
+  if (host.islands.size !== u.islands.size) fail(`the host runs ${host.islands.size} islands, the directory has ${u.islands.size}`);
+  /** Where the host holds each vessel ITSELF. */
+  const itself = new Map<string, string[]>();
+  const hold = (id: string, at: string): void => void itself.set(id, [...(itself.get(id) ?? []), at]);
+  for (const rec of u.islands.values()) {
+    const h = host.islands.get(rec.id);
+    if (!h) return fail(`island ${rec.id} of the directory is not on the host`);
+    const members = new Set(h.island.members.map((x) => x.vessel.id));
+    const clones = new Set(host.clonesOf(rec.id));
+    for (const id of members) if (!clones.has(id)) hold(id, `island ${rec.id}`);
+    for (const id of rec.vessels) {
+      const row = u.vessels.get(id);
+      if (!row) fail(`${id} is in island ${rec.id} for the directory and has no row`);
+      if (row!.islandId !== rec.id) fail(`${id} is in island ${rec.id} for the directory and its row names ${row!.islandId}`);
+      if (!members.has(id)) fail(`${id} is in island ${rec.id} for the directory and not in the island`);
+      if (clones.has(id)) fail(`${id} is a vessel of island ${rec.id} for the directory, and the island holds a copy made by value under its id`);
+    }
+    for (const copy of rec.copies.values()) {
+      const row = u.vessels.get(copy.vesselId);
+      if (!row) fail(`island ${rec.id} holds a copy of ${copy.vesselId}, which has no row`);
+      if (row!.status !== 'passive') fail(`island ${rec.id} holds a copy of ${copy.vesselId}, which is ${row!.status}`);
+      if (!members.has(copy.vesselId)) fail(`island ${rec.id} holds a copy of ${copy.vesselId} for the directory and not in the island`);
+      if (copy.reservation === 'granted' && (row!.reservation?.islandId !== rec.id || row!.reservation.epoch !== rec.epoch)) fail(`island ${rec.id} (epoch ${rec.epoch}) holds a granted copy of ${copy.vesselId}, whose row is reserved by ${row!.reservation?.islandId} at epoch ${row!.reservation?.epoch}`);
+    }
+    for (const id of members) if (!rec.vessels.has(id) && !rec.copies.has(id)) fail(`the island ${rec.id} holds ${id}, which the directory does not count in it`);
+    for (const id of clones) if (!rec.copies.has(id)) fail(`the island ${rec.id} holds a copy of ${id} made by value, which is no copy for the directory`);
+  }
+  for (const [id, row] of u.vessels) {
+    const at = host.farObject(id);
+    if (at && !at.object.removed) hold(id, `the far set of ${at.clockId}`);
+    const places = itself.get(id) ?? [];
+    if (places.length > 1) fail(`${id} is held twice: in ${places.join(' and in ')}`);
+    if (row.islandId !== null && places[0] !== `island ${row.islandId}`) fail(`${id} is in island ${row.islandId} for its row; the host holds it in ${places[0] ?? 'nothing'}`);
+    if (row.reservation) {
+      const island = u.islands.get(row.reservation.islandId);
+      if (island && row.reservation.epoch !== island.epoch) fail(`${id} is reserved by ${island.id} at epoch ${row.reservation.epoch}; the island is at epoch ${island.epoch}`);
+    }
+  }
+}
+
+/** The effects of a call of an operation are carried out, and the host is looked at against the directory at once (`membership`). */
+function settled(m: Model, what: string): void {
+  m.rg.host.settle();
+  membership(m, `after ${what}, before the executor's pass`);
+}
+
 function seat(m: Model, accountId: string, vesselId: string, clockId: string | null = null): boolean {
   m.rg.u.connect(accountId, accountId.toUpperCase());
   const a = m.rg.u.attach(accountId, vesselId, clockId);
-  m.rg.host.settle();
+  settled(m, `attach ${accountId} ${vesselId}`);
   m.log.push(`attach ${accountId} ${vesselId} ${clockId} -> ${a.ok ? a.clockId : a.reason}`);
   return a.ok;
 }
@@ -132,7 +198,7 @@ function ask(m: Model, accountId: string, request: TimeRequest): boolean {
   const clock = clockOfPilot(m, accountId);
   if (!clock) return false;
   const a = m.rg.u.timeRequest(accountId, m.rg.u.tickOf(clock), request);
-  m.rg.host.settle();
+  settled(m, `${request.kind} of ${accountId}`);
   m.log.push(`${request.kind} ${accountId} ${JSON.stringify(request)} -> ${a.ok ? 'ok' : a.reason}`);
   return a.ok;
 }
@@ -224,7 +290,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
     const reserved = rec.reservation?.islandId === island.id;
     const head = rec.headTick;
     const c = m.rg.u.commit(island.id, m.next() < 0.1 ? island.epoch - 1 : island.epoch, rec.id);
-    m.rg.host.settle();
+    settled(m, `commit ${island.id} ${rec.id}`);
     if (c.ok && !reserved) throw new Error(`${rec.id} was committed to ${island.id} without its reservation`);
     if (!c.ok && rec.headTick !== head) throw new Error(`a refused commit moved the head of ${rec.id}`);
     m.log.push(`commit ${island.id} ${rec.id} -> ${c.ok ? 'ok' : c.reason}`);
@@ -273,7 +339,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
     if (!pa || a === b) return;
     const asked = m.rg.u.timeRequest(a, pa.lastStampedTick, { kind: 'link', accountId: b });
     if (asked.proposalId && m.rg.u.pilots.has(b)) m.rg.u.timeRequest(b, 0, { kind: 'reply', proposalId: asked.proposalId, accept: m.next() < 0.8 });
-    m.rg.host.settle();
+    settled(m, `link ${a} ${b}`);
     m.log.push(`link ${a} ${b}`);
   }],
   ['advance', 2, (m) => {
@@ -287,13 +353,16 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
     if (kind < 0.4) m.rg.u.socketLost(account);
     else if (kind < 0.6) m.rg.u.socketBack(account);
     else m.rg.u.leave(account);
-    m.rg.host.settle();
+    settled(m, `logout ${account}`);
     m.log.push(`logout ${account} ${kind.toFixed(2)}`);
   }],
   ['fence', 1, (m) => {
     const island = pickOf(m, walk(m, m.rg.u.islands.values(), (i) => i.id));
     if (!island) return;
     m.rg.u.fence(island.id);
+    // (NOT looked at before the executor's pass: a fence tells the island NOTHING, on purpose. The holder it
+    // fences is presumed gone, its copies are released in the records at once, and the host that goes on with
+    // the island, here the same one, gives them back at its next look: `UniverseHost.reconcile`.)
     m.rg.host.settle();
     m.log.push(`fence ${island.id}`);
   }],
@@ -301,7 +370,7 @@ const OPERATIONS: [string, number, (m: Model) => void][] = [
     const rec = pickOf(m, walk(m, m.rg.u.vessels.values(), (r) => r.id).filter((r) => r.status === 'passive'));
     if (!rec) return;
     m.rg.u.remove(rec.id, 'destroyed', m.next() < 0.5);
-    m.rg.host.settle();
+    settled(m, `crash ${rec.id}`);
     m.log.push(`crash ${rec.id}`);
   }],
 ];
@@ -317,7 +386,7 @@ function invariants(m: Model): void {
   const live = u.liveTick();
   // FUZZ_ISLAND_TRACE=<file>: every look, one line: each island on its clock, where the directory holds it and where it stands, what holds it, what is in it.
   if (process.env.FUZZ_ISLAND_TRACE) {
-    const line = [...u.islands.values()].map((r) => `${r.id}@${r.clockId} dir ${r.tick - live} real ${(host.islands.get(r.id)?.island.tick ?? NaN) - live} held [${[...r.heldFor]}] v[${[...r.vessels]}] c[${[...r.copies.values()].map((x) => `${x.vesselId}:${x.reservation}`)}]`);
+    const line = [...u.islands.values()].map((r) => `${r.id}@${r.clockId} dir ${r.tick - live} real ${(host.islands.get(r.id)?.island.tick ?? NaN) - live} held [${[...r.heldFor]}] v[${[...r.vessels]}] c[${[...r.copies.values()].map((x) => `${x.vesselId}:${x.reservation}`)}] members[${host.islands.get(r.id)?.island.members.map((x) => x.vessel.id) ?? 'NO ISLAND'}]`);
     appendFileSync(process.env.FUZZ_ISLAND_TRACE, `${m.log.length} ${m.log.at(-1) ?? ''} || ${line.join(' | ')}\n`);
   }
   // ---- The first lane's invariants, on the directory under the host.
@@ -377,6 +446,7 @@ function invariants(m: Model): void {
     if (fx.kind === 'removed' && fx.reason === 'recovered' && !m.laters.has(fx.vesselId)) fail(`${fx.vesselId} was recovered and was not the later arrival of a U5 pair`);
   }
   m.seenEffects = rg.seen.length;
+  membership(m, 'at a look');
   if (host.islands.size !== u.islands.size) fail(`the host runs ${host.islands.size} islands, the directory has ${u.islands.size}`);
   const unreserved = new Set<string>();
   for (const rec of u.islands.values()) {
@@ -569,6 +639,16 @@ async function sequence(seed: number, rg: HostRig, shared: Pick<Model, 'denials'
         count(m.counts, `${what} asked`);
         if (!out.ok) count(m.denials, `${what}: ${kindOf(out.reason ?? 'refused')}`);
         return out;
+      };
+    }
+    // (`FUZZ_ISLAND_TRACE`: every effect the host carries out, in order, between the looks.)
+    if (process.env.FUZZ_ISLAND_TRACE) {
+      const file = process.env.FUZZ_ISLAND_TRACE;
+      const drain = rg.u.drainEffects.bind(rg.u);
+      rg.u.drainEffects = () => {
+        const effects = drain();
+        for (const e of effects) appendFileSync(file, `    effect ${text(e).slice(0, 400)}\n`);
+        return effects;
       };
     }
     if (!trace) return;
@@ -809,20 +889,22 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     await sequence(931, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });
 
-  // OPEN, FOUND BY THE GATE'S SECOND THOUSAND AT BUILDER F5'S STOP (seeds 1,001 to 2,000 had never been run; 1 to
-  // 1,000 are green): seed 1268, operation 15, and seed 1842, operation 24, both an `attach` that seats an owner in
-  // her parked ship ON THE LIVE CLOCK: "s3 is in island i2 for the directory and not in the island". REDUCED to
-  // their shortest failing prefixes (16 and 25 operations), NOT TO A CAUSE. What is known (seed 1268, the look
-  // before and after): island i2 of the live clock held s3 as an unreserved copy (an island of the clock that
-  // paces a parked ship takes the vessel itself out of the far set) beside a GRANTED copy of another ship, and an
-  // island of another clock, 110 s ahead, held a second copy of s3 by value; the seat opened an island of the live
-  // clock for s3, which merged into i2 in the same pass; after it the directory counts s3 among i2's vessels and
-  // the host's island does not hold it. The three operations alone (a pilot, a ship parked inside its join
-  // distance, its owner's seat) do NOT fail: tests/universe/attach-copy.test.ts holds them. To be looked at first:
-  // what the host does with the copy of the OTHER clock's island and with the kept island's stale copy when the
-  // seat's island merges in (`UniverseHost` at `islandOpen` of reason `seat`, `merge`, and `part`).
+  // SEEDS 1268 AND 1842, found by the gate's second thousand at builder F5's stop (operation 15 and operation 24, both
+  // an `attach` that seats an owner in her parked ship ON THE LIVE CLOCK: "s3 is in island i2 for the directory and
+  // not in the island") and left open there; THE CAUSE FOUND AND MENDED BY BUILDER F6. Island i2 of the live clock
+  // held s3 ITSELF as an unreserved copy (an island of the clock that paces a parked ship takes the vessel out of
+  // the far set); an island of ANOTHER clock, 110 s ahead, held a copy of s3 made by value; the seat opened an
+  // island of the live clock for s3 (the vessel moved there, by value), which merged into i2 in the pass of the
+  // seat. AT THE MERGE THE HOST LOOKED FOR THE VESSEL BY ITS ID (`UniverseHost.islandOfMember`): its row named i2
+  // already, which did not hold it yet, and the first island that held a member of that id was the OTHER clock's,
+  // with its clone: "no vessel to move". The ship stayed in the seat's island, which closed and gave it back to
+  // the far set, and the directory counted it in an island that never held it. The host now looks for the vessel
+  // ITSELF, and a copy of a vessel that is no longer passive leaves every island in the call that changed it
+  // (`claims.dropCopies`: the clone was still there because nothing told the other island before its next
+  // report). The reduced sequence with its twins is tests/universe/attach-copy.test.ts; `membership` above is the
+  // invariant that names it at the call where it happens.
   for (const seed of [1268, 1842]) {
-    it.fails(`OPEN, expected to fail: seed ${seed} holds every invariant (an owner's seat in a ship of which two islands hold copies: in the island for the directory and not in the island)`, async () => {
+    it(`seed ${seed} holds every invariant (an owner's seat in a ship of which two islands hold copies, one of them a copy by value for another clock)`, async () => {
       const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
       await sequence(seed, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
     });

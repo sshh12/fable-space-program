@@ -24,7 +24,7 @@ import { chainStateAt, type ForecastChain } from '@/sim/orbit/conjunction';
 import type { UniverseCore } from './core';
 import { applyDeferred, removeVessel } from './expiry';
 import { appeared, armedMargin, handOver, islandInput, islandPilots, joinDistance, refusedCall, stamp } from './islands';
-import { TPS, byVessel, ticksOf, type CopyRec, type IslandRec, type VesselRec } from './records';
+import { TPS, byId, byVessel, ticksOf, type CopyRec, type IslandRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { guardTick, partyOf, solidWindow } from './solid';
 
@@ -567,6 +567,8 @@ export function commit(u: UniverseCore, islandId: string, epoch: number, vesselI
   // A commit that can change the orbit discards the forecast (U14).
   u.discardChain(rec);
   handOver(u, rec, island, island.tick);
+  // It is this island's vessel: whatever other island held a copy of it holds none from here (`dropCopies`).
+  dropCopies(u, rec);
   u.write({ kind: 'reservation', vesselId, islandId, epoch: island.epoch, tick: island.tick, result: 'committed' });
   u.writeRow(rec);
   // U5 (lead decision F4): A CLAIMED SHIP THAT OVERLAPS ANOTHER PARKED ONE IS A PAIR LIKE ANY OTHER. Two parked
@@ -617,6 +619,29 @@ export function releaseCopy(u: UniverseCore, island: IslandRec, vesselId: string
     }
   }
   refreshHold(u, island);
+}
+
+/**
+ * THE VESSEL IS NO LONGER A PASSIVE ROW (a seat taken, a copy committed, a fate begun, a vessel taken into an
+ * island by a dock). A copy is a copy OF A PASSIVE VESSEL (U4): every island that still holds one lets it go
+ * NOW, in the call that changed the row. The copy leaves the record and the island is told by a `remove` input
+ * at its tick, AFTER the hand-over: the island that held the vessel ITSELF as its copy (an island of the clock
+ * that paced it) has given it to its new holder by then and has nothing left to remove; an island that holds a
+ * copy made for it by value drops it.
+ *
+ * (Builder F6. Before, such a copy stayed in the record until the island's next report, `tickClaims`, and in
+ * the island until the host looked again, `UniverseHost.reconcile`: between the two the directory counted a
+ * copy in an island that no longer held it, or the other way round, for as long as the island did not report,
+ * which for an island that rests is until formation next looks. Switch `U4.copy.passive`.)
+ */
+export function dropCopies(u: UniverseCore, rec: VesselRec): void {
+  if (ruleOff('U4.copy.passive')) return;
+  for (const island of [...u.islands.values()].sort(byId)) {
+    if (!island.copies.has(rec.id)) continue;
+    island.copies.delete(rec.id);
+    if (!island.dissolved) islandInput(u, island, { ...stamp(island), kind: 'remove', vesselId: rec.id, reason: 'left' });
+    refreshHold(u, island);
+  }
 }
 
 /**

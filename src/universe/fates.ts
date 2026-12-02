@@ -14,6 +14,7 @@
  * No passive vessel has a timer of its own (6.2): a clock has ONE timer for the earliest tick any of the
  * fates it paces needs (a horizon, or the end of what has been computed of a chain).
  */
+import { dropCopies } from './claims';
 import { upMsAtTick } from './clock';
 import { dropClockIfEmpty, newPrivateClock, settle, touchClock } from './clockPlan';
 import type { UniverseCore } from './core';
@@ -168,6 +169,8 @@ export function startFate(u: UniverseCore, rec: VesselRec, clock: ClockRec | nul
     rec.status = 'unattended';
     openIsland(u, pacing, [rec.id], horizon, 'fate');
   }
+  // Its fate has begun: it is no passive vessel, and no island holds a copy of it from here (`dropCopies`).
+  dropCopies(u, rec);
   u.busy.delete(rec.id);
   u.writeRow(rec);
   if (pacing.unpaced) touchClock(u, pacing);
