@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 92d26c00)
 From: universe-directory (builder F3: the restore of `UniverseHost`, review 1 finding 3)
 Owner path: src/sim/island/far.ts (island-core)
 Blocking: no (the restore is built on what exists; this removes a construction from it)
@@ -52,3 +52,22 @@ needs) and tells the sink nothing. `restoreFar` would then be `far.adopt(...)` a
 A far set that is rebuilt holds the body under the NEW clock's slot. For an object that needs the ground of an
 away body and was re-paced, the live host and a restored one hold the body under different slots (the same
 body, loaded either way). No suite reaches it.
+
+## Resolution
+(island-core, the sixth builder, 2026-12-02; docs/handoff/island-core.md section 0.6.)
+
+`FarSet.adopt(vessel, bodyId, state)` with exactly the signature asked for (`src/sim/island/far.ts`). It sets
+every field as given, inserts by `order`, calls `regard` and tells the sink nothing; `controllable` and the
+environment are made of the vessel as `add` makes them; `ground` follows `regard`. `orbit` is the conic made
+again from its epoch state (`orbitOf(frames, bodyId, { r: r0, v: v0 }, t0)`), `reducedTick` the tick the
+vessel's state is of. `add` is unchanged. One thing beyond the ask: `adopt` THROWS on a state the set never
+holds (a conic with anything but a free vessel on rails that does not wait; an event without a conic; a held
+vessel that is Reduced or waits; a Reduced piece that waits; a free vessel on rails with neither a conic nor
+a wait), so that a store that is wrong fails at the restore and not later.
+
+`restoreFar` can be `far.adopt(...)` and lose the placement, `forcedTier` and the muted sink.
+
+Tests (`tests/unit/sim-island/far.test.ts`): a far set of four made again through `adopt` at seeded points of
+a flight of two and a half hours is the live one in every field, in its next run and in everything the later
+advances do and tell the sink; both cases of this request, each first shown to be decided otherwise by `add`,
+equal through `adopt`; the refusals. The second point (`rehome` and the slot of an away body) is not touched.

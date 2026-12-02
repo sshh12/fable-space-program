@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 19f02178)
 From: universe-directory (builder F3: the restore of `UniverseHost`, review 1 finding 3)
 Owner path: src/sim/island/armed.ts, src/sim/island/island.ts (island-core)
 Blocking: YES for "a universe restored from its store reaches the hashes of the one that never stopped" in the
@@ -59,3 +59,44 @@ file), and so are the seeds the lane ran. It costs every session aboard an `isla
 `renew`), a terrain re-request, and the `counters`; it is off by default and goes when this request lands.
 The host also journals a rails advance as the call that was made (`{ to }` and the tick it landed on, also
 when the island did not move): a rails advance is no read.
+
+## Resolution
+(island-core, the sixth builder, 2026-12-02; docs/handoff/island-core.md section 0.6 has it whole.)
+
+THE CAUSE. Not the missing screen at an `add`, and not `relist`: the schedule kept the tick of its next sweep
+when the tier became EMPTY, and nothing runs the schedule of an empty tier. The island of seed 412 let its
+copies go at the jump (tier empty), coasted to ...084 past that tick, and armed the copies again between two
+test ticks: its next advance swept at a tick 2,897 ticks BEHIND it, on conics run backward, found `s0` and `s7`
+inside their margin there, took that tick for the landing and did not move. The decoded island swept at ...092.
+
+WHAT CHANGED (src/sim/island/armed.ts, island.ts, index.ts; NOTHING ENCODED: codec version 1, no byte of a
+checkpoint and no hash changed; no signature changed). Every answer is the rule's, a function of what `encode`
+writes; the schedule decides nothing:
+1. The pair part of the schedule is void whenever the tier is empty, as after a decode.
+2. A rails advance that begins AT a test tick evaluates the condition there for a free member the schedule has
+   no standing model of (a vessel put in at that tick, with no `refreshMargins`): it does not move and takes
+   the margins, as a decoded island did already. (Before, the never-encoded island landed 12 ticks on.)
+3. Several events of one tick are taken in slot order, not in the order they were scheduled (the member
+   `nextEvent` names; the order of `replan`).
+4. A hand-over that is put off for a companion which leaves its conic at the landing of a rails advance is made
+   at that landing, in that advance's report (it waited in an unwritten field for the next step; a decoded
+   island never made it).
+New, for tests: `auditArmedTier(island, on)` and `ArmedAuditError` (the assertion mode: the schedule against the
+rule on every pair at every test tick).
+
+THE TEST. `tests/unit/sim-island/decoded.test.ts` (beside `reads.test.ts`): the island decoded after EVERY call
+of 21 seeded sequences of 130 host calls in seven configurations, every decoded island given every later call
+beside the never-encoded one (2,919 decode points, 201,483 calls compared: returns, reports, landing ticks,
+`nextEvent`, `mustIntegrate`, modes, tiers, hashes); from every point of 14 shorter sequences a rails advance to
+each of 13 targets on both (4,914); seed 412 at the island's level and the two cases above by themselves.
+0 differences; each case fails on the tree before.
+
+FOR THE HOST. Nothing is called differently. `HostOptions.renew` is not needed any more. Run on this tree, hosts
+that do not renew: the restore lane over seeds 400 to 439 and 716 to 731 equal, the tests of seeds 412 and 727
+green, and NOT ONE `ReplayLanding` constructed in them (so `restoredInexact` stayed empty; the gate of 1,000 is
+yours to run). What a checkpoint still does not hold, each a REPORT and no state (hand-off 1.6, the table): the
+receipts of queued inputs that an input arriving at their tick brought forward (the next advance reports them),
+and threshold outcomes not yet written between two control ticks. One bit of state about an AWAY body is not
+written either (a member that came since the island last looked at the terrain regimes: at most three ticks
+of another `terrainRegime` flag after a restore that falls between the two); it is the lead's to decide.
+Re-run: `npx vitest run tests/unit/sim-island/decoded.test.ts`, your restore lane.
