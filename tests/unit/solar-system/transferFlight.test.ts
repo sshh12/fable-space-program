@@ -18,6 +18,7 @@ import type { Vec3 } from '../../../src/core/math/vec3';
 import { createTransferPilot, type ArrivalRecord, type CaptureRecord, type EscapeRecord, type TransferPilotOptions } from '../../../src/pilot/generic/transfer';
 import { runHeadless } from '../../../src/pilot/runner';
 import { createSession } from '../../../src/session';
+import { refusalText } from '../../../src/sim/island/terrainPolicy';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
 import { createTerrainProvider } from '../../../src/terrain/provider';
 import { loadStaged, repoRoot } from './fixtures';
@@ -26,6 +27,8 @@ import { arrivalStart, departurePlane, refuelStart, type RefuelStart } from './f
 
 const TILES = path.join(repoRoot, 'data', 'tiles');
 const GATE = process.env['SOLAR_SYSTEM_FLIGHTS'] ?? '';
+/** What the island reports when the terrain authority refuses ground the clock is held for (the type refusalText takes). */
+type TerrainRefusal = Parameters<typeof refusalText>[0];
 const HAVE_TILES = existsSync(path.join(TILES, 'earth', 'manifest.json'));
 const runs = (targetId: string): boolean => HAVE_TILES && (GATE === '1' || GATE.split(',').includes(targetId));
 
@@ -43,6 +46,9 @@ export interface FlightResult {
   deltaVLeft: number;
   simDays: number;
   wallSeconds: number;
+  /** How often the clock was held for an away body's ground (the island's `terrainPending`), and the wall time those holds took, s. */
+  terrainHolds: number;
+  terrainHoldSeconds: number;
   /** The escape as planned and flown, when the departure was a finite burn under the prograde hold (null: a node burn). */
   escape: EscapeRecord | null;
   /** The capture at the target as planned and flown, when it was a finite burn under the retrograde hold (null: a node burn). */
@@ -84,20 +90,36 @@ export async function fly(
   startUt = sc.startUt;
   const defs: DefLibrary = { ...base, scenarios: { ...base.scenarios, [sc.id]: sc } };
   const terrain = await createTerrainProvider(defs, createFsTileSource(TILES), { preload: 'launchSystems' });
-  // An unloaded body has no heights (the provider refuses the query), and neither the island nor the predictor yet
-  // holds a body before a path can come under the top of its elevation range: the flight loads the terrain of its
-  // target and of the other moons of the target's planet itself (a planned path about the planet that crosses a
-  // sibling's sphere makes the predictor ask for that moon's ground: Rhea, on the way in to Dione). These lines can
-  // go once the island and the predictor hold their bodies (island-core; the hand-off, section 6).
-  const planetOf = base.bodies[targetId]!.parent !== null && base.bodies[base.bodies[targetId]!.parent!]!.parent !== null ? base.bodies[targetId]!.parent! : targetId;
-  for (const b of Object.values(defs.bodies)) {
-    if (!b.terrain || (b.id !== targetId && b.id !== planetOf && b.parent !== planetOf)) continue;
-    const held = await terrain.loadBody(b.id, `transfer-flight-${b.id}`);
-    if (!held.ok) throw new Error(`fly: the terrain of ${b.id} could not be held (${held.reason})`);
-  }
-  const sim = createSession(defs, sc.id, { terrain });
+  // No terrain is loaded by hand: the island holds its away body's ground before a member is within reach of it and
+  // holds the clock until it is in (`terrainPending`, which the loop of runHeadless awaits). A refusal (the
+  // provider's byte budget) never settles that promise, so the flight asks for it first and ends with its text.
+  const session = createSession(defs, sc.id, { terrain });
   const log: string[] = [];
   const wall = (): string => `${((performance.now() - t0) / 1000).toFixed(0)} s`;
+  let terrainHolds = 0;
+  let terrainHoldSeconds = 0;
+  const sim = new Proxy(session, {
+    get(target, key): unknown {
+      if (key === 'terrainPending')
+        return (): Promise<void> | null => {
+          // (the session's contract type does not state the member yet; the world and the local session both have it)
+          const refused = (target as unknown as { terrainRefusal?: () => TerrainRefusal | null }).terrainRefusal?.() ?? null;
+          if (refused) throw new Error(`terrain refused at ut ${target.peek().simUt.toFixed(3)}: ${refusalText(refused)}`);
+          const pending = target.terrainPending();
+          if (pending === null) return null;
+          const from = performance.now();
+          const ut = target.peek().simUt;
+          return pending.then(() => {
+            terrainHolds++;
+            terrainHoldSeconds += (performance.now() - from) / 1000;
+            // (the loads: tens of milliseconds each; the thousands of holds a planning pass near a moon makes settle in under one)
+            if (performance.now() - from > 20) log.push(`${((ut - startUt) / 86400).toFixed(3)} d [${wall()}] terrain: the clock was held for ground for ${(performance.now() - from).toFixed(0)} ms of wall time (bodies loaded: ${terrain.loadedBodies().join(', ')})`);
+          });
+        };
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
+  });
   const pilot = createTransferPilot(defs, sim.scenario!, { targetId, ...(refuel ? { windowSpan: refuel.windowSpan } : {}), ...pilotOptions, onLog: (e) => log.push(`${((e.ut - startUt) / 86400).toFixed(3)} d [${wall()}] ${e.phase}: ${e.note}`) });
   await sim.ready;
   const deltaVStart = sim.peek().readouts.deltaVTotal;
@@ -114,7 +136,7 @@ export async function fly(
   const total = Object.values(flown).reduce((a, b) => a + b, 0);
   const wallSeconds = (performance.now() - t0) / 1000;
   log.unshift(sc.start.kind === 'orbit' ? `parking orbit: ${sc.start.inclinationDeg.toFixed(2)} deg, node ${sc.start.lanDeg.toFixed(2)} deg` : `arrival start in the sphere of ${sc.start.kind === 'state' ? sc.start.bodyId : '?'} at ${sc.startUt}`);
-  log.push(`end: ${run.reason}, body ${v.bodyId}, e ${s.readouts.eccentricity.toFixed(4)}, flown ${total.toFixed(0)} of ${deltaVStart.toFixed(0)} m/s, ${s.readouts.deltaVTotal.toFixed(0)} m/s left by the read-out, ${(run.simTime / 86400).toFixed(1)} d, ${wallSeconds.toFixed(0)} s wall`);
+  log.push(`end: ${run.reason}, body ${v.bodyId}, e ${s.readouts.eccentricity.toFixed(4)}, flown ${total.toFixed(0)} of ${deltaVStart.toFixed(0)} m/s, ${s.readouts.deltaVTotal.toFixed(0)} m/s left by the read-out, ${(run.simTime / 86400).toFixed(1)} d, ${wallSeconds.toFixed(0)} s wall; terrain holds ${terrainHolds}, ${terrainHoldSeconds.toFixed(2)} s of wall time; loaded at the end: ${terrain.loadedBodies().join(', ')}`);
   if (process.env['SOLAR_SYSTEM_VERBOSE']) console.log(log.join('\n'));
   return {
     bodyId: v.bodyId,
@@ -129,6 +151,8 @@ export async function fly(
     deltaVLeft: s.readouts.deltaVTotal,
     simDays: run.simTime / 86400,
     wallSeconds,
+    terrainHolds,
+    terrainHoldSeconds,
     escape: pilot.escape ? { ...pilot.escape } : null,
     capture: pilot.capture ? { ...pilot.capture } : null,
     arrival: pilot.arrival ? { ...pilot.arrival } : null,
