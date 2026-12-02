@@ -10,9 +10,10 @@ History: `git log --oneline -- src/shell src/camera src/input labs/shell tests/b
 ## 0b. Round 5 in short
 
 - RUN, real Chrome, through the gate, each from a committed state: run 10 (the smoke of round 4's specs and the
-  1080p gallery: 8 of 10), run 11 (EVERY functional menu spec: 42 of 46 in 38.9 min), run 12 (the whole pass again
-  with the perf project and the reference-image gate: section 5 has its result). Round 4's code ran at the first
-  try with four faults (section 5, rows 10 and 11); findings 13, 17, 18 and 31 are now proven in the browser.
+  1080p gallery: 8 of 10), run 11 (EVERY functional menu spec: 42 of 46 in 38.9 min), run 12 (THE
+  REFERENCE-IMAGE GATE: 33 of 33 clean; its menu part void, on another package's change of the same minute), run
+  13 (the whole pass again with the perf project: section 5 has its result). Round 4's code ran at the first try
+  with four faults (section 5, rows 10 and 11); findings 13, 17, 18 and 31 are now proven in the browser.
 - THE SPOT-SHADOW WARNING (request shell-menu-5) IS GONE since the render core's 5cee44cd: the six night tests end
   green, their own assertions and `expectNoErrors`.
 - LOOKED AT: every screen of the gallery at 1920x1080 by day and by night on contact sheets and the changed ones
@@ -211,6 +212,8 @@ directory when the session has flown to its craft (the fixture's `arrived()`).
 | 9 | b79d60a9, then 8a4df6ac | round 4: the new specs as a smoke run | NEVER STARTED: queued twice behind other agents' GPU runs, cancelled. out/shell-menu/run-9.log holds only the gate's waiting lines |
 | 10 | 90b40143 | ROUND 5, the first browser pass of round 4: its new specs and the gallery at 1920x1080 by day and by night (waited 29 min for the slot, ran 8.9 min) | 8 of 10. Green at the first try: the five new flows tests (13, 17, 18, the briefing of a pad without a model), the "orbit between" row, BOTH galleries (the wall map, the night hold, Settings' pages, the transit's exposure: nothing clipped, no text under the floors, the plate 9.9 to 11.1 of 255) and the stale-calibration test. Red: the settings spec asked for a date that starts with a digit ("Dec 1, 2026"); the stored hub tab was not restored (finding 31). NO spot-shadow warning (core 5cee44cd) |
 | 11 | 9fdea887 | EVERY functional menu spec, 47 tests, 38.9 min | 42 passed, 4 failed, 1 skipped (the card render). Flows 17 of 17, menu 4 of 4, the gallery 10 of 10 (five sizes, day and night, with the new map and Play assertions), mouse, practice 2, retarget, cold start, the night legibility and hand-over (11.54 EV against 11.52 settled), the shipped dive, displays 3 of 4. Red, each mended at its cause in e52bba24: day contrast (the stepper's arrow at a value's end, 2.74:1: no longer drawn); state contrast (at 1280x720 a banner and the chip reached onto a pad's name on the site view, 1.35:1: the side column takes its band off a site's free area); settings "Restarting the view" (read after the restart was over); displays "removed" (the test's own walk). Contrast otherwise: day worst 6.97:1 over 19 screens, night worst 4.72:1 (a crossing's name of the wall map) |
+
+| 12 | 3063051b | One hold of the slot (waited 91 min for it behind three other batches): every functional spec, the perf project, THE REFERENCE-IMAGE GATE | THE GATE IS GREEN: all 33 checkpoints compare clean in 17.8 min, 0 pixels on every exact one. Two first loads were another state and their reference on the second load (`ocean-climb-2m` 63,210 pixels by up to 8 levels; `sweep-app-pad` 264 pixels by up to 6): the far-sea kind of request lead-9, for the lead. THE MENU PART IS VOID: all 47 functional tests and the perf test failed at the lab's start. Cause, outside this package and mended inside it: the page server froze capability-settings' review-2 work as saved (committed three minutes later as 23085bdf), in which a measured calibration result must state the canvas it was solved for; the lab's recorded calibration did not, the store refused it, and the lab reports that as a page error. The recording states it now (8afed5e2) and a unit test holds it to the store |
 
 Measured (run 4 unless said): menu DOM 0.403 ms a frame on the hub and 0.277 ms on the pad screen under ticking
 stores (line 0.5); text 9.5 Hz; the WHOLE dive from the menu orbit (the ready card's flight): 599 frames, p50
