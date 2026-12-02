@@ -679,10 +679,10 @@ committed state. Both tools are deterministic: run again on the same tree they w
   chute event, so no `islandOp` and no chute PART-FAST from the real SESSION (the random-instance cases cover
   both). The recorded operations are those of `entry-breakup` (splits, destroys, outcomes); no `add`, `remove`,
   `rebase`, `replace` or `pose` is recorded: the random instances and `review.test.ts` exercise those.
-- **The whole tree's typecheck** (2026-12-01) has three errors, none in this package's paths:
-  `src/sim/island/ops.ts(97,30)` from this round's contract change (0.8, point 1), and
-  `src/sim/world/sim.ts(96,24)` and `(97,66)` (`ground` on `CreateSimOptions`: another package's work in
-  progress, nothing of the wire).
+- **The whole tree's typecheck** (run twice on 2026-12-01) has errors only outside this package's paths. ONE
+  is from this round's contract change: `src/sim/island/ops.ts(97,30)` (0.8, point 1). The others are other
+  packages' work in progress and nothing of the wire: `src/sim/world/sim.ts(96,24)` and `(97,66)` (`ground` on
+  `CreateSimOptions`), and in the second run `tests/unit/solar-system/tidalLockRates.test.ts(39,12)`.
 - **The slow-consumer age cap** counts only records that nothing replaces (0.8, point 3: for the lead to confirm).
 - **`IslandOpMessage.seq`** still increases by one per operation at the SENDER; a receiver sees gaps where an
   outcome was replaced. The contract's comment on `seq` was not among the members this round could edit: one
