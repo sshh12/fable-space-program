@@ -208,7 +208,8 @@ describe('U13 on real islands: a ship nobody attends that meets the air', () => 
     for (let k = 0; k < 30; k++) {
       await rg.fly(1);
       expect(own!.island.tick).toBe(rg.u.tickOf(clock));
-      expect(rg.host.islandOfMember('m')!.island.tick).toBe(rg.u.tickOf(clock));
+      // (Her own craft coasts alone about the Moon: its island rests, behind her clock by less than a look of formation, and is not behind.)
+      expect(rg.host.islandOfMember('m')!.behind).toBe(false);
     }
     expect(own!.island.tick - from).toBe(30 * TPS * rg.u.rules.time.physicsWarpMax);
     expect(own!.island.counters.steps - steps0).toBe(own!.island.tick - from);

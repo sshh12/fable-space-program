@@ -216,7 +216,8 @@ describe('a replica fed only the host\'s messages, through the wire\'s codec, is
     expect(bob.reasons()).toEqual([['entered', 1], ['input mergeAt', 1], ['moved', 2]]);
     expect(ann.kinds.get('controlFrame') ?? 0).toBeGreaterThanOrEqual(20);
     expect(bob.kinds.get('controlFrame') ?? 0).toBe(0);
-    expect(compared).toBeGreaterThan(4000);
+    // (A floor of what was compared: before the two meet each craft coasts alone and its island rests between the looks of formation.)
+    expect(compared).toBeGreaterThan(3500);
     // It was a burn, not a coast: the island integrated bob's craft under thrust while ann's replica held it.
     expect(burning).toBe(true);
     console.info(`rendezvous: merged at slice ${merged}, ${compared} control ticks compared; islandEnter ann ${JSON.stringify(ann.reasons())}, bob ${JSON.stringify(bob.reasons())}; control frames to ann ${ann.kinds.get('controlFrame')}`);

@@ -736,18 +736,24 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     expect((await restoreLane(727, false)).difference).toBe('');
   }, 600_000);
 
-  // OPEN, AND NOT THIS PACKAGE'S TO MEND (request island-core-11): seed 412 on hosts that do not renew. A rails
-  // advance of the restored island lands seven ticks on where the never-encoded island does not move.
-  it.fails('OPEN, expected to fail: seed 412 without `renew` goes on as the universe that never stopped (island-core-11)', async () => {
+  // SEED 412 ON HOSTS THAT DO NOT RENEW (request island-core-11: a rails advance of the restored island landed seven
+  // ticks on where the never-encoded island did not move). It was `it.fails` at builder F3's stop. A PLAIN TEST
+  // SINCE BUILDER F4: with the host that lets a coasting island rest (`UniverseHost.rests`) the sequence no longer
+  // makes the calls that met it, on the tree of 2026-12-02 in which island-core's builder was mending the request
+  // (src/sim/island/armed.ts changed, not yet committed). Whether the island's own property holds is the island's
+  // test to say (the request asks for it beside `reads.test.ts`); this one says that this sequence is equal.
+  it('seed 412 without `renew` goes on as the universe that never stopped', async () => {
     expect((await restoreLane(412, false)).difference).toBe('');
   }, 600_000);
 
-  // OPEN, FOUND BY THE GATE OF 1,000 SEQUENCES AT BUILDER F1b'S STOP (it ran 344 sequences clean after seed 294 was
-  // mended, and stopped here): seed 345, operation 38 (`jumpClock`): "island i18 holds a copy of s3 for the
-  // directory and not in the island". THE SAME SYMPTOM AS SEED 255, whose cause F1 mended without tracing which
-  // effect of a pass leaves the directory with a copy the island does not hold; here it follows a jump onto a
-  // clock. NOT ANALYSED. `it.fails`: red when it is mended; the seeds after 345 have never been run.
-  it.fails('OPEN, expected to fail: seed 345 holds every invariant ("holds a copy for the directory and not in the island")', async () => {
+  // SEED 345 (found by the gate of 1,000 sequences at builder F1b's stop: operation 38, `jumpClock`: "island i18
+  // holds a copy of s3 for the directory and not in the island"; the symptom of seed 255). ITS CAUSE, found by
+  // builder F4 on seed 3 once a coasting island rests: A MERGE. `islands.completeMerge` moved the copies of the
+  // island that goes into the RECORD of the island that is kept, and the host dropped them with the island that
+  // closed: the kept island's record counted a copy its island never held, for good (nothing admits what is
+  // "already admitted"). The directory now tells the host of each copy that came with a merge: it enters the kept
+  // island as a copy does, and a grant that came with it is that island's input.
+  it('seed 345 holds every invariant (a merge hands the copies of the island that goes to the island that is kept)', async () => {
     const rules = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
     await sequence(345, await hostRig(rules), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
   });

@@ -206,10 +206,12 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
     // The body comes in: the island's clock runs again from where it stood, and the island with it.
     await lb.host.terrainPending();
     expect(terrain.bodyLoaded('iapetus')).toBe(true);
-    await lb.run(5, 0.1);
+    // (The craft coasts alone: its island rests between the looks of formation, `claim.neighbourRefresh` apart, and goes on at each.)
+    await lb.run(lb.u.rules.claim.neighbourRefresh + 2, 0.1);
     expect(own.rate).toBe(1);
     expect(h.island.tick).toBeGreaterThan(tick + 4 * TPS);
-    expect(h.island.tick).toBe(lb.u.tickOf(own));
+    expect(h.island.tick).toBeLessThanOrEqual(lb.u.tickOf(own));
+    expect(h.behind).toBe(false);
     expect(lb.u.rejoinOffer('ann')).toMatchObject({ kind: 'rejoin' });
     lb.host.dispose();
     expect(terrain.holdings()).toEqual([]);
@@ -345,8 +347,10 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
     // The neighbour is not affected: on the live clock, at the live tick.
     const near = lb.host.islands.get(first)!;
     expect(lb.u.pilots.get('ann')!.clockId).toBe('live');
-    expect(near.island.tick).toBe(lb.u.liveTick());
-    expect(near.island.tick).toBeGreaterThan(tick + 2 * TPS);
+    // (It coasts alone: it rests behind the live clock by less than a look of formation, and is not behind, U18.)
+    expect(near.behind).toBe(false);
+    expect(near.terrainHold ?? false).toBe(false);
+    expect(lb.u.liveTick() - near.island.tick).toBeLessThanOrEqual(lb.u.rules.claim.neighbourRefresh * TPS);
     // The neighbour leaves and its craft is removed: its island is retired, its slots are given back, and the
     // refused request is asked again and comes in.
     expect(lb.u.leave('ann').ok).toBe(true);
@@ -354,7 +358,8 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
     lb.u.remove('alpha', 'expired', true);
     lb.host.settle();
     expect(lb.host.islands.has(first)).toBe(false);
-    await lb.run(3, 0.1);
+    // (Long enough for the island that was held, which coasts alone and rests between the looks of formation, to go on.)
+    await lb.run(lb.u.rules.claim.neighbourRefresh + 2, 0.1);
     expect(terrain.bodyLoaded('mimas')).toBe(true);
     expect(lb.host.terrainRefusals()).toEqual([]);
     expect(stuck.island.tick).toBeGreaterThan(tick);

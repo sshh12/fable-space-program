@@ -284,7 +284,7 @@ function seatOfDoc(doc: StoredValue): CarriedSeat {
 }
 
 /** The document `hosted/<islandId>` (`UniverseHost.hostedDoc`). */
-type HostedDoc = [clockId: string, opSeq: number, upkeepTick: number, behind: boolean, terrainWait: boolean, terrainHold: boolean, terrainText: string | null, replan: string[], clones: string[], order: number];
+type HostedDoc = [clockId: string, opSeq: number, lookLag: number, behind: boolean, terrainWait: boolean, terrainHold: boolean, terrainText: string | null, replan: string[], clones: string[], order: number];
 
 /** The clear orbits about a body by cell at a tick (`UniverseHost.shellGrid`). */
 interface ShellGrid {
@@ -370,10 +370,14 @@ export interface HostedIsland {
   /** The tick of its last checkpoint and what its journal has grown by since, bytes (an estimate: `JOURNAL_ROW_OVERHEAD`). */
   checkpointTick: number;
   journalBytes: number;
+  /** Ticks it was STEPPED since its last checkpoint (the checkpoint cadence counts these: what the replay of its tail costs; a restored island counts them off its tail). */
+  stepped: number;
   /** A RESTORED island whose journal tail could not be replayed to its end because the ground of its body was refused (15.4): the rows still to be applied. It stands, and nothing looks at it, until they are (`UniverseHost.run`). */
   tail?: JournalRow[] | null;
   /** A restored island whose replay did not land a rails advance where its journal says and was brought to the journal's ticks instead (`UniverseHost.restoredInexact`). */
   inexact?: boolean;
+  /** A restored island until its journal is replayed to its end: how far behind its durable tick formation last looked (`hostedDoc`); `upkeepTick` is set from it then. */
+  lookLag?: number;
 }
 
 export class UniverseHost {
@@ -453,6 +457,8 @@ export class UniverseHost {
   private readonly cloneIds = new Map<string, Set<string>>();
   /** True while `restoreHost` rebuilds the host: nothing is told, written or decided. */
   private restoring = false;
+  /** Restored islands formation had looked at without ever making a neighbour list of them (`putNear`, `settled`). */
+  private readonly unlisted = new Set<string>();
   /**
    * The islands `restoreHost` could not replay to the hash of the island that was lost, each with why: the
    * island stands at its durable tick with every input and member of its journal, and may differ from the lost
@@ -631,7 +637,11 @@ export class UniverseHost {
 
   /** What the host keeps beside an island, as the document `hosted/<id>` (a list: it is written with every batch of a control tick). */
   private hostedDoc(h: HostedIsland): HostedDoc {
-    return [h.clockId, h.opSeq, h.upkeepTick, h.behind, h.terrainWait ?? false, h.terrainHold ?? false, h.terrainText ?? null, [...h.replan].sort(byId), [...(this.cloneIds.get(h.id) ?? [])].sort(byId), h.order];
+    // (The tick formation last looked at is written as HOW FAR BEHIND THE ISLAND'S TICK it is, 0 at every landing and
+    // control tick, -1 for an island nothing has looked at: the document of an island that coasts or steps and
+    // changes nothing else is the same document, and is not written again.)
+    const lookLag = h.tail ? h.lookLag ?? -1 : h.upkeepTick < 0 ? -1 : h.island.tick - h.upkeepTick;
+    return [h.clockId, h.opSeq, lookLag, h.behind, h.terrainWait ?? false, h.terrainHold ?? false, h.terrainText ?? null, [...h.replan].sort(byId), [...(this.cloneIds.get(h.id) ?? [])].sort(byId), h.order];
   }
 
   /** A checkpoint of an island as it stands (its pending steps journaled first): the store drops its journal before it. */
@@ -640,6 +650,7 @@ export class UniverseHost {
     this.u.write({ kind: 'checkpoint', checkpoint: { islandId: h.id, epoch: this.epochOf(h.id), tick: h.island.tick, journalSeq: h.seq, bytes, host: null } });
     h.checkpointTick = h.island.tick;
     h.journalBytes = 0;
+    h.stepped = 0;
   }
 
   /** Checkpoint every island now (the executor's stop of a graceful restart, 15.4: the journal of a build is not read by the next). */
@@ -670,7 +681,8 @@ export class UniverseHost {
   /** The checkpoint of an island is due (`HostOptions.checkpoints`: by ticks, or by the bytes its journal has grown by). */
   private checkpointDue(h: HostedIsland): boolean {
     const c = this.cadence;
-    return c !== null && !h.tail && (h.island.tick - h.checkpointTick >= c.ticks || h.journalBytes >= c.journalBytes);
+    // (By the ticks it was STEPPED, not by those it passed on rails or rested through: `CheckpointCadence`.)
+    return c !== null && !h.tail && (h.stepped >= c.ticks || h.journalBytes >= c.journalBytes);
   }
 
   /**
@@ -800,7 +812,9 @@ export class UniverseHost {
           this.carried.set(id, { pilot: c.pilot, attended: c.attended, seats: c.seats.map(seatOfDoc) });
         } else if (kind === 'near') {
           const n = doc as { tick: number; bodyId: string; ids: string[] };
-          this.neighbours.set(id, { tick: n.tick, bodyId: n.bodyId, ids: [...n.ids] });
+          // (Tick -1: formation has looked at the island and never made a list of it, `putNear`.)
+          if (n.tick >= 0) this.neighbours.set(id, { tick: n.tick, bodyId: n.bodyId, ids: [...n.ids] });
+          else this.unlisted.add(id);
         }
       }
 
@@ -820,10 +834,10 @@ export class UniverseHost {
         island.recordOps = this.recordOps;
         const d = f.doc;
         const last = f.rows[f.rows.length - 1];
-        const h: HostedIsland = { id: f.id, island, clockId: d[0], journal: this.retainJournal ? [...f.rows] : [], replan: new Set(d[7]), stepRun: 0, opSeq: d[1], behind: d[3], upkeepTick: d[2], terrainWait: d[4], terrainHold: d[5], terrainText: d[6], seq: last && last.seq !== undefined ? last.seq + 1 : f.journalSeq, order: d[9], checkpointTick: f.tick, journalBytes: f.rows.reduce((n, r) => n + rowBytes(r), 0), tail: f.rows.length > 0 ? [...f.rows] : null };
+        const h: HostedIsland = { id: f.id, island, clockId: d[0], journal: this.retainJournal ? [...f.rows] : [], replan: new Set(d[7]), stepRun: 0, opSeq: d[1], behind: d[3], upkeepTick: -1, lookLag: d[2], terrainWait: d[4], terrainHold: d[5], terrainText: d[6], seq: last && last.seq !== undefined ? last.seq + 1 : f.journalSeq, order: d[9], checkpointTick: f.tick, journalBytes: f.rows.reduce((n, r) => n + rowBytes(r), 0), stepped: 0, tail: f.rows.length > 0 ? [...f.rows] : null };
         this.islands.set(h.id, h);
         if (d[8].length > 0) this.cloneIds.set(h.id, new Set(d[8]));
-        if (!h.tail) this.recloned(h);
+        if (!h.tail) this.settled(h);
       }
       this.islandsVersion++;
       // Each island to its durable tick, by its journal: awaiting ground that is on its way; an island the provider refuses keeps its tail.
@@ -854,6 +868,7 @@ export class UniverseHost {
           h.island = decodeIsland(this.islandDeps, f.bytes);
           h.island.recordOps = this.recordOps;
           h.tail = [...f.rows];
+          h.stepped = 0;
           h.inexact = true;
           this.restoredInexact.push(`${h.id}: ${error.message}`);
           await replay(h);
@@ -918,14 +933,35 @@ export class UniverseHost {
     if (!tail) return true;
     const waits = (island: Island): boolean => this.islandWaits(h.id, island);
     let done = 0;
-    while (done < tail.length && replayRow(h.island, tail[done]!, this.codec.resolver, waits, h.inexact === true)) done++;
+    for (; done < tail.length; done++) {
+      const row = tail[done]!;
+      const from = h.island.tick;
+      const whole = replayRow(h.island, row, this.codec.resolver, waits, h.inexact === true);
+      // (The ticks its rows of steps stepped it: what the host that wrote them counted toward its next checkpoint.)
+      if (row.kind === 'step') h.stepped += h.island.tick - from;
+      if (!whole) break;
+    }
     if (done < tail.length) {
       tail.splice(0, done);
       return false;
     }
     h.tail = null;
-    this.recloned(h);
+    this.settled(h);
     return true;
+  }
+
+  /**
+   * A restored island stands at its durable tick (its journal is replayed to its end): the tick formation last
+   * looked at is that tick less what the store says (`hostedDoc`); a neighbour list of which the store holds
+   * nothing is the empty list of that look (`putNear`); its copies are known as copies again.
+   */
+  private settled(h: HostedIsland): void {
+    if (h.lookLag !== undefined) {
+      h.upkeepTick = h.lookLag < 0 ? -1 : h.island.tick - h.lookLag;
+      delete h.lookLag;
+    }
+    if (!this.unlisted.delete(h.id) && h.upkeepTick >= 0 && !this.neighbours.has(h.id)) this.neighbours.set(h.id, { tick: h.upkeepTick, bodyId: h.island.bodyId, ids: [] });
+    this.recloned(h);
   }
 
   /**
@@ -1378,7 +1414,7 @@ export class UniverseHost {
         if (rec) rec.bodyId = bodyId;
         const island = createIsland(this.islandDeps, { id: e.islandId, tick: e.tick, bodyId, rate: clock ? Math.min(clock.rate, u.rules.time.physicsWarpMax) : 1 });
         island.recordOps = this.recordOps;
-        const h: HostedIsland = { id: e.islandId, island, clockId: e.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: 0, behind: false, upkeepTick: -1, terrainWait: false, terrainHold: false, terrainText: null, seq: 0, order: this.opened++, checkpointTick: e.tick, journalBytes: 0, tail: null };
+        const h: HostedIsland = { id: e.islandId, island, clockId: e.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: 0, behind: false, upkeepTick: -1, terrainWait: false, terrainHold: false, terrainText: null, seq: 0, order: this.opened++, checkpointTick: e.tick, journalBytes: 0, stepped: 0, tail: null };
         this.islands.set(h.id, h);
         this.islandsVersion++;
         // THE ISLAND'S FIRST CHECKPOINT is the empty island: every vessel enters it by an `add` row, by value, so
@@ -1862,7 +1898,7 @@ export class UniverseHost {
       for (const m of other.island.members) {
         const row = this.u.vessels.get(m.vessel.id);
         if (!row || !this.u.ownersOf(row).some((x) => !owners.has(x))) continue;
-        const s = other.island.stateOf(m.vessel.id)!;
+        const s = this.memberStateAt(other, m, h.island.tick);
         const reach = h.island.reach({ r: s.r, v: s.v, radius: structureOf(m.vessel).boundingRadius });
         if (Number.isFinite(reach.tau) && (tau === null || reach.tau < tau)) tau = reach.tau;
       }
@@ -1876,7 +1912,7 @@ export class UniverseHost {
    * to, by whoever asked last: no decision may read them); anything else as the far set says (`FarSet.stateAt`:
    * a Reduced piece from its last step, a held or waiting one where it stands).
    */
-  private farStateAt(far: FarSet, o: FarObject, tick: number): { r: Vec3; v: Vec3 } {
+  farStateAt(far: FarSet, o: FarObject, tick: number): { r: Vec3; v: Vec3 } {
     const vessel = o.vessel;
     if (o.tier === 'rails' && o.orbit !== null && !o.waiting && vessel.hold === null) {
       // (The centre of mass on the conic, and the vessel's origin from it as `setFromCom` puts it.)
@@ -1887,6 +1923,37 @@ export class UniverseHost {
     // (Held on its body: where the body has carried it at the tick, which is its anchor's to say.)
     if (vessel.hold !== null && !o.waiting && !o.removed) far.sync(o, tick);
     return far.stateAt(o, tick);
+  }
+
+  /**
+   * THE STATE OF A MEMBER OF AN ISLAND AT `tick`, FOR A COMPARISON WITH STATES OF THAT TICK, WITHOUT MOVING THE
+   * ISLAND. The islands of one clock do not stand at one tick: an island that rests (`rests`) stands where its
+   * last landing left it, up to a look of formation behind its clock, and whoever measures against it (the merge
+   * rule, an approach horizon, the near tier of another session) must measure where it IS at the tick asked for,
+   * not where it was. At the island's own tick: its state. A member on a conic (on rails, Armed): the conic's
+   * state at the tick, the vessel's origin from its centre of mass as `setFromCom` puts it. A member at rest: where
+   * its body has carried it. `exact` false: a member the island integrates has no state but at the island's tick
+   * (such an island is stepped to its clock in every pass: it is the caller's to allow for the difference).
+   */
+  memberStateAt(h: HostedIsland, m: IslandMember, tick: number): { r: Vec3; v: Vec3; exact: boolean } {
+    const island = h.island;
+    const vessel = m.vessel;
+    const s = island.stateOf(vessel.id)!;
+    if (island.tick === tick) return { r: s.r, v: s.v, exact: true };
+    if (m.orbit !== null && vessel.hold === null) {
+      const at = railsStateAt(m.orbit, tick / TPS);
+      const com = vessel.mp.com;
+      return { r: v3.sub(at.r, quat.rotate(vessel.q, com)), v: v3.sub(at.v, quat.rotate(vessel.q, v3.cross(vessel.w, com))), exact: true };
+    }
+    if (vessel.hold !== null) {
+      // (At rest on its body: the place is fixed in the body's frame, and the body turns.)
+      const fixed = quat.rotateInv(this.frames.orientAt(island.bodyId, island.ut), s.r);
+      const at = (ut: number): Vec3 => quat.rotate(this.frames.orientAt(island.bodyId, ut), fixed);
+      const ut = tick / TPS;
+      const half = 0.5;
+      return { r: at(ut), v: v3.scale(v3.sub(at(ut + half), at(ut - half)), 1 / (2 * half)), exact: true };
+    }
+    return { r: s.r, v: s.v, exact: false };
   }
 
   /**
@@ -1924,6 +1991,7 @@ export class UniverseHost {
       return report;
     }
     h.stepRun++;
+    h.stepped++;
     this.touched(h);
     far.step(h.island.tick);
     this.after(h, report, false);
@@ -1964,6 +2032,50 @@ export class UniverseHost {
     const far = this.far(h.clockId);
     if (far.terrainHeld()) return false;
     return this.rails(h, far, rec.tick) !== null;
+  }
+
+  /**
+   * WHEN THE HOST MOVES AN ISLAND (15.3: an idle universe writes almost nothing; 6.2: a quiescent vessel costs
+   * nothing between events). THE HOST STEPS OR ADVANCES AN ISLAND ONLY WHEN
+   *
+   *   1. a member must be integrated (`mustIntegrate`): every tick, as the scheduler allows;
+   *   2. an event of its own is due by the clock's tick: a queued input, the entry or the ground of its member's
+   *      conic, its merge tick, the run of a ship of its clock that meets the air (`FarSet.nextRunTick`);
+   *   3. the directory holds it at a later tick (a jump: `land`), or holds it for a reservation;
+   *   4. formation must look again (`formationHorizon`: the reach time of whatever is not in it, and never longer
+   *      than the neighbour list is good for, `claim.neighbourRefresh`);
+   *   5. a pilot's input reaches it (`rouse`: it is brought to its clock's tick first, so the input is judged
+   *      against the tick it is given at);
+   *   6. it holds more than one vessel: the tests of its Armed members are the island's own schedule, which a
+   *      rails advance runs and the island does not show (`Island.nextEvent` says so), and two vessels that drift
+   *      into each other's margin are stepped when it happens, not when somebody next looks.
+   *
+   * OTHERWISE IT RESTS: it stands at the tick of its last landing, and is, with everything a session draws of it,
+   * a pure function of that state (its member's conic, or the place it rests at). Nothing is journaled, reported
+   * or written while it rests; the next call on it is ONE rails advance to whichever of the above comes first,
+   * and that call is its journal's next row: a restart replays the same calls. It is not behind (U18) while it
+   * rests. True when island `h` rests up to `limit`.
+   */
+  private rests(h: HostedIsland, limit: number): boolean {
+    const island = h.island;
+    if (island.members.length !== 1 || island.mergeTick !== null || h.behind) return false;
+    const next = island.nextEvent();
+    if (next !== null && next.tick <= limit) return false;
+    return (this.fars.get(h.clockId)?.nextRunTick() ?? Infinity) > limit;
+  }
+
+  /**
+   * An island that rests is brought to its clock's tick before a pilot's input is judged (rule 5 of `rests`): on
+   * rails, by the looks formation asks for on the way. Nothing is done for an island that is being integrated,
+   * that holds more than one vessel (it never rests), or that stands at its clock's tick already.
+   */
+  private rouse(h: HostedIsland): void {
+    const clock = this.u.clocks.get(h.clockId);
+    if (!clock || h.tail || h.island.members.length !== 1 || h.upkeepTick !== h.island.tick) return;
+    const now = this.u.tickOf(clock);
+    for (let guard = 0; guard < 64 && this.islands.get(h.id) === h && h.island.tick < now && !h.island.mustIntegrate(); guard++) {
+      if (this.advanceTo(h.id, Math.min(now, h.island.tick + this.formationHorizon(h))) === null) break;
+    }
   }
 
   /** The rails advance itself, to `landing` or the island's own earlier stop, with the host's work after it. Null when the island did not move. */
@@ -2065,7 +2177,7 @@ export class UniverseHost {
     const free = v.hold === null;
     // Not coasting: something of its own acts on it (a stage sequence, an engine), or the air does.
     const integrated = anyPending(v) || anyEngineBurning(v) || (free && this.inAir(island.bodyId, state.r, island.ut));
-    return { vesselId: v.id, bodyId: island.bodyId, landed: state.landed, r: state.r, v: state.v, integrated, inContact: free && v.contact.anyContact, softCapture: island.captures.some((c) => c.a === v.id || c.b === v.id), replan, radius: structureOf(v).boundingRadius, massKg: v.mp.mass };
+    return { vesselId: v.id, bodyId: island.bodyId, landed: state.landed, r: state.r, v: state.v, integrated, inContact: free && v.contact.anyContact, softCapture: island.captures.some((c) => c.a === v.id || c.b === v.id), replan, radius: structureOf(v).boundingRadius, massKg: v.mp.mass, still: this.cadence !== null && m.mode !== 'integrated' };
   }
 
   /** Tell the directory where the island stands (its members that are not Armed: an Armed member is on the conic its row holds). */
@@ -2156,9 +2268,11 @@ export class UniverseHost {
     const look = (other: HostedIsland): void => {
       const apart = Math.abs(other.island.tick - island.tick);
       for (const m of other.island.members) {
-        const s = other.island.stateOf(m.vessel.id)!;
+        // (Where the member IS at this island's tick: an island that rests stands at an earlier one. Only a member
+        // that is integrated elsewhere is judged where it stands, with the difference taken off the time.)
+        const s = this.memberStateAt(other, m, island.tick);
         const tau = island.reach({ r: s.r, v: s.v, radius: structureOf(m.vessel).boundingRadius }).tau;
-        if (Number.isFinite(tau)) horizon = Math.min(horizon, Math.max(CONTROL_TICK_STEPS, Math.floor(tau * TPS) - apart));
+        if (Number.isFinite(tau)) horizon = Math.min(horizon, Math.max(CONTROL_TICK_STEPS, Math.floor(tau * TPS) - (s.exact ? 0 : apart)));
       }
     };
     const grid = this.islandGrid(h);
@@ -2189,13 +2303,22 @@ export class UniverseHost {
     let rmax = 0;
     let count = 0;
     const members: { id: string; r: Vec3 }[] = [];
+    const about: HostedIsland[] = [];
     for (const o of this.islands.values()) {
       if (o.clockId !== h.clockId || o.island.bodyId !== h.island.bodyId) continue;
-      count++;
+      about.push(o);
       maxTick = Math.max(maxTick, o.island.tick);
-      minTick = Math.min(minTick, o.island.tick);
+    }
+    count = about.length;
+    // EVERY MEMBER WHERE IT IS AT THE LATEST TICK ANY OF THE ISLANDS STANDS AT (`memberStateAt`): an island that
+    // rests is put where its conic has carried it, not where it stood up to a look of formation ago. Only an
+    // island with a member that is integrated at another tick is in the grid where it stood, and counts in the
+    // spread the cells allow for.
+    minTick = maxTick;
+    for (const o of about) {
       for (const m of o.island.members) {
-        const s = o.island.stateOf(m.vessel.id)!;
+        const s = this.memberStateAt(o, m, maxTick);
+        if (!s.exact) minTick = Math.min(minTick, o.island.tick);
         vmax = Math.max(vmax, v3.len(s.v));
         rmax = Math.max(rmax, structureOf(m.vessel).boundingRadius);
         members.push({ id: o.id, r: s.r });
@@ -2226,7 +2349,8 @@ export class UniverseHost {
   private islandsNear(h: HostedIsland, grid: IslandGrid): string[] {
     const out = new Set<string>();
     for (const m of h.island.members) {
-      const s = h.island.stateOf(m.vessel.id)!;
+      // (Where the member is at the grid's tick, as the grid has it.)
+      const s = this.memberStateAt(h, m, grid.maxTick);
       const cx = cellOf(s.r.x, grid.size);
       const cy = cellOf(s.r.y, grid.size);
       const cz = cellOf(s.r.z, grid.size);
@@ -2244,12 +2368,16 @@ export class UniverseHost {
 
   /** Control-tick cadence: the report, the reservations, formation, the Reduced pieces of the clock, the range. */
   private upkeep(h: HostedIsland): void {
+    const before = h.upkeepTick;
     h.upkeepTick = h.island.tick;
     this.touched(h);
     this.onClock(h);
     // On its way to the tick the directory holds it at (a jump it could not make on rails: `land`): it reports
     // and forms when it stands there, not before.
-    if ((this.u.islands.get(h.id)?.tick ?? h.island.tick) > h.island.tick) return;
+    if ((this.u.islands.get(h.id)?.tick ?? h.island.tick) > h.island.tick) {
+      this.putNear(h);
+      return;
+    }
     this.report(h);
     this.drain();
     if (!this.islands.has(h.id)) return;
@@ -2257,12 +2385,13 @@ export class UniverseHost {
     this.reserve(h, this.u.islands.get(h.id)?.heldFor.has('reservation') ?? false);
     this.form(h);
     this.reportFar(h.clockId, h.island.tick);
-    if (this.padDuties && this.islands.has(h.id)) this.range(h);
+    if (this.padDuties && this.islands.has(h.id)) this.range(h, before);
     this.fragments(h);
     // The expiry sweep of 15.5 when it is due (its budgets are the directory's; nothing else calls it here).
     this.u.sweepIfDue();
     this.drain();
     this.far(h.clockId).compact();
+    if (this.islands.get(h.id) === h) this.putNear(h);
   }
 
   /**
@@ -2365,8 +2494,8 @@ export class UniverseHost {
     if (!list || tick < list.tick || tick - list.tick >= refresh || list.bodyId !== island.bodyId) {
       list = { tick, bodyId: island.bodyId, ids: this.scanNeighbours(h) };
       this.neighbours.set(h.id, list);
-      // (The list and the tick it was made at decide when a copy is admitted: written with the scan.)
-      this.put('host', `near/${h.id}`, { tick: list.tick, bodyId: list.bodyId, ids: [...list.ids] });
+      // (The list and the tick it was made at decide when a copy is admitted: written with the scan, `putNear`.)
+      this.putNear(h);
     }
     let any = false;
     for (const id of list.ids) {
@@ -2381,6 +2510,20 @@ export class UniverseHost {
       any = true;
     }
     return any;
+  }
+
+  /**
+   * The neighbour list of an island as the store holds it (`host/near/<id>`). THE EMPTY LIST OF THE TICK FORMATION
+   * LAST LOOKED AT IS WRITTEN AS NOTHING: an island alone in its neighbourhood makes that list again at every
+   * refresh, and a restored host reads the absence so (`settled`). A list with a vessel in it, a list of an
+   * earlier look, and an island formation has looked at without ever making one (tick -1) are documents.
+   */
+  private putNear(h: HostedIsland): void {
+    const list = this.neighbours.get(h.id);
+    let doc: StoredValue | null;
+    if (!list) doc = h.upkeepTick >= 0 ? { tick: -1, bodyId: '', ids: [] } : null;
+    else doc = list.ids.length === 0 && list.tick === h.upkeepTick && list.bodyId === h.island.bodyId ? null : { tick: list.tick, bodyId: list.bodyId, ids: [...list.ids] };
+    this.put('host', `near/${h.id}`, doc);
   }
 
   /** The state of a passive row about `bodyId` at `tick` on its committed coast; null when it is not about that body there, or not computed. */
@@ -2584,13 +2727,15 @@ export class UniverseHost {
     // (The mutation: only where the two stand now is looked at, as before this rule: a pair that is already inside.)
     const steps = ruleOff('merge.predicted') ? 0 : Math.ceil((lead * TPS) / CONTROL_TICK_STEPS);
     let best: number | null = null;
-    const membersB = b.island.members.map((m) => ({ s: b.island.stateOf(m.vessel.id)!, radius: structureOf(m.vessel).boundingRadius }));
+    // (Each member where it IS at the later tick, `memberStateAt`: on its conic or at rest, exactly; only one that is
+    // integrated at the earlier tick is brought forward on a straight line.)
+    const membersB = b.island.members.map((m) => ({ s: this.memberStateAt(b, m, at), radius: structureOf(m.vessel).boundingRadius }));
     for (const ma of a.island.members) {
-      const sa = a.island.stateOf(ma.vessel.id)!;
+      const sa = this.memberStateAt(a, ma, at);
       const ra = structureOf(ma.vessel).boundingRadius;
       for (const mb of membersB) {
         const w = v3.sub(mb.s.v, sa.v);
-        const d0 = v3.sub(v3.addScaled(mb.s.r, mb.s.v, db), v3.addScaled(sa.r, sa.v, da));
+        const d0 = v3.sub(v3.addScaled(mb.s.r, mb.s.v, mb.s.exact ? 0 : db), v3.addScaled(sa.r, sa.v, sa.exact ? 0 : da));
         const reach = ra + mb.radius;
         // Not inside within the lead at any closing speed: the next pair.
         if (v3.len(d0) - reach > c.joinDistanceBase + (c.joinClosingTime + lead) * v3.len(w) + (first - at) / TPS * v3.len(w)) continue;
@@ -2678,7 +2823,7 @@ export class UniverseHost {
   }
 
   /** The shared range (9.4): a vehicle that has cleared its pad says so; one below the range-safety altitude is judged by its instantaneous impact point. */
-  private range(h: HostedIsland): void {
+  private range(h: HostedIsland, lookedAt: number): void {
     const u = this.u;
     const island = h.island;
     const rec = u.islands.get(h.id);
@@ -2697,7 +2842,9 @@ export class UniverseHost {
       const impact = this.impactPoint(island.bodyId, s.r, s.v, island.ut);
       if (impact) u.rangeSafety(id, altitude, impact);
     }
-    if (island.tick % TPS === 0) u.recoverResting();
+    // (Once a second of the island: at the first look of each whole second, which for an island that is stepped is
+    // the tick of that second, and for one that lands on rails or rests is its first landing in it.)
+    if (Math.floor(island.tick / TPS) > Math.floor(lookedAt / TPS)) u.recoverResting();
     this.drain();
   }
 
@@ -2723,6 +2870,8 @@ export class UniverseHost {
     const rec = h ? this.u.islands.get(h.id) : null;
     const seq = (this.inputSeq.get(accountId) ?? 0) + 1;
     if (!h || !rec) return { acceptance: { accepted: false, reason: 'unknownIsland' }, receipt: null, seq };
+    // (An island that rests stands where its last landing left it: it comes to its clock's tick first.)
+    this.rouse(h);
     const stamp = stampTick ?? h.island.tick;
     const acceptance = this.u.acceptInput(h.id, rec.epoch, stamp, h.island.tick);
     if (!acceptance.accepted) return { acceptance, receipt: null, seq };
@@ -2759,6 +2908,8 @@ export class UniverseHost {
     const plans = this.u.plan(budget, (id) => this.factsOf(id));
     const maxSteps = options.maxSteps ?? Infinity;
     const deferred = options.deferredTicks ?? Math.max(1, Math.round(this.u.rules.time.deferredSlice * TPS));
+    /** The islands that rest in this pass (`rests`). */
+    const resting = new Set<HostedIsland>();
     for (const plan of plans) {
       const h = this.islands.get(plan.islandId);
       if (!h) continue;
@@ -2799,7 +2950,14 @@ export class UniverseHost {
         }
         if (!h.island.mustIntegrate()) {
           // On rails no further than formation can vouch for (7.3): nothing comes inside the join distance unseen.
-          if (this.advanceTo(h.id, Math.min(limit, h.island.tick + this.formationHorizon(h))) !== null) continue;
+          const look = h.island.tick + this.formationHorizon(h);
+          // AN ISLAND THAT RESTS IS NOT MOVED (`rests`): nothing can change it before the clock's tick, so it stands
+          // where its last landing left it and nothing is journaled, reported or written for it in this pass.
+          if (limit < look && plan.lane !== 'deferred' && this.rests(h, limit)) {
+            resting.add(h);
+            break;
+          }
+          if (this.advanceTo(h.id, Math.min(limit, look)) !== null) continue;
         }
         if (steps >= maxSteps) break;
         const stepped = this.step(h.id);
@@ -2832,7 +2990,8 @@ export class UniverseHost {
       // island is no overload: the two are one island at that tick.)
       const due = h.island.mergeTick !== null ? Math.min(plan.dueTick, h.island.mergeTick) : plan.dueTick;
       const asked = due - from;
-      const short = h.island.tick < due && plan.heldFor.length === 0;
+      // (An island that rests is not short of anything: it is a function of where it stands until something changes it.)
+      const short = h.island.tick < due && plan.heldFor.length === 0 && !resting.has(h);
       if (short && !h.behind) {
         h.behind = true;
         this.u.fallBehind(h.id, Math.min(dilationOf(asked, h.island.tick - from), 1 - Number.EPSILON), 'overload', this.epochOf(h.id));
@@ -2856,7 +3015,8 @@ export class UniverseHost {
         }
         continue;
       }
-      if ([...this.islands.values()].some((x) => x.clockId === clockId) || far.terrainHeld()) continue;
+      // (Or whose islands all rest: what moves outside them does not wait for their next landing.)
+      if ([...this.islands.values()].some((x) => x.clockId === clockId && !resting.has(x)) || far.terrainHeld()) continue;
       if (!far.objects.some((o) => !o.removed && (o.tier === 'reduced' || o.railsEvent !== null))) continue;
       const tick = clock.unpaced ? this.farTick(far) + deferred : this.u.tickOf(clock);
       this.unwrittenFars.add(clockId);
@@ -2992,7 +3152,7 @@ export class UniverseHost {
     const island = decodeIsland(this.islandDeps, m.bytes);
     if (island.tick !== m.tick) throw new Error(`universe host: the bytes of island "${m.islandId}" are of tick ${island.tick}, not of ${m.tick}`);
     island.recordOps = this.recordOps;
-    const h: HostedIsland = { id: m.islandId, island, clockId: m.clockId, journal: [], replan: new Set(m.replan), stepRun: 0, opSeq: m.opSeq, behind: false, upkeepTick: m.upkeepTick, terrainWait: false, terrainHold: false, terrainText: null, seq: m.seq, order: this.opened++, checkpointTick: m.tick, journalBytes: 0, tail: null };
+    const h: HostedIsland = { id: m.islandId, island, clockId: m.clockId, journal: [], replan: new Set(m.replan), stepRun: 0, opSeq: m.opSeq, behind: false, upkeepTick: m.upkeepTick, terrainWait: false, terrainHold: false, terrainText: null, seq: m.seq, order: this.opened++, checkpointTick: m.tick, journalBytes: 0, stepped: 0, tail: null };
     this.islands.set(h.id, h);
     this.islandsVersion++;
     for (const [id, order] of m.orders) {

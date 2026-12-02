@@ -95,7 +95,10 @@ describe('the messages that complete the set, each through the wire\'s codec', (
       const at = rg.host.vesselOf(id)!;
       const h = at.islandId !== null ? rg.host.islands.get(at.islandId)! : null;
       const far = rg.host.farObject(id);
-      const r = h ? h.island.stateOf(id)!.r : far!.far.stateAt(far!.object, rg.island('alpha')!.tick).r;
+      // (Where each IS at the tick of the session's clock: an island that rests stands at the tick of its last
+      // landing, and an object outside every island is on its conic wherever it was last brought to.)
+      const tick = Math.max(rg.island('alpha')!.tick, rg.u.liveTick());
+      const r = h ? rg.host.memberStateAt(h, h.island.member(id)!, tick).r : rg.host.farStateAt(far!.far, far!.object, tick).r;
       return { r, q: at.vessel.q };
     };
     let sent = 0;

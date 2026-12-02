@@ -12,7 +12,7 @@ import { releaseCopy, tickClaims, tickClearing } from './claims';
 import type { UniverseCore } from './core';
 import { isLost, removeVessel } from './expiry';
 import { watchFate } from './fates';
-import { DIRECTORY_ACCOUNT, byVessel, ticksOf, type ClockRec, type IslandRec, type VesselRec } from './records';
+import { DIRECTORY_ACCOUNT, byVessel, ticksOf, type ClockRec, type CopyRec, type IslandRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { rescreenAgainst } from './screening';
 import { timerKind } from './timers';
@@ -36,6 +36,12 @@ export interface VesselReport {
   replan: boolean;
   radius?: number;
   massKg?: number;
+  /**
+   * The island does not integrate it: it is on its conic (on rails; the island says `replan` whenever it goes on
+   * rails or leaves them, so the row holds a state of that conic) or at rest where it rests. A host says so; a
+   * report without it is taken as a state to set.
+   */
+  still?: boolean;
 }
 
 export const joinDistance = (u: UniverseCore, closingSpeed: number): number => u.rules.claim.joinDistanceBase + u.rules.claim.joinClosingTime * Math.max(0, closingSpeed);
@@ -148,6 +154,14 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
     // landing, a sphere change). The planning cache is keyed by the same revision.
     const ended = (rec.integrated && !r.integrated) || r.landed !== rec.landed || r.bodyId !== rec.bodyId;
     const due = moved && (ended || u.up - rec.toldUpMs >= u.rules.time.censusRefreshInterval * 1000);
+    // A MEMBER THAT COASTS ON RAILS, OR STANDS, IS WHERE ITS ROW SAYS IT IS (`VesselReport.still`): on the conic the
+    // row holds (as an Armed member is, which is not reported at all), or at rest where it rests. A report that
+    // does not move it and changes nothing the row holds of it leaves the row as it is: nothing is written for it
+    // (the storage contract: an idle universe writes almost nothing), and a restored directory holds the same
+    // row. Whatever moves it, or changes what it is, sets the row at the report's tick as before; so does every
+    // report of a member the island integrates, thrusters and all.
+    const same = r.still === true && !moved && rec.integrated === r.integrated && rec.inContact === r.inContact && rec.softCapture === r.softCapture && (r.radius === undefined || r.radius === rec.radius) && (r.massKg === undefined || r.massKg === rec.massKg) && tick >= rec.headTick;
+    if (same && !ruleOff('report.coasting')) continue;
     u.setState(rec, tick, r.bodyId, r.landed, r.r, r.v);
     u.touchLive(rec);
     if (due && !ruleOff('census.manoeuvre')) {
@@ -419,9 +433,19 @@ export function completeMerge(u: UniverseCore, aId: string, bId: string): Island
     keep.vessels.add(id);
     handOver(u, rec, keep, tick);
   }
+  // The copies the island that goes held are the kept island's from here. THE HOST IS TOLD OF EACH (below, after the
+  // island that goes is closed and has given its copies back): a copy the kept island did not hold enters it as a
+  // copy does (`admit`), and a grant that came with one is the kept island's input. Before, the record of the kept
+  // island counted a copy its island never held, for good: nothing admits what is "already admitted" (the island
+  // fuzzer's seeds 255 and 345, "holds a copy for the directory and not in the island", after a jump or an attach
+  // onto a clock whose island then merged; seed 3 once a coasting island rests).
+  const came: { copy: CopyRec; held: boolean }[] = [];
   for (const copy of [...gone.copies.values()].sort(byVessel)) {
     const mine = keep.copies.get(copy.vesselId);
-    if (!mine || (mine.reservation !== 'granted' && copy.reservation === 'granted')) keep.copies.set(copy.vesselId, copy);
+    if (!mine || (mine.reservation !== 'granted' && copy.reservation === 'granted')) {
+      keep.copies.set(copy.vesselId, copy);
+      came.push({ copy, held: mine !== undefined });
+    }
     const rec = u.vessels.get(copy.vesselId);
     if (rec?.reservation && rec.reservation.islandId === gone.id) {
       rec.reservation.islandId = keep.id;
@@ -440,6 +464,10 @@ export function completeMerge(u: UniverseCore, aId: string, bId: string): Island
   u.islands.delete(gone.id);
   islandInput(u, keep, { ...stamp(keep), kind: 'mergeAt', mergeTick: null });
   u.effect({ kind: 'islandClosed', islandId: gone.id, tick });
+  for (const { copy, held } of came) {
+    if (!held) u.effect({ kind: 'admit', islandId: keep.id, vesselId: copy.vesselId, tick, admittedFromHead: copy.admittedFromHead });
+    if (copy.reservation === 'granted' && !ruleOff('U4.journal')) islandInput(u, keep, { ...stamp(keep), kind: 'reservation', vesselId: copy.vesselId, state: 'granted' });
+  }
   return keep;
 }
 

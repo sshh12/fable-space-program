@@ -1632,9 +1632,14 @@ export class HostMessages implements HostListener {
     const pilot = u.pilots.get(accountId);
     const islandId = this.islandOf(accountId);
     const h = islandId !== null ? this.host.islands.get(islandId) : null;
-    const me = h && pilot && pilot.vesselId !== null ? h.island.stateOf(pilot.vesselId) : null;
-    if (!h || !me) return out;
-    const tick = h.island.tick;
+    const mine = h && pilot && pilot.vesselId !== null ? h.island.member(pilot.vesselId) : null;
+    if (!h || !mine) return out;
+    // AT THE TICK OF THE SESSION'S CLOCK: an island that rests (`UniverseHost.rests`) stands at the tick of its last
+    // landing, and what its session draws of the others is where each is NOW (its own craft from its conic, the
+    // others from theirs, a craft that is being integrated from its island, which stands at the clock).
+    const clock = u.clocks.get(h.clockId);
+    const tick = Math.max(h.island.tick, clock ? u.tickOf(clock) : h.island.tick);
+    const me = this.host.memberStateAt(h, mine, tick);
     const bodyId = h.island.bodyId;
     const mu = u.system.body(bodyId).mu;
     const near: NearVessel[] = [];
@@ -1664,15 +1669,14 @@ export class HostMessages implements HostListener {
       const warm = tau !== null && tau <= o.warmTau;
       const ref = other.island.reference;
       const own: NearOrigin | null = ref ? { bodyId, tick: ref.tick, r: ref.r0, v: ref.v0 } : null;
-      for (const m of other.island.members) {
-        const s = other.island.stateOf(m.vessel.id);
-        if (s) place(islandNumber(other.id), own, m.vessel, s, warm && m.pilot !== null ? wireControlsOf(other.island, m) : null);
-      }
+      // (Each member where it IS at this session's tick: an island that rests stands at the tick of its last landing.)
+      for (const m of other.island.members) place(islandNumber(other.id), own, m.vessel, this.host.memberStateAt(other, m, tick), warm && m.pilot !== null ? wireControlsOf(other.island, m) : null);
     }
     const outside = this.host.far(h.clockId);
     for (const obj of outside.objects) {
       if (obj.removed || obj.bodyId !== bodyId) continue;
-      place(farSetNumber(h.clockId), null, obj.vessel, outside.stateAt(obj, tick), null);
+      // (On its conic at this tick, wherever the far set last brought it to.)
+      place(farSetNumber(h.clockId), null, obj.vessel, this.host.farStateAt(outside, obj, tick), null);
     }
     for (const island of [...f.nearOrigins.keys()]) if (!used.has(island)) f.nearOrigins.delete(island);
     if (near.length > 0) out.near = { type: 'near', band: 'near', tick, vessels: near };

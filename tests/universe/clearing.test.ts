@@ -32,17 +32,25 @@ async function appear(gap: number, dv: Vec3): Promise<{ rg: HostRig; feed: HostM
   const islandId = rg.seat('vic', 'victim').islandId;
   rg.run(1);
   const row = rg.u.vessel('victim')!;
-  expect(row.headTick).toBe(rg.u.liveTick());
+  // (The victim coasts alone: its island rests where its last landing left it, and its row holds its conic from
+  // there. Its pilot touches a switch: the island stands at the live tick.)
+  expect(row.headTick).toBeLessThanOrEqual(rg.u.liveTick());
+  rg.host.input('vic', { kind: 'command', vesselId: 'victim', command: { kind: 'lights' } });
+  const now = rg.u.liveTick();
+  expect(rg.host.islands.get(islandId)!.island.tick).toBe(now);
+  const on = rg.u.stateAt(row, now)!;
+  const about = rg.system.stateRoot(rg.earth, now / TPS);
+  const at = { r: v3.sub(on.r, about.r), v: v3.sub(on.v, about.v) };
   const radius = row.radius;
   // The intruder becomes solid for the live clock now, overlapping the victim (a hold, a logout, a released claim: U5's appearances).
   const vessel = orbiter(rg.defs, 'intruder', CAPSULE, rg.mu, rg.leo);
-  vessel.r = { x: row.x + gap * radius, y: row.y, z: row.z };
-  vessel.v = v3.add({ x: row.vx, y: row.vy, z: row.vz }, dv);
+  vessel.r = { x: at.r.x + gap * radius, y: at.r.y, z: at.r.z };
+  vessel.v = v3.add(at.v, dv);
   for (const c of vessel.crafts) c.ownerId = 'ivy';
   rg.u.account('ivy');
   const checkpoint = rg.host.checkpoint(islandId)!;
   feed.take('vic');
-  rg.host.enter(vessel, rg.earth, row.headTick);
+  rg.host.enter(vessel, rg.earth, now);
   return { rg, feed, islandId, radius, checkpoint };
 }
 

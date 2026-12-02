@@ -38,11 +38,17 @@ describe('UniverseHost: the island lifecycle behind the effects (6.1)', () => {
     expect(island.tick).toBe(rg.u.liveTick());
     expect(island.counters.steps).toBeLessThan(TPS);
     expect(island.counters.railsAdvances).toBeGreaterThan(0);
+    // IT RESTS BETWEEN THE LOOKS OF FORMATION (`UniverseHost.rests`): one landing per `claim.neighbourRefresh`, not one per pass of the executor.
+    expect(island.counters.railsAdvances).toBe(Math.round(60 / rg.u.rules.claim.neighbourRefresh));
+    // THE ROW HOLDS THE CONIC IT COASTS ON (a report that does not move a member on rails leaves its row as it is):
+    // at the island's tick that conic puts the centre of mass where the island has the craft.
     const row = rg.u.vessel('alpha')!;
-    expect(row.headTick).toBe(island.tick);
+    expect(row.headTick).toBeLessThanOrEqual(island.tick);
     const s = island.stateOf('alpha')!;
-    // The row holds the centre of mass; the origin is within the vessel of it.
-    expect(v3.dist({ x: row.x, y: row.y, z: row.z }, s.r)).toBeLessThan(20);
+    const on = rg.u.stateAt(row, island.tick)!;
+    const about = rg.system.stateRoot(rg.earth, island.tick / TPS);
+    // (The row holds the centre of mass; the origin is within the vessel of it.)
+    expect(v3.dist(v3.sub(on.r, about.r), s.r)).toBeLessThan(20);
     // Every rails advance is in the journal with the tick it landed on.
     const advances = rg.journal(islandId).filter((r) => r.kind === 'advance');
     expect(advances.length).toBe(island.counters.railsAdvances);
@@ -54,7 +60,9 @@ describe('UniverseHost: the island lifecycle behind the effects (6.1)', () => {
     rg.ship('ferry', 'ann', v3.zero(), v3.zero(), FERRY);
     const { island } = rg.seat('ann', 'ferry');
     rg.run(1);
-    const now = island.tick;
+    // (The pilot stamps with its clock. The ferry coasts alone: its island rests behind the clock and is brought to it by the first input.)
+    const now = rg.u.liveTick();
+    expect(island.tick).toBeLessThan(now);
     const ahead = rg.host.input('ann', { kind: 'controls', vesselId: 'ferry', controls: controls({ throttle: 1 }), sasHold: null }, now + 12);
     expect(ahead.acceptance).toEqual({ accepted: true, appliedTick: now + 12, retimed: false });
     const late = rg.host.input('ann', { kind: 'command', vesselId: 'ferry', command: { kind: 'lights' } }, now - 30);
@@ -117,6 +125,11 @@ describe('UniverseHost: the scheduler and its executor (6.2)', () => {
     expect(island.tick).toBe(EPOCH);
     rg.u.islands.get(islandId)!.heldFor.delete('pilots');
     rg.host.run({ upMs: rg.time.upMs() });
+    // (It coasts alone: it RESTS until formation must look again, `UniverseHost.rests`, and is not behind; a pilot's
+    // input brings it to its clock's tick.)
+    expect(island.tick).toBe(EPOCH);
+    expect(rg.host.islands.get(islandId)!.behind).toBe(false);
+    rg.host.input('ann', { kind: 'command', vesselId: 'alpha', command: { kind: 'lights' } });
     expect(island.tick).toBe(EPOCH + TPS);
   });
 
@@ -179,7 +192,9 @@ describe('UniverseHost: the scheduler and its executor (6.2)', () => {
     expect(a.island.tick).toBeLessThan(rg.u.liveTick());
     // The other island is on the live clock still, and at it.
     expect(rg.u.islands.get(b.islandId)!.clockId).toBe('live');
-    expect(b.island.tick).toBe(rg.u.liveTick());
+    // (It coasts alone: it rests behind the live clock by less than a look of formation, and is not behind.)
+    expect(rg.host.islands.get(b.islandId)!.behind).toBe(false);
+    expect(rg.u.liveTick() - b.island.tick).toBeLessThanOrEqual(rg.u.rules.claim.neighbourRefresh * TPS);
   });
 });
 
@@ -324,7 +339,9 @@ describe('UniverseHost: a jump (U8) on real islands', () => {
     expect(rg.u.timeRequest('mal', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 })).toMatchObject({ ok: true, rate: 1 });
     rg.run(1);
     expect(rg.u.vessel('mal-1')!.status).toBe('attended');
-    expect(helm()).toMatchObject({ clockId: clock.id, tick: rg.u.tickOf(clock), attended: true, pilot: 'mal', seat: { vesselId: 'mal-1', reference: 'orbit' } });
+    // (The craft coasts alone: its island rests behind its clock by less than a look of formation.)
+    expect(helm()).toMatchObject({ clockId: clock.id, attended: true, pilot: 'mal', seat: { vesselId: 'mal-1', reference: 'orbit' } });
+    expect(helm()!.tick).toBeLessThanOrEqual(rg.u.tickOf(clock));
     const sas = rg.host.input('mal', { kind: 'command', vesselId: 'mal-1', command: { kind: 'sas', on: true } });
     expect(sas.receipt?.outcome).toMatchObject({ ok: true, vesselId: 'mal-1' });
     // Onto the other pilot's clock, most of an hour ahead: an island of its own there (6 km apart), the pilot at the helm.
@@ -333,7 +350,8 @@ describe('UniverseHost: a jump (U8) on real islands', () => {
     expect(rg.u.tickOf(kimClock)).toBeGreaterThan(rg.u.tickOf(clock) + 600 * TPS);
     expect(rg.u.timeRequest('mal', rg.u.tickOf(clock), { kind: 'jumpToClock', clockId: kim.clockId })).toMatchObject({ ok: true });
     rg.run(1);
-    expect(helm()).toMatchObject({ clockId: kim.clockId, tick: rg.u.tickOf(kimClock), attended: true, pilot: 'mal', seat: { vesselId: 'mal-1', reference: 'orbit' } });
+    expect(helm()).toMatchObject({ clockId: kim.clockId, attended: true, pilot: 'mal', seat: { vesselId: 'mal-1', reference: 'orbit' } });
+    expect(helm()!.tick).toBeLessThanOrEqual(rg.u.tickOf(kimClock));
     expect(rg.host.input('mal', { kind: 'command', vesselId: 'mal-1', command: { kind: 'rcs', on: true } }).receipt?.outcome).toMatchObject({ ok: true });
     // One who leaves while the directory holds the craft is not seated when it is taken out again by its next pilot.
     expect(rg.u.timeRequest('mal', rg.u.tickOf(kimClock), { kind: 'setRate', warpIndex: 7 }).ok).toBe(true);

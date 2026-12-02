@@ -154,7 +154,7 @@ function remake(host: UniverseHost, h: HostedIsland, tick: number, bodyId: strin
   u.fence(h.id);
   const island = createIsland(host.islandDeps, { id: h.id, tick, bodyId, rate: h.island.rate });
   island.recordOps = h.island.recordOps;
-  const made: HostedIsland = { id: h.id, island, clockId: h.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: h.opSeq, behind: h.behind, upkeepTick: -1, seq: h.seq, order: h.order, checkpointTick: tick, journalBytes: 0, tail: null };
+  const made: HostedIsland = { id: h.id, island, clockId: h.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: h.opSeq, behind: h.behind, upkeepTick: -1, seq: h.seq, order: h.order, checkpointTick: tick, journalBytes: 0, stepped: 0, tail: null };
   // (The island made anew is its own checkpoint, empty: its journal goes on from the next row under the same id.)
   host.adopt(made);
   rec.tick = tick;

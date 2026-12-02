@@ -182,6 +182,7 @@ export const RULE_SWITCHES = {
   'queue.resume': ['queue', 'a session that resumes inside the grace is not told its place again (pads.padSocketBack)'],
   'queue.classFirst': ['queue', 'a freed pad serves the smaller class before its own (pads.serveQueue)'],
   'queue.withdrawn': ['queue', 'a withdrawn pad still takes launches and its queue is not told (pads.withdrawPad)'],
+  'report.coasting': ['15.3', 'a report that does not move a member sets its row at the report\'s tick all the same: every look at a coasting island writes the live part of every row it holds (islands.reportIsland)'],
   'census.manoeuvre': ['census', 'the revision of a row does not move when its island reports a changed trajectory: the census delta never names a vessel that burns (islands.reportIsland)'],
   'expiry.owned': ['expiry', 'a commanded craft does not lapse with its owner\'s retention (expiry.sweep)'],
   'expiry.unowned': ['expiry', 'an unowned ship is not removed after unownedShipLifetime (expiry.sweep)'],

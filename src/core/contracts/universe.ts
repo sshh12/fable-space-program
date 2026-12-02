@@ -229,10 +229,12 @@ export const HOST_TABLES: readonly DirectoryTable[] = ['hosted', 'far', 'host'];
 export const DIRECTORY_TABLES: readonly DirectoryTable[] = ['meta', 'account', 'clock', 'member', 'accepted', 'island', 'look', 'mirror', 'chain', 'session', 'input', 'pad', 'interval', 'queue', 'prompt', 'meeting', 'deferred', 'denied', 'busy', 'timer', ...HOST_TABLES];
 
 /**
- * WHEN AN ISLAND IS CHECKPOINTED (15.1, 15.3): at the batch in which it has advanced `ticks` since its last
- * checkpoint, or has written `journalBytes` of journal since then, whichever comes first (and when it is
+ * WHEN AN ISLAND IS CHECKPOINTED (15.1, 15.3): at the batch in which it has been STEPPED `ticks` ticks since its
+ * last checkpoint, or has written `journalBytes` of journal since then, whichever comes first (and when it is
  * opened, which costs the bytes of an empty island). The cadence trades the bytes written against the tail a
- * restart replays: a checkpoint is the whole island, a tail is its inputs and one row per run of steps. It is
+ * restart replays: a checkpoint is the whole island, a tail is its inputs and one row per run of steps. Ticks an
+ * island passes on rails, or rests through, are not counted: their replay costs microseconds whatever their
+ * number, and an island that coasts for an hour writes no checkpoint for it. It is
  * the executor's to choose (`HostOptions.checkpoints`); the default is the architecture's 60 s and a tail of
  * journal no larger than a few checkpoints of a small island (docs/handoff/universe-directory.md, "F3").
  */

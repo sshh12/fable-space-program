@@ -46,7 +46,9 @@ const input = (accountId: string, what: (vesselId: string) => Parameters<Flight[
   const vesselId = f.rg.u.pilots.get(accountId)?.vesselId ?? null;
   const h = islandOf(f, accountId);
   if (vesselId === null || !h) return say(`input ${accountId}: no seat`);
-  const a = f.rg.host.input(accountId, what(vesselId), h.island.tick + ahead);
+  // (A pilot stamps with its clock: an island that rests stands at the tick of its last landing, behind it.)
+  const clock = f.rg.u.clocks.get(h.clockId);
+  const a = f.rg.host.input(accountId, what(vesselId), Math.max(h.island.tick, clock ? f.rg.u.tickOf(clock) : h.island.tick) + ahead);
   say(`input ${accountId} ${vesselId} +${ahead} -> ${a.acceptance.accepted ? `applied ${a.receipt?.appliedTick} ${a.receipt?.accepted ? 'ok' : a.receipt?.reason}` : a.acceptance.reason} seq ${a.seq}`);
 };
 const throttle = (accountId: string, value: number, ahead = 0): Operation => input(accountId, (vesselId) => ({ kind: 'controls', vesselId, controls: controls({ throttle: value }), sasHold: null }), ahead);

@@ -212,7 +212,8 @@ describe('an islandEnter is not a way to say that something changed', () => {
     expect(ann.kinds.get('controlFrame') ?? 0).toBeGreaterThan(20);
     // (Where both coast the islands advance on rails: a control tick is compared where the island stood at it.)
     const compared = server.compare(ann) + server.compare(bob);
-    expect(compared).toBeGreaterThan(3000);
+    // (A floor: where a craft coasts alone its island rests between the looks of formation, and stands at few control ticks.)
+    expect(compared).toBeGreaterThan(1800);
     console.info(`merge and split: merged at control tick ${merged}, split at ${split}; ${compared} control ticks compared over the two replicas; islandEnter ann ${JSON.stringify(ann.reasons())}, bob ${JSON.stringify(bob.reasons())}; control frames to ann ${ann.kinds.get('controlFrame')}`);
   }, 900_000);
 });

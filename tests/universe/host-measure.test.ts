@@ -13,6 +13,7 @@ import { controls } from '../unit/sim-island/helpers';
 import { circular, debris, rulesWith, TPS } from './fixtures';
 import { report as say } from './hostRestore';
 import { FERRY, hostRig, type HostRig } from './hostRig';
+import { rule } from './mutation';
 
 const RULES = rulesWith({ expiry: { sweepInterval: 3600 } });
 
@@ -159,6 +160,84 @@ describe('what a host of real islands writes, and what restoring it costs (measu
     say(`host measure:\n${lines.join('\n')}`);
     expect(lines.length).toBe(5);
   }, 600_000);
+
+  rule(
+    'report.coasting',
+    'AN ISLAND THAT COASTS WRITES AT ITS LOOKS, NOT AT TICKS: a pilot alone, coasting for a minute, is ONE rails advance and one document per look of formation (claim.neighbourRefresh), nothing between them, no checkpoint; the island stands where its last landing left it and a pilot\'s input brings it to its clock',
+    async () => {
+      const rg = await hostRig(RULES, { padDuties: false, recordOps: true });
+      rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+      const { islandId, island } = rg.seat('ann', 'alpha');
+      rg.run(12);
+      rg.u.flush();
+      const from = rg.storage.batches.length;
+      const landings0 = island.counters.railsAdvances;
+      rg.run(60);
+      rg.u.flush();
+      const v = volume(rg, from);
+      const looks = Math.round(60 / rg.u.rules.claim.neighbourRefresh);
+      // What is written in the minute: per look the journal's row of the one call that was made, and where the
+      // directory holds the island (`look`). No live part of a row, nothing of what the host keeps beside the
+      // island, no neighbour list, no checkpoint.
+      expect([...v.byKind.keys()].sort()).toEqual(['journal advance', 'row look']);
+      expect(v.byKind.get('journal advance')!.writes).toBe(looks);
+      expect(v.byKind.get('row look')!.writes).toBe(looks);
+      expect(v.batches).toBe(looks);
+      expect(island.counters.railsAdvances - landings0).toBe(looks);
+      expect(island.counters.steps).toBe(0);
+      // It rests: it stands at its last landing, behind its clock by less than a look, and is not behind (U18).
+      const lag = rg.u.liveTick() - island.tick;
+      expect(lag).toBeGreaterThanOrEqual(0);
+      expect(lag).toBeLessThanOrEqual(rg.u.rules.claim.neighbourRefresh * TPS);
+      expect(rg.host.islands.get(islandId)!.behind).toBe(false);
+      expect(rg.u.pilots.get('ann')!.clockId).toBe('live');
+      // A restart replays those calls: the island of the store is the island.
+      const stored = rg.storage.read()!.islands.get(islandId)!;
+      expect(stored.journal.filter((r) => r.kind === 'advance').length).toBeGreaterThanOrEqual(looks);
+      expect(replayJournal(rg.host.islandDeps, stored.checkpoint!.bytes!, stored.journal).hash()).toBe(island.hash());
+      // AN INPUT brings it to its clock's tick first: it is applied at the tick it is given at, and the island is stepped from there.
+      rg.run(3.3);
+      const now = rg.u.liveTick();
+      expect(island.tick).toBeLessThan(now);
+      const a = rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.2 }), sasHold: null });
+      expect(a.acceptance.accepted).toBe(true);
+      expect(a.receipt!.appliedTick).toBe(now);
+      expect(island.tick).toBe(now);
+      rg.run(1);
+      expect(island.tick).toBe(rg.u.liveTick());
+      expect(island.counters.steps).toBe(TPS);
+      rg.host.dispose();
+    },
+    120_000,
+  );
+
+  it('A LOBBY OF 40 PILOTS, each an island of its own, idle (all coasting) and busy (all burning): rows and bytes a second IN TOTAL; the idle lobby is under 10 rows and 2 kB a second', async () => {
+    const lines: string[] = [];
+    for (const busy of [false, true]) {
+      const rg = await hostRig(RULES, { padDuties: false, recordOps: true });
+      for (let k = 0; k < 40; k++) {
+        rg.ship(`p${k}`, `pilot${k}`, { x: 0, y: 30_000 * (k - 20), z: 0 }, v3.zero(), FERRY);
+        rg.seat(`pilot${k}`, `p${k}`);
+      }
+      rg.run(2);
+      if (busy) for (let k = 0; k < 40; k++) rg.host.input(`pilot${k}`, { kind: 'controls', vesselId: `p${k}`, controls: controls({ throttle: 0.2 }), sasHold: null });
+      rg.run(busy ? 1 : 12);
+      rg.u.flush();
+      const from = rg.storage.batches.length;
+      const seconds = busy ? 20 : 120;
+      rg.run(seconds);
+      rg.u.flush();
+      expect(rg.host.islands.size).toBe(40);
+      lines.push(report(`A LOBBY OF 40, ${busy ? 'BUSY (all burning)' : 'IDLE (all coasting)'}, ${seconds} s`, rg, from, seconds));
+      const v = volume(rg, from);
+      if (!busy) {
+        expect(v.writes / seconds).toBeLessThan(10);
+        expect(v.bytes / seconds).toBeLessThan(2000);
+      }
+      rg.host.dispose();
+    }
+    say(`host measure, a lobby of 40:\n${lines.join('\n')}`);
+  }, 900_000);
 
   it('the checkpoint of an island of 1, 8 and 64 members: bytes, the time to write and to read one', async () => {
     const lines: string[] = [];
