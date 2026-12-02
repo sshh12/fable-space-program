@@ -559,7 +559,9 @@ describe('the model-based fuzzer (ARCHITECTURE 28.2)', () => {
     }
     console.log(`fuzz: slowest sequence ${slowest.seed} (${slowest.ms.toFixed(1)} ms)`);
     console.log(`fuzz: ${SEQUENCES} sequences, ${operations} operations, ${vessels} vessels; ` + [...seen].sort().map(([k, v]) => `${k} ${v}`).join(', '));
-    console.log(`fuzz: what a player sees of a pad in these sequences (counted, not asserted here: the pad crowd below decides): two vehicles on one pad on one clock ${padFaults(pads, 'twoOnPad')}, seats unflown past the hold ${padFaults(pads, 'unflownPastHold')}, stays past the up-time cap ${padFaults(pads, 'stayPastCap')}`);
+    console.log(`fuzz: what a player sees of a pad in these sequences: two vehicles on one pad on one clock ${padFaults(pads, 'twoOnPad')}, seats unflown past the hold ${padFaults(pads, 'unflownPastHold')}, stays past the up-time cap ${padFaults(pads, 'stayPastCap')}`);
+    // The three pad invariants of review 1 hold in this lane too (asserted; the pad crowd below is where they are dense).
+    for (const fault of ['twoOnPad', 'unflownPastHold', 'stayPastCap'] as const) expect(padFaults(pads, fault), pads.faults.get(fault)?.first).toBe(0);
     // The sequences did something: vessels were made, flown and claimed.
     if (SEQUENCES < 1000) return;
     expect(operations).toBeGreaterThan(SEQUENCES * 10);
@@ -586,18 +588,18 @@ describe('what a player sees of a pad, in a pad crowd on directory records (revi
     expect(seats).toBeGreaterThan(PAD_SEQUENCES);
   }, 600_000);
 
-  // EXPECTED TO FAIL TODAY (review 1, finding 1: the five timers of a pad are keyed by the pad, not by the
-  // interval; finding 9: a vehicle on its pad may jump). `it.fails` is green while the invariant is broken and
-  // goes RED when the fix round mends pads.ts: the builder then turns each into a plain `it`.
-  it.fails('FINDING 1 / 9, expected to fail until pads.ts is mended: never two vehicles standing on one pad on one clock', () => {
+  // MENDED BY THE FIX ROUND (review 1, finding 1: every timer of a pad is its interval's own; finding 9: a vehicle
+  // on its pad neither jumps, holds nor joins; a pilot who leaves gives the pad up). Before: 1,902 pairs on one
+  // pad on one clock, 4,235 seats unflown past the hold, 852 stays past the cap in these 1,000 sequences.
+  it('findings 1 and 9: never two vehicles standing on one pad on one clock', () => {
     expect(seats).toBeGreaterThan(0);
     expect(padFaults(pads, 'twoOnPad'), pads.faults.get('twoOnPad')?.first).toBe(0);
   });
-  it.fails('FINDING 1, expected to fail until pads.ts is mended: no seat its session has not flown to stands on its pad past reservationHold', () => {
+  it('finding 1: no seat its session has not flown to stands on its pad past reservationHold', () => {
     expect(seats).toBeGreaterThan(0);
     expect(padFaults(pads, 'unflownPastHold'), pads.faults.get('unflownPastHold')?.first).toBe(0);
   });
-  it.fails('FINDING 1, expected to fail until pads.ts is mended: no vehicle stands on its pad past the up-time cap of its stay', () => {
+  it('finding 1: no vehicle stands on its pad past the up-time cap of its stay', () => {
     expect(seats).toBeGreaterThan(0);
     expect(padFaults(pads, 'stayPastCap'), pads.faults.get('stayPastCap')?.first).toBe(0);
   });

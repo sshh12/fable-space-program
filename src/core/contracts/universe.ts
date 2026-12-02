@@ -169,7 +169,29 @@ export type DirectoryWrite =
   | { kind: 'holder'; vesselId: string; holder: HolderRef; epoch: number; tick: number }
   | { kind: 'reservation'; vesselId: string; islandId: string | null; epoch: number; tick: number; result: 'granted' | 'denied' | 'released' | 'committed' }
   | { kind: 'clock'; clock: { id: string; kind: ClockKind; tick0: number; anchorUpMs: number; rate: number; untilTick: number | null } | null; clockId: string }
-  | { kind: 'padInterval'; siteId: string; padId: string; fromTick: number; toTick: number | null; vesselId: string | null; accountId: string | null; ended: boolean }
+  /**
+   * An interval of a pad's timetable as it stands after a change (5.9, 9.4): booked, flown to, extended, cleared,
+   * a grace begun or ended, ended. The fields after `ended` are what the interval's timers are made of
+   * (`PadInterval` of src/universe/timetable.ts): a restored directory arms them again from the last write of
+   * each interval that is not ended. An interval is identified by `(siteId, padId, vesselId)`.
+   */
+  | {
+      kind: 'padInterval';
+      siteId: string;
+      padId: string;
+      fromTick: number;
+      toTick: number | null;
+      vesselId: string | null;
+      accountId: string | null;
+      ended: boolean;
+      clockId: string;
+      phase: 'reserved' | 'occupied' | 'safing' | 'done';
+      seatedUpMs: number;
+      flownUpMs: number | null;
+      stayDeadlineTick: number | null;
+      stayExtended: boolean;
+      graceUntilUpMs: number | null;
+    }
   | { kind: 'account'; accountId: string; lastSessionWallMs: number; sessions: number }
   | { kind: 'journal'; row: JournalRow }
   | { kind: 'outage'; fromWallMs: number; toWallMs: number };

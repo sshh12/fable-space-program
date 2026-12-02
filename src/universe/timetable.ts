@@ -19,6 +19,21 @@ export interface PadInterval {
   clockId: string;
   /** 'reserved': seated, not flown to; 'occupied': flown to; 'safing': cleared, safing runs; 'done': history. */
   phase: 'reserved' | 'occupied' | 'safing' | 'done';
+  /**
+   * WHAT THE INTERVAL'S TIMERS ARE MADE OF (pads.armInterval; review 1, finding 1). Every timer of a pad
+   * belongs to ONE interval and is a function of these fields, so a directory restored from its store arms
+   * them again from the interval alone.
+   *   seatedUpMs        up-time of the seat: the hold of an unflown seat counts from it;
+   *   flownUpMs         up-time the session flew to the craft: the up-time cap of the stay counts from it;
+   *   stayDeadlineTick  the tick of the pad's clock the longest stay ends at (with its extension when
+   *                     `stayExtended`); the roll-back is at the earlier of it and a safing before `toTick`;
+   *   graceUntilUpMs    up-time the pad's disconnect grace ends at, while the session's socket is lost.
+   */
+  seatedUpMs: number;
+  flownUpMs: number | null;
+  stayDeadlineTick: number | null;
+  stayExtended: boolean;
+  graceUntilUpMs: number | null;
 }
 
 import { ruleOff } from './ruleSwitch';
@@ -71,9 +86,9 @@ export class PadTimetable {
   }
 
   /** Book [fromTick, fromTick + length). Throws when it would overlap: the caller asks `isFree` first. */
-  book(fromTick: number, length: number, who: { vesselId: string | null; accountId: string | null; clockId: string }): PadInterval {
+  book(fromTick: number, length: number, who: { vesselId: string | null; accountId: string | null; clockId: string; upMs?: number }): PadInterval {
     if (!this.isFree(fromTick, length) && !ruleOff('pad.overlap')) throw new Error(`pad timetable: [${fromTick}, ${fromTick + length}) overlaps an interval`);
-    const interval: PadInterval = { fromTick, toTick: fromTick + length, vesselId: who.vesselId, accountId: who.accountId, clockId: who.clockId, phase: 'reserved' };
+    const interval: PadInterval = { fromTick, toTick: fromTick + length, vesselId: who.vesselId, accountId: who.accountId, clockId: who.clockId, phase: 'reserved', seatedUpMs: who.upMs ?? 0, flownUpMs: null, stayDeadlineTick: null, stayExtended: false, graceUntilUpMs: null };
     this.intervals.splice(this.firstEndingAfter(fromTick), 0, interval);
     return interval;
   }

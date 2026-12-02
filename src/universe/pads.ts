@@ -330,14 +330,12 @@ function seatOnPad(u: UniverseCore, pilot: PilotRec, pad: PadRec, clock: ClockRe
     massKg: facts.massKg,
   });
   rec.pad = pad.key;
-  const interval = pad.timetable.book(tick, ruleOff('pad.booking') ? 1 : cycleTicks(u), { vesselId: rec.id, accountId: pilot.accountId, clockId: clock.id });
-  u.write({ kind: 'padInterval', siteId: pad.siteId, padId: pad.padId, fromTick: interval.fromTick, toTick: interval.toTick, vesselId: rec.id, accountId: pilot.accountId, ended: false });
+  const interval = pad.timetable.book(tick, ruleOff('pad.booking') ? 1 : cycleTicks(u), { vesselId: rec.id, accountId: pilot.accountId, clockId: clock.id, upMs: u.up });
+  writeInterval(u, pad, interval);
   takeSeat(u, pilot, rec, clock, tick);
   pilot.flown = false;
-  // The hold of an unflown seat, on up-time (it does not run while the universe is down).
-  if (!ruleOff('pad.reservationHold')) u.arm(`padHold:${pad.key}`, u.up + u.rules.pads.reservationHold * 1000, () => {
-    if (pad.timetable.intervals.includes(interval) && interval.phase === 'reserved') rollBack(u, pad, interval, 'The pad was held for you and you did not fly to it');
-  });
+  // The hold of an unflown seat, on up-time (it does not run while the universe is down): the interval's own timer.
+  armInterval(u, pad, interval);
   return rec;
 }
 
@@ -444,11 +442,91 @@ function intervalOf(u: UniverseCore, rec: VesselRec): { pad: PadRec; interval: P
   return pad && interval ? { pad, interval } : null;
 }
 
+const PAD_TIMERS = ['padHold', 'padStay', 'padStayUp', 'padSafing', 'padGrace'] as const;
+type PadTimer = (typeof PAD_TIMERS)[number];
+
+/**
+ * The key of a timer of ONE INTERVAL (review 1, finding 1). A pad has one timetable across all clocks (5.9), so
+ * a live interval and a cohort interval of the same pad are alive at the same wall time: a key by the pad let
+ * the second booking take the first one's hold, stay, cap and grace, and the end of either disarmed both. An
+ * interval is named by the vehicle that stands in it (an id is never reused).
+ */
+function timerKey(kind: PadTimer, pad: PadRec, interval: PadInterval): string {
+  return `${kind}:${ruleOff('pad.intervalTimers') ? pad.key : interval.vesselId ?? `${pad.key}@${interval.fromTick}`}`;
+}
+
+function disarmInterval(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
+  for (const kind of PAD_TIMERS) u.disarm(timerKey(kind, pad, interval));
+}
+
+/** The interval as it stands, written ahead: what a restart arms its timers from. */
+function writeInterval(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
+  u.write({
+    kind: 'padInterval',
+    siteId: pad.siteId,
+    padId: pad.padId,
+    fromTick: interval.fromTick,
+    toTick: interval.toTick,
+    vesselId: interval.vesselId,
+    accountId: interval.accountId,
+    ended: interval.phase === 'done',
+    clockId: interval.clockId,
+    phase: interval.phase,
+    seatedUpMs: interval.seatedUpMs,
+    flownUpMs: interval.flownUpMs,
+    stayDeadlineTick: interval.stayDeadlineTick,
+    stayExtended: interval.stayExtended,
+    graceUntilUpMs: interval.graceUntilUpMs,
+  });
+}
+
+/** The tick of the pad's clock at which an occupied interval is rolled back: its deadline, or a safing before the interval after it. */
+function stayUntil(u: UniverseCore, interval: PadInterval): number | null {
+  return interval.stayDeadlineTick === null ? null : Math.min(interval.stayDeadlineTick, interval.toTick - ticksOf(u.rules.pads.safingTime));
+}
+
+/**
+ * Arm the timers of ONE interval from what the interval itself says: the hold of an unflown seat, the stay
+ * and its up-time cap, the safing, the pad's disconnect grace. Each is the interval's own (`timerKey`) and is
+ * disarmed by nothing but its own interval. The timers are a function of the interval's fields and of its
+ * clock's schedule, so a directory restored from its store arms them again by calling this for every interval
+ * that is not done.
+ */
+export function armInterval(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
+  disarmInterval(u, pad, interval);
+  if (interval.phase === 'done') return;
+  const p = u.rules.pads;
+  const clock = u.clocks.get(interval.clockId);
+  if (interval.phase === 'reserved') {
+    if (!ruleOff('pad.reservationHold')) u.arm(timerKey('padHold', pad, interval), interval.seatedUpMs + p.reservationHold * 1000, () => {
+      if (pad.timetable.intervals.includes(interval) && interval.phase === 'reserved') rollBack(u, pad, interval, 'The pad was held for you and you did not fly to it');
+    });
+  } else if (interval.phase === 'occupied') {
+    const until = stayUntil(u, interval);
+    const up = until !== null && clock ? upMsAtTick(clock, until) : null;
+    if (up !== null) u.arm(timerKey('padStay', pad, interval), Math.max(up, u.up), () => stayDue(u, pad, interval));
+    if (interval.flownUpMs !== null && !ruleOff('pad.stayCap')) u.arm(timerKey('padStayUp', pad, interval), interval.flownUpMs + p.maxStayUpTime * 1000, () => {
+      if (interval.phase === 'occupied') rollBack(u, pad, interval, 'The longest stay on the pad has passed');
+    });
+  } else {
+    const up = clock ? upMsAtTick(clock, interval.toTick) : null;
+    if (up === null) finishSafing(u, pad, interval);
+    else u.arm(timerKey('padSafing', pad, interval), Math.max(up, u.up), () => finishSafing(u, pad, interval));
+    return;
+  }
+  if (interval.graceUntilUpMs !== null) u.arm(timerKey('padGrace', pad, interval), interval.graceUntilUpMs, () => {
+    const accountId = interval.accountId;
+    if (accountId !== null && u.pilots.get(accountId)?.connected) return;
+    if (interval.phase === 'reserved' || interval.phase === 'occupied') rollBack(u, pad, interval, 'Disconnected on the pad');
+  });
+}
+
 function endInterval(u: UniverseCore, pad: PadRec, interval: PadInterval, tick: number, reason: 'cleared' | 'rolledBack' | 'safed'): void {
   pad.timetable.setEnd(interval, Math.max(interval.fromTick, tick));
+  disarmInterval(u, pad, interval);
   interval.phase = 'done';
-  for (const key of ['padHold', 'padStay', 'padStayUp', 'padSafing', 'padGrace']) u.disarm(`${key}:${pad.key}`);
-  u.write({ kind: 'padInterval', siteId: pad.siteId, padId: pad.padId, fromTick: interval.fromTick, toTick: interval.toTick, vesselId: interval.vesselId, accountId: interval.accountId, ended: true });
+  interval.graceUntilUpMs = null;
+  writeInterval(u, pad, interval);
   u.effect({ kind: 'padReleased', accountId: interval.accountId, siteId: pad.siteId, padId: pad.padId, reason });
   pad.timetable.prune(Math.min(u.liveTick(), tick));
   for (const clockId of new Set(u.queue.filter((q) => q.request.site === pad.siteId).map((q) => q.clockId))) serveQueue(u, pad.siteId, clockId);
@@ -468,6 +546,18 @@ function rollBack(u: UniverseCore, pad: PadRec, interval: PadInterval, text: str
 }
 
 /**
+ * The pilot of a vehicle that stands on its pad has gone (an explicit leave: session.ts, "the session gives the
+ * pad up earlier with `detach()`"; or the session ended): the vehicle is rolled back to the hangar at once, the
+ * pad is freed and the queue served. Nothing stands on a pad without the session that was seated there.
+ */
+export function padGivenUp(u: UniverseCore, rec: VesselRec, text: string): boolean {
+  const found = intervalOf(u, rec);
+  if (!found || found.interval.phase === 'safing') return false;
+  rollBack(u, found.pad, found.interval, text);
+  return true;
+}
+
+/**
  * The session has flown to the craft it was seated in (its first input or its attach): the pad is
  * occupied, and the longest stay starts now: `maxStay` of the pad's clock, capped in up-time, and no
  * later than where the interval after it begins.
@@ -482,29 +572,31 @@ export function flownTo(u: UniverseCore, accountId: string): boolean {
   if (!clock) return false;
   pilot.flown = true;
   interval.phase = 'occupied';
-  u.disarm(`padHold:${pad.key}`);
-  if (!ruleOff('pad.maxStay')) armStay(u, pad, interval, clock, u.tickOf(clock) + ticksOf(u.rules.pads.maxStay), false);
-  if (!ruleOff('pad.stayCap')) u.arm(`padStayUp:${pad.key}`, u.up + u.rules.pads.maxStayUpTime * 1000, () => {
-    if (interval.phase === 'occupied') rollBack(u, pad, interval, 'The longest stay on the pad has passed');
-  });
+  interval.flownUpMs = u.up;
+  if (!ruleOff('pad.maxStay')) setStay(u, pad, interval, u.tickOf(clock) + ticksOf(u.rules.pads.maxStay), false);
+  writeInterval(u, pad, interval);
+  armInterval(u, pad, interval);
   return true;
 }
 
-function armStay(u: UniverseCore, pad: PadRec, interval: PadInterval, clock: ClockRec, deadline: number, extended: boolean): void {
-  const safing = ticksOf(u.rules.pads.safingTime);
-  // The interval follows the stay; where another interval follows, the stay ends there.
-  const end = pad.timetable.setEnd(interval, Math.max(interval.toTick, deadline + safing));
-  const until = Math.min(deadline, end - safing);
-  const up = upMsAtTick(clock, until);
-  u.disarm(`padStay:${pad.key}`);
-  if (up === null) return;
-  u.arm(`padStay:${pad.key}`, Math.max(up, u.up), () => {
-    if (interval.phase !== 'occupied') return;
-    const rec = interval.vesselId !== null ? u.vessels.get(interval.vesselId) : null;
-    // One extension while engines run (the island reports the vessel as integrated).
-    if (!extended && rec?.integrated && until === deadline && !ruleOff('pad.extension')) armStay(u, pad, interval, clock, deadline + ticksOf(u.rules.pads.stayExtension), true);
-    else rollBack(u, pad, interval, 'The longest stay on the pad has passed');
-  });
+/** The stay of an occupied interval ends at `deadline`: the interval follows it; where another interval follows, the stay ends there. */
+function setStay(u: UniverseCore, pad: PadRec, interval: PadInterval, deadline: number, extended: boolean): void {
+  pad.timetable.setEnd(interval, Math.max(interval.toTick, deadline + ticksOf(u.rules.pads.safingTime)));
+  interval.stayDeadlineTick = deadline;
+  interval.stayExtended = extended;
+}
+
+/** The stay timer of an interval is due: one extension while engines run, else the roll-back. */
+function stayDue(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
+  if (interval.phase !== 'occupied' || interval.stayDeadlineTick === null) return;
+  const rec = interval.vesselId !== null ? u.vessels.get(interval.vesselId) : null;
+  // One extension while engines run (the island reports the vessel as integrated), unless the interval after it cut the stay.
+  const cut = stayUntil(u, interval) !== interval.stayDeadlineTick;
+  if (!interval.stayExtended && rec?.integrated && !cut && !ruleOff('pad.extension')) {
+    setStay(u, pad, interval, interval.stayDeadlineTick + ticksOf(u.rules.pads.stayExtension), true);
+    writeInterval(u, pad, interval);
+    armInterval(u, pad, interval);
+  } else rollBack(u, pad, interval, 'The longest stay on the pad has passed');
 }
 
 /**
@@ -517,20 +609,21 @@ export function padCleared(u: UniverseCore, vesselId: string, tick: number): boo
   const found = rec ? intervalOf(u, rec) : null;
   if (!rec || !found || found.interval.phase === 'safing') return false;
   const { pad, interval } = found;
-  const clock = u.clocks.get(interval.clockId);
   rec.pad = null;
   interval.phase = 'safing';
-  for (const key of ['padHold', 'padStay', 'padStayUp', 'padGrace']) u.disarm(`${key}:${pad.key}`);
-  const end = pad.timetable.setEnd(interval, tick + (ruleOff('pad.safing') ? 0 : ticksOf(u.rules.pads.safingTime)));
-  const finish = (): void => {
-    if (interval.phase !== 'safing') return;
-    if (!ruleOff('pad.safing')) safe(u, pad, end);
-    endInterval(u, pad, interval, end, 'cleared');
-  };
-  const up = clock ? upMsAtTick(clock, end) : null;
-  if (up === null) finish();
-  else u.arm(`padSafing:${pad.key}`, Math.max(up, u.up), finish);
+  interval.graceUntilUpMs = null;
+  pad.timetable.setEnd(interval, tick + (ruleOff('pad.safing') ? 0 : ticksOf(u.rules.pads.safingTime)));
+  writeInterval(u, pad, interval);
+  armInterval(u, pad, interval);
   return true;
+}
+
+/** The safing of an interval is over: wreckage inside the keep-out goes, the pad is free. */
+function finishSafing(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
+  if (interval.phase !== 'safing') return;
+  const end = interval.toTick;
+  if (!ruleOff('pad.safing')) safe(u, pad, end);
+  endInterval(u, pad, interval, end, 'cleared');
 }
 
 /** Safing: wreckage at rest inside the keep-out radius is removed (reason `recovered`); a reserved piece waits for its release (U4). */
@@ -579,17 +672,20 @@ export function padSocketLost(u: UniverseCore, accountId: string): void {
   const found = rec ? intervalOf(u, rec) : null;
   if (!found || found.interval.phase === 'safing' || ruleOff('pad.disconnect')) return;
   const { pad, interval } = found;
-  u.arm(`padGrace:${pad.key}`, u.up + u.rules.pads.disconnectGrace * 1000, () => {
-    if (!u.pilots.get(accountId)?.connected && interval.phase !== 'done' && interval.phase !== 'safing') {
-      rollBack(u, pad, interval, 'Disconnected on the pad');
-    }
-  });
+  interval.graceUntilUpMs = u.up + u.rules.pads.disconnectGrace * 1000;
+  writeInterval(u, pad, interval);
+  armInterval(u, pad, interval);
 }
 
 export function padSocketBack(u: UniverseCore, accountId: string): void {
   const pilot = u.pilots.get(accountId);
   const rec = pilot?.vesselId ? u.vessels.get(pilot.vesselId) : null;
-  if (rec?.pad) u.disarm(`padGrace:${rec.pad}`);
+  const found = rec ? intervalOf(u, rec) : null;
+  if (found && found.interval.graceUntilUpMs !== null) {
+    found.interval.graceUntilUpMs = null;
+    writeInterval(u, found.pad, found.interval);
+    armInterval(u, found.pad, found.interval);
+  }
   const entry = u.queue.find((q) => q.accountId === accountId);
   // A resume inside the grace keeps the place: the directory states it again.
   if (entry && !ruleOff('queue.resume')) {

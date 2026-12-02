@@ -86,6 +86,12 @@ export function timeRequest(u: UniverseCore, accountId: string, stampTick: numbe
   const tick = effectiveTick(u, clock, stampTick);
   if (tick === null) return refuse('The request is stamped ahead of the clock');
   pilot.lastStampedTick = tick;
+  // 5.9: "there is no rails warp on a pad": waiting for a window is done by choosing the slot. A vehicle that
+  // stands on its pad neither jumps, holds nor joins another clock (review 1, finding 9: the pad's interval is of
+  // the clock it was booked on; a jump from the pad left the timetable behind and put two vehicles on one pad on
+  // one clock). A rate request is answered as everywhere inside a launch range: 1x.
+  const leavesPad = request.kind === 'jumpToTick' || request.kind === 'jumpToClock' || request.kind === 'hold' || request.kind === 'askAdvance';
+  if (rec.pad !== null && leavesPad && !ruleOff('pad.noJump')) return refuse('On the pad: there is no jump, hold or join from a pad (choose a launch slot to wait for a window)');
   switch (request.kind) {
     case 'setRate': {
       const index = Math.max(0, Math.min(WARP_LEVELS.length - 1, Math.round(request.warpIndex)));
@@ -611,7 +617,8 @@ export function checkMeet(u: UniverseCore, accountId: string): void {
   if (ruleOff('U8.meet')) return;
   completeLink(u, accountId, meet.with);
   const rec = me.vesselId !== null ? u.vessel(me.vesselId) : null;
-  if (mine !== theirs && rec && mayLeave(u, rec, meet.tick).ok) moveVesselToClock(u, rec, theirs, meet.tick, true);
+  // (A vehicle on its pad stays on the clock its pad's interval is of: the two are linked and meet when it has launched.)
+  if (mine !== theirs && rec && rec.pad === null && mayLeave(u, rec, meet.tick).ok) moveVesselToClock(u, rec, theirs, meet.tick, true);
   // Whoever waited at the meeting tick runs again, at 1x.
   for (const clock of new Set([u.clocks.get(me.clockId ?? ''), u.clocks.get(other.clockId ?? '')])) {
     if (!clock || clock.kind === 'live' || clock.kind === 'cohort') continue;
