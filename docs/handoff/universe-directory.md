@@ -12,7 +12,43 @@ the four adversarial cases written whole, the fuzzer's lane on real islands with
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
 fixed).
 
-## 0.000 THE FIX ROUND AFTER REVIEW 1 (builder F1, 2026-12-01 to 02): READ THIS FIRST. It overrides everything below where they differ
+## 0.0000 THE SECOND FIX BUILDER (F1b, 2026-12-02): READ THIS FIRST. It overrides 0.000 and everything below where they differ
+
+F1b takes the rest of F1's list (0.000.F), one lead decision that changes finding 4's fix (D-U5) and the open
+fuzzer seed. Blocker 3 (the restore) is builder F2's. Commits are named `universe-directory: F1b ...`. This
+section is kept current at every commit: what is not in its table is as 0.000.A says.
+
+### 0.0000.A What F1b did (state at its last commit)
+
+| Item | State | Test (twins) | Before -> now |
+|---|---|---|---|
+| D-U5: "recovered" at U5's timeout is a relocation | DONE (decision D48 below) | `rules-u1-u5.test.ts` U5 block (9 tests; new twins `U5.relocate`, `U5.relocate.search`, `U5.relocate.velocity`, `U5.relocate.active`); `clearing.test.ts` ON REAL ISLANDS (7 tests) | the reviewer's scenario and its mirror: the flown ship REMOVED after 30 s, its idle pilot unseated -> BOTH SHIPS ALIVE, the flown one moved 57 m along the line of centres to Ra + Rb + 50 m (60 m for the reviewer's 6 m and 4 m), its pilot aboard and told "RANGE: moved 57 m to clear another craft", the parked one on its coast with its head where it was; a triple overlap: one move clear of both, the same place in a second run, the journal replays to the hash; a replica fed the wire's messages holds the server's island through the move |
+
+### 0.0000.B Decisions of F1b
+
+| # | Section | Decision | Why |
+|---|---|---|---|
+| D48 | U5 at the timeout (LEAD DECISION D-U5 of 2026-12-02; it replaces the removal D45 ended with) | THE LATER ARRIVAL IS MOVED, NOT REMOVED (`claims.atTimeout`). Who is the later arrival is D45's rule, unchanged. THE PLACE: on the line of centres, away from the earlier vessel, `Ra + Rb + time.jumpArrivalClearance` between the centres (what a jump's arrival must keep, U8; 60 m for radii of 6 m and 4 m); the pair's relative velocity ALONG THE LINE OF CENTRES AS IT IS AFTER THE MOVE is taken out, what it has across the line is kept. THE SEARCH when that place is inside another solid vessel's clearance (`Rlater + Rx + jumpArrivalClearance` to any other vessel of the island, its own or a copy): fourteen directions in a fixed order (the line `n`; the four diagonals that lean along it; the four across it; the four diagonals that lean away; `-n`; the two axes across are made from the coordinate axis `n` leans on least, the first among equals; `claims.relocationDirections`), every direction at 1x that distance, then at 2x, 3x, ..., while the two bounding spheres are inside the join distance of each other (everything the place could be near is in the island); the first clean place is taken. HOW IT ENTERS THE ISLAND: the effect `relocate` (`dr`, `dv` in BCI axes), which `UniverseHost` applies as the island's `pose` operation at the island's tick, in parts of at most `POSE_CORRECTION_MAX_DISTANCE` / `_SPEED`, each a journal row of the NEW KIND `pose` (`{ vesselId, r, v, q, w }` as applied; `replayJournal` applies it) and an operation told to the host's taps (a replica is sent `islandOp` `pose`; `HostOptions.canonicalPose` is the wire's `canonicalPoseOp`, handed in by whoever may import src/net). THE PILOT IS TOLD: notice kind `range`, "RANGE: moved N m to clear another craft". A PARKED COPY that is the later arrival (both unattended, it was parked second) is reserved and COMMITTED by the island first (the range's move is a force on it: U4; its head is the island's tick) and goes on as an unattended member; a copy the island cannot have leaves it by U4's denial. REMOVAL (reason `recovered`) ONLY WHEN THE SEARCH FINDS NO PLACE, and never for an attended vessel whose pilot is giving control inputs: a connected pilot aboard who gave an input within `time.idleTime` (U6's measure of an idle pilot); that pair stands, contact off, and is judged again one `claim.clearingTimeout` later (`retryTick` of the pair) | "A player's ship is never deleted to resolve an overlap that a few tens of metres resolve"; nothing pushes on real islands until contact-docking builds the stamped clearing input, so an idle attended pilot inside a pair lost the ship after 30 s |
+
+**NOT MET by D48, plainly.** (1) TWO CRAFT ON THE GROUND: the directory has no ground to put a craft on, so
+a later arrival that stands on the ground is never relocated: "the search finds none" by construction. An
+attended one whose pilot gave an input in the last 120 s stands on (contact off between the two); an idle
+pilot's craft is still removed after 30 s. The host has the terrain; a ground relocation is not built. (2) A
+structure larger than the pose bound is moved in several pose operations at one tick; nothing larger than a
+capsule was run on real islands. (3) The first-among-equals choice of the two axes across the line reads the
+bits of `n`: two directories that hold the same states decide alike (tested); it is not a rule a human can
+predict when `n` is a coordinate axis to rounding.
+
+**For contact-docking (it adds to section 4, the clearing hand-over).** The `clearing` effect still hands the
+island the pair, on or off, and since when; `later` and `accel` are still NOT applied by anything (request
+universe-directory-1). When your stamped clearing input pushes the later arrival at up to 0.5 m/s^2 (225 m in
+30 s) a pair of ordinary craft is clear in about 15 s and ends by clearance: THE RELOCATION IS THEN THE RARE
+BACKSTOP IT IS MEANT TO BE (a structure the push cannot clear in 30 s, a pilot who thrusts back into the
+other). Until then EVERY pair that does not drift apart ends in a relocation at 30 s. The relocation is a
+`pose` journal row and an `islandOp`: your input must leave both as they are, and the pair is ended (`on:
+false`) BEFORE the pose in the island's journal.
+
+## 0.000 THE FIX ROUND AFTER REVIEW 1 (builder F1, 2026-12-01 to 02). It overrides everything below where they differ
 
 Review 1 (`docs/qa/v2/universe-directory.review-1.md`: 3 blockers, 9 majors, 8 minors) is this round's work,
 everything but blocker 3 (the restore, builder F2's). Each fix has the reviewer's scenario as a test through the

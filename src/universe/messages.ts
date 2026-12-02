@@ -1276,7 +1276,8 @@ export class HostMessages implements HostListener {
    * others aboard, a control frame or the island's event. Everything else has no carrier (`UNCARRIED`).
    */
   journal(islandId: string, row: JournalRow): void {
-    if (row.kind === 'step' || row.kind === 'advance' || row.kind === 'margins') return;
+    // (A pose correction is the island's own `pose` operation: it comes with the operations of its next report.)
+    if (row.kind === 'step' || row.kind === 'advance' || row.kind === 'margins' || row.kind === 'pose') return;
     const h = this.host.islands.get(islandId);
     if (!h) return;
     const l = this.log(islandId);

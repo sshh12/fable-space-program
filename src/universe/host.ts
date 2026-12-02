@@ -45,9 +45,11 @@ import type { SimEvent } from '@/core/contracts/sim';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import type { InputAcceptance, IslandFacts, IslandPlan, JournalRow, RemovalReason, StepBudget } from '@/core/contracts/universe';
-import { quat } from '@/core/math/quat';
+import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import {
+  POSE_CORRECTION_MAX_DISTANCE,
+  POSE_CORRECTION_MAX_SPEED,
   BodyFrames,
   comStateOf,
   computeRailsEvent,
@@ -70,7 +72,11 @@ import {
   type IslandDeps,
   type IslandInput,
   type IslandMember,
+  type IslandOp,
 } from '@/sim/island';
+
+/** The island's `pose` operation. */
+export type PoseOp = Extract<IslandOp, { op: 'pose' }>;
 import { makeOrbit, propagate } from '@/sim/orbit';
 import { anyPending, cloneVessel, isControllable, structureOf, type Vessel } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
@@ -136,6 +142,12 @@ export interface HostOptions {
   policy?: TerrainPolicy;
   /** Journal the operations of steps too (`Island.recordOps`): a host that sends operations to replicas. Default false. */
   recordOps?: boolean;
+  /**
+   * The wire's canonical form of a pose correction (`canonicalPoseOp` of src/net, which src/universe may not
+   * import): a host whose operations go to replicas hands it in, and applies to its own island what a receiver
+   * will hold, to the bit. Default: the pose as it is (a host without a wire).
+   */
+  canonicalPose?: (op: PoseOp) => PoseOp;
   /**
    * The shared-range duties of 9.4 on the islands' vessels: pad clearance, range safety, recovery of what rests
    * inside a keep-out radius. Default true; an in-process practice universe has its own pads and none of them.
@@ -258,6 +270,7 @@ export class UniverseHost {
   protect: (vessel: Vessel) => boolean = () => false;
 
   private readonly recordOps: boolean;
+  private readonly canonicalPose: (op: PoseOp) => PoseOp;
   private readonly padDuties: boolean;
   private readonly materialise: ((rec: VesselRec) => Vessel | null) | null;
   private readonly ownerOf: ((vessel: Vessel, craftId: string) => string | null) | null;
@@ -306,6 +319,7 @@ export class UniverseHost {
     this.frames = new BodyFrames(this.u.system, options.terrain, {}, this.u.rules.expiry.lostDistance);
     this.policy = options.policy ?? new TerrainPolicy(options.terrain);
     this.recordOps = options.recordOps ?? false;
+    this.canonicalPose = options.canonicalPose ?? ((op) => op);
     this.padDuties = options.padDuties ?? true;
     this.materialise = options.materialise ?? null;
     this.ownerOf = options.ownerOf ?? null;
@@ -823,6 +837,30 @@ export class UniverseHost {
         if (!h || !h.island.member(e.a) || !h.island.member(e.b)) return;
         this.row(h, 'clearing', h.island.tick, { a: e.a, b: e.b, on: e.on, sinceTick: e.tick });
         h.island.setClearing({ a: e.a, b: e.b, sinceTick: e.tick }, e.on);
+        this.tell('effect', e);
+        return;
+      }
+      case 'relocate': {
+        // U5 AT THE TIMEOUT (lead decision D-U5): the later arrival is moved to clearance. The island's own `pose`
+        // operation carries it: stamped at the island's tick, journaled as applied (a replay makes the same move)
+        // and reported with the island's operations (a replica is sent it as an `islandOp`). A pose correction is
+        // bounded (`POSE_CORRECTION_MAX_DISTANCE`, `_SPEED`): a longer move is made in equal parts, all at this tick.
+        const h = this.islands.get(e.islandId);
+        const m = h?.island.member(e.vesselId);
+        if (!h || !m) return;
+        const parts = Math.max(1, Math.ceil(v3.len(e.dr) / POSE_CORRECTION_MAX_DISTANCE), Math.ceil(v3.len(e.dv) / POSE_CORRECTION_MAX_SPEED));
+        const r0 = v3.clone(m.vessel.r);
+        const v0 = v3.clone(m.vessel.v);
+        // (An operation applied between two advances is in no report of the island: its caller reports it, with the stamp it was applied at.)
+        const applied: AppliedOp[] = [];
+        for (let k = 1; k <= parts; k++) {
+          const now = h.island.member(e.vesselId)!;
+          const pose = this.canonicalPose({ op: 'pose', slot: now.slot, r: v3.addScaled(r0, e.dr, k / parts), v: v3.addScaled(v0, e.dv, k / parts), q: { ...now.vessel.q }, w: v3.clone(now.vessel.w) });
+          this.row(h, 'pose', h.island.tick, { vesselId: e.vesselId, r: pose.r, v: pose.v, q: pose.q, w: pose.w });
+          applied.push({ tick: h.island.tick, vesselId: e.vesselId, body: pose, checksum: h.island.applyOp(pose) });
+        }
+        this.tell('ops', h.id, applied);
+        h.replan.add(e.vesselId);
         this.tell('effect', e);
         return;
       }
@@ -2259,6 +2297,13 @@ export function replayJournal(deps: IslandDeps, checkpoint: Uint8Array, rows: re
       case 'clearing': {
         const c = row.input as { a: string; b: string; on: boolean; sinceTick: number };
         island.setClearing({ a: c.a, b: c.b, sinceTick: c.sinceTick }, c.on);
+        break;
+      }
+      case 'pose': {
+        const p = row.input as { vesselId: string; r: Vec3; v: Vec3; q: Quat; w: Vec3 };
+        const m = island.member(p.vesselId);
+        if (!m) throw new Error(`replay: a pose correction of "${p.vesselId}" at tick ${row.tick}, which the island does not hold`);
+        island.applyOp({ op: 'pose', slot: m.slot, r: p.r, v: p.v, q: p.q, w: p.w });
         break;
       }
     }

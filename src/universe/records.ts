@@ -198,7 +198,7 @@ export interface IslandRec {
    * (`claims.laterArrival`: an attended vessel against one that is not, else `laterByCommit`), and which of the
    * two had committed its presence later in up-time when the pair began.
    */
-  clearing: Map<string, { a: string; b: string; later: string; laterByCommit: string; sinceTick: number }>;
+  clearing: Map<string, { a: string; b: string; later: string; laterByCommit: string; sinceTick: number; /** The tick of a timeout at which the pair was left standing (no clean place, its pilot flying): judged again `clearingTimeout` after it. */ retryTick?: number }>;
   dissolved: boolean;
   /** The tick and the up-time of the island's last report (what it has looked at; U5 tells an appearance from an approach by it). */
   lastReportTick: number;
@@ -307,6 +307,12 @@ export type Effect =
   | { kind: 'absorbed'; islandId: string; vesselId: string; tick: number }
   /** U5: contact and capture between a pair are off (`on`), the later arrival is inhibited and pushed clear with `accel` m/s^2 along the line of centres; or the pair is clear again. */
   | { kind: 'clearing'; islandId: string; a: string; b: string; later: string; on: boolean; accel: number; tick: number }
+  /**
+   * U5 at the timeout (lead decision D-U5): the later arrival of a pair that did not clear is MOVED at `tick` by
+   * `dr` (m) with its velocity changed by `dv` (m/s), both in the axes of the body-centred inertial frame; the
+   * host applies it to the island's member as a stamped, journaled pose correction. `distance` is the length of `dr`.
+   */
+  | { kind: 'relocate'; islandId: string; vesselId: string; awayFrom: string; dr: { x: number; y: number; z: number }; dv: { x: number; y: number; z: number }; distance: number; tick: number }
   | { kind: 'clock'; clockId: string }
   | { kind: 'offer'; accountId: string; vesselId: string | null; offers: TimeOffer[]; text: string }
   | { kind: 'notice'; accountIds: string[]; notice: NoticeKind; text: string; vesselIds: string[]; untilUpMs: number | null }

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { WARP_LEVELS } from '@/core/contracts/defs';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { TICK_FOR_EVER } from '@/sim/orbit/conjunction';
+import { relocationDirections } from '@/universe/claims';
 import { isSolidFor, mayInteract, solidWindow, viewOf } from '@/universe/solid';
 import { DAY, EPOCH, TPS, YEAR, at, beside, circular, coast, craft, debris, fly, pick, rig, rulesWith, ship, towardMoon, type Rig } from './fixtures';
 import { rule } from './mutation';
@@ -531,7 +532,10 @@ describe('U4: the claim in three steps', () => {
 describe('U5: materialise', () => {
   // LEAD DECISION F4 of 2026-12-01 (it replaces D9): an unattended vessel is never recovered in favour of an attended
   // one. The attended vessel can move: it is the later arrival, pushed clear, and recovered when 30 s do not clear it.
-  rule(['U5.pair', 'U5.recover', 'U5.attendedMoves'], 'a ship that becomes solid inside a piloted one: contact off for the pair, THE PILOTED SHIP is the later arrival (it can move): pushed clear, and recovered when 30 s do not clear it; the parked ship is exactly as it was', async () => {
+  // LEAD DECISION D-U5 of 2026-12-02: "recovered" at the timeout is a RELOCATION. The later arrival is moved along
+  // the line of centres to Ra + Rb + jumpArrivalClearance, the relative velocity along that line taken out, and
+  // its pilot keeps the ship and is told how far it was moved.
+  rule(['U5.pair', 'U5.recover', 'U5.attendedMoves', 'U5.relocate'], 'a ship that becomes solid inside a piloted one: contact off for the pair, THE PILOTED SHIP is the later arrival (it can move): pushed clear, and when 30 s do not clear it MOVED TO CLEARANCE along the line of centres (60 m between the centres: 6 + 4 + 50), its idle pilot still aboard and told; the parked ship is exactly as it was', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 7_000_000);
     ship(rg, 'victim', 'vic', s, rg.u.liveTick(), {}, 6);
@@ -559,23 +563,36 @@ describe('U5: materialise', () => {
     // Inside the armed margin the island holds until it has the reservation (U4), as for any copy.
     expect(island.heldFor.has('reservation')).toBe(true);
     expect(rg.u.reserve(island.id, island.epoch, 'intruder').ok).toBe(true);
-    // It does not clear (nothing in this model moves the piloted ship): after 30 s the later vessel is recovered.
+    // It does not clear (nothing in this model moves the piloted ship, and its pilot touches nothing): after 30 s
+    // the later vessel is MOVED, not removed.
     const parkedHead = rg.u.vessel('intruder')!.headTick;
+    const parkedAt = { x: rg.u.vessel('intruder')!.x, y: rg.u.vessel('intruder')!.y, z: rg.u.vessel('intruder')!.z };
     for (let i = 0; i < 29; i++) {
       rg.wait(1);
       expect(reportAt(rg, 'victim', (t) => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v })).ok).toBe(true);
     }
-    expect(rg.u.vessels.has('victim')).toBe(true);
+    expect(pick(rg.effects(), 'relocate')).toEqual([]);
     rg.wait(1);
-    rg.effects();
-    reportAt(rg, 'victim', (t) => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v }));
-    expect(rg.u.vessels.has('victim')).toBe(false);
-    const gone = rg.effects();
-    expect(pick(gone, 'removed').map((r) => [r.vesselId, r.reason])).toEqual([['victim', 'recovered']]);
-    expect(pick(gone, 'notice').some((n) => n.accountIds.includes('vic') && /Recovered by the range/.test(n.text))).toBe(true);
+    const before = rg.u.stateAt(rg.u.vessel('victim')!, rg.u.liveTick())!;
+    reportAt(rg, 'victim', () => ({ r: before.r, v: before.v }));
+    const done = rg.effects();
+    expect(pick(done, 'removed')).toEqual([]);
+    expect(rg.u.vessels.has('victim')).toBe(true);
+    const moved = pick(done, 'relocate');
+    expect(moved).toEqual([expect.objectContaining({ islandId: island.id, vesselId: 'victim', awayFrom: 'intruder', tick: island.tick })]);
+    // Along the line of centres, away from the parked ship: from 3 m to 60 m between the centres.
+    expect(moved[0]!.distance).toBeCloseTo(57, 1);
+    expect(rg.u.separation(rg.u.vessel('victim')!, rg.u.vessel('intruder')!, island.tick)!.distance).toBeCloseTo(6 + 4 + rg.u.rules.time.jumpArrivalClearance, 6);
+    const line = v3.normalize(v3.sub(before.r, rg.u.stateAt(rg.u.vessel('intruder')!, island.tick)!.r));
+    expect(v3.len(v3.sub(v3.normalize(moved[0]!.dr), line))).toBeLessThan(1e-6);
+    // The pair ended; the pilot, who gave no input in all that time, is still aboard and is told how far.
+    expect(pick(done, 'clearing').at(-1)).toMatchObject({ a: 'intruder', b: 'victim', on: false });
     expect(island.clearing.size).toBe(0);
+    expect(rg.u.pilots.get('vic')).toMatchObject({ vesselId: 'victim' });
+    expect(rg.u.vessel('victim')).toMatchObject({ status: 'attended', islandId: island.id });
+    expect(pick(done, 'notice').filter((n) => n.accountIds.includes('vic')).map((n) => n.text)).toEqual(['RANGE: moved 57 m to clear another craft']);
     // The ship whose owner is away is exactly as it was: there, its head where it was parked, its owner's.
-    expect(rg.u.vessels.get('intruder')).toMatchObject({ status: 'passive', headTick: parkedHead, reservation: null });
+    expect(rg.u.vessels.get('intruder')).toMatchObject({ status: 'passive', headTick: parkedHead, reservation: expect.objectContaining({ islandId: island.id, committed: false }), ...parkedAt });
     expect(rg.u.vessels.get('intruder')!.crafts[0]!.ownerId).toBe('ivy');
   });
 
@@ -584,7 +601,7 @@ describe('U5: materialise', () => {
   // "arrived now" when the live clock reached its head and was recovered 30 s later; the pilot's ship was untouched.
   // (Both halves of the decision name the pilot here: he is attended, and he committed his presence there later.
   // The twins of `U5.attendedMoves` and `U5.byCommit` are carried by the tests in which the two halves differ.)
-  rule(['U5.pair', 'U4.admit.window'], 'review 1, finding 4: a pilot who comes to stand where a ship parked AHEAD of the live clock will be is the later arrival, whatever clock reaches the tick first: the absent owner\'s ship is not removed', async () => {
+  rule(['U5.pair', 'U4.admit.window', 'U5.relocate'], 'review 1, finding 4: a pilot who comes to stand where a ship parked AHEAD of the live clock will be is the later arrival, whatever clock reaches the tick first: the absent owner\'s ship is neither removed nor moved, and the pilot who only sits there keeps his ship too: 30 s later it stands 60 m off', async () => {
     const rg = await rig();
     const s = circular(rg.mu, 30_000_000);
     const t0 = rg.u.liveTick();
@@ -621,16 +638,36 @@ describe('U5: materialise', () => {
     expect(begun).toEqual([expect.objectContaining({ islandId: island.id, a: 'grief', b: 'parked', later: 'grief', on: true })]);
     expect(begun[0]!.accel).toBeCloseTo((2 * (6 + 4 + 5 - 3)) / (15 * 15), 3);
     expect(rg.u.reserve(island.id, island.epoch, 'parked').ok).toBe(true);
-    // He only has to sit there (the reviewer's words): 30 s later it is HIS ship the range recovers.
-    for (let i = 0; i < 31 && rg.u.vessels.has('grief'); i++) {
+    // He only has to sit there (the reviewer's words): 30 s later it is HIS ship the range moves, 57 m along the
+    // line of centres. BOTH SHIPS ARE THERE, 60 m apart; the parked one is where its owner left it.
+    const parkedState = { x: parked.x, y: parked.y, z: parked.z, vx: parked.vx, vy: parked.vy, vz: parked.vz };
+    let moved: ReturnType<typeof pick<'relocate'>> = [];
+    const fx: ReturnType<typeof rg.effects> = [];
+    for (let i = 0; i < 31 && moved.length === 0 && rg.u.vessels.has('grief'); i++) {
       rg.wait(1);
       reportAt(rg, 'grief', beside3);
+      fx.push(...rg.effects());
+      moved = pick(fx, 'relocate');
     }
-    const fx = rg.effects();
-    expect(pick(fx, 'removed').map((r) => [r.vesselId, r.reason])).toEqual([['grief', 'recovered']]);
-    expect(rg.u.vessels.get('parked')).toMatchObject({ status: 'passive', headTick: head, reservation: null });
+    expect(moved).toEqual([expect.objectContaining({ islandId: island.id, vesselId: 'grief', awayFrom: 'parked' })]);
+    expect(moved[0]!.distance).toBeCloseTo(57, 2);
+    expect(pick(fx, 'removed')).toEqual([]);
+    expect(rg.u.vessels.has('grief')).toBe(true);
+    expect(rg.u.separation(rg.u.vessel('grief')!, parked, island.tick)!.distance).toBeGreaterThanOrEqual(60 - 1e-6);
+    expect(rg.u.vessels.get('parked')).toMatchObject({ status: 'passive', headTick: head, ...parkedState });
     expect(rg.u.vessels.get('parked')!.crafts[0]!.ownerId).toBe('owen');
-    expect(rg.u.pilots.get('gus')).toMatchObject({ vesselId: null });
+    expect(rg.u.pilots.get('gus')).toMatchObject({ vesselId: 'grief' });
+    expect(pick(fx, 'notice').some((n) => n.accountIds.includes('gus') && n.text === 'RANGE: moved 57 m to clear another craft')).toBe(true);
+    // The island applies the move (the `relocate` effect is its pose correction) and flies on: no pair opens again.
+    const row = rg.u.vessel('grief')!;
+    const placed = { r: { x: row.x, y: row.y, z: row.z }, v: { x: row.vx, y: row.vy, z: row.vz } };
+    const after = (tick: number): { r: Vec3; v: Vec3 } => coast(rg, placed, moved[0]!.tick, tick);
+    for (let i = 0; i < 5; i++) {
+      rg.wait(1);
+      reportAt(rg, 'grief', after);
+    }
+    expect(pick(rg.effects(), 'clearing')).toEqual([]);
+    expect(island.clearing.size).toBe(0);
   });
 
   rule(['U5.claimed', 'U5.byCommit'], 'a claimed ship that overlaps another parked one is a pair like any other: of two ships parked inside each other the one that was parked second is the later arrival, whichever is touched', async () => {
@@ -657,15 +694,170 @@ describe('U5: materialise', () => {
     expect(rg.u.commit(island.id, island.epoch, 'z-first').ok).toBe(true);
     const begun = pick(rg.effects(), 'clearing');
     expect(begun).toEqual([expect.objectContaining({ islandId: island.id, a: 'a-second', b: 'z-first', later: 'a-second', on: true })]);
-    // Not cleared in 30 s: the one that was parked second is recovered; the claimed ship stays the island's.
+    // Not cleared in 30 s: the one that was parked second is MOVED (lead decision D-U5: "both vessels unattended:
+    // the later by commit is moved the same way"). The range's move is a force on a parked ship: the island
+    // commits it (U4: its head is the island's tick) and it goes on as an unattended member, 60 m from the other.
     expect(rg.u.reserve(island.id, island.epoch, 'a-second').ok).toBe(true);
-    for (let i = 0; i < 31; i++) {
+    const fx: ReturnType<typeof rg.effects> = [];
+    for (let i = 0; i < 31 && pick(fx, 'relocate').length === 0; i++) {
       rg.wait(1);
       const tick = rg.u.tickOf(rg.u.clocks.get(island.clockId)!);
       rg.u.report(island.id, island.epoch, tick, [at('tug', rg.earth, tugAt(tick)), at('z-first', rg.earth, coast(rg, s, t0, tick))]);
+      fx.push(...rg.effects());
     }
-    expect(pick(rg.effects(), 'removed').map((r) => [r.vesselId, r.reason])).toEqual([['a-second', 'recovered']]);
+    expect(pick(fx, 'removed')).toEqual([]);
+    expect(pick(fx, 'relocate')).toEqual([expect.objectContaining({ islandId: island.id, vesselId: 'a-second', awayFrom: 'z-first' })]);
+    expect(pick(fx, 'relocate')[0]!.distance).toBeCloseTo(6 + 4 + 50 - 4, 2);
+    expect(rg.u.vessels.get('a-second')).toMatchObject({ status: 'unattended', islandId: island.id, headTick: island.tick, reservation: null });
+    expect(rg.u.vessels.get('a-second')!.crafts[0]!.ownerId).toBe('abe');
+    expect(rg.u.separation(rg.u.vessel('a-second')!, rg.u.vessel('z-first')!, island.tick)!.distance).toBeCloseTo(60, 2);
     expect(rg.u.vessels.get('z-first')).toMatchObject({ status: 'unattended', islandId: island.id });
+    expect(island.clearing.size).toBe(0);
+  });
+
+  // LEAD DECISION D-U5, the search: "if that place is itself inside another solid vessel's clearance, try the
+  // next clean place by a stated, deterministic search". A triple overlap: the piloted ship inside one parked
+  // ship, and a second parked ship exactly where the line of centres would put it.
+  rule(['U5.relocate.search'], 'a place inside another solid vessel\'s clearance is not taken: the search goes on to the next clean one of its stated places (here the first across the line of centres), and two directories filled in different orders decide the same place', async () => {
+    const run = async (order: readonly string[]): Promise<{ dr: Vec3; distance: number; gaps: number[]; line: Vec3; between: Vec3 }> => {
+      const rg = await rig();
+      const s = circular(rg.mu, 7_000_000);
+      const t0 = rg.u.liveTick();
+      const where = (tick: number): { r: Vec3; v: Vec3 } => coast(rg, s, t0, tick);
+      const make: Record<string, () => void> = {
+        flown: () => void ship(rg, 'flown', 'gus', s, t0, {}, 6),
+        // 3 m from the flown ship's centre, and one more parked ship 60 m along the same line: where the move would end.
+        inside: () => void ship(rg, 'inside', 'ivy', beside(s, { x: -3, y: 0, z: 0 }), t0, {}, 4),
+        blocker: () => void ship(rg, 'blocker', 'bo', beside(s, { x: 57, y: 0, z: 0 }), t0, {}, 4),
+      };
+      for (const id of order) make[id]!();
+      fly(rg, 'gus', 'flown');
+      const island = rg.u.islandOf('flown')!;
+      rg.wait(1);
+      reportAt(rg, 'flown', where);
+      rg.wait(1);
+      reportAt(rg, 'flown', where);
+      for (const id of order) if (id !== 'flown') expect(rg.u.admit(island.id, id).ok).toBe(true);
+      for (const id of order) if (id !== 'flown') expect(rg.u.reserve(island.id, island.epoch, id).ok).toBe(true);
+      // One pair only: the blocker is 57 m off and nothing reaches it.
+      expect([...island.clearing.keys()]).toEqual(['flown|inside']);
+      rg.effects();
+      const fx: ReturnType<typeof rg.effects> = [];
+      for (let i = 0; i < 31 && pick(fx, 'relocate').length === 0; i++) {
+        rg.wait(1);
+        reportAt(rg, 'flown', where);
+        fx.push(...rg.effects());
+      }
+      const moved = pick(fx, 'relocate');
+      expect(moved).toHaveLength(1);
+      expect(pick(fx, 'removed')).toEqual([]);
+      const flown = rg.u.vessel('flown')!;
+      const gaps = ['inside', 'blocker'].map((id) => rg.u.separation(flown, rg.u.vessel(id)!, island.tick)!.distance);
+      // The line of centres the search stood on: from `inside` to where the flown ship was at that tick.
+      const between = v3.sub(where(island.tick).r, rg.u.stateAt(rg.u.vessel('inside')!, island.tick)!.r);
+      return { dr: moved[0]!.dr, distance: moved[0]!.distance, gaps, line: v3.normalize(between), between };
+    };
+    const first = await run(['flown', 'inside', 'blocker']);
+    // Clear of BOTH by the arrival clearance: 60 m from the one it was inside, 6 + 4 + 50 or more from the other.
+    expect(first.gaps[0]).toBeCloseTo(60, 3);
+    expect(first.gaps[1]).toBeGreaterThanOrEqual(60 - 1e-6);
+    // Not the line of centres (that place is the blocker's), and none of the four diagonals that lean along it
+    // (each is 55 m from the blocker, inside 6 + 4 + 50): the FIRST PLACE ACROSS THE LINE, 60 m from the centre of `inside`.
+    expect(first.line.x).toBeCloseTo(1, 6);
+    const directions = relocationDirections(first.line);
+    expect(directions).toHaveLength(14);
+    expect(v3.dot(directions[1]!, first.line)).toBeCloseTo(1 / Math.sqrt(3), 9);
+    const expected = directions[5]!;
+    expect(Math.abs(v3.dot(expected, first.line))).toBeLessThan(1e-9);
+    expect(v3.len(first.between)).toBeCloseTo(3, 1);
+    expect(v3.len(v3.sub(first.dr, v3.sub(v3.scale(expected, 60), first.between)))).toBeLessThan(1e-6);
+    const second = await run(['blocker', 'inside', 'flown']);
+    expect(second.dr).toEqual(first.dr);
+    expect(second.distance).toBe(first.distance);
+  });
+
+  rule(['U5.relocate.velocity'], 'the relocated vessel does not keep closing: the relative velocity of the pair along the line of centres is taken out, and what it has across that line is kept', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 7_000_000);
+    const t0 = rg.u.liveTick();
+    const where = (tick: number): { r: Vec3; v: Vec3 } => coast(rg, s, t0, tick);
+    ship(rg, 'parked', 'ivy', s, t0, {}, 4);
+    ship(rg, 'flown', 'gus', beside(s, { x: 3, y: 0, z: 0 }), t0, {}, 6);
+    fly(rg, 'gus', 'flown');
+    const island = rg.u.islandOf('flown')!;
+    // The flown ship holds 3 m from the parked one's centre (thrusters against a drift): its velocity against the
+    // parked ship is 0.4 m/s toward it and 0.3 m/s across.
+    const held = (tick: number): { r: Vec3; v: Vec3 } => beside(where(tick), { x: 3, y: 0, z: 0 }, { x: -0.4, y: 0.3, z: 0 });
+    rg.wait(1);
+    reportAt(rg, 'flown', held, { replan: true });
+    rg.wait(1);
+    reportAt(rg, 'flown', held, { replan: true });
+    // (The parked ship is released and comes back: it becomes solid for this clock inside the flown one.)
+    const again = rg.u.addPassive({ id: 'appears', kind: 'ship', crafts: [craft('appears', 'ivy')], tick: island.tick, bodyId: rg.earth, landed: false, r: where(island.tick).r, v: where(island.tick).v, radius: 4, massKg: 10_000 }, 'live');
+    expect(rg.u.admit(island.id, 'appears').ok).toBe(true);
+    expect(rg.u.reserve(island.id, island.epoch, 'appears').ok).toBe(true);
+    expect([...island.clearing.keys()]).toEqual(['appears|flown']);
+    const fx: ReturnType<typeof rg.effects> = [];
+    for (let i = 0; i < 31 && pick(fx, 'relocate').length === 0; i++) {
+      rg.wait(1);
+      reportAt(rg, 'flown', held, { replan: true });
+      fx.push(...rg.effects());
+    }
+    const moved = pick(fx, 'relocate');
+    expect(moved).toHaveLength(1);
+    expect(moved[0]).toMatchObject({ vesselId: 'flown', awayFrom: 'appears' });
+    expect(moved[0]!.dv.x).toBeCloseTo(0.4, 6);
+    expect(moved[0]!.dv.y).toBeCloseTo(0, 6);
+    expect(moved[0]!.dv.z).toBeCloseTo(0, 6);
+    // In the directory's row: no closing speed left, the 0.3 m/s across the line kept.
+    const sep = rg.u.separation(again, rg.u.vessel('flown')!, island.tick)!;
+    expect(Math.abs(sep.closingSpeed)).toBeLessThan(1e-6);
+    const rel = v3.sub({ x: rg.u.vessel('flown')!.vx, y: rg.u.vessel('flown')!.vy, z: rg.u.vessel('flown')!.vz }, where(island.tick).v);
+    expect(rel.y).toBeCloseTo(0.3, 6);
+  });
+
+  rule(['U5.relocate.active'], 'no clean place (two craft ON THE GROUND: the directory has no ground to put one on): an attended vessel whose pilot is giving control inputs is NEVER removed: the pair stands and is judged again 30 s later; a pilot who has given none for the idle time loses the ship, reason recovered', async () => {
+    const rg = await rig();
+    const ground = { x: 0.3, y: 1.1, z: 120 };
+    rg.u.addPassive({ id: 'flown', kind: 'ship', crafts: [craft('flown', 'gus')], tick: rg.u.liveTick(), bodyId: rg.earth, landed: true, r: ground, v: v3.zero(), radius: 6, massKg: 10_000 }, 'live');
+    fly(rg, 'gus', 'flown');
+    const island = rg.u.islandOf('flown')!;
+    const rest = (): void => {
+      const tick = rg.u.tickOf(rg.u.clocks.get(island.clockId)!);
+      expect(rg.u.report(island.id, island.epoch, tick, [at('flown', rg.earth, { r: ground, v: v3.zero() }, { landed: true })])).toBe(true);
+    };
+    rg.wait(1);
+    rest();
+    rg.wait(1);
+    rest();
+    // A craft becomes solid on the same spot (its owner's hold ended there).
+    rg.u.addPassive({ id: 'lander', kind: 'ship', crafts: [craft('lander', 'ivy')], tick: island.tick, bodyId: rg.earth, landed: true, r: ground, v: v3.zero(), radius: 4, massKg: 10_000 }, 'live');
+    expect(rg.u.admit(island.id, 'lander').ok).toBe(true);
+    expect(rg.u.reserve(island.id, island.epoch, 'lander').ok).toBe(true);
+    expect(island.clearing.get('flown|lander')).toMatchObject({ later: 'flown' });
+    rg.effects();
+    const idleTime = rg.u.rules.time.idleTime;
+    const timeout = rg.u.rules.claim.clearingTimeout;
+    // The pilot works the controls every ten seconds for two minutes: four timeouts pass, the pair stands.
+    for (let i = 1; i <= 4 * timeout; i++) {
+      rg.wait(1);
+      if (i % 10 === 0) rg.u.noteInput('gus', island.tick);
+      rest();
+    }
+    let fx = rg.effects();
+    expect(pick(fx, 'removed')).toEqual([]);
+    expect(pick(fx, 'relocate')).toEqual([]);
+    expect(rg.u.vessels.has('flown')).toBe(true);
+    expect(island.clearing.get('flown|lander')).toMatchObject({ later: 'flown' });
+    expect(pick(fx, 'clearing').filter((e) => !e.on)).toEqual([]);
+    // He lets go: once no input has come for the idle time, the next judgement recovers the ship.
+    for (let i = 0; i < idleTime + timeout && rg.u.vessels.has('flown'); i++) {
+      rg.wait(1);
+      rest();
+    }
+    fx = rg.effects();
+    expect(pick(fx, 'removed').map((r) => [r.vesselId, r.reason])).toEqual([['flown', 'recovered']]);
+    expect(rg.u.vessels.get('lander')).toMatchObject({ status: 'passive' });
   });
 
   // ADVERSARIAL CASE of 28.2: "echo parking cleared or recovered", as one scenario with the logout. THE MIRROR OF

@@ -19,6 +19,7 @@
  */
 import type { TimeOffer } from '@/core/contracts/net';
 import type { RemovalReason } from '@/core/contracts/universe';
+import { v3, type Vec3 } from '@/core/math/vec3';
 import { chainStateAt, type ForecastChain } from '@/sim/orbit/conjunction';
 import type { UniverseCore } from './core';
 import { applyDeferred, removeVessel } from './expiry';
@@ -246,13 +247,150 @@ export function tickClearing(u: UniverseCore, island: IslandRec): void {
       const t = u.rules.claim.clearingTime;
       u.effect({ kind: 'clearing', islandId: island.id, a: pair.a, b: pair.b, later, on: true, accel: Math.min(u.rules.claim.clearingAccelMax, Math.max(0, (2 * need) / (t * t))), tick: pair.sinceTick });
     }
-    if (island.tick - pair.sinceTick >= ticksOf(u.rules.claim.clearingTimeout) && !ruleOff('U5.recover')) {
-      island.clearing.delete(key);
-      u.effect({ kind: 'clearing', islandId: island.id, a: pair.a, b: pair.b, later: pair.later, on: false, accel: 0, tick: island.tick });
-      const later = u.vessels.get(pair.later);
-      if (later) removeVessel(u, later, 'recovered', true);
+    if (island.tick - (pair.retryTick ?? pair.sinceTick) >= ticksOf(u.rules.claim.clearingTimeout) && !ruleOff('U5.recover')) atTimeout(u, island, key, pair);
+  }
+}
+
+/**
+ * U5 AT THE TIMEOUT (LEAD DECISION D-U5 of 2026-12-02; it replaces what the fix round built for review 1,
+ * finding 4): "RECOVERED" IS A RELOCATION, NOT A REMOVAL. A player's ship is never deleted to resolve an overlap
+ * that a few tens of metres resolve. The later arrival is MOVED TO CLEARANCE: along the line of centres, away
+ * from the earlier vessel, to `Ra + Rb + time.jumpArrivalClearance` between the centres (what an arrival by a
+ * jump must keep, U8), with the pair's relative velocity along that line removed. The move enters the island
+ * as a stamped, journaled pose correction (the `relocate` effect; the island's `pose` operation reaches its
+ * replicas), and the pilots aboard are told how far.
+ *
+ *   THE SEARCH, stated and deterministic. The frame is the line of centres `n` (from the earlier to the later
+ *   vessel; when the centres coincide, the direction away from the body's centre) and two axes across it, made
+ *   from the coordinate axis `n` leans on least (the first among equals). The directions, in this order: `n`;
+ *   the four diagonals that lean toward `n`; the four across it; the four diagonals that lean away; `-n`
+ *   (fourteen). The ranges: 1, 2, 3, ... times that distance, as long as the two bounding spheres stay inside
+ *   the join distance of each other (U4: everything the place could be near is in the island). Every direction
+ *   of a range before the next range. A place is CLEAN when no other vessel of the island, its own or a copy,
+ *   is nearer to it than `Rlater + Rx + time.jumpArrivalClearance`. The first clean place is taken.
+ *
+ *   A PARKED COPY that is the later arrival (both unattended, it was parked second) is moved the same way: the
+ *   range's move is a force on it, so the island reserves and commits it first (U4: the head goes to the
+ *   island's tick) and it goes on as an unattended member. A copy the island cannot have (another island of
+ *   the clock holds its reservation) leaves the island by U4's denial, which ends the overlap here.
+ *
+ *   NO CLEAN PLACE (or a vessel that stands on the ground, where the directory has no ground to put it on):
+ *   REMOVAL, reason `recovered`, as U5 words it, EXCEPT for an attended vessel whose pilot is giving control
+ *   inputs: a pilot aboard who gave an input within `time.idleTime` (U6's measure of an idle pilot). That pair
+ *   stands, contact off, and is judged again one `claim.clearingTimeout` later.
+ */
+function atTimeout(u: UniverseCore, island: IslandRec, key: string, pair: ClearingPairRec): void {
+  let later = u.vessels.get(pair.later);
+  const earlier = u.vessels.get(pair.later === pair.a ? pair.b : pair.a);
+  const end = (): void => {
+    island.clearing.delete(key);
+    u.effect({ kind: 'clearing', islandId: island.id, a: pair.a, b: pair.b, later: pair.later, on: false, accel: 0, tick: island.tick });
+  };
+  if (!later || !earlier) return end();
+  if (ruleOff('U5.relocate')) {
+    end();
+    removeVessel(u, later, 'recovered', true);
+    return;
+  }
+  if (later.status === 'passive') {
+    // The range's move is a force on a parked ship: reserved and committed first, as any touch is (U4).
+    const copy = island.copies.get(later.id);
+    const mine = copy !== undefined && (copy.reservation === 'granted' || requestReservation(u, island.id, island.epoch, later.id).ok);
+    if (!mine || !commit(u, island.id, island.epoch, later.id).ok) return end();
+    later = u.vessels.get(pair.later);
+    if (!later) return end();
+  }
+  const place = clearPlace(u, island, later, earlier);
+  if (place) {
+    end();
+    u.setState(later, island.tick, place.bodyId, false, place.r, place.v);
+    u.chains.delete(later.id);
+    // It stands where the range put it from this up-time on (U5's order between two vessels of one kind).
+    later.committedUpMs = u.up;
+    later.toldUpMs = u.up;
+    later.revision++;
+    u.effect({ kind: 'relocate', islandId: island.id, vesselId: later.id, awayFrom: earlier.id, dr: place.dr, dv: place.dv, distance: place.distance, tick: island.tick });
+    u.effect({ kind: 'census', vesselId: later.id });
+    const pilots = u.pilotsAboard(later.id).map((p) => p.accountId);
+    if (pilots.length > 0) u.effect({ kind: 'notice', accountIds: pilots, notice: 'range', text: `RANGE: moved ${Math.round(place.distance)} m to clear another craft`, vesselIds: [later.id, earlier.id], untilUpMs: null });
+    return;
+  }
+  const flown = later.status === 'attended' && u.pilotsAboard(later.id).some((p) => p.connected && u.up - p.lastInputUpMs < u.rules.time.idleTime * 1000);
+  if (flown && !ruleOff('U5.relocate.active')) {
+    pair.retryTick = island.tick;
+    return;
+  }
+  end();
+  removeVessel(u, later, 'recovered', true);
+}
+
+type ClearingPairRec = IslandRec['clearing'] extends Map<string, infer P> ? P : never;
+
+/** The state of a row at a tick about its own body (not landed); null when it is not computed there. */
+function bciAt(u: UniverseCore, rec: VesselRec, tick: number): { bodyId: string; r: Vec3; v: Vec3 } | null {
+  if (rec.landed || rec.status === 'tombstone' || tick < rec.headTick) return null;
+  if (tick === rec.headTick) return { bodyId: rec.bodyId, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } };
+  const chain = u.chainOf(rec, tick);
+  return chain ? chainStateAt(chain, tick) : null;
+}
+
+const SIGNS = [1, -1] as const;
+
+/** The fourteen directions of the relocation's search about the line of centres `n`, in their stated order (unit vectors). */
+export function relocationDirections(n: Vec3): Vec3[] {
+  // Two axes across `n`, from the coordinate axis it leans on least (the first among equals).
+  const ax = Math.abs(n.x);
+  const ay = Math.abs(n.y);
+  const az = Math.abs(n.z);
+  const axis = ax <= ay && ax <= az ? { x: 1, y: 0, z: 0 } : ay <= az ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 };
+  const e1 = v3.normalize(v3.cross(n, axis));
+  const e2 = v3.cross(n, e1);
+  const out: Vec3[] = [n];
+  const diagonals = (lean: number): void => {
+    for (const s1 of SIGNS) for (const s2 of SIGNS) out.push(v3.normalize(v3.add(v3.scale(n, lean), v3.add(v3.scale(e1, s1), v3.scale(e2, s2)))));
+  };
+  diagonals(1);
+  for (const s of SIGNS) out.push(v3.scale(e1, s), v3.scale(e2, s));
+  diagonals(-1);
+  out.push(v3.scale(n, -1));
+  return out;
+}
+
+/** The first clean place of the search of `atTimeout` for `later` against `earlier`: its state about its body, and how far and by what change of velocity it is from where the vessel is. */
+function clearPlace(u: UniverseCore, island: IslandRec, later: VesselRec, earlier: VesselRec): { bodyId: string; r: Vec3; v: Vec3; dr: Vec3; dv: Vec3; distance: number } | null {
+  const tick = island.tick;
+  const own = bciAt(u, later, tick);
+  const sl = u.stateAt(later, tick);
+  const se = u.stateAt(earlier, tick);
+  if (!own || !sl || !se || earlier.landed) return null;
+  const clearance = u.rules.time.jumpArrivalClearance;
+  const between = v3.sub(sl.r, se.r);
+  const apart = v3.len(between);
+  // The centres coincide (to a millimetre): away from the body's centre, else along the first axis.
+  const up = v3.len(own.r) > 0 ? v3.normalize(own.r) : { x: 1, y: 0, z: 0 };
+  const n = apart > 1e-3 ? v3.scale(between, 1 / apart) : up;
+  const step = later.radius + earlier.radius + clearance;
+  const others: { r: Vec3; need: number }[] = [];
+  for (const id of [...island.vessels, ...island.copies.keys()].sort()) {
+    const x = id === later.id || id === earlier.id ? null : u.vessels.get(id);
+    const sx = x ? u.stateAt(x, tick) : null;
+    if (x && sx) others.push({ r: sx.r, need: later.radius + x.radius + clearance });
+  }
+  const directions = relocationDirections(n);
+  // (Between the bounding spheres, as the join distance is measured; the first range is the clearance itself.)
+  const reach = later.radius + earlier.radius + Math.max(joinDistance(u, 0), clearance);
+  const relative = v3.sub(sl.v, se.v);
+  for (let range = step; range <= reach; range += step) {
+    for (const d of directions) {
+      const at = v3.add(se.r, v3.scale(d, range));
+      if (!ruleOff('U5.relocate.search') && others.some((o) => v3.dist(at, o.r) < o.need)) continue;
+      const dr = v3.sub(at, sl.r);
+      // The relative velocity along the line of centres, as it is after the move, is taken out: the two neither close nor part along it.
+      const dv = ruleOff('U5.relocate.velocity') ? v3.zero() : v3.scale(d, -v3.dot(relative, d));
+      return { bodyId: own.bodyId, r: v3.add(own.r, dr), v: v3.add(own.v, dv), dr, dv, distance: v3.len(dr) };
     }
   }
+  return null;
 }
 
 /** The island has asked and waits for the answer: it holds at its tick (U18) until `requestReservation` has answered. */

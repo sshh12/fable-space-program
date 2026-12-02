@@ -151,11 +151,13 @@ export interface WorldlineRow {
  *   settle    `settle(vesselId)` (`input`: `{ vesselId }`)
  *   margins   `refreshMargins()` after a change of membership between two control ticks
  *   clearing  a U5 pair switched on or off (`input`: `{ a, b, on, sinceTick }`)
+ *   pose      a pose correction of a member at `tick` (`input`: `{ vesselId, r, v, q, w }`, the island's `pose`
+ *             operation as it was applied, to the bit: U5's relocation at the timeout, lead decision D-U5)
  */
 export interface JournalRow {
   islandId: string;
   epoch: number;
-  kind: 'input' | 'advance' | 'step' | 'add' | 'remove' | 'settle' | 'margins' | 'clearing';
+  kind: 'input' | 'advance' | 'step' | 'add' | 'remove' | 'settle' | 'margins' | 'clearing' | 'pose';
   tick: number;
   input: unknown;
 }
