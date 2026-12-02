@@ -67,8 +67,8 @@ test('Settings > Graphics: the profile of this machine, a change applied to the 
   await openGraphics(page);
   const profile = page.locator('[data-testid="graphics-profile"]');
   await expect(profile).toContainText('Chosen for this machine');
-  // When: a date in the player's own form ("Dec 1, 2026, 07:37 PM"), with its year.
-  await expect(profile).toContainText(/ · calibrated \S.*\d{4}/);
+  // When: in the menu's one date style, the UT's ("2026-12-01 19:37"), never a locale's own (review 2, N16).
+  await expect(profile).toContainText(/ · calibrated \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   // The rows are the model's: the preset, the resolution and every setting the renderer's features declare.
   // (This page loads five of the render packages: their settings are the rows; a level the stored profile holds for
   // a feature that is not loaded has no row.)

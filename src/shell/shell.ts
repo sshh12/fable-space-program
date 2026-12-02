@@ -844,8 +844,13 @@ export function createShell(deps: ShellDeps): Shell {
       stale = true;
     }).then(done, (err: unknown) => done({ outcome: 'failed', preset: '', notes: [err instanceof Error ? err.message : String(err)] }));
   };
-  /** A wall time as the player's own calendar states it ("1 Dec 2026, 19:37"). */
-  const wallDate = (wallMs: number): string => new Date(wallMs).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+/** A wall time in the menu's one date style, the UT's ("2026-12-01 19:37"), on the player's own clock (review 2, N16). */
+  const wallDate = (wallMs: number): string => {
+    const d = new Date(wallMs);
+    if (Number.isNaN(d.getTime())) return '';
+    const two = (n: number): string => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  };
   const settings = (c: S.ScreenCtx): S.ScreenView =>
     settingsScreen(c, {
       section: settingsPage,

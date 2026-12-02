@@ -495,7 +495,8 @@ function vehicleDetail(ctx: ScreenCtx, v: VehicleDef): HTMLElement {
   const grid = el('div', 'sh-readouts');
   grid.append(
     readout('Δv in vacuum', withUnit(fmt.deltaV(caps.deltaVTotal))).root,
-    readout('Thrust to weight', caps.stages[0] ? fmt.number(caps.stages[0].twrSeaLevel, 2) : '—').root,
+    // At the pad: the first stage in the air it lifts off in (the strip states each burn's figure in vacuum; review 2, N17).
+    readout('Thrust to weight at the pad', caps.stages[0] ? fmt.number(caps.stages[0].twrSeaLevel, 2) : '—').root,
     readout('Lift-off mass', withUnit(fmt.mass(caps.massWet))).root,
     readout('Crew', caps.crewCapacity > 0 ? fmt.number(caps.crewCapacity) : 'None').root,
     readout('Inside view', caps.firstPerson === 'cockpit' ? 'Cabin' : 'Camera').root,
@@ -508,7 +509,10 @@ function vehicleDetail(ctx: ScreenCtx, v: VehicleDef): HTMLElement {
       const body = deps.defs.bodies[r.bodyId]?.name ?? r.bodyId;
       ladder.append(el('span', r.margin >= 0 ? 'sh-ok' : 'sh-dim', `${r.margin >= 0 ? '✓' : '✗'} ${body} ${r.kind}${r.needsRefuel ? ' (refuelled)' : ''}`));
     }
-    box.append(el('div', 'sh-group', el('div', 'sh-label', 'Can reach, as built (an estimate)'), ladder));
+    // The ladder rates fly-bys and orbits from the Δv budget. Where it rates no landing it says so: a craft
+    // described as a lander is not contradicted by a list that ends at "orbit" (review 2, N17).
+    const rated = caps.reach.some((r) => r.kind === 'land');
+    box.append(el('div', 'sh-group', el('div', 'sh-label', rated ? 'Δv is enough for, as built (an estimate)' : 'Δv is enough for, as built (an estimate; landings are not rated)'), ladder));
   }
   return box;
 }
@@ -527,7 +531,7 @@ function stageStrip(ctx: ScreenCtx, v: VehicleDef, toggle: () => void): { root: 
   const burning = caps.stages.filter((s) => s.deltaVVac > 0);
   burning.forEach((s, i) => {
     const cell = focusable(el('button', 'sh-stagecell'), `stage-${s.stageIndex}`, toggle);
-    cell.append(el('span', 'sh-label', `Burn ${i + 1}`), el('span', 'sh-row-main sh-clip', s.label), el('span', 'sh-num', withUnit(fmt.deltaV(s.deltaVVac))), el('span', 'sh-label', `TWR ${fmt.number(Math.max(s.twrVac, s.twrSeaLevel), 2)} · ${withUnit(fmt.duration(s.burnTime))}`));
+    cell.append(el('span', 'sh-label', `Burn ${i + 1}`), el('span', 'sh-row-main sh-clip', s.label), el('span', 'sh-num', withUnit(fmt.deltaV(s.deltaVVac))), el('span', 'sh-label', `TWR ${fmt.number(s.twrVac, 2)} in vacuum · ${withUnit(fmt.duration(s.burnTime))}`));
     strip.append(cell);
   });
   return { root: strip, toggleText };
@@ -896,7 +900,9 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
       if (map && c.site.id === site?.id) map.root.dataset['weight'] = String(solar ? mapWeight(solar.sunElevationDeg) : 0);
       const free = rowsOf(c.site).filter((r) => r.usable && r.state?.state === 'free').length;
       const can = rowsOf(c.site).filter((r) => r.usable).length;
-      setText(c.parts.kicker, solar ? `${formatSolarClock(solar.localSolarHours)} local · ${solar.phase}` : '');
+      // Local solar time and how high the sun stands (whole degrees; "below" under the horizon: the night; review 2, N16).
+      const sun = solar ? Math.round(solar.sunElevationDeg) : 0;
+      setText(c.parts.kicker, solar ? `${formatSolarClock(solar.localSolarHours)} local · sun ${num(ctx, Math.abs(sun))}° ${sun < 0 ? 'below' : 'up'}` : '');
       setText(c.parts.text, can === 0 ? 'No pad for this craft' : free === 0 ? `${num(ctx, can)} ${can === 1 ? 'pad' : 'pads'}, none free now` : `${num(ctx, free)} of ${num(ctx, can)} ${can === 1 ? 'pad' : 'pads'} free`);
     }
     if (site) {
