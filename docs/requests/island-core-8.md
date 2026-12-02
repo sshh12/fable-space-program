@@ -1,4 +1,4 @@
-Status: item 1 resolved (made by island-core on the lead's word, the commit "island-core: the tests of the ground of an away body ... the ground ceiling is the body's"); item 2 OPEN (the lead, with the owners of the callers)
+Status: item 1 resolved (made by island-core on the lead's word, commit 7b55c78); item 2 OPEN (the lead, with the owners of the callers)
 From: island-core (fifth builder; the island's side of review 1 of solar-system-sim)
 Owner path: src/core/contracts/simInternal.ts (`VesselEnvironment`) and src/core/contracts/terrain.ts (`TerrainProvider.ensureLoaded`): the lead's
 Blocking: item 1 no (made); item 2 no (nothing of src/sim calls the member any more)

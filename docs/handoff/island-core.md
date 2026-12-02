@@ -1,9 +1,11 @@
 # island-core: hand-off
 
 Work package `island-core` (wave 4.1a, MIGRATION_V2): the island and the view builders; `World` shrinks in
-place to a thin single-clock host. State after the FOURTH builder closed the findings N1 to N9 of the second
-review (docs/qa/v2/island-core.review-2.md; section 0.2 here; commits e190bed ... the last of `git log
---oneline -- src/sim tests/mission tests/unit/sim-island tests/unit/sim-world tools/sim`). Section 1 is the
+place to a thin single-clock host. State after the FIFTH builder closed the island's side of the blocker of
+the review of solar-system-sim (lead decisions A and A2: the ground of a lazily loaded body; section 0.4 here),
+on top of the fourth builder's round on the second review (docs/qa/v2/island-core.review-2.md; section 0.2;
+commits e190bed ... the last of `git log --oneline -- src/sim tests/mission tests/unit/sim-island
+tests/unit/sim-world tools/sim`). Section 1 is the
 API to be signed, and 1.4 with 1.8 is what netcode-client builds on; section 6 is the table the lead's records
 agent worked from; section 5 says what is not done.
 
@@ -21,7 +23,8 @@ agent worked from; section 5 says what is not done.
 | **No query of a step or of a read-out depends on the terrain cache** (the lead's second decision): the step's queries too, the conic events, the far set | done; the flight moved once more | the commit of this file |
 | The Albatross's lost departure burns: cause found (the air), request island-core-4 | not this package's fix | d904064 |
 | **The second review, N1 to N9**: one stamp for every operation, operations by vessel id, a late outcome refused, reads that change nothing, the debug mutators and the approach list about the star, the held ship said to be held, `linkedTo` in a grid | done; the flight did not move | e190bed, d66ecaf, and the commit of this file |
-| **The review of solar-system-sim, the island's side** (docs/qa/v2/solar-system-sim.review-1.md; lead decisions B, C, D): no ground on a body without a surface; the launch body is the site's; invariant 9 states its finding 12 | B, C, D done (0.3); **A (an unloaded body has bounds, not heights; the body slot; `release`) is NOT done** (5.6) | the commit of this file |
+| **The review of solar-system-sim, the island's side** (docs/qa/v2/solar-system-sim.review-1.md; lead decisions B, C, D): no ground on a body without a surface; the launch body is the site's; invariant 9 states its finding 12 | B, C, D done (0.3) | a2b470e |
+| **Lead decisions A and A2: an unloaded body has no heights, only bounds** (the body held before any height query, released, a refusal instead of a throw; the regime's altitude from the proven bound; the ground ceiling per body); the activated library flown | done (0.4); the flight did not move | efd300b, d54541a, 7b55c78, b40b94c |
 
 Golden: **`d534fd6218d2189d`** (section 9), 596,915 steps, unchanged by the second review's round.
 `npm run test:mission`: **39 of 39** in 92 s (the records agent re-recorded the guard and the four QA scenarios
@@ -74,10 +77,191 @@ tick it waits at; `FarSet.nextRun()` beside `nextRunTick()`.
 
 | | Decision | State | Evidence |
 |---|---|---|---|
-| A | Finding 1 and 3: an unloaded body has no heights, only bounds; decisions against the top of the range; the body's resident pyramid held under a body slot from the hand-over on; `release`; an over-budget load as a typed result | **NOT DONE** (5.6): the provider's side and its contract landed (5d4dbc8) as this round ended; the island's side is a successor's | |
+| A | Finding 1 and 3: an unloaded body has no heights, only bounds; decisions against the top of the range; the body's resident pyramid held under a body slot from the hand-over on; `release`; an over-budget load as a typed result | **done** by the fifth builder: section 0.4 | 0.4, its table of tests |
 | B | Finding 5: no ground contact on a body without a surface | **done**: `IslandEnv.terrainHeight` answers `-Infinity` on a body with `surface: 'none'`, so the contact pass, the terrain proximity of `needsIntegration` and the ground of the Reduced tier find nothing to meet; `src/sim/dynamics/contact.ts` needed no edit (its broad phase leaves with an infinite clearance); the radar read-out there is the height above the reference radius; a piece in the Reduced tier ends below the floor (`belowFloor`, fate 'burnedUp') | `tests/unit/sim-island/giant.test.ts`, the review's polar passes (periapsis 500 km above the top of the air over the pole, inside the mean-radius sphere). Before: `touchdown` and the crew lost at +2,453 s at Jupiter, +2,135 s at Saturn. After: both fly through on their conic, whole |
-| C | Finding 2: the two root-body conditions mean the site's body | **done in the code, the flight on the activated library NOT run**: `src/pilot/missionPilot.ts` takes the launch body from `defs.sites[scenario.site].bodyId`; `Readouts.launchWindow` (`src/sim/view/snapshot.ts`) is produced for a held vessel whose target orbits the body it stands on, whichever body roots the library | No-ops on the shipped library: golden `d534fd6218d2189d`, mission 39 of 39. The reviewer flew the activated library to the golden's hash with exactly these two changes in a scratch worktree; this round did not repeat it (activation in a worktree outside the repository: for the successor or the lead) |
+| C | Finding 2: the two root-body conditions mean the site's body | **done, and the flight on the activated library flown by the fifth builder (0.4, C2)**: `src/pilot/missionPilot.ts` takes the launch body from `defs.sites[scenario.site].bodyId`; `Readouts.launchWindow` (`src/sim/view/snapshot.ts`) is produced for a held vessel whose target orbits the body it stands on, whichever body roots the library | No-ops on the shipped library: golden `d534fd6218d2189d`, mission 39 of 39. The reviewer flew the activated library to the golden's hash with exactly these two changes in a scratch worktree; this round did not repeat it (activation in a worktree outside the repository: for the successor or the lead) |
 | D | Finding 12: three dependences on the step sequence | **stated** in invariant 9 (the session hash counts advances; one ulp of attitude at a sphere crossing; a grazing pass integrates where advances land), none removed | |
+
+### 0.4 The ground of an away body (lead decisions A and A2 on the review of solar-system-sim; the fifth builder)
+
+Commits efd300b (the wire adapters on protocol 4), d54541a (the rule), 7b55c78 (the tests, the regime of a
+newcomer, the ground ceiling), b40b94c (the mission's instruments on the activated library, the lost distance,
+the bound under the sub-point) and the commit of this section. The golden did not move: d534fd6218d2189d,
+mission 39 of 39, run on the tree of d54541a, of 7b55c78 and of b40b94c.
+
+**THE RULE, as built.** HOME AND AWAY: the bodies of the launch sites' planet systems are HOME (a function of
+the library: the Earth and the Moon; every body of a library without a site). A provider that serves the
+simulation holds them for its life and nothing changed for them. Every other body with terrain is AWAY: it
+has heights only while its holder holds it.
+
+1. **When the body is held.** An island holds the body it is about, under its own slot `body:<island id>`,
+   while a member is WITHIN REACH OF THE GROUND: held on the body; under the GROUND GATE (the top of the
+   body's elevation range + `terrain.requestRadarAltitude` + 100 m: `groundGate` of environment.ts, a number
+   of the definition and the rules, known of a body that is not loaded); on a path whose periapsis is under
+   that gate (its conic; the osculating one while it is integrated) unless it is on its way out of an open
+   one; or with a conic whose events wait for the ground. All of it is a function of the members' states.
+   The need shows, and the body is asked for, at the latest at the hand-over into the body's sphere (the new
+   conic says it), and at once for a member that is added or restored within reach (`terrainPending()` asks).
+2. **The island does not move without it.** `step()` and `advanceTo()` of an island that needs a body that is
+   not in do nothing and say `AdvanceReport.held`; `terrainPending()` requests what the members need at the
+   island's tick and is the whole protocol (await it before every advance, as before). A request is never in
+   within the call that makes it, for a body the provider has resident too: a host over a preloaded body
+   waits at the same ticks as one that loads it, so the two make the same sequence of advances.
+3. **Who is answered what.** A member within reach, in an island whose hold is in, has the ground
+   (`IslandEnv.ground`, `Island.hasGround`): its queries go to the provider as before. EVERY OTHER vessel on
+   an away body is answered from the TOP of the range, whatever is loaded (no ground stands above it): the
+   clearance of its step, the proximity rule, its radar read-out. So no code path reaches a height query on
+   an unloaded body, and the same state gives the same step on every host. A hold that outlives the need
+   (below) answers nobody: what a step asks is decided by the look at its start (`groundGate`).
+4. **The events of a conic.** A conic that comes below the top of an away body is never searched for the
+   ground in the call that makes it: its event is `'terrain'` (a sixth `RailsEventKind`, codec index 5: the
+   instant the search starts from, and the body whose sphere was just entered), and whoever has the ground
+   replaces it by the conic's event before the vessel moves on (`resolveTerrainEvent`: the same event from
+   the same arguments whenever that is). `nextEvent()` reports a `'wake'` one tick ahead while one waits. A
+   rails advance ends at the tick of a hand-over into the sphere of an away body with ground.
+5. **When it is released.** At a control tick at which no member is within reach of a gate one regime
+   altitude (2 km) higher: a grazing orbit keeps the body all the way round (its periapsis is under the
+   gate), an orbit whose periapsis wanders about the gate does not load and unload. And at once when the
+   island hands over to another body, loses its last member, or is let go (`Island.dispose()`: the host calls
+   it for an island it drops). `TerrainPolicy.drop(slot)` now RELEASES the provider's slot: a member that is
+   gone (`vessel:<id>`, `impact:<id>`), an impact marker that is gone, a member out of the terrain regime on
+   an away body, `Debris.fate`, `FarSet.dispose()`.
+6. **Outside an island** (`FarSet`): the set holds a body under `far:<set id>:<body>` while an object needs
+   it (in the Reduced tier; a conic that comes below the top; debris about to enter the air; a `'terrain'`
+   event). An object that needs a body that is not in does not move on: its events and its Reduced steps wait
+   and are made AT THEIR OWN INSTANTS by the first advance after the body is in, and it is not handed to an
+   island meanwhile. The host does not advance its clock while `far.terrainHeld()`.
+7. **Over the budget.** `loadBody` / `loadDisc` answer a result. A refused request is no error: the slot is
+   'refused', `Island.terrainRefusal()` / `FarSet.terrainRefusal()` / `World.terrainRefusal()` give the
+   provider's answer and `refusalText()` a sentence ("Terrain memory is full: titan needs 16.2 MiB more, 381
+   of 384 MiB are in use (held: ...)"); the island HOLDS (`terrainHeld()`, `held` reports; never a throw in a
+   step); `terrainPending()` then stays non-null with a promise that settles when the request is in, so a
+   caller that must not wait for memory asks `terrainRefusal()` before it awaits. The request is asked again
+   whenever the same policy lets go of a slot, and at every 120th look of its owner. The single-clock host
+   shows it as the warp limit (`TimeView.limitedBy.kind` 'held'); a scenario whose start is refused rejects
+   `ready` with the sentence. An impact hint that is refused holds nothing.
+
+**THE REGIME'S ALTITUDE PER BODY** (the lead's decision on the bound, 2026-12-01). The terrain regime begins
+at radar altitude T above the stable surface, with
+`T = max(terrain.requestRadarAltitude, (stableSurfaceBound(body, band) + REGIME_GROUND_MARGIN) / HAND_OVER_TO)`
+(`regimeAltitude` of environment.ts; the margin 100 m; `HAND_OVER_FROM` 0.9 and `HAND_OVER_TO` 0.65 are the
+blend's own two shares, in the same file, and scale with T). WHY NOT bound + margin: the regime's own surface
+is the whole answer only under 0.65 T; above 0.9 T a query is answered from the stable surface and between
+the two from a blend. Ground that stands B above the stable surface is met as it is only when B + margin <=
+0.65 T. With T = B + margin on Venus (B 10,947 m) a craft coming down on such ground would be 3 km inside it
+before a query saw it. `null` (nothing proven: the Earth and the Moon) is the rules' altitude, to the bit.
+The bound is the provider's `stableSurfaceBound` (asked only of a loaded body, at the band of the query, and
+with the member's own sub-point passed on to the one place it is asked, `BodyEnvBase.aboveStable` made in
+`BodyFrames`: a bound stated per region is a change of that closure alone); a host may hand its own (`IslandDeps.ground`, `CreateSimOptions.ground`, `GroundOptions.stableSurfaceBound`).
+THE GROUND AHEAD OF A MEMBER'S CONIC is looked for on the stable surface RAISED by the bound
+(`BodyFrames.memberSurface`), so that no real ground is passed on a conic; a pass that clears the real ground
+is taken off its conic all the same and is released at its climb (`climbingAway`). Outside an island a piece
+meets the stable surface itself, as before (section 7). From tools/bodies/sources/terrain-bounds.json at the
+resident level in use (2), metres:
+
+| Body | Bound | T | Stable above (0.9 T) | Regime's surface under (0.65 T) |
+|---|---|---|---|---|
+| venus | 10,947 | 16,995 | 15,295 | 11,047 |
+| ganymede | 5,451 | 8,540 | 7,686 | 5,551 |
+| mars | 5,325 | 8,346 | 7,512 | 5,425 |
+| callisto | 5,003 | 7,851 | 7,066 | 5,103 |
+| io | 3,544 | 5,606 | 5,045 | 3,644 |
+| pluto | 3,355 | 5,315 | 4,783 | 3,455 |
+| europa | 3,311 | 5,248 | 4,723 | 3,411 |
+| triton | 2,879 | 4,582 | 4,124 | 2,979 |
+| titan | 2,673 | 4,266 | 3,839 | 2,773 |
+| mercury | 2,304 | 3,698 | 3,328 | 2,404 |
+| oberon, titania | 2,042, 2,034 | 3,296, 3,283 | | |
+| enceladus, rhea, iapetus, umbriel, ariel, charon | 1,661 to 1,364 | 2,709 to 2,253 | | |
+| ceres, deimos, dione, mimas, miranda, phobos, tethys; the Earth, the Moon (null) | under 1,200 | 2,000 (the rules') | 1,800 | 1,300 |
+
+WHAT THE HIGHER TRIGGER COSTS. Only a member within reach of the ground is ever in the regime, and then one
+disc (1.5 km) per 500 m of ground travelled while its radar altitude is under T. On Venus it costs nothing in
+practice: below 50 km anything slower than 200 m/s over the ground is in the regime by the rules' slow rule
+already, and nothing stays faster in that air (17 km up the density is tens of kg/m3). It shows on the
+airless bodies with a large bound, for a fast low pass WITHIN REACH OF THE GROUND (periapsis under the top +
+2.1 km): Ganymede at 1.9 km/s under 8.5 km of radar altitude asks four discs a second; measured on Mars
+(test 6 below), an awaited request costs about 35 ms (three in 105 ms, the first of them with the body's
+pyramid). An orbit whose periapsis stays above the gate asks
+nothing at any speed. Ganymede's, Callisto's, Europa's, Triton's and Titan's bounds are the amplification's
+worst case, not ground that was found (the data's own part is under 1 m there): a tighter proof by the
+provider lowers T.
+
+**THE GROUND CEILING IS THE BODY'S** (the lead's decision; request island-core-8 is its record).
+`VesselEnvironment.groundCeiling` (src/core/contracts/simInternal.ts): above it no ground query is made. It
+was 25 km for every body (`TERRAIN_QUERY_CEILING`, and a literal in the proximity rule); the environment now
+hands over `max(25 km, top + GROUND_CEILING_MARGIN)` per body: 25 km on the Earth, the Moon and every staged
+body but MARS (top 27,801 m: 32,801 m). Before, a craft above 25 km flew through Olympus Mons.
+
+**A NEWCOMER'S REGIME** (away bodies only). A member that is added, born or restored about an away body is put
+in the terrain regime at the island's next look (`terrainPending`, the next advance), with the disc under it
+asked for, instead of at the next control tick; one that is restored in the regime keeps what its bytes say
+and has its disc asked for again. About a home body the regime of a newcomer is looked at where it always
+was, at the next control tick (nothing moves there; a member restored inside the regime about the Earth or the
+Moon takes up to three steps on whatever is resident, as before).
+
+**What changed in section 1 under universe-directory.** No signature you call changed incompatibly. NEW on
+`Island`: `terrainHeld()`, `terrainRefusal()`, `hasGround(id)`, `dispose()` (CALL IT for every island you let
+go of: it gives the body and the discs back); `AdvanceReport.held` (the advance was not made: count no step
+for it and ask again after awaiting `terrainPending()`); `IslandDeps.ground`; `RailsEventKind` 'terrain' (a
+member handed to you with `conic.event` of that kind is fine to hand back); `nextEvent()` may be a 'wake' one
+tick ahead; `advanceTo` may land at the tick of a hand-over into an away body. `FarSet`: a third constructor
+argument `FarOptions { policy?, id? }` (give every set over one provider its own `id`, or its own policy),
+`terrainHeld()`, `terrainRefusal()`, `envOf(o, ut)`, `lagging(o)`, `discard(o)`, `dispose()`; `take` and
+`release` answer null for an object that waits for its body. `BodyFrames`: a third constructor argument
+`GroundOptions` and a fourth, the rules' `expiry.lostDistance` (the rails' and the plan's predictions pass it as
+`PredictOptions.lostDistance`: an open patch about the root runs to the lost distance; the island and the
+single-clock host give it); `coarseHeight` is the top of the range on an away body (use `surfaceFor(bodyId)` only for a
+body you hold); `heldSurface`, `memberSurface`, `awayGround`, `asksGround`, `pathBelow`, `withinReach`.
+`computeRailsEvent(frames, bodyId, orbit, t, member = false)` asks heights of the body: on an away body call
+`railsEventOf(frames, bodyId, orbit, t, crossing, member = false)` unless you hold it. `TerrainPolicy`:
+`request` resolves to the provider's `TerrainLoadResult`; `hold`, `stateOf`, `bodyOf`, `holds`, `retry`,
+`refusal`, `refusals`; `drop` releases. `viewOfFar(far, o, tick)` lost its first argument. `wireBodyOf` is
+gone (1.8). YOUR HOST MUST: await `terrainPending()` of every island before each of its advances (or skip an
+island whose report says `held`), not advance a clock while its far set says `terrainHeld()`, show
+`terrainRefusal()`, and `dispose()` what it drops. `src/universe/core.ts` passes the chain search a height
+function that answers `maxElevation`: that is this rule already.
+
+**Tests** (`tests/unit/sim-world/lazyBody.test.ts`, `tests/unit/sim-island/lazyBody.test.ts`; the real
+provider on the baked tiles, the staged library):
+
+| # | Test | Result |
+|---|---|---|
+| 1 | The review's probe F7 at the level of the session, the runner's loop: Iapetus, periapsis 2.5 km under the summit of the stable surface, 443 m/s there, started 236 km up; Mimas at 135 m/s | ENDS IN CONTACT both; loaded on demand (`preload: 'launchSystems'`) and resident (`preload: ['earth', 'moon', body]`): the same contact events at the same instants, the same steps and advances, the same session hash. BEFORE (on efd300b, the island before this round over the provider as it stands, in a clean worktree: both FAIL with the provider's `TerrainNotLoadedError` at the first height query inside the body's sphere ("body \"iapetus\" is not loaded, so stableHeightAt has no answer for it"); at the reviewed commit the craft flew through the ground and survived) |
+| 2 | Invariant 12 on a lazy body: a descent from 3 km to the ground and a pass at orbital speed 2.3 km up (inside Iapetus's regime, T 2,568 m) | the same `hash()` at every control tick resident (with every tile about the track) and on demand; the body is held under `body:r` and gone after `dispose()` |
+| 2b | A member whose path stays above the gate | no request, no query of the unloaded body in 480 steps; its read-out is the height over the top; another holder loading the body changes nothing it answers |
+| 3 | Outside an island: a ship and a piece of debris on impact courses about Iapetus, and a piece that comes in from outside its sphere (given about Saturn), the clock advanced an hour at a time | the same three fates at the same instants (to the bit) and the same crossing both ways; nothing holds the body afterwards |
+| 4 | Landers on six bodies (islands over one provider and one policy, default budget 384 MiB), five let go, six others, then more | each held by `body:<id>` and `vessel:<id>`; after the five: `loadedBodies()` is earth, mercury, moon; the others in; the first that does not fit is REFUSED with the provider's result (the ninth away body: "Terrain memory is full: rhea needs 16.2 MiB more, 379 of 384 MiB are in use (held: mercury, pluto, ceres, venus, callisto, europa, io, triton)"), the island's `step` and `advanceTo` report `held` and change nothing, no throw, another island steps; letting one go brings the refused one in |
+| 5 | grep level | the provider's surface queries are named in environment.ts alone (and the bound in frames.ts, the loads and the release in terrainPolicy.ts); `ensureLoaded` nowhere under src/sim; the old call sites by name (`IslandEnv.terrainHeight`, `BodyFrames.coarseHeight`, `computeRailsEvent`, `terrainWork`, the start's provisional surface, the 25 km literal) are what they are now |
+| 6 | Mars, the witness of the proof record (the level-5 data 3,500 m above the stable surface): level flight 3 km above the stable surface at 150 m/s | contact; it never came within 1,800 m of the stable surface (the old hand-over): on the old trigger every query of it was the stable surface |
+| 7 | Mars, 120 m under the highest real ground about its summit, the whole craft above 25 km | contact |
+| 8 | The regime's altitude at Venus's bound | 16,995 m; ground at the bound is the whole answer from just above it, where the rules' trigger answered the stable surface; null is the rules' altitude and the body is not asked again |
+
+**C2, the activated library** (finding 2 of the review; my predecessor's two root-body conditions): flown in this round in a clean worktree of commit 7b55c78 under the git-ignored out/scratch (node_modules and data/tiles as junctions, removed before the worktree; the shared tree's data/defs was never touched). `node tools/bodies/activate.mjs --skip-start-time` was run FOR REAL there (its data/defs became the Sun-rooted library) and flies `lunar-direct` with the mission harness's `fly()`: **root sun, 32 bodies; stopped 'done'; 17 milestones to SPLASHDOWN; 596,915 steps; state hash d534fd6218d2189d: the golden flight** (the hash covers the milestone records: their times are the golden's). The flight was flown again there with the final sources of this round: root sun, 32 bodies, 596,915 steps, d534fd6218d2189d (b40b94c). Then THE WHOLE MISSION SUITE on the activated library, which nobody had run: **28 of 39 at first**. The eleven red were not the flight but its instruments, with the review's finding 2 in the test code: the harness's observers (tests/mission/harness.ts: the Kepler check of the parking orbit, the predicted sphere-of-influence crossing, the entry interface) and tools/sim/entryCorridor.ts (the entry scenarios of the corridor and perturbed tests) took `defs.rootBodyId` for the body the mission launches from, and the golden's tile guard compared all 27 tile sets of the library with the two the golden names. With the launch body the scenario site's (as the pilot's) and the guard on the tile sets the golden names: **39 of 39 on the activated library** (the three perturbed starts and the nine corridor entries included), and 39 of 39 on the shipped library with the same files. The simulation is ready for the activation's flight; `tools/bodies/activate.mjs`'s dry run (the foundations builder's) proves the same hash.
+
+**The tops are the proven ones.** Everything above reads `BodyTerrainDef.maxElevation` of the definition in
+force (`BodyEnvBase.top`: the gate, the answer to a vessel without its ground, the clamp of the conic events,
+the ground ceiling): the ranges the foundations builder proved (ce99092: Callisto's top 5,004 m, Venus's
+16,969 m) are what the tests of this section ran on.
+
+**For bodies-activation.** Create the provider with `preload: 'launchSystems'` (tools/sim/realWorld.ts does);
+nothing else is needed for the ground: the island and the far set hold what they need. The transfer flights
+(tests/unit/solar-system/transferFlight.test.ts) load their target and its planet's moons by hand in the
+test: those lines can go (the plan's look into a sphere it does not hold is answered from the top of the
+range, never from a height). A scenario that starts on or near an away body is refused by `ready` when the
+provider is over its budget. What still stands between a body and its switch-on from this package's side:
+nothing known; Mars needed the ceiling (done).
+
+**For server-persistence** (the shared store's size; docs/handoff/solar-system-sim.md R1.2 has the bytes): a
+held away body is its level-2 pyramid, 16.15 MiB, ONCE per provider however many islands and far sets hold it
+(126 tiles of 134,162 B in the shared store; 256 B per tile in each provider over it); a member in the
+terrain regime adds its disc (0.26 to 2.7 MiB) and, with the body's first disc, the body's collision memo
+(10.31 MiB, the provider's own): 26.7 to 29.2 MiB for a body with a lander. Held bodies = the away bodies
+with a vessel within reach of the ground (a lander, a descent, an orbit whose periapsis is under the top + 2.1
+km, debris on a conic that comes below the top), not the bodies with a vessel in their sphere. At the default
+384 MiB: the Earth, the Moon and eight more with landers; the ninth is refused. A refusal is per island: the
+shard goes on, that island holds until memory comes free (it retries by itself) or its members are taken
+away; a host that journals must not journal a held advance as an advance.
 
 ## 1. The island API, exactly (`src/sim/island/index.ts`; types and doc comments in `api.ts`)
 
@@ -350,7 +534,14 @@ has the rule as code (`applyStamped`, `stepBoth`); every replica test goes throu
     Outside an island (the far set: the Reduced tier, a vessel on rails) nothing guarantees a finer surface:
     every query is answered from the stable one, normals are radial, the sea is where the stable surface is
     under sea level. `environmentOf(id)` is the environment of a member's read-outs, under the same rule.
-    Tests: `residency.test.ts` (real lunar terrain: a descent from 3 km to the ground, 9,000 steps with
+    IT HOLDS FOR EVERY BODY (section 0.4): of an away body (one outside the launch sites' planet systems) a
+    vessel has the ground only while its island, or the far set, holds the body for it; H there is the
+    body's regime altitude `regimeAltitude` (the rules', or more where the proven bound of the real ground
+    above the stable surface asks for it); every other vessel is answered from the top of the body's
+    elevation range, loaded or not, and the island does not move while a body it needs is not in. Read-outs
+    are defined once `terrainPending()` has been asked and awaited after an advance, an add or a restore
+    (between the two a member that has just come within reach reads the top of the range, a bound).
+    Tests: `lazyBody.test.ts` of sim-island and of sim-world (0.4), `residency.test.ts` (real lunar terrain: a descent from 3 km to the ground, 9,000 steps with
     touchdown, and a pass at orbital speed 2.3 km up: the same `hash()` at every control tick with every
     tile about the track resident and with the pinned pyramid alone), `readout.test.ts`. Section 4.2.
 
@@ -478,7 +669,10 @@ pairs, U5 pairs, capture slots, seats sorted by account, queued inputs in the ca
 - `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`: 39 of 39 at `d534fd6218d2189d`, 596,915
   steps, 92 s.
 - `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/sim src/pilot tests/unit/sim-island
-  tests/unit/sim-world tests/unit/sim-vessel tools/dev/boundaries.test.ts`: 559 of 559 in 63 files, 54 s.
+  tests/unit/sim-world tests/unit/sim-vessel tools/dev/boundaries.test.ts`: 571 of 571 in 65 files
+  (tests/unit/session is universe-directory's: 582 of 582 in 68 files with it at 7b55c78).
+- The ground of an away body alone: `npx vitest run tests/unit/sim-island/lazyBody.test.ts
+  tests/unit/sim-world/lazyBody.test.ts` (12 tests, about 60 s; the baked tiles of the staged bodies).
 - The second review's tests alone: `npx vitest run tests/unit/sim-island/replica.test.ts
   tests/unit/sim-island/reads.test.ts tests/unit/sim-island/linked.test.ts tests/unit/sim-island/inputs.test.ts
   tests/unit/sim-world/starSession.test.ts tests/unit/sim-world/heldShip.test.ts` (N1 to N3; N5; N9; N4; N6
@@ -577,22 +771,22 @@ No step: the hand-over is quieter than the ground the pilot flies over below it.
    ship is lost; once it flies, nobody commands it; and its crew loss fails the pilot's mission as any
    command part of the roster does. The shared universe gives every unattended commandable ship its own
    island (universe-directory).
-6. **Lead decision A on the review of solar-system-sim is open** (an unloaded body has no heights, only
-   bounds). For the successor: the consumers that take the provider's number as ground today are
-   `BodyFrames.coarseHeight` (`src/sim/island/frames.ts`: the surface the events of a conic are found on),
-   `terrainWork` and `terrainGate` of `src/sim/island/island.ts` (the radar altitude that decides the terrain
-   regime and the disc request; the gate under which a member is not Armed), `IslandEnv.terrainHeight`
-   (`environment.ts`: the stable surface outside the regime), the far set through its environments, and the
-   warp ladder's terrain rule (`src/sim/world/warpLadder.ts`). Each is to be judged against the TOP of the
-   body's elevation range while the body's resident pyramid is not held, the pyramid held under a body slot
-   (awaited through `terrainPending`) from the hand-over into the body's sphere when the periapsis is below
-   that top, the provider's slots released where `TerrainPolicy.drop` forgets a disc and when the last member
-   leaves a body, and an over-budget load surfaced by the session as a refusal, never thrown in a step. The
-   regression is the review's probe F7 (a pass 2.5 km below the highest ground of a lazily loaded body under
-   `preload: 'launchSystems'` ends in contact, same fate and tick as with the body preloaded).
-   The provider's side and the contract are in commit 5d4dbc8 (solar-system-sim: `src/core/contracts/terrain.ts`,
-   the top of the terrain section of docs/handoff/solar-system-sim.md); it also gave
-   `tests/unit/sim-world/helpers.ts` (`flatTerrain`) the new members. Nothing of the island calls them yet.
+6. **Left of the ground of an away body** (0.4), each stated, none hidden in the code:
+   - `TerrainProvider.ensureLoaded` is still in the contract: nothing of src/sim calls it, but the renderer,
+     the app's test hooks, labs, tools and other packages' tests do (request island-core-8, item 2).
+   - A fast low pass WITHIN REACH OF THE GROUND on a body with a large bound sweeps discs (Ganymede: four a
+     second under 8.5 km of radar altitude). Correct, awaited by a headless host, and slow there; a tighter
+     bound from the provider is the remedy, not a lower trigger.
+   - About a HOME body nothing changed: a member restored inside the terrain regime about the Earth or the
+     Moon has its disc asked for at the next control tick (up to three steps on resident data), where about
+     an away body it is asked for at once. Making the home bodies the same changes when a start's first disc
+     request is made (the snapshot's `terrain.pending` after `ready`, the recorded view states): the lead's.
+   - A home body that a provider serves lazily all the same (a `preload` list that leaves it out) is asked
+     for by the island that is about it, and held while it is; the far set has no such rule (it throws the
+     provider's `TerrainNotLoadedError` there: the bug trap).
+   - `debug.setVesselState` on a vessel of the far set that waits for its body answers "unknown vessel".
+   - The single-clock host's refusal text is the provider's numbers in a sentence; the shell has no screen
+     for it (it is `time.limitedBy`, kind 'held').
 
 ## 6. The trajectory guard: the FINAL table for the records agent
 
@@ -652,9 +846,19 @@ the sample ticks; `tests/mission/rebaseline/2026-11-30-stable-after.json` the mi
 - A rails advance looks ahead with the attitudes of its start: where an attended member turns or tracks
   during the advance, the tick of a wake-up may differ from stepping by the origin's offset from the centre
   of mass (metres on a margin of 200 m), never by a pass through a margin.
-- The rule of invariant 12 holds where the regime's surface is within the hand-over of the stable one: ground
-  that stands more than 0.9 x 2 km above the surface the pinned pyramid resolves would be met before the
-  regime (the Moon's pinned band is 2,665 m; no such ground on the bodies shipped).
+- The rule of invariant 12 holds where the regime's surface is within the hand-over of the stable one. On an
+  away body that is PROVEN: the regime's altitude is made of the provider's bound (0.4). On the Earth and the
+  Moon nothing is proven (`stableSurfaceBound` is null: their tile sets have sparse levels) and the trigger is
+  the rules' 2 km: ground that stands more than 0.65 x 2 km above the surface the pinned pyramid resolves
+  would be met late (the Moon's pinned band is 2,665 m; no such ground was found on the two).
+- **Between an advance and the next awaited `terrainPending()`** a member that has just come within reach of
+  the ground of an away body reads the top of the range (a bound), not the surface; the step is not affected
+  (it is not made before the body is in).
+- **Outside an island an object that waits for its body is where its conic puts it at the clock's tick**, past
+  an event that is still to be made, until the body is in (the host holds the clock meanwhile); its event is
+  then made at its own instant.
+- **A held advance is not an advance**: `step()` / `advanceTo()` that report `held` changed nothing and are
+  not journal content; the inputs that were due were applied and are in the report.
 - A host that steps a member through the hand-over without awaiting `terrainPending` takes whatever is
   resident: its report says `incompleteTerrain` (the mission: 0).
 - Outside an island debris meets the stable surface, not the real ground: the Reduced tier and the ground
@@ -673,8 +877,10 @@ the sample ticks; `tests/mission/rebaseline/2026-11-30-stable-after.json` the mi
 - **`island-core-4`** (open, solar-system-sim's transfer pilot): the Albatross's departure burn (5.2).
 - `island-core-5`: decided by the lead and built (invariant 12; `rules.claim.seatReach`).
 - `island-core-6`: resolved by the lead's records agent (the whole guard and four QA scenarios re-recorded; the mission 39 of 39).
-- **`island-core-7`** (open; the lead's contract and wire-protocol's encoder; blocking for netcode-client): the wire's
-  `islandOp` carries the vessel id of every operation and the epoch tick of a `rebase` (1.8).
+- `island-core-7`: resolved (protocol 4, 2ddec8d; the island's side efd300b): the wire's `islandOp` carries the
+  vessel id of every operation and the epoch tick of a `rebase` (1.8).
+- **`island-core-8`**: item 1 (`VesselEnvironment.groundCeiling`) made on the lead's word, a record; item 2 OPEN (the
+  lead): `TerrainProvider.ensureLoaded` has callers outside src/sim and cannot be deleted by this package.
 
 ## 9. The golden's history through this package
 
