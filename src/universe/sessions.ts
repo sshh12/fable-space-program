@@ -353,6 +353,10 @@ export function takeSeat(u: UniverseCore, pilot: PilotRec, rec: VesselRec, clock
   pilot.holding = false;
   pilot.lastInputUpMs = u.up;
   pilot.lastStampedTick = tick;
+  // WRITTEN WITH THE DECISION THAT SETS THEM (the second review's finding N3): whoever seats a pilot may hold the
+  // record without having asked for it through `UniverseCore.pilot` (`Universe.attach` does), and the row was then
+  // written by the next call that happened to read the pilot: a kill between the two lost it.
+  if (!ruleOff('persist.seatInput')) u.touch('input', pilot.accountId);
   const island = islandOf(u, rec);
   if (island) islandInput(u, island, { ...stamp(island, Math.max(island.tick, tick)), accountId: pilot.accountId, kind: 'seat', vesselId: rec.id, aboard: true });
   renew(u, pilot.accountId);
