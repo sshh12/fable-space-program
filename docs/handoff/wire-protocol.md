@@ -1,13 +1,12 @@
 # wire-protocol: hand-off (protocol 4, 2026-12-01)
 
 **State: protocol version 4, with the lead's decisions of 2026-12-01 built in (section 0.9). netcode-client
-reads 0.8, point 6, first; the cost table and the capacity limit in force are 0.9, points 3 to 5.**
-Last verification (2026-12-01, tree at 328b07b and after): the package's paths typecheck (scoped); 15 test
-files, 218 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 32 of 32
-on this state (section 7); `check-stubs` OK. The WHOLE tree's typecheck has no error
-from this package or its contract changes any more: island-core followed request island-core-7 in its commit
-efd300b. The three errors of the last run are other packages' work in progress (`src/session/local.ts(173,49)`,
-`tests/universe/rules-u1-u5.test.ts(245,8)` and `(368,8)`).
+reads 0.8, point 6, first; the cost table, the capacity limit and the structure reserve in force are 0.9,
+points 3 to 5 and 9; server-persistence and deploy-loadtest read section 9.**
+Last verification (2026-12-01, tree at df32bf9 and after): the package's paths typecheck (scoped); 15 test
+files, 219 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 32 of 32
+on this state (section 7); `check-stubs` OK. The WHOLE tree's typecheck is green (both projects through the
+gate, 0 errors, the other packages' uncommitted work in the tree).
 
 The wire layer of the v2 multiplayer universe (ARCHITECTURE 13, 14, 16.1; brief `wire-protocol` in
 `docs/WORK_PACKAGES_V2.json`, wave 4.1): the message schema (the wire-message section of
@@ -68,6 +67,7 @@ not carry. Nothing under `data/defs/rules` was edited (PACKAGE_RULES 7a). Defaul
 | `islandEnterFreeBytes` | 262,144 | bytes |
 | `relevantFloorShare` | 0.1 | share of the sustained rate |
 | `deltaNearDistance` / `deltaFarRateFloor` (since 2026-12-01: 0.9) | 1,000 / 2 | m / Hz |
+| `outcomeFloorShare` / `downstreamBurstStructureShare` (since 2026-12-01: 0.9) | 0.25 / 0.05 | share of the sustained rate / share of the burst allowance |
 
 ### 0.2 Bytes per second per scenario (`bandwidth.test.ts`, real encoded frames, ten minutes each)
 
@@ -109,9 +109,8 @@ account across gateways (the gateway's windows are per account only within one g
 `MARGIN_REPORT_MS` 1000 (margin reports), the contact delta rate 60 Hz, the client's `MAX_RETRY_AFTER_MS` 10 min,
 time-sync burst 4 probes 250 ms apart then every 10 ping intervals, `lateApplied` memory 256, at most 64 ids per
 `rateLimited`, `MAX_CLIENT_FRAME_MESSAGES` 256, the lead's half-input-interval step (derived from
-`inputsPerSecond`). Since 2026-12-01: `OUTCOME_FLOOR_SHARE` 0.25 (the share of the sustained rate the outcome
-blobs are guaranteed while one waits: 0.9), and how deep the budget's levels may borrow (levels 0 to 3 one
-second of budget, the floors of levels 4 to 6 half a second).
+`inputsPerSecond`). Since 2026-12-01: how deep the budget's levels may borrow (levels 0 to 3 one second of
+budget, the floors of levels 4 to 6 half a second: 0.9).
 
 ### 0.5 The size lines after the review of 2026-11-17
 
@@ -550,8 +549,9 @@ sixty lines, fed by the real gateway session):
 
 Still protocol version 4: one version per delivered round, as in every round before (the fix round changed
 layouts several times within version 1). What changed on the wire after 0.8: the `rules` message carries two
-more limits (two presence bits appended to the limits block), so a build of commits 2ddec8d to 0f8d7cd does not
-read that one message of a later build; no other layout moved. The transcripts re-recorded to the same bytes.
+more limits and, with the second set of decisions (point 9), two more again (four presence bits appended to the
+limits block: 28), so a build before df32bf9 does not read that one message of a later build; no other layout
+moved. The transcripts re-recorded to the same bytes.
 The fixture `entry-breakup` re-recorded with 375 of its 91,996 bytes changed, all inside island-core's blobs
 (its commit 7b55c78), none in a layout.
 
@@ -572,9 +572,9 @@ this replaces 0.8, point 3).
     budget).
 - **(b) In place.** A later outcome takes the waiting one's queue position and its age: a member that keeps
   breaking keeps its turn. Test: of eight members that each journal an outcome at every control tick for a
-  minute, every one has 4 or 5 turns after the burst (31 or 32 with it); none is sent to the back.
+  minute, every one has 4 or 5 turns after the burst (31 with it); none is sent to the back.
 - **(c) A bound after the event.** The outcomes have a floor share of the sustained rate
-  (`OUTCOME_FLOOR_SHARE`, a quarter: 1,500 B/s) whenever one waits, and the bytes of the outcome whose turn it
+  (`limits.outcomeFloorShare`, a quarter: 1,500 B/s) whenever one waits, and the bytes of the outcome whose turn it
   is are kept in the bucket while its share adds up. STATED TIME for the final outcome of a member after its
   break-up has ended: the bytes of the final outcomes waiting before it and its own, over 1,500 B/s, and half a
   second. Asserted in the long break-up (ten docking vessels around it, the burst spent):
@@ -599,7 +599,8 @@ this replaces 0.8, point 3).
   that goes on sending but stops reading, only outcomes of one member offered): closed 4003 after 12.8 s, with at
   most one outcome (3 kB) waiting in the budget throughout. A client that sends nothing either is declared lost
   after `lossTimeout` (3 s).
-- **NOT HELD AS WRITTEN: `seq` strictly increasing on arrival.** (b) itself rules it out: of two members whose
+- **NOT HELD AS FIRST WRITTEN, AND ACCEPTED BY THE LEAD AS THE CONTRACT NOW SAYS IT: `seq` strictly increasing
+  on arrival.** (b) itself rules it out: of two members whose
   outcomes wait, the first keeps its place and leaves with its NEWEST outcome, before the second member's
   older one. And an operation that is no outcome goes ahead of the outcomes of other members that wait. What
   holds, and is the contract's sentence on `IslandOpMessage.seq` now:
@@ -651,29 +652,29 @@ Rule fields added to `UniverseRules.limits` (the default document states them th
 |---|---|---|
 | `deltaNearDistance` | 1,000 m | the base of the island's join distance (`claim.joinDistanceBase`) |
 | `deltaFarRateFloor` | 2 Hz | the rate of the near-tier message's far band. A far member costs 133 B/s docking and 167 B/s at 3 g (its 80 / 93 B/s share of the key and two deltas of 26.5 / 37 B); at 1 Hz 107 / 130 B/s, at 5 Hz 213 / 278 B/s. A near member at 10 Hz costs 345 / 463 B/s |
-
-One number is a protocol constant and not a rule yet, because the grant named two fields: `OUTCOME_FLOOR_SHARE`
-(0.25, `budget.ts`; `BudgetOptions.outcomeFloorShare`). It belongs in the rules with the other two.
+| `outcomeFloorShare` | 0.25 | 1,500 B/s: a piece of 3 kB every 2 s, the stack whole (7.7 kB) every 5.1 s, and ten docking vessels keep 11.6 Hz beside it (point 1 (c), point 5) |
+| `downstreamBurstStructureShare` | 0.05 | 54 kB in any 600 s for operations and pinned outcomes, 3 s less of ordinary burst: point 9 |
 
 **3. The four scenarios and two with far members, at 6 kB/s** (`bandwidth.test.ts`, through the real gateway
 session, 600 s each; beside the island an 8-vessel near-tier message offered at 10 Hz, 227 B/s of class 3 and
-an `inputAck` a second). Sustained = after the burst allowance is spent.
+an `inputAck` a second). Sustained = after the ordinary burst allowance is spent (57 s of refill at the burst
+rate since the structure reserve, point 9: it lasts 58 to 83 s of wall time here).
 
 | Scenario (near, far) | Asked at 30 Hz | While the allowance lasts | Sustained | NEAR, sustained (worst second) | FAR | Near-tier message | Class 3 |
 |---|---|---|---|---|---|---|---|
-| Ten docking, two steering (10, 0) | 8.7 kB/s | 87 s: 10.9 kB/s, near 30 Hz | 6.00 kB/s | **17.1 Hz** (16) | - | 2.0 of 10 Hz | whole |
-| Ten at 3 g, all steering (10, 0) | 12.1 kB/s | 86 s: 14.2 kB/s, near 30 Hz | 6.00 kB/s | **11.8 Hz** (11) | - | 2.0 of 10 Hz | whole |
-| A pair in contact, exact form (2, 0) | 8.0 kB/s (15.7 at 60 Hz) | 63 s: 17.7 kB/s, near 59.5 Hz | 6.00 kB/s | **20.1 Hz** (20) | - | 2.0 of 10 Hz | whole |
-| A landed pair, four probes each (2, 0) | 13.6 kB/s (27.0 at 60 Hz) | 61 s: 23.8 kB/s, near 49.9 Hz | 6.00 kB/s | **11.7 Hz** (11) | - | 2.0 of 10 Hz | whole |
-| Ten docking, four of them far (6, 4) | 8.7 kB/s | 87 s: 11.1 kB/s, near and far 30 Hz | 6.00 kB/s | **26.1 Hz** (24) | 2.5 Hz | 2.0 of 10 Hz | whole |
-| Ten at 3 g, four of them far (6, 4) | 12.1 kB/s | 77 s: 14.4 kB/s, near and far 30 Hz | 6.00 kB/s | **17.8 Hz** (17) | 2.0 Hz | 2.0 of 10 Hz | whole |
+| Ten docking, two steering (10, 0) | 8.7 kB/s | 83 s: 10.9 kB/s, near 30 Hz | 6.00 kB/s | **17.1 Hz** (16) | - | 2.0 of 10 Hz | whole |
+| Ten at 3 g, all steering (10, 0) | 12.1 kB/s | 82 s: 14.2 kB/s, near 30 Hz | 6.00 kB/s | **11.8 Hz** (11) | - | 2.0 of 10 Hz | whole |
+| A pair in contact, exact form (2, 0) | 8.0 kB/s (15.7 at 60 Hz) | 60 s: 17.7 kB/s, near 59.5 Hz | 6.00 kB/s | **20.1 Hz** (20) | - | 2.0 of 10 Hz | whole |
+| A landed pair, four probes each (2, 0) | 13.6 kB/s (27.0 at 60 Hz) | 58 s: 23.8 kB/s, near 49.9 Hz | 6.00 kB/s | **11.6 Hz** (11) | - | 2.0 of 10 Hz | whole |
+| Ten docking, four of them far (6, 4) | 8.7 kB/s | 82 s: 11.1 kB/s, near and far 30 Hz | 6.00 kB/s | **26.1 Hz** (24) | 2.4 Hz | 2.0 of 10 Hz | whole |
+| Ten at 3 g, four of them far (6, 4) | 12.1 kB/s | 73 s: 14.4 kB/s, near and far 30 Hz | 6.00 kB/s | **17.7 Hz** (17) | 2.0 Hz | 2.0 of 10 Hz | whole |
 
 Read plainly:
 - Every row asks for more than 6 kB/s and gets 6.00 kB/s sustained (a 10 s window at most 6.06).
 - **The near members hold 10 Hz or more in every row, in the mean and in every single second.** The two rows
-  that delivered 8.6 and 8.7 Hz in 0.8 deliver 11.8 and 11.7 Hz.
+  that delivered 8.6 and 8.7 Hz in 0.8 deliver 11.8 and 11.6 Hz.
 - What was shed in every row: the near-tier message from 10 Hz to its floor of 2 Hz, and where there are far
-  members their deltas to 2.0 to 2.5 Hz. Class 3 offered less than its floor share and was whole. The near rate
+  members their deltas to 2.0 to 2.4 Hz. Class 3 offered less than its floor share and was whole. The near rate
   is what the rest leaves: under its 30 Hz target in every row.
 - No reliable record waited (0.00 s), at most 0.6 kB waited, no socket closed.
 
@@ -712,22 +713,18 @@ The island's cap, one outcome per member per control tick for a minute, the burs
 The near members keep 10 Hz through it, class 3 is whole, no reliable record waits longer than 0.4 s, at most
 one outcome per member waits (25 kB for eight), the socket stays open, every member's last outcome arrives.
 
-The real break-up, every operation of the flight through the gateway:
+The real break-up, every operation of the flight through the gateway (the ordinary burst spent = ten docking
+vessels have used it up before the craft breaks; the structure reserve of point 9 is there):
 
 | | The 42-part stack | The capsule |
 |---|---|---|
 | With the burst allowance | 23 of 23 outcomes and all 22 others; none waited more than 0.20 s; NEAR 29.7 Hz (worst second 28) | 9 of 9 and all 6; NEAR 29.9 Hz (29) |
-| After it | 23 of 23 outcomes (10 pinned, none replaced) and all 22 others; an operation that is no outcome waited at most 0.25 s, an outcome at most 5.2 s; NEAR 16.3 Hz in the mean, **worst second 6** | 9 of 9 and all 6; an outcome at most 0.5 s; NEAR 25.6 Hz (11) |
+| The ordinary burst spent | 23 of 23 outcomes (7 pinned, none replaced) and all 22 others; an operation that is no outcome waited 0.00 s, an outcome at most 4.0 s; NEAR 15.7 Hz in the mean, **worst second 10**; 9.5 kB drawn of the reserve's 54 | 9 of 9 and all 6 (none pinned, nothing drawn); an outcome at most 0.5 s; NEAR 25.3 Hz (11) |
+| The ordinary burst spent and NO reserve (before point 9) | the same operations; an operation that is no outcome waited up to 0.22 s; NEAR worst second **6** (beside 2 keys) | NEAR 25.6 Hz (13) |
 
-**THE ONE ROW UNDER THE FLOOR: the break-up of the 42-part stack when it comes after the burst allowance is
-spent.** In 2 of its 15 seconds fewer than 9 near deltas leave (6 in the worst, beside 2 keys, each the exact
-pose of every member: 8 pose updates of the near members in that second). Why: rule (a) makes the pinned
-outcomes records that must go, in order, before the operations that name their members, and the keys and so
-the deltas follow those. The flight journals up to 13.0 kB of operations in one second; in the worst second
-for the deltas 6.2 kB left the gateway, 3.9 kB of it operations, against 6 kB and one second of debt. The
-floor was not lowered. What would carry it: **a sustained 8 kB/s** (measured: the smallest whole kB/s at which
-no second of the break-up has fewer than 9 near deltas, without a burst), or burst allowance left when the
-break-up comes (then 28 near deltas in its worst second). The capsule holds the floor.
+**No measured row is under the floor any more.** The stack's break-up was the one (6 near deltas in its worst
+second, because rule (a) makes the pinned outcomes records that must go before the operations, the keys and so
+the deltas that follow them): point 9 says what carries it.
 
 **6. For netcode-client: 0.8, point 6, is rewritten to this state.** In short: apply by stamp and `seq`, never
 by arrival; a gap in `seq` is no fault; of a member that breaks you get its newest outcome when its turn comes
@@ -744,12 +741,41 @@ or more.
   the stack). Each is a mandatory record of 80 to 93 B per member.
 
 **8. Open for the lead.**
-- The contract's sentence on `seq` is the one of point 1, not "strictly increasing on arrival": to confirm.
-- `OUTCOME_FLOOR_SHARE` (0.25) is a constant in `budget.ts` until it is a rules field.
 - `IslandDeltaMessage`'s comment does not say that a delta may carry a part of the members (the near part, the
   far part). It was not among the lines this round could edit: one sentence.
-- The stack's break-up after the burst allowance: 8 kB/s sustained, or accept 6 near deltas and 2 keys in its
-  worst second.
+- The limits block of the rules document has 28 optional members on the wire; the schema's struct holds 30
+  (`src/net/codec/schema.ts`). Three more limits need a wider presence mask there, which is a layout change.
+- Decided since and built: the sentence on `seq` (accepted as the contract says it); the outcome share as a
+  rules field; the stack's break-up past the burst (the reserve of point 9, the sustained budget not raised).
+
+**9. A share of the burst allowance is reserved for structure** (the lead's second set of decisions of
+2026-12-01; `limits.downstreamBurstStructureShare`, 0.05).
+
+- **The rule.** Of the burst allowance (`downstreamBurstSeconds` at `downstreamBurstBytesPerSecond` in any
+  `downstreamBurstWindow`) a share can be drawn only by the records of the budget's level 1: the island
+  operations that are no outcome (split, merge, destroy, capture, release, add, remove, rebase, replace, pose)
+  and the outcomes pinned before them (an `add` or a `replace` carries a whole vessel and draws its size).
+  Never by a delta, by class 3 or by an outcome that waits its turn. The ORDINARY burst is that
+  much shorter (57 s of the 60), so the allowance of a window, and with it the long-run average, is what it
+  was. In bytes the share is 0.05 x 60 s x (24 - 6) kB/s = **54 kB in any 600 s**.
+- **When it is drawn.** A record of level 1 is paid from the bucket while the bucket holds its bytes, or on
+  credit while the ordinary burst is there to repay it; else from the reserve; and only when the reserve of
+  the window is used up, on credit as before. So a break-up within the ordinary burst leaves the reserve whole.
+- **How it was sized** (`bandwidth.test.ts`, the real break-up of the 42-part stack after ten docking vessels
+  have spent the ordinary burst): the pinned outcomes are 8.4 kB, all of them within its worst five seconds
+  (2.7 kB in the worst second); with the operations around them 9.5 kB is drawn. The reserve is 5.7 times
+  that: five such break-ups in ten minutes, in an island where others break too. Shares of 1 %, 2 % and 3 %
+  (10.8, 21.6, 32.4 kB) carried the one break-up as well; 5 % costs 3 s of the ordinary burst minute.
+- **What it gives** (the same test; the table of point 5): with the ordinary burst spent the near members get
+  10 near deltas or more in EVERY second of the stack's break-up (15.7 Hz in the mean), where they got 6 in the
+  worst second without the reserve; every operation that is no outcome leaves at once (0.00 s, was up to
+  0.22 s); the capsule pins nothing and draws nothing. Past the burst the socket carries the sustained rate
+  and what was drawn of the reserve, no more (asserted).
+- **Where it stops.** The reserve pays structure, not the near deltas: a client whose reserve is used up in a
+  window (more than 54 kB of operations and pinned outcomes beyond what the bucket held) is back to the state
+  before it for the rest of that window, with level 1 paid on credit ahead of the keys and the near deltas.
+- Unit test of the mechanism: `session.test.ts` (who draws it and when; never overdrawn; whole again after
+  the window). `DownstreamBudget.structureLeft(nowMs)`, `stats.structureReserveBytes`, `stats.pinnedBytes`.
 
 ## 1. Acceptance, as the reviewer laid it out: proven / claimed / not done
 
@@ -826,8 +852,8 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 - `class ServerSession(cfg: ServerConfig, nowMs, upMs)`: client events `messages`, `malformed`, `transportClosed`; host `authResult(AuthResult)`, `resumeResult(ResumeResult)`, `seatResult`, `spawnQueued`, `commandResult`, `setClock`, `setOwnSlot(slot: number | null)` (the slot of the pilot's own vessel in its island's keys: 0.9, point 2), `inputApplied(seq, tick)`, `push(m)`, `takeOver()`, `end(reason, text)`, `abort(code, reason)`, `retainedInputs()`; `AuthResult` / `ResumeResult` carry an optional `limits: AccountLimits`; `tick(now, up)`, `drain(): ServerAction[]`, `nextDeadline()`
 - `class ClientDriver({ session, scheduler, connect(attempt, nextCandidate), sign(nonce, serverId, build), onMessage?, onLink?, onFrameOut?, sender? })`: `start()`, `enter(fn)`, `stop()`
 - `class ServerDriver({ transport, scheduler, config, upMs(), wallMs?(), host: ServerHost, onFrameIn?, sender? })`: `enter(fn)`, `push(m)`, `authResult(r)`, `resumeResult(r)`; `interface ServerHost { verifyAuth(req: IdentityProof, driver); resume(req: IdentityProof & { session, relevantSeq }, driver); forward(message, driver); lost?(info, driver); phase?(phase, driver); error?(e, driver) }`; `IdentityProof { accountId, signature, nonce, serverId, build (the client's), cpuScore }` (the host answers the two checks by calling the driver)
-- `DownstreamBudget` methods a driver uses: `offer(record, cls, key, nowMs, info?: OfferInfo)` (`OfferInfo { obsoletes?: readonly string[] | null; islandEnter?: boolean; contact?: boolean; op?: OperationRole | null }`), `take(nowMs): Released[]` and `takeAll(): Released[]` (`Released { record; key }`: an outcome leaves without a key), `waitingBytes(cls?)`, `waitingCount`, `oldestWaitMs(nowMs)` (the oldest record that nothing replaces: what the age cap is held against), `oldestLatestWaitMs(nowMs)` (how stale the latest-wins streams are), `burstLeft(nowMs)`, `deltaRate(nowMs)` (near deltas released in the last second), `stats` (`sentBytes`, `superseded`, `maxReliableWaitMs`, `deltas`, `deltaRateHz`, `farDeltas`, `outcomes`, `pinned`, `burstSeconds`); `OUTCOME_FLOOR_SHARE`
-- `InputWindow`, `InputBuffer`, `DownstreamBudget({ bytesPerSecond?, burstBytesPerSecond?, burstSeconds?, burstWindowSeconds?, islandEnterFreeBytes?, relevantFloorShare?, deltaRateTarget?, deltaRateFloor?, deltaFarRateFloor?, outcomeFloorShare? })` (`budgetOptionsOf(wireLimits(rules))`) with `budgetClassOf(m)`, `AccountLimits`, `RateWindow`, `backoffMs(attempt, random)`
+- `DownstreamBudget` methods a driver uses: `offer(record, cls, key, nowMs, info?: OfferInfo)` (`OfferInfo { obsoletes?: readonly string[] | null; islandEnter?: boolean; contact?: boolean; op?: OperationRole | null }`), `take(nowMs): Released[]` and `takeAll(): Released[]` (`Released { record; key }`: an outcome leaves without a key), `waitingBytes(cls?)`, `waitingCount`, `oldestWaitMs(nowMs)` (the oldest record that nothing replaces: what the age cap is held against), `oldestLatestWaitMs(nowMs)` (how stale the latest-wins streams are), `burstLeft(nowMs)`, `deltaRate(nowMs)` (near deltas released in the last second), `structureLeft(nowMs)` (bytes of the structure reserve left in the window), `stats` (`sentBytes`, `superseded`, `maxReliableWaitMs`, `deltas`, `deltaRateHz`, `farDeltas`, `outcomes`, `pinned`, `pinnedBytes`, `structureReserveBytes`, `burstSeconds`)
+- `InputWindow`, `InputBuffer`, `DownstreamBudget({ bytesPerSecond?, burstBytesPerSecond?, burstSeconds?, burstWindowSeconds?, islandEnterFreeBytes?, relevantFloorShare?, deltaRateTarget?, deltaRateFloor?, deltaFarRateFloor?, outcomeFloorShare?, burstStructureShare? })` (`budgetOptionsOf(wireLimits(rules))`) with `budgetClassOf(m)`, `AccountLimits`, `RateWindow`, `backoffMs(attempt, random)`
 - Transcripts (`src/net/testing/transcripts.ts`, a testing module): `runTranscript(t, { link, rules?, client?, server? }): { outcome, recorded }`, `parseTranscript(json)`, `recordedFrames(entries)`; the pluggable halves `TranscriptClientHalf`, `TranscriptServerSide`
 
 ### Injector and recorder
@@ -840,7 +866,7 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 
 ```
 npm run typecheck:paths -- src/net src/core/contracts tests/unit/net tests/browser/net
-node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts   # 218 tests, 15 files
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts   # 219 tests, 15 files
 node tools/dev/heavy.mjs --class=cpu -- npx tsx src/net/bench.ts
 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional
 node tools/dev/check-stubs.mjs
@@ -911,21 +937,23 @@ committed state. Both tools are deterministic: run again on the same tree they w
   chute event, so no `islandOp` and no chute PART-FAST from the real SESSION (the random-instance cases cover
   both). The recorded operations are those of `entry-breakup` (splits, destroys, outcomes); no `add`, `remove`,
   `rebase`, `replace` or `pose` is recorded: the random instances and `review.test.ts` exercise those.
-- **The whole tree's typecheck** (three runs on 2026-12-01) has errors only outside this package's paths, and
-  since island-core's commit efd300b none from this round's contract changes (`src/sim/island/ops.ts(97,30)`
-  was the one: 0.8, point 1). What the last run shows is other packages' work in progress and nothing of the
-  wire: `src/session/local.ts(173,49)` (`restingOn`), `tests/universe/rules-u1-u5.test.ts(245,8)` and `(368,8)`.
+- **The whole tree's typecheck** is green in the last run (2026-12-01, after df32bf9, both projects through the
+  gate, the other packages' uncommitted work in the tree: 0 errors). Earlier runs of the day had errors
+  outside this package's paths only: `src/sim/island/ops.ts(97,30)` from this round's contract change until
+  island-core's commit efd300b (0.8, point 1), and three of other packages' work in progress.
 - **The slow-consumer age cap** counts only records that nothing replaces (confirmed by the lead: 0.9, point 1).
 - **THE CAPACITY LIMIT at 6 kB/s** (0.9, point 4): an island of 16 docking vessels within a kilometre of the
   pilot's own, or 11 thrusting at 3 g and all steering, with every floor held. `docking.islandVesselBudget` (64)
   is far beyond it.
-- **One measured row goes under the near floor** (0.9, point 5): the break-up of the 42-part stack when it
-  comes after the burst allowance is spent (6 near deltas and 2 keys in its worst second; 8 kB/s sustained
-  would carry it).
+- **No measured row is under the near floor** since the structure reserve (0.9, point 9). A client that has
+  used up the reserve of a window (54 kB of operations and pinned outcomes) is where the stack's break-up was
+  before it: 6 near deltas and 2 keys in its worst second.
+- **The injector's real-timer line** (`transport.test.ts`, 5 ms) failed twice in this round while other packages'
+  suites loaded the machine (15 to 23 ms) and passed in the runs between; nothing of it was touched.
 - **Who is near** is decided from the positions of the last key, once a second: a member that crosses the
   kilometre changes class at the next key.
 - **`IslandOpMessage.seq`** increases by one per operation at the SENDER. On arrival it is not contiguous and,
-  for outcomes, not in order: the contract's comment says what holds (0.9, point 1; to be confirmed by the lead).
+  for outcomes, not in order: the contract's comment says what holds (0.9, point 1; accepted by the lead).
 
 ## 6. Fixtures to re-record from FakeSession scenes (once presentation-sweep has built it)
 
@@ -998,10 +1026,16 @@ and the page's favicon request returned 404 (the page now has an icon of its own
   `const c = canonicalPoseOp(p); island.applyOp(c)` and send the island's report of it, never `applyOp(p)`.
   Send every outcome the island journals, in the island's order with the other operations: the gateway's budget
   keeps the latest per member when it is short, and never across an operation that names the member (do not
-  fold, drop or reorder them: 0.9, point 7). Call `session.setOwnSlot(slot)` before the key of every change of
-  the pilot's seat or of the island's member order: without it no member is far and nothing of the island's
-  deltas is shed before the near members' rate. Many members with an outcome at once are that many records of up to 7.7 kB:
+  fold, drop or reorder them: 0.9, point 7). Many members with an outcome at once are that many records of up to 7.7 kB:
   the 1 MiB send cap is the bound (0.8, point 4).
+- **THE UNIVERSE HOST'S DUTY: `session.setOwnSlot(slot)`** (`ServerSession`; universe-directory's host builder).
+  `slot` is the index of the pilot's OWN vessel in the island's member order, the number the keys and deltas
+  name it by; `null` when the pilot has no vessel in that island. Call it when the pilot is seated in an island
+  and BEFORE the key of every change of the seat or of the member order (a split, a merge, an add, a remove);
+  it takes effect with the next key. The session cannot know it otherwise: a key names slots, not seats.
+  Untold, every member is NEAR: no delta is cut, nothing of the island's deltas is shed before the near
+  members' rate, and the capacity limit below is that of near members alone (16 or 11, in place of 10 near
+  and 14 far). A wrong slot makes the wrong members far: their poses at 2 Hz when the budget binds.
 - **universe-directory**: emit the server messages of net.ts as typed objects; answer `names` with `nameInfo` (census documents carry no names: 0.6); fill `KeyVessel.acc` with the thrust acceleration of a thrusting vessel at the key; `spawnQueued` carries the launch
   queue (place and an honest wait from the pad timetable) and ends with `seatResult` or `spawnCancel`; census
   entries must have parallel `craftIds` / `ownerIds` / `ownerCallsigns`, whole-ms `expiresWallMs`, and a radius
@@ -1025,3 +1059,61 @@ and the page's favicon request returned 404 (the page now has an icon of its own
   every stamped message is refused; validate what section 0.3 lists; dedupe requests across a resume in the universe; role links are `streamTransport` over TCP
   with `route` envelopes. Replay the transcripts with your server side: `runTranscript(t, { link, server:
   yourSide })` must reach `t.expect`.
+
+### The capacity limit of one client's downstream, for server-persistence and deploy-loadtest
+
+One `DownstreamBudget` per `ServerSession`, so per socket, at the rules in force: 6 kB/s sustained; 24 kB/s for
+57 s of ordinary burst in any 600 s; a structure reserve of 54 kB in the same window. Measured through the real
+gateway session (`tests/unit/net/bandwidth.test.ts`; 0.9, points 3 to 5 and 9). A scene inside the limit is
+carried with every floor held for as long as it lasts; a scene past it is carried while the burst lasts and is
+under the near floor after it. That is the limit, not a fault: a load test asserts the floors inside it only.
+
+**The largest near set the budget carries at the floor, per scene kind** (the burst spent, a key a second;
+NEAR = the pilot's own vessel and the island's members within `limits.deltaNearDistance`, 1 km, of it; "every
+floor held" = near deltas 10 Hz in every second, far deltas and the near-tier message 2 Hz, class 3 whole):
+
+| Scene kind | NEAR members, every floor held | The same with far members | NEAR members when everything else is shed | NEAR members while one member breaks | A member costs, near at 10 Hz / far at 2 Hz |
+|---|---|---|---|---|---|
+| Docking: coasting vessels, two steering | **16** | 10 near and 14 far, or 6 near and 25 far | 17 | 11 | 345 / 133 B/s |
+| Powered flight: 3 g, all steering | **11** | 10 near and 4 far, or 6 near and 15 far | 12 | 8 | 463 / 167 B/s |
+| Contact, a pair in the exact form (asked at 60 Hz) | the pair at 20.1 Hz (worst second 20) | not searched | not searched | not searched | not searched |
+| Landed, a pair with four probes each (asked at 60 Hz) | the pair at 11.6 Hz (worst second 11) | not searched | not searched | not searched | not searched |
+
+One near member more than "every floor held": the near-tier message goes under its 2 Hz (to 0 at 17 docking).
+One more than "everything else is shed": the near members go under 10 Hz (at 18 docking, 13 at 3 g).
+`docking.islandVesselBudget` (64) is far past either: the keys of 64 vessels alone are 5.1 to 6.0 kB/s. The
+landed pair has 1.6 Hz of room: a third landed vessel with probes was not measured.
+
+**What is shed, first to last** (`src/net/session/budget.ts`, its header; 0.9, point 2):
+1. outcome blobs: to `limits.outcomeFloorShare` of the sustained rate (0.25: 1,500 B/s), the latest of a member
+   in the waiting one's place;
+2. the far members' deltas (asked at 30 Hz) and the near-tier message (asked at 10 Hz): to
+   `limits.deltaFarRateFloor` (2 Hz);
+3. the refresh of class 3 (the relevant set, the view models): to `limits.relevantFloorShare` (0.1: 600 B/s);
+4. last, the near members' deltas: from `deltaRateTarget` (30 Hz) to `deltaRateFloor` (10 Hz) and no further.
+
+Never shed, and sent ahead of all of it: control; every island operation that is no outcome, in order, with
+the outcomes pinned before one that names their member; then the island's own records (enter, keys, input
+acks, `durable`, `islandSlow`). These may take the bucket one second of budget into debt.
+
+**The structure reserve** (`limits.downstreamBurstStructureShare`, 0.05; 0.9, point 9): 5 % of the burst
+allowance, 54 kB in any 600 s, can be drawn only by operations that are no outcome and by pinned outcomes,
+when the bucket and the ordinary burst cannot pay them. The break-up of a 42-part stack draws 9.5 kB of it and
+the near members keep 10 Hz in every second of it, the ordinary burst spent. A client that has used the 54 kB
+up within a window gets 6 near deltas in the worst second of such a break-up (the state without a reserve).
+
+**For the sizing of a gateway's egress** (arithmetic on the rules, not a measurement): per client at most
+6 kB/s + 60 s x 18 kB/s in 600 s = 7.8 kB/s in the mean of any window, and 24 kB/s at the peak; an
+`islandEnter` is outside the bucket up to `islandEnterFreeBytes` (256 kB). Measured past the burst: 6.00 kB/s,
+at most 6.06 in a 10 s window, and what was drawn of the reserve on top.
+
+**What a load test can read** per session: `session.budget.stats` (`sentBytes`, `deltaRateHz`, `deltas`,
+`farDeltas`, `outcomes`, `pinned`, `pinnedBytes`, `structureReserveBytes`, `burstSeconds`, `superseded`,
+`maxReliableWaitMs`), `session.budget.burstLeft(nowMs)`, `structureLeft(nowMs)` and `waitingBytes()`. Inside the
+limit no reliable record waited (0.00 s; at most 0.4 s in the long break-up) and no socket closed.
+
+**Not carried across a reconnect:** the budget is built with the session, so a socket that resumes starts with
+the burst allowance and the reserve whole. Nothing in `src/net` hands the used part to the next session
+(`ServerConfig.budget` takes options, not state): a client that reconnects after every burst minute is carried
+at the burst rate again, as far as the wire layer goes. If that is to be closed, it is a field for the resume
+answer and a request against this package.
