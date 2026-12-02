@@ -141,15 +141,15 @@ export function cloudBaseLight(sunE: readonly [number, number, number], muS: num
 export const cloudShowsSky = (beamShare: number, muS: number, rayUp: number): number => clamp01(beamShare) ** (Math.max(muS, 0.05) / Math.max(rayUp, 0.08));
 
 /**
- * The sky a water surface mirrors under cloud (waterSkyRadiance with waterCloudMirror). `sunShare` = the share of
- * the sun's beam that reaches the water itself: there the published sky is the sky. Where a cloud keeps the sun
- * off the water, the cloud that the sea's mirrored ray meets shows its under-side, whose luminance is the
- * illuminance the cloud sends down (`cloudBase`, lux on a horizontal face) / pi in every direction; the sky behind
- * it shows by `skyShare` (cloudShowsSky): the published sky where the ray is clear or nearly so (from 0.6), the
- * clear sky's mean luminance (`clearSkyMean`: its irradiance of a horizontal face / pi) through thinner veils.
+ * The sky a water surface mirrors under cloud (waterSkyRadiance with waterCloudMirror). `closed` = how closed the
+ * cover is over the region (waterCloudClosed: 0 = open or broken, the published sky is the sky; 1 = a deck). Under
+ * a deck the cloud that the sea's mirrored ray meets shows its under-side, whose luminance is the illuminance the
+ * cloud sends down (`cloudBase`, lux on a horizontal face) / pi in every direction; the sky behind it shows by
+ * `skyShare` (cloudShowsSky): the published sky where the ray is clear or nearly so (from 0.6), the clear sky's
+ * mean luminance (`clearSkyMean`: its irradiance of a horizontal face / pi) through thinner veils.
  */
-export function waterSkyUnderCloud(publishedSky: number, clearSkyMean: number, cloudBase: number, skyShare: number, sunShare: number): number {
-  const lit = clamp01(sunShare);
+export function waterSkyUnderCloud(publishedSky: number, clearSkyMean: number, cloudBase: number, skyShare: number, closed: number): number {
+  const lit = 1 - clamp01(closed);
   const t = clamp01((skyShare - 0.6) / 0.4);
   const clear = t * t * (3 - 2 * t);
   return publishedSky * (lit + (1 - lit) * clear * skyShare) + (1 - lit) * (clearSkyMean * (1 - clear) * skyShare + cloudBase / Math.PI);
