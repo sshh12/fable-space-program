@@ -74,7 +74,9 @@ describe('inlineGate', () => {
   });
   it('escapes what would end the script element, and leaves other pages alone', () => {
     const out = inlineGate(indexHtml, 'var s="</script><!--";');
-    expect(out).toContain('var s="<\\/script><\\!--";');
+    // In a string the "<" is written as its escape: the value is the same and the text holds no sequence the
+    // HTML parser reacts to (gateInline.test.ts has every other place; the textual "<\/script" was right only here).
+    expect(out).toContain('var s="\\x3c/script>\\x3c!--";');
     const lab = '<html><head></head><body><script type="module" src="./main.ts"></script></body></html>';
     expect(inlineGate(lab, 'x')).toBe(lab);
   });

@@ -22,6 +22,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { rolldown } from 'rolldown';
+import { parseAst } from 'rolldown/parseAst';
 import type { Plugin } from 'vite';
 import { GATE_CSS } from '../../src/gate/page';
 
@@ -48,14 +49,106 @@ export async function bundleGate(repoRoot: string): Promise<string> {
 }
 
 /**
+ * What the HTML parser reacts to inside a script element (HTML, "restrictions for contents of script
+ * elements"): "<!--" (it enters the escaped state), "<script" (inside it, the double-escaped state, in which
+ * "</script" no longer ends the element) and "</script" (the end), letters in any case.
+ */
+const SCRIPT_BREAKERS = /<(?=!--|\/script|script)/gi;
+
+/** An ESTree node as the parser gives it: a type, its place in the text, and whatever else. */
+interface AstNode {
+  type: string;
+  start: number;
+  end: number;
+  [key: string]: unknown;
+}
+
+/**
+ * JavaScript as the text of an inline CLASSIC script element, for ANY code (review 2, finding 9a). A textual
+ * replacement is right in a string and wrong in an expression (`x</script/.test(s)` is a comparison with a
+ * regular expression) or in a comment that the script goal itself defines (`a<!--b`: in a classic script
+ * "<!--" begins a comment to the end of the line), so the code is PARSED (rolldown's parser, as a script)
+ * and each of the three sequences is rewritten by where it stands, so that the text holds none of them and
+ * means what it meant:
+ *  - in a string, a template or a regular expression literal: the `<` is written `\x3c`, the same character
+ *    to all three (a regular expression matches as before; its `source` text shows the escape);
+ *  - "<!--" anywhere else is a comment's beginning or inside one: it is written `//`;
+ *  - "</script" and "<script" anywhere else are an operator before a regular expression or a name, or
+ *    inside a comment: a space is put after the `<`.
+ * Two places allow none of this and fail the build with the place named: a TAGGED template (its raw text
+ * would change) and a regular expression's named group or back-reference (`(?<script>`, `\k<script>`).
+ */
+export function scriptText(code: string): string {
+  SCRIPT_BREAKERS.lastIndex = 0;
+  if (!SCRIPT_BREAKERS.test(code)) return code;
+  let program: AstNode;
+  try {
+    program = parseAst(code, { sourceType: 'script' }) as unknown as AstNode;
+  } catch (e) {
+    throw new Error(`gatePlugin: the script does not parse (${(e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').slice(0, 200)})`);
+  }
+  // The literals of the code: [start, end) of each string, template part and regular expression.
+  const literals: { start: number; end: number; kind: 'text' | 'regex' | 'tagged' }[] = [];
+  const visit = (node: unknown, tagged: boolean): void => {
+    if (Array.isArray(node)) {
+      for (const n of node) visit(n, tagged);
+      return;
+    }
+    if (typeof node !== 'object' || node === null) return;
+    const n = node as AstNode;
+    if (typeof n.type !== 'string') return;
+    if (n.type === 'Literal' && (typeof n['value'] === 'string' || n['regex'] !== undefined)) literals.push({ start: n.start, end: n.end, kind: n['regex'] !== undefined ? 'regex' : 'text' });
+    else if (n.type === 'TemplateElement') literals.push({ start: n.start, end: n.end, kind: tagged ? 'tagged' : 'text' });
+    if (n.type === 'TaggedTemplateExpression') {
+      visit(n['tag'], false);
+      // The parts of the tagged template itself are raw text; the expressions between them are code like any other.
+      const quasi = n['quasi'] as AstNode;
+      visit(quasi['quasis'], true);
+      visit(quasi['expressions'], false);
+      return;
+    }
+    for (const key of Object.keys(n)) if (key !== 'type') visit(n[key], false);
+  };
+  visit(program, false);
+  const where = (at: number): string => {
+    const before = code.slice(0, at).split('\n');
+    return `line ${before.length}, column ${before[before.length - 1]!.length + 1}: ${JSON.stringify(code.slice(Math.max(0, at - 12), at + 16))}`;
+  };
+  const parts: string[] = [];
+  let from = 0;
+  SCRIPT_BREAKERS.lastIndex = 0;
+  for (let m = SCRIPT_BREAKERS.exec(code); m; m = SCRIPT_BREAKERS.exec(code)) {
+    const at = m.index;
+    if (at < from) continue;
+    const inside = literals.find((l) => at >= l.start && at < l.end);
+    let written: string;
+    let next = at + 1;
+    if (inside) {
+      if (inside.kind === 'tagged') throw new Error(`gatePlugin: a tagged template holds a sequence that ends or escapes an inline script and cannot be rewritten without changing its raw text (${where(at)})`);
+      if (inside.kind === 'regex' && /(\(\?|\\k)$/.test(code.slice(inside.start, at))) throw new Error(`gatePlugin: a regular expression names a group "script...", which cannot stand in an inline script (${where(at)}): rename the group`);
+      written = '\\x3c';
+    } else if (code.startsWith('<!--', at)) {
+      written = '//';
+      next = at + 4;
+    } else written = '< ';
+    parts.push(code.slice(from, at), written);
+    from = next;
+  }
+  parts.push(code.slice(from));
+  const safe = parts.join('');
+  SCRIPT_BREAKERS.lastIndex = 0;
+  if (SCRIPT_BREAKERS.test(safe)) throw new Error('gatePlugin: the script still holds a sequence that ends or escapes an inline script element');
+  return safe;
+}
+
+/**
  * The page with the gate inline in place of its script element. Unchanged when the page has no marked gate
- * script. The code is handed to `replace` through a FUNCTION: in a replacement string `$&`, `$'` and `$1`
- * would be expanded inside the code.
+ * script. The code is made the text of a script element by `scriptText` (right for any code), and is handed
+ * to `replace` through a FUNCTION: in a replacement string `$&`, `$'` and `$1` would be expanded inside it.
  */
 export function inlineGate(html: string, gateCode: string): string {
   if (!GATE_SCRIPT.test(html)) return html;
-  // Inside a script element the parser ends it at "</script" and changes mode at "<!--".
-  const safeCode = gateCode.replace(/<\/script/gi, () => '<\\/script').replace(/<!--/g, () => '<\\!--');
+  const safeCode = scriptText(gateCode);
   return html.replace(GATE_SCRIPT, () => `<script data-fsp-gate>${safeCode}</script>`);
 }
 
@@ -75,15 +168,24 @@ export function setMain(html: string, url: string): string {
 const sha256 = (text: string): string => `sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}`;
 
 /**
+ * An element's text as the browser hashes it (review 2, finding 9b): the HTML parser turns every CR LF and
+ * every lone CR of the page into LF before it tokenises, so a page saved or served with CRLF line ends has
+ * LF in the text a policy's hash is computed over.
+ */
+const asParsed = (text: string): string => text.replace(/\r\n?/g, '\n');
+
+/**
  * What a Content-Security-Policy must allow for the built page: the hash of every inline script and of
  * every inline style element in it, and of the style element the gate adds when it shows a page or a banner
- * (`GATE_CSS`). Hashes are of the element's text exactly as served.
+ * (`GATE_CSS`: set from script, so hashed as the string is). The hashes of the page's own elements are over
+ * the bytes the browser hashes: the element's text with its line ends as the parser leaves them (LF),
+ * whatever the file has.
  */
 export function gateCsp(html: string): { 'script-src': string[]; 'style-src': string[] } {
   const scripts: string[] = [];
-  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) if (!/\bsrc\s*=/.test(m[1]!) && m[2]!.length > 0) scripts.push(sha256(m[2]!));
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) if (!/\bsrc\s*=/.test(m[1]!) && m[2]!.length > 0) scripts.push(sha256(asParsed(m[2]!)));
   const styles: string[] = [];
-  for (const m of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) styles.push(sha256(m[1]!));
+  for (const m of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) styles.push(sha256(asParsed(m[1]!)));
   styles.push(sha256(GATE_CSS));
   return { 'script-src': scripts, 'style-src': styles };
 }
