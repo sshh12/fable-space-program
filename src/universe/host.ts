@@ -441,6 +441,8 @@ export class UniverseHost {
   private readonly departed = new Map<string, { vessel: Vessel; bodyId: string; ut: number }>();
   /** Sequence numbers of the pilots' inputs, by account. */
   private readonly inputSeq = new Map<string, number>();
+  /** The accounts whose last input number the store does not hold yet: written once, with the newest, at the next batch. */
+  private readonly seqUnwritten = new Set<string>();
   /** The neighbour lists of the islands (7.3): the passive vessels of other clocks that may come within the join distance before the next refresh. */
   private readonly neighbours = new Map<string, { tick: number; bodyId: string; ids: string[] }>();
   /** The grids of the neighbour scan (`shellGrid`), by body and grid tick. */
@@ -511,7 +513,7 @@ export class UniverseHost {
     this.cadence = options.checkpoints === undefined ? DEFAULT_CHECKPOINT_CADENCE : options.checkpoints;
     this.u.hostJournals = true;
     // The host's part of every batch is handed over at the head of the directory's `flush` (`UniverseCore.hostWrites`).
-    this.u.hostWrites = { write: () => this.writeAhead(), unwritten: () => this.unwrittenIslands.size > 0 || this.unwrittenFars.size > 0 };
+    this.u.hostWrites = { write: () => this.writeAhead(), unwritten: () => this.unwrittenIslands.size > 0 || this.unwrittenFars.size > 0 || (this.cadence !== null && this.seqUnwritten.size > 0) };
   }
 
   /** Tell the listener and every tap. */
@@ -708,6 +710,11 @@ export class UniverseHost {
    * every far set that was touched, the vessels that came to be held, changed, or are no longer held.
    */
   private writeAhead(): void {
+    if (this.seqUnwritten.size > 0) {
+      // (By account id: the order the inputs came in is in the journal, not here.)
+      for (const accountId of [...this.seqUnwritten].sort(byId)) this.put('host', `seq/${accountId}`, this.inputSeq.get(accountId) ?? 0);
+      this.seqUnwritten.clear();
+    }
     if (this.unwrittenIslands.size > 0) {
       for (const h of this.unwrittenIslands) {
         // (Whatever it was stepped since the last batch is in this one: `batchDue`.)
@@ -955,11 +962,13 @@ export class UniverseHost {
       const row = tail[done]!;
       const from = h.island.tick;
       const whole = replayRow(h.island, row, this.codec.resolver, waits, h.inexact === true);
-      // (The ticks its rows of steps stepped it: what the host that wrote them counted toward its next checkpoint.)
-      if (row.kind === 'step') h.stepped += h.island.tick - from;
+      // (The ticks its rows of steps stepped it, an input row's implied steps among them: what the host that wrote
+      // them counted toward its next checkpoint.)
+      const steps = row.kind === 'step' || row.kind === 'input' ? h.island.tick - from : 0;
+      h.stepped += steps;
       // (What the island that wrote the rows carried for its next advance, this one carries: `HostedIsland.carries`.)
-      if (row.kind === 'step' || row.kind === 'advance') h.carries = false;
-      else if (row.kind === 'input' && !((row.input as { tick?: number }).tick! > h.island.tick)) h.carries = true;
+      if (row.kind === 'step' || row.kind === 'advance' || steps > 0) h.carries = false;
+      if (row.kind === 'input' && whole && !((row.input as { tick?: number }).tick! > h.island.tick)) h.carries = true;
       if (!whole) break;
     }
     if (done < tail.length) {
@@ -1230,7 +1239,12 @@ export class UniverseHost {
   }
 
   private row(h: HostedIsland, kind: JournalRow['kind'], tick: number, input: unknown, flush = true, bytes?: Uint8Array): void {
-    if (flush) this.flushRun(h);
+    // PER INPUT ONLY THE INPUT (builder F7, D93). The steps since the island's last row are a row of their own
+    // (`flushRun`) before any row but an INPUT'S: an input row holds the tick the island stood at when it was given,
+    // so it says itself how far the island was stepped before it (`replayRow` steps there, then applies it). A
+    // lobby that steers wrote a `step` row before every input.
+    if (flush && kind === 'input' && tick === h.island.tick && !ruleOff('journal.inputSteps')) h.stepRun = 0;
+    else if (flush) this.flushRun(h);
     const epoch = this.u.islands.get(h.id)?.epoch ?? 0;
     // (`seq`: the row's place in the island's journal, from 0 without gaps: a restart replays the rows from its checkpoint's on.)
     const row: JournalRow = bytes ? { islandId: h.id, epoch, kind, tick, input, seq: h.seq++, bytes } : { islandId: h.id, epoch, kind, tick, input, seq: h.seq++ };
@@ -3014,8 +3028,8 @@ export class UniverseHost {
     const acceptance = this.u.holder.acceptInput(h.id, rec.epoch, stamp, h.island.tick);
     if (!acceptance.accepted) return { acceptance, receipt: null, seq };
     this.inputSeq.set(accountId, seq);
-    // (The number is written with the input it names: a restart does not issue it again.)
-    this.put('host', `seq/${accountId}`, seq);
+    // (The number is written with the batch of the input it names, ONCE PER BATCH with the newest: `writeAhead`. A restart does not issue it again.)
+    this.seqUnwritten.add(accountId);
     const full = { ...input, tick: acceptance.appliedTick, accountId, seq } as IslandInput;
     this.row(h, 'input', h.island.tick, full);
     const receipt = h.island.applyInput(full);
@@ -3373,6 +3387,12 @@ export class ReplayLanding extends Error {}
 function replayRow(island: Island, row: JournalRow, resolver: DefResolver, waits: ((island: Island) => boolean) | null, tolerant = false): boolean {
   switch (row.kind) {
     case 'input':
+      // (The row implies the steps up to the tick the island stood at when the input was given: D93. A journal of
+      // before, with a `step` row ahead of it, finds the island there already.)
+      while (island.tick < row.tick) {
+        if (waits?.(island)) return false;
+        if (island.step().held) return false;
+      }
       island.applyInput(row.input as IslandInput);
       return true;
     case 'step':

@@ -261,12 +261,63 @@ describe('what a host of real islands writes, and what restoring it costs (measu
     120_000,
   );
 
+  // BUILDER F7, the write volume's rest (a): what is written PER INPUT. It was the input's journal row AND a `step`
+  // row before it (the island had been stepped since its last row) AND `host/seq/<account>`; and the pilot's `input`
+  // document once per batch. The row of an input holds the tick the island stood at: it implies the steps up to
+  // that tick (`replayRow` steps there first), and the number of a pilot's last input is written once per batch.
+  rule('journal.inputSteps', 'PER INPUT ONLY THE INPUT: a pilot moves the throttle twice while the island is stepped under thrust: the journal holds the two input rows and NO step row before either; the batch holds `host/seq` of the pilot once, with the newest number; a replay of the journal from the checkpoint and a restart from the store give the island that flew on', async () => {
+    const rg = await hostRig(RULES, { padDuties: false });
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+    const { islandId, island } = rg.seat('ann', 'alpha');
+    rg.run(1);
+    rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.2 }), sasHold: null });
+    rg.run(1.05);
+    rg.u.flush();
+    const checkpoint = rg.host.checkpoint(islandId)!;
+    const from = rg.journal(islandId).length;
+    const batches = rg.storage.batches.length;
+    // Six ticks of steps, an input; six more, another: no batch of the host's own falls between them.
+    rg.run(0.05);
+    const first = rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.3 }), sasHold: null });
+    rg.run(0.05);
+    const second = rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.4 }), sasHold: null });
+    expect(first.receipt?.accepted && second.receipt?.accepted).toBe(true);
+    const rows = rg.journal(islandId).slice(from);
+    expect(rows.map((r) => r.kind)).toEqual(['input', 'input']);
+    expect(rows[0]!.tick).toBeGreaterThan(checkpoint.tick);
+    expect(rows[1]!.tick).toBeGreaterThan(rows[0]!.tick);
+    expect(rows[1]!.tick).toBe(island.tick);
+    // The batch: the two rows, and the pilot's number once, the newest.
+    rg.u.flush();
+    const writes = rg.storage.batches.slice(batches).flatMap((b) => b.writes);
+    expect(writes.filter((w) => w.kind === 'journal').map((w) => (w.kind === 'journal' ? w.row.kind : ''))).toEqual(['input', 'input']);
+    const seqs = writes.filter((w) => w.kind === 'row' && w.table === 'host' && w.key === 'seq/ann');
+    expect(seqs).toHaveLength(1);
+    expect(seqs[0]).toMatchObject({ row: second.seq });
+    // A replay of the journal from the checkpoint is the island (the rows imply the steps between them).
+    const replayed = replayJournal(rg.host.islandDeps, checkpoint.bytes, rg.host.journalOf(islandId, checkpoint.journalIndex));
+    expect(replayed.tick).toBe(island.tick);
+    expect(replayed.hash()).toBe(island.hash());
+    replayed.dispose();
+    // A restart from the store, some steps on.
+    rg.run(0.3);
+    const hash = island.hash();
+    const tick = island.tick;
+    await rg.restore();
+    const again = rg.host.islands.get(islandId)!.island;
+    expect(again.tick).toBe(tick);
+    expect(again.hash()).toBe(hash);
+    rg.host.dispose();
+  }, 120_000);
+
   it('A LOBBY OF 40 PILOTS, each an island of its own, idle (all coasting) and busy (all burning): rows and bytes a second IN TOTAL; the idle lobby is under 10 rows and 2 kB a second, the busy one under 60 kB a second', async () => {
     const lines: string[] = [];
-    // (`steering`: all burning AND every pilot changing the throttle twice a second, eight inputs in every tenth of a second: what a lobby that flies writes.)
-    for (const what of ['idle', 'busy', 'steering'] as const) {
+    // (`steering`: all burning AND every pilot changing the throttle twice a second, eight inputs in every tenth of a second: what a lobby that flies writes.
+    // `steering1s`: the same lobby under a host whose inputs wait for the state's batch, `eventTicks` = `stateTicks`: what the coalescing interval alone buys.)
+    for (const what of ['idle', 'busy', 'steering', 'steering1s'] as const) {
       const busy = what !== 'idle';
-      const rg = await hostRig(RULES, { padDuties: false, recordOps: true });
+      const steers = what === 'steering' || what === 'steering1s';
+      const rg = await hostRig(RULES, { padDuties: false, recordOps: true, ...(what === 'steering1s' ? { checkpoints: { ...DEFAULT_CHECKPOINT_CADENCE, eventTicks: DEFAULT_CHECKPOINT_CADENCE.stateTicks } } : {}) });
       for (let k = 0; k < 40; k++) {
         rg.ship(`p${k}`, `pilot${k}`, { x: 0, y: 30_000 * (k - 20), z: 0 }, v3.zero(), FERRY);
         rg.seat(`pilot${k}`, `p${k}`);
@@ -277,7 +328,7 @@ describe('what a host of real islands writes, and what restoring it costs (measu
       rg.u.flush();
       const from = rg.storage.batches.length;
       const seconds = busy ? 20 : 120;
-      if (what === 'steering') {
+      if (steers) {
         for (let k = 0; k < seconds * 10; k++) {
           for (let j = 0; j < 8; j++) {
             const p = (k * 8 + j) % 40;
@@ -288,7 +339,7 @@ describe('what a host of real islands writes, and what restoring it costs (measu
       } else rg.run(seconds);
       rg.u.flush();
       expect(rg.host.islands.size).toBe(40);
-      lines.push(report(`A LOBBY OF 40, ${what === 'idle' ? 'IDLE (all coasting)' : what === 'busy' ? 'BUSY (all burning)' : 'BUSY AND STEERING (all burning, 80 inputs a second)'}, ${seconds} s`, rg, from, seconds));
+      lines.push(report(`A LOBBY OF 40, ${what === 'idle' ? 'IDLE (all coasting)' : what === 'busy' ? 'BUSY (all burning)' : what === 'steering' ? 'BUSY AND STEERING (all burning, 80 inputs a second)' : 'BUSY AND STEERING, the inputs written with the state (eventTicks = stateTicks)'}, ${seconds} s`, rg, from, seconds));
       const v = volume(rg, from);
       if (what === 'idle') {
         expect(v.writes / seconds).toBeLessThan(10);
@@ -297,9 +348,15 @@ describe('what a host of real islands writes, and what restoring it costs (measu
         // (The lead's target of builder F6's round: the state of forty burning islands at the stated interval.)
         expect(v.bytes / seconds).toBeLessThan(60_000);
       } else {
-        // (Its floor is its inputs, 80 a second of 417 B: 33 kB/s; the rest is the state of the forty islands in every batch.)
+        // PER INPUT ONLY THE INPUT (builder F7): one journal row for each. Everything else is written at most once per
+        // batch with its newest value: the steps of an island (an input row says the tick the island stood at: no
+        // `step` row before it), the number of a pilot's last input (`host/seq`), the pilot's `input` document.
         expect(v.byKind.get('journal input')!.writes).toBe(80 * seconds);
-        expect(v.bytes / seconds).toBeLessThan(150_000);
+        expect(v.byKind.get('journal step')!.writes).toBeLessThanOrEqual(v.batches * 40);
+        expect(v.byKind.get('row host/seq')!.writes).toBeLessThanOrEqual(80 * seconds);
+        expect(v.byKind.get('row input')!.writes).toBeLessThanOrEqual(80 * seconds);
+        // (Its floor is its inputs, 80 a second of 428 B, and the checkpoints: 37 kB/s; the rest is the state of the forty islands in every batch.)
+        expect(v.bytes / seconds).toBeLessThan(what === 'steering' ? 135_000 : 70_000);
       }
       rg.host.dispose();
     }
