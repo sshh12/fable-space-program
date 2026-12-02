@@ -158,7 +158,7 @@ and on the collision surface stay inside the range and no higher above the stabl
 | 10 | The 1 mm at 250 years is met by a function nothing calls | **the claim is withdrawn** (R1.6); the one call is island-core's and moves the golden | |
 | 11 | The Earth is in the equinox-of-date frame | **stated** (R1.5); request solar-system-sim-7 is with shell-menu, open | |
 | 12 | Three things depend on the step sequence | island-core's | |
-| 13 | Sphere events to 1e-3 s | **HELD FOR THE LEAD, not committed** (R2.5) | |
+| 13 | Sphere events to 1e-3 s | **held, not a fault** (the lead, 2026-12-01): measured, kept for the next re-baseline, the patch and its records in docs/qa/v2/held/solar-system-sim-finding13/ (R2.5) | |
 | 14 | The dry run deletes a tree that holds junctions | **fixed** (R1.4) | tests/unit/solar-system/activateLayout.test.ts |
 | 15 | `tidalLock` needs a frozen ellipse | **fixed**: the rate of the mean longitude from a kepler orbit with rates | tests/unit/solar-system/tidalLockRates.test.ts |
 
@@ -203,14 +203,22 @@ src/ui/hud/hud.ts:1276 and src/ui/mfd/mfdPainter.ts:192 read `periapsisAltitude`
 Moon, off by the bulge on a body with a shape (2,355 km shown for 774 km at Jupiter's equator).
 
 Edited beyond the delegation (the contract's four members, the two lines of src/sim/view/snapshot.ts, the fake
-session), each the least that keeps the tree compiling and its suites green; the lead may own or undo them:
+session), each the least that keeps the tree compiling and its suites green; ACCEPTED BY THE LEAD AS MADE
+(2026-12-01), with the regenerated staged terrain, the twenty BY_DESIGN entries of finding 8 and this hand-off's
+commit without the pilot builder's lines:
 src/map/testing/syntheticSnapshots.ts, labs/flight-ui/flightState.ts (the pair, equal to the existing one),
 src/audio/config.ts (two keys in its table of every read-out), tests/unit/fakes/fakeSession.test.ts (the two paths
 beside their twins in the conformance table), tests/unit/sim-world/viewReference.ts (the four added members left
 out of the hashed blocks: with them in, all 200 recorded states differ; with them out, the readouts and patches
 blocks equal the recording in every state but the designed ones).
 
-### R2.5 Finding 13: HELD FOR THE LEAD, not committed, not in the tree
+### R2.5 Finding 13: held, not a fault; not in the tree
+
+THE LEAD'S DECISION (2026-12-01): NOT TAKEN NOW. A sphere event found to 1e-3 s is deterministic and far below the
+model's own error (the patched-conic switch is itself an approximation of kilometres); it does not buy a re-record
+of the golden, the guard, the scenarios and the view reference by itself. It is kept for the next re-baseline that
+happens for another reason: docs/qa/v2/held/solar-system-sim-finding13/ holds the patch, the envelope table, the
+two records and a README (what it changes, what moved, how to apply and prove it). The measurement, as made:
 
 The change is one line: `EVENT_TIME_TOLERANCE` 1e-3 -> 1e-6 in src/sim/orbit/events.ts:23 (the Brent roots and the
 golden-section refinements of the sphere-entry search). It MOVES THE FLIGHT, as expected, and nothing else of
@@ -286,13 +294,13 @@ lunar-direct states of tests/unit/sim-world/viewReference.test.ts; both passed t
 | Finding 7 | **Met** | openRootPatch.test.ts (3) |
 | Finding 9, signatures kept | **Met** for the two edges; the four far shallow minima of the review not reproduced | chainApproach.test.ts (8) |
 | Finding 15 | **Met** | tidalLockRates.test.ts (3) |
-| Finding 13 | **Measured, held** | R2.5 |
+| Finding 13 | **Held, not a fault** (the lead): measured, the patch kept under docs/qa/v2/held/ | R2.5 |
 | Finding 8 in a closed orbit | **Met** | targetInsideSphere.test.ts (3), targetReadout.test.ts |
 | The original flight after every commit on its path | **Met**: 39 of 39 at d534fd6218d2189d, three runs | R2.6 |
 
 ### R2.8 What is left, and for whom
 
-- **The lead**: the decision on finding 13 (R2.5); the Earth's and the Moon's ranges and stable bound are not
+- **The lead**: finding 13 is decided (held, R2.5); the Earth's and the Moon's ranges and stable bound are not
   proven (a pass over their sparse levels and a bound of the `earth-landcover` model would be needed, and their
   declared ranges are on the mission's path); the edits beyond the delegation (R2.4).
 - **island-core**: the trigger of the terrain regime from `stableSurfaceBound` per body (R2.1); `lostDistance`
