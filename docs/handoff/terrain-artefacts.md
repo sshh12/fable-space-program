@@ -123,3 +123,53 @@ the contentHash of both sets (`tests/mission/full-mission.test.ts`), 33 referenc
 pack holds both manifests and the level 0-3 tiles. SO TWO TILE SETS NOW CARRY THE SAME contentHash: the one before
 this job and the one after, which differ in the tiles listed in sections 4 and 5. The pack INDEX hash tells them
 apart (section 9). The contentHash should move when the lead moves the resident levels (section 7).
+
+## 5. The Moon: what was run, and the numbers
+
+`heights_polar.py fetch` (1.51 GB in 52 s), `check`, `bake`, `resident` on 2026-12-02 (UTC); record
+`tools/bake/moon/polar-rebake.json` (per tile: key, vertices changed, largest change with its place, old and new
+SHA-256 and bytes).
+
+**check (the cause, proven).** 234 polar tiles of levels 0 to 6; all 14,159,602 stored vertices poleward of 77
+degrees compared with the first bake's rule evaluated on the fetched rows: **0 differ** (levels 0 to 6: 5,498,
+23,416, 90,680, 356,920, 1,340,184, 3,211,032, 9,131,872 vertices). The encoder keeps the heights of all 234
+files (178 byte for byte; the other 56 differ in the offset field only, which the first bake chose from the
+unrounded extremes).
+
+**bake (written).** Every tile with a vertex poleward of 82.82 degrees, levels 4 to 6: **208 tiles**
+(17,229,444 -> 17,389,806 bytes), none elsewhere:
+
+| Level | Tiles (north + south) | Vertices changed | Largest change, north | Largest change, south | The pole itself, north / south |
+|---|---|---|---|---|---|
+| 4 | 12 + 12 (x 6..9, y 6..9 without the corners, faces 4 and 5) | 361,569 | 1,033 m at 89.86 N | 2,470 m at 89.92 S 135 W (-1,062.5 -> 1,407.5) | -785 -> -10.5 / -552 -> 1,239.5 |
+| 5 | 24 + 24 | 1,277,242 | 1,013 m at 89.88 N | 2,461 m at 89.96 S | -752 -> -8.5 / -458.5 -> 1,241.5 |
+| 6 | 68 + 68 | 4,161,506 | 985 m at 89.95 N | 2,447.5 m at 89.98 S | -772 -> -8.5 / -206.5 -> 1,240 |
+
+The south pole stands on the rim of Shackleton at 1,240 m in all three levels (the first bake had it at -206 to
+-552 m, a different value in every level); the north pole at -8.5 m.
+
+**Against the source on a dense grid** (`out/scratch/terrain-artefacts/moon_verify.py`: 795,000 points per pole,
+every 400 m out to 8.5 degrees; the stored level's Catmull-Rom surface minus the bilinear of the raw 118 m cells;
+RMS / largest, metres, by polar distance; the last column is the control beyond the cap, never touched):
+
+| | 0-0.2 deg | 0.2-0.5 | 0.5-1 | 1-2 | 2-3 | 4-5 | 6-7.18 | 7.18-7.6 (control) |
+|---|---|---|---|---|---|---|---|---|
+| south L6 before | 566 / 2,347 | 159 / 772 | 38 / 285 | 12 / 221 | 6.1 / 105 | 3.3 / 175 | 2.8 / 199 | 2.4 / 89 |
+| south L6 after | 6.4 / 88 | 3.7 / 32 | 3.2 / 34 | 2.9 / 113 | 2.8 / 98 | 2.8 / 171 | 2.8 / 200 | 2.4 / 89 |
+| north L6 before | 335 / 990 | 105 / 415 | 39 / 386 | 16 / 155 | 7.8 / 113 | 3.9 / 125 | 3.1 / 211 | 2.9 / 177 |
+| north L6 after | 3.2 / 21 | 3.1 / 39 | 2.9 / 39 | 2.9 / 82 | 3.2 / 98 | 3.2 / 111 | 3.0 / 208 | 2.9 / 177 |
+| south L5 before / after | 649 / 2,515 -> 7.3 / 63 | 297 -> 5.5 | 99 -> 5.6 | 34 -> 5.0 | 16.5 -> 5.3 | 7.2 -> 5.1 | 5.3 -> 5.2 | 5.0 |
+| south L4 before / after | 980 / 2,512 -> 14.6 / 80 | 642 -> 12.9 | 217 -> 13.4 | 87 -> 12.7 | 42 -> 13.6 | 19 -> 12.5 | 13.7 -> 13.2 | 13.3 |
+| north L5 before / after | 529 / 1,016 -> 5.9 / 30 | 175 -> 6.2 | 81 -> 6.5 | 40 -> 6.5 | 22 -> 6.6 | 9.8 -> 6.7 | 6.5 -> 6.4 | 6.1 |
+| north L4 before / after | 691 / 1,038 -> 15.4 / 95 | 299 -> 18.9 | 154 -> 18.2 | 87 -> 18.8 | 53 -> 18.6 | 26 -> 17.5 | 16.8 -> 16.2 | 15.7 |
+
+After, every ring of every level sits at the control's RMS (the footprint's own smoothing: 2.5-3 m at level 6, 5-7
+m at level 5, 13-19 m at level 4; the largest values are crater walls and are the same in the control). No step
+at the old cap edge: the rings either side of 7.18 degrees read 2.8 and 2.4 m (south L6), 3.0 and 2.9 m (north).
+
+**resident (a report: NOTHING WRITTEN).** See section 7.
+
+**Not rebuilt for the Moon, because nothing derives from these heights**: the albedo (its de-shading reads the
+LOLA source directly and fades out by 69 degrees), the manifest (coverage and scales unchanged). The declared
+elevation range (-9,130 .. 10,790 m) is not from the poles: the re-baked tiles span -5,030 .. 6,122 m within 3.6
+degrees of the south pole.
