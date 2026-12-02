@@ -127,7 +127,7 @@ test('the built page says the game could not be loaded when the program arrives 
   // WAS: the boot screen with "Still loading. If nothing happens, reload the page" after 12 s.
   expect((Date.now() - t0) / 1000).toBeLessThan(10);
   await expect(page.locator('#fsp-gate h1')).toHaveText(/could not be loaded/i);
-  await expect(page.locator('#fsp-gate')).toContainText('the game stopped as it started (boom as it starts)');
+  await expect(page.locator('#fsp-gate')).toContainText('the game stopped as it started: boom as it starts.');
   await expect(page.locator('#fsp-gate button[data-action="reload"]')).toBeVisible();
   expect(await page.locator('#boot-splash').count()).toBe(0);
   await saveScreenshot(page, 'capability-settings', 'gate-built-startFailed');

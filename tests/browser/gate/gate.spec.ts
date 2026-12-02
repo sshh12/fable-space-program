@@ -119,8 +119,8 @@ test('a program that does not arrive ends on a page with Reload, and Reload asks
 
 test('a program that arrives and throws as it starts ends on the load-failure page, not on "Still loading" (review 2, finding 9d)', async ({ browser }) => {
   for (const [name, body, said] of [
-    ['an exception as the module runs', 'throw new Error("boom as it starts");', /the game stopped as it started \(boom as it starts\)/],
-    ['a rejection nobody handles', 'Promise.reject(new Error("the definitions did not parse"));', /the game stopped as it started \(the definitions did not parse\)/],
+    ['an exception as the module runs', 'throw new Error("boom as it starts");', /the game stopped as it started: boom as it starts\./],
+    ['a rejection nobody handles', 'Promise.reject(new Error("the definitions did not parse"));', /the game stopped as it started: the definitions did not parse\./],
   ] as const) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await context.route('**/src/app/main.ts*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body }));

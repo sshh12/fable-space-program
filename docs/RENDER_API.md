@@ -2226,7 +2226,10 @@ coreOf(ctx).quality.onRebuild('mySetting', async (p) => { /* reallocate what p s
   unit test, 1.85 s after a one-second doubled load on the real renderer); a load between the two lines
   moves nothing. A step up that is followed by a trim within 90 frames has failed and the next one waits
   (300 frames, doubling to 4,800). Without a profile, or with one that has no rule, the defaults are the
-  same numbers (`DEFAULT_GOVERNOR`; data/defs/render/quality.json `governor` and `solver.budgetShare`).
+  same numbers (`DEFAULT_GOVERNOR`; data/defs/render/quality.json `governor` and `solver.budgetShare`):
+  `governorRuleOf(profile.governor)` is what `setQuality` takes, so a profile WITHOUT a rule runs on the
+  defaults and never on the rule of the profile that was in force before it (review 2, finding 10: it kept
+  that one's pixel exponent).
   Request capability-settings-7 asks for the member in the contract.
 - A RAISED pixel cap takes effect at once: `setQuality` with a higher cap puts the scale on the new cap on
   the next frame (`governorRetarget`) and the governor judges it after its cooldown. A cap that rose for

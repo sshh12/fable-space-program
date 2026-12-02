@@ -66,6 +66,31 @@ describe('the quality table', () => {
     }
     expect(table.shots.map((s) => s.id)).toEqual(['pad-dawn', 'liftoff', 'leo-terminator', 'cockpit']);
   });
+  it('the recorded needs of the shots are under the 150 MB line, in the unit the line is stated in: megabytes of 10^6 bytes TRANSFERRED (review 2, finding 10)', async () => {
+    // The recording holds response body sizes (what a player downloads). On disk the same files are larger
+    // by the compression of the transfer (the reviewer: 150.9 MB on disk, 145.6 MB over the wire in one run).
+    const needs = await loadNeeds();
+    expect(needs.recorded).toMatch(/response body sizes/);
+    const mb = needs.shots.reduce((a, n) => a + n.bytes, 0) / 1e6;
+    expect(mb).toBeLessThan(150);
+    // The margin is thin and is not this package's to widen: two thirds of it are the vehicle's PNG textures.
+    expect(mb).toBeGreaterThan(100);
+    const vehicle = needs.shots.flatMap((n) => n.paths).filter((p) => p.startsWith('/assets/') && p.endsWith('.png')).length;
+    expect(vehicle).toBeGreaterThan(50);
+  });
+  it('the new numbers of review 2 are data: the hold tolerance beside the share and the pressure line, the canvas rule, the probe factor, the wait bound', () => {
+    expect(table.solver.holdTolerance).toBe(0.02);
+    expect(table.solver.budgetShare + table.solver.holdTolerance).toBeLessThan(table.governor.pressure);
+    expect(table.canvas).toEqual({ regrow: 1.08, extrapolate: 4, settleS: 0.5, settleMaxS: 5, restarts: 2 });
+    expect(table.probe.disagree).toBe(1.5);
+    // The wait for a shot's scene is a safety bound, well above what the reference machine needs for its first, cold one (5 to 9 s).
+    expect(table.calibration.idleWaitS).toBeGreaterThanOrEqual(20);
+    expect(table.benchVersion).toBe(3);
+    const broken = (patch: Record<string, unknown>): unknown => ({ ...raw, ...patch });
+    expect(() => parseQualityTable(broken({ solver: { ...(raw['solver'] as object), holdTolerance: 0.08 } }))).toThrow(/solver.holdTolerance must leave budgetShare \+ holdTolerance under governor.pressure/);
+    expect(() => parseQualityTable(broken({ canvas: { ...(raw['canvas'] as object), regrow: 1.2 } }))).toThrow(/canvas.regrow must be at most governor.pressure \/ solver.budgetShare/);
+    expect(() => parseQualityTable(broken({ canvas: undefined }))).toThrow(/canvas must be an object/);
+  });
   it('refuses a malformed table with the field', () => {
     const broken = (patch: Record<string, unknown>): unknown => ({ ...raw, ...patch });
     expect(() => parseQualityTable(broken({ classHint: { discrete: 'epic', unknown: 'low', integrated: 'low' } }))).toThrow(/classHint.discrete/);

@@ -9,8 +9,9 @@
  *    canvas and the result names it (it was: stored as a calibration with no note);
  *  - a calibration made in a 1280 x 720 window and then applied to 2560 x 1440: the record is solved again
  *    from its shots for the new canvas, and the governor holds it at its cap;
- *  - two visible pages calibrating at once: the second is refused by the lock, flies nothing, and reads the
- *    first one's record afterwards (it was: both ran, each lift-off 53 % slower than alone, both stored).
+ *  - two visible pages of the game: neither calibrates while the other draws (each says that it draws, by a
+ *    shared lock); with the other tab closed the run flies alone and holds the origin's lock for its length
+ *    (it was: both ran, each lift-off 53 % slower than alone, both stored).
  * Output: out/capability-settings/ownership.json.
  *
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/ownership.perf.spec.ts --project=perf
@@ -19,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { parseQualityTable, presetProfile, type CalibrationResult, type StoredGraphics } from '@/bench';
-import { assertDiscreteGpu, expect, expectNoErrors, openPage, test, withGpuLock } from '../harness';
+import { appUrl, assertDiscreteGpu, expect, expectNoErrors, openPage, test, withGpuLock } from '../harness';
 
 test.setTimeout(30 * 60_000);
 
@@ -141,7 +142,7 @@ test('one page: a second calibrate() joins, a change from outside aborts, a resi
   });
 });
 
-test('two visible pages of the game: the second is refused by the lock and takes the first one record', async ({ context, pageLog }) => {
+test('two visible pages of the game: neither calibrates while the other draws; alone, the run holds the lock of the origin for its length', async ({ context, pageLog }) => {
   await withGpuLock(async () => {
     const pages = [await context.newPage(), await context.newPage()];
     for (const p of pages) {
@@ -152,25 +153,42 @@ test('two visible pages of the game: the second is refused by the lock and takes
     }
     await pages[0]!.evaluate(() => window.__bench!.forget());
     const visible = await Promise.all(pages.map((p) => p.evaluate(() => document.visibilityState)));
+    // Both pages draw, and say so: a run in either is refused at once, with what to do.
     await start(pages[0]!, 'a');
     await pages[1]!.waitForTimeout(300);
     await start(pages[1]!, 'b');
-    const b = await finished(pages[1]!, 'b');
-    const a = await finished(pages[0]!, 'a');
+    const [a, b] = [await finished(pages[0]!, 'a'), await finished(pages[1]!, 'b')];
     record['twoPages'] = { visible, a, b };
     save();
-    expect('error' in b && b.error).toMatchObject({ name: 'CalibrationBusy', where: 'otherPage' });
-    expect(b.s).toBeLessThan(2);
-    expect('result' in a).toBe(true);
-    if (!('result' in a)) return;
-    const liftoff = a.result.shots.find((m) => m.shotId === 'liftoff')!;
-    console.log(`[ownership] two pages (${visible.join(', ')}): the first ${describeResult(a.result)}, lift-off p95 ${liftoff.gpuP95.toFixed(2)} ms over ${liftoff.frames} frames; the second was refused after ${b.s.toFixed(2)} s: ${'error' in b ? b.error.message : ''}`);
-    expect([a.result.outcome, a.result.preset]).toEqual(['calibrated', 'ultra']);
-    // The second page flew nothing, and reads the record the first one stored (the store is the origin's).
-    expect(await pages[1]!.evaluate(() => window.__bench!.progress.length)).toBe(0);
-    expect(await stored(pages[1]!)).toMatchObject({ origin: 'calibration', preset: 'ultra', measuredAt: (await stored(pages[0]!))!.measuredAt });
-    // And the lock is free again: the second page may calibrate now (not flown here: one run is the proof above).
-    expect(await pages[1]!.evaluate(() => navigator.locks.query().then((q) => (q.held ?? []).map((l) => l.name)))).toEqual([]);
+    console.log(`[ownership] two pages (${visible.join(', ')}), both asked to calibrate: ${JSON.stringify('error' in a ? a.error : 'ran')} after ${a.s.toFixed(2)} s; ${JSON.stringify('error' in b ? b.error : 'ran')} after ${b.s.toFixed(2)} s`);
+    expect('error' in a && a.error).toMatchObject({ name: 'CalibrationBusy', where: 'otherPageDrawing' });
+    expect('error' in b && b.error).toMatchObject({ name: 'CalibrationBusy' });
+    expect(Math.max(a.s, b.s)).toBeLessThan(2);
+    expect(await Promise.all(pages.map((p) => p.evaluate(() => window.__bench!.progress.length)))).toEqual([0, 0]);
+    expect(await stored(pages[0]!)).toBeNull();
+
+    // The other tab closed: the run flies, alone on the GPU, and holds the origin's lock for its length.
+    await pages[1]!.close();
+    const light = await context.newPage();
+    await light.goto(appUrl('/defs/render/quality.json'));
+    const lockFree = (): Promise<boolean> => light.evaluate(() => navigator.locks.request('fsp.calibration', { ifAvailable: true }, (lock) => lock !== null));
+    expect(await lockFree()).toBe(true);
+    await start(pages[0]!, 'alone');
+    await light.waitForTimeout(5000);
+    const during = await lockFree();
+    const alone = await finished(pages[0]!, 'alone');
+    const after = await lockFree();
+    record['alone'] = { alone, lockFree: { during, after } };
+    save();
+    expect('result' in alone).toBe(true);
+    if (!('result' in alone)) return;
+    const liftoff = alone.result.shots.find((m) => m.shotId === 'liftoff')!;
+    console.log(`[ownership] with the other tab closed: ${describeResult(alone.result)}, lift-off p95 ${liftoff.gpuP95.toFixed(2)} ms over ${liftoff.frames} frames; the origin's lock free during the run: ${during}, after it: ${after}`);
+    expect([during, after]).toEqual([false, true]);
+    expect([alone.result.outcome, alone.result.preset]).toEqual(['calibrated', 'ultra']);
+    // Alone it draws every frame of the shot (the disturbed run of run10 drew 120 of 240).
+    expect(liftoff.frames).toBeGreaterThan(200);
+    expect(await stored(pages[0]!)).toMatchObject({ origin: 'calibration', preset: 'ultra', canvasPx: [1920, 1080] });
     await expectNoErrors(pages[0]!, pageLog);
   });
 });

@@ -20,15 +20,30 @@
  * stores nothing and keeps the profile it has. What it shows is `busyLine`; when the other page is done
  * (`whenCalibrationFree`) it reads the record that page stored (`startGraphics` again: the store is the
  * origin's, the adapter is the same) and applies it.
+ *
+ * A PAGE THAT ONLY DRAWS DISTURBS A RUN AS WELL (measured on the reference GPU, 2026-12-02: a second
+ * visible page of the game, not calibrating, and the lift-off of the page that was read 7.09 ms over 120
+ * frames where it reads about 4.5 ms over 240 alone). So a page that is drawing the game says so:
+ * `announceDrawing(navigator.locks)` holds the SHARED lock `fsp.drawing` until the function it returns is
+ * called (a host holds it while its document is visible and gives it up while hidden: a hidden tab draws
+ * nothing). A run that has the calibration lock then asks who else holds the drawing lock, and is refused
+ * with `CalibrationBusy('otherPageDrawing')` when another page does: nothing is flown, the player is told to
+ * close or hide the other tab (`busyLine`). Without the Web Locks API no page can say that it draws, and
+ * only the lease stands. A page that comes up and draws in the middle of a run is not seen (the question is
+ * asked once, at the start).
  */
 export const CALIBRATION_LOCK = 'fsp.calibration';
+/** The shared lock a page holds while it draws the game. */
+export const DRAWING_LOCK = 'fsp.drawing';
 export const CALIBRATION_LEASE_KEY = 'fsp.calibration.lease';
 /** How long a lease stands after its last renewal, ms: longer than the longest step of a run (a shot's wait, settle and measure). */
 export const CALIBRATION_LEASE_MS = 60_000;
 
 /** The slice of `navigator.locks` that is used. */
 export interface LockManagerLike {
-  request<T>(name: string, options: { ifAvailable?: boolean }, callback: (lock: unknown) => Promise<T> | T): Promise<T>;
+  request<T>(name: string, options: { ifAvailable?: boolean; mode?: 'shared' | 'exclusive' }, callback: (lock: unknown) => Promise<T> | T): Promise<T>;
+  /** The locks held in the origin now, each with the client (page or worker) that holds it. */
+  query?(): Promise<{ held?: { name?: string; clientId?: string }[] }>;
 }
 
 /** What a page gives a run to be alone on the GPU: `{ locks: navigator.locks, storage: localStorage }`. */
@@ -42,17 +57,51 @@ export interface CalibrationExclusive {
   id?: string;
 }
 
-/** A run is already in flight: in this page ('running') or in another page of the game ('otherPage'). Nothing was flown, applied or stored. */
+/**
+ * A run cannot be alone on the GPU: one is already in flight in this page ('running'), another page of the
+ * game is calibrating ('otherPage'), or another page of the game is drawing ('otherPageDrawing'). Nothing
+ * was flown, applied or stored.
+ */
 export class CalibrationBusy extends Error {
-  constructor(readonly where: 'running' | 'otherPage') {
-    super(where === 'running' ? 'calibration: a run is already in flight in this page' : 'calibration: another page of the game is calibrating');
+  constructor(readonly where: 'running' | 'otherPage' | 'otherPageDrawing') {
+    super(where === 'running' ? 'calibration: a run is already in flight in this page' : where === 'otherPage' ? 'calibration: another page of the game is calibrating' : 'calibration: another page of the game is drawing');
     this.name = 'CalibrationBusy';
   }
 }
 
 /** What the page that was refused shows instead of the pre-flight check. */
 export const busyLine = (e: CalibrationBusy): string =>
-  e.where === 'otherPage' ? 'Another tab of the game is checking the graphics · this tab keeps its settings and takes the result when that tab is done' : 'The graphics check is already running';
+  e.where === 'otherPage'
+    ? 'Another tab of the game is checking the graphics · this tab keeps its settings and takes the result when that tab is done'
+    : e.where === 'otherPageDrawing'
+      ? 'The game is open in another tab · close or hide that tab to check the graphics here'
+      : 'The graphics check is already running';
+
+/**
+ * This page draws the game: say so to the other pages of the origin until the returned function is called
+ * (a host calls this when its document becomes visible and the returned function when it is hidden). Does
+ * nothing where the browser has no Web Locks.
+ */
+export function announceDrawing(locks: LockManagerLike | null | undefined): () => void {
+  if (!locks) return () => undefined;
+  let release: (() => void) | null = null;
+  let over = false;
+  void Promise.resolve(
+    locks.request(DRAWING_LOCK, { mode: 'shared' }, () => (over ? undefined : new Promise<void>((r) => (release = r)))),
+  ).catch(() => undefined);
+  return () => {
+    over = true;
+    if (release) release();
+  };
+}
+
+/** How many OTHER pages of the origin hold the drawing lock now (this page is the holder of the calibration lock). */
+async function othersDrawing(locks: LockManagerLike): Promise<number> {
+  if (!locks.query) return 0;
+  const held = (await locks.query()).held ?? [];
+  const me = held.find((l) => l.name === CALIBRATION_LOCK)?.clientId;
+  return new Set(held.filter((l) => l.name === DRAWING_LOCK && l.clientId !== me).map((l) => l.clientId)).size;
+}
 
 interface Lease {
   id: string;
@@ -88,8 +137,10 @@ function writeLease(storage: Pick<Storage, 'getItem' | 'setItem'>, lease: Lease)
 export async function exclusively<T>(x: CalibrationExclusive | undefined, run: (renew: () => void) => Promise<T>): Promise<T> {
   if (!x) return run(() => undefined);
   if (x.locks) {
-    return x.locks.request(CALIBRATION_LOCK, { ifAvailable: true }, async (lock) => {
+    const locks = x.locks;
+    return locks.request(CALIBRATION_LOCK, { ifAvailable: true }, async (lock) => {
       if (!lock) throw new CalibrationBusy('otherPage');
+      if ((await othersDrawing(locks)) > 0) throw new CalibrationBusy('otherPageDrawing');
       return run(() => undefined);
     });
   }

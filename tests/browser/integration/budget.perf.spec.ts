@@ -173,8 +173,9 @@ for (const { checkpoint, kind, scene, index } of ROWS) {
     test.setTimeout(40 * 60_000);
     let info!: LabInfo;
     const measureLoad = (): Promise<Row> => withGpuLock(async (): Promise<Row> => {
-      // BUDGET_LOOK=1|2 (capability-settings): the page on that display curve (`corelook=`, RENDER_API 13.1), for an A/B of a row.
-      const look = process.env.BUDGET_LOOK === '1' || process.env.BUDGET_LOOK === '2' ? `&corelook=${process.env.BUDGET_LOOK}` : '';
+      // BUDGET_LOOK=3 (capability-settings): the page with the shipped look named in its address (`corelook=3`, RENDER_API 13.1;
+      // the candidates 1 and 2 this option once took are gone from the tone mapper's switch since 45ecd585). Without it the page is on the default, which is look 3.
+      const look = process.env.BUDGET_LOOK === '3' ? '&corelook=3' : '';
       info = await openIntegration(page, `${scene.query}&hud=0&perf=features&scale=1&governor=off&ballast=1${look}`);
       // BUDGET_QUALITY=ultra (capability-settings): the Ultra preset applied through Renderer.setQuality before the
       // measurement, every declared setting at 'ultra' and the 3.7 MP cap (the table is stated at Ultra).

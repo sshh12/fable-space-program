@@ -169,6 +169,8 @@ test('the calibration on the reference GPU: seed preset first, refused until res
     expect(await page.evaluate(() => window.__bench!.resident())).toBe(true);
     save();
 
+    // What the page waited for so far (the first visit of every shot, for the needs): the cold first look at the pad is in it.
+    const visits = await page.evaluate(() => window.__bench!.idleLog.slice());
     const w0 = Date.now();
     const result: CalibrationResult = await page.evaluate(() => window.__bench!.calibrate());
     const wallS = (Date.now() - w0) / 1000;
@@ -177,8 +179,9 @@ test('the calibration on the reference GPU: seed preset first, refused until res
     console.log(`[bench] reference, ${wallS.toFixed(1)} s: ${line(result)}`);
     for (const s of result.shots) console.log(`[bench]   ${s.shotId}: p95 ${s.gpuP95.toFixed(2)} mean ${s.gpuMean.toFixed(2)} cpu p95 ${s.cpuP95.toFixed(2)} frames ${s.frames} ${JSON.stringify(Object.fromEntries(Object.entries(s.groups).map(([k, v]) => [k, Number(v.toFixed(3))])))}`);
     // What each flight waited for before it settled and measured: the scene (who was not idle) and the exposure.
-    const waits = await page.evaluate(() => window.__bench!.idleLog.slice());
+    const waits = (await page.evaluate(() => window.__bench!.idleLog.slice())).slice(visits.length);
     record['referenceWaits'] = waits;
+    record['referenceVisits'] = visits;
     save();
     console.log(`[bench] the waits of the flights (seconds into the wait, who was not ready): ${waits.map((w) => `${w.shot} ${w.s.toFixed(2)} ${w.busy.join('+') || 'ready'}`).join(' | ')}`);
     expect(wallS).toBeLessThan(30);
@@ -186,10 +189,15 @@ test('the calibration on the reference GPU: seed preset first, refused until res
     expect(result.preset).toBe('ultra');
     // THE BOUND IS NOT WHAT ENDS A WAIT ON THIS MACHINE (review 2, finding 10): every flight's scene was in before
     // idleWaitS (the first, cold one included), and no shot says it was measured while the scene was loading.
-    const firstReady = waits.find((w) => w.busy.length === 0);
-    console.log(`[bench] the first flight's scene was ready ${firstReady ? firstReady.s.toFixed(2) : '?'} s into its wait (the bound is ${table.calibration.idleWaitS} s)`);
-    expect(firstReady).toBeDefined();
-    expect(firstReady!.s).toBeLessThan(table.calibration.idleWaitS - 1);
+    // The longest wait of a flight of this calibration (the scene had been visited: what the app has behind its
+    // title), and the cold first look at the pad straight after the page came up (the needs' visit above).
+    const longest = Math.max(0, ...waits.map((w) => w.s));
+    const cold = visits.find((w) => w.busy.length === 0);
+    record['referenceWaitsLongestS'] = longest;
+    console.log(`[bench] the flights' scenes were ready at most ${longest.toFixed(2)} s into their wait; the cold first look at the pad needed ${cold ? cold.s.toFixed(2) : '?'} s (the bound is ${table.calibration.idleWaitS} s; it was 8 s)`);
+    expect(longest).toBeLessThan(table.calibration.idleWaitS - 1);
+    expect(cold).toBeDefined();
+    expect(cold!.s).toBeLessThan(table.calibration.idleWaitS - 1);
     expect(result.notes.filter((n) => /still loading/.test(n))).toEqual([]);
     // The result names its canvas, and holds where the governor holds (review 2, findings 1 and 2).
     expect(result.displayPx).toEqual([2560, 1440]);

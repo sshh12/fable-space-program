@@ -111,6 +111,15 @@ export function loadFailedCopy(message: string): Copy {
   };
 }
 
+/** The program arrived and threw as it started (review 2, finding 9d): the same page, saying that and what was thrown. */
+export function startFailedCopy(message: string): Copy {
+  return {
+    headline: 'The game could not be loaded',
+    body: `Your computer can run it, but the game stopped as it started: ${message}.`,
+    steps: ['Reload the page.', 'If it keeps failing, the game may be in the middle of an update: try again in a minute. "Copy report" holds what your browser reported.'],
+  };
+}
+
 /** The style of the gate's pages (one element, `#fsp-gate-style`; a Content-Security-Policy must allow it: tools/server/gatePlugin.ts lists its hash). */
 export const GATE_CSS = `
 #fsp-gate{position:fixed;inset:0;z-index:1000;overflow:auto;background:radial-gradient(120% 90% at 50% 30%,#0c1522 0%,#070b12 55%,#04060a 100%);color:#eef4fb;font:15px/1.5 Bahnschrift,'DIN Alternate','Segoe UI',system-ui,sans-serif}
@@ -302,6 +311,11 @@ export function showBlockPage(report: GateReport, urls: BlockPageUrls, insecure:
 /** Replace the boot screen with "the game could not be loaded" and Reload (the gate passed; the main bundle did not arrive). */
 export function showLoadFailed(report: GateReport, message: string, urls: BlockPageUrls): HTMLElement {
   return showPage('loadFailed', loadFailedCopy(message), report, urls, false);
+}
+
+/** Replace the boot screen with "the game could not be loaded" for a program that arrived and threw as it started. */
+export function showStartFailed(report: GateReport, message: string, urls: BlockPageUrls): HTMLElement {
+  return showPage('loadFailed', startFailedCopy(message), report, urls, false);
 }
 
 /** The non-blocking findings over the game (a small window, no audio, an untested browser), dismissible. */

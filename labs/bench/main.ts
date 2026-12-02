@@ -41,6 +41,7 @@ import { createLabApp, lookRotation } from '@/render/core/lab';
 import { createFetchTileSource, createTerrainProvider } from '@/terrain';
 import { createMfdPainter, createNavballRenderer } from '@/ui';
 import {
+  announceDrawing,
   CalibrationNotReady,
   fitToCanvas,
   GRAPHICS_STORE_KEY,
@@ -277,6 +278,18 @@ async function main(): Promise<void> {
   const resident = new Set<string>();
   let prefetchFailed: string[] = [];
   const visible = (): boolean => document.visibilityState === 'visible';
+  // This page draws the game while it is visible: it says so to the other pages of the origin (a run in another
+  // tab is refused while this one draws, and this one's while another does).
+  let stopDrawing: (() => void) | null = null;
+  const announce = (): void => {
+    if (visible() && !stopDrawing) stopDrawing = announceDrawing(navigator.locks ?? null);
+    else if (!visible() && stopDrawing) {
+      stopDrawing();
+      stopDrawing = null;
+    }
+  };
+  document.addEventListener('visibilitychange', announce);
+  announce();
 
   const host: CalibrationHost = {
     settings: () => app.renderer.core.quality.settings(),

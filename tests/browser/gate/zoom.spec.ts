@@ -23,6 +23,8 @@ import { chromeArgs } from '../chromeArgs';
 import { appUrl, expect, test } from '../harness';
 
 test.setTimeout(10 * 60_000);
+// No emulation at all: a device scale factor forced by the test runner would hide what the zoom does to the ratio.
+test.use({ viewport: null, deviceScaleFactor: undefined });
 
 const OUT = path.resolve(import.meta.dirname, '..', '..', '..', 'out', 'capability-settings');
 const ZOOMS = [1, 1.1, 1.25, 1.5, 0.9, 0.75];
@@ -48,7 +50,7 @@ test('page zoom moves the device pixel ratio and not the screen; the gate displa
     const level = Math.log(zoom) / Math.log(1.2);
     fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
     fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ partition: { default_zoom_level: { x: level }, per_host_zoom_levels: { x: { [host]: { last_modified: '13370000000000000', zoom_level: level } } } } }));
-    const context = await chromium.launchPersistentContext(profile, { channel: process.env.E2E_CHANNEL ?? 'chrome', headless: !process.env.E2E_HEADED, args: [...chromeArgs(), '--window-size=1600,900'], viewport: null });
+    const context = await chromium.launchPersistentContext(profile, { channel: process.env.E2E_CHANNEL ?? 'chrome', headless: !process.env.E2E_HEADED, args: [...chromeArgs(), '--window-size=1600,900'], viewport: null, deviceScaleFactor: undefined });
     try {
       // The program is not what is looked at here: an empty module in its place (the gate asks for it after its pass).
       await context.route('**/src/app/main.ts*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.__programAsked = true;' }));

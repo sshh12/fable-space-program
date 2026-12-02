@@ -24,7 +24,7 @@
  * `<meta name="fsp-status" content="...">` and `<meta name="fsp-credits" content="...">`.
  */
 import { browserEnv, runGate, type GateEnv, type GateResult } from './checks';
-import { showBanner, showBlockPage, showLoadFailed } from './page';
+import { showBanner, showBlockPage, showLoadFailed, showStartFailed } from './page';
 import { contextOf, type CalibrationContext, type GateReport } from './report';
 
 /** What the gate leaves for the app at `window.__fspGate`. */
@@ -98,11 +98,15 @@ export async function startGate(opts: GateStart = {}): Promise<GateResult> {
     document.documentElement.dataset['gate'] = 'loadFailed';
     showLoadFailed(report, message, urls);
   };
+  const startFailed = (message: string): void => {
+    document.documentElement.dataset['gate'] = 'loadFailed';
+    showStartFailed(report, message, urls);
+  };
   // A program that ARRIVES AND THROWS AS IT STARTS (review 2, finding 9d): until the program has taken the
   // boot screen away (it removes #boot-splash when its own loading screen is up), an uncaught error or an
   // unhandled rejection of the page shows the load-failed page with what was thrown, instead of the boot
   // screen's "Still loading" line. Once the boot screen is gone the program owns its errors.
-  const stop = watchStart(loadFailed);
+  const stop = watchStart(startFailed);
   try {
     const main = meta('fsp-main', '');
     if (opts.loadMain) await opts.loadMain();
@@ -134,7 +138,7 @@ function watchStart(failed: (message: string) => void): () => void {
     stop();
     // The program has started (its loading screen replaced the boot screen): from here on its errors are its own.
     if (!document.getElementById(BOOT_SCREEN_ID)) return;
-    failed(`the game stopped as it started (${what instanceof Error ? what.message : String(what)})`);
+    failed(what instanceof Error ? what.message : String(what));
   };
   function onError(e: ErrorEvent): void {
     told(e.error !== undefined && e.error !== null ? e.error : e.message);

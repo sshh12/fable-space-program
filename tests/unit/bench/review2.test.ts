@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { governorBudgetMs, NATIVE_PIXEL_CAP, type ResolutionProfile } from '@/render/core/quality';
 import {
+  announceDrawing,
   busyLine,
   CALIBRATION_LEASE_KEY,
   CALIBRATION_LEASE_MS,
@@ -298,26 +299,71 @@ describe('finding 4: a run owns the renderer', () => {
     expect(startGraphics(input(s)).calibrationDue).toBe('firstRun');
   });
 
-  /** A LockManager for the pages of one origin, as far as the calibration uses it. */
-  function lockManager(): LockManagerLike {
-    const held = new Set<string>();
-    const waiting = new Map<string, (() => void)[]>();
+  /**
+   * The lock managers of the pages of one origin, as far as the calibration uses them: `origin()` is the
+   * shared state, `page(id)` one page's `navigator.locks` (exclusive and shared locks, `ifAvailable`, `query`).
+   */
+  function origin(): { page(id: string): LockManagerLike } {
+    const held: { name: string; clientId: string; mode: 'shared' | 'exclusive' }[] = [];
+    const waiting: { name: string; mode: 'shared' | 'exclusive'; go: () => void }[] = [];
+    const free = (name: string, mode: 'shared' | 'exclusive'): boolean => held.filter((h) => h.name === name).every((h) => mode === 'shared' && h.mode === 'shared');
+    const wake = (): void => {
+      for (const w of [...waiting]) {
+        if (!free(w.name, w.mode)) continue;
+        waiting.splice(waiting.indexOf(w), 1);
+        w.go();
+      }
+    };
     return {
-      async request<T>(name: string, o: { ifAvailable?: boolean }, cb: (lock: unknown) => Promise<T> | T): Promise<T> {
-        if (held.has(name)) {
-          if (o.ifAvailable) return cb(null);
-          await new Promise<void>((r) => waiting.set(name, [...(waiting.get(name) ?? []), r]));
-        }
-        held.add(name);
-        try {
-          return await cb({ name });
-        } finally {
-          held.delete(name);
-          waiting.get(name)?.shift()?.();
-        }
-      },
+      page: (clientId) => ({
+        async request<T>(name: string, o: { ifAvailable?: boolean; mode?: 'shared' | 'exclusive' }, cb: (lock: unknown) => Promise<T> | T): Promise<T> {
+          const mode = o.mode ?? 'exclusive';
+          if (!free(name, mode)) {
+            if (o.ifAvailable) return cb(null);
+            await new Promise<void>((go) => waiting.push({ name, mode, go }));
+          }
+          const entry = { name, clientId, mode };
+          held.push(entry);
+          try {
+            return await cb({ name, mode });
+          } finally {
+            held.splice(held.indexOf(entry), 1);
+            wake();
+          }
+        },
+        query: async () => ({ held: held.map((h) => ({ name: h.name, clientId: h.clientId })) }),
+      }),
     };
   }
+  const lockManager = (): LockManagerLike => origin().page('only');
+
+  it('a page of the game that is only DRAWING disturbs a run as well: the run is refused while another page draws, and flies when that page is hidden', async () => {
+    // MEASURED (run10, two visible pages, one calibrating): the lift-off 7.09 ms over 120 frames, against about 4.5 ms over 240 alone.
+    const o = origin();
+    const a = fakeHost(1);
+    const stopB = announceDrawing(o.page('b'));
+    const stopA = announceDrawing(o.page('a'));
+    await Promise.resolve();
+    const refused = await runCalibration(a, table, opts({ exclusive: { locks: o.page('a') } })).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(refused).toMatchObject({ name: 'CalibrationBusy', where: 'otherPageDrawing' });
+    expect(busyLine(refused as CalibrationBusy)).toBe('The game is open in another tab · close or hide that tab to check the graphics here');
+    expect(a.runs).toHaveLength(0);
+    // The lock is not kept by the refusal, and the page's own drawing does not count against it.
+    stopB();
+    await Promise.resolve();
+    expect((await runCalibration(a, table, opts({ exclusive: { locks: o.page('a') } }))).outcome).toBe('calibrated');
+    stopA();
+    // Two workers and a page that draw are told apart by their client: one other page is one other page.
+    const stops = [announceDrawing(o.page('b')), announceDrawing(o.page('b'))];
+    await Promise.resolve();
+    await expect(runProbe(a, table, opts({ exclusive: { locks: o.page('a') } }))).rejects.toMatchObject({ where: 'otherPageDrawing' });
+    for (const stop of stops) stop();
+    // A browser without the Web Locks API has nothing to announce with.
+    expect(announceDrawing(null)()).toBeUndefined();
+  });
 
   it('two pages of the game: the second is refused by the lock, flies nothing, and is told when the first is done', async () => {
     // WAS: both ran; the lift-off's p95 read 6.90 and 6.89 ms against 4.52 ms alone, and both stored.
