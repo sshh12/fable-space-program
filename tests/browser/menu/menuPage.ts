@@ -160,6 +160,19 @@ export function clipped(page: Page): Promise<string[]> {
         if (r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5) out.push(`${name(c)} is cut by ${name(bar)}`);
       }
     }
+    // No control is wider than its own box (a long name pushes nothing out of a button or a row).
+    for (const c of Array.from(root.querySelectorAll<HTMLElement>('[data-focus]'))) {
+      if (c.offsetParent === null || c instanceof HTMLInputElement) continue;
+      const b = c.getBoundingClientRect();
+      for (const k of Array.from(c.querySelectorAll<HTMLElement>('*'))) {
+        if (k.offsetParent === null) continue;
+        const r = k.getBoundingClientRect();
+        if (r.width >= 1 && (r.left < b.left - 0.5 || r.right > b.right + 0.5)) {
+          out.push(`${name(k)} sticks out of ${name(c)}`);
+          break;
+        }
+      }
+    }
     // A box with more below says so, and scrolls.
     for (const box of Array.from(root.querySelectorAll<HTMLElement>('.sh-scrollbox'))) {
       const s = box.querySelector<HTMLElement>(':scope > .sh-scroll');
@@ -266,6 +279,17 @@ export async function textContrast(page: Page, opts: { captures?: number; spanFr
         .filter((r) => r.r - r.l > 2 && r.b - r.t > 2)
         .map((r) => ({ x: r.l, y: r.t, w: r.r - r.l, h: r.b - r.t }));
       if (rects.length === 0) continue;
+      // Text that a card holding the menu COVERS is not seen at all: it is not text the player reads now.
+      const dialog = document.querySelector('.sh-dialog');
+      if (dialog && !dialog.contains(host)) {
+        const d = dialog.getBoundingClientRect();
+        const seen = rects.filter((r) => !(r.x >= d.left && r.x + r.w <= d.right && r.y >= d.top && r.y + r.h <= d.bottom));
+        if (seen.length === 0) continue;
+        rects.length = 0;
+        // A rectangle the card cuts across is left out too: only what lies wholly outside the card is measured.
+        for (const r of seen) if (r.x + r.w <= d.left || r.x >= d.right || r.y + r.h <= d.top || r.y >= d.bottom) rects.push(r);
+        if (rects.length === 0) continue;
+      }
       const rgba = parse(cs.color);
       rgba[3] *= opacity;
       out.push({ text: t.slice(0, 60), rects, rgba, px: parseFloat(cs.fontSize), disabled: host.closest('[aria-disabled="true"]') !== null });

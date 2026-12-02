@@ -161,7 +161,7 @@ export function rulesView(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'
         id: 'docked',
         field: 'expiry.unownedAssemblyRetention',
         label: 'A docked ship',
-        value: 'Stays with its station',
+        value: 'Stays docked',
         caption: 'It is never removed alone. A station lives as long as its most recently active owner.',
       },
       {

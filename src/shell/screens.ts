@@ -929,7 +929,7 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
   const foot = el('div', 'sh-group');
   const queue = waitingHere() ? queueCard(ctx) : null;
   const closed = !ctx.practice ? liveClosedReason(ctx) : null;
-  const launch = primary('launch-commit', 'Launch', `${pad.name} · ${site.name}`, () => ctx.launch(request()), deps.keys.label('Enter'), closed);
+  const launch = primary('launch-commit', 'Launch', pad.name, () => ctx.launch(request()), deps.keys.label('Enter'), closed);
   if (queue) foot.append(queue.root);
   else foot.append(launch.root);
   const live = (): void => {

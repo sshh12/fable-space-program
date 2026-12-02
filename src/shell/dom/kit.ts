@@ -216,6 +216,8 @@ const SHELL_CSS = `
   font-family: ${F.display}; font-weight: 700; font-size: max(24px, calc(3 * var(--u))); letter-spacing: 0.03em; }
 .sh-btn.sh-primary .sh-key { border-color: rgba(20, 16, 10, 0.55); color: #14100A; }
 .sh-btn.sh-primary.is-focus { box-shadow: inset 0 0 0 2px #14100A, 0 0 0 2px var(--accent); }
+.sh-btn.sh-primary > span:first-child { flex: 1 1 auto; min-width: 0; }
+.sh-btn.sh-primary > span:first-child > * { display: block; overflow: hidden; text-overflow: ellipsis; }
 .sh-btn.sh-primary small { display: block; font-family: ${F.label}; font-weight: 600; font-size: var(--f-label); letter-spacing: 0.1em; opacity: 0.9; }
 .sh-btn[aria-disabled="true"], .sh-root button.sh-btn.sh-primary[aria-disabled="true"] { background: none; border-style: dashed; border-color: var(--line-2); color: var(--ink); cursor: default; }
 .sh-btn.sh-primary[aria-disabled="true"] .sh-key { display: none; }
