@@ -34,6 +34,7 @@ import {
   findImpact,
   findSoiEntry,
   nextApsisTime,
+  nextRadiusCrossing,
   soiExitTime,
   surfaceRadiusInertial,
   timeOfTrueAnomaly,
@@ -46,8 +47,10 @@ import { nodesVersusPlane } from './relative';
 /** Patches per list (ARCHITECTURE 8.4: a Mars return alone is six to eight; a moon tour more). */
 export const DEFAULT_MAX_PATCHES = 16;
 /**
- * Horizon of an open trajectory about a body without a sphere of influence (the root), s (60 days), counted
- * from the start of each list, from every applied node and from every sphere-of-influence change.
+ * The horizon v1 gave an open trajectory about a body without a sphere of influence (the root), s (60 days). It is
+ * no default any more (review 1, finding 7: a path out of the root's system was cut after 60 days, 140 days short
+ * of the sphere it was built to enter): such a patch runs to `PredictOptions.lostDistance` or MAX_PATCH_SPAN
+ * unless a caller passes a `horizon`; a caller that wants v1's passes this.
  */
 export const DEFAULT_HORIZON = 60 * 86400;
 /** No patch is predicted further than this from its start, s (40 years; ARCHITECTURE 8.4). */
@@ -69,11 +72,19 @@ export interface PredictOptions {
   /** Patches per list (default 16). */
   maxPatches?: number;
   /**
-   * Horizon for open trajectories about a body without a sphere of influence, s from the start of each list,
-   * from every applied node and from every SOI change (default 60 d). An open patch inside a sphere of
-   * influence runs to its exit (the SOI crossing time; at most MAX_PATCH_SPAN).
+   * An explicit horizon for open trajectories about a body without a sphere of influence (the root), s from the
+   * start of each list, from every applied node and from every SOI change. Absent (the default): such a patch
+   * runs until it leaves the root's system at `lostDistance`, and no further than MAX_PATCH_SPAN (ARCHITECTURE
+   * 8.4). An open patch inside a sphere of influence runs to its exit (the SOI crossing time; at most
+   * MAX_PATCH_SPAN) either way.
    */
   horizon?: number;
+  /**
+   * The distance from the root at which a vessel is lost, m (the rules' `expiry.lostDistance`; the predictor
+   * names no rule value, its caller passes it): an open patch about the root ends ('horizon') where it crosses it
+   * outbound. Absent: MAX_PATCH_SPAN alone ends it. Ignored when `horizon` is given.
+   */
+  lostDistance?: number;
   /**
    * Revolutions of a closed patch searched for a child-SOI encounter (default DEFAULT_ENCOUNTER_REVOLUTIONS = 1;
    * ARCHITECTURE 8.4 asks THREE_PERIOD_ENCOUNTER_SEARCH = 3 of the planners). A closed patch with no event
@@ -148,7 +159,8 @@ function runChain(
   firstAfterNodeId: string | undefined,
 ): ChainResult {
   const maxPatches = opts.maxPatches ?? DEFAULT_MAX_PATCHES;
-  const horizon = opts.horizon ?? DEFAULT_HORIZON;
+  // no explicit horizon: an open root patch is bounded by the lost distance and the span cap alone
+  const horizon = opts.horizon ?? Infinity;
   const heightFn = opts.terrainHeight ?? null;
   const targetId = opts.targetBodyId ?? null;
   const items: PatchWithOrbit[] = [];
@@ -178,7 +190,11 @@ function runChain(
 
     // Per-patch horizon: an open patch inside a sphere of influence runs to its exit (found below); about a
     // body without one, to the horizon counted from the latest list start, node or SOI change.
-    const openEnd = body.soiRadius !== null ? t + MAX_PATCH_SPAN : Math.min(Math.max(horizonEnd, t), t + MAX_PATCH_SPAN);
+    let openEnd = body.soiRadius !== null ? t + MAX_PATCH_SPAN : Math.min(Math.max(horizonEnd, t), t + MAX_PATCH_SPAN);
+    if (!closed && body.soiRadius === null && opts.horizon === undefined && opts.lostDistance !== undefined) {
+      const lost = nextRadiusCrossing(o, opts.lostDistance, 1, t);
+      if (lost !== null && lost < openEnd) openEnd = lost;
+    }
     let tEnd = closed ? t + o.period! : openEnd;
     let reason: PatchEndReason = closed ? 'closed' : 'horizon';
     if (nextNode && nextNode.ut > tEnd) {

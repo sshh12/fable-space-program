@@ -413,7 +413,23 @@ export function findSoiEntry(system: BodySystem, o: Orbit, childId: string, tFro
   const raV = o.period !== null ? 2 / o.alpha - rpV : Infinity;
   const cb = kep.bounds(tFrom, tTo);
   if (rpV > cb.rMax + Rsoi || raV < cb.rMin - Rsoi) return null;
-  const V = periapsisSpeed(o.mu, c.p, c.e) + cb.vMax;
+  // The vessel's largest speed in the window. A closed conic: its periapsis speed (unchanged: the original mission's
+  // searches are these, to the bit). An OPEN conic whose periapsis passage lies outside the window never has that
+  // speed in it: its speed is monotonic there, largest at one end. The periapsis speed of an escape that left
+  // almost radially is as good as unbounded, and with it every step fell to the 30 s floor: 172,800 samples a
+  // child on a 60-day patch, 42 million on the forty years an open patch about the root now runs (review 1,
+  // finding 7).
+  let vVessel = periapsisSpeed(o.mu, c.p, c.e);
+  if (o.period === null) {
+    const tp = nextApsisTime(o, 'periapsis', tFrom);
+    if (tp === null || tp > tTo) {
+      propagateInto(o, tFrom, RV_, VV_);
+      const v0 = Math.hypot(VV_.x, VV_.y, VV_.z);
+      propagateInto(o, tTo, RV_, VV_);
+      vVessel = Math.max(v0, Math.hypot(VV_.x, VV_.y, VV_.z));
+    }
+  }
+  const V = vVessel + cb.vMax;
   const D = (t: number): number => {
     propagateInto(o, t, RV_, VV_);
     const s = kep.stateAt(t);

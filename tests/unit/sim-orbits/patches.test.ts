@@ -428,7 +428,9 @@ describe('prediction edge cases', () => {
           const exact = propagate(items[i]!.orbit, t);
           const s = stateOnPatches(patches, t)!;
           if (s.patchIndex !== i) continue;
-          expect(v3.dist(s.r, exact.r)).toBeLessThan(1e-3);
+          // (or four units in the last place of the radius: an open patch about the root runs to the span cap
+          // since review 1, finding 7, forty years and 1e13 m out where it ran sixty days, and one ulp there is 2 mm)
+          expect(v3.dist(s.r, exact.r)).toBeLessThan(1e-3 + 4 * Number.EPSILON * v3.len(exact.r));
           expect(v3.dist(s.v, exact.v)).toBeLessThan(1e-5);
           // with the orbits passed, the state is the exact propagation itself
           const w = stateOnPatches(items, t)!;
