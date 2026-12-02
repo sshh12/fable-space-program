@@ -1581,3 +1581,158 @@ sky's bulk may run to 0.95 before the rule acts.
   under `out/scratch/core-support/` (the session's scratch directory is gone).
 - Open as before: `core-8` (vfx), `core-7` (sky), `core-5` (app shell), `core-6` (flight-ui),
   `terrain-render-10` (not started), the glint from orbit.
+
+## 17. Shared-code maintainer, 2026-12-01 (evening): the meter stops down slowly; the overcast is the scene's (core-9); two candidates with a long shoulder
+
+The lead's decisions on the sheets of section 16 (the coordinator's message; in no request file): the sky
+rule of ff09ca5 stands (not the first cut); the meter stops down slowly; no gain on the sky; under the
+overcast the scene is wrong, not the curve (a request to the ocean and the atmosphere); everywhere else
+look 2's shoulder is short: a candidate "look 2 with a long shoulder" behind the switch for an A/B, the
+default untouched. The re-record of the three stale checkpoints waits for the lead's decision on it.
+Commits: `cebd480` (the rule, the candidates, their tests, `core-9`), and this section's.
+
+- **METER2 rule 5: the meter stops down slowly** (`post/exposure.ts` `adaptEv100StoppingDownSlowly`,
+  `lightRises`; `exposureMeter.ts` `adapt`; RENDER_API 13.1). With look 2, in exterior and map views, the
+  exposure rises by 0.5 EV per second while the frame is under three stops over its exposure. WAS THERE A
+  LIMIT ALREADY? No: `adaptEv100` has a rate from below, not from above (2.5 EV/s at least, and
+  `d x (1 - e^(-2.5 dt))` beyond that: 92 % of ANY jump within a second), which is how a one-second
+  splash crown took the exposure from 9.55 to 11.69. Opening up was and is slower (0.8), and slow by
+  design under EV -3.
+- **Two things the rule does not slow, both my additions to the order, with the reason.** A plain limit
+  of 0.5 EV/s is right for a subject that comes into the frame and wrong for a change of the LIGHT: a
+  lift-off at night (4 -> 12.5) would stand 2.7 stops over its exposure one second after ignition and
+  2.2 after two (the pad white while the flame builds), a sunrise in orbit lags by three stops for six
+  seconds, and the vfx's night lift-off tests fail (their probes read HDR over exposure, and were fixed
+  once for exactly this, vfx-3). So (1) while the meter's PRIOR rises (the sun's light at the camera, an
+  emitter the effects announce with a hint: the prior against its own value of about a second ago, 0.1
+  EV) the old law holds; (2) the part of a jump beyond three stops is taken at the old rate (a camera
+  turned to a floodlit pad at night, 0 -> 5: two stops at once, three at half a stop a second). The
+  cabin's metering is not touched (interior views keep the old law), look 1 neither. If the lead wants
+  the plain limit, it is `lightRising` out of `ExposureMeter.adapt` and the gap to infinity; the numbers
+  above are `out/core-support/core_support_slew_trace.ts`.
+- **The dawn splashdown before and after** (the recorded flight of 2026-12-01 replayed through both laws,
+  the same script; the sea's median is its display level of 255 at that exposure):
+
+  | s after the contact | target | EV100 as it was | sea | EV100 now | sea |
+  |---|---|---|---|---|---|
+  | -1 | 9.55 | 9.55 | 95 | 9.55 | 95 |
+  | 0.25 | 11.44 | 10.54 | 84 | 9.64 | 113 |
+  | 0.5 | 11.44 | 11.17 | 76 | 9.77 | 122 |
+  | 1 | 11.69 | 11.69 | 53 | 10.02 | 104 |
+  | 1.5 | 10.90 | 11.43 | 56 | 10.27 | 92 |
+  | 2 | 10.02 | 11.03 | 61 | 10.21 | 86 |
+  | 3 | 10.77 | 11.36 | 38 | 10.54 | 61 |
+  | 4 | 10.77 | 10.77 | 50 | 10.77 | 50 |
+  | 8 | 10.90 | 10.90 | 54 | 10.86 | 55 |
+  | 12 | 9.55 | 9.63 | 85 | 9.63 | 85 |
+  | 15 | 9.66 | 9.66 | 92 | 9.55 | 95 |
+
+  The highest exposure after the contact: 11.69 -> 10.90 (the canopies' own level, reached at 4 s instead
+  of in the crown's second). The sea is never under 50 of 255 now (38 before, at 3 s). In the first
+  second the sea's median is brighter than before the contact because the foam is in it. Flown again with the rule in force (the real app, in the run of this section): 9.61 at the contact, 9.77 at +0.5 s, 10.02 at +1 s, 10.21 at +2 s, 10.54 at +3 s, 10.77 at +5 s, 9.70 at +14 s, the highest 10.90: the replay to the hundredth.
+- **Whose tests it can move** is in `NOTICE-core-7` ("The meter stops down slowly"), from a read-only
+  survey of tests/browser and tests/unit (a subagent's, checked against the rule; I ran nobody else's
+  suite). In short: nothing with an emitter or a turned sun (the light itself), nothing in a cabin, no
+  frame-exact capture; PLAUSIBLY the menu's `legibility.spec.ts` and `gallery.spec.ts` day variants (a
+  glide from the dark earth hero to a daylight hero is a camera move under the same sun: the backdrop is
+  still up to a stop brighter 2.5 s after it, when the texts' contrast is measured; the menu's rig can
+  carry its exposure hint through the glide as it does through the transit); possibly
+  `ocean/integrated.spec.ts:14` and `vfx/lunar.spec.ts:49` if their camera moves go to the brighter view.
+  A menu run was on the GPU while this landed in the tree: if its legibility tests went red on that tree,
+  this is the cause.
+- **No reference image moved.** In the run of this section every one of the 33 checkpoints was captured
+  with look 2 as the gate captures it (a lead-in, two identical captures) and held against its reference
+  image on disk: 29 identical to the bit; `pad-sunset`, `ocean-climb-2m`, `ocean-climb-200m` different in
+  the whole frame (the three stale ones); `lunar-touchdown` in 0.9 % of its pixels (not exact: it differs
+  from load to load, lead-8). My browser suites on this tree: render-core and the lab's exposure spec 54
+  of 54; unit (render-core, camera, audio) 327 of 327.
+- **The overcast is the scene's: request `core-9`** (ocean, atmosphere; their round's first item). In
+  scene-linear luminance (the look-1 frames of section 16 taken back through look 1's grey curve and the
+  exposure; checked against the meter's histograms of the same frames within 3 %;
+  `out/core-support/core_support_overcast_ratios.ts`):
+
+  | | `ocean-climb-2m` | `ocean-climb-200m` | splashdown under overcast | reference |
+  |---|---|---|---|---|
+  | far sea just under the horizon / the sky's band just over it | 0.100 | 0.165 | 0.160 | near 1 (a mirror at grazing incidence) |
+  | the sea's median / the sky's median | 0.047 | 0.070 | 0.108 | about 0.2 |
+  | near sea / the sky's band over the horizon | 0.011 | 0.016 | 0.054 | |
+
+  (cd/m2: the sky's band over the horizon 6,369 / 6,449 / 2,643; the sky's median 3,599 / 3,264 / 2,507;
+  the far sea 638 / 1,066 / 423; the sea's median 168 / 228 / 270.) With the sea at a fifth of its sky the
+  sky rule would hold that sky at 0.7 with the sea at 0.14 and nothing would clip.
+- **The candidates with a long shoulder** (`post/tonemap.ts` `LONG_SHOULDER`; `corelook=3|4`,
+  `VITE_CORE_LOOK`, `RendererOptions.look`; `DEFAULT_LOOK` stays 2; the meter is look 2's for both).
+  Above its knee a candidate renders the pixel's colour AT THE KNEE'S BRIGHTNESS through look 2's own
+  lines (so there is no step at the knee) and lifts it along a shoulder that is white only at 16
+  pre-exposed, towards white on its own hue, no channel passing the brightest.
+  - Criterion (i), the same as look 2 at and under sunlit white: to the bit. The CPU twin gives equal
+    numbers; in the pictures no pixel under white changes in 32 of the 33 checkpoints, and in
+    `sweep-app-pad` 1,528 do under the HUD's translucent overlay (the canvas beneath them is over white).
+  - WHAT (i) COSTS, and why there are two candidates. Look 2 shows pre-exposed 1.0 at 245 of 255. A curve
+    that is look 2 up to there has TEN CODE VALUES for the four stops above: greys at 1.3 / 2 / 4 / 8
+    pre-exposed are 246.8 / 249.4 / 252.5 / 254.4 (look 2: 253 / 255 / 255 / 255). So look 3 (the order's
+    criteria as written) gives back COLOUR above white, and little relief in a neutral white. Look 4 is
+    the variant that buys relief: the knee where look 2's own shoulder begins (0.76, 224 of 255), 31 code
+    values for the shoulder (235 / 241.5 / 249.1 / 253.5), and the price is look 2's punch: sunlit white
+    paper at 229 where look 2 has 241 (look 1: 193).
+  - Criterion (iii), the hue: a sunset orange keeps its hue within 3 degrees from the knee to white
+    (look 2 takes it from 25 to 58 degrees, yellow, by twice the knee), a sky blue within 2 (look 2: to
+    cyan); from one stop over the knee no channel stands at 255 before the pixel is white. Unit tests:
+    `tests/unit/render-core/tonemapShoulder.test.ts` (9).
+  - The sheets (`out/screens/core-support/curve-ab/shoulder-*.png`: look 2, look 3, look 4 on ONE frame
+    each: the pass is switched on the page, `__core.setLook`, the exposure look 2's; look 2 captured again
+    after the switches was identical in all 33). Pure white / a clipped channel, % of the frame, look 2 ->
+    look 3 -> look 4:
+
+    | scene | pure white | a clipped channel |
+    |---|---|---|
+    | `pad-sunset` | 10.51 -> 0.07 -> 0.01 | 14.60 -> 1.16 -> 0.15 |
+    | `ocean-climb-2m` | 18.19 -> 1.05 -> 0.00 | 11.95 -> 0.00 -> 0.00 |
+    | splashdown under overcast | 12.68 -> 0.07 -> 0.06 | 4.81 -> 0.07 -> 0.05 |
+    | `ocean-climb-400km` | 29.47 -> 0.00 -> 0.00 | 16.88 -> 0.00 -> 0.00 |
+    | `ocean-climb-20km` | 8.63 -> 0.00 -> 0.00 | 1.22 -> 0.00 -> 0.00 |
+    | `sweep-cockpit-leo` | 6.23 -> 0.52 -> 0.32 | 6.01 -> 1.06 -> 0.35 |
+    | `sweep-app-cockpit` | 0.32 -> 0.16 -> 0.14 | 4.50 -> 2.56 -> 0.15 |
+    | `reentry-peak-heating` | 0.25 -> 0.11 -> 0.09 | 0.27 -> 0.11 -> 0.07 |
+    | `leo-night` | 0.35 -> 0.14 -> 0.14 | 0.51 -> 0.26 -> 0.15 |
+    | `ascent-10km` | 0.07 -> 0.00 -> 0.00 | 0.17 -> 0.02 -> 0.00 |
+    | `leo-day` | 0.03 -> 0.02 -> 0.01 | 0.04 -> 0.01 -> 0.01 |
+    | `pad-noon` (control) | 0.00 -> 0.00 -> 0.00 | 0.00 -> 0.00 -> 0.00 (0.03 % of its pixels change, none under white) |
+
+    The dawn splashdown (the real app held at three instants; its water still moves between two captures, so the three pictures of an instant are a frame apart, not one frame): pure white before the contact 12.89 -> 0.18 -> 0.00, at +3 s 3.40 -> 0.80 -> 0.16, at +15 s 10.38 -> 1.02 -> 0.00; a clipped channel 23.3 -> 1.1 -> 0.0, 16.6 -> 5.3 -> 0.5 and 16.5 -> 0.1 -> 0.0.
+  - WHAT I SEE. Better with look 3, plainly: the sunset sky (its warm gradient and its clouds are back
+    across the whole sky; with look 2 the right half was white); the overcast skies (the deck's texture
+    over the sea; a blank before); the cockpit (the attitude ball is blue over orange again and the
+    annunciator lamps green and amber: they were white and yellow); the sheath (a pink and salmon bow
+    with a small white core, where look 2 had a white bow); city lights (smaller white cores); the dawn
+    sky before and after the splash (peach clouds on a pale sky, where look 2 has a white field). Better,
+    faintly: the cloud deck from 400 km and 20 km: it is no longer one white shape, but its relief is
+    two levels deep (245 to 247 where look 2 is pure white; five with look 4, 231 to 236): the deck's own
+    range is under half a stop, so no shoulder gives it much, and it reads as a cream surface. WORSE: THE PLUME
+    (`ascent-10km`): its white core is gone, the flame is peach all through and reads cooler and dimmer
+    (the reference: "the plume core is clipped in EVERY exposure"); a core now has to stand over 16
+    pre-exposed to be white, where 2.33 did it. Either the effects' cores are raised, or the candidate's
+    white comes down (8 keeps most of the sky and gives the core back sooner): a number to settle with
+    the vfx if the candidate is taken. TO BE JUDGED BY EYE: THE SUNLIT CANOPIES AT DAWN TURN SALMON. Their
+    white gores are white cloth in a dawn sun, ten times over white; look 2 clipped them to white and
+    yellow, the candidate shows the colour of that light on them. It is what the criterion asks for (a
+    sunset sky stays warm by the same step), and it is a different picture of the canopies; a quicker
+    way to white (`desaturate` under 1.5) pales them. And everything between 1.0 and 2.3 pre-exposed is 5 to 8 levels
+    under look 2 (sunlit white at the bright end of the meter's daylight band: 253 -> 247): invisible in
+    `pad-noon`, the reason cloud tops read cream. WHERE THE FLATNESS OF LOOK 1 BEGINS TO SHOW: not in look
+    3 (under white it is look 2); in look 4 everywhere a white subject is in the sun: the stack's white
+    paint at sunset and the pad's hardware are a visible step duller (229), and the picture has look 1's
+    evenness in its upper tones. I would take look 3 and not look 4.
+  - GPU cost of the hue-held step: the core's tonemap and exposure line 0.055 -> 0.056 ms loaded (0.099 ->
+    0.105 idle); the core's fixed total 0.581 -> 0.594 of 3.0 (the difference is in TAA and bloom: noise).
+  - If look 3 became the default, 30 of the 33 reference checkpoints would move (every one with a pixel
+    over sunlit white), 8 of them in more than 1 % of their pixels: `ocean-climb-400km` 32 %, `pad-sunset`
+    27 %, `ocean-climb-20km` 20 %, `ocean-climb-2m` 19 %, `ocean-climb-200m` 15 %, `sweep-cockpit-leo`
+    10 %, `sweep-app-cockpit` 5 %, `lunar-surface-cockpit` 1 %; the other 22 in under 1 % (highlights
+    only). Three would not move at all. With look 4: 30 as well, and every sunlit white with them.
+- **Not done**: the lab's lunar surface as a control is not frame-exact (two captures of it differ in
+  two thirds of their pixels by its own noise), so "does not change under white" is shown on the lunar
+  checkpoints instead (`lunar-orbit-low-sun`, `lunar-touchdown`, the terminators: no pixel under white
+  changes); its sheet is there for looking at.
+- Open as before: `core-8` (vfx), `core-7` (sky), `core-5` (app shell), `core-6` (flight-ui),
+  `terrain-render-10` (not started), the glint from orbit; new: `core-9` (ocean, atmosphere).

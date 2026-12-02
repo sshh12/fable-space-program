@@ -1269,7 +1269,19 @@ is untouched):
    to three seconds and a train of pulses earns nothing.
 4. *An emitter that fills the frame is the scene.* From 10 to 20 % of the frame covered by one hint the
    rules under the sun let go.
-5. The scale ends at EV100 18 (16.5 with look 1).
+5. *The meter stops down slowly* (lead decision of 2026-12-01; `METER2_STOP_DOWN_*`, `adaptEv100StoppingDownSlowly`,
+   `lightRises`). The exposure RISES by half a stop a second while the frame is under three stops over
+   its exposure; until then it rose by 2.5 EV/s at least and exponentially beyond (92 % of any jump within
+   a second), and a splash crown one second long took the dawn splashdown from 9.55 to 11.69 and back.
+   Opening up is as it was (0.8, and the slow dark adaptation under EV -3). Not slowed: a cut between
+   views, the first frame, a frame-exact capture, a pinned exposure and a rig's hint (none of them comes
+   through the law); the part of a jump beyond three stops (a frame that far over is white); and THE LIGHT
+   ITSELF: while the meter's prior rises (the sun's light at the camera: a sunrise, the end of an eclipse,
+   a lit body coming into a dark frame; an emitter told with `addEmissiveHint`: an ignition, a sheath)
+   the exposure follows as before. What it slows is a brighter subject coming into the frame under the
+   same light: a camera move, a canopy, a splash, cloud tops. A converged state is unchanged. Interior
+   views keep the old law.
+6. The scale ends at EV100 18 (16.5 with look 1).
 
 Measured (the A/B of 2026-11-17 for the two looks and of 2026-12-01 for the sky rule within its bounds,
 `tests/browser/integration/curve-ab.spec.ts`; sheets under `out/screens/core-support/curve-ab/`, the sky
@@ -1286,11 +1298,38 @@ of what is under it there, which is more than the curve holds once the frame is 
 the sky. The pad at noon, the lift-off, low orbit, the glint, the lunar surface and the night: unchanged
 in exposure. Not cured by the meter: the entry's peak of g, where the vfx gives no hint (request `core-8`).
 
+**Candidates with a long shoulder: looks 3 and 4** (`LONG_SHOULDER` in `post/tonemap.ts`; the lead's order
+of 2026-12-01; behind the switch, `corelook=3|4`, NOT the default; the meter's rules are look 2's for
+both). Look 2 is white at 2.33 pre-exposed, 1.2 stops over sunlit white: a sunset sky, an overcast sky
+over a sea exposed for, a cabin window, a sheath's core stand over it. A candidate is look 2, the same
+lines on the same numbers, for every pixel whose brightest channel (on the inset primaries) is at or
+under its knee; above the knee the pixel is look 2's picture of the same colour at the knee's brightness,
+lifted along a shoulder that reaches white only at 16 pre-exposed (four stops over sunlit white) and
+mixed towards white on its own hue, no channel passing the brightest. Look 3 has the knee at sunlit white
+(1.0): under it the picture is look 2's to the bit, and ten code values are left for the four stops above.
+Look 4 has the knee where look 2's own shoulder begins (0.76): 31 code values for the shoulder, and
+sunlit white paper at 229 where look 2 has 241. Greys, of 255:
+
+| pre-exposed | 0.75 | 0.93 | 1.0 | 1.3 | 2 | 4 | 8 | 16 |
+|---|---|---|---|---|---|---|---|---|
+| look 2 | 224 | 241 | 245 | 253 | 255 | 255 | 255 | 255 |
+| look 3 | 224 | 241 | 245 | 247 | 249 | 253 | 254 | 255 |
+| look 4 | 224 | 229 | 230 | 235 | 242 | 249 | 254 | 255 |
+
+Measured on the reference checkpoints (2026-12-01, the pass switched on one and the same frame with
+`__core.setLook`; sheets `out/screens/core-support/curve-ab/shoulder-*.png`): with look 3 the sunset sky,
+the overcast skies, the cockpit's attitude display and lamps and the sheath get their colour back (a
+clipped channel in `pad-sunset` 14.6 -> 1.2 % of the frame, in `sweep-cockpit-leo` 6.0 -> 1.1 %; pure
+white in `ocean-climb-400km` 29.5 -> 0 %); a plume's core is no longer white (it must stand over 16 to be);
+no pixel under white changes; 30 of the 33 checkpoints would move, 8 of them in more than 1 % of their
+pixels; the tonemap and exposure line costs 0.056 ms where it cost 0.055. The lead decides.
+
 **Read-outs for measurements.** `CoreRenderer.meterInput()` returns a copy of what the meter evaluated in
 the last frame (its three histograms as arrays, the hints, the sun): a recorded scene's metering can be
 replayed with `meterExposure(input)` outside the page. A page opened with `coredebug=1` finds
-`globalThis.__core = { renderer, look, displayLevel(preExposed) }` (any page, the app's included; nothing
-in the game reads it).
+`globalThis.__core = { renderer, look, displayLevel(preExposed), setLook(look) }` (any page, the app's
+included; nothing in the game reads it; `setLook` puts the tonemap pass under another curve from the next
+frame on, for an A/B on one frame, and leaves the meter alone).
 
 ## 14. Perf and attribution
 

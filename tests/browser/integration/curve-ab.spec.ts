@@ -727,7 +727,7 @@ test('shoulder: splashdown-at-dawn at three instants (the real app held at each,
   test.skip(MODE !== 'shoulder', 'CURVE_AB=shoulder renders look 2 beside the candidates with a long shoulder');
   await openPage(page, withSwitches('/?scenario=qa-drogues&pilot=1&view=chase&scale=1&governor=off&mute=1&capture=0&hud=0', 2), { timeoutMs: 300_000 });
   await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.brief().altitudeAsl < 150, undefined, { timeout: 15 * 60_000, polling: 250 });
-  const paused = (p: boolean): Promise<void> => page.evaluate((x) => (window as unknown as { __app: { setPaused(p: boolean): void } }).__app.setPaused(x), p);
+  const paused = (p: boolean): Promise<void> => page.evaluate((x) => (window as unknown as { __test: { setPaused(p: boolean): void } }).__test.setPaused(x), p);
   const pin = (ev: number | null): Promise<void> => page.evaluate((x) => (globalThis as unknown as { __core: { renderer: { setExposureOverride(ev: number | null): void } } }).__core.renderer.setExposureOverride(x), ev);
   const rows: { label: string; png: Buffer; caption: string }[][] = [];
   const trace: { t: number; ev100: number }[] = [];

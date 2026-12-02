@@ -123,3 +123,16 @@ darken in that second it is a slower rise of the exposure or the app's exposure 
 Your acceptance in `warp-splash.spec.ts` is yours to re-state on these numbers once the lead has chosen
 (NOTICE-core-7 has the table). Unit tests on your scene's recorded frames:
 `tests/unit/render-core/exposureLook2.test.ts`.
+
+## Maintainer's note (core-support, 2026-12-01, evening): the splash crown's second is bounded; the overcast is yours
+
+By the lead's decisions of today. (1) The sky rule as it is stands (the stop from the frame's own target).
+(2) The meter now stops down slowly (METER2 rule 5, commit cebd480; RENDER_API 13.1): the exposure rises
+by half a stop a second for a brighter subject under the same light, so the crown no longer takes the
+exposure to 11.69 for a second. Your flight of this morning replayed through both laws (EV100 and the
+sea's median of 255): at +0.5 s 11.17 -> 9.77 (76 -> 122), at +1 s 11.69 -> 10.02 (53 -> 104), at +2 s
+11.03 -> 10.21 (61 -> 86), at +3 s 11.36 -> 10.54 (38 -> 61), from +4 s as before (10.77 with the
+canopies, the sea at 50); the highest exposure after the contact 11.69 -> 10.90. Your `warp-splash.spec.ts`
+moves towards passing (fewer and shallower stopped-down samples). (3) Under an overcast the sea is at 0.03
+to 0.10 of its sky in scene-linear luminance and the far sea at 0.10 to 0.17 of the sky just above the
+horizon: request `core-9`, yours and the atmosphere's, the first item of your round.

@@ -139,5 +139,62 @@ For the lists above:
   1.1 to 1.3 stops darker while the canopies stand in the frame) or from its mean (the first cut: the
   sunset sky a blank, 0.4 to 0.9 at dawn). Whichever it is, `pad-sunset` is the only checkpoint it moves.
 
+## The meter stops down slowly (2026-12-01, commit cebd480): METER2 rule 5, and whose tests it can move
+
+By the lead's decision of 2026-12-01 (for the dawn splashdown's first second: the splash crown took the
+exposure from 9.55 to 11.69 and the sea two stops down). With look 2, in EXTERIOR AND MAP views, the
+exposure now RISES by half a stop a second (`METER2_STOP_DOWN_EV_PER_S`) while the frame is under three
+stops over its exposure (`METER2_STOP_DOWN_GAP_EV`); until now it rose by 2.5 EV/s at least and
+exponentially beyond (92 % of any jump within a second). RENDER_API 13.1, rule 5.
+
+**Not slowed** (so that nothing of these moves):
+- opening up (a darker frame): as it was;
+- a cut between views (`CameraState.kind` changes), the first frame of a page, a frame-exact capture
+  (`renderExact`, `captureDeterministic`, `captureReference`, `openCheckpoint`), a pinned exposure (`ev=`,
+  `setExposureOverride`), a rig's `exposureHint`: none of them comes through the law;
+- a converged state: no reference image moves (held: all 33 checkpoints against their references in the
+  run of this commit, see the hand-off);
+- an interior view (the cabin's metering is not touched) and look 1;
+- THE LIGHT ITSELF: while the meter's prior rises (the sun's light at the camera: a sunrise, the end of an
+  eclipse, a lab's sun turned to day, a lit body coming into a dark frame; an emitter the effects announce
+  with `addEmissiveHint`: an ignition, a plume, a sheath, a fireball) the exposure follows as it always
+  did. So an ignition is NOT slowed: the vfx's night lift-off (`vfx/liftoff.spec.ts` "lift-off at night",
+  "the pad cloud has no level edge", `vfx/exposure.spec.ts` "at night the plume lights the pad",
+  `vfx/matrix.spec.ts`), which a plain rate limit would have left over-exposed for seconds, is metered as
+  before;
+- a frame more than three stops over its exposure: the part beyond three stops is taken at the old rate.
+
+**What it does slow**: a brighter SUBJECT coming into an exterior or map frame under unchanged light: a
+camera moved or orbited to a brighter view, a glide between two places in the same sunlight, a canopy, a
+splash, a hull, cloud tops. Up to three stops at half a stop a second: a test that measures a display
+level, a picture statistic or an EV a FIXED time after such an event (not after the exposure has
+converged) sees the frame brighter than before, by up to the part of the gap not yet closed. I ran nobody
+else's suite; by reading (a read-only survey of tests/browser and tests/unit, 2026-12-01):
+
+| test | event | wait | what may move |
+|---|---|---|---|
+| `menu/legibility.spec.ts` "day" and "states" (:46, :114) | the glide from the dark earth hero (the dawn terminator from 800 km) to the daylight turntable, site and pad heroes: the same sunlight, a brighter frame | about 2.5 s after the glide | PLAUSIBLE: the backdrop is still up to a stop brighter when the texts' contrast (4.5:1) is measured |
+| `menu/gallery.spec.ts` day variants (:30) | the same glides | the same | PLAUSIBLE: plate mean spread (5 levels) over a brighter backdrop |
+| `ocean/integrated.spec.ts` (:14) | `orbitVesselPoint` to 26 m from the capsule | 60 frames + idle 30 | possible if the new view is the brighter one: display-referred sea against sky |
+| `vfx/lunar.spec.ts` hover on the Moon (:49) | `orbitVesselPoint` after the page's own start | 240 frames | possible if the orbit view is brighter than the lab's first view (sky under 0.02 of white, ground contrast) |
+| `terrain/integrity.spec.ts` ocean near field (:153) | the water sheet comes back after the meter opened on the seabed | 240 frames | unlikely (a gap under two stops closes in four seconds) |
+| `ocean/warp-splash.spec.ts` (:40) | the canopies and the foam at the contact (the scene the rule is for) | sampled for 15 s | moves towards passing: fewer and shallower stopped-down samples |
+| `mission/lunar-direct.spec.ts` chase pictures at stops (:353), `app/app.spec.ts` picture stops (:493) | staging, descent, chutes, splash | 0.2 to 10 s | soft bounds only (`assertRealImage`); pictures a little brighter |
+
+For the menu: a glide between heroes is a camera move to the meter, not a cut. If the texts must stand on
+a settled backdrop at once, the menu's rig can carry its `exposureHint` through the glide as it does
+through the transit (the hint's target and rate take the place of the meter), or wait for the exposure
+(`exposureInfo().ev100` against `targetEv100`) before it measures.
+
+Helpers that wait a fixed number of frames where they mean "the exposure has settled" (they were right
+by the old speed, not by construction): `atmosphere/lab.ts` `settle` (24), `vehicle/lab.ts` `settle` /
+`shot` (72), `vfx/helpers.ts` `runAndSettle` (40), `integration/helpers.ts` `settle` (8), `terrain/util.ts`
+`settle`, `menu/menuPage.ts` `settle` (40) and `heroSettled` (20). After a cut, a load or a sun the test
+turned they still are; after a camera move to a brighter view they are not.
+
+**Additive, off by default**: looks 3 and 4 of the display curve's switch (`corelook=3|4`), candidates
+"look 2 with a long shoulder" for the lead's A/B (RENDER_API 13.1); `__core.setLook(look)` on pages opened
+with `coredebug=1`. Nothing reads them in the game.
+
 ## Resolution
 Notice only.
