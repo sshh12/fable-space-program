@@ -670,4 +670,14 @@ old code did is stated.
 | - | Developer's words | "Sound comes with a later update ..."; "The calibration is not available here."; "That ship cannot be reached right now."; the fake's vessel carries the craft's name | settings (the sound line, the calibration line) | |
 | - | The Resume card's picture, the first black second | Resume: the craft in a low orbit (`&scene=lowOrbit`, the card record); the dive starts over the lit globe now | looked at: section 6 | - |
 
+THE LAST COLUMN, AS RUN IN CHROME (where the table's cell is empty or says "unit"): GREEN in run 18 (the whole
+functional pass on b0717aa5) and before it in runs 15 and 17: change 1 (the gallery at five sizes by day and by
+night, the plate, the contrast), N1 (three tests), N2 (two tests; the second found a fault in run 15 and is
+green since run 17), N3, N4 and N11, N5, N6 and N7 (settings), N9 (displays), N12 and N-A (the gallery and the
+dive as shipped, LOOKED AT), N15 and N16 (settings), the pad screen by day (the gallery's day assertions), the
+palette (the contrast of every text), the developer's words (settings). RED in run 18 and mended after it,
+GREEN OR NOT in run 19 (section 5 says): N10 (its test's own expectation) and N13 (`hostile.spec.ts`: three
+real faults of isolation and one of width, found by the walk itself). By reading only: N14, N17's words.
+THE ONE RED LINE OF THE BRIEF: the dive's worst frame (section 5, runs 18 and 19).
+
 NOT DONE in round 6, exactly: section 7.
