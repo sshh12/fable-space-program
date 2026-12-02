@@ -1,38 +1,32 @@
 /**
- * LocalSession over the in-process universe (`createLocalSession`) against the single-clock host
- * (`createSession`): the same scripted flight on the real tiles, compared to the bit. The whole mission
- * against the trajectory guard is tests/unit/session/mission.test.ts (minutes); these are its first stretches.
+ * LocalSession over the in-process universe (`createSession`, `createLocalSession`): a scripted flight on the
+ * real tiles. Until session-switch (MIGRATION_V2 step 4.3) these flights were compared, to the bit, with the
+ * same flights on the single-clock host `World`, which is gone; what the first one pins is what both hosts
+ * had on the day of the switch (2026-12-02: the same control ticks, steps, vessels, milestones and session
+ * hash; the attended craft equal to the bit at every 25th control tick). The whole mission against the
+ * trajectory guard is tests/unit/session/mission.test.ts and tests/mission (minutes).
  */
 import { describe, expect, it } from 'vitest';
-import type { SimSnapshot } from '@/core/contracts/sim';
 import { createLocalSession, createSession, LocalUniverseSession } from '@/session';
 import { replayJournal } from '@/universe/host';
-import { activeOf, flyOn, stateBits } from './helpers';
+import { flyOn } from './helpers';
 
-/** The attended craft's state at every `every`-th control tick, and the vessel count there. */
-function recorder(every: number): { onTick: (s: SimSnapshot, k: number) => void; rows: string[] } {
-  const rows: string[] = [];
-  return { rows, onTick: (s, k) => void (k % every === 0 && rows.push(`${k} ${Math.round(s.simUt * 120)} ${s.vessels.length} ${s.warp.index} ${stateBits(activeOf(s))}`)) };
-}
-
-describe('createLocalSession beside createSession', () => {
-  it('the ascent to the first stage separation: the same control ticks, steps, vessels and events, the attended craft equal to the bit at every 25th control tick, the same session hash', async () => {
-    const a = recorder(25);
-    const b = recorder(25);
-    const world = await flyOn(createSession, 'lunar-direct', 'STAGE_SEP_1', a.onTick);
-    const local = await flyOn(createLocalSession, 'lunar-direct', 'STAGE_SEP_1', b.onTick);
+describe('the session over the in-process universe', () => {
+  it('the ascent to the first stage separation: the control ticks, steps, vessels, milestones and session hash the single-clock host had at the switch; one pilot on the live clock, every vessel a row', async () => {
+    const local = await flyOn(createSession, 'lunar-direct', 'STAGE_SEP_1');
     expect(local.sim).toBeInstanceOf(LocalUniverseSession);
     expect(local.run.reason).toBe('until');
-    expect(local.run.stats.ticks).toBe(world.run.stats.ticks);
-    expect(local.run.stats.steps).toBe(world.run.stats.steps);
-    expect(local.run.stats.railsAdvances).toBe(world.run.stats.railsAdvances);
-    expect(b.rows.length).toBe(a.rows.length);
-    const first = a.rows.findIndex((row, i) => row !== b.rows[i]);
-    expect(first === -1 ? null : { world: a.rows[first], local: b.rows[first] }).toBeNull();
-    expect(local.run.last.milestones.map((m) => [m.id, m.ut])).toEqual(world.run.last.milestones.map((m) => [m.id, m.ut]));
-    expect(local.run.last.vessels.map((v) => [v.id, v.name, v.situation])).toEqual(world.run.last.vessels.map((v) => [v.id, v.name, v.situation]));
-    expect(local.debris).toEqual(world.debris);
-    expect(local.hash).toBe(world.hash);
+    expect(local.run.stats.ticks).toBe(6643);
+    expect(local.run.stats.steps).toBe(22791);
+    expect(local.run.stats.railsAdvances).toBe(946);
+    expect(local.run.last.milestones.map((m) => m.id)).toEqual(['LIFTOFF', 'MAX_Q', 'STAGE_SEP_1']);
+    expect(local.run.last.vessels.map((v) => [v.id, v.name, v.situation])).toEqual([
+      ['meridian-lunar', 'Meridian / Heron / Kestrel lunar stack', 'flying'],
+      ['meridian-lunar~clamp-1', 'Launch clamps', 'landed'],
+      ['meridian-lunar~interstage-1', 'Meridian M-1', 'flying'],
+    ]);
+    expect(local.debris).toEqual([]);
+    expect(local.hash).toBe('16fd40b66be8e5f4');
     // The universe behind it: one pilot on the live clock, which reads the island's tick; every vessel a row.
     const s = local.sim as LocalUniverseSession;
     const u = s.directory;

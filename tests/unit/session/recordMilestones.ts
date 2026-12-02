@@ -1,8 +1,12 @@
 /**
- * Records the 17 milestones of the lunar-direct mission AS THE SINGLE-CLOCK HOST OBSERVES THEM (`createSession`
- * with the gate's switch off: World and its `MissionWatch`), every field as a bit pattern, into
+ * Records the 17 milestones of the lunar-direct mission, every field as a bit pattern, into
  * tests/unit/session/mission-milestones.json. tests/unit/session/mission.test.ts holds the flight on
  * `createLocalSession` (the objectives observer of src/universe) to it, field by field.
+ *
+ * THE FILE IN THE REPOSITORY WAS RECORDED ON THE SINGLE-CLOCK HOST (World and its `MissionWatch`, 2026-12-01),
+ * before session-switch deleted that host: it is what pins the observer of src/universe to World's milestones,
+ * to the bit. Since the switch `createSession` is the session over the universe, so this script records what
+ * that session observes: a new recording says nothing about World any more.
  *
  *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tests/unit/session/recordMilestones.ts
  *
@@ -44,7 +48,7 @@ async function main(): Promise<void> {
   const flown = await flyOn(createSession, 'lunar-direct', null);
   if (flown.run.reason !== 'done') throw new Error(`the mission did not complete: ${flown.run.reason} ${flown.run.failure ?? ''}`);
   const file: MilestoneFile = {
-    description: 'The milestones of lunar-direct observed by the single-clock host (World, MissionWatch): ids, times and data as float64 bit patterns. Recorded by tests/unit/session/recordMilestones.ts.',
+    description: 'The milestones of lunar-direct observed by the session of createSession (the objectives observer of src/universe): ids, times and data as float64 bit patterns. Recorded by tests/unit/session/recordMilestones.ts.',
     hash: flown.hash,
     steps: flown.run.stats.steps,
     milestones: flown.run.last.milestones.map(recorded),

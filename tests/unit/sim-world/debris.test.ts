@@ -16,8 +16,12 @@ import type { TerrainProvider } from '@/core/contracts/terrain';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import type { DiagnosedSession } from '../../../tools/sim/realWorld';
-import { FRAGMENT_LIFETIME, FRAGMENT_MASS, MAX_DEBRIS } from '@/sim/world/debris';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import { active, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from './helpers';
+
+/** Uncontrollable fragments lighter than this (kg) expire after this many seconds: the rules' `contact.fragmentMassLimit` and `fragmentLifetime` (the local rules keep the defaults). */
+const FRAGMENT_MASS = DEFAULT_UNIVERSE_RULES.contact.fragmentMassLimit;
+const FRAGMENT_LIFETIME = DEFAULT_UNIVERSE_RULES.contact.fragmentLifetime;
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;
@@ -215,8 +219,15 @@ describe('small-fragment expiry', () => {
   });
 });
 
-describe('debris cap', () => {
-  it(`keeps at most ${MAX_DEBRIS} uncontrollable vessels, removing the oldest outside the bubble first`, async () => {
+/**
+ * THE SESSION HAS NO DEBRIS CAP OF ITS OWN (session-switch, MIGRATION_V2 step 4.3). The single-clock host kept
+ * at most 24 uncontrollable vessels (`MAX_DEBRIS`) and removed the oldest outside its bubble in the very step
+ * that made a twenty-fifth; that host and its cap are deleted. The budget of debris is the directory's rule
+ * (`expiry.debrisPerAccount`, with the retention and the pressure rule: src/universe/expiry.ts,
+ * tests/universe/expiry.test.ts), and a staging never removes a piece by itself.
+ */
+describe('debris beyond two dozen pieces', () => {
+  it('a staging that makes the 25th and 26th uncontrollable vessel removes none: every piece is still there, in its tier, with its age', async () => {
     const lib = shedVehicle(defs, [
       { def: COVER, count: 10 },
       { def: COVER, count: 10 },
@@ -241,29 +252,19 @@ describe('debris cap', () => {
     for (const d of others(s)) expect(d.tier).toBe('rails');
     for (const d of others(s)) expect(d.age).toBeCloseTo(pieceOf(d).startsWith('piece-0-') ? 45 : 35, 6);
     expect(sim.debrisLog()).toHaveLength(0);
-    // Third batch: 26 pieces exist, two too many. The six new ones are next to the capsule (never removed
-    // from the bubble); of the twenty outside, the two oldest go: pieces of the FIRST batch.
+    // Third batch: 26 pieces exist. The six new ones are next to the capsule; the twenty outside stay where they coast.
     expect(sim.commands.stage().ok).toBe(true);
     steps(sim, 1);
     s = sim.peek();
-    expect(others(s)).toHaveLength(MAX_DEBRIS);
-    const fates = sim.debrisLog();
-    expect(fates).toHaveLength(2);
-    for (const f of fates) {
-      expect(f.reason).toBe('limit');
-      expect(f.vesselId).toContain('piece-0-');
-      expect(s.events.some((e) => e.type === 'vesselRemoved' && e.vesselId === f.vesselId && e.reason === 'limit')).toBe(true);
-    }
-    expect(others(s).filter((d) => pieceOf(d).startsWith('piece-0-'))).toHaveLength(8);
+    expect(others(s)).toHaveLength(26);
+    expect(sim.debrisLog()).toHaveLength(0);
+    expect(s.events.some((e) => e.type === 'vesselRemoved')).toBe(false);
+    expect(others(s).filter((d) => pieceOf(d).startsWith('piece-0-'))).toHaveLength(10);
     expect(others(s).filter((d) => pieceOf(d).startsWith('piece-1-'))).toHaveLength(10);
     expect(others(s).filter((d) => pieceOf(d).startsWith('piece-2-') && d.tier === 'full')).toHaveLength(6);
-    // Nothing more is removed while the count is at the cap.
-    steps(sim, 30);
-    expect(others(sim.peek())).toHaveLength(MAX_DEBRIS);
-    expect(sim.debrisLog()).toHaveLength(2);
   });
 
-  it('pieces inside the bubble are never removed for the cap', async () => {
+  it('pieces beside the craft are never removed for their number', async () => {
     const lib = shedVehicle(defs, [
       { def: COVER, count: 14 },
       { def: COVER, count: 14 },

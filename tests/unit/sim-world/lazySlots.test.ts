@@ -188,7 +188,8 @@ describe.skipIf(!hasTiles('iapetus'))('T4: the impact hint is let go with its ma
     expect(impactBody(sim)).toBe('iapetus');
     expect(heldBodies(terrain)).toEqual(['iapetus']);
     const slots = terrain.holdings()[0]!.slots;
-    expect(slots.some((s) => s.endsWith('body:local'))).toBe(true);
+    // (The island holds its body under its own id: `body:<island id>`, the id the directory gave it.)
+    expect(slots.some((s) => /(^|\/)body:i\d+$/.test(s))).toBe(true);
     expect(slots.some((s) => s.endsWith(`impact:${id}`))).toBe(true);
     // The burn, along the velocity, to the circular speed: the ascent engine at full thrust under the attitude hold.
     expect(sim.commands.setSasEnabled(true).ok).toBe(true);
@@ -310,6 +311,6 @@ describe.skipIf(!hasTiles('iapetus', 'mars'))('T5: two sessions over one provide
     const left = terrain.holdings().find((h) => h.bodyId === 'iapetus')!.slots;
     expect(left).toHaveLength(2);
     for (const s of left) expect(both).toContain(s);
-    expect(left.map((s) => s.slice(s.indexOf('/') + 1)).sort()).toEqual(['body:local', `vessel:${id}`]);
+    expect(left.map((s) => s.slice(s.indexOf('/') + 1)).sort()).toEqual([expect.stringMatching(/^body:i\d+$/), `vessel:${id}`]);
   }, 600_000);
 });

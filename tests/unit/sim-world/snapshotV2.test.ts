@@ -2,7 +2,7 @@
  * The session speaks the v2 snapshot (MIGRATION_V2 step 3.5; ARCHITECTURE section 3 and 7.2): the render
  * root at the active vessel's SOI body with a frame epoch and a rebase when it changes, a private clock,
  * the revision, craft blocks with stage figures and chase hints, part keys. The members of v1 they replaced
- * are gone (the tighten step after sub-wave 3.2), and `renderRoot: 'rootBody'` of `createWorld` is what
+ * are gone (the tighten step after sub-wave 3.2), and `renderRoot: 'rootBody'` of `createSession` is what
  * keeps the root body as the render root.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -13,7 +13,6 @@ import { describeStages } from '@/core/defs/stageWords';
 import { FrameEpochTracker, rebasePoint, rebaseVelocity } from '@/core/math/frame';
 import { v3 } from '@/core/math/vec3';
 import { createSession, diagnosticsOf } from '@/session';
-import { createWorld } from '@/sim';
 import * as simPackage from '@/sim';
 import { nearestTick } from '@/sim/clock';
 import { active, controls, flatTerrain, loadLibrary, makeSim, orbitScenario, stepUntil } from './helpers';
@@ -102,10 +101,10 @@ describe('the render root', () => {
     expect(next.cheatCounter).toBe(0);
   });
 
-  it('createWorld with renderRoot rootBody keeps the v1 root: the library root body, one epoch, no rebase through the same change', async () => {
-    // v1's createSim was this option under a name of its own; the package exports no session maker any more.
+  it('createSession with renderRoot rootBody keeps the v1 root: the library root body, one epoch, no rebase through the same change', async () => {
+    // v1's createSim was this option under a name of its own; src/sim exports no session maker at all (session-switch: the single-clock host is gone).
     expect('createSim' in simPackage).toBe(false);
-    const sim = createWorld(defs, 'qa-translunar', { renderRoot: 'rootBody', terrain });
+    const sim = createSession(defs, 'qa-translunar', { renderRoot: 'rootBody', terrain });
     await sim.ready;
     coastInto(sim, 'moon');
     const s = sim.snapshot();
