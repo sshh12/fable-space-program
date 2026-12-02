@@ -3,8 +3,8 @@
 **State: protocol version 4, with the lead's decisions of 2026-12-01 built in (section 0.9). netcode-client
 reads 0.8, point 6, first; the cost table and the capacity limit in force are 0.9, points 3 to 5.**
 Last verification (2026-12-01, tree at 328b07b and after): the package's paths typecheck (scoped); 15 test
-files, 218 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 32 of 32 on the tree
-of 0.8 (section 7; the run on this state waits for the GPU slot); `check-stubs` OK. The WHOLE tree's typecheck has no error
+files, 218 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 32 of 32
+on this state (section 7); `check-stubs` OK. The WHOLE tree's typecheck has no error
 from this package or its contract changes any more: island-core followed request island-core-7 in its commit
 efd300b. The three errors of the last run are other packages' work in progress (`src/session/local.ts(173,49)`,
 `tests/universe/rules-u1-u5.test.ts(245,8)` and `(368,8)`).
@@ -950,7 +950,13 @@ round: the near tier in both bands, a landed pair with probes (contact form at 6
 
 ## 7. Chrome run
 
-**Last run, protocol 4 (0.8), 2026-12-01, tree at 2ddec8d: HeadlessChrome 157, 32 cases, 0 failed, 1,240 ms (1
+**Last run, protocol 4 with the lead's decisions of 2026-12-01 (0.9), this package's paths as committed at
+328b07b (HEAD ed8a0f0 at the start of the run): HeadlessChrome 157, 32 cases, 0 failed, 1,447 ms (1 Playwright
+test passed in 1.7 s; the harness reports that the working tree did not change during the run).** The same 32
+cases: the session cases run the real gateway session with the budget of 0.9 to the recorded frames, byte for
+byte; the fixtures include the re-recorded `entry-breakup`. The run waited 52 minutes for the one GPU slot.
+
+Before it, protocol 4 as of 0.8, 2026-12-01, tree at 2ddec8d: **HeadlessChrome 157, 32 cases, 0 failed, 1,240 ms (1
 Playwright test passed in 1.4 s; the harness reports that the working tree did not change during the run).**
 The 32: the 27 shared Node cases (the new pose case among them: 20,000 poses in 488 ms, to the same bytes and
 bits as in Node), the four fixtures (`entry-breakup` among them) and the WebSocket transport. One GPU-class run
