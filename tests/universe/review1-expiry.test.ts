@@ -10,10 +10,11 @@
  * logout).
  */
 import { describe, expect } from 'vitest';
-import type { UniverseRules } from '@/core/contracts/net';
+import { WIRE_CONSTANTS, type UniverseRules } from '@/core/contracts/net';
 import { expiryOf } from '@/universe/expiry';
-import { censusEntryOf } from '@/universe/messages';
+import { censusEntryOf, shipsOf } from '@/universe/messages';
 import { circular, fly, pick, rig, ship, world, type Rig } from './fixtures';
+import { hostRig } from './hostRig';
 import { rule } from './mutation';
 
 const DAY_S = 86400;
@@ -125,5 +126,86 @@ describe('review 1, finding 2: an account with a session is in session', () => {
     const written = rg.storage.writes('account').filter((w) => w.accountId === 'ann');
     expect(written.length).toBeGreaterThan(1);
     expect(rg.time.wallMs() - written.at(-1)!.lastSessionWallMs).toBeLessThanOrEqual(600_000);
+  });
+});
+
+/**
+ * REVIEW 1, FINDING 17: an owner who comes back is not told what was removed while away, or why. Expiry by its
+ * nature removes the ships of owners WITHOUT a session; `vesselRemoved` reaches owners with one; `ships` listed
+ * live craft only. 15.5: removal "is shown as such, with its reason".
+ */
+describe('review 1, finding 17: an owner who returns is told what was removed while away, when and why', () => {
+  rule(['expiry.removedList'], 'two ships of an owner who logs out: one is removed by its date 14 days later, one is recovered by the range; the owner comes back after 20 days and the `ships` message of her session states both, newest first, with the reason and the wall time; a resume states them again; the session after that one states nothing', async () => {
+    const hosted = await hostRig(undefined, { padDuties: false });
+    const rg = hosted;
+    const e = rg.u.rules.expiry;
+    ship(rg, 'ferry', 'ann', circular(rg.mu, 7_200_000, 0.5, 0, 0));
+    ship(rg, 'tug', 'ann', circular(rg.mu, 9_000_000, 0.2, 1, 2));
+    rg.u.connect('ann');
+    expect(shipsOf(rg.host, 'ann')).toMatchObject({ removed: [] });
+    // She logs out; the session ends after its grace.
+    rg.u.socketLost('ann');
+    rg.wait(rg.u.rules.disconnect.reconnectGrace + 1);
+    expect(rg.u.pilots.has('ann')).toBe(false);
+    // Day 3: the range recovers the tug (a removal by a rule other than the date).
+    rg.wait(3 * DAY_S);
+    const tugGone = rg.time.wallMs();
+    rg.u.remove('tug', 'recovered');
+    // Day 14 and a little: the ferry is past its date and the sweep takes it.
+    const loggedOut = rg.time.wallMs() - 3 * DAY_S * 1000;
+    // The ferry's ownership lapses 14 days after the session ended (15.5): it is not hers from that sweep on,
+    // whatever time the unowned craft is kept after it. A sweep a day.
+    let ferryGone = 0;
+    for (let day = 0; day < 60 && rg.u.vessel('ferry')?.crafts[0]?.ownerId === 'ann'; day++) {
+      rg.wait(DAY_S);
+      rg.u.sweep();
+      ferryGone = rg.time.wallMs();
+    }
+    expect(rg.u.vessel('ferry')?.crafts[0]?.ownerId ?? null).toBeNull();
+    expect(ferryGone - loggedOut).toBeGreaterThanOrEqual(e.craftRetention * 1000);
+    expect(ferryGone - loggedOut).toBeLessThanOrEqual((e.craftRetention + 2 * DAY_S) * 1000);
+    // Day 20: she comes back. Nothing of hers is left; the message says what went, when and why.
+    rg.wait(6 * DAY_S);
+    rg.u.connect('ann');
+    const told = shipsOf(rg.host, 'ann');
+    expect(told.ships).toEqual([]);
+    expect(told.removed).toEqual([
+      { craftId: 'ferry', vesselId: 'ferry', name: 'ferry', vehicleId: 'meridian-lunar', reason: 'expired', removedWallMs: ferryGone },
+      { craftId: 'tug', vesselId: 'tug', name: 'tug', vehicleId: 'meridian-lunar', reason: 'recovered', removedWallMs: tugGone },
+    ]);
+    // A resume inside the grace states it again: the list is the session's until the session ends.
+    rg.u.socketLost('ann');
+    rg.wait(5);
+    rg.u.socketBack('ann');
+    expect(shipsOf(rg.host, 'ann').removed).toHaveLength(2);
+    // The session ends; the one after it is told nothing old.
+    rg.u.socketLost('ann');
+    rg.wait(rg.u.rules.disconnect.reconnectGrace + 1);
+    rg.u.connect('ann');
+    expect(shipsOf(rg.host, 'ann').removed).toEqual([]);
+    expect(rg.u.removedWhileAway('ann')).toEqual([]);
+  });
+
+  rule(['expiry.removedList'], 'a ship removed while its owner HAS a session is not in the list (she was told then: vesselRemoved), another owner\'s removal is not hers, and the list is bounded: the newest 64 of an account', async () => {
+    const rg = await rig();
+    ship(rg, 'hers', 'ann', circular(rg.mu, 7_200_000));
+    ship(rg, 'his', 'bob', circular(rg.mu, 7_400_000));
+    rg.u.connect('ann');
+    rg.u.account('bob');
+    rg.u.remove('hers', 'recovered');
+    rg.u.remove('his', 'lost');
+    expect(rg.u.removedWhileAway('ann')).toEqual([]);
+    expect(rg.u.removedWhileAway('bob').map((r) => [r.craftId, r.reason])).toEqual([['his', 'lost']]);
+    // 70 craft of an absent owner go (a model: no account holds that many): the newest 64 are kept, newest first.
+    for (let i = 0; i < 70; i++) {
+      ship(rg, `c${i}`, 'cy', circular(rg.mu, 7_500_000 + i * 1000));
+      rg.wait(1);
+      rg.u.remove(`c${i}`, 'expired');
+    }
+    const list = rg.u.removedWhileAway('cy');
+    expect(list).toHaveLength(WIRE_CONSTANTS.removedShipsMax);
+    expect(list[0]!.craftId).toBe('c69');
+    expect(list.at(-1)!.craftId).toBe('c6');
+    expect(list.every((r, i) => i === 0 || r.removedWallMs <= list[i - 1]!.removedWallMs)).toBe(true);
   });
 });

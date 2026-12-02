@@ -198,6 +198,9 @@ function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok:
       // The session is lost past its grace: its waiting launch request goes with it (5.9).
       sessionGone(u, accountId);
       u.pilots.delete(accountId);
+      // The session that was told what had been removed while its owner was away has ended: the next one is told what goes from here.
+      const account = u.accounts.get(accountId);
+      if (account) account.removedShips = [];
     }
   };
   if (!rec || !clock) {

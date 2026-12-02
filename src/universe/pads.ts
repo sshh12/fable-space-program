@@ -118,15 +118,54 @@ function clockOfSlot(u: UniverseCore, accountId: string, slot: SpawnSlot): Clock
   return null;
 }
 
-/** True when anything unheld is at rest inside the pad's keep-out radius at `tick` (9.4: a spawn is refused then). */
-function keepOutBlocked(u: UniverseCore, pad: PadRec, tick: number): boolean {
-  const body = u.system.body(pad.bodyId);
+/** True when a landed row stands inside the pad's keep-out radius (great-circle distance on the body's sphere). */
+function insideKeepOut(u: UniverseCore, pad: PadRec, rec: VesselRec): boolean {
+  if (!rec.landed || rec.bodyId !== pad.bodyId) return false;
+  const c = Math.sin(rec.x) * Math.sin(pad.latitude) + Math.cos(rec.x) * Math.cos(pad.latitude) * Math.cos(rec.y - pad.longitude);
+  return Math.acos(Math.max(-1, Math.min(1, c))) * u.system.body(pad.bodyId).radius <= pad.keepOutRadius;
+}
+
+/**
+ * EVERYTHING AT REST INSIDE A KEEP-OUT, ATTENDED OR NOT (lead decision F15; review 1, finding 15: a landed
+ * craft with its pilot aboard on a pad's centre was neither recovered nor a reason to close the pad, and a
+ * launch was seated on it). The landed rows that stand on no pad of their own: the passive ones (`wanderers`)
+ * AND THE LANDED VESSELS OF THE ISLANDS, whoever is aboard, by id.
+ */
+function restingRows(u: UniverseCore): VesselRec[] {
+  const out: VesselRec[] = [];
   for (const id of u.wanderers) {
     const rec = u.vessels.get(id);
-    if (!rec || !rec.landed || rec.bodyId !== pad.bodyId || rec.headTick > tick || rec.pad !== null) continue;
-    const c = Math.sin(rec.x) * Math.sin(pad.latitude) + Math.cos(rec.x) * Math.cos(pad.latitude) * Math.cos(rec.y - pad.longitude);
-    if (Math.acos(Math.max(-1, Math.min(1, c))) * body.radius <= pad.keepOutRadius) return true;
+    if (rec && rec.landed && rec.pad === null) out.push(rec);
   }
+  if (!ruleOff('pad.restAttended')) {
+    for (const island of u.islands.values()) {
+      if (island.dissolved) continue;
+      for (const id of island.vessels) {
+        const rec = u.vessels.get(id);
+        // (A vehicle that has cleared its pad is at rest again when its island SAYS so, in a report after the clearance.)
+        if (rec && rec.landed && rec.pad === null && (rec.clearedTick === null || rec.headTick > rec.clearedTick)) out.push(rec);
+      }
+    }
+  }
+  return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** How long the pad's keep-out stays closed by what rests in it, ticks: until the range recovers the last of it (`restRecoveryTime` from when it came to rest), and a safing at least while anything is there; 0 when it is clear. */
+function keepOutWait(u: UniverseCore, pad: PadRec, tick: number): number {
+  const after = ticksOf(u.rules.pads.restRecoveryTime);
+  let wait = 0;
+  for (const rec of restingRows(u)) {
+    if (rec.headTick > tick || !insideKeepOut(u, pad, rec)) continue;
+    const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
+    const rested = island ? (rec.restSinceTick === null ? 0 : island.tick - rec.restSinceTick) : tick - rec.headTick;
+    wait = Math.max(wait, after - rested, ticksOf(u.rules.pads.safingTime));
+  }
+  return wait;
+}
+
+/** True when anything is at rest inside the pad's keep-out radius at `tick` (9.4: the pad is not free then: no spawn, not offered, the timetable waits). */
+function keepOutBlocked(u: UniverseCore, pad: PadRec, tick: number): boolean {
+  for (const rec of restingRows(u)) if (rec.headTick <= tick && insideKeepOut(u, pad, rec)) return true;
   return false;
 }
 
@@ -170,7 +209,11 @@ export function earliestCohortSlot(u: UniverseCore, siteId: string, facts: Vehic
 export function padPlan(u: UniverseCore, pad: PadRec, now: number): { tick: number; delay: LaunchDelay | null } {
   const cycle = cycleTicks(u);
   const current = pad.timetable.at(now);
-  if (!current) return { tick: pad.timetable.firstFree(now, cycle), delay: null };
+  if (!current) {
+    // Nothing is booked, but something rests inside the keep-out (lead decision F15): the pad is free when the range has recovered it.
+    const wait = keepOutWait(u, pad, now);
+    return { tick: pad.timetable.firstFree(now + wait, cycle), delay: wait > 0 ? { kind: 'padOccupied', seconds: wait / TPS } : null };
+  }
   // A FINISHED interval is read by its end (review 1, finding 8): the ticks a rolled-back cohort seat used lie
   // ahead of the live clock; nothing stands there, and the pad is free where they end.
   if (current.phase === 'done' && !ruleOff('queue.doneEnd')) return { tick: pad.timetable.firstFree(current.toTick, cycle), delay: null };
@@ -194,12 +237,13 @@ export function liveWait(u: UniverseCore, siteId: string, facts: VehicleFacts): 
 }
 
 /** The pads of a site as the pad-selection screen sees them. */
-export function padStates(u: UniverseCore, siteId: string, facts: VehicleFacts | null = null): PadState[] {
+export function padStates(u: UniverseCore, siteId: string, facts: VehicleFacts | null = null, range = true): PadState[] {
   const live = u.liveTick();
   const out: PadState[] = [];
   for (const pad of [...padsOf(u).values()].filter((p) => p.siteId === siteId)) {
     const now = pad.timetable.at(live);
-    const state: PadState['state'] = pad.withdrawn || keepOutBlocked(u, pad, live) ? 'closed' : !now ? 'free' : now.phase === 'reserved' ? 'reserved' : now.phase === 'safing' ? 'safing' : 'occupied';
+    // (`range`: the shared range closes a pad while anything rests inside its keep-out, and recovers it; a universe without one does neither.)
+    const state: PadState['state'] = pad.withdrawn || (range && keepOutBlocked(u, pad, live)) ? 'closed' : !now ? 'free' : now.phase === 'reserved' ? 'reserved' : now.phase === 'safing' ? 'safing' : 'occupied';
     const firstLive = plannedFree(u, pad, live);
     const slot = facts && fits(pad, facts) ? earliestCohortSlot(u, siteId, facts) : null;
     out.push({
@@ -496,12 +540,47 @@ export function revalidateQueue(u: UniverseCore, reason: string): void {
   }
 }
 
-export function withdrawPad(u: UniverseCore, siteId: string, padId: string): void {
+export function withdrawPad(u: UniverseCore, siteId: string, padId: string): boolean {
   const pad = padsOf(u).get(`${siteId}/${padId}`);
-  if (!pad || ruleOff('queue.withdrawn')) return;
+  if (!pad || ruleOff('queue.withdrawn')) return false;
   pad.withdrawn = true;
   revalidateQueue(u, 'The pad was withdrawn and no other pad of the site takes the vehicle');
-  for (const clockId of new Set(u.queue.filter((q) => q.request.site === siteId).map((q) => q.clockId))) tellQueue(u, siteId, clockId);
+  // Who still waits is told its new estimate, and why it grew: a pad of the class was taken out of use.
+  tellSite(u, siteId, 'padWithdrawn');
+  return true;
+}
+
+/**
+ * THE RULES CHANGED (`Universe.setRules`; review 1, finding 18). The pads take their limits from the new rules
+ * (a pad's own limit in its site file stays), every interval that is not done has its timers armed again by
+ * them, and the queue is validated: a request whose vehicle no pad of its site takes any more is refused
+ * ("The vehicle no longer fits a pad of this site (the rules changed)"), one whose account is over the new
+ * ship slots is refused ("The rules changed: all N ship slots are in use"); the others keep their place, take
+ * the class the new limits give them, and are all told the place and the estimate again.
+ */
+export function rulesChanged(u: UniverseCore): void {
+  for (const site of Object.values(u.defs.sites)) {
+    for (const def of site.pads) {
+      const pad = padsOf(u).get(`${site.id}/${def.id}`);
+      if (!pad) continue;
+      const limits = padLimitsOf(def, u.rules);
+      pad.maxLiftoffMass = limits.maxLiftoffMass;
+      pad.maxDiameter = limits.maxDiameter;
+      pad.keepOutRadius = def.keepOutRadius ?? u.rules.pads.keepOutRadius[pad.class];
+      for (const interval of pad.timetable.intervals) if (interval.phase !== 'done') armInterval(u, pad, interval);
+    }
+  }
+  if (!ruleOff('queue.rulesChanged')) {
+    revalidateQueue(u, 'The vehicle no longer fits a pad of this site (the rules changed)');
+    for (const entry of [...u.queue]) {
+      if (slotsUsed(u, entry.accountId) >= u.rules.expiry.shipSlots && !ruleOff('expiry.slotCap')) dropQueued(u, entry, `The rules changed: all ${u.rules.expiry.shipSlots} ship slots are in use`);
+    }
+  }
+  for (const key of [...new Set(u.queue.map((q) => `${q.request.site}\n${q.clockId}`))].sort()) {
+    const [siteId, clockId] = key.split('\n') as [string, string];
+    serveQueue(u, siteId, clockId);
+    tellQueue(u, siteId, clockId, true);
+  }
 }
 
 // ------------------------------------------------------------------------------- the life of an interval
@@ -682,6 +761,7 @@ export function padCleared(u: UniverseCore, vesselId: string, tick: number): boo
   if (!rec || !found || found.interval.phase === 'safing') return false;
   const { pad, interval } = found;
   rec.pad = null;
+  rec.clearedTick = tick;
   interval.phase = 'safing';
   interval.graceUntilUpMs = null;
   pad.timetable.setEnd(interval, tick + (ruleOff('pad.safing') ? 0 : ticksOf(u.rules.pads.safingTime)));
@@ -702,17 +782,17 @@ function finishSafing(u: UniverseCore, pad: PadRec, interval: PadInterval): void
 
 /** Safing: wreckage at rest inside the keep-out radius is removed (reason `recovered`); a reserved piece waits for its release (U4). */
 function safe(u: UniverseCore, pad: PadRec, tick: number): void {
-  const body = u.system.body(pad.bodyId);
-  for (const id of [...u.wanderers]) {
-    const rec = u.vessels.get(id);
-    if (!rec || !rec.landed || rec.bodyId !== pad.bodyId || rec.pad !== null || rec.headTick > tick) continue;
-    const c = Math.sin(rec.x) * Math.sin(pad.latitude) + Math.cos(rec.x) * Math.cos(pad.latitude) * Math.cos(rec.y - pad.longitude);
-    if (Math.acos(Math.max(-1, Math.min(1, c))) * body.radius > pad.keepOutRadius) continue;
+  // Wreckage: what rests there with nobody aboard, passive or still a member of an island (the clamps and
+  // stages a launch leaves on its pad are members of the launcher's island until that lets them go: with the
+  // keep-out closed by ANY vessel at rest, lead decision F15, they would hold the pad a rest-recovery time longer).
+  // A craft with its pilot aboard is no wreckage: the range tells its pilot and recovers it by `recoverResting`.
+  for (const rec of restingRows(u)) {
+    if (rec.headTick > tick || !insideKeepOut(u, pad, rec) || u.pilotsAboard(rec.id, true).length > 0) continue;
     if (rec.reservation !== null && !ruleOff('U4.order.safing')) {
       const list = u.deferred.get(rec.id) ?? [];
       list.push({ kind: 'safing', reason: 'recovered' });
       u.deferred.set(rec.id, list);
-    } else removeVessel(u, rec, 'recovered', ruleOff('U4.order.safing'));
+    } else removeVessel(u, rec, 'recovered', ruleOff('U4.order.safing') || rec.islandId !== null);
   }
 }
 
@@ -723,19 +803,30 @@ function safe(u: UniverseCore, pad: PadRec, tick: number): void {
 export function recoverResting(u: UniverseCore): string[] {
   const out: string[] = [];
   if (ruleOff('pad.rest')) return out;
-  const tick = u.liveTick();
   const after = ticksOf(u.rules.pads.restRecoveryTime);
-  for (const pad of padsOf(u).values()) {
-    const body = u.system.body(pad.bodyId);
-    for (const id of [...u.wanderers]) {
-      const rec = u.vessels.get(id);
-      if (!rec || !rec.landed || rec.bodyId !== pad.bodyId || rec.pad !== null) continue;
-      if (tick - rec.headTick < after) continue;
-      const c = Math.sin(rec.x) * Math.sin(pad.latitude) + Math.cos(rec.x) * Math.cos(pad.latitude) * Math.cos(rec.y - pad.longitude);
-      if (Math.acos(Math.max(-1, Math.min(1, c))) * body.radius > pad.keepOutRadius) continue;
-      if (removeVessel(u, rec, 'recovered') === 'removed') out.push(id);
+  const pads = [...padsOf(u).values()];
+  for (const rec of restingRows(u)) {
+    const pad = pads.find((p) => insideKeepOut(u, p, rec));
+    if (!pad) {
+      rec.restSinceTick = null;
+      continue;
     }
+    // WHEN IT CAME TO REST THERE, on the clock it is on: a passive row at its head; a vessel of an island at the
+    // tick this pass first found it inside the keep-out (its head moves with every report of its island).
+    const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
+    const now = island ? island.tick : u.liveTick();
+    if (island && rec.restSinceTick === null) {
+      rec.restSinceTick = now;
+      // THE PILOT ABOARD IS TOLD (lead decision F15): the range's notice, with the time left.
+      const pilots = u.pilotsAboard(rec.id).map((p) => p.accountId);
+      if (pilots.length > 0) u.effect({ kind: 'notice', accountIds: pilots, notice: 'range', text: `RANGE: inside the keep-out of pad ${pad.padId}: move clear, or the craft is recovered in ${Math.round(u.rules.pads.restRecoveryTime)} s`, vesselIds: [rec.id], untilUpMs: null });
+    }
+    const since = island ? rec.restSinceTick! : rec.headTick;
+    if (now - since < after) continue;
+    if (removeVessel(u, rec, 'recovered', island !== null) === 'removed') out.push(rec.id);
   }
+  // The queues that waited for a keep-out are served: a pad may be free now.
+  if (out.length > 0) for (const key of [...new Set(u.queue.map((q) => `${q.request.site}\n${q.clockId}`))].sort()) serveQueue(u, key.split('\n')[0]!, key.split('\n')[1]!);
   return out;
 }
 

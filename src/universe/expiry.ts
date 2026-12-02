@@ -357,7 +357,12 @@ export function sweep(u: UniverseCore): SweepReport {
           report.deferred.push(rec.id);
           continue;
         }
-        for (const c of rec.crafts) if (c.ownerId === a.id) disown(u, rec, c, null);
+        for (const c of rec.crafts) {
+          if (c.ownerId !== a.id) continue;
+          // It is not the owner's from here: said to the owner when it comes back (review 1, finding 17).
+          u.wentWhileAway(rec, c, a.id, 'pressure');
+          disown(u, rec, c, null);
+        }
         report.lapsed.push(rec.id);
         if (!rec.crafts.some((c) => c.ownerId !== null) && rec.crafts.length === 1) {
           remove(rec, 'pressure');
@@ -383,6 +388,8 @@ export function sweep(u: UniverseCore): SweepReport {
       const at = lapseWallMs(u, c.ownerId);
       if (at <= wall && !u.pilots.has(c.ownerId) && !ruleOff('expiry.owned')) {
         if (rec.reservation !== null) continue;
+        // It is not the owner's from here: said to the owner when it comes back (review 1, finding 17).
+        u.wentWhileAway(rec, c, c.ownerId, 'expired');
         disown(u, rec, c, null);
         lapsed = true;
         if (at > lastLapse) lastLapse = at;

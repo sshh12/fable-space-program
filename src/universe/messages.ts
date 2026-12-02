@@ -859,7 +859,8 @@ export function shipsOf(host: UniverseHost, accountId: string): ShipsMessage {
       );
     }
   }
-  return { type: 'ships', ships };
+  // What was removed while the owner had no session (15.5; review 1, finding 17), newest first: the gateway's session bounds and orders what travels.
+  return { type: 'ships', ships, removed: u.removedWhileAway(accountId) };
 }
 
 // -------------------------------------------------------------------------- the slow part state (2 Hz)

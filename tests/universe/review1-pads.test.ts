@@ -9,7 +9,7 @@ import { describe, expect } from 'vitest';
 import type { PadClass } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
 import { CensusBook } from '@/universe/messages';
-import { padsOf, withdrawPad } from '@/universe/pads';
+import { padsOf, recoverResting, withdrawPad } from '@/universe/pads';
 import type { VehicleFacts } from '@/universe/records';
 import { TPS, circular, pick, rig, rulesWith, type Rig } from './fixtures';
 import { rule } from './mutation';
@@ -336,5 +336,164 @@ describe('review 1, finding 12: the estimate of the queue never promises less th
       [p.stayExtension + p.safingTime, 'stayExtended', p.stayExtension],
     ]);
     expect(told[2]!.atWallMs).toBeLessThan(told[1]!.readyWallMs);
+  });
+});
+
+/**
+ * REVIEW 1, FINDING 18: no public entry for a rules change or a withdrawn pad. `UniverseCore.rules` was set at
+ * construction only, `withdrawPad` was an export of pads.ts, and the `seatResult` reasons "the rules changed"
+ * and "the vehicle no longer fits" had no producer. What a queued player is told is the test.
+ */
+describe('review 1, finding 18: a rules change and a withdrawn pad through Universe, and what a queued player is told', () => {
+  /** Every heavy pad taken and flown to, each 30 s after the one before; two heavy requests wait. */
+  async function queued(): Promise<{ rg: Rig; siteId: string; heavy: string[] }> {
+    const rg = await rig();
+    const { siteId, byClass } = siteOf(rg);
+    for (const [i, pad] of byClass.heavy.entries()) {
+      if (i > 0) rg.wait(30);
+      expect(launch(rg, `h${i}`, siteId, pad, 'heavy').state).toBe('seated');
+      rg.u.flownTo(`h${i}`);
+    }
+    expect(launch(rg, 'q1', siteId, byClass.heavy[0]!, 'heavy')).toMatchObject({ state: 'queued', position: 1 });
+    expect(launch(rg, 'q2', siteId, byClass.heavy[0]!, 'heavy')).toMatchObject({ state: 'queued', position: 2 });
+    rg.effects();
+    return { rg, siteId, heavy: byClass.heavy };
+  }
+
+  rule(['queue.withdrawn', 'queue.reason'], 'Universe.withdrawPad: the pad the first request was planned on is taken out of use: both requests are told the later estimate, and why (padWithdrawn, with the seconds it adds); with every heavy pad withdrawn they are refused with the reason', async () => {
+    const { rg, siteId, heavy } = await queued();
+    // The first heavy pad frees first (it was taken 30 s before the next): the requests are planned on it and on the second.
+    expect(rg.u.withdrawPad(siteId, heavy[0]!)).toBe(true);
+    const told = pick(rg.effects(), 'spawnQueued');
+    expect(told.map((t) => [t.accountId, t.position, t.reason?.kind ?? null, t.reason ? Math.round(t.reason.seconds) : null])).toEqual([
+      ['q1', 1, 'padWithdrawn', 30],
+      ['q2', 2, 'padWithdrawn', 30],
+    ]);
+    expect(rg.u.padStates(siteId).find((s) => s.padId === heavy[0])).toMatchObject({ state: 'closed', nextLiveTick: null });
+    expect(rg.u.withdrawPad(siteId, 'no-such-pad')).toBe(false);
+    for (const pad of heavy.slice(1)) rg.u.withdrawPad(siteId, pad);
+    const results = pick(rg.effects(), 'seatResult');
+    expect(results.map((r) => [r.accountId, r.ok, r.reason])).toEqual([
+      ['q1', false, 'The pad was withdrawn and no other pad of the site takes the vehicle'],
+      ['q2', false, 'The pad was withdrawn and no other pad of the site takes the vehicle'],
+    ]);
+    expect(rg.u.queue).toEqual([]);
+  });
+
+  rule(['queue.rulesChanged'], 'Universe.setRules: with class limits under which no pad class takes the vehicle the waiting requests are refused "the vehicle no longer fits"; with fewer ship slots than an account uses its request is refused "the rules changed"; a request the new rules still allow keeps its place and is told again', async () => {
+    const { rg, siteId, heavy } = await queued();
+    const base = rg.u.rules;
+    // (1) The heaviest class takes 2,000 t from now on: the 2,500 t vehicle of both requests fits no class.
+    rg.u.setRules(rulesWith({ pads: { classLimits: { ...base.pads.classLimits, heavy: { ...base.pads.classLimits.heavy, maxLiftoffMass: 2_000_000 } } } }));
+    expect(pick(rg.effects(), 'seatResult').map((r) => [r.accountId, r.ok, r.reason])).toEqual([
+      ['q1', false, 'The vehicle no longer fits a pad of this site (the rules changed)'],
+      ['q2', false, 'The vehicle no longer fits a pad of this site (the rules changed)'],
+    ]);
+    expect(rg.u.queue).toEqual([]);
+    // (2) Back to the rules of before; two requests wait again, one of an account that owns two parked ships.
+    rg.u.setRules(base);
+    rg.u.addPassive({ id: 's1', kind: 'ship', crafts: [{ craftId: 's1', parent: null, ownerId: 'q3', vehicleId: 'x', name: 's1', command: true, station: false, advanceLimit: null, abandonedBy: null, joinedTick: rg.u.liveTick() }], tick: rg.u.liveTick(), bodyId: rg.earth, landed: false, ...circular(rg.mu, 7_000_000), radius: 5, massKg: 1000 });
+    rg.u.addPassive({ id: 's2', kind: 'ship', crafts: [{ craftId: 's2', parent: null, ownerId: 'q3', vehicleId: 'x', name: 's2', command: true, station: false, advanceLimit: null, abandonedBy: null, joinedTick: rg.u.liveTick() }], tick: rg.u.liveTick(), bodyId: rg.earth, landed: false, ...circular(rg.mu, 7_100_000), radius: 5, massKg: 1000 });
+    expect(launch(rg, 'q3', siteId, heavy[0]!, 'heavy')).toMatchObject({ state: 'queued', position: 1 });
+    expect(launch(rg, 'q4', siteId, heavy[0]!, 'heavy')).toMatchObject({ state: 'queued', position: 2 });
+    rg.effects();
+    rg.u.setRules(rulesWith({ expiry: { shipSlots: 2 } }));
+    const fx = rg.effects();
+    expect(pick(fx, 'seatResult').map((r) => [r.accountId, r.ok, r.reason])).toEqual([['q3', false, 'The rules changed: all 2 ship slots are in use']]);
+    // The other one is first now, and is told so.
+    expect(pick(fx, 'spawnQueued').at(-1)).toMatchObject({ accountId: 'q4', position: 1 });
+    expect(rg.u.queue.map((q) => q.accountId)).toEqual(['q4']);
+    // The rules in force are the new ones: the next request of an account at the limit is refused at once.
+    expect(rg.u.rules.expiry.shipSlots).toBe(2);
+  });
+});
+
+/**
+ * REVIEW 1, FINDING 15 (lead decision F15): a craft with its pilot aboard at rest inside a pad's keep-out. The
+ * reviewer's evidence: a landed, attended craft on a pad's centre for 200 s: not recovered, the pad `free`, a
+ * spawn seated on it.
+ */
+describe('review 1, finding 15: a pad is not free while ANY vessel is at rest inside its keep-out', () => {
+  rule(['pad.restAttended'], 'a landed craft with its pilot aboard on a pad\'s centre: the pad is closed (not offered, a launch that asks for it is seated on another pad), a queue behind it is told the wait and why, the pilot gets the range\'s notice, and after restRecoveryTime the craft is recovered by the range and the pad is free again', async () => {
+    const rg = await rig();
+    const { siteId, byClass } = siteOf(rg);
+    const padId = byClass.medium[0]!;
+    const pad = padsOf(rg.u).get(`${siteId}/${padId}`)!;
+    const p = rg.u.rules.pads;
+    // A craft that has landed on the pad's centre, its pilot aboard (its island reports it landed).
+    rg.u.addPassive({ id: 'lander', kind: 'ship', crafts: [{ craftId: 'lander', parent: null, ownerId: 'lou', vehicleId: 'x', name: 'lander', command: true, station: false, advanceLimit: null, abandonedBy: null, joinedTick: rg.u.liveTick() }], tick: rg.u.liveTick(), bodyId: pad.bodyId, landed: true, r: { x: pad.latitude, y: pad.longitude, z: pad.altitude }, v: { x: 0, y: 0, z: 0 }, radius: 3, massKg: 9000 }, 'live');
+    rg.u.connect('lou');
+    expect(rg.u.attach('lou', 'lander', null).ok).toBe(true);
+    const island = rg.u.islandOf('lander')!;
+    const rest = (): boolean => rg.u.report(island.id, island.epoch, rg.u.liveTick(), [{ vesselId: 'lander', bodyId: pad.bodyId, landed: true, r: { x: pad.latitude, y: pad.longitude, z: pad.altitude }, v: { x: 0, y: 0, z: 0 }, integrated: false, inContact: true, softCapture: false, replan: false }]);
+    rg.wait(1);
+    expect(rest()).toBe(true);
+    expect(rg.u.vessel('lander')).toMatchObject({ status: 'attended', landed: true });
+    rg.effects();
+    // THE PAD IS CLOSED: not offered, and a launch that asks for it is seated on another pad of the class.
+    expect(rg.u.padStates(siteId).find((s) => s.padId === padId)).toMatchObject({ state: 'closed' });
+    const other = launch(rg, 'mia', siteId, padId, 'medium');
+    expect(other.state).toBe('seated');
+    if (other.state === 'seated') expect(other.padId).not.toBe(padId);
+    // The range finds it (its pass of every second), tells the pilot and counts from there.
+    expect(recoverResting(rg.u)).toEqual([]);
+    expect(pick(rg.effects(), 'notice').filter((n) => n.accountIds.includes('lou')).map((n) => n.text)).toEqual([`RANGE: inside the keep-out of pad ${padId}: move clear, or the craft is recovered in ${p.restRecoveryTime} s`]);
+    // Every other medium pad is taken: the next request waits, and is told for how long and why.
+    for (const id of byClass.medium) if (id !== padId && (other.state !== 'seated' || id !== other.padId)) expect(launch(rg, `m-${id}`, siteId, id, 'medium').state).toBe('seated');
+    for (const id of byClass.heavy) expect(launch(rg, `h-${id}`, siteId, id, 'medium').state).toBe('seated');
+    const waits = launch(rg, 'zoe', siteId, padId, 'medium');
+    expect(waits).toMatchObject({ state: 'queued', position: 1, etaSeconds: p.restRecoveryTime, reason: { kind: 'padOccupied', seconds: p.restRecoveryTime } });
+    // The reviewer's 200 s are not needed: after restRecoveryTime of rest the craft is recovered, told once.
+    for (let s = 1; s < p.restRecoveryTime; s++) {
+      rg.wait(1);
+      rest();
+      expect(recoverResting(rg.u)).toEqual([]);
+    }
+    expect(rg.u.vessels.has('lander')).toBe(true);
+    rg.wait(1);
+    rest();
+    rg.effects();
+    expect(recoverResting(rg.u)).toEqual(['lander']);
+    const fx = rg.effects();
+    expect(pick(fx, 'removed').map((r) => [r.vesselId, r.reason])).toEqual([['lander', 'recovered']]);
+    expect(rg.u.pilots.get('lou')).toMatchObject({ vesselId: null });
+    // The pad is free again and the request that waited is seated on it.
+    expect(pick(fx, 'seatResult')).toEqual([expect.objectContaining({ accountId: 'zoe', ok: true })]);
+    expect(rg.u.vessel(rg.u.pilots.get('zoe')!.vesselId!)!.pad).toBe(`${siteId}/${padId}`);
+  });
+
+  rule(['pad.restAttended'], 'a craft that lifts off again before the time is over is not recovered, and one that comes back to rest there is given the whole time anew', async () => {
+    const rg = await rig();
+    const { siteId, byClass } = siteOf(rg);
+    const pad = padsOf(rg.u).get(`${siteId}/${byClass.medium[0]}`)!;
+    const p = rg.u.rules.pads;
+    rg.u.addPassive({ id: 'lander', kind: 'ship', crafts: [{ craftId: 'lander', parent: null, ownerId: 'lou', vehicleId: 'x', name: 'lander', command: true, station: false, advanceLimit: null, abandonedBy: null, joinedTick: rg.u.liveTick() }], tick: rg.u.liveTick(), bodyId: pad.bodyId, landed: true, r: { x: pad.latitude, y: pad.longitude, z: pad.altitude }, v: { x: 0, y: 0, z: 0 }, radius: 3, massKg: 9000 }, 'live');
+    rg.u.connect('lou');
+    expect(rg.u.attach('lou', 'lander', null).ok).toBe(true);
+    const island = rg.u.islandOf('lander')!;
+    const say = (landed: boolean): void => {
+      const up = { x: 6_400_000, y: 0, z: 0 };
+      expect(rg.u.report(island.id, island.epoch, rg.u.liveTick(), [{ vesselId: 'lander', bodyId: pad.bodyId, landed, r: landed ? { x: pad.latitude, y: pad.longitude, z: pad.altitude } : up, v: { x: 0, y: 0, z: 0 }, integrated: !landed, inContact: landed, softCapture: false, replan: !landed }])).toBe(true);
+    };
+    for (let s = 0; s < p.restRecoveryTime - 5; s++) {
+      rg.wait(1);
+      say(true);
+      expect(recoverResting(rg.u)).toEqual([]);
+    }
+    // It hops: off the ground for two seconds, then down on the same spot.
+    rg.wait(1);
+    say(false);
+    recoverResting(rg.u);
+    rg.wait(1);
+    say(true);
+    for (let s = 0; s < p.restRecoveryTime - 1; s++) {
+      expect(recoverResting(rg.u)).toEqual([]);
+      rg.wait(1);
+      say(true);
+    }
+    expect(rg.u.vessels.has('lander')).toBe(true);
+    rg.wait(1);
+    say(true);
+    expect(recoverResting(rg.u)).toEqual(['lander']);
   });
 });

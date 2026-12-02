@@ -619,8 +619,12 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.policy.drop(`impact:${v.id}`);
     } else {
       const reason: DebrisFate['reason'] = fate.reason === 'burnedUp' || fate.reason === 'impact' || fate.reason === 'expired' || fate.reason === 'limit' ? fate.reason : fate.reason === 'pressure' ? 'limit' : 'lost';
-      // (An island tells of its own member's end in its events; what ends outside one, or by the directory's rules, is announced here.)
-      this.debris.fate(v, fate.bodyId, reason, fate.ut, fate.from === 'outside');
+      // An island tells of its own member's END in its events (burned up, an impact). What ends outside one is
+      // announced here, AND SO IS EVERY REMOVAL THE DIRECTORY OR THE HOST DECIDES, WHEREVER THE VESSEL WAS (review 1,
+      // finding 16): a fragment whose lifetime is over, the debris limit, the lost distance. A member the host's
+      // fragment rule took out of its island is in no island event: the player was not told.
+      const decided = fate.reason === 'expired' || fate.reason === 'limit' || fate.reason === 'pressure' || fate.reason === 'lost';
+      this.debris.fate(v, fate.bodyId, reason, fate.ut, fate.from === 'outside' || decided);
     }
     this.gone.add(v);
     this.onPad.delete(v.id);
@@ -952,7 +956,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         const out: PadState[] = [];
         for (const site of this.subscriptions.padSites ?? [this.scenario.site]) {
           if (!this.defs.sites[site]) continue;
-          for (const base of u.padStates(site)) {
+          // (Practice has no shared range: nothing at rest is recovered, so nothing at rest closes a pad.)
+          for (const base of u.padStates(site, null, false)) {
             const on = standing.get(`${site}/${base.padId}`) ?? null;
             out.push(practicePad(base, this.tick, on ? { vesselId: on.vessel.id, accountId: PILOT_ACCOUNT, callsign: u.callsignOf(PILOT_ACCOUNT), flown: on.flown } : null));
           }

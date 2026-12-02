@@ -78,6 +78,10 @@ export class VesselRec {
   softCapture = false;
   /** The pad it stands on, as `site/pad`; null when it stands on none. */
   pad: string | null = null;
+  /** A vessel of an island at rest inside a pad's keep-out: the island tick the range first found it there (`pads.recoverResting`, lead decision F15); null otherwise. */
+  restSinceTick: number | null = null;
+  /** The tick at which it cleared the pad it was launched from (`pads.padCleared`): it is at rest inside a keep-out again only by a report of its island after that. */
+  clearedTick: number | null = null;
   /**
    * Up-time at which ITS PRESENCE WHERE IT IS, ON THE COAST IT IS ON, WAS COMMITTED (U5; lead decision F4 of
    * 2026-12-01, which replaces D9). A passive vessel committed its coast from its head on when it went passive
@@ -232,6 +236,8 @@ export interface AccountRec {
    * last session, and at least the notice after the sweep that decided it. Null = not shortened. Any session ends it.
    */
   pressureAtWallMs: number | null;
+  /** The craft of the account that were removed while it had no session, oldest first (`Universe.removedWhileAway`; review 1, finding 17). Emptied when the session that was told ends. */
+  removedShips: import('@/core/contracts/net').RemovedShip[];
 }
 
 /** The session of an account: at most one (a second one takes the first over). */

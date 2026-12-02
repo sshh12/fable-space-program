@@ -7,9 +7,9 @@
  * (stamped inputs for islands, hand-overs, clock changes, notices), and `flush()` hands the write-ahead
  * batch to the store. The host never has to call anything "often": timers act at their own up-time.
  */
-import type { PadState, TimeOffer, TimeRequest } from '@/core/contracts/net';
+import type { PadState, RemovedShip, TimeOffer, TimeRequest, UniverseRules } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
-import { cancelSpawn, flownTo, padCleared, padStates, rangeSafety, recoverResting, spawn, type SpawnAnswer } from './pads';
+import { cancelSpawn, flownTo, padCleared, padStates, rangeSafety, recoverResting, rulesChanged, spawn, withdrawPad, type SpawnAnswer } from './pads';
 import type { InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget } from '@/core/contracts/universe';
 import type { Vec3 } from '@/core/math/vec3';
 import { fallBehind, holdsAgain, rejoin, rejoinOffer } from './behind';
@@ -17,7 +17,7 @@ import { admit, beginReservation, commit, releaseCopy, requestReservation, type 
 import { fateBegan } from './fates';
 import { acceptInput, planIslands } from './scheduler';
 import { reanchor, scheduleTick } from './clock';
-import { cohortClock, touchClock } from './clockPlan';
+import { cohortClock, planClock, touchClock } from './clockPlan';
 import { UniverseCore, type NewVessel, type UniverseDeps } from './core';
 import { abandon, noteOutage, removeVessel, sweep, sweepDue, type SweepReport } from './expiry';
 import { absorb, appeared, completeMerge, decideMerge, fenceIsland, refusedCall, reportIsland, reportReduced, splitIsland, toPassive, toReduced, type VesselReport } from './islands';
@@ -129,6 +129,16 @@ export class Universe extends UniverseCore {
 
   abandon(accountId: string, craftId: string): boolean {
     return abandon(this, accountId, craftId);
+  }
+
+  /**
+   * WHAT WAS REMOVED WHILE THE ACCOUNT HAD NO SESSION (15.5: removal "is shown as such, with its reason"; review 1,
+   * finding 17): each craft of the account that the universe removed since its last session ended, with the
+   * reason and the wall time, NEWEST FIRST. Kept until the session in which it is first stated ends (a resume
+   * states it again); at most `WIRE_CONSTANTS.removedShipsMax`, the oldest dropped. `ShipsMessage.removed`.
+   */
+  removedWhileAway(accountId: string): RemovedShip[] {
+    return [...(this.accounts.get(accountId)?.removedShips ?? [])].reverse();
   }
 
   // ------------------------------------------------------------------------------------------- islands
@@ -302,8 +312,33 @@ export class Universe extends UniverseCore {
     return padCleared(this, vesselId, tick);
   }
 
-  padStates(siteId: string, facts: VehicleFacts | null = null): PadState[] {
-    return padStates(this, siteId, facts);
+  /** `range`: false for a universe without a shared range (Practice: nothing is recovered there, so nothing at rest closes a pad). */
+  padStates(siteId: string, facts: VehicleFacts | null = null, range = true): PadState[] {
+    return padStates(this, siteId, facts, range);
+  }
+
+  /**
+   * THE OPERATOR WITHDRAWS A PAD (9.3; review 1, finding 18): no new slot is given on it. A waiting request
+   * that no other pad of its site takes is refused (`seatResult`: "The pad was withdrawn and no other pad of the
+   * site takes the vehicle"); the others are told their new estimate, with the reason `padWithdrawn` when it grew.
+   */
+  withdrawPad(siteId: string, padId: string): boolean {
+    return withdrawPad(this, siteId, padId);
+  }
+
+  /**
+   * THE RULES CHANGE WHILE THE UNIVERSE RUNS (13.3: the `rules` message; review 1, finding 18). The new rules are
+   * in force from this call: the pads take their class limits from them, every interval's timers are armed
+   * again by them, every clock is planned again, and THE QUEUE IS VALIDATED AGAIN: a waiting request whose
+   * vehicle no pad of its site takes any more is refused with "The vehicle no longer fits a pad of this site
+   * (the rules changed)", one whose account is over the new ship slots with "The rules changed: all N ship
+   * slots are in use"; everybody else is told the place and the estimate again.
+   */
+  setRules(rules: UniverseRules): void {
+    this.rules = rules;
+    rulesChanged(this);
+    // (A clock at 1x has no plan the rules could change; one that warps, or is asked to, is planned again by the new ladder, caps and windows.)
+    for (const clock of [...this.clocks.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) if (this.clocks.has(clock.id) && (clock.rate > 1 || clock.requestedRate > 1)) planClock(this, clock);
   }
 
   rangeSafety(vesselId: string, altitude: number, impact: { latitude: number; longitude: number }): boolean {

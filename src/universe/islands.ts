@@ -151,6 +151,8 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
     rec.integrated = r.integrated;
     rec.inContact = r.inContact;
     rec.softCapture = r.softCapture;
+    // (No longer at rest: whatever the range counted of a stay inside a keep-out is over.)
+    if (!r.landed) rec.restSinceTick = null;
     if (r.radius !== undefined) rec.radius = r.radius;
     if (r.massKg !== undefined) rec.massKg = r.massKg;
     if (moved) {

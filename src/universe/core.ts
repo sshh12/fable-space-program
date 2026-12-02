@@ -9,7 +9,7 @@
  * gets round to calling `run`, and nothing depends on how often it does.
  */
 import type { DefLibrary } from '@/core/contracts/defs';
-import type { CensusKind, UniverseRules } from '@/core/contracts/net';
+import { WIRE_CONSTANTS, type CensusKind, type UniverseRules } from '@/core/contracts/net';
 import type { DirectoryWrite, RemovalReason, UniverseStorage, UniverseTimeSource, VesselRow } from '@/core/contracts/universe';
 import type { BodySystem } from '@/sim/bodies/bodySystem';
 import type { CoarseHeightFn } from '@/sim/orbit';
@@ -460,7 +460,22 @@ export class UniverseCore {
     this.chains.delete(rec.id);
     this.deferred.delete(rec.id);
     this.write({ kind: 'removed', vesselId: rec.id, reason, wallMs: this.wall });
+    // 15.5, "shown as such, with its reason" (review 1, finding 17): an owner WITHOUT a session is told when it comes
+    // back. (An owner with one is told now: `vesselRemoved`.) The newest `removedShipsMax` of an account are kept.
+    for (const c of rec.crafts) if (c.ownerId !== null) this.wentWhileAway(rec, c, c.ownerId, reason);
     this.effect({ kind: 'removed', vesselId: rec.id, reason, tick });
+  }
+
+  /**
+   * A craft is no longer its owner's by a rule of the universe: its row was removed, or its ownership lapsed
+   * (15.5: the craft is unowned from then on, and goes on its own date). When the owner has no session the
+   * loss is kept for its return (`Universe.removedWhileAway`), the newest `removedShipsMax` of an account.
+   */
+  wentWhileAway(rec: VesselRec, craft: Craft, ownerId: string, reason: RemovalReason): void {
+    if (this.pilots.has(ownerId) || ruleOff('expiry.removedList')) return;
+    const list = this.account(ownerId).removedShips;
+    list.push({ craftId: craft.craftId, vesselId: rec.id, name: craft.name, vehicleId: craft.vehicleId, reason, removedWallMs: this.wall });
+    if (list.length > WIRE_CONSTANTS.removedShipsMax) list.splice(0, list.length - WIRE_CONSTANTS.removedShipsMax);
   }
 
   /** Take a vessel off the clock it is on or paced by. */
@@ -584,7 +599,7 @@ export class UniverseCore {
   account(id: string, callsign = id): AccountRec {
     let a = this.accounts.get(id);
     if (!a) {
-      a = { id, callsign, sessions: 0, lastSessionWallMs: this.wall, links: new Set(), follow: null, timeMessageUpMs: [], cpuSpent: [], lastProposalUpMs: null, cooldowns: new Map(), pressureRetention: null, pressureAtWallMs: null };
+      a = { id, callsign, sessions: 0, lastSessionWallMs: this.wall, links: new Set(), follow: null, timeMessageUpMs: [], cpuSpent: [], lastProposalUpMs: null, cooldowns: new Map(), pressureRetention: null, pressureAtWallMs: null, removedShips: [] };
       this.accounts.set(id, a);
     }
     return a;
