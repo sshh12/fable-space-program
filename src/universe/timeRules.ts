@@ -331,7 +331,10 @@ function reply(u: UniverseCore, pilot: PilotRec, proposalId: string, accept: boo
   if (pendingLink && pendingLink.to === pilot.accountId) {
     u.pendingLinks.delete(proposalId);
     u.disarm(`link:${proposalId}`);
-    if (!accept) return { ok: true };
+    if (!accept) {
+      promptEnded(u, pendingLink.from, pendingLink.to);
+      return { ok: true };
+    }
     return pendingLink.meetTick === null ? completeLink(u, pendingLink.from, pendingLink.to) : acceptMeet(u, pendingLink.from, pendingLink.to, pendingLink.meetTick);
   }
   for (const clock of u.clocks.values()) {
@@ -606,13 +609,46 @@ function leaveHold(u: UniverseCore, pilot: PilotRec): TimeAnswer {
 
 // -------------------------------------------------------------------------------- link, meet (U8, 5.5)
 
+/**
+ * 26: "a client cannot ... prompt its pilots continuously" (review 1, finding 14: a stranger's link and meet
+ * requests were bounded only by the six time messages per ten seconds: 36 prompts a minute reached any pilot,
+ * six open at a time). ONE OPEN LINK OR MEET REQUEST PER PAIR, whoever of the two asked; and after a request
+ * was refused or lapsed unanswered the same account may ask the same pilot again after
+ * `time.linkRetryInterval` (as U9 has it for an advance). An accepted request leaves no wait.
+ */
+function mayPrompt(u: UniverseCore, from: string, to: string): TimeAnswer | null {
+  if (!ruleOff('link.onePerPair')) {
+    for (const p of u.pendingLinks.values()) {
+      if (p.from === from && p.to === to) return refuse('Your request to that pilot is open: wait for the answer');
+      if (p.from === to && p.to === from) return refuse('That pilot has asked you: answer the request');
+    }
+  }
+  const until = u.account(from).cooldowns.get(`link:${to}`);
+  if (until !== undefined && until > u.up && !ruleOff('link.retry')) return refuse(`That pilot did not accept: you may ask again in ${Math.ceil((until - u.up) / 1000)} s`);
+  return null;
+}
+
+/** A link or meet request ended without being accepted (declined, or lapsed): the retry interval of the pair begins. */
+function promptEnded(u: UniverseCore, from: string, to: string): void {
+  u.account(from).cooldowns.set(`link:${to}`, u.up + u.rules.time.linkRetryInterval * 1000);
+}
+
+/** Open a prompt of `from` to `to`: it lapses after the ready-check time. */
+function openPrompt(u: UniverseCore, id: string, from: string, to: string, meetTick: number | null, clockId: string): void {
+  u.pendingLinks.set(id, { from, to, meetTick });
+  u.arm(`link:${id}`, u.up + u.rules.time.readyCheckTime * 1000, () => {
+    if (u.pendingLinks.delete(id)) promptEnded(u, from, to);
+  });
+  u.effect({ kind: 'prompt', accountId: to, proposalId: id, clockId });
+}
+
 function askLink(u: UniverseCore, pilot: PilotRec, other: string): TimeAnswer {
   if (other === pilot.accountId || !u.pilots.has(other)) return refuse('No such pilot');
   if (linked(u, pilot.accountId, other)) return { ok: true };
+  const no = mayPrompt(u, pilot.accountId, other);
+  if (no) return no;
   const id = `l${u.nextNumber()}`;
-  u.pendingLinks.set(id, { from: pilot.accountId, to: other, meetTick: null });
-  u.arm(`link:${id}`, u.up + u.rules.time.readyCheckTime * 1000, () => u.pendingLinks.delete(id));
-  u.effect({ kind: 'prompt', accountId: other, proposalId: id, clockId: pilot.clockId ?? '' });
+  openPrompt(u, id, pilot.accountId, other, null, pilot.clockId ?? '');
   return { ok: true, proposalId: id };
 }
 
@@ -657,10 +693,10 @@ function askMeet(u: UniverseCore, pilot: PilotRec, clock: ClockRec, tick: number
   // Not earlier than either pilot's head.
   if ((atTick < tick || atTick < u.tickOf(oc)) && !ruleOff('U8.meet')) return refuse('A meeting is not earlier than either pilot', Math.max(tick, u.tickOf(oc)));
   if (atTick > u.liveTick() + ticksOf(u.rules.time.leadCap)) return refuse('Past the lead cap');
+  const no = mayPrompt(u, pilot.accountId, other);
+  if (no) return no;
   const id = `m${u.nextNumber()}`;
-  u.pendingLinks.set(id, { from: pilot.accountId, to: other, meetTick: atTick });
-  u.arm(`link:${id}`, u.up + u.rules.time.readyCheckTime * 1000, () => u.pendingLinks.delete(id));
-  u.effect({ kind: 'prompt', accountId: other, proposalId: id, clockId: clock.id });
+  openPrompt(u, id, pilot.accountId, other, atTick, clock.id);
   return { ok: true, proposalId: id };
 }
 

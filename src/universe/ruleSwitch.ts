@@ -156,6 +156,8 @@ export const RULE_SWITCHES = {
   'pad.cohortHorizon': ['pads', 'a cohort slot is offered beyond the cohort horizon (pads.earliestCohortSlot)'],
   'queue.waits': ['queue', 'a request whose class has no free pad is refused (pads.spawn)'],
   'queue.estimate': ['queue', 'the estimate ignores the vehicles on the pads and the launches ahead (pads.queuePlan)'],
+  'link.onePerPair': ['26', 'a second link or meet request to a pilot is opened while the first is unanswered (timeRules.mayPrompt)'],
+  'link.retry': ['26', 'a pilot who refused or let lapse a link or meet request is asked again at once (timeRules.mayPrompt)'],
   'fence.calls': ['6.1', 'a holder\'s call with an old epoch is answered: admit, release, toPassive, toReduced, absorb, born, split, decideMerge, completeMerge, fallBehind, holdsAgain (Universe.holds)'],
   'limits.replanCpu': ['26', 'a request that would plan is answered although the account has spent its CPU budget of the window (timeRules.timeRequest)'],
   'screen.kept': ['F11', 'the rows a screening sorted out of the shell are not kept with the trajectory: every screening asks every row again (screening.shellCandidates)'],

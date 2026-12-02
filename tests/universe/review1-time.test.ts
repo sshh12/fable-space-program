@@ -173,3 +173,71 @@ describe('review 1, finding 7: only who is bound holds a rate', () => {
     expect(pick(rg.effects(), 'seat').filter((e) => e.accountId === 'gus').at(-1)).toMatchObject({ vesselId: 'low', clockId: own.id });
   });
 });
+
+/**
+ * REVIEW 1, FINDING 14: a stranger can prompt any pilot 36 times a minute (26: "a client cannot ... prompt its
+ * pilots continuously"). The reviewer's run: `link` and `meet` at the limit of six time messages per ten
+ * seconds for a minute: 36 prompts reached the victim, six open at any moment.
+ */
+describe('review 1, finding 14: one open link or meet request per pair, and a retry interval', () => {
+  async function strangers(): Promise<Awaited<ReturnType<typeof rig>>> {
+    const rg = await rig();
+    ship(rg, 'mine', 'vic', circular(rg.mu, 7_000_000));
+    ship(rg, 'his', 'gus', circular(rg.mu, 9_000_000, 1.1, 2));
+    fly(rg, 'vic', 'mine');
+    fly(rg, 'gus', 'his');
+    rg.effects();
+    return rg;
+  }
+
+  rule(['link.onePerPair', 'link.retry'], 'the reviewer\'s run, a minute at the limit of the time messages, link and meet in turn: ONE prompt reaches the pilot, one is open at most, and the asker is told when he may ask again', async () => {
+    const rg = await strangers();
+    let prompts = 0;
+    let mostOpen = 0;
+    const answers: string[] = [];
+    for (let s = 0; s < 60; s++) {
+      // Six time messages in every ten seconds: one in each of the first six seconds of ten.
+      if (s % 10 < 6) {
+        const meet = s % 2 === 1;
+        const answer = rg.u.timeRequest('gus', rg.u.liveTick(), meet ? { kind: 'meet', accountId: 'vic', atTick: rg.u.liveTick() + 600 * TPS } : { kind: 'link', accountId: 'vic' });
+        answers.push(answer.ok ? 'asked' : answer.reason!);
+      }
+      prompts += pick(rg.effects(), 'prompt').filter((p) => p.accountId === 'vic').length;
+      mostOpen = Math.max(mostOpen, [...rg.u.pendingLinks.values()].filter((p) => p.to === 'vic').length);
+      rg.wait(1);
+    }
+    expect(answers).toHaveLength(36);
+    expect(prompts).toBe(1);
+    expect(mostOpen).toBe(1);
+    expect(answers[0]).toBe('asked');
+    // While it is open: wait for the answer. After it lapsed (15 s): the retry interval, with the seconds left.
+    expect(answers[1]).toBe('Your request to that pilot is open: wait for the answer');
+    const retry = rg.u.rules.time.linkRetryInterval;
+    const lapse = rg.u.rules.time.readyCheckTime;
+    expect(answers.at(-1)).toBe(`That pilot did not accept: you may ask again in ${retry + lapse - 55} s`);
+    expect(answers.filter((a) => a === 'asked')).toHaveLength(1);
+    // The interval over, he may ask once more.
+    rg.wait(retry);
+    expect(rg.u.timeRequest('gus', rg.u.liveTick(), { kind: 'link', accountId: 'vic' })).toMatchObject({ ok: true });
+    expect(pick(rg.effects(), 'prompt').filter((p) => p.accountId === 'vic')).toHaveLength(1);
+  });
+
+  rule(['link.retry'], 'a request the pilot REFUSES starts the same interval; one she ACCEPTS leaves none; she can ask him meanwhile, and while her request is open he is told to answer it', async () => {
+    const rg = await strangers();
+    const first = rg.u.timeRequest('gus', rg.u.liveTick(), { kind: 'link', accountId: 'vic' });
+    expect(first).toMatchObject({ ok: true });
+    expect(rg.u.timeRequest('vic', rg.u.liveTick(), { kind: 'reply', proposalId: first.proposalId!, accept: false })).toMatchObject({ ok: true });
+    rg.wait(1);
+    expect(rg.u.timeRequest('gus', rg.u.liveTick(), { kind: 'meet', accountId: 'vic', atTick: rg.u.liveTick() + 600 * TPS })).toMatchObject({ ok: false, reason: `That pilot did not accept: you may ask again in ${rg.u.rules.time.linkRetryInterval - 1} s` });
+    // The other way round is another asker: she may ask him, and while her request is open he answers it.
+    const hers = rg.u.timeRequest('vic', rg.u.liveTick(), { kind: 'link', accountId: 'gus' });
+    expect(hers).toMatchObject({ ok: true });
+    expect(rg.u.pendingLinks.size).toBe(1);
+    expect(rg.u.timeRequest('gus', rg.u.liveTick(), { kind: 'reply', proposalId: hers.proposalId!, accept: true })).toMatchObject({ ok: true });
+    expect(rg.u.account('gus').links.has('vic')).toBe(true);
+    // Linked and unlinked again: an accepted request left no wait for the one who made it.
+    expect(rg.u.timeRequest('vic', rg.u.liveTick(), { kind: 'unlink', accountId: 'gus' })).toMatchObject({ ok: true });
+    rg.wait(11);
+    expect(rg.u.timeRequest('vic', rg.u.liveTick(), { kind: 'link', accountId: 'gus' })).toMatchObject({ ok: true });
+  });
+});
