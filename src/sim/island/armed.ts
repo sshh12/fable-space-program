@@ -217,8 +217,15 @@ export class ArmedTier {
     return (Math.floor(after / t) + 1) * t;
   }
 
+  /** How many Armed members are on a conic that comes within reach of the ground of the island's body (the island holds the body for them). */
+  needing = 0;
+
   reset(): void {
-    for (const rec of this.armed) rec.armedAt = -1;
+    for (const rec of this.armed) {
+      rec.armedAt = -1;
+      rec.groundPath = false;
+    }
+    this.needing = 0;
     this.armed.length = 0;
     this.conic.clear();
     this.hard.clear();
@@ -263,6 +270,10 @@ export class ArmedTier {
     rec.serial++;
     rec.evSerial++;
     rec.model = null;
+    if (rec.groundPath) {
+      rec.groundPath = false;
+      this.needing--;
+    }
   }
 
   /** The conic of an Armed member, or its next event, changed: its wake-up is scheduled again. */
@@ -270,6 +281,11 @@ export class ArmedTier {
     const isl = this.island;
     rec.evSerial++;
     rec.gateUt = isl.gateCrossing(rec);
+    const needs = isl.pathNeedsGround(rec);
+    if (needs !== rec.groundPath) {
+      rec.groundPath = needs;
+      this.needing += needs ? 1 : -1;
+    }
     let wake = Infinity;
     const ev = rec.railsEvent;
     if (ev) {

@@ -61,7 +61,9 @@ export class Debris {
       distanceFromSite: site.bodyId === bodyId ? v3.angle(siteDir, dirFixed) * body.radius : -1,
     });
     if (announce) w.view.push({ type: 'vesselRemoved', ut, vesselId: v.id, reason });
+    // What the vessel's slots held is given back to the terrain authority.
     w.policy.drop(`vessel:${v.id}`);
+    w.policy.drop(`impact:${v.id}`);
   }
 
   /** An object outside the island is gone (the far set's report): out of the roster at the next control tick, with its fate and its event. */
@@ -101,7 +103,7 @@ export class Debris {
     const o = m ? null : w.far.find(v.id);
     const bodyId = m ? w.island.bodyId : o!.bodyId;
     if (m) w.island.remove(v.id, 'removed');
-    else o!.removed = true;
+    else w.far.discard(o!);
     this.fate(v, bodyId, reason, w.ut, true);
     w.gone.add(v);
   }

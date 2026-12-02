@@ -16,7 +16,7 @@ import type { TerrainProvider } from '@/core/contracts/terrain';
 import { v3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '../bodies/bodySystem';
 import { TICKS_PER_SECOND, ceilTick, tickOfInstant, utOfTick } from '../clock';
-import { BodyFrames, createIsland, FarSet, TerrainPolicy, type AdvanceReport, type Island, type IslandCounters } from '../island';
+import { BodyFrames, createIsland, FarSet, TerrainPolicy, type AdvanceReport, type GroundOptions, type Island, type IslandCounters, type TerrainRefusal } from '../island';
 import { warpFactor } from '../orbit/warp';
 import { anyPending, seededCraftIds, type CraftIdSource, type Vessel } from '../vessel';
 import { anyEngineBurning } from '../vessel/modules/engine';
@@ -28,7 +28,7 @@ import { makeCommands, makeDebug } from './commands';
 import { Debris } from './debris';
 import { MissionWatch } from './mission';
 import { FramePacer, type PacedClock } from './pacing';
-import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from './start';
+import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, settleRequests, warmStartSurface } from './start';
 import { sessionStateHash } from './stateHash';
 import { WarpLadder } from './warpLadder';
 
@@ -58,6 +58,9 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
   private readonly ids: CraftIdSource;
   private readonly startPad: string;
   private readonly startCraftId: string;
+  private readonly ground: GroundOptions | undefined;
+  private wasHeld = false;
+  private wasGrounded = false;
   /** Step counters of the islands this host has replaced (a new island about another body, a debug jump). */
   private readonly retired: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, armedTests: 0, armedSweeps: 0 };
 
@@ -91,7 +94,8 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
     this.terrain = opts.terrain;
     this.rules = defs.rules?.['local'] ?? DEFAULT_UNIVERSE_RULES;
     this.system = createBodySystem(defs);
-    this.frames = new BodyFrames(this.system, opts.terrain);
+    this.ground = opts.ground;
+    this.frames = new BodyFrames(this.system, opts.terrain, opts.ground);
     this.policy = new TerrainPolicy(opts.terrain);
     this.mission = new MissionWatch(this);
     this.debris = new Debris(this, startPad);
@@ -102,7 +106,7 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
     this.view = new Presenter(this, opts.renderRoot ?? 'soiBody');
     this.seat = new PilotSeat(this, PILOT_ACCOUNT);
     this.pacer = new FramePacer(this);
-    this.far = new FarSet(this.frames, { event: (e) => this.view.push(e), removed: (o, reason, ut) => this.debris.gone(o.vessel, o.bodyId, reason, ut) });
+    this.far = new FarSet(this.frames, { event: (e) => this.view.push(e), removed: (o, reason, ut) => this.debris.gone(o.vessel, o.bodyId, reason, ut) }, { policy: this.policy, id: 'local' });
     this.far.protect = (v) => this.plan.targetCraft?.vesselId === v.id;
     this.ids = opts.ids ?? seededCraftIds();
     this.startCraftId = this.ids.next(scenario.vehicle);
@@ -143,7 +147,7 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
   /** A new island of this clock; the step counters of the one it replaces are kept. */
   newIsland(tick: number, bodyId: string): Island {
     if (this.island) for (const k of Object.keys(this.retired) as (keyof IslandCounters)[]) this.retired[k] += this.island.counters[k];
-    return createIsland({ defs: this.defs, system: this.system, terrain: this.terrain, rules: this.rules, policy: this.policy }, { id: 'local', tick, bodyId });
+    return createIsland({ defs: this.defs, system: this.system, terrain: this.terrain, rules: this.rules, policy: this.policy, ground: this.ground }, { id: 'local', tick, bodyId });
   }
 
   // ------------------------------------------------------------------------------------- start state
@@ -172,6 +176,11 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
       // Re-place on the final surface (pad elevation 'terrain' resolved; the landed vessel set down).
       this.place(this.tick, true);
       warmStartSurface(this.frames, this.island.bodyId, this.active, this.ut);
+    }
+    // The island has the ground of its body before it is read: the body of an away world the craft starts within reach of is asked for and awaited.
+    if (this.held) {
+      await settleRequests(this.policy, `scenarios/${this.scenario.id}.json`);
+      void this.held;
     }
     for (const v of this.roster) this.island.settle(v.id);
     this.plan.patchesDirty = true;
@@ -250,8 +259,26 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
     this.plan.ensurePatches(this.view.subject());
   }
 
+  /** The clock may not move: the island, or an object outside it, needs ground that is not in (`Island.terrainHeld`). A step or an advance asked of it then does nothing. */
+  get held(): boolean {
+    const island = this.island.terrainHeld();
+    const held = this.far.terrainHeld() || island;
+    // The pilot's craft has the ground of its body, or has it no more: the plan is made again on the surface it now has.
+    const grounded = this.frames.awayGround(this.island.bodyId) && this.view.present && this.island.hasGround(this.active.id);
+    if (grounded !== this.wasGrounded) this.plan.patchesDirty = true;
+    if (held !== this.wasHeld || grounded !== this.wasGrounded) this.touch();
+    this.wasGrounded = grounded;
+    return (this.wasHeld = held);
+  }
+
+  /** The terrain authority's refusal that holds the clock (over its byte budget), null = none: `refusalText` is the sentence the warp limit shows. */
+  terrainRefusal(): TerrainRefusal | null {
+    return this.island.terrainRefusal() ?? this.far.terrainRefusal();
+  }
+
   step(): void {
     this.policy.throwIfBroken();
+    if (this.held) return;
     const burnFrom = this.seat.beforeStep(this.tick % CONTROL_TICK_STEPS === 0);
     const ut0 = this.ut;
     const report = this.island.step();
@@ -369,7 +396,7 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
   }
 
   advanceRailsToTick(requestTick: number): void {
-    if (!(requestTick > this.tick)) return;
+    if (!(requestTick > this.tick) || this.held) return;
     this.refresh();
     if (this.mustIntegrate()) return;
     let landing = requestTick;
@@ -441,6 +468,8 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
   }
 
   terrainPending(): Promise<void> | null {
+    // What the island and the objects outside it need now is asked for by the question itself (`held`).
+    void this.held;
     return this.policy.pending();
   }
 

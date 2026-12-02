@@ -89,16 +89,9 @@ export function sameOperation(a: AppliedOp, b: AppliedOp): boolean {
 }
 
 /**
- * An operation as the wire carries it (`IslandOpMessage.body`, protocol 4; request island-core-7): the island's
- * own body. A `rebase` carries its epoch tick, and the vessel travels on the message (`IslandOpMessage.vesselId`
- * is `AppliedOp.vesselId`, `IslandOpMessage.tick` its stamp).
- */
-export function wireBodyOf(op: AppliedOp): IslandOpBody {
-  return op.body;
-}
-
-/**
- * The island's operation of a wire body and the stamp of its message (`IslandOpMessage.tick`). Null for the
+ * The island's operation of a wire body and the stamp of its message (`IslandOpMessage.tick`). The wire's body
+ * IS the island's (protocol 4; request island-core-7): whoever sends an `AppliedOp` sends its `body`, its
+ * `vesselId` and its `tick` as the message's. Null for the
  * bodies this wave does not execute (`merge`, `capture`, `release`: contact-docking's). A `rebase` is the
  * body itself: its epoch is the stamp by the rule of `AppliedOp`, and one that states another is refused here
  * as the wire's codec refuses it ('tick': an orbit must not be taken at another tick than its own).

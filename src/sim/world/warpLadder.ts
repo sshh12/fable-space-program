@@ -13,7 +13,7 @@ import type { BodySystem } from '../bodies/bodySystem';
 import { lookAheadWarpIndex, maxWarpIndexForAltitude, nextWarpEvent, warpFactor, type WarpEvent } from '../orbit/warp';
 import type { ManeuverNode } from '@/core/contracts/sim';
 import type { IntegrationCause } from '../island';
-import { WARP_CLAMP_RADAR_ALTITUDE } from '../island/terrainPolicy';
+import { refusalText, WARP_CLAMP_RADAR_ALTITUDE } from '../island/terrainPolicy';
 import { radarAltitude, structureOf } from '../vessel';
 import { privateClockView } from '../view/snapshot';
 import type { World } from './sim';
@@ -23,6 +23,7 @@ export const ROTATION_WARP_LIMIT = 0.5 * DEG;
 
 const RAILS_REFUSED = 'Cannot warp on rails while under acceleration, in an atmosphere or near terrain';
 const ROTATING_REFUSED = 'Cannot warp while rotating';
+const TERRAIN_LOADING = 'Terrain data loading';
 /** What another vessel of the island is doing that holds the pilot's clock, in the words of the refusal that names it. */
 const HOLDS_THE_CLOCK: Record<IntegrationCause, string> = {
   staging: 'is in a stage sequence',
@@ -51,7 +52,8 @@ export interface LadderSubject {
   ut: number;
   bodyId: string;
   bodyDef: BodyDef;
-  bodyRadius: number;
+  /** Altitude of the centre of mass above the body's surface of reference (its spheroid; the sphere of its radius without a shape): what the altitude limits of the levels are stated above. */
+  altitude: number;
   /** Centre-of-mass state about the body. */
   com: { r: Vec3; v: Vec3 };
   patches: readonly Patch[];
@@ -63,6 +65,12 @@ export interface LadderSubject {
   nodeEvent(): WarpEvent | null;
   /** Below the terrain rule's radar altitude with terrain data that is not final yet. */
   terrainLoading: boolean;
+  /**
+   * The clock is HELD for ground that is not in memory (`World.held`: the body of an away world a vessel is
+   * within reach of, the disc under one): the sentence that says so, the terrain authority's refusal when it
+   * has refused the load for its budget. Null = it is not held.
+   */
+  terrainHold: string | null;
 }
 
 export class WarpLadder {
@@ -129,13 +137,14 @@ export class WarpLadder {
       ut: w.ut,
       bodyId: a.bodyId,
       bodyDef: base.def,
-      bodyRadius: base.info.radius,
+      altitude: w.frames.altitudeAt(a.bodyId, com.r, w.ut),
       com,
       patches: w.plan.patches.current,
       nodes: () => w.plan.nodes.map((node) => ({ node, burnTime: w.plan.burnTimeFor(subject, node) })),
       alarms: () => w.mission.altitudeAlarms(a, com),
       nodeEvent: () => w.plan.nodeEvent(subject),
       terrainLoading,
+      terrainHold: w.held ? ((refused) => (refused !== null ? refusalText(refused) : TERRAIN_LOADING))(w.terrainRefusal()) : null,
     });
   }
 
@@ -167,8 +176,7 @@ export class WarpLadder {
         kind = 'event';
       }
     } else {
-      const alt = v3.len(s.com.r) - s.bodyRadius;
-      let idx = maxWarpIndexForAltitude(s.bodyDef, alt);
+      let idx = maxWarpIndexForAltitude(s.bodyDef, s.altitude);
       if (idx < max) {
         limitedBy = 'Altitude too low for a higher warp level';
         kind = 'altitude';
@@ -195,12 +203,18 @@ export class WarpLadder {
     this.terrainClampActive = false;
     if (s.terrainLoading) {
       max = 0;
-      limitedBy = 'Terrain data loading';
+      limitedBy = TERRAIN_LOADING;
       kind = 'physics';
       this.terrainClampActive = true;
     }
+    // The clock is held for ground that is not in memory: no time passes until it is (or until the craft that needs it is gone).
+    if (s.terrainHold !== null) {
+      max = 0;
+      limitedBy = s.terrainHold;
+      kind = 'held';
+    }
     this.max = max;
-    this.limitVessels = !s.gone && s.mustIntegrate && s.blocker && !s.terrainLoading ? [s.blocker.vesselId] : [];
+    this.limitVessels = !s.gone && s.mustIntegrate && s.blocker && !s.terrainLoading && s.terrainHold === null ? [s.blocker.vesselId] : [];
     this.limitedBy = limitedBy;
     this.limitKind = limitedBy === null ? null : (kind ?? 'event');
     this.event = event;

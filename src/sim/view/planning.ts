@@ -55,6 +55,12 @@ export interface PlanSubject {
   /** Step count of the session (the refresh cadence of the stage figures). */
   stepCount: number;
   env(): VesselEnvironment;
+  /**
+   * The away body whose ground the vessel has (its island holds the body and the vessel is within reach of the
+   * ground: `Island.hasGround`); null = of none. The ground ahead on the vessel's path is looked for on that
+   * body's stable surface; on any other away body, on the top of its elevation range.
+   */
+  ground: string | null;
 }
 
 export class Planning {
@@ -168,7 +174,7 @@ export class Planning {
       this.patches = { current: [], planned: [] };
       return false;
     }
-    const p = predictPatchesWithOrbits(this.frames.system, { bodyId: s.bodyId, r: s.com.r, v: s.com.v }, s.ut, this.nodes, { targetBodyId: this.targetBodyId, terrainHeight: this.frames.coarseHeight, encounterRevolutions: THREE_PERIOD_ENCOUNTER_SEARCH });
+    const p = predictPatchesWithOrbits(this.frames.system, { bodyId: s.bodyId, r: s.com.r, v: s.com.v }, s.ut, this.nodes, { targetBodyId: this.targetBodyId, terrainHeight: s.ground === null ? this.frames.coarseHeight : this.frames.surfaceFor(s.ground), encounterRevolutions: THREE_PERIOD_ENCOUNTER_SEARCH });
     this.patchItems = p;
     this.patches = { current: p.current.map((x) => x.patch), planned: p.planned.map((x) => x.patch) };
     this.patchRefreshes++;

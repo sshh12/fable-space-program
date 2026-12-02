@@ -35,16 +35,16 @@ export function viewOfMember(island: Island, m: IslandMember): ViewVessel {
  * its body. A ship that waits for its run is HELD: its state is that of the tick it began to wait at
  * (`heldOffset`), where it stands until an island about its body takes it.
  */
-export function viewOfFar(frames: BodyFrames, far: FarSet, o: FarObject, tick: number): ViewVessel | null {
+export function viewOfFar(far: FarSet, o: FarObject, tick: number): ViewVessel | null {
   far.sync(o, tick);
   if (o.removed) return null;
   const v = o.vessel;
-  return { vessel: v, bodyId: o.bodyId, r: v.r, v: v.v, frame: null, tier: o.tier, mode: v.hold !== null ? 'landed' : o.tier === 'reduced' || o.waiting ? 'integrated' : 'rails', orbit: o.orbit, revision: o.revision, env: frames.aim(o.env, o.bodyId, v.r, utOfTick(tick)), previous: null, reducedTick: o.reducedTick, heldOffset: o.waiting ? Math.min(0, o.reducedTick - tick) : null };
+  return { vessel: v, bodyId: o.bodyId, r: v.r, v: v.v, frame: null, tier: o.tier, mode: v.hold !== null ? 'landed' : o.tier === 'reduced' || o.waiting ? 'integrated' : 'rails', orbit: o.orbit, revision: o.revision, env: far.envOf(o, utOfTick(tick)), previous: null, reducedTick: o.reducedTick, heldOffset: o.waiting ? Math.min(0, o.reducedTick - tick) : null };
 }
 
 /** The planned vessel at the tick, as the planner and the read-outs take it. */
-export function planSubject(a: ViewVessel, present: boolean, tick: number, stepCount: number, env: PlanSubject['env']): PlanSubject {
-  return { present, vessel: a.vessel, bodyId: a.bodyId, onRails: a.mode === 'rails', r: a.r, com: comOf(a), ut: utOfTick(tick), stepCount, env };
+export function planSubject(a: ViewVessel, present: boolean, tick: number, stepCount: number, env: PlanSubject['env'], ground: string | null = null): PlanSubject {
+  return { present, vessel: a.vessel, bodyId: a.bodyId, onRails: a.mode === 'rails', r: a.r, com: comOf(a), ut: utOfTick(tick), stepCount, env, ground };
 }
 
 /** A vessel that left the island for good (destroyed), as it last was (the island hands it out in BCI): what stays in view of the pilot's vessel once it is gone. `env` is an environment of the caller's to aim at it. */

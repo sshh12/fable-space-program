@@ -7,12 +7,12 @@ import { decodeIslandInto, islandHash as hashOfBytes } from './codec';
 import { IslandImpl } from './island';
 
 export * from './api';
-export { BodyFrames, comStateOf, setFromCom, IMPACT_PREDICTION_LAMBDA } from './frames';
-export { bodyEnvBase, IslandEnv, HAND_OVER_FROM, HAND_OVER_TO, finalHeight, stableHeight, OrientationCache, type BodyEnvBase } from './environment';
+export { BodyFrames, comStateOf, setFromCom, IMPACT_PREDICTION_LAMBDA, type GroundOptions } from './frames';
+export { bodyEnvBase, groundGate, regimeAltitude, IslandEnv, HAND_OVER_FROM, HAND_OVER_TO, REGIME_GROUND_MARGIN, GROUND_GATE_MARGIN, finalHeight, stableHeight, OrientationCache, type BodyEnvBase, type GroundFacts } from './environment';
 export { FarSet, isDebris, type FarObject, type FarSink } from './far';
-export { computeRailsEvent, railsStateAt, orbitOf, type RailsEvent, type RailsEventKind } from './rails';
-export { TerrainPolicy } from './terrainPolicy';
-export { checksumOfVessel, checksumsAgree, craftListHash, IslandOpError, opOfWire, sameOperation, wireBodyOf } from './ops';
+export { computeRailsEvent, railsEventOf, resolveTerrainEvent, railsStateAt, orbitOf, type RailsEvent, type RailsEventKind } from './rails';
+export { TerrainPolicy, refusalText, type TerrainRefusal, type TerrainHoldState } from './terrainPolicy';
+export { checksumOfVessel, checksumsAgree, craftListHash, IslandOpError, opOfWire, sameOperation } from './ops';
 export { ISLAND_CODEC_VERSION } from './codec';
 export { pairReach, reachTime, underThresholdWatch, ROTATION_WARP_LIMIT, SAS_TRACK_ERROR, type Seat } from './island';
 

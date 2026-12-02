@@ -4,6 +4,7 @@
  */
 import type { LocalSession } from '@/core/contracts/session';
 import type { TerrainProvider } from '@/core/contracts/terrain';
+import type { GroundOptions, TerrainRefusal } from '../island';
 import type { CraftIdSource } from '../vessel';
 import type { DebrisFate } from './debris';
 
@@ -20,6 +21,11 @@ export interface CreateSimOptions {
    * a whole flight about one body.
    */
   renderRoot?: 'soiBody' | 'rootBody';
+  /**
+   * What the host knows of the ground beyond the library (`GroundOptions`): how far the real ground of a body can
+   * stand above its stable surface. Absent: the rules' regime altitude on every body.
+   */
+  ground?: GroundOptions;
 }
 
 export interface WorldStats {
@@ -45,6 +51,18 @@ export interface SimWorld extends LocalSession {
   stats(): WorldStats;
   /** Clearance between the part envelopes of two vessels on the same body, m (null when unknown ids or different bodies). */
   clearance(vesselIdA: string, vesselIdB: string): number | null;
+  /**
+   * True while the clock may not move: a vessel needs ground that is not in memory yet (the body of an away
+   * world it is within reach of, the disc under it). `step` and `advanceRails` then do nothing; a caller that
+   * awaits `terrainPending()` before each never meets it.
+   */
+  readonly held: boolean;
+  /**
+   * The terrain authority REFUSED, for its byte budget, ground the clock is held for; null = none. While it
+   * stands `terrainPending()` does not settle: a headless caller asks this before it awaits, and ends its run
+   * with `refusalText` of it (the snapshot's `time.limitedBy` says the same to a player).
+   */
+  terrainRefusal(): TerrainRefusal | null;
 }
 
 /** The one pilot of a single-clock session, as the island knows the seat. */

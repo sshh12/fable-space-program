@@ -23,40 +23,57 @@ const SURFACE_KIND_COLLISION_CEILING = 3000;
 
 const NO_ATMOSPHERE = (): AtmosphereSample => VACUUM;
 
-/** What a terrain authority offers beyond the contract's `TerrainProvider` (the real provider does; a test surface whose `heightAt` has no cache need not). */
-interface StableHeights {
-  stableHeightAt(bodyId: string, dir: Vec3, lambdaMin: number): number;
-}
-
 /**
  * Where a query goes over from the stable surface to the surface of the terrain regime, as shares of the radar
- * altitude at which the regime begins (`terrain.requestRadarAltitude`): none of the regime's surface above the
- * first (the request of the disc under the vessel, made at the regime's control tick, has been awaited by then:
- * a tenth of the altitude is more than any craft falls in a control tick), all of it under the second.
+ * altitude at which the regime begins (`regimeAltitude`): none of the regime's surface above the first (the
+ * request of the disc under the vessel, made at the regime's control tick, has been awaited by then: a tenth of
+ * the altitude is more than any craft falls in a control tick), all of it under the second.
  */
 export const HAND_OVER_FROM = 0.9;
 export const HAND_OVER_TO = 0.65;
+/** What the regime's own surface is the whole answer above, beyond the highest the real ground stands over the stable surface (`regimeAltitude`), m. */
+export const REGIME_GROUND_MARGIN = 100;
+/** How far above the top of a body's ground, beyond the rules' regime altitude, a vessel is within reach of the ground (`groundGate`), m. */
+export const GROUND_GATE_MARGIN = 100;
 
 /**
- * The band-limited height that does not depend on the terrain cache (request island-core-3): the authority's
- * `stableHeightAt` (`heightAt` at no finer than the band its pinned pyramid resolves everywhere). An authority
- * without a cache answers `heightAt`.
+ * THE STABLE SURFACE (the authority's `stableHeightAt`): the band-limited height at no finer than the band the
+ * body's resident pyramid resolves everywhere, a function of the body, the direction and the band alone. It
+ * THROWS on a body that is not loaded (src/core/contracts/terrain.ts: an unloaded body has no heights, only
+ * bounds): whoever calls it holds the body (`IslandEnv.ground`, `BodyFrames.surfaceFor`).
  */
 export function stableHeight(terrain: TerrainProvider, bodyId: string, dir: Vec3, lambdaMin?: number): number {
-  const stable = (terrain as TerrainProvider & Partial<StableHeights>).stableHeightAt;
-  return stable !== undefined ? stable.call(terrain, bodyId, dir, lambdaMin ?? 0) : terrain.heightAt(bodyId, dir, lambdaMin);
+  return terrain.stableHeightAt(bodyId, dir, lambdaMin ?? 0);
 }
 
 /**
- * The full-detail height where the caller has awaited the surface (`ensureLoaded` under the point: a start on the
+ * The full-detail height where the caller has awaited the surface (the disc under the point: a start on the
  * ground, a member inside the terrain regime): complete data, the same whatever else is resident.
  */
 export function finalHeight(terrain: TerrainProvider, bodyId: string, dir: Vec3): number {
   return terrain.heightAt(bodyId, dir);
 }
 
+/** What the simulation is told of a body's ground beside its definition (`BodyFrames` says it of every body). */
+export interface GroundFacts {
+  /**
+   * The body is HOME: one of a launch site's planet system (every body of a library without a site). A provider
+   * that serves the simulation holds the home bodies for its life (`preload: 'launchSystems'` at the least), so
+   * their surface always answers; every other body is AWAY and has heights only while its holder holds it.
+   */
+  home: boolean;
+  /**
+   * HOW FAR THE REAL GROUND CAN STAND ABOVE THE BODY'S STABLE SURFACE at a band, m: the terrain authority's
+   * `stableSurfaceBound` (or the host's own: `GroundOptions`); it answers null when nothing is proven for the
+   * body. Null here = nothing is proven for this body (it was asked once and said so) or it has no terrain: the
+   * rules' regime altitude stands, as it did before any body had a bound. Asked only where the stable surface
+   * itself is asked: of a body that is loaded.
+   */
+  aboveStable: ((lambdaMin: number) => number | null) | null;
+}
+
 /** Per-body constants shared by every environment on that body. */
-export interface BodyEnvBase {
+export interface BodyEnvBase extends GroundFacts {
   info: BodyInfo;
   def: BodyDef;
   hasTerrain: boolean;
@@ -65,9 +82,18 @@ export interface BodyEnvBase {
   atmosphereAt: (altitude: number) => AtmosphereSample;
   seaLevel: number;
   surfaceGravity: number;
+  /**
+   * THE TOP of the body's ground, m above the reference radius: the highest elevation its definition declares
+   * (the authority's `elevationRange().max`; 0 without terrain). Above it there is no ground, and nothing of
+   * the body need be loaded; it is what every decision about a body whose surface is not held is made against.
+   */
+  top: number;
 }
 
-export function bodyEnvBase(info: BodyInfo): BodyEnvBase {
+/** A home body that declares no bound: what every caller had of a body before the solar system's were served lazily. */
+const HOME_GROUND: GroundFacts = { home: true, aboveStable: null };
+
+export function bodyEnvBase(info: BodyInfo, ground: GroundFacts = HOME_GROUND): BodyEnvBase {
   const def = info.def;
   return {
     info,
@@ -77,7 +103,36 @@ export function bodyEnvBase(info: BodyInfo): BodyEnvBase {
     atmosphereAt: def.atmosphere ? atmosphereFunction(def) : NO_ATMOSPHERE,
     seaLevel: def.ocean ? def.ocean.seaLevel : 0,
     surfaceGravity: info.mu / (info.radius * info.radius),
+    home: ground.home,
+    aboveStable: ground.aboveStable,
+    top: def.terrain ? def.terrain.maxElevation : 0,
   };
+}
+
+/**
+ * THE RADAR ALTITUDE ABOVE THE STABLE SURFACE AT WHICH THE TERRAIN REGIME BEGINS on a body, for a query at band
+ * `lambdaMin`: the rules' `terrain.requestRadarAltitude`, or more where the body's real ground can stand higher
+ * over its stable surface than that altitude covers. The regime's own surface is the whole answer under
+ * `HAND_OVER_TO` of the altitude, so real ground that stands B above the stable surface is met as it is only
+ * where B + a margin <= HAND_OVER_TO x altitude: the altitude is max(rules, (B + margin) / HAND_OVER_TO). (A
+ * trigger of B + margin alone would still answer from the stable surface, wholly above HAND_OVER_FROM of it
+ * and partly down to HAND_OVER_TO, at heights where that ground stands.) Where nothing is proven for the body
+ * (the bound is null: the home bodies) the rules' altitude stands.
+ */
+export function regimeAltitude(base: BodyEnvBase, requestRadarAltitude: number, lambdaMin: number): number {
+  if (base.aboveStable === null) return requestRadarAltitude;
+  const bound = base.aboveStable(lambdaMin);
+  return bound === null ? requestRadarAltitude : Math.max(requestRadarAltitude, (bound + REGIME_GROUND_MARGIN) / HAND_OVER_TO);
+}
+
+/**
+ * THE GROUND GATE of a body: the altitude above the reference radius under which a vessel is within reach of
+ * the ground (the top of the range, the rules' regime altitude and a margin: a number of the definition and the
+ * rules, known of a body that is not loaded). A vessel whose path stays above it meets no ground (none stands
+ * above the top) and asks no height; one whose path comes below it has the body held first.
+ */
+export function groundGate(base: BodyEnvBase, requestRadarAltitude: number): number {
+  return base.top + requestRadarAltitude + GROUND_GATE_MARGIN;
 }
 
 export class IslandEnv implements VesselEnvironment {
@@ -96,6 +151,14 @@ export class IslandEnv implements VesselEnvironment {
   sunDir: Vec3 = { x: 1, y: 0, z: 0 };
   sunVisibility = 1;
 
+  /**
+   * THE VESSEL HAS THE GROUND OF ITS BODY: its holder holds the body and its path is within reach of the ground
+   * (./island.ts `needsGround`, ./far.ts), or the body is home. `aim` says "home"; the holder says the rest after
+   * it. Without it every query is answered from the TOP of the body's range, a bound that needs no data: an
+   * unloaded body has no heights (src/core/contracts/terrain.ts), and a body some other holder happens to have
+   * loaded answers this vessel nothing either.
+   */
+  ground = true;
   private surfaceOffset = 0;
   /** The air at `altitude` above the mean sphere, on a body whose reference surface stands `surfaceOffset` above that sphere here. */
   private readonly atmosphereAboveSurface = (altitude: number): AtmosphereSample => this.base!.atmosphereAt(altitude - this.surfaceOffset);
@@ -122,10 +185,12 @@ export class IslandEnv implements VesselEnvironment {
   /**
    * NO QUERY OF A STEP OR OF A READ-OUT DEPENDS ON WHAT THE TERRAIN CACHE HOLDS (docs/handoff/island-core.md 1.5,
    * invariant 12). `handOver` is the radar altitude at which the terrain regime begins for a member of an island
-   * (the rules' `terrain.requestRadarAltitude`), null for an environment outside any island (the far set).
+   * (the rules' `terrain.requestRadarAltitude`; `regimeAltitude` raises it on a body whose real ground stands
+   * higher over its stable surface than that covers), null for an environment outside any island (the far set).
    *
    * A band-limited query (the ground clearance of a step, whether a vessel near high ground must be integrated,
-   * a radar altitude, the land or water under a vessel) is answered from the vessel's STATE: with h its radar
+   * a radar altitude, the land or water under a vessel) is answered from the vessel's STATE (on an away body
+   * for a vessel that has its ground, `ground`; for any other from the top of the body's range): with h its radar
    * altitude above the STABLE surface (`stableHeight`): above `HAND_OVER_FROM` of the hand-over the stable
    * surface; under `HAND_OVER_TO` of it the surface of the regime (the band-limited query at the band asked
    * for: every crater the lander is about to meet); between, linearly in h from the one to the other. The island
@@ -145,11 +210,14 @@ export class IslandEnv implements VesselEnvironment {
     // poles. What ends a vessel there is the floor (`belowFloor`, measured from the spheroid), and nothing else.
     if (this.base!.noSurface) return -Infinity;
     if (!this.base!.hasTerrain) return 0;
-    const top = this.handOver;
-    if (top === null) return stableHeight(this.terrain, this.bodyId, dirFixed, lambdaMin);
+    if (!this.ground) return this.base!.top;
+    const rules = this.handOver;
+    if (rules === null) return stableHeight(this.terrain, this.bodyId, dirFixed, lambdaMin);
     if (lambdaMin === undefined) return finalHeight(this.terrain, this.bodyId, dirFixed);
     const stable = stableHeight(this.terrain, this.bodyId, dirFixed, lambdaMin);
     const radar = this.vesselAltitude - stable;
+    // The altitude at which the regime begins on this body, at this band (the rules', unless the body's ground asks for more).
+    const top = this.base!.aboveStable === null ? rules : regimeAltitude(this.base!, rules, lambdaMin);
     const from = top * HAND_OVER_FROM;
     if (radar >= from) return stable;
     const fine = this.terrain.heightAt(this.bodyId, dirFixed, lambdaMin);
@@ -158,7 +226,7 @@ export class IslandEnv implements VesselEnvironment {
   };
 
   readonly terrainNormal = (dirFixed: Vec3, baseline = 1): Vec3 => {
-    if (!this.base!.hasTerrain || this.handOver === null) return { x: dirFixed.x, y: dirFixed.y, z: dirFixed.z };
+    if (!this.base!.hasTerrain || this.handOver === null || !this.ground) return { x: dirFixed.x, y: dirFixed.y, z: dirFixed.z };
     return this.terrain.normalAt(this.bodyId, dirFixed, baseline);
   };
 
@@ -166,6 +234,7 @@ export class IslandEnv implements VesselEnvironment {
     const b = this.base!;
     if (!b.def.ocean) return 'land';
     if (!b.hasTerrain) return 'water';
+    if (!this.ground) return b.top < b.seaLevel ? 'water' : 'land';
     // High above the surface the answer only selects which level the altimetry refers to: use the cheap
     // band-limited surface there and the collision surface (what contact sees) near the ground.
     if (this.vesselAltitude > SURFACE_KIND_COLLISION_CEILING) {
@@ -193,6 +262,7 @@ export class IslandEnv implements VesselEnvironment {
     this.heating = base.def.atmosphere ? base.def.atmosphere.heating : null;
     this.surfaceFriction = base.def.terrain ? base.def.terrain.surfaceFriction : 0.8;
     this.vesselAltitude = altitude;
+    this.ground = base.home;
     if (base.def.ocean) {
       this.oceanImpl.density = base.def.ocean.density;
       this.ocean = this.oceanImpl;

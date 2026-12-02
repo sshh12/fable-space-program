@@ -113,10 +113,10 @@ describe('the pad of a scenario', () => {
     const { lib, second } = twoPads(defs);
     const asked: { slot: string; radius: number }[] = [];
     const terrain = flatTerrain(lib, { earth: 0 });
-    const ensure = terrain.ensureLoaded;
-    terrain.ensureLoaded = (bodyId, dir, radius, slot) => {
-      asked.push({ slot: slot ?? 'default', radius });
-      return ensure(bodyId, dir, radius, slot);
+    const load = terrain.loadDisc;
+    terrain.loadDisc = (bodyId, dir, radius, slot) => {
+      asked.push({ slot, radius });
+      return load(bodyId, dir, radius, slot);
     };
     await makeSim(lib, onPad(lib, 'second'), terrain);
     const pad = asked.find((x) => x.slot === 'pad')!;

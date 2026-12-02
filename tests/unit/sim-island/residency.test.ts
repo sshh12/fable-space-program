@@ -51,7 +51,7 @@ describe('the terrain cache decides nothing', () => {
     const system = createBodySystem(defs);
     const frames = new BodyFrames(system, terrain);
     const dirFixed = dirFromLatLon(0.66 * DEG, 23.44 * DEG);
-    if (resident) await terrain.ensureLoaded('moon', dirFixed, 30_000);
+    if (resident) await terrain.loadDisc('moon', dirFixed, 30_000, 'test:resident');
     const up = quat.rotate(frames.orientAt('moon', utOfTick(TICK0)), dirFixed);
     const info = frames.info('moon');
     const r = v3.scale(up, info.radius + stableHeight(terrain, 'moon', dirFixed, 40) + above);

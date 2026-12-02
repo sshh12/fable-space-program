@@ -9,13 +9,13 @@ import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net
 import { padLocationOf, padOf } from '@/core/defs/sites';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
-import { v3 } from '@/core/math/vec3';
+import { v3, type Vec3 } from '@/core/math/vec3';
 import { utOfTick } from '../clock';
 import { dirFromLatLon } from '../frames/bodyFrames';
 import { resolvePadElevation } from '../frames/padState';
 import { finalHeight, IslandEnv, stableHeight } from '../island/environment';
 import { IMPACT_PREDICTION_LAMBDA, type BodyFrames } from '../island/frames';
-import { VESSEL_DISC_RADIUS, type TerrainPolicy } from '../island/terrainPolicy';
+import { refusalText, VESSEL_DISC_RADIUS, type TerrainPolicy } from '../island/terrainPolicy';
 import { assembleVessel, holdOnGround, rideBody, stepVessel, structureOf, type CraftIdSource, type Vessel } from '../vessel';
 import { applyPose, applyStartResources, landedPose, orbitPose, padPose, statePose } from './scenarioStart';
 
@@ -26,7 +26,9 @@ const LANDED_DROP_HEIGHT = 0.25;
 /**
  * Build the scenario vessel and place it at `tick`. `final` = the terrain under the start point is resident
  * (the pad elevation and the surface under a landed vessel are the collision surface's; before that the
- * band-limited one). A vessel that stands on the ground is held there; its sun sample is taken.
+ * band-limited one, and of a body that is not in memory yet the top of its range: an unloaded body has no
+ * heights, and the placing before `ready` is replaced by the final one). A vessel that stands on the ground is
+ * held there; its sun sample is taken.
  */
 export function placeStart(defs: DefLibrary, frames: BodyFrames, sc: ScenarioDef, startPad: string, craft: { craftId: string; ids: CraftIdSource }, tick: number, final: boolean): { vessel: Vessel; bodyId: string; env: IslandEnv } {
   const system = frames.system;
@@ -36,13 +38,20 @@ export function placeStart(defs: DefLibrary, frames: BodyFrames, sc: ScenarioDef
   const start = sc.start;
   const ut = sc.startUt;
   let bodyId: string;
+  /** The surface under the start point: the final one once its disc is in; before that the stable one of a home body in memory, else the top of the range. */
+  const surface = (id: string, dir: Vec3): number => {
+    const base = frames.base(id);
+    if (!base.hasTerrain) return 0;
+    if (final) return finalHeight(terrain, id, dir);
+    return base.home && terrain.bodyLoaded(id) ? stableHeight(terrain, id, dir, IMPACT_PREDICTION_LAMBDA) : base.top;
+  };
   switch (start.kind) {
     case 'pad': {
       const site = defs.sites[sc.site]!;
       bodyId = site.bodyId;
       const where = padLocationOf(site, startPad);
       const dir = dirFromLatLon(where.latDeg * DEG, where.lonDeg * DEG);
-      const elevation = resolvePadElevation(site, frames.base(bodyId).hasTerrain ? (final ? finalHeight(terrain, bodyId, dir) : stableHeight(terrain, bodyId, dir, IMPACT_PREDICTION_LAMBDA)) : 0, startPad);
+      const elevation = resolvePadElevation(site, surface(bodyId, dir), startPad);
       applyPose(vessel, padPose(system, site, vessel, ut, elevation, startPad));
       break;
     }
@@ -61,8 +70,7 @@ export function placeStart(defs: DefLibrary, frames: BodyFrames, sc: ScenarioDef
     case 'landed': {
       bodyId = start.bodyId;
       const dir = dirFromLatLon(start.latDeg * DEG, start.lonDeg * DEG);
-      const h = frames.base(bodyId).hasTerrain ? (final ? finalHeight(terrain, bodyId, dir) : stableHeight(terrain, bodyId, dir, IMPACT_PREDICTION_LAMBDA)) : 0;
-      applyPose(vessel, landedPose(system, bodyId, start.latDeg, start.lonDeg, vessel, ut, h, 0));
+      applyPose(vessel, landedPose(system, bodyId, start.latDeg, start.lonDeg, vessel, ut, surface(bodyId, dir), 0));
       break;
     }
   }
@@ -104,7 +112,12 @@ export function settleLanded(frames: BodyFrames, sc: ScenarioDef, placed: { vess
   v.hold = null;
   v.surface = 'none';
   applyPose(v, landedPose(frames.system, bodyId, sc.start.latDeg, sc.start.lonDeg, v, t0, h, LANDED_DROP_HEIGHT));
-  const aim = (ut: number): IslandEnv => frames.aim(placed.env, bodyId, v.r, ut);
+  // (The disc under the start is in: the vessel has the ground of its body, an away one too.)
+  const aim = (ut: number): IslandEnv => {
+    const env = frames.aim(placed.env, bodyId, v.r, ut);
+    env.ground = true;
+    return env;
+  };
   for (let i = 0; i < steps; i++) {
     stepVessel(v, aim(utOfTick(tick0 + i)), NEUTRAL_CONTROLS, PHYSICS_DT);
     if (v.destroyed) throw new Error(`scenarios/${sc.id}.json: the vessel broke up while being set down`);
@@ -125,7 +138,9 @@ export function scenarioOf(defs: DefLibrary, scenarioId: string): { scenario: Sc
 
 /**
  * The terrain a start needs, requested and awaited (ARCHITECTURE 7.6, the await protocol): the pad's disc, or
- * the disc under a vessel that starts on the ground or low. Resolves when every request so far is in.
+ * the disc under a vessel that starts on the ground or low. Resolves when every request so far is in; rejects
+ * when the terrain authority refuses one of them for its byte budget (the session cannot start: its `ready`
+ * says why).
  */
 export async function awaitStartTerrain(defs: DefLibrary, frames: BodyFrames, policy: TerrainPolicy, rules: UniverseRules, sc: ScenarioDef, startPad: string, bodyId: string, vessel: Vessel, ut: number): Promise<void> {
   const base = frames.base(bodyId);
@@ -139,8 +154,16 @@ export async function awaitStartTerrain(defs: DefLibrary, frames: BodyFrames, po
       await policy.request(`vessel:${vessel.id}`, bodyId, base.info.radius, dirFixed, VESSEL_DISC_RADIUS);
     }
   }
-  const waiting = policy.pending();
-  if (waiting) await waiting;
+  await settleRequests(policy, `scenarios/${sc.id}.json`);
+}
+
+/** Wait until every terrain request so far is in; a request the authority refuses for its budget ends the wait with its words. */
+export async function settleRequests(policy: TerrainPolicy, what: string): Promise<void> {
+  for (let waiting = policy.pending(); waiting !== null; waiting = policy.pending()) {
+    const refused = policy.refusal();
+    if (refused !== null) throw new Error(`${what}: ${refusalText(refused)}`);
+    await waiting;
+  }
 }
 
 /** Build the collision surface under a vessel that starts on the ground, so that its first step meets no cold cache. */

@@ -153,7 +153,7 @@ describe('the far set', () => {
     expect(o.waiting).toBe(true);
     expect(o.tier).toBe('rails');
     expect(v3.dist(o.vessel.r, at)).toBe(0);
-    const shown = viewOfFar(new BodyFrames(s.system, s.deps.terrain), far, o, TICK0 + 120 * 9000)!;
+    const shown = viewOfFar(far, o, TICK0 + 120 * 9000)!;
     expect(shown.mode).toBe('integrated');
     expect(v3.dist(shown.r, at)).toBe(0);
     // The island of its own body takes it at the tick it is asked: it flies on from its entry state, at full fidelity.

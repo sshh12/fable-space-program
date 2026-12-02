@@ -14,7 +14,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Prng } from '@/core/math/hash';
 import { v3 } from '@/core/math/vec3';
-import { checksumsAgree, decodeIsland, IslandOpError, opOfWire, sameOperation, wireBodyOf, type AppliedOp, type Island } from '@/sim/island';
+import { checksumsAgree, decodeIsland, IslandOpError, opOfWire, sameOperation, type AppliedOp, type Island } from '@/sim/island';
 import { applyStamped, controls, input, islandAt, loadLibrary, loadLibraryOver, orbiter, PILOT, setup, stepBoth, TICK0, type Setup } from './helpers';
 
 const AU = 149_597_870_700;
@@ -154,10 +154,8 @@ describe('N1: a replica about the star follows the rule through a burn end', () 
     expect(server.hash()).toBe(held);
     // The wire's body is the island's own (protocol 4, request island-core-7): a rebase carries its epoch, which is the
     // message's stamp, and one whose message is stamped otherwise is refused at the island's door too.
-    const wire = wireBodyOf(op!);
-    expect(wire).toBe(op!.body);
-    expect(opOfWire(wire, op!.tick)).toBe(op!.body);
-    expect(late(() => opOfWire(wire, op!.tick + 1)).info).toMatchObject({ problem: 'tick', tick: op!.tick + 1 });
+    expect(opOfWire(op!.body, op!.tick)).toBe(op!.body);
+    expect(late(() => opOfWire(op!.body, op!.tick + 1)).info).toMatchObject({ problem: 'tick', tick: op!.tick + 1 });
   });
 });
 

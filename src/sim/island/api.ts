@@ -39,8 +39,9 @@ import type { BodySystem } from '../bodies/bodySystem';
 import type { SubstepRun } from '../dynamics/integrator';
 import type { Orbit } from '../orbit/kepler';
 import type { DefResolver, Vessel, VesselIntegrationCause } from '../vessel';
+import type { GroundOptions } from './frames';
 import type { RailsEvent } from './rails';
-import type { TerrainPolicy } from './terrainPolicy';
+import type { TerrainPolicy, TerrainRefusal } from './terrainPolicy';
 
 // ------------------------------------------------------------------------------------------ vocabulary
 
@@ -85,6 +86,8 @@ export interface IslandDeps {
    * several islands over one terrain store, or that outlives its island, hands them its own.
    */
   policy?: TerrainPolicy;
+  /** What the host knows of the ground beyond the library (`GroundOptions`: the bound of a body's real ground above its stable surface). */
+  ground?: GroundOptions;
 }
 
 /** The reference orbit of an island in the Sun's sphere of influence (frame ISL): an exact Kepler orbit about `bodyId`. */
@@ -238,8 +241,8 @@ export type IslandOp = Extract<IslandOpBody, { op: 'split' | 'destroy' | 'add' |
 /**
  * A new reference orbit (the star's sphere of influence): the orbit through `r`, `v` (BCI of `bodyId`,
  * float64) AT THE TICK `tick`, which is the tick the island stood at when it was made, and the stamp of the
- * operation. `anchor` is the slot of the member whose centre of mass the orbit was made at. The wire's body of
- * today has no `tick` (request island-core-7): `opOfWire` takes it from the message's stamp, which is the same number.
+ * operation. `anchor` is the slot of the member whose centre of mass the orbit was made at. The wire's `rebase`
+ * body is this exactly (protocol 4): its `tick` is the message's stamp, and `opOfWire` refuses one that states another.
  */
 export interface RebaseOp {
   op: 'rebase';
@@ -364,6 +367,12 @@ export interface AdvanceReport {
   replan: string[];
   /** A terrain query of the advance ran on data that was not final (ARCHITECTURE 7.6). */
   incompleteTerrain: boolean;
+  /**
+   * THE ADVANCE WAS NOT MADE: the island needs ground that is not in (`Island.terrainHeld`). Its tick stands;
+   * the inputs that were due are applied and reported here. A host that awaits `terrainPending` before every
+   * advance never sees it; one that does not asks again later (and counts no step for this call).
+   */
+  held: boolean;
   /** The frame changed: the SOI body before, or a new reference orbit (the view starts a new frame epoch). */
   frameChange: { fromBodyId: string; toBodyId: string; ut: number } | null;
 }
@@ -592,8 +601,30 @@ export interface Island {
   linkedTo(vesselId: string): ReadonlySet<string>;
   /** Any member under a threshold watch (ARCHITECTURE 6.2: the commit lag is 0 then). */
   thresholdWatch(): boolean;
-  /** Null when no terrain request is outstanding; otherwise a promise that settles when every request so far is in. */
+  /**
+   * Null when no terrain request is outstanding; otherwise a promise that settles when every request so far is
+   * in. Asked before every `step` and `advanceTo` and awaited, it is the whole protocol: what the members need
+   * at the island's tick is requested by this call itself (the BODY of an away body whose ground a member is
+   * within reach of, as the discs of the terrain regime are requested by the step). A request the authority
+   * REFUSED for its byte budget stays outstanding (`terrainRefusal` says so): the promise settles when it is in.
+   */
   terrainPending(): Promise<void> | null;
+  /**
+   * True while the island may not move: it needs ground that is not in (an away body a member is within reach
+   * of, or the disc under a member in the terrain regime that the authority refused). `step` and `advanceTo`
+   * then do nothing (`AdvanceReport.held`). The call asks for what is needed and asks a refused request again.
+   */
+  terrainHeld(): boolean;
+  /** The authority's refusal that holds the island (its body, or the disc under a member): what a session shows (`refusalText`). Null = none. */
+  terrainRefusal(): TerrainRefusal | null;
+  /**
+   * True when the member has the ground of the island's body: the body is home, or the member is within reach
+   * of the ground and the island holds the body. Without it every height the member is given is the top of the
+   * body's range, a bound (`IslandEnv.ground`).
+   */
+  hasGround(vesselId: string): boolean;
+  /** The island ends: everything its slots held is given back to the terrain authority. The host calls it for an island it lets go of. */
+  dispose(): void;
   /** True when the full-detail surface under the member is built from final data. */
   terrainFinalUnder(vesselId: string): boolean;
   /**

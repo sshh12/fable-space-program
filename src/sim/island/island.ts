@@ -76,12 +76,12 @@ import {
   type ThresholdOutcome,
 } from './api';
 import { ArmedTier, type ArmedModel } from './armed';
-import { IslandEnv, stableHeight } from './environment';
+import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
 import { encodeIsland, encodeMember, islandHash } from './codec';
 import { applyIslandOp, checksumOfVessel, decodeBlob, IslandOpError, opFromRecord, sameOperation } from './ops';
-import { computeRailsEvent, crossSoi, eventAfterCrossing, orbitOf, railsStateAt, shifted, type RailsEvent } from './rails';
-import { IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE, TerrainPolicy, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE } from './terrainPolicy';
+import { computeRailsEvent, crossSoi, orbitOf, railsEventOf, railsStateAt, resolveTerrainEvent, shifted, type RailsEvent } from './rails';
+import { IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE, TerrainPolicy, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE, type TerrainRefusal } from './terrainPolicy';
 
 /** Inertial body rate above which a vessel keeps turning through a rails advance instead of being frozen, rad/s. */
 export const ROTATION_WARP_LIMIT = 0.5 * DEG;
@@ -149,6 +149,8 @@ export interface Rec {
   armedAt: number;
   /** Armed: the instant its conic comes down to the terrain gate (it leaves the tier there); null = never. */
   gateUt: number | null;
+  /** Armed: its conic comes within reach of the ground of the island's body (the island holds the body for it). Not state: the conic says it. */
+  groundPath: boolean;
   /** What the Armed tier's schedule knows of this member (./armed.ts); events that carry another serial are void. Not state. */
   model: ArmedModel | null;
   serial: number;
@@ -194,7 +196,7 @@ const NO_AUTHORITY = 'No command authority';
 const FREE_HOOK: PairHook = { regime: () => 'free', solve: () => undefined };
 
 function emptyReport(): AdvanceReport {
-  return { events: [], ops: [], commands: [], departures: [], arrivals: [], replan: [], incompleteTerrain: false, frameChange: null };
+  return { events: [], ops: [], commands: [], departures: [], arrivals: [], replan: [], incompleteTerrain: false, held: false, frameChange: null };
 }
 
 export class IslandImpl implements Island {
@@ -245,8 +247,10 @@ export class IslandImpl implements Island {
     this.bodyId = init.bodyId;
     this.mode = init.mode ?? 'authoritative';
     this.rate = init.rate ?? 1;
-    this.frames = frames ?? new BodyFrames(deps.system, deps.terrain);
+    this.frames = frames ?? new BodyFrames(deps.system, deps.terrain, deps.ground);
     this.policy = deps.policy ?? new TerrainPolicy(deps.terrain);
+    // (An island that takes the place of one of the same name over the same policy takes over what that one's body slot holds.)
+    this.groundBody = this.policy.bodyOf(this.bodySlot);
     this.armedTestTicks = Math.round(deps.rules.claim.armedTestInterval * TICKS_PER_SECOND);
     if (!(this.armedTestTicks > 0) || this.armedTestTicks % CONTROL_TICKS !== 0) throw new Error(`island ${init.id}: claim.armedTestInterval is ${deps.rules.claim.armedTestInterval} s, not a whole number of control ticks`);
   }
@@ -367,7 +371,7 @@ export class IslandImpl implements Island {
     if (!base.hasTerrain) return null;
     const t = this.deps.rules.terrain;
     const radius = base.info.radius;
-    const low = base.def.terrain!.maxElevation + t.requestRadarAltitude + 100;
+    const low = groundGate(base, t.requestRadarAltitude);
     const shell = radius + t.requestAltitude;
     const slowest = Math.min(shell, orbit.period !== null ? orbit.conic.a * (1 + orbit.conic.e) : Infinity);
     const fast = Math.sqrt(Math.max(0, orbit.mu * (2 / slowest - orbit.alpha))) - v3.len(base.info.spin) * shell > t.requestSpeed;
@@ -403,6 +407,13 @@ export class IslandImpl implements Island {
       let leaves = gate !== null && gate <= utNew && (!ev || gate <= ev.ut);
       if (!leaves) {
         if (!ev || ev.ut > utNew) break;
+        if (ev.kind === 'terrain') {
+          // The conic's events wait for the ground of the body: with it they are found in place, and the member stays Armed.
+          if (!this.groundActive) break;
+          rec.railsEvent = resolveTerrainEvent(this.frames, this.bodyId, rec.orbit!, ev, true);
+          this.report.replan.push(rec.vessel.id);
+          continue;
+        }
         if (ev.kind === 'soiEnter' || ev.kind === 'soiExit') {
           if (rec !== this.anchor()) {
             rec.railsEvent = { ut: Math.max(ev.ut, utNew) + SOI_RECHECK_TIME, kind: 'recheck', nextBodyId: null };
@@ -415,7 +426,7 @@ export class IslandImpl implements Island {
         if (!ahead) this.wake(rec);
         return false;
       }
-      rec.railsEvent = computeRailsEvent(this.frames, this.bodyId, rec.orbit!, ev!.ut + 1e-3);
+      rec.railsEvent = computeRailsEvent(this.frames, this.bodyId, rec.orbit!, ev!.ut + 1e-3, true);
       if (rec.railsEvent && rec.railsEvent.ut <= ev!.ut) rec.railsEvent = null;
       this.report.replan.push(rec.vessel.id);
     }
@@ -530,7 +541,196 @@ export class IslandImpl implements Island {
   private envAt(rec: Rec, ut: number): IslandEnv {
     const env = this.frames.aim(rec.env, this.bodyId, this.posOf(rec, ut), ut);
     env.origin = this.reference === null ? undefined : this.refAt(ut);
+    if (!env.ground) env.ground = this.memberHasGround(rec, ut);
     return env;
+  }
+
+  // ------------------------------------------------------------------------------------ the ground
+
+  /**
+   * THE GROUND OF AN AWAY BODY (docs/handoff/island-core.md, invariant 12; src/core/contracts/terrain.ts: an
+   * unloaded body has no heights, only bounds). A home body (`BodyEnvBase.home`) is served for the life of the
+   * terrain authority and its surface always answers. Of any other body the island has the ground only while it
+   * HOLDS the body under its own slot, and it holds it while a member is WITHIN REACH OF THE GROUND:
+   *  - held on the body, or under the body's GROUND GATE (the top of its range + the regime's altitude + 100 m),
+   *  - or on a path whose periapsis is under that gate (its conic; the osculating one while it is integrated),
+   *    unless it is on its way out of an open one,
+   *  - or its conic's events wait for the ground (`RailsEvent` 'terrain').
+   * All of it is a function of the members' states: no height is asked to decide it. A member that is not
+   * within reach is answered from the TOP of the range whatever is loaded (`IslandEnv.ground`); one that is, is
+   * answered from the surface, which is there because THE ISLAND DOES NOT MOVE while a body it needs is not in
+   * (`groundGate`: a step or a rails advance asked of it then does nothing and says `held`). The body is asked
+   * for where the need shows (a conic made, a member added, the gate) and awaited through `terrainPending`; it
+   * is let go, at a control tick, when no member is within reach of a gate one regime altitude higher (a
+   * grazing orbit keeps it: its periapsis is under the gate all the way round), and when the island leaves the
+   * body or ends.
+   */
+  private get bodySlot(): string {
+    return `body:${this.id}`;
+  }
+  /** The body asked for under the island's slot; null = none. Not state: it follows `needsGround`. */
+  private groundBody: string | null = null;
+  /**
+   * The members that are within reach of the ground have it: at the last look (`groundGate`) one of them was,
+   * and the island's hold of its body was in. Kept between two looks, so that everything a step asks is
+   * answered by the rule of its start (a hold that outlives the need, the hysteresis, answers nobody).
+   */
+  private groundActive = false;
+
+  /** The altitude of the ground gate of the island's body, m above its reference radius. */
+  private gateAltitude(): number {
+    return groundGate(this.frames.base(this.bodyId), this.deps.rules.terrain.requestRadarAltitude);
+  }
+
+  /** The island's body is away and has ground: what the ground rule is about. */
+  private awayGround(): boolean {
+    return this.frames.awayGround(this.bodyId);
+  }
+
+  /** The member is within reach of the ground of the island's (away) body, under a gate `gate` metres above its reference radius. */
+  private memberNeedsGround(rec: Rec, ut: number, gate: number): boolean {
+    if (rec.vessel.hold !== null || (rec.railsEvent !== null && rec.railsEvent.kind === 'terrain')) return true;
+    return this.frames.withinReach(this.bodyId, this.posOf(rec, ut), this.velOf(rec, ut), rec.orbit, gate);
+  }
+
+  /** The conic of an Armed member comes within reach of the ground (the tier counts them: `ArmedTier.needing`). */
+  pathNeedsGround(rec: Rec): boolean {
+    if (!this.awayGround()) return false;
+    return (rec.railsEvent !== null && rec.railsEvent.kind === 'terrain') || this.frames.pathBelow(this.bodyId, rec.orbit!, this.gateAltitude());
+  }
+
+  /** Some member is within reach of the ground of the island's (away) body; `margin`: of a gate that much higher. */
+  private needsGround(margin: number): boolean {
+    if (this.armedTier.needing > 0) return true;
+    const gate = this.gateAltitude() + margin;
+    const ut = this.ut;
+    for (const rec of this.active) if (this.memberNeedsGround(rec, ut, gate)) return true;
+    return false;
+  }
+
+  /** The member has the ground of the island's body at `ut` (`IslandEnv.ground`): the body is home, or the member is within reach of it and the island has the ground for those that are. */
+  private memberHasGround(rec: Rec, ut: number): boolean {
+    if (!this.awayGround()) return this.frames.base(this.bodyId).home;
+    return this.groundActive && this.memberNeedsGround(rec, ut, this.gateAltitude());
+  }
+
+  hasGround(vesselId: string): boolean {
+    const rec = this.rec(vesselId);
+    return rec !== null && this.memberHasGround(rec, this.ut);
+  }
+
+  /** Ask for the island's body under its slot (nothing when it is asked for already). */
+  private askGround(): void {
+    if (this.groundBody === this.bodyId) return;
+    this.groundBody = this.bodyId;
+    this.policy.hold(this.bodySlot, this.bodyId);
+  }
+
+  private dropGround(): void {
+    this.groundActive = false;
+    if (this.groundBody === null) return;
+    this.groundBody = null;
+    this.policy.drop(this.bodySlot);
+  }
+
+  /** The request of a slot is in; one the authority refused is asked again. */
+  private slotIn(slot: string): boolean {
+    const state = this.policy.stateOf(slot);
+    if (state === 'refused') this.policy.retry(slot);
+    return state === 'in';
+  }
+
+  /**
+   * The ground rule at the island's tick: what is needed is asked for, what is not is let go, and the answer is
+   * whether the island MAY MOVE: false while a body it needs, or the disc under a member in the terrain regime
+   * that the authority refused, is not in (a refused request is asked again here). It changes no state.
+   */
+  private groundGate(): boolean {
+    const base = this.frames.base(this.bodyId);
+    this.groundActive = false;
+    if (!base.hasTerrain || base.noSurface) {
+      this.dropGround();
+      return true;
+    }
+    let free = true;
+    if (base.home) {
+      // A home body is there for the authority's life. An authority that serves one lazily all the same is asked
+      // for it, and it is kept for as long as the island is about it.
+      if (this.groundBody !== null && this.groundBody !== this.bodyId) this.dropGround();
+      if (this.groundBody === this.bodyId || !this.deps.terrain.bodyLoaded(this.bodyId)) {
+        this.askGround();
+        free = this.slotIn(this.bodySlot);
+      }
+    } else if (this.recs.length > 0 && this.needsGround(0)) {
+      this.askGround();
+      free = this.slotIn(this.bodySlot);
+      this.groundActive = free;
+    } else if (this.groundBody !== null && (this.groundBody !== this.bodyId || this.recs.length === 0 || (this.tick % CONTROL_TICKS === 0 && !this.needsGround(this.deps.rules.terrain.requestRadarAltitude)))) {
+      this.dropGround();
+    }
+    // (Nothing was ever refused: no slot to look at.)
+    if (this.policy.refused === 0) return free;
+    for (const rec of this.active) {
+      const slot = `vessel:${rec.vessel.id}`;
+      if (rec.terrainRegime && this.policy.stateOf(slot) === 'refused' && !this.slotIn(slot)) free = false;
+    }
+    return free;
+  }
+
+  terrainHeld(): boolean {
+    return !this.groundGate();
+  }
+
+  terrainRefusal(): TerrainRefusal | null {
+    if (this.policy.refused === 0) return null;
+    for (const { slot, refusal, blocking } of this.policy.refusals()) {
+      if (blocking && (slot === this.bodySlot || (slot.startsWith('vessel:') && this.byVesselId.has(slot.slice(7))))) return refusal;
+    }
+    return null;
+  }
+
+  dispose(): void {
+    for (const rec of this.recs) {
+      this.policy.drop(`vessel:${rec.vessel.id}`);
+      this.policy.drop(`impact:${rec.vessel.id}`);
+    }
+    this.impactHints.clear();
+    this.dropGround();
+  }
+
+  /**
+   * The event of a member's conic that was just made (`crossing`: by entering the body's sphere at `t`): where
+   * its search asks heights of an away body it is the 'terrain' event, and the body is asked for.
+   */
+  private conicEvent(orbit: Orbit, t: number, crossing: boolean): RailsEvent | null {
+    const ev = railsEventOf(this.frames, this.bodyId, orbit, t, crossing, true);
+    if (ev !== null && ev.kind === 'terrain') this.askGround();
+    return ev;
+  }
+
+  /**
+   * A member that left its conic for the ground ahead is climbing again without having come near the ground. On
+   * an away body the ground ahead of a conic is looked for on the stable surface RAISED by what the real ground
+   * can stand above it (`BodyFrames.memberSurface`), so that no real ground is passed on a conic: a pass that
+   * clears the real ground is taken off its conic all the same. It is released here, at its climb (while it is
+   * stepped, the proximity rule of the vessel sees the ground as it is); its next conic is searched again.
+   */
+  private climbingAway(rec: Rec, ut: number): boolean {
+    return this.frames.awayGround(this.bodyId) && v3.dot(this.posOf(rec, ut), this.velOf(rec, ut)) > 0;
+  }
+
+  /** The events of the members on rails that waited for the ground of the body are found (the island has it: the gate was passed). True when any was. */
+  private resolveWaiting(): boolean {
+    if (!this.groundActive) return false;
+    let any = false;
+    for (const rec of this.active) {
+      const ev = rec.railsEvent;
+      if (ev === null || ev.kind !== 'terrain' || rec.orbit === null) continue;
+      rec.railsEvent = resolveTerrainEvent(this.frames, this.bodyId, rec.orbit, ev, true);
+      this.report.replan.push(rec.vessel.id);
+      any = true;
+    }
+    return any;
   }
 
   environmentOf(vesselId: string): VesselEnvironment | null {
@@ -542,6 +742,7 @@ export class IslandImpl implements Island {
     const ut = this.ut;
     this.frames.aim(env, this.bodyId, this.posOf(rec, ut), ut);
     env.origin = this.reference === null ? undefined : this.refAt(ut);
+    if (!env.ground) env.ground = this.memberHasGround(rec, ut);
     env.sunDir = rec.vessel.sun.dir;
     env.sunVisibility = rec.vessel.sun.visibility;
     return env;
@@ -697,6 +898,7 @@ export class IslandImpl implements Island {
       sunTick: -1,
       armedAt: -1,
       gateUt: null,
+      groundPath: false,
       model: null,
       serial: 0,
       evSerial: 0,
@@ -735,6 +937,9 @@ export class IslandImpl implements Island {
       rec.orbit = options.conic.orbit;
       rec.railsEvent = options.conic.event;
       rec.mode = 'rails';
+      // About an away body the ground ahead of a MEMBER's conic is looked for higher than the event it comes with was
+      // (`BodyFrames.memberSurface`; outside an island a piece meets the stable surface itself): its event is found again.
+      if (this.awayGround()) rec.railsEvent = this.conicEvent(rec.orbit, this.ut, false);
     } else if (options.entering && vessel.hold === null) rec.forceIntegrate = true;
     if (rec.pilot !== null && !this.seats.has(rec.pilot)) this.seats.set(rec.pilot, this.newSeat(rec.pilot, rec));
     return rec;
@@ -798,9 +1003,11 @@ export class IslandImpl implements Island {
     }
     rec.model = null;
     rec.serial++;
+    // What the member's slots held is given back to the terrain authority (`TerrainPolicy.drop`), and the body with the last member.
     this.policy.drop(`vessel:${id}`);
     this.policy.drop(`impact:${id}`);
     this.impactHints.delete(id);
+    if (this.recs.length === 0) this.dropGround();
     for (const [account, seat] of this.seats) if (seat.vesselId === id) this.seats.delete(account);
     this.nascentPairs = this.nascentPairs.filter((p) => p.a !== id && p.b !== id);
     this.clearingPairs = this.clearingPairs.filter((p) => p.a !== id && p.b !== id);
@@ -814,7 +1021,7 @@ export class IslandImpl implements Island {
     rec.mode = 'rails';
     rec.coastTime = 0;
     rec.forceIntegrate = false;
-    rec.railsEvent = computeRailsEvent(this.frames, this.bodyId, rec.orbit, ut);
+    rec.railsEvent = this.conicEvent(rec.orbit, ut, false);
     rec.revision++;
     this.report.replan.push(rec.vessel.id);
   }
@@ -845,6 +1052,8 @@ export class IslandImpl implements Island {
     for (const rec of this.armedTier.armed) this.fresh(rec);
     this.armedTier.stale();
     if (hadReference) this.dropReference(tickUt);
+    // The island leaves the body: what it held of it is let go (the new body is asked for where a member's conic shows the need, and at the gate).
+    this.dropGround();
     this.bodyId = x.to;
     for (const rec of this.recs) {
       if (rec.orbit !== null) {
@@ -859,7 +1068,10 @@ export class IslandImpl implements Island {
       rec.previous = null;
       this.report.events.push({ type: 'soiChange', ut: ev.ut, vesselId: rec.vessel.id, fromBodyId: from, toBodyId: x.to });
       rec.revision++;
-      if (rec.orbit !== null) rec.railsEvent = eventAfterCrossing(this.frames, x.to, rec.orbit, ev.ut);
+      if (rec.orbit !== null) {
+        rec.railsEvent = this.conicEvent(rec.orbit, ev.ut, true);
+        if (this.awayGround() && this.frames.pathBelow(x.to, rec.orbit, this.gateAltitude())) this.askGround();
+      }
       if (rec.armedAt >= 0) {
         rec.stateTick = -1;
         rec.model!.orbit = rec.orbit!;
@@ -887,6 +1099,14 @@ export class IslandImpl implements Island {
     for (let guard = 0; guard < 64; guard++) {
       const ev = rec.railsEvent;
       if (!ev || ev.ut > utNew || rec.orbit === null) break;
+      if (ev.kind === 'terrain') {
+        // The events of the conic wait for the ground of the body. With it (the island does not move without a body it
+        // needs: only the advance that made the conic comes by here before) they are found now, from the instant they wait at.
+        if (!this.groundActive) break;
+        rec.railsEvent = resolveTerrainEvent(this.frames, this.bodyId, rec.orbit, ev, true);
+        this.report.replan.push(rec.vessel.id);
+        continue;
+      }
       if (ev.kind === 'soiEnter' || ev.kind === 'soiExit') {
         if (rec !== this.anchor()) {
           // The island crosses as a unit at its anchor's instant: until then the member stays on its conic. Its
@@ -917,7 +1137,7 @@ export class IslandImpl implements Island {
         return;
       }
       // 'recheck': end of a closed revolution or of the prediction horizon.
-      rec.railsEvent = computeRailsEvent(this.frames, this.bodyId, rec.orbit, ev.ut + 1e-3);
+      rec.railsEvent = computeRailsEvent(this.frames, this.bodyId, rec.orbit, ev.ut + 1e-3, true);
       if (rec.railsEvent && rec.railsEvent.ut <= ev.ut) rec.railsEvent = null;
       this.report.replan.push(rec.vessel.id);
     }
@@ -1019,7 +1239,14 @@ export class IslandImpl implements Island {
     if (q !== null) best = { ut: utOfTick(q), tick: q, kind: 'input', vesselId: '' };
     for (const rec of this.active) {
       const ev = rec.railsEvent;
-      if (!ev || (ev.kind !== 'atmosphere' && ev.kind !== 'impact')) continue;
+      if (!ev) continue;
+      if (ev.kind === 'terrain') {
+        // Its events are not known yet (they wait for the ground of the body): the island cannot coast past the next tick without looking.
+        const tick = this.tick + 1;
+        if (!best || tick < best.tick) best = { ut: utOfTick(tick), tick, kind: 'wake', vesselId: rec.vessel.id };
+        continue;
+      }
+      if (ev.kind !== 'atmosphere' && ev.kind !== 'impact') continue;
       if (!best || ev.ut < best.ut) best = { ut: ev.ut, tick: ceilTick(ev.ut), kind: ev.kind, vesselId: rec.vessel.id };
     }
     // An Armed member that leaves the tier for the air, the ground or the terrain gate.
@@ -1078,6 +1305,11 @@ export class IslandImpl implements Island {
     const report = this.begin();
     this.frameUp();
     this.applyQueued();
+    // The island does not move without the ground it needs (`groundGate`): the step is not made, and says so.
+    if (!this.groundGate()) {
+      report.held = true;
+      return this.end();
+    }
     const ut0 = this.ut;
     const dt = PHYSICS_DT;
     const utNew = utOfTick(this.tick + 1);
@@ -1253,7 +1485,7 @@ export class IslandImpl implements Island {
       }
       if (must) {
         rec.coastTime = 0;
-        if (rec.forceIntegrate && this.inBci(rec, utNew, () => vesselNeedsIntegration(v, env))) rec.forceIntegrate = false;
+        if (rec.forceIntegrate && (this.inBci(rec, utNew, () => vesselNeedsIntegration(v, env)) || this.climbingAway(rec, utNew))) rec.forceIntegrate = false;
       } else {
         rec.coastTime += dt;
         if (rec.coastTime >= this.deps.rules.time.coastTimeToRails) this.toRails(rec, utNew);
@@ -1560,14 +1792,20 @@ export class IslandImpl implements Island {
   hintImpact(vesselId: string, point: { bodyId: string; latitude: number; longitude: number } | null): void {
     // A body without terrain (the star, a giant) has no disc to load.
     if (point === null || !this.frames.base(point.bodyId).hasTerrain) {
+      // The marker is gone: the disc that held an away body for it is given back (a home body's stays, as it did).
+      const had = this.impactHints.get(vesselId);
+      if (had && !this.frames.base(had.bodyId).home) this.policy.drop(`impact:${vesselId}`);
       this.impactHints.delete(vesselId);
       return;
     }
     this.impactHints.set(vesselId, point);
-    this.policy.track(`impact:${vesselId}`, point.bodyId, this.frames.info(point.bodyId).radius, dirFromLatLon(point.latitude, point.longitude), IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE);
+    // (A hint: the simulation does not wait for it when the authority refuses it.)
+    this.policy.track(`impact:${vesselId}`, point.bodyId, this.frames.info(point.bodyId).radius, dirFromLatLon(point.latitude, point.longitude), IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE, false);
   }
 
   terrainPending(): Promise<void> | null {
+    // What the members need now is asked for first (a member added, restored or moved since the last advance): a host that awaits this before every advance never makes one that is held.
+    this.groundGate();
     return this.policy.pending();
   }
 
@@ -1594,8 +1832,14 @@ export class IslandImpl implements Island {
       let regime = false;
       let radar = Infinity;
       let dirFixed: Vec3 | null = null;
-      const maxElevation = base.def.terrain!.maxElevation;
-      if (alt < Math.max(terrain.requestAltitude, maxElevation + terrain.requestRadarAltitude + 100)) {
+      // On an away body only a member that has its ground is ever in the regime: one that is not within reach of the
+      // ground meets none (it is answered from the top of the range), and asks no surface.
+      const grounded = base.home || this.memberHasGround(rec, ut);
+      // The radar altitude at which the regime begins: the rules', or more where the body's real ground stands
+      // higher above the stable surface this is measured on, at its band (`regimeAltitude`).
+      const band = Math.max(0.3, 0.02 * Math.max(alt, 0));
+      const regimeFrom = grounded ? regimeAltitude(base, terrain.requestRadarAltitude, band) : terrain.requestRadarAltitude;
+      if (grounded && alt < Math.max(terrain.requestAltitude, base.top + regimeFrom + GROUND_GATE_MARGIN)) {
         dirFixed = quat.rotateInv(this.frames.orientAt(this.bodyId, ut), v3.scale(r, 1 / rl));
         if (v.hold !== null) {
           regime = true;
@@ -1609,16 +1853,19 @@ export class IslandImpl implements Island {
           const ground = Math.hypot(gx, gy, gz);
           // The regime is a function of the member's state: the altitude is taken above the stable surface (it does not
           // depend on the terrain cache), and it is the altitude at which the read-outs go over to the step's surface.
-          let surface = stableHeight(this.deps.terrain, this.bodyId, dirFixed, Math.max(0.3, 0.02 * Math.max(alt, 0)));
+          let surface = stableHeight(this.deps.terrain, this.bodyId, dirFixed, band);
           if (base.def.ocean) surface = Math.max(surface, base.seaLevel);
           radar = alt - surface;
-          regime = radar < terrain.requestRadarAltitude || (alt < terrain.requestAltitude && ground < terrain.requestSpeed);
+          regime = radar < regimeFrom || (alt < terrain.requestAltitude && ground < terrain.requestSpeed);
         }
       }
       rec.terrainRegime = regime;
       // Every member in the regime has its disc, commanded or not: what its step meets there is complete data.
       if (regime && dirFixed) {
         this.policy.track(`vessel:${v.id}`, this.bodyId, base.info.radius, dirFixed, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE);
+      } else if (!base.home) {
+        // Out of the regime on an away body: the disc is given back (it holds the body; a home body's stays until the vessel is gone, as it did).
+        this.policy.drop(`vessel:${v.id}`);
       }
       if (this.seatFor(rec) && regime && dirFixed && v.hold === null && radar < PREWARM_RADAR_ALTITUDE) {
         this.deps.terrain.prewarmCollision(this.bodyId, this.touchdownPoint(rec, dirFixed, radar), Math.min(40, 12 + 0.02 * radar), PREWARM_BUDGET);
@@ -1649,34 +1896,49 @@ export class IslandImpl implements Island {
     this.frameUp();
     // The inputs of this tick first: one of them may forbid the coast.
     this.applyQueued();
+    // The island does not move without the ground it needs (`groundGate`).
+    if (!this.groundGate()) {
+      this.report.held = true;
+      return this.end();
+    }
+    // The events that waited for the ground are found before the landing is chosen.
+    this.resolveWaiting();
     let landing = tick;
     if (this.mergeTick !== null) landing = Math.min(landing, this.mergeTick);
     const next = this.nextEvent();
     if (next) landing = Math.min(landing, next.tick);
     if (!(landing > this.tick) || this.mustIntegrate()) return this.end();
-    let target = utOfTick(landing);
     this.terrainWork();
     if (!this.railsWarp) this.enterRailsWarp();
-    let dtAdvance = (landing - this.tick) * PHYSICS_DT;
     const before = this.ut;
     // Every free member is on its conic before any of them moves (a hand-over on the way takes them all).
     for (const rec of this.active) if (rec.vessel.hold === null && rec.orbit === null) this.toRails(rec, before);
+    // A conic that was just made about an away body within reach of its ground: its events are found now (the
+    // island has the ground: the gate was passed on the same states), and they bound the advance.
+    if (this.resolveWaiting()) {
+      const due = this.nextEvent();
+      if (due) landing = Math.min(landing, due.tick);
+      if (!(landing > this.tick)) return this.end();
+    }
+    // The advance ends at the tick of the island's hand-over when it has Armed members (their bounds are of this
+    // body), and when the hand-over is into the sphere of an away body with ground: what the conics meet about
+    // it is not known before the island has that body's ground (their events wait: 'terrain').
+    const crossing = this.anchor()?.railsEvent ?? null;
+    if (crossing !== null && (crossing.kind === 'soiEnter' || crossing.kind === 'soiExit') && (this.armedTier.count > 0 || (crossing.nextBodyId !== null && this.frames.awayGround(crossing.nextBodyId)))) {
+      landing = Math.min(landing, Math.max(this.tick + 1, ceilTick(crossing.ut)));
+    }
     if (this.armedTier.count > 0) {
-      // The Armed members are not moved: their schedule is run ahead on the conics. The advance ends at the tick
-      // of the island's hand-over (their bounds are of this body) and at the first tick a member leaves the tier.
-      const a = this.anchor();
-      const ev = a?.railsEvent;
-      if (ev && (ev.kind === 'soiEnter' || ev.kind === 'soiExit')) landing = Math.min(landing, Math.max(this.tick + 1, ceilTick(ev.ut)));
+      // The Armed members are not moved: their schedule is run ahead on the conics. The advance ends at the first tick a member leaves the tier.
       landing = this.armedTier.lookAhead(landing);
       if (!(landing > this.tick)) {
         // A member is inside a margin at this very tick: the margins are taken now, and the island must integrate.
         this.refreshMargins();
         return this.end();
       }
-      target = utOfTick(landing);
-      dtAdvance = (landing - this.tick) * PHYSICS_DT;
-      this.armedTier.wakeDue(landing - 1, target);
+      this.armedTier.wakeDue(landing - 1, utOfTick(landing));
     }
+    const target = utOfTick(landing);
+    const dtAdvance = (landing - this.tick) * PHYSICS_DT;
     const sampledAbout = new Map<Rec, string>();
     for (const rec of this.active.slice()) {
       if (rec.removed) continue;

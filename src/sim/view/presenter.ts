@@ -103,7 +103,7 @@ export class Presenter {
     const m = h.island.member(v.id);
     if (m && m.vessel === v) return viewOfMember(h.island, m);
     const o = h.far.find(v.id);
-    return o && o.vessel === v ? viewOfFar(h.frames, h.far, o, h.tick) : null;
+    return o && o.vessel === v ? viewOfFar(h.far, o, h.tick) : null;
   }
 
   /** The pilot's vessel as the view reads it (what it last was once it is gone). */
@@ -113,7 +113,10 @@ export class Presenter {
 
   subject(): PlanSubject {
     const a = this.focus();
-    return planSubject(a, this.present, this.h.tick, this.h.stepCount, () => this.envOf(a));
+    const h = this.h;
+    // (The plan looks for the ground ahead on the surface the craft has: the stable one of an away body only while its island holds that body for it.)
+    const ground = this.present && h.frames.awayGround(a.bodyId) && h.island.hasGround(a.vessel.id) ? a.bodyId : null;
+    return planSubject(a, this.present, h.tick, h.stepCount, () => this.envOf(a), ground);
   }
 
   /** The environment of the read-outs of a vessel in view, at the clock's tick. */
@@ -123,7 +126,7 @@ export class Presenter {
     if (e === this.lost) return h.frames.aim(this.lostEnv, e.bodyId, e.r, ut);
     if (h.island.member(e.vessel.id)?.vessel === e.vessel) return h.island.environmentOf(e.vessel.id)!;
     const o = h.far.find(e.vessel.id);
-    return o ? h.frames.aim(o.env, o.bodyId, e.r, ut) : e.env;
+    return o ? h.far.envOf(o, ut) : e.env;
   }
 
   /** Clearance between the part envelopes of two vessels on the same body, m (null when unknown ids or different bodies). */

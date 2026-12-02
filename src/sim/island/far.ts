@@ -27,7 +27,8 @@ import { isControllable, rideBody, stepVesselReduced, structureOf, type Vessel }
 import { REDUCED_DT, type Island, type IslandMember } from './api';
 import { IslandEnv } from './environment';
 import { comStateOf, setFromCom, type BodyFrames } from './frames';
-import { computeRailsEvent, crossSoi, eventAfterCrossing, orbitOf, railsStateAt, shifted, type RailsEvent } from './rails';
+import { computeRailsEvent, crossSoi, orbitOf, railsEventOf, railsStateAt, resolveTerrainEvent, shifted, type RailsEvent } from './rails';
+import { TerrainPolicy, type TerrainRefusal } from './terrainPolicy';
 
 const REDUCED_STEP_TICKS = REDUCED_DT * TICKS_PER_SECOND;
 
@@ -50,6 +51,16 @@ export interface FarObject {
   waiting: boolean;
   /** Place in the order the objects are advanced in (the host's: the order its vessels came into being). */
   order: number;
+  /** The object is within reach of the ground of its (away) body and the set holds the body for it (`FarSet`, THE GROUND). Not state: its conic and its tier say it. */
+  ground: boolean;
+}
+
+/** What a host gives the far set beside the frames. */
+export interface FarOptions {
+  /** The terrain request policy the set holds bodies with (a host hands it its own: `terrainPending` is then one promise). Default: one of the set's own. */
+  policy?: TerrainPolicy;
+  /** The name in the set's slots, 'far:<id>:<body>'. Default 'far': two sets over one terrain authority need two. */
+  id?: string;
 }
 
 /**
@@ -82,14 +93,131 @@ export class FarSet {
   /** The host's own reasons to keep a vessel out of the Reduced tier (it is targeted, selected, owned by a session). */
   protect: (vessel: Vessel) => boolean = () => false;
 
+  readonly policy: TerrainPolicy;
+  private readonly slotId: string;
+  /** Per away body: how many objects need its ground (the set holds the body while any does). */
+  private readonly holds = new Map<string, number>();
+
   constructor(
     private readonly frames: BodyFrames,
     private readonly sink: FarSink,
-  ) {}
+    options: FarOptions = {},
+  ) {
+    this.policy = options.policy ?? new TerrainPolicy(frames.terrain);
+    this.slotId = options.id ?? 'far';
+  }
 
   /** The Reduced tier may fly this vessel. */
   reducible(vessel: Vessel): boolean {
     return isDebris(vessel) && !this.protect(vessel);
+  }
+
+  // ------------------------------------------------------------------------------------- the ground
+
+  /**
+   * THE GROUND OF AN AWAY BODY, outside an island (the island's rule: ./island.ts, THE GROUND). An object NEEDS
+   * the ground of its body when it is in the Reduced tier, when its conic's events wait for it ('terrain'), when
+   * debris is about to enter the air, and when its conic comes below the top of the body's elevation range (the
+   * search for the ground ahead of it asks heights then); one that is held on its body rides it and asks nothing. The set holds the body, under one slot per body, while
+   * any object needs it, and AN OBJECT THAT NEEDS A BODY THAT IS NOT IN DOES NOT MOVE ON: its events and its
+   * Reduced steps wait (`lagging`; it is not handed to an island meanwhile) and are made, at their own instants,
+   * by the first advance after the body is in. The host does not advance its clock while `terrainHeld`. A
+   * request is never in within the call that makes it, loaded or not, so the same states wait on every host.
+   */
+  private away(bodyId: string): boolean {
+    const base = this.frames.base(bodyId);
+    return !base.home && base.hasTerrain && !base.noSurface;
+  }
+
+  private slot(bodyId: string): string {
+    return `far:${this.slotId}:${bodyId}`;
+  }
+
+  private groundIn(bodyId: string): boolean {
+    return this.frames.base(bodyId).home || this.policy.holds(this.slot(bodyId), bodyId);
+  }
+
+  private needs(o: FarObject): boolean {
+    if (o.removed || o.waiting || !this.away(o.bodyId)) return false;
+    if (o.tier === 'reduced') return true;
+    if (o.orbit === null) return false;
+    const ev = o.railsEvent;
+    if (ev !== null && (ev.kind === 'terrain' || (ev.kind === 'atmosphere' && this.reducible(o.vessel)))) return true;
+    // (Its conic comes below the shell of the body's highest ground: the search for the ground ahead of it asks heights.)
+    const base = this.frames.base(o.bodyId);
+    return this.frames.pathBelow(o.bodyId, o.orbit, base.def.ocean ? Math.max(base.top, base.def.ocean.seaLevel) : base.top);
+  }
+
+  /** The set's hold of the object's body follows what the object needs now (after its conic, its event or its tier changed). */
+  private regard(o: FarObject): void {
+    const need = this.needs(o);
+    if (need === o.ground) return;
+    o.ground = need;
+    const n = (this.holds.get(o.bodyId) ?? 0) + (need ? 1 : -1);
+    if (n > 0) {
+      this.holds.set(o.bodyId, n);
+      if (need && n === 1) this.policy.hold(this.slot(o.bodyId), o.bodyId);
+    } else {
+      this.holds.delete(o.bodyId);
+      this.policy.drop(this.slot(o.bodyId));
+    }
+  }
+
+  /** The object leaves its body, or the set: it needs nothing here any more. */
+  private forget(o: FarObject): void {
+    if (!o.ground) return;
+    o.ground = false;
+    const n = (this.holds.get(o.bodyId) ?? 1) - 1;
+    if (n > 0) this.holds.set(o.bodyId, n);
+    else {
+      this.holds.delete(o.bodyId);
+      this.policy.drop(this.slot(o.bodyId));
+    }
+  }
+
+  /** The object needs a body that is not in: it waits where its last event left it. */
+  lagging(o: FarObject): boolean {
+    return o.ground && !this.groundIn(o.bodyId);
+  }
+
+  /** True while a body an object needs is not in (a request the authority refused is asked again here): the host does not advance its clock. */
+  terrainHeld(): boolean {
+    let held = false;
+    for (const bodyId of this.holds.keys()) {
+      const slot = this.slot(bodyId);
+      const state = this.policy.stateOf(slot);
+      if (state === 'in') continue;
+      if (state === 'refused') this.policy.retry(slot);
+      held = true;
+    }
+    return held;
+  }
+
+  /** The authority's refusal that holds the set; null = none. */
+  terrainRefusal(): TerrainRefusal | null {
+    if (this.policy.refused === 0) return null;
+    for (const { slot, refusal } of this.policy.refusals()) if (this.holds.has(refusal.bodyId) && slot === this.slot(refusal.bodyId)) return refusal;
+    return null;
+  }
+
+  /** The environment of an object at `ut`: it has the ground of an away body only while it needs it and the set's hold is in. */
+  envOf(o: FarObject, ut: number): IslandEnv {
+    const env = this.frames.aim(o.env, o.bodyId, o.vessel.r, ut);
+    if (!env.ground) env.ground = o.ground && this.groundIn(o.bodyId);
+    return env;
+  }
+
+  /** An object is gone by the host's own rule (an expiry): out of the set at the next `compact`, and what it held is let go. */
+  discard(o: FarObject): void {
+    o.removed = true;
+    this.forget(o);
+  }
+
+  /** Everything the set holds of the terrain authority is given back (the host lets go of the set). */
+  dispose(): void {
+    for (const o of this.objects) o.ground = false;
+    for (const bodyId of this.holds.keys()) this.policy.drop(this.slot(bodyId));
+    this.holds.clear();
   }
 
   private inAir(bodyId: string, r: Vec3, ut: number): boolean {
@@ -112,7 +240,7 @@ export class FarSet {
   private finishReduced(o: FarObject, tick: number): boolean {
     const rest = tick - o.reducedTick;
     if (o.tier !== 'reduced' || rest <= 0) return true;
-    const res = stepVesselReduced(o.vessel, this.frames.aim(o.env, o.bodyId, o.vessel.r, utOfTick(o.reducedTick)), rest / TICKS_PER_SECOND);
+    const res = stepVesselReduced(o.vessel, this.envOf(o, utOfTick(o.reducedTick)), rest / TICKS_PER_SECOND);
     o.reducedTick = tick;
     if (res.removed === null) return true;
     this.remove(o, res.removed, utOfTick(tick));
@@ -148,6 +276,7 @@ export class FarSet {
       if (o.removed || !o.waiting) continue;
       if (o.bodyId === island.bodyId) {
         this.objects.splice(this.objects.indexOf(o), 1);
+        this.forget(o);
         island.add(o.vessel, { bornTick: o.bornTick, revision: o.revision, entering: true });
         entered++;
       }
@@ -168,7 +297,7 @@ export class FarSet {
    */
   add(vessel: Vessel, bodyId: string, tick: number, from: { bornTick: number; revision: number; orbit: Orbit | null; railsEvent: RailsEvent | null; order: number }): FarObject {
     if (!(vessel.mp.mass > 0)) structureOf(vessel);
-    const o: FarObject = { vessel, bodyId, tier: 'rails', orbit: null, railsEvent: null, reducedTick: tick, bornTick: from.bornTick, revision: from.revision, controllable: isControllable(vessel), env: new IslandEnv(this.frames.terrain, null), removed: false, waiting: false, order: from.order };
+    const o: FarObject = { vessel, bodyId, tier: 'rails', orbit: null, railsEvent: null, reducedTick: tick, bornTick: from.bornTick, revision: from.revision, controllable: isControllable(vessel), env: new IslandEnv(this.frames.terrain, null), removed: false, waiting: false, order: from.order, ground: false };
     o.env.sunDir = vessel.sun.dir;
     o.env.sunVisibility = vessel.sun.visibility;
     if (vessel.hold === null) {
@@ -185,6 +314,7 @@ export class FarSet {
     let at = this.objects.length;
     while (at > 0 && this.objects[at - 1]!.order > o.order) at--;
     this.objects.splice(at, 0, o);
+    this.regard(o);
     if (o.waiting) this.sink.needsRun?.(o, tick);
     return o;
   }
@@ -197,8 +327,10 @@ export class FarSet {
     const o = this.find(vesselId);
     if (!o) return null;
     this.sync(o, tick);
-    if (o.removed || !this.finishReduced(o, tick)) return null;
+    // (One that waits for its body is not at the tick: it stays until the body is in.)
+    if (o.removed || this.lagging(o) || !this.finishReduced(o, tick)) return null;
     this.objects.splice(this.objects.indexOf(o), 1);
+    this.forget(o);
     return o;
   }
 
@@ -226,7 +358,8 @@ export class FarSet {
     const found = this.find(vesselId);
     if (found) this.sync(found, tick);
     if (!found || found.removed || found.bodyId !== island.bodyId) return null;
-    const o = this.take(vesselId, tick)!;
+    const o = this.take(vesselId, tick);
+    if (!o) return null;
     return island.add(o.vessel, { bornTick: o.bornTick, revision: o.revision, conic: o.orbit ? { orbit: o.orbit, event: o.railsEvent } : undefined });
   }
 
@@ -240,7 +373,7 @@ export class FarSet {
     for (const o of this.objects.slice()) {
       if (o.removed) continue;
       this.sync(o, tick);
-      if (o.removed || o.waiting || o.bodyId !== island.bodyId) continue;
+      if (o.removed || o.waiting || o.bodyId !== island.bodyId || this.lagging(o)) continue;
       // States of one instant: a Reduced piece is read at the tick, not at its last step.
       const at = this.stateAt(o, tick);
       if (!island.reach({ r: at.r, v: at.v, radius: structureOf(o.vessel).boundingRadius }).joins) continue;
@@ -251,7 +384,11 @@ export class FarSet {
 
   /** Drop the objects that are gone. */
   compact(): void {
-    for (let i = this.objects.length - 1; i >= 0; i--) if (this.objects[i]!.removed) this.objects.splice(i, 1);
+    for (let i = this.objects.length - 1; i >= 0; i--) {
+      if (!this.objects[i]!.removed) continue;
+      this.forget(this.objects[i]!);
+      this.objects.splice(i, 1);
+    }
   }
 
   /** One tick of the clock for every object: the reduced tier steps when a whole step fits, a coasting object only at its events. `host`: the island that takes the vessels that then need a run (`runsInto`). */
@@ -283,7 +420,7 @@ export class FarSet {
     if (o.removed || o.waiting) return;
     const ut = utOfTick(tick);
     if (o.tier === 'reduced') this.advanceReduced(o, ut);
-    else if (o.vessel.hold !== null) rideBody(o.vessel, this.frames.aim(o.env, o.bodyId, o.vessel.r, ut), 0);
+    else if (o.vessel.hold !== null) rideBody(o.vessel, this.envOf(o, ut), 0);
     else this.advanceOnRails(o, ut);
   }
 
@@ -302,7 +439,8 @@ export class FarSet {
       if (o.orbit) {
         const s = propagate(o.orbit, from);
         o.orbit = orbitOf(this.frames, o.bodyId, s, to);
-        if (o.railsEvent) o.railsEvent = computeRailsEvent(this.frames, o.bodyId, o.orbit, to);
+        if (o.railsEvent) o.railsEvent = railsEventOf(this.frames, o.bodyId, o.orbit, to, false);
+        this.regard(o);
       }
       o.reducedTick += shiftTicks;
       o.bornTick += shiftTicks;
@@ -312,8 +450,9 @@ export class FarSet {
   private toRails(o: FarObject, ut: number): void {
     o.orbit = orbitOf(this.frames, o.bodyId, comStateOf(o.vessel), ut);
     o.tier = 'rails';
-    o.railsEvent = computeRailsEvent(this.frames, o.bodyId, o.orbit, ut);
+    o.railsEvent = railsEventOf(this.frames, o.bodyId, o.orbit, ut, false);
     o.revision++;
+    this.regard(o);
   }
 
   private refreshSun(o: FarObject, ut: number): void {
@@ -328,16 +467,25 @@ export class FarSet {
     for (let guard = 0; guard < 64; guard++) {
       const ev = o.railsEvent;
       if (!ev || ev.ut > utNew || o.orbit === null) break;
+      // It needs a body that is not in: its events wait (the first advance after the body is in makes them, at their own instants).
+      if (this.lagging(o)) break;
+      if (ev.kind === 'terrain') {
+        o.railsEvent = resolveTerrainEvent(f, o.bodyId, o.orbit, ev);
+        this.regard(o);
+        continue;
+      }
       const s = propagate(o.orbit, ev.ut);
       if (ev.kind === 'soiEnter' || ev.kind === 'soiExit') {
         const from = o.bodyId;
         const x = crossSoi(f, from, { ut: ev.ut, kind: ev.kind, nextBodyId: ev.nextBodyId });
         const t = shifted(s, x);
+        this.forget(o);
         o.bodyId = x.to;
         o.orbit = orbitOf(f, x.to, t, ev.ut);
         this.sink.event({ type: 'soiChange', ut: ev.ut, vesselId: o.vessel.id, fromBodyId: from, toBodyId: x.to });
         o.revision++;
-        o.railsEvent = eventAfterCrossing(f, x.to, o.orbit, ev.ut);
+        o.railsEvent = railsEventOf(f, x.to, o.orbit, ev.ut, true);
+        this.regard(o);
         continue;
       }
       if (ev.kind === 'atmosphere') {
@@ -351,10 +499,12 @@ export class FarSet {
         if (!this.reducible(o.vessel)) {
           // No debris: it stands here, at this tick's state, until its host has an island fly it.
           o.waiting = true;
+          this.regard(o);
           this.sink.needsRun?.(o, entryTick);
           return true;
         }
         o.tier = 'reduced';
+        this.regard(o);
         return this.advanceReduced(o, utNew);
       }
       if (ev.kind === 'impact') {
@@ -365,6 +515,7 @@ export class FarSet {
       // 'recheck': end of a closed revolution or of the prediction horizon.
       o.railsEvent = computeRailsEvent(f, o.bodyId, o.orbit, ev.ut + 1e-3);
       if (o.railsEvent && o.railsEvent.ut <= ev.ut) o.railsEvent = null;
+      this.regard(o);
     }
     if (o.orbit !== null) {
       const s = railsStateAt(o.orbit, utNew);
@@ -378,8 +529,10 @@ export class FarSet {
     const v = o.vessel;
     const tickNew = nearestTick(utNew);
     while (o.reducedTick + REDUCED_STEP_TICKS <= tickNew) {
+      // The body it needs is not in: its steps wait, and are made from here when it is.
+      if (this.lagging(o)) return true;
       const t = utOfTick(o.reducedTick);
-      const env = f.aim(o.env, o.bodyId, v.r, t);
+      const env = this.envOf(o, t);
       // The reduced tier samples the sun at a tenth of the rate: at the first of its steps after every tenth sample tick.
       if (o.reducedTick % (SUN_SAMPLE_TICKS * 10) < REDUCED_STEP_TICKS) this.refreshSun(o, t);
       const res = stepVesselReduced(v, env, REDUCED_DT);
@@ -398,7 +551,8 @@ export class FarSet {
       if ((!atm || alt >= atm.simTop) && v3.dot(v.r, v.v) > 0) {
         o.orbit = orbitOf(f, o.bodyId, comStateOf(v), utOfTick(o.reducedTick));
         o.tier = 'rails';
-        o.railsEvent = computeRailsEvent(f, o.bodyId, o.orbit, utOfTick(o.reducedTick));
+        o.railsEvent = railsEventOf(f, o.bodyId, o.orbit, utOfTick(o.reducedTick), false);
+        this.regard(o);
         return this.advanceOnRails(o, utNew);
       }
     }
@@ -408,6 +562,7 @@ export class FarSet {
   private remove(o: FarObject, reason: 'burnedUp' | 'impact', ut: number): void {
     if (o.removed) return;
     o.removed = true;
+    this.forget(o);
     this.sink.removed(o, reason, ut);
   }
 }

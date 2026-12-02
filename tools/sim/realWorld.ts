@@ -64,15 +64,23 @@ export interface RealTerrainOptions {
   /** Wrap the fs tile source (e.g. to delay tile I/O in the terrain-protocol test). */
   wrapSource?: (source: TileSource) => TileSource;
   cacheBytes?: number;
+  /**
+   * The bodies resident from the start (`TerrainProviderOptions.preload`). Default 'launchSystems': the bodies of the
+   * launch sites' systems; every other body is loaded when a slot first holds it (the island does: THE GROUND).
+   */
+  preload?: 'launchSystems' | 'all' | readonly string[];
+  /** The bodies to serve (`TerrainProviderOptions.bodies`). Default: every body of the library with terrain, each of which must be baked. */
+  bodies?: readonly string[];
 }
 
 export async function createRealTerrain(defs: DefLibrary, opts: RealTerrainOptions = {}): Promise<TerrainAuthority> {
-  requireTiles(defs);
+  if (opts.bodies) requireTiles({ ...defs, bodies: Object.fromEntries(opts.bodies.map((id) => [id, defs.bodies[id]!])) });
+  else requireTiles(defs);
   const base = createFsTileSource(tilesRoot);
   const source = opts.wrapSource ? opts.wrapSource(base) : base;
   // 'launchSystems': the bodies of the launch sites' systems are resident from the start, every other body is loaded by its first
   // request (on the staged library 27 resident pyramids do not fit the cache budget); the same as 'all' on the shipped library.
-  return createTerrainProvider(defs, source, { preload: 'launchSystems', ...(opts.cacheBytes !== undefined ? { cacheBytes: opts.cacheBytes } : {}) });
+  return createTerrainProvider(defs, source, { preload: opts.preload ?? 'launchSystems', ...(opts.bodies ? { bodies: opts.bodies } : {}), ...(opts.cacheBytes !== undefined ? { cacheBytes: opts.cacheBytes } : {}) });
 }
 
 /**

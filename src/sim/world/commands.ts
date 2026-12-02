@@ -9,7 +9,7 @@ import type { TargetRef } from '@/core/contracts/net';
 import type { SessionDebug } from '@/core/contracts/session';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { nearestTick, utOfTick } from '../clock';
-import { computeRailsEvent, orbitOf, type AddOptions, type IslandCommand, type IslandMember } from '../island';
+import { orbitOf, railsEventOf, type AddOptions, type IslandCommand, type IslandMember } from '../island';
 import { propagate } from '../orbit/kepler';
 import { dockFace, findPartByKey, rideBody, type Vessel } from '../vessel';
 import { PILOT_ACCOUNT } from './api';
@@ -236,7 +236,7 @@ export function makeDebug(w: World): SessionDebug {
       const left = leave();
       const members = left.members.map((m) => {
         const orbit = m.orbit ? orbitOf(w.frames, bodyId, propagate(m.orbit, from), to) : null;
-        return { vessel: m.vessel, options: { bornTick: m.bornTick + shiftTicks, revision: m.revision, conic: orbit ? { orbit, event: m.railsEvent ? computeRailsEvent(w.frames, bodyId, orbit, to) : null } : undefined } };
+        return { vessel: m.vessel, options: { bornTick: m.bornTick + shiftTicks, revision: m.revision, conic: orbit ? { orbit, event: m.railsEvent ? railsEventOf(w.frames, bodyId, orbit, to, false, true) : null } : undefined } };
       });
       w.far.shiftClock(shiftTicks, from, to);
       for (const n of w.plan.nodes) n.ut += to - from;
