@@ -1,7 +1,8 @@
 /**
  * Closest approaches between two conic chains (src/sim/orbit/chainApproach.ts) against brute force: the
  * separation sampled every second (each discrete minimum refined by a parabola through its three samples),
- * within 1 m and 0.1 s; across an SOI change of the own chain; the cost of three low-orbit revolutions.
+ * within 1 m and 0.1 s; across an SOI change of the own chain; the cost of three low-orbit revolutions; and
+ * 300 seeded pairs (chainPairs.ts) against a brute force with a propagator of its own, about thirty seconds.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ManeuverNode } from '../../../src/core/contracts/sim';
@@ -11,6 +12,7 @@ import { chainClosestApproaches, chainOf, ownChain, targetApproachMarkers, type 
 import { makeOrbit, propagate, type Orbit } from '../../../src/sim/orbit/kepler';
 import { predictPatchesWithOrbits, type PatchWithOrbit } from '../../../src/sim/orbit/patches';
 import type { BodySystem } from '../../../src/sim/bodies/bodySystem';
+import { bruteMinima, chainPairs, separationOf } from './chainPairs';
 import { loadShipped, utOf } from './fixtures';
 
 let sys: BodySystem;
@@ -173,6 +175,137 @@ describe('closest approaches between two chains', () => {
     for (const c of found) expect(brute.some((m) => Math.abs(m.t - c.ut) < 0.1 && Math.abs(m.d - c.distance) < 1), `an approach at periapsis ${(c.ut - tp).toFixed(0)} s`).toBe(true);
     expect(found.length).toBe(brute.length);
   });
+
+  // Review 2, N7: "the four far minima of the chain search". The same two edges on other ground. An approach in a
+  // LONG closed piece: two ellipses of ten days have a grid step of 3.75 h, and what they do to each other at
+  // their periapses takes minutes; the grid's intervals are walked through by the local step there.
+  it('two ellipses of ten days that approach twice within an hour of their periapses: both found', () => {
+    const tp = utOf(2030, 3, 1);
+    const mu = sys.body(earth).mu;
+    const period = 10 * 86400;
+    const sma = Math.cbrt(mu * (period / (2 * Math.PI)) ** 2);
+    const ellipse = (rp: number, argPe: number, inc: number, tPe: number): Orbit => {
+      const P = { x: Math.cos(argPe), y: Math.sin(argPe) * Math.cos(inc), z: Math.sin(argPe) * Math.sin(inc) };
+      const Q = { x: -Math.sin(argPe), y: Math.cos(argPe) * Math.cos(inc), z: Math.cos(argPe) * Math.sin(inc) };
+      return makeOrbit(earth, mu, v3.scale(P, rp), v3.scale(Q, Math.sqrt((mu * (2 - rp / sma)) / rp)), tPe);
+    };
+    const oa = ellipse(7.0e6, 0, 0, tp);
+    const ob = ellipse(7.2e6, 10 * DEG, 5 * DEG, tp + 300);
+    expect(oa.period! / 86400).toBeCloseTo(10, 6);
+    // a day and a half either side of the periapses (the ellipses reach the Moon's distance later on: the search
+    // is given that span, inside the first patch of each chain)
+    const t0 = tp - 1.5 * 86400;
+    const span = 3 * 86400;
+    const closed = (o: Orbit): PatchWithOrbit[] => {
+      const s = propagate(o, t0);
+      return chain({ bodyId: earth, r: s.r, v: s.v }, t0, span);
+    };
+    const own = closed(oa);
+    const tgt = closed(ob);
+    for (const first of [own[0]!, tgt[0]!]) {
+      expect(first.patch.bodyId).toBe(earth);
+      expect(first.patch.tEnd).toBeGreaterThan(t0 + span);
+      expect(first.orbit.period! / 86400).toBeCloseTo(10, 6);
+    }
+    // one piece, both conics closed: its grid is a 64th of ten days
+    expect(period / 64).toBe(13500);
+    const brute = bruteMinima(separationOf(sys, own, tgt), t0, t0 + span - 1, 100);
+    const near = brute.filter((m) => Math.abs(m.t - tp) < 3600);
+    expect(near).toHaveLength(2);
+    expect(near[1]!.t - near[0]!.t).toBeLessThan(13500);
+    const found = chainClosestApproaches(sys, own, tgt, { count: 8, horizon: span });
+    for (const m of near) {
+      const f = found.find((c) => Math.abs(c.ut - m.t) < 0.1);
+      expect(f, `the approach ${(m.t - tp).toFixed(0)} s from the periapsis`).toBeDefined();
+      expect(Math.abs(f!.distance - m.d)).toBeLessThan(1);
+    }
+    for (const c of found) expect(brute.some((m) => Math.abs(m.t - c.ut) < 0.1 && Math.abs(m.d - c.distance) < 1), `an approach ${(c.ut - tp).toFixed(0)} s from the periapsis`).toBe(true);
+    expect(found.length).toBe(brute.length);
+  });
+
+  // An approach in a LONG open piece: without a horizon an escape from the root runs for forty years, and the
+  // step of the two hyperbolas of finding 9 was held at a 200,000th of that (105 minutes) at their periapses.
+  it('the two hyperbolas on a span of forty years: both approaches at their periapses found', () => {
+    const tp = utOf(2030, 3, 1);
+    const mu = sys.body(earth).mu;
+    const hyperbola = (rp: number, e: number, argPe: number, inc: number, tPe: number): Orbit => {
+      const P = { x: Math.cos(argPe), y: Math.sin(argPe) * Math.cos(inc), z: Math.sin(argPe) * Math.sin(inc) };
+      const Q = { x: -Math.sin(argPe), y: Math.cos(argPe) * Math.cos(inc), z: Math.cos(argPe) * Math.sin(inc) };
+      return makeOrbit(earth, mu, v3.scale(P, rp), v3.scale(Q, Math.sqrt((mu * (1 + e)) / rp)), tPe);
+    };
+    const oa = hyperbola(7.0e6, 1.6, 0, 0, tp);
+    const ob = hyperbola(7.2e6, 1.6, 10 * DEG, 5 * DEG, tp + 300);
+    // From thirteen starts three days before the periapses, 1,000 s apart: with samples 105 minutes apart at the
+    // periapses, whether one fell between the two approaches (1,388 s apart) was a matter of where the span began
+    // (both were found from six of these starts, one from the other seven).
+    let near: { t: number; d: number }[] | null = null;
+    for (let earlier = 0; earlier <= 12000; earlier += 1000) {
+      const t0 = tp - 3 * 86400 - earlier;
+      const far = (o: Orbit): PatchWithOrbit[] => {
+        const s = propagate(o, t0);
+        return chain({ bodyId: earth, r: s.r, v: s.v }, t0, 6 * 86400);
+      };
+      const own = far(oa);
+      const tgt = far(ob);
+      expect(own).toHaveLength(1);
+      expect(tgt).toHaveLength(1);
+      const span = Math.min(chainOf(own).tEnd, chainOf(tgt).tEnd) - t0;
+      expect(span).toBeGreaterThan(30 * 365 * 86400);
+      expect(span / 200000).toBeGreaterThan(6000);
+      // the brute force about the periapses only (forty years at one second are 1.3e9 samples)
+      near ??= bruteMinima(separationOf(sys, own, tgt), tp - 6 * 3600, tp + 6 * 3600, 100);
+      expect(near).toHaveLength(2);
+      expect(near[1]!.t - near[0]!.t).toBeLessThan(1500);
+      const found = chainClosestApproaches(sys, own, tgt, { count: 8 }).filter((c) => Math.abs(c.ut - tp) < 6 * 3600);
+      expect(found, `started ${earlier} s earlier`).toHaveLength(2);
+      for (let i = 0; i < 2; i++) {
+        expect(Math.abs(found[i]!.ut - near[i]!.t), `started ${earlier} s earlier`).toBeLessThan(0.1);
+        expect(Math.abs(found[i]!.distance - near[i]!.d), `started ${earlier} s earlier`).toBeLessThan(1);
+      }
+    }
+  });
+
+  // Review 1, finding 9, its probe C6 (300 pairs against a 1 s brute force: 291 agreed, then 296 with the two
+  // edges fixed), and review 2, N7: the four that were left, "far shallow minima passed over". They were not
+  // passed over by the samples: a shallow far approach was LISTED TWICE (found from the sampled minimum and again
+  // from the turning of the range rate, and two golden sections of a shallow minimum differ by more than the ten
+  // tolerances that made them one), and the duplicate took the place of the third approach. The reviewer's seeds
+  // are not in the repository; these are 300 pairs of the same families from one seed (chainPairs.ts), with the
+  // ellipses whose periapses come together added. On the search as it stood: 272 of 300 (nine with an approach
+  // listed twice, nineteen with an approach at the periapsis of a ten-day ellipse not found).
+  it('300 seeded pairs against a 1 s brute force with a propagator of its own: the next three agree within 0.1 s and 1 m, and no approach is listed twice', () => {
+    const pairs = chainPairs(sys);
+    expect(pairs).toHaveLength(300);
+    const bad: string[] = [];
+    let approaches = 0;
+    let propagators = 0;
+    for (const c of pairs) {
+      const D = separationOf(sys, c.own, c.target);
+      // the brute force's propagator against the simulation's, at seven instants of the span
+      const ca = chainOf(c.own);
+      const cb = chainOf(c.target);
+      for (let k = 0; k < 7; k++) {
+        const t = c.t0 + ((c.t1 - c.t0) * (k + 0.37)) / 7;
+        const pa = ca.items[ca.indexAt(t)]!;
+        const pb = cb.items[cb.indexAt(t)]!;
+        const off = pa.patch.bodyId === pb.patch.bodyId ? v3.zero() : sys.stateRelative(pb.patch.bodyId, pa.patch.bodyId, t).r;
+        propagators = Math.max(propagators, Math.abs(v3.len(v3.add(off, v3.sub(propagate(pb.orbit, t).r, propagate(pa.orbit, t).r))) - D(t)));
+      }
+      const found = chainClosestApproaches(sys, c.own, c.target, { count: 3 });
+      const brute = bruteMinima(D, c.t0, c.t1 - 1, 3);
+      approaches += brute.length;
+      const hours = (t: number): string => ((t - c.t0) / 3600).toFixed(4);
+      const said = `${c.family} ${c.index}: brute force ${brute.map((m) => `${hours(m.t)} h ${(m.d / 1000).toFixed(0)} km`).join(', ')}; found ${found.map((m) => `${hours(m.ut)} h ${(m.distance / 1000).toFixed(0)} km`).join(', ')}`;
+      if (found.length !== brute.length) bad.push(`${said} (${found.length} found, ${brute.length} there)`);
+      else if (found.some((f, i) => !(Math.abs(f.ut - brute[i]!.t) < 0.1) || !(Math.abs(f.distance - brute[i]!.d) < 1))) bad.push(`${said} (not the same)`);
+      else if (found.some((f, i) => i > 0 && !(f.ut - found[i - 1]!.ut > 1))) bad.push(`${said} (one listed twice)`);
+    }
+    if (process.env['SOLAR_SYSTEM_VERBOSE']) console.log(`chain search, 300 pairs: ${300 - bad.length} agree; ${approaches} approaches; the two propagators within ${propagators.toExponential(2)} m`);
+    expect(propagators).toBeLessThan(0.5);
+    // the set has approaches to find: more than two to a pair
+    expect(approaches).toBeGreaterThan(600);
+    expect(bad).toEqual([]);
+  }, 600_000);
 
   it('a head-on pass in crossing planes (14 km/s): found to 0.1 s and 1 m', () => {
     const ut = utOf(2030, 2, 1);

@@ -6,10 +6,29 @@
  * Both chains are sequences of patches (each an exact conic over [tStart, tEnd] about its body). Over the span
  * they share, the separation D(t) = |r_target(t) - r_own(t)| is continuous (patched conics hand a state over
  * unchanged at an SOI change), and so is the function the search works on. The span is cut at every patch
- * boundary of either chain; each piece is sampled with a step of at most the shorter of the two conics'
- * periods / samplesPerPeriod (an open conic: its piece / samplesPerPeriod), and every sampled local minimum of
- * D (and every sign change of the range rate from closing to opening) is refined by golden section to
- * `tolerance` seconds. The results are the minima in time order, the first `count` of them.
+ * boundary of either chain; each piece is sampled in time order and searched as it is sampled, and the search
+ * ends with the `count`-th approach: the results are the first `count` minima of D, in time order.
+ *
+ * THE SAMPLES. A piece on which either conic is closed has a grid of the shorter period / samplesPerPeriod. A
+ * piece on which both are open is sampled by its dynamics: from each sample the next lies a samplesPerPeriod-th
+ * of the LOCAL PERIOD of the faster conic further on (`localPeriod`: about ten samples for every halving of the
+ * radius on the way in, samplesPerPeriod per revolution-equivalent at the periapsis, long steps far out), never
+ * coarser than the piece / samplesPerPeriod. And an interval of the grid of a closed piece is walked through by
+ * that same local step wherever it is under half the grid's (review 2 of solar-system-sim, N7): a long,
+ * eccentric conic passes its periapsis in a small part of one grid interval (two ellipses of ten days: a grid
+ * of 3.75 h, a passage of minutes), and what the two do there was sampled once. Where the local step is no
+ * shorter than half the grid's, the grid is what it always was, to the bit.
+ *
+ * THE APPROACHES. A minimum of D lies in the interval between two samples when the two close at its first
+ * sample and open at its second (the range rate turns), or when a sample is lower than the one before it and
+ * no higher than the one after (then in the interval after it while the two still close at it, else in the one
+ * before it). EVERY INTERVAL IS SEARCHED AT MOST ONCE, by golden section to `tolerance` seconds. (It used to be
+ * searched from the sampled minimum over both its intervals and again from the turning of the range rate, and
+ * the two answers were taken for one approach when they lay within ten tolerances of each other. Two golden
+ * sections of one shallow minimum, a far pass of thousands of kilometres, differ by more than that: the
+ * approach was listed twice, and the duplicate took the place of a later approach in "the next three".)
+ * An approach narrower than a sample interval that neither test sees is passed over: a pair of a maximum and a
+ * minimum inside one interval whose ends show neither.
  *
  * Precision: the separation is taken in the own body's frame; when the two are about different bodies the
  * offset between the bodies goes through their lowest common ancestor (BodySystem.stateRelative), never
@@ -107,9 +126,38 @@ interface Pair {
   relV: Vec3;
   ownBody: string;
   ownR: Vec3;
+  ownV: Vec3;
+  ownMu: number;
   tgtBody: string;
   tgtR: Vec3;
+  tgtV: Vec3;
+  tgtMu: number;
 }
+
+/**
+ * The LOCAL PERIOD of the faster of the two conics at a sample, s: for each, 2 pi times the smaller of
+ * sqrt(r^3 / mu) (the circular period at the radius it has now) and r / v (the turn of its radius vector at the
+ * speed it has now, which is what shortens the step of a fast conic far out so that it cannot step over its
+ * periapsis). A sample step of a 64th of it gives about ten samples for every halving of the radius on the way
+ * in, 64 per revolution-equivalent at the periapsis, and long steps far from the body.
+ */
+function localPeriod(p: Pair): number {
+  const ra = v3.len(p.ownR);
+  const va = v3.len(p.ownV);
+  const rb = v3.len(p.tgtR);
+  const vb = v3.len(p.tgtV);
+  const own = 2 * Math.PI * Math.min(Math.sqrt((ra * ra * ra) / p.ownMu), va > 0 ? ra / va : Infinity);
+  const tgt = 2 * Math.PI * Math.min(Math.sqrt((rb * rb * rb) / p.tgtMu), vb > 0 ? rb / vb : Infinity);
+  return Math.min(own, tgt);
+}
+
+/**
+ * A grid interval of a piece with a closed conic is walked through by the local step where that is under this
+ * share of the grid's step: the local period is then less than half the period the grid was made for (an
+ * eccentricity above a third at the periapsis; a conic far faster than the closed one). Above it the grid has
+ * at least half its samples per local period, and is left as it is.
+ */
+const WALK_BELOW = 0.5;
 
 /** Closest approaches between the own chain and the target chain (see the module comment). */
 export function chainClosestApproaches(
@@ -149,7 +197,7 @@ export function chainClosestApproaches(
       rel = v3.add(off.r, v3.sub(sb.r, sa.r));
       relV = v3.add(off.v, v3.sub(sb.v, sa.v));
     }
-    return { t, d: v3.len(rel), rel, relV, ownBody: pa.patch.bodyId, ownR: sa.r, tgtBody: pb.patch.bodyId, tgtR: sb.r };
+    return { t, d: v3.len(rel), rel, relV, ownBody: pa.patch.bodyId, ownR: sa.r, ownV: sa.v, ownMu: pa.orbit.mu, tgtBody: pb.patch.bodyId, tgtR: sb.r, tgtV: sb.v, tgtMu: pb.orbit.mu };
   };
   const D = (t: number): number => evalPair(t).d;
   // the range rate times the range: negative closing, positive opening
@@ -161,55 +209,12 @@ export function chainClosestApproaches(
   for (const it of b.items) for (const t of [it.patch.tStart, it.patch.tEnd]) if (t > t0 && t < t1) cuts.add(t);
   const bounds = [...cuts].sort((x, y) => x - y);
 
-  // Samples. A piece on which either conic is closed: a step of the shorter period / perPeriod. A piece on which
-  // BOTH are open has no period, and used to get perPeriod samples whatever its length and its dynamics (review 1,
-  // finding 9: two approaches of a pair of hyperbolas inside one sample of 8,100 s). It is sampled by its dynamics:
-  // from each sample the next lies a perPeriod-th of the local period of the faster conic further on, the local
-  // period being 2 pi times the smaller of sqrt(r^3 / mu) (the circular period at the radius it has now) and
-  // r / v (the turn of its radius vector at the speed it has now, which is what shortens the step of a fast
-  // conic far out so that it cannot step over its periapsis): about ten samples for every halving of the radius
-  // on the way in, perPeriod per revolution-equivalent at the periapsis, and long steps far from the body.
-  const localPeriod = (o: Orbit, t: number): number => {
-    const st = propagate(o, t);
-    const r = v3.len(st.r);
-    const v = v3.len(st.v);
-    return 2 * Math.PI * Math.min(Math.sqrt((r * r * r) / o.mu), v > 0 ? r / v : Infinity);
-  };
-  const ts: number[] = [];
-  for (let k = 0; k + 1 < bounds.length; k++) {
-    const s0 = bounds[k]!;
-    const s1 = bounds[k + 1]!;
-    const mid = (s0 + s1) / 2;
-    const pa = a.items[a.indexAt(mid)]!;
-    const pb = b.items[b.indexAt(mid)]!;
-    const span = s1 - s0;
-    if (pa.orbit.period === null && pb.orbit.period === null) {
-      // never coarser than it was (perPeriod samples to the piece), never finer than the sample budget spread
-      // over the piece (a conic that falls to the centre)
-      const coarsest = span / perPeriod;
-      const finest = span / maxSamples;
-      for (let t = s0; t < s1 && ts.length <= maxSamples; ) {
-        ts.push(t);
-        const h = Math.min(localPeriod(pa.orbit, t), localPeriod(pb.orbit, t)) / perPeriod;
-        t += h > coarsest ? coarsest : h > finest ? h : finest;
-      }
-    } else {
-      const shortest = Math.min(pa.orbit.period ?? Infinity, pb.orbit.period ?? Infinity);
-      const n = Math.max(2, Math.ceil((perPeriod * span) / shortest));
-      for (let i = 0; i < n; i++) ts.push(s0 + (span * i) / n);
-    }
-    if (ts.length > maxSamples) break;
-  }
-  ts.push(t1);
-
+  // THE APPROACHES (the module comment): the samples are taken in time order and each is looked at when the one
+  // after it is in, so every interval between two samples is searched at most once and the approaches come out in
+  // time order; the search ends with the `count`-th.
   const out: ChainApproach[] = [];
-  const seen: number[] = [];
-  const pairs = ts.map((t) => evalPair(t));
   const push = (lo: number, hi: number): void => {
     const m = goldenMin(D, lo, hi, tol);
-    // an approach found twice (by the sample minimum and by the range-rate sign change) is one approach
-    if (seen.some((s) => Math.abs(s - m.x) <= 10 * tol)) return;
-    seen.push(m.x);
     const p = evalPair(m.x);
     out.push({
       ut: m.x,
@@ -220,25 +225,83 @@ export function chainClosestApproaches(
       onForecast: opts.targetHeadUt !== undefined && m.x > opts.targetHeadUt,
     });
   };
-  for (let i = 0; i < pairs.length && out.length < count; i++) {
-    const p = pairs[i]!;
-    const prev = pairs[i - 1];
-    const next = pairs[i + 1];
-    // the span's first and last instants: a minimum AT one of them is where the chains begin or end, not an approach
-    if (!prev) continue;
-    // closing at the sample before, opening here: a minimum strictly between the two
-    const turning = rangeRate(prev) < 0 && rangeRate(p) >= 0;
-    if (!next) {
-      // the last sample interval has no sample after it, and needs none: the turning of the range rate inside it
-      // is an approach (review 1, finding 9: two pairs whose third approach lay 20 and 37 s before the span's end)
-      if (turning) push(prev.t, p.t);
-      continue;
+  /** The last two samples, and whether the interval between them has been searched. */
+  let before = null as Pair | null;
+  let last = null as Pair | null;
+  let searched = false;
+  let samples = 0;
+  const sample = (t: number): Pair => {
+    const p = evalPair(t);
+    samples++;
+    // (`last` with a sample on either side. The span's first instant has none before it: a minimum AT it is where
+    // the chains begin, not an approach.)
+    if (before !== null && last !== null) {
+      let ahead = false;
+      if (last.d < before.d && last.d <= p.d) {
+        // a sampled minimum: the two still close at it, so they turn after it; else they turned before it
+        if (rangeRate(last) < 0) {
+          push(last.t, p.t);
+          ahead = true;
+        } else if (!searched) push(before.t, last.t);
+      } else if (!searched && rangeRate(before) < 0 && rangeRate(last) >= 0) {
+        // closing at the sample before, opening here: a minimum between the two
+        push(before.t, last.t);
+      }
+      searched = ahead;
     }
-    const sampleMin = p.d < prev.d && p.d <= next.d;
-    if (sampleMin) push(prev.t, next.t);
-    else if (turning) push(prev.t, p.t);
+    before = last;
+    last = p;
+    return p;
+  };
+  const found = (): boolean => out.length >= count;
+
+  // THE SAMPLES (the module comment). A step is never shorter than the tolerance of the search, and a search that
+  // has used half its sample budget finishes in equal steps of what is left (a conic that falls to the centre has
+  // a local period that goes to nothing).
+  const least = (t: number): number => (2 * samples < maxSamples ? tol : Math.max(tol, (t1 - t) / (maxSamples - samples)));
+  for (let k = 0; k + 1 < bounds.length && !found() && samples <= maxSamples; k++) {
+    const s0 = bounds[k]!;
+    const s1 = bounds[k + 1]!;
+    const mid = (s0 + s1) / 2;
+    const pa = a.items[a.indexAt(mid)]!;
+    const pb = b.items[b.indexAt(mid)]!;
+    const span = s1 - s0;
+    if (pa.orbit.period === null && pb.orbit.period === null) {
+      // BOTH open: no period. By the dynamics, never coarser than perPeriod samples to the piece (what it had
+      // before review 1, finding 9: two approaches of a pair of hyperbolas inside one sample of 8,100 s).
+      const coarsest = span / perPeriod;
+      for (let t = s0; t < s1 && !found() && samples <= maxSamples; ) {
+        const h = localPeriod(sample(t)) / perPeriod;
+        const finest = least(t);
+        t += h > coarsest ? coarsest : h > finest ? h : finest;
+      }
+    } else {
+      // A closed conic: the grid of the shorter period, each of its intervals walked through by the local step
+      // where that is under half the grid's.
+      const shortest = Math.min(pa.orbit.period ?? Infinity, pb.orbit.period ?? Infinity);
+      const n = Math.max(2, Math.ceil((perPeriod * span) / shortest));
+      const grid = span / n;
+      for (let i = 0; i < n && !found(); i++) {
+        let t = s0 + (span * i) / n;
+        const end = i + 1 < n ? s0 + (span * (i + 1)) / n : s1;
+        let h = localPeriod(sample(t)) / perPeriod;
+        while (h < WALK_BELOW * grid && !found() && samples <= maxSamples) {
+          const step = Math.max(h, least(t));
+          // (No sample a sliver before the next one of the grid: the last stretch is at most one and a half steps.)
+          if (t + 1.5 * step >= end) break;
+          t += step;
+          h = localPeriod(sample(t)) / perPeriod;
+        }
+      }
+    }
   }
-  out.sort((x, y) => x.ut - y.ut);
+  if (!found()) {
+    sample(t1);
+    // The last sample interval has no sample after it, and needs none: the turning of the range rate inside it is
+    // an approach (review 1, finding 9: two pairs whose third approach lay 20 and 37 s before the span's end). A
+    // minimum AT the span's last instant is where the chains end, not an approach.
+    if (!found() && before !== null && last !== null && !searched && rangeRate(before) < 0 && rangeRate(last) >= 0) push(before.t, last.t);
+  }
   return out.slice(0, count);
 }
 
