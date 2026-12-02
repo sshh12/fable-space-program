@@ -12,8 +12,9 @@ History: `git log --oneline -- src/shell src/camera src/input labs/shell tests/b
 - RUN, real Chrome, through the gate, each from a committed state: run 10 (the smoke of round 4's specs and the
   1080p gallery: 8 of 10), run 11 (EVERY functional menu spec: 42 of 46 in 38.9 min), run 12 (THE
   REFERENCE-IMAGE GATE: 33 of 33 clean; its menu part void, on another package's change of the same minute), run
-  13 (the whole pass again with the perf project: section 5 has its result). Round 4's code ran at the first try
-  with four faults (section 5, rows 10 and 11); findings 13, 17, 18 and 31 are now proven in the browser.
+  13 (THE WHOLE PASS GREEN: 47 of 47 functional, the perf project 1 of 1, on the final tree of the night's core
+  work). Round 4's code ran at the first try with four faults (section 5, rows 10 and 11); findings 13, 17, 18
+  and 31 are now proven in the browser. Unit: 227 pass (18 files).
 - THE SPOT-SHADOW WARNING (request shell-menu-5) IS GONE since the render core's 5cee44cd: the six night tests end
   green, their own assertions and `expectNoErrors`.
 - LOOKED AT: every screen of the gallery at 1920x1080 by day and by night on contact sheets and the changed ones
@@ -25,6 +26,11 @@ History: `git log --oneline -- src/shell src/camera src/input labs/shell tests/b
   its map 20 km up and then showed it again over the lit pad (the scale was measured wrongly); the wall map was
   an outline (it has a graticule, named crossings and a scale bar now); Play at 720 (whole now); the strip's
   baselines in Settings; "3.2 days ago"; a banner and the chip over a pad's name at 720.
+- SEEN AND NOT THE MENU'S: by night the pad's lamps bloom into large discs on the stack while the turntable
+  drifts, and are points when the camera stands still (request shell-menu-9, with twelve still bearings as
+  evidence). The meter's incident-light bound (the default since d620f1fc, under run 13) cannot move the title
+  or the hub: they ask for EV 6.5 by `exposureHint`; the day heroes left to the meter were re-shot under it in
+  run 13 and looked at at 1920x1080 (the Hangar, the site, the briefing, the dive: none washed out).
 - BUILT: the three displays of protocol 5 (section 11), each with its browser test over ticking stores; request
   shell-menu-8 (the `ClientStores` member for what was removed while away).
 - NOT DONE, in order: section 7.
@@ -63,9 +69,15 @@ package's code: 804ade4.
 
 - Round 5: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/menu --project=functional`
   is every menu spec (47 tests, about 40 min; `EXPLORE=1` adds the picture rows of `explore.spec.ts`, of which
-  "AS SHIPPED" saves ten frames of the dive by day and by night with no value changed on the page);
-  `displays.spec.ts` is the three displays of protocol 5; the lab takes `&away=0` (nothing was removed while
-  away) and `&queuestep=<s>` (seconds a step of the launch queue takes). Unit: 225 pass (17 files) at e52bba24.
+  "AS SHIPPED" saves ten frames of the dive by day and by night with no value changed on the page, and the
+  Hangar by night at twelve bearings); `displays.spec.ts` is the three displays of protocol 5; the lab takes
+  `&away=0` (nothing was removed while away) and `&queuestep=<s>` (seconds a step of the launch queue takes).
+  Unit: 227 pass (18 files) at 8afed5e2. One hold of the slot for several invocations:
+  `node tools/dev/heavy.mjs --class=gpu -- node out/scratch/shell-menu-5/batch.mjs functional perf gate`
+  (a scratch script, git-ignored: each step is one `npx playwright test ...` line, printed).
+- THE LAB'S RECORDED CALIBRATION must be a result capability-settings' store takes
+  (`tests/unit/fakes/recordedCalibration.test.ts`): when that store asks more of a result, the lab's start fails
+  and with it EVERY menu test (run 12). Run the unit suites before a browser run.
 - Unit: `npx vitest run tests/unit/shell tests/unit/fakes src/input` (202 pass at 8a4df6ac);
   `tools/dev/boundaries.test.ts` and `tests/unit/fakes/deprecated.test.ts` pass on today's tree.
   `SITE_MAPS_RECORD=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/shell/siteMaps.test.ts`
@@ -214,6 +226,14 @@ directory when the session has flown to its craft (the fixture's `arrived()`).
 | 11 | 9fdea887 | EVERY functional menu spec, 47 tests, 38.9 min | 42 passed, 4 failed, 1 skipped (the card render). Flows 17 of 17, menu 4 of 4, the gallery 10 of 10 (five sizes, day and night, with the new map and Play assertions), mouse, practice 2, retarget, cold start, the night legibility and hand-over (11.54 EV against 11.52 settled), the shipped dive, displays 3 of 4. Red, each mended at its cause in e52bba24: day contrast (the stepper's arrow at a value's end, 2.74:1: no longer drawn); state contrast (at 1280x720 a banner and the chip reached onto a pad's name on the site view, 1.35:1: the side column takes its band off a site's free area); settings "Restarting the view" (read after the restart was over); displays "removed" (the test's own walk). Contrast otherwise: day worst 6.97:1 over 19 screens, night worst 4.72:1 (a crossing's name of the wall map) |
 
 | 12 | 3063051b | One hold of the slot (waited 91 min for it behind three other batches): every functional spec, the perf project, THE REFERENCE-IMAGE GATE | THE GATE IS GREEN: all 33 checkpoints compare clean in 17.8 min, 0 pixels on every exact one. Two first loads were another state and their reference on the second load (`ocean-climb-2m` 63,210 pixels by up to 8 levels; `sweep-app-pad` 264 pixels by up to 6): the far-sea kind of request lead-9, for the lead. THE MENU PART IS VOID: all 47 functional tests and the perf test failed at the lab's start. Cause, outside this package and mended inside it: the page server froze capability-settings' review-2 work as saved (committed three minutes later as 23085bdf), in which a measured calibration result must state the canvas it was solved for; the lab's recorded calibration did not, the store refused it, and the lab reports that as a page error. The recording states it now (8afed5e2) and a unit test holds it to the store |
+| 13 | 8afed5e2 (the tree at d620f1fc: the core's final rule for shadowed spots, 3b6a3076, and the meter's incident-light bound as the default) | One hold (waited 48 min): EVERY functional menu spec, then the perf project | ALL GREEN. Functional 47 of 47 in 39.7 min (1 skipped: the card render): displays 4 of 4, the shipped dive and the Hangar's twelve bearings, flows 17 of 17, the gallery 10 of 10 (five sizes, day and night), legibility 3 of 3, menu 4 of 4, mouse, practice 2, retarget, cold start, settings 3 of 3. No spot-shadow warning. Perf 1 of 1 |
+
+MEASURED IN ROUND 5 (run 13): menu DOM 0.066 ms a frame on Play and 0.110 ms on the pad screen under ticking
+stores (line 0.5; text 9.5 Hz); THE WHOLE DIVE from the menu orbit: 515 frames, p50 16.66 ms, p99 17.92, worst
+21.48, NONE at or above 33 (with its dark stretch at three times the pace); contrast with no text exempt: day 19
+screens and 871 texts, worst 6.97:1; states 17 screens and 653 texts, worst 6.91:1; night 4 screens and 170
+texts, worst 6.84:1; the night hand-over 11.55 EV against 11.49 settled (0.06 EV); the plate 9.9 to 11.1 of 255
+on every screen of every size. The reference-image gate: run 12, 33 of 33.
 
 Measured (run 4 unless said): menu DOM 0.403 ms a frame on the hub and 0.277 ms on the pad screen under ticking
 stores (line 0.5); text 9.5 Hz; the WHOLE dive from the menu orbit (the ready card's flight): 599 frames, p50
@@ -242,21 +262,21 @@ run rewrites the same names). "1:1" = the picture opened by itself; "sheet" = on
 | Title | `explore-title-ev3.5` / `5` / `6.5` / `8` (the limb cropped 1:1 at 1080p); `title` 1920x1080-day and 2560x1440-night, 3440x1440-day (sheets) | Composed at every size: wordmark left, presence right, the call to action centred under the arc, ticker and UT at the foot. THE LIMB HAS COLOUR UNDER LOOK 3: at the shipped EV 6.5 a bright core at the sunrise point, blue above it and an orange line under it along the rest of the arc (at EV 5 it was a flat pale band for most of its length, at 8 the core is gone) | YES | The night side under the orbit is plain black at every exposure of the row: no town lights, no airglow, no stars (the scene's, not the menu's). Craft ticks on the title are not built |
 | Cold start | `coldstart-loading-1280` (sheet) | Wordmark, one line and one bar, presence and the ticker, on black | yes, for what it is | - |
 | Play | `explore-play-ev6.5` 1:1; `hub-play` 1280x720-day, 3440x1440-day, 2560x1440-night (sheets) | A game's front end: one lead card with a render, two small ones, the universe row, the arc in the free area. At 1280x720 the two small cards carry no picture and the universe row is IN VIEW (it was under the fold) | YES, every size | - |
-| Hangar / Choose a craft | `hub-hangar` 1920x1080-day and -night, 3440x1440-day, 1280x720-night; `deploy-vehicle-with-chip` 1920x1080-day and -night (sheets) | The whole stack in the free area with the stage strip under it; on 3440 between the lightning towers; the chip covers nothing of the stack | YES by day; by night yes with a reservation | By night the floodlights' bloom discs stand ON the stack, larger at 720 and at 4K (the site's lights and the core's bloom: not the menu's) |
-| Stages apart | `hub-hangar-stages` 1920x1080-day and -night, 2560x1440-night (sheets) | By day good. By night (2.5 EV under the meter) every piece is lit and reads; the capsule end is dim | day YES; night adequate | The floodlights stand on the tower: what is lifted above them gets less light |
+| Hangar / Choose a craft | `hub-hangar` 1920x1080-day and -night, 3440x1440-day, 1280x720-night; `deploy-vehicle-with-chip` 1920x1080-day and -night (sheets) | The whole stack in the free area with the stage strip under it; on 3440 between the lightning towers; the chip covers nothing of the stack | YES by day; by night NOT QUITE | By night four to six large white bloom discs stand ON the stack, at every size, in runs 10, 11 and 13. They are there ONLY WHILE THE CAMERA MOVES: the same view standing still (`explore-hangar-night-turn0` to `turn11`, twelve bearings, run 13, same exposure 11.2 to 11.4) has small lamp points and reads well. The turntable drifts by design: request shell-menu-9 to the render core; nothing was changed in the menu to hide it |
+| Stages apart | `hub-hangar-stages` 1920x1080-day and -night, 2560x1440-night (sheets) | By day good. By night (2.5 EV under the meter) every piece is lit and reads; the capsule end is dim | day YES; night adequate | The floodlights stand on the tower: what is lifted above them gets less light; and the same discs as the Hangar's (shell-menu-9) |
 | Choose a pad, by day | `deploy-pad` 1920x1080-day, 1280x720-day, 3440x1440-day (sheets) | The site from higher: the island's end under broken cloud, the pads named, the site cards (a render by day, the map by night) | adequate | From this height the land is low in contrast against the sea and half under cloud: it reads as a place only with the markers (the live globe's look; a lower sun or less cloud would carry it) |
-| Choose a pad, by night | `deploy-pad-1920x1080-night` 1:1 (runs 10 and 11); 1280x720, 2560x1440, 3840x2160 (sheets) | THE WALL MAP READS AS A MISSION-CONTROL MAP: the island's coast as a thin line, the live globe's town lights inside it, the graticule in hairlines with its crossings named, a 50 km scale, the pads as diamonds with their names, nothing colliding (run 11 showed a name on the coast's line and one cut by the frame's edge: mended, see run 12) | YES | - |
+| Choose a pad, by night | `deploy-pad-1920x1080-night` 1:1 (runs 10 and 11); 1280x720, 2560x1440, 3840x2160 (sheets) | THE WALL MAP READS AS A MISSION-CONTROL MAP: the island's coast as a thin line, the live globe's town lights inside it, the graticule in hairlines with its crossings named, a 50 km scale, the pads as diamonds with their names, nothing colliding (run 11 showed a name on the coast's line and one cut by the frame's edge; in run 13's picture, looked at 1:1 on the core's final tree, each name cuts the line behind it and is whole) | YES | - |
 | Briefing / launch queue, by day | `deploy-briefing` and `launch-queue` 1920x1080-day, 3440x1440-day (sheets); `launch-queue-reason-1280` (sheet) | A good establishing shot at every size; the queue card reads as a headline, with its reason under the estimate | YES | - |
 | Briefing / launch queue, by night | `deploy-briefing` and `launch-queue` 1920x1080-night, 1280x720-night, 2560x1440-night, 3840x2160-night (sheets) | The floodlit apron and stack as a lit stage, whole, in the middle of the free area | YES | Nothing but the stage is in the frame (no horizon, no sky glow at EV 8.5): the scene's |
-| Transit, by day | `transit-1920x1080-day` 1:1; `explore-shipped-dive-day-u0.05` to `u0.95` (ten frames, sheet, runs 11 and 12) | NO WHITE FRAME at any size. The dive: the limb leaves the frame, a dark stretch over the night side, then the sunlit Earth rises (the best frame of the set), the coast, the pad, the stack. Run 11: the dark stretch was three frames of ten; flown at three times the pace since (RUN 12: see section 5) | yes | From about 20 km the sea shows curved dark and light lines (the ocean's far field; not the menu's) |
-| Transit, by night | `transit-1920x1080-night`, `transit-2560x1440-night`; `explore-shipped-dive-night-u0.05` to `u0.95` (ten frames, sheet, runs 11 and 12) | Run 11: four black frames of ten, then the wall map with the pad's marker and the scale, then the floodlit pad growing into the hero; the map's lines came BACK over the lit pad in the last three frames (mended; RUN 12: see section 5) | not yet as seen in run 11; RUN 12 decides | The first stretch crosses a globe with nothing lit on it: it can only be made short |
+| Transit, by day | `transit-1920x1080-day` 1:1; `explore-shipped-dive-day-u0.05` to `u0.95` (ten frames, sheet, runs 11 and 12) | NO WHITE FRAME at any size. The dive: the limb leaves the frame, a dark stretch over the night side, then the sunlit Earth rises (the best frame of the set), the coast, the pad, the stack. Run 11: the dark stretch was three frames of ten of the path; it is flown at three times the pace since, about a second (run 13: the same ten frames, the island clearer under the new meter rule; 515 frames in all, worst 21.5 ms) | YES | From about 20 km the sea shows curved dark and light lines (the ocean's far field; not the menu's). The first second is a dark frame: the menu orbit stands over the night side |
+| Transit, by night | `transit-1920x1080-night`, `transit-2560x1440-night`; `explore-shipped-dive-night-u0.05` to `u0.95` (ten frames, sheet, runs 11 and 12) | Run 11: four black frames of ten, then the wall map with the pad's marker and the scale, then the floodlit pad growing into the hero; the map's lines came BACK over the lit pad in the last three frames. RUN 13 (ten frames, sheet): four dark frames of the path flown in about a second, then the map with the pad's marker and a 5 km scale, the map fading (0.76 at a 1 km scale, gone from there) as the floodlit pad grows into the hero; no line over the lit pad | yes, from the map on | The first stretch crosses a globe with nothing lit on it: it can only be made short (it is: a second) |
 | Flight hand-over, flight menu | `flight-1920x1080-day`, `flight-1280x720-night`, `flight-menu-1280x720-night`, `flight-menu-1920x1080-night` (sheets) | The craft whole, lit, by day and by night; the menu calm | YES | - |
 | Cards | `modal-pad-ready` 1920x1080-day and -night; `modal-abandon-1280` (sheets) | One primary action, a plain dark shade over the sharp scene | YES | - |
 | Identity | `identity-callsign-1280`, `identity-recovery-1280` (sheet) | One field, the verdict, one primary action; the code in a mono face | YES | - |
 | My Ships | `hub-ships` 1920x1080-day, 1280x720-day, 3440x1440-day, 3840x2160-night; `hub-ships-online-1280`, `hub-ships-dated-1280` (sheets) | Rows with how each ship is kept as the right-hand value, the detail, what was removed while away, Resume. At 1280x720 the removed list starts under the fold behind the "More" cue; the head of the screen says how many were removed | YES | - |
 | Universe | `hub-universe` 1920x1080-day, 1280x720-day, 3440x1440-day (sheets) | Four read-outs, the topics, a reading panel | yes, for a reading screen | - |
 | Settings, the list | `hub-settings-1920x1080-day` (sheet) | Four rows with what is in force, one line about sound, over the arc | adequate | Sparse: four rows in the upper left of a dark frame; it is a list, and it looks like one |
-| Settings > Graphics | `hub-settings-graphics-row-1920x1080-day` 1:1; 1280x720-day, 3440x1440-day, 3840x2160-night, `hub-settings-graphics-1920x1080-night` (sheets) | The profile as a headline ("Chosen for this machine / ULTRA / the adapter, the date"), a row per setting with its cost and how it applies, the craft on its pad as the live preview, the strip with the estimate's bar and every level of the row in focus with its time. Reads as a game's graphics screen, not as a form | YES | The calibration cannot be flown on this page (the app's `CalibrationHost`: app-integration-1) |
+| Settings > Graphics | `hub-settings-graphics-row-1920x1080-day` 1:1; 1280x720-day, 3440x1440-day, 3840x2160-night, `hub-settings-graphics-1920x1080-night` (sheets) | The profile as a headline ("Chosen for this machine / ULTRA / the adapter, the date"), a row per setting with its cost and how it applies, the craft on its pad as the live preview, the strip with the estimate's bar and every level of the row in focus with its time. Reads as a game's graphics screen, not as a form | YES by day; by night as the Hangar | The calibration cannot be flown on this page (the app's `CalibrationHost`: app-integration-1); the lab does not fit the recorded calibration to its canvas (`fitToCanvas`: the app's start); by night the preview carries the Hangar's discs (shell-menu-9) |
 | Settings > Display, Callsign | `hub-settings-display` and `hub-settings-callsign` 1920x1080-day (sheet) | Four value rows; a read-out, two paragraphs and two buttons | yes, plain | - |
 | Credits, Controls | `hub-credits` 1920x1080-day, 1280x720-day; `hub-controls-1280` (sheets) | Grouped, readable; one key column | yes | - |
 
@@ -287,7 +307,12 @@ says what the code now does and has not been seen doing. "At the bar" is judged 
 
 ## 7. Left, in order (after round 5)
 
-1. Whatever run 12 leaves red or unseen: section 5, row 12, says it exactly.
+1. Nothing is red: run 13 is green whole, the image gate was green in run 12. NOT RE-RUN after run 13: nothing
+   changed after it but this note and request shell-menu-9. NOT LOOKED AT in run 13's set (only tested): the
+   sizes other than 1920x1080 (they were looked at in run 11's set, before the dive's pace, the map's halo and
+   the chip's fixed height); `hub-ships-removed-1280` was looked at, `launch-queue-reason-1280` in run 11's.
+   The wave-2 flight-ui, map and audio specs and the FakeSession conformance suite were not run this round
+   (nothing of theirs was touched; `tests/unit/fakes` passes).
 2. NOT BUILT, each one of the brief's: the launch-window read-out and the friend's clock on the pad screen; the
    spectate rig (the intents `watchPad` and `trackShip` go out; there is no rig and no map in this lab); craft
    ticks on the title; MENU AUDIO (blocked on the join of the buses: one line in Settings says so); the
@@ -300,7 +325,9 @@ says what the code now does and has not been seen doing. "At the bar" is judged 
    host and the wiring into the app (app-integration-1: sections 4 and 11); what section 6's last column names
    in the scene (the night side's lights from the menu orbit, the floodlights' bloom on the stack, the sea's
    lines from 20 km).
-5. Requests: shell-menu-8 OPEN (`ClientStores.removedShips`; the shell reads its own stand-in meanwhile);
+5. Requests: shell-menu-9 FILED (the render core: the pad's lamps bloom into large discs while the camera
+   moves, not when it stands still: the Hangar by night); shell-menu-8 OPEN (`ClientStores.removedShips`; the
+   shell reads its own stand-in meanwhile);
    shell-menu-5 RESOLVED by the render core (5cee44cd: no warning in runs 10 to 12); shell-menu-7 granted, and
    the lab's host is on it (`fromRecord`, the model's own `preview`, the record's run time); shell-menu-2 and -4
    open; presentation-sweep-12: My Ships still needs the ship record's `Asl` pair (the contract's).
