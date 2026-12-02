@@ -1,0 +1,2549 @@
+{
+ "version": 1,
+ "dir": "data/baselines",
+ "viewport": [
+  1280,
+  720
+ ],
+ "floor": {
+  "meanAbs": 0.02,
+  "p999": 1
+ },
+ "checkpoints": {
+  "pad-noon": {
+   "what": "The stack on the pad at local noon, from the ground beside it",
+   "page": "/labs/integration/?scene=pad&sun=180,65&sunsite=earth,18.987556,-155.603239&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim pad: the real stack on the launch mount of LC-1, on the real terrain; the sun pinned 65 degrees up in the south",
+   "camera": "the lab's orbit of the active vessel at three bounding radii (yaw 30, pitch 15)",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "pad-noon.png",
+   "sha256": "fbd07455353d75b1ebb661f2530209db5d3ce4aff5f8cabea51dda32e3731adc",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:14:24.586Z",
+    "commit": "99db0ef3",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "pad-sunset": {
+   "what": "The same view at sunset (the sun 3 degrees up in the west)",
+   "page": "/labs/integration/?scene=pad&sun=270,3&sunsite=earth,18.987556,-155.603239&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim pad; the sun pinned 3 degrees up in the west",
+   "camera": "the lab's orbit of the active vessel at three bounding radii (yaw 30, pitch 15)",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "pad-sunset.png",
+   "sha256": "ebfb2837502bacf5aac1131ce0e8a9c3a47075acf9c6b06559605c0a44b52ed0",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T07:01:41.255Z",
+    "commit": "59cd000d",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "ascent-cloud-deck": {
+   "what": "The ascent through a cloud deck, seen from the pad",
+   "page": "/labs/integration/?scene=ascent&start=450&throttle=1&sun=330,45&sunsite=earth,18.987556,-155.603239&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim ascent over LC-1 with the engines burning: started at 450 m, then exactly 180 frames of 1/60 s stepped with the loop stopped (the engines light, the vehicle climbs at 350 m/s to 1,500 m), then frozen; under the cloud map as the lab's frozen cloud clock places it; the sun pinned in the north-north-west, 45 degrees up, behind the camera",
+   "camera": "a ground camera 1.2 km north of the pad, 120 m above the datum, looking up at the vehicle (about 50 degrees): sky, clouds, the vehicle and its plume, and neither the horizon nor the sea (the near sea of the first framing came out differently from load to load once the simulation had been stepped)",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__integration.watchVesselFrom",
+     "args": [
+      {
+       "bodyId": "earth",
+       "latDeg": 18.998356,
+       "lonDeg": -155.603239,
+       "alt": 120
+      }
+     ]
+    },
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.renderFrame",
+     "args": [
+      0.016666666666666666
+     ],
+     "repeat": 180
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      true
+     ]
+    },
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      true
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "ascent-cloud-deck.png",
+   "sha256": "22cac6c9f0cb82f376781986eb1e87b4a94adaa422b05244bb8a9e1e5ea11a2e",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:18:56.255Z",
+    "commit": "5e025c29",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     59,
+     46,
+     53
+    ]
+   },
+   "exact": true
+  },
+  "ascent-10km": {
+   "what": "The stack and its plume at 10 km",
+   "page": "/labs/integration/?scene=ascent&start=8950&throttle=1&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim ascent with the engines burning: started at 8,950 m, then exactly 180 frames of 1/60 s stepped with the loop stopped (the engines light, the vehicle climbs to 10 km), then frozen",
+   "camera": "the lab's orbit of the active vessel at three bounding radii",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.renderFrame",
+     "args": [
+      0.016666666666666666
+     ],
+     "repeat": 180
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      true
+     ]
+    },
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      true
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "ascent-10km.png",
+   "sha256": "945088e49c2ece49237132dc0ee1c2b1eb93cc36fa836210b6fc299694464498",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:20:52.345Z",
+    "commit": "5e025c29",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     114,
+     156,
+     129
+    ]
+   },
+   "exact": true
+  },
+  "ascent-40km": {
+   "what": "The stack and its plume at 40 km",
+   "page": "/labs/integration/?scene=ascent&start=38950&throttle=1&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim ascent with the engines burning: started at 38,950 m, then exactly 180 frames of 1/60 s stepped with the loop stopped (the engines light, the vehicle climbs to 40 km), then frozen",
+   "camera": "the lab's orbit of the active vessel at three bounding radii",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.renderFrame",
+     "args": [
+      0.016666666666666666
+     ],
+     "repeat": 180
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      true
+     ]
+    },
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      true
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "ascent-40km.png",
+   "sha256": "f9be7358aa29673ae9b8c3f3efa8cbd279565dc2e219ba5876b11497ca4029dc",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:22:26.013Z",
+    "commit": "dc89393a",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     57,
+     64,
+     73
+    ]
+   },
+   "exact": true
+  },
+  "leo-day": {
+   "what": "Low Earth orbit over the day side, the limb in frame",
+   "page": "/labs/integration/?scene=lowOrbit&orbit=30,15,60&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim low orbit, the sun as the scene has it",
+   "camera": "the lab's orbit of the active vessel: yaw 30, pitch 15, 60 m",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "leo-day.png",
+   "sha256": "8de531138b3a372e445b1aff828fd7622e4f94a81419632f8554b4457700ca8b",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:23:44.093Z",
+    "commit": "3db69072",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "leo-terminator": {
+   "what": "Low Earth orbit across the terminator",
+   "page": "/labs/integration/?scene=lowOrbit&orbit=120,20,60&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim low orbit; the sun pinned along the vessel's nose, on the local horizon, so the ground below is on the terminator",
+   "camera": "the lab's orbit of the active vessel: yaw 120, pitch 20, 60 m",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__integration.setSunInVesselFrame",
+     "args": [
+      {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "leo-terminator.png",
+   "sha256": "df23c457db320a13d55d60fc6802cbe73eea462fc9687929bfbdd50b44208599",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:24:54.517Z",
+    "commit": "3db69072",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "leo-night": {
+   "what": "Low Earth orbit over the night side, with city lights and stars",
+   "page": "/labs/integration/?scene=lowOrbit&orbit=30,15,60&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim low orbit; the sun pinned straight below the vessel, behind the Earth",
+   "camera": "the lab's orbit of the active vessel: yaw 30, pitch 15, 60 m: the capsule's lit cabin windows in view (identical between captures and loads since the cockpit's fix of request lead-5)",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__integration.setSunInVesselFrame",
+     "args": [
+      {
+       "x": 0,
+       "y": 0,
+       "z": -1
+      }
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "leo-night.png",
+   "sha256": "95d4b1dfb4fa257eb6f52b779163accad2a844e19119c281710f69fb50d4e3d8",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:26:11.207Z",
+    "commit": "c1cb0c1a",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "leo-nadir-day": {
+   "what": "Low Earth orbit looking straight down at a continent by day",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=30.2&lon=31.3&alt=300000&pitch=-90&sun=150,55&sunsite=earth,30.2,31.3&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the Nile delta, Cairo and the Sinai; the sun pinned 55 degrees up there",
+   "camera": "a surface camera 300 km above 30.2 N 31.3 E, looking straight down",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "leo-nadir-day.png",
+   "sha256": "089d9b32ca3668474d3648a68dd7c3c15d2035a12d46b4589e9547bcaee9ad6d",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T13:56:42.549Z",
+    "commit": "3fb79dd1",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "leo-nadir-night": {
+   "what": "Low Earth orbit looking straight down at a continent by night",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=30.2&lon=31.3&alt=300000&pitch=-90&sun=150,-40&sunsite=earth,30.2,31.3&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the same ground at night (the sun pinned 40 degrees below the horizon there): the lights of the delta and of Cairo",
+   "camera": "a surface camera 300 km above 30.2 N 31.3 E, looking straight down",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "leo-nadir-night.png",
+   "sha256": "8a4f7fbf52c227d67c9e712a291966045076e257ac549c2024a1679b78c914ee",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:28:27.727Z",
+    "commit": "d166339d",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "translunar-earth": {
+   "what": "Translunar coast, the Earth in frame",
+   "page": "/labs/integration/?scene=translunar&fov=10&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim translunar coast, 180,000 km above the Earth",
+   "camera": "186,371 km from the Earth's centre (the vessel's distance) at 50 degrees of phase, looking at the Earth; 10 degree field of view",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__integration.viewBodyAtPhase",
+     "args": [
+      "earth",
+      50,
+      186371000
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "translunar-earth.png",
+   "sha256": "d71d977318bc9504f4c16cb50137c054138ae5bd13c78936f9a0491a3354e744",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T13:57:45.903Z",
+    "commit": "02cfb013",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "translunar-moon": {
+   "what": "Translunar coast, the Moon in frame",
+   "page": "/labs/integration/?scene=translunar&fov=12&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim translunar coast; the Moon 60 degrees from full",
+   "camera": "a free camera 40,000 km from the Moon's centre, 60 degrees off the Moon-sun line, looking at it; 12 degrees of field",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__integration.viewBodyAtPhase",
+     "args": [
+      "moon",
+      60,
+      40000000
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "translunar-moon.png",
+   "sha256": "b7650b9d372d84ec8d006ddfed4ce1b60ce3bc3dae705085e01e7cbaabdf958a",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:30:30.856Z",
+    "commit": "d166339d",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "lunar-terminator-20000km": {
+   "what": "The lunar terminator from 20,000 km",
+   "page": "/labs/integration/?scene=lunarOrbit&fov=20&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the Moon at half phase",
+   "camera": "a free camera 20,000 km above the surface, 90 degrees off the Moon-sun line, looking at the centre; 20 degrees of field",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 13 until the recording of 2026-12-02 (lead decision of 2026-12-02: a reference image shows what a player sees)",
+   "setup": [
+    {
+     "call": "__integration.viewBodyAtPhase",
+     "args": [
+      "moon",
+      90,
+      21737400
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "lunar-terminator-20000km.png",
+   "sha256": "c17e97ac7ed3878361ab4fb696a1bd1a559444a1b4dd0781e1ea19dfdfa66108",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T13:58:53.179Z",
+    "commit": "af85251f",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "lunar-terminator-5000km": {
+   "what": "The lunar terminator from 5,000 km",
+   "page": "/labs/integration/?scene=lunarOrbit&fov=40&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the Moon at half phase",
+   "camera": "a free camera 5,000 km above the surface, 90 degrees off the Moon-sun line, looking at the centre; 40 degrees of field",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 13 until the recording of 2026-12-02 (lead decision of 2026-12-02: a reference image shows what a player sees)",
+   "setup": [
+    {
+     "call": "__integration.viewBodyAtPhase",
+     "args": [
+      "moon",
+      90,
+      6737400
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "lunar-terminator-5000km.png",
+   "sha256": "13fd6121b0176fd39390d7e4cc8c836b6547ae8f55c6bd2b89f01af03121bfbe",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T13:59:59.741Z",
+    "commit": "af85251f",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "lunar-orbit-low-sun": {
+   "what": "Low lunar orbit at low sun",
+   "page": "/labs/integration/?scene=lunarOrbit&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim low lunar orbit (100 km); the sun pinned 8 degrees above the local horizon ahead of the vessel (in the vessel's frame +Y is prograde and +Z the local vertical)",
+   "camera": "the lab's orbit of the active vessel at three bounding radii",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__integration.setSunInVesselFrame",
+     "args": [
+      {
+       "x": 0,
+       "y": 0.99,
+       "z": 0.139
+      }
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "lunar-orbit-low-sun.png",
+   "sha256": "5f0312248f6f96cee6fc2865e077a96f9afe517680a706a65496a197a9c1f29a",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:33:41.757Z",
+    "commit": "d166339d",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "lunar-touchdown": {
+   "what": "The lander 12 m above the landing target on its descent engine, the sun 15 degrees up",
+   "page": "/labs/integration/?scene=lunarSurface&throttle=0.4&hover=12&sun=100,15&sunsite=moon,0.661471,23.435999&orbit=40,12,45&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim lunar surface: the lander hovering 12 m over the landing target; exactly 180 frames of 1/60 s stepped with the loop stopped so that the descent engine burns, then frozen",
+   "camera": "the lab's orbit of the active vessel: yaw 40, pitch 12, 45 m",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.renderFrame",
+     "args": [
+      0.016666666666666666
+     ],
+     "repeat": 180
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      true
+     ]
+    },
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      true
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "lunar-touchdown.png",
+   "sha256": "df5879ab068f26b27bf6c1e4f084aaec3eb0665d5c913e1b0c941ea4217b1892",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 3
+   },
+   "selfDifference": {
+    "meanAbs": 0.0021408420138888887,
+    "p999": 1
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:34:58.138Z",
+    "commit": "b46a4f19",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "notExact": {
+    "reason": "the dust particles thrown out under the burning descent engine fall differently from load to load (about 0.2 % of the pixels, up to 8 levels)",
+    "request": "lead-8"
+   }
+  },
+  "lunar-surface-cockpit": {
+   "what": "The lunar surface from the cockpit: the ground and the horizon through the left side window",
+   "page": "/labs/integration/?scene=lunarSurface&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim lunar surface, the lander standing on its legs; the sun pinned in the vessel's frame (0.35, 0.3, 0.89): 17 degrees up on the far side of the capsule and across the view, long shadows on the ground, this window's well in the capsule's own shade (the cockpit's recipe world-moon-horizon, tests/browser/cockpit/world.ts)",
+   "camera": "a free camera in the cabin (the lab's cabinView): the head 30 cm inside the left side window, at (-0.84, 1.13, 0) m of the command part, looking 8 degrees down through the pane along its well, head-up along the capsule's nose; 62 degree field of view",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__integration.setSunInVesselFrame",
+     "args": [
+      {
+       "x": 0.35,
+       "y": 0.3,
+       "z": 0.89
+      }
+     ]
+    },
+    {
+     "call": "__integration.cabinView",
+     "args": [
+      {
+       "x": -0.84,
+       "y": 1.13,
+       "z": 0
+      },
+      {
+       "x": -11,
+       "y": -0.45,
+       "z": 0.6
+      },
+      "nose",
+      62
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "lunar-surface-cockpit.png",
+   "sha256": "e255b079fb37af2acbe3648eb2e9deece907ec2049e957fa3447dad6f910905d",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:36:09.974Z",
+    "commit": "b46a4f19",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "reentry-peak-heating": {
+   "what": "The capsule in the plasma sheath at peak heating",
+   "page": "/labs/integration/?scene=reentry&orbit=160,10,30&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim entry at peak heating",
+   "camera": "the lab's orbit of the active vessel: yaw 160, pitch 10, 30 m: the capsule from its side, a cabin window facing the camera (identical between captures and loads since the cockpit's fix of request lead-5)",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "reentry-peak-heating.png",
+   "sha256": "e115f4aef962c2deb664a21bf642ca6d0fe60ade749e571171fb2a06d932ca35",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:37:15.666Z",
+    "commit": "b46a4f19",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "parachute-descent": {
+   "what": "The capsule under its main canopies at 900 m, below the cloud base",
+   "page": "/labs/integration/?scene=chutes&start=900&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim descent under the mains at 900 m over the recovery zone (at 2,500 m the capsule is inside the overcast and nothing shows)",
+   "camera": "the lab's orbit of the active vessel at three bounding radii",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "parachute-descent.png",
+   "sha256": "01b8fc83d89fb2ec6f02fc1d16f6e0c566529465637b948434d30f90bc116e5b",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:38:39.886Z",
+    "commit": "b46a4f19",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "splashdown": {
+   "what": "The capsule at the water under its canopies",
+   "page": "/labs/integration/?scene=chutes&start=120&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "FakeSim descent under the mains, 120 m over the sea",
+   "camera": "the lab's orbit of the active vessel at three bounding radii",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "splashdown.png",
+   "sha256": "77d1ff8e9189edf48a819c54f66881a8484fd1f5d8ae9567f240b75eab68f4be",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:40:02.013Z",
+    "commit": "b46a4f19",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "shoreline": {
+   "what": "A shoreline: land, surf and near ocean in one frame",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=18.987556&lon=-155.603239&alt=350&heading=120&pitch=-18&sun=150,45&sunsite=earth,18.987556,-155.603239&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the coast of Ka Lae east-south-east of LC-1; the sun pinned 45 degrees up",
+   "camera": "a surface camera 350 m above the datum over LC-1, heading 120, pitched 18 degrees down",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 14 until the recording of 2026-12-02 (lead decision of 2026-12-02: a reference image shows what a player sees)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "shoreline.png",
+   "sha256": "77bcec45b2814c06ef1929b4c14a5cfe0a7c1ed5e07c973593ea74e9d70cb960",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T14:01:36.404Z",
+    "commit": "af85251f",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "notExact": {
+    "reason": "the same far sea as pad-noon: some loads end in another state, up to 0.2 % of the pixels just under the horizon by up to 3 levels; not a history (the ocean restarts its own and it stays)",
+    "request": "lead-9"
+   }
+  },
+  "ocean-climb-2m": {
+   "what": "Open ocean from 2 m (the climb to 400 km must show no ring at any of its four stations)",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=8&lon=-140&alt=2&heading=120&pitch=-20&sun=120,40&sunsite=earth,8,-140&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "open Pacific at 8 N 140 W; the sun pinned 40 degrees up",
+   "camera": "a surface camera 2 m above the sea, heading 120, pitched 20 degrees down",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); this station lies under an overcast, where the ev 14 of the two upper stations leaves the sea nearly black",
+   "frames": 64,
+   "status": "recorded",
+   "file": "ocean-climb-2m.png",
+   "sha256": "cebafcf7bbf3f03e01187c8c6c440f12691c14287798669dca394143ea774edd",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:42:57.757Z",
+    "commit": "b46a4f19",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "ocean-climb-200m": {
+   "what": "Open ocean from 200 m",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=8&lon=-140&alt=200&heading=120&pitch=-20&sun=120,40&sunsite=earth,8,-140&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "open Pacific at 8 N 140 W; the sun pinned 40 degrees up",
+   "camera": "a surface camera 200 m above the sea, heading 120, pitched 20 degrees down",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); this station lies under an overcast, where the ev 14 of the two upper stations leaves the sea nearly black",
+   "frames": 64,
+   "status": "recorded",
+   "file": "ocean-climb-200m.png",
+   "sha256": "09f898248156b50bf5eaef92d4f665e4709e9766244e4c11a74c9ed94026ed68",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:44:22.021Z",
+    "commit": "b46a4f19",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "ocean-climb-20km": {
+   "what": "Open ocean from 20 km",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=8&lon=-140&alt=20000&heading=120&pitch=-20&sun=120,40&sunsite=earth,8,-140&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "open Pacific at 8 N 140 W; the sun pinned 40 degrees up",
+   "camera": "a surface camera 20 km above the sea, heading 120, pitched 20 degrees down",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 14 until the recording of 2026-12-01 (lead decision of 2026-12-01: a cloud deck's exposure is the meter's)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "ocean-climb-20km.png",
+   "sha256": "637375280d5f0f8bf9e1bed29822d76f17338c556df8f12939e13cc1f873d817",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:45:34.501Z",
+    "commit": "b46a4f19",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "ocean-climb-400km": {
+   "what": "Open ocean from 400 km",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=8&lon=-140&alt=400000&heading=120&pitch=-20&sun=120,40&sunsite=earth,8,-140&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "open Pacific at 8 N 140 W; the sun pinned 40 degrees up",
+   "camera": "a surface camera 400 km above the sea, heading 120, pitched 20 degrees down",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 14 until the recording of 2026-12-01 (lead decision of 2026-12-01: a cloud deck's exposure is the meter's)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "ocean-climb-400km.png",
+   "sha256": "6ad3fed8854fad10e6a34ead723ba0fbfc937817c3cc12ea5b9aa15015d757b1",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T14:03:03.476Z",
+    "commit": "af85251f",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "sweep-hud-leo": {
+   "what": "SWEEP: the flight HUD in the parking orbit: resources, staging, read-outs and the navball over the chase view",
+   "page": "/labs/integration/?sim=real&scenario=qa-leo&flighthud=1&orbit=30,15,80&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the real simulation at the scenario qa-leo (third stage and lander stack in the parking orbit), frozen from the first frame",
+   "camera": "the lab's orbit of the active vessel: yaw 30, pitch 15, 80 m",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "sweep-hud-leo.png",
+   "sha256": "c8960b58384a9948604bf83bc9f651a7629801912fd58ad6318bbca0d1a593bf",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T14:04:30.514Z",
+    "commit": "af85251f",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "sweep-map-translunar": {
+   "what": "SWEEP: the map view on the translunar coast: conic patches across the change of sphere of influence, their markers, the bodies, the HUD beside it",
+   "page": "/labs/integration/?sim=real&scenario=qa-translunar&map=1&flighthud=1&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the real simulation at the scenario qa-translunar, frozen",
+   "camera": "the map camera 1,000,000 km from the Earth's centre, yaw 30, pitch 60, looking at it",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__integration.mapCamera",
+     "args": [
+      "earth",
+      30,
+      60,
+      1000000000
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "sweep-map-translunar.png",
+   "sha256": "5322164abe679db0264e272f4e27e003567dc225d9e78b3867f78d414e6036a9",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:49:04.979Z",
+    "commit": "5f29bc16",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "sweep-cockpit-leo": {
+   "what": "SWEEP: the cockpit in the parking orbit: the cabin from the vehicle's cockpit seat with its three displays painted from the snapshot",
+   "page": "/labs/integration/?sim=real&scenario=qa-leo&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the real simulation at the scenario qa-leo, frozen",
+   "camera": "the cockpit seat the vehicle names, looking along the seat's own direction",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__integration.sitInCockpit",
+     "args": [
+      0,
+      0
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "sweep-cockpit-leo.png",
+   "sha256": "9078337518a392e50c1d9bc90076dbe00c544aea811183da96ae4e7c9362d8b9",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:50:14.397Z",
+    "commit": "5f29bc16",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "sweep-separation-debris": {
+   "what": "SWEEP: a separation with debris: the third stage three seconds after it left the lander stack, both in frame, with the HUD's staging after the event",
+   "page": "/labs/integration/?sim=real&scenario=qa-leo&flighthud=1&orbit=60,10,120&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the real simulation at qa-leo; the next stage (M-3 separation) fired, then exactly 180 frames of 1/60 s stepped with the loop stopped, then frozen again",
+   "camera": "the lab's orbit of the active vessel: yaw 60, pitch 10, 120 m",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__test.commands.stage"
+    },
+    {
+     "call": "__lab.renderFrame",
+     "args": [
+      0.016666666666666666
+     ],
+     "repeat": 180
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      true
+     ]
+    },
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      true
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "sweep-separation-debris.png",
+   "sha256": "39089abfcebf4279547a9a204a37774dbd1857df8d53c41d82d37d8075afe27f",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T14:05:47.398Z",
+    "commit": "af85251f",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     2,
+     3,
+     4
+    ]
+   },
+   "exact": true
+  },
+  "sweep-lunar-orbit": {
+   "what": "SWEEP: lunar orbit with the render frame's origin at the Moon: the lander stack, the Moon below, the HUD's orbit read-outs about the Moon",
+   "page": "/labs/integration/?sim=real&scenario=qa-lunar-orbit&flighthud=1&orbit=30,15,60&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the real simulation at the scenario qa-lunar-orbit (100 km lunar orbit), frozen",
+   "camera": "the lab's orbit of the active vessel: yaw 30, pitch 15, 60 m",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "sweep-lunar-orbit.png",
+   "sha256": "bd73c7a37ee10b87970956829eba2d7203a66049eec871ac53c76f5d5d158506",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:52:25.422Z",
+    "commit": "a8a2476e",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "notExact": {
+    "reason": "two pixels on the vessel's hull differ by one level in two loads of four (the vessel's light from the sky's environment probe, as request core-7 describes)",
+    "request": "core-7"
+   }
+  },
+  "sweep-rails-warp": {
+   "what": "SWEEP: after a rails warp: the translunar coast 2,000 s further on (120 frames at 1,000x), back at 1x, with the HUD's clock and warp read-out",
+   "page": "/labs/integration/?sim=real&scenario=qa-translunar&flighthud=1&orbit=30,15,60&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the real simulation at qa-translunar; warp level 8 (1,000x) for exactly 120 frames of 1/60 s with the loop stopped, then level 0 for 4 frames, then frozen again",
+   "camera": "the lab's orbit of the active vessel: yaw 30, pitch 15, 60 m",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      false
+     ]
+    },
+    {
+     "call": "__test.commands.setWarpLevel",
+     "args": [
+      8
+     ]
+    },
+    {
+     "call": "__lab.renderFrame",
+     "args": [
+      0.016666666666666666
+     ],
+     "repeat": 120
+    },
+    {
+     "call": "__test.commands.setWarpLevel",
+     "args": [
+      0
+     ]
+    },
+    {
+     "call": "__lab.renderFrame",
+     "args": [
+      0.016666666666666666
+     ],
+     "repeat": 4
+    },
+    {
+     "call": "__lab.setPaused",
+     "args": [
+      true
+     ]
+    },
+    {
+     "call": "__lab.setLoop",
+     "args": [
+      true
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "sweep-rails-warp.png",
+   "sha256": "24da839c5cd410c876fefdd4e1560ad196ea2b92234512e672134cbb2fdd8c2a",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:53:28.620Z",
+    "commit": "818fb9c4",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "sweep-app-pad": {
+   "what": "SWEEP: the game itself on the pad: the stack with the site's structures in the chase view, the HUD as the app shell mounts it",
+   "page": "/?scenario=lunar-direct&governor=off&mute=1&capturepill=0&deterministic=1&paused=1",
+   "scene": "the app itself, scenario lunar-direct on the pad: the app's own start at the scenario's first instant, opened frozen by its query (deterministic=1&paused=1: the simulation never leaves that instant and the camera stands in its final pose from the first frame; request lead-6)",
+   "camera": "the app's chase rig at its default distance",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "sweep-app-pad.png",
+   "sha256": "4a19946e4fa2abaf5bab4d5f6ccbc8b9a463fe8a3e665d5fdff3ab5c3436e138",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T14:18:30.866Z",
+    "commit": "f93131e2",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "sweep-app-cockpit": {
+   "what": "SWEEP: the game itself on the pad, in the cockpit view: the app's cockpit rig and the displays as the app shell paints them",
+   "page": "/?scenario=lunar-direct&view=cockpit&governor=off&mute=1&capturepill=0&deterministic=1&paused=1",
+   "scene": "the app itself, scenario lunar-direct on the pad, in the cockpit view: the app's own start at the scenario's first instant, opened frozen by its query (deterministic=1&paused=1: the simulation never leaves that instant and the camera stands in its final pose from the first frame; request lead-6)",
+   "camera": "the app's cockpit rig in the vehicle's cockpit seat",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "setup": [
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "sweep-app-cockpit.png",
+   "sha256": "f7f1d1c25c9280a4c1adbcd067e3993ec3ee37624bd94c6ca4c2b7e7e090554e",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-02T06:57:07.488Z",
+    "commit": "818fb9c4",
+    "chrome": "157.0.8103.78",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  }
+ }
+}
