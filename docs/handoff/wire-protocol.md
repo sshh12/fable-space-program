@@ -1,12 +1,15 @@
-# wire-protocol: hand-off (protocol 4, 2026-12-01)
+# wire-protocol: hand-off (protocol 5, 2026-12-01)
 
-**State: protocol version 4, with the lead's decisions of 2026-12-01 built in (section 0.9). netcode-client
-reads 0.8, point 6, first; the cost table, the capacity limit and the structure reserve in force are 0.9,
-points 3 to 5 and 9; server-persistence and deploy-loadtest read section 9.**
-Last verification (2026-12-01, tree at 3b30c55a and after): the package's paths typecheck (scoped); 15 test
-files, 220 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 33 of 33
-on this state (section 7); `check-stubs` OK. The WHOLE tree's typecheck is green (both projects through the gate, 0
-errors, the other packages' uncommitted work in the tree, HEAD 3b30c55a).
+**State: protocol version 5 (section 0.10: seven rule fields, the reason of a launch-queue estimate, the craft
+removed while their owner was away; request universe-directory-7). Protocol 4's decisions stand (0.9).
+netcode-client reads 0.8, point 6, first; the cost table, the capacity limit and the structure reserve in
+force are 0.9, points 3 to 5 and 9; server-persistence and deploy-loadtest read section 9; universe-directory
+reads 0.10 and section 9 for the names it must now read.**
+Last verification (2026-12-01, tree at 8cfc33db and after): the package's paths typecheck (scoped); 15 test
+files, 222 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them; the injector's
+real-timer line failed once in the full run under load and passed alone: section 5); the Chrome run is
+section 7; the WHOLE tree's typecheck is green (both projects through the gate, 0 errors, the other packages'
+uncommitted work in the tree).
 
 The wire layer of the v2 multiplayer universe (ARCHITECTURE 13, 14, 16.1; brief `wire-protocol` in
 `docs/WORK_PACKAGES_V2.json`, wave 4.1): the message schema (the wire-message section of
@@ -806,6 +809,89 @@ resolution).
   Shared case (Node and Chrome): 200 entries whose chain and last patch end there come back to the same
   values in `relevantFull` and `relevantDelta`; one tick further the encoder refuses.
 
+### 0.10 Protocol version 5 (2026-12-01, late): request universe-directory-7 in ONE layout change
+
+Granted by the lead "as written, with these words"; the request file states the resolution. Commit 8cfc33db.
+
+**Why 5 and not a step inside 4.** A version is one delivered round. The round of protocol 4 was delivered
+(703f509c) before this request came, and four messages change their layout: `rules` (seven more float64),
+`spawnQueued` and `welcome` (through `ResumedSeat.queued`: one optional member), `ships` (one optional
+list). WHAT A CLIENT OF PROTOCOL 4 IS TOLD: `refused { reason: 'protocol', text: 'A new version is ready.' }`,
+before any challenge, in the layout that never changes; the socket closes and the client does not reconnect
+(`session.test.ts`). No file outside this package states the protocol number.
+
+**1. Seven rule fields** (the lead's section of `net.ts`, by grant; name, unit, default and clock as the
+request states them):
+
+| Field | Default | `UNIVERSE_RULE_TIMERS` | On the wire |
+|---|---|---|---|
+| `expiry.pressureNotice` | 3,600 s | 'wall' | float64 at the end of `expiry` |
+| `time.limitNoticeLead` | 60 s | 'ticks' (the clock's) | float64, the end of `time`, in this order |
+| `time.screenWindowMin` | 86,400 s | 'ticks' (the clock's) | |
+| `time.screenWindowPerRate` | 20 s of clock per unit of rate | none (a factor) | |
+| `time.linkRetryInterval` | 300 s | 'upTime' | |
+| `time.censusRefreshInterval` | 1 s | 'upTime' | |
+| `limits.replanCpuBudget` | 100 ms of CPU in every `limits.timeMessageWindow` | none (CPU time) | float64 after `accountsPerAddressPerHour`, before the wire limits |
+
+The rules files, through `tools/sim/writeRules.ts`: `staging.json` gains `expiry.pressureNotice: 2.5` (the
+tool scales every wall-clock timer: a day in a minute, as it scales the pressure floors to 60 s and 180 s);
+`default.json` states nothing and `local.json` is unchanged (`time.linkRetryInterval` is up-time and, like
+`advanceRetryInterval`, is not scaled). `--check`: "as derived" for the three. The default document equals
+`DEFAULT_UNIVERSE_RULES` (the contract test).
+
+**2. `SpawnQueuedMessage.reason?: LaunchDelay | null`: a kind and the seconds it adds, never a sentence.**
+The request asked for a text; the lead's words are "a short machine-readable kind plus the seconds it adds
+... the menu words it; no free text from the server".
+- `LaunchDelay = { kind: 'padOccupied' | 'stayExtended' | 'padWithdrawn'; seconds: number }` (net.ts, with
+  what each kind means; `seconds` finite and not negative, refused otherwise by the encoder and the decoder).
+  'padOccupied' is finding 12's case (the craft on the pad is past its planned cycle: the estimate runs to
+  the end of its booked stay). The two others are this package's reading of what else makes a pad late under
+  the pad rules (`pads.stayExtension`; a pad withdrawn): nothing in `src/universe` produces a reason yet. A
+  further kind is a layout change (a request against the wire).
+- On the wire: one presence byte leads the record (the member is optional), then a null marker or one byte of
+  kind and a float64: 1 byte without, 2 with a stated null, 11 with a reason.
+- `ResumedSeat.queued` has the member with the message. `LaunchQueueEntry.reason?: LaunchDelay | null` is in
+  the session contract (`src/core/contracts/session.ts`: it was not there; added on the lead's grant of that
+  one member, with its comment). `ClientSession` copies the reason into its launch-queue entry, and there it
+  is always stated: null while the estimate is the planned one.
+- Test (`session.test.ts`): absent, a reason and a stated null arrive as stated through the real gateway
+  session; a negative `seconds` and an unknown kind are refused; the client's entry goes null, reason, null.
+
+**3. `ShipsMessage.removed?: RemovedShip[]`: what was removed while the owner was away.**
+- `RemovedShip = { craftId, vesselId, name, vehicleId, reason, removedWallMs }`: as the request shapes it
+  WITHOUT its `text` (the same words of the lead: the menu words the line from the reason and the date). The
+  reason is one of 'expired', 'limit', 'pressure', 'rolledBack', 'recovered', 'lost' and, as the request asks,
+  'destroyed' (a craft that flew its fate unattended; it is `RemovalReason` of the universe's contract. The
+  lead's words name the first six: if 'destroyed' is not wanted, it is one entry of an enum). `name` is the
+  owner's name of the craft: at most `WIRE_RANGES.maxNameBytes` (64), no control characters.
+- **BOUNDED, and by what.** The COUNT cap is a constant of the wire: `WIRE_CONSTANTS.removedShipsMax` = 64, the
+  codec's bound of the list (the encoder and the decoder refuse a longer one), as the 1,024 of `ships` is. The
+  AGE cap is a RULE that exists: `expiry.accountRetention` (90 days): an account away longer is itself
+  removed, so nothing a returning owner is owed is older. No new number. BOTH ARE ENFORCED BY THE GATEWAY
+  SESSION, whatever the universe hands it (`ServerSession`, before the encoder): entries older than the
+  retention on the wall clock its welcome stated are left out, and of the rest the newest 64 travel, oldest
+  first. The largest list there can be (ids and names at their caps) is under 30 kB; measured, an entry is 37
+  bytes with short ids and 105 with ids of 36 characters (64 of those: 6.8 kB); no list is 1 byte more than
+  protocol 4's `ships`, an empty one 2.
+- Test (`session.test.ts`): 70 young and 5 old entries handed: the 64 newest of the young arrive, oldest
+  first; a list within both bounds, an empty one and none arrive as stated; 65 entries and a name of 65 bytes
+  are refused by the encoder; the largest list is under 30,000 bytes.
+
+**4. Both members are OPTIONAL in the types** (`reason?`, `removed?`: absent means null / empty; a decoded
+message states what its sender stated). A required member would have stopped `src/universe/messages.ts` (690,
+862), the fake session and the menu's tests from compiling until each owner had stated it; the whole tree
+stays green this way, as with the wire limits before the tighten step. Once every producer states them the
+lead may make them required (a type change, no layout change).
+
+**5. Not built here, and whose it is.** `HostMessages` stating `reason` and `removed`, and the removal of
+`PendingRules` (universe-directory); the words of a reason and of a removed craft, and where My Ships shows
+them (shell-menu; a store member such as `ClientStores.removedShips` is the lead's to add: the session
+contract was changed by the one granted member only); `NetSession` copying `ships.removed` to that store
+(netcode-client).
+
+**6. Recorded.** The nine transcripts were recorded again (they carry the protocol number). No fixture holds
+one of the four messages: the four `.fspw` files are unchanged.
+
 ## 1. Acceptance, as the reviewer laid it out: proven / claimed / not done
 
 Proven = a test or a measurement in this repository shows it now; claimed = measured once (machine-dependent or
@@ -830,7 +916,8 @@ run by hand), not a standing test; not done = stated.
 ## 2. Public API (exact signatures; all exported from `src/net/index.ts`)
 
 ### Contract: the wire-message section of `src/core/contracts/net.ts` (owned by this package from now on)
-`WIRE_PROTOCOL_VERSION = 4`; `CENSUS_FOR_EVER_TICKS = 2^52 - 1` ("for ever" in a census entry: 0.9, point 10);
+`WIRE_PROTOCOL_VERSION = 5`; `CENSUS_FOR_EVER_TICKS = 2^52 - 1` ("for ever" in a census entry: 0.9, point 10);
+`LaunchDelay` (the `reason` of `spawnQueued`), `RemovedShip` (`ships.removed`), `WIRE_CONSTANTS.removedShipsMax` 64 (0.10);
 `WIRE_CONSTANTS` (protocol constants that are not universe rules: `inputRepeatMs`
 250, `inputBufferMs` 5000, `reconnectBackoffMs` [500, 1000, 2000, 4000, 8000], `reconnectSteadyMs` 15000,
 `reconnectJitter` 0.25, `downstreamBytesPerSecond` 6000, `maxPredictionMs` 500, `handshakeTimeoutMs` 10000,
@@ -896,7 +983,7 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 
 ```
 npm run typecheck:paths -- src/net src/core/contracts tests/unit/net tests/browser/net
-node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts   # 220 tests, 15 files
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts   # 222 tests, 15 files
 node tools/dev/heavy.mjs --class=cpu -- npx tsx src/net/bench.ts
 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional
 node tools/dev/check-stubs.mjs
@@ -979,7 +1066,10 @@ committed state. Both tools are deterministic: run again on the same tree they w
 - **No measured row is under the near floor** since the structure reserve (0.9, point 9). A client that has
   used up the reserve of a window (54 kB of operations and pinned outcomes) is where the stack's break-up was
   before it: 6 near deltas and 2 keys in its worst second.
-- **The injector's real-timer line** (`transport.test.ts`, 5 ms) failed twice in this round while other packages'
+- **`reason` and `removed` are optional members** (0.10, point 4): a consumer reads an absent one as null or
+  empty. Nothing in the tree produces either yet.
+- **The injector's real-timer line** (`transport.test.ts`, 5 ms) failed once more in the full run of protocol 5
+  (17 ms) and passed alone; before that it failed twice in this round while other packages'
   suites loaded the machine (15 to 23 ms) and passed in the runs between; nothing of it was touched.
 - **Who is near** is decided from the positions of the last key, once a second: a member that crosses the
   kilometre changes class at the next key.
@@ -1008,6 +1098,11 @@ round: the near tier in both bands, a landed pair with probes (contact form at 6
 `rateLimited`. Each becomes a `.fspw` file in `FIXTURE_FILES` (`tests/unit/net/cases/fixtureCases.ts`).
 
 ## 7. Chrome run
+
+NOT YET RUN IN CHROME: protocol 5 (0.10), this package's paths as committed at 8cfc33db. The run stood in the
+GPU gate's queue when this line was written. The command, from a committed state of this package's paths:
+`node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional`
+(expected: 33 cases, 0 failed; the same 28 shared cases pass in Node).
 
 **Last run, protocol 4 as of 0.9, points 9 and 10 (the `rules` message with two more limits and the
 scheduler's five numbers; the new shared case of the "for ever" tick), this package's paths as committed at
@@ -1047,6 +1142,9 @@ and the page's favicon request returned 404 (the page now has an icon of its own
   adapters that follow.
 - `docs/requests/lead-10.md` (the lead, the velocity reference): made at protocol 3 (0.7) and left with an open
   status line then; marked resolved on 2026-12-01 with what was done.
+- `docs/requests/universe-directory-7.md` (universe-directory; it replaces its request -5): RESOLVED on
+  2026-12-01 as protocol 5 on the lead's grant (0.10; the file states the resolution, and where two members
+  differ from the shapes asked for).
 - `docs/requests/universe-directory-4.md` (universe-directory, against `net.ts`, the rules codec and the rules
   files): sections 1 (items 1 to 3) and 3 RESOLVED on 2026-12-01 on the lead's grant (0.9, point 10; the file
   states the resolution). Its item 4 of section 1 is universe-directory's own; its section 2 is the lead's.
@@ -1060,7 +1158,11 @@ and the page's favicon request returned 404 (the page now has an icon of its own
   `IslandOpMessage.seq` and four limits (`deltaNearDistance`, `deltaFarRateFloor`, `outcomeFloorShare`,
   `downstreamBurstStructureShare`, each in the default document and `WIRE_LIMIT_DEFAULTS`); on request
   universe-directory-4 the five scheduler fields of `time` and `claim` with their defaults and timers, and
-  `CENSUS_FOR_EVER_TICKS` in the wire section. Nothing else.
+  `CENSUS_FOR_EVER_TICKS` in the wire section; on request universe-directory-7 the seven rule fields of 0.10
+  with their defaults and timers, `WIRE_PROTOCOL_VERSION` 5, and ONE member of the session contract
+  (`LaunchQueueEntry.reason` in `src/core/contracts/session.ts`, with the import of `LaunchDelay`); the rules
+  file `data/defs/rules/staging.json` written by `tools/sim/writeRules.ts` (the tool itself unchanged).
+  Nothing else.
 
 ## 9. For the next packages
 
@@ -1082,6 +1184,18 @@ and the page's favicon request returned 404 (the page now has an icon of its own
   Untold, every member is NEAR: no delta is cut, nothing of the island's deltas is shed before the near
   members' rate, and the capacity limit below is that of near members alone (16 or 11, in place of 10 near
   and 14 far). A wrong slot makes the wrong members far: their poses at 2 Hz when the budget binds.
+- **universe-directory, after commit 8cfc33db (protocol 5; request universe-directory-7): THE NAMES TO READ.**
+  `u.rules.expiry.pressureNotice`, `u.rules.time.limitNoticeLead`, `u.rules.time.screenWindowMin`,
+  `u.rules.time.screenWindowPerRate`, `u.rules.time.censusRefreshInterval` (the five `PendingRules` holds
+  today), `u.rules.time.linkRetryInterval` and `u.rules.limits.replanCpuBudget` (findings 14 and 11);
+  `PendingRules` / `DEFAULT_PENDING_RULES` can go. `spawnQueued.reason` and `ResumedSeat.queued.reason`:
+  `{ kind: 'padOccupied' | 'stayExtended' | 'padWithdrawn', seconds }` whenever an estimate grew, null or
+  absent otherwise; NO sentence. `ships.removed`: `RemovedShip[]` (`craftId`, `vesselId`, `name`, `vehicleId`,
+  `reason`, `removedWallMs`; no `text`), oldest first, in the first `ships` of a session and until it ends;
+  hand over what the store has: the gateway session cuts it to the account retention and the newest 64.
+- **netcode-client, shell-menu (protocol 5)**: `LaunchQueueEntry.reason` (`LaunchDelay`, null or absent while
+  the estimate is the planned one): the menu words it from the kind and the seconds. `ships.removed` has no
+  store member yet (the lead's to add): the menu words a line from `reason` and `removedWallMs`.
 - **universe-directory, after commit 3b30c55a** (request universe-directory-4): the five scheduler numbers
   are `u.rules.time.lagTauDivisor`, `.lagZeroTau`, `.jitterControlTicks`, `.deferredSlice` and
   `u.rules.claim.neighbourRefresh`; `SchedulerRules` and `DEFAULT_SCHEDULER_RULES` can go.
