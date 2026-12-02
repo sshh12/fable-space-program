@@ -45,7 +45,8 @@ const RETURN_APOGEE = 384.4e6;
  * (`entryLatDeg`, `entryLonDeg`) heading `headingDeg` at the start point.
  */
 export function entryScenario(defs: DefLibrary, base: ScenarioDef, perigeeAltitude: number, opts: { startAltitude?: number; latDeg?: number; lonDeg?: number; headingDeg?: number; startUt?: number; id?: string } = {}): ScenarioDef {
-  const earth = defs.bodies[defs.rootBodyId]!;
+  // The body the mission returns to is the body of the scenario's site, whichever body roots the library.
+  const earth = defs.bodies[defs.sites[base.site]!.bodyId]!;
   const mu = earth.mu;
   const R = earth.radius;
   const rp = R + perigeeAltitude;
@@ -133,7 +134,7 @@ export async function flyEntry(defs: DefLibrary, terrain: TerrainProvider, perig
     const lon = last.readouts.longitude;
     const b = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
     const dot = Math.max(-1, Math.min(1, a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!));
-    downRange = (Math.acos(dot) * defs.bodies[defs.rootBodyId]!.radius) / 1000;
+    downRange = (Math.acos(dot) * defs.bodies[defs.sites[base.site]!.bodyId]!.radius) / 1000;
     flightTime = last.simUt - entry.ut;
   }
   const d = splash?.data ?? last.milestones[last.milestones.length - 1]?.data ?? {};

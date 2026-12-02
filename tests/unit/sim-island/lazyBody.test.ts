@@ -344,6 +344,7 @@ describe.skipIf(!hasTiles('earth', 'moon', ...FIRST, ...OTHERS, ...MORE))('memor
     expect(refusal.usedBytes + refusal.neededBytes).toBeGreaterThan(refusal.budgetBytes);
     expect(refusal.held.map((h) => h.bodyId)).toContain('mercury');
     expect(refusalText(refusal)).toMatch(new RegExp(`^Terrain memory is full: ${refusedAt} needs `));
+    console.info(`the budget ends at ${refusedAt}, with ${refusal.held.length} away bodies held: ${refusalText(refusal)}`);
     // The island holds: a step asked of it does nothing, says so, and throws nothing; the wait stays open.
     const tick = stuck.tick;
     const before = stuck.hash();

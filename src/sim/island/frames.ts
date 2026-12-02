@@ -40,6 +40,11 @@ export class BodyFrames {
     readonly system: BodySystem,
     readonly terrain: TerrainProvider,
     ground: GroundOptions = {},
+    /**
+     * The distance from the root at which a vessel is lost, m (the rules' `expiry.lostDistance`): an open patch
+     * about the root is predicted that far (`PredictOptions.lostDistance`). Absent: the predictor's own span.
+     */
+    readonly lostDistance?: number,
   ) {
     this.orient = new OrientationCache(system);
     // HOME AND AWAY (./environment.ts `GroundFacts`): the planet systems of the library's launch sites are home, a
@@ -141,7 +146,7 @@ export class BodyFrames {
     const above = this.bases.get(bodyId)!.aboveStable;
     const stable = this.heldSurface(bodyId, dirFixed);
     if (above === null) return stable;
-    const bound = above(IMPACT_PREDICTION_LAMBDA);
+    const bound = above(IMPACT_PREDICTION_LAMBDA, dirFixed);
     return bound === null ? stable : stable + bound;
   };
 

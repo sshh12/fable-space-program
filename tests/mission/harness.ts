@@ -183,7 +183,7 @@ class FlightObserver {
     this.soi(s, a);
     this.descentAndStay(s, a, ctx);
     // Entry and water.
-    if (a.bodyId === this.defs.rootBodyId) {
+    if (a.bodyId === this.launchBodyId) {
       const entry = this.has(s, 'altitudeCrossing', a.bodyId);
       if (entry && !this.interfaceSeen) {
         this.interfaceSeen = true;
@@ -287,9 +287,17 @@ class FlightObserver {
     }
   }
 
+  /**
+   * The body the mission launches from and returns to: the body of the scenario's site, whichever body roots the
+   * library (review 1 of solar-system-sim, finding 2: the library's root is the Sun once the bodies are activated).
+   */
+  private get launchBodyId(): string {
+    return this.defs.sites[this.scenario.site]!.bodyId;
+  }
+
   private kepler(s: SimSnapshot, a: VesselSnapshot): void {
     const k = this.obs.kepler;
-    if (k.checked || !this.has(s, 'orbit', this.defs.rootBodyId) || a.bodyId !== this.defs.rootBodyId) return;
+    if (k.checked || !this.has(s, 'orbit', this.launchBodyId) || a.bodyId !== this.launchBodyId) return;
     if (a.translationMode !== 'rails') {
       this.keplerRef = null;
       k.maxError = 0;
@@ -314,7 +322,7 @@ class FlightObserver {
   }
 
   private soi(s: SimSnapshot, a: VesselSnapshot): void {
-    if (this.scenario.target === null || a.bodyId !== this.defs.rootBodyId) return;
+    if (this.scenario.target === null || a.bodyId !== this.launchBodyId) return;
     const first = s.patches.current[0];
     if (!first || first.endReason !== 'soiEnter' || first.nextBodyId !== this.scenario.target) return;
     const last = this.soiSamples[this.soiSamples.length - 1];

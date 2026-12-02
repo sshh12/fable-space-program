@@ -74,9 +74,10 @@ export interface GroundFacts {
    * `stableSurfaceBound` (or the host's own: `GroundOptions`); it answers null when nothing is proven for the
    * body. Null here = nothing is proven for this body (it was asked once and said so) or it has no terrain: the
    * rules' regime altitude stands, as it did before any body had a bound. Asked only where the stable surface
-   * itself is asked: of a body that is loaded.
+   * itself is asked: of a body that is loaded. `dirFixed`: the body-fixed direction the bound is wanted under
+   * (the vessel's sub-point), for a bound that is stated per region; absent, and today always, the body's.
    */
-  aboveStable: ((lambdaMin: number) => number | null) | null;
+  aboveStable: ((lambdaMin: number, dirFixed?: Vec3) => number | null) | null;
 }
 
 /** Per-body constants shared by every environment on that body. */
@@ -129,9 +130,9 @@ export function bodyEnvBase(info: BodyInfo, ground: GroundFacts = HOME_GROUND): 
  * and partly down to HAND_OVER_TO, at heights where that ground stands.) Where nothing is proven for the body
  * (the bound is null: the home bodies) the rules' altitude stands.
  */
-export function regimeAltitude(base: BodyEnvBase, requestRadarAltitude: number, lambdaMin: number): number {
+export function regimeAltitude(base: BodyEnvBase, requestRadarAltitude: number, lambdaMin: number, dirFixed?: Vec3): number {
   if (base.aboveStable === null) return requestRadarAltitude;
-  const bound = base.aboveStable(lambdaMin);
+  const bound = base.aboveStable(lambdaMin, dirFixed);
   return bound === null ? requestRadarAltitude : Math.max(requestRadarAltitude, (bound + REGIME_GROUND_MARGIN) / HAND_OVER_TO);
 }
 
@@ -228,7 +229,7 @@ export class IslandEnv implements VesselEnvironment {
     const stable = stableHeight(this.terrain, this.bodyId, dirFixed, lambdaMin);
     const radar = this.vesselAltitude - stable;
     // The altitude at which the regime begins on this body, at this band (the rules', unless the body's ground asks for more).
-    const top = this.base!.aboveStable === null ? rules : regimeAltitude(this.base!, rules, lambdaMin);
+    const top = this.base!.aboveStable === null ? rules : regimeAltitude(this.base!, rules, lambdaMin, dirFixed);
     const from = top * HAND_OVER_FROM;
     if (radar >= from) return stable;
     const fine = this.terrain.heightAt(this.bodyId, dirFixed, lambdaMin);

@@ -38,7 +38,7 @@ export interface RailsEvent {
  */
 export function computeRailsEvent(frames: BodyFrames, bodyId: string, orbit: Orbit, t: number, member = false): RailsEvent | null {
   const s = propagate(orbit, t);
-  const p = predictPatchesWithOrbits(frames.system, { bodyId, r: s.r, v: s.v }, t, [], { maxPatches: 1, terrainHeight: member ? frames.memberSurface : frames.heldSurface }).current[0];
+  const p = predictPatchesWithOrbits(frames.system, { bodyId, r: s.r, v: s.v }, t, [], { maxPatches: 1, terrainHeight: member ? frames.memberSurface : frames.heldSurface, ...(frames.lostDistance !== undefined ? { lostDistance: frames.lostDistance } : {}) }).current[0];
   if (!p) return null;
   const patch = p.patch;
   switch (patch.endReason) {

@@ -249,7 +249,7 @@ export class IslandImpl implements Island {
     this.bodyId = init.bodyId;
     this.mode = init.mode ?? 'authoritative';
     this.rate = init.rate ?? 1;
-    this.frames = frames ?? new BodyFrames(deps.system, deps.terrain, deps.ground);
+    this.frames = frames ?? new BodyFrames(deps.system, deps.terrain, deps.ground, deps.rules.expiry.lostDistance);
     this.policy = deps.policy ?? new TerrainPolicy(deps.terrain);
     // (An island that takes the place of one of the same name over the same policy takes over what that one's body slot holds.)
     this.groundBody = this.policy.bodyOf(this.bodySlot);
@@ -1893,7 +1893,8 @@ export class IslandImpl implements Island {
         let surface = stableHeight(this.deps.terrain, this.bodyId, dirFixed, band);
         if (base.def.ocean) surface = Math.max(surface, base.seaLevel);
         radar = alt - surface;
-        regime = radar < regimeFrom || (alt < terrain.requestAltitude && ground < terrain.requestSpeed);
+        // (The trigger under the member's own sub-point: the bound may be stated per region.)
+        regime = radar < regimeAltitude(base, terrain.requestRadarAltitude, band, dirFixed) || (alt < terrain.requestAltitude && ground < terrain.requestSpeed);
       }
     }
     rec.terrainRegime = regime;

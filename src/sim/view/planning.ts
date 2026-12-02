@@ -164,6 +164,11 @@ export class Planning {
 
   // ----------------------------------------------------------------------------------------- patches
 
+  /** How far an open patch about the root is predicted: to the rules' lost distance, where the frames were told it. */
+  private lost(): { lostDistance?: number } {
+    return this.frames.lostDistance !== undefined ? { lostDistance: this.frames.lostDistance } : {};
+  }
+
   /** Recompute the predicted patches when they are stale. True when a prediction ran. */
   ensurePatches(s: PlanSubject): boolean {
     if (!this.patchesDirty) return false;
@@ -174,7 +179,7 @@ export class Planning {
       this.patches = { current: [], planned: [] };
       return false;
     }
-    const p = predictPatchesWithOrbits(this.frames.system, { bodyId: s.bodyId, r: s.com.r, v: s.com.v }, s.ut, this.nodes, { targetBodyId: this.targetBodyId, terrainHeight: s.ground === null ? this.frames.coarseHeight : this.frames.surfaceFor(s.ground), encounterRevolutions: THREE_PERIOD_ENCOUNTER_SEARCH });
+    const p = predictPatchesWithOrbits(this.frames.system, { bodyId: s.bodyId, r: s.com.r, v: s.com.v }, s.ut, this.nodes, { targetBodyId: this.targetBodyId, terrainHeight: s.ground === null ? this.frames.coarseHeight : this.frames.surfaceFor(s.ground), encounterRevolutions: THREE_PERIOD_ENCOUNTER_SEARCH, ...this.lost() });
     this.patchItems = p;
     this.patches = { current: p.current.map((x) => x.patch), planned: p.planned.map((x) => x.patch) };
     this.patchRefreshes++;
@@ -207,7 +212,7 @@ export class Planning {
     const system = this.frames.system;
     // Both chains are searched over THREE revolutions (ARCHITECTURE 8.4): the target's forecast is predicted as far, and
     // a chain that ends on a closed conic with no event in three revolutions is followed round it that long.
-    const forecast = predictPatchesWithOrbits(system, { bodyId: t.bodyId, r: t.r, v: t.v }, s.ut, [], { terrainHeight: this.frames.coarseHeight, encounterRevolutions: THREE_PERIOD_ENCOUNTER_SEARCH });
+    const forecast = predictPatchesWithOrbits(system, { bodyId: t.bodyId, r: t.r, v: t.v }, s.ut, [], { terrainHeight: this.frames.coarseHeight, encounterRevolutions: THREE_PERIOD_ENCOUNTER_SEARCH, ...this.lost() });
     this.approaches = distinctApproaches(system, threeRevolutions(ownChain(p.current, p.planned)), threeRevolutions(forecast.current));
     const shown = this.patches.planned.length > 0 ? this.patches.planned : this.patches.current;
     for (const m of targetApproachMarkers(this.approaches, craft.vesselId)) {

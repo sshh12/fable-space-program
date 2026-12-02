@@ -95,7 +95,7 @@ export class World implements SimWorld, PresentedHost, PacedClock, SeatHost {
     this.rules = defs.rules?.['local'] ?? DEFAULT_UNIVERSE_RULES;
     this.system = createBodySystem(defs);
     this.ground = opts.ground;
-    this.frames = new BodyFrames(this.system, opts.terrain, opts.ground);
+    this.frames = new BodyFrames(this.system, opts.terrain, opts.ground, this.rules.expiry.lostDistance);
     this.policy = new TerrainPolicy(opts.terrain);
     this.mission = new MissionWatch(this);
     this.debris = new Debris(this, startPad);

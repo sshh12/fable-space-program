@@ -456,7 +456,7 @@ describe('lunar-direct flown headless from the pad to splashdown', () => {
     // Every sample is judged, whatever the first shed vessel does (its own test follows).
     expect(sampleDifferences(guard, guardSamples).attended).toEqual([]);
     const clamps = guard.samples.filter((s) => s.firstShed !== null).length;
-    note('trajectory guard', `all 400 samples bit-identical: the attended craft (${guard.samples.filter((s) => s.attended.bodyId === a.defs.rootBodyId).length} about ${a.defs.rootBodyId}, ${guard.samples.filter((s) => s.attended.bodyId !== a.defs.rootBodyId).length} about another body) and the first vessel it shed, the launch clamps (${clamps} samples)`, 'bit for bit');
+    note('trajectory guard', `all 400 samples bit-identical: the attended craft (${guard.samples.filter((s) => s.attended.bodyId === a.defs.sites[a.defs.scenarios['lunar-direct']!.site]!.bodyId).length} about ${a.defs.sites[a.defs.scenarios['lunar-direct']!.site]!.bodyId}, ${guard.samples.filter((s) => s.attended.bodyId !== a.defs.sites[a.defs.scenarios['lunar-direct']!.site]!.bodyId).length} about another body) and the first vessel it shed, the launch clamps (${clamps} samples)`, 'bit for bit');
   });
 
   it('trajectory guard: the first vessel the craft shed, the launch clamps, is bit-identical to the recording at every sample that holds it', () => {
@@ -517,7 +517,9 @@ describe('lunar-direct flown headless from the pad to splashdown', () => {
     expect(fs.existsSync(GOLDEN_FILE), 'tests/mission/golden.json is missing: record it with MISSION_UPDATE_GOLDEN=1 npm run test:mission').toBe(true);
     const golden = JSON.parse(fs.readFileSync(GOLDEN_FILE, 'utf8')) as Golden;
     // The golden state belongs to the baked tiles it was flown on.
-    expect(tiles, 'the tile sets were re-baked since the golden hash was recorded: record it anew with MISSION_UPDATE_GOLDEN=1 npm run test:mission').toEqual(golden.tiles);
+    // (The tile sets the golden names: the flight's bodies. A library with more bodies than the flight touches has more tile sets; they are not the golden's.)
+    const flown = Object.fromEntries(Object.keys(golden.tiles).map((id) => [id, tiles[id]]));
+    expect(flown, 'the tile sets were re-baked since the golden hash was recorded: record it anew with MISSION_UPDATE_GOLDEN=1 npm run test:mission').toEqual(golden.tiles);
     expect(a.run.stats.steps).toBe(golden.steps);
     expect(a.hash).toBe(golden.hash);
     note('determinism', `state hash ${a.hash} (pilot) = ${b.hash} (replay, ${delayed!.reads} late tile reads) = golden ${golden.hash}`, 'same hash on every run');
