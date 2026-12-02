@@ -314,6 +314,94 @@ lunar-direct states of tests/unit/sim-world/viewReference.test.ts; both passed t
   bring Ganymede, Callisto, Io, Europa, Triton, Titan, Oberon and Titania under 2 km and the bottoms back up.
   shell-menu's sentence (request solar-system-sim-7) is with its builder.
 
+### R2.9 The Earth and the Moon: the bound of the stable surface, proven, for the lead's decision (nothing changed)
+
+`node tools/dev/heavy.mjs --class=bake -- npx tsx tools/bodies/terrain-bounds-home.ts` (627009c): ONE EXHAUSTIVE,
+STREAMING PASS over every baked height tile of every level above the resident level 3, global and sparse (the
+regional levels of the launch sites and the lunar sites included), each tile's Bezier net against the net of its
+level-3 ancestor on the same cells (a tile nine levels finer covers half a cell of it). On the Earth, per cell,
+min(ground - stable, ground - sea level), and nothing under the sea (a craft meets the water there, and the
+altitude above the stable surface is taken above the sea): "raw" is the same without the sea, seabed included.
+Added: 1 m for the seams the streaming pass does not reconcile, the amplification's worst case (the analytic
+bound of `earth-landcover`; craters by construction on the Moon; both at the global level, and far smaller inside
+the finest regional level, where the data wavelength is 19 m and 5 m), the slope of the stable surface across a
+collision quad. NOT in it: the blend rings of the pads' flatten discs (inside a disc both surfaces are the pad).
+`stableSurfaceBound` STILL ANSWERS NULL for the two bodies, the trigger is untouched, the flight is the golden.
+Record: tools/bodies/sources/terrain-bounds-home.json (with a table per level-6 tile, 6 x 64 x 64, for a bound by
+region).
+
+| Body | Tiles | Data bound (raw) | + seams + amplification + quad | **Bound** | Level-6 tiles over 1,200 m / 2,000 m |
+|---|---|---|---|---|---|
+| earth | 154,344 (levels 4..12) | 5,782 (5,782) | 1 + 796 + 1.39 | **6,580** | 3,589 / 185 of 24,576 |
+| moon | 33,294 (levels 4..12) | 2,423 (2,423) | 1 + 428 + 1.83 | **2,853** | 8 / 2 of 24,576 |
+
+By level (data bound, m): earth L4 1,335, L5 2,870, L6 4,219, L7 5,782, L8 608, L9 620, L10 627, L11 630, L12 631; moon L4 2,036, L5 2,282, L6 2,423, L7 205, L8 141, L9 141, L10 116, L11 70, L12 68.
+
+**Where the maxima stand** (the worst tile of each place, places at least a degree apart; data bound, m):
+
+| Body | Data bound | Where | Level, tile | Ground there |
+|---|---|---|---|---|
+| earth | 5,782 | 20.49 S 29.35 W | 7, 0/28/36 | 5,889 m |
+| earth | 4,870 | 8.25 S 124.51 E | 7, 2/108/52 | 5,836 m |
+| earth | 4,010 | 15.93 S 5.64 W | 7, 0/57/45 | 4,351 m |
+| earth | 3,871 | 3.83 S 32.41 W | 7, 0/23/58 | 4,248 m |
+| earth | 3,856 | 40.35 S 9.94 W | 7, 0/52/8 | 4,256 m |
+| earth | 2,984 | 8.94 S 157.96 W | 7, 1/89/53 | 2,984 m |
+| earth | 2,739 | 23.10 S 134.98 W | 7, 3/0/25 | 3,294 m |
+| earth | 2,266 | 35.88 N 76.51 E | 7, 2/48/111 | 8,488 m |
+| earth | 2,179 | 5.35 N 162.95 E | 7, 1/44/70 | 2,179 m |
+| earth | 2,145 | 28.70 N 83.49 E | 7, 2/56/99 | 8,075 m |
+| moon | 2,423 | 88.73 S 44.78 E | 6, 5/32/31 | 1,181 m |
+| moon | 2,375 | 88.73 S 134.78 W | 6, 5/31/32 | 1,905 m |
+| moon | 2,282 | 89.81 S 141.01 W | 5, 5/15/16 | 1,360 m |
+| moon | 1,240 | 88.73 S 45.00 W | 6, 5/32/32 | 1,801 m |
+| moon | 1,102 | 88.74 S 135.00 E | 6, 5/31/31 | 1,617 m |
+| moon | 1,007 | 88.73 N 134.78 E | 6, 4/31/32 | 303 m |
+| moon | 984 | 89.80 N 126.47 E | 5, 4/15/16 | 139 m |
+| moon | 944 | 88.73 N 44.78 W | 6, 4/32/31 | 227 m |
+| moon | 798 | 87.17 S 108.34 W | 6, 5/31/33 | 1,244 m |
+| moon | 797 | 67.11 N 2.11 W | 6, 4/45/31 | 348 m |
+
+**Over the regions the original mission flies** (m; "regional" = with the amplification of the finest regional
+level, which holds where that level's data covers the region):
+
+| Region | Data bound | Bound (global amplification) | Bound (regional) | Where it stands |
+|---|---|---|---|---|
+| earth, launch: Ka Lae, 10 km about the pad (the ascent to 6 km of altitude) | 197 | 995 | 237 | 19.04 N 155.57 W, level 4, ground 197 m |
+| earth, launch: Ka Lae, 30 km about the pad | 318 | 1,116 | 358 | 19.17 N 155.58 W, level 12, ground 1,141 m |
+| earth, the island of Hawaii, 150 km about the pad | 631 | 1,429 | 671 | 19.69 N 155.87 W, level 12, ground 2,501 m |
+| earth, splashdown: 30 km about 15.07 N 140.80 W | 0 | 799 | 41 | no ground above the sea |
+| earth, splashdown: 300 km about 15.07 N 140.80 W | 0 | 799 | 41 | no ground above the sea |
+| moon, landing: Mare Tranquillitatis, 10 km about the site | 77 | 508 | 96 | 0.70 N 23.20 E, level 8, ground -1,765 m |
+| moon, landing: 100 km about the site | 227 | 658 | 247 | 0.44 S 20.41 E, level 6, ground -675 m |
+| moon, approach: latitude -3 to 4.5, 20 degrees of longitude either side of the site | 359 | 789 | 378 | 0.18 S 17.74 E, level 6, ground -488 m |
+
+**What the numbers say, for the three roads.** (1) NOT under 1,200 m everywhere: the Earth 6,580 m, the Moon
+2,853 m. (2) UNDER IT ON EVERYTHING THE ORIGINAL MISSION FLIES: the pad and its ascent 995 m with the global
+amplification (237 m with the regional one, which holds there: the Ka Lae pack reaches level 12), 30 km about the
+pad 1,116 m (358 m); the landing site 508 m (96 m), 100 km about it 658 m (247 m), the approach band 789 m (378 m);
+the splashdown lies over open sea with no ground above it (the 799 m of that row is the amplification of a seabed
+under water; the "regional" column has no meaning there). So the second road fits: a bound per region keeps the
+mission's bits. The table per level-6 tile is in the record: on the Earth 3,589 of 24,576 tiles are over 1,200 m
+and 185 over 2,000 m (every mountain range, and most high islands); on the Moon 8 and 2. (3) The island of Hawaii
+150 km about the pad is over it with the global amplification (1,429 m; Mauna Loa's flank) and under it with the
+regional one (671 m), which is the honest number where level 12 covers.
+
+**TWO THINGS THE PASS FOUND IN THE BAKED DATA, for the lead and the bakes' owners; not this package's to change.**
+- THE EARTH'S WORST PLACES ARE OCEANIC ISLANDS BAKED KILOMETRES TOO HIGH. The stored samples themselves (read
+  from the tile files): 5,405 m at 20.49 S 29.34 W (Trindade: about 600 m in reality), 2,697 m at 8.94 S 157.95 W
+  (Penrhyn, an atoll), and by the same pattern the tiles at 8.25 S 124.51 E, 15.93 S 5.64 W (St Helena), 3.83 S
+  32.41 W (Fernando de Noronha), 40.35 S 9.94 W (Gough), 23.10 S 134.98 W (Mangareva), 5.35 N 162.95 E (Kosrae):
+  islands that rise from deep sea stand about as high above it as the sea floor lies below. The first real
+  mountains in the list are K2 (2,266 m of bound, ground 8,488 m) and Dhaulagiri (2,145 m, 8,075 m). The game's
+  ground is what is baked, so the bound is right for the game as it is; with those islands baked right the Earth's
+  data bound would be about 2,300 m.
+- THE MOON'S WORST PLACES ARE AT ITS TWO POLES, on a pattern and not on relief: at 88.73 degrees of latitude on
+  both poles, at longitudes 45, 135, -45 and -135 (the four level-6 tiles that meet at the pole, on both polar
+  faces), 2,423 m at the south pole and 1,007 m at the north, and again at 89.8 degrees in level 5: what a seam of
+  the bake's polar data would look like (the next is 798 m at 87.17 S). Outside 87.2 degrees of latitude the
+  Moon's worst is 797 m of data (67.11 N 2.11 W), 1,228 m with the amplification's worst case.
+
 ## R1. The fix round after review 1 of the foundations (docs/qa/v2/solar-system-sim.review-1.md)
 
 Built 2026-11-30 / 12-01 by the foundations' fix-round builder (the provider's, the navigation's, the predictor's
