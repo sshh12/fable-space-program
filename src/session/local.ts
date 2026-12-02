@@ -291,8 +291,18 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     return utOfTick(this.clockTick);
   }
 
-  /** The pilot's island (journaled: every call of the seat and the view that changes it is a journal row). */
+  /**
+   * The pilot's island as the view, the seat, the commands and the objectives READ it: the island itself (the
+   * last one when the pilot has none). What changes it goes through `inputs` (the host's journaled form, a
+   * proxy: a read through it costs ten times a read of the island, and the view reads it at every step).
+   */
   get island(): Island {
+    if (!this.hosted) throw new Error('LocalSession: await session.ready before the first step, advance or snapshot');
+    return this.hosted.island;
+  }
+
+  /** The pilot's island as the host journals it (`UniverseHost.journaled`): the seat's inputs and `settle` are journal rows. */
+  get inputs(): Island {
     if (!this.pilotIsland) throw new Error('LocalSession: await session.ready before the first step, advance or snapshot');
     return this.pilotIsland;
   }
@@ -396,7 +406,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       await settleRequests(this.policy, `scenarios/${this.scenario.id}.json`);
       void this.held;
     }
-    for (const v of this.roster) this.island.settle(v.id);
+    for (const v of this.roster) this.inputs.settle(v.id);
     this.plan.patchesDirty = true;
     this.plan.stageInfoDirty = true;
     this.warpStamp = -1;
@@ -1219,7 +1229,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.follow();
       this.seat.sendReference();
       warmStartSurface(this.frames, placed.bodyId, vessel, this.ut);
-      if (this.hostedIsland()) this.island.settle(vessel.id);
+      if (this.hostedIsland()) this.inputs.settle(vessel.id);
       if (this.view.follow()) this.touch();
       this.plan.clear();
       this.plan.patchesDirty = true;

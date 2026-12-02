@@ -26,6 +26,11 @@ export type PilotInput = { [K in IslandInput['kind']]: Omit<Extract<IslandInput,
 export interface SeatHost {
   readonly frames: BodyFrames;
   readonly island: Island;
+  /**
+   * Where the seat's inputs are applied when that is not the island itself: a host that keeps a journal of its
+   * island hands out what writes the row and applies the input. Everything the seat READS it reads of `island`.
+   */
+  readonly inputs?: Pick<Island, 'applyInput'>;
   readonly plan: Planning;
   readonly view: Presenter;
   /** The pilot's vessel. */
@@ -46,7 +51,7 @@ export class PilotSeat {
 
   /** Give the seat an input stamped for the island's tick (applied at once). */
   input(i: PilotInput): InputReceipt {
-    return this.h.island.applyInput({ ...i, tick: this.h.island.tick, accountId: this.accountId, seq: 0 });
+    return (this.h.inputs ?? this.h.island).applyInput({ ...i, tick: this.h.island.tick, accountId: this.accountId, seq: 0 });
   }
 
   /** The pilot's continuous controls: latched by the island for the seat. */
