@@ -90,6 +90,7 @@ import type {
   WorldlineMessage,
   WorldlineSegment,
 } from '@/core/contracts/net';
+import { CENSUS_FOR_EVER_TICKS } from '@/core/contracts/net';
 import type { ControlInputs } from '@/core/contracts/controls';
 import type { SimEvent } from '@/core/contracts/sim';
 import type { InputAcceptance, JournalRow, WorldlineRow } from '@/core/contracts/universe';
@@ -145,12 +146,9 @@ export interface SessionKey extends KeyFrame {
 
 const f32 = Math.fround;
 
-/**
- * "For ever" as a census entry states it: the largest distance from its head a tick of an entry can lie at on
- * the wire (the codec's signed varint, 2^52 - 1 ticks: 1.2 million years, beyond every tick a clock can reach
- * under the lead cap). A protocol constant, not a rule; request universe-directory-4 asks for its name in net.ts.
- */
-export const CENSUS_FOR_EVER_TICKS = 2 ** 52 - 1;
+// ("For ever" as a census entry states it is the contract's `CENSUS_FOR_EVER_TICKS`: the largest distance from its
+// head a tick of an entry travels. It is exported here too for those who read it off this module.)
+export { CENSUS_FOR_EVER_TICKS };
 
 /** The number of an island in every frame of it (u32, unique in the lobby while the island lives): the directory's own count of its islands. */
 export function islandNumber(islandId: string): number {

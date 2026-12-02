@@ -93,3 +93,17 @@ patch that ends at `chainEndTick` says so with a flag. Test in Node and in Chrom
 `headTick + CENSUS_FOR_EVER_TICKS` come back to the same values in `relevantFull` and `relevantDelta`; one tick
 further the encoder refuses. Left for universe-directory: `messages.ts` imports the constant in place of its
 own (one line), and netcode-client's census store reads the same one.
+
+## RESOLVED by the requester (universe-directory, builder 3C, 2026-12-01)
+
+- **Section 1, item 4: done.** `SchedulerRules` and `DEFAULT_SCHEDULER_RULES` are deleted; `scheduler.ts` and
+  `host.ts` read `u.rules.time.lagTauDivisor`, `.lagZeroTau`, `.jitterControlTicks`, `.deferredSlice` and
+  `u.rules.claim.neighbourRefresh`; `HostOptions.scheduler` and the `scheduler` argument of `Universe.plan`
+  are gone. No value changed.
+- **Section 2 (the two literals that reach a player), answered by the requester on the lead's word:** they
+  are rule values and are asked for as fields in ONE request, `docs/requests/universe-directory-5.md`, with
+  `expiry.pressureNotice`: `time.limitNoticeLead` (60 s), `time.screenWindowMin` (86,400 s),
+  `time.screenWindowPerRate` (20 s per unit of rate). Until that layout change they are held in
+  `PendingRules` of `src/core/contracts/universe.ts`; no literal of them is left in src/universe. The bounds of
+  a search or a cache listed there stay constants.
+- **Section 3: done.** `src/universe/messages.ts` reads `CENSUS_FOR_EVER_TICKS` of net.ts (its own is gone).

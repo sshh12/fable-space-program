@@ -10,7 +10,7 @@
 import type { PadState, TimeOffer, TimeRequest } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
 import { cancelSpawn, flownTo, padCleared, padStates, rangeSafety, recoverResting, spawn, type SpawnAnswer } from './pads';
-import { DEFAULT_SCHEDULER_RULES, type InputAcceptance, type IslandFacts, type IslandPlan, type RemovalReason, type SchedulerRules, type StepBudget } from '@/core/contracts/universe';
+import type { InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget } from '@/core/contracts/universe';
 import type { Vec3 } from '@/core/math/vec3';
 import { fallBehind, holdsAgain, rejoin, rejoinOffer } from './behind';
 import { admit, beginReservation, commit, releaseCopy, requestReservation, type ClaimAnswer } from './claims';
@@ -173,8 +173,8 @@ export class Universe extends UniverseCore {
   // ----------------------------------------------------------------------------------------- scheduler
 
   /** The plan of every island at the caller's up-time (6.2): the caller says how much up-time it has. */
-  plan(budget: StepBudget, factsOf: (islandId: string) => IslandFacts | null, scheduler: SchedulerRules = DEFAULT_SCHEDULER_RULES): IslandPlan[] {
-    return planIslands(this, budget, factsOf, scheduler);
+  plan(budget: StepBudget, factsOf: (islandId: string) => IslandFacts | null): IslandPlan[] {
+    return planIslands(this, budget, factsOf);
   }
 
   /** Where an input stamped for `stampTick` is applied on an island that stands at `islandTick` (6.2). */

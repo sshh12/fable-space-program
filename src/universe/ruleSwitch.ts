@@ -165,7 +165,9 @@ export const RULE_SWITCHES = {
   'pressure.order': ['pressure', 'under pressure the NEWEST accounts go first (expiry.sweep)'],
   'pressure.floor': ['pressure', 'under pressure an account inside its floor loses its ships too (expiry.sweep)'],
   'pressure.capRefusal': ['pressure', 'a launch is never refused for the cap (expiry.capAllowsLaunch)'],
-  'pressure.capOnlyFloors': ['pressure', 'a launch is refused at the cap whoever owns what remains (expiry.capAllowsLaunch)'],
+  'pressure.capOnlyFloors': ['pressure', 'a launch is refused at the cap although an object that is nobody\'s could go (expiry.capAllowsLaunch)'],
+  'pressure.notice': ['pressure', 'a retention shortened by pressure is applied in the sweep that decides it: no notice (expiry.sweep)'],
+  'pressure.capBinds': ['pressure', 'a sweep leaves the passive count above the cap (expiry.sweep)'],
 } as const satisfies Record<string, readonly [rule: string, off: string]>;
 
 export type RuleSwitch = keyof typeof RULE_SWITCHES;

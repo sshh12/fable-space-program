@@ -30,10 +30,15 @@ export function retentionMs(u: UniverseCore, account: AccountRec): number {
   return ms(account.pressureRetention ?? u.rules.expiry.craftRetention);
 }
 
-/** Wall time at which an account's ownership lapses (its last session plus its retention). */
+/**
+ * Wall time at which an account's ownership lapses: its last session plus its retention, or THE DATE THE
+ * PRESSURE RULE SET (`pressureAtWallMs`: never earlier than the floor after its last session, and never
+ * earlier than the notice after the sweep that decided it; lead decision D-B).
+ */
 export function lapseWallMs(u: UniverseCore, accountId: string): number {
   const a = u.accounts.get(accountId);
   if (!a) return 0;
+  if (a.pressureAtWallMs !== null) return a.pressureAtWallMs;
   const at = a.lastSessionWallMs + retentionMs(u, a);
   return at > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : at;
 }
@@ -63,9 +68,10 @@ export function expiryOf(u: UniverseCore, rec: VesselRec): ExpiryView {
     const account = u.accounts.get(protector);
     const pressured = account?.pressureRetention != null;
     const rule = pressured ? 'pressureFloor' : 'craftRetention';
-    // THE DATE SHOWN IS THE EARLIEST THE VESSEL CAN GO. A single craft of an account the pressure rule has
-    // reached is removed in the sweep in which its owner is past the floor (reason `pressure`), with no time
-    // as an unowned craft after it; it is kept longer only while the count is back under the threshold.
+    // THE DATE SHOWN IS THE EARLIEST THE VESSEL CAN GO, AND IT IS SHOWN BEFORE IT ACTS. A single craft of an
+    // account the pressure rule has reached is removed in the first sweep at or after the date the rule set
+    // (reason `pressure`), with no time as an unowned craft after it; the date is at least the notice after the
+    // sweep that set it. It is kept longer only while the count is back under the threshold.
     if (pressured && !assembly) return { atWallMs: cap(lastLapse), rule, reasonText: 'Kept after its owner was last seen (shortened: the universe is nearly full)', protectedBy: null };
     return { atWallMs: cap(lastLapse + after), rule, reasonText: assembly ? 'Kept while an owner in the assembly is active' : 'Kept after its owner was last seen', protectedBy: assembly ? u.callsignOf(protector) : null };
   }
@@ -213,6 +219,7 @@ export function renew(u: UniverseCore, accountId: string): void {
   if (ruleOff('expiry.renew')) return;
   a.lastSessionWallMs = u.wall;
   a.pressureRetention = null;
+  a.pressureAtWallMs = null;
   u.write({ kind: 'account', accountId, lastSessionWallMs: a.lastSessionWallMs, sessions: a.sessions });
   for (const id of u.owned.get(accountId) ?? []) {
     const rec = u.vessels.get(id);
@@ -229,7 +236,10 @@ export function renew(u: UniverseCore, accountId: string): void {
 export function noteOutage(u: UniverseCore, fromWallMs: number, toWallMs: number): boolean {
   const length = toWallMs - fromWallMs;
   if ((length <= u.rules.expiry.outageExtensionThreshold * 1000 && !ruleOff('U19.hour')) || ruleOff('U19.outage')) return false;
-  for (const a of u.accounts.values()) a.lastSessionWallMs += length;
+  for (const a of u.accounts.values()) {
+    a.lastSessionWallMs += length;
+    if (a.pressureAtWallMs !== null) a.pressureAtWallMs += length;
+  }
   for (const rec of u.vessels.values()) {
     rec.expiryBaseWallMs += length;
     if (rec.expiresWallMs !== null) rec.expiresWallMs += length;
@@ -282,16 +292,38 @@ export function sweep(u: UniverseCore): SweepReport {
     owners.sort((a, b) => Number(b.sessions <= 1) - Number(a.sessions <= 1) || a.lastSessionWallMs - b.lastSessionWallMs || (a.id < b.id ? -1 : 1));
     if (ruleOff('pressure.order')) owners.reverse();
     let projected = u.passiveCount;
+    // THE NOTICE (lead decision D-B): a shortened retention is SET AHEAD, never applied in the sweep that decides it.
+    const notice = ruleOff('pressure.notice') ? 0 : ms(u.pendingRules.pressureNotice);
     for (const a of owners) {
       if (projected <= threshold) break;
       const floor = a.sessions <= 1 ? e.pressureFloorSingleSession : e.pressureFloor;
       if (floor >= e.craftRetention) continue;
-      if (a.pressureRetention === null || a.pressureRetention > floor) {
-        a.pressureRetention = floor;
-        report.pressured.push(a.id);
+      const rows: VesselRec[] = [];
+      for (const id of u.owned.get(a.id) ?? []) {
+        const rec = u.vessels.get(id);
+        if (rec && rec.status === 'passive' && rec.pad === null) rows.push(rec);
       }
-      if (wall - a.lastSessionWallMs < ms(floor) && !ruleOff('pressure.floor')) continue;
-      // Its craft lapse in this sweep; single craft go at once (reason `pressure`).
+      if (a.pressureAtWallMs === null) {
+        // Decided now: the date its craft go is the floor after its last session, and at least the notice from
+        // here. Every entry of its craft shows it from this sweep on (the census and My Ships).
+        a.pressureRetention = floor;
+        a.pressureAtWallMs = Math.max(ruleOff('pressure.floor') ? wall : a.lastSessionWallMs + ms(floor), wall + notice);
+        report.pressured.push(a.id);
+        for (const rec of rows) {
+          const at = expiryOf(u, rec).atWallMs;
+          if (at !== rec.expiresWallMs) {
+            rec.expiresWallMs = at;
+            u.effect({ kind: 'census', vesselId: rec.id });
+          }
+        }
+      }
+      if (wall < a.pressureAtWallMs) {
+        // Not yet: its single craft are on their way out and count as gone, so that the rule reaches no more
+        // owners than the count needs.
+        for (const rec of rows) if (rec.crafts.length === 1 && rec.reservation === null) projected--;
+        continue;
+      }
+      // Its date has come: its craft lapse in this sweep; single craft go at once (reason `pressure`).
       for (const id of [...(u.owned.get(a.id) ?? [])]) {
         const rec = u.vessels.get(id);
         if (!rec || rec.status !== 'passive' || rec.pad !== null) continue;
@@ -385,6 +417,8 @@ export function sweep(u: UniverseCore): SweepReport {
     const live = list.filter((r) => u.vessels.has(r.id)).sort(oldestFirst);
     for (let i = 0; i < live.length - e.unownedPerSoi && !ruleOff('expiry.soiCap'); i++) remove(live[i]!, 'limit');
   }
+  // THE CAP BINDS (lead decision D-B): what the sweep's own rules leave above it goes, what is nobody's first.
+  if (!ruleOff('pressure.capBinds')) for (const id of relieveCap(u, e.lobbyObjectCap)) report.removed.push({ vesselId: id, reason: 'pressure' });
   // An account with no ships and no session for `accountRetention` is deleted.
   for (const a of [...u.accounts.values()]) {
     if (u.pilots.has(a.id) || (u.owned.get(a.id)?.size ?? 0) > 0) continue;
@@ -397,27 +431,47 @@ export function sweep(u: UniverseCore): SweepReport {
 }
 
 /**
- * Admission of a launch against the per-lobby cap (15.5): refused only when the passive count is at the
- * cap AND every remaining object belongs to an account seen inside its floor (the pressure rule has nothing
- * left to take).
+ * WHAT THE CAP MAY TAKE AT ONCE (lead decision D-B): the passive objects that no owner's retention keeps, in
+ * the order they go: debris (anybody's: a spent stage is on its own clock, not on its launcher's), then
+ * wrecks, then unowned craft; within each the oldest first by its own retention clock. Never a vessel on a
+ * pad, a reserved one, or a craft with a command part and an owner: those go by their owner's date, which is
+ * shown before it acts.
+ */
+function capRelief(u: UniverseCore): VesselRec[] {
+  const out: { rec: VesselRec; order: number }[] = [];
+  for (const rec of u.vessels.values()) {
+    if (rec.status !== 'passive' || rec.pad !== null || rec.reservation !== null) continue;
+    if (rec.crafts.some((c) => c.command && c.ownerId !== null)) continue;
+    out.push({ rec, order: hasCommand(rec) ? 2 : rec.landed || rec.kind === 'wreck' ? 1 : 0 });
+  }
+  out.sort((a, b) => a.order - b.order || a.rec.expiryBaseWallMs - b.rec.expiryBaseWallMs || (a.rec.id < b.rec.id ? -1 : 1));
+  return out.map((x) => x.rec);
+}
+
+/** Remove what the cap may take (reason `pressure`, no notice: it is nobody's) until the passive count is at most `upTo`. Returns the ids removed. */
+export function relieveCap(u: UniverseCore, upTo: number): string[] {
+  const gone: string[] = [];
+  if (u.passiveCount <= upTo) return gone;
+  for (const rec of capRelief(u)) {
+    if (u.passiveCount <= upTo) break;
+    if (removeVessel(u, rec, 'pressure') === 'removed') gone.push(rec.id);
+  }
+  return gone;
+}
+
+/**
+ * Admission of a launch against the per-lobby cap (15.5; lead decision D-B: THE CAP BINDS). At the cap what is
+ * nobody's goes first (`relieveCap`: debris, then wrecks, then unowned craft, oldest first), until there is
+ * room for the launch. The launch is refused only when nothing removable is left: every remaining object is a
+ * craft with an owner, which goes by its owner's date (the retention, or the date the pressure rule set and
+ * showed), never by a launch.
  */
 export function capAllowsLaunch(u: UniverseCore): { ok: true } | { ok: false; reason: string } {
   const e = u.rules.expiry;
   if (u.passiveCount < e.lobbyObjectCap || ruleOff('pressure.capRefusal')) return { ok: true };
-  if (ruleOff('pressure.capOnlyFloors')) return { ok: false, reason: 'The universe is full' };
-  const wall = u.wall;
-  for (const rec of u.vessels.values()) {
-    if (rec.status !== 'passive' || rec.pad !== null) continue;
-    const owners = u.ownersOf(rec);
-    if (owners.length === 0) return { ok: true };
-    for (const o of owners) {
-      const a = u.accounts.get(o);
-      if (!a) return { ok: true };
-      const floor = a.sessions <= 1 ? e.pressureFloorSingleSession : e.pressureFloor;
-      if (wall - a.lastSessionWallMs >= ms(floor)) return { ok: true };
-    }
-  }
-  return { ok: false, reason: 'The universe is full: every stored ship belongs to a pilot seen recently' };
+  if (!ruleOff('pressure.capOnlyFloors')) relieveCap(u, e.lobbyObjectCap - 1);
+  if (u.passiveCount < e.lobbyObjectCap) return { ok: true };
+  return { ok: false, reason: 'The universe is full: every stored ship belongs to a pilot seen recently, or has its removal date ahead' };
 }
 
 /** Sampled arcs older than `arcRetention` are reduced to their end points: the tick before which a worldline keeps none (the store applies it). */

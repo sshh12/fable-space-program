@@ -21,3 +21,11 @@ When they are rules fields: delete `SchedulerRules` and `DEFAULT_SCHEDULER_RULES
 `formationHorizon`, `run`). No behaviour changes.
 
 Not blocking: the package works with its own defaults.
+
+## RESOLVED (2026-12-01)
+
+Granted by the lead; the five fields are in `UniverseRules` since wire-protocol's commit 3b30c55a
+(`time.lagTauDivisor`, `.lagZeroTau`, `.jitterControlTicks`, `.deferredSlice`, `claim.neighbourRefresh`).
+universe-directory (builder 3C) deleted `SchedulerRules` and `DEFAULT_SCHEDULER_RULES`; `scheduler.ts` and
+`host.ts` read the rules; `HostOptions.scheduler` and the `scheduler` argument of `Universe.plan` are gone. No
+value changed.

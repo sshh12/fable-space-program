@@ -258,7 +258,14 @@ describe('the pressure rule', () => {
       rg.time.advance(2 * HOUR);
     }
     expect(rg.u.passiveCount).toBe(18);
-    // Above the threshold (14). The single-session accounts older than their floor (24 h) go first, oldest first.
+    const notice = rg.u.pendingRules.pressureNotice * 1000;
+    // Above the threshold (14). The sweep that finds it DECIDES (lead decision D-B): the single-session accounts
+    // older than their floor (24 h), oldest first, as many as the count needs, are given the date their ships go.
+    const decided = rg.u.sweep();
+    expect(decided.removed).toEqual([]);
+    expect(decided.pressured).toEqual(['once00', 'once01', 'once02', 'once03']);
+    rg.time.advance(notice);
+    // When the date has come they go: single-session accounts first, oldest first.
     const report = rg.u.sweep();
     const removed = report.removed.map((r) => r.vesselId);
     expect(report.removed.every((r) => r.reason === 'pressure')).toBe(true);
@@ -268,14 +275,17 @@ describe('the pressure rule', () => {
     expect(rg.u.vessels.has('r')).toBe(true);
     expect(e.pressureFloor).toBeGreaterThan(e.pressureFloorSingleSession);
     // The shortened date is what My Ships and the census show.
-    expect(report.pressured.length).toBeGreaterThan(0);
     const next = rg.u.vessel('o04')!;
-    rg.u.accounts.get('once04')!.pressureRetention = e.pressureFloorSingleSession;
-    // (The earliest it can go: a single craft under pressure goes when its owner is past the floor, with no time as an unowned craft.)
-    expect(expiryOf(rg.u, next)).toMatchObject({ rule: 'pressureFloor', atWallMs: rg.u.accounts.get('once04')!.lastSessionWallMs + e.pressureFloorSingleSession * 1000 });
+    const account = rg.u.accounts.get('once04')!;
+    account.pressureRetention = e.pressureFloorSingleSession;
+    account.pressureAtWallMs = rg.time.wallMs() + notice;
+    // (The earliest it can go: a single craft under pressure goes at the date the rule set, with no time as an unowned craft.)
+    expect(expiryOf(rg.u, next)).toMatchObject({ rule: 'pressureFloor', atWallMs: account.pressureAtWallMs });
     // A session of the owner ends the shortening.
     seen(rg, 'once04');
-    expect(rg.u.accounts.get('once04')!.pressureRetention).toBeNull();
+    expect(account.pressureRetention).toBeNull();
+    expect(account.pressureAtWallMs).toBeNull();
+    expect(expiryOf(rg.u, next).rule).toBe('craftRetention');
     // DOWN TO THE FLOORS and no further: with the threshold at 6 of 20 the rule wants twelve gone, and takes only
     // the six whose owner was last seen a floor ago or more. Nobody seen inside its floor loses a ship to pressure.
     const tight = await rig(rulesWith({ expiry: { lobbyObjectCap: 20, pressureStart: 0.3 } }));
@@ -288,11 +298,66 @@ describe('the pressure rule', () => {
       ship(tight, `o${String(i).padStart(2, '0')}`, `once${String(i).padStart(2, '0')}`, circular(tight.mu, 7_100_000 + i * 20_000, 0.3, i));
       tight.time.advance(2 * HOUR);
     }
+    expect(tight.u.sweep().removed).toEqual([]);
+    tight.time.advance(notice);
     const second = tight.u.sweep();
     expect(second.removed.map((r) => r.vesselId)).toEqual(['o00', 'o01', 'o02', 'o03', 'o04', 'o05']);
     expect(tight.u.passiveCount).toBe(12);
     expect(tight.u.passiveCount).toBeGreaterThan(Math.floor(0.3 * 20));
     expect(tight.u.vessels.has('r')).toBe(true);
+  });
+
+  rule('pressure.notice', 'THE PRESSURE RULE IS VISIBLE BEFORE IT ACTS: a retention it shortens is set ahead by the notice, every census entry shows the date from the sweep that decided it, nothing goes before it, and a session of the owner inside the notice renews as always', async () => {
+    const rg = await rig(rulesWith({ expiry: { lobbyObjectCap: 20, pressureStart: 0.7 } }));
+    const notice = rg.u.pendingRules.pressureNotice * 1000;
+    // 16 parked ships of single-session accounts, all seen two days ago: every one is past its floor.
+    for (let i = 0; i < 16; i++) {
+      seen(rg, `a${String(i).padStart(2, '0')}`);
+      ship(rg, `s${String(i).padStart(2, '0')}`, `a${String(i).padStart(2, '0')}`, circular(rg.mu, 7_100_000 + i * 20_000, 0.3, i));
+      rg.time.advance(1000);
+    }
+    rg.time.advance(2 * DAYMS);
+    // (Every entry states its date already, as after any earlier sweep: what the census is told below is what changed.)
+    for (const rec of rg.u.vessels.values()) rec.expiresWallMs = expiryOf(rg.u, rec).atWallMs;
+    rg.effects();
+    // THE SWEEP THAT DECIDES REMOVES NOTHING. Two owners are reached (16 against a threshold of 14).
+    const decidedAt = rg.time.wallMs();
+    const first = rg.u.sweep();
+    expect(first.removed).toEqual([]);
+    expect(first.pressured).toEqual(['a00', 'a01']);
+    // Their entries show the date from now on: the census is told, My Ships shows it, and it is the notice ahead.
+    expect(pick(rg.effects(), 'census').map((c) => c.vesselId).sort()).toEqual(['s00', 's01']);
+    for (const id of ['s00', 's01']) {
+      expect(rg.u.vessel(id)!.expiresWallMs).toBe(decidedAt + notice);
+      expect(expiryOf(rg.u, rg.u.vessel(id)!)).toMatchObject({ rule: 'pressureFloor', atWallMs: decidedAt + notice });
+    }
+    expect(expiryOf(rg.u, rg.u.vessel('s02')!).rule).toBe('craftRetention');
+    // Inside the notice nothing goes, sweep after sweep, and nobody else is reached (the two count as gone).
+    for (let k = 1; k < 6; k++) {
+      rg.time.advance(notice / 6);
+      const during = rg.u.sweep();
+      expect(during.removed).toEqual([]);
+      expect(during.pressured).toEqual([]);
+      // One of the two comes back half-way: a session renews, and the next sweep reaches the next owner instead.
+      if (k === 3) {
+        seen(rg, 'a01');
+        expect(expiryOf(rg.u, rg.u.vessel('s01')!).rule).toBe('craftRetention');
+        const after = rg.u.sweep();
+        expect(after.pressured).toEqual(['a02']);
+        expect(after.removed).toEqual([]);
+        expect(rg.u.vessel('s02')!.expiresWallMs).toBe(rg.time.wallMs() + notice);
+      }
+    }
+    rg.time.advance(notice / 6);
+    // At the date: the one whose notice has run goes; the one decided half-way has half its notice left.
+    const due = rg.u.sweep();
+    expect(due.removed).toEqual([{ vesselId: 's00', reason: 'pressure' }]);
+    expect(rg.time.wallMs()).toBe(decidedAt + notice);
+    expect(rg.u.vessels.has('s01')).toBe(true);
+    expect(rg.u.vessels.has('s02')).toBe(true);
+    rg.time.advance(notice / 2);
+    expect(rg.u.sweep().removed).toEqual([{ vesselId: 's02', reason: 'pressure' }]);
+    expect(rg.u.passiveCount).toBe(14);
   });
 
   rule(['pressure.capRefusal', 'pressure.capOnlyFloors'], 'a launch is refused for the cap only when every remaining object belongs to an account seen inside its floor', async () => {
@@ -303,12 +368,20 @@ describe('the pressure rule', () => {
     }
     // Everybody was seen a moment ago: the pressure rule has nothing to take, and the cap refuses.
     expect(admitLaunch(rg.u)).toMatchObject({ ok: false });
-    // A day later the single-session accounts are past their floor: the sweep takes them and the launch goes ahead.
-    rg.time.advance(DAYMS + HOUR);
+    // The sweep of that refusal reached the two owners the count needs and SET THEIR DATE: the floor after their
+    // session (a day ahead: more than the notice). It is what their entries show from now on.
+    const first = rg.u.accounts.get('p0')!;
+    expect(expiryOf(rg.u, rg.u.vessel('s0')!)).toMatchObject({ rule: 'pressureFloor', atWallMs: first.lastSessionWallMs + rg.u.rules.expiry.pressureFloorSingleSession * 1000 });
+    // Until then the cap refuses, sweep after sweep.
+    rg.time.advance(DAYMS - HOUR);
+    expect(admitLaunch(rg.u)).toMatchObject({ ok: false });
+    expect(rg.u.passiveCount).toBe(6);
+    // A day after they were seen their date has come: the sweep takes them and the launch goes ahead.
+    rg.time.advance(2 * HOUR);
     expect(admitLaunch(rg.u)).toEqual({ ok: true });
     expect(rg.u.passiveCount).toBeLessThan(6);
-    // ONLY then: at the cap with an object that is nobody's (a piece of debris inside its retention), the sweep
-    // has nothing to take, and yet the launch is not refused: not every remaining object is a recent pilot's.
+    // THE CAP BINDS, AND WHAT IS NOBODY'S GOES FIRST: at the cap with a piece of debris inside its retention, the
+    // debris is recovered (reason `pressure`, no notice: it has no owner) and the launch goes ahead under the cap.
     const mixed = await rig(rulesWith({ expiry: { lobbyObjectCap: 6, pressureStart: 0.7 } }));
     for (let i = 0; i < 5; i++) {
       seen(mixed, `p${i}`);
@@ -316,8 +389,62 @@ describe('the pressure rule', () => {
     }
     debris(mixed, 'junk', circular(mixed.mu, 7_400_000));
     expect(mixed.u.passiveCount).toBe(6);
+    mixed.effects();
     expect(admitLaunch(mixed.u)).toEqual({ ok: true });
-    expect(mixed.u.passiveCount).toBe(6);
+    expect(mixed.u.passiveCount).toBe(5);
+    expect(pick(mixed.effects(), 'removed').map((r) => [r.vesselId, r.reason])).toEqual([['junk', 'pressure']]);
+  });
+
+  rule(['pressure.capOnlyFloors', 'pressure.capBinds'], 'at the cap unowned objects go before a launch is refused, in this order: debris, then wrecks, then unowned craft, each oldest first; a sweep never leaves the count above the cap; a launch is refused only when nothing removable is left', async () => {
+    const rg = await rig(rulesWith({ expiry: { lobbyObjectCap: 6, pressureStart: 0.9 } }));
+    const at = (k: number): ReturnType<typeof circular> => circular(rg.mu, 7_100_000 + k * 20_000, 0.3, k);
+    let k = 0;
+    // Two ships of pilots seen a moment ago; an unowned craft; a wreck; two pieces of debris, the second the older.
+    for (const p of ['p0', 'p1']) {
+      seen(rg, p);
+      ship(rg, `ship-${p}`, p, at(k++));
+    }
+    ship(rg, 'derelict', null, at(k++));
+    debris(rg, 'wreck', at(k++)).kind = 'wreck';
+    debris(rg, 'stage-new', at(k++));
+    debris(rg, 'stage-old', at(k++)).expiryBaseWallMs -= 1000;
+    rg.u.vessel('wreck')!.expiryBaseWallMs -= 5000;
+    rg.u.vessel('derelict')!.expiryBaseWallMs -= 9000;
+    expect(rg.u.passiveCount).toBe(6);
+    rg.effects();
+    const gone: string[] = [];
+    // Four launches, each admitted after ONE object that is nobody's has gone; each leaves a ship of a pilot just seen.
+    for (let n = 0; n < 4; n++) {
+      expect(admitLaunch(rg.u), `launch ${n}`).toEqual({ ok: true });
+      for (const r of pick(rg.effects(), 'removed')) {
+        expect(r.reason).toBe('pressure');
+        gone.push(r.vesselId);
+      }
+      expect(rg.u.passiveCount).toBe(5);
+      seen(rg, `q${n}`);
+      ship(rg, `ship-q${n}`, `q${n}`, at(k++));
+    }
+    // Debris first (the older piece before the newer, although the wreck and the unowned craft are older still), then the wreck, then the unowned craft.
+    expect(gone).toEqual(['stage-old', 'stage-new', 'wreck', 'derelict']);
+    // Nothing removable is left: six ships of pilots seen a moment ago. The fifth launch is refused.
+    expect(rg.u.passiveCount).toBe(6);
+    expect(admitLaunch(rg.u)).toMatchObject({ ok: false });
+    expect(pick(rg.effects(), 'removed')).toEqual([]);
+
+    // A SWEEP NEVER LEAVES THE COUNT ABOVE THE CAP: what a launch left behind above it (its spent stages) goes, oldest first.
+    const over = await rig(rulesWith({ expiry: { lobbyObjectCap: 6, pressureStart: 0.9 } }));
+    for (let i = 0; i < 5; i++) {
+      seen(over, `p${i}`);
+      ship(over, `s${i}`, `p${i}`, circular(over.mu, 7_100_000 + i * 20_000, 0.3, i));
+    }
+    for (let i = 0; i < 3; i++) {
+      debris(over, `stage${i}`, circular(over.mu, 7_400_000 + i * 20_000, 0.2, i), over.u.liveTick(), 'p4');
+      over.time.advance(1000);
+    }
+    expect(over.u.passiveCount).toBe(8);
+    const swept = over.u.sweep();
+    expect(swept.removed).toEqual([{ vesselId: 'stage0', reason: 'pressure' }, { vesselId: 'stage1', reason: 'pressure' }]);
+    expect(over.u.passiveCount).toBe(6);
   });
 });
 
@@ -326,10 +453,15 @@ describe('the pressure rule', () => {
  * has had a session before) and never return. Each launch leaves a parked ship and two spent stages. At every
  * launch the model checks the promises of 15.5 on its own books, not on the directory's.
  */
-async function churnUnderPressure(cap: number, launches: number, everyMs: number | null, regularEvery: number): Promise<{ every: number; threshold: number; refused: number; peak: number; counts: number[]; pressure: number; expired: number; pressureRegular: number; pressuredAccounts: number; shownChecked: number; unannounced: number; admittedAtCap: number; longestKeptS: number }> {
+/** The notice of the churn, s of wall time: half the single-session floor of the staging rules (the default document's hour is its 24 h floor's twenty-fourth). */
+const CHURN_NOTICE = 30;
+
+async function churnUnderPressure(cap: number, launches: number, everyMs: number | null, regularEvery: number): Promise<{ every: number; threshold: number; refused: number; peak: number; peakAfterSweep: number; counts: number[]; pressure: number; expired: number; pressureRegular: number; pressuredAccounts: number; shownChecked: number; leastNoticeS: number; stagesByPressure: number; unownedAtCap: number; admittedAtCap: number; longestKeptS: number }> {
   const defs = await loadDefs(fsDefSource());
   const staging = defs.rules!.staging!;
   const rg = await rig({ ...staging, expiry: { ...staging.expiry, lobbyObjectCap: cap } });
+  rg.u.pendingRules = { ...rg.u.pendingRules, pressureNotice: CHURN_NOTICE };
+  const noticeMs = CHURN_NOTICE * 1000;
   const e = rg.u.rules.expiry;
   const threshold = Math.floor(e.pressureStart * e.lobbyObjectCap);
   const every = everyMs ?? (staging.pads.meanCycle * 1000) / [...padsOf(rg.u).values()].length;
@@ -338,12 +470,13 @@ async function churnUnderPressure(cap: number, launches: number, everyMs: number
     account: string;
     floorMs: number;
     seenWallMs: number;
-    /** What My Ships showed at the last look: the date and its rule. */
+    /** What the census entry and My Ships showed at the last look: the date and its rule; and since when they have shown THIS date. */
     shown: { atWallMs: number | null; rule: string };
+    shownSince: number;
   }
   const live = new Map<string, Parked>();
-  const stages = new Map<string, { floorMs: number; seenWallMs: number }>();
-  const stats = { every, threshold, refused: 0, peak: 0, counts: [] as number[], pressure: 0, expired: 0, pressureRegular: 0, pressuredAccounts: 0, shownChecked: 0, unannounced: 0, admittedAtCap: 0, longestKeptS: 0 };
+  const stages = new Set<string>();
+  const stats = { every, threshold, refused: 0, peak: 0, peakAfterSweep: 0, counts: [] as number[], pressure: 0, expired: 0, pressureRegular: 0, pressuredAccounts: 0, shownChecked: 0, leastNoticeS: Infinity, stagesByPressure: 0, unownedAtCap: 0, admittedAtCap: 0, longestKeptS: 0 };
   const pressured = new Set<string>();
   for (let i = 0; i < launches; i++) {
     rg.time.advance(every);
@@ -353,12 +486,18 @@ async function churnUnderPressure(cap: number, launches: number, everyMs: number
     // What went, by the directory's own account of it.
     let regularWent = false;
     for (const r of pick(rg.effects(), 'removed')) {
-      stages.delete(r.vesselId);
+      if (stages.delete(r.vesselId) && r.reason === 'pressure') stats.stagesByPressure++;
       const parked = live.get(r.vesselId);
       if (!parked) continue;
       live.delete(r.vesselId);
       if (r.reason !== 'pressure') {
         stats.expired++;
+        continue;
+      }
+      // A ship whose owner's retention had run out is NOBODY'S (an unowned craft in its own 120 s): at the cap it
+      // goes before a launch is refused, with no notice, like a spent stage.
+      if (wall - parked.seenWallMs >= e.craftRetention * 1000) {
+        stats.unownedAtCap++;
         continue;
       }
       stats.pressure++;
@@ -368,33 +507,53 @@ async function churnUnderPressure(cap: number, launches: number, everyMs: number
       }
       // NOBODY SEEN INSIDE ITS FLOOR LOSES A SHIP TO PRESSURE.
       expect(wall - parked.seenWallMs, `${r.vesselId} went ${(wall - parked.seenWallMs) / 1000} s after its owner was seen`).toBeGreaterThanOrEqual(parked.floorMs);
-      // THE COUNTDOWN SHOWN AND THE REMOVAL. A ship whose entry showed the shortened date never goes before it. A
-      // ship the pressure rule reaches and takes in ONE sweep showed the long date until it went (counted: the
-      // rule shortens only as many owners as the count needs, oldest first, so that is the usual case).
-      if (parked.shown.rule === 'pressureFloor') {
-        expect(parked.shown.atWallMs).toBe(parked.seenWallMs + parked.floorMs);
-        expect(wall).toBeGreaterThanOrEqual(parked.shown.atWallMs!);
-        stats.shownChecked++;
-      } else {
-        expect(parked.shown.rule).toBe('craftRetention');
-        stats.unannounced++;
-      }
+      // THE RULE IS VISIBLE BEFORE IT ACTS (lead decision D-B): NO CRAFT IS EVER REMOVED WHOSE ENTRY DID NOT SHOW
+      // ITS REMOVAL TIME FOR THE WHOLE NOTICE. The entry showed the shortened date, the ship did not go before
+      // it, and the entry had shown that very date for the notice or longer.
+      expect(parked.shown.rule, `${r.vesselId} went by pressure at ${wall} (seen ${parked.seenWallMs}, floor ${parked.floorMs}; its entry showed ${JSON.stringify(parked.shown)} since ${parked.shownSince})`).toBe('pressureFloor');
+      expect(wall).toBeGreaterThanOrEqual(parked.shown.atWallMs!);
+      expect(wall - parked.shownSince, `${r.vesselId} showed its removal time for ${(wall - parked.shownSince) / 1000} s`).toBeGreaterThanOrEqual(noticeMs);
+      stats.shownChecked++;
+      stats.leastNoticeS = Math.min(stats.leastNoticeS, (wall - parked.shownSince) / 1000);
       stats.longestKeptS = Math.max(stats.longestKeptS, (wall - parked.seenWallMs) / 1000);
     }
+    // The census entries and My Ships, looked at after every sweep.
+    for (const p of live.values()) {
+      const rec = rg.u.vessel(p.id)!;
+      const view = expiryOf(rg.u, rec);
+      // (The entry of the census is the row's own date: the same as My Ships'.)
+      if (view.rule === 'pressureFloor') expect(rec.expiresWallMs).toBe(view.atWallMs);
+      if (view.atWallMs !== p.shown.atWallMs || view.rule !== p.shown.rule) p.shownSince = wall;
+      p.shown = { atWallMs: view.atWallMs, rule: view.rule };
+      if (view.rule === 'pressureFloor') pressured.add(p.account);
+    }
+    const sweptNow = rg.u.lastSweepWallMs === wall;
+    // THE CAP BINDS: after a sweep the count is never above it.
+    if (sweptNow) {
+      expect(rg.u.passiveCount).toBeLessThanOrEqual(e.lobbyObjectCap);
+      stats.peakAfterSweep = Math.max(stats.peakAfterSweep, rg.u.passiveCount);
+    }
     const pastFloor = [...live.values()].filter((p) => wall - p.seenWallMs >= p.floorMs);
-    // DOWN TO THE FLOORS UNTIL THE COUNT IS BACK UNDER THE THRESHOLD: after a sweep that left the count above it, nothing past its floor is left.
-    if (rg.u.passiveCount > threshold && rg.u.lastSweepWallMs === wall) expect(pastFloor.map((p) => p.id)).toEqual([]);
-    // SINGLE-SESSION ACCOUNTS FIRST: a regular's ship went only when no single-session account past its floor kept one.
-    if (regularWent) expect(pastFloor.filter((p) => p.floorMs === e.pressureFloorSingleSession * 1000).map((p) => p.id)).toEqual([]);
+    const unreached = pastFloor.filter((p) => p.shown.rule !== 'pressureFloor');
+    const onTheirWay = [...live.values()].filter((p) => p.shown.rule === 'pressureFloor' && wall < p.shown.atWallMs!).length;
+    // DOWN TO THE FLOORS UNTIL THE COUNT IS BACK UNDER THE THRESHOLD: after a sweep that left the count above it,
+    // nothing whose date has come is left, and the rule has reached as many owners as the count needs (or all of them).
+    if (rg.u.passiveCount > threshold && sweptNow) {
+      expect([...live.values()].filter((p) => p.shown.rule === 'pressureFloor' && wall >= p.shown.atWallMs!).map((p) => p.id)).toEqual([]);
+      if (rg.u.passiveCount - onTheirWay > threshold) expect(unreached.map((p) => p.id)).toEqual([]);
+    }
+    // SINGLE-SESSION ACCOUNTS FIRST: a regular's ship went only when every single-session account past its floor had been reached.
+    if (regularWent) expect(unreached.filter((p) => p.floorMs === e.pressureFloorSingleSession * 1000).map((p) => p.id)).toEqual([]);
     if (admitted && rg.u.passiveCount >= e.lobbyObjectCap) stats.admittedAtCap++;
     if (!admitted) {
       stats.refused++;
-      // A LAUNCH IS REFUSED FOR THE CAP ONLY WHEN EVERY REMAINING OBJECT BELONGS TO AN ACCOUNT SEEN INSIDE ITS FLOOR.
-      // (The model's own books: every passive object is a parked ship or a spent stage attributed to its launcher.)
+      // A LAUNCH IS REFUSED FOR THE CAP ONLY WHEN NOTHING REMOVABLE IS LEFT: no spent stage (what is nobody's went
+      // first), and no ship whose date has come (the model's own books: every passive object is a parked ship
+      // or a spent stage of a launch).
       expect(rg.u.passiveCount).toBeGreaterThanOrEqual(e.lobbyObjectCap);
-      expect(live.size + stages.size).toBe(rg.u.passiveCount);
-      expect(pastFloor).toEqual([]);
-      expect([...stages.values()].filter((p) => wall - p.seenWallMs >= p.floorMs)).toEqual([]);
+      expect(stages.size).toBe(0);
+      expect(live.size).toBe(rg.u.passiveCount);
+      expect([...live.values()].filter((p) => p.shown.rule === 'pressureFloor' && wall >= p.shown.atWallMs!)).toEqual([]);
       continue;
     }
     const account = `c${i}`;
@@ -405,14 +564,9 @@ async function churnUnderPressure(cap: number, launches: number, everyMs: number
     debris(rg, `stage${i}a`, circular(rg.mu, 6_800_000 + (i % 300) * 1000, 0.5, i * 2), rg.u.liveTick(), account, null);
     debris(rg, `stage${i}b`, circular(rg.mu, 6_900_000 + (i % 300) * 1000, 0.7, i * 3), rg.u.liveTick(), account, null);
     const floorMs = (regular ? e.pressureFloor : e.pressureFloorSingleSession) * 1000;
-    live.set(`ship${i}`, { id: `ship${i}`, account, floorMs, seenWallMs: wall, shown: { atWallMs: null, rule: '' } });
-    for (const id of [`stage${i}a`, `stage${i}b`]) stages.set(id, { floorMs, seenWallMs: wall });
-    // My Ships, looked at after every launch.
-    for (const p of live.values()) {
-      const view = expiryOf(rg.u, rg.u.vessel(p.id)!);
-      p.shown = { atWallMs: view.atWallMs, rule: view.rule };
-      if (view.rule === 'pressureFloor') pressured.add(p.account);
-    }
+    const view = expiryOf(rg.u, rg.u.vessel(`ship${i}`)!);
+    live.set(`ship${i}`, { id: `ship${i}`, account, floorMs, seenWallMs: wall, shown: { atWallMs: view.atWallMs, rule: view.rule }, shownSince: wall });
+    for (const id of [`stage${i}a`, `stage${i}b`]) stages.add(id);
     if (rg.u.passiveCount > stats.peak) stats.peak = rg.u.passiveCount;
     if (i % Math.floor(launches / 10) === Math.floor(launches / 10) - 1) stats.counts.push(rg.u.passiveCount);
     if (i % 512 === 0) {
@@ -432,34 +586,45 @@ describe('churn where the pressure rule must engage (ARCHITECTURE 15.5, 28.2; le
     expect(s.pressure).toBeGreaterThan(9_000);
     expect(s.refused).toBe(0);
     expect(s.peak).toBeLessThan(100);
-    // The plateau is the threshold and what one launch adds before the next sweep.
+    // The plateau is the threshold, the ships whose notice is running, and what one launch adds before the next sweep.
+    const pipeline = Math.ceil((CHURN_NOTICE * 1000) / s.every);
     for (const c of s.counts.slice(1)) {
       expect(c).toBeGreaterThanOrEqual(s.threshold);
-      expect(c).toBeLessThanOrEqual(s.threshold + 3);
+      expect(c).toBeLessThanOrEqual(s.threshold + pipeline + 3);
     }
     expect(s.admittedAtCap).toBe(0);
-    expect(s.shownChecked + s.unannounced).toBe(s.pressure);
-    console.log(`churn under pressure, staging rules with a cap of 100 (threshold ${s.threshold}): 10,000 launches at one per ${(s.every / 1000).toFixed(1)} s; passive count by 1,000 launches ${s.counts.join(', ')}; peak ${s.peak}; ${s.pressure} ships went by pressure (${s.pressureRegular} of regulars), ${s.expired} by their own date; 0 launches refused; a ship was kept at most ${s.longestKeptS.toFixed(0)} s after its owner's session (floors 60 s and 180 s; 960 s without pressure); of the removals by pressure ${s.shownChecked} had shown the shortened date before (none went before it) and ${s.unannounced} showed the long date until the sweep that took them; ${s.pressuredAccounts} accounts showed a shortened date at some launch`);
+    // EVERY removal by pressure had shown its date for the whole notice (asserted at each; counted here).
+    expect(s.shownChecked).toBe(s.pressure);
+    expect(s.leastNoticeS).toBeGreaterThanOrEqual(CHURN_NOTICE);
+    console.log(`churn under pressure, staging rules with a cap of 100 (threshold ${s.threshold}) and a notice of ${CHURN_NOTICE} s: 10,000 launches at one per ${(s.every / 1000).toFixed(1)} s; passive count by 1,000 launches ${s.counts.join(', ')}; peak ${s.peak} (${s.peakAfterSweep} after a sweep); ${s.pressure} ships went by pressure (${s.pressureRegular} of regulars), ${s.expired} by their own date; 0 launches refused; a ship was kept at most ${s.longestKeptS.toFixed(0)} s after its owner's session (floors 60 s and 180 s; 960 s without pressure); EVERY ONE of the ${s.shownChecked} removals by pressure had shown its removal time for ${s.leastNoticeS.toFixed(0)} s or longer before it went, none before the date; ${s.pressuredAccounts} accounts showed a shortened date`);
   }, 300_000);
 
   it('a cap inside the floors: launches are refused, each one only while every remaining object belongs to an account seen inside its floor, and the count never passes the cap', async () => {
     // Ten launches fall inside the single-session floor (60 s at one per 6 s): a cap of 8 is reached by ships whose owners were all just seen.
     const s = await churnUnderPressure(8, 3_000, null, 25);
     expect(s.refused).toBeGreaterThan(300);
-    expect(s.pressure).toBeGreaterThan(1_000);
-    // The cap is judged when a launch is admitted: no launch was admitted at or above it. What an admitted launch
-    // then leaves (here its ship and two spent stages, the stages for their 5 s) stands above the count it was admitted at.
+    expect(s.pressure).toBeGreaterThan(500);
+    // THE CAP BINDS: no launch was admitted at or above it, and after every sweep the count is at most the cap
+    // (asserted at each). Between two sweeps it stands above it by what the launch admitted last left: its ship
+    // and its two spent stages.
     expect(s.admittedAtCap).toBe(0);
+    expect(s.peakAfterSweep).toBeLessThanOrEqual(8);
     expect(s.peak).toBeLessThanOrEqual(8 + 2);
-    console.log(`churn at a cap of 8 (threshold ${s.threshold}): 3,000 launch attempts at one per ${(s.every / 1000).toFixed(1)} s; ${s.refused} refused (every remaining object was a recent pilot's each time), none admitted at the cap, peak ${s.peak} (the cap and the two stages of the launch admitted last), ${s.pressure} ships went by pressure, ${s.shownChecked} after showing the shortened date`);
+    expect(s.shownChecked).toBe(s.pressure);
+    expect(s.leastNoticeS).toBeGreaterThanOrEqual(CHURN_NOTICE);
+    console.log(`churn at a cap of 8 (threshold ${s.threshold}): 3,000 launch attempts at one per ${(s.every / 1000).toFixed(1)} s; ${s.refused} refused (each with no spent stage left and no ship whose date had come), none admitted at the cap, at most ${s.peakAfterSweep} after a sweep and ${s.peak} between two (the two stages of the launch admitted last), ${s.pressure} ships went by pressure, each after showing its date for ${s.leastNoticeS.toFixed(0)} s or longer; ${s.stagesByPressure} spent stages went at the cap`);
   }, 300_000);
 
-  it('the same cap with spent stages among the objects at every admission (launches three times as fast as the stages expire): the stages are their launchers\' and count like their ships', async () => {
+  it('the same cap with spent stages among the objects at every admission (launches three times as fast as the stages expire): the stages go before a launch is refused', async () => {
     const s = await churnUnderPressure(8, 3_000, 2_000, 25);
     expect(s.refused).toBeGreaterThan(1_000);
     expect(s.admittedAtCap).toBe(0);
+    expect(s.peakAfterSweep).toBeLessThanOrEqual(8);
     expect(s.peak).toBeLessThanOrEqual(8 + 2);
-    console.log(`churn at a cap of 8 with stages about (one launch attempt per 2 s, stages kept 5 s): ${s.refused} of 3,000 refused, none admitted at the cap, peak ${s.peak}, ${s.pressure} ships went by pressure`);
+    // What is nobody's went first: spent stages were taken at the cap (reason `pressure`), and no launch was refused while one was left.
+    expect(s.stagesByPressure).toBeGreaterThan(100);
+    expect(s.shownChecked).toBe(s.pressure);
+    console.log(`churn at a cap of 8 with stages about (one launch attempt per 2 s, stages kept 5 s): ${s.refused} of 3,000 refused (none while a spent stage was left), none admitted at the cap, at most ${s.peakAfterSweep} after a sweep, peak ${s.peak}; ${s.stagesByPressure} spent stages and ${s.pressure} ships went by pressure`);
   }, 300_000);
 });
 

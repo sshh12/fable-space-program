@@ -206,6 +206,11 @@ export interface AccountRec {
   cooldowns: Map<string, number>;
   /** Retention shortened by the pressure rule, s; null = the rules' retention. */
   pressureRetention: number | null;
+  /**
+   * The wall time the pressure rule set for the account's craft to go, ms (lead decision D-B): the floor after its
+   * last session, and at least the notice after the sweep that decided it. Null = not shortened. Any session ends it.
+   */
+  pressureAtWallMs: number | null;
 }
 
 /** The session of an account: at most one (a second one takes the first over). */

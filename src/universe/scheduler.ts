@@ -20,7 +20,7 @@
  * tick when it arrives later (a late command is re-timed, never refused for being late); a stamp beyond
  * `clock(up) + roundTripAllowance` is dropped. Every accepted input is acknowledged with its applied tick.
  */
-import { DEFAULT_SCHEDULER_RULES, type InputAcceptance, type IslandFacts, type IslandPlan, type Lane, type SchedulerRules, type StepBudget } from '@/core/contracts/universe';
+import type { InputAcceptance, IslandFacts, IslandPlan, Lane, StepBudget } from '@/core/contracts/universe';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import { committedTick, scheduleTick } from './clock';
 import type { UniverseCore } from './core';
@@ -48,16 +48,16 @@ export function laneOf(u: UniverseCore, island: IslandRec, clock: ClockRec, fact
 }
 
 /** The commit lag of an island, ticks (6.2). */
-export function commitLagTicks(u: UniverseCore, lane: Lane, facts: IslandFacts, s: SchedulerRules): number {
+export function commitLagTicks(u: UniverseCore, lane: Lane, facts: IslandFacts): number {
   if (lane !== 'trailing' || facts.thresholdWatch) return 0;
-  const cap = u.rules.time.lagCap;
-  if (facts.tau === null) return ticksOf(cap);
-  if (facts.tau <= s.lagZeroTau) return 0;
-  return Math.max(0, Math.floor(Math.min(cap, facts.tau / s.lagTauDivisor) * TPS));
+  const t = u.rules.time;
+  if (facts.tau === null) return ticksOf(t.lagCap);
+  if (facts.tau <= t.lagZeroTau) return 0;
+  return Math.max(0, Math.floor(Math.min(t.lagCap, facts.tau / t.lagTauDivisor) * TPS));
 }
 
 /** The plan of one island at the budget's up-time. Null when the island or its clock is gone. */
-export function planIsland(u: UniverseCore, islandId: string, budget: StepBudget, facts: IslandFacts, s: SchedulerRules = DEFAULT_SCHEDULER_RULES): IslandPlan | null {
+export function planIsland(u: UniverseCore, islandId: string, budget: StepBudget, facts: IslandFacts): IslandPlan | null {
   const island = u.islands.get(islandId);
   const clock = island ? u.clocks.get(island.clockId) : null;
   if (!island || !clock || island.dissolved) return null;
@@ -73,10 +73,10 @@ export function planIsland(u: UniverseCore, islandId: string, budget: StepBudget
   // holds it only AT the merge tick.
   if (heldFor.some((h) => h !== 'merge')) limitTick = tick;
   if (limitTick !== null && limitTick < tick) limitTick = tick;
-  const lagTicks = commitLagTicks(u, lane, facts, s);
+  const lagTicks = commitLagTicks(u, lane, facts);
   const due = targetTick === null ? tick : targetTick - lagTicks;
   const dueTick = Math.max(tick, limitTick === null ? due : Math.min(limitTick, due));
-  const acceptanceTicks = lane === 'realTime' ? s.jitterControlTicks * CONTROL_TICK_STEPS : lagTicks;
+  const acceptanceTicks = lane === 'realTime' ? u.rules.time.jitterControlTicks * CONTROL_TICK_STEPS : lagTicks;
   const size = island.vessels.size + island.copies.size;
   return {
     islandId,
@@ -97,11 +97,11 @@ export function planIsland(u: UniverseCore, islandId: string, budget: StepBudget
 }
 
 /** The plans of every island, in the order an executor serves them: the real-time lane first, then trailing, then deferred; by island id within a lane. */
-export function planIslands(u: UniverseCore, budget: StepBudget, factsOf: (islandId: string) => IslandFacts | null, s: SchedulerRules = DEFAULT_SCHEDULER_RULES): IslandPlan[] {
+export function planIslands(u: UniverseCore, budget: StepBudget, factsOf: (islandId: string) => IslandFacts | null): IslandPlan[] {
   const out: IslandPlan[] = [];
   for (const id of [...u.islands.keys()].sort()) {
     const facts = factsOf(id);
-    const plan = facts ? planIsland(u, id, budget, facts, s) : null;
+    const plan = facts ? planIsland(u, id, budget, facts) : null;
     if (plan) out.push(plan);
   }
   const rank: Record<Lane, number> = { realTime: 0, trailing: 1, deferred: 2 };

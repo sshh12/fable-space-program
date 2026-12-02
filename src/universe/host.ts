@@ -44,7 +44,7 @@ import type { ControlInputs } from '@/core/contracts/controls';
 import type { SimEvent } from '@/core/contracts/sim';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
-import { DEFAULT_SCHEDULER_RULES, type InputAcceptance, type IslandFacts, type IslandPlan, type JournalRow, type RemovalReason, type SchedulerRules, type StepBudget } from '@/core/contracts/universe';
+import type { InputAcceptance, IslandFacts, IslandPlan, JournalRow, RemovalReason, StepBudget } from '@/core/contracts/universe';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import {
@@ -133,7 +133,6 @@ export interface HostOptions {
   terrain: TerrainProvider;
   /** The terrain request policy every island of the host pins its discs with. Default: one of its own. */
   policy?: TerrainPolicy;
-  scheduler?: SchedulerRules;
   /** Journal the operations of steps too (`Island.recordOps`): a host that sends operations to replicas. Default false. */
   recordOps?: boolean;
   /**
@@ -226,7 +225,6 @@ export class UniverseHost {
   readonly frames: BodyFrames;
   readonly policy: TerrainPolicy;
   readonly terrain: TerrainProvider;
-  readonly scheduler: SchedulerRules;
   readonly islands = new Map<string, HostedIsland>();
   listener: HostListener = {};
   /** Further listeners beside `listener` (the assembler of the wire's messages, ./messages.ts), told after it, in order. */
@@ -274,7 +272,6 @@ export class UniverseHost {
     // (The rules' lost distance: an open patch about the root is predicted that far, as the islands predict it.)
     this.frames = new BodyFrames(this.u.system, options.terrain, {}, this.u.rules.expiry.lostDistance);
     this.policy = options.policy ?? new TerrainPolicy(options.terrain);
-    this.scheduler = options.scheduler ?? DEFAULT_SCHEDULER_RULES;
     this.recordOps = options.recordOps ?? false;
     this.padDuties = options.padDuties ?? true;
     this.materialise = options.materialise ?? null;
@@ -1226,7 +1223,7 @@ export class UniverseHost {
     const island = h.island;
     const tick = island.tick;
     const list = this.neighbours.get(h.id);
-    const refresh = Math.max(CONTROL_TICK_STEPS, Math.round(this.scheduler.neighbourRefresh * TPS));
+    const refresh = Math.max(CONTROL_TICK_STEPS, Math.round(this.u.rules.claim.neighbourRefresh * TPS));
     let horizon = list ? Math.max(CONTROL_TICK_STEPS, list.tick + refresh - tick) : refresh;
     const look = (r: Vec3, v: Vec3, radius: number): void => {
       const tau = island.reach({ r, v, radius }).tau;
@@ -1377,7 +1374,7 @@ export class UniverseHost {
     const u = this.u;
     const island = h.island;
     const tick = island.tick;
-    const refresh = Math.max(1, Math.round(this.scheduler.neighbourRefresh * TPS));
+    const refresh = Math.max(1, Math.round(this.u.rules.claim.neighbourRefresh * TPS));
     let list = this.neighbours.get(h.id);
     if (!list || tick < list.tick || tick - list.tick >= refresh || list.bodyId !== island.bodyId) {
       list = { tick, bodyId: island.bodyId, ids: this.scanNeighbours(h) };
@@ -1438,7 +1435,7 @@ export class UniverseHost {
       extent = Math.max(extent, v3.dist(s.r, anchor.r) + structureOf(m.vessel).boundingRadius);
     }
     const c = u.rules.claim;
-    const seconds = this.scheduler.neighbourRefresh;
+    const seconds = this.u.rules.claim.neighbourRefresh;
     const out: string[] = [];
     // THE RADIAL BAND: a row whose conic stays outside the shell the island can reach before the next refresh is
     // not propagated at all. The shell: the anchor's radius, the island's extent, and the slack below with the
@@ -1751,9 +1748,9 @@ export class UniverseHost {
    */
   run(budget: StepBudget, options: { maxSteps?: number; deferredTicks?: number } = {}): IslandPlan[] {
     this.settle();
-    const plans = this.u.plan(budget, (id) => this.factsOf(id), this.scheduler);
+    const plans = this.u.plan(budget, (id) => this.factsOf(id));
     const maxSteps = options.maxSteps ?? Infinity;
-    const deferred = options.deferredTicks ?? Math.max(1, Math.round(this.scheduler.deferredSlice * TPS));
+    const deferred = options.deferredTicks ?? Math.max(1, Math.round(this.u.rules.time.deferredSlice * TPS));
     for (const plan of plans) {
       const h = this.islands.get(plan.islandId);
       if (!h) continue;

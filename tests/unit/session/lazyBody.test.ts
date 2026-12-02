@@ -3,10 +3,12 @@
  * island holds the body of an away world while a member is within reach of its ground, and does not move
  * until that body is in; the session's clock is every island's and the far set's, so it is HELD with them:
  * `held`, and `terrainPending()` asks for what is needed. When the terrain authority REFUSES a body for its
- * byte budget the wait stays open for ever: the session says so in the two ways a session has,
- * `terrainRefusal()` for a headless caller (asked BEFORE it awaits) and `time.limitedBy` (kind 'held', the
- * authority's sentence) for a player; a step or an advance asked of it does nothing. A launch whose pad cannot
- * be loaded is refused with the same sentence. Skipped without the baked tiles.
+ * byte budget the clock stays held and NOTHING IS LEFT TO AWAIT: the policy's promise settles at the refusal
+ * and `terrainPending()` is null while the refusal stands (sim-minors N1). The session says so in the two ways
+ * a session has, `terrainRefusal()` for a headless caller (asked after every `terrainPending()`, as the
+ * pilot's runner does) and `time.limitedBy` (kind 'held', the authority's sentence) for a player; a step or
+ * an advance asked of it does nothing. A launch whose pad cannot be loaded is refused with the same sentence.
+ * Skipped without the baked tiles.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
@@ -76,14 +78,18 @@ describe.skipIf(!hasTiles(FIRST, SECOND))('a LocalSession whose terrain authorit
     second.r = { x: at.r[0], y: at.r[1], z: at.r[2] };
     second.v = { x: at.v[0], y: at.v[1], z: at.v[2] };
     sim.addVessel(second, SECOND);
-    // The protocol of a headless caller: ask for a refusal BEFORE awaiting; a refused request never settles.
+    // The protocol of a headless caller: await what is pending, and ask for a refusal after every look (the
+    // promise of a refused request SETTLES: it is not awaited for ever).
     let waited = 0;
     for (let p = sim.terrainPending(); p !== null && sim.terrainRefusal() === null && waited < 64; p = sim.terrainPending(), waited++) await p;
+    expect(waited).toBeLessThan(64);
     const refusal = sim.terrainRefusal();
     expect(refusal).not.toBeNull();
     expect(refusal).toMatchObject({ reason: 'overBudget', bodyId: SECOND });
     expect(sim.held).toBe(true);
-    expect(sim.terrainPending()).not.toBeNull();
+    // While the refusal stands nothing is pending: the clock is held, and the refusal is what a caller is told.
+    expect(sim.terrainPending()).toBeNull();
+    expect(sim.terrainRefusal()).toMatchObject({ reason: 'overBudget', bodyId: SECOND });
     expect(terrain.loadedBodies()).toEqual([FIRST]);
     // What the player is told: the time strip is limited by the hold, with the authority's sentence; no warp.
     const s = sim.peek();

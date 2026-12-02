@@ -64,8 +64,8 @@ describe('measured: the neighbour list (ARCHITECTURE 7.3; hand-off 1.L)', () => 
         let listed = 0;
         for (const id of ids) listed += rg.host.neighboursOf(id).length;
         const perScan = (performance.now() - t0) / ids.length;
-        const share = (perScan * count) / (rg.host.scheduler.neighbourRefresh * 1000);
-        lines.push(`  ${count} islands ${where}: ${perScan.toFixed(2)} ms a scan, ${(listed / count).toFixed(1)} rows listed an island, ${(share * 100).toFixed(1)} % of one core at a refresh every ${rg.host.scheduler.neighbourRefresh} s`);
+        const share = (perScan * count) / (rg.u.rules.claim.neighbourRefresh * 1000);
+        lines.push(`  ${count} islands ${where}: ${perScan.toFixed(2)} ms a scan, ${(listed / count).toFixed(1)} rows listed an island, ${(share * 100).toFixed(1)} % of one core at a refresh every ${rg.u.rules.claim.neighbourRefresh} s`);
         if (count === 1) expect(perScan).toBeLessThan(200);
       }
     }
