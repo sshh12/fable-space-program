@@ -355,6 +355,55 @@ describe('U4: the claim in three steps', () => {
     expect(station.status).toBe('passive');
   });
 
+  // FOUND BY BUILDER 3D (the repeated stranger claim of 28.2, written whole): reserve at +0, jump on a clock of
+  // one's own, commit where the jump lands. Before the fix the copy and its grant travelled with the island: the
+  // commit put the head of another owner's ship 40 days ahead, past `liveTick + advanceLimit` (30 days).
+  rule('U4.release.jump', 'RELEASE at a jump: a reservation does not travel through a jump of its island, so a stranger cannot reserve a parked ship at +0, jump 40 days on a clock of its own and commit it there', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 30_000_000);
+    const parked = ship(rg, 'parked', 'sam', s);
+    ship(rg, 'tug', 'mal', beside(s, { x: 150, y: 0, z: 0 }));
+    rg.u.account('sam');
+    fly(rg, 'mal', 'tug');
+    // A clock of the stranger's own, at 1x.
+    rg.u.timeRequest('mal', rg.u.liveTick(), { kind: 'setRate', warpIndex: 1 });
+    const clock = rg.u.clocks.get(rg.u.pilots.get('mal')!.clockId!)!;
+    rg.u.timeRequest('mal', rg.u.tickOf(clock), { kind: 'setRate', warpIndex: 0 });
+    const island = rg.u.islandOf('tug')!;
+    expect(rg.u.admit(island.id, 'parked').ok).toBe(true);
+    expect(rg.u.reserve(island.id, island.epoch, 'parked').ok).toBe(true);
+    const live = rg.u.liveTick();
+    const limit = live + rg.u.rules.time.advanceLimitDefault * TPS;
+    const head = parked.headTick;
+    const left = island.tick;
+    rg.effects();
+    // The jump is the stranger's own to make (its craft is its own): 40 days, past the parked ship's 30.
+    const to = live + 40 * DAY;
+    expect(to).toBeGreaterThan(limit);
+    expect(rg.u.timeRequest('mal', rg.u.tickOf(clock), { kind: 'jumpToTick', tick: to })).toMatchObject({ ok: true });
+    expect(island.tick).toBe(to);
+    // The island parted from its copy at the tick it left: the grant ended there, journaled, and the ship is as it was.
+    expect(island.copies.size).toBe(0);
+    expect(parked.reservation).toBeNull();
+    expect(parked.headTick).toBe(head);
+    expect(parked.status).toBe('passive');
+    const inputs = pick(rg.effects(), 'islandInput').filter((e) => e.islandId === island.id).map((e) => e.input);
+    expect(inputs.filter((i) => i.kind === 'remove' || i.kind === 'reservation')).toMatchObject([
+      { kind: 'remove', vesselId: 'parked', reason: 'left', tick: left },
+      { kind: 'reservation', vesselId: 'parked', state: 'none', tick: left },
+    ]);
+    rg.u.flush();
+    expect(rg.storage.writes('reservation').map((w) => [w.result, w.tick])).toEqual([['granted', left], ['released', left]]);
+    // Where it landed there is nothing to commit, and nothing to admit: the ship is not available this far ahead.
+    expect(rg.u.commit(island.id, island.epoch, 'parked')).toMatchObject({ ok: false, reason: 'No reservation' });
+    expect(rg.u.admit(island.id, 'parked')).toMatchObject({ ok: false, reason: 'Not available this far ahead' });
+    expect(parked.headTick).toBe(head);
+    expect(parked.headTick).toBeLessThanOrEqual(rg.u.liveTick() + rg.u.rules.time.advanceLimitDefault * TPS);
+    // Nothing the stranger did moved the owner's limit for anybody else.
+    expect(solidWindow(rg.u, parked, 'zed', live).toTick).toBe(rg.u.liveTick() + rg.u.rules.time.advanceLimitDefault * TPS);
+    expect(solidWindow(rg.u, parked, 'sam', live).toTick).toBe(TICK_FOR_EVER);
+  });
+
   rule(['U4.reserve.exclusive', 'U4.losing.remove', 'U4.losing.offer'], 'LOSING: the denied island loses its copy at the stamped tick and its pilot is offered a jump (behind) or hold and ask-to-advance (ahead)', async () => {
     const rg = await stationAndFerry();
     const island = rg.u.islandOf('ferry')!;

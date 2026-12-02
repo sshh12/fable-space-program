@@ -39,6 +39,7 @@ export const RULE_SWITCHES = {
   'U4.release.delay': ['U4', 'a reservation is not released after reservationReleaseDelay outside the armed margin (claims.tickClaims)'],
   'U4.release.dissolve': ['U4', 'a dissolved island keeps its reservations (islands.dissolveIsland)'],
   'U4.release.fence': ['U4', 'a fenced island keeps its reservations (islands.fenceIsland)'],
+  'U4.release.jump': ['U4/U8', 'an island that jumps keeps its copies and their reservations: they travel with it (timeRules.leaveCopies)'],
   'U4.losing.remove': ['U4', 'a denied copy stays in the island (claims.requestReservation)'],
   'U4.losing.offer': ['U4', 'the loser gets no offer by relation (claims.offerByRelation)'],
   'U4.order': ['U4', 'a removal acts on a reserved row at once, behind the holder\'s back (expiry.removeVessel)'],

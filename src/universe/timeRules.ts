@@ -10,6 +10,7 @@
 import { WARP_LEVELS } from '@/core/contracts/defs';
 import type { TimeRequest } from '@/core/contracts/net';
 import { chainHorizon } from '@/sim/orbit/conjunction';
+import { releaseCopy } from './claims';
 import { scheduleTick } from './clock';
 import { dropClockIfEmpty, forkVessel, mayLeave, moveVesselToClock, newPrivateClock, planClock, rebind, settle, touchClock } from './clockPlan';
 import type { UniverseCore } from './core';
@@ -364,6 +365,23 @@ export function planChainedJump(u: UniverseCore, rec: VesselRec, accountIds: rea
   return null;
 }
 
+/**
+ * U4, U8: A RESERVATION DOES NOT TRAVEL THROUGH A JUMP. The islands of a clock that is about to jump (its
+ * host's jump, an advance for a visitor) part from their copies at the tick they leave: an uncommitted
+ * reservation ends there, as a journaled release, and the vessel is exactly as it was. A grant was made for
+ * the island's tick inside the solid window and the carry limit (U2, 5.2); the tick the island lands at is
+ * another one, and what is solid and near there is admitted and reserved afresh under the window of THAT
+ * tick. (Otherwise a stranger reserves a parked ship at +0, jumps on a clock of its own and commits where it
+ * lands: the ship's head is then wherever the stranger went, past `liveTick + advanceLimit`.)
+ */
+function leaveCopies(u: UniverseCore, clock: ClockRec): void {
+  if (ruleOff('U4.release.jump')) return;
+  for (const island of [...u.islands.values()]) {
+    if (island.clockId !== clock.id || island.dissolved) continue;
+    for (const copy of [...island.copies.values()]) releaseCopy(u, island, copy.vesselId, 'parted');
+  }
+}
+
 function jumpToTick(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: VesselRec, tick: number, toTick: number): TimeAnswer {
   if (toTick <= tick && !ruleOff('U1.jumpBack')) return refuse('You can only move forward');
   if (ruleOff('U8.jump')) return refuse('There are no jumps');
@@ -386,7 +404,8 @@ function jumpToTick(u: UniverseCore, pilot: PilotRec, clock: ClockRec, rec: Vess
     }
     const shed = shedGuests(u, clock, pilot.accountId, tick, Math.min(clock.rate, 1));
     if (shed) return shed;
-    // What the clock merely paced does not jump with it (5.1).
+    // What the clock merely paced does not jump with it (5.1), and neither does what its islands had reserved.
+    leaveCopies(u, clock);
     repaceFrom(u, clock);
   }
   setAccepted(u, target, pilot.accountId, aboard);
@@ -702,6 +721,7 @@ function finishAdvance(u: UniverseCore, group: ClockRec, proposal: ProposalRec, 
   }
   group.acceptedBy = new Set(proposal.accepted);
   for (const m of group.members.values()) m.accepted = proposal.accepted.has(m.accountId);
+  leaveCopies(u, group);
   repaceFrom(u, group);
   for (const id of [...group.vessels].sort()) {
     const rec = u.vessels.get(id);
