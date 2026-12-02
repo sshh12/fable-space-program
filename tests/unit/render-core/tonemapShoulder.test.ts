@@ -175,3 +175,94 @@ describe('the candidates with a long shoulder: the shader', () => {
     expect(tonemapWgsl(3)).not.toBe(tonemapWgsl(4));
   });
 });
+
+describe('the long shoulder PER CHANNEL (looks 5 and 6; the lead\'s decision of 2026-12-01 on looks 3 and 4)', () => {
+  const PER: Look[] = [5, 6];
+
+  it('look 5 is the shoulder per channel, look 6 the same with four tenths of the hue held; both have the knee at sunlit white and are white at 16', () => {
+    expect(LONG_SHOULDER[5]).toEqual({ knee: 1, white: 16, power: 2, desaturate: 1.5, perChannel: true, hue: 0 });
+    expect(LONG_SHOULDER[6]).toEqual({ knee: 1, white: 16, power: 2, desaturate: 1.5, perChannel: true, hue: 0.4 });
+  });
+
+  it('at and under sunlit white every colour has look 2\'s numbers exactly, and a grey has look 3\'s curve above it', () => {
+    let seed = 777;
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let i = 0; i < 5000; i++) {
+      const c = scaled([random(), random(), random()], 0.99);
+      for (const look of PER) expect(displayLinear(c, look)).toEqual(displayLinear(c, 2));
+    }
+    for (const look of PER) {
+      // (Within a hundredth of a level: a grey is not exactly neutral on the inset primaries.)
+      for (const x of [1.3, 2, 4, 8, 12, 16, 30]) expect(Math.abs(grey(x, look) - grey(x, 3))).toBeLessThan(0.02);
+      let last = 0;
+      for (let e = -3; e <= 4.2; e += 0.01) {
+        const g = grey(2 ** e, look);
+        expect(g).toBeGreaterThanOrEqual(last - 1e-9);
+        last = g;
+      }
+      expect(grey(15, look)).toBeLessThan(255);
+    }
+  });
+
+  it('look 5: a bright saturated light goes to white as it gets brighter (a white core inside an orange edge), where look 3 kept it orange', () => {
+    // The orange at the knee, at four times and at sixteen times: its blue channel of 255.
+    const blue = (k: number, look: Look): number => code(agxDisplayLinear(scaled(ORANGE, k), look)[2]);
+    expect(blue(1, 5)).toBeCloseTo(blue(1, 2), 6);
+    expect(blue(4, 5)).toBeGreaterThan(243);
+    expect(blue(4, 3)).toBeLessThan(205);
+    expect(blue(16, 5)).toBeGreaterThan(252);
+    // Its hue moves on the way (orange to yellow-white), as with look 2; no channel falls by more than four levels
+    // (the red one, which look 2's saturation clips at the knee, comes down to its own curve: 255 -> 252).
+    expect(Math.abs(hue(agxDisplayLinear(scaled(ORANGE, 2), 5)) - hue(agxDisplayLinear(scaled(ORANGE, 1), 5)))).toBeGreaterThan(20);
+    for (const c of [ORANGE, BLUE, YELLOW]) {
+      const top = [0, 0, 0];
+      let lastY = -1;
+      for (let e = -3; e <= 4.4; e += 0.01) {
+        const d = agxDisplayLinear(scaled(c, 2 ** e), 5);
+        const codes = d.map(code);
+        for (let i = 0; i < 3; i++) {
+          expect(codes[i]!).toBeGreaterThan(top[i]! - 4);
+          top[i] = Math.max(top[i]!, codes[i]!);
+        }
+        expect(luma(d)).toBeGreaterThanOrEqual(lastY - 1e-9);
+        lastY = luma(d);
+      }
+    }
+  });
+
+  it('look 6 stands between: warmer than look 5 and whiter than look 3 above the knee, on the knee\'s hue within 10 degrees, brighter all the way', () => {
+    const at = (k: number, look: Look): number[] => agxDisplayLinear(scaled(ORANGE, k), look).map(code);
+    expect(at(3, 6)[2]!).toBeLessThan(at(3, 5)[2]! - 15);
+    expect(at(3, 6)[2]!).toBeGreaterThan(at(3, 3)[2]! + 10);
+    for (const k of [3, 4, 8]) expect(Math.abs(hue(agxDisplayLinear(scaled(ORANGE, k), 6)) - hue(agxDisplayLinear(scaled(ORANGE, 1), 6)))).toBeLessThan(10);
+    for (const c of [ORANGE, BLUE, YELLOW, [1, 0.1, 0.1] as Rgb]) {
+      let lastY = -1;
+      for (let e = -3; e <= 4.4; e += 0.01) {
+        const y = luma(agxDisplayLinear(scaled(c, 2 ** e), 6));
+        expect(y).toBeGreaterThanOrEqual(lastY - 1e-9);
+        lastY = y;
+      }
+      for (const x of agxDisplayLinear(scaled(c, 40), 6).map(code)) expect(x).toBeGreaterThan(253);
+    }
+  });
+
+  it('the shader: look 2\'s lines with each channel\'s curve extended; look 6 adds the held share; nothing else differs', () => {
+    const two = tonemapWgsl(2);
+    for (const look of PER) {
+      const text = tonemapWgsl(look);
+      expect(text).toContain('let camGrey2 = select(');
+      expect(text).toContain('let camGrey = select(');
+      expect(text).toContain(two.split('\n').find((l) => l.includes('let camMix ='))!);
+      expect(text).toContain(two.split('\n').find((l) => l.includes('v = mix(v, pow(max(camGrey'))!);
+      expect(text.split('fn displayTransform')[1]).toBe(two.split('fn displayTransform')[1]);
+      const curve = (t: string): string => t.slice(t.indexOf('fn agx('), t.indexOf('fn displayTransform'));
+      expect(curve(tonemapBaseWgsl(look))).toBe(curve(text));
+    }
+    expect(tonemapWgsl(5)).not.toContain('camLook2');
+    expect(tonemapWgsl(6)).toContain('fn camLook2(lin: vec3f) -> vec3f {');
+    expect(tonemapWgsl(6)).toContain('let camAtKnee = camLook2(lin * (1.000000000 / camM));');
+  });
+});

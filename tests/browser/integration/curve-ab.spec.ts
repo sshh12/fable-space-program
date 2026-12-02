@@ -596,16 +596,17 @@ test(`meter2 (${PHASE}): splashdown-at-dawn (the real app, the test pilot down t
 // ------------------------------------- the candidates with a long shoulder beside look 2, on the same frames (shoulder)
 //
 // CURVE_AB=shoulder: every reference checkpoint captured as the image gate captures it with look 2 (held against its
-// reference image on disk), then the SAME frame again with the tonemap pass under each candidate (looks 3 and 4:
+// reference image on disk), then the SAME frame again with the tonemap pass under each candidate (looks 5 and 6, the
+// lead's "3b" and "3c"; the first round of 2026-12-01 was looks 3 and 4, kept under shoulder-held*/:
 // `__core.setLook`, the meter's rules untouched), with what differs counted; contact sheets shoulder-*.png for the
 // scenes of the lead's list, the overcast splashdown, the lunar surface and three instants of the dawn splashdown.
 
 const SH = path.join(OUT, 'shoulder');
-const SH_LOOKS = [2, 3, 4] as const;
+const SH_LOOKS = [2, 5, 6] as const;
 const SH_LABELS: Record<number, string> = {
   2: 'look 2 as it is (white at 2.33 pre-exposed)',
-  3: 'CANDIDATE (look 3): look 2 up to sunlit white (1.0), a shoulder to white at 16, the hue held',
-  4: 'VARIANT (look 4): the knee at 0.76 (sunlit white at 229, not 241), a shoulder to white at 16, the hue held',
+  5: 'LOOK 3b (corelook=5): look 2 up to sunlit white, the long shoulder PER CHANNEL, white at 16',
+  6: 'LOOK 3c (corelook=6): 3b with four tenths of the hue held',
 };
 const SH_SHEETS: Record<string, string> = {
   'pad-sunset': 'The pad at sunset, the sun 3 degrees up',
@@ -644,9 +645,29 @@ function differing(a: Buffer, b: Buffer): { pixels: number; underWhite: number; 
   return { pixels, underWhite, underWhiteMax, share: pixels / n };
 }
 
-const captionS = (ev100: number, png: Buffer): string => {
+/** Where the first picture is pure white (every channel from 250 up): the second picture's level there (mean of its channels), its mean and standard deviation - the relief a curve leaves in a cloud deck. */
+function reliefWhere(white: Buffer, shown: Buffer): { share: number; mean: number; std: number } {
+  const a = PNG.sync.read(white);
+  const b = PNG.sync.read(shown);
+  let n = 0;
+  let sum = 0;
+  let sum2 = 0;
+  const total = a.width * a.height;
+  for (let i = 0; i < total; i++) {
+    if (a.data[4 * i]! < 250 || a.data[4 * i + 1]! < 250 || a.data[4 * i + 2]! < 250) continue;
+    const v = (b.data[4 * i]! + b.data[4 * i + 1]! + b.data[4 * i + 2]!) / 3;
+    n++;
+    sum += v;
+    sum2 += v * v;
+  }
+  const mean = n > 0 ? sum / n : 0;
+  return { share: n / total, mean, std: n > 0 ? Math.sqrt(Math.max(0, sum2 / n - mean * mean)) : 0 };
+}
+
+const captionS = (ev100: number, png: Buffer, relief?: { share: number; mean: number; std: number }): string => {
   const p = pictureNumbers(png);
-  return `EV100 ${ev100.toFixed(2)} &middot; pure white ${(100 * p.white).toFixed(2)} % of the frame &middot; a clipped channel ${(100 * p.anyClipped).toFixed(2)} % &middot; mean display level ${p.meanLevel.toFixed(0)} of 255 &middot; picture p95 Y ${p.p95Y.toFixed(3)}`;
+  const deck = relief && relief.share > 0.01 ? ` &middot; where look 2 is pure white (${(100 * relief.share).toFixed(1)} % of the frame): level ${relief.mean.toFixed(1)}, standard deviation ${relief.std.toFixed(2)}` : '';
+  return `EV100 ${ev100.toFixed(2)}${deck} &middot; pure white ${(100 * p.white).toFixed(2)} % of the frame &middot; a clipped channel ${(100 * p.anyClipped).toFixed(2)} % &middot; mean display level ${p.meanLevel.toFixed(0)} of 255 &middot; picture p95 Y ${p.p95Y.toFixed(3)}`;
 };
 
 /** Keep one scene's three pictures with their numbers, and make its sheet when it has one. */
@@ -658,10 +679,11 @@ async function keepShoulder(page: Page, id: string, title: string | null, ev100:
     const p = pictureNumbers(shots[look]!);
     numbers[`look${look}`] = { white: p.white, anyClipped: p.anyClipped, meanLevel: p.meanLevel, medianY: p.medianY, p95Y: p.p95Y };
     if (look !== 2) numbers[`differs${look}`] = differing(shots[2]!, shots[look]!);
+    numbers[`relief${look}`] = reliefWhere(shots[2]!, shots[look]!);
   }
   fs.writeFileSync(path.join(SH, `${id}.json`), JSON.stringify(numbers));
   console.log(`[shoulder] ${id}: ${JSON.stringify(numbers)}`);
-  if (title !== null) await sheet(page, path.join(OUT, `shoulder-${id}.png`), title, [SH_LOOKS.map((look) => ({ label: SH_LABELS[look]!, png: shots[look]!, caption: captionS(ev100, shots[look]!) }))], 'the same frame under the three curves; the meter and the exposure are look 2\'s in all of them', 960, back);
+  if (title !== null) await sheet(page, path.join(OUT, `shoulder-${id}.png`), title, [SH_LOOKS.map((look) => ({ label: SH_LABELS[look]!, png: shots[look]!, caption: captionS(ev100, shots[look]!, reliefWhere(shots[2]!, shots[look]!)) }))], 'the same frame under the three curves; the meter and the exposure are look 2\'s in all of them', 960, back);
 }
 
 test.describe('the candidates with a long shoulder on the reference checkpoints', () => {
@@ -686,14 +708,14 @@ test.describe('the candidates with a long shoulder on the reference checkpoints'
       const file = path.join(repoRoot, 'data', 'baselines', entry.file ?? `${name}.png`);
       const reference = fs.existsSync(file) ? differing(fs.readFileSync(file), two) : null;
       const shots: Record<number, Buffer> = { 2: two };
-      for (const look of [3, 4]) {
+      for (const look of [5, 6]) {
         await setLook(page, look);
         shots[look] = await captureDeterministic(page, entry.frames, 300_000);
       }
       // And look 2 once more: the frame is the frame (the switch itself moves nothing).
       await setLook(page, 2);
       const again = differing(two, await captureDeterministic(page, entry.frames, 300_000));
-      await keepShoulder(page, name, SH_SHEETS[name] ?? null, core.ev100, shots, { againstReference: reference, look2Again: again.pixels }, SMALL);
+      await keepShoulder(page, name, SH_SHEETS[name] ?? null, core.ev100, shots, { againstReference: reference, look2Again: again.pixels, targetEv100: core.targetEv100 }, SMALL);
     });
   }
 });
@@ -743,7 +765,7 @@ test('shoulder: splashdown-at-dawn at three instants (the real app held at each,
     }
     await setLook(page, 2);
     await keepShoulder(page, `splashdown-at-dawn-${id}`, null, core.ev100, shots, { label }, { width: 2560, height: 1440 });
-    rows.push(SH_LOOKS.map((look) => ({ label: `${label}: ${look === 2 ? 'look 2' : look === 3 ? 'candidate (look 3)' : 'variant (look 4)'}`, png: shots[look]!, caption: captionS(core.ev100, shots[look]!) })));
+    rows.push(SH_LOOKS.map((look) => ({ label: `${label}: ${look === 2 ? 'look 2' : look === 5 ? 'look 3b (per channel)' : 'look 3c (3b, part of the hue held)'}`, png: shots[look]!, caption: captionS(core.ev100, shots[look]!) })));
     await pin(null);
     await paused(false);
   };
@@ -776,5 +798,5 @@ test('shoulder: splashdown-at-dawn at three instants (the real app held at each,
   }
   const at = (s: number): string => (trace.find((x) => x.t >= s)?.ev100 ?? NaN).toFixed(2);
   console.log(`[shoulder] splashdown-at-dawn, the exposure followed in this flight (METER2 rule 5 in force): at the contact ${at(0)}, +0.5 s ${at(0.5)}, +1 s ${at(1)}, +2 s ${at(2)}, +3 s ${at(3)}, +5 s ${at(5)}, +10 s ${at(10)}, +14 s ${at(14)}; highest ${Math.max(...trace.map((x) => x.ev100)).toFixed(2)}`);
-  await sheet(page, path.join(OUT, 'shoulder-splashdown-at-dawn.png'), 'Splashdown at dawn at three instants (the real app held at each): look 2, the candidate, the variant', rows, DAWN_REFERENCE, 640);
+  await sheet(page, path.join(OUT, 'shoulder-splashdown-at-dawn.png'), 'Splashdown at dawn at three instants (the real app held at each): look 2, look 3b, look 3c', rows, DAWN_REFERENCE, 640);
 });

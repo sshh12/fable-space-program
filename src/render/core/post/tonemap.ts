@@ -47,7 +47,7 @@ const luma = (c: Rgb): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
  * Which display curve (the one switch of request ocean-10 and ocean-13, RendererOptions.look): 1 = the curve
  * as it is; 2 = the camera curve above mid-grey (below) and, in the meter, the bounds of exposure.ts.
  */
-export type Look = 1 | 2 | 3 | 4;
+export type Look = 1 | 2 | 3 | 4 | 5 | 6;
 /**
  * The game's look since the lead's decision of 2026-11-24 (docs/requests/ocean-10.md): the camera curve and
  * the meter's bounds. Look 1 (the curve and the meter as they were) stays reachable for one round, as the
@@ -118,16 +118,34 @@ const channelCurve = (x: number, look: Look): number => {
  *           look 2's; what is left for the four stops above it is ten code values.
  *   look 4: the knee where look 2's own shoulder begins (0.76, 224 of 255): 31 code values for the shoulder,
  *           and sunlit white paper at 229 where look 2 has 241.
+ *
+ * The lead looked at both (2026-12-01) and took neither: the long shoulder is right, holding the hue is not
+ * (a plume loses its white core, canopies in a dawn sun turn salmon: a bright saturated light must go to
+ * white as it gets brighter, because the channels saturate one after the other), and look 4's knee brings
+ * look 1's flatness back. So, again behind the switch:
+ *   look 5 ("3b"): THE SHOULDER PER CHANNEL. Every channel through the same curve, as look 2 does it under
+ *           white: look 2's up to the knee at sunlit white (1.0), the long shoulder above, white at 16. A
+ *           channel at or under the knee has look 2's number; a flame keeps a white core in an orange edge.
+ *   look 6 ("3c"): look 5 with a part of the hue held (`hue`, 0.4): above the knee the pixel is that share
+ *           of look 3's value (the colour at the knee's brightness, lifted) and the rest look 5's. Both are
+ *           look 2 at the knee and both rise along a colour's ray, so there is no step and no fall. For
+ *           where the per-channel skews are ugly (a blue sky on its way to cyan, an orange lamp to yellow).
  */
 export interface LongShoulder {
   knee: number;
   white: number;
   power: number;
   desaturate: number;
+  /** True: the shoulder is applied per channel (looks 5 and 6); absent: the colour is lifted as a whole, its hue held (looks 3 and 4). */
+  perChannel?: boolean;
+  /** Per channel only: the share of the hue-held value mixed in above the knee (0: none). */
+  hue?: number;
 }
 export const LONG_SHOULDER: Partial<Record<Look, LongShoulder>> = {
   3: { knee: 1, white: 16, power: 2, desaturate: 1.5 },
   4: { knee: CAMERA_SHOULDER_X, white: 16, power: 2, desaturate: 1.5 },
+  5: { knee: 1, white: 16, power: 2, desaturate: 1.5, perChannel: true, hue: 0 },
+  6: { knee: 1, white: 16, power: 2, desaturate: 1.5, perChannel: true, hue: 0.4 },
 };
 /** A grey's display-linear value on a candidate's curve (look 2's up to the knee). */
 export const longShoulderGrey = (x: number, s: LongShoulder): number =>
@@ -138,6 +156,29 @@ export function agxDisplayLinear(c: Rgb, look: Look = DEFAULT_LOOK): [number, nu
   const lin0 = mul(AGX_INSET, [Math.max(c[0], 0), Math.max(c[1], 0), Math.max(c[2], 0)]);
   const s = LONG_SHOULDER[look];
   const m = Math.max(lin0[0], lin0[1], lin0[2]);
+  if (s?.perChannel) {
+    // Looks 5 and 6: every channel through the long shoulder by itself (look 2's expression with the curve
+    // extended); look 6 mixes a share of look 3's value in above the knee.
+    let p = lin0.map((x) => {
+      const present = agxCurve(x);
+      return present + (Math.max(longShoulderGrey(x, s), 0) ** (1 / AGX_GREY_POWER) - present) * cameraMix(x);
+    }) as [number, number, number];
+    const share = s.hue ?? 0;
+    if (share > 0 && m > s.knee) {
+      const tm = Math.min(Math.log2(m / s.knee) / Math.log2(s.white / s.knee), 1);
+      const dm = longShoulderGrey(m, s);
+      const lift = dm / cameraGrey(s.knee);
+      const white = tm ** s.desaturate;
+      p = p.map((x, i) => {
+        const g = Math.max(channelCurve(lin0[i]! * (s.knee / m), 2), 0) ** AGX_GREY_POWER * lift;
+        return x + ((g + (dm - g) * white) ** (1 / AGX_GREY_POWER) - x) * share;
+      }) as [number, number, number];
+    }
+    p = p.map((x) => Math.max(x, 0) ** 1.12) as [number, number, number];
+    const lp = luma(p);
+    p = mul(AGX_OUTSET, [lp + 1.15 * (p[0] - lp), lp + 1.15 * (p[1] - lp), lp + 1.15 * (p[2] - lp)]);
+    return p.map((x) => Math.min(Math.max(x, 0), 1) ** 2.2) as [number, number, number];
+  }
   // A candidate above its knee: the colour at the knee's brightness (the same lines as look 2 below).
   const scale = s ? s.knee / Math.max(m, s.knee) : 1;
   const curve: Look = look === 1 ? 1 : 2;
@@ -394,6 +435,49 @@ function withLook(text: string, look: Look): string {
   const f = (x: number): string => x.toFixed(9);
   const span = Math.log2(s.white / s.knee);
   const rest = 1 - cameraGrey(s.knee);
+  if (s.perChannel) {
+    // Looks 5 and 6: look 2's lines with the curve of each channel extended above the knee (a channel at or
+    // under it selects look 2's own value), and for look 6 a share of the hue-held value above the knee.
+    const held =
+      (s.hue ?? 0) > 0
+        ? `  let camM = max(lin.r, max(lin.g, lin.b));
+  if (camM > ${f(s.knee)}) {
+    // A share of the colour held on its hue: look 2's value at the knee's brightness, lifted along the shoulder and towards white.
+    let camTm = clamp(log2(camM / ${f(s.knee)}) / ${f(span)}, 0.0, 1.0);
+    let camDm = 1.0 - ${f(rest)} * pow(1.0 - camTm, ${f(s.power)});
+    let camAtKnee = camLook2(lin * (${f(s.knee)} / camM));
+    let camLifted = pow(mix(pow(max(camAtKnee, vec3f(0.0)), vec3f(${f(AGX_GREY_POWER)})) * (camDm / ${f(1 - rest)}), vec3f(camDm), pow(camTm, ${f(s.desaturate)})), vec3f(${f(1 / AGX_GREY_POWER)}));
+    v = mix(v, camLifted, ${f(s.hue ?? 0)});
+  }
+`
+        : '';
+    // (Look 6 runs look 2's lines a second time, on the colour at the knee: as a function of their own.)
+    const helper = `/// Look 2's value of a colour on the inset primaries, before the look and the outset (tonemap.ts, look 6).
+fn camLook2(lin: vec3f) -> vec3f {
+  var v = (clamp(log2(max(lin, vec3f(1e-10))), vec3f(${AGX_MIN_EV}), vec3f(${AGX_MAX_EV})) - (${AGX_MIN_EV})) / (${AGX_MAX_EV} - (${AGX_MIN_EV}));
+  v = agxContrast(v);
+  let camU = clamp((lin - vec3f(${f(CAMERA_SHOULDER_X)})) / ${f(CAMERA_WHITE - CAMERA_SHOULDER_X)}, vec3f(0.0), vec3f(1.0));
+  let camGrey = select(vec3f(1.0) - ${f(1 - CAMERA_SHOULDER_FROM)} * pow(vec3f(1.0) - camU, vec3f(${f(CAMERA_SHOULDER_POWER)})), ${f(CAMERA_GAIN)} * lin, lin <= vec3f(${f(CAMERA_SHOULDER_X)}));
+  let camMix = smoothstep(vec3f(${CAMERA_BLEND_FROM.toFixed(1)}), vec3f(${CAMERA_BLEND_TO.toFixed(1)}), log2(max(lin, vec3f(1e-10)) / 0.18));
+  return mix(v, pow(max(camGrey, vec3f(0.0)), vec3f(${f(1 / AGX_GREY_POWER)})), camMix);
+}
+`;
+    const agxHead = '/// AgX (Troy Sobotka';
+    if (text.split(agxHead).length !== 2) throw new Error('tonemap: the head of agx() is not in the shader text once');
+    const toPer = `  let lin = inset * max(c, vec3f(0.0));
+  var v = (clamp(log2(max(lin, vec3f(1e-10))), vec3f(minEv), vec3f(maxEv)) - minEv) / (maxEv - minEv);
+  v = agxContrast(v);
+  let camU = clamp((lin - vec3f(${f(CAMERA_SHOULDER_X)})) / ${f(CAMERA_WHITE - CAMERA_SHOULDER_X)}, vec3f(0.0), vec3f(1.0));
+  let camGrey2 = select(vec3f(1.0) - ${f(1 - CAMERA_SHOULDER_FROM)} * pow(vec3f(1.0) - camU, vec3f(${f(CAMERA_SHOULDER_POWER)})), ${f(CAMERA_GAIN)} * lin, lin <= vec3f(${f(CAMERA_SHOULDER_X)}));
+  // The long shoulder per channel (tonemap.ts, LONG_SHOULDER): above the knee each channel's own way to white at ${s.white}.
+  let camT = clamp(log2(max(lin, vec3f(${f(s.knee)})) / ${f(s.knee)}) / ${f(span)}, vec3f(0.0), vec3f(1.0));
+  let camGrey = select(vec3f(1.0) - ${f(rest)} * pow(vec3f(1.0) - camT, vec3f(${f(s.power)})), camGrey2, lin <= vec3f(${f(s.knee)}));
+  let camMix = smoothstep(vec3f(${CAMERA_BLEND_FROM.toFixed(1)}), vec3f(${CAMERA_BLEND_TO.toFixed(1)}), log2(max(lin, vec3f(1e-10)) / 0.18));
+  v = mix(v, pow(max(camGrey, vec3f(0.0)), vec3f(${f(1 / AGX_GREY_POWER)})), camMix);
+${held}`;
+    const withCurve = text.replace(from, toPer);
+    return (s.hue ?? 0) > 0 ? withCurve.replace(agxHead, helper + agxHead) : withCurve;
+  }
   const toLong = `  let camIn = inset * max(c, vec3f(0.0));
   // A candidate with a long shoulder (tonemap.ts, LONG_SHOULDER): above the knee, the colour at the knee's
   // brightness through look 2's lines (a factor of exactly 1 at and under the knee) ...
