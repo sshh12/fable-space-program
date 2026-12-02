@@ -29,13 +29,20 @@ export const SHELL_FONTS = {
   mono: "ui-monospace, 'Cascadia Mono', Consolas, 'Lucida Console', monospace",
 } as const;
 
-/** The Dawn Line palette (frontend-ux 4.5). */
+/**
+ * The Dawn Line palette (frontend-ux 4.5), with ONE token moved (lead decision after review 2): the document's
+ * warning, #F2C14E, stood nine degrees of hue from the accent, #E8A14A, and a stale note, a section label and
+ * the focus ring read as one colour. The WARNING is a safety yellow-green now (about thirty degrees from the
+ * accent, on the far side of it from the alert's red; 14:1 on the plate), and it never stands alone: warning
+ * text, a warning plate's label and a warning card's title carry a small triangle, and the link's dot is a
+ * triangle while it is stale and a square while it is down (shape first, colour second).
+ */
 export const SHELL_COLORS = {
   ink: '#ECE6DA',
   ink2: 'rgba(236, 230, 218, 0.7)',
   accent: '#E8A14A',
   data: '#7FB2E5',
-  warn: '#F2C14E',
+  warn: '#DDE84F',
   alert: '#E5484D',
   ok: '#4CC38A',
 } as const;
@@ -158,7 +165,7 @@ const SHELL_CSS = `
 .sh-who { margin-left: auto; display: flex; gap: calc(2.2 * var(--u)); align-items: center; font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
 .sh-who b { font-weight: 600; max-width: 16em; }
 .sh-dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--ok); margin-right: 0.5em; vertical-align: 0.02em; }
-.sh-dot.sh-stale { background: var(--warn); } .sh-dot.sh-down { background: var(--alert); } .sh-dot.sh-off { background: none; border: 1px solid var(--ink-2); }
+.sh-dot.sh-stale { background: var(--warn); border-radius: 0; width: 0.72em; height: 0.64em; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .sh-dot.sh-down { background: var(--alert); border-radius: 0; } .sh-dot.sh-off { background: none; border: 1px solid var(--ink-2); }
 
 /* ---- bottom bar: where you are, and the keys ---- */
 .sh-status { font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -264,6 +271,9 @@ const SHELL_CSS = `
 .sh-plate { background: var(--plate); border: 1px solid var(--line); border-radius: 2px; padding: calc(1.5 * var(--u)) calc(1.8 * var(--u)); display: flex; flex-direction: column; gap: calc(0.7 * var(--u)); pointer-events: auto; }
 .sh-plate[data-tone="warn"] { border-color: var(--warn); }
 .sh-plate[data-tone="warn"] > .sh-label:first-child { color: var(--warn); }
+/* The warning's shape: a small triangle before warning text, a warning plate's label and a warning card's title (drawn, not a glyph: no face is asked for one). */
+.sh-warn::before, .sh-plate[data-tone="warn"] > .sh-label:first-child::before, .sh-dialog[data-tone="warn"] > h2::before { content: ''; display: inline-block; width: 0.72em; height: 0.64em; margin-right: 0.45em; background: var(--warn); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.sh-dialog[data-tone="warn"] > h2::before { width: 0.5em; height: 0.45em; vertical-align: 0.14em; }
 .sh-chipline { display: flex; align-items: baseline; gap: calc(1.2 * var(--u)); }
 .sh-chipline .sh-num { font-size: var(--f-card); text-transform: uppercase; white-space: nowrap; }
 
