@@ -10,9 +10,423 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed).
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F7, FOLLOW NEWEST FIRST: SECTION 0.0000000000 (F7) IS THE
+STATE NOW.
 
-## 0.000000000 BUILDER F6 (THE TWO OPEN SEEDS AND THE WRITE VOLUME, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
+## 0.0000000000 BUILDER F7 (THE SHORT LIST AFTER REVIEW 2, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
+
+F7 had eight items, in order. **DONE: 1 (N4), 2 (N7), 3 (N5), 4 (N6: the clause shown redundant and removed), 5
+(the fence's epoch mandatory by type), 7 (request universe-directory-9: `ShipsMessage.moved`, protocol 6; its
+Chrome round trip: 0.0000000000.K), 8 (this section). PARTLY: 6, the write volume's rest: (a) is done as far as it
+goes (per input only the input: 136.0 -> 129.3 kB/s for the steering lobby, 51.8 kB/s when the inputs are written
+with the state), (b) the derived mirror and (c) the resting island of several vessels are NOT BUILT
+(0.0000000000.F says what each needs, and why (a) alone cannot reach the floor). ADDED BY THE LEAD DURING THE
+ROUND, request session-switch-2 (the cost of a step of LocalSession): DONE IN PART, two regimes of six within 10 %
+of the old host and four at 1.13 to 1.19, from 1.07 to 1.55 (0.0000000000.F2).** Commits are named
+`universe-directory: F7 ...`: 11c8f1aa (items 1 to 3), 7813f491 (items 4, 5 and 7), 8356e0fc (item 6 (a)),
+deab8ef6 (request session-switch-2), and this hand-off. Every change to a tracked file was made with Write and Edit. `session-switch` worked beside F7 on
+the same tree: F7 changed nothing under `src/session`, `tests/unit/session`, `src/sim/world`, `src/sim/view`,
+`src/pilot`, `tests/mission`, `tools/sim`. OUTSIDE ITS OWN PATHS, by the lead's leave for request
+universe-directory-9: `src/core/contracts/net.ts`, `src/net/codec/common.ts`, `src/net/codec/messages.ts`, the
+nine transcripts of `tests/unit/net/transcripts` (recorded by the wire's tool) and ONE LINE of
+`tests/unit/net/session.test.ts` (it states the protocol number).
+
+**HOW TO RUN AND VERIFY** (heavy commands through `node tools/dev/heavy.mjs --class=cpu -- <command>`):
+`npm run typecheck:paths -- src/universe tests/universe src/core/contracts src/net tests/unit/net src/session
+tests/unit/session`; `npx vitest run tests/universe src/sim/orbit/conjunction tools/dev/boundaries.test.ts
+tests/unit/session` (the mission on LocalSession and the mutation guard are in it); `npx vitest run src/net
+tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts`; the gates: 0.0000000000.K.
+
+### 0.0000000000.A Item 1, N4: THE RADIUS OF A ROW IS THE VESSEL'S EXTENT ABOUT ITS CENTRE OF MASS (DONE; D87)
+
+`host.rowRadius(vessel)`: the largest distance from the centre of mass of any point of any part's bound
+(`PartDef.bounds`, a cylinder about the part's own axis: the farthest point of a cylinder from a point is on the
+rim of one of its ends, so the value is exact for that bound, not a sphere about a sphere). Read through the
+vessel's public parts (`Vessel.parts[].def.bounds`, `pos`, `rot`) and `mp.com`: NO ACCESSOR WAS MISSING, no request
+was filed. Nothing is cached: about thirty parts per report.
+
+| | the row held (F5: `boundingRadius + |com|`) | now | ratio |
+|---|---|---|---|
+| capsule | 6.8 m | **5.03 m** | 1.35 |
+| ferry | 32.9 m | **14.69 m** | 2.24 |
+| whole stack | 164.7 m | **73.95 m** | 2.23 |
+
+IT IS THE ONE MEASURE. Every measure the directory makes reads `VesselRec.radius`: the U5 pair (two ferries: inside
+29.4 m, was 65.8 m) and the place the range moves a vessel to (29.4 m + `materialiseClearance`), the reach of the
+screening (U8, U10), `mayLeave` (U11: a miss inside `Ra + Rb + encounterMargin`, 39.4 m for two ferries, was
+75.8 m), the join distance and the armed margin of a copy. THE ISLAND LANE MEASURES TWO MEMBERS BY IT TOO
+(`fuzz-islands.test.ts`: the centres of mass where the island has them, `rowRadius` of the vessels the island
+holds): D75's "as the island measures them" is gone, and with it the demand for a U5 pair between two craft whose
+hulls are metres apart (seed 446's ship stands 22 m AHEAD of a ferry's nose, 12 m clear of the ferry's extent:
+no pair, and that is right; a ship that appears where the hull is opens one: `clearing.test.ts`). THE ISLAND'S OWN
+TESTS (`Island.reach`, its Armed tier) stay the island's: spheres of `Structure.boundingRadius` about the origins.
+Neither measure bounds the other (they differ by less than the two vessels' lengths); the host hands the island's
+own measurement to the directory where the island decided by it (`admit`'s `measured`, `reserve`), as before.
+Switch `row.radius` now gives F5's sum; its twin is the reviewer's scenario.
+TESTS (`review2.test.ts`): the three vehicles (every part's bound inside the sphere, the farthest point on it;
+the reviewer's old numbers to the decimal); ON REAL ISLANDS two ferries at rest 60 m apart, both piloted: no U5
+pair, `setRate 2x` allowed; at 34 m: no pair, the departure refused for the predicted contact.
+
+### 0.0000000000.B Item 2, N7: THE QUEUE AFTER AN OUTAGE (DONE; D88, D89)
+
+(a) **A quote is a moment of UP-TIME** (`QueueEntry.toldReadyUpMs`; it was `toldReadyWallMs`: THE STORED ROW OF A
+QUEUE ENTRY HAS THE NEW MEMBER NAME). The wait is counted on a clock, and clocks stand while the universe is down.
+An estimate made inside a resume window holds the rest of the window (`pads.heldSeconds`), so nothing "grows" when
+the window ends. Switch `queue.upTime`. (b) **A request whose session has lost its socket is not seated and not
+told** (`pads.absent`): it keeps its place for its reconnect grace, a pad that frees takes the next request that
+IS there, `padSocketBack` serves the queue (it is seated at once when a pad stands free) and `sessionGone` drops it
+with its session. THIS HOLDS FOR ANY LOST SOCKET, not only after a restart. Switch `queue.absent`.
+TESTS (`restore.test.ts`): the reviewer's restart (three restores in a row, the last after two hours down; q1
+resumes a second later: told place 1 at once, reason null, estimate = what was left + 29 s of the window; the
+pads free at 20 s: q1 seated; q2 keeps its place and its quote, is told nothing, NO pad is held for it, and its
+request is refused "The session ended" at the grace); a request that comes back after a pad freed; the wall clock
+stepping two hours while the universe is up. The older test "a restart inside the resume window" expected q2 seated
+in turn: it now expects what N7 asks.
+
+### 0.0000000000.C Item 3, N5: THE MERGE BY PREDICTED APPROACH IS NEVER A CONTROL TICK LATE (DONE; D90)
+
+THE CAUSE IS THE PHASE OF THE CONTROL TICK, NOT THE THRUST. The merge tick was the first control tick at which the
+pair is INSIDE the join distance: up to a control tick of closing inside it (1,000 m at 30 km/s, 2,000 m at 60,
+4,000 m at 120), and the join distance leaves 800 m to the armed margin. The reviewer's "sound" coasting pass at
+60 km/s was a lucky phase. `host.approachTick` now takes the first control tick at which the pair is within ONE
+CONTROL TICK OF ITS RELATIVE SPEED of the join distance: at the tick before it was not, so at the merge tick the gap
+is still outside the join distance itself (switch `merge.tickAhead`). And for a mover under thrust: the rules'
+worst-case mutual acceleration (`claim.reachAcceleration`, 60 m/s2, the bound every reach time is computed with)
+over the look-ahead (the lead and that control tick: 2.03 s) is `a t (t / 2 + armedClosingTime)` = 368 m of gap
+and armed margin; what the join distance does not already leave to the armed margin at the pair's closing speed is
+added: NOTHING WITH THE DEFAULT RULES (800 m), so no pair at rest merges earlier than before (switch
+`merge.thrustAhead`). The grid of the merge pass and the pre-filter allow for both.
+TESTS (`merge-approach.test.ts`): head-on at 30, 60 and 120 km/s, coasting and with the mover under thrust, in
+both orders of the islands: one island while the gap is still outside the join distance, at most a control tick
+of closing outside it, the same merge tick in both orders (the twin goes red at each of the three speeds); rules
+with 5 m between the two distances, 100 m/s, full throttle: outside the armed margin (the twin goes red).
+
+### 0.0000000000.D Item 4, N6: THE FAR-SET CLAUSE OF THE RESTING RULE IS REDUNDANT AND REMOVED (DONE; D91)
+
+`UniverseHost.rests` asked `FarSet.nextRunTick() > limit` ("the run of a ship of its clock that meets the air").
+THE PROOF, in the comment of `rests`: (i) the run is the directory's to start and it does, before any island is
+moved: its fate timer fires at the ship's HORIZON, the last whole tick before the air, every pass of the executor
+begins with the timers that are due, and the run's island takes the ship out of the far set: whenever the clause
+was read it was true; (ii) where a fate may not begin yet (the ship is reserved, U4) the far set makes it wait AT
+ITS ENTRY TICK whatever tick it is brought to (`FarSet.advanceOnRails`), so no landing there is needed; (iii) the
+far set of a clock is brought on by whichever of its islands moves and by the executor when all rest. A resting
+island that lands at another vessel's entry adds a journal row and nothing else. (`advanceTo` still never passes
+that tick for an island that does move.) NOT A CASE THAT NEEDS IT, LOOKED FOR AND NOT FOUND: a piece that re-enters
+the island's reach is `formationHorizon`'s (rule 4), a far member's impact, sphere change or Reduced step is the
+far set's own, brought on as (iii) says.
+TEST (`fate-run.test.ts`): a lone island of the pacing clock, coasting (it rests) and, as the control, under thrust
+(stepped at every tick): the ship's run begins at the same horizon and is the same island to the bit ten seconds
+on; the resting island stood still in most slices and no row of its journal is of the horizon or of the entry.
+
+### 0.0000000000.E Item 5: THE FENCE'S EPOCH IS MANDATORY FOR A HOLDER, BY TYPE (DONE; D92)
+
+TWO SURFACES. `Universe.holder: HolderCalls` is what a holder of islands calls (a host, a shard's RPC): `report`,
+`acceptInput`, `reserve`, `commit`, `admit`, `release`, `toReduced`, `absorb`, `toPassive`, `decideMerge`,
+`completeMerge`, `split`, `born`, `fallBehind`, `holdsAgain`, EACH WITH THE EPOCH AS A `number` THAT CANNOT BE LEFT
+OUT OR BE NULL (the two merge calls carry both islands' epochs). The methods of `Universe` itself are the
+directory's own side (its rules, the in-process model of the rule suites and the first lane) and take NO epoch:
+the optional last argument is gone. A holder is given `HeldUniverse`: a `Universe` whose own-side forms of those
+eleven calls have no call signature. `UniverseHost.u` is one, so the host cannot make an unfenced call:
+`this.u.admit(...)` does not compile. `sessionSupport` goes through `host.u.holder` too.
+TESTS (`review1-fence.test.ts`): the eleven cases call the holder's surface; a new test whose `@ts-expect-error`
+lines are the type-level proof (the file does not typecheck if a holder's call compiles without its epoch, with a
+null, or on the own side) and which makes a fenced and an unfenced call through the host's own handle.
+
+### 0.0000000000.F Item 6, THE WRITE VOLUME'S REST: (a) DONE AS FAR AS IT GOES; (b) AND (c) NOT BUILT (D93)
+
+**(a) WHAT IS WRITTEN PER INPUT, FOUND AND SAID PLAINLY.** THE JOURNAL ROW OF A CONTROL INPUT WAS NEVER 71 B: F2's
+71 B is the DIRECTORY'S `input` document (the pilot's last input time and last stamped tick; 75 B now); the host's
+journal row of a controls input has been 292 to 295 B since F3 wrote the first one: it is the `IslandInput` as the
+island takes it, in JSON (seven levers, the vessel, the account, two ticks, two sequence numbers), 105 B of it the
+row's key (`islandId`, `epoch`, `kind`, `tick`, `seq`). What came WITH an input, and what became of each:
+
+| Written with an input | Bytes | Was | Now |
+|---|---|---|---|
+| its journal row | 295 | per input | per input: IT IS THE INPUT. Not made smaller: a binary row of the levers is a quarter of it and is the store's codec (server-persistence); a smaller JSON shape would be a second reading of `JournalRow.input` for every reader |
+| a `step` row of the island before it | 109 | per input whose island had been stepped since its last row | **GONE**: an input row holds the tick the island stood at and implies the steps up to it (`UniverseHost.row`, `replayRow`; switch `journal.inputSteps`). Steps that no later row covers are one `step` row per batch |
+| `host/seq/<account>` | 58 | per input | **once per batch per pilot, the newest** (`seqUnwritten`, written in `writeAhead`) |
+| the pilot's `input` document | 75 | once per batch per pilot | the same |
+| no acknowledgement, no `hosted` document, no checkpoint marker | | | (looked for: none is written per input) |
+| THE STATE OF EVERY STEPPED ISLAND (`step` 109, `look` 103, `mirror` 276 per member) | 488 per island | once per batch, and an input makes a batch every `eventTicks` | the same: THIS is what an input costs a lobby, and only (b) or the cadence changes it |
+
+TEST (`host-measure.test.ts`, `journal.inputSteps`): two inputs between two batches of an island under thrust: the
+journal holds two input rows and no step row, the batch holds `host/seq` once with the newest number, a replay
+from the checkpoint and a restart from the store give the island that flew on.
+
+**THE TABLE** (`RESTORE_REPORT=<file> npx vitest run tests/universe/host-measure.test.ts`; raw: as the host flushes;
+merged: one transaction per 250 ms keeping the newest of a key; a shared machine, but these are counts of bytes,
+not timings):
+
+| | F6, raw | F6, merged | F7, raw | F7, merged |
+|---|---|---|---|---|
+| one island coasting, one pilot | 0.20 rows/s, 0.02 kB/s | 0.20 rows/s, 0.02 kB/s | 0.20 rows/s, 0.02 kB/s | 0.20 rows/s, 0.02 kB/s |
+| one island burning, one pilot | 3.53 rows/s, 0.62 kB/s | 3.53 rows/s, 0.62 kB/s | 3.53 rows/s, 0.62 kB/s | 3.53 rows/s, 0.62 kB/s |
+| docking range: two pilots and a station, 4 inputs/s | 31 rows/s, 5.14 kB/s | 31 rows/s, 5.14 kB/s | **27 rows/s, 4.74 kB/s** | 27 rows/s, 4.74 kB/s |
+| a lobby of 40, idle | 8.00 rows/s, 0.92 kB/s | 8.00 rows/s, 0.92 kB/s | 8.00 rows/s, 0.92 kB/s | 8.00 rows/s, 0.92 kB/s |
+| a lobby of 40, busy (all burning) | 158 rows/s, 25.02 kB/s | 142 rows/s, 22.52 kB/s | 158 rows/s, 25.05 kB/s (the radius of N4 has more digits) | 142 rows/s, 22.55 kB/s |
+| a lobby of 40, all burning AND steering, 80 inputs/s | 883 rows/s, 136.03 kB/s | 685 rows/s, 98.76 kB/s | **821 rows/s, 129.27 kB/s** (asserted under 135) | 623 rows/s, 91.94 kB/s |
+| NEW: the same lobby, the inputs written with the state (`eventTicks` = `stateTicks`, 1 s) | | | **308 rows/s, 51.81 kB/s** (asserted under 70) | 299 rows/s, 50.78 kB/s |
+
+BY KIND (raw), steering: `mirror` 54.58 kB/s, `journal input` 23.60, `look` 20.57, `step` 19.30 (177 rows/s; 239
+before), `input` 5.98, `host/seq` 4.60, `host/near` 0.63; 4.95 batches a second. With `eventTicks` = `stateTicks`:
+`journal input` 23.57, `mirror` 12.67, `look` 4.78, `step` 4.29, `input` 3.32 and `host/seq` 2.56 (44 rows a second
+each: once per pilot and batch), `host/near` 0.63; 1.15 batches a second.
+
+**THE FLOOR, AGAIN, AND HOW CLOSE.** The floor is the inputs at their size (295 B each), the two per-pilot documents
+once per batch in which the pilot gave an input (133 B), and the checkpoints at the cadence (2.6 kB/s for forty
+members stepped). For 80 inputs a second of forty pilots: 23.6 + 10.6 + 2.6 = **36.8 kB/s** at the default
+`eventTicks` (every pilot has an input in every batch), 23.6 + 5.9 + 2.6 = **32.1 kB/s** at one batch a second.
+- At the default cadence: 129.3 kB/s, **3.5 TIMES THE FLOOR** (3.7 before). The 92.5 kB/s between is the state of
+  forty islands in each of five batches a second (`mirror` 54.6, `look` 20.6, `step` 19.3; the 20 s measured hold
+  no checkpoint). (a) cannot touch it: it is (b).
+- With the inputs written with the state (`eventTicks` = `stateTicks`): 51.8 kB/s, **1.6 TIMES THE FLOOR**, under
+  the 60 kB/s of F6's target, at 80 inputs a second. WHAT IT COSTS: an input is durable, and acknowledged, up to
+  1 s after it is applied instead of 0.25 s (`CheckpointCadence.eventTicks` is the host's value to hand in:
+  server-persistence's choice, with `HostMessages.take`, which makes a batch at every call while anything waits).
+  It changes nothing that is applied.
+- Without inputs (busy): 25.05 kB/s against 2.6: the state once a second, as F6 left it.
+
+**(b) THE `mirror` OF A BURNING MEMBER IS NOT DERIVED (not built).** WHY NOT IN THIS ROUND, exactly: deriving it at
+a restore means replaying each island to the tick of its LAST REPORT (not to its journal's end: within a pass an
+island stands up to three ticks past its last control tick, and an input row now implies steps), setting the rows
+the report named from the island there (`reportOf`), then replaying the rest; `committedUpMs` must come from the
+report's up-time kept with `look`; a row whose state was not written must be written when a report stops naming
+it or a checkpoint falls elsewhere (F4's five steps, 0.0000000.C, stand); and the directory-only restore of the
+audits (`restore-audit.ts`, `restore.test.ts`) must restate through a host or keep writing the mirror when no
+host derives it. It saves 54.6 of the 129.3 kB/s steering and 13.8 of the 25.05 busy. WHAT WOULD REACH THE FLOOR
+is more than that: an event batch that carries, for the islands that only stepped, ONE compact row (island,
+tick, the up-time of its last report) instead of `step` + `look` + `mirror`, with everything else re-derived at
+the restore by stepping and reporting; it needs every up-time a state-only report stamps to be overwritten by
+the next report or be a function of the tick (BY READING ONLY, no test: `committedUpMs` of a member that is still
+acted on and `toldUpMs` are set again by the next report; the members of `look` were not all checked), and the
+equality suites to compare after the restored host's catch-up. That is a design step of its own, with both
+restore gates as its judge.
+**(c) A COASTING ISLAND OF SEVERAL VESSELS STILL ADVANCES IN EVERY PASS (not built).** F5's rule (0.00000000.D (a))
+stands as worked out, with F6's two additions. ONE MORE THING TO CHECK BEFORE IT IS BUILT: what a session draws of
+a resting island. The near tier of another session already places EVERY member where it is at that session's
+tick (`HostMessages`, `memberStateAt`: read by F7); the key and delta frames of a session's OWN island are made at
+the island's control ticks, so a resting island sends none between its looks: a replica holds ONE coasting member
+through that (F4's tests), and that it holds several was not tested. The docking-range row of the table
+(4.74 kB/s) is the scenario it would lower.
+
+### 0.0000000000.F2 REQUEST session-switch-2, added by the lead during the round: THE HOST DOES NOTHING PER STEP THAT IS NOT NEEDED PER STEP (DONE IN PART: four of six regimes are still over 10 %; D95)
+
+A step of LocalSession cost 7 % to 55 % more than the same step on the old host (the acceptance of session-switch:
+within 10 %). `Island.step` is the same on both; the rest was this package's `UniverseHost.after` and the
+objectives' lookup. BUILT (commit deab8ef6; the request file has the same words and the profile):
+1. **A host that is never restored collects and encodes no state**: `UniverseCore.hostWrites.stateless`, said by
+   a host made with `checkpoints: null` (a Practice session); `Universe.flush` hands the events on and leaves the
+   changed records alone. Switch `batch.stateless`; `host-measure.test.ts`: such a host's store gets journal rows
+   and nothing else, and its island and row are those of a host that writes ahead.
+2. **`UniverseHost.settle` returns at once** when no call is deferred, no effect waits and no timer is due
+   (`UniverseCore.timersDue`): it is called after every step of every island, of every host. `tell` makes no
+   closure.
+3. **The observer builds no view entry per step**: `ObjectivesObserver` reads its craft's vessel through a
+   `Subject` (the vessel, the body, the state about it, by `viewOfMember`'s rule; the environment asked of the
+   island when a milestone reads it); `vesselOfCraft` looks at its hint without allocating.
+4. **`rowRadius` answers from its last call** when the structure and the centre of mass are the same: N4 had made
+   it thirty rotations at every report of every member; the number is the same number.
+
+MEASURED with session-switch's harness (`out/scratch/session-switch/stepCost.ts`: both hosts in one process,
+alternating blocks of 240 steps, 80 blocks; microseconds a step, medians; A SHARED MACHINE with three other
+builders' jobs running: PROVISIONAL by rule 16; two runs of one tree differ by 0.03 in a ratio):
+
+| Regime | World | LocalSession | Ratio now | Ratio before (session-switch's hand-off, 3.2) |
+|---|---|---|---|---|
+| ascent, first stage burning | 19.81 | 21.49 | **1.09** | 1.38 |
+| low Earth orbit, coasting | 6.50 | 7.43 | 1.14 | 1.40 |
+| Earth entry, heating | 5.96 | 6.99 | 1.17 | 1.55 |
+| descent under drogues | 14.71 | 16.59 | 1.13 | 1.35 |
+| lunar powered descent | 75.10 | 74.76 | **1.00** | 1.07 |
+| landed on the Moon | 6.96 | 8.30 | 1.19 | 1.55 |
+
+Both hosts end every regime in the same state. **TWO REGIMES ARE WITHIN 10 %, FOUR ARE NOT (1.13 to 1.19): the gap
+is 0.9 to 1.9 microseconds a step where it was 2 to 9.** WHAT IS LEFT AND WHERE (a CPU profile of 200,000 coasting
+steps after the change: 7.1 us a step, `Island.step` 4.7 of it):
+- THIS PACKAGE'S: `UniverseHost.after` 0.73 us a step, of it `upkeep` 0.62 (the control tick's `report` 0.37,
+  `fragments` 0.10, `reportFar`, `form` and `putNear` 0.15 together). THE NEXT STEP, NOT TAKEN: a Practice host
+  that says `still` for a member it does not integrate, as a write-ahead host does, so that a coasting member is
+  not reported at every control tick. F4 left it out for LocalSession on purpose: the rows then stand at an older
+  tick of the same conic, and a warp plan computed from them may land a tick elsewhere; the mission's golden hash
+  is the judge and it was not tried. And `ObjectivesObserver.observe` 0.66 us (0.84 before): the frame it builds
+  for the rules at every step, as World's watch does.
+- THE SESSION'S (src/sim/view, src/session): `Presenter.entry` / `focus` / `subject` -> `viewOfMember` ->
+  `Island.environmentOf` 0.6 us a step (the whole view entry of the pilot's vessel at every step), the seat's and
+  the session's `afterAdvance` 0.5 us.
+
+### 0.0000000000.G NOT DONE BY F7, exactly
+
+1. **Item 6 (b)**: the `mirror` of a burning member is written once per batch, not derived (0.0000000000.F).
+2. **Item 6 (c)**: a coasting island of several vessels advances in every pass (0.0000000000.F).
+3. **Item 7's Chrome round trip of the wire** at protocol 6: NOT RUN, it did not get the GPU slot within the hour
+   (0.0000000000.K has the command).
+3a. **Request session-switch-2**: four regimes of six are still over 10 % (0.0000000000.F2 says where the rest is).
+4. NOT RUN by F7: `npm run test:mission` (38 of 39 for a reason that is not this package's; `tests/mission` is
+   session-switch's), the pressure run at release scale (the one skipped test), `RESTORE_AUDIT=1`, the first
+   lane's `FUZZ_RULE_OFF` runs of review 1's finding 20 (a) (F5's table stands as F5 measured it).
+5. STATED, NOT BUILT: the gateway session does not bound `ships.moved` (its sender does: 0.0000000000.G2); the
+   menu shows no line for a moved ship yet (shell-menu, netcode-client).
+6. ONE COMMIT HOLDS THREE ITEMS (11c8f1aa: N4, N7, N5) and one holds three more (7813f491: N6, the fence's epoch,
+   request 9): `host.ts` and `ruleSwitch.ts` carried several items at once and a commit is of whole files. Each
+   item's tests are its own and are named in the commit.
+
+### 0.0000000000.G2 Item 7: REQUEST universe-directory-9, `ShipsMessage.moved` (DONE but for the Chrome round trip; D94)
+
+By the lead's leave for exactly this member, in the wire's files: `MovedShip` and `ShipsMessage.moved?` in
+`src/core/contracts/net.ts`, `movedShip` in `src/net/codec/common.ts`, the member in the `ships` record of
+`src/net/codec/messages.ts` (`opt(array(movedShip, WIRE_CONSTANTS.removedShipsMax))` after `removed`: one presence
+byte when absent). **`WIRE_PROTOCOL_VERSION` IS 6**: the wire's own rule ("a version is one delivered round":
+its hand-off, 0.10; protocol 5 was delivered at 8cfc33db) makes a layout change of `ships` a new version; there is
+no step "inside" a delivered protocol. The nine transcripts were recorded again by the wire's tool (`npx tsx
+tests/unit/net/transcripts/record.ts`: 20 lines, the protocol number); no fixture holds a `ships` message. THE
+SENDER BOUNDS THE LIST (`messages.shipsOf`: oldest first, none older than `expiry.accountRetention`, at most the 64
+the directory keeps): the gateway session, which bounds `removed`, was not touched (not in the leave).
+`records.MovedShip` is the contract's type. Switch `U5.movedTold`.
+TEST (`clearing.test.ts`, real islands): the owner of the moved ship, back with a new session: his `ships` message
+through `encodeFrame` / `decodeFrame` states the craft, the vessel it was moved clear of, how far and when; it is
+stated until that session ends; the owner who sat there is told of none; a move older than the retention is not
+stated. The wire's suites (`src/net`, `tests/unit/net`, its contract test) and the request file's resolution: in
+0.0000000000.K and `docs/requests/universe-directory-9.md`. NOT BUILT, and whose it is: the menu's line and a
+store member for it (shell-menu, the lead's session contract); `NetSession` copying `ships.moved` (netcode-client);
+a paragraph for protocol 6 in `docs/handoff/wire-protocol.md` (the wire's own file: this section is it).
+
+ALSO RESOLVED (rule 3 of the package rules: open requests against this package's paths): `docs/requests/
+island-core-9.md` (two filters of `tests/universe/lazy-terrain.test.ts` read the authority's holders by their old
+names and passed whatever was held; three comment sentences of `host.ts` described the old promise of a refused
+terrain request): done as asked, no behaviour changed.
+
+### 0.0000000000.H Decisions of F7
+
+| # | Decision | Why |
+|---|---|---|
+| D87 | The radius of a row is the vessel's extent about its centre of mass: the largest distance of a point of a part's bound from it. It is the directory's one measure, and the island lane's (D74's sum and D75 go) | U11: proximity alone never blocks; U5 is about a vessel that becomes solid INSIDE another |
+| D88 | The quote of a waiting launch request is a moment of up-time, and an estimate made inside a resume window holds the rest of the window | A reason's seconds are what the wait grew by; the clocks stand while the universe is down |
+| D89 | A request whose session has lost its socket keeps its place for the reconnect grace and is neither seated nor told; it is seated when the socket is back and dropped with the session | 5.9: the place is the session's; a pad is not held for nobody |
+| D90 | The merge tick is the first control tick at which a pair is within one control tick of its relative speed of the join distance, plus what the rules' worst-case acceleration over the look-ahead needs beyond what the join distance leaves to the armed margin (nothing with the default rules) | One island before the armed margin at every closing speed, coasting or under thrust |
+| D91 | The resting rule does not ask for the next run of the clock's far set | Shown redundant: the directory starts the run at the horizon before any island moves; the far set makes an entering ship wait at its entry tick |
+| D92 | The epoch of a holder's call is mandatory by type: `Universe.holder` (`HolderCalls`) for holders, `HeldUniverse` as their handle; the directory's own side takes none | Review 1, finding 13 as review 2 left it: optional, and null unchecked |
+| D93 | An `input` row of an island's journal implies the steps up to its tick: no `step` row is written before it; the number of a pilot's last input is written once per batch | Per input only the input |
+| D94 | `ShipsMessage.moved` (protocol 6): what the range moved while the owner was away is stated by the host beside `removed`, bounded by its sender | Request universe-directory-9; D83 |
+| D95 | A host that writes nothing ahead is never restored, and its directory collects no state for its batches (`hostWrites.stateless`); the host settles after a step only when something was said, decided or is due | Request session-switch-2: nothing per step that is not needed per step |
+
+### 0.0000000000.I SECTION 7, EXACT (it adds to 0.000000000.E and 0.00000000.H and overrides them where they differ)
+
+- **server-persistence**: (1) THE SHARD'S RPC PASSES THE EPOCH ALWAYS: a shard is handed `HolderCalls` (`Universe.holder`),
+  in which every call about an island takes the epoch at which the caller holds it as a `number`; there is no form
+  without it and no null. Hold the directory as `HeldUniverse` and the compiler refuses an unfenced call. A refused
+  call answers its own "no" (false, null, `{ ok: false, reason: 'Fenced' }`) and is in the island's journal as a
+  row of kind `refused`. (2) A JOURNAL ROW OF KIND `input` IMPLIES THE STEPS UP TO ITS `tick` (D93): replay steps the
+  island to `row.tick` and then applies the input (`replayJournal` does; a reader of your own must). A `step` row is
+  written only for steps that no later row of the batch covers. (3) `host/seq/<account>` is written at most once
+  per batch. (4) THE STORED ROW OF A QUEUE ENTRY has `toldReadyUpMs` (up-time) where it had `toldReadyWallMs`: no
+  store of before F7 is read (there is none in production). (5) Declare a lost socket at once (`Universe.socketLost`):
+  beside the acceptance (D84) the session's waiting launch request is passed over from that moment and seated at
+  `socketBack` (D89). (6) The numbers for the capacity report: the table of 0.0000000000.F; what an event batch
+  costs is the state of every stepped island, so your `take` cadence and `CheckpointCadence.eventTicks` decide
+  what a steering lobby writes (the last row of that table is `eventTicks = stateTicks`).
+- **netcode-client**: (1) `WIRE_PROTOCOL_VERSION` is 6: `ships.moved?: MovedShip[]` (oldest first, at most 64,
+  none older than the account retention); copy it to the store the menu reads beside `removed`. (2) A waiting
+  launch request of a session whose socket is lost is told NOTHING until the socket is back; then its place is
+  stated again, or it is seated at once (`seatResult`) when a pad stood free meanwhile. (3) An estimate stated
+  inside a resume window includes the rest of the window.
+- **contact-docking**: (1) the U5 pair opens when the two EXTENTS ABOUT THE CENTRES OF MASS overlap (D87), which
+  is later than the island's spheres about the origins overlap: between the two your contact code runs with
+  contact ON for two craft whose island spheres overlap and whose hulls do not; that is the intended state. The
+  place the range moves a vessel to is `Ra + Rb + materialiseClearance` between centres of mass with the new
+  radii (two ferries: 29.4 m + the clearance). (2) Two islands on a collision course are ONE island while the gap
+  between the island's spheres is still outside the join distance (D90): at 120 km/s that is 241 km before
+  contact, at most one control tick of closing earlier than before. (3) Of F5's note on a coasting island of
+  several vessels: NOT BUILT, such an island still advances in every pass (0.0000000000.G).
+- **session-switch**: (1) `UniverseHost.u` is a `HeldUniverse`: it is assignable to `Universe` everywhere; only
+  `admit`, `release`, `toReduced`, `absorb`, `toPassive`, `decideMerge`, `completeMerge`, `split`, `born`,
+  `fallBehind`, `holdsAgain` cannot be called on it (use `host.u.holder.<call>(..., host.epochOf(islandId))`).
+  LocalSession calls none of them today. (2) The mission on LocalSession holds the golden `d534fd6218d2189d` on
+  the final tree. (3) `Universe.movedWhileAway` is on the wire now (`shipsOf(host, accountId).moved`): the menu's
+  line beside the removed ships is shell-menu's. (4) `rowRadius` is smaller: a LocalSession pilot beside a spent
+  stage may warp where "contact predicted" refused before; nothing is refused that was allowed. (5) REQUEST
+  session-switch-2 (0.0000000000.F2): a host made with `checkpoints: null` is STATELESS: its directory writes the
+  journal's rows to the session's store and no state document at all (nothing may restore from that store, as
+  before; nothing in the session need change). The step costs 1.00 to 1.19 times World's (medians, provisional);
+  what is left in the session's own paths is the presenter's `viewOfMember` / `environmentOf` at every step
+  (0.6 us) and `afterAdvance` (0.5 us); what is left in this package's is the control tick's report and the
+  observer's frame (the request file has the table).
+
+### 0.0000000000.J BOTH REVIEWS' FINDINGS IN ONE TABLE (fixed / stated / moved, with the test)
+
+Review 1 (`docs/qa/v2/universe-directory.review-1.md`; the state of each as review 2 found it, section 1 there):
+
+| # | Finding | State | The test |
+|---|---|---|---|
+| 1 | Pad timers keyed by the pad | FIXED | `review1-pads.test.ts` finding 1; the pad invariants of both fuzzer lanes (`padView.ts`) |
+| 2 | An open session does not renew | FIXED | `review1-expiry.test.ts` finding 2 |
+| 3 | The directory cannot be restored | FIXED, directory and host | `restore.test.ts`, `host-restore.test.ts`, both restore lanes (0.0000000000.K) |
+| 4 | U5 removes a ship parked ahead of the live clock | FIXED as decided, then corrected by N2 (D82) | `clearing.test.ts` finding 4 and N2; `rules-u1-u5.test.ts` |
+| 5 | A jump onto another clock is not screened against it | FIXED | `review1-time.test.ts` finding 5 |
+| 6 | U11 only inside the leaver's island | FIXED | `review1-time.test.ts` finding 6 |
+| 7 | An unlinked follower pins the host | FIXED | `review1-time.test.ts` finding 7 |
+| 8 | The queue is not served in order | FIXED | `review1-pads.test.ts` finding 8 |
+| 9 | A jump from the pad | FIXED | `review1-pads.test.ts` finding 9 |
+| 10 | The census delta misses a manoeuvre | FIXED | `review1-census.test.ts` |
+| 11 | A rate request costs 160-200 ms in a crowded shell | FIXED | `review1-capacity.test.ts` |
+| 12 | The queue's estimate | STATED (D49: the first number is the planned one, less than what is booked; one correction with its reason when it grows). After N7 the reason's seconds are the wait's growth in up-time | `review1-pads.test.ts` finding 12; `restore.test.ts` (N7) |
+| 13 | The fence on four calls only | FIXED; the epoch MANDATORY BY TYPE since F7 (D92) | `review1-fence.test.ts` |
+| 14 | 36 prompts a minute | FIXED | `review1-time.test.ts` finding 14 |
+| 15 | An attended craft at rest in a keep-out | FIXED | `review1-pads.test.ts` finding 15 |
+| 16 | LocalSession: the expired fragment is not announced | FIXED | `tests/unit/sim-world` on LocalSession (session-switch's now) |
+| 17 | A returning owner is not told what was removed | FIXED; and what was MOVED, on the wire since F7 (D94) | `review1-expiry.test.ts` finding 17; `clearing.test.ts` (`U5.movedTold`) |
+| 18 | No entry for a rules change | FIXED | `review1-pads.test.ts` finding 18 |
+| 19 | The census does not sweep first | FIXED | `review1-expiry.test.ts`, `review1-pads.test.ts` finding 19 |
+| 20 | What the proofs do not prove | (a) FIXED (the carry limit asserted after every operation of the first lane; `FUZZ_RULE_OFF`); (b) FIXED (a twin must fail an `expect`); (c) STATED (9: three lines that are no switch) | `fuzz.test.ts`, `mutation.test.ts` |
+
+Review 2 (`docs/qa/v2/universe-directory.review-2.md`, section 2):
+
+| # | Finding | State | The test |
+|---|---|---|---|
+| N1 | An acceptance outlives the seat (MAJOR) | FIXED by F6 (D84) | `carry-replan.test.ts` (`carry.seatEnds`) |
+| N2 | A returning owner yields to a stranger who parked inside her ship (MAJOR) | FIXED by F6 (D82, D83); the absent owner told over the wire by F7 (D94) | `rules-u1-u5.test.ts`, `clearing.test.ts` |
+| N3 | A pilot's last input time is not written with its decision | FIXED by F6 | `review2.test.ts` (`persist.seatInput`) |
+| N4 | `host.rowRadius` is 2.5 times the sphere it needs | FIXED by F7 (D87) | `review2.test.ts` (`row.radius`), `clearing.test.ts`, the lane's measure |
+| N5 | The merge is one control tick late above 30 km/s | FIXED by F7 (D90) | `merge-approach.test.ts` (`merge.tickAhead`, `merge.thrustAhead`) |
+| N6 | The far-set clause of the resting rule has no test | FIXED by F7: shown redundant and removed (D91) | `fate-run.test.ts` |
+| N7 | The queue after an outage | FIXED by F7 (D88, D89) | `restore.test.ts` (`queue.absent`, `queue.upTime`) |
+| N8 | Seeds 1268 and 1842 of the island gate | FIXED by F6 (D79, D81) | `attach-copy.test.ts`, `fuzz-islands.test.ts` (the two seeds; `membership`) |
+| section 1, row 13 | The fence's epoch is optional | FIXED by F7 (D92) | `review1-fence.test.ts` |
+| section 6 | "The adversarial case 1 as worded now ends with the victim moved" | MOVED to the lead's decision on N2 (D82): the later commit moves, attended or not | `clearing.test.ts` |
+
+### 0.0000000000.K THE GATES AND THE SUITES (8356e0fc: items 1 to 7; deab8ef6: request session-switch-2 on top of it)
+
+Every rule on. A shared machine (about ten agents, three CPU slots): durations are not stated. WHAT deab8ef6
+CHANGES FOR A HOST THAT WRITES AHEAD (the hosts of every gate): `UniverseHost.settle` returns before a loop that
+would do nothing, `rowRadius` answers the same number from its last call, `tell` makes no closure; `flush` changes
+only under `checkpoints: null`, and the observer is not in a gate. THE THREE GATES OF THE TABLE WERE STARTED AGAIN
+ON deab8ef6 at 19:19 UTC; this paragraph is replaced by their result when they end. Until it is, the gates of
+record are the rows below, on 8356e0fc.
+
+| Gate | Command (through `node tools/dev/heavy.mjs --class=cpu --`) | Tree | Result |
+|---|---|---|---|
+| the plain island gate, from the start, after N4, N7 and N5 | `FUZZ_ISLAND_KEEP_GOING=1 FUZZ_REPORT=<file> FUZZ_ISLAND_FROM=1 FUZZ_ISLAND_SEQUENCES=3000 npx vitest run tests/universe/fuzz-islands.test.ts -t "seeded sequences of"` | 11c8f1aa | **3,000 sequences, 0 failed, no expected failure**: 120,000 operations, 565,061 s of simulation, 28,931 vessels, 391 U5 pairs (528 with the radius of before: the pairs between craft whose hulls were apart are gone), 17,930 reservations granted, 5,303 denied; `membership` and the one measure asserted at every call and every look |
+| the plain island gate, from the start, AGAIN on the final tree | the same command | 8356e0fc | **3,000 sequences, 0 failed, no expected failure**; the same counts to the last digit |
+| the restore lane on real islands, killed before every 3rd to 11th operation | `RESTORE_REPORT=<file> FUZZ_ISLAND_FROM=1 FUZZ_ISLAND_RESTORE_SEQUENCES=1000 npx vitest run tests/universe/fuzz-islands.test.ts -t "killed and restored from its store"` | 8356e0fc | **1,000 sequences, 6,002 kills and restores, 39,994 operations compared, 0 sequences differ**; every restore exact (`HostRig.restore` throws when `restoredInexact` names an island); the lane's invariants hold on every restored universe. (It is the judge of D93: a journal whose input rows imply steps, replayed at 6,002 restores) |
+| the first lane on records, 10,000 sequences; its restore lane and the pad crowd's, killed and restored every 5 to 17 operations | `FUZZ_REPORT=<file> FUZZ_RESTORE_SEQUENCES=1000 npx vitest run tests/universe/fuzz.test.ts` | 8356e0fc | **10,000 sequences, 599,660 operations, green** (the carry limit asserted after every operation); **1,000 sequences each, 11,835 kills and restores, 239,000 lines each, all equal** (the queue's quote in up-time and the absent sessions of N7 among what is restored) |
+| the long scenarios, the burn restored at every control tick, the replica suites, the mutation guard, the mission on LocalSession | in the suite | 8356e0fc | green; `restoredInexact` empty at every restore; 215 switches, every twin red on an assertion (new in this round: `queue.upTime`, `queue.absent`, `merge.tickAhead`, `merge.thrustAhead`, `U5.movedTold`, `journal.inputSteps`; `row.radius` has a new meaning and a new twin); the golden `d534fd6218d2189d` |
+
+**THE SUITES ON THE FINAL TREE (deab8ef6).** `npm run typecheck:paths -- src/universe tests/universe
+src/core/contracts src/net tests/unit/net src/session tests/unit/session`: OK. `npx vitest run tests/universe
+src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session`: **52 files; 782 tests: 781 passed, 0
+expected to fail, 1 skipped (the release-scale run), 0 failed** (F6's 53 files and 767 tests: one file of
+`tests/unit/session` went with session-switch's work; 15 tests are F7's; 216 switches). `npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts
+src/core/contracts/net.test.ts`: **15 files, 222 passed** at protocol 6.
+
+**THE CHROME ROUND TRIP OF THE WIRE AT PROTOCOL 6: NOT RUN.** The one run was queued at 18:12 UTC and waited the
+hour it was given behind other packages' GPU jobs (`ocean-batch2a`, `ss-ref-images`, shell-menu's batch, which
+held the slot from 18:27 on); it never started and was stopped at 19:12. THE EXACT COMMAND, to run from a committed
+state: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional`
+(the 28 shared Node cases, the four fixtures and the WebSocket transport: 33 cases at protocol 5; the random
+round trip of every message type among them covers `ships.moved`, which the Node suites above already round-trip).
+
+## 0.000000000 BUILDER F6 (THE TWO OPEN SEEDS AND THE WRITE VOLUME, 2026-12-02). It overrides everything below where they differ; 0.0000000000 overrides it
+
+(F6's first paragraph below says what F6 left: N4, N7, N5, N6 and the fence's epoch are DONE since, 0.0000000000.)
 
 F6 had two items, and during the round the lead added the second review's findings (`docs/qa/v2/
 universe-directory.review-2.md`, section 2). **Item 1 (seeds 1268 and 1842 of the plain island gate) is DONE: the
