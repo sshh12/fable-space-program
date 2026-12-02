@@ -178,3 +178,77 @@ describe('UniverseHost: the scheduler and its executor (6.2)', () => {
     expect(b.island.tick).toBe(rg.u.liveTick());
   });
 });
+
+describe('UniverseHost: a jump (U8) on real islands', () => {
+  // FOUND BY BUILDER 3D with this sequence (a pilot between two parked ships jumps ten minutes): the directory
+  // held the island at the tick of the jump while the real island still stood where it left, and the executor
+  // brought it forward tick by tick, forming at every tick: it admitted and reserved the parked ships beside the
+  // island where it WAS under the window of the tick it was GOING to (a grant and a release per control tick,
+  // 146,000 journal rows in the first 140 s of the ten minutes; days ahead it did not end).
+  it('the island lands at the tick of the jump on rails, in one advance, before it is reported or formed: nothing is admitted, reserved or stepped in between', async () => {
+    const rg = await hostRig();
+    rg.parked('mal-1', 'mal', 0);
+    rg.parked('p1', 'own1', 150);
+    rg.parked('p2', 'own2', -150);
+    const first = rg.seat('mal', 'mal-1');
+    rg.run(21);
+    // Both parked ships are inside the armed margin: admitted and reserved at the first tick, stepped beside the pilot since.
+    expect([...rg.u.islands.get(first.islandId)!.copies.values()].map((c) => [c.vesselId, c.reservation])).toEqual([['p1', 'granted'], ['p2', 'granted']]);
+    const left = first.island.tick;
+    expect(left).toBe(EPOCH + 21 * TPS);
+    const to = left + 600 * TPS;
+    expect(rg.u.timeRequest('mal', left, { kind: 'jumpToTick', tick: to })).toMatchObject({ ok: true });
+    // The pilot's craft forked onto a clock of its own (it was on the live clock): the island it left dissolved and
+    // its two grants ended there. The directory holds the new island at the tick of the jump already.
+    rg.host.settle();
+    const islandId = rg.u.vessel('mal-1')!.islandId!;
+    expect(islandId).not.toBe(first.islandId);
+    expect(rg.host.islands.has(first.islandId)).toBe(false);
+    expect(rg.u.islands.get(islandId)!.tick).toBe(to);
+    const hosted = rg.host.islands.get(islandId)!;
+    expect(hosted.island.tick).toBe(left);
+    expect(hosted.island.members.map((m) => m.vessel.id)).toEqual(['mal-1']);
+    // The pilot came with its craft, by value (6.1): at the helm of an attended member, as in the island it left.
+    // (Before the fix the craft went through the far set, because the new island was held at another tick: it
+    // arrived with nobody aboard, and formation then parted from everything it had just admitted, every tick.)
+    expect(hosted.island.member('mal-1')).toMatchObject({ attended: true, pilot: 'mal' });
+    expect(hosted.island.seatOf('mal')?.vesselId).toBe('mal-1');
+    // ONE call of the executor, a tenth of a second of up-time later.
+    rg.run(0.1);
+    const clock = rg.u.clocks.get(rg.u.islands.get(islandId)!.clockId)!;
+    expect(hosted.island.tick).toBe(rg.u.tickOf(clock));
+    expect(hosted.island.tick).toBe(to + 0.1 * TPS);
+    // The journal of the island: opened with the craft at the tick it left, then ONE advance that lands on the tick
+    // of the jump, and only there the parked ships (which are where their coasts put them ten minutes later).
+    const rows = rg.journal(islandId);
+    const landing = rows.findIndex((r) => r.kind === 'advance');
+    expect(rows[landing]!.tick).toBe(to);
+    expect(rows.slice(0, landing).filter((r) => r.kind === 'step' || r.kind === 'advance')).toEqual([]);
+    const adds = rows.filter((r) => r.kind === 'add').map((r) => [(r.input as { vessel: { id: string } }).vessel.id, r.tick]);
+    expect(adds).toEqual([['mal-1', left], ['p1', to], ['p2', to]]);
+    expect(rows.length).toBeLessThan(60);
+    expect(hosted.island.counters.steps).toBeLessThanOrEqual(0.1 * TPS);
+    // The grants, in order: at the first tick, released where the island left, and again where it landed. Nothing between.
+    expect(rg.storage.writes('reservation').map((w) => [w.vesselId, w.result, w.tick])).toEqual([
+      ['p1', 'granted', EPOCH],
+      ['p2', 'granted', EPOCH],
+      ['p1', 'released', left],
+      ['p2', 'released', left],
+      ['p1', 'granted', to],
+      ['p2', 'granted', to],
+    ]);
+    // The heads of the parked ships never moved, and the three are as far apart as they were.
+    expect(rg.u.vessel('p1')!.headTick).toBe(EPOCH);
+    expect(rg.u.vessel('p2')!.headTick).toBe(EPOCH);
+    const at = (id: string) => hosted.island.stateOf(id)!.r;
+    expect(Math.abs(v3.dist(at('p1'), at('mal-1')) - 150)).toBeLessThan(0.01);
+    expect(Math.abs(v3.dist(at('p2'), at('mal-1')) - 150)).toBeLessThan(0.01);
+    // Days are one advance too.
+    const far = hosted.island.tick + 29 * 86400 * TPS;
+    expect(rg.u.timeRequest('mal', hosted.island.tick, { kind: 'jumpToTick', tick: far })).toMatchObject({ ok: true });
+    rg.run(0.1);
+    expect(hosted.island.tick).toBe(far + 0.1 * TPS);
+    expect(rg.journal(islandId).length).toBeLessThan(120);
+    expect(Math.abs(v3.dist(at('p1'), at('mal-1')) - 150)).toBeLessThan(0.5);
+  });
+});

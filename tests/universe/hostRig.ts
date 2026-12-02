@@ -13,7 +13,7 @@ import { UniverseHost, type HostFate, type HostOptions } from '@/universe/host';
 import type { Effect, VesselRec } from '@/universe/records';
 import { orbiter } from '../unit/sim-island/helpers';
 import { flatTerrain } from '../unit/sim-world/helpers';
-import { rig, TPS, type Rig } from './fixtures';
+import { EPOCH, rig, TPS, type Rig } from './fixtures';
 
 /** Stages of the test vehicle that are gone: a capsule alone, and a ferry with an engine and propellant. */
 export const CAPSULE = 7;
@@ -30,6 +30,12 @@ export interface HostRig extends Rig {
   acks: { accountId: string; islandId: string; seq: number; stampTick: number; appliedTick: number }[];
   /** A real vessel of `owner` on the low orbit, `offset` metres from its reference point with `dv` added, entered as a passive row. */
   ship(id: string, owner: string | null, offset?: Vec3, dv?: Vec3, stagesFired?: number): { rec: VesselRec; vessel: Vessel };
+  /**
+   * A real vessel of `owner` ON the low orbit itself, `ahead` metres ahead of the orbit's reference point along
+   * it, entered as a passive row with its head at `tick`: two such vessels keep their distance at every tick,
+   * whatever their heads (the scenarios that meet days ahead stand on it).
+   */
+  parked(id: string, owner: string | null, ahead: number, tick?: number, stagesFired?: number): { rec: VesselRec; vessel: Vessel };
   /** Connect a pilot and seat it in its ship; returns the island the directory opened. */
   seat(accountId: string, vesselId: string, clockId?: string | null): { islandId: string; island: Island; clockId: string };
   /** Move up-time by `seconds` and let the executor bring every island to its plan. */
@@ -58,6 +64,18 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       // An owned craft has an account behind it (the expiry sweep, which the host runs when it is due, counts from its last session).
       if (owner !== null) base.u.account(owner);
       const rec = host.enter(vessel, base.earth, base.u.liveTick());
+      return { rec, vessel };
+    },
+    parked(id, owner, ahead, tick = base.u.liveTick(), stagesFired = CAPSULE) {
+      const vessel = orbiter(base.defs, id, stagesFired, base.mu, leo);
+      for (const c of vessel.crafts) c.ownerId = owner;
+      if (owner !== null) base.u.account(owner);
+      // The reference point is at angle 0 at the lobby epoch and goes round at the orbit's mean motion.
+      const speed = Math.sqrt(base.mu / leo);
+      const angle = (speed / leo) * ((tick - EPOCH) / TPS) + ahead / leo;
+      vessel.r = { x: leo * Math.cos(angle), y: leo * Math.sin(angle), z: 0 };
+      vessel.v = { x: -speed * Math.sin(angle), y: speed * Math.cos(angle), z: 0 };
+      const rec = host.enter(vessel, base.earth, tick);
       return { rec, vessel };
     },
     seat(accountId, vesselId, clockId = null) {

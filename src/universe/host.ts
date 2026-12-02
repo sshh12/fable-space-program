@@ -777,10 +777,13 @@ export class UniverseHost {
           // roll-back, a recovery). What left is kept for the `removed` effect that follows: the fate carries it.
           if (!row && !this.clones.has(left.vessel)) this.departed.set(input.vesselId, { vessel: left.vessel, bodyId: h.island.bodyId, ut: h.island.ut });
           const next = row && row.islandId !== null && row.islandId !== h.id ? u.islands.get(row.islandId) : null;
-          if (row && next && next.tick === h.island.tick && !this.clones.has(left.vessel) && (row.status === 'attended' || row.status === 'unattended')) {
+          if (row && next && next.lastReportTick === h.island.tick && !this.clones.has(left.vessel) && (row.status === 'attended' || row.status === 'unattended')) {
             // ON ITS WAY TO ANOTHER ISLAND AT THIS VERY TICK (a fork, a jump onto a clock of this tick): by value, exactly
             // as it is. No far set touches it between: a member under thrust stays integrated, its engines, its
             // attitude and its timers go on to the tick, and the pilots aboard keep their seats and what they latched.
+            // (The tick the other island STANDS at, as it last said: after a fork that jumps in the same request the
+            // directory holds the new island at the tick of the jump already, and it opens at this one. Its pilot
+            // lands seated: `land`.)
             this.arriving.set(input.vesselId, {
               vessel: left.vessel,
               bodyId: h.island.bodyId,
@@ -1113,7 +1116,29 @@ export class UniverseHost {
     const far = this.far(h.clockId);
     if (far.terrainHeld()) return null;
     // (Never past the moment a member of another island of the clock could be inside the join distance: 6.1, 7.3.)
-    const landing = Math.min(tick, far.nextRunTick(), h.island.tick + this.approachHorizon(h, tick - h.island.tick));
+    return this.rails(h, far, Math.min(tick, far.nextRunTick(), h.island.tick + this.approachHorizon(h, tick - h.island.tick)));
+  }
+
+  /**
+   * U8, U9: THE CLOCK OF THIS ISLAND JUMPED. The directory holds the island at a later tick than it stands at
+   * (`clockPlan.settle`: every vessel that stays on a jumping clock is quiescent and lands on its own coast).
+   * Until the island stands there too the two disagree about WHEN it is, so it comes there on rails, in one
+   * advance, before it is reported, formed or stepped: formation between the two ticks would admit what is near
+   * the island where it WAS under the solid window of where it WILL be. The jump itself was screened (U10): no
+   * formation horizon applies to it. False when there is nothing to land, or when the island cannot go on rails
+   * (a member the directory took for coasting is integrated): it then comes forward by its steps, and reports
+   * and forms when it has arrived (`upkeep`).
+   */
+  private land(h: HostedIsland): boolean {
+    const rec = this.u.islands.get(h.id);
+    if (!rec || !(rec.tick > h.island.tick) || h.island.mustIntegrate()) return false;
+    const far = this.far(h.clockId);
+    if (far.terrainHeld()) return false;
+    return this.rails(h, far, rec.tick) !== null;
+  }
+
+  /** The rails advance itself, to `landing` or the island's own earlier stop, with the host's work after it. Null when the island did not move. */
+  private rails(h: HostedIsland, far: FarSet, landing: number): AdvanceReport | null {
     if (!(landing > h.island.tick)) return null;
     const from = h.island.tick;
     // (The steps before this advance are written first: the journal is the order of the calls.)
@@ -1377,6 +1402,9 @@ export class UniverseHost {
   /** Control-tick cadence: the report, the reservations, formation, the Reduced pieces of the clock, the range. */
   private upkeep(h: HostedIsland): void {
     h.upkeepTick = h.island.tick;
+    // On its way to the tick the directory holds it at (a jump it could not make on rails: `land`): it reports
+    // and forms when it stands there, not before.
+    if ((this.u.islands.get(h.id)?.tick ?? h.island.tick) > h.island.tick) return;
     this.report(h);
     this.drain();
     if (!this.islands.has(h.id)) return;
@@ -1875,6 +1903,8 @@ export class UniverseHost {
         // A merge decided while this island ran: it does not step past the merge tick (6.1); the other island comes there.
         if (h.island.mergeTick !== null && h.island.tick >= h.island.mergeTick) break;
         if (this.waitsForTerrain(h)) break;
+        // Its clock jumped (U8, U9): the island lands where the directory holds it before anything looks at it.
+        if (this.land(h)) continue;
         if (h.upkeepTick !== h.island.tick) {
           // Formation has not looked at this tick yet (a new island, an island that was held): it does before anything moves.
           this.upkeep(h);
