@@ -11,6 +11,7 @@ import { coreOf, createSceneBindings, f32ToF16, lensShiftOf, MAX_BODIES, type Sc
 import { buildCascades, type OceanCascadeSet } from './cascades';
 import { buildFarWaves } from './farWaves';
 import { OceanFft } from './fft';
+import { FINGERPRINT_INPUTS, OceanFingerprinter, type FingerprintEntry } from './fingerprint';
 import { fieldMean } from './fieldModel';
 import { buildFoamLace } from './foamLace';
 import { OceanFoamMap, type FoamLevelFrame } from './foamMap';
@@ -123,6 +124,14 @@ export interface OceanDebug {
   /** false: resetTemporal does nothing (the histories are kept through a frame-exact capture). For the A/B of tests/browser/ocean/exact.spec.ts. */
   setTemporalReset(on: boolean): void;
 
+  /**
+   * What the latest frame's sea was made from, as hashes (fingerprint.ts; request lead-9): the frame (camera,
+   * time, exposure, render size), the ocean's own state (the uniform block as uploaded, the patch list, the chart
+   * and the baked field's place, every level of the baked field, the foam map, the wave fields with their mips,
+   * the wake, the lace) and each shared resource its passes read (FINGERPRINT_INPUTS, with the count of its
+   * publications as `<key>#`). `withRows`: also the per-row hashes (a texture) or the words (a buffer, a list).
+   */
+  fingerprint(withRows?: boolean): Promise<Record<string, FingerprintEntry>>;
   /** Reversed-Z values of 'scene.depthOpaque' (this frame's opaque depth: the seabed inside fadeStart) at render pixels. */
   readOpaqueDepth(pixels: readonly [number, number][]): Promise<number[]>;
   /** Heights of the displaced surface (what the vertex shader draws, unfiltered) at body-fixed unit directions. */
@@ -192,6 +201,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   let lastFrame: FrameContext | null = null;
   let depthReadLayout: GPUBindGroupLayout;
   let depthReadPipeline: GPUComputePipeline;
+  let fingerprinter: OceanFingerprinter | null = null;
   let brdfKey = '';
   let uniformBuffer: GPUBuffer;
   const uniformData = new ArrayBuffer(OCEAN_UNIFORM_BYTES);
@@ -344,6 +354,64 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       forwardProbe = on;
       brdfKey = '';
       registerBrdf(lastFrame);
+    },
+    async fingerprint(withRows = false) {
+      fingerprinter ??= new OceanFingerprinter(ctx);
+      const fp = fingerprinter;
+      const out: Record<string, FingerprintEntry> = {};
+      const f64 = (values: number[]): Uint32Array => new Uint32Array(new Float64Array(values).buffer);
+      const fr = lastFrame;
+      if (fr) {
+        const c = fr.camera as unknown as Record<string, unknown>;
+        const camera = Object.keys(c)
+          .sort()
+          .flatMap((k) => {
+            const v = c[k];
+            if (typeof v === 'number') return [v];
+            if (v && typeof v === 'object') return Object.values(v as Record<string, unknown>).filter((x): x is number => typeof x === 'number');
+            return [];
+          });
+        out['frame.camera'] = fp.words(f64(camera), withRows);
+        out['frame.view'] = fp.words(f64([...fr.view, ...fr.proj, ...fr.projUnjittered, ...fr.jitterPx]), withRows);
+        out['frame.time'] = fp.words(f64([fr.frameIndex, fr.realTime, fr.realDt, fr.snapshot.ut, fr.prevSnapshot.ut]), withRows);
+        out['frame.exposure'] = fp.words(f64([fr.exposure, fr.ev100, fr.qualityScale]), withRows);
+        out['frame.size'] = fp.words(f64([...fr.renderSize, ...fr.displaySize]), withRows);
+        out['frame.sun'] = fp.words(f64([fr.sun.dirRoot.x, fr.sun.dirRoot.y, fr.sun.dirRoot.z, fr.sun.illuminance, ...fr.sun.color, fr.sun.angularRadius]), withRows);
+        out['frame.bodies'] = fp.words(f64(fr.bodies.flatMap((b) => [b.cameraAltitude, b.cameraFixed.x, b.cameraFixed.y, b.cameraFixed.z, b.qFixedToRoot.x, b.qFixedToRoot.y, b.qFixedToRoot.z, b.qFixedToRoot.w])), withRows);
+      }
+      out['ocean.uniforms'] = fp.words(uniformU, withRows);
+      out['ocean.patches'] = fp.words(new Uint32Array(patchData.buffer, 0, patchCount * 4), withRows);
+      const a = active;
+      if (a) {
+        out['ocean.chart'] = fp.words(
+          f64([a.chart.a.x, a.chart.a.y, a.chart.a.z, a.ref.x, a.ref.y, field.cx, field.cy, field.extent, field.bake ? 1 : 0, a.layerMask, a.tau, a.dt, a.cameraHeight, a.near ? 1 : 0, a.waves ? 1 : 0, ...a.foamLevels.flatMap((l) => [l.x, l.y, l.texel, l.valid ? 1 : 0])]),
+          withRows,
+        );
+        const fft = a.body.fft;
+        if (fft) {
+          out['ocean.waves'] = await fp.texture(fft.dispView, '2d-array', 0, withRows);
+          out['ocean.wavesPrev'] = await fp.texture(fft.dispPrevView, '2d-array', 0, withRows);
+          out['ocean.derivatives'] = await fp.texture(fft.derivView, '2d-array', 0, withRows);
+          const mips: string[] = [];
+          for (let m = 1; m < 9; m++) mips.push((await fp.texture(fft.dispView, '2d-array', m, false)).hash, (await fp.texture(fft.derivView, '2d-array', m, false)).hash);
+          out['ocean.waves.mips'] = { hash: mips.join(' '), size: [mips.length] };
+        }
+        if (a.body.foam) out['ocean.foamMap'] = await fp.texture(a.body.foam.views[a.body.foam.current]!, '2d-array', 0, withRows);
+      }
+      out['ocean.field'] = await fp.texture(fieldLevels[0]!.view, '2d', 0, withRows);
+      const fieldMips: string[] = [];
+      for (let m = 1; m < FIELD_MIPS; m++) fieldMips.push((await fp.texture(fieldLevels[m]!.view, '2d', 0, false)).hash);
+      out['ocean.field.mips'] = { hash: fieldMips.join(' '), size: [fieldMips.length] };
+      out['ocean.wake'] = await fp.texture(vessels.wakeViews[vessels.wakeCurrent]!, '2d', 0, withRows);
+      out['ocean.lace'] = await fp.texture(laceView, '2d', 0, false);
+      for (const input of FINGERPRINT_INPUTS) {
+        const key = input.key as Parameters<typeof ctx.resources.get>[0];
+        const value = ctx.resources.get(key) as unknown;
+        out[`${input.key}#`] = { hash: String(ctx.resources.version(key)), size: [] };
+        if (input.kind === 'buffer') out[input.key] = value instanceof GPUBuffer ? await fp.buffer(value, withRows) : { hash: '-', size: [] };
+        else out[input.key] = value instanceof GPUTextureView ? await fp.texture(value, input.kind, 0, withRows) : { hash: '-', size: [] };
+      }
+      return out;
     },
     async readOpaqueDepth(pixels) {
       const n = Math.max(pixels.length, 1);
@@ -1043,6 +1111,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         b.foam?.dispose();
       }
       vessels.dispose();
+      fingerprinter?.dispose();
       for (const b of [nearFieldBuffer, uniformBuffer, patchBuffer, gridBuffer, indexBuffer, fieldBakeBuffer]) b.destroy();
       fieldTex.destroy();
       laceTex.destroy();
