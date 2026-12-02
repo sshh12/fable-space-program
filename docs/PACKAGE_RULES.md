@@ -173,13 +173,54 @@ VIDEO_SCHEDULER_INTERNAL_ERROR, in the GPU driver): at 15:35 with four WebGPU Ch
     `expectNoErrors`, `saveScreenshot` into `out/screens/<package>/`. Real Chrome, real GPU; assert the
     adapter. Close loops on state with `waitForFunction`, never sleep. Then LOOK at every PNG you save (Read
     it) and iterate until it is convincing; a screenshot nobody looked at proves nothing.
-14a. A browser run you draw a conclusion from starts from a COMMITTED state of your own paths (commit, or
-     at least stop saving, before you start it). The page server the harness starts
-     (`tests/browser/globalSetup.ts`) is FROZEN AT THE START OF THE RUN: it watches no file, never reloads a
-     page, and serves every module the pages import and every definition file as they were when the run
-     began, whatever anyone saves meanwhile; it does NOT freeze the HTML files, the tile and sky data or
-     your spec files, and at its end it prints every file that was saved and every commit that was made
-     under the run, so a failure may be discounted only after a look at that list.
+14a. THE PAGES OF A BROWSER RUN ARE THE LATEST COMMIT, NOT THE WORKING TREE (since commit 67552968 of
+     2026-12-02; `tests/browser/globalSetup.ts`, `tests/browser/snapshot.ts`). At its start a run exports
+     the commit that HEAD names into `out/scratch/harness/<run id>/tree`, links into it what the page
+     server reads and git ignores (`node_modules`, `data/tiles`, `data/sky`, `out/screens`), and roots its
+     page server there; at its end it removes that directory again.
+     - WHAT YOU MAY RELY ON: every page, module, asset and definition file a browser gets in the run is
+       that commit's. Nobody's unsaved or uncommitted work is in the page: not another builder's and NOT
+       YOUR OWN, whatever anyone saves or commits while the run is under way. What the run shows, it shows
+       of the commit its header names.
+     - THE ONE THING YOU MUST STILL DO: COMMIT BEFORE YOU RUN. A change of yours that is saved and not
+       committed is not in the page; the run passes or fails without it.
+     - NOT the commit's: your spec files, their helpers and the reference images run and are read from
+       the working tree as they are on disk (the spec you have just saved is the spec that runs); the
+       tile and sky data are read through the links at each request; a `VITE_...` setting reaches a page
+       only from the environment of your own command (the working tree's `.env` files are not read). A
+       run INSIDE A LOCAL STACK (rule 9) loads the stack's own page, as before: the harness starts no
+       server there.
+     - THE HEADER every run prints before its first test, each line beginning `[harness] `:
+       `PAGES SERVED: commit <full sha> "<subject>" - a snapshot of HEAD, not the working tree`;
+       `SNAPSHOT: out/scratch/harness/<run id>/tree (the <n> files of the commit; linked, not copied:
+       node_modules, data/tiles, data/sky, out/screens), made in <s> s, removed when the run ends`;
+       `specs from the working tree: the spec files, their helpers and the reference images are read
+       from disk as they are, uncommitted changes included`; then
+       `NOT SERVED (uncommitted): <n> file(s) that pages load differ between the working tree and the
+       commit. The pages have the commit's: a change of yours in this list is NOT in this run until you
+       commit it`, followed by one line a file, `NOT SERVED (uncommitted): modified <path>` (or
+       `deleted`, `untracked`, `added`), or the one line `NOT SERVED (uncommitted): nothing - no file
+       that pages load differs between the working tree and the commit`. IF A CHANGE OF YOURS IS MISSING
+       FROM THE PAGE, YOUR FILE IS IN THAT LIST. "Files that pages load" are `index.html`, `src/`,
+       `labs/`, `public/`, `data/defs/`, the wire layer's test page with its cases and fixtures, the
+       page server's own configuration, and any other file a page imports as a module. At its end the
+       run prints, as before, every file that was saved and every commit that was made under it (the
+       pages saw none of them; your specs and the data may have), so a failure may be discounted only
+       after a look at that list.
+     - THE ESCAPE: `HARNESS_SERVE=worktree` in the environment of the command serves the working tree,
+       as every run did until this rule: frozen at the start of the run, with every builder's saved and
+       uncommitted work in it. It is legitimate for ONE thing: looking at your own uncommitted lab or
+       feature code between two commits, when nothing you see leaves your desk. The header then begins
+       `PAGES SERVED: THE WORKING TREE, NOT A COMMIT (HARNESS_SERVE=worktree)` and lists the uncommitted
+       files that ARE in the pages, one a line, as `SERVED UNCOMMITTED: modified <path>`. No number,
+       picture or verdict of such a run goes into a hand-off, a request, a review or a commit message,
+       and THE LEAD'S GATES REFUSE IT: the reference images' gate and recorder
+       (`tests/browser/shell/baselines.record.spec.ts`), their custody check (`baseline-look.spec.ts`)
+       and the budget table under `BUDGET_COMPARE` or `BUDGET_RECORD` fail at once with `REFUSED: ...`.
+     - Never delete anything under `out/scratch/harness/` yourself: a snapshot holds links to
+       `node_modules` and to the baked data, and a recursive delete goes through them. The harness
+       removes the links first, as links; the snapshot of a run that was killed is removed by the next
+       run's setup.
 15. Photometric rendering: luminance in cd/m^2 times `frame.exposure`, written through `writeHdr()`.
 15a. Reference images (ARCHITECTURE 31.3): where your brief names them, open a checkpoint with
      `openCheckpoint(page, name)` (its page and its setup steps, at the manifest's viewport) and compare with
