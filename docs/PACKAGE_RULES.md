@@ -189,17 +189,19 @@ VIDEO_SCHEDULER_INTERNAL_ERROR, in the GPU driver): at 15:35 with four WebGPU Ch
      changes when every feature reports idle, which is a finding, not a tolerance to raise. A checkpoint
      marked `exact` in the manifest (most are) passes only when NO pixel differs from its reference; the
      few that are not exact say why and name the request that would make them so. They were
-     re-recorded on 2026-11-24 under LOOK 2, the render core's default since commit 1d91c88 (lead decision
-     in docs/requests/ocean-10.md), with the pad list of fleet-data, the warp levels of step 4.1c and the
-     three-period encounter search in the pictures that show them (each note says so). From then on the
-     gate is yours to use: at full quality and with no menu open NOT ONE PIXEL of an exact checkpoint may
-     move. A change that is MEANT to move pixels says which checkpoints it moves and asks the lead to
-     re-record them. STALE UNTIL THE LEAD'S NEXT RE-RECORD (as of 2026-12-01): `pad-sunset`, `ocean-climb-2m` and `ocean-climb-200m` differ from their references in the
-     whole frame since commit 7a33550 (the sky rule of look 2 holds the sky at the cost of one stop at
-     most: the meter's tuning, which is still going on and may name more). They are NOT yours: a gate run
-     that fails on exactly these three is clean for your change (`BASELINE_ONLY=<the others>` leaves them
-     out). The other 30 hold on the tree as it is, the six on the real simulation among them: the final
-     flight of island-core and the four QA scenarios captured again moved no checkpoint.
+     re-recorded on 2026-12-01 under LOOK 3, the render core's default since commit 92a7368d (the
+     candidate "3c", `corelook=6` on the switch: look 2 at and under sunlit white to the bit, a long
+     shoulder above it; lead decision of 2026-12-01), with the meter's sky rule, the re-baked Earth and
+     Moon tiles and two cloud-deck views that are exposed by the meter since (each note says so). 30 of
+     the 33 are exact; `lunar-touchdown` (lead-8), `shoreline` (lead-9) and `sweep-lunar-orbit` (core-7)
+     are compared within a tolerance. From then on the gate is yours to use: at full quality and with no
+     menu open NOT ONE PIXEL of an exact checkpoint may move. A change that is MEANT to move pixels says
+     which checkpoints it moves and asks the lead to re-record them. To tell your change from the new
+     curve, open the page with `corelook=2` (the look as it was until the flip; kept for one round). A
+     view of the FAR SEA can come up in a second state on some loads (a thin line under the horizon, a
+     few hundred to 1,500 pixels by a few levels; request lead-9): the gate gives an exact checkpoint up
+     to three loads for that, and a comparison of your own that takes ONE load of such a view is
+     repeated before it is believed.
      (The budget baseline, `tests/browser/budget.baseline.json`, was NOT re-recorded: it
      predates the flip, and look 2 adds 0.007 ms to the tonemap and exposure line.) To find WHAT moves in a page that is not
      frame-exact: `BASELINE_EXACT_PROBE=<checkpoint>` with `tests/browser/shell/baseline-exact-probe.spec.ts`

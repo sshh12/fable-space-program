@@ -19,7 +19,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-noon.png",
-   "sha256": "696203fe8b3eff31967e841a47a89c3f5ebfe58800b30e497efb76813e8cc0f4",
+   "sha256": "fbd07455353d75b1ebb661f2530209db5d3ce4aff5f8cabea51dda32e3731adc",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -32,8 +32,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:05:04.872Z",
-    "commit": "8d552bb",
+    "at": "2026-12-02T06:14:24.586Z",
+    "commit": "99db0ef3",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -43,7 +43,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -53,7 +53,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -65,7 +65,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the pad list of fleet-data (c441308): the flattened ground and the ground plans of Ka Lae's eight new pads. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -83,7 +83,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-sunset.png",
-   "sha256": "ded8b9bf0fdea08a6dcc6240ea885b77af041fb2686573d4541a7d6529bda7dc",
+   "sha256": "ebfb2837502bacf5aac1131ce0e8a9c3a47075acf9c6b06559605c0a44b52ed0",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -96,8 +96,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:06:31.453Z",
-    "commit": "6f6e376",
+    "at": "2026-12-02T07:01:41.255Z",
+    "commit": "59cd000d",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -107,7 +107,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -117,7 +117,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -129,7 +129,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the pad list of fleet-data (c441308): the flattened ground and the ground plans of Ka Lae's eight new pads. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -194,7 +194,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-cloud-deck.png",
-   "sha256": "d2f430c0b12670e4441076b52f307579e6ce09aad12581aab1ab653f1bd1644d",
+   "sha256": "22cac6c9f0cb82f376781986eb1e87b4a94adaa422b05244bb8a9e1e5ea11a2e",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -207,8 +207,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:08:09.846Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:18:56.255Z",
+    "commit": "5e025c29",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -218,7 +218,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -228,7 +228,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -240,10 +240,10 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
-     49,
-     62,
+     59,
+     46,
      53
     ]
    },
@@ -294,7 +294,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-10km.png",
-   "sha256": "728a1add0e051a143b0c2a547e8bb168f885f64b1276fe48187fd5d199c7c35d",
+   "sha256": "945088e49c2ece49237132dc0ee1c2b1eb93cc36fa836210b6fc299694464498",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -307,8 +307,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:09:26.933Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:20:52.345Z",
+    "commit": "5e025c29",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -318,7 +318,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -328,7 +328,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -340,11 +340,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the pad list of fleet-data (c441308): the flattened ground and the ground plans of Ka Lae's eight new pads. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
+     114,
      156,
-     162,
-     167
+     129
     ]
    },
    "exact": true
@@ -394,7 +394,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-40km.png",
-   "sha256": "40d55189337ae2410f7fea8118e210aff56c96be7e535103cc8870fd244abdb1",
+   "sha256": "f9be7358aa29673ae9b8c3f3efa8cbd279565dc2e219ba5876b11497ca4029dc",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -407,8 +407,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:10:29.345Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:22:26.013Z",
+    "commit": "dc89393a",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -418,7 +418,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -428,7 +428,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -440,11 +440,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
-     60,
-     60,
-     70
+     57,
+     64,
+     73
     ]
    },
    "exact": true
@@ -458,7 +458,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-day.png",
-   "sha256": "19d342eaf4019aed71d74d469b6b27428d44f6faa4706d543c351ac39e794a50",
+   "sha256": "8de531138b3a372e445b1aff828fd7622e4f94a81419632f8554b4457700ca8b",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -471,8 +471,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:11:29.457Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:23:44.093Z",
+    "commit": "3db69072",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -482,7 +482,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -492,7 +492,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -504,7 +504,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -537,7 +537,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-terminator.png",
-   "sha256": "340ec677a5feb12562c5da04f91b4229a557afc5c4f89872821ea7fe5c00dc59",
+   "sha256": "df23c457db320a13d55d60fc6802cbe73eea462fc9687929bfbdd50b44208599",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -550,8 +550,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:12:29.886Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:24:54.517Z",
+    "commit": "3db69072",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -561,7 +561,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -571,7 +571,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -583,7 +583,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -616,7 +616,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-night.png",
-   "sha256": "f3ff9d419ad37566b63ea10ac46fbc7b53c88f04d2648d06164cdcfbfa1aa508",
+   "sha256": "95d4b1dfb4fa257eb6f52b779163accad2a844e19119c281710f69fb50d4e3d8",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -629,8 +629,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:13:29.605Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:26:11.207Z",
+    "commit": "c1cb0c1a",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -640,7 +640,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -650,7 +650,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -662,7 +662,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -693,8 +693,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:14:30.621Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:27:22.301Z",
+    "commit": "c1cb0c1a",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -704,7 +704,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -714,7 +714,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -726,7 +726,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -744,7 +744,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-nadir-night.png",
-   "sha256": "5770c5fe9dc6857c0350be52e31d42b7fef774a19f582ef0ee5580dd46ddc91e",
+   "sha256": "8a4f7fbf52c227d67c9e712a291966045076e257ac549c2024a1679b78c914ee",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -757,8 +757,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:15:37.869Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:28:27.727Z",
+    "commit": "d166339d",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -768,7 +768,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -778,7 +778,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -790,7 +790,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -821,7 +821,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "translunar-earth.png",
-   "sha256": "f48d82e665d34a10b07aaa9df22c94f75f22ad246362cb8ef8160d01f4bdbd84",
+   "sha256": "317ef5eb1c0c47f36de35d9a7bbfdcf4f78d835970b9b0e977649c8abcfe057f",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -834,8 +834,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:16:35.948Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:29:29.454Z",
+    "commit": "d166339d",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -845,7 +845,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -855,7 +855,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -867,7 +867,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -898,7 +898,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "translunar-moon.png",
-   "sha256": "461d16162c4f09b8b0708add3a36b1b9841ba83670ebed865a86a7bb80485ec4",
+   "sha256": "b7650b9d372d84ec8d006ddfed4ce1b60ce3bc3dae705085e01e7cbaabdf958a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -911,8 +911,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:17:31.524Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:30:30.856Z",
+    "commit": "d166339d",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -922,7 +922,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -932,7 +932,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -944,7 +944,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -975,7 +975,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-terminator-20000km.png",
-   "sha256": "329456981eed0b231614f59cddbd4b0b18d3f76c8d89b3cf6805a9d94e0b7501",
+   "sha256": "facb6c65e0e9d87bc0c83fb827c125cc6ab9ce5b6fec95737efd27d53c96b382",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -988,8 +988,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:18:28.187Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:31:33.862Z",
+    "commit": "d166339d",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -999,7 +999,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1009,7 +1009,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1021,7 +1021,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1052,7 +1052,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-terminator-5000km.png",
-   "sha256": "6922455dff634d8d68809d2f4e8849a6655f1a5c5b5a4a24dea43be48ec978fa",
+   "sha256": "39fe95ddc964fa7bc8d4c272dceb87f9786eefb69b83b3e5a0306144cd824f70",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1065,8 +1065,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:19:27.767Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:32:38.221Z",
+    "commit": "d166339d",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1076,7 +1076,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1086,7 +1086,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1098,7 +1098,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1131,7 +1131,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-orbit-low-sun.png",
-   "sha256": "15f91955553f5844813acc4fb5f15f5f118d3f3aa4d99c33824318ee08c1c713",
+   "sha256": "5f0312248f6f96cee6fc2865e077a96f9afe517680a706a65496a197a9c1f29a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1144,8 +1144,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:20:26.922Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:33:41.757Z",
+    "commit": "d166339d",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1155,7 +1155,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1165,7 +1165,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1177,7 +1177,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1231,7 +1231,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-touchdown.png",
-   "sha256": "cc27da7c2448169b7add4101db9d3149f23902709c16fcce88d6914bb8f1bf4a",
+   "sha256": "df5879ab068f26b27bf6c1e4f084aaec3eb0665d5c913e1b0c941ea4217b1892",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1239,13 +1239,13 @@
     "p999": 3
    },
    "selfDifference": {
-    "meanAbs": 0.0014156539351851852,
+    "meanAbs": 0.0021408420138888887,
     "p999": 1
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:21:43.103Z",
-    "commit": "ddf7041",
+    "at": "2026-12-02T06:34:58.138Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1255,7 +1255,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1265,7 +1265,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1277,7 +1277,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1330,7 +1330,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-surface-cockpit.png",
-   "sha256": "b7e7382724a62f7d9921c6263ae6c959b76351907f8db1c01558fc327b6c0a73",
+   "sha256": "e255b079fb37af2acbe3648eb2e9deece907ec2049e957fa3447dad6f910905d",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1343,8 +1343,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:22:49.333Z",
-    "commit": "5c9b853",
+    "at": "2026-12-02T06:36:09.974Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1354,7 +1354,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1364,7 +1364,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1376,7 +1376,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1394,7 +1394,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "reentry-peak-heating.png",
-   "sha256": "2e5df0838a0f9a1c2132a3f67a73c1352cac647a8ad11c33e5bd6bee651bb7ea",
+   "sha256": "e115f4aef962c2deb664a21bf642ca6d0fe60ade749e571171fb2a06d932ca35",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1407,8 +1407,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:23:51.918Z",
-    "commit": "5c9b853",
+    "at": "2026-12-02T06:37:15.666Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1418,7 +1418,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1428,7 +1428,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1440,7 +1440,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1458,7 +1458,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "parachute-descent.png",
-   "sha256": "0153c68a2220d90b372dc5d8378e9b9d883e9fc2b89fd66a34f6c4ed285df361",
+   "sha256": "01b8fc83d89fb2ec6f02fc1d16f6e0c566529465637b948434d30f90bc116e5b",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1471,8 +1471,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:25:06.516Z",
-    "commit": "40eab22",
+    "at": "2026-12-02T06:38:39.886Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1482,7 +1482,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1492,7 +1492,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1504,7 +1504,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1522,7 +1522,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "splashdown.png",
-   "sha256": "08132a94f35fe03a0b4ac84de09019d64faae6c1144f4a6a034c1f286116c097",
+   "sha256": "77d1ff8e9189edf48a819c54f66881a8484fd1f5d8ae9567f240b75eab68f4be",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1535,8 +1535,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:26:20.622Z",
-    "commit": "40eab22",
+    "at": "2026-12-02T06:40:02.013Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1546,7 +1546,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1556,7 +1556,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1568,7 +1568,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1586,7 +1586,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "shoreline.png",
-   "sha256": "60e9b3ba9236679eaf324628d0d86650766ff5231286149fa24f1929035967a6",
+   "sha256": "e0f7ce3e27d67fe3e6e3ea4112f5d123ffb5d33ba740ec5f3fd9c2b535c8f76c",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1599,8 +1599,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:27:43.635Z",
-    "commit": "40eab22",
+    "at": "2026-12-02T06:41:32.976Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1610,7 +1610,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1620,7 +1620,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1632,7 +1632,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1653,7 +1653,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-2m.png",
-   "sha256": "36bed68ef5d87f661e4edf915027113d857ccebd4a04aca3508fad67ec457472",
+   "sha256": "cebafcf7bbf3f03e01187c8c6c440f12691c14287798669dca394143ea774edd",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1666,8 +1666,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:28:58.601Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:42:57.757Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1677,7 +1677,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1687,7 +1687,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1699,7 +1699,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1717,7 +1717,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-200m.png",
-   "sha256": "2f801857f3a6297142c41a9566c55e7f16c8527944703a76e817f9201a66cef1",
+   "sha256": "09f898248156b50bf5eaef92d4f665e4709e9766244e4c11a74c9ed94026ed68",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1730,8 +1730,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:30:12.624Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:44:22.021Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1741,7 +1741,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1751,7 +1751,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1763,7 +1763,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1774,14 +1774,14 @@
   },
   "ocean-climb-20km": {
    "what": "Open ocean from 20 km",
-   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=8&lon=-140&alt=20000&heading=120&pitch=-20&sun=120,40&sunsite=earth,8,-140&ev=14&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=8&lon=-140&alt=20000&heading=120&pitch=-20&sun=120,40&sunsite=earth,8,-140&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
    "scene": "open Pacific at 8 N 140 W; the sun pinned 40 degrees up",
    "camera": "a surface camera 20 km above the sea, heading 120, pitched 20 degrees down",
-   "exposure": "ev 14 (pinned)",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 14 until the recording of 2026-12-01 (lead decision of 2026-12-01: a cloud deck's exposure is the meter's)",
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-20km.png",
-   "sha256": "13929739ad76206136abe54c69c977cebac57943e13ef00350356d6a60232cc0",
+   "sha256": "637375280d5f0f8bf9e1bed29822d76f17338c556df8f12939e13cc1f873d817",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1794,8 +1794,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:31:12.553Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:45:34.501Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1805,7 +1805,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1815,7 +1815,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1827,7 +1827,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1838,14 +1838,14 @@
   },
   "ocean-climb-400km": {
    "what": "Open ocean from 400 km",
-   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=8&lon=-140&alt=400000&heading=120&pitch=-20&sun=120,40&sunsite=earth,8,-140&ev=14&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=8&lon=-140&alt=400000&heading=120&pitch=-20&sun=120,40&sunsite=earth,8,-140&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
    "scene": "open Pacific at 8 N 140 W; the sun pinned 40 degrees up",
    "camera": "a surface camera 400 km above the sea, heading 120, pitched 20 degrees down",
-   "exposure": "ev 14 (pinned)",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 14 until the recording of 2026-12-01 (lead decision of 2026-12-01: a cloud deck's exposure is the meter's)",
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-400km.png",
-   "sha256": "7b9034bb691fedf5170a692df0500071ed7a35c97d8a8429d6d2f1ef5d2dbe52",
+   "sha256": "de95bec0f3a5fa7ff4ab88aac7a4c99b7d4b4eccd6f61076e33bcb5976692c4c",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1858,8 +1858,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:32:11.679Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:46:52.397Z",
+    "commit": "b46a4f19",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1869,7 +1869,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1879,7 +1879,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1891,7 +1891,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1909,7 +1909,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-hud-leo.png",
-   "sha256": "7a2dd218504ee404c728e4c242fb0d201d5a3c65c84ef7178e4e25c04e3416a1",
+   "sha256": "acb2a7186b284321b4bbf5fe926bfaedc01ddbc2a25b868e7f603b0cae717cbd",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1922,8 +1922,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:33:11.304Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:48:00.220Z",
+    "commit": "5f29bc16",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1933,7 +1933,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -1943,7 +1943,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -1955,7 +1955,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2000,8 +2000,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:34:10.097Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:49:04.979Z",
+    "commit": "5f29bc16",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2011,7 +2011,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -2021,7 +2021,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -2033,7 +2033,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. This checkpoint also shows the three-period encounter search (9346808, request solar-system-sim-1 item 1): the map draws the encounter of a later revolution. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2063,7 +2063,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-cockpit-leo.png",
-   "sha256": "929c8f945bdc2ebea2579f7effdfe43334710c905c4d017cce6d788f57aa0c9e",
+   "sha256": "9078337518a392e50c1d9bc90076dbe00c544aea811183da96ae4e7c9362d8b9",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2076,8 +2076,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:35:11.922Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:50:14.397Z",
+    "commit": "5f29bc16",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2087,7 +2087,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -2097,7 +2097,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -2109,7 +2109,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2166,7 +2166,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-separation-debris.png",
-   "sha256": "a6b2a28684e8f585d63d3d0d2a07efa0a0509faafec3ac391613e27e7e7ba2c0",
+   "sha256": "8e1220f0bf2e347c175a732a75554978264ff5a9ba11200bfb9c3ab6fcf97ac4",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2179,8 +2179,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:36:10.547Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:51:21.446Z",
+    "commit": "5f29bc16",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2190,7 +2190,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -2200,7 +2200,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -2212,11 +2212,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      3,
-     1,
-     3
+     4,
+     6
     ]
    },
    "exact": true
@@ -2230,7 +2230,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-lunar-orbit.png",
-   "sha256": "01600e9c140067b3f2065abb17b122c7f2a71f7840473299e242cffa37bb13cd",
+   "sha256": "bd73c7a37ee10b87970956829eba2d7203a66049eec871ac53c76f5d5d158506",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2243,8 +2243,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:37:08.016Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:52:25.422Z",
+    "commit": "a8a2476e",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2254,7 +2254,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -2264,7 +2264,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -2276,7 +2276,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2352,7 +2352,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-rails-warp.png",
-   "sha256": "8bfc91b4995d743f646e17ed82eb475f0d46d4de39992ca4f6801e2a989da3d7",
+   "sha256": "24da839c5cd410c876fefdd4e1560ad196ea2b92234512e672134cbb2fdd8c2a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2365,8 +2365,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:38:01.975Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:53:28.620Z",
+    "commit": "818fb9c4",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2376,7 +2376,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -2386,7 +2386,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -2398,7 +2398,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2421,7 +2421,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-app-pad.png",
-   "sha256": "b6e06e0d54f325f18937ae7760f4516816de13fe23814c3c783f0c2eca1904b3",
+   "sha256": "a8876107cb505a807bcd001590a59dd39e85070265e715bd0cc4498214a11b68",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2434,8 +2434,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:39:36.855Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:55:13.025Z",
+    "commit": "818fb9c4",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2445,7 +2445,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -2455,7 +2455,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -2467,7 +2467,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the pad list of fleet-data (c441308): the flattened ground and the ground plans of Ka Lae's eight new pads. This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2490,7 +2490,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-app-cockpit.png",
-   "sha256": "20b230965eda743e2267d485d8d8b15624736a4e469199f6621b91c231233b8a",
+   "sha256": "f7f1d1c25c9280a4c1adbcd067e3993ec3ee37624bd94c6ca4c2b7e7e090554e",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2503,8 +2503,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-11-25T00:41:15.087Z",
-    "commit": "d904064",
+    "at": "2026-12-02T06:57:07.488Z",
+    "commit": "818fb9c4",
     "chrome": "157.0.8103.78",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2514,7 +2514,7 @@
      "charon": "9510b3515eca6466",
      "deimos": "676a0f9f122f1ca7",
      "dione": "c22b18294808bd98",
-     "earth": "f5e6ef420bda7cea",
+     "earth": "2344143b520fd3c4",
      "enceladus": "1308da806d610b1e",
      "europa": "c8abb218237ba48b",
      "ganymede": "93a5de28998b1cc4",
@@ -2524,7 +2524,7 @@
      "mercury": "45f4563f62640c2a",
      "mimas": "03b86f80e275add8",
      "miranda": "618b22e7aa41a94c",
-     "moon": "597c5d666b132450",
+     "moon": "76a83c421fcae8c9",
      "oberon": "3db3eb0a04150a79",
      "phobos": "ea80f45352b86469",
      "pluto": "287403cc6766d438",
@@ -2536,7 +2536,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-11-24: re-recorded under look 2, the render core's default since commit 1d91c88 (lead decision of 2026-11-24, docs/requests/ocean-10.md). The look-1 set was compared on the same tree immediately before (VITE_CORE_LOOK=1): 24 of 33 the same, the nine others moved only by the pad list of fleet-data (c441308), the warp levels of step 4.1c (c56ea35) and the three-period encounter search (9346808). This checkpoint also shows the warp levels of step 4.1c (c56ea35): two more chevrons in the HUD's warp ladder. The pages of this run were served the tree as it stood at the run's start, HEAD aab1622 (the frozen page server of tests/browser/globalSetup.ts); the `commit` beside this note is the HEAD when the picture was written, which moved during the run.",
+    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (the candidate 3c; corelook=6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
     "leadInDifferingPixels": [
      0,
      0,

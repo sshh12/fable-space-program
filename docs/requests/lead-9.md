@@ -62,3 +62,31 @@ checkpoint back to one.
 - `pad-noon` and `ocean-climb-200m` stay exact (their recording is the common state: 14 loads of 16).
   `shoreline`, whose other states are frequent, is `notExact` with this request and compared within its
   tolerance (mean 0.02, 99.9th percentile 3).
+
+## Lead note (2026-12-01): the app on the pad has the second state too; it was taken for a change of the HUD
+
+`sweep-app-pad` (the game itself on the pad at Ka Lae, the HUD on) "matched its recording in every load,
+about ten loads" when this request was written. On 2026-12-01 two loads of it ended in ANOTHER STATE, the
+same one both times to the bit (sha256 `d2d25fbd39e943d6`; the reference is `b6e06e0d54f325f1`):
+
+- 00:20, the maintainer's gate run on a page server frozen at c773848 (`out/core-support/meter2-after.log`):
+  "OTHER STATE OR MOVED (load 1 of 3): 279 pixels differ, by up to 6 level(s)", then "same on load 2": one
+  tree, two pictures.
+- 20:05, the maintainer's sheet batch (one load per checkpoint): the same 279 pixels. In four other batches
+  of that day (16:12, 16:58, 18:13, and the lead's gate at 20:48 to 21:14 on f3a3aee with every commit of
+  the evening in it) the picture was the reference to the bit.
+
+Where the 279 pixels are: two thin, slightly sloped bands of the far sea in the sun's glitter under the
+horizon, at the right edge of the frame (y 227 to 233 and y 255 to 265, from x 1109 to the frame's edge at
+1279). 233 of them are bare sea between and beside two HUD boxes, by up to 6 levels; 46 lie under the body
+of the HUD's RESOURCES panel, which is slightly translucent, by 1 or 2 levels. Between the two bands
+(y 234 to 254) not one pixel differs, neither in the bare sea nor under the panel, and the panel's opaque
+title band, its text and the stage tile above it are identical: nothing of the HUD changed. So the box
+that looked like "one HUD panel" is this request's line across the far sea, seen next to and through a
+panel. In the same gate run of 20:48 `pad-noon` did it again (load 1: 1,527 pixels by up to 4, x 0 to 605,
+y 206 to 259; load 2 the reference).
+
+For whoever takes this request: the app's page shows it too, so it is not the lab's start; and a capture
+that is one load (a sheet batch, an A/B) can land on the second state and report a difference that no
+commit made. Until this is fixed a single-load comparison of a far-sea view is repeated before it is
+believed.
