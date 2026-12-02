@@ -47,7 +47,7 @@ import { createFakeSession, FAKE_SESSION_DEFAULT_UT } from '@/core/fakes/fakeSes
 import { createMenuFixture, menuRemovedFixture, menuShipsFixture } from '@/core/fakes/menuStores';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, MENU_ORBIT, menuExposureHint, menuEye, menuFraming, padFrameFixed, rootToFixed, transitExposure, transitPace, transitPathLength, transitPose, transitSample, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
+import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, MENU_ORBIT, menuExposureHint, menuEye, menuFraming, padFrameFixed, rootToFixed, transitExposure, transitPace, transitPathLength, transitPose, transitSample, turntableDrifts, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
 import { createInputSystem, DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS } from '@/input';
 import { createLabApp, createLabPlanetFeature } from '@/render/core/lab';
 import { createShell, loadShellFonts, solarViewAt, type FlightEnd, type HeroSubject, type SettingsHost, type ShellIntent } from '@/shell';
@@ -336,7 +336,8 @@ async function boot(): Promise<void> {
     return [s.cx * 2 - 1, 1 - s.cy * 2];
   };
 
-  const turntable = { yaw: 2.2, zoom: 1 };
+  /** `drift`: what the turntable has turned by itself, rad (by day; by night it stands unless the player turns it: src/camera `turntableDrifts`). */
+  const turntable = { yaw: 2.2, zoom: 1, drift: 0 };
   /**
    * The turntable: the display vessel on its pad seen from a slow orbit about it (the player turns it with J / L
    * and zooms with I / K), at the distance from which the WHOLE stack fills four fifths of the free area's height.
@@ -348,7 +349,7 @@ async function boot(): Promise<void> {
     const up = v3.normalize(v3.sub(vessel.rRoot, earth.rRoot));
     const north = v3.normalize(v3.reject(quat.rotate(earth.qFixedToRoot, v3.new(0, 0, 1)), up));
     const east = v3.cross(north, up);
-    const yaw = turntable.yaw + (reduced ? 0 : ((performance.now() - t0) / 1000) * 3 * DEG);
+    const yaw = turntable.yaw + turntable.drift;
     const tall = explodedHeight(explode);
     const share = freeShare(h.free);
     const fill = 0.88 * Math.max(0.2, share.h);
@@ -730,6 +731,8 @@ async function boot(): Promise<void> {
         bootSteps[3]!.finished = true;
       }
     }
+    // The turntable turns by itself by day only (by night the lamps bloom while the camera moves: request shell-menu-9).
+    if (hero.subject === 'turntable' && turntableDrifts(isNight(site), reduced)) turntable.drift += dt * 3 * DEG;
     // The stages come apart and together over about half a second.
     const want = hero.subject === 'turntable' && hero.exploded && !transit && !flightCamera ? 1 : 0;
     if (explode !== want) {

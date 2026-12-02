@@ -1423,7 +1423,9 @@ export function createShell(deps: ShellDeps): Shell {
     }
     const opacity = (Math.round(weight * 50) / 50).toString();
     if (m.root.style.opacity !== opacity) m.root.style.opacity = opacity;
-    if (m.scale.root.style.opacity !== opacity) m.scale.root.style.opacity = opacity;
+    // By day the coast alone is drawn: the scale belongs to the wall map.
+    const scaleOpacity = m.root.dataset['coast'] === 'true' ? '0' : opacity;
+    if (m.scale.root.style.opacity !== scaleOpacity) m.scale.root.style.opacity = scaleOpacity;
     if (m.fadeNear) for (const k of view?.markers ?? []) if (k.el.style.opacity !== opacity) k.el.style.opacity = opacity;
     if (weight <= 0) return;
     // The scale: a bar of a round length, and its words (rewritten only when the length changes).

@@ -3,7 +3,7 @@
  * of its crossings, and the scale bar's round lengths.
  */
 import { describe, expect, it } from 'vitest';
-import { degreeLabel, graticuleOf, mapPath, scaleBar, type SiteMap } from '@/shell/siteMap';
+import { degreeLabel, graticuleOf, MAP_DAY_WEIGHT, mapLook, mapPath, scaleBar, type SiteMap } from '@/shell/siteMap';
 
 const island: SiteMap = {
   spanKm: 150,
@@ -95,5 +95,23 @@ describe('the scale bar', () => {
     expect(scaleBar(Number.NaN, 200)).toBeNull();
     expect(scaleBar(5000, 200)).toBeNull();
     expect(scaleBar(3, 0)).toBeNull();
+  });
+});
+
+describe('how a site map lies on the globe by the sun (review 2: by day the site must read without its labels)', () => {
+  it('by day the coast alone at the day weight; by night the whole wall map; in the twilight the coast until the wall map outweighs it', () => {
+    for (const elevation of [71, 20, 0, -1]) expect(mapLook(elevation)).toEqual({ weight: MAP_DAY_WEIGHT, coastOnly: true });
+    expect(mapLook(-8)).toEqual({ weight: 1, coastOnly: false });
+    expect(mapLook(-40)).toEqual({ weight: 1, coastOnly: false });
+    // The hand-over: never less than the day weight, never both at once.
+    let last = MAP_DAY_WEIGHT;
+    for (let e = -1; e >= -8; e -= 0.25) {
+      const look = mapLook(e);
+      expect(look.weight).toBeGreaterThanOrEqual(last);
+      expect(look.coastOnly).toBe(look.weight === MAP_DAY_WEIGHT);
+      last = look.weight;
+    }
+    // The day weight is a step of the opacity the shell writes (fiftieths): the picture has exactly this value.
+    expect(Math.round(MAP_DAY_WEIGHT * 50) / 50).toBe(MAP_DAY_WEIGHT);
   });
 });

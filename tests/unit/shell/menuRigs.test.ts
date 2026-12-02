@@ -5,7 +5,7 @@
  * the line where the framing puts them.
  */
 import { describe, expect, it } from 'vitest';
-import { belowHoldExposure, holdPointFixed, holdProgress, MENU_EXPOSURE, MENU_ORBIT, menuEye, menuExposureHint, menuFraming, padFrameFixed, TRANSIT_DARK_PACE, transitExposure, transitPace, transitPathLength, transitSample, type TransitPlan } from '@/camera/menuRigs';
+import { belowHoldExposure, holdPointFixed, holdProgress, MENU_EXPOSURE, MENU_ORBIT, menuEye, menuExposureHint, menuFraming, padFrameFixed, TRANSIT_DARK_PACE, transitExposure, transitPace, transitPathLength, transitSample, turntableDrifts, type TransitPlan } from '@/camera/menuRigs';
 import { latLonToDir } from '@/core/geo/cubeSphere';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
@@ -209,6 +209,15 @@ describe('the hero path (a hold from which the pad is in view; lead decision 5 o
     expect(horizontal(end.positionFixed)).toBeCloseTo(Math.hypot(hero.endOffsetEnu.x, hero.endOffsetEnu.y), 0);
     // It arrives looking at the middle of the stack.
     expect(v3.dot(v3.sub(end.targetFixed, pad.position), pad.u)).toBeCloseTo(hero.endLookHeight!, 3);
+  });
+});
+
+describe('the turntable (review 2, N-A)', () => {
+  it('turns by itself by day only: by night it stands unless the player turns it, and less motion stops it at any hour', () => {
+    expect(turntableDrifts(false, false)).toBe(true);
+    expect(turntableDrifts(true, false)).toBe(false);
+    expect(turntableDrifts(false, true)).toBe(false);
+    expect(turntableDrifts(true, true)).toBe(false);
   });
 });
 

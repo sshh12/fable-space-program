@@ -121,7 +121,7 @@ for (const [w, h] of SIZES) {
         if (!m) return null;
         const scale = document.querySelector<HTMLElement>('[data-testid="map-scale"]');
         const stageBox = m.getBoundingClientRect();
-        const labels = Array.from(m.querySelectorAll<SVGTextElement>('.sh-map-label')).filter((t) => t.style.display !== 'none').map((t) => ({ text: t.textContent ?? '', box: t.getBoundingClientRect() }));
+        const labels = Array.from(m.querySelectorAll<SVGTextElement>('.sh-map-label')).filter((t) => getComputedStyle(t).display !== 'none').map((t) => ({ text: t.textContent ?? '', box: t.getBoundingClientRect() }));
         const inView = labels.filter((l) => l.box.right > stageBox.left && l.box.left < stageBox.right && l.box.bottom > stageBox.top && l.box.top < stageBox.bottom);
         // A crossing's name never stands on a pad's marker or on its name.
         const marks = Array.from(document.querySelectorAll<HTMLElement>('.sh-marker')).flatMap((k) => Array.from(k.children).map((c) => c.getBoundingClientRect())).filter((b) => b.width > 0);
@@ -130,6 +130,7 @@ for (const [w, h] of SIZES) {
           opacity: Number(getComputedStyle(m).opacity),
           coast: m.querySelector('.sh-map-coast')?.getAttribute('d')?.length ?? 0,
           grid: m.querySelector('.sh-map-grid')?.getAttribute('d')?.length ?? 0,
+          gridShown: getComputedStyle(m.querySelector('.sh-map-grid')!).display !== 'none',
           labels: inView.map((l) => l.text),
           hits,
           scale: scale ? { opacity: Number(getComputedStyle(scale).opacity), words: scale.textContent ?? '', barPx: scale.querySelector('i')?.getBoundingClientRect().width ?? 0 } : null,
@@ -148,9 +149,15 @@ for (const [w, h] of SIZES) {
         expect(map!.scale!.words).toMatch(/^[125]0*\s(km|m)$/);
         expect(map!.scale!.barPx).toBeGreaterThan(20);
       } else {
-        expect(map!.opacity).toBe(0);
+        // By day the site reads without its labels (review 2): the coast alone lies on the globe at low weight; no graticule, no names, no scale.
+        expect(map!.opacity).toBe(0.5);
+        expect(map!.coast, 'the coast is drawn by day').toBeGreaterThan(400);
+        expect(map!.gridShown, 'the graticule by day').toBe(false);
+        expect(map!.labels).toEqual([]);
         expect(map!.scale!.opacity).toBe(0);
       }
+      // The site cards show the site at any hour: its map with its pads marked.
+      expect(await page.locator('.sh-card-map svg rect').count(), 'pads marked on the site cards').toBeGreaterThan(0);
       await press(page, 'Enter', 'deploy/briefing');
       await heroSettled(page, 60);
       await look('deploy-briefing');

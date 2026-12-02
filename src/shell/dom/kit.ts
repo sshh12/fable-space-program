@@ -370,6 +370,10 @@ const SHELL_CSS = `
   font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .sh-map-scale i { display: block; height: max(5px, calc(0.6 * var(--u))); border: 1px solid var(--ink-2); border-top: 0; }
 .sh-card-img.sh-card-map { position: relative; background: rgb(5, 7, 10); }
+.sh-card-img.sh-card-map[data-lit="day"] { background: linear-gradient(180deg, rgb(23, 40, 68), rgb(15, 27, 48)); }
+/* By day the coast alone lies on the globe: no graticule, no names (the scale is the shell's to hide). */
+.sh-map[data-coast="true"] .sh-map-grid, .sh-map[data-coast="true"] .sh-map-label { display: none; }
+.sh-map[data-coast="true"] .sh-map-coast { stroke-opacity: 0.9; }
 .sh-card-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sh-card-map path { fill: none; stroke: var(--ink); stroke-opacity: 0.62; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .sh-card-map rect { fill: var(--accent); }

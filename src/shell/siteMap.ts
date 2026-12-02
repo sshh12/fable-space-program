@@ -127,7 +127,24 @@ export function mapWeight(sunElevationDeg: number, fromDeg = -1, fullBelowDeg = 
 }
 
 /**
- * The map as a small picture of its own (a site card by night): the lines in a box of `width` x `height` px, north
+ * By day the site's COAST ALONE lies on the live globe at this weight (review 2: from above by day the island was
+ * a dark shape half under cloud and read as a place only by its markers): a thin line that gives the land its
+ * shape through haze and cloud, without the wall map's graticule, names and scale. A step of the opacity's
+ * fiftieths, so the picture has exactly this value.
+ */
+export const MAP_DAY_WEIGHT = 0.5;
+
+/**
+ * How a site's map lies on the globe at this sun: the whole wall map by night, weighted by `mapWeight`; by day,
+ * and in the twilight until the wall map outweighs it, the coast alone at `MAP_DAY_WEIGHT`.
+ */
+export function mapLook(sunElevationDeg: number): { weight: number; coastOnly: boolean } {
+  const night = mapWeight(sunElevationDeg);
+  return night > MAP_DAY_WEIGHT ? { weight: night, coastOnly: false } : { weight: MAP_DAY_WEIGHT, coastOnly: true };
+}
+
+/**
+ * The map as a small picture of its own (a site card): the lines in a box of `width` x `height` px, north
  * up, `spanKm` from the centre to the nearer edge, about the site's first pad at (`latDeg`, `lonDeg`) on a body of
  * `radius` m; and where a pad of the site is in that box.
  */

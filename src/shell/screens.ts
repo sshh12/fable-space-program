@@ -20,7 +20,7 @@ import type { HubTab, ShellEvent, ShellState } from './machine';
 import { delayWords } from './notices';
 import { classOutlook, cohortLeadSeconds, launchesPerHour, padRows, type PadRow, type VehicleFit } from './pads';
 import { formatSpan, isNever, retentionSentence } from './rulesView';
-import { graticuleOf, mapWeight, miniMap, siteMapOf, type Graticule } from './siteMap';
+import { graticuleOf, mapLook, mapWeight, miniMap, siteMapOf, type Graticule } from './siteMap';
 import { formatSolarClock, solarViewAt } from './solar';
 import { formatEstimate, ordinal, sameRequest, type SpawnFlow, type SpawnPhase } from './spawnFlow';
 import type { HeroSubject, ShellDeps, ShellSession } from './types';
@@ -758,7 +758,18 @@ function wallMap(ctx: ScreenCtx, siteId: string, fadeNear: boolean): NonNullable
   return { siteId, root, path, grid, graticule, labels, scale: { root: scale, bar, words }, fadeNear };
 }
 
-/** The picture box of a site card by night: the site's wall map, north up, its pads marked. Null when the library has no map of the site. */
+/**
+ * How a site's map lies on the live globe at this sun, for a view of the SITE from above (the pad screen, the
+ * briefing of a pad without a model): the whole wall map by night, the coast alone at low weight by day
+ * (siteMap.ts `mapLook`). Null = the sun is not known: nothing is drawn.
+ */
+function setMapLook(map: NonNullable<ScreenView['map']>, sunElevationDeg: number | null): void {
+  const look = sunElevationDeg === null ? { weight: 0, coastOnly: false } : mapLook(sunElevationDeg);
+  map.root.dataset['weight'] = String(look.weight);
+  map.root.dataset['coast'] = String(look.coastOnly);
+}
+
+/** The picture box of a site card: the site's wall map, north up, its pads marked. Null when the library has no map of the site. */
 function cardMap(ctx: ScreenCtx, site: LaunchSiteDef): SVGSVGElement | null {
   const data = siteMapOf(ctx.deps.defs.sections, site.id);
   const radius = ctx.deps.defs.bodies[site.bodyId]?.radius;
@@ -890,14 +901,17 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
       const lit = solar && solar.sunElevationDeg < -4 ? 'night' : 'day';
       if (c.lit !== lit) {
         c.lit = lit;
-        const mini = lit === 'night' ? c.mini : null;
+        // The card shows the SITE at any hour: its map (the coast, its pads), over sea blue by day and black by
+        // night. A photograph from above showed sea and cloud (review 2); it is used only for a site with no map.
+        const mini = c.mini;
         const url = mini ? null : cardUrl(ctx, `site-${c.site.id}-${lit}`);
         c.img.classList.toggle('sh-card-map', mini !== null);
+        c.img.dataset['lit'] = lit;
         c.img.replaceChildren(...(mini ? [mini] : []));
         c.img.hidden = url === null && mini === null;
         c.img.style.backgroundImage = url ? `url("${encodeURI(url)}")` : '';
       }
-      if (map && c.site.id === site?.id) map.root.dataset['weight'] = String(solar ? mapWeight(solar.sunElevationDeg) : 0);
+      if (map && c.site.id === site?.id) setMapLook(map, solar ? solar.sunElevationDeg : null);
       const free = rowsOf(c.site).filter((r) => r.usable && r.state?.state === 'free').length;
       const can = rowsOf(c.site).filter((r) => r.usable).length;
       // Local solar time and how high the sun stands (whole degrees; "below" under the horizon: the night; review 2, N16).
@@ -1054,9 +1068,10 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
     setText(when, slot.kind === 'live' ? 'Now, with everyone.' : slot.kind === 'cohort' ? `Now, ${spanOf(ctx, Math.max(0, cohortLeadSeconds(slot.tick, liveTickOf(ctx))))} ahead of everyone else, with your group. The others see you as an echo until your clocks meet.` : 'On your friend’s clock.');
     queue?.live();
     if (map) {
+      // The map is here only where the briefing shows the SITE (a pad without a model): the pad screen's look.
       const body = deps.snapshot()?.bodies.find((b) => b.id === site.bodyId);
       const loc = padLocationOf(site, pad.id);
-      map.root.dataset['weight'] = String(body ? mapWeight(solarViewAt(body, loc.latDeg, loc.lonDeg).sunElevationDeg) : 0);
+      setMapLook(map, body ? solarViewAt(body, loc.latDeg, loc.lonDeg).sunElevationDeg : null);
     }
   };
   live();
