@@ -71,6 +71,11 @@ describe('what was removed while the owner was away', () => {
     expect(plain(agoWords(NOW - 40 * 60_000, NOW, fmt))).toBe('40 min ago');
     expect(plain(agoWords(NOW - 5 * 3600_000, NOW, fmt))).toBe('5 h ago');
     expect(agoWords(NOW + 60_000, NOW, fmt)).toBe('just now');
+    // Whole units, rounded down: never "3.2 days ago".
+    expect(agoWords(NOW - 90_000, NOW, fmt)).toBe('a minute ago');
+    expect(plain(agoWords(NOW - (3 * 86400 + 5 * 3600) * 1000, NOW, fmt))).toBe('3 days ago');
+    expect(plain(agoWords(NOW - 26.6 * 3600_000, NOW, fmt))).toBe('26 h ago');
+    expect(plain(agoWords(NOW - 2.5 * 365.25 * 86400_000, NOW, fmt))).toBe('2 years ago');
   });
 
   it('lists the newest first whatever order the list arrives in, and keeps the order handed for one instant', () => {

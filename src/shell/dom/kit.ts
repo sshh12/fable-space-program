@@ -345,7 +345,14 @@ const SHELL_CSS = `
 
 /* ---- the wall map of a site by night: thin lines in the palette, under the markers ---- */
 .sh-map { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0; }
-.sh-map path { fill: none; stroke: var(--ink); stroke-opacity: 0.62; stroke-width: max(1px, calc(0.14 * var(--u))); stroke-linejoin: round; }
+.sh-map path { fill: none; stroke: var(--ink); stroke-linejoin: round; }
+.sh-map-coast { stroke-opacity: 0.62; stroke-width: max(1px, calc(0.14 * var(--u))); }
+/* The graticule: hairlines well under the coast's weight, each crossing named in the label face. */
+.sh-map-grid { stroke-opacity: 0.17; stroke-width: 1px; }
+.sh-map-label { font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); fill: currentColor; }
+.sh-map-scale { position: absolute; right: var(--pad-x); bottom: calc(2.4 * var(--u)); display: flex; flex-direction: column; align-items: flex-end; gap: 0.4em; opacity: 0; pointer-events: none;
+  font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.sh-map-scale i { display: block; height: max(5px, calc(0.6 * var(--u))); border: 1px solid var(--ink-2); border-top: 0; }
 .sh-card-img.sh-card-map { position: relative; background: rgb(5, 7, 10); }
 .sh-card-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sh-card-map path { fill: none; stroke: var(--ink); stroke-opacity: 0.62; stroke-width: 1; vector-effect: non-scaling-stroke; }

@@ -37,7 +37,7 @@ import { padLocationOf } from '@/core/defs/sites';
 import { pageStorage, readPrefs, writePrefs, type MenuPrefs } from './prefs';
 import { calibrateScreen, settingsScreen } from './settingsScreen';
 import { progressWords, type SettingsSection } from './settingsView';
-import { mapPath, siteMapOf } from './siteMap';
+import { mapPath, scaleBar, siteMapOf } from './siteMap';
 import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, revealInScroll, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
 import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, type IdentityFlow } from './identity';
 import { createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
@@ -50,10 +50,20 @@ import type { FlightEnd, ShellDeps, ShellSession } from './types';
 
 /** The HUD's text refresh rate: live text on the menu changes at most this often (frontend-ux 4.11). */
 const TEXT_HZ = 10;
-/** The dive's wall map: all of it while a kilometre spans fewer pixels than the first, none once it spans the second; measured over this much latitude, deg. */
-const MAP_FULL_PX_PER_KM = 12;
-const MAP_GONE_PX_PER_KM = 60;
+/**
+ * The dive's wall map: all of it while a kilometre spans less than the first share of the free area's height, none
+ * once it spans the second (the camera is then within two kilometres and the floodlit pad is the picture: with a
+ * map that left earlier, the dive crossed a black frame with one dot in it); the scale is measured over this much
+ * latitude, deg.
+ */
+const MAP_FULL_KM_SHARE = 0.2;
+const MAP_GONE_KM_SHARE = 0.65;
 const MAP_SCALE_DEG = 0.05;
+/** The scale bar is at most this share of the free area's width. */
+const MAP_SCALE_MAX_SHARE = 0.18;
+/** A crossing's label stands this far right of and above its crossing, px; one that would come this close to a pad's marker (x, y) is left out. */
+const MAP_LABEL_OFFSET = 7;
+const MAP_LABEL_CLEAR = { left: 150, right: 280, y: 60 };
 /** The keys that act while a text field has the focus (they leave it or confirm it); every other key types. */
 const TEXT_FIELD_KEYS: ReadonlySet<string> = new Set(['Enter', 'NumpadEnter', 'Escape', 'ArrowUp', 'ArrowDown']);
 /** Seconds after a change during which the scrim follows the plates every frame (the enter animation, a scroll). */
@@ -229,6 +239,19 @@ export function createShell(deps: ShellDeps): Shell {
     dirty = true;
     byScreen = true;
     // A change of screen is drawn AT ONCE: the next key acts on what the player sees.
+    if (screenName(machine.state()) !== shown) render();
+  };
+  /**
+   * Leave the title, by any key or a click: the hub opens on the tab the player left it on (kept in this browser).
+   * Both steps are taken before the screen is drawn, so the hub is drawn once, on that tab, and what is stored is
+   * still the tab that was left (drawing Play first would store Play).
+   */
+  const begin = (): void => {
+    const tab = stored.tab;
+    if (!machine.send({ type: 'begin' })) return;
+    if (tab !== undefined && tab !== 'play') machine.send({ type: 'tab', tab });
+    dirty = true;
+    byScreen = true;
     if (screenName(machine.state()) !== shown) render();
   };
 
@@ -1112,19 +1135,27 @@ export function createShell(deps: ShellDeps): Shell {
     if (!data || !site) return;
     let weight = Number(m.root.dataset['weight'] ?? '0');
     const loc = padLocationOf(site);
-    if (m.fadeNear && weight > 0) {
+    const s = stage.getBoundingClientRect();
+    // Pixels a kilometre spans at the site, as the camera stands now.
+    let pxPerKm = 0;
+    if (weight > 0) {
       const a = project(m.siteId, loc.latDeg, loc.lonDeg);
       const b = project(m.siteId, loc.latDeg + MAP_SCALE_DEG, loc.lonDeg);
-      // Pixels a kilometre spans at the site: none of the map is left once the camera is close.
       const kmPerDeg = ((deps.defs.bodies[site.bodyId]?.radius ?? 0) * (Math.PI / 180)) / 1000;
-      const pxPerKm = a && b && kmPerDeg > 0 ? Math.hypot(a.x - b.x, a.y - b.y) / (MAP_SCALE_DEG * kmPerDeg) : 0;
-      weight *= Math.min(1, Math.max(0, (MAP_GONE_PX_PER_KM - pxPerKm) / (MAP_GONE_PX_PER_KM - MAP_FULL_PX_PER_KM)));
+      pxPerKm = a && b && kmPerDeg > 0 ? Math.hypot(a.x - b.x, a.y - b.y) / (MAP_SCALE_DEG * kmPerDeg) : 0;
+      // On the dive none of the map is left once the camera is close.
+      if (m.fadeNear && s.height > 0) weight *= Math.min(1, Math.max(0, (MAP_GONE_KM_SHARE - pxPerKm / s.height) / (MAP_GONE_KM_SHARE - MAP_FULL_KM_SHARE)));
     }
     const opacity = (Math.round(weight * 50) / 50).toString();
     if (m.root.style.opacity !== opacity) m.root.style.opacity = opacity;
+    if (m.scale.root.style.opacity !== opacity) m.scale.root.style.opacity = opacity;
     if (m.fadeNear) for (const k of view?.markers ?? []) if (k.el.style.opacity !== opacity) k.el.style.opacity = opacity;
     if (weight <= 0) return;
-    const s = stage.getBoundingClientRect();
+    // The scale: a bar of a round length, and its words (rewritten only when the length changes).
+    const bar = scaleBar(pxPerKm, s.width * MAP_SCALE_MAX_SHARE, (x) => deps.format.number(x));
+    const barWidth = bar ? `${Math.round(bar.px)}px` : '0px';
+    if (m.scale.bar.style.width !== barWidth) m.scale.bar.style.width = barWidth;
+    setText(m.scale.words, bar ? bar.label : '');
     const first = data.coast[0]?.[0];
     const lastLine = data.coast[data.coast.length - 1];
     const last = lastLine?.[lastLine.length - 1];
@@ -1136,7 +1167,21 @@ export function createShell(deps: ShellDeps): Shell {
     const key = `${m.siteId}|${at(first)}|${at(last)}|${centre ? `${Math.round(centre.x * 4)},${Math.round(centre.y * 4)}` : 'x'}|${Math.round(s.left)},${Math.round(s.top)}`;
     if (key === mapKey && m.path.hasAttribute('d')) return;
     mapKey = key;
-    m.path.setAttribute('d', mapPath(data, (lat, lon) => project(m.siteId, lat, lon), { x: s.left, y: s.top }));
+    const origin = { x: s.left, y: s.top };
+    const at2 = (lat: number, lon: number): { x: number; y: number } | null => project(m.siteId, lat, lon);
+    m.path.setAttribute('d', mapPath(data, at2, origin));
+    m.grid.setAttribute('d', mapPath({ spanKm: data.spanKm, coast: m.graticule.lines }, at2, origin));
+    // Each crossing's name beside it; one that would stand on a pad's marker or its name is left out.
+    const pads = (view?.markers ?? []).map((k) => deps.project?.(k.siteId, k.padId) ?? null);
+    for (const l of m.labels) {
+      const p = at2(l.latDeg, l.lonDeg);
+      const clear = p !== null && pads.every((q) => q === null || p.x + MAP_LABEL_CLEAR.left < q.x || p.x > q.x + MAP_LABEL_CLEAR.right || Math.abs(p.y - q.y) > MAP_LABEL_CLEAR.y);
+      const shown = clear ? '' : 'none';
+      if (l.el.style.display !== shown) l.el.style.display = shown;
+      if (!p || !clear) continue;
+      l.el.setAttribute('x', (Math.round((p.x - origin.x + MAP_LABEL_OFFSET) * 10) / 10).toString());
+      l.el.setAttribute('y', (Math.round((p.y - origin.y - MAP_LABEL_OFFSET) * 10) / 10).toString());
+    }
   };
 
   const firstFocusable = (): string | null => (modal ? modal.root : rail).querySelector<HTMLElement>('[data-focus]')?.dataset['focus'] ?? root.querySelector<HTMLElement>('.sh-stage [data-focus]')?.dataset['focus'] ?? null;
@@ -1238,9 +1283,7 @@ export function createShell(deps: ShellDeps): Shell {
       // Back is not "begin": Esc, Backspace and the browser's Back do nothing on the title.
       if (action === 'menu:back') return false;
       if (st.main === 'title' && deps.boot().playReady) {
-        send({ type: 'begin' });
-        // The hub opens where the player left it (kept in this browser).
-        if (stored.tab !== undefined && stored.tab !== 'play') send({ type: 'tab', tab: stored.tab });
+        begin();
         return true;
       }
       return false;
@@ -1335,7 +1378,7 @@ export function createShell(deps: ShellDeps): Shell {
       }
       if (deps.boot().playReady) {
         e.preventDefault();
-        send({ type: 'begin' });
+        begin();
       }
       return;
     }
@@ -1399,7 +1442,7 @@ export function createShell(deps: ShellDeps): Shell {
   const onControl = (e: Event): boolean => e.composedPath().some((n) => n instanceof HTMLElement && (n.dataset['focus'] !== undefined || n.classList.contains('sh-prompt') || n.classList.contains('sh-dialog')));
   const beginByClick = (e: MouseEvent, inRoot: boolean): void => {
     if (machine.state().main !== 'title' || modal || !deps.boot().playReady || tooSmall()) return;
-    if (inRoot ? !onControl(e) : !e.composedPath().includes(root)) send({ type: 'begin' });
+    if (inRoot ? !onControl(e) : !e.composedPath().includes(root)) begin();
   };
   const onRootClick = (e: MouseEvent): void => beginByClick(e, true);
   const onDocClick = (e: MouseEvent): void => beginByClick(e, false);

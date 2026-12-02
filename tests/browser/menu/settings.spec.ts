@@ -67,7 +67,8 @@ test('Settings > Graphics: the profile of this machine, a change applied to the 
   await openGraphics(page);
   const profile = page.locator('[data-testid="graphics-profile"]');
   await expect(profile).toContainText('Chosen for this machine');
-  await expect(profile).toContainText(/ · calibrated \d/);
+  // When: a date in the player's own form ("Dec 1, 2026, 07:37 PM"), with its year.
+  await expect(profile).toContainText(/ · calibrated \S.*\d{4}/);
   // The rows are the model's: the preset, the resolution and every setting the renderer's features declare.
   // (This page loads five of the render packages: their settings are the rows; a level the stored profile holds for
   // a feature that is not loaded has no row.)

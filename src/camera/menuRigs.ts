@@ -174,8 +174,13 @@ export interface ExposureAsk {
  * kilometre away is a white blob.
  */
 export const MENU_EXPOSURE = {
-  /** The menu orbit (title, Play, the reading screens): the sunrise line keeps its colours, the night side its lights. */
-  earthEv: 5,
+  /**
+   * The menu orbit (title, Play, the reading screens): the sunrise line as a line. Chosen under look 3 from the row
+   * 2 / 3.5 / 5 / 6.5 / 8 (`explore-title-ev*`, `explore-play-ev*`): at 5 the arc is a flat pale band for most of its
+   * length; at 6.5 it has a bright core at the sunrise point and its blue above and orange below along the rest; at
+   * 8 the core is gone. The night side's lights do not show at any of the five from this orbit.
+   */
+  earthEv: 6.5,
   /** A site from above while its sun is down: the lights of its towns as points, not as smears (the coast is drawn by the menu). */
   siteNightEv: 0,
   /** One pad while its sun is down (the briefing, the hold): the floodlit apron and stack as a lit stage. */

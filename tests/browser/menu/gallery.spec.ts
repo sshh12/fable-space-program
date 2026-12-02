@@ -118,13 +118,39 @@ for (const [w, h] of SIZES) {
       // The wall map of the site: drawn while its sun is down, not by day (the globe shows its own coast then).
       const map = await page.evaluate(() => {
         const m = document.querySelector<SVGSVGElement>('[data-testid="site-map"]');
-        return m ? { opacity: Number(getComputedStyle(m).opacity), length: m.querySelector('path')?.getAttribute('d')?.length ?? 0 } : null;
+        if (!m) return null;
+        const scale = document.querySelector<HTMLElement>('[data-testid="map-scale"]');
+        const stageBox = m.getBoundingClientRect();
+        const labels = Array.from(m.querySelectorAll<SVGTextElement>('.sh-map-label')).filter((t) => t.style.display !== 'none').map((t) => ({ text: t.textContent ?? '', box: t.getBoundingClientRect() }));
+        const inView = labels.filter((l) => l.box.right > stageBox.left && l.box.left < stageBox.right && l.box.bottom > stageBox.top && l.box.top < stageBox.bottom);
+        // A crossing's name never stands on a pad's marker or on its name.
+        const marks = Array.from(document.querySelectorAll<HTMLElement>('.sh-marker')).flatMap((k) => Array.from(k.children).map((c) => c.getBoundingClientRect())).filter((b) => b.width > 0);
+        const hits = inView.filter((l) => marks.some((b) => l.box.left < b.right && l.box.right > b.left && l.box.top < b.bottom && l.box.bottom > b.top)).map((l) => l.text);
+        return {
+          opacity: Number(getComputedStyle(m).opacity),
+          coast: m.querySelector('.sh-map-coast')?.getAttribute('d')?.length ?? 0,
+          grid: m.querySelector('.sh-map-grid')?.getAttribute('d')?.length ?? 0,
+          labels: inView.map((l) => l.text),
+          hits,
+          scale: scale ? { opacity: Number(getComputedStyle(scale).opacity), words: scale.textContent ?? '', barPx: scale.querySelector('i')?.getBoundingClientRect().width ?? 0 } : null,
+        };
       });
       expect(map, 'the pad screen has its site map').not.toBeNull();
       if (light === 'night') {
         expect(map!.opacity).toBe(1);
-        expect(map!.length, 'the coast is drawn').toBeGreaterThan(400);
-      } else expect(map!.opacity).toBe(0);
+        expect(map!.coast, 'the coast is drawn').toBeGreaterThan(400);
+        // A wall map, not an outline: the graticule under the coast, crossings named in degrees, a scale of a round length.
+        expect(map!.grid, 'the graticule is drawn').toBeGreaterThan(200);
+        expect(map!.labels.length, 'named crossings in view').toBeGreaterThan(0);
+        for (const l of map!.labels) expect(l).toMatch(/^\d+(\.\d+)?°( [NS])? \d+(\.\d+)?°( [EW])?$/);
+        expect(map!.hits, 'a crossing name on a pad marker').toEqual([]);
+        expect(map!.scale!.opacity).toBe(1);
+        expect(map!.scale!.words).toMatch(/^[125]0*\s(km|m)$/);
+        expect(map!.scale!.barPx).toBeGreaterThan(20);
+      } else {
+        expect(map!.opacity).toBe(0);
+        expect(map!.scale!.opacity).toBe(0);
+      }
       await press(page, 'Enter', 'deploy/briefing');
       await heroSettled(page, 60);
       await look('deploy-briefing');

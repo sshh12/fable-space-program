@@ -51,6 +51,72 @@ export function mapPath(map: SiteMap, project: (latDeg: number, lonDeg: number) 
   return out.join('');
 }
 
+/** The graticule of a wall map: the lines to draw, and where two of them cross (each crossing is named on the map). */
+export interface Graticule {
+  /** Parallels and meridians as lines of [latitude, longitude], deg. */
+  lines: [number, number][][];
+  crossings: { latDeg: number; lonDeg: number; label: string }[];
+}
+
+/** A place in a map's words: "19° N 156° W" (whole or decimal degrees as given; the equator and the prime meridian carry no letter). */
+export function degreeLabel(latDeg: number, lonDeg: number): string {
+  const part = (v: number, pos: string, neg: string): string => `${Math.abs(Number(v.toFixed(2)))}°${v === 0 ? '' : ` ${v > 0 ? pos : neg}`}`;
+  return `${part(latDeg, 'N', 'S')} ${part(lonDeg, 'E', 'W')}`;
+}
+
+/**
+ * The parallels and meridians at every `stepDeg` that frame a map's coast (from the step below its southern and
+ * western ends to the step above its northern and eastern ones), sampled every `sampleDeg` so that a projection
+ * may bend them; and their crossings. A map without a coast has none.
+ */
+export function graticuleOf(map: SiteMap, stepDeg = 1, sampleDeg = 0.25): Graticule {
+  let south = Infinity;
+  let north = -Infinity;
+  let west = Infinity;
+  let east = -Infinity;
+  for (const line of map.coast) {
+    for (const [lat, lon] of line) {
+      south = Math.min(south, lat);
+      north = Math.max(north, lat);
+      west = Math.min(west, lon);
+      east = Math.max(east, lon);
+    }
+  }
+  if (!(south <= north) || !(west <= east) || !(stepDeg > 0) || !(sampleDeg > 0)) return { lines: [], crossings: [] };
+  const lat0 = Math.floor(south / stepDeg) * stepDeg;
+  const lat1 = Math.ceil(north / stepDeg) * stepDeg;
+  const lon0 = Math.floor(west / stepDeg) * stepDeg;
+  const lon1 = Math.ceil(east / stepDeg) * stepDeg;
+  const steps = (a: number, b: number, by: number): number[] => Array.from({ length: Math.round((b - a) / by) + 1 }, (_, i) => Number((a + i * by).toFixed(6)));
+  const lats = steps(lat0, lat1, stepDeg);
+  const lons = steps(lon0, lon1, stepDeg);
+  const lines: [number, number][][] = [];
+  for (const lat of lats) lines.push(steps(lon0, lon1, sampleDeg).map((lon): [number, number] => [lat, lon]));
+  for (const lon of lons) lines.push(steps(lat0, lat1, sampleDeg).map((lat): [number, number] => [lat, lon]));
+  const crossings = lats.flatMap((latDeg) => lons.map((lonDeg) => ({ latDeg, lonDeg, label: degreeLabel(latDeg, lonDeg) })));
+  return { lines, crossings };
+}
+
+/**
+ * A scale bar for a map on which a kilometre spans `pxPerKm` pixels: the longest round length (1, 2 or 5 times a
+ * power of ten, from 100 m up) that is no longer than `maxPx`, its length in pixels and its words ("50 km",
+ * "500 m"). Null when the map has no scale or no round length fits.
+ */
+export function scaleBar(pxPerKm: number, maxPx: number, num: (x: number) => string = String): { km: number; px: number; label: string } | null {
+  if (!(pxPerKm > 0) || !Number.isFinite(pxPerKm) || !(maxPx > 0)) return null;
+  let best: number | null = null;
+  for (let exp = -1; exp <= 4; exp++) {
+    for (const m of [1, 2, 5]) {
+      const km = m * 10 ** exp;
+      if (km * pxPerKm <= maxPx) best = km;
+    }
+  }
+  if (best === null) return null;
+  const km = Number(best.toPrecision(1));
+  // A no-break space between the number and its unit, as everywhere in the menu.
+  return { km, px: km * pxPerKm, label: km >= 1 ? `${num(km)} km` : `${num(Math.round(km * 1000))} m` };
+}
+
 /**
  * How much of the wall map shows, 0..1, by the sun's elevation at the site: nothing by day (the globe shows its
  * own coast), all of it once the sun is `fullBelowDeg` under the horizon.

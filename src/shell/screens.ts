@@ -20,7 +20,7 @@ import type { HubTab, ShellEvent, ShellState } from './machine';
 import { delayWords } from './notices';
 import { classOutlook, cohortLeadSeconds, launchesPerHour, padRows, type PadRow, type VehicleFit } from './pads';
 import { formatSpan, isNever, retentionSentence } from './rulesView';
-import { mapWeight, miniMap, siteMapOf } from './siteMap';
+import { graticuleOf, mapWeight, miniMap, siteMapOf, type Graticule } from './siteMap';
 import { formatSolarClock, solarViewAt } from './solar';
 import { formatEstimate, ordinal, sameRequest, type SpawnFlow, type SpawnPhase } from './spawnFlow';
 import type { HeroSubject, ShellDeps, ShellSession } from './types';
@@ -72,7 +72,19 @@ export interface ScreenView {
    * projection whenever the camera has moved. `fadeNear`: the map and the markers fade as the camera closes in
    * (the dive: the floodlit pad takes over from the drawing).
    */
-  map?: { siteId: string; root: SVGSVGElement; path: SVGPathElement; fadeNear: boolean };
+  map?: {
+    siteId: string;
+    root: SVGSVGElement;
+    /** The coast. */
+    path: SVGPathElement;
+    /** The graticule under it: its lines, and a label at every crossing. */
+    grid: SVGPathElement;
+    graticule: Graticule;
+    labels: { latDeg: number; lonDeg: number; el: SVGTextElement }[];
+    /** The scale bar: the shell sets its length and its words from the projection. */
+    scale: { root: HTMLElement; bar: HTMLElement; words: HTMLElement };
+    fadeNear: boolean;
+  };
 }
 
 /** What the deploy flow has chosen so far. */
@@ -715,13 +727,27 @@ function padStateWords(ctx: ScreenCtx, r: PadRow): { mark: string; value: string
  * projection. Undefined when the library has no map of the site or the page cannot project.
  */
 function wallMap(ctx: ScreenCtx, siteId: string, fadeNear: boolean): NonNullable<ScreenView['map']> | undefined {
-  if (!ctx.deps.projectGeo || !siteMapOf(ctx.deps.defs.sections, siteId)) return undefined;
+  const data = ctx.deps.projectGeo ? siteMapOf(ctx.deps.defs.sections, siteId) : null;
+  if (!data) return undefined;
   const root = svgEl('svg', 'sh-map', { 'aria-hidden': 'true' });
-  const path = svgEl('path', '');
-  root.append(path);
+  // Under the coast: the graticule (whole degrees), each crossing named, as a wall map has them.
+  const grid = svgEl('path', 'sh-map-grid');
+  const path = svgEl('path', 'sh-map-coast');
+  const graticule = graticuleOf(data);
+  const labels = graticule.crossings.map((c) => {
+    const text = svgEl('text', 'sh-map-label');
+    text.textContent = c.label;
+    return { latDeg: c.latDeg, lonDeg: c.lonDeg, el: text };
+  });
+  root.append(grid, path, ...labels.map((l) => l.el));
   root.dataset['weight'] = '0';
   root.dataset['testid'] = 'site-map';
-  return { siteId, root, path, fadeNear };
+  // The map's scale, at the foot of the free area: a bar of a round length and its words.
+  const bar = el('i', '');
+  const words = el('span', '', '');
+  const scale = el('div', 'sh-map-scale', bar, words);
+  scale.dataset['testid'] = 'map-scale';
+  return { siteId, root, path, grid, graticule, labels, scale: { root: scale, bar, words }, fadeNear };
 }
 
 /** The picture box of a site card by night: the site's wall map, north up, its pads marked. Null when the library has no map of the site. */
@@ -842,7 +868,7 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
   };
   // The site's wall map under the markers: all of it while the site's sun is down, none of it by day.
   const map = site ? wallMap(ctx, site.id, false) : undefined;
-  if (map) stage.prepend(map.root);
+  if (map) stage.prepend(map.root, map.scale.root);
 
   const live = (): void => {
     const o = outlookNow();
@@ -1007,7 +1033,7 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
       markers.push({ siteId: site.id, padId: p.id, el: m });
     }
   }
-  if (map) stage.prepend(map.root);
+  if (map) stage.prepend(map.root, map.scale.root);
   const queue = waitingHere() ? queueCard(ctx) : null;
   const closed = !ctx.practice ? liveClosedReason(ctx) : null;
   const launch = primary('launch-commit', 'Launch', pad.name, () => ctx.launch(request()), deps.keys.label('Enter'), closed);
@@ -1063,7 +1089,7 @@ export function transitScreen(ctx: ScreenCtx, resumeName: string | null, request
   if (map && site && pad && deps.project) {
     const m = el('div', 'sh-marker', el('i', ''), el('span', '', pad.name));
     m.dataset['on'] = 'true';
-    stage.prepend(map.root, m);
+    stage.prepend(map.root, map.scale.root, m);
     markers.push({ siteId: site.id, padId: pad.id, el: m });
   }
   const live = (): void => {

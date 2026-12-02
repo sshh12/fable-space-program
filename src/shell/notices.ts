@@ -35,10 +35,14 @@ export function delayWords(reason: LaunchDelay | null | undefined, fmt: Fmt): st
   return `${cause}: up to ${spans(fmt)(bound)} more.`;
 }
 
-/** How long ago, coarse: "just now", "40 min ago", "3 days ago". */
+/** How long ago, coarse and in whole units, rounded down: "just now", "a minute ago", "40 min ago", "3 days ago" (for three days and five hours). */
 export function agoWords(wallMs: number, nowWallMs: number, fmt: Fmt): string {
   const s = Math.max(0, (nowWallMs - wallMs) / 1000);
-  return s < 60 ? 'just now' : `${spans(fmt)(s)} ago`;
+  if (s < 60) return 'just now';
+  if (s < 120) return 'a minute ago';
+  // The unit `formatSpan` words a span of this length in: minutes, hours, days, years.
+  const unit = s < 2 * 3600 ? 60 : s < 2 * 86400 ? 3600 : s < 2 * 365.25 * 86400 ? 86400 : 365.25 * 86400;
+  return `${spans(fmt)(Math.floor(s / unit) * unit)} ago`;
 }
 
 /** One removed craft as My Ships states it: when, and why in one sentence with the rule's own numbers. */

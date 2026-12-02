@@ -128,6 +128,44 @@ test('the site by day at three heights, and the whole dive by day and by night',
   await expectNoErrors(page, pageLog);
 });
 
+test('the whole dive AS SHIPPED, by day and by night: ten frames of each, from the menu orbit to the pad', async ({ page, pageLog }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const log: string[] = [];
+  for (const [light, hour] of [
+    ['day', 12],
+    ['night', 23],
+  ] as const) {
+    // No value is changed on the page: the exposures, the hold and the map are the shipped ones.
+    await openLab(page, `&queue=full&padhour=${hour}`);
+    await press(page, 'Enter', 'hub/play', 'launch');
+    await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
+    await press(page, 'Enter', 'deploy/pad', 'pad-*');
+    await press(page, 'Enter', 'deploy/briefing');
+    await press(page, 'Enter');
+    await page.waitForFunction(() => window.__shell!.hooks().spawn === 'queued');
+    await press(page, 'Escape', 'deploy/pad');
+    await press(page, 'Escape', 'deploy/vehicle');
+    await press(page, 'Escape', 'hub/play');
+    await heroSettled(page, 120);
+    await page.evaluate(() => window.__shell!.fixture.advance(120));
+    await waitModal(page, 'padReady');
+    await press(page, 'Enter', 'transit');
+    for (const u of [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]) {
+      await page.waitForFunction((at) => (window.__shell!.transit()?.u ?? 1) >= at || window.__shell!.hooks().main === 'flight', u, { timeout: 60_000, polling: 'raf' });
+      const e = await ev(page);
+      const map = await page.evaluate(() => {
+        const m = document.querySelector<SVGSVGElement>('[data-testid="site-map"]');
+        return { map: m ? Number(m.style.opacity || '0') : null, scale: document.querySelector('[data-testid="map-scale"]')?.textContent ?? '' };
+      });
+      log.push(`shipped-dive-${light}-u${u}: ev ${e.ev100.toFixed(2)} (the meter's ${e.targetEv100.toFixed(2)}), map ${map.map}, scale "${map.scale}"`);
+      await saveScreenshot(page, 'shell-menu', `explore-shipped-dive-${light}-u${u}`);
+    }
+    await waitState(page, 'flight');
+  }
+  console.log(`[explore shipped dive]\n${log.join('\n')}`);
+  await expectNoErrors(page, pageLog);
+});
+
 test('the menu orbit between the meter and the thin line', async ({ page, pageLog }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const log: string[] = [];
