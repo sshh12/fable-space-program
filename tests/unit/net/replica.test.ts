@@ -83,6 +83,59 @@ describe('a replica fed from the wire alone (request island-core-7)', () => {
     expect(otherSlot).toBeGreaterThan(0);
   }, 300_000);
 
+  it('with every outcome dropped that a later one of its member replaced, the replica takes every other operation and is the server again from the last outcome on', () => {
+    // The most a gateway short of budget ever drops (`supersedeKey`): of every member only its LAST outcome arrives.
+    const lines: string[] = [];
+    for (const [name, stages, seed] of [
+      ['the 42-part stack', 4, 16],
+      ['the 42-part stack', 4, 3],
+      ['the 42-part stack', 4, 9],
+      ['the capsule', 7, 3],
+    ] as const) {
+      const flight = flyBreakup(s, stages, seed, 16, 1, true);
+      const all = flight.steps.flatMap((st) => st.ops);
+      const lastOutcome = new Map<string, number>();
+      for (const m of all) if (m.body.op === 'outcome') lastOutcome.set(m.vesselId, m.seq);
+      const arrives = (m: IslandOpMessage): boolean => m.body.op !== 'outcome' || lastOutcome.get(m.vesselId) === m.seq;
+      const dropped = all.filter((m) => !arrives(m)).length;
+      const settled = Math.max(...all.filter((m) => m.body.op === 'outcome' && arrives(m)).map((m) => m.tick));
+      const enter = overTheWire([flight.enter])[0]!;
+      const replica = decodeIsland(s.deps, enter.state.bytes, { mode: 'predict' });
+      let differing = 0;
+      let before = 0;
+      let after = 0;
+      let lastSeq = 0;
+      for (const step of flight.steps) {
+        const ops = overTheWire(step.ops.filter(arrives));
+        const hashes = new Map(step.hashes.map((h) => [h.tick, h.hash]));
+        while (replica.tick < step.tick) {
+          for (const given of flight.inputs) if (given.atTick === replica.tick) replica.applyInput(given.input);
+          replica.step();
+          for (const m of ops) {
+            if (m.tick !== replica.tick) continue;
+            // What arrives is in the order of its sequence numbers, with gaps where an outcome was replaced.
+            expect(m.seq).toBeGreaterThan(lastSeq);
+            lastSeq = m.seq;
+            replica.applyReported({ tick: m.tick, vesselId: m.vesselId, body: opOfWire(m.body, m.tick)!, checksum: m.checksum });
+          }
+          const expected = hashes.get(replica.tick);
+          if (expected === undefined) continue;
+          if (replica.tick >= settled) {
+            if (replica.hash() !== expected) throw new Error(`${name}, seed ${seed}, tick +${replica.tick - enter.tick}: every member's last outcome has arrived (+${settled - enter.tick}) and the replica is not the server`);
+            after++;
+          } else {
+            before++;
+            if (replica.hash() !== expected) differing++;
+          }
+        }
+      }
+      expect(dropped).toBeGreaterThan(0);
+      expect(after).toBeGreaterThan(0);
+      lines.push(`${name}, seed ${seed}: ${dropped} of ${all.filter((m) => m.body.op === 'outcome').length} outcomes dropped, the other ${all.length - dropped} operations applied; the hashes differ at ${differing} of ${before} control ticks before the last outcome (+${((settled - enter.tick) / 120).toFixed(1)} s) and at none of the ${after} from it on`);
+    }
+    console.log(lines.join('\n'));
+  }, 300_000);
+
   it('an operation whose stamp is not the tick the replica stands at is refused by the island with that tick (a predicting client rolls back to it)', () => {
     const flight = flyBreakup(s, 4, 3, 16, 1);
     const enter = overTheWire([flight.enter])[0]!;

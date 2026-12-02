@@ -1,4 +1,11 @@
-# wire-protocol: hand-off (after the review's fix round)
+# wire-protocol: hand-off (protocol 4, 2026-12-01)
+
+**State: protocol version 4. What changed last is section 0.8; netcode-client reads 0.8, point 6, first.**
+Last verification (2026-12-01, tree at 2ddec8d and after): the package's paths typecheck (scoped); 15 test
+files, 214 tests pass (the 7 contract tests of `src/core/contracts/net.test.ts` among them); Chrome 32 of 32
+(section 7); `check-stubs` OK. The WHOLE tree's typecheck has one error from this round's contract change,
+in a file that is not this package's: `src/sim/island/ops.ts(97,30)` (island-core's adapter `wireBodyOf`;
+0.8, point 1, says what it becomes).
 
 The wire layer of the v2 multiplayer universe (ARCHITECTURE 13, 14, 16.1; brief `wire-protocol` in
 `docs/WORK_PACKAGES_V2.json`, wave 4.1): the message schema (the wire-message section of
@@ -61,7 +68,9 @@ not carry. Nothing under `data/defs/rules` was edited (PACKAGE_RULES 7a). Defaul
 
 ### 0.2 Bytes per second per scenario (`bandwidth.test.ts`, real encoded frames, ten minutes each)
 
-(Measured in the fix round, before the size changes of 0.5 and 0.6: the current table is in 0.6.)
+(Measured in the fix round, before the size changes of 0.5 and 0.6. THE TABLE IN FORCE IS IN 0.8, point 4: it
+separates what is delivered while the burst allowance lasts from the sustained rate. The "delivered, 600 s
+average" column below is the mean of a window that holds its one burst allowance, not a sustained rate.)
 
 Each scenario runs the island at 60 Hz offered, keys every second, plus an 8-vessel near tier at 10 Hz, two
 census entries a second in the relevant set, the pads and an `inputAck` each second. "Island alone" is what the
@@ -205,7 +214,8 @@ island alone costs 12.1 kB/s at 30 Hz (was 12.8). The budget delivers 7.18 kB/s 
 10.7 Hz (was 10.1). Saving per client at 30 Hz with a key a second: (383 - 330) x 30 - 120 ≈ 1.5 kB/s, against
 the estimated 2.9.
 
-Per scenario now (`bandwidth.test.ts`, island alone at its rate, then what the budget delivers over 600 s):
+Per scenario at protocol 2 (`bandwidth.test.ts`, island alone at its rate, then the mean of 600 s that hold
+one burst allowance; the sizes stand at protocol 4, the table in force is in 0.8, point 4):
 
 | Scenario | Delta | Island alone | Delivered (600 s) | Delta rate settled |
 |---|---|---|---|---|
@@ -216,8 +226,10 @@ Per scenario now (`bandwidth.test.ts`, island alone at its rate, then what the b
 
 ### 0.7 The island's operations and the velocity reference (protocol version 3, 2026-11-24)
 
-`WIRE_PROTOCOL_VERSION` is now 3: `islandOp` gained two kinds, the control state gained a bit, and
-`WireCommand` gained a kind. The Hello and `refused` layouts are unchanged. The transcripts were re-recorded.
+`WIRE_PROTOCOL_VERSION` became 3 here (4 since 0.8, which changes three things said below: an operation's
+sizes, the pose rule, and what happens to a stream of outcomes). `islandOp` gained two kinds, the control
+state gained a bit, and `WireCommand` gained a kind. The Hello and `refused` layouts are unchanged. The
+transcripts were re-recorded.
 The fixtures were re-recorded too; their bytes changed because the real simulation they come from changed
 (island-core), not because of this codec.
 
@@ -235,15 +247,18 @@ The fixtures were re-recorded too; their bytes changed because the real simulati
     member per step. At 7.7 kB each, a second of that is 0.9 MB of reliable records. That is over the socket's
     1 MiB / 10 s send cap, so the gateway would close the pilot as a slow consumer. The universe should send at
     most one outcome per member per control tick and fold the steps in between (the last member blob holds
-    them). That is the universe's to decide; the wire carries what it is given.
+    them). That is the universe's to decide; the wire carries what it is given. (SINCE: the island journals at
+    most one outcome per member per control tick, its invariant 11; and since 0.8 the gateway replaces a
+    waiting outcome by a later one of the same member, so that stream no longer closes the socket.)
 - **`pose`** `{ op, slot, r, v, q, w }`: island-core's `PoseOp`, in the island's frame (BCI of its body, or
   the offset from the reference point).
   - `r` and `v` are float64, exact.
   - `q` is on the delta's smallest-three grid (2^-34: 5.8e-11 rad) and `w` on the delta's 1 µrad/s, so both are
     within the delta's bounds.
   - The receiver holds `canonicalPoseOp(op)`; the sender's island must apply that same canonical op so the two
-    sides agree to the bit.
-  - 88 B in a frame of its own. Beyond the island's correction bounds the server sends `replace`.
+    sides agree to the bit. (Since 0.8 the encoder takes nothing else: a pose that is not canonical throws.)
+  - 88 B in a frame of its own (94 to 108 B since 0.8, with the vessel id). Beyond the island's correction
+    bounds the server sends `replace`.
 - **Velocity reference** (request lead-10):
   - `WireCommand { kind: 'velocityReference'; reference: 'surface' | 'orbit' }` is a command: reliable, stamped,
     counted under `commandsPerSecond`, and handed to the universe like every command as the island's
@@ -316,7 +331,7 @@ What an operation costs now (frames of their own, `review.test.ts`, `sizes.test.
 | The vessel id, with its length byte | - | 6 B for 5 characters, 13 B for a craft id of 12, 20 B for `alpha~descent-stage`, 40 B for 39 characters |
 | Staging split (the brief's line: under 100 B) | 61 B | 74 B: MET |
 | Pose correction | 88 B | 94 / 101 / 108 B (ids of 5 / 12 / 19 characters) |
-| Rebase | 68 B | 83 B (the id of `alpha`, 6 B; its epoch, 8 B) |
+| Rebase about a body with an id of 3 characters, anchor `alpha` | 69 B (by the layout: not measured again) | 83 B (the id 6 B, the epoch 8 B) |
 | Outcome, member blob of 2,200 B / 7,700 B | 2,233 / 7,733 B | 2,246 / 7,746 B |
 | Mean per operation over a real break-up (below) | - | 21.8 B of id in the stack's 45 operations (2.9 % of their bytes), 19.2 B in the capsule's 15 (2.3 %) |
 
@@ -337,7 +352,7 @@ change:
   which the decoder has checked against `body.tick`). It can return a rebase as it is; `stamp` can go.
 - The message is `{ type: 'islandOp', island, epoch, tick: op.tick, seq, vesselId: op.vesselId, body: op.body,
   checksum: op.checksum }`, and back `{ tick, vesselId, body, checksum }` to `applyReported`.
-- To follow there: the sentence of `src/sim/island/api.ts:241-242`, `tests/unit/sim-island/replica.test.ts:155-158`
+- To follow there (docs/requests/island-core-7.md, Resolution, has the list): the sentence of `src/sim/island/api.ts:244-245`, `tests/unit/sim-island/replica.test.ts:155-158`
   (it asserts that the wire body has no `tick`), and 1.4 / 1.8 of the island's hand-off.
 
 **2. The pose has ONE form, and the encoder REFUSES every other.**
@@ -355,8 +370,8 @@ perhaps through a relay that decoded and encoded it again. All must hold the sam
   are not the canonical encoding** (another component named the largest, a tie named late, three components
   longer than a unit quaternion, a rate out of range).
 - Why refuse and not canonicalise: a canonicalising encoder puts on the wire another pose than the object the
-  sender's island was given, and nothing notices; the two sides then differ by up to 2^-34 until a hash
-  comparison finds it. That is the failure island-core's hand-off names (1.8, point 3). Refusing makes the
+  sender's island was given, and nothing notices; the two sides then differ by a fraction of a grid step (half
+  a step of 2^-34 as a rule, up to 2.4 near a tie; 0.5 µrad/s) until a hash comparison finds it. That is the failure island-core's hand-off names (1.8, point 3). Refusing makes the
   stated duty a checked one at the one place every pose passes: a sender that hands its island the unquantised
   pose throws on its first pose. A simulation's pose is never canonical by chance.
 - **For the sender (the universe):** `const c = canonicalPoseOp(p); island.applyOp(c);` and send the island's
@@ -379,6 +394,11 @@ waiting one useless (island-core 1.4: "a sender that is short of budget drops th
   older one's place: the operations queued since (a split or a destroy of that vessel) come first, so
   operations still leave in the order of their stamps and sequence numbers.
 - Every other operation is reliable and is never dropped.
+- That the island bears it (`replica.test.ts`, the extreme: of every member ONLY its last outcome arrives, on
+  three piloted flights of the stack and one of the capsule): 9 of 17, 10 of 22, 10 of 20 and 2 of 7 outcomes
+  dropped; every other operation applies without a refusal; the replica's hash differs from the server's at
+  most control ticks while outcomes are outstanding (109 of 115, 246 of 252, 116 of 122, 35 of 199) and at
+  NONE from the last outcome on (365, 228, 358 and 281 control ticks).
 - The age cap of a socket (`sendQueueAge`, 10 s) is held against the records that nothing replaces
   (`DownstreamBudget.oldestWaitMs`). Before, a 'latest' record kept the time of the first one it replaced, so a
   near tier that a breaking island kept waiting for 10 s closed the socket as a slow consumer, though nothing
@@ -437,7 +457,7 @@ A real break-up of one vessel is carried, with or without the allowance: it is t
 outcome each flight journaled, sent 30 times a second beside the docking scene's ten vessels; the last row is
 the worst documented case of 0.7, the stack whole, with a member blob of island-core's measured 7,656 B):
 
-| One outcome | Offered | With the burst allowance | After it (6 kB/s) | With every outcome reliable (protocol 3) |
+| One outcome | Offered | With the burst allowance | After it (6 kB/s) | Every outcome reliable, as protocol 3 queued them (with / after the allowance; today's age rule) |
 |---|---|---|---|---|
 | A piece of the capsule, 1,694 B | 50.8 kB/s (8 times the budget) | 8.4 outcomes a second delivered, deltas 29.9 Hz, near tier at most 0.6 s late | 0.60 a second, deltas 15.1 Hz, near tier kept waiting the whole minute | closed at +18.8 s / +11.3 s |
 | A piece of the stack, 3,017 B | 90.5 kB/s (15 times) | 4.8 a second, deltas 29.9 Hz, near tier 0.8 s | 0.28 a second, deltas 15.8 Hz, near tier the whole minute | closed at +13.6 s / +10.7 s |
@@ -453,14 +473,18 @@ Read plainly:
   adaptive delta rate does NOT bring that under the budget: it only moves deltas (they stay at 15 Hz or more
   here), and operations are not rate-adapted.
 - **What holds the budget is the rule of point 3.** The gateway sends the outcomes that fit and always the
-  last one. A client sees a breaking member's state 0.13 to 0.6 times a second sustained, 2 to 8 times a second
-  in the allowance, and holds its pieces at their limits in between.
+  last one. A client sees ONE breaking member's state 0.13 to 0.6 times a second sustained and 2 to 8 times a
+  second in the allowance (of eight at once: each 0.05 and 0.64 times a second), and holds its pieces at their
+  limits in between. An outcome larger than one second of budget (the stack whole, 7.7 kB) goes only when the
+  bucket is full, which the deltas ahead of it delay: one in 7.5 s sustained.
 - **What is paid:** while an outcome waits for its bytes, the classes below the island get nothing but the
   relevant set's 10 % floor. Under a continuous break-up after the allowance, and for an outcome larger than
   one second of budget (the stack whole) at any time, the NEAR TIER is not sent for as long as the break-up
   lasts. That no longer closes the socket (point 3), but the near tier is stale meanwhile. No real vessel
   breaks for a minute on end: the stack above journals 23 outcomes in 13.5 s.
-- **Under protocol 3 the same stream closed the pilot's socket within 1.4 to 19 s.**
+- **With every outcome reliable the same stream closes the pilot's socket**: within 1.4 to 19 s in the last
+  column (the age of a reliable record, or 1 MiB waiting). Under protocol 3's own age rule, which counted the
+  starved near tier too, the two single-piece rows closed at +10.1 s (measured before the rule changed).
 - Still the universe's to hold down: N members that each have an outcome at once are N reliable-until-replaced
   records of up to 7.7 kB (64 stacks: 490 kB, 82 s at 6 kB/s). They arrive, late, in order; the 1 MiB byte cap
   is the bound.
@@ -489,9 +513,11 @@ here is that rule on decoded messages):
 - **The latest `outcome` for a member replaces earlier ones.** A gateway short of budget drops a waiting
   outcome when a later one of the same vessel is queued. So the `seq` of the operations you receive only ever
   rises but has GAPS (each gap is an outcome that a later one replaced; no split, destroy, add, remove, rebase,
-  replace or pose is ever dropped). Until a member's outcome arrives its state is not the server's and the
-  island's hash differs at control ticks: that is no desync and no reason to ask for the island again. An
-  outcome that does arrive is applied at its stamp like every operation.
+  replace or pose is ever dropped). From a gap until the later outcome of that member arrives, the member's
+  state is not the server's and the island's hash differs at control ticks (measured: at nearly every one):
+  that is no desync and no reason to ask for the island again. From the last outcome on the hashes agree
+  again (point 3). An outcome that does arrive is applied at its stamp like every operation. The wire does not
+  say WHICH member a gap belongs to; it is always one that a later outcome names.
 - A `pose` arrives in its canonical form and is applied as it is.
 - `entry-breakup.fspw` is a real stream to build against (enter, operations, keys, deltas).
 
@@ -503,15 +529,15 @@ run by hand), not a standing test; not done = stated.
 | Brief line | Status | Evidence |
 |---|---|---|
 | Round trip of every message type on 1,000 seeded random instances | PROVEN | all message types incl. `rateLimited`, equal values and bytes (`shared.test.ts` via `cases/codecCases.ts`) |
-| ... and on fixtures from FakeSession scenes | NOT DONE (substituted) | fixtures recorded from the real session (3 scenes, 917 frames), re-recorded after the fix round with no byte changed; FakeSession scenes listed in section 6 |
+| ... and on fixtures from FakeSession scenes | NOT DONE (substituted) | fixtures recorded from the real session (3 scenes, 917 frames) and, since 0.8, from an authoritative island (`entry-breakup`, 188 frames: the first recorded `islandOp` stream); re-recorded at protocol 4; FakeSession scenes listed in section 6 |
 | Keys bit-exact; delta quantisation within 16 um, 1 um/s, 5e-10 rad | PROVEN | `shared.test.ts` cases (7.81 um, 0.500 um/s, 1.60e-10 rad worst) |
 | Key at most 110 B per vessel; delta at most 130 B for two, 300 B for ten | PROVEN | key 80-91 B per vessel coasting, +12 B under thrust (the acceleration term); two docking vessels 55-62 B; ten docking vessels with two steering 230.6 B mean, 264 B worst, with ALL ten steering 262.6 B mean, 296 B worst; ten at 3 g all steering 329.6 B mean with the term (383.0 without), not a line of the brief (0.6) |
-| Staging op under 100 B; census entry at most 90 B | PROVEN | 61 B; census entry 81 B in steady state (the relevant set, strings as handles), 123-146 B on first sight with its new strings; the 10,000-object census document 809 kB, within the 840 kB of ARCHITECTURE 14 since names left the documents (0.6) |
+| Staging op under 100 B; census entry at most 90 B | PROVEN | 74 B with the vessel id of protocol 4 (61 B before); census entry 81 B in steady state (the relevant set, strings as handles), 123-146 B on first sight with its new strings; the 10,000-object census document 809 kB, within the 840 kB of ARCHITECTURE 14 since names left the documents (0.6) |
 | Encode and decode at most 5 us per vessel | CLAIMED | `bench.ts` through the gate, 0.11-0.20 us per vessel, first delivery; not re-run since (the hot paths gained range checks and the packed control state: a few branches per vessel) |
 | Zero allocation per message in steady state | PROVEN | `alloc.test.ts` (warm-up raised to 100,000 so the optimising compiler's own allocations finish first; growth now 5.7-19.5 kB over 100,000 messages, below one object per 5 messages, for delta, contact delta, key, inputAck, input, near) |
 | Fuzz: 1,000,000 inputs never throw / out of bounds / above 1 MB | PROVEN | `fuzz.test.ts`: 0 throws, largest sampled allocation 27.8 kB; plus the driver fuzz (finding 11) |
 | Same test file in Node and Chrome | PROVEN | section 7 |
-| Transcripts over loopback and injector to the same final states | PROVEN | 9 transcripts re-recorded (resume now challenged, real signatures, 3 clients in `version-mismatch`), loopback byte for byte, injector at 300 ms with stalls, 3 seeds |
+| Transcripts over loopback and injector to the same final states | PROVEN | 9 transcripts re-recorded at protocol 4 (resume now challenged, real signatures, 3 clients in `version-mismatch`), loopback byte for byte, injector at 300 ms with stalls, 3 seeds |
 | Resume mid-handshake, mid-subscription, inputs in flight; takenOver stops sending; malformed / out of order refused | PROVEN | transcripts |
 | Injector within 5 ms of a scripted profile | CLAIMED | real timers, precise scheduler: 0.2 ms, first delivery (`transport.test.ts` runs it each time, but the numbers depend on the machine) |
 | Real `ws` server tests | PROVEN | `ws.test.ts` against `ws` 8.23 (finding 14). `fflate` is not used by `src/net` and was dropped |
@@ -519,7 +545,7 @@ run by hand), not a standing test; not done = stated.
 ## 2. Public API (exact signatures; all exported from `src/net/index.ts`)
 
 ### Contract: the wire-message section of `src/core/contracts/net.ts` (owned by this package from now on)
-`WIRE_PROTOCOL_VERSION = 1`; `WIRE_CONSTANTS` (protocol constants that are not universe rules: `inputRepeatMs`
+`WIRE_PROTOCOL_VERSION = 4`; `WIRE_CONSTANTS` (protocol constants that are not universe rules: `inputRepeatMs`
 250, `inputBufferMs` 5000, `reconnectBackoffMs` [500, 1000, 2000, 4000, 8000], `reconnectSteadyMs` 15000,
 `reconnectJitter` 0.25, `downstreamBytesPerSecond` 6000, `maxPredictionMs` 500, `handshakeTimeoutMs` 10000,
 `requestMemory` 256, `maxClientFrameBytes` 64 KiB, `maxFrameBytes` 8 MiB). Every universe timer and limit is
@@ -546,7 +572,9 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 - `class FrameReader { constructor(source, handles?, maxBytes?); read(bytes, visit: (m) => void): DecodeError | null }` (high-rate types into reused frames: valid only inside `visit`)
 - `encodeDocument(doc)`, `decodeDocument(bytes)` (census documents as HTTP bodies, own string table)
 - `HandleTableOut { handleOf(s); takePending(): HandlesMessage | null }`, `HandleTableIn { lookup(h); apply(msg) }`, `DocumentStrings`
-- `MESSAGE_SPECS`, `specOf(type)`, `specByCode(code)`, `supersedeKey(m)`, `randomMessage(type, gen)`, `class Gen(seed)`
+- `MESSAGE_SPECS`, `specOf(type)`, `specByCode(code)`, `randomMessage(type, gen)`, `class Gen(seed)`
+- `supersedeKey(m: WireMessage): string | null` (the key of a 'latest' message, and `outcome:<island>:<vesselId>` for an `outcome` operation; null: never dropped), `supersedesAtEnd(key: string): boolean` (true for an outcome's key: the waiting record is dropped and the newer one queues at the end; false: replaced in place), `obsoletedKeys(m)`, `deltaMatchesKey(delta, heldIsland, heldKeyTick)`
+- `canonicalPoseOp(op: Extract<IslandOpBody, { op: 'pose' }>): Extract<IslandOpBody, { op: 'pose' }>` (THE form of a pose correction: the only one the encoder takes; throws `WireEncodeError` for an attitude that is not unit within 1e-6, a rate beyond 2^40 urad/s or a value that is not finite), `isCanonicalPoseOp(op): boolean` (0.8, point 2)
 - `quantizePose(key: KeyVessel | IslandPose, dtTicks, cur: IslandPose, out: DeltaPose)`, `dequantizePose(key, dtTicks, d, out): boolean`, `nearAttitude(q)`, `nearQuat(L, a, b, c, out)`, `quatAngle(p, q)`, scales `POS_FINE` .. `NEAR_ATT_SCALE`
 - `canonicalConic(c)`, `expandConic(...)`, `canonicalRadius(r)`
 - `DecodeErrorCode`: 'truncated' | 'badVarint' | 'badLength' | 'badCount' | 'badUtf8' | 'badEnum' | 'nonFinite' | 'badTick' | 'badValue' | 'badType' | 'wrongDirection' | 'trailing' | 'tooLarge' | 'unknownHandle'; encoders throw `WireEncodeError` on invalid input (a producer bug)
@@ -568,6 +596,7 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 - `class ServerSession(cfg: ServerConfig, nowMs, upMs)`: client events `messages`, `malformed`, `transportClosed`; host `authResult(AuthResult)`, `resumeResult(ResumeResult)`, `seatResult`, `spawnQueued`, `commandResult`, `setClock`, `inputApplied(seq, tick)`, `push(m)`, `takeOver()`, `end(reason, text)`, `abort(code, reason)`, `retainedInputs()`; `AuthResult` / `ResumeResult` carry an optional `limits: AccountLimits`; `tick(now, up)`, `drain(): ServerAction[]`, `nextDeadline()`
 - `class ClientDriver({ session, scheduler, connect(attempt, nextCandidate), sign(nonce, serverId, build), onMessage?, onLink?, onFrameOut?, sender? })`: `start()`, `enter(fn)`, `stop()`
 - `class ServerDriver({ transport, scheduler, config, upMs(), wallMs?(), host: ServerHost, onFrameIn?, sender? })`: `enter(fn)`, `push(m)`, `authResult(r)`, `resumeResult(r)`; `interface ServerHost { verifyAuth(req: IdentityProof, driver); resume(req: IdentityProof & { session, relevantSeq }, driver); forward(message, driver); lost?(info, driver); phase?(phase, driver); error?(e, driver) }`; `IdentityProof { accountId, signature, nonce, serverId, build (the client's), cpuScore }` (the host answers the two checks by calling the driver)
+- `DownstreamBudget` methods a driver uses: `offer(record, cls, key, nowMs, info?)`, `take(nowMs)`, `takeAll()`, `waitingBytes(cls?)`, `waitingCount`, `oldestWaitMs(nowMs)` (the oldest record that nothing replaces: what the age cap is held against), `oldestLatestWaitMs(nowMs)` (how stale the 'latest' streams are), `burstLeft(nowMs)`, `deltaRate(nowMs)`, `stats`
 - `InputWindow`, `InputBuffer`, `DownstreamBudget({ bytesPerSecond?, burstBytesPerSecond?, burstSeconds?, burstWindowSeconds?, islandEnterFreeBytes?, relevantFloorShare?, deltaRateTarget?, deltaRateFloor? })` (`budgetOptionsOf(wireLimits(rules))`) with `budgetClassOf(m)`, `AccountLimits`, `RateWindow`, `backoffMs(attempt, random)`
 - Transcripts (`src/net/testing/transcripts.ts`, a testing module): `runTranscript(t, { link, rules?, client?, server? }): { outcome, recorded }`, `parseTranscript(json)`, `recordedFrames(entries)`; the pluggable halves `TranscriptClientHalf`, `TranscriptServerSide`
 
@@ -581,19 +610,22 @@ documents `censusSnapshot`, `censusDelta`. Unions `ClientMessage`, `ServerMessag
 
 ```
 npm run typecheck:paths -- src/net src/core/contracts tests/unit/net tests/browser/net
-node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts   # 155 tests, 8 files
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/net tests/unit/net tools/dev/boundaries.test.ts src/core/contracts/net.test.ts   # 214 tests, 15 files
 node tools/dev/heavy.mjs --class=cpu -- npx tsx src/net/bench.ts
 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional
 node tools/dev/check-stubs.mjs
 ```
 Tools: `npx tsx tests/unit/net/transcripts/record.ts` (re-records the transcripts' frames after a deliberate
 protocol change; never writes the expected outcomes, which are written by hand), `npx tsx
-tests/unit/net/fixtures/record.ts` (re-records the fixtures from the real session).
+tests/unit/net/fixtures/record.ts` (re-records the fixtures: three scenes from the real session, `entry-breakup`
+from an authoritative island). After a protocol change: both tools, then the suite, then the Chrome run from a
+committed state. Both tools are deterministic: run again on the same tree they write the same bytes.
 
 ## 4. Design notes the next packages build on
 
-- **Island frames name vessels by slot** (index in `islandEnter.members`, changed by `islandOp`), so a shard's
-  key and delta bytes are the same for every subscriber; the gateway sends the per-client `inputAck` before them
+- **Island frames (keys, deltas) name vessels by slot** (index in `islandEnter.members`, changed by `islandOp`);
+  **an OPERATION names its vessel by id** (`IslandOpMessage.vesselId`: the slots of its body are the sender's
+  and informational, 0.8). A shard's key, delta and operation bytes are the same for every subscriber; the gateway sends the per-client `inputAck` before them
   (ARCHITECTURE 13.4). Strings of the relevant set and the near tier are session-local handles (`handles`
   message, reliable, before first use); census documents carry their own table.
 - **Deltas are against the last key, in residual units** (`DeltaPose`): the decoded message holds integers;
@@ -605,8 +637,9 @@ tests/unit/net/fixtures/record.ts` (re-records the fixtures from the real sessio
   in the last bit of P, Q, W (ARCHITECTURE 3: clients compare with tolerance).
 - **Delivery**: 'latest' = `islandKey`, `islandDelta` (per island), `near` (per band), `durable`, and the
   list-like view models `pads`, `ships`, `assembly`, `roster`, `prompts`, `conjunctions` (per type); a newer one
-  replaces the waiting one in place, and a key removes the waiting deltas of its island. Everything else,
-  `islandSlow` included, is reliable. Inputs are reliable messages (a resume sends its catch-up in several).
+  replaces the waiting one in place, and a key removes the waiting deltas of its island. An `outcome` operation
+  drops a waiting `outcome` of the same member and queues at the end (0.8, point 3). Everything else,
+  `islandSlow` and every other operation included, is reliable. Inputs are reliable messages (a resume sends its catch-up in several).
 - **Session rules a gateway and a client get for free**: version/build/defsHash refusal before the challenge;
   resume by token AND a signature over a fresh nonce, with `ResumedSeat.lastInputSeq` so the client retires
   applied inputs (and `ResumedSeat.queued` for a player still in the launch queue); a resumed gateway admits the
@@ -632,24 +665,39 @@ tests/unit/net/fixtures/record.ts` (re-records the fixtures from the real sessio
   true })` reaches 0.2 ms by busy-waiting the last 17 ms before each deadline, so it is for measurements (tests,
   the proxy process), not for games, bots or gateways.
 - **Island operations and the island blob** are carried as data whose meaning is island-core's: `split.cutJoints`
-  are the child part indices of the cut joints, `capture.state` is opaque bytes, `rebase` carries the anchor slot
-  and the new reference state. island-core and contact-docking may need to refine these by request.
+  are the child part indices of the cut joints, `capture.state` is opaque bytes, `rebase` carries the anchor slot,
+  the new reference state and its epoch tick; the member of an `outcome` and the vessel of an `add` or a
+  `replace` are opaque (the wire cannot check the id inside a blob against `vesselId`: the island does).
+  `merge`, `capture` and `release` name TWO vessels by slot and one by `vesselId`: contact-docking decides
+  which one that is (the base, or `a`) and whether the other needs an id of its own, by request.
 - **The admission queue's estimated wait** has no `LinkState` field yet (request wire-protocol-3); the launch queue
   reaches the app as `ClientSession.launchQueue` (`LaunchQueueEntry` plus `reqId` and `serverMs`) for netcode-client
   to put in `ClientStores.launchQueue`.
 - **The stand-alone proxy's entry lives in `tests/unit/net/proxy/`** (src/net may not import Node networking;
   `tools/net` belongs to net-joint-gate and acceptance-multiclient). It is a copy away from `tools/net`.
 - **Fixtures**: the ascent scene's 40 s reach lift-off and ignitions but no decoupling, and the entry scene no
-  chute event, so no recorded `islandOp` and no chute PART-FAST from the real session (the random-instance cases
-  cover both). The whole-tree typecheck was not run (presentation-sweep's tree); the scoped checks pass.
+  chute event, so no `islandOp` and no chute PART-FAST from the real SESSION (the random-instance cases cover
+  both). The recorded operations are those of `entry-breakup` (splits, destroys, outcomes); no `add`, `remove`,
+  `rebase`, `replace` or `pose` is recorded: the random instances and `review.test.ts` exercise those.
+- **The whole tree's typecheck** (2026-12-01) has three errors, none in this package's paths:
+  `src/sim/island/ops.ts(97,30)` from this round's contract change (0.8, point 1), and
+  `src/sim/world/sim.ts(96,24)` and `(97,66)` (`ground` on `CreateSimOptions`: another package's work in
+  progress, nothing of the wire).
+- **The slow-consumer age cap** counts only records that nothing replaces (0.8, point 3: for the lead to confirm).
+- **`IslandOpMessage.seq`** still increases by one per operation at the SENDER; a receiver sees gaps where an
+  outcome was replaced. The contract's comment on `seq` was not among the members this round could edit: one
+  sentence for the lead to add.
 
 ## 6. Fixtures to re-record from FakeSession scenes (once presentation-sweep has built it)
 
 What the fixtures ARE: three `.fspw` recordings (`leo-coast-rcs`, `ascent-staging`, `entry-chutes`) of the
 real session's server messages (clock, keys, deltas, relevant deltas, durable, events) for one pilot alone, 917
-frames; they test that recorded bytes still decode and re-encode identically. They contain no near tier, no
-launch queue, no contact and no second vessel. Re-recording after the fix round changed no byte (`npx tsx
-tests/unit/net/fixtures/record.ts`).
+frames, and since protocol 4 `entry-breakup` (188 frames, 92 kB): an authoritative island's `islandEnter`, its
+45 operations by vessel id at their stamps, 35 keys and 141 deltas while the stack of 42 parts breaks into up
+to 12 members. They test that recorded bytes still decode and re-encode identically. They contain no near
+tier, no launch queue and no contact. Re-recorded at protocol 4 (`npx tsx tests/unit/net/fixtures/record.ts`):
+`leo-coast-rcs` and `ascent-staging` to the same bytes as at protocol 3 (they hold no operation),
+`entry-chutes` 3 B longer (the simulation it comes from moved).
 
 With `tests/unit/net/fixtures/record.ts` extended by a FakeSession source: rendezvous (two vessels closing from
 2 km: near tier, then an island with both, shared deltas at 30 Hz), docking approach (soft capture and hard dock:
@@ -663,7 +711,13 @@ round: the near tier in both bands, a landed pair with probes (contact form at 6
 
 ## 7. Chrome run
 
-Last run, protocol 3 (0.7), 2026-11-24: HeadlessChrome 157, 30 cases, 0 failed, 723 ms (1 Playwright test passed in 3.0 s). Before it, protocol 2 (0.6): `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net
+**Last run, protocol 4 (0.8), 2026-12-01, tree at 2ddec8d: HeadlessChrome 157, 32 cases, 0 failed, 1,240 ms (1
+Playwright test passed in 1.4 s; the harness reports that the working tree did not change during the run).**
+The 32: the 27 shared Node cases (the new pose case among them: 20,000 poses in 488 ms, to the same bytes and
+bits as in Node), the four fixtures (`entry-breakup` among them) and the WebSocket transport. One GPU-class run
+through the gate: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net --project=functional`.
+
+Before it, protocol 3 (0.7), 2026-11-24: HeadlessChrome 157, 30 cases, 0 failed, 723 ms (1 Playwright test passed in 3.0 s). Before it, protocol 2 (0.6): `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/net
 --project=functional`, 2026-11-17: HeadlessChrome 157, 30 cases, 0 failed, 706 ms (1 Playwright test passed in
 2.1 s), with the re-recorded transcripts and fixtures. After the size changes of 0.5: 30 of 30, 694 ms. After the fix round: 30 of 30, 687 ms. First delivery: 30 cases, 0 failed, 803 ms. Every Node case (26), the three fixtures fetched from the
 dev server, and the WHATWG WebSocket transport against the RFC 6455 test server the spec starts. The page uses no
@@ -676,18 +730,37 @@ and the page's favicon request returned 404 (the page now has an icon of its own
 - `docs/requests/wire-protocol-1.md` (lead, root configuration): `ws`, `@types/ws`. CLOSED (installed; `fflate` dropped).
 - `docs/requests/wire-protocol-2.md` (lead, `session.ts`): answered by the records agent (`LaunchQueueEntry`, `ClientStores.launchQueue`, `UniverseCommands.cancelSpawn`); the client follows it.
 - `docs/requests/wire-protocol-3.md` (lead, `LinkState`): restated as ONE member, `queueEtaSeconds`, for the admission queue (the launch queue lives in `ClientStores.launchQueue`). Open.
-- No request against this package's paths was open when this note was written.
+- `docs/requests/island-core-7.md` (island-core, against the contract and this package's `islandOp` encoder):
+  RESOLVED in the round of 2026-12-01 as written (0.8, point 1); its resolution names the lines of island-core's
+  adapters that follow.
+- No other request against this package's paths was open when this note was written (2026-12-01).
 - Contract changes: the wire-message section of `net.ts` (this package's own), and, under the fix round's
   authorisation, the optional limits fields of `UniverseRules.limits` with `WIRE_LIMIT_DEFAULTS`, `wireLimits()`
-  and `WIRE_RANGES` (section 0.1). Nothing else of the lead's section was changed.
+  and `WIRE_RANGES` (section 0.1). Nothing else of the lead's section was changed. In the round of 2026-12-01,
+  by the lead's grant: `IslandOpMessage.vesselId`, `rebase.tick`, the doc comments of `IslandOpMessage.tick` and
+  `IslandOpBody`, and `WIRE_PROTOCOL_VERSION` 4. Nothing else.
 
 ## 9. For the next packages
 
+- **universe-directory, operations (protocol 4)**: one `islandOp` per `AppliedOp` of the island's reports, in
+  their order: `{ type: 'islandOp', island, epoch, tick: op.tick, seq, vesselId: op.vesselId, body: op.body,
+  checksum: op.checksum }` (`seq` counts every operation of the island, as now; the body is the island's own, a
+  rebase with its `tick`). The encoder THROWS on an empty `vesselId`, an `add` of another vessel, a rebase whose
+  epoch is not the stamp, and on a `pose` that is not canonical: for a pose correction
+  `const c = canonicalPoseOp(p); island.applyOp(c)` and send the island's report of it, never `applyOp(p)`.
+  Send every outcome the island journals: the gateway's budget keeps the latest per member when it is short
+  (the universe need not fold or drop them). Many members with an outcome at once are that many records of up to 7.7 kB:
+  the 1 MiB send cap is the bound (0.8, point 4).
 - **universe-directory**: emit the server messages of net.ts as typed objects; answer `names` with `nameInfo` (census documents carry no names: 0.6); fill `KeyVessel.acc` with the thrust acceleration of a thrusting vessel at the key; `spawnQueued` carries the launch
   queue (place and an honest wait from the pad timetable) and ends with `seatResult` or `spawnCancel`; census
   entries must have parallel `craftIds` / `ownerIds` / `ownerCallsigns`, whole-ms `expiresWallMs`, and a radius
   that travels on a 1 cm grid (rounded up); a forecast chain's first patch starting at the head and the last
   ending at `chainEndTick` is the cheap case.
+- **netcode-client, operations: 0.8, point 6, is the list** (every operation is late and is refused at the
+  wrong tick: roll back to the stamp, apply, replay; hashes at control ticks only; the frame-up is never an
+  operation; the latest outcome of a member replaces earlier ones, so `seq` has gaps; the member by
+  `vesselId`). `tests/unit/net/replica.test.ts` is that rule on decoded messages, `entry-breakup.fspw` a real
+  stream.
 - **netcode-client**: label census objects through `ClientSession.lookupNames` and cache the `nameInfo` answers; build `NetSession` on `ClientSession` + `ClientDriver` (or a driver of your own on the
   same machine); decode island frames with `FrameReader` (no allocation) and rebuild poses with
   `dequantizePose` against the last key; feed `inputAck.marginMs` to `nextLead`; stamp inputs with `stampTick`;
