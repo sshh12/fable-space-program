@@ -15,7 +15,7 @@
  *    `&calibration=scripted` plays a run's progress for the screen's states only: it measures nothing and stores
  *    the record it already had.
  */
-import { GraphicsSettings, parseQualityTable, presetOf, PRESET_NAMES, presetProfile, readGraphics, seedPreset, staleReasons, storeCalibration, storeManual, type CalibrationResult, type GraphicsBootInput, type KeyValueStore, type QualityTable, type StoredGraphics } from '@/bench';
+import { GraphicsSettings, parseQualityTable, presetOf, PRESET_NAMES, presetProfile, readGraphics, seedPreset, staleReasons, storeCalibration, storeManual, type CalibrationResult, type GraphicsBootInput, type GraphicsChange as ModelChange, type KeyValueStore, type QualityTable, type StoredGraphics } from '@/bench';
 import type { QualityLevelName } from '@/core/contracts/render';
 import type { GpuHandle } from '@/core/gpu/device';
 import type { RegisteredSetting, ResolutionProfile } from '@/render/core/quality';
@@ -86,17 +86,26 @@ export async function createLabGraphicsHost(deps: LabGraphicsDeps): Promise<Grap
   }
   const seed = seedPreset(table, deps.gpu.adapterClass, false);
   const startProfile = record ? record.profile : presetProfile(table, seed, settingIds());
-  const model = deps.recorded && record && record.origin === 'calibration' ? deps.recorded.result.model : undefined;
-  const make = (profile: ResolutionProfile): GraphicsSettings => new GraphicsSettings(table, deps.settings(), displayPx(), profile, record?.shots ?? [], record?.measuredAt ?? null, model);
+  // The model over a profile. With a record it is built from the record (capability-settings hand-off 10b): its
+  // shots, its date and the cost model its calibration ended with, so the milliseconds after a reload are those
+  // of right after the run.
+  const make = (profile: ResolutionProfile): GraphicsSettings => (record ? GraphicsSettings.fromRecord(table, deps.settings(), displayPx(), { ...record, profile }) : new GraphicsSettings(table, deps.settings(), displayPx(), profile));
   let gs = make(startProfile);
   await deps.setQuality(gs.profile());
 
-  const change = (to: GraphicsSettings, c: GraphicsChange): void => {
+  /** The shell's change in the model's own types: a preset the table does not have is refused here, a level or a cap by the model. */
+  const modelChange = (c: GraphicsChange): ModelChange => {
     if ('preset' in c) {
       if (!(PRESET_NAMES as readonly string[]).includes(c.preset)) throw new Error(`graphics: no preset "${c.preset}"`);
-      to.setPreset(c.preset as (typeof PRESET_NAMES)[number]);
-    } else if ('pixelCap' in c) to.setPixelCap(c.pixelCap);
-    else to.setLevel(c.settingId, c.level as QualityLevelName);
+      return { preset: c.preset as (typeof PRESET_NAMES)[number] };
+    }
+    return 'pixelCap' in c ? { pixelCap: c.pixelCap } : { settingId: c.settingId, level: c.level as QualityLevelName };
+  };
+  const change = (to: GraphicsSettings, c: GraphicsChange): void => {
+    const m = modelChange(c);
+    if ('preset' in m) to.setPreset(m.preset);
+    else if ('pixelCap' in m) to.setPixelCap(m.pixelCap);
+    else if ('settingId' in m) to.setLevel(m.settingId, m.level);
   };
   const store = (): void => {
     record = storeManual(input, record, gs.profile(), gs.model().estimate.gpuMs);
@@ -105,11 +114,8 @@ export async function createLabGraphicsHost(deps: LabGraphicsDeps): Promise<Grap
   const shots = table.shots.map((s) => s.label);
   const host: GraphicsHost = {
     view: (): GraphicsView => gs.model(),
-    preview: (c) => {
-      const copy = make(gs.profile());
-      change(copy, c);
-      return copy.model();
-    },
+    // The model as it would stand after the change: the model's own preview (nothing is applied, the instance is unchanged).
+    preview: (c) => gs.preview(modelChange(c)),
     presets: PRESET_NAMES,
     apply: async (c) => {
       change(gs, c);
@@ -128,8 +134,9 @@ export async function createLabGraphicsHost(deps: LabGraphicsDeps): Promise<Grap
     overrides: () => (record ? [...Object.keys(record.overrides.levels), ...(record.overrides.pixelCap !== undefined ? ['pixelCap'] : [])] : []),
     calibration: {
       shots,
-      // How long the last run took on the machine it was made on (the table states no duration: request shell-menu-7).
-      seconds: deps.recorded ? deps.recorded.result.wallMs / 1000 : null,
+      // How long a run takes: this record's own run when it has one, else the table's nominal time (the reference
+      // machine's; request shell-menu-7, granted).
+      seconds: record?.runMs != null ? record.runMs / 1000 : table.calibration.nominalSeconds,
       unavailable: deps.scriptedCalibration ? null : 'Not on this page: it shows the menu alone and has no flight to measure. The game runs it.',
       run: deps.scriptedCalibration
         ? (onProgress) => {
