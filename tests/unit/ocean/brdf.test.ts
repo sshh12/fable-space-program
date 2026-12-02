@@ -256,8 +256,12 @@ describe('brdf_water, the sky it mirrors under cloud', () => {
       expect(chunk).toContain('if (closed <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }');
       expect(chunk).toContain('return smoothstep(0.4, 0.7, textureSampleLevel(cloudCoverageMapTex, linearClamp, uv, level).r);');
     }
-    expect(forward).toContain('if (waterCloudOn == 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }');
-    expect(forward).toContain('return waterCloudMirror(closed, cl, look.w, waterCloudSun, dot(s.up, sunDir), waterCloudSky);');
+    // (The forward variant works it out once per pixel, for the pass to hand to every waterSkyRadiance of the pixel:
+    // looked up inside, it was inlined at each of the pass's calls and cost the near pass a third of a millisecond.)
+    expect(forward).toContain('fn waterCloudAlong(s: Surface) -> vec4f { return waterCloudIn; }');
+    expect(forward).toContain('fn waterCloudOf(s: Surface, sunE: vec3f, skyE: vec3f) -> vec4f {');
+    expect(forward).toContain('return waterCloudMirror(closed, cl, look.w, sunE, dot(s.up, sunDir), skyE);');
+    expect(deferred).not.toContain('waterCloudIn');
     expect(forward).not.toContain('skyIrradianceUvFromRMuS(max(r, b.center.w), muS');
     expect(deferred).toContain('return waterCloudMirror(closed, cl, look.w, sunE, muS, skyE);');
   });

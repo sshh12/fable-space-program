@@ -1027,11 +1027,11 @@ struct FsOut {
     skyHorizontal = textureSampleLevel(skyIrradianceLut, linearClamp, suv, layer, 0.0).rgb;
   }
   // Under cloud about a third of the blue sky is still seen, and the cloud base adds its white light.
-  // The sky the water MIRRORS under cloud is worked out by brdf_water (waterCloudAlong) with this pass's sun and
-  // sky: under a deck it looks the cloud up where the sea's mirrored ray meets the layer.
-  waterCloudOn = select(1.0, 0.0, (prof & 256u) != 0u);
-  waterCloudSun = sunAboveCloud;
-  waterCloudSky = skyHorizontal;
+  // The sky the water MIRRORS under cloud: its two factors, worked out once here with this pass's sun and sky
+  // (brdf_water's waterCloudOf: under a deck it looks the cloud up where the sea's mirrored ray meets the layer)
+  // and handed to every waterSkyRadiance of the pixel.
+  waterCloudIn = vec4f(0.0, 0.0, 0.0, 1.0);
+  if ((prof & 256u) == 0u) { waterCloudIn = waterCloudOf(s, sunAboveCloud, skyHorizontal); }
   amb.skyIrradiance = (skyHorizontal * mix(0.35, 1.0, cl.x) + cloudBase) * (0.5 + 0.5 * dot(s.n, s.up));
   if ((prof & 512u) == 0u) { lit += brdfWaterAmbient(s, amb); }
   if (seeBottom) { bottomFar += waterBodyAmbient(s, amb).bottom; }

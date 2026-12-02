@@ -400,25 +400,28 @@ fn waterCloudAlong(s: Surface) -> vec4f {
   return waterCloudMirror(closed, cl, look.w, sunE, muS, skyE);
 }`;
 const PIXEL_AND_CLOUD_FROM_PASS = /* wgsl */ `
-// Set by the pass: the uv of the pixel's centre; the sun's illuminance at the water after the air and the eclipses
-// and before the clouds, and the clear sky's irradiance of a horizontal face there (the pass has both for its own
-// lighting); 0 = no cloud terms of the mirror at all (the pass's profiling switch of the cloud lookups).
+// Set by the pass: the uv of the pixel's centre, and the two factors of the sky's mirror under cloud, which the
+// pass works out ONCE per pixel (waterCloudOf) before it lights the surface. Not looked up by waterCloudAlong
+// itself: waterSkyRadiance is inlined at every place the pass calls it (the ambient term, each tap of a hull's
+// image, the debug view), and the cloud lookup with it; in the first runs of this round that cost the near pass
+// 0.32 ms at the splashdown and 0.38 ms at the coast under a CLEAR sky, where it is never taken (the profile's
+// probe "the mirror without its cloud terms"), and the budget table's splashdown row 0.44 ms.
 var<private> waterPixelUv: vec2f = vec2f(0.5);
-var<private> waterCloudOn: f32 = 1.0;
-var<private> waterCloudSun: vec3f = vec3f(0.0);
-var<private> waterCloudSky: vec3f = vec3f(0.0);
+var<private> waterCloudIn: vec4f = vec4f(0.0, 0.0, 0.0, 1.0);
 fn waterPixelRay(s: Surface) -> vec3f { return normalize(viewRay(waterPixelUv)); }
-/// As the deferred variant's, with the pass's own sun and sky: one cloud lookup, where the sea's mirrored ray meets
-/// the layer, and none under an open or broken sky.
-fn waterCloudAlong(s: Surface) -> vec4f {
-  if (waterCloudOn == 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+fn waterCloudAlong(s: Surface) -> vec4f { return waterCloudIn; }
+/// What the pass sets waterCloudIn to: as the deferred variant's waterCloudAlong, with the pass's own sun (its
+/// illuminance at the water after the air and the eclipses, before the clouds) and sky (the clear sky's irradiance
+/// of a horizontal face): one cloud lookup, where the sea's mirrored ray meets the layer, and none under an open
+/// or broken sky.
+fn waterCloudOf(s: Surface, sunE: vec3f, skyE: vec3f) -> vec4f {
   let closed = waterCloudClosed(s);
   if (closed <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   let b = frame.bodies[s.bodyIndex];
   let sunDir = b.sunDir.xyz;
   let look = waterCloudLook(s, b.center.w + s.altitude, sunDir);
   let cl = cloudLight(look.xyz, s.bodyIndex, s.up, length(look.xyz - b.center.xyz), sunDir);
-  return waterCloudMirror(closed, cl, look.w, waterCloudSun, dot(s.up, sunDir), waterCloudSky);
+  return waterCloudMirror(closed, cl, look.w, sunE, dot(s.up, sunDir), skyE);
 }`;
 
 /** Rows of WATER_BODY per frame body. */
