@@ -27,8 +27,23 @@
  * slow, each gets a reach radius, and only pairs whose reach spheres touch (a hash grid) are examined at
  * all. A member whose conic changes between two sweeps is screened against the others once.
  *
- * Nothing here is island state: the schedule is derived from the members' conics and states, and since the
- * rule it serves is exact, an island restored from its codec wakes its members at the same ticks.
+ * NOTHING HERE IS ISLAND STATE, AND NOTHING HERE MAY DECIDE AN ANSWER (hand-off 1.5, invariant 1; request
+ * island-core-11). The schedule is derived, it is made anew at a decode, and an island that was decoded and the
+ * island that never was hold different ones for the same members. They answer alike because every answer is
+ * THE RULE's, a function of what `encode` writes: a member leaves the tier at the event of its conic, and at
+ * the first test tick, the island's own included, at which the condition holds on the states of that tick (in
+ * a rails advance: on the conics, with the attitudes of its start). What differs between two schedules is only
+ * which pairs are looked at when. For that to be so the schedule holds NOTHING FROM BEFORE THE ISLAND'S TICK:
+ *  - the conic part is what `conicChanged` makes of a member's conic and event whenever it is asked (the gate
+ *    crossing is a closed form of the conic: the same instant from any tick before it);
+ *  - the pair part (the tick of the next sweep, the pairs to look at) is run up to the island's tick by every
+ *    pass at a test tick and by every rails advance, and is VOID when the tier is empty: the advances of an
+ *    empty tier do not run it, and a sweep tick left standing would be found in the past by the next member to
+ *    arm between two test ticks (the fault of that request: the advance then looked for pairs on conics run
+ *    BACKWARD, found one, and did not move);
+ *  - where several events stand at one tick they are taken in slot order, never in the order they were scheduled.
+ * `ArmedTier.audit` is the assertion mode that holds the schedule to this in the tests, against the rule
+ * evaluated on every pair at every test tick.
  */
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
@@ -108,8 +123,18 @@ class TickHeap {
     return this.items[0]!;
   }
 
+  /** Every entry, in no order (the audit reads them). */
+  each(fn: (e: Ev) => void): void {
+    for (const e of this.items) fn(e);
+  }
+
   push(tick: number, a: Rec, sa: number, b: Rec | null = null, sb = 0, ut = 0, kind: Ev['kind'] = 'wake'): void {
-    const e: Ev = { tick, n: this.pushed++, a, sa, b, sb, ut, kind };
+    this.put({ tick, n: 0, a, sa, b, sb, ut, kind });
+  }
+
+  /** Put an entry in (one that was taken out goes back behind the entries of its tick). */
+  put(e: Ev): void {
+    e.n = this.pushed++;
     const h = this.items;
     let i = h.length;
     h.push(e);
@@ -186,6 +211,14 @@ export function insideMargin(pr: Vec3, pv: Vec3, pRadius: number, qr: Vec3, qv: 
     if (closing > 0) margin += closingTime * closing;
   }
   return gap < margin;
+}
+
+/** Thrown in the assertion mode (`ArmedTier.audit`): the schedule did not answer as the rule does, or holds what it may not. */
+export class ArmedAuditError extends Error {
+  constructor(detail: string) {
+    super(`armed tier audit: ${detail}`);
+    this.name = 'ArmedAuditError';
+  }
 }
 
 export class ArmedTier {
@@ -274,6 +307,10 @@ export class ArmedTier {
       rec.groundPath = false;
       this.needing--;
     }
+    // The last Armed member is gone: every pair bound is void, as in an island that was just decoded. (A sweep
+    // tick kept from before would be passed unseen by the rails advances of an empty tier, and the next member
+    // to arm between two test ticks would be looked for at ticks the island has left: request island-core-11.)
+    if (this.armed.length === 0) this.stale();
   }
 
   /** The conic of an Armed member, or its next event, changed: its wake-up is scheduled again. */
@@ -301,13 +338,23 @@ export class ArmedTier {
 
   /** The earliest event of an Armed member at which a rails advance must land: the air, the ground, the terrain gate. */
   nextHard(): { tick: number; ut: number; kind: 'atmosphere' | 'impact' | 'wake'; vesselId: string } | null {
+    if (this.audit && this.armed.length > 0) this.auditConics();
     const h = this.hard;
-    while (h.size > 0) {
-      const e = h.peek();
-      if (e.a.armedAt >= 0 && e.sa === e.a.evSerial) return { tick: e.tick, ut: e.ut, kind: e.kind, vesselId: e.a.vessel.id };
-      h.pop();
+    const stands = (e: Ev): boolean => e.a.armedAt >= 0 && e.sa === e.a.evSerial;
+    while (h.size > 0 && !stands(h.peek())) h.pop();
+    if (h.size === 0) return null;
+    // Of the events of the earliest tick: the earliest instant, then the lowest slot, then the conic's own event
+    // before the gate. The order they were scheduled in (a member's history, the slot order of a decode) says nothing.
+    let best = h.pop();
+    const same: Ev[] = [best];
+    while (h.size > 0 && h.peek().tick === best.tick) {
+      const e = h.pop();
+      if (!stands(e)) continue;
+      same.push(e);
+      if (e.ut < best.ut || (e.ut === best.ut && (e.a.slot < best.a.slot || (e.a.slot === best.a.slot && e.kind < best.kind)))) best = e;
     }
-    return null;
+    for (const e of same) h.put(e);
+    return { tick: best.tick, ut: best.ut, kind: best.kind, vesselId: best.a.vessel.id };
   }
 
   /** The conic events of the step that begins at `tick` and ends at `utNew`, members in slot order. */
@@ -607,6 +654,7 @@ export class ArmedTier {
       return;
     }
     const isl = this.island;
+    if (this.audit) this.auditConics();
     this.near.length = 0;
     if (this.sweepTick < 0 || tick >= this.sweepTick) this.sweep(tick, true);
     else {
@@ -625,6 +673,128 @@ export class ArmedTier {
       }
     }
     this.applyNear();
+    if (this.audit) this.auditNow();
+  }
+
+  // ------------------------------------------------------------------------------------------- audit
+
+  /**
+   * THE ASSERTION MODE OF THE TESTS (request island-core-11; `auditArmedTier` of ./index.ts). With it on, every
+   * answer of the schedule is compared with THE RULE ITSELF, evaluated on what `encode` writes of the members
+   * (their conics, events, attitudes, structure), and the schedule is looked through for anything it may not
+   * hold; a difference throws `ArmedAuditError`. An island that was never encoded and the island decoded from
+   * its bytes both pass it, and so give one answer: the rule's.
+   *  - The conic part: every Armed member's gate crossing, ground need and scheduled events are what
+   *    `conicChanged` makes of its conic and its event at the island's tick, whenever it was scheduled.
+   *  - The pair part holds nothing at or before the island's tick when a rails advance begins.
+   *  - A rails advance passed no test tick at which a pair with an Armed member is inside its margin (every
+   *    pair, at every test tick from the island's to the landing).
+   *  - After the pass at a test tick no member that is still Armed is inside the margin of a free member.
+   * It costs every pair at every test tick: off outside tests.
+   */
+  audit = false;
+
+  private broken(what: string): never {
+    throw new ArmedAuditError(`island ${this.island.id} at tick ${this.island.tick}: ${what}`);
+  }
+
+  private auditConics(): void {
+    const isl = this.island;
+    const now = isl.tick;
+    const conic = new Map<Rec, number[]>();
+    this.conic.each((e) => {
+      if (e.a.armedAt < 0 || e.sa !== e.a.evSerial) return;
+      const list = conic.get(e.a);
+      if (list) list.push(e.tick);
+      else conic.set(e.a, [e.tick]);
+    });
+    const hard = new Map<Rec, string[]>();
+    this.hard.each((e) => {
+      if (e.a.armedAt < 0 || e.sa !== e.a.evSerial) return;
+      const line = `${e.kind} at tick ${e.tick} (${e.ut})`;
+      const list = hard.get(e.a);
+      if (list) list.push(line);
+      else hard.set(e.a, [line]);
+    });
+    let needing = 0;
+    for (const rec of this.armed) {
+      const id = rec.vessel.id;
+      if (rec.orbit === null || rec.model === null || rec.model.orbit !== rec.orbit || rec.model.ghost) this.broken(`"${id}" is Armed without the model of its own conic`);
+      const gate = isl.gateCrossing(rec);
+      if (gate !== rec.gateUt) this.broken(`"${id}" comes down to the terrain gate at ${String(gate)}, the schedule holds ${String(rec.gateUt)}`);
+      const needs = isl.pathNeedsGround(rec);
+      if (needs !== rec.groundPath) this.broken(`"${id}" ${needs ? 'needs' : 'does not need'} the ground of the body, the schedule says otherwise`);
+      if (needs) needing++;
+      let wake = Infinity;
+      const want: string[] = [];
+      const ev = rec.railsEvent;
+      if (ev) {
+        wake = ceilTick(ev.ut) - 1;
+        if (ev.kind === 'atmosphere' || ev.kind === 'impact') want.push(`${ev.kind} at tick ${ceilTick(ev.ut)} (${ev.ut})`);
+      }
+      if (gate !== null) {
+        wake = Math.min(wake, ceilTick(gate) - 1);
+        want.push(`wake at tick ${ceilTick(gate)} (${gate})`);
+      }
+      const have = conic.get(rec) ?? [];
+      // (An event that is due stands at the tick it was scheduled at, or at any tick up to the island's: it is taken by the next step either way.)
+      if (wake === Infinity ? have.length !== 0 : have.length !== 1 || Math.max(have[0]!, now) !== Math.max(wake, now)) this.broken(`"${id}" leaves its conic in the step from tick ${wake}, the schedule holds [${have.join(', ')}]`);
+      const got = (hard.get(rec) ?? []).sort().join('; ');
+      if (got !== want.sort().join('; ')) this.broken(`the events of "${id}" at which a rails advance lands are [${want.join('; ')}], the schedule holds [${got}]`);
+    }
+    if (needing !== this.needing) this.broken(`${needing} Armed members need the ground of the body, the schedule counts ${this.needing}`);
+  }
+
+  private auditPairs(): void {
+    const now = this.island.tick;
+    if (this.sweepTick >= 0 && this.sweepTick <= now) this.broken(`the next sweep stands at tick ${this.sweepTick}, at or before the island's`);
+    this.prox.each((e) => {
+      if (e.sa === e.a.serial && e.sb === e.b!.serial && e.tick <= now) this.broken(`the pair "${e.a.vessel.id}", "${e.b!.vessel.id}" is to be looked at at tick ${e.tick}, at or before the island's`);
+    });
+  }
+
+  /** The rule on one pair at a test tick: on the members' states at the island's tick, ahead of it on their conics with the attitudes of now (what a rails advance predicts with). */
+  private ruleAt(a: Rec, b: Rec, tick: number): boolean {
+    const isl = this.island;
+    if (tick === isl.tick) return isl.nearNow(a, b);
+    const claim = isl.deps.rules.claim;
+    const ut = utOfTick(tick);
+    const origin = (rec: Rec): { r: Vec3; v: Vec3 } => {
+      const s = railsStateAt(rec.orbit!, ut);
+      const v = rec.vessel;
+      return { r: v3.sub(s.r, quat.rotate(v.q, v.mp.com)), v: v3.sub(s.v, quat.rotate(v.q, v3.cross(v.w, v.mp.com))) };
+    };
+    const p = origin(a);
+    const q = origin(b);
+    return insideMargin(p.r, p.v, structureOf(a.vessel).boundingRadius, q.r, q.v, structureOf(b.vessel).boundingRadius, claim.armedMarginBase, claim.armedClosingTime, AHEAD_MARGIN);
+  }
+
+  /** A rails advance from `from` lands on `landing`: at no test tick before the landing is a pair with an Armed member inside its margin. */
+  private auditAhead(from: number, landing: number): void {
+    const isl = this.island;
+    const t = this.testTicks;
+    const armed = this.armed;
+    for (let tick = Math.ceil(from / t) * t; tick < landing; tick += t) {
+      for (let i = 0; i < armed.length; i++) {
+        const a = armed[i]!;
+        for (let j = i + 1; j < armed.length; j++) {
+          if (this.ruleAt(a, armed[j]!, tick)) this.broken(`a rails advance lands on tick ${landing} past the test tick ${tick}, at which "${a.vessel.id}" and "${armed[j]!.vessel.id}" are inside their margin`);
+        }
+        for (const m of isl.active) {
+          if (m.vessel.hold !== null || (tick !== from && m.orbit === null)) continue;
+          if (this.ruleAt(a, m, tick)) this.broken(`a rails advance lands on tick ${landing} past the test tick ${tick}, at which "${a.vessel.id}" and "${m.vessel.id}" are inside their margin`);
+        }
+      }
+    }
+  }
+
+  /** After the pass at a test tick: no member that is still Armed is inside the margin of another free member. */
+  private auditNow(): void {
+    const isl = this.island;
+    for (const a of this.armed) {
+      for (const b of this.armed) if (a.armedAt < b.armedAt && isl.nearNow(a, b)) this.broken(`"${a.vessel.id}" and "${b.vessel.id}" are inside their margin at this test tick and both still Armed`);
+      for (const m of isl.active) if (m.vessel.hold === null && isl.nearNow(a, m)) this.broken(`"${a.vessel.id}" is inside the margin of "${m.vessel.id}" at this test tick and still Armed`);
+    }
   }
 
   /**
@@ -633,24 +803,56 @@ export class ArmedTier {
    * landing wakes it), or the tick of an Armed anchor's hand-over. Nothing of any member's state is changed.
    */
   lookAhead(to: number): number {
+    if (!this.audit) return this.ahead(to);
+    const from = this.island.tick;
+    if (this.armed.length > 0) {
+      this.auditConics();
+      this.auditPairs();
+    }
+    const landing = this.ahead(to);
+    this.auditAhead(from, landing);
+    return landing;
+  }
+
+  private ahead(to: number): number {
     const isl = this.island;
     if (this.armed.length === 0) return to;
     const from = isl.tick;
-    for (const m of isl.active) if (m.vessel.hold === null && !this.modelHolds(m, from)) this.screenActive(m, from, false);
-    if (this.sweepTick < 0) this.sweepTick = Math.ceil(from / this.testTicks) * this.testTicks;
+    const t = this.testTicks;
     this.near.length = 0;
+    if (this.sweepTick < 0) {
+      // Every pair bound is void: the first sweep is at the first test tick from here on, the island's own
+      // included (there it evaluates the condition on the members' states of now).
+      this.sweepTick = Math.ceil(from / t) * t;
+    } else {
+      // A free member whose model does not stand any more (it came since the last pass, went on a conic, was
+      // turned) is screened against the Armed ones. AT A TEST TICK THE CONDITION IS EVALUATED TOO, as that
+      // sweep would: a vessel put in at a test tick inside a margin, with nobody taking the margins after it,
+      // stops the advance here, whether the schedule is as old as the island or was made a call ago.
+      const test = from % t === 0;
+      for (const m of isl.active) if (m.vessel.hold === null && !this.modelHolds(m, from)) this.screenActive(m, from, test);
+      if (this.near.length > 0) return this.landOn(from);
+    }
     for (;;) {
       const c = this.conic.size > 0 ? this.conic.peek().tick + 1 : Infinity;
       const x = this.prox.size > 0 ? this.prox.peek().tick : Infinity;
       const p = Math.min(x, this.sweepTick);
       if (Math.min(c, p) > to) return to;
       if (c <= p) {
-        const e = this.conic.pop();
-        if (e.a.armedAt < 0 || e.sa !== e.a.evSerial) continue;
-        if (isl.armedEvent(e.a, utOfTick(c), true)) continue;
-        // It leaves the tier here: the advance lands, and the member is taken off its conic there.
-        this.conic.push(e.tick, e.a, e.sa);
-        return Math.max(c, from);
+        // The conic events of one tick in slot order (the order of a step: `wakeDue`), whatever order they were scheduled in.
+        const due: Ev[] = [];
+        while (this.conic.size > 0 && this.conic.peek().tick === c - 1) {
+          const e = this.conic.pop();
+          if (e.a.armedAt >= 0 && e.sa === e.a.evSerial) due.push(e);
+        }
+        due.sort((a, b) => a.a.slot - b.a.slot);
+        for (let k = 0; k < due.length; k++) {
+          if (isl.armedEvent(due[k]!.a, utOfTick(c), true)) continue;
+          // It leaves the tier here: the advance lands, and the pass at the landing (`wakeDue`) takes it off its conic, and looks at the rest of this tick's events after it.
+          for (let j = k; j < due.length; j++) this.conic.put(due[j]!);
+          return Math.max(c, from);
+        }
+        continue;
       }
       if (this.sweepTick <= x) this.sweep(p, p === from);
       else {
@@ -658,11 +860,15 @@ export class ArmedTier {
         if (e.sa !== e.a.serial || e.sb !== e.b!.serial) continue;
         this.examine(e.a, e.b!, p, true);
       }
-      if (this.near.length > 0) {
-        for (let i = 0; i < this.near.length; i += 2) this.prox.push(p, this.near[i]!, this.near[i]!.serial, this.near[i + 1]!, this.near[i + 1]!.serial);
-        this.near.length = 0;
-        return p;
-      }
+      if (this.near.length > 0) return this.landOn(p);
     }
+  }
+
+  /** Pairs were found inside their margin at the test tick `p`: the advance lands there, and the pass at the landing looks at them on the members' own states. */
+  private landOn(p: number): number {
+    const near = this.near;
+    for (let i = 0; i < near.length; i += 2) this.prox.push(p, near[i]!, near[i]!.serial, near[i + 1]!, near[i + 1]!.serial);
+    near.length = 0;
+    return p;
   }
 }

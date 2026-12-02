@@ -2008,6 +2008,18 @@ export class IslandImpl implements Island {
       }
       rec.previous = null;
     }
+    if (this.pendingHandOver) {
+      // The anchor's crossing was put off for a companion that left its conic at this landing (`advanceOnRails`:
+      // "the island hands over at the tick, when every state is one instant's"). That tick is this landing: every
+      // state is of it now. Kept for the next step it would be the memory of a call, which `encode` does not
+      // write: an island decoded at the landing would never hand over (request island-core-11).
+      const ev = this.pendingHandOver;
+      this.pendingHandOver = null;
+      const saved = this.tick;
+      this.tick = landing;
+      this.handOverAtTick({ ut: target, kind: ev.kind, nextBodyId: ev.nextBodyId });
+      this.tick = saved;
+    }
     // A member that was sampled before the island handed over (the anchor crossed later in the loop) is sampled again in the frame of the landing.
     for (const rec of this.active) if (sampledAbout.get(rec) !== this.bodyId) this.refreshSun(rec, target);
     this.tick = landing;

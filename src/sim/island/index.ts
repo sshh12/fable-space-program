@@ -14,6 +14,7 @@ export { computeRailsEvent, railsEventOf, resolveTerrainEvent, railsStateAt, orb
 export { TerrainPolicy, refusalText, type TerrainRefusal, type TerrainHoldState } from './terrainPolicy';
 export { checksumOfVessel, checksumsAgree, craftListHash, IslandOpError, opOfWire, sameOperation } from './ops';
 export { ISLAND_CODEC_VERSION } from './codec';
+export { ArmedAuditError } from './armed';
 export { pairReach, reachTime, underThresholdWatch, ROTATION_WARP_LIMIT, SAS_TRACK_ERROR, type Seat } from './island';
 
 /** A new, empty island at a tick about a body. */
@@ -29,6 +30,17 @@ export function decodeIsland(deps: IslandDeps, bytes: Uint8Array, options?: { mo
 /** Hash of island codec bytes (16 hex digits): every byte but the header and the names. */
 export function islandHash(bytes: Uint8Array): string {
   return hashOfBytes(bytes);
+}
+
+/**
+ * THE ASSERTION MODE OF THE TESTS (request island-core-11): with it on, the island compares every answer of the
+ * Armed tier's schedule with the rule evaluated on every pair at every test tick, from what `encode` writes of
+ * its members, and throws `ArmedAuditError` on a difference (`ArmedTier.audit` in ./armed.ts says what is
+ * compared). Not state, and not for a host: it costs every pair at every test tick.
+ */
+export function auditArmedTier(island: Island, on: boolean): void {
+  if (!(island instanceof IslandImpl)) throw new Error('auditArmedTier: not an island of this module');
+  island.armedTier.audit = on;
 }
 
 /** The three functions as one value, checked against the contract. */

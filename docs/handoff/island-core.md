@@ -1,7 +1,10 @@
 # island-core: hand-off
 
 Work package `island-core` (wave 4.1a, MIGRATION_V2): the island and the view builders; `World` shrinks in
-place to a thin single-clock host. State after the FIFTH builder closed the island's side of the blocker of
+place to a thin single-clock host. State after the SIXTH builder's short round on two requests of the package
+that restores a universe (section 0.6: AN ISLAND DECODED FROM ITS CODEC ANSWERS EVERY CALL AS THE ISLAND THAT
+WAS NEVER ENCODED, request island-core-11; a far member taken as it was, `FarSet.adopt`, request
+island-core-10), on top of the state after the FIFTH builder closed the island's side of the blocker of
 the review of solar-system-sim (lead decisions A and A2: the ground of a lazily loaded body; section 0.4 here),
 on top of the fourth builder's round on the second review (docs/qa/v2/island-core.review-2.md; section 0.2;
 commits e190bed ... the last of `git log --oneline -- src/sim tests/mission tests/unit/sim-island
@@ -25,10 +28,17 @@ agent worked from; section 5 says what is not done.
 | **The second review, N1 to N9**: one stamp for every operation, operations by vessel id, a late outcome refused, reads that change nothing, the debug mutators and the approach list about the star, the held ship said to be held, `linkedTo` in a grid | done; the flight did not move | e190bed, d66ecaf, and the commit of this file |
 | **The review of solar-system-sim, the island's side** (docs/qa/v2/solar-system-sim.review-1.md; lead decisions B, C, D): no ground on a body without a surface; the launch body is the site's; invariant 9 states its finding 12 | B, C, D done (0.3) | a2b470e |
 | **Lead decisions A and A2: an unloaded body has no heights, only bounds** (the body held before any height query, released, a refusal instead of a throw; the regime's altitude from the proven bound; the ground ceiling per body); the activated library flown | done (0.4); the flight did not move | efd300b, d54541a, 7b55c78, b40b94c |
+| **Requests island-core-10 and -11 (universe-directory's restore): a far member taken as it was; a decoded island answers every call as the island that was never encoded** (the Armed tier's schedule decides nothing; the assertion mode; the property test) | done (0.6); no encoded byte changed; the flight did not move | the two commits named `island-core: request 10` and `island-core: request 11` |
 
 Golden: **`d534fd6218d2189d`** (section 9), 596,915 steps, unchanged by the second review's round.
 `npm run test:mission`: **39 of 39** in 92 s (the records agent re-recorded the guard and the four QA scenarios
 from this flight: request island-core-6 is resolved).
+AT THE SIXTH BUILDER'S ROUND (2026-12-02): the flight flown on its tree has the hash `d534fd6218d2189d`, 596,915
+steps and 65,670 rails advances in the run's own record (`out/mission/nominal.json`), the golden's three; the
+suite is **38 of 39**, the one red being the two tile-set identity lines of the golden (the Earth's and the
+Moon's tiles were re-baked since it was recorded; re-recording waits for the user's consent: not this
+package's, and not touched). `npx vitest run src/sim tests/unit/sim-island tests/unit/sim-world
+tools/dev/boundaries.test.ts`: 390 of 390 in 50 files.
 
 ### 0.2 The second review's findings (docs/qa/v2/island-core.review-2.md)
 
@@ -354,6 +364,136 @@ Tests: `tests/unit/session/islands.test.ts` (the ship in its own island about th
 another: listed with its island's state, tier 'full', solid, a target with a read-out, gone when it is lost;
 a member of an island behind the clock is a projected echo with the ticks).
 
+### 0.6 A decoded island is the island that was never encoded; a far member as it was (requests island-core-11 and -10; the sixth builder, 2026-12-02)
+
+**The fault (island-core-11).** An island decoded from its codec and the island that was never encoded had
+the same `hash()` and landed the same `advanceTo` on different ticks. THE CAUSE: the Armed tier's schedule
+kept the tick of its next sweep (and the pairs it meant to look at) when the tier became EMPTY, and nothing
+runs the schedule while it is empty (a rails advance looks ahead only with Armed members; the pass at a test
+tick voids an empty tier's schedule, but only at a test tick the island STANDS at). An island that then coasted
+past that tick and landed between two test ticks, and armed members again there, held a sweep tick in the
+PAST: its next advance swept there, on the conics run backward, found a pair that had been inside its margin
+at some earlier test tick, returned that tick as the landing, and did not move, tick after tick, until a step
+reached a test tick. The decoded island (schedule made anew) landed on the next test tick. Fuzz seed 412 is
+exactly that: copies released at a jump, the jump, the copies and one more admitted at ticks ...084 and ...085.
+Read off the never-encoded island of that seed at ...085 (universe-directory's commit aec42d5a, the schedule
+printed at the start of the look-ahead): the next sweep stood at tick 112588945188, 2,897 ticks behind the island.
+
+**Why two reviews did not meet it.** Their restore tests STEPPED (a stepped island stands at every test tick,
+where an empty tier's schedule is voided within twelve ticks) and compared hashes; where they advanced, the
+tier was not empty (the look-ahead keeps the schedule at the island's tick). Nothing emptied the tier, coasted
+by ONE advance to a tick between two tests and armed again before the next test tick; and nothing compared
+where an advance lands on the two islands.
+
+**The decision: (a), in this form.** Nothing is encoded (no byte of the codec changed; version 1; the hash of
+every existing checkpoint and the mission's hash stand). The schedule cannot be REBUILT IDENTICALLY at the
+points a decode makes it without sweeping at every test tick (the tier's cost would be per test tick again:
+4.1), and encoding it (b) would put a pruning structure of tens of bytes a member and its pairs into the hash,
+for what is not state. What is true is smaller: **every answer is the RULE's, and the rule is a function of
+what `encode` writes** (a member leaves the tier at the event of its conic, or at the first test tick, the
+island's own included, at which the condition holds; in a rails advance the condition is evaluated on the
+conics with the attitudes of its start). The schedule only decides which pairs are looked at when. So the
+schedule was made unable to answer otherwise, and is HELD to the rule by an assertion mode:
+- **It holds nothing from before the island's tick.** The pair part is void whenever the tier is empty
+  (`ArmedTier.remove`), as after a decode; the conic part is what `conicChanged` makes of a conic and its
+  event at any tick (the gate crossing is a closed form: the same instant, to the bit, from any tick before it).
+- **A rails advance that begins at a test tick evaluates the condition there** for every free member the
+  schedule has no standing model of (a vessel put in at that tick with nobody calling `refreshMargins`), as
+  the first sweep of a decoded island's schedule does. Before, the never-encoded island coasted on to the
+  next test tick and the decoded one did not move.
+- **Events of one tick are taken in slot order**, never in the order they were scheduled (a member's
+  history against the slot order of a decode): which Armed member `nextEvent` names when two come down in
+  one tick (the earliest instant, then the lowest slot), and the order of `replan` in a look-ahead.
+- **A hand-over that was put off inside a rails advance is made at its landing** (`advanceTo`): the anchor's
+  sphere crossing is put off when a companion is being integrated, and a companion that left its conic at
+  that very landing made it wait, in a field `encode` does not write, for the end of the NEXT step; a decoded
+  island never handed over (not until the anchor's conic was looked at again, 600 s on). Now every state is
+  of the landing's instant when the advance returns, and the hand-over is in that advance's report.
+- **THE ASSERTION MODE**, `auditArmedTier(island, true)` (tests only): at every look-ahead, every pass at a
+  test tick and every `nextEvent`, the schedule is compared with the rule evaluated exhaustively on the
+  island's own members: the conic part recomputed for every Armed member (gate crossing, ground need, the
+  events a rails advance lands at, the tick it leaves its conic); nothing of the pair part at or before the
+  island's tick when an advance begins; NO PAIR with an Armed member inside its margin at ANY test tick an
+  advance passed; no member still Armed inside a margin after a pass. A never-encoded island and a decoded
+  one both pass it, so they give one answer: the rule's. `ArmedAuditError` otherwise.
+- The tier's cost is what it was (4.1; `tools/sim/armedCost.ts` on this tree, other jobs running): 0.213,
+  0.028 and 0.012 us per member-second stepped at 100, 1,000 and 10,000 members; 0.018, 0.007 and 0.007 as
+  islands of 64 by rails advances; one conic change 0.22, 1.1 and 26 ms.
+
+**The property test** (`tests/unit/sim-island/decoded.test.ts`, 5 tests, about 100 s; `DECODED_REPORT=<file>`
+appends the counts, `DECODED_SEEDS`, `DECODED_CALLS`, `DECODED_AUDIT=0`). Seven configurations (Armed members
+beside integrated ones; the same with a pair hook that puts members within 150 m in the contact regime; a
+converging cluster; neighbours that ignite; three craft at the edge of the Moon's sphere, which the island
+crosses; the star's sphere at 1 AU and at 30 AU), the assertion mode on in every island:
+- THE SEQUENCES: 3 seeds a configuration of 130 seeded calls of a host (39 kinds: steps, rails advances of 1
+  to 14,400 ticks, eleven kinds of input each at the tick and queued ahead (every kind but `reference`),
+  vessels put in by the host, by value, as an input and as an operation, vessels leaving for the far set and
+  coming back on their conics, a jump of the clock as a host makes it, a merge decided ahead and made by
+  value, staging, a destruct, pose and outcome operations, the three pair lists, `settle`, `refreshMargins`,
+  the terrain calls; not `applyReported`, which is a replica's). AFTER EVERY CALL
+  the island is encoded and decoded (its far set made again through `FarSet.adopt`) and every decoded island
+  is given every later call beside the never-encoded one; the return of every call, the tick, `nextEvent`,
+  `mustIntegrate`, every member's mode, tier, event, revision and cause of integration and the hash are
+  compared. **21 sequences, 2,919 decode points (2,455 with an Armed member), 201,483 calls compared, 455
+  rails advances of which 228 moved with an Armed member aboard and 70 of those landed short: 0 differences.**
+- THE LANDINGS: from every point of 14 shorter sequences, a rails advance to each of 13 targets (1 to 6,000
+  ticks) on an island that was never encoded (the sequence made again up to there) and on the island decoded
+  there, then a step: **378 points, 4,914 advances (3,289 moved with an Armed member, 416 landing short),
+  9,828 answers compared: 0 differences.**
+- The cases, each by itself: seed 412 at the island's level; a vessel put in at a test tick inside an Armed
+  member's margin without `refreshMargins`; the hand-over put off at a landing.
+- **Would it have caught the fault?** With the one line that voids an empty tier's schedule taken out again:
+  the seed-412 case fails; 2 of the 21 sequences and 2 of the 14 landing sequences fail (three by the
+  assertion mode: "the next sweep stands at tick ..., at or before the island's"; one by the comparison); with
+  the assertion mode off as well, 2 of 21 sequences differ by the comparison alone.
+- **What was found beyond seed 412** (each by reading the fields `encode` does not write, each then shown by
+  its case test on the tree before the fix): the newcomer at a test tick (the never-encoded island landed 12
+  ticks on, the decoded one stood); the hand-over put off at a landing (the never-encoded island handed over
+  one step later, the decoded one not at all). The slot order of events of one tick was made by reading; no
+  test differed on it.
+- NOT IN IT, said plainly: an island HELD for the ground of a lazily loaded away body (the sequences run on
+  the flat terrain of the unit fixtures, where every body is home; universe-directory's restore suite has that
+  case); threshold outcomes; an input given for the island's tick while one queued for it is due (the last
+  three rows of the table in 1.6 are why).
+
+**For universe-directory (the host).** Nothing is called differently. `HostOptions.renew` is no longer needed
+(and its cost with it). The fuzzer's restore lane on hosts that do not renew, run on this tree: seed 412 by
+itself equal ("0 sequences differ"; the command of the request, one sequence from 412, compares equal and then
+trips the lane's own `expect(kills).toBeGreaterThan(3 * RESTORES)`, 3 kills for one sequence: that file's);
+`FUZZ_ISLAND_FROM=400 FUZZ_ISLAND_RESTORE_SEQUENCES=40` and `FROM=716 ... =16` (412 and 727 among them) equal;
+the test of seed 412 without `renew` is green. (That file's builder made it a plain test in commit c6382382:
+by its note the host that lets a coasting island rest no longer makes the calls of seed 412 that met the
+fault, so the fuzzer's sequence is no evidence of the mend any more. The fault as seed 412 met it was reproduced at the
+start of this round on universe-directory's commit aec42d5a, where the never-encoded island's schedule was
+read as said above, and is kept at the island's level as the first case of `decoded.test.ts`.)
+THE TOLERANT REPLAY DID NOT FIRE: in those 56 sequences and in the named tests of seeds 412 and 727 not one
+`ReplayLanding` was constructed (counted from outside, by a preload that notes every construction of an error
+class of that name; the gate of 1,000 was not run here). `restoreFar` can be `far.adopt(...)`. Two things of
+1.6 are a host's to know: the receipts brought forward and the outcomes not yet written are not in a checkpoint.
+
+**Request 10: `FarSet.adopt`** (`src/sim/island/far.ts`).
+
+```ts
+adopt(vessel: Vessel, bodyId: string, state: { tier: 'rails' | 'reduced'; waiting: boolean; orbit: Orbit | null;
+  railsEvent: RailsEvent | null; reducedTick: number; bornTick: number; revision: number; order: number }): FarObject
+```
+
+A member AS IT WAS: every field as given, nothing decided by where the vessel is or by what the host protects,
+inserted by `order`, the set's hold of an away body following what the object needs (`regard`), the sink told
+nothing. `orbit` is the conic made again from its epoch state (`orbitOf(frames, bodyId, { r: r0, v: v0 }, t0)`);
+`reducedTick` is the tick the vessel's state is of (a Reduced piece's last step, a waiting ship's entry).
+It throws on a state the set never holds (a conic with anything but a free vessel on rails that does not
+wait; an event without a conic; a held vessel that is Reduced or waits; a Reduced piece that waits; a free
+vessel on rails with neither a conic nor a wait). `add` is unchanged, for a hand-over. Tests
+(`tests/unit/sim-island/far.test.ts`, 3 new): a far set of four (debris falling in the Reduced tier, a capsule
+and a shard on an ellipse into the air, a coaster) made again through `adopt` at 40-odd seeded points of two
+and a half hours of single ticks and rails advances: every field of every member, the next run, and all that
+every later advance does and tells the sink, equal to the end (both fates, the one `needsRun`); THE TWO CASES
+of the request, each first shown to be decided otherwise by `add` (a waiting ship and a Reduced piece with
+the origin above the top of the air and the centre of mass below it: `add` puts them on a new conic with
+`revision + 1`; a Reduced piece that is protected now: `add` makes it wait and asks for a run) and then equal
+through `adopt`, to the island that runs the ship and to the piece's fate; the refusals.
+
 ## 1. The island API, exactly (`src/sim/island/index.ts`; types and doc comments in `api.ts`)
 
 For `universe-directory`, `netcode-client`, `server-persistence`, `contact-docking` and the wire package.
@@ -372,6 +512,11 @@ type StepMode = 'authoritative' | 'predict'
 ```
 
 `createIsland` throws when `rules.claim.armedTestInterval` is not a whole number of control ticks.
+
+For tests only: `auditArmedTier(island: Island, on: boolean): void` switches the ASSERTION MODE of the Armed
+tier's schedule (0.6): every answer of the schedule is compared with the rule evaluated on every pair at every
+test tick, and a difference throws `ArmedAuditError`. Not state; a host never sets it (it costs every pair at
+every test tick).
 
 ### 1.2 `Island`
 
@@ -555,7 +700,11 @@ has the rule as code (`applyStamped`, `stepBoth`); every replica test goes throu
 ### 1.5 Invariants
 
 1. **State at a tick is a function of the tick, the vessels and the island's own items** (what `encode`
-   writes): no clock base, no phase of the control tick, of the sun sample or of the armed test.
+   writes): no clock base, no phase of the control tick, of the sun sample or of the armed test. **AND SO IS
+   EVERY ANSWER: an island decoded from its codec answers every call as the island that was never encoded**
+   (where a rails advance lands, `nextEvent`, `mustIntegrate`, the report of a step, a receipt), and so stays
+   in its state for as long as the two are given the same calls (0.6; `decoded.test.ts`). What `encode` does
+   not write and a decoded island therefore does not have is listed in 1.6, with what each can change.
 2. **Order**: members by vessel id; inputs by (tick, account id, sequence); operations in the order given;
    vessels a step brings into being are stepped once in that tick, after the members.
 3. **One frame**: BCI of `bodyId`, or offsets from `reference`. The island changes frame as a unit. A member
@@ -606,7 +755,12 @@ has the rule as code (`applyStamped`, `stepBoth`); every replica test goes throu
     the pair flagged; (c) when it is seated, given a helm, or an operation is applied to it. NO WAKE-UP IS
     MISSED: the schedule only decides which test ticks need the evaluation, by a bound that is proven in
     the header of `armed.ts`, and the tests compare with the rule evaluated on every pair at every test
-    tick. A rails advance runs the schedule ahead on the conics and LANDS on the tick of (a) and (b).
+    tick. A rails advance runs the schedule ahead on the conics and LANDS on the tick of (a) and (b); one
+    that begins AT a test tick at which a pair with an Armed member is inside its margin (a vessel was put
+    in there and nobody took the margins) does not move, and takes the margins. THE SCHEDULE DECIDES
+    NOTHING: it is derived, made anew at a decode, and holds nothing from before the island's tick (the
+    pair part is void whenever the tier is empty; several events of one tick are taken in slot order): two
+    islands in one state with different schedules give one answer, the rule's (0.6).
 11. **At most one `outcome` operation per member per control tick** (1.4).
 12. **NO QUERY OF A STEP OR OF A READ-OUT DEPENDS ON WHAT THE TERRAIN CACHE HOLDS** (the lead's decisions on
     island-core-5; `IslandEnv.handOver` in `src/sim/island/environment.ts`, the one module of `src/sim` that
@@ -657,6 +811,20 @@ NOT covered by the hash: names, `counters`, `recordOps`, `IslandMember.previous`
 hints, the Armed tier's schedule (derived), the island's memory of its own operations of its last step
 (`applyReported` falls back on the state: 1.4), outcomes not yet written (a restored island's replicas are
 sent the island). The same flight on other terrain data levels is another flight.
+
+**WHAT A DECODED ISLAND DOES NOT HAVE, each with what it can change (the sixth builder's list, by reading
+every field of the island and of a member that `encode` does not write; 0.6):**
+
+| Not written | What a decoded island answers otherwise |
+|---|---|
+| The Armed tier's schedule; a member's gate crossing, ground need, model | NOTHING (0.6: the rule answers; held to it by the assertion mode and `decoded.test.ts`) |
+| `counters`, names, `previous`, the environments' caches, `stateTick` / `sunTick` of an Armed member | nothing but themselves (`counters` begin again; an Armed member's sun sample is a function of the tick and its conic) |
+| `recordOps`, the pair hook, the assertion mode | the host's settings: it sets them again on the island it decodes |
+| Terrain requests, hints, the island's hold of an away body, `groundActive` | what the terrain authority is asked and `terrainPending` returns. On an away body nothing a member reads of its ground is defined before the first awaited `terrainPending()` after a decode (invariant 12 says so of every restore) |
+| The operations the island made itself in its last step (`own`) | `applyReported` of its own copy (1.4: it falls back on the state) |
+| Outcomes not yet written (a threshold outcome since the last control tick, `recordOps`) | A REPORT: the `outcome` operation of the next control tick is not written. No state |
+| **The receipts brought forward** (`carried`): an input that arrives AT the island's tick while inputs queued for that tick are due applies them all (1.3), and what the others did (their command outcomes, events, operations, arrivals) is reported by the NEXT `step` / `advanceTo` | A REPORT: that next report is without them. No state. A host that never gives an input for the island's tick while it has queued one for it (1.3: it gives them before the island reaches the tick), or that writes no checkpoint between such an input and the next advance, never meets it |
+| **About an AWAY body: that a member came since the island last looked at the regimes** (`regimeSeen`) | STATE, for at most three ticks: a member added or born inside the terrain regime is put in it at the island's next look (0.4); decoded between the two, it is put in it at the next control tick instead (the `terrainRegime` flag of the hash, and when its disc is asked for). About a home body nothing. NOT MENDED: it is one bit a member that `encode` would have to write, or another rule for a newcomer (the lead's) |
 
 ### 1.7 `mode: 'predict'` may and may not
 
@@ -765,6 +933,11 @@ pairs, U5 pairs, capture slots, seats sorted by account, queued inputs in the ca
   (tests/unit/session is universe-directory's: 582 of 582 in 68 files with it at 7b55c78).
 - The ground of an away body alone: `npx vitest run tests/unit/sim-island/lazyBody.test.ts
   tests/unit/sim-world/lazyBody.test.ts` (12 tests, about 60 s; the baked tiles of the staged bodies).
+- A decoded island against the island that was never encoded, and the far set made again (0.6):
+  `DECODED_REPORT=<file> node tools/dev/heavy.mjs --class=cpu -- npx vitest run
+  tests/unit/sim-island/decoded.test.ts tests/unit/sim-island/far.test.ts` (12 tests, about 100 s; the file
+  gets the counts). As a consumer: `FUZZ_ISLAND_FROM=400 FUZZ_ISLAND_RESTORE_SEQUENCES=40 npx vitest run
+  tests/universe/fuzz-islands.test.ts -t "killed and restored"` (universe-directory's lane, hosts that do not renew).
 - The second review's tests alone: `npx vitest run tests/unit/sim-island/replica.test.ts
   tests/unit/sim-island/reads.test.ts tests/unit/sim-island/linked.test.ts tests/unit/sim-island/inputs.test.ts
   tests/unit/sim-world/starSession.test.ts tests/unit/sim-world/heldShip.test.ts` (N1 to N3; N5; N9; N4; N6
@@ -981,6 +1154,8 @@ the sample ticks; `tests/mission/rebaseline/2026-11-30-stable-after.json` the mi
   vessel id of every operation and the epoch tick of a `rebase` (1.8).
 - **`island-core-8`**: item 1 (`VesselEnvironment.groundCeiling`) made on the lead's word, a record; item 2 OPEN (the
   lead): `TerrainProvider.ensureLoaded` has callers outside src/sim and cannot be deleted by this package.
+- `island-core-10` (universe-directory: a far member taken as it was) and `island-core-11` (universe-directory: a
+  decoded island lands a rails advance elsewhere): resolved by the sixth builder (0.6).
 
 ## 9. The golden's history through this package
 
@@ -1016,7 +1191,10 @@ the island with it and keeps it for the rest of the flight. Unchanged through 77
   air; it refuses a free ship in the air. A ship whose conic meets the air waits (`FarSink.needsRun`,
   `nextRunTick`): give it an island about its body at that tick; set `protect` for every vessel a session
   targets, has selected, is docked to or owns a seat or session on. Above `rules.docking.islandVesselBudget`
-  an island dilates; the Armed tier is measured to 10,000 in one.
+  an island dilates; the Armed tier is measured to 10,000 in one. A RESTORE: an island decoded from its
+  checkpoint answers every call as the island that was never encoded (0.6), so a journal replayed on it lands
+  every advance where its row says and no island needs to be replaced by its checkpoint; a far set is made
+  again member by member through `FarSet.adopt` (0.6), which decides nothing.
 - **netcode-client**. 1.4 (its first paragraph is the rule), 1.7, 1.8. An operation is stamped with the
   tick the server stood at when it was complete; apply the operations stamped k through `applyReported` when
   the replica stands at k (after its own step from k - 1, before the inputs and the step of k): it refuses
