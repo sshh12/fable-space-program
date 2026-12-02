@@ -43,6 +43,14 @@ const SHORT: Record<MarkerItem['kind'], string> = {
 
 const bodyName = (defs: DefLibrary, id: string | undefined): string => (id ? defs.bodies[id]?.name ?? id : '');
 
+/*
+ * EVERY ALTITUDE A LABEL SHOWS is above the body's surface of reference under the point (the spheroid of its
+ * shape, less the sea level): `Marker.altitudeAsl` and `Marker.vacuumPeriapsisAltitudeAsl`, the convention of the
+ * altimeter, of the atmosphere's top and of the HUD's apsides (src/ui/model.ts, `shownApsides`). The members
+ * without `Asl` are about the reference radius: a planner's numbers, never a label's (on an oblate body they are
+ * off by the bulge: an entry over Jupiter's pole at the top of the air, 474 km up, has `altitude` -2,583 km). A
+ * producer states the `Asl` member on every marker that states the other; a marker without it shows no altitude.
+ */
 export const markerLabels: LabelSource = {
   markerLabel(item, { snapshot, defs }) {
     const m = item.marker;
@@ -55,9 +63,9 @@ export const markerLabels: LabelSource = {
     switch (item.kind) {
       case 'apoapsis':
       case 'periapsis':
-        if (m.altitude !== undefined) {
-          head += ` ${formatDistance(m.altitude, 'apsis')}`;
-          details.push(`Altitude ${formatDistance(m.altitude, 'apsis')} (${body})`);
+        if (m.altitudeAsl !== undefined) {
+          head += ` ${formatDistance(m.altitudeAsl, 'apsis')}`;
+          details.push(`Altitude ${formatDistance(m.altitudeAsl, 'apsis')} (${body})`);
         }
         break;
       case 'ascendingNode':
@@ -95,9 +103,9 @@ export const markerLabels: LabelSource = {
         if (item.kind === 'atmosphereEntry' && m.value !== undefined) head += ` ${formatSpeed(m.value)}`;
         if (m.value !== undefined) details.push(`Speed ${formatSpeed(m.value)}`);
         if (m.flightPathAngle !== undefined) details.push(`Flight-path angle ${formatAngleDeg(m.flightPathAngle, 2)}`);
-        if (m.vacuumPeriapsisAltitude !== undefined) details.push(`Vacuum periapsis ${formatDistance(m.vacuumPeriapsisAltitude, 'apsis')}`);
+        if (m.vacuumPeriapsisAltitudeAsl !== undefined) details.push(`Vacuum periapsis ${formatDistance(m.vacuumPeriapsisAltitudeAsl, 'apsis')}`);
         if (m.latitude !== undefined && m.longitude !== undefined) details.push(`${body} ${formatLatLon(m.latitude, m.longitude)}`);
-        if (m.altitude !== undefined) details.push(`Interface altitude ${formatDistance(m.altitude, 'altitude')}`);
+        if (m.altitudeAsl !== undefined) details.push(`Interface altitude ${formatDistance(m.altitudeAsl, 'altitude')}`);
         const miss = missFor(snapshot, 'entry', m.bodyId, m.ut);
         if (miss) details.push(`Miss to ${miss.name}: ${formatDistance(miss.missDistance)}, bearing ${miss.missBearingDeg.toFixed(0)}°`);
         break;

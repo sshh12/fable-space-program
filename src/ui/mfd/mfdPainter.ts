@@ -70,6 +70,7 @@ import {
   isLanded,
   landingScope,
   landingTargetRows,
+  shownApsides,
   zoneStatus,
 } from '../model';
 
@@ -189,7 +190,7 @@ export function buildMfdPage(page: MfdPage, s: SimSnapshot, defs: DefLibrary): M
           { label: 'Body', value: bodyName },
           { label: 'Apoapsis', value: o.apoapsis, tone: 'accent' },
           { label: 'Time to Ap', value: o.apoapsisTime },
-          { label: 'Periapsis', value: o.periapsis, tone: r.periapsisAltitude < 0 ? 'warning' : 'accent' },
+          { label: 'Periapsis', value: o.periapsis, tone: o.meetsSurface ? 'warning' : 'accent' },
           { label: 'Time to Pe', value: o.periapsisTime },
           { label: 'Inclination', value: o.inclination },
           { label: 'Eccentricity', value: o.eccentricity },
@@ -995,8 +996,11 @@ function drawOrbitDiagram(ctx: Ctx, env: PaintEnv, f: Frame, x: number, y: numbe
     setFont(ctx, 600, px(f, MIN_TEXT));
     plated(formatApsis(alt), ay + f.h * 0.05, alt < 0 ? COLORS.warning : LABEL);
   };
-  apsis(0, 'Pe', rp - R, 'right');
-  if (closed) apsis(Math.PI, 'Ap', ra - R, 'left');
+  // The values are the shown apsides (above the surface under each: `shownApsides`), the ones of the page's rows
+  // and of the HUD; the diagram's own radii are about the body's reference radius, which is its disc.
+  const shown = shownApsides(s);
+  apsis(0, 'Pe', shown.periapsis, 'right');
+  if (closed && Number.isFinite(shown.apoapsis)) apsis(Math.PI, 'Ap', shown.apoapsis, 'left');
   // Vessel: true anomaly from the current position.
   const nu = Math.atan2(v.r.x * conic.Q.x + v.r.y * conic.Q.y + v.r.z * conic.Q.z, v.r.x * conic.P.x + v.r.y * conic.P.y + v.r.z * conic.P.z);
   const [vx, vy] = pt(nu);

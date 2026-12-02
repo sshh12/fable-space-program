@@ -76,6 +76,10 @@ const snap = (scene: FakeScene): SimSnapshot => {
 
 const n = (s: string): string => s.replaceAll(NBSP, ' ');
 
+/** An apsis of a body that is a sphere (the Earth and the Moon of the library), as a snapshot states it: both pairs, equal. */
+const periapsisAt = (m: number): { periapsisAltitude: number; periapsisAltitudeAsl: number } => ({ periapsisAltitude: m, periapsisAltitudeAsl: m });
+const apoapsisAt = (m: number): { apoapsisAltitude: number; apoapsisAltitudeAsl: number } => ({ apoapsisAltitude: m, apoapsisAltitudeAsl: m });
+
 describe('formatters', () => {
   it('formats lengths with SI prefixes and grouping', () => {
     expect(n(formatLength(12.34))).toBe('12.3 m');
@@ -455,15 +459,17 @@ describe('display models', () => {
   });
 
   it('reads the orbit by flight phase: a suborbital ascent is amber, an entry or a descent under chutes hides it', () => {
+    // (The apsides the screens read are the pair above the surface, `...AltitudeAsl`; on the Earth and the Moon
+    // it equals the pair above the reference radius, and a snapshot made here states both.)
     const asc = snap('ascent');
-    const powered = { ...asc, readouts: { ...asc.readouts, throttle: 0.9, thrust: 8e6, periapsisAltitude: -6.3e6, verticalSpeed: 300 } };
+    const powered = { ...asc, readouts: { ...asc.readouts, throttle: 0.9, thrust: 8e6, ...periapsisAt(-6.3e6), verticalSpeed: 300 } };
     expect(orbitPhase(powered, defs)).toEqual({ show: true, suborbital: true, periapsisTone: 'caution' });
-    const falling = { ...asc, readouts: { ...asc.readouts, throttle: 0, thrust: 0, periapsisAltitude: -6.3e6, verticalSpeed: -20, altitudeAsl: 3000 } };
+    const falling = { ...asc, readouts: { ...asc.readouts, throttle: 0, thrust: 0, ...periapsisAt(-6.3e6), verticalSpeed: -20, altitudeAsl: 3000 } };
     expect(orbitPhase(falling, defs).show).toBe(false);
     const lo = snap('lowOrbit');
     expect(orbitPhase(lo, defs)).toEqual({ show: true, suborbital: false, periapsisTone: 'normal' });
     // Coasting above the atmosphere with the periapsis below the surface: an impact (red).
-    const impact = { ...lo, readouts: { ...lo.readouts, throttle: 0, thrust: 0, periapsisAltitude: -1e5 } };
+    const impact = { ...lo, readouts: { ...lo.readouts, throttle: 0, thrust: 0, ...periapsisAt(-1e5) } };
     expect(orbitPhase(impact, defs).periapsisTone).toBe('warning');
   });
 
@@ -630,7 +636,7 @@ describe('round-2 display rules', () => {
 
   it('shows no time to periapsis, no period and no apoapsis ahead on a path that meets the surface', () => {
     const s = snap('reentry');
-    const r = { ...s.readouts, periapsisAltitude: -480e3, apoapsisAltitude: 205e3, verticalSpeed: -480, timeToPeriapsis: 1200, timeToApoapsis: 3800, period: 5100 };
+    const r = { ...s.readouts, ...periapsisAt(-480e3), ...apoapsisAt(205e3), verticalSpeed: -480, timeToPeriapsis: 1200, timeToApoapsis: 3800, period: 5100 };
     const o = describeOrbit({ ...s, readouts: r });
     expect([o.periapsisTime, o.period, o.apoapsisTime]).toEqual(['—', '—', '—']);
     // Climbing on a suborbital path (an ascent): the apoapsis is still ahead.
@@ -643,12 +649,12 @@ describe('round-2 display rules', () => {
 
   it('opens the entry panel for an entry, not for the heating of an ascent', () => {
     const asc = snap('ascent');
-    const climbing = { ...asc, readouts: { ...asc.readouts, heatFlux: 2000, verticalSpeed: 202, thrust: 6e6, throttle: 1, apoapsisAltitude: 15e3 } };
+    const climbing = { ...asc, readouts: { ...asc.readouts, heatFlux: 2000, verticalSpeed: 202, thrust: 6e6, throttle: 1, ...apoapsisAt(15e3) } };
     expect(isEntering(climbing, defs)).toBe(false);
     expect(landingTargetExpanded(climbing, defs)).toBe(landingTargetExpanded({ ...climbing, readouts: { ...climbing.readouts, heatFlux: 0 } }, defs));
     expect(isEntering({ ...climbing, readouts: { ...climbing.readouts, verticalSpeed: -20 } }, defs)).toBe(true);
     // A skip: rising unpowered on a path that stays inside the atmosphere.
-    expect(isEntering({ ...climbing, readouts: { ...climbing.readouts, thrust: 0, throttle: 0, apoapsisAltitude: 90e3 } }, defs)).toBe(true);
+    expect(isEntering({ ...climbing, readouts: { ...climbing.readouts, thrust: 0, throttle: 0, ...apoapsisAt(90e3) } }, defs)).toBe(true);
   });
 
   it('folds the full resource groups into one line and shows the groups in use', () => {
@@ -673,7 +679,7 @@ describe('round-2 display rules', () => {
     const lt = orbit.readouts.landingTarget!;
     const predicted = { ...orbit, readouts: { ...orbit.readouts, landingTarget: { ...lt, predicted: { kind: 'impact' as const, ut: orbit.ut + 100, latitude: 0, longitude: 0, missDistance: 10, missBearingDeg: 0 } } } };
     expect(landingTargetExpanded(predicted, defs)).toBe(true);
-    const descent = { ...orbit, readouts: { ...orbit.readouts, verticalSpeed: -12, periapsisAltitude: -40_000 } };
+    const descent = { ...orbit, readouts: { ...orbit.readouts, verticalSpeed: -12, ...periapsisAt(-40_000) } };
     expect(landingTargetExpanded(descent, defs)).toBe(true);
   });
 

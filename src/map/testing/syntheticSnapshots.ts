@@ -177,8 +177,10 @@ function spanMarkers(p: Patch, radius: number, refNormal: Vec3 | null): Marker[]
     out.push({ kind, ut: p.tStart + timeAlong(c, p.nuStart, n), bodyId: p.bodyId, r: conicPosition(c, n), ...extra });
   };
   const { rp, ra } = conicApsides(c);
-  add('periapsis', 0, { altitude: rp - radius });
-  if (c.period !== null) add('apoapsis', Math.PI, { altitude: ra - radius });
+  // (Beside every `altitude` the same point above the surface of reference, `altitudeAsl`, which the labels show:
+  // the bodies of these snapshots are spheres with the sea at 0, so the two are equal.)
+  add('periapsis', 0, { altitude: rp - radius, altitudeAsl: rp - radius });
+  if (c.period !== null) add('apoapsis', Math.PI, { altitude: ra - radius, altitudeAsl: ra - radius });
   if (refNormal) {
     const relInc = v3.angle(c.W, refNormal);
     if (relInc > 1e-6) {
@@ -341,7 +343,7 @@ function buildChain(defs: DefLibrary, eph: Ephemeris, ut: number, corrections: n
   const rImp = conicPosition(cH, nuImpact);
   const vImp = conicVelocity(cH, nuImpact);
   const impLL = latLonOnBody(eph, eph.moonId, rImp, tImpact);
-  c1.markers.push({ kind: 'impact', ut: tImpact, bodyId: eph.moonId, r: rImp, altitude: 0, value: v3.len(vImp), ...impLL });
+  c1.markers.push({ kind: 'impact', ut: tImpact, bodyId: eph.moonId, r: rImp, altitude: 0, altitudeAsl: 0, value: v3.len(vImp), ...impLL });
 
   // ---- node A on current[1], 20,000 km from the Moon on the way in
   const rA = 20e6;
@@ -487,9 +489,11 @@ function buildChain(defs: DefLibrary, eph: Ephemeris, ut: number, corrections: n
     bodyId: eph.rootId,
     r: rEn,
     altitude: atmTop,
+    altitudeAsl: atmTop,
     value: v3.len(vEn),
     flightPathAngle: fpa,
     vacuumPeriapsisAltitude: c.p / (1 + c.e) - earth.radius,
+    vacuumPeriapsisAltitudeAsl: c.p / (1 + c.e) - earth.radius,
     ...latLonOnBody(eph, eph.rootId, rEn, pE.tEnd),
   });
   planned.push(pE);

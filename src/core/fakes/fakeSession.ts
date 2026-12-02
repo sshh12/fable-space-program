@@ -1106,8 +1106,10 @@ export class FakeSession implements LocalSession {
     const markers: Marker[] = [];
     const tPe = tStart + (closed ? this.timeToNu(conic, nuStart, 0) : 0);
     if (closed) {
-      markers.push({ kind: 'periapsis', ut: tPe, bodyId, r: conicPosition(conic, 0), altitude: rp - body.radius });
-      markers.push({ kind: 'apoapsis', ut: tStart + this.timeToNu(conic, nuStart, Math.PI), bodyId, r: conicPosition(conic, Math.PI), altitude: ra - body.radius });
+      // (`altitudeAsl` beside `altitude`, as the contract asks of every marker that states one: the map's labels
+      // show it. The fake's bodies are spheres with the sea at 0, so the two are equal, as its read-outs' apsides are.)
+      markers.push({ kind: 'periapsis', ut: tPe, bodyId, r: conicPosition(conic, 0), altitude: rp - body.radius, altitudeAsl: rp - body.radius });
+      markers.push({ kind: 'apoapsis', ut: tStart + this.timeToNu(conic, nuStart, Math.PI), bodyId, r: conicPosition(conic, Math.PI), altitude: ra - body.radius, altitudeAsl: ra - body.radius });
     }
     return {
       bodyId,

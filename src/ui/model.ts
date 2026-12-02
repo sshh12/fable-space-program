@@ -329,29 +329,49 @@ export interface OrbitView {
   period: string;
   /** False when the trajectory is open (escape): no apoapsis. */
   closed: boolean;
+  /** The periapsis lies below the body's surface: the path meets the surface (no time to periapsis, no period). */
+  meetsSurface: boolean;
 }
 
 /**
- * The osculating orbit as the HUD and the MFD show it. A path whose periapsis lies below the surface never
- * reaches it and has no period to fly (both '—'), and coming down on such a path the vessel meets the surface
- * before its next apoapsis (no time to it either).
+ * The two apsides of the osculating orbit AS A PLAYER IS SHOWN THEM: above the body's surface of reference under
+ * the apsis point (the spheroid of its shape, less the sea level), `Readouts.apoapsisAltitudeAsl` and
+ * `periapsisAltitudeAsl`. That is what the altimeter will read there, and it is the convention of the atmosphere's
+ * top and of a giant's floor. Every apsis the HUD and the MFD show, and every judgement that hangs on one
+ * ("meets the surface", "stays inside the air"), reads this pair and no other.
+ *
+ * The reference-radius pair (`Readouts.apoapsisAltitude`, `periapsisAltitude`) is the orbital element's
+ * convention: pilots and planners read it, a screen never. On a sphere the pairs are equal; on an oblate body
+ * they differ by the bulge (an equatorial circle 774 km above Jupiter's surface of reference is 2,355 km above
+ * its reference radius, and a pass 974 km over its pole is 2,083 km BELOW it).
+ */
+export function shownApsides(s: SimSnapshot): { apoapsis: number; periapsis: number } {
+  return { apoapsis: s.readouts.apoapsisAltitudeAsl, periapsis: s.readouts.periapsisAltitudeAsl };
+}
+
+/**
+ * The osculating orbit as the HUD and the MFD show it (the apsides of `shownApsides`). A path whose periapsis
+ * lies below the surface never reaches it and has no period to fly (both '—'), and coming down on such a path
+ * the vessel meets the surface before its next apoapsis (no time to it either).
  */
 export function describeOrbit(s: SimSnapshot): OrbitView {
   const r = s.readouts;
-  const closed = r.eccentricity < 1 && Number.isFinite(r.apoapsisAltitude) && r.apoapsisAltitude > -1e30;
-  const meetsSurface = r.periapsisAltitude < 0;
+  const { apoapsis, periapsis } = shownApsides(s);
+  const closed = r.eccentricity < 1 && Number.isFinite(apoapsis) && apoapsis > -1e30;
+  const meetsSurface = periapsis < 0;
   // Past its apoapsis on this pass (falling, or more than half a period from the next one: the time from periapsis
   // to apoapsis is half the period on every ellipse), the vessel meets the surface first.
   const comingDown = meetsSurface && (r.verticalSpeed < 0 || (r.period !== null && r.timeToApoapsis !== null && r.timeToApoapsis > r.period / 2));
   return {
-    apoapsis: closed ? formatApsis(r.apoapsisAltitude) : 'escape',
+    apoapsis: closed ? formatApsis(apoapsis) : 'escape',
     apoapsisTime: r.timeToApoapsis !== null && !comingDown ? formatCountdown(r.timeToApoapsis) : '—',
-    periapsis: formatApsis(r.periapsisAltitude),
+    periapsis: formatApsis(periapsis),
     periapsisTime: r.timeToPeriapsis !== null && !meetsSurface ? formatCountdown(r.timeToPeriapsis) : '—',
     inclination: formatRadAsDeg(r.inclination, 2),
     eccentricity: formatNumber(r.eccentricity, 4),
     period: r.period !== null && !meetsSurface ? formatDuration(r.period) : '—',
     closed,
+    meetsSurface,
   };
 }
 
@@ -368,6 +388,7 @@ export interface OrbitPhase {
  * What the orbit readout means in the current flight phase. During a powered ascent or inside the atmosphere a
  * periapsis below the surface is expected (amber, "suborbital"); coasting above the atmosphere it is an impact
  * (red). A vessel falling through the atmosphere on a suborbital path (entry, parachutes) has no orbit to show.
+ * The periapsis is the shown one (`shownApsides`): above the surface under it, as the atmosphere's top is.
  */
 export function orbitPhase(s: SimSnapshot, defs: DefLibrary): OrbitPhase {
   const r = s.readouts;
@@ -376,12 +397,13 @@ export function orbitPhase(s: SimSnapshot, defs: DefLibrary): OrbitPhase {
   const atmTop = body?.atmosphere?.simTop ?? 0;
   const inAtmosphere = atmTop > 0 && r.altitudeAsl < atmTop;
   const powered = r.thrust > 0 || r.throttle > 0;
-  const below = r.periapsisAltitude < 0;
+  const { periapsis } = shownApsides(s);
+  const below = periapsis < 0;
   const suborbital = below && (inAtmosphere || powered);
   return {
     show: !(inAtmosphere && below && r.verticalSpeed < 0),
     suborbital,
-    periapsisTone: below ? (suborbital ? 'caution' : 'warning') : atmTop > 0 && r.periapsisAltitude < atmTop ? 'caution' : 'normal',
+    periapsisTone: below ? (suborbital ? 'caution' : 'warning') : atmTop > 0 && periapsis < atmTop ? 'caution' : 'normal',
   };
 }
 
@@ -728,13 +750,14 @@ export function inAtmosphere(s: SimSnapshot, defs: DefLibrary): boolean {
 
 /**
  * Coming down: in flight and descending either through an atmosphere or on a path that meets the surface
- * (periapsis below it), which covers an entry, a descent under chutes and a powered landing.
+ * (the shown periapsis below it: `shownApsides`), which covers an entry, a descent under chutes and a powered
+ * landing.
  */
 export function isDescending(s: SimSnapshot, defs: DefLibrary): boolean {
   const v = activeVesselOf(s);
   if (!v || isLanded(v)) return false;
   const r = s.readouts;
-  return r.verticalSpeed < 0 && (inAtmosphere(s, defs) || r.periapsisAltitude < 0);
+  return r.verticalSpeed < 0 && (inAtmosphere(s, defs) || shownApsides(s).periapsis < 0);
 }
 
 /** Heat flux above which a vessel coming in counts as heating up (W/m^2). */
@@ -744,7 +767,8 @@ export const ENTRY_HEAT_FLUX = 1000;
  * Entering an atmosphere: heating up (above ENTRY_HEAT_FLUX) while coming down, or while rising unpowered on a
  * path that stays inside the atmosphere (a skip, which comes back down). An ascent heats up too (the stagnation
  * flux of a rocket at Mach 0.6 is already a few kW/m^2) but climbs under power toward an apoapsis above the air:
- * it is not an entry, and its orbit panel stays.
+ * it is not an entry, and its orbit panel stays. The apoapsis is the shown one (`shownApsides`): the air's top
+ * is a height above the surface under it.
  */
 export function isEntering(s: SimSnapshot, defs: DefLibrary): boolean {
   const r = s.readouts;
@@ -752,7 +776,7 @@ export function isEntering(s: SimSnapshot, defs: DefLibrary): boolean {
   if (r.verticalSpeed < 0) return true;
   const v = activeVesselOf(s);
   const top = v ? (defs.bodies[v.bodyId]?.atmosphere?.simTop ?? 0) : 0;
-  return r.thrust <= 0 && r.throttle <= 0 && r.apoapsisAltitude < top;
+  return r.thrust <= 0 && r.throttle <= 0 && shownApsides(s).apoapsis < top;
 }
 
 // ------------------------------------------------------------------------------------------ air data

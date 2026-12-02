@@ -168,8 +168,8 @@ export function withTrajectory(s: SimSnapshot, defs: DefLibrary, t: LabTrajector
     const others = p.markers.filter((m) => m.kind !== 'periapsis' && m.kind !== 'apoapsis');
     const apsides = period
       ? [
-          { kind: 'periapsis' as const, ut: s.ut + wrap(-tsp), bodyId: body.id, r: conicPosition(conic, 0), altitude: rp - R },
-          { kind: 'apoapsis' as const, ut: s.ut + wrap(0.5 * period - tsp), bodyId: body.id, r: conicPosition(conic, Math.PI), altitude: ra - R },
+          { kind: 'periapsis' as const, ut: s.ut + wrap(-tsp), bodyId: body.id, r: conicPosition(conic, 0), altitude: rp - R, altitudeAsl: rp - R },
+          { kind: 'apoapsis' as const, ut: s.ut + wrap(0.5 * period - tsp), bodyId: body.id, r: conicPosition(conic, Math.PI), altitude: ra - R, altitudeAsl: ra - R },
         ]
       : [];
     return { ...p, conic, tStart: s.ut, nuStart: nu, nuEnd: period ? nu + 2 * Math.PI : nu + 2, markers: [...apsides, ...others] };

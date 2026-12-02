@@ -603,8 +603,8 @@ describe('degenerate trajectories', () => {
       nuEnd: Math.PI,
       endReason: 'impact' as const,
       markers: [
-        { kind: 'apoapsis' as const, ut: base.ut + 300, bodyId: v.bodyId, r: v3.scale(rHat, R + 900e3), altitude: 900e3 },
-        { kind: 'impact' as const, ut: base.ut + 900, bodyId: v.bodyId, r: v3.scale(rHat, R), altitude: 0 },
+        { kind: 'apoapsis' as const, ut: base.ut + 300, bodyId: v.bodyId, r: v3.scale(rHat, R + 900e3), altitude: 900e3, altitudeAsl: 900e3 },
+        { kind: 'impact' as const, ut: base.ut + 900, bodyId: v.bodyId, r: v3.scale(rHat, R), altitude: 0, altitudeAsl: 0 },
       ],
     };
     const s = { ...base, patches: { current: [radial], planned: [] }, nodes: [] };
