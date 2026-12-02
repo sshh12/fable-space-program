@@ -4,7 +4,7 @@
  * reaches the pad's exposure at the end, and the menu eye keeps the sun just behind the limb.
  */
 import { describe, expect, it } from 'vitest';
-import { belowHoldExposure, holdPointFixed, holdProgress, MENU_EXPOSURE, menuEye, menuExposureHint, padFrameFixed, transitExposure, transitPathLength, transitSample, type TransitPlan } from '@/camera/menuRigs';
+import { belowHoldExposure, holdPointFixed, holdProgress, MENU_EXPOSURE, menuEye, menuExposureHint, padFrameFixed, TRANSIT_DARK_PACE, transitExposure, transitPace, transitPathLength, transitSample, type TransitPlan } from '@/camera/menuRigs';
 import { latLonToDir } from '@/core/geo/cubeSphere';
 import { DEG } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
@@ -103,6 +103,22 @@ describe('what the menu asks of the exposure (RENDER_API 19.4; the values are ch
     expect(belowHoldExposure(11.4, true)).toBe(11.4);
     expect(belowHoldExposure(-6, true)).toBe(X.padNightEv);
     expect(belowHoldExposure(14.6, false)).toBe(14.6);
+  });
+
+  it('the dive hurries through the stretch where nothing of its goal is in the picture, by day and by night', () => {
+    const plan = { padEv: 15 };
+    // By day: dark while the meter still reads the night side under the menu orbit; its own speed once the sunlit side is in the frame.
+    expect(transitPace(plan, false, false, -3)).toBe(TRANSIT_DARK_PACE);
+    expect(transitPace(plan, false, false, 15 - X.dayFollowEv - 0.01)).toBe(TRANSIT_DARK_PACE);
+    expect(transitPace(plan, false, false, 15 - X.dayFollowEv)).toBe(1);
+    expect(transitPace(plan, false, true, 14.6)).toBe(1);
+    // A pad at dawn reads far under its sunlit prior: once it is in the frame the dive is not hurried.
+    expect(transitPace(plan, false, true, 9)).toBe(1);
+    // By night the meter never reads the goal (a dark sea): the pad in the frame decides.
+    expect(transitPace(plan, true, false, -6)).toBe(TRANSIT_DARK_PACE);
+    expect(transitPace(plan, true, false, 14)).toBe(TRANSIT_DARK_PACE);
+    expect(transitPace(plan, true, true, -6)).toBe(1);
+    expect(TRANSIT_DARK_PACE).toBeGreaterThan(1);
   });
 
   it('a screen asks for an exposure only where the meter cannot know the subject', () => {

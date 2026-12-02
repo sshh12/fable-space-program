@@ -241,7 +241,7 @@ describe('the rules screen', () => {
     // As the directory counts it since protocol 5: no date while the owner is online, the time from the visit's end.
     expect(line('expiry.craftRetention')).toContain('Nothing expires while you are online');
     expect(line('expiry.craftRetention')).toContain('kept while its owner is online');
-    expect(v.headlines.find((h) => h.id === 'kept')!.caption).toContain('Nothing expires while you are online');
+    expect(v.headlines.find((h) => h.id === 'kept')!.caption).toContain('after your last visit ends');
     expect(retentionSentence(r, fmt)).toContain(`${span(r.expiry.craftRetention)} after your last visit ends`);
     // A date the pressure rule shortened is announced: the notice is the rules' own.
     expect(line('expiry.pressureStart')).toContain(`at least ${span(r.expiry.pressureNotice)} before it acts`);

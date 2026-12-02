@@ -247,6 +247,23 @@ export function transitExposure(plan: Pick<TransitPlan, 'startEv' | 'padEv'> & {
   return { targetEv100: plan.startEv + (x.siteNightEv - plan.startEv) * toSite + (x.padNightEv - x.siteNightEv) * toPad, rateEvPerS };
 }
 
+/** How many times faster the dive runs along its path while nothing of where it goes is in the picture. */
+export const TRANSIT_DARK_PACE = 3;
+
+/**
+ * The pace of the dive along its path, as a factor of its own speed. The menu orbit stands over the night side of
+ * the dawn line, so the dive's first part crosses a dark globe whatever the hour at the pad: by day until the
+ * sunlit side comes into the frame (the meter reads within `dayFollowEv` of the pad's sunlit prior, the same test
+ * `transitExposure` makes), by night until the pad itself is in the frame (the wall map and the pad's marker are
+ * then on the screen). Seen at the dive's own speed that stretch was three seconds of a black frame (looked at:
+ * `explore-shipped-dive-*`); it is flown at `TRANSIT_DARK_PACE`, and the host eases between the two paces.
+ */
+export function transitPace(plan: Pick<TransitPlan, 'padEv'>, night: boolean, padInFrame: boolean, meteredEv: number, x: MenuExposure = MENU_EXPOSURE): number {
+  // With the pad in the frame the dive is never hurried, whatever the meter reads (a pad at dawn reads far under its sunlit prior).
+  const dark = !padInFrame && (night || meteredEv < plan.padEv - x.dayFollowEv);
+  return dark ? TRANSIT_DARK_PACE : 1;
+}
+
 /** The exposure of the dive below its hold: the meter's reading, and by night never a longer exposure than the floodlit pad's. */
 export function belowHoldExposure(meteredEv: number, night: boolean, x: MenuExposure = MENU_EXPOSURE): number {
   return night ? Math.max(meteredEv, x.padNightEv) : meteredEv;

@@ -148,7 +148,7 @@ export function rulesView(rules: UniverseRules, fmt: Pick<NumberFormat, 'number'
         field: 'expiry.craftRetention',
         label: 'Your ships are kept',
         value: never ? 'For ever' : span(e.craftRetention),
-        caption: never ? 'Nothing here expires.' : 'after your last visit ends. Nothing expires while you are online. Any visit renews every ship you own.',
+        caption: never ? 'Nothing here expires.' : 'after your last visit ends. Any visit renews every ship you own.',
       },
       {
         id: 'pressure',

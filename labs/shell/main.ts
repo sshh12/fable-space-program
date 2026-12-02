@@ -46,7 +46,7 @@ import { createFakeSession, FAKE_SESSION_DEFAULT_UT } from '@/core/fakes/fakeSes
 import { createMenuFixture, menuRemovedFixture, menuShipsFixture } from '@/core/fakes/menuStores';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, menuExposureHint, menuEye, padFrameFixed, rootToFixed, transitExposure, transitPathLength, transitPose, transitSample, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
+import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, menuExposureHint, menuEye, padFrameFixed, rootToFixed, transitExposure, transitPace, transitPathLength, transitPose, transitSample, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
 import { createInputSystem, DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS } from '@/input';
 import { createLabApp, createLabPlanetFeature } from '@/render/core/lab';
 import { createShell, loadShellFonts, solarViewAt, type FlightEnd, type HeroSubject, type SettingsHost, type ShellIntent } from '@/shell';
@@ -399,6 +399,15 @@ async function boot(): Promise<void> {
     return { x: ((ndcX + 1) / 2) * window.innerWidth, y: ((1 - ndcY) / 2) * window.innerHeight };
   };
 
+  /** True when a pad is in the picture now: on this side of the globe and inside the frame. */
+  const padOnScreen = (s: LaunchSiteDef, padId: string): boolean => {
+    if (!lastPose) return false;
+    const body = bodyOf(s);
+    const f = padFrame(s, padId);
+    const p = fixedToRoot(body, f.position);
+    return v3.dot(quat.rotate(body.qFixedToRoot, f.u), v3.sub(lastPose.positionRoot, p)) > 0 && toScreen(p) !== null;
+  };
+
   /** The transit, and what a test reads of it: per frame the camera's step (m, body-fixed), its bound from the path, the frame time and the exposure. */
   interface TransitRun {
     plan: TransitPlan;
@@ -424,6 +433,8 @@ async function boot(): Promise<void> {
     startAltitude: number;
     /** Below the hold: the meter's reading as the exposure follows it to the hand-over, EV100. */
     belowEv: number;
+    /** How fast the path runs now, as a factor of its own speed (`transitPace`, eased). */
+    pace: number;
   }
   let transit: TransitRun | null = null;
   /** The last transit's record and the exposure at its hand-over (EV100), kept for the test after the transit ends. */
@@ -553,7 +564,7 @@ async function boot(): Promise<void> {
           const s = siteOf(i.request.site);
           const body = bodyOf(s);
           const startFixed = rootToFixed(body, current().positionRoot);
-          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, i.request.pad).position)), belowEv: 0 };
+          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, i.request.pad).position)), belowEv: 0, pace: 1 };
           lastTransit = null;
           glide = null;
           return;
@@ -671,7 +682,13 @@ async function boot(): Promise<void> {
       const gatesOpen = !tr.acknowledged;
       tr.holding = gatesOpen && tr.u >= hold;
       if (tr.holding) tr.holdAngle += 0.5 * DEG * dt;
-      else tr.u = Math.min(1, tr.u + (dt * tr.speed) / tr.plan.duration);
+      else {
+        // The dive's first part crosses the night side under the menu orbit: nothing of its goal is in the picture
+        // there, and it is flown faster (src/camera `transitPace`), eased over a fifth of a second.
+        const pace = tr.u < hold ? transitPace(tr.plan, tr.night, padOnScreen(tr.site, tr.request.pad), app.renderer.exposureInfo().targetEv100, exposureNow()) : 1;
+        tr.pace += (pace - tr.pace) * Math.min(1, dt * 5);
+        tr.u = Math.min(1, tr.u + (dt * tr.speed * tr.pace) / tr.plan.duration);
+      }
       if (gatesOpen && tr.u > hold) tr.u = hold;
       shell.transitStatus(tr.holding ? 'Securing the range · waiting for the launch to be confirmed' : tr.u < hold ? null : 'Pad clear', tr.holding);
       // At and below the hold the pad is in view: the exposure heads for what the meter reads there (it keeps

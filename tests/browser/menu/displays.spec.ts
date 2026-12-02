@@ -130,7 +130,8 @@ test('My Ships states what was removed while the owner was away: when, why with 
   await expect(first.locator('small')).toHaveText('removed');
   // By key: past the ships and their actions down to the removed craft; each takes the focus and explains itself.
   const reach = async (id: string): Promise<void> => {
-    for (let i = 0; i < 20 && (await hooks(page)).focus !== id; i++) await page.keyboard.press('ArrowDown');
+    for (let i = 0; i < 14 && (await hooks(page)).focus !== id; i++) await page.keyboard.press('ArrowDown');
+    for (let i = 0; i < 14 && (await hooks(page)).focus !== id; i++) await page.keyboard.press('ArrowUp');
     await waitFocus(page, id);
   };
   const expired = stored.find((r) => r.reason === 'expired')!;
@@ -157,9 +158,10 @@ test('My Ships states what was removed while the owner was away: when, why with 
   expect(await clipped(page)).toEqual([]);
   expect(await smallText(page)).toEqual([]);
   // Back on a ship that is still there, the detail is the ship's again.
-  await press(page, 'KeyQ', 'hub/hangar');
-  await press(page, 'KeyE', 'hub/ships', 'ship-ship-1');
+  await reach('ship-ship-1');
   await expect(detail).toContainText('Why it is kept');
+  // The news stands at the head of the screen too, whatever the window's height.
+  await expect(page.locator('.sh-subtitle')).toContainText('3 removed while you were away');
   await expect(page.locator('.sh-prompts')).toContainText('Resume');
   // A hostile name: markup, a right-to-left override and far too long. It is text, isolated and clipped.
   const rebuilds = (await hooks(page)).rebuilds;

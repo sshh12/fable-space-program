@@ -148,7 +148,9 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
   const live = (): void => {
     const now = deps.wallNow();
     const all = shipsNow();
-    setText(slots, `${deps.format.number(all.length)} of ${deps.format.number(rules.expiry.shipSlots)} ships`);
+    const gones = removedNow();
+    // The head of the screen says how many ships there are and, to an owner who returns, how many were removed meanwhile (the list is below, perhaps under the fold).
+    setText(slots, `${deps.format.number(all.length)} of ${deps.format.number(rules.expiry.shipSlots)} ships${gones.length > 0 ? ` · ${deps.format.number(gones.length)} removed while you were away` : ''}`);
     for (const p of parts) {
       const s = all.find((x) => x.vesselId === p.id);
       if (!s) continue;
@@ -160,7 +162,6 @@ export function shipsScreen(ctx: ScreenCtx): ScreenView {
       p.parts.mark.className = `sh-mark ${s.sessionState === 'idle' ? 'sh-free' : 'sh-busy'}`;
       p.parts.row.classList.toggle('is-selected', s.vesselId === ctx.sel.shipId && goneId === null);
     }
-    const gones = removedNow();
     for (const p of goneParts) {
       const r = gones.find((x) => x.craftId === p.id);
       if (!r) continue;

@@ -333,7 +333,8 @@ const SHELL_CSS = `
 .sh-stepper .sh-value { min-width: 4.6em; text-align: center; text-transform: uppercase; letter-spacing: 0.02em; }
 .sh-arrow { display: inline-flex; align-items: center; justify-content: center; width: 1.5em; height: 1.5em; font-size: 0.85em; color: var(--ink-2); cursor: pointer; pointer-events: auto; }
 .sh-row.is-focus .sh-arrow { color: var(--accent); }
-.sh-arrow[data-off="true"], .sh-row.is-focus .sh-arrow[data-off="true"] { color: var(--line-2); cursor: default; }
+/* A value at its end shows no arrow on that side (it keeps its place): nothing on the screen is a mark too faint to read. */
+.sh-arrow[data-off="true"], .sh-row.is-focus .sh-arrow[data-off="true"] { visibility: hidden; cursor: default; }
 .sh-mark.sh-own { background: var(--accent); border-radius: 50%; }
 .sh-profile { font-size: max(34px, calc(5.2 * var(--u))); font-weight: 700; line-height: 0.95; text-transform: uppercase; }
 .sh-cells { display: flex; flex: 1 1 auto; min-width: 0; align-items: stretch; gap: calc(0.8 * var(--u)); }
@@ -349,7 +350,9 @@ const SHELL_CSS = `
 .sh-map-coast { stroke-opacity: 0.62; stroke-width: max(1px, calc(0.14 * var(--u))); }
 /* The graticule: hairlines well under the coast's weight, each crossing named in the label face. */
 .sh-map-grid { stroke-opacity: 0.17; stroke-width: 1px; }
-.sh-map-label { font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); fill: currentColor; }
+/* A crossing's name cuts the lines behind it (a dark halo under the letters), as a map's lettering does. */
+.sh-map-label { font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); fill: currentColor;
+  paint-order: stroke fill; stroke: rgb(3, 4, 6); stroke-width: 0.5em; stroke-linejoin: round; }
 .sh-map-scale { position: absolute; right: var(--pad-x); bottom: calc(2.4 * var(--u)); display: flex; flex-direction: column; align-items: flex-end; gap: 0.4em; opacity: 0; pointer-events: none;
   font-family: ${F.label}; font-weight: 500; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .sh-map-scale i { display: block; height: max(5px, calc(0.6 * var(--u))); border: 1px solid var(--ink-2); border-top: 0; }

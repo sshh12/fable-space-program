@@ -114,10 +114,18 @@ test('Settings > Graphics: the profile of this machine, a change applied to the 
 
   // A setting that restarts the view: the screen says so while the renderer's fade runs, then that it is done.
   await focusRow(page, 'shadows');
+  // What the line says is recorded as it changes: on a fast machine the restart is over before a test could read it.
+  await page.evaluate(() => {
+    const line = document.querySelector('[data-testid="graphics-working"]')!;
+    const said: string[] = [];
+    (window as unknown as { __said: string[] }).__said = said;
+    new MutationObserver(() => said.push(line.textContent ?? '')).observe(line, { childList: true, characterData: true, subtree: true });
+  });
   await page.keyboard.press('ArrowLeft');
-  expect(await working(page)).toBe('Restarting the view');
   await page.waitForFunction(() => window.__shell!.quality()?.levels['shadows'] === 'high', undefined, { timeout: 15_000 });
   await idle(page);
+  expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toContain('Restarting the view');
+  expect(await working(page)).toBe('');
   await expect(page.locator('.sh-status')).toContainText('Shadows: High · the view was restarted');
 
   // The mouse: a level of the strip, and a row's arrow.

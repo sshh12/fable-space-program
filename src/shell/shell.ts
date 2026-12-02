@@ -53,17 +53,18 @@ const TEXT_HZ = 10;
 /**
  * The dive's wall map: all of it while a kilometre spans less than the first share of the free area's height, none
  * once it spans the second (the camera is then within two kilometres and the floodlit pad is the picture: with a
- * map that left earlier, the dive crossed a black frame with one dot in it); the scale is measured over this much
- * latitude, deg.
+ * map that left earlier, the dive crossed a black frame with one dot in it).
  */
 const MAP_FULL_KM_SHARE = 0.2;
 const MAP_GONE_KM_SHARE = 0.65;
-const MAP_SCALE_DEG = 0.05;
+/** The steps of latitude the map's scale is measured over, shortest first, deg (about 55 m, 550 m, 5.5 km on the Earth), and the pixels a step must span to be the measure. */
+const MAP_SCALE_STEPS_DEG = [0.0005, 0.005, 0.05] as const;
+const MAP_SCALE_MIN_PX = 12;
 /** The scale bar is at most this share of the free area's width. */
 const MAP_SCALE_MAX_SHARE = 0.18;
 /** A crossing's label stands this far right of and above its crossing, px; one that would come this close to a pad's marker (x, y) is left out. */
 const MAP_LABEL_OFFSET = 7;
-const MAP_LABEL_CLEAR = { left: 150, right: 280, y: 60 };
+const MAP_LABEL_CLEAR = { left: 150, right: 280, y: 60, scale: 16 };
 /** The keys that act while a text field has the focus (they leave it or confirm it); every other key types. */
 const TEXT_FIELD_KEYS: ReadonlySet<string> = new Set(['Enter', 'NumpadEnter', 'Escape', 'ArrowUp', 'ArrowDown']);
 /** Seconds after a change during which the scrim follows the plates every frame (the enter animation, a scroll). */
@@ -862,7 +863,10 @@ export function createShell(deps: ShellDeps): Shell {
   // The pending request as a chip that follows the player: craft, site, place, estimated wait, Leave.
   const chip = { root: null as HTMLElement | null, place: el('span', 'sh-num', ''), wait: el('span', 'sh-body', ''), reason: el('p', 'sh-body', ''), what: el('p', 'sh-body sh-dim', ''), staleNote: el('p', 'sh-body sh-warn', ''), error: el('p', 'sh-error', ''), request: null as SpawnRequest | null };
   chip.reason.dataset['testid'] = 'queue-reason';
-  chip.reason.hidden = true;
+  // The reason's line is always part of the chip (not seen while there is none): the chip keeps its height, and a
+  // site framed under it does not move each time a reason comes or goes.
+  chip.reason.style.visibility = 'hidden';
+  chip.reason.textContent = ' ';
   const chipWanted = (): Extract<SpawnPhase, { kind: 'queued' | 'requesting' }> | null => {
     const st = machine.state();
     if (st.main !== 'hub' && st.main !== 'deploy') return null;
@@ -894,13 +898,11 @@ export function createShell(deps: ShellDeps): Shell {
     const w = S.queueWords(ctx(), p);
     setText(chip.place, w.place);
     setText(chip.wait, p.kind === 'queued' ? w.wait.split(' · ')[0]!.toLowerCase() : '');
-    // Why the estimate grew, while the directory states it: the chip grows by a line, and its backdrop with it.
+    // Why the estimate grew, while the directory states it (a reason that wraps to a second line grows the chip, and its backdrop with it).
     const why = p.kind === 'queued' ? delayWords(p.entry.reason, deps.format) : null;
-    if (chip.reason.hidden !== (why === null)) {
-      chip.reason.hidden = why === null;
-      scrimFollow = SCRIM_FOLLOW_S;
-    }
-    if (why !== null) setText(chip.reason, why);
+    const seen = why !== null ? 'visible' : 'hidden';
+    if (chip.reason.style.visibility !== seen) chip.reason.style.visibility = seen;
+    if (setText(chip.reason, why ?? ' ')) scrimFollow = SCRIM_FOLLOW_S;
     if (chip.request !== p.request) {
       chip.request = p.request;
       chip.what.replaceChildren(requestLine(p.request));
@@ -998,6 +1000,11 @@ export function createShell(deps: ShellDeps): Shell {
   const frameHero = (force: boolean): void => {
     if (!view) return;
     const h = view.hero();
+    // A site is framed with its pads' names in the middle of the free area: the chip and the banners at the top
+    // right then take their band off it (on a short window they reached down onto a pad's name). The other heroes
+    // stand clear of that corner and keep the whole area.
+    if (h.subject === 'site') side.dataset['occupy'] = 'top';
+    else delete side.dataset['occupy'];
     const free = freeArea();
     const key = `${lastName}|${h.subject}|${h.vehicleId ?? ''}|${h.siteId ?? ''}|${h.padId ?? ''}|${h.exploded === true}|${Math.round(free.x0)},${Math.round(free.y0)},${Math.round(free.x1)},${Math.round(free.y1)}`;
     if (!force && key === heroKey) return;
@@ -1126,6 +1133,16 @@ export function createShell(deps: ShellDeps): Shell {
    * how far the camera still is (the floodlit pad takes over from the drawing as it closes in).
    */
   let mapKey = '';
+  /** The drawn width of a crossing's name, px: measured once per element (its words and its type do not change; a new size of the menu builds new elements). */
+  const labelWidths = new WeakMap<SVGTextElement, number>();
+  const labelWidth = (t: SVGTextElement): number => {
+    let w = labelWidths.get(t);
+    if (w === undefined || w === 0) {
+      w = t.getComputedTextLength();
+      labelWidths.set(t, w);
+    }
+    return w;
+  };
   const moveMap = (): void => {
     const m = view?.map;
     const project = deps.projectGeo;
@@ -1139,12 +1156,22 @@ export function createShell(deps: ShellDeps): Shell {
     // Pixels a kilometre spans at the site, as the camera stands now.
     let pxPerKm = 0;
     if (weight > 0) {
+      // Measured AT the site over the shortest step that spans enough pixels to measure: from orbit that is five
+      // kilometres of latitude, close to the pad fifty metres (a long step seen from close by runs to the horizon,
+      // foreshortened or out of view: measured over it the map came back in the last seconds of the dive).
       const a = project(m.siteId, loc.latDeg, loc.lonDeg);
-      const b = project(m.siteId, loc.latDeg + MAP_SCALE_DEG, loc.lonDeg);
       const kmPerDeg = ((deps.defs.bodies[site.bodyId]?.radius ?? 0) * (Math.PI / 180)) / 1000;
-      pxPerKm = a && b && kmPerDeg > 0 ? Math.hypot(a.x - b.x, a.y - b.y) / (MAP_SCALE_DEG * kmPerDeg) : 0;
-      // On the dive none of the map is left once the camera is close.
-      if (m.fadeNear && s.height > 0) weight *= Math.min(1, Math.max(0, (MAP_GONE_KM_SHARE - pxPerKm / s.height) / (MAP_GONE_KM_SHARE - MAP_FULL_KM_SHARE)));
+      if (a && kmPerDeg > 0) {
+        for (const step of MAP_SCALE_STEPS_DEG) {
+          const b = project(m.siteId, loc.latDeg + step, loc.lonDeg);
+          if (!b) continue;
+          const px = Math.hypot(a.x - b.x, a.y - b.y);
+          pxPerKm = px / (step * kmPerDeg);
+          if (px >= MAP_SCALE_MIN_PX) break;
+        }
+      }
+      // On the dive none of the map is left once the camera is close; a site that cannot be measured (not in view) keeps what it has.
+      if (m.fadeNear && s.height > 0 && pxPerKm > 0) weight *= Math.min(1, Math.max(0, (MAP_GONE_KM_SHARE - pxPerKm / s.height) / (MAP_GONE_KM_SHARE - MAP_FULL_KM_SHARE)));
     }
     const opacity = (Math.round(weight * 50) / 50).toString();
     if (m.root.style.opacity !== opacity) m.root.style.opacity = opacity;
@@ -1173,9 +1200,13 @@ export function createShell(deps: ShellDeps): Shell {
     m.grid.setAttribute('d', mapPath({ spanKm: data.spanKm, coast: m.graticule.lines }, at2, origin));
     // Each crossing's name beside it; one that would stand on a pad's marker or its name is left out.
     const pads = (view?.markers ?? []).map((k) => deps.project?.(k.siteId, k.padId) ?? null);
+    const scaleBox = m.scale.root.getBoundingClientRect();
     for (const l of m.labels) {
       const p = at2(l.latDeg, l.lonDeg);
-      const clear = p !== null && pads.every((q) => q === null || p.x + MAP_LABEL_CLEAR.left < q.x || p.x > q.x + MAP_LABEL_CLEAR.right || Math.abs(p.y - q.y) > MAP_LABEL_CLEAR.y);
+      const right = p !== null ? p.x + MAP_LABEL_OFFSET + labelWidth(l.el) : 0;
+      // A name is written whole or not at all: one the free area's right edge would cut is left out, and one that would stand on the scale bar.
+      const whole = p !== null && right <= s.right - MAP_LABEL_OFFSET && !(right > scaleBox.left - MAP_LABEL_CLEAR.scale && p.x < scaleBox.right && p.y > scaleBox.top - MAP_LABEL_CLEAR.scale && p.y < scaleBox.bottom + MAP_LABEL_CLEAR.y);
+      const clear = p !== null && whole && pads.every((q) => q === null || p.x + MAP_LABEL_CLEAR.left < q.x || p.x > q.x + MAP_LABEL_CLEAR.right || Math.abs(p.y - q.y) > MAP_LABEL_CLEAR.y);
       const shown = clear ? '' : 'none';
       if (l.el.style.display !== shown) l.el.style.display = shown;
       if (!p || !clear) continue;
