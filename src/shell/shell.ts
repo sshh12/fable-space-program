@@ -204,6 +204,7 @@ export function createShell(deps: ShellDeps): Shell {
     if (!modal) return;
     const m = modal;
     modal = null;
+    root.dataset['modal'] = 'false';
     modalLayer.dataset['open'] = 'false';
     modalLayer.replaceChildren();
     if (m.locked) machine.send({ type: 'unlock' });
@@ -255,6 +256,7 @@ export function createShell(deps: ShellDeps): Shell {
     }
     dialog.append(error, buttons);
     modalLayer.replaceChildren(dialog);
+    root.dataset['modal'] = 'true';
     modalLayer.dataset['open'] = 'true';
     modalLayer.dataset['scrim'] = '';
     modalLayer.setAttribute('aria-label', spec.title);

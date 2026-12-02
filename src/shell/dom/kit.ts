@@ -312,6 +312,9 @@ const SHELL_CSS = `
 .sh-dialog[data-tone="warn"] { border-top-color: var(--warn); }
 .sh-dialog h2 { font-family: ${F.display}; font-weight: 700; font-size: max(28px, calc(4 * var(--u))); text-transform: uppercase; line-height: 1; margin: 0; }
 .sh-dialog .sh-btn.sh-primary { width: auto; flex: 1 1 auto; }
+/* While a card holds the menu there is ONE primary action, the card's: the screen's own stands down (and stays readable under the card's shade). */
+.sh-root[data-modal="true"] .sh-rail .sh-btn.sh-primary, .sh-root[data-modal="true"] .sh-stage .sh-btn.sh-primary { background: none; border-color: var(--line-2); color: var(--ink); box-shadow: none; }
+.sh-root[data-modal="true"] .sh-rail .sh-btn.sh-primary .sh-key, .sh-root[data-modal="true"] .sh-stage .sh-btn.sh-primary .sh-key { border-color: var(--line-2); color: var(--ink); }
 .sh-error { color: var(--alert-ink); font-weight: 500; min-height: 1.4em; }
 .sh-error:empty { display: none; }
 
