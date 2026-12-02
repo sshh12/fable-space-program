@@ -1,5 +1,6 @@
 /**
- * The recorded fixtures (tests/unit/net/fixtures, recorded from the real session) decode to messages that
+ * The recorded fixtures (tests/unit/net/fixtures, recorded from the real session and, for `entry-breakup`,
+ * from an authoritative island: its enter, its operations by vessel id, its keys and deltas) decode to messages that
  * encode back to the very same frames, handles and all, and every message of them round-trips to an equal
  * value. Shared by Node (bytes from the file system) and Chrome (bytes fetched from the page's server).
  */
@@ -10,7 +11,7 @@ import { decodeRecording } from '@/net/record/recorder';
 import { diff, equal, ok } from './assert';
 
 /** The fixture files, by scene. */
-export const FIXTURE_FILES = ['leo-coast-rcs.fspw', 'ascent-staging.fspw', 'entry-chutes.fspw'];
+export const FIXTURE_FILES = ['leo-coast-rcs.fspw', 'ascent-staging.fspw', 'entry-chutes.fspw', 'entry-breakup.fspw'];
 
 /** Check one fixture; returns the number of messages checked. */
 export function checkFixture(name: string, bytes: Uint8Array): number {

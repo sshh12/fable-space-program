@@ -8,11 +8,15 @@ import { describe, expect, it } from 'vitest';
 import type { ClientMessage, ServerMessage } from '@/core/contracts/net';
 import { DEFAULT_UNIVERSE_RULES, MAX_OUTCOME_MEMBER_BYTES, WIRE_CONSTANTS, wireLimits, type IslandOpBody, type WireThresholdOutcome } from '@/core/contracts/net';
 import type { OutcomeOp, PoseOp, ThresholdOutcome } from '@/sim/island/api';
-import { ByteReader } from '@/net/codec/bytes';
+import { ByteReader, ByteWriter } from '@/net/codec/bytes';
 import { assembleFrame, decodeFrame, encodeFrame, encodeMessage } from '@/net/codec/framing';
-import { canonicalPoseOp, deltaMatchesKey, obsoletedKeys, supersedeKey } from '@/net/codec/messages';
+import { canonicalPoseOp, deltaMatchesKey, isCanonicalPoseOp, obsoletedKeys, supersedeKey, supersedesAtEnd } from '@/net/codec/messages';
+import { budgetClassOf, DownstreamBudget } from '@/net/session/budget';
 import { ClientSession } from '@/net/session/client';
 import { InputWindow } from '@/net/session/inputs';
+import { SCENE_CRAFT } from '@/net/testing/scenes';
+import { Sender } from '@/net/transport/sender';
+import { diff } from './cases/assert';
 
 setFlagsFromString('--expose-gc');
 const gc = runInNewContext('gc') as () => void;
@@ -150,34 +154,194 @@ describe('island-core operations on the wire (outcome, pose) and the velocity re
     expect([kinds, back, ops].every((x) => x.length === 0)).toBe(true);
   });
 
-  it('a pose correction keeps r and v exact and puts q and w on the delta grids; the receiver holds canonicalPoseOp', () => {
+  it('a pose correction keeps r and v exact and puts q and w on the delta grids; the encoder takes canonicalPoseOp(op) and nothing else', () => {
     const op = { op: 'pose' as const, slot: 3, r: { x: 1.5e11 + 0.123456, y: -2.5e10, z: 7.25 }, v: { x: 29_780.5, y: -0.001, z: 3 }, q: { x: 0.1, y: -0.7, z: 0.2, w: Math.sqrt(1 - 0.01 - 0.49 - 0.04) }, w: { x: 0.0123456789, y: -0.5, z: 0 } };
-    const f = encodeFrame([{ type: 'islandOp', island: 1, epoch: 0, tick: 100, seq: 1, body: op, checksum: null }]);
+    const canon = canonicalPoseOp(op);
+    expect(isCanonicalPoseOp(canon)).toBe(true);
+    expect(isCanonicalPoseOp(op)).toBe(false);
+    const msg = (body: typeof op, vesselId = SCENE_CRAFT): ServerMessage => ({ type: 'islandOp', island: 1, epoch: 0, tick: 100, seq: 1, vesselId, body, checksum: null });
+    // The pose as a simulation holds it is not on the grids: the encoder refuses it rather than send another pose than the sender's island was given.
+    expect(() => encodeFrame([msg(op)])).toThrow(/canonical/);
+    expect(() => encodeFrame([msg({ ...canon, w: op.w })])).toThrow(/pose\.w/);
+    expect(() => encodeFrame([msg({ ...canon, q: { x: 0, y: 0, z: 0, w: 1.5 } })])).toThrow(/unit/);
+    const f = encodeFrame([msg(canon)]);
     const r = decodeFrame(f, { source: 'server' });
     expect(r.ok).toBe(true);
     const got = r.ok ? (r.messages[0] as { body: typeof op }).body : null;
-    expect(got).toEqual(canonicalPoseOp(op));
+    expect(diff(got, canon)).toBeNull();
     expect(got!.r).toEqual(op.r);
     // The attitude within 2^-34 per component (5.8e-11 rad), the rates within 0.5 urad/s.
     // (q and -q are one attitude: the grid keeps the largest component positive.)
     const sign = got!.q.x * op.q.x + got!.q.y * op.q.y + got!.q.z * op.q.z + got!.q.w * op.q.w < 0 ? -1 : 1;
     for (const k of ['x', 'y', 'z', 'w'] as const) expect(Math.abs(got!.q[k] - sign * op.q[k])).toBeLessThan(2 ** -33);
     for (const k of ['x', 'y', 'z'] as const) expect(Math.abs(got!.w[k] - op.w[k])).toBeLessThanOrEqual(0.5e-6);
-    console.log(`pose correction: ${f.length} B in a frame of its own`);
-    expect(f.length).toBeLessThan(90);
+    const short = encodeFrame([msg(canon, 'alpha')]).length;
+    const long = encodeFrame([msg(canon, 'alpha~descent-stage')]).length;
+    console.log(`pose correction in a frame of its own: ${short} B (vessel id of 5 characters), ${f.length} B (12), ${long} B (19)`);
+    expect(f.length).toBeLessThan(105);
+  });
+
+  /** An `islandOp` frame written by hand in the layout of protocol 4: bytes no encoder writes. */
+  const handOp = (tick: number, vesselId: string, body: (w: ByteWriter) => void): Uint8Array => {
+    const w = new ByteWriter();
+    w.varUint(1);
+    w.u8(41);
+    w.section(() => {
+      w.varUint(1);
+      w.varUint(0);
+      w.f64(tick);
+      w.varUint(1);
+      w.str(vesselId);
+      body(w);
+      w.u8(0);
+    });
+    return w.bytes().slice();
+  };
+  const POSE = 10;
+  const handPose = (L: number, k: readonly number[], rate: readonly number[] = [0, 0, 0]) =>
+    handOp(100, 'alpha', (w) => {
+      w.u8(POSE);
+      w.varUint(0);
+      for (let i = 0; i < 6; i++) w.f64(i);
+      w.u8(L);
+      for (const x of k) w.varInt(x);
+      for (const x of rate) w.varInt(x);
+    });
+
+  it('a decoder refuses a pose that is not the canonical encoding (another largest component, a tie named late, a rate out of range)', () => {
+    const S = 2 ** 34;
+    // 0.6 and a derived 0.8: canonical, whichever component is named the largest.
+    const good = decodeFrame(handPose(1, [Math.round(0.6 * S), 0, 0]), { source: 'server' });
+    expect(good.ok).toBe(true);
+    const q = good.ok ? (good.messages[0] as { body: { q: { x: number; y: number; z: number; w: number } } }).body.q : null;
+    const x = Math.round(0.6 * S) / S;
+    expect(q).toEqual({ x, y: Math.sqrt(1 - x * x), z: 0, w: 0 });
+    // The hand-written frame is what the encoder writes for that pose.
+    expect(hex(encodeFrame(good.ok ? good.messages : []))).toBe(hex(handPose(1, [Math.round(0.6 * S), 0, 0])));
+    // 0.8 carried and 0.6 derived: the carried component is the largest, so the canonical encoding names IT.
+    const wrongLargest = decodeFrame(handPose(1, [Math.round(0.8 * S), 0, 0]), { source: 'server' });
+    expect(!wrongLargest.ok && wrongLargest.error.code).toBe('badValue');
+    // An exact tie (0.5, 0.5, 0.5 and a derived 0.5): canonical only when the FIRST of the equals is the derived one.
+    expect(decodeFrame(handPose(0, [S / 2, S / 2, S / 2]), { source: 'server' }).ok).toBe(true);
+    for (const L of [1, 2, 3]) expect(decodeFrame(handPose(L, [S / 2, S / 2, S / 2]), { source: 'server' }).ok).toBe(false);
+    // Three components longer than a unit quaternion; a largest index that does not exist.
+    expect(decodeFrame(handPose(0, [S, S, 0]), { source: 'server' }).ok).toBe(false);
+    expect(decodeFrame(handPose(4, [0, 0, 0]), { source: 'server' }).ok).toBe(false);
+    // Rates: 2^40 steps of 1 urad/s is the last one carried.
+    expect(decodeFrame(handPose(0, [0, 0, 0], [2 ** 40, -(2 ** 40), 1]), { source: 'server' }).ok).toBe(true);
+    const fast = decodeFrame(handPose(0, [0, 0, 0], [2 ** 40 + 1, 0, 0]), { source: 'server' });
+    expect(!fast.ok && fast.error.code).toBe('badValue');
+    expect(() => canonicalPoseOp({ op: 'pose', slot: 0, r: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 }, w: { x: 2e6, y: 0, z: 0 } })).toThrow(/out of range/);
+    expect(() => canonicalPoseOp({ op: 'pose', slot: 0, r: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1.001 }, w: { x: 0, y: 0, z: 0 } })).toThrow(/unit/);
+  });
+
+  it('an operation names its vessel by id; an encoder and a decoder refuse one that contradicts itself (request island-core-7)', () => {
+    const blobOf = (n: number) => ({ encoding: 'raw' as const, rawLength: n, bytes: new Uint8Array(n).fill(7) });
+    const op = (vesselId: string, body: IslandOpBody, tick = 100): ServerMessage => ({ type: 'islandOp', island: 1, epoch: 0, tick, seq: 4, vesselId, body, checksum: null });
+    const back = (m: ServerMessage) => decodeFrame(encodeFrame([m]), { source: 'server' });
+    // The id travels with every kind of body, and a slot of the body is not read against it.
+    const split = op('alpha', { op: 'split', slot: 2, cutJoints: [2], newVesselIds: ['alpha~descent-stage'] });
+    const r = back(split);
+    expect(r.ok && r.messages[0]).toEqual(split);
+    // A split of an assembly can leave the assembly's id with a piece it makes (src/sim/vessel/split.ts): no contradiction.
+    expect(back(op('a~c1~900', { op: 'split', slot: 0, cutJoints: [5], newVesselIds: ['a~c1~900'] })).ok).toBe(true);
+    // No vessel has an empty id.
+    expect(() => encodeFrame([op('', { op: 'remove', slot: 0, reason: 'left' })])).toThrow(/vesselId is empty/);
+    expect(() => encodeFrame([{ ...op('alpha', { op: 'remove', slot: 0, reason: 'left' }), vesselId: undefined } as unknown as ServerMessage])).toThrow(/vesselId/);
+    const REMOVE = 6;
+    const removed = (named: string) =>
+      decodeFrame(
+        handOp(100, named, (w) => {
+          w.u8(REMOVE);
+          w.varUint(0);
+          w.u8(0);
+        }),
+        { source: 'server' },
+      );
+    const empty = removed('');
+    expect(!empty.ok && empty.error.code).toBe('badValue');
+    expect(removed('alpha').ok).toBe(true);
+    // The vessel an `add` adds is the vessel the operation names.
+    expect(back(op('beta', { op: 'add', vesselId: 'beta', vessel: blobOf(40) })).ok).toBe(true);
+    expect(() => encodeFrame([op('alpha', { op: 'add', vesselId: 'beta', vessel: blobOf(40) })])).toThrow(/adds "beta"/);
+    const ADD = 5;
+    const added = (named: string, inBody: string) =>
+      decodeFrame(
+        handOp(100, named, (w) => {
+          w.u8(ADD);
+          w.str(inBody);
+          w.u8(0);
+          w.blob(new Uint8Array(4));
+        }),
+        { source: 'server' },
+      );
+    expect(added('beta', 'beta').ok).toBe(true);
+    const other = added('alpha', 'beta');
+    expect(!other.ok && other.error.code).toBe('badValue');
+    // The epoch of a rebase is the stamp of its message.
+    const rebase = (stamp: number, epoch: number) => op('alpha', { op: 'rebase', anchor: 0, bodyId: 'sun', r: { x: 1.5e11, y: 0, z: 0 }, v: { x: 0, y: 29_780, z: 0 }, tick: epoch }, stamp);
+    const rb = back(rebase(482, 482));
+    expect(rb.ok && (rb.messages[0] as { body: { tick: number } }).body.tick).toBe(482);
+    expect(() => encodeFrame([rebase(483, 482)])).toThrow(/tick 482, the stamp is 483/);
+    expect(() => encodeFrame([{ ...rebase(482, 482), body: { op: 'rebase', anchor: 0, bodyId: 'sun', r: { x: 1, y: 0, z: 0 }, v: { x: 0, y: 1, z: 0 } } } as unknown as ServerMessage])).toThrow(/tick/);
+    const REBASE = 7;
+    const rebased = (stamp: number, epoch: number) =>
+      decodeFrame(
+        handOp(stamp, 'alpha', (w) => {
+          w.u8(REBASE);
+          w.varUint(0);
+          w.str('sun');
+          for (let i = 0; i < 6; i++) w.f64(i);
+          w.f64(epoch);
+        }),
+        { source: 'server' },
+      );
+    expect(rebased(482, 482).ok).toBe(true);
+    const late = rebased(483, 482);
+    expect(!late.ok && late.error.code).toBe('badValue');
+    const sizes = [5, 12, 19, 39].map((n) => `${n} characters ${encodeFrame([op('v'.repeat(n), { op: 'remove', slot: 0, reason: 'left' })]).length - encodeFrame([op('v', { op: 'remove', slot: 0, reason: 'left' })]).length + 2} B`);
+    console.log(`the vessel id of an operation, with its length byte: ${sizes.join(', ')}; a rebase ${encodeFrame([rebase(482, 482)]).length} B in a frame of its own (its epoch 8 B)`);
+  });
+
+  it('a later outcome of the same member supersedes a waiting one, at the end of the queue; no other operation is ever dropped', () => {
+    const outcome = (vesselId: string, tick: number, island = 1): ServerMessage => ({ type: 'islandOp', island, epoch: 0, tick, seq: tick, vesselId, body: { op: 'outcome', slot: 0, outcomes: ['partDestroyed'], member: new Uint8Array(64).fill(tick & 0xff) }, checksum: null });
+    const destroy = (vesselId: string, tick: number): ServerMessage => ({ type: 'islandOp', island: 1, epoch: 0, tick, seq: tick, vesselId, body: { op: 'destroy', slot: 0, parts: [3], cause: 'overheat' }, checksum: null });
+    expect(supersedeKey(outcome('alpha', 4))).toBe('outcome:1:alpha');
+    expect(supersedeKey(outcome('alpha', 8))).toBe(supersedeKey(outcome('alpha', 4)));
+    expect(supersedeKey(outcome('beta', 4))).not.toBe(supersedeKey(outcome('alpha', 4)));
+    expect(supersedeKey(outcome('alpha', 4, 2))).not.toBe(supersedeKey(outcome('alpha', 4)));
+    expect(supersedeKey(destroy('alpha', 4))).toBeNull();
+    expect(supersedesAtEnd('outcome:1:alpha')).toBe(true);
+    expect(supersedesAtEnd('islandDelta:1')).toBe(false);
+    // In the budget: the stamps of what is released never go back, and each member's last outcome is there.
+    const b = new DownstreamBudget({ bytesPerSecond: 100_000 });
+    const offered: ServerMessage[] = [outcome('alpha', 4), outcome('beta', 4), destroy('alpha', 6), outcome('alpha', 8), destroy('alpha', 10), outcome('alpha', 12), outcome('beta', 12), destroy('beta', 13)];
+    b.take(0);
+    for (const m of offered) b.offer(encodeMessage(m), budgetClassOf(m), supersedeKey(m), 1);
+    const released = b.take(2).map((x) => decodeFrame(assembleFrame([x.record]), { source: 'server' }).messages[0] as Extract<ServerMessage, { type: 'islandOp' }>);
+    expect(released.map((m) => `${m.body.op} ${m.vesselId} ${m.tick}`)).toEqual(['destroy alpha 6', 'destroy alpha 10', 'outcome alpha 12', 'outcome beta 12', 'destroy beta 13']);
+    expect(b.stats.superseded[1]).toBe(3);
+    // In the sender (a transport that holds everything back): the same.
+    const queued: Uint8Array[] = [];
+    const sender = new Sender({ kind: 'test', state: 'open', bufferedAmount: 0, setHandler: () => undefined, send: (f: Uint8Array) => void queued.push(f), close: () => undefined } as never);
+    for (const m of offered) sender.push(m);
+    expect(sender.queuedCount).toBe(5);
+    sender.flush();
+    const sent = decodeFrame(queued[0]!, { source: 'server' }).messages as Extract<ServerMessage, { type: 'islandOp' }>[];
+    expect(sent.map((m) => `${m.body.op} ${m.vesselId} ${m.tick}`)).toEqual(['destroy alpha 6', 'destroy alpha 10', 'outcome alpha 12', 'outcome beta 12', 'destroy beta 13']);
   });
 
   it('an outcome carries the member blob opaquely, capped by MAX_OUTCOME_MEMBER_BYTES', () => {
     const sizes: string[] = [];
     for (const [what, n] of [['capsule', 2200], ['42-part stack', 7700]] as const) {
       const member = new Uint8Array(n).map((_, i) => (i * 31) & 0xff);
-      const f = encodeFrame([{ type: 'islandOp', island: 1, epoch: 0, tick: 100, seq: 2, body: { op: 'outcome', slot: 0, outcomes: ['touchdown', 'asleep'], member }, checksum: { partCount: 12, craftHash: 7, massKg: 4200 } }]);
+      const f = encodeFrame([{ type: 'islandOp', island: 1, epoch: 0, tick: 100, seq: 2, vesselId: SCENE_CRAFT, body: { op: 'outcome', slot: 0, outcomes: ['touchdown', 'asleep'], member }, checksum: { partCount: 12, craftHash: 7, massKg: 4200 } }]);
       const r = decodeFrame(f, { source: 'server' });
       expect(r.ok && (r.messages[0] as { body: { member: Uint8Array } }).body.member).toEqual(member);
       sizes.push(`${what} ${f.length} B`);
     }
     console.log(`outcome: ${sizes.join(', ')}`);
-    expect(() => encodeFrame([{ type: 'islandOp', island: 1, epoch: 0, tick: 1, seq: 3, body: { op: 'outcome', slot: 0, outcomes: [], member: new Uint8Array(MAX_OUTCOME_MEMBER_BYTES + 1) }, checksum: null }])).toThrow();
+    expect(() => encodeFrame([{ type: 'islandOp', island: 1, epoch: 0, tick: 1, seq: 3, vesselId: SCENE_CRAFT, body: { op: 'outcome', slot: 0, outcomes: [], member: new Uint8Array(MAX_OUTCOME_MEMBER_BYTES + 1) }, checksum: null }])).toThrow();
   });
 
   it('the velocity reference travels in the control state (one bit) and as a command', () => {

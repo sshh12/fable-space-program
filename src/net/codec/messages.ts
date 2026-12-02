@@ -18,7 +18,7 @@ import type {
   WireMessageType,
   WorldlineMessage,
 } from '@/core/contracts/net';
-import { ByteWriter, MAX_VARINT_SIGNED, WireEncodeError, type ByteReader } from './bytes';
+import { ByteWriter, WireEncodeError, type ByteReader } from './bytes';
 import { documentEntry, readElements, readEntryList, readFrames, readSegments, randomElements, randomEntry, randomSegment, writeElements, writeEntryList, writeSegments, writeWithFrames } from './census';
 import {
   exhaustive,
@@ -317,50 +317,136 @@ const timeRequest = union<import('@/core/contracts/net').TimeRequest, 'kind'>('k
 
 const THRESHOLD_OUTCOMES = exhaustive<WireThresholdOutcome>()(['partDestroyed', 'jointBroken', 'crewLost', 'chuteFailed', 'touchdown', 'splash', 'splashed', 'asleep', 'awake'] as const);
 
+// ------------------------------------------------------------------------- the pose correction, canonical
+//
+// A pose correction is applied by the sender's own island (as an object) and by every receiver (from the
+// bytes, perhaps through a relay that decoded and encoded it again). All of them must hold the same bits, so
+// a pose has ONE form on the wire and in memory, its canonical form, and nothing else is ever encoded:
+//   attitude: the index L of the largest component (the first among equals), the other three as whole steps of
+//     2^-34 with the sign that makes the largest positive, and the largest itself DERIVED as sqrt(1 - sum of
+//     the squares of the three), which must again be the largest (the first among equals) of the four;
+//   rates: whole steps k of 1 urad/s, |k| <= 2^40, held as k / 1e6.
+// `canonicalPoseOp` gives the canonical form of any pose; the encoder REFUSES a pose that is not bit for bit
+// its canonical form (a canonicalising encoder would put on the wire something else than the object the
+// sender's island was given, and nothing would notice); the decoder refuses bytes that are not the canonical
+// encoding. Every operation between steps and floats is IEEE-exact (a power-of-two scale, one division, one
+// square root), so Node and Chrome agree to the bit.
+
 /** The attitude grid of a pose correction: the delta's smallest-three grid. */
 const POSE_Q_SCALE = 2 ** 34;
+/** How far from unit length an attitude may be for `canonicalPoseOp` to take it (it is normalised first). */
+const POSE_Q_UNIT_TOLERANCE = 1e-6;
 /** The rate grid of a pose correction: the delta's 1 urad/s. */
 const POSE_W_SCALE = 1e6;
+/** Largest rate of a pose correction, steps of 1 urad/s (1.1e6 rad/s): up to here k / 1e6 * 1e6 rounds back to k, so a canonical rate is a fixed point of the codec. */
+const POSE_W_MAX_STEPS = 2 ** 40;
 
-/** A unit quaternion as a pose correction carries it: the largest component's index, the other three on the 2^-34 grid (largest made positive). */
-function quatOnGrid(q: Quat): { L: number; k: number[] } {
-  const c = [q.x, q.y, q.z, q.w];
+type PoseBody = Extract<import('@/core/contracts/net').IslandOpBody, { op: 'pose' }>;
+
+const sameBits = (a: number, b: number): boolean => Object.is(a, b);
+
+/** The first index of the component largest by magnitude. */
+function largestOf(c: readonly number[]): number {
   let L = 0;
   for (let i = 1; i < 4; i++) if (Math.abs(c[i]!) > Math.abs(c[L]!)) L = i;
-  const s = c[L]! < 0 ? -1 : 1;
-  const k: number[] = [];
-  for (let i = 0; i < 4; i++) if (i !== L) k.push(Math.round(s * c[i]! * POSE_Q_SCALE) || 0);
-  return { L, k };
+  return L;
 }
 
+/** The component the wire does not carry, from the three it does (grid steps, in index order); NaN when the three are longer than a unit quaternion. */
+function derivedOf(k: readonly number[]): number {
+  let s2 = 0;
+  for (let j = 0; j < 3; j++) {
+    const c = k[j]! / POSE_Q_SCALE;
+    s2 += c * c;
+  }
+  return Math.sqrt(1 - s2);
+}
+
+/** Whether the grid component `j` of an attitude with largest index `L` is as large as the derived one `d` or larger (it would be named the largest by a reader). */
+function passesDerived(L: number, j: number, steps: number, d: number): boolean {
+  const a = Math.abs(steps) / POSE_Q_SCALE;
+  // The component's index among the four: before L a tie already names it, after L only a larger value does.
+  return (j < L ? j : j + 1) < L ? a >= d : a > d;
+}
+
+/** A unit quaternion on the pose grid: the largest component's index and the other three in steps, canonical. Null when `q` is not a unit quaternion within the tolerance (or not finite). */
+function quatOnGrid(q: Quat): { L: number; k: number[] } | null {
+  const c = [q.x, q.y, q.z, q.w];
+  const n = Math.sqrt(c[0]! * c[0]! + c[1]! * c[1]! + c[2]! * c[2]! + c[3]! * c[3]!);
+  if (!(Math.abs(n - 1) <= POSE_Q_UNIT_TOLERANCE)) return null;
+  const L = largestOf(c);
+  const s = c[L]! < 0 ? -1 : 1;
+  const k: number[] = [];
+  for (let i = 0; i < 4; i++) if (i !== L) k.push(Math.round(((s * c[i]!) / n) * POSE_Q_SCALE) || 0);
+  // Within a step of a tie, rounding can carry a neighbour past the derived component: such a neighbour goes one
+  // step toward zero (which raises the derived one) until the derived component is the largest again.
+  for (;;) {
+    const d = derivedOf(k);
+    let moved = false;
+    for (let j = 0; j < 3; j++) {
+      if (k[j] !== 0 && passesDerived(L, j, k[j]!, d)) {
+        k[j] = k[j]! - Math.sign(k[j]!);
+        moved = true;
+      }
+    }
+    if (!moved) return { L, k };
+  }
+}
+
+/** The quaternion of a grid form; null when the form is not canonical (the three are too long, or the derived component is not the largest). */
 function quatFromGrid(L: number, k: readonly number[]): Quat | null {
+  const d = derivedOf(k);
+  if (!(d >= 0)) return null;
+  for (let j = 0; j < 3; j++) if (passesDerived(L, j, k[j]!, d)) return null;
   const c = [0, 0, 0, 0];
   let j = 0;
-  let s2 = 0;
-  for (let i = 0; i < 4; i++) {
-    if (i === L) continue;
-    c[i] = k[j++]! / POSE_Q_SCALE;
-    s2 += c[i]! * c[i]!;
-  }
-  if (!(s2 <= 1)) return null;
-  c[L] = Math.sqrt(1 - s2);
+  for (let i = 0; i < 4; i++) c[i] = i === L ? d : k[j++]! / POSE_Q_SCALE;
   return { x: c[0]!, y: c[1]!, z: c[2]!, w: c[3]! };
 }
+
+/** The steps of a rate on the pose grid; null when it is not finite or beyond the range. */
+function rateSteps(x: number): number | null {
+  const k = Math.round(x * POSE_W_SCALE) || 0;
+  return Number.isFinite(k) && Math.abs(k) <= POSE_W_MAX_STEPS ? k : null;
+}
+
+/** The canonical attitude of `q` with its grid form; null when `q` is not a unit quaternion within the tolerance. */
+function canonicalGrid(q: Quat): { L: number; k: number[]; q: Quat } | null {
+  const g = quatOnGrid(q);
+  const c = g ? quatFromGrid(g.L, g.k) : null;
+  return g && c ? { L: g.L, k: g.k, q: c } : null;
+}
+
+function canonicalQuat(q: Quat): Quat {
+  const g = canonicalGrid(q);
+  if (!g) throw new WireEncodeError('pose.q: not a unit quaternion');
+  return g.q;
+}
+
+const sameQuat = (a: Quat, b: Quat): boolean => sameBits(a.x, b.x) && sameBits(a.y, b.y) && sameBits(a.z, b.z) && sameBits(a.w, b.w);
+
+function canonicalRate(v: Vec3): Vec3 {
+  const steps = [v.x, v.y, v.z].map(rateSteps);
+  if (steps.some((k) => k === null)) throw new WireEncodeError(`pose.w: (${v.x}, ${v.y}, ${v.z}) rad/s is not finite or out of range`);
+  return { x: steps[0]! / POSE_W_SCALE, y: steps[1]! / POSE_W_SCALE, z: steps[2]! / POSE_W_SCALE };
+}
+
+const NOT_CANONICAL = 'is not canonical: the sender applies canonicalPoseOp(op) to its own island and sends that';
 
 const poseQuat: Codec<Quat> = {
   min: 4,
   write(w, q) {
-    const n = Math.hypot(q.x, q.y, q.z, q.w);
-    if (!(Math.abs(n - 1) <= 1e-6)) throw new WireEncodeError('pose.q: not a unit quaternion');
-    const { L, k } = quatOnGrid(q);
-    w.u8(L);
-    for (const v of k) w.varInt(v);
+    const g = canonicalGrid(q);
+    if (!g) throw new WireEncodeError('pose.q: not a unit quaternion');
+    if (!sameQuat(g.q, q)) throw new WireEncodeError(`pose.q ${NOT_CANONICAL}`);
+    w.u8(g.L);
+    for (const v of g.k) w.varInt(v);
   },
   read(r) {
     const L = r.u8();
     if (L > 3) r.fail('badEnum');
     const k = [r.varInt(), r.varInt(), r.varInt()];
-    const q = quatFromGrid(L, k);
+    const q = r.failed ? null : quatFromGrid(L, k);
     if (!q) {
       r.fail('badValue');
       return { x: 0, y: 0, z: 0, w: 1 };
@@ -368,8 +454,23 @@ const poseQuat: Codec<Quat> = {
     return q;
   },
   random(g) {
+    // One in eight within a few steps of a tie of two or more components (where rounding alone is not canonical).
+    if (g.chance(0.125)) {
+      const tie = g.pick([
+        [1, 1, 0, 0],
+        [1, 0, 1, 0],
+        [0, 1, 0, 1],
+        [1, 1, 1, 0],
+        [0, 1, 1, 1],
+        [1, 1, 1, 1],
+      ] as const);
+      const m = Math.sqrt(tie.reduce((s: number, x) => s + x, 0));
+      const c = tie.map((x) => (x / m) * (g.chance(0.5) ? -1 : 1) + g.int(-3, 3) * 2 ** -35);
+      const n = Math.sqrt(c[0]! * c[0]! + c[1]! * c[1]! + c[2]! * c[2]! + c[3]! * c[3]!);
+      return canonicalQuat({ x: c[0]! / n, y: c[1]! / n, z: c[2]! / n, w: c[3]! / n });
+    }
     const q = { x: g.next() - 0.5, y: g.next() - 0.5, z: g.next() - 0.5, w: g.next() - 0.5 };
-    const n = Math.hypot(q.x, q.y, q.z, q.w) || 1;
+    const n = Math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w) || 1;
     return canonicalQuat({ x: q.x / n, y: q.y / n, z: q.z / n, w: q.w / n });
   },
 };
@@ -378,27 +479,39 @@ const poseRate: Codec<Vec3> = {
   min: 3,
   write(w, v) {
     for (const x of [v.x, v.y, v.z]) {
-      const k = Math.round(x * POSE_W_SCALE);
-      if (!Number.isSafeInteger(k) || Math.abs(k) > MAX_VARINT_SIGNED) throw new WireEncodeError(`pose.w: ${x} rad/s is out of range`);
+      const k = rateSteps(x);
+      if (k === null) throw new WireEncodeError(`pose.w: ${x} rad/s is not finite or out of range`);
+      if (!sameBits(k / POSE_W_SCALE, x)) throw new WireEncodeError(`pose.w ${NOT_CANONICAL}`);
       w.varInt(k);
     }
   },
-  read: (r) => ({ x: r.varInt() / POSE_W_SCALE, y: r.varInt() / POSE_W_SCALE, z: r.varInt() / POSE_W_SCALE }),
+  read(r) {
+    const k = [r.varInt(), r.varInt(), r.varInt()];
+    if (!r.failed && k.some((x) => Math.abs(x) > POSE_W_MAX_STEPS)) r.fail('badValue');
+    return { x: k[0]! / POSE_W_SCALE, y: k[1]! / POSE_W_SCALE, z: k[2]! / POSE_W_SCALE };
+  },
   random: (g) => canonicalRate({ x: (g.next() - 0.5) * 2, y: (g.next() - 0.5) * 2, z: (g.next() - 0.5) * 2 }),
 };
 
-function canonicalQuat(q: Quat): Quat {
-  const { L, k } = quatOnGrid(q);
-  return quatFromGrid(L, k)!;
-}
-
-function canonicalRate(v: Vec3): Vec3 {
-  return { x: (Math.round(v.x * POSE_W_SCALE) || 0) / POSE_W_SCALE, y: (Math.round(v.y * POSE_W_SCALE) || 0) / POSE_W_SCALE, z: (Math.round(v.z * POSE_W_SCALE) || 0) / POSE_W_SCALE };
-}
-
-/** The pose correction a receiver holds (attitude and rates on the delta's grids; r and v exact): the sender's island applies this one too. */
-export function canonicalPoseOp(op: Extract<import('@/core/contracts/net').IslandOpBody, { op: 'pose' }>): Extract<import('@/core/contracts/net').IslandOpBody, { op: 'pose' }> {
+/**
+ * THE pose correction of `op`: attitude and rates on the delta's grids in their canonical form, `r` and `v`
+ * exact. It is the only form the encoder takes and the form every receiver holds, to the bit: the sender
+ * calls this, applies the RESULT to its own island and sends the island's report of it. Idempotent. Throws
+ * `WireEncodeError` for an attitude that is not a unit quaternion within 1e-6, a rate beyond 2^40 urad/s, or
+ * a value that is not finite.
+ */
+export function canonicalPoseOp(op: PoseBody): PoseBody {
   return { op: 'pose', slot: op.slot, r: { ...op.r }, v: { ...op.v }, q: canonicalQuat(op.q), w: canonicalRate(op.w) };
+}
+
+/** True when `op` is its own canonical form to the bit (what the encoder takes); false for any other pose, one that cannot be carried included. */
+export function isCanonicalPoseOp(op: PoseBody): boolean {
+  const g = canonicalGrid(op.q);
+  if (!g || !sameQuat(g.q, op.q)) return false;
+  return [op.w.x, op.w.y, op.w.z].every((x) => {
+    const k = rateSteps(x);
+    return k !== null && sameBits(k / POSE_W_SCALE, x);
+  });
 }
 
 const islandOpBody = union<import('@/core/contracts/net').IslandOpBody, 'op'>('op', {
@@ -409,13 +522,53 @@ const islandOpBody = union<import('@/core/contracts/net').IslandOpBody, 'op'>('o
   release: { a: uint, aPort: uint, b: uint, bPort: uint },
   add: { vesselId: id, vessel: wireBlob },
   remove: { slot: uint, reason: enumOf(['left', 'destroyed', 'removed'] as const) },
-  rebase: { anchor: uint, bodyId: id, r: vec3, v: vec3 },
+  rebase: { anchor: uint, bodyId: id, r: vec3, v: vec3, tick },
   replace: { slot: uint, vessel: wireBlob },
   outcome: { slot: uint, outcomes: array(enumOf(THRESHOLD_OUTCOMES), THRESHOLD_OUTCOMES.length), member: blob(MAX_OUTCOME_MEMBER_BYTES) },
   pose: { slot: uint, r: vec3, v: vec3, q: poseQuat, w: poseRate },
 });
 
 const checksum = struct<import('@/core/contracts/net').IslandOpChecksum>({ partCount: uint, craftHash: uint, massKg: f64 });
+
+type IslandOpFields = Omit<import('@/core/contracts/net').IslandOpMessage, 'type'>;
+
+const islandOpFields = struct<IslandOpFields>({ island: uint, epoch: uint, tick, seq: uint, vesselId: id, body: islandOpBody, checksum: nullable(checksum) });
+
+/**
+ * What of an operation contradicts itself, or null. The message names its vessel (`vesselId`, never empty)
+ * and its stamp (`tick`); a body that states either again must state the same: the vessel an `add` adds, the
+ * epoch of a `rebase`. (The `newVesselIds` of a split are no such statement: the piece of an assembly that
+ * keeps the assembly's id is a new vessel when the root's piece is a single craft, so the split's own
+ * `vesselId` can be among them. Blobs are opaque here: the island checks the id inside one.)
+ */
+function islandOpFault(m: IslandOpFields): string | null {
+  if (m.vesselId.length === 0) return 'vesselId is empty';
+  if (m.body.op === 'add' && m.body.vesselId !== m.vesselId) return `the body adds "${m.body.vesselId}", vesselId names "${m.vesselId}"`;
+  if (m.body.op === 'rebase' && m.body.tick !== m.tick) return `the orbit of the rebase is of tick ${m.body.tick}, the stamp is ${m.tick}`;
+  return null;
+}
+
+/** An island operation: its fields, and the refusal of one that contradicts itself (the encoder throws, the decoder fails with 'badValue'). */
+const islandOp: Codec<IslandOpFields> = {
+  min: islandOpFields.min,
+  write(w, v) {
+    islandOpFields.write(w, v);
+    const fault = islandOpFault(v);
+    if (fault !== null) throw new WireEncodeError(fault);
+  },
+  read(r) {
+    const m = islandOpFields.read(r);
+    if (!r.failed && islandOpFault(m) !== null) r.fail('badValue');
+    return m;
+  },
+  random(g) {
+    const m = islandOpFields.random(g);
+    if (m.vesselId.length === 0) m.vesselId = `v${g.int(0, 9999)}`;
+    if (m.body.op === 'add') m.body.vesselId = m.vesselId;
+    if (m.body.op === 'rebase') m.body.tick = m.tick;
+    return m;
+  },
+};
 
 const SPECS: MessageSpec[] = [];
 function add<K extends WireMessageType>(type: K, code: number, sender: Sender, delivery: Delivery, codec: Codec<MsgOf<K>>, hot?: HotCodec<MsgOf<K>>): void {
@@ -491,7 +644,9 @@ add('spawnQueued', 37, 'server', 'reliable', fieldsOf('spawnQueued', { reqId: ui
 add('handles', 38, 'server', 'reliable', fieldsOf('handles', { entries: array(struct<{ handle: number; id: string }>({ handle: uint, id: text }), 1_000_000) }));
 add('clock', 39, 'server', 'reliable', fieldsOf('clock', { role: enumOf(['own', 'live'] as const), clock: clockState, maxRate: f64, offers: array(timeOffer, 64) }));
 add('islandEnter', 40, 'server', 'reliable', fieldsOf('islandEnter', { island: uint, islandId: id, epoch: uint, tick, members: array(id, 65536), state: wireBlob }));
-add('islandOp', 41, 'server', 'reliable', fieldsOf('islandOp', { island: uint, epoch: uint, tick, seq: uint, body: islandOpBody, checksum: nullable(checksum) }));
+// Reliable and in order, with ONE exception: a waiting `outcome` is dropped when a later `outcome` of the same
+// member is queued (`supersedeKey`): the whole member travels in each, so only the latest matters.
+add('islandOp', 41, 'server', 'reliable', handWritten('islandOp', islandOp));
 add('islandKey', 42, 'server', 'latest', islandKeyCodec, islandKeyCodec);
 add('islandDelta', 43, 'server', 'latest', islandDeltaCodec, islandDeltaCodec);
 add('inputAck', 44, 'server', 'reliable', inputAckCodec, inputAckCodec);
@@ -569,12 +724,20 @@ export function randomMessage<K extends WireMessageType>(type: K, g: Gen): MsgOf
   return specOf(type).codec.random(g);
 }
 
+/** The prefix of the supersede key of an `outcome` operation. */
+const OUTCOME_KEY = 'outcome:';
+
 /**
- * The key under which a 'latest' message supersedes an older queued one (null for reliable messages): the
- * type, and the island for island frames.
+ * The key under which a message supersedes an older queued one (null: the message is never dropped): the
+ * type, and the island for island frames, of the 'latest' messages; and for an `outcome` operation the island
+ * and the vessel it names. An `outcome` carries the whole member as it is at its stamp, so a later one of the
+ * same member makes a waiting one useless (island-core 1.4: a sender short of budget drops the older ones);
+ * every other operation is reliable.
  */
 export function supersedeKey(m: WireMessage): string | null {
   switch (m.type) {
+    case 'islandOp':
+      return m.body.op === 'outcome' ? `${OUTCOME_KEY}${m.island}:${m.vesselId}` : null;
     case 'islandKey':
     case 'islandDelta':
       return `${m.type}:${m.island}`;
@@ -591,6 +754,17 @@ export function supersedeKey(m: WireMessage): string | null {
     default:
       return null;
   }
+}
+
+/**
+ * How a record with `key` takes the place of a waiting record with the same key. A 'latest' message takes the
+ * waiting one's PLACE in the queue (it never moves behind what followed it). An `outcome` operation does
+ * not: operations reach a client in the order of their stamps and sequence numbers, and the operations
+ * queued since the waiting outcome (a split or a destroy of the same vessel) come before the newer outcome,
+ * so the waiting one is dropped and the newer one queues at the END.
+ */
+export function supersedesAtEnd(key: string): boolean {
+  return key.startsWith(OUTCOME_KEY);
 }
 
 /**

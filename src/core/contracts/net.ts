@@ -1125,7 +1125,7 @@ export interface CapabilityReport {
 // added here by request.
 
 /** Version of the wire protocol. `HelloMessage.protocol` must equal the server's or the session is refused. */
-export const WIRE_PROTOCOL_VERSION = 3;
+export const WIRE_PROTOCOL_VERSION = 4;
 
 /**
  * The wire layer's limits as the DEFAULT rules document states them (`DEFAULT_UNIVERSE_RULES.limits`: one
@@ -1586,7 +1586,12 @@ export interface IslandEnterMessage {
   state: WireBlob;
 }
 
-/** What a structural operation does (ARCHITECTURE 13.3, 13.4); vessels by slot, parts by index in `Vessel.parts`. */
+/**
+ * What a structural operation does (ARCHITECTURE 13.3, 13.4); parts by index in `Vessel.parts`. A `slot` (and
+ * a rebase's `anchor`) is the SENDER's: the slot the vessel had on the island that executed the operation, at
+ * the moment it did. Inside a step slots shift, so it is informational: a receiver finds its member by
+ * `IslandOpMessage.vesselId`, never by a slot of the body (request island-core-7).
+ */
 export type IslandOpBody =
   /** `separateVessel` at the cut joints (the child part of each cut joint); the new vessels are appended to the members in this order. */
   | { op: 'split'; slot: number; cutJoints: number[]; newVesselIds: string[] }
@@ -1599,8 +1604,13 @@ export type IslandOpBody =
   /** A vessel enters the island (appended), in the vessel codec. */
   | { op: 'add'; vesselId: string; vessel: WireBlob }
   | { op: 'remove'; slot: number; reason: 'left' | 'destroyed' | 'removed' }
-  /** A new reference orbit at the op tick: the anchor's slot and the orbit's state about its body, BCI, float64. */
-  | { op: 'rebase'; anchor: number; bodyId: BodyId; r: import('../math/vec3').Vec3; v: import('../math/vec3').Vec3 }
+  /**
+   * A new reference orbit: the anchor's slot and the orbit's state about its body, BCI, float64. `tick` is the
+   * tick the orbit's state `r`, `v` is of, a whole tick. By the stamp rule it always EQUALS the message's
+   * `tick` (an encoder and a decoder refuse any other); it is in the body so that an island handed the body
+   * alone cannot take the orbit at another tick.
+   */
+  | { op: 'rebase'; anchor: number; bodyId: BodyId; r: import('../math/vec3').Vec3; v: import('../math/vec3').Vec3; tick: number }
   /** The complete state of one vessel (the answer to a checksum mismatch). */
   | { op: 'replace'; slot: number; vessel: WireBlob }
   /**
@@ -1639,9 +1649,16 @@ export interface IslandOpMessage {
   type: 'islandOp';
   island: number;
   epoch: number;
+  /** THE STAMP: the tick the server's island stood at when the operation was complete. The client applies it when its own island stands at this tick: after its own step from tick - 1, before the inputs and the step of this tick. */
   tick: number;
   /** Increases by one per operation of the island. */
   seq: number;
+  /**
+   * The vessel the operation names, by the id it had BEFORE the operation (the member at the body's slot; the
+   * anchor of a rebase; the vessel added). `AppliedOp.vesselId` of the island. The receiver finds its member
+   * by this, never by the body's slot. Never empty; an encoder and a decoder refuse an `add` of another id.
+   */
+  vesselId: string;
   body: IslandOpBody;
   /** The result for the vessel the operation leaves at `body`'s first slot (the base for a merge); null for `remove`. */
   checksum: IslandOpChecksum | null;

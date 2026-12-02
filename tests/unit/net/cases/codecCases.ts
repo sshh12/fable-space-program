@@ -3,13 +3,13 @@
  * seeded random instances, keys are bit-exact, deltas reconstruct within the quantisation bounds of
  * ARCHITECTURE 13.4, conics travel in their canonical form, framing and its errors.
  */
-import type { DeltaPose, KeyVessel, WireMessage } from '@/core/contracts/net';
+import type { DeltaPose, IslandOpBody, KeyVessel, WireMessage } from '@/core/contracts/net';
 import { conicFromState } from '@/core/math/conic';
-import { ByteReader, ByteWriter } from '@/net/codec/bytes';
+import { ByteReader, ByteWriter, WireEncodeError } from '@/net/codec/bytes';
 import { canonicalConic, expandConic, readConic, writeConic } from '@/net/codec/census';
 import { assembleFrame, decodeDocument, decodeFrame, encodeDocument, encodeFrame, encodeMessage, FrameReader, type FrameSource } from '@/net/codec/framing';
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
-import { MESSAGE_SPECS, randomMessage, type MessageSpec } from '@/net/codec/messages';
+import { canonicalPoseOp, isCanonicalPoseOp, MESSAGE_SPECS, randomMessage, type MessageSpec } from '@/net/codec/messages';
 import { dequantizePose, makePose, quantizePose, quatAngle, type IslandPose } from '@/net/codec/quant';
 import { Gen } from '@/net/codec/schema';
 import { diff, equal, ok, type NetCase } from './assert';
@@ -74,6 +74,48 @@ function moved(key: KeyVessel, g: Gen, dtTicks: number): IslandPose {
   p.att.w /= n;
   p.rate = { x: key.rate.x + (g.next() - 0.5) * 0.01, y: key.rate.y + (g.next() - 0.5) * 0.01, z: key.rate.z + (g.next() - 0.5) * 0.01 };
   return p;
+}
+
+type PoseBody = Extract<IslandOpBody, { op: 'pose' }>;
+
+const TIES: readonly (readonly number[])[] = [
+  [1, 1, 0, 0],
+  [1, 0, 1, 0],
+  [1, 0, 0, 1],
+  [0, 1, 1, 0],
+  [0, 1, 0, 1],
+  [0, 0, 1, 1],
+  [1, 1, 1, 0],
+  [1, 1, 0, 1],
+  [1, 0, 1, 1],
+  [0, 1, 1, 1],
+  [1, 1, 1, 1],
+];
+
+/**
+ * A pose as a sender may hold it: attitudes anywhere on the sphere, off unit length by up to 1e-6, within a
+ * few grid steps of a tie of two, three or four components, on an axis, with both zeros; rates from nothing to
+ * a million rad/s; and one in four the canonical form already.
+ */
+function randomPose(g: Gen, i: number): PoseBody {
+  const kind = i % 8;
+  let c: number[];
+  if (kind === 2 || kind === 3) {
+    const tie = g.pick(TIES);
+    const m = Math.sqrt(tie.reduce((s, x) => s + x, 0));
+    c = tie.map((x) => (x / m) * (g.chance(0.5) ? -1 : 1) + (kind === 2 ? g.int(-4, 4) * 2 ** -35 : (g.next() - 0.5) * 2 ** -32));
+  } else if (kind === 4) {
+    c = [0, 0, 0, 0];
+    c[g.int(0, 3)] = g.chance(0.5) ? 1 : -1;
+    for (let k = 0; k < 4; k++) if (c[k] === 0 && g.chance(0.5)) c[k] = g.chance(0.5) ? -0 : g.int(-2, 2) * 2 ** -35;
+  } else {
+    c = [g.next() - 0.5, g.next() - 0.5, g.next() - 0.5, g.next() - 0.5];
+  }
+  const n = Math.sqrt(c[0]! * c[0]! + c[1]! * c[1]! + c[2]! * c[2]! + c[3]! * c[3]!) / (kind === 1 ? 1 + (g.next() - 0.5) * 1.9e-6 : 1);
+  const scale = kind === 5 ? 2e6 : kind === 6 ? 1e-5 : 2;
+  const w = { x: (g.next() - 0.5) * scale, y: kind === 6 && g.chance(0.5) ? -0 : (g.next() - 0.5) * scale, z: (g.next() - 0.5) * scale };
+  const pose: PoseBody = { op: 'pose', slot: g.int(0, 63), r: { x: g.f64(), y: g.f64(), z: g.f64() }, v: { x: g.f64(), y: g.f64(), z: g.f64() }, q: { x: c[0]! / n, y: c[1]! / n, z: c[2]! / n, w: c[3]! / n }, w };
+  return kind === 7 || (kind === 0 && g.chance(0.5)) ? canonicalPoseOp(pose) : pose;
 }
 
 export const codecCases: NetCase[] = [
@@ -168,6 +210,61 @@ export const codecCases: NetCase[] = [
       ok(maxPos <= 16e-6, `position error ${maxPos} m above 16 um`);
       ok(maxVel <= 1e-6, `velocity error ${maxVel} m/s above 1 um/s`);
       ok(maxAtt <= 5e-10, `attitude error ${maxAtt} rad above 5e-10`);
+    },
+  },
+  {
+    name: 'a pose correction has one form: the canonical form of any pose, encoded, decoded and encoded again, is the same bytes and bits; the encoder refuses every other form',
+    run() {
+      const g = new Gen(0x905e);
+      const N = 20_000;
+      const message = (body: PoseBody, seq: number): WireMessage => ({ type: 'islandOp', island: 1, epoch: 0, tick: 100, seq, vesselId: 'alpha', body, checksum: null });
+      let refused = 0;
+      let taken = 0;
+      let worstStep = 0;
+      let worstAngle = 0;
+      let worstRate = 0;
+      for (let i = 0; i < N; i++) {
+        const p = randomPose(g, i);
+        const c = canonicalPoseOp(p);
+        ok(isCanonicalPoseOp(c), `pose ${i}: the canonical form is not canonical`);
+        equal(canonicalPoseOp(c), c, `pose ${i}: the canonical form of the canonical form is another`);
+        const f1 = encodeFrame([message(c, i)]);
+        const res = decodeFrame(f1, { source: 'server' });
+        ok(res.ok, `pose ${i}: ${JSON.stringify(!res.ok && res.error)}`);
+        const back = (res.messages[0] as { body: PoseBody }).body;
+        // Bit for bit (the comparison is Object.is on every number): what a receiver holds is what the sender's island was given.
+        equal(back, c, `pose ${i}: decoded`);
+        equal(encodeFrame([message(back, i)]), f1, `pose ${i} re-encodes differently`);
+        // The pose as it was given: it is its canonical form already, or the encoder refuses it.
+        if (diff(p, c) === null) {
+          taken++;
+          equal(encodeFrame([message(p, i)]), f1, `pose ${i}`);
+        } else {
+          ok(!isCanonicalPoseOp(p), `pose ${i}: differs from its canonical form and is called canonical`);
+          let threw = false;
+          try {
+            encodeFrame([message(p, i)]);
+          } catch (e) {
+            threw = e instanceof WireEncodeError;
+          }
+          ok(threw, `pose ${i}: the encoder took a pose that is not its canonical form`);
+          refused++;
+        }
+        // How far the canonical form is from the pose given (the attitude normalised; q and -q are one attitude).
+        const n = Math.sqrt(p.q.x * p.q.x + p.q.y * p.q.y + p.q.z * p.q.z + p.q.w * p.q.w);
+        const unit = { x: p.q.x / n, y: p.q.y / n, z: p.q.z / n, w: p.q.w / n };
+        const sign = unit.x * c.q.x + unit.y * c.q.y + unit.z * c.q.z + unit.w * c.q.w < 0 ? -1 : 1;
+        for (const k of ['x', 'y', 'z', 'w'] as const) worstStep = Math.max(worstStep, Math.abs(c.q[k] - sign * unit[k]) * 2 ** 34);
+        worstAngle = Math.max(worstAngle, quatAngle(c.q, unit));
+        for (const k of ['x', 'y', 'z'] as const) worstRate = Math.max(worstRate, (Math.abs(c.w[k] - p.w[k]) - Math.abs(p.w[k]) * 4e-16) * 1e6);
+        ok(Object.is(c.r.x, p.r.x) && Object.is(c.r.y, p.r.y) && Object.is(c.r.z, p.r.z) && Object.is(c.v.x, p.v.x) && Object.is(c.v.y, p.v.y) && Object.is(c.v.z, p.v.z), `pose ${i}: r or v changed`);
+      }
+      console.log(`pose corrections: ${N} poses, ${refused} refused as given and ${taken} taken (canonical already); the canonical form is within ${worstStep.toFixed(2)} steps of 2^-34 per component, ${worstAngle.toExponential(2)} rad and ${worstRate.toFixed(3)} urad/s of the pose given`);
+      ok(refused > N / 2 && taken > N / 10, 'both kinds of pose were tried');
+      // Half a step of rounding, and near a tie of components up to two steps more (the delta's attitude bound is 5e-10 rad).
+      ok(worstStep <= 2.5, `attitude ${worstStep} steps from the pose given`);
+      ok(worstAngle <= 5e-10, `attitude ${worstAngle} rad from the pose given`);
+      ok(worstRate <= 0.5, `rate ${worstRate} urad/s from the pose given`);
     },
   },
   {

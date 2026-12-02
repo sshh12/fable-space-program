@@ -271,6 +271,230 @@ The fixtures were re-recorded too; their bytes changed because the real simulati
   then still exact against the key, but the absolute pose is only as fine as that grid. With the reference
   orbit, which island-core now keeps in the star's sphere, this no longer applies to the offsets.
 
+### 0.8 Protocol version 4 (2026-12-01): operations name their vessel, the pose has one form, the cost tables at the budget as decided
+
+`WIRE_PROTOCOL_VERSION` is now 4. Two layouts changed: `islandOp` carries `vesselId` after `seq`, and the
+`rebase` body ends with its `tick`. The Hello and `refused` layouts are unchanged (their frozen bytes pass).
+The transcripts and the fixtures were re-recorded by the package's two tools (section 3); both tools were run
+twice and wrote the same bytes.
+
+**What an old client is told.** A client that says protocol 3 in its Hello gets one message before any
+challenge, `refused { reason: 'protocol', text: 'A new version is ready.' }` in the layout that never changes,
+and the socket closes (4000). Its session ends `refused`, for good: no reconnect, the app shows the text
+(`session.test.ts`; the transcript `version-mismatch` holds the same for a client of protocol 1). A client of
+protocol 4 at a gateway of protocol 3 is told the same.
+
+**1. Operations by vessel id, a `rebase` with its epoch (request island-core-7, granted as written).**
+
+| Member | On the wire | Meaning |
+|---|---|---|
+| `IslandOpMessage.vesselId: string` (required) | the `id` codec: a length byte and the ASCII bytes | the vessel the operation names, by the id it had BEFORE the operation (the member at the body's slot; the anchor of a rebase; the vessel added): the island's `AppliedOp.vesselId`. The receiver finds its member by this, never by a slot of the body |
+| `rebase.tick: number` | the `tick` codec, 8 B, last in the body | the tick the orbit's `r`, `v` is of. It always equals the message's `tick` |
+| `IslandOpMessage.tick` | unchanged | THE STAMP: the tick the server's island stood at when the operation was complete. A client applies it when its own island stands at this tick: after its own step from tick - 1, before the inputs and the step of this tick |
+
+(The contract has no `VesselId` type; vessel ids are `string` there, as in `add.vesselId`.) A slot of a body
+is the SENDER's at the moment it executed the operation and is informational (the contract's comment on
+`IslandOpBody` says so).
+
+An encoder throws (`WireEncodeError`) and a decoder refuses (`badValue`) an operation that contradicts itself:
+
+| Refused | Why |
+|---|---|
+| `vesselId` empty (or missing, in the encoder) | no vessel has an empty id |
+| an `add` whose body names another vessel than `vesselId` | the vessel added is the vessel the operation names |
+| a `rebase` whose `tick` is not the message's `tick` | the stamp rule; the island refuses such an orbit at every tick |
+
+NOT refused, on purpose: a `split` whose `newVesselIds` contain its own `vesselId`. The piece of an assembly
+that keeps the assembly's id is a new vessel when the root's piece is a single craft
+(`src/sim/vessel/split.ts`), so the id before the operation can be among the ids it makes. Blobs (`add`,
+`replace`, `outcome`) are opaque to the wire: the island checks the id inside one.
+
+What an operation costs now (frames of their own, `review.test.ts`, `sizes.test.ts`):
+
+| | Protocol 3 | Protocol 4 |
+|---|---|---|
+| The vessel id, with its length byte | - | 6 B for 5 characters, 13 B for a craft id of 12, 20 B for `alpha~descent-stage`, 40 B for 39 characters |
+| Staging split (the brief's line: under 100 B) | 61 B | 74 B: MET |
+| Pose correction | 88 B | 94 / 101 / 108 B (ids of 5 / 12 / 19 characters) |
+| Rebase | 68 B | 83 B (the id of `alpha`, 6 B; its epoch, 8 B) |
+| Outcome, member blob of 2,200 B / 7,700 B | 2,233 / 7,733 B | 2,246 / 7,746 B |
+| Mean per operation over a real break-up (below) | - | 21.8 B of id in the stack's 45 operations (2.9 % of their bytes), 19.2 B in the capsule's 15 (2.3 %) |
+
+**End to end** (`tests/unit/net/replica.test.ts`): a predicting replica that is given nothing but what the
+wire carries (the `islandEnter` and every `islandOp`, encoded to frames and decoded again) holds the server's
+hash at every control tick of six piloted break-ups: the stack of 42 parts with seeds 16, 3, 5 and 9 (38, 31,
+42 and 41 operations) and the capsule with seeds 3 and 9 (11 and 13), 240 control ticks each. Seed 16 is the
+case of the island's review (N2): the replica's own step made a separation that the server's body states at
+another slot; by the id of the message it is known for one operation. An operation given to the island at
+another tick than its stamp is refused with that tick, and nothing changes.
+
+**The island's two adapters are island-core's** (`src/sim/island/ops.ts`; not edited here). After the contract
+change:
+- `wireBodyOf` (`ops.ts:95-98`): line 97 no longer compiles (`TS2322`: the rebase it builds has no `tick`), and
+  at run time the body it gives for a rebase is refused by the encoder. It becomes `return op.body;`: the
+  island's body IS the wire's body now.
+- `opOfWire(body, stamp)` (`ops.ts:105-116`): compiles and is right (line 112 takes the epoch from the stamp,
+  which the decoder has checked against `body.tick`). It can return a rebase as it is; `stamp` can go.
+- The message is `{ type: 'islandOp', island, epoch, tick: op.tick, seq, vesselId: op.vesselId, body: op.body,
+  checksum: op.checksum }`, and back `{ tick, vesselId, body, checksum }` to `applyReported`.
+- To follow there: the sentence of `src/sim/island/api.ts:241-242`, `tests/unit/sim-island/replica.test.ts:155-158`
+  (it asserts that the wire body has no `tick`), and 1.4 / 1.8 of the island's hand-off.
+
+**2. The pose has ONE form, and the encoder REFUSES every other.**
+
+A pose correction is applied by the sender's own island as an object and by every receiver from the bytes,
+perhaps through a relay that decoded and encoded it again. All must hold the same bits.
+- The canonical form: attitude as the index L of the largest component (the first among equals), the other
+  three as whole steps of 2^-34 with the sign that makes the largest positive, the largest itself derived as
+  sqrt(1 - the squares of the three), which must again be the largest (the first among equals); rates as whole
+  steps k of 1 µrad/s with |k| <= 2^40 (1.1e6 rad/s), held as k / 1e6; `r` and `v` exact.
+- `canonicalPoseOp(op)` gives the canonical form of any pose (it normalises an attitude within 1e-6 of unit
+  length; within a step of a tie of components it moves the rounded neighbours a step toward zero so the
+  derived one stays the largest). It is idempotent. `isCanonicalPoseOp(op)` tells.
+- **The encoder throws on a pose that is not bit for bit its canonical form; the decoder refuses bytes that
+  are not the canonical encoding** (another component named the largest, a tie named late, three components
+  longer than a unit quaternion, a rate out of range).
+- Why refuse and not canonicalise: a canonicalising encoder puts on the wire another pose than the object the
+  sender's island was given, and nothing notices; the two sides then differ by up to 2^-34 until a hash
+  comparison finds it. That is the failure island-core's hand-off names (1.8, point 3). Refusing makes the
+  stated duty a checked one at the one place every pose passes: a sender that hands its island the unquantised
+  pose throws on its first pose. A simulation's pose is never canonical by chance.
+- **For the sender (the universe):** `const c = canonicalPoseOp(p); island.applyOp(c);` and send the island's
+  report of it. Never `applyOp(p)`.
+- Before this round the form was not a fixed point: within a step of a tie, or for an attitude off unit length,
+  a pose decoded and encoded again named another largest component and gave other bytes.
+- Test (`codecCases.ts`, so in Node and in Chrome): 20,000 poses (anywhere on the sphere, off unit length by up
+  to 1e-6, within a few steps of a tie of two, three or four components, on an axis, with both zeros, rates up
+  to a million rad/s). The canonical form of each, encoded, decoded and encoded again, is the same bytes, and
+  the decoded pose is the canonical form to the bit; 16,268 were refused as given and 3,732 (canonical
+  already) taken. The canonical form is within 2.38 steps of 2^-34 per component, 3.2e-10 rad and 0.5 µrad/s
+  of the pose given (the delta's attitude bound is 5e-10 rad).
+
+**3. The latest `outcome` of a member replaces the waiting one (new in this round).**
+
+An `outcome` carries the whole member as it is at its stamp, so a later one of the same member makes a
+waiting one useless (island-core 1.4: "a sender that is short of budget drops the older ones").
+- `supersedeKey(m)` gives an `outcome` operation the key `outcome:<island>:<vesselId>`; the budget and the
+  sender drop a waiting record of that key and queue the newer one AT THE END (`supersedesAtEnd`), not in the
+  older one's place: the operations queued since (a split or a destroy of that vessel) come first, so
+  operations still leave in the order of their stamps and sequence numbers.
+- Every other operation is reliable and is never dropped.
+- The age cap of a socket (`sendQueueAge`, 10 s) is held against the records that nothing replaces
+  (`DownstreamBudget.oldestWaitMs`). Before, a 'latest' record kept the time of the first one it replaced, so a
+  near tier that a breaking island kept waiting for 10 s closed the socket as a slow consumer, though nothing
+  was piling up. What 'latest' records hold is bounded by the byte cap. **This is a change of the gateway's
+  slow-consumer rule (review finding 2) beyond the four items of this round: for the lead to confirm.** A
+  reliable record that waits 10 s closes the socket as before (`drivers.test.ts`).
+
+**4. The cost tables at the budget as decided** (`bandwidth.test.ts`; every figure from encoded frames).
+
+The budget: 6 kB/s sustained per client; while island or near records wait the bucket refills at 24 kB/s, for
+at most 60 s of such refill in any 600 s. The 60 s are spent only while records wait, so the allowance lasts
+60 to 88 s of wall time below. "Sustained" is everything after it, and it is the figure the 6 kB/s is about.
+The earlier tables' "delivered over 600 s" (6.72 to 7.81 kB/s) is the mean of a window that holds its one
+burst allowance: at most (540 x 6 + 60 x 24) / 600 = 7.8 kB/s by the rule itself. It is repeated in the last
+column and is no sustained rate.
+
+| Scenario | ASKED: island alone at 30 Hz / 60 Hz | Over 6 kB/s sustained? | DELIVERED while the allowance lasts | DELIVERED sustained (worst 10 s) | Deltas delivered, sustained | Mean of the 600 s |
+|---|---|---|---|---|---|---|
+| Ten docking (two steering), delta 264 B | 8.7 / 16.7 kB/s | yes | 10.8 kB/s at 30.0 Hz for 88 s | 6.01 kB/s (6.45) | 12.7 Hz | 6.72 kB/s |
+| Ten at 3 g, all steering, delta 372 B | 12.1 / 23.3 kB/s | yes | 14.2 kB/s at 29.9 Hz for 86 s | 6.01 kB/s (6.40) | **8.6 Hz** | 7.18 kB/s |
+| A pair in contact, exact form, delta 259 B | 8.0 / 15.7 kB/s | yes | 17.8 kB/s at 60.0 Hz for 60 s | 6.01 kB/s (6.50) | 15.0 Hz | 7.19 kB/s |
+| A landed pair, four probes each, delta 447 B | 13.6 / 27.0 kB/s | yes | 24.1 kB/s at 48.8 Hz for 60 s | 6.00 kB/s (6.04) | **8.7 Hz** | 7.81 kB/s |
+
+Each row also carries an 8-vessel near tier at 10 Hz, two relevant-set entries a second, the pads and an
+`inputAck` each second. No reliable record waited longer than 0.25 s, at most 1.6 kB waited, no socket closed.
+
+Read plainly:
+- **Every documented scenario asks for more than 6 kB/s sustained at its target rate** (8.0 to 13.6 kB/s at
+  30 Hz for the island alone).
+- **What the protocol does then:** it never sends more. While the burst allowance lasts the island goes at its
+  target rate (30 Hz, 60 Hz in contact; the landed pair reaches 48.8 Hz, capped by the 24 kB/s). After it the
+  delta rate adapts and what is delivered is 6.00 to 6.01 kB/s (a 10 s window can hold 6.5 kB/s: a full bucket
+  carried over).
+- **The 10 Hz floor is not held in the two heaviest rows**: the rate the budget computes settles at 10.7 and
+  10.0 Hz, but 8.6 and 8.7 deltas a second are DELIVERED, because the keys, the near tier and the relevant
+  set's floor take their bytes from the same 6 kB/s. The floor is a rate of release, not bytes. The budget
+  holds; the floor gives. If 10 Hz must hold there, the sustained rate is the number to change.
+
+**A real break-up** (`flyBreakup` of `tests/unit/net/helpers/breakup.ts`: the stack of 42 parts and the capsule
+of the island's replica tests, thrown at the air on an authoritative island that journals its operations; every
+operation, key and delta encoded from that island; a key every second and after every step that changed the
+member set):
+
+| | The 42-part stack | The capsule |
+|---|---|---|
+| Operations | 45 in 13.5 s, 33.6 kB: 12 splits (77 B), 10 destroys (46 B), 23 outcomes (949 to 3,017 B, mean 1,401) | 15 in 10.9 s, 12.4 kB: 4 splits, 2 destroys, 9 outcomes (960 to 1,694 B, mean 1,341) |
+| Worst second | 13.0 kB of operations, 10 outcomes | 4.0 kB, 3 outcomes |
+| Members, keys, deltas | up to 12; a key 452 B (59 in 40 s), a delta 203 B | up to 5; a key 253 B, a delta 146 B |
+| With the burst allowance | all 45 delivered at once (12.6 kB/s over the break-up, worst second 27.4 kB), deltas 29.2 Hz | all 15 at once (8.1 kB/s), deltas 29.7 Hz |
+| After the allowance (6 kB/s) | 21 of 23 outcomes (2 replaced by later ones) and all 22 others; 6.4 kB/s; deltas 13.1 Hz; at most 8.7 kB waiting, a reliable record at most 1.1 s, a 'latest' stream 3.5 s | all 15; 6.0 kB/s; deltas 21.3 Hz; 3.2 kB, 0.2 s, 1.0 s |
+| Socket closed | never (under protocol 3 neither: 4.0 s was the longest wait) | never |
+
+A real break-up of one vessel is carried, with or without the allowance: it is tens of kB in all.
+
+**The most the island may journal: one `outcome` per member per control tick, for a minute** (the largest
+outcome each flight journaled, sent 30 times a second beside the docking scene's ten vessels; the last row is
+the worst documented case of 0.7, the stack whole, with a member blob of island-core's measured 7,656 B):
+
+| One outcome | Offered | With the burst allowance | After it (6 kB/s) | With every outcome reliable (protocol 3) |
+|---|---|---|---|---|
+| A piece of the capsule, 1,694 B | 50.8 kB/s (8 times the budget) | 8.4 outcomes a second delivered, deltas 29.9 Hz, near tier at most 0.6 s late | 0.60 a second, deltas 15.1 Hz, near tier kept waiting the whole minute | closed at +18.8 s / +11.3 s |
+| A piece of the stack, 3,017 B | 90.5 kB/s (15 times) | 4.8 a second, deltas 29.9 Hz, near tier 0.8 s | 0.28 a second, deltas 15.8 Hz, near tier the whole minute | closed at +13.6 s / +10.7 s |
+| Eight such pieces at once | 724 kB/s (121 times) | 0.64 a second per member, deltas 29.8 Hz, near tier the whole minute | 0.05 a second per member, deltas 15.8 Hz | closed at +1.5 s / +1.4 s (1 MiB waiting) |
+| The stack whole, 7,704 B | 231 kB/s (39 times) | 2.1 a second, deltas 25.0 Hz, near tier the whole minute | 0.13 a second (one in 7.5 s), deltas 15.4 Hz | closed at +5.0 s / +4.6 s (1 MiB waiting) |
+
+With the rules of this round, in every row: the socket stays open, what is delivered holds 6.0 to 6.1 kB/s
+sustained (24 kB/s in the allowance), at most one outcome per member waits (9.2 kB for the stack, 25 kB for
+eight pieces), no reliable record waits longer than 3.8 s, and each member's LAST outcome arrives.
+
+Read plainly:
+- **A long break-up at the island's cap is 8 to 39 times the sustained budget per breaking member.** The
+  adaptive delta rate does NOT bring that under the budget: it only moves deltas (they stay at 15 Hz or more
+  here), and operations are not rate-adapted.
+- **What holds the budget is the rule of point 3.** The gateway sends the outcomes that fit and always the
+  last one. A client sees a breaking member's state 0.13 to 0.6 times a second sustained, 2 to 8 times a second
+  in the allowance, and holds its pieces at their limits in between.
+- **What is paid:** while an outcome waits for its bytes, the classes below the island get nothing but the
+  relevant set's 10 % floor. Under a continuous break-up after the allowance, and for an outcome larger than
+  one second of budget (the stack whole) at any time, the NEAR TIER is not sent for as long as the break-up
+  lasts. That no longer closes the socket (point 3), but the near tier is stale meanwhile. No real vessel
+  breaks for a minute on end: the stack above journals 23 outcomes in 13.5 s.
+- **Under protocol 3 the same stream closed the pilot's socket within 1.4 to 19 s.**
+- Still the universe's to hold down: N members that each have an outcome at once are N reliable-until-replaced
+  records of up to 7.7 kB (64 stacks: 490 kB, 82 s at 6 kB/s). They arrive, late, in order; the 1 MiB byte cap
+  is the bound.
+
+**5. Fixtures.** `entry-breakup.fspw` is new (92 kB, 188 frames): the `islandEnter` of the stack's island,
+its 45 operations by vessel id at their stamps (12 splits, 10 destroys, 23 outcomes), 35 keys and 141 deltas
+(10 Hz), recorded from an authoritative island by `fixtures/record.ts`. It is the first recorded `islandOp`
+stream. The three session fixtures were re-recorded with it: `leo-coast-rcs` and `ascent-staging` to the same
+bytes, `entry-chutes` 3 B longer (the simulation it comes from moved; the codec did not).
+
+**6. For netcode-client, plainly** (the island's rule is docs/handoff/island-core.md 1.4; `replica.test.ts`
+here is that rule on decoded messages):
+- **Every operation reaches a predicting client LATE.** The client predicts ahead of the server, so its island
+  stands past the stamp when the operation arrives. `Island.applyReported` refuses an operation at any other
+  tick than its stamp (`IslandOpError`, `info.problem` 'tick', `info.tick` the operation's tick) and changes
+  nothing. That is the island telling the client where to go: ROLL BACK to the stamp (the bytes of the island
+  kept for every tick the server has not confirmed), APPLY the operations of that stamp in `seq` order, REPLAY
+  to the present. There is no way round the refusal.
+- Give the island `{ tick: m.tick, vesselId: m.vesselId, body: m.body, checksum: m.checksum }`. The member is
+  found by `vesselId`. Never read a slot of the body against your own member list.
+- **Hashes are comparable at CONTROL ticks only** (`tick % 4 = 0`). Between them a piece born of a threshold
+  split may differ for up to three ticks.
+- **The frame-up is never an operation.** The first reference orbit of a member set about the star is made by
+  every holder of the island's bytes at its first step or rails advance. Only later rebases travel, each with
+  its epoch in `body.tick` (equal to the message's `tick`).
+- **The latest `outcome` for a member replaces earlier ones.** A gateway short of budget drops a waiting
+  outcome when a later one of the same vessel is queued. So the `seq` of the operations you receive only ever
+  rises but has GAPS (each gap is an outcome that a later one replaced; no split, destroy, add, remove, rebase,
+  replace or pose is ever dropped). Until a member's outcome arrives its state is not the server's and the
+  island's hash differs at control ticks: that is no desync and no reason to ask for the island again. An
+  outcome that does arrive is applied at its stamp like every operation.
+- A `pose` arrives in its canonical form and is applied as it is.
+- `entry-breakup.fspw` is a real stream to build against (enter, operations, keys, deltas).
+
 ## 1. Acceptance, as the reviewer laid it out: proven / claimed / not done
 
 Proven = a test or a measurement in this repository shows it now; claimed = measured once (machine-dependent or

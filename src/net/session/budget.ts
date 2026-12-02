@@ -16,10 +16,16 @@
  * bucket into debt down to minus one burst second; beyond that they wait too, and a socket whose waiting bytes
  * pass the rules' `sendQueueBytes` is closed by its driver. A record with a supersede key replaces a waiting
  * record with the same key IN PLACE; a key also removes the waiting records it obsoletes (the deltas against
- * an older key). Records without a key are never dropped and keep their order.
+ * an older key). Records without a key are never dropped and keep their order. An `outcome` operation is the
+ * one keyed record that is an operation: a newer one of the same member drops the waiting one and queues at
+ * the END (`supersedesAtEnd`), so operations leave in the order they were offered and at most one outcome per
+ * member ever waits, however long the member keeps breaking. The driver's age cap (`sendQueueAge`) is held
+ * against the records that nothing replaces (`oldestWaitMs`): a 'latest' stream that a breaking island keeps
+ * waiting is stale, not a queue.
  */
 import type { WireMessage } from '@/core/contracts/net';
 import { WIRE_LIMIT_DEFAULTS } from '@/core/contracts/net';
+import { supersedesAtEnd } from '../codec/messages';
 
 export type BudgetClass = 0 | 1 | 2 | 3;
 
@@ -139,7 +145,7 @@ export class DownstreamBudget {
     this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: this.rateTarget, burstSeconds: 0 };
   }
 
-  /** Offer a record in a class; `key` non-null makes it supersede a waiting record with that key, in place. */
+  /** Offer a record in a class; `key` non-null makes it supersede a waiting record with that key: in place, or (an `outcome` operation) dropped with the newer one at the end. */
   offer(record: Uint8Array, cls: BudgetClass, key: string | null, nowMs: number, info: OfferInfo = {}): void {
     if (info.obsoletes) {
       for (const q of this.classes) {
@@ -163,11 +169,16 @@ export class DownstreamBudget {
     if (key !== null) {
       const i = q.findIndex((x) => x.key === key);
       if (i >= 0) {
-        // In place: a newer key or sample takes the older one's turn (never moves behind what followed it).
-        w.since = q[i]!.since;
-        q[i] = w;
         this.stats.superseded[cls]++;
-        return;
+        if (supersedesAtEnd(key)) {
+          // An operation: the waiting one is dropped, the newer one goes behind the operations queued since.
+          q.splice(i, 1);
+        } else {
+          // In place: a newer key or sample takes the older one's turn (never moves behind what followed it).
+          w.since = q[i]!.since;
+          q[i] = w;
+          return;
+        }
       }
     }
     q.push(w);
@@ -193,10 +204,22 @@ export class DownstreamBudget {
     return this.classes.reduce((n, q) => n + q.length, 0);
   }
 
-  /** Age of the oldest waiting record, ms (0 when nothing waits). */
+  /**
+   * Age of the oldest waiting record that nothing replaces, ms (0 when none waits): what the driver holds
+   * against the rules' `sendQueueAge`. A record with a supersede key is not counted: it is ONE record however
+   * long its stream waits (the near tier behind a breaking island, the last outcome of a member), so its age is
+   * no sign of a queue that grows; what such records hold is bounded by the byte cap.
+   */
   oldestWaitMs(nowMs: number): number {
     let oldest = nowMs;
-    for (const q of this.classes) for (const w of q) oldest = Math.min(oldest, w.since);
+    for (const q of this.classes) for (const w of q) if (w.key === null) oldest = Math.min(oldest, w.since);
+    return nowMs - oldest;
+  }
+
+  /** Age of the oldest waiting record that a newer one of its key would replace, ms (0 when none waits): how stale the 'latest' streams are. */
+  oldestLatestWaitMs(nowMs: number): number {
+    let oldest = nowMs;
+    for (const q of this.classes) for (const w of q) if (w.key !== null) oldest = Math.min(oldest, w.since);
     return nowMs - oldest;
   }
 

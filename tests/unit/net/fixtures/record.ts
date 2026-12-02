@@ -5,6 +5,10 @@
  * straight line, as an island's ISL frame would be near its anchor), PART-FAST groups from the engines,
  * legs and chutes, every SimEvent, a staging split for each decoupling, the clock and the census entry of
  * the vessel with its real patches. Each scene is stored as a recording (`.fspw`) plus `fixtures.json`.
+ * One more scene comes from an authoritative ISLAND (src/sim/island) instead of the session: `entry-breakup`,
+ * the stack of 42 parts thrown at the air (../helpers/breakup.ts): the `islandEnter`, every operation the
+ * island reported with its vessel id and its stamp (splits, destroys, outcomes), a key every second and after
+ * every change of the member set, deltas at 10 Hz.
  *
  *   npx tsx tests/unit/net/fixtures/record.ts
  *
@@ -22,7 +26,9 @@ import { HandleTableOut } from '@/net/codec/handles';
 import { canonicalRadius } from '@/net/codec/census';
 import { quantizePose } from '@/net/codec/quant';
 import { encodeRecording, type RecordedFrame } from '@/net/record/recorder';
+import { setup } from '../../sim-island/helpers';
 import { controls as neutral, flatTerrain, loadLibrary, makeSim } from '../../sim-world/helpers';
+import { flyBreakup } from '../helpers/breakup';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -158,7 +164,7 @@ async function recordScene(scene: Scene, defs: Awaited<ReturnType<typeof loadLib
       const msgs: ServerMessage[] = events.map((e) => ({ type: 'event', tick, epoch: 1, event: e }));
       for (const e of events) {
         if (e.type === 'decoupled' || e.type === 'fairingJettisoned') {
-          msgs.push({ type: 'islandOp', island: 1, epoch: 1, tick, seq: ++opSeq, body: { op: 'split', slot: 0, cutJoints: [v.parts.findIndex((p) => p.instanceId === e.partId)].filter((x) => x >= 0), newVesselIds: e.newVesselIds }, checksum: { partCount: v.parts.length, craftHash: 0, massKg: v.mass } });
+          msgs.push({ type: 'islandOp', island: 1, epoch: 1, tick, seq: ++opSeq, vesselId: e.vesselId, body: { op: 'split', slot: 0, cutJoints: [v.parts.findIndex((p) => p.instanceId === e.partId)].filter((x) => x >= 0), newVesselIds: e.newVesselIds }, checksum: { partCount: v.parts.length, craftHash: 0, massKg: v.mass } });
         }
       }
       out(atMs, msgs);
@@ -175,6 +181,29 @@ function scenario(scene: Scene): string {
   return scene.scenario;
 }
 
+/** The break-up scene: seconds flown, and the entry (stages gone, seed) of ../helpers/breakup.ts. */
+const BREAKUP = { name: 'entry-breakup', seconds: 16, stages: 4, seed: 3 };
+
+function recordBreakup(defs: Awaited<ReturnType<typeof loadLibrary>>): { frames: RecordedFrame[]; counts: Record<string, number> } {
+  const flight = flyBreakup(setup(defs), BREAKUP.stages, BREAKUP.seed, BREAKUP.seconds, 1);
+  const frames: RecordedFrame[] = [];
+  const counts: Record<string, number> = {};
+  const out = (atMs: number, msgs: ServerMessage[]) => {
+    if (msgs.length === 0) return;
+    for (const m of msgs) counts[m.type] = (counts[m.type] ?? 0) + 1;
+    frames.push({ atMs, dir: 's2c', conn: 0, bytes: assembleFrame(msgs.map((m) => encodeMessage(m))) });
+  };
+  out(0, [flight.enter]);
+  flight.steps.forEach((step, k) => {
+    // The operations of the step in the island's order, then the key they led to; a delta every sixth step.
+    const msgs: ServerMessage[] = [...step.ops];
+    if (step.key) msgs.push(step.key);
+    else if (step.delta && k % 6 === 0) msgs.push(step.delta);
+    out((1000 * (k + 1)) / 60, msgs);
+  });
+  return { frames, counts };
+}
+
 const defs = await loadLibrary();
 const manifest: Record<string, { file: string; frames: number; bytes: number; messages: Record<string, number>; scenario: string; seconds: number }> = {};
 for (const scene of SCENES) {
@@ -183,6 +212,14 @@ for (const scene of SCENES) {
   const file = `${scene.name}.fspw`;
   writeFileSync(path.join(dir, file), bytes);
   manifest[scene.name] = { file, frames: frames.length, bytes: bytes.length, messages: counts, scenario: scene.scenario, seconds: scene.seconds };
+  console.log(`${file}: ${frames.length} frames, ${bytes.length} B, ${JSON.stringify(counts)}`);
+}
+{
+  const { frames, counts } = recordBreakup(defs);
+  const bytes = encodeRecording(frames);
+  const file = `${BREAKUP.name}.fspw`;
+  writeFileSync(path.join(dir, file), bytes);
+  manifest[BREAKUP.name] = { file, frames: frames.length, bytes: bytes.length, messages: counts, scenario: `island: the stack of 42 parts (stages gone ${BREAKUP.stages}) thrown at the air, seed ${BREAKUP.seed}`, seconds: BREAKUP.seconds };
   console.log(`${file}: ${frames.length} frames, ${bytes.length} B, ${JSON.stringify(counts)}`);
 }
 writeFileSync(path.join(dir, 'fixtures.json'), `${JSON.stringify(manifest, null, 2)}\n`);

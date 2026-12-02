@@ -245,6 +245,44 @@ describe('blocker 2: floods', () => {
     }
     expect(b.closes).toEqual([CLOSE.slowConsumer]);
   });
+
+  it('a member that breaks for a minute at the most the island may journal (an outcome of 7.7 kB every control tick) does not close the socket: the latest outcome replaces the waiting one, and the stale near tier is no queue', () => {
+    const g = gateway(new ManualScheduler(), true);
+    online(g);
+    g.received.length = 0;
+    const outcome = (k: number): ServerMessage => ({ type: 'islandOp', island: 1, epoch: 1, tick: 1000 + 4 * k, seq: k + 1, vesselId: 'k7x2m9q4b1zt', body: { op: 'outcome', slot: 0, outcomes: ['partDestroyed'], member: new Uint8Array(7656).fill(k & 0xff) }, checksum: null });
+    const near = (k: number): ServerMessage => ({ type: 'near', band: 'near', tick: 1000 + 4 * k, vessels: [] });
+    const CONTROL_TICKS = 60 * 30;
+    for (let k = 0; k < CONTROL_TICKS; k++) {
+      g.driver.push(outcome(k));
+      if (k % 3 === 0) g.driver.push(near(k));
+      // The client stays alive (a ping a second), as in the test above.
+      if (k % 30 === 0) g.client.send(encodeFrame([{ type: 'ping', seq: k }]));
+      g.sch.advanceBy(33);
+    }
+    // The break-up is over: what still waits drains.
+    for (let t = 0; t < 5; t++) {
+      g.client.send(encodeFrame([{ type: 'ping', seq: CONTROL_TICKS + t }]));
+      g.sch.advanceBy(1000);
+    }
+    expect(g.errors).toEqual([]);
+    expect(g.closes).toEqual([]);
+    const got = g.received.filter((m): m is Extract<ServerMessage, { type: 'islandOp' }> => m.type === 'islandOp');
+    // What fits is delivered, in order, and the LAST outcome of the member arrives; 231 kB/s was offered.
+    expect(got.length).toBeGreaterThan(30);
+    expect(got.length).toBeLessThan(CONTROL_TICKS / 5);
+    for (let i = 1; i < got.length; i++) expect(got[i]!.seq).toBeGreaterThan(got[i - 1]!.seq);
+    expect(got[got.length - 1]!.seq).toBe(CONTROL_TICKS);
+    // The same stream with every outcome reliable (as protocol 3 queued them) is over the caps within seconds.
+    const h = gateway(new ManualScheduler(), true);
+    online(h);
+    for (let k = 0; k < 10 * 30 && h.closes.length === 0; k++) {
+      if (k % 30 === 0) h.client.send(encodeFrame([{ type: 'ping', seq: k }]));
+      h.driver.push({ ...outcome(k), body: { op: 'replace', slot: 0, vessel: { encoding: 'raw', rawLength: 7656, bytes: new Uint8Array(7656) } } } as ServerMessage);
+      h.sch.advanceBy(33);
+    }
+    expect(h.closes).toEqual([CLOSE.slowConsumer]);
+  });
 });
 
 describe('names are static metadata, asked for on demand within the rules', () => {

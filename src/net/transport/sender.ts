@@ -3,7 +3,8 @@
  * transport in frames when its buffered amount is below a high-water mark. A 'latest' message (a key, a
  * delta, the near tier, a list-like view model) replaces a queued message with the same supersede key IN
  * PLACE (never moving behind what followed it), and a key removes the queued deltas it obsoletes; a
- * 'reliable' message is never dropped and keeps its order. Handles that a message needs are queued before it.
+ * 'reliable' message is never dropped and keeps its order, except that an `outcome` operation drops a queued
+ * `outcome` of the same member and queues at the end. Handles that a message needs are queued before it.
  * The queue is capped in bytes and in age (`overflowed`): over a cap the owner closes the socket.
  */
 import type { WireMessage } from '@/core/contracts/net';
@@ -11,7 +12,7 @@ import { WIRE_CONSTANTS } from '@/core/contracts/net';
 import { varUintSize } from '../codec/bytes';
 import { encodeMessage } from '../codec/framing';
 import type { HandleTableOut } from '../codec/handles';
-import { specOf, supersedeKey } from '../codec/messages';
+import { supersedeKey, supersedesAtEnd } from '../codec/messages';
 import type { Transport } from './types';
 
 export interface SenderOptions {
@@ -44,8 +45,7 @@ export interface SenderStats {
 export function recordsOf(m: WireMessage, table: HandleTableOut | null = null): { records: Uint8Array[]; key: string | null } {
   const record = encodeMessage(m, table);
   const handles = table?.takePending() ?? null;
-  const key = specOf(m.type).delivery === 'latest' ? supersedeKey(m) : null;
-  return { records: handles ? [encodeMessage(handles), record] : [record], key };
+  return { records: handles ? [encodeMessage(handles), record] : [record], key: supersedeKey(m) };
 }
 
 export class Sender {
@@ -74,10 +74,11 @@ export class Sender {
     for (let i = 0; i < records.length; i++) this.pushRecord(records[i]!, i === records.length - 1 ? key : null, nowMs);
   }
 
-  /** Queue an encoded record; a non-null key supersedes a queued record with the same key, in place. */
+  /** Queue an encoded record; a non-null key supersedes a queued record with the same key: in place, or (an `outcome` operation) dropped with the newer one at the end. */
   pushRecord(record: Uint8Array, key: string | null, nowMs = 0): void {
     if (key !== null) {
       if (key.startsWith('islandKey:')) this.drop(`islandDelta:${key.slice('islandKey:'.length)}`);
+      if (supersedesAtEnd(key)) this.drop(key);
       const i = this.queue.findIndex((q) => q.key === key);
       if (i >= 0) {
         this.bytesQueued += record.length - this.queue[i]!.record.length;

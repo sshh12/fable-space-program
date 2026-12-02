@@ -35,7 +35,7 @@ import type { SeatResult, Subscriptions } from '@/core/contracts/session';
 import type { DecodeError } from '../codec/bytes';
 import { encodeMessage } from '../codec/framing';
 import { HandleTableOut } from '../codec/handles';
-import { obsoletedKeys, specOf, supersedeKey } from '../codec/messages';
+import { obsoletedKeys, supersedeKey } from '../codec/messages';
 import { clockTickAt } from '../time/sync';
 import type { CloseInfo } from '../transport/types';
 import { CLOSE } from '../transport/types';
@@ -566,8 +566,7 @@ export class ServerSession {
     const record = encodeMessage(m, this.handles);
     const handles = this.handles.takePending();
     if (handles) this.budget.offer(encodeMessage(handles), 0, null, this.now);
-    const key = specOf(m.type).delivery === 'latest' ? supersedeKey(m) : null;
-    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null) });
+    this.budget.offer(record, budgetClassOf(m), supersedeKey(m), this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null) });
   }
 
   /** Release what the budget allows now (`closing`: everything, the socket is about to close). */

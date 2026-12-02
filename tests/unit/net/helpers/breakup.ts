@@ -1,0 +1,115 @@
+/**
+ * A REAL break-up as a shard would send it: the vehicle of the island's own replica tests
+ * (tests/unit/sim-island/replica.test.ts) thrown at the air too steep and too fast, on an authoritative
+ * island that journals its operations. Every operation the island reports becomes an `islandOp` message as it
+ * is (its stamp, its vessel id, its body, its checksum); the island's members become a key every second and
+ * after every step that changed the member set (a delta names a vessel by its slot in the last key), else a
+ * delta. The budget's break-up rows (bandwidth.test.ts) and the `entry-breakup` fixture are made from it.
+ */
+import type { IslandDeltaMessage, IslandEnterMessage, IslandKeyMessage, IslandOpMessage } from '@/core/contracts/net';
+import { Prng } from '@/core/math/hash';
+import { v3 } from '@/core/math/vec3';
+import { quantizePose } from '@/net/codec/quant';
+import { heldControls, SCENE_CRAFT } from '@/net/testing/scenes';
+import type { Island, IslandInput } from '@/sim/island';
+import { controls, input, islandAt, orbiter, PILOT, type Setup } from '../../sim-island/helpers';
+
+const EARTH_MU = 3.986004418e14;
+
+/** One 60 Hz step (two ticks) of a flown break-up. */
+export interface FlownStep {
+  /** The island's tick after the step. */
+  tick: number;
+  ops: IslandOpMessage[];
+  key: IslandKeyMessage | null;
+  delta: IslandDeltaMessage | null;
+  /** Vessel ids in slot order after the step. */
+  members: string[];
+  /** The server island's hash after each of the two ticks that is a control tick (`tick % 4 = 0`), by tick. */
+  hashes: { tick: number; hash: string }[];
+}
+
+/** A flown break-up: the island as its pilot enters it, then every step. */
+export interface Flight {
+  enter: IslandEnterMessage;
+  steps: FlownStep[];
+  /** The pilot's inputs, each applied by the server when it stood at `atTick` (before its step from that tick): a predicting replica applies the same. */
+  inputs: { atTick: number; input: IslandInput }[];
+}
+
+/**
+ * Fly it for `seconds`: `stages` stages gone (7: the capsule; 4: the stack of 42 parts), the entry seeded as
+ * the replica tests seed it, the craft with an id as the directory issues them. `island` is the number the
+ * messages carry. `replica`: for a replica to be held against the flight, it is PILOTED as the replica tests pilot
+ * it (a pitch input and two stage commands at seeded ticks, so the replica's own step makes separations on a
+ * timer) and the island's hash at every control tick is recorded.
+ */
+export function flyBreakup(s: Setup, stages: number, seed: number, seconds: number, islandNumber: number, replica = false): Flight {
+  const rng = new Prng(seed);
+  const island: Island = islandAt(s, 'earth', 'authoritative');
+  island.recordOps = true;
+  island.add(orbiter(s.defs, SCENE_CRAFT, stages, EARTH_MU, 6_371_000 + 35_000 + 25_000 * rng.next(), v3.zero(), { x: -2500 - 3500 * rng.next(), y: -4000 * rng.next(), z: 0 }), { pilot: PILOT, attended: true });
+  const state = island.encode();
+  const enter: IslandEnterMessage = { type: 'islandEnter', island: islandNumber, islandId: island.id, epoch: 1, tick: island.tick, members: island.members.map((m) => m.vessel.id), state: { encoding: 'raw', rawLength: state.length, bytes: state } };
+  const inputs: Flight['inputs'] = [];
+  if (replica) {
+    const p = new Prng(seed * 7919);
+    const first = 5 + Math.floor(60 * p.next());
+    const second = first + 5 + Math.floor(60 * p.next());
+    const pitch = controls({ pitch: 2 * p.next() - 1 });
+    const t0 = island.tick;
+    inputs.push({ atTick: t0, input: { ...input(t0, { kind: 'controls', vesselId: SCENE_CRAFT, controls: pitch, sasHold: null }), seq: 0 } });
+    for (const k of [first, second]) inputs.push({ atTick: t0 + k, input: { ...input(t0 + k, { kind: 'command', vesselId: SCENE_CRAFT, command: { kind: 'stage' } }), seq: k } });
+  }
+  const out: FlownStep[] = [];
+  let seq = 0;
+  let key: IslandKeyMessage | null = null;
+  let keyIds = '';
+  for (let k = 0; k < seconds * 60; k++) {
+    const ops: IslandOpMessage[] = [];
+    const taken: { tick: number; hash: string }[] = [];
+    for (let i = 0; i < 2 && island.members.length > 0; i++) {
+      for (const given of inputs) {
+        if (given.atTick !== island.tick) continue;
+        // A pilot's command makes its separations in the command itself and reports no operation (island-core 1.8).
+        if ((island.applyInput(given.input).report?.ops.length ?? 0) > 0) throw new Error('an input reported operations: they would have to travel before the step of their tick');
+      }
+      for (const op of island.step().ops) ops.push({ type: 'islandOp', island: islandNumber, epoch: 1, tick: op.tick, seq: ++seq, vesselId: op.vesselId, body: op.body, checksum: op.checksum });
+      if (replica && island.tick % 4 === 0) taken.push({ tick: island.tick, hash: island.hash() });
+    }
+    const members = island.members;
+    const ids = members.map((m) => m.vessel.id);
+    const step: FlownStep = { tick: island.tick, ops, key: null, delta: null, members: ids, hashes: taken };
+    if (members.length > 0) {
+      if (key === null || k % 60 === 0 || ids.join('\n') !== keyIds) {
+        key = {
+          type: 'islandKey',
+          island: islandNumber,
+          tick: island.tick,
+          vessels: members.map((m, slot) => {
+            const v = m.vessel;
+            return { slot, pos: { ...v.r }, vel: { ...v.v }, att: { x: Math.fround(v.q.x), y: Math.fround(v.q.y), z: Math.fround(v.q.z), w: Math.fround(v.q.w) }, rate: { x: Math.fround(v.w.x), y: Math.fround(v.w.y), z: Math.fround(v.w.z) }, acc: null, controls: heldControls(0) };
+          }),
+        };
+        keyIds = ids.join('\n');
+        step.key = key;
+      } else {
+        const against = key;
+        step.delta = {
+          type: 'islandDelta',
+          island: islandNumber,
+          tick: island.tick,
+          keyTick: against.tick,
+          vessels: members.map((m, slot) => {
+            const v = m.vessel;
+            const pose = {} as NonNullable<IslandDeltaMessage['vessels'][number]['pose']>;
+            quantizePose(against.vessels[slot]!, island.tick - against.tick, { pos: v.r, vel: v.v, att: v.q, rate: v.w }, pose);
+            return { slot, pose, controls: null, partFast: null, contact: null };
+          }),
+        };
+      }
+    }
+    out.push(step);
+  }
+  return { enter, steps: out, inputs };
+}

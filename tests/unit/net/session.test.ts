@@ -59,6 +59,27 @@ describe('the gateway session', () => {
     expect(t.refusals[0]!.reason).toBe('outOfOrder');
   });
 
+  it('a client that still speaks protocol 3 is told so before any challenge: refused "protocol", "A new version is ready.", and the socket closes', () => {
+    expect(WIRE_PROTOCOL_VERSION).toBe(4);
+    const s = new ServerSession(cfg(), 0, 0);
+    s.messages([{ type: 'hello', protocol: 3, build: 'b', defsHash: 'd', cpuScore: null, resume: null }]);
+    const actions = s.drain();
+    const records = actions.flatMap((a) => (a.kind === 'send' ? a.records : []));
+    // One message, in the layout that never changes (review.test.ts holds its bytes), so a client of any version reads it.
+    expect(records).toHaveLength(1);
+    const f = decodeFrame(new Uint8Array([1, ...records[0]!]), { source: 'server' });
+    expect(f.ok && f.messages).toEqual([{ type: 'refused', reason: 'protocol', text: 'A new version is ready.', retryAfterMs: null, queue: null }]);
+    expect(actions.some((a) => a.kind === 'close')).toBe(true);
+    expect(s.phase).toBe('closed');
+    // The client of protocol 3 ends there: the refusal is final (no reconnect), and the app shows the text.
+    const c = new ClientSession({ protocol: 3, build: 'b', defsHash: 'd', cpuScore: null, accountId: 'a', random: () => 0.5 });
+    c.connect();
+    c.transportOpen();
+    c.messages(f.ok ? (f.messages as ServerMessage[]) : []);
+    expect(c.phase).toBe('refused');
+    expect(c.nextDeadline()).toBeNull();
+  });
+
   it('refuses a handshake that does not finish in time', () => {
     // A client that keeps the socket alive with pings but never answers the challenge.
     const s = new ServerSession(cfg(), 0, 0);

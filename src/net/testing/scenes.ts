@@ -125,6 +125,7 @@ export function stagingOp(island: number, tick: number): IslandOpMessage {
     epoch: 3,
     tick,
     seq: 17,
+    vesselId: SCENE_CRAFT,
     body: { op: 'split', slot: 0, cutJoints: [21], newVesselIds: [`${SCENE_CRAFT}~interstage-s1`] },
     checksum: { partCount: 17, craftHash: 0x9e3779b9, massKg: 162_431.75 },
   };
