@@ -6,6 +6,16 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-02 20:05 UTC, BUILDER 2, TWO NOTICES OF THE LEAD TAKEN WHILE THE RUN STOOD IN THE QUEUE: (1) the pages
+  of a run are the snapshot of the latest commit (this run was queued from a committed state); (2) THE THREE SEA
+  IMAGES ARE SETTLED AS A FACT BY OTHER BUILDERS' RUNS (every daylit-sea checkpoint differs on HEAD for every
+  package: the ocean's round, b2f5f4e9 and 8e35feaf), so NO before-and-after of the reference images is flown:
+  the step `imagesA` of the queued batch is turned into a skip (the batch file is read when the slot is granted),
+  and the images step compares, beside the eight, two views of the same sea that use no session (`leo-day`,
+  `pad-noon`) for the count and the place of what differs. The app's frame is still measured on both arms.
+  universe-directory's commit for request session-switch-2 is in (deab8ef6): the step cost is measured again
+  when the browser run has ended (no CPU job of this builder while its GPU job is queued or running).
+
 - 2026-12-02 19:15 UTC, BUILDER 2 (the lead's answers: request session-switch-1 GRANTED; the deletion waits
   for the step-cost measurement after universe-directory's commit for request session-switch-2). DONE SO FAR,
   each its own commit: ad7274ee `labs/bench/main.ts` (a session takes its place once it is `ready`);
