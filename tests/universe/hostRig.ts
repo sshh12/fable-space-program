@@ -33,9 +33,9 @@ export interface HostRig extends Rig {
   /**
    * A real vessel of `owner` ON the low orbit itself, `ahead` metres ahead of the orbit's reference point along
    * it, entered as a passive row with its head at `tick`: two such vessels keep their distance at every tick,
-   * whatever their heads (the scenarios that meet days ahead stand on it).
+   * whatever their heads (the scenarios that meet days ahead stand on it). `along` adds speed along the orbit.
    */
-  parked(id: string, owner: string | null, ahead: number, tick?: number, stagesFired?: number): { rec: VesselRec; vessel: Vessel };
+  parked(id: string, owner: string | null, ahead: number, tick?: number, stagesFired?: number, along?: number): { rec: VesselRec; vessel: Vessel };
   /** Connect a pilot and seat it in its ship; returns the island the directory opened. */
   seat(accountId: string, vesselId: string, clockId?: string | null): { islandId: string; island: Island; clockId: string };
   /** Move up-time by `seconds` and let the executor bring every island to its plan. */
@@ -66,7 +66,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       const rec = host.enter(vessel, base.earth, base.u.liveTick());
       return { rec, vessel };
     },
-    parked(id, owner, ahead, tick = base.u.liveTick(), stagesFired = CAPSULE) {
+    parked(id, owner, ahead, tick = base.u.liveTick(), stagesFired = CAPSULE, along = 0) {
       const vessel = orbiter(base.defs, id, stagesFired, base.mu, leo);
       for (const c of vessel.crafts) c.ownerId = owner;
       if (owner !== null) base.u.account(owner);
@@ -74,7 +74,8 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       const speed = Math.sqrt(base.mu / leo);
       const angle = (speed / leo) * ((tick - EPOCH) / TPS) + ahead / leo;
       vessel.r = { x: leo * Math.cos(angle), y: leo * Math.sin(angle), z: 0 };
-      vessel.v = { x: -speed * Math.sin(angle), y: speed * Math.cos(angle), z: 0 };
+      // (`along`: metres a second more along the orbit: it closes on what is ahead of it, for the minutes a test looks at.)
+      vessel.v = { x: -(speed + along) * Math.sin(angle), y: (speed + along) * Math.cos(angle), z: 0 };
       const rec = host.enter(vessel, base.earth, tick);
       return { rec, vessel };
     },
