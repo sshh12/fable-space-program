@@ -54,16 +54,22 @@ export interface SpotShadowPass {
  * `castShadow` (a pad's floodlight masts, a lander's lamps); SPOT_SHADOW_MAX of them cast per frame and the
  * others light without a shadow. That is the design, not a fault: nothing is logged for it. Which ones cast:
  *
- *   score = luminous intensity on the axis x the share of the picture its beam can reach
- *           / the squared distance of the source from the camera (floored at a tenth of its range, and at 1 m)
+ *   - A spot's WEIGHT IN THE PICTURE = its intensity on the axis x the share of the picture that the sphere
+ *     round its beam covers (the cone from the source to `range` with the outer half angle; the share falls
+ *     with the square of the distance of WHAT IT LIGHTS and is 1 from inside that sphere). Weight 0, the
+ *     sphere wholly outside the camera's frustum: the light cannot reach a visible pixel and never takes a map.
+ *   - The heaviest cast. Of spots that weigh the same (lamps alike whose beams fill the picture: a pad's
+ *     masts from nearby, a lander's lamps) the brightest at the camera (intensity / squared distance of the
+ *     source, floored at a tenth of its range and at 1 m: the rule as it was before the budget), then the
+ *     earlier of `frame.lights`.
+ *   - A spot that HOLDS a map keeps it, and its layer, until another weighs SPOT_SHADOW_KEEP times as much.
  *
- * The share is that of the sphere round the beam's cone (source to `range`, the outer half angle), 0 when that
- * sphere lies wholly outside the camera's frustum: a light that cannot light a visible pixel never takes a
- * map. A light that holds a map keeps it until another scores SPOT_SHADOW_KEEP times as much (hysteresis: a
- * camera that glides past the point where two masts are equally near does not make their shadows change
- * places, and one that hovers there changes nothing), and it keeps its LAYER while it holds one.
- * Deterministic: equal scores go to the earlier light of `frame.lights`; `restart()` forgets what was held,
- * so a frame-exact capture does not depend on where the camera came from.
+ * The weight is not the distance of the LAMP: by that (the rule as it was) a camera gliding past a mast took
+ * that mast's shadow for the few degrees it was near and gave it back (measured on the pad: 13 changes of the
+ * set in one orbit at 190 m). Masts that light the same vehicle weigh nearly the same from anywhere, so
+ * their shadows stay where they are. Deterministic; `restart()` forgets what was held, so a frame-exact
+ * capture does not depend on where the camera came from, and neither does a shot after a cut (nothing
+ * stands where it stood).
  */
 export const SPOT_SHADOW_KEEP = 1.25;
 
@@ -113,10 +119,15 @@ export function sphereCoverage(center: Vec3, radius: number, x: SpotChoiceView):
   return Math.min(1, (Math.PI * t * t) / ((s.left + s.right) * (s.bottom + s.top)));
 }
 
-/** What a light is worth a map for (see THE BUDGET OF SHADOWED SPOTS). */
-export function spotShadowScore(l: LocalLight, x: SpotChoiceView): number {
+/** A spot's weight in the picture: intensity on the axis x the share of the picture its beam can reach (0: none of it). */
+export function spotShadowWeight(l: LocalLight, x: SpotChoiceView): number {
   const reach = spotReachSphere(l);
-  return (luminousIntensity(l) * sphereCoverage(reach.center, reach.radius, x)) / Math.max(v3.dot(l.posRelCam, l.posRelCam), l.range * l.range * 0.01, 1);
+  return luminousIntensity(l) * sphereCoverage(reach.center, reach.radius, x);
+}
+
+/** A spot's brightness at the camera (the order in which free maps are given). */
+export function spotBrightnessAtCamera(l: LocalLight): number {
+  return luminousIntensity(l) / Math.max(v3.dot(l.posRelCam, l.posRelCam), l.range * l.range * 0.01, 1);
 }
 
 interface HeldSpot {
@@ -157,14 +168,21 @@ export class SpotShadowChooser {
       }
       if (best) slotOf.set(best, h.slot);
     }
-    const scored = candidates.map((light, order) => {
-      const score = spotShadowScore(light, x);
-      return { light, order, score, rank: score * (slotOf.has(light) ? SPOT_SHADOW_KEEP : 1) };
-    });
-    const chosen = scored
-      .filter((c) => c.score > 0)
-      .sort((a, b) => b.rank - a.rank || a.order - b.order)
-      .slice(0, SPOT_SHADOW_MAX);
+    const reaching = candidates
+      .map((light, order) => ({ light, order, weight: spotShadowWeight(light, x), near: spotBrightnessAtCamera(light) }))
+      .filter((c) => c.weight > 0);
+    // The holders stay; the free maps go to the heaviest of the others.
+    const chosen = reaching.filter((c) => slotOf.has(c.light));
+    const holders = new Set(chosen);
+    const waiting = reaching.filter((c) => !slotOf.has(c.light)).sort((a, b) => b.weight - a.weight || b.near - a.near || a.order - b.order);
+    while (chosen.length < SPOT_SHADOW_MAX && waiting.length > 0) chosen.push(waiting.shift()!);
+    // A holder gives way to a spot that weighs SPOT_SHADOW_KEEP times as much (the heaviest first, against the lightest holder).
+    for (const challenger of waiting) {
+      let lightest = -1;
+      for (let i = 0; i < chosen.length; i++) if (holders.has(chosen[i]!) && (lightest < 0 || chosen[i]!.weight < chosen[lightest]!.weight)) lightest = i;
+      if (lightest < 0 || challenger.weight < SPOT_SHADOW_KEEP * chosen[lightest]!.weight) break;
+      chosen[lightest] = challenger;
+    }
     // Holders keep their layers; a newcomer takes the lowest free one.
     const taken = new Set(chosen.map((c) => slotOf.get(c.light)).filter((s): s is number => s !== undefined));
     let free = 0;

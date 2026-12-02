@@ -9,6 +9,7 @@ import {
   type BodyPose,
   type CameraState,
   type FrameContext,
+  type LocalLight,
   type LodObserver,
   type PerfSnapshot,
   type QualityProfile,
@@ -44,7 +45,7 @@ import { createSceneBindings } from './sceneBindings';
 import { BLUE_NOISE_SIZE, FRAME_WGSL, FULLSCREEN_WGSL, GBUFFER_WGSL, MAX_BODIES, NOISE_WGSL, SHINE_RECEIVERS } from './shaders/chunksFrame';
 import { ATMOSPHERE_COMMON_WGSL, BRDF_REGOLITH_WGSL, BRDF_TERRAIN_WGSL, BRDF_WATER_WGSL, BRDF_WGSL, CLOUD_SHADOW_WGSL, ECLIPSE_WGSL, LOCAL_LIGHTS_WGSL, SHADOWS_WGSL, TRANSPARENCY_WGSL, UPSAMPLE_WGSL } from './shaders/chunksLighting';
 import { createShaderLibrary, type CoreShaderLibrary, type Tracked } from './shaders/library';
-import { SpotShadowChooser, SpotShadows } from './shadows/spotShadows';
+import { SPOT_SHADOW_MAX, SpotShadowChooser, SpotShadows } from './shadows/spotShadows';
 import { ShadowSystem } from './shadows/shadowSystem';
 import { createTextureChecked, f16ToF32, generateBlueNoise, MipGenerator, readTexturePixels } from './util/gpu';
 
@@ -245,6 +246,12 @@ export interface CoreRenderer extends Renderer {
    * position in that frame's `frame.lights` and its layer of the map array. A debug read-out.
    */
   spotShadowChoice(): { light: number; slot: number }[];
+  /**
+   * For A/B pictures: the spots at these positions of `frame.lights` cast (in this order, layer 0 first; at
+   * most SPOT_SHADOW_MAX, others ignored) instead of the budget's choice; null gives the choice back. Not
+   * for the game: the positions are those of the frame the caller looked at.
+   */
+  setSpotShadowOverride(lights: readonly number[] | null): void;
   /** Read back a rectangle of the HDR scene target ('hdr', before TAA) or of the resolved TAA output ('resolved'). */
   readHdrPixels(target?: 'hdr' | 'resolved', rect?: { x: number; y: number; width: number; height: number }): Promise<HdrPixels>;
   readHdrStats(target?: 'hdr' | 'resolved'): Promise<{ maxLuminance: number; meanLuminance: number; nanPixels: number }>;
@@ -470,6 +477,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   // Which of them cast: a budget with a stable choice (request shell-menu-5; shadows/spotShadows.ts).
   const spotChooser = new SpotShadowChooser();
   let spotChoice: { light: number; slot: number }[] = [];
+  let spotOverride: number[] | null = null;
   const textures = new TextureManager(device, ctx.assetsUrl, reportError, mips);
   const meshes = createMeshSystem({
     device,
@@ -1080,7 +1088,16 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     shine.push(planetshineAt(camera.positionRoot, near && near.altitude < 0.5 * near.def.radius ? near.body.id : null, snapshot, defs));
     // Spot lights that get a shadow map this frame (after prepare: the features have registered their lights).
     const spotTanY = Math.tan(camera.fovY / 2);
-    const spotPasses = spotShadows.update(spotChooser.choose(frame.lights, { view, side: frustumTangents(spotTanY * (rw / rh), spotTanY, lensShiftOf(camera)) }));
+    const spotChosen = spotChooser.choose(frame.lights, { view, side: frustumTangents(spotTanY * (rw / rh), spotTanY, lensShiftOf(camera)) });
+    const spotPasses = spotShadows.update(
+      spotOverride
+        ? spotOverride
+            .map((i) => frame.lights[i])
+            .filter((l): l is LocalLight => l !== undefined && l.kind === 'spot' && l.dirRelCam !== undefined)
+            .slice(0, SPOT_SHADOW_MAX)
+            .map((light, slot) => ({ light, slot }))
+        : spotChosen,
+    );
     const spotShadowIndex = new Map(spotPasses.map((p) => [p.light, p.index] as const));
     spotChoice = spotPasses.map((p) => ({ light: frame.lights.indexOf(p.light), slot: p.index }));
     packFrameUniforms(frameF32, frameU32, frame, {
@@ -1572,6 +1589,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     },
     meterInput: () => meter.inputSnapshot(),
     spotShadowChoice: () => spotChoice.map((c) => ({ ...c })),
+    setSpotShadowOverride(lights) {
+      spotOverride = lights ? [...lights] : null;
+    },
     exposureInfo() {
       const m = meter.last();
       return { ev100, targetEv100: m.targetEv100, exposure: exposureFromEv100(ev100), litFraction: m.litFraction, histogramWeight: m.histogramWeight, evPrior: m.evPrior, evHistogram: m.evHistogram, outsideFraction: m.outsideFraction, evOutside: m.evOutside, outsideWeight: m.outsideWeight, sunlitFloor: m.sunlitFloor, farGain, farLevel: m.farLevel, farWeight: m.farWeight, sunVisibility: meter.lastSunVisibility(), override: evOverride, hint: evHint };

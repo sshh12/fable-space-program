@@ -839,40 +839,72 @@ test('pad at night: the floodlights that cast, against the rule as it was, and o
   const s = STILLS.find((x) => x.id === '11b-pad-at-night')!;
   const dir = path.join(repoRoot, 'out', 'screens', 'core-support', 'pad-night');
   fs.mkdirSync(dir, { recursive: true });
-  const cells: { label: string; png: Buffer; caption: string }[] = [];
-  const before = path.join(OUT, 'single', '11b-pad-at-night-look2.png');
-  if (fs.existsSync(before)) cells.push({ label: 'BEFORE: recorded 2026-11-24, look 2, the two brightest at the camera cast', png: fs.readFileSync(before), caption: 'out/screens/core-support/curve-ab/single/11b-pad-at-night-look2.png' });
-  for (const look of [2, 0]) {
-    await openPage(page, look === 0 ? `${s.url}&coredebug=1` : withSwitches(s.url, look), { timeoutMs: 300_000 });
-    await s.setup(page);
+  // Three views of the default look: the still (190 m out, low), the menu's night hold (340 m out, 135 m up) from
+  // two sides. In each: the picture as the budget chooses after a cut (AFTER), and the SAME frame with the two
+  // spots the rule as it was would have chosen forced through the debug override (BEFORE), and what differs.
+  await openPage(page, `${s.url}&coredebug=1`, { timeoutMs: 300_000 });
+  await s.setup(page);
+  await exposureSettled(page);
+  const override = (lights: number[] | null): Promise<void> =>
+    page.evaluate(async (l) => {
+      (globalThis as unknown as { __core: { renderer: { setSpotShadowOverride(lights: number[] | null): void } } }).__core.renderer.setSpotShadowOverride(l);
+      await window.__test!.waitFrames(6);
+    }, lights);
+  const rows: { label: string; png: Buffer; caption: string }[][] = [];
+  const views: [string, number, number, number][] = [
+    ['the still (190 m, 8 degrees up)', 35, 8, 190],
+    ['the menu hold (340 m out, 135 m up)', 35, 21.7, 366],
+    ['the menu hold from the other side', 215, 21.7, 366],
+  ];
+  for (const [name, yaw, pitch, distance] of views) {
+    await orbitStack(page, yaw, pitch, distance);
+    await waitIdle(page, 60, 300_000);
     await exposureSettled(page);
-    const png = await page.screenshot();
     const core = await readCore(page);
+    await page.evaluate((ev) => (globalThis as unknown as { __core: { renderer: { setExposureOverride(ev: number | null): void } } }).__core.renderer.setExposureOverride(ev), core.ev100);
+    await page.evaluate(() => window.__test!.waitFrames(6));
     const probe = await spotProbe(page);
-    fs.writeFileSync(path.join(dir, look === 0 ? 'pad-night-default.png' : 'pad-night-look2.png'), png);
-    console.log(`[padnight] look ${core.look}: EV100 ${core.ev100.toFixed(2)}; ${probe.lights} lights, ${probe.asking} spots ask for a shadow; casting ${JSON.stringify(probe.casting)}, the rule as it was ${JSON.stringify(probe.asItWas)}; core.spotShadows ${JSON.stringify(probe.cost)}`);
+    const after = await page.screenshot();
+    await override(probe.asItWas);
+    const before = await page.screenshot();
+    await override(null);
+    const again = await page.screenshot();
+    await page.evaluate(() => (globalThis as unknown as { __core: { renderer: { setExposureOverride(ev: number | null): void } } }).__core.renderer.setExposureOverride(null));
+    const d = differing(before, after);
+    const noise = differing(after, again);
+    const id = name.split(' (')[0]!.replace(/\s+/g, '-');
+    fs.writeFileSync(path.join(dir, `${id}-before.png`), before);
+    fs.writeFileSync(path.join(dir, `${id}-after.png`), after);
+    console.log(`[padnight] ${name}: EV100 ${core.ev100.toFixed(2)}; ${probe.lights} lights, ${probe.asking} spots ask for a shadow; casting ${JSON.stringify(probe.casting)}, the rule as it was ${JSON.stringify(probe.asItWas)}; before against after ${d.pixels} pixels (${(100 * d.share).toFixed(2)} %), after against after ${noise.pixels}; core.spotShadows ${JSON.stringify(probe.cost)}`);
     expect(probe.casting.length).toBe(Math.min(2, probe.asking));
-    cells.push({ label: `AFTER: today, look ${core.look}${look === 0 ? ' (the default)' : ''}; casting ${JSON.stringify(probe.casting)}, as it was ${JSON.stringify(probe.asItWas)}`, png, caption: `EV100 ${core.ev100.toFixed(2)} &middot; ${probe.asking} spots ask &middot; white pixels ${(100 * pictureNumbers(png).white).toFixed(2)} %` });
-    if (look !== 0) continue;
-    // A slow orbit round the stack, there and back: 2 degrees a step at 190 m (6.6 m of camera travel).
-    const changes: string[] = [];
-    let last = probe.casting.join();
-    const walk = async (from: number, to: number, step: number): Promise<void> => {
-      for (let yaw = from; step > 0 ? yaw <= to : yaw >= to; yaw += step) {
-        await orbitStack(page, yaw, 8, 190);
-        await page.evaluate(() => window.__test!.waitFrames(2));
-        const now = (await spotProbe(page)).casting.join();
-        if (now !== last) changes.push(`${yaw} deg [${last}] -> [${now}]`);
-        last = now;
-      }
-    };
-    await walk(35, 395, 2);
-    const there = changes.length;
-    await walk(395, 35, -2);
-    console.log(`[padnight] orbit there (${there} changes) and back (${changes.length - there}): ${changes.join('; ')}`);
-    // A set that flickered would change many times: with n masts round the pad it changes n times a revolution at most.
-    expect(there).toBeLessThanOrEqual(Math.max(2, probe.asking));
-    expect(changes.length - there).toBeLessThanOrEqual(Math.max(2, probe.asking));
+    rows.push([
+      { label: `BEFORE, ${name}: the two brightest at the camera cast, lights ${JSON.stringify(probe.asItWas)}`, png: before, caption: `EV100 ${core.ev100.toFixed(2)} &middot; ${probe.asking} spots ask` },
+      { label: `AFTER, ${name}: the budget's choice, lights ${JSON.stringify(probe.casting)}`, png: after, caption: `${d.pixels} pixels differ from BEFORE (${(100 * d.share).toFixed(2)} % of the frame; two AFTER frames differ in ${noise.pixels})` },
+    ]);
   }
-  await sheet(page, path.join(dir, 'pad-night-before-after.png'), 'The pad at night under its floodlights: before and after the stable choice of the shadowed spots (request shell-menu-5)', [cells], s.reference, 1280);
+  // A slow orbit round the stack, there and back: 2 degrees a step at 190 m (6.6 m of camera travel).
+  const changes: string[] = [];
+  const old: string[] = [];
+  let last = '';
+  let lastOld = '';
+  const walk = async (from: number, to: number, step: number): Promise<void> => {
+    for (let yaw = from; step > 0 ? yaw <= to : yaw >= to; yaw += step) {
+      await orbitStack(page, yaw, 8, 190);
+      await page.evaluate(() => window.__test!.waitFrames(2));
+      const p = await spotProbe(page);
+      const now = p.casting.join();
+      if (last !== '' && now !== last) changes.push(`${yaw} deg [${last}] -> [${now}]`);
+      last = now;
+      if (lastOld !== '' && p.asItWas.join() !== lastOld) old.push(`${yaw}`);
+      lastOld = p.asItWas.join();
+    }
+  };
+  await walk(35, 395, 2);
+  const there = changes.length;
+  const oldThere = old.length;
+  await walk(395, 35, -2);
+  console.log(`[padnight] orbit at 190 m there (${there} changes; the rule as it was ${oldThere}) and back (${changes.length - there}; ${old.length - oldThere}): ${changes.join('; ') || 'no change'}`);
+  expect(there).toBeLessThanOrEqual(4);
+  expect(changes.length - there).toBeLessThanOrEqual(4);
+  await sheet(page, path.join(dir, 'pad-night-before-after.png'), 'The pad at night under its floodlights: the same frames with the spots the old rule chose (left) and the budget\'s choice (right) (request shell-menu-5)', rows, s.reference, 1280);
 });

@@ -605,18 +605,24 @@ test('a night pad with every floodlight in view: casters whose far level of deta
   const there = await sweep(0, 360, 2);
   await saveScreenshot(page, 'render-core', 'lighting-floodlit-night');
   const back = await sweep(360, 0, -2);
-  // Four masts on a square: the set changes four times a revolution, one mast at a time; the way back changes at
-  // other places than the way there (each change is held past the point where the two masts count the same).
-  console.log(`floodlit night pad, the set of casting masts over an orbit: there ${there.map((c) => `${c.yaw} deg [${c.from}] -> [${c.to}]`).join(', ')}; back ${back.map((c) => `${c.yaw} deg [${c.from}] -> [${c.to}]`).join(', ')}`);
-  expect(there.length).toBe(4);
-  expect(back.length).toBe(4);
+  // Four masts alike that light the same tower weigh nearly the same in the picture from anywhere: the set changes
+  // rarely (the rule as it was, the two nearest, changes it four times a revolution and at every near pass of a
+  // mast), one mast at a time, and a change is kept: the way back does not undo it where it was made.
+  console.log(`floodlit night pad, the set of casting masts over an orbit: there ${there.map((c) => `${c.yaw} deg [${c.from}] -> [${c.to}]`).join(', ') || 'no change'}; back ${back.map((c) => `${c.yaw} deg [${c.from}] -> [${c.to}]`).join(', ') || 'no change'}`);
+  expect(there.length).toBeLessThanOrEqual(4);
+  expect(back.length).toBeLessThanOrEqual(4);
   for (const c of [...there, ...back]) expect(c.to.filter((m) => !c.from.includes(m)).length).toBe(1);
-  const gaps = there.map((c, i) => c.yaw - back[back.length - 1 - i]!.yaw);
-  for (const g of gaps) expect(g, `the hold's width in degrees of the orbit (${gaps.join(', ')})`).toBeGreaterThanOrEqual(6);
-  // Inside the first hold a camera that sways changes nothing.
-  const mid = there[0]!.yaw - gaps[0]! / 2;
-  const start = (await at(mid)).masts;
-  for (let i = 0; i < 12; i++) expect((await at(mid + (i % 2 === 0 ? 2 : -2))).masts).toEqual(start);
+  for (const c of there) for (const b of back) expect(Math.abs(c.yaw - b.yaw), `a change at ${c.yaw} deg on the way there and at ${b.yaw} deg on the way back`).toBeGreaterThanOrEqual(6);
+  // A camera that sways changes the set once at most, wherever it sways (about the first change, or at 45 degrees).
+  const mid = there[0]?.yaw ?? 45;
+  let swayed = 0;
+  let last = (await at(mid)).masts;
+  for (let i = 0; i < 12; i++) {
+    const now = (await at(mid + (i % 2 === 0 ? 2 : -2))).masts;
+    if (now.join() !== last.join()) swayed++;
+    last = now;
+  }
+  expect(swayed, 'changes of the set while the camera sways by 2 degrees either way').toBeLessThanOrEqual(1);
   // The two maps' cost with the stand's casters in them (not under the GPU lock: for the hand-off, no line is asserted).
   const cost = await page.evaluate(async () => {
     window.__test!.setDeterministic(false);
