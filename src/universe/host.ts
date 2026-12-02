@@ -153,6 +153,22 @@ export interface HostOptions {
   ownerOf?: (vessel: Vessel, craftId: string) => string | null;
 }
 
+/** An island on its way between two hosts (workers, shards of one build), by value at a tick boundary (7.3). */
+export interface MigratingIsland {
+  islandId: string;
+  clockId: string;
+  tick: number;
+  /** The island in the island codec. */
+  bytes: Uint8Array;
+  /** The count of the island's operations (the wire's `islandOp.seq` goes on from it). */
+  opSeq: number;
+  /** What the sending host kept beside the island: the tick its control-tick work last looked at, the members whose trajectory changed since the last report, which members are copies of a vessel another clock paces, and the order its members came into being in. */
+  upkeepTick: number;
+  replan: string[];
+  clones: string[];
+  orders: [vesselId: string, order: number][];
+}
+
 /** The seat of a pilot aboard a vessel that moves between islands by value. */
 interface CarriedSeat {
   accountId: string;
@@ -1809,6 +1825,52 @@ export class UniverseHost {
       if (waits.length === 0) return plans;
       await Promise.all(waits);
     }
+  }
+
+  /**
+   * MIGRATION BY VALUE, the sending side (7.3): an island leaves this host at a tick boundary as its bytes in
+   * the island codec, with what the receiver goes on from. The directory's record of the island is not
+   * touched (the same id; whoever decides the migration fences the epoch when the receiver is another shard);
+   * this host lets the island go and gives its terrain slots back. Refused (null) while any pair of it is in
+   * contact or soft capture (7.3), and for an unknown island. WHEN to migrate is the executor's
+   * (server-persistence): nothing here decides it.
+   */
+  emigrate(islandId: string): MigratingIsland | null {
+    const h = this.islands.get(islandId);
+    if (!h) return null;
+    if (h.island.captures.length > 0 || h.island.members.some((m) => m.vessel.hold === null && m.vessel.contact.anyContact)) return null;
+    this.flushRun(h);
+    // Which members are copies made for this island of a vessel that another clock paces (the vessel itself is elsewhere).
+    const clones = h.island.members.filter((m) => this.clones.has(m.vessel)).map((m) => m.vessel.id);
+    const out: MigratingIsland = { islandId, clockId: h.clockId, tick: h.island.tick, bytes: h.island.encode(), opSeq: h.opSeq, upkeepTick: h.upkeepTick, replan: [...h.replan].sort(), clones, orders: h.island.members.map((m) => [m.vessel.id, this.orderOf(m.vessel.id)]) };
+    h.island.dispose();
+    this.islands.delete(islandId);
+    this.neighbours.delete(islandId);
+    this.tell('islandClosed', islandId);
+    return out;
+  }
+
+  /**
+   * MIGRATION BY VALUE, the receiving side: the island restored from its bytes is the island that left, and
+   * goes on at the same tick: the same hash at every control tick as if it had never moved (the island codec
+   * holds everything the hash covers; what the host kept beside it travels in `MigratingIsland`). The vessels
+   * the directory holds outside islands are asked of `HostOptions.materialise` when an island needs one.
+   */
+  immigrate(m: MigratingIsland): HostedIsland {
+    if (this.islands.has(m.islandId)) throw new Error(`universe host: island "${m.islandId}" is here already`);
+    const island = decodeIsland(this.islandDeps, m.bytes);
+    if (island.tick !== m.tick) throw new Error(`universe host: the bytes of island "${m.islandId}" are of tick ${island.tick}, not of ${m.tick}`);
+    island.recordOps = this.recordOps;
+    const h: HostedIsland = { id: m.islandId, island, clockId: m.clockId, journal: [], replan: new Set(m.replan), stepRun: 0, opSeq: m.opSeq, behind: false, upkeepTick: m.upkeepTick, terrainWait: false, terrainHold: false, terrainText: null };
+    this.islands.set(h.id, h);
+    for (const [id, order] of m.orders) if (!this.orders.has(id)) this.orders.set(id, order);
+    this.arrivals = Math.max(this.arrivals, ...m.orders.map(([, order]) => order + 1), 0);
+    for (const id of m.clones) {
+      const member = island.member(id);
+      if (member) this.clones.add(member.vessel);
+    }
+    this.tell('islandOpened', h.id, h.clockId, 'migrated');
+    return h;
   }
 
   /** The host is let go (a shard that drains, a universe that ends): every island and far set gives back what it held of the terrain. */
