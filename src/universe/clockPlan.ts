@@ -110,9 +110,13 @@ export function mayLeave(u: UniverseCore, rec: VesselRec, tick: number): { ok: t
 
 /** Move the stored head of a coasting row to `tick` along its coast (a committed conic segment). */
 export function settle(u: UniverseCore, rec: VesselRec, tick: number): void {
-  // The island that holds it has advanced on rails to that tick with it (its record follows the landing).
+  // The island that holds it has advanced on rails to that tick with it (its record follows the landing), WHEN
+  // EVERYTHING IT HOLDS LANDS THERE: a jump of its clock (U8, U9) settles every vessel of the clock, and the
+  // island's tick goes with the last of them. A vessel that goes on ALONE (a jump onto another clock) does not
+  // take the island's tick, nor through it the vessels it leaves behind: they stay at theirs, on their clock.
   const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
-  if (island && island.tick < tick && (island.mergeTick === null || tick <= island.mergeTick)) island.tick = tick;
+  const all = (): boolean => ruleOff('U8.alone') || [...island!.vessels].every((id) => id === rec.id || (u.vessels.get(id)?.headTick ?? tick) >= tick);
+  if (island && island.tick < tick && (island.mergeTick === null || tick <= island.mergeTick) && all()) island.tick = tick;
   if (tick <= rec.headTick || rec.landed) {
     if (rec.landed && tick > rec.headTick) rec.headTick = tick;
     return;

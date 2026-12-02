@@ -7,7 +7,7 @@ import { WARP_LEVELS } from '@/core/contracts/defs';
 import { scheduleTick } from '@/universe/clock';
 import { planChainedJump } from '@/universe/timeRules';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { DAY, TPS, at, beside, circular, coast, crossing, debris, fly, pick, rig, rulesWith, ship, type Rig } from './fixtures';
+import { DAY, TPS, at, beside, circular, coast, coastIsland, crossing, debris, fly, pick, rig, rulesWith, ship, type Rig } from './fixtures';
 import { rule } from './mutation';
 
 const level = (factor: number): number => WARP_LEVELS.indexOf(factor as (typeof WARP_LEVELS)[number]);
@@ -360,6 +360,41 @@ describe('U8: jump, hold, meet', () => {
     rg.u.timeRequest('host', rg.u.tickOf(host), { kind: 'reply', proposalId: link.proposalId!, accept: true });
     expect(rg.u.timeRequest('guest', rg.u.liveTick(), { kind: 'jumpToClock', clockId: host.id }).ok).toBe(true);
     expect(host.members.get('guest')!.bound).toBe(true);
+  });
+
+  // FOUND BY THE SECOND LANE OF THE FUZZER (seed 200: an island "on the live clock" seven hours ahead of it). A
+  // pilot who jumped onto another clock took the TICK of the island she left with her: the directory held that
+  // island, and with it the vessels she left in it (another pilot's craft, a ship she had touched), at the tick
+  // she jumped to, on a clock that was nowhere near it; their heads followed at the island's next report.
+  rule('U8.alone', 'a pilot who jumps onto another clock goes alone: the island she leaves stays at its tick on its clock, and the vessels in it are not moved', async () => {
+    const rg = await rig();
+    const s = circular(rg.mu, 30_000_000);
+    ship(rg, 'a', 'ann', s);
+    ship(rg, 'b', 'bob', beside(s, { x: 400, y: 0, z: 0 }));
+    ship(rg, 'k', 'kim', circular(rg.mu, 36_000_000, 1.1, 2));
+    const ann = fly(rg, 'ann', 'a');
+    const bob = fly(rg, 'bob', 'b');
+    fly(rg, 'kim', 'k');
+    // Kim goes a day ahead on a clock of her own; ann and bob are one island on the live clock.
+    expect(rg.u.timeRequest('kim', rg.u.liveTick(), { kind: 'jumpToTick', tick: rg.u.liveTick() + DAY }).ok).toBe(true);
+    const live = rg.u.liveTick();
+    expect(rg.u.decideMerge(ann.islandId!, bob.islandId!, live)).toBe(true);
+    const island = rg.u.completeMerge(ann.islandId!, bob.islandId!)!;
+    expect([...island.vessels].sort()).toEqual(['a', 'b']);
+    const before = { tick: island.tick, head: rg.u.vessel('b')!.headTick };
+    // Ann jumps onto kim's clock.
+    const kimClock = clockOf(rg, 'kim');
+    expect(rg.u.timeRequest('ann', live, { kind: 'jumpToClock', clockId: kimClock.id })).toMatchObject({ ok: true, clockId: kimClock.id });
+    expect(rg.u.vessel('a')!.headTick).toBe(rg.u.tickOf(kimClock));
+    expect(rg.u.vessel('a')!.islandId).not.toBe(island.id);
+    // The island she left is where it was, on the live clock, with bob in it at his head: it reports the live tick as before.
+    expect([...island.vessels]).toEqual(['b']);
+    expect(island.clockId).toBe('live');
+    expect(island.tick).toBe(before.tick);
+    expect(rg.u.vessel('b')!.headTick).toBe(before.head);
+    expect(coastIsland(rg, island.id, 5)).toBe(rg.u.liveTick());
+    expect(rg.u.vessel('b')!.headTick).toBe(rg.u.liveTick());
+    expect(rg.u.vessel('b')!.headTick).toBeLessThan(live + 10 * TPS);
   });
 
   rule('U8.hold', 'HOLD is rate 0: the pilot stays seated while the vessel is, for every purpose, passive', async () => {

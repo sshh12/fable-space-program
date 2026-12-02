@@ -72,6 +72,7 @@ export const RULE_SWITCHES = {
   'U8.encounter': ['U8/U10', 'a jump across a screened encounter is not refused (timeRules.jumpRefusal)'],
   'U8.arrival': ['U8', 'an arrival that passes something inside Ra + Rb + jumpArrivalClearance is not refused (timeRules.jumpRefusal)'],
   'U8.joinDistance': ['U8', 'a jump onto another pilot\'s clock inside the join distance of an unlinked pilot is not refused (timeRules.jumpToClock)'],
+  'U8.alone': ['U8/U1', 'a vessel that jumps onto another clock takes the tick of the island it leaves with it, and the vessels left in it (clockPlan.settle)'],
   'U8.hold': ['U8', 'at hold the vessel stays attended, on its clock (timeRules.hold)'],
   'U8.meet': ['U8', 'a meeting may be fixed before a pilot\'s head, and the two do not link on arrival (timeRules.askMeet, checkMeet)'],
   'U8b.asked': ['U8b', '(ii) is skipped: the clock asked for is not taken (sessions.seatPilot)'],
