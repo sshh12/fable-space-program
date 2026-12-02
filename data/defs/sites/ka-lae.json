@@ -10,9 +10,9 @@
       "offsetEnu": [0, 0],
       "azimuthDeg": 90,
       "class": "heavy",
-      "$comment": "maxLiftoffMass and maxDiameter are PROVISIONAL: the limits of the heavy class (DEFAULT_PAD_CLASS_LIMITS of the rules contract), stated here as they were written from the one vehicle that exists (2,760 t at lift-off; a 9.0 m stack in a mount that opens 9.56 m). The lead settles them with the fleet's table.",
+      "$comment": "LC-1's own hardware, stated so that a rules document with other class limits does not move it: the launch mount and tower were built around the lunar stack (2,756 t at lift-off, 9.50 m across its widest parts by analyzeVehicle), and the mount opens 9.56 m and takes 3,000 t. The heavy class limits of DEFAULT_PAD_CLASS_LIMITS were set from this pad (request fleet-data-4).",
       "maxLiftoffMass": 3000000,
-      "maxDiameter": 9.5,
+      "maxDiameter": 9.56,
       "flatRadius": 450,
       "blendRadius": 900,
       "shape": {

@@ -1,5 +1,25 @@
 # Hand-off: fleet-data (wave 4.1)
 
+## LC-1'S OWN LIMIT (2026-12-01: request universe-directory-3, item 2)
+
+**The fault.** Ka Lae LC-1 stated `maxDiameter` 9.5 m. The lunar stack that the original mission launches from LC-1
+measures 9.50x m (`analyzeVehicle`), so a spawn of the original vehicle at its own pad was refused.
+
+**The fix.** The pad now states its hardware: 9.56 m and 3,000 t. Its launch mount and tower were built around that
+stack, and the mount opens 9.56 m (the site file's own note). The heavy class limit was set FROM this pad. Stating
+the value on the pad, rather than dropping the override, keeps LC-1 from moving if a rules document changes the
+class.
+
+**The rule that catches it** (tests/unit/fleet/validate.test.ts), with EXACT limits, as a spawn compares:
+- every scenario's vehicle fits the pad its scenario names: class, mass and diameter, against the pad's own limits
+  and its class's;
+- every vehicle fits at least one pad at each site (the menu offers every site);
+- a fixture shows the old 9.5 m refusing the lunar stack.
+
+**Proof that nothing else moved.** The terrain guard is green: heights bit-identical, `pads:*` groups included. On
+a clean copy of HEAD with the site file, `npm run test:mission` passed 39 of 39 at the golden `d534fd6218d2189d`,
+through the cpu gate.
+
 ## REACH ROUND 3 (2026-12-01: request solar-system-sim-5, addendum 2; this section supersedes every reach statement below)
 
 `npx tsx tests/unit/fleet/reachTable.ts` prints the table (about 95 s under the cpu gate), and

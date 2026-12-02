@@ -7,6 +7,9 @@ import type { DefLibrary, PadDef, PartDef, VehicleDef } from '@/core/contracts/d
 import { DEFAULT_PAD_CLASS_LIMITS, DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
+import { padLimitsOf, padOf as sitePad } from '@/core/defs/sites';
+import { presentableVehicleIds } from '@/core/access/presentable';
+import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { validateVehicle } from '@/sim/vessel/validate';
 
 let lib: DefLibrary;
@@ -24,6 +27,51 @@ const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const vehicle = (id: string): VehicleDef => clone(lib.vehicles[id]!);
 const codes = (v: VehicleDef, defs: DefLibrary = lib, context = { rules: PROPOSED }): string[] => validateVehicle(defs, v, context).map((i) => i.code);
 const padOf = (cls: PadDef['class']): PadDef => ({ id: 'test-pad', name: 'Test pad', offsetEnu: [0, 0], azimuthDeg: 90, class: cls, flatRadius: 100, blendRadius: 200, mountHeight: 5, structures: [] });
+
+describe('the vehicles fit the pads they launch from (EXACT limits: a spawn compares without the validator\'s tolerance)', () => {
+  const CLASSES: readonly PadDef['class'][] = ['light', 'medium', 'heavy'];
+  /** Whether a pad takes a vehicle: its class at least the vehicle's, mass and diameter within the pad's own limits AND its class's. */
+  const fits = (pad: PadDef, v: VehicleDef, rules: UniverseRules): string | null => {
+    const caps = analyzeVehicle(lib, v, { rules });
+    const own = padLimitsOf(pad, rules);
+    const cls = rules.pads.classLimits[pad.class];
+    if (CLASSES.indexOf(caps.padClass) > CLASSES.indexOf(pad.class)) return `a ${caps.padClass} vehicle on a ${pad.class} pad`;
+    for (const [name, lim] of [['the pad', own], ['its class', cls]] as const) {
+      if (caps.massWet > lim.maxLiftoffMass) return `${(caps.massWet / 1000).toFixed(1)} t over the ${(lim.maxLiftoffMass / 1000).toFixed(1)} t of ${name}`;
+      if (caps.diameter > lim.maxDiameter) return `${caps.diameter.toFixed(4)} m over the ${lim.maxDiameter} m of ${name}`;
+    }
+    return null;
+  };
+
+  it('every scenario\'s vehicle fits the pad its scenario names (Ka Lae LC-1 takes the lunar stack it was built around)', () => {
+    const rules = lib.rules?.['default'] ?? DEFAULT_UNIVERSE_RULES;
+    expect(Object.keys(lib.scenarios).length).toBeGreaterThan(10);
+    for (const s of Object.values(lib.scenarios)) {
+      const pad = sitePad(lib.sites[s.site]!, s.pad);
+      expect(fits(pad, lib.vehicles[s.vehicle]!, rules), `${s.id}: ${s.vehicle} on ${s.site} ${pad.id}`).toBeNull();
+    }
+    // the case that was wrong: the original vehicle on its own pad, against the pad's own limit
+    const lc1 = sitePad(lib.sites['ka-lae']!, 'lc-1');
+    expect(analyzeVehicle(lib, lib.vehicles['meridian-lunar']!).diameter).toBeLessThanOrEqual(padLimitsOf(lc1, rules).maxDiameter);
+  });
+
+  it('every vehicle the menu offers fits at least one pad at each site (the menu offers every site)', () => {
+    const rules = lib.rules?.['default'] ?? DEFAULT_UNIVERSE_RULES;
+    const offered = presentableVehicleIds(lib);
+    for (const id of Object.keys(lib.vehicles)) {
+      for (const site of Object.values(lib.sites)) {
+        const ok = site.pads.filter((p) => fits(p, lib.vehicles[id]!, rules) === null).map((p) => p.id);
+        expect(ok.length, `${id} at ${site.id}${offered.includes(id) ? ' (offered)' : ''}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('a pad narrower than its vehicle is caught: LC-1 at the 9.5 m it stated before 2026-12-01 refuses the lunar stack', () => {
+    const rules = lib.rules?.['default'] ?? DEFAULT_UNIVERSE_RULES;
+    const narrow = { ...sitePad(lib.sites['ka-lae']!, 'lc-1'), maxDiameter: 9.5 };
+    expect(fits(narrow, lib.vehicles['meridian-lunar']!, rules)).toMatch(/over the 9.5 m of the pad/);
+  });
+});
 
 describe('validateVehicle: the fleet', () => {
   it('reports nothing for the eight vehicles under the class limits proposed from the fleet table', () => {

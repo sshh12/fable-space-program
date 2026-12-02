@@ -216,7 +216,7 @@ describe('definition loader', () => {
       const rules = { ...DEFAULT_UNIVERSE_RULES, pads: { ...DEFAULT_UNIVERSE_RULES.pads, classLimits: { ...DEFAULT_PAD_CLASS_LIMITS, medium: { maxLiftoffMass: 9e5, maxDiameter: 8 } } } };
       expect(padLimitsOf(k.pads[0]!, rules)).toEqual({ maxLiftoffMass: 9e5, maxDiameter: 8 });
       expect(padLimitsOf(own.pads[0]!, rules)).toEqual({ maxLiftoffMass: 9e5, maxDiameter: 5 });
-      // The repository's pad: the heavy class's limits, stated on the pad as provisional numbers.
+      // The repository's pads: limits finite and positive (LC-1 states its own mount: 3,000 t and 9.56 m).
       const lib = await loadDefs(fsDefSource());
       for (const site of Object.values(lib.sites)) for (const p of site.pads) {
         const limits = padLimitsOf(p, lib.rules!['default']);
