@@ -1424,3 +1424,42 @@ restated; `states.spec` on `shoreline`, 8 loads: one picture). Looked at: `dawn-
   widths 0.05 to 0.17 of a cell).
 - **The capsule's image** in the lab's `splash`: a soft pale smear under the float, torn by the ripples, where
   the grey column with ruled sides was (finding 9 of the round-2 critique).
+
+### 17.6 Numbers, before and after
+
+Before = the batch of 15:55 on the tree as the round found it (2936f2d1); after = the batch of 17:12 (b2f5f4e9,
+the first form of the mirror under cloud; the second form, 8e35feaf, changes the cloudy rows again and is run by the
+batch queued at 18:24: its log is `out/scratch/ocean/batch3.log`).
+
+| What (scene-linear unless said) | before | after |
+|---|---|---|
+| `ocean-climb-2m`: far sea / the sky's band over the horizon (core-9's bands; `climb.spec.ts`) | 0.100 (core-9) | 0.226 |
+| `ocean-climb-2m`: the sea's median / the sky's median | 0.047 | 0.067 |
+| `ocean-climb-2m`: near sea / that band; the meter's EV | 0.011; 10.84 | 0.013; 12.15 (the sky has its clouds again) |
+| `ocean-climb-200m`: far sea / band; sea's median / sky's median; near sea / band | 0.165; 0.070; 0.016 | 0.286; 0.098; 0.019 |
+| Splashdown under overcast, sun 35 deg (`overcast.spec.ts`): sea under the horizon / sky; near water / sky | 0.160; 0.061 | 0.316; 0.091 |
+| the same, sun 12 deg | 0.078; 0.031 | 0.162; 0.047 |
+| Fair weather with every package (12 S 100 W) | 0.160; 0.041 | 0.212; 0.051 |
+| Clear sky, ocean lab `midday` (the photograph: 0.45 on the display) | 0.276; 0.066 | 0.317; 0.069 |
+| `integrated-capsule-at-the-water`, display-referred: sea under the horizon; near water | 0.21 x; 0.06 x the sky | 0.41 x; 0.09 x |
+| Dawn, sun 8 deg, into the sun (`dawn.spec.ts`): EV; sky above the horizon (display Y) | 9.65; 0.989 | 12.26; 0.895 |
+| Dawn, sun 3 deg, into the sun: EV; sky | 11.13; 0.888 | 11.42; 0.852 |
+| Hand-over at fadeStart (limit 2 %): from 6 km worst; from 500 m worst; band | 0.94 %; 0.16 %; 0.12 % (round 3) | 0.92 %; 0.12 %; 0.12 %; beyond fadeEnd identical |
+| LEO glint width / Cox-Munk; whitecaps frozen / running; climb ring | 1.082; 1.27 / 1.11; 1.37 | 1.085; 1.26 / 1.11; 1.366 |
+
+The near sea looked down on barely moved, as it should: at 35 to 50 degrees water mirrors 2 to 4 per cent.
+
+**Perf** (2560 x 1440, the only job on the GPU; `ocean.perf.spec.ts`, after = b2f5f4e9): water pass p50 1.017 ms at
+the lab's splashdown and 1.335 ms above the coast, against 0.688 / 0.888 on 2026-11-12 and the waiver's ceilings of
+0.73 / 0.94: THE WAIVED LINES ARE NOT HELD, and the budget test fails on them. How much of it is this round's is not
+measured cleanly yet: every term of the profile that the round did not touch is 1.2 to 1.8 times its number of
+2026-11-12 as well (foam 0.038 -> 0.062, wave layers 0.051 -> 0.067, the floor 0.081 -> 0.098; other packages have
+committed into the pass's inputs since: the lens shift in every ray, look 3), and the budget table's own row
+(recorded 2026-12-02 07:54, before this round) has the ocean at 1.105 ms at the integration lab's splashdown
+against its line of 0.9. What the profile says is the round's: the cloud lookup 0.070 / 0.083 (was 0.015 / 0.016;
+the second form of the mirror takes it out wherever the sun reaches the water, which is all of the perf scenes),
+the ambient term 0.200 / 0.240 (0.085 / 0.097), and "the evaluated field and the far-wave bank by being in the
+shader" 0.33 / 0.47 (0.06 / 0.04). The profile now ends with three more rows for exactly this (the chunk without
+the mirror's cloud terms, without the meander, and the shipped pass measured again), and the queued batch runs
+the budget table's rows `splashdown` and `pad lift-off` with `BUDGET_COMPARE=1`. `brdf_water` in the core's
+lighting: LEO +0.187 ms p50 (was +0.173), 10 km +0.316 (+0.281). FFT 0.062 ms, 10 km and LEO 0: held.
