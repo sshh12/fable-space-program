@@ -67,8 +67,8 @@ export const FIELD = {
   lineInBundle: 0.55,
   lineOutside: 0.12,
   /** A filament's half-width in cells, from..to; the widest it gets on the sea (m). */
-  lineHalfMin: 0.045,
-  lineHalfMax: 0.14,
+  lineHalfMin: 0.05,
+  lineHalfMax: 0.17,
   lineHalfCap: 220,
   /**
    * Filaments fade out where the current is slower than this (|grad psi| per m, from..to): around the centre of an
@@ -91,7 +91,7 @@ export const FIELD = {
   /** Scale of the noise that makes a filament strong in one stretch and faint in the next (each has its own level). */
   linePatch: 2600,
   /** Covered fraction (times strength) where a footprint holds many filaments. */
-  lineMean: 0.011,
+  lineMean: 0.013,
   /**
    * Fronts: the level set frontLevel of a noise of this scale, bent by the currents (frontBend x psi); calm water
    * behind it returns to the open sea's roughness over frontTail (m); the edge itself is frontEdge (m) wide.
@@ -178,11 +178,11 @@ export const fieldOctave = (footprint: number, scale: number): number => 1 - smo
 
 /**
  * Fraction of a footprint `fp` (in noise units) centred `dist` (noise units, >= 0) from a line that lies within
- * `half` of the line. Its edges are soft even where the footprint is sharp: full within 0.4 of the half width,
- * nothing from 1.6 of it (a film thins out towards its edge; a ruled edge reads as a drawn line).
+ * `half` of the line. Its edges are soft even where the footprint is sharp: full on the line itself only, half at
+ * the half width, nothing from twice it (a film thins out towards its edge; a ruled edge reads as a drawn line).
  */
 export function lineCover(dist: number, half: number, fp: number): number {
-  const w = Math.max(fp, 1.2 * half, 1e-9);
+  const w = Math.max(fp, 2 * half, 1e-9);
   const lo = Math.max(dist - 0.5 * w, -half);
   const hi = Math.min(dist + 0.5 * w, half);
   return saturate((hi - lo) / w);

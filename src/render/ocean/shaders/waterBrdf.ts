@@ -85,6 +85,9 @@ export interface WaterBody {
  * TWO_PI, sq). Included by the brdf chunk and by the bake of the field texture (fieldWgsl.ts).
  */
 export const WATER_FIELD_WGSL = /* wgsl */ `
+// true = the shipped field; false = slick filaments on the bare streamlines, without their meander (a perf probe
+// of OceanDebug.setFieldMeander: what the meander's two noise lookups cost a pass by being in its shader).
+const WATER_FIELD_MEANDER = true;
 /// A point in the wind chart of a body (a Mercator chart of its sea-level sphere, x along the compass direction the
 /// wind blows toward, y across it to the right; metres at the equator), split so that float32 keeps it exact: the
 /// coordinates of an ORIGIN near the point (large; the same for every pixel of a frame) and the offset of the point
@@ -192,9 +195,9 @@ fn waterChartNoise(ch: WaterChart, scale: vec2f, o: vec2f, seed: i32) -> f32 {
 /// Weight of a noise octave of period 'scale' (m) seen with 'footprint' (m): 1 well resolved, 0 below about two pixels.
 fn waterOctave(footprint: f32, scale: f32) -> f32 { return 1.0 - smoothstep(0.25, 0.6, footprint / scale); }
 /// Fraction of a footprint 'fp' (noise units) centred 'dist' from a line that lies within 'hw' of the line (the
-/// line's edges soft even where the footprint is sharp: full within 0.4 hw, nothing from 1.6 hw).
+/// line's edges soft even where the footprint is sharp: full on the line itself, half at hw, nothing from 2 hw).
 fn waterLineCover(dist: f32, hw: f32, fp: f32) -> f32 {
-  let w = max(max(fp, 1.2 * hw), 1e-9);
+  let w = max(max(fp, 2.0 * hw), 1e-9);
   return saturate((min(dist + 0.5 * w, hw) - max(dist - 0.5 * w, -hw)) / w);
 }
 
@@ -240,8 +243,8 @@ fn waterFieldRaw(ch: WaterChart, q: vec4f, fpS: vec2f, vh: vec2f) -> f32 {
     // streamline itself, spread over the band it wanders in (blur: the variance, in psi^2, of what has faded).
     var psiL = st.psi;
     var gL = st.g;
-    let om0 = waterOctave(fpM, ${f(FIELD.meander0)});
-    let om1 = waterOctave(fpM, ${f(FIELD.meander1)});
+    let om0 = select(0.0, waterOctave(fpM, ${f(FIELD.meander0)}), WATER_FIELD_MEANDER);
+    let om1 = select(0.0, waterOctave(fpM, ${f(FIELD.meander1)}), WATER_FIELD_MEANDER);
     if (om0 > 0.0) {
       let m0 = waterNoise2G(ch.base / ${f(FIELD.meander0)}, ch.d / ${f(FIELD.meander0)} + vec2f(8.3, 1.7), 31);
       psiL += ${f(FIELD.meanderA0)} * om0 * m0.x;
@@ -374,44 +377,48 @@ fn waterPixelRay(s: Surface) -> vec3f {
   let pixUv = (floor((pu.xy + vec2f(0.5, -0.5) * frame.jitter.zw) * frame.renderSize.xy) + 0.5) * frame.renderSize.zw;
   return normalize(viewRay(pixUv));
 }
-/// The cloud that a ray from the water point along 'dir' meets, as the lighting of the scene has it (chunk
-/// "cloud_shadow", looked up where waterCloudLook says): rgb = the luminance of its under-side (cd/m^2), a = the
-/// share of the sky behind it that shows through. See waterSkyRadiance.
-fn waterCloudAlong(s: Surface, dir: vec3f) -> vec4f {
+/// What a water surface mirrors under cloud (see waterSkyRadiance): a = the share of the published sky, rgb = what
+/// it mirrors besides (cd/m^2). The sun's share on the water itself and the cloud the sea's mirrored ray meets,
+/// both from the lighting of the scene (chunk "cloud_shadow"); nothing is looked up along the ray where the sun
+/// reaches the water in full.
+fn waterCloudAlong(s: Surface) -> vec4f {
   if (s.bodyIndex < 0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   let b = frame.bodies[s.bodyIndex];
   let sunDir = b.sunDir.xyz;
   let r = b.center.w + s.altitude;
-  let look = waterCloudLook(s.pos, s.up, r, dir, sunDir, s.bodyIndex);
+  let beam = cloudLight(s.pos, s.bodyIndex, s.up, r, sunDir).x;
+  if (beam >= 0.999) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  let look = waterCloudLook(s, r, sunDir);
   let cl = cloudLight(look.xyz, s.bodyIndex, s.up, length(look.xyz - b.center.xyz), sunDir);
-  let show = pow(clamp(cl.x, 0.0, 1.0), look.w);
   let muS = dot(s.up, sunDir);
-  if (cl.y - cl.x <= 0.0 || muS <= 0.0) { return vec4f(0.0, 0.0, 0.0, show); }
-  let sunE = frame.sunIlluminance.rgb * atmosphereSunTransmittance(transmittanceLut, u32(s.bodyIndex), r, muS) * sunVisibility(s.pos, sunDir);
+  var sunE = vec3f(0.0);
+  if (muS > 0.0) { sunE = frame.sunIlluminance.rgb * atmosphereSunTransmittance(transmittanceLut, u32(s.bodyIndex), r, muS) * sunVisibility(s.pos, sunDir); }
   var skyE = vec3f(0.0);
   let layer = i32(b.fixedX.w);
   if (layer >= 0 && r < b.prevCenter.w) {
     skyE = textureSampleLevel(skyIrradianceLut, linearClamp, skyIrradianceUvFromRMuS(max(r, b.center.w), muS, b.center.w, b.prevCenter.w), layer, 0.0).rgb;
   }
-  return vec4f(waterCloudTerms(cl, sunE, muS, skyE).rgb / PI, show);
+  return waterCloudMirror(beam, cl, look.w, sunE, muS, skyE);
 }`;
 const PIXEL_AND_CLOUD_FROM_PASS = /* wgsl */ `
-// Set by the pass: the uv of the pixel's centre; the sun's illuminance at the water after the air and the eclipses
-// and before the clouds, and the clear sky's irradiance of a horizontal face there (what waterCloudTerms needs:
-// the pass has both for its own lighting); 0 = no cloud lookup at all (the pass's profiling switch).
+// Set by the pass: the uv of the pixel's centre; the share of the sun's beam that reaches the water point (x of the
+// pass's own cloud light; 1 = no cloud lookup of the mirror at all, which is also its profiling switch); the
+// sun's illuminance at the water after the air and the eclipses and before the clouds, and the clear sky's
+// irradiance of a horizontal face there (the pass has all of them for its own lighting).
 var<private> waterPixelUv: vec2f = vec2f(0.5);
+var<private> waterCloudBeam: f32 = 1.0;
 var<private> waterCloudSun: vec3f = vec3f(0.0);
 var<private> waterCloudSky: vec3f = vec3f(0.0);
-var<private> waterCloudOn: f32 = 1.0;
 fn waterPixelRay(s: Surface) -> vec3f { return normalize(viewRay(waterPixelUv)); }
-/// As the deferred variant's, with the pass's own sun and sky: one cloud lookup, where the mirrored ray meets the layer.
-fn waterCloudAlong(s: Surface, dir: vec3f) -> vec4f {
-  if (waterCloudOn == 0.0 || s.bodyIndex < 0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+/// As the deferred variant's, with the pass's own beam, sun and sky: one cloud lookup, where the sea's mirrored ray
+/// meets the layer, and none where the sun reaches the water in full.
+fn waterCloudAlong(s: Surface) -> vec4f {
+  if (waterCloudBeam >= 0.999 || s.bodyIndex < 0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   let b = frame.bodies[s.bodyIndex];
   let sunDir = b.sunDir.xyz;
-  let look = waterCloudLook(s.pos, s.up, b.center.w + s.altitude, dir, sunDir, s.bodyIndex);
+  let look = waterCloudLook(s, b.center.w + s.altitude, sunDir);
   let cl = cloudLight(look.xyz, s.bodyIndex, s.up, length(look.xyz - b.center.xyz), sunDir);
-  return vec4f(waterCloudTerms(cl, waterCloudSun, dot(s.up, sunDir), waterCloudSky).rgb / PI, pow(clamp(cl.x, 0.0, 1.0), look.w));
+  return waterCloudMirror(waterCloudBeam, cl, look.w, waterCloudSun, dot(s.up, sunDir), waterCloudSky);
 }`;
 
 /** Rows of WATER_BODY per frame body. */
@@ -422,7 +429,9 @@ const BODY_ROWS = 4;
  * null = no ocean). `fieldFromPass`: the variant of the forward near-field pass ("ocean_water_forward"), which
  * reads the roughness field from the private `waterFieldValue` its fragment shader sets.
  */
-export function buildWaterBrdfWgsl(bodies: readonly (WaterBody | null)[], options: { directSpecular?: boolean; fieldFromPass?: boolean; cloudMirror?: boolean; probeLean?: boolean } = {}): string {
+export function buildWaterBrdfWgsl(bodies: readonly (WaterBody | null)[], options: { directSpecular?: boolean; fieldFromPass?: boolean; cloudMirror?: boolean; probeLean?: boolean; meander?: boolean } = {}): string {
+  // (A perf probe: the field without the filaments' meander. The bake of the field texture keeps it.)
+  const fieldWgsl = options.meander === false ? WATER_FIELD_WGSL.replace('const WATER_FIELD_MEANDER = true;', 'const WATER_FIELD_MEANDER = false;') : WATER_FIELD_WGSL;
   const rows: string[] = [];
   const farA: string[] = [];
   const farB: string[] = [];
@@ -506,23 +515,49 @@ fn waterCloudTerms(cl: vec2f, sunE: vec3f, muS: f32, skyE: vec3f) -> vec4f {
   let whole = beam + skyE;
   return vec4f(whole * (luminance(beam) * share / max(luminance(whole), 1e-9)), cl.x);
 }
-/// Where to ask the lighting's cloud light (cloudLight) for the cloud that a ray from the water point 'pos' (local
-/// vertical 'up', distance 'r' from the body's centre) along 'dir' meets: xyz = the point from which the sun is seen
-/// through the place where the ray crosses the cloud layer's mid-height (cloudLight follows the sun's ray from the
+/// Where to ask the lighting's cloud light (cloudLight) for the cloud that the sea around the water point 's'
+/// (distance 'r' from the body's centre) mirrors the eye into: xyz = the point from which the sun is seen through
+/// the place where the mirrored ray crosses the cloud layer's mid-height (cloudLight follows the sun's ray from the
 /// point it is given up to the layer: from this one it arrives where the mirrored ray does); w = the power that
 /// turns the beam's share there into the share of the sky behind the cloud that shows along the ray (the optical
-/// depth the beam met, taken along the ray instead: mu_sun / mu_ray, with cloudLight's own floor on mu_sun). A ray
-/// lower than 4.6 degrees counts as that high: the layer is met within 12.5 times its height (25 km for a base
-/// of 2 km: inside the near shadow map or its coverage map, and near enough for the layer to be flat). A body
-/// without a cloud layer, or water above it: the water point itself.
-fn waterCloudLook(pos: vec3f, up: vec3f, r: f32, dir: vec3f, sunDir: vec3f, bodyIndex: i32) -> vec4f {
-  let muF = max(dot(up, sunDir), 0.05);
-  let du = dot(dir, up);
+/// depth the beam met, taken along the ray instead: mu_sun / mu_ray, with cloudLight's own floor on mu_sun).
+/// The ray is that of the sea as a WHOLE: the flat sea's mirror ray turned by all of the sea's slopes (waterMirror's
+/// turn with the full Cox-Munk variance), not the ray of the pixel's own wave face: the clouds stand in the water
+/// as the blurred image a rough sea gives, and a wave face does not fetch a cloud kilometres from its neighbour's
+/// (tried first: patches with the outlines of the facets). A ray lower than 4.6 degrees counts as that high: the
+/// layer is met within 12.5 times its height (25 km for a base of 2 km: inside the near shadow map or its coverage
+/// map, and near enough for the layer to be flat). A body without a cloud layer, or water above it: the water point.
+fn waterCloudLook(s: Surface, r: f32, sunDir: vec3f) -> vec4f {
+  let muF = max(dot(s.up, sunDir), 0.05);
+  let sigma = sqrt(0.5 * waterCoxMunk(s));
+  let x = max(dot(s.v, s.up), 1e-4) / sigma;
+  let mirror = reflect(-s.v, s.up);
+  let dir = normalize(mirror + (s.up - mirror * dot(mirror, s.up)) * (sigma * 2.0 * (1.0 - x / 1.7) / (1.0 + 0.25 * x * x)));
+  let du = dot(dir, s.up);
   let muD = max(du, 0.08);
-  if (i32(frame.cloudFar.x) != bodyIndex || frame.cloudFar.y <= r) { return vec4f(pos, muF / muD); }
+  if (i32(frame.cloudFar.x) != s.bodyIndex || frame.cloudFar.y <= r) { return vec4f(s.pos, muF / muD); }
   let rise = frame.cloudFar.y - r;
-  let q = pos + (dir - up * du) * (rise / muD) + up * rise;
+  let q = s.pos + (dir - s.up * du) * (rise / muD) + s.up * rise;
   return vec4f(q - sunDir * (rise / muF), muF / muD);
+}
+/// The sky a water surface mirrors under cloud, as two factors (waterSkyRadiance): a = the share of the published
+/// sky, rgb = what it mirrors besides (cd/m^2). 'beam' = the share of the sun's beam on the water itself; 'cl' =
+/// the cloud light where the sea's mirrored ray meets the layer, 'power' = waterCloudLook().w; the sun's illuminance
+/// at the water before the clouds, its zenith cosine, the clear sky's irradiance of a horizontal face.
+///  - Where the sun reaches the water (beam 1) the published sky is the sky: its clouds are sunlit ones, as the
+///    table's own model draws them.
+///  - Where a cloud keeps the sun off the water, the clouds about are seen from under their shade. The ray's cloud
+///    shows its under-side: a diffuse sheet that sends down what the lighting says the cloud passes on, E / pi in
+///    every direction, in the colour of what falls on it (waterCloudTerms). The sky behind it shows by the beam's
+///    share taken along the ray ('show'): the published sky where the ray is clear or nearly so (from 0.6 of it),
+///    and the clear sky's MEAN luminance through thinner veils, where the published table holds a bright cloud of
+///    its own model in that direction, which would be mirrored a second time.
+fn waterCloudMirror(beam: f32, cl: vec2f, power: f32, sunE: vec3f, muS: f32, skyE: vec3f) -> vec4f {
+  let lit = saturate(beam);
+  let show = pow(clamp(cl.x, 0.0, 1.0), power);
+  let clear = smoothstep(0.6, 1.0, show);
+  let under = waterCloudTerms(cl, sunE, muS, skyE).rgb / PI;
+  return vec4f((skyE * ((1.0 - clear) * show / PI) + under) * (1.0 - lit), lit + (1.0 - lit) * clear * show);
 }
 ${options.fieldFromPass ? PIXEL_AND_CLOUD_FROM_PASS : PIXEL_AND_CLOUD_PER_PIXEL}
 
@@ -530,7 +565,7 @@ fn waterBodyParam(s: Surface, k: u32) -> vec4f { return WATER_BODY[u32(max(s.bod
 fn waterWind(s: Surface) -> f32 { return frame.bodies[max(s.bodyIndex, 0)].ocean.a; }
 fn waterCoxMunk(s: Surface) -> f32 { return 0.003 + 0.00512 * waterWind(s); }
 
-${WATER_FIELD_WGSL}
+${fieldWgsl}
 ${options.fieldFromPass ? FIELD_FROM_PASS : FIELD_PER_PIXEL}
 
 /// What is evaluated once per shaded point and shared by every light and the ambient term.
@@ -852,24 +887,25 @@ fn waterBodyAmbient(s: Surface, a: AmbientInput) -> WaterBody {
 
 /// The sky a water surface mirrors along 'dir' (cd/m^2), blurred over a GGX lobe of alpha 'alpha': the sky the
 /// camera would see in that direction (lead decision of 2026-12-02; request core-9), as near as what is published
-/// allows (request ocean-14 asks the atmosphere for the drawn sky by direction). Where the ray meets no cloud, the
-/// published sky (waterSkyTable) as it is. Where it meets one (waterCloudAlong: the lighting's cloud light looked
-/// up THERE, not over the water point: a cumulus that stands in the sun's beam over the water shades the water
-/// and hides nothing of the sky the water mirrors; one that stands in the mirrored direction does), the cloud's
-/// under-side, with the published sky behind it by the share the cloud lets through along the ray. The under-side
-/// has the luminance of a diffuse sheet that sends down what the lighting says the cloud passes on, E / pi in every
-/// direction (waterCloudTerms): the cloud march draws a deck that even from overhead to the horizon (2,586 to
-/// 2,643 cd/m^2 in the splashdown under overcast, request core-9; until this round the mirror halved it towards the
-/// horizon, and the far sea stood at a sixth of its sky). The published tables are not that sky under cloud: they
-/// carry a cloud base of their own model and the SUNLIT air of a clear day in front of it; mirrored as they are, a
-/// sea under an overcast came out 1.5 times brighter than the deck above it (visual round 3,
+/// allows (request ocean-14 asks the atmosphere for the drawn sky by direction). Where the sun reaches the water,
+/// the published sky (waterSkyTable) as it is, sunlit clouds included. Where a cloud keeps the sun off the water
+/// (waterCloudAlong, waterCloudMirror), the cloud that the sea's mirrored ray meets is looked up THERE, not over
+/// the water point (a cumulus in the sun's beam shades the water and hides nothing of the sky the water mirrors;
+/// one that stands in the mirrored direction does): its under-side, a diffuse sheet that sends down what the
+/// lighting says the cloud passes on, E / pi in every direction (the cloud march draws a deck that even from
+/// overhead to the horizon: 2,586 to 2,643 cd/m^2 in the splashdown under overcast, request core-9; until this
+/// round the mirror halved it towards the horizon, and the far sea stood at a sixth of its sky), with the sky
+/// behind it by the share the cloud lets through along the ray. The published tables are not that sky under
+/// cloud: they carry a cloud base of their own model and the SUNLIT air of a clear day in front of it; mirrored
+/// as they are, a sea under an overcast came out 1.5 times brighter than the deck above it (visual round 3,
 /// tests/browser/ocean/overcast.spec.ts). Energy: the mirrored field never holds more than the published sky and
-/// the light the lighting says the cloud passes on together; it is the published sky to the bit where the ray meets
-/// no cloud and the under-side alone where the cloud is closed; brdfWaterAmbient reflects the Fresnel share of it.
+/// the clear sky's mean and the light the cloud passes on together; it is the published sky to the bit where the
+/// sun reaches the water, and the under-side alone under a closed deck; brdfWaterAmbient reflects the Fresnel
+/// share of it.
 fn waterSkyRadiance(s: Surface, dir: vec3f, alpha: f32) -> vec3f {
   let sky = waterSkyTable(s, dir, alpha);
   if (WATER_CLOUD_MIRROR == 0.0) { return sky; }
-  let cl = waterCloudAlong(s, dir);
+  let cl = waterCloudAlong(s);
   return sky * cl.a + cl.rgb;
 }
 

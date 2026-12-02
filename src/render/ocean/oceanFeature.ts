@@ -121,6 +121,12 @@ export interface OceanDebug {
    * presence costs (ocean.perf.spec.ts, profile). The picture towards fadeStart is wrong while it is on.
    */
   setForwardProbe(on: boolean): void;
+  /**
+   * Perf probe: false re-registers brdf_water (both variants) with the slick filaments on their bare streamlines,
+   * without the meander, to measure what its two noise lookups cost a pass (ocean.perf.spec.ts, profile). The
+   * baked field keeps it; the picture towards fadeStart and on the far sheet is another while it is off.
+   */
+  setFieldMeander(on: boolean): void;
   /** false: resetTemporal does nothing (the histories are kept through a frame-exact capture). For the A/B of tests/browser/ocean/exact.spec.ts. */
   setTemporalReset(on: boolean): void;
 
@@ -195,6 +201,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   let directSpecular = true;
   let cloudMirror = true;
   let forwardProbe = false;
+  let fieldMeander = true;
   // Between resetTemporal and the frame that rebuilds what it dropped.
   let rebuilding = false;
   let temporalReset = true;
@@ -282,11 +289,11 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       const id = frame?.bodies[i]?.id;
       list.push(id ? (bodies.get(id)?.water ?? null) : null);
     }
-    const key = `${list.map((w) => w?.tunables.bodyId ?? '-').join(',')}:${directSpecular}:${cloudMirror}:${forwardProbe}`;
+    const key = `${list.map((w) => w?.tunables.bodyId ?? '-').join(',')}:${directSpecular}:${cloudMirror}:${forwardProbe}:${fieldMeander}`;
     if (key === brdfKey) return;
     brdfKey = key;
-    ctx.shaders.register('brdf_water', buildWaterBrdfWgsl(list, { directSpecular, cloudMirror }));
-    ctx.shaders.register('ocean_water_forward', buildWaterBrdfWgsl(list, { directSpecular, cloudMirror, fieldFromPass: true, probeLean: forwardProbe }));
+    ctx.shaders.register('brdf_water', buildWaterBrdfWgsl(list, { directSpecular, cloudMirror, meander: fieldMeander }));
+    ctx.shaders.register('ocean_water_forward', buildWaterBrdfWgsl(list, { directSpecular, cloudMirror, fieldFromPass: true, probeLean: forwardProbe, meander: fieldMeander }));
   };
 
   const oceanGroup = (fft: OceanFft, foam: OceanFoamMap): GPUBindGroup => {
@@ -349,6 +356,11 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
     },
     setTemporalReset(on) {
       temporalReset = on;
+    },
+    setFieldMeander(on) {
+      fieldMeander = on;
+      brdfKey = '';
+      registerBrdf(lastFrame);
     },
     setForwardProbe(on) {
       forwardProbe = on;

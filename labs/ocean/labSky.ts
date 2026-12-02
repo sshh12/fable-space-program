@@ -6,11 +6,18 @@
  * the aerial perspective over the scene. It stands in for the atmosphere-clouds and sky-lighting features,
  * which are built at the same time; lab code, never used by the app.
  *
- * `overcast`: a CIE overcast sky everywhere, the sun hidden by a uniform deck through the core's far
- * cloud-shadow term (coverage map 1 x 1 = 1, optical depth 9).
+ * `overcast`: a uniform deck through the core's far cloud-shadow term (coverage map 1 x 1 = 1, optical depth
+ * LAB_DECK_DEPTH: the sun's beam is gone, 0.17 of its light comes through diffusely at 35 degrees), and the sky
+ * drawn, tabled and probed is that deck's under-side: the luminance of what the lighting says it passes on, the
+ * same in every direction, as the atmosphere package's cloud march draws a deck. (Until the round of 2026-12-02: a
+ * CIE overcast sky of a level of its own under a deck of optical depth 9 that passed nothing; brdf_water mirrors
+ * the deck the scene is lit with, so the lab's sea mirrored nothing at all and was a flat blue under a white sky.)
  */
 import { RENDER_FORMATS, type FrameContext, type RenderContext, type RenderFeature } from '@/core/contracts/render';
 import { coreOf, createSolidTexture, type ManagedTarget, type Tracked } from '@/render/core';
+
+/** Optical depth of the overcast preset's deck as the ground sees it (the core's far cloud-shadow term, coverage 1). */
+const LAB_DECK_DEPTH = 1;
 
 const COMMON = /* wgsl */ `
 #include "frame"
@@ -40,9 +47,17 @@ fn sunTransmittance(r: f32, muS: f32) -> vec3f {
   if (rayHitsGround(r, muS, skyBody().center.w)) { return vec3f(0.0); }
   return atmosphereSunTransmittance(transmittanceLut, u32(lsp.info.x), r, muS);
 }
+/// Luminance of the overcast deck's under-side (cd/m^2): what the core's far cloud-shadow term says a deck of
+/// coverage 1 and optical depth LAB_DECK_DEPTH passes on of the sun diffusely (its light on a horizontal face / pi),
+/// the same in every direction, as the cloud march of the atmosphere package draws a deck. So the sky this lab
+/// draws under its overcast is the sky the scene is lit with and the one brdf_water mirrors there.
 fn overcastZenith() -> f32 {
   let b = skyBody();
-  return 0.07 * frame.sunIlluminance.a / PI * saturate(dot(b.cameraUp.xyz, b.sunDir.xyz) + 0.1);
+  let muS = dot(b.cameraUp.xyz, b.sunDir.xyz);
+  if (muS <= 0.0) { return 0.0; }
+  let muF = max(muS, 0.05);
+  let passed = exp(-${LAB_DECK_DEPTH.toFixed(2)} / muF) - exp(-8.0 * ${LAB_DECK_DEPTH.toFixed(2)} / muF);
+  return frame.sunIlluminance.a / PI * dot(sunTransmittance(b.cameraUp.w, muS), vec3f(0.2126, 0.7152, 0.0722)) * muS * passed;
 }
 struct Scatter { inscatter: vec3f, transmittance: vec3f }
 /// Single + isotropic multiple scattering along a ray of length tMax from radius r0 / altitude h0 (not pre-exposed).
@@ -115,8 +130,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     for (var j = 0u; j < 16u; j++) {
       let ph = (f32(j) + 0.5) / 16.0 * TWO_PI;
       let dir = vec3f(st * cos(ph), st * sin(ph), ct);
-      var L = integrateRay(r, r - b.center.w, up, dir, sunDir, rayToTop(r, ct, b.prevCenter.w), 16u).inscatter;
-      if (lsp.info.y > 0.5) { L = vec3f(0.94, 0.97, 1.0) * 0.07 * frame.sunIlluminance.a / PI * saturate(muS + 0.1) * (1.0 + 2.0 * ct) / 3.0; }
+      // (The clear sky's irradiance under the overcast too, as the atmosphere package publishes it: the lighting
+      // takes a third of it under a deck and adds the deck's own light, which is the sky this lab draws there.)
+      let L = integrateRay(r, r - b.center.w, up, dir, sunDir, rayToTop(r, ct, b.prevCenter.w), 16u).inscatter;
       E += L * ct * (1.0 / 8.0) * (TWO_PI / 16.0);
     }
   }
@@ -148,7 +164,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var tMax = rayToTop(r0, mu, b.prevCenter.w);
   if (rayHitsGround(r0, mu, b.center.w)) { tMax = h0 * (2.0 * b.center.w + h0) / (r0 * -mu + sqrt(max(b.center.w * b.center.w - r0 * r0 * (1.0 - mu * mu), 0.0))); }
   var L = integrateRay(r0, h0, up, dir, sunDir, tMax, 40u).inscatter;
-  if (lsp.info.y > 0.5) { L = vec3f(0.94, 0.97, 1.0) * overcastZenith() * (1.0 + 2.0 * max(mu, 0.0)) / 3.0; }
+  if (lsp.info.y > 0.5) { L = vec3f(0.94, 0.97, 1.0) * overcastZenith(); }
   textureStore(outTex, vec2i(id.xy), vec4f(L, 1.0));
 }
 `;
@@ -435,7 +451,7 @@ export function createLabSkyFeature(opts: { overcast?: boolean } = {}): LabSky {
         coverage ??= createSolidTexture(device, 'labSky.overcast', 'r8unorm', [1]).createView();
         ctx.resources.publish('clouds.coverageMap', coverage);
         const def = ctx.defs.bodies[frame.bodies[bodyIndex]!.id]!;
-        core.setCloudShadowParams({ far: { bodyIndex, layerRadius: def.radius + 2500, opticalDepth: 9, longitudeOffset: 0 } });
+        core.setCloudShadowParams({ far: { bodyIndex, layerRadius: def.radius + 2500, opticalDepth: LAB_DECK_DEPTH, longitudeOffset: 0 } });
       } else {
         if (coverageDefault) ctx.resources.publish('clouds.coverageMap', coverageDefault);
         core.setCloudShadowParams({ far: null });

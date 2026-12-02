@@ -189,17 +189,34 @@ describe('brdf_water, the imagery counts over a shelf only', () => {
 
 describe('brdf_water, the sky it mirrors under cloud', () => {
   const sunE = 80000;
-  it('a ray that meets no cloud: the published sky, to the bit', () => {
+  it('the sun on the water, or a clear ray in a cloud\'s shadow: the published sky, to the bit', () => {
     for (const muS of [0.05, 0.5, 1]) for (const up of [0, 0.3, 1]) expect(cloudShowsSky(1, muS, up)).toBe(1);
-    for (const sky of [0, 3.7, 4212.5, 1e5]) expect(waterSkyUnderCloud(sky, cloudBaseIlluminance(sunE, 0.5, 1, 1), cloudShowsSky(1, 0.5, 0.3))).toBe(sky);
+    for (const sky of [0, 3.7, 4212.5, 1e5]) {
+      // Sunlit water: whatever cloud its mirrored ray meets, the published sky (which holds that cloud, sunlit).
+      for (const show of [0, 0.4, 1]) expect(waterSkyUnderCloud(sky, 2000, 8000, show, 1)).toBe(sky);
+      // Water in a cloud's shadow whose mirrored ray meets no cloud: the sky is all there (the flaw of 16.9: the
+      // mirror took the sun's share on the water for the share of the sky).
+      expect(waterSkyUnderCloud(sky, 2000, cloudBaseIlluminance(sunE, 0.5, 1, 1), cloudShowsSky(1, 0.5, 0.3), 0)).toBe(sky);
+    }
   });
 
-  it('a closed cloud: its under-side, the same in every direction, whatever the published sky holds', () => {
+  it('under a closed deck: its under-side, the same in every direction, whatever the published sky holds', () => {
     const base = cloudBaseIlluminance(sunE, 0.5, 0, 0.2);
     expect(base).toBeCloseTo(8000, 6);
-    for (const sky of [0, 5000, 1e6]) for (const up of [0, 0.2, 1]) expect(waterSkyUnderCloud(sky, base, cloudShowsSky(0, 0.5, up))).toBeCloseTo(base / Math.PI, 9);
+    for (const sky of [0, 5000, 1e6]) for (const up of [0, 0.2, 1]) expect(waterSkyUnderCloud(sky, 3000, base, cloudShowsSky(0, 0.5, up), 0)).toBeCloseTo(base / Math.PI, 9);
     // No sun over the horizon, no cloud base.
     expect(cloudBaseIlluminance(sunE, -0.1, 0, 0.2)).toBe(0);
+  });
+
+  it('through a veil the clear sky\'s mean shows, not the published table\'s own bright cloud', () => {
+    // A ray that keeps 0.4 of the sky behind a thin cloud, over water in shade: 0.4 of the clear sky's mean and the
+    // veil's under-side; the published sky (which holds a sunlit cloud there, ten times the clear sky) not at all.
+    const base = cloudBaseIlluminance(sunE, 0.5, 0.2, 0.7);
+    expect(waterSkyUnderCloud(60000, 6000, base, 0.4, 0)).toBeCloseTo(0.4 * 6000 + base / Math.PI, 6);
+    // From 0.6 of the sky on the published sky comes in, and is all of it for a clear ray.
+    expect(waterSkyUnderCloud(60000, 6000, 0, 0.8, 0)).toBeCloseTo(60000 * 0.5 * 0.8 + 6000 * 0.5 * 0.8, 6);
+    // Half the sun on the water: half of each.
+    expect(waterSkyUnderCloud(5000, 6000, base, 0.4, 0.5)).toBeCloseTo(0.5 * 5000 + 0.5 * (0.4 * 6000 + base / Math.PI), 6);
   });
 
   it('a thin cloud hides less of the sky along a steep ray than along a flat one', () => {
@@ -226,33 +243,39 @@ describe('brdf_water, the sky it mirrors under cloud', () => {
     }
     expect(cloudBaseLight(sun, 0.5, 1, 1, sky)).toEqual([0, 0, 0]);
     expect(cloudBaseLight(sun, -0.1, 0, 0.3, sky)).toEqual([0, 0, 0]);
-    // Both variants of the chunk look the cloud up where the mirrored ray meets the layer, once; the forward pass's
-    // takes the sun and the sky from the pass and holds no other lookup.
+    // Both variants of the chunk look the cloud up where the sea's mirrored ray meets the layer; the forward pass's
+    // takes the beam's share on the water, the sun and the sky from the pass and holds that one lookup alone, the
+    // deferred one asks for the beam's share on the water first. Neither looks along the ray under a clear sky.
     const forward = buildWaterBrdfWgsl([], { fieldFromPass: true });
     const deferred = buildWaterBrdfWgsl([]);
-    const lookup = 'cloudLight(look.xyz, s.bodyIndex, s.up, length(look.xyz - b.center.xyz), sunDir)';
-    for (const chunk of [forward, deferred]) {
-      expect(chunk.split('cloudLight(').length - 1).toBe(1);
-      expect(chunk).toContain(lookup);
-    }
-    expect(forward).toContain('return vec4f(waterCloudTerms(cl, waterCloudSun, dot(s.up, sunDir), waterCloudSky).rgb / PI, pow(clamp(cl.x, 0.0, 1.0), look.w));');
+    const lookup = 'let cl = cloudLight(look.xyz, s.bodyIndex, s.up, length(look.xyz - b.center.xyz), sunDir);';
+    expect(forward.split('cloudLight(').length - 1).toBe(1);
+    expect(deferred.split('cloudLight(').length - 1).toBe(2);
+    for (const chunk of [forward, deferred]) expect(chunk).toContain(lookup);
+    expect(forward).toContain('if (waterCloudBeam >= 0.999 || s.bodyIndex < 0) { return vec4f(0.0, 0.0, 0.0, 1.0); }');
+    expect(forward).toContain('return waterCloudMirror(waterCloudBeam, cl, look.w, waterCloudSun, dot(s.up, sunDir), waterCloudSky);');
     expect(forward).not.toContain('skyIrradianceUvFromRMuS(max(r, b.center.w), muS');
-    expect(deferred).toContain('return vec4f(waterCloudTerms(cl, sunE, muS, skyE).rgb / PI, show);');
+    expect(deferred).toContain('let beam = cloudLight(s.pos, s.bodyIndex, s.up, r, sunDir).x;');
+    expect(deferred).toContain('if (beam >= 0.999) { return vec4f(0.0, 0.0, 0.0, 1.0); }');
+    expect(deferred).toContain('return waterCloudMirror(beam, cl, look.w, sunE, muS, skyE);');
   });
 
-  it('never more than the published sky and the light the cloud passes on together', () => {
+  it('never more than the published sky, the clear sky\'s mean and the light the cloud passes on together', () => {
     for (const sky of [100, 3000, 20000]) {
       for (const muS of [0.05, 0.3, 1]) {
         for (const total of [0, 0.1, 0.5, 1]) {
           for (const beam of [0, 0.05, 0.5, 1].filter((x) => x <= total)) {
             for (const up of [0, 0.5, 1]) {
-              const show = cloudShowsSky(beam, muS, up);
-              expect(show).toBeGreaterThanOrEqual(0);
-              expect(show).toBeLessThanOrEqual(1);
-              const mirrored = waterSkyUnderCloud(sky, cloudBaseIlluminance(sunE, muS, beam, total), show);
-              // (A cloud that passed all of the sun on diffusely would have the luminance sunE muS / pi.)
-              expect(mirrored).toBeLessThanOrEqual((sky + (sunE * muS * (total - beam)) / Math.PI) * (1 + 1e-12));
-              expect(mirrored).toBeGreaterThanOrEqual((sunE * muS * (total - beam)) / Math.PI - 1e-9);
+              for (const lit of [0, 0.3, 1]) {
+                const show = cloudShowsSky(beam, muS, up);
+                expect(show).toBeGreaterThanOrEqual(0);
+                expect(show).toBeLessThanOrEqual(1);
+                const under = (sunE * muS * (total - beam)) / Math.PI;
+                const mirrored = waterSkyUnderCloud(sky, 4000, cloudBaseIlluminance(sunE, muS, beam, total), show, lit);
+                // (A cloud that passed all of the sun on diffusely would have the luminance sunE muS / pi.)
+                expect(mirrored).toBeLessThanOrEqual((Math.max(sky, 4000) + under) * (1 + 1e-12));
+                expect(mirrored).toBeGreaterThanOrEqual(Math.min(sky, (1 - lit) * under) - 1e-9);
+              }
             }
           }
         }
@@ -269,7 +292,7 @@ describe('brdf_water, the sky it mirrors under cloud', () => {
       const irradiance = 0.35 * clearIrradiance + base;
       for (const noV of cosines) {
         // The published sky may hold anything: it is not seen under the deck.
-        const mirroredSky = waterSkyUnderCloud(1e6, base, cloudShowsSky(0, 0.5, noV));
+        const mirroredSky = waterSkyUnderCloud(1e6, clearIrradiance / Math.PI, base, cloudShowsSky(0, 0.5, noV), 0);
         let out = 0;
         for (const o of optics) out = Math.max(out, waterAmbientRadiance({ mirroredSky, skyIrradiance: irradiance, noV, sigma, rrs: waterRrs(o.u, o.kappa, 1e4, 0, 0.86, waterRefractedCos(noV)), foamCoverage: 0, foamAlbedo: t.foamAlbedo }));
         expect(out).toBeLessThan(0.55 * deck);
@@ -300,9 +323,11 @@ describe('brdf_water, the chunk says the same', () => {
     'r.total = 0.5 * rrs / (1.0 - 1.5 * rrs);',
     'let beam = sunE * muS;',
     'return vec4f(whole * (luminance(beam) * share / max(luminance(whole), 1e-9)), cl.x);',
-    'let muF = max(dot(up, sunDir), 0.05);',
+    'let muF = max(dot(s.up, sunDir), 0.05);',
     'let muD = max(du, 0.08);',
-    'let show = pow(clamp(cl.x, 0.0, 1.0), look.w);',
+    'let show = pow(clamp(cl.x, 0.0, 1.0), power);',
+    'let clear = smoothstep(0.6, 1.0, show);',
+    'return vec4f((skyE * ((1.0 - clear) * show / PI) + under) * (1.0 - lit), lit + (1.0 - lit) * clear * show);',
     'return sky * cl.a + cl.rgb;',
     'let spec = waterSkyRadiance(s, m.xyz, alpha) * m.w;',
     'return (spec + body) * (1.0 - c) + foam * c;',

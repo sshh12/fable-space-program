@@ -89,12 +89,16 @@ test('integrated: the capsule under its main chutes over the open sea, and at th
       }
       return sum / Math.max(n, 1);
     };
-    // The lower third of the frame: its middle fifth (in front of the capsule) against the fifths beside it.
+    // The lower third of the frame in 25 columns: a box has ruled sides, a step of a third and more from one column
+    // to the next (0.55 x in the pictures of the box); the sea itself changes by a few per cent a column (it mirrors
+    // a deck that is not even, and it is darker where the eye looks down on it more steeply).
+    const columns = Array.from({ length: 25 }, (_, i) => mean(i / 25, (i + 1) / 25, 0.66, 0.96));
+    let step = 1;
+    for (let i = 0; i + 1 < columns.length; i++) step = Math.max(step, columns[i]! / columns[i + 1]!, columns[i + 1]! / columns[i]!);
     const under = mean(0.4, 0.6, 0.66, 0.96);
     const beside = 0.5 * (mean(0.15, 0.35, 0.66, 0.96) + mean(0.65, 0.85, 0.66, 0.96));
-    console.log(`integrated-capsule-from-afar (display-referred): water in front of the capsule Y ${under.toFixed(4)}, beside it Y ${beside.toFixed(4)} (${(under / beside).toFixed(2)} x)`);
-    expect(under / beside, 'the water in front of the capsule against the water beside it').toBeGreaterThan(0.85);
-    expect(under / beside, 'the water in front of the capsule against the water beside it').toBeLessThan(1.2);
+    console.log(`integrated-capsule-from-afar (display-referred): water in front of the capsule Y ${under.toFixed(4)}, beside it Y ${beside.toFixed(4)} (${(under / beside).toFixed(2)} x); largest step between neighbouring columns of 4 % of the width ${step.toFixed(3)} x`);
+    expect(step, 'the largest step between neighbouring columns of the water in front of the capsule (a box has ruled sides)').toBeLessThan(1.2);
   }
   // The sea from above the capsule, as the descent camera sees it.
   await frame(25, 55, 60, 2);

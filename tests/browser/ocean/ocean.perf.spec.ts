@@ -181,6 +181,38 @@ test('profile of the near pass: the cost of each term at the splashdown and abov
       await page.evaluate(() => window.__ocean!.ocean!.debug.setForwardProbe(false));
       await waitIdle(page, 30);
       rows.push(`  probe, the forward chunk without the evaluated field and the far-wave bank: ${lean.toFixed(3)} ms (their presence: ${(base - lean).toFixed(3)})`);
+      // What the round of 2026-12-02 put into the chunk, each compiled out in turn: the mirror's cloud terms (the
+      // sky reflection as before round 3: the published sky as it is) and the slick filaments' meander.
+      for (const [label, hook] of [
+        ['the mirror without its cloud terms', 'setCloudMirror'],
+        ['the roughness field without the filaments\' meander', 'setFieldMeander'],
+      ] as const) {
+        await page.evaluate((h) => window.__ocean!.ocean!.debug[h](false), hook);
+        await waitIdle(page, 30);
+        const without = await page.evaluate(async () => {
+          window.__test!.resetPerf();
+          await window.__test!.waitFrames(240);
+          const ps = window.__lab!.renderer.passStats();
+          const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake'];
+          return Object.entries(ps)
+            .filter(([n]) => n.startsWith('ocean.') && !separate.includes(n))
+            .reduce((a, [, v]) => a + v.p50, 0);
+        });
+        await page.evaluate((h) => window.__ocean!.ocean!.debug[h](true), hook);
+        await waitIdle(page, 30);
+        rows.push(`  probe, ${label}: ${without.toFixed(3)} ms (their presence: ${(base - without).toFixed(3)})`);
+      }
+      // The pass as shipped once more, at the end: the first number again, or how far the machine has drifted.
+      const again = await page.evaluate(async () => {
+        window.__test!.resetPerf();
+        await window.__test!.waitFrames(240);
+        const ps = window.__lab!.renderer.passStats();
+        const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake'];
+        return Object.entries(ps)
+          .filter(([n]) => n.startsWith('ocean.') && !separate.includes(n))
+          .reduce((a, [, v]) => a + v.p50, 0);
+      });
+      rows.push(`  none (the pass as shipped), measured again at the end: ${again.toFixed(3)} ms`);
       console.log(`near pass p50 with one term off, ${name}:\n${rows.join('\n')}`);
     };
     await scene('splashdown');
