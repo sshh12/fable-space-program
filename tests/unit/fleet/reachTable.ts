@@ -40,6 +40,18 @@ export const SEARCH_SPAN = 6 * 365.25 * 86400;
 /** A margin under this share of the cost is MARGINAL (the losses of a real flight can take it). */
 export const MARGINAL_SHARE = 0.05;
 
+/**
+ * Lead decisions on single rows, with their dates: printed beside the row, and the row asserted as decided
+ * (reach.test.ts). A note is an alternative stated beside the row, not the row.
+ */
+export const LEAD_DECISIONS: Readonly<Record<string, { date: string; decision: string; note?: string }>> = {
+  miranda: {
+    date: '2026-12-01',
+    decision: 'the row stands as stated: five depot flights, one of them kept docked as a drop tank, inside the six-flight rule, with no change of hardware and no dependence on a departure decades after the epoch',
+    note: 'a patient player: the departure of 2053-12-06 arrives 2069-02-26 near the solstice of Uranus, 5.8 deg from the plane of its moons, and closes on three depot flights with 1,634 m/s (plannedWindow over 25 years)',
+  },
+};
+
 /** What a row that closes only with depots docked as drop tanks can claim (lead decision of 2026-11-30). */
 export const DOCKED_START_PENDING = 'reach by calculation; flight pending a docked start (request fleet-data-8)';
 
@@ -591,6 +603,8 @@ export interface ReachRow {
   legs: CostedLeg[];
   /** What a drop-tank row can claim (DOCKED_START_PENDING). */
   pending?: string;
+  /** A lead decision on the row (LEAD_DECISIONS). */
+  decision?: { date: string; decision: string; note?: string };
   /**
    * The row's evidence: FLOWN (a whole flight of its profile: the margin is the flight's, FLOWN), PLANNED (its arrival
    * is the pilot's planner's), MODELLED (its arrival is the model's); the departure from the refuel orbit is planned
@@ -708,6 +722,7 @@ export function reachTable(defs: DefLibrary): ReachTable {
     row.marginal = marginalOf(row.margin, row.cost);
     if (row.evidence !== 'FLOWN' && row.arrival?.taken === 'planned') row.evidence = 'PLANNED';
     if (row.dropTank) row.pending = DOCKED_START_PENDING;
+    if (LEAD_DECISIONS[b.id]) row.decision = LEAD_DECISIONS[b.id];
     rows.push(row);
   }
   return { cruiser: c, depot, rows };
@@ -733,7 +748,7 @@ if (process.argv[1]?.endsWith('reachTable.ts')) {
   console.log(`cruiser: dry ${(c.dry / 1000).toFixed(1)} t, ${(c.capacity / 1000).toFixed(0)} t LH2 full (${f(c.ve * Math.log((c.dry + c.capacity) / c.dry))} m/s), ${(c.afterAscent / 1000).toFixed(1)} t after its ascent; depot ${(t.depot.load / 1000).toFixed(0)} t, dry ${(t.depot.dry / 1000).toFixed(1)} t`);
   for (const r of t.rows) {
     const legs = r.legs.map((l) => `${l.name.split(' ').slice(0, 2).join(' ')} ${f(l.impulsive)}+${f(l.loss)}${l.source[0]!.toUpperCase()}`).join('; ');
-    console.log(`${r.bodyId.padEnd(10)} depots ${r.depots}${r.dropTank ? ` (${r.dropTanks} as drop tanks)` : ''} LH2 ${(r.propellant / 1000).toFixed(1)} t ${f(r.deltaVWith)} m/s, cost ${f(r.cost)} (after ${f(r.after)}), margin ${f(r.margin)}${r.marginal ? ' MARGINAL' : ''} ${r.evidence}${r.flown ? ` (${r.flown.commit}; computed ${f(r.flown.computedMargin)})` : ''}${r.arrival ? ` {arrival: model ${f(r.arrival.model)}, planner ${Number.isFinite(r.arrival.planned) ? f(r.arrival.planned) : 'none'}, ${r.arrival.taken} taken; ${r.arrival.declination.toFixed(1)} deg out of the moon's plane; window ${r.arrival.window}, arriving ${new Date(Date.UTC(2000, 0, 1, 12) + r.arrival.arriveUt * 1000).toISOString().slice(0, 10)}}` : ''}${r.pending ? ` [${r.pending}]` : ''}${r.schedule ? `\n           schedule: ${r.schedule.steps.map((x) => `${x.moved.some((y) => y > 0) || x.dropped ? `coast moves ${x.moved.map((y) => (y / 1000).toFixed(1)).join('+')} t, drops ${x.dropped}; ` : ''}${x.leg.name.split(' ').slice(0, 2).join(' ')} at ${(x.massBefore / 1000).toFixed(1)} t burns ${(x.burnt / 1000).toFixed(1)} of ${(x.ownBefore / 1000).toFixed(1)} t`).join(' | ')}; longest transfer ${r.schedule.transferSeconds.toFixed(0)} s in a ${(r.schedule.arcSeconds / 86400).toFixed(0)}-day arc${r.schedule.feasible ? '' : ` INFEASIBLE: ${r.schedule.reason}`}` : ''}` +
+    console.log(`${r.bodyId.padEnd(10)} depots ${r.depots}${r.dropTank ? ` (${r.dropTanks} as drop tanks)` : ''} LH2 ${(r.propellant / 1000).toFixed(1)} t ${f(r.deltaVWith)} m/s, cost ${f(r.cost)} (after ${f(r.after)}), margin ${f(r.margin)}${r.marginal ? ' MARGINAL' : ''} ${r.evidence}${r.flown ? ` (${r.flown.commit}; computed ${f(r.flown.computedMargin)})` : ''}${r.arrival ? ` {arrival: model ${f(r.arrival.model)}, planner ${Number.isFinite(r.arrival.planned) ? f(r.arrival.planned) : 'none'}, ${r.arrival.taken} taken; ${r.arrival.declination.toFixed(1)} deg out of the moon's plane; window ${r.arrival.window}, arriving ${new Date(Date.UTC(2000, 0, 1, 12) + r.arrival.arriveUt * 1000).toISOString().slice(0, 10)}}` : ''}${r.pending ? ` [${r.pending}]` : ''}${r.decision ? ` [lead decision ${r.decision.date}: ${r.decision.decision}${r.decision.note ? `; note: ${r.decision.note}` : ''}]` : ''}${r.schedule ? `\n           schedule: ${r.schedule.steps.map((x) => `${x.moved.some((y) => y > 0) || x.dropped ? `coast moves ${x.moved.map((y) => (y / 1000).toFixed(1)).join('+')} t, drops ${x.dropped}; ` : ''}${x.leg.name.split(' ').slice(0, 2).join(' ')} at ${(x.massBefore / 1000).toFixed(1)} t burns ${(x.burnt / 1000).toFixed(1)} of ${(x.ownBefore / 1000).toFixed(1)} t`).join(' | ')}; longest transfer ${r.schedule.transferSeconds.toFixed(0)} s in a ${(r.schedule.arcSeconds / 86400).toFixed(0)}-day arc${r.schedule.feasible ? '' : ` INFEASIBLE: ${r.schedule.reason}`}` : ''}` +
       `${r.fullTanks ? ` | full tanks (${r.fullTanks.depots}): ${f(r.fullTanks.margin)}${r.fullTanks.marginal ? ' MARGINAL' : ''}` : ''}${r.closesWith ? ` | closes with ${r.closesWith.depots}: ${f(r.closesWith.margin)} MARGINAL` : ''}${r.directArc ? ` | direct arc: cost ${f(r.directArc.cost)}, margin ${f(r.directArc.margin)}` : ''}\n           ${legs}`);
   }
 }

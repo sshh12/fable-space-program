@@ -30,7 +30,7 @@ approach's angle out of the moon's plane.
 
 | Body | Was | Now: depot flights, LH2, delta-v | Margin, m/s | Arrival model / planner, angle | Evidence |
 |---|---|---|---|---|---|
-| **Miranda** | 3, 802 | **does not close on four (full tanks): -55**; 5 flights with 1 drop tank, 225 t, 11,419 | 1,039 | 3,842 / **4,949**, 71.3 deg (window 2030-08 to 2047-05) | PLANNED; **a lead decision is open (below)** |
+| **Miranda** | 3, 802 | **does not close on four (full tanks): -55**; 5 flights with 1 drop tank, 225 t, 11,419 | 1,039 | 3,842 / **4,949**, 71.3 deg (window 2030-08 to 2047-05) | PLANNED; **lead decision 2026-12-01: the row stands**; docked start pending |
 | Ariel | 3, 1,279 | **4**, 180 t, 10,234 | 779 (3 close at 504 M) | 3,360 / 4,119, 67.7 deg | PLANNED |
 | Umbriel | 3, 1,424 | 3, 171.5 t, 9,944 | 830 | 3,225 / 3,794, 67.6 deg | PLANNED |
 | Titania | 3, 1,625 | 3, 171.5 t, 9,944 | 1,490 | 3,020 / 3,136, 67.7 deg | PLANNED |
@@ -74,18 +74,23 @@ profile), and the arrival planner of Callisto and Phobos.
 | 15 years | departs 2043-11-13, arrives 2065-09-19 | 43.1 deg | 941 | 1,217 |
 | 25 years or more | departs 2053-12-06, arrives 2069-02-26 (Uranus's solstice about 2070) | 5.8 deg | 1,634 | 1,910 |
 
-**Miranda: the decision, and the smallest changes that close it (none made).**
-- (a) **A rule that already exists: one depot kept docked as a drop tank** under the operating rule. That is 5 flights
-  and 1,039 m/s, with the flight pending a docked start (request fleet-data-8). The table states this today.
-- (b) **A rule change: a departure window later than the table's six years.** Departing 2043-11 closes on three
-  depot flights with 941 m/s; departing 2053-12 (arriving near Uranus's solstice) closes on three with 1,634.
-- (c) **Hardware.** About 2.6 t more LH2 capacity on the cruiser closes it at zero margin. A margin over 5 % (about
-  680 m/s) needs about 39 t more, a fifth `tank-lh2-9m`. Neither is costed against the ascent.
+**Miranda: the lead's decision (2026-12-01).** THE ROW STANDS AS STATED: five depot flights, one of them kept docked
+as a drop tank under the operating rule, 1,039 m/s.
+- It is inside the six-flight rule, with no change of hardware and no dependence on a departure 23 years after the
+  epoch.
+- Miranda joins Enceladus, Io and Mimas as "reach by calculation; flight pending a docked start". Contact-docking's
+  acceptance flies at least one of the four. Miranda's start, in the same form as the other three, is in request
+  fleet-data-8.
+- `LEAD_DECISIONS` in reachTable.ts prints the decision beside the row, and reach.test.ts asserts the row as decided.
+- **Note, not the row: the alternative a patient player has.** The departure of 2053-12-06 arrives 2069-02-26 near
+  Uranus's solstice, 5.8 deg from the moons' plane, and closes on three depot flights with 1,634 m/s.
+- The other options weighed for the decision, not taken:
+  - departing 2043-11, three flights with 941 m/s;
+  - about 2.6 t more LH2 capacity for a zero margin, or about 39 t (a fifth tank) for a margin over 5 %.
 
 **The six-flight claim.**
-- Every body still closes on paper with at most six depot flights; the most is Mimas, with 6 (2 kept docked).
-- Miranda now closes only with a drop tank it did not need before, so it stops there for the lead's decision.
-- Four bodies close only with drop tanks: Enceladus, Io, Mimas and Miranda.
+- Every body closes with at most six depot flights; the most is Mimas, with 6 (2 kept docked).
+- Four bodies close only with drop tanks: Enceladus, Io, Mimas and Miranda. Their flights are pending a docked start.
 
 ## REACH ROUND (2026-11-30: request solar-system-sim-5; superseded where REACH ROUND 3 above differs)
 

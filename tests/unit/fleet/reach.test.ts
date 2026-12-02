@@ -11,13 +11,13 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { v3 } from '@/core/math/vec3';
-import { ARRIVAL_CONFIRMED_BY_FLIGHT, DOCKED_START_PENDING, effectiveLegs, FLOWN, isPlanetMoon, portRateOf, reachCostFor, reachTable, stagedLibrary, windowArc, type ReachTable } from './reachTable';
+import { ARRIVAL_CONFIRMED_BY_FLIGHT, DOCKED_START_PENDING, effectiveLegs, FLOWN, isPlanetMoon, LEAD_DECISIONS, portRateOf, reachCostFor, reachTable, stagedLibrary, windowArc, type ReachTable } from './reachTable';
 
 /** MARGINAL rows: under 5 % of their cost at their stated depot count (closed on paper, not flown). */
 const MARGINAL = ['charon', 'pluto', 'tethys'];
 /**
  * The rows that close only with depots kept docked as drop tanks: no scenario can start them today. Miranda joined
- * them on 2026-12-01 (its arrival as the pilot plans it): a lead decision is open on it (hand-off).
+ * them on 2026-12-01 (its arrival as the pilot plans it), and the lead decided its row stands so (LEAD_DECISIONS).
  */
 const DOCKED_START = ['enceladus', 'io', 'mimas', 'miranda'];
 
@@ -140,6 +140,19 @@ describe('reach by refuelling: the Albatross and the Pelican Heavy depots', () =
     const miranda = table.rows.find((x) => x.bodyId === 'miranda')!;
     expect(miranda.singleRefuelMargin).toBeLessThan(0);
     expect(miranda.dropTanks).toBe(1);
+  });
+
+  it('Miranda as the lead decided (2026-12-01): five depot flights, one kept docked as a drop tank, 1,039 m/s, flight pending a docked start', () => {
+    const r = table.rows.find((x) => x.bodyId === 'miranda')!;
+    expect(r.depots).toBe(5);
+    expect(r.dropTank).toBe(true);
+    expect(r.dropTanks).toBe(1);
+    expect(Math.round(r.margin)).toBe(1039);
+    expect(r.marginal).toBe(false);
+    expect(r.schedule!.feasible).toBe(true);
+    expect(r.pending).toBe(DOCKED_START_PENDING);
+    expect(r.decision).toEqual(LEAD_DECISIONS['miranda']);
+    expect(r.decision!.date).toBe('2026-12-01');
   });
 
   it('a whole flight of a row\'s profile states its margin: Mercury and Dione on three depot flights', () => {
