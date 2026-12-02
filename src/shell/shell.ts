@@ -228,7 +228,7 @@ export function createShell(deps: ShellDeps): Shell {
     dirty = true;
     byScreen = true;
     // A change of screen is drawn AT ONCE: the next key acts on what the player sees.
-    if (stateName(machine.state()) !== shown) render();
+    if (screenName(machine.state()) !== shown) render();
   };
 
   // ------------------------------------------------------------------------------------------ modal cards
@@ -1048,6 +1048,11 @@ export function createShell(deps: ShellDeps): Shell {
   const tick = (): void => {
     textRefreshes++;
     stale = false;
+    // The link's side states (ARCHITECTURE 23) follow the link: a lost connection that is being retried, a full
+    // lobby's admission queue. They overlay the main state and rebuild nothing (the banner says what they mean).
+    const link = deps.lobby.stores.link.get();
+    machine.send({ type: 'side', side: 'reconnecting', on: link.state === 'reconnecting' });
+    machine.send({ type: 'side', side: 'queued', on: link.state === 'queued' || deps.lobby.stores.presence.get().lobbies[0]?.status === 'queued' });
     if (!view) return;
     const st = machine.state();
     view.live?.();

@@ -46,7 +46,7 @@ import { createMenuFixture, menuShipsFixture } from '@/core/fakes/menuStores';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { belowHoldExposure, fixedToRoot, holdPointFixed, holdProgress, lookAt, MENU_EXPOSURE, menuExposureHint, menuEye, padFrameFixed, rootToFixed, transitExposure, transitPathLength, transitPose, transitSample, type ExposureAsk, type EyePose, type MenuExposure, type TransitPlan } from '@/camera';
-import { DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS } from '@/input';
+import { createInputSystem, DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS } from '@/input';
 import { createLabApp, createLabPlanetFeature } from '@/render/core/lab';
 import { createShell, loadShellFonts, solarViewAt, type FlightEnd, type HeroSubject, type SettingsHost, type ShellIntent } from '@/shell';
 import { createTerrainProvider, createFetchTileSource } from '@/terrain';
@@ -70,6 +70,8 @@ const APPROACH = { e: -0.36, n: -0.93 };
 /** The briefing's and the hold's distance and height by night, m: closer, so the floodlit apron and stack fill the free area as the pad's ground does by day (chosen by looking: explore.spec.ts). */
 const NIGHT_HOLD_ALTITUDE = 135;
 const NIGHT_HOLD_RADIUS = 340;
+/** The exposure counts as arrived at what a screen wants within this much, EV. */
+const ARRIVED_EV = 0.15;
 /** A site from above: its pads span this share of the free area's smaller side (the island or the coast the site stands on is in view). */
 const SITE_SPAN = 0.2;
 
@@ -240,6 +242,8 @@ async function boot(): Promise<void> {
   let lens: [number, number] = [0, 0];
   let lastPose: EyePose | null = null;
   let glide: { from: EyePose; fromLens: [number, number]; t: number } | null = null;
+  /** The camera is on its way to a screen's hero, or has reached it and the exposure has not caught up yet (`menuExposureHint`). */
+  let arriving = true;
 
   /** A pad's surface point and frame, body-fixed. A pad the site file has no height for takes the home pad's. */
   const padFrame = (s: LaunchSiteDef, padId?: string): ReturnType<typeof padFrameFixed> => {
@@ -355,7 +359,10 @@ async function boot(): Promise<void> {
   const heroHint = (h: Hero): ExposureAsk | null => {
     if ((h.subject === 'earth' && tuning.earthEv === null) || (h.subject === 'site' && tuning.siteNightEv === null) || (h.subject === 'pad' && tuning.padNightEv === null)) return null;
     const night = h.subject === 'site' ? isNight(siteOf(h.siteId)) : h.subject === 'pad' ? isNight(siteOf(h.siteId), h.padId ?? undefined) : h.subject === 'turntable' ? isNight(site) : false;
-    return menuExposureHint(h, night, app.renderer.exposureInfo().targetEv100, exposureNow());
+    const hint = menuExposureHint(h, night, app.renderer.exposureInfo().targetEv100, exposureNow(), arriving);
+    // Arrived: the glide is over and the exposure stands on what the screen wants (the meter's reading for a sunlit hero).
+    if (arriving && glide === null && Math.abs(ev() - (hint ? hint.targetEv100 : app.renderer.exposureInfo().targetEv100)) < ARRIVED_EV) arriving = false;
+    return hint;
   };
   const eyeFor = (h: Hero): EyePose => {
     const earth = earthOf();
@@ -444,6 +451,7 @@ async function boot(): Promise<void> {
     return reachCosts.get(bodyId)!;
   };
   const startGlide = (): void => {
+    arriving = true;
     glide = { from: current(), fromLens: lens, t: 0 };
   };
   /** Back at the menu: the reverse of the flight down, then the shell is told. */
@@ -460,6 +468,11 @@ async function boot(): Promise<void> {
     }, GLIDE_S * 1000);
   };
 
+  // The flight's input system (src/input): the shell's context intent switches it (every held key is released on a
+  // switch), its `flightMenu` action opens the flight menu, its capture is the menu's fullscreen control. Created
+  // BEFORE the shell, so its key listener runs first: the Esc that closes the flight menu is still the menu's when
+  // it sees it, and is not read as the flight's a moment later. This lab has no flight controller: the axes go nowhere.
+  const input = createInputSystem(canvas, { served: { flightMenu: true } });
   // Settings > Graphics: capability-settings' model over this page's renderer (settingsHost.ts), in place once the features declare their settings.
   const settingsHost: SettingsHost = { graphics: null };
   // The account: an existing one by default (Play goes straight to the deploy flow); &identity=new is the first Play.
@@ -495,7 +508,7 @@ async function boot(): Promise<void> {
     identity,
     capacityReport: () => null,
     wallNow: () => Date.now(),
-    captured: () => document.fullscreenElement !== null,
+    captured: () => input.fullscreen,
     reportError: errors,
     // What the page states wins over what the menu has stored; without a parameter the stored values stand.
     reducedMotion: query.has('reduced') ? reduced : undefined,
@@ -565,9 +578,12 @@ async function boot(): Promise<void> {
         case 'motion':
           reduced = i.reduced;
           return;
+        case 'context':
+          input.setContext(i.context);
+          return;
         case 'capture':
-          if (i.on) void document.documentElement.requestFullscreen().catch(() => undefined);
-          else if (document.fullscreenElement) void document.exitFullscreen();
+          if (i.on) void input.requestKeyboardCapture();
+          else input.releaseKeyboardCapture();
           return;
         default:
           return;
@@ -715,18 +731,12 @@ async function boot(): Promise<void> {
         if (glide.t >= 1) glide = null;
       } else place(target, shift, heroHint(hero));
     }
+    // The flight table's `flightMenu` (Esc, P) opens the menu over the flight; in the menu and the transit the keys are the shell's.
+    if (input.sample().pressed.has('flightMenu') && shell.hooks().main === 'flight') shell.openFlightMenu();
     fixture.advance(dt);
     practice.advance(dt);
     identity.advance(dt);
     if (!menuHidden) shell.update(dt);
-  });
-  // Esc / P in flight open the flight menu (the flight table's action; this lab has no flight controller).
-  window.addEventListener('keydown', (e) => {
-    // The shell's own listener runs first and marks a key it used (Esc closing the flight menu): never reopen it here.
-    if (!e.defaultPrevented && shell.hooks().main === 'flight' && (e.code === 'Escape' || e.code === 'KeyP')) {
-      e.preventDefault();
-      shell.openFlightMenu();
-    }
   });
 
   const w = window as unknown as Record<string, unknown>;
@@ -744,7 +754,7 @@ async function boot(): Promise<void> {
       const vessel = snap.vessels.find((v) => v.id === snap.activeVesselId);
       const up = vessel ? v3.normalize(v3.sub(vessel.rRoot, earthOf().rRoot)) : null;
       const end = (h: number): { x: number; y: number } | null => (vessel && up ? toScreen(v3.add(vessel.rRoot, v3.scale(up, h))) : null);
-      return { ...hero, lens, gliding: glide !== null, explode, pieces, stackTop: end(stackLow + explodedHeight(explode)), stackBase: end(stackLow) };
+      return { ...hero, lens, gliding: glide !== null, arriving: arriving && !transit && !flightCamera, explode, pieces, stackTop: end(stackLow + explodedHeight(explode)), stackBase: end(stackLow) };
     },
     /** Frame a hero over the whole picture (the card renders): the menu is hidden and not updated meanwhile. */
     view: (h: { subject: HeroSubject; siteId?: string; padId?: string }) => {
@@ -752,6 +762,7 @@ async function boot(): Promise<void> {
       uiRoot.style.display = 'none';
       app.setScrim(null);
       glide = null;
+      arriving = true;
       hero = { subject: h.subject, siteId: h.siteId ?? null, padId: h.padId ?? null, vehicleId: displayId, exploded: false, free: whole() };
     },
     /** The host ends the flight (finding 6): the camera rises back and the shell explains. */
@@ -781,6 +792,8 @@ async function boot(): Promise<void> {
       hangarStep.finished = true;
     },
     resetClock: () => (t0 = performance.now()),
+    /** The input system's context (the shell's intent switches it) and the key codes it holds. */
+    input: () => ({ context: input.context, held: input.heldCodes() }),
     /** The identity fixture (its count of callsign checks, a check that fails once) and the quality profile the renderer has in force. */
     identity,
     quality: () => app.renderer.core.quality.profile(),

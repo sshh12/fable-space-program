@@ -593,3 +593,46 @@ test('the briefing of a pad whose structures are not modelled yet shows its SITE
   await expect(page.locator('.sh-stage .sh-marker')).toHaveCount(0);
   await expectNoErrors(page, pageLog);
 });
+
+test('finding 17: the input context follows the shell, a held key does not cross a switch, and the link side states follow the link', async ({ page, pageLog }) => {
+  await openLab(page, '&queue=free');
+  const input = (): Promise<{ context: string; held: string[] }> => page.evaluate(() => window.__shell!.input());
+  await press(page, 'Enter', 'hub/play', 'launch');
+  // In the menu the keys are the shell's: the flight's input system holds none of them.
+  expect((await input()).context).toBe('menu');
+  await page.keyboard.down('KeyW');
+  await settle(page, 5);
+  expect((await input()).held).toEqual([]);
+  await page.keyboard.up('KeyW');
+  await page.locator('[data-focus="launch"]').hover();
+  await waitFocus(page, 'launch');
+  await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
+  await press(page, 'Enter', 'deploy/pad', 'pad-*');
+  await press(page, 'Enter', 'deploy/briefing', 'launch-commit');
+  await press(page, 'Enter', 'transit');
+  expect((await input()).context).toBe('transit');
+  await waitMain(page, 'flight');
+  expect((await input()).context).toBe('flight');
+  // In flight a held key is the flight's; the flight table's own key opens the menu, and the switch releases what was held.
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => window.__shell!.input().held.includes('KeyW'));
+  await page.keyboard.press('KeyP');
+  await waitMain(page, 'flightMenu');
+  expect(await input()).toEqual({ context: 'menu', held: [] });
+  await page.keyboard.up('KeyW');
+  // Esc closes the menu and is NOT read as the flight's key a moment later (the menu stays closed).
+  await press(page, 'Escape', 'flight');
+  await settle(page, 30);
+  expect((await hooks(page)).main).toBe('flight');
+  expect((await input()).context).toBe('flight');
+  await press(page, 'Escape', 'flightMenu', 'fm-resume');
+  // The side states of the link: set by the link store, cleared with it; they overlay the screen and rebuild nothing.
+  const before = (await hooks(page)).rebuilds;
+  await page.evaluate(() => window.__shell!.fixture.setLink('reconnecting', 'The server is not answering.'));
+  await page.waitForFunction(() => window.__shell!.hooks().side.includes('reconnecting'));
+  await page.evaluate(() => window.__shell!.fixture.setLink('online'));
+  await page.waitForFunction(() => !window.__shell!.hooks().side.includes('reconnecting'));
+  expect((await hooks(page)).main).toBe('flightMenu');
+  expect((await hooks(page)).rebuilds).toBe(before);
+  await expectNoErrors(page, pageLog);
+});

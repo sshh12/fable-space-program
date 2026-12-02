@@ -279,7 +279,8 @@ const SHELL_CSS = `
 .sh-credit { display: flex; flex-direction: column; gap: 0.1em; max-width: 78ch; }
 .sh-credit b { font-family: ${F.display}; font-weight: 600; font-size: var(--f-row); text-transform: uppercase; letter-spacing: 0.02em; }
 .sh-credit i { font-style: normal; color: var(--ink-2); }
-.sh-keys { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: calc(0.7 * var(--u)) calc(1.6 * var(--u)); align-items: center; }
+/* One key column for every group of the reference: the words line up down the whole panel. */
+.sh-keys { display: grid; grid-template-columns: max(190px, calc(23 * var(--u))) minmax(0, 1fr); gap: calc(0.7 * var(--u)) calc(1.6 * var(--u)); align-items: center; }
 .sh-keys > span:nth-child(odd) { display: flex; gap: 0.35em; flex-wrap: wrap; }
 .sh-marker { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 0.5em; transform: translate(-200vw, 0); will-change: transform; pointer-events: none;
   font-family: ${F.label}; font-weight: 600; font-size: var(--f-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }

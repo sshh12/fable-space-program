@@ -117,6 +117,21 @@ describe('what the menu asks of the exposure (RENDER_API 19.4; the values are ch
     expect(menuExposureHint({ subject: 'turntable', exploded: true }, false, 15)).toBeNull();
     // The flight is never the menu's to expose: with the menu closed, or open over a flight, nothing is asked.
     expect(menuExposureHint({ subject: 'flight', exploded: false }, true, 3)).toBeNull();
+    expect(menuExposureHint({ subject: 'flight', exploded: false }, true, 3, X, true)).toBeNull();
+  });
+
+  it('while the camera arrives at a hero the exposure is led there fast; a sunlit hero is the meter own again once it has', () => {
+    // From the hub's dark orbit to the craft at noon: ten stops. The meter's own stop-down would take six seconds
+    // over the last three; the menu leads the exposure to the meter's reading at the dive's rate instead.
+    expect(menuExposureHint({ subject: 'turntable', exploded: false }, false, 14.6, X, true)).toEqual({ targetEv100: 14.6, rateEvPerS: X.transitRateEvPerS });
+    expect(menuExposureHint({ subject: 'site', exploded: false }, false, 15.1, X, true)).toEqual({ targetEv100: 15.1, rateEvPerS: X.transitRateEvPerS });
+    expect(menuExposureHint({ subject: 'pad', exploded: false }, false, 14.9, X, true)).toEqual({ targetEv100: 14.9, rateEvPerS: X.transitRateEvPerS });
+    // Arrived: nothing is asked of a sunlit scene.
+    expect(menuExposureHint({ subject: 'turntable', exploded: false }, false, 14.6, X, false)).toBeNull();
+    // What a screen asks for by itself is taken on as fast while arriving.
+    expect(menuExposureHint({ subject: 'earth', exploded: false }, false, 0.7, X, true)).toEqual({ targetEv100: X.earthEv, rateEvPerS: X.transitRateEvPerS });
+    expect(menuExposureHint({ subject: 'pad', exploded: false }, true, -6, X, true)).toEqual({ targetEv100: X.padNightEv, rateEvPerS: X.transitRateEvPerS });
+    expect(X.transitRateEvPerS).toBeGreaterThan(X.rateEvPerS);
   });
 });
 

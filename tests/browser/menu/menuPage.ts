@@ -49,6 +49,7 @@ declare global {
       /** The quality profile the renderer has in force (null before the first setQuality). */
       quality(): { pixelCap: number; levels: Record<string, string> } | null;
       identity: { checks: number; failNextCheck(message: string): void };
+      input(): { context: string; held: string[] };
       sun(siteId?: string, padId?: string): { elevationDeg: number; night: boolean };
       fixture: {
         setLink(s: string, r?: string | null): void;
@@ -61,7 +62,7 @@ declare global {
         stores: { launchQueue: { get(): unknown }; ships: { get(): { name: string }[] }; rules: { get(): { pads: { reservationHold: number; maxStay: number } } } };
       };
       practice: { requests: unknown[] };
-      hero(): { subject: string; siteId: string | null; padId: string | null; exploded: boolean; free: { x0: number; y0: number; x1: number; y1: number }; gliding: boolean; explode: number; pieces: number; stackTop: { x: number; y: number } | null; stackBase: { x: number; y: number } | null };
+      hero(): { subject: string; siteId: string | null; padId: string | null; exploded: boolean; free: { x0: number; y0: number; x1: number; y1: number }; gliding: boolean; arriving: boolean; explode: number; pieces: number; stackTop: { x: number; y: number } | null; stackBase: { x: number; y: number } | null };
       view(h: { subject: string; siteId?: string; padId?: string }): void;
       endFlight(cause: string, reason?: string | null): void;
       sites: { id: string; name: string; pads: { id: string; name: string; class: string }[] }[];
@@ -77,7 +78,7 @@ export const settle = (page: Page, frames = 40): Promise<void> => page.evaluate(
 
 /** A picture of the screen as it STANDS: the camera has reached the screen's hero (a picture taken mid-glide shows neither screen). */
 export async function shot(page: Page, name: string): Promise<void> {
-  await page.waitForFunction(() => window.__shell!.hero().gliding === false, undefined, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__shell!.hero().gliding === false && window.__shell!.hero().arriving === false, undefined, { timeout: 60_000 });
   await settle(page);
   await saveScreenshot(page, 'shell-menu', name);
 }
@@ -124,9 +125,13 @@ export async function openLab(page: Page, query = ''): Promise<void> {
   await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-testid="begin"]')?.hidden === false, undefined, { timeout: 600_000 });
 }
 
-/** Wait until the camera has reached the screen's hero (no glide under way) and a few frames more. */
+/**
+ * Wait until the camera has reached the screen's hero AND the exposure stands on what the screen wants (the
+ * meter's reading for a sunlit hero), and a few frames more: a picture taken before shows the last screen's
+ * exposure on this one.
+ */
 export async function heroSettled(page: Page, frames = 20): Promise<void> {
-  await page.waitForFunction(() => window.__shell!.hero().gliding === false, undefined, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__shell!.hero().gliding === false && window.__shell!.hero().arriving === false, undefined, { timeout: 60_000 });
   await settle(page, frames);
 }
 

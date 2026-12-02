@@ -197,19 +197,26 @@ export type MenuExposure = { readonly [K in keyof typeof MENU_EXPOSURE]: number 
 /**
  * The exposure a screen's hero asks for, or null to leave the scene to the meter (every sunlit hero: the craft on
  * its pad, a site or a pad by day). `night` = the sun is down at the hero's site; `meteredEv` = the meter's own
- * reading of the frame (`exposureInfo().targetEv100`), which the exposure never feeds back into.
+ * reading of the frame (`exposureInfo().targetEv100`), which the exposure never feeds back into; `arriving` =
+ * the camera is gliding to this hero, or has reached it and the exposure is not yet on what the screen wants.
  */
-export function menuExposureHint(hero: { subject: 'earth' | 'turntable' | 'site' | 'pad' | 'flight'; exploded: boolean }, night: boolean, meteredEv: number, x: MenuExposure = MENU_EXPOSURE): ExposureAsk | null {
-  const rateEvPerS = x.rateEvPerS;
+export function menuExposureHint(hero: { subject: 'earth' | 'turntable' | 'site' | 'pad' | 'flight'; exploded: boolean }, night: boolean, meteredEv: number, x: MenuExposure = MENU_EXPOSURE, arriving = false): ExposureAsk | null {
+  // A screen's change is a cut in subject. While the camera is on its way to a hero, and until the exposure has
+  // caught up (`arriving`: the host says when), the exposure is led there at the dive's rate: the meter's own
+  // slow stop-down (half a stop a second over the last three stops, so that a splash does not pull the iris:
+  // render core, METER2 rule 5) would leave a sunlit craft washed out for six seconds after the hub's dark orbit.
+  // Once there a sunlit hero is the meter's again.
+  const rateEvPerS = arriving ? x.transitRateEvPerS : x.rateEvPerS;
+  const metered = arriving ? { targetEv100: meteredEv, rateEvPerS } : null;
   switch (hero.subject) {
     case 'earth':
       return { targetEv100: x.earthEv, rateEvPerS };
     case 'site':
-      return night ? { targetEv100: x.siteNightEv, rateEvPerS } : null;
+      return night ? { targetEv100: x.siteNightEv, rateEvPerS } : metered;
     case 'pad':
-      return night ? { targetEv100: x.padNightEv, rateEvPerS } : null;
+      return night ? { targetEv100: x.padNightEv, rateEvPerS } : metered;
     case 'turntable':
-      return night && hero.exploded ? { targetEv100: meteredEv + x.stagesNightBiasEv, rateEvPerS } : null;
+      return night && hero.exploded ? { targetEv100: meteredEv + x.stagesNightBiasEv, rateEvPerS } : metered;
     case 'flight':
       return null;
   }
