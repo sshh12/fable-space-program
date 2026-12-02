@@ -892,8 +892,12 @@ export class UniverseHost {
   private moveIn(h: HostedIsland, vesselId: string, tick: number): void {
     const island = h.island;
     if (island.member(vesselId)) return;
-    const from = this.islandOfMember(vesselId);
-    if (from && from !== h) {
+    const holding = this.islandOfMember(vesselId);
+    // (An island of ANOTHER clock may hold a copy of it, made for that island by value (U4): that is not the
+    // vessel. The vessel itself is where its pacing clock keeps it, and the copy leaves its island when the
+    // directory drops it: `reconcile`.)
+    const from = holding && holding !== h && !this.clones.has(holding.island.member(vesselId)!.vessel) ? holding : null;
+    if (from) {
       const m = from.island.member(vesselId)!;
       // (Who flies it and who is aboard move with the vessel: a merge or a split changes no seat.)
       const options: AddOptions = { bornTick: m.bornTick, revision: m.revision, conic: m.orbit ? { orbit: m.orbit, event: m.railsEvent } : undefined, ...(m.pilot !== null ? { pilot: m.pilot } : {}), ...(m.attended ? { attended: true } : {}) };
@@ -1131,10 +1135,23 @@ export class UniverseHost {
     return tau;
   }
 
+  /**
+   * THE CLOCK THE DIRECTORY HAS THE ISLAND ON. An island that falls behind leaves onto a clock of its own (U18),
+   * a run nobody attends is re-paced when its private clock ends (5.1), and comes back onto the live clock: the
+   * directory moves the island (`reclockIsland`) and tells no effect of it. The host runs the island on that
+   * clock from the next time it touches it: the far set it steps with, the islands it may merge with, and
+   * whether a passive vessel enters it as itself or as a copy are all the clock's.
+   */
+  private onClock(h: HostedIsland): void {
+    const rec = this.u.islands.get(h.id);
+    if (rec && rec.clockId !== h.clockId) h.clockId = rec.clockId;
+  }
+
   /** One tick of an island (and of the objects of its clock outside it), with the host's work after it. Null for an unknown island. */
   step(islandId: string): AdvanceReport | null {
     const h = this.islands.get(islandId);
     if (!h) return null;
+    this.onClock(h);
     this.policy.throwIfBroken();
     const far = this.far(h.clockId);
     // A clock does not advance while an object it paces outside its islands waits for its body (5.6, rule 6).
@@ -1163,6 +1180,7 @@ export class UniverseHost {
     const h = this.islands.get(islandId);
     if (!h || !(tick > h.island.tick) || h.island.mustIntegrate()) return null;
     this.policy.throwIfBroken();
+    this.onClock(h);
     const far = this.far(h.clockId);
     if (far.terrainHeld()) return null;
     // (Never past the moment a member of another island of the clock could be inside the join distance: 6.1, 7.3.)
@@ -1182,6 +1200,7 @@ export class UniverseHost {
   private land(h: HostedIsland): boolean {
     const rec = this.u.islands.get(h.id);
     if (!rec || !(rec.tick > h.island.tick) || h.island.mustIntegrate()) return false;
+    this.onClock(h);
     const far = this.far(h.clockId);
     if (far.terrainHeld()) return false;
     return this.rails(h, far, rec.tick) !== null;
@@ -1452,6 +1471,7 @@ export class UniverseHost {
   /** Control-tick cadence: the report, the reservations, formation, the Reduced pieces of the clock, the range. */
   private upkeep(h: HostedIsland): void {
     h.upkeepTick = h.island.tick;
+    this.onClock(h);
     // On its way to the tick the directory holds it at (a jump it could not make on rails: `land`): it reports
     // and forms when it stands there, not before.
     if ((this.u.islands.get(h.id)?.tick ?? h.island.tick) > h.island.tick) return;
@@ -1940,13 +1960,25 @@ export class UniverseHost {
    */
   run(budget: StepBudget, options: { maxSteps?: number; deferredTicks?: number } = {}): IslandPlan[] {
     this.settle();
+    for (const h of this.islands.values()) this.onClock(h);
     const plans = this.u.plan(budget, (id) => this.factsOf(id));
     const maxSteps = options.maxSteps ?? Infinity;
     const deferred = options.deferredTicks ?? Math.max(1, Math.round(this.u.rules.time.deferredSlice * TPS));
     for (const plan of plans) {
       const h = this.islands.get(plan.islandId);
       if (!h) continue;
-      const limit = plan.limitTick ?? h.island.tick + deferred;
+      let limit = plan.limitTick ?? h.island.tick + deferred;
+      if (plan.heldFor.includes('reservation')) {
+        // U4: THE ISLAND ASKS. A copy that is admitted inside the armed margin at the last control tick of a pass
+        // (a parked ship whose head the clock has just reached) holds the island from that tick, and the plan of a
+        // held island does not move it: left to the reports of its steps, nothing would ever ask, and the island
+        // would stand at that tick for good. In process the answer is immediate: granted, or the copy is gone.
+        this.reserve(h, true);
+        this.settle();
+        const rec = this.u.islands.get(h.id);
+        if (this.islands.get(plan.islandId) !== h || !rec) continue;
+        if (rec.heldFor.size === 0 && plan.targetTick !== null) limit = h.island.mergeTick !== null ? Math.min(plan.targetTick, h.island.mergeTick) : plan.targetTick;
+      }
       const from = h.island.tick;
       let steps = 0;
       while (this.islands.get(plan.islandId) === h && h.island.tick < limit) {
@@ -2027,6 +2059,8 @@ export class UniverseHost {
       far.compact();
       this.settle();
     }
+    // (An island that fell behind in this pass is on its own clock from here.)
+    for (const h of this.islands.values()) this.onClock(h);
     return plans;
   }
 

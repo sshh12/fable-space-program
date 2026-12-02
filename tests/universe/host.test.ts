@@ -171,11 +171,52 @@ describe('UniverseHost: the scheduler and its executor (6.2)', () => {
     const clock = rg.u.clocks.get(rg.u.islands.get(a.islandId)!.clockId)!;
     expect(clock.behind).toBe(true);
     expect(clock.id).not.toBe('live');
+    // THE HOST RUNS IT ON THAT CLOCK (found by the second lane of the fuzzer, seed 75: "island i2 is on c12; the
+    // host runs it on live"): the far set it steps with, the islands it may merge with and the copies it is given
+    // by value are those of the clock the directory has it on, not of the clock it left.
+    expect(rg.host.islands.get(a.islandId)!.clockId).toBe(clock.id);
     expect(pick(rg.seen, 'notice').some((n) => n.notice === 'behind' && n.accountIds.includes('ann'))).toBe(true);
     expect(a.island.tick).toBeLessThan(rg.u.liveTick());
     // The other island is on the live clock still, and at it.
     expect(rg.u.islands.get(b.islandId)!.clockId).toBe('live');
     expect(b.island.tick).toBe(rg.u.liveTick());
+  });
+});
+
+describe('UniverseHost: a held island asks (U4)', () => {
+  // FOUND BY THE SECOND LANE OF THE FUZZER (seed 162: an attended island on the live clock 36 s behind it, "held for
+  // [reservation]", its copies never asked for). A ship parked a few seconds AHEAD of a pilot's clock, 150 m from
+  // her: when her clock reaches its head it is admitted inside the armed margin, which holds the island (U4). When
+  // that falls on the last control tick of an executor pass, the next plan does not move the held island, no step
+  // reports, and nobody asks: THE ISLAND STOOD AT THAT TICK FOR GOOD, its pilot aboard.
+  it('a ship whose head a pilot\'s clock reaches inside her armed margin holds her island for its reservation at that tick, and the island asks, is answered and goes on: it never stands still', async () => {
+    for (const burning of [false, true]) {
+      const rg = await hostRig();
+      rg.parked('ann-1', 'ann', 0, undefined, FERRY);
+      const { islandId, island } = rg.seat('ann', 'ann-1');
+      rg.run(1);
+      if (burning) rg.host.input('ann', { kind: 'controls', vesselId: 'ann-1', controls: controls({ throttle: 0.01 }), sasHold: null });
+      rg.run(0.5);
+      // Its head falls on the end of a pass of the executor (a tenth of a second is twelve ticks).
+      const head = rg.u.liveTick() + 2 * TPS + 12;
+      rg.parked('parked', 'own', 150, head);
+      const rec = rg.u.islands.get(islandId)!;
+      let heldAt: number | null = null;
+      for (let k = 0; k < 60; k++) {
+        rg.run(0.1);
+        // The island is at its clock after every pass: held or not, it never falls behind.
+        expect(island.tick).toBe(rg.u.liveTick());
+        if (heldAt === null && rec.heldFor.has('reservation')) heldAt = island.tick;
+      }
+      // It WAS held, at the tick its clock reached the head, with the copy unreserved in the Armed tier...
+      expect(heldAt).toBe(head);
+      // ...and the pass after that it had asked: one grant, at that tick, and the head of the parked ship where it was.
+      expect([...rec.copies.values()].map((c) => [c.vesselId, c.reservation])).toEqual([['parked', 'granted']]);
+      expect(rec.heldFor.size).toBe(0);
+      expect(rg.storage.writes('reservation').map((w) => [w.vesselId, w.result, w.tick])).toEqual([['parked', 'granted', head]]);
+      expect(rg.u.vessel('parked')!.headTick).toBe(head);
+      expect(rg.u.clocks.get(rec.clockId)!.behind).toBe(false);
+    }
   });
 });
 
@@ -304,5 +345,35 @@ describe('UniverseHost: a jump (U8) on real islands', () => {
     expect(again.island.member('mal-1')).toMatchObject({ attended: true, pilot: 'mal' });
     const seats = rg.journal(again.islandId).filter((r) => r.kind === 'input' && (r.input as { kind: string }).kind === 'seat');
     expect(seats).toHaveLength(1);
+  });
+
+  // FOUND BY THE SECOND LANE OF THE FUZZER (seed 105: "island i5 holds a copy of s6 for the directory and not in
+  // the island"): an owner took the seat of her parked ship while an island of ANOTHER clock held a copy of it.
+  // The host gave her the COPY (made by value for that island, at that island's tick) as her vessel, and the
+  // vessel itself stayed where the live clock keeps it: two of one ship.
+  it('an owner who takes the seat of her parked ship flies THE ship, not the copy an island of another clock holds of it (U4: copies are by value)', async () => {
+    const rg = await hostRig();
+    const hers = rg.parked('ann-1', 'ann', 600);
+    // A visitor a minute ahead on a clock of his own, 600 m from her ship: inside the join distance, outside the armed margin.
+    rg.parked('bob-1', 'bob', 0, EPOCH + 60 * TPS);
+    const bob = rg.seat('bob', 'bob-1');
+    rg.run(1);
+    expect(bob.clockId).not.toBe('live');
+    const copy = bob.island.member('ann-1')!;
+    expect(copy.vessel).not.toBe(hers.vessel);
+    expect(rg.u.islands.get(bob.islandId)!.copies.get('ann-1')?.reservation).toBe('none');
+    const ann = rg.seat('ann', 'ann-1');
+    expect(ann.clockId).toBe('live');
+    // Her island holds the vessel itself, at the live tick; nothing of it is left outside.
+    expect(ann.island.member('ann-1')!.vessel).toBe(hers.vessel);
+    expect(ann.island.tick).toBe(rg.u.liveTick());
+    expect(rg.host.farObject('ann-1')).toBeNull();
+    rg.run(1);
+    // The visitor's island has let its copy go (the ship is attended on another clock: an echo for him), and each island holds what the directory says.
+    expect(bob.island.member('ann-1')).toBeNull();
+    expect(rg.u.islands.get(bob.islandId)!.copies.has('ann-1')).toBe(false);
+    expect(ann.island.members.map((m) => m.vessel.id)).toEqual(['ann-1']);
+    expect(bob.island.members.map((m) => m.vessel.id)).toEqual(['bob-1']);
+    expect(ann.island.member('ann-1')).toMatchObject({ attended: true, pilot: 'ann' });
   });
 });
