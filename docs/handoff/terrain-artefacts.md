@@ -386,6 +386,41 @@ its 384 global units done (checked with EARTH_UNIT_MODE=dry).
 
 ## 9. Packs, and what the deploy step must do. THE BUCKET IS BEHIND THE LOCAL PACKS
 
+### 9.0 THE FINAL STATE AFTER STEP TWO, and the two commands (2026-12-02; this supersedes the hashes below)
+
+Step two (section 12) changed 233 resident files and stamped both manifests again; the packs and the boot pack
+were rebuilt the same way (`tools/pack/cli.ts tiles`, `check`, `prune`, `boot`; 5 old packs dropped, 5 written):
+
+| Set | contentHash: bucket -> step one -> **now** | Index: bucket -> **now** | Packs | To upload |
+|---|---|---|---|---|
+| earth | `f5e6ef420bda7cea` -> `3b11def6e1f052f5` -> **`2344143b520fd3c4`** | `a98a3b8296b684fa1e21397ecf6ff6ae` -> **`88e889011897d47c73d761beadcd06fb`** (4,971,666 B) | 72 -> 71; 33 in both | 38 packs + the index, 6.567 GB |
+| moon | `597c5d666b132450` -> `11fa952b2634d123` -> **`76a83c421fcae8c9`** | `d0bf71642a10307c08252b60b8ef2ad9` -> **`7e45812555bfb214c789c430d9478977`** (1,658,921 B) | 27 -> 27; 18 in both | 9 packs + the index, 1.246 GB |
+| boot | built from earth `2344143b520fd3c4`, moon `76a83c421fcae8c9`, client build `27b6d15117275575` | `5b7c3d4fe9256522a06c637853572595` -> **`bfcb7fec5ce7cf783a578ac9bc63908a`** (19,976,602 B) | | 1 object, 0.020 GB |
+
+`cli.ts check` after the re-pack: moon 164,874 tiles, earth 750,486 tiles (10.72 GB) through the pack source
+against the plain files, **0 mismatches**; `data/packs` 17.12 GB. Step one's boot pack `05306b43...` named tile
+sets that no manifest states any more and was deleted locally (it was never uploaded); the tracked one
+(`5b7c3d4f...`, what the bucket holds) is still local. The list of pack objects the bucket lacks:
+`out/scratch/terrain-artefacts-2/evidence/changed-pack-objects-step2.json`.
+
+**NOTHING WAS UPLOADED, no cloud resource was touched, `deploy/pack-sets.json` and `deploy/boot-manifest.json`
+are as they were** (they state what is in the bucket and change only with the upload). Two commands are left,
+neither run by this job:
+
+1. **The user's, once they consent to re-recording the golden record's tile identity** (the flight is the same
+   one: state hash `d534fd6218d2189d`, 596,915 steps):
+   `MISSION_UPDATE_GOLDEN=1 node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`
+   The expected diff of `tests/mission/golden.json` is EXACTLY the two lines under `"tiles"`:
+   `"earth": "f5e6ef420bda7cea"` -> `"earth": "2344143b520fd3c4"` and `"moon": "597c5d666b132450"` ->
+   `"moon": "76a83c421fcae8c9"`; `hash`, `steps` and `node` must not move (if `hash` moves, do not commit it:
+   something else changed). Until then the suite is 38 of 39 on that one assertion (`full-mission.test.ts:522`).
+2. **The deploy step's, one upload for the bucket** (7.833 GB: 6.567 + 1.246 + 0.020; it also rewrites the two
+   tracked deploy files, which are committed with it):
+   `npx tsx tools/pack/cli.ts upload --sets=earth,moon --boot=bfcb7fec5ce7cf783a578ac9bc63908a`
+   Until it runs a deploy serves the OLD tiles under the OLD manifests: consistent, with both artefacts.
+
+### 9.1 After step one (the first builder's; the hashes of this part are superseded by 9.0)
+
 Local packs rebuilt for the changed tiles only (the 47 old packs that held a changed tile were found through the
 old index and deleted first, so `data/packs` stayed at 17.12 GB, under its 20 GB cap; `tools/pack/cli.ts tiles`,
 `check`, `prune`):
@@ -517,6 +552,131 @@ the new samples. A bake from scratch would choose the offset from the new extrem
 of a tile whose extreme was in the artefact (the same heights, other bytes): that is why the tiles are PATCHED and
 not re-encoded (step one's re-encoded tiles of levels 4 and 5 moved three guard points outside the re-sampled
 area at the bit level, section 6).
+
+### 12.2 (b) The correction, and the proof that it is local
+
+**The tools** (each through the gate, `--class=bake`):
+- `tools/bake/common/hpatch.py`: `patch(file, heights, mask)` writes samples into a stored height tile against its
+  OWN scale and offset; it refuses a tile whose bytes are not this encoder's stream of its own counts (so "the
+  same encoding" is checked on every tile it touches, not assumed). Test: `tools/bake/common/test_hpatch.py` (3).
+- Moon: `data\cache\moon\venv\Scripts\python.exe -I tools/bake/moon/heights_polar.py bake-resident` (after
+  `fetch`: the same two polar bands of the same LOLA file, 1.5 GB, deleted again by `cleanup`). The cap vertices
+  of levels 0 to 3 from the exact sampler, patched in. `restore-resident` puts the first bake's tiles back.
+- Earth: `data\cache\earth\venv\Scripts\python.exe -I tools/bake/earth/bake.py coastfix-resident-apply`. Level 3
+  from the repaired level 4 on disk, 2 from the new 3, and so on, each candidate tile derived WHOLE by the bake's
+  own `hpyramid.downsample_tile`, compared count by count with the first bake's tile and written as its patch;
+  then the water mask, albedo and land cover of the same levels: a texel over a changed texel of the level above
+  gets the bake's pyramid rule on its four stored children (the mean; the mean in linear light; the majority),
+  every other texel its stored value. `coastfix-resident-restore` puts the first bake's tiles back. Neither step
+  stamps the manifest (`coastfix-manifest`, `heights_polar.py stamp`: after the mission, 12.3).
+- Records, per tile (address, samples changed, largest change and where, the farthest change, old and new SHA-256):
+  `tools/bake/earth/coastfix.json` (`heights`, `watermask`, `albedo`, `landcover` under `3` to `0`,
+  `residentProof`), `tools/bake/moon/polar-rebake.json` (`residentBaked`). The first bake's 233 resident files are
+  kept beside step one's under `data/cache/earth/work/coastfix-backup/` and `data/cache/moon/work/polar-backup/`.
+
+**Moon: 26 height tiles, nothing outside the caps.** "Outside" is measured on the two files as decoded: stored
+counts that differ, and the largest change of height, over every vertex that is not in a cap.
+
+| Level | Tiles | Vertices changed / all | Changed outside the cap | Largest change outside the cap | No change equatorward of |
+|---|---|---|---|---|---|
+| 0 | 2 | 1,607 / 134,162 | **0** | **0 m** | 82.8201 deg |
+| 1 | 8 | 7,118 / 536,648 | **0** | **0 m** | 82.8201 deg |
+| 2 | 8 | 26,404 / 536,648 | **0** | **0 m** | 82.8201 deg |
+| 3 | 8 | 98,432 / 536,648 | **0** | **0 m** | 82.8199 deg |
+
+133,561 of 1,744,106 vertices in all; the largest changes are those of 12.1 to the half metre (2,263.5 / 2,211.5 /
+2,392 / 2,499.5 m). Scale and offset kept in all 26; encoded anew, 14 of the 26 would have got another offset.
+
+**Earth: 71 height tiles, nothing beyond the pyramid's reach of a repaired ring.** The radius is measured from the
+RING itself (the 41,880 level-7 samples that step one changed; the point the record names for a group can lie 40
+km from the far end of a ring along a coast) and is the reach of the pyramid from level 7 down to the level
+(1.42 x the sum of the sample spacings from level 6 to it). The tool refuses to write a level otherwise.
+
+| Level | Candidates derived | Byte for byte as stored | Patched | Samples changed (of 67,081 a tile) | Stated radius | Farthest change from a ring | Changed beyond the radius | Largest change beyond it |
+|---|---|---|---|---|---|---|---|---|
+| 3 | 88 | 59 | **29** | 728 (4 to 58 a tile) | 15 km | 6.6 km | **0** | **0 m** |
+| 2 | 53 | 30 | **23** | 406 | 30 km | 14.3 km | **0** | **0 m** |
+| 1 | 23 | 9 | **14** | 271 | 55 km | 27.9 km | **0** | **0 m** |
+| 0 | 6 | 1 | **5** | 179 | 110 km | 57.4 km | **0** | **0 m** |
+
+The tiles, samples and largest changes are those of 12.1 exactly. The 99 candidates without a changed count are
+the stored file under the bake's own encoder, byte for byte: the derivation reproduces the first bake bit for bit,
+so a changed count is the artefact and nothing else. Scale and offset kept in all 71; encoded anew, 14 of the 71
+(9 of level 3, 5 of level 2) would have got another offset and every count of them would have moved.
+
+**What derives from the heights, same levels** (Earth; nothing derives from the heights in the Moon's set): water
+mask 29 + 22 + 14 + 5 tiles (375 / 170 / 92 / 67 texels of 65,536 a tile), albedo 27 + 17 + 9 + 3 (145 / 44 / 20 /
+8 texels), land cover 8 + 2 + 0 + 0 (10 / 2 texels); the encoder gives the stored file of every one of these 136
+tiles from its stored texels, so only the listed texels differ. Night lights do not read heights.
+
+**Against the inventory taken before the first write of this job** (`out/scratch/terrain-artefacts/evidence/
+tiles-before.tsv`; `out/scratch/terrain-artefacts-2/inv.py resident`): of the 3,570 files of levels 0 to 3 of both
+bodies (5 layers x 510 on the Earth, 2 x 510 on the Moon), **233 changed and 3,337 are byte-equal**: earth height
+29 / 23 / 14 / 5, watermask 29 / 22 / 14 / 5, albedo 27 / 17 / 9 / 3, landcover 8 / 2 (levels 3 / 2 / 1 / 0), moon
+height 8 / 8 / 8 / 2; no file added or removed. Just before the first write the same check gave 0 changed. The list
+with old and new checksum and bytes: `out/scratch/terrain-artefacts-2/changed-resident.tsv`. (The inventory of
+all 915,366 files after the last step: 12.3.)
+
+### 12.3 (c) The original mission decided: THE CORRECTION STANDS
+
+**The flight on the corrected resident tiles** (`node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`,
+135 s, the manifests not yet stamped so that nothing but the tiles differed from step one): the flight log the
+run writes, `out/mission/nominal.json`, has **`hash: d534fd6218d2189d`**, 596,915 steps. 38 of 39; the one
+failure is the tile-identity line of the golden (`full-mission.test.ts:522`), as before step two. `golden.json`
+was not touched and `MISSION_UPDATE_GOLDEN` was not used (9.0, command 1, is the user's).
+**Read-outs: none moved.** The flight log against step one's (`evidence/mission-nominal-step1.json`), field by
+field: of 1,696 leaf fields, 5 differ and all 5 are wall-clock timings (`wallSeconds`, `stats.stepMs`,
+`stats.maxStepMs`, the two gates that quote milliseconds); every milestone's data (radar altitudes among them),
+every observation, separation, debris and pilot-log entry is equal. (Whether the ground track passes over a
+corrected sample BETWEEN two recorded read-outs was not examined: the state hash and the record say that
+nothing the flight keeps depends on one.)
+
+**So, in the lead's order:**
+1. Content hashes (`heights_polar.py stamp`, `bake.py coastfix-manifest`): earth `3b11def6e1f052f5` ->
+   **`2344143b520fd3c4`** (the four `build` fields of height, watermask, albedo, landcover and nothing else in
+   the manifest), moon `11fa952b2634d123` -> **`76a83c421fcae8c9`** (`layers.height.build`; the registry entry
+   `global-polar-caps` now names 234 tiles). `heights_global.EXACT_POLAR_MIN_LEVEL` is 0: the Moon's full bake
+   uses the exact rule at every level.
+2. Packs and the boot pack: section 9.0.
+3. The terrain guard, with the lead's recorder (old files: `out/scratch/terrain-artefacts-2/evidence/
+   terrain-guard.*.before-step2.json`):
+   - heights (`--resample`, after an audit of every stored direction, `evidence/guard-heights-step2.json`):
+     **0 of the Earth's 4,200 and 0 of the Moon's 2,000 points moved**, on the collision query and on both bands:
+     uniform 0 of 1,200 + 0 of 1,200; `site:ka-lae-lc1` 0 of 800, `site:madrakah` 0 of 800, `pads:ka-lae` 0 of
+     504, `pads:madrakah` 0 of 896, `landing:0.661471,23.435999` 0 of 800. The file's only change is its two
+     `tilesetContentHash` lines (old -> new as in 1). That 2,400 uniform points, some of them inside the lunar
+     caps (step one moved 14 of them), do not move at all is consistent with the guard's three queries reading
+     levels 4 and finer only (its widest band, 1,000 m, is finer than level 3's spacing on both bodies; not
+     checked in the guard's code): the resident pyramid is held by the tests of the bound instead (below);
+   - tiles (`--tiles-replaced --footprint` with the 152 directories of the 233 files, `--changed earth/.
+     --changed moon/.`): Earth 9,220 directories, **9,081 byte-identical, 138 of the footprint's 138 replaced**
+     (707 files in them), the root as named, 0 added, 0 violations; Moon 2,344 directories, **2,329
+     byte-identical, 14 of 14 replaced**, 0 violations (`evidence/guard-replaced-step2.json`). This reads every
+     file of both sets against the recording made after step one.
+
+### 12.5 (e) Looked at: two islands and both poles, resident level and level 5, before and after
+
+`out/scratch/terrain-artefacts-2/look.py` (bilinear samples of the stored tiles on a 300 x 300 grid, shaded; a
+west-east profile of 1,200 points through the place; "before" is the first bake's tiles kept by the tools).
+Pictures, all four Read: `out/screens/terrain-artefacts/resident-earth-mangareva.png`, `resident-earth-trindade.png`
+(300 km across), `resident-moon-south.png`, `resident-moon-north.png` (460 km across, the pole in the middle).
+
+| Place | Level 3 before | Level 3 after | Level 5 before -> after | Level 3 - level 4 (where a resident tile meets its children), largest on the profile |
+|---|---|---|---|---|
+| Mangareva | a block of land 25 km wide, 576 m on the profile (1,135 m at its top) | sea with a speck at the surface (14 m) | a ring of peaks to 1,043 m -> 137 m | 554 -> 234 m (rms 90 -> 36) |
+| Trindade | an islet of 129 m with a wall on its west side | under the sea (-254 m: the island is smaller than a level-3 sample, as its neighbour seamount is) | a spike of 1,791 m -> the island, 191 m | 224 -> 404 m (below) |
+| Moon, south pole | the starburst, 150 km wide; Shackleton absent (the pole at -480 m) | craters; the pole on Shackleton's rim (1,240 m) | the same starburst, smaller -> the same craters | 1,682 -> 136 m (rms 277 -> 28) |
+| Moon, north pole | the starburst | craters | as the south | 934 -> 170 m (rms 155 -> 30) |
+
+No spike and no square is left at level 3 or 5, and no step at the edge of a cap or of a patch: outside the
+changed samples every profile is the old one to the last digit, and the largest change of level 3 on a whole view
+is the artefact's own (1,017 m at Mangareva, 393 m at Trindade, 2,313 m and 1,240 m at the poles). What remains
+between level 3 and its children is the smoothing of a coarser level, the size it has everywhere else on the
+profile. ONE THING TO KNOW: at Trindade the corrected level 3 lies FURTHER below level 4 than the wrong one did
+(404 m against 224 m): the phantom hill happened to stand where the real island is, and without it a 10 km2
+island is averaged under the sea by 4.9 km samples, like the 280 to 380 m at the Ka Lae pad the lead already
+ruled on. The stable surface there is now the bake's own average of the right level 4; the island's height
+above it is in the bound (below).
 
 ## 8. The scan for outliers, the bounds, the tests, the mission (end of step one)
 
