@@ -579,6 +579,9 @@ offers and the three time strips.
   HUD can order its resource groups by the craft's stage groups without a vehicle lookup (review minor 15a).
 - `presentation-sweep-11` (app-integration, not blocking): the app's camera key of the frozen start ignores
   `lensShift` (review minor 11), and what Esc does in the app.
+- `presentation-sweep-12` (the simulation, shell-menu, universe-directory; not blocking): the altitude above
+  the true surface of a vessel other than the active one (the map's hover text), and the shell's two orbit
+  lines, which show the reference-radius apsides (section 10).
 
 ## 8. How to run
 
@@ -729,3 +732,68 @@ tests, all pass; `check-stubs` OK.
 - **The fetch-against-pack test** inside the stack: 2 of 2, 0 pixels in the seven views.
 - **`menu-core.spec.ts`** (scrim, exposure hint, lens shift with the 128 x 128 px shift): 3 of 3 on the tree of
   2026-11-17; in the full run above it passed again as part of `integration`.
+
+## 10. The shown altitudes (2026-12-01; the condition of review 2 of solar-system-sim for the screens)
+
+A snapshot states an apsis and a marker's altitude twice (commit 1c4ebd5, request solar-system-sim-6): above
+the body's reference radius (`Readouts.apoapsisAltitude`, `periapsisAltitude`, `Marker.altitude`,
+`vacuumPeriapsisAltitude`: the orbital element's convention) and above the surface of reference under the
+point (the same names with `Asl`: the spheroid of the body's shape, less the sea level; what the altimeter
+reads there, and the convention of the air's top). **A screen shows the second and judges on it; a pilot or a
+planner reads the first.** Commit 72e5f70.
+
+Changed, every place a player is shown an apsis or a marker altitude:
+
+| Place | What reads the `Asl` members now |
+|---|---|
+| `src/ui/model.ts` | `shownApsides(s)`: THE one function that says which pair a screen shows (exported; `OrbitView.meetsSurface` beside it). `describeOrbit` (the values, "no time to periapsis, no period" on a path that meets the surface), `orbitPhase` (suborbital, the red of an impact, the amber of a periapsis inside the air), `isDescending`, `isEntering` (an apoapsis inside the air) |
+| `src/ui/hud/hud.ts` | the orbit block's layout for a periapsis below the surface (`o.meetsSurface`) and the signature that refreshes the text at once when that flips |
+| `src/ui/mfd/mfdPainter.ts` | the orbit page: the tone of the Periapsis row, and the two values under the diamonds of the diagram (they were the diagram's own radii less the reference radius) with their red. The cockpit's displays are this painter: no instrument of `src/render/cockpit` reads an apsis |
+| `src/map/labels.ts` | the Ap and Pe labels and their details, and of an entry the interface altitude and the vacuum periapsis. STRICT: a marker that states `altitude` and no `altitudeAsl` shows no altitude, never the other one |
+| `src/map/controller.ts` | the hover text of the ACTIVE vessel: `Readouts.altitudeAsl` (another vessel's is its height above the reference radius still: request presentation-sweep-12) |
+
+Producers of the presentation that state `altitudeAsl` on their markers now (their bodies are spheres: equal
+to `altitude`): the fake session (`src/core/fakes/fakeSession.ts`), the map's synthetic snapshots
+(`src/map/testing/syntheticSnapshots.ts`, the entry's vacuum periapsis too), the flight-ui lab
+(`labs/flight-ui/flightState.ts`).
+
+Left on the reference radius, on purpose: `src/camera/mapRig.ts:77` (the map camera's framing distance is a
+radius from the centre), `src/render/terrain/feature.ts:681` (the ground point of an impact marker, placed at
+the reference radius plus its altitude), the fake's ship record, the milestone texts (`formatApsis` of a
+rule's own altitudes), and what tests assert of a snapshot. The scripted pilots (`src/pilot`) are untouched.
+NOT MINE and still on the reference radius: the shell's two orbit lines (`src/shell/leaveOutcome.ts:70-71`,
+`src/shell/screensMore.ts:21`); request presentation-sweep-12 names them and what the ship record lacks.
+
+A rule in the grep test (`tests/unit/fakes/deprecated.test.ts`) was tried and not kept: the four members'
+names (`altitude` above all) are read of untyped values in forty lines of the scanned trees, sixteen of them
+the assertions of the tests below.
+
+Tests (the cases on Jupiter and the hover text fail with the old members put back: checked by putting them
+back, nine of the eleven tests; the other two hold the producers and the sphere):
+
+- `tests/unit/flight-ui/shownAltitudes.test.ts`, on snapshots that carry both pairs (Jupiter: reference
+  radius 69,911 km, equatorial 71,492 km, polar 66,854 km, air's top 474 km): the equatorial circle 774 km up
+  reads "774.0 km" in the HUD's model, the MFD's rows and under both diamonds of the painted diagram, and
+  nothing says 2,355; the pass 974 km over the pole (the old periapsis: -2,083 km) is an orbit with its time
+  and period, in the normal tone, no descent, nothing painted red; a periapsis 500 km below the true surface
+  at the equator (the old one: +1,081 km) is an impact; "inside the air" and an entry on a skip are judged
+  above the surface under the apsis; on the fake's Earth the two pairs are one number.
+- `tests/unit/map-view/shownAltitudes.test.ts`: the same circle's Ap and Pe labels say 774.0 km; the polar
+  periapsis 974.0 km; an entry over the pole lies at "Interface altitude 473.8 km" (the old member:
+  -2,583 km) with its vacuum periapsis -300.0 km (the old: -3,357 km); a marker with the old member alone
+  shows no altitude; every marker of the synthetic fixture and of the eight fake scenes that states
+  `altitude` states `altitudeAsl`; the hover text of the active vessel is the altimeter's.
+- `tests/unit/flight-ui/displays.test.ts`: the snapshots it makes by hand state both pairs.
+
+Gates (2026-12-01, on an export of commit 72e5f70; the Earth and the Moon are spheres in the data, so nothing
+of a reference image may move):
+
+- **Image gate, one run through the GPU slot: 30 of 30 the same.** The 27 exact checkpoints at 0 pixels, each
+  on its first load (no other state seen); `lunar-touchdown`, `shoreline` and `sweep-lunar-orbit` inside
+  their tolerances (the last at 0 pixels). The pages ran look 2 (read from the renderer in the same run). Left
+  out: `pad-sunset`, `ocean-climb-2m`, `ocean-climb-200m`, stale by the meter's tuning (PACKAGE_RULES 15a).
+  The HUD (`sweep-hud-leo`), the map with its labels (`sweep-map-translunar`), the cockpit's displays
+  (`sweep-cockpit-leo`, `sweep-app-cockpit`, `lunar-surface-cockpit`) and the app are among the 27.
+- **Unit suites**: tests/unit/flight-ui, map-view, cockpit, fakes, camera and audio with src/ui, src/map,
+  src/core/fakes, src/core/access, src/render/cockpit, src/app and the boundary test: 678 of 678 in 52 files;
+  the grep test green; `npm run typecheck` and `check-stubs` clean.

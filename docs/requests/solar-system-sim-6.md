@@ -112,3 +112,11 @@ Tests: tests/unit/solar-system/oblateAltitudes.test.ts (probe G3 through the rea
 library every new field has the bits of its twin at 2,000 states about the Earth and the Moon). The mission flies
 39 of 39 at the golden d534fd6218d2189d: nothing of a snapshot is in the hashed state.
 
+## The screens (presentation-sweep, 2026-12-01, commit 72e5f70)
+DONE for the flight's screens: the HUD's orbit block, the MFD's orbit page (rows and the diagram's labels) and
+the judgements on an apsis read the `Asl` pair through `shownApsides` of src/ui/model.ts; the map's apsis and
+entry labels read `Marker.altitudeAsl` and `vacuumPeriapsisAltitudeAsl`. Tests on the review's cases:
+tests/unit/flight-ui/shownAltitudes.test.ts, tests/unit/map-view/shownAltitudes.test.ts. No reference image
+moved (30 of 30, the 27 exact at 0 pixels). Hand-off: docs/handoff/presentation-sweep.md section 10. Left, with
+their owners: request presentation-sweep-12 (another vessel's altitude in the map's hover text; the shell's two
+orbit lines and the ship record).
