@@ -23,7 +23,7 @@ import { chainStateAt, type ForecastChain } from '@/sim/orbit/conjunction';
 import type { UniverseCore } from './core';
 import { applyDeferred, removeVessel } from './expiry';
 import { appeared, armedMargin, handOver, islandInput, islandPilots, joinDistance, stamp } from './islands';
-import { ticksOf, type CopyRec, type IslandRec, type VesselRec } from './records';
+import { TPS, ticksOf, type CopyRec, type IslandRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { guardTick, partyOf, solidWindow } from './solid';
 
@@ -53,7 +53,7 @@ export function nearestMember(u: UniverseCore, island: IslandRec, rec: VesselRec
 /** True when the two would overlap now or within `seconds` on their coasts (sampled each second). */
 function reachesBallistically(u: UniverseCore, a: VesselRec, b: VesselRec, tick: number, seconds: number): boolean {
   for (let s = 0; s <= seconds; s++) {
-    const sep = u.separation(a, b, tick + s * 120);
+    const sep = u.separation(a, b, tick + s * TPS);
     if (!sep) return false;
     if (sep.distance < a.radius + b.radius) return true;
   }
@@ -103,7 +103,7 @@ export function admit(u: UniverseCore, islandId: string, vesselId: string, measu
  * `materialiseReachTime`, and the later arrival of each pair is pushed clear.
  */
 function materialise(u: UniverseCore, island: IslandRec, rec: VesselRec, near: { gap: number; closingSpeed: number }): void {
-  const dt = (island.tick - island.prevReportTick) / 120;
+  const dt = (island.tick - island.prevReportTick) / TPS;
   const gapBefore = near.gap + near.closingSpeed * dt;
   const approached = gapBefore >= joinDistance(u, near.closingSpeed) - 1;
   if ((approached && !ruleOff('U5.approach')) || ruleOff('U5.pair')) return;

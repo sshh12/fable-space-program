@@ -7,11 +7,12 @@
  */
 import type { BodyId, VehicleId } from '@/core/contracts/defs';
 import type { CensusKind, ClockKind, TimeLimit, TimeOffer, TimeProposal } from '@/core/contracts/net';
+import { TICKS_PER_SECOND } from '@/core/contracts/net';
 import type { CraftRow, HolderRef, RemovalReason, VesselStatus } from '@/core/contracts/universe';
 import type { IslandInput, ReservationState } from '@/sim/island';
 
 /** Ticks per second, and conversions of the rules' seconds. */
-export const TPS = 120;
+export const TPS = TICKS_PER_SECOND;
 export const ticksOf = (seconds: number): number => Math.round(seconds * TPS);
 export const msOf = (seconds: number): number => Math.round(seconds * 1000);
 

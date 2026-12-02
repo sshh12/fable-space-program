@@ -5,7 +5,7 @@
 import type { Presence, TimeOffer } from '@/core/contracts/net';
 import { TICK_FOR_EVER, chainHorizon } from '@/sim/orbit/conjunction';
 import type { UniverseCore } from './core';
-import { ticksOf, type ClockRec, type VesselRec } from './records';
+import { TPS, ticksOf, type ClockRec, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 
 /** Why a solid window ends where it ends. */
@@ -173,7 +173,7 @@ export interface ViewOf {
 }
 
 const days = (ticks: number): string => {
-  const s = Math.abs(ticks) / 120;
+  const s = Math.abs(ticks) / TPS;
   if (s >= 86400) return `${Math.floor(s / 86400)} d ${Math.floor((s % 86400) / 3600)} h`;
   if (s >= 3600) return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
   return `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s`;
