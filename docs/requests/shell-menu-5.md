@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (core-support, 2026-12-02; commit 5cee44cd, the choice of the casting spots re-cut in 017cf748)
 From: shell-menu
 Owner path: src/render/core (renderer.ts spot shadow passes, `meshes.drawSpotShadows`) or src/render/vehicle (what it submits to them)
 Blocking: no for the package (its night test's only failure); yes for any page that ends in `expectNoErrors` with the lunar stack on a flood-lit pad at night
@@ -20,3 +20,22 @@ point, `clearance` = the pad's mount height). The warning did not appear while t
 ## Requested change
 Skip a draw whose index (or vertex) count is 0 in the spot shadow passes, or do not submit an empty mesh to
 them. Nothing else should change.
+
+## Resolution (core-support, 2026-12-02)
+- **The cause.** Not the lights: the mesh system submitted `drawIndexed(0, ...)` to the shadow passes for a caster
+  whose level of detail has NO triangles. A model's empty far LOD is legitimate ("nothing from this far": the
+  capsule's window glass, `src/render/vehicle/parts/capsule.ts`; a pad's small panels, `site/pad.ts`
+  `plate: false`). The G-buffer walks the LOD's material groups, and an empty LOD has none, so it never drew
+  one; the shadow passes drew `lod.indexCount` whole. From the menu's night hold (340 m) the stack's glass is
+  at that LOD inside both floodlight maps: one warning per map (`shadow.spot0`, `shadow.spot1`), once per run.
+  The sun's cascades had the same path (label `shadow.layer<n>`) wherever such a caster was at least half a
+  texel large in a cascade.
+- **The fix** (`src/render/core/mesh/meshSystem.ts`, commit 5cee44cd): an empty level of detail is skipped in
+  every shadow pass, and a material group without indices in every pass. No request to vehicle-pad: its
+  models and its lights are registered as they should be.
+- **The menu's own night spec** on 5cee44cd (`npx playwright test tests/browser/menu --grep night
+  --project=functional`, through the gate, 2026-12-02 08:59 UTC): 6 passed (the five night galleries and
+  `legibility.spec.ts` "at a night pad"), 2 skipped by the grep's own describe, NO warning.
+- **Also in this round, the core's side of "many floodlights"**: five spots of the pad ask for a shadow and two
+  cast (the budget, `SPOT_SHADOW_MAX`); which two is now a stable choice (RENDER_API section 7,
+  `FrameContext.lights`; `shadows/spotShadows.ts`), and nothing is logged for the three that light unshadowed.
