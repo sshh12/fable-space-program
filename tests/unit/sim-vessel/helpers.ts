@@ -10,6 +10,7 @@ import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
+import { TERRAIN_QUERY_CEILING } from '@/sim/dynamics/contact';
 import { partKey, stepVessel, type Vessel } from '@/sim/vessel';
 
 export const VEHICLE = 'meridian-lunar';
@@ -81,6 +82,7 @@ export function makeEnv(o: FakeEnvOptions = {}): FakeEnv {
     },
     heating: o.heating ?? null,
     terrainHeight: (dir: Vec3) => terrain(dir),
+    groundCeiling: TERRAIN_QUERY_CEILING,
     terrainNormal(dir: Vec3, baseline = 1): Vec3 {
       // Central differences of the surface r(dir) = (radius + h(dir)) dir along two tangents.
       const t1 = v3.anyOrthogonal(dir);

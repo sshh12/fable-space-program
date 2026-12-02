@@ -271,14 +271,17 @@ export class TerrainPolicy {
   /** The refusal that holds the simulation (the first blocking slot the authority refused, in the order the slots were first asked for); null = none. */
   refusal(): TerrainRefusal | null {
     if (this.blocked === 0) return null;
-    for (const h of this.slots.values()) if (h.blocking && h.refusal !== null) return h.refusal;
+    for (const h of this.slots.values()) if (h.blocking && h.state === 'refused') return h.refusal;
     return null;
   }
 
-  /** Every slot the authority refused with its answer; `blocking`: the simulation waits for it (false: a hint's). */
+  /**
+   * Every slot that stands refused with the authority's answer; `blocking`: the simulation waits for it (false:
+   * a hint's). A request that is being asked again is not listed until it is answered.
+   */
   refusals(): { slot: string; refusal: TerrainRefusal; blocking: boolean }[] {
     const out: { slot: string; refusal: TerrainRefusal; blocking: boolean }[] = [];
-    for (const [slot, h] of this.slots) if (h.refusal !== null) out.push({ slot, refusal: h.refusal, blocking: h.blocking });
+    for (const [slot, h] of this.slots) if (h.state === 'refused' && h.refusal !== null) out.push({ slot, refusal: h.refusal, blocking: h.blocking });
     return out;
   }
 

@@ -151,6 +151,8 @@ export interface Rec {
   gateUt: number | null;
   /** Armed: its conic comes within reach of the ground of the island's body (the island holds the body for it). Not state: the conic says it. */
   groundPath: boolean;
+  /** The member's terrain regime has been looked at since it came (false: `newcomers` does at the island's next look). Not state. */
+  regimeSeen: boolean;
   /** What the Armed tier's schedule knows of this member (./armed.ts); events that carry another serial are void. Not state. */
   model: ArmedModel | null;
   serial: number;
@@ -668,6 +670,8 @@ export class IslandImpl implements Island {
     } else if (this.groundBody !== null && (this.groundBody !== this.bodyId || this.recs.length === 0 || (this.tick % CONTROL_TICKS === 0 && !this.needsGround(this.deps.rules.terrain.requestRadarAltitude)))) {
       this.dropGround();
     }
+    // The members that came since the last look are put in the regime they are created or were restored in.
+    if (this.regimeDue && free) this.newcomers();
     // (Nothing was ever refused: no slot to look at.)
     if (this.policy.refused === 0) return free;
     for (const rec of this.active) {
@@ -899,6 +903,7 @@ export class IslandImpl implements Island {
       armedAt: -1,
       gateUt: null,
       groundPath: false,
+      regimeSeen: false,
       model: null,
       serial: 0,
       evSerial: 0,
@@ -918,6 +923,7 @@ export class IslandImpl implements Island {
     for (let k = i; k < this.recs.length; k++) this.recs[k]!.slot = k;
     this.byVesselId.set(rec.vessel.id, rec);
     this.activate(rec);
+    this.regimeDue = true;
   }
 
   add(vessel: Vessel, options: AddOptions = {}): IslandMember {
@@ -962,6 +968,8 @@ export class IslandImpl implements Island {
   /** Put a decoded member back exactly as it was encoded: its state is already in the island's frame, and nothing is derived. */
   restoreMember(vessel: Vessel, o: AddOptions): Rec {
     const rec = this.newRec(vessel, o);
+    // (Its regime is what its bytes say: `newcomers` only asks for its disc again.)
+    rec.regimeSeen = true;
     this.insert(rec);
     this.sunToEnv(rec);
     return rec;
@@ -1817,59 +1825,87 @@ export class IslandImpl implements Island {
 
   /** Work done at tick boundaries on the control-tick cadence: the terrain regime of every member, the discs under them, collision warming. */
   terrainWork(): void {
+    for (const rec of this.active) this.regimeOf(rec);
+  }
+
+  /**
+   * The members that came since the last look (added, born of another, restored) about an AWAY body, once the
+   * island has the ground they need. One that is created inside the terrain regime is in it AT ONCE, with the
+   * disc under it asked for, and not only from the next control tick (up to three steps on data nobody asked
+   * for: on a lazy body that is the resident pyramid alone). One that is restored in the regime keeps what its
+   * bytes say (the regime of a member is state) and has its disc asked for again. A host that awaits
+   * `terrainPending` before its next advance has the disc under every such member. (About a home body the
+   * regime of a newcomer is looked at where it always was, at the next control tick: nothing moves there.)
+   */
+  private newcomers(): void {
+    this.regimeDue = false;
+    const base = this.frames.base(this.bodyId);
+    for (const rec of this.active) {
+      if (base.home || !base.hasTerrain) rec.regimeSeen = true;
+      else if (!rec.regimeSeen) this.regimeOf(rec);
+      else if (rec.terrainRegime && this.policy.stateOf(`vessel:${rec.vessel.id}`) === null && this.memberHasGround(rec, this.ut)) {
+        const r = this.posOf(rec, this.ut);
+        this.policy.track(`vessel:${rec.vessel.id}`, this.bodyId, base.info.radius, quat.rotateInv(this.frames.orientAt(this.bodyId, this.ut), v3.normalize(r)), VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE);
+      }
+    }
+  }
+  /** A member came since the regimes were last looked at (`newcomers`). Not state. */
+  private regimeDue = false;
+
+  /** The terrain regime of one member at the island's tick, the disc under it, and the warming of where a piloted one comes down. */
+  private regimeOf(rec: Rec): void {
     const base = this.frames.base(this.bodyId);
     const terrain = this.deps.rules.terrain;
     const ut = this.ut;
-    for (const rec of this.active) {
-      if (!base.hasTerrain) {
-        rec.terrainRegime = false;
-        continue;
+    rec.regimeSeen = true;
+    if (!base.hasTerrain) {
+      rec.terrainRegime = false;
+      return;
+    }
+    const v = rec.vessel;
+    const r = this.posOf(rec, ut);
+    const rl = v3.len(r);
+    const alt = rl - base.info.radius;
+    let regime = false;
+    let radar = Infinity;
+    let dirFixed: Vec3 | null = null;
+    // On an away body only a member that has its ground is ever in the regime: one that is not within reach of the
+    // ground meets none (it is answered from the top of the range), and asks no surface.
+    const grounded = base.home || this.memberHasGround(rec, ut);
+    // The radar altitude at which the regime begins: the rules', or more where the body's real ground stands
+    // higher above the stable surface this is measured on, at its band (`regimeAltitude`).
+    const band = Math.max(0.3, 0.02 * Math.max(alt, 0));
+    const regimeFrom = grounded ? regimeAltitude(base, terrain.requestRadarAltitude, band) : terrain.requestRadarAltitude;
+    if (grounded && alt < Math.max(terrain.requestAltitude, base.top + regimeFrom + GROUND_GATE_MARGIN)) {
+      dirFixed = quat.rotateInv(this.frames.orientAt(this.bodyId, ut), v3.scale(r, 1 / rl));
+      if (v.hold !== null) {
+        regime = true;
+        radar = 0;
+      } else {
+        const vel = this.velOf(rec, ut);
+        const sp = base.info.spin;
+        const gx = vel.x - (sp.y * r.z - sp.z * r.y);
+        const gy = vel.y - (sp.z * r.x - sp.x * r.z);
+        const gz = vel.z - (sp.x * r.y - sp.y * r.x);
+        const ground = Math.hypot(gx, gy, gz);
+        // The regime is a function of the member's state: the altitude is taken above the stable surface (it does not
+        // depend on the terrain cache), and it is the altitude at which the read-outs go over to the step's surface.
+        let surface = stableHeight(this.deps.terrain, this.bodyId, dirFixed, band);
+        if (base.def.ocean) surface = Math.max(surface, base.seaLevel);
+        radar = alt - surface;
+        regime = radar < regimeFrom || (alt < terrain.requestAltitude && ground < terrain.requestSpeed);
       }
-      const v = rec.vessel;
-      const r = this.posOf(rec, ut);
-      const rl = v3.len(r);
-      const alt = rl - base.info.radius;
-      let regime = false;
-      let radar = Infinity;
-      let dirFixed: Vec3 | null = null;
-      // On an away body only a member that has its ground is ever in the regime: one that is not within reach of the
-      // ground meets none (it is answered from the top of the range), and asks no surface.
-      const grounded = base.home || this.memberHasGround(rec, ut);
-      // The radar altitude at which the regime begins: the rules', or more where the body's real ground stands
-      // higher above the stable surface this is measured on, at its band (`regimeAltitude`).
-      const band = Math.max(0.3, 0.02 * Math.max(alt, 0));
-      const regimeFrom = grounded ? regimeAltitude(base, terrain.requestRadarAltitude, band) : terrain.requestRadarAltitude;
-      if (grounded && alt < Math.max(terrain.requestAltitude, base.top + regimeFrom + GROUND_GATE_MARGIN)) {
-        dirFixed = quat.rotateInv(this.frames.orientAt(this.bodyId, ut), v3.scale(r, 1 / rl));
-        if (v.hold !== null) {
-          regime = true;
-          radar = 0;
-        } else {
-          const vel = this.velOf(rec, ut);
-          const sp = base.info.spin;
-          const gx = vel.x - (sp.y * r.z - sp.z * r.y);
-          const gy = vel.y - (sp.z * r.x - sp.x * r.z);
-          const gz = vel.z - (sp.x * r.y - sp.y * r.x);
-          const ground = Math.hypot(gx, gy, gz);
-          // The regime is a function of the member's state: the altitude is taken above the stable surface (it does not
-          // depend on the terrain cache), and it is the altitude at which the read-outs go over to the step's surface.
-          let surface = stableHeight(this.deps.terrain, this.bodyId, dirFixed, band);
-          if (base.def.ocean) surface = Math.max(surface, base.seaLevel);
-          radar = alt - surface;
-          regime = radar < regimeFrom || (alt < terrain.requestAltitude && ground < terrain.requestSpeed);
-        }
-      }
-      rec.terrainRegime = regime;
-      // Every member in the regime has its disc, commanded or not: what its step meets there is complete data.
-      if (regime && dirFixed) {
-        this.policy.track(`vessel:${v.id}`, this.bodyId, base.info.radius, dirFixed, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE);
-      } else if (!base.home) {
-        // Out of the regime on an away body: the disc is given back (it holds the body; a home body's stays until the vessel is gone, as it did).
-        this.policy.drop(`vessel:${v.id}`);
-      }
-      if (this.seatFor(rec) && regime && dirFixed && v.hold === null && radar < PREWARM_RADAR_ALTITUDE) {
-        this.deps.terrain.prewarmCollision(this.bodyId, this.touchdownPoint(rec, dirFixed, radar), Math.min(40, 12 + 0.02 * radar), PREWARM_BUDGET);
-      }
+    }
+    rec.terrainRegime = regime;
+    // Every member in the regime has its disc, commanded or not: what its step meets there is complete data.
+    if (regime && dirFixed) {
+      this.policy.track(`vessel:${v.id}`, this.bodyId, base.info.radius, dirFixed, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE);
+    } else if (!base.home) {
+      // Out of the regime on an away body: the disc is given back (it holds the body; a home body's stays until the vessel is gone, as it did).
+      this.policy.drop(`vessel:${v.id}`);
+    }
+    if (this.seatFor(rec) && regime && dirFixed && v.hold === null && radar < PREWARM_RADAR_ALTITUDE) {
+      this.deps.terrain.prewarmCollision(this.bodyId, this.touchdownPoint(rec, dirFixed, radar), Math.min(40, 12 + 0.02 * radar), PREWARM_BUDGET);
     }
   }
 

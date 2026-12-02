@@ -66,6 +66,14 @@ export interface VesselEnvironment {
    * look-ahead queries far from the ground, which are evaluated analytically without fine detail.
    */
   terrainHeight(dirFixed: Vec3, lambdaMin?: number): number;
+  /**
+   * THE GROUND CEILING of the body, m above the reference radius: above it nothing of the body is ground, and
+   * the ground is not asked for (the contact pass, the proximity that makes a vessel be integrated, the ground
+   * of the Reduced tier). The environment hands it over per body: the altitude those queries were cut at when it
+   * was one number for every body (`TERRAIN_QUERY_CEILING` of src/sim/dynamics/contact.ts: 25 km), or more where
+   * the body's ground stands higher: the top of its elevation range and a margin (Mars: 27.8 km of ground).
+   */
+  groundCeiling: number;
   /** Unit outward surface normal in the body-fixed frame by central differences over `baseline` metres (default 1). */
   terrainNormal(dirFixed: Vec3, baseline?: number): Vec3;
   surfaceKind(dirFixed: Vec3): SurfaceKind;

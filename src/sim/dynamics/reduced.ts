@@ -10,6 +10,9 @@ import { structureOf } from '../vessel/structure';
 import type { Vessel } from '../vessel/types';
 import { environmentTemperature, stagnationFlux, STEFAN_BOLTZMANN } from './thermal';
 
+/** The least altitude under which a piece of the Reduced tier asks for the ground, m (`VesselEnvironment.groundCeiling` where that is higher). */
+const REDUCED_GROUND_CEILING = 30000;
+
 export interface ReducedStepResult {
   /** Set when the vessel is gone: burned up in the atmosphere or hit the ground / sea. */
   removed: 'burnedUp' | 'impact' | null;
@@ -116,8 +119,8 @@ export function stepVesselReduced(vessel: Vessel, env: VesselEnvironment, dt: nu
   for (const p of vessel.parts) for (let k = 0; k < p.temps.length; k++) p.temps[k] = T;
   if (T > st.lumpMaxTemp) return { removed: 'burnedUp', impactDirFixed: null };
 
-  // Ground or sea.
-  if (alt < 30000) {
+  // Ground or sea (asked for under 30 km, and under the body's ground ceiling where its ground stands higher).
+  if (alt < Math.max(REDUCED_GROUND_CEILING, env.groundCeiling)) {
     const d = quat.rotateInv(env.qFixedToInertial, { x: r.x / rl, y: r.y / rl, z: r.z / rl });
     let surface = env.terrainHeight(d, Math.max(0.3, 0.02 * Math.max(alt, 0)));
     if (env.ocean !== null && env.surfaceKind(d) === 'water') surface = Math.max(surface, env.ocean.waterHeight(d));

@@ -21,8 +21,11 @@ export const PROBE_REFERENCE_MASS = 20000;
 export const PROBE_DAMPING_RATIO = 0.6;
 /** Sub-stepping starts when a probe is within this distance of ground or water, m. */
 export const CONTACT_RANGE = 5;
-/** Above this altitude no terrain query is made at all, m. */
-const TERRAIN_QUERY_CEILING = 25000;
+/**
+ * The least altitude above which no terrain query is made at all, m: the ground ceiling of a body whose ground
+ * stands well below it (`VesselEnvironment.groundCeiling`, which the environment hands over per body).
+ */
+export const TERRAIN_QUERY_CEILING = 25000;
 export const WATER_DRAG_CD = 0.8;
 /** Linear water damping: force = k rho V_submerged sqrt(g / a) v for a sphere of radius a. */
 export const WATER_LINEAR_DAMPING = 0.5;
@@ -114,7 +117,7 @@ export function contactBroadphase(vessel: Vessel, st: Structure, env: VesselEnvi
   st.waterHere = false;
   st.waterHeight = -Infinity;
   st.buried = false;
-  if (alt - st.boundingRadius > TERRAIN_QUERY_CEILING || !(rr > 0)) {
+  if (alt - st.boundingRadius > env.groundCeiling || !(rr > 0)) {
     vessel.groundClearance = Infinity;
     clearNear(st);
     return false;

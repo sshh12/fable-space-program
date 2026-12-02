@@ -47,7 +47,7 @@ from this flight: request island-core-6 is resolved).
 **For universe-directory: what changed in section 1 under you.** Nothing you call changed its signature.
 New: `Island.applyReported(op)`, `Island.integrationCause(id)`, `AddOptions.entering`, `AppliedOp.vesselId`,
 `RebaseOp` (a `rebase` body with `tick`), `IslandErrorInfo.problem` 'tick' with `info.tick`, the exports
-`sameOperation`, `wireBodyOf`, `opOfWire`. CHANGED IN MEANING: `AppliedOp.tick` (the stamp, 1.4: the
+`sameOperation`, `opOfWire` (`wireBodyOf` existed until protocol 4 made it an identity). CHANGED IN MEANING: `AppliedOp.tick` (the stamp, 1.4: the
 operations of a step are stamped with the tick the step ENDED at, where the splits, destroys and outcomes
 had the tick it began at); the first frame of an island about the star is no longer reported as a `rebase`;
 `encode()` and `hash()` no longer make that frame (an island about the star that has not advanced yet has
@@ -185,7 +185,7 @@ deadManRotation, deadManThrottle, graceEnd), `rate`, `mergeAt`.
   anybody on a vessel without command authority ('No command authority'). A seat or a helm taken on an
   Armed member takes it out of the tier at once.
 
-### 1.4 Operations (`IslandOp`, reported as `AppliedOp`; the wire carries eight bodies since protocol 3, and request island-core-7 asks it for the vessel id and the epoch of a rebase)
+### 1.4 Operations (`IslandOp`, reported as `AppliedOp`; the wire carries them as they are since protocol 4: the vessel id on the message, the epoch in a rebase)
 
 ```ts
 { op: 'split';   slot: number; cutJoints: number[]; newVesselIds: string[] }
@@ -387,21 +387,17 @@ vessel to sleep. It receives each as an operation. 1,000 seeded runs: no thresho
 | Wire | Island |
 |---|---|
 | `IslandEnterMessage.state`, `.members`, `.tick` | `island.encode()` (inflate before `decodeIsland`), member ids in slot order, `island.tick`. About the star, bytes taken before the island's first advance hold no reference orbit: the replica makes it at its own first advance (no operation follows) |
-| `IslandOpMessage.tick`, `.body`, `.checksum` | `AppliedOp.tick` (THE STAMP, 1.4), `wireBodyOf(op)`, `op.checksum`, of `AdvanceReport.ops` / `InputReceipt.report.ops` with `recordOps` set on the server; `outcome` at most once per member per control tick; `pose` in its canonical form. Back: `{ tick, vesselId, body: opOfWire(body, tick), checksum }` to `applyReported` |
-| NOT ON THE WIRE YET (request island-core-7) | `AppliedOp.vesselId`, and the `tick` of a `rebase` body |
+| `IslandOpMessage.tick`, `.vesselId`, `.body`, `.checksum` (protocol 4) | `AppliedOp.tick` (THE STAMP, 1.4), `op.vesselId`, `op.body` (the island's body IS the wire's: a `rebase` carries its epoch), `op.checksum`, of `AdvanceReport.ops` / `InputReceipt.report.ops` with `recordOps` set on the server; `outcome` at most once per member per control tick; `pose` in its canonical form. Back: `{ tick, vesselId, body: opOfWire(body, tick), checksum }` to `applyReported` |
 | `IslandKeyMessage` / `IslandDeltaMessage` (pose by slot) | `stateOf(id)` and the member vessel's `q`, `w` (through `member(id)`: an Armed member is evaluated) |
 | `InputSample` | `applyInput({ kind: 'controls', tick: applyTick, ... })`; `InputReceipt.appliedTick` is `InputAck` |
 | `WireCommand` of the seat | `applyInput({ kind: 'command', ... })`; `CommandOutcome` |
 | the SAS velocity reference | `applyInput({ kind: 'reference', ... })` |
 
-**The adapters to today's wire contract** (`src/sim/island`, both exported; the island's own types compile
-against `src/core/contracts/net.ts` as it is): `wireBodyOf(op: AppliedOp): IslandOpBody` is the body today's
-encoder takes (a rebase without its epoch); `opOfWire(body: IslandOpBody, stamp: number): IslandOp | null`
-gives the island's operation back, the epoch of a rebase from the message's tick (the two are one number by
-the stamp rule), null for `merge`, `capture` and `release` (contact-docking's). THERE IS NO ADAPTER FOR THE
-VESSEL ID, on purpose: a receiver that turned the body's slot into an id on its own member list would repeat
-N2. Until the wire carries `vesselId` a client cannot take the operations of a step in which the member set
-changes; the tests hand `AppliedOp` over in process.
+**The one adapter** (`src/sim/island`): `opOfWire(body: IslandOpBody, stamp: number): IslandOp | null` gives the
+island's operation of a wire body: the body itself, null for `merge`, `capture` and `release`
+(contact-docking's), and it refuses a `rebase` whose epoch is not the message's stamp (`IslandOpError` 'tick',
+as the wire's codec does). `wireBodyOf` is gone: since protocol 4 (request island-core-7, resolved) the
+island's body is the wire's and the vessel id travels on the message; a sender hands `op.body`.
 
 **Open for netcode-client, plainly.** (1) A replica's and the server's `hash()` agree at CONTROL ticks
 (`tick % 4 = 0`), not at every tick: a member has one `outcome` per control tick and the replica holds at
@@ -721,7 +717,7 @@ the island with it and keeps it for the rest of the flight. Unchanged through 77
   any other tick with the tick to roll back to, finds the member by vessel id, and skips the replica's own
   copy. Keep the island's bytes at unconfirmed ticks to roll back to; the hashes agree at CONTROL ticks;
   `outcome` at most once per member per control tick, the latest replaces the earlier; `pose` in its
-  canonical form on both sides. The wire does not carry the vessel id yet (request island-core-7). An Armed
+  canonical form on both sides. The wire carries the vessel id and the epoch of a rebase since protocol 4. An Armed
   member needs no pose stream: its conic is its state.
 - **server-persistence**. `island.encode()` is `island_ckpt.state` (version 1, unchanged; it brings the
   Armed members to the tick). The journal is the sequence of calls of 1.6 with the LANDING tick of every

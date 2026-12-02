@@ -802,7 +802,7 @@ export function integrationCause(vessel: Vessel, env: VesselEnvironment): Vessel
   const alt = rl - env.radius;
   if (env.atmosphereAt(alt).density > 0) return 'atmosphere';
   const st = structureOf(vessel);
-  if (alt - st.boundingRadius < 25000) {
+  if (alt - st.boundingRadius < env.groundCeiling) {
     const dir = quat.rotateInv(env.qFixedToInertial, v3.scale(vessel.r, 1 / rl));
     const h = env.terrainHeight(dir, Math.max(0.3, 0.02 * Math.max(alt, 0)));
     if (alt - h - st.boundingRadius < TERRAIN_PROXIMITY) return 'terrain';

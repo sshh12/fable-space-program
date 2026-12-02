@@ -17,6 +17,7 @@ import { atmosphereFunction } from '../bodies/atmosphere';
 import type { BodyInfo, BodySystem } from '../bodies/bodySystem';
 import { primeMeridianAngle } from '../bodies/rotation';
 import { hasNoSurface } from '../bodies/shape';
+import { TERRAIN_QUERY_CEILING } from '../dynamics/contact';
 
 /** Altitude above which `surfaceKind` is decided from the band-limited surface instead of the collision surface, m. */
 const SURFACE_KIND_COLLISION_CEILING = 3000;
@@ -35,6 +36,12 @@ export const HAND_OVER_TO = 0.65;
 export const REGIME_GROUND_MARGIN = 100;
 /** How far above the top of a body's ground, beyond the rules' regime altitude, a vessel is within reach of the ground (`groundGate`), m. */
 export const GROUND_GATE_MARGIN = 100;
+/**
+ * How far above the top of a body's elevation range its ground ceiling stands (`VesselEnvironment.groundCeiling`),
+ * m: the proximity at which a vessel near the ground is integrated (2.5 km), a vessel's own size and what it
+ * travels in a step, twice over.
+ */
+export const GROUND_CEILING_MARGIN = 5000;
 
 /**
  * THE STABLE SURFACE (the authority's `stableHeightAt`): the band-limited height at no finer than the band the
@@ -88,6 +95,8 @@ export interface BodyEnvBase extends GroundFacts {
    * the body need be loaded; it is what every decision about a body whose surface is not held is made against.
    */
   top: number;
+  /** The body's ground ceiling (`VesselEnvironment.groundCeiling`): max(`TERRAIN_QUERY_CEILING`, top + `GROUND_CEILING_MARGIN`). */
+  groundCeiling: number;
 }
 
 /** A home body that declares no bound: what every caller had of a body before the solar system's were served lazily. */
@@ -106,6 +115,7 @@ export function bodyEnvBase(info: BodyInfo, ground: GroundFacts = HOME_GROUND): 
     home: ground.home,
     aboveStable: ground.aboveStable,
     top: def.terrain ? def.terrain.maxElevation : 0,
+    groundCeiling: def.terrain ? Math.max(TERRAIN_QUERY_CEILING, def.terrain.maxElevation + GROUND_CEILING_MARGIN) : TERRAIN_QUERY_CEILING,
   };
 }
 
@@ -147,6 +157,7 @@ export class IslandEnv implements VesselEnvironment {
   atmosphereAt: (altitude: number) => AtmosphereSample = NO_ATMOSPHERE;
   heating: VesselEnvironment['heating'] = null;
   surfaceFriction = 0.8;
+  groundCeiling = TERRAIN_QUERY_CEILING;
   ocean: VesselEnvironment['ocean'] = null;
   sunDir: Vec3 = { x: 1, y: 0, z: 0 };
   sunVisibility = 1;
@@ -262,6 +273,7 @@ export class IslandEnv implements VesselEnvironment {
     this.heating = base.def.atmosphere ? base.def.atmosphere.heating : null;
     this.surfaceFriction = base.def.terrain ? base.def.terrain.surfaceFriction : 0.8;
     this.vesselAltitude = altitude;
+    this.groundCeiling = base.groundCeiling;
     this.ground = base.home;
     if (base.def.ocean) {
       this.oceanImpl.density = base.def.ocean.density;
