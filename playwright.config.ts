@@ -14,7 +14,10 @@ import { chromeArgs } from './tests/browser/chromeArgs';
  *               (ARCHITECTURE 28.5), run inside a local stack: npm run stack -- [options] --
  *               node tools/dev/heavy.mjs --class=gpu -- npx playwright test --project=acceptance
  *
- * The dev server is started per run on a free port by globalSetup (E2E_BASE_URL); tests use appUrl(). With
+ * The dev server is started per run on a free port by globalSetup (E2E_BASE_URL); tests use appUrl(). It
+ * is rooted in a SNAPSHOT OF THE LATEST COMMIT under out/scratch/harness/<run id>/ (the run id below), not
+ * in the working tree: the pages of a run hold nobody's uncommitted work, while the specs here run from the
+ * working tree (PACKAGE_RULES 14a; HARNESS_SERVE=worktree is the escape, which the lead's gates refuse). With
  * STACK_URL set (inside `npm run stack`) globalSetup starts no server and every spec loads the stack's page.
  */
 const runId = (process.env.E2E_RUN_ID ??= `${Date.now()}-${process.pid}`);
