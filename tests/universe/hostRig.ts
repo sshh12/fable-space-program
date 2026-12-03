@@ -109,8 +109,9 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, ask
       for (const c of vessel.crafts) c.ownerId = owner;
       // An owned craft has an account behind it (the expiry sweep, which the host runs when it is due, counts from its last session).
       if (owner !== null) out.u.account(owner);
-      const rec = out.host.enter(vessel, base.earth, out.u.liveTick());
-      return { rec, vessel };
+      out.host.enter(vessel, base.earth, out.u.liveTick());
+      // (The row is the directory's own: over a mirror, ./portRig.ts, the host is answered with its port's copy.)
+      return { rec: out.u.row(id)!, vessel };
     },
     parked(id, owner, ahead, tick = out.u.liveTick(), stagesFired = CAPSULE, along = 0) {
       const vessel = orbiter(base.defs, id, stagesFired, base.mu, leo);
@@ -122,8 +123,8 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, ask
       vessel.r = { x: leo * Math.cos(angle), y: leo * Math.sin(angle), z: 0 };
       // (`along`: metres a second more along the orbit: it closes on what is ahead of it, for the minutes a test looks at.)
       vessel.v = { x: -(speed + along) * Math.sin(angle), y: (speed + along) * Math.cos(angle), z: 0 };
-      const rec = out.host.enter(vessel, base.earth, tick);
-      return { rec, vessel };
+      out.host.enter(vessel, base.earth, tick);
+      return { rec: out.u.row(id)!, vessel };
     },
     seat(accountId, vesselId, clockId = null) {
       out.u.connect(accountId, accountId.toUpperCase());

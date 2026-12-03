@@ -120,7 +120,8 @@ describe('UniverseHost: the scheduler and its executor (6.2)', () => {
     // (Held for a pilot who is awaited, as after a restart, 15.4: one whose socket is back is awaited by nothing,
     // and the hold goes where the plan is made: `sessions.releasePilotHold`.)
     rg.u.pilot('ann')!.connected = false;
-    rg.u.islands.get(islandId)!.heldFor.add('pilots');
+    // (The record is taken as a rule takes one it changes, `islandRec`: marked, so that a host that reaches the directory through a mirror, ./portRig.ts, is told.)
+    rg.u.islandRec(islandId)!.heldFor.add('pilots');
     const [held] = rg.u.plan({ upMs: rg.time.upMs() }, (id) => rg.host.factsOf(id));
     expect(held).toMatchObject({ limitTick: EPOCH, dueTick: EPOCH, heldFor: ['pilots'] });
     rg.host.run({ upMs: rg.time.upMs() });

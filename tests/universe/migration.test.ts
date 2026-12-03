@@ -13,6 +13,7 @@ import { UniverseHost } from '@/universe/host';
 import { controls } from '../unit/sim-island/helpers';
 import { TPS } from './fixtures';
 import { FERRY, hostRig } from './hostRig';
+import { portOver } from './portRig';
 
 async function flight(migrateAfter: number | null): Promise<{ hashes: string[]; hosts: number; released: boolean; members: string[]; journalRows: number; station: string }> {
   const rg = await hostRig(undefined, { recordOps: true, padDuties: false });
@@ -36,8 +37,10 @@ async function flight(migrateAfter: number | null): Promise<{ hashes: string[]; 
       expect(moving.tick % 4).toBe(0);
       expect(first.islands.has(islandId)).toBe(false);
       released = first.emigrate(islandId) === null;
+      // (Its port is of the rig's kind, ./portRig.ts: in process the `Universe` itself; over the mirror a SECOND mirror
+      // with an endpoint of its own on the one directory, which is two workers' shape.)
       const second = new UniverseHost({
-        universe: rg.u,
+        universe: portOver(rg.u),
         terrain: first.terrain,
         recordOps: true,
         padDuties: false,

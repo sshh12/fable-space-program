@@ -8,13 +8,67 @@
  *                       does not name, or sets one it may not set (`strictPort`). Nothing else differs: a suite
  *                       or a fuzz lane that is green in process and red here has found a member that is not on
  *                       the port.
+ *   `mirror`            A MIRROR IN THE SAME ISOLATE (src/universe/mirror.ts, the seam's stages 3 and 4): the
+ *                       host holds a `MirrorPort` with records of its own and reaches the `Universe` ONLY
+ *                       through messages, each passed through `structuredClone` both ways (it severs every
+ *                       reference and throws at a function). What a status says is answered from it (no poll
+ *                       crosses). A suite or a lane that is green in process and differs here has found
+ *                       something the messages do not carry.
+ *   `mirror-asked`      the same with every poll of a settle a message of its own (stage 3: what the status
+ *                       of stage 4 saves is the difference of the two in exchanges).
+ *   `mirror-verify`     `mirror`, and after every exchange the endpoint compares EVERY record of the directory
+ *                       with what it last sent and throws at a change no mark covered. It walks every record:
+ *                       for suites, not for the long lanes.
  */
-import { DIRECTORY_PORT_CALLS, DIRECTORY_PORT_FIELDS, DIRECTORY_PORT_HOLDER_CALLS, type DirectoryPort } from '@/universe/port';
+import { DirectoryEndpoint, MirrorPort } from '@/universe/mirror';
+import { DIRECTORY_PORT_CALLS, DIRECTORY_PORT_FIELDS, DIRECTORY_PORT_HOLDER_CALLS, directoryBeside, type DirectoryPort } from '@/universe/port';
 import type { Universe } from '@/universe/universe';
 
-export type PortKind = 'direct' | 'strict';
+export type PortKind = 'direct' | 'strict' | 'mirror' | 'mirror-asked' | 'mirror-verify';
 
-const KINDS: readonly PortKind[] = ['direct', 'strict'];
+const KINDS: readonly PortKind[] = ['direct', 'strict', 'mirror', 'mirror-asked', 'mirror-verify'];
+
+/** The two ends of a mirror the rig made, by its port (what a measurement reads: `DirectoryEndpoint.count`, `MirrorPort.count`). */
+const ENDS = new WeakMap<DirectoryPort, { endpoint: DirectoryEndpoint; port: MirrorPort }>();
+
+export function mirrorEnds(port: DirectoryPort): { endpoint: DirectoryEndpoint; port: MirrorPort } | null {
+  return ENDS.get(port) ?? null;
+}
+
+/**
+ * A HOST'S PORT THAT REACHES `u` THROUGH MESSAGES ALONE, IN THIS ISOLATE: a `DirectoryEndpoint` on the directory,
+ * a `MirrorPort` for the host, and between them a transport that passes every exchange, every reply and every
+ * question of the directory through `structuredClone`. The directory itself is named beside the port for the
+ * callers that are not the host (`directoryBeside`: `HostMessages`' documents, the session support).
+ */
+export function mirrorPort(u: Universe, options: { polls?: 'known' | 'asked'; verify?: boolean; /** A measurement: the time inside the directory's side of the exchanges (`handleMs`) and in the transport's two copies of each (`cloneMs`). */ meter?: { handleMs: number; cloneMs: number } } = {}): MirrorPort {
+  const endpoint = new DirectoryEndpoint(u, { verify: options.verify ?? false });
+  const meter = options.meter;
+  const port: MirrorPort = new MirrorPort({
+    defs: u.defs,
+    system: u.system,
+    time: u.time,
+    polls: options.polls ?? 'known',
+    news: () => endpoint.news[0]!,
+    send: meter
+      ? (exchange) => {
+          const t0 = performance.now();
+          const up = structuredClone(exchange);
+          const t1 = performance.now();
+          const reply = endpoint.handle(up);
+          const t2 = performance.now();
+          const down = structuredClone(reply);
+          meter.cloneMs += t1 - t0 + (performance.now() - t2);
+          meter.handleMs += t2 - t1;
+          return down;
+        }
+      : (exchange) => structuredClone(endpoint.handle(structuredClone(exchange))),
+  });
+  endpoint.attach((q) => structuredClone(port.asked(structuredClone(q))));
+  directoryBeside(port, u);
+  ENDS.set(port, { endpoint, port });
+  return port;
+}
 
 /** The kind `HOST_RIG_PORT` names; `direct` when it is unset. */
 export function portKind(): PortKind {
@@ -22,6 +76,16 @@ export function portKind(): PortKind {
   if (named === undefined || named === '') return 'direct';
   if (!(KINDS as readonly string[]).includes(named)) throw new Error(`host rig: HOST_RIG_PORT is "${named}"; it names one of ${KINDS.join(', ')}`);
   return named as PortKind;
+}
+
+/**
+ * The kind for a suite that MEASURES AT SCALE (10,000 passive rows, 1,000 islands): the rig's, but never the
+ * verifying mirror, which walks every record of the directory after every exchange (what it finds, it finds in
+ * the suites of a handful of vessels; at ten thousand rows it only takes hours).
+ */
+export function measuringPortKind(): PortKind {
+  const kind = portKind();
+  return kind === 'mirror-verify' ? 'mirror' : kind;
 }
 
 /** The members a host may SET on its port. */
@@ -58,5 +122,16 @@ export function strictPort(u: Universe, reached: Set<string> = new Set()): Direc
 
 /** What a rig hands its host as the directory: the `Universe`, or what `kind` puts before it. */
 export function portOver(u: Universe, kind: PortKind = portKind()): DirectoryPort {
-  return kind === 'strict' ? strictPort(u) : u;
+  switch (kind) {
+    case 'strict':
+      return strictPort(u);
+    case 'mirror':
+      return mirrorPort(u);
+    case 'mirror-asked':
+      return mirrorPort(u, { polls: 'asked' });
+    case 'mirror-verify':
+      return mirrorPort(u, { verify: true });
+    default:
+      return u;
+  }
 }

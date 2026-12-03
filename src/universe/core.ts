@@ -167,6 +167,49 @@ export interface Timer {
   cancelled: boolean;
 }
 
+// WHAT A RECORD ANSWERS WITHOUT THE DIRECTORY (the directory seam, ./mirror.ts): three answers of `UniverseCore`
+// that are functions of the records alone. The directory's own methods are these, and a mirror of the directory
+// in another isolate answers them of its own copy with the same arithmetic.
+
+/**
+ * `UniverseCore.stateAt` of a row WHERE ITS FORECAST IS NOT ASKED: null for a tombstone and before the head; a
+ * landed row turned with its body; a coasting row at its head. `undefined` when the answer lies on the row's
+ * chain (which is the directory's: computing it is state, U14).
+ */
+export function stateOffChain(system: BodySystem, rec: Pick<VesselRec, 'status' | 'headTick' | 'landed' | 'bodyId' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz'>, tick: number): { r: Vec3; v: Vec3; bodyId: string } | null | undefined {
+  if (rec.status === 'tombstone' || tick < rec.headTick) return null;
+  if (rec.landed) {
+    const body = system.body(rec.bodyId);
+    const radius = body.radius + rec.z;
+    const cl = Math.cos(rec.x);
+    const fixed = { x: radius * cl * Math.cos(rec.y), y: radius * cl * Math.sin(rec.y), z: radius * Math.sin(rec.x) };
+    const r = quat.rotate(system.orientation(rec.bodyId, tick / TPS), fixed);
+    const spin = system.spin(rec.bodyId);
+    const v = { x: spin.y * r.z - spin.z * r.y, y: spin.z * r.x - spin.x * r.z, z: spin.x * r.y - spin.y * r.x };
+    return { r: rootPosition(system, rec.bodyId, r, tick), v: rootVelocity(system, rec.bodyId, v, tick), bodyId: rec.bodyId };
+  }
+  if (tick === rec.headTick) {
+    const r = { x: rec.x, y: rec.y, z: rec.z };
+    const v = { x: rec.vx, y: rec.vy, z: rec.vz };
+    return { r: rootPosition(system, rec.bodyId, r, tick), v: rootVelocity(system, rec.bodyId, v, tick), bodyId: rec.bodyId };
+  }
+  return undefined;
+}
+
+/** Owners of the owned craft of a row (`UniverseCore.ownersOf`). */
+export function ownersOfRow(rec: { readonly crafts: readonly { readonly ownerId: string | null }[] }): string[] {
+  const out: string[] = [];
+  for (const c of rec.crafts) if (c.ownerId !== null && !out.includes(c.ownerId)) out.push(c.ownerId);
+  return out;
+}
+
+/** The pilots aboard a vessel, by account (`UniverseCore.pilotsAboard`). */
+export function pilotsAboardOf<P extends Pick<PilotRec, 'accountId' | 'vesselId' | 'holding'>>(pilots: Iterable<P>, vesselId: string, withHolding: boolean): P[] {
+  const out: P[] = [];
+  for (const p of pilots) if (p.vesselId === vesselId && (withHolding || !p.holding)) out.push(p);
+  return out.sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0));
+}
+
 /** A vessel to enter the directory. `r`, `v`: BCI of `bodyId`; landed: latitude, longitude (rad), altitude (m) in `r` and a zero `v`. */
 export interface NewVessel {
   id: string;
@@ -552,6 +595,11 @@ export class UniverseCore {
   timersDue(): boolean {
     const first = this.timers[0];
     return first !== undefined && first.upMs <= this.upNow();
+  }
+
+  /** The up-time `timersDue` compares: of the timer at the head of the queue as it stands (cancelled or not; nothing is taken off by asking); null when the queue is empty. */
+  timerHeadUpMs(): number | null {
+    return this.timers[0]?.upMs ?? null;
   }
 
   /** Work through every timer that is due at the injected up-time, each at its own instant. */
@@ -1050,22 +1098,8 @@ export class UniverseCore {
    * its head, past its chain). A landed row turns with its body.
    */
   stateAt(rec: VesselRec, tick: number): { r: Vec3; v: Vec3; bodyId: string } | null {
-    if (rec.status === 'tombstone' || tick < rec.headTick) return null;
-    if (rec.landed) {
-      const body = this.system.body(rec.bodyId);
-      const radius = body.radius + rec.z;
-      const cl = Math.cos(rec.x);
-      const fixed = { x: radius * cl * Math.cos(rec.y), y: radius * cl * Math.sin(rec.y), z: radius * Math.sin(rec.x) };
-      const r = quat.rotate(this.system.orientation(rec.bodyId, tick / TPS), fixed);
-      const spin = this.system.spin(rec.bodyId);
-      const v = { x: spin.y * r.z - spin.z * r.y, y: spin.z * r.x - spin.x * r.z, z: spin.x * r.y - spin.y * r.x };
-      return { r: rootPosition(this.system, rec.bodyId, r, tick), v: rootVelocity(this.system, rec.bodyId, v, tick), bodyId: rec.bodyId };
-    }
-    if (tick === rec.headTick) {
-      const r = { x: rec.x, y: rec.y, z: rec.z };
-      const v = { x: rec.vx, y: rec.vy, z: rec.vz };
-      return { r: rootPosition(this.system, rec.bodyId, r, tick), v: rootVelocity(this.system, rec.bodyId, v, tick), bodyId: rec.bodyId };
-    }
+    const known = stateOffChain(this.system, rec, tick);
+    if (known !== undefined) return known;
     const chain = this.chainOf(rec, tick);
     if (!chain) return null;
     const s = chainStateAt(chain, tick);
@@ -1106,9 +1140,7 @@ export class UniverseCore {
    * passive and the pilot is on a clock of its own); `withHolding` counts it too (a removal unseats it).
    */
   pilotsAboard(vesselId: string, withHolding = false): PilotRec[] {
-    const out: PilotRec[] = [];
-    for (const p of this.pilots.values()) if (p.vesselId === vesselId && (withHolding || !p.holding)) out.push(p);
-    return out.sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0));
+    return pilotsAboardOf(this.pilots.values(), vesselId, withHolding);
   }
 
   /** U6: a bound member who gave no input for `idleTime` with a quiescent or docked vessel, or who is disconnected, does not block. */
@@ -1123,9 +1155,7 @@ export class UniverseCore {
 
   /** Owners of the owned craft of a row. */
   ownersOf(rec: VesselRec): string[] {
-    const out: string[] = [];
-    for (const c of rec.crafts) if (c.ownerId !== null && !out.includes(c.ownerId)) out.push(c.ownerId);
-    return out;
+    return ownersOfRow(rec);
   }
 
   /** The advance policy of one craft, ticks (U2): its owner's value, else the default of its kind; never past the guard band. */

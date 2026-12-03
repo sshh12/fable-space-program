@@ -90,6 +90,19 @@ describe('the directory port: what a host reaches of its directory (the seam, st
     expect([...port].filter((m) => !reached.has(m)).sort()).toEqual([]);
   });
 
+  it('host.ts walks none of the port\'s tables of islands, rows and clocks, and the sessions only where the order decides nothing', () => {
+    // (A mirror keeps those four tables by id: a record that the directory deleted and entered again within one call
+    // stands at its old place there. What a host walks IN ORDER, the sets and maps inside a record and the passive
+    // index, the mirror keeps in the directory's order: src/universe/mirror.ts, `patchSet`, `patchMap`.)
+    const source = code(HOST_SOURCE);
+    expect(source.match(/(?<![\w.$])(?:this\.)?u\.(?:islands|vessels|clocks)\.(?:values|keys|entries|forEach)\b|\bof (?:this\.)?u\.(?:islands|vessels|clocks)\b/g) ?? []).toEqual([]);
+    // The sessions: who is aboard (collected, then sorted by account) and whether any pilot looks at a vessel.
+    const walks = source.match(/for \(const p of (?:this\.)?u\.pilots\.values\(\)\)[^\n]*/g) ?? [];
+    expect(walks.length).toBe(3);
+    for (const walk of walks) expect(/accountIds\.push\(p\.accountId\)|return true;/.test(walk), walk).toBe(true);
+    expect((source.match(/accountIds\.sort\(\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
+
   /** Two pilots under thrust in one island, four parked ships beside them, the range's duties on; killed and restored half way. */
   async function flight(port: PortKind): Promise<{ rg: HostRig; state: string }> {
     const rg = await hostRig(undefined, { port });

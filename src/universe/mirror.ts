@@ -1,0 +1,975 @@
+/**
+ * THE DIRECTORY SEAM, STAGES 3 AND 4 (./port.ts; docs/handoff/universe-directory.md, "THE DIRECTORY SEAM"): A
+ * HOST THAT REACHES ITS DIRECTORY THROUGH MESSAGES AND THROUGH NOTHING ELSE.
+ *
+ *   `DirectoryEndpoint`   stands where the ONE `Universe` stands (the main thread). It takes an `Exchange` (the
+ *                         calls of a host, in order), makes them on the directory, and answers with a `Reply`:
+ *                         the answers, THE RECORDS THAT CHANGED since its last reply, whole, and a status.
+ *   `MirrorPort`          is the `DirectoryPort` of a host that stands elsewhere (a worker). It keeps ITS OWN
+ *                         copy of the records a host reads (islands, rows, clocks, sessions, the passive index,
+ *                         the rules), patched IN PLACE by every reply: the same object for the same id while
+ *                         the record lives, because a host holds a record across its calls. What a record
+ *                         answers without the directory, the mirror answers itself (`tickOf`, `liveTick`,
+ *                         `ownersOf`, `pilotsAboard`, a row's state at its head or at rest); everything else
+ *                         is a call in an exchange, and the host WAITS for the reply (the barrier is the call,
+ *                         K = 0: no rule's number changes, the results are those of one isolate).
+ *
+ * NOTHING IS SHARED BY REFERENCE and nothing here is asynchronous: an `Exchange`, a `Reply` and a `HostAsk` are
+ * structured-clone-safe values (ids, numbers, strings, plain objects, arrays, `Map`, `Set`, `Uint8Array`), and
+ * the suites' transport passes each through `structuredClone` (tests/universe/portRig.ts). ONE batch sequence,
+ * the directory's; the effects stay the directory's until a host drains them; the directory's documents (census,
+ * ships, pads, roster, the queue) are not mirrored.
+ *
+ * WHICH RECORDS CHANGED. The endpoint taps the directory's own marks ON THAT ONE INSTANCE (`touch`, the two row
+ * sets of `changed`, `carryLooks`, the passive index, `effect`, `write`, `flush`): a marked record is a
+ * candidate, a marked row makes its island and its clocks candidates (their `vessels` sets are derived), every
+ * candidate is copied and compared with what was last sent, and what differs is sent. `verify` (the suites)
+ * compares EVERY record with what was last sent after every exchange and throws at a change no mark covered.
+ *
+ * WHAT IS LEFT OF THE POLLS (stage 4). Every reply ends with a status: how many effects wait, the up-time of
+ * the timer at the head of the queue, the wall time of the last sweep. With `polls: 'known'` the mirror answers
+ * `effects.length`, `timersDue()`, `run()` with no timer due, `drainEffects()` with nothing waiting and
+ * `sweepIfDue()` when none is due FROM THAT STATUS and its own reading of the injected time source, with no
+ * message: each is a no-op in the directory then. `polls: 'asked'` makes every one of them a message (stage 3;
+ * kept for the measurement of what the status saves).
+ *
+ * NEWS FROM OTHER CALLERS. A session speaks to the directory between two calls of a host. The endpoint counts
+ * its marks in ONE CELL (`news`: a number, no record); a mirror that is given the cell to read looks at it
+ * before every read and pulls (an exchange with no call) when it moved. A worker that is not given it learns
+ * at its next exchange, which is the barrier.
+ */
+import type { DefLibrary } from '@/core/contracts/defs';
+import type { UniverseRules } from '@/core/contracts/net';
+import type { DirectoryWrite, InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget, UniverseTimeSource } from '@/core/contracts/universe';
+import type { Vec3 } from '@/core/math/vec3';
+import type { BodySystem } from '@/sim/bodies/bodySystem';
+import type { ClaimAnswer } from './claims';
+import { committedTick, scheduleTick } from './clock';
+import { ownersOfRow, pilotsAboardOf, stateOffChain, type NewVessel } from './core';
+import type { SweepReport } from './expiry';
+import type { VesselReport } from './islands';
+import type { BornVessel } from './lineage';
+import type { DirectoryPort, PortClock, PortIsland, PortVessel } from './port';
+import { VesselRec, type ClockRec, type Effect, type IslandRec, type PadPoint, type PilotRec } from './records';
+import { ruleOff } from './ruleSwitch';
+import type { BehindCause, HolderCalls, Universe } from './universe';
+
+// ------------------------------------------------------------------------------------------ messages
+
+/** One call of a host: a member of the port by name (a holder's call as `holder.<call>`), records named by id. */
+export interface PortCall {
+  call: string;
+  args: unknown[];
+}
+
+/** ONE WAY UP: the calls of a host, in order. `decided`: the reply states `UniverseCore.decided` (a host reads it after its report). */
+export interface Exchange {
+  seq: number;
+  calls: PortCall[];
+  decided?: boolean;
+}
+
+/** A record as it travels: a deep copy of its own members (`Map`, `Set`, arrays and plain objects; a row's private members under their own names). */
+export type RecordDoc = Record<string, unknown>;
+
+/** The records that changed since the endpoint's last reply to this mirror, whole; `null` for one that is gone. */
+export interface Changed {
+  islands: [string, RecordDoc | null][];
+  vessels: [string, RecordDoc | null][];
+  clocks: [string, RecordDoc | null][];
+  pilots: [string, RecordDoc | null][];
+  /** The passive index, per body whose shell changed, whole and in the directory's order; null: that body has none. */
+  shells: [string, string[] | null][];
+  /** The rows of the passive index that are on no shell, whole and in order, when they changed. */
+  wanderers: string[] | null;
+  /** The rules document when it changed. */
+  rules: UniverseRules | null;
+}
+
+/** What every reply ends with. */
+export interface DirectoryStatus {
+  /** The count of the directory's marks when the reply was made (`DirectoryEndpoint.news`). */
+  news: number;
+  /** How many effects wait to be drained. */
+  effects: number;
+  /** The up-time of the timer at the head of the queue (`UniverseCore.timerHeadUpMs`); null: none. */
+  timerUpMs: number | null;
+  /** The wall time of the last expiry sweep; null: none yet (one is due). */
+  lastSweepWallMs: number | null;
+  shellSeq: number;
+  /** `UniverseCore.decided`, when the exchange asked for it; null otherwise. */
+  decided: boolean | null;
+}
+
+/** ONE WAY DOWN. */
+export interface Reply {
+  seq: number;
+  answers: unknown[];
+  changed: Changed;
+  status: DirectoryStatus;
+}
+
+/** What the directory asks the host of its islands at the head of a `flush` somebody else made, and when it counts the batch (`UniverseCore.hostWrites`). */
+export type HostAsk = { ask: 'write' } | { ask: 'unwritten' };
+
+// -------------------------------------------------------------------------------------- record copies
+
+/** A deep copy of a record's own members (what travels, and what the endpoint remembers it sent). Functions and a row's `watch` are not of it. */
+export function copyOfRecord(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (value instanceof Map) {
+    const out = new Map<unknown, unknown>();
+    for (const [k, v] of value) out.set(k, copyOfRecord(v));
+    return out;
+  }
+  if (value instanceof Set) return new Set(value);
+  if (Array.isArray(value)) return value.map(copyOfRecord);
+  const out: RecordDoc = {};
+  for (const key of Object.keys(value)) {
+    if (key === 'watch') continue;
+    const member = (value as RecordDoc)[key];
+    if (typeof member !== 'function') out[key] = copyOfRecord(member);
+  }
+  return out;
+}
+
+/** Where two copies differ, as a path; null when they are the same to the bit (`Object.is` on every leaf), key for key and in the same order of every `Map` and `Set`. */
+export function recordDiffers(a: unknown, b: unknown, path = ''): string | null {
+  if (Object.is(a, b)) return null;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return path || '(the value)';
+  if (a instanceof Map) {
+    if (!(b instanceof Map) || a.size !== b.size) return `${path}(size)`;
+    const other = b.entries();
+    for (const [k, v] of a) {
+      const [k2, v2] = other.next().value as [unknown, unknown];
+      if (k !== k2) return `${path}(order of keys)`;
+      const d = recordDiffers(v, v2, `${path}[${String(k)}]`);
+      if (d !== null) return d;
+    }
+    return null;
+  }
+  if (a instanceof Set) {
+    if (!(b instanceof Set) || a.size !== b.size) return `${path}(size)`;
+    const other = b.values();
+    for (const k of a) if (k !== other.next().value) return `${path}(members)`;
+    return null;
+  }
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return `${path}(length)`;
+    for (let i = 0; i < a.length; i++) {
+      const d = recordDiffers(a[i], b[i], `${path}[${i}]`);
+      if (d !== null) return d;
+    }
+    return null;
+  }
+  if (b instanceof Map || b instanceof Set || Array.isArray(b)) return path || '(the value)';
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return `${path}(members)`;
+  for (const key of keys) {
+    const at = path === '' ? key : `${path}.${key}`;
+    if (!(key in b)) return at;
+    const d = recordDiffers((a as RecordDoc)[key], (b as RecordDoc)[key], at);
+    if (d !== null) return d;
+  }
+  return null;
+}
+
+/** Bring a set to the members and the order of `to`, in place (a host may be walking a copy of it; one that only gained members gains them at its end). */
+function patchSet(target: Set<unknown>, to: Iterable<unknown>): void {
+  const want = [...to];
+  const wanted = new Set(want);
+  for (const member of [...target]) if (!wanted.has(member)) target.delete(member);
+  let i = 0;
+  let inOrder = true;
+  for (const member of target) {
+    if (member !== want[i++]) {
+      inOrder = false;
+      break;
+    }
+  }
+  if (!inOrder) target.clear();
+  for (const member of want) target.add(member);
+}
+
+/** Bring a map to the keys, the order and the values of `to`, in place: a value that stays is patched, not replaced. */
+function patchMap(target: Map<unknown, unknown>, to: Map<unknown, unknown>): void {
+  for (const key of [...target.keys()]) if (!to.has(key)) target.delete(key);
+  let inOrder = true;
+  const want = to.keys();
+  for (const key of target.keys()) {
+    if (key !== want.next().value) {
+      inOrder = false;
+      break;
+    }
+  }
+  if (!inOrder) {
+    const had = new Map(target);
+    target.clear();
+    for (const [key, value] of to) target.set(key, patched(had.get(key), value));
+    return;
+  }
+  for (const [key, value] of to) target.set(key, patched(target.get(key), value));
+}
+
+/** The value `doc` describes, made of `had` where `had` is a container of the same kind (it keeps its identity). Arrays are replaced. */
+function patched(had: unknown, doc: unknown): unknown {
+  if (doc === null || typeof doc !== 'object') return doc;
+  if (doc instanceof Map) {
+    const map = had instanceof Map ? had : new Map<unknown, unknown>();
+    patchMap(map, doc);
+    return map;
+  }
+  if (doc instanceof Set) {
+    const set = had instanceof Set ? had : new Set<unknown>();
+    patchSet(set, doc);
+    return set;
+  }
+  if (Array.isArray(doc)) return doc.map((member) => patched(undefined, member));
+  const plain = had !== null && typeof had === 'object' && !(had instanceof Map) && !(had instanceof Set) && !Array.isArray(had);
+  const target = plain ? (had as RecordDoc) : {};
+  patchRecord(target, doc as RecordDoc);
+  return target;
+}
+
+/** Bring a record to what `doc` says, in place. */
+export function patchRecord(target: RecordDoc, doc: RecordDoc): void {
+  for (const key of Object.keys(target)) if (!(key in doc) && key !== 'watch') delete target[key];
+  for (const key of Object.keys(doc)) target[key] = patched(target[key], doc[key]);
+}
+
+// ------------------------------------------------------------------------------------- the endpoint
+
+type Table = 'islands' | 'vessels' | 'clocks' | 'pilots';
+const TABLES: readonly Table[] = ['islands', 'vessels', 'clocks', 'pilots'];
+
+/** The directory's tables whose `touch` names a record a host reads, and which. */
+const TOUCHED: Readonly<Record<string, Table>> = { island: 'islands', look: 'islands', clock: 'clocks', member: 'clocks', accepted: 'clocks', session: 'pilots', input: 'pilots' };
+
+/** Wrap a member function of one object, on that object. */
+function tap<T extends object, K extends keyof T>(target: T, name: K, before: (...args: never[]) => void): void {
+  const original = target[name] as unknown as (...args: unknown[]) => unknown;
+  (target as Record<K, unknown>)[name] = function (this: unknown, ...args: unknown[]): unknown {
+    (before as (...a: unknown[]) => void)(...args);
+    return original.apply(target, args);
+  };
+}
+
+/** The endpoints of one directory, in the order they were made (one per host that reaches it through messages). */
+const ENDPOINTS = new WeakMap<Universe, DirectoryEndpoint[]>();
+
+export interface EndpointOptions {
+  /** The cell the endpoint counts the directory's marks in (default: a cell of its own). Over shared memory a worker reads it without a message: it holds one number. */
+  news?: Int32Array;
+  /** After every exchange, compare every record with what was last sent and throw at a difference (a change no mark covered). For the suites: it walks every record. */
+  verify?: boolean;
+}
+
+/**
+ * THE DIRECTORY'S SIDE OF THE SEAM: one per host that reaches this `Universe` through messages. `handle` is the
+ * whole surface; `attach` names how the directory asks that host for its part of a batch (`HostAsk`).
+ */
+export class DirectoryEndpoint {
+  readonly news: Int32Array;
+  private readonly verify: boolean;
+  private readonly marked = { islands: new Set<string>(), vessels: new Set<string>(), clocks: new Set<string>(), pilots: new Set<string>(), shells: new Set<string>(), wanderers: false, rules: false };
+  /** The next reply holds every record (a mirror that has nothing yet). */
+  private everything = false;
+  private readonly sent = { islands: new Map<string, RecordDoc>(), vessels: new Map<string, RecordDoc>(), clocks: new Map<string, RecordDoc>(), pilots: new Map<string, RecordDoc>() };
+  private readonly sentShells = new Map<string, string[]>();
+  private sentWanderers: string[] = [];
+  private sentRules: UniverseRules | null = null;
+  private ask: ((q: HostAsk) => unknown) | null = null;
+  /** What the host behind this endpoint said of itself (`hostJournals`, `hostWrites`). */
+  private host = { journals: false, writes: false, stateless: false };
+  /** The host's rows of the batch came with the `flush` being handled: it is not asked for them. */
+  private carried = false;
+  private readonly calls: Record<string, (...args: never[]) => unknown>;
+  /** How many exchanges were handled, and how many calls they held, by name (a measure for the suites and an operator). */
+  readonly count = { exchanges: 0, calls: new Map<string, number>() };
+
+  constructor(
+    private readonly u: Universe,
+    options: EndpointOptions = {},
+  ) {
+    this.news = options.news ?? new Int32Array(1);
+    this.verify = options.verify ?? false;
+    const beside = ENDPOINTS.get(u);
+    if (beside) beside.push(this);
+    else ENDPOINTS.set(u, [this]);
+    this.tapMarks();
+    const mark = this.marked;
+    const holder: HolderCalls = u.holder;
+    this.calls = {
+      hello: () => {
+        this.everything = true;
+        return u.live.id;
+      },
+      hostAttached: (journals: boolean, writes: boolean, stateless: boolean) => {
+        this.host = { journals, writes, stateless };
+        // ONE DIRECTORY, ONE BATCH, SEVERAL HOSTS: what the directory asks "its host" at the head of a flush it asks
+        // every host that writes, in the order their endpoints were made (the batch is the directory and ALL its
+        // islands at one moment).
+        const all = ENDPOINTS.get(u)!;
+        const writers = all.filter((e) => e.host.writes);
+        u.hostJournals = all.some((e) => e.host.journals);
+        u.hostWrites =
+          writers.length === 0
+            ? null
+            : {
+                write: () => {
+                  for (const e of writers) if (!e.carried) e.askHost({ ask: 'write' });
+                },
+                unwritten: () => writers.some((e) => e.askHost({ ask: 'unwritten' }) === true),
+                stateless: writers.every((e) => e.host.stateless),
+              };
+      },
+      // (An exchange with nothing to say: its reply is what changed since the last one.)
+      sync: () => null,
+      decided: () => u.decided,
+      // ---- the polls of a settle
+      timersDue: () => u.timersDue(),
+      run: () => u.run(),
+      drainEffects: () => u.drainEffects(),
+      sweepIfDue: () => u.sweepIfDue(),
+      // ---- the batch
+      write: (w: DirectoryWrite) => u.write(w),
+      flush: (heartbeat: boolean | undefined, rows: DirectoryWrite[] | null) => {
+        if (rows === null) return u.flush(heartbeat);
+        // (A flush the host asked for carries the host's rows: they are what its `hostWrites.write` hands over at the head of this flush.)
+        for (const w of rows) u.write(w);
+        this.carried = true;
+        try {
+          return u.flush(heartbeat);
+        } finally {
+          this.carried = false;
+        }
+      },
+      // ---- the executor
+      plan: (budget: StepBudget, facts: Map<string, IslandFacts>) => u.plan(budget, (id) => facts.get(id) ?? null),
+      // ---- one way, about a vessel
+      addPassive: (v: NewVessel, pacingClockId: string | null | undefined) => u.addPassive(v, pacingClockId).id,
+      remove: (vesselId: string, reason: RemovalReason, now: boolean | undefined) => u.remove(vesselId, reason, now),
+      fateBegan: (vesselId: string, tick: number) => u.fateBegan(vesselId, tick),
+      atHorizon: (vesselId: string, tick: number) => u.atHorizon(vesselId, tick),
+      reportReduced: (vesselId: string, tick: number, state: { bodyId: string; landed: boolean; r: Vec3; v: Vec3 }, coasting: boolean) => u.reportReduced(vesselId, tick, state, coasting),
+      beginReservation: (islandId: string, vesselId: string) => u.beginReservation(islandId, vesselId),
+      noteInput: (accountId: string, stampTick: number) => u.noteInput(accountId, stampTick),
+      effect: (e: Effect) => u.effect(e),
+      // ---- the shared range
+      padPoints: () => [...u.padPoints()].map(([key, p]): [string, PadPoint] => [key, { bodyId: p.bodyId, latitude: p.latitude, longitude: p.longitude, altitude: p.altitude, keepOutRadius: p.keepOutRadius }]),
+      padCleared: (vesselId: string, tick: number) => u.padCleared(vesselId, tick),
+      rangeSafety: (vesselId: string, altitude: number, impact: { latitude: number; longitude: number }) => u.rangeSafety(vesselId, altitude, impact),
+      recoverResting: () => u.recoverResting(),
+      // ---- answers that are the directory's (a row's forecast is state)
+      stateAt: (vesselId: string, tick: number) => {
+        const rec = u.vessels.get(vesselId);
+        return rec ? u.stateAt(rec, tick) : null;
+      },
+      localState: (vesselId: string, tick: number) => u.localState({ id: vesselId }, tick),
+      // ---- what a host says of a record it read (the three that carry no mark of their own are marked here)
+      islandRec: (id: string) => u.islandRec(id) !== undefined,
+      islandBody: (islandId: string, bodyId: string) => {
+        mark.islands.add(islandId);
+        u.islandBody(islandId, bodyId);
+      },
+      nextInputSeq: (islandId: string) => {
+        mark.islands.add(islandId);
+        return u.nextInputSeq(islandId);
+      },
+      rowSettled: (vesselId: string, tick: number, bodyId: string, landed: boolean, r: Vec3, v: Vec3, controllable: boolean) => {
+        mark.vessels.add(vesselId);
+        u.rowSettled(vesselId, tick, bodyId, landed, r, v, controllable);
+      },
+      clockHeldText: (clockId: string, text: string) => u.clockHeldText(clockId, text),
+      // ---- a holder's calls, each with its epoch
+      'holder.report': (islandId: string, epoch: number, tick: number, reports: VesselReport[], thresholdWatch: boolean | undefined) => holder.report(islandId, epoch, tick, reports, thresholdWatch),
+      'holder.acceptInput': (islandId: string, epoch: number, stampTick: number, islandTick: number, budget: StepBudget | undefined) => holder.acceptInput(islandId, epoch, stampTick, islandTick, budget),
+      'holder.reserve': (islandId: string, epoch: number, vesselId: string) => holder.reserve(islandId, epoch, vesselId),
+      'holder.admit': (islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null, epoch: number) => holder.admit(islandId, vesselId, measured, epoch),
+      'holder.release': (islandId: string, vesselId: string, epoch: number) => holder.release(islandId, vesselId, epoch),
+      'holder.toReduced': (vesselId: string, measuredDebris: boolean, epoch: number) => holder.toReduced(vesselId, measuredDebris, epoch),
+      'holder.absorb': (islandId: string, vesselId: string, epoch: number) => holder.absorb(islandId, vesselId, epoch),
+      'holder.toPassive': (vesselId: string, epoch: number) => holder.toPassive(vesselId, epoch),
+      'holder.decideMerge': (a: string, b: string, mergeTick: number, epochs: readonly [number, number]) => holder.decideMerge(a, b, mergeTick, epochs),
+      'holder.completeMerge': (a: string, b: string, epochs: readonly [number, number]) => holder.completeMerge(a, b, epochs)?.id ?? null,
+      'holder.split': (islandId: string, vesselIds: string[], epoch: number) => holder.split(islandId, vesselIds, epoch)?.id ?? null,
+      'holder.born': (islandId: string, v: BornVessel, epoch: number) => holder.born(islandId, v, epoch)?.id ?? null,
+      'holder.fallBehind': (islandId: string, rate: number, why: BehindCause, epoch: number) => holder.fallBehind(islandId, rate, why, epoch)?.id ?? null,
+      'holder.holdsAgain': (islandId: string, epoch: number) => holder.holdsAgain(islandId, epoch),
+    };
+  }
+
+  /** How the directory asks the host behind this endpoint for its part of a batch (`HostAsk`): synchronous, answered before the batch is made. */
+  attach(ask: (q: HostAsk) => unknown): void {
+    this.ask = ask;
+  }
+
+  private askHost(q: HostAsk): unknown {
+    if (!this.ask) throw new Error('universe: the directory asked the host of its islands for its part of a batch, and the endpoint of that host has no way to ask (DirectoryEndpoint.attach)');
+    return this.ask(q);
+  }
+
+  /** The names of the calls an exchange may hold. */
+  get callNames(): string[] {
+    return Object.keys(this.calls);
+  }
+
+  private tapMarks(): void {
+    const u = this.u;
+    const mark = this.marked;
+    const news = this.news;
+    const moved = (): void => void (news[0] = (news[0]! + 1) | 0);
+    tap(u, 'touch', (table: string, key: string) => {
+      moved();
+      const of = TOUCHED[table];
+      if (of !== undefined) mark[of].add(of === 'clocks' && table !== 'clock' ? key.slice(0, key.indexOf('/')) : key);
+      else if (table === 'meta' && key === 'rules') mark.rules = true;
+      else if (table === 'meta' && key === 'live') mark.clocks.add(u.live.id);
+    });
+    const row = (id: string): void => {
+      moved();
+      mark.vessels.add(id);
+    };
+    tap(u.changed.rows, 'add', row);
+    tap(u.changed.mirrors, 'add', row);
+    tap(u.vessels, 'set', row);
+    tap(u.vessels, 'delete', row);
+    tap(u.carryLooks, 'add', (id: string) => {
+      moved();
+      mark.clocks.add(id);
+    });
+    const indexed = (rec: { id: string; bodyId: string }): void => {
+      moved();
+      mark.shells.add(rec.bodyId);
+      mark.wanderers = true;
+      mark.vessels.add(rec.id);
+    };
+    tap(u, 'indexPassive', indexed);
+    tap(u, 'unindexPassive', indexed);
+    // (`Universe.plan` lets go of the hold of an island whose awaited pilots are aboard no longer, `sessions.releasePilotHold`,
+    // and says so with no mark: an island that is held for its pilots when a plan is made is a candidate.)
+    tap(u, 'plan', () => {
+      for (const island of u.islands.values()) {
+        if (!island.heldFor.has('pilots')) continue;
+        moved();
+        mark.islands.add(island.id);
+      }
+    });
+    // (What changes no record a host reads and changes what a status says: the effects, the batch, the timers through `touch`.)
+    tap(u, 'effect', moved);
+    tap(u, 'drainEffects', moved);
+    tap(u, 'write', moved);
+    tap(u, 'flush', moved);
+  }
+
+  /** The calls of one exchange, in order, and the reply: the answers, the records that changed, the status. */
+  handle(exchange: Exchange): Reply {
+    const answers: unknown[] = [];
+    this.count.exchanges++;
+    for (const c of exchange.calls) {
+      const fn = this.calls[c.call] as ((...args: unknown[]) => unknown) | undefined;
+      if (!fn) throw new Error(`universe: "${c.call}" is not a call of the directory port`);
+      this.count.calls.set(c.call, (this.count.calls.get(c.call) ?? 0) + 1);
+      answers.push(fn(...c.args));
+    }
+    const u = this.u;
+    const decided = exchange.decided ? u.decided : null;
+    const changed = this.collect();
+    if (this.verify) this.verifyAll();
+    return { seq: exchange.seq, answers, changed, status: { news: this.news[0]!, effects: u.effects.length, timerUpMs: u.timerHeadUpMs(), lastSweepWallMs: u.lastSweepWallMs, shellSeq: u.shellSeq, decided } };
+  }
+
+  private collect(): Changed {
+    const u = this.u;
+    const mark = this.marked;
+    const out: Changed = { islands: [], vessels: [], clocks: [], pilots: [], shells: [], wanderers: null, rules: null };
+    if (this.everything) {
+      this.everything = false;
+      for (const table of TABLES) {
+        this.sent[table].clear();
+        for (const id of (u[table] as Map<string, unknown>).keys()) mark[table].add(id);
+      }
+      this.sentShells.clear();
+      for (const bodyId of u.shells.keys()) mark.shells.add(bodyId);
+      this.sentWanderers = [];
+      out.wanderers = [];
+      mark.wanderers = true;
+      this.sentRules = null;
+      mark.rules = true;
+    }
+    // (A row that moved names its island and its clocks, before and after: their `vessels` sets are derived of the rows and marked by nobody.)
+    for (const id of mark.vessels) {
+      const rec = u.vessels.get(id);
+      const was = this.sent.vessels.get(id) as { _islandId?: string | null; _clockId?: string | null; _reservation?: { clockId: string; islandId: string } | null } | undefined;
+      for (const islandId of [rec?.islandId, was?._islandId, rec?.reservation?.islandId, was?._reservation?.islandId]) if (islandId) mark.islands.add(islandId);
+      for (const clockId of [rec?.clockId, was?._clockId, rec?.reservation?.clockId, was?._reservation?.clockId]) if (clockId) mark.clocks.add(clockId);
+    }
+    for (const table of TABLES) {
+      const ids = mark[table];
+      if (ids.size === 0) continue;
+      const records = u[table] as Map<string, unknown>;
+      const sent = this.sent[table];
+      for (const id of ids.size > 1 ? [...ids].sort() : ids) {
+        const rec = records.get(id);
+        if (rec === undefined) {
+          if (sent.delete(id)) out[table].push([id, null]);
+          continue;
+        }
+        const doc = copyOfRecord(rec) as RecordDoc;
+        const before = sent.get(id);
+        if (before !== undefined && recordDiffers(doc, before) === null) continue;
+        sent.set(id, doc);
+        out[table].push([id, doc]);
+      }
+      ids.clear();
+    }
+    for (const bodyId of mark.shells.size > 1 ? [...mark.shells].sort() : mark.shells) {
+      const set = u.shells.get(bodyId);
+      const now = set ? [...set] : null;
+      const before = this.sentShells.get(bodyId);
+      if (now === null ? before === undefined : before !== undefined && recordDiffers(now, before) === null) continue;
+      if (now === null) this.sentShells.delete(bodyId);
+      else this.sentShells.set(bodyId, now);
+      out.shells.push([bodyId, now]);
+    }
+    mark.shells.clear();
+    if (mark.wanderers) {
+      mark.wanderers = false;
+      const now = [...u.wanderers];
+      if (out.wanderers !== null || recordDiffers(now, this.sentWanderers) !== null) {
+        this.sentWanderers = now;
+        out.wanderers = now;
+      }
+    }
+    if (mark.rules || u.rules !== this.sentRules) {
+      mark.rules = false;
+      this.sentRules = u.rules;
+      out.rules = u.rules;
+    }
+    return out;
+  }
+
+  /** Every record against what was last sent: a difference is a change no mark covered. */
+  private verifyAll(): void {
+    const u = this.u;
+    for (const table of TABLES) {
+      const records = u[table] as Map<string, unknown>;
+      const sent = this.sent[table];
+      for (const [id, rec] of records) {
+        const before = sent.get(id);
+        const where = before === undefined ? '(never sent)' : recordDiffers(copyOfRecord(rec), before);
+        if (where !== null) throw new Error(`universe: the mirror of the directory is behind: ${table} "${id}" differs at ${where} and nothing marked it`);
+      }
+      for (const id of sent.keys()) if (!records.has(id)) throw new Error(`universe: the mirror of the directory is behind: ${table} "${id}" is gone and nothing marked it`);
+    }
+    for (const [bodyId, set] of u.shells) {
+      const before = this.sentShells.get(bodyId);
+      if (before === undefined || recordDiffers([...set], before) !== null) throw new Error(`universe: the mirror of the directory is behind: the shell of "${bodyId}" changed and nothing marked it`);
+    }
+    if (recordDiffers([...u.wanderers], this.sentWanderers) !== null) throw new Error('universe: the mirror of the directory is behind: the rows on no shell changed and nothing marked it');
+    if (u.rules !== this.sentRules) throw new Error('universe: the mirror of the directory is behind: the rules were replaced and nothing marked it');
+  }
+}
+
+// --------------------------------------------------------------------------------------- the mirror
+
+export interface MirrorOptions {
+  /** The build's definitions and the bodies made of them: the same in every isolate of a build. */
+  defs: DefLibrary;
+  system: BodySystem;
+  /** The directory's time source, as this isolate reads it (the same up-time and wall time: the schedule of a clock is closed form on it). */
+  time: UniverseTimeSource;
+  /** One blocking exchange: the reply is there when this returns. */
+  send: (exchange: Exchange) => Reply;
+  /** The endpoint's count of marks, read without a message (`DirectoryEndpoint.news`); absent: the mirror learns at its exchanges alone. */
+  news?: () => number;
+  /** `known` (default): what a status says is answered from it (stage 4). `asked`: every poll is a message (stage 3). */
+  polls?: 'known' | 'asked';
+}
+
+/** THE HOST'S SIDE OF THE SEAM: a `DirectoryPort` kept by the directory's replies. */
+export class MirrorPort implements DirectoryPort {
+  readonly defs: DefLibrary;
+  readonly system: BodySystem;
+  private readonly time: UniverseTimeSource;
+  private readonly send: (exchange: Exchange) => Reply;
+  private readonly newsNow: (() => number) | null;
+  private readonly known: boolean;
+  private readonly tables = { islands: new Map<string, IslandRec>(), vessels: new Map<string, VesselRec>(), clocks: new Map<string, ClockRec>(), pilots: new Map<string, PilotRec>() };
+  private readonly shellSets = new Map<string, Set<string>>();
+  private readonly wandering = new Set<string>();
+  private rulesNow!: UniverseRules;
+  private readonly liveId: string;
+  private status: DirectoryStatus = { news: 0, effects: 0, timerUpMs: null, lastSweepWallMs: null, shellSeq: 0, decided: null };
+  private readonly waiting = { length: 0 };
+  private pads: Map<string, PadPoint> | null = null;
+  private seq = 0;
+  private journals = false;
+  private writes: DirectoryPort['hostWrites'] = null;
+  /** The host's rows of the batch it asked for, while they are being made (`flush`). */
+  private carrying: DirectoryWrite[] | null = null;
+  /** How many exchanges this mirror made, and how many of its port's members were answered without one, by name (a measure). */
+  readonly count = { exchanges: 0, local: new Map<string, number>() };
+
+  constructor(options: MirrorOptions) {
+    this.defs = options.defs;
+    this.system = options.system;
+    this.time = options.time;
+    this.send = options.send;
+    this.newsNow = options.news ?? null;
+    this.known = (options.polls ?? 'known') === 'known';
+    this.liveId = this.ask('hello', []) as string;
+  }
+
+  // ---- the exchange
+
+  private ask(call: string, args: unknown[], decided = false): unknown {
+    this.count.exchanges++;
+    const reply = this.send(decided ? { seq: ++this.seq, calls: [{ call, args }], decided: true } : { seq: ++this.seq, calls: [{ call, args }] });
+    this.take(reply);
+    return reply.answers[0];
+  }
+
+  private take(reply: Reply): void {
+    const c = reply.changed;
+    for (const [id, doc] of c.islands) this.put(this.tables.islands as Map<string, unknown>, id, doc, () => ({}));
+    for (const [id, doc] of c.vessels) this.put(this.tables.vessels as Map<string, unknown>, id, doc, () => new VesselRec(id, 'ship', [], 0, '', 0, 0));
+    for (const [id, doc] of c.clocks) this.put(this.tables.clocks as Map<string, unknown>, id, doc, () => ({}));
+    for (const [id, doc] of c.pilots) this.put(this.tables.pilots as Map<string, unknown>, id, doc, () => ({}));
+    for (const [bodyId, ids] of c.shells) {
+      if (ids === null) {
+        this.shellSets.delete(bodyId);
+        continue;
+      }
+      let set = this.shellSets.get(bodyId);
+      if (!set) this.shellSets.set(bodyId, (set = new Set()));
+      patchSet(set, ids);
+    }
+    if (c.wanderers !== null) patchSet(this.wandering, c.wanderers);
+    if (c.rules !== null) {
+      this.rulesNow = c.rules;
+      // (A pad's keep-out radius is the rules' where its site file states none.)
+      this.pads = null;
+    }
+    this.status = reply.status;
+    this.waiting.length = reply.status.effects;
+  }
+
+  private put(table: Map<string, unknown>, id: string, doc: RecordDoc | null, make: () => object): void {
+    if (doc === null) {
+      table.delete(id);
+      return;
+    }
+    let rec = table.get(id);
+    if (rec === undefined) table.set(id, (rec = make()));
+    patchRecord(rec as RecordDoc, doc);
+  }
+
+  /** What another caller of the directory changed since this mirror's last reply is here before anything is read. */
+  private fresh(): void {
+    if (this.newsNow !== null && this.newsNow() !== this.status.news) this.ask('sync', []);
+  }
+
+  private answered(name: string): void {
+    this.count.local.set(name, (this.count.local.get(name) ?? 0) + 1);
+  }
+
+  private get up(): number {
+    return ruleOff('U19.upTime') ? this.time.wallMs() : this.time.upMs();
+  }
+
+  private get wall(): number {
+    return ruleOff('U19.wall') ? this.time.upMs() : this.time.wallMs();
+  }
+
+  /** What the directory asks of the host over this mirror (`DirectoryEndpoint.attach`). */
+  asked(q: HostAsk): unknown {
+    if (q.ask === 'write') {
+      this.writes?.write();
+      return null;
+    }
+    return this.writes?.unwritten() ?? false;
+  }
+
+  // ---- the tables and fields
+
+  get rules(): UniverseRules {
+    this.fresh();
+    return this.rulesNow;
+  }
+
+  get islands(): ReadonlyMap<string, IslandRec> {
+    this.fresh();
+    return this.tables.islands;
+  }
+
+  get vessels(): ReadonlyMap<string, VesselRec> {
+    this.fresh();
+    return this.tables.vessels;
+  }
+
+  get clocks(): ReadonlyMap<string, ClockRec> {
+    this.fresh();
+    return this.tables.clocks;
+  }
+
+  get pilots(): ReadonlyMap<string, PilotRec> {
+    this.fresh();
+    return this.tables.pilots;
+  }
+
+  get live(): ClockRec {
+    this.fresh();
+    return this.tables.clocks.get(this.liveId)!;
+  }
+
+  get shells(): ReadonlyMap<string, ReadonlySet<string>> {
+    this.fresh();
+    return this.shellSets;
+  }
+
+  get wanderers(): ReadonlySet<string> {
+    this.fresh();
+    return this.wandering;
+  }
+
+  get shellSeq(): number {
+    this.fresh();
+    return this.status.shellSeq;
+  }
+
+  get effects(): { readonly length: number } {
+    this.fresh();
+    return this.waiting;
+  }
+
+  get decided(): boolean {
+    this.fresh();
+    if (this.status.decided === null) this.ask('decided', [], true);
+    return this.status.decided!;
+  }
+
+  get hostJournals(): boolean {
+    return this.journals;
+  }
+
+  set hostJournals(journals: boolean) {
+    this.journals = journals;
+    this.attached();
+  }
+
+  get hostWrites(): DirectoryPort['hostWrites'] {
+    return this.writes;
+  }
+
+  set hostWrites(writes: DirectoryPort['hostWrites']) {
+    this.writes = writes;
+    this.attached();
+  }
+
+  private attached(): void {
+    this.ask('hostAttached', [this.journals, this.writes !== null, this.writes?.stateless ?? false]);
+  }
+
+  // ---- answered of the mirror's own records
+
+  liveTick(): number {
+    return scheduleTick(this.live, this.up);
+  }
+
+  tickOf(clock: PortClock): number {
+    return committedTick(clock, this.up, this.rules);
+  }
+
+  ownersOf(rec: PortVessel): string[] {
+    return ownersOfRow(rec);
+  }
+
+  pilotsAboard(vesselId: string, withHolding = false): PilotRec[] {
+    return pilotsAboardOf(this.pilots.values(), vesselId, withHolding);
+  }
+
+  stateAt(rec: PortVessel, tick: number): { r: Vec3; v: Vec3; bodyId: string } | null {
+    const known = stateOffChain(this.system, rec, tick);
+    if (known !== undefined) return known;
+    return this.ask('stateAt', [rec.id, tick]) as { r: Vec3; v: Vec3; bodyId: string } | null;
+  }
+
+  localState(rec: PortVessel, tick: number): { bodyId: string; r: Vec3; v: Vec3 } | null {
+    if (rec.landed) return null;
+    if (tick === rec.headTick) return { bodyId: rec.bodyId, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } };
+    return this.ask('localState', [rec.id, tick]) as { bodyId: string; r: Vec3; v: Vec3 } | null;
+  }
+
+  padPoints(): ReadonlyMap<string, PadPoint> {
+    this.fresh();
+    return (this.pads ??= new Map(this.ask('padPoints', []) as [string, PadPoint][]));
+  }
+
+  // ---- the polls of a settle
+
+  timersDue(): boolean {
+    if (!this.known) return this.ask('timersDue', []) as boolean;
+    this.fresh();
+    this.answered('timersDue');
+    const head = this.status.timerUpMs;
+    return head !== null && head <= this.up;
+  }
+
+  run(): void {
+    if (this.known && !this.timersDue()) return this.answered('run');
+    this.ask('run', []);
+  }
+
+  drainEffects(): Effect[] {
+    if (this.known) {
+      this.fresh();
+      if (this.status.effects === 0) {
+        this.answered('drainEffects');
+        return [];
+      }
+    }
+    return this.ask('drainEffects', []) as Effect[];
+  }
+
+  sweepIfDue(): SweepReport | null {
+    if (this.known) {
+      this.fresh();
+      const last = this.status.lastSweepWallMs;
+      if (last !== null && !(this.wall - last >= this.rulesNow.expiry.sweepInterval * 1000)) {
+        this.answered('sweepIfDue');
+        return null;
+      }
+    }
+    return this.ask('sweepIfDue', []) as SweepReport | null;
+  }
+
+  // ---- the batch
+
+  write(w: DirectoryWrite): void {
+    if (this.carrying !== null) this.carrying.push(w);
+    else this.ask('write', [w]);
+  }
+
+  /**
+   * A FLUSH THE HOST ASKS FOR CARRIES THE HOST'S ROWS: what the directory would ask of the host at the head of
+   * this flush (`hostWrites.write`) is made here first and goes up in the one exchange, in the order it was
+   * written; the directory then makes the batch without asking. The batch is the one a host in process makes.
+   */
+  flush(heartbeat?: boolean): number {
+    if (!this.known || this.writes === null || this.carrying !== null) return this.ask('flush', [heartbeat, null]) as number;
+    const rows: DirectoryWrite[] = (this.carrying = []);
+    try {
+      this.writes.write();
+    } finally {
+      this.carrying = null;
+    }
+    return this.ask('flush', [heartbeat, rows]) as number;
+  }
+
+  // ---- the executor
+
+  plan(budget: StepBudget, factsOf: (islandId: string) => IslandFacts | null): IslandPlan[] {
+    // (The directory asks the facts of every island it knows, by id: the host says them in that order, with the call.)
+    const facts = new Map<string, IslandFacts>();
+    for (const id of [...this.islands.keys()].sort()) {
+      const f = factsOf(id);
+      if (f) facts.set(id, f);
+    }
+    return this.ask('plan', [budget, facts]) as IslandPlan[];
+  }
+
+  // ---- one way, about a vessel
+
+  addPassive(v: NewVessel, pacingClockId?: string | null): VesselRec {
+    return this.tables.vessels.get(this.ask('addPassive', [v, pacingClockId]) as string)!;
+  }
+
+  remove(vesselId: string, reason: RemovalReason, now?: boolean): 'removed' | 'deferred' | 'none' {
+    return this.ask('remove', [vesselId, reason, now]) as 'removed' | 'deferred' | 'none';
+  }
+
+  fateBegan(vesselId: string, tick: number): boolean {
+    return this.ask('fateBegan', [vesselId, tick]) as boolean;
+  }
+
+  atHorizon(vesselId: string, tick: number): boolean {
+    return this.ask('atHorizon', [vesselId, tick]) as boolean;
+  }
+
+  reportReduced(vesselId: string, tick: number, state: { bodyId: string; landed: boolean; r: Vec3; v: Vec3 }, coasting: boolean): boolean {
+    return this.ask('reportReduced', [vesselId, tick, state, coasting]) as boolean;
+  }
+
+  beginReservation(islandId: string, vesselId: string): boolean {
+    return this.ask('beginReservation', [islandId, vesselId]) as boolean;
+  }
+
+  noteInput(accountId: string, stampTick: number): void {
+    this.ask('noteInput', [accountId, stampTick]);
+  }
+
+  effect(e: Effect): void {
+    this.ask('effect', [e]);
+  }
+
+  // ---- the shared range
+
+  padCleared(vesselId: string, tick: number): boolean {
+    return this.ask('padCleared', [vesselId, tick]) as boolean;
+  }
+
+  rangeSafety(vesselId: string, altitude: number, impact: { latitude: number; longitude: number }): boolean {
+    return this.ask('rangeSafety', [vesselId, altitude, impact]) as boolean;
+  }
+
+  recoverResting(): string[] {
+    return this.ask('recoverResting', []) as string[];
+  }
+
+  // ---- what a host says of a record it read
+
+  islandRec(id: string): PortIsland | undefined {
+    return this.ask('islandRec', [id]) ? this.tables.islands.get(id) : undefined;
+  }
+
+  islandBody(islandId: string, bodyId: string): void {
+    this.ask('islandBody', [islandId, bodyId]);
+  }
+
+  nextInputSeq(islandId: string): number | null {
+    return this.ask('nextInputSeq', [islandId]) as number | null;
+  }
+
+  rowSettled(vesselId: string, tick: number, bodyId: string, landed: boolean, r: Vec3, v: Vec3, controllable: boolean): void {
+    this.ask('rowSettled', [vesselId, tick, bodyId, landed, r, v, controllable]);
+  }
+
+  clockHeldText(clockId: string, text: string): boolean {
+    return this.ask('clockHeldText', [clockId, text]) as boolean;
+  }
+
+  // ---- a holder's calls
+
+  readonly holder: DirectoryPort['holder'] = {
+    // (The reply to a report states whether anything waits for a batch: the host asks that next, `UniverseHost.batchDue`.)
+    report: (islandId, epoch, tick, reports, thresholdWatch) => this.ask('holder.report', [islandId, epoch, tick, reports, thresholdWatch], true) as boolean,
+    acceptInput: (islandId, epoch, stampTick, islandTick, budget) => this.ask('holder.acceptInput', [islandId, epoch, stampTick, islandTick, budget]) as InputAcceptance,
+    reserve: (islandId, epoch, vesselId) => this.ask('holder.reserve', [islandId, epoch, vesselId]) as ClaimAnswer,
+    admit: (islandId, vesselId, measured, epoch) => this.ask('holder.admit', [islandId, vesselId, measured, epoch]) as ClaimAnswer,
+    release: (islandId, vesselId, epoch) => this.ask('holder.release', [islandId, vesselId, epoch]) as boolean,
+    toReduced: (vesselId, measuredDebris, epoch) => this.ask('holder.toReduced', [vesselId, measuredDebris, epoch]) as boolean,
+    absorb: (islandId, vesselId, epoch) => this.ask('holder.absorb', [islandId, vesselId, epoch]) as boolean,
+    toPassive: (vesselId, epoch) => this.ask('holder.toPassive', [vesselId, epoch]) as boolean,
+    decideMerge: (a, b, mergeTick, epochs) => this.ask('holder.decideMerge', [a, b, mergeTick, epochs]) as boolean,
+    completeMerge: (a, b, epochs) => this.recordOf(this.tables.islands, this.ask('holder.completeMerge', [a, b, epochs]) as string | null),
+    split: (islandId, vesselIds, epoch) => this.recordOf(this.tables.islands, this.ask('holder.split', [islandId, vesselIds, epoch]) as string | null),
+    born: (islandId, v, epoch) => this.recordOf(this.tables.vessels, this.ask('holder.born', [islandId, v, epoch]) as string | null),
+    fallBehind: (islandId, rate, why, epoch) => this.recordOf(this.tables.clocks, this.ask('holder.fallBehind', [islandId, rate, why, epoch]) as string | null),
+    holdsAgain: (islandId, epoch) => void this.ask('holder.holdsAgain', [islandId, epoch]),
+  };
+
+  private recordOf<V>(table: Map<string, V>, id: string | null): V | null {
+    return id === null ? null : table.get(id) ?? null;
+  }
+}
