@@ -7,6 +7,7 @@ import { buildLodObservers, OBSERVER_FOOTPRINT_MARGIN, vesselComRoot, vesselGrou
 import type { DefLibrary, PartDef } from '@/core/contracts/defs';
 import type { CameraState } from '@/core/contracts/render';
 import type { PartSnapshot, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
+import type { TerrainProvider } from '@/core/contracts/terrain';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
@@ -83,5 +84,34 @@ describe('vessel ground observer', () => {
     // Above 2 km the vessel is not an observer.
     const high: SimSnapshot = { ...s, readouts: { ...s.readouts, altitudeRadar: 2500 } };
     expect(buildLodObservers(defs, high, camera).length).toBe(1);
+  });
+
+  it('a vessel that is not the active one over a body the height authority does not hold: no height is asked for, the decision is taken against the top of the range', () => {
+    // (Seen by terrain-render on a lazy authority, 2026-12-03: the query threw for a craft over an unloaded body.)
+    const v = stack();
+    const s: SimSnapshot = { ...base, vessels: [v], activeVesselId: null };
+    const camera = { positionRoot: v3.addScaled(v.rRoot, v3.normalize(v.r), 100), kind: 'external' } as unknown as CameraState;
+    const body = defs.bodies[v.bodyId]!;
+    const asked: string[] = [];
+    const provider = (loaded: boolean, top: number, ground: number): TerrainProvider =>
+      ({
+        bodyLoaded: () => loaded,
+        elevationRange: () => ({ min: -500, max: top }),
+        heightAt: (id: string) => {
+          if (!loaded) throw new Error(`terrain: body "${id}" is not loaded`);
+          asked.push(id);
+          return ground;
+        },
+      }) as unknown as TerrainProvider;
+    const datumHeight = v3.len(v.r) - body.radius;
+    // Unloaded, the top of the range within reach of the vessel: an observer, and not one query.
+    expect(buildLodObservers(defs, s, camera, provider(false, datumHeight + 100, 0)).length).toBe(2);
+    // Unloaded, the vessel more than the observer's distance above the top of the range: none.
+    expect(buildLodObservers(defs, s, camera, provider(false, datumHeight - 2500, 0)).length).toBe(1);
+    expect(asked).toEqual([]);
+    // Loaded: the height is the authority's (ground 2.5 km below the vessel: no observer; ground at its foot: one).
+    expect(buildLodObservers(defs, s, camera, provider(true, 9000, datumHeight - 2500)).length).toBe(1);
+    expect(buildLodObservers(defs, s, camera, provider(true, 9000, datumHeight)).length).toBe(2);
+    expect(asked).toEqual([body.id, body.id]);
   });
 });

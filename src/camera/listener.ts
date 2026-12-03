@@ -119,9 +119,15 @@ export function buildLodObservers(defs: DefLibrary, s: SimSnapshot, camera: Came
       const r = v3.len(v.r);
       height = r - body.radius;
       if (terrain && body.terrain) {
-        const b = bodyById(s, v.bodyId);
-        const dirFixed = v3.normalize(quat.rotateInv(b.qFixedToRoot, v.r));
-        height = r - body.radius - terrain.heightAt(body.id, dirFixed, 10);
+        // An unloaded body has no heights, only its elevation range (the provider throws on a query): the
+        // decision is then taken against the TOP of the range - conservative, never a height that is not there.
+        if (terrain.bodyLoaded(body.id)) {
+          const b = bodyById(s, v.bodyId);
+          const dirFixed = v3.normalize(quat.rotateInv(b.qFixedToRoot, v.r));
+          height = r - body.radius - terrain.heightAt(body.id, dirFixed, 10);
+        } else {
+          height = r - body.radius - terrain.elevationRange(body.id).max;
+        }
       }
     }
     if (height < OBSERVER_SURFACE_DISTANCE) out.push(vesselGroundObserver(defs, v));
