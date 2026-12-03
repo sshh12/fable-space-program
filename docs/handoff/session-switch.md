@@ -4,6 +4,73 @@ The gated switch: `createSession` returns `LocalSession` over the universe code 
 src/universe), every flight suite of wave 4 passes on it, the single-clock host `World` (src/sim/world) is
 deleted. Builder 1 of the package, 2026-12-02.
 
+## FOR app-integration-1 (round 3, the builder of 2026-12-03 afternoon; each line is a commit that is IN, with the exact call)
+
+- **THE EMPTY UNIVERSE: 2bf1291e.** `createSession(defs, 'local-universe', { terrain })` (the scenario
+  `data/defs/scenarios/local-universe.json`: `start: { kind: 'none' }`, the default mission's instant, site
+  `ka-lae`; it is the first scenario of kind 'none' in id order, so `menuScenario(defs)` takes it, and the
+  `as string` of src/app/settings.ts:112 can go: `ScenarioDef['start']['kind']` has 'none'). `await ready` as
+  for any session (nothing is asked of the terrain: there is no craft). Then, until the first seat:
+  `snapshot.activeVesselId === null`, `snapshot.followedVesselId === null`, `snapshot.vessels` empty,
+  `snapshot.scenario` is `{ id: 'local-universe', startKind: 'none', stagesAlreadyFired: 0 }`, `milestones`
+  empty, `mission` not failed, the singleton blocks neutral (`neutralFlightBlocks()`), the navball that of a
+  state at rest, `frame.origin` the body of the scenario's site, `time.rate` 1 with `limitedBy` `{ kind:
+  'physics', text: 'No vessel' }` (the physics warp levels work, the rails levels do not), every pad of
+  `stores.pads` 'free' (`universe.subscribe({ padSites })` for more than the scenario's site), `stores.ships`
+  empty. `setControls` is dropped; the seat's commands answer `{ ok: false, reason: 'No vessel' }`;
+  `cycleActiveVessel` "No other controllable vessel in range"; `universe.detach()` "The session has no seat".
+  THE FIRST SEAT (`universe.spawn`, or `attach` of a craft entered by value) is told by `activeVesselChanged`
+  with `previousVesselId: ''` (there was none; the member is a string), and so is a `warpChanged` with
+  `vesselId: ''` while nobody is in the universe. `LocalSession.scenario` is the universe's scenario for the
+  session's life: `snapshot.scenario.startKind` stays 'none' while a spawned craft flies (src/shell/
+  leaveOutcome.ts:33 takes every kind but 'pad' for a flight under way, after its own test for a seat: the
+  shell's reader should take its answer from the seat and the pads store there).
+
+- **THE MISSION ON THE SPAWN: 97ece908.** `session.universe.spawn({ vehicleId, site, pad, slot: { kind: 'live' },
+  name, mission: 'lunar-direct' })`: the spawned craft has the objectives of that scenario, its own and fresh,
+  from its seat on; the scenario's target is selected (`readouts.launchWindow` is there for the Moon) and the
+  navball is in the mode of where the craft stands. `snapshot.milestones`, `mission` and `surfaceTargets` are the
+  ACTIVE craft's: empty / not failed / the universe's own places for a craft without a mission and with nobody
+  seated. A `mission` the library does not have is refused (`No such mission: ID`). `snapshot.scenario` stays
+  `local-universe`; the mission pilot is made of the mission's scenario: `createMissionPilot(defs,
+  defs.scenarios['lunar-direct'])`. AT HEAD, on the real tiles (tests/unit/session/spawnMission.test.ts): spawned
+  at the universe's instant on LC-1 the flight IS THE GOLDEN FLIGHT (state hash `d534fd6218d2189d`, 596,915
+  steps, every milestone at its recorded instant); spawned 300 s late it lifts off at the same instant (the
+  pilot waits for the plane crossing, 600 s after the universe's instant: "launch at T+300.0 s") and reaches
+  all 17 milestones, cheatCounter 0. A LAUNCH MORE THAN 600 s LATE WAS NOT FLOWN: the pilot then takes the
+  next crossing of the Moon's plane.
+- **THE PAD THAT WAS ASKED, AND `stores.ships`: 442c65cf.** A spawn stands on the pad of its request or not at
+  all. When a craft the pilot has FLOWN stands on that pad the `spawn` promise stays pending and
+  `stores.launchQueue` holds `{ request, padClass, position: 1, etaSeconds, reason: { kind: 'padOccupied',
+  seconds } }` (the seconds left of that craft's stay, `rules.pads.maxStay` = 300 s from the first flight to
+  it); it is seated when the pad is free (that craft lifted off, was lost or abandoned, or its stay ended and
+  it was rolled back: `padReleased` 'rolledBack'); `universe.cancelSpawn()` withdraws it. A craft that was
+  NEVER FLOWN holds no pad (it is rolled back when the next launch is seated, as before) AND IS NOT IN
+  `stores.ships`: it is listed from the session's first flight to it (the first live input, or a stage
+  command); until then `stores.pads` states its pad as 'reserved' with its `vesselId`.
+
+- **THE LAUNCH IN SLICES (request app-integration-17): the commit named "(round 3, rider A)".** No call
+  changes: `universe.spawn` is answered a few tasks later than before and never in one long task. MEASURED
+  HEADLESS PER PART on the real tiles (Node; out/scratch/session-round3/spawnCost.ts): of a first launch from a
+  cold pad, 341 ms in one task, THE COLLISION SURFACE UNDER THE PAD WAS 246 ms (`warmStartSurface`, about
+  113,600 vertices), the vehicle's analysis 17 to 29 ms at every spawn, the ground's request 29 ms cold, the
+  two placements under 3 ms each, the rest of the seat under 2 ms; a launch from a warm pad 16 ms, all of it
+  the analysis. THE CURE: the surface is warmed BEFORE the commit point, 1,024 vertices a task
+  (`LocalUniverseSession.spawnWarmVertices`), with a turn of the event loop between tasks (`setImmediate`, a
+  message channel in a browser: no timer's 4 ms); the analysis is made once per vehicle and launch body and
+  kept, the first one in a task of its own, AND NOT AT ALL when the caller hands its own:
+  `createSession(defs, id, { terrain, vehicleFacts: (vehicle, launchBodyId) => ({ massWet, diameter, height })
+  | null })` (the menu's cards have `analyzeVehicle` under the 'local' rules: pass that). The craft is the same
+  to the bit (tests/unit/session/spawnSlices.test.ts: the island hash and the session hash at the seat and
+  after ten seconds of flight, sliced against one task). THE LARGEST SINGLE TASKS AFTER THE CURE, the first
+  launch into the empty universe from a cold pad, Node: 29 ms (the commit: the two placements, the entry, the
+  seat, the session's first island), 23 ms (the first placement and the ground's request, of which the terrain
+  authority's own synchronous part), 11 ms (the analysis; none with `vehicleFacts`), then 115 to 139 tasks of
+  about 3 ms (6 to 7 ms beside three other jobs); a second launch from another cold pad: 11 ms the largest.
+  NOT MEASURED IN A BROWSER: by the ratio of the app's figure to Node's (527 to 341 ms) the commit of the very
+  first launch may still be near 45 ms there; it is one piece by design (nothing of a launch is placed before
+  it), and what is left in it is the session's first island, not the pad.
+
 ## 0. STATE (read first; the newest line is the truth)
 
 - 2026-12-03 11:50 UTC, FIX ROUND 2 AFTER REVIEW 2 (fix builder 2; SECTION 11 IS THE ROUND). Review 2

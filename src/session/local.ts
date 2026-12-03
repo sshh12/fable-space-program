@@ -25,13 +25,14 @@
  * (`ObjectivesObserver` of src/universe/objectives.ts), attached to the craft the pilot flies.
  */
 import type { CommandResult, ControlInputs, PlayerCommands } from '@/core/contracts/controls';
-import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS, type DefLibrary, type ScenarioDef } from '@/core/contracts/defs';
+import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS, type DefLibrary, type ScenarioDef, type VehicleDef } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type AssemblyView, type CensusEntry, type FeedEvent, type LinkState, type LobbySummary, type PadState, type PresenceSummary, type Prompt, type RosterEntry, type ShipRecord, type TimeOffer, type UniverseRules } from '@/core/contracts/net';
 import type { ClientStores, LaunchQueueEntry, LocalSession, PlanningService, SeatResult, SessionDebug, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type MilestoneRecord, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
 import { padLimitsOf, padsOf as sitePads, padTitle } from '@/core/defs/sites';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { clockUpMsAt } from '@/core/contracts/universe';
+import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { ceilTick, nearestTick, tickOfInstant, utOfTick } from '@/sim/clock';
@@ -69,6 +70,35 @@ export interface LocalSessionOptions {
   ids?: CraftIdSource;
   /** The render root of the snapshots: the active vessel's SOI body (default), or the library's root body, never replaced. */
   renderRoot?: 'soiBody' | 'rootBody';
+  /**
+   * The analysis of a vehicle about a launch body that THE CALLER ALREADY HAS (a menu makes it for its cards:
+   * `analyzeVehicle` under the session's rules document, 'local'): the lift-off mass without the clamps, the
+   * diameter and the height. A launch asks here first, so that it does not make the analysis again (20 to 30
+   * ms of one task, the first time a vehicle is launched in a session); null = not known, the session makes
+   * its own, once, and keeps it.
+   */
+  vehicleFacts?: (vehicle: VehicleDef, launchBodyId: string) => { massWet: number; diameter: number; height: number } | null;
+}
+
+/**
+ * One turn of the event loop (what a launch gives between two of its slices): the frames, the input and the
+ * timers of the page run before the promise resolves. A task of its own without a timer's minimum delay where
+ * the host has one (`setImmediate` in Node, a message channel in a browser), else a timer of 0 ms.
+ */
+function eventLoopTurn(): Promise<void> {
+  const host = globalThis as unknown as { setImmediate?: (f: () => void) => unknown; MessageChannel?: new () => unknown };
+  return new Promise<void>((resolve) => {
+    if (typeof host.setImmediate === 'function') host.setImmediate(resolve);
+    else if (typeof host.MessageChannel === 'function') {
+      const channel = new host.MessageChannel() as { port1: { onmessage: (() => void) | null; close(): void }; port2: { postMessage(m: unknown): void; close(): void } };
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        channel.port2.close();
+        resolve();
+      };
+      channel.port2.postMessage(null);
+    } else setTimeout(resolve, 0);
+  });
 }
 
 const NO_ISLANDS: readonly Island[] = [];
@@ -158,6 +188,21 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * `go` lets the request look again; `withdraw` ends it.
    */
   private queue: { siteId: string; padId: string; entry: LaunchQueueEntry; go: () => void } | null = null;
+  /**
+   * A LAUNCH IS ANSWERED IN SLICES (request app-integration-17: with the pad's ground in memory the whole spawn
+   * ran in the caller's task, half a second in a browser, of which the collision surface under the pad was the
+   * greater part). `spawnWarmVertices`: how many vertices of that surface one task evaluates before the request
+   * gives the event loop a turn (a count, no clock: the terrain's own budget, `prewarmCollision`); Infinity =
+   * no slices, everything at the seat in one task, as it was built before. The surface is a memo: what is
+   * warmed, in whatever order, is the same surface, so the craft is the same to the bit either way.
+   * `analyses`: the analysis of a vehicle about a launch body, made once and kept (it is a function of the
+   * library and of the rules); the first one of a vehicle is a task of its own.
+   * `spawnTasks`: a diagnostic, never read by the session: the milliseconds of each task of the last launch.
+   */
+  spawnWarmVertices = 1024;
+  private readonly analyses = new Map<string, VehicleFacts>();
+  private readonly vehicleFacts: NonNullable<LocalSessionOptions['vehicleFacts']> | null;
+  spawnTasks: number[] = [];
   /** Wall time the pilot last took the seat of a vessel, by vessel id. */
   private readonly lastFlown = new Map<string, number>();
   /**
@@ -267,6 +312,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.defs = defs;
     this.scenario = scenario;
     this.terrain = opts.terrain;
+    this.vehicleFacts = opts.vehicleFacts ?? null;
     this.rules = defs.rules?.['local'] ?? DEFAULT_UNIVERSE_RULES;
     this.system = createBodySystem(defs);
     this.ids = opts.ids ?? seededCraftIds();
@@ -360,8 +406,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * is given back: the ground under its start and under a launch that was being answered, the discs under its
    * vessels and at their predicted impact points, and, through the host (`UniverseHost.dispose`), the body and
    * the discs of every island and of the objects outside them. A launch request in flight resolves as
-   * withdrawn; a `ready` that has not resolved rejects with the sentence below. A `LocalSession` has no timer,
-   * no worker and no storage handle (its store is memory). Idempotent. After it `snapshot`, `peek`, `step`,
+   * withdrawn; a `ready` that has not resolved rejects with the sentence below. A `LocalSession` has no worker and
+   * no storage handle (its store is memory), and no timer: a launch takes turns of the event loop between its
+   * slices (`eventLoopTurn`), which end with the request. Idempotent. After it `snapshot`, `peek`, `step`,
    * `advance`, `advanceRails`, `setControls`, `stateHash`, `nextEventUt` and every command (`commands`,
    * `universe`, `debug`) throw "the session was disposed"; `held` is false, nothing is pending or refused; the
    * stores and the diagnostics (`stats`, `debrisLog`) can still be read. Whoever replaces a session calls it
@@ -1773,27 +1820,52 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const objectives = request.mission !== undefined ? (defs.scenarios[request.mission] ?? null) : null;
     if (request.mission !== undefined && objectives === null) return no(`No such mission: ${request.mission}`);
     if (request.slot.kind !== 'live') return no('Practice launches now: it has no cohort slots and no other clocks', { site: site.id, pad: pad.id, slot: { kind: 'live' } });
-    // 9.3: a pad hosts its class and anything smaller; mass and diameter are the vehicle's own, the limits the rules'.
-    const caps = analyzeVehicle(defs, vehicle, { rules: this.rules, launchBodyId: site.bodyId });
-    const facts: VehicleFacts = { vehicleId: vehicle.id, massKg: caps.massWet, diameter: caps.diameter, radius: Math.max(caps.height, caps.diameter) / 2, command: true };
-    const fitting = usablePads(u, site.id, facts);
-    const elsewhere = (): Extract<SeatResult, { ok: false }>['alternative'] => {
-      const other = [...directoryPads(u).values()].find((p) => p.siteId !== site.id && !p.withdrawn && facts.massKg <= p.maxLiftoffMass && facts.diameter <= p.maxDiameter);
-      return other ? { site: other.siteId, pad: other.padId, slot: { kind: 'live' } } : null;
-    };
-    if (!fitting.some((p) => p.padId === pad.id)) {
-      // (The limits of the pad's class in the rules, each replaced by the pad's own where the site states one.)
-      const limit = padLimitsOf(pad, this.rules);
-      const better = fitting[0];
-      return no(
-        `${vehicle.name} (${(facts.massKg / 1000).toFixed(1)} t, ${facts.diameter.toFixed(3)} m) is too large for ${padTitle(site, pad.id)}: this ${pad.class} pad takes ${(limit.maxLiftoffMass / 1000).toFixed(0)} t and ${limit.maxDiameter.toFixed(3)} m`,
-        better ? { site: site.id, pad: better.padId, slot: { kind: 'live' } } : elsewhere(),
-      );
-    }
     const mine = ++this.spawnSeq;
     this.spawning = true;
     this.launching = answer;
+    // THE TASKS OF THE LAUNCH (`spawnWarmVertices`): `breathe` ends one and gives the event loop a turn; false when
+    // the request was withdrawn, or the session ended, meanwhile. With no slices asked for it does nothing.
+    const sliced = Number.isFinite(this.spawnWarmVertices) && this.spawnWarmVertices > 0;
+    this.spawnTasks = [];
+    let taskFrom = performance.now();
+    const breathe = async (): Promise<boolean> => {
+      if (!sliced) return true;
+      this.spawnTasks.push(performance.now() - taskFrom);
+      await eventLoopTurn();
+      taskFrom = performance.now();
+      return mine === this.spawnSeq && !this.disposed;
+    };
     try {
+      // 9.3: a pad hosts its class and anything smaller; mass and diameter are the vehicle's own, the limits the rules'.
+      // (The analysis of a vehicle about a launch body is made once and kept; the first one is a task of its own.)
+      const analysed = `${vehicle.id}|${site.bodyId}`;
+      let known = this.analyses.get(analysed);
+      if (known === undefined) {
+        // (What the caller has of it is taken; else the session's own analysis, between two turns of the event loop.)
+        let caps = this.vehicleFacts !== null ? this.vehicleFacts(vehicle, site.bodyId) : null;
+        if (caps === null) {
+          if (!(await breathe())) return no(WITHDRAWN);
+          caps = analyzeVehicle(defs, vehicle, { rules: this.rules, launchBodyId: site.bodyId });
+          if (!(await breathe())) return no(WITHDRAWN);
+        }
+        known = { vehicleId: vehicle.id, massKg: caps.massWet, diameter: caps.diameter, radius: Math.max(caps.height, caps.diameter) / 2, command: true };
+        this.analyses.set(analysed, known);
+      }
+      const facts: VehicleFacts = known;
+      const fitting = usablePads(u, site.id, facts);
+      const elsewhere = (): Extract<SeatResult, { ok: false }>['alternative'] => {
+        const other = [...directoryPads(u).values()].find((p) => p.siteId !== site.id && !p.withdrawn && facts.massKg <= p.maxLiftoffMass && facts.diameter <= p.maxDiameter);
+        return other ? { site: other.siteId, pad: other.padId, slot: { kind: 'live' } } : null;
+      };
+      if (!fitting.some((p) => p.padId === pad.id)) {
+        // (The limits of the pad's class in the rules, each replaced by the pad's own where the site states one.)
+        const limit = padLimitsOf(pad, this.rules);
+        const better = fitting[0];
+        return no(
+          `${vehicle.name} (${(facts.massKg / 1000).toFixed(1)} t, ${facts.diameter.toFixed(3)} m) is too large for ${padTitle(site, pad.id)}: this ${pad.class} pad takes ${(limit.maxLiftoffMass / 1000).toFixed(0)} t and ${limit.maxDiameter.toFixed(3)} m`,
+          better ? { site: site.id, pad: better.padId, slot: { kind: 'live' } } : elsewhere(),
+        );
+      }
       // A pad is taken by a craft the pilot has flown that stands on it. One the session spawned and never flew to
       // does not keep its pad: it goes back to the hangar when this launch is seated (the commit point below).
       const kept = (padId: string): Vessel | null => this.keptOn(site.id, padId);
@@ -1806,7 +1878,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       const craftId = this.ids.next(vehicle.id);
       const scenario = (startUt: number): ScenarioDef => ({ ...this.scenario, id: `spawn:${craftId}`, name: request.name, vehicle: vehicle.id, site: site.id, start: { kind: 'pad' }, startUt, stagesAlreadyFired: 0, resources: undefined, milestones: [] });
       // The craft on the surface the terrain authority has now: what the terrain under the pad is asked for; then on the final surface.
-      const first = placeStart(defs, this.frames, scenario(this.ut), chosen.padId, { craftId, ids: this.ids }, this.tick, false);
+      const firstUt = this.ut;
+      const first = placeStart(defs, this.frames, scenario(firstUt), chosen.padId, { craftId, ids: this.ids }, this.tick, false);
       this.spawningId = first.vessel.id;
       let failed: unknown = null;
       try {
@@ -1829,6 +1902,20 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         this.policy.drop('pad');
         this.policy.drop(`vessel:${first.vessel.id}`);
         return no(`The ground under ${padTitle(site, chosen.padId)} could not be loaded: ${said.startsWith(prefix) ? said.slice(prefix.length) : said}`);
+      }
+      // THE COLLISION SURFACE UNDER THE PAD IS WARMED IN SLICES, before the commit point (request app-integration-17:
+      // it was the greater part of one task of half a second at the seat). The pad is fixed to its body, so the
+      // disc under the craft as it was first placed is the disc under the craft that will stand there; each task
+      // evaluates `spawnWarmVertices` vertices of the memo and gives the event loop a turn. The request is pending
+      // meanwhile and changes nothing; what the seat warms below then finds its surface there.
+      if (sliced && this.frames.base(first.bodyId).hasTerrain) {
+        const dirFixed = quat.rotateInv(this.frames.orientAt(first.bodyId, firstUt), v3.normalize(first.vessel.r));
+        const radius = Math.max(8, structureOf(first.vessel).boundingRadius * 0.25 + 3);
+        for (let guard = 0; guard < 1 << 20; guard++) {
+          if (!(await breathe())) return no(WITHDRAWN);
+          if (this.frames.terrain.prewarmCollision(first.bodyId, dirFixed, radius, this.spawnWarmVertices) === 0) break;
+        }
+        if (!(await breathe())) return no(WITHDRAWN);
       }
       // THE COMMIT POINT. From here the launch is answered in one piece: nothing waits, and a cancel that comes later finds no pending request.
       this.launching = null;
@@ -1906,6 +1993,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.storesChanged();
       this.touch();
       this.flushStores();
+      this.spawnTasks.push(performance.now() - taskFrom);
       return { ok: true, vesselId: vessel.id, clockId: live };
     } finally {
       // (A request that was withdrawn has given its place up already: a later one may be in flight.)

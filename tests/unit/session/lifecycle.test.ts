@@ -293,11 +293,17 @@ describe('cancelSpawn(): a launch that waits for the ground under its pad is wit
     const [padA, , padC] = heavyPads(live, OTHER_SITE) as [string, string, string];
     const ask = (pad: string, name: string): Promise<SeatResult> => sim.universe.spawn({ vehicleId: sim.scenario.vehicle, site: OTHER_SITE, pad, slot: { kind: 'live' }, name });
     slow = true;
+    // (A launch reaches its wait for the ground a few turns of the event loop after it was asked: the first analysis
+    // of a vehicle in a session is a task of its own, round 3.)
+    const turns = async (n: number): Promise<void> => {
+      for (let k = 0; k < n; k++) await new Promise((r) => setTimeout(r, 0));
+    };
     const withdrawn = ask(padA, 'First');
-    await Promise.resolve();
+    await turns(6);
+    expect(gates).toHaveLength(1);
     expect(await sim.universe.cancelSpawn()).toEqual({ ok: true });
     const kept = ask(padC, 'Second');
-    await Promise.resolve();
+    await turns(6);
     expect(gates).toHaveLength(2);
     expect((await withdrawn).ok).toBe(false);
     // The later launch's ground arrives first: it is seated, and the session pins its pad's ground.

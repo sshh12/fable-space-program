@@ -12,7 +12,7 @@ import type { TerrainProvider } from '@/core/contracts/terrain';
 import type { CraftIdSource } from '@/sim';
 import type { SessionStats } from './api';
 import type { DebrisFate } from './debrisLog';
-import { LocalUniverseSession } from './local';
+import { LocalUniverseSession, type LocalSessionOptions } from './local';
 
 export interface SessionOptions {
   /** The terrain authority the simulation collides with. */
@@ -25,6 +25,11 @@ export interface SessionOptions {
    * body and is never replaced, for a tool that wants every ROOT position of a whole flight about one body.
    */
   renderRoot?: 'soiBody' | 'rootBody';
+  /**
+   * The analysis of a vehicle about a launch body that the caller already has (`LocalSessionOptions.vehicleFacts`):
+   * a launch asks here before it makes the analysis itself. Null = not known.
+   */
+  vehicleFacts?: LocalSessionOptions['vehicleFacts'];
 }
 
 /** Read-only diagnostics of a session for tests and tools (not part of the `LocalSession` contract). */
