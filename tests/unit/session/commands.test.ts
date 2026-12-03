@@ -143,7 +143,7 @@ describe('commands and read-outs', () => {
     expect(sim.peek().navball.markers.target).toBeNull();
     expect(sim.commands.setTarget({ kind: 'body', id: 'earth' }).ok).toBe(true);
     expect(sim.peek().navball.markers.target).not.toBeNull();
-    // A target is a body, a vessel or a docking port (tests/unit/sim-world/vesselTarget.test.ts flies the last
+    // A target is a body, a vessel or a docking port (tests/unit/session/vesselTarget.test.ts flies the last
     // two). A vessel cannot target itself or a port of its own; a refused target keeps the one it had.
     const own = active(s).id;
     const vessel = sim.commands.setTarget({ kind: 'vessel', id: own });

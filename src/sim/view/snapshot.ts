@@ -3,7 +3,7 @@
  * 7.1 "View"): the `SimSnapshot` with presentation interpolation, the frame and its rebase, read-outs,
  * navball, staging figures per craft, patches in the render root, nodes, events. Never runs on a server.
  *
- * The numbers are v1's `World` snapshot code, moved here unchanged: `tests/unit/sim-world/viewReference`
+ * The numbers are v1's `World` snapshot code, moved here unchanged: `tests/unit/session/viewReference`
  * compares every block at 200 recorded states.
  */
 import type { ControlInputs } from '@/core/contracts/controls';
