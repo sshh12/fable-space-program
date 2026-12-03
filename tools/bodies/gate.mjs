@@ -18,8 +18,9 @@
  *      carried into the working tree here: the activation carries the two files of a green gate);
  *   4. the suites, in the copy, as ONE vitest run: the session's gate command of docs/handoff/session-switch.md
  *      2c (the transfer flights, src/session, src/sim, the session's, the island's, the fakes', the fleet's,
- *      the flight UI's and the pilot's suites, the boundary test), tests/unit/sim-orbits,
- *      tests/unit/terrain-core, src/terrain, tests/unit/solar-system, tests/unit/reachability;
+ *      the flight UI's and the pilot's suites, the boundary test), the presentation's headless suites,
+ *      tests/universe (since the activation: the lead's word), tests/unit/sim-orbits, tests/unit/terrain-core,
+ *      src/terrain, tests/unit/solar-system, tests/unit/reachability (the list is `SUITES` below);
  *   5. a table per file, the failures against tools/bodies/gate-expected.json (the failures that are known and
  *      whose cure is somebody's open work: each with its owner and its reason), the terrain guard's lines apart.
  *
@@ -85,6 +86,11 @@ const SUITES = [
   'src/map',
   'src/ui',
   'tests/unit/pilot',
+  // the universe's rule, fuzz and adversarial suites (the lead's word of 2026-12-03, after the activation of
+  // a08688f8: the directory was in neither this list nor the presentation's sweep, its rig took the root of
+  // the body tree for the home body, and on the live 32 bodies 161 of its tests flew about the Sun and the
+  // island fuzzer never ended: a data step is held to this directory from now on)
+  'tests/universe',
   'tests/unit/sim-orbits',
   'tests/unit/terrain-core',
   'tests/unit/reachability',

@@ -6,6 +6,27 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
+- **08:55: THE LIVE TREE'S HEADLESS LINES AFTER THE ACTIVATION ARE GREEN IN EVERY LINE BUT ONE THAT THE GATE
+  DID NOT HOLD: tests/universe.** On a08688f8 with the working tree as it stood (logs and reports:
+  `out/scratch/bodies-activation/live/`, `live-1.log`; a live-tree vitest run reads the WORKING TREE, and the
+  session switch's fix builder's uncommitted files of src/session, src/sim/view and tests/unit/session were
+  in it):
+
+  | Line | Result |
+  |---|---|
+  | This package's suites, `tools/bodies`, the boundaries (9.1 C7's first command) | 54 files, 598 passed, 0 FAILED, 15 skipped (the transfer flights without the switch); in it the terrain guard 10 of 10, the boundary test 93 of 93, reachability 6 of 6 on data/defs by itself, libraryState 6 of 6 |
+  | The session's gate (session-switch 2c, `SOLAR_SYSTEM_FLIGHTS=1`) | 88 files, 789 passed, 0 FAILED, 0 skipped (699 s); the 15 transfer flights and the boundary test in it |
+  | The mission, twice | 38 of 39 and 38 of 39; `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones BOTH TIMES: the hash reproduces. The one red of both: the golden's tile-identity lines alone (earth `f5e6ef420bda7cea` recorded, `2344143b520fd3c4` flown; moon `597c5d666b132450`, `76a83c421fcae8c9`), not the hash's line. Nothing recorded |
+  | tests/universe (the lead's addition to step (3)) | **NO RESULT: STOPPED ON THE LEAD'S WORD after some 50 minutes without an end.** THE CAUSE (the lead's, confirmed by the lead on a clean checkout: `fuzz.test.ts -t "carry limit holds"` fails on a08688f8 and passes on the commit before): the directory's rig took `system.rootId` for the Earth; on the live 32 bodies 161 of its tests fly about the Sun and the island fuzzer loops. NOT a fault of the commit's data; of the kind of section 7. THE CURE IS universe-directory's (F9, by role); its proof run of the directory on the live library is theirs |
+
+  WHY THE GATE DID NOT SHOW IT: tests/universe was in neither the gate's list nor home-by-role's sweep. IT IS
+  IN THE GATE'S LIST NOW (`SUITES` of tools/bodies/gate.mjs, as `npx vitest run tests/universe` runs the
+  directory by default). NOT YET RUN: the gate with that directory, on the live tree (`node
+  tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs`, without `--record-guard`): it waits, on the
+  lead's word, for F9's cure (`git log --oneline -5 -- tests/universe/fixtures.ts` shows a commit of
+  "universe-directory: (F9)" after a08688f8); how long the directory adds to the gate is NOT MEASURED until
+  then. NEXT: the browser lines on the live 32 (section 9, b), the image gate first.
+
 - **07:40: THE 32 BODIES ARE LIVE: commit `a08688f8`** (ONE commit, 72 files: 65 added under data/defs/bodies,
   terrain and render; earth.json, sun.json, visuals/credits.json and the guard's two files changed; the two
   test files by hand), ON THE LEAD'S WORD of 07:20, by section 9.1 to the letter. The gate it stands on: run
