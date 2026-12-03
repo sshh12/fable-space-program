@@ -200,6 +200,68 @@ test('leave and resume a parked ship: My Ships lists the ship that was left on i
   await expectNoErrors(page, pageLog);
 });
 
+test("by mouse through Practice with every server but the page's own files refused: the title, the hub, the craft, the pad, the briefing, the launch, control on the pad", async ({ page, pageLog, request }) => {
+  const { query, empty } = await menuQuery(request);
+  // PRACTICE NEEDS NO SERVER: the page's universe is its own. Every request that is not for the page's own
+  // origin, and the endpoint document itself (the one address a client would find a universe through), is
+  // refused here and counted: the page must reach the pad without asking for any of them.
+  const origin = new URL(appUrl('/')).origin;
+  const refused: string[] = [];
+  await page.route(
+    (url) => url.origin !== origin || url.pathname === '/endpoints.json',
+    (route) => {
+      refused.push(route.request().url());
+      return route.abort();
+    },
+  );
+  await openPage(page, `/?${query}`, { timeoutMs: BOOT_MS });
+  await assertDiscreteGpu(page);
+
+  /** A real pointer click in the middle of the control the menu names (`data-focus`, or the title's plate), then the state it must lead to. */
+  const click = async (selector: string, expectState?: string): Promise<void> => {
+    const target = page.locator(`[data-shell] ${selector}`).first();
+    await target.waitFor({ state: 'visible', timeout: 30_000 });
+    const box = await target.boundingBox();
+    if (!box) throw new Error(`the menu has no box for ${selector} at ${(await hooks(page)).state}`);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    if (expectState) await waitState(page, expectState, 30_000).catch(async () => Promise.reject(new Error(`after the click on ${selector} the menu is at ${(await hooks(page)).state}, not at ${expectState}; the controls on the page: ${await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-shell] [data-focus]')].map((e) => e.dataset['focus']).join(', '))}`)));
+    await settle(page, 6);
+    const h = await hooks(page);
+    console.log(`  click ${selector} -> ${h.state}, focus ${h.focus}, practice ${h.practice}, spawn ${h.spawn}`);
+  };
+
+  await click('[data-testid="begin"]', 'hub/play');
+  await click('[data-focus="practice"]', 'deploy/vehicle');
+  expect((await hooks(page)).practice, 'the deploy flow is Practice').toBe(true);
+  await heroSettled(page);
+  await click('[data-focus="vehicle-go"]', 'deploy/pad');
+  await heroSettled(page);
+  await click('[data-focus="to-briefing"]', 'deploy/briefing');
+  await heroSettled(page);
+  await shoot(page, 'practice-briefing');
+  await click('[data-focus="launch-commit"]');
+  await waitMain(page, 'transit', 30_000);
+  await waitMain(page, 'flight', 180_000);
+  const flight = await hooks(page);
+  expect(flight.owns, 'the flight has the view').toBe(false);
+  expect(flight.flown, 'the shell named the craft that is flown').not.toBeNull();
+  expect((await state(page)).activeVesselId, 'the pilot sits in the craft the launch seated').toBe(flight.flown);
+  if (empty) expect(flight.lastTransit?.pad, 'the launch went to the home pad').toBe(flight.homePad);
+  await page.waitForFunction(() => !window.__app!.viewBlending(), undefined, { timeout: 20_000 });
+  await settle(page, 90);
+  expect(await page.evaluate(() => window.__app!.hudVisible()), 'the HUD comes with the flight').toBe(true);
+  // Control on the pad: the throttle lever answers the pilot's own key.
+  await page.keyboard.press('KeyZ');
+  await page.waitForFunction(() => window.__app!.lever() === 1, undefined, { timeout: 10_000 });
+  await page.keyboard.press('KeyX');
+  await page.waitForFunction(() => window.__app!.lever() === 0, undefined, { timeout: 10_000 });
+  await shoot(page, 'practice-flight');
+  console.log(`requests refused (another origin, or the endpoint document): ${refused.length}${refused.length > 0 ? `: ${[...new Set(refused)].slice(0, 6).join(', ')}` : ''}`);
+  expect(refused, 'Practice asked for nothing outside its own page').toEqual([]);
+  await expectNoErrors(page, pageLog);
+});
+
 test('the menu path: the boot reports its steps, the title stands over the live planet, a key opens the hub, every tab has its screen', async ({ page, pageLog, request }) => {
   const { query } = await menuQuery(request);
   const t0 = Date.now();
