@@ -299,6 +299,8 @@ const MAX_INSTANCES = 1 << 16;
 const PREFETCH_EVERY = 8;
 /** A prefetch pass that falls on a frame with tiles to upload is moved by at most this many frames. */
 const PREFETCH_LATE_FRAMES = 3;
+/** A request-only pass runs only while the pools have this many layers a tile held ahead could take (PoolDemand.room). */
+const AHEAD_ROOM = 32;
 /** A frame that uploaded tiles copies no layer of a material set, for at most this many frames in a row. */
 const MATERIAL_WAIT_FRAMES = 8;
 /** A camera that moved less than this share of its distance to the vessel in a frame is a settled view (worth parking). */
@@ -425,7 +427,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   let prefetchMs = 0;
   // Fit of the view into the tile pools (lod.ts fitLodScale): factor on K, and the demand it was fitted to.
   let lodScale = 1;
-  let demand: PoolDemand = { tiles: 0, images: 0, ratio: 0 };
+  let demand: PoolDemand = { tiles: 0, images: 0, ratio: 0, room: 0 };
   const cpu = { hooks: 0, stream: 0, upload: 0, build: 0, rocks: 0, cover: 0, shadow: 0, gbuffer: 0, prepare: 0, select: 0, prefetch: 0, records: 0, lists: 0, rocksPrepare: 0, coverPrepare: 0, uploads: 0, walked: 0, walkWhy: 0 };
   // Time of the frame's tile records (the first pass of buildBody over every body), ms.
   let recordsMs = 0;
@@ -918,7 +920,10 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     if (frameIndex % PREFETCH_EVERY === 0) b.prefetchDue |= 1;
     else if (frameIndex % PREFETCH_EVERY === 4) b.prefetchDue |= 2;
     if (b.prefetchDue === 0) return;
-    if (lodScale < 1 || demand.ratio >= POOL_LOW) {
+    // (And only while a tile that is merely held ahead could take a layer: free ones, and those of tiles nothing
+    // has touched for a while. In full pools what such a pass asks for arrives and is let go again, and what it
+    // touches is held against nobody's need: poolPolicy.ts.)
+    if (lodScale < 1 || demand.ratio >= POOL_LOW || demand.room < AHEAD_ROOM) {
       b.prefetchDue = 0;
       return;
     }

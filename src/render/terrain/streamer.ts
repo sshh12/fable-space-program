@@ -23,6 +23,7 @@ import { BatchMipGenerator, LayerPool } from './gpuPools';
 import { GRID_VERTS } from './lod';
 import { BodyQuadtree, NIGHT_DARK, quadrantRanges, TILE_EMPTY, TILE_LOADING, TILE_QUEUED, TILE_READY, TILE_UPLOADING, type TileNode } from './quadtree';
 import { NIGHT_SIZE } from './nightImage';
+import { KEEP_FRAMES, neededNow, pickEviction, STALE_FRAMES } from './poolPolicy';
 import { ownsData } from './records';
 import { sharedPackReader } from './sharedReader';
 import { absoluteTileSourceSpec, fetchTileSourceSpec } from './tileSourceSpec';
@@ -68,10 +69,6 @@ export const DEFAULT_STREAMER_OPTIONS: StreamerOptions = {
   workerCacheBytes: 96 * 1024 * 1024,
 };
 
-/** Frames a queued request survives without being wanted again (prefetch passes run every few frames). */
-const STALE_FRAMES = 12;
-/** Frames a READY tile is protected from eviction after it was last touched. */
-const KEEP_FRAMES = 90;
 const IMAGE_SIZE = 256;
 /** Frames an arrived tile waits for a layer in a full pool before it is given up. */
 export const STALL_GIVE_UP_FRAMES = 240;
@@ -101,6 +98,12 @@ export interface PoolDemand {
   images: number;
   /** Largest share of a pool the demand takes (tiles / tile layers, images / image layers). */
   ratio: number;
+  /**
+   * Layers a tile that is only held ahead could take (poolPolicy.ts): free ones and those of tiles nothing has
+   * touched for KEEP_FRAMES, in the tighter of the tile and the image pool. A request-only pass does not run
+   * while this is small: what it asked for would arrive and be let go.
+   */
+  room: number;
 }
 
 export interface StreamStats {
@@ -120,6 +123,8 @@ export interface StreamStats {
   stalled: number;
   /** Tiles given up after STALL_GIVE_UP_FRAMES without a layer (their parents stand in; retried later). */
   droppedTotal: number;
+  /** Arrivals that no view needed and that found no layer to take within STALL_GIVE_UP_FRAMES: let go, and free to be asked for again (poolPolicy.ts). */
+  aheadDroppedTotal: number;
   /** Live demand on the tile and image pools (`demand()`) and the factor on K the feature fits the view with (1 = full ranges). */
   demandTiles: number;
   demandImages: number;
@@ -178,6 +183,7 @@ export class TileStreamer {
     stalledTotal: 0,
     stalled: 0,
     droppedTotal: 0,
+    aheadDroppedTotal: 0,
     demandTiles: 0,
     demandImages: 0,
     lodScale: 1,
@@ -438,6 +444,8 @@ export class TileStreamer {
     const t0 = performance.now();
     const o = this.options;
     const device = this.ctx.device;
+    // WHAT A VIEW NEEDS NOW GOES FIRST (poolPolicy.ts): in the order of the upload, and in whose layer it may take.
+    if (this.arrived.length > 1) this.arrived.sort((p, q) => Number(neededNow(q.node, this.frame)) - Number(neededNow(p.node, this.frame)));
     const fresh = { normals: [] as number[], albedo: [] as number[], aux: [] as number[], night: [] as number[] };
     let count = 0;
     let i = 0;
@@ -461,13 +469,27 @@ export class TileStreamer {
       }
       const needImage = r.albedo !== null;
       const needNight = r.night !== null;
-      let room = this.reserve(n, needImage, needNight);
-      if (!room && needNight && this.reserve(n, needImage, false)) {
+      const needed = neededNow(n, this.frame);
+      let room = this.reserve(n, needImage, needNight, needed);
+      if (!room && needNight && this.reserve(n, needImage, false, needed)) {
         // Lights are not worth holding a tile back for: with only the night pool full it goes up dark.
         r.night = null;
         r.nightDark = true;
         this.s.nightDropped++;
         room = true;
+      }
+      if (!room && !needed) {
+        // Held ahead only, and no layer it may take (poolPolicy.ts): it waits for one as long as any arrival
+        // does, but it is no waiter that holds the workers back from what a view needs (`stalledNow`), and when
+        // it is let go the tile may be asked for again at once - the camera may be the one that asks.
+        if (++a.stalled > STALL_GIVE_UP_FRAMES) {
+          this.arrived.splice(i, 1);
+          this.discard(a);
+          this.s.aheadDroppedTotal++;
+          continue;
+        }
+        i++;
+        continue;
       }
       if (!room) {
         this.s.stalledTotal++;
@@ -579,19 +601,26 @@ export class TileStreamer {
     }
   }
 
-  /** Make sure the pools have a layer of every kind the tile needs, evicting least-recently-used tiles if not. */
-  private reserve(n: TileNode, image: boolean, night: boolean): boolean {
+  /**
+   * Make sure the pools have a layer of every kind the tile needs, evicting the tile that may go first if not
+   * (poolPolicy.ts; `needed`: a view needs the arrival now, so it may take the layer of a tile that is only
+   * held ahead).
+   */
+  private reserve(n: TileNode, image: boolean, night: boolean, needed: boolean): boolean {
     for (let guard = 0; guard < 8; guard++) {
       const needTile = this.heights.freeLayers === 0;
       const needImage = image && this.albedo.freeLayers === 0;
       const needNight = night && this.night.freeLayers === 0;
       if (!needTile && !needImage && !needNight) return true;
       // One search per kind of layer and frame: when it found nothing, the next tile of the frame finds nothing either.
-      // (Bit 4 = a search among all tiles, whose failure covers the two narrower ones.)
+      // (Bit 4 = a search among all tiles, whose failure covers the two narrower ones. The searches for a needed
+      // arrival are the low three bits, those for one held ahead the next three: where a needed arrival finds
+      // nothing, one held ahead finds nothing either.)
       const kind = needImage ? 1 : needNight ? 2 : 4;
-      if ((this.evictFailed & (kind | 4)) !== 0) return false;
-      if (!this.evictOne(n, needImage, needNight)) {
-        this.evictFailed |= kind;
+      const failed = needed ? this.evictFailed : this.evictFailed | (this.evictFailed >> 3);
+      if ((failed & (kind | 4)) !== 0) return false;
+      if (!this.evictOne(n, needImage, needNight, needed)) {
+        this.evictFailed |= needed ? kind : kind << 3;
         return false;
       }
     }
@@ -606,32 +635,41 @@ export class TileStreamer {
   demand(frameIndex: number, window: number): PoolDemand {
     let tiles = 0;
     let images = 0;
+    // Tiles nothing has touched for KEEP_FRAMES and that may go (what an arrival held ahead could take the layer of).
+    let idle = 0;
+    let idleImages = 0;
     const since = frameIndex - window;
+    const old = frameIndex - KEEP_FRAMES;
     for (const body of this.bodies) {
       for (const n of body.tree.allNodes()) {
         if (n.state === TILE_EMPTY) continue;
-        if (!n.pinned && n.neededFrame < since) continue;
+        if (!n.pinned && n.neededFrame < since) {
+          if (n.state === TILE_READY && n.readyChildren === 0 && n.lastTouched < old && n.neededFrame < old) {
+            idle++;
+            if (n.imageLayer >= 0) idleImages++;
+          }
+          continue;
+        }
         tiles++;
         if (n.state === TILE_READY ? n.imageLayer >= 0 : ownsData(body.albedoLayer, n)) images++;
       }
     }
-    return { tiles, images, ratio: Math.max(tiles / this.options.tileLayers, images / this.options.imageLayers) };
+    return {
+      tiles,
+      images,
+      ratio: Math.max(tiles / this.options.tileLayers, images / this.options.imageLayers),
+      room: Math.min(this.heights.freeLayers + idle, this.albedo.freeLayers + idleImages),
+    };
   }
 
-  private evictOne(keep: TileNode, needImage: boolean, needNight: boolean): boolean {
+  private evictOne(keep: TileNode, needImage: boolean, needNight: boolean, forNeeded: boolean): boolean {
     let best: TileNode | null = null;
     let bestBody: StreamBody | null = null;
-    const limit = this.frame - KEEP_FRAMES;
     for (const body of this.bodies) {
-      for (const n of body.tree.allNodes()) {
-        if (n.state !== TILE_READY || n.pinned || n.readyChildren > 0 || n.lastTouched >= limit || n === keep) continue;
-        if (needImage && n.imageLayer < 0) continue;
-        if (needNight && !needImage && n.nightLayer < 0) continue;
-        if (n.children && n.children.some((c) => c.state === TILE_LOADING || c.state === TILE_UPLOADING)) continue;
-        if (!best || n.lastTouched < best.lastTouched) {
-          best = n;
-          bestBody = body;
-        }
+      const n = pickEviction(body.tree.allNodes(), this.frame, keep, needImage, needNight, forNeeded);
+      if (n && (!best || n.lastTouched < best.lastTouched)) {
+        best = n;
+        bestBody = body;
       }
     }
     if (!best || !bestBody) return false;
