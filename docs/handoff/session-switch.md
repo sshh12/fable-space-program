@@ -29,7 +29,10 @@ deleted. Builder 1 of the package, 2026-12-02.
   IS NO COMMIT AND NO CALL FOR THE APP TO NAME YET; 11.8 says what a successor finds. THE GATE at the last
   commit (11.6): the mission green; the session's command and tests/universe are red on the working tree for
   contact-docking's uncommitted src/sim and green on the source of HEAD with this round's files, but for one
-  test that fails on src/app/boot.ts:101 (app-integration-1's). THE BROWSER: 11.7.
+  test that fails on src/app/boot.ts:101 (app-integration-1's). THE BROWSER (11.7), flown 12:21 to 12:30 UTC
+  on pages of 1aaffaec, which holds the round: the eight session-driven reference views 8 of 8 the same (the
+  five exact ones at 0 pixels), chase framing 5 of 5. Nothing of this builder is running or queued; nothing of
+  its paths is uncommitted.
 
 - 2026-12-03 08:45 UTC, FIX ROUND 1 AFTER THE INDEPENDENT REVIEW (the fix builder; SECTION 10 IS THE ROUND, read it
   before sections 6 and 8). The review (docs/qa/v2/session-switch.review-1.md: YES WITH CONDITIONS) found four
@@ -1108,12 +1111,14 @@ the map's highlight stay on the craft she left, where the view went to the map a
 
 ### 11.4 For app-integration-1
 
-- **THE READS OF src/app FOR THE VIEW, to be moved to `followedVesselId` by the app's builder** (lines of
-  3ff04113; this round did not touch the directory): game.ts:365 (`readGround`: the terrain residency of the
-  body in view), testHooks.ts:231 (`groundSamples`: the ground about the vessel in view), testHooks.ts:297
-  (`terrainResidency`). TO STAY on `activeVesselId`: game.ts:509 (the couch's name: the seated viewer's),
-  pictureStops.ts:77 and :87 (a stop armed for the flown craft; `readouts`), testHooks.ts:342 (`brief`:
-  `readouts`). The view manager needs no change: with the three rigs a watched craft stays in the chase view,
+- **THE READS OF src/app FOR THE VIEW, to be moved to `followedVesselId` by the app's builder** (this round
+  did not touch the directory; lines at HEAD 8e7a8fa3, in brackets those of 3ff04113, before the app's
+  builder's commits): game.ts:502 [365] (`readGround`: the terrain residency of the body in view),
+  testHooks.ts:245 [231] (`groundSamples`: the ground about the vessel in view), testHooks.ts:311 [297]
+  (`terrainResidency`). TO STAY on `activeVesselId`: game.ts:655 [509] (the couch's name: the seated
+  viewer's), pictureStops.ts:77 and :87 (a stop armed for the flown craft; `readouts`), testHooks.ts:356 [342]
+  (`brief`: `readouts`). NOT LOOKED AT, the app's builder's own new reads: game.ts:288 and :748
+  (`activeVesselOf`), menu.ts:324 and :483; the rule of 11.3 applies. The view manager needs no change: with the three rigs a watched craft stays in the chase view,
   and the cockpit view gives way to it (tests/unit/camera/seat.test.ts).
 - **WHERE A SESSION IS LET GO IN src/app TODAY WITHOUT `dispose()`** (finding 6). src/app REPLACES NO SESSION:
   `createGame` (game.ts:177) makes the page's one terrain authority (:182) and one session (:183), and `boot`
@@ -1178,12 +1183,21 @@ OK. `node tools/dev/check-stubs.mjs`: OK.
 ### 11.7 The browser (the lead's one batch: the eight session-driven reference views and the chase framing, compare only)
 
 `BASELINE_ONLY=sweep-hud-leo,sweep-map-translunar,sweep-cockpit-leo,sweep-separation-debris,sweep-rails-warp,sweep-lunar-orbit,sweep-app-pad,sweep-app-cockpit node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/ultra-gate.spec.ts tests/browser/integration/chase-framing.spec.ts --project=functional`,
-QUEUED at 11:47 UTC from the committed state 796d7852 (a run serves a snapshot of HEAD), behind
-app-integration-1's batch, which held the one GPU slot since 11:44 UTC. NOT FLOWN WHEN THIS SECTION WAS
-WRITTEN: section 0's newest line says whether it ran and what it said (`out/scratch/session-switch-fix2/browser.log`).
-What it would be proof of: seated, `followedVesselId` equals `activeVesselId`, so every read that was moved
-returns the vessel it returned before; headless, tests/unit/camera/seat.test.ts holds the chase camera and the
-listener of a watched craft to those of a seated viewer, to the bit.
+queued at 11:45 UTC from the committed state 796d7852, behind app-integration-1's batch and then a reviewer's;
+FLOWN 12:21 to 12:30 UTC (8.5 min; `out/scratch/session-switch-fix2/browser.log`). PAGES SERVED: commit
+1aaffaec, a snapshot of HEAD, which holds 796d7852 (contact-docking's uncommitted src/sim was not served).
+Compare only; nothing was recorded.
+- THE EIGHT REFERENCE VIEWS: 8 of 8 the same. The five exact ones AT 0 PIXELS: `sweep-hud-leo`,
+  `sweep-cockpit-leo`, `sweep-separation-debris` (its discarded lead-in capture differed in 5 pixels: request
+  core-7), `sweep-rails-warp`, `sweep-app-cockpit`. The three with a tolerance: `sweep-lunar-orbit` and
+  `sweep-app-pad` 0 pixels (max 0), `sweep-map-translunar` mean 0.0000, at most 1 level, 0.000 % of pixels
+  (tolerance 0.02 and 1: the HUD chip of request lead-13).
+- tests/browser/integration/chase-framing.spec.ts: 5 of 5 (qa-leo, qa-translunar, qa-lunar-orbit,
+  qa-trans-earth, qa-entry).
+What it proves: seated, `followedVesselId` equals `activeVesselId`, and every read that was moved returns the
+vessel it returned before. The states without a seat are on no page of today: headless,
+tests/unit/camera/seat.test.ts holds the chase camera and the listener of a watched craft to those of a seated
+viewer, to the bit.
 
 ### 11.8 NOT BUILT, FOR A SUCCESSOR: the lead's last item of the round (the empty local universe; the mission on the spawn; the pad that was asked)
 
