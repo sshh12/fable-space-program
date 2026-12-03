@@ -16,7 +16,7 @@ export interface StackState {
   name: string;
   options: { shape: 'combined' | 'split' | 'launch'; profile: string; rules: string; compose: boolean };
   processes: { name: string; pid: number; port: number | null; roles: string }[];
-  postgres: { url: string; port: number };
+  postgres: { url: string; port: number; postmasterPid?: number | null };
   control?: { url: string; token: string };
   dataDir: string;
 }
