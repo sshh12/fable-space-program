@@ -69,11 +69,14 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   // opened on its mission scenario by name, and the report says so (its craft and pad are loaded with the title).
   const index = (await (await request.get(appUrl('/defs/index.json'))).json()) as { files: string[] };
   let universe = 'the scenario whose start enters no craft';
-  let query = 'mute=1';
+  // COLDSTART_QUERY adds switches of the page to a measurement (`packcache=0`, `bootpack=0`: src/app/settings.ts);
+  // its report is then written beside the plain one, under the switches' name.
+  const extra = process.env.COLDSTART_QUERY ?? '';
+  let query = `mute=1${extra ? `&${extra}` : ''}`;
   const kinds = await Promise.all(index.files.filter((f) => f.startsWith('scenarios/')).map(async (f) => ((await (await request.get(appUrl(`/defs/${f}`))).json()) as { start: { kind: string } }).start.kind));
   if (!kinds.includes('none')) {
     universe = 'lunar-direct by name (&menuscenario=): the definitions have no start of kind none yet';
-    query = 'mute=1&menuscenario=lunar-direct';
+    query = `mute=1&menuscenario=lunar-direct${extra ? `&${extra}` : ''}`;
   }
   done.length = 0;
 
@@ -168,7 +171,8 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   console.log(`cold start, by kind at Play (MB): ${JSON.stringify(report.byKindAtPlay)}`);
   const out = path.resolve('out', 'app-integration-1');
   fs.mkdirSync(out, { recursive: true });
-  fs.writeFileSync(path.join(out, process.env.STACK_URL ? 'coldstart.json' : 'coldstart-harness.json'), JSON.stringify(report, null, 2));
+  const tag = extra ? `-${extra.replace(/[^A-Za-z0-9]+/g, '-')}` : '';
+  fs.writeFileSync(path.join(out, process.env.STACK_URL ? `coldstart${tag}.json` : `coldstart-harness${tag}.json`), JSON.stringify({ ...report, query }, null, 2));
 
   // What this page holds: the title (the wordmark, the status line with a step named) is on the page before
   // the first frame of the scene, and the picture of it is a real one; the status line moved while the data

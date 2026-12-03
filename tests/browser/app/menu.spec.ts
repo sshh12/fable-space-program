@@ -64,18 +64,23 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   expect.soft(atHub.tasks.map((x) => Math.round(x.ms)), "no task of 50 ms or more at the title's key").toEqual([]);
   await key(page, 'Enter', 'deploy/vehicle');
   await heroSettled(page);
-  await shoot(page, 'deploy-vehicle');
   // The turntable has its craft on the empty universe: the display craft on a pad of the home site, which the
-  // universe does not hold (no vessel in the session's snapshot, nobody seated).
+  // universe does not hold (no vessel in the session's snapshot, nobody seated). (Its picture is taken below,
+  // after the frame intervals of the way here are read: a screenshot holds the page's frames for its own time.)
   // A SHADER MODULE OR A SYNCHRONOUS PIPELINE MADE HERE IS A COMPILE AT A FIRST USE: the display stands still for
-  // it with no script to show (runs m2: 8.6 to 10.4 s at 2560 x 1440). Run a3 named what is made at the first
-  // turntable: the ocean's four (fieldBake, fieldMip, surface, reactive), when the sea is first seen from low
-  // down. They are the ocean's to make ahead (request app-integration-25) and are said here on every run; any
-  // OTHER module or synchronous pipeline made on the way to the first craft fails this line.
+  // it with no script to show (runs m2, m3: 8.6 to 11.1 s at 2560 x 1440, the ocean's four when the sea was first
+  // seen from low down; request app-integration-25, answered by the ocean at 3ae41f96: every pipeline of the
+  // ocean is made ahead from its start). Nothing may be made on the way to the first craft. (A synchronous call
+  // for a pipeline the asynchronous creation has already made is answered from the device's cache and is listed
+  // here all the same: the line is that the display does not stand still, which the frame intervals say below.)
   const sinceTitle = await gpuMadeSince(page, atTitle.now);
-  const requested = (line: string): boolean => / ocean\.(fieldBake|fieldMip|surface|reactive)$/.test(line);
-  console.log(`  made by the renderer between the title's key and the turntable's craft in view: ${sinceTitle.lines.length === 0 ? 'nothing (no shader module, no pipeline)' : sinceTitle.lines.join('; ')}${sinceTitle.lines.some(requested) ? ' - THE OCEAN\'S ARE REQUESTED (app-integration-25) AND STILL MADE AT THEIR FIRST USE' : ''}`);
-  expect.soft(sinceTitle.lines.filter((l) => !l.includes('Async') && !requested(l)), 'no shader module and no synchronous pipeline but the requested ones is made on the way to the first craft').toEqual([]);
+  console.log(`  made by the renderer between the title's key and the turntable's craft in view: ${sinceTitle.lines.length === 0 ? 'nothing (no shader module, no pipeline)' : sinceTitle.lines.join('; ')}`);
+  expect.soft(sinceTitle.lines.filter((l) => l.startsWith('ShaderModule ')), 'no shader module is made on the way to the first craft').toEqual([]);
+  const toCraft = await mainThreadSince(page);
+  const stalls = toCraft.intervals.filter((ms) => ms >= 250);
+  console.log(`  from the title's key to the turntable's craft in view: ${toCraft.intervals.length} frames, ${toCraft.intervals.filter((ms) => ms >= 33).length} of 33 ms or more, the longest ${Math.max(0, ...toCraft.intervals).toFixed(1)} ms${toCraft.longFrames.map((f) => `; long frame of ${longFrameLine(f)}`).join('')}`);
+  expect.soft(stalls.map((ms) => Math.round(ms)), 'the display does not stand still for a quarter of a second or more on the way to the first craft').toEqual([]);
+  await shoot(page, 'deploy-vehicle');
   const onTurntable = await hooks(page);
   console.log(`  the turntable: hero ${onTurntable.hero.subject}, display craft ${onTurntable.display ? `${onTurntable.display.vehicleId} on ${onTurntable.display.padId}` : 'none'}`);
   if (empty) {
