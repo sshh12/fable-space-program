@@ -22,7 +22,7 @@ import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
 import type { SeatResult } from '@/core/contracts/session';
-import type { TerrainProvider } from '@/core/contracts/terrain';
+import { terrainRefusalText, type TerrainProvider } from '@/core/contracts/terrain';
 import type { CheckpointCadence, StoredUniverse, UniverseStorage, UniverseTimeSource } from '@/core/contracts/universe';
 import { padOf, padsOf as sitePads } from '@/core/defs/sites';
 import { hashLibrary } from '@/core/defs/hash';
@@ -33,7 +33,8 @@ import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
 import { dirFromLatLon } from '@/sim/frames/bodyFrames';
 import { ISLAND_CODEC_VERSION, type IslandCommand } from '@/sim/island';
-import { placeStart, settleRequests, warmStartSurface } from '@/sim/island/start';
+import { BodyFrames } from '@/sim/island/frames';
+import { placeStart, warmStartSurface } from '@/sim/island/start';
 import type { Vessel } from '@/sim/vessel';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
@@ -45,6 +46,7 @@ import { ToldGate } from '@/universe/told';
 import { restoreUniverse, Universe } from '@/universe/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
 import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messages';
+import { homeGround, ShardGround, type PadGround } from './ground';
 
 export interface ShardSettings {
   /** The rule set of the lobby, by its id in the library (`RULES`); `default` without a file is the contract's defaults. */
@@ -56,6 +58,13 @@ export interface ShardSettings {
   cadence: CheckpointCadence;
   /** Seconds between the heartbeat batches of an idle universe (what a crash loses of up-time while nothing flies). */
   idleHeartbeatS: number;
+  /**
+   * THE IDLE STATE (6.2), the WARM level's interval: seconds without an island, a session or a vessel on a clock
+   * after which the shard RESTS: every residency but the launch bodies' pyramids is let go (`./ground.ts`).
+   */
+  idleReleaseS: number;
+  /** How long before the directory's earliest timer a resting shard has its ground back, s (6.2: "ready 60 s before it"). */
+  readyAheadS: number;
 }
 
 export interface ShardDeps {
@@ -169,6 +178,15 @@ export class ShardCore {
   private host!: UniverseHost;
   private feed!: HostMessages;
   private gate!: ToldGate<FromShard>;
+  private frames!: BodyFrames;
+  private ground!: ShardGround;
+  private readonly padGrounds = new Map<string, PadGround[]>();
+  /** What waited for ground that is in now (or was refused): carried out by the next pass, after what arrived. */
+  private ready: (() => void)[] = [];
+  /** Requests that wait for the ground of a site. */
+  private groundWaits = 0;
+  /** Up-time since when nothing flies, nobody is connected and no vessel is on a clock; null while something is. */
+  private quietSinceUp: number | null = null;
   private readonly inbox: ToShard[] = [];
   private outbox: FromShard[] = [];
   private readonly sessions = new Map<number, Session>();
@@ -253,24 +271,63 @@ export class ShardCore {
   }
 
   /**
-   * The ground under every pad of every site, held for as long as the shard runs: a craft is put on its pad the
-   * moment the directory seats it (a spawn, or a waiting request when its turn comes), and a seat is not a thing
-   * that can wait for a tile.
+   * The pads of a site with ground under them: where each stands and the disc that must be final there for a
+   * craft to be put on it (`./ground.ts` holds them from the first request that names the site until the shard
+   * rests: a craft is put on its pad the moment the directory seats it, and a seat is not a thing that can wait
+   * for a tile, so the REQUEST waits: `awaitGround`).
    */
-  private async holdPads(): Promise<void> {
-    const frames = this.host.frames;
-    const pads = padsOf(this.u);
-    for (const site of Object.values(this.deps.defs.sites).sort((a, b) => (a.id < b.id ? -1 : 1))) {
-      const base = frames.base(site.bodyId);
-      if (!base.hasTerrain) continue;
+  private padGround(siteId: string): PadGround[] {
+    const known = this.padGrounds.get(siteId);
+    if (known) return known;
+    const out: PadGround[] = [];
+    const site = this.deps.defs.sites[siteId];
+    if (site && this.frames.base(site.bodyId).hasTerrain) {
+      const pads = padsOf(this.u);
       for (const pad of sitePads(site)) {
-        const where = padOf(site, pad.id);
         const at = pads.get(`${site.id}/${pad.id}`);
-        if (!at) continue;
-        await this.host.policy.request(`pad:${site.id}/${pad.id}`, site.bodyId, base.info.radius, dirFromLatLon(at.latitude, at.longitude), where.blendRadius + 600);
+        if (at) out.push({ key: `${site.id}/${pad.id}`, bodyId: site.bodyId, dir: dirFromLatLon(at.latitude, at.longitude), radius: padOf(site, pad.id).blendRadius + 600 });
       }
     }
-    await settleRequests(this.host.policy, 'the launch pads');
+    this.padGrounds.set(siteId, out);
+    return out;
+  }
+
+  /** The ground of the sites on whose pads a row of the directory stands (a restored universe): in before any host takes such a row. */
+  private async holdSeatedPads(): Promise<void> {
+    const sites = new Set<string>();
+    for (const rec of this.u.vessels.values()) if (rec.pad !== null && rec.pad !== undefined) sites.add(rec.pad.slice(0, rec.pad.indexOf('/')));
+    for (const siteId of [...sites].sort()) {
+      const r = await this.ground.site(siteId);
+      if (!r.ok) throw new Error(`shard: the ground under the pads of "${siteId}", where a stored craft stands, is not in (${r.reason === 'overBudget' ? terrainRefusalText(r) : r.reason})`);
+    }
+  }
+
+  /**
+   * A request that names a site waits until the ground under the site's pads is in (true: it is carried out again
+   * by a later pass, or refused with the authority's sentence when the budget does not hold the pads). Nothing
+   * else waits with it: the passes go on.
+   */
+  private awaitGround(s: Session, m: Extract<ClientMessage, { type: 'spawn' | 'attach' }>, siteId: string): boolean {
+    if (this.deps.defs.sites[siteId] === undefined || this.ground.siteIn(siteId)) return false;
+    this.groundWaits++;
+    const settle = (fn: () => void): void => {
+      this.groundWaits--;
+      this.ready.push(fn);
+      this.wake?.();
+    };
+    this.ground.site(siteId).then(
+      (r) =>
+        settle(() => {
+          if (this.sessions.get(s.n) !== s) return;
+          if (!r.ok && r.reason === 'overBudget') this.seat(s, m.reqId, { ok: false, reason: terrainRefusalText(r), alternative: null });
+          else this.client(s, m);
+        }),
+      (e: unknown) =>
+        settle(() => {
+          throw e instanceof Error ? e : new Error(String(e));
+        }),
+    );
+    return true;
   }
 
   /** The craft of a row the directory seated on a pad and no host holds yet: built from its vehicle, on the pad's final surface, at the row's tick. */
@@ -282,6 +339,8 @@ export class ShardCore {
     const padId = rec.pad.slice(slash + 1);
     const site = this.deps.defs.sites[siteId];
     if (!site || !this.deps.defs.vehicles[craft.vehicleId]) return null;
+    // (Never a height that is not the pad's: a path that seats a craft on a site nobody waited for is a fault that names itself.)
+    if (!this.ground.siteIn(siteId)) throw new Error(`shard: a craft is seated on ${rec.pad} and the ground under the pads of "${siteId}" is not in`);
     const tick = rec.headTick;
     const sc: ScenarioDef = { id: `spawn:${craft.craftId}`, name: craft.name, vehicle: craft.vehicleId, site: siteId, pad: padId, startUt: utOfTick(tick), start: { kind: 'pad' }, stagesAlreadyFired: 0, target: null, suggestedLanding: null, milestones: [] };
     const placed = placeStart(this.deps.defs, this.host.frames, sc, padId, { craftId: craft.craftId, ids: this.u.craftIds }, tick, true);
@@ -311,12 +370,17 @@ export class ShardCore {
     if (stored) this.storage.durableSeq = stored.seq;
     const deps = { defs, system: this.system, rules: this.rules, time: this.time, storage: this.storage, epochTick: this.deps.settings.epochTick };
     const options = { terrain: this.deps.terrain, recordOps: true, canonicalPose: canonicalPoseOp, checkpoints: this.deps.settings.cadence, materialise: (rec: VesselRec) => this.materialise(rec) };
+    // THE GROUND THE SIMULATION IS PROMISED (`./ground.ts`): which bodies are home is `BodyFrames`' statement of the
+    // library, read here and decided nowhere in server/. Every home body is in before anything of the universe is made.
+    this.frames = new BodyFrames(this.system, this.deps.terrain);
+    this.ground = new ShardGround({ terrain: this.deps.terrain, ...homeGround(this.frames), pads: (siteId) => this.padGround(siteId), now: this.deps.now, log: this.deps.log });
+    await this.ground.wake();
     let outageMs = 0;
     let restoredLines: IslandLine[] = [];
     if (stored) {
       this.u = restoreUniverse(deps, stored);
+      await this.holdSeatedPads();
       this.host = await restoreHost({ universe: this.u, ...options }, stored);
-      await this.holdPads();
       this.feed = new HostMessages(this.host);
       // (The islands as they were restored, before anything is said to them: what `ready` states, and what a
       // drain's `frozen` is compared with. The restart itself is an input: every pilot's socket is lost.)
@@ -327,7 +391,6 @@ export class ShardCore {
     } else {
       this.u = new Universe(deps);
       this.host = new UniverseHost({ universe: this.u, ...options });
-      await this.holdPads();
       this.feed = new HostMessages(this.host);
     }
     this.gate = new ToldGate<FromShard>(this.u);
@@ -484,6 +547,7 @@ export class ShardCore {
         this.command(s, m);
         return;
       case 'spawn':
+        if (this.awaitGround(s, m, m.request.site)) return;
         this.spawn(s, m);
         return;
       case 'spawnCancel':
@@ -491,6 +555,9 @@ export class ShardCore {
         this.host.settle();
         return;
       case 'attach': {
+        // (A craft that stands on a pad and no host holds is built on the pad's ground when its seat is taken.)
+        const pad = u.vessels.get(m.vesselId)?.pad ?? null;
+        if (pad !== null && this.awaitGround(s, m, pad.slice(0, pad.indexOf('/')))) return;
         const a = u.attach(s.accountId, m.vesselId, m.clockId);
         this.host.settle();
         this.seat(s, m.reqId, a.ok ? { ok: true, vesselId: a.vesselId, clockId: a.clockId } : { ok: false, reason: a.reason, alternative: null });
@@ -573,6 +640,9 @@ export class ShardCore {
       upMs: this.time.upMs(),
       liveTick: u.liveTick(),
       frozen: this.frozen,
+      resting: this.resting,
+      heldSites: this.ground.heldSites(),
+      nextDueUpMs: this.u.nextDueUpMs(),
       islands: this.islandLines(),
       vessels: u.vessels.size,
       pilots: [...u.pilots.values()].map((p) => ({ accountId: p.accountId, connected: p.connected, vesselId: p.vesselId, clockId: p.clockId })),
@@ -682,7 +752,28 @@ export class ShardCore {
 
   /** Whether nothing flies and nobody is connected: the tick loop may stop (6.2). */
   get idle(): boolean {
-    return this.started && this.host.islands.size === 0 && this.sessions.size === 0 && this.inbox.length === 0;
+    return this.started && this.host.islands.size === 0 && this.sessions.size === 0 && this.inbox.length === 0 && this.ready.length === 0 && this.groundWaits === 0;
+  }
+
+  /** The shard rests (6.2, the warm level): only the launch bodies' pyramids are resident, and nothing is stepped. */
+  get resting(): boolean {
+    return this.started && !this.ground.awake;
+  }
+
+  /** A vessel is on a clock or paced by one (a piece in the air outside any island, a passive vessel whose fate a clock paces): its ground may be asked. */
+  private onClock(): boolean {
+    for (const rec of this.u.vessels.values()) if (rec.clockId !== null) return true;
+    return false;
+  }
+
+  /** What the terrain authority says of itself, where it does (the baked authority; a stand-in has no account). */
+  private terrainAccount(): ShardMetrics['terrain'] {
+    const terrain = this.deps.terrain as TerrainProvider & { diagnostics?: () => { cache: { tiles: number; bytes: number; charged: number; budget: number }; collisionMemoBytes: Record<string, number>; residency: Record<string, { state: string; bytes: number }> } };
+    if (typeof terrain.diagnostics !== 'function') return null;
+    const d = terrain.diagnostics();
+    const bodies: Record<string, { state: string; bytes: number }> = {};
+    for (const [id, r] of Object.entries(d.residency)) if (r.state !== 'unloaded') bodies[id] = { state: r.state, bytes: r.bytes };
+    return { tiles: d.cache.tiles, bytes: d.cache.bytes, charged: d.cache.charged, budget: d.cache.budget, memoBytes: Object.values(d.collisionMemoBytes).reduce((a, b) => a + b, 0), bodies };
   }
 
   /**
@@ -701,8 +792,22 @@ export class ShardCore {
     }
     this.time.sync();
     const up = this.time.upMs();
+    const lead = this.deps.settings.readyAheadS * 1000;
+    // A RESTING SHARD HAS ITS GROUND BACK BEFORE ANYTHING IS CARRIED OUT OR STEPPED: for what arrived (a socket),
+    // and ahead of the directory's earliest timer (6.2: "a worker and the terrain it needs are ready 60 s before it").
+    if (!this.ground.awake) {
+      const due = this.u.nextDueUpMs();
+      if (this.inbox.some((m) => m.t === 'open' || m.t === 'client' || m.t === 'lost') || (due !== null && due - up <= lead)) {
+        await this.ground.wake();
+        this.quietSinceUp = null;
+        this.deps.log('ground-awake', { ms: Math.round(this.ground.counts.lastWakeMs), forTimer: due !== null && due - up <= lead });
+      }
+    }
     for (const m of this.inbox.splice(0)) this.carryOut(m);
-    if (!this.frozen) await this.host.runAwaited({ upMs: up });
+    // (What waited for the ground of a site: in arrival order, after what arrived in this pass.)
+    for (const fn of this.ready.splice(0)) fn();
+    // (A resting shard steps nothing: no island, no session, no vessel on a clock and no timer within the lead.)
+    if (!this.frozen && this.ground.awake) await this.host.runAwaited({ upMs: up });
     // Written, then told: the answers of the calls that are durable now.
     for (const told of this.gate.release()) {
       if (told.t === 'ack') this.inputCounts.acksTold++;
@@ -737,14 +842,29 @@ export class ShardCore {
       this.freeze(this.freezeAsked);
       this.freezeAsked = null;
     }
+    // THE IDLE STATE (6.2): nothing flies, nobody is connected and no vessel is on a clock for the interval, and
+    // the directory's earliest timer is farther than the lead: the shard rests.
+    const release = this.deps.settings.idleReleaseS * 1000;
+    if (this.ground.awake && !this.frozen) {
+      if (this.idle && !this.onClock()) {
+        this.quietSinceUp ??= up;
+        const due = this.u.nextDueUpMs();
+        if (up - this.quietSinceUp >= release && (due === null || due - up > lead)) {
+          await this.ground.rest();
+          this.deps.log('ground-rest', { ms: Math.round(this.ground.counts.lastRestMs), quietS: (up - this.quietSinceUp) / 1000 });
+        }
+      } else this.quietSinceUp = null;
+    }
     this.metrics(t0);
     this.flushOut();
     // (Frozen: nothing moves until it is told to; what arrived while this pass awaited is carried out at once.)
     if (this.frozen) return this.inbox.length > 0 ? 0 : Infinity;
     if (!this.idle) return Math.max(0, (Math.floor(up / CONTROL_MS) + 1) * CONTROL_MS - (this.time.upMs() + (this.deps.now() - t0)));
+    // ONE TIMER (6.2): the directory's earliest (a resting shard is back the lead before it), the heartbeat, and the rest itself.
     const due = this.u.nextDueUpMs();
-    const next = Math.min(due ?? Infinity, this.lastHeartbeatUp + beat);
-    return Math.max(0, next - up);
+    const timer = due === null ? Infinity : this.ground.awake ? due : Math.max(up, due - lead);
+    const rest = this.ground.awake && this.quietSinceUp !== null ? this.quietSinceUp + release : Infinity;
+    return Math.max(0, Math.min(timer, rest, this.lastHeartbeatUp + beat) - up);
   }
 
   private metrics(t0: number): void {
@@ -775,6 +895,8 @@ export class ShardCore {
       batches: this.storage.batches,
       restoredInexact: this.host.restoredInexact.length,
       inputs: { applied: this.inputCounts.applied, refused: this.inputsRefused, noSession: this.inputCounts.noSession, noSeat: this.inputCounts.noSeat, acksTold: this.inputCounts.acksTold, acksWaiting: this.gate.waiting },
+      ground: { awake: this.ground.awake, sites: this.ground.heldSites(), wakes: this.ground.counts.wakes, rests: this.ground.counts.rests, lastWakeMs: this.ground.counts.lastWakeMs, lastRestMs: this.ground.counts.lastRestMs, lastSiteMs: this.ground.counts.lastSiteMs, sitesRefused: this.ground.counts.sitesRefused, waiting: this.groundWaits },
+      terrain: this.terrainAccount(),
     };
     this.say({ t: 'metrics', metrics });
     this.passMs = [];

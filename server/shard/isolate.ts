@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import type { FromShard, ToShard } from '../link/messages';
 import { portLink } from '../link/port';
 import { ShardCore } from './core';
+import { shardTerrainOptions } from './ground';
 
 export interface IsolateInit {
   kind: string;
@@ -30,6 +31,8 @@ export interface IsolateInit {
   epochTick: number;
   cadence: CheckpointCadence;
   idleHeartbeatS: number;
+  idleReleaseS: number;
+  readyAheadS: number;
 }
 
 export async function runIsolate(): Promise<void> {
@@ -54,11 +57,11 @@ export async function runIsolate(): Promise<void> {
       rulesDoc = doc;
       log('rules-file', { file: init.rulesFile, id: doc.id });
     }
-    const terrain = await createTerrainProvider(defs, createFsTileSource(path.resolve(init.tilesDir)), { preload: 'launchSystems', cacheBytes: init.tileStoreBytes });
+    const terrain = await createTerrainProvider(defs, createFsTileSource(path.resolve(init.tilesDir)), shardTerrainOptions(init.tileStoreBytes));
     const core = new ShardCore({
       defs,
       terrain,
-      settings: { rulesName, rulesDoc, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS },
+      settings: { rulesName, rulesDoc, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS, idleReleaseS: init.idleReleaseS, readyAheadS: init.readyAheadS },
       now: () => performance.now(),
       wall: () => Date.now(),
       send: (messages) => link.send(messages),

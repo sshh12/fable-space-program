@@ -68,6 +68,15 @@ export interface ShardMetrics {
    * with no vessel (`noSeat`); and their acknowledgements: told, and waiting for their batch to be durable.
    */
   inputs: { applied: number; refused: number; noSession: number; noSeat: number; acksTold: number; acksWaiting: number };
+  /**
+   * THE GROUND THE SHARD HOLDS (`../shard/ground.ts`): `awake` while every home body is held (false: the shard
+   * RESTS, the idle state of 6.2), the sites whose pads are held, how often it woke and rested and how long the
+   * last of each took, ms; and the terrain authority's own account where it gives one: the decoded tiles and
+   * the collision memos charged to the cap, bytes, and per body its state and its bytes (the launch bodies'
+   * pyramids alone while the shard rests).
+   */
+  ground: { awake: boolean; sites: string[]; wakes: number; rests: number; lastWakeMs: number; lastRestMs: number; lastSiteMs: number; sitesRefused: number; waiting: number };
+  terrain: { tiles: number; bytes: number; charged: number; budget: number; memoBytes: number; bodies: Record<string, { state: string; bytes: number }> } | null;
 }
 
 /** What a shard says. */

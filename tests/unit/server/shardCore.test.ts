@@ -10,6 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ClientMessage, ServerMessage } from '@/core/contracts/net';
+import type { TerrainProvider } from '@/core/contracts/terrain';
 import { DEFAULT_CHECKPOINT_CADENCE, type StoredUniverse } from '@/core/contracts/universe';
 import { decodeFrame, encodeFrame, HandleTableIn } from '@/net';
 import { applyBatch, emptyStored } from '@/universe/stored';
@@ -39,7 +40,33 @@ interface Rig {
   last<T extends FromShard['t']>(t: T): Extract<FromShard, { t: T }> | undefined;
 }
 
-async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: Map<string, SessionInput> = new Map()): Promise<Rig> {
+/** The flat stand-in, with every hold the shard asks of it and lets go of written down (`loadBody`, `loadDisc`, `release`). */
+function recordingTerrain(defs: Awaited<ReturnType<typeof loadLibrary>>): { terrain: TerrainProvider; calls: string[]; held: Set<string> } {
+  const flat = flatTerrain(defs);
+  const calls: string[] = [];
+  const held = new Set<string>();
+  const terrain: TerrainProvider = {
+    ...flat,
+    loadBody: (bodyId, slot) => {
+      calls.push(`body ${slot} ${bodyId}`);
+      held.add(slot);
+      return flat.loadBody(bodyId, slot);
+    },
+    loadDisc: (bodyId, dir, radius, slot) => {
+      calls.push(`disc ${slot} ${bodyId}`);
+      held.add(slot);
+      return flat.loadDisc(bodyId, dir, radius, slot);
+    },
+    release: (slot) => {
+      calls.push(`release ${slot}`);
+      held.delete(slot);
+      flat.release(slot);
+    },
+  };
+  return { terrain, calls, held };
+}
+
+async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: Map<string, SessionInput> = new Map(), o: { idleReleaseS?: number; terrain?: TerrainProvider; rules?: string } = {}): Promise<Rig> {
   const defs = await loadLibrary();
   const inputs = new Map(storedInputs);
   let now = startAtMs;
@@ -51,8 +78,8 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: M
   const logged: Record<string, unknown>[] = [];
   const core = new ShardCore({
     defs,
-    terrain: flatTerrain(defs),
-    settings: { rulesName: 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5 },
+    terrain: o.terrain ?? flatTerrain(defs),
+    settings: { rulesName: o.rules ?? 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60 },
     now: () => now,
     wall: () => 1_900_000_000_000 + now,
     log: (event, fields) => void logged.push({ event, ...fields }),
@@ -221,9 +248,10 @@ describe('the shard core', () => {
    * nothing adds it); while the live clock is held for the resume window (30 s) the island stands with it, and
    * when the window ends the island steps at 1x with its pilot's socket still gone, 90 s inside the reconnect
    * grace (120 s). The solo latch then closes the throttle and the vehicle falls: destroyed about 40 s after the
-   * restart in this case. `it.fails`: red the day it is mended, and the marker goes.
+   * restart in this case. MENDED BY dc591b42 (F8: `Universe.restarted` holds every island that is not quiescent
+   * for its pilots): the `it.fails` marker of builder 2 is gone and the case stands as a test.
    */
-  it.fails('REQUEST universe-directory-14: after a restart a flight in progress is held for its pilot past the resume window, inside the reconnect grace', async () => {
+  it('REQUEST universe-directory-14 (mended by dc591b42): after a restart a flight in progress is held for its pilot past the resume window, inside the reconnect grace', async () => {
     const a = await rig(null);
     a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
     a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
@@ -241,6 +269,92 @@ describe('the shard core', () => {
     const lines = await b.islands();
     expect(lines.map((l) => ({ tick: l.tick, pilots: l.pilots })), 'the island stands at its recovered tick, held for its pilot').toEqual([{ tick: before.tick, pilots: [{ accountId: 'acc-1', connected: false }] }]);
     expect([...b.stored.removed.keys()], 'nothing was destroyed while the pilot was away').toEqual([]);
+  }, 120_000);
+
+  /**
+   * THE GROUND A SHARD HOLDS AND THE IDLE STATE (ARCHITECTURE 6.2, 10.5; server/shard/ground.ts), on a stand-in
+   * that writes down every hold: the home bodies from the start and no pad; a site's pads from the first request
+   * that names the site, and the request answered after them; the shard RESTS when nothing has flown, nobody was
+   * connected and no vessel was on a clock for the interval (everything let go, the launch bodies held again),
+   * steps nothing while it rests, and has every home body back before the next socket is answered.
+   */
+  it('the ground: home bodies from the start, a site\'s pads from the first request that names it; the idle state lets go of everything but the launch bodies and wakes before the next socket is answered', async () => {
+    const defs = await loadLibrary();
+    const rec = recordingTerrain(defs);
+    const a = await rig(null, 0, new Map(), { idleReleaseS: 20, terrain: rec.terrain });
+    const launchBodies = [...new Set(Object.values(defs.sites).map((s) => s.bodyId))].sort();
+    const home = rec.calls.filter((c) => c.startsWith('body shard/resident:')).map((c) => c.split(' ')[2]!);
+    expect(home.length).toBeGreaterThanOrEqual(launchBodies.length);
+    for (const id of launchBodies) expect(home).toContain(id);
+    expect(rec.calls.filter((c) => c.startsWith('disc '))).toEqual([]);
+    expect(a.core.resting).toBe(false);
+
+    a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
+    a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
+    await a.run(0.5);
+    expect(a.last('seat')!.result).toMatchObject({ ok: true });
+    const vesselId = (a.last('seat')!.result as { vesselId: string }).vesselId;
+    const discs = rec.calls.filter((c) => c.startsWith('disc shard/pad:'));
+    expect(discs.length).toBe(defs.sites['ka-lae']!.pads.length);
+    expect(discs.every((c) => c.startsWith('disc shard/pad:ka-lae/'))).toBe(true);
+    await a.run(1.2);
+    expect(a.last('metrics')!.metrics.ground).toMatchObject({ awake: true, sites: ['ka-lae'], waiting: 0 });
+
+    // The pilot gives the craft up and goes: when the last grace and pad slot have ended nothing is on a clock, and
+    // twenty seconds later (the test's interval; ten minutes by default) the shard rests.
+    const craftId = [...a.messages.get(1)!].reverse().find((m) => m.type === 'ships')!;
+    const mine = craftId.type === 'ships' ? craftId.ships.find((s) => s.vesselId === vesselId)! : null;
+    a.client(1, { type: 'command', cmdId: 3, tick: await a.liveTick(), command: { kind: 'abandon', craftId: mine!.craftId } });
+    await a.run(0.5);
+    a.tell({ t: 'lost', session: 1, over: false });
+    let waited = 0;
+    while (!a.core.resting && waited < 900) {
+      await a.run(5);
+      waited += 5;
+    }
+    expect(a.core.resting, `the shard rests (waited ${waited} s; logged ${JSON.stringify(a.logged)})`).toBe(true);
+    expect(a.logged.map((l) => l.event)).toEqual(['ground-rest']);
+    expect([...rec.held].sort()).toEqual(launchBodies.map((id) => `shard/resident:${id}`));
+    expect(a.last('metrics')!.metrics).toMatchObject({ idle: true, islands: 0, sessions: 0, ground: { awake: false, sites: [], rests: 1 } });
+    // NO TICK TIMER: a pass of a resting shard asks to be called again at the heartbeat or the directory's earliest timer, never at the next control tick.
+    const before = a.said.length;
+    expect(await a.core.pass()).toBeGreaterThan(1000);
+    expect(a.said.slice(before).filter((m) => m.t !== 'metrics' && m.t !== 'batch')).toEqual([]);
+
+    // The next socket: every home body is in again BEFORE it is answered; the site's pads again with the next spawn.
+    const mark = rec.calls.length;
+    a.tell({ t: 'open', session: 2, accountId: 'acc-1', callsign: 'ANN', token: 'tok-2', resume: false });
+    await a.run(0.1);
+    expect(a.core.resting).toBe(false);
+    expect(rec.calls.slice(mark).filter((c) => c.startsWith('body shard/resident:')).map((c) => c.split(' ')[2]!).sort()).toEqual(home.slice().sort());
+    expect(a.last('opened')).toMatchObject({ ok: true });
+    a.client(2, { type: 'spawn', reqId: 2, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-2', slot: { kind: 'live' }, name: 'B' } });
+    await a.run(0.5);
+    expect(a.last('seat')).toMatchObject({ reqId: 2, result: { ok: true } });
+    expect(rec.calls.slice(mark).filter((c) => c.startsWith('disc shard/pad:ka-lae/')).length).toBe(defs.sites['ka-lae']!.pads.length);
+  }, 300_000);
+
+  it('a site whose pads the tile store does not hold: the spawn is refused with the authority\'s sentence, nothing else is held up, and the next request asks again', async () => {
+    const defs = await loadLibrary();
+    const rec = recordingTerrain(defs);
+    let refuse = true;
+    const terrain: TerrainProvider = {
+      ...rec.terrain,
+      loadDisc: (bodyId, dir, radius, slot) => (refuse && slot.startsWith('shard/pad:') ? Promise.resolve({ ok: false as const, reason: 'overBudget' as const, bodyId, slot, neededBytes: 30 * 2 ** 20, budgetBytes: 256 * 2 ** 20, usedBytes: 250 * 2 ** 20, evictableBytes: 0, held: [] }) : rec.terrain.loadDisc(bodyId, dir, radius, slot)),
+    };
+    const a = await rig(null, 0, new Map(), { terrain });
+    a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
+    a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
+    await a.run(0.5);
+    expect(a.last('seat')).toMatchObject({ reqId: 1, result: { ok: false } });
+    expect((a.last('seat')!.result as { reason: string }).reason).toMatch(/^Terrain memory is full: /);
+    await a.run(1.2);
+    expect(a.last('metrics')!.metrics.ground).toMatchObject({ sites: [], sitesRefused: 1, waiting: 0 });
+    expect(await a.islands()).toEqual([]);
+    refuse = false;
+    a.client(1, { type: 'spawn', reqId: 2, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
+    await a.run(0.5);
+    expect(a.last('seat')).toMatchObject({ reqId: 2, result: { ok: true } });
   }, 120_000);
 
   /**
