@@ -87,15 +87,6 @@ export interface PackSourceOptions {
    */
   memoryCacheBytes?: number;
   /**
-   * How a ranged request stands to the browser's HTTP cache. Default 'no-store': it neither reads nor writes
-   * it. A pack object is up to 256 MiB and immutable, and a browser's cache admits ONE writer per URL at a
-   * time, ranges included: eight tile workers' requests into the same object wait for each other there
-   * (measured, docs/handoff/cold-start.md section 1). What was read is kept by content address in the
-   * origin-private cache instead. 'default' leaves the request to the browser (whole slices always are: every
-   * slice has an address of its own).
-   */
-  rangeCacheMode?: 'no-store' | 'default';
-  /**
    * Wall clock in ms, injected by the caller (src/terrain reads no clock). With it, the pack list is fetched
    * again once it is older than its `refreshAfterS`; without it, only after a 403.
    */
@@ -200,7 +191,6 @@ export function createPackTileSource(o: PackSourceOptions): PackTileSource {
     else active--;
   };
   const memoryBudget = o.memoryCacheBytes ?? 0;
-  const rangeCacheMode = o.rangeCacheMode ?? 'no-store';
   const stats: PackSourceStats = { requests: {}, bytesReceived: {}, failures: {}, bytesNeeded: 0, fromBoot: 0, fromCache: 0, fromNetwork: 0, fromMemory: 0, memoryBytes: 0, packListLoads: 0, cacheErrors: 0 };
   // The memory of recent reads: content address -> bytes, in order of last use (a Map keeps insertion order).
   const memory = new Map<string, Uint8Array>();
@@ -313,8 +303,7 @@ export function createPackTileSource(o: PackSourceOptions): PackTileSource {
     let r: Response;
     try {
       const signal = AbortSignal.timeout(timeoutFor(whole ?? end - start));
-      // A ranged request stays out of the browser's HTTP cache (`rangeCacheMode`); a whole slice is left to it.
-      r = await doFetch(url, whole === null ? { headers: { Range: `bytes=${start}-${end - 1}` }, signal, ...(rangeCacheMode === 'no-store' ? { cache: 'no-store' as const } : {}) } : { signal });
+      r = await doFetch(url, whole === null ? { headers: { Range: `bytes=${start}-${end - 1}` }, signal } : { signal });
     } catch (e) {
       const name = (e as { name?: string })?.name;
       throw new MirrorError(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network', `${m.id}: ${(e as Error).message}`);

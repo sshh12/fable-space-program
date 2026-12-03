@@ -3,7 +3,7 @@
  * message ports to several clients, on synthetic terrain. Eight clients (the tile workers) that ask for the same
  * tiles cost the network what one costs; what one message asks is merged into few ranges as for a direct caller;
  * the boot pack handed over by one client answers all of them; an error of the source is the client's error; and
- * the pack source's own two additions: a memory of recent reads, and ranged requests kept out of the HTTP cache.
+ * the pack source's own addition: a memory of recent reads.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -39,7 +39,7 @@ afterAll(() => {
 });
 
 /** A pack source over the fixture packs whose requests are recorded (the pack list's are not). */
-function countedSource(options: { memoryCacheBytes?: number; rangeCacheMode?: 'no-store' | 'default' } = {}): { source: PackTileSource; requests: { url: string; init: RequestInit | undefined }[] } {
+function countedSource(options: { memoryCacheBytes?: number } = {}): { source: PackTileSource; requests: { url: string; init: RequestInit | undefined }[] } {
   const requests: { url: string; init: RequestInit | undefined }[] = [];
   const local = createLocalPackFetch(out);
   const f = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -152,7 +152,7 @@ describe('the one reader of packs', () => {
   });
 });
 
-describe('the pack source: its memory of recent reads, and the HTTP cache', () => {
+describe('the pack source: its memory of recent reads', () => {
   it('a read is answered from memory the second time; the memory keeps to its budget, the least recently used out first', async () => {
     const tiles = level2();
     const sizes = await Promise.all(tiles.map(async (key) => (await fsSource.tile(SET, 'height', key))!.length));
@@ -182,15 +182,5 @@ describe('the pack source: its memory of recent reads, and the HTTP cache', () =
     await source.tile(SET, 'height', key);
     expect(requests.length).toBe(before + 1);
     expect(source.stats().fromMemory).toBe(0);
-  });
-
-  it("a ranged request stays out of the browser's HTTP cache unless the source is told to leave it to the browser", async () => {
-    const past = countedSource();
-    await past.source.tile(SET, 'height', level2()[0]!);
-    expect(past.requests.length).toBeGreaterThan(0);
-    for (const r of past.requests) expect(r.init?.cache).toBe('no-store');
-    const through = countedSource({ rangeCacheMode: 'default' });
-    await through.source.tile(SET, 'height', level2()[0]!);
-    for (const r of through.requests) expect(r.init?.cache).toBeUndefined();
   });
 });
