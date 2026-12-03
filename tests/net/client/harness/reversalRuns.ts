@@ -96,9 +96,10 @@ export function watchOutcomeOrder(world: World, bot: Bot): OutcomeOrder {
   const stated = new Map<string, number>();
   const key = replica.key.bind(replica);
   replica.key = (m) => {
-    const sent = world.server.keysSent.findLast((k) => k.tick === m.tick && k.vesselIds.length === m.vessels.length);
+    // (By slot, from the key as the host made it: the session layer may have left members out of the one that arrived.)
+    const sent = world.server.keysSent.findLast((k) => k.tick === m.tick);
     slots = new Map();
-    if (sent) m.vessels.forEach((v, i) => slots.set(v.slot, sent.vesselIds[i]!));
+    if (sent) sent.slots.forEach((slot, i) => slots.set(slot, sent.vesselIds[i]!));
     key(m);
   };
   const pose = replica.pose.bind(replica);

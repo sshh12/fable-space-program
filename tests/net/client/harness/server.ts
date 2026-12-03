@@ -129,8 +129,8 @@ export class InProcessServer implements ServerHost {
   /** Non-null: every session is sent the near tier and the relevant set (`NearTierOptions`); null, the default: neither, as the suites before the observed flight were flown. */
   nearTier: NearTierOptions | null = null;
   private farNotedTick = -Infinity;
-  /** Keys sent, with the vessel ids each stated. */
-  readonly keysSent: { tick: number; vesselIds: readonly string[] }[] = [];
+  /** Keys handed to a session's server half, with the vessel ids each stated and the slot of each (as the host made the key: the session layer may leave members out of what it sends). */
+  readonly keysSent: { tick: number; vesselIds: readonly string[]; slots: readonly number[] }[] = [];
   /** Events the host told of, in order. */
   readonly events: { tick: number; event: import('@/core/contracts/sim').SimEvent }[] = [];
   private readonly gates = new Set<Gate>();
@@ -500,7 +500,7 @@ export class InProcessServer implements ServerHost {
           if (key) {
             gate.driver.enter((s) => s.setOwnSlot(key.ownSlot));
             gate.driver.push(key.message);
-            this.keysSent.push({ tick: key.message.tick, vesselIds: key.vesselIds });
+            this.keysSent.push({ tick: key.message.tick, vesselIds: key.vesselIds, slots: key.message.vessels.map((v) => v.slot) });
             if (this.keysSent.length > 4096) this.keysSent.splice(0, 2048);
           }
         }
