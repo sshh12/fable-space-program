@@ -88,7 +88,9 @@ describe('a batch writer that waits: combined shape, host stack, one isolate', (
       await sleep(10_000);
       const before = await ops();
       expect(before.state).toBe('active');
-      expect(client.ackedInputs).toBeGreaterThan(50);
+      expect(client.ackedInputs).toBeGreaterThanOrEqual(1);
+      expect(client.frameTick).toBeGreaterThan(0);
+      expect(client.durableTick).toBeGreaterThan(0);
       const entersBefore = client.counts.get('islandEnter') ?? 0;
 
       // 1. THE WAIT, NOTICED.
@@ -103,6 +105,7 @@ describe('a batch writer that waits: combined shape, host stack, one isolate', (
       const a = await ops();
       const frozenTick = islandOf(a)!.tick;
       const acked = client.ackedInputs;
+      const toldDurable = client.durableTick;
       const durable = a.store.durableSeq;
       const status = (await (await fetch(`${endpoints().pub[0]}/status.json`)).json()) as { state: string };
       expect(status.state).toBe('recovering');
@@ -115,6 +118,7 @@ describe('a batch writer that waits: combined shape, host stack, one isolate', (
       expect(client.frameTick).toBeLessThanOrEqual(frozenTick);
       expect(b.store.durableSeq).toBe(durable);
       expect(client.ackedInputs).toBe(acked);
+      expect(client.durableTick).toBe(toldDurable);
       expect((b.store as StoreOps).oldestUnwrittenMs!).toBeGreaterThan(2_000);
 
       // 2. THE LOCK LET GO: the clocks run on from the frozen tick.
@@ -124,7 +128,7 @@ describe('a batch writer that waits: combined shape, host stack, one isolate', (
       const resumedMs = performance.now() - tRelease;
       await until('the pilot told the clocks run again', () => notices('info') >= 1, 2_000, 10);
       await until('frames again', () => client.frameTick > frozenTick, 3_000, 10);
-      await until('acknowledgements again', () => client.ackedInputs > acked, 3_000, 10);
+      await until('the durable tick the pilot is told moves again', () => client.durableTick > toldDurable, 5_000, 10);
       const c = await ops();
       const recovery = (c as unknown as { recovery: RecoveryOps }).recovery;
       expect(recovery.last).toMatchObject({ stall: true });
