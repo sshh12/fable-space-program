@@ -427,6 +427,61 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       expect(frameAfter).toBeGreaterThan(destroyAt);
     });
 
+    /**
+     * THE CLIENT'S SEED 21 (the lead, 2026-12-03: the own craft's `split` of a blast and the state form after it
+     * reached the picture 7 and 5 ticks past their stamps, two pumps later than its `destroy` had). WHY, found by
+     * reading and held here: A FRAME OF THE ISLAND THAT WAITS when the own craft's structural operation is offered
+     * (a key that the levels kept waiting behind the other members' state forms) is put into the operations' lane
+     * AHEAD OF THE OPERATION (`framesBefore`: a frame made before an operation must not arrive after it), and a
+     * key must not pass the other members' state forms (no pose ahead of an outcome). So the own craft's
+     * operation stands behind the key, the key behind the others, and `forceOwn` pays ALL OF THEM or nothing.
+     * `OfferInfo.own` is true for the split, and its names (the new members) are not in the way. THIS CASE IS THE
+     * SHAPE WHERE THE ALLOWANCE COVERS IT: the split and the state form leave in their own flush, and the key and
+     * the waiting state forms of the other members with them (the bytes are counted). WHERE IT DOES NOT (a blast
+     * whose waiting records and key are more than the own craft's allowance has left: 24 kB at the default
+     * rate, less what its earlier records drew) NOTHING IS FORCED and the operation waits for the ordinary
+     * bytes: that is the two pumps of seed 21 by this reading, NOT REPRODUCED HERE (the hand-off's section 6,
+     * item 0 (d), has the cure as it would be made).
+     */
+    it('THE OWN CRAFT\'S SPLIT BEHIND A KEY THAT WAITS (the shape of the client\'s seed 21): it leaves in the flush of its own control tick with the state form after it, WHEN THE ALLOWANCE COVERS THE KEY AND WHAT WAITS BEFORE IT', () => {
+      const sent: Sent[] = [];
+      const gw = withholding({ bytesPerSecond: 3000, burstSeconds: 0 }, (s) => sent.push(s));
+      const OTHERS = 40;
+      const ids = Array.from({ length: OTHERS + 1 }, (_, k) => idOf(k));
+      gw.session.setOwnSlot(0);
+      gw.session.setKeyMembers(ids);
+      gw.at(1000);
+      gw.push(key(120, OTHERS + 1));
+      for (let k = OTHERS; k >= 1; k--) gw.push(stateOutcome(k, 124, 100));
+      gw.push(delta(124, 120, OTHERS + 1));
+      for (const t of [1033, 1066, 1100]) gw.at(t);
+      // THE NEXT KEY is offered while most of the forty still wait: the levels keep it behind them.
+      gw.at(1133);
+      gw.session.setKeyMembers(ids);
+      gw.push(key(140, OTHERS + 1));
+      expect(sent.some((s) => s.type === 'islandKey' && (decodeOne(s.record) as Key).tick === 140), 'the key waits behind the other members\' state forms').toBe(false);
+      // THE BLAST: the own craft splits, and its state form of the next tick follows.
+      const from = sent.length;
+      gw.at(1166);
+      gw.push(op(idOf(0), 144, { op: 'split', slot: 0, cutJoints: [3], newVesselIds: ['craft~blasted'] }));
+      gw.push(stateOutcome(0, 146));
+      gw.push(delta(144, 140, OTHERS + 1));
+      // (The key was put into the operations' lane ahead of the split.)
+      const stats = gw.session.budget.stats;
+      expect(stats.framesPinned).toBeGreaterThanOrEqual(1);
+      const flush = sent.slice(from);
+      const mine = flush.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op).filter((o) => o.vesselId === idOf(0));
+      // Both left in this flush, the split first, the key before the split.
+      expect(mine.map((o) => o.body.op)).toEqual(['split', 'outcome']);
+      const order = flush.map((s) => decodeOne(s.record));
+      expect(order.findIndex((m) => m.type === 'islandKey' && m.tick === 140)).toBeGreaterThan(-1);
+      expect(order.findIndex((m) => m.type === 'islandKey' && m.tick === 140)).toBeLessThan(order.findIndex((m) => m.type === 'islandOp' && m.body.op === 'split'));
+      // WHAT IT COST THE OWN CRAFT'S ALLOWANCE: the key and every other member's state form that waited before it.
+      const keyBytes = flush.find((s) => s.type === 'islandKey')!.record.length;
+      expect(stats.ownForcedBytes).toBeGreaterThan(keyBytes);
+      expect(stats.ownForced).toBeGreaterThan(3);
+    });
+
     it('MEASURED: A THIRTY-PIECE BREAK-UP IN THE STATE FORM IS GONE IN THE FLUSH THAT FOLLOWS IT, with the structure reserve there and with its upper half and the burst spent; the own craft first, debris last', () => {
       const lines: string[] = [];
       for (const state of ['the structure reserve there', 'the reserve\'s upper half and the ordinary burst spent a minute before'] as const) {

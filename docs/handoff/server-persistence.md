@@ -977,7 +977,15 @@ STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=100
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 KILL_FROM=90 KILL_TO=108 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/kill.test.ts   # as before, and NOW EVERY POINT REPLAYS THE STORE IN THE SUITE'S PROCESS (KILL_REPLAY=0: not): the replay runs the working tree's src/sim and src/universe; for a proof on committed code only, the inner command is `node tools/dev/at-head.mjs -- npx vitest run tests/net/server/kill.test.ts` with SP_SCRATCH_DIR=<repo>/out/scratch/server-persistence (the summary and the kept script are read there, not in the export)
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_OPERATOR_SWITCH=off STACK_GAME_ADMISSION_CAP=2 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/switch.test.ts   # unchanged command; it holds the admission queue, the operator's door, 300 sockets without a welcome and the pack list now
 bash out/scratch/server-persistence/b8/runs.sh switch stall store pgrestart pub kill-108 kill-126   # (scratch, not tracked) builder 8's stack runs one at a time, each in its own run of the slot, none under 24 GB free; b8/runs.log
+# BUILDER 9's:
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/server/seam.test.ts --disable-console-intercept   # THE DIRECTORY SEAM ON REAL WORKER THREADS (3 cases, 6 s; the workers run the sources under tsx): one input log with the host in this isolate and in a worker (ticks, hashes, batches), a migration between two isolates with its two controls, an isolate killed in the ascent; it prints its three lines and writes out/scratch/server-persistence/seam.json
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/net/outcomeOrder.test.ts tests/unit/server/plan.test.ts   # the own craft's records wait no pump (the traced shape) among the outcomes' order (16 cases); the planning endpoint's cache (4)
+SP_SCRIPT=out/scratch/server-persistence/script-cache.json node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/server/restartFlight.test.ts --disable-console-intercept   # OPT-IN, five flights of the kept script now: without a restart, with one, with a client away, AND WITH THE LEVERS LEFT ALONE FOR 0.46 s after a restart and without one (both break: the slice's old fault); 7 minutes
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 STACK_GAME_COMPACT_OUTCOMES=on STACK_GAME_WITHHOLD_POSES=on npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/wreck.test.ts   # THE WRECK NOW REFUSES A STACK WITHOUT BOTH CONTACT SETTINGS (off by default, awaiting the user); WRECK_STATED=1 without them flies the stated-pose stream
 ```
+THE SLICE WRITES ITS OWN RECORD since builder 9: `out/scratch/server-persistence/slice-record.json` (every event,
+operation, island sent whole and command answer by its offset from the start, the islands' members before the
+drain, when the restored island steps and at the end), before anything of it is asserted.
 The unit command of this section is 25 files at builder 6's stop (the STATE line has the count); it was 21 files, 248 passed, 1 skipped at builder 5's stop. `src/core/defs/loader.test.ts`
 (not this package's) has two reds on HEAD: the root body of the live library, and twelve wall timers where it counts eleven.
 
@@ -998,13 +1006,56 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 
 ## 3. Decisions, and where they depart from the architecture or the brief
 
-1. **THE UNIVERSE AND ITS HOST ARE IN ONE ISOLATE** (NOT DECIDED BY THE LEAD: F8's inventory first). `UniverseHost`
-   calls its `Universe` in process, so the directory's records and the islands are in the shard's worker isolate.
-   The DIRECTORY ROLE on the main thread is the lease, the single writer and the read of a restart. Consequences:
-   (a) a dead isolate takes the directory's records with it (the process exits and the next one recovers from the
-   store: the whole-universe crash, not the single-shard case of 15.4); (b) a second isolate or a second shard
-   cannot be started over the same universe; (c) the split shape needs either a `Universe` a host can hold
-   remotely, or the decision that `sim-1` holds the universe. Step (c) of the order waits for it.
+1. **THE UNIVERSE AND ITS HOST ARE STILL IN ONE ISOLATE IN THE GAME PROCESS; THE SEAM'S TRANSPORT FOR TWO IS BUILT
+   AND FLOWN ON REAL WORKER THREADS, AND THE SESSIONS' STREAM IS WHAT KEEPS IT OUT OF THE GAME PROCESS** (builder
+   9; the lead's decision stands: one `Universe` on the main thread, `UniverseHost`s in worker isolates behind
+   the mirror). WHAT IS BUILT (4d9c2659; tests/unit/server/seam.test.ts; 5.9 has the numbers):
+   - `server/link/exchange.ts`, THE BLOCKING EXCHANGE: `SyncDuplex`, the same thing at both ends of a
+     `MessageChannel`. A call posts its request, sleeps on a count of shared memory (`Atomics.wait`) and takes
+     the answer off the port without an event-loop turn (`receiveMessageOnPort`); an end that waits SERVES THE
+     OTHER END'S CALLS meanwhile (the directory asks a host for its part of a batch inside the host's own
+     exchange: `HostAsk`); notes are one-way and arrive in the order posted. `SharedTime`: up-time and wall time
+     as two numbers of shared memory that the directory's thread sets and every isolate reads (the contract's
+     item 5). NO TIMEOUT DECIDES ANYTHING for an isolate (it waits for its directory however late: item 4); THE
+     DIRECTORY'S THREAD gives an isolate that answers nothing 2 s (`askDeadlineMs`: it cannot hear of a thread's
+     end while it waits) and then takes it for gone.
+   - `server/shard/seam.ts`: `HostSeat` (the directory's thread: a `DirectoryEndpoint` behind the exchange, the
+     endpoint's `news` on shared memory, `attach` answered by the isolate, the two calls a host's `materialise`
+     needs of the directory, `settle` / `input` / `pass` / `emigrate` / `immigrate` / `checkpoint` told as notes
+     with one answer each) and `IslandIsolate` (the worker: a `MirrorPort`, a `UniverseHost`, a loop that carries
+     out what it is told in order; restored from a store's value when it takes over).
+   - WHAT IS HANDED OVER AND WHAT IS COPIED: an island's checkpoint bytes and an island on its way (their
+     sender holds them nowhere else); EVERYTHING ELSE IS COPIED, journal rows too (a host's listeners may hold
+     the same array: an `add` operation's vessel is a session's operation as well; a buffer that was handed
+     over is empty where it came from) and every answer of the directory (it may be a record's own bytes).
+   WHAT IS NOT, AND WHY: `ShardCore` still makes `Universe`, `UniverseHost` and `HostMessages` in one isolate,
+   and nothing in server/roles/game.ts starts an `IslandIsolate`. `HostMessages` words ONE ordered list per
+   session out of the directory's decisions and the island's operations and frames, and it needs the directory
+   ITSELF beside the host (`localDirectory` throws over a mirror): it can stand neither in a worker (no
+   directory) nor on the main thread (no island). REQUEST universe-directory-25, item 2 (the mirror answers what
+   `HostMessages` reads, or the class in two), with the effects' routing for a second host; item 1 (a migrated
+   island numbers its pilot's inputs from 1 again: `MigratingIsland` lacks the number; `ShardCore.migrate` has
+   the fault today); item 3 (a host that is gone while its directory lives: what is fenced, held, restored).
+   THE WIRING ONCE -25 (2) IS IN, as this builder would make it (nothing of it is code):
+   - MAIN THREAD, a `DirectoryCore` out of today's `ShardCore`: the `Universe`, `SharedTime` moved once per
+     control tick, the sessions' directory half (`open`, `lost`, `spawn`, `attach`, `detach`, `time`,
+     `abandon`, the documents and the census, `ToldGate`), the batches handed to `PgStore` WITHOUT a link (the
+     `LinkStorage` and the `batch` / `durable` messages go; `durableSeq` on shared memory for the workers'
+     acknowledgements), one `HostSeat` per isolate. A PASS: set the time; hand every isolate its batch of
+     session messages (inputs, commands) and `pass`; serve their exchanges until each says `done` (K = 0: this
+     thread changes nothing of the directory meanwhile); then the directory's own work and the batch.
+   - WORKER, an `IslandCore`: `IslandIsolate` with `HostMessages` over the mirror, the per-session `tell` of
+     today's `ShardCore` (keys, deltas, the near tier, encoding), its frames posted to the gateway on this
+     thread as notes (transferred).
+   - THE GATEWAY routes a session to the isolate that holds its island (`Gateway.linkRenewed` and the one
+     handle table per link become one per isolate); a seat that moves between isolates is an `islandEnter`.
+   - THE SPLIT SHAPE is the same exchange over a stream: `SyncDuplex` needs a port and two counts, so each
+     process gets a LINK THREAD that owns the sockets and relays `pack` containers behind a length prefix to a
+     `MessagePort`; the isolate's blocking call is to that thread. What remains beyond the relay: the routing
+     of sessions to shards, the heartbeat and the fence (15.4), re-registration after a directory's restart.
+   CONSEQUENCES THAT STAND UNTIL THEN: (a) a dead isolate takes the directory's records with it (the process
+   exits and the next one recovers from the store: the whole-universe crash); (b) no second isolate, no light
+   idle level, no split shape in the game process.
 2. **The gateway is on the process's one port** (16.1; the lead's word on platform-delivery-2: commits 95e95b15
    and c8296a4e). `GATE_PORT` is an explicit setting only.
 3. **The batch writer stays on the main thread UNTIL MEASURED WITH FIVE PILOTS.** Measured with ONE pilot under
@@ -1385,25 +1436,35 @@ BUILDER 7's:
 | The operator switch; WIN1252; the name; callsigns | PARTLY | `store.test.ts`: the start check refuses a WIN1252 database; a name outside Windows-1252 and every float read back to the bit. The switch gates the fault command (403 when off; not tested). Callsign uniqueness is `citext` (not tested) |
 | No secret; client bundle; server/ imports nothing of deploy/ | PARTLY | `check-secrets` OK; `tools/dev/boundaries.test.ts` green on HEAD; the bundle boundary not tested by this package |
 
-### 5.0 EVERY ROW BY WHAT IT WAITS FOR (kept current by builder 8, 2026-12-03; the list the lead takes to the user)
+### 5.0 EVERY ROW BY WHAT IT WAITS FOR (kept current by builder 9, 2026-12-03; the list the lead takes to the user)
 
-(WHAT BUILDER 8 CHANGED IN THE THREE LISTS: nothing left (a) or (c); in (b) the parked assembly no longer waits
-for the vessel codec, the dump's content is stated and waits for `pg_dump` alone, and the kill row's host
-count is 5.8's. NEW, AND IN NO LIST BECAUSE IT WAITS FOR NEITHER: the slice is red at HEAD (6, item 1), which
-is the rollout row's host evidence; the planning endpoint waits for request lead-17.)
+(WHAT BUILDER 9 CHANGED IN THE THREE LISTS: NO ROW OF (a) IS MET. Its transport is built and three of its rows
+are flown AT THE HOST'S LEVEL on real worker threads, without sessions (5.9): each line of (a) says what that
+is. (a) NOW WAITS FOR REQUEST universe-directory-25 FIRST (the sessions' stream of an island in a worker), then
+for the split of `ShardCore` that 3.1 describes. In (b): the rollout row's host evidence, the slice, is as 5.9
+says. The planning endpoint waits for request netcode-client-4, the move the lead decided on lead-17.)
 
 (a) THE DIRECTORY SEAM'S REAL WORKER (islands in worker isolates, the directory on the main thread; with it the
-split and launch shapes):
-- IDLE at the LIGHT level (no worker isolate, no resident terrain, the first Deploy within 3 s).
-- THE STAGE MOVE in both directions, and the docking line in `--shape=launch`.
+split and launch shapes). NONE MET; what stands of each:
+- IDLE at the LIGHT level (no worker isolate, no resident terrain, the first Deploy within 3 s): NOT BUILT. It
+  is "no worker" once the directory is on the main thread, which it is not in the game process.
+- THE STAGE MOVE in both directions, and the docking line in `--shape=launch`: NOT BUILT (no split shape).
 - COMBINED: a worker isolate killed during an ascent, its 100 islands restored by another isolate within 10 s
-  and replayed to the last sent frame; the operator's terminate-worker command.
+  and replayed to the last sent frame; the operator's terminate-worker command. AT THE HOST'S LEVEL, ONE ISLAND
+  (5.9): the directory and its store stand, another isolate restores the island at its tick and hash in 31 ms
+  (0.54 s with the thread's start under tsx) and the flight goes on, hash for hash the flight never killed.
+  NOT: 10 and 100 islands, the sessions held for their clients, the replay from the gateway's input buffer of
+  what the dead host had not written, the directory's own rule for a host that is gone (request -25, item 3).
 - SPLIT SHAPE, all of it: a shard killed, the directory killed with live shards, a shard frozen for 5 s; two
-  `dir` processes overlapping; Postgres restarted in the split shape.
-- LANE EQUIVALENCE's migration "between workers" (met between two hosts of one isolate); a mixed-lane host's
-  saving; EXPIRY's reserved vessel (a reservation is answered within the call in one isolate).
-- MEMORY: a shard of 2 and of 4 workers with islands on four bodies, per isolate, main thread and store.
-- 500 clients in the split shape.
+  `dir` processes overlapping; Postgres restarted in the split shape: NOT BUILT (3.1 says what the stream needs).
+- LANE EQUIVALENCE's migration "between workers": AT THE HOST'S LEVEL an island migrates by value between two
+  worker isolates exactly as between two hosts of one isolate (5.9); AND BOTH DIFFER FROM THE FLIGHT THAT NEVER
+  MOVED, a fault of the universe's migration (request -25, item 1): the row's "identical by island hash" is NOT
+  met by any migration today when the pilot's levers move after it. A mixed-lane host's saving; EXPIRY's
+  reserved vessel: as before.
+- MEMORY: a shard of 2 and of 4 workers with islands on four bodies, per isolate, main thread and store: NOT
+  MEASURED.
+- 500 clients in the split shape: NOT BUILT.
 
 (b) THE PINNED IMAGE AND COMPOSE (and BEFORE ANY OF IT: the image must hold the definitions and a terrain
 source, which it does not, so `game` cannot start in it; then the Docker VM's cap, the user's to decide):
@@ -1441,11 +1502,16 @@ replayed outside the process; a wreck on a pad through the gateway and a thirty-
 session's budget; review 1's findings 7, 10, 11, 12, 13, 14 and what of 15 needs no protocol step; the
 admission queue; the pack list at the API; the dump's plan.
 
+ADDED BY BUILDER 9 (5.9), IN THE UNIT RIG ON REAL WORKER THREADS: the seam's transport with one input log flown
+both ways (the same ticks, hashes and batches), a migration between two isolates, an isolate killed and its
+island restored by another; the own craft's records under the session's budget; the planning endpoint's cache.
+
 **IS EVERYTHING PROVEN THAT THE HOST STACK WITH ONE ISOLATE CAN PROVE? NO.** Not proven there, though it could
-be: the rollout during an ascent (the slice is red: 6, item 1), with the coast and the parked assembly; the
+be: the rollout during an ascent with the coast and the parked assembly (the slice's state is 5.9's); the
 reviewer's kills in the states the harness never kills in (6, item 3); a dock at a kill, at a Postgres restart
 and as a flush-now (6, item 6); the decode sweep on the stack with a planted row; a fate and the trailing lane
-on a stack; the planning endpoint (a handler: lead-17); the cost of five under thrust on a quiet machine.
+on a stack; the planning endpoint (the functions' move: netcode-client-4); the cost of five under thrust on a
+quiet machine; a wreck with both contact settings on and the own craft's rule in (6, item 0).
 
 ### 5.1 Measured by builder 1 (host stack, the rehearsal rules; kept for comparison)
 
@@ -2181,7 +2247,140 @@ api.test.ts; stack: the suite named):
 | the admission cap and its queue | BUILT (server/gate/admission.ts): `full` with `queue: { position, etaSeconds }` and `retryAfterMs` 5,000; a place kept while the account asks, a freed place the head's, the estimate measured. Unit: admission.test.ts (5 cases); stack: `switch.test.ts` at a cap of two |
 | the dump | THE PLAN (server/db/dump.ts): `dumpPlan(schema)`, `readMarker`, `RESTORE_ORDER`, `restoredFromDump`. Unit: dump.test.ts (the plan to the letter; a store as a restored copy holds it OPENS, the three parked vessels back to the byte, their expiry dates moved by the outage; the flight that was in progress: request universe-directory-24). NOT RUN: `pg_dump`, `pg_restore` (the image's) |
 
-## 6. WHAT IS LEFT, after builder 8 (a successor starts at the top)
+### 5.9 Measured by builder 9 (THE UNIT RIG ON REAL WORKER THREADS for the seam: one process, the directory on the test's thread, the hosts in worker threads that run the sources under tsx, the flat stand-in for ground; THE HOST STACK for the slice: Windows host Node 24, embedded Postgres 18, combined shape, ONE isolate; other builders' suites ran beside every run; NEVER a pinned-image or deployed number)
+
+**(1) THE SLICE'S COLLISION AFTER A RESTART: THE REPLAY'S, NOT THE RESTORE'S, NOT THE ISLAND CODEC'S.** What
+the slice's own record says (`slice-record.json`, the run of 16:23Z on 556c0f65): the restored island was the
+drained one (tick and hash), one member, no clamp and no shed stage in it; it stepped on for nine seconds
+whole; at T+54.375 s THREE JOINTS BROKE IN ONE TICK (the payload from the second stage, the interstage, the
+first stage: the stack came apart under load near the largest dynamic pressure), the pieces met 0.28 s later
+at 5 to 47 m/s, and four parts were destroyed by collision between T+54.9 and T+55.9 s. No restore put two
+vessels into one another: the vessels that collided were made by the break. WHY IT BROKE:
+
+| Flight of the same script | Where | Result |
+|---|---|---|
+| no restart | unit rig, 16:30Z, the working tree at 556c0f65 | whole to T+80 s |
+| a restart, the levers fed on time | unit rig | whole to T+80 s: THE RESTORE IS NOT IN IT |
+| a restart, the client away 2 s | unit rig | whole |
+| **NO RESTART, the levers left alone for 0.46 s at T+45 s** | unit rig | **4 joints broken, the first at T+56.5 s, 1 part destroyed by collision** |
+| a restart, the levers left alone for 0.46 s after it | unit rig | 4 joints broken, the first at T+56.8 s, 1 part destroyed by collision |
+| the slice as it was (it asked `/ops.json` four times a second for the island's first step and sent nothing: 0.458 s without levers, 16 samples late) | stack, 16:23Z, 556c0f65 | 4 joints, 4 parts destroyed, from T+54.4 s |
+| the slice playing on through the hold | stack, 16:36Z, 8659c8b6, no file of src/sim uncommitted | THE FLIGHT WHOLE to T+75 s; red only by its acknowledgement line (the client's estimate of a clock that stands ran ahead: 4 samples dropped as `future`) |
+| the slice at its levers 0.03 s after the island moved, ITS REFERENCE FLOWN ON A WORKING TREE WITH FOUR FILES OF src/sim UNCOMMITTED | stack, 17:04Z, 2ab98099 | 4 joints, 3 parts destroyed, from T+55.5 s |
+
+THE SCRIPT IS OPEN LOOP (a lever sample every control tick, no hold direction: the ascent pilot's own closed
+loop is in the reference flight, not in the replay), so half a second of stale levers at T+45 s is a flight
+that tumbles into the largest dynamic pressure ten seconds later, WITH OR WITHOUT A RESTART. Until contact
+between vessels was real the slice saw none of it (it asserted `partDestroyed`, and pieces passed through one
+another): the green runs before 2026-12-03 13:00Z may have ended in pieces. THE SLICE NOW: is at its levers the
+moment the restored island moves (read from the frames the client is sent), plays nothing while the island
+stands, restates the sample in force, asserts NO JOINT BROKEN as well as no part destroyed, and plays the KEPT
+script unless it flies to orbit (the last row: a reference flown on a half-edited working tree is not HEAD's
+flight). THE LAST STACK RUN IS IN THE STATE LINE.
+
+**(2) THE DIRECTORY SEAM ON REAL WORKER THREADS** (`tests/unit/server/seam.test.ts`, 3 cases, 17:00Z on the
+working tree of 4d9c2659; `out/scratch/server-persistence/seam.json`; a launch of `azimuth-pathfinder` from
+`ka-lae/lc-4` under the default rules, a lever sample every pass with moving levers, a batch every pass as a
+shard's `take` makes one):
+
+| | Result |
+|---|---|
+| ONE INPUT LOG BOTH WAYS, 600 passes (20 s) | THE SAME 615 ISLAND TICKS AND HASHES and THE SAME 1,150 BATCHES BYTE FOR BYTE with the host in this isolate and in a worker (K = 0: no rule's number changes) |
+| a pass, wall time: one isolate / the host in a worker | 0.27 ms / 1.04 ms (10.6 blocking exchanges a pass in this rig: the report, the plan, one per lever sample, the flush and its rows, and three notes each way) |
+| AN EXCHANGE across two threads, post to answer | **37 us in the mean; 31 us at the median, 59 us at the 90th percentile, 95 us at the 99th, 510 us the longest** (three runs: 37 to 51 us in the mean); the universe's figure for stage 5 was 25 to 157 us |
+| ... of which the directory's side (`DirectoryEndpoint.handle`) | 6.7 us an exchange (the universe measured about 10 us in one isolate); the rest is two structured clones, two posts and a futex wake each way |
+| THE DIRECTORY'S THREAD for one pilot under thrust | 0.07 ms a pass inside `handle`; 0.37 ms a pass of event-loop activity IN ALL, which holds this test's store (every batch as JSON text) and its driver: AN UPPER BOUND OF 1.1 % OF A CORE A PILOT at the control rate, of which the exchanges themselves are 0.2 %. NOT the game process's main thread (no gateway, no writer, no sessions): that number needs the wiring |
+| AN ISLAND MIGRATES BY VALUE between two worker isolates (4,018 bytes, 17 ms with both notes) | arrives at the tick and hash it left with; the eight seconds after it are RECORD FOR RECORD the migration between two hosts of one isolate (the transport adds nothing) |
+| ... against the flight that never moved | **DIFFERS FROM THE FIRST PASS AFTER THE MOVE, in one isolate too** (record 255 of 495): the receiving host numbers the pilot's inputs from 1 again. With the number handed on (the test reaches into the hosts) no record differs. Request universe-directory-25, item 1; `ShardCore.migrate` has the fault |
+| AN ISOLATE KILLED with a pass under way, 10.5 s into the flight | the directory's thread is not left waiting; its records, the pilot's seat and its batch sequence stand (a batch is made without the host that is gone) |
+| ... another isolate from the store's value (`restoreHost` over the LIVE directory) | the island at the tick and hash it was last written at; **the host's restore 31 ms** (the checkpoint and 970 journal rows: the whole flight since the pad), 0.54 to 0.62 s from the kill to `ready` with the thread's start under tsx |
+| ... and the flight after it | the pilot's levers again, 240 ticks in 2 s, HASH FOR HASH THE FLIGHT THAT WAS NEVER KILLED (every pass's rows had been written; what a host has not written when it dies is the directory's to state: request -25, item 3) |
+| a pilot who sends nothing | an island under thrust steps 21 ticks past its pilot's last sample and stands (one isolate and two alike): the universe's rule, met here by the test's first form |
+
+NOT MEASURED: 10 and 100 islands restored (the row's 10 s for 100: one island's restore is 31 ms for 10.5 s of
+journal; a bundled isolate's start is the library's load, which the game role's `ready` has at 0.8 to 1.1 s
+with the home bodies); two pilots in two isolates meeting (the effects are handed to whoever drains: -25,
+item 2); the cost with `HostMessages` in the worker.
+
+**(3) THE OWN CRAFT'S RECORDS UNDER THE SESSION'S BUDGET** (`tests/unit/net/outcomeOrder.test.ts`, the traced
+shape of the client's seed 6; 61474d91): forty other members' state forms of an earlier round wait under a
+budget of 3 kB/s that is a second in debt with no burst and no reserve; the own craft's three state forms of
+consecutive control ticks and its `destroy` each leave IN THE FLUSH OF THEIR OWN CONTROL TICK, in order (4 of 4
+ahead of other members' outcomes offered before them); none of the forty is lost, told to the island or
+reordered within its member. Without the rule the same four waited for the forty (the client's trace: 1 to 9
+ticks, the `destroy` 8). NOT FLOWN with a predicting client; `bandwidth.test.ts`'s "most the island may
+journal" holds with it (the near members' 10 Hz: the own craft's allowance is beside the bucket).
+
+**(4) THE UNIT COMMAND** on the working tree at 61474d91 (17:00Z): 36 files, 323 passed, 2 skipped (the golden
+flight; the restart diagnostic). AT HEAD THROUGH at-head: the STATE line.
+
+## 6. WHAT IS LEFT, after builder 9 (a successor starts at the top)
+
+WHERE BUILDER 9 DEPARTED FROM THE LEAD'S ORDER, AND WHY. (1) Done first, as ordered: the slice's collision is
+found (5.9 (1)); it is this package's own test's, so no request went out for it. (2) THE REAL WORKER IS NOT IN
+THE GAME PROCESS: the transport of stage 5 is built and flown on real worker threads at the host's level (the
+comparison of one input log both ways, a worker killed, two isolates and a migration, the exchange's cost, a
+bound on the directory thread's share), and the game process's wiring stops at `HostMessages`, which needs the
+directory beside the host (3.1; request universe-directory-25): so the slice and the five-pilot suite DID NOT
+fly with the islands in a worker, the main thread's utilisation per connected client is NOT measured, the
+light idle level and the split shape are NOT built. (2b) NOT IN THE ORDER, PUT IN BY THE LEAD MID-WORK: the
+contact stream's settings on by default (REFUSED by this session's permission system: section 0; they are off,
+awaiting the user) and the own craft's records under the budget (done: 5.9 (3)). (3) The planning endpoint: the
+cache is built against the functions' shape and the move is requested of the client's builder
+(netcode-client-4); no handler runs. (4) Request universe-directory-24 was already with the universe's builder
+(its hand-off's "not done", item 5): nothing added. OF THE REVIEW'S REST NOTHING WAS TAKEN UP (8's cases B to F,
+14, 15, 16: item 3 below stands as builder 8 wrote it). ONE FINDING NOBODY ASKED FOR: a shard's host kept every
+island's journal in memory for the island's life (`UniverseHost.retainJournal` is true unless told; the
+session turns it off, the server did not): off since 4d9c2659.
+
+0. **THE CONTACT STREAM.** (a) THE TWO SETTINGS ARE OFF BY DEFAULT, AWAITING THE USER (section 0 has the two
+   lines). (b) FLY IT ON THE STACK WITH BOTH ON AND THE OWN CRAFT'S RULE IN: `wreck.test.ts` (it refuses a stack
+   without both now) at 4 s and at 2.5 s of thrust, its `outcomes.fromTheFall` by form; nothing of builder 9
+   was flown on a stack with the settings on, and THE HOST'S HALF OF `WITHHOLD_POSES` HAS NEVER RUN ON A STACK
+   (2ab98099 is its first wiring; the unit rig's shard has it off). (c) REQUEST server-persistence-11 (a mark
+   that a member's outcome is DUE), READ, WHAT IT COSTS: a new server message (the island, the tick, the slots:
+   about 6 bytes and one or two a member, some 60 bytes once for a thirty-piece break-up a session) or a flag in
+   a delta's vessel entry, either a change of the wire's layout, so PROTOCOL 9 with its codec, fuzz, the nine
+   transcripts recorded again and the Chrome round trip; `HostMessages` must emit it where it withholds the
+   pose (it reads `Island.outcomePending` there: src/universe's); the session layer carries it as a reliable
+   record of the operations' lane ahead of the frame (a few lines). WHAT IT BUYS AFTER 61474d91: nothing for
+   the pilot's own craft (its state form now leaves in the flush the mark would leave in); for another member
+   the budget's wait for its turn, which is zero while the bucket or the reserve pays. AND WITHOUT A BYTE: with
+   the host's withheld-pose rule on, a member whose outcome is due is ABSENT from the frame of that tick; a
+   client that knows which members its key holds near can read the absence as the mark (the far members' part
+   is another delta at another rate: that is the ambiguity to settle). The lead's word: not ahead of the worker.
+   (d) **THE CLIENT'S SEED 21 IS OPEN** (the lead, after 61474d91 cured seeds 6 and 9: at 50 ms the own craft's
+   `split` of a blast and the state form after it reach the picture 7 and 5 ticks late, two pumps after its
+   `destroy`). NOT REPRODUCED AS A MISS IN THE UNIT RIG; WHAT THE CODE SAYS, by reading, held as far as it goes by
+   `outcomeOrder.test.ts` ("THE OWN CRAFT'S SPLIT BEHIND A KEY THAT WAITS"): `OfferInfo.own` is true for a split
+   and its names (the new members) are not in its way. What is: a FRAME of the island that waits when the
+   operation is offered (a key or a slow message that the levels kept behind the other members' state forms) is
+   put into the operations' lane ahead of the operation (`framesBefore`), a key must not pass the other
+   members' state forms, so `forceOwn` pays EVERYTHING BEFORE THE KEY or nothing; when that is more than the own
+   craft's allowance has left (24 kB at the default rate, less what its earlier records drew, refilled at
+   1.5 kB/s) nothing is forced and the split waits for ordinary bytes. TO CONFIRM: the client's trace of seed 21
+   with the budget's stats at the split's offer (`framesPinned`, `ownForced`, what waited in the operations'
+   lane, in bytes). THE CURE AS IT WOULD BE MADE (session and budget, no wire change): when an operation of the
+   own craft is offered while a key of its island waits, the session offers that key again WITHOUT the members
+   whose state forms wait in the lane (the mechanism of the withheld poses: the key's `cut`, the deltas against
+   it follow), the budget lets such a key pass those members' outcomes, and only the key and the operation are
+   forced; or, cruder, a larger allowance.
+1. **THE REAL WORKER IN THE GAME PROCESS** (3.1 has what is built and the wiring as it would be made). IT WAITS
+   FOR REQUEST universe-directory-25, item 2 (a `HostMessages` that stands in a worker), and its item 1 before
+   any island migrates under a pilot whose levers move. THEN, in this order: `DirectoryCore` and `IslandCore`
+   out of `ShardCore` (the unit rig, `tests/unit/server/rig.ts`, is the place to make it first: its `makeRig`
+   with the cores on two threads, every unit suite green both ways); the slice and `five.test.ts` with the
+   islands in a worker and the comparison of one recorded input log both ways ON THE STACK; a worker killed
+   under the gateway (the island held for its client, replayed from the input buffer to the last frame sent:
+   request -25, item 3, says what the directory does); a second isolate started when the step budget asks;
+   the main thread's utilisation per connected client; the light idle level (no isolate at rest: `IDLE_LEVEL=
+   light` is still read and ignored); the split shape (3.1: a link thread and the stream).
+2. **THE SLICE** (5.9 (1) and the STATE line): the collision is explained and cured in the test. What stays
+   true of it: it flies an open-loop replay, so anything that moves a lever off the script by a few tenths of
+   a second before the largest dynamic pressure ends in pieces; the flight to orbit is the joint gate's.
+
+WHAT STOOD HERE AT BUILDER 8's STOP (kept for its detail; its item 0 is superseded by 0 above, its item 1 by 2,
+its item 4 by the planning line of the departures, its item 8 by 1; items 2, 3, 5, 6 and 7 stand as written):
 
 WHERE BUILDER 8 DEPARTED FROM THE LEAD'S ORDER, AND WHY. (0) NOT IN THE ORDER, PUT FIRST BY THE LEAD MID-WORK: the
 gateway's budget (no pose ahead of an outcome: section 0's first paragraph), request server-persistence-7 and
