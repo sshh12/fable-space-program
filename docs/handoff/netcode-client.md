@@ -60,6 +60,52 @@ falling back on its pad at 150 ms; `b7-seed.ts`, `b7-trace.ts`, `b7-trace2.ts`):
 | seed 6: outcomes that arrive after a frame had stated their member | 39 of 45, by up to 429 ticks | 21 of 44 | 11 of 73, by up to 245 ticks (stale slots) |
 | the first 100 seeds: reversals / resyncs in the staging runs | 0 / 123 in 33 of 34 | 0 / 136 in 34 of 35 (105 seeds) | seeds 0, 3, 6: none; seed 324: 3 |
 
+THE 1,000 SEEDS, TWICE, ON THE CLIENT AS IT WAS BEFORE 9ceab9bd (reports `b7-rev100-94200e6c.jsonl`, the 1,000 of
+it; `b7-rev-0a056f8a.jsonl`; the line's own assertion is RED on both for the faults named):
+
+| | 94200e6c: poses stated | 0a056f8a: the host withholds |
+|---|---|---|
+| reversals / staging events twice / outcomes before the server / predictions open | 0 / 0 of 1,759 / 0 of 55,041 / 0 | 0 / 0 of 1,759 / 0 of 55,049 / 0 |
+| FAULTS OF THE LINE | 2: seed 270 (pieces rejoined in one frame), seed 324 (a vessel drawn again); both staging at 0 ms with three resyncs | 1: seed 324 (a vessel drawn again) |
+| staging (334 runs): resyncs asked / runs / islands entered / RESYNCED | 1,275 / 331 / 1,306 / 524 | 1,260 / 329 / 1,295 / 414 |
+| overheat (333 runs): resyncs | 0 | 0 |
+| landing (333 runs): resyncs | 5 in 2 runs (seeds 164, 920: a stage fired in the descent, its pieces touch) | 0 |
+| commands / re-timed / corrections | 2,097 / 1,662 / 8,868 | 2,097 / 1,656 / 7,554 |
+
+WHAT THE THREE RESYNCS OF A BREAK-UP ARE, AND THE ONE CHANGE OF src/client BY BUILDER 7 BESIDES THE REVERT (9ceab9bd).
+The first is the stream's ("a pose out of the correction bounds": a frame ahead of an outcome). THE SECOND AND
+THE THIRD WERE THE CLIENT'S OWN: the island is sent again at tick T, outcomes stamped BEFORE T that waited in
+the downstream budget arrive after it, the ring begins at T, and the replica said "something arrived for tick
+X, older than the replica's ring" and asked again, twice (`b7-ring.ts`; all 7 resyncs of the compact stream's
+first 100 seeds are of this kind too, behind an island the SERVER sent again). Such an operation is in the
+island that was sent (the server's island at T has executed every operation of an earlier stamp), so
+`PredictingReplica.op` leaves it out (`enteredTick`, `ReplicaStats.opsBeforeEnter`; an operation stamped AT T is
+applied there as before); `replica.test.ts` has the case on both strides. The two faults of the line above lie
+inside those repeats (seed 324: the frame of ONE member is drawn between the second and the third island).
+THE LINES ON THE CLIENT WITH IT ARE THE STANDING PROOF, on fdde4338 (both withheld-pose rules are options and
+off there: the universe's 0a3bc5f7, the server's 53c733bb): the table at the end of this section.
+
+THE COMPACT CONTACT OUTCOME, FIRST MEASURE (the lead's order: `NET_CONTACT=compact,withhold`, the island's state
+form of contact-docking's 9788028f with both withheld-pose rules on; flown on 0be3d094, before the server's
+a2df50cf "the own craft's outcome is first whenever it comes" and before 9ceab9bd; `b7-rev-compact-0be3d094.jsonl`):
+
+| the first 100 seeds | staging (34 runs) | overheat (33) | landing (33) |
+|---|---|---|---|
+| reversals / faults of the line | 0 / 0 | 0 / 0 | 0 / 0 |
+| resyncs asked / in runs | 7 / 7 (all "older than the replica's ring") | 0 | 0 |
+| outcomes that arrive after a frame had stated their member | 0 of 5,135 | 0 | 0 |
+| a piece put back by more than 5 m: runs / corrections / the largest / the pilot's own craft | 22 / 71 / 76.3 m / 12.3 m | 0 / 0 / 2.3 m | 1 / 1 / 6.4 m |
+| the outcomes of a run, by form | 56 whole members (62.8 kB) and 95 state forms (32.4 kB) | whole only | whole only |
+| ... those stamped within a second of the run's first | 40 WHOLE MEMBERS (45.3 kB) and 8.5 state forms (2.7 kB) | | |
+
+SEED 6 on it: 0 resyncs, 0 overtaken, 295 outcomes (58 whole 62.8 kB, 237 state forms 85.0 kB; in the first
+second 46 whole 50.3 kB and 15 state forms 5.3 kB), 5 corrections above 5 m, the largest 15.7 m, the pilot's
+own craft 10.1 m (an outcome of it stamped +1341 reached the replica at +1426). WHAT IT SAYS: the order of the
+stream is right now and the island is hardly asked for; THE FIRST BURST STILL CHOKES IT, because the pieces
+born of a break are whole members once (45 kB in the first second against a budget of 6 kB/s and a reserve of
+27 kB), and while their outcomes wait, the poses are withheld and the pieces are put back by tens of metres.
+To be flown again when contact-docking's builder 3 names its commit for the born pieces.
+
 THE WRONG TURN IS TAKEN BACK (order (1)): 94200e6c is `git revert 3efbd328`, clean (one file,
 src/client/net/replica.ts, again what it was before the outcome wait). ON 94200e6c:
 - the unit suite: all 22 files of the client green, 243 passed (crash.test.ts 4 of 4: seed 6 has 0 corrections
