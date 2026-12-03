@@ -101,6 +101,12 @@ export class WireClient {
     return this.session.session;
   }
 
+  /** Why the server refused the session's last Hello (the session layer keeps it; it delivers no message for it); null: it did not. */
+  get refusal(): { reason: string; retryAfterMs: number | null } | null {
+    const r = this.session.refusal;
+    return r ? { reason: r.reason, retryAfterMs: r.retryAfterMs } : null;
+  }
+
   /** The device key's signature (r || s, base64) over a sentence: what the API asks outside a session (`renew:`, `rename:`, `delete:`). */
   async sign(text: string): Promise<string> {
     return Buffer.from(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, this.key, new TextEncoder().encode(text))).toString('base64');

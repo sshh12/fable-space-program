@@ -152,8 +152,8 @@ describe('the API and the publisher: combined shape, host stack, one isolate', (
     expect(await post(`${api()}/api/account/delete`, { accountId: ann.accountId, proof: await ann.sign(`delete:${ann.accountId}`) })).toMatchObject({ status: 200, json: { deleted: true } });
     const gone = WireClient.of(ann.accountId, ann.callsign, device2.pair.privateKey, health.buildId, defsHash);
     gone.connect();
-    await until('the deleted account refused', () => gone.refusals.length > 0, 15_000, 50);
-    expect(gone.refusals[0]).toBe('auth');
+    await until('the deleted account refused', () => gone.refusal !== null, 15_000, 50);
+    expect(gone.refusal!.reason).toBe('auth');
     gone.stop();
     expect((await post(`${api()}/api/account`, { callsign: `anna${tag}`, publicKey: (await newKey()).publicKey })).status).toBe(201);
 

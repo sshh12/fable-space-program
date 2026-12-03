@@ -51,8 +51,8 @@ describe('the operator switch off: combined shape, host stack', () => {
         await c.untilOnline(15_000);
       }
       clients[2]!.connect();
-      await until('the third session refused', () => clients[2]!.refusals.length > 0, 15_000, 50);
-      expect(clients[2]!.refusals[0]).toBe('full');
+      await until('the third session refused', () => clients[2]!.refusal !== null, 15_000, 50);
+      expect(clients[2]!.refusal).toEqual({ reason: 'full', retryAfterMs: 15_000 });
       expect(clients[2]!.online).toBe(false);
       const status = (await (await fetch(`${endpoints().pub[0]}/status.json`)).json()) as StatusDocument;
       expect(status).toMatchObject({ state: 'open', online: 2, softCap: 2 });
