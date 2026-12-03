@@ -163,10 +163,11 @@ export type SeatResult =
  *
  * A `LocalSession` (Practice, the labs, the headless mission, the menu's local universe) has its own pads, and
  * A SPAWN IS SEATED ON THE PAD THAT WAS ASKED, NEVER ON ANOTHER (lead decision of 2026-12-03). A free pad: the
- * spawn is answered when the ground under it is in memory (after a fetch of tiles in a browser) and the
- * craft's place is prepared: within a few turns of the event loop where the ground is in, NEVER IN ONE LONG
- * TASK (the analysis of the vehicle and the collision surface under the pad are made in slices of a few
- * milliseconds, so that a launch asked in a key's handler holds no frame). A pad one of the session's own FLOWN craft stands on: the request waits here, place 1, with
+ * spawn is answered as soon as the ground under it is in memory (at once where it is, after a fetch of tiles
+ * in a browser); a caller whose frames must not stall asks its session for A LAUNCH IN SLICES
+ * (`launchSliceVertices` of src/session's options: the craft's place is then prepared one slice of work per
+ * call of `advance`, a count of work and never a time, and the spawn is answered from the `advance` that
+ * finishes it). A pad one of the session's own FLOWN craft stands on: the request waits here, place 1, with
  * `reason` 'padOccupied' and, as `etaSeconds` and as the reason's seconds, the time until that craft's stay
  * ends (`UniverseRules.pads.maxStay`, counted from the session's first flight to it); it is seated when the
  * pad is free (the craft lifted off, was lost or abandoned, or its stay ended and it was rolled back, said by

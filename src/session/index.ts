@@ -30,6 +30,12 @@ export interface SessionOptions {
    * a launch asks here before it makes the analysis itself. Null = not known.
    */
   vehicleFacts?: LocalSessionOptions['vehicleFacts'];
+  /**
+   * A launch in slices, for a frame loop that must not stall (`LocalSessionOptions.launchSliceVertices`): the
+   * craft's place is prepared that many vertices of the pad's collision surface per call of `advance`, and the
+   * spawn is answered from the `advance` that finishes it. Absent: the whole launch in the request's own turn.
+   */
+  launchSliceVertices?: number;
 }
 
 /** Read-only diagnostics of a session for tests and tools (not part of the `LocalSession` contract). */

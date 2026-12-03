@@ -49,7 +49,25 @@ deleted. Builder 1 of the package, 2026-12-02.
   `stores.ships`: it is listed from the session's first flight to it (the first live input, or a stage
   command); until then `stores.pads` states its pad as 'reserved' with its `vesselId`.
 
-- **THE LAUNCH IN SLICES (request app-integration-17): the commit named "(round 3, rider A)".** No call
+- **THE LAUNCH IN SLICES, AS IT STANDS AFTER THE LEAD'S CORRECTION (the commit named "(round 3, rider A,
+  cured)"; what the paragraph below says of turns of the event loop, of `spawnWarmVertices` and of tasks is
+  HISTORY: 69138983 read a clock and set timers in src/session, against PACKAGE_RULES 4, and is cured).**
+  THE CALL: `createSession(defs, 'local-universe', { terrain, launchSliceVertices: 1024, vehicleFacts })`.
+  With `launchSliceVertices` a launch prepares the craft's place in slices, ONE SLICE PER CALL OF `advance`
+  (1,024 vertices of the collision surface under the pad, about 3 ms of a desktop core in Node; the vehicle's
+  analysis is a slice of its own, and none at all when `vehicleFacts(vehicle, launchBodyId)` hands
+  `{ massWet, diameter, height }` of the menu's own `analyzeVehicle` under the 'local' rules), and
+  `universe.spawn` is answered from the `advance` that finishes it: about 115 frames after the ground is in
+  for the lunar stack on a cold pad (two seconds of the transit), a handful on a warm one. THE APP MUST KEEP
+  CALLING `advance` WHILE A LAUNCH IS PENDING (its frame loop does); the slice runs when the frame's own
+  turn ends. The budget is a count of work and the turns are the caller's calls: the session reads no clock,
+  so the same calls give the same seat at the same tick on every machine (tests/unit/session/spawnSlices.test.ts:
+  the sliced launch against the launch in one turn, to the bit; two sessions driven by the same frames).
+  WITHOUT THE OPTION NOTHING CHANGED: the whole launch in the request's own turn (the direct path, the tests,
+  the headless runner). What is left in one piece: the ground's request (23 ms in Node, cold, of which the
+  terrain authority's own synchronous part) in the frame the request reaches it, and the commit (29 ms in Node
+  for the very first craft of a session, with its first island; 5 ms after).
+- **(history, 69138983) THE LAUNCH IN SLICES (request app-integration-17): the commit named "(round 3, rider A)".** No call
   changes: `universe.spawn` is answered a few tasks later than before and never in one long task. MEASURED
   HEADLESS PER PART on the real tiles (Node; out/scratch/session-round3/spawnCost.ts): of a first launch from a
   cold pad, 341 ms in one task, THE COLLISION SURFACE UNDER THE PAD WAS 246 ms (`warmStartSurface`, about

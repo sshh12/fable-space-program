@@ -78,27 +78,18 @@ export interface LocalSessionOptions {
    * its own, once, and keeps it.
    */
   vehicleFacts?: (vehicle: VehicleDef, launchBodyId: string) => { massWet: number; diameter: number; height: number } | null;
-}
-
-/**
- * One turn of the event loop (what a launch gives between two of its slices): the frames, the input and the
- * timers of the page run before the promise resolves. A task of its own without a timer's minimum delay where
- * the host has one (`setImmediate` in Node, a message channel in a browser), else a timer of 0 ms.
- */
-function eventLoopTurn(): Promise<void> {
-  const host = globalThis as unknown as { setImmediate?: (f: () => void) => unknown; MessageChannel?: new () => unknown };
-  return new Promise<void>((resolve) => {
-    if (typeof host.setImmediate === 'function') host.setImmediate(resolve);
-    else if (typeof host.MessageChannel === 'function') {
-      const channel = new host.MessageChannel() as { port1: { onmessage: (() => void) | null; close(): void }; port2: { postMessage(m: unknown): void; close(): void } };
-      channel.port1.onmessage = () => {
-        channel.port1.close();
-        channel.port2.close();
-        resolve();
-      };
-      channel.port2.postMessage(null);
-    } else setTimeout(resolve, 0);
-  });
+  /**
+   * A LAUNCH IN SLICES, FOR A FRAME LOOP THAT MUST NOT STALL (request app-integration-17). Given (a whole number
+   * of at least 1; 1,024 is about 3 ms of a desktop core), `universe.spawn` prepares the craft's place in
+   * slices of that many vertices of the collision surface under the pad, ONE SLICE PER CALL OF `advance`, and is
+   * answered from the `advance` that finishes it: the request is pending meanwhile, changes nothing and can be
+   * withdrawn. The budget is a count of work and the turns are the caller's `advance` calls: the session reads
+   * no clock, so the same calls give the same seat at the same tick everywhere. A caller that asks for slices
+   * MUST KEEP CALLING `advance` while a launch is pending. Absent (the default): no slices, the whole launch in
+   * the request's own turn; a caller that awaits a launch without advancing (a test, the headless runner)
+   * leaves it absent.
+   */
+  launchSliceVertices?: number;
 }
 
 const NO_ISLANDS: readonly Island[] = [];
@@ -189,20 +180,25 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    */
   private queue: { siteId: string; padId: string; entry: LaunchQueueEntry; go: () => void } | null = null;
   /**
-   * A LAUNCH IS ANSWERED IN SLICES (request app-integration-17: with the pad's ground in memory the whole spawn
-   * ran in the caller's task, half a second in a browser, of which the collision surface under the pad was the
-   * greater part). `spawnWarmVertices`: how many vertices of that surface one task evaluates before the request
-   * gives the event loop a turn (a count, no clock: the terrain's own budget, `prewarmCollision`); Infinity =
-   * no slices, everything at the seat in one task, as it was built before. The surface is a memo: what is
-   * warmed, in whatever order, is the same surface, so the craft is the same to the bit either way.
-   * `analyses`: the analysis of a vehicle about a launch body, made once and kept (it is a function of the
-   * library and of the rules); the first one of a vehicle is a task of its own.
-   * `spawnTasks`: a diagnostic, never read by the session: the milliseconds of each task of the last launch.
+   * A LAUNCH CAN BE ANSWERED IN SLICES (request app-integration-17: with the pad's ground in memory the whole
+   * spawn ran in the caller's task, half a second in a browser, of which the collision surface under the pad
+   * was the greater part). THE BUDGET OF A SLICE IS COUNTED IN WORK, NEVER IN TIME (the session reads no clock
+   * and sets no timer: PACKAGE_RULES 4): `launchSliceVertices` vertices of that surface (the terrain's own
+   * count budget, `prewarmCollision`), or one vehicle's analysis. ONE SLICE IS DONE PER CALL OF `advance`: the
+   * frame loop that calls it gives the launch its turns, so the same sequence of calls gives the same sequence
+   * of slices and the same tick of the seat on every machine. Infinity (the default): no slices, the whole
+   * launch in the request's own turn, as it always was; a caller that awaits a launch without advancing (a
+   * test, the headless runner) wants that. The surface is a memo: what is warmed, in whatever order, is the
+   * same surface, so the craft placed at a tick is the same to the bit either way.
+   * `analyses`: the analysis of a vehicle about a launch body, made once and kept (a function of the library
+   * and of the rules). `sliceTurn`: what the next `advance` lets go on. `launchSlices`: a diagnostic, how many
+   * slices the last launch took.
    */
-  spawnWarmVertices = 1024;
+  private readonly launchSliceVertices: number;
   private readonly analyses = new Map<string, VehicleFacts>();
   private readonly vehicleFacts: NonNullable<LocalSessionOptions['vehicleFacts']> | null;
-  spawnTasks: number[] = [];
+  private sliceTurn: (() => void) | null = null;
+  launchSlices = 0;
   /** Wall time the pilot last took the seat of a vessel, by vessel id. */
   private readonly lastFlown = new Map<string, number>();
   /**
@@ -313,6 +309,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.scenario = scenario;
     this.terrain = opts.terrain;
     this.vehicleFacts = opts.vehicleFacts ?? null;
+    const slice = opts.launchSliceVertices;
+    this.launchSliceVertices = slice !== undefined && Number.isFinite(slice) && slice >= 1 ? Math.floor(slice) : Infinity;
     this.rules = defs.rules?.['local'] ?? DEFAULT_UNIVERSE_RULES;
     this.system = createBodySystem(defs);
     this.ids = opts.ids ?? seededCraftIds();
@@ -407,8 +405,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * vessels and at their predicted impact points, and, through the host (`UniverseHost.dispose`), the body and
    * the discs of every island and of the objects outside them. A launch request in flight resolves as
    * withdrawn; a `ready` that has not resolved rejects with the sentence below. A `LocalSession` has no worker and
-   * no storage handle (its store is memory), and no timer: a launch takes turns of the event loop between its
-   * slices (`eventLoopTurn`), which end with the request. Idempotent. After it `snapshot`, `peek`, `step`,
+   * no storage handle (its store is memory), and no timer: a launch in slices takes its turns from the caller's
+   * `advance`, and ends as withdrawn here. Idempotent. After it `snapshot`, `peek`, `step`,
    * `advance`, `advanceRails`, `setControls`, `stateHash`, `nextEventUt` and every command (`commands`,
    * `universe`, `debug`) throw "the session was disposed"; `held` is false, nothing is pending or refused; the
    * stores and the diagnostics (`stats`, `debrisLog`) can still be read. Whoever replaces a session calls it
@@ -1264,9 +1262,18 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.touch();
   }
 
+  /** A launch that is answered in slices has its next one (`LocalSessionOptions.launchSliceVertices`: one per call of `advance`; it runs when the caller's turn ends). */
+  private nextSlice(): void {
+    const turn = this.sliceTurn;
+    if (turn === null) return;
+    this.sliceTurn = null;
+    turn();
+  }
+
   advance(realDt: number, onControlTick?: () => void): void {
     this.live();
     this.policy.throwIfBroken();
+    if (this.sliceTurn !== null) this.nextSlice();
     // A hold is rate 0 (`PlayerCommands.hold`): the frames go by and the clock stands. So it does before `ready`.
     if (this.holding || !this.started) return;
     this.pacer.advance(realDt, onControlTick);
@@ -1823,16 +1830,14 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const mine = ++this.spawnSeq;
     this.spawning = true;
     this.launching = answer;
-    // THE TASKS OF THE LAUNCH (`spawnWarmVertices`): `breathe` ends one and gives the event loop a turn; false when
-    // the request was withdrawn, or the session ended, meanwhile. With no slices asked for it does nothing.
-    const sliced = Number.isFinite(this.spawnWarmVertices) && this.spawnWarmVertices > 0;
-    this.spawnTasks = [];
-    let taskFrom = performance.now();
+    // THE SLICES OF THE LAUNCH (`launchSliceVertices`): `breathe` ends one and waits for the caller's next `advance`;
+    // false when the request was withdrawn, or the session ended, meanwhile. With no slices asked for it does nothing.
+    const sliced = Number.isFinite(this.launchSliceVertices);
+    this.launchSlices = 0;
     const breathe = async (): Promise<boolean> => {
       if (!sliced) return true;
-      this.spawnTasks.push(performance.now() - taskFrom);
-      await eventLoopTurn();
-      taskFrom = performance.now();
+      this.launchSlices++;
+      await new Promise<void>((turn) => (this.sliceTurn = turn));
       return mine === this.spawnSeq && !this.disposed;
     };
     try {
@@ -1844,9 +1849,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         // (What the caller has of it is taken; else the session's own analysis, between two turns of the event loop.)
         let caps = this.vehicleFacts !== null ? this.vehicleFacts(vehicle, site.bodyId) : null;
         if (caps === null) {
-          if (!(await breathe())) return no(WITHDRAWN);
+          // (In slices the analysis is a slice of its own. Without them nothing waits here: the request goes on in its own turn.)
+          if (sliced && !(await breathe())) return no(WITHDRAWN);
           caps = analyzeVehicle(defs, vehicle, { rules: this.rules, launchBodyId: site.bodyId });
-          if (!(await breathe())) return no(WITHDRAWN);
+          if (sliced && !(await breathe())) return no(WITHDRAWN);
         }
         known = { vehicleId: vehicle.id, massKg: caps.massWet, diameter: caps.diameter, radius: Math.max(caps.height, caps.diameter) / 2, command: true };
         this.analyses.set(analysed, known);
@@ -1905,15 +1911,15 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       }
       // THE COLLISION SURFACE UNDER THE PAD IS WARMED IN SLICES, before the commit point (request app-integration-17:
       // it was the greater part of one task of half a second at the seat). The pad is fixed to its body, so the
-      // disc under the craft as it was first placed is the disc under the craft that will stand there; each task
-      // evaluates `spawnWarmVertices` vertices of the memo and gives the event loop a turn. The request is pending
+      // disc under the craft as it was first placed is the disc under the craft that will stand there; each slice
+      // evaluates `launchSliceVertices` vertices of the memo and waits for the next `advance`. The request is pending
       // meanwhile and changes nothing; what the seat warms below then finds its surface there.
       if (sliced && this.frames.base(first.bodyId).hasTerrain) {
         const dirFixed = quat.rotateInv(this.frames.orientAt(first.bodyId, firstUt), v3.normalize(first.vessel.r));
         const radius = Math.max(8, structureOf(first.vessel).boundingRadius * 0.25 + 3);
         for (let guard = 0; guard < 1 << 20; guard++) {
           if (!(await breathe())) return no(WITHDRAWN);
-          if (this.frames.terrain.prewarmCollision(first.bodyId, dirFixed, radius, this.spawnWarmVertices) === 0) break;
+          if (this.frames.terrain.prewarmCollision(first.bodyId, dirFixed, radius, this.launchSliceVertices) === 0) break;
         }
         if (!(await breathe())) return no(WITHDRAWN);
       }
@@ -1993,7 +1999,6 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.storesChanged();
       this.touch();
       this.flushStores();
-      this.spawnTasks.push(performance.now() - taskFrom);
       return { ok: true, vesselId: vessel.id, clockId: live };
     } finally {
       // (A request that was withdrawn has given its place up already: a later one may be in flight.)
@@ -2017,8 +2022,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.spawnSeq++;
     this.spawning = false;
     this.launching = null;
-    // (A request that waited for its pad waits no more: its store is null, and it finds its number gone.)
+    // (A request that waited for its pad waits no more: its store is null, and it finds its number gone. So does one
+    // that waited between two slices for the next `advance`.)
     this.endQueue();
+    this.nextSlice();
     if (this.spawningId !== null) this.policy.drop(`vessel:${this.spawningId}`);
     this.spawningId = null;
     this.policy.drop('pad');

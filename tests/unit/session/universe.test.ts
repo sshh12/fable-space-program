@@ -223,8 +223,6 @@ describe('universe.spawn in Practice', () => {
     // pad waits out what is left of its stay; then that craft is rolled back and the new one stands where it stood.
     answer = null;
     const third = sim.universe.spawn(request(sim.scenario.vehicle, 'ka-lae', start.padId, 'Three')).then((r) => (answer = r));
-    // (The first launch of a vehicle in a session makes its analysis in a task of its own: the entry is there a turn of the event loop later.)
-    for (let k = 0; k < 4; k++) await new Promise((turn) => setTimeout(turn, 0));
     const left = sim.stores.launchQueue.get()!.etaSeconds;
     expect(left).toBeGreaterThan(maxStay - 90);
     expect(left).toBeLessThan(maxStay);
