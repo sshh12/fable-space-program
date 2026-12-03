@@ -519,9 +519,11 @@ describe('lunar-direct flown headless from the pad to splashdown', () => {
     // The golden state belongs to the baked tiles it was flown on.
     // (The tile sets the golden names: the flight's bodies. A library with more bodies than the flight touches has more tile sets; they are not the golden's.)
     const flown = Object.fromEntries(Object.keys(golden.tiles).map((id) => [id, tiles[id]]));
+    // The flight first, the tiles' identity after it (review 1 of session-switch, finding 10): while the tile
+    // lines are red for a known reason, a moved step count or hash must still fail on its own line.
+    expect(a.run.stats.steps, 'THE FLIGHT MOVED: the step count is not the golden one').toBe(golden.steps);
+    expect(a.hash, 'THE FLIGHT MOVED: the state hash is not the golden one').toBe(golden.hash);
     expect(flown, 'the tile sets were re-baked since the golden hash was recorded: record it anew with MISSION_UPDATE_GOLDEN=1 npm run test:mission').toEqual(golden.tiles);
-    expect(a.run.stats.steps).toBe(golden.steps);
-    expect(a.hash).toBe(golden.hash);
     note('determinism', `state hash ${a.hash} (pilot) = ${b.hash} (replay, ${delayed!.reads} late tile reads) = golden ${golden.hash}`, 'same hash on every run');
   });
 
