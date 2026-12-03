@@ -92,21 +92,54 @@ interface KeptView {
 /** An observer may move this far (m) from where it stood at the walk before the selection is walked again. */
 const KEEP_TOLERANCE_M = 1e-4;
 
-/** Is the view of this frame the one a kept selection was walked for? */
-function sameView(kept: KeptView, observers: readonly LodObserverFixed[], frustum: ViewFrustum, K: number, cap: number): boolean {
-  if (kept.K !== K || kept.cap !== cap || kept.observers.length !== observers.length) return false;
+/**
+ * WHY A BODY'S CAMERA SELECTION WAS WALKED IN A FRAME (`TerrainDebug.stats().cpu.walkWhy`, of the body nearest
+ * to the camera), or that it was not: the first of these that applied. A view at rest is expected to read
+ * `kept` in nearly every frame; any other value names what moved.
+ */
+export const WALK_WHY = {
+  /** Not walked: the selection of the frame before stood. */
+  kept: 0,
+  /** The last walk asked for a tile, was still asking for its view whole, or drew a tile that was fading in. */
+  wanted: 1,
+  eager: 2,
+  fading: 3,
+  /** A camera cut; a restart of the temporal sequences; the body was not selected in the frame before. */
+  cut: 4,
+  resume: 5,
+  gap: 6,
+  /** A tile arrived or went; a tile that was given up for want of room may be asked for again. */
+  tiles: 7,
+  deferred: 8,
+  /** The level ranges (K) or the camera's warp cap changed. */
+  K: 9,
+  cap: 10,
+  /** Another number of observers; an observer's bias, kind or cap; the camera moved; another observer moved. */
+  observers: 11,
+  observerKind: 12,
+  cameraMoved: 13,
+  observerMoved: 14,
+  /** The camera turned (its frustum's planes in the body's frame). */
+  frustum: 15,
+} as const;
+
+/** Is the view of this frame the one a kept selection was walked for? `WALK_WHY.kept`, or what differs. */
+function sameView(kept: KeptView, observers: readonly LodObserverFixed[], frustum: ViewFrustum, K: number, cap: number): number {
+  if (kept.K !== K) return WALK_WHY.K;
+  if (kept.cap !== cap) return WALK_WHY.cap;
+  if (kept.observers.length !== observers.length) return WALK_WHY.observers;
   for (let i = 0; i < observers.length; i++) {
     const o = observers[i]!;
     const k = kept.observers[i]!;
-    if (o.bias !== k.bias || o.vessel !== k.vessel || o.cap !== k.cap) return false;
-    if (Math.abs(o.pos.x - k.pos.x) > KEEP_TOLERANCE_M || Math.abs(o.pos.y - k.pos.y) > KEEP_TOLERANCE_M || Math.abs(o.pos.z - k.pos.z) > KEEP_TOLERANCE_M) return false;
+    if (o.bias !== k.bias || o.vessel !== k.vessel || o.cap !== k.cap) return WALK_WHY.observerKind;
+    if (Math.abs(o.pos.x - k.pos.x) > KEEP_TOLERANCE_M || Math.abs(o.pos.y - k.pos.y) > KEEP_TOLERANCE_M || Math.abs(o.pos.z - k.pos.z) > KEEP_TOLERANCE_M) return i === 0 ? WALK_WHY.cameraMoved : WALK_WHY.observerMoved;
   }
   for (let i = 0; i < 4; i++) {
     const pl = frustum.planes[i]!;
     const k = kept.planes[i]!;
-    if (Math.abs(pl.x - k.x) > 1e-9 || Math.abs(pl.y - k.y) > 1e-9 || Math.abs(pl.z - k.z) > 1e-9) return false;
+    if (Math.abs(pl.x - k.x) > 1e-9 || Math.abs(pl.y - k.y) > 1e-9 || Math.abs(pl.z - k.z) > 1e-9) return WALK_WHY.frustum;
   }
-  return true;
+  return WALK_WHY.kept;
 }
 
 /** The last settled view of a surface with a vessel on it, kept resident while the camera is in the map view. */
@@ -149,14 +182,20 @@ export interface TerrainDebug {
      * selections of every body), `prefetch` (the request-only passes), `stream` (as above, `upload` of it),
      * `records` (the tiles' records and camera rows), `lists` (the draw lists nearest first, the body
      * uniforms, the buffer writes), `rocksPrepare`, `coverPrepare`. `shadow` is the casters of every cascade
-     * drawn in the frame. `uploads` = tiles uploaded in the frame (a count, not a time).
+     * drawn in the frame. `uploads` = tiles uploaded in the frame (a count, not a time). `walked` = bodies
+     * whose camera selection was walked in the frame (the others' stood: a view at rest keeps its selection),
+     * and `walkWhy` = why the body nearest to the camera was walked (`WALK_WHY`; 0 = it was not).
      */
-    cpu: { hooks: number; stream: number; upload: number; build: number; rocks: number; cover: number; shadow: number; gbuffer: number; prepare: number; select: number; prefetch: number; records: number; lists: number; rocksPrepare: number; coverPrepare: number; uploads: number };
+    cpu: { hooks: number; stream: number; upload: number; build: number; rocks: number; cover: number; shadow: number; gbuffer: number; prepare: number; select: number; prefetch: number; records: number; lists: number; rocksPrepare: number; coverPrepare: number; uploads: number; walked: number; walkWhy: number };
     /** Bytes of the detail material arrays of every body. */
     materialBytes: number;
-    rocks: { instances: number; chunks: number; triangles: number };
-    /** Ground cover: instances in this frame's lists (shadow lists included), chunks held, triangles of the G-buffer lists. */
-    cover: { instances: number; chunks: number; triangles: number };
+    /** Rock field: instances listed, chunks held, triangles; `unbuilt` = chunks within the camera's range still being gathered (they draw what they held). */
+    rocks: { instances: number; chunks: number; triangles: number; unbuilt: number };
+    /**
+     * Ground cover: instances in this frame's lists (shadow lists included), chunks held, triangles of the
+     * G-buffer lists; `unbuilt` = chunks of the view not built yet, `fading` = chunks still fading in.
+     */
+    cover: { instances: number; chunks: number; triangles: number; unbuilt: number; fading: number };
   };
   /** Delay every tile by `ms` between the worker and the upload (tests of late streaming). */
   setStreamDelay(ms: number): void;
@@ -307,6 +346,9 @@ interface BodyState {
   prefetchLate: number;
   /** The view the camera selection was last walked for, when it can stand for the next frame; else null. */
   kept: KeptView | null;
+  /** Why the last walk could not be kept (WALK_WHY: wanted, eager, fading), and why this frame's selection was walked (or `kept`). */
+  unkept: number;
+  walkWhy: number;
   parked: ParkedView | null;
   observers: LodObserverFixed[];
   lists: { full: [number, number]; quad: [number, number]; waterFull: [number, number]; waterQuad: [number, number] };
@@ -410,7 +452,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   // Fit of the view into the tile pools (lod.ts fitLodScale): factor on K, and the demand it was fitted to.
   let lodScale = 1;
   let demand: PoolDemand = { tiles: 0, images: 0, ratio: 0 };
-  const cpu = { hooks: 0, stream: 0, upload: 0, build: 0, rocks: 0, cover: 0, shadow: 0, gbuffer: 0, prepare: 0, select: 0, prefetch: 0, records: 0, lists: 0, rocksPrepare: 0, coverPrepare: 0, uploads: 0 };
+  const cpu = { hooks: 0, stream: 0, upload: 0, build: 0, rocks: 0, cover: 0, shadow: 0, gbuffer: 0, prepare: 0, select: 0, prefetch: 0, records: 0, lists: 0, rocksPrepare: 0, coverPrepare: 0, uploads: 0, walked: 0, walkWhy: 0 };
   // Time of the frame's tile records (the first pass of buildBody over every body), ms.
   let recordsMs = 0;
   let uploadedBefore = 0;
@@ -578,6 +620,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       prefetchDue: 0,
       prefetchLate: 0,
       kept: null,
+      unkept: WALK_WHY.eager,
+      walkWhy: WALK_WHY.eager,
       parked: null,
       observers: [],
       lists: { full: zero, quad: zero, waterFull: zero, waterQuad: zero },
@@ -810,7 +854,21 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     // millimetre of where they stood at the walk), the frustum, K, the caps, a tile that arrived or went, a
     // tile that may be asked for again - or when the last walk still wanted or faded something.
     const kept = b.kept;
-    if (kept !== null && !cut && !b.eager && resumeFrame === undefined && kept.frame === frameIndex - 1 && kept.version === b.tree.version && frameIndex < b.tree.deferWake && sameView(kept, obs, frustum, b.K, b.cap)) {
+    const why = cut
+      ? WALK_WHY.cut
+      : resumeFrame !== undefined
+        ? WALK_WHY.resume
+        : kept === null
+          ? b.unkept
+          : kept.frame !== frameIndex - 1
+            ? WALK_WHY.gap
+            : kept.version !== b.tree.version
+              ? WALK_WHY.tiles
+              : frameIndex >= b.tree.deferWake
+                ? WALK_WHY.deferred
+                : sameView(kept, obs, frustum, b.K, b.cap);
+    b.walkWhy = why;
+    if (kept !== null && why === WALK_WHY.kept) {
       b.tree.restamp(frameIndex);
       kept.frame = frameIndex;
     } else {
@@ -818,10 +876,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       b.tree.select(b.eager ? { ...base, eager: true } : base);
       const wantedNothing = b.tree.wanted.length === wantedBefore;
       if (b.eager && wantedNothing) b.eager = false;
-      b.kept =
-        wantedNothing && !b.eager && b.tree.fading === 0
-          ? { frame: frameIndex, version: b.tree.version, K: b.K, cap: b.cap, observers: obs.map((o) => ({ ...o })), planes: frustum.planes.map((pl) => ({ ...pl })) }
-          : null;
+      b.unkept = !wantedNothing ? WALK_WHY.wanted : b.eager ? WALK_WHY.eager : b.tree.fading !== 0 ? WALK_WHY.fading : WALK_WHY.kept;
+      b.kept = b.unkept === WALK_WHY.kept ? { frame: frameIndex, version: b.tree.version, K: b.K, cap: b.cap, observers: obs.map((o) => ({ ...o })), planes: frustum.planes.map((pl) => ({ ...pl })) } : null;
     }
 
     // The view a vessel on the surface was last looked at from stays resident while the camera is in the map
@@ -1332,6 +1388,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       cpu.lists = t3 - t2 - recordsMs;
       cpu.rocksPrepare = t3b - t3;
       cpu.coverPrepare = t4 - t3b;
+      cpu.walked = active.reduce((n, b) => n + (b.walkWhy === WALK_WHY.kept ? 0 : 1), 0);
+      cpu.walkWhy = lead ? lead.walkWhy : WALK_WHY.kept;
     },
 
     drawGBuffer(_frame, pass) {
@@ -1491,8 +1549,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
           demand: { ...demand },
           cpu: { ...cpu, hooks: prepareMs + drawMs },
           materialBytes: bodies.reduce((a, b) => a + b.set.bytes, 0),
-          rocks: rocks ? rocks.stats() : { instances: 0, chunks: 0, triangles: 0 },
-          cover: cover ? cover.stats() : { instances: 0, chunks: 0, triangles: 0 },
+          rocks: rocks ? rocks.stats() : { instances: 0, chunks: 0, triangles: 0, unbuilt: 0 },
+          cover: cover ? cover.stats() : { instances: 0, chunks: 0, triangles: 0, unbuilt: 0, fading: 0 },
         };
       },
       setStreamDelay(ms: number) {

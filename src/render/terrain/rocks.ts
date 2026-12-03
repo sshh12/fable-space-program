@@ -1148,8 +1148,9 @@ export class RockRenderer {
     return this.pending === 0 && this.unbuilt === 0;
   }
 
-  stats(): { instances: number; chunks: number; triangles: number } {
-    return { instances: this.instanceCount, chunks: this.bodies.reduce((a, b) => a + b.chunks.size, 0), triangles: Math.round(this.triangles) };
+  /** `unbuilt`: chunks within the camera's range that the last frame left not built down to what the camera resolves (they draw what they held). */
+  stats(): { instances: number; chunks: number; triangles: number; unbuilt: number } {
+    return { instances: this.instanceCount, chunks: this.bodies.reduce((a, b) => a + b.chunks.size, 0), triangles: Math.round(this.triangles), unbuilt: this.unbuilt };
   }
 
   /** The renderer's pipelines, for the feature to have them created ahead (`shaders.warm`). */

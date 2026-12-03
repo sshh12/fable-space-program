@@ -1671,8 +1671,9 @@ export class CoverRenderer {
     }
   }
 
-  stats(): { instances: number; chunks: number; triangles: number } {
-    return { instances: this.instanceCount, chunks: this.bodies.reduce((a, b) => a + b.tiers.reduce((n, t) => n + t.chunks.size, 0), 0), triangles: Math.round(this.triangles) };
+  /** `unbuilt`: chunks of the last frame's view that are not built yet (and land-cover tiles on their way); `fading`: chunks still fading in. */
+  stats(): { instances: number; chunks: number; triangles: number; unbuilt: number; fading: number } {
+    return { instances: this.instanceCount, chunks: this.bodies.reduce((a, b) => a + b.tiers.reduce((n, t) => n + t.chunks.size, 0), 0), triangles: Math.round(this.triangles), unbuilt: this.unbuilt, fading: this.fading };
   }
 
   dispose(): void {
