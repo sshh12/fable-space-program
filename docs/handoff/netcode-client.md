@@ -134,6 +134,25 @@ above lists; (vi) is not.
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, BUILDER 6, RUNNING STATE (rewritten at its stop; until then this line and section "Builder 6").
+  EVERY COUNT BELOW WAS TAKEN THROUGH `tools/dev/at-head.mjs` ON AN EXPORT OF THE COMMIT NAMED.
+  THE UNIT SUITE: bcd2ed4b (src/client as builder 5 left it) 21 files, 232 passed, 1 expected fail; eead1e69
+  (ready, the drain, request -17 taken, the poller, the account API) 23 files, 243 passed, 1 failed (this
+  builder's own new rename case, mended in d6fde2d7), no expected fail left.
+  THE ZERO-REVERSAL LINE ON BUILDER 5's FINAL src/client, FROM SEED 0, ON bcd2ed4b: 1,000 OF 1,000 CLEAN, every
+  total builder 4's of de83ec81 to the unit (0 reversals, 0 pieces rejoined, 0 vessels drawn again, 1,764
+  staging events shown of 1,764, 25,826 threshold outcomes and none before the server, 0 predictions open, 0
+  RESYNCS ASKED, 1,000 islands entered, 2,097 commands, 2,034 re-timed, 2,306 corrections, 3 RESYNCED; 1,276 s;
+  report `out/scratch/netcode-client/b6-rev-bcd2ed4b.jsonl`). The 1,248 resyncs of builder 5's last run were
+  the other builder's working tree.
+  THE STALLED DESCENT, with request -17 taken, on f4eb47bb: COMPLETED, 0 RESYNCS ASKED (it asked once), 2
+  islands entered, 47 corrections, 7 beyond tolerance, the largest 1.45 mm (3.67), none outside a stall's
+  second, 141 re-timed, hashes 8,914 of 9,004 (the 90 are the touchdown's rest timer on the two grids).
+  A FINDING OF ANOTHER PACKAGE ON THE WAY: the universe's 1aaffaec turned `tests/unit/client/observed.test.ts`
+  ("after the engine is off the craft coasts on ...": 2.476 m where the bound is 1 m) red; bisected between
+  9958b158 (green) and 1aaffaec; told to the lead; green again on eead1e69.
+  THE PAIR PASS (contact-docking, c6404a10) lies after eead1e69: the package's proof lines are stated at
+  eead1e69, and what HEAD shows with it is stated beside them when flown.
 - 2026-12-03, BUILDER 5, AT ITS STOP (the commit of this hand-off; src/client as of 1f7ee76b, labs/net and the
   browser spec as of the commits after it). THE SUITE IS RED IN THE WORKING TREE SINCE 11:04Z UNDER ANOTHER
   BUILDER'S UNCOMMITTED EDITS OF src/sim/island (miss 0 at the top: crash.test.ts seed 6, a staging break-up
@@ -340,6 +359,121 @@ shown, the server told of 1,764), 25,739 threshold outcomes shown and none befor
 predictions left open, 0 resyncs asked (so no checksum and no `islandSlow` check fired falsely in a thousand
 break-ups), one `islandEnter` a run; 2,097 structural commands, 2,281 inputs re-timed, 5,355 corrections of
 which 1,291 above 5 m (builder 1: 5,394 and 1,290).
+
+## Builder 6 (2026-12-03): the three faults, the acknowledgement's route, the ring's interface, the account API
+
+### The page that did not come up in 3 of 10 loads: A FAULT OF THE CLIENT, FOUND AND CURED (04aab68a)
+
+CAUSE. `NetSession.ready` was resolved only inside the handling of an `islandEnter`, and only when the island
+AS IT ARRIVED held the pilot's seat. A seat taken in a craft that is already some island's (an attach to a craft
+in flight: the lab's lander, entered falling when the session is online) is an INPUT of that island, stamped
+where the universe gave it. On a real clock the shard's slice now and then ends before that stamp (the attach
+arrived just before the slice), and the island of that slice is the one sent: the seat is in its input queue
+and not among its seats. Nothing on the wire says "seated" afterwards (the island makes the seat itself at the
+stamp), and an app awaits `ready` before its first frame, so nobody stepped the replica: the page waited for
+ever and said nothing. It is not labs/net's boot order and not the worker's start; an app against a real
+server would have had it.
+REPRODUCED HEADLESS: the lab's boot on real timers in Node (`out/scratch/netcode-client/b6-boot-real.ts`, on
+an export of dc4cbbe0): 3 of 10 boots at 150 ms and 5 of 10 at 300 ms never became ready, each with one
+island entered, `seatOf` null and no operation that brings a seat. On the virtual clock the harness never
+makes that slice (its pumps are 33.3 ms apart on the control ticks: 42 boots at 14 phases, 0 hung); ONE pump
+at the instant the attach reaches the universe makes it deterministically.
+CURE (`NetSession.towardsSeat`, `seatedYet`): until the session is ready, every frame of the server (a key, a
+delta: a tick the server's island stood at) brings the replica to its tick, where the island has taken what
+its queue held; `ready` resolves when the replica's island holds the seat, however it came there.
+`tests/unit/client/ready.test.ts` (2 cases: an app that makes no frame before `ready`, and the suites' bots):
+ready within a round trip, seated, one island entered, the first `peek` names the craft, the replica the
+server's island afterwards. labs/net: every step of the boot has a deadline of 30 s and a name
+(`window.__netLab.boot`; a step that does not end fails the boot with what the session holds), and a frame
+that throws is reported.
+
+### The drain's shape: a hard landing does not speed up before it hits (9958b158, 59d918d5)
+
+WHAT IT WAS (builder 5 saw it in Chrome; the same headless: `out/scratch/netcode-client/b6-landing.ts`, the
+lab's landing on the virtual clock, on 974afb23): from the moment the watch armed the picture ran at 0.8 until
+the drain was reached and then at full rate again; the drawn fall, m/s per 200 ms at 150 ms: 8.1 8.4 7.8 7.2
+7.4 7.6 7.8 8.0 8.8 10.6 10.9 11.2.
+WHAT IT IS (`NetSession.drain`, `groundAhead`): while a watched member is coming down on the ground, what is
+left of the drain is spread over the time it has left to the ground (the island's own measure: the clearance
+of its lowest probe over its speed, read again in every frame; never further than the rules'
+`time.watchGroundTime`), capped at a fifth. A fall that gathers speed is drained a little faster towards its
+end, a descent that brakes a little slower; the rate never steps. Without a ground ahead (off a pad, peak
+heating, a canopy, a collision ahead) the rate is a fifth and the last of it is taken over 250 ms (a ramp).
+Under a watch the picture stays where it was drained to; the lead comes back a second after the last watch,
+at a tenth (`DRAIN_BACK_RATE`).
+MEASURED HEADLESS on 9958b158 (the lander from 50 m at rest, the ground after 7.9 s at 12.7 m/s):
+
+| round trip | the picture's rate over each 200 ms from the watch to the break | the drawn fall, m/s per 200 ms, from 2.5 s before the break | the drain reached | frames whole at or past the tick it broke at |
+|---|---|---|---|---|
+| 0 ms (was 1.00 1.00 1.00 0.87 0.82 0.82 1.00 ...) | 0.95 0.95 0.95 0.91 0.95 0.95 0.91 0.95 0.95 | 7.8 8.1 8.5 8.5 8.6 8.9 9.2 9.5 9.7 10.0 10.3 10.6 | 100 ms | 0 |
+| 150 ms (was 0.91 0.82 0.82 0.78 0.78 0.82 0.87 1.00 1.00 1.00) | 0.95 0.91 0.86 0.86 0.86 0.86 0.86 0.86 0.86 0.86 | 8.1 8.4 8.1 7.9 8.1 8.3 8.6 8.8 9.1 9.3 9.6 10.0 | 250 ms | 0 |
+| 300 ms (was 0.87 0.78 0.82 0.82 0.82 0.78 0.78 0.96 1.00 1.00) | 0.91 0.86 0.86 0.86 0.86 0.86 0.86 0.86 0.86 0.86 | 8.1 8.4 8.0 7.8 8.0 8.2 8.5 8.7 9.0 9.2 9.5 9.9 | 275 ms | 0 |
+
+The fall loses a sixteenth of its speed when the watch arms and then gains 0.2 to 0.3 m/s per 200 ms to the
+ground, as the server's craft does; nothing catches up. (The drain reaches 275 and not 400 ms at 300 ms in
+this flight because the pilot gives no lever, so no input margin was ever reported and the lead is held to
+the allowance; with a margin the rate is the cap, a fifth, for the two seconds.) The break is shown 5, 88 and
+155 ms after the server made it, as before. What Chrome showed: the top of this file.
+
+### Request universe-directory-17 as built (2e3cded7) is taken (aebf8f77): the route and the drop
+
+THE ROUTE (item 2). The universe names an input's fate (`queued`, `atOnce`, `refused`); the session layer puts
+an at-once input under `late` of `inputAck` WHATEVER ITS TICK (request server-persistence-5). The harness's
+glue passes the fate on (`inputApplied(seq, tick, atOnce)`). `PredictingReplica.confirm(id, tick, atOnce)`:
+under `late` the island applied the input at once at that tick and made no step for it, also when the tick is
+the stamp (`ReplicaStats.rerouted`, the replay's cause `route`); under `stamped` it was queued. The guess
+`arrivedAtStamp` holds only until the answer. FOR A COMMAND THE ROUTE IS NOT TOLD (`commandResult` carries
+`appliedTick` alone): a command that reaches the island exactly at its stamp is still taken for queued; no
+flight showed one.
+THE DROP (item 1). An input the island held in its queue when its vessel left the island (a rate above the
+physics warp) is never applied, and the universe says so (`HostMessages.dropped`; the harness polls it each
+slice as the shard does): a lever sample is told `inputDropped` AFTER its `inputAck` (the session keeps an
+acknowledged sample for the time a lost one is given, `inputOwn.ackedAtMs`, and takes it out of the replica on
+that word), a command is answered ONCE MORE, not ok (`NetStats.commandsDropped`: taken out of the replica; a
+setting may be given again; a structural command that had been shown counts as the reversal it is).
+`PredictingReplica.leftAt` IS GONE. `tests/unit/client/cruise.test.ts`: the expected fail is a plain test of
+what was built (answered twice, in neither craft, given again and taken). THE STALLED DESCENT: the top of this
+file.
+
+### The ring behind an interface, and the split of the cost (cdd7498b, 6bb3c2b0)
+
+`IslandCopier` (src/client/net/replica.ts): `copy(island)`, `ofBytes(bytes)`, `restore(copy, held)`,
+`bytes(copy)`. The replica reaches its ring through it and through nothing else; `codecCopier(deps)` is the one
+there is (a copy is `Island.encode()`, a restore `decodeIsland`), the fallback and the proof.
+`ReplicaOptions.copier`, `NetSessionOptions.copier: (codec) => IslandCopier`. WHAT A STATE COPIER MUST KEEP
+when `Island.saveState()` / `restoreState()` land (request island-core-12, decided): a state copy is valid
+only while no structural operation lies between the save and the restore, so the copier carries the codec
+copy of the island as it stood after the last structural operation and puts the dynamic state onto a decode
+of that (in place when the held island has that structure); `bytes` of such a copy is an encode of the island
+it restores (the harness's hashes and `checkSlow` read it); `ofBytes` is the codec copy of an `islandEnter`.
+It is right when `tests/unit/client/replica.test.ts` (both strides) and the flights give the same hashes on it.
+`ReplicaStats.copies` counts the copies. `NET_RING_STRIDE=<n>` flies every bot of a run on another stride.
+THE SPARSE RING IS STILL AN OPTION AND NOT THE DEFAULT: with the route told, the cause builder 5's one flight
+failed for is gone (that flight no longer asks for its island at all), and a flight with stalls, restores and
+an island sent again gave the same hashes on both rings (`out/scratch/netcode-client/b6-sparse.ts`: 0 of
+1,281 and 0 of 1,226 states differ); THE 18 FLIGHTS AND THE LINE WERE NOT FLOWN ON IT, so it is not adopted.
+
+### Of the lead's (4): the poller's document, the account service over HTTP (eead1e69, d6fde2d7)
+
+- THE POLLER reads `LiveDocument` of src/core/contracts/net.ts (its own type is gone; `isLiveDocument`: a body
+  that is not the document is a failed request and the last picture stays); a live session's token goes with
+  `live.json` as with the census (`PollerOptions.sessionToken`).
+- `httpIdentityApi(endpoints)` (src/client/identity): `POST /api/account`, `/api/recover`,
+  `/api/recovery/renew`, `/api/account/rename`, `/api/account/delete` with the bodies and answers of the
+  server's hand-off, section 0; a refusal is the service's `{ error }` with its status and its wait
+  (`AccountRefusal`); when no candidate answers with a body, the client's own sentence. `IdentityApi.rename?`,
+  `.deleteAccount?`; `DeviceIdentity.rename(callsign)`, `.deleteAccount()`. `HttpOutcome` (failed) carries
+  `last`, the last answer, so that a 429 of a RULE (a callsign changed too soon) shows its sentence.
+  `tests/unit/client/identityHttp.test.ts` (7 cases) against an in-process handler written from the hand-off,
+  behind the real `Endpoints` with two API candidates: the first Play, the refusals, a new device bound by a
+  code typed in lower case with spaces, the old code dead, the renewal's proof, a 429 that moves to the second
+  candidate, both busy, standby, rename and delete, a malformed answer. NOT RUN AGAINST THE REAL ROUTES.
+- THE ROSTER, ASSEMBLY, PROMPTS AND FEED STORES have their test since builder 5 (crafted messages through the
+  real server half: no producer sends them).
+- NOT DONE: the clock states MADE BY THE UNIVERSE for held and the resume window (behind and the rejoin by
+  `toClockId` are flown); the server-restart line; request netcode-client-1 item 4 (a refused Hello as a
+  delivered message: the session shows `stores.link` 'incompatible' / the reason today; `full` with
+  `retryAfterMs` is read by the session layer's driver, and no test of this package meets it).
 
 ## Builder 5 (2026-12-03): planning, the cost on the app's thread, the cruise's way back, worldlines, the seat
 
