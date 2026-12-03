@@ -10,8 +10,225 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F8, FOLLOW NEWEST FIRST: SECTION 0.00000000000 (F8) IS THE
-STATE NOW, and THE DIRECTORY SEAM after it is the answer to the lead's question (no code).
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F9, FOLLOW NEWEST FIRST: SECTION 0.000000000000 (F9) IS THE
+STATE NOW; THE DIRECTORY SEAM after F8's section is the answer to the lead's question, with "AS BUILT" per stage.
+
+## 0.000000000000 BUILDER F9 (THE DIRECTORY SEAM, AND SEVEN RIDERS, 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
+
+**FOR THE SESSION-SWITCH FIX ROUND: THE COMMIT OF RIDER (f), THE MOVE-IN THAT WAITS, IS NAMED IN THE TABLE BELOW
+(row (f)); build your test on it.**
+
+**F9 WAS PAST HALF OF ITS CONTEXT WHEN RIDER (g) ARRIVED: (g) IS NOT BUILT (request universe-directory-17; what
+was established by reading is in 0.000000000000.D). The riders (a) to (f) are built. OF THE SEAM, STAGE 1 IS BUILT
+AND STAGES 2 TO 4 ARE NOT: the design F9 would build them by, and the transport contract for the real worker, are
+in "THE DIRECTORY SEAM", AS BUILT AND AS DESIGNED.**
+
+Every change to a tracked file with Write and Edit, but one: the "As built" section of
+docs/requests/universe-directory-15.md was appended with a shell here-document (the brief forbids it; the text
+was read back and is as intended).
+
+| What | Commit | Files | Test (tests/universe) | Switches (twins red) |
+|---|---|---|---|---|
+| SEAM STAGE 1: `DirectoryPort`, the host typed against it | 29b5da85 | `port.ts` (new), `host.ts` (4 type lines), `clockPlan.ts`, `screening.ts`, `pads.ts` (4 parameter types), `messages.ts`, `sessionSupport.ts` (`localDirectory(host)`) | `port.test.ts` (5), `portRig.ts` | none (no statement changed) |
+| (a) a key states the craft with a pilot at its helm, stepped or not (request -15) | 4adef02d | `messages.ts` (`statedInKey`, `islandKeyOf`, `islandDeltaOf`) | `key-helm.test.ts` (2) | `key.helmAtRest` |
+| (e) the hold of 15.4 on a private, a cohort and a shared clock: TESTS ONLY, no fault found | 578ba867 | | `restart-hold.test.ts` (4 new) | `restart.pilotHold` (their twins) |
+| (d) A PAD IS NOT CLEARED WHILE ITS LAUNCHER STILL THREATENS IT (the lead's rule) | 9a61b6ce | `pads.ts` (`threatensPad`, `inKeepOut`), `host.ts` (`range`) | `pad-launch.test.ts` (2 new, 2 changed) | `pad.threat` |
+| (b), (c) `rejoinOffer.toClockId`, `ShipRecord.liftoffTick` (request -16) | 810443a8 | `behind.ts`, `messages.ts` | `rules-u12-u19`, `restart-hold`, `pad-launch` | (no rule) |
+| THE SUITES FLY ABOUT THE HOME BODY BY ROLE: tests/universe cured on the live 32 bodies (TESTS ONLY) | f808928a | | `fixtures.ts` (`homeBodyId`, `aboutBody`) and eight test files | none |
+| (f) A MOVE-IN THAT CANNOT HAPPEN NOW HAPPENS WHEN IT CAN; the hold of an away body is handed over (session-switch review 1, findings 1 and 11; request -18) | **2f541462** | `host.ts` (`moveIn`, `moveInWaiting`, `awaitsMoveIn`, `settle`, `rehome`, `handingOver`, the `removed` effect) | `lazy-terrain.test.ts` (2 new) | `host.moveInLater`, `host.rehomeHold`, `host.handOverHold` |
+
+RIDER (f)'S COMMIT IS 2f541462. THE ROAD FOR A SESSION IS `UniverseHost.settle()` (docs/requests/universe-directory-18.md, "As built").
+
+### 0.000000000000.A The riders, what each does
+
+- **(a) THE KEY** (request universe-directory-15; its file has "As built"). `islandKeyOf` states every stepped
+  member AND every member with a pilot at its helm whatever its mode (on rails or at rest it has the island's pose
+  of the tick). A delta still carries the stepped members only and is valid while the members a key states are
+  those of the key at their slots (it may name fewer vessels than its key holds). NO WIRE MEMBER. For
+  netcode-client: the `it.fails` marker of tests/unit/client/lostLever.test.ts now fails to fail and must go.
+- **(d) THE PAD** (the lead's rule of 2026-12-03; request universe-directory-12 has "Item 1, amended by the
+  lead"). `padCleared` is said only when the vehicle is above `clearAltitude` over the pad AND beyond
+  `clearDistance` AND (above `rangeSafetyAltitude` OR its instantaneous impact point is outside that pad's
+  keep-out): `pads.threatensPad`, the same altitude and impact point `rangeSafety` is handed, the same keep-out
+  test (`pads.inKeepOut`). MEASURED (`PAD_LAUNCH_REPORT=1`, `ka-lae/lc-1`, straight up at full throttle):
+  `meridian-albatross`, THE FLEET'S SLOWEST LAUNCHER (thrust-to-weight 1.289 at liftoff; the fleet is 1.289 to
+  1.343), has the height and the distance 31.1 s after ignition, IS CLEARED 52.7 s after ignition at 5,011 m, and
+  the next pilot is seated 72.7 s after ignition with the launcher at 10,894 m, untouched. `meridian-lunar`:
+  cleared 52.4 s after its seat, the pad free at 73.5 s with the launcher at 11,405 m (before: 31.1 s, 52.5 s,
+  5,035 m). A launcher whose engines fail at its clearance (apex 7,780 m) falls back with its impact point on the
+  pad, another's by then: destroyed by the range at its first look below 5,000 m, each piece once. (One cut off
+  20 s later comes down 869 m from the pad, outside the 600 m keep-out, and the range leaves it: measured.) THE
+  QUEUE'S QUOTE is computed as before (`pads.padPlan`): the planning cycle's end, then the booked stay's end as
+  `padOccupied` seconds, from the clearance the safing's end to the tick; told 150 s at the seat and 72.7 s at
+  the clearance in the flight above, seated at 72.7 s. The optimistic case is the old one, longer by 21 s: a
+  launcher that ignites in the last seconds of its planning cycle is quoted "a safing from now" before its climb.
+- **(b), (c)** (request universe-directory-16; "As built" there). `liftoffTick` is `VesselRec.clearedTick`, null
+  for a craft that never left a pad AND for a piece a launcher shed. FOR THE LEAD: it is the pad's clearance,
+  which by (d) comes ~52 s after ignition; a mission time counted from it reads low by that. The tick of
+  `clampsReleased` needs a member of the row and of the storage contract.
+- **(e)** No fault found. On a private clock the hold is in place and at once (the clock is the island's alone);
+  on a cohort clock as on the live clock (behind at the window's end); on a shared clock the island leaves at
+  once for a clock of its own that holds its pilots (kind `shared` when two are aboard) and waits for the LAST.
+- **(f) THE MOVE-IN** (session-switch review 1, finding 1; `host.moveIn`). The far set does not give up an object
+  that waits for the ground of its body; `moveIn` returned, and the island the directory had opened stayed empty
+  for good. NOW: the move-in WAITS (`movingIn`: the island, and every input the directory stamps for the vessel
+  meanwhile, its pilot's seat among them; written as `host/movein/<vessel>` and restored), THE ISLAND IS HELD
+  (`awaitsMoveIn` in `step`, `advanceTo`, `land` and `waitsForTerrain`: a step answers held, the executor awaits
+  the terrain as for any hold), and the first look after the body is in MAKES IT at the tick the island stands at
+  (`moveInWaiting`: the `add` row, the kept inputs in order, the margins). A host that is being restored waits
+  for the body and makes the move-in at its first look after. TWO MORE FAULTS OF THE SAME GROUND, found by the
+  test: (i) `rehome` moved a far object between two clocks' far sets by hand and left its hold of the body
+  behind: where it went it waited for a body nobody had asked for, for good (now `FarSet.adopt` in the set it
+  enters, then `discard` in the set it leaves: only for an object that holds ground; every other object moves as
+  before); (ii) a removed far object kept its hold until a `compact` that a standing clock never makes (now
+  `discard`). AND FINDING 11 (`handingOver`): for the length of an effect that passes a vessel between an island
+  and a far set the host holds the away body under a name of its own (`handover:<body>`), so the body is not
+  given back and read again (measured in the test: `bodyLoaded` stays true across the leave and the attach; it
+  was false after each). Nothing for a home body: the three-body library never takes the path.
+  THE FIRST SEAT IS THE SAME CASE: a craft entered near an away body's ground and seated in the next call waited
+  the same way (the test's own `fly`).
+
+### 0.000000000000.B A fault of the directory found by (f)'s test: DECIDED BY THE LEAD, NOT BUILT (the next builder's first item)
+
+**THE LEAD'S DECISION (2026-12-03): A SEAT ENDS A FATE'S UNATTENDED RUN.** A craft with a pilot at its levers is
+attended, and an attended craft has no fate (U13 is the rule of unattended runs; 15.5: "attended and reserved
+vessels never expire"). When a pilot is seated on a craft whose fate has begun, THE RUN STOPS AT THE ISLAND'S
+TICK AS IT STANDS, the island leaves the fate's pacing clock for the pilot's clock (the clock the seat rules
+give her: live, or her private one) and is PACED AT 1x FROM THERE; the fate is withdrawn, and begins again by
+the ordinary rule if she leaves. NO SLICE OF THE DEFERRED LANE MAY EVER CARRY AN ISLAND THAT HAS A PILOT ABOARD:
+an assertion of the executor's scheduler (`UniverseHost.run`, where the plan's lane is `deferred`; and
+`scheduler.laneOf`) as well as the rule (`sessions.seatPilot` / `takeSeat`, case (i), with `fates.startFate`'s
+`unpaced` and `busy: 'fate'` taken back). THE FAILING TEST'S SKETCH is the scenario of
+`tests/universe/lazy-terrain.test.ts` ("the seat taken again ..."): a capsule 30 km over Iapetus at 0.6 of the
+circular speed, its pilot seated; 30 s; `u.leave('ann')`, `host.settle()` (the craft's fate begins: it is
+brought to the top of the terrain shell, 476 s ahead of the live clock, on a private clock with `unpaced:
+true`); `u.attach('ann', 'alpha')`, `host.settle()`, the move-in. TODAY: `u.plan(...)` answers `lane:
+'deferred'` for her island and `host.run` flies its last 35 s within one 0.1 s slice, into the ground. ASKED:
+after the attach her clock is not `unpaced`, the plan's lane is not `deferred`, 1 s of up-time moves the island
+120 ticks, and the row is watched for no fate while she is aboard; she leaves, and the fate begins again. (The
+test of rider (f) steps the island by hand because of this; it can use the executor once this is built.)
+
+What F9 saw, as it stands today: A PILOT WHO TAKES THE SEAT OF A CRAFT WHOSE FATE HAS BEGUN (U13) SITS ON AN UNPACED CLOCK. `fates.startFate`
+puts a passive vessel whose coast meets the ground on a private pacing clock with `unpaced: true` (nobody
+aboard: the deferred lane flies its fate as fast as the budget allows). `sessions.seatPilot`, case (i), then
+seats a pilot who attaches ON THAT CLOCK, and nothing takes `unpaced` away: the island is planned in the deferred
+lane with its pilot at the helm. Seen in the scenario of `lazy-terrain.test.ts` (a capsule 30 km over Iapetus at
+0.6 of the circular speed; the pilot leaves the seat and takes it again): the craft had been brought 476 s
+ahead of the live clock, to the top of the terrain shell, and with the executor (`run`) the island flew its
+last 35 s within one 0.1 s slice of up-time and hit the ground. The test steps the island by hand for that
+reason. Whether a seat on a pacing clock makes it a paced private clock at 1x from the craft's tick (my
+reading of U13 and U8b) is the lead's to say; the line would be in `sessions.takeSeat`.
+
+### 0.000000000000.C THE GATE
+
+See "THE DIRECTORY SEAM, AS BUILT" for the lanes at stage 1's commit (29b5da85). The riders (a) to (e): each
+ran its own files, the mutation guard, tests/unit/server and tests/unit/net before its commit (the commit
+messages say which). THE WHOLE GATE ON EVERYTHING TOGETHER, ON THE LIVE 32 BODIES, is the last paragraph of
+this section.
+
+RIDER (f) BEFORE THE ACTIVATION (the working tree at 318e3b4e with (f) and the hand-over, before the `settle()`
+road was added): the unit suites 86 files passed, 984 tests passed; the mission 38 of 39 at `d534fd6218d2189d`
+with 596,915 steps; the session's gate 774 passed; `tests/unit/server tests/unit/net` 150 passed, 1 skipped;
+AND ONE RED IN BOTH, tests/unit/session/seatAwaited.test.ts test 1 (the session package's, committed in
+318e3b4e): its premise is that the body is out after the hand-over, which (f)'s second half ended. BY THE
+LEAD'S WORD the hand-over stays and that suite goes under `switchRulesOff(['host.handOverHold'])` (the session
+builder's edit); run by F9 with that switch off for the suite: 2 green and the third, marked `it.fails`,
+PASSES.
+
+`LocalSession`'S STEP COST, A AGAINST B ON THE LIVE 32 BODIES (`out/scratch/universe-f9/ab.mjs`: two snapshots
+of a08688f8 that differ in rider (f)'s host.ts and ruleSwitch.ts alone, the harness in each in turn, four runs
+each of 30 blocks of 240 steps, a loaded machine; microseconds a step, THE LEAST BLOCK of the four runs, without
+/ with (f)): ascent 20.23 / 20.01; low orbit 6.97 / 7.02; entry 4.58 / 4.56; drogues 10.21 / 10.29; landed
+5.04 / 4.98 (the powered descent ends inside the window). NO DIFFERENCE BEYOND NOISE (0.08 us at most, both
+signs): what (f) adds to a step is two reads of a map's size. (The run before stage 1 and a run after (f) in the
+working tree, three rounds each, read 0.2 to 0.6 us apart; between them lie the session's own commit 318e3b4e
+and another hour of the machine's load: the A/B is the measurement.)
+
+**THE WHOLE GATE AT F9'S LAST CODE COMMIT, 2f541462, ON THE LIVE 32 BODIES** (a snapshot of the commit by `git
+archive`, the live library and tiles; `out/scratch/universe-f9/gate.mjs final --tree 2f541462 ...`; the log is
+`out/scratch/universe-f9/final-summary.log`):
+- THE UNIT SUITES AND THE MUTATION RUNNER (`npx vitest run tests/universe src/sim/orbit/conjunction
+  tools/dev/boundaries.test.ts tests/unit/session tests/unit/sim-island/wire.test.ts`): 90 files, 1,005 tests:
+  **1,001 passed, 2 skipped, 1 expected to fail, 1 FAILED: tests/unit/session/seatAwaited.test.ts, test 1**, the
+  session package's (its premise "the body is out after the hand-over" ended with rider (f); by the lead's word
+  that suite goes under `switchRulesOff(['host.handOverHold'])`; its builder had the edit uncommitted in the tree
+  when this ran). EVERYTHING OF tests/universe IS GREEN. (F8's count on three bodies was 951 in 83 files; since
+  then: 5 of the port, 3 of the key, 8 of the hold's four cases, 8 of the pad, 6 of the move-in, each with its
+  twins, and the session package's own new files.)
+- ONE RUN BEFORE, on a snapshot of the activation's commit with the cure's files alone (what f808928a is): 54
+  files, 806 tests, 803 passed, 2 skipped, AND ONE TIMED OUT AT ITS 30 s UNDER THE MACHINE'S LOAD:
+  `adversarial-islands.test.ts`, "a 65th vessel that comes within the join distance of an island at its budget"
+  (green in the run of the same tree ten minutes earlier and in the run above: watch it; sixty-five vessels in
+  one island on the live library are near that test's own limit when three other suites run).
+- THE MISSION: 38 of 39 at state hash `d534fd6218d2189d` with 596,915 steps (the one red: the golden's two
+  tile-identity lines).
+- THE SESSION'S GATE (session-switch 2c's command): 88 files, 790 tests: 788 passed, 1 expected to fail, 1
+  failed: the same test 1 of seatAwaited.
+- `tests/unit/server tests/unit/net`: 155 tests: 153 passed, 1 skipped, and 1 red THAT IS THE SNAPSHOT'S OWN
+  (`tests/unit/server/headSnapshot.test.ts` exports the commit with git, which a `git archive` directory is
+  not): in the tree itself that file is 3 of 3.
+- THE FIRST LANE ON RECORDS: **10,000 sequences, 599,688 operations, 91,195 vessels, 4,531 grants: THE COUNTS OF
+  THE THREE-BODY LIBRARY TO THE DIGIT**; its restore lane and the pad crowd's 1,000 sequences each, 11,835
+  kills and restores, 239,000 lines each, all equal.
+- THE PLAIN ISLAND GATE (3,000 sequences) AND THE RESTORE LANE ON REAL ISLANDS (1,000): RUNNING WHEN THIS WAS
+  WRITTEN (200 sequences, 0 failed, in the first three minutes: the live library makes the lane some 2.5 times
+  slower than the three bodies, or the machine was that loaded). Their ends are in
+  `out/scratch/universe-f9/final-summary.log` and `final-fuzzIslands.report` / `final-restoreIslands.report`;
+  if a line under this paragraph states them, it was added when they ended.
+
+### 0.000000000000.C2 THE ACTIVATION OF THE 32 BODIES AND THIS DIRECTORY'S SUITES (f808928a)
+
+tests/universe was in neither the activation's gate nor the sweep by role, and WAS RED FROM a08688f8 ON: the rig
+(`fixtures.rig`) took `system.rootId` for the Earth. On the Sun-rooted library 161 tests flew about the Sun, and
+the island fuzzer never ended (two CPU slots stood held by such runs for an hour). THE CURE, TESTS ONLY: the
+rig's `earth` and `moon` are `homeBodyId(defs)` / `homeMoonId(defs)` (src/core/defs/home.ts) when no world is
+given; `fixtures.aboutBody(rg, rec, tick)` is a row's state ABOUT ITS BODY, where 31 sites took
+`Universe.stateAt` (THE ROOT FRAME) for one; the "lost" case is about the root by role; the free-return chain's
+viewer looks 5,000 years ahead (on the Sun-rooted set that piece leaves the home body 201 days out and goes
+round the Sun: 2,048 revolutions are 2,075 years). `git grep -n "rootId\|rootBodyId\|'earth'\|'moon'" --
+tests/universe src/universe` finds nothing else that assumes a root (src/universe's own uses are of the root AS
+the root: the lost distance, the far objects' default body).
+
+**DECIDED BY THE LEAD, NOT BUILT (the next builder's second item): THE SEPARATION AND THE RELATIVE STATE OF TWO
+ROWS THAT SHARE A BODY ARE MEASURED ABOUT THAT BODY** (`UniverseCore.separation`, and the users of `stateAt` in
+src/universe that subtract two rows' states: U4's gaps, U5's distances, the placement of a jump's arrival); the
+root frame only between rows of different bodies. TODAY both are root-frame positions, an astronomical unit
+from the origin on the live library (a metre is known there to some 0.03 mm; at Pluto to a millimetre). ITS
+MEASURE IS THE TWO TOLERANCES F9 LOOSENED in `rules-u1-u5.test.ts` (the lead accepted them for tonight): the
+separation of the returning owner's ship from the squatter's, 60 m to 0.05 mm (it was 0.5 um; measured 3 um
+off), and the move to clearance, to 0.1 mm (it was 1 um; measured 13 um off). They go back to 0.5 um and 1 um
+with the change. It changes numbers at thresholds: a step with the whole gate, the fuzzers' seeds and the
+mutation runner, with what moved named.
+
+THE LONG LANES ON THE LIVE LIBRARY fly about a home body that goes round the Sun (root-frame arithmetic, see
+above). THE FIRST LANE'S COUNTS ARE THE THREE-BODY LIBRARY'S TO THE DIGIT (the gate's paragraph above); whether
+the island gate's are (120,000 operations, 391 U5 pairs, 17,930 grants, 5,303 denials at 29b5da85 on three
+bodies) is in the gate's last line when that lane has ended: a count that differs there is the root frame's
+arithmetic at a threshold, and the measure of the decided change above.
+
+### 0.000000000000.D NOT DONE BY F9, in the order a successor takes it
+
+0. **THE TWO DECISIONS OF THE LEAD ABOVE**: a seat ends a fate's unattended run (0.000000000000.B); two rows
+   that share a body are measured about that body (0.000000000000.C2).
+1. **THE SEAM, STAGES 2 TO 4** ("THE DIRECTORY SEAM", AS DESIGNED, below).
+2. **RIDER (g), request universe-directory-17** (netcode-client, two items; NOT SMALL). What F9 established by
+   reading, no code: ITEM 1 (an input stamped after the tick a warp takes the vessel out of its island is
+   answered applied and never applied): `UniverseHost.input` answers from `holder.acceptInput` (the applied tick is
+   the stamp, or the island's tick) and the island QUEUES an input stamped ahead; a rate above the physics warp
+   then hands the vessel to the directory (`handover` away from the island, `islandInput remove`) at the island's
+   tick, and the island's queue goes with the island (`islandClosed`). Nothing answers the queued input again.
+   The request's (b) is the smaller cure and stays inside the one rule engine: when a vessel leaves its island
+   with inputs of its seat still queued for later ticks, the host tells each as NOT applied (a new member of
+   `HostListener`, or `inputApplied` with a null tick) and `HostMessages` turns it into `commandResult ok: false`
+   / protocol 7's `inputDropped { reason: 'refused' }`; whether the island exposes its queue by account is
+   island-core's API to check first (src/sim/island is signed). ITEM 2 (the route at the boundary):
+   `UniverseHost.input` rouses the island to its clock's tick and applies at `max(stamp, island.tick)`; an input
+   that finds the island AT its stamp is applied at once (no step of a resting island), one that finds it before
+   is queued (one step at the stamp). The acknowledgement can carry the route without a wire member, as the
+   request says: `HostListener.inputApplied` gains "applied at once" (the island stood at the stamp), and the
+   session layer's server half (`ServerSession.inputApplied`, server-persistence) puts it in `InputAckMessage.late`
+   with `appliedTick` equal to the stamp. So: NO WIRE MEMBER for either item; one argument more on the host's
+   `inputApplied` tell, and the server's builder's line in src/net/session/server.ts.
 
 ## 0.00000000000 BUILDER F8 (WHAT THE FIRST SERVER AND THE FIRST PREDICTING CLIENT FOUND, 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
 
@@ -283,6 +500,151 @@ ships, pads, roster, the queue) into workers: `HostMessages` divides along the l
 and those, later. Not change `LocalSession`, nor accept a step whose golden moves. Not start with (6). **My
 recommendation: steps (1) to (3) are safe to build at any time and decide nothing; (4) and (5) are the answer to
 "a worker dies, the directory survives" at K = 0; the asynchronous form waits for a measured need.**
+
+### THE DIRECTORY SEAM, AS BUILT (builder F9, 2026-12-03; the lead adopted the recommendation as written)
+
+**STAGE 1, THE TYPE: BUILT (29b5da85).** `src/universe/port.ts`: `DirectoryPort`, an interface `Universe`
+satisfies as it is (a compile-time line says so), and `UniverseHost.u` / `HostOptions.universe` typed against
+it. **59 MEMBERS: 27 calls** (`Pick<Universe, ...>` of `DIRECTORY_PORT_CALLS`: a signature that changes on
+`Universe` changes on the port), **18 tables and fields** (`DIRECTORY_PORT_FIELDS`; the tables as `ReadonlyMap` /
+`ReadonlySet`), **14 calls of a holder** (`DIRECTORY_PORT_HOLDER_CALLS`: all of `HolderCalls` but `commit`).
+56 are reached by host.ts directly, F8's count; three through functions the host hands its port to
+(`chainOf` by `clockPlan.localState`, `pads` and `touch` by `pads.padsOf`), whose parameters are now typed by
+the part they read (`Pick<UniverseCore, ...>`: also `screening.bandOf`, `pads.clearOfPad`, `pads.threatensPad`).
+NO STATEMENT OF host.ts CHANGED (its import, two types, one cast that went). BESIDE THE HOST, the in-process
+callers that need the directory ITSELF take it by `localDirectory(host)` (port.ts: the `Universe` where the
+port is one; it throws over a mirror): `messages.shipsOf`, `messages.assemblyViewOf`, `HostMessages`' own
+handle, and six functions of `sessionSupport.ts`. `islandEnterOf`, `islandOpOf` and `assemblyOf` read the port.
+**THE SURFACE CANNOT GROW UNSEEN** (`tests/universe/port.test.ts`, 5): host.ts names no `Universe`,
+`HeldUniverse` or `UniverseCore`; every member it reaches on `u` is on the port and every member of the port
+is reached; the port is handed to those functions and no other; the count is 59; and A HOST BEHIND A PROXY
+THAT THROWS AT ANY OTHER MEMBER (`tests/universe/portRig.ts`, `strictPort`) flies two pilots under thrust
+beside parked ships with the range's duties on, is killed and restored, and ends in the state of the host
+that holds the `Universe` itself. `HOST_RIG_PORT=strict` (or `hostRig`'s option `port`) puts that proxy under
+any suite or lane of tests/universe.
+
+THE GATE AT 29b5da85. In the working tree before the commit: `typecheck:paths src/universe src/session
+tests/universe` OK; the unit suites with the mutation runner (`npx vitest run tests/universe
+src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session tests/unit/sim-island/wire.test.ts`)
+84 files, 955 passed, 2 skipped; the mission 38 of 39 at `d534fd6218d2189d` with 596,915 steps; the session's
+gate (session-switch 2c) 84 files, 758 passed; `tests/unit/server tests/unit/net` 149 passed, 1 skipped. THE
+LONG LANES, on a snapshot of the commit (`git archive`, so that the working tree could move on;
+`out/scratch/universe-f9/gate.mjs --tree <commit>`): the plain island gate 3,000 sequences, 0 failed, EVERY
+COUNT F8'S TO THE LAST DIGIT (120,000 operations, 565,061 s, 28,931 vessels, 391 U5 pairs, 17,930
+reservations granted, 5,303 denied); the restore lane on real islands 1,000 sequences, 6,002 kills and
+restores, 39,994 operations compared, 0 differ; the first lane 10,000 sequences, 599,688 operations, its
+restore lane and the pad crowd's 1,000 sequences each, 11,835 kills and restores, 239,000 lines each, all
+equal; AND THE ISLAND GATE'S FIRST 300 SEQUENCES BEHIND THE THROWING PROXY (`HOST_RIG_PORT=strict`): green,
+nothing beyond the port was reached. `LocalSession`'s step cost before stage 1 (`out/scratch/universe-f9/
+stepCost.ts 40 240 3`, the session alone since the single-clock host is gone; a shared machine; microseconds a
+step, the median of the blocks, three rounds): ascent 26.73 / 22.39 / 20.70; low orbit 7.44 / 7.05 / 6.78;
+entry 4.49 / 4.39 / 4.44; drogues 10.84 / 9.99 / 9.79; powered descent 58.53 / 56.07 / 55.69; landed 5.70 /
+5.18 / 4.94 (the least block: 17.96, 6.55, 4.25, 9.13, -, 4.70).
+
+**STAGES 2 TO 4: NOT BUILT. AS DESIGNED, for whoever builds them** (F9 read every site; nothing below is code).
+
+STAGE 2, WHAT IS LEFT OF THE READ SITES. The tables are read through the port already (read-only by type).
+What still reaches INTO the directory by reference, each a small accessor `Universe` gains and the port names
+instead (in process they answer the records themselves):
+- `padsOf(u)` (host.range: the pad's point and keep-out; it MAKES the directory's pads at a first look and its
+  timetables call `u.touch`): a method `Universe.padPoints(): ReadonlyMap<string, PadPoint>` (`PadPoint` = the
+  five facts of a `PadRec` the host reads: body, latitude, longitude, altitude, keep-out radius); `pads` and
+  `touch` leave the port.
+- `localState(u, rec, tick)` (it extends the forecast chain, which is state: `chain/<vessel>`): a method
+  `localState(rec, tick)`; `chainOf` leaves the port.
+- `u.chains.delete(id)` (host.settled, after `setState`): a method `discardForecast(vesselId)`; `chains` leaves.
+- THE HOST WRITES THREE FIELDS OF RECORDS IT READ: `rec.bodyId = ...` of an island (the `islandOpen` effect and
+  a frame change in `absorb`: host.ts 1487 and 2310 at 29b5da85), `row.integrated = false; row.inContact =
+  false` (host.settled, 2961), `clock.limitedBy = { ..., text }` (the terrain hold's words, 3251), and it takes
+  the island's input numbers from the record (`rec.inputSeq++` in `reseat`, 1841). Each becomes a call
+  (`islandBody(islandId, bodyId)`, `rowSettled(vesselId)`, `clockHeldText(clockId, text)`, `nextInputSeq(
+  islandId)`): over a mirror a write to a mirrored record is lost. FIND THE REST BY TYPE, not by eye: give
+  the port's tables deep-read-only records (`ReadonlyMap<string, DeepReadonly<IslandRec>>`); the compiler then
+  names every write, and the calls that take a record (`stateAt(rec)`, `ownersOf(rec)`, `setState(rec)`,
+  `tickOf(clock)`) need their parameters stated on the port (a class with private members is not assignable
+  from its mapped type).
+- `effects`: the host asks only whether there is any (`effects.length`): type it `{ readonly length: number }`.
+- `HostMessages` IN TWO HALVES, by the type of their handle: what compiles against `host.u` (the port) is THE
+  ISLAND'S STREAM (`islandEnterOf`, `islandOpOf`, `islandKeyOf`, `islandDeltaOf`, the control frames, `seen`,
+  `foretell`, the acknowledgements' ticks); what needs `localDirectory(host)` is THE DIRECTORY'S DOCUMENTS
+  (census, ships, pads, roster, clocks, prompts, offers, the feed's names, `durableTickOf`). Name them in the
+  class (two handles: `port` and `directory`) and let the compiler draw F8's line.
+
+STAGE 3, THE MIRROR IN THE SAME ISOLATE (`src/universe/mirror.ts`: `DirectoryEndpoint` on the directory's
+side, `MirrorPort implements DirectoryPort` on the host's; `HOST_RIG_PORT=mirror` in `portRig.ts` puts it under
+every suite and lane; the transport of the suites passes every message through `structuredClone`, which severs
+every reference and throws at a function or a class instance):
+- THE TABLES: the mirror keeps its own `islands`, `vessels` (real `VesselRec` instances, `watch` null),
+  `clocks`, `pilots`, `shells`, `wanderers`, `shellSeq`, `live`, `rules`. A REPLY CARRIES THE RECORDS THAT
+  CHANGED, whole, and the mirror PATCHES THEM IN PLACE (the same object for the same id while it lives, sets
+  and maps patched member by member in the directory's order): the host holds records across calls (`rec` read
+  before `holder.report`, `rec.heldFor` read after) and walks sets while it calls.
+- WHICH RECORDS CHANGED: the endpoint taps the directory's own change marks on that one instance (`touch(table,
+  key)`, the two row sets `changed.rows` / `changed.mirrors`), adds for every marked row its island and its
+  clock before and after (their `vessels` sets are derived and marked by nobody), compares each candidate's
+  encoding with what it last sent, and sends what differs. The passive index (`shells`, `wanderers`) is sent
+  whole per body when a marked row's membership changed. A VERIFY MODE (suites only) compares every mirrored
+  record with the directory's after every call and throws at a field no mark covered: build it first.
+- THE CALLS: every call is a message `{ call, args }` with records named by id (`setState(rec)`, `stateAt(rec)`,
+  `ownersOf` and `pilotsAboard` are answered from the mirror; `islandRec(id)` is a call, because it marks
+  `look`, which is written at every touch); `plan(budget, factsOf)` carries the facts of every island the host
+  holds (the directory asks them in id order; `factsOf` is pure); `write(w)` carries bytes.
+- THE TWO CALLS BACK (`hostWrites.write`, `.unwritten`: the directory asks its host for the islands' rows at
+  the head of EVERY `flush`, whoever flushes): a flush the host asks for carries the host's rows with it; a
+  flush made on the directory's side is a call back to the mirror, synchronous in one isolate. THE JOURNAL'S
+  ROWS DEPEND ON WHEN `writeAhead` RUNS (one `step` row per batch): it must run exactly where it runs in
+  process, never "at every exchange".
+- NEWS FROM OTHER CALLERS (a session's `attach` between two calls of the host): the suites call the directory
+  and then the host; the mirror pulls before a read when the endpoint's count of marks moved.
+
+STAGE 4, THE EXCHANGE. MEASURED AGAIN BY F9 (`SEAM_REPORT=1`, the tree of rider (f)): the same 26.1 calls and
+55.0 reads per 33 ms slice of the executor (83.1 reads beside eight parked ships), the directory's share 11 %
+of 0.11 ms (two pilots coasting), 10 % of 0.11 ms (under thrust), 72 % of 0.35 ms (beside eight parked ships).
+F8'S "4 REPORTS A CONTROL TICK" ARE 4 PER SLICE, ONE PER ADVANCE: in the measured scenarios every advance of
+the island runs `upkeep` (`after`: on a rails landing, at a tick that is a multiple of four, at a pending merge
+tick). F9 DID NOT ESTABLISH WHICH of the three it is there: it is the first thing stage 4 looks at, because an
+island that is stepped reports once in four steps. The polls go by what a
+reply carries: every reply ends with a status (`effects` pending, the next timer's up-time, the sweep's due
+wall time, `decided`), and the mirror answers `effects.length`, `timersDue()`, `run()` with nothing due,
+`drainEffects()` with nothing pending and `sweepIfDue()` when not due FROM IT, with no message (each of those
+is a no-op in the directory: checked in core.ts). `timersDue` needs the up-time: the mirror reads the same
+injected time source (a clock every isolate can read with the directory's base), not a record. WHAT MUST STAY
+A BLOCKING CALL OF ITS OWN: `holder.report` (its `false` holds the island at this tick, U4; its effects are
+carried out before the next step), `plan` (once a pass), `drainEffects` WHEN something is pending (the
+effects stay the directory's until the host takes them: an effect handed to a worker in a reply and not yet
+carried out would die with the worker, and a batch written in between would not hold it: 15.4), `acceptInput`,
+`admit`, `reserve`, the merges. So the steady state is ONE EXCHANGE PER ISLAND PER CONTROL TICK (the report)
+AND ONE PER PASS (the plan); "one exchange per WORKER per control tick" would need the reports of a worker's
+islands in one message, which changes the order of calls between islands (in process the executor brings
+island A to its plan, reports it and carries out what follows before island B moves): a decision about
+order, not built and not recommended without the lead's word.
+
+THE TRANSPORT CONTRACT FOR THE REAL WORKER (stage 5, with the server's builder; as designed, not built):
+1. ONE WAY UP, `Exchange = { worker, seq, calls: Call[] }`, structured-clone-safe (ids, numbers, plain
+   objects, `Uint8Array` for journal rows and checkpoints, TRANSFERRED); the directory side applies the batches
+   in the order (tick, worker, island, seq), never in the order of arrival.
+2. ONE WAY DOWN, `Reply = { seq, answers: Answer[], changed: { islands, vessels, clocks, pilots, shells,
+   wanderers, shellSeq, rules }, status: { effects, timerUpMs, sweepWallMs, decided }, upMs }`: the records
+   that changed since this worker's last reply, whole, in the worker's scope (v1: every row; the narrowing to
+   the neighbour lists is the first optimisation).
+3. THE WORKER WAITS on a shared `Int32Array` cell (`Atomics.wait`) for its reply and steps nothing meanwhile:
+   the barrier is the call (K = 0). The main thread wakes it with `Atomics.notify` after it has posted the
+   reply.
+4. THE MAIN THREAD IS LATE: the worker's islands stand; when the reply comes, the executor's own measure says
+   so (`run`: an island short of its due tick is `behind`, U18, `holder.fallBehind(island, rate, 'overload')`),
+   exactly as an overloaded isolate today. No timeout decides anything.
+5. THE BATCH: `flush` is a barrier operation. A flush the worker's host asks for carries that host's rows; a
+   flush the main thread makes asks every worker whose reports it has taken since their last rows for
+   `writeAhead` in its next reply and writes when it has them. ONE batch sequence, the directory's.
+ENTRY POINTS server/ would call: `new DirectoryEndpoint(universe)` and `endpoint.handle(exchange): Reply` on
+the main thread; `new MirrorPort({ defs, system, time, send })` and `new UniverseHost({ universe: port, ... })`
+in the worker; `UniverseHost.emigrate` / `immigrate` move an island by value already.
+
+WHAT I WOULD WARN THE SERVER'S BUILDER ABOUT: (1) the host mutates four fields of records it read (stage 2's
+list): a mirror that is not given calls for them diverges silently; (2) `islandRec(id)` and `padsOf(u)` look
+like reads and write; (3) effects are the directory's until drained: do not hand them out in replies; (4)
+`writeAhead` at every exchange changes the journal's rows; (5) the neighbour scan walks every passive row of a
+body (`shells`, `wanderers`): a worker's mirror is every row until the scan itself is narrowed.
 
 ## 0.0000000000 BUILDER F7 (THE SHORT LIST AFTER REVIEW 2, 2026-12-02). It overrides everything below where they differ; 0.00000000000 overrides it
 
