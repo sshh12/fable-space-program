@@ -115,7 +115,8 @@ describe('the idle state at the warm level: combined shape, host stack', () => {
 
     // THE FIRST DEPLOY AFTER THE SPELL, on the pad the first pilot left.
     const after = await deploy('IDLEC', pads[2] ?? pads[0]!);
-    const awake = await ops();
+    let awake = await ops();
+    await until('the metrics of the shard awake again', async () => ((awake = await ops()), awake.shard!.ground.awake && awake.shard!.sessions === 1 && awake.shard!.ground.sites.length > 0), 10_000, 300);
     expect(awake.shard!.ground.wakes).toBeGreaterThanOrEqual(2);
     report.afterTheSpell = { onlineMs: Math.round(after.onlineMs), deployMs: Math.round(after.deployMs), wakeMs: Math.round(awake.shard!.ground.lastWakeMs), siteMs: Math.round(awake.shard!.ground.lastSiteMs), laterThanABusyDeployMs: Math.round(after.deployMs - two.deployMs), laterToOnlineMs: Math.round(after.onlineMs - two.onlineMs) };
     write();
