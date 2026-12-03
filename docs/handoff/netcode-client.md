@@ -3,27 +3,51 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-MEASURED MISSES, FIRST (each is said again where it belongs):
+MEASURED MISSES, FIRST (builder 3, 2026-12-03; each is said again where it belongs):
 
-1. **THE FIRST ACCEPTANCE ROW IS NOT MET AT 150 ms FOR THE ENTRY**: with no stall on the link the entry has 20
-   corrections beyond tolerance, the largest 8.8 mm, and a lever sample taken for lost (the ascent and the
-   powered descent have none: 0 corrections). With stalls the descent at 150 ms has 4 corrections of 0.23 mm
-   more than a second after a stall. All 18 flights (three flights, six profiles) COMPLETE.
-2. **IN THE POWERED DESCENT THE REPLICA IS NOT THE SERVER'S ISLAND TO THE BIT at 300 ms and at both stall
-   profiles**: 14 settled control ticks agree, then none (of 4,049 to 8,202), though the craft is drawn within
-   5 mm of the server's all the way down (97 mm at 300 ms with stalls). Not found why. At 0, 50 and 150 ms
-   45 of about 6,000 differ. In the entry 3 to 12 of 30,700 differ.
-3. **A LEVER SAMPLE IS TAKEN FOR LOST in flights with no stall** (entry at 0 and 150 ms, descent at 50 and
-   150 ms: one each; 19 and 30 in the descent with stalls). Every one costs two seconds on levers the server
-   does not hold. Believed, not shown: the clock changes its rate under the client at a warp's end (request
-   server-persistence-3).
-4. **NOT REACHED**: steps (iii) but for the two-pilot line, (iv), (v), (vi) of the lead's order: the near
-   tier and the observed flight's bounds, the census and its poller, reconnect and resume as tests, the
-   endpoint document, identity, the planning providers, the main-thread costs, the browser line, labs/net.
+1. **ONE FLIGHT OF 18 ASKS FOR ITS ISLAND AGAIN: THE POWERED DESCENT AT 150 ms WITH STALLS** (the flights' line
+   is RED on that row; it holds "no resync asked", which is stricter than the brief's row, and the brief's
+   row itself is met by all 18: section "Acceptance table"). After a stall's late levers the replica has made
+   ONE STEP MORE than the server's island (`stepCount` 117 against 116 at the first control tick that differs,
+   112624119128; propellant 224.5912 against 224.5921), 0.2 s later `islandSlow` sees the propellant twice
+   and the island is asked for (a `resync` of protocol 7: the island in the next frame, no reconnect, the
+   largest correction of the flight 3.7 mm). It is the case of request universe-directory-17, item 2 (an
+   input that reaches the island as it stands at its stamp is applied at once, the acknowledgement says
+   "stamped", the replica had queued it and stepped for it): HELD TO BE THAT, NOT SHOWN TO BE (the input
+   that did it was not singled out). On the tree without the drain (583cd261) the same flight did not ask.
+2. **THE CRASH PICTURE AT 300 ms AND WITH STALLS IS NOT WHOLLY DRAINED, AND A CANOPY STAGED INTO THE FLOW IS NOT
+   DRAINED AT ALL** (section "The picture of a crash": the table). The watch of the seeded landers arms with
+   less than two seconds to the ground, and the drain takes two for 400 ms.
+3. **THE ZERO-REVERSAL LINE HAD ONE FAULT IN ITS FIRST 180 SEEDS ON THE DRAINED TREE** (seed 121: two reversals;
+   point 29: found, mended, a test of its own) AND WAS FLOWN AGAIN FROM SEED 0: the line under the acceptance
+   table says how far it came and on which commit.
+4. **NOT REACHED BY BUILDER 3** (the context went to the three rows, the crash picture, protocol 7 and
+   `dispose`): everything of the lead's order from (iii) on. The observed flight and the near tier, the stores
+   and the poller, the clock states as tests, reconnect and resume as tests, the endpoint document, identity,
+   the planning providers and their chooser, the main-thread costs, the browser line, labs/net. Nothing ran
+   in a browser or on a stack.
+5. **NOT DONE THOUGH FOUND**: `PredictingReplica.checkSlow` decodes a second island to compare and disposes it,
+   which DROPS THE TERRAIN SLOTS of the live island's vessels (they share the policy and the slot names); the
+   live island asks again at its next step. No flight shows a cost; it is wrong and untested.
 
 ## STATE: the newest line is the truth
 
-- 2026-12-03, builder 2, AT ITS STOP (commit 19d13acc and this hand-off). The suite: `npx vitest run src/client
+- 2026-12-03, BUILDER 3, AT ITS STOP (commit c3eecd81 and this hand-off). The suite: `npx vitest run src/client
+  tests/unit/client tools/dev/boundaries.test.ts` 13 files, 161 passed and 1 expected fail (the failing case
+  of request universe-directory-17, item 1: it turns the suite red the day the universe applies what it
+  answered, and `PredictingReplica.leftAt` goes with the marker). Typecheck of src/client, tests/net/client,
+  tests/unit/client OK. THE WIRE IS PROTOCOL 7 and the client has taken it (point 27). What changed, by the
+  lead's word to builder 3:
+  THE THREE UNEXPLAINED ROWS: found and cured, each a fault of the CLIENT's prediction and none of the
+  universe's, the wire's or the island's (points 21 to 24). The entry at 150 ms: 1 correction of 0.06 mm (was
+  20 beyond tolerance, 8.8 mm). The descent at 300 ms: 0 corrections and the server's island at every settled
+  control tick but the 45 of the touchdown's rest timer (was 14 of 8,202). No lever is taken for lost in any
+  flight (was one in four flights without a stall, 19 and 30 with stalls). Two findings about the universe on
+  the way: request universe-directory-17.
+  THE CRASH PICTURE BY THE LEAD'S RULE (points 25, 26; the section and its table).
+  PROTOCOL 7 (point 27), `resynced` on the contract (point 25), `dispose` (point 30).
+  Nothing is running but the line named under the acceptance table, if it says so.
+- 2026-12-03, builder 2, AT ITS STOP (commit 19d13acc and its hand-off). The suite: `npx vitest run src/client
   tests/unit/client tools/dev/boundaries.test.ts` 10 files, 149 passed and 2 expected fails (the failing
   cases of requests universe-directory-15 and server-persistence-3: each turns the suite red the day its
   request is built, and its marker goes). Typecheck of src/client, tests/net/client, tests/unit/client OK.
@@ -51,7 +75,7 @@ with 5 % of the sends starting a stall of 200 ms; `roundTripProfile` of src/net)
 
 | Row of the brief | Command | Result |
 |---|---|---|
-| Solo ascent to orbit, entry and a lunar touchdown at 150 ms: no correction above tolerance outside the first second after a stall; count and size per latency; at 300 ms with stalls the flight completes | `NET=1 FLIGHT_REPORT=out/scratch/netcode-client/flights.jsonl npx vitest run tests/net/client/flights.test.ts` (resumable by flight and profile; `FLIGHTS=`, `FLIGHT_PROFILES=`); 450 s of one core for all 18 | COMPLETES 18 OF 18; NOT MET AT 150 ms FOR THE ENTRY (miss 1). The table below. The test is RED on these flights (it holds the row as written) and stays red until the entry's corrections are understood. |
+| Solo ascent to orbit, entry and a lunar touchdown at 150 ms: no correction above tolerance outside the first second after a stall; count and size per latency; at 300 ms with stalls the flight completes | `NET=1 FLIGHT_REPORT=out/scratch/netcode-client/flights.jsonl npx vitest run tests/net/client/flights.test.ts` (resumable by flight and profile; `FLIGHTS=`, `FLIGHT_PROFILES=`); 450 s of one core for all 18 | MET AS THE BRIEF WRITES IT, by all 18 flights on both trees flown (583cd261 without the drain: the test GREEN, 18 of 18; 76149bbb with the drain, the table below): every flight completes, NO correction beyond tolerance at all without stalls (the largest of any flight 0.10 mm), none outside a stall's second with stalls. THE TEST IS RED ON ONE ROW of the drained tree: it also holds "no resync asked", and the descent at 150 ms with stalls asks once (miss 1). |
 | ZERO REVERSALS in 1,000 seeded runs of staging, overheating at the limit and a hard landing at crash tolerance, at every latency profile | `NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=out/scratch/netcode-client/reversals.jsonl npx vitest run tests/net/client/reversals.test.ts` (resumable); the slice of 18 in `npx vitest run tests/unit/client/reversals.test.ts` | MET by builder 1 on 86518a94 (1,000 of 1,000, its second pass; the reading: 1,000 runs IN ALL, 55 or 56 of each of the 18 combinations). FLOWN AGAIN by builder 2 as the tree changed: the line under the table says how far. THE ONE WAY KNOWN TO MAKE A REVERSAL is outside these runs: a lever sample the gateway drops without a word (`tests/unit/client/lostLever.test.ts`: nine ignitions shown that the server never made; request server-persistence-3). |
 | Two NetSessions in one island: both draw both vessels at the same predicted tick; a 0.04 m/s^2 RCS input by one mispredicted by the other by less than 1 mm at 150 ms | `npx vitest run tests/unit/client/twoPilots.test.ts` | MET since a765a60b: 0.659 mm (0.462 mm measured at the 0.028 m/s^2 the thrusters gave). Both replicas the server's island at 277 of 277 settled control ticks, each pilot draws its own craft exactly. |
 | Warp at 10,000,000x: a stop lands within one presentation frame of the tick displayed when the key was pressed | `npx vitest run tests/unit/client/warp.test.ts` | MET: the server's clock runs at 1x from ONE TICK before the tick displayed at the press (a presentation frame at that rate is 20,000,000 ticks); nothing is drawn past it (365 ticks in the three seconds after: 1x and the lead). At 10,000,000x the craft is drawn within 0.025 mm of the directory's own conic at the same tick; at 50x in a low orbit within 0.43 mm, never past `untilTick`, at most one tick ahead of the schedule; one key press is one time request. |
@@ -65,8 +89,43 @@ with 5 % of the sends starting a stall of 200 ms; `roundTripProfile` of src/net)
 | (the lead's note) nothing depends on which definition library is live | `npx vitest run tests/unit/client/stagedLibrary.test.ts` | green on HEAD: one flight on data/staged over the live library (32 bodies). src/client names no body; the new tests take their bodies from the scenarios (the warp test: the root of the body tree, whichever it is) |
 | Conformance of the fake session's line on `NetSession` | `npx vitest run tests/unit/client/conformance.test.ts` | section "Conformance" below: seven situations equal to the bit but for 13 stated rows; the ascent by shape |
 
-THE SOLO FLIGHTS (the scripted mission pilot of src/pilot at the levers, `physicsWarp: false`; entry and
-descent on 19d13acc, the ascent on e34da415: it makes no time request, and nothing it uses changed after).
+THE SOLO FLIGHTS ON THE DRAINED TREE (builder 3; all 18 on 76149bbb, report
+`out/scratch/netcode-client/b3-flights2.jsonl`; c3eecd81 adds `dispose` and changes no flight; the scripted
+mission pilot of src/pilot at the levers, `physicsWarp: false`). "Dropped": lever samples the gateway said it
+dropped (`inputDropped`; in the descent with stalls they are bursts over its input rate after a stall); none
+is taken for lost any more. Builder 2's table stands below this one for the comparison.
+
+| Flight (s of flight) | Profile | Corrections: all / beyond / largest | Outside a stall's second | Re-timed / levers lost | Settled control ticks equal to the server's | Own craft drawn within |
+|---|---|---|---|---|---|---|
+| ascent to the parking orbit (593; 1 islandEnter) | rtt0 | 0 | 0 | 0 / 0 | 3,361 of 3,361 | 0 |
+| | rtt50 | 0 | 0 | 0 / 0 | 1,782 of 1,782 | 0 |
+| | rtt150 | 0 | 0 | 0 / 0 | 1,782 of 1,782 | 0 |
+| | rtt300 | 0 | 0 | 2 / 0 | 3,324 of 3,324 | 0 |
+| | rtt150-stalls | 59 / 44 / 61.0 mm | 0 | 62 / 0 | 1,846 of 1,846 | 61.0 mm |
+| | rtt300-stalls | 1,559 / 441 / 114 mm | 0 | 1,753 / 0 | 3,938 of 3,938 | 130 mm |
+| entry to the ground of the flat sea (1,342; 2 islandEnter; 2 or 3 time requests: the pilot's live lever ends its warp, point 21) | rtt0 | 0 | 0 | 0 / 0 | 30,698 of 30,703 | 0 |
+| | rtt50 | 1 / 0 / 0.02 mm | 0 | 0 / 0 | 30,695 of 30,700 | 0 |
+| | rtt150 | 1 / 0 / 0.06 mm | 0 | 0 / 0 | 30,815 of 30,818 | 0 |
+| | rtt300 | 1 / 0 / 0.10 mm | 0 | 5 / 0 | 30,682 of 30,688 | 0.02 mm |
+| | rtt150-stalls | 22 / 1 / 0.29 mm | 0 | 35 / 0 | 30,540 of 30,546 | 0.48 mm |
+| | rtt300-stalls | 44 / 1 / 0.20 mm | 0 | 111 / 0 | 30,683 of 30,687 | 0.20 mm |
+| powered descent to the lunar ground (1,227; 2 islandEnter; 3 time requests) | rtt0 | 0 | 0 | 0 / 0 | 5,978 of 6,024 | 0 |
+| | rtt50 | 0 | 0 | 0 / 0 | 5,946 of 5,991 | 0 |
+| | rtt150 | 0 | 0 | 0 / 0 | 5,928 of 5,973 | 0 |
+| | rtt300 | 0 | 0 | 4 / 0 | 8,098 of 8,143 | 0 |
+| | rtt150-stalls | 44 / 8 / 3.67 mm | 0 | 149 / 0 | 4,400 of 4,448 | 3.67 mm; ONE RESYNC (miss 1), 3 islandEnter |
+| | rtt300-stalls | 338 / 67 / 3.57 mm | 0 | 667 / 0 | 6,804 of 6,849 | 3.90 mm |
+
+What the drain changed in these flights against 583cd261 (the same tree without it, report
+`b3-flights-583cd261.jsonl`): the own craft of the descent is drawn EXACTLY at touchdown (it was 4.8 mm off:
+the picture ran ahead of the server's verdict), and the largest correction of the stalled flights fell (the
+ascent at 300 ms with stalls: 1.197 m to 0.114 m; the descent: 73 mm to 3.6 mm): near the ground the picture
+shows what the server has. The 45 (46, 48) control ticks of the descent that differ are the touchdown's
+(point 28); of the 3 to 6 of the entry the first is a tick at which the server took a member out of its
+island after the frame (point 15: the replica holds two members there, the server one), the others are in
+the last second before the ground and were not decoded.
+
+BUILDER 2's TABLE, for the comparison (entry and descent on 19d13acc, the ascent on e34da415; `physicsWarp: false`).
 "beyond" = corrections beyond the comparison tolerance in position (0.2 mm); "outside" = those more than a
 second after a unit of the link that a stall held arrived. READ THE STALL COLUMNS WITH THIS: at 5 % of 60
 sends a second about 17 units a second are held by a stall, so almost no second of a stall profile is
@@ -215,6 +274,104 @@ Builder 2's, each found by a test of this round:
     the last REPORTED one but is what the replica already holds (the key after that helm's stage command)
     costs one restore that moves nothing (`tests/unit/client/replica.test.ts`, "ANOTHER HELM").
 
+Builder 3's (2026-12-03), each found by tracing a row of the flights' table to its seed and tick:
+
+21. **ABOVE THE PHYSICS WARP THE SESSION GIVES NO INPUT** (`NetSession.cruising`; ARCHITECTURE 6.1, U7: an
+    attended vessel above 4x is held by the directory and "its island is materialised ... before any control
+    input is accepted"). The server answers a seat command there "Not aboard a vessel in flight" and does not
+    take a lever sample (silently until protocol 7). The client used to apply both to the island it still
+    held. THIS WAS MISS 1 AND MISS 3 OF BUILDER 2: the mission pilot's roll lever given at 10x was in the
+    replica and in no server, the craft was drawn 7 to 9 mm off in the first frames of its island and 0.2 mm
+    off at every delta until the lever was "taken for lost" two seconds later; and each navball reference
+    the server refused (43 in the entry) was a restore of a rails state at 100x, 0.2 to 0.4 mm of float
+    noise each. NOW: from the moment a request that leads onto the directory's rails is sent (a rate above
+    the physics warp, a warp to a tick, a jump) until a clock at or below the physics warp has come, a seat
+    command is refused BY THE SESSION with the reason ("Not above 4x warp: the vessel is on rails"), no
+    lever is sampled or sent, and A LIVE LEVER ASKS FOR 1x as a `LocalSession`'s `liveInput` does (once
+    until answered); the lever goes out with the first turn in the island. `tests/unit/client/cruise.test.ts`.
+22. **THE VESSEL LEAVES ITS ISLAND AT THE FIRST TICK OF THE CLOCK THAT GOES ABOVE THE PHYSICS WARP**
+    (`PredictingReplica.leftAt`). A rate request that raises the rate takes effect at the server's tick on
+    arrival, which is BEFORE the stamps of what the pilot gave in the same instant (the lead). The server
+    queues those inputs, answers them "applied at their stamp", hands the vessel to the directory before
+    that stamp, and they never happen (request universe-directory-17, item 1, with its failing case). The
+    replica is put back to that tick without them, whatever was answered. Before: SAS shown on through a
+    whole cruise that the craft did not have, and 110 mm between the held picture and the island the cruise
+    ended with. THE DAY THE UNIVERSE APPLIES WHAT IT ANSWERED, `leftAt` MUST GO (it would take back what did
+    happen): the `it.fails` of cruise.test.ts turns red that day.
+23. **THE PILOT'S TURN IS TAKEN WHERE ITS STAMP CAN BE ON TIME** (`NetSession.onTime`). A frame that catches
+    up (the first frame of an island the server made a way of the wire ago; a frame that came late) steps
+    through control ticks that are in the server's past by the time anything stamped with them arrives. The
+    turn is given only at a tick within the margin the lead aims for (one control tick of up-time, and a
+    tick) of the aim; an island on rails is first brought to the tick before the aim, so the turn there is
+    stamped WITH the aim. Before: the entry's two SAS commands stamped 75 ticks behind in the first frame at
+    4x. AND THE ROUTE AMBIGUITY (request universe-directory-17, item 2): an input that reaches the server as
+    its island stands AT the stamp is applied at once, one that came before is queued and a coasting island
+    makes a step for it, the acknowledgement names both "stamped", and the two routes do not leave the same
+    island. A stamp that is never behind the aim has a margin of four ticks on a link without stalls, so the
+    case needs a stall; with one, the replica is within tolerance and not the server's to the bit until
+    `islandSlow` sees it (a `resync`).
+24. **A STOP ASKED INSIDE THE PILOT'S TURN HOLDS THE DISPLAY IN THAT FRAME, AND THE CLOCK THAT ENDS THE HOLD
+    IS ONE THAT ARRIVED AFTER THE ANSWER** (`Asked.clocksThen`). A scripted pilot asks from inside
+    `onControlTick`, when the frame's aim was already worked out: the frame ran 20 ticks past the stamp at
+    10x. And a segment of the old schedule that was on its way can begin at the very tick the stop took
+    effect at: the hold was released onto the 100x segment and the display ran 2,587 ticks past the stop.
+    It rests on the answer (`commandResult`) arriving before the clock it speaks of; if a gateway sends the
+    clock first, the hold lasts the two seconds of a lost input: net-joint-gate sees that as a display that
+    stands after a stop.
+25. **THE WRECK IS NO CORRECTION** (the lead's decision (A); `Correction.wreck`, `NetSession.took`). What a
+    threshold operation of the server moved (an `outcome`, a `destroy`: the craft that broke) is where the
+    server has it, at once: no blend out of the place the whole craft was held at, no RESYNCED.
+    `correctionLog` still records the move, with `wreck: true`. RESYNCED IS THE EVENT `resynced` OF THE
+    CONTRACT now (the member that moved most, `cause: 'island'` when the island was sent again);
+    `netStats().corrections.resynced` stays for the tests.
+26. **THE DRAIN UNDER A THRESHOLD WATCH** (the lead's decision (B); `NetSession.drain`, `stampAhead`,
+    `NetStats.drainMs`, option `drainUnderWatch`). While a member that is not held on the ground is under the
+    island's threshold watch, and for a second after, the picture falls back from `lead` ahead of the
+    server's clock to ONE WAY AND A CONTROL TICK BEHIND it, where an outcome has arrived when the picture
+    comes to its tick. THE LARGEST CHANGE OF RATE IS ONE FIFTH (`DRAIN_RATE`): the lead and the way back of a
+    300 ms link (400 ms) are gone inside the two seconds the ground watch arms before contact; a fall that
+    comes a fifth slower reads as weight, a rate that halves as a stutter. THE LEVERS KEEP THEIR STAMPS: an
+    input is stamped with the tick the lead gives and queued in the replica's island for it, `stampAhead`
+    ticks after the tick the replica stands at (`PredictingReplica.ownInput(id, input, ahead)`), as the
+    server's island holds it. WHAT THE PILOT PAYS: in the seconds of a watch (the last two seconds above
+    ground, the first seconds off the pad, peak heating, a canopy outside its envelope) a lever is SEEN to
+    act the drained time later: 217 ms at 150 ms, 400 at 300. Behind the server the replica predicts nothing:
+    frames and operations wait in the log for the tick and are applied when it stands there, without a
+    restore. Two rules changed with it: a command that was not shown (`ownPending`) and an input whose stamp
+    the replica has not come to set NO floor (`floorTick` would have thrown the picture forward by the drain
+    at every answer). A watch that arms as the outcome is made (a canopy staged into the flow, a collision
+    out of nowhere) cannot drain: the stand of before is the fallback.
+27. **PROTOCOL 7** (5260fb6e): `askResync` sends `resync` (no socket is closed: the time sync and the
+    subscriptions stay); `inputDropped` takes the named samples out of the replica at once and states the
+    levers again (`NetStats.inputsDropped`; the client's own two-second rule stays as the last resort,
+    `inputsLost`); the mission time of a craft the session did not see lift off is read from
+    `ShipRecord.liftoffTick` (`setFlight({ liftoffUt })` only where the record has none); a `rejoin` offer's
+    `toClockId` passes through `time.offers` as it comes. The harness's gateway glue says what the universe
+    did not take (`inputRefused`) and answers `resync`, as server/gate and server/shard do.
+28. **THE 45 CONTROL TICKS OF THE TOUCHDOWN THAT DIFFER AT EVERY PROFILE** begin at the first contact, and
+    the first of them, decoded and compared member by member, differs in ONE number: `vessel.restTimer`
+    (server 0.033 s, replica 0). The confirmation of a touchdown is the server's (6.4) and the predict mode
+    does not count towards it; after 45 control ticks (1.5 s: the rest time) the hashes agree again. The
+    other 44 were not decoded. Nothing is drawn differently (the own craft within 5 mm, as before).
+
+29. **A SETTING THAT IS ON ITS WAY IS NOT GIVEN AGAIN, AND AN ANSWER THAT COMES INSIDE THE SEND IS THE SENT
+    COMMAND'S** (`SETTINGS`, `NetSession.settings`, `sending`). The seat states the navball's reference, and a
+    scripted pilot its SAS, at every step until the island holds it. On the drained picture a command waits
+    up to 48 ticks in the island's queue; the seat sent one reference a frame, the session layer's own
+    command window filled, and the pilot's stage command was refused BY THE CLIENT HALF, inside the send,
+    before the session had noted the command: the stage and its canopy were shown and never happened (seed
+    121 of the zero-reversal line, two reversals, the one fault of the first 180 seeds). A setting (the
+    reference, SAS, its mode, RCS, fine control) that waits for its stamp or its answer is not sent again;
+    the command being sent is known before the send, and a time request refused that way holds no display.
+30. **`NetSession.dispose()`** (the lead's word, ahead of the contract's `FlightSession.dispose`): leaves on
+    purpose, stops every timer, answers whoever waits that the session ended, drops the replica, and releases
+    EVERY terrain slot of the session's policy (`SessionPolicy`: a `TerrainPolicy` that knows its slots).
+    Idempotent; afterwards `snapshot`, `peek`, `advance`, `setControls` and every command throw "the session
+    was disposed"; `netStats` and `correctionLog` stay readable. `stop()` is as it was (it leaves and drops
+    the replica, which lets go of the island's slots and of no other). `tests/unit/client/dispose.test.ts`:
+    two sessions in sequence over one provider with a budget of one body; replaced and not disposed, the
+    second is refused its ground and stands held.
+
 ## The lead's words on builder 1's departures and holes
 
 - **"`islandSlow` not applied: not acceptable ... a dilated island is a normal state of a busy lobby; apply it
@@ -361,6 +518,13 @@ mission time always 0 (`NetSession.setFlight`), and point 12's finding about `se
   `checksumMismatches`, `slowChecked`, `slowDiffered`, `slowResyncs`), `needsResync`, `floorTick`,
   `bytesAt(tick)`, `ringTicks()`, `unconfirmed`, `heldKey`. `TOLERANCE` (0.2 mm, 0.2 mm/s, 2e-5 rad),
   `TAIL_STRIDE`.
+  ADDED BY BUILDER 3: `NetSessionOptions.drainUnderWatch?: boolean` (default true); `NetStats.drainMs`,
+  `NetStats.inputsDropped`; `correctionLog[].wreck: boolean`; the event `resynced` in the view's stream;
+  `Correction.wreck: ReadonlySet<string>` and the causes `'outcome'`, `'left'`;
+  `PredictingReplica.leftAt(tick): void`, `ownInput(id, input, ahead = 1)`, `ownPending(id, input, ahead = 1)`,
+  `ownQueuedAt(tick): boolean`. The harness: `InProcessServer.dropSilently` (false: a dropped sample is told
+  with `inputDropped`), `inputsRefused`, `resyncs`; `Bot` settles hashes over half a second of REAL time and
+  skips the ticks at which the replica's own queue holds an input.
 - `src/client/net/stores.ts`: `createNetStores(rules?)`, `MutableStore<T>`, `applyStoreMessage(stores, m)`.
 - `src/client/net/wire.ts`: `wireOfControls` (never -0), `controlsOfWire`, `wireHold`, `sameWireControls`,
   `sameHold`, `inputsOfControlState`, `inputOfCommandEvent`.
@@ -387,19 +551,61 @@ by the row it holds (miss 1); `--reporter=verbose` prints every flight's line.
 
 ## Requests filed
 
-- `server-persistence-1` (`resync`): accepted, protocol 7, NOT BUILT; a resync is a reconnect.
-- `server-persistence-3` (builder 2): (1) the gateway says which lever samples it dropped; (2) keys and deltas
-  carry the island's operation count. Failing case: `lostLever.test.ts`, third test (`it.fails`).
-- `universe-directory-15` (builder 2): a key states a craft the server holds at rest under its pilot. Failing
-  case: `lostLever.test.ts`, fourth test (`it.fails`).
-- `lead-14` (builder 2): the `resynced` event; the words on `scenario` and `milestones` in a network session;
-  `toClockId` on the rejoin offer; `ShipRecord.liftoffTick`.
+- **`universe-directory-17` (builder 3, OPEN, to the universe's builder F9; item 2 also to server-persistence
+  for `ServerSession.inputApplied`)**: (1) an input stamped after the tick a warp takes the vessel out of its
+  island is answered "applied" and never applied; failing case `tests/unit/client/cruise.test.ts`, third test
+  (`it.fails`); the client's `leftAt` goes the day it is built. (2) An input that reaches the island as it
+  stands at its stamp takes another route than one that is queued, and the acknowledgement names both
+  "stamped"; the measured case and the reproduction are in the file (no deterministic test from outside).
+- `server-persistence-1` (`resync`) and `server-persistence-3` (the dropped samples): BUILT with protocol 7
+  (5260fb6e) and taken by the client (point 27); the second half of -3 (frames carry the operation count)
+  was answered without a member: the gateway guarantees that a frame never crosses an operation of its
+  island, which is what point 15 rests on.
+- `universe-directory-15` (a key states a craft held at rest under its pilot): BUILT (4adef02d); its marker is
+  gone and the test holds it (`lostLever.test.ts`, "a key states the craft").
+- `lead-14`: items 1 and 2 done by the lead (the event is emitted: point 25); items 3 and 4 are on the wire
+  with protocol 7 and read by the client; their producers (request universe-directory-16, server-persistence's)
+  do not state them yet, so `toClockId` is `''` and `liftoffTick` null in every flight here.
 - `universe-directory-10` (one home for the three conversions): NOT DONE by F8 yet; the client's copy and the
   test that holds the two sets equal stay. `universe-directory-11` (a removal told once): built (d72e4fd8);
   the client's own once-guard stays (it costs a set). `universe-directory-13`: built (a765a60b), the line is
   green. `universe-directory-12` in this package's numbering of 2026-12-02 was the same ask as -10.
 
 ## For the next packages
+
+NEW FROM BUILDER 3 (read before the older lines, which stand where these do not replace them):
+
+- **net-joint-gate**: (1) ABOVE 4x THE CLIENT SENDS NO LEVER AND NO SEAT COMMAND, and a live lever ends the
+  warp with ONE `setRate 0`: a scripted pilot that steers by lever in a cruise ends its own warp (the entry
+  flight: the mission pilot flies its last 25,000 ticks before the interface at 1x, 210 s of real time, because the
+  SAS it asked for with the warp was dropped by the universe: request universe-directory-17, item 1).
+  `/ops.json` `gateway.inputs` should show NO refused sample from a healthy client; `NetStats.inputsDropped`
+  counts what the gateway told, `inputsLost` must stay 0. (2) Expect `inputDropped { reason: 'rate' }` in
+  bursts after a stall (14 samples in the descent at 150 ms with stalls): the client states its levers again
+  and nothing is shown that did not happen. (3) Expect a `resync` now and then on a link with stalls (one in
+  six stalled flights here: miss 1); it must cost one `islandEnter` and no reconnect. (4) The answer to a
+  time request must reach the client BEFORE the clock it speaks of, or a stop holds the display for two
+  seconds (point 24). (5) THE PICTURE IS DRAINED UNDER A WATCH: for the last two seconds above ground, the
+  first seconds off a pad and through peak heating `netStats().drainMs` rises to the lead plus one way plus
+  33 ms and the bot's levers are stamped that far ahead of the tick it draws; a bot that compares what it
+  drew with the server at the same tick is unaffected, one that measures input-to-photon latency sees it.
+  (6) `dispose()` every session a bot ends; a session that is only dropped keeps the body it stood on.
+- **flight-hud-multiplayer**: RESYNCED is the event `resynced` in `snapshot.events` (`size`, `cause`); a craft
+  that breaks is NOT one (point 25). Above 4x every seat command answers `{ ok: false, reason: "Not above 4x
+  warp: the vessel is on rails" }` synchronously: grey the controls there or show the sentence. A setting
+  given twice while the first is on its way returns the first's `{ ok: true, pending: true, cmdId }`. MET of a
+  craft attached to in flight comes from `ShipRecord.liftoffTick` once its producer states it (it is null
+  today). The one-key rejoin is `commands.jump({ clockId: offer.toClockId })` once `toClockId` is not `''`.
+  Under a watch a lever is seen to act up to 400 ms later (point 26): if the HUD shows link state, "drained"
+  is `netStats().drainMs > 0`.
+- **map-multiplayer**: nothing new is filled (`stores.census` empty, `planning` absent). During a cruise the
+  craft is drawn from the island as it stood at the tick the vessel left it (point 22), which is the
+  directory's vessel; the island of the cruise's end moved nothing in the tests (cruise.test.ts).
+- **app-integration-2**: call `dispose()` on the session you replace (a session that is replaced and neither
+  stopped nor disposed keeps the body it stood on: the test's second case; `stop()` drops the replica and
+  with it the island's slots, `dispose()` lets go of every slot of the session's policy whoever took it and
+  makes the session refuse every further call). `NetSessionOptions.drainUnderWatch: false`
+  gives the picture of before (for a comparison in a lab, not for a build).
 
 - **net-joint-gate**: the gateway glue of `tests/net/client/harness/server.ts` is what the client was proven
   against (builder 1's list stands: `host.input` per sample in order, the wire's sample number told to
@@ -429,9 +635,20 @@ by the row it holds (miss 1); `--reporter=verbose` prints every flight's line.
 
 ## What is left, in the lead's order
 
-(ii) the rest: why the entry at 150 ms corrects (miss 1), why the descent's replica leaves the server's bits
-at 300 ms and with stalls (miss 2), the lost levers (miss 3); the flights with `physicsWarp` on (the island
-at 2x to 4x under thrust was not flown); a unit slice of a whole flight (the unit suite has 30 s of ascent).
+BUILDER 3 REACHED items 2 and 3 of its order (the crash picture, the three rows) and nothing after them; the
+list below stands as builder 2 left it from (iii) on, with these in front:
+
+(0) Of what builder 3 did: THE RESYNC OF THE STALLED DESCENT (miss 1: single out the input; if it is the
+route of request universe-directory-17 item 2, the cure is the universe's, and the client's `confirm`
+already applies a `late` entry at once at its tick); THE TUNING OF THE DRAIN IS NOT DONE (one fifth and one
+second of hold are the first values tried; the lead asked for the numbers first: the crash section) and it
+was never LOOKED AT (no browser run: whether a fifth slower for two seconds reads as weight is a judgement
+nobody has made on a screen); the landers of the seeded runs arm their watch late, so a longer ground watch
+is the island's constant `WATCH_GROUND_TIME` (signed: a request to island-core if the lead wants 300 ms
+drained whole); `checkSlow` drops the live island's terrain slots (miss 5); a unit test of the turn rule
+alone (`onTime`: it is held by the flights and by cruise.test.ts, not by a test of its own); the flights
+with `physicsWarp` on (the island at 2x to 4x under thrust was not flown); universe-directory-17 when it is
+built (`leftAt` goes; `confirm` takes a `late` entry at its stamp).
 (iii) the observed flight: the near tier's conic blending with a 150 ms delay, B watching A's ascent with
 staging (each staging event once, each spent stage continuous to impact or expiry), the 13.5 bounds per
 tier asserted; main-engine thrust and staging watched inside one island. (iv) whole: the relevant set and
@@ -441,20 +658,27 @@ and rejoin are flown), weak-client mode, a neutral snapshot before the first isl
 and resume as tests (5 s mid-burn, 150 s, a socket lost at 10,000,000x, a hidden tab), the endpoint
 document, identity (a fake IndexedDB is a dependency request to the lead: package.json has none), the
 keep-alive worker. (vi) whole: the planning providers and their chooser, the main-thread costs, the browser
-line, labs/net, `window.__test.net()` wired to `netStats()`. And when they land: protocol 7 (`resync`, the
-dropped samples, the operation count in frames), universe-directory-10's module (delete the client's copy
-and `wire.test.ts`'s equality), universe-directory-15 (the client's side is `PredictingReplica.pose`, which
-takes a key's pose of any member already).
+line, labs/net, `window.__test.net()` wired to `netStats()`. And when they land: universe-directory-10's
+module (delete the client's copy and `wire.test.ts`'s equality), universe-directory-16 (the producers of
+`toClockId` and `liftoffTick`: the client reads both already), universe-directory-17. (Protocol 7 and
+universe-directory-15 have landed and are taken: point 27.)
 
 ## The first three things a successor does
 
-1. Run the suite and `FLIGHTS=entry FLIGHT_PROFILES=rtt150` of the flights' line, and find the entry's 20
-   corrections: `NetSession.correctionLog` says when and why (`causes`), `NetStats.inputsLost` and
-   `rollbackCauses` what preceded them; the scratch pattern is a `Bot.onFrame` that prints when a counter
-   moves. Start at the lever taken for lost and the third `islandEnter` (the other profiles have two).
-2. The descent at 300 ms: `bot.hashes.first` names the first control tick that differs (the fifteenth
-   compared); keep the server's island bytes of the last control ticks in a tap and decode both (the way the
-   -0 of point 17 was found: one byte, the sign of a lever).
+1. Run the suite, then read the line under the acceptance table: if the zero-reversal line on the final tree
+   is not whole, fly the rest of it (it is resumable by seed; the report file is named there) BEFORE touching
+   src/client, and if a seed has a fault, `out/scratch/netcode-client/b3-seed.ts` is the pattern that found
+   seed 121 in one run (`SEED=<n> npx tsx ...`: it prints every command with `mayPredict`, the drain and the
+   stamp, every prediction, and the server's events).
+2. Miss 1: `QUIET=1 FL=touchdown PROFILE=rtt150-stalls npx tsx out/scratch/netcode-client/b3-entry.ts` flies
+   the descent in 30 s of one core and prints the first control tick that differs, DECODED AND COMPARED
+   member by member (`b3-diff.ts`: how every cause of this round was found: a lever's sign, a step count, a
+   rest timer), the late acknowledgements before it and the resync. Single out the input whose stamp the
+   server's island stood at when it arrived (the harness's `InProcessServer.forward` knows: `a.receipt.
+   appliedTick === sample.applyTick` with the island's tick equal to it before the call).
 3. Then step (iii): the near tier needs a server that sends `near`; ask the lead whether net-joint-gate or a
    harness of `HostMessages`' near frames is the ground to build it on, and fly the in-island observed
-   ascent meanwhile (two bots, the mission pilot in one, 80 m apart, entered unseated).
+   ascent meanwhile (two bots, the mission pilot in one, 80 m apart, entered unseated). THE DRAIN APPLIES
+   TO A WATCHER IN THE SAME ISLAND: A's craft arms the watch there (B's own stands clamped and arms none;
+   `afterAdvance` counts any member that is not held on the ground), so B sees A's lift-off one way and a
+   control tick behind the server, which is where A's staging events arrive. Not flown.
