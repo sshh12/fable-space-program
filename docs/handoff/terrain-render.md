@@ -10,7 +10,9 @@ This note is the state after the review fixes (section 10) and after rounds 1 an
 (sections 12 and 14: every item of the critics' lists, what was done, what was not, measured performance).
 Sections 1 to 7 describe the code as it is now (where round 2 changed it, section 14 says how); sections 8, 9
 and 11 are the review-stage record and are superseded by sections 12 and 14 where they differ (performance
-of the final code: section 14, "Performance").
+of the final code: section 14, "Performance"). **Section 15 is the round of 2026-12-03 (the app's flight and
+the cold start), kept as a running state: its first lines say what is built, what is left and what was not
+run.**
 
 ## 1. Where things are
 
@@ -30,7 +32,8 @@ of the final code: section 14, "Performance").
 | `materials.ts` | surface tunables (`SURFACE_PARAM_KEYS`), material sets (`set.json` format 2), the noise volume, the material uniform |
 | `lowResAlbedo.ts` | CPU lookup of `globals/albedoLowRes` (rock tint) |
 | `rockMesh.ts`, `rocks.ts` | 12 rock shapes in 4 classes x 3 LODs (welded, broken-rock meshes), chunked instance lists, G-buffer and shadow draws |
-| `sitePlan.ts` | the ground plan of a launch site from its structures: slabs, lane beds, gravel shoulder (pure; the twin of `siteGround` in the surface shader) |
+| `sitePlan.ts` | the ground plan of a launch site from its structures: slabs, lane beds, gravel shoulder (pure; the twin of `siteGround` in the surface shader); the pads of a body with their slots and when their centres can be placed (`padPlacements`, `placePads`: section 15.1) |
+| `ground.ts` | `groundUnder`: what a placement (rocks, ground cover) may know of the ground under an observer before it asks the height authority anything (pure; section 15.1) |
 | `cover.ts`, `coverMesh.ts` | ground cover: tussocks, scrub, trees, stands of trees, loose stones, placed by land-cover class around the camera and drawn instanced with shadows; shrubs and trees are frames of wood with leaf sprays of the set's leaf atlas (`foliage.webp`) |
 | `tools/terrain/gen_foliage.py` | draws the leaf atlas (2 x 2 sprays: kiawe, coastal scrub) |
 | `tools/terrain/dump-cover.ts`, `preview_cover.py` | a picture of a cover or rock mesh without a GPU (software rasteriser with the leaf atlas): shape and density of a plant can be judged before a browser run |
@@ -1369,3 +1372,73 @@ scale (`reliefShadowFar` is 1 there), the march can afford more taps for a sun a
 straight edges in the self-shadow of small craters (a six-tap march on a per-scale height) are the kind
 of fault a single finer march on one height removes. Body-fixed keys mean nothing moves with rotation.
 The lead's waivers in the perf spec (`leadWaiver`, `until: 'terrain material cache'`) go when it lands.
+
+## 15. The round of 2026-12-03: what the app's flight and the cold start measured (RUNNING STATE)
+
+One builder, four requests in the lead's order: `app-integration-30` (an unloaded body), `app-integration-27`
+(the hook's main-thread time), `ocean-15` (the selection a function of the scene), `terrain-render-9`. The
+first lines of this section are always true; they are rewritten with every step.
+
+### 15.0 State (read first)
+
+- BUILT AND COMMITTED: item 1, request `app-integration-30` (62082888; section 15.1). Proved headless on an
+  export of the commit: `tests/unit/terrain-render`, `src/render/terrain` and the boundaries test.
+- LEFT, IN ORDER: item 2 (`app-integration-27`: the hook's breakdown, then `terrain.prepare` <= 2 ms at p99 in
+  a phase that crosses no tile boundary and no frame over 6 ms on the way down); item 3 (`ocean-15`: the
+  settled selection a function of the camera and the body; a test that loads one view N times); item 4
+  (`terrain-render-9`: read, done only if still true).
+- NOT RUN: anything in a browser on this round's code. The image gate (33 checkpoints, compare only), the
+  budget table and the flight's pages wait for this round's one GPU batch.
+
+### 15.1 Item 1: a body the authority does not hold (request app-integration-30; 62082888)
+
+**What was wrong.** The height authority serves bodies lazily: a body no slot holds has no heights, only
+bounds, and every synchronous query of it throws `TerrainNotLoadedError`. Three places asked in the frame
+before any range test: `rocks.ts` (`groundHeight` for every observer of a body, whenever one had moved a
+quarter chunk: from any distance), `cover.ts` (behind a guess of 12 km for the highest ground),
+`feature.ts` `createBody` (a pad whose elevation is `'terrain'`). The tiles themselves never needed the
+authority (the workers bake from their own).
+
+**What is built.**
+- `ground.ts` `groundUnder(provider, bodyId, top, altitude, dir, reach)`, pure, the one gate of both
+  placements, in this order: (1) further above the TOP of the body's elevation range (the definition's
+  `maxElevation`, what `elevationRange` answers) than the placement reaches: `far`, NOTHING is asked, not
+  even `bodyLoaded` (the menu's orbit, every coast); (2) within that distance and the body not loaded:
+  `unloaded`, no height asked; (3) only then `heightAt(dir, 20)` and the reach against the ground itself.
+- Rocks (`rocks.ts`): `scanChunks` goes through the gate per observer; an unloaded body has no chunk wanted,
+  requests NO DISC (`ensureLoaded` would load the body: the renderer never starts that load), forgets the
+  discs it held (they went with the body) and scans again in the frame that finds the body loaded. A body
+  let go of while the observers stand still is found by one `bodyLoaded` per frame (only while chunks are
+  wanted) and loses its rocks in that frame.
+- Ground cover (`cover.ts`): the same gate in `prepare` (it replaces the 12 km guess); an unloaded body is
+  treated as one out of range, its disc and its resting lists forgotten.
+- Pads (`sitePlan.ts` `padPlacements`, `placePads`; `feature.ts` `placeBodyPads`): the ground plans, their
+  axes and their slots in the material uniform need no height and are made at init in the library's order
+  (the uniform is byte for byte what it was). A pad's CENTRE (the tiles' record row 14, the ground cover's
+  "nothing stands on a plan") comes from `padElevation` at once, and for a pad at the natural height in the
+  frame that finds the body loaded; the body's tile records are then built again (`constants = null`).
+  Every site in `data/defs` states its elevations today, so this path is the unit test's alone.
+- `TerrainDebug.nearestCover` answers null on an unloaded body; `groundPlans` counts the plans in the uniform.
+- `isIdle()` is not held by an unloaded body: nothing of the feature's is in flight. A frame-exact capture
+  taken with the camera at the ground of a body nobody has loaded shows the ground without rocks and cover.
+
+**For a loaded body nothing changes but the order of two tests**: the top test stands before the height
+query, and the cover's is the body's own top instead of 12 km. Both decide "no ground within reach" exactly
+where the height did, as long as no height stands above the definition's `maxElevation` (the contract:
+"the range bounds the ground itself").
+
+**Known limit, not new.** The renderers never release their slots (`terrain-render:rocks:<observer>`,
+`terrain-render:cover`): once a camera has stood near a body's ground, that slot holds the body until the
+same slot asks for a disc elsewhere. With a lazy authority and a byte budget that pins one body per slot
+for the page's life. Releasing when the observer leaves the reach is a change of its own (a return within
+the reach then waits for the disc again).
+
+**Tests.** `tests/unit/terrain-render/unloaded.test.ts` (5 cases) against an authority that holds NO body,
+throws as the real one does and counts every refusal, every height and every disc request; the renderers'
+`prepare` runs on a device that only records (`recordingGpu.ts`: the first headless test of `RockRenderer`
+and `CoverRenderer`): from orbit 0 calls of any kind; from eye height 0 heights, 0 discs, 0 instances, idle;
+after the body is in: one disc, more than 50 rock chunks and 200 rocks, more than 10 cover chunks and 100
+instances; let go and back: the same counts, 0 refusals throughout. Pads: slots in the library's order, the
+stated elevation placed without the authority, the natural-height pads when the body is in. On 62082888:
+`tests/unit/terrain-render`, `src/render/terrain`, `tools/dev/boundaries.test.ts` 168 of 168 in 11 files;
+scoped typecheck clean; stub scan clean.
