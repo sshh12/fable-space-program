@@ -73,7 +73,10 @@ to 1.7 times the headless one, and its single frames are the same frames.
   SNAPSHOT (`Presenter.build` 38 to 82 % of every phase), and this flight builds THREE a frame at warp 4: the
   frame's, and one for each `peek()` of the scripted pilot's two control ticks. A player's frame builds one: the
   vertical climb's stage is 0.72 ms at the median and 1.92 at the p99 with the pilot's ticks, 0.49 and 1.44
-  without.
+  without. THE LEAD'S DECISION (2026-12-03): no object is shared between two snapshots; the player's frame is
+  the product's number; THE BROWSER MISSION'S THREE BUILDS ARE THE TEST DRIVER'S COST AND ARE TO BE SHOWN AS
+  SUCH - REQUESTED OF THE APP: its frame timer counts the scripted pilot's control ticks (`pilot.onControlTick`:
+  the `peek()` and the pilot's update) under the pilot, not under `sim` (the app's next builder).
 - CUT (commits 53120397, eb9170f1; the flight's state and every number a snapshot shows are HEAD's over all
   382,603 snapshots, but for `terrain.complete` / `pending`): the bodies' states once a build, the radar
   altitude's probes, no collision warming under a climb, and THE IMPACT HINT NO LONGER FOLLOWS A MARKER THAT
@@ -88,8 +91,9 @@ to 1.7 times the headless one, and its single frames are the same frames.
   its first stage fired at once with the throttle open, flown in frames until `clampsReleased` and two seconds
   more, disposed (`tools/sim/stepCost.ts --rehearse` does exactly this: 330 ms to open it, 170 ms for its 299
   frames, its largest frame 20 ms; the flight after it is the same flight to the hash, its ignition frame 2.3
-  ms, the vertical climb's p99 1.27 ms). Half a second of work in frames of its own: in the loading, or in the
-  transit to the pad. The session can host it in its spawn slices instead if the lead prefers (not built).
+  ms, the vertical climb's p99 1.27 ms). Half a second of work in frames of its own. THE LEAD'S DECISION: the
+  session offers the rehearsal as slices counted in work, and the app calls it during the transit to the pad
+  or behind the title's key (the session's half is contact-docking's next builder's: NOT BUILT yet).
 - `tei:coast` at warp 1000, 12.1 ms, and `lunarAscent`, 9.3 ms: THE GARBAGE COLLECTOR, not work of those frames
   (headless: 1,825 scavenges and 38 collections of the old generation in the flight, pauses up to 10.8 ms; the
   flight allocates 0.74 MB a frame, 73 % of it in the snapshot builds; the same frames of a second run cost
@@ -97,5 +101,7 @@ to 1.7 times the headless one, and its single frames are the same frames.
   the readers stand (the render core keeps the previous snapshot, the vehicle feature the snapshots of vessels
   that are gone for many frames, the view manager and the HUD the last one).
 - The frames after a staging (5 to 10 ms each at warp 4 for five to ten frames after the fairing's jettison): the
-  pair pass's distance queries between the panels and the stack; contact-docking's next cut (an exact pre-test
-  before GJK).
+  pair pass's distance queries between the panels and the stack. An exact pre-test before GJK is in (commit
+  e2896fe6: nine in ten of such pairs are parted by an axis without a distance). Headless after it
+  (`tools/sim/stepCost.ts --until-phase seco`): the frames after the jettison that were 3.5 to 5.8 ms each are
+  gone from the list of the largest but for the first (3.9 ms); the frame of the jettison itself 8.7 > 6.5 ms.

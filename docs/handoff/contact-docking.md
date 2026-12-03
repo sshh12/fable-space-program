@@ -8,20 +8,24 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
-- 2026-12-03, builder 6, RUNNING (section 13 is builder 6's; where it differs from 1 to 12, 13 is right). FOUR
-  COMMITS: **ac880bbf** `contactTuning(rules)` IS `rules.contact` (the contract has the eighteen fields since the
-  server's 47ba10d8; `CONTACT_TUNING_DEFAULTS` is gone); **53120397** THE STEP'S COST TOOL (`tools/sim/stepCost.ts`)
-  and three exact cuts (13.1, 13.2: the digest of every snapshot of the flight is the one before); **eb9170f1**
-  THE IMPACT HINT DOES NOT FOLLOW A MARKER THAT RUNS (it changes WHEN THE TERRAIN IS PREFETCHED: 197 requests
-  in the flight where 3,715 were; the snapshot's `terrain.complete` differs, nothing else: 13.2); **1e4541f6** A SEAT
-  WHOSE VESSEL IS GONE READS NOTHING OF IT AND NEVER THROWS (13.5; requests universe-directory-28's first face and
-  netcode-client-5: the hosts' own reads of `view.focus()` after such a step are NOT cured, they are the hosts').
-  THE MISSION on the tree with all of it and 47ba10d8: 38 of 39 at `d534fd6218d2189d`, 596,915 steps. ITEM 1
-  (request app-integration-28) IS MEASURED AND PARTLY CUT, NOT CLOSED: 13.1 has where the time goes (the step is
-  not a millisecond; half of the `sim` stage is the snapshot; the single frames are the garbage collector, the
-  clamps' split and the pairs after a staging), 13.3 what is not done of it. NOT STARTED: item 2 (the pile's
-  mid-phase and first control tick), the lead's added item (a grinding debris pair's stream cost: 13.6 has the
-  order), item 3 (waits for the universe's commit), item 4.
+- 2026-12-03, builder 6, RUNNING (section 13 is builder 6's; where it differs from 1 to 12, 13 is right). NINE
+  COMMITS. **e6726150 CHANGES WHAT A HARD DOCK AND AN UNDOCK DO TO THE HELM AND THE SEAT**: a pilot stays with her
+  craft (13.8). **2206abb1 DOCKING IN A SESSION WHEN THE PILOT'S CRAFT IS THE ABSORBED ONE: the ferry at the 15 t
+  station is flown through the controls** (13.8: the session follows `docked` and `undocked`; the docking pilot
+  leaves by the target card; both targets are cases). **e2896fe6** AN EXACT PRE-TEST BEFORE GJK (13.9: the dense
+  cloud's step median 3.08 > 1.67 ms, p99 6.94 > 5.42). **ac880bbf** `contactTuning(rules)` IS `rules.contact`
+  (`CONTACT_TUNING_DEFAULTS` is gone). **53120397** THE STEP'S COST TOOL (`tools/sim/stepCost.ts`) and three exact
+  cuts; **eb9170f1** THE IMPACT HINT DOES NOT FOLLOW A MARKER THAT RUNS (it changes WHEN THE TERRAIN IS PREFETCHED:
+  197 requests in the flight where 3,715 were; the snapshot's `terrain.complete` differs, nothing else);
+  **ea17d8b0** before and after under one load, the ignition cold and warm, `--rehearse` (13.1 to 13.3).
+  **1e4541f6** A SEAT WHOSE VESSEL IS GONE NEVER THROWS, **9857a4da** A LOCAL SESSION WHOSE PILOT'S VESSEL IS DESTROYED
+  WITHOUT A REPORT LOSES IT AS ANY OTHER (13.5). THE MISSION on the tree with all of it: 38 of 39 at
+  `d534fd6218d2189d`, 596,915 steps; docking, sim-island, sim-vessel, src/sim, src/pilot, session, universe and the
+  boundaries 170 files, 1,597 passed. **NOT MET / NOT BUILT, in the lead's order (13.6):** THE ISLAND ISSUES A
+  WELDED PIECE'S VESSEL ID AGAIN (request contact-docking-2 section 3: read, NOT STARTED; it is island state);
+  the stream cost of a debris pair that grinds (NOT STARTED); the rehearsal as slices of the session (measured by
+  the tool, NOT BUILT in src/session); the pile's first control tick (NOT LOOKED AT); a passenger's seat through
+  an undock; the lead's item 4.
 - 2026-12-03, builder 5, AT THE STOP (section 12 is builder 5's; where it differs from 1 to 11, 12 is right).
   THREE COMMITS: **57c41887** the pile's cost backstop (it changes what a wreck with more than 8 pairs in contact
   does), **bdf8786d** THE STATE FORM IS FORM 2 (its bytes changed: the surface state, one byte; the server's and
@@ -1637,22 +1641,68 @@ around every step). NOT THE SEAT'S, STILL THROWING after such a step: `this.view
 `LocalUniverseSession.step` (src/session/local.ts) and in `NetSession.afterAdvance`, and `Presenter.build`
 (`focus()` is null until the host calls `view.lose` or names another vessel): the hosts' share.
 
-### 13.6 NOT DONE by builder 6, in the order to take them
+### 13.6 NOT DONE by builder 6, in the order the lead gave
 
-1. **ITEM 1's REST** (13.3): the after table on a quiet slot; the allocation profile after the cuts and the next
-   cuts of it; the ignition cold and warm (`b6-coldwarm.ts`), then what of it can be made ahead or sliced.
-2. **THE PAIR PASS'S MID-PHASE** (the lead's item 2; 12.1, 12.5): an EXACT pre-test before GJK in `walkPairs`
-   (src/sim/vessel/collide/colliders.ts). WORKED OUT, NOT BUILT: GJK's first support pair along the line of
-   centres already bounds the distance from below (`coreDistance`: v0 = cA - cB, w = sA(-v0) - sB(v0), the cores
-   are no closer than v0.w / |v0|); a pair whose bound less the two margins exceeds the limit by a guard (1e-6
-   m: GJK's own distance is a point of the difference's hull, never below the true distance but for rounding) is
-   one GJK would report farther than the limit, so skipping it visits the same pairs. Two supports (about 50
-   ns) for a query of 5.9 us; then each piece's own three axes for what the line of centres does not part (thin
-   plates side by side). The counters (`queryCounters`) say how many of the cloud's 460 pairs a step it parts;
-   the proofs are 12.1's (the fuzz, the 24 seeded wrecks beside their decoded islands, the ring across welds: 0
-   differences) and the mission's hash; then the cloud's numbers before and after on a quiet slot, and the first
-   control tick (what a weld's 0.8 ms is; what bounds the steps before it).
-3. **THE STREAM COST OF A DEBRIS PAIR THAT GRINDS** (the lead's item, in its words): the server's seed 1116 (a
+1. **ONE CHANGE OF THE ISLAND'S BYTES: EVERY PILOT LEAVES AN UNDOCK IN HER OWN CRAFT, AND AN ISSUED VESSEL ID IS
+   NEVER ISSUED AGAIN** (the lead's order of 2026-12-03, as ONE step of the codec, one move of the stream, one
+   proof; request contact-docking-2, sections 1 and 3). DESIGNED HERE, NOT STARTED (the lead's word: not begun
+   in a context that cannot prove it; the successor builds it FIRST).
+   - **THE TWO FAULTS.** (i) A PASSENGER: e6726150 keeps the pilot AT THE HELM with her craft through a dock and
+     an undock. When TWO PILOTED vessels dock, the base's pilot keeps the helm and the other is aboard (her
+     seat's `vesselId` is the assembly, `rec.pilot` is the other): the island's seat record (`Seat`: accountId,
+     vesselId, controls, sasHold, reference, latchOpenTick) says nothing of the craft she sat in, and at the
+     undock her seat stays with the vessel object. (ii) AN ID ISSUED TWICE: the vessel id of a one-craft piece is
+     a pure function of its craft (`singleCraftVesselId`, src/sim/vessel/ids.ts: `<launched craft>~<instance id
+     of its root part>`). A part that roots a piece (craft `alpha.vela-2v`, vessel `alpha~vela-2v`), is WELDED
+     into another piece (its craft ends: `IslandImpl.weld`) and breaks off again later roots a NEW craft
+     (`alpha.m3.vela-2v`) under THE OLD VESSEL ID; F13's flight is tests/universe/weld-rows.test.ts (two ferries
+     meet at 150 m/s, `docking.islandVesselBudget` 6: `AdvanceReport.merged` names `alpha~vela-2v` twice).
+   - **THE BYTES** (src/sim/island/codec.ts: `ISLAND_CODEC_VERSION` 1 > 2; a reader of this build takes 1 and 2, a
+     version-1 body being an island whose seats state no craft and that has retired nothing; the body is read to
+     its last byte, so nothing can be appended without the version). (a) EVERY SEAT states `craftId: string |
+     null`, after `latchOpenTick`: THE CRAFT SHE SITS IN - the vessel's helm craft when she is seated in a
+     vessel (`add` with a pilot, a `seat` input: give the input an optional `craftId` so that a session attached
+     to the second craft of an assembly is seated in THAT craft; the wire's `seat` state has the craft already),
+     untouched by a dock (a craft keeps its id through a dock), by a staging (the craft id stays with the piece
+     that holds the craft's root part) and by a `helm` input. (b) THE RETIRED IDS: after the seats, a count and
+     the ids, sorted: the vessel ids of members WHOSE CRAFT ENDED WHILE ITS PARTS LIVE ON, which is a weld and
+     nothing else (`weld(stays, ends)`: `ends.vessel.id`; both rules, the budget's and the vessel budget's). NOT
+     a vessel that was destroyed (its root part is gone: it can root nothing again), NOT a vessel that left
+     (it lives on elsewhere under its id), NOT a vessel a dock absorbed (ITS CRAFT LIVES: by request -28 and
+     ARCHITECTURE 3 a craft that undocks alone bears its own id again, and tests/unit/docking/
+     dockingPilot.test.ts and tests/universe/docking-rows.test.ts hold that). THE LEAD'S WORDS NAME "absorbed by
+     a dock" AMONG THE RETIRED: that contradicts the reopened row; ASK BEFORE BUILDING (the rule here: an id may
+     be borne again only by the craft that bore it).
+   - **THE ID'S FORM.** A vessel born into the island (every vessel `separateVessel` makes, in each of the four
+     places the island takes them: `postStep`'s born, `applyOp` 'split', `dockAccess.divided`, `followOps` on
+     the twins) is ISSUED its id by the island: the id the vessel package derived, when it is not retired;
+     else `<that id>~<n>` with the smallest n from 2 that is neither retired nor a member's
+     (`alpha~vela-2v~2`): the separator derived vessel ids already use, a decimal generation after it as the
+     assembly's tick is (`a~<id>~<tick>`), no new character in an id (ids.ts: an issued id has no '/', '~',
+     '.'). A REPLICA makes the same id from the same retired set BEFORE its ids are held against the
+     operation's (`applyOp` 'split' compares `created` with `op.newVesselIds` and throws 'ids': issue first).
+     The session, the directory and the client are told the final id by the island's events and arrivals.
+   - **THE RULES OF THE SEAT.** At an undock (`dockAccess.divided`, with the craft ids of the vessel before the
+     division): EVERY seat of the divided member goes to the piece that holds its `craftId` (the piece with
+     that craft record; the vessel object's piece when no piece has it: a craft that ended). A piece whose helm
+     the division left vacant and that now seats a pilot whose craft it is: she takes its helm (`rec.pilot`,
+     `helm.craft` her craft, `helm.controlPart` its default control part). e6726150's rule for the pilot at the
+     helm is then the same rule (her craft is the helm's craft): keep its two tests green.
+   - **WHAT ELSE HOLDS THE STATE.** `Island.saveState` / `restoreState` (state.ts): neither a seat's craft nor
+     the retired set is a leaf; both change only with a structural operation or a seat input, so they belong to
+     the SHAPE a state is refused against (`sameIslandShape`: add both to the mark). A migration and a
+     checkpoint carry the bytes. The session's state hash (src/session/stateHash.ts) is of the vessels, the plan
+     and the objectives, NOT of the island's bytes: the mission's hash stands; `Island.hash()` moves for every
+     island with a seat (its bytes), which only ever is compared within one build.
+   - **THE CASES OWED** (the lead's list): F13's flight at the island's level in both modes (a weld, then a
+     later break of a part of the same name: two vessel ids, the second `...~2`, the replica's the server's);
+     two piloted vessels dock and undock, on the server and on a replica (each pilot's `seatOf` is her own
+     craft's vessel, at its helm); the island's fuzz in both modes (`decoded.test.ts`: every configuration,
+     the eighth has welds; add a configuration with two piloted vessels that dock and undock); the ring across
+     a dock and an undock of two piloted vessels and across a weld-then-break (`stateRing.ts`, `pile.test.ts`);
+     a version-1 blob read; tests/universe/docking-rows, weld-rows and the session's suite through at-head; the
+     mission's hash. THE COMMIT'S FIRST LINE: THE ISLAND'S BYTES AND THE STREAM CHANGE; one line to the lead.
+2. **THE STREAM COST OF A DEBRIS PAIR THAT GRINDS** (the lead's item, in its words): the server's seed 1116 (a
    staging wreck on the compact stream with the pile): after the first second the wreck grinds UNDER the pair
    budget (3.6 pairs a step, then 3.0) and every member in such a pair is told at EVERY control tick: 23.0 /
    57.6 / 41.0 / 14.8 / 13.7 / 1.9 kB a second; one grinding pair costs about 23 kB a second (two members at 380
@@ -1671,19 +1721,31 @@ around every step). NOT THE SEAT'S, STILL THROWING after such a step: `this.view
    at every tick is "a pile at rest is one body" the answer: then the numbers and the per-pair timer's state
    question go to the lead before anything is built. A commit that changes when outcomes are due CHANGES THE
    STREAM: its first line says so, and one line to the lead at once.
-4. **DOCKING IN A SESSION WHEN THE PILOT'S CRAFT IS THE ABSORBED ONE** (the lead's item 3): when the universe's
-   commit of request -28 is in, the docking pilot's test flies the ferry at the 15 t station as its own case
-   (`DOCK_TARGET=station npx vitest run tests/unit/docking/dockingPilot.test.ts -t "a ferry that starts docked"`),
-   the reborn vessel is held as a target after the undock, the pilot leaves the port by the target card.
+3. **THE REHEARSAL AS SLICES OF THE SESSION** (the lead's order after 13.3's numbers): `rehearse` as work the
+   session offers in SLICES COUNTED IN WORK (no timer, no `performance` in src/session: the boundary test), on
+   a second session of the scenario that is thrown away and never touches the flight's state (the flight after
+   it the same to the hash: `stepCost.ts --rehearse` is the proof's form), about half a second of work in all;
+   the app calls it during the transit to the pad or behind the title's key. To state: what it warms (the
+   ignition, the clamps' split, a stage's firing; the fairing's jettison only when every stage is rehearsed)
+   and what it cannot (the collector's frames). NOT BUILT. Also for the app's next builder, by the lead's word:
+   its frame timer counts the scripted pilot's `peek()`s under the pilot, not under `sim` (a player's frame has
+   one build: 0.49 / 1.44 ms at the p50 / p99 in the vertical climb is the product's number).
+4. **THE FIRST CONTROL TICK OF A PILE** (111 to 141 ms for 137 welds; the steps before it 46 to 76 ms): NOT BEFORE
+   the items above (the lead's word); nothing of it was looked at (12.1's "known costs" and 12.5 item 3 stand).
 5. **THE LEAD'S ITEM 4**, in 12.5's order: a port that is not on the nose; a target that manoeuvres; a rendezvous
    from another orbit through the controls only (say first what is possible inside one island and what waits
-   for the universe's first touch); `stack~les` told whole once in two of eight seeded stagings.
+   for the universe's first touch); `stack~les` told whole once in two of eight seeded stagings. NOT STARTED.
 
 ### 13.7 Where builder 6 departed from the order, and what went wrong
 
-- ITEM 1 IS NOT CLOSED: three small orders of the lead came in between (the rules test, the seat, the added
-  item) and the measuring took the round's first hours; the after table, the ignition's cold and warm and the
-  allocation's second look are open (13.3).
+- THE ROUND WAS RE-ORDERED SEVEN TIMES BY THE LEAD (the rules test, the seat, the local session's share, the
+  snapshot's question, item 3 before the pre-test, the retired ids, the passenger): each is answered above;
+  what the first order called items 2 (its second half), 2b and 4 is not started.
+- ITEM 1 IS ANSWERED, NOT CLOSED: the snapshot's cost stays (the lead: no object is shared between two
+  snapshots; a player's frame has one build), the rehearsal is measured and not built, the browser has flown
+  none of it (13.3).
+- THE PRE-TEST (e2896fe6) was committed after the docking item was ordered before it: it was built and proven
+  when that order came, and was committed first so that the docking commits stand on a tree without it open.
 - THE HINT RULE (eb9170f1) is a change of behaviour the order did not name: it moves no bit of the flight, and it
   changes when the terrain is prefetched and with it one flag of the snapshot (`terrain.complete`). It is its
   own commit, so that it can be taken out alone.
@@ -1692,3 +1754,63 @@ around every step). NOT THE SEAT'S, STILL THROWING after such a step: `this.view
 - Scratch of this round: `out/scratch/contact-docking/b6-*` (the export tool and the export of 06b7bd9d with its
   junction to data/tiles: remove it with `node out/scratch/contact-docking/b6-export.mjs --remove 06b7bd9dc356`,
   never by a recursive delete; the cost tables, the profiles, the collector's trace, the digests, the gates).
+- docs/requests/contact-docking-2.md (the universe's F13, against this package) is NOT ANSWERED IN THE FILE: F13
+  has it modified and uncommitted. Its section 1 is e6726150 (the pilot at the helm; the passenger is 13.6 item
+  1), its section 2 is 2206abb1, its section 3 is 13.6 item 1.
+
+### 13.8 Docking in a session when the pilot's craft is the absorbed one (the lead's item 3; commits e6726150, 2206abb1)
+
+| Path | What |
+|---|---|
+| `src/sim/island/docking.ts` `hardDock` | when the absorbed vessel's pilot takes the base's vacant helm, THE HELM SHE HAD COMES WITH HER: the merged vessel's `helm` is her craft and the part she flew from (re-indexed); a base with a pilot of its own keeps its helm |
+| `src/sim/island/island.ts` `dockAccess.divided` | at an undock the pilot at the helm and her seat go with the piece that holds the part the helm is flown from (`controlKey`, taken before the division), when that piece is another vessel now; the piece she left is attended by whoever else is seated in it |
+| `src/session/local.ts` `docked`, `undocked`, `sitIn` | the session follows the two events (the host has followed them first: the universe's ffdab8e6): the object a dock emptied leaves the roster; the pilot's vessel is the assembly at a dock that absorbed hers, and the piece `Island.seatOf` has her in at an undock; `activeVesselChanged` after the event that made it so, with the id the snapshots knew |
+| `src/pilot/dockingPilot.ts` `leave` | by the target card: the port it left is targeted on the vessel that has it again; out along the axis to the stand-off, braking only a motion toward the port |
+| `tests/unit/docking/pilotStays.test.ts` (2), `dockingPilot.test.ts` (5) | the island's rule beside a replica; THE FLIGHT against both targets |
+
+- **THE FLIGHT AT THE STATION** (`npx vitest run tests/unit/docking/dockingPilot.test.ts --reporter=verbose`; a
+  `LocalSession`, the loop of a client, the fleet's crew ferry of 11 t at an Atoll core of 15 t): undocked at
+  0 s; out to 7.8 m; soft capture at 65.6 s (gap 0.100 m, lateral 0.015 m, misalignment 0.07 deg, roll 0.25
+  deg, closing 0.104 m/s); HARD DOCK at 73.8 s, the pilot's vessel the assembly from that advance; undocked at
+  76.8 s, the pilot's vessel her ferry under its own id again; clear of the port by the target card and done at
+  97.8 s. Events: `undocked`, `dockCapture` x 2, `docked`, `activeVesselChanged`, `undocked`,
+  `activeVesselChanged`. At the end: two vessels, each once in the roster, her capsule in hers, the control
+  point her port, the port she left more than 7 m off along its axis and not closing, THE STATION HELD AS A
+  TARGET by that port through two more seconds of frames; 1.6 % of the thrusters' propellant. At the buoy (the
+  ferry is the base) the flight is as it was (87.1 s) and no change of vessel is told.
+- **ON A REPLICA** the same rule runs (a merge is an operation, an undock a command): `pilotStays.test.ts` holds
+  the replica to the server's hash through the dock, the undock and 240 steps after.
+- **NOT COVERED: A PASSENGER** (two piloted vessels dock: the base's pilot keeps the helm, the other is aboard):
+  at an undock her seat stays with the vessel object. 13.6 item 1 has the design the lead ordered for it.
+- On the tree with both commits and e2896fe6: `tests/unit/docking tests/unit/sim-island tests/unit/sim-vessel
+  src/sim src/pilot tests/unit/session tests/universe tools/dev/boundaries.test.ts` 170 files, 169 passed, 1
+  skipped, 1,597 tests; the mission 38 of 39 at `d534fd6218d2189d`, 596,915 steps.
+
+### 13.9 The pair pass's mid-phase: an exact pre-test before GJK (the lead's item 2, first half; commit e2896fe6)
+
+`partedBeyond(A, B, limit)` (src/sim/vessel/collide/convex.ts), asked by `walkPairs` before `pieceDistance`:
+true when a separating axis shows the two pieces farther apart than `limit` - the line of centres (GJK's own
+first direction), then each piece's own axes (a hull's face normals, up to eight; a box's or a hull's frame; a
+round core's axis). EXACT: the gap of two convex sets along any axis is no more than their distance; GJK's
+own distance is never below the true one but for rounding; a pair is parted only when the axis shows it
+`PARTED_GUARD` (1e-6 m) farther than asked; what cannot be parted is measured as before. `setPairPreTest(false)`
+is the proof's switch; `queryCounters.parted` counts.
+
+- **THE PROOF** (`npx vitest run tests/unit/docking/colliders.test.ts`): the pieces a staging sheds and three
+  whole stacks in 2,400 seeded poses (inside each other to beyond reach, any attitude), 12 queries each at the
+  limits the pass asks with, with it and without it: 260,259 hits, every pair in the same order with the same
+  distance, normal and points to the bit; of the 137,390 pairs beyond the limit 123,193 (89.7 %) are parted
+  without a distance. The pile's own proofs (12.1) and the island's fuzz are green on it; the mission's hash.
+- **THE DENSE CLOUD** (`node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/pileCost.ts 8`; `PILE_PRETEST=0`
+  for the before; all three CPU slots free): from the second control tick on, 477 steps: median 3.08 > 1.67
+  ms, p99 6.94 > 5.42, the largest 9.25 > 7.53; of 1,250,973 piece pairs in reach 1,125,973 are parted and
+  125,000 measured (6.33 M > 0.91 M GJK iterations); the same 137 welds, 8 pairs, 64 members. Every piece
+  protected (the pile as it is): 43.3 > 39.0 ms a step. Apart: 1.54 > 1.11 ms.
+- **IN THE MISSION** (`tools/sim/stepCost.ts --until-phase seco`, the ascent): the five to ten frames after the
+  fairing's jettison that were 3.5 to 5.8 ms each (5482 to 5491) are gone from the list of the largest but for
+  the first (5482: 3.9 ms); the frame of the jettison itself 8.7 > 6.5 ms (its steps 5.8 > 3.9; the rest is the
+  first run of its code: 3 ms warm, 13.3).
+- **NOT DONE of item 2:** the first control tick (111 and 141 ms in the two runs: 137 welds) and the three steps
+  before it (46 to 76 ms: 108 pairs solved, not the mid-phase): what a weld's 0.8 ms is and what bounds the
+  steps before the first control tick were NOT looked at (the lead: not before the bytes, the grinding pair
+  and the rehearsal). What is in the p99 that is left (5.4 ms) was not taken apart either.
