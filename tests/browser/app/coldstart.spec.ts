@@ -76,8 +76,23 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   await page.goto(appUrl(`/?${query}`), { waitUntil: 'commit' });
   await page.waitForSelector('#boot-splash, [data-shell]', { state: 'attached', timeout: 60_000 });
   marks['first paint (the boot screen)'] = seconds();
-  // The title, or the page's own word that it cannot start (then the run ends with that word, not with a timeout).
+  // The program runs: the boot screen's status line names the boot's first step (or the shell, or the page's fatal word, is already there).
+  await page.waitForFunction(() => document.querySelector('[data-shell], #fatal.visible') !== null || (document.getElementById('boot-status')?.textContent ?? 'Loading the program') !== 'Loading the program', undefined, { timeout: 120_000, polling: 20 });
+  marks['the status line reports the boot (the program runs)'] = seconds();
+  // The title, or the page's own word that it cannot start (then the run ends with that word and with what was reached, not with a timeout).
   await page.waitForSelector('[data-shell] [data-testid="boot-progress"], [data-shell] [data-testid="begin"], #fatal.visible', { state: 'attached', timeout: 300_000 });
+  if ((await page.locator('#fatal.visible').count()) > 0) {
+    const word = (await page.locator('#fatal-message').textContent()) ?? '';
+    const stoppedAt = seconds();
+    const reached = Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, { seconds: Number(t.toFixed(2)), megabytes: Number((done.filter((d) => d.t <= t).reduce((a, d) => a + d.bytes, 0) / 1e6).toFixed(3)), requests: done.filter((d) => d.t <= t).length }]));
+    const stopped = { page: process.env.STACK_URL ? 'the local stack (production build)' : 'the harness page (NOT the production build)', link: '50 Mbit/s, 20 ms', universe, reached, stoppedBy: word, stoppedAtSeconds: Number(stoppedAt.toFixed(2)), megabytesThen: Number((done.reduce((a, d) => a + d.bytes, 0) / 1e6).toFixed(3)), files: done.map((d) => `${d.t.toFixed(2)} s ${d.bytes} B ${d.path}`) };
+    for (const [k, m] of Object.entries(reached)) console.log(`cold start: ${k}: ${m.seconds} s, ${m.megabytes} MB in ${m.requests} requests`);
+    console.log(`cold start: THE PAGE STOPPED at ${stopped.stoppedAtSeconds} s after ${stopped.megabytesThen} MB with its own word: ${word}`);
+    const dir = path.resolve('out', 'app-integration-1');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, process.env.STACK_URL ? 'coldstart-stopped.json' : 'coldstart-harness-stopped.json'), JSON.stringify(stopped, null, 2));
+    await saveScreenshot(page, 'app-integration-1', 'coldstart-stopped');
+  }
   expect(await page.locator('#fatal.visible').count(), `the page could not start: ${await page.locator('#fatal-message').textContent()}`).toBe(0);
   marks['THE TITLE (wordmark and status line)'] = seconds();
   const titleShot = await saveScreenshot(page, 'app-integration-1', 'coldstart-title');
