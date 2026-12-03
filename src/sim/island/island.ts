@@ -235,6 +235,12 @@ interface Shadow {
   seat: Seat | null;
   /** The tick until which the member is followed whatever else holds (`OUTCOME_FOLLOW_TIME` after a threshold outcome or a break it was cut by). */
   until: number;
+  /**
+   * The twin took an operation or a blast since the member's last outcome (or was cut by one): a replica has what
+   * the twin has only when that operation has reached it, so a POSE of the member meanwhile is no correction
+   * (`outcomePending`: true until the outcome is reported, as for a member the island does not follow).
+   */
+  moved?: boolean;
 }
 
 /** What a group's collisions leave to do once its vessels' steps are closed (`IslandImpl.collide`). */
@@ -1515,6 +1521,7 @@ export class IslandImpl implements Island {
           else {
             s!.touch = inTouch;
             s!.until = until;
+            s!.moved = false;
           }
           continue;
         }
@@ -1713,6 +1720,7 @@ export class IslandImpl implements Island {
       twin.env.sunDir = piece.sun.dir;
       twin.env.sunVisibility = piece.sun.visibility;
       const t: Shadow = { rec: twin, parts: piece.parts.length, id: piece.id, reference: parent.reference, bodyId: parent.bodyId, ok: true, tick: this.tick, touch: false, own: null, from: source, controls: null, seat: null, until: this.tick + FOLLOW_TICKS };
+      t.moved = true;
       byId.set(piece.id, t);
       born.push({ s: t, id: piece.id });
     };
@@ -1754,7 +1762,9 @@ export class IslandImpl implements Island {
               const v = t.rec.vessel;
               if (t === s || !t.ok || v.hold !== null || v.destroyed || v.parts.length === 0 || ctx.spawned.includes(v)) continue;
               const j = this.blastOn(v, ev);
-              if (j !== null) applyImpulse(v, j.x, j.y, j.z);
+              if (j === null) continue;
+              applyImpulse(v, j.x, j.y, j.z);
+              t.moved = true;
             }
             // A member the replica holds to the bit (not followed, nothing due) that ITS blast reaches where the server's did
             // not: it is followed from here, and told.
@@ -1766,6 +1776,7 @@ export class IslandImpl implements Island {
               const t = this.shadowFrom(other, encodeMember(this, other));
               const j = this.blastOn(t.rec.vessel, ev)!;
               applyImpulse(t.rec.vessel, j.x, j.y, j.z);
+              t.moved = true;
               byId.set(v.id, t);
               this.outcomes.set(other, []);
             }
@@ -1776,6 +1787,7 @@ export class IslandImpl implements Island {
           } else structureOf(twin);
         }
         s.parts = twin.parts.length;
+        s.moved = true;
       } catch {
         // The twin does not take the operation as the server's member did: what a replica made of it is not known, nor of what it pushed.
         s.ok = false;
@@ -2077,7 +2089,7 @@ export class IslandImpl implements Island {
     // bounds of a pose correction from the shadow.
     if (due.length > 0) return true;
     const s = this.shadows.get(rec);
-    if (!s || !s.ok) return true;
+    if (!s || !s.ok || s.moved === true) return true;
     const a = rec.vessel;
     const b = s.rec.vessel;
     if (a.parts.length !== s.parts || a.id !== s.id || this.reference !== s.reference || this.bodyId !== s.bodyId) return true;
@@ -2419,6 +2431,7 @@ export class IslandImpl implements Island {
           if (!this.shadows.has(other) && !this.outcomes.has(other) && this.shadows.get(source)?.ok === true) {
             const s = this.shadowFrom(other, encodeMember(this, other));
             s.tick = this.tick + 1;
+            s.moved = true;
             s.rec.vessel.age = (this.tick + 1 - other.bornTick) / TICKS_PER_SECOND;
           }
         }
