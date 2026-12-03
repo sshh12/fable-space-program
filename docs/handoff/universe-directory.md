@@ -15,12 +15,12 @@ STATE NOW; THE DIRECTORY SEAM after F8's section is the answer to the lead's que
 
 ## 0.00000000000000 BUILDER F11 (GROUP A, AND THREE ITEMS THE LEAD PUT AHEAD OF IT, 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
 
-**F11 STOPPED AFTER GROUP A (items 1 to 3), THE CURE OF ITS OWN REGRESSION AND REQUEST -22. THE LEAD'S ITEM "NO
-POSE OF A MEMBER WHOSE OUTCOME IS PENDING" WAS BUILT, MEASURED AND NOT COMMITTED: it does not cure what it was
-ordered for and it turns a green test of the client red (0.00000000000000.E says what was found instead). GROUP
-B (the body frame of two rows, the near tier's numbers from the rules, a fate's sampled worldline) AND GROUP C
-(THE SEAM, STAGES 2 TO 4) ARE NOT BUILT: nothing of them is begun, and 0.00000000000000.F says what is left, in
-the lead's order (A done; then C; then B).**
+**F11 STOPPED AFTER GROUP A (items 1 to 3), THE CURE OF ITS OWN REGRESSION, REQUEST -22 AND THE LEAD'S THREE ITEMS
+AFTER THE PAIR PASS (the order of the stream, aabb91cb; no pose of a member whose outcome is due, 0bc1b4dd, landed
+on contact-docking's 40bc1d25 after a first form was measured and held back: 0.00000000000000.E). GROUP B (the
+body frame of two rows, the near tier's numbers from the rules, a fate's sampled worldline) AND GROUP C (THE
+SEAM, STAGES 2 TO 4) ARE NOT BUILT: nothing of them is begun, and 0.00000000000000.F says what is left, in the
+lead's order (A done; then C; then B).**
 
 **DOES THE HOST STATE THE ORDER OF OPERATIONS AND FRAMES? IT DID NOT; IT DOES NOW (aabb91cb).** A frame of tick T
 describes the island after every operation stamped T or earlier: that held by construction (an operation is in
@@ -33,10 +33,9 @@ operations of its island still to take (`operationsTaken`, switch `stream.opsFir
 channel, or a frame that can overtake) is not the host's to see.
 
 **THE REGRESSION OF F11's FIRST COMMIT (1aaffaec) IS CURED BY 7020a526** (0.00000000000000.B). **THE WITHHELD-POSE
-PATCH WAITS FOR contact-docking's `Island.outcomePending`** (the lead's routing: land
-`out/scratch/universe-f11/p1-pose-withheld.patch` with its test `contact-stream.test.ts.kept` on the commit that
-builder names at the top of docs/handoff/contact-docking.md, when that test and the client's
-`crash.test.ts` seed 6 are both green; not before). Requests -5 (the
+RULE IS IN (0bc1b4dd), on contact-docking's 40bc1d25.** ONE THING IT WAS TO BE PROVEN BY IS RED WITHOUT IT:
+`tests/unit/client/crash.test.ts` seed 6 fails on HEAD 256edebf with and without the rule (5 corrections above
+5 m, largest 185 m, both ways): the client's or contact-docking's since 40bc1d25 / 3efbd328. Requests -5 (the
 server's half of -17) and -19 stand as F10 left them; **NO REQUEST FILE FOR server/ OR tests/net/client WAS WRITTEN
 BY F11**: request -21 (the near tier's numbers) is not built, so nothing of theirs changes for it.
 
@@ -50,7 +49,7 @@ Every change to a tracked file with Write and Edit.
 | A3a. THE RECORD OF AN UN-PACED RUN FOLLOWS ITS ISLAND; the seat is made of records alone | 40aa276c | `islands.ts` (`reportIsland`); `core.ts`, `universe.ts`, `host.ts` (F10's `runEnded` and the host's report at the seat are gone) | `fate-run.test.ts` (the seat across `restoreHost`, two kill points) | `U13.runRecord` |
 | A3b. A PILOT WHO LEAVES THE HELM BEFORE THE STAMP: her queued inputs are told dropped | 40aa276c | `host.ts` (`dropUnhelmed`) | `input-route.test.ts` | `ack.helmLeft` |
 | A3c. A RESTORED HOST KNOWS WHAT ITS ISLANDS' QUEUES WERE ANSWERED | 40aa276c | `host.ts` (`hostedDoc`, `restoreFrom`) | `input-route.test.ts` | `ack.restoredQueue` |
-| P1 (the lead, after the pair pass c6404a10). NO POSE IS SENT OF A MEMBER WHOSE OUTCOME IS PENDING | **NOT COMMITTED** (0.00000000000000.E; kept as `out/scratch/universe-f11/p1-pose-withheld.patch`) | `messages.ts` | `contact-stream.test.ts.kept` (scratch) | |
+| P1 (the lead, after the pair pass c6404a10). NO POSE IS SENT OF A MEMBER WHOSE OUTCOME IS DUE | **0bc1b4dd** (on contact-docking's 40bc1d25; a first form was measured and held back, 0.00000000000000.E) | `messages.ts` (`statesPose`, `islandKeyOf`, `islandDeltaOf`, `KeyFrame.omitted`, `sentWhole`) | `contact-stream.test.ts` | `key.outcomePending` |
 | P2. REQUEST universe-directory-22 (two scenes in which vessels now meet); the island gate's limit | 3a948d02 | | `restart-hold.test.ts`, `pad-launch.test.ts`, `fuzz-islands.test.ts` | |
 | P3 (the lead). THE ORDER OF THE STREAM: no frame for a session that has operations still to take | aabb91cb | `messages.ts` (`operationsTaken`, `key`, `delta`) | `stream-order.test.ts` | `stream.opsFirst` |
 
@@ -202,11 +201,26 @@ correction bounds"): "the host sends no pose correction for a member while its o
   are stamped at any tick; before it, operations a client met came at control ticks. It is the order within a
   tick between a tick's operations and that tick's frames (the client's replica, or the session layer's
   delivery): not a pose of a pending member.
-- WHY IT IS NOT COMMITTED: with either form `tests/unit/client/crash.test.ts`, seed 6 (the stack falling back on
-  its pad), goes from green to 2 corrections above 5 m, largest 16.878 m. `Island.outcomePending` is true for a
-  member that RESTS on another vessel (it is in a contact group) and no outcome is sent of it while nothing
-  moves it; a replica has no support for it and lets it sink, and the poses were what held it. The island's
-  read says more than "an outcome will be sent": contact-docking's.
+- WHY IT WAS HELD BACK THEN: with either form `tests/unit/client/crash.test.ts`, seed 6 (the stack falling back on
+  its pad), went from green to 2 corrections above 5 m, largest 16.878 m. `Island.outcomePending` was true for a
+  member that RESTS on another vessel (it was in a contact group) and no outcome was sent of it while nothing
+  moved it; a replica has no support for it and lets it sink, and the poses were what held it.
+- WHAT THE CLIENT'S BUILDER THEN FOUND ON ITS SIDE (the lead's word): not a slot mix-up; the refused pose was of
+  a member whose `outcome` was still waiting in the session layer's downstream budget (some thirty whole
+  members queued at a break-up, trickling out over up to eighty ticks, while frames do not wait). "Pending" in
+  that sense is the session layer's to know; the client has its own cure (3efbd328).
+- **LANDED (0bc1b4dd) ON contact-docking's 40bc1d25**, where `Island.outcomePending` means "an outcome is due and
+  not yet reported" (false for a member held on its body, asleep, or lying against another within the
+  tolerances) and `Island.inContact` says a member is followed through a contact (a replica holds it within
+  the tolerances, not to the bit). THE RULE AS IT IS: no pose of a member while its outcome is due, at any
+  tick; none either at the tick whose own `outcome` or `replace` sent it whole; a member that rests is stated.
+  `contact-stream.test.ts` compares by hash only where no member is in contact and holds a stated pose of a
+  member in contact to "one its island takes". THE TWO-PILOT TABLE identical (the numbers above). FOR THE
+  SENDER'S BUILDER (contact-docking's note): a piece that lies AWAKE on a held vessel under gravity is due in
+  every control interval and is told at every control tick until it sleeps; a session layer that thins those
+  outcomes must state the pose itself. `KeyFrame.ownSlot` is null while the pilot's own craft is left out of a
+  key (`ServerSession.setOwnSlot(null)` for that key). THE REVERSAL LINE'S FIRST 100 SEEDS at 0bc1b4dd, through
+  at-head: REV_LINE
 
 **P2, REQUEST universe-directory-22** (contact-docking's builder 2; its file has the status): `restart-hold.test.ts`
 stands beta beside alpha; `pad-launch.test.ts` bounds the altitude of the vessel the first range notice names.
