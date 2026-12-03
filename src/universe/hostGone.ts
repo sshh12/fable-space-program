@@ -44,6 +44,13 @@
  *      forced) and a notice that says in words what happened and by how much she is behind. NOBODY ELSE'S CLOCK
  *      MOVES. AN ISLAND WITH NO PILOT ABOARD is on no clock of its own: its executor brings it to its clock's
  *      tick by itself (`UniverseHost.run`: the catch-up).
+ *      THE OUTAGE IS MEASURED WHERE THE ISLAND IS RELEASED: at the restored host's first settle (`holder.restored`),
+ *      at the universe's up-time as its time source says THEN. The source is the caller's (`UniverseDeps.time`),
+ *      and neither `restoreHost` nor the host can read it for the caller: A CALLER WHOSE SOURCE IS READ ONCE A PASS
+ *      (a server's latch) READS IT ANEW BEFORE THAT SETTLE, or the island is released at the time of the last pass
+ *      before the restore, its pilots' clock runs from there, and the next pass finds the clock ahead of the
+ *      island by the time the restore took and steps the island there at once (found by the server's stack suite,
+ *      its a2b69308).
  */
 import type { DirectoryWrite } from '@/core/contracts/universe';
 import { HOST_TABLES } from '@/core/contracts/universe';
