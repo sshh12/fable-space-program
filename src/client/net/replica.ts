@@ -263,6 +263,9 @@ export class PredictingReplica {
     const from = island.tick;
     this.run(Math.max(stoodAt, from), true);
     this.frontier = Math.max(this.frontier, island.tick);
+    // An island that stands AFTER the tick that was drawn is another instant (the pilot's clock jumped, or the
+    // replica was held behind it): where its members are is no correction of what was drawn at the earlier one.
+    if (from > stoodAt) return null;
     return this.correctionAgainst(before, from, ['enter']);
   }
 

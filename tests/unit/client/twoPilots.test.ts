@@ -8,11 +8,12 @@
  * largest error is the misprediction (she learns of his input from a control frame, restores to its tick and
  * replays). Scaled to the brief's 0.04 m/s^2 with the acceleration the thrusters really gave.
  *
- * THE BOUND OF 1 mm IS NOT MET: 1.26 mm (the second test, kept as `it.fails`: it turns red the day it is met).
- * Ann stands her lead (142 ms) ahead of the server's clock; Bob's input is applied at its stamp and its
- * control frame leaves with the next pump AFTER that and travels one way (75 ms): she has drawn his craft
- * without the input for 250 ms, and 0.04 x 0.25^2 / 2 is 1.25 mm. A frame that left when the input ARRIVED
- * (one input margin earlier) would be 0.9 mm: request universe-directory-13.
+ * THE BOUND OF 1 mm IS MET SINCE THE UNIVERSE TELLS A WATCHER OF AN INPUT WHEN IT IS JOURNALED (request
+ * universe-directory-13, commit a765a60b): 0.66 mm at 0.04 m/s^2. Ann stands her lead (142 ms) ahead of the
+ * server's clock; the control frame of Bob's input leaves with the pump after the input ARRIVED, stamped with
+ * the tick it will be applied at, and travels one way (75 ms): she has drawn his craft without the input for
+ * about 180 ms. Before that commit the frame left when the input had been APPLIED, one input margin later:
+ * 250 ms and 1.26 mm.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ControlInputs } from '@/core/contracts/controls';
@@ -97,9 +98,10 @@ describe('two NetSessions in one island at 150 ms', () => {
     }
   });
 
-  it('a thruster input of one is mispredicted by the other by what a quarter second of it moves the craft, and no more (1.3 mm at 0.04 m/s^2)', () => {
-    // The window: Ann's lead, one way, and the pump after the input was applied (no more than a control tick and a half of slack).
-    const window = (ann.stats.leadMs + 75 + 50) / 1000;
+  it('a thruster input of one is mispredicted by the other by what the time she has not heard of it moves the craft, and no more', () => {
+    // The window: Ann's lead and one way, less the margin the input arrived ahead of its stamp by (the frame
+    // leaves with the pump after the input arrived: no more than a control tick of slack).
+    const window = (ann.stats.leadMs + 75 + 33 - Math.max(0, bob.stats.inputMarginMs ?? 0)) / 1000;
     expect(misprediction, summary).toBeGreaterThan(0);
     expect(scaled, summary).toBeLessThan(0.5 * 0.04 * window * window);
     // Bob's own input needs no correction on his side, and Ann's corrections are those of his two inputs (push on, push off).
@@ -107,7 +109,7 @@ describe('two NetSessions in one island at 150 ms', () => {
     expect(ann.stats.corrections.count, summary).toBeLessThanOrEqual(3);
   });
 
-  it.fails('NOT MET (request universe-directory-13): the misprediction is under 1 mm at 0.04 m/s^2', () => {
+  it('THE LINE OF THE BRIEF: a 0.04 m/s^2 thruster input by one is mispredicted by the other by less than 1 mm at 150 ms', () => {
     expect(scaled, summary).toBeLessThan(1e-3);
   });
 });

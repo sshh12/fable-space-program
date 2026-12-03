@@ -58,6 +58,8 @@ export class Bot {
   readonly session: NetSession;
   readonly link: InjectedTransport[] = [];
   pilot: BotPilot | null = null;
+  /** Called with every presented frame (after `advance` and `snapshot`), for a test's own record of what was drawn. */
+  onFrame: ((snapshot: SimSnapshot, session: NetSession) => void) | null = null;
   /** Every event the view emitted, with the scheduler's time. */
   readonly events: { atMs: number; event: SimEvent }[] = [];
   readonly drawn: DrawnBounds = { ownCoasting: 0, ownThrusting: 0, otherCoasting: 0, otherThrusting: 0, compared: 0, uncompared: 0 };
@@ -122,6 +124,7 @@ export class Bot {
     this.frames++;
     const now = this.world.scheduler.now();
     for (const event of snap.events) this.events.push({ atMs: now, event });
+    this.onFrame?.(snap, s);
     // The pieces on screen.
     const ids = new Set<string>();
     const parts = new Map<string, number>();

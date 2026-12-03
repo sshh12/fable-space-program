@@ -22,7 +22,7 @@
  * server's event arrives. A predicted event the server never tells of is a REVERSAL and is counted.
  */
 import { NEUTRAL_CONTROLS, SAS_MODES, SAS_TARGET_MODES, type CommandResult, type ControlInputs, type NavballMode, type NodeEdit, type PlayerCommands, type SasMode } from '@/core/contracts/controls';
-import { WARP_LEVELS, type DefLibrary } from '@/core/contracts/defs';
+import { MAX_PHYSICS_WARP_INDEX, WARP_LEVELS, type DefLibrary } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, WIRE_CONSTANTS, type ClockMessage, type ClockState, type IslandEnterMessage, type LinkState, type ServerMessage, type TargetRef, type TimeRequest, type TimeView, type UniverseRules, type WireCommand, type WireControls } from '@/core/contracts/net';
 import type { ClientStores, FlightSession, LaunchQueueEntry, SeatResult, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
@@ -112,6 +112,8 @@ const OFFSET_DECAY_MS = 150;
 const RESYNC_SIZE = 5;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
 const INPUT_LOST_MS = 2000;
+/** The highest rate at which a vessel is still integrated in an island (above it: rails, held by the directory). */
+const PHYSICS_WARP_RATE = WARP_LEVELS[MAX_PHYSICS_WARP_INDEX]!;
 /** Most ticks one `advance` steps (a frame that came very late catches up over several). */
 const MAX_TICKS_PER_ADVANCE = 2 * TICKS_PER_SECOND;
 
@@ -207,6 +209,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** Messages that wait for an `islandEnter` whose blob is being inflated (the stream's order is the rule). */
   private gate: ServerMessage[] | null = null;
   private heldFlag = false;
+  /** A request for a lower rate whose clock has not come: the display holds at the tick it was stamped with (U7). */
+  private stopAt: { tick: number; cmdId: number; appliedTick: number | null; answeredAtMs: number | null } | null = null;
+  /** A rate request on its way (the same one is not sent again). */
+  private rateAsked: { warpIndex: number; cmdId: number; appliedTick: number | null; answeredAtMs: number | null } | null = null;
   /** The flight's named places and the instant its mission time counts from (`setFlight`). */
   private surfaceTargets: SurfaceTarget[] = [];
   private liftoffUt: number | null = null;
@@ -388,8 +394,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // nowhere else. The lead is held to the allowance less that uncertainty: a first input can then be late
     // (a re-time), never beyond the window.
     if (!this.marginSeen && this.client.clock) lead = Math.max(0, Math.min(lead, this.lead.capMs - this.client.clock.rttMs / 2 - 1000 / TICKS_PER_SECOND));
-    const t = c.tick0 + (c.rate * TICKS_PER_SECOND * (this.upNow() + lead - c.anchorUpMs)) / 1000;
-    return c.untilTick === null ? t : Math.min(c.untilTick, t);
+    // ON RAILS ABOVE THE PHYSICS WARP NOTHING IS PREDICTED: the vessel is no island's (it cruises on the
+    // directory's rails), no lever is stamped, and the server's promise about `untilTick` (U10: it only shortens
+    // to a tick not yet displayed) is about the schedule at the up-time, not about a client that draws ahead of it.
+    if (c.rate > PHYSICS_WARP_RATE) lead = 0;
+    let t = c.tick0 + (c.rate * TICKS_PER_SECOND * (this.upNow() + lead - c.anchorUpMs)) / 1000;
+    if (c.untilTick !== null) t = Math.min(c.untilTick, t);
+    if (this.stopAt || this.rateAsked) this.settleRate();
+    if (this.stopAt) t = Math.min(t, this.stopAt.tick);
+    return t;
   }
 
   // ------------------------------------------------------------------------------------ the frame
@@ -821,13 +834,17 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         for (const sent of this.inputOwn.values()) sent.atMs = this.scheduler.now();
         if (!m.resumed) {
           this.ownClock = null;
+          this.stopAt = null;
+          this.rateAsked = null;
           this.net.removedShips.set([]);
           this.net.movedShips.set([]);
         }
         return;
       case 'clock':
-        if (m.role === 'own') this.ownClock = m;
-        else this.liveClock = m.clock;
+        if (m.role === 'own') {
+          this.ownClock = m;
+          this.settleRate();
+        } else this.liveClock = m.clock;
         this.touch();
         return;
       case 'rules':
@@ -942,6 +959,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private commandResult(cmdId: number, ok: boolean, appliedTick: number | null, reason: string | null): void {
     const c = this.commandOwn.get(cmdId);
     this.commandOwn.delete(cmdId);
+    for (const asked of [this.rateAsked, this.stopAt]) {
+      if (!asked || asked.cmdId !== cmdId) continue;
+      asked.appliedTick = appliedTick ?? this.replica.tick;
+      asked.answeredAtMs = this.scheduler.now();
+    }
+    // Refused: the clock runs as it ran, and the display goes back onto its schedule.
+    if (!ok && this.rateAsked && this.rateAsked.cmdId === cmdId) this.rateAsked = null;
+    if (!ok && this.stopAt && this.stopAt.cmdId === cmdId) this.stopAt = null;
+    this.settleRate();
     if (c && c.own !== null) {
       if (ok) this.replica.confirm(c.own, appliedTick);
       else if (this.replica.refuse(c.own) && c.structural) {
@@ -962,12 +988,35 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
 
   private timeRequest(request: TimeRequest): CommandResult {
     if (!this.replica.island) return refused('No clock');
+    // A rate that is asked for and not answered yet is not asked for again (a pilot that reads the old rate in
+    // every snapshot of the round trip would spend the account's time requests on one key press).
+    if (request.kind === 'setRate' && this.rateAsked && this.rateAsked.warpIndex === request.warpIndex) return { ok: true, pending: true, cmdId: this.rateAsked.cmdId };
     // (U7: stamped with the DISPLAYED tick.)
     const tick = Math.floor(this.replica.tick - this.lag * TICKS_PER_SECOND);
     let cmdId = 0;
     this.driver.enter((s) => (cmdId = s.time(tick, request)));
     this.commandOwn.set(cmdId, { own: null, shown: false, structural: false, kind: `time ${request.kind}` });
+    const c = this.clockNow();
+    if (request.kind === 'setRate') this.rateAsked = { warpIndex: request.warpIndex, cmdId, appliedTick: null, answeredAtMs: null };
+    // THE STOP WINDOW (U7): a lower rate takes effect at the stamped tick, which is the tick on screen now. The
+    // display HOLDS there until the server's clock says how it runs on: the old schedule would carry it a round
+    // trip further (at 10,000,000x: seventeen days), past the tick the warp stops at.
+    if (c && ((request.kind === 'setRate' && WARP_LEVELS[request.warpIndex]! < c.rate) || (request.kind === 'hold' && request.on && c.rate > 0))) this.stopAt = { tick, cmdId, appliedTick: null, answeredAtMs: null };
     return { ok: true, pending: true, cmdId };
+  }
+
+  /**
+   * A rate request is over, and the hold of the stop window ends, when the server has answered AND its clock
+   * stands planned from the tick the request took effect at (the answer travels ahead of the clock: between the
+   * two the snapshot still states the old rate). An answer whose clock never comes is over after the time a
+   * lost input is given.
+   */
+  private settleRate(): void {
+    const now = this.scheduler.now();
+    const over = (x: { appliedTick: number | null; answeredAtMs: number | null }): boolean =>
+      x.appliedTick !== null && ((this.ownClock !== null && this.ownClock.clock.tick0 >= x.appliedTick) || (x.answeredAtMs !== null && now - x.answeredAtMs > INPUT_LOST_MS + (this.client.clock ? this.client.clock.rttMs : 0)));
+    if (this.stopAt && over(this.stopAt)) this.stopAt = null;
+    if (this.rateAsked && over(this.rateAsked)) this.rateAsked = null;
   }
 
   private makeCommands(): PlayerCommands {

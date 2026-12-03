@@ -80,6 +80,10 @@ export class InProcessServer implements ServerHost {
   /** The centre-of-mass state about its body of every member at every tick an island stood at, by `<vesselId>@<tick>`; kept for `poseSeconds`. */
   readonly poses = new Map<string, ServerPose>();
   poseSeconds = 30;
+  /** Time requests that reached the universe (every one counts against the account's rate limit). */
+  timeRequests = 0;
+  /** Lever samples the gateway session let through and the host accepted. */
+  inputsApplied = 0;
   /** Events the host told of, in order. */
   readonly events: { tick: number; event: import('@/core/contracts/sim').SimEvent }[] = [];
   private readonly gates = new Set<Gate>();
@@ -280,7 +284,10 @@ export class InProcessServer implements ServerHost {
         if (!vesselId) return;
         for (const sample of message.samples) {
           const a = this.host.input(accountId, { kind: 'controls', vesselId, controls: controlsOfWire(sample), sasHold: sample.sasHold }, sample.applyTick);
-          if (a.acceptance.accepted && a.receipt) gate.applied.set(a.seq, { wireSeq: sample.seq, tick: a.receipt.appliedTick });
+          if (a.acceptance.accepted && a.receipt) {
+            gate.applied.set(a.seq, { wireSeq: sample.seq, tick: a.receipt.appliedTick });
+            this.inputsApplied++;
+          }
           if (a.receipt) this.noteQueued(vesselId, a.receipt.appliedTick);
           if (sample.seq > gate.lastWireSeq) gate.lastWireSeq = sample.seq;
         }
@@ -310,6 +317,7 @@ export class InProcessServer implements ServerHost {
         return;
       }
       case 'time': {
+        this.timeRequests++;
         const r = timeResultOf(this.u, accountId, message.cmdId, this.u.timeRequest(accountId, message.tick, message.request));
         this.host.settle();
         driver.enter((s) => s.commandResult(r.cmdId, r.ok, r.appliedTick, r.reason, r.alternative));
