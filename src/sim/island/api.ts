@@ -663,18 +663,23 @@ export interface Island {
 
   /** Replace the pair hook (contact-docking; tests force the pair regime with it). */
   /**
-   * AN `outcome` OPERATION OF THE MEMBER IS DUE AND NOT YET REPORTED (authoritative, `recordOps`; false on every
-   * other island). True from the step in which the island found that a replica must be sent the member whole:
-   * it had a threshold outcome, a blast moved it, or A CONTACT CHANGED ITS STATE (it took the sub-stepped path
-   * with another member and has no state a replica could have stepped from, or it has left the reconciliation
-   * tolerances of what a replica that steps it alone since its last outcome holds: `contactOutcomes` of
-   * island.ts). True UNTIL THE STEP THAT ENDS ON THE NEXT CONTROL TICK HAS PUT THAT OPERATION INTO ITS REPORT:
-   * the island's own record of what it reported, no call of the sender's (a sender that then drops the
-   * operation knows that itself). So it is FALSE for a member held on the body (the pass does not move it, none
-   * is ever written for contact), for one that sleeps and has been told so (`asleep`), and for two craft that
-   * lie against each other within the tolerances: of those a key or a delta may state the pose like any other
-   * member's. A host that states poses leaves a member out WHILE THIS IS TRUE: the pose would meet a replica
-   * that is up to metres per second from the server's state and be refused there ('bound'). A read; not state.
+   * AN `outcome` OPERATION OF THE MEMBER IS DUE, NOT YET REPORTED, AND A POSE WOULD NOT DO MEANWHILE
+   * (authoritative, `recordOps`; false on every other island). An outcome is DUE from the step in which the
+   * island found that a replica must be sent the member whole (a threshold outcome, a blast, or a contact that
+   * changed its state: `contactOutcomes` of island.ts) UNTIL THE STEP THAT ENDS ON THE NEXT CONTROL TICK HAS PUT
+   * THE OPERATION INTO ITS REPORT: the island's own record of what it reported, no call of the sender's (a
+   * sender that then drops the operation knows that itself). While one is due this answers TRUE when
+   *  - it is a threshold's (the replica holds the member at its limits), or
+   *  - the island does not know what a replica holds of the member (a first touch, a blast, a structural
+   *    change: no state a replica stepped alone from), or
+   *  - the member is beyond HALF THE BOUNDS OF A POSE CORRECTION (`POSE_CORRECTION_MAX_*`) from what a replica
+   *    that steps it alone since its last outcome holds: a pose of it would be refused there ('bound').
+   * FALSE otherwise: for a member held on the body (none is ever due for contact), one asleep and told so, two
+   * craft at rest against each other within the tolerances (none due), AND for a member that lies awake on its
+   * support under its weight: it is due in every control interval (a replica lets it fall), but millimetres and
+   * a third of a metre per second from the replica's copy, so its pose is a correction the replica takes and
+   * that keeps it on its support between two outcomes. A host that states poses leaves a member out WHILE THIS
+   * IS TRUE and states it like any other member otherwise. A read; not state.
    */
   outcomePending(vesselId: string): boolean;
   /**

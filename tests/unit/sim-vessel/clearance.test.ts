@@ -128,10 +128,14 @@ describe('clearance query', () => {
     // Legs stowed: the lander clears the adapter ring it stood on (touching planes, no overlap).
     expect(vesselClearance(split.vessel, split.spawned[0]!)).toBeGreaterThan(-1e-6);
     expect(vesselClearance(split.vessel, split.spawned[0]!)).toBeLessThan(0.05);
-    // With the legs down the pads reach below the separation plane.
+    // With the legs down the pads reach below the separation plane, BESIDE the adapter ring (feet 6.8 m from the axis,
+    // the ring 4.5 m): the legs are their four struts (one capsule each, hinge to foot), and none stands in the ring.
+    // (The envelope was one solid cylinder around all hinges and feet until contact-docking: it overlapped the
+    // adapter by more than half a metre here, and as a collider it moved a lander off the adapter it had just left.)
     const legs = split.vessel.parts.find((p) => p.instanceId === 'landing-legs')!.modules[0]!;
     if (legs.type === 'legs') legs.deploy = 1;
-    expect(vesselClearance(split.vessel, split.spawned[0]!)).toBeLessThan(-0.5);
+    expect(vesselClearance(split.vessel, split.spawned[0]!)).toBeGreaterThan(-1e-6);
+    expect(vesselClearance(split.vessel, split.spawned[0]!)).toBeLessThan(0.05);
 
     const s2 = splitForStage(defs, assembleVessel(defs, VEHICLE, { stagesAlreadyFired: 2 }), 2);
     const panels = s2.spawned.filter((x) => x.id.includes('#panel'));

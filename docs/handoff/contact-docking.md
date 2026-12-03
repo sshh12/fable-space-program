@@ -306,6 +306,21 @@ sections 1 to 8 differ, this one is right.
   Not for a vessel on a held one (it must find its one contact point again every sub-step, or it does not come
   to rest). The floor that is left is the query of the first sub-step and `regime`'s own.
 
+- **A LEGS PART IS ITS LEGS, and `tests/unit/session/viewReference.test.ts` is green again** (it was red from the
+  pair pass's first commit, c6404a10: three cases, all on sample 43, qa-leo "after cycle", block `activeVessel`).
+  Not a field of the view: the FLIGHT differed. qa-leo's drive lowers the legs and then leaves the payload
+  adapter; a part with a `legs` module was ONE SOLID CYLINDER around all hinges and feet (the clearance query's
+  old envelope: radius 7.2 m, the whole disc under the lander), and as the legs came down beside the ring (feet
+  6.8 m from the axis, the ring 4.5 m) it grew into the adapter: 36 ticks after the staging the pass moved the
+  two apart at its correction speed, 9 cm by the sample, where the old host flew untouched. NOW: one capsule
+  per leg, hinge to foot at the current deployment, as thick as the pad (`shapes.ts`). And the nascent rule's
+  sphere shortcut reads the colliders' radius (`collidersOf(v).radius`), not the structure's bounding radius,
+  which does not hold legs that are down. `tests/unit/sim-vessel/clearance.test.ts` stated the old envelope in
+  one assertion (legs down: more than 0.5 m in the adapter) and states the struts now (beside the ring: the
+  touching planes, as with the legs stowed). GENERAL: every collider that fills space the part does not is a
+  contact the old host never had; the bounds cylinder of a hollow part without an authored `shell` is the next
+  of that kind.
+
 ### 9.2 The law of a contact's outcomes (the lead's condition: a pair at rest in free fall), commits 67d751c7, 40bc1d25
 
 - The island keeps, for every member in contact, WHAT A REPLICA THAT STEPS IT ALONE SINCE ITS LAST OUTCOME HOLDS
@@ -327,14 +342,30 @@ sections 1 to 8 differ, this one is right.
   Now: the sub-step's forces kick at its start (where the pass evaluated them: a contact's or a capture's equal
   and opposite impulses keep the pair's angular momentum about any fixed point exactly), gravity is drift, kick,
   drift, and the turn keeps the vessel's angular momentum in the frame to rounding (the attitude by the
-  mid-point rate, the new body rate from the kept momentum). A group that stands on the body through a held
-  vessel keeps the v1 sub-step bit for bit (with the second-order one a capsule on a landed station rocked on
-  its one contact point and never slept). The mission and the fleet's ten hashes did not move.
-- **`Island.outcomePending(id)`**: an outcome is due and not yet reported (the island's own record: true from
-  the step that found it until the control tick's step has put the operation into its report). FALSE for a
-  member held on the body, for one asleep and told so, for two craft at rest against each other within the
-  tolerances. **`Island.inContact(id)`** (new): the member is followed through a contact; a replica holds it
-  within the tolerances and not to the bit. `tests/unit/sim-island/outcomePending.test.ts` (the three states).
+  mid-point rate, the new body rate from the kept momentum). A group that stands on the body, through a held
+  vessel or by a member's own probes (its lowest probe within reach of the ground at its last step), keeps the
+  v1 sub-step bit for bit (with the second-order one a capsule on a landed station rocked on its one contact
+  point and never slept). The mission and the fleet's ten hashes did not move.
+- **`Island.outcomePending(id)`**: an outcome is due, not yet reported (the island's own record: due from the
+  step that found it until the control tick's step has put the operation into its report), AND A POSE WOULD
+  NOT DO MEANWHILE: the outcome is a threshold's, or the island does not know what a replica holds of the
+  member (a first touch, a blast, a structural change), or the member is beyond half the bounds of a pose
+  correction from what a replica that steps it alone holds. FALSE for a member held on the body, for one asleep
+  and told so, for two craft at rest against each other within the tolerances, and for a member that LIES AWAKE
+  ON ITS SUPPORT UNDER ITS WEIGHT (due and told in every control interval, but millimetres from the replica's
+  copy: its pose keeps it on its support between two outcomes, and where a sender thins them). The first form
+  (40bc1d25: true whenever one is due) withheld such a piece's poses for the seconds until it sleeps.
+  **`Island.inContact(id)`** (new): the member is followed through a contact; a replica holds it within the
+  tolerances and not to the bit. `tests/unit/sim-island/outcomePending.test.ts` (the three states, free fall
+  and ground).
+- **`tests/unit/client/crash.test.ts`, seed 6, IS RED AT HEAD, AND WHERE IT TURNED** (exports, `at-head
+  --commit`): green at 67d751c7 and aabb91cb; RED from 3efbd328 (netcode-client's "a pose beyond the correction
+  bounds waits for its member's outcome": 5 corrections above 5 m, largest 185 m), the same number to the bit at
+  40bc1d25 (this package's commit changed nothing of it: nobody called the read yet); 2 above 5 m, largest
+  16.7 m at 0bc1b4dd (F11's withheld poses), 16.9 m at 505f6c08. On the working tree at the stop it is red
+  with the read as it is now (23.8 m), and red with the read answering false always (16.8 m): what keeps it
+  red is not the island's answer alone (the gateway's own rule of c7f2f789 is in the tree since). Not chased
+  further: src/client, src/net and src/universe are not this builder's.
 - **BIT-EQUALITY AT CONTROL TICKS IS GIVEN UP FOR MEMBERS IN CONTACT** (the lead's law): `replicaAgrees(server,
   replica)` of `tests/unit/sim-island/helpers.ts` is the comparison: one hash, or only members with `inContact`
   differ, each within twice the tolerances, every other member to the bit. island-core's 40 seeded entries and

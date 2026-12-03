@@ -296,27 +296,21 @@ export function partPieces(p: PartRuntime, index: number, out: Piece[]): void {
     for (const s of p.def.collision) authored(index, f, s, out);
     return;
   }
-  let radius = b.radius;
-  let yMin = b.yMin;
-  let yMax = b.yMax;
+  // A part with a `legs` module IS ITS LEGS: one capsule per leg, from the hinge to the foot at the CURRENT
+  // deployment, as thick as the foot's pad. (Until contact-docking's second builder it was the solid cylinder
+  // around all hinges and feet, the clearance query's old envelope: as a collider that cylinder filled the space
+  // between and under the legs, and a lander whose legs came down beside the adapter ring it had just left was
+  // "in" the ring and moved off it by the pass: tests/unit/session/viewReference.test.ts, qa-leo.)
+  let legs = false;
   for (let m = 0; m < p.def.modules.length; m++) {
     const md = p.def.modules[m]!;
     const ms = p.modules[m]!;
-    if (md.type === 'legs' && ms.type === 'legs') {
-      radius = 0;
-      yMin = Infinity;
-      yMax = -Infinity;
-      for (let l = 0; l < md.legs.length; l++) {
-        const pad = p.def.contactPoints?.[l]?.radius ?? DEFAULT_PAD_RADIUS;
-        const foot = legFootLocal(md, l, ms.deploy);
-        const hinge = md.legs[l]!.hinge;
-        for (const q of [foot, hinge]) {
-          radius = Math.max(radius, Math.hypot(q[0], q[2]) + pad);
-          yMin = Math.min(yMin, q[1] - pad);
-          yMax = Math.max(yMax, q[1] + pad);
-        }
-      }
+    if (md.type !== 'legs' || ms.type !== 'legs') continue;
+    legs = true;
+    for (let l = 0; l < md.legs.length; l++) {
+      const pad = p.def.contactPoints?.[l]?.radius ?? DEFAULT_PAD_RADIUS;
+      authored(index, f, { kind: 'capsule', a: md.legs[l]!.hinge, b: legFootLocal(md, l, ms.deploy), radius: pad }, out);
     }
   }
-  out.push(frustum(index, f, radius, yMin, radius, yMax));
+  if (!legs) out.push(frustum(index, f, b.radius, b.yMin, b.radius, b.yMax));
 }

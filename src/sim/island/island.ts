@@ -84,6 +84,7 @@ import {
   type StepMode,
   type ThresholdOutcome,
 } from './api';
+import { POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTION_MAX_RATE, POSE_CORRECTION_MAX_SPEED } from './api';
 import { ArmedTier, type ArmedModel } from './armed';
 import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
@@ -1799,7 +1800,23 @@ export class IslandImpl implements Island {
     // The island's own record: due since the step that found it, until the control tick's step has reported the
     // operation (`contactOutcomes` judges the members in contact at every tick). Not "in contact": a member held on
     // the body, one asleep and told so, and two craft at rest against each other within the tolerances are not due.
-    return this.outcomes.has(rec);
+    const due = this.outcomes.get(rec);
+    if (due === undefined) return false;
+    // DUE, AND A POSE WOULD NOT DO MEANWHILE. A member that lies awake on its support under its weight is due in
+    // every control interval (a replica that steps it alone lets it fall), but it is millimetres and a third of a
+    // metre per second from what the replica holds: a pose of it is a correction the replica takes, and keeps it
+    // on its support between two outcomes (and where a sender thins the outcomes). So: pending when the outcome
+    // is a threshold's (the replica holds the member at its limits), when the island does not know what a replica
+    // holds of it (no shadow: a first touch, a blast, a structural change), or when the member is beyond half the
+    // bounds of a pose correction from the shadow.
+    if (due.length > 0) return true;
+    const s = this.shadows.get(rec);
+    if (!s || !s.ok) return true;
+    const a = rec.vessel;
+    const b = s.rec.vessel;
+    if (a.parts.length !== s.parts || a.id !== s.id || this.reference !== s.reference || this.bodyId !== s.bodyId) return true;
+    const turned = 2 * Math.acos(Math.min(1, Math.abs(a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w)));
+    return v3.dist(a.r, b.r) > 0.5 * POSE_CORRECTION_MAX_DISTANCE || v3.dist(a.v, b.v) > 0.5 * POSE_CORRECTION_MAX_SPEED || turned > 0.5 * POSE_CORRECTION_MAX_ANGLE || v3.dist(a.w, b.w) > 0.5 * POSE_CORRECTION_MAX_RATE;
   }
 
   inContact(vesselId: string): boolean {
@@ -1885,8 +1902,10 @@ export class IslandImpl implements Island {
     });
     const runs: (SubstepRun | null)[] = group.map(() => null);
     const results: StepResult[] = [];
-    // A group in free fall (no vessel of it held on the body) takes the second-order sub-step (`StepOptions.pairFree`).
-    const pairFree = group.every((rec) => rec.vessel.hold === null);
+    // A group in free fall takes the second-order sub-step (`StepOptions.pairFree`): no vessel of it is held on the
+    // body, and none is within reach of the ground by its own probes (the lowest probe's clearance at its last step:
+    // a pile of wreckage on a pad is the ground's regime as much as a piece on a landed craft).
+    const pairFree = group.every((rec) => rec.vessel.hold === null && !(rec.vessel.groundClearance < 10 + 2 * structureOf(rec.vessel).boundingRadius));
     const lockstep = (): void => {
       let count = 0;
       for (const run of runs) if (run) count = run.count;
@@ -2229,8 +2248,14 @@ export class IslandImpl implements Island {
       if (!a || !b) return false;
       this.fresh(a);
       this.fresh(b);
-      // Clear bounding spheres settle it; inside them the colliders are asked.
-      if (v3.dist(a.vessel.r, b.vessel.r) - structureOf(a.vessel).boundingRadius - structureOf(b.vessel).boundingRadius >= clearance) return false;
+      // Clear bounding spheres settle it; inside them the colliders are asked. THE SPHERES ARE THE COLLIDERS' (the
+      // radius about the VES origin of what can touch: `collidersOf`), not the structure's bounding radius: that one
+      // does not hold a lander's legs when they are down (their collider is the cylinder about hinges and feet at
+      // the current deployment), and a lander that left its adapter with the legs down was let go of while the
+      // leg cylinder still stood in the adapter: the pass then moved the two apart at its correction speed, in a
+      // flight the old host flew untouched (tests/unit/session/viewReference.test.ts, qa-leo after its second
+      // staging: red from the pair pass's first commit until this).
+      if (v3.dist(a.vessel.r, b.vessel.r) - collidersOf(a.vessel).radius - collidersOf(b.vessel).radius >= clearance) return false;
       return vesselClearance(a.vessel, b.vessel) < clearance;
     });
   }
