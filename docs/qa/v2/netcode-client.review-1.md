@@ -23,7 +23,9 @@ staging, a break-up, a dock, an undock, the own craft's destruction). The condit
 
 1. THE LAB PAGE MUST COME UP IN CHROME AND ITS BATCH BE FLOWN GREEN: on the commit declared ready the package's
    browser batch is 1 of 7 (finding 1). Until then "the same client bundle runs in Chrome" is not shown for
-   the final client by the package.
+   the final client by the package. (The reviewer's variant, the same pages with `process` defined for the
+   one module that asks for it, is 6 of 6, the hidden tab on a real clock among them: the final client itself
+   runs in Chrome. What is dead is the package's proof, by one unguarded line of its harness.)
 2. THE OWN CRAFT'S LINE (no correction above 0.5 m outside a stall's second) IS NOT HELD AT 150 ms: 3 of my 14
    hard landings at 150 ms show the craft whole and sinking into the ground for a fifth to a third of a second
    and then its wreck 1.5 to 3.5 m away (finding 2). Build the builder's item 0, or the lead restates the line
@@ -82,7 +84,7 @@ Not judged, as ordered: turning `COMPACT_OUTCOMES` / `WITHHOLD_POSES` on by defa
   final client.
 - Reproduce: the command above on any commit since `contactSettings` exists.
 - The reviewer's variant (the same pages with `process` defined for that one module; the hidden tab in a
-  Chrome of its own): see "The browser, flown by the reviewer" under What holds / What could not be checked.
+  Chrome of its own): 6 of 6, under "The browser, flown by the reviewer" in What holds.
 
 ### 2. A FORESEEABLE BREAK OF THE PILOT'S OWN CRAFT IS FLOWN THROUGH WHEN THE WATCH ARMS LATE: at 150 ms the craft sinks whole into the ground for 0.2 to 0.35 s, then its wreck appears 1.5 to 3.5 m away (major; the lead's line "the own craft takes no correction above 0.5 m outside a stall's second" is missed at 150 and at 300 ms)
 
@@ -126,7 +128,8 @@ Not judged, as ordered: turning `COMPACT_OUTCOMES` / `WITHHOLD_POSES` on by defa
 - What: `PredictingReplica.checkSlow` (replica.ts 655 to 708) makes a second island of the ring's copy
   (`this.copier.island(copy)`, a `decodeIsland` with the session's own `deps`) and disposes it in `finally`.
   `Island.dispose` (src/sim/island/island.ts 796) drops the policy's slots `vessel:<id>` and `impact:<id>`
-  of every member, and the body's slot (`dropGround`). The policy is the session's one `SessionPolicy`, and
+  of every member, and the body's slot when the island holds its body's ground (`dropGround`; this last by
+  reading only: on the suites' ground no island ever holds it). The policy is the session's one `SessionPolicy`, and
   the slots have the names the LIVE island holds its ground under. So every compared `islandSlow` (2 Hz)
   releases the pilot's craft's disc and its impact hint's disc at the terrain authority; the live island asks
   again at its next look. The same in `stateCopier.restore` / `codecCopier.restore` when a restore decodes
@@ -415,6 +418,84 @@ The replay row stands at its bound: which side of 2 ms its p99 falls on depends 
 Outside the rows: with 7 vessels in the island the frame's p99 is 3.35 ms (125 frames), and single frames of
 5 to 9.5 ms occur in every measurement (not traced; a collector's pause is my guess).
 
+### The browser, flown by the reviewer (the final client in Chrome 158; pages a snapshot of HEAD = `8412955f`, the package's paths those of 84656e5a)
+
+`node tools/dev/heavy.mjs --class=gpu -- npx playwright test -c
+out/scratch/netcode-client-review/browser/playwright.config.ts` (spec `browser/net-shim.spec.ts` beside it; log
+`browser-batch-shim.log`): the package's tests with ONE difference, the module
+`tests/net/client/harness/server.ts` is served with `const process = { env: {} };` before it (so the stream is
+the harness's default, every pose stated). 6 OF 6 PASSED. Pictures: `out/screens/netcode-client-review/`.
+
+- THE ASCENT, 30 s at 150 ms: 1,802 frames; link online, round trip 151.5 ms, margin 33 ms, lead 113 ms;
+  corrections 0, rollbacks 0, reversals 0, no resync, 1 island entered, 43 `islandSlow` compared and none
+  differed; the session's frame on the page's thread median 0.54 ms, p99 1.17 ms, the longest 15.2 ms;
+  planning in its worker, the longest piece on the page's thread 0.29 ms; 736 m up, 70.8 m/s, 35.3 MN.
+  `ascent-30s.png`: three lines of read-outs top left on a dark page ("link online", "lowest point 686.26 m",
+  "parts 38 (42 in view, 2 vessels)", "rtt 151 ms lead 113 ms drain 0 ms margin 33 ms corrections 0
+  reversals 0"), nothing else (the stack is out of the frame). Right.
+- THE FOUR HARD LANDINGS (50 m, at rest; 12.7 m/s at the ground). No reversal, no resync, nothing RESYNCED
+  in any. Numbers beside builder 6's of 3efbd328 (the codec's copier), read from the same `landing-*.json`:
+
+  | | 0 ms | 150 ms | 300 ms | 150 ms, no drain |
+  |---|---|---|---|---|
+  | the break shown after the server made it | 5 ms (b6: 9) | 109 ms (99) | 182 ms (153) | 106 ms (109) |
+  | the whole craft's lowest point in the frame before the break is shown | -0.97 m (-1.00) | -1.14 m (-0.99) | -1.15 m (-0.72) | -3.97 m (-4.13) |
+  | frames with it more than 5 cm under the ground | 6 (6) | 7 (6) | 7 (4) | 20 (21) |
+  | the origin's step in the frame the break is shown | -0.19 m | +0.21 m | +0.25 m | +6.43 m |
+  | the drain reached (the lead) | 110 (77) ms | 252 (143) ms | 275 (218) ms | 0 (151) ms |
+  | the picture's rate in the two seconds before | 0.91 to 0.96 | 0.86 | 0.82 to 0.87 | 1.00 |
+  | corrections | 0 | 1, under 0.05 mm | 1, under 0.05 mm | 1 of 6.25 m |
+
+  THE STATE COPY CHANGED NOTHING THAT CAN BE SEEN: with the drain the wreck appears within a quarter of a
+  metre of where the whole craft was drawn, at every latency. Two things are NOT as the hand-off describes
+  them, in builder 6's own records as in mine: (a) "no silhouette reaches below the ground line" holds for
+  the strobe's silhouettes (one every 200 ms) and not for the frames: the whole craft is drawn with its
+  lowest point up to 1.0 to 1.15 m under the ground in the six or seven frames before the break, AT 0 ms TOO,
+  where the picture is the server's to 5 ms. Most of it is the server's own craft, which goes 0.6 to 0.9 m
+  down before the server breaks it (the simulation's to look at, like the cabin thrown back up at 12.6 m/s);
+  the picture's own share is at most 0.26 m. (b) the wreck's read-outs say "corrections 1" at 150 and 300 ms,
+  not 0. At 300 ms the drain is 275 of the 401 ms it aims for when the craft hits: not wholly drained.
+- THE PICTURES OF THE LANDINGS, each looked at:
+  - `landing-rtt{0,150,300}-falling.png`, `landing-rtt150-nodrain-falling.png`: read-outs ("landing", the
+    round trip, "drain on" / "drain off", "link online", "flying", lowest point 37.8 to 38.7 m, vertical -2.7
+    to -3.2 m/s, parts 9, corrections 0, reversals 0), `legsToggled` at the right, the ground band along
+    the bottom, the craft above the frame. Right.
+  - `landing-rtt0-strobe.png`: silhouettes every 200 ms down ONE unbroken line; the drawn origin (blue) and
+    the server's (red) on top of each other in the last second; the red line "the server broke it" and the
+    yellow "the break is shown" one on the other; the last whole silhouette with its stage just over the
+    ground line; at the yellow line the cabin alone, then the cabin rising. Right.
+  - `landing-rtt150-strobe.png`: the same, the two lines about 110 ms apart; the blue line runs on down
+    between them to about 7.9 m and turns in a V with no gap. Right.
+  - `landing-rtt300-strobe.png`: the two lines about 180 ms apart; in the last second the server's red marks
+    run 1 to 2 m below the blue line and, after the break, above it (a picture drained by a quarter of a
+    second at 12 m/s, as it must be); the blue line is unbroken. Right.
+  - `landing-rtt150-nodrain-strobe.png`: THE COMPARISON, AND IT LOOKS WRONG AS IT MUST: the last whole
+    silhouette has its stage from about -1.7 m to +1.6 m, through the ground line; the blue line runs down
+    to about 5 m, ENDS, and starts again at about 11.5 m at the yellow line.
+  - `landing-rtt150-film.png`, `landing-rtt300-film.png` (whole), `landing-rtt0-film.png`,
+    `landing-rtt150-nodrain-film.png` (the cells around the break): every frame a cell with its time; the
+    whole craft (the cabin on the wide stage) a little lower in each; in the three or four cells before
+    "0 ms" the stage's base lies in the ground band (by up to about a metre; without the drain the stage is
+    wholly under it at -25 ms); in "0 ms" the cabin alone, with an orange bar on the ground where the stage
+    was at 0 and 150 ms and WITHOUT one at 300 ms; after it the cabin alone, higher in each cell.
+  - `landing-*-wreck.png` (4): "landed"; the cabin alone, two boxes one on the other, mid-frame, lowest point
+    16.3 m (19.3 without the drain), going up at 12.61 m/s; parts 6; the list touchdown, partDestroyed,
+    explosion, partDestroyed, vesselRemoved, partDestroyed, vesselRemoved; reversals 0; drain 110, 252,
+    275 ms and 0. Right, but for "corrections 1" at 150 and 300 ms.
+- A REALLY HIDDEN TAB FOR 60 s, ON A REAL CLOCK. Under Playwright a page cannot be hidden (it switches focus
+  emulation on in its own session, which another session cannot switch off: why builder 6's seventh test
+  failed at its precondition). The reviewer's test starts a Chrome of its own, drives it over the raw
+  DevTools protocol and brings another tab of the same window to the front. Result: hidden for 63 s by the
+  page's own record (visible, hidden, visible); 0 animation frames while hidden; 2,278 session timers ran
+  from the keep-alive worker, the longest gap between two 79 ms; one socket; the link online throughout; the
+  server's throttle 1 before, after 60 s hidden and after the return, its speed 7,689.5 then 7,720.3 m/s;
+  after the return ONE island asked for ("no frame for 60.1 s (the tab was hidden)"), two islands entered in
+  all, 0 ticks replayed, 0 corrections, nothing RESYNCED, 0 reversals, no lever lost, no page error.
+  `hidden-tab-after-return.png`: read-outs only ("burn", "link online", "flying", lowest point 377,771 m,
+  parts 9, "rtt 152 ms lead 135 ms drain 0 ms margin 67 ms corrections 0 reversals 0"). THE ROW "A HIDDEN TAB
+  FOR 60 s KEEPS THE BURN" HOLDS IN A REAL CHROME ON THE FINAL CLIENT. (One page, one run; the server half is
+  a worker of the same page, which a hidden tab does not throttle.)
+
 ### The edges (`edges.ts`, 84656e5a)
 
 - A RECONNECT IN THE MIDDLE OF A BURN: resumes; the lever is stated again and reaches the server 300 ms after
@@ -442,10 +523,32 @@ scheduler it is given; `Math.random` only as the default of the reconnect jitter
 wall-clock assertion inside the correctness gate. The session's `dispose` lets go of what it holds (read; the
 package's `dispose.test.ts` is in the unit suite). The faults found by reading are findings 3, 4, 7 and 12.
 
+### The builder's own list of what is not done (hand-off, builder 7's items 0 to 6), each against my runs
+
+- 0, the own craft's foreseeable event flown through: TRUE, and at 150 ms more frequent in my sample than
+  in theirs (finding 2). It is not about the stream: the same seeds on both.
+- 1, a break-up with vessel contact: TRUE as stated for the stated-pose stream (the island asked for again in
+  60 of 84 staging runs on 84656e5a, 42 of 84 on 8541177e; no reversal; no piece rejoined and no vessel drawn
+  again before the pile). On the compact stream the "records that waited in the session's budget" are GONE
+  with the loan in the builder's fourteen seeds (14 of 14 hold) and in my 84 staging runs on 84656e5a; one
+  run has them again on the commits with the pile (1116).
+- 2, the unit case of a state-form outcome is not written: not looked for beyond the builder's word. The
+  line stands for it here too: 12,690 to 12,887 outcomes of the compact stream applied in my sample with no
+  operation refused and no island asked for.
+- 3, what the session draws between "the island is asked for" and its arrival: on my seeds no fault of the
+  line came of it on the stated-pose stream (0 rejoined, 0 drawn again in 252 runs on 84656e5a with 82
+  resyncs), and levers worked through three forced resyncs leave nothing behind (`edges.ts` D).
+- 4, the two cost rows: TRUE as stated (above).
+- 5, the resume window and the shard recovery not built: TRUE (not flown by me either). The hidden tab NOT
+  SHOWN: now shown, by the reviewer's test. No browser batch by builder 7: TRUE, and the batch was dead
+  (finding 1).
+- The two craft that pass through each other in the client's harness (`b7-touch.ts`): not looked at.
+
 ## What could not be checked, and why
 
-- THE BROWSER ON THE FINAL CLIENT, AND THE HIDDEN TAB ON A REAL CLOCK: see the section below (it is filled in
-  when the reviewer's batch has had its turn of the GPU slot).
+- THE PACKAGE'S OWN BROWSER BATCH ON THE FINAL CLIENT: it cannot run (finding 1). What I flew is a variant.
+  Of its 18 pictures I looked at 16 whole, and at two of the films (0 ms; 150 ms without the drain) only in
+  the cells from -160 ms to +330 ms, enlarged.
 - A RESUME AFTER A REAL SERVER RESTART, AND THE SHARD RECOVERY: not built (the builder's item 5); the harness
   cannot restart its universe. Only the client's side of a refused resume was flown (above).
 - REAL TERRAIN: every Node suite stands on `flatTerrain`, the lab on a smooth sphere. Finding 3 is a mechanism
