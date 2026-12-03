@@ -5,7 +5,9 @@
  *
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/ocean/states.spec.ts --project=functional
  *   OCEAN_STATES_LOADS=20                               fresh loads per checkpoint (default 20)
- *   OCEAN_STATES_CHECKPOINTS=pad-noon,shoreline         the checkpoints (default: the four of the request)
+ *   OCEAN_STATES_CHECKPOINTS=pad-noon,shoreline         the checkpoints (default: the four of the request); also
+ *                                                       `near-sea-stepped`, the stepped view of exact.spec.ts (no
+ *                                                       checkpoint of the manifest: OWN_VIEWS below)
  *   OCEAN_STATES_QUERY="&without=atmosphere"            appended to every page (whose state is it?)
  *   OCEAN_STATES_DIAG=1                                 on the first load of every distinct picture: the same view
  *                                                       with one term of the near pass off at a time, and the rows of
@@ -30,6 +32,28 @@ const [width, height] = manifest.viewport;
 const LOADS = Math.max(2, Number(process.env.OCEAN_STATES_LOADS ?? 20));
 const NAMES = (process.env.OCEAN_STATES_CHECKPOINTS ?? 'sweep-app-pad,pad-noon,ocean-climb-2m,shoreline').split(',').map((s) => s.trim()).filter(Boolean);
 const QUERY = process.env.OCEAN_STATES_QUERY ?? '';
+
+/**
+ * Views that are no checkpoint of the manifest. `near-sea-stepped`: the framing of request lead-7 as exact.spec.ts
+ * asserts it (a ground camera 3 km east of the pad, 60 m above the sea, looking at the ascending vehicle over the
+ * near sea; 180 steps of 1/60 s with the loop stopped, then frozen; without the atmosphere package, whose own state
+ * differs from load to load after a stepped simulation: request ocean-12).
+ */
+const OWN_VIEWS: Record<string, { page: string; setup: Parameters<typeof runBaselineSteps>[1]; frames: number }> = {
+  'near-sea-stepped': {
+    page: '/labs/integration/?scene=ascent&start=450&throttle=1&sun=140,50&sunsite=earth,18.987556,-155.603239&hud=0&governor=off&deterministic=1&paused=1&without=atmosphere',
+    setup: [
+      { call: '__integration.watchVesselFrom', args: [{ bodyId: 'earth', latDeg: 18.987556, lonDeg: -155.574706, alt: 60 }] },
+      { call: '__lab.setLoop', args: [false] },
+      { call: '__lab.setPaused', args: [false] },
+      { call: '__lab.renderFrame', args: [1 / 60], repeat: 180 },
+      { call: '__lab.setPaused', args: [true] },
+      { call: '__lab.setLoop', args: [true] },
+      { waitIdle: true },
+    ],
+    frames: 64,
+  },
+};
 const DIAG = process.env.OCEAN_STATES_DIAG === '1';
 const STOP = Math.max(1, Number(process.env.OCEAN_STATES_STOP ?? 3));
 
@@ -122,7 +146,7 @@ function rowDifference(a: Entry | undefined, b: Entry | undefined): string {
 
 for (const name of NAMES) {
   test(`the far sea is one picture on every load: ${name}, ${LOADS} loads`, async ({ page }) => {
-    const entry = manifest.checkpoints[name];
+    const entry = manifest.checkpoints[name] ?? OWN_VIEWS[name];
     if (!entry || entry.page === null) throw new Error(`"${name}" is not a framed checkpoint of the manifest`);
     const dir = path.join(process.cwd(), 'out', 'screens', 'ocean');
     fs.mkdirSync(dir, { recursive: true });
@@ -131,7 +155,7 @@ for (const name of NAMES) {
     const loads: { load: number; state: number; pixels: number; maxAbs: number; fingerprint: Fingerprint | null; page: Record<string, unknown> }[] = [];
     for (let load = 1; load <= LOADS; load++) {
       if (load > 1) await page.goto('about:blank');
-      if (QUERY === '') await openCheckpoint(page, name, { timeoutMs: 300_000 });
+      if (QUERY === '' && !(name in OWN_VIEWS)) await openCheckpoint(page, name, { timeoutMs: 300_000 });
       else {
         // (The checkpoint's page with something appended: opened as openCheckpoint opens it.)
         await openPage(page, `${entry.page}${QUERY}`, { timeoutMs: 300_000 });
