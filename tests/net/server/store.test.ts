@@ -122,13 +122,13 @@ describe('the store over Postgres: what the contract does not ask', () => {
     await store.flushNow();
     expect(faults.length).toBe(1);
     expect(store.durableSeq).toBe(1);
+    await lobby.db.use('spare', async (c) => {
+      await c.query('alter table island_jrnl_away rename to island_jrnl');
+    });
     // All or nothing: the document of batch 2 was written before the statement that failed, and is not there.
     const half = (await store.read())!;
     expect(half.seq).toBe(1);
     expect(half.rows.get('meta')!.get('sweep')).toEqual({ lastSweepWallMs: 1 });
-    await lobby.db.use('spare', async (c) => {
-      await c.query('alter table island_jrnl_away rename to island_jrnl');
-    });
     store.write({ seq: 4, upMs: 4, wallMs: 1004, writes: [doc(4)] });
     store.resume();
     await store.flushNow();
