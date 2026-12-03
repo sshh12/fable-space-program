@@ -129,6 +129,19 @@ export class InProcessServer implements ServerHost {
   /** Non-null: every session is sent the near tier and the relevant set (`NearTierOptions`); null, the default: neither, as the suites before the observed flight were flown. */
   nearTier: NearTierOptions | null = null;
   private farNotedTick = -Infinity;
+  /**
+   * THE CONTACT STREAM'S SETTINGS (`NET_CONTACT=compact,withhold`; both off by default, as every server has them
+   * until the lead turns them on together). `compact`: the islands report a contact that changed nothing but a
+   * member's state in the codec's STATE FORM (`Island.compactOutcomes`, contact-docking's 9788028f), with the
+   * shard's glue (server/shard/core.ts, 33a7cda1): the switch on every island the host holds, and the island is
+   * told that it no longer knows what a replica holds (`Island.replicaLost`) of every member of an island that
+   * a session is sent whole and of a member whose state form the session's budget let go. `withhold`: no pose
+   * of a member leaves while an outcome of it is unsent to the session (`ServerConfig.withholdPoses`, with the
+   * key's members named by id, `setKeyMembers`: the server's 53c733bb).
+   */
+  readonly contact: { compact: boolean; withhold: boolean };
+  /** Members the island was told it no longer knows a replica's state of (`Island.replicaLost`), counted. */
+  replicasLost = 0;
   /** Keys handed to a session's server half, with the vessel ids each stated and the slot of each (as the host made the key: the session layer may leave members out of what it sends). */
   readonly keysSent: { tick: number; vesselIds: readonly string[]; slots: readonly number[] }[] = [];
   /** Events the host told of, in order. */
@@ -151,6 +164,8 @@ export class InProcessServer implements ServerHost {
     this.defsHash = opts.defsHash ?? 'defs-test';
     this.serverId = opts.serverId ?? 'gate-a';
     this.standby = opts.standby ?? false;
+    const contact = (process.env['NET_CONTACT'] ?? '').split(',');
+    this.contact = { compact: contact.includes('compact'), withhold: contact.includes('withhold') };
     this.system = createBodySystem(opts.defs);
     this.ids = seededCraftIds();
     this.storage = new MemoryStorage(Infinity, null, true);
@@ -248,12 +263,21 @@ export class InProcessServer implements ServerHost {
     gate.driver = new ServerDriver({
       transport,
       scheduler: this.scheduler,
-      config: { build: this.build, defsHash: this.defsHash, serverId: this.serverId, rules: this.rules, nonce: () => nonceOf(++this.tokens), standby: at.standby },
+      config: { build: this.build, defsHash: this.defsHash, serverId: this.serverId, rules: this.rules, nonce: () => nonceOf(++this.tokens), standby: at.standby, withholdPoses: this.contact.withhold },
       upMs: () => this.scheduler.now(),
       wallMs: () => WALL0 + this.scheduler.now(),
       host: this,
     });
     this.gates.add(gate);
+  }
+
+  /** A session's budget let go of a state-form outcome of this member (`ServerHost.replicaLost`): its next outcome is whole. */
+  replicaLost(island: number, vesselId: string): void {
+    for (const h of this.host.islands.values()) {
+      if (islandNumber(h.id) !== island) continue;
+      h.island.replicaLost(vesselId);
+      this.replicasLost++;
+    }
   }
 
   private gateOf(driver: ServerDriver): Gate {
@@ -474,6 +498,8 @@ export class InProcessServer implements ServerHost {
 
   /** One slice of the shard's work at the scheduler's time: every island to its plan, then every session its messages. */
   async pump(): Promise<void> {
+    // (The compact contact outcome is the island's switch, set as the shard sets it: on every island the host holds.)
+    if (this.contact.compact) for (const h of this.host.islands.values()) if (!h.island.compactOutcomes) h.island.compactOutcomes = true;
     await this.host.runAwaited({ upMs: this.scheduler.now() });
     for (const [id, h] of this.host.islands) this.pumpResidue.set(id, h.island.tick % 4);
     if (this.nearTier) this.noteFar();
@@ -498,7 +524,11 @@ export class InProcessServer implements ServerHost {
           const key = this.feed.key(accountId);
           gate.key = key;
           if (key) {
-            gate.driver.enter((s) => s.setOwnSlot(key.ownSlot));
+            gate.driver.enter((s) => {
+              s.setOwnSlot(key.ownSlot);
+              // (The members of the key by id: a member whose outcome waits is found by it, whatever its slot has become.)
+              s.setKeyMembers(key.vesselIds);
+            });
             gate.driver.push(key.message);
             this.keysSent.push({ tick: key.message.tick, vesselIds: key.vesselIds, slots: key.message.vessels.map((v) => v.slot) });
             if (this.keysSent.length > 4096) this.keysSent.splice(0, 2048);
@@ -623,7 +653,18 @@ export class InProcessServer implements ServerHost {
       return;
     }
     if (m.type === 'clock' && m.role === 'own') gate.driver.enter((s) => s.setClock(m.clock));
-    if (m.type === 'islandEnter') gate.key = null;
+    if (m.type === 'islandEnter') {
+      gate.key = null;
+      // (A state form is a difference against what a replica holds, and this session's replica is a new one: the
+      // island reports each of these members whole next. The shard's line: server/shard/core.ts.)
+      if (this.contact.compact) {
+        const h = this.host.islands.get(m.islandId);
+        if (h) {
+          for (const id of m.members) h.island.replicaLost(id);
+          this.replicasLost += m.members.length;
+        }
+      }
+    }
     gate.driver.push(m);
   }
 

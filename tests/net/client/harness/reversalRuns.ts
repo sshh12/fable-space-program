@@ -26,7 +26,9 @@
 import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { SimEvent } from '@/core/contracts/sim';
+import { TICKS_PER_SECOND } from '@/core/contracts/net';
 import { eventKey } from '@/client/net';
+import { isStateOutcome } from '@/sim/island';
 import { PROFILE_NAMES, profileOf, seeded, World, type Bot, type BotPilot, type ProfileName } from './world';
 
 export const RUN_KINDS = ['staging', 'overheat', 'landing'] as const;
@@ -85,11 +87,36 @@ export interface OutcomeOrder {
   outcomes: number;
   overtaken: number;
   overtakenByTicks: number;
+  /**
+   * The outcomes by the FORM of their member and its bytes (`isStateOutcome`: the codec's state form of a contact
+   * that changed nothing but the member's state, contact-docking's 9788028f; else the whole member): all that
+   * arrived, and those stamped within a second of the first one (the first burst of a break-up). Absent in
+   * reports of before the state form.
+   */
+  forms?: { all: OutcomeForms; firstSecond: OutcomeForms };
+}
+
+export interface OutcomeForms {
+  whole: number;
+  wholeBytes: number;
+  state: number;
+  stateBytes: number;
 }
 
 export function watchOutcomeOrder(world: World, bot: Bot): OutcomeOrder {
   const replica = bot.session.replica;
-  const out: OutcomeOrder = { outcomes: 0, overtaken: 0, overtakenByTicks: 0 };
+  const forms = { all: { whole: 0, wholeBytes: 0, state: 0, stateBytes: 0 }, firstSecond: { whole: 0, wholeBytes: 0, state: 0, stateBytes: 0 } };
+  const out: OutcomeOrder = { outcomes: 0, overtaken: 0, overtakenByTicks: 0, forms };
+  let firstStamp: number | null = null;
+  const count = (f: OutcomeForms, member: Uint8Array): void => {
+    if (isStateOutcome(member)) {
+      f.state++;
+      f.stateBytes += member.byteLength;
+    } else {
+      f.whole++;
+      f.wholeBytes += member.byteLength;
+    }
+  };
   /** The vessel at each slot of the key the frames are read against (the server's own record of the key it sent: the client's member list may be an operation behind). */
   let slots = new Map<number, string>();
   /** The newest tick at which a frame stated each vessel. */
@@ -112,6 +139,9 @@ export function watchOutcomeOrder(world: World, bot: Bot): OutcomeOrder {
   replica.op = (m) => {
     if (m.body.op === 'outcome') {
       out.outcomes++;
+      firstStamp ??= m.tick;
+      count(forms.all, m.body.member);
+      if (m.tick - firstStamp < TICKS_PER_SECOND) count(forms.firstSecond, m.body.member);
       const by = (stated.get(m.vesselId) ?? -Infinity) - m.tick;
       if (by >= 0) {
         out.overtaken++;

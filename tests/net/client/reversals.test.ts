@@ -63,9 +63,17 @@ export function orderOf(results: readonly RunResult[]): string {
     if (rs.length === 0) continue;
     const counted = rs.filter((r) => r.outcomeOrder !== undefined);
     const sum = (list: readonly RunResult[], f: (r: RunResult) => number): number => list.reduce((a, r) => a + f(r), 0);
+    const formed = counted.filter((r) => r.outcomeOrder!.forms !== undefined);
+    const forms = (pick: 'all' | 'firstSecond'): string => {
+      const f = (k: 'whole' | 'wholeBytes' | 'state' | 'stateBytes'): number => sum(formed, (r) => r.outcomeOrder!.forms![pick][k]);
+      return `${f('whole')} whole members (${f('wholeBytes')} B) and ${f('state')} state forms (${f('stateBytes')} B)`;
+    };
+    const crashed = rs.filter((r) => r.crash);
     rows.push(
       `${kind}: ${rs.length} runs, ${rs.filter((r) => r.resyncsAsked > 0).length} asked for their island again (${sum(rs, (r) => r.resyncsAsked)} resyncs, ${sum(rs, (r) => r.enters)} islands entered, ${sum(rs, (r) => r.resynced)} RESYNCED); ` +
-        `the stream's order in ${counted.length} of them: ${sum(counted, (r) => r.outcomeOrder!.outcomes)} outcomes heard, ${sum(counted, (r) => r.outcomeOrder!.overtaken)} after a frame of their own tick or a later one had stated their member (in ${counted.filter((r) => r.outcomeOrder!.overtaken > 0).length} runs; by up to ${Math.max(0, ...counted.map((r) => r.outcomeOrder!.overtakenByTicks))} ticks)`,
+        `the stream's order in ${counted.length} of them: ${sum(counted, (r) => r.outcomeOrder!.outcomes)} outcomes heard, ${sum(counted, (r) => r.outcomeOrder!.overtaken)} after a frame of their own tick or a later one had stated their member (in ${counted.filter((r) => r.outcomeOrder!.overtaken > 0).length} runs; by up to ${Math.max(0, ...counted.map((r) => r.outcomeOrder!.overtakenByTicks))} ticks)` +
+        (formed.length > 0 ? `; the outcomes by form: ${forms('all')}, of them stamped within a second of a run's first ${forms('firstSecond')}` : '') +
+        `; a piece put back by more than 5 m in ${crashed.filter((r) => r.crash!.above5 > 0).length} runs (${sum(crashed, (r) => r.crash!.above5)} corrections, the largest ${Math.max(0, ...crashed.map((r) => r.crash!.largest)).toFixed(2)} m; the pilot's own craft ${Math.max(0, ...crashed.map((r) => r.crash!.ownLargest)).toFixed(2)} m)`,
     );
   }
   return rows.join('\n');
