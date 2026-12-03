@@ -427,6 +427,8 @@ export interface MergedFragment {
   /** Its mass, kg, and how many parts it had. */
   mass: number;
   parts: number;
+  /** The rule that welded it: the two pieces touched and the step's pairs in contact were above the rules' `contactPairBudget` ('contact'), or the island was above its vessel budget and the other piece was the nearest ('budget'). */
+  rule: 'contact' | 'budget';
   /** Instance ids the merged object's craft already had: each part's id before and after (`+2`, `+3`, ...). */
   renamed: [from: string, to: string][];
 }
@@ -455,6 +457,8 @@ export interface IslandCounters {
   freeSteps: number;
   probeSubsteps: number;
   pairSubsteps: number;
+  /** Pairs of members in the contact regime, summed over the steps (what the rules' `contactPairBudget` is a budget of, per step). */
+  contactPairs: number;
   /** Evaluations of the armed-margin condition on a pair with an Armed member, and sweeps of the Armed tier's schedule. */
   armedTests: number;
   armedSweeps: number;
@@ -661,6 +665,14 @@ export interface Island {
    * (`contactTuning` of src/sim/contact/tuning.ts). A replica is sent each weld as a `remove` and a `replace`;
    * `AdvanceReport.merged` has the lineage. `protect` is a host's setting like `recordOps`: not state, set
    * again on an island that is decoded, and the same in a replay.
+   *
+   * THE COST BACKSTOP OF CONTACT (the lead's order of 2026-12-03) welds by the same rule of WHAT MAY BE WELDED and
+   * with the same weld, whatever the member count: what a wreck costs is its pairs in contact. At a control
+   * tick, when the pair pass solved more pairs of members in the step that ended there than the rules'
+   * `contactPairBudget`, pieces of debris that TOUCH are welded, the pair that is slowest at its contact first,
+   * the lighter into the heavier, until the step's pairs are no more than the budget or nothing that touches may
+   * be welded; the limits of mass and distance above do not apply to pieces that touch. It runs before the
+   * vessel budget's rule and keeps nothing between control ticks. `protect` exempts a member from both.
    */
   protect(vesselId: string, on: boolean): void;
   /**

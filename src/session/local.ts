@@ -130,7 +130,7 @@ interface LocalStores extends ClientStores {
   launchQueue: SessionStore<LaunchQueueEntry | null>;
 }
 
-const NO_COUNTERS: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, armedTests: 0, armedSweeps: 0 };
+const NO_COUNTERS: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0 };
 
 export class LocalUniverseSession implements LocalSession, PresentedHost, PacedClock, SeatHost {
   readonly defs: DefLibrary;

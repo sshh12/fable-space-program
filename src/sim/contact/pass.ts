@@ -27,9 +27,10 @@
  * The pass keeps NOTHING between ticks: every contact is made again from the state of the tick, so an
  * island restored from its codec in the middle of a contact goes on as the one that was never encoded, and
  * a journal replayed on it solves the same contacts. What it keeps during a tick: the pieces of a pair at rest
- * that can touch in it (found at the first sub-step, their gaps taken again at each), and the record of the
+ * that can touch in it (found at the first sub-step, their gaps taken again at each), the record of the
  * tick's impacts per pair (`take`), from which the island applies the damage rules (./damage.ts) once the
- * vessels of the group have finished their steps. A PREDICTING ISLAND DOES NOT ASK THE PASS (ARCHITECTURE 6.4; the reason
+ * vessels of the group have finished their steps, and the pairs it solved with the load each carried (`solved`:
+ * what the island's cost backstop reads at a control tick). A PREDICTING ISLAND DOES NOT ASK THE PASS (ARCHITECTURE 6.4; the reason
  * is at `IslandImpl.pairGroups`): contact is the authoritative island's, and reaches a replica as the state of
  * every member that was in it.
  *
@@ -70,6 +71,27 @@ export interface PairImpacts {
   impacts: ImpactRecord[];
   /** Sum of the normal impulses the pass applied between the two vessels in the tick, N s. */
   impulse: number;
+}
+
+/**
+ * A pair `solve` took in a tick, and what it carried in it (`PairPass.solved`): what the island's cost backstop
+ * counts and reads (`IslandImpl.weldTouching`). Made by the step from the state of the tick, like everything the
+ * pass holds of a tick: an island decoded at that tick and stepped has the same record.
+ */
+export interface SolvedPair {
+  a: string;
+  b: string;
+  /**
+   * The smallest gap of a contact the pass made between the two in the tick, m (negative: the pieces overlap);
+   * Infinity when it made none (the pair was inside the margin and no two pieces within reach of each other).
+   * A pair with a contact TOUCHES: at rest, struck, sliding or parting.
+   */
+  gap: number;
+  /** That contact's point on each vessel, in the vessel's own VES. */
+  pointA: [number, number, number];
+  pointB: [number, number, number];
+  /** Sum of the normal impulses of the tick's sub-steps, N s (zero for a pair that touches and presses nothing: one that parts). */
+  load: number;
 }
 
 export interface PassMember {
@@ -117,8 +139,14 @@ export interface PairPass {
   /** The impacts the pass recorded between two vessels (by the ids they have) in the tick under way; the record is handed over once. */
   take(a: string, b: string): PairImpacts | null;
   /**
+   * The pairs `solve` took in the tick `tick` (each once, in the order they were first solved), when that is the
+   * tick the pass last worked in; none otherwise (a step without pairs does not ask the pass, and what it holds
+   * is then an older tick's).
+   */
+  solved(tick: number): readonly SolvedPair[];
+  /**
    * Drop what the pass holds of the tick under way (the impacts, the pairs spent, the pieces found to touch, the
-   * soft captures). The pass keeps nothing between ticks, but it knows a tick by its NUMBER: an island that is
+   * soft captures, the pairs solved). The pass keeps nothing between ticks, but it knows a tick by its NUMBER: an island that is
    * put back to a tick it has stepped from before (`Island.restoreState`) is another state at the same number.
    */
   forget(): void;
@@ -408,6 +436,8 @@ export function makePairPass(rules: UniverseRules): PairPass {
   const hitOf = newPairHit();
   /** The soft captures of the tick under way, and whether each reached a clamp in it. */
   const softs = new Map<string, { spec: SoftSpec; clamped: boolean }>();
+  /** The pairs solved in the tick under way, with what each carried (`solved`). */
+  const taken = new Map<string, SolvedPair>();
   const atTick = (tick: number): void => {
     if (tick === logTick) return;
     logTick = tick;
@@ -415,6 +445,7 @@ export function makePairPass(rules: UniverseRules): PairPass {
     spent.clear();
     seeds.clear();
     softs.clear();
+    taken.clear();
   };
 
   /** Give body `b` the angular impulse (lx, ly, lz) about its centre of mass, frame axes, scaled by `sign`. */
@@ -638,6 +669,11 @@ export function makePairPass(rules: UniverseRules): PairPass {
     else bodyOfHeld(b.vessel, bodyB);
     const h = (runA ?? runB)!.h;
     counters.solves++;
+    let took = taken.get(key);
+    if (took === undefined) {
+      took = { a: a.vessel.id, b: b.vessel.id, gap: Infinity, pointA: [0, 0, 0], pointB: [0, 0, 0], load: 0 };
+      taken.set(key, took);
+    }
     // The soft capture of the pair acts first: its force and torque are in the velocities the contacts are solved on,
     // and are handed to the runs with the contacts' impulses (or alone, when nothing touches).
     const soft = softs.get(key);
@@ -773,6 +809,12 @@ export function makePairPass(rules: UniverseRules): PairPass {
     // Prepare: the effective masses, the tangents, what each contact asks of the normal velocity.
     let hyper: Contact | null = null;
     for (const c of contacts) {
+      // (What the pair's record keeps of its contacts: the deepest of the tick, of equals the first.)
+      if (c.gap < took.gap) {
+        took.gap = c.gap;
+        took.pointA = c.pa;
+        took.pointB = c.pb;
+      }
       c.kn = bodyA.invMass + bodyB.invMass + angular(bodyA.I, c.rax, c.ray, c.raz, c.nx, c.ny, c.nz) + angular(bodyB.I, c.rbx, c.rby, c.rbz, c.nx, c.ny, c.nz);
       // Two tangents: the normal crossed with the frame axis it is least along, and the third of the triad.
       const ax = Math.abs(c.nx);
@@ -898,6 +940,7 @@ export function makePairPass(rules: UniverseRules): PairPass {
       rec ??= record(a, b, speed);
       noteImpact(rec, c);
     }
+    took.load += sum;
     // A vessel that a vessel held on the body carries is in contact with the body through it: the step's own rule
     // of rest (slow against the ground, not turning, nothing thrusting, for the sleep time) then puts it to sleep
     // where it lies, as it does a vessel that stands on its own probes. A wreck on a pad comes to rest piece by
@@ -942,13 +985,16 @@ export function makePairPass(rules: UniverseRules): PairPass {
   };
   const softClamped = (a: string, b: string): boolean => softs.get(`${a}\n${b}`)?.clamped === true;
 
+  const solved = (tick: number): readonly SolvedPair[] => (tick === logTick ? Array.from(taken.values()) : []);
+
   const forget = (): void => {
     logTick = NaN;
     log.clear();
     spent.clear();
     seeds.clear();
     softs.clear();
+    taken.clear();
   };
 
-  return { regime, solve, take, soft, softClamped, forget, counters };
+  return { regime, solve, take, soft, softClamped, solved, forget, counters };
 }

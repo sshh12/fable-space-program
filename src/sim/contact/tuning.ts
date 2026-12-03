@@ -54,6 +54,14 @@ export interface ContactTuning {
    */
   fragmentMergeMass: number;
   fragmentMergeDistance: number;
+  /**
+   * THE COST BACKSTOP OF CONTACT (`IslandImpl.weldTouching`; the lead's order of 2026-12-03): the pairs of members
+   * the pass may solve in one step. When the step that ends at a control tick solved more, pieces of debris that
+   * TOUCH are welded, the pair that is slowest at its contact first, until the step's pairs are no more than this
+   * (or nothing that touches may be welded). A budget of the step's cost, as `docking.islandVesselBudget` is of
+   * its members: nothing is refused for it.
+   */
+  contactPairBudget: number;
 }
 
 /** What the rules say of the numbers the contract has no field for yet (requests lead-16, server-persistence-13). */
@@ -75,6 +83,7 @@ export const CONTACT_TUNING_DEFAULTS: Readonly<ContactTuning> = {
   outcomeFollowTime: 1,
   fragmentMergeMass: 5000,
   fragmentMergeDistance: 5,
+  contactPairBudget: 8,
 };
 
 const NAMES = Object.keys(CONTACT_TUNING_DEFAULTS) as (keyof ContactTuning)[];

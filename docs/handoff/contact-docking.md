@@ -8,6 +8,20 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, builder 5, RUNNING (section 12 is builder 5's; where it differs from 1 to 11, 12 is right). **THE
+  PILE: THE COST BACKSTOP OF CONTACT IS BUILT** (12.1; `IslandImpl.weldTouching`, the rules' `contactPairBudget`
+  = 8 through `contactTuning(rules)`): at a control tick, when the pass solved more pairs in the step than the
+  budget, pieces of debris that touch weld, slowest at the contact first, until the pairs are within it. 200
+  pieces and a piloted craft in a dense cloud: 41.5 ms a step unwelded; the first control tick 108 ms (137
+  welds); EVERY STEP FROM THE SECOND CONTROL TICK ON UNDER ONE TICK (median 3.2 ms, p99 6.1, the largest 7.5; a
+  busy machine); the same pieces 30 m apart untouched (1.03 ms, no weld). "A pile at rest is one body" is NOT
+  built: the backstop alone meets the line. IT CHANGES WHAT A WRECK WITH MORE THAN 8 PAIRS IN CONTACT DOES (its
+  debris welds): seeds with such a wreck are not comparable across the commit. The proofs that were owed exist
+  (seeded wrecks that weld by both rules in both modes, the ring across a weld, the island's fuzz with welds:
+  12.1); the sim suites 62 files, 586 passed on the working tree; the mission 38 of 39 at `d534fd6218d2189d`,
+  596,915 steps (working tree). NOT STARTED AT THIS LINE: the state form's `surface` (item 2), `Readouts.docking`
+  with the port commands and the docking pilot (item 3), the step's profile of request app-integration-28 (item
+  4: 12 has the lead's order in full).
 - 2026-12-03, builder 4 (section 11 is builder 4's; where it differs from 1 to 10, 11 is right). **241731b6: THE
   ISLAND'S STATE COPY** (request island-core-12): `Island.saveState(into?)` / `Island.restoreState(state)`. THE
   CLIENT'S RING MOVES ONTO THIS COMMIT (11.1 says how; `tests/unit/sim-island/stateRing.ts` is the ring as code).
@@ -1116,3 +1130,104 @@ docked-start flight of the lead's note of 2026-11-30.
   on 0b05a6a7; `npm run gate:all` before the stop: the STATE line has it.
 - Scratch of this round: `out/scratch/contact-docking/b4-*` (the cloud's cost, the trace of the engine that
   lies landed, the ports of a miss, the logs of every gate run).
+
+## 12. BUILDER 5 (2026-12-03): the pile, the state form's surface, the session's and the pilots' shares
+
+The lead's four items, in order: (1) THE PILE (12.1); (2) the state form states no `surface` (12.2); (3)
+`Readouts.docking`, the port commands, a docking pilot through the controls only (12.3); (4, added mid-round)
+request app-integration-28, "The session and the simulation": profile the authoritative step of the Meridian
+stack headless (at the pad, in the vertical climb, at the ignition, in a coast at warp 1000), say where it
+goes, cut what can be cut WITHOUT changing one bit of the flight (the golden's hash is the proof), state the
+step's cost per phase before and after (12.4). Where this section and 1 to 11 differ, this one is right.
+
+### 12.1 THE PILE: the cost backstop of contact (`IslandImpl.weldTouching`, the rules' `contactPairBudget`)
+
+| Path | What |
+|---|---|
+| `src/sim/contact/pass.ts` | `PairPass.solved(tick): readonly SolvedPair[]`: the pairs `solve` took in a tick, each with the smallest gap of a contact the pass made between the two (Infinity: none), that contact's point on each vessel, and the load it carried. Made by the step from the state of the tick, dropped with the tick's record (`atTick`, `forget`): NO NEW STATE |
+| `src/sim/contact/tuning.ts` | `ContactTuning.contactPairBudget` (8), through `contactTuning(rules)`; the contract's lines are added to request server-persistence-13 |
+| `src/sim/island/island.ts` | `weldTouching()` in the upkeep of a control tick, authoritative only, with the island's own pass, BEFORE `mergeFragments`; `weld(stays, ends, rule)` |
+| `src/sim/island/api.ts` | `MergedFragment.rule: 'contact' \| 'budget'` (which rule welded: additive); `IslandCounters.contactPairs` (pairs in the contact regime, summed over the steps); the rule beside `Island.protect` |
+| `tests/unit/docking/pile.test.ts` (12), `wreckScenes.ts` | the rule, the proofs, the line |
+| `tests/unit/sim-island/decoded.test.ts` | an eighth configuration, "a wreck above its vessel budget" (the fuzz's first sequences that weld), and `merged` in every compared report |
+| `tools/sim/pileCost.ts` | the cost, through the gate |
+
+- **THE RULE.** At a control tick, on the states of that tick: when the pair pass solved more pairs of members in
+  the step that ended there than `contactPairBudget`, pieces of debris that TOUCH are welded, one pair at a time,
+  THE PAIR THAT IS SLOWEST AT ITS CONTACT FIRST (the speed of the two pieces against each other at their deepest
+  contact, as the tick's states have it: exactly what a weld takes away; of equal speeds the pair with the
+  lighter piece, then the nearer pair, then by id), the lighter into the heavier (equal mass: the lower id
+  stays), until the step's pairs, counted again with every weld (a weld folds the absorbed piece's pairs into
+  the staying one's), are no more than the budget or no pair that touches may be welded. WHAT MAY BE WELDED is
+  `mergeable`, as under the vessel budget (never a piloted, attended, seated or reserved member, a craft that was
+  launched as one, a member the host protects, a vessel held on the body); the vessel budget's limits of mass
+  and distance do NOT apply. The same weld (`remove` + `replace`, a `Departure`, `vesselRemoved { reason: 'limit' }`,
+  the lineage in `AdvanceReport.merged`, now with `rule`). The vessel budget's rule runs after it, on what is left.
+- **TWO READINGS I MADE, for the lead to overrule.** (a) "TOUCH" is geometric: the pass made a CONTACT between the
+  two in that step (pieces at rest on each other, struck, sliding, or in each other and parting), not "the
+  contact carried load" (11.5's suggestion). Measured on the dense cloud with the load reading: the pile's
+  panels lie IN each other and part, they carry no load, and the count stayed at 33, 25, 24 pairs over a budget
+  of 16 for as long as it was flown. (b) THE COUNT is every pair the pass solved, also a pair that is only
+  inside the margin and a pair with a member that may not be welded (a piloted craft on a wreck); only pairs of
+  debris that touch are welded for it. So a piece that comes within a centimetre of a pile at its budget makes
+  the slowest touching pair of the pile weld, before the newcomer itself touches (tested by name).
+- **MEMORYLESS, AS ORDERED.** It reads the pass's record of the one step and the states of the tick. An island
+  decoded at any tick steps to the same record: tested (the island decoded before every step of 84 answers that
+  step as the island that was never encoded: the lineage, the structural operations, the hash).
+- **THE NUMBER: 8 PAIRS, AND THE LINE IT IS SIZED BY.** ARCHITECTURE 29.2: "Real-time island step, per worker:
+  p99 <= 6 ms of the 8.33 ms tick". `node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/pileCost.ts 8 12 16`
+  (this machine with two other CPU slots and the GPU slot busy: provisional by PACKAGE_RULES 16; the counts are
+  not): 200 pieces and a piloted capsule, 8 m apart (108 pairs in contact, a step 41.5 ms median when nothing
+  is welded):
+
+| `contactPairBudget` | the first control tick | the three steps after it | FROM THE SECOND CONTROL TICK ON (477 steps): median / p99 / the largest | pairs a step, at most |
+|---|---|---|---|---|
+| **8 (the rules' value)** | 107.9 ms: 137 welds (100 of pieces that touch, 37 of the vessel budget), 64 members after | 11.4, 5.5, 5.2 ms | **3.21 / 6.13 / 7.51 ms** (a second run: 2.97 / 5.55 / 6.93) | 8 |
+| 12 | 97.1 ms (96 + 41) | 7.4, 8.7, 6.0 | 3.29 / 7.80 / 10.51 | 12 |
+| 16 | 94.8 ms (92 + 45) | 11.2, 8.7, 9.7 | 4.47 / 8.77 / 19.26 | 17 |
+
+  THE LEAD'S LINE IS MET BY THE BACKSTOP ALONE at 8: every step from the second control tick on is under one
+  tick (the largest 7.51 ms; p99 at the architecture's 6 ms, 5.55 to 6.13 over two runs on a busy machine). AT THE
+  FIRST CONTROL TICK the step is 108 ms (the pile's own 41 ms and 137 welds at about half a millisecond each: two
+  clones, the weld, the vessel codec's bytes written and read); the three steps BEFORE it are the pile as it is,
+  41 to 57 ms (a weld is made at a control tick, never before), and the first step after it 11 ms (the welded
+  objects' structure and colliders are made). THE SAME 200 PIECES 30 m APART: 0 welds in 124 steps, 201 members,
+  no pair in contact, 1.03 ms a step. "A PILE AT REST IS ONE BODY" IS NOT BUILT: the backstop does not miss the
+  line, and its per-pair timer would be state (11.5 has the question; nothing of it was decided or guessed).
+- **WHERE THE REST GOES, a finding (not built).** With the pile at its budget the step is 64 members with 8 pairs:
+  about 1.3 ms the members' own steps, 1.7 ms the 8 pairs (0.2 ms a pair a step: the 10 m panels are six wedges
+  each, 6 to 14 contacts a solve), and 2.7 ms `regime` FOR PAIRS THAT DO NOT TOUCH: 460 of the 2,016 pairs have
+  their bounding spheres in each other and take the advancement over the collider trees (5.9 us each; a thin
+  wedge 10 m long has a sphere of 4.8 m around it, so the trees prune little and GJK is asked for piece pairs
+  metres apart). That part is the vessel budget's, not the pair budget's: 64 members whose spheres all overlap
+  would be 2,016 advances, 12 ms, with no pair in contact at all. The cure would be a separating-axis test
+  before GJK in `walkPairs` (exact: it only skips pairs GJK would report farther than the limit); it would
+  also allow a larger pair budget for the same line. Measured with `out/scratch/contact-docking/b5-cloud.ts`
+  (the pass's two calls timed).
+- **THE PROOFS** (`npx vitest run tests/unit/docking/pile.test.ts tests/unit/sim-island/decoded.test.ts --reporter=verbose`):
+
+| What | Result |
+|---|---|
+| The rule on a scene made for it (six covers stacked and sliding at 0.04, 0.01, 0.06, 0.02, 0.07 m/s over each other, the piloted capsule on top at 1 mm/s, a launched craft and a protected piece each with a cover on it: 8 pairs over a budget of 5) | the three welds in the order 0.01, 0.02, then the single cover into the pair it lies on (0.043 m/s where they touch): never the capsule (the slowest pair of all), the launched craft, the protected piece; mass to 0, linear momentum to 2e-21, angular to 2e-11 relative of the island that welds nothing; five pairs after, nothing more welded |
+| A piece that comes inside the margin later | a sixth pair: the slowest pair that touches welds at that control tick (not the newcomer); the pairs at the budget from there |
+| MEMORYLESS | 84 steps, the island decoded before each: one answer (4 welds on the way); the same hash whatever order the members were put in |
+| A replica (the state form off and on) | every welded object to the bit at the tick of its weld, `replicaAgrees` at every control tick |
+| THE RING ACROSS A WELD, authoritative (the state form on) and on a replica; and across the vessel budget's welds | rollbacks forced across each weld's tick from both sides: 27 (10 through the bytes of the shape) and 35 (10), 13 (4): 0 differences |
+| SEEDED WRECKS, BOTH RULES, BOTH MODES (24 wrecks of 8 to 15 pieces thrown into each other, vessel budgets 4, 6, 64, pair budgets 1, 3, 6, one piece protected, the state form on every second) | 134 welds of pieces that touch and 36 of the vessel budget at 23 control ticks; THE SERVER beside the island decoded from its bytes before every one of 1,536 steps: 0 differences (lineage, structural operations, events, departures, hash); A REPLICA beside it: the server's hash at each of the 23 ticks with welds, `replicaAgrees` at every control tick |
+| The ring over the seeded wrecks, both modes | 244 rollbacks (13 through the bytes of a shape a weld left behind), 1,018 ticks flown again: 0 differences |
+| THE ISLAND'S OWN FUZZ WITH WELDS (`decoded.test.ts`, an eighth configuration: the piloted stack and seven covers in reach of each other under a vessel budget of 4; 3 seeds of 130 calls of every kind) | 15 welds in 5 calls; 417 decode points, 28,773 calls compared; the ring 354 rollbacks (84 through the bytes): 0 differences |
+| 200 pieces, dense and apart (`pile.test.ts`: counts asserted, times printed) | dense: 137 welds at the first control tick, no step over the budget of 8 pairs after it; apart: no pair, no weld, 201 members |
+
+  WHAT THE PROOFS DO NOT COMPARE, by rule: the `outcome` operations of a decoded island (what an island follows
+  of its replicas is not state: a decoded island tells the members in contact whole where the never-encoded one
+  tells some in the state form or not at all; the seeded wrecks found it at once, and compare the rest). So the
+  island's own fuzz welds by the VESSEL budget only (its covers are in reach, never in contact): the welds of
+  pieces that touch are held to the decoded island in `pile.test.ts`, without the fuzz's host calls.
+- **WHAT IT CHANGES FOR EVERYONE: A WRECK WITH MORE THAN 8 PAIRS IN CONTACT WELDS** (the commit says so in its first
+  line: seeds' outcomes with such a wreck are not comparable across it). A break-up on a pad whose pieces lie on
+  each other awake is such a wreck. The suites that stand on the island were flown on the commit (below).
+- **KNOWN COSTS, not cut.** A welded member is told twice at the tick of its weld where it is in contact: the
+  `replace` (the whole vessel) and an `outcome` (the island follows nothing of a member it has just replaced);
+  a `shadowFrom` of the replaced blob in `weld` would save the second (about 1.4 kB a weld). A body that takes
+  ten pieces at one control tick is cloned, written and read ten times: one `replace` per staying body would
+  cut the first control tick's 67 ms of welds to a fraction and the bytes with it (the lineage stays per weld).

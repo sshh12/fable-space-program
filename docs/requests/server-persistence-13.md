@@ -72,6 +72,25 @@ The three rule files of data/defs/rules need no change (a file states only where
 The client's `TOLERANCE` (src/client/net/replica.ts) has the three outcome tolerances as its own constants and
 should read them from the rules it is given.
 
+## ADDED BY contact-docking's BUILDER 5 (2026-12-03): an eighteenth field, the cost backstop's
+
+In `UniverseRules['contact']`, after `fragmentMergeDistance: number;`:
+
+```ts
+    /** THE COST BACKSTOP OF CONTACT: the pairs of members the pair pass may solve in one step. When the step that ends at a control tick solved more, pieces of debris that touch are welded, the pair that is slowest at its contact first, until the step's pairs are no more than this (`Island.protect` has the rule). A budget of the step's cost: nothing is refused for it. Default 8. */
+    contactPairBudget: number;
+```
+
+In `DEFAULT_UNIVERSE_RULES.contact`, after `fragmentMergeDistance: 5,`:
+
+```ts
+    contactPairBudget: 8,
+```
+
+Until the contract has it, `CONTACT_TUNING_DEFAULTS.contactPairBudget` (8) is what every rule set says
+(`contactTuning(rules)` of src/sim/contact/tuning.ts, as for the seventeen above). How the 8 was sized:
+docs/handoff/contact-docking.md 12.1 (the island's line of ARCHITECTURE 29.2, p99 <= 6 ms of the tick).
+
 ## Check
 `npx vitest run tests/unit/docking tests/unit/sim-island src/sim src/core/contracts` green with the lines in;
 `npm run test:mission` at `d534fd6218d2189d` (the values are the ones flown today). Then tell contact-docking:

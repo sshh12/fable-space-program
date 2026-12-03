@@ -299,7 +299,7 @@ export class IslandImpl implements Island {
   mode: StepMode;
   rate: number;
   mergeTick: number | null = null;
-  readonly counters: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, armedTests: 0, armedSweeps: 0 };
+  readonly counters: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0 };
 
   readonly frames: BodyFrames;
   readonly policy: TerrainPolicy;
@@ -1442,6 +1442,7 @@ export class IslandImpl implements Island {
       }
     }
     const groups = this.pairGroups();
+    if (groups !== null) this.counters.contactPairs += groups.pairs.length;
     // Members in id order; vessels a step brings into being are stepped once in the same tick, after them.
     const turn = this.active.slice();
     const born: Rec[] = [];
@@ -2506,8 +2507,12 @@ export class IslandImpl implements Island {
     this.checkFloor();
     this.checkSoiIntegrated();
     this.checkReference();
-    // Above the vessel budget debris is welded into debris (the server's alone: a replica is sent each weld).
-    if (this.mode === 'authoritative' && this.recs.length > this.deps.rules.docking.islandVesselBudget) this.mergeFragments();
+    // The two budgets of a wreck (the server's alone: a replica is sent each weld): the step's pairs in contact first
+    // (what TOUCHES is welded, `weldTouching`), then the members (what is near, `mergeFragments`).
+    if (this.mode === 'authoritative') {
+      if (this.hook === this.pass) this.weldTouching();
+      if (this.recs.length > this.deps.rules.docking.islandVesselBudget) this.mergeFragments();
+    }
     this.refreshMargins();
     // A predicting island judges its pairs on states the server may still correct at this tick: it keeps what it had (`settleNascent`).
     this.nascentBefore = this.mode === 'predict' && this.nascentPairs.length > 0 ? { tick: this.tick, pairs: this.nascentPairs.slice() } : null;
@@ -2570,7 +2575,7 @@ export class IslandImpl implements Island {
         // The heavier stays (equal mass: the lower id), as at a dock.
         const stays = partner.vessel.mp.mass > small.vessel.mp.mass || (partner.vessel.mp.mass === small.vessel.mp.mass && byId(partner.vessel.id, small.vessel.id) < 0) ? partner : small;
         const ends = stays === partner ? small : partner;
-        this.weld(stays, ends);
+        this.weld(stays, ends, 'budget');
         gone.add(ends);
         over--;
         welded = true;
@@ -2578,8 +2583,91 @@ export class IslandImpl implements Island {
     }
   }
 
+  /**
+   * THE COST BACKSTOP OF CONTACT (the lead's order of 2026-12-03; `Island.protect` has the rule beside the vessel
+   * budget's). What a wreck costs is its PAIRS IN CONTACT, not its members: 200 pieces 30 m apart are a step of a
+   * millisecond, the same 200 in one pile forty. So, at a control tick, on the states of that tick: when the pass
+   * solved more pairs of members in the step that ended here than the rules' `contactPairBudget`, pieces of debris
+   * that TOUCH (the pass made a contact between the two in that step: at rest on each other, struck, sliding or
+   * parting) are welded, one pair at a time, THE PAIR THAT IS SLOWEST AT ITS CONTACT FIRST (the speed of the two
+   * pieces against each other at their deepest contact, as the tick's states have it: what a weld takes away; of
+   * equal speeds the pair with the lighter piece, then the nearer pair, then by id), the lighter of the two into
+   * the heavier (equal mass: the lower id stays), until the step's pairs, counted again with every weld (a weld
+   * folds the absorbed piece's pairs into the staying one's), are no more than the budget or no pair that touches
+   * may be welded. The vessel budget's limits of mass and distance do not apply: the two touch.
+   *
+   * MEMORYLESS: it reads the pass's record of the one step (`PairPass.solved`: made by the step from the state
+   * before it, so an island decoded at any tick has the same) and the states of the tick. What may be welded is
+   * `mergeable`, as under the vessel budget: never a piloted, attended or reserved member, a craft that was
+   * launched as one, a member the host protects, a vessel held on the body. The same weld (`weld`).
+   */
+  private weldTouching(): void {
+    const budget = this.tuning.contactPairBudget;
+    const solved = this.pass.solved(this.tick - 1);
+    if (solved.length <= budget) return;
+    // The step's pairs between members that are members still, the contact points as points of the frame (a weld
+    // moves no part: a point stays the staying vessel's material point).
+    interface Touch {
+      a: Rec;
+      b: Rec;
+      /** The pass made a contact between the two; then the points of the deepest one. */
+      touch: boolean;
+      pa: Vec3;
+      pb: Vec3;
+    }
+    let pairs: Touch[] = [];
+    for (const p of solved) {
+      const a = this.byVesselId.get(p.a);
+      const b = this.byVesselId.get(p.b);
+      if (!a || !b || a.removed || b.removed || a === b) continue;
+      const pa = v3.add(a.vessel.r, quat.rotate(a.vessel.q, { x: p.pointA[0], y: p.pointA[1], z: p.pointA[2] }));
+      const pb = v3.add(b.vessel.r, quat.rotate(b.vessel.q, { x: p.pointB[0], y: p.pointB[1], z: p.pointB[2] }));
+      pairs.push({ a, b, touch: p.gap < Infinity, pa, pb });
+    }
+    /** The velocity of the material point of a vessel that stands at the frame's point `p`. */
+    const velocityAt = (v: Vessel, p: Vec3): Vec3 => v3.add(v.v, quat.rotate(v.q, v3.cross(v.w, quat.rotateInv(v.q, v3.sub(p, v.r)))));
+    while (pairs.length > budget) {
+      let best: Touch | null = null;
+      let bestSpeed = Infinity;
+      let bestMass = Infinity;
+      let bestGap = Infinity;
+      for (const p of pairs) {
+        if (!p.touch || !this.mergeable(p.a) || !this.mergeable(p.b)) continue;
+        const va = p.a.vessel;
+        const vb = p.b.vessel;
+        const speed = v3.dist(velocityAt(vb, p.pb), velocityAt(va, p.pa));
+        const mass = Math.min(va.mp.mass, vb.mp.mass);
+        const gap = v3.dist(va.r, vb.r) - collidersOf(va).radius - collidersOf(vb).radius;
+        // (The pairs are in the order the pass solved them, the island's pair order by id: of equals the first stays.)
+        if (speed < bestSpeed || (speed === bestSpeed && (mass < bestMass || (mass === bestMass && gap < bestGap)))) {
+          best = p;
+          bestSpeed = speed;
+          bestMass = mass;
+          bestGap = gap;
+        }
+      }
+      if (best === null) return;
+      const { a, b } = best;
+      const stays = a.vessel.mp.mass > b.vessel.mp.mass || (a.vessel.mp.mass === b.vessel.mp.mass && byId(a.vessel.id, b.vessel.id) < 0) ? a : b;
+      const ends = stays === a ? b : a;
+      this.weld(stays, ends, 'contact');
+      // The pairs of the piece that ended are the staying one's: each pair of members once (of two that fold into
+      // one, the one that touches; of two that touch, the first).
+      const next: Touch[] = [];
+      for (const p of pairs) {
+        if (p.a === ends) p.a = stays;
+        if (p.b === ends) p.b = stays;
+        if (p.a === p.b) continue;
+        const at = next.findIndex((x) => (x.a === p.a && x.b === p.b) || (x.a === p.b && x.b === p.a));
+        if (at < 0) next.push(p);
+        else if (p.touch && !next[at]!.touch) next[at] = p;
+      }
+      pairs = next;
+    }
+  }
+
   /** Weld the member `ends` into the member `stays`: the report's entry and event, and the two operations, executed here as on a replica. */
-  private weld(stays: Rec, ends: Rec): void {
+  private weld(stays: Rec, ends: Rec, rule: 'contact' | 'budget'): void {
     // On copies: the vessel that ends leaves the island as it was (its departure carries it), the one that stays
     // becomes what the blob decodes to.
     const welded = cloneVessel(stays.vessel);
@@ -2589,7 +2677,7 @@ export class IslandImpl implements Island {
     const record = weldDebris(welded, absorbed);
     const bytes = encodeVesselBlob(this, welded);
     const endsId = ends.vessel.id;
-    (this.report.merged ??= []).push({ vesselId: endsId, intoVesselId: stays.vessel.id, craftId: record.craftId, parent: record.parent, mass, parts, renamed: record.renamed });
+    (this.report.merged ??= []).push({ vesselId: endsId, intoVesselId: stays.vessel.id, craftId: record.craftId, parent: record.parent, mass, parts, rule, renamed: record.renamed });
     this.report.events.push({ type: 'vesselRemoved', ut: this.ut, vesselId: endsId, reason: 'limit' });
     // (What a replica holds of either is no longer what the island follows: the welded vessel is told whole.)
     this.voidShadow(stays);

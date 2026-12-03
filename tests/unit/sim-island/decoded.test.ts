@@ -84,6 +84,7 @@ import { encodeMember } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
 import { assembleVessel, decodeVessel, encodeVessel, hashBytes, libraryResolver, seededCraftIds, type Vessel } from '@/sim/vessel';
 import { blob, controls, loadLibrary, loadLibraryOver, PILOT, setup, TICK0, VEHICLE, type Setup, type Unstamped } from './helpers';
+import { debrisOf, shedPieces, wreckRules } from '../docking/wreckScenes';
 import { StateRing, type RingCopy } from './stateRing';
 
 const AU = 149_597_870_700;
@@ -130,8 +131,10 @@ interface Config {
   /** The members the island begins with and what the host does about them first. */
   initial: Op[];
   maxMembers: number;
-  /** Members within this range of each other are put in the contact regime by the pair hook; 0 = the island's own (empty) hook. */
+  /** Members within this range of each other are put in the contact regime by the pair hook; 0 = the island's own hook (the pair pass). */
   contactRange: number;
+  /** Members the host never takes out of the island by itself when it makes the island quiet (wreckage: it is nobody's to park). */
+  stays?: (id: string) => boolean;
 }
 
 /** An island with the far set of its clock, as a host holds the two. */
@@ -211,6 +214,8 @@ function report(r: AdvanceReport): unknown {
     incompleteTerrain: r.incompleteTerrain,
     held: r.held,
     frameChange: r.frameChange,
+    // (The lineage of the welds of an island above its vessel budget; absent in every other report.)
+    merged: r.merged,
   };
 }
 
@@ -443,7 +448,7 @@ class Host {
         let parked = outside.length;
         let staying = ids.length;
         for (const id of others) {
-          if (island.integrationCause(id) !== 'margin' || staying <= 2) continue;
+          if (island.integrationCause(id) !== 'margin' || staying <= 2 || this.cfg.stays?.(id)) continue;
           staying--;
           if (parked < 5 && rng.next() < 0.6) {
             this.todo.push({ k: 'park', id });
@@ -462,7 +467,7 @@ class Host {
       if (q < 44) return steps();
       if (q < 54) {
         // What stands inside a margin leaves (the pilot's own craft stays): the island can coast again.
-        const inside = others.filter((id) => island.integrationCause(id) === 'margin');
+        const inside = others.filter((id) => island.integrationCause(id) === 'margin' && !this.cfg.stays?.(id));
         if (inside.length === 0) return { k: 'margins' };
         return outside.length < 5 && rng.next() < 0.6 ? { k: 'park', id: this.of(inside) } : { k: 'remove', id: this.of(inside) };
       }
@@ -573,9 +578,12 @@ interface Tally {
   /** Why an advance did not move: the members' causes of integration, counted. */
   why: Map<string, number>;
   kinds: Set<string>;
+  /** Pieces of debris the never-encoded island welded into others (`AdvanceReport.merged`), and the calls that reported some. */
+  welds: number;
+  weldCalls: number;
 }
 
-const tally = (): Tally => ({ points: 0, calls: 0, armedPoints: 0, mixedPoints: 0, advances: 0, short: 0, stood: 0, armedMoves: 0, armedShort: 0, why: new Map(), kinds: new Set() });
+const tally = (): Tally => ({ points: 0, calls: 0, armedPoints: 0, mixedPoints: 0, advances: 0, short: 0, stood: 0, armedMoves: 0, armedShort: 0, why: new Map(), kinds: new Set(), welds: 0, weldCalls: 0 });
 
 /** Count one rails advance of the never-encoded island: from `before` toward `to`, with `armed` members Armed when it was asked. */
 function noteAdvance(t: Tally, island: Island, before: number, to: number, armed: number): void {
@@ -628,6 +636,9 @@ function sequence(cfg: Config, seed: number, count: number, t: Tally, compare = 
     const last = n === total - 1;
     const want = answer(live, op, true);
     const light = compare ? answer0(want) : '';
+    const welded = want.split('"intoVesselId"').length - 1;
+    t.welds += welded;
+    if (welded > 0) t.weldCalls++;
     if (op.k === 'advance') noteAdvance(t, live.island, before, op.to, armed);
     if (!compare) continue;
     for (const twin of twins) {
@@ -924,6 +935,62 @@ describe('an island decoded from its codec answers every call as the island that
     }
     tell(`decoded islands, the landings (2 seeds of ${LANDING_CALLS} calls, ${TARGETS.length} targets from every point, audit ${AUDIT ? 'on' : 'off'}):\n  ${lines.join('\n  ')}\n  differences: ${differences.length}${differences.map((d) => `\n    ${d.split('\n')[0]!.slice(0, 400)}`).join('')}`);
     expect(differences.join('\n\n')).toBe('');
+  }, 3_600_000);
+
+  // ------------------------------------------------------------------------------ a wreck above its vessel budget
+
+  /**
+   * FRAGMENT MERGING IN THE SEQUENCES (contact-docking: `IslandImpl.mergeFragments`; no configuration above is over
+   * its vessel budget, so none of them welds): the piloted stack and, 150 m from it, seven apex covers of other
+   * wrecks 4 m apart and at rest to each other (in reach of each other for a weld, never in contact), under rules
+   * with a vessel budget of FOUR. The first control tick welds the covers down to the budget; every vessel the
+   * host puts in after that, and every piece the stack sheds when it is staged, puts the island over its budget
+   * again while debris is in reach. (The welds of pieces that TOUCH, the rules' pair budget, are flown beside the
+   * decoded island and on the ring in tests/unit/docking/pile.test.ts: what an island tells of members in contact
+   * is not state, and a decoded island's reports differ there by rule.)
+   */
+  function wreckConfig(): Config {
+    const s: Setup = { ...earth, deps: { ...earth.deps, rules: wreckRules({}, { islandVesselBudget: 4 }) } };
+    const mu = s.system.body('earth').mu;
+    const leo = s.system.body('earth').radius + 400_000;
+    const at = orbitAt(mu, leo);
+    // (The host's quiet mood takes out what stands inside a margin so that the island can coast: the wreckage it leaves.)
+    const cfg = config('a wreck above its vessel budget', s, 'earth', [['alpha', 4, at, PILOT]], { maxMembers: 12, stays: (id) => id.startsWith('wreck-') });
+    // (Shed under the default rules: an island with a budget of four would weld the pieces as the stack sheds them.)
+    const cover = shedPieces(earth)[0]!;
+    const adds: Op[] = [];
+    for (let k = 0; k < 7; k++) {
+      const piece = debrisOf(cover, `wreck-${k}`, v3.zero());
+      piece.r = v3.add(at.r, { x: 150 + 4 * (k % 3), y: 4 * Math.floor(k / 3), z: 0 });
+      piece.v = v3.clone(at.v);
+      adds.push({ k: 'addValue', via: 'call', id: piece.id, bytes: encodeVessel(piece, { defsHash: cfg.defsHash }), bornTick: TICK0 - 300 });
+    }
+    // (The stack and the covers as the host put them in: integrated, the margins taken.)
+    cfg.initial = [cfg.initial[0]!, ...adds, { k: 'margins' }];
+    return cfg;
+  }
+
+  it(`a wreck above its vessel budget: ${SEEDS} seeded sequences of ${CALLS} calls that WELD (decoded after every call, every decoded island answers every later call as the island that was never encoded), and the state copy's ring over the same sequences, across the welds`, () => {
+    const cfg = wreckConfig();
+    const t = tally();
+    const ring: RingTally = { rollbacks: 0, inPlace: 0, decoded: 0, calls: 0 };
+    const differences: string[] = [];
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      try {
+        sequence(cfg, seed, CALLS, t);
+        rollbacks(cfg, seed, CALLS, ring);
+      } catch (e) {
+        differences.push(e instanceof Error ? e.message : String(e));
+      }
+    }
+    const line = `a wreck above its vessel budget (${SEEDS} seeds of ${CALLS} calls): ${t.welds} welds in ${t.weldCalls} calls, ${t.points} decode points, ${t.calls} calls compared; the ring: ${ring.rollbacks} rollbacks (${ring.inPlace} in place, ${ring.decoded} through the bytes of the state's shape), ${ring.calls} calls given again beside the decoded island; differences: ${differences.length}`;
+    tell(`${line}${differences.map((d) => `\n    ${d.split('\n')[0]!.slice(0, 400)}`).join('')}`);
+    console.log(line);
+    expect(differences.join('\n\n')).toBe('');
+    // Every sequence welds at its first control tick (seven covers and the stack over a budget of four), and later ones do again.
+    expect(t.welds).toBeGreaterThanOrEqual(SEEDS * 4);
+    expect(t.weldCalls).toBeGreaterThan(SEEDS);
+    expect(ring.decoded).toBeGreaterThan(SEEDS);
   }, 3_600_000);
 
   // ------------------------------------------------------------------------------ the cases, each by itself
