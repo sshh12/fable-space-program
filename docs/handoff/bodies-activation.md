@@ -207,6 +207,11 @@ BA_SERVE_COMMIT=<object> node tools/dev/heavy.mjs --class=gpu -- npx playwright 
   the Sun-rooted library since home-by-role's cure. The command was
   `node tools/dev/heavy.mjs --class=gpu -- node out/scratch/bodies-activation/batch.mjs proof2
   tests/browser/ocean/exact.spec.ts "--grep=renderExact, splashdown:"`.
+- NOT PROVEN BY A RUN: the tracked `tools/bodies/browser/batch.mjs` itself. The proof above was flown by its
+  scratch predecessor (the same three steps; its two faults are mended in the tracked one: `node` started
+  without the shell, whose path holds a space on this machine, and the activated arm before the control). A
+  run of the tracked script was queued behind a reviewer's budget run for twenty minutes and WITHDRAWN at this
+  builder's stop, before it had the slot; `node --check` is all it has passed.
 - A FIND ON HEAD'S OWN PAGES, NOT THIS PACKAGE'S (batch `proof1`, pages of 1eceb2ba, three bodies): the same
   spec's `near-sea-stepped` case FAILED (`near-sea-stepped, load1-load2: differing pixels`); `shoreline`,
   `splashdown` and `splashdown-stepped` passed. The whole spec takes 13.6 minutes: name one case with `--grep`.
