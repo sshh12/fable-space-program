@@ -432,16 +432,22 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       expect(stats.loanBytes).toBeLessThan(4 * 400);
       expect(stats.loanPeakBytes).toBeLessThanOrEqual(3000);
       expect(stats.capHeld).toBeGreaterThanOrEqual(1);
-      // The other members' records still waited when the `destroy` left (the budget was starved), and none is lost:
-      // every one arrives, each member's own in its order, and nothing was told to the island.
+      // THE OTHER MEMBERS' FORTY FORMS ARE MORE THAN THIS LINK CARRIES (5 kB against 3 kB a second and no burst):
+      // those beyond what the flush of their offer paid and a quarter second of the link were LET GO AS THEY WERE
+      // OFFERED, and the island was told of each of those members (its next outcome of them is whole); every other
+      // one arrives, once. Never the own craft's.
       const before = sent.filter((s) => s.type === 'islandOp' && (decodeOne(s.record) as Op).vesselId !== idOf(0)).length;
       expect(before).toBeLessThan(OTHERS);
       for (let t = 1200; t <= 30_000; t += 33) gw.at(t);
       const others = sent.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op).filter((o) => o.vesselId !== idOf(0));
-      expect(others).toHaveLength(OTHERS);
-      expect(new Set(others.map((o) => o.vesselId)).size).toBe(OTHERS);
-      expect(stats.stateOutcomesLost).toBe(0);
-      expect(gw.replicasLost).toEqual([]);
+      const letGo = new Set(gw.replicasLost.map((l) => l.vesselId));
+      expect(letGo.size).toBeGreaterThan(0);
+      expect(letGo.has(idOf(0))).toBe(false);
+      expect(new Set(others.map((o) => o.vesselId)).size).toBe(others.length);
+      for (const o of others) expect(letGo.has(o.vesselId)).toBe(false);
+      expect(others.length + letGo.size).toBe(OTHERS);
+      expect(stats.stateOutcomesLost).toBe(letGo.size);
+      expect(gw.session.budget.waitingCount).toBe(0);
       // THE STREAM'S ORDER HOLDS: operations that are no outcome in increasing `seq` (there is one), and no pose of
       // the own craft's tick left before the own craft's record of that tick.
       const order = sent.map((s) => decodeOne(s.record));
@@ -790,14 +796,119 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       expect(stats.capHeld).toBeGreaterThanOrEqual(1);
       expect(stats.loanPeakBytes).toBeLessThanOrEqual(18_000);
       expect(stats.loanPeakBytes).toBeGreaterThan(18_000 - 300);
-      // None is lost: the frames repay, and the rest leave as the loan has room again.
+      // WHAT IS BEYOND THE CAP MEETS THE BACKLOG RULE: a quarter second of this link (1.5 kB: no burst) may wait in
+      // the lane, the forms beyond it are let go as they are offered and the island is told of their members. The
+      // rest leave as the loan has room again; of every member the forms that arrive are its first ones, in order.
       for (let t = 10_200; t <= 40_000; t += 33) s.gw.at(t);
       s.note();
-      expect(s.pumps.slice(1).reduce((n, p) => n + p.ops, 0)).toBe(s.forms);
-      expect(stats.stateOutcomesLost).toBe(0);
-      expect(s.gw.replicasLost).toEqual([]);
       const forms = s.sent.filter((x) => x.type === 'islandOp').map((x) => decodeOne(x.record) as Op);
-      for (let k = 1; k <= 25; k++) expect(forms.filter((o) => o.vesselId === idOf(k)).map((o) => o.tick)).toEqual([1212, 1216, 1220, 1224]);
+      expect(stats.stateOutcomesLost).toBeGreaterThan(0);
+      expect(forms.length + stats.stateOutcomesLost).toBe(s.forms);
+      expect(s.gw.session.budget.waitingCount).toBe(0);
+      const letGo = new Set(s.gw.replicasLost.map((l) => l.vesselId));
+      expect(letGo.size).toBeGreaterThan(0);
+      for (let k = 1; k <= 25; k++) {
+        const ticks = forms.filter((o) => o.vesselId === idOf(k)).map((o) => o.tick);
+        expect(ticks).toEqual([1212, 1216, 1220, 1224].slice(0, ticks.length));
+        expect(ticks.length === 4).toBe(!letGo.has(idOf(k)));
+      }
+    });
+
+    /**
+     * THE CLIENT'S SEED 1116 AS ITS TRACE HAS IT (the client's review 1; out/scratch/server-persistence/b11/trace.ts
+     * on a928d1eb): A WRECK THAT OFFERS MORE THAN THE LINK CARRIES. A staged stack whose pieces grind on one another:
+     * 210 kB of inelastic records in five seconds (62.5 and 58.4 kB in its two densest), 162 kB of it state forms
+     * of 300 to 420 bytes, six members at one every control tick for 1.2 to 2.5 s, the own craft among the
+     * grinders; against a link of 24 kB a second at its burst. The structure reserve was gone in 1.3 s and THE LOAN
+     * AT ITS CAP (107 records held for it); from there the lane held 20 to 27 kB and drained at the burst rate, so
+     * EVERY RECORD BEHIND IT WAITED ABOUT A SECOND, the small as long as the large: a `destroy` of 48 bytes 1,000
+     * ms, THE OWN CRAFT'S `destroy` 338 ms (its last second of the loan had gone to its own state forms), the one
+     * state form of a piece that a blast had thrown 600 ms (the client: that piece put back 22 m where its bound
+     * is 11, the own craft's break shown late). No lane stood unpaid (a control record waited 33 ms at the most)
+     * and the host told nothing late. NO LOAN CURES IT: it is no debt that frames can repay (they were sent
+     * nothing in that second). WHAT DOES: the backlog rule in the link's own time and by rank, and the own craft's
+     * structural operation past the cap (budget.ts, "THE ONE WAY OUT", "THE OWN CRAFT'S CLAIM ON THE LOAN").
+     * The shape here: six pieces of debris at a form of 330 bytes every control tick for four seconds (60 kB a
+     * second), the own craft at one from the second second, a craft thrown by a blast (one form) at 2.5 s, the
+     * own craft's `destroy` at 3 s.
+     */
+    it('SEED 1116\'s SHAPE, A WRECK THAT OFFERS 2.5 TIMES THE BURST RATE FOR FOUR SECONDS: the loan\'s cap is reached and the debris that grinds is let go to whole members (the island told), never the own craft nor the craft a blast threw; that craft\'s one state form leaves within a quarter of a second, THE OWN CRAFT\'S `destroy` IN THE FLUSH OF ITS OFFER, and no state form that is sent waited more than 0.4 s', () => {
+      const sent: Sent[] = [];
+      const gw = withholding({}, (s) => sent.push(s));
+      const N = 8;
+      const DEBRIS = [2, 3, 4, 5, 6, 7];
+      const ids = Array.from({ length: N }, (_, k) => idOf(k));
+      gw.session.setOwnSlot(0);
+      gw.session.setDebris(DEBRIS.map(idOf));
+      gw.session.setKeyMembers(ids);
+      gw.at(1000);
+      gw.push(key(120, N));
+      /** When each operation was handed to the session, by its `seq`, ms. */
+      const offered = new Map<number, number>();
+      const hand = (o: Op, atMs: number): void => {
+        offered.set(o.seq, atMs);
+        gw.push(o);
+      };
+      const T0 = 2000;
+      let thrown = -1;
+      let ownDestroy = -1;
+      let offeredBytes = 0;
+      for (let n = 0; n < 120; n++) {
+        const atMs = T0 + (n * 100) / 3;
+        const tick = 240 + 4 * n;
+        gw.at(atMs);
+        for (const k of [...DEBRIS].reverse()) {
+          const form = stateOutcome(k, tick, 300);
+          offeredBytes += encodeMessage(form).length;
+          hand(form, atMs);
+        }
+        if (n >= 30) hand(stateOutcome(0, tick, 200), atMs);
+        if (n === 75) {
+          const form = stateOutcome(1, tick, 220);
+          thrown = form.seq;
+          hand(form, atMs);
+        }
+        if (n === 90) {
+          const destroy = op(idOf(0), tick, { op: 'destroy', slot: 0, parts: [1], cause: 'collision' });
+          ownDestroy = destroy.seq;
+          hand(destroy, atMs);
+        }
+        // (The frame of the control tick follows its operations: a key a second, a delta between.)
+        if (n % 30 === 0) {
+          gw.session.setKeyMembers(ids);
+          gw.push(key(tick, N));
+        } else gw.push(delta(tick, 240 + 4 * (n - (n % 30)), N));
+      }
+      for (let t = T0 + 4000; t <= T0 + 30_000; t += 100 / 3) gw.at(t);
+      const stats = gw.session.budget.stats;
+      const waits = sent.filter((s) => s.type === 'islandOp').map((s) => {
+        const o = decodeOne(s.record) as Op;
+        return { o, wait: s.atMs - offered.get(o.seq)! };
+      });
+      const waitOf = (seq: number): number | null => waits.find((w) => w.o.seq === seq)?.wait ?? null;
+      // MORE THAN THE LINK CARRIES: 2.5 times the burst rate for four seconds; the cap is reached, members are let go.
+      expect(offeredBytes / 4).toBeGreaterThan(2.4 * DEFAULT_UNIVERSE_RULES.limits.downstreamBurstBytesPerSecond);
+      expect(stats.capHeld).toBeGreaterThan(0);
+      expect(stats.stateOutcomesLost).toBeGreaterThan(0);
+      // WHO IS LET GO: debris, and nobody else: not the own craft, not the craft the blast threw.
+      const letGo = new Set(gw.replicasLost.map((l) => l.vesselId));
+      expect(letGo.size).toBeGreaterThan(0);
+      for (const id of letGo) expect(DEBRIS.map(idOf)).toContain(id);
+      // THE THROWN CRAFT'S ONE FORM: within a quarter of a second and a pump. THE OWN CRAFT'S DESTROY: in the flush of its offer.
+      expect(waitOf(thrown)).not.toBeNull();
+      expect(waitOf(thrown)!).toBeLessThanOrEqual(250 + 34);
+      expect(waitOf(ownDestroy)).toBe(0);
+      // Every one of the own craft's state forms arrives, in order, none later than the backlog rule's time and a pump.
+      const own = waits.filter((w) => w.o.vesselId === idOf(0) && w.o.body.op === 'outcome');
+      expect(own).toHaveLength(90);
+      expect(own.map((w) => w.o.tick)).toEqual([...own.map((w) => w.o.tick)].sort((a, b) => a - b));
+      expect(Math.max(...own.map((w) => w.wait))).toBeLessThanOrEqual(250 + 34);
+      // NO STATE FORM THAT IS SENT WAITED MORE THAN 0.4 s (the lane is a quarter of a second deep, and the frames'
+      // floors and the control records are paid beside it).
+      expect(Math.max(...waits.map((w) => w.wait))).toBeLessThanOrEqual(400);
+      // The loan is repaid when the wreck is over, and nothing waits.
+      expect(gw.session.budget.loan).toBe(0);
+      expect(gw.session.budget.waitingCount).toBe(0);
     });
 
     it('MEASURED: A THIRTY-PIECE BREAK-UP IN THE STATE FORM IS GONE IN THE FLUSH THAT FOLLOWS IT, with the structure reserve there and with its upper half and the burst spent; the own craft first, debris last', () => {

@@ -310,8 +310,16 @@ const OUTCOME_ROUND_MS = 100;
  * the own craft is first whenever it comes, debris last whenever it came.)
  */
 export const OUTCOME_TIER = 1e15;
-/** How much of state-form outcomes may wait, in seconds of the sustained budget, before a member's are let go and the island is told (`offerStateOutcome`). */
-const STATE_BACKLOG_S = 2;
+/**
+ * THE BACKLOG RULE'S TIME (`offerStateOutcome`, `stateRoom`): how long the outcomes of the operations' lane may
+ * wait for the link, s. What waits of them beyond what the coming flush pays may not be more than the link
+ * carries in this time at the rate the bucket refills at; beyond it a member's state forms are let go and the
+ * island is told. A quarter of a second: a piece's outcome that is later than about 0.3 s is a correction the
+ * player sees (the predicting client's line: a piece is put back by no more than its speed times 0.3 s).
+ * (Until builder 11 the rule was two seconds of the SUSTAINED budget, 12 kB whatever the link carried: a second
+ * of wait for every record behind it in a wreck that offers more than the burst rate: the client's seed 1116.)
+ */
+const STATE_WAIT_S = 0.25;
 const NEAR_DELTA = 'islandDelta:';
 const FAR_DELTA = 'islandDeltaFar:';
 
@@ -625,10 +633,16 @@ export class DownstreamBudget {
    * state outcomes of its round at the lane's tail it takes its place BY RANK (the session's own craft first,
    * then by distance, debris last), never ahead of an earlier one of its own member or of any other record.
    *
-   * THE ONE WAY OUT: when the state outcomes that wait already hold more than `STATE_BACKLOG_S` seconds of the
-   * budget (a wreck that journals faster than the link carries), this member's waiting state outcomes and the
-   * new one are let go and the member is named in `takeLost`: the host tells the island (`replicaLost`), whose
-   * next outcome of the member is WHOLE, which the latest-wins rule can carry at any rate.
+   * THE ONE WAY OUT (a wreck that journals faster than the link carries; the client's seed 1116: 210 kB of
+   * inelastic records in five seconds, 2.4 times the burst rate, against which no loan is a cure). THE BACKLOG
+   * RULE: the outcomes that wait in the lane (the state forms and the whole members they took in ahead of
+   * themselves), with this form and the whole member it would take in, may not be more than `stateRoom`: what
+   * the coming flush can pay and what the link carries in `STATE_WAIT_S`. Beyond it A MEMBER IS LET GO: its
+   * waiting state forms are dropped and it is named in `takeLost`, so that the host tells the island
+   * (`replicaLost`), whose next outcome of the member is WHOLE, which the latest-wins rule can carry at any rate.
+   * WHICH MEMBER: the one of the worst rank among those whose forms wait (debris before a craft, the farthest
+   * first), and the member of the offered form only when none that waits ranks worse; the own craft's last of
+   * all. So the lane stays a quarter of a second deep, and what is in it are the members that matter most.
    */
   private offerStateOutcome(w: Waiting, member: string, nowMs: number): void {
     w.key = null;
@@ -636,18 +650,31 @@ export class DownstreamBudget {
     w.state = true;
     w.member = member;
     w.reserve = true;
+    // (What waits of outcomes in the lane: the state forms and the whole members a state form took in ahead of
+    // itself; and what this form would bring with it: the member's whole outcome that still waits for its turn.)
     let backlog = 0;
-    for (const o of this.ops) if (o.state) backlog += o.cost;
-    if (backlog + w.cost > STATE_BACKLOG_S * this.bytesPerSecond) {
+    for (const o of this.ops) if (o.outcome) backlog += o.cost;
+    const ahead = this.outcomes.find((x) => x.key === member);
+    const limit = this.stateRoom(nowMs);
+    while (backlog + w.cost + (ahead ? ahead.cost : 0) > limit) {
+      // WHO IS LET GO: the member of the worst rank among those whose forms wait (debris before a craft, the
+      // farthest first), and the offered member only when none that waits ranks worse than it. The own craft's
+      // forms are the last to go.
+      let worst: Waiting | null = null;
+      for (const o of this.ops) if (o.state && o.member !== member && o.rank > w.rank && (worst === null || o.rank > worst.rank)) worst = o;
+      const gone = worst === null ? member : worst.member!;
       for (let i = this.ops.length - 1; i >= 0; i--) {
-        if (this.ops[i]!.state && this.ops[i]!.member === member) {
+        if (this.ops[i]!.state && this.ops[i]!.member === gone) {
+          backlog -= this.ops[i]!.cost;
           this.ops.splice(i, 1);
           this.stats.stateOutcomesLost++;
         }
       }
-      this.stats.stateOutcomesLost++;
-      if (!this.lost.includes(member)) this.lost.push(member);
-      return;
+      if (!this.lost.includes(gone)) this.lost.push(gone);
+      if (worst === null) {
+        this.stats.stateOutcomesLost++;
+        return;
+      }
     }
     // (A WHOLE outcome of the member that still waits for its turn is what this difference is against: it goes
     // first, in the operations' lane, and is nobody's to replace any more.)
@@ -673,6 +700,17 @@ export class DownstreamBudget {
     // THE OWN CRAFT's goes ahead of every other member's outcome that waits in the lane, whatever its round.
     if (w.own) at = this.aheadOfOthers(at, null);
     this.ops.splice(at, 0, w);
+  }
+
+  /**
+   * HOW MUCH OF OUTCOMES MAY WAIT IN THE LANE, bytes: what the coming flush can pay of them (the bucket with its
+   * second of credit, the structure reserve, the loan as far as any record may draw it) and what the link carries
+   * in `STATE_WAIT_S` at the rate the bucket refills at (the burst's while its allowance lasts).
+   */
+  private stateRoom(nowMs: number): number {
+    const rate = this.burstLeft(nowMs) > 0 ? this.burstBytesPerSecond : this.bytesPerSecond;
+    const payable = Math.max(0, this.tokens + this.bucket) + Math.max(0, this.structureLeft(nowMs)) + Math.max(0, this.loanCap - this.loanOwn - this.acct.debt);
+    return payable + STATE_WAIT_S * rate;
   }
 
   /**
@@ -729,12 +767,28 @@ export class DownstreamBudget {
    * frame or a control frame everything, because it is read in the member list those records leave), and the
    * outcomes of the members those name. The other members' outcomes stay where they are. Paid from the structure
    * reserve while it holds the bytes, else on the loan UP TO ITS CAP (the last second of it is the own craft's
-   * alone). When the loan is at its cap the own craft waits like everybody (a wreck that grinds for seconds on a
-   * spent burst), and its state forms meet the backlog rule (`offerStateOutcome`). False: nothing left.
+   * alone). When the loan is at its cap the own craft's STATE FORMS wait like everybody's (a wreck that grinds for
+   * seconds on a spent burst) and meet the backlog rule (`offerStateOutcome`). ITS STRUCTURAL OPERATION DOES NOT
+   * (the client's seed 1116: the own craft's last second had gone to its own state forms, and its `destroy` of
+   * 49 bytes waited ten pumps behind the wreck): an operation of the own craft that is no outcome leaves with
+   * what must precede it WHATEVER THE LOAN STANDS AT. What that takes the loan beyond its cap by is what waited
+   * in the lane ahead of it, which the backlog rule keeps a quarter of a second deep; the frames repay it like
+   * the rest. False: nothing left.
    */
   private forceOwn(nowMs: number, out: Released[]): boolean {
     const k = this.ops.findIndex((o) => o.own);
     if (k < 0) return false;
+    if (this.forceAt(k, nowMs, out, false)) return true;
+    // THE OWN CRAFT'S STRUCTURAL OPERATION IS NEVER HELD FOR THE CAP (its split, its destroy: a handful a flight,
+    // tens of bytes each): it leaves with what must precede it whatever the loan stands at.
+    // (Where there is a loan at all: with none, `structureBorrowSeconds` 0, the levels' own order and waiting hold.)
+    if (this.loanCap <= 0) return false;
+    const ks = this.ops.findIndex((o) => o.own && !o.outcome);
+    return ks >= 0 && this.forceAt(ks, nowMs, out, true);
+  }
+
+  /** `forceOwn` for the own craft's record at `k` of the lane; `beyondCap`: paid on the loan whatever it stands at. */
+  private forceAt(k: number, nowMs: number, out: Released[], beyondCap: boolean): boolean {
     let ahead = 0;
     while (ahead < this.control.length && this.control[ahead]!.seq < this.ops[k]!.seq) ahead++;
     const needed: number[] = [k];
@@ -764,7 +818,7 @@ export class DownstreamBudget {
       else credit += o.cost;
       fromReserve.push(pays);
     }
-    if (!this.lends(credit, true)) return false;
+    if (!beyondCap && !this.lends(credit, true)) return false;
     const forced = (o: Waiting, from: 'reserve' | 'loan'): void => {
       this.release(o, nowMs, out, from);
       this.stats.ownForced++;
