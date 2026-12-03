@@ -132,15 +132,14 @@ describe('the first burst of a break-up', () => {
     expect(compact.replicaHash).toBe(whole.replicaHash);
     // WITH THE FORM: no piece born of the break is whole. What is whole is a vessel the replica held ON THE PAD (a launch
     // clamp the wreck knocked loose): its hold and its anchor are no numbers of the vessel, and the form carries numbers.
-    // AND, SINCE A PART'S CRASH TOLERANCE IS A FLOOR (builder 4): a piece that LIES LANDED IN THE WRECK. An engine the falling
-    // stack used to destroy at a closing speed under its tolerance survives now and lies on the pad; the server has it
-    // `surface: 'landed'`, a replica's copy, stepped in the predict mode (which confirms no touchdown), has it 'none',
-    // and a string is no leaf of the form: it is told whole (835 B) at each control tick at which it is due. A standing
-    // gap of the state form, not of the floor (hand-off 11.4).
-    expect(compact.state).toBeGreaterThan(30);
-    for (const w of compact.whole) expect(w.id.includes('~clamp-') || w.kinds.includes('surface:landed'), `${w.id} [${w.kinds}]: ${text(compact)}`).toBe(true);
-    expect(compact.whole.filter((w) => w.id.includes('~clamp-')).length).toBeLessThanOrEqual(4);
-    expect(compact.whole.length).toBeLessThanOrEqual(8);
+    // A PIECE THAT LIES LANDED IN THE WRECK IS A STATE FORM TOO (form 2, builder 5): an engine the falling stack no longer
+    // destroys under its crash tolerance lies on a piece that is held on the pad; the server has it `surface: 'landed'`
+    // (the pair pass tells its step it stands on the ground through its support), a replica's copy, stepped alone,
+    // has 'none', and the form states the surface state with the leaves. (Form 1 stated none, and every such piece
+    // was whole, 835 B, at each control tick at which it was due: four of them in this scene.)
+    expect(compact.state).toBeGreaterThan(40);
+    for (const w of compact.whole) expect(w.id.includes('~clamp-'), `${w.id} [${w.kinds}]: ${text(compact)}`).toBe(true);
+    expect(compact.whole.length).toBeLessThanOrEqual(4);
     // The burst: under a third of the whole members' bytes.
     const burst = compact.stateBytes + compact.whole.reduce((n, w) => n + w.bytes, 0);
     expect(burst).toBeLessThan(0.33 * whole.whole.reduce((n, w) => n + w.bytes, 0));

@@ -424,7 +424,15 @@ export function encodeMember(island: IslandImpl, rec: Rec): Uint8Array {
 
 // ------------------------------------------------------------------------ the state-only outcome
 
-const STATE_FORM = 1;
+/**
+ * THE FORM OF A STATE OUTCOME, its second byte. Form 1 (9788028f): the tick, the island's items, the shape's
+ * mark, the leaves. FORM 2 (written from here on): the same with THE VESSEL'S SURFACE STATE, one byte, after the
+ * island's items. A reader of this build takes both; a form-1 blob states no surface and leaves the member's.
+ */
+const STATE_FORM = 2;
+const STATE_FORM_FIRST = 1;
+/** The surface states in the order the form's byte counts them (the form's own list: the vessel codec's is its own). */
+const FORM_SURFACES: readonly Vessel['surface'][] = ['none', 'prelaunch', 'landed', 'splashed'];
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -441,15 +449,30 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
  * of the pose ALWAYS (a replica that a pose put right meanwhile differs from the twin in the pose alone),
  * every other leaf where the member differs from the twin.
  *
+ * AND THE SURFACE STATE, always (form 2: one byte after the island's items). `Vessel.surface` is a string, no
+ * leaf, and it is the one string a step changes that A REPLICA CANNOT ARRIVE AT BY ITSELF: a piece that lies on
+ * a vessel held on the body is 'landed' on the server because the pair pass tells its step it is in contact
+ * with the ground through its support; a replica solves no contact, steps the piece alone and has 'none'. Until
+ * form 2 every such piece was told whole (835 B) at every control tick it was due. The holder takes the stated
+ * surface BEFORE its vessel's shape is held against the sender's mark (the mark covers every string, the
+ * surface among them): the twin here, a replica's member in `applyStateBytes`.
+ *
  * EXACT BY THE CODEC'S OWN MEASURE: the blob is applied to the twin here, and it is returned only when the
  * twin's vessel then encodes to the member's bytes. Null when the two have another shape (the whole member is
  * sent) or the bytes differ (then the twin is no longer what a replica holds: the caller makes it again).
  */
-export function encodeStateOutcome(island: IslandImpl, rec: Rec, twin: Vessel): Uint8Array | null {
+export function encodeStateOutcome(island: IslandImpl, rec: Rec, twin: Vessel, form: 1 | 2 = STATE_FORM): Uint8Array | null {
   const mine: number[] = [];
   const theirs: number[] = [];
   const shape = vesselLeaves(rec.vessel, mine);
-  if (vesselLeaves(twin, theirs) !== shape || theirs.length !== mine.length) return null;
+  // The twin takes the member's surface state as a replica takes it from the form, then the shapes are compared.
+  // (`form` 1: the form as it was written before the surface state was stated; kept for what was recorded in it.)
+  const had = twin.surface;
+  if (form === STATE_FORM) twin.surface = rec.vessel.surface;
+  if (vesselLeaves(twin, theirs) !== shape || theirs.length !== mine.length) {
+    twin.surface = had;
+    return null;
+  }
   const pose = poseLeaves(rec.vessel);
   const indices: number[] = [];
   const values: number[] = [];
@@ -464,9 +487,10 @@ export function encodeStateOutcome(island: IslandImpl, rec: Rec, twin: Vessel): 
   const b = new Writer();
   // (A whole member's blob begins with the length of its vessel's, never 0: `isStateOutcome`.)
   b.u8(0);
-  b.u8(STATE_FORM);
+  b.u8(form);
   b.f64(island.tick);
   wMemberItems(b, rec);
+  if (form === STATE_FORM) b.u8(indexIn(FORM_SURFACES, rec.vessel.surface, 'surface state'));
   b.f64(shape);
   b.uint(mine.length);
   b.uint(indices.length);
@@ -491,14 +515,17 @@ export function applyStateBytes(island: IslandImpl, rec: Rec, bytes: Uint8Array)
   let items: Omit<MemberState, 'vessel'>;
   let shape: number;
   let count: number;
+  /** The surface state the form states (form 2); null = none stated (form 1): the member's stands. */
+  let surface: Vessel['surface'] | null = null;
   const indices: number[] = [];
   const values: number[] = [];
   try {
     const r = new Reader(bytes, 1);
     const form = r.u8();
-    if (form !== STATE_FORM) throw new IslandOpError('format', `a state outcome of form ${form}: this build reads form ${STATE_FORM}`);
+    if (form !== STATE_FORM && form !== STATE_FORM_FIRST) throw new IslandOpError('format', `a state outcome of form ${form}: this build reads forms ${STATE_FORM_FIRST} and ${STATE_FORM}`);
     tick = r.f64();
     items = rMemberItems(island, r);
+    if (form === STATE_FORM) surface = fromIndex(FORM_SURFACES, r.u8(), 'surface state');
     shape = r.f64();
     count = r.uint();
     let at = -1;
@@ -513,9 +540,15 @@ export function applyStateBytes(island: IslandImpl, rec: Rec, bytes: Uint8Array)
   }
   if (tick !== island.tick) throw new IslandOpError('tick', `the state outcome of "${rec.vessel.id}" is its state at tick ${tick}, the island stands at ${island.tick}`, tick);
   island.opAccess.wake(rec);
-  // The member here must have the sender's shape: the same leaves at the same places.
+  // The member here must have the sender's shape: the same leaves at the same places, under the surface state the
+  // form states (the mark covers it; refused, the member keeps the surface state it had).
   const have: number[] = [];
-  if (vesselLeaves(rec.vessel, have) !== shape || have.length !== count) throw new IslandOpError('format', `the state outcome of "${rec.vessel.id}" is of a vessel of another shape (${count} numbers there, ${have.length} here)`);
+  const was = rec.vessel.surface;
+  if (surface !== null) rec.vessel.surface = surface;
+  if (vesselLeaves(rec.vessel, have) !== shape || have.length !== count) {
+    rec.vessel.surface = was;
+    throw new IslandOpError('format', `the state outcome of "${rec.vessel.id}" is of a vessel of another shape (${count} numbers there, ${have.length} here)`);
+  }
   setVesselLeaves(rec.vessel, indices, values);
   // THE STRUCTURE IS MADE AGAIN OF THE NEW LEAVES, as a decoded vessel's is (its carried state is kept: it has the
   // structure's lengths). The cache is derived from the parts AND from leaves a threshold changes (a crew that

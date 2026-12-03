@@ -246,9 +246,12 @@ export type IslandOp = Extract<IslandOpBody, { op: 'split' | 'destroy' | 'add' |
  * THE STATE-ONLY OUTCOME (the lead's decision of 2026-12-03; docs/requests/server-persistence-9.md): where a
  * contact changed nothing of a member but what a step changes, an `outcome` operation's `member` is NOT the
  * whole member but the numbers that make a replica's copy the server's member to the bit: the island codec's
- * state form (`encodeStateOutcome`: a first byte 0, which no whole member's blob has; then the tick, the
- * island's items about the member, the shape of its vessel, and the leaves by which it differs from what a
- * replica holds, the pose always). `isStateOutcome(member)` tells the two apart. Written, with
+ * state form (`encodeStateOutcome`: a first byte 0, which no whole member's blob has; then THE FORM'S OWN
+ * VERSION, the tick, the island's items about the member, from form 2 on the vessel's surface state, the shape
+ * of its vessel, and the leaves by which it differs from what a replica holds, the pose always). FORM 2 is
+ * written since contact-docking's builder 5 (the surface state stated: a piece that lies landed on a held
+ * vessel is 'landed' by the server's contact alone, which a replica does not solve); a reader of this build
+ * takes forms 1 and 2. `isStateOutcome(member)` tells the two apart. Written, with
  * `Island.compactOutcomes`, for a member that is due an outcome and of which the island knows what a replica
  * holds: a member in contact, a member under the threshold watch, and A PIECE BORN OF A BREAK of either (the
  * island follows what a replica makes of the step's `split` and `destroy`: `IslandImpl.followOps`); `outcomes`

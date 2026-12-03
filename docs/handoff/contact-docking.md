@@ -19,9 +19,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   debris welds): seeds with such a wreck are not comparable across the commit. The proofs that were owed exist
   (seeded wrecks that weld by both rules in both modes, the ring across a weld, the island's fuzz with welds:
   12.1); the sim suites 62 files, 586 passed on the working tree; the mission 38 of 39 at `d534fd6218d2189d`,
-  596,915 steps (working tree). NOT STARTED AT THIS LINE: the state form's `surface` (item 2), `Readouts.docking`
-  with the port commands and the docking pilot (item 3), the step's profile of request app-integration-28 (item
-  4: 12 has the lead's order in full).
+  596,915 steps (working tree). **THE STATE FORM STATES THE SURFACE STATE: FORM 2** (12.2; the commit after
+  57c41887 that names "FORM 2" in its first line): one byte more after the island's items, the form's own
+  version byte says 2, a reader of this build takes forms 1 and 2, the wire's protocol number is untouched; a
+  piece that lies landed in a wreck is a state form (the staging scene: 2 whole members and 47 forms where
+  form 1 had 5 and 44). THE SERVER'S AND THE CLIENT'S BUILDERS FLY STREAMS ON THIS FORM: a sender on this commit
+  and a reader before it do not agree (the reader refuses form 2 by name). NOT STARTED AT THIS LINE:
+  `Readouts.docking` with the port commands and the docking pilot (item 3), the step's profile of request
+  app-integration-28 (item 4: 12 has the lead's order in full).
 - 2026-12-03, builder 4 (section 11 is builder 4's; where it differs from 1 to 10, 11 is right). **241731b6: THE
   ISLAND'S STATE COPY** (request island-core-12): `Island.saveState(into?)` / `Island.restoreState(state)`. THE
   CLIENT'S RING MOVES ONTO THIS COMMIT (11.1 says how; `tests/unit/sim-island/stateRing.ts` is the ring as code).
@@ -1226,8 +1231,44 @@ step's cost per phase before and after (12.4). Where this section and 1 to 11 di
 - **WHAT IT CHANGES FOR EVERYONE: A WRECK WITH MORE THAN 8 PAIRS IN CONTACT WELDS** (the commit says so in its first
   line: seeds' outcomes with such a wreck are not comparable across it). A break-up on a pad whose pieces lie on
   each other awake is such a wreck. The suites that stand on the island were flown on the commit (below).
+- **THE AT-HEAD GATE ON 57c41887** (`tests/unit/session tests/universe tests/unit/server tests/unit/net
+  tests/unit/client`, an export of the commit): 158 files, 153 passed, 2 skipped, 3 RED, none new: the two of
+  the export (`transport.test.ts` "the stand-alone proxy process injects its profile into a TCP link",
+  `headSnapshot.test.ts` "the export holds the commit's files to the byte") and `tests/universe/stream-order.test.ts`
+  "two piloted craft of one island meet at 5 m/s" (request universe-directory-27, open); 1,395 tests passed.
 - **KNOWN COSTS, not cut.** A welded member is told twice at the tick of its weld where it is in contact: the
   `replace` (the whole vessel) and an `outcome` (the island follows nothing of a member it has just replaced);
   a `shadowFrom` of the replaced blob in `weld` would save the second (about 1.4 kB a weld). A body that takes
   ten pieces at one control tick is cloned, written and read ten times: one `replace` per staying body would
   cut the first control tick's 67 ms of welds to a fraction and the bytes with it (the lineage stays per weld).
+
+### 12.2 THE STATE FORM STATES THE SURFACE STATE: FORM 2 (`src/sim/island/codec.ts`; the form's own version byte)
+
+- **WHICH CURE, AND WHY: THE FORM'S, not the replica's step.** `Vessel.surface` is a string, no leaf, and it is
+  the one string a step changes that A REPLICA CANNOT ARRIVE AT BY ITSELF. A piece that lies awake on a vessel
+  held on the body is 'landed' on the server because the PAIR PASS tells its step that it stands on the ground
+  through its support (`run.any` of `pass.ts`; the step's own line then says 'landed'). A replica solves no
+  contact (ARCHITECTURE 6.4): its predict step of the same piece, alone, has no contact and says 'none', and no
+  change of the predict step can make it say otherwise without the contact. (The other way, a predict step that
+  never touches `surface`, would take the touchdown a pilot's own client predicts today away from every
+  replica and move every replica's hash at a landing: not a cure, a change of the prediction.) So the value
+  is the server's to tell, and the place is the form that tells the member.
+- **THE BYTES.** A state outcome is `[0][form][tick f64][the island's items][...]`. FORM 2, written from this commit
+  on: ONE BYTE more after the island's items, the surface state (0 none, 1 prelaunch, 2 landed, 3 splashed),
+  ALWAYS stated; then the shape's mark, the count, the leaves, as before. The holder takes the stated surface
+  BEFORE its vessel's shape is held against the sender's mark (the mark covers every string, the surface among
+  them): the island's twin in `encodeStateOutcome`, a replica's member in `applyStateBytes` (refused, the
+  member keeps the surface it had). A READER OF THIS BUILD TAKES FORMS 1 AND 2 (a form-1 blob states no
+  surface and leaves the member's; `encodeStateOutcome(island, rec, twin, 1)` still writes one, for what was
+  recorded in it); any other form is refused by name ('format', nothing changed). The wire's PROTOCOL number
+  is untouched: an `outcome` operation's `member` is bytes to the wire. A SENDER AND A RECEIVER OF DIFFERENT
+  BUILDS: a form-2 blob at a reader that knows only form 1 is refused 'format' ("a state outcome of form 2:
+  this build reads form 1"), which a host answers as any refused outcome (`replicaLost`, the member whole).
+- **MEASURED** (`npx vitest run tests/unit/docking/breakupOutcomes.test.ts tests/unit/docking/stateOutcome.test.ts
+  --reporter=verbose`): the staging scene's first second, the state form on: **2 whole members (1,864 B: the
+  launch clamp held on the pad, twice) and 47 state forms (14,664 B)**, where form 1 had 5 whole and 44 forms
+  (18.2 kB): the four whole outcomes of the engine that lies landed in the wreck (835 B each) are forms. A
+  form is one byte longer: the ferry at rest 231 B (230), the bump 222 B (221). The eight seeded stagings: the
+  only whole members left are the clamp and, in two seeds, the escape tower once (`stack~les`, 1.4 kB: not
+  looked into). New test: a member 'landed' on the server and 'none' on a replica has no form 1, has a form 2,
+  and is the server's leaf for leaf and by the hash after it; a form-1 blob is read; form 3 is refused.

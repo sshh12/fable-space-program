@@ -7,7 +7,10 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
-import { decodeIsland, isStateOutcome, IslandOpError, type AppliedOp, type Island } from '@/sim/island';
+import { decodeIsland, isStateOutcome, IslandOpError, type AppliedOp, type Island, type IslandOp } from '@/sim/island';
+import { encodeStateOutcome } from '@/sim/island/codec';
+import type { IslandImpl } from '@/sim/island/island';
+import { cloneVessel, type Vessel } from '@/sim/vessel';
 import { vesselLeaves } from '@/sim/vessel/leaves';
 import { loadLibrary, replicaAgrees, setup, stepBoth, type Setup } from '../sim-island/helpers';
 import { approach } from './scenes';
@@ -130,5 +133,48 @@ describe('the state-only outcome of a contact', () => {
     // At its tick it is taken, and the member is the server's.
     replica.applyReported(op!);
     expect(sameMember(server, replica, op!.vesselId)).toBeNull();
+  });
+
+  it('FORM 2 STATES THE SURFACE STATE (the form says its own version in its second byte): a member that is \'landed\' on the server and \'none\' on a replica is told in the form and is the server\'s after it; form 1, which stated none, has no form for it; a form-1 blob of a member whose surface agrees is still read', () => {
+    // A ferry and a station at rest beside each other; replicas decoded from the server as it stands.
+    const server = approach(s, 0, 0.5).island as unknown as IslandImpl;
+    const fresh = (): Island => decodeIsland(s.deps, server.encode(), { mode: 'predict' });
+    const rec = server.rec('ferry')!;
+    const slot = server.member('ferry')!.slot;
+    const twinOf = (replica: Island): Vessel => cloneVessel(replica.member('ferry')!.vessel);
+    const outcome = (member: Uint8Array): IslandOp => ({ op: 'outcome', slot, outcomes: [], member });
+    // The surface agrees ('none' on both): both forms are written, form 2 one byte longer; both are read.
+    const two = encodeStateOutcome(server, rec, twinOf(fresh()))!;
+    const one = encodeStateOutcome(server, rec, twinOf(fresh()), 1)!;
+    expect([two[0], two[1], one[0], one[1]]).toEqual([0, 2, 0, 1]);
+    expect(two.length).toBe(one.length + 1);
+    for (const blob of [one, two]) {
+      const replica = fresh();
+      replica.member('ferry')!.vessel.v.x += 0.25;
+      replica.applyOp(outcome(blob));
+      expect(sameMember(server, replica, 'ferry')).toBeNull();
+    }
+    // The server's member lies landed (as a piece on a held vessel does, by the pair pass's word); the replica's copy has 'none'.
+    rec.vessel.surface = 'landed';
+    const replica = fresh();
+    replica.member('ferry')!.vessel.surface = 'none';
+    expect(sameMember(server, replica, 'ferry')).toMatch(/another shape/);
+    // Form 1 has no form for it (the whole member was sent); form 2 states it.
+    expect(encodeStateOutcome(server, rec, twinOf(replica), 1)).toBeNull();
+    const landed = encodeStateOutcome(server, rec, twinOf(replica))!;
+    expect(landed).not.toBeNull();
+    expect(landed.length).toBe(two.length);
+    replica.applyOp(outcome(landed));
+    expect(replica.member('ferry')!.vessel.surface).toBe('landed');
+    expect(sameMember(server, replica, 'ferry')).toBeNull();
+    expect(replica.hash()).toBe(server.hash());
+    // A form of a later version than this build reads is refused by name, and nothing is changed.
+    const later = landed.slice();
+    later[1] = 3;
+    const other = fresh();
+    other.member('ferry')!.vessel.surface = 'none';
+    const before = other.hash();
+    expect(() => other.applyOp(outcome(later))).toThrow(/form 3/);
+    expect(other.hash()).toBe(before);
   });
 });
