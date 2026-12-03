@@ -465,3 +465,22 @@ tools/bodies/lib/layout.mjs). Refresh it after every edit: it is a copy.
   `orbitLineView(snapshot, defs, camera): OrbitLineView`; `bodyOrbitLineDrawn(defs, bodyId, view): boolean`.
 - `src/render/sky/probe.ts`: `PROBE_ALBEDO_SLOTS`; `albedoMapsWanted(frameIds, defs, asked): string[]`;
   `albedoSlotFor(slots, frameIds, lastInFrame): number`.
+
+## 9. THE PROOF (builder 2; each line with its commit; logs under `out/scratch/home-by-role/runs/`, git-ignored)
+
+Browser batches are run by `out/scratch/home-by-role/batch.mjs <name>` (one hold of the GPU slot, the runs one
+after the other; on the activated layout through bodies-activation's object and its playwright configuration).
+
+### (a) Headless on both libraries
+
+| Line | On | Result |
+|---|---|---|
+| The session's gate (session-switch 2c, `SOLAR_SYSTEM_FLIGHTS=1`) on THE LIVE TREE | the working tree at 1aca0055 (A, B, C in) | **83 files, 756 of 756**, none failed, none skipped: as after builder 1 |
+| The presentation's suites on the live tree (render-core, sky, atmosphere, fakes, src/render, map-view, src/map, the boundaries) | the working trees of A, B and C | green at each of the three commits (541; 223; 383 tests in the three runs) |
+| `node tools/bodies/activate.mjs --gate`: THE WHOLE HEADLESS GATE ON THE ACTIVATED COPY | a scratch copy of 3b3b52fd | the activation in the copy PASSED (68 files; root sun, 32 bodies; THE GOLDEN FLIGHT `d534fd6218d2189d`, 596,915 steps, 17 milestones); the suites **172 files, 1,649 passed, 2 FAILED, 0 skipped** (624 s). THE TWO ARE THE TERRAIN GUARD'S, the lead's (the 25 new tile sets are not recorded: "heights at the stored directions ..." and "every tile directory matches its recorded summary ..."); the gate ends FAILED on them because its list does not name them without `--record-guard` (bodies-activation's successor switches that step). NOTHING OF THIS PACKAGE IS RED: the planetshine's three pass, and so do the three new test files |
+
+### (b) The browser on the live tree
+
+| Batch | Pages | Result |
+|---|---|---|
+| THE IMAGE GATE, compare only (`baseline-look.spec.ts`, `baselines.record.spec.ts`; 17.8 min) | commit d8ed48db (holds A, B and C; the header: nothing uncommitted that pages load) | **33 OF 33 ON THE FIRST LOAD. THE 29 EXACT CHECKPOINTS AT 0 PIXELS, each.** The four with a tolerance, inside it: `lunar-touchdown` mean 0.0013 (0.02), 99.9th percentile 1 (3), max 10, 0.222 % of pixels; `sweep-lunar-orbit` max 0, 0.000 %; `sweep-app-pad` mean 0.0001, max 18, 0.001 %; `sweep-map-translunar` max 1, 0.000 %. Chrome 158.0.8127.107; ENVIRONMENT CHANGED is printed for the seven checkpoints the manifest still records under Chrome 157 and for no other (the lead: known, go on) |
