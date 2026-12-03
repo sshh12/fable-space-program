@@ -38,7 +38,7 @@ const kindOf = (pathname: string): string => {
   return 'other';
 };
 
-test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the title and to Play', async ({ page }) => {
+test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the title and to Play', async ({ page, request }) => {
   test.skip(!process.env.STACK_URL && process.env.COLDSTART_ANYWHERE !== '1', 'the cold start is measured on the production build the local stack serves (npm run stack -- --page=build -- ...); COLDSTART_ANYWHERE=1 runs it on the harness page for the numbers only');
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
@@ -58,13 +58,27 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     done.push({ t: (Date.now() - t0) / 1000, bytes: e.encodedDataLength, path: new URL(url).pathname });
   });
 
+  // The menu's universe is the definitions' scenario whose start enters no craft; a library that has none yet is
+  // opened on its mission scenario by name, and the report says so (its craft and pad are loaded with the title).
+  const index = (await (await request.get(appUrl('/defs/index.json'))).json()) as { files: string[] };
+  let universe = 'the scenario whose start enters no craft';
+  let query = 'mute=1';
+  const kinds = await Promise.all(index.files.filter((f) => f.startsWith('scenarios/')).map(async (f) => ((await (await request.get(appUrl(`/defs/${f}`))).json()) as { start: { kind: string } }).start.kind));
+  if (!kinds.includes('none')) {
+    universe = 'lunar-direct by name (&menuscenario=): the definitions have no start of kind none yet';
+    query = 'mute=1&menuscenario=lunar-direct';
+  }
+  done.length = 0;
+
   t0 = Date.now();
   const seconds = (): number => (Date.now() - t0) / 1000;
   const marks: Record<string, number> = {};
-  await page.goto(appUrl('/?mute=1'), { waitUntil: 'commit' });
+  await page.goto(appUrl(`/?${query}`), { waitUntil: 'commit' });
   await page.waitForSelector('#boot-splash, [data-shell]', { state: 'attached', timeout: 60_000 });
   marks['first paint (the boot screen)'] = seconds();
-  await page.waitForSelector('[data-shell] [data-testid="boot-progress"], [data-shell] [data-testid="begin"]', { state: 'attached', timeout: 300_000 });
+  // The title, or the page's own word that it cannot start (then the run ends with that word, not with a timeout).
+  await page.waitForSelector('[data-shell] [data-testid="boot-progress"], [data-shell] [data-testid="begin"], #fatal.visible', { state: 'attached', timeout: 300_000 });
+  expect(await page.locator('#fatal.visible').count(), `the page could not start: ${await page.locator('#fatal-message').textContent()}`).toBe(0);
   marks['THE TITLE (wordmark and status line)'] = seconds();
   const titleShot = await saveScreenshot(page, 'app-integration-1', 'coldstart-title');
   await page.waitForFunction(() => (window.__app?.frames() ?? 0) > 0, undefined, { timeout: 600_000, polling: 100 });
@@ -86,6 +100,7 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   const report = {
     page: process.env.STACK_URL ? 'the local stack (production build)' : 'the harness page (NOT the production build)',
     link: '50 Mbit/s, 20 ms',
+    universe,
     marks: Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, { seconds: Number(t.toFixed(2)), megabytes: Number(mb(bytesAt(t))), requests: done.filter((d) => d.t <= t).length }])),
     byKindAtTitle: Object.fromEntries(Object.entries(byKind(marks['THE TITLE (wordmark and status line)']!)).map(([k, v]) => [k, Number(mb(v))])),
     byKindAtPlay: Object.fromEntries(Object.entries(byKind(marks['PLAY (the view is final)']!)).map(([k, v]) => [k, Number(mb(v))])),
