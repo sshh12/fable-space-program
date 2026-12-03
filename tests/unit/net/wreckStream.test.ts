@@ -421,20 +421,42 @@ describe('a wreck through the session layer to a predicting replica: the same fl
   }, 240_000);
 
   /**
-   * WHAT IS LOST, AND NOT BY THE BUDGET (found by this proof; request universe-directory-29): when the operation
-   * that leaves nothing of THE PILOT'S OWN CRAFT is reported, the pilot has no vessel any more, and the assembler
-   * (`HostMessages.take`) hands a session without a vessel nothing more of the island: neither that `destroy` nor
-   * what the island reports after it. The replica keeps its own craft and the members that were left, for good.
-   * The line below is what must hold; it fails today, and is expected to.
+   * THE OPERATION THAT ENDS THE PILOT'S OWN CRAFT REACHES ITS SESSION (request universe-directory-29, found by this
+   * proof: the assembler handed a session whose pilot had no vessel nothing more of its island, so neither that
+   * `destroy` nor what followed it arrived, and the replica kept its own craft and the members that were left for
+   * good; this case stated it as an expected failure). ANSWERED BY THE UNIVERSE: `MessagesOptions.followOut`
+   * (c9848dc8), ON BY DEFAULT SINCE a7ba3fed: a session whose pilot's vessel is GONE is handed the rest of its
+   * island's log, the `destroy` of her craft and the removal of what the island left when it ended, then the
+   * feed lets go.
    */
-  it.fails('THE OPERATION THAT ENDS THE PILOT\'S OWN CRAFT, and what the island reports in the same pass, reach the replica (EXPECTED TO FAIL until request universe-directory-29 is answered: remove `.fails` then)', async () => {
-    const { loan, ownGoneTick } = await padArms();
-    expect(loan.pilotHasAVessel).toBe(false);
+  it('THE OPERATION THAT ENDS THE PILOT\'S OWN CRAFT REACHES THE REPLICA with everything the island reported up to it, in order; what the island left is removed after it; THE REPLICA ENDS AS THE SERVER\'S ISLAND DOES, with no member, under either sender', async () => {
+    const { none, loan, ownGoneTick } = await padArms();
     expect(Number.isFinite(ownGoneTick)).toBe(true);
-    const p = proofOf(loan);
-    expect(p.unheard.map((o) => `${o.op} ${o.vesselId}`)).toEqual([]);
-    expect(p.faults).toEqual([]);
-    expect(loan.replicaMembersAtEnd).toBeNull();
+    for (const f of [none, loan]) {
+      expect(f.pilotHasAVessel).toBe(false);
+      // EVERYTHING THE ISLAND REPORTED, the `destroy` of the pilot's own craft included: given in the island's order, nothing unheard.
+      const p = proofOf(f, ownGoneTick);
+      expect(p.unheard.map((o) => `${o.op} ${o.vesselId}`)).toEqual([]);
+      expect(p.faults).toEqual([]);
+      expect(f.heard.filter((o) => o.op === 'destroy' && o.vesselId === f.ownId && o.tick === ownGoneTick)).toHaveLength(1);
+      // AFTER IT: what the island still reported up to its control tick (the outcomes of the pieces that were
+      // left), in its order; and THE REMOVAL OF WHAT WAS LEFT WHEN THE ISLAND ENDED (the stream's own word, no
+      // report of the island: of members that are not the pilot's craft, each once, after everything else).
+      const line = (o: Told): string => `${o.tick} ${o.vesselId} ${o.op} ${o.form}`;
+      const after = f.heard.filter((o) => o.tick > ownGoneTick);
+      const removed = after.filter((o) => o.op === 'remove');
+      expect(after.filter((o) => o.op !== 'remove').map(line)).toEqual(f.reported.filter((o) => o.tick > ownGoneTick).map(line));
+      expect(removed.length).toBeGreaterThan(0);
+      expect(after.slice(after.length - removed.length)).toEqual(removed);
+      expect(removed.some((o) => o.vesselId === f.ownId)).toBe(false);
+      expect(new Set(removed.map((o) => o.vesselId)).size).toBe(removed.length);
+      // THE REPLICA ENDS AS THE SERVER'S ISLAND DOES: the server holds no island of the craft, the replica no member.
+      expect(f.serverMembersAtEnd).toBeNull();
+      expect(f.replicaMembersAtEnd ?? 0).toBe(0);
+      // And it was no island sent again and no resync: the log's tail, in order.
+      expect(f.enterTicks).toHaveLength(1);
+      expect(f.resyncsAsked).toBe(0);
+    }
   }, 240_000);
 
   it('A WRECK THAT COMES TO REST, ON THE LOAN ALONE (no burst, no reserve): a lander falls on another, parts of both are destroyed and both remain; every operation of the island reaches the replica in order, nothing is skipped, and AT REST THE REPLICA\'S ISLAND IS THE SERVER\'S, BIT FOR BIT', async () => {
