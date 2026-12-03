@@ -21,6 +21,7 @@ import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type UniverseRules } from '@/
 import type { SimEvent, SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { NetSession, type NetSessionOptions, type NetStats } from '@/client/net';
+import { codecCopier } from '@/client/net/replica';
 import { createLoopbackPair, injectTransport, ManualScheduler, roundTripProfile, type InjectedTransport, type InjectorProfile, type Transport } from '@/net';
 import { tickOfInstant } from '@/sim/clock';
 import { islandHash } from '@/sim/island';
@@ -37,6 +38,17 @@ import { InProcessServer } from './server';
  * `World.botOptions` itself says what it runs on.
  */
 const RING_STRIDE_OF_RUN: number | null = process.env['NET_RING_STRIDE'] ? Number(process.env['NET_RING_STRIDE']) : null;
+
+/**
+ * `NET_COPIER=codec` in the environment of a run: every bot's ring copies its island with the codec
+ * (`codecCopier`: the proof's copier, what every line up to fdde4338 was flown on) and not with the island's
+ * state copy, the session's default: the same lines on both show that the state copy moved nothing.
+ */
+const CODEC_COPIER_OF_RUN = process.env['NET_COPIER'] === 'codec';
+const optionsOfRun = (): Partial<Pick<NetSessionOptions, 'ringStride' | 'copier'>> => ({
+  ...(RING_STRIDE_OF_RUN !== null ? { ringStride: RING_STRIDE_OF_RUN } : {}),
+  ...(CODEC_COPIER_OF_RUN ? { copier: codecCopier } : {}),
+});
 
 /** The latency profiles of the acceptance: round trips of 0, 50, 150 and 300 ms, and the same with 5 % of the sends stalling for 200 ms. */
 export const PROFILE_NAMES = ['rtt0', 'rtt50', 'rtt150', 'rtt300', 'rtt150-stalls', 'rtt300-stalls'] as const;
@@ -247,7 +259,7 @@ export class World {
   readonly server: InProcessServer;
   readonly bots: Bot[] = [];
   /** Options a test gives the session of a bot it adds (its calibration score, its planning providers, the drain), by account. */
-  botOptions: (accountId: string) => Partial<Pick<NetSessionOptions, 'cpuScore' | 'planning' | 'drainUnderWatch' | 'renderRoot' | 'ringStride' | 'copier'>> = () => (RING_STRIDE_OF_RUN !== null ? { ringStride: RING_STRIDE_OF_RUN } : {});
+  botOptions: (accountId: string) => Partial<Pick<NetSessionOptions, 'cpuScore' | 'planning' | 'drainUnderWatch' | 'renderRoot' | 'ringStride' | 'copier'>> = () => optionsOfRun();
   private nextPumpAt = 0;
   private pumps = 0;
 

@@ -41,7 +41,7 @@ import { padLocationOf } from '@/core/defs/sites';
 import { createClientPlanning, inProcessProvider, type ClientPlanning, type PlanningProvider, type PlanningSource } from '../planning';
 import { ClientCensus } from './census';
 import { NearSet, type NearStats } from './near';
-import { codecCopier, PredictingReplica, type Correction, type IslandCopier, type OwnInput } from './replica';
+import { PredictingReplica, type Correction, type IslandCopier, type OwnInput } from './replica';
 import { applyStoreMessage, createNetStores, type NetStores } from './stores';
 import { controlsOfWire, sameHold, sameWireControls, wireHold, wireOfControls } from './wire';
 
@@ -73,11 +73,12 @@ export interface NetSessionOptions {
   /** One state of the ring in this many ticks while the island is integrated (`ReplicaOptions.ringStride`; default 1: every tick. `RING_STRIDE` is measured and NOT proven: one flight of 18 does not hold on it). */
   ringStride?: number;
   /**
-   * The ring's copier (`IslandCopier` of ./replica.ts), made from the codec's, which it is given: the island's
-   * state copier with the codec as its fallback (when src/sim offers `Island.saveState`), or a wrapper that
-   * times the copies (tests/net/client/cost.test.ts). Absent: the codec's copier.
+   * The ring's copier (`IslandCopier` of ./replica.ts), made from the session's island deps. Absent: the
+   * island's state copy (`stateCopier`: what a session runs on). `codecCopier` is the proof's (the same replica
+   * to the bit, at the codec's cost); the cost line wraps either to time the copies
+   * (tests/net/client/cost.test.ts).
    */
-  copier?: (codec: IslandCopier) => IslandCopier;
+  copier?: (deps: IslandDeps) => IslandCopier;
   /** Count the bytes of every message by tier (`netStats().bytes`): costs an encode per message. */
   countBytes?: boolean;
   /** Let the picture fall back to the server's outcomes while a threshold watch is armed (`NetSession.drain`; default true). False: the picture keeps its lead and a craft that breaks stands whole for the lead and the way back. */
@@ -421,7 +422,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.ownPolicy = new SessionPolicy(opts.terrain);
     this.policy = this.ownPolicy;
     this.deps = { defs: opts.defs, system: this.system, terrain: opts.terrain, rules: this.rules, policy: this.policy };
-    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND), ...(opts.ringStride !== undefined ? { ringStride: opts.ringStride } : {}), ...(opts.copier ? { copier: opts.copier(codecCopier(this.deps)) } : {}) });
+    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND), ...(opts.ringStride !== undefined ? { ringStride: opts.ringStride } : {}), ...(opts.copier ? { copier: opts.copier(this.deps) } : {}) });
     this.plan = new Planning(this.frames);
     this.near = new NearSet(this.frames, this.policy, opts.defs, this.census, () => this.scheduler.now(), this.rules.limits);
     this.far = this.near;

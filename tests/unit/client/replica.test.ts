@@ -15,7 +15,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { IslandKeyMessage, IslandOpBody, IslandOpMessage, IslandSlowMessage } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
-import { PredictingReplica, RING_STRIDE, type Correction, type OwnInput } from '@/client/net/replica';
+import { codecCopier, PredictingReplica, RING_STRIDE, stateCopier, type Correction, type OwnInput } from '@/client/net/replica';
 import { canonicalPoseOp } from '@/net';
 import type { AdvanceReport, AppliedOp, InputReceipt, Island, IslandInput } from '@/sim/island';
 import { islandSlowOf, slowValuesOf, wireControlsOf } from '@/universe/messages';
@@ -66,7 +66,7 @@ class Twin {
     // The pilot's thrusters push from the start: the island is integrated, so the ring holds every tick.
     this.serverInput({ kind: 'command', vesselId: 'alpha', command: { kind: 'rcs', on: true } }, this.server.tick);
     this.serverInput({ kind: 'controls', vesselId: 'alpha', controls: controls({ translate: { x: 0.3, y: 0, z: 0 } }), sasHold: null }, this.server.tick);
-    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: STRIDE });
+    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: STRIDE, copier: COPIER === 'codec' ? codecCopier(s.deps) : stateCopier(s.deps) });
     this.enter();
     this.advance();
   }
@@ -190,15 +190,28 @@ class Twin {
  */
 let STRIDE = 1;
 
+/**
+ * How the ring copies the island: the island's state copy (`stateCopier`: what a replica runs on) and the
+ * codec's (`codecCopier`: the proof's). EVERY CASE BELOW RUNS ON BOTH, and on both the replica is the server's
+ * island to the bit: the state copy moves nothing.
+ */
+let COPIER: 'state' | 'codec' = 'state';
+
 /** A restore for a tick `exact` ticks back went that far, or to the state of the ring before it. */
 function expectDepth(deepest: number, exact: number): void {
   expect(deepest).toBeGreaterThanOrEqual(exact);
   expect(deepest).toBeLessThanOrEqual(exact + STRIDE - 1);
 }
 
-describe.each([[1], [RING_STRIDE]])('PredictingReplica alone: ahead of a twin island that is the server (a state of the ring every %i ticks)', (stride) => {
+describe.each([
+  [1, 'state'],
+  [RING_STRIDE, 'state'],
+  [1, 'codec'],
+  [RING_STRIDE, 'codec'],
+] as const)('PredictingReplica alone: ahead of a twin island that is the server (a state of the ring every %i ticks, the %s copier)', (stride, copier) => {
   beforeAll(() => {
     STRIDE = stride;
+    COPIER = copier;
   });
 
   it('fed on time it never restores: its own levers at their stamps, keys within tolerance, and the island is the server to the bit', () => {
@@ -650,7 +663,7 @@ describe.each([[1], [RING_STRIDE]])('PredictingReplica alone: ahead of a twin is
     const cruise = (hold: boolean): { replica: PredictingReplica; t0: number } => {
       const server = make();
       expect(server.mustIntegrate()).toBe(false);
-      const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 60, tailTicks: 360 });
+      const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 60, tailTicks: 360, copier: COPIER === 'codec' ? codecCopier(s.deps) : stateCopier(s.deps) });
       replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
       let ms = 0;
       for (let i = 1; i <= 90; i++) replica.advance(server.tick + i * STEP, (ms += FRAME));

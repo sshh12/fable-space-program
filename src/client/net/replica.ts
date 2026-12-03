@@ -29,7 +29,7 @@ import { CONTROL_TICK_STEPS, type SimEvent } from '@/core/contracts/sim';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { quatAngle } from '@/net';
-import { checksumsAgree, decodeIsland, IslandOpError, opOfWire, sameOperation, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp } from '@/sim/island';
+import { checksumsAgree, decodeIsland, IslandOpError, IslandStateError, opOfWire, sameIslandShape, sameOperation, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState } from '@/sim/island';
 import { legsDeployed } from '@/sim/vessel';
 import { inputOfCommandEvent, inputsOfControlState } from './wire';
 
@@ -172,28 +172,29 @@ export interface ReplicaOptions {
    * restore of the tail's state before it and a replay from there. Older than the tail: a resync.
    */
   tailTicks: number;
-  /** How the ring copies the island and takes a copy back (`IslandCopier`). Default: the codec's copier. */
+  /** How the ring copies the island and takes a copy back (`IslandCopier`). Default: the island's state copy (`stateCopier`). */
   copier?: IslandCopier;
 }
 
 /**
  * HOW THE RING COPIES THE ISLAND AND TAKES A COPY BACK (request island-core-12, decided by the lead on
- * 2026-12-03). The ring's cost is this and nothing else of the replica's: measured with ten craft of nine
- * parts, a codec copy is 0.73 ms and a decode 0.47 ms where a step is 0.04 ms. The island will offer
- * `Island.saveState()` / `Island.restoreState()`, a copy of its DYNAMIC state without ids, definitions or
- * structure (built by the owner of src/sim after the pair pass, whose carried state must be in it; proven
- * against the codec: a restore of a saved state, stepped, is bit-identical to a decode of an encode, stepped).
- * THE REPLICA REACHES ITS RING ONLY THROUGH THIS INTERFACE, so that copier is one object more and no change of
- * the replica. What it must keep (the hand-off, "The ring behind an interface"): a state copy is valid only
- * while no structural operation lies between the save and the restore, so it carries the codec copy of the
- * island as it stood after the last structural operation and puts its dynamic state onto a decode of that;
- * `bytes` of such a copy is an encode of the island it restores.
+ * 2026-12-03). The ring's cost was this and nothing else of the replica's: measured with ten craft of nine
+ * parts, a codec copy is 0.6 to 0.9 ms and a decode 0.3 to 0.5 ms where a step is 0.09 ms. The island offers
+ * `Island.saveState()` / `Island.restoreState()` (contact-docking's 241731b6), a copy of its DYNAMIC state
+ * without ids, definitions or structure (the pair pass's carried state is in it; proven against the codec: an
+ * island put back and given its calls again is the island decoded from its bytes of that point). THE REPLICA
+ * REACHES ITS RING ONLY THROUGH THIS INTERFACE. What a state copier keeps: a state is valid only while no
+ * structural operation lies between the save and the restore, so it carries the island's bytes as they
+ * stood at the first save of the state's shape and puts its dynamic state onto a decode of those; `bytes` of
+ * such a copy is an encode of the island it restores, made when somebody asks.
  *
- * `codecCopier` is the one copier there is today, THE FALLBACK AND THE PROOF: every line of this package was
- * flown on it, and a state copier is right when the replica's suite and the flights give the same hashes on it.
+ * TWO COPIERS: `stateCopier` (the island's state copy, contact-docking's 241731b6: what a replica runs on
+ * since builder 7) and `codecCopier`, THE PROOF: every line of this package up to fdde4338 was flown on it,
+ * and the state copier is right because the replica's suite gives the server's island to the bit on both
+ * (`tests/unit/client/replica.test.ts`, each case on each copier) and the lines give the same counts.
  */
 export interface IslandCopier<C = unknown> {
-  /** What the copies are ('codec': the island's bytes), for the cost table. */
+  /** What the copies are ('state': the island's state copy; 'codec': the island's bytes), for the cost table. */
   readonly kind: string;
   /** A copy of the island as it stands. */
   copy(island: Island): C;
@@ -201,8 +202,12 @@ export interface IslandCopier<C = unknown> {
   ofBytes(bytes: Uint8Array): C;
   /** The island as `copy` has it, in predict mode. `held`: the island the replica holds now; the copier puts it back in place and returns it, or disposes it and returns another. */
   restore(copy: C, held: Island): Island;
-  /** The island's bytes of a copy: what the server's hash of the tick is compared with, and what `islandSlow` is checked against. */
+  /** The island's bytes of a copy: what the server's hash of the tick is compared with (the suites: no session asks). Made when asked for, where a copy holds none. */
   bytes(copy: C): Uint8Array;
+  /** ANOTHER island as `copy` has it, in predict mode, to be read and disposed by the caller (`checkSlow`). */
+  island(copy: C): Island;
+  /** The ring has dropped this copy and holds it nowhere: what it is made of may be written again. */
+  release?(copy: C): void;
 }
 
 /** The codec's copier: a copy is `Island.encode()`, a restore is `decodeIsland` of it (the old island is disposed). */
@@ -217,6 +222,91 @@ export function codecCopier(deps: IslandDeps): IslandCopier<Uint8Array> {
       return island;
     },
     bytes: (copy) => copy,
+    island: (copy) => decodeIsland(deps, copy, { mode: 'predict' }),
+  };
+}
+
+/**
+ * A state of the ring by the island's state copy. `state`: the island's dynamic state (null: the copy is the
+ * bytes themselves, an `islandEnter`); `base`: the island's bytes at the first save of the state's SHAPE (a
+ * state holds no ids, no definitions and no structure: it is put onto the island those bytes make when the
+ * island that is held has another shape); `whole`: the island's bytes of this very copy once somebody asked.
+ */
+export interface StateCopy {
+  state: IslandState | null;
+  /** Null: the ring dropped this copy (`release`), and its state is another copy's now. */
+  base: Uint8Array | null;
+  whole: Uint8Array | null;
+}
+
+/**
+ * THE STATE COPIER (`Island.saveState` / `Island.restoreState`, request island-core-12 as built in 241731b6;
+ * the rule is tests/unit/sim-island/stateRing.ts'). A copy is a save of the island's dynamic state into typed
+ * arrays that a dropped copy hands back (`release`): microseconds where the codec's bytes are tenths of a
+ * millisecond. A restore puts the state back INTO THE ISLAND THAT IS HELD (its objects stay: nothing is
+ * decoded, nothing disposed, the view's models of its vessels stand) when that island has the state's shape;
+ * across a structural operation (`IslandStateError` 'structure': the island unchanged) it decodes the bytes
+ * kept for the state's shape, ONE `encode` PER SHAPE (the shape object of a save is another object exactly
+ * when the shape changed), and puts the state onto that island. What a restore leaves is what a decode
+ * leaves (no twin, no outcome due, no memory of the island's own operations): the island's proof, and the
+ * replica's suite on both copiers.
+ */
+export function stateCopier(deps: IslandDeps): IslandCopier<StateCopy> {
+  /** The bytes of each shape a state still names (a shape nobody names is let go with its bytes). */
+  const bases = new WeakMap<IslandShape, Uint8Array>();
+  let last: IslandShape | null = null;
+  /** States of dropped copies: their arrays are written again by the next saves. */
+  const free: IslandState[] = [];
+  const made = (copy: StateCopy): Island => {
+    if (copy.base === null) throw new Error('a state of the ring was read after the ring had dropped it');
+    const island = decodeIsland(deps, copy.base, { mode: 'predict' });
+    if (copy.state !== null) island.restoreState(copy.state);
+    return island;
+  };
+  return {
+    kind: 'state',
+    copy: (island) => {
+      const state = island.saveState(free.pop());
+      let base = bases.get(state.shape);
+      if (base === undefined) {
+        // Another shape object: the shape changed, or the island is another object (one decoded for a restore).
+        const same = last !== null && sameIslandShape(state.shape, last) ? bases.get(last) : undefined;
+        base = same ?? island.encode();
+        bases.set(state.shape, base);
+      }
+      last = state.shape;
+      return { state, base, whole: null };
+    },
+    ofBytes: (bytes) => ({ state: null, base: bytes, whole: bytes }),
+    restore: (copy, held) => {
+      if (copy.base === null) throw new Error('a state of the ring was restored after the ring had dropped it');
+      if (copy.state !== null) {
+        try {
+          held.restoreState(copy.state);
+          return held;
+        } catch (e) {
+          if (!(e instanceof IslandStateError) || e.problem !== 'structure') throw e;
+        }
+      }
+      const island = made(copy);
+      held.dispose();
+      return island;
+    },
+    bytes: (copy) => {
+      if (copy.whole === null) {
+        const island = made(copy);
+        copy.whole = island.encode();
+        island.dispose();
+      }
+      return copy.whole;
+    },
+    island: (copy) => made(copy),
+    release: (copy) => {
+      if (copy.state !== null) free.push(copy.state);
+      copy.state = null;
+      copy.base = null;
+      copy.whole = null;
+    },
   };
 }
 
@@ -315,7 +405,7 @@ export class PredictingReplica {
     readonly options: ReplicaOptions,
   ) {
     this.stride = Math.max(1, Math.round(options.ringStride ?? 1));
-    this.copier = options.copier ?? codecCopier(deps);
+    this.copier = options.copier ?? stateCopier(deps);
   }
 
   get tick(): number {
@@ -343,7 +433,7 @@ export class PredictingReplica {
     this.enteredTick = message.tick;
     this.needsResync = null;
     this.stats.enters++;
-    this.ring.clear();
+    this.dropAll();
     this.poses.clear();
     this.made.clear();
     this.reported.clear();
@@ -369,7 +459,6 @@ export class PredictingReplica {
     this.causes.clear();
     this.onGrid(island.tick);
     this.ring.set(island.tick, this.copier.ofBytes(bytes));
-    this.ringAt.clear();
     this.ringAt.set(island.tick, this.nowMs);
     this.applyAt(island.tick);
     if (before === null) {
@@ -571,12 +660,11 @@ export class PredictingReplica {
     const copy = this.ring.get(m.tick);
     if (copy === undefined) this.stats.slowUnheld++;
     if (copy === undefined || !this.poses.has(m.tick)) return;
-    const bytes = this.copier.bytes(copy);
     // What can explain a difference without the replica being wrong: an own input the server has not answered,
-    // and an operation stamped with that tick (the bytes are of before it, and the slots are the server's after it).
+    // and an operation stamped with that tick (the copy is of before it, and the slots are the server's after it).
     if (this.own.some((x) => !x.confirmed && x.queuedAt <= m.tick)) return;
     if (this.ops.some((x) => x.tick === m.tick)) return;
-    const then = decodeIsland(this.deps, bytes, { mode: 'predict' });
+    const then = this.copier.island(copy);
     let differed = 0;
     try {
       for (const v of m.vessels) {
@@ -875,11 +963,7 @@ export class PredictingReplica {
     }
     this.island = this.copier.restore(this.ring.get(at), this.island!);
     // What was made and held from there on is made again.
-    for (const t of [...this.ring.keys()]) {
-      if (t <= at) continue;
-      this.ring.delete(t);
-      this.ringAt.delete(t);
-    }
+    for (const t of [...this.ring.keys()]) if (t > at) this.drop(t);
     for (const t of [...this.poses.keys()]) if (t >= at) this.poses.delete(t);
     // (What an advance from `at` or later made is made again by the replay; what the advance that ended at `at` made stays.)
     for (const [t, list] of [...this.made]) {
@@ -1074,8 +1158,7 @@ export class PredictingReplica {
     let first = Infinity;
     for (const t of this.ring.keys()) {
       if (t < keep ? !young(t) : t < dense && t - last < TAIL_STRIDE && t !== keep) {
-        this.ring.delete(t);
-        this.ringAt.delete(t);
+        this.drop(t);
         continue;
       }
       if (t < dense) last = t;
@@ -1202,8 +1285,23 @@ export class PredictingReplica {
   dispose(): void {
     this.island?.dispose();
     this.island = null;
-    this.ring.clear();
+    this.dropAll();
     this.poses.clear();
+  }
+
+  /** The ring lets go of the state of `tick` (the copier may write what it was made of again). */
+  private drop(tick: number): void {
+    const copy = this.ring.get(tick);
+    if (copy === undefined) return;
+    this.ring.delete(tick);
+    this.ringAt.delete(tick);
+    this.copier.release?.(copy);
+  }
+
+  private dropAll(): void {
+    for (const copy of this.ring.values()) this.copier.release?.(copy);
+    this.ring.clear();
+    this.ringAt.clear();
   }
 }
 

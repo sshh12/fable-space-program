@@ -27,19 +27,25 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
-import { codecCopier, PredictingReplica, RING_STRIDE, type IslandCopier } from '@/client/net/replica';
-import type { IslandInput } from '@/sim/island';
+import { codecCopier, PredictingReplica, RING_STRIDE, stateCopier, type IslandCopier } from '@/client/net/replica';
+import type { IslandDeps, IslandInput } from '@/sim/island';
 import { wireControlsOf } from '@/universe/messages';
 import { controls, islandAt, orbiter, PILOT, setup } from '../../unit/sim-island/helpers';
 import { stateBodyOf } from './harness/reversalRuns';
 import { library, profileOf, World } from './harness/world';
 
 const ASSERT = process.env.COST_ASSERT === '1';
-/** The ring a session runs on, and the sparse one that is measured beside it (`ReplicaOptions.ringStride`: an option that one flight of 18 does not hold on). */
-const RINGS: [string, number][] = [
-  ['a state of the ring at every tick (what a session runs on)', 1],
-  ['one state in four ticks (an option, measured and not adopted)', RING_STRIDE],
+/**
+ * The ring a session runs on (the island's state copy, a state at every tick), the sparse one beside it
+ * (`ReplicaOptions.ringStride`: an option), and THE CODEC'S COPIER beside both: the proof's copier, what the
+ * two rows were measured on before the island had a state copy (contact-docking's 241731b6).
+ */
+const RINGS: [string, number, 'state' | 'codec'][] = [
+  ['THE STATE COPY, a state of the ring at every tick (what a session runs on)', 1, 'state'],
+  ['the state copy, one state in four ticks (an option, measured and not adopted)', RING_STRIDE, 'state'],
+  ["the codec's copy, a state of the ring at every tick (the proof's copier)", 1, 'codec'],
 ];
+const copierOf = (kind: 'state' | 'codec', deps: IslandDeps): IslandCopier => (kind === 'state' ? stateCopier(deps) : codecCopier(deps));
 const REPORT = process.env.COST_REPORT ?? '';
 
 interface Line {
@@ -87,6 +93,14 @@ function timedCopier(inner: IslandCopier): IslandCopier & { ms: number; copies: 
       return island;
     },
     bytes: (copy: unknown) => inner.bytes(copy),
+    // (The island `checkSlow` reads, twice a second: the copier's time too.)
+    island: (copy: unknown) => {
+      const t0 = performance.now();
+      const island = inner.island(copy);
+      t.ms += performance.now() - t0;
+      return island;
+    },
+    release: (copy: unknown) => inner.release?.(copy),
   };
   return t;
 }
@@ -110,10 +124,10 @@ function twoOnOrbit(defs: DefLibrary): DefLibrary {
 }
 
 describe("the session's cost on the app's thread", () => {
-  it.each(RINGS)('THE FRAME WITH TWO VESSELS, %s: `advance` and `snapshot` of a session that predicts two integrated craft behind 150 ms and is corrected several times a second', async (ring, stride) => {
+  it.each(RINGS)('THE FRAME WITH TWO VESSELS, %s: `advance` and `snapshot` of a session that predicts two integrated craft behind 150 ms and is corrected several times a second', async (ring, stride, kind) => {
     const world = await World.create({ scenario: 'cost-a', defs: twoOnOrbit(await library()) });
     let annCopier: ReturnType<typeof timedCopier> | null = null;
-    world.botOptions = (accountId) => ({ ringStride: stride, ...(accountId === 'ann' ? { copier: (codec: IslandCopier) => (annCopier = timedCopier(codec)) } : {}) });
+    world.botOptions = (accountId) => ({ ringStride: stride, ...(accountId === 'ann' ? { copier: (deps: IslandDeps) => (annCopier = timedCopier(copierOf(kind, deps))) } : { copier: (deps: IslandDeps) => copierOf(kind, deps) }) });
     const a = await world.server.addScenarioCraft('cost-a', 'ann', { name: 'Alpha', seated: false });
     const b = await world.server.addScenarioCraft('cost-b', 'bob', { name: 'Beta', seated: false });
     const ann = world.addBot('ann', profileOf('rtt150', 3));
@@ -159,17 +173,17 @@ describe("the session's cost on the app's thread", () => {
       `THE SPLIT: the island's copy (${timed!.copies - copies0} copies and ${timed!.restores - restores0} restores of the ring, the ${timed!.kind} copier) ${text(l.ring)}; the client's own (the frame without them) ${text(l.own)}; ` +
       `${stats.rollbacks - rollbacks0} restores replayed ${stats.replayTicks - replay0} ticks (${((stats.rollbacks - rollbacks0) / 40).toFixed(1)} a second, the deepest ${stats.deepestRollback} ticks); ${stats.corrections.count} corrections, the largest ${(stats.corrections.maxSize * 1000).toFixed(2)} mm`;
     console.log(line);
-    report({ what: 'frame-two-vessels', stride, ...l, copies: timed!.copies - copies0, restores: timed!.restores - restores0, rollbacks: stats.rollbacks - rollbacks0, replayTicks: stats.replayTicks - replay0 });
+    report({ what: 'frame-two-vessels', stride, copier: kind, ...l, copies: timed!.copies - copies0, restores: timed!.restores - restores0, rollbacks: stats.rollbacks - rollbacks0, replayTicks: stats.replayTicks - replay0 });
     expect(island.members.length, line).toBe(2);
     expect(island.members.every((m) => m.mode === 'integrated'), line).toBe(true);
     expect(stats.rollbacks - rollbacks0, line).toBeGreaterThan(40);
     expect(l.frame.n, line).toBeGreaterThan(2000);
-    if (ASSERT && stride === 1) expect(l.frame.p99, line).toBeLessThanOrEqual(1.5);
+    if (ASSERT && stride === 1 && kind === 'state') expect(l.frame.p99, line).toBeLessThanOrEqual(1.5);
     ann.session.dispose();
     bob.session.dispose();
   }, 600_000);
 
-  it.each(RINGS)('A 150 ms REPLAY OF TEN VESSELS, %s: the `advance` of a replica that restores the tick 18 ticks back and replays them, ten integrated craft in its island', async (ring, stride) => {
+  it.each(RINGS)('A 150 ms REPLAY OF TEN VESSELS, %s: the `advance` of a replica that restores the tick 18 ticks back and replays them, ten integrated craft in its island', async (ring, stride, kind) => {
     const s = setup(await library());
     const bodyId = stateBodyOf(s.defs.scenarios['qa-entry']!);
     const body = s.system.body(bodyId);
@@ -188,7 +202,7 @@ describe("the session's cost on the app's thread", () => {
       server.applyInput({ kind: 'command', vesselId: `craft-${i}`, command: { kind: 'rcs', on: true }, tick: server.tick, accountId: pilotOf(i), seq: ++seq } as IslandInput);
       give(i, 0.3);
     }
-    const timed = timedCopier(codecCopier(s.deps));
+    const timed = timedCopier(copierOf(kind, s.deps));
     const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: stride, copier: timed });
     replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
     let ms = 0;
@@ -251,7 +265,7 @@ describe("the session's cost on the app's thread", () => {
       `THE SPLIT of a replay: the island's copy (the ring's copies and its one restore, the ${timed.kind} copier) ${text(l.replayRing)}; the client's own (the replay without them) ${text(l.replayOwn)}; ` +
       `an \`advance\` of one tick without a restore: ${text(l.plain)}, of it the island's copy ${text(l.plainRing)} and the client's own ${text(l.plainOwn)}; ${((timed.copies - copies0) / (300 * 24)).toFixed(2)} copies a tick; ${replica.stats.resyncs} resyncs asked`;
     console.log(line);
-    report({ what: 'replay-ten-vessels', stride, ...l, copies: timed.copies - copies0, depthMin: Math.min(...depths), depthMax: Math.max(...depths) });
+    report({ what: 'replay-ten-vessels', stride, copier: kind, ...l, copies: timed.copies - copies0, depthMin: Math.min(...depths), depthMax: Math.max(...depths) });
     expect(members.length, line).toBe(10);
     expect(members.every((m) => m.mode === 'integrated'), line).toBe(true);
     expect(replays.length, line).toBe(300);
@@ -259,7 +273,7 @@ describe("the session's cost on the app's thread", () => {
     expect(Math.min(...depths), line).toBeGreaterThanOrEqual(LEAD);
     expect(Math.max(...depths), line).toBeLessThanOrEqual(LEAD + stride - 1);
     expect(replica.needsResync, line).toBeNull();
-    if (ASSERT && stride === 1) expect(l.replay.p50, line).toBeLessThanOrEqual(2);
+    if (ASSERT && stride === 1 && kind === 'state') expect(l.replay.p50, line).toBeLessThanOrEqual(2);
     replica.dispose();
   }, 600_000);
 });
