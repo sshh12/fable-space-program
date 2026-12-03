@@ -1139,13 +1139,24 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     async init(c: RenderContext) {
       if (c !== ctx) throw new Error('createTerrainFeature: init called with a different RenderContext');
       const core = coreOf(ctx);
+      // The start's steps as user-timing measures (`terrain.init.<step>`: read by the start spec and by any
+      // profile of a page): where the start's time goes, and which step a long task of the start falls into.
+      let stepFrom = performance.now();
+      const stepDone = (name: string): void => {
+        const now = performance.now();
+        performance.measure(`terrain.init.${name}`, { start: stepFrom, end: now });
+        stepFrom = now;
+      };
+      const initFrom = stepFrom;
       provider = await terrainProviderFactory(ctx);
+      stepDone('provider');
 
       // Bodies with terrain whose tile set the source serves (the dev server lists the baked sets, a pack
       // list its sets; a missing manifest would log a 404).
       tiles = createTileSource(sourceSpec);
       const source = tiles;
       const baked = await listTileSets(sourceSpec);
+      stepDone('tileSets');
       const defs: DefLibrary = ctx.defs;
       const candidates = Object.values(defs.bodies).filter((d) => d.terrain && d.render.surface && (!baked || baked.includes(d.terrain.tileset)));
       // Regolith surfaces are lit by this package's version of the regolith BRDF (shaders/lighting.ts).
@@ -1174,6 +1185,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         if (slot < recordDirty[0]) recordDirty[0] = slot;
         if (slot > recordDirty[1]) recordDirty[1] = slot;
       };
+      stepDone('streamer');
       slots = streamer.options.tileLayers;
       records = new Float32Array(slots * RECORD_FLOATS);
       tileFrames = new Float32Array(slots * TILE_FRAME_FLOATS);
@@ -1183,7 +1195,9 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       fullMesh = createGridMesh(device, GRID_QUADS, 'terrain.grid');
       quadMesh = createGridMesh(device, GRID_QUADS / 2, 'terrain.gridQuadrant');
       tileSampler = device.createSampler({ label: 'terrain.tiles', minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 8, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+      stepDone('buffers');
       noiseView = createNoiseTexture(ctx).createView({ dimension: '3d' });
+      stepDone('noise');
 
       const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
       tileLayout = device.createBindGroupLayout({
@@ -1255,6 +1269,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       // threads, beside the manifests and the root tiles, not one after the other on the GPU process's main
       // thread with the tile uploads of the first frame waiting behind them.
       const ahead = [core.shaders.warm([gbufferPipeline, waterPipeline, shadowPipeline])];
+      stepDone('pipelinesBegun');
 
       for (const def of candidates) {
         const manifest = await source.manifest(def.terrain!.tileset);
@@ -1263,8 +1278,10 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         streamer.addBody(b.stream);
         // The always-resident levels are on their way from here on: they bake while the other features start.
         streamer.setResidentLevels(b.stream, pinLevel, pinLevel);
+        stepDone(`body.${def.id}`);
       }
       if (options.rocks !== false) rocks = new RockRenderer(ctx, provider, bodies.map((b) => ({ id: b.id, def: b.def, params: b.params, set: b.set, albedoAt: b.albedoAt })));
+      stepDone('rocks');
       if (options.cover !== false) {
         const covered: CoverBodyInfo[] = [];
         for (const b of bodies) {
@@ -1279,6 +1296,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         }
         if (covered.length > 0) cover = new CoverRenderer(ctx, provider, source, noiseView, covered);
       }
+      stepDone('cover');
       if (rocks) ahead.push(core.shaders.warm(rocks.pipelines()));
       if (cover) ahead.push(core.shaders.warm(cover.pipelines()));
 
@@ -1293,7 +1311,10 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         };
         poll();
       });
+      stepDone('roots');
       await Promise.all(ahead);
+      stepDone('pipelines');
+      performance.measure('terrain.init', { start: initFrom, end: stepFrom });
       initialised = true;
     },
 
