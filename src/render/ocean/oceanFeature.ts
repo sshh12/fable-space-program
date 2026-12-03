@@ -30,6 +30,7 @@ import {
   type SurfacePatch,
 } from './nearField';
 import { coxMunkVariance, oceanTunables, type OceanTunables } from './params';
+import { OceanPipelines } from './pipelines';
 import { FFT_SIZE } from './spectrum';
 import { MAX_SWELL, prepareSwell, swellAmplitudeBound, swellSlopeVariance, type PreparedSwell } from './swell';
 import { OCEAN_UNIFORM_BYTES, OCEAN_UNIFORM_VEC4, OCEAN_WAVES_WGSL } from './shaders/waves';
@@ -207,7 +208,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   let temporalReset = true;
   let lastFrame: FrameContext | null = null;
   let depthReadLayout: GPUBindGroupLayout;
-  let depthReadPipeline: GPUComputePipeline;
+  let depthReadPipeline: Tracked<GPUComputePipeline>;
   let fingerprinter: OceanFingerprinter | null = null;
   let brdfKey = '';
   let uniformBuffer: GPUBuffer;
@@ -228,6 +229,11 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   let oceanLayout: GPUBindGroupLayout;
   let oceanSampler: GPUSampler;
   const oceanGroups = new Map<string, GPUBindGroup>();
+  /**
+   * Every pipeline of the package (pipelines.ts): created ahead and asynchronously from `init` on, never in a frame.
+   * A frame whose `pipes.ready()` does not hold draws the far form of the sea.
+   */
+  let pipes: OceanPipelines;
   let pipeline: Tracked<GPURenderPipeline>;
   let reactiveScene: SceneBindings;
   let reactiveSceneLayout: GPUBindGroupLayout;
@@ -272,8 +278,8 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   const frac = (x: number): number => x - Math.floor(x);
 
   const ensureFft = (b: BodyOcean): OceanFft => {
-    if (!b.fft) b.fft = new OceanFft(ctx, b.cascades, b.tunables);
-    if (!b.foam) b.foam = new OceanFoamMap(ctx, b.cascades, b.tunables, uniformBuffer, b.fft.derivView);
+    if (!b.fft) b.fft = new OceanFft(ctx, pipes, b.cascades, b.tunables);
+    if (!b.foam) b.foam = new OceanFoamMap(ctx, pipes, b.cascades, b.tunables, uniformBuffer, b.fft.derivView);
     return b.fft;
   };
 
@@ -282,12 +288,22 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
     return b.foam!;
   };
 
-  /** The shared chunk with the per-body constants of this frame's body list (re-registered only when it changes). */
+  /**
+   * The shared chunk with the per-body constants (re-registered only when they change). A library with ONE ocean
+   * (the Earth's) gives every place of the frame's body list that ocean's constants: a water surface is that
+   * body's wherever it stands in the list, so the chunk is the library's from `init` on and no frame replaces it
+   * (it was registered for no body in `init` and again for the first frame's list, and again whenever the focus
+   * system put the Earth at another place or left it out: each time the core's lighting pipeline and the near
+   * field's were built anew, the latter at its first use - request app-integration-25). With several oceans the
+   * constants go by the frame's list as before, and the pipelines of a new list are created ahead while the far
+   * form is drawn (pipelines.ts).
+   */
   const registerBrdf = (frame: FrameContext | null): void => {
     const list: (WaterBody | null)[] = [];
+    const only = bodies.size === 1 ? [...bodies.values()][0]!.water : null;
     for (let i = 0; i < MAX_BODIES; i++) {
       const id = frame?.bodies[i]?.id;
-      list.push(id ? (bodies.get(id)?.water ?? null) : null);
+      list.push(only ?? (id ? (bodies.get(id)?.water ?? null) : null));
     }
     const key = `${list.map((w) => w?.tunables.bodyId ?? '-').join(',')}:${directSpecular}:${cloudMirror}:${forwardProbe}:${fieldMeander}`;
     if (key === brdfKey) return;
@@ -348,11 +364,13 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       directSpecular = on;
       brdfKey = '';
       registerBrdf(lastFrame);
+      pipes.buildNow();
     },
     setCloudMirror(on) {
       cloudMirror = on;
       brdfKey = '';
       registerBrdf(lastFrame);
+      pipes.buildNow();
     },
     setTemporalReset(on) {
       temporalReset = on;
@@ -361,11 +379,13 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       fieldMeander = on;
       brdfKey = '';
       registerBrdf(lastFrame);
+      pipes.buildNow();
     },
     setForwardProbe(on) {
       forwardProbe = on;
       brdfKey = '';
       registerBrdf(lastFrame);
+      pipes.buildNow();
     },
     async fingerprint(withRows = false) {
       fingerprinter ??= new OceanFingerprinter(ctx);
@@ -443,7 +463,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       });
       const enc = device.createCommandEncoder({ label: 'ocean.depthRead' });
       const pass = enc.beginComputePass();
-      pass.setPipeline(depthReadPipeline);
+      pass.setPipeline(depthReadPipeline.get());
       pass.setBindGroup(0, group);
       pass.dispatchWorkgroups(Math.ceil(n / 64));
       pass.end();
@@ -616,11 +636,24 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       }
       c.shaders.register('ocean_waves', OCEAN_WAVES_WGSL);
       registerBrdf(null);
+      pipes = new OceanPipelines(core.shaders, core.reportError);
+      // A pass over a whole target, as the core's fullscreenPipeline builds it (group 0 = the frame).
+      const fullscreen = (label: string, fragment: string, targets: GPUColorTargetState[], layouts: GPUBindGroupLayout[]): Tracked<GPURenderPipeline> =>
+        pipes.add((module) => {
+          const m = module(label, `#include "frame"\n#include "fullscreen"\n${fragment}`);
+          return device.createRenderPipeline({
+            label,
+            layout: device.createPipelineLayout({ label, bindGroupLayouts: [c.frameBindGroupLayout, ...layouts] }),
+            vertex: { module: m, entryPoint: 'fullscreenVs' },
+            fragment: { module: m, entryPoint: 'fs', targets },
+            primitive: { topology: 'triangle-list' },
+          });
+        });
 
       nearFieldBuffer = device.createBuffer({ label: 'ocean.nearField', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(nearFieldBuffer, 0, packNearField(nearField, nearFieldData));
       c.resources.publish('ocean.nearField', nearFieldBuffer);
-      vessels = new OceanVessels(c);
+      vessels = new OceanVessels(c, pipes);
       c.resources.publish('ocean.wetness', vessels.wetness);
 
       uniformBuffer = device.createBuffer({ label: 'ocean.uniforms', size: OCEAN_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -711,10 +744,10 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
           { binding: 1, resource: { buffer: fieldBakeBuffer } },
         ],
       });
-      fieldPipeline = core.fullscreenPipeline({ label: 'ocean.fieldBake', fragment: FIELD_BAKE_WGSL, targets: [{ format: 'r16float' }], layouts: [fieldLayout] });
+      fieldPipeline = fullscreen('ocean.fieldBake', FIELD_BAKE_WGSL, [{ format: 'r16float' }], [fieldLayout]);
       // Mip chain of the baked field (the forward pass samples it with the pixel's footprint).
       const mipLayout = device.createBindGroupLayout({ label: 'ocean.fieldMip', entries: [{ binding: 0, visibility: F, texture: { sampleType: 'unfilterable-float' } }] });
-      fieldMipPipeline = core.fullscreenPipeline({ label: 'ocean.fieldMip', fragment: FIELD_MIP_WGSL, targets: [{ format: 'r16float' }], layouts: [mipLayout] });
+      fieldMipPipeline = fullscreen('ocean.fieldMip', FIELD_MIP_WGSL, [{ format: 'r16float' }], [mipLayout]);
       for (let m = 0; m < FIELD_MIPS; m++) {
         const view = fieldTex.createView({ baseMipLevel: m, mipLevelCount: 1 });
         const src = m === 0 ? null : device.createBindGroup({ label: `ocean.fieldMip${m}`, layout: mipLayout, entries: [{ binding: 0, resource: fieldLevels[m - 1]!.view }] });
@@ -723,8 +756,8 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       oceanSampler = device.createSampler({ label: 'ocean.sampler', addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 4 });
       const layout = device.createPipelineLayout({ label: 'ocean.surface', bindGroupLayouts: [c.frameBindGroupLayout, sceneLayout, oceanLayout] });
       const blend: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
-      pipeline = core.shaders.tracked(() => {
-        const module = core.shaders.createModule('ocean.surface', SURFACE_PIPELINE_WGSL(scene.wgsl));
+      pipeline = pipes.add((moduleOf) => {
+        const module = moduleOf('ocean.surface', SURFACE_PIPELINE_WGSL(scene.wgsl));
         return device.createRenderPipeline({
           label: 'ocean.surface',
           layout,
@@ -743,12 +776,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       });
       reactiveGroup = device.createBindGroup({ label: 'ocean.reactive', layout: reactiveLayout, entries: [{ binding: 0, resource: { buffer: uniformBuffer } }] });
       const maxBlend: GPUBlendComponent = { operation: 'max', srcFactor: 'one', dstFactor: 'one' };
-      reactivePipeline = core.fullscreenPipeline({
-        label: 'ocean.reactive',
-        fragment: REACTIVE_WGSL(reactiveScene.wgsl),
-        targets: [{ format: 'r8unorm', blend: { color: maxBlend, alpha: maxBlend } }],
-        layouts: [reactiveSceneLayout, reactiveLayout],
-      });
+      reactivePipeline = fullscreen('ocean.reactive', REACTIVE_WGSL(reactiveScene.wgsl), [{ format: 'r8unorm', blend: { color: maxBlend, alpha: maxBlend } }], [reactiveSceneLayout, reactiveLayout]);
       readbackLayout = device.createBindGroupLayout({
         label: 'ocean.readback',
         entries: [
@@ -760,11 +788,11 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
           { binding: 5, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d-array' } },
         ],
       });
-      readbackPipeline = core.shaders.tracked(() =>
+      readbackPipeline = pipes.add((module) =>
         device.createComputePipeline({
           label: 'ocean.readback',
           layout: device.createPipelineLayout({ bindGroupLayouts: [c.frameBindGroupLayout, readbackLayout] }),
-          compute: { module: core.shaders.createModule('ocean.readback', READBACK_WGSL), entryPoint: 'readback' },
+          compute: { module: module('ocean.readback', READBACK_WGSL), entryPoint: 'readback' },
         }),
       );
       depthReadLayout = device.createBindGroupLayout({
@@ -775,11 +803,13 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
           { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
         ],
       });
-      depthReadPipeline = device.createComputePipeline({
-        label: 'ocean.depthRead',
-        layout: device.createPipelineLayout({ bindGroupLayouts: [depthReadLayout] }),
-        compute: { module: c.shaders.createModule('ocean.depthRead', DEPTH_READ_WGSL), entryPoint: 'main' },
-      });
+      depthReadPipeline = pipes.add((module) =>
+        device.createComputePipeline({
+          label: 'ocean.depthRead',
+          layout: device.createPipelineLayout({ bindGroupLayouts: [depthReadLayout] }),
+          compute: { module: module('ocean.depthRead', DEPTH_READ_WGSL), entryPoint: 'main' },
+        }),
+      );
       // Build the FFT resources of every ocean body up front (no allocation or compile hitch at activation).
       for (const b of bodies.values()) ensureFft(b);
       const first = [...bodies.values()][0];
@@ -787,8 +817,10 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         c.resources.publish('ocean.displacement', first.fft.dispView);
         c.resources.publish('ocean.derivatives', first.fft.derivView);
       }
-      pipeline.get();
-      readbackPipeline.get();
+      // Every pipeline of the package is created from here on, off the main thread and beside the rest of the boot
+      // (not awaited: `renderer.warm()` and the boot's status line wait for it; the frames before it is done draw
+      // the far form).
+      pipes.ready();
     },
 
     prepare(frame) {
@@ -816,7 +848,11 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       const t = body?.tunables ?? null;
       const camAboveSea = pose && t ? v3.len(pose.cameraFixed) - t.seaRadius : Infinity;
       lastCameraHeight = Number.isFinite(camAboveSea) ? camAboveSea : Number.NaN;
-      nearField = forcedOff ? { bodyIndex: -1, fadeStart: t?.fadeStart ?? 0, fadeEnd: t?.fadeEnd ?? 0 } : nearFieldValue(bi, body !== null, camAboveSea, t?.fadeStart ?? 0, t?.fadeEnd ?? 0);
+      // Without its pipelines (their creation ahead is not done yet, or a chunk of theirs has just been replaced:
+      // pipelines.ts) the near field is published inactive like a forced one: the terrain keeps its sheet, the
+      // deferred lighting shades it, and nothing of this package is drawn or computed, so nothing is created here.
+      const off = forcedOff || !pipes.ready();
+      nearField = off ? { bodyIndex: -1, fadeStart: t?.fadeStart ?? 0, fadeEnd: t?.fadeEnd ?? 0 } : nearFieldValue(bi, body !== null, camAboveSea, t?.fadeStart ?? 0, t?.fadeEnd ?? 0);
       // From the height where the wave detail is gone (detailAltitudeEnd, below fadeEnd) the near field would be the
       // flat sea-level surface shaded with brdf_water from the sheet's own inputs: exactly what the deferred pass
       // makes of the terrain's far sheet. So the near field is published inactive from there, the terrain keeps its
@@ -1114,7 +1150,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       rebuilding = true;
     },
 
-    isIdle: () => !rebuilding && coreOf(ctx).shaders.pendingCompilations() === 0,
+    isIdle: () => !rebuilding && pipes.settled() && coreOf(ctx).shaders.pendingCompilations() === 0,
 
     dispose() {
       disposed = true;

@@ -26,7 +26,8 @@
  * foam upwind of the crest. A level no pixel can resolve is not updated.
  */
 import type { RenderContext } from '@/core/contracts/render';
-import { coreOf } from '@/render/core';
+import { coreOf, type Tracked } from '@/render/core';
+import type { OceanPipelines } from './pipelines';
 import type { OceanCascadeSet } from './cascades';
 import type { OceanTunables } from './params';
 import { FFT_SIZE, type CascadeSpectrum } from './spectrum';
@@ -185,7 +186,7 @@ export class OceanFoamMap {
   private readonly tex: [GPUTexture, GPUTexture];
   private readonly params: GPUBuffer;
   private readonly data = new ArrayBuffer(80 + FOAM_LEVELS * 32);
-  private readonly pipe: GPUComputePipeline;
+  private readonly pipe: Tracked<GPUComputePipeline>;
   private readonly groups: [GPUBindGroup, GPUBindGroup];
   /** Per level: integer texel index of texel (0, 0) in chart coordinates at its last update, or null without content. */
   private readonly origin: ([number, number] | null)[] = Array.from({ length: FOAM_LEVELS }, () => null);
@@ -196,6 +197,7 @@ export class OceanFoamMap {
 
   constructor(
     private readonly ctx: RenderContext,
+    pipes: OceanPipelines,
     cascades: OceanCascadeSet,
     private readonly tunables: OceanTunables,
     uniformBuffer: GPUBuffer,
@@ -219,11 +221,13 @@ export class OceanFoamMap {
         { binding: 4, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '2d-array' } },
       ],
     });
-    this.pipe = device.createComputePipeline({
-      label: 'ocean.foamMap',
-      layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, layout] }),
-      compute: { module: ctx.shaders.createModule('ocean.foamMap', FOAM_MAP_WGSL), entryPoint: 'foam' },
-    });
+    this.pipe = pipes.add((module) =>
+      device.createComputePipeline({
+        label: 'ocean.foamMap',
+        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, layout] }),
+        compute: { module: module('ocean.foamMap', FOAM_MAP_WGSL), entryPoint: 'foam' },
+      }),
+    );
     const group = (k: 0 | 1): GPUBindGroup =>
       device.createBindGroup({
         label: `ocean.foamMap${k}`,
@@ -315,7 +319,7 @@ export class OceanFoamMap {
     this.pending = false;
     const k = (1 - this.current) as 0 | 1;
     const pass = encoder.beginComputePass({ label: 'ocean.foam', timestampWrites: timestamp });
-    pass.setPipeline(this.pipe);
+    pass.setPipeline(this.pipe.get());
     pass.setBindGroup(0, frameBindGroup);
     pass.setBindGroup(1, this.groups[k]);
     pass.dispatchWorkgroups(FOAM_SIZE / 8, FOAM_SIZE / 8, FOAM_LEVELS);

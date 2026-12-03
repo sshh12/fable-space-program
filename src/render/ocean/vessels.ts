@@ -8,7 +8,9 @@ import { OCEAN_WETNESS_BYTES, OCEAN_WETNESS_SLOTS, type FrameContext, type Rende
 import type { VesselSnapshot } from '@/core/contracts/sim';
 import { oceanSwellHeight } from '@/core/geo/oceanSwell';
 import { quat, TWO_PI, v3, type Vec3 } from '@/core/math';
+import type { Tracked } from '@/render/core';
 import type { OceanTunables } from './params';
+import type { OceanPipelines } from './pipelines';
 import { chartCoords, chartDir, type ChartReference, type OceanChart } from './nearField';
 import { MAX_RIPPLES, MAX_VESSELS } from './shaders/waves';
 import type { OceanRippleSource, OceanVesselZone } from './uniforms';
@@ -134,7 +136,7 @@ export class OceanVessels {
   private readonly wakeTex: [GPUTexture, GPUTexture];
   readonly wakeViews: [GPUTextureView, GPUTextureView];
   wakeCurrent = 0;
-  private readonly wakePipe: GPUComputePipeline;
+  private readonly wakePipe: Tracked<GPUComputePipeline>;
   private readonly wakeGroups: [GPUBindGroup, GPUBindGroup];
   private readonly wakeParams: GPUBuffer;
   private readonly wakeData = new ArrayBuffer(32 + 16 * 16 * 2);
@@ -143,7 +145,10 @@ export class OceanVessels {
   /** Slots filled in 'ocean.wetness' by the latest update. */
   wetSlots = 0;
 
-  constructor(private readonly ctx: RenderContext) {
+  constructor(
+    private readonly ctx: RenderContext,
+    pipes: OceanPipelines,
+  ) {
     const device = ctx.device;
     const mk = (k: number): GPUTexture =>
       device.createTexture({ label: `ocean.wake${k}`, format: 'rgba16float', size: [WAKE_SIZE, WAKE_SIZE], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING });
@@ -159,11 +164,13 @@ export class OceanVessels {
         { binding: 2, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float' } },
       ],
     });
-    this.wakePipe = device.createComputePipeline({
-      label: 'ocean.wake',
-      layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-      compute: { module: ctx.shaders.createModule('ocean.wake', WAKE_WGSL), entryPoint: 'wake' },
-    });
+    this.wakePipe = pipes.add((module) =>
+      device.createComputePipeline({
+        label: 'ocean.wake',
+        layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+        compute: { module: module('ocean.wake', WAKE_WGSL), entryPoint: 'wake' },
+      }),
+    );
     const group = (k: 0 | 1): GPUBindGroup =>
       device.createBindGroup({
         label: `ocean.wake${k}`,
@@ -386,7 +393,7 @@ export class OceanVessels {
     this.ctx.device.queue.writeBuffer(this.wakeParams, 0, this.wakeData);
     const k = (1 - this.wakeCurrent) as 0 | 1;
     const pass = encoder.beginComputePass({ label: 'ocean.wake', timestampWrites: timestamp });
-    pass.setPipeline(this.wakePipe);
+    pass.setPipeline(this.wakePipe.get());
     pass.setBindGroup(0, this.wakeGroups[k]);
     pass.dispatchWorkgroups(WAKE_SIZE / 8, WAKE_SIZE / 8);
     pass.end();

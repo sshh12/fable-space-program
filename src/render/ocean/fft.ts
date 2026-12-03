@@ -5,9 +5,10 @@
  * displacement for motion vectors. Published as 'ocean.displacement' and 'ocean.derivatives'.
  */
 import type { RenderContext } from '@/core/contracts/render';
-import { coreOf } from '@/render/core';
+import { coreOf, type Tracked } from '@/render/core';
 import type { OceanCascadeSet } from './cascades';
 import type { OceanTunables } from './params';
+import type { OceanPipelines } from './pipelines';
 import { CASCADE_MIPS, FFT_LAYERS, FFT_SIZE } from './spectrum';
 import { FFT_COLUMNS_WGSL, FFT_MIP_WGSL, FFT_ROWS_WGSL, FFT_SPECTRUM_WGSL } from './shaders/fftWgsl';
 
@@ -23,10 +24,10 @@ export class OceanFft {
   private readonly h0: GPUBuffer;
   private readonly omega: GPUBuffer;
   private readonly work: GPUBuffer;
-  private readonly spectrumPipe: GPUComputePipeline;
-  private readonly rowsPipe: GPUComputePipeline;
-  private readonly colsPipe: GPUComputePipeline;
-  private readonly mipPipe: GPUComputePipeline;
+  private readonly spectrumPipe: Tracked<GPUComputePipeline>;
+  private readonly rowsPipe: Tracked<GPUComputePipeline>;
+  private readonly colsPipe: Tracked<GPUComputePipeline>;
+  private readonly mipPipe: Tracked<GPUComputePipeline>;
   private readonly spectrumGroup: GPUBindGroup;
   private readonly rowsGroup: GPUBindGroup;
   private readonly colsGroup: GPUBindGroup;
@@ -35,8 +36,10 @@ export class OceanFft {
   /** Layers updated by the latest update. */
   private mask = 0;
 
+  /** The pipelines are created ahead by `pipes` (pipelines.ts): `update` is for frames whose `pipes.ready()` held. */
   constructor(
     private readonly ctx: RenderContext,
+    pipes: OceanPipelines,
     readonly cascades: OceanCascadeSet,
     private readonly tunables: OceanTunables,
   ) {
@@ -86,8 +89,8 @@ export class OceanFft {
       entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, { binding: 3, visibility: C, buffer: { type: 'storage' } }, storageTex(4), storageTex(5)],
     });
     const mipLayout = device.createBindGroupLayout({ label: 'ocean.fft.mip', entries: [sampledTex(0), sampledTex(1), storageTex(2), storageTex(3), { binding: 4, visibility: C, buffer: { type: 'uniform' } }] });
-    const pipe = (label: string, code: string, entry: string, layout: GPUBindGroupLayout): GPUComputePipeline =>
-      device.createComputePipeline({ label, layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module: ctx.shaders.createModule(label, code), entryPoint: entry } });
+    const pipe = (label: string, code: string, entry: string, layout: GPUBindGroupLayout): Tracked<GPUComputePipeline> =>
+      pipes.add((module) => device.createComputePipeline({ label, layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module: module(label, code), entryPoint: entry } }));
     this.spectrumPipe = pipe('ocean.fft.spectrum', FFT_SPECTRUM_WGSL, 'spectrum', spectrumLayout);
     this.rowsPipe = pipe('ocean.fft.rows', FFT_ROWS_WGSL, 'rows', rowsLayout);
     this.colsPipe = pipe('ocean.fft.columns', FFT_COLUMNS_WGSL, 'columns', colsLayout);
@@ -161,16 +164,16 @@ export class OceanFft {
     p[10] = mask;
     device.queue.writeBuffer(this.params, 0, p);
     const pass = encoder.beginComputePass({ label: 'ocean.fft', timestampWrites: timestamp });
-    pass.setPipeline(this.spectrumPipe);
+    pass.setPipeline(this.spectrumPipe.get());
     pass.setBindGroup(0, this.spectrumGroup);
     pass.dispatchWorkgroups(n / 16, n / 16, FFT_LAYERS);
-    pass.setPipeline(this.rowsPipe);
+    pass.setPipeline(this.rowsPipe.get());
     pass.setBindGroup(0, this.rowsGroup);
     pass.dispatchWorkgroups(n, FFT_LAYERS);
-    pass.setPipeline(this.colsPipe);
+    pass.setPipeline(this.colsPipe.get());
     pass.setBindGroup(0, this.colsGroup);
     pass.dispatchWorkgroups(n, FFT_LAYERS);
-    pass.setPipeline(this.mipPipe);
+    pass.setPipeline(this.mipPipe.get());
     for (let m = 1; m < CASCADE_MIPS; m++) {
       pass.setBindGroup(0, this.mipGroups[m - 1]!);
       const size = n >> m;
