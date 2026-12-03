@@ -80,13 +80,14 @@ describe('a worker isolate killed under the gateway: combined shape, host stack,
     const islandOf = (o: Ops): NonNullable<Ops['islands']>[number] | undefined => o.islands?.find((i) => i.members.includes(vesselId));
 
     // THE PILOT'S OWN HAND ON A LEVER, thirty times a second while it is switched on: the throttle open, the yaw
-    // lever between two notches, each sample stamped a quarter of a second ahead of her clock as she reads it.
+    // lever between two notches, each sample stamped a tenth of a second ahead of her clock as she reads it (inside
+    // the rules' round-trip allowance: a stamp beyond it is told dropped at the gateway and reaches no island).
     let wiggle = false;
     let wiggles = 0;
     const hand = setInterval(() => {
       const now = client.tickNow();
       if (!wiggle || now === null) return;
-      client.input({ throttle: 255, pitch: 0, yaw: wiggles++ % 2, roll: 0, tx: 0, ty: 0, tz: 0 }, Math.ceil((now + TICKS_PER_SECOND / 4) / 4) * 4, null);
+      client.input({ throttle: 255, pitch: 0, yaw: wiggles++ % 2, roll: 0, tx: 0, ty: 0, tz: 0 }, Math.ceil((now + TICKS_PER_SECOND / 10) / 4) * 4, null);
     }, 33);
 
     try {

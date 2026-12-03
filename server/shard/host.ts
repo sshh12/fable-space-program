@@ -182,7 +182,7 @@ export class SplitShardHost implements ShardLike {
   }
 
   get stats(): Record<string, number> | null {
-    return this.thread ? { ...this.thread.count, takeovers: this.takeovers } : null;
+    return this.thread ? { ...this.thread.count, acksForAGoneHost: this.thread.directory.counts.acksForAGoneHost, takeovers: this.takeovers } : null;
   }
 
   private fatal(e: unknown): void {
