@@ -38,6 +38,7 @@ import type { SimSnapshot } from '@/core/contracts/sim';
 import type { MapUpdateResult } from '@/core/contracts/ui';
 import type { GpuHandle } from '@/core/gpu/device';
 import { createAudioEngine, type FableAudioEngine } from '@/audio';
+import { isPresentableVehicle } from '@/core/access/presentable';
 import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { buildAudioListener, buildLodObservers, createCameraInputMapper, createChaseRig, createCockpitRig, createMapRig, createViewManager, smoothBlend, vesselComRoot, type ChaseRig, type CockpitRig, type ViewFrame, type ViewManager } from '@/camera';
 import { v3, type Vec3 } from '@/core/math/vec3';
@@ -710,7 +711,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     }
 
     loading.begin('atmosphere');
-    if (idle(features.atmosphere) && idle(features.ocean)) loading.finish('atmosphere');
+    // (Menu path: the cloud layer draws from a map's reduced cover while the full map is on its way - `coverage.
+    // refining`, and `isIdle()` false meanwhile; the key waits for the tables, the noise and a map to draw from.)
+    const air = features.atmosphere.status();
+    const airForTheKey = menuPath && air.tablesReady && air.noiseReady && air.coverage.loaded >= air.coverage.total;
+    if ((idle(features.atmosphere) || airForTheKey) && idle(features.ocean)) loading.finish('atmosphere', airForTheKey && air.coverage.refining > 0 ? { detail: 'scattering tables, cloud noise, the cloud cover; the full cloud map is still arriving' } : undefined);
     else out.push('atmosphere');
 
     loading.begin('models');
@@ -728,8 +733,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     // Anything a step above does not name (effects, map) and anything that became busy again after its step.
     for (const f of features.list) {
       if (idle(f)) continue;
-      // (Menu path: the three named above are judged there by what the menu needs of them.)
-      if (menuPath && (f === features.sky || f === features.terrain || f === features.vessels || f === features.site || f === features.cockpit)) continue;
+      // (Menu path: those named above are judged there by what the menu needs of them.)
+      if (menuPath && (f === features.sky || f === features.atmosphere || f === features.terrain || f === features.vessels || f === features.site || f === features.cockpit)) continue;
       const name = PACKAGE_LABEL[features.packageOf[f.id] ?? ''] ?? f.id;
       if (!out.some((x) => name.startsWith(x) || (x === 'models' && (name === 'vehicle and site' || name === 'cockpit')))) out.push(name);
     }
@@ -775,7 +780,16 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     // faces: delivery.ts `release`), then the calibration's data (`firstCalibration`, from the next frame).
     startHomeHeights();
     const held = homeHeights as HomeHeights | null;
-    void (held ? held.first : Promise.resolve()).then(() => deps.delivery.release());
+    void (held ? held.first : Promise.resolve()).then(() => {
+      // The turntable's craft and its pad are the hub's first picture below the planet: their textures are asked
+      // for ahead (the vehicle package loads them when a craft or a pad is in the scene, reduced copies first).
+      if (menu) {
+        const home = menu.hooks() as { homeSite?: unknown; homePad?: unknown };
+        if (typeof home.homeSite === 'string' && typeof home.homePad === 'string') features.site.askTextures(home.homeSite, home.homePad);
+        for (const id of Object.keys(defs.vehicles)) if (isPresentableVehicle(defs, id)) features.vessels.askTextures(id);
+      }
+      deps.delivery.release();
+    });
   };
 
   const hudObstacles = (): { x: number; y: number; width: number; height: number }[] => {
