@@ -8,6 +8,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, builder 2, THE LAST THREE COMMITS BEFORE THE STOP: **9788028f THE STATE-ONLY OUTCOME OF A CONTACT**
+  (9.8; request server-persistence-9: `Island.compactOutcomes`, an `outcome` whose `member` is the state form,
+  230 B where the whole member is 2,760 B; the server's and the client's builders build on THIS commit);
+  **3edf2001** `tests/unit/session/viewReference.test.ts` green again (a legs part is its legs: 9.1) and
+  `Island.outcomePending` true only while an outcome is due and a pose would not do (9.2); 8d0e4b04 the vessel
+  codec's UTF-8 once.
 - 2026-12-03, builder 2, AT THE STOP (section 9 is builder 2's; where it differs from 1 to 8, 9 is right).
   **`Island.outcomePending` means what it says since commit 40bc1d25** (the universe's F11 lands its host patch
   on it): an outcome is due and not yet reported; false for a member held on the body, asleep and told, or at
