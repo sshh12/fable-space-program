@@ -67,9 +67,8 @@ const SCRIPT_S = 70;
 const LIMIT_S = 45;
 /** A claim point is flown at least this far: the vehicle has cleared its pad by then (31 s after its seat at full throttle; universe-directory hand-off, the pad). */
 const CLEAR_S = 34;
-/** The batch interval (the brief's 250 ms) and what a commit under way and a frame in flight may add, ticks. */
+/** THE ROW'S BOUND: at most 250 ms re-run, ticks. (Until review 1 the harness added 50 ms for a commit under way and a frame in flight, and was green at 300.) */
 const BATCH_TICKS = 0.25 * TICKS_PER_SECOND;
-const SLACK_TICKS = 0.05 * TICKS_PER_SECOND;
 
 /** A seeded generator (mulberry32): the same seed, the same point. */
 function seeded(seed: number): () => number {
@@ -243,7 +242,7 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           // What the writer did since this process started (the cost of a batch interval: `STACK_GAME_BATCH_MS`).
           {
             const o = (await ops()) as Ops & { uptimeS?: number };
-            point.writer = { uptimeS: o.uptimeS, transactions: o.store.transactions, batches: o.store.batches, rows: o.store.rows, commitP50: o.store.commitP50, commitP99: o.store.commitP99 };
+            point.writer = { uptimeS: o.uptimeS, transactions: o.store.transactions, batches: o.store.batches, rows: o.store.rows, commitP50: o.store.commitP50, commitP99: o.store.commitP99, oldestUnwrittenMs: (o.store as { oldestUnwrittenMs?: number | null }).oldestUnwrittenMs ?? null, passMaxMs: o.shard?.passMax ?? null, passP99Ms: o.shard?.passP99 ?? null, lastSiteLoadMs: o.shard?.ground.lastSiteMs ?? null, sitesHeld: o.shard?.ground.sites ?? null };
           }
           // ---- THE KILL. Every client's network is down from here: none resumes before it is let.
           const clients = [f.client, ...(actor && actor !== f.client ? [actor] : [])];
@@ -289,7 +288,9 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
             point.lostTicks = lost;
             point.lostMs = (lost / TICKS_PER_SECOND) * 1000;
             point.restoredTick = mine.tick;
-            if (lost > BATCH_TICKS + SLACK_TICKS) fail(`${point.lostMs} ms between the last frame the client was sent (tick ${seen.frameTick}) and the restored tick ${mine.tick}`);
+            // THE ROW'S NUMBER, NOT A LOOSER ONE (review 1, finding 8: the suite said clean at 300 ms): 250 ms, and a point
+            // past it names what the writer and the isolate were doing when the process died.
+            if (lost > BATCH_TICKS) fail(`${point.lostMs} ms between the last frame the client was sent (tick ${seen.frameTick}) and the restored tick ${mine.tick}: the row says at most 250 (a ${kind} point; before the kill: ${JSON.stringify(point.writer)})`);
             if (mine.tick < seen.durableTick) fail(`restored at ${mine.tick}, before the tick ${seen.durableTick} the client was told is durable`);
           }
           // 4. Transitions whole or absent (the structure of every restored store).
