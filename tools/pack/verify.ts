@@ -81,9 +81,11 @@ export function sourceContentHash(sourceDir: string): string | null {
 /**
  * `overlay`: the set's directory of derived files (tools/pack/derived.ts), or absent. A plain file of the
  * overlay is what the pack must hold in the place of (or beside) the source's, and the overlay itself is held
- * to a fresh derivation from the source as it is now.
+ * to a fresh derivation from the source as it is now. `only`: which plain files of the source belong to the
+ * set (the packer's `only`): the file set of a client build is held to that build's files, each byte for byte,
+ * so a set packed from another day's files is refused (request platform-delivery-4 item 1).
  */
-export async function verifySetBytes(o: { packsDir: string; sourceDir: string; overlay?: string | null; set: string; batch?: number; log?: (line: string) => void }): Promise<Verification> {
+export async function verifySetBytes(o: { packsDir: string; sourceDir: string; overlay?: string | null; only?: (relPath: string) => boolean; set: string; batch?: number; log?: (line: string) => void }): Promise<Verification> {
   const t0 = performance.now();
   const log = o.log ?? (() => undefined);
   const cur = readCurrent(o.packsDir, o.set);
@@ -143,7 +145,8 @@ export async function verifySetBytes(o: { packsDir: string; sourceDir: string; o
   }
 
   // Plain files: the index lists exactly the source's and the overlay's, and each one reads back byte-identical.
-  const files = [...new Set([...plainFiles(o.sourceDir, layers), ...overlaid])].sort();
+  const only = o.only ?? (() => true);
+  const files = [...new Set([...plainFiles(o.sourceDir, layers).filter(only), ...overlaid])].sort();
   const indexed = new Set(Object.keys(header.files));
   for (const f of files) {
     if (!indexed.has(f)) {

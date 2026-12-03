@@ -17,9 +17,15 @@ import { encodeBootPack, type BootEntry } from '../../src/terrain/packIndex';
 import { validateTileManifest } from '../../src/terrain/tileSource';
 import { contentHashOf } from './packer';
 
+/**
+ * `after`: the item is NOT packed. It is something a first visit reads and the title's first frame does not
+ * need: it comes after that frame, from the sets' own packs, when its loader asks (the text says who and
+ * when). It is measured all the same and stands in the manifest's `deferred` with its bytes, so that the list
+ * says of every megabyte whether the picture needs it or not.
+ */
 export type BootItem =
-  | { set: string; layer: string; levels: [number, number]; note?: string }
-  | { set: string; path: string; from?: number; note?: string };
+  | { set: string; layer: string; levels: [number, number]; note?: string; after?: string }
+  | { set: string; path: string; from?: number; note?: string; after?: string };
 
 export interface BootConfig {
   /** Bytes for the whole boot set: first-paint chunks + definitions + this pack. */
@@ -48,22 +54,36 @@ export const itemName = (it: BootItem): string =>
   'layer' in it ? `${it.set}/${it.layer} levels ${it.levels[0]}-${it.levels[1]}` : `${it.set}/${it.path}${it.from !== undefined ? ` from byte ${it.from}` : ''}`;
 
 /**
- * Bytes of the first paint of a client build: index.html and every script and stylesheet it references, and
- * every JavaScript chunk those import statically (`import ... from "./x.js"`) - Vite's entry and its static
- * graph. Worker chunks and lazily imported chunks are not first paint.
+ * Bytes of the first paint of a client build - THE PROGRAM THE TITLE OVER THE PLANET NEEDS:
+ *   - index.html and every script and stylesheet it references;
+ *   - the entry the capability gate loads after a pass (`<meta name="fsp-main" content="/assets/main-....js">`)
+ *     and the chunks THAT ENTRY imports dynamically: the entry is a few kilobytes that start the program with
+ *     `import("./boot-....js")`, and the program is the megabytes (on the build of 2026-12-03: 14 kB and 3.98 MB;
+ *     counted without it, the budget took the program for 0.04 MB);
+ *   - every JavaScript chunk those import statically (`import ... from "./x.js"`), and the module workers they
+ *     start (`new Worker(new URL("/assets/x.js", ...))`: the reader of packs and the tile workers draw the planet).
+ * A chunk the program itself imports lazily is not first paint.
  */
 export function firstPaintBytes(buildDir: string): { bytes: number; files: string[] } {
   const files = new Set<string>(['index.html']);
   const html = fs.readFileSync(path.join(buildDir, 'index.html'), 'utf8');
   const queue: string[] = [];
   for (const m of html.matchAll(/(?:src|href)="\/?([^"]+\.(?:js|css))"/g)) queue.push(m[1]!);
+  const entries = new Set<string>();
+  for (const m of html.matchAll(/<meta\s+name="fsp-main"\s+content="\/?([^"]+\.js)"/g)) {
+    entries.add(m[1]!);
+    queue.push(m[1]!);
+  }
   while (queue.length > 0) {
     const f = queue.pop()!;
     if (files.has(f)) continue;
     files.add(f);
     if (!f.endsWith('.js')) continue;
     const text = fs.readFileSync(path.join(buildDir, f), 'utf8');
-    for (const m of text.matchAll(/(?:^|[;\n}])\s*import\s*(?:[\w*{}\s,$]+from\s*)?["']\.\/([^"']+\.js)["']/g)) queue.push(path.posix.join(path.posix.dirname(f), m[1]!));
+    const beside = (name: string): string => path.posix.join(path.posix.dirname(f), name);
+    for (const m of text.matchAll(/(?:^|[;\n}])\s*import\s*(?:[\w*{}\s,$]+from\s*)?["']\.\/([^"']+\.js)["']/g)) queue.push(beside(m[1]!));
+    if (entries.has(f)) for (const m of text.matchAll(/import\(\s*[`"']\.\/([^`"']+\.js)[`"']\s*\)/g)) queue.push(beside(m[1]!));
+    for (const m of text.matchAll(/new Worker\(\s*new URL\(\s*[`"']\/?([^`"']+\.js)[`"']/g)) queue.push(m[1]!.startsWith('.') ? beside(m[1]!) : m[1]!);
   }
   let bytes = 0;
   for (const f of files) bytes += fs.statSync(path.join(buildDir, f)).size;
@@ -142,6 +162,10 @@ export function buildBootPack(o: { repoRoot: string; config: BootConfig; buildDi
   const deferred: BootManifest['deferred'] = [];
   for (const it of o.config.items) {
     const c = collect(o.repoRoot, o.config, it, o.derivedRoot ?? null);
+    if (it.after !== undefined) {
+      deferred.push({ item: itemName(it), bytes: c.bytes, reason: `after the first frame: ${it.after}` });
+      continue;
+    }
     const headerCost = c.entries.length * 96;
     if (c.bytes + headerCost <= left) {
       chosen.push(...c.entries);

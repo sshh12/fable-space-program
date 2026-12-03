@@ -7,8 +7,11 @@
  *       names it, made into data/cache/pack-derived/<set>/; the baked set itself is never written)
  *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/pack/cli.ts derive [--sets=earth]
  *       only the derived files, no packing: prints them with their sizes and what a fresh check finds
- *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/pack/cli.ts files [--sets=sky,assets]
- *       the plain file sets: sky data (data/sky) and public/assets
+ *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/pack/cli.ts files [--sets=sky] [--build=data/stack/client/<hash>]
+ *       the plain file sets: sky data (data/sky); with --build, the file set OF THAT CLIENT BUILD, named
+ *       assets-<hash> and packed from the build's own assets/ directories (tools/pack/buildSet.ts: the material
+ *       sets, the vehicle's textures, the cockpit's, the sound). The set `assets` of public/assets is no longer
+ *       packed: it was of no build
  *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/pack/cli.ts boot --build=<client build dir>
  *       the boot pack into data/packs/boot/<hash>.pack; prints its manifest (deploy/boot-manifest.json is
  *       written by `upload --boot`, once the object is in the bucket)
@@ -34,6 +37,7 @@ import { bucketFromEnv, s3For } from '../../deploy/packs/bucket';
 import { PACK_SETS_FILE, readPackSetsFile } from '../../deploy/packs/packList';
 import { setPacksCors, uploadObject, uploadSets, verifySets } from '../../deploy/packs/upload';
 import { buildBootPack, type BootConfig, type BootManifest } from './boot';
+import { buildOfSet, buildSetName, isBuildData, pruneBuildSets } from './buildSet';
 import { DERIVED_ROOT, derivedProblems, deriveTileSet } from './derived';
 import { packedSets, packSet, pruneSet } from './packer';
 import { assertReleasable, sourceContentHash, verifySetBytes } from './verify';
@@ -95,9 +99,27 @@ const tileSets = (): string[] =>
     .map((e) => e.name)
     .sort();
 
-const FILE_SETS: Record<string, string> = { sky: 'data/sky', assets: 'public/assets' };
+/** The plain file sets that are packed from a directory of the repository. */
+const FILE_SETS: Record<string, string> = { sky: 'data/sky' };
+/**
+ * The set `assets` of 2026-11-12, packed from public/assets of that day's working tree and named by no build
+ * (request platform-delivery-4 item 1). It is not packed any more (`files --build=...` packs the build's own
+ * set, ./buildSet.ts); its source is still known, so that `check --sets=assets` says how far it is from today's.
+ */
+const LEGACY_ASSETS = 'assets';
+/** Where the client builds are (npm run stack:client). */
+const CLIENT_BUILDS = path.join(repoRoot, 'data', 'stack', 'client');
+const buildDirOf = (build: string): string => path.join(CLIENT_BUILDS, build);
+/** A plain file set's source: its directory and which of its files belong to the set; null for a tile set. */
+function fileSetSource(set: string): { dir: string; only?: (rel: string) => boolean } | null {
+  const build = buildOfSet(set);
+  if (build !== null) return { dir: path.join(buildDirOf(build), 'assets'), only: isBuildData };
+  if (FILE_SETS[set]) return { dir: path.join(repoRoot, FILE_SETS[set]) };
+  if (set === LEGACY_ASSETS) return { dir: path.join(repoRoot, 'public', 'assets') };
+  return null;
+}
 /** The source directory a packed set was made from. */
-const sourceDirOf = (set: string): string => path.join(repoRoot, FILE_SETS[set] ?? path.join('data', 'tiles', set));
+const sourceDirOf = (set: string): string => fileSetSource(set)?.dir ?? path.join(repoRoot, 'data', 'tiles', set);
 /** The overlay of what is derived from a tile set when it is packed (./derived.ts). */
 const derivedDirOf = (set: string): string => path.join(repoRoot, DERIVED_ROOT, set);
 
@@ -105,16 +127,31 @@ async function main(): Promise<void> {
   switch (cmd) {
     case 'tiles':
     case 'files': {
-      const names = opts.sets ? opts.sets.split(',') : cmd === 'tiles' ? tileSets() : Object.keys(FILE_SETS);
+      let names = opts.sets ? opts.sets.split(',') : cmd === 'tiles' ? tileSets() : Object.keys(FILE_SETS);
+      if (cmd === 'files' && opts.build) {
+        // The file set of a client build, named by the build and packed from the build's own files.
+        const buildDir = path.resolve(repoRoot, opts.build);
+        if (path.resolve(buildDirOf(path.basename(buildDir))) !== buildDir) throw new Error(`files: --build must be a build under data/stack/client (npm run stack:client), not ${opts.build}`);
+        names = opts.sets ? names : [];
+        names.push(buildSetName(path.basename(buildDir)));
+      }
       for (const set of names) {
+        if (cmd === 'files' && set === LEGACY_ASSETS) throw new Error('files: the set "assets" is per build now: pass --build=data/stack/client/<hash> (it is packed as assets-<hash> from the build\'s own files)');
         const used = packsBytes();
         if (used > PACKS_CAP) throw new Error(`data/packs holds ${(used / 1e9).toFixed(1)} GB, over the 20 GB cap: stopped before ${set}`);
         log(`packing ${set}; free ${(freeBytes(OUT) / 1e9).toFixed(1)} GB, data/packs ${(used / 1e9).toFixed(2)} GB`);
-        const dir = cmd === 'tiles' ? path.join(repoRoot, 'data', 'tiles', set) : path.join(repoRoot, FILE_SETS[set] ?? set);
+        const source = cmd === 'files' ? fileSetSource(set) : null;
+        if (cmd === 'files' && !source) throw new Error(`files: "${set}" is not a file set (${Object.keys(FILE_SETS).join(', ')}, or --build=<client build dir>)`);
+        const dir = source ? source.dir : path.join(repoRoot, 'data', 'tiles', set);
         // A tile set is packed with what is derived from it (the reduced cloud cover: ./derived.ts).
         const overlay = cmd === 'tiles' ? deriveTileSet({ sourceDir: dir, derivedDir: derivedDirOf(set), log }).dir : null;
-        const r = await packSet({ dir, overlay, set, type: cmd === 'tiles' ? 'tiles' : 'files', out: OUT, minFreeBytes: MIN_FREE, log });
+        const r = await packSet({ dir, overlay, set, type: cmd === 'tiles' ? 'tiles' : 'files', out: OUT, minFreeBytes: MIN_FREE, log, ...(source?.only ? { only: source.only } : {}) });
         console.log(JSON.stringify({ set: r.set, index: r.index, indexBytes: r.indexBytes, packs: r.packs.length, written: r.written.length, groups: r.groups, tiles: r.tiles, files: r.files, bytes: r.bytes, filesRead: r.filesRead, seconds: r.seconds }));
+        // The local sets of builds that are no longer on disk go (data/stack keeps the two most recent builds).
+        if (buildOfSet(set) !== null) {
+          const onDisk = fs.existsSync(CLIENT_BUILDS) ? fs.readdirSync(CLIENT_BUILDS) : [];
+          for (const gone of pruneBuildSets(OUT, onDisk)) log(`removed the local set ${gone}: its build is no longer under data/stack/client`);
+        }
       }
       return;
     }
@@ -135,7 +172,7 @@ async function main(): Promise<void> {
       const buildDir = path.resolve(repoRoot, opts.build);
       // What is derived from the tile sets the list names is made first (the reduced cloud cover): the pack
       // holds the same derived manifest and files as the sets' packs.
-      for (const [set, root] of Object.entries(config.roots)) if (fs.existsSync(path.join(repoRoot, root, 'manifest.json')) && FILE_SETS[set] === undefined) deriveTileSet({ sourceDir: path.join(repoRoot, root), derivedDir: derivedDirOf(set), log });
+      for (const [set, root] of Object.entries(config.roots)) if (fs.existsSync(path.join(repoRoot, root, 'manifest.json')) && fileSetSource(set) === null) deriveTileSet({ sourceDir: path.join(repoRoot, root), derivedDir: derivedDirOf(set), log });
       const m = buildBootPack({ repoRoot, config, buildDir, buildHash: path.basename(buildDir), out: OUT, derivedRoot: path.join(repoRoot, DERIVED_ROOT) });
       fs.writeFileSync(path.join(OUT, 'boot', `${m.hash}.manifest.json`), `${JSON.stringify(m, null, 1)}\n`);
       console.log(JSON.stringify(m, null, 1));
@@ -146,7 +183,9 @@ async function main(): Promise<void> {
       let bad = 0;
       for (const set of names) {
         log(`checking ${set} in whole-pack mode against ${path.relative(repoRoot, sourceDirOf(set))}`);
-        const v = await verifySetBytes({ packsDir: OUT, sourceDir: sourceDirOf(set), overlay: FILE_SETS[set] === undefined ? derivedDirOf(set) : null, set, log });
+        const source = fileSetSource(set);
+        if (source && !fs.existsSync(source.dir)) throw new Error(`check ${set}: its source ${path.relative(repoRoot, source.dir)} is not on disk (the file set of a build is checked against that build)`);
+        const v = await verifySetBytes({ packsDir: OUT, sourceDir: sourceDirOf(set), overlay: source === null ? derivedDirOf(set) : null, set, log, ...(source?.only ? { only: source.only } : {}) });
         console.log(JSON.stringify(v));
         if (v.mismatches.length > 0) bad++;
       }

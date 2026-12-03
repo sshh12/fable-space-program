@@ -65,6 +65,11 @@ export interface PackOptions {
    * beside the source's files (the derived files themselves). Tiles are never overlaid.
    */
   overlay?: string | null;
+  /**
+   * Which plain files of the directory belong to the set (default: all). The file set of a client build
+   * (`assets-<build>`) is the data under the build's `assets/` directories, not the program chunks beside them.
+   */
+  only?: (relPath: string) => boolean;
   set: string;
   /** `tiles`: the directory holds a TileManifest and its layers; `files`: every file is a plain file. */
   type: 'tiles' | 'files';
@@ -206,7 +211,8 @@ export async function packSet(o: PackOptions): Promise<PackResult> {
   // ---- plain files: everything outside the layer directories (manifest, globals, other files). Read and
   // hashed in the scan (they are few), so the index can carry each file's own hash.
   const layerDirs = new Set(manifest ? Object.keys(manifest.layers) : []);
-  const plainRel = [...new Set([...listFiles(o.dir, layerDirs).filter((r) => !r.split('/').some((p) => p.startsWith('.'))), ...overlaid])].sort();
+  const only = o.only ?? (() => true);
+  const plainRel = [...new Set([...listFiles(o.dir, layerDirs).filter((r) => !r.split('/').some((p) => p.startsWith('.')) && only(r)), ...overlaid])].sort();
   const plainItems = await mapOrdered(plainRel, concurrency, async (rel): Promise<Item> => {
     const abs = plainPath(rel);
     const st = await fsp.stat(abs);
