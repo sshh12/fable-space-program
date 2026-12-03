@@ -1,0 +1,124 @@
+/**
+ * THE IDLE STATE, THE WARM LEVEL (docs/ARCHITECTURE.md 6.2; server/shard/ground.ts), on the host stack, combined
+ * shape, one isolate, asserted from the game process's own metrics (`/ops.json`):
+ *
+ *   a busy server's Deploy (a second pilot on a site whose pads are held), then both pilots give their craft up
+ *   and leave; when nothing has flown, nobody was connected and no vessel was on a clock for the interval the
+ *   shard RESTS: no island, no session, no tick timer (its passes are the heartbeat's), the launch bodies'
+ *   pyramids resident and nothing else of the terrain; the process's CPU and working set over the spell; and
+ *   THE FIRST DEPLOY AFTER THE SPELL against the busy one.
+ *
+ * The interval is the game role's setting, shortened for the suite; the spell is `IDLE_SPELL_S` (60 s by default;
+ * 600 for the one real ten-minute number):
+ *
+ *   STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_IDLE_RELEASE_S=20 npm run stack -- --fresh -- npx vitest run tests/net/server/idle.test.ts
+ *
+ * NOT IN IT (docs/handoff/server-persistence.md): the light level (no isolate), a fate inside the spell, an
+ * expiry that fell due in it, the pinned image's cgroup number. The numbers: out/scratch/server-persistence/idle.json.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { loadLibrary, repoRoot } from '../../../tools/sim/realWorld';
+import { WireClient } from './client';
+import { ops, SCENARIO, type Ops } from './script';
+import { endpoints, servedCommit, sleep, until } from './stack';
+
+const SPELL_S = Number(process.env.IDLE_SPELL_S ?? 60);
+const RELEASE_S = Number(process.env.STACK_GAME_IDLE_RELEASE_S ?? 600);
+const mb = (bytes: number): number => Math.round((bytes / 2 ** 20) * 10) / 10;
+
+describe('the idle state at the warm level: combined shape, host stack', () => {
+  it('the shard rests after the interval; no tick timer, the launch bodies\' pyramids alone; CPU and working set over the spell; the first Deploy after it', async () => {
+    const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, one isolate, idleLevel warm', commit: servedCommit(), idleReleaseS: RELEASE_S, spellS: SPELL_S };
+    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', SPELL_S >= 600 ? 'idle-600.json' : 'idle.json');
+    const write = (): void => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
+    };
+    const defs = await loadLibrary();
+    const scenario = defs.scenarios[SCENARIO]!;
+    const site = defs.sites[scenario.site]!;
+    const launchBodies = [...new Set(Object.values(defs.sites).map((s) => s.bodyId))].sort();
+    const health = (await (await fetch(`${endpoints().api[0]}/healthz`)).json()) as { buildId: string };
+    await until('the game process active', async () => (await ops()).state === 'active', 60_000, 200);
+    const first = await ops();
+    report.rules = first.rules;
+
+    /** A new account connects and deploys on `pad`: how long the socket took to be online, and the Deploy from the request to the island in the client's hands. */
+    const deploy = async (tag: string, pad: string): Promise<{ client: WireClient; vesselId: string; onlineMs: number; deployMs: number }> => {
+      const client = await WireClient.create(`${tag}${Date.now() % 100000}`, health.buildId, first.defsHash);
+      client.connect();
+      const onlineMs = await client.untilOnline(15_000);
+      const enters = client.counts.get('islandEnter') ?? 0;
+      const t0 = performance.now();
+      const seat = await client.spawn({ vehicleId: scenario.vehicle, site: site.id, pad, slot: { kind: 'live' }, name: tag });
+      expect(seat, `${tag} on ${site.id}/${pad}`).toMatchObject({ ok: true });
+      await until(`the island of ${tag} in its client's hands`, () => (client.counts.get('islandEnter') ?? 0) > enters, 10_000, 2);
+      return { client, vesselId: (seat as { vesselId: string }).vesselId, onlineMs, deployMs: performance.now() - t0 };
+    };
+    /** The pilot gives its craft up (it stands on its pad) and its socket closes. */
+    const leave = async (d: { client: WireClient; vesselId: string }): Promise<void> => {
+      await until('the account\'s ships', () => d.client.of('ships').some((m) => m.ships.some((s) => s.vesselId === d.vesselId)), 15_000, 50);
+      const craftId = d.client.of('ships').at(-1)!.ships.find((s) => s.vesselId === d.vesselId)!.craftId;
+      const before = d.client.of('commandResult').length;
+      d.client.command(d.client.tickNow()!, { kind: 'abandon', craftId });
+      await until('the answer to the abandon', () => d.client.of('commandResult').length > before, 10_000, 20);
+      d.client.stop();
+    };
+
+    // A BUSY SERVER'S DEPLOY: the first pilot's request brings the site's pads in; the second finds them held.
+    const pads = [scenario.pad!, ...site.pads.map((p) => p.id).filter((id) => id !== scenario.pad)];
+    const one = await deploy('IDLEA', pads[0]!);
+    const two = await deploy('IDLEB', pads[1]!);
+    const busy = await ops();
+    expect(busy.shard!.ground).toMatchObject({ awake: true, sites: [site.id] });
+    report.busy = { firstOnTheSite: { onlineMs: Math.round(one.onlineMs), deployMs: Math.round(one.deployMs) }, onAHeldSite: { onlineMs: Math.round(two.onlineMs), deployMs: Math.round(two.deployMs) }, rssMB: mb(busy.memory.rssBytes), terrainStoreMB: busy.shard!.terrain ? mb(busy.shard!.terrain.bytes) : null, terrainChargedMB: busy.shard!.terrain ? mb(busy.shard!.terrain.charged) : null, bodies: busy.shard!.terrain ? Object.keys(busy.shard!.terrain.bodies).sort() : null };
+    write();
+
+    // EVERYBODY LEAVES. Nothing flies, nobody is connected, and when no vessel is on a clock any more the interval runs.
+    await leave(one);
+    await leave(two);
+    const tLeft = performance.now();
+    let last: Ops = await ops();
+    await until('the shard at rest', async () => ((last = await ops()), last.universe?.resting === true), (RELEASE_S + 900) * 1000, 2_000);
+    report.restAfterTheLastClientS = (performance.now() - tLeft) / 1000;
+    // (The metrics of a resting shard are the heartbeat's: wait for one that was made at rest.)
+    await until('a metrics sample of the resting shard', async () => ((last = await ops()), last.shard?.ground.awake === false), 120_000, 2_000);
+    const rest = last;
+    expect(rest.shard).toMatchObject({ idle: true, islands: 0, sessions: 0, ground: { awake: false, sites: [], waiting: 0 } });
+    expect(rest.islands).toEqual([]);
+    if (rest.shard!.terrain) {
+      // ONLY THE LAUNCH BODIES' PYRAMIDS: no other body, no pad, no memo charged.
+      expect(Object.keys(rest.shard!.terrain.bodies).sort()).toEqual(launchBodies);
+      expect(rest.shard!.terrain.charged).toBe(0);
+      expect(rest.shard!.terrain.bytes).toBe(launchBodies.reduce((n, id) => n + rest.shard!.terrain!.bodies[id]!.bytes, 0));
+      expect(rest.shard!.terrain.bytes).toBeLessThan(busy.shard!.terrain!.bytes);
+    }
+    report.resting = { rssMB: mb(rest.memory.rssBytes), mainHeapMB: mb(rest.memory.heapUsedBytes), isolateHeapMB: mb(rest.shard!.heapUsedBytes), terrainStoreMB: rest.shard!.terrain ? mb(rest.shard!.terrain.bytes) : null, bodies: rest.shard!.terrain ? Object.keys(rest.shard!.terrain.bodies) : null, restMs: Math.round(rest.shard!.ground.lastRestMs), connections: rest.connections, nextDueUpMs: rest.universe?.nextDueUpMs ?? null };
+    write();
+
+    // THE SPELL: nobody asks anything. One reading before and one after (a reading wakes the isolate for its answer).
+    await sleep(SPELL_S * 1000);
+    const end = await ops();
+    const seconds = (end.mainThread.totals.wallMs - rest.mainThread.totals.wallMs) / 1000;
+    const passes = end.shard!.passes - rest.shard!.passes;
+    const cpuS = (end.cpu.user + end.cpu.system - rest.cpu.user - rest.cpu.system) / 1e6;
+    report.spell = { seconds, vCpu: cpuS / seconds, cpuSeconds: cpuS, mainThreadUtilisation: (end.mainThread.totals.activeMs - rest.mainThread.totals.activeMs) / (seconds * 1000), isolatePasses: passes, transactions: end.store.transactions - rest.store.transactions, rssMB: mb(end.memory.rssBytes), stillResting: end.universe?.resting, leaseRenewals: 'one UPDATE every 5 s (LEASE_RENEW_MS)' };
+    write();
+    expect(end.universe?.resting).toBe(true);
+    // NO TICK TIMER: a control tick is 33 ms; the passes of the spell are the heartbeat's and the two readings'.
+    expect(passes).toBeLessThanOrEqual(Math.ceil(seconds / 5) + 6);
+    expect(cpuS / seconds, 'the game process at rest, vCPU').toBeLessThan(0.02);
+
+    // THE FIRST DEPLOY AFTER THE SPELL, on the pad the first pilot left.
+    const after = await deploy('IDLEC', pads[2] ?? pads[0]!);
+    const awake = await ops();
+    expect(awake.shard!.ground.wakes).toBeGreaterThanOrEqual(2);
+    report.afterTheSpell = { onlineMs: Math.round(after.onlineMs), deployMs: Math.round(after.deployMs), wakeMs: Math.round(awake.shard!.ground.lastWakeMs), siteMs: Math.round(awake.shard!.ground.lastSiteMs), laterThanABusyDeployMs: Math.round(after.deployMs - two.deployMs), laterToOnlineMs: Math.round(after.onlineMs - two.onlineMs) };
+    write();
+    console.log(JSON.stringify(report, null, 1));
+    expect(after.deployMs - two.deployMs, 'the first Deploy after the spell against a busy server\'s, ms').toBeLessThan(3000);
+    after.client.stop();
+  }, (RELEASE_S + SPELL_S + 1200) * 1000);
+});
