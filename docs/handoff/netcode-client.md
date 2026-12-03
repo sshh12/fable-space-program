@@ -5,6 +5,17 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, builder 2, RUNNING (this line is rewritten at its stop). Step (i) of the lead's order is in:
+  `tests/unit/client/replica.test.ts` (`PredictingReplica` alone against a twin island, 10 tests) and
+  `tests/unit/client/conformance.test.ts` (a `NetSession` against `createSession` in the same situation at
+  the same tick, 9 tests). Found by them and mended: the checksum of an operation was never compared; a
+  `NetSession` never predicted its patches again while its craft was integrated; `surfaceTargets` and the
+  mission time were empty (`NetSession.setFlight`). `islandSlow` is taken as a CHECK of the replica (the
+  dilation of an island is the pilot's CLOCK, not that message: see builder 2's notes below when written).
+  The suite on HEAD: 8 files, 141 passed and 1 expected fail; IN THE WORKING TREE the expected fail (the
+  two-pilot line) PASSES since F8's uncommitted change of src/universe/messages.ts (0.659 mm): its marker
+  goes when F8's commit is in.
+
 - 2026-12-02, builder 1, AT ITS STOP. Built and proven: (a) the harness, and of (b) the predicting replica
   (prediction ahead by the lead, the ring and its tail, the log, restore-and-replay, InputAck re-timing,
   IslandOp handling, pose samples, the presentation rule, the visual offsets) with THE ZERO-REVERSAL LINE:
