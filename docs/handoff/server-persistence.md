@@ -1,4 +1,72 @@
-# server-persistence: hand-off (RUNNING STATE; builder 12 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 13 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 13's RUNNING STATE (2026-12-03 from 21:50Z, kept true at every commit; builder 12's list below it stands
+where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 13: (1) the main thread's share per client:
+measure with counts in the unit rig, cut what is re-made work, then the stack's number, both shapes back to back,
+three runs each; (2) what is lost with a dying pass: an unacknowledged sample is either applied or told dropped;
+(3) the kill to the whole rule (the universe's calls are fixed at 95a4279f); (4) what was not run with the worker,
+and builder 11's list; (5) two or more workers wait for the universe; (6) smaller: the rollout case with the
+version-1 island fixture (contact-docking's 2aabb258), review 1's rest, the two untraced things. ADDED BY THE LEAD
+ON THE WAY: request server-persistence-15 (two rule fields of contact, the definitions' hash moves once); the
+wreck's numbers are not comparable across contact-docking's 4565507d.**
+
+MISSES FIRST (builder 13, running; 22:35Z):
+- **NOTHING OF BUILDER 13 IS COMMITTED IN server/ YET.** In the working tree, proven in the unit rig on an export
+  with the files laid over and HELD FOR THE STACK'S "BEFORE" (a stack serves HEAD: the before series must run
+  without them): THE DOOR'S CUT in `server/shard/{core,directory,split}.ts` and `tests/unit/server/split.test.ts`
+  (item 1 below). A STACK SERIES IS RUNNING (`five` three times in each shape, labels before1..3, logs and reports
+  in `out/scratch/server-persistence/b13/`, one line a run in `b13/runs.log`); when it is over the cut is
+  committed.
+- **THE LEAD'S CAUTION ON BUILDER 12's NUMBERS**: its five-pilot numbers of 21:36Z / 21:38Z on 77297b22 and its
+  two-thread runs were taken while the height authority yielded a turn of the event loop by default (cf4f3317 to
+  1f11aa1f at HEAD; the working tree 21:05Z to 21:53Z): they are NOT a before. Builder 13's before and after are
+  on commits at or after 1f11aa1f, each named.
+- **ONE CALL OF THE DOOR A PASS FOR ALL SESSIONS IS BUILT AND NOT IN** (kept aside, `b13/tellAll/`): it makes
+  every session's island part first and tells them in one call, and THAT ORDER IS NOT SAFE WHILE MAKING A
+  SESSION'S CLOCK MESSAGE MARKS THE DIRECTORY (request universe-directory-31 item 2, the universe's to cure, F14
+  next): the mark of the first session's pass then stands, unflushed, before every later session's
+  `DirectoryDocuments.take`, which finds the directory provisional and holds that session's clocks and prompts,
+  every pass, for as long as an earlier session is seated (traced: `b13/clocktrace-*.log`; in today's order the
+  flush of the next session's take writes the mark or finds it unchanged and clears it). On the flight log the
+  only words it moved were six `clock` messages that repeat, word for word, the clock their session held, and
+  203 batches of one `chain` row; a prompt would have been held the same way. It goes in when the universe's
+  cure is named, with the flight log held to the byte.
+- **A FLUSH WITH NOTHING TO CARRY AND A LEVER SAMPLE'S THREE EXCHANGES ARE THE MIRROR'S** (request -31 items 1a,
+  1b): not cut on the server's side (a transport that answers an exchange of the mirror by itself would restate
+  the mirror's status rules outside the universe). The counts below say what they are of a pass.
+
+1. **ITEM 1, MEASURED FIRST (the unit rig, counts; `out/scratch/server-persistence/b13/counts.test.ts`, through
+   at-head PINNED TO 221e81c6, a commit before cf4f3317; the rig's ground is the flat stand-in: no line of
+   src/terrain runs in it).** Five sessions seated on five pads of two sites, 300 passes a row, the directory on
+   the test's thread and the core in a worker; the same flight in one isolate for the batches:
+   | Per pass | five on their pads | one under thrust, four on pads | five under thrust |
+   |---|---|---|---|
+   | exchanges of the mirror | 8.10 (1.62 a session) | 12.99 | 32.61 (6.52 a session) |
+   | ... of them `flush` | 6.05 | 6.07 | 6.11 (one a session and one for the pass) |
+   | ... `holder.report` / `rangeSafety` | 0.02 / 0 | 1.02 / 0.73 | 5.00 / 3.92 |
+   | ... a lever sample (`noteInput`, `holder.acceptInput`, `write`) | 0 | 3.07 | 15.19 (three a sample) |
+   | ... `plan`, `sync` | 1.02, 0.98 | 1.00, 0.98 | 1.00, 0.99 |
+   | calls of the door | 8.10 | 9.74 | 12.36 |
+   | ... `tell` (one a session) | 5.00 | 5.00 | 5.00 |
+   | ... `beginPass`, `sweepDue`, `flushOut` | 1, 1, 1 | 1, 1, 1 | 1, 1, 1 |
+   | ... `durable` (one a batch in this rig: every batch is durable at once) | 0.05 | 1.69 | 4.29 |
+   | batches | 0.05 | 1.69 | 4.30 (both shapes) |
+   | frames to sessions | 1.34 | 2.03 | 5.00 |
+   WHAT IS IN THE BATCHES (`b13/batches.test.ts`, two pilots under thrust): one batch a pass holds the journal
+   and the rows of the step; EVERY OTHER BATCH OF A PASS HOLDS ONE ROW, `{ table: 'chain', key: <the vessel>,
+   row: { headTick, bodyId, r, v, asked: [<tick>] } }`: the directory's record that a coast was read at that
+   tick, written because the session's own clock message was made (409 `chain` rows in the flight log's 563
+   batches). That is request universe-directory-31 item 2, the universe's (the lead, 22:15Z: do not cure it on
+   the server's side; a cure was written here, measured, 563 -> 368 batches with every session's messages the
+   same, and taken out again before any commit).
+2. **THE DOOR'S CUT (in the working tree, held as said above)**: of a pass's calls of the door three need no
+   answer of their own and are no calls any more with the core in a worker: THE PASS'S TIME is read where the
+   directory stands before the pass is handed over (`ToIsland.begun`); WHETHER THE EXPIRY SWEEP IS DUE the core
+   asks its port, whose status answers "none is due" without a message (`MirrorPort.sweepIfDue`); THE PASS'S
+   BATCHES LEAVE when its end is noted, with what the core said up to there (`FromIsland.done.flush`); and THE
+   WRITER'S WORD AT THE HEAD of what arrived is taken on the directory's thread before the pass is handed over.
+   One isolate does what it did (`DirectoryCore` is called as an object). THE FLIGHT LOG TO THE BYTE: to be
+   stated with the commit.
 
 **BUILDER 12's RUNNING STATE (2026-12-03 from 20:25Z, kept true at every commit; builder 11's list below it stands
 where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 12: THE REAL WORKER IN THE GAME PROCESS, in
