@@ -9,11 +9,13 @@
  * uses no WebGPU, so no adapter is asserted; the run goes through the GPU gate as every Chrome run does.
  * Pictures go to out/screens/netcode-client/ and are LOOKED AT before a word about them is written.
  */
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
-import { expectNoErrors, openPage, saveScreenshot, test } from '../../../browser/harness';
+import { appUrl, expectNoErrors, openPage, saveScreenshot, test } from '../../../browser/harness';
 
 const SCREENS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'out', 'screens', 'netcode-client');
 
@@ -160,76 +162,142 @@ test('THE DEVICE IDENTITY IN REAL IndexedDB: the key is kept as a non-extractabl
   await other.close();
 });
 
-test('A REALLY HIDDEN TAB FOR 60 s KEEPS THE BURN: no animation frame comes, the session lives on its worker timers, the server burns on, and the returning tab takes one fresh island', async ({ page, context, pageLog }) => {
+// ------------------------------------------------------------------------------------------ the hidden tab
+
+/** The DevTools protocol over its socket, flat sessions (`sessionId` on a message). */
+interface Cdp {
+  send(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<any>;
+  close(): void;
+}
+
+function connectCdp(url: string): Promise<Cdp> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    let id = 0;
+    const waits = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+    ws.onopen = () =>
+      resolve({
+        send: (method, params = {}, sessionId) =>
+          new Promise((res, rej) => {
+            const n = ++id;
+            waits.set(n, { resolve: res, reject: rej });
+            ws.send(JSON.stringify({ id: n, method, params, ...(sessionId ? { sessionId } : {}) }));
+          }),
+        close: () => ws.close(),
+      });
+    ws.onerror = () => reject(new Error(`no DevTools socket at ${url}`));
+    ws.onmessage = (e) => {
+      const m = JSON.parse(String(e.data));
+      if (m.id === undefined) return;
+      const w = waits.get(m.id);
+      waits.delete(m.id);
+      if (m.error) w?.reject(new Error(String(m.error.message)));
+      else w?.resolve(m.result);
+    };
+  });
+}
+
+/**
+ * HOW A TAB IS REALLY HIDDEN (review 1, the reviewer's method, taken over by builder 8). Playwright switches FOCUS
+ * EMULATION on for every page it drives, in a DevTools session of its own that no other session can switch off,
+ * and an emulated-active page is never hidden, whatever stands in front of it or whether its window is minimised
+ * (builders 5 and 6: this test failed at its precondition under Playwright, headless and in a window). So this
+ * test drives NO Playwright page: it starts the installed Chrome itself, in a window, with a profile of its own
+ * and none of the harness's arguments (a tab behind another gets no animation frame and one timer a second, as
+ * a player's does), speaks the DevTools protocol over its socket, and leaves the lab's tab as a player leaves
+ * one: another tab of the same window comes to the front. The pages are the harness's (the snapshot of HEAD).
+ */
+test('A REALLY HIDDEN TAB FOR 60 s KEEPS THE BURN: no animation frame comes, the session lives on its worker timers, the server burns on, and the returning tab takes one fresh island', async () => {
   test.setTimeout(240_000);
-  await openPage(page, '/labs/net/?mode=burn&rtt=150', { timeoutMs: 120_000 });
-  await page.waitForFunction(() => (window as any).__netLab.ready && (window as any).__netLab.flightSeconds >= 4, undefined, { timeout: 60_000 });
-  const before = await lab<Record<string, any>>(page, '(l) => l.server()');
-  // HOW A TAB IS REALLY HIDDEN UNDER THE HARNESS (builder 6). Two batches of builder 5 waited 15 s behind another
-  // tab, headless and in a window, and the page stayed 'visible': Playwright switches FOCUS EMULATION on for
-  // every page it drives (`Emulation.setFocusEmulationEnabled`: "simulate a focused and active page"), and an
-  // emulated-active page is never hidden, whatever is in front of it. So: (1) the emulation is switched off for
-  // this page over the DevTools protocol and another tab is brought to the front, as a player leaves a tab;
-  // (2) if the page still reads 'visible', its window is minimised (`Browser.setWindowBounds`). The line says
-  // which of the two hid it; if neither does, the test fails here and says so.
-  const cdp = await context.newCDPSession(page);
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-  const other = await context.newPage();
-  await other.goto('about:blank');
-  await other.bringToFront();
-  const isHidden = (ms: number): Promise<boolean> =>
-    page.waitForFunction(() => document.visibilityState === 'hidden', undefined, { timeout: ms, polling: 250 }).then(
-      () => true,
-      () => false,
-    );
-  let hiddenBy = 'another tab in front, focus emulation off';
-  let minimised: number | null = null;
-  if (!(await isHidden(8_000))) {
-    const { windowId } = (await cdp.send('Browser.getWindowForTarget')) as { windowId: number };
-    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } });
-    minimised = windowId;
-    hiddenBy = 'its window minimised (another tab in front with focus emulation off did not hide it)';
-    expect(await isHidden(8_000), 'the page reads visible behind another tab with focus emulation off AND in a minimised window: a tab cannot be hidden under this harness').toBe(true);
+  const exe = [process.env['PROGRAMFILES'], process.env['PROGRAMFILES(X86)'], process.env['LOCALAPPDATA']]
+    .filter((d): d is string => !!d)
+    .map((d) => path.join(d, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+    .find((p) => fs.existsSync(p));
+  expect(exe, 'an installed Chrome (the channel the batch flies)').toBeTruthy();
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'netcode-client-hidden-'));
+  const chrome = spawn(exe!, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1280,800', '--window-position=40,40', 'about:blank'], { stdio: 'ignore' });
+  let cdp: Cdp | null = null;
+  try {
+    const portFile = path.join(profile, 'DevToolsActivePort');
+    for (let i = 0; i < 150 && !fs.existsSync(portFile); i++) await new Promise((r) => setTimeout(r, 100));
+    expect(fs.existsSync(portFile), 'Chrome wrote its DevTools port').toBe(true);
+    const [port, wsPath] = fs.readFileSync(portFile, 'utf8').trim().split('\n');
+    cdp = await connectCdp(`ws://127.0.0.1:${port}${wsPath}`);
+    const c = cdp;
+    const { targetInfos } = await c.send('Target.getTargets');
+    const first = (targetInfos as { targetId: string; type: string }[]).find((t) => t.type === 'page')!;
+    const { sessionId: tab } = await c.send('Target.attachToTarget', { targetId: first.targetId, flatten: true });
+    await c.send('Page.enable', {}, tab);
+    await c.send('Runtime.enable', {}, tab);
+    const ev = async <T>(expression: string): Promise<T> => {
+      const r = await c.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, tab);
+      if (r.exceptionDetails) throw new Error(`in the page: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+      return r.result.value as T;
+    };
+    // (A condition of the page, polled from here: a hidden page's own timers fire once a second, the protocol's evaluation does not wait for them.)
+    const until = async (expression: string, ms: number, what: string): Promise<void> => {
+      const end = Date.now() + ms;
+      for (;;) {
+        if (await ev<boolean>(`!!(${expression})`).catch(() => false)) return;
+        if (Date.now() > end) throw new Error(`${what}: not within ${ms} ms (boot ${await ev<string>('JSON.stringify(window.__netLab?.boot ?? null)').catch(() => '?')}, errors ${await ev<string>('JSON.stringify(window.__test?.errors ?? null)').catch(() => '?')})`);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    };
+    await c.send('Page.navigate', { url: appUrl('/labs/net/?mode=burn&rtt=150') }, tab);
+    await until('window.__netLab && window.__netLab.ready && window.__netLab.flightSeconds >= 4', 90_000, 'the burn page is up and has flown 4 s');
+    const before = await ev<any>('window.__netLab.server()');
+    const stats0 = await ev<any>('window.__netLab.net()');
+    // THE TAB IS LEFT AS A PLAYER LEAVES IT: another tab of the same window comes to the front.
+    const { targetId: other } = await c.send('Target.createTarget', { url: 'about:blank' });
+    await until("document.visibilityState === 'hidden'", 15_000, 'the lab tab is hidden behind another tab of its window');
+    // (Sixty seconds of the wall clock on the page's own record of its visibility.)
+    await until("(() => { const v = window.__netLab.hidden().visibility; const last = v[v.length - 1]; return last.state === 'hidden' && performance.timeOrigin + performance.now() - last.wallMs >= 60000; })()", 120_000, 'sixty seconds hidden');
+    const during = await ev<any>('window.__netLab.server()');
+    const whileHidden = await ev<any>('window.__netLab.hidden()');
+    await c.send('Target.activateTarget', { targetId: first.targetId });
+    await until("document.visibilityState === 'visible'", 15_000, 'the lab tab is in front again');
+    const frames0 = await ev<number>('window.__netLab.net().frames');
+    await until(`window.__netLab.net().frames > ${frames0} + 180`, 30_000, '180 frames after the return');
+    const after = await ev<any>('window.__netLab.server()');
+    const report = await ev<any>('window.__netLab.hidden()');
+    const stats = await ev<any>('window.__netLab.net()');
+    const errors = await ev<string[]>('window.__test.errors');
+    const shot = await c.send('Page.captureScreenshot', { format: 'png' }, tab);
+    fs.mkdirSync(SCREENS, { recursive: true });
+    fs.writeFileSync(path.join(SCREENS, 'hidden-tab-after-return.png'), Buffer.from(shot.data, 'base64'));
+    await c.send('Target.closeTarget', { targetId: other }).catch(() => undefined);
+    const hiddenFrom = report.visibility[1].wallMs as number;
+    const hiddenTo = report.visibility[2].wallMs as number;
+    const linkWhileHidden = (report.link as { wallMs: number; state: string }[]).filter((x) => x.wallMs >= hiddenFrom && x.wallMs <= hiddenTo).map((x) => x.state);
+    const linkAtTheHide = (report.link as { wallMs: number; state: string }[]).filter((x) => x.wallMs < hiddenFrom).pop()?.state;
+    const line =
+      `HIDDEN behind another tab of its window for ${((hiddenTo - hiddenFrom) / 1000).toFixed(1)} s (the page's own record: ${report.visibility.map((v: { state: string }) => v.state).join(' > ')}); animation frames while hidden ${whileHidden.framesWhileHidden}; session timers that ran while hidden ${whileHidden.timersWhileHidden}, the longest gap between two ${Number(whileHidden.longestTimerGapMs).toFixed(0)} ms; ` +
+      `the link at the hide ${linkAtTheHide}, its changes while hidden [${linkWhileHidden.join(', ')}], sockets opened in all ${report.sockets}; THE SERVER'S CRAFT: throttle ${before.vessel.throttle} before, ${during.vessel.throttle} after 60 s hidden, ${after.vessel.throttle} after the return; speed ${before.vessel.speed.toFixed(1)} > ${during.vessel.speed.toFixed(1)} > ${after.vessel.speed.toFixed(1)} m/s; ` +
+      `after the return: islands entered ${report.enters}, resyncs asked ${report.resyncs} ${JSON.stringify(stats.resyncReasons)}, corrections ${stats.corrections.count} (before the hide ${stats0.corrections.count}; the largest ${Number(stats.corrections.maxSize).toFixed(3)} m), RESYNCED ${stats.corrections.resynced}, reversals ${stats.reversals}, levers lost ${stats.inputsLost}; page errors ${JSON.stringify(errors)}`;
+    console.log(line);
+    // IT WAS HIDDEN: the browser gave it next to no animation frame in a minute.
+    expect(report.visibility.map((v: { state: string }) => v.state), line).toEqual(['visible', 'hidden', 'visible']);
+    expect(hiddenTo - hiddenFrom, line).toBeGreaterThanOrEqual(60_000);
+    expect(whileHidden.framesWhileHidden, line).toBeLessThan(10);
+    // THE SESSION LIVED: its timers ran from the worker, never a second apart, and the link never left 'online' on its one socket.
+    expect(whileHidden.timersWhileHidden, line).toBeGreaterThan(100);
+    expect(whileHidden.longestTimerGapMs, line).toBeLessThan(1500);
+    expect(linkAtTheHide, line).toBe('online');
+    expect(linkWhileHidden.filter((s) => s !== 'online'), line).toEqual([]);
+    expect(report.sockets, line).toBe(1);
+    // THE BURN WAS KEPT: the server's throttle stood open and its craft gained speed all the while.
+    expect(during.vessel.throttle, line).toBe(1);
+    expect(after.vessel.throttle, line).toBe(1);
+    expect(during.vessel.speed - before.vessel.speed, line).toBeGreaterThan(20);
+    // THE RETURNING TAB TOOK ONE FRESH ISLAND (13.6: never by fast-forward).
+    expect(report.resyncs, line).toBe(1);
+    expect(report.enters, line).toBe(2);
+    expect(stats.reversals, line).toBe(0);
+    expect(errors, line).toEqual([]);
+  } finally {
+    cdp?.close();
+    chrome.kill();
+    await new Promise((r) => setTimeout(r, 800));
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
-  const hiddenAt = Date.now();
-  // (Sixty seconds of the wall clock, read on the page's own record of its visibility; a timer of a hidden page fires once a second.)
-  await page.waitForFunction(() => {
-    const v = (window as any).__netLab.hidden().visibility;
-    const last = v[v.length - 1]!;
-    return last.state === 'hidden' && performance.timeOrigin + performance.now() - last.wallMs >= 60_000;
-  }, undefined, { timeout: 120_000, polling: 1000 });
-  const during = await lab<Record<string, any>>(page, '(l) => l.server()');
-  const whileHidden = await lab<Record<string, any>>(page, '(l) => l.hidden()');
-  if (minimised !== null) await cdp.send('Browser.setWindowBounds', { windowId: minimised, bounds: { windowState: 'normal' } });
-  await page.bringToFront();
-  await page.waitForFunction(() => document.visibilityState === 'visible', undefined, { timeout: 15_000, polling: 250 });
-  const frames0 = await lab<number>(page, '(l) => l.net().frames');
-  await page.waitForFunction((n) => (window as any).__netLab.net()!.frames > n + 180, frames0, { timeout: 30_000 });
-  const after = await lab<Record<string, any>>(page, '(l) => l.server()');
-  const report = await lab<Record<string, any>>(page, '(l) => l.hidden()');
-  const stats = await lab<Record<string, any>>(page, '(l) => l.net()');
-  const linkWhileHidden = (report.link as { wallMs: number; state: string }[]).filter((x) => x.wallMs >= report.visibility[1].wallMs && x.wallMs <= during.wallMs).map((x) => x.state);
-  const line =
-    `HIDDEN BY ${hiddenBy}; hidden for ${((Date.now() - hiddenAt) / 1000).toFixed(0)} s (the page's own record:${report.visibility.map((v: { state: string }) => v.state).join(' > ')}); animation frames while hidden ${whileHidden.framesWhileHidden}; session timers that ran while hidden ${whileHidden.timersWhileHidden}, the longest gap between two ${whileHidden.longestTimerGapMs.toFixed(0)} ms; ` +
-    `link states while hidden [${linkWhileHidden.join(', ')}], sockets opened in all ${report.sockets}; THE SERVER'S CRAFT: throttle ${before.vessel.throttle} before, ${during.vessel.throttle} after 60 s hidden, ${after.vessel.throttle} after the return; speed ${before.vessel.speed.toFixed(1)} > ${during.vessel.speed.toFixed(1)} > ${after.vessel.speed.toFixed(1)} m/s; ` +
-    `after the return: islands entered ${report.enters}, resyncs asked ${report.resyncs}, corrections ${stats.corrections.count}, RESYNCED ${stats.corrections.resynced}, reversals ${stats.reversals}, link ${stats.messages ? 'up' : ''}`;
-  console.log(line);
-  await saveScreenshot(page, 'netcode-client', 'hidden-tab-after-return');
-  // IT WAS HIDDEN: the browser gave it next to no animation frame in a minute.
-  expect(whileHidden.framesWhileHidden, line).toBeLessThan(10);
-  // THE SESSION LIVED: its timers ran from the worker, never a second apart, and the link never left 'online' on its one socket.
-  expect(whileHidden.timersWhileHidden, line).toBeGreaterThan(100);
-  expect(whileHidden.longestTimerGapMs, line).toBeLessThan(1500);
-  expect(linkWhileHidden.filter((s) => s !== 'online'), line).toEqual([]);
-  expect(report.sockets, line).toBe(1);
-  // THE BURN WAS KEPT: the server's throttle stood open and its craft gained speed all the while.
-  expect(during.vessel.throttle, line).toBe(1);
-  expect(after.vessel.throttle, line).toBe(1);
-  expect(during.vessel.speed - before.vessel.speed, line).toBeGreaterThan(20);
-  // THE RETURNING TAB TOOK ONE FRESH ISLAND (13.6: never by fast-forward).
-  expect(report.resyncs, line).toBe(1);
-  expect(report.enters, line).toBe(2);
-  expect(stats.reversals, line).toBe(0);
-  await expectNoErrors(page, pageLog);
-  await other.close();
 });

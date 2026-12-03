@@ -39,11 +39,7 @@ export default defineConfig({
     trace: 'off',
     video: 'off',
   },
-  // THE HIDDEN-TAB LINE RUNS IN A WINDOW: in headless Chrome a tab behind another stays 'visible' (measured: the
-  // first run waited 15 s for `document.visibilityState` to change and it did not), so a tab cannot be hidden
-  // there. With a window, the tab that is not in front is hidden as a player's is.
-  projects: [
-    { name: 'chrome', grepInvert: /REALLY HIDDEN TAB/ },
-    { name: 'chrome-window', grep: /REALLY HIDDEN TAB/, use: { headless: false } },
-  ],
+  // (THE HIDDEN-TAB LINE drives no page of Playwright's: a page Playwright drives is never hidden, in a window or
+  // without one, because of its focus emulation. The test starts the installed Chrome itself, in a window, and
+  // speaks the DevTools protocol: net.spec.ts. One project.)
 });

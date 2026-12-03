@@ -95,9 +95,14 @@ export interface ServerPose {
  */
 export const CONTACT_DEFAULT = '';
 
-/** The contact stream's settings of this process (`InProcessServer.contact`). */
+/**
+ * The contact stream's settings of this process (`InProcessServer.contact`). A PAGE HAS NO `process`: the lab's
+ * server worker hosts this server in Chrome (labs/net/server.worker.ts), where the stream is the default's
+ * (review 1, finding 1: read unguarded, this line threw in the worker and no flight page came up).
+ */
 export function contactSettings(): { compact: boolean; withhold: boolean } {
-  const list = (process.env['NET_CONTACT'] ?? CONTACT_DEFAULT).split(',');
+  const stated = typeof process !== 'undefined' && process.env ? process.env['NET_CONTACT'] : undefined;
+  const list = (stated ?? CONTACT_DEFAULT).split(',');
   return { compact: list.includes('compact'), withhold: list.includes('withhold') };
 }
 
