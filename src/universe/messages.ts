@@ -1497,6 +1497,14 @@ interface IslandLog {
   /** (batch number, island tick) at the control-tick writes that are not durable yet, and the tick up to which the island is. */
   written: { seq: number; tick: number }[];
   durableTick: number;
+  /**
+   * THE NEWEST CALL MADE ON THE ISLAND WHERE IT STOOD, outside an advance (a pilot's command applied at once, a
+   * directory input, a vessel put in or taken out): the number of the batch that holds its journal row, and the
+   * tick. While that batch is not durable an event of the island says `provisional` whatever its tick, and the
+   * island is not said durable up to that tick (`IslandStream.events`, `durable`).
+   */
+  rowBatch: number;
+  rowTick: number;
   /** The members an `outcome` or a `replace` operation of the latest stamp sent whole, with that stamp (`statesPose`). */
   whole: { tick: number; ids: string[] };
   /** The island is closed and a session that follows it out has still to take what it said (`IslandStream.followOut`): the log goes when the last of them has. */
@@ -1530,6 +1538,8 @@ interface StreamFeed {
   /** What the island said to the session and it has not taken (its events, a fate, the range's clearing), each with its place in the host's sequence. */
   said: Said[];
   durableTick: number;
+  /** The last batch the store had made durable when the session was last told a durable tick (`IslandStream.durable`). */
+  durableBatch: number;
   /** The count of the session's takes (`StreamPlace.pass`). */
   pass: number;
   /** The pilot's vessel when the session was last handed its island (`IslandStream.followOut`: a vessel that is GONE is followed out, one the pilot left is not). */
@@ -1648,13 +1658,13 @@ export class IslandStream implements HostListener {
 
   private log(islandId: string): IslandLog {
     let l = this.logs.get(islandId);
-    if (!l) this.logs.set(islandId, (l = { ops: new Trail(), controls: new Trail(), uncarried: new Trail(), pending: [], written: [], durableTick: -1, whole: { tick: -1, ids: [] }, closed: false }));
+    if (!l) this.logs.set(islandId, (l = { ops: new Trail(), controls: new Trail(), uncarried: new Trail(), pending: [], written: [], durableTick: -1, rowBatch: 0, rowTick: -1, whole: { tick: -1, ids: [] }, closed: false }));
     return l;
   }
 
   private feed(accountId: string): StreamFeed {
     let f = this.feeds.get(accountId);
-    if (!f) this.feeds.set(accountId, (f = { islandId: null, epoch: 0, opCursor: 0, controlCursor: 0, uncarriedCursor: 0, resync: false, enters: new Map(), slowSent: new Map(), slowCursor: 0, nearOrigins: new Map(), lines: [], acks: [], dropped: [], marginMs: null, said: [], durableTick: -1, pass: 0, vesselId: null, leaveTick: null }));
+    if (!f) this.feeds.set(accountId, (f = { islandId: null, epoch: 0, opCursor: 0, controlCursor: 0, uncarriedCursor: 0, resync: false, enters: new Map(), slowSent: new Map(), slowCursor: 0, nearOrigins: new Map(), lines: [], acks: [], dropped: [], marginMs: null, said: [], durableTick: -1, durableBatch: 0, pass: 0, vesselId: null, leaveTick: null }));
     return f;
   }
 
@@ -1726,6 +1736,13 @@ export class IslandStream implements HostListener {
     if (row.kind === 'input') {
       const input = row.input as IslandInput;
       this.journaled = { accountId: input.accountId, seq: input.seq, batch: this.port.writeSeq };
+    }
+    // (A CALL MADE WHERE THE ISLAND STANDS, with the batch that will hold its row: `IslandLog.rowBatch`. The steps and
+    // the rails advances are the ticks themselves, whose batch `advanced` records.)
+    if (row.kind !== 'step' && row.kind !== 'advance' && row.kind !== 'margins' && row.kind !== 'refused') {
+      const at = this.log(islandId);
+      at.rowBatch = this.port.writeSeq;
+      at.rowTick = row.tick;
     }
     // (A pose correction is the island's own `pose` operation: it comes with the operations of its next report.)
     if (row.kind === 'step' || row.kind === 'advance' || row.kind === 'margins' || row.kind === 'pose' || row.kind === 'refused') return;
@@ -1873,7 +1890,12 @@ export class IslandStream implements HostListener {
   events(source: { islandId: string | null; clockId: string; bodyId: string; tick: number }, events: readonly SimEvent[]): void {
     // An island's event is provisional until the island is durable up to its tick (the batch of that control tick
     // is written after the step that made the event); an event of the directory's own, while writes are pending.
-    const provisional = source.islandId !== null ? source.tick > this.durableTickOf(this.log(source.islandId)) : this.provisional;
+    // AND UNTIL THE CALL THAT MADE IT IS DURABLE (the lead's word of 2026-12-03: what is told before it is durable
+    // says so, or an event that is rolled back is a silent reversal by construction). A command applied where the
+    // island stands, and a directory input, make their events at a tick the store may hold already, while their
+    // own journal row is in a batch that is not durable: the flag read the tick alone and said nothing.
+    const l = source.islandId !== null ? this.log(source.islandId) : null;
+    const provisional = l !== null ? source.tick > this.durableTickOf(l) || (l.rowBatch > this.port.durableSeq && !ruleOff('event.rowDurable')) : this.provisional;
     const to = source.islandId !== null ? this.aboard(source.islandId) : [...(this.port.clocks.get(source.clockId)?.members.keys() ?? [])].sort();
     const epoch = source.islandId !== null ? this.port.islands.get(source.islandId)?.epoch ?? 0 : 0;
     // (A stage and the legs are a helm's commands: their event says the tick the command was applied at, which a
@@ -2147,17 +2169,29 @@ export class IslandStream implements HostListener {
 
   /**
    * `durable` (the gateway sends it at 1 Hz): the tick up to which the session's island is durable, when that
-   * has moved since it was last asked; null otherwise. Events up to it are no longer provisional.
+   * has moved since it was last asked; null otherwise. WHAT CLEARS `provisional`: an event the session was told
+   * is durable once a `durable` message that ARRIVES AFTER IT names its tick or a later one. No batch number is
+   * on the wire and none is needed: the events of an advance are of ticks past the durable tick, and for an event
+   * of a call made where the island stood (its tick may be one the session was told durable before, while the
+   * call's row is not) the tick is NOT SAID AGAIN PAST THAT CALL while its row waits, and IS SAID AGAIN, the same
+   * tick if the island has not moved, when the row is durable (`IslandLog.rowBatch`).
    */
   durable(accountId: string): DurableMessage | null {
     const f = this.feed(accountId);
     const islandId = this.islandOf(accountId);
     if (islandId === null) return null;
     const l = this.log(islandId);
-    const tick = this.durableTickOf(l);
-    if (tick <= f.durableTick) return null;
-    f.durableTick = tick;
-    return durableOf(tick);
+    let tick = this.durableTickOf(l);
+    const durable = this.port.durableSeq;
+    const follows = !ruleOff('event.rowDurable');
+    // (A call made where the island stood whose row is not durable: the island is durable up to the tick before it.)
+    if (follows && l.rowBatch > durable) tick = Math.min(tick, l.rowTick - 1);
+    // (Such a call's row became durable since this session was last told: said again, though the tick may be the same.)
+    const again = follows && l.rowBatch <= durable && l.rowBatch > f.durableBatch && l.rowTick <= Math.max(tick, f.durableTick);
+    if (tick <= f.durableTick && !again) return null;
+    f.durableTick = Math.max(tick, f.durableTick);
+    f.durableBatch = durable;
+    return durableOf(f.durableTick);
   }
 
   /**
@@ -2285,6 +2319,8 @@ export class IslandStream implements HostListener {
   private durableTickOf(l: IslandLog): number {
     const durable = this.port.durableSeq;
     for (const w of l.written) if (w.seq <= durable && w.tick > l.durableTick) l.durableTick = w.tick;
+    // (A call made where the island stood whose row is durable: the island is durable up to that call's tick, whether or not it has advanced since.)
+    if (l.rowBatch > 0 && l.rowBatch <= durable && l.rowTick > l.durableTick && !ruleOff('event.rowDurable')) l.durableTick = l.rowTick;
     l.written = l.written.filter((w) => w.seq > durable);
     return l.durableTick;
   }

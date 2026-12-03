@@ -188,6 +188,7 @@ export const RULE_SWITCHES = {
   'link.onePerPair': ['26', 'a second link or meet request to a pilot is opened while the first is unanswered (timeRules.mayPrompt)'],
   'link.retry': ['26', 'a pilot who refused or let lapse a link or meet request is asked again at once (timeRules.mayPrompt)'],
   'fence.calls': ['6.1', 'a holder\'s call with an old epoch is answered: admit, release, toPassive, toReduced, absorb, born, split, decideMerge, completeMerge, fallBehind, holdsAgain (Universe.holds)'],
+  'event.rowDurable': ['15.1', 'an event of a call made where the island stands (a command applied at once, a directory input) says `provisional` by its tick alone: at a tick the store holds it says nothing, though the call\'s own journal row is in a batch that is not durable, and `durable` is not said again when that row is (messages.IslandStream.events, durable)'],
   'lineage.retired': ['3', 'the row of a piece a weld ended is reopened by a vessel that is born under its id: the lineage of the welded piece is gone, and its id names another craft (lineage.bornInIsland)'],
   'fence.writes': ['6.1', 'a row of an island\'s journal and a checkpoint that state an old epoch are written all the same: what a host that is gone still writes is in the journal a restore replays (Universe.write)'],
   'hostGone.fence': ['15.4', 'the islands of a host that is gone keep their epoch: what the dead host still says is taken (hostGone.hostGone)'],
