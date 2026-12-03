@@ -24,6 +24,8 @@ interface Row {
   fftP99: number;
   wakeP99: number;
   reactiveP99: number;
+  /** The mirror's cloud grid (a compute pass of 128 x 72 cells; cloudGridWgsl.ts), median. */
+  gridP50: number;
   waterP99: number;
   waterP50: number;
   lightingP99: number;
@@ -42,16 +44,14 @@ interface Row {
  * fails. The waivers end with the pipeline for the near patches and the quality scaling of the near pass; the
  * refracted bed and the shadow on the shelf are not to be dropped to meet the line (the same decision).
  *
- * ON TOP OF THAT, UNTIL THE OCEAN'S NEXT ROUND (lead decision of 2026-12-02; hand-off section 17.10, item 1): three
- * of the four ceilings stand 0.03 to 0.08 ms higher than "round 3 plus 5 %". The cause: the cloud terms of the
- * sky's mirror (visual round of 2026-12-02: the sea under a deck mirrors the deck) cost the near pass 0.083 ms at
- * the splashdown and 0.079 ms above the coast, UNDER A CLEAR SKY TOO - their arithmetic runs whether a deck is
- * there or not, only the lookups are skipped (the profile below on 49b7a5b9: 0.759 / 0.982 ms as shipped, 0.676 /
- * 0.903 without the terms; 0.688 / 0.888 on 2026-11-12). The cure is that round's first item: the mirror's two
- * cloud lookups on a coarse grid in a small compute pass of the ocean's own (the flat sea's mirrored ray per
- * cell), read by the near pass with one bilinear tap. THE WAIVER EXPIRES WITH THAT ROUND: the ceilings go back to
- * 0.73 (splashdown, near pass), 0.94 (coast, near pass) and 1.03 (coast, the whole ocean: the same pass's 0.08 ms
- * in the sum). Now: 0.76, 0.99 and 1.11.
+ * THE WAIVER OF 2026-12-02 ON TOP OF THAT HAS EXPIRED (round of 2026-12-03; hand-off section 18.2): from the visual
+ * round of 2026-12-02 until this one, three of the four ceilings stood at 0.76, 0.99 and 1.11, because the cloud
+ * terms of the sky's mirror (the sea under a deck mirrors the deck) cost the near pass 0.083 ms at the splashdown
+ * and 0.079 ms above the coast UNDER A CLEAR SKY TOO - their arithmetic ran whether a deck was there or not, only
+ * the lookups were skipped. The mirror's two cloud lookups are now made on a coarse grid in a small compute pass
+ * of the ocean's own (`ocean.cloudGrid`: the flat sea's mirrored ray per screen cell), read by the near pass with
+ * one bilinear tap, and the ceilings are "round 3 plus 5 %" again: 0.73 (splashdown, near pass), 0.94 (coast, near
+ * pass) and 1.03 (coast, the whole ocean, the grid's pass in the sum).
  */
 interface BudgetLine {
   what: string;
@@ -83,7 +83,7 @@ async function measure(page: Page): Promise<Row & { windows: string }> {
         const ps = window.__lab!.renderer.passStats();
         const perf = window.__test!.perf()!;
         const p99 = (n: string): number => ps[n]?.p99 ?? 0;
-        const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake'];
+        const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake', 'ocean.cloudGrid'];
         const water = Object.entries(ps).filter(([n]) => n.startsWith('ocean.') && !separate.includes(n));
         const ocean = Object.entries(ps).filter(([n]) => n.startsWith('ocean.'));
         return {
@@ -92,6 +92,7 @@ async function measure(page: Page): Promise<Row & { windows: string }> {
           fftP99: p99('ocean.fft'),
           wakeP99: p99('ocean.wake'),
           reactiveP99: p99('ocean.reactive'),
+          gridP50: ps['ocean.cloudGrid']?.p50 ?? 0,
           // The near (water) pass: everything of the ocean's but its compute passes and the reactive mask.
           waterP99: water.reduce((a, [, v]) => a + v.p99, 0),
           waterP50: water.reduce((a, [, v]) => a + v.p50, 0),
@@ -129,7 +130,7 @@ async function openCalibrated(page: Page, url: string): Promise<void> {
 }
 
 const fmt = (r: Row & { windows: string }): string =>
-  `ocean ${r.oceanP99.toFixed(3)} p99 / ${r.oceanP50.toFixed(3)} p50 ms (FFT ${r.fftP99.toFixed(3)}, wake ${r.wakeP99.toFixed(3)}, reactive ${r.reactiveP99.toFixed(3)}, water pass ${r.waterP99.toFixed(3)} p99 / ${r.waterP50.toFixed(3)} p50), core.lighting ${r.lightingP99.toFixed(3)} / ${r.lightingP50.toFixed(3)}, ${r.patches} patches, frame p99 ${r.frameP99.toFixed(2)} ms, ballast ${r.ballast.toFixed(2)} ms; windows ocean/water/fft p99: ${r.windows}`;
+  `ocean ${r.oceanP99.toFixed(3)} p99 / ${r.oceanP50.toFixed(3)} p50 ms (FFT ${r.fftP99.toFixed(3)}, wake ${r.wakeP99.toFixed(3)}, reactive ${r.reactiveP99.toFixed(3)}, cloud grid ${r.gridP50.toFixed(3)} p50, water pass ${r.waterP99.toFixed(3)} p99 / ${r.waterP50.toFixed(3)} p50), core.lighting ${r.lightingP99.toFixed(3)} / ${r.lightingP50.toFixed(3)}, ${r.patches} patches, frame p99 ${r.frameP99.toFixed(2)} ms, ballast ${r.ballast.toFixed(2)} ms; windows ocean/water/fft p99: ${r.windows}`;
 
 /**
  * Where the near pass's time goes: the water pass's median with one term switched off at a time
@@ -167,7 +168,7 @@ test('profile of the near pass: the cost of each term at the splashdown and abov
           window.__test!.resetPerf();
           await window.__test!.waitFrames(240);
           const ps = window.__lab!.renderer.passStats();
-          const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake'];
+          const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake', 'ocean.cloudGrid'];
           return Object.entries(ps)
             .filter(([n]) => n.startsWith('ocean.') && !separate.includes(n))
             .reduce((a, [, v]) => a + v.p50, 0);
@@ -184,7 +185,7 @@ test('profile of the near pass: the cost of each term at the splashdown and abov
         window.__test!.resetPerf();
         await window.__test!.waitFrames(240);
         const ps = window.__lab!.renderer.passStats();
-        const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake'];
+        const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake', 'ocean.cloudGrid'];
         return Object.entries(ps)
           .filter(([n]) => n.startsWith('ocean.') && !separate.includes(n))
           .reduce((a, [, v]) => a + v.p50, 0);
@@ -204,7 +205,7 @@ test('profile of the near pass: the cost of each term at the splashdown and abov
           window.__test!.resetPerf();
           await window.__test!.waitFrames(240);
           const ps = window.__lab!.renderer.passStats();
-          const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake'];
+          const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake', 'ocean.cloudGrid'];
           return Object.entries(ps)
             .filter(([n]) => n.startsWith('ocean.') && !separate.includes(n))
             .reduce((a, [, v]) => a + v.p50, 0);
@@ -218,7 +219,7 @@ test('profile of the near pass: the cost of each term at the splashdown and abov
         window.__test!.resetPerf();
         await window.__test!.waitFrames(240);
         const ps = window.__lab!.renderer.passStats();
-        const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake'];
+        const separate = ['ocean.fft', 'ocean.foam', 'ocean.wake', 'ocean.reactive', 'ocean.fieldBake', 'ocean.cloudGrid'];
         return Object.entries(ps)
           .filter(([n]) => n.startsWith('ocean.') && !separate.includes(n))
           .reduce((a, [, v]) => a + v.p50, 0);
@@ -279,12 +280,13 @@ test('ocean GPU budget at 1440p: splashdown, pad-like coast, ascent at 10 km, LE
     expect(coast.fftP99).toBeLessThan(0.3);
     // The lines (unchanged): splashdown 0.9 and the pad 0.8 for the whole ocean, 0.6 for the near pass; the ascent at
     // 10-40 km 0.3; LEO 0.1 (near field inactive: no compute, no draw). Four of them carry a lead waiver; the
-    // ceilings 0.76, 0.99 and 1.11 are 0.73, 0.94 and 1.03 again with the ocean's next round (see BudgetLine).
+    // ceilings are 0.73, 0.94 and 1.03 again (they stood at 0.76, 0.99 and 1.11 from 2026-12-02 until the mirror's
+    // cloud lookups moved to the cloud grid; see BudgetLine).
     const lines: BudgetLine[] = [
-      { what: 'splashdown, near pass', p99: splash.waterP99, p50: splash.waterP50, line: 0.6, strict: true, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.76 } },
+      { what: 'splashdown, near pass', p99: splash.waterP99, p50: splash.waterP50, line: 0.6, strict: true, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.73 } },
       { what: 'splashdown, ocean', p99: splash.oceanP99, p50: splash.oceanP50, line: 0.9, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.9 } },
-      { what: 'coast 60 m, near pass', p99: coast.waterP99, p50: coast.waterP50, line: 0.6, strict: true, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.99 } },
-      { what: 'coast 60 m, ocean', p99: coast.oceanP99, p50: coast.oceanP50, line: 0.8, leadWaiver: { until: WAIVER_UNTIL, ceiling: 1.11 } },
+      { what: 'coast 60 m, near pass', p99: coast.waterP99, p50: coast.waterP50, line: 0.6, strict: true, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.94 } },
+      { what: 'coast 60 m, ocean', p99: coast.oceanP99, p50: coast.oceanP50, line: 0.8, leadWaiver: { until: WAIVER_UNTIL, ceiling: 1.03 } },
       { what: '10 km, ocean', p99: high.oceanP99, p50: high.oceanP50, line: 0.3 },
       { what: 'LEO, ocean', p99: leo.oceanP99, p50: leo.oceanP50, line: 0.1 },
     ];
