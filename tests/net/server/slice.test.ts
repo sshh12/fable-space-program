@@ -206,10 +206,18 @@ describe('the vertical slice: combined shape, host stack', () => {
     const queuedAtFreeze: { seq: number; stamp: number }[] = [];
     /** The script entry of each lever sample, by the client's number of it. */
     const entryOf = new Map<number, number>();
+    /** The samples up to number `upTo` that nothing has answered: no `inputAck`, not on their way at a stop, not acknowledged by a resume. (THE PLAYER MAY PLAY ON while this is waited for: it asks about the samples sent when it was called.) */
+    const unanswered = (upTo: number): number[] => {
+      const byResume = new Set(queuedAtFreeze.map((q) => q.seq));
+      const out: number[] = [];
+      for (let seq = 1; seq <= upTo; seq++) if (!client.answeredSeqs.has(seq) && !onTheirWay.has(seq) && !byResume.has(seq)) out.push(seq);
+      return out;
+    };
     const allAcknowledged = async (when: string): Promise<void> => {
-      await until(`every input acknowledged ${when} (${client.ackedInputs} of ${sentInputs})`, () => client.ackedInputs + lostInFlight + queuedAtFreeze.length >= sentInputs, 3_000, 20).catch(() => undefined);
+      const upTo = sentInputs;
+      await until(`every input acknowledged ${when} (to number ${upTo})`, () => unanswered(upTo).length === 0, 3_000, 20).catch(() => undefined);
       const o = await ops();
-      expect(client.ackedInputs + lostInFlight + queuedAtFreeze.length, `the acknowledgements ${when}: ${JSON.stringify({ acked: client.ackedInputs, lostInFlight, queuedAtFreeze: queuedAtFreeze.length, sentInputs, gateway: o.gateway?.inputs, shard: o.shard?.inputs })}`).toBeGreaterThanOrEqual(sentInputs);
+      expect(unanswered(upTo), `the acknowledgements ${when}: ${JSON.stringify({ acked: client.ackedInputs, lostInFlight, queuedAtFreeze: queuedAtFreeze.length, upTo, sentInputs, gateway: o.gateway?.inputs, shard: o.shard?.inputs })}`).toEqual([]);
     };
     /** Every lever sample as it was sent: the client's number, its stamp, and where the client's clock and the newest frame of the island stood. */
     const sendLog: { seq: number; stamp: number; clock: number; frame: number }[] = [];
@@ -270,13 +278,24 @@ describe('the vertical slice: combined shape, host stack', () => {
 
     /** The game process is stopped by the drain and started again; what must hold of it holds. */
     const restart = async (label: string): Promise<Record<string, unknown>> => {
-      await allAcknowledged(`before the restart ${label}`);
       // THE PLAYER PLAYS ON UNTIL THE PROCESS IS GONE, with no bound but its lead: until builder 9 it stopped at the
       // offset it had flown to while the island flew on to the drain's tick (0.13 s in the run of 2026-12-03
       // 17:09Z), and the samples of that while were sent after the restart, 3 to 19 ticks late. A replay cannot
       // correct: THE ISLAND'S LEVER QUEUE IS KEPT `LEAD_TICKS` DEEP TO THE TICK IT IS FROZEN AT, so the restored
       // island holds its levers for that long after it moves again.
+      // AND IT PLAYS ON THROUGH THIS FUNCTION'S OWN WAITS (builder 10: THE LEVER THAT MOVED in the broken flights of
+      // 2026-12-03 18:14Z and 18:20Z, both frozen at T+45.2 s, both apart at T+57.192 s). Until now the interval
+      // began after the wait for the acknowledgements below, which lasts a batch interval: the player stood still
+      // for about 0.1 s, the island's lever queue ran dry, and the first sample after the pause (number 619,
+      // stamped T+45.167 s) left TWO TICKS ahead of its stamp where the lead is 18. A sample two ticks ahead
+      // reaches the island after its stamp and is applied late; and the `inputAck` that would have said so was
+      // in the batch the drain cut off (it is one of the samples the resume acknowledges alone). The whole flight
+      // of 17:39Z had the same pause and its first sample three ticks ahead.
       const keep = setInterval(() => void play(Number.MAX_SAFE_INTEGER), 4);
+      await allAcknowledged(`before the restart ${label}`).catch((e: unknown) => {
+        clearInterval(keep);
+        throw e;
+      });
       const before = await ops();
       const tStop = performance.now();
       // The client's network is down from here: it cannot resume before it is let.
@@ -343,6 +362,10 @@ describe('the vertical slice: combined shape, host stack', () => {
       for (let seq = 1; seq <= durable; seq++) {
         if (client.answeredSeqs.has(seq)) continue;
         queuedAtFreeze.push({ seq, stamp: stamps.get(seq)! });
+        // WHETHER SUCH A SAMPLE WAS APPLIED AT ITS STAMP NOBODY TELLS (its `inputAck`, with `late`, was never sent):
+        // the test holds that it was SENT with most of its lead, so that it cannot have been late unseen.
+        const sentAt = sendLog.find((s) => s.seq === seq);
+        expect(sentAt === undefined ? 0 : sentAt.stamp - sentAt.clock, `sample ${seq}, acknowledged by the resume alone, was sent this many ticks ahead of its stamp (the lead is ${LEAD_TICKS})`).toBeGreaterThanOrEqual(LEAD_TICKS / 2);
         expect(stamps.get(seq)!, `sample ${seq}, acknowledged by the resume alone, was stamped ${held.tick - stamps.get(seq)!} ticks before the tick the island froze at (the writer's interval is ${BATCH_TICKS} ticks)`).toBeGreaterThan(held.tick - BATCH_TICKS - 2 * CONTROL_TICK_STEPS);
       }
       void lastControls;
