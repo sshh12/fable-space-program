@@ -647,6 +647,34 @@ menu's legs); the flight is whole.
    app-integration-16; the app's side: menu.ts `turntableVessel` takes a vessel with `presentation: true`).
 9. pad-pools.spec.ts test 2 once more alone on a quiet machine (the lead's word; section 9).
 
+## 6b. WHAT IS LEFT AFTER BUILDER 2, IN ORDER (it supersedes section 6 where they differ; section 0's table says what is not met)
+
+1. REQUESTS OF THE BUILDER "cold-start" TO src/app (docs/requests/app-integration-<n>.md, as they come: the
+   lead's word is that they go ahead of calibration). What the app can do by itself for Play is one thing: offer
+   the title's key when the MENU's data is in (game.ts `viewPending` waits for the sky's cube, the sound and
+   every feature today), and start the features' data together instead of one after the other (`featureInit`).
+2. THE CALIBRATION'S HOST (UNSTARTED; the acceptance's second line). docs/handoff/capability-settings.md
+   section 10 is the list; labs/bench/main.ts (lines 136 to 420) is the reference host. What it needs of the
+   app: a session per shot (`createSession(defs, shot.scenario, { terrain })` on the page's own height
+   authority, drawn instead of the menu's session for the shot's frames and disposed after: game.ts reads
+   `sim` in one place per frame, `sim.advance` and `sim.snapshot()`, so a `shotSession` beside it is the
+   smallest form), the chase or the cockpit rig on that session's craft, `renderer.setQuality` owned by the
+   run, `hidden` and `resized` from the page, `canvasSettled()` and `appliedProfile()`; then the first Play's
+   probe (`runProbe` when the title's scene is idle), `storeProbe` / `storeCalibration`, the probe check, the
+   Settings screen's re-run (graphics.ts `calibration.run` is null today), and the two runs of the acceptance
+   (a clean profile chooses Ultra; with the GPU ballast flag a lower profile that holds 60 fps).
+3. THE v2 BUDGET COLUMNS as a spec (menu and turntable, transit, map: tests/browser/app/app.perf.spec.ts has
+   the direct path's columns), and "the page never stalls" as a spec of its own on the menu's legs (the
+   mission's menu opening prints them per leg today: tests/browser/app/menuDriver.ts has everything it needs).
+4. M2 (leave and resume) once more, M1 to M4 in one batch; the gate's built-page spec once on HEAD
+   (tests/browser/gate/built.spec.ts: a built page now asks for `/endpoints.json` after the gate has passed).
+5. The mission's lunar leg again when request -20 names its commit (the sky's 617 ms came by URL and not
+   through the menu); the URL flight again for its map pictures (it has none: the spec takes three views now).
+6. The stage view drawn apart on the turntable (menu.ts `display.want`: built, eased over 0.8 s, never seen:
+   the shell asks for it with `exploded`), and a display craft when every pad of the home site is taken (the
+   vehicle is then listed over the planet).
+7. A resume of a ship about another body than the menu's planet (builder 1's note stands).
+
 ## 7. NOT MET (said plainly)
 
 - THE BROWSER MISSION: not flown, by URL or through the menu.
