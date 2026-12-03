@@ -86,4 +86,56 @@ describe('migration by value', () => {
     expect(moved.journalRows).toBeGreaterThan(0);
     expect(moved.journalRows).toBeLessThan(stayed.journalRows);
   });
+
+  /** A pilot who moves the throttle in every slice, each sample stamped six ticks ahead (it waits in the island's queue); the island migrates after `migrateAfter` seconds. */
+  async function levers(migrateAfter: number | null): Promise<{ hashes: string[]; seqs: number[]; fates: string[]; carried: [string, number][] | null }> {
+    const rg = await hostRig(undefined, { recordOps: true, padDuties: false });
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+    const islandId = rg.seat('ann', 'alpha').islandId;
+    let host = rg.host;
+    const hashes: string[] = [];
+    const seqs: number[] = [];
+    const fates: string[] = [];
+    let carried: [string, number][] | null = null;
+    for (let k = 0; k < 80; k++) {
+      if (migrateAfter !== null && k === migrateAfter * 10) {
+        const first = host;
+        const moving = first.emigrate(islandId)!;
+        carried = moving.inputSeqs ?? null;
+        const second = new UniverseHost({
+          universe: portOver(rg.u),
+          terrain: first.terrain,
+          recordOps: true,
+          padDuties: false,
+          materialise: (rec) => {
+            const at = first.vesselOf(rec.id);
+            return at ? cloneVessel(at.vessel) : null;
+          },
+        });
+        second.immigrate(moving);
+        host = second;
+      }
+      const h = host.islands.get(islandId)!;
+      const answer = host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.2 + 0.1 * (k % 5) }), sasHold: null }, h.island.tick + 6);
+      seqs.push(answer.seq);
+      fates.push(answer.fate ?? 'none');
+      rg.time.advance(100);
+      host.run({ upMs: rg.time.upMs() });
+      hashes.push(`${h.island.tick} ${host.islands.get(islandId)!.island.hash()}`);
+    }
+    return { hashes, seqs, fates, carried };
+  }
+
+  it('a migrated island numbers its pilot\'s inputs on from the sending host\'s (request universe-directory-25): levers stamped ahead in every slice, before and after the move, and the island has the hash of the one that never moved at every slice; no number is issued twice', async () => {
+    const stayed = await levers(null);
+    const moved = await levers(3);
+    expect(stayed.fates.every((f) => f === 'queued')).toBe(true);
+    expect(moved.fates).toEqual(stayed.fates);
+    // The sending host had numbered thirty inputs of the pilot: the receiving host is handed that, and goes on at 31.
+    expect(moved.carried).toEqual([['ann', 30]]);
+    expect(moved.seqs).toEqual(stayed.seqs);
+    expect(moved.seqs).toEqual(Array.from({ length: 80 }, (_, k) => k + 1));
+    const first = moved.hashes.findIndex((h, i) => h !== stayed.hashes[i]);
+    expect(first, `first slice at which the migrated island differs: ${first} (${moved.hashes[first]} / ${stayed.hashes[first]})`).toBe(-1);
+  });
 });

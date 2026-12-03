@@ -224,6 +224,14 @@ export interface MigratingIsland {
   seq: number;
   /** The pilots' inputs the sending host told 'queued' that the island still holds in its queue (`UniverseHost.dropQueued`); absent when there are none. */
   queued?: { accountId: string; seq: number; vesselId: string; stampTick: number; tick: number }[];
+  /**
+   * The number of the last input of every account the island knows (a pilot aboard one of its vessels, an account
+   * with an input in its queue), as the sending host issued it: the receiving host numbers that account's next
+   * input after it. The island's queue, its order of the inputs of one tick and its hash stand on those numbers,
+   * and `(account, number)` names an input once across a migration (an acknowledgement, a `dropped`). Absent
+   * when no such account has given an input.
+   */
+  inputSeqs?: [accountId: string, seq: number][];
 }
 
 /** The seats of a vessel the directory holds with its pilots aboard (`UniverseHost.carried`). */
@@ -3749,6 +3757,13 @@ export class UniverseHost {
       out.queued = queued.map((q) => ({ ...q }));
       this.queuedInputs.delete(islandId);
     }
+    // THE NUMBER OF THE LAST INPUT OF EVERY ACCOUNT THE ISLAND KNOWS (request universe-directory-25): a host numbers
+    // an account's inputs itself, the island's queue and its order of inputs of one tick carry those numbers, and
+    // `(account, number)` names an input once. The pilots aboard its vessels and whoever has an input queued in it.
+    const accounts = new Set<string>(queued ? queued.map((q) => q.accountId) : []);
+    for (const m of h.island.members) for (const p of this.u.pilotsAboard(m.vessel.id, true)) accounts.add(p.accountId);
+    const numbered = [...accounts].sort().filter((accountId) => this.inputSeq.has(accountId));
+    if (numbered.length > 0) out.inputSeqs = numbered.map((accountId): [string, number] => [accountId, this.inputSeq.get(accountId)!]);
     h.island.dispose();
     this.islands.delete(islandId);
     this.islandsVersion++;
@@ -3778,6 +3793,12 @@ export class UniverseHost {
     this.islands.set(h.id, h);
     this.islandsVersion++;
     if (m.queued && m.queued.length > 0) this.queuedInputs.set(h.id, m.queued.map((q) => ({ ...q })));
+    // (The accounts' input numbers go on from where the sending host left them: written with the next batch, as every number the host issues from.)
+    for (const [accountId, seq] of m.inputSeqs ?? []) {
+      if (seq <= (this.inputSeq.get(accountId) ?? 0)) continue;
+      this.inputSeq.set(accountId, seq);
+      this.seqUnwritten.add(accountId);
+    }
     for (const [id, order] of m.orders) {
       if (this.orders.has(id)) continue;
       this.orders.set(id, order);
