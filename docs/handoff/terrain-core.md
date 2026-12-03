@@ -447,3 +447,103 @@ Full list: `docs/handoff/lead-baseline.md`.
   farms, crawlerway, the building west of the pad; edges ragged by 60 % over 60 m). Tests:
   `tests/unit/terrain-core/pad.test.ts` (exactly flat core and turned area, the relief share, natural beyond
   the blend, ragged disc edge, the repository's shape valid).
+
+## Request app-integration-33: a body's load never holds the thread (2026-12-03) - A RUNNING STATE
+
+THE STATE (these lines are true at every commit of this section; the newest commit is the truth):
+
+- BUILT AND COMMITTED: the intake (`src/terrain/intake.ts`, used by `src/terrain/tileStore.ts`; options
+  `yieldTurn` and `intakeSliceBytes` and `diagnostics().intake` on the provider), its unit proof in counts
+  (`tests/unit/terrain-core/intake.test.ts`, 8 tests) and the measuring tool (`tools/terrain-core/intake-probe.ts`).
+- GREEN ON THE WORKING TREE BEFORE THE COMMIT: `npx vitest run tests/unit/terrain-core tools/dev/boundaries.test.ts
+  src/terrain` 23 files, 310 tests (the terrain guard among them, not re-recorded); typecheck:paths OK for
+  src/terrain, tools/terrain-core, tests/unit/terrain-core; check-stubs OK.
+- THE GOLDEN FLIGHT DID NOT MOVE, flown on the working tree before the commit (the mission does not start
+  through at-head; other builders' uncommitted files were in that tree): `node tools/dev/heavy.mjs --class=cpu --
+  npm run test:mission` 38 of 39, the step count 596,915 and the state hash d534fd6218d2189d on their own lines
+  green, "every terrain query on final data" and the replay on late tile I/O green; the one red is the two
+  tile-identity lines that wait for the user. Never run with MISSION_UPDATE_GOLDEN; tests/mission/golden.json
+  untouched (log out/scratch/terrain-core/mission-worktree-1.log).
+- NOT RUN YET AT THIS COMMIT: the suites through at-head (tests/unit/terrain-core, tests/unit/session,
+  tests/universe), and THE BROWSER RUN (the proof of the request's line: the pages of a browser run are a
+  snapshot of the latest commit, so it can only follow this commit). Until that run nothing here says the line
+  "no display interval of 33 ms or more" is held in a browser.
+- THE REQUEST FILE is not answered yet (docs/requests/app-integration-33.md stays `open` until the browser run).
+
+### The measurement (headless, Node 24, this machine beside other builders' runs; `npx tsx tools/terrain-core/intake-probe.ts`)
+
+A provider over data/tiles made with `preload: []`, a tile source that holds every file in memory and answers
+every ask at once, `loadBody('earth')` then `loadBody('moon')`, an async hook counting the turns of the event loop
+and the promise jobs. BEFORE the intake (logs out/scratch/terrain-core/probe-before-*.log):
+
+- the Earth is 1,020 tiles (510 heights, 510 land cover), the Moon 510: 99,664,245 B of files, 170,317,560 B
+  inflated. (The app's 1,654 reads and 103 MB are these and the pad's disc of the flight.)
+- THE EARTH'S LOAD: 8,171 turns of the event loop (eight ZLIB callbacks a tile) and 40,811 promise jobs (40 a
+  tile); the Moon's 5,111 turns and 25,511 jobs (ten and 50 a tile). The thread was busy 705 of 742 ms (95 %).
+- NO TURN IS LONG, AND NOTHING ELSE GETS ONE: the turns' median 0.02 ms, p99 0.7 ms; the one long turn is the call
+  itself when every answer is there at once (63 to 88 ms: 6,121 promise jobs that begin 1,020 decompression
+  streams in one run of jobs). A chain of immediates beside the load (what a frame or a timer would get) had TEN
+  turns in the whole load, waited 300 to 328 ms for one, and saw up to 510 tiles become resident between two.
+  With one answer a task (`--arrival=task`) the same: 11 turns, 319 ms, 509 tiles.
+- THE WORK BY ITS PARTS, each alone over the same files, a tile: inflate 0.31 to 0.41 ms (Node does it on its
+  thread pool; a browser's `DecompressionStream` on the thread that asks), the delta decode to metres 0.07 to
+  0.09 ms, the quantisation back to counts 0.065 to 0.08 ms, the seams 0.12 to 0.17 ms of a height tile. About
+  half a millisecond of the thread a tile: 0.75 s for the two bodies, which is the stall the browser showed (nine
+  frames, 0.65 s).
+- NOT IN THE LOAD: the collision memo (`loadBody` allocates none; a disc's request does, in one allocation), the
+  field by place (decoded at the first `stableSurfaceBoundAt`, not measured here).
+
+So the cause is as the request says: not one long task but thousands of short ones, each answer decoded where it
+arrived, queued ahead of every frame.
+
+### The cure: (a), slices of a stated size with a real task boundary between them
+
+- AN ANSWER ONLY WAITS (`TileIntake.enter`): nothing is decoded in the task it arrived in. A SLICE admits the
+  arrivals that wait, in their order, up to `sliceBytes` of decoded samples (one at least); they are inflated,
+  decoded and placed (seams) together; when the last has left, a turn of the event loop is asked for and the
+  next slice begins in it. Every ask of a request still leaves in the call (a reader of packs merges the ranges
+  of one turn). `loadBody`'s promise resolves when every tile is resident, as before; `cache.pending`,
+  `residency[..].state` and `bodyLoaded` mean what they meant.
+- THE SIZE: `INTAKE_SLICE_BYTES` = 268,324 B of decoded samples = two height tiles or four of land cover, on a
+  page and in its workers (about a millisecond of the thread). In Node `INTAKE_SLICE_BYTES_NODE` = sixteen height
+  tiles: there the inflate runs on the thread pool and a slice's width is how many inflate at once (the creation
+  of the default provider over the files, the median of five in turn: 624 ms with everything taken up as it
+  waits, 588 ms at sixteen, 694 ms at four, 809 ms at two; `intake-probe.ts --creation`). The context is told by
+  its channel's port (Node's can be let go of); `intakeSliceBytes` overrides.
+- THE TURN: a message posted to a channel of the intake's own (one channel a context), in a page, a worker and
+  Node alike. NOT A TIMER: tools/dev/boundaries.test.ts forbids `setTimeout`, `setImmediate` and
+  `queueMicrotask` in the headless packages and is green; a posted message is none of them, is no function of
+  time, and no answer depends on when it comes (the same-bits tests). THE LEAD SHOULD KNOW that this is a
+  deferral inside a headless package all the same: if the rule is read as "no deferral at all", the turn must be
+  handed in by the host (`TerrainProviderOptions.yieldTurn` exists for it) and src/app passes it. In Node the
+  port is held (`ref`) only while a turn is due, so a tool still ends when it is done.
+- AFTER (the same probe, the page's slice, logs out/scratch/terrain-core/probe-after-*.log): the chain of
+  immediates beside the Earth's load has 8,375 to 9,597 turns (ten before), sees AT MOST 4 TILES become resident
+  between two (510 before) and waits 4.4 to 8.5 ms at the longest (300 to 328 ms before): that longest wait is
+  the call itself, the 1,020 asks of the pyramid made in one turn (3.4 to 6.9 ms with the hook), which is left
+  as it is. 383 slices for the Earth, 255 for the Moon.
+- (b) THE DECODE IN THE READER'S WORKER IS NOT BUILT AND NOT ASKED FOR: the dev server's page has no reader (its
+  source fetches plain files on the main thread), so (b) cannot hold the line there, and (a) is needed with (b)
+  too (the seams are this thread's). What (b) would still buy on the production page: the thread's work for
+  the two bodies from about 0.75 s to about 0.13 s (the seams alone). No request to cold-start is written.
+- (c) FEWER, LARGER HAND-OVERS: not needed for the cause found (an arrival now costs a push to a queue).
+
+### The proof in counts (tests/unit/terrain-core/intake.test.ts; no line is a time)
+
+- the intake alone: nothing is admitted before its own turn however many turns pass; slices of 100+100, 100,
+  250 (alone: larger than the bound), 50 x 4, 50+10 at a bound of 200; no turn is asked for while one arrival
+  of the slice is open;
+- the turn is a later task (not after 1,000 promise jobs), one message a turn in the order asked, one channel a
+  context, Node's port held only while a turn is due; the sizes are 268,324 and 2,146,592 B;
+- a load over a source that answers every ask at once, the page's slice: every ask of the pyramid left before
+  the first turn and nothing was resident then; between two turns at most 268,324 B and 4 tiles became resident,
+  seen at the turns themselves and from a chain of immediates beside the load; turns = slices; with no turn
+  given 126 answers wait, 0 are resident and the body is `loading`; one turn admits exactly two height tiles;
+- THE SAME BITS: every sample, scale, offset, range and seam state of every resident tile (sha-256 over the
+  store) is the same at a tile a turn, the page's slice, Node's slice and everything at once, with the answers
+  as asked, reversed and at once - on the fixture (mixed scales: the seams write) and on THE BAKED EARTH AND MOON
+  (1,020 and 510 tiles: the page's slice with the answers reversed against everything as asked); a provider's
+  heights at four bands, its collision heights and normals, bounds and cached tiles are the same at the page's
+  slice as with everything at once;
+- a body released while 126 answers wait leaves nothing and loads again; a file that is no tile fails its
+  request and the intake stays open.

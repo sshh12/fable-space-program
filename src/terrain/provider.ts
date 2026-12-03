@@ -49,6 +49,13 @@
  * cost outside it, as in v1. A request that does not fit beside what is pinned is refused with nothing changed:
  * `loadBody` and `loadDisc` resolve to the contract's over-budget result, the v1 forms (`ensureLoaded`,
  * `prepareTile`) reject with the store's `TileBudgetError`.
+ *
+ * A LOAD NEVER HOLDS THE THREAD (request app-integration-33; intake.ts). Every ask of a request is made in the
+ * call; what the source answers is taken up in slices of a stated size (`intakeSliceBytes`: on a page two height
+ * tiles of decoded samples, `INTAKE_SLICE_BYTES`), each in a task of its own with a turn of the event loop given
+ * back before the next (`yieldTurn`), so a page draws its frames while a body's pyramid of a thousand tiles
+ * arrives at once. The request's promise resolves when every tile of it is resident, as before;
+ * `diagnostics().intake` counts the slices and the most one of them took up.
  */
 import type { DefLibrary } from '../core/contracts/defs';
 import { TerrainNotLoadedError } from '../core/contracts/terrain';
@@ -59,6 +66,7 @@ import { TileBaker, type GeometryBake, type NormalMaterialBake } from './baker';
 import { BodyTerrain } from './body';
 import { CollisionSurface } from './collision';
 import { tangentBasis } from './discTiles';
+import { TileIntake, type IntakeStats, type YieldTurn } from './intake';
 import { PROVEN_FIELDS } from './provenFields';
 import { PROVEN_HOME_FIELDS } from './provenFieldsHome';
 import { PROVEN_SURFACES } from './provenSurfaces';
@@ -97,6 +105,19 @@ export interface TerrainProviderOptions {
    * (src/terrain/sharedStore.ts; ARCHITECTURE 10.5). Manifests still come from the tile source.
    */
   sharedStore?: SharedTileStore;
+  /**
+   * How a turn of the event loop is given back between two slices of the intake (the module comment: A LOAD
+   * NEVER HOLDS THE THREAD). Default: the context's own (`defaultYieldTurn`, intake.ts: a message posted to a
+   * channel, on a page, in a worker and in Node). It must resolve in a later task, never in the same run of
+   * promise jobs.
+   */
+  yieldTurn?: YieldTurn;
+  /**
+   * The bound of a slice of the intake, bytes of decoded samples. Default: the context's (`defaultSliceBytes`,
+   * intake.ts): `INTAKE_SLICE_BYTES` (two height tiles) on a page and in its workers, `INTAKE_SLICE_BYTES_NODE`
+   * (sixteen) in Node. The answers are the same at every size.
+   */
+  intakeSliceBytes?: number;
 }
 
 /** Products and preparation for the renderer's tile workers. */
@@ -131,6 +152,8 @@ export interface TerrainDiagnostics {
   seamWrites: Record<string, number>;
   /** `bytes`: decoded tiles, resident and in flight; `charged`: the collision memos of lazy bodies; the two together stay within `budget`. */
   cache: { tiles: number; resident: number; pending: number; bytes: number; budget: number; charged: number };
+  /** The intake's slices so far (intake.ts): how many, what they took up, the most one took, and what waits now. */
+  intake: IntakeStats;
   /**
    * Per served body: 'preloaded', 'loaded' (lazy, held), 'loading' or 'unloaded', the slots holding a lazy one and
    * the bytes of the budget it takes (its tiles and, for a lazy body, its charged collision memo).
@@ -261,7 +284,7 @@ const NOTHING_RESIDENT: TerrainResidency = { residentLevel: -1, availableLevel: 
 const memoOwner = (bodyId: string): string => `memo:${bodyId}`;
 
 export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSource, opts: TerrainProviderOptions = {}): Promise<TerrainAuthority> {
-  const store = new TileStore(tileSource, opts.cacheBytes ?? DEFAULT_CACHE_BYTES, opts.sharedStore ?? null);
+  const store = new TileStore(tileSource, opts.cacheBytes ?? DEFAULT_CACHE_BYTES, opts.sharedStore ?? null, new TileIntake(opts.yieldTurn, opts.intakeSliceBytes));
   const sites = Object.values(defs.sites);
   const ids = (opts.bodies ?? Object.keys(defs.bodies).filter((id) => defs.bodies[id]!.terrain !== null)).slice().sort();
   for (const id of ids) {
@@ -758,7 +781,7 @@ export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSo
           ? { state: 'preloaded', holders: [], bytes }
           : { state: l.loading !== null ? 'loading' : b ? 'loaded' : 'unloaded', holders: [...l.holders].sort(), bytes };
       }
-      return { vertexEvaluations, collisionTiles, collisionMemoBytes, prewarmWork, prewarm, seamWrites, cache: store.stats(), residency, unloadedQueries: { ...unloadedQueries } };
+      return { vertexEvaluations, collisionTiles, collisionMemoBytes, prewarmWork, prewarm, seamWrites, cache: store.stats(), intake: store.intakeStats(), residency, unloadedQueries: { ...unloadedQueries } };
     },
 
     cachedTiles(): string[] {

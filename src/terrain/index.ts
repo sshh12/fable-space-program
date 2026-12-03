@@ -4,6 +4,8 @@
  */
 export { createTerrainProvider } from './provider';
 export type { HeightParts, TerrainAuthority, TerrainBaker, TerrainDiagnostics, TerrainProviderOptions } from './provider';
+export { defaultSliceBytes, defaultYieldTurn, INTAKE_SLICE_BYTES, INTAKE_SLICE_BYTES_NODE } from './intake';
+export type { IntakeStats, YieldTurn } from './intake';
 export type { GeometryBake, NormalMaterialBake } from './baker';
 export { AO_GAIN } from './baker';
 export { createFetchTileSource, validateTileManifest } from './tileSource';

@@ -8,11 +8,15 @@
  *  - Pins: permanent tiles (the resident pyramid levels) and per-slot pins (`ensure(..., slot)`); a new
  *    request for a slot replaces that slot's previous pin set.
  *  - Lookups are synchronous; loading is asynchronous through a TileSource.
+ *  - What the source (or the shared store) answers is taken up in the intake's slices (intake.ts): an answer is
+ *    never decoded or placed in the task it arrived in, and between two turns of the event loop lies the work of
+ *    one slice at most. Every ask of a request is still made inside the call.
  */
 import type { FaceId } from '../core/geo/cubeSphere';
 import type { TileSource } from '../core/contracts/terrain';
 import { decodeTileFile, HEIGHT_TILE_BORDER, HEIGHT_TILE_STORED, IMAGE_TILE_SIZE } from '../core/geo/tileCodec';
 import type { LayerCoverage } from './coverage';
+import { TileIntake, type IntakeStats } from './intake';
 import type { SharedTileStore } from './sharedStore';
 import { tileNumber } from './util';
 
@@ -29,6 +33,8 @@ export class LayerRef {
   onResident: ((e: TileEntry) => void) | null = null;
   readonly maps: Map<number, TileEntry>[] = [];
   readonly bytesPerTile: number;
+  /** Bytes of a tile's decoded samples (what the intake counts a slice in). */
+  readonly sampleBytes: number;
 
   constructor(
     readonly tileset: string,
@@ -39,8 +45,8 @@ export class LayerRef {
     readonly channels: number,
   ) {
     for (let l = 0; l <= coverage.maxLevel; l++) this.maps.push(new Map());
-    this.bytesPerTile =
-      ENTRY_OVERHEAD + (kind === 'height' ? HEIGHT_TILE_STORED * HEIGHT_TILE_STORED * 2 : IMAGE_TILE_SIZE * IMAGE_TILE_SIZE * channels);
+    this.sampleBytes = kind === 'height' ? HEIGHT_TILE_STORED * HEIGHT_TILE_STORED * 2 : IMAGE_TILE_SIZE * IMAGE_TILE_SIZE * channels;
+    this.bytesPerTile = ENTRY_OVERHEAD + this.sampleBytes;
   }
 }
 
@@ -131,7 +137,14 @@ export class TileStore {
     readonly budgetBytes: number,
     /** The shard-wide decoded-tile store the tiles are read from instead of the source (ARCHITECTURE 10.5), if any. */
     private readonly shared: SharedTileStore | null = null,
+    /** Where the answers wait and are taken up in slices (intake.ts). */
+    private readonly intake: TileIntake = new TileIntake(),
   ) {}
+
+  /** What the intake has taken up so far, and what waits. */
+  intakeStats(): IntakeStats {
+    return this.intake.stats();
+  }
 
   /** Bytes an entry costs this cache: the decoded tile, or only the bookkeeping when the tile lives in a shared store. */
   private cost(e: TileEntry): number {
@@ -339,28 +352,36 @@ export class TileStore {
     try {
       const bytes = await this.source.tile(e.ref.tileset, e.ref.layer, key);
       if (bytes === null) throw new Error(`tile ${e.ref.tileset}/${e.ref.layer}/${e.face}/${e.level}/${e.x}/${e.y}: the tile source returned no data for a tile the manifest promises`);
-      const raster = await decodeTileFile(bytes);
-      if (e.removed) return;
-      if (e.ref.kind === 'height') {
-        if (raster.kind !== 'height' || raster.width !== HEIGHT_TILE_STORED || raster.height !== HEIGHT_TILE_STORED || raster.border !== HEIGHT_TILE_BORDER)
-          throw new Error(`tile ${e.ref.tileset}/${e.ref.layer}/${e.face}/${e.level}/${e.x}/${e.y}: expected a ${HEIGHT_TILE_STORED}x${HEIGHT_TILE_STORED} FRT1 height tile with a 1-sample border`);
-        const n = raster.heights.length;
-        const q = new Int16Array(n);
-        const inv = 1 / raster.scale;
-        for (let i = 0; i < n; i++) q[i] = Math.round((raster.heights[i]! - raster.offset) * inv);
-        e.q = q;
-        e.scale = raster.scale;
-        e.offset = raster.offset;
-        e.hMin = raster.hMin;
-        e.hMax = raster.hMax;
-      } else {
-        if (raster.kind !== 'u8' || raster.width !== IMAGE_TILE_SIZE || raster.height !== IMAGE_TILE_SIZE || raster.channels !== e.ref.channels)
-          throw new Error(`tile ${e.ref.tileset}/${e.ref.layer}/${e.face}/${e.level}/${e.x}/${e.y}: expected a ${IMAGE_TILE_SIZE}x${IMAGE_TILE_SIZE}x${e.ref.channels} FRT1 u8 tile`);
-        e.data = raster.data;
+      // The answer waits for its slice: nothing of it is decoded in the task it arrived in.
+      await this.intake.enter(e.ref.sampleBytes);
+      try {
+        // (dropped while it waited: a released body, an eviction)
+        if (e.removed) return;
+        const raster = await decodeTileFile(bytes);
+        if (e.removed) return;
+        if (e.ref.kind === 'height') {
+          if (raster.kind !== 'height' || raster.width !== HEIGHT_TILE_STORED || raster.height !== HEIGHT_TILE_STORED || raster.border !== HEIGHT_TILE_BORDER)
+            throw new Error(`tile ${e.ref.tileset}/${e.ref.layer}/${e.face}/${e.level}/${e.x}/${e.y}: expected a ${HEIGHT_TILE_STORED}x${HEIGHT_TILE_STORED} FRT1 height tile with a 1-sample border`);
+          const n = raster.heights.length;
+          const q = new Int16Array(n);
+          const inv = 1 / raster.scale;
+          for (let i = 0; i < n; i++) q[i] = Math.round((raster.heights[i]! - raster.offset) * inv);
+          e.q = q;
+          e.scale = raster.scale;
+          e.offset = raster.offset;
+          e.hMin = raster.hMin;
+          e.hMax = raster.hMax;
+        } else {
+          if (raster.kind !== 'u8' || raster.width !== IMAGE_TILE_SIZE || raster.height !== IMAGE_TILE_SIZE || raster.channels !== e.ref.channels)
+            throw new Error(`tile ${e.ref.tileset}/${e.ref.layer}/${e.face}/${e.level}/${e.x}/${e.y}: expected a ${IMAGE_TILE_SIZE}x${IMAGE_TILE_SIZE}x${e.ref.channels} FRT1 u8 tile`);
+          e.data = raster.data;
+        }
+        e.state = 'resident';
+        if (e.ref.onResident) e.ref.onResident(e);
+        e.ref.generation++;
+      } finally {
+        this.intake.leave();
       }
-      e.state = 'resident';
-      if (e.ref.onResident) e.ref.onResident(e);
-      e.ref.generation++;
     } catch (err) {
       this.remove(e);
       throw err;
@@ -378,21 +399,29 @@ export class TileStore {
       }
       if (t !== null) e.sharedHeld = true;
       if (t === null) throw new Error(`tile ${e.ref.tileset}/${e.ref.layer}/${e.face}/${e.level}/${e.x}/${e.y}: the shared tile store has no data for a tile the manifest promises`);
-      if (e.ref.kind === 'height') {
-        if (t.kind !== 'height' || t.q.length !== HEIGHT_TILE_STORED * HEIGHT_TILE_STORED) throw new Error(`tile ${id.tileset}/${id.layer}: the shared store holds no ${HEIGHT_TILE_STORED}x${HEIGHT_TILE_STORED} height tile there`);
-        e.q = t.q;
-        e.sharedQ = true;
-        e.scale = t.scale;
-        e.offset = t.offset;
-        e.hMin = t.hMin;
-        e.hMax = t.hMax;
-      } else {
-        if (t.kind !== 'u8' || t.channels !== e.ref.channels || t.data.length !== IMAGE_TILE_SIZE * IMAGE_TILE_SIZE * t.channels) throw new Error(`tile ${id.tileset}/${id.layer}: the shared store holds no matching u8 tile there`);
-        e.data = t.data;
+      // Placed in the intake's slices as a decoded file is (its seams are this thread's work all the same).
+      await this.intake.enter(e.ref.sampleBytes);
+      try {
+        // (dropped while it waited: `remove` gave the shared tile back)
+        if (e.removed) return;
+        if (e.ref.kind === 'height') {
+          if (t.kind !== 'height' || t.q.length !== HEIGHT_TILE_STORED * HEIGHT_TILE_STORED) throw new Error(`tile ${id.tileset}/${id.layer}: the shared store holds no ${HEIGHT_TILE_STORED}x${HEIGHT_TILE_STORED} height tile there`);
+          e.q = t.q;
+          e.sharedQ = true;
+          e.scale = t.scale;
+          e.offset = t.offset;
+          e.hMin = t.hMin;
+          e.hMax = t.hMax;
+        } else {
+          if (t.kind !== 'u8' || t.channels !== e.ref.channels || t.data.length !== IMAGE_TILE_SIZE * IMAGE_TILE_SIZE * t.channels) throw new Error(`tile ${id.tileset}/${id.layer}: the shared store holds no matching u8 tile there`);
+          e.data = t.data;
+        }
+        e.state = 'resident';
+        if (e.ref.onResident) e.ref.onResident(e);
+        e.ref.generation++;
+      } finally {
+        this.intake.leave();
       }
-      e.state = 'resident';
-      if (e.ref.onResident) e.ref.onResident(e);
-      e.ref.generation++;
     } catch (err) {
       this.remove(e);
       throw err;
