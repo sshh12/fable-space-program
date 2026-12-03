@@ -1,4 +1,4 @@
-Status: open
+Status: accepted by the lead (2026-12-03), NOT YET RECORDED. Looked at: `ocean-climb-200m` beside its reference - the pale lens-shaped films with drawn rims under the horizon and the pale streak below them are gone, the sea under the deck is one slate sheen: the new picture is the right one. The four are re-recorded by the lead ONCE, after the round's open regression is cured (`exact.spec.ts` `splashdown`: a load's first capture differs from its second since 3ae41f96 - a view that is not frame-exact is never recorded; an ocean builder has it). `ascent-cloud-deck` (909 pixels in the plume's trail on some loads) is not re-recorded: it stays with requests ocean-12 / core-7.
 From: ocean (round of 2026-12-03, items 2 and 4: the mirror's cloud terms on the cloud grid, the sea's image under a deck)
 Owner path: tests/browser/baselines.manifest.json, data/baselines (the lead: the reference images; PACKAGE_RULES 15a)
 Blocking: yes for the image gate on four checkpoints (they differ on every load from b8335ba4 on)
