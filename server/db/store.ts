@@ -262,6 +262,8 @@ export class PgStore implements UniverseStorage {
   private queue: StoreBatch[] = [];
   /** What travels beside a waiting batch, by the batch's number (kept with it until its transaction commits). */
   private readonly beside = new Map<number, readonly SessionInput[]>();
+  /** When each batch that is not durable yet was handed over (`performance.now()`), by its number, oldest first. */
+  private readonly handedAt = new Map<number, number>();
   private takenSeq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
@@ -288,9 +290,21 @@ export class PgStore implements UniverseStorage {
     if (batch.seq !== this.takenSeq + 1) throw new Error(`store: batch ${batch.seq} follows batch ${this.takenSeq}: batches are numbered without gaps`);
     this.takenSeq = batch.seq;
     this.queue.push(batch);
+    this.handedAt.set(batch.seq, performance.now());
     if (inputs.length > 0) this.beside.set(batch.seq, inputs);
     this.stats.waiting = this.queue.length;
     this.arm();
+  }
+
+  /**
+   * HOW LONG THE OLDEST BATCH THAT WAS HANDED OVER HAS NOT BEEN DURABLE, ms (null: everything handed over is
+   * durable). It counts a batch that waits for its interval, one inside a transaction that has not come back,
+   * and one that is kept while the store is paused alike: what the clocks may not run far ahead of (review 1,
+   * finding 1: a writer that WAITS fails nothing, and nothing else measures it).
+   */
+  oldestUnwrittenMs(now = performance.now()): number | null {
+    const first = this.handedAt.values().next();
+    return first.done ? null : now - first.value;
   }
 
   private arm(): void {
@@ -331,7 +345,10 @@ export class PgStore implements UniverseStorage {
     const head = await this.opts.db.use('writer', async (c) => (await c.query<{ seq: string }>('select seq from store_head where id = 1')).rows[0]);
     const seq = head ? Number(head.seq) : 0;
     let n = 0;
-    while (n < this.queue.length && this.queue[n]!.seq <= seq) this.beside.delete(this.queue[n++]!.seq);
+    while (n < this.queue.length && this.queue[n]!.seq <= seq) {
+      this.handedAt.delete(this.queue[n]!.seq);
+      this.beside.delete(this.queue[n++]!.seq);
+    }
     if (n > 0) this.queue.splice(0, n);
     this.stats.waiting = this.queue.length;
     if (seq > this.durableSeq) {
@@ -365,7 +382,10 @@ export class PgStore implements UniverseStorage {
       const t0 = performance.now();
       try {
         await this.transact(batches);
-        for (const b of batches) this.beside.delete(b.seq);
+        for (const b of batches) {
+          this.beside.delete(b.seq);
+          this.handedAt.delete(b.seq);
+        }
         this.durableSeq = batches[batches.length - 1]!.seq;
         this.stats.transactions++;
         this.stats.batches += batches.length;

@@ -44,7 +44,10 @@ export class Db {
   }
 
   private async connect(purpose: Purpose): Promise<Held> {
-    const client = new pg.Client({ connectionString: this.opts.url, connectionTimeoutMillis: this.connectTimeoutMs, application_name: `${this.opts.appName}:${purpose}` });
+    // (TCP keep-alive: a peer that went without a FIN, a platform move of the database's container, is noticed by
+    // the kernel instead of never; review 1, finding 1. Until it is, a statement on such a connection WAITS, and
+    // the game role's bound on durability freezes the clocks: a wait, never a loss.)
+    const client = new pg.Client({ connectionString: this.opts.url, connectionTimeoutMillis: this.connectTimeoutMs, application_name: `${this.opts.appName}:${purpose}`, keepAlive: true, keepAliveInitialDelayMillis: 10_000 });
     const lost = (error: Error | null): void => {
       if (this.held.get(purpose)?.client !== client) return;
       this.held.delete(purpose);

@@ -28,6 +28,12 @@ export interface ServerSettings {
   host: string;
   /** The writer's transaction interval, ms (15.3). */
   batchMs: number;
+  /**
+   * THE CLOCKS NEVER RUN FAR AHEAD OF WHAT IS DURABLE (the lead's decision on review 1, finding 1): how long the
+   * oldest batch handed to the writer may stay unwritten before every clock is frozen, ms (500: one batch in
+   * flight and one being made). A writer that waits is then a freeze the pilots are told of, never a loss.
+   */
+  durableBoundMs: number;
   /** The lease's renewal interval, ms (6.2: one UPDATE every 5 s). */
   leaseRenewMs: number;
   /** How often a role in standby asks for the lease, ms. */
@@ -127,6 +133,7 @@ export function settingsFromEnv(env: Env): ServerSettings {
     gatePort: env.GATE_PORT === undefined || env.GATE_PORT === '' ? null : numberOf(env, 'GATE_PORT', 0),
     host: env.HOST ?? '0.0.0.0',
     batchMs: numberOf(env, 'BATCH_MS', 250),
+    durableBoundMs: numberOf(env, 'DURABLE_BOUND_MS', 500),
     leaseRenewMs: numberOf(env, 'LEASE_RENEW_MS', 5000),
     standbyPollMs: numberOf(env, 'STANDBY_POLL_MS', 1000),
     linkFlushMs: numberOf(env, 'LINK_FLUSH_MS', 8),
