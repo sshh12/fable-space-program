@@ -238,17 +238,33 @@ VIDEO_SCHEDULER_INTERNAL_ERROR, in the GPU driver): at 15:35 with four WebGPU Ch
      `ocean-climb-400km`, `leo-nadir-day`, `translunar-earth`, `sweep-hud-leo`,
      `sweep-separation-debris`, `sweep-app-pad`) and three whose pages no longer pin an exposure
      (`lunar-terminator-20000km`, `lunar-terminator-5000km`, `shoreline`). No page of the manifest pins
-     an exposure now: every reference image is exposed by the meter (each note says so). 30 of
-     the 33 are exact; `lunar-touchdown` (lead-8), `shoreline` (lead-9) and `sweep-lunar-orbit` (core-7)
-     are compared within a tolerance. From then on the gate is yours to use: at full quality and with no
+     an exposure now: every reference image is exposed by the meter (each note says so). And 26
+     of them on the evening of 2026-12-02, for two causes: the 20 views of the DAYLIT SEA after the
+     ocean's visual round (the sea stable at c7d90fa4; STATUS's first bullets name them), and nine
+     views with the HUD or a cabin display (three of them sea views) because CHROME UPDATED ITSELF from
+     157 to 158 and rasterises borders, icons and the cabin's display pages differently. THE
+     REFERENCE IMAGES ARE TIED TO THE CHROME VERSION: each entry records the Chrome it was drawn with,
+     and when the machine's Chrome is another the gate prints `ENVIRONMENT CHANGED since the recording:
+     chrome <a> -> <b>` on every line. WebGPU's pixels survived that update to the bit; what Chrome
+     itself draws (the DOM HUD, canvas 2D) did not. On a run that prints the line, a difference in a
+     view with the HUD or a cabin display is the browser's until shown otherwise: tell the lead, do
+     not explain it away and do not re-record. 29 of the 33 are exact; `lunar-touchdown` (lead-8),
+     `sweep-lunar-orbit` (core-7), `sweep-app-pad` and `sweep-map-translunar` (lead-13: a HUD chip's
+     corners and one pixel of a gauge panel are not the same on every load under Chrome 158) are
+     compared within a tolerance. From then on the gate is yours to use: at full quality and with no
      menu open NOT ONE PIXEL of an exact checkpoint may move. A change that is MEANT to move pixels says
-     which checkpoints it moves and asks the lead to re-record them. To tell your change from the new
-     curve, open the page with `corelook=2` (the look as it was until the flip; kept for one round); from
-     the incident-light bound, with `coreincident=0` (the meter as it was; also one round). A
-     view of the FAR SEA can come up in a second state on some loads (a thin line under the horizon, a
-     few hundred to 1,500 pixels by a few levels; request lead-9): the gate gives an exact checkpoint up
-     to three loads for that, and a comparison of your own that takes ONE load of such a view is
-     repeated before it is believed.
+     which checkpoints it moves and asks the lead to re-record them; while a package's visual round
+     runs, the checkpoints that show its feature are stale by that round (STATUS names them). To tell
+     your change from the new curve, open the page with `corelook=2` (the look as it was until the
+     flip; kept for one round); from the incident-light bound, with `coreincident=0` (the meter as it
+     was; also one round). A change of the SEA'S BRIGHTNESS moves more than the sea: single levels
+     around it, thinning with the distance and gone within some 250 px (the veil of the core's bloom),
+     and the whole frame wherever the meter is free (under an overcast; over a cloud deck from 20 km,
+     where a move of 0.0005 EV flips single levels on the clouds): count those to the sea. The FAR SEA
+     has no second state any more (request lead-9, closed on 2026-12-02: deep water no longer reads
+     the seabed under it); what can still differ from load to load is the TERRAIN where it is seen,
+     on land and under water shallower than about 200 m (request ocean-15), and for that the gate
+     still gives an exact checkpoint up to three loads.
      (The budget baseline, `tests/browser/budget.baseline.json`, was re-recorded in the same session,
      and its gate changed: every row is the MEDIAN LOAD OF FIVE FRESH PAGE LOADS, and `BUDGET_COMPARE=1`
      holds the FRAME'S MEDIAN within 3 % of the largest recorded load; it measures one load and four

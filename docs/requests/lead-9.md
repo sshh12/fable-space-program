@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (2026-12-02: the far sea has one state; what can still differ from load to load is the terrain where it is seen: request ocean-15. See Resolution at the end)
 From: the lead (the reference images, 2026-11-16; docs/handoff/lead-baseline-v2.md section 24)
 Owner path: src/render/ocean/** (ocean), with src/render/terrain/** (terrain-render, the far water sheet) if it turns out to be the tiles
 Blocking: no for the sweep's start (the gate gives an exact checkpoint up to three loads); it is why the gate needs that rule at all
@@ -109,3 +109,30 @@ state came up three more times in about sixty loads of views with the sea in the
 So the acceptance below is worth more now: while the line exists, every metered view of the sea has a
 second picture that differs everywhere, and a one-load comparison (an A/B, a sheet) of such a view can
 report "the whole frame moved by one level" with nothing changed.
+
+## Resolution (2026-12-02; the ocean's visual round, closed here by the lead's records agent on the lead's word)
+
+**The cause** (ocean hand-off 17.1): with everything idle the TERRAIN's camera selection is not a function
+of the camera; on about one load in eight one node more is split (which tiles happen to be resident decides
+it), and under the near sea that is the seabed, from which the ocean's near field took the water's imagery
+tint: a seabed tile in another level, or missing, was a thin band of sea in another colour. **The fix**
+(ocean b2f5f4e9; stable at c7d90fa4): the water takes nothing from the fragment under it from 150 m of
+depth (the imagery colour and the bed's albedo fade out between 60 and 150 m), so deep water is the same
+picture whatever the seabed's level.
+
+**The proof.** The ocean's (`tests/browser/ocean/states.spec.ts` on c7d90fa4, each load captured as the gate
+captures it): `shoreline` 20 of 20 loads one picture, and on load 19 the terrain's other state WAS there
+(the opaque depth and the G-buffer hashed differently) while the picture stayed the same to the bit;
+`pad-noon` 20 of 20; `ocean-climb-2m` 20 of 20, without the one-level speckle of the metered state;
+`sweep-app-pad` 10 of 10 before the run ended on a page error that is not the sea's. The lead's, in the
+recording of 2026-12-02 (five fresh loads each; hand-off lead-baseline-v2 section 34): `pad-noon`,
+`ocean-climb-2m` and `shoreline` one picture each; `sweep-app-pad`'s five loads differ in 12 pixels of a HUD
+chip (Chrome 158, request lead-13) and in nothing of the sea.
+
+**What follows.** `shoreline` is recorded as EXACT (its `notExact` removed before the recording, as the
+acceptance above says). The rule "a single-load comparison of a far-sea view is repeated before it is
+believed" is taken out of PACKAGE_RULES 15a. The gate keeps its three loads for an exact checkpoint (the
+acceptance's "back to one" is NOT done): WHAT CAN STILL DIFFER FROM LOAD TO LOAD IS THE TERRAIN WHERE IT IS
+SEEN, on land and under water shallower than about 200 m, until the terrain's selection is a function of
+the camera: request `ocean-15` to terrain-render. No such state came up in the 26 recordings and the
+self-check of 2026-12-02.
