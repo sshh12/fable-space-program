@@ -2099,9 +2099,9 @@ the terrain and so, by accident, for the probe. From 3ae41f96 on the pipelines a
 the terrain spends its frames then, the atmosphere arrives last, and the harness captures 9 frames after it - inside
 the ramp from the probe built without the atmosphere - unless the terrain happens to be busy still (to frames 362
 to 402 on four of today's nine loads, to 309 on one of 3ae41f96's six: every load at 0 px that was given no extra
-frames is one of those). So item 1 did what it set out to do and thereby took away a wait nobody had asked for; nothing of the
-ocean's is in the difference (19.1), and the same exposure of the first capture is the image gate's "discarded
-lead-in differed" on twelve checkpoints today, views without a near sea among them (18.5).
+frames is one of those). So item 1 did what it set out to do and thereby took away a wait nobody had asked for;
+nothing of the ocean's is in the difference (19.1), and the same exposure of the first capture is the image
+gate's "discarded lead-in differed" on twelve checkpoints today, views without a near sea among them (18.5).
 
 SEEN ON THE WAY, NOT FOLLOWED (not this task's): with the pipelines created ahead the display still stands ONCE
 for 3.0 to 5.2 s, three frames after the ocean's `init` (no script is in that interval and the frames before and
@@ -2122,10 +2122,13 @@ before the first capture of every load and before the capture after the other hi
 or whose probe is held (the camera more than 50 km from the vessel), is taken as it is; a probe
 that does not come to rest in 40 cycles fails the test. `OCEAN_EXACT_NO_PROBE_WAIT=1` is the spec as it was.
 WHAT THIS KEEPS: every history of the sea's own (foam, the FFT's previous frame, impacts, wet lines, wake, chart,
-baked field, the form) is whatever the page made of it when the first capture begins, so a history the ocean's
-`resetTemporal` did not drop still fails capture 1 against capture 2. WHAT IT GIVES UP: the spec no longer shows
-the page's first capture as the harness would take it; the image gate's discarded lead-in shows that
-(`the discarded lead-in capture differed in N pixels`).
+baked field, the form) is whatever the page made of it when the first capture begins, so a history that the
+ocean's `resetTemporal` did not drop still fails capture 1 against capture 2, as the wake's and the wet line's did
+before `lead-7`. WHAT IT GIVES UP: a history that dies out by itself within the three to five probe cycles of the
+wait would not show (the spec did not see less while it passed: on 7cc83ccc the terrain made the first capture of
+the `splashdown` page wait 114 to 251 frames, 19.2), and the spec no longer shows the page's first capture as the
+harness would take it; the
+image gate's discarded lead-in shows that (`the discarded lead-in capture differed in N pixels`).
 
 **Its first run** (batch 2, 2026-12-03 19:36Z, pages of a928d1eb, the spec as committed in 8412955f; 6.8 min):
 4 of 4 green, every asserted pair 0 px (three captures on each of three loads, load against load, after the other
