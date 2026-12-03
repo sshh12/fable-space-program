@@ -77,6 +77,106 @@ async function menuQuery(request: APIRequestContext): Promise<{ query: string; e
   return { query: 'mute=1&menuscenario=lunar-direct', empty: false };
 }
 
+const state = async (page: Page): Promise<{ activeVesselId: string | null; vessels: { id: string; name: string }[] }> =>
+  page.evaluate(() => {
+    const s = window.__test!.state()!;
+    return { activeVesselId: s.activeVesselId, vessels: s.vessels.map((v) => ({ id: v.id, name: v.name })) };
+  });
+
+/** Press a key and say where the menu stands afterwards (the flow below is read from the log when it goes another way). */
+async function key(page: Page, code: string, expectState?: string): Promise<MenuHooks> {
+  await page.keyboard.press(code);
+  if (expectState) await waitState(page, expectState, 30_000).catch(async () => Promise.reject(new Error(`after ${code} the menu is at ${JSON.stringify((await hooks(page)).state)} (focus ${(await hooks(page)).focus}, card ${(await hooks(page)).modal}), not at ${expectState}`)));
+  await settle(page, 6);
+  const h = await hooks(page);
+  console.log(`  ${code} -> ${h.state}, focus ${h.focus}${h.modal ? `, card ${h.modal}` : ''}, spawn ${h.spawn}`);
+  return h;
+}
+
+test('by keyboard from the title to the pad: craft, pad, briefing, the transit, the hand-over; the flight menu; leaving; the ship is in My Ships and is resumed', async ({ page, pageLog, request }) => {
+  const { query, empty } = await menuQuery(request);
+  await openPage(page, `/?${query}`, { timeoutMs: BOOT_MS });
+  await assertDiscreteGpu(page);
+  const before = await state(page);
+  console.log(`before the launch: seated in ${before.activeVesselId}, ${before.vessels.length} vessel(s); the universe is ${empty ? 'empty' : 'the mission scenario with its craft on the home pad'}`);
+
+  // Title, hub, Launch, the craft, the pad, the briefing, commit.
+  await key(page, 'Enter', 'hub/play');
+  await key(page, 'Enter', 'deploy/vehicle');
+  await heroSettled(page);
+  await shoot(page, 'deploy-vehicle');
+  await key(page, 'Enter', 'deploy/pad');
+  await heroSettled(page);
+  await shoot(page, 'deploy-pad');
+  const atPad = await key(page, 'Enter', 'deploy/briefing');
+  await heroSettled(page);
+  await shoot(page, 'deploy-briefing');
+  expect(atPad.context).toBe('menu');
+  await page.keyboard.press('Enter');
+  await waitMain(page, 'transit', 30_000);
+  expect((await hooks(page)).context, 'the transit has its own key table').toBe('transit');
+  // The transit: about ten seconds, with a holding drift while a gate is open; then the flight's rigs have the view.
+  await page.waitForFunction(() => ((window.__menu!.hooks() as { transit: { u: number } | null }).transit?.u ?? 1) > 0.35, undefined, { polling: 50, timeout: 60_000 });
+  await shoot(page, 'transit-mid');
+  await waitMain(page, 'flight', 180_000);
+  const flight = await hooks(page);
+  const t = flight.lastTransit!;
+  const worst = Math.max(...t.frameMs);
+  const over = t.steps.filter((s, i) => s > t.bounds[i]! * 1.05 + 0.5).length;
+  console.log(`transit to ${t.site}/${t.pad}: ${t.steps.length} frames, the worst ${worst.toFixed(1)} ms, ${t.frameMs.filter((x) => x >= 33).length} of 33 ms or more; ${over} steps over the path's bound; exposure at the hand-over EV ${t.handOverEv.toFixed(2)} for a meter of ${t.handOverTarget.toFixed(2)}`);
+  expect(over, "the camera's steps stay on the path").toBe(0);
+  expect(flight.owns, 'the flight has the view').toBe(false);
+  expect(flight.context).toBe('flight');
+  expect(flight.flown, 'the shell named the craft that is flown').not.toBeNull();
+  const seated = await state(page);
+  expect(seated.activeVesselId, 'the pilot sits in the craft the launch seated').toBe(flight.flown);
+  expect(await page.evaluate(() => window.__app!.hudVisible()), 'the HUD comes with the flight').toBe(true);
+  await page.waitForFunction(() => !window.__app!.viewBlending(), undefined, { timeout: 20_000 });
+  await settle(page, 90);
+  expect(await page.evaluate(() => window.__app!.viewMode())).toBe('chase');
+  await shoot(page, 'flight-handover');
+  // The graphics profile that was started before the title is the one in force in flight (read back).
+  const g = await page.evaluate(() => window.__graphics!());
+  console.log(`graphics in flight: preset ${g.state?.preset}, cap ${g.applied?.pixelCap} MP, render scale ${g.governor.renderScale.toFixed(3)}`);
+  expect(g.applied).not.toBeNull();
+
+  // Esc: the flight menu over the live flight (nothing pauses); "Leave the flight".
+  const ut0 = await page.evaluate(() => window.__test!.state()!.ut);
+  let h = await key(page, 'Escape', 'flightMenu');
+  expect(h.context).toBe('menu');
+  await settle(page, 30);
+  expect(await page.evaluate(() => window.__test!.state()!.ut), 'the clock runs under the flight menu').toBeGreaterThan(ut0);
+  await shoot(page, 'flight-menu');
+  for (let i = 0; i < 8 && h.focus !== 'fm-leave'; i++) h = await key(page, 'ArrowDown');
+  expect(h.focus).toBe('fm-leave');
+  await page.keyboard.press('Enter');
+  await waitMain(page, 'hub', 60_000).catch(async () => Promise.reject(new Error(`the leave did not come back to the hub: ${JSON.stringify(await hooks(page))}`)));
+  await heroSettled(page);
+  const left = await state(page);
+  console.log(`after the leave: seated in ${left.activeVesselId}; vessels ${left.vessels.map((v) => v.name).join(', ')}`);
+  expect(left.activeVesselId, 'the seat is left').toBeNull();
+  expect(await page.evaluate(() => window.__app!.hudVisible())).toBe(false);
+  await shoot(page, 'after-leave-hub');
+
+  // My Ships lists the ship that was left; Enter resumes it: the view flies to it and the flight has it again.
+  h = await key(page, 'KeyE');
+  h = await key(page, 'KeyE', 'hub/ships');
+  await heroSettled(page);
+  await shoot(page, 'my-ships');
+  const ships = (await page.evaluate(() => window.__test!.stores!()))!.ships;
+  console.log(`My Ships: ${ships.map((s) => `${s.name} (${s.vesselId}, ${s.situation}, ${s.sessionState})`).join('; ')}`);
+  expect(ships.map((s) => s.vesselId)).toContain(flight.flown);
+  for (let i = 0; i < 6 && h.focus !== `ship-${flight.flown}`; i++) h = await key(page, 'ArrowDown');
+  expect(h.focus, 'the ship that was flown is in the list').toBe(`ship-${flight.flown}`);
+  await page.keyboard.press('Enter');
+  await waitMain(page, 'flight', 120_000).catch(async () => Promise.reject(new Error(`the resume did not reach the flight: ${JSON.stringify(await hooks(page))}`)));
+  const resumed = await state(page);
+  expect(resumed.activeVesselId, 'the pilot sits in the resumed ship').toBe(flight.flown);
+  await settle(page, 120);
+  await shoot(page, 'flight-resumed');
+  await expectNoErrors(page, pageLog);
+});
+
 test('the menu path: the boot reports its steps, the title stands over the live planet, a key opens the hub, every tab has its screen', async ({ page, pageLog, request }) => {
   const { query } = await menuQuery(request);
   const t0 = Date.now();

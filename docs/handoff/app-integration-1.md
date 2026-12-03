@@ -5,6 +5,26 @@ Builder 1, 2026-12-03. The brief: `docs/WORK_PACKAGES_V2.json`, id `app-integrat
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 11:40 UTC, builder 1. THE MENU PATH HAS BEEN SEEN IN A BROWSER (batch 1, pages of c043c9f1, real
+  Chrome 158 on the RTX 5090, 1280 x 720): the page without a scenario boots with no loading screen to the
+  shell's title over the live planet at the dawn line in 33.3 s on the dev server (GPU 0.7 s; definitions
+  0.9 s; the session ready 2.8 s; the sound 2.9 s; render pipelines 2.4 to 26.8 s, 157 shader modules; sky,
+  atmosphere, models 22.4 to 27.0 / 27.2 / 30.1 s; the ground 31.4 s; the opening move and the final view
+  33.2 s), the graphics profile of the adapter is in force before the title (clean profile: the starting
+  preset High at 2.4 MP, origin 'seed', a calibration due), a key opens the hub on Play ("Launch", "Resume",
+  "Practice"; the top bar says OFFLINE: the link is 'local'). LOOKED AT: `menu-title.png`, `menu-hub-play.png`
+  (out/screens/app-integration-1). The run's menu test then stopped in the Hangar (its wait asked for an idle
+  renderer under a turning turntable: the spec's fault, mended; batch 2 is in the queue with the tabs, the ten
+  direct-path tests and the two specs of request -15). On that run five direct-path tests of app.spec.ts were
+  red for one reason: they opened the page without a scenario (mended in the spec: a048d371).
+  SINCE THE FIRST JOIN: the graphics profile (src/app/graphics.ts, 4aada2e2); the title's first frames do not
+  wait for the sound (12f14d73); THE ENTRY IS A SMALL CHUNK (580d7564: the built page's `fsp-main` is
+  `main-*.js` of 14,088 B, the program `boot-*.js` of 3,764,740 B is asked for with import() once the boot's
+  progress is on the page; before the split the entry was one chunk of 3,775,429 B); request
+  app-integration-16 (nothing makes or honours a presentation vessel: the Hangar has no craft to show in the
+  empty universe); the cold-start spec for the production build (written, not yet flown: it needs the stack
+  slot and the GPU slot).
+
 - 2026-12-03, builder 1, FIRST JOIN COMMITTED (not yet seen in a browser when this line was written: the batch
   that looks at it is queued behind this commit; section 3 gets its result). THE PAGE HAS TWO PATHS
   (`src/app/settings.ts` `isDirectPath`): without `?scenario=` it is THE GAME (no loading screen: the shell's
