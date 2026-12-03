@@ -637,7 +637,7 @@ export class PgStore implements UniverseStorage {
       const bounds: Record<string, number> = { island_ckpt: ckptFrom, island_jrnl: jrnlFrom, event_log: now - keep.eventDays * 86_400_000 };
       const parts = await c.query<{ parent: string; child: string }>(
         `select p.relname as parent, k.relname as child from pg_inherits i join pg_class k on k.oid = i.inhrelid join pg_class p on p.oid = i.inhparent
-          where p.relnamespace = (select oid from pg_namespace where nspname = current_schema()) and p.relname = any($1::text[])`,
+          where k.relkind = 'r' and p.relnamespace = (select oid from pg_namespace where nspname = current_schema()) and p.relname = any($1::text[])`,
         [Object.keys(PARTITIONED)],
       );
       const dropped: string[] = [];

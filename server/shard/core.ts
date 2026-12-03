@@ -1,0 +1,700 @@
+/**
+ * A SHARD'S CORE (docs/ARCHITECTURE.md 6.2, 15.4, 16.1): the universe of src/universe run on real time. It is
+ * what a worker isolate holds (`./isolate.ts`), and nothing in it knows a thread, a socket or a database: it
+ * is told things (`ToShard`), says things (`FromShard`), and is asked for one pass at a time. NO RULE OF THE
+ * GAME IS HERE: the directory (`Universe`) decides, its host (`UniverseHost`) steps real islands and keeps the
+ * journal, `HostMessages` words what each session must be sent; this file carries a client's messages to
+ * those calls and their answers back, and moves up-time.
+ *
+ * WHERE THE DIRECTORY'S RECORDS LIVE. `UniverseHost` calls its directory in process and takes its answers at
+ * once (a claim, an acceptance, a fence), so the records and the islands they decide about are in ONE isolate:
+ * this one. The DIRECTORY ROLE of 16.1, the lease, the single writer and the read of a restart, is the
+ * process's (`../dir/directory.ts`); it hands this core what the store held and is handed every batch.
+ *
+ * A PASS (`pass`): what arrived is carried out in the order it arrived; up-time is read once and stands for
+ * the pass; `host.runAwaited` brings every island to its plan at that up-time (it awaits ground that is on its
+ * way and never a refusal: a held island holds itself only); every session is handed what it must be sent
+ * (`HostMessages.take`: written, then told), a delta of its island, and a key once a second; the batches the
+ * directory made go out with it. Between passes the caller SLEEPS to the next control-tick boundary, or, when
+ * nothing flies and nobody is connected, to the directory's earliest timer (the idle state of 6.2).
+ */
+import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
+import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
+import type { SeatResult } from '@/core/contracts/session';
+import type { TerrainProvider } from '@/core/contracts/terrain';
+import type { CheckpointCadence, StoredUniverse, UniverseStorage, UniverseTimeSource } from '@/core/contracts/universe';
+import { padOf, padsOf as sitePads } from '@/core/defs/sites';
+import { hashLibrary } from '@/core/defs/hash';
+import { quat } from '@/core/math/quat';
+import { v3 } from '@/core/math/vec3';
+import { assembleFrame, canonicalPoseOp, decodeFrame, encodeMessage, HandleTableOut, quantizePose } from '@/net';
+import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
+import { utOfTick } from '@/sim/clock';
+import { dirFromLatLon } from '@/sim/frames/bodyFrames';
+import { ISLAND_CODEC_VERSION, type IslandCommand } from '@/sim/island';
+import { placeStart, settleRequests, warmStartSurface } from '@/sim/island/start';
+import type { Vessel } from '@/sim/vessel';
+import { analyzeVehicle } from '@/sim/vessel/analyze';
+import { CODEC_VERSION } from '@/sim/vessel/codec';
+import { restoreHost, UniverseHost, type SeatInput } from '@/universe/host';
+import { clockMessageOf, commandResultOf, controlsOfWire, HostMessages, nameInfoOf, padsMessageOf, rulesOf, shipsOf, timeResultOf, type SessionKey } from '@/universe/messages';
+import type { VehicleFacts, VesselRec } from '@/universe/records';
+import { ToldGate } from '@/universe/told';
+import { restoreUniverse, Universe } from '@/universe/universe';
+import type { StoreBatch } from '../db/store';
+import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messages';
+
+export interface ShardSettings {
+  /** The rule set of the lobby, by its id in the library (`RULES`); `default` without a file is the contract's defaults. */
+  rulesName: string;
+  /** The lobby's epoch: the live tick at first start (a deployment setting on the tick grid; ARCHITECTURE 5.2). */
+  epochTick: number;
+  cadence: CheckpointCadence;
+  /** Seconds between the heartbeat batches of an idle universe (what a crash loses of up-time while nothing flies). */
+  idleHeartbeatS: number;
+}
+
+export interface ShardDeps {
+  defs: DefLibrary;
+  terrain: TerrainProvider;
+  settings: ShardSettings;
+  /** A monotonic clock, ms, and the wall clock, ms since the Unix epoch. */
+  now: () => number;
+  wall: () => number;
+  /** One batch of what the shard says (called at most once per pass, and once per answer outside a pass). */
+  send: (messages: FromShard[]) => void;
+  log: (event: string, fields?: Record<string, unknown>) => void;
+}
+
+/** Up-time and wall time as the universe reads them: they stand for the length of a pass. */
+class PassTime implements UniverseTimeSource {
+  private up = 0;
+  private wallNow = 0;
+  private base = 0;
+  private t0 = 0;
+  private stopped: number | null = null;
+
+  constructor(
+    private readonly now: () => number,
+    private readonly wallClock: () => number,
+  ) {}
+
+  /** Up-time goes on from `upMs` (0 for a new universe; the store's last batch for a restored one). */
+  start(upMs: number): void {
+    this.base = upMs;
+    this.t0 = this.now();
+    this.sync();
+  }
+
+  sync(): void {
+    if (this.stopped === null) this.up = Math.floor(this.base + (this.now() - this.t0));
+    this.wallNow = Math.floor(this.wallClock());
+  }
+
+  /** Up-time stands (a freeze): `go` lets it run again from where it stood. */
+  stop(): void {
+    this.sync();
+    this.stopped = this.up;
+  }
+
+  go(): void {
+    if (this.stopped === null) return;
+    this.base = this.stopped;
+    this.t0 = this.now();
+    this.stopped = null;
+  }
+
+  upMs(): number {
+    return this.up;
+  }
+
+  wallMs(): number {
+    return this.wallNow;
+  }
+}
+
+/** The store as the universe sees it from a shard: a batch goes to the directory's writer, which says what is durable. */
+class LinkStorage implements UniverseStorage {
+  durableSeq = 0;
+  readonly out: StoreBatch[] = [];
+  batches = 0;
+
+  write(batch: StoreBatch): void {
+    this.out.push(batch);
+    this.batches++;
+  }
+
+  read(): never {
+    throw new Error('shard: the store is read by the directory role, which hands a shard what it held (`start`)');
+  }
+}
+
+interface Session {
+  n: number;
+  accountId: string;
+  token: string;
+  key: SessionKey | null;
+  /** The island tick the session was last sent a frame of. */
+  frameTick: number;
+  ownSlot: number | null | undefined;
+  clock: string;
+  /** Up-time of the last once-a-second work (the relevant set, `durable`, the pads, the ships). */
+  secondAt: number;
+  halfAt: number;
+  sites: string[];
+  relevantDistance: number;
+  out: ServerMessage[];
+  fullRelevant: boolean;
+  shipsDue: boolean;
+}
+
+const CONTROL_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
+const SLOW_VALUES = 24;
+const DEFAULT_RELEVANT_DISTANCE = 50_000;
+/** The commands of a seat the island executes (`IslandCommand`); the rest of `WireCommand` has no mechanics yet (contact-docking). */
+const ISLAND_COMMANDS = new Set(['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl']);
+
+export class ShardCore {
+  readonly time: PassTime;
+  readonly storage = new LinkStorage();
+  private system!: BodySystem;
+  private rules!: UniverseRules;
+  private u!: Universe;
+  private host!: UniverseHost;
+  private feed!: HostMessages;
+  private gate!: ToldGate<FromShard>;
+  private readonly inbox: ToShard[] = [];
+  private outbox: FromShard[] = [];
+  private readonly sessions = new Map<number, Session>();
+  private readonly byAccount = new Map<string, Session>();
+  /** The client's number of the last input of an account that was acknowledged (what a resume retires). */
+  private readonly lastInput = new Map<string, number>();
+  private readonly table = new HandleTableOut();
+  private started = false;
+  private frozen: 'drain' | 'recovering' | null = null;
+  private lastHeartbeatUp = 0;
+  private lastMetricsAt = 0;
+  private passMs: number[] = [];
+  private passes = 0;
+  private busyMs = 0;
+  private wake: (() => void) | null = null;
+  private inputsRefused = 0;
+  private refusalLoggedUp = -Infinity;
+
+  constructor(private readonly deps: ShardDeps) {
+    this.time = new PassTime(deps.now, deps.wall);
+  }
+
+  /** Something arrived: it is carried out by the next pass (`onWake` is told, so that an idle shard does not sleep on). */
+  receive(messages: readonly ToShard[]): void {
+    for (const m of messages) this.inbox.push(m);
+    this.wake?.();
+  }
+
+  set onWake(fn: (() => void) | null) {
+    this.wake = fn;
+  }
+
+  private say(m: FromShard): void {
+    this.outbox.push(m);
+  }
+
+  private flushOut(): void {
+    for (const batch of this.storage.out.splice(0)) this.outbox.push({ t: 'batch', batch });
+    if (this.outbox.length === 0) return;
+    const out = this.outbox;
+    this.outbox = [];
+    this.deps.send(out);
+  }
+
+  // ------------------------------------------------------------------------------------------ start
+
+  private rulesOfLibrary(): UniverseRules {
+    const name = this.deps.settings.rulesName;
+    const stated = this.deps.defs.rules?.[name];
+    if (stated) return stated;
+    if (name === 'default') return DEFAULT_UNIVERSE_RULES;
+    throw new Error(`shard: the library has no rule set "${name}" (data/defs/rules)`);
+  }
+
+  /**
+   * The ground under every pad of every site, held for as long as the shard runs: a craft is put on its pad the
+   * moment the directory seats it (a spawn, or a waiting request when its turn comes), and a seat is not a thing
+   * that can wait for a tile.
+   */
+  private async holdPads(): Promise<void> {
+    const frames = this.host.frames;
+    for (const site of Object.values(this.deps.defs.sites).sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const base = frames.base(site.bodyId);
+      if (!base.hasTerrain) continue;
+      for (const pad of sitePads(site)) {
+        const where = padOf(site, pad.id);
+        const at = this.u.pads.get(`${site.id}/${pad.id}`);
+        if (!at) continue;
+        await this.host.policy.request(`pad:${site.id}/${pad.id}`, site.bodyId, base.info.radius, dirFromLatLon(at.latitude, at.longitude), where.blendRadius + 600);
+      }
+    }
+    await settleRequests(this.host.policy, 'the launch pads');
+  }
+
+  /** The craft of a row the directory seated on a pad and no host holds yet: built from its vehicle, on the pad's final surface, at the row's tick. */
+  private materialise(rec: VesselRec): Vessel | null {
+    if (rec.pad === null || rec.pad === undefined || !rec.landed || rec.crafts.length !== 1) return null;
+    const craft = rec.crafts[0]!;
+    const slash = rec.pad.indexOf('/');
+    const siteId = rec.pad.slice(0, slash);
+    const padId = rec.pad.slice(slash + 1);
+    const site = this.deps.defs.sites[siteId];
+    if (!site || !this.deps.defs.vehicles[craft.vehicleId]) return null;
+    const tick = rec.headTick;
+    const sc: ScenarioDef = { id: `spawn:${craft.craftId}`, name: craft.name, vehicle: craft.vehicleId, site: siteId, pad: padId, startUt: utOfTick(tick), start: { kind: 'pad' }, stagesAlreadyFired: 0, target: null, suggestedLanding: null, milestones: [] };
+    const placed = placeStart(this.deps.defs, this.host.frames, sc, padId, { craftId: craft.craftId, ids: this.u.craftIds }, tick, true);
+    const vessel = placed.vessel;
+    const name = craft.name.trim();
+    if (name !== '') vessel.name = name;
+    for (const c of vessel.crafts) {
+      c.ownerId = craft.ownerId;
+      if (c.craftId === craft.craftId && name !== '') c.name = name;
+    }
+    // The row stands where the craft does: the directory entered it at the pad's point, the craft's own origin
+    // is above it by its build, and a host that takes a row's vessel in puts it where the row says.
+    const fixed = quat.rotateInv(this.host.frames.orientAt(rec.bodyId, utOfTick(tick)), vessel.r);
+    const radius = v3.len(vessel.r);
+    this.u.setState(rec, tick, rec.bodyId, true, { x: Math.asin(fixed.z / radius), y: Math.atan2(fixed.y, fixed.x), z: radius - this.host.frames.info(rec.bodyId).radius }, { x: 0, y: 0, z: 0 });
+    warmStartSurface(this.host.frames, rec.bodyId, vessel, utOfTick(tick));
+    return vessel;
+  }
+
+  private async start(stored: StoredUniverse | null, buildChanged: boolean): Promise<void> {
+    const t0 = this.deps.now();
+    const defs = this.deps.defs;
+    this.system = createBodySystem(defs);
+    this.rules = this.rulesOfLibrary();
+    this.time.start(stored ? stored.upMs : 0);
+    if (stored) this.storage.durableSeq = stored.seq;
+    const deps = { defs, system: this.system, rules: this.rules, time: this.time, storage: this.storage, epochTick: this.deps.settings.epochTick };
+    const options = { terrain: this.deps.terrain, recordOps: true, canonicalPose: canonicalPoseOp, checkpoints: this.deps.settings.cadence, materialise: (rec: VesselRec) => this.materialise(rec) };
+    let outageMs = 0;
+    let restoredLines: IslandLine[] = [];
+    if (stored) {
+      this.u = restoreUniverse(deps, stored);
+      this.host = await restoreHost({ universe: this.u, ...options }, stored);
+      await this.holdPads();
+      this.feed = new HostMessages(this.host);
+      // (The islands as they were restored, before anything is said to them: what `ready` states, and what a
+      // drain's `frozen` is compared with. The restart itself is an input: every pilot's socket is lost.)
+      restoredLines = this.islandLines();
+      // The restart, said once (15.4): the outage, the resume window, every session's socket lost.
+      outageMs = this.u.restarted(buildChanged);
+      this.host.settle();
+    } else {
+      this.u = new Universe(deps);
+      this.host = new UniverseHost({ universe: this.u, ...options });
+      await this.holdPads();
+      this.feed = new HostMessages(this.host);
+    }
+    this.gate = new ToldGate<FromShard>(this.u);
+    if (this.host.restoredInexact.length > 0) this.deps.log('restore-inexact', { islands: this.host.restoredInexact });
+    this.u.flush(true);
+    this.lastHeartbeatUp = this.time.upMs();
+    this.started = true;
+    const live = clockMessageOf(this.u, '', 'live')!.clock;
+    this.say({ t: 'ready', restored: stored !== null, restoreMs: this.deps.now() - t0, outageMs, defsHash: hashLibrary(defs), codec: { vessel: CODEC_VERSION, island: ISLAND_CODEC_VERSION }, liveClock: live, upMs: this.time.upMs(), islands: restoredLines, restoredInexact: [...this.host.restoredInexact] });
+  }
+
+  private islandLines(): IslandLine[] {
+    const out: IslandLine[] = [];
+    for (const h of [...this.host.islands.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const members = h.island.members.map((m) => m.vessel.id);
+      const pilots: IslandLine['pilots'] = [];
+      for (const p of this.u.pilots.values()) if (p.vesselId !== null && members.includes(p.vesselId)) pilots.push({ accountId: p.accountId, connected: p.connected });
+      out.push({ islandId: h.id, clockId: h.clockId, tick: h.island.tick, hash: h.island.hash(), members, behind: h.behind, held: (this.u.islands.get(h.id)?.heldFor.size ?? 0) > 0, pilots });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------------------- sessions
+
+  private clockOf(accountId: string): ClockState {
+    return (clockMessageOf(this.u, accountId, 'own') ?? clockMessageOf(this.u, accountId, 'live'))!.clock;
+  }
+
+  private open(m: Extract<ToShard, { t: 'open' }>): void {
+    const u = this.u;
+    const before = u.pilots.get(m.accountId);
+    if (m.resume && (!before || before.sessionId !== m.token)) {
+      this.say({ t: 'opened', session: m.session, ok: false, text: 'The session ended.' });
+      return;
+    }
+    const old = this.byAccount.get(m.accountId);
+    if (old) this.sessions.delete(old.n);
+    // (A second session of the account takes the first over; a resume is the same session's socket back.)
+    const pilot = u.connect(m.accountId, m.callsign, m.token);
+    this.host.settle();
+    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, sites: [], relevantDistance: DEFAULT_RELEVANT_DISTANCE, out: [], fullRelevant: true, shipsDue: true };
+    this.sessions.set(s.n, s);
+    this.byAccount.set(s.accountId, s);
+    // Whatever replica the client holds is not the server's island any more: its next messages hold the island.
+    this.feed.resync(m.accountId);
+    const q = u.queue.find((e) => e.accountId === m.accountId);
+    // (What a waiting request was last told; the directory states its place again, with the reason of a longer wait, now that the socket is back.)
+    const queued = q ? { reqId: q.reqId, position: q.toldPosition, etaSeconds: Math.max(0, Math.round((q.toldReadyUpMs - this.time.upMs()) / 1000)), serverMs: this.time.wallMs(), padClass: q.padClass, reason: null } : null;
+    const clock = this.clockOf(m.accountId);
+    s.clock = JSON.stringify(clock);
+    this.say({ t: 'opened', session: m.session, ok: true, liveClock: clockMessageOf(u, m.accountId, 'live')!.clock, upMs: this.time.upMs(), seat: { vesselId: pilot.vesselId, queued, clockId: pilot.clockId, relevantSeq: null, lastInputSeq: m.resume ? this.lastInput.get(m.accountId) ?? 0 : 0 } });
+    this.say({ t: 'clock', session: s.n, clock });
+    if (!m.resume) this.lastInput.delete(m.accountId);
+    s.out.push(rulesOf(u));
+  }
+
+  private lost(m: Extract<ToShard, { t: 'lost' }>): void {
+    const s = this.sessions.get(m.session);
+    if (!s) return;
+    this.sessions.delete(m.session);
+    if (this.byAccount.get(s.accountId) === s) this.byAccount.delete(s.accountId);
+    if (m.over) return;
+    // Declared at once (U16; D84, D89): the latches and the grace begin, a waiting launch request is passed over.
+    this.u.socketLost(s.accountId);
+    this.host.settle();
+  }
+
+  private seat(s: Session, reqId: number, result: SeatResult): void {
+    s.shipsDue = true;
+    this.gate.hold({ t: 'seat', session: s.n, reqId, result });
+  }
+
+  private spawn(s: Session, m: Extract<ClientMessage, { type: 'spawn' }>): void {
+    const defs = this.deps.defs;
+    const site = defs.sites[m.request.site];
+    const vehicle = defs.vehicles[m.request.vehicleId];
+    if (!site || !vehicle) {
+      this.seat(s, m.reqId, { ok: false, reason: site ? `No such vehicle: ${m.request.vehicleId}` : `No such site: ${m.request.site}`, alternative: null });
+      return;
+    }
+    // What a pad is asked to take is measured on the vehicle (9.3): the limits are the rules'.
+    const caps = analyzeVehicle(defs, vehicle, { rules: this.rules, launchBodyId: site.bodyId });
+    const facts: VehicleFacts = { vehicleId: vehicle.id, massKg: caps.massWet, diameter: caps.diameter, radius: Math.max(caps.height, caps.diameter) / 2, command: true };
+    const answer = this.u.spawn(s.accountId, m.reqId, m.request, facts);
+    this.host.settle();
+    if (answer.state === 'seated') this.seat(s, m.reqId, { ok: true, vesselId: answer.vesselId, clockId: answer.clockId });
+    else if (answer.state === 'refused') this.seat(s, m.reqId, { ok: false, reason: answer.reason, alternative: answer.alternative });
+    // (A request that waits is told its place by the directory's own effects, and its seat when its turn comes.)
+  }
+
+  private command(s: Session, m: Extract<ClientMessage, { type: 'command' }>): void {
+    const pilot = this.u.pilots.get(s.accountId);
+    const refuse = (reason: string): void => void this.gate.hold({ t: 'cmd', session: s.n, cmdId: m.cmdId, ok: false, appliedTick: null, reason, alternative: null });
+    const c: WireCommand = m.command;
+    if (c.kind === 'abandon') {
+      const ok = this.u.abandon(s.accountId, c.craftId);
+      this.host.settle();
+      s.shipsDue = true;
+      this.gate.hold({ t: 'cmd', session: s.n, cmdId: m.cmdId, ok, appliedTick: null, reason: ok ? null : 'That craft cannot be abandoned', alternative: null });
+      return;
+    }
+    if (!pilot || pilot.vesselId === null) return refuse('Not aboard a vessel');
+    let input: SeatInput;
+    if (c.kind === 'velocityReference') input = { kind: 'reference', vesselId: pilot.vesselId, reference: c.reference };
+    else if (ISLAND_COMMANDS.has(c.kind)) input = { kind: 'command', vesselId: pilot.vesselId, command: c as IslandCommand };
+    else return refuse(`The command "${c.kind}" has no mechanics on this server yet`);
+    this.flown(s.accountId);
+    const answer = this.host.input(s.accountId, input, m.tick);
+    const r = commandResultOf(m.cmdId, answer);
+    this.gate.hold({ t: 'cmd', session: s.n, cmdId: m.cmdId, ok: r.ok, appliedTick: r.appliedTick, reason: r.reason, alternative: r.alternative });
+  }
+
+  /** An input the directory or the island did not take (counted; logged once a second at most: a client can send sixty a second). */
+  private refusedInput(s: Session, reason: string): void {
+    this.inputsRefused++;
+    const up = this.time.upMs();
+    if (up - this.refusalLoggedUp < 1000) return;
+    this.refusalLoggedUp = up;
+    this.deps.log('input-refused', { session: s.n, reason, refused: this.inputsRefused });
+  }
+
+  /** The session flies the craft it was seated in (its first input): the stay on the pad counts from here (9.4). */
+  private flown(accountId: string): void {
+    const pilot = this.u.pilots.get(accountId);
+    if (pilot && !pilot.flown && pilot.vesselId !== null) this.u.flownTo(accountId);
+  }
+
+  private client(s: Session, m: ClientMessage): void {
+    const u = this.u;
+    switch (m.type) {
+      case 'input': {
+        const pilot = u.pilots.get(s.accountId);
+        if (!pilot || pilot.vesselId === null) return;
+        this.flown(s.accountId);
+        for (const sample of m.samples) {
+          const r = this.host.input(s.accountId, { kind: 'controls', vesselId: pilot.vesselId, controls: controlsOfWire(sample), sasHold: sample.sasHold }, sample.applyTick);
+          // WRITTEN, THEN TOLD: the acknowledgement promises an applied tick, so it waits for the batch that holds
+          // the input's journal row (`ToldGate`: the batch still to be made counts). It is told in the CLIENT's
+          // number of the input: the host numbers an account's inputs itself, commands included.
+          if (r.acceptance.accepted && r.receipt?.accepted) this.gate.hold({ t: 'ack', session: s.n, seq: sample.seq, tick: r.receipt.appliedTick });
+          else this.refusedInput(s, r.acceptance.accepted ? r.receipt?.reason ?? 'not applied' : r.acceptance.reason);
+        }
+        return;
+      }
+      case 'command':
+        this.command(s, m);
+        return;
+      case 'spawn':
+        this.spawn(s, m);
+        return;
+      case 'spawnCancel':
+        u.cancelSpawn(s.accountId);
+        this.host.settle();
+        return;
+      case 'attach': {
+        const a = u.attach(s.accountId, m.vesselId, m.clockId);
+        this.host.settle();
+        this.seat(s, m.reqId, a.ok ? { ok: true, vesselId: a.vesselId, clockId: a.clockId } : { ok: false, reason: a.reason, alternative: null });
+        return;
+      }
+      case 'detach': {
+        const a = u.leave(s.accountId);
+        this.host.settle();
+        s.shipsDue = true;
+        this.gate.hold({ t: 'cmd', session: s.n, cmdId: m.reqId, ok: a.ok, appliedTick: a.ok ? u.liveTick() : null, reason: a.ok ? null : a.reason ?? 'No seat to leave', alternative: null });
+        return;
+      }
+      case 'time': {
+        const answer = u.timeRequest(s.accountId, m.tick, m.request);
+        this.host.settle();
+        const r = timeResultOf(u, s.accountId, m.cmdId, answer);
+        this.gate.hold({ t: 'cmd', session: s.n, cmdId: m.cmdId, ok: r.ok, appliedTick: r.appliedTick, reason: r.reason, alternative: r.alternative });
+        return;
+      }
+      case 'target':
+        u.setTarget(s.accountId, m.ref === null ? null : m.ref.kind === 'vessel' ? m.ref.id : m.ref.kind === 'port' ? m.ref.vesselId : null);
+        return;
+      case 'subscribe':
+        if (m.change.padSites !== undefined) s.sites = [...m.change.padSites];
+        if (m.change.relevantDistance !== undefined) s.relevantDistance = m.change.relevantDistance;
+        s.secondAt = -Infinity;
+        return;
+      case 'names':
+        s.out.push(nameInfoOf(u, m.vessels, m.accounts));
+        return;
+      default:
+        // `plan` and `quick` are not carried by this server yet; pings and the time sync never leave the gateway.
+        return;
+    }
+  }
+
+  private carryOut(m: ToShard): void {
+    switch (m.t) {
+      case 'open':
+        this.open(m);
+        return;
+      case 'client': {
+        const s = this.sessions.get(m.session);
+        if (!s) return;
+        const decoded = decodeFrame(m.frame, { source: 'client' });
+        for (const c of decoded.messages as ClientMessage[]) this.client(s, c);
+        if (!decoded.ok) this.deps.log('link-frame-bad', { session: m.session, error: decoded.error.code });
+        return;
+      }
+      case 'lost':
+        this.lost(m);
+        return;
+      case 'durable':
+        if (m.seq > this.storage.durableSeq) this.storage.durableSeq = m.seq;
+        return;
+      case 'freeze':
+        this.freeze(m.reason);
+        return;
+      case 'thaw':
+        if (this.frozen === 'recovering') {
+          this.frozen = null;
+          this.time.go();
+        }
+        return;
+      case 'ask':
+        this.say({ t: 'answer', id: m.id, data: m.what === 'islands' ? this.islandLines() : this.state() });
+        return;
+      case 'start':
+        return;
+    }
+  }
+
+  private state(): Record<string, unknown> {
+    const u = this.u;
+    return {
+      upMs: this.time.upMs(),
+      liveTick: u.liveTick(),
+      frozen: this.frozen,
+      islands: this.islandLines(),
+      vessels: u.vessels.size,
+      pilots: [...u.pilots.values()].map((p) => ({ accountId: p.accountId, connected: p.connected, vesselId: p.vesselId, clockId: p.clockId })),
+      sessions: this.sessions.size,
+      writeSeq: u.writeSeq,
+      durableSeq: this.storage.durableSeq,
+      terrainRefusals: this.host.terrainRefusals(),
+    };
+  }
+
+  /** The freeze of a drain or of a lost database (15.4): the islands stand at this tick boundary, each is checkpointed, and a last batch holds this up-time. */
+  private freeze(reason: 'drain' | 'recovering'): void {
+    if (this.frozen) return;
+    const t0 = this.deps.now();
+    this.time.stop();
+    this.frozen = reason;
+    this.host.settle();
+    this.host.checkpointAll();
+    const seq = this.u.flush(true);
+    this.say({ t: 'frozen', seq, freezeMs: this.deps.now() - t0, liveTick: this.u.liveTick(), islands: this.islandLines() });
+  }
+
+  // ------------------------------------------------------------------------------------------- a pass
+
+  /** What a session is sent of this pass. */
+  private tell(s: Session, second: boolean, half: boolean): void {
+    const u = this.u;
+    const out = s.out;
+    for (const m of this.feed.take(s.accountId, s.key ? { key: s.key, quantise: quantizePose } : null)) {
+      // (The acknowledgements of the pilot's inputs are this core's own, in the client's numbers: `client`.)
+      if (m.type === 'inputAck') continue;
+      if (m.type === 'clock' && m.role === 'own') this.setClock(s, m.clock);
+      if (m.type === 'seatResult') s.shipsDue = true;
+      out.push(m);
+    }
+    // The pilot's clock, when it is another than the one the session holds (a seat taken or left).
+    this.setClock(s, this.clockOf(s.accountId));
+    const pilot = u.pilots.get(s.accountId);
+    const islandId = pilot?.vesselId ? u.vessels.get(pilot.vesselId)?.islandId ?? null : null;
+    const h = islandId !== null ? this.host.islands.get(islandId) : null;
+    if (h && h.island.tick !== s.frameTick) {
+      const tick = h.island.tick;
+      let delta = s.key !== null && tick - s.key.message.tick < TICKS_PER_SECOND ? this.feed.delta(s.accountId, s.key, quantizePose) : null;
+      if (delta === null) {
+        const key = this.feed.key(s.accountId);
+        if (key) {
+          if (key.ownSlot !== s.ownSlot) {
+            s.ownSlot = key.ownSlot;
+            this.say({ t: 'ownSlot', session: s.n, slot: key.ownSlot });
+          }
+          s.key = key;
+          out.push(key.message);
+        }
+      } else out.push(delta);
+      delta = null;
+      s.frameTick = tick;
+    } else if (!h) {
+      s.key = null;
+      s.frameTick = -1;
+    }
+    if (half) {
+      const slow = this.feed.slow(s.accountId, SLOW_VALUES);
+      if (slow) out.push(slow);
+    }
+    if (second) {
+      const durable = this.feed.durable(s.accountId);
+      if (durable) out.push(durable);
+      const relevant = this.feed.relevant(s.accountId, s.relevantDistance, s.fullRelevant);
+      s.fullRelevant = false;
+      if (relevant) out.push(relevant);
+      if (s.sites.length > 0) out.push(padsMessageOf(u, s.sites.filter((id) => this.deps.defs.sites[id] !== undefined)));
+      if (s.shipsDue) {
+        s.shipsDue = false;
+        out.push(shipsOf(this.host, s.accountId));
+      }
+    }
+    if (out.length === 0) return;
+    const records = out.map((m) => encodeMessage(m, this.table));
+    const handles = this.table.takePending();
+    this.say({ t: 'server', session: s.n, frame: assembleFrame(handles ? [encodeMessage(handles), ...records] : records) });
+    s.out = [];
+  }
+
+  private setClock(s: Session, clock: ClockState): void {
+    const text = JSON.stringify(clock);
+    if (text === s.clock) return;
+    s.clock = text;
+    this.say({ t: 'clock', session: s.n, clock });
+  }
+
+  /** Whether nothing flies and nobody is connected: the tick loop may stop (6.2). */
+  get idle(): boolean {
+    return this.started && this.host.islands.size === 0 && this.sessions.size === 0 && this.inbox.length === 0;
+  }
+
+  /**
+   * One pass. Returns how long the caller may sleep, ms: to the next control-tick boundary while anything
+   * flies or anybody is connected, else to the directory's earliest timer or the idle heartbeat.
+   */
+  async pass(): Promise<number> {
+    const t0 = this.deps.now();
+    if (!this.started) {
+      const first = this.inbox.findIndex((m) => m.t === 'start');
+      if (first < 0) return Infinity;
+      const [m] = this.inbox.splice(first, 1) as [Extract<ToShard, { t: 'start' }>];
+      await this.start(m.stored, m.buildChanged);
+      this.flushOut();
+      return 0;
+    }
+    this.time.sync();
+    const up = this.time.upMs();
+    for (const m of this.inbox.splice(0)) this.carryOut(m);
+    if (!this.frozen) await this.host.runAwaited({ upMs: up });
+    // Written, then told: the answers of the calls that are durable now.
+    for (const told of this.gate.release()) {
+      if (told.t === 'ack') {
+        const account = this.sessions.get(told.session)?.accountId;
+        if (account !== undefined) this.lastInput.set(account, Math.max(this.lastInput.get(account) ?? 0, told.seq));
+      }
+      this.say(told);
+    }
+    const second = (s: Session): boolean => (up - s.secondAt >= 1000 ? ((s.secondAt = up), true) : false);
+    const half = (s: Session): boolean => (up - s.halfAt >= 500 ? ((s.halfAt = up), true) : false);
+    for (const s of this.sessions.values()) this.tell(s, second(s), half(s));
+    // The heartbeat (the contract: a restored universe goes on from the up-time of the store's last batch).
+    const beat = (this.idle ? this.deps.settings.idleHeartbeatS : 1) * 1000;
+    if (!this.frozen && up - this.lastHeartbeatUp >= beat) {
+      this.u.flush(true);
+      this.lastHeartbeatUp = up;
+    }
+    this.metrics(t0);
+    this.flushOut();
+    if (this.frozen) return Infinity;
+    if (!this.idle) return Math.max(0, (Math.floor(up / CONTROL_MS) + 1) * CONTROL_MS - (this.time.upMs() + (this.deps.now() - t0)));
+    const due = this.u.nextDueUpMs();
+    const next = Math.min(due ?? Infinity, this.lastHeartbeatUp + beat);
+    return Math.max(0, next - up);
+  }
+
+  private metrics(t0: number): void {
+    const now = this.deps.now();
+    const ms = now - t0;
+    this.passMs.push(ms);
+    this.busyMs += ms;
+    this.passes++;
+    if (now - this.lastMetricsAt < 1000) return;
+    const span = this.lastMetricsAt === 0 ? 1000 : now - this.lastMetricsAt;
+    const sorted = this.passMs.slice().sort((a, b) => a - b);
+    const at = (q: number): number => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
+    const heap = process.memoryUsage();
+    const metrics: ShardMetrics = {
+      upMs: this.time.upMs(),
+      liveTick: this.u.liveTick(),
+      islands: this.host.islands.size,
+      sessions: this.sessions.size,
+      passes: this.passes,
+      passP50: at(0.5),
+      passP99: at(0.99),
+      passMax: sorted[sorted.length - 1] ?? 0,
+      busy: this.busyMs / span,
+      idle: this.idle,
+      frozen: this.frozen !== null,
+      heapUsedBytes: heap.heapUsed,
+      heapTotalBytes: heap.heapTotal,
+      batches: this.storage.batches,
+      restoredInexact: this.host.restoredInexact.length,
+    };
+    this.say({ t: 'metrics', metrics });
+    this.passMs = [];
+    this.busyMs = 0;
+    this.lastMetricsAt = now;
+  }
+}

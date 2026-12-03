@@ -113,16 +113,22 @@ describe('the store over Postgres: what the contract does not ask', () => {
     const { lobby, store, faults } = await makeStore('kept');
     store.write({ seq: 1, upMs: 1, wallMs: 1001, writes: [doc(1)] });
     await store.flushNow();
-    // The writer's connection is cut under it (a Postgres restart looks like this to the writer).
+    // The database fails the transaction half way (the journal's table is not there when its statement comes, after the documents were written).
     await lobby.db.use('spare', async (c) => {
-      await c.query(`select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'test-kept:writer'`);
+      await c.query('alter table island_jrnl rename to island_jrnl_away');
     });
     store.write({ seq: 2, upMs: 2, wallMs: 1002, writes: [doc(2), { kind: 'journal', row: { islandId: 'i1', epoch: 1, kind: 'step', tick: 9, input: null, seq: 0 } }] });
     store.write({ seq: 3, upMs: 3, wallMs: 1003, writes: [doc(3)] });
     await store.flushNow();
     expect(faults.length).toBe(1);
     expect(store.durableSeq).toBe(1);
-    expect((await store.read())!.seq).toBe(1);
+    // All or nothing: the document of batch 2 was written before the statement that failed, and is not there.
+    const half = (await store.read())!;
+    expect(half.seq).toBe(1);
+    expect(half.rows.get('meta')!.get('sweep')).toEqual({ lastSweepWallMs: 1 });
+    await lobby.db.use('spare', async (c) => {
+      await c.query('alter table island_jrnl_away rename to island_jrnl');
+    });
     store.write({ seq: 4, upMs: 4, wallMs: 1004, writes: [doc(4)] });
     store.resume();
     await store.flushNow();
@@ -137,7 +143,7 @@ describe('the store over Postgres: what the contract does not ask', () => {
     const t0 = Date.UTC(2031, 0, 1, 10, 2, 0);
     wall.ms = t0;
     const partitions = async (): Promise<string[]> =>
-      lobby.db.use('reader', async (c) => (await c.query<{ relname: string }>(`select k.relname from pg_inherits i join pg_class k on k.oid = i.inhrelid join pg_class p on p.oid = i.inhparent where p.relnamespace = (select oid from pg_namespace where nspname = current_schema()) order by 1`)).rows.map((r) => r.relname));
+      lobby.db.use('reader', async (c) => (await c.query<{ relname: string }>(`select k.relname from pg_inherits i join pg_class k on k.oid = i.inhrelid join pg_class p on p.oid = i.inhparent where k.relkind = 'r' and p.relnamespace = (select oid from pg_namespace where nspname = current_schema()) order by 1`)).rows.map((r) => r.relname));
     const ckpt = (islandId: string, journalSeq: number, bytes: Uint8Array | null): DirectoryWrite => ({ kind: 'checkpoint', checkpoint: { islandId, epoch: 1, tick: 1, journalSeq, bytes, host: null } });
     const step = (islandId: string, seq: number): DirectoryWrite => ({ kind: 'journal', row: { islandId, epoch: 1, kind: 'step', tick: seq, input: null, seq } });
     expect(await partitions()).toEqual([]);

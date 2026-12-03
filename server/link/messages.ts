@@ -1,0 +1,90 @@
+/**
+ * THE ONE MESSAGE SCHEMA BETWEEN ROLES (docs/ARCHITECTURE.md 16.1): what the gateway and the directory's
+ * writer say to a shard and what a shard says back, BATCHED: a role sends one batch per flush interval, a shard
+ * one per pass, each batch one container (`../pack.ts`) on whatever carries it (`./port.ts`: a `MessagePort`
+ * inside one process; the length-prefixed stream between services takes the same bytes).
+ *
+ * A client's messages and a session's messages travel INSIDE a batch as frames of the wire codec (src/net: the
+ * session protocol exists once), encoded against the LINK's handle table (`LinkTables`): the gateway's session
+ * encodes them again against its client's own table and budget.
+ */
+import type { ClockState, ResumedSeat, TimeOffer } from '@/core/contracts/net';
+import type { SeatResult } from '@/core/contracts/session';
+import type { StoredUniverse } from '@/core/contracts/universe';
+import type { StoreBatch } from '../db/store';
+
+/** What a shard is told. `session` is the gateway's number of a socket's session: unique for the life of the gateway process. */
+export type ToShard =
+  /** The directory holds the lease and has read the store: the shard makes its universe from it (null: a new one). */
+  | { t: 'start'; stored: StoredUniverse | null; buildChanged: boolean }
+  /** A socket passed the identity check (a new session, or a resume with `token`, which is the session's id in the universe). */
+  | { t: 'open'; session: number; accountId: string; callsign: string; token: string; resume: boolean }
+  /** Client messages of a session the gateway's session layer accepted, as one frame of the wire codec. */
+  | { t: 'client'; session: number; frame: Uint8Array }
+  /** The socket of a session is lost (declared, closed, refused): U16 applies to its pilot. `over`: another session of the account took it over. */
+  | { t: 'lost'; session: number; over: boolean }
+  /** The store's last durable batch moved. */
+  | { t: 'durable'; seq: number }
+  /** Freeze every clock at this tick boundary, write final checkpoints and a last batch, and say `frozen` (a drain; a Postgres restart). */
+  | { t: 'freeze'; reason: 'drain' | 'recovering' }
+  /** After a freeze of kind `recovering`: run again from where the clocks stood. */
+  | { t: 'thaw' }
+  /** An operator's question (answered by `answer` with the same `id`). */
+  | { t: 'ask'; id: number; what: 'islands' | 'state' };
+
+export interface IslandLine {
+  islandId: string;
+  clockId: string;
+  tick: number;
+  hash: string;
+  members: string[];
+  behind: boolean;
+  held: boolean;
+  /** The pilots seated in it, and whether each one's socket is there. */
+  pilots: { accountId: string; connected: boolean }[];
+}
+
+export interface ShardMetrics {
+  upMs: number;
+  liveTick: number;
+  islands: number;
+  sessions: number;
+  passes: number;
+  /** Milliseconds of the passes since the last report: median, 99th percentile and maximum, and the share of the interval they took. */
+  passP50: number;
+  passP99: number;
+  passMax: number;
+  busy: number;
+  idle: boolean;
+  frozen: boolean;
+  heapUsedBytes: number;
+  heapTotalBytes: number;
+  batches: number;
+  restoredInexact: number;
+}
+
+/** What a shard says. */
+export type FromShard =
+  /** The universe stands (made new, or restored): what it runs on and how long the restore took. */
+  | { t: 'ready'; restored: boolean; restoreMs: number; outageMs: number; defsHash: string; codec: { vessel: number; island: number }; liveClock: ClockState; upMs: number; islands: IslandLine[]; restoredInexact: string[] }
+  /** The answer to `open`. */
+  | { t: 'opened'; session: number; ok: true; liveClock: ClockState; upMs: number; seat: ResumedSeat }
+  | { t: 'opened'; session: number; ok: false; text: string }
+  /** Messages for a session, as one frame of the wire codec (a `handles` message of the link's table first when it grew). */
+  | { t: 'server'; session: number; frame: Uint8Array }
+  /** The session's pilot clock (stamped messages are measured on it), and the slot of its own vessel in its island's keys. */
+  | { t: 'clock'; session: number; clock: ClockState }
+  | { t: 'ownSlot'; session: number; slot: number | null }
+  /** Input `seq` of the session (the client's own number) was applied at `tick` and is durable. */
+  | { t: 'ack'; session: number; seq: number; tick: number }
+  /** The answer to a spawn or an attach, and to a command, a time request or a detach (the session answers a repeated request from it). */
+  | { t: 'seat'; session: number; reqId: number; result: SeatResult }
+  | { t: 'cmd'; session: number; cmdId: number; ok: boolean; appliedTick: number | null; reason: string | null; alternative: TimeOffer | null }
+  /** A batch of the directory's writes for the store. */
+  | { t: 'batch'; batch: StoreBatch }
+  /** The answer to `freeze`: every island stands at a tick boundary and is checkpointed; `seq` is the last batch (durable when the store says so). */
+  | { t: 'frozen'; seq: number; freezeMs: number; liveTick: number; islands: IslandLine[] }
+  | { t: 'metrics'; metrics: ShardMetrics }
+  | { t: 'answer'; id: number; data: unknown }
+  /** The shard cannot go on (an error of its pass): the process logs it and exits without draining. */
+  | { t: 'fatal'; error: string };
