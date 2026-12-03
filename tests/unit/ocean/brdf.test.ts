@@ -25,7 +25,7 @@ import {
   waterSkyUnderCloud,
 } from '@/render/ocean/brdfModel';
 import { coxMunkVariance, oceanTunables } from '@/render/ocean/params';
-import { CLOUD_GRID_WGSL } from '@/render/ocean/shaders/cloudGridWgsl';
+import { CLOUD_GRID_TURNS, CLOUD_GRID_WGSL } from '@/render/ocean/shaders/cloudGridWgsl';
 import { buildWaterBrdfWgsl, WATER_CLOUD_LOOK_WGSL } from '@/render/ocean/shaders/waterBrdf';
 
 const defs = await loadDefs(fsDefSource());
@@ -263,15 +263,40 @@ describe('brdf_water, the sky it mirrors under cloud', () => {
     }
     for (const chunk of [deferred, grid]) expect(chunk).toContain('let closed = waterCloudClosed(s);');
     // A cell without a deck holds closed = 0, and the forward pass's mirror is then the published sky exactly.
-    expect(grid).toContain('var out = vec4f(0.0, 1.0, 1.0, 1.0);');
-    expect(grid).toContain('out = vec4f(closed, cl, look.w);');
+    expect(grid).toContain('var out = vec4f(0.0, 0.0, 0.0, 1.0);');
+    // Under a deck a cell holds the mean, over sixteen rays of the sea's image, of the three factors of
+    // waterCloudMirror that the clouds decide; the deferred variant's single ray is the mean ray (turn 0).
+    expect(grid).toContain('sum += vec3f((1.0 - clear) * show, max(cl.y - cl.x, 0.0), clear * show);');
+    expect(grid).toContain('out = vec4f(closed, sum / 16.0);');
+    expect(deferred).toContain('fn waterCloudLook(s: Surface, r: f32, sunDir: vec3f) -> vec4f { return waterCloudLookTurned(s, r, sunDir, 0.0); }');
+    // The rays' turns: the middles of sixteen strata of equal weight of a standard normal law (the upper eight).
+    const phi = (z: number): number => {
+      // (Abramowitz and Stegun 26.2.17, good to 7.5e-8.)
+      const t = 1 / (1 + 0.2316419 * z);
+      return 1 - (Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI)) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    };
+    CLOUD_GRID_TURNS.forEach((z, i) => expect(phi(z)).toBeCloseTo((8 + i + 0.5) / 16, 3));
+    // With one ray, the forward pass's formula on the cell's three factors is waterCloudMirror's on that ray: the
+    // veil's share of the clear sky's mean, the cloud base's light (the model's cloudBaseLight), the published
+    // sky's share.
+    for (const [beamShare, totalShare, power] of [[0.05, 0.3, 0.6], [0.7, 0.9, 2], [1, 1, 1], [0, 0.4, 0.2]] as const) {
+      const show = beamShare ** power;
+      const clear = Math.min(1, Math.max(0, (show - 0.6) / 0.4)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, (show - 0.6) / 0.4)));
+      const cell = [(1 - clear) * show, Math.max(totalShare - beamShare, 0), clear * show];
+      const base = cloudBaseLight(sun, 0.5, beamShare, totalShare, sky);
+      // waterCloudFromGrid's cloud-base term: whole x (luminance(beam) x cell[1] / luminance(whole)).
+      const beam = sun.map((c) => c * 0.5);
+      const whole = beam.map((c, k) => c + sky[k]!);
+      whole.forEach((c, k) => expect((c * lum(beam) * cell[1]!) / lum(whole)).toBeCloseTo(base[k]!, 6));
+      expect(cell[0]! + cell[2]!).toBeCloseTo(show, 12);
+    }
     // (The forward variant sets the two factors once per pixel, for the pass to hand to every waterSkyRadiance of
     // the pixel: looked up inside, they were inlined at each of the pass's calls and cost the near pass a third of a
     // millisecond; worked out per pixel at all, 0.08 ms under any sky.)
     expect(forward).toContain('fn waterCloudAlong(s: Surface) -> vec4f { return waterCloudIn; }');
     expect(forward).toContain('fn waterCloudFromGrid(g: vec4f, sunE: vec3f, muS: f32, skyE: vec3f) -> vec4f {');
     expect(forward).toContain('if (g.x <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }');
-    expect(forward).toContain('return waterCloudMirror(g.x, g.yz, g.w, sunE, muS, skyE);');
+    expect(forward).toContain('return vec4f((skyE * g.y + under) * (deck / PI), 1.0 - deck + deck * g.w);');
     expect(forward).not.toContain('let closed = waterCloudClosed(s);');
     expect(deferred).not.toContain('waterCloudIn');
     expect(forward).not.toContain('skyIrradianceUvFromRMuS(max(r, b.center.w), muS');

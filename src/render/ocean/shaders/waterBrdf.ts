@@ -385,18 +385,31 @@ fn waterCoxMunk(s: Surface) -> f32 { return 0.003 + 0.00512 * waterWind(s); }
 /// (tried first: patches with the outlines of the facets). A ray lower than 4.6 degrees counts as that high: the
 /// layer is met within 12.5 times its height (25 km for a base of 2 km: inside the near shadow map or its coverage
 /// map, and near enough for the layer to be flat). A body without a cloud layer, or water above it: the water point.
-fn waterCloudLook(s: Surface, r: f32, sunDir: vec3f) -> vec4f {
+fn waterCloudLook(s: Surface, r: f32, sunDir: vec3f) -> vec4f { return waterCloudLookTurned(s, r, sunDir, 0.0); }
+/// The same for a ray of the sea's image other than its mean: 'turn' (rad) more towards the zenith. The facets a
+/// viewer sees do not all tilt alike, and each turns the mirrored ray by twice its tilt: the image of the sky in a
+/// rough sea is the sky smeared along the vertical by waterCloudSpread(s) (one standard deviation).
+fn waterCloudLookTurned(s: Surface, r: f32, sunDir: vec3f, turn: f32) -> vec4f {
   let muF = max(dot(s.up, sunDir), 0.05);
   let sigma = sqrt(0.5 * waterCoxMunk(s));
   let x = max(dot(s.v, s.up), 1e-4) / sigma;
   let mirror = reflect(-s.v, s.up);
-  let dir = normalize(mirror + (s.up - mirror * dot(mirror, s.up)) * (sigma * 2.0 * (1.0 - x / 1.7) / (1.0 + 0.25 * x * x)));
+  let dir = normalize(mirror + (s.up - mirror * dot(mirror, s.up)) * (sigma * 2.0 * (1.0 - x / 1.7) / (1.0 + 0.25 * x * x) + turn));
   let du = dot(dir, s.up);
   let muD = max(du, 0.08);
   if (i32(frame.cloudFar.x) != s.bodyIndex || frame.cloudFar.y <= r) { return vec4f(s.pos, muF / muD); }
   let rise = frame.cloudFar.y - r;
   let q = s.pos + (dir - s.up * du) * (rise / muD) + s.up * rise;
   return vec4f(q - sunDir * (rise / muF), muF / muD);
+}
+/// One standard deviation (rad) of the mirrored ray's elevation about its mean, for the eye at the water point 's':
+/// twice that of the tilt of the facets it sees along its line of sight - all of the sea's facets from high up
+/// (2 sigma), at the horizon only those tilted towards the eye, which lie closer together (a Rayleigh law's 0.655
+/// sigma: 1.3 sigma).
+fn waterCloudSpread(s: Surface) -> f32 {
+  let sigma = sqrt(0.5 * waterCoxMunk(s));
+  let x = max(dot(s.v, s.up), 1e-4) / sigma;
+  return sigma * (1.3 + 0.7 * x * x / (1.0 + x * x));
 }
 /// How closed the cloud cover is over the region of the water point: 0 = an open or broken sky (to 0.4 of cover) ..
 /// 1 = a deck (from 0.7). The coverage map of the lighting's far cloud term, read at the level whose texels are a
@@ -464,15 +477,25 @@ var<private> waterCloudIn: vec4f = vec4f(0.0, 0.0, 0.0, 1.0);
 fn waterPixelRay(s: Surface) -> vec3f { return normalize(viewRay(waterPixelUv)); }
 fn waterCloudAlong(s: Surface) -> vec4f { return waterCloudIn; }
 /// What the pass sets waterCloudIn to: the deferred variant's waterCloudAlong, from one tap of the near field's
-/// cloud grid (shaders/cloudGridWgsl.ts; g = closed, the two shares of cloudLight where the flat sea's mirrored ray
-/// through the screen cell meets the layer, the power of waterCloudLook) and the pass's own sun (its illuminance
-/// at the water after the air and the eclipses, before the clouds), the sun's zenith cosine and sky (the clear
-/// sky's irradiance of a horizontal face). The lookups themselves, and the arithmetic that leads to them (the
-/// regional cover's direction with its atan2 and acos, the mirrored ray), are the grid's: in this pass they cost
-/// 0.08 ms under ANY sky (the waiver of 2026-12-02). Exactly (0, 0, 0, 1) where no deck is.
+/// cloud grid (shaders/cloudGridWgsl.ts) and the pass's own sun (its illuminance at the water after the air and the
+/// eclipses, before the clouds), the sun's zenith cosine and sky (the clear sky's irradiance of a horizontal face).
+/// g = closed, and the three factors of waterCloudMirror that the clouds decide, each the MEAN over the rays of the
+/// sea's image through the screen cell: y = the share of the clear sky's mean luminance (a veil: (1 - clear) show),
+/// z = the share of the sun's illuminance that the cloud base passes on (cl.y - cl.x), w = the share of the
+/// published sky (clear show). The lookups themselves, and the arithmetic that leads to them (the regional cover's
+/// direction with its atan2 and acos, the mirrored rays), are the grid's: in this pass they cost 0.08 ms under ANY
+/// sky (the waiver of 2026-12-02). Exactly (0, 0, 0, 1) where no deck is.
 fn waterCloudFromGrid(g: vec4f, sunE: vec3f, muS: f32, skyE: vec3f) -> vec4f {
   if (g.x <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
-  return waterCloudMirror(g.x, g.yz, g.w, sunE, muS, skyE);
+  let deck = saturate(g.x);
+  var under = vec3f(0.0);
+  if (g.z > 0.0 && muS > 0.0) {
+    // (waterCloudTerms: as much light as the cloud base passes on, in the colour of what falls on the cloud.)
+    let beam = sunE * muS;
+    let whole = beam + skyE;
+    under = whole * (luminance(beam) * g.z / max(luminance(whole), 1e-9));
+  }
+  return vec4f((skyE * g.y + under) * (deck / PI), 1.0 - deck + deck * g.w);
 }`;
 
 /** Rows of WATER_BODY per frame body. */
