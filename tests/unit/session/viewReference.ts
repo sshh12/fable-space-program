@@ -12,6 +12,7 @@
 import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimSnapshot } from '@/core/contracts/sim';
+import { homeBodyId, homeMoonId } from '@/core/defs/home';
 import { StateHasher } from '@/session/stateHash';
 import { flatTerrain, makeSim } from './fixtures';
 
@@ -30,6 +31,12 @@ export interface ViewSample {
   myTick: number;
   vessels: number;
   blocks: Record<ViewBlock, string>;
+}
+
+/** The two blocks that depend on where the root of the body tree is, as values (the others are compared by their hashes alone). */
+export interface ViewValues {
+  bodies: SimSnapshot['bodies'];
+  navball: SimSnapshot['navball'];
 }
 
 export interface ViewReference {
@@ -99,19 +106,24 @@ const PER_SCENARIO = 22;
 const EXTRA_FIRST = 2;
 
 /** Drive one scenario and return its samples. Every call does the same thing: the drive has no input but the library. */
-export async function driveScenario(defs: DefLibrary, scenarioId: string, extra: number): Promise<ViewSample[]> {
+export async function driveScenario(defs: DefLibrary, scenarioId: string, extra: number, values?: ViewValues[]): Promise<ViewSample[]> {
   const sim = await makeSim(defs, scenarioId, flatTerrain(defs));
   const out: ViewSample[] = [];
   const take = (at: string, kind: 'peek' | 'snapshot'): void => {
     const s = kind === 'peek' ? sim.peek() : sim.snapshot();
     out.push({ scenario: scenarioId, at, kind, myTick: s.time.myTick, vessels: s.vessels.length, blocks: blocksOf(s) });
+    if (values) values.push(structuredClone({ bodies: s.bodies, navball: s.navball }));
   };
   const steps = (n: number): void => {
     for (let i = 0; i < n; i++) sim.step();
   };
   const start = sim.peek();
   const bodyId = start.vessels.find((v) => v.id === start.activeVesselId)!.bodyId;
-  const otherBody = start.bodies.find((b) => b.id !== bodyId && b.id !== start.starId)?.id ?? null;
+  // The body the drive targets, BY ROLE: the home body's moon for a vessel at the home body, the home body for a
+  // vessel elsewhere. (It was "the first body of the snapshot that is neither the vessel's nor the star": the
+  // same body among the three of the recording, and Ceres among the 32 of the whole solar system.)
+  const home = homeBodyId(defs);
+  const otherBody = bodyId === home ? homeMoonId(defs) : home;
 
   take('start', 'peek'); // 1
   // A frame loop with a frame time that is not a whole number of steps: presentation interpolation.
@@ -180,9 +192,10 @@ export async function driveScenario(defs: DefLibrary, scenarioId: string, extra:
   return out;
 }
 
-export async function driveAll(defs: DefLibrary): Promise<ViewSample[]> {
+/** `values`, when given, receives the body list and the navball of every state beside its hashes (the comparison by value of a library with other bodies). */
+export async function driveAll(defs: DefLibrary, values?: ViewValues[]): Promise<ViewSample[]> {
   const out: ViewSample[] = [];
-  for (let i = 0; i < VIEW_SCENARIOS.length; i++) out.push(...(await driveScenario(defs, VIEW_SCENARIOS[i]!, i === 0 ? EXTRA_FIRST : 0)));
+  for (let i = 0; i < VIEW_SCENARIOS.length; i++) out.push(...(await driveScenario(defs, VIEW_SCENARIOS[i]!, i === 0 ? EXTRA_FIRST : 0, values)));
   return out;
 }
 

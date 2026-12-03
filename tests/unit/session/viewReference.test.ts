@@ -8,8 +8,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
+import { homeBodyId, starBodyId } from '@/core/defs/home';
+import { loadDefs } from '@/core/defs/loader';
+import { v3 } from '@/core/math/vec3';
+import { v1LibrarySource } from '../../../tools/bodies/lib/v1Library';
+import { loadLibraryOver } from '../../../tools/sim/realWorld';
 import { loadLibrary } from './fixtures';
-import { driveAll, firstDifference, VIEW_BLOCKS, type ViewBlock, type ViewReference, type ViewSample } from './viewReference';
+import { driveAll, firstDifference, VIEW_BLOCKS, type ViewBlock, type ViewReference, type ViewSample, type ViewValues } from './viewReference';
 
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'viewReference.json');
 const reference = JSON.parse(fs.readFileSync(file, 'utf8')) as ViewReference;
@@ -113,12 +118,34 @@ function withRecordedStarts(defs: DefLibrary): DefLibrary {
   return { ...defs, scenarios };
 }
 
+/**
+ * THE LIBRARY OF THE RECORDING has three bodies with the Earth at the root of the body tree. In the library of
+ * the whole solar system the root is the Sun, and two blocks cannot be the recording's by their hashes, BY
+ * DESIGN and by nothing else (docs/handoff/home-by-role.md, section 1):
+ *   bodies    more bodies; the home body's entry states its orbit about the star and its sphere of influence;
+ *             the star's own entry turns (the library states its rotation); and a body's place is the
+ *             difference of two heliocentric positions, so the Moon's (and, from the Moon, the Earth's) moves
+ *             by the rounding of 1 AU: 1.53e-5 m and 1.9e-12 m/s measured. THE STAR'S PLACE DOES NOT MOVE AT ALL.
+ *   navball   the two markers of the targeted Moon, by that rounding: 6.0e-14 measured.
+ * Those two are compared BY VALUE, body by body by id, with the same drive of the three-body library, within the
+ * bounds below; every other block is the recording's to the bit on both libraries. Both libraries are driven
+ * whichever of them is the live one, so the recording is never recorded again for a change of the tree's root.
+ */
+const BY_VALUE: readonly ViewBlock[] = ['bodies', 'navball'];
+const BOUND = { position: 1e-4, velocity: 1e-11, marker: 1e-12 };
+const STAGED = path.join(path.dirname(file), '..', '..', '..', 'data', 'staged');
+
 describe('snapshot reference of the wave-3 World', () => {
   let defs: DefLibrary;
   let got: ViewSample[];
+  /** True when the live library is rooted at the star: its hashes of the two blocks above are not the recording's. */
+  let sunRooted: boolean;
+  const gotValues: ViewValues[] = [];
   beforeAll(async () => {
-    defs = withRecordedStarts(await loadLibrary());
-    got = await driveAll(defs);
+    const live = await loadLibrary();
+    sunRooted = live.rootBodyId !== homeBodyId(live);
+    defs = withRecordedStarts(live);
+    got = await driveAll(defs, gotValues);
   }, 240_000);
 
   it('the recording holds 200 states, presentation snapshots and several vessels among them', () => {
@@ -129,7 +156,7 @@ describe('snapshot reference of the wave-3 World', () => {
   });
 
   it('every block of every state equals the recording', () => {
-    expect(firstDifference(expected(), got, NOT_COMPARED)).toBeNull();
+    expect(firstDifference(expected(), got, sunRooted ? [...NOT_COMPARED, ...BY_VALUE] : NOT_COMPARED)).toBeNull();
     // What differs by design does differ from the recording: the patches block of twelve states of one scenario, the
     // clock block of the six states in which a held vessel may take the top of the warp table, the readouts block of
     // the twenty states in a closed orbit about the targeted Moon (its approach list), and nothing else.
@@ -137,9 +164,70 @@ describe('snapshot reference of the wave-3 World', () => {
     expect(BY_DESIGN.map((d) => got[d.sample]!.blocks[d.block] !== reference.samples[d.sample]!.blocks[d.block])).toEqual(BY_DESIGN.map(() => true));
   });
 
+  it('on the library rooted at the star only the body list and the navball differ from the three-body library: by value, body by body, within the rounding of 1 AU', async () => {
+    // The other library: the Sun-rooted one where the live library has three bodies (the staged bodies laid over
+    // it), the three-body one where the live library is Sun-rooted (kept by tools/bodies for this comparison).
+    if (!sunRooted && !fs.existsSync(path.join(STAGED, 'bodies'))) return; // one library only: nothing to hold against
+    const other = withRecordedStarts(sunRooted ? await loadDefs(v1LibrarySource()) : await loadLibraryOver());
+    const otherValues: ViewValues[] = [];
+    const otherGot = await driveAll(other, otherValues);
+    const [three, whole] = sunRooted ? [{ defs: other, got: otherGot, values: otherValues }, { defs, got, values: gotValues }] : [{ defs, got, values: gotValues }, { defs: other, got: otherGot, values: otherValues }];
+    expect(whole.defs.rootBodyId).not.toBe(homeBodyId(whole.defs));
+    expect(three.defs.rootBodyId).toBe(homeBodyId(three.defs));
+    // The three-body library is the recording's, whichever library is live; and block by block the two libraries
+    // are equal to the bit but for the two blocks compared by value below.
+    expect(firstDifference(expected(), three.got, NOT_COMPARED)).toBeNull();
+    expect(firstDifference(three.got, whole.got, BY_VALUE)).toBeNull();
+    const [home, star] = [homeBodyId(three.defs), starBodyId(three.defs)!];
+    const worst = { position: 0, velocity: 0, marker: 0 };
+    for (let i = 0; i < three.values.length; i++) {
+      const [t, w] = [three.values[i]!, whole.values[i]!];
+      const where = `sample ${i}`;
+      expect(w.bodies.length, where).toBeGreaterThan(t.bodies.length);
+      for (const a of t.bodies) {
+        const b = w.bodies.find((x) => x.id === a.id)!;
+        expect(b, `${where}: ${a.id}`).toBeDefined();
+        const [dr, dv] = [v3.dist(a.rRoot, b.rRoot), v3.dist(a.vRoot, b.vRoot)];
+        worst.position = Math.max(worst.position, dr);
+        worst.velocity = Math.max(worst.velocity, dv);
+        if (a.id === star) {
+          // The star's place and velocity: the same numbers (the home body keeps the Almanac formula, inverted). Its
+          // own orientation, spin and `sunDir` are the star's rotation and a direction to itself: not held.
+          expect([dr, dv], `${where}: the star`).toEqual([0, 0]);
+          continue;
+        }
+        expect(dr, `${where}: ${a.id} rRoot`).toBeLessThanOrEqual(BOUND.position);
+        expect(dv, `${where}: ${a.id} vRoot`).toBeLessThanOrEqual(BOUND.velocity);
+        expect([b.qFixedToRoot, b.spinRoot, b.sunDir, b.sunDistance], `${where}: ${a.id}`).toEqual([a.qFixedToRoot, a.spinRoot, a.sunDir, a.sunDistance]);
+        if (a.id === home) {
+          // By design: the home body goes round the star and has a sphere of influence there.
+          expect([a.orbit, a.soiRadius], where).toEqual([null, null]);
+          expect(b.orbit, where).not.toBeNull();
+          expect(b.soiRadius, where).toBeGreaterThan(0);
+        } else expect([b.orbit, b.soiRadius], `${where}: ${a.id}`).toEqual([a.orbit, a.soiRadius]);
+      }
+      const { markers: tm, ...tRest } = t.navball;
+      const { markers: wm, ...wRest } = w.navball;
+      expect(wRest, `${where}: navball`).toEqual(tRest);
+      for (const key of Object.keys(tm) as (keyof typeof tm)[]) {
+        const [x, y] = [tm[key], wm[key]];
+        if ((key !== 'target' && key !== 'antiTarget') || x === null || y === null) {
+          expect(y, `${where}: navball.markers.${key}`).toEqual(x);
+          continue;
+        }
+        const d = Math.max(Math.abs(x.x - y.x), Math.abs(x.y - y.y), Math.abs(x.z - y.z));
+        worst.marker = Math.max(worst.marker, d);
+        expect(d, `${where}: navball.markers.${key}`).toBeLessThanOrEqual(BOUND.marker);
+      }
+    }
+    // The bounds are not idle: the rounding is there (and three orders under them).
+    expect(worst.position).toBeGreaterThan(0);
+    expect(worst.position).toBeLessThan(1e-4);
+  }, 240_000);
+
   it('a single changed block is found and named', () => {
     const bent = got.map((s) => ({ ...s, blocks: { ...s.blocks } }));
     bent[137]!.blocks.readouts = '0000000000000000';
-    expect(firstDifference(expected(), bent)).toMatch(/sample 137 .*block "readouts" differs/);
+    expect(firstDifference(expected(), bent, sunRooted ? BY_VALUE : [])).toMatch(/sample 137 .*block "readouts" differs/);
   });
 });

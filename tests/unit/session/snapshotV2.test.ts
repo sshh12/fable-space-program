@@ -10,8 +10,9 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { describeStages } from '@/core/defs/stageWords';
+import { homeBodyId } from '@/core/defs/home';
 import { FrameEpochTracker, rebasePoint, rebaseVelocity } from '@/core/math/frame';
-import { v3 } from '@/core/math/vec3';
+import { v3, type Vec3 } from '@/core/math/vec3';
 import { createSession, diagnosticsOf } from '@/session';
 import * as simPackage from '@/sim';
 import { nearestTick } from '@/sim/clock';
@@ -25,6 +26,19 @@ beforeAll(async () => {
 });
 
 const body = (s: SimSnapshot, id: string) => s.bodies.find((b) => b.id === id)!;
+
+/**
+ * The frame's statement of an earlier origin (`rebase`, an entry of `previous`) against that body's own snapshot.
+ * The frame states it between the two bodies; the body snapshots are built about the root of the body tree and
+ * moved to the origin. Where that root is the home body the two are the same numbers. Where it is the star they
+ * differ by the rounding of a heliocentric position (one unit in the last place of 1 AU is 3e-5 m; 1.8e-7 m
+ * measured): the same place, stated within a tenth of a millimetre.
+ */
+function sameOrigin(stated: { offset: Vec3; velocity: Vec3 }, b: { rRoot: Vec3; vRoot: Vec3 }): void {
+  const exact = defs.rootBodyId === homeBodyId(defs);
+  expect(v3.dist(stated.offset, b.rRoot)).toBeLessThanOrEqual(exact ? 0 : 1e-4);
+  expect(v3.dist(stated.velocity, b.vRoot)).toBeLessThanOrEqual(exact ? 0 : 1e-9);
+}
 
 /** Advance on rails until the active vessel is in the sphere of influence of `bodyId`. */
 function coastInto(sim: { peek(): SimSnapshot; advanceRails(t: number): number; nextEventUt: number; step(): void }, bodyId: string): void {
@@ -73,9 +87,10 @@ describe('the render root', () => {
     const frame = s.frame;
     expect(frame.epoch).toBe(1);
     // The rebase is the old origin (the Earth) in the new frame at this snapshot's time.
-    expect(frame.rebase!.offset).toEqual(body(s, 'earth').rRoot);
-    expect(frame.rebase!.velocity).toEqual(body(s, 'earth').vRoot);
-    expect(frame.previous).toEqual([{ epoch: 0, offset: body(s, 'earth').rRoot, velocity: body(s, 'earth').vRoot }]);
+    sameOrigin(frame.rebase!, body(s, 'earth'));
+    expect(frame.previous!.map((p) => p.epoch)).toEqual([0]);
+    sameOrigin(frame.previous![0]!, body(s, 'earth'));
+    expect(frame.previous![0]).toEqual({ epoch: 0, ...frame.rebase! });
     expect(body(s, 'moon').rRoot).toEqual({ x: 0, y: 0, z: 0 });
     expect(active(s).rRoot).toEqual(active(s).r);
 
@@ -93,14 +108,20 @@ describe('the render root', () => {
     const next = sim.snapshot();
     expect(next.frame.epoch).toBe(1);
     expect(next.frame.rebase).toBeNull();
-    expect(next.frame.previous).toEqual([{ epoch: 0, offset: body(next, 'earth').rRoot, velocity: body(next, 'earth').vRoot }]);
+    expect(next.frame.previous!.map((p) => p.epoch)).toEqual([0]);
+    sameOrigin(next.frame.previous![0]!, body(next, 'earth'));
     // A consumer that slept through the change rebases from the history.
     const sleeper = new FrameEpochTracker();
     sleeper.observe(before.frame);
-    expect(sleeper.observe(next.frame)).toEqual({ offset: body(next, 'earth').rRoot, velocity: body(next, 'earth').vRoot });
+    const slept = sleeper.observe(next.frame)!;
+    expect(slept).toEqual({ offset: next.frame.previous![0]!.offset, velocity: next.frame.previous![0]!.velocity });
+    sameOrigin(slept, body(next, 'earth'));
     expect(next.cheatCounter).toBe(0);
   });
 
+  // (The option keeps the origin at the ROOT OF THE BODY TREE, whatever that is: the Earth in v1's library, the star
+  // in the library of the whole solar system, where ROOT positions are then of 1 AU. It is not the frame the contract
+  // describes for a session - that is the test above - and nothing that ships asks for it.)
   it('createSession with renderRoot rootBody keeps the v1 root: the library root body, one epoch, no rebase through the same change', async () => {
     // v1's createSim was this option under a name of its own; src/sim exports no session maker at all (session-switch: the single-clock host is gone).
     expect('createSim' in simPackage).toBe(false);
