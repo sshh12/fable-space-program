@@ -1,4 +1,4 @@
-Status: open
+Status: BUILT (universe-directory F9, 2026-12-03, the commit that changed this line: "universe-directory: (F9) rider (a)"). See "As built" at the end. TWO THINGS ARE NOW OTHERS': the `it.fails` marker of tests/unit/client/lostLever.test.ts ("REQUEST universe-directory-15 (red today)") FAILS TO FAIL since that commit and is netcode-client's to take away; the sentence of `IslandKeyMessage` in src/core/contracts/net.ts ("the exact state of every stepped vessel") is server-persistence's to bring in line (no member changed).
 From: netcode-client (builder 2, 2026-12-03; the hand-off's point 10, "STILL OPEN, for the lead")
 Owner path: src/universe/messages.ts (`islandKeyOf`: the lead, until contact-docking starts); the words of `IslandKeyMessage` in src/core/contracts/net.ts say the same and change with it (server-persistence owns the wire this sub-wave: no member changes)
 Blocking: NO (the client ends the state by a rule of its own after two seconds and a round trip). YES for the sentence "nothing a predicting client draws of its own island is unchecked for longer than a key".
@@ -48,3 +48,23 @@ when the member keeps leaving (which states the seat's levers as the server hold
 If the lead prefers the smaller change: one flag per key, "the pilot's own vessel is held at rest", is enough
 for the case above; the list of members is the general one (another pilot's craft that this replica
 integrates and the server does not).
+
+## As built (universe-directory F9, 2026-12-03)
+
+THE GENERAL FORM, without a wire member: `islandKeyOf` (src/universe/messages.ts, `statedInKey`) states every
+STEPPED member, as before, AND EVERY MEMBER WITH A PILOT AT ITS HELM WHATEVER ITS MODE (`IslandMember.pilot`
+not null: on rails or at rest it has the island's own pose of that tick, which a key states to the bit as it
+states a stepped member's, with the seat's control state). A member that is neither stepped nor flown is in no
+key, as before. `HostMessages.key` therefore answers `ownSlot` for a pilot whose craft rests.
+
+A DELTA STILL CARRIES THE STEPPED MEMBERS ONLY (`islandDeltaOf`): a member the key states that is not stepped is
+in no delta (between two keys it is the function of the tick it always was; a craft at rest costs its key entry
+once a second and nothing at 30 Hz). A delta is valid against a key while THE MEMBERS A KEY STATES are those of
+the key at their slots; it names each vessel by its slot, and may name fewer vessels than its key holds (the
+client finds the key's vessel by slot: `NetSession`, `case 'islandDelta'`). A craft that begins to be stepped
+under the same key is in the next delta against that key.
+
+The rule's switch is `key.helmAtRest` (its twin red in tests/universe/key-helm.test.ts, 2 tests and the twin).
+Run by F9 on the change: tests/unit/client (28 files green, and the one marker of this request that now fails
+to fail), tests/unit/server, tests/unit/net (green), the replica suites of tests/universe (green: no
+`islandEnter` more, the hashes equal).

@@ -188,10 +188,24 @@ export { controlsOfWire, inputOfCommandEvent, inputsOfControlState, wireControls
 const poseOf = (m: IslandMember): PoseState => ({ pos: m.vessel.r, vel: m.vessel.v, att: m.vessel.q, rate: m.vessel.w });
 
 /**
- * `islandKey`: the exact state of every STEPPED member at the island's tick (a member on rails, at rest or Armed
- * is a function of the tick on both sides). Position and velocity are the member's own in the island's frame
- * (offsets from the reference orbit where the island has one), float64; attitude and rates as float32 values;
- * `acc` the proper acceleration of a thrusting member in island axes.
+ * THE MEMBERS A KEY STATES (request universe-directory-15): every STEPPED member, AND EVERY MEMBER WITH A PILOT AT
+ * ITS HELM, WHATEVER ITS MODE. A member on rails, at rest or Armed is a function of the tick on both sides only
+ * while both sides hold it in the same mode, and a PREDICTING replica can hold its pilot's craft in another: it
+ * integrates under a lever the server never took, the server holds the craft at rest on its pad, and no key and
+ * no delta stated it. With the helm's craft in every key, nothing a predicting client draws of the craft it
+ * flies is unchecked for longer than a key (its exact pose and its control state, once a second while it rests).
+ * A member without a pilot at its helm that is not stepped is stated by nothing, as before.
+ */
+function statedInKey(m: IslandMember): boolean {
+  return m.mode === 'integrated' || (m.pilot !== null && !ruleOff('key.helmAtRest'));
+}
+
+/**
+ * `islandKey`: the exact state at the island's tick of every member a key states (`statedInKey`: the stepped
+ * ones, and the craft with a pilot at its helm also on rails or at rest, where its pose is the island's own of
+ * that tick). Position and velocity are the member's own in the island's frame (offsets from the reference
+ * orbit where the island has one), float64; attitude and rates as float32 values; `acc` the proper acceleration
+ * of a thrusting member in island axes.
  */
 export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((m: IslandMember) => WireControlState) | null = null): KeyFrame | null {
   const h = host.islands.get(islandId);
@@ -199,7 +213,7 @@ export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((
   const vessels: KeyVessel[] = [];
   const vesselIds: string[] = [];
   for (const m of h.island.members) {
-    if (m.mode !== 'integrated') continue;
+    if (!statedInKey(m)) continue;
     const v = m.vessel;
     const a = v.thrust > 0 ? quat.rotate(v.q, v.properAccel) : null;
     vessels.push({
@@ -217,23 +231,27 @@ export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((
 }
 
 /**
- * `islandDelta`: the stepped members at the island's tick against `key`, quantised by the wire's own
- * quantiser. Null when the stepped members are no longer those of the key (a key must be sent: a delta
- * names a vessel by its slot in the last key) or the island is gone.
+ * `islandDelta`: the STEPPED members at the island's tick against `key`, quantised by the wire's own
+ * quantiser. Null when the members a key states are no longer those of the key (a key must be sent: a delta
+ * names a vessel by its slot in the last key) or the island is gone. A member the key states that is not
+ * stepped (the helm's craft on rails or at rest: `statedInKey`) is in no delta: between two keys it is the
+ * function of the tick it always was, and the next key states it again.
  */
 export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFrame, quantise: PoseQuantiser, controlsOf: ((m: IslandMember) => WireControlState) | null = null): IslandDeltaMessage | null {
   const h = host.islands.get(islandId);
   if (!h || h.island.tick < key.message.tick) return null;
-  const stepped = h.island.members.filter((m) => m.mode === 'integrated');
-  // (The same stepped members at the same slots: a member that came or went, stepped or not, moves the slots.)
-  if (stepped.length !== key.vesselIds.length || stepped.some((m, i) => m.vessel.id !== key.vesselIds[i] || m.slot !== key.message.vessels[i]!.slot)) return null;
+  const stated = h.island.members.filter(statedInKey);
+  // (The same members at the same slots: a member that came or went, stepped or not, moves the slots; one that
+  // began to be stepped, or took a pilot, is not in the key.)
+  if (stated.length !== key.vesselIds.length || stated.some((m, i) => m.vessel.id !== key.vesselIds[i] || m.slot !== key.message.vessels[i]!.slot)) return null;
   const dt = h.island.tick - key.message.tick;
   return {
     type: 'islandDelta',
     island: key.message.island,
     tick: h.island.tick,
     keyTick: key.message.tick,
-    vessels: stepped.map((m, i) => {
+    vessels: stated.flatMap((m, i) => {
+      if (m.mode !== 'integrated') return [];
       const slot = m.slot;
       const pose = {} as DeltaPose;
       quantise(key.message.vessels[i]!, dt, poseOf(m), pose);
