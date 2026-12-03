@@ -571,41 +571,56 @@ page cache of plain-file tile reads: the pack source of 10.5 is not built; Railw
 core); whether Linux gives back what a rest frees; Postgres and the shell at all; the "normal mix" for thirty
 minutes; the documents' egress; `usage_hour`.
 
-## 6. WHAT IS LEFT, in the lead's order to builder 3 (a successor starts at the top)
+## 6. WHAT IS LEFT, in the lead's order to builder 4 (a successor starts at the top)
 
-WHERE BUILDER 3 DEPARTED FROM THE ORDER: (i) and (ii) whole; (iii) measured, and island frames were NOT encoded
-once because the measurement does not ask for it (3.15); (iv) the WARM level only, without the fate and the
-expiry inside the spell, and the isolate's half of it was built together with (ii) because it is one mechanism
-(what is held and when it is let go); (v), (vi), (vii) NOT REACHED: the context went to (ii) to (iv).
+WHERE BUILDER 4 DEPARTED FROM THE ORDER: (i) PROTOCOL 7 whole, with two things the order did not name (the
+gateway keeps the order of an island's stream instead of the `ops` member; after any `islandEnter` the next frame
+is a key) and one it named that is half done (`toClockId` and `liftoffTick` are on the wire and optional in
+the type: 3.16 (e)); (ii) the harness and 36 of the row's 200 points; a claim commit is of a craft IN FLIGHT
+(3.19); the coast and the parked three-craft assembly were NOT built as fixtures; (iii) the mix flown once for
+thirty minutes, with nobody on rails at warp (3.20), the floors laid out from it (5.4); (iv) a fate inside the
+idle state as a unit case with the shard idle and awake; a fate the shard RESTS before, and an expiry due
+inside the spell, NOT reached (5.4 says why); (v) NOT REACHED. The slice, the five-pilot suite and the idle
+suite of builder 3 were NOT run again on protocol 7 (the kill points and the mix fly the same client through
+the same gateway on it; the unit suites are green).
 
-0. Whatever of the newest STATE line is red or not run again (the slice after the terrain change, if the STATE
-   line says so).
-1. (v) THE KILL-POINT HARNESS on the host stack: 0 of the row's 200 points were flown. The operator's exit
-   command (`POST /ops/fault/exit`) and the launcher's `kill` exist; `tests/net/server/script.ts` has the
-   recorder for the ascent's first seconds and a player per client. Seeded points during an ascent, a
-   reservation and a claim commit, resumable by seed range; each island back at its own durable tick with at
-   most 250 ms re-run, two-owner transitions whole or absent, the flight held for its client (now also past the
-   resume window: make the client stay away 45 s once). Each point costs about 40 s (the resume window).
-   Then the coast and the parked three-craft assembly as fixtures of the rollout row (item 5 of 6.1).
-2. (vi) PROTOCOL 7, ONE STEP, THREE REQUESTS (section 0): `resync` (server-persistence-1), the control frame's
-   delivery class (server-persistence-2: `ServerSession.queue`, `supersedeKey`, `obsoletedKeys`,
-   `budgetClassOf`, the words of `IslandDeltaMessage` and `DeltaVessel.pose`), the gateway's word about a dropped
-   sample (server-persistence-3: netcode-client's `tests/unit/client/lostLever.test.ts` holds an `it.fails` for
-   it). Announce the shapes in section 0 BEFORE the commit; transcripts, tests/unit/net and the round-trip suite
-   in the same commit. Then the account's downstream bucket across reconnects with its reconnect-storm test.
-3. (iv), THE REST OF THE IDLE STATE: THE LIGHT LEVEL (what it needs: the process ends the isolate after a rest
-   whose last batch is durable, keeps the lease and the directory's earliest timer itself, starts an isolate
-   from `store.read()` for the first socket or the timer, keeps the gateway and its sockets across it, AND a
-   way to restore a universe that was never down without `Universe.restarted`'s resume window: a question for
-   F8 before any code); a fate inside the spell flown on time (the wake the lead before the directory's
-   earliest timer is built and HAS NO CASE OF ITS OWN YET: the unit case wakes for a socket); the one real ten-minute number is in 5.3; a collection
-   of the isolate's heap at rest (70 MB stand after the reload where 30 are used).
-4. (vii) The trailing-lane executor with lane equivalence, the decode sweep at start, the dump's content and
-   its restore.
-5. THE 0.15 vCPU ROW: half of 0.21 is the shard's pass (2.1 % of a core per thrusting pilot: the island's four
-   steps, the key or delta of its session, the journal). Measure the "normal mix" before anything is tuned; the
-   per-pass share of `HostMessages` (keys, deltas, slow frames) against the island's steps is not broken down.
-6. The slice's own copy of the script's recorder (tests/net/server/slice.test.ts) wants to use `script.ts`.
+0. Whatever of the newest STATE line is red or not run again: `slice.test.ts`, `five.test.ts`, `idle.test.ts`
+   on the commit of your start (they were last green before protocol 7).
+1. THE REQUEST THAT CROSSED A KILL AND WAS NEVER ANSWERED (5.4, the kill points: seed 17, one flight of three):
+   an attach sent 55 ms before the operator's exit, not made in the restored universe, sent again by the
+   resumed session, and no `seatResult` in 8 s, with the craft (unattended, its pilot had left the seat)
+   stepping at once after the restart where the two other flights of the seed found it standing for the resume
+   window. `KILL_SEEDS=17` flies it; the point's `diagnosis` (what the client still waits for, the last
+   messages it heard, the gateway's and the shard's counts) is written when it happens again. Not found why.
+2. THE KILL POINTS: 164 of the 200 are to fly (seeds 36 up; 18 a run, 14 minutes; the command in section 2).
+   Then THE ROW'S 250 ms: the largest loss was 300 ms once in 30 seated points (the batch interval plus the
+   commit under way and a frame): `BATCH_MS=200` would hold the row's number; the lead decides whether the
+   brief's "250 ms batches" or its "at most 250 ms re-run" gives. Then the coast and the parked three-craft
+   assembly as fixtures of the rollout row: nothing over the wire makes either (a replay cannot reach orbit, the
+   server has no docking mechanics), so both need a seeding step behind the operator switch or a store written
+   before the game process starts (6.1, item 5).
+3. THE `?` OF `toClockId` AND `liftoffTick` (request universe-directory-16, its last section): when
+   `src/session/local.ts` and the fakes state them, the two `awaited(...)` calls of src/net/codec/common.ts
+   become `id` and `nullable(tick)` and the `?` goes from net.ts; `tests/unit/net/protocol7.test.ts` holds the
+   bytes equal. No protocol step.
+4. THE CPU ROW AFTER THE MIX (5.4): what an island at rest and a seated session cost per pass is the first
+   thing to look at (`ShardCore.tell` reads both clocks and compares them as JSON text for every session at
+   every pass; the universe's own pass over a resting island is the larger half and is F9's to say); then the
+   mix in the pinned image, which is the row.
+5. (iv), THE REST OF THE IDLE ROW: an expiry that fell due during the spell applied before the first answer
+   (nothing a wire-level flight leaves outlives its pilot's session: it needs a seeded passive vessel, as the
+   fixtures of item 2 do, and then one unit case on the rig's clock, which `Rig.jump` moves by hours); a fate
+   far enough ahead for the shard to rest before it (the wake `forTimer` of `ShardCore.pass` has no case of its
+   own); THE LIGHT LEVEL waits for the worker (the lead's decision 1: with the directory on the main thread
+   it is "no isolate"); a collection of the isolate's heap at rest.
+6. (v) The trailing-lane executor against the universe's scheduler with lane equivalence (one recorded input
+   log through the real-time lane and the trailing lane in batches of 30 and 240 ticks: identical island
+   hashes), the decode sweep at start, the dump's content and its restore.
+7. WAITING FOR THE DIRECTORY SEAM'S TRANSPORT CONTRACT (F9 leaves it in docs/handoff/universe-directory.md;
+   NOT designed here, by the lead's word): islands in a worker isolate with the directory on the main thread,
+   "a worker dies, the directory survives", the split and launch shapes, the light idle level.
+8. The slice's own copy of the script's recorder (tests/net/server/slice.test.ts) wants to use `script.ts`;
+   the Chrome round trip of the wire (tests/browser/net) on protocol 7.
 
 ### 6.1 Builder 2's list (kept for its detail; superseded where 6 says so)
 
