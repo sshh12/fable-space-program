@@ -112,8 +112,15 @@ export interface TerrainDebug {
      * (records, instance lists, uniforms), `rocks` (rock lists of prepare and of the shadow hooks), `shadow`
      * (caster walks and draws of the terrain), `gbuffer`. `hooks - upload` is what the budget line
      * "quadtree + cascades" covers; uploads have their own line.
+     *
+     * THE PREPARE HOOK'S OWN BREAKDOWN (request app-integration-27: what the app's timer books as
+     * `terrain.prepare`): `prepare` = the whole hook, and its parts, which add up to it: `select` (the camera
+     * selections of every body), `prefetch` (the request-only passes), `stream` (as above, `upload` of it),
+     * `records` (the tiles' records and camera rows), `lists` (the draw lists nearest first, the body
+     * uniforms, the buffer writes), `rocksPrepare`, `coverPrepare`. `shadow` is the casters of every cascade
+     * drawn in the frame. `uploads` = tiles uploaded in the frame (a count, not a time).
      */
-    cpu: { hooks: number; stream: number; upload: number; build: number; rocks: number; cover: number; shadow: number; gbuffer: number };
+    cpu: { hooks: number; stream: number; upload: number; build: number; rocks: number; cover: number; shadow: number; gbuffer: number; prepare: number; select: number; prefetch: number; records: number; lists: number; rocksPrepare: number; coverPrepare: number; uploads: number };
     /** Bytes of the detail material arrays of every body. */
     materialBytes: number;
     rocks: { instances: number; chunks: number; triangles: number };
@@ -330,7 +337,10 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   // Fit of the view into the tile pools (lod.ts fitLodScale): factor on K, and the demand it was fitted to.
   let lodScale = 1;
   let demand: PoolDemand = { tiles: 0, images: 0, ratio: 0 };
-  const cpu = { hooks: 0, stream: 0, upload: 0, build: 0, rocks: 0, cover: 0, shadow: 0, gbuffer: 0 };
+  const cpu = { hooks: 0, stream: 0, upload: 0, build: 0, rocks: 0, cover: 0, shadow: 0, gbuffer: 0, prepare: 0, select: 0, prefetch: 0, records: 0, lists: 0, rocksPrepare: 0, coverPrepare: 0, uploads: 0 };
+  // Time of the frame's tile records (the first pass of buildBody over every body), ms.
+  let recordsMs = 0;
+  let uploadedBefore = 0;
   // Time of the frame's prepare and of all its draw hooks so far, ms.
   let prepareMs = 0;
   let drawMs = 0;
@@ -727,6 +737,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     // One pass: the record of every selected tile (those outside the view too: shadow cascades draw them),
     // and what is in view with its distance.
     const eye = pose.cameraFixed;
+    const tRecords = performance.now();
     for (let i = 0; i < items.length; i++) {
       const it = items[i]!;
       const n = it.node;
@@ -742,6 +753,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       visKey[visible] = Math.round(8 * Math.max(0, Math.sqrt(ex * ex + ey * ey + ez * ez) - s.r)) * 65536 + visible;
       visible++;
     }
+    recordsMs += performance.now() - tRecords;
     // The four lists, nearest tile first: on broken ground seen from eye height a pixel is covered by
     // several hills, and the depth test spares the fragment shader all but the first.
     const order = visKey.subarray(0, visible).sort();
@@ -1038,6 +1050,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       recordsUsed = 0;
       instanceCount = 0;
       prefetchMs = 0;
+      recordsMs = 0;
       active.length = 0;
       ctx.perf.cpuBegin('terrain.select');
       for (const b of bodies) {
@@ -1090,11 +1103,14 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
             })
           : [],
       );
+      const streamed = streamer.stats();
       ctx.perf.counter('terrain.tiles', bodies.reduce((a, b) => a + b.stats.visible, 0));
-      ctx.perf.counter('terrain.queue', streamer.stats().queued + streamer.stats().loading);
+      ctx.perf.counter('terrain.queue', streamed.queued + streamed.loading);
       const t4 = performance.now();
       cpu.stream = t2 - t1;
-      cpu.upload = streamer.stats().lastUploadMs;
+      cpu.upload = streamed.lastUploadMs;
+      cpu.uploads = streamed.uploadedTotal - uploadedBefore;
+      uploadedBefore = streamed.uploadedTotal;
       cpu.build = t3 - t2;
       cpu.rocks = t3b - t3;
       cpu.cover = t4 - t3b;
@@ -1102,6 +1118,14 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       cpu.gbuffer = 0;
       prepareMs = t4 - t0;
       drawMs = 0;
+      // The hook's own breakdown: these add up to `prepare`.
+      cpu.prepare = prepareMs;
+      cpu.select = selectMs;
+      cpu.prefetch = prefetchMs;
+      cpu.records = recordsMs;
+      cpu.lists = t3 - t2 - recordsMs;
+      cpu.rocksPrepare = t3b - t3;
+      cpu.coverPrepare = t4 - t3b;
     },
 
     drawGBuffer(_frame, pass) {
