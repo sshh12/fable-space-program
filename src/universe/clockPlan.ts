@@ -83,7 +83,11 @@ export function mayLeave(u: UniverseCore, rec: VesselRec, tick: number): { ok: t
   if (ruleOff('U11.contact')) return { ok: true };
   if (rec.inContact) return { ok: false, reason: 'Cannot leave while in contact', vesselIds: [] };
   if (rec.softCapture) return { ok: false, reason: 'Cannot leave during soft capture', vesselIds: [] };
-  const island = rec.islandId !== null ? u.islandRec(rec.islandId) : null;
+  // (A READ of the island: its vessels and its copies. Taken through `islandRec` it was marked for the next batch,
+  // and `look/<island>` is a table that is written at every touch without a comparison: every clock message of a
+  // pilot who is behind, and every time view that asked whether a vessel may leave, WROTE the island's record,
+  // a batch a pass of a gateway. Request universe-directory-31, item 2.)
+  const island = rec.islandId !== null ? u.islands.get(rec.islandId) : null;
   if (!island) return { ok: true };
   // (U11: proximity alone never blocks. The mutation refuses a departure with anything else in the island.)
   if (ruleOff('U11.proximity') && island.vessels.size + island.copies.size > 1) return { ok: false, reason: 'Cannot leave: another vessel is near', vesselIds: [] };
@@ -113,7 +117,7 @@ export function mayLeave(u: UniverseCore, rec: VesselRec, tick: number): { ok: t
   // vessels of the clock's other islands (two islands merge two seconds of closing time before the join
   // distance: at 100 m/s that is 12 s before contact, and the departure was open for the 18 s before that), what
   // the clock paces outside its islands, and the passive vessels that are solid for it and not admitted yet.
-  const clock = rec.clockId !== null ? u.clockOf(rec.clockId) : null;
+  const clock = rec.clockId !== null ? u.clocks.get(rec.clockId) : null;
   if (clock && !rec.landed && !ruleOff('U11.clock')) {
     const exempt = new Set<string>();
     for (const p of u.pilotsAboard(rec.id)) for (const x of partyOf(u, p.accountId)) exempt.add(x);
@@ -278,8 +282,9 @@ function situation(u: UniverseCore, clock: ClockRec, tick: number): Situation {
  * does. The largest warp level that is not above that cap.
  */
 export function maxRateOf(u: UniverseCore, accountId: string): number {
-  const pilot = u.pilot(accountId);
-  const clock = pilot?.clockId ? u.clockOf(pilot.clockId) : null;
+  // (A read: the tables themselves, not the accessors that mark a record for the next batch. Request universe-directory-31, item 2.)
+  const pilot = u.pilots.get(accountId);
+  const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
   if (!pilot || !clock) return WARP_LEVELS[0];
   // (A pilot who does not hold the clock's rate, a guest, forks when it asks: what its own vessel allows.)
   const own = (clock.kind === 'private' || clock.kind === 'shared') && (pilot.vesselId === null || holdsRate(u, clock, pilot.vesselId));

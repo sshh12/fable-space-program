@@ -110,9 +110,12 @@ export function holdsAgain(u: UniverseCore, islandId: string): void {
 
 /** The one key of U18: rejoin the clock that was left, offered when every vessel of the pilot's clock is quiescent. */
 export function rejoinOffer(u: UniverseCore, accountId: string): TimeOffer | null {
-  const pilot = u.pilot(accountId);
-  const clock = pilot?.clockId ? u.clockOf(pilot.clockId) : null;
-  const left = clock?.behindOf ? u.clockOf(clock.behindOf) : null;
+  // (A READ: the records are taken from the tables themselves. Through the accessors of a caller that may change
+  // them, `UniverseCore.pilot` and `clockOf`, every clock message a gateway made marked the session and its clock
+  // for the next batch: request universe-directory-31, item 2.)
+  const pilot = u.pilots.get(accountId);
+  const clock = pilot?.clockId ? u.clocks.get(pilot.clockId) : null;
+  const left = clock?.behindOf ? u.clocks.get(clock.behindOf) : null;
   const rec = pilot?.vesselId ? u.vessel(pilot.vesselId) : null;
   if (!clock || !left || !rec || !clock.behind || ruleOff('U18.rejoin')) return null;
   if ((rec.integrated || rec.inContact || rec.softCapture) && !ruleOff('U18.quiescent')) return null;
