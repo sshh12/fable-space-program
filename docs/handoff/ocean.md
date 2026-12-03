@@ -1983,3 +1983,37 @@ overcast splashdown) photo 7 -> 7.5, player's eye 7.5 -> 8: no film, no outline,
 sheen; still a flat under-side (`ocean-14`) and no whitecap detail. Dawn 6.5 / 7.5, clear day 6.5 / 7, glint 7 /
 7.5, orbit 7 / 7.5, splashdown hardware 6.5 / 7: unchanged, not looked at again this round beyond `midday`,
 `alt30k` and the integrated pair.
+
+## 19. The open regression of section 18.5 (a builder with that one task, 2026-12-03 evening)
+
+**State (these lines are kept true at every commit of this section).** NOT CURED YET, CAUSE NOT YET SHOWN. Nothing
+of `src/render/ocean` has been changed by this section so far. One diagnostic spec exists
+(`tests/browser/ocean/firstcapture.diag.spec.ts`, not a gate: it asserts nothing) and its first run is queued
+behind the GPU slot (log: `out/scratch/ocean/r6/diag1.log`; traces: `out/scratch/ocean/r6/<view>-load<k>.json`).
+
+**What is known by reading, before any measurement of this section** (each a question for the run, none believed):
+- The labs' own pages (`createLabApp` with their features) wait for `renderer.warm()` before their first frame, so
+  no frame of theirs draws the far form. THE INTEGRATION LAB DOES NOT: it creates the lab with no feature and adds
+  the packages one after the other while its loop runs (`labs/integration/main.ts`: `addFeature`, then frames
+  until `pendingCompilations()` is 0, then four more). On pages of 7cc83ccc the ocean's `init` and its first
+  frame stood for seconds (the synchronous pipelines); from 3ae41f96 on the page renders some hundreds of frames
+  in the far form while the ocean's pipelines are created, then the near field, then the sky, the atmosphere and
+  the vfx are added as before. No chunk the ocean's pipelines include is registered by a later package, so the
+  form changes once, long before the page is ready.
+- What exact.spec's `splashdown` shows is the meter's answer, not the sea's own pixels: capture 1 is BRIGHTER than
+  captures 2 and 3 over the whole frame by a ratio that differs from load to load (the sky's pixel (0,0): 149,
+  152, 153 against 133 on the three loads of batch 7), and on some loads not at all (batch 8, load 3: 0 px). The
+  exposure of a capture is what its 16 lead-in frames metered, held; so on those loads the scene of capture 1's
+  lead-in was darker than the scene its 64 frames ended on, and something that lights the whole scene was still
+  changing when every feature reported idle.
+- A CANDIDATE THAT IS NOT THE OCEAN'S and is already a request (`core-7`, open since 2026-11-12, owner
+  `src/render/sky`): the sky's environment probe (`probe.ts`) is built in cycles of 12 frames and published as a
+  ramp between the two latest completed probes; it has no `resetTemporal`, it reads the atmosphere's tables and
+  cloud maps without counting them as its data, and the sky reports idle from the first completed cycle. Under a
+  deck the probe is the light of the whole scene and the meter is free. The harness's first-capture rule (a
+  lead-in capture thrown away) exists because of it; exact.spec.ts compares capture 1 with capture 2 all the same.
+  WHY IT SHOWS FROM 3ae41f96 ON AND NOT BEFORE is the question the trace has to answer (the page's life frame by
+  frame on both commits: when the page turns idle, where the probe stands then).
+- `splashdown-stepped` (without the atmosphere): 115 px, the same 115 on every load that shows them (batch 7: loads
+  2 and 3, the same box and cells), single pixels by one level along the horizon's rows and a few on the capsule:
+  not looked at yet.
