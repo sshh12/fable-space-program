@@ -175,6 +175,12 @@ archive`, the live library and tiles; `out/scratch/universe-f9/gate.mjs final --
   slower than the three bodies, or the machine was that loaded). Their ends are in
   `out/scratch/universe-f9/final-summary.log` and `final-fuzzIslands.report` / `final-restoreIslands.report`;
   if a line under this paragraph states them, it was added when they ended.
+- ADDED AT 09:45Z: **THE PLAIN ISLAND GATE ON THE LIVE 32 BODIES AT 2f541462: 3,000 sequences, 0 failed, AND
+  EVERY COUNT IS THE THREE-BODY LIBRARY'S TO THE LAST DIGIT** (120,000 operations, 565,061 s of simulation,
+  28,931 vessels, 391 U5 pairs, 10,146,636 admissions asked, 17,930 reservations granted, 5,303 denied, 10,106
+  released, 4,073 committed): the riders moved none of it, and the root frame's arithmetic crossed no threshold
+  in it. (33 minutes where the three bodies took 17, on a loaded machine.) The restore lane on real islands was
+  running behind it.
 
 ### 0.000000000000.C2 THE ACTIVATION OF THE 32 BODIES AND THIS DIRECTORY'S SUITES (f808928a)
 
