@@ -128,7 +128,7 @@ describe('the judgement of a row', () => {
     const v = judgeRow(splash, (p) => `${p}-owner`);
     expect(v.over).toEqual([]);
     expect(v.waived).toHaveLength(1);
-    expect(v.waived[0]).toMatch(/^ocean \(ocean-owner\): 0\.970 ms against 0\.90 ms; LEAD WAIVER until "near-patch pipeline and quality scaling": splashdown, near pass, line 0\.6 ms, ceiling 0\.73 ms p50 \(tests\/browser\/ocean\/ocean\.perf\.spec\.ts\); LEAD WAIVER .*splashdown, ocean, line 0\.9 ms, ceiling 0\.9 ms p50/);
+    expect(v.waived[0]).toMatch(/^ocean \(ocean-owner\): 0\.970 ms against 0\.90 ms; LEAD WAIVER until "near-patch pipeline and quality scaling": splashdown, near pass, line 0\.6 ms, ceiling 0\.76 ms p50 \(tests\/browser\/ocean\/ocean\.perf\.spec\.ts\); LEAD WAIVER .*splashdown, ocean, line 0\.9 ms, ceiling 0\.9 ms p50/);
     // The same excess at a row without a waiver for that package fails.
     expect(judgeRow(row({ checkpoint: 'reentry', measured: { ...row().measured, ocean: 0.97 }, budget: { ...row().budget, ocean: 0.9 } })).over).toHaveLength(1);
     // And a waiver never excuses the frame.
@@ -152,7 +152,7 @@ describe('the printed lines of a row', () => {
     expect(lines).toContain('vehicle (vehicle-owner): 0.700 ms / budget 0.90 ms');
     // The pad's terrain line always names the lead's waiver on the table's own line, over or not.
     expect(lines.find((l) => l.startsWith('terrain'))!.startsWith('terrain (terrain-owner): 1.200 ms / budget 1.90 ms [LEAD WAIVER on this table\'s line until "terrain material cache": ceiling 2.47 ms p99, asserted here')).toBe(true);
-    expect(lines.find((l) => l.startsWith('ocean'))).toMatch(/^ocean \(ocean-owner\): 0\.950 ms \/ budget 0\.80 ms OVER \[LEAD WAIVER until "near-patch pipeline and quality scaling": coast 60 m, near pass, line 0\.6 ms, ceiling 0\.94 ms p50 .*; LEAD WAIVER .*coast 60 m, ocean, line 0\.8 ms, ceiling 1\.03 ms p50 .*\]$/);
+    expect(lines.find((l) => l.startsWith('ocean'))).toMatch(/^ocean \(ocean-owner\): 0\.950 ms \/ budget 0\.80 ms OVER \[LEAD WAIVER until "near-patch pipeline and quality scaling": coast 60 m, near pass, line 0\.6 ms, ceiling 0\.99 ms p50 .*; LEAD WAIVER .*coast 60 m, ocean, line 0\.8 ms, ceiling 1\.11 ms p50 .*\]$/);
     expect(lines[lines.length - 1]).toBe('frame: sum of the p99s 7.15 ms / 11 ms; typical 5.10 ms');
     expect(lines).toHaveLength(1 + PACKAGES.length + 1);
     const frame = packageLines(row({ checkpoint: 'stony ground', kind: 'frame', budget: {}, frame: { sum: 11.4, typical: 9 } }));

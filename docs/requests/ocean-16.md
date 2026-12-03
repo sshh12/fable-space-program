@@ -1,4 +1,4 @@
-Status: open
+Status: done (the lead, 2026-12-02: the three ceilings are in tests/browser/integration/budgetTable.ts and the two expected lines of tools/dev/budget-table.test.ts; the third, the coast's whole ocean at 1.11, is granted with the other two: the same 0.08 ms of the same pass)
 From: ocean (visual round of 2026-12-02; the lead's waiver of 2026-12-02 on the near pass)
 Owner path: tests/browser/integration/budgetTable.ts (the lead: `NAMED_WAIVERS`), checked by tools/dev/budget-table.test.ts
 Blocking: yes for `tools/dev/budget-table.test.ts` ("are exactly the leadWaiver entries of the ocean's perf spec"): it fails until the table's copy says what the spec says

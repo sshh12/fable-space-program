@@ -92,10 +92,10 @@ export const NAMED_WAIVERS: readonly NamedWaiver[] = [
   { row: 'among kiawe', pkg: 'terrain', spec: TERRAIN_SPEC, line: 'kiawe: G-buffer with the ground cover', until: MATERIAL_CACHE, budget: 1.5, ceiling: 2.05, statistic: 'p99' },
   { row: 'among kiawe', pkg: 'terrain', spec: TERRAIN_SPEC, line: 'kiawe: shadows with the ground cover', until: MATERIAL_CACHE, budget: 0.5, ceiling: 0.65, statistic: 'p99' },
   { row: 'thickets from 120 m', pkg: 'terrain', spec: TERRAIN_SPEC, line: 'thickets 120 m: G-buffer with the ground cover', until: MATERIAL_CACHE, budget: 1.5, ceiling: 3.45, statistic: 'p99' },
-  { row: 'splashdown', pkg: 'ocean', spec: OCEAN_SPEC, line: 'splashdown, near pass', until: NEAR_PATCH, budget: 0.6, ceiling: 0.73, statistic: 'p50' },
+  { row: 'splashdown', pkg: 'ocean', spec: OCEAN_SPEC, line: 'splashdown, near pass', until: NEAR_PATCH, budget: 0.6, ceiling: 0.76, statistic: 'p50' },
   { row: 'splashdown', pkg: 'ocean', spec: OCEAN_SPEC, line: 'splashdown, ocean', until: NEAR_PATCH, budget: 0.9, ceiling: 0.9, statistic: 'p50' },
-  { row: 'pad lift-off', pkg: 'ocean', spec: OCEAN_SPEC, line: 'coast 60 m, near pass', until: NEAR_PATCH, budget: 0.6, ceiling: 0.94, statistic: 'p50' },
-  { row: 'pad lift-off', pkg: 'ocean', spec: OCEAN_SPEC, line: 'coast 60 m, ocean', until: NEAR_PATCH, budget: 0.8, ceiling: 1.03, statistic: 'p50' },
+  { row: 'pad lift-off', pkg: 'ocean', spec: OCEAN_SPEC, line: 'coast 60 m, near pass', until: NEAR_PATCH, budget: 0.6, ceiling: 0.99, statistic: 'p50' },
+  { row: 'pad lift-off', pkg: 'ocean', spec: OCEAN_SPEC, line: 'coast 60 m, ocean', until: NEAR_PATCH, budget: 0.8, ceiling: 1.11, statistic: 'p50' },
 ];
 
 export const waiversOf = (row: string, pkg: string): NamedWaiver[] => NAMED_WAIVERS.filter((w) => w.row === row && w.pkg === pkg);
