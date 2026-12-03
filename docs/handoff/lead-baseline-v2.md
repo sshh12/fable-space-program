@@ -2246,6 +2246,14 @@ recorded group is in the manifest's commit named on the next line):**
   reason and the new request `lead-13` (flight-ui), on its tolerance. GROUP 5 IS STARTING, the environment
   re-record under Chrome 158: `sweep-map-translunar`, `sweep-rails-warp`, `sweep-lunar-orbit`,
   `lunar-surface-cockpit`, `sweep-cockpit-leo`, `sweep-app-cockpit`, three loads each (about 8 minutes).
+- 18:28: GROUP 5 IS RECORDED AND COMMITTED WITH THIS LINE (pages of e05a6efa; 6.7 minutes): `sweep-rails-warp`,
+  `lunar-surface-cockpit`, `sweep-cockpit-leo`, `sweep-app-cockpit` EXACT on three loads, each the gate's
+  capture; `sweep-lunar-orbit` on its tolerance as before (core-7; its three loads agreed and are the gate's
+  capture); `sweep-map-translunar` NOT EXACT: ONE pixel of the HUD's lower gauge panel (811, 691) differs
+  by one level in blue between loads under Chrome 158 (its reason, request `lead-13`). ALL 26 ARE RECORDED
+  (the other 7 are untouched): THE SET HAS 29 EXACT AND 4 ON A TOLERANCE (`lunar-touchdown` lead-8,
+  `sweep-lunar-orbit` core-7, `sweep-app-pad` and `sweep-map-translunar` lead-13). THE SELF-CHECK IS
+  STARTING (all 33, about 15 minutes).
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands

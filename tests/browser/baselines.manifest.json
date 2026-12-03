@@ -1332,7 +1332,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-surface-cockpit.png",
-   "sha256": "e255b079fb37af2acbe3648eb2e9deece907ec2049e957fa3447dad6f910905d",
+   "sha256": "cff108facbc5fe084cf4ed7f3ce23f1d6956eae237334defa8f4e603587c1ede",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1345,9 +1345,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:36:09.974Z",
-    "commit": "b46a4f19",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:19:48.867Z",
+    "commit": "e05a6efa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -1378,7 +1378,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): ENVIRONMENT RE-RECORD, on the lead's word of 2026-12-02. Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 (bugcheck 0x4E at 16:47 local). No commit moved this picture: it was its reference on c7d90fa4 under Chrome 157 four hours before (at 0 pixels; sweep-lunar-orbit within its tolerance), and WebGPU's pixels are unchanged by the update (the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158, the 17 sea views without a HUD are c7d90fa4's to the bit). What moved is Chrome's own rasterising: in the HUD views the rounded panel borders, the icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows (no text glyph, no layout, no colour); in the cabin views the display pages' line work and the glyph edges of their legends, drawn with canvas 2D, and with them single levels over the cabin they light (the displays' and the frame's mean levels are unchanged to 0.1 of a level). Looked at beside its predecessor before this note counted. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1990,7 +1990,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-map-translunar.png",
-   "sha256": "5322164abe679db0264e272f4e27e003567dc225d9e78b3867f78d414e6036a9",
+   "sha256": "d282913b03b4e8c4deda2f0c66a90712253a81d74263d857f8e140b042a2543d",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1998,14 +1998,14 @@
     "p999": 1
    },
    "selfDifference": {
-    "meanAbs": 0,
+    "meanAbs": 3.616898148148148e-7,
     "p999": 0
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:49:04.979Z",
-    "commit": "5f29bc16",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:20:48.835Z",
+    "commit": "e05a6efa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -2036,14 +2036,17 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): ENVIRONMENT RE-RECORD, on the lead's word of 2026-12-02. Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 (bugcheck 0x4E at 16:47 local). No commit moved this picture: it was its reference on c7d90fa4 under Chrome 157 four hours before (at 0 pixels; sweep-lunar-orbit within its tolerance), and WebGPU's pixels are unchanged by the update (the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158, the 17 sea views without a HUD are c7d90fa4's to the bit). What moved is Chrome's own rasterising: in the HUD views the rounded panel borders, the icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows (no text glyph, no layout, no colour); in the cabin views the display pages' line work and the glyph edges of their legends, drawn with canvas 2D, and with them single levels over the cabin they light (the displays' and the frame's mean levels are unchanged to 0.1 of a level). Looked at beside its predecessor before this note counted. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
      0
     ]
    },
-   "exact": true
+   "notExact": {
+    "reason": "under Chrome 158 one pixel of the HUD's lower gauge panel (x 811, y 691) differs by one level in blue between loads (28/42/56 or 28/42/55); the map, its labels and the rest of the HUD are one picture on every load",
+    "request": "lead-13"
+   }
   },
   "sweep-cockpit-leo": {
    "what": "SWEEP: the cockpit in the parking orbit: the cabin from the vehicle's cockpit seat with its three displays painted from the snapshot",
@@ -2066,7 +2069,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-cockpit-leo.png",
-   "sha256": "9078337518a392e50c1d9bc90076dbe00c544aea811183da96ae4e7c9362d8b9",
+   "sha256": "2c0c0919dfe77e260ac4ba2cecff6d20013a91bb016a2479a059aeaa46ac4635",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2079,9 +2082,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:50:14.397Z",
-    "commit": "5f29bc16",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:21:50.838Z",
+    "commit": "e05a6efa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -2112,7 +2115,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): ENVIRONMENT RE-RECORD, on the lead's word of 2026-12-02. Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 (bugcheck 0x4E at 16:47 local). No commit moved this picture: it was its reference on c7d90fa4 under Chrome 157 four hours before (at 0 pixels; sweep-lunar-orbit within its tolerance), and WebGPU's pixels are unchanged by the update (the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158, the 17 sea views without a HUD are c7d90fa4's to the bit). What moved is Chrome's own rasterising: in the HUD views the rounded panel borders, the icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows (no text glyph, no layout, no colour); in the cabin views the display pages' line work and the glyph edges of their legends, drawn with canvas 2D, and with them single levels over the cabin they light (the displays' and the frame's mean levels are unchanged to 0.1 of a level). Looked at beside its predecessor before this note counted. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2233,7 +2236,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-lunar-orbit.png",
-   "sha256": "bd73c7a37ee10b87970956829eba2d7203a66049eec871ac53c76f5d5d158506",
+   "sha256": "8ba3968d4e17711532071021319877784a57c52b82717bc066cef68302cbd503",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2246,9 +2249,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:52:25.422Z",
-    "commit": "a8a2476e",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:22:48.629Z",
+    "commit": "e05a6efa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -2279,7 +2282,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): ENVIRONMENT RE-RECORD, on the lead's word of 2026-12-02. Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 (bugcheck 0x4E at 16:47 local). No commit moved this picture: it was its reference on c7d90fa4 under Chrome 157 four hours before (at 0 pixels; sweep-lunar-orbit within its tolerance), and WebGPU's pixels are unchanged by the update (the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158, the 17 sea views without a HUD are c7d90fa4's to the bit). What moved is Chrome's own rasterising: in the HUD views the rounded panel borders, the icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows (no text glyph, no layout, no colour); in the cabin views the display pages' line work and the glyph edges of their legends, drawn with canvas 2D, and with them single levels over the cabin they light (the displays' and the frame's mean levels are unchanged to 0.1 of a level). Looked at beside its predecessor before this note counted. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2355,7 +2358,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-rails-warp.png",
-   "sha256": "24da839c5cd410c876fefdd4e1560ad196ea2b92234512e672134cbb2fdd8c2a",
+   "sha256": "be29cffc300f7fcc73b1424a754c1f85eaace366734235e2c43f00a493391235",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2368,9 +2371,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:53:28.620Z",
-    "commit": "818fb9c4",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:23:42.552Z",
+    "commit": "e05a6efa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -2401,7 +2404,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): ENVIRONMENT RE-RECORD, on the lead's word of 2026-12-02. Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 (bugcheck 0x4E at 16:47 local). No commit moved this picture: it was its reference on c7d90fa4 under Chrome 157 four hours before (at 0 pixels; sweep-lunar-orbit within its tolerance), and WebGPU's pixels are unchanged by the update (the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158, the 17 sea views without a HUD are c7d90fa4's to the bit). What moved is Chrome's own rasterising: in the HUD views the rounded panel borders, the icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows (no text glyph, no layout, no colour); in the cabin views the display pages' line work and the glyph edges of their legends, drawn with canvas 2D, and with them single levels over the cabin they light (the displays' and the frame's mean levels are unchanged to 0.1 of a level). Looked at beside its predecessor before this note counted. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2498,7 +2501,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-app-cockpit.png",
-   "sha256": "f7f1d1c25c9280a4c1adbcd067e3993ec3ee37624bd94c6ca4c2b7e7e090554e",
+   "sha256": "c101a9f5354a97b3a29160ce4eca2e3f030afeb71fd4c72be4e9f7919c56df08",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2511,9 +2514,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:57:07.488Z",
-    "commit": "818fb9c4",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:25:19.414Z",
+    "commit": "e05a6efa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -2544,7 +2547,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): ENVIRONMENT RE-RECORD, on the lead's word of 2026-12-02. Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 (bugcheck 0x4E at 16:47 local). No commit moved this picture: it was its reference on c7d90fa4 under Chrome 157 four hours before (at 0 pixels; sweep-lunar-orbit within its tolerance), and WebGPU's pixels are unchanged by the update (the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158, the 17 sea views without a HUD are c7d90fa4's to the bit). What moved is Chrome's own rasterising: in the HUD views the rounded panel borders, the icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows (no text glyph, no layout, no colour); in the cabin views the display pages' line work and the glyph edges of their legends, drawn with canvas 2D, and with them single levels over the cabin they light (the displays' and the frame's mean levels are unchanged to 0.1 of a level). Looked at beside its predecessor before this note counted. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,

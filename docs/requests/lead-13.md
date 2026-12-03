@@ -30,9 +30,15 @@ channel difference, RGB in the gate's capture, RGB in the recording):
     101 105 16   119/54/114 -> 135/58/126        183 105 16   119/54/114 -> 135/58/126
 
 They are the anti-aliased pixels of the four corners of the chip's border (the box x 99-185, y 89-105 of the
-1280 x 720 picture); its straight edges, its fill and its text are the same in both. The other five HUD
-views of the set (the lab's flight HUD, which shows no launch panel) were one picture on three loads each in
-the same batch.
+1280 x 720 picture); its straight edges, its fill and its text are the same in both.
+
+A SECOND, SMALLER CASE in the same batch: `sweep-map-translunar` (the lab's flight HUD over the map; three
+loads at 02:18 UTC, pages of e05a6efa) differs between loads in ONE pixel by ONE level of one channel: x 811,
+y 691, in the body of the lower right gauge panel (THR / G LOAD / DOSE), 28/42/56 in the gate's capture and
+28/42/55 in the recorded first load. It was one picture on every load under Chrome 157 too. It is recorded
+as not exact with this request. The other four views with the lab's flight HUD (`sweep-hud-leo`,
+`sweep-separation-debris`, `sweep-rails-warp`, `sweep-lunar-orbit`) were one picture on three loads each and
+equal to the gate's capture (four loads in all), and so were the three cabin views.
 
 ## Requested change
 Find why this chip's corners have two rasterisations at rest under Chrome 158 (a transition or an animation
@@ -42,5 +48,5 @@ deterministic page.
 
 ## Acceptance
 `BASELINE_EXACT_PROBE=sweep-app-pad BASELINE_EXACT_LOADS=16 BASELINE_EXACT_CAPTURES=2 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/shell/baseline-exact-probe.spec.ts --project=functional`
-prints "identical" for load 1 against every other load. The lead then removes `notExact` from
-`sweep-app-pad` and records it (it becomes exact again).
+prints "identical" for load 1 against every other load, and the same for `sweep-map-translunar`. The lead
+then removes `notExact` from the two and records them (they become exact again).
