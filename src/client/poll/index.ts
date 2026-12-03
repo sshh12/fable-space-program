@@ -14,25 +14,28 @@
  * DOCUMENT IS KEPT MEANWHILE and `state` says 'busy', which the menu words as "the lobby is busy". A failure
  * of every candidate doubles the wait up to `MAX_BACKOFF_S`.
  *
- * The census travels in the wire's document codec (`decodeDocument` of src/net); live.json is JSON in the
- * shape of `LiveDocument` below (the contracts state no type for it yet: request lead-15).
+ * The census travels in the wire's document codec (`decodeDocument` of src/net); live.json is JSON, the
+ * `LiveDocument` of src/core/contracts/net.ts (the publisher's and the poller's one type since the lead's
+ * decision on request lead-15: every member is in every document, so the poller's own type with its optional
+ * members is gone). A body that is not that document (no `pollAfterS`, a member that is no list) is a failed
+ * request: the last picture stays. A SESSION THAT LIVES IS NO ANONYMOUS READER: its token goes with live.json
+ * as it goes with the census (server-persistence's hand-off, section 0: such a request is never refused and
+ * is outside the day's anonymous budget).
  */
 import type { BodyId } from '@/core/contracts/defs';
-import type { CensusDocument, FeedEvent, LobbySummary, PadState, PresenceSummary } from '@/core/contracts/net';
+import type { CensusDocument, LiveDocument } from '@/core/contracts/net';
 import type { Scheduler } from '@/net';
 import type { Endpoints } from '../endpoints';
 import type { ClientCensus } from '../net/census';
 import type { NetStores } from '../net/stores';
 
-/** `GET <pub>/live.json` as the client reads it. A member that is absent keeps what the store has. */
-export interface LiveDocument {
-  /** When to ask again, s (13.1: raised by the publisher under load). */
-  pollAfterS: number;
-  summary?: PresenceSummary;
-  lobbies?: LobbySummary[];
-  /** The newest feed lines, oldest first (the whole ticker: it replaces the store's). */
-  feed?: FeedEvent[];
-  pads?: PadState[];
+export type { LiveDocument };
+
+/** True when a parsed body is the publisher's `LiveDocument` (every member present, of its kind). */
+export function isLiveDocument(x: unknown): x is LiveDocument {
+  if (typeof x !== 'object' || x === null) return false;
+  const d = x as Partial<Record<keyof LiveDocument, unknown>>;
+  return typeof d.pollAfterS === 'number' && typeof d.summary === 'object' && d.summary !== null && Array.isArray(d.lobbies) && Array.isArray(d.feed) && Array.isArray(d.pads);
 }
 
 export type PollState =
@@ -60,7 +63,7 @@ export interface PollerOptions {
   census: ClientCensus;
   /** The census document of a response's bytes (`decodeDocument` of src/net); null when they are none. */
   decodeCensus: (bytes: Uint8Array) => CensusDocument | null;
-  /** The token of a live session, sent with census requests (a player in flight is not an anonymous reader, 13.1); null: none. */
+  /** The token of a live session, sent with every request of a public document (a player in flight is not an anonymous reader, 13.1); null: none. */
   sessionToken?: () => string | null;
 }
 
@@ -183,16 +186,20 @@ export class PublicPoller {
     l.requests++;
     let wait = DEFAULT_POLL_S;
     try {
-      const out = await this.o.endpoints.request('pub', '/live.json');
+      const token = this.o.sessionToken?.() ?? null;
+      const out = await this.o.endpoints.request('pub', '/live.json', token !== null ? { headers: { authorization: `Bearer ${token}` } } : undefined);
       if (!out.ok) wait = this.failed(l, out.status, out.retryAfterS);
       else if (out.response.status !== 200) wait = this.failed(l, out.response.status, null);
       else {
-        const doc = (await out.response.json()) as LiveDocument;
-        this.takeLive(doc);
-        l.failures = 0;
-        l.taken++;
-        l.state = 'ok';
-        if (typeof doc.pollAfterS === 'number' && doc.pollAfterS > 0) wait = doc.pollAfterS;
+        const doc: unknown = await out.response.json();
+        if (!isLiveDocument(doc)) wait = this.failed(l, null, null);
+        else {
+          this.takeLive(doc);
+          l.failures = 0;
+          l.taken++;
+          l.state = 'ok';
+          if (doc.pollAfterS > 0) wait = doc.pollAfterS;
+        }
       }
     } catch {
       wait = this.failed(l, null, null);
@@ -203,12 +210,10 @@ export class PublicPoller {
 
   private takeLive(doc: LiveDocument): void {
     const s = this.o.stores;
-    if (doc.summary || doc.lobbies) {
-      const held = s.presence.get();
-      s.presence.set({ lobbies: doc.lobbies ?? held.lobbies, summary: doc.summary ?? held.summary });
-    }
-    if (doc.feed) s.feed.set(doc.feed);
-    if (doc.pads) s.pads.set(doc.pads);
+    s.presence.set({ lobbies: doc.lobbies, summary: doc.summary });
+    // (The whole ticker and every pad of every site: each replaces what the store holds.)
+    s.feed.set(doc.feed);
+    s.pads.set(doc.pads);
   }
 
   private async pollCensus(soi: BodyId, l: Line): Promise<void> {

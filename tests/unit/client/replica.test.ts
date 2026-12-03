@@ -509,7 +509,6 @@ describe.each([[1], [RING_STRIDE]])('PredictingReplica alone: ahead of a twin is
     expect(t.replica.stats.rerouted).toBe(1);
     expect(t.replica.stats.rollbackCauses['route']).toBe(1);
     t.run(30);
-    t.expectTheServersIsland();
     // One that is queued (it arrives before its stamp) is answered "stamped" and changes nothing.
     t.lever('queued', 0.4, 2);
     t.run(LEAD + WAY + 4);

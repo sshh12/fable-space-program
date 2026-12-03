@@ -22,7 +22,11 @@
  *
  * Everything the platform gives is passed in (the storage, the API, WebCrypto, the channel): the module runs
  * in Node for the bots and the tests with `memoryStorage()`, and in Chrome with `indexedDbStorage()`.
+ *
+ * THE API OVER HTTP is `httpIdentityApi(endpoints)`: the account routes of the server as its hand-off states
+ * them (docs/handoff/server-persistence.md, section 0), reached through the endpoint document's `api` list.
  */
+import type { Endpoints } from '../endpoints';
 
 /** What is kept of the identity: the account and its key pair (`CryptoKey` objects: IndexedDB stores them as they are, the private half never leaves the browser's key store). */
 export interface StoredIdentity {
@@ -47,6 +51,10 @@ export interface IdentityApi {
   recover(code: string, publicKey: Uint8Array): Promise<{ ok: true; accountId: string; callsign: string; recoveryCode: string } | { ok: false; reason: string }>;
   /** A new recovery code; `proof` signs utf8('renew:' + accountId) with the device key. */
   renewRecoveryCode(accountId: string, proof: Uint8Array): Promise<{ ok: true; recoveryCode: string } | { ok: false; reason: string }>;
+  /** Another callsign for the account; `proof` signs utf8('rename:' + accountId + ':' + the new callsign in upper case). Absent: this service renames nothing. */
+  rename?(accountId: string, callsign: string, proof: Uint8Array): Promise<{ ok: true; callsign: string } | { ok: false; reason: string }>;
+  /** The account, its device keys and its recovery code end; `proof` signs utf8('delete:' + accountId). Absent: this service deletes nothing. */
+  deleteAccount?(accountId: string, proof: Uint8Array): Promise<{ ok: true } | { ok: false; reason: string }>;
 }
 
 /** Tabs of one browser profile talking to each other (`BroadcastChannel`, or a test's bus). */
@@ -182,6 +190,28 @@ export class DeviceIdentity {
     return this.o.api.renewRecoveryCode(this.record.accountId, proof);
   }
 
+  /** Another callsign for this browser's account (the server's rule decides what is allowed, taken, or too soon after the last change). */
+  async rename(callsign: string): Promise<{ ok: true; callsign: string } | { ok: false; reason: string }> {
+    if (!this.record) return { ok: false, reason: 'This browser has no account yet' };
+    if (!this.o.api.rename) return { ok: false, reason: 'This service does not rename accounts' };
+    const proof = await this.signBytes(utf8(`rename:${this.record.accountId}:${callsign.toUpperCase()}`));
+    const a = await this.o.api.rename(this.record.accountId, callsign, proof);
+    if (!a.ok) return a;
+    const record = { ...this.record, callsign: a.callsign };
+    await this.o.storage.save(record);
+    this.record = record;
+    return a;
+  }
+
+  /** The account ends on the server (its ships are the universe's and lapse by the expiry rules), and this browser forgets it. */
+  async deleteAccount(): Promise<{ ok: true } | { ok: false; reason: string }> {
+    if (!this.record) return { ok: false, reason: 'This browser has no account yet' };
+    if (!this.o.api.deleteAccount) return { ok: false, reason: 'This service does not delete accounts' };
+    const a = await this.o.api.deleteAccount(this.record.accountId, await this.signBytes(utf8(`delete:${this.record.accountId}`)));
+    if (a.ok) await this.forget();
+    return a;
+  }
+
   /** Forget the account in this browser (the key is gone with it: only the recovery code leads back). */
   async forget(): Promise<void> {
     await this.o.storage.clear();
@@ -308,6 +338,86 @@ export function indexedDbStorage(factory: IDBFactory, storageManager: { persist(
       if (!storageManager) return false;
       if (storageManager.persisted && (await storageManager.persisted())) return true;
       return storageManager.persist();
+    },
+  };
+}
+
+/** The sentence for an answer of the account service that has no body to read (every candidate busy, broken or out of reach). */
+function unavailable(status: number | null, retryAfterS: number | null): string {
+  const wait = retryAfterS !== null && retryAfterS > 0 ? ` Try again in ${Math.ceil(retryAfterS)} s.` : '';
+  if (status === 429) return `Too many requests to the account service.${wait}`;
+  if (status === null) return 'The account service cannot be reached.';
+  return `The account service is not taking requests now (${status}).${wait}`;
+}
+
+/** What a refused request of the account service says: `{ ok: false, reason }`, and how long to wait where the service said so. */
+export type AccountRefusal = { ok: false; reason: string; status: number | null; retryAfterS: number | null };
+
+/**
+ * THE ACCOUNT SERVICE OVER HTTP (`IdentityApi`): the routes of the server's API role as its hand-off states
+ * them (docs/handoff/server-persistence.md, section 0; request netcode-client-1, item 2), reached through the
+ * endpoint document's `api` list (`Endpoints.request`: the candidate that last answered first; a 429, a 5xx
+ * or a network failure reads the document again and tries the next).
+ *
+ *   createAccount       POST /api/account { callsign, publicKey }            201 { accountId, callsign, recoveryCode }
+ *   recover             POST /api/recover { code, publicKey }                200 the same three (the typed code is dead)
+ *   renewRecoveryCode   POST /api/recovery/renew { accountId, proof }        200 { recoveryCode }
+ *   rename              POST /api/account/rename { accountId, callsign, proof }   200 { callsign }
+ *   deleteAccount       POST /api/account/delete { accountId, proof }        200 { deleted: true }
+ *
+ * `publicKey`: base64 of the 65 raw bytes of the P-256 point; `proof`: base64 of the device key's signature
+ * r || s over the text the method's line in `IdentityApi` names. A REFUSAL is the service's `{ error }` with
+ * its status (400, 401, 409; a 429 with `Retry-After` and `retryAfterS`; a 503 of a server in standby): the
+ * reason is the service's sentence, to be shown as it is. When no candidate answered with a body the reason
+ * is this module's (`unavailable`). An answer that is not what the route states is a refusal too (never a
+ * half-read account). The recovery code is sent AS TYPED: the service reads it without regard to case,
+ * hyphens and spaces.
+ */
+export function httpIdentityApi(endpoints: Pick<Endpoints, 'request'>): Required<IdentityApi> {
+  const post = async (path: string, body: Record<string, string>): Promise<{ ok: true; json: Record<string, unknown> } | AccountRefusal> => {
+    const out = await endpoints.request('api', path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!out.ok) return { ok: false, reason: unavailable(out.status, out.retryAfterS), status: out.status, retryAfterS: out.retryAfterS };
+    const status = out.response.status;
+    let json: unknown = null;
+    try {
+      json = await out.response.json();
+    } catch {
+      json = null;
+    }
+    const fields = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
+    if (status === 200 || status === 201) return { ok: true, json: fields };
+    const said = typeof fields['error'] === 'string' && fields['error'] !== '' ? fields['error'] : `The account service refused the request (${status}).`;
+    return { ok: false, reason: said, status, retryAfterS: typeof fields['retryAfterS'] === 'number' ? fields['retryAfterS'] : null };
+  };
+  const text = (json: Record<string, unknown>, name: string): string | null => (typeof json[name] === 'string' && json[name] !== '' ? (json[name] as string) : null);
+  const malformed = (path: string): AccountRefusal => ({ ok: false, reason: `The account service answered ${path} with something else than the route states.`, status: 200, retryAfterS: null });
+  const account = async (path: string, body: Record<string, string>): Promise<{ ok: true; accountId: string; callsign: string; recoveryCode: string } | AccountRefusal> => {
+    const a = await post(path, body);
+    if (!a.ok) return a;
+    const accountId = text(a.json, 'accountId');
+    const callsign = text(a.json, 'callsign');
+    const recoveryCode = text(a.json, 'recoveryCode');
+    return accountId !== null && callsign !== null && recoveryCode !== null ? { ok: true, accountId, callsign, recoveryCode } : malformed(path);
+  };
+  return {
+    createAccount: (callsign, publicKey) => account('/api/account', { callsign, publicKey: base64(publicKey) }),
+    recover: (code, publicKey) => account('/api/recover', { code, publicKey: base64(publicKey) }),
+    renewRecoveryCode: async (accountId, proof) => {
+      const a = await post('/api/recovery/renew', { accountId, proof: base64(proof) });
+      if (!a.ok) return a;
+      const recoveryCode = text(a.json, 'recoveryCode');
+      return recoveryCode !== null ? { ok: true, recoveryCode } : malformed('/api/recovery/renew');
+    },
+    rename: async (accountId, callsign, proof) => {
+      const a = await post('/api/account/rename', { accountId, callsign, proof: base64(proof) });
+      if (!a.ok) return a;
+      const now = text(a.json, 'callsign');
+      return now !== null ? { ok: true, callsign: now } : malformed('/api/account/rename');
+    },
+    deleteAccount: async (accountId, proof) => {
+      const a = await post('/api/account/delete', { accountId, proof: base64(proof) });
+      if (!a.ok) return a;
+      return a.json['deleted'] === true ? { ok: true } : malformed('/api/account/delete');
     },
   };
 }
