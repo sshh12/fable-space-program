@@ -15,7 +15,10 @@
  *        E  480 frames in one task before its first capture (frames, little time)
  *        F  the near field forced off for 120 frames, then on again, before the first capture (the form changes)
  *
- * Output: lines `[first]`, and out/scratch/ocean/r6/<view>-load<k>.json (the whole trace).
+ *   OCEAN_FIRST_TAG=head                              the directory of this run's files under out/scratch/ocean/r6
+ *   OCEAN_FIRST_QUERY="&without=sky"                  appended to every page
+ *
+ * Output: lines `[first]`, and out/scratch/ocean/r6/<tag>/<view>-load<k>.json (the whole trace).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,15 +53,17 @@ interface Entry {
 }
 type Fingerprint = Record<string, Entry>;
 /** A traced frame: ms since navigation, frame index, EV100, the meter's target, its histogram's EV and weight, the lit fraction, near-field body, idle, compilations pending, features, the sky's probe (completed cycles x 100 + step; -1 holding, -9 none). */
-type Frame = [number, number, number, number, number, number, number, number, number, number, number, number];
+type Frame = [number, number, number, number, number, number, number, number, number, number, number, number, number];
 interface Trace {
   frames: Frame[];
   marks: [string, number, number][];
+  /** Ids of the features in the order the page added them; a frame's last number has bit i set while feature i is not idle. */
+  features: string[];
 }
 
 /** Runs before the page's own scripts: the lab's renderer is wrapped where the page publishes it, before its first frame. */
 const INIT = (): void => {
-  const T: Trace = { frames: [], marks: [] };
+  const T: Trace = { frames: [], marks: [], features: [] };
   (window as unknown as { __trace: Trace }).__trace = T;
   let lab: unknown;
   Object.defineProperty(window, '__lab', {
@@ -75,6 +80,15 @@ const INIT = (): void => {
         featureOrder(): string[];
         core: { shaders: { pendingCompilations(): number } };
       };
+      // The features as the page adds them (the integration lab adds its packages after this point): who is busy, per frame.
+      const added: { id: string; isIdle?: () => boolean }[] = [];
+      const rr = r as unknown as { addFeature: (feature: { id: string; isIdle?: () => boolean }) => unknown };
+      const add = rr.addFeature;
+      rr.addFeature = function (this: unknown, feature: { id: string; isIdle?: () => boolean }): unknown {
+        added.push(feature);
+        T.features.push(feature.id);
+        return add.call(this, feature);
+      };
       const original = r.render;
       r.render = function (this: unknown, ...a: unknown[]): void {
         const before = r.frameContext;
@@ -87,7 +101,15 @@ const INIT = (): void => {
         const ocean = handles?.['ocean.createOceanFeature'] as { debug: { nearField(): { bodyIndex: number } } } | undefined;
         const sky = handles?.['sky.createSkyFeature'] as { probe?: () => { completed: number; step: number; holding: boolean } } | undefined;
         const p = sky?.probe ? sky.probe() : null;
-        T.frames.push([Math.round(performance.now()), fc ? fc.frameIndex : -1, e.ev100, e.targetEv100, e.evHistogram, e.histogramWeight, e.litFraction, ocean ? ocean.debug.nearField().bodyIndex : -9, r.isIdle() ? 1 : 0, r.core.shaders.pendingCompilations(), r.featureOrder().length, p ? (p.holding ? -1 : p.completed * 100 + p.step) : -9]);
+        let busy = 0;
+        added.forEach((feature, i) => {
+          try {
+            if (feature.isIdle && !feature.isIdle()) busy += 2 ** i;
+          } catch {
+            // (A feature that is still starting.)
+          }
+        });
+        T.frames.push([Math.round(performance.now()), fc ? fc.frameIndex : -1, e.ev100, e.targetEv100, e.evHistogram, e.histogramWeight, e.litFraction, ocean ? ocean.debug.nearField().bodyIndex : -9, r.isIdle() ? 1 : 0, r.core.shaders.pendingCompilations(), r.featureOrder().length, p ? (p.holding ? -1 : p.completed * 100 + p.step) : -9, busy]);
       };
     },
   });
@@ -129,7 +151,7 @@ for (const name of NAMES) {
   test(`diagnostic: the first frame-exact capture of ${name}`, async ({ page }) => {
     const view = VIEWS[name];
     if (!view) throw new Error(`no view "${name}"`);
-    const dir = path.join(process.cwd(), 'out', 'scratch', 'ocean', 'r6');
+    const dir = path.join(process.cwd(), 'out', 'scratch', 'ocean', 'r6', process.env.OCEAN_FIRST_TAG ?? 'head');
     fs.mkdirSync(dir, { recursive: true });
     await page.addInitScript(INIT);
     for (let load = 1; load <= PLAN.length; load++) {
@@ -187,6 +209,22 @@ for (const name of NAMES) {
       });
       console.log(
         `${tag}: frames before the first capture ${at('before')[1]} (opened at ${at('opened')[1]}, ${at('opened')[2]} ms; set up at ${at('setup')[1]}; the capture asked at ${at('before')[2]} ms); the near field known active from frame ${firstNear}; first idle at frame ${firstIdle}, last busy frame before the capture ${lastBusy} (${lastBusy >= 0 ? trace.frames[lastBusy]![0] : '-'} ms); features: ${featureSteps.join(', ')}`,
+      );
+      // Who was last busy before the first capture: per feature, its last busy frame (and the core's compilations).
+      const upTo = at('before')[1];
+      const lastBusyOf = trace.features.map((id, i) => {
+        let last = -1;
+        for (let k = 0; k < upTo; k++) if (Math.floor(trace.frames[k]![12] / 2 ** i) % 2 === 1) last = k;
+        return { id, last };
+      });
+      let lastCompile = -1;
+      for (let k = 0; k < upTo; k++) if (trace.frames[k]![9] > 0) lastCompile = k;
+      console.log(
+        `${tag}: last busy frame of each feature before the first capture: ${lastBusyOf
+          .filter((x) => x.last >= 0)
+          .sort((a, b) => a.last - b.last)
+          .map((x) => `${x.id} ${x.last} (${trace.frames[x.last]![0]} ms)`)
+          .join(', ')}; compilations pending last at frame ${lastCompile}; the sky's probe at the last busy frame ${lastBusy >= 0 ? trace.frames[lastBusy]![11] : '-'}, at the frame before the capture ${upTo > 0 ? trace.frames[upTo - 1]![11] : '-'}`,
       );
       // Each capture: the step of the frame index, the lead-in's metering frame by frame, the held exposure.
       for (let k = 1; k <= 3; k++) {
