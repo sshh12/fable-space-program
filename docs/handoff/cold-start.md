@@ -10,6 +10,32 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 21:20 UTC, BUILDER 2. THE IMAGE GATE HAS RUN ON THE TEXTURE AND CLOUD WORK (compare only; pages of
+  f39b58ac, holding 79ac4d7f, 57479f32, 0c513bba, 84f984da; not the cockpit, not the garbage cuts;
+  out/scratch/cold-start/logs/b2-g3-image-gate.log): 26 OF 33 THE SAME. NOT AT 0: `pad-noon` 200 pixels and
+  `pad-sunset` 127 (the lightning masts' wires; see below: NOT the textures' bytes, cause not found, the lead
+  flies the control by commits); the five known (`ascent-cloud-deck` 909 by one level, `parachute-descent`
+  459,323, `splashdown` 510,995, `ocean-climb-2m` 872,361, `ocean-climb-200m` 824,535: builder 1's counts).
+  Every other checkpoint with a vehicle or a structure at 0; `sweep-hud-leo` had another state on its first
+  load (1 pixel, 1 level; the reference on the second).
+  THE PADS' WIRES: THE SUSPECT OF THE LINE BELOW IS REFUTED. On pages of the commit (b2-g3-proof.log): a band of
+  rows written with `copyExternalImageToTexture`, a staged band and a second whole copy are each the bytes of
+  one whole copy (six files of every kind, 0 bytes differ: exact in Chrome 158, also for the terrain's
+  uploads); and the store's textures at rest are the old way's at every mip level (69 textures, 0 bytes; the
+  seventieth is used by no model of that scene, the proof asks for every material from ba7053b0 on). The pads
+  were at 0 on 04d4608a and at 200 on 4b830da3; page-changing commits between: terrain-render 62082888,
+  d1369e2c, 1d1906cc, f73cf5c3, 06b7bd9d, 4b830da3; the app's 2cbdf319, b7b9e883; the lead's d3e4be3f;
+  contact-docking's 57c41887, bdf8786d, 8a14fe84; builder 2's 79ac4d7f, 57479f32, 0c513bba. The crops read as
+  a sub-pixel shift of thin geometry. The whole-image write (84f984da) stays: it is the old call.
+  COMMITTED SINCE: 6c411db7 the cockpit's maps asked for when a cabin is first drawn (section 12; NOT YET FLOWN).
+  IN THE WORKING TREE, NOT COMMITTED UNTIL THE MEASUREMENT BEFORE THEM HAS RUN: the vehicle's garbage cuts for
+  request app-integration-28 (src/render/vehicle/instancePose.ts, src/render/core/mesh/instanceRows.ts and
+  their use in vesselFeature.ts and meshSystem.ts; both bit-identical by test; headless the feature allocates
+  61 kB a frame where it allocated 133, and the mesh batch about 93 kB a frame less).
+  QUEUED (one job, class gpu): the measurement before the cuts (tests/browser/cold-start/
+  vehiclePrepare.perf.spec.ts), then the proof, the cockpit, the cloud cover and the vehicle's textures.
+  THEN: the cuts' commit, the measurement after, the image gate on cockpit and cuts.
+
 - 2026-12-03 20:25 UTC, BUILDER 2. A MISS OF BUILDER 2'S OWN, FOUND BY THE TERRAIN BUILDER'S IMAGE GATE (pages of
   4b830da3, with 79ac4d7f and 57479f32): `pad-noon` DIFFERS BY 200 PIXELS AND `pad-sunset` BY 127, every one on
   the lightning masts' catenary wires and their attachment points - THE SETTLED PICTURE OF THE SITE'S STRUCTURES
