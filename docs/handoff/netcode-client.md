@@ -357,6 +357,48 @@ ROWS RESTATED BY BUILDER 5 (2026-12-03; where a line above says otherwise, this 
   corrections and re-timings, the stalled descent not (the cost section); the ring is dense again since
   cae03158.
 
+ROWS RESTATED BY BUILDER 6 (2026-12-03; where a line above says otherwise, this is the truth):
+- SOLO FLIGHTS: the flight test is GREEN on all 18 (eead1e69; the table under this list). The red row is gone
+  with request universe-directory-17 as built: the stalled descent asks for no island.
+- ZERO REVERSALS: the first section of this file (bcd2ed4b: builder 5's client, clean; eead1e69: the final
+  behaviour; with the pair pass at HEAD: 0 reversals and resyncs that are the universe's to cure).
+- DISCONNECT ... HIDDEN TAB, THE SAME BUNDLE IN CHROME: the browser line of the first section.
+- SESSION COST: missed, with the split, in the first section.
+- RECOVERY CODE AND IDENTITY: also over HTTP against a handler of the server's shapes
+  (`tests/unit/client/identityHttp.test.ts`, 7 cases); the routes themselves are net-joint-gate's.
+- (the lead's decision) THE CRASH PICTURE: `crash.test.ts` seed 6 is restated for vessel contact (request
+  netcode-client-2: the pilot's own craft, the size that reads RESYNCED, the stand); green on 7609c4e7.
+- CRUISE: 3 plain tests, no expected fail (the command that is never applied is answered once more, not ok).
+
+THE SOLO FLIGHTS ON eead1e69 (builder 6; report `out/scratch/netcode-client/b6-flights.jsonl`; the columns of
+builder 3's table below; the settled states are compared on the grid of the server's frames as well as on the
+control ticks since builder 5, so their counts are about twice builder 3's; 0 levers lost, 0 reversals, 0
+resyncs asked and nothing above 5 m in every row):
+
+| Flight | Profile | Corrections: all / beyond / largest | Outside a stall's second | Re-timed | Settled states equal to the server's | Own craft drawn within |
+|---|---|---|---|---|---|---|
+| ascent (593 s; 1 islandEnter) | rtt0 | 0 | 0 | 0 | 6,525 of 6,525 | 0 |
+| | rtt50 | 0 | 0 | 0 | 3,452 of 3,452 | 0 |
+| | rtt150 | 0 | 0 | 0 | 3,460 of 3,460 | 0 |
+| | rtt300 | 0 | 0 | 2 | 6,436 of 6,436 | 0 |
+| | rtt150-stalls | 56 / 43 / 61.0 mm | 0 | 55 | 3,562 of 3,562 | 61.0 mm |
+| | rtt300-stalls | 1,495 / 454 / 114 mm | 0 | 1,742 | 7,608 of 7,608 | 130 mm |
+| entry (1,342 s; 2 islandEnter) | rtt0 | 0 | 0 | 0 | 61,528 of 61,538 | 0 |
+| | rtt50 | 1 / 0 / 0.02 mm | 0 | 0 | 61,390 of 61,399 | 0 |
+| | rtt150 | 1 / 0 / 0.06 mm | 0 | 0 | 30,815 of 30,818 | 0 |
+| | rtt300 | 1 / 0 / 0.10 mm | 0 | 5 | 61,500 of 61,510 | 0.02 mm |
+| | rtt150-stalls | 22 / 1 / 0.29 mm | 0 | 35 | 30,540 of 30,546 | 0.48 mm |
+| | rtt300-stalls | 44 / 1 / 0.20 mm | 0 | 111 | 61,463 of 61,472 | 0.20 mm |
+| powered descent (1,227 s; 2 islandEnter) | rtt0 | 0 | 0 | 0 | 14,629 of 14,719 | 0 |
+| | rtt50 | 0 | 0 | 0 | 11,888 of 11,978 | 0 |
+| | rtt150 | 0 | 0 | 0 | 11,847 of 11,938 | 0 |
+| | rtt300 | 0 | 0 | 4 | 8,102 of 8,148 | 0 |
+| | rtt150-stalls | 47 / 7 / 1.45 mm | 0 | 141 | 8,914 of 9,004 (was ONE RESYNC, 3 islandEnter, 3.67 mm) | 1.45 mm |
+| | rtt300-stalls | 340 / 68 / 3.57 mm | 0 | 668 | 6,819 of 6,865 | 3.90 mm |
+
+(The 46 to 91 states of the descent that differ are the touchdown's rest timer, point 28, on one or two grids;
+the 3 to 10 of the entry are as builder 3 states them.)
+
 THE SOLO FLIGHTS ON THE DRAINED TREE (builder 3; all 18 on 76149bbb, report
 `out/scratch/netcode-client/b3-flights2.jsonl`; c3eecd81 adds `dispose` and changes no flight; the scripted
 mission pilot of src/pilot at the levers, `physicsWarp: false`). "Dropped": lever samples the gateway said it
@@ -1546,6 +1588,78 @@ NEW FROM BUILDER 3 (read before the older lines, which stand where these do not 
   Call `setFlight` after a spawn with the pad's named places (`buildSurfaceTargets` of src/sim/nav takes a
   scenario: a narrower argument is a request to its owner). A scripted pilot over the wire is made for a
   scenario WITHOUT milestones (tests/net/client/harness/flights.ts is the pattern).
+
+## Builder 6's additions: the API, how to run on committed code, for the next packages, requests, what is left
+
+ADDED TO THE PUBLIC API (2026-12-03):
+- `NetSession`: `ready` resolves when the replica's island holds the seat (also when it came from the island's
+  own queue); `NetSessionOptions.copier?: (codec: IslandCopier) => IslandCopier`; `NetStats.commandsDropped`;
+  the drain as section "Builder 6" states it (no option changed: `drainUnderWatch`).
+- `PredictingReplica`: `confirm(id, appliedTick | null, atOnce = false)`; `ReplicaOptions.copier?`;
+  `ReplicaStats.rerouted`, `.copies`; the replay's cause `'route'`; `leftAt` IS GONE. `IslandCopier<C>`
+  { `kind`, `copy(island)`, `ofBytes(bytes)`, `restore(copy, held)`, `bytes(copy)` }, `codecCopier(deps)`.
+- `src/client/identity`: `httpIdentityApi(endpoints: Pick<Endpoints, 'request'>): Required<IdentityApi>`,
+  `AccountRefusal`, `IdentityApi.rename?`, `.deleteAccount?`, `DeviceIdentity.rename(callsign)`,
+  `.deleteAccount()`. `src/client/endpoints`: a failed `HttpOutcome` carries `last: HttpResponse | null`.
+  `src/client/poll`: `LiveDocument` is the contract's (re-exported), `isLiveDocument(x)`.
+- The harness: `InProcessServer.inputsDroppedQueued`, `.commandsDroppedQueued` (the drops of request
+  universe-directory-17 told); `NET_RING_STRIDE=<n>` (the ring's stride of every bot of a run).
+- labs/net: `window.__netLab.boot` (the steps reached); the spec's hidden-tab way and landing assertion.
+
+HOW TO RUN ON COMMITTED CODE (every proof; the commands of "How to run and verify" below, behind at-head):
+```
+node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs -- npx vitest run src/client tests/unit/client tools/dev/boundaries.test.ts
+NET=1 FLIGHT_REPORT=<absolute path>.jsonl node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs [--commit=<sha>] -- npx vitest run tests/net/client/flights.test.ts
+NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=<absolute path>.jsonl node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs [--commit=<sha>] -- npx vitest run tests/net/client/reversals.test.ts
+node out/scratch/netcode-client/b3-crashtable.mjs <report> 415 999        # the crash picture's table of a line
+node tools/dev/at-head.mjs -- npx tsx <absolute path>/out/scratch/netcode-client/b6-landing.ts   # the lab's landing, headless (also b6-boot-real.ts, b6-sparse.ts)
+```
+A REPORT PATH MUST BE ABSOLUTE (a relative one lands in the export). An export is removed when two newer ones
+exist: a long run survives that (it has loaded its modules), a second start in it does not.
+
+FOR THE NEXT PACKAGES (builder 6; read before the older notes):
+- **net-joint-gate**: (1) AWAIT `session.ready` AND ONLY THEN MAKE FRAMES: it now resolves also when the
+  island was sent before its queue came to the seat (an attach to a craft in flight on a real clock: three
+  loads of ten hung before). (2) A lever sample is acknowledged under `late` when the island applied it at
+  once, also at its stamp; the client takes that route (`netStats` has no count of it; `replica.stats.rerouted`
+  does): on a link with stalls expect NO `resync` any more for it. (3) A sample or a command the island held
+  queued when the craft left for a cruise is told once more (`inputDropped`; a second `commandResult`, not ok):
+  `NetStats.inputsDropped`, `.commandsDropped`. A structural command dropped that way after it was shown
+  counts as a reversal: a bot that stages and warps in one control tick will see one. (4) WITH VESSEL CONTACT a
+  staging break-up asks for its island until the universe sends no pose correction for a member whose outcome
+  is pending (0 reversals; count `resyncsAsked`). (5) The account API over HTTP has never met the routes.
+- **flight-hud-multiplayer**: a command can be answered twice (`commandResult` ok, then not ok with "The craft
+  left its island before the command was applied"): the second is the truth; a setting may be given again.
+  Near the ground the picture runs up to a fifth slow from the moment the watch arms TO THE CONTACT (no
+  catch-up before it), and a tenth fast for a second or two after the watch has ended.
+- **app-integration-2**: `identity api: httpIdentityApi(endpoints)`; `new PublicPoller({ ..., sessionToken })`
+  sends the token with `live.json` too; `DeviceIdentity.rename` / `.deleteAccount` exist.
+- **contact-docking / island-core**: `IslandCopier` is where `Island.saveState` goes (the interface's header
+  and section "Builder 6" say what a state copier must keep); the cost line prints the split for any copier.
+
+REQUESTS (builder 6): none filed. TAKEN: `universe-directory-17` (built by the universe in 2e3cded7; the
+client and its harness take the route and the drop: aebf8f77), `netcode-client-1` (its first line says what
+was done per item), `netcode-client-2` (closed in its file on the lead's word), `lead-15` item 1 (the poller
+reads the contract's document). OPEN AND NOT THE CLIENT'S: `island-core-12` (decided: the state copy is
+contact-docking's to build); the universe's cure for a host pose correction while an outcome is pending (the
+lead has given it to F11; no request file of this package). WORTH A REQUEST BY A SUCCESSOR IF A FLIGHT SHOWS
+IT: the route of a COMMAND (`commandResult` has no `atOnce`).
+
+WHAT IS LEFT, IN THE LEAD'S ORDER TO BUILDER 6 (where it departed: the acknowledgement's route and drop, taken
+because the universe's commit was named, came before the cost rows; of (4) only the poller, the account API
+and request netcode-client-1 were reached):
+(1) When F11's commit is named at the top of docs/handoff/universe-directory.md: the first 100 seeds and the
+crash suite at HEAD again (expect 0 resyncs), then the line from seed 0 at HEAD and the 18 flights at HEAD
+(with vessel contact the ascent's staging pieces can touch). The "at rest" tell when the island's builder
+names it: hold such a member where the server put it.
+(2) The browser line: whatever the first section says did not run or did not hold.
+(3) The cost rows: `Island.saveState` behind `IslandCopier` when it lands, both rows again with the split; the
+18 flights and the line with `NET_RING_STRIDE=4`, and the sparse ring as the default if they are clean; both
+rows on a quiet machine.
+(4) The clock states made by the universe for held and for the resume window; the server-restart line (the
+harness needs `restoreUniverse` / `restoreHost` over its `MemoryStorage`); a refused Hello `full` with
+`retryAfterMs` as a test.
+(5) The older lists below, for what this does not name.
 
 ## What is left, in the lead's order to builder 5 (the older lists below stand for what this does not name)
 
