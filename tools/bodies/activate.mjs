@@ -17,9 +17,12 @@
  *            findStartTime run: about a minute), --reference-only (write the reference of the library before
  *            the activation, tools/bodies/reference/v1, and stop; the activation itself writes it too)
  *
- * THE DRY RUN PROVES THE FLIGHT AND NOTHING ELSE. The activation itself is REFUSED unless the last --gate run
- * was of the commit HEAD names and green (`requireGreenGate` below). It is safe to run again on an activated
- * library: every file is then 'same', the credits gain nothing, and the checks and the flight are made again.
+ * THE DRY RUN PROVES THE FLIGHT AND NOTHING ELSE. The activation itself is REFUSED unless a run of the gate
+ * with --record-guard was green on the commit HEAD names (`requireGreenGate` below; the whole of it is proven
+ * in a scratch repository by tools/bodies/dry-activation.mjs). On an activated library every file is 'same' and
+ * the credits gain nothing: `--dry-run` there makes the checks and the flight again and changes nothing. (The
+ * activation itself cannot be repeated on the commit that holds it: that commit has no gate of its own, and
+ * the gate's --record-guard is for a library that gains tile sets.)
  *
  * The flight is a heavy command (minutes of one core when the mission completes): it goes through the machine's
  * gate (tools/dev/heavy.mjs, class cpu) unless this tool already runs under it.
@@ -40,6 +43,7 @@
  * (tools/bodies/lib/layout.mjs).
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -151,23 +155,41 @@ if (argv.has('--reference-only')) {
   console.log(saveReference());
   process.exit(0);
 }
+const GATE_DIR = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate');
+const GUARD_RECORDINGS = ['terrain-guard.heights.json', 'terrain-guard.tiles.json'];
 /**
  * THE ACTIVATION ITSELF IS REFUSED WITHOUT A GREEN GATE ON THE SAME COMMIT (the lead's word of 2026-12-02: the
  * activation of d56ca40f was proven by the mission's flight alone and had to be taken back). In the repository
- * (a tree with `.git`) the stamp of tools/bodies/gate.mjs must name the commit HEAD names and say green: the
- * whole headless gate was run on a scratch copy of that commit with the activation applied, and no test failed.
- * In such a copy (an export: no `.git`) the activation is what the gate applies, and is not refused.
+ * (a tree with `.git`) a run of tools/bodies/gate.mjs must exist for the commit HEAD names that was green and
+ * recorded the terrain guard: the whole headless gate was run on a scratch copy of that commit with the
+ * activation applied, and no test failed. In such a copy (an export: no `.git`) the activation is what the gate
+ * applies, and is not refused.
+ *
+ * THE STAMP IT STANDS ON is the one gate.mjs keeps by its commit (gate/green/<HEAD's sha>/stamp.json, beside
+ * the guard's two recordings), because gate/stamp.json is only the LAST run's and several builders run the gate
+ * in one tree. Refused when there is none for HEAD's commit, when it does not say green with the guard
+ * recorded, and when a LATER run of the same commit with the guard recorded was red (the last stamp).
  */
 function requireGreenGate() {
-  if (!fs.existsSync(path.join(repo, '.git'))) return 'a copy without .git (the gate\'s own): the activation is applied';
-  const stampFile = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate', 'stamp.json');
+  if (!fs.existsSync(path.join(repo, '.git'))) return { line: 'a copy without .git (the gate\'s own): the activation is applied', stamp: null, dir: null };
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout.trim();
-  const how = 'run node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs --gate on this commit first';
-  if (!fs.existsSync(stampFile)) throw new Error(`REFUSED: no gate was run (${rel(stampFile)} does not exist): ${how}`);
-  const stamp = JSON.parse(fs.readFileSync(stampFile, 'utf8'));
-  if (stamp.sha !== head) throw new Error(`REFUSED: the last gate was of commit ${String(stamp.sha).slice(0, 8)}, HEAD is ${head.slice(0, 8)}: ${how}`);
+  const how = 'run node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard on this commit first';
+  const read = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
+  const last = read(path.join(GATE_DIR, 'stamp.json'));
+  const dir = path.join(GATE_DIR, 'green', head);
+  const stamp = read(path.join(dir, 'stamp.json'));
+  if (stamp === null) {
+    if (last === null) throw new Error(`REFUSED: no gate was run (${rel(path.join(GATE_DIR, 'stamp.json'))} does not exist): ${how}`);
+    if (last.sha !== head) throw new Error(`REFUSED: no green gate of HEAD's commit ${head.slice(0, 8)} is kept (the last gate was of commit ${String(last.sha).slice(0, 8)}): ${how}`);
+    if (last.green !== true) throw new Error(`REFUSED: the gate on ${head.slice(0, 8)} was not green (${last.failed} test(s) failed, ${last.unexpected} of them not on the list of known failures): the activation waits until no test fails on the activated copy`);
+    throw new Error(`REFUSED: the green gate did not record the terrain guard for the new tile sets (run it with --record-guard, under --class=bake): the guard would be red on the activated library`);
+  }
+  if (stamp.sha !== head) throw new Error(`REFUSED: the gate kept under ${rel(dir)} is of commit ${String(stamp.sha).slice(0, 8)}, not of HEAD ${head.slice(0, 8)}: ${how}`);
   if (stamp.green !== true) throw new Error(`REFUSED: the gate on ${head.slice(0, 8)} was not green (${stamp.failed} test(s) failed, ${stamp.unexpected} of them not on the list of known failures): the activation waits until no test fails on the activated copy`);
-  return `the gate on ${head.slice(0, 8)} was green (${stamp.files} files, run ${stamp.at})`;
+  if (stamp.guardRecorded !== true || !stamp.guardFiles) throw new Error('REFUSED: the green gate did not record the terrain guard for the new tile sets (run it with --record-guard, under --class=bake): the guard would be red on the activated library');
+  if (last !== null && last.sha === head && last.guardRecorded === true && last.green !== true && String(last.at) > String(stamp.at))
+    throw new Error(`REFUSED: a later gate on ${head.slice(0, 8)} (${last.at}) was not green (${last.failed} test(s) failed): the green run of ${stamp.at} does not stand alone`);
+  return { line: `the gate on ${head.slice(0, 8)} was green (${stamp.files} files, run ${stamp.at}; kept under ${rel(dir)})`, stamp, dir };
 }
 
 /**
@@ -179,26 +201,28 @@ function requireGreenGate() {
  * In the repository only, and only from a green gate of the same commit that recorded them: without them the
  * guard is red on the activated library, so a green gate has them.
  */
-function carryTerrainGuard() {
-  if (!fs.existsSync(path.join(repo, '.git'))) return null;
-  const gateDir = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate');
-  const stamp = JSON.parse(fs.readFileSync(path.join(gateDir, 'stamp.json'), 'utf8'));
-  if (stamp.guardRecorded !== true) throw new Error('REFUSED: the green gate did not record the terrain guard for the new tile sets (run it with --record-guard, under --class=bake): the guard would be red on the activated library');
-  const guardFiles = ['terrain-guard.heights.json', 'terrain-guard.tiles.json'];
-  // both must be there before either is carried: a refusal leaves the working tree as it was
-  for (const f of guardFiles) if (!fs.existsSync(path.join(gateDir, 'last', f))) throw new Error(`REFUSED: ${rel(path.join(gateDir, 'last', f))} is missing: run the gate with --record-guard again`);
-  const carried = [];
-  for (const f of guardFiles) {
-    fs.copyFileSync(path.join(gateDir, 'last', f), path.join(repo, 'tests', 'unit', 'terrain-core', f));
-    carried.push(`tests/unit/terrain-core/${f}`);
+function carryTerrainGuard(gate) {
+  if (gate.stamp === null) return null;
+  // Both recordings must be there, and be the bytes the stamp names (their SHA-256), before either is carried:
+  // a refusal leaves the working tree as it was.
+  const bytes = {};
+  for (const f of GUARD_RECORDINGS) {
+    const from = path.join(gate.dir, f);
+    if (!fs.existsSync(from)) throw new Error(`REFUSED: ${rel(from)} is missing: run the gate with --record-guard again`);
+    bytes[f] = fs.readFileSync(from);
+    const sum = createHash('sha256').update(bytes[f]).digest('hex');
+    if (sum !== gate.stamp.guardFiles[f]) throw new Error(`REFUSED: ${rel(from)} is not the recording of the green gate (SHA-256 ${sum.slice(0, 16)}, the stamp says ${String(gate.stamp.guardFiles[f]).slice(0, 16)}): run the gate with --record-guard again`);
   }
-  return `the terrain guard's recordings of the gate's copy are carried into the working tree: ${carried.join(', ')} (they belong in the activation's commit)`;
+  for (const f of GUARD_RECORDINGS) fs.writeFileSync(path.join(repo, 'tests', 'unit', 'terrain-core', f), bytes[f]);
+  return `the terrain guard's recordings of the gate's copy are carried into the working tree: ${GUARD_RECORDINGS.map((f) => `tests/unit/terrain-core/${f} (${bytes[f].length} B, SHA-256 ${String(gate.stamp.guardFiles[f]).slice(0, 16)})`).join(', ')} (they belong in the activation's commit)`;
 }
 
 if (!dryRun) {
-  console.log(requireGreenGate());
+  const gate = requireGreenGate();
+  console.log(gate.line);
+  // the recordings are held to the stamp BEFORE anything is written (the reference included)
+  const carried = carryTerrainGuard(gate);
   console.log(saveReference());
-  const carried = carryTerrainGuard();
   if (carried) console.log(carried);
 }
 const work = dryRun ? fs.mkdtempSync(path.join(os.tmpdir(), 'fsp-activate-')) : null;

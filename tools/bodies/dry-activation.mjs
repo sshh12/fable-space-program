@@ -7,19 +7,23 @@
  *   node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/dry-activation.mjs [--keep]
  *   node tools/bodies/dry-activation.mjs --remove <dir>        remove a kept copy (its links first)
  *
- * It needs a GREEN gate that recorded the guard (tools/bodies/gate.mjs --record-guard: the stamp and the two
- * files in out/scratch/bodies-activation/gate/). What it does, and what it holds each step to:
+ * It needs a GREEN gate that recorded the guard (tools/bodies/gate.mjs --record-guard keeps such a run by its
+ * commit: the stamp and the two recordings in out/scratch/bodies-activation/gate/green/<sha>/); the newest kept
+ * run is taken, or the one of --sha=<commit>. What it does, and what it holds each step to:
  *
  *   1. THE COPY: the commit of the stamp, exported to out/scratch/bodies-activation/dry/<sha>-<pid>/tree as the
  *      gate exports it (an index of its own; node_modules, data/tiles and data/sky linked), and MADE A
  *      REPOSITORY WHOSE HEAD NAMES THAT COMMIT: `git init` there, the real repository's object store as its
  *      alternate (nothing is copied and nothing is written to the real one), HEAD set to the commit, the index
  *      read from it. `git status` in the copy is then what `git status` in the repository will be.
- *   2. THE REFUSALS, each on a clean copy and each leaving it clean: no stamp; a stamp of another commit; a
- *      stamp that is not green; a green stamp whose gate did not record the guard; a guard file missing.
+ *   2. THE REFUSALS, each on a clean copy and each leaving it clean: no gate at all; nothing kept for the
+ *      commit and the last gate another commit's, or red, or without the guard; a kept stamp of another commit,
+ *      not green, or without the guard; a green run kept and a LATER recorded run of the commit red; a
+ *      recording missing; a recording whose bytes are not the ones the stamp names.
  *   3. THE ACTIVATION ITSELF, the copy's own `tools/bodies/activate.mjs` with no option, as it will be run on
- *      the repository: the stamp accepted, the guard's two files carried, the library copied, the credits
- *      merged, the checks, findStartTime, the mission's flight against the golden.
+ *      the repository: the stamp accepted (with another builder's later run WITHOUT the guard as the last
+ *      stamp: no gate of the activation, it takes nothing away), the guard's two files carried, the library
+ *      copied, the credits merged, the checks, findStartTime, the mission's flight against the golden.
  *   4. WHAT CHANGED, by `git status` of the copy against the list of the activation's commit (hand-off section
  *      9): files added under data/defs/bodies, terrain and render; earth.json, sun.json, visuals/credits.json
  *      and the guard's two files modified; NOTHING ELSE. The carried files are the gate's to the byte.
@@ -59,11 +63,18 @@ if (args.includes('--remove')) {
 // The flight and the suites are heavy: this tool runs under the machine's gate, and what it starts inherits the slot.
 if (!process.env.HEAVY_GATE) throw new Error('run it through the gate: node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/dry-activation.mjs');
 
-const stampFile = path.join(GATE_DIR, 'stamp.json');
-if (!fs.existsSync(stampFile)) throw new Error(`no gate was run (${relRepo(stampFile)}): node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard`);
-const stamp = JSON.parse(fs.readFileSync(stampFile, 'utf8'));
-if (stamp.green !== true || stamp.guardRecorded !== true) throw new Error(`the last gate (commit ${String(stamp.sha).slice(0, 8)}) was ${stamp.green === true ? 'green but did not record the guard' : 'not green'}: the activation's acceptance can only be proven on a green gate that recorded the guard`);
+// The green run it stands on: the one kept for --sha=<commit>, else the newest kept (gate/green/<sha>/).
+const GREEN_DIR = path.join(GATE_DIR, 'green');
+const keptRuns = (fs.existsSync(GREEN_DIR) ? fs.readdirSync(GREEN_DIR) : [])
+  .filter((d) => fs.existsSync(path.join(GREEN_DIR, d, 'stamp.json')))
+  .map((d) => JSON.parse(fs.readFileSync(path.join(GREEN_DIR, d, 'stamp.json'), 'utf8')))
+  .sort((a, b) => (a.at < b.at ? 1 : -1));
+const named = args.find((a) => a.startsWith('--sha='))?.slice('--sha='.length);
+const stamp = named ? keptRuns.find((s) => s.sha.startsWith(named)) : keptRuns[0];
+if (!stamp) throw new Error(`no green gate that recorded the guard is kept${named ? ` for ${named}` : ''} (${relRepo(GREEN_DIR)}): node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard`);
+if (stamp.green !== true || stamp.guardRecorded !== true || !stamp.guardFiles) throw new Error(`the kept run of ${String(stamp.sha).slice(0, 8)} does not say green with the guard recorded`);
 const sha = stamp.sha;
+const keptDir = path.join(GREEN_DIR, sha);
 const runDir = path.join(DRY_DIR, `${sha.slice(0, 8)}-${process.pid}`);
 const tree = path.join(runDir, 'tree');
 const logs = path.join(DRY_DIR, 'last');
@@ -116,31 +127,53 @@ try {
     return { code: r.status ?? 1, out, seconds: (Date.now() - t0) / 1000 };
   };
   const copyGate = path.join(tree, 'out', 'scratch', 'bodies-activation', 'gate');
-  const layGate = (stampDoc, guardFiles) => {
+  /**
+   * The gate's directory of the copy: `last` is gate/stamp.json (the last run's, whoever made it; null: none),
+   * `kept` the run kept for the copy's HEAD (gate/green/<sha>/: its stamp and which recordings lie beside it,
+   * `spoil` naming one whose bytes are not the gate's; null: none kept).
+   */
+  const layGate = ({ last = null, kept = null }) => {
     fs.rmSync(copyGate, { recursive: true, force: true });
-    fs.mkdirSync(path.join(copyGate, 'last'), { recursive: true });
-    if (stampDoc !== null) fs.writeFileSync(path.join(copyGate, 'stamp.json'), `${JSON.stringify(stampDoc, null, 1)}\n`);
-    for (const f of guardFiles) fs.copyFileSync(path.join(GATE_DIR, 'last', path.basename(f)), path.join(copyGate, 'last', path.basename(f)));
+    fs.mkdirSync(copyGate, { recursive: true });
+    if (last !== null) fs.writeFileSync(path.join(copyGate, 'stamp.json'), `${JSON.stringify(last, null, 1)}\n`);
+    if (kept === null) return;
+    const dir = path.join(copyGate, 'green', sha);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'stamp.json'), `${JSON.stringify(kept.stamp, null, 1)}\n`);
+    for (const f of kept.files ?? GUARD) {
+      fs.copyFileSync(path.join(keptDir, path.basename(f)), path.join(dir, path.basename(f)));
+      if (f === kept.spoil) fs.appendFileSync(path.join(dir, path.basename(f)), '\n');
+    }
   };
+  const later = new Date(Date.parse(stamp.at) + 60_000).toISOString();
+  const red = { ...stamp, green: false, failed: 1, unexpected: 1 };
+  const unrecorded = { ...stamp, guardRecorded: false, guardFiles: null };
 
   // 2. the refusals
   const refusals = [
-    ['no stamp', null, GUARD, /REFUSED: no gate was run/],
-    ['a stamp of another commit', { ...stamp, sha: '0'.repeat(40) }, GUARD, /REFUSED: the last gate was of commit 00000000/],
-    ['a stamp that is not green', { ...stamp, green: false, failed: 1, unexpected: 1 }, GUARD, /REFUSED: the gate on [0-9a-f]{8} was not green/],
-    ['a green stamp whose gate did not record the guard', { ...stamp, guardRecorded: false }, GUARD, /REFUSED: the green gate did not record the terrain guard/],
-    ['a guard file missing', stamp, [GUARD[0]], /REFUSED: .*terrain-guard\.tiles\.json is missing/],
+    ['no gate was ever run', {}, /REFUSED: no gate was run/],
+    ['nothing kept, and the last gate was of another commit', { last: { ...stamp, sha: '0'.repeat(40) } }, /REFUSED: no green gate of HEAD's commit [0-9a-f]{8} is kept \(the last gate was of commit 00000000\)/],
+    ['nothing kept, and the last gate of this commit was not green', { last: red }, /REFUSED: the gate on [0-9a-f]{8} was not green/],
+    ['nothing kept, and the last gate of this commit was green without the guard recorded', { last: unrecorded }, /REFUSED: the green gate did not record the terrain guard/],
+    ['a kept stamp of another commit under this commit\'s name', { kept: { stamp: { ...stamp, sha: '0'.repeat(40) } } }, /REFUSED: the gate kept under .* is of commit 00000000, not of HEAD/],
+    ['a kept stamp that does not say green', { kept: { stamp: red } }, /REFUSED: the gate on [0-9a-f]{8} was not green/],
+    ['a kept stamp without the guard recorded', { kept: { stamp: unrecorded } }, /REFUSED: the green gate did not record the terrain guard/],
+    ['a green run kept, and a LATER run of this commit with the guard recorded that was red', { last: { ...red, at: later }, kept: { stamp } }, /REFUSED: a later gate on [0-9a-f]{8} .* was not green/],
+    ['a recording missing beside the kept stamp', { kept: { stamp, files: [GUARD[0]] } }, /REFUSED: .*terrain-guard\.tiles\.json is missing/],
+    ['a recording whose bytes are not the ones the stamp names', { kept: { stamp, spoil: GUARD[0] } }, /REFUSED: .*terrain-guard\.heights\.json is not the recording of the green gate/],
   ];
-  for (const [i, [name, doc, guardFiles, message]] of refusals.entries()) {
-    layGate(doc, guardFiles);
+  for (const [i, [name, gateOf, message]] of refusals.entries()) {
+    layGate(gateOf);
     const r = activate(`refusal-${i + 1}`);
     const line = r.out.split('\n').find((l) => l.includes('REFUSED')) ?? '(no REFUSED line)';
     const left = status();
     hold(r.code !== 0 && message.test(r.out) && left.length === 0, `refused, ${name}: exit ${r.code}, "${line.trim().slice(0, 150)}"${left.length ? `; ${left.length} FILE(S) CHANGED BY A REFUSED RUN: ${left.map((s) => s.file).join(', ')}` : '; nothing changed'}`);
   }
 
-  // 3. the activation itself
-  layGate(stamp, GUARD);
+  // 3. the activation itself: on the kept green run, while gate/stamp.json is ANOTHER builder's later run of
+  // the same commit without the guard recorded (red on the guard's "never recorded" lines, as such a run is):
+  // that run is no gate of the activation and must not take the green one away
+  layGate({ last: { ...red, guardRecorded: false, guardFiles: null, failed: 2, unexpected: 2, at: later }, kept: { stamp } });
   const a = activate('activation');
   const lineOf = (re) => a.out.split('\n').find((l) => re.test(l))?.trim() ?? null;
   const seen = {
@@ -170,7 +203,7 @@ try {
     addedOutside.length === 0 && other.length === 0 && JSON.stringify(modifiedSet) === JSON.stringify([...MODIFIED].sort()),
     `git status of the copy after it: ${added.length} files added (${Object.entries(byDir).map(([d, n]) => `${n} under ${d}`).join(', ')}), ${modified.length} modified (${modifiedSet.join(', ')}), ${other.length} of another kind, ${addedOutside.length} added outside those directories`,
   );
-  const carriedSame = GUARD.map((f) => Buffer.compare(fs.readFileSync(path.join(tree, f)), fs.readFileSync(path.join(GATE_DIR, 'last', path.basename(f)))) === 0);
+  const carriedSame = GUARD.map((f) => Buffer.compare(fs.readFileSync(path.join(tree, f)), fs.readFileSync(path.join(keptDir, path.basename(f)))) === 0);
   hold(carriedSame.every(Boolean), `the guard's two files in the copy are the gate's recordings to the byte (${GUARD.map((f) => `${path.basename(f)} ${fs.statSync(path.join(tree, f)).size} B`).join(', ')})`);
 
   // 5. on the activated copy: the guard, the library's state, the mission
@@ -211,6 +244,6 @@ try {
   if (args.includes('--keep')) say(`the copy is kept: ${relRepo(runDir)} (it holds links: remove it with node tools/bodies/dry-activation.mjs --remove ${relRepo(runDir)})`);
   else removeLayout(runDir, linksUnder(runDir));
 }
-say(failures.length ? `FAILED: ${failures.length} step(s) did not hold` : `THE ACTIVATION IS PROVEN END TO END ON A SCRATCH REPOSITORY OF ${sha.slice(0, 8)} (${result.seconds} s): the green stamp accepted, the five refusals, the guard's files carried, the commit's file list, the guard green, the golden flight`);
+say(failures.length ? `FAILED: ${failures.length} step(s) did not hold` : `THE ACTIVATION IS PROVEN END TO END ON A SCRATCH REPOSITORY OF ${sha.slice(0, 8)} (${result.seconds} s): the green stamp accepted, the ten refusals, the guard's files carried, the commit's file list, the guard green, the golden flight`);
 say(`the result: ${relRepo(path.join(DRY_DIR, 'last.json'))}; the logs: ${relRepo(logs)}/`);
 process.exit(failures.length ? 1 : 0);

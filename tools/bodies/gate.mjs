@@ -25,8 +25,10 @@
  *
  * EXIT CODE 0 only when the activation in the copy passed and every failure is one the list names. GREEN is
  * stricter: no failure at all. The run writes out/scratch/bodies-activation/gate/stamp.json with the commit and
- * whether it was green, and THE ACTIVATION ITSELF (tools/bodies/activate.mjs on the repository) REFUSES TO RUN
- * unless that stamp is of the commit HEAD names and green.
+ * whether it was green (the LAST run's, whoever made it), and a green run that recorded the guard is kept by
+ * its commit under gate/green/<sha>/. THE ACTIVATION ITSELF (tools/bodies/activate.mjs on the repository)
+ * REFUSES TO RUN unless such a kept run exists for the commit HEAD names, and no later run of that commit
+ * with the guard recorded was red.
  *
  *   node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs [--keep] [--record-guard] [--no-activation]
  *
@@ -39,6 +41,7 @@
  * About fifteen minutes of the machine's CPU slot (the flight, then some 90 test files with the transfer flights).
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +51,10 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const GATE_DIR = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate');
 /** The stamp of the last gate run with the activation applied (tools/bodies/activate.mjs reads the same path). */
 const STAMP_FILE = path.join(GATE_DIR, 'stamp.json');
+/** The green runs that recorded the guard, kept by their commit (<sha>/stamp.json and the two recordings): what the activation takes. */
+const GREEN_DIR = path.join(GATE_DIR, 'green');
+/** The terrain guard's two recordings as the recorder wrote them in the copy (the activation's commit carries them). */
+const GUARD_RECORDINGS = ['terrain-guard.heights.json', 'terrain-guard.tiles.json'];
 const EXPECTED_FILE = path.join(repo, 'tools', 'bodies', 'gate-expected.json');
 /**
  * What the copy needs that git does not track, read through links: the packages, the baked tiles, and the baked
@@ -299,10 +306,26 @@ try {
   const green = applyActivation && activationOk && failures.length === 0;
   const passes = activationOk && unexpected.length === 0;
   // the terrain guard's two files as the recorder wrote them in this copy: the activation carries them (activate.mjs)
-  const guardRecorded = flag('--record-guard') && fs.existsSync(path.join(runDir, 'terrain-guard.heights.json')) && fs.existsSync(path.join(runDir, 'terrain-guard.tiles.json'));
-  const stamp = { sha, at: new Date().toISOString(), activation: applyActivation, green, guardRecorded, files: files.length, failed: failures.length, unexpected: unexpected.length, listed: listed.length, seconds: Math.round((Date.now() - started) / 1000) };
+  const guardRecorded = flag('--record-guard') && GUARD_RECORDINGS.every((f) => fs.existsSync(path.join(runDir, f)));
+  // the recordings' SHA-256 go into the stamp: the activation carries those bytes and no others
+  const guardFiles = guardRecorded ? Object.fromEntries(GUARD_RECORDINGS.map((f) => [f, createHash('sha256').update(fs.readFileSync(path.join(runDir, f))).digest('hex')])) : null;
+  const stamp = { sha, at: new Date().toISOString(), activation: applyActivation, green, guardRecorded, guardFiles, files: files.length, passed: files.reduce((n, f) => n + f.passed, 0), failed: failures.length, unexpected: unexpected.length, listed: listed.length, seconds: Math.round((Date.now() - started) / 1000) };
   if (applyActivation) fs.writeFileSync(STAMP_FILE, `${JSON.stringify(stamp, null, 1)}\n`);
   fs.writeFileSync(path.join(runDir, 'gate.json'), `${JSON.stringify({ ...stamp, activation, files, failures, unexpected, cured }, null, 1)}\n`);
+  // A GREEN RUN THAT RECORDED THE GUARD IS KEPT BY ITS COMMIT (gate/green/<sha>/: the stamp, the two recordings,
+  // the run's reports): several builders run this gate in one tree, and stamp.json and last/ are the LAST
+  // run's, whoever made it. tools/bodies/activate.mjs takes the stamp and the recordings of HEAD's commit from
+  // here. The three newest are kept.
+  if (green && guardRecorded) {
+    const kept = path.join(GREEN_DIR, sha);
+    fs.rmSync(kept, { recursive: true, force: true });
+    fs.mkdirSync(kept, { recursive: true });
+    fs.writeFileSync(path.join(kept, 'stamp.json'), `${JSON.stringify(stamp, null, 1)}\n`);
+    for (const f of [...GUARD_RECORDINGS, 'gate.json', 'record-guard.changed.json', 'terrain-guard.additions.json']) if (fs.existsSync(path.join(runDir, f))) fs.copyFileSync(path.join(runDir, f), path.join(kept, f));
+    const older = fs.readdirSync(GREEN_DIR).filter((d) => d !== sha && fs.existsSync(path.join(GREEN_DIR, d, 'stamp.json'))).map((d) => ({ d, at: JSON.parse(fs.readFileSync(path.join(GREEN_DIR, d, 'stamp.json'), 'utf8')).at })).sort((a, b) => (a.at < b.at ? 1 : -1));
+    for (const o of older.slice(2)) fs.rmSync(path.join(GREEN_DIR, o.d), { recursive: true, force: true });
+    console.log(`\n[gate] kept by its commit: ${slashes(path.relative(repo, kept))}/ (the stamp, the guard's two recordings with their SHA-256 in the stamp, the reports)`);
+  }
   fs.mkdirSync(path.join(GATE_DIR, 'last'), { recursive: true });
   // what this run made, and nothing an earlier run left (a recording of another commit must not lie there)
   for (const f of fs.readdirSync(path.join(GATE_DIR, 'last'))) fs.rmSync(path.join(GATE_DIR, 'last', f), { force: true });
