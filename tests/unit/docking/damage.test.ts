@@ -65,7 +65,7 @@ describe('the regimes of a collision', () => {
     expect(plan.gA).toBeLessThan(Math.min(...ferry.parts.filter((p) => p.parent >= 0).map((p) => p.def.joint.maxAccelG)));
   });
 
-  it('CRASH: a part is destroyed when its half of the lost energy exceeds 1/2 m tol^2, one per cent either side', () => {
+  it('CRASH: a part is destroyed when its half of the lost energy exceeds 1/2 m tol^2 and the closing speed its own tolerance, one per cent either side of the larger of the two speeds', () => {
     const e = cr.restitution;
     for (const [a, b] of [
       ['sc-capsule', 'sc-core'],
@@ -76,8 +76,9 @@ describe('the regimes of a collision', () => {
       const pa = ferry.parts[index(ferry, a)]!;
       const pb = station.parts[index(station, b)]!;
       const mu = 7000;
-      // 1/4 mu vn^2 (1 - e^2) = 1/2 m tol^2.
-      const at = (m: number, tol: number): number => Math.sqrt((2 * m * tol * tol) / (mu * (1 - e * e)));
+      // 1/4 mu vn^2 (1 - e^2) = 1/2 m tol^2, AND NEVER AT OR UNDER THE PART'S OWN TOLERANCE (the floor): the speed from
+      // which a part is destroyed is the larger of the two (for a light part between two craft it is the tolerance).
+      const at = (m: number, tol: number): number => Math.max(tol, Math.sqrt((2 * m * tol * tol) / (mu * (1 - e * e))));
       const va = at(partMass(pa), crashToleranceOf(pa, rules));
       const vb = at(partMass(pb), crashToleranceOf(pb, rules));
       for (const [speed, wantA, wantB] of [
@@ -99,13 +100,18 @@ describe('the regimes of a collision', () => {
     expect(plan.destroyB).toEqual([]);
   });
 
-  it('CRASH: below the restitution speed nothing is given back (e = 0)', () => {
+  it('CRASH: A PART\'S CRASH TOLERANCE IS A FLOOR: a thruster quad between 4,000 t is not destroyed at or under its own tolerance, however much energy the pair loses; just above it, it is', () => {
     const pa = ferry.parts[index(ferry, 'sc-quad-1')]!;
     const heavy = 4e6;
-    const at = Math.sqrt((2 * partMass(pa) * crashToleranceOf(pa, rules) ** 2) / heavy);
-    expect(at).toBeLessThan(cr.restitutionMinSpeed);
-    expect(planCollision(rules, ferry, station, impacts([{ a: 'sc-quad-1', b: 'sc-core', speed: at * 1.01, mass: heavy }])).destroyA).toEqual([index(ferry, 'sc-quad-1')]);
-    expect(planCollision(rules, ferry, station, impacts([{ a: 'sc-quad-1', b: 'sc-core', speed: at * 0.99, mass: heavy }])).destroyA).toEqual([]);
+    const tol = crashToleranceOf(pa, rules);
+    // The energy rule alone would take the quad from this speed: under the restitution speed, far under its tolerance.
+    const byEnergy = Math.sqrt((2 * partMass(pa) * tol ** 2) / heavy);
+    expect(byEnergy).toBeLessThan(cr.restitutionMinSpeed);
+    expect(byEnergy).toBeLessThan(0.1 * tol);
+    for (const speed of [byEnergy * 1.01, cr.restitutionMinSpeed * 1.5, 0.5 * tol, 0.99 * tol, tol]) {
+      expect(planCollision(rules, ferry, station, impacts([{ a: 'sc-quad-1', b: 'sc-core', speed, mass: heavy }])).destroyA, `${speed} m/s`).toEqual([]);
+    }
+    expect(planCollision(rules, ferry, station, impacts([{ a: 'sc-quad-1', b: 'sc-core', speed: 1.01 * tol, mass: heavy }])).destroyA).toEqual([index(ferry, 'sc-quad-1')]);
   });
 
   it('CRASH: every joint weaker than the equivalent acceleration breaks, each vessel by its own mass', () => {

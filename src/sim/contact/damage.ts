@@ -12,7 +12,10 @@
  *            restitution of the solve); each of the two parts takes half and is destroyed when its half
  *            exceeds 1/2 m_part tol^2, tol being the part's crash tolerance (`PartDef.crashTolerance`, else
  *            the lowest of its contact points', else `contact.defaultCrashTolerance`): "this part survives
- *            hitting something immovable at this speed", as against the ground. JOINTS: the velocity change
+ *            hitting something immovable at this speed", as against the ground. AND THE TOLERANCE IS A FLOOR:
+ *            no contact destroys a part while the normal closing speed at that part is at or under its own
+ *            tolerance, whatever the masses of the two craft (the energy share alone broke a light part
+ *            between two heavy craft far below the speed its data calls survivable). JOINTS: the velocity change
  *            of each vessel, (sum of the normal impulses) / mass, taken over the nominal impact time, is an
  *            acceleration; every joint whose `maxAccelG` is below it breaks.
  *  HYPERVELOCITY   above `contact.hypervelocitySpeed` nothing is solved. The lighter vessel is the impactor.
@@ -124,13 +127,17 @@ export function planCollision(rules: UniverseRules, a: Vessel, b: Vessel, rec: P
     const half = 0.25 * im.mass * im.speed * im.speed * (1 - e * e);
     const pa = a.parts[im.partA];
     const pb = b.parts[im.partB];
+    // A PART'S CRASH TOLERANCE IS A FLOOR (the lead's rule of 2026-12-03): no contact destroys a part while the normal
+    // closing speed AT THAT PART is at or under its own tolerance; above it the energy rule decides. (The energy
+    // rule alone gave a light part half of what two craft of tonnes lose: a docking port of 350 kg between a ferry
+    // and a station fell at 1 m/s where its data says 2.5, and so would an antenna or a leg.)
     if (pa) {
       const tol = crashToleranceOf(pa, rules);
-      if (half > 0.5 * partMass(pa) * tol * tol) da.add(im.partA);
+      if (im.speed > tol && half > 0.5 * partMass(pa) * tol * tol) da.add(im.partA);
     }
     if (pb) {
       const tol = crashToleranceOf(pb, rules);
-      if (half > 0.5 * partMass(pb) * tol * tol) db.add(im.partB);
+      if (im.speed > tol && half > 0.5 * partMass(pb) * tol * tol) db.add(im.partB);
     }
   }
   plan.destroyA = ascending(da);
