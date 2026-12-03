@@ -16,8 +16,18 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { crashTableOf, faultsOf, reversalRun, type RunResult } from './harness/reversalRuns';
+import { contactFaultsOf, crashTableOf, faultsOf as lineFaultsOf, reversalRun, type RunResult } from './harness/reversalRuns';
 import { library, PROFILE_NAMES } from './harness/world';
+
+/**
+ * ON THE STREAM OF THE COMPACT CONTACT OUTCOME (`NET_CONTACT=compact,...`) THE LINE OF A CONTACT'S CORRECTIONS IS
+ * HELD TOO, as the lead restated it (`ContactBound`): outside a stall's second the pilot's own craft is put
+ * back by no more than half a metre and a piece by no more than the larger of 5 m and its speed x 0.3 s. On
+ * the standing stream (every outcome a whole member) it is printed and not held: there a break-up asks for
+ * its island, which is the known fault of that stream.
+ */
+const HOLD_CONTACT = (process.env['NET_CONTACT'] ?? '').split(',').includes('compact');
+const faultsOf = (r: RunResult): string[] => (HOLD_CONTACT ? [...lineFaultsOf(r), ...contactFaultsOf(r)] : lineFaultsOf(r));
 
 const FROM = Number(process.env['REVERSAL_FROM'] ?? 0);
 const COUNT = Number(process.env['REVERSAL_COUNT'] ?? 1000);
@@ -69,11 +79,23 @@ export function orderOf(results: readonly RunResult[]): string {
       return `${f('whole')} whole members (${f('wholeBytes')} B) and ${f('state')} state forms (${f('stateBytes')} B)`;
     };
     const crashed = rs.filter((r) => r.crash);
+    // THE RESTATED LINE OF A CONTACT'S CORRECTIONS (`ContactBound`): the runs that miss it, by what, and the largest piece move beside its bound.
+    const bounded = rs.filter((r) => r.contact !== undefined);
+    const missing = bounded.filter((r) => contactFaultsOf(r).length > 0);
+    const worst = bounded.map((r) => r.contact!.worst).filter((w) => w !== null).sort((a, b) => b!.size - a!.size)[0] ?? null;
+    const restated =
+      bounded.length === 0
+        ? ''
+        : `; THE RESTATED LINE (outside a stall's second: the own craft within half a metre, a piece within the larger of 5 m and its speed x 0.3 s) in ${bounded.length} runs: ${missing.length} miss it` +
+          ` (the own craft in ${bounded.filter((r) => r.contact!.ownBeyond > 0).length}, the largest ${Math.max(0, ...bounded.map((r) => r.contact!.ownLargest)).toFixed(2)} m; a piece in ${bounded.filter((r) => r.contact!.pieceBeyond > 0).length})` +
+          (worst ? `; the largest piece move ${worst.size.toFixed(2)} m against a bound of ${worst.bound.toFixed(2)} m (its speed changed by ${worst.speed.toFixed(1)} m/s, the picture ${worst.lateTicks} ticks past the stamp)` : '') +
+          `; inside a stall's second ${sum(bounded, (r) => r.contact!.inStall.moves)} moves, the own craft up to ${Math.max(0, ...bounded.map((r) => r.contact!.inStall.ownLargest)).toFixed(2)} m, a piece up to ${Math.max(0, ...bounded.map((r) => r.contact!.inStall.pieceLargest)).toFixed(2)} m`;
     rows.push(
       `${kind}: ${rs.length} runs, ${rs.filter((r) => r.resyncsAsked > 0).length} asked for their island again (${sum(rs, (r) => r.resyncsAsked)} resyncs, ${sum(rs, (r) => r.enters)} islands entered, ${sum(rs, (r) => r.resynced)} RESYNCED); ` +
         `the stream's order in ${counted.length} of them: ${sum(counted, (r) => r.outcomeOrder!.outcomes)} outcomes heard, ${sum(counted, (r) => r.outcomeOrder!.overtaken)} after a frame of their own tick or a later one had stated their member (in ${counted.filter((r) => r.outcomeOrder!.overtaken > 0).length} runs; by up to ${Math.max(0, ...counted.map((r) => r.outcomeOrder!.overtakenByTicks))} ticks)` +
         (formed.length > 0 ? `; the outcomes by form: ${forms('all')}, of them stamped within a second of a run's first ${forms('firstSecond')}` : '') +
-        `; a piece put back by more than 5 m in ${crashed.filter((r) => r.crash!.above5 > 0).length} runs (${sum(crashed, (r) => r.crash!.above5)} corrections, the largest ${Math.max(0, ...crashed.map((r) => r.crash!.largest)).toFixed(2)} m; the pilot's own craft ${Math.max(0, ...crashed.map((r) => r.crash!.ownLargest)).toFixed(2)} m)`,
+        `; a piece put back by more than 5 m in ${crashed.filter((r) => r.crash!.above5 > 0).length} runs (${sum(crashed, (r) => r.crash!.above5)} corrections, the largest ${Math.max(0, ...crashed.map((r) => r.crash!.largest)).toFixed(2)} m; the pilot's own craft ${Math.max(0, ...crashed.map((r) => r.crash!.ownLargest)).toFixed(2)} m)` +
+        restated,
     );
   }
   return rows.join('\n');

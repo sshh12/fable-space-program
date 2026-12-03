@@ -12,7 +12,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
-import { faultsOf, reversalRun, runOf, type RunResult } from '../../net/client/harness/reversalRuns';
+import { contactFaultsOf, faultsOf, reversalRun, runOf, type RunResult } from '../../net/client/harness/reversalRuns';
 import { library } from '../../net/client/harness/world';
 
 let defs: DefLibrary;
@@ -66,9 +66,14 @@ describe('the picture of a crash at 150 ms', () => {
     expect(r.crash!.jump, text(r)).toBeLessThan(0.5);
     expect(r.crash!.ownJump, text(r)).toBeLessThan(0.5);
     expect(r.crash!.ownLargest, text(r)).toBeLessThan(0.5);
-    // A piece of the wreck may be put back where the server has it (contact is the server's): never by the size that reads RESYNCED.
-    expect(r.crash!.above5, text(r)).toBe(0);
-    expect(r.crash!.largest, text(r)).toBeLessThan(5);
+    // A PIECE OF THE WRECK MAY BE PUT BACK WHERE THE SERVER HAS IT (contact is the server's), BY WHAT ITS SPEED AND
+    // THE LINK EXPLAIN AND NO MORE (the line as the lead restated it on 2026-12-03, `ContactBound`): outside a
+    // stall's second never by more than the larger of 5 m and (the speed the correction changed it by) x 0.3 s;
+    // the pilot's own craft never by more than half a metre. Nothing reads RESYNCED.
+    console.log(`seed 6, the restated line: ${JSON.stringify(r.contact)}`);
+    expect(contactFaultsOf(r), text(r)).toEqual([]);
+    expect(r.contact!.ownBeyond, text(r)).toBe(0);
+    expect(r.contact!.pieceBeyond, text(r)).toBe(0);
     expect(r.resynced, text(r)).toBe(0);
   });
 
