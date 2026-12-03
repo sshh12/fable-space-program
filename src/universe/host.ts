@@ -78,6 +78,7 @@ import {
 
 /** The island's `pose` operation. */
 export type PoseOp = Extract<IslandOp, { op: 'pose' }>;
+import { dirFromLatLon } from '@/sim/frames/bodyFrames';
 import { makeOrbit, propagate, type Orbit } from '@/sim/orbit';
 import { anyPending, cloneVessel, decodeVessel, encodeVessel, isControllable, libraryResolver, structureOf, type DefResolver, type Vessel } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
@@ -85,7 +86,7 @@ import { localState } from './clockPlan';
 import type { NewVessel } from './core';
 import type { VesselReport } from './islands';
 import type { BornVessel } from './lineage';
-import { padsOf } from './pads';
+import { clearOfPad, padsOf } from './pads';
 import { bandOf } from './screening';
 import { TPS, type Craft, type Effect, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
@@ -3010,7 +3011,14 @@ export class UniverseHost {
       const s = island.stateOf(id);
       if (!s) continue;
       const altitude = v3.len(s.r) - body.radius;
-      if (row.pad !== null) u.padCleared(id, island.tick);
+      // ON ITS PAD'S RECORD UNTIL THE RULE'S CONDITION (9.4; request universe-directory-12): its height over the
+      // pad's point and its distance from it, the point turned to this instant with its body. (About another body
+      // than its pad's it has left the pad by any measure.)
+      if (row.pad !== null) {
+        const pad = padsOf(u).get(row.pad);
+        const at = pad && pad.bodyId === island.bodyId ? v3.scale(quat.rotate(this.frames.orientAt(island.bodyId, island.ut), dirFromLatLon(pad.latitude, pad.longitude)), body.radius + pad.altitude) : null;
+        if (!at || clearOfPad(u, v3.len(s.r) - v3.len(at), v3.dist(s.r, at))) u.padCleared(id, island.tick);
+      }
       if (row.landed || altitude >= u.rules.pads.rangeSafetyAltitude) continue;
       const impact = this.impactPoint(island.bodyId, s.r, s.v, island.ut);
       if (impact) u.rangeSafety(id, altitude, impact);

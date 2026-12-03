@@ -131,10 +131,16 @@ export class PadTimetable {
     this.changed?.(interval);
   }
 
-  /** Drop history that ended before `tick` (nothing can book before the live clock). */
+  /**
+   * Drop history that ended before `tick` (nothing can book before the live clock), BUT THE NEWEST OF IT: the pad
+   * is the launch pad of the vehicle of its last finished interval until another vehicle's interval has begun
+   * there (`pads.launchedFrom`: range safety does not count it for that vehicle, 9.4), and that interval is what
+   * says so. It goes when a later one has ended; a pad holds at most one finished interval that nothing follows.
+   */
   prune(tick: number): void {
     let n = 0;
     while (n < this.intervals.length && this.intervals[n]!.toTick <= tick && this.intervals[n]!.phase === 'done') n++;
+    n--;
     if (n > 0) for (const gone of this.intervals.splice(0, n)) this.changed?.(gone);
   }
 

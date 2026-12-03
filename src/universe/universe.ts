@@ -9,7 +9,7 @@
  */
 import type { PadState, RemovedShip, TimeOffer, TimeRequest, UniverseRules } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
-import { cancelSpawn, flownTo, padCleared, padStates, rangeSafety, recoverResting, rulesChanged, spawn, withdrawPad, type SpawnAnswer } from './pads';
+import { cancelSpawn, flownTo, padCleared, padStates, padVehicleGone, rangeSafety, recoverResting, rulesChanged, spawn, withdrawPad, type SpawnAnswer } from './pads';
 import type { InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget, StoredUniverse } from '@/core/contracts/universe';
 import { timerKind } from './timers';
 import type { Vec3 } from '@/core/math/vec3';
@@ -186,6 +186,9 @@ export class Universe extends UniverseCore {
 
   remove(vesselId: string, reason: RemovalReason, now = false): 'removed' | 'deferred' | 'none' {
     const rec = this.vessels.get(vesselId);
+    // (9.4, "or destroyed": a vehicle that goes while it stands on its pad's record has cleared the pad. One whose
+    // removal waits for a reservation's end, U4, is still there.)
+    if (rec && (now || rec.reservation === null || rec.reservation.committed)) padVehicleGone(this, rec);
     return this.done(rec ? removeVessel(this, rec, reason, now) : 'none');
   }
 

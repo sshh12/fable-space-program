@@ -34,6 +34,7 @@
 import type { LaunchDelay, PadClass, PadState } from '@/core/contracts/net';
 import type { SpawnRequest, SpawnSlot } from '@/core/contracts/session';
 import { padLimitsOf, padLocationOf } from '@/core/defs/sites';
+import { isAssemblyId, launchedCraftId } from '@/sim/vessel';
 import { upMsAtTick } from './clock';
 import { cohortClock } from './clockPlan';
 import type { UniverseCore } from './core';
@@ -814,9 +815,21 @@ function stayDue(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
 }
 
 /**
- * The vehicle has cleared its pad (above `clearAltitude` and more than `clearDistance` away) or was
- * destroyed, at `tick` of the pad's clock: safing runs for `safingTime`, then wreckage inside the keep-out
- * radius is removed and the pad is free.
+ * THE CONDITION OF A CLEARED PAD (9.4, "state"; request universe-directory-12): the vehicle is above
+ * `clearAltitude` OVER ITS PAD and more than `clearDistance` FROM IT (the straight line from the pad's point to
+ * the vehicle: a vehicle that climbs straight up has left its pad too). Both, each by itself: the rules may
+ * state a distance larger than the altitude. Whoever holds the vehicle measures the two (`UniverseHost.range`)
+ * and says `padCleared` when this is true, and not before: until then the vehicle is on its pad's record, its
+ * interval occupied, its stay running.
+ */
+export function clearOfPad(u: UniverseCore, height: number, distance: number): boolean {
+  return ruleOff('pad.cleared') || (height > u.rules.pads.clearAltitude && distance > u.rules.pads.clearDistance);
+}
+
+/**
+ * The vehicle has cleared its pad (above `clearAltitude` and more than `clearDistance` away: `clearOfPad`) or
+ * was destroyed (`padVehicleGone`), at `tick` of the pad's clock: safing runs for `safingTime`, then wreckage
+ * inside the keep-out radius is removed and the pad is free.
  */
 export function padCleared(u: UniverseCore, vesselId: string, tick: number): boolean {
   const rec = u.vessels.get(vesselId);
@@ -833,6 +846,20 @@ export function padCleared(u: UniverseCore, vesselId: string, tick: number): boo
   // The wait behind it is known to the tick now: whoever waits is told when that moved the estimate.
   tellSite(u, pad.siteId);
   return true;
+}
+
+/**
+ * "OR DESTROYED" (9.4): a vehicle that is removed from the universe while it stands on its pad's record (it blew
+ * up there, or on its way up before the condition of `clearOfPad`) has cleared its pad at that tick: safing
+ * runs, the wreckage inside the keep-out goes with it, the pad is free a safing later. (A roll-back is not this:
+ * it takes the vehicle off the record first and ends the interval itself.) Called by `Universe.remove` before
+ * the row goes.
+ */
+export function padVehicleGone(u: UniverseCore, rec: VesselRec): boolean {
+  if (rec.pad === null || ruleOff('pad.destroyed')) return false;
+  const island = rec.islandId !== null ? u.islandRec(rec.islandId) : null;
+  const clock = rec.clockId !== null ? u.clockOf(rec.clockId) : null;
+  return padCleared(u, rec.id, island ? island.tick : clock ? u.tickOf(clock) : rec.headTick);
 }
 
 /** The safing of an interval is over: wreckage inside the keep-out goes, the pad is free. */
@@ -923,9 +950,50 @@ export function padSocketBack(u: UniverseCore, accountId: string): void {
 }
 
 /**
+ * The launched craft at the top of the lineage of everything a row is made of: a launched craft is its own (its
+ * vessel id is its craft id, ARCHITECTURE 3); a piece it shed is named after it (`<launched craft>~<root part>`,
+ * its craft `<launched craft>.<root part>`); an assembly has those of its craft. A vehicle is seated once, and
+ * the interval of its launch is named by this id (`intervalName`).
+ */
+function launchersOf(rec: VesselRec): Set<string> {
+  const out = new Set<string>([rec.id]);
+  if (ruleOff('pad.launchPad.piece')) return out;
+  for (const c of rec.crafts) out.add(launchedCraftId(c.craftId));
+  const tilde = rec.id.indexOf('~');
+  if (tilde > 0 && !isAssemblyId(rec.id)) out.add(rec.id.slice(0, tilde));
+  return out;
+}
+
+/**
+ * THE PAD A VEHICLE WAS LAUNCHED FROM IS NOT "ANOTHER PAD" UNTIL ANOTHER VEHICLE'S INTERVAL HAS BEGUN ON IT (9.4;
+ * the lead's decision of 2026-12-02 on request universe-directory-12). The end of the launcher's own safing does
+ * not make its pad another's: a rocket a safing after its clearance is a few hundred metres over the pad it
+ * left, its impact point on it, and nobody is there to protect. The pad is another's from the tick somebody else
+ * is seated there (an interval after the launcher's that has begun at `tick` of the vehicle's island: the
+ * timetable is one line of ticks across all clocks, 5.9, and a seat booked for ticks that lie ahead stands there
+ * from those ticks on). The same holds for what the launcher shed (`launchersOf`).
+ *
+ * WHAT KEEPS THE LAUNCH: the launcher's interval, by its name, for as long as the timetable holds it. It holds
+ * the newest finished interval of a pad until a later one has ended (`PadTimetable.prune`), which is at least
+ * as long as this asks for; the interval is written and restored like every other.
+ */
+function launchedFrom(u: UniverseCore, pad: PadRec, rec: VesselRec, tick: number): boolean {
+  const list = pad.timetable.intervals;
+  const ids = launchersOf(rec);
+  const at = list.findIndex((i) => i.vesselId !== null && ids.has(i.vesselId));
+  if (at < 0) return false;
+  // (Before the decision: its own pad while its own interval was not done, and no longer.)
+  if (ruleOff('pad.launchPad')) return list[at]!.phase !== 'done' && list[at]!.vesselId === rec.id;
+  if (ruleOff('pad.launchPad.taken')) return true;
+  for (let k = at + 1; k < list.length; k++) if (list[k]!.fromTick <= tick) return false;
+  return true;
+}
+
+/**
  * Range safety (9.4): a vehicle below `rangeSafetyAltitude` whose instantaneous impact point enters
  * ANOTHER pad's keep-out radius is destroyed by the range: a journaled `destruct` input of its island and
  * a server event shown as such. `impact`: the point the host computed, latitude and longitude in rad.
+ * The pad it stands on and the pad it was launched from (`launchedFrom`) are not another pad.
  */
 export function rangeSafety(u: UniverseCore, vesselId: string, altitude: number, impact: { latitude: number; longitude: number }): boolean {
   const rec = u.vessels.get(vesselId);
@@ -934,8 +1002,7 @@ export function rangeSafety(u: UniverseCore, vesselId: string, altitude: number,
   const body = u.system.body(rec.bodyId);
   for (const pad of padsOf(u).values()) {
     if (pad.bodyId !== rec.bodyId || pad.key === rec.pad) continue;
-    const own = pad.timetable.intervals.some((i) => i.vesselId === rec.id && i.phase !== 'done');
-    if (own) continue;
+    if (launchedFrom(u, pad, rec, island.tick)) continue;
     const c = Math.sin(impact.latitude) * Math.sin(pad.latitude) + Math.cos(impact.latitude) * Math.cos(pad.latitude) * Math.cos(impact.longitude - pad.longitude);
     if (Math.acos(Math.max(-1, Math.min(1, c))) * body.radius > pad.keepOutRadius) continue;
     islandInput(u, island, { ...stamp(island), kind: 'destruct', vesselId });
