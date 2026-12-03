@@ -80,6 +80,11 @@ provisional: two to four jobs of other builders ran beside every run.
 | `node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs` (no guard step) | a copy of `3d15c221` | **GREEN, exit 0** (869 s). The copy's activation: `files: 68 (68 same)`, root sun, 32 bodies, THE GOLDEN FLIGHT (`d534fd6218d2189d`, 596,915 steps, 17 milestones). The suites: **229 files, 2,407 passed, 0 failed, 2 skipped** (811 s). tests/universe in it: 52 files, 716 passed, 0 failed, 2 skipped (`expiry.test.ts` 1, `seam-measure.test.ts` 1, by the files themselves). `tools/bodies/gate-expected.json`: `groups: []` |
 | THE IMAGE GATE, compare only: `BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts --project=functional` | pages of `5eeaaa89` (a snapshot of HEAD; 34 uncommitted files of other builders NOT SERVED) | **33 OF 33; 2 passed (22.1 min)**: the 29 exact checkpoints at 0 pixels, the four others inside their tolerances (section 1.1) |
 
+(The gate's run wrote, as the tool does, `out/scratch/bodies-activation/gate/stamp.json` and `gate/last/`:
+they are this review's run of `3d15c221` now, green, no guard recorded; the three kept green runs are as
+they were. This review's exports and its scratch repository are removed, their links first; the probes, the
+logs and the pictures stay under `out/scratch/review-activation/`.)
+
 ### 1.1 The image gate
 
 - **THE 29 EXACT CHECKPOINTS AT 0 PIXELS, each** (28 on the first load, `pad-sunset` on its second).
