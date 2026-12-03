@@ -85,6 +85,56 @@ records on both copiers on either stream):
 | Session cost on the main thread: p99 1.5 ms a frame with two vessels; a 150 ms replay of ten at most 2 ms | THE FRAME: MET, p99 0.69 ms (median 0.23). THE REPLAY: MET AT THE MEDIAN (1.25 ms), MISSED AT THE p99 BY 0.76 ms (2.76 ms): the time is the re-simulation, nineteen predict steps of ten craft; the copier 0.34 / 0.70 (911b6221, the state copy; under load) | not a property of the stream |
 | The same client bundle runs in Node and in Chrome | Node: every line here. CHROME: builder 6's batch on pages of 3efbd328, 6 of 7; NOT FLOWN ON THE FINAL CLIENT | not flown in Chrome |
 
+THE BUNDLE IN CHROME ON THE FINAL CLIENT: NOT FLOWN. FOR THE REVIEWER (the lead's word: the reviewer flies it).
+THE STATE COPY IS NOW THE RING OF EVERY SESSION, THE LAB PAGE'S TOO (`stateCopier` is the default of
+`PredictingReplica` since 911b6221), AND IT HAS NEVER RUN IN A BROWSER: the last batch is builder 6's on pages
+of 3efbd328 (6 of 7), with the codec's copier. The pages are a snapshot of HEAD (commit first); three minutes:
+```
+node tools/dev/heavy.mjs --class=gpu -- npx playwright test -c tests/net/client/browser/playwright.config.ts
+```
+7 tests (`tests/net/client/browser/net.spec.ts`); the pictures land in `out/screens/netcode-client/` (18 of
+them, and a 19th only if the hidden-tab page can be hidden), each landing's numbers in `landing-rtt*.json`
+beside them. WHAT EACH MUST SHOW (builder 7 looked at eight of builder 6's eighteen: the strobes at 0, 150,
+300 ms and without the drain, the films at 0 and 150 ms, the wreck and the falling picture at 150 ms, the
+ascent, the identity; the others are described by their kind):
+- `ascent-30s.png`: read-outs only, three lines of text top left (the stack is 690 m up after 30 s and out of
+  the frame): "link online", round trip about 150 ms, lead about 114 ms, margin 25 ms, corrections 0,
+  reversals 0, parts 38 (42 in view, 2 vessels). Wrong: a link that is not online, a correction, an error line.
+- `identity-first-load.png`: text: "created: <callsign> (<uuid>)", "signature verified: true", "private key:
+  private, extractable false, export: InvalidAccessError ... key is not extractable", "storage persisted:
+  false   ephemeral: notPersistent   warn before the first ship: true".
+- `landing-rtt{0,150,300}-falling.png`, `landing-rtt150-nodrain-falling.png` (4): the read-outs ("landing",
+  the round trip, "drain on" or "drain off", "link online", "flying", lowest point about 38 m, vertical
+  about -3 m/s, parts 9, corrections 0, reversals 0), `legsToggled` in the list at the right, the ground band
+  along the bottom; the craft itself is still above the frame (its top is 27 m up).
+- `landing-*-strobe.png` (4): silhouettes of the craft every 200 ms along ONE unbroken falling line (blue
+  dots: the drawn craft in every frame; red: the server's lowest point); a red line "the server broke it"
+  and a yellow one "the break is shown", 5 to 10, about 100 and about 155 ms apart at 0, 150, 300 ms; the
+  last whole silhouette has its pads ON the ground line; right of the yellow line only the cabin, rising.
+  WITH THE DRAIN no silhouette reaches below the ground line and nothing jumps. THE ONE WITHOUT THE DRAIN (150
+  ms) IS THE COMPARISON AND MUST LOOK WRONG: the craft about 1.5 m into the ground for three frames, then the
+  cabin about 6 m higher in one frame.
+- `landing-*-film.png` (4): a sheet of every frame from 2 s before the break to 0.9 s after, each cell with
+  its time in ms: the whole craft (the cabin on the wide landing stage) a little lower in each cell; in the
+  cell before "0 ms" the stage stands on the ground line; in "0 ms" an orange bar lies on the ground where
+  the stage was and the cabin is alone above it; after it the cabin alone, a little higher in each cell. No
+  cell with the whole craft under the ground line (without the drain: three such cells before "0 ms").
+- `landing-*-wreck.png` (4): "landed"; the cabin alone, two boxes one on the other, in mid-frame about 16 m
+  up and going UP at about 12.6 m/s (the server's island throws it back at the speed it came down with: the
+  simulation's to look at, said above); parts 6; the list touchdown, partDestroyed, explosion, partDestroyed,
+  vesselRemoved, partDestroyed, vesselRemoved; corrections 0, reversals 0; drain about 100, 260, 275 ms at
+  0, 150, 300 ms and 0 without the drain.
+- BUILDER 6's FAILING SEVENTH (`A REALLY HIDDEN TAB FOR 60 s KEEPS THE BURN`, the project `chrome-window`): it
+  fails at its own precondition and saves no picture: the page read `visible` for 8 s behind another tab
+  with Playwright's focus emulation off, and for 8 s more in a window minimised over the DevTools protocol
+  ("a tab cannot be hidden under this harness"). If a page CAN be hidden, `hidden-tab-after-return.png`
+  shows the lab after 60 s hidden: link online, no new socket, throttle 1, one island entered at the first
+  frame back.
+WHAT A FAULT OF THE STATE COPY WOULD LOOK LIKE THERE: a page that does not come up (a boot step past its 30 s,
+named in `window.__netLab.boot`), a correction or a reversal in the ascent's read-outs, a landing whose break
+is shown with the whole craft below the ground or with a jump (a restore that put the wrong state back), a
+frame that throws (the lab reports it).
+
 ON THE FINAL CLIENT (43f52f91: the ring on the state copy; over contact-docking's 8ce4b333, "a part's crash
 tolerance is a floor", so these are NEW COUNTS and not comparable seed for seed with a3b7d995 where a slow
 contact is in a run): the unit suite as in the table; THE FIRST 100 SEEDS: stated 0 reversals, no fault of the
