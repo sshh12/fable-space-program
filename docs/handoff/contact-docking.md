@@ -8,8 +8,20 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
-- 2026-12-03, builder 5, RUNNING (section 12 is builder 5's; where it differs from 1 to 11, 12 is right). **THE
-  PILE: THE COST BACKSTOP OF CONTACT IS BUILT** (12.1; `IslandImpl.weldTouching`, the rules' `contactPairBudget`
+- 2026-12-03, builder 5, AT THE STOP (section 12 is builder 5's; where it differs from 1 to 11, 12 is right).
+  THREE COMMITS: **57c41887** the pile's cost backstop (it changes what a wreck with more than 8 pairs in contact
+  does), **bdf8786d** THE STATE FORM IS FORM 2 (its bytes changed: the surface state, one byte; the server's and
+  the client's builders fly streams on it), **8a14fe84** the session's and the pilots' shares of docking
+  (`Readouts.docking`, `armPort` / `undock` / `setControlPoint`, a docking pilot flown through the controls only:
+  12.3; A NEW ISLAND COMMAND `controlPoint`). **NOT MET: a hard dock in a session when the pilot's vessel is the
+  absorbed one** (a ferry at the fleet's station: the session throws at the dock; the universe's share: request
+  universe-directory-28; the pilot's test flies against a lighter target). **NOT STARTED: the lead's fourth
+  item, the step's profile of request app-integration-28** (12.4 has the order in full: the next builder's
+  first item). On 8a14fe84's tree: the simulation's, the session's and the pilots' suites 106 files, 830
+  passed; the mission 38 of 39 at `d534fd6218d2189d`, 596,915 steps; the at-head gates on each commit: the three
+  known reds and no other (12.1, 12.2, 12.3). Requests of builder 5: universe-directory-28, server-persistence-14,
+  server-persistence-13 extended (an eighteenth field), session-switch-8 resolved. In detail:
+  **THE PILE: THE COST BACKSTOP OF CONTACT IS BUILT** (12.1; `IslandImpl.weldTouching`, the rules' `contactPairBudget`
   = 8 through `contactTuning(rules)`): at a control tick, when the pass solved more pairs in the step than the
   budget, pieces of debris that touch weld, slowest at the contact first, until the pairs are within it. 200
   pieces and a piloted craft in a dense cloud: 41.5 ms a step unwelded; the first control tick 108 ms (137
@@ -19,14 +31,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   debris welds): seeds with such a wreck are not comparable across the commit. The proofs that were owed exist
   (seeded wrecks that weld by both rules in both modes, the ring across a weld, the island's fuzz with welds:
   12.1); the sim suites 62 files, 586 passed on the working tree; the mission 38 of 39 at `d534fd6218d2189d`,
-  596,915 steps (working tree). **THE STATE FORM STATES THE SURFACE STATE: FORM 2** (12.2; the commit after
-  57c41887 that names "FORM 2" in its first line): one byte more after the island's items, the form's own
+  596,915 steps (working tree). **THE STATE FORM STATES THE SURFACE STATE: FORM 2** (12.2; commit bdf8786d):
+  one byte more after the island's items, the form's own
   version byte says 2, a reader of this build takes forms 1 and 2, the wire's protocol number is untouched; a
   piece that lies landed in a wreck is a state form (the staging scene: 2 whole members and 47 forms where
   form 1 had 5 and 44). THE SERVER'S AND THE CLIENT'S BUILDERS FLY STREAMS ON THIS FORM: a sender on this commit
-  and a reader before it do not agree (the reader refuses form 2 by name). NOT STARTED AT THIS LINE:
-  `Readouts.docking` with the port commands and the docking pilot (item 3), the step's profile of request
-  app-integration-28 (item 4: 12 has the lead's order in full).
+  and a reader before it do not agree (the reader refuses form 2 by name).
 - 2026-12-03, builder 4 (section 11 is builder 4's; where it differs from 1 to 10, 11 is right). **241731b6: THE
   ISLAND'S STATE COPY** (request island-core-12): `Island.saveState(into?)` / `Island.restoreState(state)`. THE
   CLIENT'S RING MOVES ONTO THIS COMMIT (11.1 says how; `tests/unit/sim-island/stateRing.ts` is the ring as code).
@@ -1336,6 +1346,11 @@ step's cost per phase before and after (12.4). Where this section and 1 to 11 di
   ferry that starts docked"` shows it; request universe-directory-28 has both faces of it (the second: after a
   dock in which the OTHER vessel was absorbed and an undock, the reborn vessel cannot be held as a target,
   which is why the pilot leaves the port by the clock and not by the target card). src/universe was not edited.
+- **THE COMMIT IS 8a14fe84.** On its tree: `tests/unit/docking tests/unit/sim-island tests/unit/sim-vessel src/sim
+  src/pilot tests/unit/session tools/dev/boundaries.test.ts` 106 files, 830 passed; the mission 38 of 39 at
+  `d534fd6218d2189d`, 596,915 steps (working tree). THE AT-HEAD GATE ON 8a14fe84 (`tests/unit/session
+  tests/universe tests/unit/server tests/unit/net tests/unit/client` and the pilot's file): 159 files, 154
+  passed, 2 skipped, the same 3 RED (the two of the export, `stream-order.test.ts`); 1,401 tests passed.
 - **NOT BUILT of the lead's item 3:** a RENDEZVOUS from another orbit (the pilot starts docked or with a port
   targeted in its island: phasing and the transfer to the island are the generic transfer pilot's and the
   universe's merge of islands; nothing of them is here); a port that is not on the nose; a target that
