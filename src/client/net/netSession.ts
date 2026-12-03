@@ -1,0 +1,1034 @@
+/**
+ * NetSession: the network replica with prediction (docs/ARCHITECTURE.md 13.5, 17.1; `FlightSession` of
+ * src/core/contracts/session.ts). The same contract the game flies on in process (`LocalSession`), over a
+ * gateway: the session layer of src/net (`ClientSession` + `ClientDriver`), the predicting replica
+ * (./replica.ts), the view of src/sim/view over the replica's island, the client stores.
+ *
+ * TIME. The session is told nothing but the server's clock schedule (`ClockState`) and the time-sync estimate
+ * of the directory's up-time. It evaluates the closed form at its own scheduler's time and stands AHEAD of
+ * it by the lead (half the round trip plus the jitter buffer, adapted from the input margin the server
+ * reports; `leadParams` of src/net): `advance` brings the replica to that tick whatever `realDt` says, so a
+ * frame that came late catches up and the clock never drifts. The rest of a tick is the presentation lag.
+ *
+ * INPUTS. `setControls` latches; at every control tick of the replica's own tick grid the latched levers are
+ * put on the wire's grid, applied to the replica at that tick and sent stamped with it (only when they
+ * changed). A command is stamped with the tick the replica stands at.
+ *
+ * WHAT IS SHOWN BEFORE THE SERVER (ARCHITECTURE 6.4). Levers, switches and the velocity reference at once.
+ * A structural command of the pilot's own craft (stage, abort, legs) at once ONLY in a single-owner island
+ * and while the measured input margin is positive; otherwise it is applied where the server's answer says.
+ * Events: those of the pilot's own commands and of the replica's own deterministic steps when predicted
+ * (flagged `provisional`), under the same condition; every threshold outcome and everything else when the
+ * server's event arrives. A predicted event the server never tells of is a REVERSAL and is counted.
+ */
+import { NEUTRAL_CONTROLS, SAS_MODES, SAS_TARGET_MODES, type CommandResult, type ControlInputs, type NavballMode, type NodeEdit, type PlayerCommands, type SasMode } from '@/core/contracts/controls';
+import { WARP_LEVELS, type DefLibrary } from '@/core/contracts/defs';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, WIRE_CONSTANTS, type ClockMessage, type ClockState, type IslandEnterMessage, type LinkState, type ServerMessage, type TargetRef, type TimeRequest, type TimeView, type UniverseRules, type WireCommand, type WireControls } from '@/core/contracts/net';
+import type { ClientStores, FlightSession, LaunchQueueEntry, SeatResult, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
+import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot } from '@/core/contracts/sim';
+import { terrainRefusalText, type TerrainProvider, type TerrainRefusal } from '@/core/contracts/terrain';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import { ClientDriver, ClientSession, deltaMatchesKey, dequantizePose, encodeMessage, initialLead, leadParams, makePose, nextLead, type LeadParams, type Scheduler, type Transport } from '@/net';
+import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
+import { utOfTick } from '@/sim/clock';
+import { BodyFrames, FarSet, TerrainPolicy, type InputReceipt, type Island, type IslandDeps, type IslandInput } from '@/sim/island';
+import type { Vessel } from '@/sim/vessel';
+import { Planning } from '@/sim/view/planning';
+import { Presenter, type HostBlocks, type PresentedHost } from '@/sim/view/presenter';
+import { PilotSeat, type SeatHost } from '@/sim/view/seat';
+import { PredictingReplica, type Correction, type OwnInput } from './replica';
+import { applyStoreMessage, createNetStores, type NetStores } from './stores';
+import { controlsOfWire, sameHold, sameWireControls, wireHold, wireOfControls } from './wire';
+
+/** The device identity a session authenticates with (src/client/identity). */
+export interface SessionIdentity {
+  accountId: string;
+  /** Sign nonce || serverId || build with the device key. */
+  sign(nonce: Uint8Array, serverId: string, build: string): Uint8Array | Promise<Uint8Array>;
+}
+
+export interface NetSessionOptions {
+  defs: DefLibrary;
+  terrain: TerrainProvider;
+  scheduler: Scheduler;
+  /** Open a transport for a connection attempt (`nextCandidate`: the last gateway was in standby; src/client/endpoints). */
+  connect(attempt: number, nextCandidate: boolean): Transport;
+  identity: SessionIdentity;
+  build: string;
+  defsHash: string;
+  cpuScore?: number | null;
+  /** The rules the session starts with (replaced by the server's `rules` message). */
+  rules?: UniverseRules;
+  /** Random numbers in [0, 1) for the reconnect jitter. */
+  random?: () => number;
+  renderRoot?: 'soiBody' | 'rootBody';
+  /** How far back the replica can be restored, s (ARCHITECTURE 13.5: one second). */
+  ringSeconds?: number;
+  /** Count the bytes of every message by tier (`netStats().bytes`): costs an encode per message. */
+  countBytes?: boolean;
+}
+
+/** What `window.__test.net()` reports (and what the bots assert on). */
+export interface NetStats {
+  rttMs: number | null;
+  inputMarginMs: number | null;
+  leadMs: number;
+  durableTick: number | null;
+  /** Corrections of what was drawn: count, the largest and every size, m. */
+  corrections: { count: number; maxSize: number; sizes: readonly number[]; resynced: number };
+  /** Own inputs the server applied at another tick (each a correction, never a reversal). */
+  retimed: number;
+  /** Predicted events and commands that the server never confirmed: must be 0. */
+  reversals: number;
+  reversalKeys: readonly string[];
+  rollbacks: number;
+  replayTicks: number;
+  deepestRollback: number;
+  poseCorrections: number;
+  enters: number;
+  /** Times the server was asked for its island again (the replica could not be reconciled from what it held), with the first reasons. */
+  resyncsAsked: number;
+  resyncReasons: readonly string[];
+  /** Bytes received by tier ('island', 'near', 'relevant', 'other'); zeros unless `countBytes`. */
+  bytes: Record<'island' | 'near' | 'relevant' | 'other', number>;
+  messages: Readonly<Record<string, number>>;
+  predictedTick: number;
+  serverTick: number;
+}
+
+/** Events a predicting replica may show before the server's (none is a threshold outcome). */
+const PREDICTABLE: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['stageFired', 'engineIgnition', 'engineShutdown', 'clampsReleased', 'decoupled', 'fairingJettisoned', 'lesFired', 'legsToggled', 'chuteDeployed', 'chuteInflated', 'chuteCut', 'rcsPulse', 'soiChange']);
+/** A predicted event is a reversal when the server has not told of it this long after it was shown, s of wall time, beside the round trip. */
+const CONFIRM_SECONDS = 3;
+/** Visual error offsets decay over this long (ARCHITECTURE 13.5), ms; a correction above this size shows "RESYNCED", m. */
+const OFFSET_DECAY_MS = 150;
+const RESYNC_SIZE = 5;
+/** Most ticks one `advance` steps (a frame that came very late catches up over several). */
+const MAX_TICKS_PER_ADVANCE = 2 * TICKS_PER_SECOND;
+
+const refused = (reason: string): CommandResult => ({ ok: false, reason });
+
+/** The key of an event without its instant: a predicted event and the server's copy of it share it. */
+export function eventKey(e: SimEvent): string {
+  const x = e as SimEvent & { partId?: string; stageIndex?: number; deployed?: boolean; mode?: string; toBodyId?: string; flameout?: boolean };
+  return `${e.type}|${e.vesselId}|${x.partId ?? ''}|${x.stageIndex ?? ''}|${x.deployed ?? ''}|${x.mode ?? ''}|${x.toBodyId ?? ''}|${x.flameout ?? ''}`;
+}
+
+export class NetSession implements FlightSession, PresentedHost, SeatHost {
+  readonly defs: DefLibrary;
+  readonly commands: PlayerCommands;
+  readonly universe: UniverseCommands;
+  readonly stores: ClientStores;
+  /** Resolves when the session holds its first island (a snapshot before that throws, as a `LocalSession`'s before `ready`). */
+  readonly ready: Promise<void>;
+
+  readonly system: BodySystem;
+  readonly frames: BodyFrames;
+  readonly policy: TerrainPolicy;
+  readonly plan: Planning;
+  readonly view: Presenter;
+  readonly seat: PilotSeat;
+  readonly far: FarSet;
+  readonly replica: PredictingReplica;
+  readonly client: ClientSession;
+  readonly driver: ClientDriver;
+  /** What the seat's own inputs go through (`SeatHost.inputs`): the wire and the replica. */
+  readonly inputs: Pick<Island, 'applyInput'>;
+
+  roster: Vessel[] = [];
+  readonly gone = new Set<Vessel>();
+  active!: Vessel;
+  revision = 0;
+  stepCount = 0;
+  stateSerial = 0;
+
+  private readonly net: NetStores;
+  private readonly scheduler: Scheduler;
+  private readonly deps: IslandDeps;
+  private readonly accountId: string;
+  private rules: UniverseRules;
+  private lead: LeadParams;
+  private leadMs = 0;
+  private leadSet = false;
+  /** The pilot's clock and the live clock as the server last stated them. */
+  private ownClock: ClockMessage | null = null;
+  private liveClock: ClockState | null = null;
+  /** Directory up-time minus the scheduler's time, ms, until the time sync has an estimate. */
+  private upOffsetFallback = 0;
+  private lag = 0;
+  private activeId: string | null = null;
+  private resolveReady!: () => void;
+  private isReady = false;
+  private latched: ControlInputs = { ...NEUTRAL_CONTROLS, translate: { ...NEUTRAL_CONTROLS.translate } };
+  private sentControls: WireControls | null = null;
+  private sentHold: Vec3 | null = null;
+  private holdWanted: Vec3 | null = null;
+  private lastControlTick = -1;
+  /** The tick at which the pilot's last input was queued in the replica (the island executes it at the next). */
+  private queuedAt = -1;
+  private ownSeq = 0;
+  private readonly inputOwn = new Map<number, string>();
+  private readonly commandOwn = new Map<number, { own: string | null; shown: boolean; structural: boolean; kind: string }>();
+  private readonly seatWaits = new Map<number, (r: SeatResult) => void>();
+  private readonly resultWaits = new Map<number, (r: CommandResult) => void>();
+  private spawnReq: { reqId: number; request: SpawnRequest; resolve: (r: SeatResult) => void } | null = null;
+  /** Predicted events shown and not yet confirmed by the server: key -> the wall times they were shown at. */
+  private readonly predicted = new Map<string, number[]>();
+  /** Server events shown that a later prediction of the same event must not show again: key -> count. */
+  private readonly told = new Map<string, number[]>();
+  private readonly offsets = new Map<string, { off: Vec3; atMs: number }>();
+  private reversals = 0;
+  private readonly reversalKeys: string[] = [];
+  private resynced = 0;
+  private resyncsAsked = 0;
+  private readonly resyncReasons: string[] = [];
+  private readonly bytes: NetStats['bytes'] = { island: 0, near: 0, relevant: 0, other: 0 };
+  private readonly messageCounts: Record<string, number> = {};
+  private readonly countBytes: boolean;
+  /** Messages that wait for an `islandEnter` whose blob is being inflated (the stream's order is the rule). */
+  private gate: ServerMessage[] | null = null;
+  private heldFlag = false;
+
+  constructor(opts: NetSessionOptions) {
+    this.defs = opts.defs;
+    this.scheduler = opts.scheduler;
+    this.rules = opts.rules ?? DEFAULT_UNIVERSE_RULES;
+    this.accountId = opts.identity.accountId;
+    this.countBytes = opts.countBytes ?? false;
+    this.system = createBodySystem(opts.defs);
+    this.frames = new BodyFrames(this.system, opts.terrain, {}, this.rules.expiry.lostDistance);
+    this.policy = new TerrainPolicy(opts.terrain);
+    this.deps = { defs: opts.defs, system: this.system, terrain: opts.terrain, rules: this.rules, policy: this.policy };
+    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND) });
+    this.plan = new Planning(this.frames);
+    this.far = new FarSet(this.frames, { event: () => undefined, removed: () => undefined }, { policy: this.policy });
+    this.view = new Presenter(this, opts.renderRoot ?? 'soiBody');
+    this.seat = new PilotSeat(this, this.accountId);
+    this.inputs = { applyInput: (input) => this.seatInput(input) };
+    this.lead = leadParams(this.rules);
+    this.net = createNetStores(this.rules);
+    this.stores = this.net;
+    this.ready = new Promise<void>((resolve) => (this.resolveReady = resolve));
+    this.client = new ClientSession({ build: opts.build, defsHash: opts.defsHash, cpuScore: opts.cpuScore ?? null, accountId: this.accountId, rules: this.rules, random: opts.random ?? Math.random });
+    this.driver = new ClientDriver({
+      session: this.client,
+      scheduler: opts.scheduler,
+      connect: opts.connect,
+      sign: opts.identity.sign,
+      onMessage: (m) => this.receive(m),
+      onLink: (link) => this.linkChanged(link),
+    });
+    this.commands = this.makeCommands();
+    this.universe = this.makeUniverse();
+  }
+
+  /** Open the session (the handshake, then whatever the app asks: spawn or attach). */
+  start(): void {
+    this.driver.start();
+  }
+
+  /** Leave on purpose and stop every timer of the session. */
+  stop(): void {
+    this.driver.enter((s) => s.leave());
+    this.driver.stop();
+    this.replica.dispose();
+  }
+
+  // ------------------------------------------------------------------------------- host of the view
+
+  get island(): Island {
+    const island = this.replica.island;
+    if (!island) throw new Error('NetSession: no island yet (await `ready` before the first snapshot)');
+    return island;
+  }
+
+  get tick(): number {
+    return this.replica.tick;
+  }
+
+  touch(): void {
+    this.stateSerial++;
+  }
+
+  relimit(): void {
+    this.touch();
+  }
+
+  liveInput(): void {
+    // (A lever on rails warp: the server ends the warp when the input arrives; nothing to do here.)
+  }
+
+  refresh(): void {
+    this.plan.ensurePatches(this.view.subject());
+  }
+
+  /** True while the replica may not move: it needs ground that is not in memory (the clock stands, as a `LocalSession`'s). */
+  get held(): boolean {
+    return this.heldFlag;
+  }
+
+  terrainPending(): Promise<void> | null {
+    return this.replica.island ? this.replica.island.terrainPending() : null;
+  }
+
+  terrainRefusal(): TerrainRefusal | null {
+    return this.replica.island ? this.replica.island.terrainRefusal() : null;
+  }
+
+  blocks(): HostBlocks {
+    const island = this.island;
+    const clock = this.clockNow();
+    const rate = clock ? clock.rate : 1;
+    const liveTick = this.liveClock ? this.tickOf(this.liveClock, this.upNow()) : island.tick;
+    const offset = island.tick - liveTick;
+    const index = Math.max(0, WARP_LEVELS.findIndex((x) => x === rate));
+    const maxRate = this.ownClock ? this.ownClock.maxRate : 1;
+    let maxIndex = 0;
+    for (let i = 0; i < WARP_LEVELS.length; i++) if (WARP_LEVELS[i]! <= maxRate) maxIndex = i;
+    const refusal = this.terrainRefusal();
+    const limit = this.heldFlag && refusal ? { kind: 'held' as const, text: terrainRefusalText(refusal), vesselIds: [], accountIds: [] } : (clock?.limitedBy ?? null);
+    const time: TimeView = {
+      myTick: island.tick,
+      liveTick,
+      rate: this.heldFlag ? 0 : rate,
+      maxRate,
+      limitedBy: limit,
+      relation: clock && (clock.kind === 'live' || Math.abs(offset) < TICKS_PER_SECOND) ? 'live' : offset > 0 ? 'ahead' : 'behind',
+      offset,
+      clockId: clock ? clock.id : null,
+      clockKind: clock ? clock.kind : 'private',
+      members: clock ? clock.members : [],
+      proposals: clock ? clock.proposals : [],
+      offers: this.ownClock ? this.ownClock.offers : [],
+    };
+    return {
+      time,
+      warp: { index, factor: rate, maxIndex, limitedBy: limit ? limit.text : null, onRails: !island.mustIntegrate() },
+      scenario: null,
+      surfaceTargets: [],
+      terrain: { finalAt: (bodyId, dir) => this.policy.isFinalAt(bodyId, dir), pending: this.policy.pending() !== null, incompleteQueries: 0 },
+      milestones: [],
+      mission: { failed: false, failureReason: null, crewAlive: true },
+      cheatCounter: 0,
+      liftoffUt: null,
+    };
+  }
+
+  // ------------------------------------------------------------------------------------- the clock
+
+  private upNow(): number {
+    const est = this.client.clock;
+    return this.scheduler.now() + (est ? est.upOffsetMs : this.upOffsetFallback);
+  }
+
+  private clockNow(): ClockState | null {
+    return this.ownClock ? this.ownClock.clock : this.liveClock;
+  }
+
+  private tickOf(c: ClockState, upMs: number): number {
+    const t = c.tick0 + (c.rate * TICKS_PER_SECOND * (upMs - c.anchorUpMs)) / 1000;
+    return c.untilTick === null ? t : Math.min(c.untilTick, t);
+  }
+
+  /** The server's tick now (fractional), and the tick the replica is drawn at: the lead ahead of it, never past `untilTick`. */
+  private serverTick(): number {
+    const c = this.clockNow();
+    return c ? this.tickOf(c, this.upNow()) : this.replica.tick;
+  }
+
+  private goalTick(): number {
+    const c = this.clockNow();
+    if (!c) return this.replica.tick;
+    if (!this.leadSet && this.client.clock) {
+      this.leadMs = initialLead(this.client.clock.rttMs, this.lead);
+      this.leadSet = true;
+    }
+    const lead = Math.min(this.leadMs, WIRE_CONSTANTS.maxPredictionMs);
+    const t = c.tick0 + (c.rate * TICKS_PER_SECOND * (this.upNow() + lead - c.anchorUpMs)) / 1000;
+    return c.untilTick === null ? t : Math.min(c.untilTick, t);
+  }
+
+  // ------------------------------------------------------------------------------------ the frame
+
+  advance(realDt: number, onControlTick?: () => void): void {
+    void realDt;
+    if (!this.replica.island) return;
+    this.expirePredictions();
+    this.took(this.replica.advance(this.replica.tick));
+    if (this.replica.needsResync) this.askResync();
+    const goalF = this.goalTick();
+    const goal = Math.ceil(goalF - 1e-9);
+    let budget = MAX_TICKS_PER_ADVANCE;
+    this.heldFlag = false;
+    while (this.replica.tick < Math.max(goal, this.replica.floorTick) && budget > 0) {
+      const island = this.replica.island;
+      if (island.terrainHeld()) {
+        this.heldFlag = true;
+        break;
+      }
+      const integrating = island.mustIntegrate();
+      const before = island.tick;
+      const control = before % CONTROL_TICK_STEPS === 0;
+      if (control || !integrating) this.controlTick(onControlTick);
+      // (The control tick may have changed what must be integrated: the throttle was opened.)
+      // (An input queued in this control tick is executed by the island at the next tick: the pilot's next turn comes after it.)
+      const now = this.replica.island;
+      const next = now.mustIntegrate() || this.queuedAt === before ? before + 1 : Math.max(goal, this.replica.floorTick);
+      const qStart = this.view.present ? this.seat.beforeStep(control) : null;
+      this.took(this.replica.advance(next));
+      const stepped = this.replica.tick - before;
+      if (stepped === 0) {
+        this.heldFlag = this.replica.island.terrainHeld();
+        break;
+      }
+      budget -= stepped;
+      this.stepCount += stepped;
+      this.afterAdvance();
+      if (this.view.present) {
+        this.seat.afterStep(stepped === 1 ? qStart : null);
+        this.seat.afterAdvance();
+      }
+    }
+    this.lag = Math.max(0, Math.min(1 / TICKS_PER_SECOND, (this.replica.tick - goalF) / TICKS_PER_SECOND));
+  }
+
+  /** The control tick the replica stands at: the pilot's turn, then the levers go out stamped with this tick. */
+  private controlTick(onControlTick?: () => void): void {
+    const tick = this.replica.tick;
+    if (this.lastControlTick === tick) return;
+    this.lastControlTick = tick;
+    this.syncRoster();
+    onControlTick?.();
+    if (!this.view.present || this.activeId === null) return;
+    const island = this.replica.island!;
+    const seat = island.seatOf(this.accountId);
+    if (!seat || seat.vesselId !== this.activeId) return;
+    const wire = wireOfControls(this.latched);
+    const hold = wireHold(this.holdNow());
+    if (this.sentControls === null) {
+      // What the island holds for the seat is what was last sent (a seat that was resumed, an island that was sent again).
+      this.sentControls = wireOfControls(seat.controls);
+      this.sentHold = seat.sasHold;
+    }
+    if (sameWireControls(wire, this.sentControls) && sameHold(hold, this.sentHold)) return;
+    this.sentControls = wire;
+    this.sentHold = hold;
+    const seq = this.client.inputs.next;
+    const own = `i${++this.ownSeq}`;
+    // Queued in the replica's island for the next tick, as the server's island will hold it: that tick is its stamp.
+    const stamp = this.replica.ownInput(own, { kind: 'controls', vesselId: this.activeId, controls: controlsOfWire(wire), sasHold: hold });
+    if (stamp === null) return;
+    this.queuedAt = tick;
+    this.inputOwn.set(seq, own);
+    this.driver.enter((s) => s.input(wire, stamp, hold));
+    this.touch();
+  }
+
+  /** The hold direction of the 'maneuver' and of the target SAS modes, as the seat computes it (it reaches the island with the levers). */
+  private holdNow(): Vec3 | null {
+    return this.holdWanted;
+  }
+
+  /** The seat's own inputs (`PilotSeat.input`): the hold goes with the next levers; a reference or a command goes out stamped now. */
+  private seatInput(input: IslandInput): InputReceipt {
+    const tick = this.replica.tick;
+    if (input.kind === 'controls') {
+      this.holdWanted = input.sasHold ? { ...input.sasHold } : null;
+      return { appliedTick: tick + 1, accepted: true };
+    }
+    if (input.kind === 'reference') {
+      this.sendCommand({ kind: 'velocityReference', reference: input.reference }, { kind: 'reference', vesselId: input.vesselId, reference: input.reference }, false);
+      return { appliedTick: tick, accepted: true };
+    }
+    if (input.kind === 'command') {
+      const c = input.command;
+      this.sendCommand(c as WireCommand, { kind: 'command', vesselId: input.vesselId, command: c }, c.kind === 'stage' || c.kind === 'abort' || c.kind === 'legs');
+      return { appliedTick: tick, accepted: true };
+    }
+    return { appliedTick: tick, accepted: false, reason: 'not an input of the seat' };
+  }
+
+  /** What an advance of the replica changed of the session's view of it. */
+  private afterAdvance(): void {
+    this.syncRoster();
+    for (const f of this.replica.takeFrameChanges()) {
+      if (!this.view.present) continue;
+      if (this.view.follow()) this.touch();
+      this.seat.frameChanged(f.fromBodyId, f.toBodyId);
+    }
+    const replans = this.replica.takeReplans();
+    if (this.activeId !== null && replans.includes(this.activeId)) this.plan.patchesDirty = true;
+    this.emitPredicted();
+    this.touch();
+    this.revision++;
+  }
+
+  /** The roster and the pilot's vessel are the replica's members as they are NOW (a restore makes new vessel objects). */
+  private syncRoster(): void {
+    const island = this.replica.island;
+    if (!island) return;
+    const members = island.members;
+    let same = members.length === this.roster.length;
+    if (same) for (let i = 0; i < members.length; i++) if (members[i]!.vessel !== this.roster[i]) same = false;
+    if (!same) {
+      if (members.length !== this.roster.length) this.plan.stageInfoDirty = true;
+      this.roster = members.map((m) => m.vessel);
+      this.touch();
+    }
+    const seat = island.seatOf(this.accountId);
+    const id = seat ? seat.vesselId : this.activeId;
+    if (id !== this.activeId && id !== null) {
+      this.activeId = id;
+      this.sentControls = null;
+      this.plan.patchesDirty = true;
+      this.plan.stageInfoDirty = true;
+    }
+    const m = this.activeId !== null ? island.member(this.activeId) : null;
+    if (m) {
+      if (this.active !== m.vessel) {
+        this.active = m.vessel;
+        this.touch();
+      }
+      if (!this.view.present) this.view.regain();
+    } else if (this.view.present && this.activeId !== null) {
+      const d = this.replica.takeDepartures().find((x) => x.vesselId === this.activeId);
+      if (d) {
+        this.view.lose(d);
+        this.view.keepWreck();
+      }
+    }
+    if (m) this.replica.takeDepartures();
+  }
+
+  snapshot(): SimSnapshot {
+    this.syncRoster();
+    const s = this.view.snapshot(this.lag);
+    this.applyOffsets(s);
+    return s;
+  }
+
+  peek(): SimSnapshot {
+    this.syncRoster();
+    return this.view.peek();
+  }
+
+  setControls(inputs: ControlInputs): void {
+    this.latched = { pitch: inputs.pitch, yaw: inputs.yaw, roll: inputs.roll, throttle: inputs.throttle, translate: { ...inputs.translate } };
+  }
+
+  // --------------------------------------------------------------------------------- corrections
+
+  private took(c: Correction | null): void {
+    // (A restore makes a new island of new vessel objects, whether or not what was drawn moved.)
+    this.syncRoster();
+    if (!c) return;
+    const now = this.scheduler.now();
+    for (const [id, off] of c.offsets) {
+      const old = this.offsets.get(id);
+      const rest = old ? v3.scale(old.off, Math.max(0, 1 - (now - old.atMs) / OFFSET_DECAY_MS)) : v3.zero();
+      this.offsets.set(id, { off: v3.add(rest, off), atMs: now });
+    }
+    if (c.size > RESYNC_SIZE) {
+      this.resynced++;
+      // (Above 5 m nothing is blended: the HUD says RESYNCED and the craft is where it is.)
+      this.offsets.clear();
+      this.view.push({ type: 'clockChanged', ut: utOfTick(this.replica.tick), vesselId: this.activeId ?? '', clockId: this.clockNow()?.id ?? null, rate: this.clockNow()?.rate ?? 1, reason: 'RESYNCED' });
+    }
+    this.plan.patchesDirty = true;
+    this.touch();
+  }
+
+  private applyOffsets(s: SimSnapshot): void {
+    if (this.offsets.size === 0) return;
+    const now = this.scheduler.now();
+    for (const v of s.vessels) {
+      const o = this.offsets.get(v.id);
+      if (!o) continue;
+      const k = 1 - (now - o.atMs) / OFFSET_DECAY_MS;
+      if (k <= 0) {
+        this.offsets.delete(v.id);
+        continue;
+      }
+      v.rRoot = { x: v.rRoot.x + o.off.x * k, y: v.rRoot.y + o.off.y * k, z: v.rRoot.z + o.off.z * k };
+    }
+  }
+
+  /** The replica cannot be reconciled from what it holds: the server is asked for its island (a resume does that: the socket is opened again). */
+  private askResync(): void {
+    this.resyncsAsked++;
+    if (this.resyncReasons.length < 16) this.resyncReasons.push(`tick ${this.replica.tick}: ${this.replica.needsResync}`);
+    this.replica.needsResync = null;
+    const t = this.driver.transport;
+    if (t && t.state !== 'closed') t.close(4001, 'resync');
+  }
+
+  // -------------------------------------------------------------------------------------- events
+
+  /** May the replica's own events be shown before the server's (ARCHITECTURE 6.4)? */
+  private mayPredict(): boolean {
+    const island = this.replica.island;
+    if (!island || this.client.phase !== 'online') return false;
+    const margin = this.client.inputMarginMs;
+    if (margin === null || margin <= 0) return false;
+    for (const m of island.members) {
+      if (m.pilot !== null && m.pilot !== this.accountId) return false;
+      for (const c of m.vessel.crafts) if (c.ownerId !== null && c.ownerId !== this.accountId) return false;
+    }
+    return true;
+  }
+
+  private emitPredicted(): void {
+    const events = this.replica.takeEvents();
+    if (events.length === 0) return;
+    const may = this.mayPredict();
+    const now = this.scheduler.now();
+    for (const { event, bodyId } of events) {
+      if (!may || !PREDICTABLE.has(event.type)) continue;
+      const key = eventKey(event);
+      // The server told of it already (this client stood behind): it was shown then.
+      const had = this.told.get(key);
+      if (had && had.length > 0) {
+        had.shift();
+        continue;
+      }
+      const list = this.predicted.get(key) ?? [];
+      list.push(now);
+      this.predicted.set(key, list);
+      this.view.push({ ...event, provisional: true }, bodyId);
+    }
+  }
+
+  /** An event of the server: shown now, unless this client showed it when it predicted it. */
+  private serverEvent(event: SimEvent): void {
+    const key = eventKey(event);
+    const shown = this.predicted.get(key);
+    if (shown && shown.length > 0) {
+      shown.shift();
+      if (shown.length === 0) this.predicted.delete(key);
+      return;
+    }
+    const island = this.replica.island;
+    if (PREDICTABLE.has(event.type)) {
+      const list = this.told.get(key) ?? [];
+      list.push(this.scheduler.now());
+      this.told.set(key, list);
+    }
+    this.view.push(event, island ? island.bodyId : undefined);
+    this.plan.noteEvent(event);
+    this.touch();
+  }
+
+  private expirePredictions(): void {
+    const now = this.scheduler.now();
+    const horizon = CONFIRM_SECONDS * 1000 + (this.client.clock ? this.client.clock.rttMs : 0);
+    // (A predicted event is confirmed by the server's reliable stream: while the link is down nothing can confirm it.)
+    if (this.client.phase === 'online') {
+      for (const [key, times] of this.predicted) {
+        while (times.length > 0 && now - times[0]! > horizon) {
+          times.shift();
+          this.reversals++;
+          if (this.reversalKeys.length < 64) this.reversalKeys.push(key);
+        }
+        if (times.length === 0) this.predicted.delete(key);
+      }
+    }
+    for (const [key, times] of this.told) {
+      while (times.length > 0 && now - times[0]! > horizon) times.shift();
+      if (times.length === 0) this.told.delete(key);
+    }
+  }
+
+  // ------------------------------------------------------------------------------------ messages
+
+  private linkChanged(link: LinkState): void {
+    this.net.link.set(link);
+    this.net.launchQueue.set(this.client.launchQueue ? this.queueEntry() : null);
+  }
+
+  private queueEntry(): LaunchQueueEntry | null {
+    const q = this.client.launchQueue;
+    if (!q) return null;
+    const old = this.net.launchQueue.get();
+    if (old && old.position === q.position && old.etaSeconds === q.etaSeconds && old.padClass === q.padClass && (old.reason ?? null) === (q.reason ?? null)) return old;
+    return { request: q.request, padClass: q.padClass, position: q.position, etaSeconds: q.etaSeconds, reason: q.reason ?? null };
+  }
+
+  private count(m: ServerMessage): void {
+    this.messageCounts[m.type] = (this.messageCounts[m.type] ?? 0) + 1;
+    if (!this.countBytes) return;
+    let n = 0;
+    try {
+      n = encodeMessage(m).length;
+    } catch {
+      n = 0;
+    }
+    const tier = m.type.startsWith('island') || m.type === 'inputAck' ? 'island' : m.type === 'near' || m.type === 'nearOrigin' ? 'near' : m.type.startsWith('relevant') || m.type === 'worldline' ? 'relevant' : 'other';
+    this.bytes[tier] += n;
+  }
+
+  private receive(m: ServerMessage): void {
+    this.count(m);
+    if (this.gate) {
+      this.gate.push(m);
+      return;
+    }
+    if (m.type === 'islandEnter' && m.state.encoding !== 'raw') {
+      this.gate = [];
+      void inflate(m.state.bytes).then((bytes) => {
+        const held = this.gate ?? [];
+        this.gate = null;
+        this.entered(m, bytes);
+        for (const x of held) this.receive(x);
+      });
+      return;
+    }
+    this.handle(m);
+  }
+
+  private entered(m: IslandEnterMessage, bytes: Uint8Array): void {
+    this.took(this.replica.enter(m, bytes));
+    this.sentControls = null;
+    this.syncRoster();
+    if (this.view.present && this.active) {
+      const bodyId = this.replica.island!.bodyId;
+      if (!this.isReady) {
+        this.view.reset(bodyId);
+        const body = this.frames.info(bodyId);
+        this.plan.resetNavball(v3.len(this.island.stateOf(this.active.id)!.r) - body.radius, body.def.navballSwitchAltitude);
+      } else this.view.follow();
+    }
+    this.plan.patchesDirty = true;
+    this.plan.stageInfoDirty = true;
+    this.touch();
+    if (!this.isReady && this.replica.island!.seatOf(this.accountId)) {
+      this.isReady = true;
+      this.resolveReady();
+    }
+  }
+
+  private handle(m: ServerMessage): void {
+    switch (m.type) {
+      case 'welcome':
+        this.liveClock = m.liveClock;
+        this.upOffsetFallback = m.upMs - this.scheduler.now();
+        if (!m.resumed) {
+          this.ownClock = null;
+          this.net.removedShips.set([]);
+          this.net.movedShips.set([]);
+        }
+        return;
+      case 'clock':
+        if (m.role === 'own') this.ownClock = m;
+        else this.liveClock = m.clock;
+        this.touch();
+        return;
+      case 'rules':
+        this.rules = m.rules;
+        this.deps.rules = m.rules;
+        this.lead = leadParams(m.rules);
+        this.net.rules.set(m.rules);
+        return;
+      case 'islandEnter':
+        this.entered(m, m.state.bytes);
+        return;
+      case 'islandOp':
+        this.replica.op(m);
+        return;
+      case 'islandKey':
+        this.replica.key(m);
+        return;
+      case 'islandDelta': {
+        const key = this.replica.heldKey;
+        const matches = key !== null && deltaMatchesKey(m, this.replica.islandNumber, key.tick);
+        const pose = makePose();
+        for (const v of m.vessels) {
+          if (v.controls) this.replica.controlState(m.tick, v.slot, v.controls);
+          if (v.contact) this.replica.pose(m.tick, v.slot, v.contact.pos, v.contact.vel, v.contact.att, v.contact.rate);
+          else if (v.pose && matches) {
+            const kv = key.vessels.find((x) => x.slot === v.slot);
+            if (kv && dequantizePose(kv, m.tick - key.tick, v.pose, pose)) this.replica.pose(m.tick, v.slot, pose.pos, pose.vel, pose.att, pose.rate);
+          }
+        }
+        return;
+      }
+      case 'inputAck': {
+        if (m.marginMs !== null && this.leadSet) this.leadMs = nextLead(this.leadMs, m.marginMs, this.lead);
+        for (const [seq, own] of this.inputOwn) {
+          const late = m.late.find((l) => l.seq === seq);
+          if (late) {
+            this.replica.confirm(own, late.appliedTick);
+            this.inputOwn.delete(seq);
+          } else if (m.stamped.some((r) => seq >= r.from && seq <= r.to)) {
+            this.replica.confirm(own, null);
+            this.inputOwn.delete(seq);
+          }
+        }
+        return;
+      }
+      case 'event':
+        this.replica.commandEvent(m.tick, m.event);
+        this.serverEvent(m.event);
+        return;
+      case 'commandResult':
+        this.commandResult(m.cmdId, m.ok, m.appliedTick, m.reason);
+        return;
+      case 'seatResult': {
+        const wait = this.seatWaits.get(m.reqId);
+        this.seatWaits.delete(m.reqId);
+        if (this.spawnReq?.reqId === m.reqId) this.spawnReq = null;
+        this.net.launchQueue.set(null);
+        if (m.result.ok) this.activeId = m.result.vesselId;
+        wait?.(m.result);
+        return;
+      }
+      case 'spawnQueued':
+        this.net.launchQueue.set(this.queueEntry());
+        return;
+      case 'takenOver':
+      case 'bye':
+        this.failWaits(m.type === 'takenOver' ? 'The flight was taken over by another session' : 'The session ended');
+        return;
+      default:
+        applyStoreMessage(this.net, m);
+    }
+  }
+
+  private failWaits(reason: string): void {
+    for (const [, resolve] of this.seatWaits) resolve({ ok: false, reason, alternative: null });
+    this.seatWaits.clear();
+    for (const [, resolve] of this.resultWaits) resolve({ ok: false, reason });
+    this.resultWaits.clear();
+    this.spawnReq = null;
+    this.net.launchQueue.set(null);
+  }
+
+  // ------------------------------------------------------------------------------------ commands
+
+  /**
+   * A command of the seat: sent stamped with the tick the replica stands at; applied here at once when it may
+   * be shown before the server (`structural`: only under the presentation rule), else where the answer says.
+   */
+  private sendCommand(wire: WireCommand, own: OwnInput | null, structural: boolean): CommandResult {
+    const island = this.replica.island;
+    if (!island) return refused('No vessel');
+    const show = own !== null && (!structural || this.mayPredict());
+    const ownId = own !== null ? `c${++this.ownSeq}` : null;
+    // Stamped for the tick after the one the replica stands at: where its own island executes it when it is shown.
+    const stamp = (own && ownId ? (show ? this.replica.ownInput(ownId, own) : this.replica.ownPending(ownId, own)) : null) ?? island.tick + 1;
+    if (show) this.queuedAt = island.tick;
+    let cmdId = 0;
+    this.driver.enter((s) => (cmdId = s.command(stamp, wire)));
+    this.commandOwn.set(cmdId, { own: ownId, shown: show, structural, kind: wire.kind });
+    this.touch();
+    return { ok: true, pending: true, cmdId };
+  }
+
+  private commandResult(cmdId: number, ok: boolean, appliedTick: number | null, reason: string | null): void {
+    const c = this.commandOwn.get(cmdId);
+    this.commandOwn.delete(cmdId);
+    if (c && c.own !== null) {
+      if (ok) this.replica.confirm(c.own, appliedTick);
+      else if (this.replica.refuse(c.own) && c.structural) {
+        // Shown and it did not happen.
+        this.reversals++;
+        if (this.reversalKeys.length < 64) this.reversalKeys.push(`command ${c.kind}: ${reason ?? 'refused'}`);
+      }
+    }
+    const wait = this.resultWaits.get(cmdId);
+    this.resultWaits.delete(cmdId);
+    wait?.(ok ? { ok: true } : { ok: false, reason: reason ?? 'Refused' });
+    if (this.replica.island) {
+      const e: SimEvent = { type: 'commandResult', ut: utOfTick(this.replica.tick), vesselId: this.activeId ?? '', cmdId, ok, appliedTick: appliedTick ?? this.replica.tick, ...(reason !== null ? { reason } : {}) };
+      this.view.push(e);
+      this.touch();
+    }
+  }
+
+  private timeRequest(request: TimeRequest): CommandResult {
+    if (!this.replica.island) return refused('No clock');
+    // (U7: stamped with the DISPLAYED tick.)
+    const tick = Math.floor(this.replica.tick - this.lag * TICKS_PER_SECOND);
+    let cmdId = 0;
+    this.driver.enter((s) => (cmdId = s.time(tick, request)));
+    this.commandOwn.set(cmdId, { own: null, shown: false, structural: false, kind: `time ${request.kind}` });
+    return { ok: true, pending: true, cmdId };
+  }
+
+  private makeCommands(): PlayerCommands {
+    const vessel = (): string | null => (this.view.present ? this.activeId : null);
+    const seatCommand = (wire: WireCommand, structural = false): CommandResult => {
+      const id = vessel();
+      if (id === null || !this.replica.island) return refused('No vessel');
+      return this.sendCommand(wire, { kind: 'command', vesselId: id, command: wire as Extract<OwnInput, { kind: 'command' }>['command'] }, structural);
+    };
+    return {
+      stage: () => seatCommand({ kind: 'stage' }, true),
+      abort: () => seatCommand({ kind: 'abort' }, true),
+      setSasEnabled: (on) => seatCommand({ kind: 'sas', on }),
+      setSasMode: (mode: SasMode) => {
+        if (!this.view.present) return refused('No vessel');
+        // The three target modes hold on the selected vessel or port.
+        if ((SAS_TARGET_MODES as readonly SasMode[]).includes(mode)) {
+          if (this.view.target() === null) return refused('No vessel or port target');
+          if (this.view.targetHold(mode) === null) return refused(mode === 'portAlign' ? 'No docking port to align' : 'No direction to the target');
+        } else if (!SAS_MODES.includes(mode)) return refused('Unknown SAS mode');
+        else if (mode === 'maneuver' && this.plan.nodes.length === 0) return refused('No maneuver node');
+        return seatCommand({ kind: 'sasMode', mode });
+      },
+      setRcsEnabled: (on) => seatCommand({ kind: 'rcs', on }),
+      toggleLegs: () => seatCommand({ kind: 'legs' }, true),
+      toggleLights: () => seatCommand({ kind: 'lights' }),
+      setFineControl: (on) => seatCommand({ kind: 'fineControl', on }),
+      setNavballMode: (mode: NavballMode) => {
+        if (!this.replica.island) return refused('No vessel');
+        if (mode === 'target' && this.view.target() === null) return refused('No vessel or port target');
+        if (mode !== 'surface' && mode !== 'orbit' && mode !== 'target') return refused('Unknown navball mode');
+        this.plan.navballMode = mode;
+        this.seat.sendReference();
+        this.touch();
+        return { ok: true };
+      },
+      setWarpLevel: (index) => {
+        if (!Number.isFinite(index)) return refused('Invalid warp level');
+        return this.timeRequest({ kind: 'setRate', warpIndex: Math.max(0, Math.min(WARP_LEVELS.length - 1, Math.round(index))) });
+      },
+      addNode: (ut) => {
+        const id = this.plan.addNode(ut, this.replica.island ? this.replica.island.ut : 0);
+        this.touch();
+        return id;
+      },
+      setNode: (id, edit: NodeEdit) => {
+        const problem = this.plan.setNode(id, edit);
+        this.touch();
+        return problem === null ? { ok: true } : refused(problem);
+      },
+      removeNode: (id) => {
+        if (!this.plan.nodes.some((n) => n.id === id)) return refused('No such node');
+        this.seat.dropNode(id, false);
+        return { ok: true };
+      },
+      setTarget: (ref: TargetRef | null) => {
+        if (!this.replica.island) return refused('No vessel');
+        if (ref !== null && ref.kind === 'body' && !this.defs.bodies[ref.id]) return refused('No such body');
+        this.seat.setTarget(ref);
+        this.driver.enter((s) => s.target(ref));
+        return { ok: true };
+      },
+      cycleActiveVessel: (direction) => seatCommand({ kind: 'cycleVessel', direction }),
+      warpTo: (tick) => this.timeRequest({ kind: 'warpTo', tick }),
+      jump: (to) => this.timeRequest('tick' in to ? { kind: 'jumpToTick', tick: to.tick } : { kind: 'jumpToClock', clockId: to.clockId }),
+      hold: (on) => this.timeRequest({ kind: 'hold', on }),
+      link: (accountId) => this.timeRequest({ kind: 'link', accountId }),
+      unlink: (accountId) => this.timeRequest({ kind: 'unlink', accountId }),
+      follow: (accountId) => this.timeRequest({ kind: 'follow', accountId }),
+      meet: (accountId, atTick) => this.timeRequest({ kind: 'meet', accountId, atTick }),
+      replyProposal: (proposalId, accept) => this.timeRequest({ kind: 'reply', proposalId, accept }),
+      askAdvance: (vesselId) => this.timeRequest({ kind: 'askAdvance', vesselId }),
+    };
+  }
+
+  private makeUniverse(): UniverseCommands {
+    const result = (cmdId: number): Promise<CommandResult> => new Promise((resolve) => this.resultWaits.set(cmdId, resolve));
+    return {
+      spawn: (request) =>
+        new Promise<SeatResult>((resolve) => {
+          let reqId = 0;
+          this.driver.enter((s) => (reqId = s.spawn(request)));
+          this.spawnReq = { reqId, request, resolve };
+          this.seatWaits.set(reqId, resolve);
+        }),
+      cancelSpawn: () => {
+        const waiting = this.spawnReq;
+        if (!waiting) return Promise.resolve(refused('No launch request is waiting'));
+        this.spawnReq = null;
+        this.seatWaits.delete(waiting.reqId);
+        this.driver.enter((s) => s.cancelSpawn(waiting.reqId));
+        this.net.launchQueue.set(null);
+        waiting.resolve({ ok: false, reason: 'The launch request was withdrawn', alternative: null });
+        return Promise.resolve({ ok: true });
+      },
+      attach: (vesselId, clockId) =>
+        new Promise<SeatResult>((resolve) => {
+          let reqId = 0;
+          this.driver.enter((s) => (reqId = s.attach(vesselId, clockId ?? null)));
+          this.seatWaits.set(reqId, resolve);
+        }),
+      detach: () => {
+        let reqId = 0;
+        this.driver.enter((s) => (reqId = s.detach()));
+        return result(reqId);
+      },
+      subscribe: (change: Subscriptions) => this.driver.enter((s) => s.subscribe(change)),
+      rename: (craftId, name) => {
+        let cmdId = 0;
+        this.driver.enter((s) => (cmdId = s.command(this.replica.tick, { kind: 'rename', craftId, name })));
+        return result(cmdId);
+      },
+      abandon: (craftId) => {
+        let cmdId = 0;
+        this.driver.enter((s) => (cmdId = s.command(this.replica.tick, { kind: 'abandon', craftId })));
+        return result(cmdId);
+      },
+    };
+  }
+
+  // ----------------------------------------------------------------------------------- reporting
+
+  /** What `window.__test.net()` returns. */
+  netStats(): NetStats {
+    const r = this.replica.stats;
+    let maxSize = 0;
+    for (const s of r.correctionSizes) if (s > maxSize) maxSize = s;
+    return {
+      rttMs: this.client.clock ? this.client.clock.rttMs : null,
+      inputMarginMs: this.client.inputMarginMs,
+      leadMs: this.leadMs,
+      durableTick: this.client.durableTick,
+      corrections: { count: r.corrections, maxSize, sizes: r.correctionSizes, resynced: this.resynced },
+      retimed: r.retimed,
+      reversals: this.reversals,
+      reversalKeys: this.reversalKeys,
+      rollbacks: r.rollbacks,
+      replayTicks: r.replayTicks,
+      deepestRollback: r.deepest,
+      poseCorrections: r.poseCorrections,
+      enters: r.enters,
+      resyncsAsked: this.resyncsAsked,
+      resyncReasons: this.resyncReasons,
+      bytes: { ...this.bytes },
+      messages: this.messageCounts,
+      predictedTick: this.replica.tick,
+      serverTick: this.serverTick(),
+    };
+  }
+
+  /** Predicted events the server has not confirmed yet (a test that ends a flight waits for none to be open). */
+  get openPredictions(): number {
+    let n = 0;
+    for (const times of this.predicted.values()) n += times.length;
+    return n;
+  }
+
+  /** The state of every member's origin about the island's body at the replica's tick (`Island.stateOf`): what the bots compare with the server's state at the same tick. */
+  memberStates(): { tick: number; bodyId: string; states: Map<string, { r: Vec3; v: Vec3; thrusting: boolean; own: boolean }> } | null {
+    const island = this.replica.island;
+    if (!island) return null;
+    const states = new Map<string, { r: Vec3; v: Vec3; thrusting: boolean; own: boolean }>();
+    for (const m of island.members) {
+      const s = island.stateOf(m.vessel.id);
+      if (s) states.set(m.vessel.id, { r: { ...s.r }, v: { ...s.v }, thrusting: m.vessel.thrust > 0, own: m.vessel.id === this.activeId });
+    }
+    return { tick: island.tick, bodyId: island.bodyId, states };
+  }
+
+  /** The id of the vessel the session is seated in (null before a seat). */
+  get activeVesselId(): string | null {
+    return this.activeId;
+  }
+}
+
+/** Inflate a raw-deflate blob (the wire's `deflate-raw`). */
+async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
+  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}

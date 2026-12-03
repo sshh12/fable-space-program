@@ -1,0 +1,425 @@
+/**
+ * THE IN-PROCESS SERVER of the client's suites (brief `netcode-client`: "an in-process UniverseHost wrapped in
+ * the SERVER HALF of the session layer of src/net"): a directory (`Universe`), its host of real islands
+ * (`UniverseHost`), the assembler of its messages (`HostMessages`), and per socket the REAL gateway session
+ * (`ServerDriver` + `ServerSession`: the handshake, the resume, the stamp windows, the input buffer, the
+ * downstream budget), on one virtual clock (`ManualScheduler`): directory up-time IS the scheduler's time.
+ *
+ * What is this file's own and not the wire layer's is the glue a gateway process has (server-persistence builds
+ * the real one): the account check, `forward` (an input sample into `host.input` at its stamp, a command, a
+ * time request, a seat request), the loop of `HostMessages.take` per control tick with a key a second and a
+ * delta between, and `setClock` / `setOwnSlot`. Identity is not checked here (any signature is taken).
+ *
+ * `pump()` is the shard's executor for one slice of up-time: it awaits terrain (`runAwaited`) and is therefore
+ * called by the suites' loop (./world.ts), never from inside a timer.
+ */
+import type { DefLibrary } from '@/core/contracts/defs';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
+import type { TerrainProvider } from '@/core/contracts/terrain';
+import { quantizePose, ServerDriver, type IdentityProof, type ManualScheduler, type ServerHost, type Transport } from '@/net';
+import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
+import { tickOfInstant, utOfTick } from '@/sim/clock';
+import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from '@/sim/island/start';
+import type { Island } from '@/sim/island';
+import { seededCraftIds, type CraftIdSource, type Vessel } from '@/sim/vessel';
+import { UniverseHost, type SeatInput } from '@/universe/host';
+import { MemoryStorage } from '@/universe/memory';
+import { clockMessageOf, commandResultOf, controlsOfWire, HostMessages, timeResultOf, type SessionKey } from '@/universe/messages';
+import { Universe } from '@/universe/universe';
+
+export interface ServerOptions {
+  defs: DefLibrary;
+  terrain: TerrainProvider;
+  scheduler: ManualScheduler;
+  /** The tick of the live clock at up-time 0 (the lobby epoch). */
+  epochTick: number;
+  rules?: UniverseRules;
+  build?: string;
+  defsHash?: string;
+  serverId?: string;
+  /** True while this gateway refuses every Hello with 'standby' (a stage move). */
+  standby?: boolean;
+}
+
+interface Gate {
+  driver: ServerDriver;
+  accountId: string | null;
+  token: string | null;
+  key: SessionKey | null;
+  /** Host input number -> the wire sample it was (null: a command) and the tick it was applied at. */
+  applied: Map<number, { wireSeq: number | null; tick: number }>;
+  lastWireSeq: number;
+  lastDurableAt: number;
+  closed: boolean;
+}
+
+/** A pose of every member of an island at a tick, as the server held it (the bots compare what they drew with it). */
+export interface ServerPose {
+  r: { x: number; y: number; z: number };
+  v: { x: number; y: number; z: number };
+  bodyId: string;
+  thrusting: boolean;
+}
+
+export class InProcessServer implements ServerHost {
+  readonly defs: DefLibrary;
+  readonly rules: UniverseRules;
+  readonly system: BodySystem;
+  readonly u: Universe;
+  readonly host: UniverseHost;
+  readonly feed: HostMessages;
+  readonly storage: MemoryStorage;
+  readonly ids: CraftIdSource;
+  readonly build: string;
+  readonly defsHash: string;
+  readonly serverId: string;
+  standby: boolean;
+  /** The server's hash of every island at every control tick it stood at, by `<islandId>@<tick>` (before any input of the tick). */
+  readonly hashes = new Map<string, string>();
+  /** The centre-of-mass state about its body of every member at every tick an island stood at, by `<vesselId>@<tick>`; kept for `poseSeconds`. */
+  readonly poses = new Map<string, ServerPose>();
+  poseSeconds = 30;
+  /** Events the host told of, in order. */
+  readonly events: { tick: number; event: import('@/core/contracts/sim').SimEvent }[] = [];
+  private readonly gates = new Set<Gate>();
+  private readonly byAccount = new Map<string, Gate>();
+  private readonly byToken = new Map<string, string>();
+  private tokens = 0;
+  private readonly scheduler: ManualScheduler;
+  private readonly terrain: TerrainProvider;
+
+  constructor(opts: ServerOptions) {
+    this.defs = opts.defs;
+    this.scheduler = opts.scheduler;
+    this.terrain = opts.terrain;
+    this.rules = opts.rules ?? DEFAULT_UNIVERSE_RULES;
+    this.build = opts.build ?? 'build-test';
+    this.defsHash = opts.defsHash ?? 'defs-test';
+    this.serverId = opts.serverId ?? 'gate-a';
+    this.standby = opts.standby ?? false;
+    this.system = createBodySystem(opts.defs);
+    this.ids = seededCraftIds();
+    this.storage = new MemoryStorage(Infinity, null, true);
+    const time = { upMs: () => this.scheduler.now(), wallMs: () => WALL0 + this.scheduler.now() };
+    this.u = new Universe({ defs: opts.defs, system: this.system, rules: this.rules, time, storage: this.storage, epochTick: opts.epochTick, craftIds: this.ids });
+    this.host = new UniverseHost({ universe: this.u, terrain: opts.terrain, recordOps: true, padDuties: false });
+    this.feed = new HostMessages(this.host);
+    this.host.taps.push({
+      advanced: (islandId) => {
+        const h = this.host.islands.get(islandId);
+        if (!h) return;
+        const island = h.island;
+        if (island.tick % 4 === 0) this.hashes.set(`${islandId}@${island.tick}`, island.hash());
+        this.notePoses(island);
+      },
+      events: (source, events) => {
+        for (const event of events) this.events.push({ tick: source.tick, event });
+      },
+    });
+  }
+
+  private notePoses(island: Island): void {
+    for (const m of island.members) {
+      const s = island.stateOf(m.vessel.id);
+      if (!s) continue;
+      const v = m.vessel;
+      // (The vessel's origin about the island's body: `Island.stateOf`, which is what a client's replica answers too.)
+      this.poses.set(`${v.id}@${island.tick}`, { r: { ...s.r }, v: { ...s.v }, bodyId: island.bodyId, thrusting: v.thrust > 0 });
+    }
+    if (this.poses.size > this.poseSeconds * TICKS_PER_SECOND * 8) {
+      const drop = this.poses.size - this.poseSeconds * TICKS_PER_SECOND * 4;
+      let n = 0;
+      for (const k of this.poses.keys()) {
+        if (n++ >= drop) break;
+        this.poses.delete(k);
+      }
+    }
+  }
+
+  /**
+   * The craft of a scenario, placed as the scenario says and entered into the universe as a craft of `owner`
+   * (a session then takes its seat with `attach`). Returns its vessel id.
+   */
+  async addScenarioCraft(scenarioId: string, owner: string, options: { name?: string } = {}): Promise<{ vesselId: string; bodyId: string; vessel: Vessel }> {
+    const { scenario, startPad } = scenarioOf(this.defs, scenarioId);
+    const tick = Math.max(this.u.liveTick(), tickOfInstant(scenario.startUt, `scenarios/${scenarioId}.json: startUt`));
+    const craftId = this.ids.next(scenario.vehicle);
+    const frames = this.host.frames;
+    let placed = placeStart(this.defs, frames, scenario, startPad, { craftId, ids: this.ids }, tick, false);
+    await awaitStartTerrain(this.defs, frames, this.host.policy, this.rules, scenario, startPad, placed.bodyId, placed.vessel, utOfTick(tick));
+    const kind = scenario.start.kind;
+    if (kind === 'pad' || kind === 'landed') {
+      placed = placeStart(this.defs, frames, scenario, startPad, { craftId, ids: this.ids }, tick, true);
+      settleLanded(frames, scenario, placed, tick);
+    }
+    const { vessel, bodyId } = placed;
+    if (options.name) vessel.name = options.name;
+    for (const c of vessel.crafts) c.ownerId = owner;
+    this.u.account(owner);
+    this.host.enter(vessel, bodyId, tick, this.u.live.id, { seated: true });
+    if (kind === 'pad' || kind === 'landed') warmStartSurface(frames, bodyId, vessel, utOfTick(tick));
+    this.host.settle();
+    return { vesselId: vessel.id, bodyId, vessel };
+  }
+
+  /** A client's socket arrives (the server end of a transport). */
+  accept(transport: Transport): void {
+    const gate: Gate = { driver: null as unknown as ServerDriver, accountId: null, token: null, key: null, applied: new Map(), lastWireSeq: 0, lastDurableAt: -Infinity, closed: false };
+    gate.driver = new ServerDriver({
+      transport,
+      scheduler: this.scheduler,
+      config: { build: this.build, defsHash: this.defsHash, serverId: this.serverId, rules: this.rules, nonce: () => nonceOf(++this.tokens), standby: this.standby },
+      upMs: () => this.scheduler.now(),
+      wallMs: () => WALL0 + this.scheduler.now(),
+      host: this,
+    });
+    this.gates.add(gate);
+  }
+
+  private gateOf(driver: ServerDriver): Gate {
+    for (const g of this.gates) if (g.driver === driver) return g;
+    throw new Error('a driver this server never accepted');
+  }
+
+  private liveClock(accountId: string): ClockState {
+    return clockMessageOf(this.u, accountId, 'live')!.clock;
+  }
+
+  // ------------------------------------------------------------------------------- the gateway's host
+
+  verifyAuth(req: IdentityProof, driver: ServerDriver): void {
+    const gate = this.gateOf(driver);
+    const accountId = req.accountId;
+    // One session per account flies at a time: attaching elsewhere takes the flight over.
+    const old = this.byAccount.get(accountId);
+    if (old && old !== gate && !old.closed) {
+      old.closed = true;
+      old.driver.enter((s) => s.takeOver());
+    }
+    this.u.connect(accountId, accountId.toUpperCase());
+    const token = `tok-${accountId}-${++this.tokens}`;
+    gate.accountId = accountId;
+    gate.token = token;
+    this.byAccount.set(accountId, gate);
+    this.byToken.set(token, accountId);
+    const liveClock = this.liveClock(accountId);
+    driver.authResult({ ok: true, accountId, callsign: accountId.toUpperCase(), session: token, liveClock, serverMs: WALL0 + this.scheduler.now(), upMs: this.scheduler.now() });
+    driver.enter((s) => s.setClock(this.ownClock(accountId) ?? liveClock));
+  }
+
+  private ownClock(accountId: string): ClockState | null {
+    return clockMessageOf(this.u, accountId, 'own')?.clock ?? null;
+  }
+
+  resume(req: IdentityProof & { session: string; relevantSeq: number | null }, driver: ServerDriver): void {
+    const gate = this.gateOf(driver);
+    const accountId = this.byToken.get(req.session);
+    const pilot = accountId !== undefined ? this.u.pilots.get(accountId) : null;
+    if (accountId === undefined || accountId !== req.accountId || !pilot) {
+      driver.resumeResult({ ok: false, reason: 'resume', text: 'The session is not known here.' });
+      return;
+    }
+    const old = this.byAccount.get(accountId);
+    if (old && old !== gate) {
+      old.closed = true;
+      gate.applied = old.applied;
+      gate.lastWireSeq = old.lastWireSeq;
+    }
+    const token = `tok-${accountId}-${++this.tokens}`;
+    gate.accountId = accountId;
+    gate.token = token;
+    this.byAccount.set(accountId, gate);
+    this.byToken.delete(req.session);
+    this.byToken.set(token, accountId);
+    this.u.socketBack(accountId);
+    // A resumed session is sent its island again (docs/handoff/universe-directory.md 0.A).
+    this.feed.resync(accountId);
+    const liveClock = this.liveClock(accountId);
+    driver.resumeResult({ ok: true, accountId, callsign: accountId.toUpperCase(), session: token, liveClock, serverMs: WALL0 + this.scheduler.now(), upMs: this.scheduler.now(), seat: { vesselId: pilot.vesselId, queued: null, clockId: pilot.clockId, relevantSeq: null, lastInputSeq: gate.lastWireSeq } });
+    driver.enter((s) => s.setClock(this.ownClock(accountId) ?? liveClock));
+  }
+
+  lost(_info: unknown, driver: ServerDriver): void {
+    const gate = this.gateOf(driver);
+    if (gate.closed) return;
+    gate.closed = true;
+    if (gate.accountId !== null && this.byAccount.get(gate.accountId) === gate) this.u.socketLost(gate.accountId);
+  }
+
+  error(e: unknown): void {
+    throw e instanceof Error ? e : new Error(String(e));
+  }
+
+  forward(message: ClientMessage, driver: ServerDriver): void {
+    const gate = this.gateOf(driver);
+    const accountId = gate.accountId;
+    if (accountId === null) return;
+    const pilot = this.u.pilots.get(accountId);
+    switch (message.type) {
+      case 'attach': {
+        const answer = this.u.attach(accountId, message.vesselId, message.clockId);
+        this.host.settle();
+        if (answer.ok) this.u.flownTo(accountId);
+        driver.enter((s) => s.seatResult(message.reqId, answer.ok ? { ok: true, vesselId: message.vesselId, clockId: answer.clockId } : { ok: false, reason: answer.reason, alternative: null }));
+        const clock = this.ownClock(accountId);
+        if (clock) driver.enter((s) => s.setClock(clock));
+        return;
+      }
+      case 'detach': {
+        const answer = this.u.leave(accountId);
+        this.host.settle();
+        driver.enter((s) => s.commandResult(message.reqId, answer.ok, answer.ok ? this.u.liveTick() : null, answer.ok ? null : (answer.reason ?? 'Refused')));
+        return;
+      }
+      case 'input': {
+        const vesselId = pilot?.vesselId;
+        if (!vesselId) return;
+        for (const sample of message.samples) {
+          const a = this.host.input(accountId, { kind: 'controls', vesselId, controls: controlsOfWire(sample), sasHold: sample.sasHold }, sample.applyTick);
+          if (a.acceptance.accepted && a.receipt) gate.applied.set(a.seq, { wireSeq: sample.seq, tick: a.receipt.appliedTick });
+          if (a.receipt) this.noteQueued(vesselId, a.receipt.appliedTick);
+          if (sample.seq > gate.lastWireSeq) gate.lastWireSeq = sample.seq;
+        }
+        return;
+      }
+      case 'command': {
+        const vesselId = pilot?.vesselId;
+        const input = vesselId ? seatInputOf(vesselId, message.command) : null;
+        if (!input) {
+          driver.enter((s) => s.commandResult(message.cmdId, false, null, vesselId ? 'This command is not built on this server' : 'Not aboard a vessel'));
+          return;
+        }
+        const a = this.host.input(accountId, input, message.tick);
+        if (a.acceptance.accepted && a.receipt) gate.applied.set(a.seq, { wireSeq: null, tick: a.receipt.appliedTick });
+        if (a.receipt) this.noteQueued(vesselId!, a.receipt.appliedTick);
+        const r = commandResultOf(message.cmdId, a);
+        driver.enter((s) => s.commandResult(r.cmdId, r.ok, r.appliedTick, r.reason, r.alternative));
+        return;
+      }
+      case 'time': {
+        const r = timeResultOf(this.u, accountId, message.cmdId, this.u.timeRequest(accountId, message.tick, message.request));
+        this.host.settle();
+        driver.enter((s) => s.commandResult(r.cmdId, r.ok, r.appliedTick, r.reason, r.alternative));
+        return;
+      }
+      case 'target':
+        this.u.setTarget(accountId, message.ref && message.ref.kind !== 'body' ? (message.ref.kind === 'vessel' ? message.ref.id : message.ref.vesselId) : null);
+        return;
+      default:
+        return;
+    }
+  }
+
+  /**
+   * An input waits in an island's queue from the tick the island stood at when it arrived until its stamp: the
+   * island's bytes, and so its hash, hold it meanwhile (a replica that predicts ahead holds its own copy at
+   * other ticks, so the two hashes are not comparable in that span).
+   */
+  readonly queuedSpans: { islandId: string; from: number; to: number }[] = [];
+
+  private noteQueued(vesselId: string, appliedTick: number): void {
+    const h = this.host.islandOfMember(vesselId);
+    if (!h || appliedTick <= h.island.tick) return;
+    this.queuedSpans.push({ islandId: h.id, from: h.island.tick, to: appliedTick });
+    if (this.queuedSpans.length > 4096) this.queuedSpans.splice(0, 2048);
+  }
+
+  /** True when an input stood in the island's queue at `tick` (`queuedSpans`). */
+  inputQueuedAt(islandId: string, tick: number): boolean {
+    for (let i = this.queuedSpans.length - 1; i >= 0; i--) {
+      const s = this.queuedSpans[i]!;
+      if (s.islandId === islandId && tick > s.from && tick <= s.to) return true;
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------------------------------------ the executor
+
+  /** One slice of the shard's work at the scheduler's time: every island to its plan, then every session its messages. */
+  async pump(): Promise<void> {
+    await this.host.runAwaited({ upMs: this.scheduler.now() });
+    this.send();
+  }
+
+  private send(): void {
+    const now = this.scheduler.now();
+    for (const gate of this.gates) {
+      const accountId = gate.accountId;
+      if (gate.closed || accountId === null || gate.driver.session.phase !== 'online') continue;
+      const batch = this.feed.take(accountId, gate.key ? { key: gate.key, quantise: quantizePose } : null);
+      for (const m of batch) this.pass(gate, m);
+      const pilot = this.u.pilots.get(accountId);
+      const hosted = pilot?.vesselId ? this.host.islandOfMember(pilot.vesselId) : null;
+      if (hosted) {
+        const tick = hosted.island.tick;
+        const delta = gate.key !== null && tick - gate.key.message.tick < TICKS_PER_SECOND && tick > gate.key.message.tick ? this.feed.delta(accountId, gate.key, quantizePose) : null;
+        if (delta) gate.driver.push(delta);
+        else if (gate.key === null || tick !== gate.key.message.tick) {
+          const key = this.feed.key(accountId);
+          gate.key = key;
+          if (key) {
+            gate.driver.enter((s) => s.setOwnSlot(key.ownSlot));
+            gate.driver.push(key.message);
+          }
+        }
+      } else gate.key = null;
+      if (now - gate.lastDurableAt >= 1000) {
+        gate.lastDurableAt = now;
+        const d = this.feed.durable(accountId);
+        if (d) gate.driver.push(d);
+      }
+    }
+  }
+
+  private pass(gate: Gate, m: ServerMessage): void {
+    if (m.type === 'inputAck') {
+      // The universe's acknowledgement names ITS input numbers: the gateway session is told the wire's sample of each.
+      const told = (seq: number): void => {
+        const a = gate.applied.get(seq);
+        gate.applied.delete(seq);
+        if (a && a.wireSeq !== null) gate.driver.enter((s) => s.inputApplied(a.wireSeq!, a.tick));
+      };
+      for (const r of m.stamped) for (let seq = r.from; seq <= r.to; seq++) told(seq);
+      for (const l of m.late) told(l.seq);
+      return;
+    }
+    if (m.type === 'clock' && m.role === 'own') gate.driver.enter((s) => s.setClock(m.clock));
+    if (m.type === 'islandEnter') gate.key = null;
+    gate.driver.push(m);
+  }
+
+  /** The socket of an account's session, cut as a network cuts it (the tests of reconnects). */
+  gateOfAccount(accountId: string): { driver: ServerDriver } | null {
+    return this.byAccount.get(accountId) ?? null;
+  }
+}
+
+/** Wall time of the virtual server at up-time 0, ms (2029-09-24T18:26:58Z: any fixed instant will do). */
+const WALL0 = 1_884_968_818_000;
+
+function nonceOf(n: number): Uint8Array {
+  const out = new Uint8Array(16);
+  new DataView(out.buffer).setUint32(0, n, true);
+  return out;
+}
+
+/** The island input of a wire command of the seat; null for a command whose mechanics this wave's island does not have. */
+function seatInputOf(vesselId: string, c: WireCommand): SeatInput | null {
+  switch (c.kind) {
+    case 'stage':
+    case 'abort':
+    case 'legs':
+    case 'lights':
+      return { kind: 'command', vesselId, command: { kind: c.kind } };
+    case 'sas':
+    case 'rcs':
+    case 'fineControl':
+      return { kind: 'command', vesselId, command: { kind: c.kind, on: c.on } };
+    case 'sasMode':
+      return { kind: 'command', vesselId, command: { kind: 'sasMode', mode: c.mode } };
+    case 'velocityReference':
+      return { kind: 'reference', vesselId, reference: c.reference };
+    default:
+      return null;
+  }
+}

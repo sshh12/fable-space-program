@@ -1,0 +1,770 @@
+/**
+ * THE PREDICTING REPLICA (docs/ARCHITECTURE.md 13.4, 13.5; docs/handoff/island-core.md 1.4;
+ * docs/handoff/wire-protocol.md 0.8 point 6; docs/handoff/universe-directory.md 0.A): the island code itself
+ * in predict mode, standing AHEAD of the server, fed by what the wire carries and by the pilot's own inputs.
+ *
+ * What it keeps:
+ *   the ring    the island's bytes at every tick it stood at in the last `ringTicks` (after its own step to
+ *               the tick, before anything stamped with it), and beside each the pose of every member as it
+ *               was when the tick was left (what a key or a delta of that tick is compared with);
+ *   the log     everything that is true AT a tick, by tick: the server's operations (by `seq`), the pilot's
+ *               own inputs (at the tick each was applied at: its stamp, or the tick the server acknowledged),
+ *               the control states the frames report for the other helms, the commands the island's events
+ *               tell of, and the pose corrections a key or a delta asked for.
+ *
+ * THE ORDER AT A TICK k (the rule of a replica): the operations stamped k by `seq`; the pose corrections of
+ * k; the pilot's own inputs of k; the other helms' control states of k in arrival order; the commands of the
+ * events of k; then the step from k.
+ *
+ * RECONCILIATION. Whatever arrives for a tick the replica has left marks that tick; before the next advance
+ * the replica RESTORES the newest ring entry at or before it, and REPLAYS to where it stood with the log.
+ * The physics state is never smoothed: the difference between what was drawn and what is true now is handed
+ * out as a correction (`Correction`) and the session keeps it as a visual offset that decays. A tick older
+ * than the ring cannot be reached: `needsResync` is set and the session asks the server for its island.
+ *
+ * Nothing here touches time, a socket or the DOM: the session says which tick to stand at.
+ */
+import { TICKS_PER_SECOND, WIRE_CONSTANTS, type IslandKeyMessage, type IslandOpMessage, type WireControlState } from '@/core/contracts/net';
+import { CONTROL_TICK_STEPS, type SimEvent } from '@/core/contracts/sim';
+import { quat, type Quat } from '@/core/math/quat';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import { quatAngle } from '@/net';
+import { decodeIsland, IslandOpError, opOfWire, sameOperation, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp } from '@/sim/island';
+import { legsDeployed } from '@/sim/vessel';
+import { inputOfCommandEvent, inputsOfControlState } from './wire';
+
+type Stamp = 'tick' | 'accountId' | 'seq';
+/** An input of the pilot's seat without its stamp: controls, the velocity reference, a command. */
+export type OwnInput = { [K in 'controls' | 'reference' | 'command']: Omit<Extract<IslandInput, { kind: K }>, Stamp> }['controls' | 'reference' | 'command'];
+
+/** Comparison tolerances of ARCHITECTURE 13.4: m, m/s, rad. */
+export const TOLERANCE = { position: 2e-4, velocity: 2e-4, angle: 2e-5 } as const;
+
+/** What a replay changed of what was drawn. */
+export interface Correction {
+  /** The tick the replica stood at (the drawn tick), and the oldest tick that was replayed from. */
+  tick: number;
+  fromTick: number;
+  /** Largest position change of a member, m, and that member. */
+  size: number;
+  vesselId: string | null;
+  /** Per member: drawn position minus true position, island frame, m (the session's visual offset). */
+  offsets: Map<string, Vec3>;
+  /** Why: the kinds of what arrived ('op', 'retime', 'controls', 'event', 'pose', 'enter', 'refused', 'late'). */
+  causes: string[];
+}
+
+export interface ReplicaStats {
+  /** Restores from the ring, ticks replayed, and the deepest restore, ticks. */
+  rollbacks: number;
+  replayTicks: number;
+  deepest: number;
+  /** Replays that moved a member beyond tolerance, with their sizes, m. */
+  corrections: number;
+  correctionSizes: number[];
+  /** Own inputs the server applied at another tick than they were stamped for. */
+  retimed: number;
+  /** Pose corrections asked for by a key or a delta out of tolerance. */
+  poseCorrections: number;
+  /** Operations of the server that the replica had made itself (no restore was needed). */
+  ownOpsConfirmed: number;
+  enters: number;
+  resyncs: number;
+  steps: number;
+}
+
+/**
+ * An input of the pilot in the log. THE ROUTE IS THE SERVER'S: an input that reaches the server before its
+ * stamp is QUEUED in the server's island and applied by the island itself when it comes to the stamp (a
+ * quiescent island makes one step for it); a late one is applied AT ONCE at the tick the server's island
+ * stood at. The two routes do not leave the same island (island-core's invariant 9: the step count, the
+ * attitude and the sun sample of a member follow the SEQUENCE of `step` and `advanceTo`, and a queued input
+ * that is due makes a quiescent island step), so the replica takes the one the server took: it queues its
+ * input one tick ahead (`queuedAt`, for `stamp` = `queuedAt` + 1) as soon as the pilot gives it, and applies
+ * it at once at `late` when the server says it was late.
+ */
+interface OwnEntry {
+  id: string;
+  /** The tick the input is stamped for (what the wire carries), and the tick the replica stood at when it queued it. */
+  stamp: number;
+  queuedAt: number;
+  /** The tick the server applied it at when that is not its stamp (applied there at once); null = at its stamp, by the island's queue. */
+  late: number | null;
+  /** Not applied by this replica until the server has said where (a structural command outside the presentation rule). */
+  pending: boolean;
+  input: OwnInput;
+  confirmed: boolean;
+  /** The order among the pilot's inputs (the sequence number the island sorts a tick's queue by). */
+  order: number;
+  /** The island's own answer when it executed the command here (null: not executed yet, or no command). */
+  ok: boolean | null;
+  /** What the command changed when it was given (a stage's index, the legs' or the lights' state): applied at once it is applied only to a vessel that has not got it. */
+  guard: { kind: 'stage'; nextStage: number } | { kind: 'legs'; deployed: boolean | null } | { kind: 'lights'; on: boolean } | null;
+}
+
+/** A pose the server stated for the member at `slot` at a tick. */
+interface PoseSample {
+  slot: number;
+  pos: Vec3;
+  vel: Vec3;
+  att: Quat;
+  rate: Vec3;
+}
+
+/** True when a state differs from a sample beyond the comparison tolerance (position, velocity, attitude). */
+function differs(rx: number, ry: number, rz: number, vx: number, vy: number, vz: number, q: Quat, s: PoseSample): boolean {
+  return Math.hypot(rx - s.pos.x, ry - s.pos.y, rz - s.pos.z) > TOLERANCE.position || Math.hypot(vx - s.vel.x, vy - s.vel.y, vz - s.vel.z) > TOLERANCE.velocity || quatAngle(q, s.att) > TOLERANCE.angle;
+}
+
+interface PoseTable {
+  ids: string[];
+  /** Per member 13 numbers: r, v, q (x y z w), w. */
+  data: Float64Array;
+}
+
+export interface ReplicaOptions {
+  /** How far back the ring reaches, ticks (ARCHITECTURE 13.5: the last second). */
+  ringTicks: number;
+}
+
+const byTickSeq = (a: IslandOpMessage, b: IslandOpMessage): number => a.tick - b.tick || a.seq - b.seq;
+
+export class PredictingReplica {
+  island: Island | null = null;
+  /** The wire's number, the id and the epoch of the island held. */
+  islandNumber: number | null = null;
+  islandId: string | null = null;
+  epoch = 0;
+  /** An operation or a state arrived for a tick the ring no longer holds, or an operation did not fit: the island must be sent again. */
+  needsResync: string | null = null;
+  /** The replica never stands before this tick again (an own command the server applied later than the replica stood). */
+  floorTick = 0;
+  /** Departures of every advance since the last `takeDepartures` (a member that left for good, as it last was). */
+  private departures: Departure[] = [];
+  /** Events of the LIVE steps (first time through a tick) since the last `takeEvents`, with the tick they were produced in. */
+  private liveEvents: { tick: number; event: SimEvent; bodyId: string }[] = [];
+  private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
+  private replans = new Set<string>();
+
+  readonly stats: ReplicaStats = { rollbacks: 0, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, poseCorrections: 0, ownOpsConfirmed: 0, enters: 0, resyncs: 0, steps: 0 };
+
+  private readonly ring = new Map<number, Uint8Array>();
+  private readonly poses = new Map<number, PoseTable>();
+  private ops: IslandOpMessage[] = [];
+  private own: OwnEntry[] = [];
+  private states: { tick: number; order: number; slot: number; controls: WireControlState }[] = [];
+  private told: { tick: number; order: number; event: SimEvent }[] = [];
+  /** The poses the server stated, by tick (keys and deltas of the ring's span). */
+  private readonly samples = new Map<number, PoseSample[]>();
+  /** The operations the replica made itself, by stamp (a server's copy of one needs no restore). */
+  private readonly made = new Map<number, AppliedOp[]>();
+  /** The last control state reported per vessel id. */
+  private readonly reported = new Map<string, { tick: number; controls: WireControlState }>();
+  private order = 0;
+  /** The oldest tick something arrived for since the last advance (Infinity = nothing), and what. */
+  private dirty = Infinity;
+  private causes = new Set<string>();
+  /** The highest tick the replica ever stood at: steps beyond it are live. */
+  private frontier = -Infinity;
+  private lastKey: IslandKeyMessage | null = null;
+
+  constructor(
+    readonly deps: IslandDeps,
+    readonly accountId: string,
+    readonly options: ReplicaOptions,
+  ) {}
+
+  get tick(): number {
+    return this.island ? this.island.tick : 0;
+  }
+
+  // ------------------------------------------------------------------------------------ what arrives
+
+  /**
+   * The island as the server has it (`islandEnter`): everything that preceded it in the stream is in it. The
+   * replica is that island; its own inputs the server has not acknowledged yet are applied on top, from the
+   * island's tick on, and it is brought back to where it stood (`stoodAt`: the tick that was drawn; a
+   * correction when what was drawn differs).
+   */
+  enter(message: { island: number; islandId: string; epoch: number; tick: number }, bytes: Uint8Array): Correction | null {
+    const before = this.island ? this.posesNow() : null;
+    const stoodAt = this.island ? this.island.tick : message.tick;
+    const island = decodeIsland(this.deps, bytes, { mode: 'predict' });
+    if (island.tick !== message.tick) throw new Error(`islandEnter states tick ${message.tick}, its island stands at ${island.tick}`);
+    this.island?.dispose();
+    this.island = island;
+    this.islandNumber = message.island;
+    this.islandId = message.islandId;
+    this.epoch = message.epoch;
+    this.needsResync = null;
+    this.stats.enters++;
+    this.ring.clear();
+    this.poses.clear();
+    this.made.clear();
+    this.reported.clear();
+    this.ops = [];
+    this.states = [];
+    this.told = [];
+    this.samples.clear();
+    this.lastKey = null;
+    // Own inputs: what the server answered before this island was sent is in it (applied, or in its queue). The
+    // rest it had not seen: an input stamped after the island's tick is queued again from here, an older one will
+    // be applied late (here, until the server says where).
+    this.own = this.own.filter((e) => !e.confirmed);
+    for (const e of this.own) {
+      if (e.pending) continue;
+      if (e.late !== null) e.late = Math.max(e.late, message.tick);
+      else if (e.stamp <= message.tick) e.late = message.tick;
+      else e.queuedAt = Math.max(e.queuedAt, message.tick);
+    }
+    this.dirty = Infinity;
+    this.causes.clear();
+    this.ring.set(island.tick, bytes);
+    this.applyAt(island.tick);
+    if (before === null) {
+      this.frontier = island.tick;
+      return null;
+    }
+    // Back to the tick that was drawn (never beyond: a replica that stood behind the island is where the island is).
+    const from = island.tick;
+    this.run(Math.max(stoodAt, from), true);
+    this.frontier = Math.max(this.frontier, island.tick);
+    return this.correctionAgainst(before, from, ['enter']);
+  }
+
+  /** A structural operation of the server (`islandOp`). */
+  op(m: IslandOpMessage): void {
+    const island = this.island;
+    if (!island || m.island !== this.islandNumber) return;
+    // Its own copy (a separation its own step made on a timer, a rebase by the same rule): nothing to do.
+    const body = this.bodyOf(m);
+    if (body === null) {
+      this.needsResync = `the operation "${m.body.op}" is not one this client executes`;
+      return;
+    }
+    const mine = this.made.get(m.tick);
+    const applied: AppliedOp = { tick: m.tick, vesselId: m.vesselId, body, checksum: m.checksum };
+    if (mine && mine.some((x) => sameOperation(x, applied))) {
+      this.stats.ownOpsConfirmed++;
+      this.insertOp(m);
+      return;
+    }
+    this.insertOp(m);
+    this.mark(m.tick, 'op');
+  }
+
+  private bodyOf(m: IslandOpMessage): IslandOp | null {
+    try {
+      return opOfWire(m.body, m.tick);
+    } catch {
+      return null;
+    }
+  }
+
+  private insertOp(m: IslandOpMessage): void {
+    this.ops.push(m);
+    this.ops.sort(byTickSeq);
+  }
+
+  /** The control state a key or a delta reports for the member at `slot` at `tick` (a helm that is not the pilot's own). */
+  controlState(tick: number, slot: number, controls: WireControlState): void {
+    const island = this.island;
+    if (!island) return;
+    // The member the slot names at that tick, as far as the replica knows it (the member order of the tick's pose
+    // table, else today's). While something waits to be replayed at or before the tick, the slot is the server's
+    // and not yet this replica's: the state is logged as it is and finds its member when the replay stands there.
+    const id = this.dirty <= tick ? null : (this.poses.get(tick)?.ids[slot] ?? island.members[slot]?.vessel.id ?? null);
+    const member = id !== null ? island.member(id) : null;
+    if (member && member.pilot === this.accountId) return;
+    if (id !== null) {
+      const last = this.reported.get(id);
+      if (last && last.tick <= tick && sameState(last.controls, controls)) {
+        last.tick = tick;
+        return;
+      }
+      if (!last || last.tick <= tick) this.reported.set(id, { tick, controls });
+    }
+    this.states.push({ tick, order: this.order++, slot, controls });
+    this.mark(tick, 'controls');
+  }
+
+  /** An event of the island at `tick` that tells of another helm's command (`stageFired`, `legsToggled`). */
+  commandEvent(tick: number, event: SimEvent): void {
+    const island = this.island;
+    if (!island || (event.type !== 'stageFired' && event.type !== 'legsToggled')) return;
+    const m = island.member(event.vesselId);
+    if (m && m.pilot === this.accountId) return;
+    this.told.push({ tick, order: this.order++, event });
+    this.mark(tick, 'event');
+  }
+
+  /** The key of the island at a tick: every stepped member's exact pose (and the base of the deltas that follow). */
+  key(m: IslandKeyMessage): void {
+    if (!this.island || m.island !== this.islandNumber) return;
+    this.lastKey = m;
+    for (const v of m.vessels) {
+      this.controlState(m.tick, v.slot, v.controls);
+      this.pose(m.tick, v.slot, v.pos, v.vel, v.att, v.rate);
+    }
+  }
+
+  get heldKey(): IslandKeyMessage | null {
+    return this.lastKey;
+  }
+
+  /**
+   * The server's pose of the member at `slot` at `tick` (a key's, or a delta's rebuilt against its key). It is
+   * KEPT as a sample of that tick, and compared with what the replica held there: within tolerance nothing
+   * happens; beyond it the tick is marked and the replay, when it stands at that tick with everything else of
+   * the log applied, sets the member to the server's pose IF IT STILL DIFFERS THERE (`applyAt`). So a pose is
+   * corrected only for what nothing else explains: a difference that a re-timed input or an operation that
+   * arrives later accounts for leaves no correction behind.
+   */
+  pose(tick: number, slot: number, pos: Vec3, vel: Vec3, att: Quat, rate: Vec3): void {
+    const island = this.island;
+    if (!island) return;
+    const sample: PoseSample = { slot, pos: { ...pos }, vel: { ...vel }, att: quat.normalize(att), rate: { ...rate } };
+    const list = this.samples.get(tick);
+    if (list) {
+      const i = list.findIndex((s) => s.slot === slot);
+      if (i >= 0) list[i] = sample;
+      else list.push(sample);
+    } else this.samples.set(tick, [sample]);
+    // A tick the replica has not reached, or one a replay is due for already: compared when it stands there.
+    if (this.dirty <= tick || tick > island.tick) return;
+    const table = this.poses.get(tick);
+    if (!table || table.ids[slot] === undefined) return;
+    const o = slot * 13;
+    const d = table.data;
+    if (differs(d[o]!, d[o + 1]!, d[o + 2]!, d[o + 3]!, d[o + 4]!, d[o + 5]!, { x: d[o + 6]!, y: d[o + 7]!, z: d[o + 8]!, w: d[o + 9]! }, sample)) this.mark(tick, 'pose');
+  }
+
+  /** The samples of the tick the island stands at against its members: a member that differs beyond tolerance is set to the server's pose. */
+  private fixPoses(tick: number): void {
+    const list = this.samples.get(tick);
+    if (!list) return;
+    const island = this.island!;
+    for (const s of list) {
+      const m = island.members[s.slot];
+      if (!m) continue;
+      const v = m.vessel;
+      if (!differs(v.r.x, v.r.y, v.r.z, v.v.x, v.v.y, v.v.z, v.q, s)) continue;
+      try {
+        island.applyOp({ op: 'pose', slot: m.slot, r: s.pos, v: s.vel, q: s.att, w: s.rate });
+        this.stats.poseCorrections++;
+      } catch (e) {
+        this.needsResync = `a pose out of the correction bounds: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------------- the pilot's own
+
+  /**
+   * An input of the pilot, given NOW: queued in the replica's island for the next tick (its stamp, which is
+   * returned and is what the wire carries) and remembered under `id` until the server has said where it applied
+   * it. Null without an island.
+   */
+  ownInput(id: string, input: OwnInput): number | null {
+    const island = this.island;
+    if (!island) return null;
+    const entry: OwnEntry = { id, stamp: island.tick + 1, queuedAt: island.tick, late: null, pending: false, input, confirmed: false, order: ++this.order, ok: null, guard: this.guardOf(input) };
+    this.own.push(entry);
+    this.queueOwn(entry);
+    return entry.stamp;
+  }
+
+  /** An input of the pilot that is NOT shown before the server's answer: it is applied where `confirm` says. Returns its stamp. */
+  ownPending(id: string, input: OwnInput): number | null {
+    const island = this.island;
+    if (!island) return null;
+    this.own.push({ id, stamp: island.tick + 1, queuedAt: island.tick, late: null, pending: true, input, confirmed: false, order: ++this.order, ok: null, guard: null });
+    return island.tick + 1;
+  }
+
+  /**
+   * The server applied the input `id` at `appliedTick` (null: at its stamp). An input the server applied at
+   * another tick than its stamp is moved there (a re-time: a correction, never a reversal).
+   */
+  confirm(id: string, appliedTick: number | null): void {
+    const e = this.own.find((x) => x.id === id);
+    if (!e || !this.island) return;
+    e.confirmed = true;
+    const at = appliedTick ?? e.stamp;
+    if (e.pending) {
+      // Shown from the server's answer on: by its queue at the stamp, or at once where the server applied it late.
+      e.pending = false;
+      if (at !== e.stamp) e.late = at;
+      this.mark(at === e.stamp ? e.queuedAt : at, 'late');
+    } else {
+      if (at === (e.late ?? e.stamp)) return;
+      e.late = at === e.stamp ? null : at;
+      this.stats.retimed++;
+      this.mark(e.queuedAt, 'retime');
+    }
+    // Applied by the server at a tick this replica has not reached: it stands there from now on (the server's
+    // clock has passed that tick, so this is no prediction, and what was shown stays shown).
+    if (at > this.island.tick) this.floorTick = Math.max(this.floorTick, at);
+  }
+
+  /** The server refused the input `id`: it never happened. True when this replica's island had executed it (what was shown is taken back). */
+  refuse(id: string): boolean {
+    const e = this.own.find((x) => x.id === id);
+    if (!e) return false;
+    this.own = this.own.filter((x) => x !== e);
+    if (e.pending) return false;
+    this.mark(e.queuedAt, 'refused');
+    return e.ok === true;
+  }
+
+  /** The island's own answer to the command `id` when it executed it here: true, false, or null while it has not. */
+  outcomeOf(id: string): boolean | null {
+    return this.own.find((x) => x.id === id)?.ok ?? null;
+  }
+
+  /**
+   * The pilot's input given NOW is queued by `ownInput` itself; this is the same for a restore that stands at
+   * the tick again (`applyAt`). Own inputs the server has not answered yet:
+   */
+  get unconfirmed(): number {
+    let n = 0;
+    for (const e of this.own) if (!e.confirmed) n++;
+    return n;
+  }
+
+  private guardOf(input: OwnInput): OwnEntry['guard'] {
+    if (input.kind !== 'command' || !this.island) return null;
+    const v = this.island.member(input.vesselId)?.vessel;
+    if (!v) return null;
+    if (input.command.kind === 'stage') return { kind: 'stage', nextStage: v.crafts[v.helm.craft]?.nextStage ?? 0 };
+    if (input.command.kind === 'legs') return { kind: 'legs', deployed: legsDeployed(v) };
+    if (input.command.kind === 'lights') return { kind: 'lights', on: v.lightsOn };
+    return null;
+  }
+
+  /** True when the island must be stepped from the tick it stands at (something is integrated, or a queued input is due). */
+  get mustStep(): boolean {
+    return this.island !== null && this.island.mustIntegrate();
+  }
+
+  /**
+   * An input the server applied at its stamp, but AFTER an earlier input of the pilot that was late and applied
+   * at that same tick: it reached the server while its island stood at the stamp, so it was applied there at
+   * once, after the late ones (inputs arrive in the order they were given). The replica does the same; queued
+   * ahead, the island's canonical order would put it before a late input given earlier.
+   */
+  private arrivedAtStamp(e: OwnEntry): boolean {
+    for (const x of this.own) if (!x.pending && x.late === e.stamp && x.order < e.order) return true;
+    return false;
+  }
+
+  /** The server's first route: the input into the island's own queue for its stamp. */
+  private queueOwn(e: OwnEntry): void {
+    this.island!.applyInput({ ...e.input, tick: e.stamp, accountId: this.accountId, seq: e.order } as IslandInput);
+  }
+
+  /** The server's second route: the input applied at once at the tick the replica stands at (the tick the server applied it late at). */
+  private applyOwnNow(e: OwnEntry): void {
+    const island = this.island!;
+    const v = island.member(e.input.vesselId)?.vessel;
+    if (!v) return;
+    // A command that toggles or counts is applied once: not to a vessel that already has it (an island the server sent held it).
+    const g = e.guard;
+    if (g) {
+      if (g.kind === 'stage' && (v.crafts[v.helm.craft]?.nextStage ?? 0) !== g.nextStage) return;
+      if (g.kind === 'legs' && legsDeployed(v) !== g.deployed) return;
+      if (g.kind === 'lights' && v.lightsOn !== g.on) return;
+    }
+    const receipt: InputReceipt = island.applyInput({ ...e.input, tick: island.tick, accountId: this.accountId, seq: e.order } as IslandInput);
+    if (receipt.outcome) e.ok = receipt.outcome.ok;
+    if (receipt.report) this.absorb(receipt.report, false, island.tick);
+  }
+
+  // ------------------------------------------------------------------------------------- advancing
+
+  private mark(tick: number, cause: string): void {
+    if (!this.island) return;
+    if (tick > this.island.tick) return;
+    this.dirty = Math.min(this.dirty, tick);
+    this.causes.add(cause);
+  }
+
+  /** True when something arrived for a tick the replica has left: the next `advance` restores and replays. */
+  get pendingReplay(): boolean {
+    return this.dirty !== Infinity;
+  }
+
+  /**
+   * Reconcile (restore and replay when something arrived for the past), then stand at `target` (never
+   * backwards: a target at or before the present tick only reconciles). Returns the correction of what was
+   * drawn, or null when nothing moved beyond tolerance.
+   */
+  advance(target: number): Correction | null {
+    const island = this.island;
+    if (!island) return null;
+    let correction: Correction | null = null;
+    if (this.dirty !== Infinity) {
+      const causes = [...this.causes];
+      const from = this.dirty;
+      this.dirty = Infinity;
+      this.causes.clear();
+      const stoodAt = island.tick;
+      const before = this.posesNow();
+      if (this.restore(from)) {
+        this.stats.rollbacks++;
+        this.stats.deepest = Math.max(this.stats.deepest, stoodAt - this.island!.tick);
+        this.stats.replayTicks += stoodAt - this.island!.tick;
+        this.run(stoodAt, false);
+        correction = this.correctionAgainst(before, from, causes);
+      }
+    }
+    const goal = Math.max(target, this.floorTick);
+    if (this.island!.tick < goal) this.run(goal, true);
+    this.frontier = Math.max(this.frontier, this.island!.tick);
+    this.trim();
+    return correction;
+  }
+
+  /** Restore the newest ring entry at or before `tick`; false (and a resync is asked for) when the ring does not reach it. */
+  private restore(tick: number): boolean {
+    let at = -Infinity;
+    for (const t of this.ring.keys()) if (t <= tick && t > at) at = t;
+    if (at === -Infinity) {
+      this.needsResync = `something arrived for tick ${tick}, older than the replica's ring`;
+      this.stats.resyncs++;
+      return false;
+    }
+    const island = decodeIsland(this.deps, this.ring.get(at)!, { mode: 'predict' });
+    this.island!.dispose();
+    this.island = island;
+    // What was made and held from there on is made again.
+    for (const t of [...this.ring.keys()]) if (t > at) this.ring.delete(t);
+    for (const t of [...this.poses.keys()]) if (t >= at) this.poses.delete(t);
+    for (const t of [...this.made.keys()]) if (t > at) this.made.delete(t);
+    this.applyAt(at);
+    return true;
+  }
+
+  /**
+   * Everything of the log that is true at `tick`, in the order of the rule, with the island standing at it.
+   * (The ring's bytes of a tick are taken BEFORE this: they hold the pilot's inputs queued at earlier ticks
+   * and still waiting, never those queued at the tick itself, which are queued again here after a restore.)
+   */
+  private applyAt(tick: number): void {
+    const island = this.island!;
+    for (const m of this.ops) {
+      if (m.tick !== tick) continue;
+      const body = this.bodyOf(m);
+      if (body === null) continue;
+      try {
+        island.applyReported({ tick: m.tick, vesselId: m.vesselId, body, checksum: m.checksum });
+      } catch (e) {
+        // An operation that does not fit the replica's state: the island is asked for again.
+        this.needsResync = e instanceof IslandOpError ? `${e.message}` : `an operation failed: ${String(e)}`;
+      }
+    }
+    this.fixPoses(tick);
+    // The pilot's own, by the route the server took and in the order it took them (the order they were given in):
+    // applied at once where it was late, queued for its stamp otherwise.
+    for (const e of this.own) {
+      if (e.pending) continue;
+      if (e.late !== null) {
+        if (e.late === tick) this.applyOwnNow(e);
+      } else if (this.arrivedAtStamp(e)) {
+        if (e.stamp === tick) this.applyOwnNow(e);
+      } else if (e.queuedAt === tick) this.queueOwn(e);
+    }
+    for (const s of this.states) {
+      if (s.tick !== tick) continue;
+      const m = island.members[s.slot];
+      if (!m || m.pilot === this.accountId) continue;
+      for (const input of inputsOfControlState(island, m.vessel.id, s.controls, tick)) island.applyInput(input);
+    }
+    for (const t of this.told) {
+      if (t.tick !== tick) continue;
+      if (island.member(t.event.vesselId)?.pilot === this.accountId) continue;
+      const input = inputOfCommandEvent(island, t.event);
+      if (input) {
+        const receipt = island.applyInput({ ...input, tick });
+        if (receipt.report) this.absorb(receipt.report, false, tick);
+      }
+    }
+    this.poses.set(tick, this.posesNow());
+  }
+
+  /** The next tick after `now` at which the log holds something (a rails advance must land there). */
+  private nextLogTick(now: number, limit: number): number {
+    let next = limit;
+    for (const m of this.ops) if (m.tick > now && m.tick < next) next = m.tick;
+    for (const e of this.own) {
+      if (e.pending) continue;
+      const at = e.late ?? e.queuedAt;
+      if (at > now && at < next) next = at;
+      if (e.late === null && e.stamp > now && e.stamp < next) next = e.stamp;
+    }
+    for (const s of this.states) if (s.tick > now && s.tick < next) next = s.tick;
+    for (const t of this.told) if (t.tick > now && t.tick < next) next = t.tick;
+    for (const t of this.samples.keys()) if (t > now && t < next) next = t;
+    return next;
+  }
+
+  /** Step (or coast) to `target`, applying the log at every tick stood at. `live`: ticks beyond the frontier are new. */
+  private run(target: number, live: boolean): void {
+    const island = this.island!;
+    while (island.tick < target) {
+      const now = island.tick;
+      if (island.terrainHeld()) return;
+      let report: AdvanceReport;
+      if (!island.mustIntegrate()) {
+        report = island.advanceTo(this.nextLogTick(now, target));
+        if (island.tick === now && !report.held) report = island.step();
+      } else report = island.step();
+      if (report.held || island.tick === now) return;
+      this.stats.steps++;
+      const fresh = live && island.tick > this.frontier;
+      this.absorb(report, fresh, island.tick);
+      if (report.ops.length > 0) this.made.set(island.tick, report.ops);
+      this.ring.set(island.tick, island.encode());
+      this.applyAt(island.tick);
+    }
+  }
+
+  private absorb(report: AdvanceReport, live: boolean, tick: number): void {
+    for (const d of report.departures) this.departures.push(d);
+    if (report.frameChange) this.frameChanges.push(report.frameChange);
+    for (const id of report.replan) this.replans.add(id);
+    // The island's answers to the pilot's own commands it executed in this advance.
+    for (const c of report.commands) {
+      if (c.accountId !== this.accountId) continue;
+      const e = this.own.find((x) => x.order === c.seq);
+      if (e) e.ok = c.ok;
+    }
+    if (live) for (const event of report.events) this.liveEvents.push({ tick, event, bodyId: this.island!.bodyId });
+  }
+
+  private trim(): void {
+    const island = this.island!;
+    const oldest = island.tick - this.options.ringTicks;
+    // (The newest entry at or before the horizon stays: a rails advance leaves the ring sparse, and that entry is the way back to every tick after it.)
+    let keep = -Infinity;
+    for (const t of this.ring.keys()) if (t <= oldest && t > keep) keep = t;
+    for (const t of this.ring.keys()) if (t < keep) this.ring.delete(t);
+    for (const t of this.poses.keys()) if (t < oldest) this.poses.delete(t);
+    for (const t of this.made.keys()) if (t < oldest) this.made.delete(t);
+    const horizon = keep === -Infinity ? oldest : keep;
+    if (this.ops.length > 0 && this.ops[0]!.tick < horizon) this.ops = this.ops.filter((m) => m.tick >= horizon);
+    if (this.states.length > 0 && this.states[0]!.tick < horizon) this.states = this.states.filter((s) => s.tick >= horizon);
+    if (this.told.length > 0 && this.told[0]!.tick < horizon) this.told = this.told.filter((t) => t.tick >= horizon);
+    for (const t of this.samples.keys()) if (t < horizon) this.samples.delete(t);
+    // (An input the server never answers, dropped by a rate limit or with a session that ended, steers nothing after the gateway's buffer span.)
+    const forgotten = horizon - Math.ceil((WIRE_CONSTANTS.inputBufferMs * TICKS_PER_SECOND) / 1000);
+    if (this.own.length > 0) this.own = this.own.filter((e) => (e.late ?? e.stamp) >= (e.confirmed ? horizon : forgotten));
+  }
+
+  // ---------------------------------------------------------------------------------------- reading
+
+  private posesNow(): PoseTable {
+    const members = this.island!.members;
+    const ids: string[] = new Array<string>(members.length);
+    const data = new Float64Array(members.length * 13);
+    for (let i = 0; i < members.length; i++) {
+      const v = members[i]!.vessel;
+      ids[i] = v.id;
+      const o = i * 13;
+      data[o] = v.r.x;
+      data[o + 1] = v.r.y;
+      data[o + 2] = v.r.z;
+      data[o + 3] = v.v.x;
+      data[o + 4] = v.v.y;
+      data[o + 5] = v.v.z;
+      data[o + 6] = v.q.x;
+      data[o + 7] = v.q.y;
+      data[o + 8] = v.q.z;
+      data[o + 9] = v.q.w;
+      data[o + 10] = v.w.x;
+      data[o + 11] = v.w.y;
+      data[o + 12] = v.w.z;
+    }
+    return { ids, data };
+  }
+
+  private correctionAgainst(before: PoseTable, fromTick: number, causes: string[]): Correction | null {
+    const island = this.island!;
+    const offsets = new Map<string, Vec3>();
+    let size = 0;
+    let worst: string | null = null;
+    let beyond = false;
+    for (let i = 0; i < before.ids.length; i++) {
+      const m = island.member(before.ids[i]!);
+      if (!m) continue;
+      const o = i * 13;
+      const d = before.data;
+      const v = m.vessel;
+      const off = { x: d[o]! - v.r.x, y: d[o + 1]! - v.r.y, z: d[o + 2]! - v.r.z };
+      const dr = v3.len(off);
+      const dv = Math.hypot(d[o + 3]! - v.v.x, d[o + 4]! - v.v.y, d[o + 5]! - v.v.z);
+      const da = quatAngle({ x: d[o + 6]!, y: d[o + 7]!, z: d[o + 8]!, w: d[o + 9]! }, v.q);
+      if (dr > TOLERANCE.position || dv > TOLERANCE.velocity || da > TOLERANCE.angle) beyond = true;
+      if (dr > 0) offsets.set(v.id, off);
+      if (dr > size) {
+        size = dr;
+        worst = v.id;
+      }
+    }
+    if (!beyond) return null;
+    this.stats.corrections++;
+    this.stats.correctionSizes.push(size);
+    return { tick: island.tick, fromTick, size, vesselId: worst, offsets, causes };
+  }
+
+  /** The replica's hash of the island as it stood at `tick` BEFORE anything stamped with it (control ticks compare with the server's); null when the ring holds no entry. */
+  bytesAt(tick: number): Uint8Array | null {
+    return this.ring.get(tick) ?? null;
+  }
+
+  /** The ticks the ring holds, ascending. */
+  ringTicks(): number[] {
+    return [...this.ring.keys()].sort((a, b) => a - b);
+  }
+
+  takeDepartures(): Departure[] {
+    const out = this.departures;
+    this.departures = [];
+    return out;
+  }
+
+  takeEvents(): { tick: number; event: SimEvent; bodyId: string }[] {
+    const out = this.liveEvents;
+    this.liveEvents = [];
+    return out;
+  }
+
+  takeFrameChanges(): NonNullable<AdvanceReport['frameChange']>[] {
+    const out = this.frameChanges;
+    this.frameChanges = [];
+    return out;
+  }
+
+  takeReplans(): string[] {
+    const out = [...this.replans];
+    this.replans.clear();
+    return out;
+  }
+
+  /** True at a control tick of the island's own grid. */
+  get atControlTick(): boolean {
+    return this.island !== null && this.island.tick % CONTROL_TICK_STEPS === 0;
+  }
+
+  dispose(): void {
+    this.island?.dispose();
+    this.island = null;
+    this.ring.clear();
+    this.poses.clear();
+  }
+}
+
+function sameState(a: WireControlState, b: WireControlState): boolean {
+  const hold = a.sasHold === null ? b.sasHold === null : b.sasHold !== null && a.sasHold.x === b.sasHold.x && a.sasHold.y === b.sasHold.y && a.sasHold.z === b.sasHold.z;
+  return hold && a.throttle === b.throttle && a.pitch === b.pitch && a.yaw === b.yaw && a.roll === b.roll && a.tx === b.tx && a.ty === b.ty && a.tz === b.tz && a.sasEnabled === b.sasEnabled && a.rcsEnabled === b.rcsEnabled && a.fineControl === b.fineControl && a.sasMode === b.sasMode && a.velocityReference === b.velocityReference;
+}
