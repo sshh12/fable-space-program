@@ -1,7 +1,35 @@
-# server-persistence: hand-off (RUNNING STATE; builder 7 of several; a successor continues from section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 8 of several; a successor continues from section 6)
 
-MEASURED MISSES, FIRST (builder 7, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
-STACK OR OF THE UNIT RIG, ONE ISOLATE, never of the pinned image or of a deployment):
+MEASURED MISSES, FIRST (builder 8, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
+STACK OR OF THE UNIT RIG, ONE ISOLATE, never of the pinned image or of a deployment; builder 7's list below it
+stands where this one does not say otherwise):
+1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole. Nothing ran in the pinned image
+   (which cannot start `game`: builder 7's miss 2 stands), in the split or launch shape, or under the load
+   profile. 5.0 has every row by what it waits for; its last paragraph says what the host with one isolate
+   could still prove and has not.
+2. **THE SLICE IS RED AT HEAD SINCE CONTACT BETWEEN VESSELS IS REAL** (5.8 (1); 6, item 1): a drain and a restart
+   at T+45 s of the scripted ascent hold as before, and twelve seconds later three parts are destroyed by
+   collision. The same script without a restart flies whole to T+95 s on the stack; in the unit rig the script
+   is whole to T+80 s without a restart, with one, and with a client away two seconds. NOT FOUND WHY ON THE
+   STACK. The rollout row has no green host evidence today.
+3. **THE KILL ROW'S 250 ms**: the reservation tail was the writer's schedule and is cured; 5.8 (5) has the count
+   of seeds flown with 250 ms asserted and the island's state held to the store replayed outside the process,
+   and every miss. What can still take a reservation point past 250 ms is the spawn's own pass (55 to 83 ms).
+4. **FIVE PILOTS UNDER THRUST AT ONCE: 0.245 vCPU** on HEAD, one run on a busy machine (the row's 0.15 is for the
+   normal mix, which was not flown again; builder 7's miss 3 stands: a host lower bound, no cost row readable).
+5. **THE PLANNING ENDPOINT ANSWERS 404 EVERYWHERE**: the route is built, the handler cannot be made in server/
+   (request lead-17). **THE DUMP IS A PLAN, NOT A COPY**: what is selected, the marker, the tools' arguments and
+   the restore's order are stated and held on the host; nothing produces or restores a copy (the image's
+   `pg_dump`; the role's change is passed on: request platform-delivery-3); AND A RESTORED COPY HOLDS THE ROWS
+   OF A FLIGHT THAT WAS IN PROGRESS NAMING AN ISLAND THAT NO LONGER EXISTS (request universe-directory-24).
+6. **OF REVIEW 1**: findings 7, 10, 11, 12, 13, 14 are in with their cases, 8 as far as the island's state at
+   every kill point, 15 as far as no protocol step is needed. NOT IN: the reviewer's kills in the states the
+   harness never kills in (8, cases B to F), the callsign's shape and the island's command list out of
+   server/ (15), the lease's `renewed_at` and an isolate that hangs while idle (14), the small things of 16.
+7. **WAITING, BY THE LEAD'S DECISION** (unchanged): a second isolate, "a worker dies, the directory survives",
+   the split and launch shapes, the light idle level.
+
+MEASURED MISSES AS BUILDER 7 LEFT THEM (kept for their numbers; superseded where the list above says so):
 1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole (section 5; 5.7 for what builder
    7 added). Nothing ran in the pinned image, in the split or launch shape, or under the load profile.
 2. **THE PINNED IMAGE CANNOT START `game` TODAY** (review 1, finding 5; THE LEAD'S TO TAKE TO THE USER, with
@@ -150,6 +178,34 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 15:00Z, BUILDER 8 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`
+  says whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged; PROTOCOL 9 IS ANNOUNCED AND NOT DEFINED
+  (section 0: the compact contact outcome; it goes ahead of everything in section 6 when
+  docs/requests/server-persistence-9.md exists). IN SINCE BUILDER 7 (section 0 for the client, 5.8 for the
+  numbers, section 3's items 44 to 51 for the decisions): the session layer's order of outcomes, their share
+  of the structure reserve, a waiting member known by its id (`setKeyMembers`) and the rule "no pose ahead of
+  an outcome" as a setting that is OFF (c7f2f789 and the commit that names request server-persistence-8); the
+  writer's interval as a batch's age when it is durable (c7f2f789); the kill harness's replay of the store
+  outside the process; review 1's findings 7, 10, 11, 12, 13, 14 and part of 15; the admission queue; `GET
+  /packs.json`; the route `POST /api/plan`; the dump's plan; `armPort` and `undock` carried.
+  COUNTS, EACH WITH WHERE IT WAS TAKEN. `npm run typecheck:paths -- server deploy tests/net/server
+  tests/unit/server src/net tests/unit/net src/core/contracts/net.ts`: OK on the working tree at c7f2f789
+  (14:26Z). THE UNIT COMMAND AT HEAD (`node tools/dev/at-head.mjs -- npx vitest run tools/dev/boundaries.test.ts
+  tests/unit/net tests/unit/server`, 14:50Z on 717f5018, which holds this builder's commits to e3c1b908): 35
+  files, **305 passed**, 2 skipped (the golden flight; the restart diagnostic, which is opt-in), 2 red, BOTH
+  THE EXPORT'S OWN by construction (`headSnapshot.test.ts`, `transport.test.ts`'s stand-alone proxy); THE
+  BOUNDARY TEST IS GREEN AT HEAD AGAIN. (On the working tree at 14:45Z one more case was red,
+  `shardCore.test.ts` "NO SAMPLE IS SILENT", through another builder's uncommitted src/universe: green at
+  HEAD.) `check-stubs`, `check-secrets` OK. ON THE STACK, each in its own run on server processes built from
+  the commit named (5.8 has the numbers): `pgrestart.test.ts` GREEN (13:25Z, 5a73c91f; again 14:49Z,
+  7d927906, on the new writer), `five.test.ts` GREEN (13:34Z, ff4d2ab5), `idle.test.ts` GREEN (14:06Z,
+  3c46e9ea), **`slice.test.ts` RED (13:26Z, fb779e4b: 6, item 1)**, `tail.test.ts` and `wreck.test.ts` GREEN
+  (14:28Z, c7f2f789), `stall.test.ts` GREEN (14:48Z, 7d927906), `store.test.ts` 15 of 15 (14:49Z, 7d927906),
+  `pub.test.ts` GREEN (14:50Z, 7d927906), THE KILL RANGE 90 TO 107 CLEAN WITH 250 ms ASSERTED AND THE REPLAY
+  AT EVERY POINT (14:33Z, 7d927906); `switch.test.ts` RED ONCE BY ITS OWN NEW CASE (14:48Z: it waited for a
+  count the directory does not lower; mended, see 5.8 (5) for whether it was flown again). THE RANGES 108 TO
+  199 WERE RUNNING WHEN THIS LINE WAS WRITTEN: 5.8 (5) and out/scratch/server-persistence/kill-<from>-<to>.json
+  say how far they came. NOT RUN AGAIN: the mixes.
 - 2026-12-03 13:10Z, BUILDER 7 AT ITS STOP. THE WIRE IS PROTOCOL 8, unchanged; THE API CHANGED (section 0's
   first paragraphs: a proof is over a nonce of `GET /api/challenge`). In since builder 6: the seeding step and
   expiry on the staging rules (974afb23), the trailing-lane executor with lane equivalence and migration
@@ -271,6 +327,26 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   The lead's order after the client's trace (thirty `outcome` operations of one tick let out over up to eighty
   ticks while the frames did not wait; 121 resyncs in 33 of 34 staging runs). The cure is the session layer's
   (src/net/session/server.ts, budget.ts), because only it knows what a session has been SENT:
+  **RULE 1 BELOW IS A SETTING AND IT IS OFF UNTIL PROTOCOL 9** (the lead's decision of 2026-12-03 after the
+  client's measurement of c7f2f789: with the poses withheld and whole-member outcomes let out over up to a
+  second, a wreck's piece is put back by 13 to 24 m; without the rule the picture is right, the largest
+  correction 0.86 m, and the client asks for its island three times in a break-up: the lesser fault for the
+  days until the compact contact outcome): `ServerConfig.withholdPoses` of the session layer, `WITHHOLD_POSES=on`
+  at the game role; A HARNESS SERVER HAS IT OFF TOO unless it passes `withholdPoses: true`. The universe's
+  builder does the same with the host's rule (0bc1b4dd). RULES 2 TO 4 ARE NOT PART OF THE SETTING: they hold.
+  **PROTOCOL 9 IS ANNOUNCED AND NOT DEFINED YET**: a compact contact outcome (state only: the member's id, the
+  tick, its rigid-body state and the few marks a contact changes), a new operation code with its codec, paid
+  from the structure share of the burst, the session's own craft first, then by distance, debris last;
+  contact-docking's builder 2 defines its fields (docs/requests/server-persistence-9.md, not filed when this
+  was written); its commit's subject will begin "server-persistence: PROTOCOL 9", with the transcripts
+  recorded again, and this section will state the shape before it lands. With it the setting goes ON.
+  **THE STALE SLOT IS CURED** (request server-persistence-8; the commit after c7f2f789): a waiting member is
+  known BY ITS ID. The host says the vessel id of each entry of a key before it pushes the key,
+  **`ServerSession.setKeyMembers(key.vesselIds)`** (the universe's `KeyFrame.vesselIds`; the gateway is told
+  by the shard), and the session reads the slot of a waiting member off THAT key for the key and for every
+  delta against it; the own craft is the id at the own slot of that key. A host that names no members is
+  served by the slot each outcome named, which is stale once a member leaves by a `destroy`: THE CLIENT'S
+  HARNESS SERVER SHOULD CALL IT where it calls `setOwnSlot`.
   1. **NO POSE OF A MEMBER LEAVES WHILE AN `outcome` OF THAT MEMBER IS UNSENT TO THE SESSION.** While a member's
      outcome waits in the session's budget its slot is LEFT OUT of every `islandKey` and `islandDelta` offered
      (a frame made after the contact). A member that a key left out stays out of the deltas against THAT key
@@ -727,6 +803,37 @@ state file): `POST /stop?name=`, `/kill?name=`, `/start?name=`, `/status` with `
 control message, the death without a word, the restart policy. `STACK_RULES_FILE` and `STACK_EPOCH_TICK` reach
 the game role; `--rules=<name>` names the library's rule set (THE STACK'S DEFAULT IS `local`, NOT `default`).
 
+**ADDED BY BUILDER 8 (exact; the routes are in section 0):**
+- src/net (the session layer, no wire change): `ServerConfig.withholdPoses?: boolean`; `ServerSession.setKeyMembers(vesselIds:
+  readonly string[]): void`, `ServerSession.setDebris(vesselIds: readonly string[]): void`; `DownstreamBudget.outcomeWaits(member:
+  string): boolean`, `get outcomesWaiting(): number`; `OfferInfo.rank?: number`; `BudgetStats.outcomesFromReserve`,
+  `outcomeReserveBytes`, `posesWithheld`.
+- server/gate/admission.ts: `class AdmissionQueue { constructor(settings: AdmissionSettings); ask(accountId: string, online:
+  number, cap: number | null, nowMs: number): AdmissionAnswer; freed(nowMs: number): void; length(nowMs: number): number;
+  placeSeconds(): number; readonly counts }`, `AdmissionSettings = { retryMs; fallbackPlaceS; maxWaiting }`, `AdmissionAnswer =
+  { admit: true } | { admit: false; position; etaSeconds; retryAfterMs }`.
+- server/gate/gateway.ts: `GatewayOptions.admission?: AdmissionQueue`, `socketsBeforeWelcome?: { total; perAddress }`,
+  `withholdPoses?: boolean`; `Gateway.mayAccept(address: string): boolean`, `accountOfToken(token: string): string | null`,
+  `sessionLines()` (each open session's budget as it stands: `/ops.json` `gateway.sessions`); `GatewayStats.beforeWelcome`,
+  `refusedSockets`, `refusedSocketsOfAddress`.
+- server/api/api.ts: `ApiDeps.packList?: () => Promise<unknown>`, `plan?: (body: string, scope: string) => { status: number;
+  body: string } | Promise<...>`, `accountOf?: (token: string) => string | null`; `ApiRequest.acceptsGzip?: boolean`.
+- server/db/dump.ts: `dumpPlan(schema: string): DumpPlan`, `readMarker(client, schema): Promise<string | null>`,
+  `restoredFromDump(stored: StoredUniverse): StoredUniverse`, `DUMP_EXCLUDED`, `DUMP_COPIES`, `RESTORE_ORDER`.
+- server/db/store.ts: `StoreOptions.marginMs?: number`; `PgStore.reserveMs(): number`; `StoreStats.lagMs: number[]`, `lagMax`.
+- server/link/messages.ts: `FromShard` gains `{ t: 'debris'; session; ids }`, `{ t: 'keyMembers'; session; ids }` and `batch.now?:
+  true`; `CensusAnswer.kept?: { from; to } | null`; `ShardMetrics.lateMax: number`, `slow: { upMs; passMs; lateMs; what: string[] }[]`.
+- server/shard/core.ts: `ShardSettings.shipsEveryS`, `padGroundMarginM`.
+- THE GAME ROLE'S NEW VARIABLES (server/config.ts; the stack passes `STACK_GAME_<NAME>`): `BATCH_MARGIN_MS` (50), `WITHHOLD_POSES`
+  (`on`; off), `SOCKETS_BEFORE_WELCOME` (256), `SOCKETS_BEFORE_WELCOME_PER_ADDRESS` (16), `ADMISSION_RETRY_MS` (5000),
+  `ADMISSION_PLACE_S` (300), `ADMISSION_QUEUE_MAX` (500), `ISOLATE_SILENCE_MS` (5000; 0: not watched), `DRAIN_MAX_S` (40),
+  `REFUSAL_LOG_S` (60), `SHIPS_EVERY_S` (10), `PAD_GROUND_MARGIN_M` (600), `ENVIRONMENT` (a start with `OPERATOR_SWITCH=on` is
+  refused where it, or `RAILWAY_ENVIRONMENT_NAME`, says production); `OPS_TOKEN` must have 16 characters or more.
+- `/ops.json` gains: `store.lagP50`, `lagP99`, `lagMax`, `lagRecent`, `commitRecent`; `gateway.sessions`, `beforeWelcome`,
+  `refusedSockets`, `refusedSocketsOfAddress`; `shard.lateMax`, `shard.slow`; `universe.census`, `universe.flushNows`;
+  `admission.queue`; `operatorDoor.refused`; `flushNows`; `isolateWatch`; `publisher.snapshotsReused`, `basesNotKept`;
+  `api.packLists`, `plans`.
+
 ## 2. How to run and verify
 
 ```
@@ -757,6 +864,13 @@ STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=100
 STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/store.test.ts   # with the retention rule against a reader's lock (review 1, finding 2); 14 cases
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 STACK_GAME_PUB_BYTES_PER_DAY=8000000 STACK_GAME_PUB_PER_ADDRESS_BYTES=300000 STACK_GAME_TRUSTED_PROXIES=127.0.0.1 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/pub.test.ts   # builder 6's command WITH THE TRUSTED PROXY (the suite's readers name their addresses by header); it holds the replayed proof and the token's rate now
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_OPERATOR_SWITCH=off STACK_GAME_ADMISSION_CAP=2 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/switch.test.ts   # unchanged command; it holds the reviewer's twelve accounts with headers of their own now (no proxy trusted, as on production)
+# BUILDER 8's:
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/net/outcomeOrder.test.ts tests/unit/server/review1.test.ts tests/unit/server/admission.test.ts tests/unit/server/api.test.ts tests/unit/server/dump.test.ts   # no pose ahead of an outcome and the outcomes' order (9 cases; it writes out/scratch/server-persistence/breakup-watcher.txt), review 1's rest in the unit rig (6), the admission queue (5), the pack list and the planning route (4), the dump's plan and its content restored (3; dump-restored.json)
+SP_SCRIPT=out/scratch/server-persistence/script-cache.json node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/server/restartFlight.test.ts   # OPT-IN (skipped without SP_SCRIPT): the kept ascent script in the unit rig without a restart, with one, and with a client away two seconds; restart-flight.json
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run --no-file-parallelism tests/net/server/tail.test.ts tests/net/server/wreck.test.ts   # the reservation tail without a kill (the writer's lag, the passes; it ASSERTS the lag's 99th percentile under 216.7 ms; tail.json) and a wreck on a pad through the gateway (WRECK_THRUST_S, 4; wreck.json); 4 minutes
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 KILL_FROM=90 KILL_TO=108 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/kill.test.ts   # as before, and NOW EVERY POINT REPLAYS THE STORE IN THE SUITE'S PROCESS (KILL_REPLAY=0: not): the replay runs the working tree's src/sim and src/universe; for a proof on committed code only, the inner command is `node tools/dev/at-head.mjs -- npx vitest run tests/net/server/kill.test.ts` with SP_SCRATCH_DIR=<repo>/out/scratch/server-persistence (the summary and the kept script are read there, not in the export)
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_OPERATOR_SWITCH=off STACK_GAME_ADMISSION_CAP=2 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/switch.test.ts   # unchanged command; it holds the admission queue, the operator's door, 300 sockets without a welcome and the pack list now
+bash out/scratch/server-persistence/b8/runs.sh switch stall store pgrestart pub kill-108 kill-126   # (scratch, not tracked) builder 8's stack runs one at a time, each in its own run of the slot, none under 24 GB free; b8/runs.log
 ```
 The unit command of this section is 25 files at builder 6's stop (the STATE line has the count); it was 21 files, 248 passed, 1 skipped at builder 5's stop. `src/core/defs/loader.test.ts`
 (not this package's) has two reds on HEAD: the root body of the live library, and twelve wall timers where it counts eleven.
@@ -1030,7 +1144,54 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
     (five census snapshots a second of a large sphere are still megabytes: the census cost cap, finding 7, is
     what bounds that and is not built).
 
+BUILDER 8's DECISIONS (2026-12-03):
+
+44. **THE WRITER'S INTERVAL IS A BATCH'S AGE WHEN IT IS DURABLE, COUNTED FROM ITS HAND-OVER** (`PgStore.arm`,
+    `reserveMs`; `BATCH_MS` 250, `BATCH_MARGIN_MS` 50). The architecture says "250 ms batches" and the row "at
+    most 250 ms re-run": both hold only when the interval bounds DURABILITY, so the transaction of the oldest
+    waiting batch begins at 250 ms less the margin (a control tick and a timer's grain) and less the 95th
+    percentile of the last 64 commits, never earlier than half the interval. A departure in cost, not in
+    meaning: 4.5 to 4.9 transactions a second with a pilot under thrust where there were 3.8. `BATCH_MS` is
+    NOT lowered (builder 6 measured that a shorter interval on the old schedule bought nothing: the schedule
+    was the fault).
+45. **NO POSE AHEAD OF AN OUTCOME IS THE SESSION LAYER'S, BY THE MEMBER'S ID, AND A SETTING** (section 0): the
+    lead's three decisions of the day in their order (the rule; by id, request server-persistence-8; off
+    until protocol 9). The outcomes' order is BY ROUND, THEN BY RANK: a round (what is first offered within
+    100 ms) keeps lead decision 1 (b) of 2026-12-01, "every member has its turn", which a plain rank would
+    have broken for the others whenever the own craft keeps journalling. The outcomes draw the structure
+    reserve's UPPER HALF only: the review of the budget (bandwidth.test.ts) measured the operations' own draw
+    inside the other half, and a wreck that grinds must not spend what the next split needs.
+46. **THE CENSUS IS BOUNDED BY COUNTING BUILDS, NOT BY SLICING ONE** (review 1, finding 7): one build a pass, one
+    snapshot a second per sphere, the snapshot of the second as every over-budget request's answer; the
+    publisher asks for no base outside the range the directory stated. The book's own walk of a sphere is the
+    universe's (`CensusBook.build`): 75 ms at the object cap is stated, not cured.
+47. **THE ADMISSION QUEUE HOLDS NO SOCKET**: a waiting client is refused and asks again (the session layer's
+    client half already does on `retryAfterMs`); its place is kept by its asking, three intervals. A queue of
+    held sockets would cost the pre-welcome memory finding 10 bounds, and survive no restart either.
+48. **AN ISOLATE'S SILENCE IS COUNTED IN THE WATCHER'S OWN LOOKS** (finding 14): each look adds at most 100 ms, so
+    a main thread that was itself held (a collection, a suspended machine) cannot take its own pause for the
+    isolate's and end a universe that was fine. The price: a hang is noticed a little later than 5 s of wall
+    time on a main thread that stutters. An isolate that hangs while IDLE is not seen (nothing is due of it).
+49. **FLUSH-NOW IS A MARK ON THE BATCH, NOT A MESSAGE** (finding 12): a message beside the batch would arrive
+    before it (the link sends what was said before the batches of a pass), and the writer would flush what it
+    had without the batch that mattered.
+50. **THE DUMP'S PLAN LIVES IN server/ AND DECIDES NO RETENTION** (request platform-delivery-3, option (b)): the
+    schema's knowledge in one place; `retention` and `decide` stay the role's, restated in the plan's text.
+51. **`armPort` AND `undock` ARE CARRIED WITHOUT A SUITE** (the lead's word on contact-docking's 505f6c08): two
+    names in `ISLAND_COMMANDS`; what they do is the island's, and nothing of this package flies a dock yet.
+
 ## 4. Findings in other packages (requests)
+
+BUILDER 8's: **lead-17** (open: a home server/ may import for the planning code; the route `POST /api/plan`
+answers 404 until then); **universe-directory-24** (open: what a directory restored from a dump does with the
+rows of a flight that was in progress: they name an island that no longer exists); **platform-delivery-3**
+(builder 7's, passed on with option (b) built: the role takes `dumpPlan` and `readMarker`);
+**server-persistence-7** (contact-docking's: DONE, the docked assembly opens); **server-persistence-8**
+(netcode-client's: the stale slot, cured by the member's id: its status line is the client's to close when
+its line is flown); **server-persistence-6** (contact-docking's, mended by builder 7; still marked open in
+its file). FOR THE LEAD, NO FILE: the CPU gate is not first come, first served (a waiter that polls loses to
+later arrivals: three of this builder's unit runs waited ten to twenty minutes each behind jobs started
+after them).
 
 BUILDER 7's:
 - `docs/requests/platform-delivery-3.md` (OPEN, to platform-delivery or the lead): THE DUMP ROLE READS ITS
@@ -1809,6 +1970,29 @@ the largest 251 (the first transaction, before a commit was measured). The cost:
 where there were 3.8. THE SITE'S GROUND IS NOT IN THE PASS: its load runs beside the passes and the pass
 that then carried the request was 83 ms, against 55 to 72 ms for a spawn on a held site. **WHAT IS LEFT OF A
 RESERVATION POINT IS THE SPAWN'S OWN PASS, 55 TO 83 ms ON ANY SITE** (6, item 2).
+
+**(6) REVIEW 1'S REST, each with its case** (unit: tests/unit/server/review1.test.ts, admission.test.ts,
+api.test.ts; stack: the suite named):
+
+| Finding | What is in (c7f2f789 unless said) | The case |
+|---|---|---|
+| 7, the census build | ONE BUILD A PASS and ONE SNAPSHOT A SECOND PER SPHERE on the stepping thread (`ShardCore.censusOf`: the snapshot of the second answers a request without a base, with a base that is not kept, or beyond the pass's budget; a delta once a second per base); the publisher asks for no base outside the range the directory's last answer stated and encodes a snapshot once. **THE WORST FRAME A CENSUS CAN CAUSE: ONE SNAPSHOT BUILD, 75 ms AT THE OBJECT CAP (50,000 rows in one sphere; 2.3 ms at 2,000: the review's bench), at most once a second per sphere asked for; a delta's look 10 ms at the cap, at most one a control tick.** Shorter needs the universe's `CensusBook` to keep a sphere between looks | unit: thirty requests with thirty unknown bases and one for another sphere in one pass: three passes, two snapshots, no delta, 29 answered from the kept snapshot; fifty more within the second: no build; the publisher: 200 distinct unknown bases in a second are 1 question and 1 encoding (they were 200 and 200) |
+| 8, the kill harness | at every point the store is read while the process is down and replayed in the suite's process (tests/net/server/replay.ts: `PgStore.read`, a `ShardCore` over the same tiles and library); the new process's islands are held to it BY TICK AND HASH; a vessel in two islands' checkpoints, or in a checkpoint and by value in `vessel_dyn`, fails the point | the ranges of (5): the replay agrees at every point flown |
+| 10, sockets before the welcome | at most 256 in all and 16 from one address stand without a welcome (`SOCKETS_BEFORE_WELCOME`, `..._PER_ADDRESS`); one beyond is refused BEFORE its upgrade (503, `Retry-After: 2`) | unit (`Gateway.mayAccept`); stack: `switch.test.ts`, 300 idle sockets from one address |
+| 11, the operator's door | the token compared in constant time over digests; a wrong one counted (`/ops.json` `operatorDoor.refused`) and logged (13); `OPS_TOKEN` under 16 characters refuses the start; `OPERATOR_SWITCH=on` refuses the start where `ENVIRONMENT` or `RAILWAY_ENVIRONMENT_NAME` says production | unit (the settings); stack: `switch.test.ts`, five wrong tokens are 404 and counted |
+| 12, flush-now | an island's advance that reports `flushNow` (a collision that destroyed a part or broke a joint between two owners: the island's rule) makes the pass write its batch at once and mark it (`FromShard` `batch.now`); the game role calls `PgStore.flushNow()` for it | unit: the word of an advance reaches the batch, once. NOT SEEN ON A STACK (no two owners collide over the wire yet) |
+| 13, the silent log | one line `refusals` every `REFUSAL_LOG_S` (60) while a refusal counter moved, with what moved: wrong operator tokens, failed recoveries, limited accounts, refused slow hashes and challenges, failed auths, refused sockets, the admission's refusals, the publisher's and the API's | by reading and the stack's game log |
+| 14, liveness | an isolate that has work (its last report said neither idle nor frozen) and reports nothing for `ISOLATE_SILENCE_MS` (5,000) ends the process as a fault (the shard reports at once when it goes idle or is frozen; the silence is counted in the watcher's own looks, so a main thread that was itself held does not take its pause for the isolate's); a drain gives up at `DRAIN_MAX_S` (40) or a second before the platform's deadline and ends as after a crash, never half; the start check refuses `fsync=off` and `synchronous_commit=off` | unit: the report at the idle flip; the start check in every stack run. NOT FLOWN: an isolate made to hang, a drain made to miss its deadline |
+| 15, numbers in server/ | the ships' interval (`SHIPS_EVERY_S`), the pad's ground margin (`PAD_GROUND_MARGIN_M`), the admission's retry (`ADMISSION_RETRY_MS`) are deployment settings with the values they had | unit (the settings) |
+
+**(7) THE API'S REST AND THE DUMP** (c7f2f789):
+
+| What | State |
+|---|---|
+| `GET <api>/packs.json` | BUILT: the entry's pack list (platform-delivery's service: the bucket's objects presigned with the date quantised to the UTC day and seven days of life, the mirror's mode and slice size) answered by `game`, packed, `no-cache`, readable from another origin, on the anonymous API budget; 404 with no list configured, 503 when it cannot be made. Unit: api.test.ts; stack: `switch.test.ts` against the LOCAL bucket stand-in (no bucket, no cloud call) |
+| `POST <api>/api/plan` | THE ROUTE: a live session's bearer, 64 kB of JSON, the handler's answer to the byte, scoped by the account, the token's own rate before it. NO HANDLER: 404 on every process (request lead-17) |
+| the admission cap and its queue | BUILT (server/gate/admission.ts): `full` with `queue: { position, etaSeconds }` and `retryAfterMs` 5,000; a place kept while the account asks, a freed place the head's, the estimate measured. Unit: admission.test.ts (5 cases); stack: `switch.test.ts` at a cap of two |
+| the dump | THE PLAN (server/db/dump.ts): `dumpPlan(schema)`, `readMarker`, `RESTORE_ORDER`, `restoredFromDump`. Unit: dump.test.ts (the plan to the letter; a store as a restored copy holds it OPENS, the three parked vessels back to the byte, their expiry dates moved by the outage; the flight that was in progress: request universe-directory-24). NOT RUN: `pg_dump`, `pg_restore` (the image's) |
 
 ## 6. WHAT IS LEFT, after builder 8 (a successor starts at the top)
 
