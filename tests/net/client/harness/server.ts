@@ -151,6 +151,8 @@ export class InProcessServer implements ServerHost {
   poseSeconds = 30;
   /** How many parts every island held in all at every tick it stood at, by `<islandId>@<tick>` (a bot's picture holds no fewer: no part the server has may be missing from it). */
   readonly islandParts = new Map<string, number>();
+  /** The ticks at which a member of an island was counting its time at rest on the server (`<islandId>@<tick>`): its hash there is not a predicting replica's (`Bot.hashes.resting`). */
+  readonly resting = new Set<string>();
   /**
    * WHAT THE ISLANDS DID TO THEIR PIECES (the pile, contact-docking's 57c41887: an island welds a piece of debris
    * into the piece it touches, and may split the two again): every time a member GAINED parts (`welded`: the
@@ -274,6 +276,16 @@ export class InProcessServer implements ServerHost {
       this.poses.set(`${v.id}@${island.tick}`, { r: { ...s.r }, v: { ...s.v }, bodyId: island.bodyId, thrusting: v.thrust > 0, parts: v.parts.length });
     }
     this.islandParts.set(`${island.id}@${island.tick}`, parts);
+    // (THE SERVER'S REST COUNT: a member that stands on the ground with nothing firing counts its time at rest towards
+    // 'asleep', a threshold outcome. A predicting island does not count: at these ticks its bytes are not the server's.)
+    if (island.members.some((m) => m.vessel.restTimer > 0)) this.resting.add(`${island.id}@${island.tick}`);
+    if (this.resting.size > this.poseSeconds * TICKS_PER_SECOND * 2) {
+      let n = this.resting.size - this.poseSeconds * TICKS_PER_SECOND;
+      for (const k of this.resting) {
+        if (n-- <= 0) break;
+        this.resting.delete(k);
+      }
+    }
     if (this.islandParts.size > this.poseSeconds * TICKS_PER_SECOND * 2) {
       let n = this.islandParts.size - this.poseSeconds * TICKS_PER_SECOND;
       for (const k of this.islandParts.keys()) {
@@ -790,6 +802,13 @@ function seatInputOf(vesselId: string, c: WireCommand): SeatInput | null {
       return { kind: 'command', vesselId, command: { kind: c.kind, on: c.on } };
     case 'sasMode':
       return { kind: 'command', vesselId, command: { kind: 'sasMode', mode: c.mode } };
+    // (Docking, as the shard has it since the server's 4d0f6f94, `ISLAND_COMMANDS`: the island executes the three for the pilot at the helm.)
+    case 'armPort':
+      return { kind: 'command', vesselId, command: { kind: 'armPort', portId: c.portId, armed: c.armed } };
+    case 'undock':
+      return { kind: 'command', vesselId, command: { kind: 'undock', portId: c.portId } };
+    case 'controlPoint':
+      return { kind: 'command', vesselId, command: { kind: 'controlPoint', partKey: c.partKey } };
     case 'velocityReference':
       return { kind: 'reference', vesselId, reference: c.reference };
     default:

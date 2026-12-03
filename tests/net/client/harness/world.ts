@@ -86,8 +86,12 @@ export class Bot {
   /** Every event the view emitted, with the scheduler's time. */
   readonly events: { atMs: number; event: SimEvent }[] = [];
   readonly drawn: DrawnBounds = { ownCoasting: 0, ownThrusting: 0, otherCoasting: 0, otherThrusting: 0, compared: 0, uncompared: 0 };
-  /** Control ticks whose hash was compared with the server's, and those that differed (with the first few). */
-  readonly hashes = { compared: 0, different: 0, queued: 0, first: [] as string[] };
+  /**
+   * Control ticks whose hash was compared with the server's; those that differed WITH NO EXPLANATION (`different`,
+   * with the first few); and those that differ by rule and are counted apart: `atOperation` (an operation of the
+   * server is stamped with the tick itself) and `resting` (the server counts a member's time at rest): `compare`.
+   */
+  readonly hashes = { compared: 0, different: 0, atOperation: 0, resting: 0, queued: 0, first: [] as string[] };
   /**
    * THE PIECES ON SCREEN, HELD AGAINST THE SERVER'S ISLAND AT THE SAME TICK (review 1, finding 5: on the simulation
    * with the pile, contact-docking's 57c41887, a server WELD was counted as "pieces rejoined" and a weld the
@@ -305,8 +309,19 @@ export class Bot {
       }
       this.hashes.compared++;
       if (islandHash(replica.bytesAt(t)!) !== theirs) {
-        this.hashes.different++;
-        if (this.hashes.first.length < 5) this.hashes.first.push(`${replica.islandId}@${t}`);
+        // WHAT A DIFFERENCE IS (review 1, finding 11: the count was recorded, asserted nowhere, and nobody had said what
+        // the ticks were; traced by builder 8 on the 18 solo flights). Two kinds are not the replica's to match:
+        // AN OPERATION STAMPED WITH THE TICK ITSELF (the ring's state of a tick is of before anything stamped with it,
+        // the server's hash of after what its host did to the island there: a member it took out between two passes),
+        // and THE SERVER'S REST COUNT (a craft standing on the ground counts its time at rest towards 'asleep', a
+        // threshold outcome a predicting island never counts: the bytes differ by that one timer). Anything else is
+        // a replica that is not the server's island.
+        if (replica.opAt(t)) this.hashes.atOperation++;
+        else if (server.resting.has(`${replica.islandId}@${t}`)) this.hashes.resting++;
+        else {
+          this.hashes.different++;
+          if (this.hashes.first.length < 5) this.hashes.first.push(`${replica.islandId}@${t}`);
+        }
       }
     }
   }

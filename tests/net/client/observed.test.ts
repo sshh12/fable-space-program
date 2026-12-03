@@ -111,8 +111,16 @@ function hold(o: Observed, profile: ProfileName): void {
   // COASTING BEYOND 20 km: THE BOUND IS 2 m (ARCHITECTURE 13.5 as amended by the lead's decision of 2026-12-03 on
   // request lead-15; within 20 km it stays 1 m). The far band's grid is 1 m and 1 m/s (the wire's `NEAR_COARSE`):
   // a sample alone is up to 0.87 m off, and its velocity carries that much a second; 1.18 m was measured at worst.
+  expect(w.tiers.farCoasting.compared, o.lines).toBeGreaterThan(1000);
   expect(w.tiers.farCoasting.max, o.lines).toBeLessThan(OBSERVED_BOUNDS.farCoasting);
   expect(percentile(w.tiers.farCoasting, 0.99), o.lines).toBeLessThan(1.25);
+  // THREE TIERS THIS FLIGHT HAS NO SAMPLE OF, SAID AND HELD (review 1, finding 11: they compared 0 states and nothing
+  // said so; "1 m coasting within 20 km" read as if this flight held it). Seen from the neighbouring pad the rocket
+  // never coasts within 20 km (it is 180 km up at its engine's end) and is never in the watcher's island. THE
+  // BOUNDS OF THOSE TIERS ARE HELD WHERE THEY HAVE SAMPLES: tests/unit/client/observed.test.ts (a burn watched from
+  // 5 km: near tier, coasting within 20 km, 1 m; from 500 m: one island, 0.05 m coasting and 0.5 m under thrust).
+  // A flight that comes to have samples of one of them fails here: its bound is then to be held here too.
+  for (const tier of ['nearCoasting', 'islandCoasting', 'islandThrusting'] as const) expect(w.tiers[tier].compared, `${tier}: ${o.lines}`).toBe(0);
   // Debris outside every island is the directory's half-second point mass, a straight line between its steps:
   // what is drawn is held to that model's own coarseness, not to a craft's bound.
   expect(percentile(w.tiers.outsideIslands, 0.99), o.lines).toBeLessThan(25);

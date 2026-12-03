@@ -264,7 +264,7 @@ interface SentCommand {
 }
 
 /** The commands that SET a state (given twice they change nothing more): one that is on its way is not sent again. */
-const SETTINGS: ReadonlySet<string> = new Set(['velocityReference', 'sas', 'sasMode', 'rcs', 'fineControl']);
+const SETTINGS: ReadonlySet<string> = new Set(['velocityReference', 'sas', 'sasMode', 'rcs', 'fineControl', 'armPort', 'controlPoint']);
 
 /** What a command of the seat is answered with while the vessel is on the directory's rails (`NetSession.cruising`). */
 const CRUISING = `Not above ${PHYSICS_WARP_RATE}x warp: the vessel is on rails`;
@@ -330,6 +330,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private upOffsetFallback = 0;
   private lag = 0;
   private activeId: string | null = null;
+  /**
+   * The vessel the view was last told the pilot sits in (`syncRoster`: `activeVesselChanged` is told when she is in
+   * another); the vessels the server's `docked` events named as absorbed; a seat that was answered since (an
+   * attach, a spawn); and when a change of the id was first seen that nothing has explained yet.
+   */
+  private toldActive: string | null = null;
+  private readonly absorbed = new Set<string>();
+  private seatTaken = false;
+  private activeChangedAtMs: number | null = null;
   /** The revision of the pilot's vessel as the island last stated it (`syncRoster`: what is kept in view of a craft that is gone carries it). */
   private activeRevision = 0;
   /** The pilot's own craft is gone from her island (`syncRoster`): the view lost it, and the island's stream has ended or ends within a control tick. False again when she sits in a vessel. */
@@ -1222,6 +1231,26 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.plan.patchesDirty = true;
       this.plan.stageInfoDirty = true;
     }
+    // THE PILOT IS IN ANOTHER VESSEL, AND THE VIEW IS TOLD (`activeVesselChanged`), AS A LocalSession TELLS IT (contact-
+    // docking's 2206abb1): when her vessel was ABSORBED by a hard dock (the server's `docked` names it: her vessel is
+    // the assembly from there), when she is seated in a piece while the vessel she sat in goes on without her (an
+    // undock that leaves the assembly's vessel to the other craft: she is in her own craft again, under the id the
+    // snapshots knew), and when she took another seat. NOT when her vessel merely has another id (the piece she
+    // sits in keeps her through an undock and is named for its craft; the base of a dock keeps her and is named
+    // for the assembly): there the snapshots name the new id and nothing is told. Said after the event that made
+    // it so: a change whose `docked` has not been shown yet waits for it (at most `EVENT_WAIT_MS`).
+    if (this.activeId !== this.toldActive && this.activeId !== null && island.member(this.activeId) !== null) {
+      const previous = this.toldActive;
+      const moved = previous !== null && (this.seatTaken || island.member(previous) !== null || this.absorbed.has(previous));
+      const now = this.scheduler.now();
+      if (previous !== null && !moved && this.activeChangedAtMs === null) this.activeChangedAtMs = now;
+      if (previous === null || moved || now - (this.activeChangedAtMs ?? now) >= EVENT_WAIT_MS) {
+        if (moved) this.view.push({ type: 'activeVesselChanged', ut: utOfTick(island.tick), vesselId: this.activeId, previousVesselId: previous! });
+        this.toldActive = this.activeId;
+        this.activeChangedAtMs = null;
+        this.seatTaken = false;
+      }
+    }
     // THE PILOT'S OWN CRAFT IS GONE (review 1, finding 6; request netcode-client-5): the replica's island no longer
     // holds it (an operation of the server ended it: the island names the departure with its NEXT advance, not
     // with the one that applied the operation), or the server said `vesselRemoved` of it (whatever the replica
@@ -1453,6 +1482,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.removed.delete(event.vesselId);
       this.removed.set(event.vesselId, tick);
       if (this.removed.size > 4096) this.removed.delete(this.removed.keys().next().value as string);
+    }
+    if (event.type === 'docked') {
+      // (The vessel a hard dock absorbed: a pilot who sat in it is aboard the assembly, `syncRoster`.)
+      this.absorbed.add(event.absorbedVesselId);
+      if (this.absorbed.size > 256) this.absorbed.delete(this.absorbed.values().next().value as string);
+      this.touch();
     }
     const key = eventKey(event);
     const shown = this.predicted.get(key);
@@ -1850,6 +1885,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         if (this.spawnReq?.reqId === m.reqId) this.spawnReq = null;
         this.net.launchQueue.set(null);
         if (m.result.ok) {
+          // (A seat in another vessel than the one she sat in: the view is told when its island holds it, `syncRoster`.)
+          if (m.result.vesselId !== this.activeId) this.seatTaken = true;
           this.activeId = m.result.vesselId;
           // (A seat: the pilot is aboard again.)
           this.detached = false;
@@ -2062,6 +2099,14 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       toggleLegs: () => seatCommand({ kind: 'legs' }, true),
       toggleLights: () => seatCommand({ kind: 'lights' }),
       setFineControl: (on) => seatCommand({ kind: 'fineControl', on }),
+      // DOCKING (ARCHITECTURE 7.5; request server-persistence-14: the shard takes the three as island commands since
+      // 4d0f6f94, and a pilot over the wire had no way to send them). The island executes them for the pilot at the
+      // helm, and the replica's island takes each as the server's will: a port armed and "control from here" are
+      // switches, shown at once; an undock divides the vessel, a structural command, shown at once only under the
+      // presentation rule (`mayPredict`) and otherwise where the server's answer says.
+      armPort: (portId, armed) => seatCommand({ kind: 'armPort', portId, armed }),
+      undock: (portId) => seatCommand({ kind: 'undock', portId }, true),
+      setControlPoint: (partKey) => seatCommand({ kind: 'controlPoint', partKey }),
       setNavballMode: (mode: NavballMode) => {
         if (!this.replica.island) return refused('No vessel');
         if (mode === 'target' && this.view.target() === null) return refused('No vessel or port target');

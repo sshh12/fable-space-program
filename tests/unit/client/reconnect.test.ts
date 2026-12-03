@@ -98,7 +98,10 @@ describe('reconnect and resume', () => {
     // (The server latches a lost pilot's levers for ten seconds, U16: an outage of five ends before it.)
     expect(f.throttle(), line).toBe(1);
     expect(f.resynced(), line).toBe(0);
-    expect(f.bot.stats.corrections.maxSize, line).toBeLessThan(5);
+    // THE PILOT'S OWN CRAFT IS NOT PUT BACK: with no lever touched the picture flew on what the server flew (the bound
+    // here was "no correction above 5 m": review 1, finding 11, "proves less than its title").
+    expect(f.bot.session.correctionLog.reduce((m, c) => Math.max(m, c.own), 0), line).toBeLessThan(0.5);
+    expect(f.bot.stats.corrections.maxSize, line).toBeLessThan(0.5);
     expect(f.bot.stats.enters - enters, line).toBe(1);
     expect(f.bot.stats.reversals, line).toBe(0);
     expect(f.bot.stats.inputsLost, line).toBe(0);

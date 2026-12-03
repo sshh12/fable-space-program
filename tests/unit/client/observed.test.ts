@@ -148,7 +148,12 @@ describe('a burn watched from 5 km: two islands, the watcher draws the near tier
   // end, steps of 170 m a frame; this case was the expected fail that held it.)
   it('after the engine is off the craft coasts on in the picture without a step, within the coasting bound of the server', () => {
     expect(afterShutdown.get(5000)!.after[0], b.lines).toBeLessThan(0.25);
-    expect(Math.max(b.watch.tiers.nearCoasting.max, b.watch.tiers.farCoasting.max), b.lines).toBeLessThan(OBSERVED_BOUNDS.nearCoasting);
+    // THE NEAR TIER'S COASTING BOUND WITHIN 20 km (ARCHITECTURE 13.5: 1 m), WITH ITS SAMPLES COUNTED (review 1, finding 11:
+    // the whole observed flight of tests/net/client has none of this tier; here the craft coasts 5 km from the
+    // watcher for five seconds after its burn, in an island of its own: every frame of them is compared).
+    expect(b.watch.tiers.nearCoasting.compared - afterShutdown.get(5000)!.coastingBefore, b.lines).toBeGreaterThan(100);
+    expect(b.watch.tiers.farCoasting.compared, b.lines).toBe(0);
+    expect(b.watch.tiers.nearCoasting.max, b.lines).toBeLessThan(OBSERVED_BOUNDS.nearCoasting);
   });
 });
 

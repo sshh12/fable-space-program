@@ -12,7 +12,8 @@
  * Every finished flight is appended to `FLIGHT_REPORT` as one JSON line; a flight already in that file is not
  * flown again. The test prints every line and holds the row: every flight completes; without stalls no
  * correction beyond tolerance at all; with stalls none more than a second after a stall; no reversal, no piece
- * that rejoined, no resync asked.
+ * that rejoined, no resync asked; and (builder 8) NO SETTLED CONTROL TICK WHOSE HASH IS NOT THE SERVER'S but those
+ * that differ by rule, which are counted apart (`faultsOfFlight`).
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -43,6 +44,12 @@ export function faultsOfFlight(r: FlightResult): string[] {
   if (r.reversals > 0) out.push(`${r.reversals} reversal(s): ${r.reversalKeys.join('; ')}`);
   if (r.rejoined > 0 || r.reappeared > 0) out.push(`pieces rejoined in ${r.rejoined} frame(s), ${r.reappeared} vessel(s) drawn again`);
   if (r.resyncsAsked > 0) out.push(`${r.resyncsAsked} resync(s): ${r.resyncReasons.join('; ')}`);
+  // THE REPLICA IS THE SERVER'S ISLAND BIT FOR BIT at every settled control tick (review 1, finding 11: the count was
+  // recorded and held by nothing). Two kinds of tick differ by rule and are counted apart, not held (./harness/world.ts,
+  // `Bot.hashes`): an operation of the server stamped with the tick itself, and the server's rest count of a craft
+  // standing on the ground. A solo flight is contact-free: every other difference is a fault.
+  if (r.hashesDifferent > 0) out.push(`${r.hashesDifferent} of ${r.hashesCompared} settled control ticks whose hash is not the server's, unexplained`);
+  if (r.hashesCompared < 1000) out.push(`only ${r.hashesCompared} settled control ticks were compared`);
   return out;
 }
 

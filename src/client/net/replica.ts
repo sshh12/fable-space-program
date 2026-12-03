@@ -1542,6 +1542,12 @@ export class PredictingReplica {
     return false;
   }
 
+  /** True when the log holds an operation of the server stamped with `tick` (the ring's state of that tick is of before it: `bytesAt`). */
+  opAt(tick: number): boolean {
+    for (const m of this.ops) if (m.tick === tick) return true;
+    return false;
+  }
+
   /** The ticks the ring holds, ascending. */
   ringTicks(): number[] {
     return [...this.ring.keys()].sort((a, b) => a - b);

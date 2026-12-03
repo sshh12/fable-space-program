@@ -55,8 +55,16 @@ export interface FlightResult {
   stalls: number;
   retimed: number;
   inputsLost: number;
+  /**
+   * Settled control ticks whose hash was held against the server's; those that differ WITH NO EXPLANATION (held at
+   * zero by the flight test since builder 8); and those that differ by rule, counted apart (`Bot.hashes`): an
+   * operation of the server stamped with the tick itself, and the server's rest count of a craft standing on
+   * the ground (absent in reports of before builder 8, whose `hashesDifferent` counted all three).
+   */
   hashesCompared: number;
   hashesDifferent: number;
+  hashesAtOperation?: number;
+  hashesResting?: number;
   drawnOwn: number;
   reversals: number;
   reversalKeys: readonly string[];
@@ -144,6 +152,8 @@ export async function fly(defs: DefLibrary, flight: FlightKind, profile: Profile
     inputsLost: stats.inputsLost,
     hashesCompared: bot.hashes.compared,
     hashesDifferent: bot.hashes.different,
+    hashesAtOperation: bot.hashes.atOperation,
+    hashesResting: bot.hashes.resting,
     drawnOwn: Math.max(bot.drawn.ownCoasting, bot.drawn.ownThrusting),
     reversals: stats.reversals,
     reversalKeys: stats.reversalKeys,
@@ -163,5 +173,5 @@ export async function fly(defs: DefLibrary, flight: FlightKind, profile: Profile
 }
 
 export function lineOf(r: FlightResult): string {
-  return `${r.flight} at ${r.profile}: ${r.completed ? 'COMPLETED' : `NOT COMPLETED (${r.failure})`} in ${r.simSeconds.toFixed(0)} s of flight (phases ${r.phases.join(' > ')}); ${r.corrections} corrections, ${r.beyondTolerance} beyond tolerance, largest ${(r.largest * 1000).toFixed(2)} mm; ${r.outsideStalls} of them more than a second after a stall (largest ${(r.largestOutsideStalls * 1000).toFixed(2)} mm; ${r.stalls} units stalled); ${r.resynced} above 5 m; ${r.retimed} re-timed, ${r.inputsLost} levers lost; hashes ${r.hashesCompared - r.hashesDifferent}/${r.hashesCompared}; own craft drawn within ${(r.drawnOwn * 1000).toFixed(3)} mm; reversals ${r.reversals} ${JSON.stringify(r.reversalKeys)}; ${r.enters} islandEnter, ${r.resyncsAsked} resyncs ${JSON.stringify(r.resyncReasons)}; ${r.timeRequests} time requests; ended at ${(r.altitude / 1000).toFixed(1)} km, periapsis ${(r.periapsisAltitude / 1000).toFixed(1)} km, ${r.speedSurface.toFixed(1)} m/s over ground; ${(r.wallMs / 1000).toFixed(0)} s of one core (${TICKS_PER_SECOND} ticks a second)`;
+  return `${r.flight} at ${r.profile}: ${r.completed ? 'COMPLETED' : `NOT COMPLETED (${r.failure})`} in ${r.simSeconds.toFixed(0)} s of flight (phases ${r.phases.join(' > ')}); ${r.corrections} corrections, ${r.beyondTolerance} beyond tolerance, largest ${(r.largest * 1000).toFixed(2)} mm; ${r.outsideStalls} of them more than a second after a stall (largest ${(r.largestOutsideStalls * 1000).toFixed(2)} mm; ${r.stalls} units stalled); ${r.resynced} above 5 m; ${r.retimed} re-timed, ${r.inputsLost} levers lost; hashes: of ${r.hashesCompared} settled control ticks ${r.hashesDifferent} differ unexplained, ${r.hashesAtOperation ?? '?'} at an operation of their own tick, ${r.hashesResting ?? '?'} under the server's rest count; own craft drawn within ${(r.drawnOwn * 1000).toFixed(3)} mm; reversals ${r.reversals} ${JSON.stringify(r.reversalKeys)}; ${r.enters} islandEnter, ${r.resyncsAsked} resyncs ${JSON.stringify(r.resyncReasons)}; ${r.timeRequests} time requests; ended at ${(r.altitude / 1000).toFixed(1)} km, periapsis ${(r.periapsisAltitude / 1000).toFixed(1)} km, ${r.speedSurface.toFixed(1)} m/s over ground; ${(r.wallMs / 1000).toFixed(0)} s of one core (${TICKS_PER_SECOND} ticks a second)`;
 }

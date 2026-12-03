@@ -112,13 +112,29 @@ describe('the picture of a crash at 150 ms', () => {
    * STREAM WITH EVERY POSE STATED (`NET_CONTACT=stated`; counted at the replica's door, `watchOutcomeOrder`).
    * The client is not adapted to either: the outcome wait that tried (3efbd328) is taken out (94200e6c).
    */
-  (COMPACT ? it : it.fails)('seed 6: no frame states a member of which an outcome stamped at or before the frame has not been sent, and the island is never asked for again', () => {
+  /**
+   * ONE ASSERTION PER STREAM, EACH ABLE TO FAIL (builder 8; review 1, finding 11: on the stream with every pose
+   * stated this case stood under `it.fails`, which any throw satisfies: the unit suite was green BECAUSE the
+   * line was missed, and the marker guarded nothing). ON THE COMPACT STREAM the line holds. ON THE STATED-POSE
+   * STREAM the line is NOT that stream's, and what is asserted is what the stream does: it states members of
+   * which an outcome is unsent (counted) and the island is asked for again, WHILE THE ZERO-REVERSAL LINE HOLDS
+   * ALL THE SAME (asserted above for every seed). Should the stated-pose stream stop overtaking its outcomes,
+   * this case fails and says so: the line then holds there too, and the case is the compact one.
+   */
+  it(`seed 6 on the ${COMPACT ? 'COMPACT' : 'STATED-POSE'} stream: ${COMPACT ? 'no frame states a member of which an outcome stamped at or before the frame has not been sent, and the island is never asked for again' : "the stream's known fault is there and counted (frames state members whose outcomes are unsent; the island is asked for again), and nothing is reversed"}`, () => {
     const r = runs.get(6)!;
     const order = r.outcomeOrder!;
     console.log(`seed 6: ${order.outcomes} outcomes heard, ${order.overtaken} of a member that a frame of the outcome's tick or a later one had stated first (by up to ${order.overtakenByTicks} ticks); ${r.resyncsAsked} resyncs asked: ${r.resyncReasons.join('; ').slice(0, 300)}`);
     expect(order.outcomes).toBeGreaterThan(10);
-    expect(order.overtaken, text(r)).toBe(0);
-    expect(r.resyncsAsked, text(r)).toBe(0);
+    if (COMPACT) {
+      expect(order.overtaken, text(r)).toBe(0);
+      expect(r.resyncsAsked, text(r)).toBe(0);
+    } else {
+      expect(order.overtaken, text(r)).toBeGreaterThan(0);
+      expect(r.resyncsAsked, text(r)).toBeGreaterThan(0);
+      expect(r.reversals, text(r)).toBe(0);
+      expect(faultsOf(r), text(r)).toEqual([]);
+    }
   });
 
   /**
