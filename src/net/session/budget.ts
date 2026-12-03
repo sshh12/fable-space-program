@@ -156,6 +156,9 @@ interface Waiting {
   /** A STATE-FORM outcome (a difference against what the replica holds): reliable, in the operations' lane; and the member it is of. */
   state: boolean;
   member: string | null;
+  /** An operation's island and stamp (null for every other record). */
+  opIsland: number | null;
+  opTick: number | null;
 }
 
 export interface BudgetStats {
@@ -191,6 +194,8 @@ export interface BudgetStats {
   /** State-form outcomes taken into the operations' lane, and those let go because too many waited (their member is told to the host: `takeLost`). */
   stateOutcomes: number;
   stateOutcomesLost: number;
+  /** Outcomes dropped because their island was sent whole at a later tick than their stamp. */
+  outcomesDeadAtEnter: number;
 }
 
 export interface BudgetOptions {
@@ -220,6 +225,8 @@ export interface OfferInfo {
   op?: OperationRole | null;
   /** The island of an operation (`op`) or of a frame (`frame`). */
   island?: number | null;
+  /** The stamp of an operation, or the tick of an `islandEnter`: an island sent whole at a tick makes the outcomes of that island stamped before it useless (`offer`). */
+  tick?: number;
   /** A record read in the member list of `island` as it stands where the record arrives (an enter, a key, a delta, a slow message): it never crosses an operation of that island. */
   frame?: boolean;
   /** A control frame (`isControlFrame`): reliable, in the operations' lane in the order offered; it draws no structure reserve. */
@@ -340,7 +347,7 @@ export class DownstreamBudget {
     this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0 };
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0, outcomesDeadAtEnter: 0 };
   }
 
   // The account's part, read and written where it stands (this budget's own account until `adopt`).
@@ -425,7 +432,22 @@ export class DownstreamBudget {
         }
       }
     }
-    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null };
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null };
+    // AN ISLAND SENT WHOLE AT A TICK MAKES ITS OLDER OUTCOMES DEAD WEIGHT (the lead's word of 2026-12-03, from the
+    // client's line: nine islands were sent again in a run, and each whole member that still waited from before
+    // was paid for nothing and arrived after the island it no longer belonged to): the outcomes of that island
+    // that wait for their turn and are stamped before the enter's tick are dropped here. Those in the operations'
+    // lane (pinned ones, state forms) leave BEFORE the enter, in order, and stay.
+    if (info.islandEnter && info.island !== undefined && info.island !== null && info.tick !== undefined) {
+      for (let i = this.outcomes.length - 1; i >= 0; i--) {
+        const o = this.outcomes[i]!;
+        if (o.opIsland === info.island && o.opTick !== null && o.opTick < info.tick) {
+          this.outcomes.splice(i, 1);
+          this.stats.superseded[1]++;
+          this.stats.outcomesDeadAtEnter++;
+        }
+      }
+    }
     if (cls === 1 && info.controlFrame) {
       // A control frame: nothing replaces it, and it keeps its place among the operations (the slot it names
       // is read in the member list they leave).

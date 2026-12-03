@@ -887,7 +887,7 @@ export class ServerSession {
     let op = operationRole(m);
     if (op !== null && alsoNames !== undefined) op = { outcomeOf: op.outcomeOf, names: [...op.names, ...alsoNames.filter((n) => !op!.names.includes(n))] };
     const stateOutcome = m.type === 'islandOp' && m.body.op === 'outcome' && isStateOutcome(m.body.member);
-    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank, stateOutcome });
+    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank, stateOutcome, ...(m.type === 'islandOp' || m.type === 'islandEnter' ? { tick: m.tick } : {}) });
   }
 
   /** Release what the budget allows now (`closing`: everything, the socket is about to close). */

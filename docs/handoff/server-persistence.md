@@ -384,6 +384,19 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   every waiting outcome WHENEVER IT IS OFFERED, a member's before any debris'; the rounds of rule 2 order a
   tier within itself. Until that commit an earlier ROUND went before a later one whatever the rank, so an own
   craft that touched a second into a break-up queued behind every piece of the first second.
+  **AN ISLAND SENT WHOLE AT TICK T DROPS THE OUTCOMES OF THAT ISLAND STAMPED BEFORE T THAT STILL WAIT FOR THEIR
+  TURN IN THE SESSION'S BUDGET** (the lead's word on the client's line at fdde4338; the commit that names the
+  enter): they were whole members paid for nothing, and they arrived AFTER the island they no longer belonged
+  to (the enter is the island's own record and leaves before the waiting outcomes). What is in the operations'
+  lane (pinned outcomes, state forms, every other operation) leaves before the enter, in order, and stays.
+  WHY A SERVER SENDS AN ISLAND AGAIN UNASKED: never by the gateway's choice. The gateway carries what the
+  universe's `HostMessages.take` words, and `take` words an `islandEnter` whenever the island a session's
+  replica was made from is no longer the session's island as it stands: the pilot's vessel is in another
+  island (islands split and merge by reach, and a break-up scatters its pieces), the island has another epoch
+  (a restore, a migration), or the host corrected a pose out of the correction bounds by sending the island.
+  The shard itself calls `resync` in three places only: a session opens, a client asks (`resync`, protocol 7),
+  the islands were migrated. Which of these the nine of the client's run were is the universe's to say
+  (`HostMessages` counts none by cause today: a request worth filing if the count matters).
   2. **THE OUTCOMES LEAVE BY RANK, NEVER BY ARRIVAL**: the pilot's own craft first, then the members by their
      distance from it (between the positions of the last key; a member the key does not hold after those),
      debris and wrecks last (the gateway is told which vessels are by the directory's rows; a harness server may
@@ -1961,6 +1974,28 @@ island of eight to nine members that was gone two seconds after; a watcher seate
 WHAT IT SAYS: a wreck that lies still costs nothing (the island's contact sleeps: contact-docking's law);
 while it breaks the pilot's link carries 12.9 kB/s for five seconds inside its burst, the budget replaces five
 outcomes in six before they leave, and NO OPERATION IS STARVED (the slowest answer 277 ms, asserted under 1.5 s).
+
+**THE SAME WRECK BY THE OUTCOME'S FORM, `COMPACT_OUTCOMES` OFF AND ON** (two runs of the same suite, the outcomes
+as the pilot's client was sent them; the physics of two runs differ: five and seven parts destroyed):
+
+| A craft falling back on its pad after 4 s of thrust | whole members only (15:20Z, f4de7892) | `COMPACT_OUTCOMES=on` (15:22Z, 96994895) |
+|---|---|---|
+| outcomes sent from the fall on: whole members / state forms | 30 (43.6 kB of members) / 0 | 30 (46.6 kB) / **82 (28.4 kB: 346 B each)** |
+| the last outcome arrived, from the first part that broke | 2,152 ms: 65 control ticks | 2,961 ms: 89 control ticks |
+| the pilot's link: B/s over the minute / in the first five seconds / the worst second | 863 / 10,014 / 36.0 kB | **1,614 / 19,015 / 38.8 kB** |
+| ... its island class over the minute | 39.8 kB | 84.4 kB |
+| outcomes released by the budget / replaced before they left | 21 / 31 | 104 / 69 |
+| the watcher's link, B/s over the minute | 395 | 394 |
+| the slowest answer to a command | 291 ms | 293 ms |
+
+WHAT IT SAYS: **ON A WRECK THAT BREAKS UP THE STATE FORM COSTS BYTES TODAY, IT DOES NOT SAVE THEM.** The whole
+members are as many with the form as without (the pieces born of a break and every member with a threshold
+outcome are whole: 30 and 30), and the 82 state forms are differences that the whole form's latest-wins rule
+would have thinned (31 replaced without the form): each is small and none may be dropped, so the first five
+seconds carry 19.0 kB/s where they carried 10.0. What the form buys is in the scenes contact-docking measured
+(a ferry at rest against a station: 230 B where 2,760 were) and in what the client sees (every difference
+arrives, in order). It will buy the break-up when the island's shadow follows a split (contact-docking's
+builder 3): measure this table again then (6, item 0). A drop that breaks nothing is the line under this.
 
 **(3) A THIRTY-PIECE BREAK-UP THROUGH THE SESSION'S BUDGET** (the unit rig, the real `ServerSession` on a
 virtual clock at the default limits; `tests/unit/net/outcomeOrder.test.ts`; a watcher 2 km from thirty members

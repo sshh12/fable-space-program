@@ -477,6 +477,31 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     expect(debris.slice(0, 3)).toContain(Math.min(...debris));
   });
 
+  it('AN ISLAND SENT WHOLE AT A TICK MAKES ITS OLDER OUTCOMES DEAD WEIGHT: three outcomes stamped five ticks before the enter still wait when it is offered: none goes out after it; one stamped after the enter does', () => {
+    const sent: Sent[] = [];
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s), false);
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.push(key(120, 4));
+    for (let t = 1500; t <= 4000; t += 500) gw.at(t);
+    sent.length = 0;
+    for (const k of [1, 2, 3]) gw.push(outcome(k, 480, 700));
+    expect(gw.session.budget.outcomesWaiting).toBe(3);
+    // THE ISLAND WHOLE, at tick 485 (the client asked again, or the universe sent it anew).
+    const enter = sampleOf((g) => randomMessage('islandEnter', g));
+    gw.push({ ...enter, island: ISLAND, tick: 485, members: [0, 1, 2, 3].map(idOf) });
+    expect(gw.session.budget.outcomesWaiting).toBe(0);
+    expect(gw.session.budget.stats.outcomesDeadAtEnter).toBe(3);
+    // A member touches again after it: that outcome is of the island the client holds now.
+    gw.push(outcome(2, 492, 700));
+    for (let t = 4033; t <= 20_000; t += 33) gw.at(t);
+    const types = sent.map((s) => s.type);
+    expect(types).toContain('islandEnter');
+    const outcomes = sent.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op);
+    expect(outcomes.map((o) => o.tick)).toEqual([492]);
+    expect(types.indexOf('islandEnter')).toBeLessThan(types.indexOf('islandOp'));
+  });
+
   it('THE RULE IS A SETTING, OFF BY DEFAULT UNTIL PROTOCOL 9: with it off a key and its deltas name every member while outcomes wait, and the outcomes still leave by rank, the own craft first', () => {
     const sent: Sent[] = [];
     const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s), false);
