@@ -131,6 +131,11 @@ export type PoseQuantiser = (key: KeyVessel, dtTicks: number, cur: PoseState, ou
 export interface KeyFrame {
   message: IslandKeyMessage;
   vesselIds: string[];
+  /**
+   * Members the key would state and does not, because their OUTCOME WAS DUE at the key's tick (`statesPose`): in
+   * no delta against this key either; the next key states them. Absent when there is none.
+   */
+  omitted?: string[];
 }
 
 /**
@@ -201,20 +206,46 @@ function statedInKey(m: IslandMember): boolean {
 }
 
 /**
+ * NO POSE IS SENT OF A MEMBER WHOSE OUTCOME IS DUE (`Island.outcomePending`; the lead's order of 2026-12-03 after
+ * contact-docking's pair pass, c6404a10; landed on that package's 40bc1d25, where the read means what it says).
+ * Contact is the server's alone: a replica solves none, steps the member as if nothing touched it, and is sent
+ * the member WHOLE by the `outcome` operation of the control tick. From the step in which the island finds that
+ * an outcome is due until the step that puts the operation into its report, the pose a key or a delta would
+ * state of the member is a pose the replica is metres a second from: taken as a correction it is beyond the
+ * island's bounds, refused, and the client asks for the island again. A key leaves the member out
+ * (`KeyFrame.omitted`), a delta carries no pose of it (its control state as ever). ALSO AT THE TICK WHOSE OWN
+ * OPERATION SENT THE MEMBER WHOLE (`sentWhole`: an `outcome` or a `replace` stamped with the island's tick): the
+ * operation is the statement, and a frame does not wait where a whole member may (the session layer's budget).
+ * NOT of a member that rests: one held on its body, asleep, or lying against another within the tolerances is
+ * not due (the island's read is false for it), no operation states it, and its pose is the only thing that does.
+ */
+function statesPose(island: Island, m: IslandMember, sentWhole: ((vesselId: string) => boolean) | null): boolean {
+  if (ruleOff('key.outcomePending')) return true;
+  if (sentWhole !== null && sentWhole(m.vessel.id)) return false;
+  return !island.outcomePending(m.vessel.id);
+}
+
+/**
  * `islandKey`: the exact state at the island's tick of every member a key states (`statedInKey`: the stepped
  * ones, and the craft with a pilot at its helm also on rails or at rest, where its pose is the island's own of
  * that tick). Position and velocity are the member's own in the island's frame (offsets from the reference
  * orbit where the island has one), float64; attitude and rates as float32 values; `acc` the proper acceleration
  * of a thrusting member in island axes.
  */
-export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((m: IslandMember) => WireControlState) | null = null): KeyFrame | null {
+export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((m: IslandMember) => WireControlState) | null = null, sentWhole: ((vesselId: string) => boolean) | null = null): KeyFrame | null {
   const h = host.islands.get(islandId);
   if (!h) return null;
   const vessels: KeyVessel[] = [];
   const vesselIds: string[] = [];
+  const omitted: string[] = [];
   for (const m of h.island.members) {
     if (!statedInKey(m)) continue;
     const v = m.vessel;
+    // (Its outcome is due: the operation states it whole, `statesPose`.)
+    if (!statesPose(h.island, m, sentWhole)) {
+      omitted.push(v.id);
+      continue;
+    }
     const a = v.thrust > 0 ? quat.rotate(v.q, v.properAccel) : null;
     vessels.push({
       slot: m.slot,
@@ -227,7 +258,8 @@ export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((
     });
     vesselIds.push(v.id);
   }
-  return { message: { type: 'islandKey', island: islandNumber(islandId), tick: h.island.tick, vessels }, vesselIds };
+  const message: IslandKeyMessage = { type: 'islandKey', island: islandNumber(islandId), tick: h.island.tick, vessels };
+  return omitted.length > 0 ? { message, vesselIds, omitted } : { message, vesselIds };
 }
 
 /**
@@ -237,10 +269,11 @@ export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((
  * stepped (the helm's craft on rails or at rest: `statedInKey`) is in no delta: between two keys it is the
  * function of the tick it always was, and the next key states it again.
  */
-export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFrame, quantise: PoseQuantiser, controlsOf: ((m: IslandMember) => WireControlState) | null = null): IslandDeltaMessage | null {
+export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFrame, quantise: PoseQuantiser, controlsOf: ((m: IslandMember) => WireControlState) | null = null, sentWhole: ((vesselId: string) => boolean) | null = null): IslandDeltaMessage | null {
   const h = host.islands.get(islandId);
   if (!h || h.island.tick < key.message.tick) return null;
-  const stated = h.island.members.filter(statedInKey);
+  // (A member the key left out for its due outcome is in no delta against it, due still or not: `KeyFrame.omitted`.)
+  const stated = key.omitted ? h.island.members.filter((m) => statedInKey(m) && !key.omitted!.includes(m.vessel.id)) : h.island.members.filter(statedInKey);
   // (The same members at the same slots: a member that came or went, stepped or not, moves the slots; one that
   // began to be stepped, or took a pilot, is not in the key.)
   if (stated.length !== key.vesselIds.length || stated.some((m, i) => m.vessel.id !== key.vesselIds[i] || m.slot !== key.message.vessels[i]!.slot)) return null;
@@ -250,15 +283,17 @@ export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFram
     island: key.message.island,
     tick: h.island.tick,
     keyTick: key.message.tick,
-    vessels: stated.flatMap((m, i) => {
+    vessels: stated.flatMap((m, i): IslandDeltaMessage['vessels'] => {
       if (m.mode !== 'integrated') return [];
       const slot = m.slot;
-      const pose = {} as DeltaPose;
-      quantise(key.message.vessels[i]!, dt, poseOf(m), pose);
       const now = controlsOf ? controlsOf(m) : wireControlsOf(h.island, m);
       const was = key.message.vessels[i]!.controls;
       const same = (Object.keys(now) as (keyof WireControlState)[]).every((k) => (k === 'sasHold' ? JSON.stringify(now.sasHold) === JSON.stringify(was.sasHold) : now[k] === was[k]));
-      return { slot, pose, controls: same ? null : now, partFast: null, contact: null };
+      // (Its outcome is due: no pose, `statesPose`; its control state when it changed, as a control frame carries it.)
+      if (!statesPose(h.island, m, sentWhole)) return same ? [] : [{ slot, pose: null, controls: now, partFast: null, contact: null }];
+      const pose = {} as DeltaPose;
+      quantise(key.message.vessels[i]!, dt, poseOf(m), pose);
+      return [{ slot, pose, controls: same ? null : now, partFast: null, contact: null }];
     }),
   };
 }
@@ -1194,6 +1229,8 @@ interface IslandLog {
   /** (batch number, island tick) at the control-tick writes that are not durable yet, and the tick up to which the island is. */
   written: { seq: number; tick: number }[];
   durableTick: number;
+  /** The members an `outcome` or a `replace` operation of the latest stamp sent whole, with that stamp (`statesPose`). */
+  whole: { tick: number; ids: string[] };
 }
 
 interface Feed {
@@ -1248,7 +1285,7 @@ export class HostMessages implements HostListener {
 
   private log(islandId: string): IslandLog {
     let l = this.logs.get(islandId);
-    if (!l) this.logs.set(islandId, (l = { ops: new Trail(), controls: new Trail(), uncarried: new Trail(), pending: [], written: [], durableTick: -1 }));
+    if (!l) this.logs.set(islandId, (l = { ops: new Trail(), controls: new Trail(), uncarried: new Trail(), pending: [], written: [], durableTick: -1, whole: { tick: -1, ids: [] } }));
     return l;
   }
 
@@ -1308,7 +1345,22 @@ export class HostMessages implements HostListener {
     const h = this.host.islands.get(islandId);
     if (!h) return;
     const l = this.log(islandId);
-    for (const op of ops) l.ops.push(islandOpOf(this.host, islandId, op, ++h.opSeq));
+    for (const op of ops) {
+      l.ops.push(islandOpOf(this.host, islandId, op, ++h.opSeq));
+      // (The members an operation of the latest stamp sent whole: no key and no delta of that tick states their pose, `statesPose`.)
+      if (op.body.op !== 'outcome' && op.body.op !== 'replace') continue;
+      if (l.whole.tick !== op.tick) l.whole = { tick: op.tick, ids: [] };
+      l.whole.ids.push(op.vesselId);
+    }
+  }
+
+  /** True when an operation stamped with the island's tick sent the member whole (`IslandLog.whole`); null when none did. */
+  private sentWhole(islandId: string): ((vesselId: string) => boolean) | null {
+    const h = this.host.islands.get(islandId);
+    const l = this.logs.get(islandId);
+    if (!h || !l || l.whole.tick !== h.island.tick) return null;
+    const ids = l.whole.ids;
+    return (vesselId) => ids.includes(vesselId);
   }
 
   /**
@@ -1842,7 +1894,7 @@ export class HostMessages implements HostListener {
   key(accountId: string): SessionKey | null {
     const islandId = this.islandOf(accountId);
     if (islandId !== null && !this.operationsTaken(accountId, islandId)) return null;
-    const frame = islandId !== null ? islandKeyOf(this.host, islandId, this.controlsNow(islandId)) : null;
+    const frame = islandId !== null ? islandKeyOf(this.host, islandId, this.controlsNow(islandId), this.sentWhole(islandId)) : null;
     if (!frame) return null;
     const ownVesselId = this.u.pilots.get(accountId)?.vesselId ?? null;
     const at = ownVesselId !== null ? frame.vesselIds.indexOf(ownVesselId) : -1;
@@ -1853,7 +1905,7 @@ export class HostMessages implements HostListener {
   delta(accountId: string, key: KeyFrame, quantise: PoseQuantiser): IslandDeltaMessage | null {
     const islandId = this.islandOf(accountId);
     if (islandId !== null && !this.operationsTaken(accountId, islandId)) return null;
-    return islandId !== null && islandNumber(islandId) === key.message.island ? islandDeltaOf(this.host, islandId, key, quantise, this.controlsNow(islandId)) : null;
+    return islandId !== null && islandNumber(islandId) === key.message.island ? islandDeltaOf(this.host, islandId, key, quantise, this.controlsNow(islandId), this.sentWhole(islandId)) : null;
   }
 
   /**
