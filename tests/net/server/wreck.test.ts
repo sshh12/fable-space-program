@@ -93,12 +93,15 @@ describe('a wreck on a pad through the gateway: combined shape, host stack, one 
       await sleep(THRUST_S * 1000);
       pilot.input(levers(0), pilot.tickNow()! + LEAD_TICKS, null);
       const tClosed = performance.now();
-      const destroyedAt = await until('the first part of the falling craft to break', () => pilot.of('event').some((m) => m.event.type === 'partDestroyed'), 90_000, 20).then(
+      // (`WRECK_MUST_BREAK=0`: a fall that breaks nothing is measured all the same, from twelve seconds after the
+      // throttle closed: a hard landing whose contacts are told without a part lost.)
+      const mustBreak = process.env.WRECK_MUST_BREAK !== '0';
+      const destroyedAt = await until('the first part of the falling craft to break', () => pilot.of('event').some((m) => m.event.type === 'partDestroyed'), mustBreak ? 90_000 : 12_000, 20).then(
         () => performance.now(),
         () => null,
       );
-      report.fall = { brokeAfterTheThrottleClosedMs: destroyedAt === null ? null : Math.round(destroyedAt - tClosed) };
-      expect(destroyedAt, 'the craft came down and a part broke (a wreck): lengthen WRECK_THRUST_S if it settled whole').not.toBeNull();
+      report.fall = { brokeAfterTheThrottleClosedMs: destroyedAt === null ? null : Math.round(destroyedAt - tClosed), contactOutcomesBeforeTheWatch: pilot.of('islandOp').filter((m) => m.body.op === 'outcome').length };
+      if (mustBreak) expect(destroyedAt, 'the craft came down and a part broke (a wreck): lengthen WRECK_THRUST_S if it settled whole, or WRECK_MUST_BREAK=0').not.toBeNull();
 
       // ---- THE MINUTE: each link by the gateway's account of its budget, once a second; a command of each every five.
       const commands: { who: string; atS: number; answerMs: number | null; ok: boolean | null; reason: string | null }[] = [];

@@ -2004,6 +2004,31 @@ where there were 3.8. THE SITE'S GROUND IS NOT IN THE PASS: its load runs beside
 that then carried the request was 83 ms, against 55 to 72 ms for a spawn on a held site. **WHAT IS LEFT OF A
 RESERVATION POINT IS THE SPAWN'S OWN PASS, 55 TO 83 ms ON ANY SITE** (6, item 2).
 
+**(5) THE KILL POINTS: SEEDS 90 TO 199 WITH THE ROW'S 250 ms ASSERTED AND THE ISLAND'S STATE HELD TO THE STORE
+REPLAYED OUTSIDE THE PROCESS** (`kill.test.ts`, 18 seeds a run, each run on the server processes of the commit
+named, the default rules, `BATCH_MS` 250 with the new schedule; out/scratch/server-persistence/kill-<from>-<to>.json;
+the replay ran the working tree's src/sim and src/universe, in which other builders had uncommitted edits at
+every run, and agreed all the same):
+
+| Seeds | When, commit | Clean | The losses of the 12 seated points, ms | of them the six reservation points | The replay agrees | The writer |
+|---|---|---|---|---|---|---|
+| 90 to 107 | 14:33Z, 7d927906 | 18 of 18 | 0, 25, 33, 75, 83, 125, 142, 167, 200, 225, 233, 233 | 25, 75, 83, 233, 0, 233 | 18 of 18 | 4.54 transactions a second, commit p99 9.7 ms |
+| 108 to 125 | 14:53Z, 5da2599a | 18 of 18 | 33, 33, 42, 75, 92, 92, 108, 133, 142, 142, 175, 175 | 142, 92, 133, 42, 142, 75 | 18 of 18 | 4.57, 10.2 ms |
+| 126 to 143 | 15:06Z, 15dd71bc | 18 of 18 | -33, 0, 33, 33, 42, 58, 75, 108, 142, 142, 158, 167 | -33, 42, 33, 158, 142, 0 | 18 of 18 | 4.55, 10.5 ms |
+| 144 to 161 | 15:21Z, f4de7892 | 18 of 18 | -33, 25, 25, 42, 58, 75, 92, 125, 133, 142, 167, 175 | 125, 25, 75, 92, 133, 175 | 18 of 18 | 4.56, 10.0 ms |
+| 162 to 179 | 15:36Z, 96994895 | 18 of 18 | -33, 0, 33, 33, 50, 67, 108, 117, 133, 133, 167, 200 | 33, 33, 133, 108, 117, 0 | 18 of 18 | 4.56, 9.3 ms |
+| 180 to 199 | THE LINE UNDER THIS TABLE | | | | | |
+
+(-33: the store was a control tick AHEAD of the last frame the client had been sent.) WHAT IT SAYS, FOR SEEDS 90
+TO 179: **90 OF 90 CLEAN; THE LARGEST LOSS 233 ms; NO RESERVATION POINT PAST 250 ms** (the thirty of them: 233 at
+most, where three of the 36 before the cure lost 300 to 325); every restore exact; every transition whole or
+absent (reservations: 23 whole, 7 absent; claims: 21 seated, 9 not seated); no acknowledged input lost; and AT
+EVERY ONE OF THE 90 POINTS the islands the new process restored are, by tick and hash, the store's last durable
+checkpoint replayed through its journal in the suite's own process, no vessel in two islands' checkpoints or in
+a checkpoint and by value. No part was destroyed in any flight (they end at T+45 s; the slice's collision is at
+T+57 s). THE ROW'S COUNT: seeds 0 to 89 by builders 4 to 7 (three reservation points past 250 ms: seeds 31, 58,
+82, on the old schedule, and without the replay), seeds 90 to 179 here.
+
 **(6) REVIEW 1'S REST, each with its case** (unit: tests/unit/server/review1.test.ts, admission.test.ts,
 api.test.ts; stack: the suite named):
 
