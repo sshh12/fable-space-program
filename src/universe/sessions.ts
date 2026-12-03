@@ -198,8 +198,10 @@ export function socketLost(u: UniverseCore, accountId: string, restart = false):
   padSocketLost(u, accountId);
   if (!rec || !clock || pilot.holding) return;
   const island = islandOf(u, rec);
-  // (An island held for its pilots after a restart: its timers of U16 do not start here.)
-  const held = restart && island !== null && island.heldFor.has('pilots') && !ruleOff('restart.latch');
+  // (An island held for its pilots after a restart: its timers of U16 do not start here. Nor those of an island
+  // that is held for a host that is gone, 15.4: it does not move, and the latch of a flight that stands would be
+  // stamped at the tick it is restored at, into a burn its pilot may be back at by then. The grace runs.)
+  const held = island !== null && ((restart && island.heldFor.has('pilots')) || island.heldFor.has('host')) && !ruleOff('restart.latch');
   timerInput(u, pilot, 'socketLost');
   if (isSolo(u, pilot, rec, island)) {
     if (!ruleOff('U16.latch') && !held) u.arm(`latch:${accountId}`, u.up + d.soloLatchTime * 1000, LOST_TIMER, accountId, 'latchEnd');

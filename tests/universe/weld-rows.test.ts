@@ -18,6 +18,7 @@
  */
 import { describe, expect } from 'vitest';
 import type { AdvanceReport, MergedFragment } from '@/sim/island';
+import { isRetired } from '@/universe/lineage';
 import { rulesWith } from './fixtures';
 import { FERRY, hostRig } from './hostRig';
 import { rule } from './mutation';
@@ -57,15 +58,79 @@ describe('the directory\'s rows follow a weld of debris (request universe-direct
     // THE LINEAGE of every welded piece that had a row: a tombstone that names the vessel its parts went into, and so on to a vessel of the island.
     const followed = [...new Set(welds.map((w) => w.vesselId))].filter((id) => hadRow.has(id));
     expect(followed.length).toBeGreaterThan(0);
+    // (AN ID IS WELDED ONCE: the island never issues the id of a welded piece again, so every weld names another row.)
+    expect(new Set(welds.map((w) => w.vesselId)).size).toBe(welds.length);
+    const destroyed = new Set(rg.fates.map((x) => x.vesselId));
+    let live = 0;
     for (const id of followed) {
       const row = rg.u.vessels.get(id)!;
       expect(row.status, id).toBe('tombstone');
-      // (The vessel its parts went into when its row was a vessel's: the first weld of that id.)
+      expect(isRetired(row), `${id} is the row of a piece a weld ended`).toBe(true);
+      // (The vessel its parts went into: the one weld of that id.)
       expect(row.mergedInto, id).toBe(welds.find((w) => w.vesselId === id)!.intoVesselId);
       expect(row.crafts, id).toEqual([]);
+      // ITS LINEAGE ENDS AT A VESSEL OF THE ISLAND, OR AT ONE THAT WAS DESTROYED SINCE (a piece welded into a stage
+      // that hit the ground a second later: whatever pointed at the piece now points at nothing, which is true).
       const end = rg.u.vessel(id);
-      expect(end !== null && members.includes(end.id), `${id} leads to ${end?.id}`).toBe(true);
+      if (end !== null) {
+        expect(members, `${id} leads to ${end.id}`).toContain(end.id);
+        live++;
+        continue;
+      }
+      let last = row;
+      for (let next = rg.u.vessels.get(last.mergedInto!); next; next = next.mergedInto !== null ? rg.u.vessels.get(next.mergedInto) : undefined) last = next;
+      expect(last.status, `the chain of ${id} ends at a tombstone`).toBe('tombstone');
+      expect(rg.u.vessels.has(last.mergedInto!), `the vessel ${last.mergedInto} that ${id} ends at has no row`).toBe(false);
+      expect(destroyed.has(last.mergedInto!), `${id} ends at ${last.mergedInto}, which the island reported destroyed`).toBe(true);
     }
+    expect(live, 'welded pieces whose lineage ends at a vessel of the island').toBeGreaterThan(0);
+    rg.host.dispose();
+  }, 120_000);
+
+  // REQUEST contact-docking-2, SECTION 3, AS THE ISLAND FLIES IT SINCE ITS 3a66d9f1 (the island retires the id of a
+  // welded piece and issues the next generation for a piece that breaks off later under the same root part). Until
+  // then the island issued `alpha~vela-2v` twice, for two craft, and the directory reopened the first one's
+  // tombstone: the lineage of the first was gone. NOW THE TWO ARE TWO ROWS, each with its own lineage, and the
+  // directory itself never lets a row a weld ended be borne again (`lineage.isRetired`), whoever says the id.
+  rule('lineage.retired', 'A WELD, THEN A BREAK UNDER THE SAME ROOT: the second piece bears the next generation of the id and has a row of its own; the first row stays the tombstone of the first piece, with its lineage; and a vessel born under an id a weld retired is refused by the directory, the tombstone untouched', async () => {
+    const rg = await hostRig(rulesWith({ docking: { islandVesselBudget: 6 } }), { recordOps: true, padDuties: false });
+    rg.parked('alpha', 'ann', 0, undefined, FERRY);
+    rg.parked('beta', null, 60, undefined, FERRY, -150);
+    const { islandId } = rg.seat('ann', 'alpha');
+    const welds: MergedFragment[] = [];
+    rg.host.listener = {
+      ...rg.host.listener,
+      advanced: (id: string, report: AdvanceReport) => {
+        if (id === islandId && report.merged) welds.push(...report.merged);
+      },
+    };
+    await rg.fly(8);
+    // The flight of the request: one root part bore two pieces, the second after the first was welded away.
+    const generations = welds.map((w) => w.vesselId).filter((id) => /~\d+$/.test(id));
+    expect(generations.length, `the welds: ${welds.map((w) => `${w.vesselId} > ${w.intoVesselId}`).join(', ')}`).toBeGreaterThan(0);
+    const second = generations[0]!;
+    const first = second.replace(/~\d+$/, '');
+    const firstWeld = welds.find((w) => w.vesselId === first)!;
+    const secondWeld = welds.find((w) => w.vesselId === second)!;
+    expect(firstWeld, `${first} was welded before ${second} came to be`).toBeDefined();
+    expect(welds.indexOf(firstWeld)).toBeLessThan(welds.indexOf(secondWeld));
+    // TWO ROWS, TWO LINEAGES: neither took the other's place.
+    const a = rg.u.vessels.get(first)!;
+    const b = rg.u.vessels.get(second)!;
+    expect(a).toMatchObject({ status: 'tombstone', mergedInto: firstWeld.intoVesselId });
+    expect(b).toMatchObject({ status: 'tombstone', mergedInto: secondWeld.intoVesselId });
+    expect(isRetired(a) && isRetired(b)).toBe(true);
+    expect(a.lineageTick!).toBeLessThan(b.lineageTick!);
+    // THE DIRECTORY'S OWN LINE: a vessel born under the retired id (an island that knows nothing of the weld) is refused, and said.
+    const record = rg.u.islands.get(islandId)!;
+    const logs = (): number => rg.u.effects.filter((e) => e.kind === 'log' && e.what === 'born').length;
+    const before = logs();
+    const lineage = { mergedInto: a.mergedInto, lineageTick: a.lineageTick };
+    const born = rg.u.holder.born(islandId, { id: first, kind: 'debris', crafts: [], bodyId: record.bodyId, landed: false, r: { x: 7e6, y: 0, z: 0 }, v: { x: 0, y: 7500, z: 0 }, radius: 1, massKg: 10 }, record.epoch);
+    expect(born, 'a row a weld ended is never reopened by another craft').toBeNull();
+    expect(logs() - before).toBe(1);
+    expect({ status: a.status, mergedInto: a.mergedInto, lineageTick: a.lineageTick }).toEqual({ status: 'tombstone', ...lineage });
+    expect(record.vessels.has(first)).toBe(false);
     rg.host.dispose();
   }, 120_000);
 });

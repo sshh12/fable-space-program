@@ -11,8 +11,9 @@
  *   as it runs      a host over a proxy that throws at any other member (`strictPort`) flies two pilots under
  *                   thrust beside parked ships with the range's duties on, is killed and restored, and ends in
  *                   the state of the host that was handed the `Universe` itself;
- *   by its size     67 members: the 63 a host reaches (three of them a holder's `docked`, `undocked` and `welded`,
- *                   requests universe-directory-28 and -26), and the four the island's stream asks of the one writer and
+ *   by its size     68 members: the 64 a host reaches (four of them a holder's `docked`, `undocked`, `welded` and
+ *                   `restored`: requests universe-directory-28, -26 and -25 item 3, the first report of a host
+ *                   that restored the islands of one that was gone), and the four the island's stream asks of the one writer and
  *                   of its time where the host stands (`DIRECTORY_PORT_STREAM`: request universe-directory-25).
  *                   A member more or less changes the number in this file.
  *
@@ -47,12 +48,12 @@ const HANDED_TO: Record<string, readonly string[]> = {
 };
 
 describe('the directory port: what a host reaches of its directory (the seam, stages 1 and 2)', () => {
-  it('has 67 members: 30 calls, 20 tables and fields (four of them the stream\'s), 17 calls of a holder', () => {
+  it('has 68 members: 30 calls, 20 tables and fields (four of them the stream\'s), 18 calls of a holder', () => {
     expect(DIRECTORY_PORT_CALLS.length).toBe(30);
     expect(DIRECTORY_PORT_FIELDS.length).toBe(20);
-    expect(DIRECTORY_PORT_HOLDER_CALLS.length).toBe(17);
-    expect(DIRECTORY_PORT_MEMBERS.length).toBe(67);
-    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(67);
+    expect(DIRECTORY_PORT_HOLDER_CALLS.length).toBe(18);
+    expect(DIRECTORY_PORT_MEMBERS.length).toBe(68);
+    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(68);
     expect([...DIRECTORY_PORT_STREAM]).toEqual(['durableSeq', 'up', 'wall', 'writeSeq']);
     for (const member of DIRECTORY_PORT_STREAM) expect(DIRECTORY_PORT_FIELDS).toContain(member);
   });
@@ -102,9 +103,10 @@ describe('the directory port: what a host reaches of its directory (the seam, st
     // index, the mirror keeps in the directory's order: src/universe/mirror.ts, `patchSet`, `patchMap`.)
     const source = code(HOST_SOURCE);
     expect(source.match(/(?<![\w.$])(?:this\.)?u\.(?:islands|vessels|clocks)\.(?:values|keys|entries|forEach)\b|\bof (?:this\.)?u\.(?:islands|vessels|clocks)\b/g) ?? []).toEqual([]);
-    // The sessions: who is aboard (collected, then sorted by account) and whether any pilot looks at a vessel.
+    // The sessions: who is aboard (collected, then sorted by account), whether any pilot looks at a vessel, and
+    // whether any pilot is aboard an island (`crewed`: an island with nobody aboard catches up by itself).
     const walks = source.match(/for \(const p of (?:this\.)?u\.pilots\.values\(\)\)[^\n]*/g) ?? [];
-    expect(walks.length).toBe(3);
+    expect(walks.length).toBe(4);
     for (const walk of walks) expect(/accountIds\.push\(p\.accountId\)|return true;/.test(walk), walk).toBe(true);
     expect((source.match(/accountIds\.sort\(\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
   });

@@ -94,10 +94,41 @@ export function mirrorPort(u: Universe, options: { polls?: 'known' | 'asked'; ve
         },
   });
   made = port;
-  endpoint.attach((q) => structuredClone(port.asked(structuredClone(q))));
+  // (A host whose isolate ended answers nothing: as a transport over two threads answers for it, `hostDied`.)
+  endpoint.attach((q) => (DEAD.has(port) ? (q.ask === 'unwritten' ? false : null) : structuredClone(port.asked(structuredClone(q)))));
   if (!options.alone) directoryBeside(port, u);
   ENDS.set(port, { endpoint, port });
   return port;
+}
+
+/** The mirrors whose host is dead (`hostDied`). */
+const DEAD = new WeakSet<MirrorPort>();
+
+/**
+ * THE ISOLATE OF THE HOST BEHIND THIS PORT HAS ENDED AND THE DIRECTORY LIVES (ARCHITECTURE 15.4; src/universe/
+ * hostGone.ts): nothing of the host is asked again. Over a mirror the directory's question for its part of a batch
+ * is answered as a transport answers for an isolate that ended (nothing); in process the directory's `hostWrites`
+ * is let go. The host itself is not touched: what it "still says" is the test's to say.
+ */
+export function hostDied(port: DirectoryPort, u: Universe): void {
+  const ends = ENDS.get(port);
+  if (ends) DEAD.add(ends.port);
+  else u.hostWrites = null;
+}
+
+/**
+ * THE STREAM OF A SUITE'S SESSIONS GOES ON OVER THE HOST THAT RESTORED THE ISLANDS (`HostMessages.rehost`): the
+ * stream of the new host, made where that host stands (`messagesOver`), in the place of the dead one's; the
+ * directory's documents and the join are the ones the sessions were told by.
+ */
+export function rehostOver(feed: HostMessages, host: UniverseHost, options: MessagesOptions = {}): void {
+  const ends = mirrorEnds(host.u);
+  if (!ends || directoryOf(host) !== null) {
+    feed.rehost(host);
+    return;
+  }
+  ends.endpoint.listen((effect, at) => feed.documents.effect(effect, at));
+  feed.rehost(new IslandStream(host, { ...options, told: (effect, at) => ends.port.told(effect, at) }));
 }
 
 /**

@@ -10,7 +10,8 @@
 import type { PadState, RemovedShip, TimeOffer, TimeRequest, UniverseRules } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
 import { cancelSpawn, flownTo, padCleared, padStates, padVehicleGone, padsOf, rangeSafety, recoverResting, rulesChanged, spawn, withdrawPad, type SpawnAnswer } from './pads';
-import type { InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget, StoredUniverse } from '@/core/contracts/universe';
+import type { DirectoryWrite, InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget, StoredUniverse } from '@/core/contracts/universe';
+import { hostGone, restoredIslands, type HostGone, type IslandRestored, type RestoredIsland } from './hostGone';
 import { timerKind } from './timers';
 import type { Vec3 } from '@/core/math/vec3';
 import { fallBehind, holdsAgain, rejoin, rejoinOffer } from './behind';
@@ -52,8 +53,8 @@ export function restoreUniverse(deps: UniverseDeps, stored: StoredUniverse): Uni
   return new Universe(deps, stored);
 }
 
-/** Why an island is behind its clock (U18). */
-export type BehindCause = 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge';
+/** Why an island is behind its clock (U18). `host`: the isolate that flew it was gone and the flight was restored (15.4; ./hostGone.ts: the directory's own cause, no holder says it). */
+export type BehindCause = 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' | 'host';
 
 /**
  * THE CALLS OF A HOLDER OF ISLANDS (6.1): what a host, or the RPC of a shard, calls on the directory about an
@@ -99,6 +100,15 @@ export interface HolderCalls {
   welded(islandId: string, vesselId: string, intoVesselId: string, tick: number, epoch: number): VesselRec | null;
   fallBehind(islandId: string, rate: number, why: BehindCause, epoch: number): ClockRec | null;
   holdsAgain(islandId: string, epoch: number): void;
+  /**
+   * THE FIRST REPORT OF THE HOLDER THAT RESTORED THESE ISLANDS AFTER THEIR HOST WAS GONE (15.4; ./hostGone.ts,
+   * `restoredIslands`; request universe-directory-25, item 3): each island as it stands at its last durable
+   * batch, with the epoch `Universe.hostGone` gave it. The directory follows each back (its tick and its members'
+   * states though they are earlier than the record's, a member with no row entered again, a row that is no
+   * member rolled back, the seats made one) and releases it: behind its clock by the outage. One answer per
+   * island, in the order given; an island that is not held for a host that is gone is answered `ok: false`.
+   */
+  restored(islands: readonly RestoredIsland[]): IslandRestored[];
 }
 
 /** The calls of the directory's own side that a holder makes through `Universe.holder`, with its epoch. */
@@ -351,7 +361,47 @@ export class Universe extends UniverseCore {
     welded: (islandId, vesselId, intoVesselId, tick, epoch) => (this.holds(islandId, epoch, 'welded') && this.vessels.get(vesselId)?.islandId === islandId ? this.weld(vesselId, intoVesselId, tick) : null),
     fallBehind: (islandId, rate, why, epoch) => (this.holds(islandId, epoch, 'fallBehind') ? this.fallBehind(islandId, rate, why) : null),
     holdsAgain: (islandId, epoch) => void (this.holds(islandId, epoch, 'holdsAgain') && this.holdsAgain(islandId)),
+    // (Each island with its epoch: an old one is refused and journaled where the island is looked at, `restoredIslands`.)
+    restored: (islands) => this.done(restoredIslands(this, islands)),
   };
+
+  /**
+   * THE HOST THAT HELD THESE ISLANDS IS GONE, AND THE DIRECTORY LIVES (15.4, "a worker isolate dying"; request
+   * universe-directory-25, item 3; ./hostGone.ts has the rule whole). The server names the islands the dead
+   * isolate held. Each is FENCED (a new epoch: whatever the dead host still says is refused and journaled) and
+   * HELD FOR ITS HOST, NOT ENDED (`heldFor: 'host'`: no plan steps it, the seats stand, a pilot aboard is on a
+   * clock of her own that stands, with the held text); what the dead host had written since the last batch is
+   * taken out of the pending one, so the store holds every island as that batch left it. `restoreHost(options,
+   * stored, { islands })` then makes those islands again in another isolate, and its first report
+   * (`holder.restored`) is where the directory follows them back and releases them.
+   *
+   * `unbatched`: the dead host's writes since the last batch as its endpoint counted them (`DirectoryEndpoint.
+   * hostGone` passes them: a second host on this directory keeps what IT has not batched); left out, the host
+   * stood in this isolate and every write of a host's part that waits is its own.
+   */
+  hostGone(islandIds: readonly string[], unbatched: ReadonlySet<DirectoryWrite> | null = null): HostGone {
+    return this.done(hostGone(this, islandIds, unbatched));
+  }
+
+  /**
+   * THE FENCE ON WHAT A HOLDER WRITES (6.1: "writes ... that carry an old epoch are rejected"): a row of an
+   * island's journal and a checkpoint state the epoch their writer holds the island at, and one that is not the
+   * epoch in force is in no batch: refused, and journaled as every refused call is. (A host that is gone may have
+   * a write under way when its islands are fenced, and a second copy of it writes for as long as it lives: a
+   * restore reads the journal, so nothing of theirs may be in it.) The directory's own rows carry the epoch in
+   * force; a row of an island the directory no longer holds (its close) has none to be held against.
+   */
+  override write(w: DirectoryWrite): void {
+    if ((w.kind === 'journal' && w.row.kind !== 'refused') || w.kind === 'checkpoint') {
+      const said = w.kind === 'journal' ? w.row : w.checkpoint;
+      const island = this.islands.get(said.islandId);
+      if (island && island.epoch !== said.epoch && !ruleOff('fence.writes')) {
+        refusedCall(this, island, said.epoch, w.kind);
+        return;
+      }
+    }
+    super.write(w);
+  }
 
   /** True when the caller holds the island at `epoch`; else the refusal is journaled (`refusedCall`). */
   private holds(islandId: string | null, epoch: number, call: string): boolean {

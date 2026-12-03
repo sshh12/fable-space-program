@@ -101,8 +101,8 @@ export const DIRECTORY_PORT_CALLS = [
 /** The calls that take or give a record: stated with the record as a host has it. */
 type RecordCall = 'islandRec' | 'localState' | 'ownersOf' | 'stateAt' | 'tickOf';
 
-/** THE CALLS OF A HOLDER (17 of the 18 of `HolderCalls`; a host never says `commit`: the directory commits a reservation itself): each with the epoch at which the host holds the island. */
-export const DIRECTORY_PORT_HOLDER_CALLS = ['absorb', 'acceptInput', 'admit', 'born', 'completeMerge', 'decideMerge', 'docked', 'fallBehind', 'holdsAgain', 'release', 'report', 'reserve', 'split', 'toPassive', 'toReduced', 'undocked', 'welded'] as const;
+/** THE CALLS OF A HOLDER (18 of the 19 of `HolderCalls`; a host never says `commit`: the directory commits a reservation itself): each with the epoch at which the host holds the island. */
+export const DIRECTORY_PORT_HOLDER_CALLS = ['absorb', 'acceptInput', 'admit', 'born', 'completeMerge', 'decideMerge', 'docked', 'fallBehind', 'holdsAgain', 'release', 'report', 'reserve', 'restored', 'split', 'toPassive', 'toReduced', 'undocked', 'welded'] as const;
 
 /**
  * THE TABLES AND FIELDS (20): what a host reads of the directory's records, the two it sets (`hostJournals`,

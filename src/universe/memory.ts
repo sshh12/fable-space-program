@@ -109,6 +109,17 @@ export class MemoryStorage implements UniverseStorage {
     }
   }
 
+  /**
+   * THE STORE LOSES WHAT IT TOOK AND HAD NOT MADE DURABLE (`lag`): a store that failed before it committed. The
+   * batches are gone from what a restart reads for good; how many. (What a test of 15.1's `provisional` stands on:
+   * something a session was shown of a batch that never became durable.)
+   */
+  lose(): number {
+    const n = this.taken.length;
+    this.taken.length = 0;
+    return n;
+  }
+
   /** What is durable, as a restart reads it; null when nothing was written, or when this store keeps no state (`limit`). The answer is the caller's own copy. */
   read(): StoredUniverse | null {
     return this.state && this.state.seq > 0 ? copyStored(this.state) : null;

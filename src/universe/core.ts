@@ -723,6 +723,22 @@ export class UniverseCore {
   }
 
   /**
+   * WHAT WAITS FOR THE NEXT BATCH AND IS TAKEN OUT OF IT AGAIN (15.4, a host that is gone: `hostGone.hostGone`): the
+   * writes `match` names leave the pending batch, in order, and are returned. A batch is the directory and its
+   * islands AT ONE MOMENT (`hostWrites`): what a host had said of its islands since the last batch, and can no
+   * longer complete with its own part, is in no batch at all, so the store holds those islands as their last
+   * batch left them. Nothing that was handed to the store is touched.
+   */
+  withdraw(match: (w: DirectoryWrite) => boolean): DirectoryWrite[] {
+    const out: DirectoryWrite[] = [];
+    if (this.pending.length === 0) return out;
+    const kept: DirectoryWrite[] = [];
+    for (const w of this.pending) (match(w) ? out : kept).push(w);
+    if (out.length > 0) this.pending = kept;
+    return out;
+  }
+
+  /**
    * Hand the pending writes to the store as one batch (the host calls it once per control tick or sooner):
    * the events written as they happened, then the document of every record that changed since the last batch
    * (./persist.ts). A batch is everything a restart needs of the decisions it holds, and nothing is in two.
@@ -906,6 +922,20 @@ export class UniverseCore {
     rec.vx = v.x;
     rec.vy = v.y;
     rec.vz = v.z;
+  }
+
+  /**
+   * THE STATE OF A ROW AT A TICK THAT MAY BE BEFORE ITS HEAD (15.4: the directory follows a restored island back,
+   * `hostGone.restoredIsland`). The one place a head decreases: the island that holds the vessel was restored at
+   * its last durable batch, and what its dead host had reported after that batch is in no journal. Whatever was
+   * forecast of the row from the later head is dropped with it.
+   */
+  setBack(rec: VesselRec, tick: number, bodyId: string, landed: boolean, r: Vec3, v: Vec3): void {
+    if (tick < rec.headTick) {
+      this.chains.delete(rec.id);
+      rec.headTick = tick;
+    }
+    this.setState(rec, tick, bodyId, landed, r, v);
   }
 
   /** The row as it is written ahead. */

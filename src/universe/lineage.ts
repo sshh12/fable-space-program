@@ -18,6 +18,7 @@ import { assemblyId, isAssemblyId } from '@/sim/vessel';
 import type { UniverseCore } from './core';
 import { handOver } from './islands';
 import type { Craft, IslandRec, VesselRec } from './records';
+import { ruleOff } from './ruleSwitch';
 import { mayInteract } from './solid';
 
 /** A vessel that comes into being inside an island (a staged piece, a fragment, a piece after an undock). */
@@ -33,7 +34,8 @@ export interface BornVessel {
   massKg: number;
 }
 
-function enterIsland(u: UniverseCore, island: IslandRec, rec: VesselRec, attended: boolean): void {
+/** A row the directory holds (it was entered, or reopened, a moment ago) becomes a vessel of an island, handed over at the island's tick. */
+export function enterIsland(u: UniverseCore, island: IslandRec, rec: VesselRec, attended: boolean): void {
   const clock = u.clockOf(island.clockId);
   u.unindexPassive(rec);
   u.passiveCount--;
@@ -45,11 +47,37 @@ function enterIsland(u: UniverseCore, island: IslandRec, rec: VesselRec, attende
   u.writeRow(rec);
 }
 
-/** A vessel is born inside an island at the island's tick (ids are the simulation's, pure functions of ids: a replay issues the same). */
+/**
+ * THE ROW OF A VESSEL WHOSE CRAFT ENDED WHILE ITS PARTS LIVE ON (a weld of debris: `weld`): A TOMBSTONE THAT NO
+ * VESSEL EVER BEARS AGAIN. A tombstone is otherwise a row its own craft may come back to: a craft that a dock
+ * absorbed reopens its row when it leaves alone, an assembly's id is a function of ids and a tick. A welded
+ * piece's craft does not come back, and its row is the one record of where its parts went (`mergedInto`): whatever
+ * pointed at the id follows it. The island that welded it retires the id (`Island.retiredIds`, the island's bytes
+ * since contact-docking's 3a66d9f1: a piece that breaks off later under the same root part is issued the next
+ * generation, `<id>~2`); the directory holds the same line on its own records, whoever says otherwise (an island
+ * that took the vessel in from another does not know what was retired there: request universe-directory-32,
+ * section 3). Stated in the row itself, in the members a store already keeps: it names the vessel its parts went
+ * into and AN EMPTY LIST of what it became.
+ */
+export function isRetired(rec: { readonly status: VesselRec['status']; readonly mergedInto: string | null; readonly splitInto: readonly string[] | null }): boolean {
+  return rec.status === 'tombstone' && rec.mergedInto !== null && rec.splitInto !== null && rec.splitInto.length === 0;
+}
+
+/**
+ * A vessel is born inside an island at the island's tick. THE ID IS THE ISLAND'S TO SAY (it issues the ids of what
+ * a division brings into being and remembers what it retired; a replay issues the same): the directory takes it
+ * as it is. A tombstone under that id is the row of the same craft come back (a craft that a dock absorbed and a
+ * break freed) and is reopened; A ROW A WELD RETIRED IS NOT (`isRetired`): the birth is refused (null) and said
+ * (a `log` effect), and the lineage of the welded piece stands.
+ */
 export function bornInIsland(u: UniverseCore, islandId: string, v: BornVessel): VesselRec | null {
   const island = u.islandRec(islandId);
   if (!island) return null;
   const existing = u.vessels.get(v.id);
+  if (existing && isRetired(existing) && !ruleOff('lineage.retired')) {
+    u.effect({ kind: 'log', what: 'born', detail: `a vessel born in ${islandId} under the id "${v.id}" is not entered: a weld retired that id (its parts went into "${existing.mergedInto}"), and a tombstoned row is never reopened by another craft` });
+    return null;
+  }
   const rec =
     existing && existing.status === 'tombstone'
       ? u.reopen(v.id, { kind: v.kind, crafts: v.crafts, tick: Math.max(island.tick, existing.headTick), bodyId: v.bodyId, landed: v.landed, r: v.r, v: v.v, radius: v.radius, massKg: v.massKg })
@@ -141,7 +169,8 @@ export function weld(u: UniverseCore, vesselId: string, intoVesselId: string, at
   const island = u.islandRec(rec.islandId);
   if (!island) return null;
   island.vessels.delete(rec.id);
-  u.entomb(rec, at ?? island.tick, into.id, null);
+  // (The empty list: its craft ended with it, and no vessel bears the id again. `isRetired`.)
+  u.entomb(rec, at ?? island.tick, into.id, []);
   u.chains.delete(into.id);
   u.writeRow(into);
   return into;
@@ -158,6 +187,13 @@ export interface Piece {
   massKg: number;
   /** The single-craft vessel id of a piece craft (a derived id); a launched craft's is its craft id. */
   singleVesselId?: string;
+  /**
+   * THE ID THE ISLAND GAVE THE PIECE (request universe-directory-32, section 2: the island issues the ids of what a
+   * division brings into being, and a derived id that a weld retired or another member bears comes as its next
+   * generation). A holder states it for every piece and the directory takes it as it is; absent (the directory's
+   * own side: a model that drives it without islands), the rule of the module comment derives the id.
+   */
+  vesselId?: string;
 }
 
 /**
@@ -190,7 +226,7 @@ export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readon
     const crafts = p.craftIds.map((id) => craftOf.get(id)).filter((c): c is Craft => c !== undefined);
     const kind: CensusKind = crafts.length > 1 ? 'assembly' : crafts.some((c) => c.command) ? 'ship' : 'debris';
     let rec: VesselRec;
-    if (i === keeper && isAssemblyId(whole.id)) {
+    if (i === keeper && isAssemblyId(whole.id) && (p.vesselId === undefined || p.vesselId === whole.id)) {
       rec = whole;
       rec.crafts = crafts;
       u.setState(rec, tick, p.bodyId, p.landed, p.r, p.v);
@@ -198,7 +234,7 @@ export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readon
       rec.massKg = p.massKg;
       u.indexOwners(rec);
     } else {
-      const id = crafts.length > 1 ? assemblyId([...p.craftIds].sort()[0]!, [...p.craftIds].sort()[0]!, tick) : p.singleVesselId ?? p.craftIds[0]!;
+      const id = p.vesselId ?? (crafts.length > 1 ? assemblyId([...p.craftIds].sort()[0]!, [...p.craftIds].sort()[0]!, tick) : p.singleVesselId ?? p.craftIds[0]!);
       const body = { kind, crafts: crafts.map((c) => (crafts.length === 1 ? { ...c, abandonedBy: null } : c)), tick, bodyId: p.bodyId, landed: p.landed, r: p.r, v: p.v, radius: p.radius, massKg: p.massKg };
       const old = u.vessels.get(id);
       if (old && old.status === 'tombstone') rec = u.reopen(id, { ...body, tick: Math.max(tick, old.headTick) });

@@ -47,6 +47,7 @@ import type { ClaimAnswer } from './claims';
 import { committedTick, scheduleTick } from './clock';
 import { ownersOfRow, pilotsAboardOf, stateOffChain, type NewVessel } from './core';
 import type { SweepReport } from './expiry';
+import type { HostGone, IslandRestored, RestoredIsland } from './hostGone';
 import type { VesselReport } from './islands';
 import type { BornVessel, Piece } from './lineage';
 import type { DirectoryPort, PortClock, PortIsland, PortVessel } from './port';
@@ -291,6 +292,12 @@ export class DirectoryEndpoint {
   private hears: ((effect: Effect, at: number) => void) | null = null;
   /** What the host behind this endpoint said of itself (`hostJournals`, `hostWrites`). */
   private host = { journals: false, writes: false, stateless: false };
+  /** What the host behind this endpoint has written since the last batch (`hostGone`: a host that is gone completes no batch, and these are then in none). */
+  private readonly unbatched = new Set<DirectoryWrite>();
+  /** The islands the host behind this endpoint holds, as its own calls say (`held`). */
+  private readonly holds = new Set<string>();
+  /** The host behind this endpoint is gone (`hostGone`, or it answered nothing when the directory asked for its part of a batch): nothing asks it, and of what it still says only what the fence can refuse is heard. */
+  private gone = false;
   /** The host's rows of the batch came with the `flush` being handled: it is not asked for them. */
   private carried = false;
   private readonly calls: Record<string, (...args: never[]) => unknown>;
@@ -316,22 +323,7 @@ export class DirectoryEndpoint {
       },
       hostAttached: (journals: boolean, writes: boolean, stateless: boolean) => {
         this.host = { journals, writes, stateless };
-        // ONE DIRECTORY, ONE BATCH, SEVERAL HOSTS: what the directory asks "its host" at the head of a flush it asks
-        // every host that writes, in the order their endpoints were made (the batch is the directory and ALL its
-        // islands at one moment).
-        const all = ENDPOINTS.get(u)!;
-        const writers = all.filter((e) => e.host.writes);
-        u.hostJournals = all.some((e) => e.host.journals);
-        u.hostWrites =
-          writers.length === 0
-            ? null
-            : {
-                write: () => {
-                  for (const e of writers) if (!e.carried) e.askHost({ ask: 'write' });
-                },
-                unwritten: () => writers.some((e) => e.askHost({ ask: 'unwritten' }) === true),
-                stateless: writers.every((e) => e.host.stateless),
-              };
+        this.wire();
       },
       // (An exchange with nothing to say: its reply is what changed since the last one.)
       sync: () => null,
@@ -347,11 +339,16 @@ export class DirectoryEndpoint {
       drainEffects: () => u.drainEffects(),
       sweepIfDue: () => u.sweepIfDue(),
       // ---- the batch
-      write: (w: DirectoryWrite) => u.write(w),
+      write: (w: DirectoryWrite) => this.written(w),
       flush: (heartbeat: boolean | undefined, rows: DirectoryWrite[] | null) => {
+        if (this.gone) {
+          // (A host that is gone makes no batch: what it hands over is heard as far as the fence can refuse it, `written`.)
+          for (const w of rows ?? []) this.written(w);
+          return u.batchState.batchSeq;
+        }
         if (rows === null) return u.flush(heartbeat);
         // (A flush the host asked for carries the host's rows: they are what its `hostWrites.write` hands over at the head of this flush.)
-        for (const w of rows) u.write(w);
+        for (const w of rows) this.written(w);
         this.carried = true;
         try {
           return u.flush(heartbeat);
@@ -397,7 +394,17 @@ export class DirectoryEndpoint {
       },
       clockHeldText: (clockId: string, text: string) => u.clockHeldText(clockId, text),
       // ---- a holder's calls, each with its epoch
-      'holder.report': (islandId: string, epoch: number, tick: number, reports: VesselReport[], thresholdWatch: boolean | undefined) => holder.report(islandId, epoch, tick, reports, thresholdWatch),
+      'holder.report': (islandId: string, epoch: number, tick: number, reports: VesselReport[], thresholdWatch: boolean | undefined) => {
+        const taken = holder.report(islandId, epoch, tick, reports, thresholdWatch);
+        // (An island whose report is taken through this endpoint is held by the host behind it: `held`.)
+        if (taken && !this.holds.has(islandId)) this.claim(islandId);
+        return taken;
+      },
+      'holder.restored': (islands: RestoredIsland[]) => {
+        const answers = holder.restored(islands);
+        for (const a of answers) if (a.ok && !a.closed) this.claim(a.islandId);
+        return answers;
+      },
       'holder.acceptInput': (islandId: string, epoch: number, stampTick: number, islandTick: number, budget: StepBudget | undefined) => holder.acceptInput(islandId, epoch, stampTick, islandTick, budget),
       'holder.reserve': (islandId: string, epoch: number, vesselId: string) => holder.reserve(islandId, epoch, vesselId),
       'holder.admit': (islandId: string, vesselId: string, measured: { gap: number; closingSpeed: number } | null, epoch: number) => holder.admit(islandId, vesselId, measured, epoch),
@@ -417,9 +424,100 @@ export class DirectoryEndpoint {
     };
   }
 
-  /** How the directory asks the host behind this endpoint for its part of a batch (`HostAsk`): synchronous, answered before the batch is made. */
+  /**
+   * How the directory asks the host behind this endpoint for its part of a batch (`HostAsk`): synchronous, answered
+   * before the batch is made. `{ ask: 'write' }` IS ANSWERED `true` BY A HOST THAT HAS HANDED ITS PART OVER
+   * (`MirrorPort.asked`); any other answer is a host that did not (it is gone: its isolate ended, or answered
+   * nothing in the time its transport allows), and THE BATCH IS THEN MADE WITHOUT ANYTHING OF THAT HOST: what it
+   * had written since the last batch is taken out of this one (`silent`), because a batch is the directory and
+   * its islands at one moment and that host's islands are not in this one.
+   */
   attach(ask: (q: HostAsk) => unknown): void {
     this.ask = ask;
+  }
+
+  /**
+   * ONE DIRECTORY, ONE BATCH, SEVERAL HOSTS: what the directory asks "its host" at the head of a flush it asks
+   * every host that writes and is not gone, in the order their endpoints were made (the batch is the directory
+   * and ALL its islands at one moment).
+   */
+  private wire(): void {
+    const u = this.u;
+    const all = ENDPOINTS.get(u) ?? [];
+    const writers = all.filter((e) => e.host.writes && !e.gone);
+    // (A host that is gone wrote its islands' journals, and the host that restores them will: the directory writes none meanwhile.)
+    u.hostJournals = all.some((e) => e.host.journals);
+    u.hostWrites =
+      writers.length === 0
+        ? null
+        : {
+            write: () => {
+              for (const e of writers) if (!e.carried && !e.gone && e.askHost({ ask: 'write' }) !== true) e.silent();
+            },
+            unwritten: () => writers.some((e) => !e.gone && e.askHost({ ask: 'unwritten' }) === true),
+            stateless: writers.every((e) => e.host.stateless),
+          };
+  }
+
+  /** A write of the host behind this endpoint: counted until the batch that holds it is made, and the islands it names are that host's (`held`). */
+  private written(w: DirectoryWrite): void {
+    if (this.gone) {
+      // (Of a host that is gone only what the fence can refuse, and journal, is heard: a row of a journal and a checkpoint state their epoch.)
+      if (w.kind === 'journal' || w.kind === 'checkpoint') this.u.write(w);
+      return;
+    }
+    if (w.kind === 'journal') {
+      if (!this.holds.has(w.row.islandId)) this.claim(w.row.islandId);
+    } else if (w.kind === 'checkpoint') {
+      if (w.checkpoint.bytes === null) this.holds.delete(w.checkpoint.islandId);
+      else if (!this.holds.has(w.checkpoint.islandId)) this.claim(w.checkpoint.islandId);
+    }
+    this.unbatched.add(w);
+    this.u.write(w);
+  }
+
+  /** The island is held by the host behind this endpoint from here (its report was taken here, or it wrote of it), and by no other. */
+  private claim(islandId: string): void {
+    for (const e of ENDPOINTS.get(this.u) ?? []) if (e !== this) e.holds.delete(islandId);
+    this.holds.add(islandId);
+  }
+
+  /** The host behind this endpoint did not answer for its part of a batch: what it wrote since the last one is in none, and nothing asks it again. */
+  private silent(): void {
+    if (this.unbatched.size > 0) this.u.withdraw((w) => this.unbatched.has(w));
+    this.gone = true;
+    this.ask = null;
+    this.hears = null;
+    this.wire();
+  }
+
+  /**
+   * THE ISLANDS THE HOST BEHIND THIS ENDPOINT HOLDS, as its own calls say (the directory keeps no record of which
+   * host holds which island): those whose report was taken through this endpoint, or of which its host wrote a
+   * journal row or a checkpoint, and that its host has not closed (a checkpoint without bytes) nor another
+   * endpoint's host taken since (a migration). By id. What the server names in `hostGone` when the isolate dies.
+   */
+  get held(): string[] {
+    return [...this.holds].sort();
+  }
+
+  /**
+   * THE ISOLATE BEHIND THIS ENDPOINT IS GONE (15.4; ./hostGone.ts; `Universe.hostGone`): nothing asks it again,
+   * what it had written since the last batch is in no batch, and the islands it held (`held`; or `islandIds`,
+   * for a server that knows better: an island it had sent on its way to another host is not its own) are fenced
+   * and held for the host that restores them. Of what the dead isolate still says through this endpoint only
+   * what carries an epoch is heard, and refused. A NEW endpoint and mirror are made for the isolate that
+   * restores them (`restoreHost(options, stored, { islands })`).
+   */
+  hostGone(islandIds: readonly string[] = this.held): HostGone {
+    const unbatched = new Set(this.unbatched);
+    this.unbatched.clear();
+    this.gone = true;
+    this.ask = null;
+    this.hears = null;
+    this.holds.clear();
+    this.wire();
+    return this.u.hostGone(islandIds, unbatched);
   }
 
   /**
@@ -495,11 +593,14 @@ export class DirectoryEndpoint {
     // flush has ENDED, where every tap above speaks before its call.)
     tap(u.changed.tables, 'add', moved);
     const flush = u.flush;
+    const unbatched = this.unbatched;
     u.flush = function (this: unknown, heartbeat?: boolean): number {
       try {
         return flush.call(u, heartbeat);
       } finally {
         moved();
+        // (Whatever this endpoint's host had written is in a batch now, or was taken out of this one: `silent`.)
+        if (unbatched.size > 0) unbatched.clear();
       }
     };
   }
@@ -512,12 +613,20 @@ export class DirectoryEndpoint {
       const fn = this.calls[c.call] as ((...args: unknown[]) => unknown) | undefined;
       if (!fn) throw new Error(`universe: "${c.call}" is not a call of the directory port`);
       this.count.calls.set(c.call, (this.count.calls.get(c.call) ?? 0) + 1);
+      // WHAT A HOST THAT IS GONE STILL SAYS (an exchange that was under way when its isolate ended; a second copy of
+      // it): only what states an epoch is heard, and the fence refuses and journals it (a holder's call, a journal
+      // row, a checkpoint). Nothing else it says is made, it drains nothing, and it is told nothing: its mirror
+      // never learns the epoch its islands were given.
+      if (this.gone && !(c.call.startsWith('holder.') || c.call === 'write' || c.call === 'flush')) {
+        answers.push(null);
+        continue;
+      }
       answers.push(fn(...c.args));
     }
     const u = this.u;
     const decided = exchange.decided ? u.decided : null;
-    const changed = this.collect();
-    if (this.verify) this.verifyAll();
+    const changed: Changed = this.gone ? { islands: [], vessels: [], clocks: [], pilots: [], shells: [], wanderers: null, rules: null } : this.collect();
+    if (this.verify && !this.gone) this.verifyAll();
     const batch = u.batchState;
     return { seq: exchange.seq, answers, changed, status: { news: this.news[0]!, effects: u.effects.length, timerUpMs: u.timerHeadUpMs(), lastSweepWallMs: u.lastSweepWallMs, shellSeq: u.shellSeq, decided, batchSeq: batch.batchSeq, unwritten: batch.unwritten, durableSeq: u.durableSeq } };
   }
@@ -765,11 +874,11 @@ export class MirrorPort implements DirectoryPort {
     this.ask('told', [effect, at]);
   }
 
-  /** What the directory asks of the host over this mirror (`DirectoryEndpoint.attach`). */
+  /** What the directory asks of the host over this mirror (`DirectoryEndpoint.attach`). `write` is answered `true` when the host's part of the batch is handed over: an endpoint that hears anything else takes its host for gone. */
   asked(q: HostAsk): unknown {
     if (q.ask === 'write') {
       this.writes?.write();
-      return null;
+      return true;
     }
     return this.writes?.unwritten() ?? false;
   }
@@ -1053,6 +1162,7 @@ export class MirrorPort implements DirectoryPort {
     welded: (islandId, vesselId, intoVesselId, tick, epoch) => this.recordOf(this.tables.vessels, this.ask('holder.welded', [islandId, vesselId, intoVesselId, tick, epoch]) as string | null),
     fallBehind: (islandId, rate, why, epoch) => this.recordOf(this.tables.clocks, this.ask('holder.fallBehind', [islandId, rate, why, epoch]) as string | null),
     holdsAgain: (islandId, epoch) => void this.ask('holder.holdsAgain', [islandId, epoch]),
+    restored: (islands) => this.ask('holder.restored', [islands]) as IslandRestored[],
   };
 
   private recordOf<V>(table: Map<string, V>, id: string | null): V | null {

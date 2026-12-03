@@ -14,31 +14,49 @@ import { limit } from './clock';
 import { mayLeave, newPrivateClock, planClock, rebind } from './clockPlan';
 import type { UniverseCore } from './core';
 import { islandPilots, reclockIsland } from './islands';
-import type { ClockRec, TimeAnswer } from './records';
+import { TPS, type ClockRec, type TimeAnswer } from './records';
 import { ruleOff } from './ruleSwitch';
 import { timeRequest } from './timeRules';
+
+/** A length of time as a pilot reads it in a sentence: tenths of a second below ten seconds, whole seconds below two minutes, whole minutes above. */
+export function secondsText(seconds: number): string {
+  const s = Math.max(0, seconds);
+  if (s < 10) return `${(Math.round(s * 10) / 10).toFixed(1)} s`;
+  if (s < 120) return `${Math.round(s)} s`;
+  return `${Math.round(s / 60)} min`;
+}
 
 /**
  * The island runs at `rate` of real time (0 <= rate < 1; 0 = held). Its vessels leave onto a clock of
  * their own; islands and pilots of the clock they leave are not touched. Returns that clock.
  */
-export function fallBehind(u: UniverseCore, islandId: string, rate: number, why: 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' = 'overload'): ClockRec | null {
+export function fallBehind(u: UniverseCore, islandId: string, rate: number, why: 'overload' | 'reservation' | 'terrain' | 'pilots' | 'merge' | 'host' = 'overload'): ClockRec | null {
   const island = u.islandRec(islandId);
   const from = island ? u.clockOf(island.clockId) : null;
   if (!island || !from || !(rate >= 0 && rate < 1) || ruleOff('U18.behind')) return null;
-  const text = why === 'overload' ? 'Behind: this island cannot hold real time' : `Behind: held for ${why === 'pilots' ? 'its pilots' : why === 'merge' ? 'a merge' : why === 'terrain' ? 'terrain' : 'a reservation answer'}`;
+  // (`host`, 15.4: the isolate that flew the island is gone. THE HELD TEXT OF THE CLOCK IS ALL ITS PILOTS ARE TOLD
+  // while it is held: what happened, and by how much they are behind, is told when the island is released,
+  // `hostGone.restoredIsland`.)
+  const text =
+    why === 'overload'
+      ? 'Behind: this island cannot hold real time'
+      : why === 'host'
+        ? 'Held: the server that flies this flight failed, and the flight is being restored from its last save'
+        : `Behind: held for ${why === 'pilots' ? 'its pilots' : why === 'merge' ? 'a merge' : why === 'terrain' ? 'terrain' : 'a reservation answer'}`;
   const held = limit('held', text, [...island.vessels].sort());
   const alone = [...u.islands.values()].every((i) => i === island || i.clockId !== from.id);
   if (from.kind === 'private' && alone) {
     // The clock is this island's alone: it is the clock that runs below 1x.
     from.behind = true;
     from.behindRate = rate;
+    if (why === 'host') from.behindWhy = 'host';
     planClock(u, from, island.tick);
     from.limitedBy = held;
     return from;
   }
   if (from.behind) {
     from.behindRate = rate;
+    if (why === 'host') from.behindWhy = 'host';
     planClock(u, from, island.tick);
     from.limitedBy = held;
     return from;
@@ -48,6 +66,7 @@ export function fallBehind(u: UniverseCore, islandId: string, rate: number, why:
   own.behind = true;
   own.behindOf = from.id;
   own.behindRate = rate;
+  if (why === 'host') own.behindWhy = 'host';
   own.requestedRate = 1;
   reclockIsland(u, island, own.id);
   for (const id of [...island.vessels].sort()) {
@@ -71,7 +90,7 @@ export function fallBehind(u: UniverseCore, islandId: string, rate: number, why:
   own.limitedBy = held;
   if (from.kind !== 'live' && from.kind !== 'cohort') planClock(u, from);
   else u.effect({ kind: 'clock', clockId: from.id });
-  if (pilots.length > 0) u.effect({ kind: 'notice', accountIds: pilots, notice: 'behind', text, vesselIds: [...island.vessels].sort(), untilUpMs: null });
+  if (pilots.length > 0 && why !== 'host') u.effect({ kind: 'notice', accountIds: pilots, notice: 'behind', text, vesselIds: [...island.vessels].sort(), untilUpMs: null });
   return own;
 }
 
@@ -80,7 +99,10 @@ export function holdsAgain(u: UniverseCore, islandId: string): void {
   const island = u.islandRec(islandId);
   const clock = island ? u.clockOf(island.clockId) : null;
   if (!island || !clock || !clock.behind) return;
-  if (clock.behindOf === null) clock.behind = false;
+  if (clock.behindOf === null) {
+    clock.behind = false;
+    delete clock.behindWhy;
+  }
   clock.behindRate = null;
   if (clock.requestedRate < 1) clock.requestedRate = 1;
   planClock(u, clock, island.tick);
@@ -96,7 +118,11 @@ export function rejoinOffer(u: UniverseCore, accountId: string): TimeOffer | nul
   if ((rec.integrated || rec.inContact || rec.softCapture) && !ruleOff('U18.quiescent')) return null;
   if (!mayLeave(u, rec, u.tickOf(clock)).ok) return null;
   // (`toClockId`, protocol 7, request universe-directory-16: the offer names the clock it rejoins, as a `jump` offer names its clock; the request it stands for is `jumpToClock { clockId: toClockId }`.)
-  return { kind: 'rejoin', toTick: u.tickOf(left), toClockId: left.id, label: 'REJOIN' };
+  // THE KEY OF A FLIGHT THAT WAS RESTORED SAYS SO, AND BY HOW MUCH SHE IS BEHIND (15.4; the lead's rule of a host
+  // that is gone, sentence (a): the rejoin is the pilot's choice, and its prompt says in words what happened).
+  const toTick = u.tickOf(left);
+  const label = clock.behindWhy === 'host' ? `REJOIN (flight restored: ${secondsText((toTick - u.tickOf(clock)) / TPS)} behind)` : 'REJOIN';
+  return { kind: 'rejoin', toTick, toClockId: left.id, label };
 }
 
 /** Rejoin the clock that was left: a jump onto it (U8) that the join cooldown does not delay (it is a return). */
