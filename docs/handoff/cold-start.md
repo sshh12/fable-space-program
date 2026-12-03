@@ -10,6 +10,75 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 21:50 UTC, THE LAST LINE OF BUILDER 2 (stopped on context). Every path of builder 2 is committed.
+  NOT MET / NOT DONE, said first:
+  - T1 (the title over the planet in 8 s and 25 MB): 13.6 s and 31.0 MB in the app's run c10 ON THE CANDIDATE
+    BOOT PACK. T2 (Play in 30 s and 150 MB) IS MET ON THE CANDIDATE: 24.4 s and 70.0 MB - AND ONLY THERE: the
+    candidate is not deployed, the two deploy files wait for the user (below). On the deployed pack (c9):
+    15.5 s / 55.2 MB and 34.0 s / 143.8 MB.
+  - THE COCKPIT'S START (the lead's item of 21:35Z: no synchronous pipeline and no task over 50 ms; one task of
+    742 ms in c10): NOT STARTED. It is the successor's first item ("next, in order").
+  - REQUEST app-integration-28, THE VEHICLE'S SINGLE FRAMES: the garbage is cut (d8b9b23d) and proven to move no
+    pose and no row; WHETHER COLLECTIONS ARE THE 9.4 ms FRAMES IS NOT SHOWN. The measurement BEFORE the cuts WAS
+    NOT MADE: a miss of builder 2's (the spec opened its page by a bare path and failed in 3.8 s on 77297b22;
+    cured in 591d077a, after the cuts were in). The measurement after is in the queued job.
+  - THE IMAGE GATE ON THE COCKPIT'S MAPS (6c411db7) AND THE CUTS (d8b9b23d): QUEUED, NOT READ. The job
+    (class gpu): `tests/browser/cold-start/vehiclePrepare.perf.spec.ts --project=perf`, then
+    `BASELINE_ACTUAL_DIR=out/screens/cold-start/baselines npx playwright test tests/browser/shell/
+    baselines.record.spec.ts --project=functional`; its logs: out/scratch/cold-start/logs/
+    b2-p2-vehiclePrepare-after.log (and out/cold-start/vehiclePrepare.json) and b2-g4-image-gate.log. READ
+    THEM FIRST. Expected of the gate: the count of the gate below, with the cockpit's checkpoints
+    (`lunar-surface-cockpit`, `sweep-cockpit-leo`, `sweep-app-cockpit`) at 0.
+  - THE PADS' WIRES (`pad-noon` 200 pixels, `pad-sunset` 127): CLEARED OF THE TEXTURES AS FAR AS BYTES CAN SAY,
+    CAUSE NOT FOUND; the lead flies the control by commits (04d4608a at 0, 4b830da3 at 200; the list of the
+    commits between is in the line below). The proof's numbers, on pages of a commit (b2-f1-functional.log,
+    77297b22): a band of rows, a staged band and a second whole copy are each one whole copy's bytes (six
+    files, 0 bytes: `copyExternalImageToTexture` with an origin is exact in Chrome 158); all 70 library
+    textures at rest, 777 mip levels, 0 bytes off the old way, none missing.
+  - The sky's stages are not wired (section 13). The two at-rest pictures of the last batch
+    (cloud-cover-full.png, cockpit-detail.png) were NOT looked at; the two loading ones were.
+  MET / BUILT, each committed and unit-tested, with what a browser showed:
+  (1) THE VEHICLE'S TEXTURES (79ac4d7f, 57479f32, 84f984da; section 9): none before a craft or a pad is in
+      the scene (95.22 MB stood at the features' start); reduced copies first (8.23 MB; every map on screen
+      1.5 s after the first request at 50 Mbit/s), the full maps in their place (95.13 MB, idle after 17.0 s:
+      the link); one whole image a frame, the dearest 3.86 ms, the longest frame's upload 4.72 ms.
+  (2) THE CLOUD MAP COARSE FIRST (0c513bba; section 10): cover 2.92 MB, then the map's 38.35 MB in its place;
+      drawn and not idle on the cover; AT REST 0 OF 921,600 PIXELS differ from a page that loaded the map alone.
+  (3) THE BOOT PACK FOR THE TITLE'S PICTURE (fb180ad7; section 11): 8.17 MB where the deployed one is 19.97;
+      the file set of a build; the budget's count of the program corrected; the Earth's set repacked locally.
+  (4) STACK_BOOT_PACK (10b55fa9): the local stack serves the candidate, said in words; flown both ways.
+  (5) THE COCKPIT'S MAPS (6c411db7; section 12): 0 MB at the feature's start, 8.04 MB when a cabin is first
+      drawn; drawn without its fine relief and not idle meanwhile (cockpitMaps.spec.ts green on 77297b22).
+  (6) THE IMAGE GATE on (1) to (4), pages of f39b58ac: 26 of 33; the pads' wires and the five known differ.
+  WAITING FOR THE USER (builder 2 wrote neither file and uploaded nothing; request platform-delivery-5):
+  deploy/boot-manifest.json -> the manifest of d5568d26a82417ffeb20846be8e907ec (8,171,669 bytes; T2 met on it,
+  not deployed); deploy/pack-sets.json -> the Earth's index f9c6391aebc4af461369b3a76b6e6383 and `assets`
+  dropped for `assets-<build>`. The deployed pack is also of another bake than the tiles (ab20fdfc579d4015).
+  WAITING BEHIND THE USER'S WORD ON ANOTHER BUILDER'S CHANGE: the sky's stages (src/render/sky/feature.ts is
+  held; request sky-lighting-12 has the thirty lines, section 13 the one correction).
+  NEXT, IN ORDER:
+  1. THE COCKPIT'S START (src/render/cockpit/feature.ts `init`; read by builder 2, nothing measured):
+     (a) its last lines call `.get()` on thirteen tracked pipelines one after the other - ambientPipe,
+     interiorDepth, interior, decals, display, ballPipe, shadow, glassMul, glassAdd, tunnelPipe, interiorProbe,
+     displayProbe, windowProbe - with the comment "Compile now so that shader errors surface before the first
+     frame": that is the synchronous compilation; the sun map, the lamp maps, the probe and the displays make
+     their own modules and pipelines in their constructors;
+     (b) before that, for EVERY cockpit layout of the library, `buildCockpitModel` (the cabin's geometry on the
+     main thread) and `uploadModel` with the occlusion bake on the GPU - what the 742 ms is besides compilation
+     is most likely there, and it is done for every layout although one cabin is drawn;
+     (c) 6c411db7 already moved the two detail strips out of the start and gave the feature a `detailMaps`
+     state and an `isIdle()` that is false while they load - the same shape (ask when a cabin is first drawn,
+     busy until ready) fits the pipelines and the per-layout models; the pattern for the asynchronous
+     pipelines is the ocean's 3ae41f96 (src/render/ocean/pipelines.ts; request app-integration-11 part 1);
+     (d) the cockpit's checkpoints are `lunar-surface-cockpit`, `sweep-cockpit-leo`, `sweep-app-cockpit`, and
+     every checkpoint with the capsule seen from outside draws its cabin through the windows.
+  2. Read the queued job's two logs (above); if the gate is not at its count, the cockpit's maps and the cuts
+     are the two commits to part.
+  3. Request app-integration-28: a measurement before the cuts on 77297b22 (the lead's control run serves a
+     named commit; the spec as of 591d077a), then judge the cuts by the frames with a collection in them;
+     what is left of the feature's garbage is the lander's leg poses (32 kB a frame, parts/lander.ts `quatAlong`).
+  4. The sky's thirty lines when feature.ts is free; request app-integration-32's items with the app.
+
 - 2026-12-03 21:20 UTC, BUILDER 2. THE IMAGE GATE HAS RUN ON THE TEXTURE AND CLOUD WORK (compare only; pages of
   f39b58ac, holding 79ac4d7f, 57479f32, 0c513bba, 84f984da; not the cockpit, not the garbage cuts;
   out/scratch/cold-start/logs/b2-g3-image-gate.log): 26 OF 33 THE SAME. NOT AT 0: `pad-noon` 200 pixels and
