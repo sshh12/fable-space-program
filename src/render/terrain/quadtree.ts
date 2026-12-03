@@ -316,6 +316,7 @@ export class BodyQuadtree {
     n.bakeMax = hMax;
     n.bakeQuads = quads;
     n.baked = true;
+    this.version++;
     this.derive(n);
   }
 
@@ -323,6 +324,7 @@ export class BodyQuadtree {
   release(n: TileNode): void {
     n.baked = false;
     n.bakeQuads = null;
+    this.version++;
     this.derive(n);
   }
 
@@ -567,6 +569,8 @@ export class BodyQuadtree {
     if (params.prefetch === 0) {
       this.items.length = 0;
       this.fading = 0;
+      this.visited.length = 0;
+      this.deferWake = Infinity;
     }
     this.counted = params.counted ?? params.prefetch === 0;
     let lo = Infinity;
@@ -590,10 +594,43 @@ export class BodyQuadtree {
 
   private counted = false;
 
+  /**
+   * WHAT A CAMERA SELECTION THAT IS KEPT DEPENDS ON besides its parameters (request app-integration-27, and
+   * core-2 part 3: a view at rest walked the tree in every frame for the same answer, 0.6 to 0.8 ms with
+   * 1,300 tiles). `version` changes whenever a bake arrives or goes (a tile became READY or was evicted);
+   * `deferWake` is the earliest frame at which a tile the last camera selection was refused (given up for
+   * want of a pool layer) may be asked for again. A caller that finds the parameters, `version` and the
+   * frame before unchanged, and the last selection wanting nothing and fading nothing, calls `restamp`
+   * instead of `select`.
+   */
+  version = 0;
+  deferWake = Infinity;
+  /** The tiles the last camera selection went through: the drawn ones and their ancestors. */
+  private readonly visited: TileNode[] = [];
+
+  /**
+   * The camera selection of the frame before stands for this frame as it is: `items` is unchanged, and every
+   * tile it went through carries the new frame as a walk would have left it (touched, needed, covered, the
+   * frame of its cap and of its items), so nothing is evicted, fades again or loses its casters.
+   */
+  restamp(frameIndex: number): void {
+    const before = frameIndex - 1;
+    for (const n of this.visited) {
+      n.lastTouched = frameIndex;
+      n.neededFrame = frameIndex;
+      n.capFrame = frameIndex;
+      n.lastCovered = frameIndex;
+      if (n.selectedFrame === before) n.selectedFrame = frameIndex;
+    }
+  }
+
   private want(n: TileNode, priority: number, frustumClass: number, counted = this.counted): void {
     const p = this.p;
     // Given up for want of room (streamer.ts): its parent stands in until the retry time.
-    if (n.deferUntil > p.frameIndex) return;
+    if (n.deferUntil > p.frameIndex) {
+      if (p.prefetch === 0 && n.deferUntil < this.deferWake) this.deferWake = n.deferUntil;
+      return;
+    }
     if (counted) n.neededFrame = p.frameIndex;
     let pr = priority * (frustumClass === 0 ? 1 : 0.25);
     if (p.prefetch > 0) pr *= p.prefetch;
@@ -614,6 +651,7 @@ export class BodyQuadtree {
     if (this.counted) n.neededFrame = p.frameIndex;
     let settled = true;
     if (emitting) {
+      this.visited.push(n);
       n.cap = capDraw;
       n.capFrame = p.frameIndex;
       if (n.lastCovered !== p.frameIndex - 1 && n.lastCovered !== p.frameIndex && (p.resume === undefined || n.lastCovered !== p.resume)) {

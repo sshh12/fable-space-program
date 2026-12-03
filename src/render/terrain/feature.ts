@@ -78,6 +78,37 @@ export interface TerrainBodyStats {
   K: number;
 }
 
+/** The view a body's camera selection was last walked for, while it wanted and faded nothing (BodyQuadtree.restamp). */
+interface KeptView {
+  /** The last frame the selection stood for, and the tree's version at the walk. */
+  frame: number;
+  version: number;
+  K: number;
+  cap: number;
+  observers: LodObserverFixed[];
+  planes: Vec3[];
+}
+
+/** An observer may move this far (m) from where it stood at the walk before the selection is walked again. */
+const KEEP_TOLERANCE_M = 1e-4;
+
+/** Is the view of this frame the one a kept selection was walked for? */
+function sameView(kept: KeptView, observers: readonly LodObserverFixed[], frustum: ViewFrustum, K: number, cap: number): boolean {
+  if (kept.K !== K || kept.cap !== cap || kept.observers.length !== observers.length) return false;
+  for (let i = 0; i < observers.length; i++) {
+    const o = observers[i]!;
+    const k = kept.observers[i]!;
+    if (o.bias !== k.bias || o.vessel !== k.vessel || o.cap !== k.cap) return false;
+    if (Math.abs(o.pos.x - k.pos.x) > KEEP_TOLERANCE_M || Math.abs(o.pos.y - k.pos.y) > KEEP_TOLERANCE_M || Math.abs(o.pos.z - k.pos.z) > KEEP_TOLERANCE_M) return false;
+  }
+  for (let i = 0; i < 4; i++) {
+    const pl = frustum.planes[i]!;
+    const k = kept.planes[i]!;
+    if (Math.abs(pl.x - k.x) > 1e-9 || Math.abs(pl.y - k.y) > 1e-9 || Math.abs(pl.z - k.z) > 1e-9) return false;
+  }
+  return true;
+}
+
 /** The last settled view of a surface with a vessel on it, kept resident while the camera is in the map view. */
 interface ParkedView {
   /** The camera of that view (body-fixed), its frustum and its K. */
@@ -274,6 +305,8 @@ interface BodyState {
   /** Prefetch passes that are due (bit 1: two seconds ahead, bit 2: the impact point), and for how many frames the next one has been moved. */
   prefetchDue: number;
   prefetchLate: number;
+  /** The view the camera selection was last walked for, when it can stand for the next frame; else null. */
+  kept: KeptView | null;
   parked: ParkedView | null;
   observers: LodObserverFixed[];
   lists: { full: [number, number]; quad: [number, number]; waterFull: [number, number]; waterQuad: [number, number] };
@@ -544,6 +577,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       eager: true,
       prefetchDue: 0,
       prefetchLate: 0,
+      kept: null,
       parked: null,
       observers: [],
       lists: { full: zero, quad: zero, waterFull: zero, waterQuad: zero },
@@ -709,6 +743,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     const targetK = Math.min(LOD_K_MAX, Math.max(LOD_K_MIN, lodK(frame.renderSize[1], frame.camera.fovY, coreOf(ctx).quality.params('terrain', TERRAIN_QUALITY)['pxPerQuad']!) * lodScale));
     b.targetK = targetK;
     b.K = b.K === 0 || cut ? targetK : b.K + (targetK - b.K) * (1 - Math.exp(-dt / 0.25));
+    // (Arrived, to a millionth: the ease is over, and a view at rest has the same K from frame to frame.)
+    if (Math.abs(targetK - b.K) <= 1e-6 * targetK) b.K = targetK;
     for (let level = 1; level < b.invRange.length; level++) {
       b.invRange[level] = 1 / levelRange(level, b.K, b.tree.faceSize, b.relief);
       b.capMorph[level] = capMorph(level, b.cap);
@@ -769,9 +805,24 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     };
     // After a cut the view is asked for whole, not one level per round trip, until it is complete.
     if (cut) b.eager = true;
-    const wantedBefore = b.tree.wanted.length;
-    b.tree.select(b.eager ? { ...base, eager: true } : base);
-    if (b.eager && b.tree.wanted.length === wantedBefore) b.eager = false;
+    // A VIEW AT REST KEEPS ITS SELECTION (request app-integration-27; core-2 part 3): the tree is walked again
+    // only when something the selection depends on has changed - the observers (beyond a tenth of a
+    // millimetre of where they stood at the walk), the frustum, K, the caps, a tile that arrived or went, a
+    // tile that may be asked for again - or when the last walk still wanted or faded something.
+    const kept = b.kept;
+    if (kept !== null && !cut && !b.eager && resumeFrame === undefined && kept.frame === frameIndex - 1 && kept.version === b.tree.version && frameIndex < b.tree.deferWake && sameView(kept, obs, frustum, b.K, b.cap)) {
+      b.tree.restamp(frameIndex);
+      kept.frame = frameIndex;
+    } else {
+      const wantedBefore = b.tree.wanted.length;
+      b.tree.select(b.eager ? { ...base, eager: true } : base);
+      const wantedNothing = b.tree.wanted.length === wantedBefore;
+      if (b.eager && wantedNothing) b.eager = false;
+      b.kept =
+        wantedNothing && !b.eager && b.tree.fading === 0
+          ? { frame: frameIndex, version: b.tree.version, K: b.K, cap: b.cap, observers: obs.map((o) => ({ ...o })), planes: frustum.planes.map((pl) => ({ ...pl })) }
+          : null;
+    }
 
     // The view a vessel on the surface was last looked at from stays resident while the camera is in the map
     // (request app-integration-6): leaving the map shows the ground as it was left.

@@ -351,6 +351,47 @@ describe('the bounds of a tile follow the bakes that are held, not the order of 
     expect(sw!.cullTop).toBe(SEA);
   });
 
+  it('a selection that is kept stands for the frames it is not walked in: nothing fades again, is let go of or loses its casters', () => {
+    const view = viewOf(3.1, 7.3, 350, 120, -18);
+    const walked = load(smooth, view, 0, 5);
+    const kept = load(smooth, view, 0, 5);
+    expect(kept.drawn).toEqual(walked.drawn);
+    const eye = view.observer.pos;
+    const inside = (s: BoundSphere): boolean => Math.hypot(s.cx - eye.x, s.cy - eye.y, s.cz - eye.z) - s.r < 20_000;
+    const version = kept.tree.version;
+    // Five frames: one tree is walked in each (with fades for anything that enters), the other is stamped.
+    for (let f = walked.frame + 1; f <= walked.frame + 5; f++) {
+      walked.tree.select(paramsOf(walked.tree, view, f, { fadeSeconds: 0.35 }));
+      kept.tree.restamp(f);
+      const a: DrawItem[] = [];
+      const b: DrawItem[] = [];
+      walked.tree.selectCasters(f, 9, inside, a);
+      kept.tree.selectCasters(f, 9, inside, b);
+      expect(signature(b), `frame ${f}: the casters of the kept selection`).toEqual(signature(a));
+      expect(b.length).toBeGreaterThan(6);
+    }
+    expect(kept.tree.version).toBe(version);
+    expect(signature(kept.tree.items)).toEqual(walked.drawn);
+    // Every drawn tile and every ancestor of one carries the last frame, as in the tree that was walked.
+    const last = walked.frame + 5;
+    const stamps = (tree: BodyQuadtree): string[] =>
+      [...tree.allNodes()]
+        .filter((n) => n.lastCovered === last)
+        .map((n) => `${n.id}:${n.lastTouched}:${n.neededFrame}:${n.capFrame}:${n.selectedFrame === last}`)
+        .sort();
+    expect(stamps(kept.tree).length).toBeGreaterThan(walked.drawn.length / 2);
+    expect(stamps(kept.tree)).toEqual(stamps(walked.tree));
+    // The next walk finds every tile covered the frame before: nothing takes the gap for a cut and fades in.
+    kept.tree.select(paramsOf(kept.tree, view, last + 1, { fadeSeconds: 0.35 }));
+    expect(kept.tree.fading).toBe(0);
+    expect(kept.tree.wanted.length).toBe(0);
+    expect(signature(kept.tree.items)).toEqual(walked.drawn);
+    // A bake that arrives is what makes a walk due.
+    const spare = [...kept.tree.allNodes()].find((n) => n.state !== TILE_READY)!;
+    stand(smooth).arrive(kept.tree, spare);
+    expect(kept.tree.version).toBe(version + 1);
+  });
+
   it('quadrant ranges hold the row and the column the quadrants share', () => {
     const heights = Float64Array.from({ length: 25 }, (_, k) => k);
     expect([...quadrantRanges(heights, 5)]).toEqual([0, 12, 2, 14, 10, 22, 12, 24]);
