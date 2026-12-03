@@ -17,7 +17,7 @@
  *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/stepCost.ts [--scenario lunar-direct]
  *        [--until-phase name] [--until-milestone id] [--json out.json]
  *        [--profile] [--top n] [--buckets a,b,c] [--tree depth] [--tree-share 0.01] [--root fn@file] [--phases a,b,c]
- *        [--alloc] [--frames n,n,...] [--parts] [--digest]
+ *        [--alloc] [--frames n,n,...] [--parts] [--digest] [--rehearse]
  *
  * --profile: the V8 sampling profiler (node:inspector, 100 us) runs over the flight and is cut at every change
  * of phase; per phase the time is given by BUCKET (each sample goes to the innermost function on its stack that
@@ -361,7 +361,42 @@ const frameProfiler = frameSet.size > 0 ? new Profiler(20) : null;
 const frameProfiles: { frame: number; profile: PhaseProfile }[] = [];
 
 const defs = await loadLibrary();
-const sim = openSession(defs, scenario, { terrain: await createRealTerrain(defs) });
+const terrain = await createRealTerrain(defs);
+
+/**
+ * --rehearse: THE SINGLE FRAMES OF A STAGING ARE MOSTLY THE FIRST RUN OF THEIR CODE (the same ascent flown a second
+ * time in one process: the ignition's frame 12.0 ms cold and 1.5 to 2.0 ms warm, the first separation 3.1 and
+ * 1.0 to 1.3, the fairing's jettison 8.2 and 2.9 to 3.2). With this switch a SECOND session of the scenario, on
+ * the same terrain authority, is opened first and thrown away: its first stage is fired at once with the levers
+ * open, and it is flown in frames until its clamps have let go and two seconds more - the split, the new
+ * vessels' structure and colliders, their clearance, the host's row, the plan's first prediction, the snapshot
+ * with a second vessel have all run once. What it costs is printed; the flight measured after it is the same
+ * flight (its hash and frames say so), and its ignition is a warm one.
+ */
+if (flag('rehearse')) {
+  const t0 = performance.now();
+  const scratch = openSession(defs, scenario, { terrain });
+  await scratch.ready;
+  const made = performance.now();
+  scratch.setControls({ pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 1 });
+  const fired = scratch.commands.stage();
+  let released = -1;
+  let frames = 0;
+  let largest = 0;
+  for (; frames < 3600 && (released < 0 || frames < released + 120); frames++) {
+    const refused = await awaitSessionTerrain(scratch);
+    if (refused !== null) throw new Error(`stepCost --rehearse: ${terrainRefusalText(refused)}`);
+    const f0 = performance.now();
+    scratch.advance(FRAME_SECONDS);
+    const shot = scratch.snapshot();
+    largest = Math.max(largest, performance.now() - f0);
+    if (released < 0 && shot.events.some((e) => e.type === 'clampsReleased')) released = frames;
+  }
+  scratch.dispose();
+  console.log(`THE REHEARSAL: a second session opened in ${(made - t0).toFixed(1)} ms, its first stage fired (${fired.ok ? 'ok' : `refused: ${fired.reason ?? ''}`}), ${frames} frames flown in ${(performance.now() - made).toFixed(1)} ms (the largest ${largest.toFixed(2)} ms; the clamps let go in frame ${released}), thrown away`);
+}
+
+const sim = openSession(defs, scenario, { terrain });
 const pilot = createMissionPilot(defs, sim.scenario, {});
 await sim.ready;
 

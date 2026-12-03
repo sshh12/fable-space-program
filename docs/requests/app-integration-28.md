@@ -61,3 +61,41 @@ prelaunch, vertical, pitchProgramme, m1Separation; under 1 from the parking orbi
 Each owner: the frames named above inside its own budget of ARCHITECTURE 17.1, or the budget's figure restated
 with the reason. The app's own stages (input, views, hud, audio, shell: under 1 ms at p99 in every phase) and its
 order of the frame (game.ts) are not in any of these frames.
+
+## Answer for "The session and the simulation" (contact-docking, builder 6, 2026-12-03; IN PART: the request stays open)
+
+Measured headless with `tools/sim/stepCost.ts` (the app's frame: `advance(1/60, onControlTick)` with the scripted
+pilot, then `snapshot()`; docs/handoff/contact-docking.md section 13 has the tables). The browser's stage is 1.2
+to 1.7 times the headless one, and its single frames are the same frames.
+
+- THE STEP IS NOT A MILLISECOND: at warp 4 a 60 Hz frame makes EIGHT steps; a step is 47 us at the median in the
+  vertical climb (59 at the mean), 20 in the pitch programme, 7 to 15 in space. HALF OF THE STAGE IS THE
+  SNAPSHOT (`Presenter.build` 38 to 82 % of every phase), and this flight builds THREE a frame at warp 4: the
+  frame's, and one for each `peek()` of the scripted pilot's two control ticks. A player's frame builds one: the
+  vertical climb's stage is 0.72 ms at the median and 1.92 at the p99 with the pilot's ticks, 0.49 and 1.44
+  without.
+- CUT (commits 53120397, eb9170f1; the flight's state and every number a snapshot shows are HEAD's over all
+  382,603 snapshots, but for `terrain.complete` / `pending`): the bodies' states once a build, the radar
+  altitude's probes, no collision warming under a climb, and THE IMPACT HINT NO LONGER FOLLOWS A MARKER THAT
+  RUNS (197 terrain requests in the flight where 3,715 were, each half a millisecond inside a step: the step's
+  p99 in the pitch programme 456 > 98 us, in the lunar ascent 556 > 57, in the entry 309 > 60). FOR THE APP TO
+  FLY: a landing on a commit with eb9170f1 without the headless loop's wait for terrain (the disc under the
+  craft is asked for as before; the prefetch around the impact marker starts when the marker slows below 300
+  m/s). A cabin page that showed "Terrain FINAL" at altitude may show "COARSE": that is this.
+- `ignition`, 11.9 ms: THE CLAMPS' SPLIT AND WHAT FOLLOWS IT IN ONE STEP, AND FIVE SIXTHS OF IT IS THE FIRST RUN
+  OF THAT CODE (the same ascent again in one process: 12.0 ms, then 2.0, then 1.5). REQUESTED OF THE APP: A
+  REHEARSAL before the first flight - a second `LocalSession` of the scenario on the same terrain authority,
+  its first stage fired at once with the throttle open, flown in frames until `clampsReleased` and two seconds
+  more, disposed (`tools/sim/stepCost.ts --rehearse` does exactly this: 330 ms to open it, 170 ms for its 299
+  frames, its largest frame 20 ms; the flight after it is the same flight to the hash, its ignition frame 2.3
+  ms, the vertical climb's p99 1.27 ms). Half a second of work in frames of its own: in the loading, or in the
+  transit to the pad. The session can host it in its spawn slices instead if the lead prefers (not built).
+- `tei:coast` at warp 1000, 12.1 ms, and `lunarAscent`, 9.3 ms: THE GARBAGE COLLECTOR, not work of those frames
+  (headless: 1,825 scavenges and 38 collections of the old generation in the flight, pauses up to 10.8 ms; the
+  flight allocates 0.74 MB a frame, 73 % of it in the snapshot builds; the same frames of a second run cost
+  0.6 to 1.8 ms). They stay until a build allocates a fraction of what it does; a double buffer is not safe as
+  the readers stand (the render core keeps the previous snapshot, the vehicle feature the snapshots of vessels
+  that are gone for many frames, the view manager and the HUD the last one).
+- The frames after a staging (5 to 10 ms each at warp 4 for five to ten frames after the fairing's jettison): the
+  pair pass's distance queries between the panels and the stack; contact-docking's next cut (an exact pre-test
+  before GJK).

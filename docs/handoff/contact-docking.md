@@ -1541,26 +1541,78 @@ after the fairing's jettison, the rest collections).
   burn, a descent under canopies). If a landing shows a held clock where it showed none, `IMPACT_HINT_DWELL` is
   the number to lower.
 
-### 13.3 WHAT REMAINS OF ITEM 1, and why
+### 13.3 BEFORE AND AFTER, THE SINGLE FRAMES COLD AND WARM, and what remains of item 1
 
-1. **THE SNAPSHOT'S COST IS ITS CONTRACT.** A snapshot is a deep, immutable copy of everything in view at an
-   instant of its own (the presentation time): 31 bodies with their osculating conics (`conicFromState` of
-   src/core/math, the lead's file: 30 a build), every part of every vessel with its modules, the read-outs. What
-   could still be cut without a contract change is spread thin (10 to 15 % of a build). The large levers are
-   decisions: (a) THE SCRIPTED PILOT'S `peek()` (two builds a frame at warp 4 in the browser mission; a player's
-   frame has none); (b) the bodies' conics at every frame (a map view's need; a flight view reads positions).
-2. **THE GARBAGE.** After the cuts the snapshot still allocates most of the frame's bytes; fewer bytes are fewer
-   scavenges and fewer collections of the old generation (the 8 to 22 ms frames). NOT MEASURED AGAIN after the
-   cuts (`--alloc` on the committed tree); the ephemeris' own vectors (`SecularKeplerEphemeris.stateAt`: ten
-   objects a call) and `toVesselSnapshot`'s copies are next.
-3. **THE IGNITION AND A STAGE'S FIRING** are one step's work today: the split, the clearance of the new pair, the
-   colliders, the host's row, the plan's first prediction, the milestone. NOT CUT, NOT SLICED: what of the 11 to
-   16 ms is the first run of the code and what is work is not measured yet (`out/scratch/contact-docking/
-   b6-coldwarm.ts` flies the ascent three times in one process for it: not run). The clearance and the pairs
-   after a staging are the pair pass's mid-phase (item 2's cut serves both).
-4. **THE AFTER TABLE** on a quiet slot is not taken yet (the step's p99 after the hint rule, from a digest run:
-   vertical 244 us where 304 were, pitch programme 147 / 568, braking 373 / 509, lunar ascent 184 / 773, entry
-   158 / 380).
+**BEFORE AND AFTER UNDER ONE LOAD** (the two flights back to back, one other CPU slot busy in both: 06b7bd9d's
+sources in the export, then the tree at 9857a4da; `out/scratch/contact-docking/b6-before2.log`, `b6-after.log`;
+"player" = the frame without the scripted pilot's control ticks). The whole flight in the frame loop: 40.6 s of
+wall clock before, 33.9 s after.
+
+| Phase | step mean / p99, us: before > after | `sim` p50 / p99, ms: before > after | player's frame p50 / p99, after |
+|---|---|---|---|
+| vertical | 62 / 233 > 59 / 219 | 0.80 / 2.24 > 0.72 / 1.92 | 0.49 / 1.44 |
+| pitchProgramme | 46 / 456 > 26 / 98 | 0.63 / 1.61 > 0.42 / 1.08 | 0.27 / 0.78 |
+| m2Ascent | 19 / 73 > 20 / 83 | 0.35 / 0.98 > 0.34 / 1.12 | 0.20 / 0.82 |
+| parkingCoast | 18 / 55 > 18 / 57 | 0.13 / 0.59 > 0.11 / 0.53 | 0.07 / 0.33 |
+| tli:burn | 15 / 177 > 15 / 179 | 0.29 / 0.85 > 0.27 / 0.80 | 0.16 / 0.64 |
+| braking | 32 / 525 > 30 / 461 | 0.26 / 1.37 > 0.25 / 1.14 | 0.16 / 0.94 |
+| lunarAscent | 29 / 556 > 11 / 57 | 0.25 / 1.35 > 0.22 / 0.72 | 0.12 / 0.42 |
+| tei:coast | 8 / 18 > 8 / 18 | 0.11 / 0.25 > 0.10 / 0.28 | 0.06 / 0.17 |
+| entry | 20 / 309 > 12 / 60 | 0.27 / 1.32 > 0.22 / 0.71 | 0.14 / 0.52 |
+| chutes | 17 / 56 > 19 / 69 | 0.29 / 0.89 > 0.28 / 0.94 | 0.19 / 0.73 |
+
+(Differences of a tenth are the machine's: the terminal descent read 0.45 and 0.83 ms at the p99 in two runs of
+the same code.) What moved is what the hint cut (the powered phases' p99) and what the bodies' states cut of
+every build (about a tenth of the stage). THE LARGEST FRAMES ARE AS THEY WERE: the ignition 10.9 ms, the
+fairing's jettison 8.7 and the five to ten frames after it 3.5 to 5.8 each, and the collector's (10 to 15 ms,
+five to eight in the flight).
+
+**THE SINGLE FRAMES OF A STAGING ARE MOSTLY THE FIRST RUN OF THEIR CODE.** The same ascent three times in one
+process (`out/scratch/contact-docking/b6-coldwarm.ts`): the ignition's frame 12.0 ms the first time and 2.0,
+1.5 the second and third; the first separation 3.1 and 1.3, 1.0; the fairing's jettison 8.2 and 3.2, 2.9. So of
+the ignition's 12 ms about 10 are the compiler's (the split, the structure and the colliders of a new vessel,
+their clearance, the host's row, the plan's first prediction and the snapshot with a second vessel, all run for
+the first time in that step), and 1.5 to 2 are the work. IT CAN BE MADE AHEAD, AND IS MEASURED:
+`tools/sim/stepCost.ts --rehearse` opens a SECOND session of the scenario on the same terrain authority, fires
+its first stage at once with the levers open, flies it in frames until its clamps have let go and two seconds
+more, and throws it away (330 ms to open it, 170 ms for its 299 frames, its own largest frame 20 ms); the flight
+measured after it is the same flight (state hash `823534330f4082c9`, 164,566 frames, 604,579 steps) and ITS
+IGNITION IS 2.3 ms (10.9 without), the vertical climb's p99 1.27 ms (1.92). WHERE THE REHEARSAL BELONGS IS NOT
+DECIDED AND NOT BUILT: half a second of a second session is the app's to place (its loading, or the transit to
+the pad, in frames of its own), or the session's spawn slices; it is in request app-integration-28's answer.
+Not rehearsed by it: the fairing's jettison (7.0 ms after the rehearsal, 3 ms warm), which a rehearsal of every
+stage would cover.
+
+**WHO KEEPS A SNAPSHOT ACROSS FRAMES** (the lead's question before any object of one is reused; found by reading):
+the render core keeps the previous frame's whole snapshot and hands it to every feature (`prevSnapshot`,
+`frame.prevSnapshot`, a rebased copy of it at a change of frame: src/render/core/renderer.ts); the vehicle feature
+keeps the latest one and, for many frames, THE VESSEL SNAPSHOTS OF VESSELS THAT ARE GONE (`departedVessels`, the
+part history's `held`: src/render/vehicle); the view manager keeps the last one and a rebased copy
+(src/camera/viewManager.ts); the HUD keeps the last one and reads it from input handlers between frames
+(src/ui/hud/hud.ts); the menu keeps one (src/app/menu.ts); the shell hands the last one out; the mission pilot
+keeps the active vessel's snapshot and the Moon's conic between ticks. SO A DOUBLE BUFFER IS NOT SAFE AS THE
+READERS STAND: more than two generations are alive (the vehicle feature's departed vessels), and a reused
+object would change under them. What is left is allocation cut where no reader can tell: the builds'
+temporaries (done for the bodies' states and the probes; `conicFromState`'s eight vectors a body are the lead's
+file; the ephemeris' ten a call; `situationOf`'s orbit per vessel). A LAZY FIELD does not pay: an own accessor
+per body costs what its conic costs.
+
+**WHAT REMAINS, and why.**
+1. **ONE BUILD A FRAME WHATEVER THE WARP IS NOT BUILT.** A player's frame has one build. The browser mission's has
+   three at warp 4 because the scripted pilot peeks at each of its two control ticks, and a peek is a whole
+   snapshot of a state no other build shows (the frame's is at the frame's end and at the presentation time).
+   Nothing vessel-dependent can be made lazy (the vessel moves on under the snapshot). What can be shared
+   exactly: the frame's snapshot and the NEXT frame's first peek are of one state; the parts, the read-outs, the
+   stage figures and the plan's blocks of that state could be built once and handed to both (two snapshots
+   sharing immutable blocks; about 60 % of a build saved in one of the three). Not built: it serves the
+   scripted pilot only, and it is the lead's to say whether two snapshots may share objects.
+2. **THE GARBAGE** is still mostly the snapshot's (not measured again after the cuts: `--alloc`). The collector's
+   frames (10 to 15 ms, five to eight in the flight) stay until a build allocates a fraction of what it does,
+   which is the contract's question above.
+3. **THE IGNITION** stays 11 ms until a rehearsal is placed (above); **THE FRAMES AFTER A STAGING** (0.8 ms a step of
+   GJK between the panels and the stack) are the pair pass's mid-phase: item 2's pre-test.
+4. **THE BROWSER** has not flown any of it: the app's mission through the menu on a commit with eb9170f1 says what
+   the stage is there (and whether a landing still finds its ground in time: 13.2).
 
 ### 13.4 The numbers of contact are the contract's (commit ac880bbf)
 
