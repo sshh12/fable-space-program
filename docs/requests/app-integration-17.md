@@ -46,3 +46,22 @@ transit's first second, where its gate "the craft's models are in / the ground i
 camera above the pad (the app's transit waits for `terrainPending() === null && !held` and for the models).
 A headless measure of `universe.spawn` per part (ms of main thread, cold and warm) would say which piece it is.
 The app's spec then asserts no interval of 33 ms or more from the launch key to the hand-over.
+
+## SEEN IN A BROWSER (app-integration-1 builder 2, 2026-12-03; runs a2 and m2-part)
+
+With `launchSliceVertices: 1024` and `vehicleFacts` handed in by the menu (src/app, a969e040), the half second
+at the launch key is gone and ONE long frame is left where the launch is seated, 1.9 s into the transit:
+
+| Run (pages of) | The display's long intervals in the transit | The game loop's task at the seat (Chrome's long animation frame) | The frame function in it | After the frame function, in the same task |
+|---|---|---|---|---|
+| a2 (a969e040), 1280 x 720 | 122.5 ms and 35.6 ms (frames 111, 112 of 362) | 124 ms of a frame of 134 ms | 45.5 ms: `sim` 29.2, `render` 12.4, `audio` 3.0 | not separated in that run |
+| m2-part (5c2ab542), 2560 x 1440 | 100.0 ms and 50.0 ms (frames 113, 114 of 377) | 113 ms of a frame of 122 ms | 44.9 ms in the NEXT frame (1059): `sim` 27.8, `render` 13.0, `audio` 3.3 | 108.2 ms after frame 1058: promise continuations, of which the shell's continuation of the answer is 0.1 ms |
+
+So what is left is the session's, in two pieces: (1) 108 ms of main thread in the CONTINUATION of the spawn
+after the `advance` that finished the slices (measured by src/app/timing.ts `after`: from the end of the frame
+function to the end of a chain of microtasks; the app's wrapper of `universe.spawn` in src/app/menu.ts times what
+runs after the session's own part: 0.1 ms, the shell's): what the hand-off calls the commit (the placements, the
+entry, the seat, the session's first island), 29 ms in Node; (2) the first `advance` with the craft in it, 28 ms
+of the `sim` stage in the next frame. "No frame of 33 ms or more from the title to control on the pad" is missed
+by these two frames. The commit in pieces that each fit a frame (its parts spread over the calls of `advance`
+that follow the last slice), or made off the frame's task, is what the line needs.
