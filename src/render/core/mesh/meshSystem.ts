@@ -424,7 +424,8 @@ export interface MeshSystem {
   loads(): { pending: number; total: number; unseen: number };
   /**
    * Textures are written to the GPU in the renderer's frames, in pieces: one piece in a frame, and more only
-   * inside this many milliseconds (default 1). A page that nobody watches frames of may raise it.
+   * inside this many milliseconds (default 2, the terrain's figure for its uploads). A page that nobody
+   * watches frames of (a loading screen, a held transit) may raise it.
    */
   setTextureUploadBudget(ms: number): void;
   /** Pieces and images written so far, the upload time of the last frame that wrote and of the longest one (ms). */

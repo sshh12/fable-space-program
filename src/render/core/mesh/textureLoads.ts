@@ -11,7 +11,7 @@
  *    decoded as they arrive (a sixteenth of the texels each).
  *  - AN UPLOAD IS SPREAD: `upload()` is called once per frame and writes PIECES (whole rows, at most
  *    `pieceTexels` texels): always one, and more only while the frame's upload time, judged by the running cost
- *    of a texel, stays inside the budget. Reduced maps go before full ones.
+ *    of a texel and of an image's mip chain, stays inside the budget. Reduced maps go before full ones.
  *  - A map counts as pending until its full map is shown (or has failed, which is reported): a reduced map on
  *    screen is a stage, not the end.
  */
@@ -32,11 +32,11 @@ export interface TextureIo<Enc, Img, Tex> {
 }
 
 export interface TextureLoadOptions {
-  /** Most texels written in one piece (default 2048 x 256). */
+  /** Most texels written in one piece (default DEFAULT_PIECE_TEXELS). */
   pieceTexels?: number;
   /** Full maps decoded or being decoded and not yet written whole (default 2). */
   decodeAhead?: number;
-  /** Upload time per frame, ms (default 1): pieces after the first are written only inside it. */
+  /** Upload time per frame, ms (default DEFAULT_UPLOAD_BUDGET_MS): pieces after the first are written only inside it. */
   budgetMs?: number;
 }
 
@@ -49,6 +49,9 @@ export interface TextureUploadStats {
   maxMs: number;
   /** Most pieces written in one frame. */
   maxPieces: number;
+  /** The dearest single piece, and the dearest end of an image (its mip chain, the swap), ms. */
+  maxPieceMs: number;
+  maxFinishMs: number;
 }
 
 type Stage = 'coarse' | 'full';
@@ -75,7 +78,10 @@ interface Job<Enc, Img, Tex> {
   row: number;
 }
 
-export const DEFAULT_PIECE_TEXELS = 2048 * 256;
+/** 64 rows of a 2048-wide map: a 2048^2 map goes up in 32 pieces, a 512^2 one in two. */
+export const DEFAULT_PIECE_TEXELS = 2048 * 64;
+/** The terrain's figure for its own uploads (ARCHITECTURE 29: uploads <= 2 ms a frame). */
+export const DEFAULT_UPLOAD_BUDGET_MS = 2;
 
 export class TextureLoads<Enc, Img, Tex> {
   private readonly pieceTexels: number;
@@ -94,9 +100,10 @@ export class TextureLoads<Enc, Img, Tex> {
   private places = 0;
   /** Decoded images, each written from its `row` on. */
   private readonly decoded: Job<Enc, Img, Tex>[] = [];
-  /** Running cost of a texel, ms, leaning towards the expensive pieces. */
+  /** Running cost of a texel, ms, leaning towards the expensive pieces; and of an image's end (its mip chain). */
   private msPerTexel = 0;
-  readonly stats: TextureUploadStats = { pieces: 0, images: 0, lastMs: 0, maxMs: 0, maxPieces: 0 };
+  private finishMs = 0;
+  readonly stats: TextureUploadStats = { pieces: 0, images: 0, lastMs: 0, maxMs: 0, maxPieces: 0, maxPieceMs: 0, maxFinishMs: 0 };
 
   constructor(
     private readonly io: TextureIo<Enc, Img, Tex>,
@@ -105,7 +112,7 @@ export class TextureLoads<Enc, Img, Tex> {
   ) {
     this.pieceTexels = Math.max(1, Math.floor(options.pieceTexels ?? DEFAULT_PIECE_TEXELS));
     this.decodeAhead = Math.max(1, Math.floor(options.decodeAhead ?? 2));
-    this.budgetMs = options.budgetMs ?? 1;
+    this.budgetMs = options.budgetMs ?? DEFAULT_UPLOAD_BUDGET_MS;
   }
 
   /** Maps asked for whose full map is not yet shown. */
@@ -152,13 +159,21 @@ export class TextureLoads<Enc, Img, Tex> {
       const job = this.decoded.find((j) => j.stage === 'coarse') ?? this.decoded[0]!;
       const rows = Math.min(job.height - job.row, Math.max(1, Math.floor(this.pieceTexels / job.width)));
       const texels = rows * job.width;
+      const last = job.row + rows >= job.height;
       const before = this.io.now();
-      if (pieces > 0 && before - t0 + 1.25 * this.msPerTexel * texels >= this.budgetMs) break;
+      // A frame's first piece is always written; another only when it and, with an image's last rows, the
+      // mip chain fit what is left of the budget, by their running costs with a margin of a quarter.
+      if (pieces > 0 && before - t0 + 1.25 * (this.msPerTexel * texels + (last ? this.finishMs : 0)) >= this.budgetMs) break;
       job.texture ??= this.io.create(job.url, job.width, job.height, job.srgb);
       this.io.write(job.texture, job.image!, job.width, job.row, rows);
       job.row += rows;
       pieces++;
-      if (job.row >= job.height) {
+      const written = this.io.now();
+      const pieceMs = written - before;
+      const perTexel = pieceMs / texels;
+      this.msPerTexel += (perTexel - this.msPerTexel) * (perTexel > this.msPerTexel ? 0.5 : 0.05);
+      if (pieceMs > this.stats.maxPieceMs) this.stats.maxPieceMs = pieceMs;
+      if (last) {
         this.io.complete(job.texture, job.image!);
         job.image = null;
         this.decoded.splice(this.decoded.indexOf(job), 1);
@@ -166,9 +181,10 @@ export class TextureLoads<Enc, Img, Tex> {
         this.stats.images++;
         this.shown(job);
         this.decodeNext();
+        const finishMs = this.io.now() - written;
+        this.finishMs += (finishMs - this.finishMs) * (finishMs > this.finishMs ? 0.5 : 0.05);
+        if (finishMs > this.stats.maxFinishMs) this.stats.maxFinishMs = finishMs;
       }
-      const perTexel = (this.io.now() - before) / texels;
-      this.msPerTexel += (perTexel - this.msPerTexel) * (perTexel > this.msPerTexel ? 0.5 : 0.05);
     }
     const ms = this.io.now() - t0;
     this.stats.pieces += pieces;

@@ -5,7 +5,10 @@
  * clock that are the test's own: no time is measured.
  */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PIECE_TEXELS, TextureLoads, type TextureIo } from '@/render/core/mesh/textureLoads';
+import { TextureLoads, type TextureIo } from '@/render/core/mesh/textureLoads';
+
+/** The rig's piece: 256 rows of a 2048-wide map (eight pieces a 2048^2 map), and a budget of 1 ms. */
+const PIECE_TEXELS = 2048 * 256;
 
 interface Tex {
   url: string;
@@ -101,7 +104,7 @@ function rig(options: { budgetMs?: number; decodeAhead?: number } = {}): Rig {
     },
     now: () => clock,
   };
-  r.loads = new TextureLoads(io, (m) => r.errors.push(m), options);
+  r.loads = new TextureLoads(io, (m) => r.errors.push(m), { pieceTexels: PIECE_TEXELS, budgetMs: 1, ...options });
   return r;
 }
 
@@ -215,7 +218,7 @@ describe('texture loads: decoding and the upload budget', () => {
     let shown = 0;
     r.loads.request('/a/2048/foam_n.png', null, false, () => shown++);
     await r.arrive('/a/2048/foam_n.png');
-    const rows = DEFAULT_PIECE_TEXELS / 2048;
+    const rows = PIECE_TEXELS / 2048;
     for (let f = 0; f < 7; f++) {
       r.loads.upload();
       expect(r.pieces).toHaveLength(f + 1);
