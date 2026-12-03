@@ -24,6 +24,12 @@
  * of the export); a second run on the same commit runs only the directories that have none (`--fresh` runs
  * all). The table is always of every directory. Another commit starts from nothing.
  *
+ * AN EXPORT CAN BE REMOVED UNDER A LONG RUN: at-head keeps the two newest exports and removes the others when
+ * it makes a new one, whoever runs in them (seen on 2026-12-03: 162 files "neither run nor excluded" after two
+ * other exports were made). The run therefore holds its export to be whole before and after every directory;
+ * when it is not, the directory that was running is not kept, the export is made again and the run goes on
+ * (up to six times).
+ *
  * LANES A SUITE SWITCHES BY AN ENVIRONMENT VARIABLE (the transfer flights of SOLAR_SYSTEM_FLIGHTS, the timing
  * lines of TERRAIN_PERF, the long fuzzer lanes) run as the plain `npx vitest run` runs them: the variables of
  * the caller's environment reach the run, and the header prints the ones that are set. The gate of a data step
@@ -42,7 +48,10 @@ import { fileURLToPath } from 'node:url';
 const EXCLUDED = [
   { path: 'tests/net/', why: 'separate-process multi-client suites: they need a local stack (the ONE stack slot, PACKAGE_RULES 9)', run: 'npm run stack -- [options] -- npm run test:net' },
   { path: 'tests/unit/server/headSnapshot.test.ts', why: 'needs the repository itself: it reads commits through git, and an export has no .git', run: 'npx vitest run tests/unit/server/headSnapshot.test.ts (in the repository)' },
+  { path: 'tests/unit/net/transport.test.ts', why: 'needs the repository itself: it starts its proxy with <tree>/node_modules/tsx by path, and an export finds the packages only through its parent directories', run: 'npx vitest run tests/unit/net/transport.test.ts (in the repository)' },
 ];
+/** The exit code of a run whose export was removed under it (the outer call makes the export again). */
+const EXPORT_GONE = 75;
 /** The mission's files: run as one line of their own (the MISSION switch of vitest.config.ts). */
 const MISSION_DIR = 'tests/mission/';
 /** The environment switches of the suites that the header names when the caller set them. */
@@ -135,8 +144,18 @@ if (!flag('inside')) {
   const state = path.join(HERE, 'out', 'scratch', 'gate-all', sha.slice(0, 12));
   fs.mkdirSync(state, { recursive: true });
   const inner = ['tools/dev/gate-all.mjs', '--inside', `--state=${state}`, ...argv.filter((a) => !a.startsWith('--commit=') && !a.startsWith('--state='))];
-  const r = spawnSync(process.execPath, [path.join(HERE, 'tools', 'dev', 'at-head.mjs'), `--commit=${sha}`, '--', 'node', ...inner], { cwd: HERE, stdio: 'inherit' });
-  process.exit(r.status ?? 1);
+  let status = 1;
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    // `--fresh` is for the first attempt: after it the kept results are this run's own.
+    const args = attempt === 1 ? inner : inner.filter((a) => a !== '--fresh');
+    const r = spawnSync(process.execPath, [path.join(HERE, 'tools', 'dev', 'at-head.mjs'), `--commit=${sha}`, '--', 'node', ...args], { cwd: HERE, stdio: 'inherit' });
+    status = r.status ?? 1;
+    if (status !== EXPORT_GONE) break;
+    // at-head makes an export only where its package.json is missing: a half-removed one is made whole again.
+    fs.rmSync(path.join(HERE, 'out', 'scratch', 'at-head', sha.slice(0, 12), 'tree', 'package.json'), { force: true });
+    console.log(`[gate-all] the export is made again and the run goes on with the directories that have no result (attempt ${attempt + 1} of 6)`);
+  }
+  process.exit(status);
 }
 
 // ------------------------------------------------------------------------------------------------ inside the export
@@ -188,12 +207,27 @@ function kept(g, files) {
   return s.sha === sha && files.every((f) => ran.has(f)) ? s : null;
 }
 
+/** The export is whole for these files (at-head's pruning of older exports can remove it under the run: the header). */
+const exportWhole = (files) => fs.existsSync(path.join(root, 'package.json')) && fs.existsSync(path.join(root, 'vitest.config.ts')) && files.every((f) => fs.existsSync(path.join(root, f)));
+/** A run on an export that was removed under it means nothing: its result is not kept and the outer call starts again. */
+function runWhole(g, files, env) {
+  const gone = () => {
+    fs.rmSync(stateFile(g), { force: true });
+    console.log(`[gate-all] THE EXPORT WAS REMOVED UNDER THE RUN (at ${g}): tools/dev/at-head.mjs keeps the two newest exports and another run made a third; the result of ${g} is not kept`);
+    process.exit(EXPORT_GONE);
+  };
+  if (!exportWhole(files)) gone();
+  const s = runGroup(g, files, env);
+  if (!exportWhole(files)) gone();
+  return s;
+}
+
 const results = new Map();
 for (const [g, files] of p.groups) {
   if (!wantedGroup(g)) continue;
   let s = kept(g, files);
   const resumed = s !== null;
-  if (s === null) s = runGroup(g, files, {});
+  if (s === null) s = runWhole(g, files, {});
   results.set(g, s);
   const failed = s.files.reduce((n, f) => n + f.failed, 0);
   console.log(`[gate-all] ${pad(g, 30)} ${num(s.files.length, 3)} of ${num(files.length, 3)} files, ${num(s.files.reduce((n, f) => n + f.passed, 0), 5)} passed, ${num(failed, 3)} failed  (${s.seconds.toFixed(0)} s${resumed ? ', kept from an earlier run of this commit' : ''})`);
@@ -203,7 +237,7 @@ for (const [g, files] of p.groups) {
 let mission = null;
 const missionKey = MISSION_DIR.slice(0, -1);
 if (!flag('no-mission') && p.mission.length > 0 && wantedGroup(missionKey)) {
-  mission = kept(missionKey, p.mission) ?? runGroup(missionKey, p.mission, { MISSION: '1' });
+  mission = kept(missionKey, p.mission) ?? runWhole(missionKey, p.mission, { MISSION: '1' });
   const nominal = path.join(root, 'out', 'mission', 'nominal.json');
   if (mission.flight === undefined && fs.existsSync(nominal)) {
     const n = JSON.parse(fs.readFileSync(nominal, 'utf8'));

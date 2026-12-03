@@ -10,8 +10,6 @@
  *     once the view's extent exceeds the home planet's sphere of influence; a view about the star draws the
  *     planets' lines and no moon's; a view at a giant draws its moons' lines and no other planet's moon.
  */
-import fs from 'node:fs';
-import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { CameraState } from '@/core/contracts/render';
@@ -23,18 +21,14 @@ import { v3 } from '@/core/math/vec3';
 import { bodyOrbitLineDrawn, orbitLineView, systemHead, viewExtentAt } from '@/map/bodyOrbits';
 import { SceneBuilder } from '@/map/scene';
 import { v1LibrarySource } from '../../../tools/bodies/lib/v1Library';
-import { loadLibrary, loadLibraryOver, repoRoot } from '../../../tools/sim/realWorld';
+import { loadLibrary } from '../../../tools/sim/realWorld';
 import { flatTerrain, makeSim } from '../session/fixtures';
 
 const libraries: { name: string; defs: DefLibrary }[] = [];
 
 beforeAll(async () => {
-  const live = await loadLibrary();
-  if (live.rootBodyId !== homeBodyId(live)) libraries.push({ name: 'three bodies', defs: await loadDefs(v1LibrarySource()) }, { name: 'the whole solar system', defs: live });
-  else {
-    libraries.push({ name: 'three bodies', defs: live });
-    if (fs.existsSync(path.join(repoRoot, 'data', 'staged', 'bodies'))) libraries.push({ name: 'the whole solar system', defs: await loadLibraryOver() });
-  }
+  // The three bodies of before the activation (tools/bodies/reference/v1) and the live library, data/defs by itself.
+  libraries.push({ name: 'three bodies', defs: await loadDefs(v1LibrarySource()) }, { name: 'the whole solar system', defs: await loadLibrary() });
 });
 
 const FOV = (50 * Math.PI) / 180;

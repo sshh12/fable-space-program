@@ -1,7 +1,7 @@
 /**
  * THE GUARD OF "HOME BY ROLE" (package home-by-role, 2026-12-02), headless and cheap, on BOTH body libraries:
  * the three bodies with the Earth at the root of the body tree, and the whole solar system with the Sun there
- * (the staged bodies laid over the live ones while that library is not the live one). On 2026-12-02 the second
+ * (the live library, data/defs, since a08688f8; the first is kept under tools/bodies/reference/v1). On 2026-12-02 the second
  * was made live and every browser page broke: the fake session, the labs and the presentation took the ROOT of
  * the tree for the HOME body. This test would have said so before the step:
  *
@@ -14,8 +14,6 @@
  *     the home body, its moon and the star at the indices of the three-body library;
  *   - a lab's world that pins the star moves it about the home body, at its distance from it.
  */
-import fs from 'node:fs';
-import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { firstPresentableVehicleId } from '@/core/access/presentable';
 import type { DefLibrary } from '@/core/contracts/defs';
@@ -30,7 +28,7 @@ import { frameBodyIds } from '@/render/core/frame/bodies';
 import { assembleVessel, vesselPartSnapshots } from '@/sim/vessel/public';
 import { withOverrides } from '../../../labs/sky/world';
 import { v1LibrarySource } from '../../../tools/bodies/lib/v1Library';
-import { loadLibrary, loadLibraryOver, repoRoot } from '../../../tools/sim/realWorld';
+import { loadLibrary } from '../../../tools/sim/realWorld';
 import { flatTerrain, makeSim } from '../session/fixtures';
 
 /** No vessel of a scene in the home system is further from the origin's body than this: the home body's sphere of influence under the star is 9.25e8 m. */
@@ -39,12 +37,8 @@ const HOME_SYSTEM_REACH = 1e9;
 const libraries: { name: string; defs: DefLibrary }[] = [];
 
 beforeAll(async () => {
-  const live = await loadLibrary();
-  if (live.rootBodyId !== homeBodyId(live)) libraries.push({ name: 'three bodies', defs: await loadDefs(v1LibrarySource()) }, { name: 'the whole solar system', defs: live });
-  else {
-    libraries.push({ name: 'three bodies', defs: live });
-    if (fs.existsSync(path.join(repoRoot, 'data', 'staged', 'bodies'))) libraries.push({ name: 'the whole solar system', defs: await loadLibraryOver() });
-  }
+  // The three bodies of before the activation (tools/bodies/reference/v1) and the live library, data/defs by itself.
+  libraries.push({ name: 'three bodies', defs: await loadDefs(v1LibrarySource()) }, { name: 'the whole solar system', defs: await loadLibrary() });
 });
 
 /** What a snapshot of a scene in the home system must be, whatever the root of the body tree is. */

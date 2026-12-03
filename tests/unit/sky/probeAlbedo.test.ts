@@ -11,8 +11,6 @@
  *     of the others; another system's are asked for when the frame is there;
  *   - a new map takes a free slot, else the slot of the body longest out of the frame, never a frame body's.
  */
-import fs from 'node:fs';
-import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimSnapshot } from '@/core/contracts/sim';
@@ -24,17 +22,13 @@ import { v3 } from '@/core/math';
 import { frameBodyIds } from '@/render/core';
 import { albedoMapsWanted, albedoSlotFor, PROBE_ALBEDO_SLOTS } from '@/render/sky/probe';
 import { v1LibrarySource } from '../../../tools/bodies/lib/v1Library';
-import { loadLibrary, loadLibraryOver, repoRoot } from '../../../tools/sim/realWorld';
+import { loadLibrary } from '../../../tools/sim/realWorld';
 
 const libraries: { name: string; defs: DefLibrary }[] = [];
 
 beforeAll(async () => {
-  const live = await loadLibrary();
-  if (live.rootBodyId !== homeBodyId(live)) libraries.push({ name: 'three bodies', defs: await loadDefs(v1LibrarySource()) }, { name: 'the whole solar system', defs: live });
-  else {
-    libraries.push({ name: 'three bodies', defs: live });
-    if (fs.existsSync(path.join(repoRoot, 'data', 'staged', 'bodies'))) libraries.push({ name: 'the whole solar system', defs: await loadLibraryOver() });
-  }
+  // The three bodies of before the activation (tools/bodies/reference/v1) and the live library, data/defs by itself.
+  libraries.push({ name: 'three bodies', defs: await loadDefs(v1LibrarySource()) }, { name: 'the whole solar system', defs: await loadLibrary() });
 });
 
 /** What the probe loaded before the choice by role: every body with terrain that is no star, in the library's order. */
