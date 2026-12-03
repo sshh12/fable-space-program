@@ -4,6 +4,30 @@ The gated switch: `createSession` returns `LocalSession` over the universe code 
 src/universe), every flight suite of wave 4 passes on it, the single-clock host `World` (src/sim/world) is
 deleted. Builder 1 of the package, 2026-12-02.
 
+## THE GATE OF ROUND 3 AT HEAD (every count through `tools/dev/at-head.mjs`, on an export of the commit named; all hold the round's last code commit d0837bbd)
+
+| Command | On | Count |
+|---|---|---|
+| `npx vitest run tools/dev/boundaries.test.ts` | 0a056f8a | **93 of 93** (it was red through src/session/local.ts from 69138983 to d0837bbd: a clock and a timer between a launch's slices; cured, see rider A below) |
+| the mission: `MISSION=1 ... at-head -- npx vitest run` (`npm run test:mission` cannot run in an export: tools/dev/run-mission.mjs looks for vitest under the export's own node_modules) | 5c2ab542 | **38 of 39**, the one red at tests/mission/full-mission.test.ts:526 (the tile sets' identity) AFTER lines 524 and 525 passed: **`d534fd6218d2189d`, 596,915 steps** |
+| the session's command (10.7, command 2, with `SOLAR_SYSTEM_FLIGHTS=1`) | 820e9402 | 95 files, 825 tests: **819 passed, 6 failed**. Three are tests/unit/session/viewReference.test.ts (BELOW: contact-docking's c6404a10, not this round). Three are tests/unit/solar-system/transferFlight.test.ts with `ENOENT ... at-head\820e9402457b\tree\data\tiles\earth\manifest.json`: the export was removed under the run by another builder's at-head run (request home-by-role-8, item 2); THAT FILE ALONE on 5da2599a: **15 of 15** |
+| tests/universe (10.7, command 3) | 3c46e9ea | **56 files passed, 1 skipped; 748 passed, 2 skipped** |
+
+**THE VIEW REFERENCE'S RED IS c6404a10's (contact-docking), NOT THIS ROUND'S, AND IT IS NOT CURED: request
+session-switch-9 (a2dc70e2).** `sample 43 (qa-leo, after cycle, snapshot): block "activeVessel" differs` was red
+on 40aa276c, the commit before round 3's first (this builder's own run), and home-by-role bisected it (request
+home-by-role-8: 9c22bf0a 4 of 4, c6404a10 1 of 4). What differs, as values (the suite's driver on exports of
+9c22bf0a and of HEAD): 72 steps after the second staging of `qa-leo` the lunar stack stands 9.47 cm from where
+it stood and the payload adapter it shed 5.53 cm, the two 10.322 m apart where they were 10.172 m, WITH THE
+SAME VELOCITIES (within 2e-8 m/s): a displacement, not a force; six blocks of that snapshot follow from it
+(activeVessel, otherVessels, navball, readouts, staging, patches). Neither `followedVesselId`, nor the start of
+kind 'none', nor the launch in slices touches it. THE SUITE'S `BY_DESIGN` LIST IS UNTOUCHED AND THE RECORDING
+IS NOT RE-MADE: whether two vessels are meant to be put apart at a separation is contact-docking's to say and
+the lead's to rule; on that word the six blocks of sample 43 (and whatever follows in `qa-leo`: the suite
+stops at the first difference) are stated in the list, or the pair pass is cured and nothing is.
+ALSO OPEN AGAINST THIS PACKAGE'S PATHS, not in this round: docs/requests/session-switch-8.md (contact-docking,
+builder 2: `Readouts.docking`, the target SAS modes, `armPort`, `undock`).
+
 ## FOR app-integration-1 (round 3, the builder of 2026-12-03 afternoon; each line is a commit that is IN, with the exact call)
 
 - **THE EMPTY UNIVERSE: 2bf1291e.** `createSession(defs, 'local-universe', { terrain })` (the scenario
