@@ -252,6 +252,8 @@ export class ShardCore {
   private readonly slow: ShardMetrics['slow'] = [];
   /** What this pass carried out that can take long (`ShardMetrics.slow`). */
   private readonly carried = new Set<string>();
+  /** What a pad is asked to take of each vehicle on each launch body (`spawn`): measured once. */
+  private readonly vehicleFacts = new Map<string, VehicleFacts>();
   /** What the last report said of `idle` and `frozen` (a change of either is reported at once). */
   private saidIdle = false;
   private saidFrozen = false;
@@ -588,11 +590,21 @@ export class ShardCore {
       this.seat(s, m.reqId, { ok: false, reason: site ? `No such vehicle: ${m.request.vehicleId}` : `No such site: ${m.request.site}`, alternative: null });
       return;
     }
-    // What a pad is asked to take is measured on the vehicle (9.3): the limits are the rules'.
-    const caps = analyzeVehicle(defs, vehicle, { rules: this.rules, launchBodyId: site.bodyId });
-    const facts: VehicleFacts = { vehicleId: vehicle.id, massKg: caps.massWet, diameter: caps.diameter, radius: Math.max(caps.height, caps.diameter) / 2, command: true };
+    // What a pad is asked to take is measured on the vehicle (9.3): the limits are the rules'. (The measure of a
+    // vehicle on a launch body is a function of the library and the rules: made once, kept. A spawn's pass holds
+    // every island of the isolate for as long as it lasts: what it took is in the metrics, `slow`.)
+    const t0 = this.deps.now();
+    const factsKey = `${vehicle.id}@${site.bodyId}`;
+    let facts = this.vehicleFacts.get(factsKey);
+    if (!facts) {
+      const caps = analyzeVehicle(defs, vehicle, { rules: this.rules, launchBodyId: site.bodyId });
+      facts = { vehicleId: vehicle.id, massKg: caps.massWet, diameter: caps.diameter, radius: Math.max(caps.height, caps.diameter) / 2, command: true };
+      this.vehicleFacts.set(factsKey, facts);
+    }
+    const t1 = this.deps.now();
     const answer = this.u.spawn(s.accountId, m.reqId, m.request, facts);
     this.host.settle();
+    this.carried.add(`spawn: the vehicle's measure ${(t1 - t0).toFixed(0)} ms, the directory and the craft on its pad ${(this.deps.now() - t1).toFixed(0)} ms`);
     if (answer.state === 'seated') this.seat(s, m.reqId, { ok: true, vesselId: answer.vesselId, clockId: answer.clockId });
     else if (answer.state === 'refused') this.seat(s, m.reqId, { ok: false, reason: answer.reason, alternative: answer.alternative });
     // (A request that waits is told its place by the directory's own effects, and its seat when its turn comes.)
