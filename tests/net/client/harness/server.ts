@@ -84,6 +84,11 @@ export class InProcessServer implements ServerHost {
   timeRequests = 0;
   /** Lever samples the gateway session let through and the host accepted. */
   inputsApplied = 0;
+  /** The next this many new lever samples are dropped as a gateway drops a sample it cannot place: nothing is applied, nothing is said (and the samples dropped so far). */
+  dropLevers = 0;
+  readonly leversDropped: number[] = [];
+  /** Keys sent, with the vessel ids each stated. */
+  readonly keysSent: { tick: number; vesselIds: readonly string[] }[] = [];
   /** Events the host told of, in order. */
   readonly events: { tick: number; event: import('@/core/contracts/sim').SimEvent }[] = [];
   private readonly gates = new Set<Gate>();
@@ -283,6 +288,12 @@ export class InProcessServer implements ServerHost {
         const vesselId = pilot?.vesselId;
         if (!vesselId) return;
         for (const sample of message.samples) {
+          // (A sample the gateway cannot place, a stamp beyond its window, is dropped without a word: `dropLevers` stands for that.)
+          if (this.dropLevers > 0 && sample.seq > gate.lastWireSeq) {
+            this.dropLevers--;
+            this.leversDropped.push(sample.seq);
+          }
+          if (this.leversDropped.includes(sample.seq)) continue;
           const a = this.host.input(accountId, { kind: 'controls', vesselId, controls: controlsOfWire(sample), sasHold: sample.sasHold }, sample.applyTick);
           if (a.acceptance.accepted && a.receipt) {
             gate.applied.set(a.seq, { wireSeq: sample.seq, tick: a.receipt.appliedTick });
@@ -381,6 +392,8 @@ export class InProcessServer implements ServerHost {
           if (key) {
             gate.driver.enter((s) => s.setOwnSlot(key.ownSlot));
             gate.driver.push(key.message);
+            this.keysSent.push({ tick: key.message.tick, vesselIds: key.vesselIds });
+            if (this.keysSent.length > 4096) this.keysSent.splice(0, 2048);
           }
         }
       } else gate.key = null;

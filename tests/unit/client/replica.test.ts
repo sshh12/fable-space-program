@@ -53,10 +53,12 @@ class Twin {
   private opSeq = 0;
   private inputSeq = 0;
 
-  constructor(two: boolean, alphaStages = 6) {
+  constructor(two: boolean, alphaStages = 6, debris = false) {
     const body = s.system.body(bodyId);
     const radius = body.radius + 400_000;
     this.server = islandAt(s, bodyId);
+    // (A piece nobody flies, first in the member list: when it goes, the slots of the others move down.)
+    if (debris) this.server.add(orbiter(s.defs, 'aaa', 7, body.mu, radius, { x: 0, y: -60, z: 0 }));
     this.server.add(orbiter(s.defs, 'alpha', alphaStages, body.mu, radius), { pilot: PILOT, attended: true });
     if (two) this.server.add(orbiter(s.defs, 'bravo', 6, body.mu, radius, { x: 0, y: 60, z: 0 }), { pilot: OTHER, attended: true });
     this.server.refreshMargins();
@@ -323,6 +325,31 @@ describe('PredictingReplica alone: ahead of a twin island that is the server', (
     expect(t.replica.stats.rollbackCauses).toEqual({ controls: 3, event: 1 });
     expect(t.corrections.length).toBe(2);
     expect(t.replica.island!.members.length).toBe(3);
+    t.expectTheServersIsland();
+  });
+
+  it("A FRAME MADE BEFORE AN OPERATION OF ITS OWN TICK is read against the member list of before it: the host takes a piece out of the island at the tick the last key was made at, and the key's slots are not the island's any more", () => {
+    const t = new Twin(true, 6, true);
+    t.autoKeys = false;
+    t.run(30);
+    expect(t.replica.island!.members.map((m) => m.vessel.id)).toEqual(['aaa', 'alpha', 'bravo']);
+    // The key first (it states alpha at slot 1), then the operation of the same tick: alpha is at slot 0 from here.
+    t.sendKey();
+    const piece = t.server.member('aaa')!;
+    const body: IslandOpBody = { op: 'remove', slot: piece.slot, reason: 'left' };
+    t.sendOp({ tick: t.server.tick, vesselId: 'aaa', body, checksum: t.server.applyOp(body) });
+    t.run(WAY + 2);
+    expect(t.replica.island!.members.map((m) => m.vessel.id)).toEqual(['alpha', 'bravo']);
+    // Alpha's pose was compared with alpha (read at slot 1 of the list after the operation it would be bravo's, 60 m away: a pose "correction" that moves another craft).
+    expect(t.replica.stats.rollbackCauses['op']).toBe(1);
+    expect(t.replica.stats.rollbackCauses['pose']).toBeUndefined();
+    expect(t.replica.stats.poseCorrections).toBe(0);
+    expect(t.corrections).toEqual([]);
+    expect(t.replica.needsResync).toBeNull();
+    // A key made AFTER the operation is read against the list after it.
+    t.sendKey();
+    t.run(WAY + 2);
+    expect(t.replica.stats.poseCorrections).toBe(0);
     t.expectTheServersIsland();
   });
 

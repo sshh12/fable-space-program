@@ -82,6 +82,8 @@ export class Bot {
     readonly accountId: string,
     readonly profile: InjectorProfile,
     phaseMs: number,
+    /** Keep every unit of the link with its scripted arrival (`InjectedTransport.log`: which were stalled, and until when). */
+    logUnits = false,
   ) {
     this.nextFrameAt = world.scheduler.now() + phaseMs;
     this.session = new NetSession({
@@ -90,7 +92,7 @@ export class Bot {
       scheduler: world.scheduler,
       connect: () => {
         const [a, b] = createLoopbackPair(world.scheduler);
-        const injected = injectTransport(a, this.profile, world.scheduler);
+        const injected = injectTransport(a, this.profile, world.scheduler, [], { logUnits });
         this.link.push(injected);
         world.server.accept(b);
         return injected;
@@ -237,8 +239,8 @@ export class World {
   }
 
   /** A bot behind the injector's profile; its frames are `phaseMs` off the server's control ticks. */
-  addBot(accountId: string, profile: InjectorProfile, phaseMs = 5): Bot {
-    const bot = new Bot(this, accountId, profile, phaseMs + this.bots.length * 3);
+  addBot(accountId: string, profile: InjectorProfile, phaseMs = 5, logUnits = false): Bot {
+    const bot = new Bot(this, accountId, profile, phaseMs + this.bots.length * 3, logUnits);
     this.bots.push(bot);
     bot.session.start();
     return bot;

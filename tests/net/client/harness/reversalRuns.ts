@@ -66,6 +66,34 @@ export interface RunResult {
   commands: number;
   predictedOpen: number;
   wallMs: number;
+  /** What the player saw of the first destructive outcome and of the break-up after it; null when the server made none (absent in reports of before 2026-12-03). */
+  crash?: CrashPicture | null;
+}
+
+/** Outcomes that break something (a touchdown or a splash that breaks nothing is not one). */
+const DESTRUCTIVE: ReadonlySet<string> = new Set(['partDestroyed', 'explosion', 'jointBroken', 'crewLost', 'chuteFailed', 'collision']);
+
+/**
+ * THE PICTURE OF A CRASH (the lead's question on the corrections above 5 m of these runs). The replica never
+ * decides a threshold outcome: from the tick at which the server broke something it holds the part at its
+ * limit, and draws the craft whole, until the server's outcome has reached it.
+ */
+export interface CrashPicture {
+  type: string;
+  /** From the frame that first drew the tick the server made the outcome at, to the frame the outcome was shown in, ms: how long the whole craft stood on screen after it had broken. */
+  heldMs: number;
+  /** In the frame the outcome landed: the largest move of a member that was on screen, and the move of the pilot's own craft, m. */
+  jump: number;
+  ownJump: number;
+  /** The break-up from there on: corrections above half a metre, those above 5 m, the largest move of a member and of the pilot's own craft, m, and how long after the first outcome the last of them came, ms. */
+  later: number;
+  above5: number;
+  largest: number;
+  ownLargest: number;
+  lastedMs: number;
+  /** How late the server's outcomes were shown (shown minus made, ms): the median and the largest of the run. */
+  lateMedianMs: number;
+  lateMaxMs: number;
 }
 
 const neutral = (throttle: number, pitch = 0, yaw = 0, roll = 0): ControlInputs => ({ pitch, yaw, roll, translate: { x: 0, y: 0, z: 0 }, throttle });
@@ -187,20 +215,23 @@ export async function reversalRun(defs: DefLibrary, seed: number): Promise<RunRe
   const plan = planOf(defs, kind, rnd);
   const lib: DefLibrary = { ...defs, scenarios: { ...defs.scenarios, [plan.scenario.id]: plan.scenario } };
   const world = await World.create({ scenario: plan.scenario.id, defs: lib });
-  const serverEvents: { atMs: number; key: string; type: string; used: boolean }[] = [];
+  const serverEvents: { atMs: number; tick: number; key: string; type: string; used: boolean; shownAtMs: number | null }[] = [];
   world.server.host.taps.push({
-    events: (_source, events) => {
-      for (const e of events) serverEvents.push({ atMs: world.scheduler.now(), key: eventKey(e), type: e.type, used: false });
+    events: (source, events) => {
+      for (const e of events) serverEvents.push({ atMs: world.scheduler.now(), tick: source.tick, key: eventKey(e), type: e.type, used: false, shownAtMs: null });
     },
     // (A vessel that is gone outside every island is told to its owner as `vesselRemoved` off its fate.)
     gone: (fate) => {
       if (fate.reason === 'destroyed') return;
-      serverEvents.push({ atMs: world.scheduler.now(), key: eventKey({ type: 'vesselRemoved', ut: fate.ut, vesselId: fate.vesselId, reason: fate.reason as never }), type: 'vesselRemoved', used: false });
+      serverEvents.push({ atMs: world.scheduler.now(), tick: Math.round(fate.ut * 120), key: eventKey({ type: 'vesselRemoved', ut: fate.ut, vesselId: fate.vesselId, reason: fate.reason as never }), type: 'vesselRemoved', used: false, shownAtMs: null });
     },
   });
   const craft = await world.server.addScenarioCraft(plan.scenario.id, 'ann');
   const bot = world.addBot('ann', profileOf(profile, seed + 1));
   await world.seat(bot, craft.vesselId);
+  /** Every frame: the scheduler's time and the tick it drew. */
+  const frames: { atMs: number; tick: number }[] = [];
+  bot.onFrame = (snapshot) => void frames.push({ atMs: world.scheduler.now(), tick: snapshot.time!.myTick });
   let commands = 0;
   bot.pilot = plan.pilot(rnd, () => void commands++);
   await world.run(plan.seconds);
@@ -220,8 +251,10 @@ export async function reversalRun(defs: DefLibrary, seed: number): Promise<RunRe
     const key = eventKey(event);
     // (A removal is told once however often the server's stream states it: any copy of it the server made by then counts.)
     const made = serverEvents.find((s) => (!s.used || s.type === 'vesselRemoved') && s.key === key && s.atMs <= atMs);
-    if (made) made.used = true;
-    else {
+    if (made) {
+      made.used = true;
+      made.shownAtMs ??= atMs;
+    } else {
       thresholdBeforeServer++;
       if (unmatched.length < 8) unmatched.push(`${key} shown at ${atMs.toFixed(0)} ms (the server made ${serverEvents.filter((s) => s.key === key).map((s) => s.atMs.toFixed(0)).join(', ') || 'none'})`);
     }
@@ -259,9 +292,58 @@ export async function reversalRun(defs: DefLibrary, seed: number): Promise<RunRe
     commands,
     predictedOpen: bot.session.openPredictions,
     wallMs: Date.now() - started,
+    crash: crashOf(serverEvents, frames, bot.session.correctionLog),
   };
   bot.session.stop();
   return result;
+}
+
+function crashOf(
+  serverEvents: readonly { atMs: number; tick: number; type: string; shownAtMs: number | null }[],
+  frames: readonly { atMs: number; tick: number }[],
+  corrections: readonly { atMs: number; size: number; own: number }[],
+): CrashPicture | null {
+  const shown = serverEvents.filter((s) => DESTRUCTIVE.has(s.type) && s.shownAtMs !== null);
+  const first = shown[0];
+  if (!first) return null;
+  const landedAt = first.shownAtMs!;
+  // The frame that first drew the tick the server broke the part at: from there the replica held it.
+  const reached = frames.find((f) => f.tick >= first.tick);
+  const inFrame = corrections.filter((c) => Math.abs(c.atMs - landedAt) < 9);
+  const after = corrections.filter((c) => c.atMs > landedAt - 9 && c.size > 0.5);
+  const late = shown.map((s) => s.shownAtMs! - s.atMs).sort((a, b) => a - b);
+  const max = (xs: readonly number[]): number => xs.reduce((a, x) => Math.max(a, x), 0);
+  return {
+    type: first.type,
+    heldMs: reached ? landedAt - reached.atMs : 0,
+    jump: max(inFrame.map((c) => c.size)),
+    ownJump: max(inFrame.map((c) => c.own)),
+    later: after.length,
+    above5: after.filter((c) => c.size > 5).length,
+    largest: max(after.map((c) => c.size)),
+    ownLargest: max(after.map((c) => c.own)),
+    lastedMs: after.length > 0 ? after[after.length - 1]!.atMs - landedAt : 0,
+    lateMedianMs: late[Math.floor(late.length / 2)]!,
+    lateMaxMs: late[late.length - 1]!,
+  };
+}
+
+/** The crash pictures of a report as a table per kind and profile: runs with a destructive outcome, and the median and the largest of each number. */
+export function crashTableOf(results: readonly RunResult[]): string {
+  const rows: string[] = ['kind      profile         crashes  held ms (median, max)  jump m of any member (median, max)  own craft m (median, max)  later >0.5 m (median)  >5 m (runs)  break-up largest m  own largest m  lasted ms (median, max)  outcome shown late by ms (median, max)'];
+  const med = (xs: number[]): number => (xs.length === 0 ? 0 : xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)]!);
+  const top = (xs: number[]): number => xs.reduce((a, x) => Math.max(a, x), 0);
+  for (const kind of RUN_KINDS) {
+    for (const profile of PROFILE_NAMES) {
+      const cs = results.filter((r) => r.kind === kind && r.profile === profile && r.crash).map((r) => r.crash!);
+      if (cs.length === 0) continue;
+      const pair = (f: (c: CrashPicture) => number, digits: number): string => `${med(cs.map(f)).toFixed(digits)}, ${top(cs.map(f)).toFixed(digits)}`;
+      rows.push(
+        `${kind.padEnd(9)} ${profile.padEnd(14)} ${String(cs.length).padStart(8)}  ${pair((c) => c.heldMs, 0).padStart(21)}  ${pair((c) => c.jump, 2).padStart(34)}  ${pair((c) => c.ownJump, 2).padStart(25)}  ${String(med(cs.map((c) => c.later))).padStart(21)}  ${String(cs.filter((c) => c.above5 > 0).length).padStart(11)}  ${top(cs.map((c) => c.largest)).toFixed(1).padStart(18)}  ${top(cs.map((c) => c.ownLargest)).toFixed(1).padStart(13)}  ${pair((c) => c.lastedMs, 0).padStart(23)}  ${pair((c) => c.lateMedianMs, 0)} / ${top(cs.map((c) => c.lateMaxMs)).toFixed(0)}`,
+      );
+    }
+  }
+  return rows.join('\n');
 }
 
 /** The faults of a run against the zero-reversal line; empty = clean. */

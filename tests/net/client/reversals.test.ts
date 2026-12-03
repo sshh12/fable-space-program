@@ -16,7 +16,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { faultsOf, reversalRun, type RunResult } from './harness/reversalRuns';
+import { crashTableOf, faultsOf, reversalRun, type RunResult } from './harness/reversalRuns';
 import { library, PROFILE_NAMES } from './harness/world';
 
 const FROM = Number(process.env['REVERSAL_FROM'] ?? 0);
@@ -65,6 +65,7 @@ describe(`the zero-reversal line: seeds ${FROM} to ${FROM + COUNT - 1}`, () => {
     const results = [...have.values()].filter((r) => r.seed >= FROM && r.seed < FROM + COUNT).sort((a, b) => a.seed - b.seed);
     const faulty = results.filter((r) => faultsOf(r).length > 0);
     console.log(`${results.length} runs (seeds ${FROM} to ${FROM + COUNT - 1}), ${faulty.length} with a fault\n${tableOf(results)}`);
+    console.log(`WHAT A PLAYER SAW OF THE CRASHES (runs flown since the picture is recorded: ${results.filter((r) => r.crash !== undefined).length})\n${crashTableOf(results)}`);
     for (const r of faulty.slice(0, 20)) console.log(`seed ${r.seed} (${r.kind}, ${r.profile}): ${faultsOf(r).join(' | ')}`);
     expect(faulty.map((r) => r.seed)).toEqual([]);
     expect(results.length).toBe(COUNT);

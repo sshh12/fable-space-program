@@ -24,6 +24,13 @@ describe('the client states the wire conversions of the universe again, equal on
     }
   });
 
+  it('a lever a hair below zero is +0 on the grid, never -0: the byte the wire carries decodes to +0 at the server, and the replica latches what the server latches, to the bit', () => {
+    const w = wireOfControls({ pitch: -0.0004, yaw: -0.003, roll: -0, translate: { x: -1e-9, y: -0.0039, z: 0 }, throttle: -0.0001 });
+    for (const [name, value] of Object.entries(w)) expect(Object.is(value, 0), name).toBe(true);
+    const latched = controlsOfWire(w);
+    for (const value of [latched.pitch, latched.yaw, latched.roll, latched.translate.x, latched.translate.y, latched.translate.z, latched.throttle]) expect(Object.is(value, 0)).toBe(true);
+  });
+
   it('a control state and a command event make the same island inputs on both sides; the sampled levers are the state a frame reports', async () => {
     const rg = await hostRig();
     rg.ship('alpha', 'ann', undefined, undefined, 4);

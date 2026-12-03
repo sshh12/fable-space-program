@@ -119,6 +119,8 @@ interface PoseSample {
   vel: Vec3;
   att: Quat;
   rate: Vec3;
+  /** The count of the island's operations that had arrived when this frame did (`PredictingReplica.opsHeard`): the frame was made before every operation of a higher count. */
+  after: number;
 }
 
 /** True when a state differs from a sample beyond the comparison tolerance (position, velocity, attitude). */
@@ -176,7 +178,19 @@ export class PredictingReplica {
   private readonly poses = new Map<number, PoseTable>();
   private ops: IslandOpMessage[] = [];
   private own: OwnEntry[] = [];
-  private states: { tick: number; order: number; slot: number; controls: WireControlState }[] = [];
+  private states: { tick: number; order: number; slot: number; controls: WireControlState; after: number }[] = [];
+  /**
+   * The highest `seq` of an operation of the island heard so far (outcomes aside: they may wait their turn and
+   * change no member list). A FRAME'S SLOTS ARE THE SERVER'S MEMBER LIST WHEN THE FRAME WAS MADE, and a frame
+   * of tick T is made before or after an operation stamped T: after the operations of the step that ended at
+   * T, before what the host did to the island at T afterwards (it takes four fairing panels out of the island
+   * between two passes, at the tick the last frame was made at). The wire does not say which; the stream's
+   * order does: a frame that arrived before an operation was made before it. So every pose and control state
+   * remembers this count, and `applyAt` reads its slot in the member list as it is BEFORE the operations of a
+   * higher count. (Found by the mission pilot's ascent: the pose of a fairing panel was laid over the escape
+   * tower, 2 km away, and the island was asked for again.)
+   */
+  private opsHeard = -Infinity;
   private told: { tick: number; order: number; event: SimEvent }[] = [];
   /** The poses the server stated, by tick (keys and deltas of the ring's span). */
   private readonly samples = new Map<number, PoseSample[]>();
@@ -279,6 +293,7 @@ export class PredictingReplica {
       this.needsResync = `the operation "${m.body.op}" is not one this client executes`;
       return;
     }
+    if (body.op !== 'outcome' && m.seq > this.opsHeard) this.opsHeard = m.seq;
     const mine = this.made.get(m.tick);
     const applied: AppliedOp = { tick: m.tick, vesselId: m.vesselId, body, checksum: m.checksum };
     if (mine && mine.some((x) => sameOperation(x.op, applied))) {
@@ -321,7 +336,7 @@ export class PredictingReplica {
       }
       if (!last || last.tick <= tick) this.reported.set(id, { tick, controls });
     }
-    this.states.push({ tick, order: this.order++, slot, controls });
+    this.states.push({ tick, order: this.order++, slot, controls, after: this.opsHeard });
     this.mark(tick, 'controls');
   }
 
@@ -360,7 +375,7 @@ export class PredictingReplica {
   pose(tick: number, slot: number, pos: Vec3, vel: Vec3, att: Quat, rate: Vec3): void {
     const island = this.island;
     if (!island) return;
-    const sample: PoseSample = { slot, pos: { ...pos }, vel: { ...vel }, att: quat.normalize(att), rate: { ...rate } };
+    const sample: PoseSample = { slot, pos: { ...pos }, vel: { ...vel }, att: quat.normalize(att), rate: { ...rate }, after: this.opsHeard };
     const list = this.samples.get(tick);
     if (list) {
       const i = list.findIndex((s) => s.slot === slot);
@@ -376,12 +391,17 @@ export class PredictingReplica {
     if (differs(d[o]!, d[o + 1]!, d[o + 2]!, d[o + 3]!, d[o + 4]!, d[o + 5]!, { x: d[o + 6]!, y: d[o + 7]!, z: d[o + 8]!, w: d[o + 9]! }, sample)) this.mark(tick, 'pose');
   }
 
-  /** The samples of the tick the island stands at against its members: a member that differs beyond tolerance is set to the server's pose. */
-  private fixPoses(tick: number): void {
+  /**
+   * The samples of the tick the island stands at against its members: a member that differs beyond tolerance is
+   * set to the server's pose. Only the samples of frames made after the operation `from` and before the
+   * operation `to` (`PoseSample.after`): their slots are the member list as it stands between the two.
+   */
+  private fixPoses(tick: number, from: number, to: number): void {
     const list = this.samples.get(tick);
     if (!list) return;
     const island = this.island!;
     for (const s of list) {
+      if (s.after < from || s.after >= to) continue;
       const m = island.members[s.slot];
       if (!m) continue;
       const v = m.vessel;
@@ -679,10 +699,24 @@ export class PredictingReplica {
     const island = this.island!;
     /** The server's checksum of the LAST operation of this stamp on each vessel (island-core 1.4: compared after the last one). */
     let last: Map<string, { op: string; checksum: IslandOpChecksum }> | null = null;
+    // The frames of this tick, each read against the member list it was made with: the poses are compared, and the
+    // slots of the control states are turned into vessels, BEFORE the operations that arrived after the frame.
+    let through = -Infinity;
+    let helms: Map<object, string> | null = null;
+    const framesBefore = (seq: number): void => {
+      this.fixPoses(tick, through, seq);
+      for (const s of this.states) {
+        if (s.tick !== tick || s.after < through || s.after >= seq) continue;
+        const member = island.members[s.slot];
+        if (member) (helms ??= new Map()).set(s, member.vessel.id);
+      }
+      through = seq;
+    };
     for (const m of this.ops) {
       if (m.tick !== tick) continue;
       const body = this.bodyOf(m);
       if (body === null) continue;
+      if (body.op !== 'outcome' && m.seq > through) framesBefore(m.seq);
       try {
         island.applyReported({ tick: m.tick, vesselId: m.vesselId, body, checksum: m.checksum });
         if (m.checksum !== null) (last ??= new Map()).set(m.vesselId, { op: body.op, checksum: m.checksum });
@@ -697,7 +731,7 @@ export class PredictingReplica {
       }
     }
     if (last) this.compareChecksums(tick, last);
-    this.fixPoses(tick);
+    framesBefore(Infinity);
     // The pilot's own, by the route the server took and in the order it took them (the order they were given in):
     // applied at once where it was late, queued for its stamp otherwise.
     for (const e of this.own) {
@@ -708,11 +742,14 @@ export class PredictingReplica {
         if (e.stamp === tick) this.applyOwnNow(e);
       } else if (e.queuedAt === tick) this.queueOwn(e);
     }
-    for (const s of this.states) {
-      if (s.tick !== tick) continue;
-      const m = island.members[s.slot];
-      if (!m || m.pilot === this.accountId) continue;
-      for (const input of inputsOfControlState(island, m.vessel.id, s.controls, tick)) island.applyInput(input);
+    if (helms) {
+      for (const s of this.states) {
+        if (s.tick !== tick) continue;
+        const id = (helms as Map<object, string>).get(s);
+        const m = id !== undefined ? island.member(id) : null;
+        if (!m || m.pilot === this.accountId) continue;
+        for (const input of inputsOfControlState(island, m.vessel.id, s.controls, tick)) island.applyInput(input);
+      }
     }
     for (const t of this.told) {
       if (t.tick !== tick) continue;

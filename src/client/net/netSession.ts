@@ -112,6 +112,8 @@ const OFFSET_DECAY_MS = 150;
 const RESYNC_SIZE = 5;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
 const INPUT_LOST_MS = 2000;
+/** How many corrections `NetSession.correctionLog` keeps. */
+const CORRECTION_LOG = 512;
 /** The highest rate at which a vessel is still integrated in an island (above it: rails, held by the directory). */
 const PHYSICS_WARP_RATE = WARP_LEVELS[MAX_PHYSICS_WARP_INDEX]!;
 /** Most ticks one `advance` steps (a frame that came very late catches up over several). */
@@ -209,6 +211,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** Messages that wait for an `islandEnter` whose blob is being inflated (the stream's order is the rule). */
   private gate: ServerMessage[] | null = null;
   private heldFlag = false;
+  /**
+   * The last corrections of what was drawn, oldest first: the scheduler's time, the tick drawn, the largest
+   * move of a member and the move of the pilot's own vessel, m, and what arrived (`Correction.causes`).
+   */
+  readonly correctionLog: { atMs: number; tick: number; size: number; own: number; causes: readonly string[] }[] = [];
   /** A request for a lower rate whose clock has not come: the display holds at the tick it was stamped with (U7). */
   private stopAt: { tick: number; cmdId: number; appliedTick: number | null; answeredAtMs: number | null } | null = null;
   /** A rate request on its way (the same one is not sent again). */
@@ -610,6 +617,9 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.syncRoster();
     if (!c) return;
     const now = this.scheduler.now();
+    const own = this.activeId !== null ? c.offsets.get(this.activeId) : undefined;
+    this.correctionLog.push({ atMs: now, tick: c.tick, size: c.size, own: own ? v3.len(own) : 0, causes: c.causes });
+    if (this.correctionLog.length > CORRECTION_LOG) this.correctionLog.splice(0, this.correctionLog.length - CORRECTION_LOG);
     for (const [id, off] of c.offsets) {
       const old = this.offsets.get(id);
       const rest = old ? v3.scale(old.off, Math.max(0, 1 - (now - old.atMs) / OFFSET_DECAY_MS)) : v3.zero();

@@ -15,7 +15,12 @@ import type { Vec3 } from '@/core/math/vec3';
 import type { Island, IslandInput } from '@/sim/island';
 import { legsDeployed } from '@/sim/vessel';
 
-const axis = (x: number): number => (Number.isFinite(x) ? Math.max(-127, Math.min(127, Math.round(x * 127))) : 0);
+/**
+ * An axis on the i8 grid. NEVER -0: a lever a hair below zero rounds to -0, the wire's byte decodes to +0 at the
+ * server, and a replica that latched -0 is not the server's island to the bit (the same flight, another hash:
+ * found by the mission pilot's ascent over the wire, whose first pitch lever was -0.0004).
+ */
+const axis = (x: number): number => (Number.isFinite(x) ? Math.max(-127, Math.min(127, Math.round(x * 127))) + 0 : 0);
 
 /** A pilot's levers in wire units (what an `input` sample carries): axes on the i8 grid, the throttle on the u8 grid. */
 export function wireOfControls(c: ControlInputs): WireControls {
