@@ -614,3 +614,13 @@ the image gate's (tests/browser/shell/baseline-look, baselines.record) with the 
 `.github/workflows/ci.yml` names no spec. A whole-repository BROWSER gate is not built (hours of the one GPU
 slot): the lead's.
 
+### 10.4 THE PROOF (every count through an export of a commit; other builders' uncommitted work is in none)
+
+| Run | On | Result |
+|---|---|---|
+| THE WHOLE-REPOSITORY HEADLESS GATE, `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/gate-all.mjs` | commit 5a73c91f (the export was removed twice under the run by other builders' at-head runs and made again: request home-by-role-8) | **435 test files: 414 run in 43 directories, the mission's 5 as its own line, 16 excluded by name (tests/net 14, headSnapshot.test.ts, transport.test.ts). 4,446 passed, 6 FAILED, 34 skipped** (1,142 s of runs). NOT GREEN, and none of the six is this round's: `tests/unit/session/viewReference.test.ts` 3 (CONTACT-DOCKING's c6404a10, bisected: its parent 4 of 4; request home-by-role-8), `tests/unit/site-bake/pads.test.ts` 2 (SITE-BAKE / THE LEAD: the pads record the Earth tile set of before the re-bake; request home-by-role-5), `tools/dev/boundaries.test.ts` 1 (SESSION-SWITCH's 69138983: timers and `performance` in src/session/local.ts; cured by its owner at d0837bbd since) |
+| THE MISSION, the gate's own line (`MISSION=1`, what `npm run test:mission` runs, in the same export) | 5a73c91f | **38 of 39; the flight: state hash `d534fd6218d2189d`, 596,915 steps** (175 s). The one red is the golden's two tile-identity lines (the user's consent), after the step count and the hash held. Nothing recorded, tests/mission not edited |
+| THE GATE OF A DATA STEP, `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs` (no guard step) | a copy of 4f6f9180 | the copy's activate.mjs PASSED: `files: 0 (nothing is staged: data/defs is checked and flown as it is)`, root sun, 32 bodies, THE GOLDEN FLIGHT (`d534fd6218d2189d`, 596,915 steps, 17 milestones). The suites: **241 files, 2,463 passed, 3 FAILED, 2 skipped** (725 s): the three are viewReference.test.ts's (contact-docking's c6404a10, as above); the boundary test is 93 of 93 there. NOT GREEN BY ANOTHER PACKAGE'S RED: everything of the library, of this round and of the 32 bodies is green (libraryState 7, the guard, the bodies' suites) |
+| `node tools/bodies/activate.mjs --check-gate` on the repository | HEAD | REFUSES, as it must (no green gate of HEAD's commit; the nearest kept one is 155 commits back, 75 of them outside the allowed trees) |
+
+

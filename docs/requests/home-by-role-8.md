@@ -22,7 +22,8 @@ Blocking: no for this round; item 1 is a red suite of the session's own gate on 
    IS ANSWERED IN SLICES"): `headless packages are deterministic and free of DOM, WebGPU, sockets and storage`
    finds six lines of `src/session/local.ts`: 91 and 100 `uses timer`, 1830, 1833, 1835 and 1996 `uses
    performance.*` (PACKAGE_RULES 6: the test passes before every commit). The boundary test is a suite of a
-   data step's gate too.
+   data step's gate too. **CURED by its owner at d0837bbd** ("the session reads no clock and sets no timer
+   again"): 93 of 93 in the data step's gate on 4f6f9180. Item 3 is closed; items 1 and 2 are open.
 
 ## Evidence
 
