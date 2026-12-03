@@ -34,6 +34,8 @@ export interface ServerSettings {
    * flight and one being made). A writer that waits is then a freeze the pilots are told of, never a loss.
    */
   durableBoundMs: number;
+  /** How long a `DROP` of the retention rule may wait for its lock before it is given up until the next sweep, ms (200: under the bound above). */
+  retentionLockTimeoutMs: number;
   /** The lease's renewal interval, ms (6.2: one UPDATE every 5 s). */
   leaseRenewMs: number;
   /** How often a role in standby asks for the lease, ms. */
@@ -134,6 +136,7 @@ export function settingsFromEnv(env: Env): ServerSettings {
     host: env.HOST ?? '0.0.0.0',
     batchMs: numberOf(env, 'BATCH_MS', 250),
     durableBoundMs: numberOf(env, 'DURABLE_BOUND_MS', 500),
+    retentionLockTimeoutMs: numberOf(env, 'RETENTION_LOCK_TIMEOUT_MS', 200),
     leaseRenewMs: numberOf(env, 'LEASE_RENEW_MS', 5000),
     standbyPollMs: numberOf(env, 'STANDBY_POLL_MS', 1000),
     linkFlushMs: numberOf(env, 'LINK_FLUSH_MS', 8),

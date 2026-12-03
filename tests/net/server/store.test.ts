@@ -204,6 +204,47 @@ describe('the store over Postgres: what the contract does not ask', () => {
     expect(periodOf(Date.UTC(2031, 0, 1, 13, 37, 0), 5).suffix).toBe('203101011335');
   });
 
+  it('THE RETENTION RULE NEVER HOLDS THE WRITER UP (review 1, finding 2): while a reader holds its lock on a partition (what a dump holds for as long as it runs) the drop is given up within its lock timeout, a batch handed over meanwhile is durable at once, and the next sweep drops the partition', async () => {
+    const { lobby, store, wall, faults } = await makeStore('retn');
+    wall.ms = Date.UTC(2031, 0, 1, 10, 0, 0);
+    // A day of the event log that the retention rule lets go of forty days later.
+    store.write({ seq: 1, upMs: 1, wallMs: wall.ms, writes: [{ kind: 'outage', fromWallMs: 1, toWallMs: 2 }] });
+    await store.flushNow();
+    wall.ms += 40 * 86_400_000;
+    store.write({ seq: 2, upMs: 2, wallMs: wall.ms, writes: [{ kind: 'outage', fromWallMs: 3, toWallMs: 4 }] });
+    await store.flushNow();
+    expect(store.durableSeq).toBe(2);
+    // What pg_dump holds on every table it dumps: ACCESS SHARE, here for four seconds.
+    const dump = new pg.Client({ connectionString: stackState().postgres.url });
+    await dump.connect();
+    try {
+      await dump.query('begin');
+      await dump.query(`lock table ${lobby.schema}.event_log_20310101 in access share mode`);
+      const t0 = performance.now();
+      const drop = store.dropExpired();
+      // A batch handed over while the drop asks for its lock: it is durable long before the reader lets go.
+      await new Promise((r) => setTimeout(r, 50));
+      store.write({ seq: 3, upMs: 3, wallMs: wall.ms, writes: [{ kind: 'outage', fromWallMs: 5, toWallMs: 6 }] });
+      await store.flushNow();
+      const batchMs = performance.now() - t0;
+      expect(store.durableSeq).toBe(3);
+      // (The reviewer's case before the cure: 4,009 ms, 5 ms after the reader let go.)
+      expect(batchMs, 'ms from the drop\'s start to the batch durable').toBeLessThan(1500);
+      // The drop came back WITHOUT the partition, within its lock timeout, and said so; nothing faulted.
+      expect(await drop).toEqual([]);
+      expect(performance.now() - t0).toBeLessThan(1500);
+      expect(store.retention).toMatchObject({ dropped: 0, passedOver: 1, lastPassedOver: 'event_log_20310101' });
+      expect(faults).toEqual([]);
+      expect(store.stats.paused).toBe(false);
+      await dump.query('rollback');
+    } finally {
+      await dump.end().catch(() => undefined);
+    }
+    // THE NEXT SWEEP, the reader gone: the partition is dropped.
+    expect(await store.dropExpired()).toEqual(['event_log_20310101']);
+    expect(store.retention).toMatchObject({ dropped: 1, passedOver: 1 });
+  });
+
   it('the start check: this cluster is UTF8 with the built-in locale provider, and a database of another encoding is refused', async () => {
     const { startCheck } = await import('../../../server/db/schema');
     const url = stackState().postgres.url;

@@ -63,6 +63,8 @@ export interface StoreOptions {
   onFault?: (error: Error) => void;
   /** Hours, minutes and days the partitions of the journal, the checkpoints and the event log are kept at least. */
   retention?: { journalHours: number; checkpointMinutes: number; eventDays: number };
+  /** How long a drop of the retention rule may wait for its lock before it is given up until the next sweep, ms (200). */
+  retentionLockTimeoutMs?: number;
   /**
    * The writer's own time on its thread, ms: every synchronous stretch of a transaction between two answers of
    * the database (merging the batches, building the statements and their values, deflating the journal, handing
@@ -262,6 +264,8 @@ export class PgStore implements UniverseStorage {
   private queue: StoreBatch[] = [];
   /** What travels beside a waiting batch, by the batch's number (kept with it until its transaction commits). */
   private readonly beside = new Map<number, readonly SessionInput[]>();
+  /** The retention rule's drops: partitions dropped, and sweeps that ended at a partition somebody held a lock on (the last such). */
+  readonly retention: { dropped: number; passedOver: number; lastPassedOver: string | null } = { dropped: 0, passedOver: 0, lastPassedOver: null };
   /** When each batch that is not durable yet was handed over (`performance.now()`), by its number, oldest first. */
   private readonly handedAt = new Map<number, number>();
   private takenSeq = 0;
@@ -760,7 +764,14 @@ export class PgStore implements UniverseStorage {
     if (token === null) return [];
     const keep = this.opts.retention ?? { journalHours: 2, checkpointMinutes: 15, eventDays: 30 };
     const now = this.opts.wallMs();
-    return this.opts.db.use('writer', async (c) => {
+    const lockMs = Math.max(1, Math.round(this.opts.retentionLockTimeoutMs ?? 200));
+    // NEVER ON THE WRITER'S CONNECTION (review 1, finding 2): a `DROP` needs ACCESS EXCLUSIVE on the partition and
+    // its parent and waits behind any reader's lock (a dump holds ACCESS SHARE on every table until it ends); on the
+    // writer's connection every batch waited behind it (4,009 ms in the reviewer's case). On the spare connection,
+    // fenced by the token like any write, WITH A LOCK TIMEOUT: a drop that cannot have its lock within it is given
+    // up and the sweep ends there (the batches that queued behind its lock request waited that long at most, once
+    // a sweep); the next sweep tries again. `this.retention` says how often that happened.
+    return this.opts.db.use('spare', async (c) => {
       const ranked = await c.query<{ at: Date; closed: boolean; rn: string }>(
         `select at, closed, rn from (select at, state is null as closed, row_number() over (partition by island_id order by ord desc) as rn,
                                             first_value(state is null) over (partition by island_id order by ord desc) as gone
@@ -788,15 +799,23 @@ export class PgStore implements UniverseStorage {
         if (toMs > bounds[parent]!) continue;
         await c.query('begin');
         try {
+          await c.query(`set local lock_timeout = '${lockMs}ms'`);
           const lease = await c.query<{ token: string }>('select token from lease where name = $1 for share', [this.opts.leaseName]);
           if (!lease.rows[0] || BigInt(lease.rows[0].token) !== token) throw new LeaseLost(token.toString(), lease.rows[0]?.token ?? null);
           await c.query(`drop table if exists ${child}`);
           await c.query('commit');
         } catch (e) {
           await c.query('rollback').catch(() => undefined);
+          // (55P03 lock_not_available: somebody reads the partition or its parent. Not a fault: passed over until the next sweep.)
+          if ((e as { code?: string }).code === '55P03') {
+            this.retention.passedOver++;
+            this.retention.lastPassedOver = child;
+            break;
+          }
           throw e;
         }
         this.partitions.delete(child);
+        this.retention.dropped++;
         dropped.push(child);
       }
       return dropped;
