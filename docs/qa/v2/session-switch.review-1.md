@@ -262,9 +262,11 @@ two comparisons are put before the tile lines.
 The island's slot (`body:<island>`) and the far set's (`far:<set>:<body>`) are two holders; when one lets go
 before the other has asked, the body is released and read again (`logs/seat12.log`: `"loaded":[]` after the
 detach and again after the attach). The session's clock is held for the load, for every craft: after a launch
-from a craft that stays behind within reach of an away body's ground, the new craft on its pad does not move
-until that body is back (`iv`: "frames in which the clock stood: 141" of 240, tiles from disk). It is what
-widens finding 1's window. Not this package's rule (island-core's slots, the host's hand-over).
+from a craft that stays behind within reach of an away body's ground the session is held (`iv`: `"held":true,
+"pending":true`) and the new craft on its pad does not move until that body is back; when the seat is taken
+back at the away body the clock stood in 141 of 240 frames of a loop that yields 5 ms every 20 frames, tiles
+from disk. It is what widens finding 1's window. Not this package's rule (island-core's slots, the host's
+hand-over).
 
 ### 12. MINOR: the app-frame baseline handed to the next packages does not reproduce
 
@@ -285,7 +287,7 @@ did).
 | The mission | `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission` (`mission-1.log`) | **38 of 39**, 138.1 s; the one red is the golden's two tile-identity lines (full-mission.test.ts:522). `out/mission/nominal.json`: hash **`d534fd6218d2189d`**, **596,915 steps**, 65,670 rails advances, 17 milestones. Not run with `MISSION_UPDATE_GOLDEN`; tests/mission not edited |
 | The unit command of the hand-off's 2c | `SOLAR_SYSTEM_FLIGHTS=1 ... npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` (`unit-1.log`) | **82 files, 750 of 750**, 748.7 s (beside three other jobs) |
 | The boundary test | `npx vitest run tools/dev/boundaries.test.ts` (`logs/boundaries.log`) | **93 of 93** |
-| WHAT THE BUILDERS' COMMAND LEAVES OUT of the brief's SELF-VERIFY and of the gate's first line, run here | `npx vitest run src/universe tests/universe tests/unit/sim-vessel/trajectory-fixtures tools/dev/guard-pins.test.ts` (`logs/universe.log`) | **45 files, 652 passed, 1 skipped**, 91 s. The deletion's commit changed two import lines of src/universe/objectives.ts and of tests/universe/hostRig.ts and messages.test.ts; the hand-off lists no run of tests/universe or of the six fixtures after it |
+| WHAT THE BUILDERS' COMMAND LEAVES OUT of the brief's SELF-VERIFY and of the gate's first line, run here | `npx vitest run src/universe tests/universe tests/unit/sim-vessel/trajectory-fixtures tools/dev/guard-pins.test.ts` (`logs/universe.log`) | **45 files, 652 passed, 1 skipped**, 91 s. The moves and the deletion (76912191, ee8aca7c, ac176b06) put two modules into src/universe and changed import lines of src/universe/objectives.ts, tests/universe/hostRig.ts and messages.test.ts; the hand-off lists no run of tests/universe or of the six fixtures after them |
 | The flight on both hosts once more | `scripts/missionAB.ts` on an export of ee8aca7c^ (section E) | `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances on `createWorld` and on `createLocalSession` |
 
 **Does the proof see what it saw?** Yes. `git diff 74525ac1^ HEAD -- tests/mission vitest.config.ts`: two
@@ -430,9 +432,10 @@ host / session / difference):
 | THE PAGE (hand-off 3.5) | 450 / 491 / +41 | 358 / 423 / +65 | 414 / 496 / +82 |
 
 The page's level is reached only when everything is evicted (128 MB and more, on a processor with a third-level
-cache of that order): that the page runs its session THAT cold is assumed, not shown. And the session's extra
-does not follow the model across the views: the model's is largest at the pad and smallest in orbit, the
-page's the other way round (the builders' own run: +26 / +42 / +52 against +41 / +65 / +82). The page's two
+cache of that order): that the page runs its session THAT cold is assumed, not shown. And the model does not
+give the session's extra twice alike: in this run it is largest at the pad (+77 to +82) and smallest in orbit
+(+30 to +34), the page's the other way round; in the builders' run it had the page's order and 60 % of its
+size (+26 / +42 / +52 against +41 / +65 / +82). Two runs of the model differ by more than the effect. The page's two
 orbit rows say one more thing: from 1x to 4x (six more steps a frame) the stage grows by 56 us on the old
 host and 73 on the session, so about 60 us of the session's extra is PER FRAME and about 3 us per step: a
 fixed cost a frame, which a cold first touch would give and which per-frame work of the session (the stores,
