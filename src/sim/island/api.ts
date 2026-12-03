@@ -243,6 +243,24 @@ export interface CommandOutcome {
 export type IslandOp = Extract<IslandOpBody, { op: 'split' | 'destroy' | 'add' | 'remove' | 'replace' | 'merge' | 'capture' | 'release' }> | RebaseOp | OutcomeOp | PoseOp;
 
 /**
+ * THE STATE-ONLY OUTCOME (the lead's decision of 2026-12-03; docs/requests/server-persistence-9.md): where a
+ * contact changed nothing of a member but what a step changes, an `outcome` operation's `member` is NOT the
+ * whole member but the numbers that make a replica's copy the server's member to the bit: the island codec's
+ * state form (`encodeStateOutcome`: a first byte 0, which no whole member's blob has; then the tick, the
+ * island's items about the member, the shape of its vessel, and the leaves by which it differs from what a
+ * replica holds, the pose always). `isStateOutcome(member)` tells the two apart. Written, with
+ * `Island.compactOutcomes`, for a member that is due an outcome without a threshold kind and of which the
+ * island knows what a replica holds; `outcomes` is then empty. A replica applies it at its stamp like every
+ * outcome; `IslandOpError` 'tick' on an island at another tick, 'format' on a member of another shape.
+ * UNLIKE A WHOLE MEMBER IT IS A DIFFERENCE AGAINST WHAT THE REPLICA HOLDS: a sender must not drop one in favour
+ * of a later one; a sender that does not deliver one says so (`Island.replicaLost`) and the member's next
+ * outcome is whole.
+ */
+export function isStateOutcome(member: Uint8Array): boolean {
+  return member.length > 0 && member[0] === 0;
+}
+
+/**
  * A new reference orbit (the star's sphere of influence): the orbit through `r`, `v` (BCI of `bodyId`,
  * float64) AT THE TICK `tick`, which is the tick the island stood at when it was made, and the stamp of the
  * operation. `anchor` is the slot of the member whose centre of mass the orbit was made at. The wire's `rebase`
@@ -690,6 +708,19 @@ export interface Island {
    * member by them). A read; not state: an island restored from its bytes follows nobody until the next touch.
    */
   inContact(vesselId: string): boolean;
+  /**
+   * Write the STATE-ONLY form of a contact's outcome where it is exact (`isStateOutcome`), the whole member
+   * otherwise. A host's setting like `recordOps` (not state; false until the sender keeps the one rule of the
+   * form: none is dropped). With it the island also knows what a replica holds of a member FROM THE TICK IT
+   * ENTERS A CONTACT (its state before that step), so a first touch is told in the compact form, and a pair
+   * that only passes through the margin is not told at all.
+   */
+  compactOutcomes: boolean;
+  /**
+   * The sender did not deliver an outcome of this member (or the replica is not what the island was told it
+   * is): the island no longer knows what a replica holds of it, and the member's next outcome is whole.
+   */
+  replicaLost(vesselId: string): void;
   setPairHook(hook: PairHook): void;
   /** Pairs born overlapping, U5 pairs and capture constraints, as the codec carries them. */
   readonly nascentPairs: readonly PairRef[];

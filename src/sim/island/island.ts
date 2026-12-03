@@ -88,7 +88,7 @@ import { POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTIO
 import { ArmedTier, type ArmedModel } from './armed';
 import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
-import { encodeIsland, encodeMember, islandHash, memberVessel } from './codec';
+import { encodeIsland, encodeMember, encodeStateOutcome, islandHash, memberVessel } from './codec';
 import { afterUndocked, dockingHead, dockingMemberGone, dockingRenamed, dockingStructureChanged, dockingTail, softSpecOf, strainOf, undockPort } from './docking';
 import { applyIslandOp, checksumOfVessel, decodeBlob, IslandOpError, opFromRecord, sameOperation } from './ops';
 import { computeRailsEvent, crossSoi, orbitOf, railsEventOf, railsStateAt, resolveTerrainEvent, shifted, type RailsEvent } from './rails';
@@ -1469,10 +1469,21 @@ export class IslandImpl implements Island {
       for (const rec of this.recs) {
         const outcomes = this.outcomes.get(rec);
         if (!outcomes) continue;
+        const follow = touched !== null && touched.has(rec) && rec.vessel.hold === null;
+        // THE STATE-ONLY FORM where it is exact (`compactOutcomes`, `StateOp`): no threshold kind, a shadow that is
+        // what a replica holds, and the shadow with the stated leaves IS the member in the vessel codec's bytes.
+        const s = this.shadows.get(rec);
+        const state = this.compactOutcomes && outcomes.length === 0 && s !== undefined && s.ok && rec.vessel.hold === null && this.shadowKept(rec, s) ? encodeStateOutcome(this, rec, s.rec.vessel) : null;
+        if (state !== null) {
+          this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member: state }, checksum: checksumOfVessel(rec.vessel) });
+          // (The shadow has taken the same leaves: it is the member, and goes on as what the replica holds.)
+          if (!follow) this.shadows.delete(rec);
+          continue;
+        }
         const member = encodeMember(this, rec);
         this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member }, checksum: checksumOfVessel(rec.vessel) });
         // What the replica holds of this member from here: the blob. One still in contact is followed from it.
-        if (touched !== null && touched.has(rec) && rec.vessel.hold === null) this.shadowFrom(rec, member);
+        if (follow) this.shadowFrom(rec, member);
         else this.shadows.delete(rec);
       }
       this.outcomes.clear();
@@ -1511,6 +1522,11 @@ export class IslandImpl implements Island {
       if (!r.removed && r.vessel.hold === null && !this.outcomes.has(r) && (!s.ok || !this.shadowHolds(r, s, true))) this.outcomes.set(r, []);
       if (!this.outcomes.has(r)) this.shadows.delete(r);
     }
+  }
+
+  /** The shadow is still of the member as it stands: the same parts, id and frame. */
+  private shadowKept(rec: Rec, s: Shadow): boolean {
+    return rec.vessel.parts.length === s.parts && rec.vessel.id === s.id && this.reference === s.reference && this.bodyId === s.bodyId;
   }
 
   /** The shadow agrees with the member: to the bit (`exact`), or within the reconciliation tolerances. */
@@ -1623,6 +1639,8 @@ export class IslandImpl implements Island {
   }
   /** Journal the operations of the steps (`Island.recordOps`). */
   recordOps = false;
+  /** Write the state-only form of a contact's outcome where it is exact (`Island.compactOutcomes`; not state). */
+  compactOutcomes = false;
   /** Members that had a threshold outcome in the step under way (authoritative, `recordOps`): their `outcome` operations are written when all have stepped. */
   private readonly outcomes = new Map<Rec, ThresholdOutcome[]>();
   /** Vessels the collisions of the step under way made when their vessels' steps were over: not stepped in this tick. Empty between steps. */
@@ -1819,6 +1837,12 @@ export class IslandImpl implements Island {
     return v3.dist(a.r, b.r) > 0.5 * POSE_CORRECTION_MAX_DISTANCE || v3.dist(a.v, b.v) > 0.5 * POSE_CORRECTION_MAX_SPEED || turned > 0.5 * POSE_CORRECTION_MAX_ANGLE || v3.dist(a.w, b.w) > 0.5 * POSE_CORRECTION_MAX_RATE;
   }
 
+  replicaLost(vesselId: string): void {
+    const rec = this.byVesselId.get(vesselId);
+    const s = rec ? this.shadows.get(rec) : undefined;
+    if (s) s.ok = false;
+  }
+
   inContact(vesselId: string): boolean {
     const rec = this.byVesselId.get(vesselId);
     if (!rec) return false;
@@ -1902,6 +1926,11 @@ export class IslandImpl implements Island {
     });
     const runs: (SubstepRun | null)[] = group.map(() => null);
     const results: StepResult[] = [];
+    // WHAT A REPLICA HOLDS OF A MEMBER THAT ENTERS A CONTACT is the member as it stands now, before this step, stepped
+    // alone from here (`compactOutcomes`): with it the first touch can be told in the state-only form.
+    if (this.compactOutcomes && this.recordOps && this.mode === 'authoritative' && this.hook === this.pass) {
+      for (const rec of group) if (rec.vessel.hold === null && !this.shadows.has(rec) && !this.outcomes.has(rec)) this.shadowFrom(rec, encodeMember(this, rec));
+    }
     // A group in free fall takes the second-order sub-step (`StepOptions.pairFree`): no vessel of it is held on the
     // body, and none is within reach of the ground by its own probes (the lowest probe's clearance at its last step:
     // a pile of wreckage on a pad is the ground's regime as much as a piece on a landed craft).

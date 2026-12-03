@@ -26,7 +26,9 @@ import { hashLibrary } from '@/core/defs/hash';
 import { TICKS_PER_SECOND } from '../clock';
 import { decodeVessel, encodeVessel, hashBytes, libraryResolver, VesselDecodeError, type DefResolver, type Vessel } from '../vessel';
 import { Reader, Writer } from '../vessel/codec';
+import { poseLeaves, sameLeaf, setVesselLeaves, vesselLeaves } from '../vessel/leaves';
 import type { IslandCommand, IslandDeps, IslandInit, IslandInput, IslandTimer, MemberMode, ReservationState, StepMode } from './api';
+import { isStateOutcome } from './api';
 import { inputOrder, type IslandImpl, type Rec } from './island';
 import { IslandOpError } from './ops';
 import type { RailsEvent, RailsEventKind } from './rails';
@@ -306,6 +308,11 @@ function openIsland(bytes: Uint8Array): { version: number; defsHash: string; id:
 /** One member as the codec writes it: its vessel (without labels) and everything the island keeps about it. */
 function wMember(b: Writer, rec: Rec, defsHash: string): void {
   wBytes(b, encodeVessel(rec.vessel, { defsHash, labels: false }));
+  wMemberItems(b, rec);
+}
+
+/** Everything the island keeps about a member, as the codec writes it after the member's vessel. */
+function wMemberItems(b: Writer, rec: Rec): void {
   b.u8(indexIn(MODES, rec.mode, 'mode'));
   b.bool(rec.attended);
   wOptStr(b, rec.pilot);
@@ -356,6 +363,11 @@ interface MemberState {
 
 function rMember(island: IslandImpl, r: Reader, resolver: DefResolver): MemberState {
   const vessel = decodeVessel(rBytes(r), { resolver }).vessel;
+  return { vessel, ...rMemberItems(island, r) };
+}
+
+/** What `wMemberItems` wrote. */
+function rMemberItems(island: IslandImpl, r: Reader): Omit<MemberState, 'vessel'> {
   const mode = fromIndex(MODES, r.u8(), 'mode');
   const attended = r.bool();
   const pilot = rOptStr(r);
@@ -380,11 +392,11 @@ function rMember(island: IslandImpl, r: Reader, resolver: DefResolver): MemberSt
     railsEvent = { ut: r.f64(), kind: fromIndex(EVENT_KINDS, r.u8(), 'event kind'), nextBodyId: null };
     railsEvent.nextBodyId = rOptStr(r);
   }
-  return { vessel, mode, attended, pilot, bornTick, revision, thresholdWatch, terrainRegime, trackHold, coastTime, forceIntegrate, nearOther, admittedFromHead, reservation, orbit, railsEvent };
+  return { mode, attended, pilot, bornTick, revision, thresholdWatch, terrainRegime, trackHold, coastTime, forceIntegrate, nearOther, admittedFromHead, reservation, orbit, railsEvent };
 }
 
 /** Put what the codec carries of a member into its record (the vessel is set by the caller). */
-function setMember(rec: Rec, m: MemberState): void {
+function setMember(rec: Rec, m: Omit<MemberState, 'vessel'>): void {
   rec.bornTick = m.bornTick;
   rec.mode = m.mode;
   rec.tier = m.mode === 'armed' ? 'armed' : 'full';
@@ -410,6 +422,105 @@ export function encodeMember(island: IslandImpl, rec: Rec): Uint8Array {
   return b.done();
 }
 
+// ------------------------------------------------------------------------ the state-only outcome
+
+const STATE_FORM = 1;
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * THE STATE-ONLY OUTCOME of a member (the `state` operation; docs/requests/server-persistence-9.md): what makes
+ * a replica's copy the server's member TO THE BIT when a contact changed nothing but what a step changes.
+ * `twin` is what a replica holds of the member (the island's shadow). The blob: the form, the island's tick,
+ * the island's items about the member, the mark of the vessel's shape and the number of its leaves
+ * (`vesselLeaves`), and the leaves stated, each by the gap to the one before with its float64: the thirteen
+ * of the pose ALWAYS (a replica that a pose put right meanwhile differs from the twin in the pose alone),
+ * every other leaf where the member differs from the twin.
+ *
+ * EXACT BY THE CODEC'S OWN MEASURE: the blob is applied to the twin here, and it is returned only when the
+ * twin's vessel then encodes to the member's bytes. Null when the two have another shape (the whole member is
+ * sent) or the bytes differ (then the twin is no longer what a replica holds: the caller makes it again).
+ */
+export function encodeStateOutcome(island: IslandImpl, rec: Rec, twin: Vessel): Uint8Array | null {
+  const mine: number[] = [];
+  const theirs: number[] = [];
+  const shape = vesselLeaves(rec.vessel, mine);
+  if (vesselLeaves(twin, theirs) !== shape || theirs.length !== mine.length) return null;
+  const pose = poseLeaves(rec.vessel);
+  const indices: number[] = [];
+  const values: number[] = [];
+  let p = 0;
+  for (let i = 0; i < mine.length; i++) {
+    const isPose = p < pose.length && pose[p] === i;
+    if (isPose) p++;
+    if (!isPose && sameLeaf(mine[i]!, theirs[i]!)) continue;
+    indices.push(i);
+    values.push(mine[i]!);
+  }
+  const b = new Writer();
+  // (A whole member's blob begins with the length of its vessel's, never 0: `isStateOutcome`.)
+  b.u8(0);
+  b.u8(STATE_FORM);
+  b.f64(island.tick);
+  wMemberItems(b, rec);
+  b.f64(shape);
+  b.uint(mine.length);
+  b.uint(indices.length);
+  let last = -1;
+  for (let k = 0; k < indices.length; k++) {
+    b.uint(indices[k]! - last - 1);
+    b.f64(values[k]!);
+    last = indices[k]!;
+  }
+  // The proof, before it is reported: the twin with these leaves IS the member, in the vessel codec's bytes.
+  setVesselLeaves(twin, indices, values);
+  const defsHash = defsHashOf(island.deps);
+  if (!sameBytes(encodeVessel(twin, { defsHash, labels: false }), encodeVessel(rec.vessel, { defsHash, labels: false }))) return null;
+  return b.done();
+}
+
+/** Apply a state-only outcome to a member (`encodeStateOutcome`). Refused, changing nothing, at another tick ('tick') and on a member of another shape ('format'). */
+export function applyStateBytes(island: IslandImpl, rec: Rec, bytes: Uint8Array): void {
+  let tick: number;
+  let items: Omit<MemberState, 'vessel'>;
+  let shape: number;
+  let count: number;
+  const indices: number[] = [];
+  const values: number[] = [];
+  try {
+    const r = new Reader(bytes, 1);
+    const form = r.u8();
+    if (form !== STATE_FORM) throw new IslandOpError('format', `a state outcome of form ${form}: this build reads form ${STATE_FORM}`);
+    tick = r.f64();
+    items = rMemberItems(island, r);
+    shape = r.f64();
+    count = r.uint();
+    let at = -1;
+    for (let n = r.uint(); n > 0; n--) {
+      at += r.uint() + 1;
+      indices.push(at);
+      values.push(r.f64());
+    }
+  } catch (e) {
+    if (e instanceof IslandOpError) throw e;
+    throw new IslandOpError('format', `the state outcome does not read: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (tick !== island.tick) throw new IslandOpError('tick', `the state outcome of "${rec.vessel.id}" is its state at tick ${tick}, the island stands at ${island.tick}`, tick);
+  island.opAccess.wake(rec);
+  // The member here must have the sender's shape: the same leaves at the same places.
+  const have: number[] = [];
+  if (vesselLeaves(rec.vessel, have) !== shape || have.length !== count) throw new IslandOpError('format', `the state outcome of "${rec.vessel.id}" is of a vessel of another shape (${count} numbers there, ${have.length} here)`);
+  setVesselLeaves(rec.vessel, indices, values);
+  rec.previous = null;
+  rec.revision = items.revision;
+  setMember(rec, items);
+  if (items.mode === 'armed') island.opAccess.relist();
+}
+
 /** The vessel of a member blob (`encodeMember`): what a holder that takes the blob has of the member from there. */
 export function memberVessel(island: IslandImpl, bytes: Uint8Array): Vessel {
   return rMember(island, new Reader(bytes), island.deps.resolver ?? libraryResolver(island.deps.defs)).vessel;
@@ -417,6 +528,11 @@ export function memberVessel(island: IslandImpl, bytes: Uint8Array): Vessel {
 
 /** Make a member what `encodeMember` wrote of it on another island in the same state otherwise: its vessel and the island's items about it. Who sits where is not touched. */
 export function restoreMemberBytes(island: IslandImpl, rec: Rec, bytes: Uint8Array): void {
+  // (The state-only form of an outcome: the leaves by which the sender's member differs, not the member.)
+  if (isStateOutcome(bytes)) {
+    applyStateBytes(island, rec, bytes);
+    return;
+  }
   let m: MemberState;
   try {
     m = rMember(island, new Reader(bytes), island.deps.resolver ?? libraryResolver(island.deps.defs));

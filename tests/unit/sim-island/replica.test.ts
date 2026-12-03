@@ -14,7 +14,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Prng } from '@/core/math/hash';
 import { v3 } from '@/core/math/vec3';
-import { checksumsAgree, decodeIsland, IslandOpError, opOfWire, sameOperation, type AppliedOp, type Island } from '@/sim/island';
+import { checksumsAgree, decodeIsland, IslandOpError, isStateOutcome, opOfWire, sameOperation, type AppliedOp, type Island } from '@/sim/island';
 import { applyStamped, controls, input, islandAt, loadLibrary, loadLibraryOver, orbiter, PILOT, replicaAgrees, setup, stepBoth, TICK0, type Setup } from './helpers';
 
 const AU = 149_597_870_700;
@@ -182,10 +182,14 @@ describe('N2, N3: operations by vessel, at their tick', () => {
     let shifted = 0;
     let wholeMember = 0;
     let followed = 0;
+    let stateOnly = 0;
     const failures: string[] = [];
     for (const stages of [7, 4]) {
       for (let seed = 1; seed <= 20; seed++) {
         const { server, replica } = entry(stages, seed);
+        // Every second seed with the state-only form of a contact's outcome (`Island.compactOutcomes`): the replica
+        // holds the server's state by the same measure whichever form it was sent.
+        server.compactOutcomes = seed % 2 === 0;
         const rng = new Prng(seed * 7919);
         const first = 5 + Math.floor(60 * rng.next());
         const second = first + 5 + Math.floor(60 * rng.next());
@@ -200,6 +204,7 @@ describe('N2, N3: operations by vessel, at their tick', () => {
             let gone = false;
             for (const op of both.server.ops) {
               expect(op.tick).toBe(server.tick);
+              if (op.body.op === 'outcome' && isStateOutcome(op.body.member)) stateOnly++;
               if (op.body.op === 'destroy' && op.checksum === null) {
                 wholeMember++;
                 gone = true;
@@ -232,7 +237,7 @@ describe('N2, N3: operations by vessel, at their tick', () => {
     expect(ownCopies).toBeGreaterThan(20);
     expect(wholeMember).toBeGreaterThan(20);
     expect(shifted).toBeGreaterThan(0);
-    console.log(`40 seeded entries: ${followed} control ticks at which the hashes differ by members in contact that are within the tolerances (the rest: one hash)`);
+    console.log(`40 seeded entries: ${followed} control ticks at which the hashes differ by members in contact that are within the tolerances (the rest: one hash); ${stateOnly} state-only outcomes in the 20 runs that write them`);
   }, 600_000);
 
   it('an outcome held back 365 ticks across two splits is refused with its tick and changes nothing; on the replica rolled back to that tick it holds', () => {

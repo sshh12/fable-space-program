@@ -481,9 +481,36 @@ sections 1 to 8 differ, this one is right.
   (the instrument's numbers are the judge's); the capture is the island's, at the first tick the faces are
   within range; nothing else is needed of the simulation.
 
+### 9.8 THE STATE-ONLY OUTCOME (the lead's decision of 2026-12-03; request server-persistence-9 has the shape)
+
+- `Island.compactOutcomes` (a host's setting, default false): a member that is due an outcome with no threshold
+  kind, and of which the island knows what a replica holds, is reported as an `outcome` whose `member` is the
+  island codec's STATE FORM (`isStateOutcome(member)`: first byte 0): the tick, the island's items about the
+  member, the mark of the vessel's shape and the leaves by which the member differs from the shadow, the
+  thirteen of the pose always (`src/sim/vessel/leaves.ts`: every numeric and boolean leaf of a vessel's own
+  graph in one fixed order; `encodeStateOutcome` / `applyStateBytes` of `src/sim/island/codec.ts`). NO NEW
+  OPERATION, no change of the contract or the wire: it travels and is applied (`applyReported`) as every outcome.
+- EXACT BY THE CODEC'S OWN MEASURE: before it is reported the island applies the blob to the shadow and writes
+  the form only when the shadow's vessel then encodes to the member's bytes; else the whole member.
+- With the setting the shadow is made WHEN A MEMBER ENTERS A CONTACT (its state before that step): a first touch
+  is told in the state form, and a pair that only passes through the margin is not told at all.
+- THE ONE RULE FOR A SENDER: a state-form outcome is a difference against what the replica holds and MUST NOT BE
+  DROPPED for a later one; a sender that does not deliver one calls `Island.replicaLost(vesselId)` and the
+  member's next outcome is whole.
+- MEASURED (`tests/unit/docking/stateOutcome.test.ts`, 5 cases; after every outcome of either form the
+  replica's member is the server's leaf for leaf): a ferry coming to rest against a station 6 x 2,760 B whole,
+  4 x **230 B** in the state form; a bump at 0.6 m/s 6 x 2,758 B, 4 x **221 B**; a crash at 10 m/s 9 outcomes
+  of 10.5 kB, with the form 1 state-only and 8 whole (7.7 kB: the pieces of a break are whole once); 300 m/s
+  all whole. island-core's 40 seeded entries with the form on every second seed: 52 state-only outcomes, the
+  replica by `replicaAgrees` at every control tick. NOT measured here: the client's staging runs with the form
+  on (the host must set it and the sender keep the rule: request server-persistence-9).
+
 ### 9.7 NOT DONE by builder 2, in the order to take them
 
-1. **`Island.saveState()` / `restoreState()`** (request island-core-12): not started. What a save must hold
+1. **`Island.saveState()` / `restoreState()`** (request island-core-12): not started. ITS CORE EXISTS NOW:
+   `vesselLeaves` / `setVesselLeaves` (9.8) are a vessel's dynamic state as numbers without ids, definitions
+   or structure, with the shape's mark to void a save across a structural change; a save is that list per
+   member plus the island's lists. What a save must hold
    beyond the members: the nascent, clearing and capture lists (items with their timers: the soft capture's and
    the strain's ARE carried between steps), the queue, the seats. Not state: the shadows of 9.2 (a restore
    voids them: the members in contact are told whole at the next control tick), `contactGroups`, `bornSince`,
