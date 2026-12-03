@@ -93,6 +93,7 @@ const gameRole = {
     let ready: Extract<FromShard, { t: 'ready' }> | null = null;
     let frozen: Extract<FromShard, { t: 'frozen' }> | null = null;
     let lastDrain: Record<string, unknown> | null = null;
+    let droppedAfterFreeze = 0;
     const up = { ms: 0, at: performance.now(), runs: false };
     const asks = new Map<number, (data: unknown) => void>();
     let nextAsk = 1;
@@ -170,6 +171,12 @@ const gameRole = {
     function fromShard(m: FromShard): void {
       switch (m.t) {
         case 'batch':
+          // After the freeze of a drain nothing more is written: what the directory decides from there (the
+          // sockets this process closes are lost) is said again by the restart, to every session (15.4).
+          if (state === 'draining' && frozen) {
+            droppedAfterFreeze++;
+            return;
+          }
           store.write(m.batch);
           return;
         case 'metrics':
@@ -402,7 +409,7 @@ const gameRole = {
         });
         await db.close();
         state = 'stopped';
-        log.info('drain-done', { ms: Math.round(performance.now() - t0) });
+        log.info('drain-done', { ms: Math.round(performance.now() - t0), batchesAfterTheFreeze: droppedAfterFreeze });
       },
     };
   },
