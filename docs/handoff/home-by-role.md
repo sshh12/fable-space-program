@@ -96,8 +96,10 @@ of `createSession`) puts the origin at the focus vessel's SOI body; the body sna
 tree's root and the origin's state is subtracted from each (src/sim/view/snapshot.ts:374-385), a vessel is its
 body's `rRoot` plus its body-centred state. THE CONTRACT HOLDS; no fault was found and NOTHING was changed in
 src/session or src/sim/view. (`createSession(..., { renderRoot: 'rootBody' })` is the stated exception: it
-keeps the origin at the library's root, which is the Sun there. Nothing that ships asks for it; one test
-does, section 4.)
+keeps the origin at the library's root, which is the Sun there. CORRECTED 2026-12-03 (review 1 of
+bodies-activation, 9a): two things that ship DO ask for it, `deploy/bench/derating.ts:68` (the derating
+benchmark in the server's image) and `tools/audio/entryProfile.ts:56`; neither reads a root position, so both
+are right by luck (request home-by-role-7). One test does too, section 4.)
 
 **EVERY BLOCK, live against overlay, the same drive (200 states each).**
 
@@ -513,8 +515,9 @@ after the other; on the activated layout through bodies-activation's object and 
 - OF THE PICTURES the specs saved (some sixty) SEVEN WERE LOOKED AT, each named in the tables above; the image
   gate's 33 are compared by the gate, to the pixel.
 - The map with planets' lines (a view zoomed out of the Earth's sphere on 32 bodies) and a frame outside the
-  home system (Mars, a giant) were NOT looked at in a browser: no scene of today goes there; the unit tests
-  hold the rules.
+  home system (Mars, a giant) were NOT looked at in a browser; the unit tests hold the rules. (CORRECTED
+  2026-12-03: this line said "no scene of today goes there". Three scenarios of data/defs do, by `?scenario=`:
+  `fleet-albatross-departure`, `transfer-leo-200`, `transfer-albatross-leo-200`; the review looked, section 10.)
 - `npm run test:mission` was not run by this builder (nothing of src/sim or src/session was changed); the
   activation's gate flew the golden flight on its copy (`d534fd6218d2189d`, 596,915 steps).
 - The ocean's medians were taken with the GPU slot held alone and the CPU slots not recorded.

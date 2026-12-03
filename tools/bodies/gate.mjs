@@ -326,7 +326,7 @@ try {
   for (const f of fs.readdirSync(path.join(GATE_DIR, 'last'))) fs.rmSync(path.join(GATE_DIR, 'last', f), { force: true });
   for (const f of fs.readdirSync(runDir)) if (/\.(json|log)$/.test(f) && f !== 'vitest.json') fs.copyFileSync(path.join(runDir, f), path.join(GATE_DIR, 'last', f));
   console.log(
-    `\n[gate] ${green ? 'GREEN: the activation in the copy is the golden flight and no test fails. The stamp is written: the activation may be made on this commit.' : passes ? `NOT GREEN, AND AS THE LIST SAYS: ${failures.length} failure(s), every one listed. The activation stays refused until the list is empty.` : `FAILED: ${activationOk ? '' : 'the activation in the copy did not pass; '}${unexpected.length} failure(s) the list does not name.`}${applyActivation ? '' : ' (No activation was applied: no stamp.)'}`,
+    `\n[gate] ${green ? 'GREEN: the library of the copy flies the golden flight and no test fails. The stamp is written: a data step staged in this commit (data/staged) may be made on it; where nothing is staged, the library of the commit is proven as it stands.' : passes ? `NOT GREEN, AND AS THE LIST SAYS: ${failures.length} failure(s), every one listed. The activation stays refused until the list is empty.` : `FAILED: ${activationOk ? '' : 'the activation in the copy did not pass; '}${unexpected.length} failure(s) the list does not name.`}${applyActivation ? '' : ' (No activation was applied: no stamp.)'}`,
   );
   console.log(`[gate] the logs of this run: ${slashes(path.relative(repo, path.join(GATE_DIR, 'last')))}/ (gate.json, vitest.log, activation.log)`);
   code = passes ? 0 : 1;
