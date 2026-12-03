@@ -37,11 +37,88 @@ request server-persistence-13 (not before contact-docking's builder 5 has commit
      ordinary burst spent: an outcome waited 0.00 s (0.95 s at 4 s), 0 held (6 at 4 s), the loan 22.5 kB; THE
      MOST THE ISLAND MAY JOURNAL: the loan pinned at 36.0 kB, THE MINUTE 6.7 kB/s (6.5 at 4 s) AND THE WORST TEN
      SECONDS 9.6 TO 10.2 kB/s (8.7 TO 9.0 at 4 s): the larger loan is in those two lines once, as the smaller was.
-1. **THE WRECK SENT LESS WITH THE LOAN: NOT YET BEGUN** (builder 10's numbers stand below, one run each).
-2. **THE SERIES AND THE LIST THAT WAS NOT RUN: NOT YET BEGUN.**
-3. **REQUEST server-persistence-13: NOT BEGUN, AND NOT TO BE BEGUN** until `git status --short
-   docs/requests/server-persistence-13.md src/sim/contact` is clean and the lead has been told.
-4. **THE REAL WORKER'S ROWS: WAIT FOR THE LEAD'S COMMIT** (the universe's request -25, `HostMessages` as two objects).
+1. **THE WRECK "SENT LESS WITH THE LOAN": THE CAUSE SHOWN AND "NOTHING IS LOST" PROVEN UP TO ONE LINE, WHICH IS A
+   FAULT OF THE ASSEMBLER AND NOT OF THE BUDGET (request universe-directory-29).** The proof is a unit suite,
+   `tests/unit/net/wreckStream.test.ts` (ae14d786; 4 cases and 1 expected fail, 10 s), on the predicting client's
+   harness (real islands, `HostMessages`, the real gateway session with its budget, a `NetSession` with its
+   replica behind 50 ms, one virtual clock; the contact stream `compact,withhold`): there ONE WRECK CAN BE FLOWN
+   UNDER TWO SENDERS, which no stack can do. THROUGH AT-HEAD ON ae14d786 (it holds contact-docking's 57c41887,
+   the pile, and bdf8786d, form 2; `b11/at-head-ae14d786.log`: tools/dev/boundaries.test.ts tests/unit/net
+   tests/unit/server 38 files, **335 passed**, 1 expected fail, 2 skipped, the two reds the export's own):
+   - **WHY BUILDER 10's TWO RUNS LOOKED LIKE "LESS": THEY WERE TWO WRECKS, NOT ONE WRECK UNDER TWO SENDERS.** A
+     stack's thrust is cut by wall time; the island reported outcomes stamped over 268 ticks in the first run
+     and over 148 in the second (95 and 35 state forms, 23 whole members in both), and the island reports what
+     the wreck does: no sender reaches it but through `replicaLost`, whose answer is a WHOLE member (both runs
+     had the same 23). The 60 state forms fewer are a shorter wreck; of the 17 deltas fewer some are the loan's
+     (the same wreck has 11 fewer with it). THE FIRST STACK RUN OF THIS BUILDER, WITH THE LOAN (19:28Z, server
+     processes of 8412955f, burn 482 ticks): 107 state forms and 1 whole member, stamped over 276 ticks, the
+     pilot 1,089 B/s over the minute and 12,784 B/s in its first five seconds, the loan 1,813 B lent, nothing
+     held, no replica told lost: THE LONG WRECK OF BUILDER 10's "BEFORE", UNDER THE SENDER OF ITS "AFTER". And "replaced before leaving 57 -> 4"
+     was never a count of outcomes: it is the budget's `superseded[1]`, EVERY record of the island's class that
+     a newer one replaced, deltas and keys in place (the wreck suite's field is renamed `islandRecordsReplaced`,
+     b1898376). NOT THE READING "fewer released because fewer were re-made": on the same wreck the loan releases
+     as many outcomes or MORE, never fewer, and nothing is re-made (no state form let go, no replica told lost).
+   - **THE SAME WRECK (the stack lifts off, burns 4 s, falls back: 40 parts destroyed, 14 members told
+     outcomes) IS ONE FLIGHT WITH THE LOAN AND WITHOUT**: flight digest 2fd96b837b921ec2 in both arms (756 island
+     hashes), the same 201 outcomes and 34 other operations reported. WITHOUT THE LOAN (cap 0): 13 records held
+     for the cap, an outcome at the replica's door up to 392 ms after the island's report, the client's largest
+     correction 272 mm; the first five seconds 26,751 B/s (deltas 26,417 B in 81). WITH THE RULES' LOAN (6 s): 0
+     held, every outcome within 25 ms (the link's one way), the largest correction 6 mm; 12,212 B lent, 10,981 B
+     at its deepest, closed at the end; the first five seconds 25,983 B/s: EVENTS 19,074 B, OPERATIONS 2,039 B,
+     STATE FORMS 77,280 B, WHOLE OUTCOMES 2,013 B, THE SAME TO THE BYTE AS WITHOUT; DELTAS 22,575 B in 70. So
+     what the loan sends less of is FRAMES ALONE (11 deltas, 3 % of those five seconds), and less of the
+     structure reserve is drawn (12,755 against 19,657 B). (On 8541177e, before form 2, the same flight had 34
+     whole outcomes: without the loan 8 of them were replaced before they left and never sent, with it all 34
+     left; the totals were 30,540 and 30,502 B/s.)
+   - **NOTHING IS LOST UNDER EITHER SENDER UP TO THE TICK THE PILOT'S OWN CRAFT IS GONE**: each member's outcomes
+     in the island's order, no state form missing or given after a gap, the last outcome of every member,
+     every other operation in the island's order; before the first break the replica is the server bit for
+     bit (0 of 411 ticks differ). **WHEN AN OUTCOME MAY BE SKIPPED: only a WHOLE member that still waits for its
+     turn when a later whole outcome of the same member is offered** (the later one is the whole member at a
+     later tick and nothing was sent against the earlier one: an operation that names the member pins the
+     waiting one ahead of itself first, a state form of the member takes it into the operations' lane first,
+     and no pose of the member leaves while it waits, where the setting is on), and one stamped before an
+     `islandEnter` of its island at a later tick. **NEVER a state form** (a difference against what the replica
+     holds): the budget lets a member's waiting forms go only all together, tells the island (`replicaLost`)
+     and the member's next outcome is whole; that did not happen in any flight here.
+   - **A WRECK THAT COMES TO REST** (a lander falls on another; parts of both destroyed, three members remain;
+     no burst and no reserve, so the loan carries it: 5,796 B lent): every operation in order, nothing skipped,
+     and AT REST THE REPLICA'S ISLAND IS THE SERVER'S BIT FOR BIT (0 of 404 settled ticks differ, the last tick
+     both hold the same bytes, 3 members on each side). DURING a wreck the two differ at most ticks (228 of 308
+     for the falling stack, 75 of 1,081 for the two landers), with the loan and without alike: a replica steps
+     a member in contact alone between two outcomes (the island's `inContact` says so); that is the contact
+     stream's design and not a loss.
+   - **THE PILE's WELDS** (contact-docking's 57c41887; LOOKED AT, as the lead asked): the falling stack never
+     reaches the rules' eight pairs of touching debris (its flight is the flight of before that commit, hash for
+     hash); with `contactPairBudget` stated at 1 it welds six times, and each `remove` and `replace` reaches the
+     replica in the island's order among the other operations, no outcome of a welded member skipped or out of
+     order, nothing held for the cap. In the sender a `remove` and a `replace` are operations that are no
+     outcome: never dropped, in the lane's order, the waiting outcome of a member they name pinned ahead.
+   - **WHAT IS LOST, EXPECTED TO FAIL (request universe-directory-29, with the universe's builder as its own
+     commit; the lead names it and the `it.fails` is turned then)**: `HostMessages.take` hands a session nothing
+     of its island once the pilot has no vessel, so THE `destroy` THAT ENDS THE PILOT'S OWN CRAFT and what the
+     island reports after it never reach the replica (the falling stack: that `destroy` and the escape tower's
+     state form two ticks later; at the end no island on the server, three members in the replica). The stack's
+     wreck suite is this shape (its pilot's craft is destroyed).
+   NOT DONE OF ITEM 1: the same on a stack over several runs (item 2's series has the wreck in it: each run now
+   states its burn in ticks, each link's loan and the replicas told lost).
+2. **THE SERIES AND THE LIST THAT WAS NOT RUN: UNDER WAY** (`bash out/scratch/server-persistence/b11/runs.sh <label>
+   <suite>...`, every suite through at-head inside the stack; `b11/runs.log` has each run's commit and count).
+   NOTHING OF IT IS COUNTED HERE YET.
+3. **REQUEST server-persistence-14 (contact-docking's, new): THE SERVER'S HALF DONE AT 4d0f6f94** - the shard's
+   `ISLAND_COMMANDS` names `controlPoint`; the case is in tests/unit/server/shardCore.test.ts (run in a private
+   export of HEAD with the two files over it, 11 of 11: the working tree's src/universe was mid-edit by the
+   universe's builder and its suites did not load; THE AT-HEAD RUN ON THE COMMIT IS NOT YET MADE). The client's
+   mapping of `setControlPoint` to the wire is netcode-client's and open.
+   **REQUEST server-persistence-13: NOT BEGUN** (free since contact-docking's builder 5 stopped at 408d74b5;
+   EIGHTEEN fields now, `contactPairBudget`, default 8, the eighteenth; the lead: after items 1 and 2).
+4. **THE REAL WORKER'S ROWS: WAIT FOR THE LEAD'S COMMIT.** The universe's F13 has request -25 item (1) as its first
+   item: `HostMessages` as `IslandStream` (where the host stands) and `DirectoryDocuments` (where the directory
+   stands), today's order kept to the byte (every entry carries its place in the host's sequence; whoever holds
+   both merges: THE GATEWAY WILL BE THAT HOLDER); its fifth commit is with this package (which effects the
+   endpoint hands a worker and which the main thread). F12's last word on what the server must do when it
+   opens: route effects per worker; stop `materialise` writing its row; take request server-persistence-10.
+   Item (3) of -25 (a host that is gone while its directory lives) is F13's second item. Nothing was prepared.
 5. **REVIEW 1's REST: NOT BEGUN.**
 
 **BUILDER 10's RUNNING STATE (2026-12-03, kept true at every commit; builder 9's list below it stands where this one
