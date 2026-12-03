@@ -56,7 +56,8 @@ try {
   if (a.status !== 0) throw new Error(`the activation in the copy failed:\n${`${a.stdout ?? ''}${a.stderr ?? ''}`.trim().split('\n').slice(-30).join('\n')}`);
   // the copy's data/defs as blobs, laid over HEAD's tree in an index of this run's own
   const files = walk(path.join(tree, 'data', 'defs')).map((f) => `data/defs/${f}`);
-  const blobs = git(['hash-object', '-w', '--stdin-paths'], { cwd: tree, input: `${files.join('\n')}\n` }).split('\n').filter((l) => l !== '');
+  // (absolute paths: `--stdin-paths` does not read them relative to the directory git was started in)
+  const blobs = git(['hash-object', '-w', '--stdin-paths'], { input: `${files.map((f) => slashes(path.join(tree, f))).join('\n')}\n` }).split('\n').filter((l) => l !== '');
   if (blobs.length !== files.length) throw new Error(`${blobs.length} blobs for ${files.length} files`);
   const index = path.join(runDir, 'index');
   git(['read-tree', head], { env: { GIT_INDEX_FILE: index } });
