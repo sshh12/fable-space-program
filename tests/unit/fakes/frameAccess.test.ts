@@ -10,6 +10,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { CameraState } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSession } from '@/core/fakes/fakeSession';
 import { FrameEpochTracker, rebasePoint } from '@/core/math/frame';
@@ -56,7 +57,7 @@ describe('a held position across a replacement of the origin', () => {
     // What a holder keeps: the vessel's place and its place relative to the Moon, as of `before`.
     const held = v3.clone(vessel0.rRoot);
     const relMoon = v3.sub(vessel0.rRoot, moon0.rRoot);
-    // Two seconds later the origin is replaced by the Moon (the root body is 384,000 km away).
+    // Two seconds later the origin is replaced by the Moon (the home body is 384,000 km away).
     for (let i = 0; i < 120; i++) session.advance(1 / 60);
     session.setRenderRoot(vessel0.bodyId);
     const after = session.snapshot();
@@ -111,7 +112,8 @@ describe('a held position across a replacement of the origin', () => {
     // The differences the renderer draws from: the vessel and the Moon about the camera, exactly as before.
     expect(v3.dist(v3.sub(moved.snapshot.vessels[0]!.rRoot, moved.camera.positionRoot), v3.sub(vessel.rRoot, camera.positionRoot))).toBe(0);
     expect(v3.dist(v3.sub(bodyOf(moved.snapshot, vessel.bodyId).rRoot, moved.camera.positionRoot), v3.sub(bodyOf(snapshot, vessel.bodyId).rRoot, camera.positionRoot))).toBe(0);
-    expect(v3.dist(v3.sub(bodyOf(moved.snapshot, defs.rootBodyId).rRoot, moved.camera.positionRoot), v3.sub(bodyOf(snapshot, defs.rootBodyId).rRoot, camera.positionRoot))).toBe(0);
+    // (The home body, 384,000 km from the origin: by role, not the root of the body tree, which may be the star at 1 AU.)
+    expect(v3.dist(v3.sub(bodyOf(moved.snapshot, homeBodyId(defs)).rRoot, moved.camera.positionRoot), v3.sub(bodyOf(snapshot, homeBodyId(defs)).rRoot, camera.positionRoot))).toBe(0);
     expect(() => translateFrame(snapshot, camera, 'no-such-body')).toThrow(/no body/);
   });
 });

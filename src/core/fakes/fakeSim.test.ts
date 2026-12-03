@@ -34,7 +34,9 @@ describe('FakeSim', () => {
     for (let i = 0; i < 120; i++) sim.advance(1 / 60);
     const s = sim.snapshot();
     allFinite(s);
-    expect(s.bodies.map((b) => b.id).sort()).toEqual(['earth', 'moon', 'sun']);
+    // Every body of the library, each once (three in v1's library, the whole solar system in the later one).
+    expect(s.bodies.map((b) => b.id).sort()).toEqual(Object.keys(defs.bodies).sort());
+    expect(s.bodies.map((b) => b.id)).toEqual(expect.arrayContaining(['earth', 'moon', 'sun']));
     const v = s.vessels[0]!;
     const body = s.bodies.find((b) => b.id === v.bodyId)!;
     expect(v3.dist(v.rRoot, v3.add(body.rRoot, v.r))).toBeLessThan(1e-3);

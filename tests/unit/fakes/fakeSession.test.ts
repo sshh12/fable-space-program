@@ -44,6 +44,7 @@ import {
   type FakeSessionOptions,
 } from '@/core/fakes/fakeSession';
 import { activeVesselOf, craftIdOf, partKeyOf } from '@/core/access/snapshotAccess';
+import { homeBodyId, moonsOf, starBodyId } from '@/core/defs/home';
 import { FRAME_HISTORY_EPOCHS, FrameEpochTracker, rebasePoint, rebaseVelocity } from '@/core/math/frame';
 import { quat, type Quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
@@ -551,6 +552,13 @@ const TOLERANCES: readonly Row[] = [
   { at: ['bodies[].spinRoot'], check: vector(close(1e-6), 8), why: 'the same rate about that pole' },
   { at: ['bodies[].sunDir'], check: unit(), why: 'a unit vector; the direction is held to 0.2 degree for every body but the star below (the star\'s own is undefined: the fake states +X)' },
   { at: ['bodies[].sunDistance'], check: close(1e-3), why: 'the distance to the star from that circle' },
+  { at: ['bodies'], check: apart('body by body (compare): the same ids in the same order; a body of the home system against its twin by the rows above, every other body by the rows of bodies(away)[] below'), why: 'the list is matched by id and split by role: the fake stands on its home body, and the home system (that body, its moons, the star) is its scene' },
+
+  // ---- bodies that are not of the home system (the library of the whole solar system has 29; a library of three bodies none)
+  { at: ['bodies(away)[].rRoot', 'bodies(away)[].vRoot'], check: apart('about its parent (compare): the distance from it to the eccentricity of the orbit, the plane of the orbit to a degree'), why: "the fake moves such a body on the circle of its orbit's size about its parent, from the elements at their epoch: its distance is right to the eccentricity, its plane is the orbit's, and where on the circle it stands is the fake's own (no equation of the centre, no secular rates): as seen from the home body that is up to 28 degrees (Pluto)" },
+  { at: ['bodies(away)[].orbit'], check: { is: 'shape' }, why: 'the elements of that circle: the same fields, no eccentricity' },
+  { at: ['bodies(away)[].sunDir'], check: unit(30), why: 'the direction to the star from that circle: off by the equation of the centre, twice the eccentricity (Pluto: 28 degrees, Mercury: 13)' },
+  { at: ['bodies(away)[].sunDistance'], check: factor(1.35), why: "the distance to the star from that circle: right to the eccentricity of the planet's orbit (Pluto's 0.25 the largest)" },
 
   // ---- where the vessel is and how it moves
   { at: ['vessels[].r', 'vessels[].rRoot'], scenes: ['pad', 'ascent'], check: vector(close(1e-4), 0.1), why: 'the same pad: the fake stands with its origin 60 m up on a body without relief (the ascent: put at the session\'s altitude)' },
@@ -849,6 +857,13 @@ function patchProblems(s: SimSnapshot, label: string): string[] {
   return out;
 }
 
+/** The home system of a library, by role: the home body (the body of the launch sites), its moons and the star. */
+function homeSystemOf(lib: DefLibrary): Set<string> {
+  const home = homeBodyId(lib);
+  const star = starBodyId(lib);
+  return new Set([home, ...moonsOf(lib, home), ...(star === null ? [] : [star])]);
+}
+
 /** The fake's snapshot held against the session's in the same situation: every difference the table does not allow. */
 function compare(scene: FakeScene, fake: SimSnapshot, real: SimSnapshot, needed: Set<Row> = new Set()): string[] {
   const c: Comparison = { scene, fake, real, ids: new Map(), idsBack: new Map(), differences: [], needed };
@@ -886,12 +901,37 @@ function compare(scene: FakeScene, fake: SimSnapshot, real: SimSnapshot, needed:
     }
   }
 
-  // The sun's direction from every body but the star itself.
-  for (const [i, b] of fake.bodies.entries()) {
-    const twin = real.bodies[i];
-    if (!twin || b.id === fake.starId) continue;
-    const angle = v3.angle(b.sunDir, twin.sunDir) / DEG;
-    if (angle > 0.2) c.differences.push(`bodies[${i}].sunDir: ${angle.toFixed(3)} degrees from the session's`);
+  // Body by body (the table's row `bodies`): the same bodies in the same order; the home system by the rows of
+  // `bodies[]`, every other body by the rows of `bodies(away)[]`.
+  const system = homeSystemOf(defs);
+  if (fake.bodies.map((b) => b.id).join() !== real.bodies.map((b) => b.id).join()) c.differences.push(`bodies: the fake lists ${fake.bodies.map((b) => b.id).join(' ')} against ${real.bodies.map((b) => b.id).join(' ')}`);
+  else {
+    for (const [i, b] of fake.bodies.entries()) hold(c, b, real.bodies[i], system.has(b.id) ? 'bodies[]' : 'bodies(away)[]', `bodies[${i}]`);
+    const aboutParent = (s: SimSnapshot, b: SimSnapshot['bodies'][number]): { r: Vec3; v: Vec3 } | null => {
+      const parent = s.bodies.find((p) => p.id === defs.bodies[b.id]!.parent);
+      return parent ? { r: v3.sub(b.rRoot, parent.rRoot), v: v3.sub(b.vRoot, parent.vRoot) } : null;
+    };
+    for (const [i, b] of fake.bodies.entries()) {
+      const twin = real.bodies[i]!;
+      if (system.has(b.id)) {
+        // The sun's direction from every body of the home system but the star itself.
+        if (b.id === fake.starId) continue;
+        const angle = v3.angle(b.sunDir, twin.sunDir) / DEG;
+        if (angle > 0.2) c.differences.push(`bodies[${i}].sunDir: ${angle.toFixed(3)} degrees from the session's`);
+        continue;
+      }
+      // A body that is not of the home system, about its parent: on the circle of its orbit (its distance to the
+      // eccentricity) and in the orbit's plane. Its sphere of influence, its pole and its turn have no row: they
+      // are the session's to the bit.
+      const [f, r] = [aboutParent(fake, b), aboutParent(real, twin)];
+      if (!f || !r) continue;
+      const o = defs.bodies[b.id]!.orbit;
+      const e = o && o.kind === 'kepler' ? o.e : 0.0167;
+      const ratio = v3.len(f.r) / v3.len(r.r);
+      if (!(ratio >= (1 - e) * 0.99 && ratio <= 1.01 / (1 - e))) c.differences.push(`bodies[${i}] (${b.id}) about its parent: ${ratio.toFixed(4)} of the session's distance, outside the eccentricity ${e}`);
+      const normals = v3.angle(v3.cross(f.r, f.v), v3.cross(r.r, r.v)) / DEG;
+      if (normals > 1) c.differences.push(`bodies[${i}] (${b.id}) about its parent: the plane of the orbit ${normals.toFixed(3)} degrees from the session's`);
+    }
   }
   return c.differences;
 }
@@ -952,7 +992,10 @@ describe('conformance: the fake session against createSession in the same situat
       const { fake, real } = await situationOf(scene);
       compare(scene, fake, real, needed);
     }
-    expect(TOLERANCES.filter((row) => !needed.has(row)).map((row) => `${row.at.join(', ')}${row.scenes ? ` (${row.scenes.join(', ')})` : ''}`)).toEqual([]);
+    // (The rows of the bodies that are not of the home system are needed by a library that has such bodies.)
+    const noneAway = Object.keys(defs.bodies).every((id) => homeSystemOf(defs).has(id));
+    const exempt = (row: Row): boolean => noneAway && row.at.every((at) => at.startsWith('bodies(away)'));
+    expect(TOLERANCES.filter((row) => !needed.has(row) && !exempt(row)).map((row) => `${row.at.join(', ')}${row.scenes ? ` (${row.scenes.join(', ')})` : ''}`)).toEqual([]);
     // And every row says why.
     for (const row of TOLERANCES) expect(row.why.length, row.at.join(', ')).toBeGreaterThan(20);
   });
@@ -1010,10 +1053,10 @@ describe('conformance: the comparison finds a wrong value', () => {
     ['a latitude in degrees', 'lowOrbit', (s) => (s.readouts.latitude /= DEG), /^readouts\.latitude: .* outside -1\.57\d* \.\. 1\.57\d*$/],
     ['the pad a kilometre off', 'pad', (s) => (s.readouts.longitude += 1000 / 6371000), /^readouts\.longitude: /],
     ['weight on the ground of 50 t', 'pad', (s) => (vesselOf(s).contact.maxForce = 50000 * 9.82), /^vessels\[active\]\.contact\.maxForce: /],
-    ['the Moon twice as far', 'lowOrbit', (s) => { const moon = s.bodies.find((b) => b.id === 'moon')!; moon.rRoot = v3.scale(moon.rRoot, 2); }, /^bodies\[1\]\.rRoot: the lengths: /],
+    ['the Moon twice as far', 'lowOrbit', (s) => { const moon = s.bodies.find((b) => b.id === 'moon')!; moon.rRoot = v3.scale(moon.rRoot, 2); }, /^bodies\[\d+\]\.rRoot: the lengths: /],
     ['another origin of ROOT', 'lunarOrbit', (s) => (s.frame!.origin = { kind: 'body', bodyId: 'earth' }), /^frame\.origin\.bodyId: "earth" against "moon"$/],
     ['a second vessel', 'lowOrbit', (s) => void s.vessels.push(structuredClone(s.vessels[0]!)), /^vessels: the fake has 1 vessel\(s\) the session has not$/],
-    ['a patch on the pad', 'pad', (s) => void s.patches.current.push({ bodyId: 'earth', conic: s.bodies[1]!.orbit!, tStart: s.ut, tEnd: s.ut + 100, nuStart: 0, nuEnd: 1, endReason: 'horizon', bodyPosAtEnd: v3.zero(), markers: [] }), /^patches\.current: the fake draws 1 patch\(es\) in the situation 'prelaunch'$/],
+    ['a patch on the pad', 'pad', (s) => void s.patches.current.push({ bodyId: 'earth', conic: s.bodies.find((b) => b.id === 'moon')!.orbit!, tStart: s.ut, tEnd: s.ut + 100, nuStart: 0, nuEnd: 1, endReason: 'horizon', bodyPosAtEnd: v3.zero(), markers: [] }), /^patches\.current: the fake draws 1 patch\(es\) in the situation 'prelaunch'$/],
     ['a field left out', 'lowOrbit', (s) => { delete (s.readouts as Partial<SimSnapshot['readouts']>).rcsFraction; }, /^readouts\.rcsFraction: absent against 0\.99\d+$/],
     ['a field of the wrong type', 'lowOrbit', (s) => Object.assign(s.readouts, { legsDeployed: 0 }), /^readouts\.legsDeployed: 0 against false$/],
   ];
@@ -1220,12 +1263,12 @@ describe('the contract invariants of every scene: ids, the whole and its craft, 
 });
 
 describe('the fake session: frames', () => {
-  it('states ROOT positions about the focus body by default and about the library root body on request, with the same differences', () => {
+  it("states ROOT positions about the focus body by default and about the home body on request (v1's origin: never the root of a tree that is not the home body), with the same differences", () => {
     const parts = vesselPartSnapshots(assembleVessel(defs, VEHICLE, { stagesAlreadyFired: 6 }));
     const focus = createFakeSession(defs, { scene: 'lunarOrbit', parts, vehicleId: VEHICLE }).snapshot();
     const root = createFakeSession(defs, { scene: 'lunarOrbit', parts, vehicleId: VEHICLE, renderRoot: 'rootBody' }).snapshot();
     expect(focus.frame!.origin).toEqual({ kind: 'body', bodyId: 'moon' });
-    expect(root.frame!.origin).toEqual({ kind: 'body', bodyId: defs.rootBodyId });
+    expect(root.frame!.origin).toEqual({ kind: 'body', bodyId: homeBodyId(defs) });
     const moonF = focus.bodies.find((b) => b.id === 'moon')!;
     const moonR = root.bodies.find((b) => b.id === 'moon')!;
     expect(v3.len(moonF.rRoot)).toBe(0);
@@ -1243,14 +1286,14 @@ describe('the fake session: frames', () => {
     expect(focus.navball).toEqual(root.navball);
   });
 
-  it("the v1 name gives the same session with the v1 render root and v1's figures: createFakeSim is createFakeSession about the root body with the stand-in figures", () => {
+  it("the v1 name gives the same session with the v1 render root and v1's figures: createFakeSim is createFakeSession about the home body with the stand-in figures", () => {
     const parts = vesselPartSnapshots(assembleVessel(defs, VEHICLE, { stagesAlreadyFired: 6 }));
     for (const scene of FAKE_SCENES) {
       // Without a part list and with the parts and the vehicle a lab gives it.
       for (const given of [{}, { parts, vehicleId: VEHICLE }]) {
         const a = createFakeSim(defs, { scene, ...given });
         const b = createFakeSession(defs, { scene, ...given, renderRoot: 'rootBody', figures: 'standIn' });
-        expect(a.peek().frame!.origin).toEqual({ kind: 'body', bodyId: defs.rootBodyId });
+        expect(a.peek().frame!.origin).toEqual({ kind: 'body', bodyId: homeBodyId(defs) });
         // Asked for the session's root or the session's figures, the v1 name gives them.
         expect(createFakeSim(defs, { scene, ...given, renderRoot: 'focusBody' }).peek()).toEqual(createFakeSession(defs, { scene, ...given, figures: 'standIn' }).peek());
         expect(createFakeSim(defs, { scene, ...given, renderRoot: 'focusBody', figures: 'derived' }).peek()).toEqual(createFakeSession(defs, { scene, ...given }).peek());
@@ -1292,12 +1335,12 @@ describe('the fake session: frames', () => {
     const vessel = before.vessels[0]!;
     // What a rig holds: a point 40 m beside the vessel and the vessel's ROOT velocity.
     const held = v3.add(vessel.rRoot, v3.new(40, -10, 5));
-    s.setRenderRoot(defs.rootBodyId);
+    s.setRenderRoot(homeBodyId(defs));
     // peek() shows the pending rebase without draining it; snapshot() drains it.
     expect(s.peek().frame!.rebase).not.toBeNull();
     const after = s.snapshot();
     expect(after.frame!.epoch).toBe(1);
-    expect(after.frame!.origin).toEqual({ kind: 'body', bodyId: defs.rootBodyId });
+    expect(after.frame!.origin).toEqual({ kind: 'body', bodyId: homeBodyId(defs) });
     expect(s.snapshot().frame!.rebase).toBeNull();
     const rebase = tracker.observe(after.frame)!;
     expect(rebase).not.toBeNull();
@@ -1314,7 +1357,7 @@ describe('the fake session: frames', () => {
     sleeper.observe(before.frame);
     expect(sleeper.observe(later.frame)!.offset).toEqual(later.frame!.previous![0]!.offset);
     // Back and forth: the history is bounded and newest first.
-    for (let i = 0; i < FRAME_HISTORY_EPOCHS + 3; i++) s.setRenderRoot(i % 2 === 0 ? 'moon' : defs.rootBodyId);
+    for (let i = 0; i < FRAME_HISTORY_EPOCHS + 3; i++) s.setRenderRoot(i % 2 === 0 ? 'moon' : homeBodyId(defs));
     const many = s.snapshot();
     expect(many.frame!.previous!.length).toBe(FRAME_HISTORY_EPOCHS);
     expect(many.frame!.previous![0]!.epoch).toBe(many.frame!.epoch - 1);

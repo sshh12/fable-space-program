@@ -66,12 +66,23 @@
  * bounding radius and the labs' reference images were recorded with them. Still stand-ins in both: the burn
  * figures of a stage (the fake runs no staging analysis) and everything about the flight itself.
  *
+ * The home body. The fake's universe stands on its HOME body: the body of its launch site (`siteId`, else
+ * the library's first site; `homeBodyId` of ../defs/home for a library without one). The scenes at home stand
+ * on it, the scenes at the moon on its first attractor child, and every other body of the library is placed
+ * about it from its own orbit (the star from the Almanac formula, whichever of the two bodies carries it).
+ * It is NOT the root of the body tree: in the three-body library of v1 the two are one body, in the library of
+ * the whole solar system the root is the Sun. On the home body, its moons and the star the fake's numbers are
+ * the same to the bit in both. Bodies are listed in the order a session lists them (the tree from its root,
+ * children in id order).
+ *
  * The render root. Like a session, the fake states ROOT positions relative to the centre of the active
  * vessel's SOI body (`renderRoot: 'focusBody'`, the default). `renderRoot: 'rootBody'` keeps the origin at
- * the library's root body, which is where v1's FakeSim had it (for the Moon's scenes that is 384,000 km
- * away: the same picture from numbers of another size). `setRenderRoot(bodyId)` replaces the origin while the
- * session runs, as a sphere-of-influence change does: a new frame epoch, a rebase, the old origin in the
- * history of every later snapshot.
+ * the fake's HOME body, which is where v1's FakeSim had it (the option is named after v1's library, whose
+ * root the home body was; for the Moon's scenes that is 384,000 km away: the same picture from numbers of
+ * another size). The origin is never the root of a tree that is not the home body: ROOT positions near the
+ * craft stay metres, as the contract of `SimSnapshot.frame` asks. `setRenderRoot(bodyId)` replaces the
+ * origin while the session runs, as a sphere-of-influence change does: a new frame epoch, a rebase, the old
+ * origin in the history of every later snapshot.
  */
 import { NEUTRAL_CONTROLS, SAS_MODES, type CommandResult, type ControlInputs, type NavballMode, type NodeEdit, type PlayerCommands, type SasMode } from '../contracts/controls';
 import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS, type BodyDef, type DefLibrary, type ParachuteEnvelope, type ScenarioDef, type VehicleDef } from '../contracts/defs';
@@ -120,6 +131,7 @@ import type {
   TargetReadout,
   VesselSnapshot,
 } from '../contracts/sim';
+import { homeBodyId } from '../defs/home';
 import { padLocationOf, padOf, padsOf, padTitle } from '../defs/sites';
 import { dirToLatLon, latLonToDir } from '../geo/cubeSphere';
 import { conicApsides, conicFromState, conicPosition, conicTrueAnomaly, timeSincePeriapsis, type ConicElements } from '../math/conic';
@@ -221,7 +233,7 @@ export interface FakeSessionOptions {
   legsDeployed?: boolean;
   /** Name of the active vessel in the snapshot (request map-view-7; default 'Fake vessel'). The id stays 'fake-vessel'. */
   vesselName?: string;
-  /** Where the origin of ROOT positions is (the file header). Default 'focusBody', as a session. */
+  /** Where the origin of ROOT positions is (the file header). Default 'focusBody', as a session; 'rootBody' is the fake's home body. */
   renderRoot?: 'focusBody' | 'rootBody';
   /**
    * Where the figures come from that a session derives from the vessel's parts and its vehicle (the file
@@ -307,6 +319,26 @@ function rotX(v: Vec3, a: number): Vec3 {
   return { x: v.x, y: c * v.y - s * v.z, z: s * v.y + c * v.z };
 }
 
+/** The bodies of a library in the order a session lists them: the tree from its root, children in id order (a body the tree does not reach comes after them). */
+function treeOrder(defs: DefLibrary): BodyDef[] {
+  const all = Object.values(defs.bodies);
+  const out: BodyDef[] = [];
+  const visit = (b: BodyDef): void => {
+    out.push(b);
+    for (const child of all.filter((c) => c.parent === b.id).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))) visit(child);
+  };
+  const root = defs.bodies[defs.rootBodyId];
+  if (root) visit(root);
+  for (const b of all) if (!out.includes(b)) out.push(b);
+  return out;
+}
+
+/** The rotation that takes +Z to a pole given by its right ascension and declination (deg), +X to the node of its equator on the ROOT equator. */
+function poleQuat(poleRaDeg: number, poleDecDeg: number): Quat {
+  return quat.mul(quat.fromAxisAngle(v3.unitZ(), (poleRaDeg + 90) * DEG), quat.fromAxisAngle(v3.unitX(), (90 - poleDecDeg) * DEG));
+}
+
+/** The Almanac's low-precision vector from the planet to the star, ROOT axes, m. */
 function sunRoot(ut: number): Vec3 {
   const d = ut / 86400;
   const L = (280.46 + 0.9856474 * d) * DEG;
@@ -425,6 +457,10 @@ export class FakeSession implements LocalSession {
   private spawnInFlight: { promise: Promise<SeatResult>; resolve: (result: SeatResult) => void } | null = null;
   /** When the waiting request joined the queue, seconds since J2000 (its place moves up from then). */
   private queuedAt: number;
+  /** The body the fake's universe stands on (the file header, "The home body"): every body state is built about it. */
+  private readonly homeId: string;
+  /** The bodies in the order a session lists them: the tree from its root, children in id order. */
+  private readonly bodyOrder: BodyDef[];
   /** The render root: its body, the frame epoch, the rebase the next snapshot() carries, and the earlier origins. */
   private originBodyId: string;
   private frameEpoch = 0;
@@ -440,17 +476,21 @@ export class FakeSession implements LocalSession {
     const site = defs.sites[opts.siteId ?? Object.keys(defs.sites)[0] ?? ''];
     const siteLat = opts.location?.latDeg ?? site?.location.latDeg ?? 19.1;
     const siteLon = opts.location?.lonDeg ?? site?.location.lonDeg ?? -155.5;
-    const root = defs.rootBodyId;
-    const moon = Object.values(defs.bodies).find((b) => b.parent === root && b.gravityRole === 'attractor')?.id ?? root;
+    // BY ROLE: the home body is the body of the fake's site (of the library's sites when it was given none), its
+    // moon that body's first attractor child. Never the root of the body tree (the file header).
+    const home = site?.bodyId ?? homeBodyId(defs);
+    this.homeId = home;
+    this.bodyOrder = treeOrder(defs);
+    const moon = Object.values(defs.bodies).find((b) => b.parent === home && b.gravityRole === 'attractor')?.id ?? home;
     const specs: Record<FakeScene, SceneSpec> = {
-      pad: { bodyId: root, kind: 'surface', altitude: 60, latDeg: siteLat, lonDeg: siteLon },
-      ascent: { bodyId: root, kind: 'surface', altitude: 9000, latDeg: siteLat, lonDeg: siteLon, climbRate: 350 },
-      lowOrbit: { bodyId: root, kind: 'orbit', altitude: 200e3, inclinationDeg: Math.abs(siteLat) },
-      translunar: { bodyId: root, kind: 'orbit', altitude: 180e6, inclinationDeg: 21 },
+      pad: { bodyId: home, kind: 'surface', altitude: 60, latDeg: siteLat, lonDeg: siteLon },
+      ascent: { bodyId: home, kind: 'surface', altitude: 9000, latDeg: siteLat, lonDeg: siteLon, climbRate: 350 },
+      lowOrbit: { bodyId: home, kind: 'orbit', altitude: 200e3, inclinationDeg: Math.abs(siteLat) },
+      translunar: { bodyId: home, kind: 'orbit', altitude: 180e6, inclinationDeg: 21 },
       lunarOrbit: { bodyId: moon, kind: 'orbit', altitude: 100e3, inclinationDeg: 4 },
       lunarSurface: { bodyId: moon, kind: 'surface', altitude: 4, latDeg: 0.674, lonDeg: 23.473 },
-      reentry: { bodyId: root, kind: 'orbit', altitude: 68e3, inclinationDeg: 21, plasma: 0.85 },
-      chutes: { bodyId: root, kind: 'surface', altitude: 2500, latDeg: 8, lonDeg: -146, climbRate: -8, chutes: true },
+      reentry: { bodyId: home, kind: 'orbit', altitude: 68e3, inclinationDeg: 21, plasma: 0.85 },
+      chutes: { bodyId: home, kind: 'surface', altitude: 2500, latDeg: 8, lonDeg: -146, climbRate: -8, chutes: true },
     };
     this.spec = specs[flight];
     if (opts.location && this.spec.kind === 'surface') this.spec = { ...this.spec, latDeg: opts.location.latDeg, lonDeg: opts.location.lonDeg };
@@ -463,7 +503,7 @@ export class FakeSession implements LocalSession {
     this.navballMode = this.spec.kind === 'orbit' ? 'orbit' : 'surface';
     this.parts = opts.parts ?? [];
     this.derived = (opts.figures ?? 'derived') === 'derived';
-    this.originBodyId = (opts.renderRoot ?? 'focusBody') === 'rootBody' ? root : this.spec.bodyId;
+    this.originBodyId = (opts.renderRoot ?? 'focusBody') === 'rootBody' ? home : this.spec.bodyId;
     this.scenario = {
       id: `fake-${opts.scene}`,
       name: `Fake scene: ${opts.scene}`,
@@ -473,7 +513,7 @@ export class FakeSession implements LocalSession {
       start: { kind: 'state', bodyId: this.spec.bodyId, r: [0, 0, 0], v: [0, 0, 0] },
       stagesAlreadyFired: opts.stagesAlreadyFired ?? 0,
       target: null,
-      suggestedLanding: opts.landing !== undefined ? opts.landing : this.spec.bodyId === moon && moon !== root ? { bodyId: moon, latDeg: 0.674, lonDeg: 23.473, name: 'Tranquility Base' } : null,
+      suggestedLanding: opts.landing !== undefined ? opts.landing : this.spec.bodyId === moon && moon !== home ? { bodyId: moon, latDeg: 0.674, lonDeg: 23.473, name: 'Tranquility Base' } : null,
       milestones: [],
     };
     // The stack: the labels given; else, where the figures are derived, the stages of the vehicle the fake is
@@ -870,14 +910,70 @@ export class FakeSession implements LocalSession {
     return b;
   }
 
-  /** State of a body about the library's root body, ROOT axes (the frame every other number here is built in). */
+  /**
+   * State of a body about the fake's HOME body, ROOT axes (the frame every other number here is built in), and
+   * the conic of its (fake) orbit about its parent. The home body is at zero. A body under it in the tree (a
+   * moon, the star of v1's library) is the sum of the orbits down from it; every other body (the star the home
+   * body goes round, the other planets and their moons) is its place in the tree less the home body's. The
+   * operations on the home body, its moons and the star are the same whichever of the two the tree's root is,
+   * so those numbers are the same to the bit in both libraries.
+   */
   private bodyState(id: string, ut: number): { r: Vec3; v: Vec3; conic: ConicElements | null } {
     const b = this.body(id);
+    const own = this.stateInParent(b, ut);
+    if (id === this.homeId) return { r: v3.zero(), v: v3.zero(), conic: own.conic };
+    if (this.underHome(b)) {
+      // (The star of v1's library goes round the home body on the Almanac formula: its state is the formula's.)
+      if (b.orbit?.kind === 'sunLowPrecision' && b.orbit.inverted !== true) return own;
+      const parentState = this.bodyState(b.parent!, ut);
+      return { r: v3.add(parentState.r, own.r), v: v3.add(parentState.v, own.v), conic: own.conic };
+    }
+    const inTree = this.stateInTree(b, ut);
+    const homeInTree = this.stateInTree(this.body(this.homeId), ut);
+    return { r: v3.sub(inTree.r, homeInTree.r), v: v3.sub(inTree.v, homeInTree.v), conic: own.conic };
+  }
+
+  /**
+   * The sphere of influence a body states; for 'auto' the rule of the contract (`BodyDef.soiRadius`), in the body
+   * system's own arithmetic: the lesser of the Hill radius and of the larger of a (m/M)^(2/5) and 2.5 radii.
+   */
+  private soiOf(b: BodyDef): number | null {
+    if (typeof b.soiRadius === 'number') return b.soiRadius;
+    if (b.soiRadius !== 'auto' || b.parent === null || !b.orbit) return null;
+    const a = b.orbit.kind === 'kepler' ? b.orbit.a : 1.00014 * 149597870700;
+    const ratio = b.mu / this.body(b.parent).mu;
+    const hill = a * Math.cbrt(ratio / 3);
+    return Math.min(hill, Math.max(a * Math.pow(ratio, 0.4), 2.5 * b.radius));
+  }
+
+  /** True when the body hangs under the home body in the tree. */
+  private underHome(b: BodyDef): boolean {
+    for (let p = b.parent; p !== null; p = this.body(p).parent) if (p === this.homeId) return true;
+    return false;
+  }
+
+  /** State of a body about the root of the body tree: the sum of the orbits down from it. */
+  private stateInTree(b: BodyDef, ut: number): { r: Vec3; v: Vec3 } {
+    if (b.parent === null || !b.orbit) return { r: v3.zero(), v: v3.zero() };
+    const own = this.stateInParent(b, ut);
+    const up = this.stateInTree(this.body(b.parent), ut);
+    return { r: v3.add(up.r, own.r), v: v3.add(up.v, own.v) };
+  }
+
+  /** State of a body about its parent, ROOT axes, with the conic of that orbit (zero and none for the body without a parent). */
+  private stateInParent(b: BodyDef, ut: number): { r: Vec3; v: Vec3; conic: ConicElements | null } {
     if (b.parent === null || !b.orbit) return { r: v3.zero(), v: v3.zero(), conic: null };
     if (b.orbit.kind === 'sunLowPrecision') {
+      // The Almanac vector is the star as seen from the planet. Without `inverted` this body IS that star, about
+      // the planet (v1's library: no conic, it is no orbit a vessel can follow); with it this body is the planet
+      // about the star: minus the vector, which is exact.
       const r = sunRoot(ut);
       const r2 = sunRoot(ut + 1);
-      return { r, v: v3.sub(r2, r), conic: null };
+      const v = v3.sub(r2, r);
+      if (b.orbit.inverted !== true) return { r, v, conic: null };
+      const rPlanet = v3.neg(r);
+      const vPlanet = v3.neg(v);
+      return { r: rPlanet, v: vPlanet, conic: conicFromState(this.body(b.parent).mu + b.mu, rPlanet, vPlanet, ut) };
     }
     // Circular approximation of the Kepler orbit (fake!): same plane and period, zero eccentricity.
     const o = b.orbit;
@@ -886,6 +982,9 @@ export class FakeSession implements LocalSession {
     const theta = (o.argPeDeg + o.meanAnomalyDeg) * DEG + n * (ut - o.epochUt);
     const inc = o.iDeg * DEG;
     const lan = o.lanDeg * DEG;
+    // The plane the elements are stated in: the ecliptic (the home body's moon: the numbers as ever), the parent's
+    // equator, or a plane given by its pole (the moons of the other planets).
+    const plane = o.frame === 'ecliptic' ? null : o.frame === 'parentEquator' ? (parent.rotation.mode !== 'none' ? poleQuat(parent.rotation.poleRaDeg, parent.rotation.poleDecDeg) : null) : poleQuat(o.frame.pole.raDeg, o.frame.pole.decDeg);
     const basis = (th: number): Vec3 => {
       const x = Math.cos(th);
       const y = Math.sin(th);
@@ -895,12 +994,12 @@ export class FakeSession implements LocalSession {
         z: Math.sin(inc) * y,
       };
       if (o.frame === 'ecliptic') p = rotX(p, OBLIQUITY);
+      else if (plane) p = quat.rotate(plane, p);
       return p;
     };
     const r = v3.scale(basis(theta), o.a);
     const v = v3.scale(basis(theta + Math.PI / 2), o.a * n);
-    const parentState = this.bodyState(b.parent, ut);
-    return { r: v3.add(parentState.r, r), v: v3.add(parentState.v, v), conic: conicFromState(parent.mu + b.mu, r, v, ut) };
+    return { r, v, conic: conicFromState(parent.mu + b.mu, r, v, ut) };
   }
 
   /** BCBF -> ROOT orientation and spin vector (fake: spin about ROOT +Z for fixedRate, orbit-locked otherwise). */
@@ -909,7 +1008,12 @@ export class FakeSession implements LocalSession {
     if (b.rotation.mode === 'fixedRate') {
       const rate = (b.rotation.rateDegPerDay * DEG) / 86400;
       const angle = (90 + b.rotation.w0Deg) * DEG + rate * (ut - b.rotation.epochUt);
-      return { q: quat.fromAxisAngle(v3.unitZ(), angle % TWO_PI), spin: v3.new(0, 0, rate) };
+      // A pole along ROOT +Z (the home body's): the turn about it, the numbers as ever. Any other pole tilts that
+      // turn by the pole's two angles, as a session does (the other planets, the star of the whole system).
+      if (b.rotation.poleDecDeg === 90 && b.rotation.poleRaDeg === 0) return { q: quat.fromAxisAngle(v3.unitZ(), angle % TWO_PI), spin: v3.new(0, 0, rate) };
+      const tilt = poleQuat(b.rotation.poleRaDeg, b.rotation.poleDecDeg);
+      const turn = b.rotation.w0Deg * DEG + rate * (ut - b.rotation.epochUt);
+      return { q: quat.mul(tilt, quat.fromAxisAngle(v3.unitZ(), turn % TWO_PI)), spin: v3.scale(quat.rotate(tilt, v3.unitZ()), rate) };
     }
     if (b.rotation.mode === 'tidalLock' && b.parent) {
       const s = this.bodyState(id, ut);
@@ -1076,15 +1180,15 @@ export class FakeSession implements LocalSession {
 
   // ------------------------------------------------------------------------------------------ render root
 
-  /** True while the origin is the library's root body: every number is already relative to it. */
-  private originIsRoot(): boolean {
-    return this.originBodyId === this.defs.rootBodyId;
+  /** True while the origin is the fake's home body: every number is already relative to it. */
+  private originIsHome(): boolean {
+    return this.originBodyId === this.homeId;
   }
 
   /** A body's ROOT state in the render root at `ut` (the origin body itself is at exactly zero). */
   private bodyStateRoot(id: string, ut: number): { r: Vec3; v: Vec3; conic: ConicElements | null } {
     const s = this.bodyState(id, ut);
-    if (this.originIsRoot()) return s;
+    if (this.originIsHome()) return s;
     if (id === this.originBodyId) return { r: v3.zero(), v: v3.zero(), conic: s.conic };
     const o = this.bodyState(this.originBodyId, ut);
     return { r: v3.sub(s.r, o.r), v: v3.sub(s.v, o.v), conic: s.conic };
@@ -1558,10 +1662,10 @@ export class FakeSession implements LocalSession {
 
   private build(drain: boolean): SimSnapshot {
     const ut = this.ut;
-    const root = this.defs.rootBodyId;
+    const home = this.homeId;
     const star = Object.values(this.defs.bodies).find((b) => b.emission !== null);
     const starPos = star ? this.bodyStateRoot(star.id, ut).r : v3.new(1.5e11, 0, 0);
-    const bodies: BodySnapshot[] = Object.values(this.defs.bodies).map((b) => {
+    const bodies: BodySnapshot[] = this.bodyOrder.map((b) => {
       const s = this.bodyStateRoot(b.id, ut);
       const o = this.bodyOrientation(b.id, ut);
       const toSun = v3.sub(starPos, s.r);
@@ -1573,8 +1677,9 @@ export class FakeSession implements LocalSession {
         spinRoot: o.spin,
         sunDir: b.id === star?.id ? v3.unitX() : v3.normalize(toSun),
         sunDistance: v3.len(toSun),
-        orbit: b.orbit?.kind === 'kepler' ? s.conic : null,
-        soiRadius: typeof b.soiRadius === 'number' ? b.soiRadius : null,
+        // (An orbit a vessel can follow: every body on a Kepler orbit, and the planet that carries the Almanac formula.)
+        orbit: s.conic,
+        soiRadius: this.soiOf(b),
       };
     });
 
@@ -1852,7 +1957,7 @@ export class FakeSession implements LocalSession {
       targetRelativeInclination: nav.target ? nav.target.relativeInclination : null,
       target: nav.target,
       docking: nav.docking,
-      launchWindow: landed && body.id === root && targetBodyId ? { timeToPlaneCrossing: 600 - ((ut - this.ut0) % 600), launchAzimuthDeg: 81 } : null,
+      launchWindow: landed && body.id === home && targetBodyId ? { timeToPlaneCrossing: 600 - ((ut - this.ut0) % 600), launchAzimuthDeg: 81 } : null,
       nodeBurn: node ? { nodeId: node.id, dvRemaining: v3.scale(maneuverDir ?? v3.unitX(), dvMag), dvRemainingMag: dvMag, burnTime: dvMag / 10, timeToBurnStart: node.ut - ut - dvMag / 20, timeToNode: node.ut - ut, insufficientDeltaV: false } : null,
       liftVectorUp: this.spec.plasma !== undefined ? v3.dot(dorsal, u) > 0 : null,
       tiltFromVertical: v3.angle(nose, u),
@@ -1875,7 +1980,7 @@ export class FakeSession implements LocalSession {
       revision: docked ? 1 : 0,
       controllable: true,
       tier: 'full',
-      situation: landed ? (body.id === root && this.nextStage === 0 ? 'prelaunch' : 'landed') : this.spec.kind === 'orbit' && !hasAir ? 'orbiting' : 'flying',
+      situation: landed ? (body.id === home && this.nextStage === 0 ? 'prelaunch' : 'landed') : this.spec.kind === 'orbit' && !hasAir ? 'orbiting' : 'flying',
       translationMode: landed ? 'landed' : this.needsIntegration ? 'integrated' : 'rails',
       bodyId: body.id,
       r: rigid.r,
@@ -1959,7 +2064,8 @@ export class FakeSession implements LocalSession {
       surfaceTargets,
       terrain: { complete: true, pending: false, incompleteQueries: 0 },
       bodies,
-      starId: star?.id ?? root,
+      // (A library without a light has no star by role; the contract wants an id, and v1 stated the tree's root.)
+      starId: star?.id ?? this.defs.rootBodyId,
       vessels,
       activeVesselId: vessel.id,
       appliedControls: { ...this.controls, translate: v3.clone(this.controls.translate) },

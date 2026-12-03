@@ -7,7 +7,8 @@
  * Two differences, and only where the caller does not say, both so that every lab and spec written on the v1
  * name draws from the numbers it drew from before (the integration lab's reference images were recorded on them):
  *
- * THE RENDER ROOT. `createFakeSim` keeps the origin of ROOT positions at the library's root body, where v1's
+ * THE RENDER ROOT. `createFakeSim` keeps the origin of ROOT positions at the fake's home body (the body of the
+ * launch sites: the root of v1's library, and never the root of a tree that is not the home body), where v1's
  * FakeSim had it (`renderRoot: 'rootBody'`); `createFakeSession` puts it at the active vessel's SOI body as a
  * session does. The two differ in the scenes at the Moon only, and there the same picture comes from positions
  * 384,000 km larger (docs/handoff/presentation-sweep.md, D7). Pass `renderRoot` to choose.
