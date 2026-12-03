@@ -39,6 +39,12 @@ flown"): cold-start's run s1 of tests/browser/cold-start/coldstart.spec.ts on th
 `frame: terrain: body "earth" is not loaded, so heightAt has no answer for it (an unloaded body has no heights,
 only its elevationRange): hold it first with loadBody("earth", slot) ...`. A frame hook asks the lazy authority
 for a height in the menu's universe (item 2's warning). out/scratch/cold-start/logs/s1-coldstart.log.
+WHO ASKS (the terrain render feature's synchronous queries of the authority it is handed; none asks `bodyLoaded`
+first): src/render/terrain/cover.ts:1205 (`b.ground = this.provider.heightAt(...)`, the ground under each
+observer, every frame) and :1028, :1153; rocks.ts:529, :487 and `rocksNear` at :455; feature.ts:421 (a pad
+without `padElevation`, at the feature's start) and :1260. Either those ask `provider.bodyLoaded(id)` and draw no
+cover and no rocks of a body that is not loaded (the terrain render's owner: from 800 km neither is seen), or the
+menu path keeps `preload` as it was until they do. cold-start changed none of them (the look's files).
 
 ## Evidence
 
