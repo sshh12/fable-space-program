@@ -65,6 +65,38 @@ node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs --no-activati
   repository REFUSES to run unless the stamp is of the commit HEAD names and green.** The logs of the last run
   are in `out/scratch/bodies-activation/gate/last/` (gate.json, vitest.log, activation.log).
 
+**THE FIRST RUN** (2026-12-03 04:22 to 04:35 UTC, on a copy of 1eceb2ba; 756 s in the CPU slot):
+- the activation in the copy PASSED: 68 files (65 add, 2 replace, 1 same), root sun, 32 bodies, THE GOLDEN
+  FLIGHT (`d534fd6218d2189d`, 596,915 steps, 17 milestones);
+- the suites: **131 files, 1,143 passed, 39 FAILED, 5 skipped** (715 s). The 39 are EXACTLY the known ones:
+  the 36 tests and the one file that does not load of the root-for-home kind (conjunction.test.ts 6,
+  fakes/fakeSession.test.ts 14, flight-ui/camera.test.ts 4, displays.test.ts 9, shownAltitudes.test.ts the file,
+  session/snapshotV2.test.ts 1, viewReference.test.ts 2) and the terrain guard's 2 (section 0e). Every other
+  file is green on the activated copy, this package's among them;
+- `tools/bodies/gate-expected.json` LISTS THE 39, by file, each group with its owner and reason: it is the
+  second builder's target list (`node tools/bodies/gate.mjs --report`: 39 failed as listed, 0 not listed, 0
+  listed and not failing). A cure takes its tests off the list in its own commit; the gate names every listed
+  test that fails no more;
+- the stamp says NOT GREEN: the activation is refused (`REFUSED: the gate on ... was not green`).
+NOT PROVEN BY A RUN: the exit code 0 of a run whose failures are all listed (the list was written from this
+run, which ended 1 with nothing listed; `--report` on its record is what was run), and the GREEN path with the
+refusal lifted (nothing is green yet).
+
+## 0e. The terrain guard for the 25 new tile sets (NOT recorded; the lead's word covers the activation's commit only)
+
+The lead's guard (tests/unit/terrain-core/terrain-guard.*) walks the terrain bodies of the library: on the
+activated copy both its tests say `<body>: baked but never recorded` for the 25 new tile sets, and nothing else
+(the Earth's and the Moon's lines are green). WHAT THE RECORDER OFFERS (terrain-guard.record.ts, read, not
+changed): it has NO mode that adds a body. `--new-heights` starts the heights file over for EVERY baked terrain
+body (a uniform group and one group per place the library names today: the Earth's and the Moon's recorded
+groups were appended over time with `--add-place` and `--add-pads`, so their lines are re-made, not kept);
+`--tiles` writes every tile set's directory summary in the full form (it reads every file of 27 tile sets).
+`node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard` runs both IN THE COPY and
+reports, body by body, whether what they wrote for the Earth and the Moon is the recording to the byte, with the
+line counts; the two files it wrote are kept in `out/scratch/bodies-activation/gate/last/`. NOTHING LEAVES THE
+COPY: carrying them into the activation's commit is a step by hand, and only if both bodies are unchanged in
+both files. THE RESULT OF THAT RUN is the last line of section 9.
+
 ## 0c. The activated layout before its commit (FOR THE SECOND BUILDER'S BROWSER PROOF)
 
 One command makes the pages of HEAD + the activation without touching the working tree, the shared index or any
@@ -323,9 +355,37 @@ were last filled.
   enceladus, io, mimas, miranda. Marked in the table and held by the test, not hidden and not failed.
 - **By plan, unflown**: the other 21. THE SMALLEST MARGINS ARE ALL UNFLOWN AND MODELLED: Tethys 124 m/s (1.2 %
   of its cost, on four depot flights), Charon 130, Pluto 359 (both stand only on broken-plane arcs).
-- The table is of ONE ship (the Albatross with Pelican depots), which is what fleet-data's table is. The brief's
-  "cheapest fleet profile (vehicle, ...)" over every vehicle of the fleet was NOT built: the vehicle column is
-  the same in every row.
+- The table is of ONE ship (the Albatross with Pelican depots), which is what fleet-data's table is.
+
+**THE VEHICLE COLUMN OVER THE WHOLE FLEET** (added after the revert; `fleetProfiles(defs, table)`, printed by the
+same command; held by the test, 6 of 6; on the 32-body library through the overlay). Every vehicle of the
+library against every body BY ITSELF: the delta-v `analyzeVehicle` says it has left in low orbit after its own
+ascent (`deltaVInOrbit`: every stage it still carries, burnt in order) against `deltaVToOrbit(defs, body).total`
+from the 200 km orbit. A body's cheapest profile is the one that lifts THE LEAST MASS OFF THE PAD over all its
+launches (the table's row: the Albatross, 2,772 t, plus 2,752 t a depot flight). A VEHICLE ALONE IS A
+CALCULATION ON THE DEFAULT COST FUNCTION, not the table's flown and planned losses, and no flight of that
+vehicle to that body is claimed. For 12 bodies a vehicle alone is lighter than the table's row:
+
+| Body | Cheapest profile | Mass lifted off | Margin, m/s | Others that reach it alone (margin) |
+|---|---|---|---|---|
+| moon | azimuth-pathfinder | 61 t | 1,397 | solstice-pelican 2,327; meridian-egret 6,161; meridian-lunar 6,700; meridian-albatross 2,393 |
+| mars | azimuth-pathfinder | 61 t | 1,744 | solstice-pelican 2,674; meridian-egret 6,508; meridian-pelican-heavy 137; meridian-lunar 7,047; meridian-albatross 2,740 |
+| venus | azimuth-pathfinder | 61 t | 1,793 | solstice-pelican 2,723; meridian-egret 6,557; meridian-pelican-heavy 186; meridian-lunar 7,096; meridian-albatross 2,789 |
+| phobos | azimuth-pathfinder | 61 t | 1,170 | solstice-pelican 2,100; meridian-egret 5,933; meridian-lunar 6,473; meridian-albatross 2,166 |
+| deimos | azimuth-pathfinder | 61 t | 1,064 | solstice-pelican 1,994; meridian-egret 5,828; meridian-lunar 6,367; meridian-albatross 2,060 |
+| sun (a solar orbit) | azimuth-pathfinder | 61 t | 2,153 | six others |
+| jupiter | meridian-egret | 2,749 t | 2,950 | meridian-lunar 3,490 |
+| saturn | meridian-egret | 2,749 t | 1,830 | meridian-lunar 2,369 |
+| titan | meridian-egret | 2,749 t | 2,547 | meridian-lunar 3,086 |
+| uranus | meridian-egret | 2,749 t | 1,037 | meridian-lunar 1,576 |
+| neptune | meridian-egret | 2,749 t | 948 | meridian-lunar 1,487 |
+| callisto | meridian-lunar | 2,756 t | 447 | none |
+
+For the other 19 bodies the table's row is the cheapest (3 to 7 launches, 8,276 to 19,286 t lifted), and NO
+vehicle alone reaches the four bodies that need drop tanks. TWO THINGS A READER SHOULD HOLD AGAINST THIS TABLE:
+the Albatross's own margin here (2,393 m/s at the Moon) is not the table's (2,340): the two cost models differ
+by the table's planned losses; and `deltaVInOrbit` sums stages a real flight would keep for something else (the
+lunar stack's lander and return stage). It ranks the fleet; it does not replace the table's gate.
 
 ## 6. The boot set, and the credits
 
