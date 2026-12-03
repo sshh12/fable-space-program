@@ -1771,4 +1771,89 @@ spec fails on: a pipeline of the ocean without an asynchronous creation before i
 the ocean's created in a frame or after the page settled, an interval of 33 ms or more, a near field that is not
 active and drawn after the cut. Unit: `tests/unit/ocean/pipelines.test.ts` (5: created ahead on the first
 `ready()`; a chunk of one pipeline replaced, of none; a chunk replaced while the creation runs; a build on the
-spot meanwhile; a build that throws). The app's builder re-flies its menu test (the request file names the commit).
+spot meanwhile; a build that throws). THE APP'S BUILDER RE-FLEW ITS MENU TEST on 3ae41f96 without the exception
+for the four labels (his run a4, commit fcd2449e): green - the renderer makes nothing between the title's key and
+the turntable's craft in view; the longest interval on that way 116.7 ms (the hub's first paint, the browser's
+own work) where it was 8.6 to 11.1 s. Request `app-integration-25` is closed by him.
+
+### 18.2 Item 2: the waiver's cure - the mirror's cloud lookups on a coarse grid (d9cb98a9, final form b8335ba4)
+
+**The pass** (`shaders/cloudGridWgsl.ts`, `ocean.cloudGrid`; `oceanFeature.ts` `compute`): in every frame that draws
+the near sea, a compute pass over a grid of 128 x 72 screen cells (`ocean.cloudGrid`, rgba16float) asks what the
+mirror under cloud asks of the scene's lighting - how closed the cover is over the region (`waterCloudClosed`)
+and, under a deck, the cloud light where the sea's mirrored rays meet the layer (`waterCloudLookTurned`,
+`cloudLight`) - for the FLAT sea's water point under each cell's centre (the camera's height from float64; a cell
+whose ray passes over the horizon holds the answer of the sea's last point at that bearing), with the functions
+the deferred pass asks them with per pixel (`WATER_CLOUD_LOOK_WGSL`, cut out of the chunk as one text; the grid's
+shader declares the few fields of `Surface` they read). The forward pass reads the cell with ONE bilinear tap
+(`oceanCloudGrid`, binding 10 of its group; `waterCloudFromGrid`) and keeps the arithmetic that is linear in the
+cell: r = closed; g, b, a = the three factors of `waterCloudMirror` that the clouds decide (a veil's share of the
+clear sky's mean, the cloud base's share of the sun's illuminance, the published sky's share). A cell without a
+deck holds closed = 0 exactly, and the forward pass's mirror is then (0, 0, 0, 1): THE PUBLISHED SKY TO THE BIT,
+as before, under every open or broken sky. The deferred variant of the chunk (the far sheet) is unchanged.
+
+**Numbers** (`ocean.perf.spec.ts` "ocean GPU budget", 2560 x 1440, the only job on the GPU, Chrome 158; batch 2
+ran both arms three minutes apart, the "before" on pages of 3ae41f96 from an export of that commit; batch 3 the
+final form):
+
+| p50, ms | before (3ae41f96) | first form (one ray a cell, d9cb98a9) | final form (b8335ba4) | ceiling, restored |
+|---|---|---|---|---|
+| splashdown, near pass (`ocean.water`) | 0.750 | 0.708 | 0.711 | 0.73 (was 0.76) |
+| coast 60 m, near pass | 0.982 | 0.898 | 0.895 | 0.94 (was 0.99) |
+| coast 60 m, the whole ocean | 1.073 | 0.990 | 0.988 | 1.03 (was 1.11) |
+| splashdown, the whole ocean | 0.842 | 0.800 | 0.804 | 0.9 |
+| `ocean.cloudGrid` itself (clear sky: every cell leaves at closed = 0) | - | 0.002 / 0.003 | 0.002 / 0.003 | - |
+
+THE CEILINGS ARE BACK at 0.73 / 0.94 / 1.03 in the spec (49fb053b) and asserted on the final form (batch 3:
+passed); request `ocean-17` asks the lead for his copy (`tests/browser/integration/budgetTable.ts`
+`NAMED_WAIVERS`; `tools/dev/budget-table.test.ts` fails until it says what the spec says). The perf spec counts
+the grid among the compute passes (not in "near pass", in "ocean") and prints its median.
+
+**The budget table** (`BUDGET_COMPARE=1`, the rows with the sea; the line: the frame's median within 3 % of the
+largest recorded load):
+
+| Row | recorded | before this round (17.8) | first form | final form |
+|---|---|---|---|---|
+| `splashdown` (overcast) | 4.37 ms | 4.54 (+3.8 %, WAIVED) | 4.36 (-0.3 %) | 4.41 (+1.0 %): HOLDS WITHOUT THE WAIVER |
+| `pad lift-off` (clear) | 5.09 ms | 5.23 (+2.6 %) | 5.14 (+0.9 %) | 5.16 (+1.3 %) |
+
+The sixteen rays a cell (18.4) cost the overcast row 0.05 ms of the frame's median against the one ray. The p99s
+of every package stand over the recorded ones as since the restart (the sum +27 % and +17 %: STATUS, "THE BUDGET
+TABLE AFTER THE OCEAN'S ROUND AND THE RESTART"); the terrain's waived p99 held (2.391 and 2.438 against 2.47).
+
+### 18.4 Item 4: "the slicks at 200 m" are the mirror's image of the deck's gaps - cured in the grid (b8335ba4)
+
+**Whose they were.** The first form of the grid (one ray a cell) turned the PALE BLUE FILMS WITH DRAWN EDGES under
+the horizon of `ocean-climb-200m` into BLOCKS OF CELLS (run of 16:28Z, looked at): they move with the mirror's
+lookup, so they are not the roughness field's slicks (17.8 and 17.10 item 2 took them for those) but the image of
+the deck's GAPS in the sea, 3 to 9 km out, inside the near field. Every pixel (and then every cell) looked the
+cloud up along ONE ray, the mean mirrored ray of the sea: the gap's outline in the cloud shadow map became an
+outline on the water, with a pale rim where the veil term peaks.
+
+**The cure.** A rough sea does not mirror the sky along one ray: the facets the eye sees tilt differently and each
+turns the ray by twice its tilt. `waterCloudSpread`: one standard deviation of the mirrored ray's elevation is
+1.3 sigma at the horizon (only facets tilted towards the eye are seen there: a Rayleigh law) and 2 sigma from
+high up; at 7 m/s that is 10 to 16 degrees. A cell of the grid holds the MEAN over SIXTEEN rays (the middles of
+sixteen strata of equal weight of that spread about the mean ray, `CLOUD_GRID_TURNS`) of the three factors, so
+the sky stands in the water smeared along the vertical as a rough sea shows it. The lead's rule stands (a deck's
+gaps are mirrored where the mirrored rays meet them): now by all of the rays.
+
+**Before / after, looked at** (`out/screens/ocean/climb-ocean-climb-200m.png` against `data/baselines/`): the
+lens-shaped pale blue films with dark middles and drawn rims at x 0-440, y 150-178 are gone; the far sea there is
+a slate sheen that lightens softly towards the bright part of the sky, without an outline and without blocks.
+`ocean-climb-2m`: the same slate sea, a soft pale band on the wave faces at the left where the films' glare
+stood. The overcast splashdown (`overcast-sea-sun35`): unchanged to the eye. Levels (`climb.spec.ts`,
+`overcast.spec.ts`; reference -> final): `ocean-climb-2m` far sea / band 0.291 -> 0.299, EV 12.12 -> 12.17;
+`ocean-climb-200m` 0.348 -> 0.348, EV 12.18 -> 12.16; overcast lab sun 35 / sun 12 0.320 / 0.163 -> 0.323 / 0.165;
+clear sky 0.318 and fair weather 0.209 as they were.
+
+**Not done by this.** The far sheet beyond the near field (the deferred variant, per pixel) still mirrors the
+mean ray alone: from between about 1 km and the deck's base a gap mirrored 15 to 30 km out is crisp where the
+near field's is smeared (sixteen lookups per pixel of the far sea in the core's lighting pass were not tried:
+its budget is the core's). The roughness field's own slicks and fronts were not touched.
+
+**Scores after this round** (17.9's groups; only the first changes): overcast sea (climb 2 m / 200 m, the
+overcast splashdown) photo 7 -> 7.5, player's eye 7.5 -> 8: no film, no outline, the deck's light and gaps as a
+sheen; still a flat under-side (`ocean-14`) and no whitecap detail. Dawn 6.5 / 7.5, clear day 6.5 / 7, glint 7 /
+7.5, orbit 7 / 7.5, splashdown hardware 6.5 / 7: unchanged, not looked at again this round beyond `midday`,
+`alt30k` and the integrated pair.
