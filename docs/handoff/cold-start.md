@@ -26,16 +26,25 @@ for another's data without need.
     lead on pages of 98017598 and are at 0 from its commit of the manifest on (compare against the manifest
     as it is). IF A VIEW WITH A CRAFT OR A PAD DIFFERS, 96b7325e IS THE COMMIT (the models are created in
     another order than at the old starts); IF THE AIR OR THE CLOUDS, b089d200 OR THE BANDS.
-  - ITEM 2a (request app-integration-28, the vehicle's single frames): NO BROWSER NUMBER YET. Job C is in the
-    GPU's line (out/scratch/cold-start/jobC.sh: the frames from the pad into the pitch programme AFTER on
-    HEAD and BEFORE on 77297b22 by the lead's control run, logs b3-p3, b3-p4, out/cold-start/
-    vehiclePrepare-after.json and -before.json; the spec's wait is new and unflown: it prints which features
-    are busy at the pilot's start - the name the lead asked for). WHAT THE FRAMES ARE, IF NOT THE COLLECTOR:
-    NOT LOOKED INTO.
-  - ITEM 5 (capability-settings-10): the recording is job C's first step (`NEEDS_RECORD=1`, the calibration
-    spec's first test: it rewrites src/bench/needs.json in the working tree). NOT RUN; if it has run, the file
-    is to be looked at (the reduced copies `/assets/vehicle/coarse/*.png` in the shots' lists), committed, the
-    spec flown once more without the switch for its coverage line, and the request answered.
+  - ITEM 2a (request app-integration-28, the vehicle's single frames): NO BROWSER NUMBER YET. JOB C FLEW THE
+    SPEC AT 23:33Z AND IT FAILED ON ITS WAIT A THIRD AND A FOURTH TIME (HEAD and 77297b22, 5.4 min each; logs
+    b3-p3, b3-p4). THE CAUSE, AND THE NAME THE LEAD ASKED FOR: NO FEATURE KEEPS THAT PAGE FROM IDLE - the wait
+    asked `window.__app.inFlight()`, the page's LEAVE GUARD (src/shell/leaveOutcome.ts `shouldGuardUnload`),
+    false on a pad until a stage has fired: the spec waited for the flight it was about to start. The wait is
+    rewritten (851017d0: the page ready, the vehicle's, the site's and the cockpit's features idle; what is
+    still busy is printed) and stands in the line as JOB E (out/scratch/cold-start/jobE.sh: AFTER on HEAD, logs
+    b3-p5 and out/cold-start/vehiclePrepare-after.json; BEFORE on 77297b22 by the lead's control run, b3-p6
+    and vehiclePrepare-before.json; it queues itself when job D starts). READ FROM THEM: per phase the
+    vehicle's median, p99 and maximum; for its slowest frames whether a collection ran in them (`gcMs`); the
+    megabytes allocated a second; who allocates. WHAT THE FRAMES ARE, IF NOT THE COLLECTOR: NOT LOOKED INTO.
+  - ITEM 5 (capability-settings-10): NOT ANSWERABLE BY RECORDING - the calibration spec refused the lists
+    before it wrote them (job C, 23:32Z, b3-c1-needs.log): with the reduced copies beside the full maps the
+    shots need 156.1 MB, over the spec's own line of 150 MB; src/bench/needs.json is unchanged. OFFERED, built
+    (851017d0): `MeshSystem.setCoarseFirst(false)` - a host with every full map on hand asks for the full maps
+    alone; one call by the calibration's page (the owner's line) keeps the list as recorded. In the request,
+    open for its owner; unflown with the call.
+  - JOB D (out/scratch/cold-start/jobD.sh, class gpu-shared, logs b3-g1-image-gate.log and b3-f6-cloudCover.log)
+    IS THE IMAGE GATE NAMED ABOVE: in the line, not read.
   - THE PRODUCTION BUILD HAS NOT BEEN BUILT WITH THE THREE NEW WORKERS (src/render/cockpit/cabinWorker.ts,
     src/render/atmosphere/noiseWorker.ts, src/render/vehicle/modelWorker.ts: each started like the terrain's,
     `new Worker(new URL('./x.ts', import.meta.url), { type: 'module', name })`). The dev pages run them (job B,
