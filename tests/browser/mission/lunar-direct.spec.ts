@@ -525,11 +525,21 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
       await saveScreenshot(page, SHOTS, 'menu-0-title');
       // From the title's key to control on the pad: the display's frame intervals and every long task are kept
       // ("the page never stalls": no frame of 33 ms or more from the title to control enabled on the pad).
+      // What the renderer has compiled and loaded, before and after each leg: a stall of the display with no
+      // script in it is the browser's own work, and these counts say what was asked of it then (shader modules
+      // compiled at their first use, model textures loaded when a craft first stands in the scene).
+      const loads = async (): Promise<string> => {
+        const l = await page.evaluate(() => window.__app!.renderLoads());
+        return `shader modules ${l.shaders.total} (${l.shaders.pending} compiling), model textures ${l.textures.total} (${l.textures.pending} loading)`;
+      };
+      console.log(`menu: at the title: ${await loads()}`);
       await watchMainThread(page);
       await key(page, 'Enter', 'hub/play');
+      console.log(`menu: at the hub: ${await loads()}`);
       await key(page, 'Enter', 'deploy/vehicle');
       await heroSettled(page);
       const toHangar = await mainThreadSince(page);
+      console.log(`menu: at "Choose a craft", the camera arrived: ${await loads()}`);
       await saveScreenshot(page, SHOTS, 'menu-1-craft');
       await watchMainThread(page);
       await key(page, 'Enter', 'deploy/pad');
