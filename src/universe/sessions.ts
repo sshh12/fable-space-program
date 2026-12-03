@@ -25,7 +25,7 @@ import type { IslandTimer } from '@/sim/island';
 import { chainHorizon } from '@/sim/orbit/conjunction';
 import { fallBehind, holdsAgain } from './behind';
 import { commit, dropCopies, islandParty } from './claims';
-import { scheduleTick } from './clock';
+import { reanchor, scheduleTick } from './clock';
 import { dropClockIfEmpty, forkVessel, mayLeave, newPrivateClock, planClock, rebind, settle, touchClock } from './clockPlan';
 import type { UniverseCore } from './core';
 import { renew, sweep, sweepDue } from './expiry';
@@ -396,6 +396,24 @@ function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok:
 
 /** Put a pilot in a vessel on a clock at a tick: the vessel is attended from here, in an island before a control input is accepted. */
 export function takeSeat(u: UniverseCore, pilot: PilotRec, rec: VesselRec, clock: ClockRec, tick: number): void {
+  // A SEAT ENDS A FATE'S UNATTENDED RUN (the lead's decision of 2026-12-03). A craft with a pilot at its levers is
+  // attended, and an attended craft has no fate (U13 is the rule of unattended runs; 15.5: attended vessels never
+  // expire). The clock a fate was given to run on un-paced (`fates.startFate`, `repaceFrom`: nobody aboard, the
+  // deferred lane flies it as fast as the budget allows) is, from the seat on, THE PILOT'S CLOCK: a private clock
+  // that stands at `tick`, the island's tick as it stands, and is paced at 1x from this up-time. The run is over
+  // (the row is attended below, and watched for no fate); if she leaves, the ordinary rule begins it again
+  // (`leave`: her clock ends, `repaceFrom`). Whatever way a pilot comes onto such a clock, it is here she does:
+  // no pilot is ever a member of an un-paced clock, which the scheduler asserts (`scheduler.laneOf`).
+  if (clock.unpaced && !ruleOff('U13.seatEnds')) {
+    clock.unpaced = false;
+    clock.requestedRate = 1;
+    reanchor(clock, u.up, tick, 1, null, null);
+    touchClock(u, clock);
+    // (`tick` is the directory's record of the island, which trails an island the deferred lane flew ahead of its
+    // clock: the island's host says where it stands when it carries the seat out, and the clock is anchored
+    // there: `Universe.report`, `UniverseCore.runEnded`.)
+    u.runEnded.add(clock.id);
+  }
   if (rec.status === 'passive') {
     settle(u, rec, tick);
     if (rec.landed && tick > rec.headTick) rec.headTick = tick;
@@ -472,7 +490,10 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
     if (rec.status !== 'passive' && rec.clockId !== null) {
       const clock = u.clockOf(rec.clockId);
       if (clock) {
-        takeSeat(u, pilot, rec, clock, Math.max(rec.headTick, u.tickOf(clock)));
+        // (An un-paced clock's schedule says nothing of where its run stands: the deferred lane flies it as the
+        // budget allows. The seat is taken at the island's tick as it stands: `takeSeat`, A SEAT ENDS A FATE'S RUN.)
+        const island = clock.unpaced && !ruleOff('U13.seatEnds') ? islandOf(u, rec) : null;
+        takeSeat(u, pilot, rec, clock, island ? Math.max(rec.headTick, island.tick) : Math.max(rec.headTick, u.tickOf(clock)));
         return { ok: true, vesselId: rec.id, clockId: clock.id };
       }
     }

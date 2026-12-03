@@ -229,6 +229,15 @@ export class UniverseCore {
   readonly fateWatch = new Map<string, Set<string>>();
   /** A removal, a fate or an attach of a vessel is in progress: no reservation is granted meanwhile (U4). */
   readonly busy = new RecordMap<'removal' | 'fate' | 'attach'>().watched((id) => this.touch('busy', id));
+  /**
+   * The clocks a seat has just taken from a fate's un-paced run (`sessions.takeSeat`, A SEAT ENDS A FATE'S
+   * UNATTENDED RUN), until the island's host has said where the island stands (`Universe.report`). The directory
+   * does not know it: a report that runs ahead of its clock is refused (`islands.reportIsland`), and the deferred
+   * lane flies a run ahead of its clock's schedule, so the directory's record of such an island stands at the
+   * clock's tick, not at the island's. TRANSIENT, not written: a process killed between the seat and that report
+   * restores a clock anchored at the record's tick, and the island stands until the clock has come to it.
+   */
+  readonly runEnded = new Set<string>();
   /** Islands that were denied a vessel's reservation, by vessel: the copy is admitted again when it is released (U4). */
   readonly denied = new RecordMap<Set<string>>().watched((id) => this.touch('denied', id));
   /** Vessels by the accounts that own a craft aboard or abandoned one while it was docked (ship slots, renewal, the pressure rule). */

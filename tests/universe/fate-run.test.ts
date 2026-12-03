@@ -280,6 +280,89 @@ describe('U13 on real islands: a ship nobody attends that meets the air', () => 
     expect(rg.u.pilots.get('ann')!.vesselId).toBe('m');
     rg.host.dispose();
   }, 300_000);
+
+  // A SEAT ENDS A FATE'S UNATTENDED RUN (the lead's decision of 2026-12-03; found by builder F9 over Iapetus: a
+  // pilot who took the seat of a craft whose fate had begun sat on the fate's un-paced clock, and the deferred lane
+  // flew 35 s of her flight in one 0.1 s slice, into the ground). A craft with a pilot at its levers is attended,
+  // and an attended craft has no fate (U13 is the rule of unattended runs; 15.5).
+  rule('U13.seatEnds', 'a pilot takes the seat of a craft whose fate has begun on an un-paced clock: the run stops at the island\'s tick as it stands, the clock is hers and paced at 1x from there, no plan carries her island in the deferred lane, a second of up-time is 120 ticks of her island, and no fate is watched while she is aboard; she leaves, and the fate begins again by the ordinary rule', async () => {
+    const rg = await hostRig(undefined, { padDuties: false });
+    // Ann's capsule, 160 km up and sinking: its coast meets the air some 100 s on. She flies it for a second and leaves the seat.
+    // (At 2x she is on a clock of her own, which ends when she leaves: nothing paces the craft then.)
+    sinking(rg, 's', 'ann');
+    rg.seat('ann', 's');
+    expect(rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(2) })).toMatchObject({ ok: true, rate: 2 });
+    rg.host.settle();
+    await rg.fly(1);
+    expect(rg.u.leave('ann').ok).toBe(true);
+    rg.host.settle();
+    // ITS FATE BEGINS AT ONCE, UN-PACED (5.1: nothing of another owner is within reach of its arc): an island of
+    // its own at its horizon, far ahead of the live clock, flown by the deferred lane as fast as the budget allows.
+    const rec = rg.u.vessels.get('s')!;
+    expect(rec.status, `its row after the leave: clock ${rec.clockId}, head ${rec.headTick}, live ${rg.u.liveTick()}, horizon ${rg.u.chainOf(rec, rec.headTick + 1)?.horizonTick ?? null}`).toBe('unattended');
+    const fateClock = rg.u.clocks.get(rec.clockId!)!;
+    expect(fateClock).toMatchObject({ kind: 'private', unpaced: true });
+    const islandId = rec.islandId!;
+    const plan = (): string | undefined => rg.u.plan({ upMs: rg.time.upMs() }, (id) => rg.host.factsOf(id)).find((p) => p.islandId === islandId)?.lane;
+    expect(plan()).toBe('deferred');
+    await rg.fly(0.3);
+    const hosted = rg.host.islands.get(islandId)!;
+    expect(hosted.island.member('s')).not.toBeNull();
+    const stood = hosted.island.tick;
+    expect(stood).toBeGreaterThan(rg.u.liveTick() + 60 * TPS);
+    // SHE TAKES THE SEAT AGAIN.
+    expect(rg.u.attach('ann', 's')).toMatchObject({ ok: true });
+    rg.host.settle();
+    const pilot = rg.u.pilots.get('ann')!;
+    const clock = rg.u.clocks.get(pilot.clockId!)!;
+    // THE CLOCK IS HERS, PACED AT 1x FROM THE ISLAND'S TICK AS IT STANDS: not un-paced, not in the deferred lane.
+    expect(clock.unpaced, 'her clock is not un-paced').toBe(false);
+    expect(clock).toMatchObject({ kind: 'private', rate: 1, hostAccountId: 'ann' });
+    expect(rec).toMatchObject({ status: 'attended', islandId, clockId: clock.id });
+    expect(hosted.island.tick, 'the run stopped at the island\'s tick as it stands').toBe(stood);
+    expect(Math.floor(rg.u.tickOf(clock))).toBeLessThanOrEqual(stood);
+    expect(Math.floor(rg.u.tickOf(clock)), `her clock against the island's tick ${stood} (the directory's record of the island: ${rg.u.islands.get(islandId)?.tick}, the row's head ${rec.headTick})`).toBeGreaterThanOrEqual(stood - 4);
+    expect(plan()).not.toBe('deferred');
+    expect(hosted.island.member('s')!.pilot).toBe('ann');
+    // A SECOND OF UP-TIME IS 120 TICKS OF HER ISLAND (the deferred lane gave it a slice of sim time per pass).
+    const from = hosted.island.tick;
+    await rg.fly(1);
+    expect(hosted.island.tick - from).toBeGreaterThanOrEqual(116);
+    expect(hosted.island.tick - from).toBeLessThanOrEqual(120);
+    // NO FATE IS WATCHED WHILE SHE IS ABOARD, and her levers are taken.
+    expect([...rg.u.fateWatch.values()].some((set) => set.has('s'))).toBe(false);
+    expect(rg.host.input('ann', { kind: 'controls', vesselId: 's', controls: controls({ pitch: 0.5 }), sasHold: null }).receipt?.accepted).toBe(true);
+    expect(rg.fates).toEqual([]);
+    // SHE LEAVES: the craft is in the air by now and is flown on unattended, by the ordinary rule of a leave (U16);
+    // nobody is on the clock that paces it, and the executor flies it on (its assertion holds).
+    expect(rg.u.leave('ann').ok).toBe(true);
+    rg.host.settle();
+    expect(['unattended', 'reduced']).toContain(rec.status);
+    expect(rg.u.pilots.get('ann')?.vesselId ?? null).toBeNull();
+    const again = rg.u.clocks.get(rec.clockId!)!;
+    expect(again.members.size).toBe(0);
+    const left = rg.host.islandOfMember('s')?.island.tick ?? 0;
+    await rg.fly(1);
+    const after = rg.host.islandOfMember('s');
+    if (after) expect(after.island.tick).toBeGreaterThan(left);
+    else expect(rg.fates.map((f) => f.vesselId)).toContain('s');
+    rg.host.dispose();
+  }, 300_000);
+
+  it('the scheduler asserts it: a plan that would carry an island with a pilot aboard in the deferred lane throws, in the directory\'s plan and in the executor', async () => {
+    const rg = await hostRig(undefined, { padDuties: false });
+    sinking(rg, 's', 'ann');
+    rg.seat('ann', 's');
+    await rg.fly(1);
+    // (The state the rule makes impossible, made by hand: her clock marked un-paced under her.)
+    const clock = rg.u.clocks.get(rg.u.pilots.get('ann')!.clockId!)!;
+    clock.unpaced = true;
+    expect(() => rg.u.plan({ upMs: rg.time.upMs() }, (id) => rg.host.factsOf(id))).toThrow(/deferred lane/);
+    rg.time.advance(100);
+    expect(() => rg.host.run({ upMs: rg.time.upMs() })).toThrow(/deferred lane/);
+    clock.unpaced = false;
+    rg.host.dispose();
+  }, 120_000);
 });
 
 // A SHIP THAT WAITS FOR ITS RUN WHEN THE UNIVERSE IS KILLED (builder F5; F4's item 5 (ii), not tested there: "no

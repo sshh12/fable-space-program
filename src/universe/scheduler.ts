@@ -42,7 +42,15 @@ export function ownersInIsland(u: UniverseCore, island: IslandRec): Set<string> 
 
 /** The lane an island runs in (6.2). */
 export function laneOf(u: UniverseCore, island: IslandRec, clock: ClockRec, facts: IslandFacts): Lane {
-  if (clock.unpaced) return 'deferred';
+  if (clock.unpaced) {
+    // NO SLICE OF THE DEFERRED LANE EVER CARRIES AN ISLAND WITH A PILOT ABOARD (the lead's decision of 2026-12-03:
+    // a seat ends a fate's unattended run, `sessions.takeSeat`). The lane flies a run as fast as the budget
+    // allows: with a pilot in it, seconds of her flight in one slice. A state the rule makes impossible; it is
+    // asserted where the lane is given, and again where the executor takes it (`UniverseHost.run`).
+    if (clock.members.size > 0) throw new Error(`universe: the un-paced clock "${clock.id}" has a pilot (${[...clock.members.keys()].sort().join(', ')}): island "${island.id}" may not run in the deferred lane`);
+    for (const id of island.vessels) if (u.pilotsAboard(id).length > 0) throw new Error(`universe: island "${island.id}" has a pilot aboard "${id}": it may not run in the deferred lane`);
+    return 'deferred';
+  }
   if (u.rules.time.lagCap <= 0 || facts.inContact) return 'realTime';
   return ownersInIsland(u, island).size >= 2 ? 'realTime' : 'trailing';
 }

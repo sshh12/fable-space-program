@@ -1802,6 +1802,15 @@ export class UniverseHost {
             this.carried.set(e.vesselId, kept);
             this.putCarried(e.vesselId);
           }
+        } else {
+          // A SEAT TAKEN IN AN ISLAND THE DEFERRED LANE FLEW AHEAD OF ITS CLOCK (a seat ends a fate's unattended run):
+          // the directory's record of the island stands where its un-paced clock's schedule stood (a report ahead
+          // of a clock is refused), and the pilot's clock is anchored at the island's tick AS IT STANDS, which only
+          // its host knows: it reports the island here. (An island of any other lane is within a control tick of
+          // its record, and reports at its cadence.)
+          const h = this.islandOfMember(e.vesselId);
+          const rec = h ? this.u.islands.get(h.id) : undefined;
+          if (h && rec && h.island.tick - rec.tick > CONTROL_TICK_STEPS && !ruleOff('U13.seatEnds')) this.report(h);
         }
         this.tell('effect', e);
         return;
@@ -3420,6 +3429,12 @@ export class UniverseHost {
       if (!h) continue;
       // (What the executor finds of it, behind, waiting or held for terrain, is kept beside it: `hosted`.)
       this.touched(h);
+      // NO SLICE OF THE DEFERRED LANE CARRIES AN ISLAND WITH A PILOT ABOARD (a seat ends a fate's unattended run:
+      // `sessions.takeSeat`; the directory asserts it of its records in `scheduler.laneOf`, the executor of the
+      // island it is about to fly).
+      if (plan.lane === 'deferred') {
+        for (const m of h.island.members) if (m.pilot !== null || m.attended) throw new Error(`universe host: island "${h.id}" has a pilot aboard "${m.vessel.id}": it may not run in the deferred lane`);
+      }
       // A restored island whose journal is not replayed to its end (the ground of its body was refused): that first.
       if (h.tail && !this.replayTail(h)) {
         const refusal = h.island.terrainRefusal();
