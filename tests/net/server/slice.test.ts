@@ -255,6 +255,28 @@ describe('the vertical slice: combined shape, host stack', () => {
       for (const [name, s] of Object.entries(b.sections)) msPerS[name] = Math.round(((s.ms - (a.sections[name]?.ms ?? 0)) / seconds) * 1000) / 1000;
       report.mainThread = { seconds, utilisation: (b.activeMs - a.activeMs) / (b.activeMs - a.activeMs + b.idleMs - a.idleMs), msPerS, note: 'one pilot under thrust; the /ops.json polls of this suite are in the utilisation and in no section' };
     }
+    {
+      // THE FLIGHT'S OWN RECORD OF ITS STRUCTURE (out/scratch/server-persistence/slice-record.json): every event,
+      // operation, island sent whole and command answer the client was sent, by its offset from the start, with
+      // the islands' members before the drain, after the restore and now. Written before anything of it is
+      // asserted: a part destroyed after a restart is read here (which vessels existed, what split them, when).
+      const offsetS = (tick: number): number => Math.round(((tick - startTick) / TICKS_PER_SECOND) * 1000) / 1000;
+      const record = client.kept.flatMap((m): Record<string, unknown>[] => {
+        if (m.type === 'event') return [{ atS: offsetS(m.tick), type: 'event', event: m.event }];
+        if (m.type === 'islandOp') {
+          const b = m.body;
+          const body = b.op === 'add' || b.op === 'replace' ? { op: b.op, bytes: b.vessel.rawLength } : b.op === 'outcome' ? { op: b.op, slot: b.slot, outcomes: b.outcomes, memberBytes: b.member.byteLength } : b.op === 'capture' ? { ...b, state: b.state.byteLength } : b;
+          return [{ atS: offsetS(m.tick), type: 'islandOp', epoch: m.epoch, seq: m.seq, vesselId: m.vesselId, body }];
+        }
+        if (m.type === 'islandEnter') return [{ atS: offsetS(m.tick), type: 'islandEnter', islandId: m.islandId, epoch: m.epoch, members: m.members, stateBytes: m.state.rawLength }];
+        if (m.type === 'commandResult') return [{ type: 'commandResult', cmdId: m.cmdId, ok: m.ok, reason: m.reason }];
+        if (m.type === 'welcome') return [{ type: 'welcome', resumed: m.resumed }];
+        return [];
+      });
+      const membersOf = (o: Ops): unknown => o.islands?.map((i) => ({ islandId: i.islandId, atS: offsetS(i.tick), members: i.members, held: i.held, behind: i.behind }));
+      fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
+      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, droppedInputs: client.droppedInputs, islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
+    }
     expect(mine(flown).members).toContain(vesselId);
     expect(client.of('event').filter((m) => m.event.type === 'partDestroyed')).toEqual([]);
     report.afterRestart = { lateInputs: client.lateInputs, ackedInputs: client.ackedInputs, sent, sentInputs, flownToS: 75, gatewayInputs: flown.gateway?.inputs, shardInputs: flown.shard?.inputs, clientOwnClock: client.ownClock, clientLiveClock: client.liveClock, clientTick: client.tickNow(), islandTick: mine(flown).tick };
