@@ -14,11 +14,13 @@ MISSES FIRST (builder 12, running):
   isolate with the universe in it. Flown with it on the stack: the restart slice (16 of 16, ONCE) and the
   five-pilot suite (1 of 1, ONCE). One run each is not a series.
 - **THE MAIN THREAD'S SHARE PER CLIENT IS MISSED AGAINST THE UNIT RIG'S BOUND, AND THE WORKER COSTS MORE CPU THAN
-  ONE ISOLATE** (item 2 below): five pilots under thrust 0.257 vCPU (0.189 in one isolate an hour before; the
-  row's 0.15 is missed by both), THE MAIN THREAD 11.3 % (3.8 %): 2.3 % OF A CORE A PILOT UNDER THRUST where the
-  rig's bound said 1.1 %; one pilot under thrust beside four on their pads 0.161 vCPU (0.071), the main thread
-  8.0 % (2.2 %). Where it goes is measured (item 2); the two levers on the universe's side are request
-  universe-directory-31.
+  ONE ISOLATE** (item 2 below). BACK TO BACK ON ONE COMMIT (77297b22, 21:36Z and 21:38Z, one run each way): five
+  pilots under thrust 0.187 vCPU with the worker, 0.177 in one isolate (the row's 0.15 is missed by both); THE
+  MAIN THREAD 7.8 % AGAINST 5.0 %: 1.6 % OF A CORE A PILOT UNDER THRUST where the rig's bound said 1.1 % (one
+  isolate 1.0 %); one pilot under thrust beside four on their pads 0.111 against 0.096 vCPU, the main thread
+  5.6 % against 2.0 %. THE FIRST RUN WITH THE WORKER (21:05Z, a busier machine, its one-isolate partner an hour
+  older) read 0.257 vCPU and 11.3 %: the pair above is the comparison, that run is the spread. Where it goes is
+  measured (item 2); the two levers on the universe's side are request universe-directory-31.
 - **A WORKER KILLED UNDER THE GATEWAY IS REPLACED, BUT NOT TO THE WHOLE RULE** (item 5 below): the server's side is
   built to the universe's rule for a host that is gone, which is decided and NOT BUILT, so TWO STAND-INS carry
   the rule's two calls (`server/shard/gone.ts`): the directory neither fences nor holds nor FOLLOWS AN ISLAND
@@ -95,19 +97,24 @@ MISSES FIRST (builder 12, running):
    | Suite | When, server processes | Count | What it read |
    |---|---|---|---|
    | `store` + `slice`, ISLAND_WORKERS=1 | 21:01Z, 4c4eb406 | GREEN 16 of 16, ONCE | the drain at T+45 s, the restart, the restored island the drained one (da71b046458fc749 at tick 112588909068; freeze 27 ms, restore 1,008 ms, resume 0.12 s), 1,477 inputs acknowledged, none late; one pilot under thrust: the main thread 6.4 % (the suite's /ops.json polls in it), `seam.exchange` 9.0 ms/s, `seam.door` 7.6 ms/s, writer 5.3, the gateway's four sections 12.7 |
-   | `five`, ISLAND_WORKERS=1 | 21:05Z, 99d9f00d | GREEN 1 of 1, ONCE | every input acknowledged, none late; the numbers below |
-   **THE COST, ONE RUN EACH WAY ON A BUSY MACHINE (five.json; one isolate: builder 11's run of 20:01Z on 2a92642e):**
+   | `five`, ISLAND_WORKERS=1 | 21:05Z, 99d9f00d | GREEN 1 of 1 | every input acknowledged, none late; 0.257 vCPU and the main thread 11.3 % with five under thrust (a busy machine: the spread) |
+   | `store` + `slice`, ISLAND_WORKERS=1 | 21:33Z, dc5ece7a | GREEN 16 of 16 (THE SECOND) | the restored island the drained one (c0e1ee4cde0cd816 at tick 112588909196; freeze 26 ms, restore 1,047 ms), 1,480 inputs acknowledged, none late; one pilot: the main thread 4.9 % |
+   | `five`, ISLAND_WORKERS=1 | 21:36Z, 77297b22 | GREEN 1 of 1 (THE SECOND) | the right column below |
+   | `five`, one isolate (the default) | 21:38Z, 77297b22 | GREEN 1 of 1 | the left column below |
+   **THE COST, BACK TO BACK ON 77297b22 (five-k3.json, five-o1.json in `b12/`; one run each way):**
    | | one isolate | the islands in a worker |
    |---|---|---|
-   | one pilot under thrust, four on their pads: vCPU / main thread / shard busy | 0.071 / 2.2 % / 3.2 % | **0.161 / 8.0 % / 12.1 %** |
-   | FIVE UNDER THRUST: vCPU / main thread / shard busy (mean) | 0.189 / 3.8 % / 7.3 % | **0.257 / 11.3 % / 18.3 %** |
-   | ... a pass, p50 / the largest p99 | 2.3 / 6.3 ms | 5.8 / 10.2 ms |
-   | ... the main thread by section, ms/s | link 3.5, gateway 15.3, writer 5.6 | `seam.exchange` 24.7, `seam.door` 17.4, gateway 16.7, writer 7.0 |
-   | ... bytes to the sockets | 16,363 B/s | 16,295 B/s |
-   | memory with five flying | 540 MB | 516 MB |
-   **THE ROW'S LINE: MISSED.** The main thread takes 2.3 % of a core a pilot under thrust (11.3 % for five; the
-   trigger of stage 2 is 50 %, so about twenty thrusting pilots a process where one isolate carried sixty by
-   the same reckoning), and the process takes more CPU, not less, with one worker: the directory's work moved
+   | one pilot under thrust, four on their pads: vCPU / main thread / shard busy | 0.096 / 2.0 % / 2.8 % | **0.111 / 5.6 % / 6.9 %** |
+   | FIVE UNDER THRUST: vCPU / main thread / shard busy (mean) | 0.177 / 5.0 % / 7.7 % | **0.187 / 7.8 % / 12.0 %** |
+   | ... a pass, p50 / the largest p99 | 2.5 / 6.7 ms | 3.7 / 8.3 ms |
+   | ... the main thread by section, ms/s | link 4.3, gateway 21.4, writer 7.1 | `seam.exchange` 16.1, `seam.door` 10.9, gateway 13.9, writer 5.1 |
+   | memory with five flying | 480 MB | 464 MB |
+   (The first pair, 21:05Z with the worker against builder 11's one-isolate run of 20:01Z: 0.257 against 0.189
+   vCPU, the main thread 11.3 % against 3.8 %, `seam.exchange` 24.7 and `seam.door` 17.4 ms/s: an hour apart on
+   a machine whose load moved; kept as the spread.)
+   **THE ROW'S LINE: MISSED.** The main thread takes 1.6 % of a core a pilot under thrust (7.8 % for five; 2.3 %
+   in the busier run; the trigger of stage 2 is 50 %, so about thirty thrusting pilots a process where one
+   isolate reads fifty by the same reckoning), and the process takes more CPU, not less, with one worker: the directory's work moved
    from the isolate to the main thread, and every call between them is a copy, a post and a wake each way. The
    worker's "busy" includes the time it waits for the main thread's answers (it is the length of its passes).
    **WHERE THE DIRECTORY'S THREAD SPENDS IT (the unit rig, four pilots under thrust, timed where the calls are
@@ -175,8 +182,43 @@ MISSES FIRST (builder 12, running):
      |---|---|---|
      | 21:25Z, 84f6d2cb | RED before the kill, BY THE SUITE'S OWN COUNT (it asked for a hundred samples acknowledged in ten seconds; the scripted ascent sends few before lift-off) | not flown to the kill |
      | 21:26Z, da740f74 | GREEN 1 of 1 | the process, the lease and the socket stood (no reconnect, no notice); THE OUTAGE AS THE DIRECTORY'S THREAD SAW IT 1,530 ms, of which THE RESTORE IN THE NEW ISOLATE 1,269 ms (its library, the home bodies' ground, the island); THE LONGEST GAP BETWEEN TWO FRAMES 1,598 ms (31 ms at the median before); the island restored at tick ...273 where the last frame before the kill was ...268: NOTHING FLOWN AGAIN in this run; sent whole once; no sample lost (263 of 268 acknowledged ten seconds on, the rest on their way); THEN THE ISLAND JUMPED 190 TICKS (1.6 s) TO ITS CLOCK IN ONE FRAME and flew on, the pilot's clock the live one (under the rule it would stand behind its clock with a rejoin offer); the operator's page waited 5 s for its own question, lost with the worker (cured at 7d263d45) |
-     ONE GREEN RUN, ONE ISLAND, A KILL THAT FELL BETWEEN TWO PASSES. NOT FLOWN: a kill inside a pass on the stack,
+     | 21:31Z, 7d263d45 | GREEN 1 of 1 (THE SECOND) | the same shape: OUTAGE 1,457 ms, RESTORE 1,208 ms, THE LONGEST GAP BETWEEN TWO FRAMES 1,545 ms, the island restored at the tick of the last frame the pilot had (nothing flown again), sent whole once, no sample lost (`lostWithAWorker` 0), the operator's page answered 1.5 s after the command; then the island jumped 180 ticks to its clock |
+     TWO GREEN RUNS, ONE ISLAND, BOTH KILLS BETWEEN TWO PASSES. NOT FLOWN: a kill inside a pass on the stack,
      several islands, a second pilot (with ONE worker there is no other worker's session to hold untouched).
+   - **FOR netcode-client (nothing of it happens while `ISLAND_WORKERS` is 0, the default)**: a worker that ends is
+     NOT a restart for a session: the socket stands, there is no `welcome` and no `notice`; the island's frames
+     stop for the outage, then AN `islandEnter` OF THE SAME ISLAND ARRIVES, at a tick that may be EARLIER than the
+     last frame the client holds (at most a batch of flight is flown again); a sample that went to the worker in
+     the pass it ended in is NEITHER ACKNOWLEDGED NOR TOLD DROPPED, ever (nothing replays it); a request of that
+     pass (a spawn, an attach, a command) is not answered. When the universe's rule is in, the island stands
+     behind its clock after the outage and its pilot is offered the rejoin, where today it catches up in one
+     jump.
+
+6. **THE ISLAND'S BYTES AND THE STREAM AT contact-docking's 3a66d9f1 (the lead's three things for the server;
+   protocol 8 stays):**
+   - **(1) `ISLAND_CODEC_VERSION` 1 -> 2: WHERE A HASH STANDS BESIDE BYTES IN THE SERVER: NOWHERE IN THE STORE.** By
+     reading: the storage contract's checkpoint is `{ islandId, epoch, tick, journalSeq, bytes, host }` and the
+     table `island_ckpt` holds `codec_version` (the island codec's, of the build that wrote it) and `defs_hash`
+     (the library's) beside `state`: NO HASH OF AN ISLAND IS STORED, and server/ compares none it did not just
+     compute. WHERE AN ISLAND'S HASH OF ONE PROCESS IS HELD AGAINST ANOTHER'S: `ready.islands` (made after the
+     decode, by the build that restored) against the drain's `frozen.islands` (made by the build that drained)
+     in the slice, the kill harness and its replay (tests/net/server/slice.test.ts, kill.test.ts, replay.ts)
+     and in the logs `drain-frozen` / `active`; and `tookOver.islands` against the islands before a worker's
+     end (one process, one build). ALL OF THEM COMPARE TWO PROCESSES OF ONE BUILD ON A FRESH STACK: A ROLLOUT
+     THAT MOVES THE ISLAND CODEC WOULD SHOW "THE RESTORED ISLAND IS NOT THE DRAINED ONE" BY HASH WHILE IT IS
+     (the old build hashed the version-1 body, the new one hashes the body it re-encodes). NOT DONE: the case
+     that restores a version-1 blob through a shard (this build writes version 2 only and no kept version-1
+     checkpoint of a hosted island with its rows exists; contact-docking's own case reads one at the island's
+     level), and the compares are not restated to "after decoding, by the restoring build's own hash of what
+     the old process drained" (they would need the old process to say the version it hashed in).
+   - **(2) A WELD'S `remove` AND `replace` REACH THE REPLICA BACK TO BACK**: asserted in
+     `tests/unit/net/wreckStream.test.ts`, the pile's case: every `replace` is directly preceded by the `remove`
+     of its tick in the island's report and at the replica's door for operations (every operation and outcome
+     in the order of arrival); 6 of 6 in the file on the working tree at 38039ff9 (how many welds the flight
+     makes is not counted in the line: at least one is asserted).
+   - **(3) NOBODY TAKES A VESSEL ID APART** in server/ or src/net/session, by search (no split, match or pattern
+     over an id in the shard's core, the directory's half, the gateway, the store, the publisher, the budget
+     or the session): ids are keys and are passed on. (`islandNumber` reads an ISLAND's id: the universe's.)
 
 **BUILDER 11's RUNNING STATE (2026-12-03 from 18:45Z, kept true at every commit; builder 10's list below it stands
 where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 11: 0 the cap is 6 s; 1 why the wreck is sent
