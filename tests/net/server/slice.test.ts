@@ -52,7 +52,7 @@ const ORBIT = process.env.SLICE_ORBIT === '1';
 const LEAD_TICKS = 18;
 /** The game role's batch interval in ticks (`STACK_GAME_BATCH_MS` when the run states one, else the role's 250 ms): an `inputAck` trails its sample by up to it. */
 const BATCH_TICKS = (Number(process.env.STACK_GAME_BATCH_MS ?? 250) / 1000) * TICKS_PER_SECOND;
-/** How far past the newest frame of its island the player takes the pilot's clock to be, at most, ticks (`play`). */
+/** How far past the newest frame of its island the player takes the pilot's clock to be, at most, after a resume and until the two agree, ticks (`play`). */
 const FRAME_SLACK_TICKS = 2 * CONTROL_TICK_STEPS;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const wireOf = (c: ControlInputs): WireControls => ({ throttle: clamp(Math.round(c.throttle * 255), 0, 255), pitch: clamp(Math.round(c.pitch * 127), -127, 127), yaw: clamp(Math.round(c.yaw * 127), -127, 127), roll: clamp(Math.round(c.roll * 127), -127, 127), tx: clamp(Math.round(c.translate.x * 127), -127, 127), ty: clamp(Math.round(c.translate.y * 127), -127, 127), tz: clamp(Math.round(c.translate.z * 127), -127, 127) });
@@ -211,16 +211,21 @@ describe('the vertical slice: combined shape, host stack', () => {
     };
     /** Every lever sample as it was sent: the client's number, its stamp, and where the client's clock and the newest frame of the island stood. */
     const sendLog: { seq: number; stamp: number; clock: number; frame: number }[] = [];
+    /** True from a resume until the client's clock and the newest frame of the island agree again (`play`). */
+    let boundByFrames = false;
     const play = (untilOffset: number): boolean => {
       const clock = client.online ? client.tickNow() : null;
       if (clock === null) return false;
-      // THE PLAYER'S CLOCK IS NEVER FAR AHEAD OF THE ISLAND'S OWN FRAMES (builder 10, after the run of 2026-12-03
-      // 17:33Z on af581031 broke apart at T+57.2 s with no sample late and one told dropped): a sample stamped
-      // beyond what the gateway admits is DROPPED, and a replay that has moved on never sends its entry again, so
-      // the levers stand a control tick longer than the script says. The client's estimate of the pilot's clock
-      // can run ahead of the island (a clock that stood for a resume); the frames cannot. Two control ticks of
-      // slack: with the frames at their target rate the bound is the client's own clock, as before.
-      const now = Math.min(clock, client.frameTick + FRAME_SLACK_TICKS);
+      // AFTER A RESUME THE PLAYER'S CLOCK IS NOT AHEAD OF THE ISLAND'S OWN FRAMES until the two agree (builder 10,
+      // after the run of 2026-12-03 17:33Z on af581031 broke apart at T+57.2 s with no sample late and one told
+      // dropped; WHICH sample, that run's record did not say): a sample stamped beyond what the gateway admits is
+      // DROPPED, and a replay that has moved on never sends its entry again, so the levers stand a control tick
+      // longer than the script says. The client's estimate of the pilot's clock can run ahead of an island that
+      // stood for a resume; the frames cannot. NOT BEFORE THE FIRST RESUME: a craft at rest on its pad is sent a
+      // key a second, and a player bound to those frames sent the lift-off's first sample 36 ticks late (the run
+      // of 17:39Z on 7af5a174, which had the bound everywhere and flew whole).
+      if (boundByFrames && clock >= client.frameTick && clock - client.frameTick <= FRAME_SLACK_TICKS) boundByFrames = false;
+      const now = boundByFrames ? Math.min(clock, client.frameTick + FRAME_SLACK_TICKS) : clock;
       while (next < reference.script.length && reference.script[next]!.offset <= untilOffset && startTick + reference.script[next]!.offset <= now + LEAD_TICKS) {
         const e = reference.script[next++]!;
         if (e.input.kind === 'controls') lastControls = e;
@@ -293,6 +298,7 @@ describe('the vertical slice: combined shape, host stack', () => {
         for (let seq = durable + 1; seq <= inputsBefore; seq++) onTheirWay.add(seq);
       }
       resumedAt.push(sentInputs);
+      boundByFrames = true;
       // WHAT THE RESUME'S NUMBER ACKNOWLEDGES AND NO `inputAck` DID (the run of 2026-12-03 17:25Z on f1f30f12, the
       // first with the player that plays on until the process is gone: seven samples, numbers 615 to 621, and the
       // flight whole with no sample late). AN `inputAck` IS THE SERVER'S WORD THAT THE SAMPLE IS DURABLE: the shard
