@@ -1719,17 +1719,22 @@ of the way down; (5) request `terrain-render-9`, read only. The first lines of t
   picture on 20 of 20 loads of `shoreline` and of `pad-noon`: the request is RESOLVED). Job 2 of the list
   below stands in the GPU line (queued 22:15Z behind four others).
 - !! UNCOMMITTED IN THE WORKING TREE, ON PURPOSE, UNTIL JOB 2 HAS ITS SLOT (it is the BEFORE of the start and
-  the flight spec on the observer rule alone, and the harness serves HEAD): the cures of the start, of item 3
-  and of item 4 - `src/render/terrain/pipelines.ts` NEW, `rest.ts` NEW, `gpuPools.ts`, `streamer.ts`,
-  `feature.ts`, `rocks.ts`, `cover.ts`, `materials.ts`, `lowResAlbedo.ts`, `index.ts`,
-  `tests/unit/terrain-render/pipelines.test.ts` NEW, `rest.test.ts` NEW, `recordingGpu.ts`. Proved headless on
-  the working tree: `tests/unit/terrain-render src/render/terrain tools/dev/boundaries.test.ts` 206 of 206 in
-  16 files; typecheck:paths OK. WHAT THEY ARE: (a) the mip generator has ONE pipeline per texture format, made
+  the flight spec on the observer rule alone, and the harness serves HEAD) AND UNTIL THE COLD-START BUILDER'S
+  `PipelineSet` IS COMMITTED (src/render/core/shaders/pipelineSet.ts and `MipGenerator.prepare` in
+  src/render/core/util/gpu.ts: in the working tree, not yet in a commit, at 22:40Z; the lead's word: the
+  terrain uses the core's set, not one of its own): the cures of the start, of item 3 and of item 4 -
+  `src/render/terrain/rest.ts` NEW, `gpuPools.ts`, `streamer.ts`, `feature.ts`, `rocks.ts`, `cover.ts`,
+  `materials.ts`, `lowResAlbedo.ts`, `index.ts`, `tests/unit/terrain-render/mipgen.test.ts` NEW,
+  `rest.test.ts` NEW, `materials.test.ts`, `recordingGpu.ts`. Proved headless on the working tree (with the
+  core's uncommitted set in it): typecheck:paths OK; the unit set is run again before the commit.
+  WHAT THEY ARE: (a) the mip generator has ONE pipeline per texture format, made
   ahead with the asynchronous call, a pass always with eight attachments (the places a batch does not fill are
-  scratch layers), and nothing is uploaded before they exist; (b) the eight shader pipelines are a set
-  (`TerrainPipelines`, the ocean's pattern) that is created ahead, that a frame never builds (it draws with
-  the last pipeline built, nothing before the first) and that keeps the feature busy until it is current; the
-  start no longer waits for it; (c) the start gives the thread away every 8 ms between its own computations
+  scratch layers), and nothing is uploaded before they exist; (b) the eight shader pipelines are in a
+  `PipelineSet` of the core's: created ahead, never built by a frame (a frame takes them when the set is
+  ready and draws with the ones it took: nothing before the first, the look of a moment ago while a replaced
+  chunk's are created again), the feature busy until the set has settled; the start no longer waits for it;
+  the core's mip pipelines of the material arrays' formats are asked for ahead (`mips.prepare`);
+  (c) the start gives the thread away every 8 ms between its own computations
   (noise volume in slabs, rock and cover meshes one by one, the colour map by rows); (d) the kept selection
   compares the observers' bias and the frustum planes with a tolerance (they were compared exactly and to
   1e-9: never equal in a flight); (e) a request-only pass that asked for nothing rests while nothing it
