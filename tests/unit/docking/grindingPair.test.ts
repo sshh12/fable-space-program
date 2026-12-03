@@ -192,11 +192,20 @@ describe('a piece of debris that grinds in a lasting contact is told by the debr
     expect(replica.hash()).toBe(server.hash());
     expect(sameFrom).toBeGreaterThanOrEqual(0);
     expect(sameFrom).toBeLessThanOrEqual(lastTouch + 8);
-    // A REPLICA THAT LOST THE LAST WORD OF A PIECE THE ISLAND NO LONGER FOLLOWS (`Island.replicaLost`: a sender let an
-    // outcome go): the piece has no twin to void, so it is DUE A WHOLE OUTCOME AT ONCE - never a state form against
-    // a state the replica did not get, now or at its next touch.
     expect(server.inContact(b.id)).toBe(false);
-    server.replicaLost(b.id);
+    // A SESSION THAT IS SENT THE ISLAND WHOLE (`Island.replicaLost` of every member): it holds a member the island no
+    // longer follows to the bit - NOTHING IS DUE OF IT, and nothing is written (an island's worth of whole members
+    // after every entry would be).
+    for (const m of server.members) server.replicaLost(m.vessel.id);
+    expect(server.members.map((m) => server.outcomePending(m.vessel.id))).toEqual([false, false]);
+    const quiet: AppliedOp[] = [];
+    do for (const op of stepBoth(server, replica, pending).server.ops) quiet.push(op);
+    while (server.tick % 4 !== 0);
+    expect(quiet).toEqual([]);
+    // A REPLICA THAT LOST THE LAST WORD OF THAT PIECE (`Island.outcomeLost`: a sender let an outcome go): the piece
+    // has no twin to void, so it is DUE A WHOLE OUTCOME AT ONCE - never a state form against a state the replica
+    // did not get, now or at its next touch.
+    server.outcomeLost(b.id);
     expect(server.outcomePending(b.id)).toBe(true);
     const written: AppliedOp[] = [];
     do for (const op of stepBoth(server, replica, pending).server.ops) written.push(op);

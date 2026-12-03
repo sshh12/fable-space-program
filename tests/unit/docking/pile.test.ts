@@ -415,7 +415,7 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
     let byBudget = 0;
     let welding = 0;
     let weldTicks = 0;
-    /** `replicaLost` calls on a member followed through a contact and on one that is not; the whole outcomes they brought. */
+    /** `outcomeLost` calls on a member followed through a contact and on one that is not; the whole outcomes they brought. */
     let lostFollowed = 0;
     let lostUnfollowed = 0;
     let lostTold = 0;
@@ -429,8 +429,8 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
       const replica = decodeIsland(w.deps, server.encode(), { mode: 'predict' });
       const pending: AppliedOp[] = [];
       let welds = 0;
-      // A SENDER THAT SAYS A MEMBER LOST, AT RANDOM (`Island.replicaLost`: members the island follows through a contact,
-      // and members it does not follow - a call that does nothing is the shape to look for): THE NEXT OUTCOME OF THE
+      // A SENDER THAT DID NOT DELIVER AN OUTCOME, AT RANDOM (`Island.outcomeLost`: members the island follows through a
+      // contact, and members it does not follow - a call that does nothing is the shape to look for): THE NEXT OUTCOME OF THE
       // MEMBER IS WHOLE, never a state form, AND ONE IS WRITTEN BY THE NEXT CONTROL TICK. (The replica here is given
       // every operation: it stays the server by the law.) On the replica, a predicting island, the call does nothing.
       const lostRng = new Prng(seed * 7717 + 3);
@@ -443,10 +443,10 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
             const id = ids[Math.min(ids.length - 1, Math.floor(lostRng.next() * ids.length))]!;
             if (server.inContact(id)) lostFollowed++;
             else lostUnfollowed++;
-            server.replicaLost(id);
+            server.outcomeLost(id);
             lost.add(id);
-            replica.replicaLost(id);
-            if (replica.outcomePending(id)) throw new Error(`step +${k}: a predicting island has an outcome due of "${id}" after replicaLost`);
+            replica.outcomeLost(id);
+            if (replica.outcomePending(id)) throw new Error(`step +${k}: a predicting island has an outcome due of "${id}" after outcomeLost`);
           }
           const both = stepBoth(server, replica, pending);
           for (const op of both.server.ops) {
@@ -496,7 +496,7 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
     expect(byContact).toBeGreaterThan(SEEDS);
     expect(byBudget).toBeGreaterThan(0);
     // Members said lost of both kinds, each told whole by the next control tick (one that was welded or left before it is gone).
-    console.log(`seeded wrecks, a sender that says members lost: ${lostFollowed} calls on a member followed through a contact, ${lostUnfollowed} on one the island does not follow; ${lostTold} whole outcomes for them, no state form`);
+    console.log(`seeded wrecks, a sender that did not deliver outcomes (outcomeLost): ${lostFollowed} calls on a member followed through a contact, ${lostUnfollowed} on one the island does not follow; ${lostTold} whole outcomes for them, no state form`);
     expect(lostFollowed).toBeGreaterThan(SEEDS);
     expect(lostUnfollowed).toBeGreaterThan(SEEDS);
     expect(lostTold).toBeGreaterThan((lostFollowed + lostUnfollowed) / 2);

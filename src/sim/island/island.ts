@@ -2300,8 +2300,13 @@ export class IslandImpl implements Island {
 
   replicaLost(vesselId: string): void {
     const rec = this.byVesselId.get(vesselId);
-    if (!rec) return;
     // (And of every member whose twin was cut from this one's while both are followed: `voidShadow`.)
+    if (rec) this.voidShadow(rec);
+  }
+
+  outcomeLost(vesselId: string): void {
+    const rec = this.byVesselId.get(vesselId);
+    if (!rec) return;
     this.voidShadow(rec);
     // A MEMBER THE ISLAND NO LONGER FOLLOWS (its last outcome put it right and its twin was let go: a piece that left
     // its contact) HAS NO TWIN TO VOID - and the island would take it, at its next touch, for a member a replica

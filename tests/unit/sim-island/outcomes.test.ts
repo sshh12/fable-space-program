@@ -81,14 +81,17 @@ describe('threshold outcomes and pose corrections as operations', () => {
       }
       // (And at one hash again when the run ends: nothing touches then.)
       if (server.members.length > 0) expect(replica.hash(), `seed ${seed}, at the end`).toBe(server.hash());
-      // A MEMBER THAT A SENDER SAYS LOST WHEN NOTHING IS DUE OF IT (`Island.replicaLost`: its last word did not arrive;
+      // A MEMBER THAT A SENDER SAYS LOST WHEN NOTHING IS DUE OF IT (`Island.outcomeLost`: its last word did not arrive;
       // the island follows no member here): it is due a whole outcome at once, and has it by the next control tick -
       // a member held on the body too, where the run ends with one (held members are told nothing for a contact).
       if (server.members.length > 0) {
         const m = server.members.find((x) => x.vessel.hold !== null) ?? server.members[0]!;
         const id = m.vessel.id;
         const hold = m.vessel.hold;
+        // (A session that was sent the island whole holds it to the bit: of that, `replicaLost`, nothing is due.)
         server.replicaLost(id);
+        expect(server.outcomePending(id), `seed ${seed}`).toBe(false);
+        server.outcomeLost(id);
         expect(server.outcomePending(id), `seed ${seed}`).toBe(true);
         const written: AppliedOp[] = [];
         do for (const op of stepBoth(server, replica, pending).server.ops) written.push(op);

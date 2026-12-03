@@ -24,12 +24,18 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   debris in a lasting contact is told by the debris tolerances (0.25 m, 0.25 m/s; a stated default in ONE
   place until request server-persistence-15 is answered), a piloted or targeted craft as before; the flight
   to the bit (14.2). At the island's level a wreck of twelve pieces went from 84 kB a second to 8 and then 1;
-  THE SERVER'S SEED 1116 AS A STREAM: the wreck's outcomes 215 kB > 82 kB, AND THE TARGET OF 2 kB A SECOND A
-  PAIR IS NOT MET THERE at 0.25 m/s (the hardest piece 1.5 to 1.9 kB a second; a probe at 1 m/s meets it: the
-  lead's decision). **THE REHEARSAL AS SLICES OF THE SESSION IS BUILT** (14.3: `rehearse` of src/session,
-  request app-integration-34 for the app's call). **NOT STARTED (14.4):** the pile's first control tick, what
-  is not built of docking, the fuzz's docking configuration; the at-head gate over the other packages on the
-  last commits.
+  THE SERVER'S SEED 1116 AS A STREAM on 0.25 m/s: the wreck's outcomes 215 kB > 82 kB, the target of 2 kB a
+  second a pair NOT met there (the hardest piece 1.5 to 1.9 kB a second). **4a4a87fb THE STREAM CHANGED ONCE
+  MORE: THE VELOCITY TOLERANCE OF DEBRIS IS 1 m/s (the lead's decision; the position tolerance stays 0.25 m),
+  AND A MEMBER SAID LOST WITHOUT A TWIN IS TOLD WHOLE** (`Island.replicaLost` did nothing for a member the
+  island no longer follows: a fault a test of the server found on 4565507d, the island's, cured: 14.2);
+  `Island.counters` say which tolerance an outcome of debris was due by. **THE REHEARSAL AS SLICES OF THE
+  SESSION IS BUILT** (14.3: `rehearse` of src/session; 8a506c09 the first form, 4a4a87fb THE FORM FOR A PAGE:
+  the scratch craft launched by the session's sliced launch, no slice of a third of a second; request
+  app-integration-34 for the app's call; the whole mission after it the same to the hash, its ignition's
+  frame 2 ms where it was 11 to 12). **NOT STARTED (14.4):** the pile's first control tick, what is not built
+  of docking, the fuzz's docking configuration; the at-head gate over ALL of the other packages' suites on
+  the last commits (two cases of tests/unit/net and seed 1116 were run on 4a4a87fb: 14.2).
 - 2026-12-03, builder 6, AT THE STOP (section 13 is builder 6's; where it differs from 1 to 12, 13 is right). NINE
   COMMITS. **e6726150 CHANGES WHAT A HARD DOCK AND AN UNDOCK DO TO THE HELM AND THE SEAT**: a pilot stays with her
   craft (13.8). **2206abb1 DOCKING IN A SESSION WHEN THE PILOT'S CRAFT IS THE ABSORBED ONE: the ferry at the 15 t
@@ -2164,23 +2170,34 @@ said when they are not). The server's "a version-1 checkpoint restored through a
   next touch, for a member a replica holds to the bit (a twin from its own state) and told STATE FORMS against a
   state the replica never had (`tests/unit/net/wreckStream.test.ts:514`, red from 4565507d: five such forms of
   `~fairing` and `~interstage-2`). The hole is older than the tolerance (a member that left a contact was always
-  put right and let go) and the tolerance made it common. THE CURE: a member said lost that has no twin, or
-  that is held on the body (held members are told nothing for a contact, with a twin or without), is DUE A
-  WHOLE OUTCOME AT ONCE: `outcomePending` is true until the next control tick writes it, and every place that
-  makes a twin from a member's own state already looks for a due outcome. PROOFS: the piece that parted
-  (`grindingPair.test.ts`: said lost, ONE outcome at the next control tick, whole, the replica at the server's
-  hash); `tests/unit/sim-island/outcomes.test.ts` (the last member of each of 40 seeded entries said lost when
-  nothing is due of it: told whole, one hash; NONE OF THEM IS HELD ON THE BODY at that point: the held case is
-  cured by reading and flown by no case); THE SEEDED WRECKS' FUZZ (`pile.test.ts`, 24 wrecks of 64 ticks: a
-  sender that says a random member lost at 35 % of the ticks - 344 calls on a member followed through a
-  contact, 207 on one the island does not follow - every one told whole by the next control tick, 465 whole
-  outcomes, never a state form; the same call on the replica, a predicting island, does nothing). NOT IN
-  `decoded.test.ts`: an outcome that is due and not yet written is not state (11.1), so an island decoded
-  between the call and the control tick does not write it, and that fuzz holds reports to each other.
+  put right and let go) and the tolerance made it common. THE CURE IS ITS OWN ENTRY, `Island.outcomeLost(vesselId)`
+  (A SENDER DID NOT DELIVER AN OUTCOME): as `replicaLost`, and a member that has no twin, or that is held on
+  the body (held members are told nothing for a contact, with a twin or without), is DUE A WHOLE OUTCOME AT
+  ONCE: `outcomePending` is true until the next control tick writes it, and every place that makes a twin from
+  a member's own state already looks for a due outcome. **4a4a87fb PUT THE CURE INTO `replicaLost` ITSELF, AND
+  THAT WAS WRONG: THE COMMIT AFTER IT TAKES IT OUT AGAIN.** `replicaLost` has a second caller: the shard says
+  it of EVERY member when a session is sent the island whole (server/shard/core.ts, `islandEnter`; the client's
+  harness too) - that replica holds a member without a twin to the bit, nothing is due of it, and 4a4a87fb
+  wrote a whole outcome of every such member after every entry (seed 1116 on it: 7.7 kB of the pilot's craft
+  in the run's first second; an island of sixty members would be sent twice). So: `replicaLost` IS WHAT IT WAS
+  (the twin is void, no more: a replica that is not the one the island's differences are against);
+  `outcomeLost` is for the sender's dropped word. THE SERVER'S AND THE CLIENT'S HARNESS'S DROPPED-FORM PATHS
+  STILL CALL `replicaLost`: UNTIL THEY CALL `outcomeLost` (request server-persistence-16) THE FAULT STANDS ON
+  THEIR STREAMS. PROOFS: the piece that parted (`grindingPair.test.ts`: `replicaLost` of every member writes
+  NOTHING; `outcomeLost`: ONE outcome at the next control tick, whole, the replica at the server's hash);
+  `tests/unit/sim-island/outcomes.test.ts` (the last member of each of 40 seeded entries: nothing due after
+  `replicaLost`, told whole after `outcomeLost`, one hash; NONE OF THEM IS HELD ON THE BODY at that point: the
+  held case is cured by reading and flown by no case); THE SEEDED WRECKS' FUZZ (`pile.test.ts`, 24 wrecks of 64
+  ticks: a sender that says a random member's outcome lost at 35 % of the ticks - 344 calls on a member
+  followed through a contact, 207 on one the island does not follow - every one told whole by the next
+  control tick, 465 whole outcomes, never a state form; the same call on the replica, a predicting island,
+  does nothing). NOT IN `decoded.test.ts`: an outcome that is due and not yet written is not state (11.1), so
+  an island decoded between the call and the control tick does not write it, and that fuzz holds reports to
+  each other.
 - **WHAT ELSE A SENDER OR A HOST MAY CALL ABOUT A MEMBER THE ISLAND HAS LET GO** (the lead's question after that
   fault: is there a second call that silently does nothing; read in `island.ts`, `ops.ts`, `api.ts`):
-  `replicaLost` on an id that is no member (welded, removed, destroyed since): nothing, rightly - the operation
-  that took it away is what a replica is told. `hintImpact` for an id that is no member KEPT THE HINT AND ITS
+  `replicaLost` and `outcomeLost` on an id that is no member (welded, removed, destroyed since): nothing,
+  rightly - the operation that took it away is what a replica is told. `hintImpact` for an id that is no member KEPT THE HINT AND ITS
   DISC AT THE TERRAIN AUTHORITY with nothing to give them back (a member's hint goes when the member leaves):
   CURED, such a hint is not kept; and a member whose id changes left its hint in the island's list under the
   old id (its disc was given back already): cleared. `protect` is a setting by vessel id, kept whether or not
@@ -2199,7 +2216,22 @@ said when they are not). The server's "a version-1 checkpoint restored through a
   at-head) the members that differ are two pieces of debris in contact with each other inside
   `Island.contactTolerance`, `~ascent-stage` 14.9 mm and `~m3` 2.5 mm from the server's; the law holds at every
   control tick; not one hash from +403 to +535, one hash from +539 to the end (206 of 240 control ticks). (2)
-  `wreckStream.test.ts:514`: the fault above.
+  `wreckStream.test.ts:514`: the fault above. THROUGH AT-HEAD ON 4a4a87fb: `replica.test.ts` green (the
+  server restated it); `wreckStream.test.ts` 1 RED OF ITS CASES, AT ANOTHER LINE (506, `stateOutcomesLost > 0`):
+  THE CASE'S OWN PRECONDITION - with the velocity tolerance at 1 m/s the falling stack's wreck is 3 whole and 72
+  state-form outcomes of 14 members and the link with no burst and no reserve carries all of it (the latest
+  225 ms after the island's report): nothing is let go, so the law of the form has nothing to say there. The
+  case needs a wreck its link cannot carry again (the server's: request server-persistence-16).
+- **SEED 1116 AS A STREAM ON THE DECIDED DEFAULT** (4a4a87fb through at-head; `b7-seed1116-4a4a87fb.log`): state
+  forms a second over the wreck's six seconds 15.5 / 16.1 / 8.1 / 3.4 / 12.2 / 1.9 kB (57 kB; 150 as it was,
+  76 at 0.25 m/s; count 53 / 37 / 20 / 8 / 47 / 8); whole outcomes 4.6 / 0 / 0 / 0 / 1.2 / 0; NO DEBRIS MEMBER
+  ABOVE 13 OUTCOMES IN THE WRECK'S LIFE (`fairing#panel2` 12, 5.0 kB; `landing-legs~3` 13, 4.6; `fairing#panel1~2`
+  13, 4.5: under 1 kB a second a piece, UNDER 2 A PAIR: the target is met); the fifth second's 47 state forms
+  are the wreck dispersing, each piece put right once a second after it parted. THE CLIENT: 0 reversals, 4
+  corrections, THE LARGEST 17.3 mm (the harness's `maxCorrection`: how far the picture was put back), no
+  island asked for, nothing rejoined, reappeared, missing or drawn twice. (On 4a4a87fb the run's first second
+  also has one whole outcome of 7.7 kB of the pilot's craft: the `replicaLost` of the island's entry, which that
+  commit answered with a whole member and the commit after it does not.)
 - **A PROBE, NOT A COMMIT: the velocity tolerance at 1 m/s** (the default changed in the process of the same
   scratch run on the working tree, `out/scratch/contact-docking/b7-seed1116-vel1.log`): the state forms of the
   wreck's six seconds are 15.5 / 16.1 / 8.1 / 3.4 / 12.2 / 1.9 kB (57 kB where 0.25 m/s has 76 and the law as

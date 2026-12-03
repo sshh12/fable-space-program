@@ -270,8 +270,9 @@ export type IslandOp = Extract<IslandOpBody, { op: 'split' | 'destroy' | 'add' |
  * makes the vessel's structure again of the new leaves, as a decoded vessel's is made); `IslandOpError` 'tick'
  * on an island at another tick, 'format' on a member of another shape.
  * UNLIKE A WHOLE MEMBER IT IS A DIFFERENCE AGAINST WHAT THE REPLICA HOLDS: a sender must not drop one in favour
- * of a later one; a sender that does not deliver one says so (`Island.replicaLost`) and the member's next
- * outcome is whole.
+ * of a later one; a sender that does not deliver one says so (`Island.outcomeLost`; `Island.replicaLost` until
+ * contact-docking's builder 7: it voids the member's twin and no more, which is right for a session that was
+ * sent the island whole and misses a member the island no longer follows) and the member's next outcome is whole.
  */
 export function isStateOutcome(member: Uint8Array): boolean {
   return member.length > 0 && member[0] === 0;
@@ -903,12 +904,25 @@ export interface Island {
    * is): the island no longer knows what a replica holds of it, NOR OF ANY MEMBER WHOSE TWIN WAS CUT FROM ITS
    * TWIN while both are followed (a piece of a break after the undelivered outcome), and the next outcome of
    * each is whole. (A piece that is no longer followed is not reached: tell the island of it by its own id.)
-   * A MEMBER THE ISLAND NO LONGER FOLLOWS (its last outcome put it right and its twin was let go: a piece that
-   * left its contact a second ago) IS DUE A WHOLE OUTCOME AT ONCE (`outcomePending` is true until the next
-   * control tick writes it): the island would else take it, at its next touch, for a member a replica holds to
-   * the bit and tell it in a state form against a state the replica never had.
+   * WHAT THIS ENTRY IS FOR: A REPLICA THAT IS NOT THE ONE THE ISLAND'S DIFFERENCES ARE AGAINST - a session that
+   * was sent the island whole (it joined, it asked again, the island moved) holds every member as the island's
+   * bytes have it, so what an older replica held of a member in contact (the twin) is not what it holds, and a
+   * member without a twin it holds to the bit: nothing is due of that one, and nothing is written for it. FOR
+   * AN OUTCOME THAT WAS NOT DELIVERED the entry is `outcomeLost`.
    */
   replicaLost(vesselId: string): void;
+  /**
+   * A SENDER DID NOT DELIVER AN OUTCOME OF THIS MEMBER (a session's budget let its state form go): as
+   * `replicaLost`, AND WHERE THE ISLAND HAS NO TWIN OF THE MEMBER TO VOID IT IS DUE A WHOLE OUTCOME AT ONCE
+   * (`outcomePending` is true until the next control tick writes it). Two such members: one the island no
+   * longer follows (its last outcome put it right and its twin was let go: a piece of debris a second after it
+   * left its contact) - the island would take it, at its next touch, for a member a replica holds to the bit
+   * and tell it in a state form against a state the replica never had; and one held on the body (asleep, on
+   * its clamps: told nothing for a contact) - a replica that lost the word that put it to sleep would step it
+   * on. Nothing for a vessel that is no member any more (the operation that took it away is what a replica is
+   * told) and on a predicting island.
+   */
+  outcomeLost(vesselId: string): void;
   setPairHook(hook: PairHook): void;
   /** Pairs born overlapping, U5 pairs and capture constraints, as the codec carries them. */
   readonly nascentPairs: readonly PairRef[];
