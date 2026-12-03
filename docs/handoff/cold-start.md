@@ -10,6 +10,12 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 17:30 UTC. THE CAUSE OF THE TERRAIN'S 278 s IS FOUND AND CURED (sections 1a and 2): the page's
+  emulated link reaches its workers, and eight pack sources that shared nothing carried about 1.5 GB over it; with
+  ONE reader the same view is 132.9 MB and 2,204 requests headless (630.6 MB and 5,834 before), and the terrain's
+  step of the boot is 22.1 s in the app's run c7 (278 s in c6). The HTTP cache and the origin-private cache, my
+  first suspects, are measured and cleared. RUNNING: this package's own cold-start run on the stack
+  (out/scratch/cold-start/logs/s1-coldstart.log), then the image gate. The line below is superseded where they differ.
 - 2026-12-03 17:00 UTC. BUILT AND COMMITTED (sections 2, 3, 5): the page's ONE READER OF PACKS and everything the
   terrain's workers do with it; the streamer's order; the cloud loader's error word; the sky's stages as a module;
   five requests (app-integration-26, sky-lighting-12, vehicle-pad-14, platform-delivery-4, atmosphere-clouds-14).
@@ -49,16 +55,36 @@ the Moon's 0..2 (126), and the Earth's levels 4..6 inside the horizon's angle fr
 
 6.3 requests a job, a request's median 52,680 bytes (p90 182 kB, largest 717 kB), at most 192 in flight at the
 start (eight sources of 24 each) and 88 during the jobs. SO THE PACK SOURCE'S OWN LOGIC IS NOT THE 278 s: in Node,
-with 20 ms a request, the view is resident in 8.7 s - what plain files take. WHAT IT IS, is 630 MB AND 5,834
-REQUESTS for a view whose different bytes are about 130 MB (a 50 Mbit/s link needs 101 s for 630 MB: run c6 did
-not see that either, the workers' requests were outside the emulated link), and whatever a browser adds to a
-ranged request: section 1a.
+with 20 ms a request and no limit on the bytes, the view is resident in 8.7 s - what plain files take. WHAT IT
+IS, is 630 MB AND 5,834 REQUESTS for a view whose different bytes are 121.6 MB.
 
-### 1a. THE BROWSER BATCH (tests/browser/cold-start/ranges.spec.ts) - PENDING, the GPU slot
+### 1a. THE BROWSER BATCH: THE CAUSE IS THE LINK, CARRYING EVERY BYTE UP TO EIGHT TIMES
 
-Eight workers, a job at a time, six ranges a job, into the four largest pack objects of the Earth's set, from the
-stand-in: through the HTTP cache (a plain ranged fetch, what the pack source sent), past it (`cache: 'no-store'`),
-and the origin-private file system in a worker (a miss, a put, a hit). out/cold-start/ranges.json.
+tests/browser/cold-start/ranges.spec.ts (runs b1 and b2, Chrome 158, no game page: eight workers, a job at a time,
+six ranges of 30 to 180 kB a job, 1,200 requests into the four largest pack objects of the Earth's set, from the
+bucket stand-in; out/cold-start/ranges.json):
+
+| How the eight workers' 1,200 ranges (126 MB) were asked | Seconds | A request, median |
+|---|---|---|
+| Past the HTTP cache (`cache: 'no-store'`), twice | 0.46 to 0.73 | 16 to 25 ms |
+| THROUGH THE HTTP CACHE (a plain ranged fetch: what the pack source sends) | 0.51, 0.75 | 13, 27 ms |
+| UNDER THE PAGE'S EMULATED LINK (the cold-start spec's two CDP commands on the page's session) | 22.16 | 450 ms |
+
+The origin-private file system in a worker: a miss 0.07 ms, a put of 100 kB 0.88 ms (0.34 ms each of 100 at
+once), a hit 0.42 ms.
+
+- THE HTTP CACHE IS NOT THE CAUSE (my first suspect, refuted: the option that kept ranged requests out of it was
+  taken out again, 4a31b22a), AND NEITHER IS THE ORIGIN-PRIVATE CACHE (run c7 of the app's builder, `packcache=0`,
+  is confounded: its build already had the reader).
+- THE PAGE'S EMULATED LINK REACHES ITS WORKERS. 124 MB at 50 Mbit/s are 19.9 s; the workers took 22.2 s. The
+  app's hand-off (5a.1) took the workers to be outside the link because their requests are outside the page's
+  byte COUNT (they are: a worker is another target for `Network.loadingFinished`); the throttle applies to them.
+- SO THE 278 s WERE BYTES: at 6.25 MB/s, 252 s of a link the terrain had to itself (123.6 to 376.2 s) are about
+  1.5 GB. Eight pack sources, none sharing anything: every worker's own index and coarse pyramid, and every
+  neighbour's tile once per worker whose bake reads it. (The headless list above is 630 MB for 868 jobs; the real
+  view of the page asks for more tiles than that list.) "About 8 s on the dev server" was measured WITHOUT an
+  emulated link: on plain files the same redundancy is hidden by the browser's HTTP cache (a tile is a URL, the
+  second worker to ask is answered locally).
 
 ## 2. THE CURE (what is built)
 
@@ -75,8 +101,23 @@ readers' counters). THE SINGLE PLACES TOUCHED:
   message; `src/render/terrain/workerProtocol.ts` `WorkerInit.port`; `src/render/terrain/tileWorker.ts` `init`:
   `connectPackReader(msg.port)` instead of a source of its own;
 - `src/terrain/packSource.ts`: `memoryCacheBytes` (a memory of recent reads, least recently used out first,
-  entries of at most 1 MiB; default 0), `rangeCacheMode` (default 'no-store': a ranged request neither reads nor
-  writes the browser's HTTP cache; whole slices are left to it), `PackSourceStats.fromMemory` and `memoryBytes`.
+  entries of at most 1 MiB; default 0), `PackSourceStats.fromMemory` and `memoryBytes`.
+
+HEADLESS, AFTER (the same script, the same 868 jobs, 20 ms a request: ONE source with 96 MiB of memory for the
+eight, the workers at level 0; no boot pack and no origin-private cache, which would take more off):
+
+| Phase | Requests before -> after | MB received before -> after | Seconds before -> after |
+|---|---|---|---|
+| The eight workers' start | 360 -> 11 | 226.30 -> 1.67 | 2.52 -> 0.40 |
+| The view's 868 jobs | 5,474 -> 2,193 | 404.31 -> 131.23 (120.08 asked; the rest is merged gaps) | 6.22 -> 6.36 |
+| Together | 5,834 -> 2,204 | 630.6 -> 132.9 | 8.7 -> 6.8 |
+| The link's own time at 50 Mbit/s for those bytes | | | 101 s -> 21 s |
+
+12,472 reads, 8,020 of them answered from the reader's memory; 2.5 requests a job. The view's different bytes are
+121.6 MB (the memory's content with a budget of 512 MiB): WITH 96 MiB NO BYTE IS FETCHED TWICE; with 32 MiB 12 %
+more (134.0 MB). IN THE BROWSER: the terrain's step of the boot, 278 s in run c6, is 22.1 s in the app's run c7
+(58.7 to 80.8 s; a build of the working tree at 253dd21d's content, `packcache=0`) - about 138 MB of a 50 Mbit/s
+link. Section 4 has this package's own run.
 
 What one client asks in one turn travels as one message and reaches the source in one turn, so a job's
 neighbouring ranges are merged as before. An error of the source is the client's error with its words; a reader
@@ -117,7 +158,20 @@ src/terrain/tileSource.test.ts green (28), tools/dev/boundaries.test.ts green.
   not a loader this package could reorder without a stand-in for an untextured material (request vehicle-pad-14).
 - THE MATERIAL SETS (29.2 MB) are still awaited by the terrain feature's start (`createBody`): an unloaded set
   would be drawn as black detail near the ground; the stand-in is the look's owner's (app-integration-26, item 3).
-- WHAT THE TITLE'S PICTURE NEEDS AND ITS SIZE: PENDING (section 4's run and the headless list of the footprint).
+- WHAT THE TITLE'S PICTURE NEEDS AND ITS SIZE (headless: the footprint of the view from 800 km as a job list
+  with everything else withheld - the Earth's tiles that touch the horizon's cap at levels 0 to 3 and those inside
+  it at 4 (whole), 5 (half the angle) and 6 (a quarter): 290 jobs = 3 + 6 + 12 + 37 + 84 + 76 + 72; no Moon, no
+  level loaded ahead; `VIEW_ONLY=1` of the script): 54.0 MB OF DIFFERENT BYTES OF TERRAIN (59.7 MB received in
+  970 requests; 9.5 s of a 50 Mbit/s link), of which the boot pack holds the images of levels 0 to 2 and the
+  heights of levels 0 and 1. Beside the terrain: THE CLOUD MAP (38.35 MB as baked; about 2.4 MB reduced to
+  2048 x 1024), the atmosphere's tables (computed), the two low-resolution albedo maps (0.75 MB, in the boot
+  pack). NOT NEEDED: the sky's faces and catalogue (EV 14: no star), the Moon, the material sets (nothing of them
+  from 800 km), the vehicle's textures, the cockpit, the height authority's pyramid (the picture collides with
+  nothing), the sound. SO: at full detail the title's picture is 5 MB of program + 54 MB of terrain + 38 MB of
+  cloud map = 97 MB, 16 s of the link: IT DOES NOT FIT T1's 25 MB. THE FLOOR OF T1 is the planet at LEVEL 1
+  (20 km a texel: what the boot pack's heights allow; level 2 needs 9.38 MB of heights that do not fit) under
+  the reduced cloud map, inside 5 + 20 MB, refined in place over the next 15 s. T2's 150 MB hold the full title
+  picture (97 MB) and the sound (11 MB) with 40 MB to spare, IF the app defers the rest (app-integration-26).
 
 ## 4. THE NEW NUMBERS - PENDING
 
