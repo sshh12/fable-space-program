@@ -151,6 +151,23 @@ export interface VehicleLab {
   textureProof(): Promise<TextureProofRow[]>;
   /** How ways of writing a file's level 0 compare with one copy of the whole image (./textureProof.ts `uploadWays`). */
   uploadWays(file: string, srgb: boolean): Promise<UploadWayRow>;
+  /**
+   * The craft's and the pad's way onto the screen, a sample a displayed frame from the features' creation until
+   * the lab was ready (tests/browser/cold-start/vehicleStart.spec.ts: nothing of a craft or of a pad before all
+   * of it; the page's clock from the first frame that waited to the first that drew).
+   */
+  startLog(): StartSample[];
+}
+
+/** One displayed frame of the lab's start: the page's clock, what the two features drew and what was still on its way. */
+interface StartSample {
+  at: number;
+  vessels: number;
+  instances: number;
+  waiting: number;
+  building: number;
+  padInstances: number;
+  padsBuilding: number;
 }
 
 declare global {
@@ -177,6 +194,15 @@ async function boot(): Promise<void> {
   const env = createLabEnvFeature({ kind: envKind });
   // The lab planet has no relief: the pad surface is the reference sphere here.
   const site = flag('site', placeKind === 'pad') ? createSiteFeature({ padElevation: () => 0, levelGround: true }) : null;
+  // From here until the lab is ready: what the two features draw and what is on its way, once a displayed frame.
+  const startLog: StartSample[] = [];
+  let starting = true;
+  const noteStart = (): void => {
+    if (!starting) return;
+    startLog.push({ at: performance.now(), vessels: vehicle.stats.vessels, instances: vehicle.stats.instances, waiting: vehicle.stats.waiting, building: vehicle.stats.building, padInstances: site?.stats.instances ?? 0, padsBuilding: site?.stats.building ?? 0 });
+    requestAnimationFrame(noteStart);
+  };
+  requestAnimationFrame(noteStart);
 
   const app = await createLabApp({
     canvas,
@@ -256,6 +282,7 @@ async function boot(): Promise<void> {
     site,
     env,
     setSun: (sun) => sim.setSun(sun),
+    startLog: () => startLog.slice(),
     setView: (e, a, f = null) => {
       eye = e;
       at = a;
@@ -280,6 +307,8 @@ async function boot(): Promise<void> {
   // features put it in a step a frame): the lab is ready when the craft and the pad stand whole - or when that
   // has failed, which the error list then says. (Their textures still arrive behind: `isIdle`.)
   while (app.testApi.api.errors.length === 0 && (vehicle.stats.building > 0 || vehicle.stats.waiting > 0 || (site !== null && site.stats.building > 0))) await app.testApi.api.waitFrames(1);
+  await app.testApi.api.waitFrames(2);
+  starting = false;
   app.testApi.markReady(app.testApi.api.errors.length === 0);
 }
 
