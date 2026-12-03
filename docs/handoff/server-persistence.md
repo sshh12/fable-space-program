@@ -12,9 +12,11 @@ stands where this one does not say otherwise):
    collision. The same script without a restart flies whole to T+95 s on the stack; in the unit rig the script
    is whole to T+80 s without a restart, with one, and with a client away two seconds. NOT FOUND WHY ON THE
    STACK. The rollout row has no green host evidence today.
-3. **THE KILL ROW'S 250 ms**: the reservation tail was the writer's schedule and is cured; 5.8 (5) has the count
-   of seeds flown with 250 ms asserted and the island's state held to the store replayed outside the process,
-   and every miss. What can still take a reservation point past 250 ms is the spawn's own pass (55 to 83 ms).
+3. **THE KILL ROW'S 250 ms IS MET ON THE HOST, NOT IN THE IMAGE** (5.8 (5)): the reservation tail was the
+   writer's schedule and is cured; seeds 90 to 199 are 110 of 110 clean with 250 ms asserted and the island's
+   state held to the store replayed outside the process (the largest loss 233 ms); the three seeds that had
+   missed (31, 58, 82: 300, 300, 325 ms) lose 158, 158 and 142 ms on the cure. What can still take a
+   reservation point past 250 ms is the spawn's own pass (55 to 83 ms): not met in 40 reservation points.
 4. **FIVE PILOTS UNDER THRUST AT ONCE: 0.245 vCPU** on HEAD, one run on a busy machine (the row's 0.15 is for the
    normal mix, which was not flown again; builder 7's miss 3 stands: a host lower bound, no cost row readable).
 5. **THE PLANNING ENDPOINT ANSWERS 404 EVERYWHERE**: the route is built, the handler cannot be made in server/
@@ -178,6 +180,27 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 16:20Z, BUILDER 8 AT ITS STOP. THE WIRE IS PROTOCOL 8, unchanged, and THERE IS NO PROTOCOL 9: the
+  compact contact outcome is an `outcome` whose member is the island codec's state form (section 0). NOTHING IS
+  RUNNING: no stack, no database, no container; the stack slot is free; every path of this package is
+  committed (the last server commit 7cc83ccc; `git status --short` of the owned paths is empty).
+  IN SINCE THE LINE BELOW (section 0 has each for the client; 5.8 the numbers): a waiting member known by its
+  id and the withheld-pose rule a setting that is off (53c733bb); the sender's rule for the state form, with
+  `replicaLost` (40b90fe5); `COMPACT_OUTCOMES` behind a setting of the shard, off (33a7cda1); the own craft's
+  outcome first whenever it comes: tiers (a2df50cf); an island sent whole drops its older waiting outcomes
+  (7cc83ccc). WHICH SETTINGS ARE ON: NEITHER `COMPACT_OUTCOMES` NOR `WITHHOLD_POSES` (the lead turns them on).
+  COUNTS. `npm run typecheck:paths -- src/net tests/unit/net server tests/net/server`: OK on the working tree
+  at 7cc83ccc (16:09Z). THE UNIT COMMAND AT HEAD (16:16Z on 8b447207, which holds every commit of this
+  builder): 35 files, **313 passed**, 2 skipped (the golden flight; the restart diagnostic, opt-in), 2 red,
+  BOTH THE EXPORT'S OWN by construction (`headSnapshot.test.ts`, `transport.test.ts`'s stand-alone proxy).
+  `check-stubs`, `check-secrets` OK (14:26Z). ON THE STACK, each in its own run: everything of the line below,
+  AND: THE KILL ROW TO SEED 199 (5.8 (5): seeds 90 to 199, 110 of 110 clean with 250 ms asserted and the store
+  replayed outside the process at every point, the last range 16:08Z on 3474ad9e; seeds 31, 58 and 82 again,
+  3 of 3, 16:12Z, 3ae41f96), `switch.test.ts` GREEN with the admission queue, the operator's door, 300 sockets
+  without a welcome and the pack list (16:09Z, 7cc83ccc), `wreck.test.ts` four times by the outcome's form
+  (5.8 (2): 15:20Z to 16:10Z). STILL RED: `slice.test.ts` (section 6, item 1). NOT RUN AGAIN on the last
+  server commits: `pgrestart`, `stall`, `store`, `pub`, `tail` (green on 7d927906 or c7f2f789, before the
+  session layer's last four commits, which touch none of what they hold), `five`, `idle`, the mixes.
 - 2026-12-03 15:00Z, BUILDER 8 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`
   says whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged; PROTOCOL 9 IS ANNOUNCED AND NOT DEFINED
   (section 0: the compact contact outcome; it goes ahead of everything in section 6 when
@@ -1995,7 +2018,28 @@ would have thinned (31 replaced without the form): each is small and none may be
 seconds carry 19.0 kB/s where they carried 10.0. What the form buys is in the scenes contact-docking measured
 (a ferry at rest against a station: 230 B where 2,760 were) and in what the client sees (every difference
 arrives, in order). It will buy the break-up when the island's shadow follows a split (contact-docking's
-builder 3): measure this table again then (6, item 0). A drop that breaks nothing is the line under this.
+builder 3): measure this table again then (6, item 0).
+
+**A CRASH AT ABOUT TEN METRES A SECOND, OFF AND ON, ON THE LATEST ISLAND** (2.5 s of thrust, the throttle closed;
+the first part broke 1.5 s later, which by the fall's time is 10.7 m/s; fourteen parts destroyed in both runs;
+`WRECK_THRUST_S=2.5 WRECK_MUST_BREAK=0`; 1.5 s of thrust settled whole and breaks nothing):
+
+| | whole members only (16:05Z, 3474ad9e) | `COMPACT_OUTCOMES=on` (16:08Z, 7cc83ccc) |
+|---|---|---|
+| outcomes sent from the fall on: whole members / state forms | 41 (45.0 kB of members) / 0 | **2 (2.2 kB) / 62 (18.9 kB: 305 B each)** |
+| the last outcome arrived, from the first part that broke | 3,295 ms: 99 control ticks | 3,074 ms: 92 control ticks |
+| the pilot's link: B/s over the minute / in the first five seconds / the worst second | 1,240 / 14,662 / 39.7 kB | **843 / 9,896 / 26.3 kB** |
+| ... its island class over the minute | 62.4 kB | 38.4 kB |
+| outcomes released by the budget / replaced before they left | 40 / 31 | 63 / 12 |
+| the slowest answer to a command | 292 ms | 293 ms |
+
+WHAT IT SAYS: 7cc83ccc HOLDS CONTACT-DOCKING'S 319117c1 (builder 3: the island's shadows follow the step's
+operations, so the pieces born of a break go as state forms: 2 whole members where there were 41; the 4 s
+wreck above, at 96994895, is of the island before it). THERE THE FORM HALVES THE MEMBER BYTES OF A CRASH
+(21.1 kB for 45.0) and takes a third off the first
+five seconds; THE TIME UNTIL THE LAST OUTCOME HAS GONE IS THE CONTACT'S OWN (three seconds of pieces coming to
+rest: 92 and 99 control ticks), not the budget's: by the unit rig a burst of thirty state forms leaves in the
+flush that follows it (3). The 4 s wreck above was flown before that island's commit and was not flown again.
 
 **(3) A THIRTY-PIECE BREAK-UP THROUGH THE SESSION'S BUDGET** (the unit rig, the real `ServerSession` on a
 virtual clock at the default limits; `tests/unit/net/outcomeOrder.test.ts`; a watcher 2 km from thirty members
@@ -2052,17 +2096,26 @@ every run, and agreed all the same):
 | 126 to 143 | 15:06Z, 15dd71bc | 18 of 18 | -33, 0, 33, 33, 42, 58, 75, 108, 142, 142, 158, 167 | -33, 42, 33, 158, 142, 0 | 18 of 18 | 4.55, 10.5 ms |
 | 144 to 161 | 15:21Z, f4de7892 | 18 of 18 | -33, 25, 25, 42, 58, 75, 92, 125, 133, 142, 167, 175 | 125, 25, 75, 92, 133, 175 | 18 of 18 | 4.56, 10.0 ms |
 | 162 to 179 | 15:36Z, 96994895 | 18 of 18 | -33, 0, 33, 33, 50, 67, 108, 117, 133, 133, 167, 200 | 33, 33, 133, 108, 117, 0 | 18 of 18 | 4.56, 9.3 ms |
-| 180 to 199 | THE LINE UNDER THIS TABLE | | | | | |
+| 180 to 197 | 15:51Z, a2df50cf | 18 of 18 | -33, 0, 0, 25, 42, 83, 108, 133, 133, 167, 175, 200 | 200, 0, 133, 0, 25, 108 | 18 of 18 | 4.45, 10.5 ms |
+| 198, 199 | 16:08Z, 3474ad9e | 2 of 2 | 42, 67 | 67 | 2 of 2 | (two points) |
 
-(-33: the store was a control tick AHEAD of the last frame the client had been sent.) WHAT IT SAYS, FOR SEEDS 90
-TO 179: **90 OF 90 CLEAN; THE LARGEST LOSS 233 ms; NO RESERVATION POINT PAST 250 ms** (the thirty of them: 233 at
-most, where three of the 36 before the cure lost 300 to 325); every restore exact; every transition whole or
-absent (reservations: 23 whole, 7 absent; claims: 21 seated, 9 not seated); no acknowledged input lost; and AT
-EVERY ONE OF THE 90 POINTS the islands the new process restored are, by tick and hash, the store's last durable
-checkpoint replayed through its journal in the suite's own process, no vessel in two islands' checkpoints or in
-a checkpoint and by value. No part was destroyed in any flight (they end at T+45 s; the slice's collision is at
-T+57 s). THE ROW'S COUNT: seeds 0 to 89 by builders 4 to 7 (three reservation points past 250 ms: seeds 31, 58,
-82, on the old schedule, and without the replay), seeds 90 to 179 here.
+(-33: the store was a control tick AHEAD of the last frame the client had been sent.) WHAT IT SAYS: **SEEDS 90 TO
+199: 110 OF 110 CLEAN; THE LARGEST LOSS 233 ms; NO RESERVATION POINT PAST 250 ms** (the 37 of them: 233 at most,
+where three of the 36 before the cure lost 300 to 325); every restore exact; every transition whole or absent
+(reservations: 28 whole, 9 absent; claims: 26 seated, 10 not seated); no acknowledged input lost; and AT EVERY
+ONE OF THE 110 POINTS the islands the new process restored are, by tick and hash, the store's last durable
+checkpoint replayed through its journal in the suite's own process, no vessel in two islands' checkpoints or
+in a checkpoint and by value. No part was destroyed in any flight (they end at T+45 s; the slice's collision
+is at T+57 s). **THE ROW'S COUNT ON THE HOST: 200 SEEDS FLOWN** (0 to 89 by builders 4 to 7 on the old schedule,
+without the replay; 90 to 199 here). THE SEEDS THAT MISSED 250 ms, ALL THREE RESERVATION POINTS ON THE OLD
+SCHEDULE: 31 (300 ms), 58 (300 ms), 82 (325 ms). **FLOWN AGAIN ON THE CURE** (`KILL_SEEDS=31,58,82`, 16:12Z,
+3ae41f96): 158, 158 and 142 ms, each reservation whole, the replay agreeing: 3 of 3 clean. SO: OF THE 200 SEEDS
+EVERY ONE IS INSIDE 250 ms ON THE SCHEDULE IT WAS LAST FLOWN ON; 113 were flown on the cure with the island's
+state compared, 87 (seeds 0 to 89 less the three) on the old schedule without the comparison, clean then.
+THE ROW IS MET AS FAR AS THE HOST STACK AND ONE ISOLATE GO, for an ascent, a reservation and a claim commit.
+Seed 17's unanswered request was the harness's own (builder 5). NOT THE ROW: SIGKILL in the pinned image, a
+dock, an isolate killed; and what can still take a reservation point past 250 ms is in section 6, item 2 (a
+spawn's pass of 55 to 83 ms: none of the 40 reservation points flown on the cure met it).
 
 **(6) REVIEW 1'S REST, each with its case** (unit: tests/unit/server/review1.test.ts, admission.test.ts,
 api.test.ts; stack: the suite named):
@@ -2111,11 +2164,15 @@ a thousand-seed line), every unit run of this package waited ten to twenty minut
    about ten metres a second are measured through the gateway with and without the form where 5.8 (2) says
    so. LEFT: (a) THE CLIENT'S FIRST 100 SEEDS ON `COMPACT_OUTCOMES` WITH `WITHHOLD_POSES` (0 reversals, 0 resyncs
    in the staging runs, no piece put back by more than 5 m): the client's builder flies them; then BOTH
-   SETTINGS GO ON BY DEFAULT (two lines of server/config.ts, and section 0 says so); (b) when
-   contact-docking's builder 3 names its commit at the top of docs/handoff/contact-docking.md (the island's
-   shadow follows a split: the pieces born of a break go as state forms too), MEASURE THE FIRST SECOND OF A
-   BREAK-UP AGAIN (`WRECK_THRUST_S=4 STACK_GAME_COMPACT_OUTCOMES=on ... wreck.test.ts`: `outcomes.fromTheFall`
-   by form); (c) the universe's `HostOptions` has no word for the form: the shard sets the island's switch on
+   SETTINGS GO ON BY DEFAULT (two lines of server/config.ts, and section 0 says so): THE CLIENT'S BUILDER HAS
+   FLOWN THEM (the lead, 16:05Z: fdde4338 with this package's a2df50cf, `NET_CONTACT=compact,withhold`: 0
+   reversals, 0 resyncs in the staging runs, 0 of 5,138 outcomes overtaken; BUT a piece put back by more than
+   5 m in 22 of 34 staging runs, the first second's 40 whole members, which contact-docking's 319117c1 cuts
+   at its source): THE LEAD'S WORD TURNS THEM ON, this builder did not; (b) contact-docking's builder 3's
+   commit is 319117c1 and the crash of about 10 m/s is measured on it (5.8 (2): 2 whole members and 62 state
+   forms where 41 whole were); THE 4 s WRECK WAS NOT FLOWN AGAIN ON IT (`WRECK_THRUST_S=4
+   STACK_GAME_COMPACT_OUTCOMES=on ... wreck.test.ts`: `outcomes.fromTheFall` by form), nor either scene with
+   `WITHHOLD_POSES` on; (c) the universe's `HostOptions` has no word for the form: the shard sets the island's switch on
    the islands its host holds at every pass; an island made and touched within one pass reports whole once;
    (d) NOT MEASURED: `replicaLost` on a stack (a session's budget letting a state form go under a grinding
    wreck: the unit case holds the sender's half).
