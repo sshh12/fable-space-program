@@ -70,6 +70,8 @@ import { createFrameTimings, type FrameTimings } from './timing';
 export const MAX_FRAME_SECONDS = 0.1;
 /** Vertices of the collision surface under a pad that one frame prepares for a launch (the session's own figure: about 3 ms of a desktop core). */
 const LAUNCH_SLICE_VERTICES = 1024;
+/** Microtask hops after a frame function before its task is taken for over: a chain of promise continuations that deep is measured whole. */
+const AFTER_FRAME_HOPS = 24;
 /** Frames between two hand-overs of the HUD's panel boxes to the map view (its labels keep clear of them). */
 const OBSTACLE_INTERVAL = 10;
 
@@ -861,6 +863,17 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     }
     try {
       frame(now);
+      // What the frame left to run after it in this task (promise continuations: a launch that was seated inside
+      // `advance` is acted on there by the session and by the shell): the time to the end of a chain of
+      // microtasks, each hop letting one generation of continuations run before it (timing.ts `after`).
+      const ended = performance.now();
+      const frameNumber = frames - 1;
+      let hops = AFTER_FRAME_HOPS;
+      const hop = (): void => {
+        if (--hops > 0) queueMicrotask(hop);
+        else timings.after(frameNumber, performance.now() - ended);
+      };
+      queueMicrotask(hop);
     } catch (e) {
       running = false;
       const message = `frame: ${e instanceof Error ? e.message : String(e)}`;

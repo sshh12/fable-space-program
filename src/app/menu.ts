@@ -377,6 +377,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
    * to `want` over EXPLODE_S (the Hangar's stage view draws the stage pieces apart).
    */
   let display: { vehicleId: string; padId: string; explode: number; want: number } | null = null;
+  /** The last launch's answer: ms of main thread the shell's continuation of it took (null before a launch was answered). */
+  let spawnAnswerMs: number | null = null;
   /** How far each part of a vehicle is lifted in the stage view drawn fully apart, by part instance: made once per vehicle. */
   const apart = new Map<string, Map<string, number>>();
   /**
@@ -622,7 +624,13 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       ...universe,
       spawn: (request) => {
         const mission = missionOf(request);
-        return universe.spawn(mission !== null ? { ...request, mission } : request);
+        return universe.spawn(mission !== null ? { ...request, mission } : request).then((seat) => {
+          // What the shell does with the answer in the answer's own task (hooks: `spawnAnswerMs`): from here to the
+          // microtask after the one its continuation runs in. (The session's own part is before this line.)
+          const t = performance.now();
+          queueMicrotask(() => queueMicrotask(() => (spawnAnswerMs = performance.now() - t)));
+          return seat;
+        });
       },
     },
   };
@@ -878,6 +886,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       acknowledged: acknowledged.slice(),
       hero: { ...hero, lens, gliding: glide !== null, arriving: arriving && !transit && owns },
       display: display ? { ...display } : null,
+      spawnAnswerMs,
       sites: sites.map((s) => ({ id: s.id, name: s.name, pads: padsOf(s).map((p) => ({ id: p.id, name: p.name, class: p.class })) })),
       homeSite: site.id,
       homePad: homePad.id,

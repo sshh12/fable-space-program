@@ -97,6 +97,7 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   const tasks = since.tasks;
   // WHICH TASK, WHOSE: the frames of 50 ms or more since the launch key, each with what ran in it.
   for (const f of since.longFrames) console.log(`  long frame of ${longFrameLine(f)}`);
+  console.log(`  after a frame function, in its own task (promise continuations): ${since.afterFrame.map((a) => `frame ${a.frame} ${a.ms.toFixed(1)} ms`).join(', ') || 'nothing of 1 ms or more'}; of the launch's answer, the shell's continuation: ${since.spawnAnswerMs === null ? 'not measured' : `${since.spawnAnswerMs.toFixed(1)} ms`}`);
   console.log(`  the transit took ${(at / 1000).toFixed(2)} s; display intervals of 33 ms or more: ${longAt.join('; ') || 'none'}`);
   console.log(`  main-thread tasks of 50 ms or more since the launch key: ${tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join('; ') || 'none'}`);
   const over = t.steps.filter((s, i) => s > t.bounds[i]! * 1.05 + 0.5).length;

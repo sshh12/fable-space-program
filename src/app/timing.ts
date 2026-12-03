@@ -19,6 +19,8 @@ export type FrameStage = (typeof FRAME_STAGES)[number];
 const WINDOW = 300;
 /** Slowest frames kept with their breakdown. */
 const SLOWEST = 12;
+/** What ran after a frame function in its task is kept from this many ms on. */
+const AFTER_MIN_MS = 1;
 const TRACE_MAX = 4000;
 
 export interface WindowStats {
@@ -93,6 +95,14 @@ export interface FrameTimings {
   /** The slowest frames since the last reset, slowest first. */
   slowest(): FrameBreakdown[];
   /**
+   * WHAT RAN AFTER THE FRAME FUNCTION IN THE FRAME'S OWN TASK: `ms` from the end of frame `frameNumber` to the end
+   * of the promise continuations it left behind (the game loop measures it with a chain of microtasks: a
+   * command's answer resolved inside the frame - a launch that is seated, a resume - is acted on there, by the
+   * session and by the shell, and no stage of the frame function sees it). Kept: the longest since the last reset.
+   */
+  after(frameNumber: number, ms: number): void;
+  afterSlowest(): { frame: number; ms: number }[];
+  /**
    * The display's frame intervals: `ms` between this frame's requestAnimationFrame time and the one before
    * (the callback's own time stamp, which steps by whole display periods: an interval of two periods IS a
    * frame the display showed twice). Kept since the last reset, the last 8192 at most. The first interval after
@@ -119,6 +129,7 @@ export function createFrameTimings(): FrameTimings {
   const hooks = new Map<string, number>();
   const perFeature = new Map<string, number>();
   let slow: FrameBreakdown[] = [];
+  let afterSlow: { frame: number; ms: number }[] = [];
   // The display's frame intervals since the last reset: a ring of the last INTERVALS.
   const intervalRing = new Float64Array(INTERVALS);
   let intervalCount = 0;
@@ -202,6 +213,7 @@ export function createFrameTimings(): FrameTimings {
       for (const s of FRAME_STAGES) stages[s].clear();
       for (const w of features.values()) w.clear();
       slow = [];
+      afterSlow = [];
       intervalCount = 0;
       intervalNext = 0;
     },
@@ -224,6 +236,14 @@ export function createFrameTimings(): FrameTimings {
       };
     },
     slowest: () => slow.map((b) => ({ ...b, stages: { ...b.stages }, features: { ...b.features }, hooks: { ...b.hooks } })),
+    after(frameNumber, ms) {
+      if (ms < AFTER_MIN_MS) return;
+      if (afterSlow.length >= SLOWEST && ms <= afterSlow[afterSlow.length - 1]!.ms) return;
+      afterSlow.push({ frame: frameNumber, ms });
+      afterSlow.sort((a, b) => b.ms - a.ms);
+      if (afterSlow.length > SLOWEST) afterSlow.length = SLOWEST;
+    },
+    afterSlowest: () => afterSlow.map((a) => ({ ...a })),
     startTrace(frames) {
       trace = { firstFrame: 0, total: [], render: [], sim: [], hud: [], audio: [], features: {}, notes: [], limit: Math.max(1, Math.min(TRACE_MAX, Math.floor(frames))) };
     },

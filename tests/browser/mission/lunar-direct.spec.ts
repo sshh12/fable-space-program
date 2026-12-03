@@ -563,6 +563,7 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
         const line = `${l.leg}: ${v.frames} frames, median ${v.median.toFixed(2)} ms, ${v.dropped} dropped (${(v.droppedShare * 100).toFixed(2)} %), ${v.longFrames} of 33 ms or more (the longest ${v.max.toFixed(1)} ms${long.length > 0 ? `: ${long.map((f) => `frame ${f.i} ${f.ms.toFixed(1)} ms`).join(', ')}` : ''}); tasks of 50 ms or more: ${l.tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join(', ') || 'none'}`;
         console.log(`menu: ${line}`);
         for (const f of l.longFrames) console.log(`menu:   long frame of ${longFrameLine(f)}`);
+        if (l.afterFrame.length > 0) console.log(`menu:   after a frame function, in its own task (promise continuations): ${l.afterFrame.map((a) => `frame ${a.frame} ${a.ms.toFixed(1)} ms`).join(', ')}${l.spawnAnswerMs !== null ? `; of the launch's answer, the shell's continuation: ${l.spawnAnswerMs.toFixed(1)} ms` : ''}`);
         for (const f of l.slowest.slice(0, 2)) console.log(`menu:   ${slowFrameLine(f)}`);
         return { leg: l.leg, frames: v.frames, median: v.median, dropped: v.dropped, longFrames: v.longFrames, max: v.max, long, tasks: l.tasks, named: l.longFrames, slowest: l.slowest.slice(0, 3) };
       });

@@ -33,6 +33,8 @@ export interface AppDebug {
   resetCpu(): void;
   /** The slowest frames since the last reset with their breakdown (stages, features, hooks), slowest first. */
   cpuSlowest(): FrameBreakdown[];
+  /** What ran after a frame function in its own task (promise continuations), the longest since the last reset: frame number and ms (timing.ts `after`). */
+  cpuAfterFrame(): { frame: number; ms: number }[];
   /** Record every frame's main-thread breakdown from now on (at most `frames`); `takeCpuTrace` returns and ends it. */
   startCpuTrace(frames: number): void;
   takeCpuTrace(): FrameTrace | null;
@@ -222,6 +224,7 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     cpu: () => game.timings.stats(),
     resetCpu: () => game.timings.reset(),
     cpuSlowest: () => game.timings.slowest(),
+    cpuAfterFrame: () => game.timings.afterSlowest(),
     startCpuTrace: (frames) => game.timings.startTrace(frames),
     takeCpuTrace: () => game.timings.takeTrace(),
     chaseFraming: () => {

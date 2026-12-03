@@ -114,8 +114,11 @@ export function longFrameLine(f: LongFrame): string {
 }
 
 /** What `watchMainThread` has kept: the long tasks (ms since the watch began), the long frames with what ran in them, the display's frame intervals, and the frame function's slowest frames. */
-export async function mainThreadSince(page: Page): Promise<{ tasks: { at: number; ms: number }[]; longFrames: LongFrame[]; intervals: number[]; slowest: { frame: number; total: number; stages: Record<string, number>; hooks: Record<string, number>; note: string }[] }> {
+export async function mainThreadSince(page: Page): Promise<{ tasks: { at: number; ms: number }[]; longFrames: LongFrame[]; intervals: number[]; slowest: { frame: number; total: number; stages: Record<string, number>; hooks: Record<string, number>; note: string }[]; afterFrame: { frame: number; ms: number }[]; spawnAnswerMs: number | null }> {
   return page.evaluate(() => ({
+    // What ran after a frame function in its own task (promise continuations), and of it what the shell did with a launch's answer.
+    afterFrame: window.__app!.cpuAfterFrame().slice(0, 4),
+    spawnAnswerMs: (window.__menu?.hooks() as { spawnAnswerMs?: number | null } | undefined)?.spawnAnswerMs ?? null,
     tasks: (window as unknown as { __longTasks: { at: number; ms: number }[] }).__longTasks.slice(),
     longFrames: (window as unknown as { __longFrames: { at: number; ms: number; blocking: number; scripts: { invoker: string; type: string; source: string; ms: number; layout: number }[] }[] }).__longFrames.slice(),
     intervals: window.__app!.rafIntervals(),
