@@ -205,8 +205,9 @@ test('from a clean profile: the first Play flies the calibration when its data i
     expect.soft(profileWords.toLowerCase()).toContain('ultra');
     expect.soft(profileWords.toLowerCase()).toContain('calibrated');
     await saveScreenshot(page, SHOTS, 'calibration-settings-ultra');
-    // A change by the screen's own controls: the preset's row, then its second level (Medium).
-    await page.locator('[data-focus="set-preset"]').click();
+    // A change by the screen's own controls: the preset's row has the focus when the page opens and its levels
+    // stand in the strip; a click on the level "Medium" applies it. (A click on the ROW steps its value, and a
+    // change asked for while one is being applied is not taken: runs k1 and k2 clicked the row first and got Low.)
     await page.locator('[data-focus^="level-"]', { hasText: /medium/i }).first().click();
     await page.waitForFunction(() => window.__graphics!().state!.preset !== 'ultra', undefined, { timeout: 30_000 }).catch(() => undefined);
     await settle(page, 90);
