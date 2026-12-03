@@ -206,6 +206,13 @@ export const ASSETS_FILE_SET = 'assets';
  * The bytes of one file of a material set (`set.json`, a layer's image), by its name inside the set's directory.
  * `packMaterialFiles` reads the pack reader's file set; without one the set is read from the client build's
  * plain files under `RenderContext.assetsUrl`.
+ *
+ * THE FEATURE READS THE CLIENT BUILD'S FILES (it passes no `files`), and that is the delivery a material set
+ * should have (docs/handoff/cold-start.md section 5): a set is made WITH the program - `set.json` carries what
+ * the shader's uniforms read, and a set of another day draws another ground or does not load - so it must be of
+ * the build, which only the build's own files are by construction. The packs' `assets` set of 2026-11-12 shows
+ * it: 54 of its 143 terrain and vehicle files differ from today's and ten of today's are not in it. The pack
+ * path is here for a pack list that is made per build.
  */
 export type MaterialFiles = (setId: string, file: string) => Promise<Uint8Array>;
 
