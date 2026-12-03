@@ -99,7 +99,11 @@ request server-persistence-13 (not before contact-docking's builder 5 has commit
      of its island once the pilot has no vessel, so THE `destroy` THAT ENDS THE PILOT'S OWN CRAFT and what the
      island reports after it never reach the replica (the falling stack: that `destroy` and the escape tower's
      state form two ticks later; at the end no island on the server, three members in the replica). The stack's
-     wreck suite is this shape (its pilot's craft is destroyed).
+     wreck suite is this shape (its pilot's craft is destroyed). **ANSWERED IN PART BY THE UNIVERSE AT c9848dc8
+     (20:12Z): `MessagesOptions.followOut`, OFF UNLESS A GATEWAY STATES `true`**, because the predicting client
+     throws on what it hands (request netcode-client-5: a replica whose own craft is gone). THE CASE STAYS
+     `it.fails`; WHEN THE CLIENT HOLDS SUCH A REPLICA, THIS PACKAGE STATES `followOut: true` where the shard makes
+     its `HostMessages` (server/shard/core.ts) and removes `.fails`; the universe then turns the default.
    OF ITEM 1 ON A STACK: one run with the loan (above); the wreck WITHOUT the loan at the same commit
    (`runs.sh <label> wreck-noloan`, the rehearsal's rule set) was NOT flown.
 1b. **THE CLIENT'S SEED 1116 (its review 1; the lead put it ahead): TRACED AND CURED AT da2614a7; THE BACKLOG RULE'S
@@ -177,6 +181,8 @@ request server-persistence-13 (not before contact-docking's builder 5 has commit
    | `tail` (default) | 20:05Z, ac880bbf | GREEN 1 of 1 | the writer's lag p50 202.6 ms, p99 215.8 ms (the line 216.7), the longest 218.7 ms; commit p99 10.4 ms |
    | `pgrestart` (default) | 20:06Z, ac880bbf | GREEN 1 of 1 | four restarts under one live process; the first: recovery 1,154 ms frozen, the token 1 -> 2, no journal overlap, the sample acknowledged, no frame went back |
    | `switch` again (operator switch off, cap 2) | 20:07Z, 42fd71f3 | GREEN 1 of 1 | with its line corrected (6d5497cd) |
+   | `pub` (the small day's budget, the trusted proxy) | 20:07Z, 42fd71f3 | GREEN 1 of 1 | 500 readers for 75 s: 46 requests a second settled, none refused, 5,057 documents of 631 B; the pilot beside them 30.7 frames a second (29 before), the longest gap 62 ms; a burst of 400: 200 served; the day's budget spent and refused after |
+   | `idle` (IDLE_RELEASE_S 20, the local rules, the warm level) | 20:11Z, 8a5fead7 | GREEN 1 of 1 | at rest 121 s after the last client: 373.8 MB, the ground of one body held (97.4 MB); a spell of 60 s at rest: 0.0016 vCPU, the main thread 0.14 %, 9 passes of the isolate, 2 transactions; the first Deploy on a held site 201 ms |
    NOT FLOWN BY THIS BUILDER: the kill ranges (`runs.sh <label> kill-90`, 14 minutes a range), the two mixes
    (30 minutes each: `mix-arch`, `mix`), the wreck WITHOUT the loan on a stack (`wreck-noloan`).
 3. **REQUEST server-persistence-14 (contact-docking's): THE SERVER'S HALF DONE AT 4d0f6f94** - the shard's
@@ -716,7 +722,14 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   WORKER'S ROWS (open since 19:55Z on the universe's 9df47750, 434bc97b, 420b90a0, e4086318), review 1's rest.
   THE UNIT COMMAND through at-head on 47ba10d8 with the client's, docking's, the island's and src/sim's suites:
   105 files, 814 passed, 2 expected fails, 2 skipped, 3 red (the export's own two and contact-docking's line
-  that asserted the contract had not the fields, since flipped by its builder 6 at ac880bbf).
+  that asserted the contract had not the fields, since flipped by its builder 6 at ac880bbf). AT THE STOP, 20:18Z:
+  the package's unit command through at-head on eb9170f1 (it holds every commit of this builder and the
+  universe's c9848dc8; `b11/at-head-final.log`): tools/dev/boundaries.test.ts tests/unit/net tests/unit/server 38
+  files, **339 passed**, 1 expected fail (request universe-directory-29), 2 skipped, the two reds the export's
+  own. `pub` and `idle` green once each after the lines above (the list's table). NOTHING IS RUNNING: no stack,
+  no database, no container, no background command; the stack slot is free; every path of this package is
+  committed. Scratch (not tracked): out/scratch/server-persistence/b11/ (the tools, every log, three private
+  exports `tree13`, `tree14`, `tree1116` that hold plain files only and may be deleted).
 - 2026-12-03 18:45Z, BUILDER 10 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md` says
   whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged; THE DEFINITIONS' HASH MOVED at 6e6e8535 (a field of
   the default rules document that the `rules` message does not carry). NOTHING IS RUNNING: no stack, no database,
