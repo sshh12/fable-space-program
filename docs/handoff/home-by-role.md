@@ -198,11 +198,16 @@ equal; the home body's orbit and SOI and the star's own orientation are the desi
 block is the recording's to the bit on both libraries, and the three-body library is held to the whole
 recording whichever library is live.
 
-NOT RUN: the session's gate command (750 of 750 before this package) on either library after the changes; `npm
-run test:mission` (no file of src/sim, src/session or src/sim/view was changed except one test); the whole
-unit suite. A run of the WHOLE unit suite on the activated layout as it was BEFORE any cure was started at
-20:12 for the list of red files (`out/scratch/home-by-role/base-activated.json`, `.log`): not finished at this
-stop; read it with the one-liner of section 7.
+**THE SESSION'S GATE ON THE LIVE TREE AFTER THIS PACKAGE** (the command of docs/handoff/session-switch.md 2c with
+`SOLAR_SYSTEM_FLIGHTS=1`, through `tools/dev/heavy.mjs --class=cpu`, started 20:50 on the tree of 7936773d;
+`out/scratch/home-by-role/gate-live.json`): **83 files, 756 of 756, none failed, none skipped** (it was 82
+files and 750 of 750: the guard's file with 5 tests and the view reference's by-value test are the six more).
+
+NOT RUN: that gate on the activated layout (it needs the tiles and the flights in the layout: bodies-activation's
+whole-gate dry run is the place); `npm run test:mission` (no file of src/sim, src/session or src/sim/view was
+changed except one test: the conjunction's); the whole unit suite on either library. A run of the whole unit
+suite on the activated layout as it was BEFORE any cure was stopped unfinished after 38 minutes (its slot was
+wanted for the gate above); its layout is removed.
 
 ## 6. LEFT, EXACTLY, in order
 
@@ -275,8 +280,9 @@ Scratch (git-ignored, `out/scratch/home-by-role/`): `establish.ts` (section 1), 
 3), `awayBodies.ts` (the fake's away bodies against the session's), `mapGhosts.ts` (section 4), `layout.mjs`.
 A run's failures in two lines: `npx vitest run <paths> --reporter=json --outputFile=../x.json`, then
 `node -e "const r=require('../x.json');for(const f of r.testResults){const b=f.assertionResults.filter(a=>a.status==='failed');if(b.length)console.log(f.name,b.length)}"`.
-TWO LAYOUTS EXIST AND HOLD LINKS: `activated` (the baseline's) and `act2` (`--name=act2`); remove each with
-`node out/scratch/home-by-role/layout.mjs [--name=act2] --remove`, never with a recursive delete.
+ONE LAYOUT EXISTS AND HOLDS LINKS into node_modules, data/tiles and data/sky: `act2` (built with `--name=act2`,
+the tree of fa78590f); remove it with `node out/scratch/home-by-role/layout.mjs --name=act2 --remove`, never
+with a recursive delete. (Every "activated layout" figure of this hand-off was taken on it.)
 
 `node out/scratch/home-by-role/layout.mjs` builds or refreshes `out/scratch/home-by-role/activated`: copies of
 the WORKING TREE's src, tests, tools, labs, server, deploy and configuration, data/defs with data/staged laid
