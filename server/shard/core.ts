@@ -483,6 +483,11 @@ export class ShardCore {
       // (Whatever replica the client holds was made of the dead host's stream: its next messages hold the island.)
       this.stream.resync(session.accountId);
     }
+    // THE UNIVERSE'S TIME IS READ ANEW BEFORE THE ISLANDS ARE RELEASED: the restore took wall time in which no pass
+    // read it (the ground, the islands: a second on a stack), and a pilot's clock runs again from the moment her
+    // island is released. Released at the time of the last pass before the restore, her clock would stand that
+    // much ahead of her island at the next pass, and the island would be run fast by it.
+    this.dir.beginPass();
     this.host.settle();
     this.port.flush(true);
     this.lastHeartbeatUp = this.time.upMs();
