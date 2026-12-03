@@ -440,6 +440,11 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
   `bodies-activation-3.md`, was taken). FOR THE LEAD, NOT A REQUEST: `liftoffTick` as the universe fills it is
   the tick the PAD WAS CLEARED (31 s after the seat for the reference vehicle), not the release of the clamps
   that `Readouts.met` counts from (said in universe-directory-16).
+- **OPEN, ADDRESSED TO THIS PACKAGE, ARRIVED AT BUILDER 4's STOP AND NOT BUILT: `docs/requests/server-persistence-4.md`**
+  (netcode-client's builder 4; five things no server sends or serves today, among them the near tier and the
+  relevant set as the client was proven against them, and a `near` sample that crosses its `nearOrigin` in the
+  downstream budget: the same kind of crossing protocol 7 closed for an island's frames and its operations,
+  `DownstreamBudget.framesBefore`). Only its first screen was read. It blocks net-joint-gate's observed flight.
 - RESOLVED BY BUILDER 4 (commit 5260fb6e, each with its Resolution): `docs/requests/server-persistence-1.md`
   (`resync`), `-2.md` (the control frame's delivery class), `-3.md` (the dropped sample told; the member list
   of a frame answered by the gateway's order, without the member).
@@ -741,6 +746,8 @@ the same gateway on it; the unit suites are green).
    stepping at once after the restart where the two other flights of the seed found it standing for the resume
    window. `KILL_SEEDS=17` flies it; the point's `diagnosis` (what the client still waits for, the last
    messages it heard, the gateway's and the shard's counts) is written when it happens again. Not found why.
+   AND THE REQUEST THAT ARRIVED LAST: `docs/requests/server-persistence-4.md` (section 4): read it whole
+   first; the near tier is what the joint gate's observed flight waits for.
 2. THE KILL POINTS: 146 of the 200 are to fly (seeds 54 up; 18 a run, 14 minutes; the command in section 2).
    Then THE ROW'S 250 ms: the largest loss was 300 ms once in 36 seated points (the batch interval plus the
    commit under way and a frame): `BATCH_MS=200` would hold the row's number; the lead decides whether the
