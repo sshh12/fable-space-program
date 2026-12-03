@@ -12,11 +12,7 @@
  *   node tools/bodies/activate.mjs --dry-run     everything against a temporary copy; data/defs is not touched
  *   node tools/bodies/activate.mjs               the activation itself (data/defs changed), proven the same way
  *   options: --keep (keep the dry run's temporary layout and print its path), --skip-start-time (no
- *            findStartTime run: about a minute), --reference-only (write the reference of the library before
- *            the activation, tools/bodies/reference/v1, and stop; the activation itself writes it too)
- *
- * It is safe to run again on an activated library: every file is then 'same', the credits gain nothing, and the
- * checks and the flight are made again (the gate of the live library).
+ *            findStartTime run: about a minute)
  *
  * The flight is a heavy command (minutes of one core when the mission completes): it goes through the machine's
  * gate (tools/dev/heavy.mjs, class cpu) unless this tool already runs under it.
@@ -25,8 +21,7 @@
  *   data/staged/bodies/<id>.json and radii.json   -> data/defs/bodies/   (the 32 bodies; earth, moon and sun replaced)
  *   data/staged/terrain/<id>.terrain.json         -> data/defs/terrain/
  *   data/staged/render/**                         -> data/defs/render/   (the giants' maps, albedo means)
- *   data/staged/credits.json                      -> merged into data/defs/visuals/credits.json (each entry under the
- *                                                    Credits screen's group "Planets and moons")
+ *   data/staged/credits.json                      -> merged into data/defs/visuals/credits.json
  * Not moved: data/staged/sites (the sites live in data/defs/sites, fleet-data's).
  *
  * The checks are TypeScript (tools/bodies/activate-check.ts, tools/sim/findStartTime.ts and tools/bodies/
@@ -79,9 +74,6 @@ function plan(targetDefs) {
   return moves;
 }
 
-/** The group of the Credits screen the staged entries are listed under. */
-const STAGED_CREDITS_CATEGORY = 'Planets and moons';
-
 /** credits.json: the staged entries appended to the live list, an entry already there (same JSON) not twice. */
 function mergedCredits(targetDefs) {
   const from = path.join(staged, 'credits.json');
@@ -92,14 +84,11 @@ function mergedCredits(targetDefs) {
   const listOf = (doc) => (Array.isArray(doc) ? doc : Array.isArray(doc?.entries) ? doc.entries : Array.isArray(doc?.credits) ? doc.credits : null);
   const addList = listOf(add);
   if (!addList) throw new Error(`${rel(from)}: expected a list of credit entries (an array, or { entries } / { credits })`);
-  if (base === null) throw new Error(`${rel(to)} does not exist: the staged credits are merged into the library's credits, which the Credits screen reads`);
+  if (base === null) return { to, doc: add, added: addList.length };
   const baseList = listOf(base);
   if (!baseList) throw new Error(`${rel(to)}: expected a list of credit entries`);
-  // The Credits screen groups by `category` (an entry without one falls under "Other"): the staged entries state
-  // none, so they take one here, after the id, where the library's own entries have it.
-  const categorised = addList.map((e) => (e.category !== undefined ? e : Object.fromEntries(Object.entries(e).flatMap(([k, v]) => (k === 'id' ? [[k, v], ['category', STAGED_CREDITS_CATEGORY]] : [[k, v]])))));
   const seen = new Set(baseList.map((e) => JSON.stringify(e)));
-  const fresh = categorised.filter((e) => !seen.has(JSON.stringify(e)));
+  const fresh = addList.filter((e) => !seen.has(JSON.stringify(e)));
   const merged = Array.isArray(base) ? [...base, ...fresh] : { ...base, [Array.isArray(base.entries) ? 'entries' : 'credits']: [...baseList, ...fresh] };
   return { to, doc: merged, added: fresh.length };
 }

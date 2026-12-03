@@ -130,15 +130,11 @@ async function main(): Promise<void> {
   // The credits: every entry of the staged credits is in the library's credits, field for field.
   const stagedRoot = arg('staged');
   if (stagedRoot) {
-    type Credits = { entries: { id: string; category?: string }[] };
+    type Credits = { entries: { id: string }[] };
     const stagedCredits = JSON.parse(await fs.readFile(path.join(stagedRoot, 'credits.json'), 'utf8')) as Credits;
     const live = (await fsDefSource(defsRoot).read('visuals/credits.json')) as Credits | undefined;
-    // field for field but for the group of the Credits screen, which the merge adds (activate.mjs)
-    const bare = (e: { id: string; category?: string }): string => JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'category')));
-    const have = new Set((live?.entries ?? []).map(bare));
-    const missing = stagedCredits.entries.filter((e) => !have.has(bare(e))).map((e) => e.id);
-    const ungrouped = (live?.entries ?? []).filter((e) => e.category === undefined).map((e) => e.id);
-    if (ungrouped.length) failures.push(`credits: entries without a category in visuals/credits.json (${ungrouped.join(', ')})`);
+    const have = new Set((live?.entries ?? []).map((e) => JSON.stringify(e)));
+    const missing = stagedCredits.entries.filter((e) => !have.has(JSON.stringify(e))).map((e) => e.id);
     const ids = (live?.entries ?? []).map((e) => e.id);
     const twice = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
     out['credits'] = { staged: stagedCredits.entries.length, library: ids.length, missing, twice };
