@@ -30,5 +30,12 @@ export const REST_ROLLING_TIME = 0.25;
 export const OUTCOME_POSITION_TOLERANCE = 2e-4;
 export const OUTCOME_VELOCITY_TOLERANCE = 2e-4;
 export const OUTCOME_ANGLE_TOLERANCE = 2e-5;
+/**
+ * How long the island goes on following what a replica holds of a member after a threshold outcome of it, or
+ * after it was cut from a member that broke, s (`IslandImpl.followOps`, `Island.compactOutcomes`): what broke
+ * once breaks again within the second, and a piece that is still followed then is told by its leaves, not whole.
+ * No number of the flight: it decides the form of an outcome only.
+ */
+export const OUTCOME_FOLLOW_TIME = 1;
 /** A blast reaches another vessel of the island when it changes its velocity by at least this much, m/s. */
 export const EXPLOSION_REACH_MIN_DELTA_V = 0.001;

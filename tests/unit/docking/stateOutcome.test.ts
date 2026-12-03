@@ -56,7 +56,6 @@ function fly(closing: number, gap: number, ticks: number, compact: boolean): Run
         run.compact++;
         run.compactBytes += o.body.member.length;
         expect(compact).toBe(true);
-        expect(o.body.outcomes).toEqual([]);
       } else run.wholeBytes += o.body.member.length;
       // THE PROOF: after the outcome of this control tick, in whichever form, the replica's member IS the server's.
       if (server.member(o.vesselId)) expect(sameMember(server, replica, o.vesselId), `${closing} m/s, tick +${i}, ${isStateOutcome(o.body.member) ? 'state' : 'whole'} outcome`).toBeNull();
@@ -76,7 +75,7 @@ describe('the state-only outcome of a contact', () => {
     ['a crash at 10 m/s', 10, 2, 480],
     ['a hypervelocity impact at 300 m/s', 300, 20, 120],
   ] as const) {
-    it(`${name}: a replica that applies the state form holds the member to the bit, as one that applied the whole member; a member whose parts changed is still sent whole`, () => {
+    it(`${name}: a replica that applies the state form holds the member to the bit, as one that applied the whole member; a member that broke and the pieces cut from it are told in the form too (the island follows the split: breakupOutcomes.test.ts)`, () => {
       const whole = fly(closing, gap, ticks, false);
       const compact = fly(closing, gap, ticks, true);
       expect(whole.compact).toBe(0);
@@ -90,7 +89,11 @@ describe('the state-only outcome of a contact', () => {
       if (closing < 1) {
         expect(compact.compact).toBe(compact.outcomes);
         expect(meanCompact).toBeLessThan(0.2 * meanWhole);
-      } else expect(compact.outcomes - compact.compact).toBeGreaterThan(0);
+      } else {
+        // A break: the vessel that broke (its outcome names the threshold kinds) and the pieces born of it are in the form.
+        expect(compact.compact).toBeGreaterThan(0.5 * compact.outcomes);
+        expect(compact.compactBytes + compact.wholeBytes).toBeLessThan(0.5 * whole.wholeBytes);
+      }
       // Both replicas end in the server's state (the two servers are one flight: the form is no input of it).
       expect(compact.hashes[compact.hashes.length - 1]).toBe(whole.hashes[whole.hashes.length - 1]);
     });

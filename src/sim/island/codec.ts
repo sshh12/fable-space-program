@@ -24,7 +24,7 @@ import type { ControlInputs } from '@/core/contracts/controls';
 import type { Vec3 } from '@/core/math/vec3';
 import { hashLibrary } from '@/core/defs/hash';
 import { TICKS_PER_SECOND } from '../clock';
-import { decodeVessel, encodeVessel, hashBytes, libraryResolver, VesselDecodeError, type DefResolver, type Vessel } from '../vessel';
+import { decodeVessel, encodeVessel, hashBytes, libraryResolver, rebuildStructure, VesselDecodeError, type DefResolver, type Vessel } from '../vessel';
 import { Reader, Writer } from '../vessel/codec';
 import { poseLeaves, sameLeaf, setVesselLeaves, vesselLeaves } from '../vessel/leaves';
 import type { IslandCommand, IslandDeps, IslandInit, IslandInput, IslandTimer, MemberMode, ReservationState, StepMode } from './api';
@@ -478,6 +478,8 @@ export function encodeStateOutcome(island: IslandImpl, rec: Rec, twin: Vessel): 
   }
   // The proof, before it is reported: the twin with these leaves IS the member, in the vessel codec's bytes.
   setVesselLeaves(twin, indices, values);
+  // (And its structure is made again of them, as `applyStateBytes` makes a replica's: what it holds from here.)
+  rebuildStructure(twin);
   const defsHash = defsHashOf(island.deps);
   if (!sameBytes(encodeVessel(twin, { defsHash, labels: false }), encodeVessel(rec.vessel, { defsHash, labels: false }))) return null;
   return b.done();
@@ -515,6 +517,11 @@ export function applyStateBytes(island: IslandImpl, rec: Rec, bytes: Uint8Array)
   const have: number[] = [];
   if (vesselLeaves(rec.vessel, have) !== shape || have.length !== count) throw new IslandOpError('format', `the state outcome of "${rec.vessel.id}" is of a vessel of another shape (${count} numbers there, ${have.length} here)`);
   setVesselLeaves(rec.vessel, indices, values);
+  // THE STRUCTURE IS MADE AGAIN OF THE NEW LEAVES, as a decoded vessel's is (its carried state is kept: it has the
+  // structure's lengths). The cache is derived from the parts AND from leaves a threshold changes (a crew that
+  // was lost counts for no command authority, no seat): a holder that kept the old one stepped another vessel
+  // than the sender's from here (found by island-core's seeded entries when the form first carried `crewLost`).
+  rebuildStructure(rec.vessel);
   rec.previous = null;
   rec.revision = items.revision;
   setMember(rec, items);

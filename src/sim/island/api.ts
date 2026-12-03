@@ -249,9 +249,12 @@ export type IslandOp = Extract<IslandOpBody, { op: 'split' | 'destroy' | 'add' |
  * state form (`encodeStateOutcome`: a first byte 0, which no whole member's blob has; then the tick, the
  * island's items about the member, the shape of its vessel, and the leaves by which it differs from what a
  * replica holds, the pose always). `isStateOutcome(member)` tells the two apart. Written, with
- * `Island.compactOutcomes`, for a member that is due an outcome without a threshold kind and of which the
- * island knows what a replica holds; `outcomes` is then empty. A replica applies it at its stamp like every
- * outcome; `IslandOpError` 'tick' on an island at another tick, 'format' on a member of another shape.
+ * `Island.compactOutcomes`, for a member that is due an outcome and of which the island knows what a replica
+ * holds: a member in contact, a member under the threshold watch, and A PIECE BORN OF A BREAK of either (the
+ * island follows what a replica makes of the step's `split` and `destroy`: `IslandImpl.followOps`); `outcomes`
+ * names the threshold kinds as in every outcome. A replica applies it at its stamp like every outcome (and
+ * makes the vessel's structure again of the new leaves, as a decoded vessel's is made); `IslandOpError` 'tick'
+ * on an island at another tick, 'format' on a member of another shape.
  * UNLIKE A WHOLE MEMBER IT IS A DIFFERENCE AGAINST WHAT THE REPLICA HOLDS: a sender must not drop one in favour
  * of a later one; a sender that does not deliver one says so (`Island.replicaLost`) and the member's next
  * outcome is whole.
@@ -706,6 +709,8 @@ export interface Island {
    * exactly since it left. Of such a member a replica holds what it stepped alone, which is the server's state
    * within the reconciliation tolerances and not to the bit (whoever compares two islands compares such a
    * member by them). A read; not state: an island restored from its bytes follows nobody until the next touch.
+   * (False for a member the island follows under the threshold watch alone, `compactOutcomes`: a replica holds
+   * that one to the bit.)
    */
   inContact(vesselId: string): boolean;
   /**
@@ -713,12 +718,23 @@ export interface Island {
    * otherwise. A host's setting like `recordOps` (not state; false until the sender keeps the one rule of the
    * form: none is dropped). With it the island also knows what a replica holds of a member FROM THE TICK IT
    * ENTERS A CONTACT (its state before that step), so a first touch is told in the compact form, and a pair
-   * that only passes through the margin is not told at all.
+   * that only passes through the margin is not told at all. AND IT FOLLOWS THE BREAK-UPS (builder 3): a member
+   * under the threshold watch has a twin before anything breaks; the twin takes every `split` and `destroy` of
+   * a step as a replica applies them (its pieces are what the replica holds of the server's pieces; the
+   * replica's own blast pushes the other twins), a stage command and the switches of the helm likewise; so the
+   * pieces of a break, and the vessel that broke, are told in the state form. Whole stays: a member the replica
+   * HELD ON THE BODY that a contact broke loose (its hold and anchor are no numbers), a member whose shape a
+   * threshold changed otherwise (a canopy's state, a rest on the ground), a member that broke without a twin
+   * (no watch and no contact before the step that broke it) with its pieces and whatever its explosion pushed.
+   * Cost while it is on: one predicting step per followed member per tick, one member blob made and read when
+   * a member comes under the watch or into a contact.
    */
   compactOutcomes: boolean;
   /**
    * The sender did not deliver an outcome of this member (or the replica is not what the island was told it
-   * is): the island no longer knows what a replica holds of it, and the member's next outcome is whole.
+   * is): the island no longer knows what a replica holds of it, NOR OF ANY MEMBER WHOSE TWIN WAS CUT FROM ITS
+   * TWIN while both are followed (a piece of a break after the undelivered outcome), and the next outcome of
+   * each is whole. (A piece that is no longer followed is not reached: tell the island of it by its own id.)
    */
   replicaLost(vesselId: string): void;
   setPairHook(hook: PairHook): void;

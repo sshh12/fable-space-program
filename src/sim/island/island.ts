@@ -21,10 +21,11 @@ import { rcsTranslationActive } from '../control/allocation';
 import { collidersOf } from '../vessel/collide/colliders';
 import { planCollision } from '../contact/damage';
 import { makePairPass, type PairPass } from '../contact/pass';
-import { EXPLOSION_REACH_MIN_DELTA_V, IMPACT_TIME, OUTCOME_ANGLE_TOLERANCE, OUTCOME_POSITION_TOLERANCE, OUTCOME_VELOCITY_TOLERANCE } from '../contact/tuning';
+import { EXPLOSION_REACH_MIN_DELTA_V, IMPACT_TIME, OUTCOME_ANGLE_TOLERANCE, OUTCOME_FOLLOW_TIME, OUTCOME_POSITION_TOLERANCE, OUTCOME_VELOCITY_TOLERANCE } from '../contact/tuning';
 import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '../dynamics/failure';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
 import { eventPartId, findPartByKey, partKeyOf } from '../vessel/ids';
+import { vesselLeaves } from '../vessel/leaves';
 import { computeMassProps } from '../vessel/massProps';
 import { armPort } from '../vessel/modules/dockingPortState';
 import { applyImpulse, separateVessel } from '../vessel/split';
@@ -198,6 +199,9 @@ function hasArmedEngine(v: Vessel): boolean {
 }
 
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const FOLLOW_TICKS = Math.round(OUTCOME_FOLLOW_TIME * TICKS_PER_SECOND);
+const sameNumbers = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+const sameStrings = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 /** The canonical order of inputs (ARCHITECTURE 6.1): tick, account id, sequence. */
 export const inputOrder = (a: IslandInput, b: IslandInput): number => a.tick - b.tick || byId(a.accountId, b.accountId) || a.seq - b.seq;
 const pairKey = (a: string, b: string): string => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
@@ -218,6 +222,19 @@ interface Shadow {
   reference: ReferenceOrbit | null;
   bodyId: string;
   ok: boolean;
+  /** The tick the twin is a state of (one made inside a step from a state of the step's end is not stepped in that step). */
+  tick: number;
+  /** The member took the sub-stepped path with another while it was followed: a replica holds it within the tolerances, not to the bit (`inContact`). */
+  touch: boolean;
+  /** The separations the twin made by itself in its last step: a replica's own copies, which the server's report of them does not make again (`followOps`). */
+  own: readonly StructuralRecord[] | null;
+  /** The member whose twin this one was cut from by a reported operation: what is not known of the one is not known of the other (`replicaLost`). */
+  from: Rec | null;
+  /** The member's controls and helm seat as the step under way began with them (a member that leaves inside the step loses its seat; a replica stepped it with them). */
+  controls: ControlInputs | null;
+  seat: Seat | null;
+  /** The tick until which the member is followed whatever else holds (`OUTCOME_FOLLOW_TIME` after a threshold outcome or a break it was cut by). */
+  until: number;
 }
 
 /** What a group's collisions leave to do once its vessels' steps are closed (`IslandImpl.collide`). */
@@ -1083,7 +1100,9 @@ export class IslandImpl implements Island {
     this.nascentPairs = this.nascentPairs.filter((p) => p.a !== id && p.b !== id);
     this.clearingPairs = this.clearingPairs.filter((p) => p.a !== id && p.b !== id);
     if (this.captures.length > 0) dockingMemberGone(this, id);
-    this.shadows.delete(rec);
+    // (A member that leaves inside a step is followed to the step's end where the island follows the break-ups: a
+    // replica stepped its copy to the new tick and destroyed it there, and that copy's blast pushed the others: `followOps`.)
+    if (!(this.midStep && this.following())) this.shadows.delete(rec);
   }
 
   // -------------------------------------------------------------------------------- rails machinery
@@ -1396,6 +1415,15 @@ export class IslandImpl implements Island {
       const seat = this.seatFor(rec);
       if (seat) this.updateSasHold(rec, seat);
     }
+    // What a replica steps each followed member under, as this step begins (`followOps`), and where the step's operations begin.
+    const follow = this.following();
+    const opMark = this.report.ops.length;
+    if (follow) {
+      for (const [rec, s] of this.shadows) {
+        s.controls = this.controlsOf(rec);
+        s.seat = this.seatFor(rec);
+      }
+    }
     const groups = this.pairGroups();
     // Members in id order; vessels a step brings into being are stepped once in the same tick, after them.
     const turn = this.active.slice();
@@ -1440,6 +1468,8 @@ export class IslandImpl implements Island {
     if (this.captures.length > 0) dockingTail(this, (a, b) => this.hook === this.pass && this.pass.softClamped(a, b));
     for (const rec of this.active.slice()) if (!rec.removed && rec.vessel.links.length > 0) strainOf(this, rec);
     if (this.tick % CONTROL_TICKS === 0) this.upkeep();
+    // The twins take the step's operations as a replica takes them at this tick: after its own step, in the report's order.
+    if (follow) this.followOps(opMark);
     let touched: Set<Rec> | null = null;
     if (this.contactGroups.length > 0 || this.shadows.size > 0) {
       // CONTACT IS THE AUTHORITATIVE ISLAND'S ALONE (`pairGroups`): a replica steps every member as if no other were
@@ -1469,24 +1499,43 @@ export class IslandImpl implements Island {
       for (const rec of this.recs) {
         const outcomes = this.outcomes.get(rec);
         if (!outcomes) continue;
-        const follow = touched !== null && touched.has(rec) && rec.vessel.hold === null;
-        // THE STATE-ONLY FORM where it is exact (`compactOutcomes`, `StateOp`): no threshold kind, a shadow that is
-        // what a replica holds, and the shadow with the stated leaves IS the member in the vessel codec's bytes.
+        const inTouch = touched !== null && touched.has(rec);
+        // (Followed on: a member still in contact; and, where the island follows the break-ups, one under the threshold watch.)
         const s = this.shadows.get(rec);
-        const state = this.compactOutcomes && outcomes.length === 0 && s !== undefined && s.ok && rec.vessel.hold === null && this.shadowKept(rec, s) ? encodeStateOutcome(this, rec, s.rec.vessel) : null;
+        const until = follow && outcomes.length > 0 ? this.tick + FOLLOW_TICKS : (s?.until ?? 0);
+        const keep = rec.vessel.hold === null && (inTouch || (follow && ((rec.thresholdWatch && rec.mode === 'integrated') || until > this.tick)));
+        // THE STATE-ONLY FORM where it is exact (`compactOutcomes`, `StateOp`): a shadow that is what a replica holds,
+        // and the shadow with the stated leaves IS the member in the vessel codec's bytes. A threshold kind is told
+        // so only where the island follows what a replica made of the operations that came with it (`followOps`).
+        const state = this.compactOutcomes && (outcomes.length === 0 || follow) && s !== undefined && s.ok && rec.vessel.hold === null && this.shadowKept(rec, s) ? encodeStateOutcome(this, rec, s.rec.vessel) : null;
         if (state !== null) {
           this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member: state }, checksum: checksumOfVessel(rec.vessel) });
           // (The shadow has taken the same leaves: it is the member, and goes on as what the replica holds.)
-          if (!follow) this.shadows.delete(rec);
+          if (!keep) this.shadows.delete(rec);
+          else {
+            s!.touch = inTouch;
+            s!.until = until;
+          }
           continue;
         }
         const member = encodeMember(this, rec);
         this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member }, checksum: checksumOfVessel(rec.vessel) });
         // What the replica holds of this member from here: the blob. One still in contact is followed from it.
-        if (follow) this.shadowFrom(rec, member);
-        else this.shadows.delete(rec);
+        if (keep) {
+          const next = this.shadowFrom(rec, member);
+          next.touch = inTouch;
+          next.until = until;
+        } else this.shadows.delete(rec);
       }
       this.outcomes.clear();
+    }
+    // UNDER THE THRESHOLD WATCH a member is followed before anything breaks (`following`): what a replica holds of it
+    // is the member as it stands (nothing is due of it), stepped alone from here; the step that breaks it then has a
+    // twin to cut, and its pieces are told in the state form.
+    if (follow && this.tick % CONTROL_TICKS === 0) {
+      for (const rec of this.active) {
+        if (rec.thresholdWatch && rec.mode === 'integrated' && rec.vessel.hold === null && !this.shadows.has(rec) && !this.outcomes.has(rec)) this.shadowFrom(rec, encodeMember(this, rec));
+      }
     }
     return this.end();
   }
@@ -1509,10 +1558,14 @@ export class IslandImpl implements Island {
    * does not move it.)
    */
   private contactOutcomes(touched: Set<Rec>, controlTick: boolean): void {
+    const follow = this.following();
     for (const r of touched) {
-      if (r.removed || r.vessel.hold !== null) this.shadows.delete(r);
-      if (r.removed || r.vessel.hold !== null || this.outcomes.has(r)) continue;
+      // (A member held on the body is told nothing for contact; where the island follows the break-ups its twin is kept
+      // while it is touched, for what a contact may break of it.)
+      if (r.removed || (r.vessel.hold !== null && !follow)) this.shadows.delete(r);
       const s = this.shadows.get(r);
+      if (s) s.touch = true;
+      if (r.removed || r.vessel.hold !== null || this.outcomes.has(r)) continue;
       if (!s || !s.ok || !this.shadowHolds(r, s, false)) this.outcomes.set(r, []);
     }
     if (!controlTick) return;
@@ -1520,7 +1573,9 @@ export class IslandImpl implements Island {
       if (touched.has(r)) continue;
       // It left the sub-stepped path (or the island): what the replica holds of it is put right once, and let go.
       if (!r.removed && r.vessel.hold === null && !this.outcomes.has(r) && (!s.ok || !this.shadowHolds(r, s, true))) this.outcomes.set(r, []);
-      if (!this.outcomes.has(r)) this.shadows.delete(r);
+      // (Kept under the threshold watch where the island follows the break-ups: the twin of a member that may break next.)
+      if (!this.outcomes.has(r) && !(follow && !r.removed && r.vessel.hold === null && ((r.thresholdWatch && r.mode === 'integrated') || s.until > this.tick))) this.shadows.delete(r);
+      else s.touch = false;
     }
   }
 
@@ -1542,33 +1597,224 @@ export class IslandImpl implements Island {
   }
 
   /** Begin (again) to follow what a replica holds of a member: the member an outcome's blob states. */
-  private shadowFrom(rec: Rec, member: Uint8Array): void {
-    const vessel = memberVessel(this, member);
-    const twin = this.newRec(vessel, { bornTick: rec.bornTick });
+  private shadowFrom(rec: Rec, member: Uint8Array): Shadow {
+    return this.shadowOf(rec, memberVessel(this, member), rec.bornTick, null);
+  }
+
+  /** Follow `vessel` as what a replica holds of the member `rec` (a state of the island's tick; `from`: the member it was cut from). */
+  private shadowOf(rec: Rec, vessel: Vessel, bornTick: number, from: Rec | null): Shadow {
+    const twin = this.newRec(vessel, { bornTick });
     twin.env.sunDir = vessel.sun.dir;
     twin.env.sunVisibility = vessel.sun.visibility;
-    this.shadows.set(rec, { rec: twin, parts: vessel.parts.length, id: vessel.id, reference: this.reference, bodyId: this.bodyId, ok: true });
+    const s: Shadow = { rec: twin, parts: vessel.parts.length, id: vessel.id, reference: this.reference, bodyId: this.bodyId, ok: true, tick: this.tick, touch: false, own: null, from, controls: this.controlsOf(rec), seat: this.seatFor(rec), until: from !== null ? this.tick + FOLLOW_TICKS : 0 };
+    this.shadows.set(rec, s);
+    return s;
+  }
+
+  /**
+   * THE ISLAND FOLLOWS WHAT A REPLICA MAKES OF A BREAK-UP (`compactOutcomes`, an authoritative island that records
+   * its operations and runs the pass). Then a shadow is not only stepped as a replica steps its member: it takes
+   * every operation of the step a replica applies to that member (`followOps`), so that a piece born of a break
+   * has a shadow too and is told in the state form like any other member.
+   */
+  private following(): boolean {
+    return this.compactOutcomes && this.recordOps && this.mode === 'authoritative' && this.hook === this.pass;
   }
 
   /** One step of every shadow, as a replica steps the member it stands for: alone, in the predict mode, under the member's controls. */
   private stepShadows(ut0: number, dt: number): void {
-    for (const [rec, s] of this.shadows) {
+    const follow = this.following();
+    for (const [rec, s] of Array.from(this.shadows)) {
       if (!s.ok) continue;
+      // (A twin made inside this step from a state of its end, `blast`: it is at the new tick already.)
+      if (s.tick !== this.tick) continue;
       const v = rec.vessel;
       const twin = s.rec.vessel;
-      // The structure, the frame, the rest on the body: where one of them changed, the replica is told the member whole.
-      if (rec.removed || v.hold !== null || v.parts.length !== s.parts || v.id !== s.id || this.reference !== s.reference || this.bodyId !== s.bodyId) {
+      s.own = null;
+      // The frame, the rest on the body: where one of them changed, the replica is told the member whole. And the
+      // structure, unless the shadow follows the operations that change it (judged then when they are applied).
+      if (this.reference !== s.reference || this.bodyId !== s.bodyId || (!follow && (rec.removed || v.hold !== null || v.parts.length !== s.parts || v.id !== s.id))) {
         s.ok = false;
         continue;
       }
       const env = this.envAt(s.rec, ut0);
       if (this.tick % SUN_SAMPLE_TICKS === 0) this.refreshSun(s.rec, ut0);
       // (The hold direction is the helm's, made at the head of a step from the member's own state: the replica's from its own.)
-      const seat = this.seatFor(rec);
+      const seat = follow ? s.seat : this.seatFor(rec);
       if (seat) this.updateSasHold(s.rec, seat);
-      const res = stepVessel(twin, env, this.controlsOf(rec), dt, { mode: 'predict', records: true });
+      const res = stepVessel(twin, env, follow && s.controls !== null ? s.controls : this.controlsOf(rec), dt, { mode: 'predict', records: true });
       twin.age = (this.tick + 1 - s.rec.bornTick) / TICKS_PER_SECOND;
-      if (res.spawned.length > 0 || twin.parts.length !== s.parts || twin.id !== s.id || twin.destroyed || twin.hold !== null) s.ok = false;
+      s.tick = this.tick + 1;
+      if (twin.id !== s.id || twin.destroyed || (!follow && (twin.hold !== null || res.spawned.length > 0))) s.ok = false;
+      else if (res.spawned.length > 0) {
+        // A SEPARATION THE REPLICA MAKES BY ITSELF (a stage sequence on its timer): the server's step made the same one,
+        // and each piece is followed as the replica has it: made inside the parent's step and stepped once in this tick.
+        s.own = res.records ?? null;
+        s.parts = twin.parts.length;
+        for (const piece of res.spawned) {
+          const child = this.byVesselId.get(piece.id);
+          if (!child || child.removed || this.shadows.has(child)) continue;
+          const t = this.shadowOf(child, piece, this.tick, rec);
+          const pieceEnv = this.envAt(t.rec, ut0);
+          if (this.tick % SUN_SAMPLE_TICKS === 0) this.refreshSun(t.rec, ut0);
+          const r2 = stepVessel(piece, pieceEnv, this.controlsOf(child), dt, { mode: 'predict', records: true });
+          piece.age = 1 / TICKS_PER_SECOND;
+          t.tick = this.tick + 1;
+          if (r2.spawned.length > 0 || piece.id !== t.id || piece.destroyed || piece.hold !== null) t.ok = false;
+        }
+      } else if (!follow && twin.parts.length !== s.parts) s.ok = false;
+    }
+  }
+
+  /** The impulse a replica's blast gives a vessel it holds (the rule of `blast`, on the replica's copy), or null when it does not reach it. */
+  private blastOn(v: Vessel, ev: Extract<SimEvent, { type: 'explosion' }>): Vec3 | null {
+    const impulse = (ev.energy / EXPLOSION_ENERGY_PER_KG) * this.deps.rules.contact.explosionImpulsePerKg;
+    if (!(v.mp.mass > 0)) computeMassProps(v);
+    if (!(v.mp.mass > 0)) return null;
+    const area = presentedArea(v);
+    const com = v3.add(v.r, quat.rotate(v.q, v.mp.com));
+    const d = v3.sub(com, ev.posRoot);
+    const l = v3.len(d);
+    const dist = Math.max(l, Math.sqrt(area / Math.PI));
+    const push = Math.min((impulse * area) / (4 * Math.PI * dist * dist), EXPLOSION_MAX_DELTA_V * v.mp.mass);
+    if (push < EXPLOSION_REACH_MIN_DELTA_V * v.mp.mass) return null;
+    const dir = l > 1e-6 ? v3.scale(d, 1 / l) : quat.rotate(v.q, { x: 0, y: 1, z: 0 });
+    return v3.scale(dir, push);
+  }
+
+  /**
+   * THE SHADOWS TAKE THE STEP'S OPERATIONS AS A REPLICA DOES (`following`; the lead's order of 2026-12-03: the first
+   * burst of a break-up). A replica steps its members alone to the new tick and then applies the operations
+   * stamped with it in the order of the report (docs/handoff/island-core.md 1.4): a `split` it did not make
+   * itself cuts its copy of the member, a `destroy` destroys the parts of its copy and its blast pushes the other
+   * members it holds. The same is done here on the twins, with the vessel code's own functions from the twin's
+   * own state, exactly as `applyIslandOp` does it on a replica: the pieces a twin is cut into are what the replica
+   * holds of the server's pieces of the same ids, and each is followed from its birth. So a piece born of a break
+   * whose state the server's contact, its ground or a blast then changed is told by the leaves in which it differs
+   * (`encodeStateOutcome`, with its proof), not whole.
+   *
+   * WHAT STAYS UNKNOWN, AND IS TOLD WHOLE: a piece cut from a member that was not followed when it broke (no
+   * threshold watch and no contact before the step that broke it: the replica cut its piece from a state held at
+   * its limits which the island has no copy of); a member that an explosion of such a member pushed; a piece
+   * whose twin does not come out with the stated ids or parts; every member of an operation that is neither a
+   * `split` nor a `destroy` (a capture, a release, a hard dock: the vessel's ports and structure change).
+   */
+  private followOps(from: number): void {
+    const ops = this.report.ops;
+    const byId = new Map<string, Shadow>();
+    for (const s of this.shadows.values()) if (s.ok) byId.set(s.rec.vessel.id, s);
+    const born: { s: Shadow; id: string }[] = [];
+    const cut = (piece: Vessel, parent: Shadow, source: Rec | null): void => {
+      // (As `adopt` on a replica: born at the tick it stands at, with the sun sample of the vessel it left. Its structure
+      // is made here: a replica makes it when it next looks at the piece, at the latest at the control tick that tells it,
+      // and the state that is ordered like the structure, `Vessel.carried`, begins the same whenever it is made.)
+      structureOf(piece);
+      const twin = this.newRec(piece, { bornTick: this.tick });
+      twin.env.sunDir = piece.sun.dir;
+      twin.env.sunVisibility = piece.sun.visibility;
+      const t: Shadow = { rec: twin, parts: piece.parts.length, id: piece.id, reference: parent.reference, bodyId: parent.bodyId, ok: true, tick: this.tick, touch: false, own: null, from: source, controls: null, seat: null, until: this.tick + FOLLOW_TICKS };
+      byId.set(piece.id, t);
+      born.push({ s: t, id: piece.id });
+    };
+    for (let k = from; k < ops.length && byId.size > 0; k++) {
+      const op = ops[k]!;
+      const b = op.body;
+      if (op.tick !== this.tick || b.op === 'outcome') continue;
+      const s = byId.get(op.vesselId);
+      const source = this.opSource.get(op) ?? null;
+      if (b.op !== 'split' && b.op !== 'destroy') {
+        if (s) s.ok = false;
+        continue;
+      }
+      if (!s || !s.ok) {
+        // An explosion of a member the island does not follow: how a replica's copy of it pushed the others is not known.
+        if (b.op === 'destroy' && source !== null) for (const other of this.pushedBy.get(source) ?? []) this.voidShadow(other);
+        continue;
+      }
+      const twin = s.rec.vessel;
+      try {
+        if (b.op === 'split') {
+          // The replica's own copy (a separation on its timer, made by its own step: `applyReported` does not make it again).
+          if (s.own !== null && s.own.some((r) => r.op === 'split' && r.vesselId === op.vesselId && sameNumbers(r.cut, b.cutJoints) && sameStrings(r.newVesselIds, b.newVesselIds))) continue;
+          for (const i of b.cutJoints) if (!(i >= 0 && i < twin.parts.length) || twin.parts[i]!.parent < 0) throw new Error('joint');
+          const ctx: StepContext = { ut: this.ut, env: this.envAt(s.rec, this.ut), instant: false, events: [], spawned: [] };
+          const created = separateVessel(twin, b.cutJoints, [], ctx);
+          if (!sameStrings(created.map((x) => x.id), b.newVesselIds)) throw new Error('ids');
+          for (const piece of created) cut(piece, s, source);
+          structureOf(twin);
+        } else {
+          for (const i of b.parts) if (!(i >= 0 && i < twin.parts.length)) throw new Error('part');
+          const ctx: StepContext = { ut: this.ut, env: this.envAt(s.rec, this.ut), instant: false, events: [], spawned: [] };
+          destroyParts(twin, b.parts, b.cause, ctx);
+          for (const piece of ctx.spawned) cut(piece, s, source);
+          // The replica's blast, from the state its copy was destroyed in: on every other vessel it holds.
+          for (const ev of ctx.events) {
+            if (ev.type !== 'explosion') continue;
+            for (const t of byId.values()) {
+              const v = t.rec.vessel;
+              if (t === s || !t.ok || v.hold !== null || v.destroyed || v.parts.length === 0 || ctx.spawned.includes(v)) continue;
+              const j = this.blastOn(v, ev);
+              if (j !== null) applyImpulse(v, j.x, j.y, j.z);
+            }
+            // A member the replica holds to the bit (not followed, nothing due) that ITS blast reaches where the server's did
+            // not: it is followed from here, and told.
+            for (const other of this.recs.slice()) {
+              const v = other.vessel;
+              if (other === source || other.removed || this.shadows.has(other) || this.outcomes.has(other) || byId.has(v.id) || v.hold !== null || v.destroyed || v.parts.length === 0) continue;
+              this.fresh(other);
+              if (this.blastOn(v, ev) === null) continue;
+              const t = this.shadowFrom(other, encodeMember(this, other));
+              const j = this.blastOn(t.rec.vessel, ev)!;
+              applyImpulse(t.rec.vessel, j.x, j.y, j.z);
+              byId.set(v.id, t);
+              this.outcomes.set(other, []);
+            }
+          }
+          if (twin.destroyed || twin.parts.length === 0) {
+            s.ok = false;
+            byId.delete(op.vesselId);
+          } else structureOf(twin);
+        }
+        s.parts = twin.parts.length;
+      } catch {
+        // The twin does not take the operation as the server's member did: what a replica made of it is not known, nor of what it pushed.
+        s.ok = false;
+        if (source !== null) for (const other of this.pushedBy.get(source) ?? []) this.voidShadow(other);
+      }
+    }
+    // Each piece a twin was cut into is what a replica holds of the member of that id, when the island has one of the same parts.
+    for (const { s, id } of born) {
+      const rec = this.byVesselId.get(id);
+      if (s.ok && s.rec.vessel.id === id && rec && !rec.removed && !this.shadows.has(rec) && rec.vessel.parts.length === s.rec.vessel.parts.length) {
+        s.parts = s.rec.vessel.parts.length;
+        this.shadows.set(rec, s);
+      }
+    }
+    // A member that left inside the step was followed to here for what its end did to the others.
+    for (const [rec, s] of this.shadows) {
+      if (rec.removed) this.shadows.delete(rec);
+      else if (s.ok && (s.rec.vessel.parts.length !== rec.vessel.parts.length || s.rec.vessel.id !== rec.vessel.id)) s.ok = false;
+    }
+    this.opSource.clear();
+    this.pushedBy.clear();
+  }
+  /** The member each `destroy` of the step under way was made on, and the members each member's explosions pushed (`following`; empty between steps). */
+  private readonly opSource = new Map<AppliedOp, Rec>();
+  private readonly pushedBy = new Map<Rec, Rec[]>();
+
+  /** What a replica holds of a member is no longer known, nor of any member whose twin was cut from its twin: each is told whole next. */
+  private voidShadow(rec: Rec): void {
+    const s = this.shadows.get(rec);
+    if (s) s.ok = false;
+    const lost = new Set<Rec>([rec]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const [r, t] of this.shadows) {
+        if (!t.ok || t.from === null || !lost.has(t.from)) continue;
+        t.ok = false;
+        lost.add(r);
+        grew = true;
+      }
     }
   }
 
@@ -1789,9 +2035,11 @@ export class IslandImpl implements Island {
 
   /** The structural changes of a member's step as operations: each by the id the vessel had before it, stamped with the tick the step ends at. */
   private reportRecords(rec: Rec, records: readonly StructuralRecord[]): void {
+    const follow = this.following();
     for (const r of records) {
-      const op = opFromRecord(r, rec.slot);
-      this.pushOp({ tick: this.tick + 1, vesselId: r.vesselId, body: op, checksum: rec.vessel.destroyed || rec.vessel.parts.length === 0 ? null : checksumOfVessel(rec.vessel) });
+      const applied: AppliedOp = { tick: this.tick + 1, vesselId: r.vesselId, body: opFromRecord(r, rec.slot), checksum: rec.vessel.destroyed || rec.vessel.parts.length === 0 ? null : checksumOfVessel(rec.vessel) };
+      this.pushOp(applied);
+      if (follow) this.opSource.set(applied, rec);
     }
   }
 
@@ -1839,14 +2087,15 @@ export class IslandImpl implements Island {
 
   replicaLost(vesselId: string): void {
     const rec = this.byVesselId.get(vesselId);
-    const s = rec ? this.shadows.get(rec) : undefined;
-    if (s) s.ok = false;
+    // (And of every member whose twin was cut from this one's while both are followed: `voidShadow`.)
+    if (rec) this.voidShadow(rec);
   }
 
   inContact(vesselId: string): boolean {
     const rec = this.byVesselId.get(vesselId);
     if (!rec) return false;
-    if (this.shadows.has(rec)) return true;
+    // (A member followed under the threshold watch alone is the replica's to the bit: `Shadow.touch`.)
+    if (this.shadows.get(rec)?.touch === true) return true;
     for (const g of this.contactGroups) if (g.includes(rec)) return true;
     return false;
   }
@@ -1928,8 +2177,10 @@ export class IslandImpl implements Island {
     const results: StepResult[] = [];
     // WHAT A REPLICA HOLDS OF A MEMBER THAT ENTERS A CONTACT is the member as it stands now, before this step, stepped
     // alone from here (`compactOutcomes`): with it the first touch can be told in the state-only form.
-    if (this.compactOutcomes && this.recordOps && this.mode === 'authoritative' && this.hook === this.pass) {
-      for (const rec of group) if (rec.vessel.hold === null && !this.shadows.has(rec) && !this.outcomes.has(rec)) this.shadowFrom(rec, encodeMember(this, rec));
+    // (A member HELD ON THE BODY too: a replica holds it as it stands, and when the contact breaks it the replica's copy
+    // is what its `destroy` is applied to, and where its explosion pushes the others from: `followOps`.)
+    if (this.following()) {
+      for (const rec of group) if (!this.shadows.has(rec) && !this.outcomes.has(rec)) this.shadowFrom(rec, encodeMember(this, rec));
     }
     // A group in free fall takes the second-order sub-step (`StepOptions.pairFree`): no vessel of it is held on the
     // body, and none is within reach of the ground by its own probes (the lowest probe's clearance at its last step:
@@ -2102,7 +2353,11 @@ export class IslandImpl implements Island {
     for (const x of [v, ...pieces]) releaseHold(x, held);
     for (const e of ctx.events) this.report.events.push(e);
     if (ctx.records) {
-      for (const r of ctx.records) this.pushOp({ tick: inStep ? this.tick + 1 : this.tick, vesselId: r.vesselId, body: opFromRecord(r, rec.slot), checksum: checksumOfVessel(v) });
+      for (const r of ctx.records) {
+        const applied: AppliedOp = { tick: inStep ? this.tick + 1 : this.tick, vesselId: r.vesselId, body: opFromRecord(r, rec.slot), checksum: checksumOfVessel(v) };
+        this.pushOp(applied);
+        if (inStep && this.following()) this.opSource.set(applied, rec);
+      }
     }
     const whole = inStep && this.recordOps;
     for (const s of ctx.spawned) {
@@ -2154,6 +2409,19 @@ export class IslandImpl implements Island {
         const push = Math.min((impulse * area) / (4 * Math.PI * dist * dist), EXPLOSION_MAX_DELTA_V * v.mp.mass);
         if (push < EXPLOSION_REACH_MIN_DELTA_V * v.mp.mass) continue;
         const dir = l > 1e-6 ? v3.scale(d, 1 / l) : quat.rotate(v.q, { x: 0, y: 1, z: 0 });
+        if (inStep && this.following()) {
+          // WHAT A REPLICA HOLDS OF A MEMBER A BLAST REACHES is the member as it stands here, at the end of its step and
+          // before the push (nothing was due of it): its twin takes the replica's own blast when the step's operations
+          // are followed (`followOps`), where the source is followed too.
+          let list = this.pushedBy.get(source);
+          if (!list) this.pushedBy.set(source, (list = []));
+          list.push(other);
+          if (!this.shadows.has(other) && !this.outcomes.has(other) && this.shadows.get(source)?.ok === true) {
+            const s = this.shadowFrom(other, encodeMember(this, other));
+            s.tick = this.tick + 1;
+            s.rec.vessel.age = (this.tick + 1 - other.bornTick) / TICKS_PER_SECOND;
+          }
+        }
         this.wake(other);
         if (other.mode === 'rails') this.leaveRails(other);
         other.coastTime = 0;
@@ -2635,8 +2903,12 @@ export class IslandImpl implements Island {
   private carried: AdvanceReport = emptyReport();
 
   private applyNow(input: IslandInput): InputReceipt {
-    // (Whatever changes a member otherwise than its step under its controls does voids what is known of a replica's copy.)
-    if (input.kind !== 'controls') this.voidShadows();
+    // (Whatever changes a member otherwise than its step under its controls does voids what is known of a replica's copy:
+    // of every member; where the island follows the break-ups, of the member the input is about, `inputVoids`.)
+    if (input.kind !== 'controls') {
+      if (this.following()) this.inputVoids(input);
+      else this.voidShadows();
+    }
     const appliedTick = this.tick;
     const refuse = (reason: string): InputReceipt => ({ appliedTick, accepted: false, reason });
     const ok: InputReceipt = { appliedTick, accepted: true };
@@ -2665,7 +2937,17 @@ export class IslandImpl implements Island {
         if (!rec.controllable) return refuse(NO_AUTHORITY);
         const saved = this.report;
         this.report = emptyReport();
+        // What a replica holds of the commanded member (`following`): a replica executes the same command at this tick
+        // on its own copy. Where that copy is the member to the bit, so it is after the command, and the twin is made
+        // again of the member; where it is not (a member in contact, within the tolerances), the twin takes a command
+        // that sets a switch, and any other leaves the replica's copy unknown.
+        const s = this.following() ? this.shadows.get(rec) : undefined;
+        const exact = s !== undefined && s.ok && this.shadowIs(rec, s);
         const result = this.command(rec, input.command);
+        if (s !== undefined && result === null && this.shadows.get(rec) === s) {
+          if (exact && !rec.removed && rec.vessel.hold === null) this.shadowFrom(rec, encodeMember(this, rec)).touch = s.touch;
+          else if (!s.ok || !this.commandOnTwin(rec, s, input.command)) this.voidShadow(rec);
+        }
         const report = this.report;
         this.report = saved;
         const outcome: CommandOutcome = { accountId: input.accountId, seq: input.seq, vesselId: input.vesselId, tick: appliedTick, ok: result === null };
@@ -2803,6 +3085,83 @@ export class IslandImpl implements Island {
       case 'mergeAt':
         this.mergeTick = input.mergeTick;
         return ok;
+    }
+  }
+
+  /** What an input other than the levers leaves of what is known of the replicas' copies, where the island follows the break-ups (`following`). */
+  private inputVoids(input: IslandInput): void {
+    switch (input.kind) {
+      case 'controls':
+      case 'reference':
+      case 'rate':
+      case 'mergeAt':
+      case 'reservation':
+      case 'add':
+      case 'command':
+        // Nothing of another member's vessel, and of its own nothing a replica is not given the same way (a command is seen to where it is executed).
+        return;
+      case 'seat':
+      case 'helm':
+      case 'timer':
+      case 'remove': {
+        // Who steers the member, or that it is here: how a replica learns it is the host's.
+        const rec = this.rec(input.vesselId);
+        if (rec) this.voidShadow(rec);
+        return;
+      }
+      default:
+        this.voidShadows();
+    }
+  }
+
+  /** The twin is the member to the bit: the same shape, every leaf the same bits (`vesselLeaves`). */
+  private shadowIs(rec: Rec, s: Shadow): boolean {
+    const a: number[] = [];
+    const b: number[] = [];
+    if (vesselLeaves(rec.vessel, a) !== vesselLeaves(s.rec.vessel, b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+    return true;
+  }
+
+  /**
+   * A command executed on a member's twin as a replica executes it on its copy (`command`): a switch of the vessel;
+   * a stage or an abort, whose pieces are what the replica holds of the member's pieces of the same ids. False:
+   * the twin did not take it as the member did (or it is another command): the replica's copy is not known.
+   */
+  private commandOnTwin(rec: Rec, s: Shadow, c: IslandCommand): boolean {
+    const twin = s.rec.vessel;
+    switch (c.kind) {
+      case 'stage':
+      case 'abort': {
+        const env = this.envAt(s.rec, this.ut);
+        const res = c.kind === 'stage' ? fireNextStage(twin, env) : abortVessel(twin, env);
+        if (!res.ok || twin.id !== rec.vessel.id) return false;
+        for (const piece of res.spawned) {
+          const child = this.byVesselId.get(piece.id);
+          if (!child || this.shadows.has(child)) return false;
+          this.shadowOf(child, piece, this.tick, rec);
+        }
+        structureOf(twin);
+        s.parts = twin.parts.length;
+        return twin.parts.length === rec.vessel.parts.length;
+      }
+      case 'sas':
+        setSasEnabled(twin, c.on);
+        return true;
+      case 'sasMode':
+        setSasMode(twin, c.mode);
+        return true;
+      case 'rcs':
+        setRcsEnabled(twin, c.on);
+        return true;
+      case 'lights':
+        setLights(twin, !twin.lightsOn);
+        return true;
+      case 'fineControl':
+        setFineControl(twin, c.on);
+        return true;
+      default:
+        return false;
     }
   }
 
