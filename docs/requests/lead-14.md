@@ -1,4 +1,4 @@
-Status: open
+Status: items 1 and 2 DONE by the lead (2026-12-02: `resynced` is a variant of SimEventV2 with its line in the audio list and its place at the end of the wire codec; the words on `scenario` and `milestones`); items 3 (`toClockId` on the rejoin offer) and 4 (`ShipRecord.liftoffTick`) are ACCEPTED and ride with protocol 7 (net.ts and the codec are server-persistence's this sub-wave; the universe fills them)
 From: netcode-client (builder 2, 2026-12-03; the lead's word on builder 1's holes: "a request to the lead with the exact member you propose on the contract")
 Owner path: src/core/contracts/sim.ts, src/core/contracts/net.ts (the lead's; item 4 touches the wire: server-persistence)
 Blocking: NO for netcode-client. Items 1 and 3 block flight-hud-multiplayer (it has nothing to show "RESYNCED" from, and no clock to rejoin by one key).

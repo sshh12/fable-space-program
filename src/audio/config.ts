@@ -288,6 +288,7 @@ const EVENT_TYPES: Record<SimEventType, true> = {
   padReleased: true,
   clockChanged: true,
   rangeClearing: true,
+  resynced: true,
 };
 export const ALL_EVENT_TYPES = Object.keys(EVENT_TYPES) as SimEventType[];
 

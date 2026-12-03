@@ -56,4 +56,6 @@ export const simEvent: Codec<SimEvent> = union<SimEvent, 'type'>('type', {
   padReleased: { ...base, siteId: id, padId: id, reason: enumOf(['cleared', 'rolledBack', 'safed'] as const) },
   clockChanged: { ...base, clockId: nullable(id), rate: f64, reason: nullable(text) },
   rangeClearing: { ...base, otherVesselId: id, active: bool },
+  // Made by a network client for its own HUD; no server sends it. Appended last: every earlier wire code holds.
+  resynced: { ...base, size: f64, cause: enumOf(['correction', 'island'] as const) },
 });

@@ -884,7 +884,15 @@ export type SimEventV2 =
   /** The viewer's clock changed (rate, kind, membership, a fork); `reason` is the sentence the HUD shows, null for the pilot's own request. */
   | (EventBase & { type: 'clockChanged'; clockId: string | null; rate: number; reason: string | null })
   /** U5: the server is pushing this vessel clear of `otherVesselId` ("RANGE: CLEARING"); `active` false = clearance reached. */
-  | (EventBase & { type: 'rangeClearing'; otherVesselId: string; active: boolean });
+  | (EventBase & { type: 'rangeClearing'; otherVesselId: string; active: boolean })
+  /**
+   * The session replaced what it drew of `vesselId` by more than the blend carries (ARCHITECTURE 13.5: 5 m):
+   * the HUD says RESYNCED. `size` m; `cause`: a correction of the predicting replica ('correction') or the
+   * island sent again by the server ('island'). ONLY a network session emits it, and it is made by the
+   * client: no server sends it (it has a place in the wire's codec because every variant of the union has
+   * one). Request lead-14 item 1.
+   */
+  | (EventBase & { type: 'resynced'; size: number; cause: 'correction' | 'island' });
 
 export type SimEventType = SimEvent['type'];
 export type SimEventV2Type = SimEventV2['type'];
@@ -961,7 +969,9 @@ export interface SimSnapshot {
   /**
    * The scenario the session was created from; null for a session without one (a lobby). `milestones`,
    * `mission` and `cheatCounter` then describe the active craft's objectives and are empty / not failed /
-   * 0 without them.
+   * 0 without them. IN A NETWORK SESSION `scenario` IS NULL AND `milestones` IS EMPTY FOR GOOD: a craft of
+   * the lobby has no scenario and no objectives are on the wire. That is a state, not a gap (request
+   * lead-14 item 2); a scripted pilot over the wire flies on its own judgement.
    */
   scenario: { id: string; startKind: ScenarioDef['start']['kind']; stagesAlreadyFired: number } | null;
   /** Named surface places of this scenario (landing target, recovery zones, launch site). */
