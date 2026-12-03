@@ -53,6 +53,17 @@ const optionsOfRun = (): Partial<Pick<NetSessionOptions, 'ringStride' | 'copier'
 /** How long before the picture leaves a vessel out the server may have ended it for the absence to be the server's (`Bot.reappeared`): the reach of a session's ring (its tail, 6 s), ticks. */
 const PIECE_LATE_TICKS = 6 * TICKS_PER_SECOND;
 
+/**
+ * How far behind its tick something that ADDS parts to the server's island may reach the picture before a frame
+ * without it is held against the picture (`Bot.partsMissing`): a second, ticks. The one thing that adds parts
+ * is a fairing jettisoned into its panels (one part becomes four pieces), and it is the pilot's own stage: under
+ * the presentation rule a structural command is shown where the server's answer says (a re-time), and behind a
+ * stalled link that answer comes after the picture has drawn the tick (seed 66 at 150 ms with stalls: the stage
+ * of tick ..850 shown with the picture at ..858; frames of ..850 to ..853 drew the fairing whole, 42 parts where
+ * the server's island held 45).
+ */
+const PARTS_LATE_TICKS = TICKS_PER_SECOND;
+
 /** The latency profiles of the acceptance: round trips of 0, 50, 150 and 300 ms, and the same with 5 % of the sends stalling for 200 ms. */
 export const PROFILE_NAMES = ['rtt0', 'rtt50', 'rtt150', 'rtt300', 'rtt150-stalls', 'rtt300-stalls'] as const;
 export type ProfileName = (typeof PROFILE_NAMES)[number];
@@ -108,14 +119,20 @@ export class Bot {
    *                  server's island HELD it at a tick the picture left it out at and had not ended it within
    *                  the reach of the ring before (`InProcessServer.ended`: it vanished on screen and not on
    *                  the server; a piece the server welded away and split off again is the server's);
-   *   `partsMissing` frames that drew FEWER PARTS IN ALL than the server's island held at that tick: a part of
-   *                  the server's that is nowhere on screen (a weld's `remove` shown without its `replace`, a
-   *                  piece that is back and not drawn). Parts are counted, not named: a weld renames them.
+   *   `partsMissing` frames that drew FEWER PARTS IN ALL than the server's island held at that tick AND AT EVERY
+   *                  TICK OF THE SECOND BEFORE IT: a part of the server's that is nowhere on screen (a weld's
+   *                  `remove` shown without its `replace`, a piece that is back and not drawn). Parts are
+   *                  counted, not named: a weld renames them.
+   *   `partsLate`    (stated, not a fault) frames that drew fewer parts than the server's island held at their
+   *                  tick while the server's island held as few within the second before: parts the server's
+   *                  island GAINED (a fairing jettisoned into its panels) by something that had not reached
+   *                  the picture when it drew the tick (`PARTS_LATE_TICKS`). Nothing that was drawn is gone.
    * Judged in `compare`, when the server has stood at the frame's tick; a tick the server never stood at is not.
    */
   reappeared = 0;
   rejoined = 0;
   partsMissing = 0;
+  partsLate = 0;
   /** The first few faults of the pieces, in words. */
   readonly pieceFaults: string[] = [];
   /** True: the tab is hidden, no frame is made (`World.run`). */
@@ -281,8 +298,17 @@ export class Bot {
       } else {
         const theirs = server.islandParts.get(`${p.islandId}@${p.tick}`);
         if (theirs !== undefined && p.parts < theirs) {
-          this.partsMissing++;
-          note(`the frame of tick ${p.tick} drew ${p.parts} parts in all, the server's island holds ${theirs} there`);
+          // Fewer than the server holds at this tick. What its island GAINED within the second before may not have
+          // reached the picture when it drew the tick (`PARTS_LATE_TICKS`): the fewest it held in that second counts.
+          let least = theirs;
+          for (let t = p.tick - 1; t >= p.tick - PARTS_LATE_TICKS && least > p.parts; t--) {
+            const n = server.islandParts.get(`${p.islandId}@${t}`);
+            if (n !== undefined && n < least) least = n;
+          }
+          if (p.parts < least) {
+            this.partsMissing++;
+            note(`the frame of tick ${p.tick} drew ${p.parts} parts in all, the server's island holds ${theirs} there and held no fewer than ${least} in the second before`);
+          } else this.partsLate++;
         }
       }
     }
