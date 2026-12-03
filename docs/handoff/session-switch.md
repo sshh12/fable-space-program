@@ -4,24 +4,27 @@ The gated switch: `createSession` returns `LocalSession` over the universe code 
 src/universe), every flight suite of wave 4 passes on it, the single-clock host `World` (src/sim/world) is
 deleted. Builder 1 of the package, 2026-12-02.
 
-## ROUND 4 (2026-12-03 evening, one job: the last long frame of a launch through the menu; request app-integration-17). THE GATE AT HEAD, every count through `tools/dev/at-head.mjs` on an export of 3474ad9e, which holds the round's code (7d8d046f, e45e1bfd)
+## ROUND 4 (2026-12-03 evening, one job: the last long frame of a launch through the menu; request app-integration-17). THE GATE AT HEAD, every count through `tools/dev/at-head.mjs` on an export of 8b447207, which holds the round's code (7d8d046f, e45e1bfd) AND universe-directory's answer to request session-switch-10 (the three were run on 3474ad9e, before that answer, too: the same counts but for tests/universe, 56 files and 751 tests there)
 
-| Command | Count |
+| Command | Count on 8b447207 |
 |---|---|
 | `npx vitest run tests/unit/session tools/dev/boundaries.test.ts` | **43 files, 320 of 320** (the boundary test 93 of 93; tests/unit/session/spawnSlices.test.ts 5 of 5; the view reference is green again since contact-docking's 3edf2001) |
-| `npx vitest run tests/universe` | **56 files passed, 1 skipped; 751 passed, 3 skipped** |
+| `npx vitest run tests/universe` | **57 files passed, 1 skipped; 752 passed, 3 skipped** |
 | the mission (`MISSION=1 ... at-head -- npx vitest run`) | **38 of 39**, the one red at tests/mission/full-mission.test.ts:526 (the tile sets' identity) AFTER lines 524 and 525 passed: **`d534fd6218d2189d`, 596,915 steps** |
 
 THE CRAFT IS THE SAME TO THE BIT: the island at the seat `a13ec30787a990d7` and 100 ticks after `410341d1f08dd263`
-(the session hash `ea2ae8fe62c50cfc`), on f4de7892 (before the round), 7d8d046f and e45e1bfd alike, sliced and in one
-turn (spawnSlices.test.ts holds the two against each other at the seat, 100 ticks after and after ten seconds of
+(the session hash `ea2ae8fe62c50cfc`), on f4de7892 (before the round), 7d8d046f, e45e1bfd and 8b447207 alike, sliced
+and in one turn (spawnSlices.test.ts holds the two against each other at the seat, 100 ticks after and after ten seconds of
 flight; and, driven by frames of 1/60 s, against a launch in one turn asked at the tick of the seat).
-OPEN, NOT THIS PACKAGE'S: **request session-switch-10** (universe-directory, src/universe/host.ts: the definition
-library's hash is made at a host's first vessel by value: 13 to 15 ms that are still in the seat's turn of a
-session's first launch; with it made ahead the seat's turn is 7.4 ms, measured) and **session-switch-11**
-(src/terrain: the field of the bound by place is built at the first question, 12 to 17 ms; the session asks it
-where no frame waits, for its site's body only). What the statement for the app says is in the next section's
-first item.
+**REQUEST session-switch-10 IS ANSWERED (universe-directory's 8b447207: a host makes its vessel codec, and with
+it the definition library's hash, in its constructor; nothing changed in src/session for it): THE LARGEST SINGLE
+TASK OF A LAUNCH IS 5.6 ms AT HEAD (median of 20 headless; 105.1 before the round, 27.6 on the session's two
+commits alone).** OPEN, NOT THIS PACKAGE'S: **session-switch-11** (src/terrain: the field of the bound by place
+is built at the first question, 12 to 17 ms; the session asks it where no frame waits, for its site's body
+only). What the statement for the app says is in the next section's first item.
+(The shared tree: this round's commit 06bda65a carried universe-directory's status line of request
+session-switch-10, written into the file between this builder's last edit of it and its commit; the words are
+that builder's and are as that builder wrote them.)
 
 ## THE GATE OF ROUND 3 AT HEAD (every count through `tools/dev/at-head.mjs`, on an export of the commit named; all hold the round's last code commit d0837bbd)
 
@@ -58,25 +61,30 @@ builder 2: `Readouts.docking`, the target SAS modes, `armPort`, `undock`).
   vesselId }`): at that answer the craft is placed at the answer's tick, entered, seated and settled, the
   collision surface under it is whole, and the terrain authority's field for its read-outs is built; the
   snapshot of the next frame names it (`activeVesselId`), and that first snapshot and first step build the
-  craft's own view and nothing else (1.9 ms the two, median; 11.6 in a new process). Then, as the transit
+  craft's own view and nothing else (1.7 ms the two, median; 10.5 in a new process). Then, as the transit
   already does, `terrainPending() === null && !held` and the models. Nothing of a launch is left for the frames
-  after the answer. (3) `await ready` of the menu's session is about 10 ms longer (14 ms where it was 4): the
-  field is built there, under the title's status line.
+  after the answer. (3) `createSession` to `ready` of the menu's session is 26 ms where it was 4 (median): the
+  terrain's field (the session's question, 10 ms) and the library's hash (the host's constructor, since
+  8b447207) are made there, under the title's status line.
   MEASURED HEADLESS, PER PART (out/scratch/session-round4/launchCost.ts, its logs beside it: 20 launches of
   `meridian-lunar` on Ka Lae LC-1 into `local-universe` with `mission: 'lunar-direct'` and `vehicleFacts`, each in a
   session and a terrain authority of its own, driven as the app drives it: `advance(1/60)`, `snapshot()`, then the
   turn's end; a TASK is those three; instance methods wrapped by name, and a CPU profile of the first and the last
   launch; Node 24.16 on this machine beside two or three other jobs; ms, median and worst of the 20):
 
-  | A task of a launch | BEFORE (f4de7892) | AFTER (e45e1bfd) | after, with the host's codec made ahead (what request session-switch-10 asks; measured by the harness reaching into the host) |
+  | A task of a launch | BEFORE (f4de7892) | THE SESSION'S COMMITS ALONE (e45e1bfd) | **AT HEAD (8b447207: with universe-directory's answer to request session-switch-10)** |
   |---|---|---|---|
-  | the launch key's own (the request, the first placement, the ground's request) | 3.7, 5.8 | 4.0, 6.4 | 3.7, 6.7 |
-  | a slice (1,024 vertices), the median of a launch's | 3.5, 3.8 | 3.7, 3.8 | 3.7, 3.8 |
-  | the largest frame before the seat (the worst is the first surface slice of a new process) | 4.1, 11.3 | 4.4, 13.3 (and ONE slice of 30.3 among 2,280, in the middle of a launch, in no other run: not explained) | 4.1, 13.1 |
-  | **THE FRAME THAT SEATS** | **105.1, 115.7** (a second run: 110.2, 143.2) | **27.3, 31.1** (on 7d8d046f: 21.1, 25.7) | **7.4, 11.1** |
-  | THE FIRST FRAME WITH THE PILOT SEATED | 14.0, 18.6 | 1.9, 11.6 (the worst is the first launch of the process; of the other 19: 4.5) | 2.8, 11.7 |
-  | the largest from the second frame seated on (240 frames) | 2.0, 4.0 | 2.2, 5.4 | 1.2, 3.0 |
-  | **THE LARGEST SINGLE TASK OF A LAUNCH** | **105.1, 115.7** | **27.6, 31.1** | **7.4, 13.1** |
+  | the launch key's own (the request, the first placement, the ground's request) | 3.7, 5.8 | 4.0, 6.4 | 2.9, 5.8 |
+  | a slice (1,024 vertices), the median of a launch's (the machine was busier in the first two runs) | 3.5, 3.8 | 3.7, 3.8 | 2.3, 2.6 |
+  | the largest frame before the seat (the worst is the first surface slice of a new process) | 4.1, 11.3 | 4.4, 13.3 (and ONE slice of 30.3 among 2,280, in the middle of a launch, in no other run: not explained) | 3.2, 12.5 |
+  | **THE FRAME THAT SEATS** | **105.1, 115.7** (a second run: 110.2, 143.2) | **27.3, 31.1** (on 7d8d046f: 21.1, 25.7) | **5.6, 11.9** (the worst is the first launch of the process; of the other 19: 7.2) |
+  | THE FIRST FRAME WITH THE PILOT SEATED | 14.0, 18.6 | 1.9, 11.6 (the worst is the first launch of the process; of the other 19: 4.5) | 1.7, 10.5 (of the other 19: 2.4) |
+  | the largest from the second frame seated on (240 frames) | 2.0, 4.0 | 2.2, 5.4 | 1.4, 4.1 |
+  | **THE LARGEST SINGLE TASK OF A LAUNCH** | **105.1, 115.7** | **27.6, 31.1** | **5.6, 12.5** (the first launch of a new process, whose code runs for the first time: its first surface slice 12.5, its seat 11.9, its first frame seated 10.5; of the other 19 launches the worst task is 7.2) |
+
+  (Before universe-directory answered, the same was measured with the harness reaching into the host for its
+  codec ahead of the launch: the seat 7.4, 11.1. At HEAD the seat's turn is `UniverseHost.settle` 2.1, 6.8;
+  `UniverseHost.enter` 1.0, 1.5; `placeStart` 0.8, 1.3; `Universe.attach` 0.75, 1.0; the session's own 0.8.)
 
   WHAT WAS IN THE TWO FRAMES (before; the seat's turn is the spawn's continuation after the `advance` that finished
   the slices):
@@ -105,15 +113,17 @@ builder 2: `Readouts.docking`, the target SAS modes, `armPort`, `undock`).
   the turn of a look that found the disc whole, and it calls no `warmStartSurface` (the path without slices does,
   as before). (b) THE FIRST SNAPSHOT BUILT THE TERRAIN'S FIELD: a session that begins with nobody in it asks the
   bound by place at its start for its site's body (`initialiseEmpty`), and a launch in slices asks it in a slice
-  of its own (for a launch from another body). (c) THE HOST'S HASH OF THE LIBRARY is the universe's and is still
-  there: request session-switch-10; nothing in src/session can have it made earlier. Also: the first look at the
-  surface evaluates nothing (the authority's list of the disc's tiles is a slice of its own).
-  IN CHROME (the app's run a3, pages of 3faf5adf, which hold 7d8d046f; app-integration-1's 3474ad9e): the transit
-  has no interval of 33 ms or more, and 16.0 ms of continuations are left after the seat's frame (93 to 108 before).
-  NOT DONE, SAID PLAINLY: "no single task above a few milliseconds" is NOT met by the seat's turn (27 ms headless,
-  16 in Chrome) while the hash is made there; with request session-switch-10 answered it is 7.4 ms, all of it calls
-  of the universe and of `placeStart` that are one piece each (the largest `UniverseHost.settle` at 2.8). A slice is
-  3.7 ms at 1,024 vertices: the app may ask for fewer.
+  of its own (for a launch from another body). (c) THE HOST'S HASH OF THE LIBRARY was the universe's: nothing in
+  src/session could have it made earlier (request session-switch-10), and universe-directory answered within the
+  round (8b447207: in the host's constructor). Also: the first look at the surface evaluates nothing (the
+  authority's list of the disc's tiles is a slice of its own).
+  IN CHROME (the app's run a3, pages of 3faf5adf, which hold 7d8d046f and NOT YET 8b447207; app-integration-1's
+  3474ad9e): the transit has no interval of 33 ms or more, and 16.0 ms of continuations are left after the seat's
+  frame (93 to 108 before). With 8b447207 the hash is no longer among them: NOT SEEN IN A BROWSER YET.
+  WHAT IS LEFT, SAID PLAINLY: the seat's turn is 5.6 ms (7.2 the worst of 19, 11.9 in a new process), calls of the
+  universe and of `placeStart` that are one piece each (the largest, `UniverseHost.settle`, 2.1); a slice is 2.3
+  to 3.7 ms at 1,024 vertices (the app may ask for fewer); and a NEW PROCESS runs every piece of this code for the
+  first time, where the same tasks are 10 to 12.5 ms: that is the launch a player's first one is.
 
 - **THE EMPTY UNIVERSE: 2bf1291e.** `createSession(defs, 'local-universe', { terrain })` (the scenario
   `data/defs/scenarios/local-universe.json`: `start: { kind: 'none' }`, the default mission's instant, site
@@ -225,13 +235,14 @@ builder 2: `Readouts.docking`, the target SAS modes, `armPort`, `undock`).
   terrain authority's slack) and 21 ms the host's `settle` (the library's hash); the frame after it 14 ms, of
   which 12.7 the terrain's field of the bound by place. CURED IN THE SESSION (7d8d046f, e45e1bfd): one centre
   for every warm-up and no warm-up at the seat; the field asked at the session's start and in a slice. THE
-  LARGEST SINGLE TASK OF A LAUNCH: 105.1 ms before, 27.6 after (median of 20, headless), 7.4 once request
-  session-switch-10 is answered (universe-directory: measured with the host's codec made ahead). In Chrome
-  (the app's a3): no interval of 33 ms or more in the transit. THE CRAFT AND THE GOLDEN FLIGHT DID NOT MOVE.
-  Requests of the round: session-switch-10 (src/universe/host.ts, blocking for "a few milliseconds"),
-  session-switch-11 (src/terrain, not blocking). NOT DONE: nothing of src/session is left open by this round;
-  a slice of 1,024 vertices is 3.7 ms and the seat's turn without the hash is 7.4 ms, each one call of the
-  universe's or of `placeStart`. Nothing of this builder is running or queued; nothing of its paths is uncommitted.
+  HOST'S PART WAS ASKED OF ITS OWNER AND ANSWERED WITHIN THE ROUND (request session-switch-10, universe-directory's
+  8b447207). THE LARGEST SINGLE TASK OF A LAUNCH: 105.1 ms before, 27.6 on the session's commits alone, 5.6 AT
+  HEAD (median of 20, headless; 12.5 in a new process, whose code runs for the first time). In Chrome (the
+  app's a3, on 7d8d046f): no interval of 33 ms or more in the transit. THE CRAFT AND THE GOLDEN FLIGHT DID NOT
+  MOVE. Requests of the round: session-switch-10 (answered), session-switch-11 (src/terrain, open, not
+  blocking). NOT DONE: nothing of src/session is left open by this round; a slice of 1,024 vertices is 2.3 to
+  3.7 ms and the seat's turn 5.6 ms, each one call of the universe's or of `placeStart`. Nothing of this builder
+  is running or queued; nothing of its paths is uncommitted.
 
 - 2026-12-03 14:30 UTC, ROUND 3 (the builder of the afternoon; THE SECTION ABOVE IS THE ROUND, with every call).
   Seven decisions of the lead are built, each with tests in tests/unit/session: the empty local universe
@@ -836,12 +847,11 @@ AS THE CODE MOVED, every file by `git mv`, the one changed line of each being it
   Chrome 157 and green on the older commit under Chrome 158. The first failing commit was found for none.
   Nothing was fixed.
 
-- `docs/requests/session-switch-10.md` (round 4, to universe-directory, OPEN, blocking for "no task of a launch
-  above a few milliseconds"): the definition library's hash is made at a host's first vessel by value
-  (`UniverseHost` `get codec`): 13 to 15 ms in the seat's turn of a session's first launch. Asked: in the
-  constructor, or a public `prepare()`, or `hashLibrary` kept per library. WHEN IT IS ANSWERED BY A MEMBER TO
-  CALL (its roads 2 or 3), THE SESSION'S ONE LINE GOES INTO `initialise` and `initialiseEmpty` of
-  src/session/local.ts, beside the question of the terrain's field; with road 1 nothing changes here.
+- `docs/requests/session-switch-10.md` (round 4, to universe-directory): the definition library's hash was made
+  at a host's first vessel by value (`UniverseHost` `get codec`): 13 to 15 ms in the seat's turn of a session's
+  first launch. ANSWERED AS ITS ROAD 1 (8b447207: the host makes its codec in its constructor; nothing changes
+  in src/session). The request's check, measured at 8b447207: `UniverseHost.settle` at the seat 2.1 ms median,
+  6.8 the worst (it asked for under 7), the seat's turn 5.6 where it was 27.3.
 - `docs/requests/session-switch-11.md` (round 4, to the terrain's owner, OPEN, not blocking): the field of the
   stable surface's bound by place is built at the first by-place question about a body (12 to 17 ms): the
   session asks it where no frame waits, for its site's body only.

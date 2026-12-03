@@ -57,3 +57,11 @@ The host's vessel codec is made WHERE NO FRAME WAITS FOR IT, one of:
 WHAT MUST NOT CHANGE: the hash, the bytes of an `add` row, what a host without a vessel writes to its store.
 With 1 nothing changes in src/session; with 2 or 3 the session adds one call (say which in the resolution).
 The check: the table above, `UniverseHost.settle` at the seat under 7 ms on the first launch of a session.
+
+## The check, measured by the requester (session-switch round 4, on an export of 8b447207)
+
+The same 20 launches (out/scratch/session-round4/head20.log): `UniverseHost.settle` at the seat 2.1 ms median,
+6.8 the worst (the first launch of the process); the seat's turn 5.6 ms median, 11.9 the worst, 7.2 the worst of
+the other 19 (it was 27.3 and 31.1 on e45e1bfd); the session from `createSession` to `ready` 26 ms where it was
+14 (the hash is there now). The island at the seat and 100 ticks after is what it was (`a13ec30787a990d7`,
+`410341d1f08dd263`). Nothing was changed in src/session for it.
