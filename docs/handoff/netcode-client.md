@@ -131,6 +131,35 @@ born of a break are whole members once (45 kB in the first second against a budg
 27 kB), and while their outcomes wait, the poses are withheld and the pieces are put back by tens of metres.
 To be flown again when contact-docking's builder 3 names its commit for the born pieces.
 
+THE COMPACT CONTACT OUTCOME, FLOWN AGAIN, TWICE (the first 100 seeds, `NET_CONTACT=compact,withhold`; the staging
+runs, 34; the overheat and landing runs have 0 resyncs and no fault in every column):
+
+| | 0be3d094 (above) | fdde4338: the final client, the server's a2df50cf (the own craft's outcome first) | 6b4a5871: THE BORN PIECES IN THE STATE FORM (contact-docking's 319117c1, 3f1934ea), the server's 7cc83ccc |
+|---|---|---|---|
+| reversals / faults of the line | 0 / 0 | 0 / 0 | 0 / 0 |
+| resyncs asked / in runs | 7 / 7 | 0 / 0 | 1 / 1 (seed 66: a pose out of bounds) |
+| islands entered (34 = none sent again) / RESYNCED | 43 / 19 | 43 / 20 | 43 / 4 |
+| outcomes overtaken by a frame | 0 of 5,135 | 0 of 5,138 | 0 of 5,785 |
+| a piece put back by more than 5 m: runs / corrections / the largest | 22 / 71 / 76.3 m | 22 / 70 / 93.5 m | 17 / 27 / 20.5 m |
+| the pilot's own craft, the largest | 12.3 m | 12.8 m | 11.8 m |
+| a run's outcomes: whole members and state forms | 56 (62.8 kB) and 95 (32.4 kB) | 56 (62.7 kB) and 95 (32.5 kB) | 2.8 (2.9 kB) and 167 (50.4 kB) |
+| ... of them stamped within a second of the run's first | 40 (45.3 kB) and 8.5 (2.7 kB) | 40 (45.3 kB) and 8.5 (2.7 kB) | 2.2 (2.2 kB) and 50 (13.8 kB) |
+
+THE MEASURE OF THE LEAD (0 reversals, 0 resyncs in the staging runs, no piece put back by more than 5 m) STANDS
+AT: MET, NEARLY MET (one resync in 100 seeds), NOT MET. THE FIRST BURST IS GONE with the born pieces in the state
+form (16 kB in a break-up's first second where it was 48). WHAT IS LEFT IS LATENCY ITSELF, by profile on
+6b4a5871: WITHOUT STALLS (24 runs at 0 to 300 ms) 9 runs have no move after the crash at all, 9 have ONE
+correction above 5 m (5.0 to 8.7 m), and the own craft moves by more than half a metre in 4 (1.9 to 3.3 m: seed 6 of the crash suite
+among them, 3.3 m, where the test's line is half a metre); WITH THE 200 ms STALLS (10 runs) 8 have corrections
+above 5 m (18, up to 20.5 m) and the own craft is put back by 1.5 to 11.8 m in all ten. Traced, seed 24 at 150
+ms (`b7-trace.ts`): `~vela-2-4`, born of a collision, its outcome stamped +1031 reached the replica at +1052,
+a fifth of a second after the picture had passed the stamp; its poses were withheld, the replica flew it free
+meanwhile, and it was 8.7 m off (it left the collision at 43 m/s). No outcome waited behind a frame (the
+longest 9 ticks). An outcome that is 0.2 s late (one way of the link and a control tick and a pump; or a stall)
+costs a piece that leaves a collision at 40 m/s more than 5 m, and no sender can cure that: THE LINE NEEDS
+THE LEAD'S WORD, or a picture that does not fly a member on whose outcome is known to be due (the host knows
+it when it withholds the pose; the client is not told).
+
 THE WRONG TURN IS TAKEN BACK (order (1)): 94200e6c is `git revert 3efbd328`, clean (one file,
 src/client/net/replica.ts, again what it was before the outcome wait). ON 94200e6c:
 - the unit suite: all 22 files of the client green, 243 passed (crash.test.ts 4 of 4: seed 6 has 0 corrections
