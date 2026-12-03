@@ -430,6 +430,11 @@ export interface MeshSystem {
   setTextureUploadBudget(ms: number): void;
   /** Pieces and images written so far, the upload time of the last frame that wrote and of the longest one (ms). */
   textureUploads(): TextureUploadStats;
+  /**
+   * The texture a material texture is shown from now (null: not asked for or nothing of it in yet), for test
+   * readbacks; `srgb`: the role it is used in (base colour and emissive maps).
+   */
+  textureOf(idOrUrl: string, srgb: boolean): GPUTexture | null;
   /** The system's tracked pipelines (G-buffer both cull modes, shadow, cut-out shadow), for `shaders.warm`. */
   pipelines(): Tracked<unknown>[];
 }
@@ -661,6 +666,7 @@ export function createMeshSystem(args: {
     loads: () => ({ pending: textures.pendingLoads(), total: textures.startedLoads(), unseen: textures.unseenLoads() }),
     setTextureUploadBudget: (ms) => textures.setUploadBudget(ms),
     textureUploads: () => textures.uploadStats(),
+    textureOf: (idOrUrl, srgb) => textures.textureOf(idOrUrl, srgb),
     pipelines: () => [gbufferPipelines, shadowPipeline, shadowCutoutPipeline],
 
     createModel(data, options = {}) {

@@ -21,6 +21,8 @@ export interface ProceduralTexture {
 export interface TextureRef {
   view: GPUTextureView;
   version: number;
+  /** The texture `view` is of once an image is shown (a reduced copy, then the full map), for test readbacks; absent while the neutral texture stands in. */
+  texture?: GPUTexture;
 }
 
 export type TextureRole = 'baseColor' | 'normal' | 'orm' | 'emissive';
@@ -60,8 +62,12 @@ export class TextureManager {
           return { image, width: image.width, height: image.height };
         },
         create: (url, width, height, srgb) => this.create(url, width, height, srgb),
+        // THE WHOLE IMAGE IN ONE COPY, the call the store has always made: what a texture holds at rest must
+        // be what it always held, to the byte of every mip level (labs/vehicle/textureProof.ts is the proof).
+        // The loads hand over whole images (`pieceTexels` below): a band of rows is never written here.
         write: (texture, image, width, row, rows) => {
-          device.queue.copyExternalImageToTexture({ source: image, origin: [0, row] }, { texture, origin: [0, row], premultipliedAlpha: false }, [width, rows]);
+          if (row !== 0 || rows !== image.height) throw new Error(`mesh textures: a band of rows (${row}, ${rows} of ${image.height}) was handed to the whole-image copy`);
+          device.queue.copyExternalImageToTexture({ source: image }, { texture, premultipliedAlpha: false }, [width, rows]);
         },
         complete: (texture, image) => {
           image.close();
@@ -71,6 +77,8 @@ export class TextureManager {
         now: () => performance.now(),
       },
       reportError,
+      // A piece is a whole image: one image a frame, and more only inside the frame's upload budget.
+      { pieceTexels: Number.POSITIVE_INFINITY },
     );
   }
 
@@ -140,9 +148,18 @@ export class TextureManager {
     const coarse = this.coarse.get(idOrUrl);
     this.loads.request(this.urlOf(idOrUrl), coarse === undefined ? null : this.urlOf(coarse), srgb, (texture) => {
       ref.view = texture.createView();
+      ref.texture = texture;
       ref.version++;
     });
     return ref;
+  }
+
+  /**
+   * The texture a material texture is shown from now (null: not asked for, or nothing of it is in yet), for
+   * test readbacks: `srgb` as the role it is used in (base colour and emissive maps are sRGB).
+   */
+  textureOf(idOrUrl: string, srgb: boolean): GPUTexture | null {
+    return this.cache.get(`${srgb ? 'srgb' : 'lin'}|${idOrUrl}`)?.texture ?? null;
   }
 
   private urlOf(idOrUrl: string): string {
@@ -157,7 +174,8 @@ export class TextureManager {
         format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm',
         size: [width, height],
         mipLevelCount: mipCount(width, height),
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+        // (COPY_SRC: a test reads every level back, labs/vehicle/textureProof.ts.)
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT,
       },
       this.reportError,
     );

@@ -12,6 +12,10 @@
  *  - AN UPLOAD IS SPREAD: `upload()` is called once per frame and writes PIECES (whole rows, at most
  *    `pieceTexels` texels): always one, and more only while the frame's upload time, judged by the running cost
  *    of a texel and of an image's mip chain, stays inside the budget. Reduced maps go before full ones.
+ *    THE MESH STORE'S PIECE IS THE WHOLE IMAGE (textures.ts passes `pieceTexels: Infinity`): one image a frame.
+ *    Bands of rows were tried (57479f32) and the settled picture of the pads' wires moved against its
+ *    reference; a texture at rest must be, to the byte of every mip level, what one copy of the whole image
+ *    gives, and only that call gives it by construction (labs/vehicle/textureProof.ts).
  *  - A map counts as pending until its full map is shown (or has failed, which is reported): a reduced map on
  *    screen is a stage, not the end.
  */

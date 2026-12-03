@@ -41,6 +41,7 @@ import { DEG, quat, v3 } from '@/core/math';
 import { enuAt, lookRotation } from '@/render/core/lab';
 import { createLabEnvFeature, type LabEnvKind } from './labEnv';
 import { matchesFocus, VehicleLabSim, type LabPlace, type SunSpec } from './labSim';
+import { textureProof, uploadWays, type TextureProofRow, type UploadWayRow } from './textureProof';
 
 const params = new URLSearchParams(location.search);
 const scene = (params.get('scene') ?? 'pad') as FakeScene;
@@ -142,6 +143,14 @@ export interface VehicleLab {
   setView(eye: [number, number, number], at: [number, number, number], focus?: string | null): void;
   /** The mesh store's texture loads (pending, total, unseen) and its uploads so far (pieces, images, ms). */
   textures(): { loads: { pending: number; total: number; unseen: number }; uploads: TextureUploadStats };
+  /**
+   * Every library texture as the store shows it now against the same file loaded the old way (one copy of the
+   * whole image, then the mips), level by level, byte for byte (./textureProof.ts). Ask for the textures first
+   * (`vehicle.askTextures()`, `site.askTextures()`) and wait for idle.
+   */
+  textureProof(): Promise<TextureProofRow[]>;
+  /** How ways of writing a file's level 0 compare with one copy of the whole image (./textureProof.ts `uploadWays`). */
+  uploadWays(file: string, srgb: boolean): Promise<UploadWayRow>;
 }
 
 declare global {
@@ -256,6 +265,8 @@ async function boot(): Promise<void> {
       const meshes = coreOf(app.renderer.context).meshes;
       return { loads: meshes.loads(), uploads: meshes.textureUploads() };
     },
+    textureProof: () => textureProof(app.renderer.context),
+    uploadWays: (file, srgb) => uploadWays(app.renderer.context, file, srgb),
   };
   window.__veh = lab;
   // stages=<n>: fire that many stages now; coast=<s>: let the separated vessels drift for s seconds.
