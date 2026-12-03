@@ -33,7 +33,8 @@
  *   &endpoints=1|0        ask (or do not ask) for the endpoint document (delivery.ts; default: a built page asks,
  *                         the dev server's page does not and reads its plain tile files)
  *   &bootpack=0           a page that reads packs (delivery.ts) takes no boot pack (a measurement of what it saves)
- *   &packcache=0          a page that reads packs keeps none of their bytes in the origin-private file system
+ *   &packcache=1          a page that reads packs keeps their bytes in the origin-private file system (default: it
+ *                         does not; see `packCache` below for the measurement)
  *   &paused=1             the simulation paused from the first frame, as the pause key does: it stays at the
  *                         scenario's first instant
  *                         Both together are the FROZEN START for reference captures, as the lab pages have it
@@ -75,7 +76,13 @@ export interface AppSettings {
   endpoints: boolean | null;
   /** Take the boot pack of the endpoint document (default true; `&bootpack=0`: a measurement without it). */
   bootPack: boolean;
-  /** Keep pack bytes in the origin-private file system (default true; `&packcache=0`). */
+  /**
+   * Keep pack bytes in the origin-private file system (`&packcache=1`). DEFAULT FALSE, BY MEASUREMENT: on a first
+   * visit the cache as it stands costs more than the whole download (the cold start on the stack's production
+   * page at 50 Mbit/s, runs c6 and c7 of 2026-12-03: Play at 378.9 s with it, 95.1 s without; the terrain
+   * feature's first view 278 s against 22 s). It comes back as the default when its owner has cured it (the
+   * builder of the loaders; docs/handoff/app-integration-1.md section 5a.1).
+   */
   packCache: boolean;
 }
 
@@ -102,7 +109,7 @@ export function readSettings(query: URLSearchParams): AppSettings {
     paused: query.get('paused') === '1',
     endpoints: query.has('endpoints') ? query.get('endpoints') === '1' : null,
     bootPack: query.get('bootpack') !== '0',
-    packCache: query.get('packcache') !== '0',
+    packCache: query.get('packcache') === '1',
   };
 }
 

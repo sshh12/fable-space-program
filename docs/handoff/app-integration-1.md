@@ -6,6 +6,27 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 17:10 UTC, BUILDER 2, THE LAST LINE (it adds to the 16:45 line below; NOTHING OF THIS BUILDER RUNS OR
+  IS QUEUED; every path is committed). THE COLD START WITHOUT THE ORIGIN-PRIVATE CACHE IS FLOWN (run c7,
+  `COLDSTART_QUERY=packcache=0`, the same stack, page and link as c6; GREEN, no error;
+  out/app-integration-1/coldstart-packcache-0.json): THE CACHE IS WHAT WAS SLOW.
+
+  | Moment | With the cache (c6) | Without it (c7) |
+  |---|---|---|
+  | THE TITLE (the shell's, on black) | 3.66 s, 4.98 MB | 3.58 s, 5.01 MB |
+  | The first frame of the scene | 98.2 s, 283.65 MB | 58.7 s, 282.87 MB |
+  | PLAY | 378.9 s, 433.86 MB | 95.1 s, 433.08 MB |
+  | of it: the features' starts with their data | 3.3 to 98.1 s | 3.2 to 58.7 s |
+  | of it: the terrain feature's first view from orbit | 98.1 to 376.2 s (278 s) | 58.7 to 80.8 s (22 s) |
+
+  SO THE APP'S DEFAULT IS NOW NO ORIGIN-PRIVATE CACHE (settings.ts `packCache`: `&packcache=1` turns it on; a
+  page without the switch is the page of run c7): on a first visit the cache as it stands costs 284 s of 379.
+  A return visit then reads the packs again; the cache comes back as the default when the builder of the
+  loaders has cured it (its first item). NOT MET STAYS NOT MET: the title is the shell's on black; the planet
+  behind it at 59 s and Play at 95 s and 433 MB are still not a visitor's numbers; calibration is unstarted.
+  The plain command of section 5 now measures the page without the cache; `COLDSTART_QUERY=packcache=1` the
+  page with it.
+
 - 2026-12-03 16:45 UTC, BUILDER 2 AT ITS STOP (runs c6, a4; two rows of the 16:25 table below are superseded by
   this line, the others stand). NOT MET, FIRST:
   - CALIBRATION: NOT BUILT, unstarted (section 6b, item 2). It is the largest piece of the brief left.
@@ -428,8 +449,11 @@ MB, the cockpit 8.0 MB from the page's own /assets; the six Milky Way faces 134.
 cloud map 38.35 MB in 13.6 s through the bridge); the sky to 123.6; the atmosphere to 112.0; THE TERRAIN FEATURE
 98.1 TO 376.2: 278 s TO MAKE THE VIEW FROM ORBIT RESIDENT THROUGH ITS WORKERS' PACK SOURCES (the same view takes
 about 8 s on the dev server's plain files; the workers' requests are outside the page's network emulation and
-byte count, so this is not the 50 Mbit/s link); the view's settle to 378.9. Whether the origin-private cache in
-the workers is what is slow is the next run's question (`COLDSTART_QUERY=packcache=0`; section 0 says).
+byte count, so this is not the 50 Mbit/s link); the view's settle to 378.9. IT IS THE ORIGIN-PRIVATE CACHE:
+run c7, the same page with `&packcache=0`, has the terrain's first view in 22 s (58.7 to 80.8), the features'
+starts over at 58.7 s and PLAY AT 95.1 s (section 0's last line has both runs side by side). The app's default
+is therefore no cache since that run (`&packcache=1` asks for it); step 1 of the list below says "unless" for
+the state of run c6.
 
 WHAT STILL BLOCKS, PER FEATURE THAT FETCHES BY AN ADDRESS (the table the next piece of work starts from; "Play"
 = the title's key is offered when every feature is idle, game.ts `viewPending`):

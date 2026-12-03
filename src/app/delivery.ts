@@ -6,7 +6,8 @@
  *
  *   - THE PACK LIST: `<api candidate>/packs.json`, the first candidate of the document that answers it. The page
  *     then reads every tile and every file of a set from content-addressed packs (`createPackTileSource`,
- *     src/terrain/packSource.ts) with the origin-private cache in front: ONE source on the main thread for the
+ *     src/terrain/packSource.ts; the origin-private cache in front only when the page asks for it, `&packcache=1`:
+ *     as it stands it costs a first visit more than the download, settings.ts `packCache`): ONE source on the main thread for the
  *     height authority, and the same description (`TileSourceSpec`) for the terrain feature and its workers,
  *     so that what is drawn and what is collided with are the same bytes.
  *   - THE BOOT PACK (`bootPack: { url, hash, bytes }`): fetched once, checked against its length and its
@@ -102,7 +103,7 @@ export interface DeliveryOptions {
   askEndpoints?: boolean;
   /** False: no boot pack is fetched (`&bootpack=0`: what the pack costs and saves is measured with and without). */
   bootPack?: boolean;
-  /** False: no origin-private cache (`&packcache=0`). */
+  /** False: no origin-private cache. The page's own default is false, by measurement (settings.ts `packCache`; `&packcache=1` turns it on). */
   cache?: boolean;
   /** The boot pack as it arrives (bytes received of its total; `done` when it is checked and in memory): the status line's step. */
   onBootPack?: (received: number, total: number, done: boolean) => void;
