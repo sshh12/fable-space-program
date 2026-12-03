@@ -23,7 +23,7 @@
  */
 import { NEUTRAL_CONTROLS, SAS_MODES, SAS_TARGET_MODES, type CommandResult, type ControlInputs, type NavballMode, type NodeEdit, type PlayerCommands, type SasMode } from '@/core/contracts/controls';
 import { MAX_PHYSICS_WARP_INDEX, WARP_LEVELS, type DefLibrary } from '@/core/contracts/defs';
-import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, WIRE_CONSTANTS, type ClockMessage, type ClockState, type IslandEnterMessage, type LinkState, type ServerMessage, type TargetRef, type TimeRequest, type TimeView, type UniverseRules, type WireCommand, type WireControls } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, WIRE_CONSTANTS, type ClockMessage, type ClockState, type FeedEvent, type IslandEnterMessage, type LinkState, type ServerMessage, type TargetRef, type TimeRequest, type TimeView, type UniverseRules, type WireCommand, type WireControls } from '@/core/contracts/net';
 import type { ClientStores, FlightSession, LaunchQueueEntry, SeatResult, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
 import { terrainRefusalText, type TerrainLoadResult, type TerrainProvider, type TerrainRefusal } from '@/core/contracts/terrain';
@@ -43,7 +43,7 @@ import { createClientPlanning, inProcessProvider, type ClientPlanning, type Plan
 import { ClientCensus } from './census';
 import { NearSet, type NearStats } from './near';
 import { PredictingReplica, type Correction, type IslandCopier, type OwnInput } from './replica';
-import { applyStoreMessage, createNetStores, type NetStores } from './stores';
+import { applyStoreMessage, createNetStores, FEED_LINES, type NetStores } from './stores';
 import { controlsOfWire, sameHold, sameWireControls, wireHold, wireOfControls } from './wire';
 
 /** The device identity a session authenticates with (src/client/identity). */
@@ -107,7 +107,15 @@ export interface NetStats {
   leadMs: number;
   /** How far the picture stands back from the lead under a threshold watch, ms (`NetSession.drain`): the picture is `leadMs - drainMs` ahead of the server's clock. */
   drainMs: number;
+  /** The durable tick the link store states: the newest `durable` heard, never at or past the tick of an event that is still provisional (`NetSession.durablePresented`). */
   durableTick: number | null;
+  /**
+   * The server's events that said `provisional` (request netcode-client-6): those still open (no `durable` that
+   * arrived after them names their tick), all that were told, those a `durable` cleared, those a fresh island
+   * that stood before them took back, and of these the ones that had been SHOWN and were said as taken back
+   * (`resynced` with the cause 'island' and a line of the feed).
+   */
+  provisional: { open: number; told: number; cleared: number; takenBack: number; saidTakenBack: number };
   /** Corrections of what was drawn: count, the largest of all and the sizes of the newest 512, m (`ReplicaStats.correctionSizes`: bounded); those above 5 m ("RESYNCED") and the scheduler's time of the last, ms. */
   corrections: { count: number; maxSize: number; sizes: readonly number[]; resynced: number; resyncedAtMs: number | null };
   /** Own inputs the server applied at another tick (each a correction, never a reversal). */
@@ -192,6 +200,9 @@ const STAND_SLACK_MS = (2 * CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
  * (it waits for ground, or for an island it asked for): the event is then shown all the same.
  */
 const EVENT_WAIT_MS = 1000;
+
+/** How many provisional events of the server the session keeps until a `durable` clears them (`NetSession.provisionalOpen`): the server says `durable` once a second, a break-up tells some hundreds of events in one. */
+const PROVISIONAL_KEPT = 4096;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
 const INPUT_LOST_MS = 2000;
 /** How many answered commands of the seat are kept for a second answer (`NetSession.commandAnswered`). */
@@ -423,6 +434,21 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   };
   /** Events of the server of a tick the picture has not reached yet, in the order they came (`showDue`). */
   private readonly eventsWaiting: { tick: number; atMs: number; event: SimEvent }[] = [];
+  /**
+   * WHAT THE SERVER SAID PROVISIONALLY, AND WHAT CLEARS IT (request netcode-client-6; the universe's 39fdadd1). An
+   * event of the server says `provisional` until the call that made it is durable. AN EVENT IS DURABLE ONCE A
+   * `durable` MESSAGE THAT ARRIVES AFTER IT NAMES ITS TICK OR A LATER ONE: by the order of arrival, not by
+   * comparing its tick with the largest durable tick heard (an event of a command applied where the island
+   * stood carries a tick the session was told durable BEFORE the event; and the server says `durable` again
+   * with the same tick when that call's row is durable: a `durable` whose tick is not larger is news).
+   * `provisionalOpen`: the events that said it, in the order they arrived, until such a `durable` clears them or
+   * a fresh island takes them back (`takeBack`); `shown`: the view was given it. `durableHeard`: the tick of the
+   * newest `durable`. What the link store states as the durable tick is `durablePresented`.
+   */
+  private provisionalOpen: { tick: number; event: SimEvent; shown: boolean }[] = [];
+  private durableHeard: number | null = null;
+  private readonly provisionalCounts = { told: 0, cleared: 0, takenBack: 0, saidTakenBack: 0 };
+  private feedSeq = 0;
   /** Messages that wait for an `islandEnter` whose blob is being inflated (the stream's order is the rule). */
   private gate: ServerMessage[] | null = null;
   /** Islands of the server that could not be read, in a row (`unreadable`: the first is asked for again, the second ends the session). */
@@ -1525,9 +1551,74 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.told.set(key, list);
     }
     this.noteLiftoff(event);
+    if (event.provisional === true) for (const e of this.provisionalOpen) if (e.event === event) e.shown = true;
     this.view.push(event, island ? island.bodyId : undefined);
     this.plan.noteEvent(event);
     this.touch();
+  }
+
+  /**
+   * A `durable` OF THE SERVER HAS ARRIVED: every provisional event that arrived BEFORE it and is of its tick or an
+   * earlier one is durable (`provisionalOpen`). A `durable` whose tick is the last one's is news all the same.
+   */
+  private durable(tick: number): void {
+    this.durableHeard = this.durableHeard === null ? tick : Math.max(this.durableHeard, tick);
+    const open = this.provisionalOpen.filter((e) => e.tick > tick);
+    this.provisionalCounts.cleared += this.provisionalOpen.length - open.length;
+    this.provisionalOpen = open;
+    this.publishDurable();
+  }
+
+  /**
+   * THE DURABLE TICK THE LINK STORE STATES (`LinkState.durableTick`: what a shell holds an event's tick against):
+   * the newest `durable` heard, AND NEVER AT OR PAST THE TICK OF AN EVENT THAT IS STILL PROVISIONAL. So a shell
+   * that shows an event as final when the stated tick has reached the event's shows it final exactly when a
+   * `durable` that arrived after it covered it, also for an event of a tick that was durable before the event
+   * was made. Null before the first `durable`.
+   */
+  private durablePresented(): number | null {
+    const heard = this.durableHeard ?? this.client.durableTick;
+    if (heard === null) return null;
+    let d = heard;
+    for (const e of this.provisionalOpen) if (e.tick - 1 < d) d = e.tick - 1;
+    return d;
+  }
+
+  private publishDurable(): void {
+    const link = this.net.link.get();
+    const d = this.durablePresented();
+    if (link.durableTick !== d) this.net.link.set({ ...link, durableTick: d });
+  }
+
+  /** A line of the feed (the shell's ticker and ops log) that the client makes: a word of the server outside the fiction, or the client's own on what its picture did. */
+  private feedLine(text: string, vesselIds: string[], tick: number | null): void {
+    const all = this.net.feed.get();
+    const line: FeedEvent = { id: `client:${++this.feedSeq}`, wallMs: all.length > 0 ? all[all.length - 1]!.wallMs : 0, tick, kind: 'notice', text, vesselIds, callsigns: [], provisional: false };
+    this.net.feed.set(all.length >= FEED_LINES ? [...all.slice(all.length - FEED_LINES + 1), line] : [...all, line]);
+  }
+
+  /**
+   * A FRESH ISLAND THAT STANDS BEFORE WHAT THE SERVER SAID PROVISIONALLY (the islands' host was gone and its islands
+   * were restored from a store that had not made those calls durable: the flight from there is flown again). The
+   * provisional events of ticks past the island's that no `durable` cleared are NOT THE PICTURE'S ANY MORE: those
+   * that still waited for the picture are never shown; the session's own records of them are let go (a vessel it
+   * was told removed and the island holds is drawn, and its pilot is aboard again: `syncRoster`); and those that
+   * WERE SHOWN are returned, for `entered` to say so. If the flight makes one of them again it is the server's
+   * event of that flight and is shown as every event is.
+   */
+  private takeBack(islandTick: number): SimEvent[] {
+    for (const [id, t] of this.removed) if (t > islandTick) this.removed.delete(id);
+    const back = this.provisionalOpen.filter((e) => e.tick > islandTick);
+    if (back.length === 0) return [];
+    this.provisionalOpen = this.provisionalOpen.filter((e) => e.tick <= islandTick);
+    for (let i = this.eventsWaiting.length - 1; i >= 0; i--) {
+      const w = this.eventsWaiting[i]!;
+      if (w.event.provisional === true && w.tick > islandTick) this.eventsWaiting.splice(i, 1);
+    }
+    for (const e of back) if (e.event.type === 'docked') this.absorbed.delete(e.event.absorbedVesselId);
+    this.provisionalCounts.takenBack += back.length;
+    this.publishDurable();
+    return back.filter((e) => e.shown).map((e) => e.event);
   }
 
   /** The server's events that waited for the picture to reach their tick (`handle`, 'event'), in the order they came: shown when it has, or when one has waited `EVENT_WAIT_MS` (`all`: every one, now). */
@@ -1589,7 +1680,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         this.replica.holdRing = true;
       }
     }
-    this.net.link.set(link);
+    // (The durable tick a shell holds an event against never covers an event that is still provisional: `durablePresented`.)
+    this.net.link.set({ ...link, durableTick: this.durablePresented() });
     this.net.launchQueue.set(this.client.launchQueue ? this.queueEntry() : null);
   }
 
@@ -1705,11 +1797,33 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
 
   private entered(m: IslandEnterMessage, bytes: Uint8Array): void {
     this.resyncWaiting = false;
+    // (What the server said provisionally of ticks this island has not come to is taken back first: `takeBack`.)
+    const back = this.takeBack(m.tick);
+    const saidBefore = this.resynced;
     // (What waited for a tick of the island that is replaced is shown now: the island that comes stands where the server says.)
     this.showDue(true);
-    this.took(this.replica.enter(m, bytes));
+    const correction = this.replica.enter(m, bytes);
+    this.took(correction);
     this.sentControls = null;
     this.syncRoster();
+    if (back.length > 0) {
+      // WHAT WAS SHOWN AND IS TAKEN BACK IS SAID, NEVER SILENT (the lead's rule on the universe's 39fdadd1): a craft that
+      // was shown destroyed and is whole in the island the server sends is on screen again in this frame, its
+      // pilot aboard again, AND THE VIEW IS TOLD `resynced` with the cause 'island' (once, whatever the size of
+      // what moved), with a line of the feed that names what did not stand. The server's own word on what did
+      // not happen again in the restored flight follows as its notice (`receive`, 'notice').
+      this.provisionalCounts.saidTakenBack += back.length;
+      if (this.resynced === saidBefore) {
+        this.resynced++;
+        this.resyncedAtMs = this.scheduler.now();
+        this.offsets.clear();
+        this.view.push({ type: 'resynced', ut: utOfTick(m.tick), vesselId: this.activeId ?? back[0]!.vesselId, size: correction ? correction.size : 0, cause: 'island' });
+      }
+      const counts = new Map<string, number>();
+      for (const e of back) counts.set(`${e.type} of ${e.vesselId}`, (counts.get(`${e.type} of ${e.vesselId}`) ?? 0) + 1);
+      const what = [...counts].map(([k, n]) => (n > 1 ? `${k} (${n} times)` : k)).join(', ');
+      this.feedLine(`Resynced with the server: ${what} ${back.length > 1 ? 'were' : 'was'} shown before the server had made ${back.length > 1 ? 'them' : 'it'} durable and ${back.length > 1 ? 'are' : 'is'} taken back. The flight goes on from the state the server restored.`, [...new Set(back.map((e) => e.vesselId))], m.tick);
+    }
     if (this.view.present && this.active) {
       const bodyId = this.replica.island!.bodyId;
       if (!this.isReady) {
@@ -1890,7 +2004,21 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         }
         return;
       }
+      case 'durable':
+        this.durable(m.tick);
+        return;
+      case 'notice':
+        // (An out-of-fiction word of the server, a rolled-back flight among them: a line of the feed, which is the
+        // ticker and the ops log the shell shows. `recovering` is the session layer's: its clocks.)
+        if (m.kind !== 'recovering') this.feedLine(m.text, [], null);
+        return;
       case 'event':
+        if (m.event.provisional === true) {
+          this.provisionalOpen.push({ tick: m.tick, event: m.event, shown: false });
+          this.provisionalCounts.told++;
+          if (this.provisionalOpen.length > PROVISIONAL_KEPT) this.provisionalOpen.splice(0, this.provisionalOpen.length - PROVISIONAL_KEPT);
+          this.publishDurable();
+        }
         this.replica.commandEvent(m.tick, m.event);
         // AN EVENT OF A TICK THE PICTURE HAS NOT REACHED WAITS FOR IT (a picture that stands before a foreseen outcome,
         // or is drained behind the server's frames, hears of a break a frame or two before it draws the tick): the
@@ -2242,7 +2370,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       inputMarginMs: this.client.inputMarginMs,
       leadMs: this.leadMs,
       drainMs: this.drainMs,
-      durableTick: this.client.durableTick,
+      durableTick: this.durablePresented(),
+      provisional: { open: this.provisionalOpen.length, told: this.provisionalCounts.told, cleared: this.provisionalCounts.cleared, takenBack: this.provisionalCounts.takenBack, saidTakenBack: this.provisionalCounts.saidTakenBack },
       corrections: { count: r.corrections, maxSize, sizes: r.correctionSizes, resynced: this.resynced, resyncedAtMs: this.resyncedAtMs },
       retimed: r.retimed,
       inputsLost: this.inputsLost,
