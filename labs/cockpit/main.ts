@@ -306,7 +306,10 @@ async function boot(): Promise<void> {
   const created = createCockpitFeature(app.renderer.context, { navball, mfdPainter });
   feature = created.feature;
   const controls = created.controls;
+  const startFrom = performance.now();
   await app.renderer.addFeature(feature);
+  // (The cockpit's start in the page's performance timeline, as the lab kit notes the starts of its own list.)
+  performance.measure(`lab.start:${feature.id}`, { start: startFrom, end: performance.now() });
   if (params.has('dbg')) feature.setDebugView(Number(params.get('dbg')));
   if (params.has('ablate')) feature.setAblation(Number(params.get('ablate')), params.get('without')?.split(',') ?? []);
   const ballast = createBallastFeature(Number(params.get('ballast') ?? 0));

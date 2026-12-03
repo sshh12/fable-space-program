@@ -1,0 +1,251 @@
+/**
+ * cold-start: WHAT A FEATURE'S START DOES ON THE PAGE'S MAIN THREAD, measured on the feature's own lab page
+ * (the rule of the lead, 2026-12-03: no synchronous pipeline and no task over 50 ms in a start).
+ *
+ * For each lab page named below, from the navigation until the page is idle:
+ *   - the starts of the page's features (`lab.start:<id>` in the page's performance timeline: the lab kit notes
+ *     each `renderer.addFeature`, the cockpit lab its own);
+ *   - every task of the main thread of 50 ms or more (Chrome's trace: `RunTask`), with the window it began in
+ *     (a feature's start, or after the starts: work that left a start must not come back as a long frame) and
+ *     what ran in it: the functions of the program by their time in the task (V8's sampling profiler in the
+ *     same trace, laid over the task by time);
+ *   - what the device was asked to make in each start: shader modules, pipelines made synchronously and
+ *     asynchronously, with the main thread's time inside the synchronous calls;
+ *   - the main thread's busy time in each start by place of the program.
+ * Printed and written to out/cold-start/featureStarts-<label>.json. Nothing is asserted about time (a
+ * measurement; the machine's load is printed): the numbers go into the hand-off.
+ *
+ *   STARTS=cockpit,vehicle,atmosphere (default: all three)   STARTS_LABEL=<label> (default: run)
+ *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/cold-start/featureStarts.perf.spec.ts --project=perf
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assertDiscreteGpu, expect, openPage, test, withGpuLock } from '../harness';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+test.setTimeout(15 * 60_000);
+
+/** The lab pages and the features whose starts are read on each. */
+const PAGES: Record<string, { address: string; features: string[] }> = {
+  cockpit: { address: '/labs/cockpit/?scene=leo&view=cockpit&hud=0&governor=off', features: ['cockpit'] },
+  vehicle: { address: '/labs/vehicle/?scene=pad&sun=205,40&eye=5,-62,-19.5&at=0,-55,0&fov=72&hud=0&governor=off', features: ['vehicle', 'site'] },
+  atmosphere: { address: '/labs/atmosphere/?view=8,-140,800000,120,-40&sun=120,40&governor=off&hud=0', features: ['atmosphere'] },
+};
+const WANTED = (process.env.STARTS ?? Object.keys(PAGES).join(',')).split(',').filter((n) => PAGES[n]);
+const LABEL = process.env.STARTS_LABEL ?? 'run';
+
+interface TraceEvent {
+  name: string;
+  cat?: string;
+  ph: string;
+  ts: number;
+  dur?: number;
+  pid: number;
+  tid: number;
+  id?: string;
+  args?: { data?: { startTime?: number; cpuProfile?: { nodes?: ProfileNode[]; samples?: number[] }; timeDeltas?: number[] } };
+}
+interface ProfileNode {
+  id: number;
+  parent?: number;
+  callFrame: { functionName: string; url?: string; lineNumber?: number };
+}
+interface Made {
+  kind: string;
+  label: string;
+  at: number;
+  ms: number;
+}
+
+const r1 = (x: number): number => Math.round(x * 10) / 10;
+
+/** The place of the program a source address belongs to. */
+const placeOf = (url: string | undefined): string => {
+  if (!url) return '(the browser)';
+  const m = /\/(src\/[a-z-]+\/[a-z-]+|src\/[a-z-]+|labs\/[a-z-]+|node_modules\/[^/]+)/.exec(url);
+  return m ? m[1]! : url.replace(/^https?:\/\/[^/]+/, '').replace(/\?.*$/, '').slice(0, 48);
+};
+const fileOf = (url: string | undefined): string => (url ? url.replace(/^https?:\/\/[^/]+\//, '').replace(/\?.*$/, '') : '');
+
+for (const name of WANTED) {
+  const spec = PAGES[name]!;
+  test(`the starts of ${spec.features.join(' and ')} on the ${name} lab: the main thread's tasks, what ran in them, what the device was asked to make`, async ({ page }) => {
+    await withGpuLock(async () => {
+      const load = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'dev', 'heavy.mjs'), '--status'], { encoding: 'utf8', timeout: 30_000 });
+      const machine = `${load.stdout ?? ''}`.trim().replace(/\s+/g, ' ');
+
+      // Everything the device is asked to make, with its label, the moment and the main thread's time inside
+      // the call; and every task of 50 ms or more as the page itself sees it (the trace's list is the finer one).
+      await page.addInitScript(() => {
+        const made: { kind: string; label: string; at: number; ms: number }[] = [];
+        const tasks: { at: number; ms: number }[] = [];
+        Object.assign(window, { __csMade: made, __csTasks: tasks });
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) tasks.push({ at: e.startTime, ms: e.duration });
+        }).observe({ type: 'longtask', buffered: true });
+        const proto = (globalThis as unknown as { GPUDevice?: { prototype: Record<string, (this: unknown, d: { label?: string }) => unknown> } }).GPUDevice?.prototype;
+        if (!proto) return;
+        for (const kind of ['createShaderModule', 'createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) {
+          const create = proto[kind]!;
+          proto[kind] = function (d) {
+            const at = performance.now();
+            const out = create.call(this, d);
+            made.push({ kind, label: d.label ?? '(no label)', at, ms: performance.now() - at });
+            return out;
+          };
+        }
+      });
+
+      const browser = page.context().browser()!;
+      await browser.startTracing(page, { categories: ['toplevel', 'devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.cpu_profiler'] });
+      await openPage(page, spec.address, { timeoutMs: 240_000 });
+      await assertDiscreteGpu(page);
+      const idleAt = await page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const look = (): void => {
+              if (window.__test!.isIdle()) resolve(performance.now());
+              else requestAnimationFrame(look);
+            };
+            look();
+          }),
+      );
+      await page.evaluate(() => window.__test!.waitFrames(60));
+      const got = await page.evaluate(() => {
+        performance.mark('cs-sync');
+        const w = window as unknown as { __csMade: Made[]; __csTasks: { at: number; ms: number }[] };
+        return {
+          sync: performance.now(),
+          made: w.__csMade,
+          tasks: w.__csTasks,
+          measures: performance.getEntriesByType('measure').map((m) => ({ name: m.name, from: m.startTime, to: m.startTime + m.duration })),
+          errors: window.__test!.errors.slice(),
+        };
+      });
+      const events = (JSON.parse((await browser.stopTracing()).toString('utf8')) as { traceEvents: TraceEvent[] }).traceEvents;
+      expect(got.errors, 'the page has no error').toEqual([]);
+
+      // The page's clock against the trace's: the mark made at the end.
+      const mark = events.find((e) => e.name === 'cs-sync');
+      expect(mark, 'the trace holds the synchronising mark').toBeDefined();
+      const toPage = (ts: number): number => got.sync + (ts - mark!.ts) / 1000;
+      const main = { pid: mark!.pid, tid: mark!.tid };
+
+      // V8's samples of the main thread: the profile begun on that thread.
+      const profiles = new Map<string, { tid: number; t: number; nodes: Map<number, ProfileNode>; samples: { at: number; node: number }[] }>();
+      for (const e of events) {
+        if (e.pid !== main.pid || e.id === undefined) continue;
+        if (e.name === 'Profile') profiles.set(e.id, { tid: e.tid, t: e.args?.data?.startTime ?? e.ts, nodes: new Map(), samples: [] });
+        else if (e.name === 'ProfileChunk') {
+          const p = profiles.get(e.id);
+          if (!p) continue;
+          for (const n of e.args?.data?.cpuProfile?.nodes ?? []) p.nodes.set(n.id, n);
+          const samples = e.args?.data?.cpuProfile?.samples ?? [];
+          const deltas = e.args?.data?.timeDeltas ?? [];
+          for (let i = 0; i < samples.length; i++) {
+            p.t += deltas[i] ?? 0;
+            p.samples.push({ at: toPage(p.t), node: samples[i]! });
+          }
+        }
+      }
+      const profile = [...profiles.values()].filter((p) => p.tid === main.tid).sort((a, b) => b.samples.length - a.samples.length)[0] ?? [...profiles.values()].sort((a, b) => b.samples.length - a.samples.length)[0];
+      expect(profile, 'the trace holds a profile of the page').toBeDefined();
+      const samples = profile!.samples;
+      const nodes = profile!.nodes;
+      const IDLE = new Set(['(idle)']);
+      /** The main thread's sampled time in [from, to) of the page's clock: by place (self time), and by function with what it called. */
+      const ran = (from: number, to: number): { busyMs: number; byPlace: { where: string; ms: number }[]; functions: { fn: string; ms: number }[]; self: { fn: string; ms: number }[] } => {
+        const byPlace = new Map<string, number>();
+        const inclusive = new Map<string, number>();
+        const self = new Map<string, number>();
+        let busy = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const s = samples[i]!;
+          if (s.at < from || s.at >= to) continue;
+          const ms = Math.min(5, Math.max(0, (samples[i + 1]?.at ?? s.at) - s.at));
+          const node = nodes.get(s.node);
+          if (!node || IDLE.has(node.callFrame.functionName)) continue;
+          busy += ms;
+          byPlace.set(placeOf(node.callFrame.url), (byPlace.get(placeOf(node.callFrame.url)) ?? 0) + ms);
+          const selfKey = `${node.callFrame.functionName || '(anonymous)'} ${fileOf(node.callFrame.url)}${node.callFrame.url ? `:${(node.callFrame.lineNumber ?? 0) + 1}` : ''}`.trim();
+          self.set(selfKey, (self.get(selfKey) ?? 0) + ms);
+          // Every function of the program on the stack, once.
+          const seen = new Set<string>();
+          for (let n: ProfileNode | undefined = node; n; n = n.parent === undefined ? undefined : nodes.get(n.parent)) {
+            if (!n.callFrame.url || !/\/(src|labs)\//.test(n.callFrame.url) || !n.callFrame.functionName) continue;
+            const key = `${n.callFrame.functionName} ${fileOf(n.callFrame.url)}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            inclusive.set(key, (inclusive.get(key) ?? 0) + ms);
+          }
+        }
+        const top = (m: Map<string, number>, n: number): { fn: string; ms: number }[] =>
+          [...m.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, n)
+            .map(([fn, ms]) => ({ fn, ms: r1(ms) }));
+        return { busyMs: r1(busy), byPlace: top(byPlace, 8).map((x) => ({ where: x.fn, ms: x.ms })), functions: top(inclusive, 14), self: top(self, 10) };
+      };
+
+      // The starts, and every long task with the window it began in.
+      const starts = got.measures.filter((m) => m.name.startsWith('lab.start:')).map((m) => ({ id: m.name.slice('lab.start:'.length), from: m.from, to: m.to }));
+      const windowOf = (at: number): string => {
+        const start = starts.find((s) => at >= s.from && at < s.to);
+        if (start) return `the start of ${start.id}`;
+        return starts.length > 0 && at >= Math.max(...starts.map((s) => s.to)) ? 'after the starts' : 'before or between the starts';
+      };
+      const runTasks = events.filter((e) => e.name === 'RunTask' && e.ph === 'X' && e.pid === main.pid && e.tid === main.tid && (e.dur ?? 0) >= 50_000).map((e) => ({ at: toPage(e.ts), ms: (e.dur ?? 0) / 1000 }));
+      // (The trace's tasks when it has them; else the page's own list.)
+      const tasks = (runTasks.length > 0 ? runTasks : got.tasks).sort((a, b) => a.at - b.at);
+      const longTasks = tasks.map((t) => ({ atMs: Math.round(t.at), ms: Math.round(t.ms), began: windowOf(t.at), ran: ran(t.at, t.at + t.ms).functions.slice(0, 6), self: ran(t.at, t.at + t.ms).self.slice(0, 4) }));
+
+      const report = {
+        label: LABEL,
+        page: spec.address,
+        machine,
+        idleAtMs: Math.round(idleAt),
+        tasksFrom: runTasks.length > 0 ? "the trace's RunTask" : "the page's longtask entries",
+        starts: starts
+          .filter((s) => spec.features.includes(s.id))
+          .map((s) => {
+            const made = got.made.filter((m) => m.at >= s.from && m.at < s.to);
+            const sync = made.filter((m) => m.kind === 'createRenderPipeline' || m.kind === 'createComputePipeline');
+            const inside = tasks.filter((t) => t.at >= s.from && t.at < s.to);
+            return {
+              feature: s.id,
+              fromMs: Math.round(s.from),
+              seconds: Math.round(s.to - s.from) / 1000,
+              tasksOf50ms: inside.map((t) => Math.round(t.ms)),
+              shaderModules: made.filter((m) => m.kind === 'createShaderModule').length,
+              pipelinesSync: sync.length,
+              pipelinesSyncLabels: sync.map((m) => m.label),
+              msInsideTheSyncCalls: r1(sync.reduce((a, m) => a + m.ms, 0)),
+              pipelinesAsync: made.filter((m) => m.kind === 'createRenderPipelineAsync' || m.kind === 'createComputePipelineAsync').length,
+              mainThread: ran(s.from, s.to),
+            };
+          }),
+        afterTheStarts: (() => {
+          const from = starts.length > 0 ? Math.max(...starts.map((s) => s.to)) : 0;
+          const made = got.made.filter((m) => m.at >= from);
+          const sync = made.filter((m) => m.kind === 'createRenderPipeline' || m.kind === 'createComputePipeline');
+          return { pipelinesSync: sync.length, pipelinesSyncLabels: sync.map((m) => m.label), msInsideTheSyncCalls: r1(sync.reduce((a, m) => a + m.ms, 0)), pipelinesAsync: made.filter((m) => m.kind === 'createRenderPipelineAsync' || m.kind === 'createComputePipelineAsync').length, tasksOf50ms: tasks.filter((t) => t.at >= from).map((t) => Math.round(t.ms)) };
+        })(),
+        everyTaskOf50ms: longTasks,
+        thePagesOwnLongTasks: got.tasks.map((t) => ({ atMs: Math.round(t.at), ms: Math.round(t.ms), began: windowOf(t.at) })),
+      };
+      fs.mkdirSync(path.join(ROOT, 'out', 'cold-start'), { recursive: true });
+      fs.writeFileSync(path.join(ROOT, 'out', 'cold-start', `featureStarts-${name}-${LABEL}.json`), JSON.stringify(report, null, 1));
+      for (const s of report.starts) {
+        console.log(`[cold-start] ${LABEL}: the start of ${s.feature} on the ${name} lab: ${s.seconds} s; tasks of 50 ms or more: ${JSON.stringify(s.tasksOf50ms)}; shader modules ${s.shaderModules}; pipelines ${s.pipelinesSync} synchronous (${s.msInsideTheSyncCalls} ms inside the calls) / ${s.pipelinesAsync} asynchronous; the main thread busy ${s.mainThread.busyMs} ms`);
+        console.log(`[cold-start] ${LABEL}: ${s.feature}, the main thread by place: ${JSON.stringify(s.mainThread.byPlace)}`);
+        console.log(`[cold-start] ${LABEL}: ${s.feature}, the functions of the program by their time with what they called: ${JSON.stringify(s.mainThread.functions)}`);
+        console.log(`[cold-start] ${LABEL}: ${s.feature}, by self time: ${JSON.stringify(s.mainThread.self)}`);
+      }
+      console.log(`[cold-start] ${LABEL}: ${name} lab, after the starts until idle (idle at ${report.idleAtMs} ms): ${JSON.stringify(report.afterTheStarts)}`);
+      console.log(`[cold-start] ${LABEL}: ${name} lab, every task of 50 ms or more (${report.tasksFrom}): ${JSON.stringify(longTasks)}`);
+      console.log(`[cold-start] ${LABEL}: ${name} lab, the machine beside it: ${machine}`);
+    });
+  });
+}

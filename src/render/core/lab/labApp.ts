@@ -121,7 +121,13 @@ export async function createLabApp(options: LabAppOptions): Promise<LabApp> {
     fit();
     window.addEventListener('resize', fit);
     const featureList = typeof options.features === 'function' ? options.features(defs, sim) : (options.features ?? []);
-    for (const f of featureList) await renderer.addFeature(f);
+    for (const f of featureList) {
+      const from = performance.now();
+      await renderer.addFeature(f);
+      // Each feature's start in the page's performance timeline, as the renderer's own is ('render-core.create'):
+      // tests/browser/cold-start/featureStarts.perf.spec.ts lays the main thread's tasks over it.
+      performance.measure(`lab.start:${f.id}`, { start: from, end: performance.now() });
+    }
     // Every pipeline that was started ahead exists before the first frame (RENDER_API section 5).
     await renderer.warm();
 
