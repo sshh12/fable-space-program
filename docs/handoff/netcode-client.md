@@ -38,12 +38,13 @@ MEASURED MISSES, FIRST (builder 4, 2026-12-03, at its stop; builder 3's follow a
    roster, the assembly and the prompts stores have no test of their own (`applyStoreMessage` fills them);
    a neutral snapshot before the first island. Of (iii): main-engine thrust inside one island is flown (the
    500 m burn), a STAGING watched inside one island is not; the worldline fetch for the relevant set.
-7. **THE ZERO-REVERSAL LINE AND THE 18 FLIGHTS WERE NOT FLOWN AGAIN ON THE FINAL TREE** (the three CPU slots were
-   held by other builders for most of the block; see STATE for whether the line was started). What changed
-   in `NetSession` since c3eecd81 is NOT the replica and NOT the presentation rule of 6.4: `syncRoster` (the
-   departures and the near tier's vessels in the roster), three new message cases, the hold of a cruise's
-   display on a lost link, the hidden-tab rule in `advance` (no frame for 4 s). The slice of 18 seeded runs,
-   the conformance, the two-pilot line, the crash picture and the warp tests are in the unit suite and green.
+7. **THE 18 SOLO FLIGHTS WERE NOT FLOWN AGAIN ON THE FINAL TREE** (the three CPU slots were held by other
+   builders for most of the block; the zero-reversal line WAS flown again, from seed 0, clean: STATE). What
+   changed in `NetSession` since c3eecd81 is NOT the replica and NOT the presentation rule of 6.4: `syncRoster`
+   (the departures and the near tier's vessels in the roster), three new message cases, the hold of a
+   cruise's display on a lost link, the hidden-tab rule in `advance` (no frame for 4 s). The conformance, the
+   two-pilot line, the crash picture, the cruise and the warp tests are in the unit suite and green; the
+   flights' table above is builder 3's on 76149bbb.
 8. **ONE SCRIPTED PATCH OF A FILE THAT IS NOW TRACKED** (against the lead's rule): five one-line replacements in
    src/client/net/near.ts were made with a node one-liner before its first commit (one of them lost a word to
    the shell and was mended with the Edit tool); the file was read afterwards and typechecks.
@@ -90,10 +91,9 @@ above lists; (vi) is not.
   out (it is request universe-directory-17 item 2: its section 2a); (iii) the observed flight and the near
   tier; (iv) the stores, the census with solid/echo, the poller, the launch queue, the clock states; (v)
   reconnect and resume but the server restart, the endpoint document, identity. NOT BUILT: (vi) whole (miss 6).
-  THE ZERO-REVERSAL LINE ON THIS TREE: started from seed 0 at the stop as a background run (report
-  `out/scratch/netcode-client/b4-rev-final.jsonl`, log `b4-rev-final.log`, which ends with DONE when it has
-  flown); ITS RESULT IS NOT IN THIS HAND-OFF unless the line under the acceptance table says so. The 18
-  flights were not flown again.
+  THE ZERO-REVERSAL LINE ON THIS TREE: FLOWN FROM SEED 0 IN ONE PASS ON de83ec81, 1,000 OF 1,000 CLEAN (the
+  line under the acceptance table; report `out/scratch/netcode-client/b4-rev-final.jsonl`). The 18 flights
+  were not flown again. Nothing is running.
 - 2026-12-03, BUILDER 3, AT ITS STOP (commit c3eecd81 and this hand-off). The suite: `npx vitest run src/client
   tests/unit/client tools/dev/boundaries.test.ts` 13 files, 161 passed and 1 expected fail (the failing case
   of request universe-directory-17, item 1: it turns the suite red the day the universe applies what it
@@ -219,7 +219,15 @@ sends a second about 17 units a second are held by a stall, so almost no second 
 
 In all 18: no reversal, no piece that rejoined, no vessel drawn again, no resync asked, nothing above 5 m.
 
-THE ZERO-REVERSAL LINE ON THE FINAL TREE (builder 3): SEEDS 0 TO 999 IN ONE PASS ON c3eecd81, 1,000 OF 1,000
+THE ZERO-REVERSAL LINE ON BUILDER 4's FINAL TREE: SEEDS 0 TO 999 IN ONE PASS ON de83ec81, 1,000 OF 1,000 CLEAN
+(report `out/scratch/netcode-client/b4-rev-final.jsonl`, 1,273 s of one core beside three other builders). 0
+reversals, 0 pieces rejoined, 0 vessels drawn again, 0 staging events shown twice (1,764 shown, the server
+told of 1,764), 25,826 threshold outcomes shown and none before the server had made it, 0 predictions left
+open, 0 resyncs asked, one `islandEnter` a run; 2,097 structural commands, 2,034 inputs re-timed, 2,306
+corrections, 3 RESYNCED: every total is builder 3's of c3eecd81, to the unit (the near tier is off in these
+runs, as it was). Nothing of src/client or of the harness changed after the pass began.
+
+THE ZERO-REVERSAL LINE AS BUILDER 3 FLEW IT: SEEDS 0 TO 999 IN ONE PASS ON c3eecd81, 1,000 OF 1,000
 CLEAN (report `out/scratch/netcode-client/b3-rev-final.jsonl`). 0 reversals, 0 pieces rejoined, 0 vessels
 drawn again, 0 staging events shown twice (1,764 shown, the server told of 1,764), 25,826 threshold outcomes
 shown and none before the server had made it, 0 predictions left open, 0 resyncs asked, one `islandEnter` a
@@ -1009,11 +1017,12 @@ universe-directory-15 have landed and are taken: point 27.)
 
 ## The first three things a successor does (builder 4's; builder 3's follow)
 
-1. Run the suite (18 files, 207 passed, 3 expected fails) and read `out/scratch/netcode-client/b4-rev-final.log`:
-   if it ends with DONE, put the zero-reversal line's result on this tree under the acceptance table (the
-   report is `b4-rev-final.jsonl`; `b3-crashtable.mjs <report> 415 999` prints the crash table); if it does
-   not, fly it (`REVERSAL_FROM=` resumes by seed) before touching src/client. A fault there is most likely in
-   `syncRoster` (the departures are now taken at every call) or in the hidden-tab rule of `advance`.
+1. Run the suite (18 files, 207 passed, 3 expected fails), then fly the 18 solo flights once on this tree
+   (`NET=1 FLIGHT_REPORT=... npx vitest run tests/net/client/flights.test.ts`, 450 s of one core: expect
+   builder 3's table and its one red row, the stalled descent's resync of request universe-directory-17 item
+   2). A difference is most likely in `syncRoster` (the departures are now taken at every call) or in the
+   hidden-tab rule of `advance`. The zero-reversal line is whole on de83ec81: fly it again from seed 0 only
+   after a change to the replica or to what is shown ahead of the server.
 2. MISS 2, the cruise's display after a lost socket: `tests/unit/client/reconnect.test.ts`, the `it.fails`. The
    display must stand at the tick of the pilot's clock as the resume states it. The replica's ring holds the
    cruise's last second (60 states, 2e7 ticks apart at 10,000,000x): restore the newest state at or before the
