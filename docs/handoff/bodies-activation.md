@@ -6,6 +6,20 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
+- **07:40: THE 32 BODIES ARE LIVE: commit `a08688f8`** (ONE commit, 72 files: 65 added under data/defs/bodies,
+  terrain and render; earth.json, sun.json, visuals/credits.json and the guard's two files changed; the two
+  test files by hand), ON THE LEAD'S WORD of 07:20, by section 9.1 to the letter. The gate it stands on: run
+  8, a copy of 318e3b4e (the session switch's fix round was in the copy): the golden flight, **175 files,
+  1,666 passed, 0 failed, 0 skipped**, kept. `--check-gate` and the activation said `THE ACTIVATION STANDS ON
+  THE GREEN GATE OF AN ANCESTOR OF HEAD`: HEAD cd11dfca two commits after 318e3b4e, both docs/ only, printed.
+  The activation on the live tree (`activate-live.log`): 68 files (65 add, 2 replace, 1 same), 35 credits
+  merged, findStartTime REPRODUCED, root sun, 32 bodies, `d534fd6218d2189d`, 596,915 steps, THE GOLDEN
+  FLIGHT; the guard's files carried (SHA-256 `6dbc6b1d3823aa08`, `b241c3e2a45b3e01`); `git status` before the
+  commit: 65 `??` and 7 ` M`, the eight paths' and nothing else; reachability 6, libraryState 6 and the
+  terrain guard 10 of 10 on the activated tree before the commit. THE LIVE TREE'S LINES (section 9.1, C7, and
+  tests/universe by the lead's word) ARE RUNNING; the lead holds two builders until they are in. NO BROWSER
+  LINE IS FLOWN ON THE LIVE 32 YET.
+
 - **06:40: THE GATE IS GREEN THREE TIMES, THE WINDOW IS BUILT AND PROVEN, THE BOOT SET IS MEASURED. THE 32
   BODIES ARE NOT LIVE: the activation's commit waits for the lead's word** (the lead, 06:15: it comes when
   home-by-role reports its browser proof). Run 6, on a copy of e055fbfb: the golden flight, 173 files, 1,653
@@ -145,6 +159,7 @@ failure left in its list is not a green gate). The whole per-file table of a run
 
 | 6 | e055fbfb (this package's "the window"; HEAD at its start) | 06:15 to 06:27 (757 s) | PASSED: the same lines | yes: the same counts and the same bytes (SHA-256 as in run 5) | **173 files, 1,653 passed, 0 failed, 0 skipped** (600 s) | NOTHING. GREEN, KEPT BY ITS COMMIT (`gate/green/e055fbfb.../`) |
 | 7 | ec02c53a (this package's hand-off commit; HEAD at its start) | 06:35 to 06:47 (691 s) | PASSED: the same lines | yes: the same counts and the same SHA-256 | **173 files, 1,653 passed, 0 failed, 0 skipped** (539 s) | NOTHING. GREEN, KEPT BY ITS COMMIT. (Seven commits later `--check-gate` refused again: two of them, the server's protocol 7 through `src/core/contracts` and the universe's directory seam in `src/universe`, lie outside the window. As it must.) |
+| 8, THE ACTIVATION'S | 318e3b4e (session-switch's fix round 1; HEAD at its start, on the lead's word) | 07:22 to 07:33 | PASSED: the same lines | yes: the same counts and the same SHA-256 | **175 files, 1,666 passed, 0 failed, 0 skipped** (545 s) | NOTHING. GREEN, KEPT. The activation was made on it two docs/ commits later: a08688f8 |
 
 RUN 4 BY SUITE (files, passed; none failed, none skipped): tests/unit/solar-system 20, 148 (the 15 transfer
 flights among them, `SOLAR_SYSTEM_FLIGHTS=1`; libraryState 6); src/sim 2, 59; src/terrain 2, 9;
