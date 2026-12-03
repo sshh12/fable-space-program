@@ -782,8 +782,13 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     const held = homeHeights as HomeHeights | null;
     void (held ? held.first : Promise.resolve()).then(() => {
       // The turntable's craft and its pad are the hub's first picture below the planet: their textures are asked
-      // for ahead (the vehicle package loads them when a craft or a pad is in the scene, reduced copies first).
+      // for ahead (the vehicle package loads them when a craft or a pad is in the scene, reduced copies first),
+      // and the material set of the sites' body with them (the terrain feature loads a set's layers when the
+      // camera comes within their range: asked for only then, the cut to the turntable or a transit's dive to
+      // the pad finds the terrain busy for the whole set).
       if (menu) {
+        const sitesBody = homeBodies[0];
+        if (sitesBody !== undefined) features.terrain.requestMaterials(sitesBody).catch((e: unknown) => reportError(`terrain: the material set of ${sitesBody}: ${e instanceof Error ? e.message : String(e)}`));
         const home = menu.hooks() as { homeSite?: unknown; homePad?: unknown };
         if (typeof home.homeSite === 'string' && typeof home.homePad === 'string') features.site.askTextures(home.homeSite, home.homePad);
         for (const id of Object.keys(defs.vehicles)) if (isPresentableVehicle(defs, id)) features.vessels.askTextures(id);

@@ -18,6 +18,7 @@
  * the test is skipped and says so; `COLDSTART_ANYWHERE=1` runs it on whatever page the harness serves, for the
  * numbers only.
  */
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { appUrl, assertDiscreteGpu, expect, saveScreenshot, test } from '../harness';
@@ -249,8 +250,19 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   const candidate = process.env.STACK_BOOT_PACK ?? '';
   const heading = candidate ? `WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED (${candidate})` : "THE DEPLOY MANIFEST'S BOOT PACK";
   console.log(`cold start, the boot pack: ${heading}`);
+  // THE TREE THE STACK BUILT ITS CLIENT FROM (the stack's build is of the working tree): the commit it stood at,
+  // and what was saved in it beyond that commit.
+  const git = (args: string): string => {
+    try {
+      return execSync(`git ${args}`, { encoding: 'utf8' }).trim();
+    } catch {
+      return '';
+    }
+  };
+  const tree = { commit: git('rev-parse --short=8 HEAD'), modified: git('status --short --untracked-files=no').split('\n').filter((l) => l.trim() !== '').map((l) => l.trim()) };
+  console.log(`cold start, the tree: ${tree.commit}${tree.modified.length > 0 ? ` with ${tree.modified.length} tracked file(s) modified beyond it: ${tree.modified.join(', ')}` : ', nothing modified beyond it'}`);
   const tag = `${extra ? `-${extra.replace(/[^A-Za-z0-9]+/g, '-')}` : ''}${candidate ? '-candidate-boot-pack' : ''}`;
-  fs.writeFileSync(path.join(out, process.env.STACK_URL ? `coldstart${tag}.json` : `coldstart-harness${tag}.json`), JSON.stringify({ heading, ...report, query }, null, 2));
+  fs.writeFileSync(path.join(out, process.env.STACK_URL ? `coldstart${tag}.json` : `coldstart-harness${tag}.json`), JSON.stringify({ heading, tree, ...report, query }, null, 2));
 
   // What this page holds: the title (the wordmark, the status line with a step named) is on the page before
   // the first frame of the scene, and the picture of it is a real one; the status line moved while the data
