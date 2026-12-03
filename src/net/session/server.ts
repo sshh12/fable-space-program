@@ -37,11 +37,11 @@ import type { SeatResult, Subscriptions } from '@/core/contracts/session';
 import type { DecodeError } from '../codec/bytes';
 import { encodeMessage } from '../codec/framing';
 import { HandleTableOut } from '../codec/handles';
-import { farDeltaKey, obsoletedKeys, operationRole, supersedeKey } from '../codec/messages';
+import { farDeltaKey, isControlFrame, MAX_DROP_RANGES, obsoletedKeys, operationRole, supersedeKey } from '../codec/messages';
 import { clockTickAt } from '../time/sync';
 import type { CloseInfo } from '../transport/types';
 import { CLOSE } from '../transport/types';
-import { budgetClassOf, DownstreamBudget, type BudgetOptions } from './budget';
+import { budgetClassOf, DownstreamBudget, type BudgetAccount, type BudgetOptions } from './budget';
 import { InputBuffer } from './inputs';
 import { RateWindow } from './limits';
 
@@ -94,14 +94,18 @@ export interface ServerConfig {
   standby?: boolean;
 }
 
-/** The host's answer to `verifyAuth`. `limits`: the account's rate windows (else the session keeps its own). */
+/**
+ * The host's answer to `verifyAuth`. `limits`: the account's rate windows (else the session keeps its own).
+ * `budget`: the account's part of the downstream budget (`BudgetAccount`: the bucket, the burst and the
+ * structure reserve go on where the account's last session left them; else they are this socket's).
+ */
 export type AuthResult =
-  | { ok: true; accountId: string; callsign: string; session: string; liveClock: ClockState; serverMs: number; upMs: number; limits?: AccountLimits }
+  | { ok: true; accountId: string; callsign: string; session: string; liveClock: ClockState; serverMs: number; upMs: number; limits?: AccountLimits; budget?: BudgetAccount }
   | { ok: false; reason: SessionRefusal; text: string; retryAfterMs?: number | null; queue?: { position: number; etaSeconds: number } | null };
 
 /** The host's answer to `resume` (which carries the signature as well as the token). */
 export type ResumeResult =
-  | { ok: true; accountId: string; callsign: string; session: string; liveClock: ClockState; serverMs: number; upMs: number; seat: ResumedSeat; limits?: AccountLimits }
+  | { ok: true; accountId: string; callsign: string; session: string; liveClock: ClockState; serverMs: number; upMs: number; seat: ResumedSeat; limits?: AccountLimits; budget?: BudgetAccount }
   | { ok: false; reason?: 'resume' | 'auth'; text: string };
 
 /** What the host must check before it answers: the signature of nonce || serverId || build by the account's device key. */
@@ -174,6 +178,8 @@ export class ServerSession {
   /** Requests handled, by id (bounded: the last `requestMemory`), with their answer once known. */
   private readonly seen = new Map<number, ServerMessage | null>();
   readonly dropped: Record<LimitedKind | 'repeats' | 'stamp', number> = { input: 0, command: 0, time: 0, seat: 0, subscribe: 0, plan: 0, quick: 0, target: 0, names: 0, ping: 0, timeSync: 0, repeats: 0, stamp: 0 };
+  /** `resync` requests forwarded, by the reason the client gave. */
+  readonly resyncs: Record<Extract<ClientMessage, { type: 'resync' }>['reason'], number> = { ring: 0, checksum: 0, bound: 0, operation: 0 };
 
   constructor(cfg: ServerConfig, nowMs: number, upMs: number) {
     this.cfg = cfg;
@@ -267,6 +273,7 @@ export class ServerSession {
       return;
     }
     if (r.limits) this.account = r.limits;
+    if (r.budget) this.budget.adopt(r.budget, this.now);
     this.welcome(r.accountId, r.callsign, r.session, r.liveClock, r.serverMs, r.upMs, null);
   }
 
@@ -277,6 +284,7 @@ export class ServerSession {
       return;
     }
     if (r.limits) this.account = r.limits;
+    if (r.budget) this.budget.adopt(r.budget, this.now);
     this.resumeAfterSeq = r.seat.lastInputSeq;
     // The resumed client sends the inputs the outage swallowed once: admitted beyond the input rate, once per
     // input-buffer span per account (a reconnect loop gets no second catch-up).
@@ -322,6 +330,20 @@ export class ServerSession {
   /** The shard applied input `seq` at `tick`: acknowledged with the next key or delta. False when this session does not hold that input. */
   inputApplied(seq: number, tick: number): boolean {
     return this.inputs.applied(seq, tick);
+  }
+
+  /**
+   * The shard did NOT take input `seq` (the directory or the island's holder refused it): it will never be
+   * applied, and the client is told at once (`inputDropped`, reason 'refused'). False when this session does
+   * not hold that input.
+   */
+  inputRefused(seq: number): boolean {
+    if (!this.inputs.refused(seq)) return false;
+    if (this.phase === 'online') {
+      this.queueDropped(null);
+      this.flush();
+    }
+    return true;
   }
 
   /** Send a message downstream (through the budget; keys and deltas take the input acknowledgement first). */
@@ -451,20 +473,29 @@ export class ServerSession {
         return this.refuse('outOfOrder', `${m.type} after the welcome`);
       case 'input': {
         const win = this.stampWindow();
-        if (!win) {
-          this.inputs.stats.dropped.noClock += m.samples.length;
-          return;
-        }
         const fresh = m.samples.filter((s) => s.seq > this.resumeAfterSeq);
         if (fresh.length !== m.samples.length) this.dropped.repeats += m.samples.length - fresh.length;
+        if (!win) {
+          this.inputs.spend({ type: 'input', samples: fresh }, 'noClock');
+          this.queueDropped(null);
+          return;
+        }
         this.inputs.useWindow(this.account.windows.input);
         const before = this.inputs.stats.dropped.rate;
         const accepted = this.inputs.accept({ type: 'input', samples: fresh }, this.now, win.tick, win.rate, win.max, win.min);
         const rated = this.inputs.stats.dropped.rate - before;
         if (rated > 0) this.noteDrop('input', rated, []);
+        // What was not placed is said AT ONCE (protocol 7): the client flies on those levers until it hears.
+        this.queueDropped(win.tick);
         if (accepted.length) this.out({ kind: 'forward', message: { type: 'input', samples: accepted } });
         return;
       }
+      case 'resync':
+        // Answered by the `islandEnter` of the session's next frame: as dear as an attach, and counted with it.
+        if (!this.account.windows.seat.admit(this.now)) return this.noteDrop('seat', 1, []);
+        this.resyncs[m.reason]++;
+        this.out({ kind: 'forward', message: m });
+        return;
       case 'command':
       case 'time': {
         // The rate first: a request repeated past the limit is not answered from memory either.
@@ -559,6 +590,13 @@ export class ServerSession {
     this.queue(ack);
   }
 
+  /** Tell the samples dropped since the last call (`inputDropped`); `clockTick`: the pilot's clock when the session looked, null without one. */
+  private queueDropped(clockTick: number | null): void {
+    const ranges = this.inputs.takeDropped();
+    if (!ranges) return;
+    for (let i = 0; i < ranges.length; i += MAX_DROP_RANGES) this.queue({ type: 'inputDropped', clockTick, ranges: ranges.slice(i, i + MAX_DROP_RANGES) });
+  }
+
   private refuse(reason: SessionRefusal, text: string, retryAfterMs: number | null = null, queue: { position: number; etaSeconds: number } | null = null): void {
     if (this.phase === 'closed') return;
     this.refusals.push({ reason, detail: text });
@@ -587,7 +625,8 @@ export class ServerSession {
     if (m.type === 'islandKey') this.classify(m);
     if (m.type === 'ships' && m.removed !== undefined) m = { ...m, removed: this.boundRemoved(m.removed) };
     const view = this.keyView;
-    if (m.type === 'islandDelta' && view !== null && view.far.size > 0 && view.island === m.island && view.tick === m.keyTick) {
+    // A control frame names one member and is no 'latest' record: it is offered whole, near or far (protocol 7).
+    if (m.type === 'islandDelta' && !isControlFrame(m) && view !== null && view.far.size > 0 && view.island === m.island && view.tick === m.keyTick) {
       // A delta lists the vessels it carries: each part is a delta against the same key, under a key of its own.
       const near = m.vessels.filter((v) => !view.far.has(v.slot));
       const far = m.vessels.filter((v) => view.far.has(v.slot));
@@ -631,7 +670,11 @@ export class ServerSession {
     const record = encodeMessage(m, this.handles);
     const handles = this.handles.takePending();
     if (handles) this.budget.offer(encodeMessage(handles), 0, null, this.now);
-    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op: operationRole(m) });
+    const controlFrame = m.type === 'islandDelta' && isControlFrame(m);
+    // The island of an operation, and of a frame read in the island's member list (THE ORDER OF THE STREAM: budget.ts).
+    const frame = (m.type === 'islandEnter' || m.type === 'islandKey' || m.type === 'islandSlow' || m.type === 'islandDelta') && !controlFrame;
+    const island = frame || m.type === 'islandOp' ? m.island : null;
+    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op: operationRole(m), island, frame, controlFrame });
   }
 
   /** Release what the budget allows now (`closing`: everything, the socket is about to close). */

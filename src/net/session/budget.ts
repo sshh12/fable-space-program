@@ -55,6 +55,17 @@
  * the operation, and nothing replaces it any more (a later outcome of the member starts a new turn). A
  * released outcome carries no key: a sender queue behind this budget never drops one.
  *
+ * CONTROL FRAMES AND THE ORDER OF THE STREAM (protocol 7). A control frame (`OfferInfo.controlFrame`: a delta
+ * that carries one member's control state alone, perhaps for a tick ahead of the island) is a reliable record
+ * of level 1: it keeps its place among the operations, is never replaced and never shed, and is paid like an
+ * operation but for the structure reserve, which stays the operations'. And no frame crosses an operation of
+ * its island: when an operation that is no outcome is offered, the island's deltas that still wait are
+ * dropped and its own records that still wait (an enter, a key, a slow message: `OfferInfo.frame`) go into
+ * level 1 ahead of it, so a client reads every slot in the member list as it stands where the frame arrives.
+ *
+ * THE ACCOUNT'S PART (`BudgetAccount`, `adopt`): the bucket, the burst intervals and the draws on the structure
+ * reserve belong to the account and outlive the socket.
+ *
  * Records with a supersede key (keys, deltas, the near-tier message, the view models) replace a waiting
  * record of the same key IN PLACE; a key of an island removes the waiting deltas it obsoletes. Records
  * without a key are never dropped and keep their order. The driver's age cap (`sendQueueAge`) is held
@@ -76,6 +87,7 @@ export function budgetClassOf(m: WireMessage): BudgetClass {
     case 'islandDelta':
     case 'islandSlow':
     case 'inputAck':
+    case 'inputDropped':
     case 'durable':
       return 1;
     case 'near':
@@ -110,6 +122,10 @@ interface Waiting {
   contact: boolean;
   /** An `outcome` operation (waiting for its member's turn, or pinned among the operations). */
   outcome: boolean;
+  /** The island whose member list this record is read in (an enter, a key, a delta, a slow message): it does not cross an operation of that island. Null for every other record. */
+  frameOf: number | null;
+  /** May be paid from the structure reserve of the burst (an operation, a pinned outcome): never a frame that travels in the operations' lane. */
+  reserve: boolean;
 }
 
 export interface BudgetStats {
@@ -132,6 +148,9 @@ export interface BudgetStats {
   structureReserveBytes: number;
   /** Burst time used, s (all time). */
   burstSeconds: number;
+  /** THE ORDER OF THE STREAM: deltas dropped because an operation of their island was offered while they waited, and the island's own records (an enter, a key, a slow message) sent ahead of such an operation. */
+  framesDropped: number;
+  framesPinned: number;
 }
 
 export interface BudgetOptions {
@@ -159,6 +178,12 @@ export interface OfferInfo {
   contact?: boolean;
   /** An island operation: what it is in the queue (`operationRole` of the message). */
   op?: OperationRole | null;
+  /** The island of an operation (`op`) or of a frame (`frame`). */
+  island?: number | null;
+  /** A record read in the member list of `island` as it stands where the record arrives (an enter, a key, a delta, a slow message): it never crosses an operation of that island. */
+  frame?: boolean;
+  /** A control frame (`isControlFrame`): reliable, in the operations' lane in the order offered; it draws no structure reserve. */
+  controlFrame?: boolean;
 }
 
 /** Records released, in the order to send them, each with the key a sender queue may still supersede it under. */
@@ -171,15 +196,37 @@ const CONTACT_RATE_HZ = 60;
 const NEAR_DELTA = 'islandDelta:';
 const FAR_DELTA = 'islandDeltaFar:';
 
+/**
+ * WHAT OF A DOWNSTREAM BUDGET IS THE ACCOUNT'S and outlives a socket (the brief's lead note 2): the bucket, the
+ * burst intervals of the window and the draws on the structure reserve. A gateway keeps one per account for at
+ * least the burst's window and hands it to every session of the account with the auth or resume answer
+ * (`DownstreamBudget.adopt`), so a client that reconnects, resumes or is taken over goes on where the account
+ * stood: a reconnect gets no second bucket, no second burst and no second structure reserve. The queues, the
+ * delta schedules and the floor credits (shares of the same bucket, never extra bytes) are the socket's.
+ * Times are the gateway's clock, ms: one clock for every session of the account.
+ */
+export class BudgetAccount {
+  /** Bytes in the bucket (negative: in debt); null until a budget first uses the account. */
+  tokens: number | null = null;
+  /** When the bucket was last refilled, ms; null before the first `take`. */
+  last: number | null = null;
+  /** Burst intervals [start, end] in the window, ms. */
+  bursts: [number, number][] = [];
+  bursting = false;
+  /** What was drawn of the structure reserve: [time, bytes]. */
+  structureDraws: [number, number][] = [];
+}
+
 export class DownstreamBudget {
   readonly bytesPerSecond: number;
   readonly burstBytesPerSecond: number;
   /** The ordinary burst allowance, s in any window: what the structure reserve leaves of `burstSeconds`. */
   private readonly burstSecondsMax: number;
   private readonly burstWindowMs: number;
-  /** The structure reserve, bytes in any window, and what was drawn of it: [time, bytes]. */
+  /** The structure reserve, bytes in any window. */
   private readonly structureReserve: number;
-  private structureDraws: [number, number][] = [];
+  /** The account's part: this budget's own until `adopt` hands it the account's. */
+  private acct = new BudgetAccount();
   private readonly enterFree: number;
   private readonly floorShare: number;
   private readonly outcomeShare: number;
@@ -188,11 +235,9 @@ export class DownstreamBudget {
   private readonly farFloor: number;
   /** One second of the sustained rate: the bucket's size, and the debt limit of the levels that may borrow. */
   private readonly bucket: number;
-  private tokens: number;
   /** Floor credit of class 3 and of the outcomes, bytes. */
   private censusCredit: number;
   private outcomeCredit: number;
-  private last: number | null = null;
   /** The lanes: control, operations (with pinned outcomes), the island's own records, near deltas, far deltas, the near-tier messages, class 3, outcomes (one turn per member). */
   private readonly control: Waiting[] = [];
   private readonly ops: Waiting[] = [];
@@ -203,9 +248,6 @@ export class DownstreamBudget {
   private readonly census: Waiting[] = [];
   private readonly outcomes: Waiting[] = [];
   private readonly lanes: readonly Waiting[][] = [this.control, this.ops, this.island, this.near, this.far, this.tier, this.census, this.outcomes];
-  /** Burst intervals [start, end] in the window, ms. */
-  private bursts: [number, number][] = [];
-  private bursting = false;
   /** The schedule of every rate-bound key (deltas, the near-tier messages): the time its last release counts from, ms. */
   private readonly lastRelease = new Map<string, number>();
   /** The near delta streams that are running: the size and the time of the last delta released of each key. */
@@ -232,10 +274,66 @@ export class DownstreamBudget {
     this.rateFloor = opts.deltaRateFloor ?? d.deltaRateFloor;
     this.farFloor = opts.deltaFarRateFloor ?? d.deltaFarRateFloor;
     this.bucket = this.bytesPerSecond;
-    this.tokens = this.bucket;
+    this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0 };
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0 };
+  }
+
+  // The account's part, read and written where it stands (this budget's own account until `adopt`).
+  private get tokens(): number {
+    return this.acct.tokens ?? this.bucket;
+  }
+  private set tokens(v: number) {
+    this.acct.tokens = v;
+  }
+  private get last(): number | null {
+    return this.acct.last;
+  }
+  private set last(v: number | null) {
+    this.acct.last = v;
+  }
+  private get bursts(): [number, number][] {
+    return this.acct.bursts;
+  }
+  private set bursts(v: [number, number][]) {
+    this.acct.bursts = v;
+  }
+  private get bursting(): boolean {
+    return this.acct.bursting;
+  }
+  private set bursting(v: boolean) {
+    this.acct.bursting = v;
+  }
+  private get structureDraws(): [number, number][] {
+    return this.acct.structureDraws;
+  }
+  private set structureDraws(v: [number, number][]) {
+    this.acct.structureDraws = v;
+  }
+
+  /**
+   * Go on with the ACCOUNT's bucket (`BudgetAccount`): from here on this budget spends and refills what every
+   * session of the account shares. An account never used takes this budget's state as it stands; one that
+   * was used is first brought to `nowMs` at the SUSTAINED rate (the time nobody was connected refills the
+   * bucket and is no burst), and what this socket has spent so far (its handshake) is charged to it.
+   */
+  adopt(account: BudgetAccount, nowMs: number): void {
+    const own = this.acct;
+    if (account === own) return;
+    if (account.tokens === null) {
+      account.tokens = own.tokens;
+      account.last = own.last;
+      account.bursts = own.bursts;
+      account.bursting = own.bursting;
+      account.structureDraws = own.structureDraws;
+    } else {
+      if (account.last !== null && nowMs > account.last) account.tokens = Math.min(this.bucket, account.tokens + ((nowMs - account.last) / 1000) * this.bytesPerSecond);
+      account.last = account.last === null ? own.last : Math.max(account.last, nowMs);
+      account.bursting = false;
+      account.tokens -= this.bucket - (own.tokens ?? this.bucket);
+    }
+    this.acct = account;
   }
 
   /** The lane of a record that is no operation. */
@@ -264,9 +362,16 @@ export class DownstreamBudget {
         }
       }
     }
-    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false };
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false };
+    if (cls === 1 && info.controlFrame) {
+      // A control frame: nothing replaces it, and it keeps its place among the operations (the slot it names
+      // is read in the member list they leave).
+      w.key = null;
+      this.ops.push(w);
+      return;
+    }
     if (cls === 1 && info.op) {
-      this.offerOperation(w, info.op);
+      this.offerOperation(w, info.op, info.island ?? null);
       return;
     }
     const q = this.laneOf(cls, key);
@@ -283,7 +388,39 @@ export class DownstreamBudget {
     q.push(w);
   }
 
-  private offerOperation(w: Waiting, role: OperationRole): void {
+  /**
+   * THE ORDER OF THE STREAM (protocol 7). An operation that is no outcome changes what a slot means, so a frame
+   * of its island that was made before it must not arrive after it: the deltas of the island that still wait
+   * are dropped (latest-wins records: the next is a control tick away), and what waits of the island's own
+   * records (an enter, a key, a slow message) goes into the operations' lane ahead of it, in its order, and is
+   * nobody's to replace any more. The other direction holds by the levels: nothing offered after an operation
+   * is released while the operation waits.
+   */
+  private framesBefore(island: number): void {
+    for (const q of [this.near, this.far]) {
+      for (let i = q.length - 1; i >= 0; i--) {
+        if (q[i]!.frameOf === island) {
+          q.splice(i, 1);
+          this.stats.superseded[1]++;
+          this.stats.framesDropped++;
+        }
+      }
+    }
+    for (let i = 0; i < this.island.length; ) {
+      const f = this.island[i]!;
+      if (f.frameOf !== island) {
+        i++;
+        continue;
+      }
+      this.island.splice(i, 1);
+      f.key = null;
+      this.ops.push(f);
+      this.stats.framesPinned++;
+    }
+  }
+
+  private offerOperation(w: Waiting, role: OperationRole, island: number | null): void {
+    w.reserve = true;
     if (role.outcomeOf !== null) {
       w.key = role.outcomeOf;
       w.outcome = true;
@@ -298,6 +435,7 @@ export class DownstreamBudget {
       this.outcomes.push(w);
       return;
     }
+    if (island !== null) this.framesBefore(island);
     // The operation applies to the state a waiting outcome of a member it names establishes: that outcome goes
     // first, in order with the operations, and is no longer anybody's to replace.
     for (let i = 0; i < this.outcomes.length; ) {
@@ -476,7 +614,7 @@ export class DownstreamBudget {
     while (this.ops.length > 0) {
       const w = this.ops[0]!;
       if (w.cost <= this.tokens || (this.burstLeft(nowMs) > 0 && this.mayBorrow(w))) this.release(w, nowMs, out);
-      else if (w.cost <= this.structureLeft(nowMs)) this.release(w, nowMs, out, true);
+      else if (w.reserve && w.cost <= this.structureLeft(nowMs)) this.release(w, nowMs, out, true);
       else if (this.mayBorrow(w)) this.release(w, nowMs, out);
       else break;
       this.ops.shift();

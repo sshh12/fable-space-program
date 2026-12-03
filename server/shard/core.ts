@@ -39,7 +39,7 @@ import type { Vessel } from '@/sim/vessel';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
 import { restoreHost, UniverseHost, type SeatInput } from '@/universe/host';
-import { clockMessageOf, commandResultOf, controlsOfWire, HostMessages, nameInfoOf, padsMessageOf, rulesOf, shipsOf, timeResultOf, type SessionKey } from '@/universe/messages';
+import { clockMessageOf, commandResultOf, controlsOfWire, HostMessages, islandNumber, nameInfoOf, padsMessageOf, rulesOf, shipsOf, timeResultOf, type SessionKey } from '@/universe/messages';
 import { padsOf } from '@/universe/pads';
 import type { VehicleFacts, VesselRec } from '@/universe/records';
 import { ToldGate } from '@/universe/told';
@@ -215,6 +215,7 @@ export class ShardCore {
   private inputsRefused = 0;
   private refusalLoggedUp = -Infinity;
   private readonly inputCounts = { applied: 0, noSession: 0, noSeat: 0, acksTold: 0 };
+  private readonly resyncs = { done: 0, stale: 0 };
 
   constructor(private readonly deps: ShardDeps) {
     this.time = new PassTime(deps.now, deps.wall);
@@ -505,9 +506,14 @@ export class ShardCore {
     this.gate.hold({ t: 'cmd', session: s.n, cmdId: m.cmdId, ok: r.ok, appliedTick: r.appliedTick, reason: r.reason, alternative: r.alternative });
   }
 
-  /** An input the directory or the island did not take (counted; logged once a second at most: a client can send sixty a second). */
-  private refusedInput(s: Session, reason: string): void {
+  /**
+   * An input the directory or the island did not take (counted; logged once a second at most: a client can send
+   * sixty a second). ITS CLIENT IS TOLD AT ONCE (`drop`: the session's `inputDropped`, protocol 7): the sample
+   * will never be applied, and a predicting client flies on it until it hears.
+   */
+  private refusedInput(s: Session, seq: number, reason: string): void {
     this.inputsRefused++;
+    this.say({ t: 'drop', session: s.n, seq });
     const up = this.time.upMs();
     if (up - this.refusalLoggedUp < 1000) return;
     this.refusalLoggedUp = up;
@@ -527,6 +533,7 @@ export class ShardCore {
         const pilot = u.pilots.get(s.accountId);
         if (!pilot || pilot.vesselId === null) {
           this.inputCounts.noSeat += m.samples.length;
+          for (const sample of m.samples) this.say({ t: 'drop', session: s.n, seq: sample.seq });
           return;
         }
         this.flown(s.accountId);
@@ -539,7 +546,7 @@ export class ShardCore {
             this.inputCounts.applied++;
             this.inputRows.push({ at: this.u.writeSeq, accountId: s.accountId, session: s.token, seq: sample.seq });
             this.gate.hold({ t: 'ack', session: s.n, seq: sample.seq, tick: r.receipt.appliedTick });
-          } else this.refusedInput(s, r.acceptance.accepted ? r.receipt?.reason ?? 'not applied' : r.acceptance.reason);
+          } else this.refusedInput(s, sample.seq, r.acceptance.accepted ? r.receipt?.reason ?? 'not applied' : r.acceptance.reason);
         }
         return;
       }
@@ -588,6 +595,20 @@ export class ShardCore {
       case 'names':
         s.out.push(nameInfoOf(u, m.vessels, m.accounts));
         return;
+      case 'resync': {
+        // The client's replica cannot be reconciled (protocol 7): the island is in the session's next frame. One
+        // that names an island or an epoch the session is no longer in is dropped: the enter of the new one is
+        // already on its way.
+        const vesselId = u.pilots.get(s.accountId)?.vesselId ?? null;
+        const islandId = vesselId !== null ? u.vessels.get(vesselId)?.islandId ?? null : null;
+        if (islandId === null || islandNumber(islandId) !== m.island || u.islands.get(islandId)?.epoch !== m.epoch) {
+          this.resyncs.stale++;
+          return;
+        }
+        this.resyncs.done++;
+        this.feed.resync(s.accountId);
+        return;
+      }
       default:
         // `plan` and `quick` are not carried by this server yet; pings and the time sync never leave the gateway.
         return;
@@ -681,6 +702,9 @@ export class ShardCore {
       if (m.type === 'inputAck') continue;
       if (m.type === 'clock') s.clocksSent[m.role] = JSON.stringify(m.clock);
       if (m.type === 'seatResult') s.shipsDue = true;
+      // The island sent whole (entered, moved, a new epoch, asked for again by `resync`): the replica made from
+      // it holds no key, so the frame of this pass is a KEY, never a delta against the key of the replica it replaces.
+      if (m.type === 'islandEnter') s.key = null;
       out.push(m);
     }
     // The clocks as they stand, when the session was last sent another (the end of the resume window moves the
@@ -895,6 +919,7 @@ export class ShardCore {
       batches: this.storage.batches,
       restoredInexact: this.host.restoredInexact.length,
       inputs: { applied: this.inputCounts.applied, refused: this.inputsRefused, noSession: this.inputCounts.noSession, noSeat: this.inputCounts.noSeat, acksTold: this.inputCounts.acksTold, acksWaiting: this.gate.waiting },
+      resyncs: { ...this.resyncs },
       ground: { awake: this.ground.awake, sites: this.ground.heldSites(), wakes: this.ground.counts.wakes, rests: this.ground.counts.rests, lastWakeMs: this.ground.counts.lastWakeMs, lastRestMs: this.ground.counts.lastRestMs, lastSiteMs: this.ground.counts.lastSiteMs, sitesRefused: this.ground.counts.sitesRefused, waiting: this.groundWaits },
       terrain: this.terrainAccount(),
     };

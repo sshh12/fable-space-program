@@ -900,8 +900,13 @@ export type TimeOffer =
   | { kind: 'meet'; accountId: string; atTick: number; label: string }
   | { kind: 'link'; accountId: string; label: string }
   | { kind: 'follow'; accountId: string; label: string }
-  /** Rejoin the live clock after being behind (U18). */
-  | { kind: 'rejoin'; toTick: number; label: string };
+  /**
+   * Rejoin the clock that was left after being behind (U18): a jump ONTO `toClockId` (the request
+   * `jumpToClock { clockId: toClockId }`), which stands at `toTick`. `toClockId` (protocol 7, request lead-14
+   * item 3) is on the wire always; it is optional HERE only until every producer states it (request
+   * universe-directory-16): one that leaves it out is read back as '' ("not said").
+   */
+  | { kind: 'rejoin'; toTick: number; toClockId?: string; label: string };
 
 /**
  * What the HUD's time strip shows (ARCHITECTURE 5.4): `SimSnapshot.time`. `SimSnapshot.warp` is derived
@@ -1086,6 +1091,13 @@ export interface ShipRecord {
   /** Head tick and its relation to the live clock (for "3 d 4 h ahead"). */
   headTick: number;
   presence: Presence;
+  /**
+   * The tick at which the craft cleared its pad (where the mission time of a craft attached to in flight
+   * counts from); null for a craft that never left one. Protocol 7 (request lead-14 item 4): on the wire
+   * always; optional HERE only until every producer states it (request universe-directory-16): one that leaves
+   * it out is read back as null.
+   */
+  liftoffTick?: number | null;
 }
 
 /** One craft of an assembly in the assembly panel (ARCHITECTURE 7.5, 21). */
@@ -1234,8 +1246,13 @@ export interface CapabilityReport {
 // server-persistence file requests against it (docs/requests). Role-to-role messages beyond `route` are
 // added here by request.
 
-/** Version of the wire protocol. `HelloMessage.protocol` must equal the server's or the session is refused. */
-export const WIRE_PROTOCOL_VERSION = 6;
+/**
+ * Version of the wire protocol. `HelloMessage.protocol` must equal the server's or the session is refused.
+ * 7 (2026-12-03, server-persistence; requests server-persistence-1, -2, -3 and lead-14 items 3 and 4):
+ * `resync` (client), `inputDropped` (server), the control frame's meaning and delivery, `TimeOffer` 'rejoin'
+ * `toClockId`, `ShipRecord.liftoffTick`.
+ */
+export const WIRE_PROTOCOL_VERSION = 7;
 
 /**
  * The wire layer's limits as the DEFAULT rules document states them (`DEFAULT_UNIVERSE_RULES.limits`: one
@@ -1898,14 +1915,29 @@ export type DockingPortStateName = 'disabled' | 'ready' | 'occupied' | 'soft' | 
 /** One vessel of a delta: only the groups that changed against the key. */
 export interface DeltaVessel {
   slot: number;
-  /** Null when the vessel is sent in the exact contact form instead. */
+  /** Null when the vessel is sent in the exact contact form instead, and when the entry carries no pose at all (a control frame: `IslandDeltaMessage`). */
   pose: DeltaPose | null;
   controls: WireControlState | null;
   partFast: PartFastEntry[] | null;
   contact: ContactState | null;
 }
 
-/** Server -> client, 10 / 30 / 60 Hz: the island at `tick` against the key at `keyTick` (never against another delta). */
+/**
+ * Server -> client, 10 / 30 / 60 Hz: the island at `tick` against the key at `keyTick` (never against another delta).
+ *
+ * A CONTROL FRAME (protocol 7, request server-persistence-2) is a delta whose ONE vessel carries the `controls`
+ * group ALONE (no pose, no part state, no contact form): the control state an input of that member's helm
+ * leaves on it. Its `tick` is THE TICK THE INPUT IS APPLIED AT, which may lie ahead of the island and of every
+ * key and delta sent so far; a client holds the state until its replica stands at `tick` and applies it there,
+ * after the operations of that stamp, the states of one tick in the order they arrived. `keyTick` is the tick
+ * of the key the session holds (`tick` when it holds none). Unlike every other delta a control frame is
+ * RELIABLE: it is never replaced by a newer delta or made useless by a key, never shed, and it travels in the
+ * order of the island's operations (src/net `isControlFrame`).
+ *
+ * THE ORDER OF THE STREAM (protocol 7): a key or a delta never crosses an operation of its island on the way.
+ * What a client receives before an `islandOp` was made before it, what it receives after it was made after
+ * it: the slots of a frame are read in the member list as it stands where the frame arrives in the stream.
+ */
 export interface IslandDeltaMessage {
   type: 'islandDelta';
   island: number;
@@ -1926,6 +1958,53 @@ export interface InputAckMessage {
   stamped: { from: number; to: number }[];
   /** Inputs applied later than stamped, one entry each, with the tick they were applied at. */
   late: { seq: number; appliedTick: number }[];
+}
+
+/** Why an input sample was not applied (`InputDroppedMessage`). */
+export type InputDropReason =
+  /** Stamped beyond clock(up) + `time.roundTripAllowance` on the pilot's clock. */
+  | 'future'
+  /** Stamped before the gateway's input buffer span (`WIRE_CONSTANTS.inputBufferMs`). */
+  | 'past'
+  /** Over `limits.inputsPerSecond` (the `rateLimited` message of the window follows as well). */
+  | 'rate'
+  /** The session has no pilot clock to measure a stamp on. */
+  | 'noClock'
+  /** The gateway placed it and the universe did not take it (the directory or the island's holder refused it). */
+  | 'refused';
+
+/**
+ * Server -> client, AT ONCE (protocol 7, request server-persistence-3): input samples that were not applied
+ * and never will be. Before this message a sample the gateway dropped for its stamp was dropped without a
+ * word, and a client flew on levers the server did not hold until its own rule took the sample for lost.
+ * A sample named here steers nothing, is never acknowledged, and its number is spent (the same number sent
+ * again is a repeat): the client takes it out of its replica and states its levers again under a new number.
+ * Reliable, in the island's class; it leaves in the flush of the frame that carried the sample.
+ */
+export interface InputDroppedMessage {
+  type: 'inputDropped';
+  /** The tick of the pilot's clock at the gateway when it looked at the samples; null when the session had no pilot clock ('noClock') and for `refused` samples (the universe looked, later). */
+  clockTick: number | null;
+  /** Inclusive ranges of the client's own sample numbers, ascending, each with its reason. */
+  ranges: { from: number; to: number; reason: InputDropReason }[];
+}
+
+/**
+ * Client -> server (protocol 7, request server-persistence-1): the replica of the pilot's island cannot be
+ * reconciled (an operation stamped before the oldest state kept, a checksum that differs after an operation,
+ * a pose beyond the island's correction bounds): send the island again. THE ANSWER IS THE `islandEnter` of the
+ * session's next frame; a request for an island or an epoch the session is no longer in is dropped (the
+ * `islandEnter` of the new one is already on its way). Counted in the seat window
+ * (`limits.seatRequestsPerSecond`); one dropped by the rate is said by `rateLimited { what: 'seat' }`.
+ */
+export interface ResyncMessage {
+  type: 'resync';
+  /** The island the client holds (the number and the epoch of the `islandEnter` its replica was made from), and the tick its replica stands at. */
+  island: number;
+  epoch: number;
+  tick: number;
+  /** Why, for the gateway's metrics. */
+  reason: 'ring' | 'checksum' | 'bound' | 'operation';
 }
 
 /** Server -> client, 2 Hz: slow part state that changed (round robin over the parts; the server's values overwrite the replica's). */
@@ -2299,6 +2378,7 @@ export type ClientMessage =
   | PingMessage
   | PongMessage
   | TimeSyncMessage
+  | ResyncMessage
   | ByeMessage;
 
 /** Everything a server sends on a client socket. */
@@ -2317,6 +2397,7 @@ export type ServerMessage =
   | IslandKeyMessage
   | IslandDeltaMessage
   | InputAckMessage
+  | InputDroppedMessage
   | IslandSlowMessage
   | EventMessage
   | CommandResultMessage

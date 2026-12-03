@@ -279,6 +279,17 @@ export class ClientSession {
     if (this.phase === 'online') this.send({ type: 'quick', phrase, toAccountId });
   }
 
+  /**
+   * Ask for the pilot's island again (protocol 7): the replica made from the `islandEnter` of `island` at
+   * `epoch` stands at `tick` and cannot be reconciled. The answer is the server's next `islandEnter`. False
+   * when the session is not online (a resume brings the island anyway).
+   */
+  resync(island: number, epoch: number, tick: number, reason: Extract<ClientMessage, { type: 'resync' }>['reason']): boolean {
+    if (this.phase !== 'online') return false;
+    this.send({ type: 'resync', island, epoch, tick, reason });
+    return true;
+  }
+
   /** Change the subscriptions (absent keys keep their value); sent when the rate limit allows. */
   subscribe(change: Subscriptions): void {
     this.subscriptions = { ...this.subscriptions, ...change };
@@ -496,6 +507,11 @@ export class ClientSession {
         break;
       case 'inputAck':
         this.onAck(m);
+        break;
+      case 'inputDropped':
+        // Never applied and never acknowledged (protocol 7): they are not sent again; the app, which is handed
+        // the message, takes them out of its replica and states its levers again.
+        this.inputs.dropped(m);
         break;
       case 'relevantFull':
         this.relevantSeq = m.seq;

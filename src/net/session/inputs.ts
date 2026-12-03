@@ -11,7 +11,7 @@
  * builds the `inputAck` sent with the next key or delta: seq ranges applied as stamped, one entry per late
  * input.
  */
-import type { InputAckMessage, InputMessage, InputSample, WireControls } from '@/core/contracts/net';
+import type { InputAckMessage, InputDroppedMessage, InputMessage, InputSample, WireControls } from '@/core/contracts/net';
 import { TICKS_PER_SECOND, WIRE_CONSTANTS, WIRE_RANGES } from '@/core/contracts/net';
 import type { Vec3 } from '@/core/math/vec3';
 import { RateWindow } from './limits';
@@ -81,6 +81,14 @@ export class InputWindow {
     if (this.lateApplied.size > 256) for (const k of [...this.lateApplied.keys()].slice(0, this.lateApplied.size - 256)) this.lateApplied.delete(k);
   }
 
+  /** Forget the samples an `inputDropped` names: they were not applied and never will be, and their numbers are spent (protocol 7). Returns the samples forgotten. */
+  dropped(m: InputDroppedMessage): InputSample[] {
+    const named = (seq: number): boolean => m.ranges.some((r) => seq >= r.from && seq <= r.to);
+    const gone = this.unacked.filter((s) => named(s.seq));
+    if (gone.length > 0) this.unacked = this.unacked.filter((s) => !named(s.seq));
+    return gone;
+  }
+
   /** Retire every sample up to `seq` (a resumed session says the universe applied them). */
   retireThrough(seq: number): void {
     this.unacked = this.unacked.filter((s) => s.seq > seq);
@@ -138,6 +146,54 @@ export class InputBuffer {
     this.rate = w;
   }
 
+  /** Samples dropped and not yet told (`takeDropped`): seq, reason, in the order dropped. */
+  private droppedNow: { seq: number; reason: Exclude<InputDrop, 'repeat'> | 'refused' }[] = [];
+
+  /** Note a sample that will never be applied: the client is told at once (`inputDropped`, protocol 7). */
+  noteDropped(seq: number, reason: Exclude<InputDrop, 'repeat'> | 'refused'): void {
+    this.droppedNow.push({ seq, reason });
+  }
+
+  /**
+   * The shard did not take input `seq` (the directory or the island's holder refused it). False when the buffer
+   * does not hold that input, or holds it as applied. It is never acknowledged; the client is told (`takeDropped`).
+   */
+  refused(seq: number): boolean {
+    const i = this.buffer.findIndex((x) => x.sample.seq === seq);
+    if (i < 0 || this.buffer[i]!.appliedTick !== null) return false;
+    this.buffer.splice(i, 1);
+    this.droppedNow.push({ seq, reason: 'refused' });
+    return true;
+  }
+
+  /** Drop every sample of a message the session cannot place at all (no pilot clock): their numbers are spent, and the client is told. */
+  spend(msg: InputMessage, reason: 'noClock'): void {
+    for (const s of msg.samples) {
+      if (s.seq <= this.lastSeq) continue;
+      this.lastSeq = s.seq;
+      this.stats.dropped[reason]++;
+      this.droppedNow.push({ seq: s.seq, reason });
+    }
+  }
+
+  get hasDropped(): boolean {
+    return this.droppedNow.length > 0;
+  }
+
+  /** The samples dropped since the last call, as the inclusive ranges of an `inputDropped` message (ascending by number; one range per run of one reason); null when there are none. */
+  takeDropped(): { from: number; to: number; reason: Exclude<InputDrop, 'repeat'> | 'refused' }[] | null {
+    if (this.droppedNow.length === 0) return null;
+    const list = this.droppedNow.sort((a, b) => a.seq - b.seq);
+    this.droppedNow = [];
+    const ranges: { from: number; to: number; reason: Exclude<InputDrop, 'repeat'> | 'refused' }[] = [];
+    for (const d of list) {
+      const last = ranges[ranges.length - 1];
+      if (last && last.reason === d.reason && d.seq <= last.to + 1) last.to = Math.max(last.to, d.seq);
+      else ranges.push({ from: d.seq, to: d.seq, reason: d.reason });
+    }
+    return ranges;
+  }
+
   /** Samples that may still be admitted beyond the rate limit (the catch-up of a resume). */
   private burst = 0;
 
@@ -164,11 +220,13 @@ export class InputBuffer {
       if (s.applyTick > stampLimitTick) {
         this.stats.dropped.future++;
         this.lastSeq = s.seq;
+        this.droppedNow.push({ seq: s.seq, reason: 'future' });
         continue;
       }
       if (s.applyTick < stampFloorTick) {
         this.stats.dropped.past++;
         this.lastSeq = s.seq;
+        this.droppedNow.push({ seq: s.seq, reason: 'past' });
         continue;
       }
       if (!this.rate.admit(nowMs)) {
@@ -176,6 +234,7 @@ export class InputBuffer {
         else {
           this.stats.dropped.rate++;
           this.lastSeq = s.seq;
+          this.droppedNow.push({ seq: s.seq, reason: 'rate' });
           continue;
         }
       }

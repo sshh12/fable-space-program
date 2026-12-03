@@ -12,7 +12,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { ClientMessage, ServerMessage, UniverseRules } from '@/core/contracts/net';
-import { AccountLimits, decodeFrame, encodeFrame, HandleTableIn, MAX_CLIENT_FRAME_MESSAGES, nodeWsTransport, RealScheduler, ServerDriver, type IdentityProof, type ServerHost, type Transport, type WsSocketLike } from '@/net';
+import { AccountLimits, BudgetAccount, decodeFrame, encodeFrame, HandleTableIn, MAX_CLIENT_FRAME_MESSAGES, nodeWsTransport, RealScheduler, ServerDriver, type IdentityProof, type ServerHost, type Transport, type WsSocketLike } from '@/net';
 import type { FromShard, ToShard } from '../link/messages';
 import type { Accounts } from './identity';
 
@@ -50,6 +50,10 @@ export interface GatewayInputs {
   /** Acknowledgements of the shard that found no buffered input (the session was gone, or the input older than the buffer's span). */
   acksUnmatched: number;
   acks: number;
+  /** Samples the gateway placed and the universe did not take, told to their client (`inputDropped`, reason 'refused'). */
+  refusedTold: number;
+  /** `resync` requests forwarded to the shard (protocol 7), by the reason the client gave. */
+  resyncs: { ring: number; checksum: number; bound: number; operation: number };
 }
 
 interface Conn {
@@ -90,7 +94,14 @@ export class Gateway implements ServerHost {
   private dirty = new Set<Conn>();
   readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0 };
   /** The input counts of the sessions that are closed (the open ones are read where they stand: `inputs`). */
-  private readonly closedInputs: GatewayInputs = { accepted: 0, repeat: 0, rate: 0, future: 0, past: 0, noClock: 0, resumed: 0, acksUnmatched: 0, acks: 0 };
+  private readonly closedInputs: GatewayInputs = { accepted: 0, repeat: 0, rate: 0, future: 0, past: 0, noClock: 0, resumed: 0, acksUnmatched: 0, acks: 0, refusedTold: 0, resyncs: { ring: 0, checksum: 0, bound: 0, operation: 0 } };
+  /**
+   * THE DOWNSTREAM BUDGET IS THE ACCOUNT'S (the brief's lead note 2): each account's bucket, burst intervals and
+   * structure reserve, handed to every session of the account with its welcome and kept after its last socket
+   * for the burst's window (`limits.downstreamBurstWindow`), so that a reconnect, a resume or a take-over goes
+   * on where the account stood.
+   */
+  private readonly buckets = new Map<string, BudgetAccount>();
 
   constructor(private readonly opts: GatewayOptions) {}
 
@@ -104,11 +115,15 @@ export class Gateway implements ServerHost {
     into.past += st.dropped.past;
     into.noClock += st.dropped.noClock;
     into.resumed += s.dropped.repeats;
+    into.resyncs.ring += s.resyncs.ring;
+    into.resyncs.checksum += s.resyncs.checksum;
+    into.resyncs.bound += s.resyncs.bound;
+    into.resyncs.operation += s.resyncs.operation;
   }
 
   /** The pilots' input samples over every session this gateway has had: accepted, dropped by reason, acknowledged. */
   get inputs(): GatewayInputs {
-    const out = { ...this.closedInputs };
+    const out = { ...this.closedInputs, resyncs: { ...this.closedInputs.resyncs } };
     for (const conn of this.conns.values()) this.addInputs(out, conn.driver);
     return out;
   }
@@ -177,6 +192,21 @@ export class Gateway implements ServerHost {
     let l = this.limits.get(accountId);
     if (!l) this.limits.set(accountId, (l = new AccountLimits(this.opts.rules)));
     return l;
+  }
+
+  /** The account's part of the downstream budget; the buckets of accounts with no socket and no use for a burst window are forgotten here. */
+  private bucketOf(accountId: string): BudgetAccount {
+    const now = Date.now();
+    const keepMs = this.opts.rules.limits.downstreamBurstWindow * 1000;
+    for (const [id, b] of this.buckets) if (id !== accountId && !this.byAccount.has(id) && b.last !== null && now - b.last > keepMs) this.buckets.delete(id);
+    let b = this.buckets.get(accountId);
+    if (!b) this.buckets.set(accountId, (b = new BudgetAccount()));
+    return b;
+  }
+
+  /** How many accounts' buckets are kept (the metrics). */
+  get bucketsKept(): number {
+    return this.buckets.size;
   }
 
   private identify(req: IdentityProof, driver: ServerDriver, then: (conn: Conn, account: { accountId: string; callsign: string }) => void, refuse: () => void): void {
@@ -323,7 +353,7 @@ export class Gateway implements ServerHost {
       this.opts.timed?.('gate.down.push', performance.now() - t1);
       return;
     }
-    if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'ack' && m.t !== 'seat' && m.t !== 'cmd') return;
+    if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'ack' && m.t !== 'drop' && m.t !== 'seat' && m.t !== 'cmd') return;
     const conn = this.bySession.get(m.session);
     if (m.t === 'ack') {
       this.closedInputs.acks++;
@@ -341,7 +371,7 @@ export class Gateway implements ServerHost {
           else d.authResult({ ok: false, reason: 'auth', text: m.text });
           return;
         }
-        const base = { ok: true as const, accountId: conn.accountId!, callsign: conn.callsign, session: conn.token, liveClock: m.liveClock, serverMs: Date.now(), upMs: m.upMs, limits: this.limitsOf(conn.accountId!) };
+        const base = { ok: true as const, accountId: conn.accountId!, callsign: conn.callsign, session: conn.token, liveClock: m.liveClock, serverMs: Date.now(), upMs: m.upMs, limits: this.limitsOf(conn.accountId!), budget: this.bucketOf(conn.accountId!) };
         if (kind === 'resume') d.resumeResult({ ...base, seat: m.seat });
         else d.authResult(base);
         this.stats.online = this.byAccount.size;
@@ -356,6 +386,12 @@ export class Gateway implements ServerHost {
       case 'ack':
         d.enter((s) => {
           if (!s.inputApplied(m.seq, m.tick)) this.closedInputs.acksUnmatched++;
+        });
+        return;
+      case 'drop':
+        // The universe did not take the sample: its client is told at once (`inputDropped`, reason 'refused').
+        d.enter((s) => {
+          if (s.inputRefused(m.seq)) this.closedInputs.refusedTold++;
         });
         return;
       case 'seat':

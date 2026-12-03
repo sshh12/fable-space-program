@@ -375,4 +375,44 @@ describe('the shard core', () => {
     const notices = a.messages.get(1)!.filter((m) => m.type === 'notice').map((m) => (m.type === 'notice' ? m.text : ''));
     expect({ destroyed, notices }).toEqual({ destroyed: 0, notices: [] });
   }, 120_000);
+
+  it('PROTOCOL 7 in the shard: a `resync` that names the session\'s island and epoch is answered by the island in the next frame, one that names another is dropped; a sample the universe does not take is said (`drop`)', async () => {
+    const a = await rig(null);
+    a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
+    // A sample before any seat: the universe has nowhere to apply it, and says so at once.
+    a.client(1, { type: 'input', samples: [{ seq: 1, applyTick: 10, sasHold: null, throttle: 0, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }] });
+    await a.run(0.1);
+    expect(a.said.filter((m) => m.t === 'drop')).toEqual([{ t: 'drop', session: 1, seq: 1 }]);
+    expect(a.said.filter((m) => m.t === 'ack')).toEqual([]);
+
+    a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
+    await a.run(0.5);
+    const t0 = await a.liveTick();
+    a.client(1, { type: 'input', samples: [{ seq: 2, applyTick: t0 + 12, sasHold: null, throttle: 255, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }] }, { type: 'command', cmdId: 7, tick: t0 + 12, command: { kind: 'stage' } });
+    await a.run(2);
+    const enters = (): Extract<ServerMessage, { type: 'islandEnter' }>[] => a.messages.get(1)!.filter((m): m is Extract<ServerMessage, { type: 'islandEnter' }> => m.type === 'islandEnter');
+    expect(enters()).toHaveLength(1);
+    const first = enters()[0]!;
+
+    // The island and epoch the client holds: the island again, at the tick it stands at now, within a control tick.
+    const tick = (await a.islands())[0]!.tick;
+    a.client(1, { type: 'resync', island: first.island, epoch: first.epoch, tick, reason: 'checksum' });
+    await a.run(0.1);
+    expect(enters()).toHaveLength(2);
+    const again = enters()[1]!;
+    expect(again).toMatchObject({ island: first.island, epoch: first.epoch, islandId: first.islandId });
+    expect(again.tick).toBeGreaterThanOrEqual(tick);
+    expect(again.tick).toBeLessThanOrEqual(tick + 8);
+    // The frames after it are against a key made after it.
+    const after = a.messages.get(1)!.slice(a.messages.get(1)!.indexOf(again) + 1);
+    expect(after.find((m) => m.type === 'islandKey' || m.type === 'islandDelta')?.type).toBe('islandKey');
+
+    // Another epoch, and another island: dropped (the enter of what the session is in is its own business).
+    a.client(1, { type: 'resync', island: first.island, epoch: first.epoch + 1, tick, reason: 'ring' }, { type: 'resync', island: first.island + 1, epoch: first.epoch, tick, reason: 'bound' });
+    await a.run(0.5);
+    expect(enters()).toHaveLength(2);
+    const metrics = a.last('metrics')!.metrics;
+    expect(metrics.resyncs).toEqual({ done: 1, stale: 2 });
+    expect(a.logged).toEqual([]);
+  }, 120_000);
 });

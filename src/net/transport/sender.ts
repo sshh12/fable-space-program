@@ -27,6 +27,9 @@ export interface SenderOptions {
   maxQueueAgeMs?: number;
 }
 
+/** The supersede keys of an island's keys and deltas (near part and far part). */
+const ISLAND_FRAME = /^island(Key|Delta|DeltaFar):/;
+
 interface Queued {
   record: Uint8Array;
   key: string | null;
@@ -82,10 +85,19 @@ export class Sender {
       if (key.startsWith('islandKey:')) this.dropDeltas(key.slice('islandKey:'.length));
       const i = this.queue.findIndex((q) => q.key === key);
       if (i >= 0) {
-        this.bytesQueued += record.length - this.queue[i]!.record.length;
-        this.queue[i] = { record, key, at: this.queue[i]!.at };
         this.stats.superseded++;
-        return;
+        // THE ORDER OF THE STREAM (protocol 7): an island frame names members by their slots, and a reliable
+        // record queued after the older frame may be an operation that changes what a slot means. The newer
+        // frame was made after it, so it takes no place before it: the older one goes and the newer is queued
+        // at the end. Every other 'latest' record, and a frame with nothing reliable behind it, is replaced in place.
+        if (ISLAND_FRAME.test(key) && this.queue.some((q, at) => at > i && q.key === null)) {
+          this.bytesQueued -= this.queue[i]!.record.length;
+          this.queue.splice(i, 1);
+        } else {
+          this.bytesQueued += record.length - this.queue[i]!.record.length;
+          this.queue[i] = { record, key, at: this.queue[i]!.at };
+          return;
+        }
       }
     }
     this.queue.push({ record, key, at: nowMs });

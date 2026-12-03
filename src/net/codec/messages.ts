@@ -51,7 +51,7 @@ import { DocumentStrings } from './handles';
 import { inputAckCodec, inputCodec, islandDeltaCodec, islandKeyCodec, islandSlowCodec, nearCodec, type HotCodec } from './island';
 import { array, blob, bool, enumOf, f64, id, name as clientName, nullable, opt, ranged, str, struct, text, tick, uint, union, varUint, type Codec, type Fields, type Gen } from './schema';
 import { WARP_LEVELS } from '@/core/contracts/defs';
-import { MAX_OUTCOME_MEMBER_BYTES, WIRE_CONSTANTS, WIRE_RANGES, type WireThresholdOutcome } from '@/core/contracts/net';
+import { MAX_OUTCOME_MEMBER_BYTES, WIRE_CONSTANTS, WIRE_RANGES, type InputDropReason, type IslandDeltaMessage, type WireThresholdOutcome } from '@/core/contracts/net';
 import type { Quat } from '@/core/math/quat';
 import type { Vec3 } from '@/core/math/vec3';
 
@@ -573,6 +573,11 @@ const islandOp: Codec<IslandOpFields> = {
   },
 };
 
+/** The reasons of `inputDropped`, in wire order (append only). */
+const INPUT_DROP_REASONS = exhaustive<InputDropReason>()(['future', 'past', 'rate', 'noClock', 'refused'] as const);
+/** Most ranges one `inputDropped` carries (a frame holds at most `limits.inputSamplesPerFrame` samples; the sender cuts a longer list). */
+export const MAX_DROP_RANGES = 256;
+
 const SPECS: MessageSpec[] = [];
 function add<K extends WireMessageType>(type: K, code: number, sender: Sender, delivery: Delivery, codec: Codec<MsgOf<K>>, hot?: HotCodec<MsgOf<K>>): void {
   SPECS.push({ type, code, sender, delivery, codec, ...(hot ? { hot } : {}) } as unknown as MessageSpec);
@@ -694,6 +699,19 @@ add(
 // Names as static metadata (net.ts `NamesMessage`): the codec bounds a request to MAX_NAMES_PER_MESSAGE ids,
 // the gateway to the rules' `namesPerRequest`.
 add('names', 18, 'client', 'reliable', fieldsOf('names', { vessels: array(id, MAX_NAMES_PER_MESSAGE), accounts: array(id, MAX_NAMES_PER_MESSAGE) }));
+// Protocol 7 (request server-persistence-1): the replica cannot be reconciled; the answer is the next `islandEnter`.
+add('resync', 19, 'client', 'reliable', fieldsOf('resync', { island: uint, epoch: uint, tick, reason: enumOf(['ring', 'checksum', 'bound', 'operation'] as const) }));
+// Protocol 7 (request server-persistence-3): the input samples that were not applied and never will be, at once.
+add(
+  'inputDropped',
+  66,
+  'server',
+  'reliable',
+  fieldsOf('inputDropped', {
+    clockTick: nullable(tick),
+    ranges: array(struct<{ from: number; to: number; reason: InputDropReason }>({ from: uint, to: uint, reason: enumOf(INPUT_DROP_REASONS) }), MAX_DROP_RANGES),
+  }),
+);
 add(
   'nameInfo',
   65,
@@ -739,8 +757,10 @@ export function randomMessage<K extends WireMessageType>(type: K, g: Gen): MsgOf
  */
 export function supersedeKey(m: WireMessage): string | null {
   switch (m.type) {
-    case 'islandKey':
     case 'islandDelta':
+      // A control frame is a record of its own: no newer delta takes its place (protocol 7).
+      return isControlFrame(m) ? null : `${m.type}:${m.island}`;
+    case 'islandKey':
       return `${m.type}:${m.island}`;
     case 'near':
       return `near:${m.band}`;
@@ -755,6 +775,18 @@ export function supersedeKey(m: WireMessage): string | null {
     default:
       return null;
   }
+}
+
+/**
+ * A CONTROL FRAME (protocol 7; `IslandDeltaMessage`): a delta whose ONE vessel carries the `controls` group
+ * alone: the control state an input leaves on that member at `tick`, which may lie ahead of the island. It is
+ * reliable where every other delta is 'latest': no supersede key, never shed, not made useless by a key, not
+ * cut into a near and a far part, and sent in the order of the island's operations.
+ */
+export function isControlFrame(m: Pick<IslandDeltaMessage, 'vessels'>): boolean {
+  if (m.vessels.length !== 1) return false;
+  const v = m.vessels[0]!;
+  return v.controls !== null && v.pose === null && v.partFast === null && v.contact === null;
 }
 
 /**

@@ -61,8 +61,8 @@ describe('the gateway session', () => {
   });
 
   it('a client that still speaks protocol 4 is told so before any challenge: refused "protocol", "A new version is ready.", and the socket closes', () => {
-    // (Protocol 6 since `ShipsMessage.moved`, request universe-directory-9: a client of 4, or of 5, is told the same.)
-    expect(WIRE_PROTOCOL_VERSION).toBe(6);
+    // (Protocol 7 since `resync` and `inputDropped`, tests/unit/net/protocol7.test.ts: a client of 4, of 5 or of 6 is told the same.)
+    expect(WIRE_PROTOCOL_VERSION).toBe(7);
     const s = new ServerSession(cfg(), 0, 0);
     s.messages([{ type: 'hello', protocol: 4, build: 'b', defsHash: 'd', cpuScore: null, resume: null }]);
     const actions = s.drain();

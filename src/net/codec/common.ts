@@ -44,6 +44,7 @@ import type { ByteReader, ByteWriter } from './bytes';
 import { FrameVec3, WireEncodeError } from './bytes';
 import {
   array,
+  awaited,
   axis8,
   name as clientName,
   ranged,
@@ -381,7 +382,8 @@ export const timeOffer: Codec<TimeOffer> = union<TimeOffer, 'kind'>('kind', {
   meet: { accountId: id, atTick: tick, label: text },
   link: { accountId: id, label: text },
   follow: { accountId: id, label: text },
-  rejoin: { toTick: tick, label: text },
+  // `toClockId` (protocol 7): always on the wire; `awaited` until every producer states it (the member's `?`).
+  rejoin: { toTick: tick, toClockId: awaited(id, ''), label: text },
 });
 
 export const conjunction: Codec<Conjunction> = struct<Conjunction>({
@@ -434,6 +436,8 @@ export const shipRecord: Codec<ShipRecord> = struct<ShipRecord>({
   flownBy: nullable(id),
   headTick: tick,
   presence: enumOf(PRESENCES),
+  // `liftoffTick` (protocol 7): always on the wire, a nullable tick; `awaited` until every producer states it.
+  liftoffTick: awaited(nullable(tick), null),
 });
 
 const LAUNCH_DELAY_KINDS = exhaustive<LaunchDelay['kind']>()(['padOccupied', 'stayExtended', 'padWithdrawn'] as const);

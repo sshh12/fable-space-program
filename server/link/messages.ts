@@ -68,6 +68,8 @@ export interface ShardMetrics {
    * with no vessel (`noSeat`); and their acknowledgements: told, and waiting for their batch to be durable.
    */
   inputs: { applied: number; refused: number; noSession: number; noSeat: number; acksTold: number; acksWaiting: number };
+  /** `resync` requests of the clients (protocol 7): carried out (the island is in the session's next frame), and dropped because the island or the epoch named was not the session's any more. */
+  resyncs: { done: number; stale: number };
   /**
    * THE GROUND THE SHARD HOLDS (`../shard/ground.ts`): `awake` while every home body is held (false: the shard
    * RESTS, the idle state of 6.2), the sites whose pads are held, how often it woke and rested and how long the
@@ -93,6 +95,8 @@ export type FromShard =
   | { t: 'ownSlot'; session: number; slot: number | null }
   /** Input `seq` of the session (the client's own number) was applied at `tick` and is durable. */
   | { t: 'ack'; session: number; seq: number; tick: number }
+  /** Input `seq` of the session (the client's own number) was NOT taken by the universe and never will be: the session tells its client at once (`inputDropped`, protocol 7). */
+  | { t: 'drop'; session: number; seq: number }
   /** The answer to a spawn or an attach, and to a command, a time request or a detach (the session answers a repeated request from it). */
   | { t: 'seat'; session: number; reqId: number; result: SeatResult }
   | { t: 'cmd'; session: number; cmdId: number; ok: boolean; appliedTick: number | null; reason: string | null; alternative: TimeOffer | null }
