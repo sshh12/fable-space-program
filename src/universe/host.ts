@@ -2256,6 +2256,17 @@ export class UniverseHost {
    * state at the tick, the vessel's origin from its centre of mass as `setFromCom` puts it. A member at rest: where
    * its body has carried it. `exact` false: a member the island integrates has no state but at the island's tick
    * (such an island is stepped to its clock in every pass: it is the caller's to allow for the difference).
+   *
+   * A FREE MEMBER OF A QUIESCENT ISLAND THAT HAS NO CONIC YET (builder F11; switch `merge.restingState`). An
+   * island whose engine has just stopped is quiescent and RESTS (`rests`): it is not stepped, its tick stands, and
+   * its member is still in the integrated mode until something advances the island. Such a member was answered
+   * "not exact", where it stood at its island's tick: seconds of ORBITAL MOTION from where it is, where the
+   * callers allow for the relative motion of the tick difference. Two craft that had each burned and stopped
+   * rested at two ticks and came inside the join distance unseen until one of them next looked (seen at 300 m/s
+   * of closing: two islands at a gap of 570 m, the join distance 1,600 m, the armed margin 800 m). Its state at
+   * the tick is known: nothing must be integrated in the island, so its next move is a rails advance, which
+   * puts the member on THE CONIC THROUGH ITS CENTRE OF MASS AT THE TICK THE ISLAND STANDS AT (`Island.advanceTo`)
+   * and lands it on that conic's state. That state is given, exact.
    */
   memberStateAt(h: HostedIsland, m: IslandMember, tick: number): { r: Vec3; v: Vec3; exact: boolean } {
     const island = h.island;
@@ -2274,6 +2285,14 @@ export class UniverseHost {
       const ut = tick / TPS;
       const half = 0.5;
       return { r: at(ut), v: v3.scale(v3.sub(at(ut + half), at(ut - half)), 1 / (2 * half)), exact: true };
+    }
+    // (A burning engine is the common reason a member is integrated, and is read off the vessel; anything else is the island's to say.)
+    if (!ruleOff('merge.restingState') && !anyEngineBurning(vessel) && !island.mustIntegrate()) {
+      const com = vessel.mp.com;
+      const arm = quat.rotate(vessel.q, com);
+      const spin = quat.rotate(vessel.q, v3.cross(vessel.w, com));
+      const at = railsStateAt(orbitOf(this.frames, island.bodyId, { r: v3.add(s.r, arm), v: v3.add(s.v, spin) }, island.ut), tick / TPS);
+      return { r: v3.sub(at.r, arm), v: v3.sub(at.v, spin), exact: true };
     }
     return { r: s.r, v: s.v, exact: false };
   }

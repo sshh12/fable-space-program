@@ -148,6 +148,7 @@ export const RULE_SWITCHES = {
   'clock.lowest': ['5.2', 'a shared clock runs at the HIGHEST request of its bound members (clockPlan.requested)'],
   'merge.tickAhead': ['6.1/7.3', 'the merge tick is the first control tick at which the pair is INSIDE the join distance: up to a control tick of relative motion inside it, which above some 24 km/s is past the armed margin (host.approachTick)'],
   'merge.thrustAhead': ['6.1/7.3', 'the merge tick allows nothing for a mover under thrust: where the rules leave less between the join distance and the armed margin than the worst-case acceleration covers in the look-ahead, the two are inside the armed margin before they are one island (host.approachTick)'],
+  'merge.restingState': ['6.1/7.3', 'a free member of a quiescent island that has no conic yet (its engine has stopped, the island rests) is measured where it stood at its island\'s tick, seconds of orbital motion from where it is: two such islands at two ticks come inside the join distance, and the armed margin, unseen until one of them next looks (host.memberStateAt)'],
   'merge.predicted': ['6.1/7.3','two islands merge only when a member of one is already inside the join distance of the other where they stand, and a rails advance does not stop for another island (host.approachTick, approachHorizon)'],
   'carry.limit': ['5.2', 'the carry limit does not stop a clock (clockPlan.planClock)'],
   'carry.accepted': ['5.2', 'a craft whose owner made the request limits the clock like any other (solid.carryLimit)'],
