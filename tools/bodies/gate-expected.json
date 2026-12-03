@@ -1,92 +1,10 @@
 {
-  "note": "The failures of the headless gate ON THE ACTIVATED COPY (tools/bodies/gate.mjs) that are known and open, by file, each group with its owner and its reason. The gate exits 0 only when every failure is in this list, and is GREEN (the activation may be made) only when the list is empty and nothing fails. Recorded from the gate's run on commit 1eceb2ba (2026-12-03 04:35 UTC): 131 files, 1,143 passed, 39 failed. Take a test off the list in the commit that cures it; the gate names every listed test that fails no more.",
+  "note": "The failures of the headless gate ON THE ACTIVATED COPY (tools/bodies/gate.mjs) that are known and open, by file, each group with its owner and its reason. The gate exits 0 only when every failure is in this list, and is GREEN (the activation may be made) only when nothing fails at all. HISTORY: the first run (commit 1eceb2ba, 2026-12-03 04:35 UTC) had 39: the 36 tests and one file of the root-for-home kind and the terrain guard's 2. The root-for-home 37 were cured by home-by-role (not failing on the copy of 20b2d364, 05:08 UTC) and are off the list. Take a test off the list in the commit that cures it; the gate names every listed test that fails no more.",
   "groups": [
     {
-      "file": "src/sim/orbit/conjunction/conjunction.test.ts",
-      "owner": "universe-directory (or home-by-role)",
-      "why": "lines 41-42 find the Earth as system.rootId and the Moon as its first child; the root is the Sun (request bodies-activation-1, item 2)",
-      "tests": [
-        "forecast chains (U14) a low closed orbit is clear for ever: one patch, no search, the Kepler state at any tick",
-        "forecast chains (U14) a suborbital arc ends at its horizon: the last tick before the air",
-        "forecast chains (U14) extends lazily across spheres of influence: a short need computes less, a longer one never contradicts it",
-        "closest approaches in time finds the passes a brute-force propagation finds, at the same ticks and distances",
-        "screening a chain against many (U10) reports exactly the objects that come inside Ra + Rb + margin, in tick order, inside their solid intervals",
-        "the in-phase tick (U8) is the first tick at which the target is the wanted angle ahead of the chaser"
-      ]
-    },
-    {
-      "file": "tests/unit/fakes/fakeSession.test.ts",
-      "owner": "home-by-role",
-      "why": "src/core/fakes/fakeSession.ts builds its universe about defs.rootBodyId (its scenes stand on the root, the Moon is the root's child, originIsRoot): on the Sun-rooted library its pad stands on the Sun",
-      "tests": [
-        "conformance: the fake session against createSession in the same situation pad (lunar-direct): every field of every vessel equal, or within its row of the table",
-        "conformance: the fake session against createSession in the same situation ascent (lunar-direct): every field of every vessel equal, or within its row of the table",
-        "conformance: the fake session against createSession in the same situation lowOrbit (qa-leo): every field of every vessel equal, or within its row of the table",
-        "conformance: the fake session against createSession in the same situation translunar (qa-translunar): every field of every vessel equal, or within its row of the table",
-        "conformance: the fake session against createSession in the same situation lunarOrbit (qa-lunar-orbit): every field of every vessel equal, or within its row of the table",
-        "conformance: the fake session against createSession in the same situation lunarSurface (qa-lunar-surface): every field of every vessel equal, or within its row of the table",
-        "conformance: the fake session against createSession in the same situation reentry (qa-entry): every field of every vessel equal, or within its row of the table",
-        "conformance: the fake session against createSession in the same situation chutes (qa-drogues): every field of every vessel equal, or within its row of the table",
-        "conformance: the fake session against createSession in the same situation the table holds no tolerance that nothing needs: every row is used by a scene in which the field does differ",
-        "conformance: the comparison finds a wrong value unchanged, the fake of the low orbit conforms (the control)",
-        "conformance: the comparison finds a wrong value v1's stand-in figures do not conform: the comparison names each of them (what createFakeSim keeps, and why it is not held to a session)",
-        "the contract invariants of every scene: ids, the whole and its craft, the stores, the target the parachute light follows the flight condition: none in vacuum, and against the envelopes of the next canopy in the air",
-        "the fake session: frames states ROOT positions about the focus body by default and about the library root body on request, with the same differences",
-        "the fake session: frames replaces the render root as a sphere-of-influence change does: an epoch, a rebase that carries a held position over, the history"
-      ]
-    },
-    {
-      "file": "tests/unit/flight-ui/camera.test.ts",
-      "owner": "home-by-role",
-      "why": "the rigs' test worlds stand on the fake session and on defs.rootBodyId as the frame's origin body (lines 727, 739)",
-      "tests": [
-        "view manager blends switches mode and kind at the midpoint and reports the matching listener",
-        "camera rigs without a vehicle definition and without an active vessel (presentation-sweep) copes with no active vessel: the flight rigs are unavailable, the map opens on the body at the render root, the listener is the camera",
-        "map rig spans 100 km .. 2e9 m from the focus surface without precision loss",
-        "chase rig on a surface (requests app-integration-3, vfx-11) still faces the ventral side of a vertical vessel in flight away from a pad; over the pad it keeps the pad's view"
-      ]
-    },
-    {
-      "file": "tests/unit/flight-ui/displays.test.ts",
-      "owner": "home-by-role",
-      "why": "the display models are read off the fake session's scenes, which stand on the root",
-      "tests": [
-        "display models lights the recovery zone only once something says where the vessel comes down",
-        "display models MFD landing and entry pages carry exactly the landing-target rows of the HUD panel",
-        "display models names the altitude reference by the body: sea level on Earth, the datum on the Moon",
-        "display models reads the orbit by flight phase: a suborbital ascent is amber, an entry or a descent under chutes hides it",
-        "round-2 display rules gives a stage acceleration instead of a thrust-to-weight ratio where local gravity is weak",
-        "round-2 display rules opens the entry panel for an entry, not for the heating of an ascent",
-        "round-6 mission read-outs names the chutes the envelope light is about: the mains once the drogues are out",
-        "round-6 mission read-outs gives a coasting stage its full-throttle acceleration whatever gravity the sim last computed its TWR at",
-        "round-6 mission read-outs shows no Mach number or angle of attack outside an atmosphere"
-      ]
-    },
-    {
-      "file": "tests/unit/flight-ui/shownAltitudes.test.ts",
-      "owner": "home-by-role",
-      "why": "line 35 takes shipped.bodies[shipped.rootBodyId] for the home body: 'the root body of the shipped library has no atmosphere to take the shape of the definition from'",
-      "tests": ["(the file did not load)"]
-    },
-    {
-      "file": "tests/unit/session/snapshotV2.test.ts",
-      "owner": "home-by-role (the session's snapshot on the Sun-rooted library against the contract)",
-      "why": "lines 113-114 expect the frame's origin body to be defs.rootBodyId with rRoot zero; a held position differs in its last bits (1.8e-7 m at 1 AU)",
-      "tests": ["the render root is replaced at a sphere-of-influence change: a new epoch, a rebase that carries held positions over, the old origin in every later snapshot"]
-    },
-    {
-      "file": "tests/unit/session/viewReference.test.ts",
-      "owner": "home-by-role (the session's snapshot on the Sun-rooted library against the contract)",
-      "why": "the recorded snapshot blocks of the wave-3 World: 'sample 0 (lunar-direct, start, peek): block \"bodies\" differs' (32 body snapshots, their rRoot about the Sun); whether another block differs is not established",
-      "tests": [
-        "snapshot reference of the wave-3 World every block of every state equals the recording",
-        "snapshot reference of the wave-3 World a single changed block is found and named"
-      ]
-    },
-    {
       "file": "tests/unit/terrain-core/terrain-guard.test.ts",
-      "owner": "the lead (recorded in the activation's commit: tools/bodies/gate.mjs --record-guard)",
-      "why": "25 new tile sets 'baked but never recorded'; the Earth's and the Moon's lines are green",
+      "owner": "the lead's guard; recorded by the gate itself with --record-guard and carried into the activation's commit by activate.mjs",
+      "why": "25 new tile sets 'baked but never recorded' in a gate run WITHOUT --record-guard; with it the lead's recorder (--new-bodies, --tiles-additions) records them in the copy and these two pass",
       "tests": [
         "terrain guard heights at the stored directions are bit-identical to the recording: collision and band-limited queries",
         "terrain guard every tile directory matches its recorded summary (file count, names and bytes; TERRAIN_GUARD_FULL=1 also reads every file)"

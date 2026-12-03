@@ -170,9 +170,34 @@ function requireGreenGate() {
   return `the gate on ${head.slice(0, 8)} was green (${stamp.files} files, run ${stamp.at})`;
 }
 
+/**
+ * THE TERRAIN GUARD'S RECORDINGS OF THE NEW TILE SETS travel with the activation (the lead's word of 2026-12-03):
+ * the two files the lead's recorder wrote in the gate's copy of this commit (gate.mjs --record-guard: --new-bodies
+ * for the heights, --tiles-additions and the first recording of the never-recorded tile sets for the summaries;
+ * the gate held every recorded body's entry to the recording, to the byte) are copied over the guard's two files.
+ * In the repository only, and only from a green gate of the same commit that recorded them: without them the
+ * guard is red on the activated library, so a green gate has them.
+ */
+function carryTerrainGuard() {
+  if (!fs.existsSync(path.join(repo, '.git'))) return null;
+  const gateDir = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate');
+  const stamp = JSON.parse(fs.readFileSync(path.join(gateDir, 'stamp.json'), 'utf8'));
+  if (stamp.guardRecorded !== true) throw new Error('REFUSED: the green gate did not record the terrain guard for the new tile sets (run it with --record-guard, under --class=bake): the guard would be red on the activated library');
+  const carried = [];
+  for (const f of ['terrain-guard.heights.json', 'terrain-guard.tiles.json']) {
+    const from = path.join(gateDir, 'last', f);
+    if (!fs.existsSync(from)) throw new Error(`REFUSED: ${rel(from)} is missing: run the gate with --record-guard again`);
+    fs.copyFileSync(from, path.join(repo, 'tests', 'unit', 'terrain-core', f));
+    carried.push(`tests/unit/terrain-core/${f}`);
+  }
+  return `the terrain guard's recordings of the gate's copy are carried into the working tree: ${carried.join(', ')} (they belong in the activation's commit)`;
+}
+
 if (!dryRun) {
   console.log(requireGreenGate());
   console.log(saveReference());
+  const carried = carryTerrainGuard();
+  if (carried) console.log(carried);
 }
 const work = dryRun ? fs.mkdtempSync(path.join(os.tmpdir(), 'fsp-activate-')) : null;
 const layout = work ? path.join(work, 'repo') : repo;
