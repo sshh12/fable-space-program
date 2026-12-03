@@ -70,6 +70,8 @@ export interface ShardMetrics {
   inputs: { applied: number; refused: number; noSession: number; noSeat: number; acksTold: number; acksWaiting: number };
   /** `resync` requests of the clients (protocol 7): carried out (the island is in the session's next frame), and dropped because the island or the epoch named was not the session's any more. */
   resyncs: { done: number; stale: number };
+  /** The isolate's time in its passes SINCE IT STARTED, ms (two readings give any window's average exactly): all of it, the universe's stepping, what the sessions are handed; and the passes made. */
+  totals: { busyMs: number; stepMs: number; tellMs: number; passes: number };
   /**
    * THE GROUND THE SHARD HOLDS (`../shard/ground.ts`): `awake` while every home body is held (false: the shard
    * RESTS, the idle state of 6.2), the sites whose pads are held, how often it woke and rested and how long the

@@ -373,7 +373,7 @@ const gameRole = {
             ready: ready ? { restored: ready.restored, restoreMs: ready.restoreMs, outageMs: ready.outageMs, islands: ready.islands, restoredInexact: ready.restoredInexact } : null,
             lastDrain,
             store: { ...store.stats, commitMs: undefined, durableSeq: store.durableSeq, commitP50: commit[Math.floor(commit.length / 2)] ?? null, commitP99: commit[Math.min(commit.length - 1, Math.floor(commit.length * 0.99))] ?? null },
-            gateway: gateway ? { ...gateway.stats, inputs: gateway.inputs } : null,
+            gateway: gateway ? { ...gateway.stats, inputs: gateway.inputs, bytesByClass: gateway.bytesByClass, bucketsKept: gateway.bucketsKept } : null,
             mainThread: { totals: meter.totals(), lastMinute: meter.rate() },
             link: shard.stats,
             shard: metrics,

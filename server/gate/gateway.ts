@@ -102,6 +102,8 @@ export class Gateway implements ServerHost {
    * on where the account stood.
    */
   private readonly buckets = new Map<string, BudgetAccount>();
+  /** The bytes by class of the sessions that are closed (`bytesByClass`). */
+  private readonly closedClassBytes: [number, number, number, number] = [0, 0, 0, 0];
 
   constructor(private readonly opts: GatewayOptions) {}
 
@@ -209,6 +211,20 @@ export class Gateway implements ServerHost {
     return this.buckets.size;
   }
 
+  /**
+   * BYTES RELEASED TO THE SOCKETS BY CLASS, over every session this gateway has had (the budget's own account,
+   * records without the frame headers): [control, the pilot's island, the near-tier message, the relevant set
+   * and the view models]. "Bytes per client per tier" of the load rows is this over the clients and the seconds.
+   */
+  get bytesByClass(): [number, number, number, number] {
+    const out: [number, number, number, number] = [...this.closedClassBytes];
+    for (const conn of this.conns.values()) {
+      const sent = conn.driver.session.budget.stats.sentBytes;
+      for (let i = 0; i < 4; i++) out[i]! += sent[i]!;
+    }
+    return out;
+  }
+
   private identify(req: IdentityProof, driver: ServerDriver, then: (conn: Conn, account: { accountId: string; callsign: string }) => void, refuse: () => void): void {
     const conn = this.conns.get(driver);
     if (!conn) return;
@@ -293,6 +309,7 @@ export class Gateway implements ServerHost {
     if (conn.open && conn.n !== null) this.opts.toShard({ t: 'lost', session: conn.n, over: conn.over });
     conn.open = false;
     this.addInputs(this.closedInputs, driver);
+    for (let i = 0; i < 4; i++) this.closedClassBytes[i]! += driver.session.budget.stats.sentBytes[i]!;
     this.conns.delete(driver);
     if (conn.n !== null) this.bySession.delete(conn.n);
     if (conn.accountId !== null && this.byAccount.get(conn.accountId) === conn) this.byAccount.delete(conn.accountId);

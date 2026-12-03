@@ -216,6 +216,8 @@ export class ShardCore {
   private refusalLoggedUp = -Infinity;
   private readonly inputCounts = { applied: 0, noSession: 0, noSeat: 0, acksTold: 0 };
   private readonly resyncs = { done: 0, stale: 0 };
+  /** The isolate's time in its passes since it started, ms: in all, in the universe's stepping (`runAwaited`) and in what the sessions are handed (`tell`: the take, the key or the delta, the slow and the second's messages, their encoding). */
+  private readonly totals = { busyMs: 0, stepMs: 0, tellMs: 0 };
 
   constructor(private readonly deps: ShardDeps) {
     this.time = new PassTime(deps.now, deps.wall);
@@ -831,7 +833,11 @@ export class ShardCore {
     // (What waited for the ground of a site: in arrival order, after what arrived in this pass.)
     for (const fn of this.ready.splice(0)) fn();
     // (A resting shard steps nothing: no island, no session, no vessel on a clock and no timer within the lead.)
-    if (!this.frozen && this.ground.awake) await this.host.runAwaited({ upMs: up });
+    if (!this.frozen && this.ground.awake) {
+      const tStep = this.deps.now();
+      await this.host.runAwaited({ upMs: up });
+      this.totals.stepMs += this.deps.now() - tStep;
+    }
     // Written, then told: the answers of the calls that are durable now.
     for (const told of this.gate.release()) {
       if (told.t === 'ack') this.inputCounts.acksTold++;
@@ -853,7 +859,9 @@ export class ShardCore {
     }
     const second = (s: Session): boolean => (up - s.secondAt >= 1000 ? ((s.secondAt = up), true) : false);
     const half = (s: Session): boolean => (up - s.halfAt >= 500 ? ((s.halfAt = up), true) : false);
+    const tTell = this.deps.now();
     for (const s of this.sessions.values()) this.tell(s, second(s), half(s));
+    this.totals.tellMs += this.deps.now() - tTell;
     // The heartbeat (the contract: a restored universe goes on from the up-time of the store's last batch).
     const beat = (this.idle ? this.deps.settings.idleHeartbeatS : 1) * 1000;
     if (!this.frozen && up - this.lastHeartbeatUp >= beat) {
@@ -897,6 +905,7 @@ export class ShardCore {
     this.passMs.push(ms);
     this.busyMs += ms;
     this.passes++;
+    this.totals.busyMs += ms;
     if (now - this.lastMetricsAt < 1000) return;
     const span = this.lastMetricsAt === 0 ? 1000 : now - this.lastMetricsAt;
     const sorted = this.passMs.slice().sort((a, b) => a - b);
@@ -920,6 +929,7 @@ export class ShardCore {
       restoredInexact: this.host.restoredInexact.length,
       inputs: { applied: this.inputCounts.applied, refused: this.inputsRefused, noSession: this.inputCounts.noSession, noSeat: this.inputCounts.noSeat, acksTold: this.inputCounts.acksTold, acksWaiting: this.gate.waiting },
       resyncs: { ...this.resyncs },
+      totals: { ...this.totals, passes: this.passes },
       ground: { awake: this.ground.awake, sites: this.ground.heldSites(), wakes: this.ground.counts.wakes, rests: this.ground.counts.rests, lastWakeMs: this.ground.counts.lastWakeMs, lastRestMs: this.ground.counts.lastRestMs, lastSiteMs: this.ground.counts.lastSiteMs, sitesRefused: this.ground.counts.sitesRefused, waiting: this.groundWaits },
       terrain: this.terrainAccount(),
     };
