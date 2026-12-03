@@ -25,7 +25,7 @@ import { NEUTRAL_CONTROLS, SAS_MODES, SAS_TARGET_MODES, type CommandResult, type
 import { WARP_LEVELS, type DefLibrary } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, WIRE_CONSTANTS, type ClockMessage, type ClockState, type IslandEnterMessage, type LinkState, type ServerMessage, type TargetRef, type TimeRequest, type TimeView, type UniverseRules, type WireCommand, type WireControls } from '@/core/contracts/net';
 import type { ClientStores, FlightSession, LaunchQueueEntry, SeatResult, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
-import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot } from '@/core/contracts/sim';
+import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
 import { terrainRefusalText, type TerrainProvider, type TerrainRefusal } from '@/core/contracts/terrain';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { ClientDriver, ClientSession, deltaMatchesKey, dequantizePose, encodeMessage, initialLead, leadParams, makePose, nextLead, type LeadParams, type Scheduler, type Transport } from '@/net';
@@ -33,7 +33,7 @@ import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
 import { BodyFrames, FarSet, TerrainPolicy, type InputReceipt, type Island, type IslandDeps, type IslandInput } from '@/sim/island';
 import type { Vessel } from '@/sim/vessel';
-import { Planning } from '@/sim/view/planning';
+import { PATCH_REFRESH_STEPS, Planning } from '@/sim/view/planning';
 import { Presenter, type HostBlocks, type PresentedHost } from '@/sim/view/presenter';
 import { PilotSeat, type SeatHost } from '@/sim/view/seat';
 import { PredictingReplica, type Correction, type OwnInput } from './replica';
@@ -207,6 +207,9 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** Messages that wait for an `islandEnter` whose blob is being inflated (the stream's order is the rule). */
   private gate: ServerMessage[] | null = null;
   private heldFlag = false;
+  /** The flight's named places and the instant its mission time counts from (`setFlight`). */
+  private surfaceTargets: SurfaceTarget[] = [];
+  private liftoffUt: number | null = null;
 
   constructor(opts: NetSessionOptions) {
     this.defs = opts.defs;
@@ -323,14 +326,30 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     return {
       time,
       warp: { index, factor: rate, maxIndex, limitedBy: limit ? limit.text : null, onRails: !island.mustIntegrate() },
+      // (A network session flies no scenario: no objectives are on the wire, and the lobby has none.)
       scenario: null,
-      surfaceTargets: [],
+      surfaceTargets: this.surfaceTargets,
       terrain: { finalAt: (bodyId, dir) => this.policy.isFinalAt(bodyId, dir), pending: this.policy.pending() !== null, incompleteQueries: 0 },
       milestones: [],
       mission: { failed: false, failureReason: null, crewAlive: true },
       cheatCounter: 0,
-      liftoffUt: null,
+      liftoffUt: this.liftoffUt,
     };
+  }
+
+  /**
+   * WHAT THE APP KNOWS OF THE FLIGHT AND THE WIRE DOES NOT CARRY. `surfaceTargets`: the named places of the
+   * landing panel and of `Readouts.landingTarget` (the pad the craft was launched from and its site's recovery
+   * zones, a landing point the player chose: `buildSurfaceTargets` of src/sim/nav makes a scenario's). Empty
+   * until given. `liftoffUt`: where the mission time counts from. The session sets it itself at the
+   * `clampsReleased` of the pilot's vessel and forgets it when the pilot takes another vessel; for a craft
+   * taken over in flight nothing on the wire says when it lifted off (MET reads 0 until this is given).
+   * A key that is absent keeps what the session holds.
+   */
+  setFlight(facts: { surfaceTargets?: readonly SurfaceTarget[]; liftoffUt?: number | null }): void {
+    if (facts.surfaceTargets !== undefined) this.surfaceTargets = facts.surfaceTargets.map((t) => ({ ...t }));
+    if (facts.liftoffUt !== undefined) this.liftoffUt = facts.liftoffUt;
+    this.touch();
   }
 
   // ------------------------------------------------------------------------------------- the clock
@@ -508,6 +527,9 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     }
     const replans = this.replica.takeReplans();
     if (this.activeId !== null && replans.includes(this.activeId)) this.plan.patchesDirty = true;
+    // A craft that is integrated (under thrust, in the air) leaves its conic all the time: the plan is made again
+    // at the cadence a LocalSession has (every `PATCH_REFRESH_STEPS` steps), here on the tick grid.
+    if (this.view.present && this.replica.tick % PATCH_REFRESH_STEPS === 0 && this.view.focus().mode !== 'rails') this.plan.patchesDirty = true;
     this.emitPredicted();
     this.touch();
     this.revision++;
@@ -528,6 +550,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const seat = island.seatOf(this.accountId);
     const id = seat ? seat.vesselId : this.activeId;
     if (id !== this.activeId && id !== null) {
+      // (Another vessel: the mission time starts again with its lift-off. The first seat keeps what the app gave.)
+      if (this.activeId !== null) this.liftoffUt = null;
       this.activeId = id;
       this.sentControls = null;
       this.plan.patchesDirty = true;
@@ -661,6 +685,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       const list = this.predicted.get(key) ?? [];
       list.push(now);
       this.predicted.set(key, list);
+      this.noteLiftoff(event);
       this.view.push({ ...event, provisional: true }, bodyId);
     }
   }
@@ -686,9 +711,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       list.push(this.scheduler.now());
       this.told.set(key, list);
     }
+    this.noteLiftoff(event);
     this.view.push(event, island ? island.bodyId : undefined);
     this.plan.noteEvent(event);
     this.touch();
+  }
+
+  /** The mission time of the pilot's vessel counts from the release of its clamps (as a LocalSession's does). */
+  private noteLiftoff(event: SimEvent): void {
+    if (event.type === 'clampsReleased' && event.vesselId === this.activeId && this.liftoffUt === null) this.liftoffUt = event.ut;
   }
 
   private expirePredictions(): void {
