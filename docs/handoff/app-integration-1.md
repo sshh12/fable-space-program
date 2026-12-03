@@ -352,6 +352,77 @@ lists until the session is made, then follow it); (3) Play offered when the HANG
 feature is idle (today "the view is final" waits for all of them). What it cannot: which mips and levels each
 feature fetches first, and reading the sky, the cloud map and the materials as file sets of the packs.
 
+## 5a.1 THE COLD START ON PACKS, MEASURED (builder 2; run c6, 2026-12-03; it supersedes 5a's "to the fatal word")
+
+`STACK_NAME=fsp-app-integration-1 node tools/dev/heavy.mjs --class=gpu -- npm run stack -- --page=build --shape=split -- npx playwright test tests/browser/app/coldstart.spec.ts --project=functional`
+(the production build ddb8b8250968b100 served by the shell role; 50 Mbit/s and 20 ms; a clean profile; real
+Chrome; out/app-integration-1/coldstart.json; log out/scratch/app-integration-1/logs/c6-coldstart.log). GREEN.
+THE SHAPE IS `split`: its stand-in serves the pack list, the combined shape's game role does not yet (the
+lead's word: this is A MEASUREMENT OF THE CLIENT'S SIDE; the acceptance line is flown again on the combined
+shape when the game role serves the list).
+
+THE GAME STARTS ON THE PRODUCTION PAGE, ON PACKS, WITH NO ERROR (`window.__test.errors` empty, ready): the
+endpoint document, the pack list of the first API candidate, the boot pack (19.97 MB in 3.38 s, checked), the
+height authority from the pack source (1,530 reads, 99.66 MB: 579 answered from the boot pack, 994 from the
+network, 264.6 MB in 36 ranged requests of the main thread's source), the terrain feature and its workers on the
+same description, the sky and the cloud map through the bridge.
+
+| Moment | Seconds | MB on the wire (the page's own requests) | Requests |
+|---|---|---|---|
+| First paint (the boot screen of index.html) | 0.09 | 0.02 | 1 |
+| The status line reports the boot (the program runs) | 1.28 | 3.95 | 3 |
+| THE TITLE: the shell's wordmark and status line ("Preparing the launch site - 25 %"), on black | 3.66 | 4.98 | 249 |
+| The first frame of the scene (the planet's limb behind the title, coarse) | 98.2 | 283.65 | 481 |
+| PLAY (the view from the menu orbit is final: PRESS ANY KEY) | 378.9 | 433.86 | 487 |
+
+AGAINST THE BUDGET (25 MB and 8 s to the title): THE TITLE IS AT 3.66 s AND 4.98 MB, held, AS THE SHELL'S TITLE
+WITH ITS STATUS LINE - NOT the title over the live planet, which comes 95 s later, and Play 6.3 minutes after the
+navigation. The pictures (looked at): `coldstart-title` (the wordmark and the line with its bar on black),
+`coldstart-first-frame` (a smooth blue limb with one bright patch: the coarse globe before its tiles, "Loading the
+sky - 75 %"), `coldstart-play` (the lit planet under its cloud deck, PRESS ANY KEY). The status line named five
+steps and moved through 37 distinct states (3.8 s 26 %, 22.7 s "Building the scene" 48 %, 98.2 s "Loading the sky"
+75 %, 123.7 s "Loading the ground" 83 %, 376.2 s "Opening the view from orbit" 92 %): real progress, with one
+long quiet stretch, the ground.
+
+WHERE THE 379 s GO (the boot's steps, s): the GPU 1.27 to 1.31; the definitions to 3.25; the boot pack and the
+heights 3.26 to 22.5; the render core and the features' starts 3.26 to 98.1 (174 shader modules; the features
+start one after the other, each fetching its data: the terrain's materials 29.2 MB, the vehicle's textures 95.2
+MB, the cockpit 8.0 MB from the page's own /assets; the six Milky Way faces 134.2 MB in 4 to 22 s each and the
+cloud map 38.35 MB in 13.6 s through the bridge); the sky to 123.6; the atmosphere to 112.0; THE TERRAIN FEATURE
+98.1 TO 376.2: 278 s TO MAKE THE VIEW FROM ORBIT RESIDENT THROUGH ITS WORKERS' PACK SOURCES (the same view takes
+about 8 s on the dev server's plain files; the workers' requests are outside the page's network emulation and
+byte count, so this is not the 50 Mbit/s link); the view's settle to 378.9. Whether the origin-private cache in
+the workers is what is slow is the next run's question (`COLDSTART_QUERY=packcache=0`; section 0 says).
+
+WHAT STILL BLOCKS, PER FEATURE THAT FETCHES BY AN ADDRESS (the table the next piece of work starts from; "Play"
+= the title's key is offered when every feature is idle, game.ts `viewPending`):
+
+| Feature (owner path) | Address it asks | MB | A deployment serves it? | Blocks |
+|---|---|---|---|---|
+| The sky (src/render/sky/feature.ts `loadSky`) | `/sky/manifest.json`, `/sky/stars.f32` (0.29), `/sky/milkyway-{px,nx,py,ny,pz,nz}.rgb9e5` (6 x 22.37: every face's whole mip chain) | 134.5 | NO: the file set `sky` of the packs. Answered by the app's bridge today; without the bridge the sky reports an error and has no stars | Not the title. PLAY (the sky is not idle until the cube is in) and the flight. Nothing of it shows on the title's planet at EV 14 |
+| The cloud layer (src/render/atmosphere/clouds.ts `loadCoverage`) | `/tiles/index.json`, `/tiles/earth/manifest.json`, `/tiles/earth/globals/cloudCoverage.png` | 38.35 | NO: a file of the `earth` set. Through the bridge; WITHOUT IT THE PAGE HAS NO CLOUDS AND SAYS NOTHING (a manifest's 404 is taken for "no clouds for this body") | Not the title. PLAY; and the title's PICTURE (the lit cloud deck is what the title shows) |
+| The light probe's albedo maps (src/render/sky/probe.ts `loadAlbedoMap`) | `/tiles/index.json`, `/tiles/<set>/manifest.json`, `/tiles/<set>/globals/albedoLowRes.png` per body in the frame | 0.37 + 0.38 (in the boot pack) | NO: through the bridge; without it an error per body | PLAY |
+| The terrain's tiles (src/render/terrain, workers) | the packs, by `TileSourceSpec` | not counted (workers) | YES (packs) | The first frame's detail and PLAY: 278 s today |
+| The height pyramid (src/terrain, main thread) | the packs: levels 0 to 3 of the Earth and the Moon | 99.66 (6.3 of it from the boot pack) | YES (packs) | The first frame of the scene (the session is made of it); not the title |
+| The terrain's materials (src/render/terrain/materials.ts) | `/assets/terrain/<set>/*` | 29.2 | YES, as files of the client build (the shell role's own budget, not packs) | PLAY (the feature's start) |
+| The vehicle's textures (src/render/vehicle) | `/assets/vehicle/*` (69 PNG, whatever stands in the scene) | 95.15 | YES, the build's files | PLAY (the first frame waits for the feature's start) |
+| The cockpit; the sound | `/assets/cockpit/*`; `/assets/audio/*` | 8.04; 11.01 | YES, the build's files | PLAY |
+| The boot pack | `/boot/<hash>.pack` | 19.97 | YES | Nothing waits for it but the heights; today it answers 579 reads of the main thread (manifests, the heights of levels 0 and 1, the sky's manifest and catalogue, the two low-resolution albedo maps); the workers do not have it |
+
+SO: the title holds its budget because nothing of the scene is in it; the scene behind it and Play are 280 to
+430 MB and minutes away. What would bring the PLANET under the title inside the budget is others' work, in this
+order by what it buys: the terrain feature's first view through packs (278 s); the features' data asked for
+together and coarse first (the Milky Way's low mips are in the boot pack and nobody reads them; the cloud map
+at a low mip); the vehicle's textures and the Moon's materials not before something of them is in the scene;
+and Play offered when the menu's data is in rather than when every feature is idle (the app's: `viewPending`
+waits for the sky's cube and the sound today).
+
+THE BRIDGE IS TO BE TAKEN OUT when the sky, the cloud layer and the probe read file sets themselves (request
+app-integration-19, item 2): src/app/delivery.ts `bridgeFileSets` and `BRIDGED`; `window.__delivery().bridge`
+counts what it answered (run c6: `/sky/` 8 requests, 134.50 MB; `/tiles/` 8 requests, 39.15 MB; none missing).
+A deployment's content security policy must allow `connect-src` to the API's origin (the pack list) and to the
+packs' mirror and bucket (the local stack's shell sends no policy today).
+
 ## 5b. THE BROWSER MISSION BY URL (run m1, 2026-12-03 12:41 to 13:28 UTC; pages of 882ed74a; alone in the GPU slot)
 
 `node tools/dev/heavy.mjs --class=gpu -- npx playwright test --project=mission` (`/?scenario=lunar-direct&pilot=1&view=chase&scale=1&governor=off`,
