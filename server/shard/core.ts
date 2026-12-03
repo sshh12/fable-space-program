@@ -20,7 +20,7 @@
  */
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
-import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type FeedEvent, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
 import type { SeatResult } from '@/core/contracts/session';
 import { terrainRefusalText, type TerrainProvider } from '@/core/contracts/terrain';
 import type { CheckpointCadence, StoredUniverse, UniverseStorage, UniverseTimeSource } from '@/core/contracts/universe';
@@ -39,13 +39,14 @@ import type { Vessel } from '@/sim/vessel';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
 import { restoreHost, UniverseHost, type SeatInput } from '@/universe/host';
-import { clockMessageOf, commandResultOf, controlsOfWire, HostMessages, islandNumber, nameInfoOf, padsMessageOf, rulesOf, shipsOf, timeResultOf, type SessionKey } from '@/universe/messages';
+import { sweep, sweepDue } from '@/universe/expiry';
+import { CensusBook, clockMessageOf, commandResultOf, controlsOfWire, HostMessages, islandNumber, nameInfoOf, padsMessageOf, presenceOf, rulesOf, shipsOf, timeResultOf, type SessionKey } from '@/universe/messages';
 import { padsOf } from '@/universe/pads';
 import type { VehicleFacts, VesselRec } from '@/universe/records';
 import { ToldGate } from '@/universe/told';
 import { restoreUniverse, Universe } from '@/universe/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
-import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messages';
+import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, LobbyFacts, ShardMetrics, StatusAnswer, ToShard } from '../link/messages';
 import { homeGround, ShardGround, type PadGround } from './ground';
 
 export interface ShardSettings {
@@ -168,6 +169,11 @@ interface Session {
 
 const CONTROL_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
 const SLOW_VALUES = 24;
+/** The lines `live.json` carries of the feed ticker (the newest), and how many builds of a sphere's census are kept for deltas. */
+const TICKER_LINES = 50;
+const CENSUS_KEEP = 64;
+/** How many of an account's newest lever samples are remembered by the host's number (five seconds of sixty a second: the input buffer's span). */
+const HOST_SEQS_KEPT = 300;
 /** The commands of a seat the island executes (`IslandCommand`); the rest of `WireCommand` has no mechanics yet (contact-docking). */
 const ISLAND_COMMANDS = new Set(['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl']);
 
@@ -216,10 +222,21 @@ export class ShardCore {
   private wake: (() => void) | null = null;
   private inputsRefused = 0;
   private refusalLoggedUp = -Infinity;
-  private readonly inputCounts = { applied: 0, noSession: 0, noSeat: 0, acksTold: 0 };
+  private readonly inputCounts = { applied: 0, noSession: 0, noSeat: 0, acksTold: 0, droppedQueued: 0, ackedThenDropped: 0 };
+  /** Per account, the host's number of each lever sample the island took -> the client's own number of it (the newest `HOST_SEQS_KEPT`). */
+  private readonly hostSeqs = new Map<string, Map<number, number>>();
+  /** Acknowledgements withdrawn before they were told (`session:seq`), and per session the client's numbers that were told acknowledged (the newest). */
+  private readonly withdrawn = new Set<string>();
+  private readonly acksTold = new Map<number, Set<number>>();
   private readonly resyncs = { done: 0, stale: 0 };
   /** The isolate's time in its passes since it started, ms: in all, in the universe's stepping (`runAwaited`) and in what the sessions are handed (`tell`: the take, the key or the delta, the slow and the second's messages, their encoding). */
   private readonly totals = { busyMs: 0, stepMs: 0, tellMs: 0 };
+  /** The public census (13.1), made at the first request for one. */
+  private book: CensusBook | null = null;
+  /** The newest lines of the feed the directory made for any connected pilot, oldest first: `live.json`'s ticker. */
+  private readonly ticker: FeedEvent[] = [];
+  /** Public documents answered, and the sweeps that ran before one (6.2) with what they removed. */
+  private readonly documents = { asked: 0, sweeps: 0, swept: 0 };
 
   constructor(private readonly deps: ShardDeps) {
     this.time = new PassTime(deps.now, deps.wall);
@@ -432,7 +449,10 @@ export class ShardCore {
       return;
     }
     const old = this.byAccount.get(m.accountId);
-    if (old) this.sessions.delete(old.n);
+    if (old) {
+      this.sessions.delete(old.n);
+      this.acksTold.delete(old.n);
+    }
     // (A second session of the account takes the first over; a resume is the same session's socket back.)
     const pilot = u.connect(m.accountId, m.callsign, m.token);
     this.host.settle();
@@ -458,6 +478,7 @@ export class ShardCore {
     const s = this.sessions.get(m.session);
     if (!s) return;
     this.sessions.delete(m.session);
+    this.acksTold.delete(m.session);
     if (this.byAccount.get(s.accountId) === s) this.byAccount.delete(s.accountId);
     if (m.over) return;
     // Declared at once (U16; D84, D89): the latches and the grace begin, a waiting launch request is passed over.
@@ -548,6 +569,11 @@ export class ShardCore {
           // number of the input: the host numbers an account's inputs itself, commands included.
           if (r.acceptance.accepted && r.receipt?.accepted) {
             this.inputCounts.applied++;
+            // (The host's number of the sample, for what the universe says of it later: `dropped`.)
+            let seqs = this.hostSeqs.get(s.accountId);
+            if (!seqs) this.hostSeqs.set(s.accountId, (seqs = new Map()));
+            seqs.set(r.seq, sample.seq);
+            if (seqs.size > HOST_SEQS_KEPT) seqs.delete(seqs.keys().next().value!);
             this.inputRows.push({ at: this.u.writeSeq, accountId: s.accountId, session: s.token, seq: sample.seq });
             this.gate.hold({ t: 'ack', session: s.n, seq: sample.seq, tick: r.receipt.appliedTick });
           } else this.refusedInput(s, sample.seq, r.acceptance.accepted ? r.receipt?.reason ?? 'not applied' : r.acceptance.reason);
@@ -652,16 +678,60 @@ export class ShardCore {
         }
         return;
       case 'ask':
-        this.say({ t: 'answer', id: m.id, data: m.what === 'islands' ? this.islandLines() : this.state() });
+        this.say({ t: 'answer', id: m.id, data: m.what === 'islands' ? this.islandLines() : m.what === 'state' ? this.state() : this.document(m) });
         return;
       case 'start':
         return;
     }
   }
 
+  /**
+   * A PUBLIC DOCUMENT FOR THE PUBLISHER (13.1), built when it is asked for. THE EXPIRY SWEEP RUNS FIRST when it is
+   * due (6.2: "skipped while no session is open and no document is requested and runs first, before the answer,
+   * when the next request arrives"), and what it decided leaves with a batch of its own. A RESTING SHARD ANSWERS
+   * WITHOUT ITS GROUND: the documents read the directory's rows, the pads' timetables and committed coasts, never
+   * a surface (a request does not wake the terrain, and a menu left open does not keep a shard from resting).
+   */
+  private document(m: Extract<ToShard, { t: 'ask' }>): LiveAnswer | StatusAnswer | CensusAnswer {
+    const u = this.u;
+    this.documents.asked++;
+    let sweptNow = 0;
+    if (!this.frozen && sweepDue(u)) {
+      const report = sweep(u);
+      sweptNow = report.removed.length + report.accountsDeleted.length;
+      this.documents.sweeps++;
+      this.documents.swept += sweptNow;
+      u.flush();
+      if (sweptNow > 0 || report.accountsDeleted.length > 0) this.deps.log('sweep-before-document', { what: m.what, removed: report.removed, accountsDeleted: report.accountsDeleted.length });
+    }
+    if (m.what === 'census') {
+      const soi = m.soi ?? '';
+      if (this.deps.defs.bodies[soi] === undefined) return { document: null };
+      this.book ??= new CensusBook(u, 0, CENSUS_KEEP);
+      const since = m.since ?? null;
+      return { document: (since !== null ? this.book.delta(soi, since) : null) ?? this.book.snapshot(soi) };
+    }
+    const presence = presenceOf(u);
+    let shipsSaved = 0;
+    let stations = 0;
+    for (const rec of u.vessels.values()) {
+      if (rec.status === 'tombstone') continue;
+      for (const c of rec.crafts) {
+        if (c.ownerId === null || !c.command) continue;
+        shipsSaved++;
+        if (c.station) stations++;
+      }
+    }
+    const lobby: LobbyFacts = { online: presence.online, flying: presence.flying, queued: presence.queued, shipsSaved, stations, liveTick: u.liveTick(), rulesId: u.rules.id, rulesVersion: u.rules.version, passive: u.passiveCount, objectCap: u.rules.expiry.lobbyObjectCap, pressureStart: u.rules.expiry.pressureStart, sweptNow };
+    if (m.what === 'status') return { lobby };
+    return { summary: presence, feed: this.ticker.slice(), pads: padsMessageOf(u, Object.keys(this.deps.defs.sites).sort()).pads, lobby };
+  }
+
   private state(): Record<string, unknown> {
     const u = this.u;
     return {
+      documents: { ...this.documents },
+      passive: u.passiveCount,
       upMs: this.time.upMs(),
       liveTick: u.liveTick(),
       frozen: this.frozen,
@@ -780,6 +850,13 @@ export class ShardCore {
       s.fullRelevant = false;
       if (relevant) out.push(relevant);
       if (s.sites.length > 0) out.push(padsMessageOf(u, s.sites.filter((id) => this.deps.defs.sites[id] !== undefined)));
+      // The feed ticker's lines the directory made for this pilot since the last second; the newest of anybody's are `live.json`'s.
+      const feed = this.feed.feedOf(s.accountId);
+      if (feed) {
+        out.push(feed);
+        for (const line of feed.events) if (!this.ticker.some((t) => t.id === line.id)) this.ticker.push(line);
+        if (this.ticker.length > TICKER_LINES) this.ticker.splice(0, this.ticker.length - TICKER_LINES);
+      }
       // The account's ships: after every change of a seat, and every ten seconds while it is connected (My Ships states the orbit).
       if (s.shipsDue || this.time.upMs() - s.shipsAt >= 10_000) {
         s.shipsDue = false;
@@ -872,9 +949,37 @@ export class ShardCore {
       await this.host.runAwaited({ upMs: up });
       this.totals.stepMs += this.deps.now() - tStep;
     }
+    // A SAMPLE THAT WAS QUEUED FOR ITS TICK AND WHOSE VESSEL LEFT BEFORE IT (the pilot left its seat) IS NEVER
+    // APPLIED: the universe says so (`HostMessages.dropped`, in the host's numbers), its acknowledgement that still
+    // waits for its batch is withdrawn, and the client is told `drop` in its own number. One whose acknowledgement
+    // has left already stays acknowledged (counted: `ackedThenDropped`): a sample is never told both.
+    for (const s of this.sessions.values()) {
+      const dropped = this.feed.dropped(s.accountId);
+      if (dropped.length === 0) continue;
+      const seqs = this.hostSeqs.get(s.accountId);
+      for (const d of dropped) {
+        const seq = seqs?.get(d.seq);
+        // (Not a lever sample of this core's: a command, whose answer is its `commandResult`.)
+        if (seq === undefined) continue;
+        seqs!.delete(d.seq);
+        if (this.acksTold.get(s.n)?.has(seq)) this.inputCounts.ackedThenDropped++;
+        else {
+          this.withdrawn.add(`${s.n}:${seq}`);
+          this.inputCounts.droppedQueued++;
+          this.say({ t: 'drop', session: s.n, seq });
+        }
+      }
+    }
     // Written, then told: the answers of the calls that are durable now.
     for (const told of this.gate.release()) {
-      if (told.t === 'ack') this.inputCounts.acksTold++;
+      if (told.t === 'ack') {
+        if (this.withdrawn.delete(`${told.session}:${told.seq}`)) continue;
+        this.inputCounts.acksTold++;
+        let recent = this.acksTold.get(told.session);
+        if (!recent) this.acksTold.set(told.session, (recent = new Set()));
+        recent.add(told.seq);
+        if (recent.size > HOST_SEQS_KEPT) recent.delete(recent.values().next().value!);
+      }
       this.say(told);
     }
     // The input numbers whose batch is durable are what a resume retires from here (whether or not the session still stands).
@@ -961,7 +1066,7 @@ export class ShardCore {
       heapTotalBytes: heap.heapTotal,
       batches: this.storage.batches,
       restoredInexact: this.host.restoredInexact.length,
-      inputs: { applied: this.inputCounts.applied, refused: this.inputsRefused, noSession: this.inputCounts.noSession, noSeat: this.inputCounts.noSeat, acksTold: this.inputCounts.acksTold, acksWaiting: this.gate.waiting },
+      inputs: { applied: this.inputCounts.applied, refused: this.inputsRefused, noSession: this.inputCounts.noSession, noSeat: this.inputCounts.noSeat, acksTold: this.inputCounts.acksTold, acksWaiting: this.gate.waiting, droppedQueued: this.inputCounts.droppedQueued, ackedThenDropped: this.inputCounts.ackedThenDropped },
       resyncs: { ...this.resyncs },
       totals: { ...this.totals, passes: this.passes },
       ground: { awake: this.ground.awake, sites: this.ground.heldSites(), wakes: this.ground.counts.wakes, rests: this.ground.counts.rests, lastWakeMs: this.ground.counts.lastWakeMs, lastRestMs: this.ground.counts.lastRestMs, lastSiteMs: this.ground.counts.lastSiteMs, sitesRefused: this.ground.counts.sitesRefused, waiting: this.groundWaits },

@@ -30,6 +30,8 @@ export class WireClient {
   lastAckedSeq = 0;
   /** Samples the server said it did not apply (`inputDropped`, protocol 7). */
   droppedInputs = 0;
+  /** The client's own sample numbers that were acknowledged or told dropped (what `silentUpTo` looks in). */
+  readonly answeredSeqs = new Set<number>();
   /** The tick of the newest frame of the pilot's island that arrived (an enter, a key, a delta that is no control frame), and of the newest `durable`; -1 before the first. */
   frameTick = -1;
   durableTick = -1;
@@ -79,9 +81,29 @@ export class WireClient {
     const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
     const publicKey = Buffer.from(await webcrypto.subtle.exportKey('raw', pair.publicKey)).toString('base64');
     const res = await fetch(`${endpoints().api[0]}/api/account`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ callsign, publicKey }) });
-    const body = (await res.json()) as { accountId?: string; callsign?: string; error?: string };
+    const body = (await res.json()) as { accountId?: string; callsign?: string; recoveryCode?: string; error?: string };
     if (res.status !== 201 || !body.accountId) throw new Error(`account "${callsign}" was not made: ${res.status} ${body.error ?? ''}`);
-    return new WireClient(body.accountId, body.callsign!, pair.privateKey, build, defsHash);
+    const client = new WireClient(body.accountId, body.callsign!, pair.privateKey, build, defsHash);
+    client.recoveryCode = body.recoveryCode ?? null;
+    return client;
+  }
+
+  /** A client of an account that exists, with a device key of it (a key bound by a recovery code). */
+  static of(accountId: string, callsign: string, privateKey: webcrypto.CryptoKey, build: string, defsHash: string): WireClient {
+    return new WireClient(accountId, callsign, privateKey, build, defsHash);
+  }
+
+  /** The recovery code the account's creation answered (shown once). */
+  recoveryCode: string | null = null;
+
+  /** The token of the session's last welcome (what a request of a player in flight carries: `authorization: Bearer`). */
+  get token(): string | null {
+    return this.session.session;
+  }
+
+  /** The device key's signature (r || s, base64) over a sentence: what the API asks outside a session (`renew:`, `rename:`, `delete:`). */
+  async sign(text: string): Promise<string> {
+    return Buffer.from(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, this.key, new TextEncoder().encode(text))).toString('base64');
   }
 
   private open(next: boolean): Transport {
@@ -128,10 +150,19 @@ export class WireClient {
     } else if (m.type === 'inputAck') {
       this.lateInputs += m.late.length;
       this.ackedInputs += m.late.length + m.stamped.reduce((n, r) => n + r.to - r.from + 1, 0);
-      for (const r of m.stamped) this.lastAckedSeq = Math.max(this.lastAckedSeq, r.to);
-      for (const l of m.late) this.lastAckedSeq = Math.max(this.lastAckedSeq, l.seq);
+      for (const r of m.stamped) {
+        this.lastAckedSeq = Math.max(this.lastAckedSeq, r.to);
+        for (let seq = r.from; seq <= r.to; seq++) this.answeredSeqs.add(seq);
+      }
+      for (const l of m.late) {
+        this.lastAckedSeq = Math.max(this.lastAckedSeq, l.seq);
+        this.answeredSeqs.add(l.seq);
+      }
     } else if (m.type === 'inputDropped') {
-      for (const r of m.ranges) this.droppedInputs += r.to - r.from + 1;
+      for (const r of m.ranges) {
+        this.droppedInputs += r.to - r.from + 1;
+        for (let seq = r.from; seq <= r.to; seq++) this.answeredSeqs.add(seq);
+      }
     } else if (m.type === 'durable') this.durableTick = m.tick;
     else if (m.type === 'islandKey' || (m.type === 'islandDelta' && !isControlFrame(m))) this.frameTick = m.tick;
     else if (m.type === 'islandEnter') this.frameTick = m.tick;
@@ -218,6 +249,22 @@ export class WireClient {
 
   input(controls: WireControls, applyTick: number, sasHold: Vec3 | null): void {
     this.driver.enter((s) => s.input(controls, applyTick, sasHold));
+  }
+
+  /** The number the session's next lever sample gets (the samples sent so far are those below it, from `first`). */
+  nextInputSeq(): number {
+    let next = 0;
+    this.driver.enter((s) => {
+      next = s.inputs.next;
+    });
+    return next;
+  }
+
+  /** The samples numbered `from` to below `to` that were neither acknowledged nor told dropped. */
+  silent(from: number, to: number): number[] {
+    const out: number[] = [];
+    for (let seq = from; seq < to; seq++) if (!this.answeredSeqs.has(seq)) out.push(seq);
+    return out;
   }
 
   command(tick: number, command: WireCommand): number {

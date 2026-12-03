@@ -32,6 +32,8 @@ export interface GatewayOptions {
   /** Bytes sent to a socket (the egress meter's `sockets` route and the cost numbers). */
   sent: (bytes: number, address: string) => void;
   log: (event: string, fields?: Record<string, unknown>) => void;
+  /** THE ADMISSION CAP (16.2): the sessions that may stand at once; null: lifted. A new session beyond it is refused `full`; a resume and a take-over of an account that is in are not. */
+  admissionCap?: () => number | null;
   /** The thread's time in the gateway, by direction (`../meter.ts`): `gate.up` a client's frame through its session, `gate.forward` the frames for the shard, `gate.down.decode` and `gate.down.push` a shard's frame read and pushed through a session's budget to its socket. */
   timed?: (section: 'gate.up' | 'gate.forward' | 'gate.down.decode' | 'gate.down.push', ms: number) => void;
 }
@@ -81,6 +83,8 @@ export interface GatewayStats {
   takenOver: number;
   framesToShard: number;
   bytesOut: number;
+  /** New sessions refused `full` at the admission cap. */
+  refusedFull: number;
 }
 
 export class Gateway implements ServerHost {
@@ -92,7 +96,7 @@ export class Gateway implements ServerHost {
   private handles = new HandleTableIn();
   private nextSession = 1;
   private dirty = new Set<Conn>();
-  readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0 };
+  readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0, refusedFull: 0 };
   /** The input counts of the sessions that are closed (the open ones are read where they stand: `inputs`). */
   private readonly closedInputs: GatewayInputs = { accepted: 0, repeat: 0, rate: 0, future: 0, past: 0, noClock: 0, resumed: 0, acksUnmatched: 0, acks: 0, refusedTold: 0, resyncs: { ring: 0, checksum: 0, bound: 0, operation: 0 } };
   /**
@@ -272,9 +276,25 @@ export class Gateway implements ServerHost {
     this.identify(
       req,
       driver,
-      (conn, account) => this.open(conn, account, randomBytes(18).toString('base64url'), 'auth'),
+      (conn, account) => {
+        // THE ADMISSION CAP: a new session of an account that is not in is refused once the lobby is full (no
+        // admission queue is kept yet: the client is told when to ask again, and watches from the public documents).
+        const cap = this.opts.admissionCap?.() ?? null;
+        if (cap !== null && this.byAccount.size >= cap && !this.byAccount.has(account.accountId)) {
+          this.stats.refusedFull++;
+          driver.authResult({ ok: false, reason: 'full', text: `The lobby is full (${cap} pilots): try again in a moment.`, retryAfterMs: 15_000, queue: null });
+          return;
+        }
+        this.open(conn, account, randomBytes(18).toString('base64url'), 'auth');
+      },
       () => driver.authResult({ ok: false, reason: 'auth', text: 'This device key is not known.' }),
     );
+  }
+
+  /** Whether `token` is the token of a session whose socket stands (the publisher: such a request is not anonymous, 13.1). */
+  liveToken(token: string): boolean {
+    for (const conn of this.byAccount.values()) if (conn.open && conn.token === token) return true;
+    return false;
   }
 
   resume(req: IdentityProof & { session: string; relevantSeq: number | null }, driver: ServerDriver): void {

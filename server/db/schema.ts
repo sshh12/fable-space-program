@@ -29,7 +29,7 @@
  */
 import type pg from 'pg';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** `vessel.state` (15.2: passive | reserved | cruising | island | tombstone), from the row's status. */
 export const VESSEL_STATE: Record<string, number> = { passive: 0, attended: 1, cruising: 2, unattended: 3, reduced: 4, tombstone: 5 };
@@ -94,6 +94,14 @@ const MIGRATIONS: { version: number; statements: string[] }[] = [
     // holds the input's journal row, one row per account.
     version: 2,
     statements: [`create table session_input (account_id text primary key, session text not null, seq bigint not null)`],
+  },
+  {
+    // THE COST NUMBERS AND THE RECOVERY CODE (builder 6). `usage_hour.seconds`: the seconds of the hour the
+    // samples cover, without which a month to date cannot be projected to a whole month (an hour the process
+    // was down for half of must not count as an hour). `recovery.code_hash` is how an account is found by its
+    // code (`POST /api/recover` names no account), so it is unique and indexed.
+    version: 3,
+    statements: [`alter table usage_hour add column seconds float8 not null default 0`, `create unique index recovery_code on recovery (code_hash)`],
   },
 ];
 

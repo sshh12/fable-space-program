@@ -15,7 +15,7 @@ import { DEFAULT_CHECKPOINT_CADENCE, type StoredUniverse } from '@/core/contract
 import { decodeFrame, encodeFrame, HandleTableIn } from '@/net';
 import { applyBatch, emptyStored } from '@/universe/stored';
 import type { SessionInput } from '../../../server/db/store';
-import type { FromShard, IslandLine, ToShard } from '../../../server/link/messages';
+import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, StatusAnswer, ToShard } from '../../../server/link/messages';
 import { pack, unpack } from '../../../server/pack';
 import { ShardCore } from '../../../server/shard/core';
 import { flatTerrain, loadLibrary } from '../session/fixtures';
@@ -511,6 +511,101 @@ describe('the shard core', () => {
     expect(metrics.resyncs).toEqual({ done: 1, stale: 2 });
     expect(a.logged).toEqual([]);
   }, 120_000);
+
+  it('NO SAMPLE IS SILENT: levers stamped ahead whose pilot leaves the seat before their tick are each acknowledged or told dropped (the red line of the Postgres-restart suite on protocol 8)', async () => {
+    const a = await rig(null);
+    a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
+    a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
+    await a.run(0.5);
+    const t0 = await a.liveTick();
+    const sample = (seq: number, applyTick: number, throttle: number) => ({ seq, applyTick, sasHold: null, throttle, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 });
+    a.client(1, { type: 'input', samples: [sample(1, t0 + 12, 255)] }, { type: 'command', cmdId: 7, tick: t0 + 12, command: { kind: 'stage' } });
+    await a.run(12);
+    // Three samples a quarter of a second and more ahead of the clock, and the pilot leaves its seat in the same frame.
+    const t1 = await a.liveTick();
+    a.client(1, { type: 'input', samples: [sample(2, t1 + 30, 200), sample(3, t1 + 45, 180), sample(4, t1 + 60, 160)] }, { type: 'detach', reqId: 2 });
+    await a.run(3);
+    const acked = a.said.filter((m) => m.t === 'ack').map((m) => (m as { seq: number }).seq);
+    const dropped = a.said.filter((m) => m.t === 'drop').map((m) => (m as { seq: number }).seq);
+    expect([...acked, ...dropped].sort((x, y) => x - y)).toEqual([1, 2, 3, 4]);
+    // What its vessel left before is never told applied.
+    expect(acked).toEqual([1]);
+    expect(dropped.sort((x, y) => x - y)).toEqual([2, 3, 4]);
+  }, 120_000);
+
+  it('THE PUBLIC DOCUMENTS (13.1): live, status and the census are the directory\'s, built when asked; A RESTING SHARD ANSWERS WITHOUT ITS GROUND, and AN EXPIRY THAT FELL DUE DURING THE SPELL IS APPLIED BEFORE THE FIRST DOCUMENT IS ANSWERED', async () => {
+    const a = await rig(null, 0, new Map(), { idleReleaseS: 20, rules: 'default' });
+    let asks = 1000;
+    const ask = async <T>(what: 'live' | 'status' | 'census' | 'state', more: { soi?: string; since?: number | null } = {}): Promise<T> => {
+      const id = ++asks;
+      a.tell({ t: 'ask', id, what, ...more });
+      await a.core.pass();
+      return (a.said.find((m) => m.t === 'answer' && m.id === id) as Extract<FromShard, { t: 'answer' }>).data as T;
+    };
+    a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
+    a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
+    await a.run(0.5);
+    const vesselId = (a.last('seat')!.result as { vesselId: string }).vesselId;
+
+    // With a pilot seated on a pad: the presence, the lobby's facts, every pad of every site, the census of the pad's body.
+    const live = await ask<LiveAnswer>('live');
+    expect(live.summary).toMatchObject({ online: 1, flying: 1, queued: 0 });
+    expect(live.lobby).toMatchObject({ online: 1, flying: 1, shipsSaved: 1, stations: 0, rulesId: 'default', objectCap: 50_000, pressureStart: 0.7 });
+    expect(live.pads.length).toBeGreaterThanOrEqual(9);
+    expect(live.pads.find((p) => p.siteId === 'ka-lae' && p.padId === 'lc-1')).toMatchObject({ vesselId, accountId: 'acc-1' });
+    expect(live.pads.filter((p) => p.state === 'free').length).toBe(live.pads.length - 1);
+    const status = await ask<StatusAnswer>('status');
+    expect(status.lobby.liveTick).toBeGreaterThanOrEqual(live.lobby.liveTick);
+    const body = Object.keys(live.summary.byBody)[0]!;
+    const snap = (await ask<CensusAnswer>('census', { soi: body })).document!;
+    expect(snap.type).toBe('censusSnapshot');
+    expect(snap.type === 'censusSnapshot' && snap.entries.map((e) => e.vesselId)).toEqual([vesselId]);
+    // (A public document names nobody: the names are fetched once, by id.)
+    expect(snap.type === 'censusSnapshot' && snap.entries[0]!.name).toBe('');
+    const delta = (await ask<CensusAnswer>('census', { soi: body, since: snap.seq })).document!;
+    expect(delta).toMatchObject({ type: 'censusDelta', baseSeq: snap.seq, seq: snap.seq, changed: [], removed: [] });
+    // A base that was never built is answered by the snapshot; a body the library does not have by nothing.
+    expect((await ask<CensusAnswer>('census', { soi: body, since: snap.seq + 40 })).document!.type).toBe('censusSnapshot');
+    expect((await ask<CensusAnswer>('census', { soi: 'no-such-body' })).document).toBeNull();
+
+    // The pilot goes; the craft it never flew is put back; the shard rests.
+    a.tell({ t: 'lost', session: 1, over: false });
+    let waited = 0;
+    while (!a.core.resting && waited < 900) {
+      await a.run(1);
+      waited += 1;
+    }
+    expect(a.core.resting, `resting ${waited} s after the pilot left`).toBe(true);
+    const calls = a.logged.length;
+    // ASKED WHILE RESTING: answered, and the ground stays where it is.
+    const quiet = await ask<LiveAnswer>('live');
+    expect(quiet.summary).toMatchObject({ online: 0, flying: 0 });
+    expect(a.core.resting).toBe(true);
+    expect((await ask<CensusAnswer>('census', { soi: body })).document!.type).toBe('censusSnapshot');
+    expect(a.core.resting).toBe(true);
+
+    // THE SPELL: a hundred days in which nobody asks. Nothing sweeps (no session, no document, no island).
+    const before = await ask<{ documents: { asked: number; sweeps: number; swept: number } }>('state');
+    await a.jump(100 * 86_400);
+    expect(a.core.resting).toBe(true);
+    const between = await ask<{ documents: { asked: number; sweeps: number; swept: number } }>('state');
+    expect(between.documents.sweeps).toBe(before.documents.sweeps);
+    // THE FIRST DOCUMENT AFTER IT: the sweep ran first, and what had fallen due is gone from the answer and from the store.
+    const batches = a.said.filter((m) => m.t === 'batch').length;
+    const first = await ask<LiveAnswer>('live');
+    const after = await ask<{ documents: { asked: number; sweeps: number; swept: number } }>('state');
+    expect(after.documents.sweeps).toBe(before.documents.sweeps + 1);
+    expect(first.lobby.sweptNow).toBeGreaterThanOrEqual(1);
+    expect(after.documents.swept).toBe(before.documents.swept + first.lobby.sweptNow);
+    expect(a.said.filter((m) => m.t === 'batch').length).toBeGreaterThan(batches);
+    expect(a.core.resting).toBe(true);
+    const sweeps = a.logged.slice(calls).filter((l) => l.event === 'sweep-before-document');
+    expect(sweeps).toHaveLength(1);
+    // WHAT FELL DUE HERE IS THE ACCOUNT (15.5: an account with no ships, ninety days without a session, is deleted);
+    // a passive VESSEL past its date takes the same sweep and is not in this rig (nothing over the wire parks one).
+    expect(sweeps[0]).toMatchObject({ what: 'live', accountsDeleted: 1 });
+    console.log(`the documents of a resting shard: the first live.json after a spell of 100 days swept ${JSON.stringify(sweeps[0])}; rested ${waited} s after the pilot left`);
+  }, 600_000);
 
   it('THE NEAR TIER (request server-persistence-4): two pilots on two pads of one site are each sent the other\'s craft, its reference orbit before its first sample, the near band ten times a second; the relevant set reaches 2,000 km unless the session asks another distance', async () => {
     const a = await rig(null);

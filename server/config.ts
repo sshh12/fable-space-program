@@ -51,8 +51,31 @@ export interface ServerSettings {
   opsToken: string | null;
   /** THE OPERATOR SWITCH (16.2, 28.7): bulk provisioning, the fault commands and a lifted admission cap. On for rehearsal environments and the local stack only. */
   operatorSwitch: boolean;
-  /** Accounts one address may create in an hour (26). */
+  /** Accounts one address may create in an hour, and recovery codes it may try (26); days between two renames (25). */
   accountsPerAddressHour: number;
+  recoverPerAddressHour: number;
+  renameDays: number;
+  /**
+   * THE ADMISSION CAP (16.2: 20 at stage 0): sessions beyond it are refused `full`. Null: LIFTED, which only the
+   * operator switch allows (a rehearsal's compute ramps): a role told `ADMISSION_CAP=off` with the switch off
+   * refuses to start.
+   */
+  admissionCap: number | null;
+  /** What `live.json` says of this lobby beyond what its directory knows. */
+  lobbyName: string;
+  lobbyRegion: string;
+  /**
+   * THE PUBLISHER (13.1, 29.2): `pollAfterS` and its maximum, s; the request budget a second and the multiple of it
+   * beyond which an anonymous request is refused; the daily byte budget of anonymous requests for the public
+   * documents and of the anonymous API routes (16.2: 2 GB and 1 GB at stage 0), and what one address may draw
+   * of each in a window.
+   */
+  pub: { pollS: number; pollMaxS: number; requestBudget: number; refuseFactor: number; cacheMs: number; bytesPerDay: number; perAddressBytes: number; perAddressWindowS: number };
+  api: { bytesPerDay: number; perAddressBytes: number; perAddressWindowS: number };
+  /** THE LIST PRICES of the cost lines (ARCHITECTURE 30): dollars per vCPU-month, per GB-month of memory and per GB of egress; the hours of a month (29.2: 730). */
+  prices: { vcpuMonth: number; gbMonth: number; egressGb: number; monthHours: number };
+  /** The name this process's usage is written under in `usage_hour` (one row per hour and service). */
+  service: string;
 }
 
 function need(env: Env, key: string): string {
@@ -73,6 +96,18 @@ function idleLevelOf(env: Env): 'warm' | 'light' {
   const v = env.IDLE_LEVEL ?? 'warm';
   if (v !== 'warm' && v !== 'light') throw new Error(`IDLE_LEVEL must be warm or light, not "${v}"`);
   return v;
+}
+
+/** `ADMISSION_CAP`: a whole number of sessions (20 by default), or `off` for none, which needs the operator switch. */
+function admissionCapOf(env: Env): number | null {
+  const v = env.ADMISSION_CAP;
+  if (v === 'off') {
+    if (env.OPERATOR_SWITCH !== 'on') throw new Error('ADMISSION_CAP=off lifts the admission cap: only a rehearsal environment with OPERATOR_SWITCH=on may (ARCHITECTURE 16.2, 26)');
+    return null;
+  }
+  const n = numberOf(env, 'ADMISSION_CAP', 20);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`ADMISSION_CAP must be a whole number of sessions or "off", not "${v}"`);
+  return n;
 }
 
 export function settingsFromEnv(env: Env): ServerSettings {
@@ -101,5 +136,27 @@ export function settingsFromEnv(env: Env): ServerSettings {
     opsToken: env.OPS_TOKEN ?? null,
     operatorSwitch: env.OPERATOR_SWITCH === 'on',
     accountsPerAddressHour: numberOf(env, 'ACCOUNTS_PER_ADDRESS_HOUR', 5),
+    recoverPerAddressHour: numberOf(env, 'RECOVER_PER_ADDRESS_HOUR', 10),
+    renameDays: numberOf(env, 'RENAME_DAYS', 30),
+    admissionCap: admissionCapOf(env),
+    lobbyName: env.LOBBY_NAME ?? 'Public',
+    lobbyRegion: env.LOBBY_REGION ?? 'local',
+    pub: {
+      pollS: numberOf(env, 'PUB_POLL_S', 4),
+      pollMaxS: numberOf(env, 'PUB_POLL_MAX_S', 30),
+      requestBudget: numberOf(env, 'PUB_REQUESTS_PER_S', 50),
+      refuseFactor: numberOf(env, 'PUB_REFUSE_FACTOR', 4),
+      cacheMs: numberOf(env, 'PUB_CACHE_MS', 1000),
+      bytesPerDay: numberOf(env, 'PUB_BYTES_PER_DAY', 2e9),
+      perAddressBytes: numberOf(env, 'PUB_PER_ADDRESS_BYTES', 20e6),
+      perAddressWindowS: numberOf(env, 'PUB_PER_ADDRESS_WINDOW_S', 600),
+    },
+    api: {
+      bytesPerDay: numberOf(env, 'API_BYTES_PER_DAY', 1e9),
+      perAddressBytes: numberOf(env, 'API_PER_ADDRESS_BYTES', 2e6),
+      perAddressWindowS: numberOf(env, 'API_PER_ADDRESS_WINDOW_S', 600),
+    },
+    prices: { vcpuMonth: numberOf(env, 'PRICE_VCPU_MONTH', 20), gbMonth: numberOf(env, 'PRICE_GB_MONTH', 10), egressGb: numberOf(env, 'PRICE_EGRESS_GB', 0.05), monthHours: numberOf(env, 'PRICE_MONTH_HOURS', 730) },
+    service: env.USAGE_SERVICE ?? 'game',
   };
 }

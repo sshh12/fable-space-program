@@ -8,7 +8,7 @@
  * session protocol exists once), encoded against the LINK's handle table (`LinkTables`): the gateway's session
  * encodes them again against its client's own table and budget.
  */
-import type { ClockState, ResumedSeat, TimeOffer, UniverseRules } from '@/core/contracts/net';
+import type { CensusDocument, ClockState, FeedEvent, PadState, PresenceSummary, ResumedSeat, TimeOffer, UniverseRules } from '@/core/contracts/net';
 import type { SeatResult } from '@/core/contracts/session';
 import type { StoredUniverse } from '@/core/contracts/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
@@ -30,8 +30,48 @@ export type ToShard =
   | { t: 'freeze'; reason: 'drain' | 'recovering' }
   /** After a freeze of kind `recovering`: run again from where the clocks stood. */
   | { t: 'thaw' }
-  /** An operator's question (answered by `answer` with the same `id`). */
-  | { t: 'ask'; id: number; what: 'islands' | 'state' };
+  /**
+   * A question (answered by `answer` with the same `id`): the operator's (`islands`, `state`), or a public
+   * document the directory builds for the publisher (13.1): `live` -> `LiveAnswer`, `status` -> `StatusAnswer`,
+   * `census` of the sphere `soi` -> `CensusAnswer` (the delta from `since` when that base is still kept, else
+   * the snapshot). THE EXPIRY SWEEP RUNS FIRST when it is due (6.2), and a resting shard answers without its ground.
+   */
+  | { t: 'ask'; id: number; what: 'islands' | 'state' | 'live' | 'status' | 'census'; soi?: string; since?: number | null };
+
+/** What the directory states for `live.json`: the document without what the publisher adds (`pollAfterS`, the lobby's name and cap). */
+export interface LiveAnswer {
+  summary: PresenceSummary;
+  feed: FeedEvent[];
+  pads: PadState[];
+  lobby: LobbyFacts;
+}
+
+/** What the directory knows of its lobby (the rest of a `LobbySummary` is the process's configuration). */
+export interface LobbyFacts {
+  online: number;
+  flying: number;
+  queued: number;
+  shipsSaved: number;
+  stations: number;
+  liveTick: number;
+  rulesId: string;
+  rulesVersion: number;
+  /** Passive vessels, the lobby's object cap and the share of it at which the pressure rule engages (15.5; a trigger of /ops). */
+  passive: number;
+  objectCap: number;
+  pressureStart: number;
+  /** What the expiry sweep that ran before this answer removed: vessels and accounts (0: none was due, or nothing had lapsed). */
+  sweptNow: number;
+}
+
+export interface StatusAnswer {
+  lobby: LobbyFacts;
+}
+
+/** The census of a sphere: the document, or null for a body the library does not have. */
+export interface CensusAnswer {
+  document: CensusDocument | null;
+}
 
 export interface IslandLine {
   islandId: string;
@@ -67,7 +107,8 @@ export interface ShardMetrics {
    * the directory or the island (`refused`), of a session the shard no longer knows (`noSession`) or of a pilot
    * with no vessel (`noSeat`); and their acknowledgements: told, and waiting for their batch to be durable.
    */
-  inputs: { applied: number; refused: number; noSession: number; noSeat: number; acksTold: number; acksWaiting: number };
+  /** `droppedQueued`: samples the island took for a later tick and whose pilot left the seat before it, told dropped with their acknowledgement withdrawn; `ackedThenDropped`: those whose acknowledgement had left already. */
+  inputs: { applied: number; refused: number; noSession: number; noSeat: number; acksTold: number; acksWaiting: number; droppedQueued: number; ackedThenDropped: number };
   /** `resync` requests of the clients (protocol 7): carried out (the island is in the session's next frame), and dropped because the island or the epoch named was not the session's any more. */
   resyncs: { done: number; stale: number };
   /** The isolate's time in its passes SINCE IT STARTED, ms (two readings give any window's average exactly): all of it, the universe's stepping, what the sessions are handed; and the passes made. */

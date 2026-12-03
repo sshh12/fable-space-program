@@ -104,6 +104,7 @@ describe('Postgres restarted under a live directory: combined shape, host stack,
     expect(seat.ok, `the spawn: ${seat.ok ? '' : seat.reason}`).toBe(true);
     const vesselId = seat.ok ? seat.vesselId : '';
     const player = new ScriptPlayer(client, reference.script, Math.ceil((client.tickNow()! + 2 * TICKS_PER_SECOND) / 4) * 4);
+    const firstSeq = client.nextInputSeq();
     let playing = true;
     const pump = setInterval(() => {
       if (playing) player.play(SCRIPT_S * TICKS_PER_SECOND);
@@ -238,7 +239,10 @@ describe('Postgres restarted under a live directory: combined shape, host stack,
         }
 
         // 3. Written once; no input silent.
-        await until('every input sample acknowledged or told dropped', () => client.ackedInputs + client.droppedInputs >= player.sentInputs, 10_000, 50).catch(() => fail(`of ${player.sentInputs} input samples ${client.ackedInputs} are acknowledged and ${client.droppedInputs} told dropped: the rest are silent`));
+        // BY NUMBER, of the samples sent UP TO HERE (the script plays on, and the newest few are always on their way
+        // to their batch: a count against everything sent can never be met while a flight is steered).
+        const upTo = client.nextInputSeq();
+        await until('every input sample acknowledged or told dropped', () => client.silent(firstSeq, upTo).length === 0, 10_000, 50).catch(() => fail(`of the input samples ${firstSeq} to ${upTo - 1} these are neither acknowledged nor told dropped: ${client.silent(firstSeq, upTo).join(', ')}`));
         const twice = await storeTwice();
         const settled = await ops();
         point.store = { journalOverlaps: twice.journalOverlaps, checkpointTwice: twice.checkpointTwice, head: twice.head, durableSeq: settled.store.durableSeq };

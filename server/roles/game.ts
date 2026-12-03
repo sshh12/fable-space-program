@@ -27,8 +27,9 @@ import http from 'node:http';
 import type { Duplex } from 'node:stream';
 import type pg from 'pg';
 import { WebSocketServer } from 'ws';
-import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
-import { WS_SERVER_OPTIONS } from '@/net';
+import { DEFAULT_UNIVERSE_RULES, type StatusDocument, type UniverseRules } from '@/core/contracts/net';
+import { encodeDocument, WS_SERVER_OPTIONS } from '@/net';
+import { Api } from '../api/api';
 import { settingsFromEnv, type Env } from '../config';
 import { Lease } from '../db/lease';
 import { Db } from '../db/pool';
@@ -37,8 +38,11 @@ import { LeaseLost, PgStore } from '../db/store';
 import { Gateway } from '../gate/gateway';
 import { Meter } from '../meter';
 import { Accounts } from '../gate/identity';
-import type { FromShard, IslandLine, ShardMetrics } from '../link/messages';
+import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, ShardMetrics, StatusAnswer, ToShard } from '../link/messages';
+import { metricsText, opsText, triggersOf, type BudgetLine } from '../ops';
+import { Publisher, type DocumentSource } from '../pub/publisher';
 import { ShardHost } from '../shard/host';
+import { billedMemory, CANNOT_SEE, costOf, UsageMeter } from '../usage';
 
 interface LoggerLike {
   info(event: string, fields?: Record<string, unknown>): void;
@@ -110,6 +114,25 @@ const gameRole = {
     const meter = new Meter();
     const meterTimer = setInterval(() => meter.sample(), 5000);
     meterTimer.unref();
+    // THE COST NUMBERS (27): bytes per route since the start (every byte is also recorded on the entry's egress
+    // meter), and the accumulators of memory, CPU and egress per hour, written to `usage_hour` in the normal batch.
+    const egressBytes: Record<string, number> = {};
+    const sentOn = (route: string, bytes: number, address?: string): void => {
+      egressBytes[route] = (egressBytes[route] ?? 0) + bytes;
+      ctx.egress.record(route, bytes, address);
+    };
+    const cpuSeconds = (): number => {
+      const c = process.cpuUsage();
+      return (c.user + c.system) / 1e6;
+    };
+    const usage = new UsageMeter({ service: settings.service, now: () => Date.now(), memory: billedMemory, cpuSeconds, egress: () => egressBytes });
+    usage.sample();
+    // (6.2: a metrics sample every 30 s while nothing else asks.)
+    const usageTimer = setInterval(() => usage.sample(), 30_000);
+    usageTimer.unref();
+    const admission = { cap: settings.admissionCap };
+    let workspace: { at: string; reading: unknown } | null = null;
+    let databaseBytes: { at: number; bytes: number } | null = null;
     const asks = new Map<number, (data: unknown) => void>();
     let nextAsk = 1;
     let onFrozen: (() => void) | null = null;
@@ -216,6 +239,7 @@ const gameRole = {
       wallMs: () => Date.now(),
       onDurable: (seq) => shard.send({ t: 'durable', seq }, true),
       timed: (ms) => meter.add('writer', ms),
+      usage,
       onFault: (e) => {
         // The token moved: another directory is the writer, and this process ends. Anything else is the database
         // gone or a transaction it could not carry out: the batches are kept and the recovery writes them once.
@@ -246,7 +270,7 @@ const gameRole = {
         }
       });
     };
-    const accounts = new Accounts(db, write, settings.accountsPerAddressHour);
+    const accounts = new Accounts(db, write, { createPerAddressHour: settings.accountsPerAddressHour, recoverPerAddressHour: settings.recoverPerAddressHour, renameDays: settings.renameDays });
 
     const shard = new ShardHost({
       init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS },
@@ -297,9 +321,10 @@ const gameRole = {
             kick,
             standby: () => state !== 'active',
             upMs: upNow,
-            sent: (bytes, address) => ctx.egress.record('sockets', bytes, address),
+            sent: (bytes, address) => sentOn('sockets', bytes, address),
             log: (event, fields) => log.info(event, fields),
             timed: (section, ms) => meter.add(section, ms),
+            admissionCap: () => admission.cap,
           });
           state = 'active';
           log.info('active', { restored: m.restored, restoreMs: Math.round(m.restoreMs), outageMs: m.outageMs, islands: m.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })), restoredInexact: m.restoredInexact, sinceStartMs: Date.now() - startedAt, token: lease.stats.token });
@@ -331,7 +356,7 @@ const gameRole = {
       }, settings.linkFlushMs);
     }
 
-    const ask = (what: 'islands' | 'state'): Promise<unknown> =>
+    const ask = (what: Extract<ToShard, { t: 'ask' }>['what'], more: { soi?: string; since?: number | null } = {}): Promise<unknown> =>
       new Promise((resolve, reject) => {
         const id = nextAsk++;
         const timer = setTimeout(() => {
@@ -342,8 +367,76 @@ const gameRole = {
           clearTimeout(timer);
           resolve(data);
         });
-        shard.send({ t: 'ask', id, what }, true);
+        shard.send({ t: 'ask', id, what, ...more }, true);
       });
+
+    // THE ONE PUBLISHER AND THE API'S PUBLIC ROUTES (13.1, 16.1): in `game` the directory that builds a document
+    // is the shard's isolate, asked over the role link; the publisher caches, stretches and bounds.
+    const documents: DocumentSource = {
+      live: () => ask('live') as Promise<LiveAnswer>,
+      status: () => ask('status') as Promise<StatusAnswer>,
+      census: (soi, since) => ask('census', { soi, since }) as Promise<CensusAnswer>,
+    };
+    const publicState = (): StatusDocument['state'] => (state === 'active' ? 'open' : state === 'recovering' ? 'recovering' : 'maintenance');
+    const liveSession = (token: string): boolean => gateway !== null && gateway.liveToken(token);
+    const publisher = new Publisher({
+      settings: settings.pub,
+      now: () => Date.now(),
+      source: () => (state === 'active' || state === 'recovering' ? documents : null),
+      state: publicState,
+      lobby: () => ({ id: settings.schema, name: settings.lobbyName, region: settings.lobbyRegion, kind: 'public', build: ctx.build.buildId, defsHash: codec.defsHash, softCap: admission.cap, timeModelSummary: `Rules ${rules.id} v${rules.version}` }),
+      liveSession,
+      encodeCensus: (document) => encodeDocument(document),
+      sent: (bytes, address, anonymous) => sentOn(anonymous ? 'documents' : 'documents.session', bytes, address),
+    });
+    const api = new Api({
+      settings: settings.api,
+      now: () => Date.now(),
+      accounts,
+      open: () => state === 'active',
+      lobbies: () => publisher.lobbies(),
+      liveSession,
+      sent: (bytes, address, anonymous) => sentOn(anonymous ? 'api' : 'api.session', bytes, address),
+    });
+    const budgetLines = (): BudgetLine[] => [
+      { route: 'documents', usedBytes: publisher.day.used, budgetBytes: publisher.day.bytesPerDay, refused: publisher.day.refused, spentDaysInWeek: publisher.day.spentInWeek(), whenSpent: 'Anonymous public documents: pollAfterS at its maximum from half of it, 429 once it is spent; a live session is still served.' },
+      { route: 'api', usedBytes: api.day.used, budgetBytes: api.day.bytesPerDay, refused: api.day.refused, spentDaysInWeek: api.day.spentInWeek(), whenSpent: 'Anonymous API routes: 429 once it is spent; a live session is still served.' },
+    ];
+    /** The database's own size (the trigger of the volume, 16.2), asked at most once a minute. */
+    const databaseSize = async (): Promise<number | null> => {
+      if (state !== 'active') return databaseBytes?.bytes ?? null;
+      if (databaseBytes && Date.now() - databaseBytes.at < 60_000) return databaseBytes.bytes;
+      try {
+        const n = await db.use('reader', async (c) => Number((await c.query<{ n: string }>('select pg_database_size(current_database()) as n')).rows[0]!.n));
+        databaseBytes = { at: Date.now(), bytes: n };
+        return n;
+      } catch {
+        return databaseBytes?.bytes ?? null;
+      }
+    };
+    /** What the operator reads of cost, budgets and triggers (27): a sample is taken at every read. */
+    const operatorView = async () => {
+      usage.sample();
+      const cost = costOf(usage.month(), settings.prices);
+      const facts = publisher.lastFacts;
+      const budgets = budgetLines();
+      const triggers = triggersOf({
+        mainThreadUtilisation: meter.rate().seconds > 0 ? meter.rate().utilisation : null,
+        shardBusy: metrics ? metrics.busy : null,
+        online: gateway?.stats.online ?? 0,
+        admissionCap: admission.cap,
+        refusedFull: gateway?.stats.refusedFull ?? 0,
+        publisherStretchedS: publisher.stretchedForS(),
+        publisherReaders: publisher.readers(),
+        passive: facts?.passive ?? null,
+        objectCap: facts?.objectCap ?? null,
+        pressureStart: facts?.pressureStart ?? null,
+        databaseBytes: await databaseSize(),
+        cost,
+        budgets,
+      });
+      return { cost, budgets, triggers };
+    };
 
     async function acquire(): Promise<void> {
       pollTimer = null;
@@ -360,6 +453,11 @@ const gameRole = {
         const got = await lease.takeToken();
         if (!got.held) throw new Error(`the lease's token could not be taken (${got.reason})`);
         await store.open();
+        // THE MONTH TO DATE AND TODAY'S USE OF THE BYTE BUDGETS ARE READ BACK (27): a rollout or a crash resets neither.
+        const month = new Date();
+        usage.restore(await store.readUsage(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1)));
+        publisher.day.restore(usage.today('documents'));
+        api.day.restore(usage.today('api'));
         const stored = await store.read();
         const inputs = stored ? await store.readSessionInputs() : [];
         const buildChanged = before !== null && before.split('/')[0] !== ctx.build.buildId;
@@ -393,7 +491,7 @@ const gameRole = {
     // THE GATEWAY ACCEPTS SOCKETS ON THE PROCESS'S ONE PORT (16.1), at its root path, through the entry's upgrade
     // hook; and on a port of its own as well where `GATE_PORT` states one.
     const wss = new WebSocketServer({ noServer: true, ...WS_SERVER_OPTIONS });
-    const standbyGate = new Gateway({ rules: DEFAULT_UNIVERSE_RULES, build: ctx.build.buildId, defsHash: '', serverId: settings.schema, accounts, toShard: () => undefined, kick: () => undefined, standby: () => true, upMs: () => 0, sent: (bytes, address) => ctx.egress.record('sockets', bytes, address), log: (event, fields) => log.info(event, fields) });
+    const standbyGate = new Gateway({ rules: DEFAULT_UNIVERSE_RULES, build: ctx.build.buildId, defsHash: '', serverId: settings.schema, accounts, toShard: () => undefined, kick: () => undefined, standby: () => true, upMs: () => 0, sent: (bytes, address) => sentOn('sockets', bytes, address), log: (event, fields) => log.info(event, fields) });
     const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer): void => {
       wss.handleUpgrade(req, socket, head, (ws) => (state === 'active' && gateway ? gateway : standbyGate).accept(ws, addressOf(req)));
     };
@@ -412,26 +510,119 @@ const gameRole = {
       wsServer = own;
     }
 
-    ctx.http.add(async (req, res) => {
-      const p = (req.url ?? '/').split('?')[0]!;
-      if (p === '/api/account' && req.method === 'POST') {
-        if (state !== 'active') return send(res, 503, { error: 'standby' });
-        let body: { callsign?: unknown; publicKey?: unknown };
-        try {
-          body = (await readJson(req, 4096)) as typeof body;
-        } catch {
-          return send(res, 400, { error: 'The request is not JSON' });
-        }
-        if (typeof body.callsign !== 'string' || typeof body.publicKey !== 'string') return send(res, 400, { error: 'callsign and publicKey (base64) are needed' });
-        const r = await accounts.create(body.callsign, new Uint8Array(Buffer.from(body.publicKey, 'base64')), addressOf(req), Date.now());
-        return r.ok ? send(res, 201, { accountId: r.accountId, callsign: r.callsign }) : send(res, r.status, { error: r.reason });
+    const isDocument = (p: string): boolean => p === '/live.json' || p === '/status.json' || p.startsWith('/census/');
+    const plain = (res: http.ServerResponse, r: { status: number; headers: Record<string, string>; body: Uint8Array }): true => {
+      res.writeHead(r.status, r.headers);
+      res.end(r.body);
+      return true;
+    };
+    ctx.http.add(
+      async (req, res) => {
+      const url = req.url ?? '/';
+      const p = url.split('?')[0]!;
+      // THE PUBLISHER'S DOCUMENTS (13.1) and THE API'S PUBLIC ROUTES (25): each counts its own bytes (`metered`, below).
+      if (isDocument(p)) {
+        const since = new URLSearchParams(url.slice(p.length + 1)).get('since');
+        const r = await publisher.handle({ method: req.method ?? 'GET', path: p, since, authorization: req.headers.authorization ?? null, acceptsGzip: /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), address: addressOf(req) });
+        if (r) return plain(res, r);
       }
-      if (p === '/ops.json' || p.startsWith('/ops/')) {
+      if (p.startsWith('/api/')) {
+        let body: unknown;
+        if (req.method === 'POST') body = await readJson(req, 4096).catch(() => undefined);
+        const r = await api.handle({ method: req.method ?? 'GET', path: p, body, authorization: req.headers.authorization ?? null, address: addressOf(req) });
+        if (r) return plain(res, r);
+      }
+      if (p === '/metrics' || p === '/ops' || p === '/ops.json' || p.startsWith('/ops/')) {
         if (!settings.opsToken || req.headers['x-ops-token'] !== settings.opsToken) {
           res.writeHead(404, { 'Content-Length': '0', 'Cache-Control': 'no-store' }).end();
           return true;
         }
+        if (p === '/metrics') {
+          // TOKEN-PROTECTED METRICS AS PROMETHEUS TEXT (27).
+          const view = await operatorView();
+          const mem = process.memoryUsage();
+          const rate = meter.rate();
+          const commit = store.stats.commitMs.slice().sort((a, b) => a - b);
+          const one = (value: number | null) => [{ value }];
+          const text = metricsText([
+            { name: 'fsp_state', help: 'The role\'s state (1 for the state it is in).', type: 'gauge', samples: [{ labels: { state }, value: 1 }] },
+            { name: 'fsp_online', help: 'Sessions whose socket stands.', type: 'gauge', samples: one(gateway?.stats.online ?? 0) },
+            { name: 'fsp_admission_cap', help: 'The admission cap (absent: lifted).', type: 'gauge', samples: one(admission.cap) },
+            { name: 'fsp_admission_refused_total', help: 'New sessions refused full.', type: 'counter', samples: one(gateway?.stats.refusedFull ?? 0) },
+            { name: 'fsp_islands', help: 'Islands the shard holds.', type: 'gauge', samples: one(metrics?.islands ?? null) },
+            { name: 'fsp_live_tick', help: 'The live clock\'s tick.', type: 'gauge', samples: one(metrics?.liveTick ?? null) },
+            { name: 'fsp_main_thread_utilisation', help: 'The main thread\'s share of a core over the last minute (the trigger for stage 2 at 0.5).', type: 'gauge', samples: one(rate.seconds > 0 ? rate.utilisation : null) },
+            { name: 'fsp_main_thread_ms_per_s', help: 'Milliseconds a second of the main thread by section.', type: 'gauge', samples: Object.entries(rate.msPerS).map(([section, value]) => ({ labels: { section }, value })) },
+            { name: 'fsp_shard_busy', help: 'The isolate\'s share of its time in passes over the last second.', type: 'gauge', samples: one(metrics?.busy ?? null) },
+            { name: 'fsp_shard_pass_p99_ms', help: 'The 99th percentile of a pass, ms.', type: 'gauge', samples: one(metrics?.passP99 ?? null) },
+            { name: 'fsp_memory_bytes', help: 'Memory: billed (the cgroup\'s memory.current where there is one, else the resident set), resident, heaps.', type: 'gauge', samples: [{ labels: { kind: 'billed', source: usage.memorySource }, value: usage.lastMemoryBytes }, { labels: { kind: 'rss' }, value: mem.rss }, { labels: { kind: 'main_heap' }, value: mem.heapUsed }, { labels: { kind: 'isolate_heap' }, value: metrics?.heapUsedBytes ?? null }, { labels: { kind: 'tile_store' }, value: metrics?.terrain?.bytes ?? null }] },
+            { name: 'fsp_cpu_seconds_total', help: 'CPU seconds of the process, every thread.', type: 'counter', samples: one(cpuSeconds()) },
+            { name: 'fsp_egress_bytes_total', help: 'Bytes sent by route since the start.', type: 'counter', samples: Object.entries(egressBytes).map(([route, value]) => ({ labels: { route }, value })) },
+            { name: 'fsp_egress_budget_used_bytes', help: 'Bytes of today\'s anonymous budget used, by route.', type: 'gauge', samples: view.budgets.map((b) => ({ labels: { route: b.route }, value: b.usedBytes })) },
+            { name: 'fsp_egress_budget_bytes', help: 'The daily anonymous byte budget, by route.', type: 'gauge', samples: view.budgets.map((b) => ({ labels: { route: b.route }, value: b.budgetBytes })) },
+            { name: 'fsp_publisher_requests_total', help: 'Requests for public documents.', type: 'counter', samples: one(publisher.stats.requests) },
+            { name: 'fsp_publisher_refused_total', help: 'Requests for public documents refused, by reason.', type: 'counter', samples: [{ labels: { reason: 'rate' }, value: publisher.stats.refusedRate }, { labels: { reason: 'bytes' }, value: publisher.stats.refusedBytes }, { labels: { reason: 'address' }, value: publisher.stats.refusedAddress }, { labels: { reason: 'unavailable' }, value: publisher.stats.unavailable }] },
+            { name: 'fsp_publisher_builds_total', help: 'Documents built by the directory.', type: 'counter', samples: one(publisher.stats.builds) },
+            { name: 'fsp_publisher_poll_after_s', help: 'What a document built now tells its readers.', type: 'gauge', samples: one(publisher.pollAfterS()) },
+            { name: 'fsp_publisher_readers', help: 'Readers polling the public documents, estimated.', type: 'gauge', samples: one(publisher.readers()) },
+            { name: 'fsp_store_transactions_total', help: 'Transactions of the batch writer.', type: 'counter', samples: one(store.stats.transactions) },
+            { name: 'fsp_store_commit_p99_ms', help: 'Commit latency of the last transactions, 99th percentile, ms.', type: 'gauge', samples: one(commit[Math.min(commit.length - 1, Math.floor(commit.length * 0.99))] ?? null) },
+            { name: 'fsp_store_batches_waiting', help: 'Batches not yet written.', type: 'gauge', samples: one(store.stats.waiting) },
+            { name: 'fsp_recoveries_total', help: 'Losses of the database lived through.', type: 'counter', samples: one(recoveries) },
+            { name: 'fsp_cost_usd', help: 'This service\'s own lines at list prices: month to date, and projected to 730 hours.', type: 'gauge', samples: (['memory', 'cpu', 'egress', 'total'] as const).flatMap((line) => [{ labels: { line, span: 'month_to_date' }, value: view.cost[line] }, { labels: { line, span: 'projected' }, value: view.cost.projected[line] }]) },
+            { name: 'fsp_trigger_value', help: 'A threshold an alert would watch: its value.', type: 'gauge', samples: view.triggers.map((t) => ({ labels: { name: t.name }, value: t.value })) },
+            { name: 'fsp_trigger_threshold', help: 'A threshold an alert would watch: the threshold.', type: 'gauge', samples: view.triggers.map((t) => ({ labels: { name: t.name }, value: t.threshold })) },
+            { name: 'fsp_trigger_met', help: '1 while the value is at or past its threshold.', type: 'gauge', samples: view.triggers.map((t) => ({ labels: { name: t.name }, value: t.met ? 1 : 0 })) },
+          ]);
+          const b = Buffer.from(text);
+          res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8', 'Content-Length': String(b.length), 'Cache-Control': 'no-store' });
+          res.end(b);
+          return true;
+        }
+        if (p === '/ops') {
+          // THE OPERATOR'S PAGE AS TEXT: what an alert would have said, beside its threshold (27).
+          const view = await operatorView();
+          const b = Buffer.from(opsText({ role: ctx.name, build: ctx.build.buildId, state, at: new Date().toISOString(), memorySource: usage.memorySource, ...view, cannotSee: CANNOT_SEE, workspace }));
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': String(b.length), 'Cache-Control': 'no-store' });
+          res.end(b);
+          return true;
+        }
+        if (p === '/ops/workspace' && req.method === 'POST') {
+          // The workspace reading that `deploy/stage.mjs status --push` posts (27): kept as posted, shown with its date.
+          const reading = await readJson(req, 65_536).catch(() => undefined);
+          if (reading === undefined) return send(res, 400, { error: 'The request is not JSON' });
+          workspace = { at: new Date().toISOString(), reading };
+          return send(res, 200, { kept: true, at: workspace.at });
+        }
+        if (p === '/ops/accounts' && req.method === 'POST') {
+          // BULK ACCOUNT PROVISIONING (26: load-test bots share addresses). Refused unless the operator switch is on.
+          if (!settings.operatorSwitch) return send(res, 403, { error: 'the operator switch is off' });
+          if (state !== 'active') return send(res, 503, { error: 'standby' });
+          const body = (await readJson(req, 4_000_000).catch(() => undefined)) as { accounts?: unknown } | undefined;
+          if (!body || !Array.isArray(body.accounts) || body.accounts.length > 5000) return send(res, 400, { error: 'accounts: [{ callsign, publicKey }] is needed (at most 5,000)' });
+          const made: unknown[] = [];
+          for (const a of body.accounts as { callsign?: unknown; publicKey?: unknown }[]) {
+            if (typeof a?.callsign !== 'string' || typeof a.publicKey !== 'string') {
+              made.push({ error: 'callsign and publicKey (base64) are needed' });
+              continue;
+            }
+            const r = await accounts.create(a.callsign, new Uint8Array(Buffer.from(a.publicKey, 'base64')), 'operator', Date.now(), true);
+            made.push(r.ok ? { accountId: r.accountId, callsign: r.callsign, recoveryCode: r.recoveryCode } : { error: r.reason });
+          }
+          log.warn('bulk-accounts', { asked: body.accounts.length, made: made.filter((m) => !(m as { error?: string }).error).length });
+          return send(res, 200, { accounts: made });
+        }
+        if (p === '/ops/admission' && req.method === 'POST') {
+          // THE ADMISSION CAP LIFTED OR SET AT RUN TIME (a rehearsal's compute ramps). Refused unless the operator switch is on.
+          if (!settings.operatorSwitch) return send(res, 403, { error: 'the operator switch is off' });
+          const body = (await readJson(req, 1024).catch(() => undefined)) as { cap?: unknown } | undefined;
+          if (!body || !(body.cap === null || (typeof body.cap === 'number' && Number.isInteger(body.cap) && body.cap >= 1))) return send(res, 400, { error: 'cap: a whole number of sessions, or null to lift it' });
+          log.warn('admission-cap', { from: admission.cap, to: body.cap });
+          admission.cap = body.cap;
+          return send(res, 200, { cap: admission.cap });
+        }
         if (p === '/ops.json') {
+          const view = await operatorView();
           let islands: IslandLine[] | null = null;
           let universe: unknown = null;
           if (state === 'active' || state === 'recovering') {
@@ -462,10 +653,22 @@ const gameRole = {
             mainThread: { totals: meter.totals(), lastMinute: meter.rate() },
             link: shard.stats,
             shard: metrics,
-            memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed, externalBytes: mem.external, arrayBuffersBytes: mem.arrayBuffers },
+            memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed, externalBytes: mem.external, arrayBuffersBytes: mem.arrayBuffers, billedBytes: usage.lastMemoryBytes, billedSource: usage.memorySource },
             cpu: process.cpuUsage(),
             islands,
             universe,
+            // THE COST NUMBERS, THE BUDGETS AND THE TRIGGERS (27), and what this page cannot see.
+            cost: view.cost,
+            usage: { service: settings.service, month: usage.month(), rows: usage.counts, prices: settings.prices },
+            egress: { ...egressBytes },
+            budgets: view.budgets,
+            triggers: view.triggers,
+            cannotSee: CANNOT_SEE,
+            workspace,
+            admission: { cap: admission.cap, refusedFull: gateway?.stats.refusedFull ?? 0, operatorSwitch: settings.operatorSwitch },
+            publisher: { ...publisher.stats, pollAfterS: publisher.pollAfterS(), readers: publisher.readers(), requestsPerS: publisher.rate(), stretchedForS: publisher.stretchedForS(), requestBudget: settings.pub.requestBudget, addresses: publisher.addresses.addresses },
+            api: { ...api.stats },
+            accounts: { ...accounts.counts },
           });
         }
         if (p === '/ops/fault/exit' && req.method === 'POST') {
@@ -480,7 +683,11 @@ const gameRole = {
         return true;
       }
       return false;
-    });
+      },
+      // (The documents and the API's routes count their own bytes against their own budgets; the operator's
+      // routes and whatever else this process answers stay on the entry's `public` budget.)
+      { metered: (p) => isDocument(p) || p.startsWith('/api/') },
+    );
 
     void acquire();
     log.info('game-standby', { instance, gatePort: settings.gatePort, schema: settings.schema, rules: settings.rulesFile ?? settings.rules });
@@ -497,6 +704,7 @@ const gameRole = {
         // and every island comes back at its durable tick, as after a crash.)
         if (recoverTimer !== null) clearTimeout(recoverTimer);
         clearInterval(meterTimer);
+        clearInterval(usageTimer);
         if (renewTimer !== null) clearInterval(renewTimer);
         if (sweepTimer !== null) clearInterval(sweepTimer);
         log.info('drain-start', { reason, was, deadlineInS: (deadlineMs - Date.now()) / 1000 });

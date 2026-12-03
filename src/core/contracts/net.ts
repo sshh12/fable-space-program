@@ -2380,6 +2380,38 @@ export interface CensusDeltaDocument {
 
 export type CensusDocument = CensusSnapshotDocument | CensusDeltaDocument;
 
+/**
+ * `GET <pub>/live.json` (ARCHITECTURE 13.1): the menu's picture, the same for every viewer, JSON. Built by the
+ * directory at most once a second and only while somebody asks, served by the publisher.
+ */
+export interface LiveDocument {
+  /** When to ask again, s (4 by default; the publisher raises it up to 30 above its request budget and from half of the day's byte budget). */
+  pollAfterS: number;
+  summary: PresenceSummary;
+  /** The lobbies this publisher speaks for (one today); `rttMs` is null (the client measures it), `status` is the admission state for a new session. */
+  lobbies: LobbySummary[];
+  /** The newest lines of the feed ticker, oldest first (the whole ticker: it replaces what a client holds). */
+  feed: FeedEvent[];
+  /** Every pad of every launch site. */
+  pads: PadState[];
+}
+
+/** `GET <pub>/status.json` (ARCHITECTURE 27): what a client needs before it connects, JSON. */
+export interface StatusDocument {
+  pollAfterS: number;
+  /** 'open': sessions are accepted; 'maintenance': the server is in standby, starting or draining; 'recovering': it lost its database for a moment and every clock stands (15.4). */
+  state: 'open' | 'maintenance' | 'recovering';
+  /** The server's build and definition library (a client of another is refused: "a new version is ready"), and the rules in force. */
+  build: string;
+  defsHash: string;
+  rulesId: string;
+  rulesVersion: number;
+  liveTick: number;
+  /** Pilots connected, and the admission cap. */
+  online: number;
+  softCap: number;
+}
+
 // ------------------------------------------------------------------------------------------- unions
 
 /** Everything a client sends on its socket. */

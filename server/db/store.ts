@@ -29,6 +29,7 @@ import type pg from 'pg';
 import { DIRECTORY_TABLES, type DirectoryTable, type DirectoryWrite, type IslandCheckpoint, type JournalRow, type RemovalReason, type StoredUniverse, type StoredValue, type UniverseStorage, type VesselRow, type WorldlineRow } from '@/core/contracts/universe';
 import { docFromText, docToText } from '../doc';
 import { pack, unpack } from '../pack';
+import type { UsageRow } from '../usage';
 import type { Db } from './pool';
 import { VESSEL_STATE } from './schema';
 
@@ -68,6 +69,12 @@ export interface StoreOptions {
    * a statement to the driver). It is what decides whether the writer needs a thread of its own (15.3).
    */
   timed?: (ms: number) => void;
+  /**
+   * THE COST ACCUMULATORS (15.2 `usage_hour`, 27): the rows that are due are written IN THE NORMAL BATCH, as each
+   * hour's totals (written twice, nothing changes), and `written` is told after the commit. They do not move
+   * `meta.change_seq`.
+   */
+  usage?: { due(): UsageRow[]; written(rows: readonly UsageRow[]): void };
 }
 
 /**
@@ -405,6 +412,8 @@ export class PgStore implements UniverseStorage {
     const codec = this.opts.codec();
     const atMs = this.opts.wallMs();
     const at = new Date(atMs).toISOString();
+    const usage = this.opts.usage?.due() ?? [];
+    let usageWritten = false;
     await this.opts.db.use('writer', async (client) => {
       const c: Sql = this.opts.timed ? timedSql(client, this.opts.timed) : client;
       await c.query('begin');
@@ -419,18 +428,41 @@ export class PgStore implements UniverseStorage {
         }
         await this.writeAll(c, p, codec, at, atMs);
         if (p.changes) await c.query(`update meta set value = value + 1 where key = 'change_seq'`);
+        if (usage.length > 0) {
+          await c.query(
+            `insert into usage_hour (hour, service, seconds, gb_seconds, vcpu_seconds, egress_bytes)
+               select to_timestamp(h / 1000), s, sec, gb, cpu, e::jsonb from unnest($1::float8[], $2::text[], $3::float8[], $4::float8[], $5::float8[], $6::text[]) as x(h, s, sec, gb, cpu, e)
+               on conflict (hour, service) do update set seconds = excluded.seconds, gb_seconds = excluded.gb_seconds, vcpu_seconds = excluded.vcpu_seconds, egress_bytes = excluded.egress_bytes`,
+            [usage.map((u) => u.hourMs), usage.map((u) => u.service), usage.map((u) => u.seconds), usage.map((u) => u.gbSeconds), usage.map((u) => u.vcpuSeconds), usage.map((u) => JSON.stringify(u.egress))],
+          );
+        }
         await c.query(
           `insert into store_head (id, seq, up_ms, wall_ms) values (1, $1, $2, $3)
              on conflict (id) do update set seq = excluded.seq, up_ms = excluded.up_ms, wall_ms = excluded.wall_ms`,
           [p.toSeq, p.upMs, p.wallMs],
         );
         await c.query('commit');
+        usageWritten = true;
       } catch (e) {
         await c.query('rollback').catch(() => undefined);
         // (A partition made inside the transaction went with it.)
         this.partitions.clear();
         throw e;
       }
+    });
+    if (usageWritten) this.opts.usage?.written(usage);
+  }
+
+  /** The cost accumulators the store holds from `sinceMs` on (a start reads the month back: 27). */
+  async readUsage(sinceMs: number): Promise<UsageRow[]> {
+    return this.opts.db.use('reader', async (c) => {
+      const rows = (
+        await c.query<{ hour_ms: string; service: string; seconds: number; gb_seconds: number; vcpu_seconds: number; egress_bytes: Record<string, number> }>(
+          `select extract(epoch from hour) * 1000 as hour_ms, service, seconds, gb_seconds, vcpu_seconds, egress_bytes from usage_hour where hour >= to_timestamp($1::float8 / 1000) order by hour`,
+          [sinceMs],
+        )
+      ).rows;
+      return rows.map((r) => ({ hourMs: Math.round(Number(r.hour_ms)), service: r.service, seconds: r.seconds, gbSeconds: r.gb_seconds, vcpuSeconds: r.vcpu_seconds, egress: r.egress_bytes ?? {} }));
     });
   }
 
