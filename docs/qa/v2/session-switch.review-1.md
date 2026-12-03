@@ -22,8 +22,8 @@ every log named below) is under `out/scratch/review-session-switch/` (git-ignore
 all through `tools/dev/heavy.mjs`. **Timings are provisional**: three to five jobs of four builders ran beside
 every measurement.
 
-THIS IS THE FIRST COMMITTED STATE: sections A to E, G and H are complete; section F (the browser lines) is
-not flown yet and says so.
+SECOND COMMITTED STATE: sections A to E, G and H are complete; of section F (the browser lines) batch (i)
+is flown, the two functional halves are queued and say so.
 
 ---
 
@@ -35,14 +35,19 @@ not flown yet and says so.
 leaves the seat (`universe.detach()`): the craft goes passive, its island is dissolved and lets go of the body,
 the far set asks for the same body again (`held` true, a load in flight). The pilot takes the seat again
 (`universe.attach(id)`) before that load is in: the answer is `{ ok: true }`, the directory has the seat, the
-row is `attended` in a new island, **and the island has no seat for the pilot** (`island.seatOf('local')` is
-null). From there `session.setControls(...)` throws `TypeError: Cannot read properties of null (reading
-'controls')` in every frame, also after the body is in and the clock runs again: the seat never arrives.
+row is `attended` in a new island, **and that island is empty: the craft never enters it** (so
+`island.seatOf('local')` is null). From there `session.setControls(...)` throws `TypeError: Cannot read
+properties of null (reading 'controls')` in every frame, also after the body is in and the clock runs again.
+The craft stays an object of the far set, on rails, while the directory calls it attended; in the case below
+it falls for 154 s and hits the ground with its crew, unflown.
 
-**Where.** `src/sim/view/seat.ts:67` (`h.island.seatOf(this.accountId)!.controls`) through
-`src/session/local.ts:426`; the seat is lost between `Universe.attach` and the island
-(`LocalUniverseSession.takeVessel`, local.ts:447-474; the host's `seat` effect and `moveIn`,
-src/universe/host.ts:1674-1697).
+**Where.** The exception: `src/sim/view/seat.ts:67` (`h.island.seatOf(this.accountId)!.controls`) through
+`src/session/local.ts:426`. The cause, by reading and by the state the case prints:
+`UniverseHost.moveIn` (src/universe/host.ts:1768-1772) asks the far set for the vessel and RETURNS when
+`FarSet.take` answers null, which it does for an object that waits for its body (src/sim/island/far.ts:372:
+"one that waits for its body is not at the tick"); the island the directory opened for the seat is left
+without its vessel and nothing moves it in later. `LocalUniverseSession.takeVessel` (local.ts:447-474) takes
+the directory's `{ ok: true }` for a seat.
 
 **Evidence.** `cases/seat-on-held-island.test.ts` (one craft, 30 km above Mercury at 0.6 of the circular
 speed, the staged library on the baked tiles, the default terrain budget, no debug call), log
@@ -53,6 +58,9 @@ speed, the staged library on the baked tiles, the default terrain budget, no deb
 [case12i] attach {"ok":true,...} {"held":true,"pending":true,"loaded":[],"seat":"meridian-lunar","row":["attended","i3"],"islands":["i3"],"islandSeat":false}
           three frames: setControls THROWS TypeError: Cannot read properties of null (reading 'controls') (x3)
 [case12i] the terrain awaited {"held":false,"loaded":["mercury"],"islandSeat":false} | 120 frames: 120 threw | tick moved 240
+[case12v] after the attach and the terrain: {"row":["attended","i3"],"hostIslandMembers":[],"inFarSet":true,"shown":{"tier":"rails","situation":"suborbital","alt":28889}}
+[case12v] inconsistencies: ["meridian-lunar is the island i3's in the directory, and the island does not hold the vessel"]
+[case12v] the end: ... setControls threw in 9249 frames | fates [["meridian-lunar","impact"]]
 ```
 
 The same with slow tiles (`iii`: 30 of 30 frames while the body is out, 120 of 120 after it is in) and with
@@ -67,8 +75,9 @@ the seat" and "take it again" within one body load (16 MiB of tiles: tens of mil
 over a network), or the seat of a ship whose body the terrain budget refused, ends the session with a fatal
 error. On the old host a seat was an input applied to the island at once; there was no `detach`.
 
-**Smallest cure.** (a) Where the seat is lost: the seat the directory gives must reach an island that is
-held at that tick (the host's `carried` seats are taken at `moveIn`; a test with the three lines above).
+**Smallest cure.** (a) A vessel that cannot be taken from the far set at the tick of its island's opening
+is moved in when it can be (or the attach is refused with the reason while its body is out); the test is the
+case's three calls and `inconsistencies(sim)` of tests/unit/session/helpers.ts.
 (b) In any case `PilotSeat.setControls` must not assert a seat (`seat.ts:67`): a session whose island has no
 seat for its pilot states that (as `noSeat` does) and does not throw into the frame.
 
@@ -257,6 +266,16 @@ from a craft that stays behind within reach of an away body's ground, the new cr
 until that body is back (`iv`: "frames in which the clock stood: 141" of 240, tiles from disk). It is what
 widens finding 1's window. Not this package's rule (island-core's slots, the host's hand-over).
 
+### 12. MINOR: the app-frame baseline handed to the next packages does not reproduce
+
+Hand-off 3.5 and 8 give app-integration-1 a baseline for `session-frame.perf.spec.ts`: frame 5.385 / 2.765 /
+2.785 ms, sim stage 0.491 / 0.423 / 0.496 ms. On HEAD the same spec reads 2.960 / 1.530 / 1.825 ms and 0.321 /
+0.279 / 0.355 ms, and between the five loads of ONE run the pad's frame goes from 2.75 to 4.99 ms as other
+jobs start (section F). A later package that compares its own run with those figures will "find" a halving or
+a doubling that is the machine's. Cure: the hand-off says that the figures are one day's and that a
+comparison is two arms in one run; the instrument can serve two commits in one run (the builders' batch
+did).
+
 ---
 
 ## A. The flight (item 1)
@@ -418,6 +437,9 @@ orbit rows say one more thing: from 1x to 4x (six more steps a frame) the stage 
 host and 73 on the session, so about 60 us of the session's extra is PER FRAME and about 3 us per step: a
 fixed cost a frame, which a cold first touch would give and which per-frame work of the session (the stores,
 `held`, the journaled `setControls`) would give as well.
+Since then the page's level itself has moved: on HEAD the sim stage reads 0.29 to 0.32, 0.21 to 0.28 and 0.31
+to 0.40 ms on loads with the machine free (section F), under the model's all-evicted rows: the match of
+levels in 3.5 was one day's.
 **What would settle it:** the two arms can still be served (the control arm's commit object 34095ef3 is in
 the object store until `git gc`): in each, time `advance` and `snapshot` apart and the first step of a 4x
 frame apart from the seven after it (if the caches explain it, the first step carries the cost in BOTH arms
@@ -427,9 +449,49 @@ the frame's median moved by 0.4 to 2.4 %.
 
 ## F. The browser lines after the deletion (item 6)
 
-NOT FLOWN YET in this state of the review: the GPU slot is held by other builders' batches; the batches are
-queued next ((i) the budget with `BUDGET_COMPARE=1` and `session-frame.perf.spec.ts`; (ii) tests/browser/
-integration functional in two halves). From the builders' logs, confirmed by reading them:
+Every batch through `node tools/dev/heavy.mjs --class=gpu`, one at a time, the review committed before each.
+A run serves a snapshot of HEAD; the tree moved under the review (four builders committing), so each batch
+names its pages. Logs: `gpu-*.log` in the scratch directory.
+
+**(i) The integrated budget with `BUDGET_COMPARE=1`, and the session's frame** (`gpu-1-budget-frame.log`;
+2026-12-03 05:05 to 05:28 UTC, 23.1 min; `[harness] PAGES SERVED: commit ce8fdc17`, `NOT SERVED
+(uncommitted): nothing`; that commit is universe-directory's F8 over the reviewed tree: it changes
+`UniverseHost.range`, which a `LocalSession` does not run, and the pads): **11 of 11.**
+
+| Row | Frame's median, ms | Recorded | |
+|---|---|---|---|
+| pad lift-off | 5.14 | 5.09 | +1.0 % |
+| ascent 10-40 km | 2.88 | 2.86 | +0.7 % |
+| LEO | 2.46 | 2.44 | +0.8 % |
+| LEO cockpit | 2.76 | 2.74 | +0.5 % |
+| lunar descent | 2.85 | 2.84 | +0.5 % |
+| reentry | 2.42 | 2.39 | +1.4 % |
+| splashdown (waived at +3.8 %; five loads) | 4.50 | 4.37 | +3.0 % |
+| stony ground | 5.31 | 5.25 | +1.2 % |
+| among kiawe | 4.67 | 4.59 | +1.8 % |
+| thickets from 120 m | 5.64 | 5.57 | +1.4 % |
+
+Every row within 3 % on the median (the sums of the p99s are 13 to 29 % up, as STATUS says of every run since
+Chrome 158). As the hand-off says, these pages fly the fake session: the table cannot see the switch.
+
+`session-frame.perf.spec.ts`, label `review`, five loads, 600 frames each (the app's page on the real
+session); median load (range of the five):
+
+| View | Frame function, ms | Sim stage (mean), ms | The hand-off's baseline (3.5, commit 32304882, Chrome 157) |
+|---|---|---|---|
+| pad, 1x | 2.960 (2.745 to 4.985) | 0.321 (0.290 to 0.491) | 5.385 and 0.491 |
+| low orbit, 1x | 1.530 (1.280 to 2.050) | 0.279 (0.207 to 0.322) | 2.765 and 0.423 |
+| low orbit, 4x physics warp | 1.825 (1.585 to 2.095) | 0.355 (0.310 to 0.395) | 2.785 and 0.496 |
+
+**THE BASELINE DOES NOT REPRODUCE (finding 12).** Loads 1 to 3 ran with every CPU slot free: 2.75 to 2.96 ms
+at the pad, about HALF of the hand-off's 5.385; loads 4 and 5 ran beside a job that had started (the log's
+"beside the measurement" line): 4.99 and 4.47 ms. The instrument reads the machine and the browser as much
+as the session; its value is in two arms flown minutes apart, as the builders flew them.
+
+**(ii) tests/browser/integration, functional, in two halves by file:** queued; not flown in this state of
+the review.
+
+**The five known reds, from the builders' logs** (read, not re-flown):
 `out/scratch/session-switch-2/run2.log`, pages of 992b1e69 (the commit before the flip; the header says "a
 snapshot of that commit, WHICH IS NOT HEAD"): `clouds.spec.ts:154` (b), `multi-pad.spec.ts:45`,
 `terrain.spec.ts:126` (d) for the Earth and `terrain.spec.ts:185` (e) FAIL there; (d) for the Moon and
@@ -437,6 +499,16 @@ snapshot of that commit, WHICH IS NOT HEAD"): `clouds.spec.ts:154` (b), `multi-p
 the four, with one limit the requests state: the specs, the reference images and the tiles are the working
 tree's in every run, so the red is "old page code on today's tiles and specs", which clears the switch and
 does not date the fault.
+
+**The reference images after the deletion: what "33 of 33" proves.** The hand-off (2c) rests on two runs of
+others on a02713ce and 74dd85f3. All eight session-driven references were RE-RECORDED after the deletion (the
+lead's groups 4 and 5, e05a6efa and a02713ce, 02:18 and 02:26 UTC; the deletion is 01:41 UTC):
+tests/browser/baselines.manifest.json has another `sha256` for each of the eight at HEAD than at ee8aca7c,
+where each is still the one of before the flip. So those 33 of 33 say that the session reproduces its own
+pictures; the ONLY comparison of the session with the old host's pictures is the builders' run 1 before the
+deletion (five checkpoints at 0 pixels, three differing in the sea as two views without a session do), and
+the deletion's commit, which moves modules and changes no statement a page runs. That is enough; it is less
+than the sentence says.
 
 ## G. The two tools moved onto `createSession` (item 7)
 
@@ -461,10 +533,11 @@ does not date the fault.
 
 ## What could not be checked
 
-- The browser lines (section F) in this state of the review.
+- The functional half of the browser lines (section F) in this state of the review.
 - The reference images on both hosts: the builders flew no host A/B (the lead's decision) and none can be
   flown on HEAD; five session-driven checkpoints at 0 pixels before the deletion and two other packages'
   33 of 33 after it are the evidence, as the hand-off says.
-- Where exactly the seat is lost in the host (finding 1): the session-level case is exact, the line in
-  src/universe/host.ts is not named.
+- Finding 1 in a browser: the case is headless (the staged library on the baked tiles); no page has an away
+  body today. Whether `spawn`, `cycleActiveVessel` or a merge can open an island over a waiting far object by
+  another road than `attach` was not searched beyond the cases named.
 - The derating figures at 2, 4 and 8 workers and on Railway.
