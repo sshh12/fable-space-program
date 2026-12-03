@@ -73,7 +73,14 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   console.log(`before the launch: seated in ${before.activeVesselId}, ${before.vessels.length} vessel(s); the universe is ${empty ? 'empty' : 'the mission scenario with its craft on the home pad'}`);
 
   // Title, hub, Launch, the craft, the pad, the briefing, commit.
+  // THE TITLE'S KEY ONLY SHOWS THE HUB (request app-integration-21): what the hub's first screen asks of the app
+  // (the craft's analysis with its reach ladder: 238 to 269 ms in the key's own task when it was made there) is
+  // made a piece a frame behind the title, so the key's task is short.
+  await watchMainThread(page);
   await key(page, 'Enter', 'hub/play');
+  const atHub = await mainThreadSince(page);
+  console.log(`  the title's key: tasks of 50 ms or more: ${atHub.tasks.map((x) => `${x.ms.toFixed(0)} ms`).join(', ') || 'none'}${atHub.longFrames.map((f) => `; long frame of ${longFrameLine(f)}`).join('')}`);
+  expect.soft(atHub.tasks.map((x) => Math.round(x.ms)), "no task of 50 ms or more at the title's key").toEqual([]);
   await key(page, 'Enter', 'deploy/vehicle');
   await heroSettled(page);
   await shoot(page, 'deploy-vehicle');

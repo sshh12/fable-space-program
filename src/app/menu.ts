@@ -311,6 +311,26 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   };
   const presentable = new Set(presentableVehicles(defs).map((v) => v.id));
   /**
+   * THE ANALYSES MADE AHEAD, A PIECE A FRAME (request app-integration-21): the hub's first screen asks for the
+   * craft's capabilities in the title's own key handler, and the first analysis is the reach ladder over every
+   * body (222 ms in Node for the lunar stack, 187 of them `deltaVToOrbit` for 31 bodies; 238 to 269 ms of one
+   * task in Chrome at the title's key). So the reach cost of each body, then the analysis of each vehicle the menu
+   * shows under the rules in force, are made here one a frame while the boot's status line is on the title: the
+   * key then finds them. (A key that comes before the last piece makes what is left itself, as before.)
+   */
+  const warmAnalyses: (() => void)[] = [
+    ...Object.keys(defs.bodies)
+      .sort()
+      .map((bodyId) => (): void => {
+        try {
+          reachCost(bodyId, false);
+        } catch {
+          // A body the ladder has no route to (the analysis does not ask for it, or says so itself when it does).
+        }
+      }),
+    ...presentableVehicles(defs).map((vehicle) => (): void => void capabilities(vehicle, stores.rules.get())),
+  ];
+  /**
    * The mission a launch carries: the first mission scenario of the definitions in id order (a pad start with
    * milestone rules: settings.ts `isMissionScenario`) that flies the request's vehicle from the request's site;
    * null when the definitions have none for it (the craft then flies without objectives).
@@ -883,6 +903,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     update(realDt, flightMenuPressed) {
       // The flight table's `flightMenu` (Esc, P) opens the menu over the flight; in the menu and the transit the keys are the shell's.
       if (flightMenuPressed && shell.hooks().main === 'flight') shell.openFlightMenu();
+      // One piece of the analyses a frame, from the shell's first frame on (the boot's frames, behind the title).
+      warmAnalyses.shift()?.();
       shell.update(realDt);
     },
     endFlight(end) {
