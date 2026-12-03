@@ -56,6 +56,15 @@ describe('UniverseRules: the default document', () => {
     expect([r.contact.subSteps, r.contact.solverIterations, r.contact.restitution, r.contact.restitutionMinSpeed, r.contact.friction]).toEqual([4, 8, 0.2, 0.3, 0.5]);
     expect([r.contact.nascentClearance, r.contact.hypervelocitySpeed, r.contact.hypervelocitySpecificEnergy, r.contact.explosionImpulsePerKg]).toEqual([0.05, 250, 40_000, 150]);
     expect([r.contact.maxFragmentsPerCollision, r.contact.fragmentMassLimit, r.contact.fragmentLifetime]).toEqual([12, 50, 60]);
+    // The authoritative island's eighteen (request server-persistence-13): the pair pass, the damage regimes, the law of a contact's outcomes, fragment merging, the cost backstop.
+    expect([r.contact.speculativeMargin, r.contact.sweepSlack, r.contact.contactReach, r.contact.impactTolerance]).toEqual([0.01, 0.05, 0.005, 0.002]);
+    expect([r.contact.penetrationSlop, r.contact.correctionFraction, r.contact.correctionMaxSpeed]).toEqual([0.005, 0.2, 0.5]);
+    expect([r.contact.impactTime, r.contact.hypervelocityReferenceSpeed, r.contact.explosionReachMinDeltaV, r.contact.restRollingTime]).toEqual([0.05, 1000, 0.001, 0.25]);
+    expect([r.contact.outcomePositionTolerance, r.contact.outcomeVelocityTolerance, r.contact.outcomeAngleTolerance, r.contact.outcomeFollowTime]).toEqual([0.0002, 0.0002, 0.00002, 1]);
+    expect([r.contact.fragmentMergeMass, r.contact.fragmentMergeDistance, r.contact.contactPairBudget]).toEqual([5000, 5, 8]);
+    expect(Object.keys(r.contact)).toHaveLength(32);
+    // The sender's two (the structural loan's cap, the backlog rule's time): seconds.
+    expect([r.limits.downstreamStructureBorrow, r.limits.downstreamOutcomeWait]).toEqual([6, 0.25]);
     expect([r.docking.hardDockOffset, r.docking.hardDockAngleDeg, r.docking.hardDockSpeed, r.docking.hardDockDwell]).toEqual([0.003, 0.1, 0.003, 0.5]);
     expect([r.docking.softCaptureClampTime, r.docking.linkBreakTime, r.docking.helmRequestTimeout]).toEqual([0.5, 0.2, 30]);
     expect(r.docking.defaultLendPolicy).toEqual({ lendAttitude: true, lendEngines: false, lendPropellant: false, helm: 'crew' });

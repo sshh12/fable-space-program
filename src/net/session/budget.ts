@@ -264,6 +264,8 @@ export interface BudgetOptions {
   burstStructureShare?: number;
   /** The structural loan's cap, seconds of the sustained rate (`limits.downstreamStructureBorrow`); 0: no loan, the levels' own order and waiting. */
   structureBorrowSeconds?: number;
+  /** The backlog rule's time, s (`limits.downstreamOutcomeWait`): how long the outcomes of the operations' lane may wait for the link before a member's state forms are let go. */
+  outcomeWaitSeconds?: number;
 }
 
 /** What a record is, for the budget's rules. */
@@ -310,16 +312,14 @@ const OUTCOME_ROUND_MS = 100;
  * the own craft is first whenever it comes, debris last whenever it came.)
  */
 export const OUTCOME_TIER = 1e15;
-/**
- * THE BACKLOG RULE'S TIME (`offerStateOutcome`, `stateRoom`): how long the outcomes of the operations' lane may
- * wait for the link, s. What waits of them beyond what the coming flush pays may not be more than the link
- * carries in this time at the rate the bucket refills at; beyond it a member's state forms are let go and the
- * island is told. A quarter of a second: a piece's outcome that is later than about 0.3 s is a correction the
- * player sees (the predicting client's line: a piece is put back by no more than its speed times 0.3 s).
- * (Until builder 11 the rule was two seconds of the SUSTAINED budget, 12 kB whatever the link carried: a second
- * of wait for every record behind it in a wreck that offers more than the burst rate: the client's seed 1116.)
- */
-const STATE_WAIT_S = 0.25;
+// THE BACKLOG RULE'S TIME (`offerStateOutcome`, `stateRoom`) is the rules' `limits.downstreamOutcomeWait`
+// (`BudgetOptions.outcomeWaitSeconds`): how long the outcomes of the operations' lane may wait for the link, s.
+// What waits of them beyond what the coming flush pays may not be more than the link carries in this time at the
+// rate the bucket refills at; beyond it a member's state forms are let go and the island is told. A quarter of a
+// second by default: a piece's outcome that is later than about 0.3 s is a correction the player sees (the
+// predicting client's line: a piece is put back by no more than its speed times 0.3 s). (Until builder 11 the
+// rule was two seconds of the SUSTAINED budget, 12 kB whatever the link carried: a second of wait for every
+// record behind it in a wreck that offers more than the burst rate: the client's seed 1116.)
 const NEAR_DELTA = 'islandDelta:';
 const FAR_DELTA = 'islandDeltaFar:';
 
@@ -367,6 +367,8 @@ export class DownstreamBudget {
   /** THE STRUCTURAL LOAN: its cap, bytes, and what of it only a record of the own craft (with what must precede it) may draw: its last second. */
   private readonly loanCap: number;
   private readonly loanOwn: number;
+  /** The backlog rule's time, s (`limits.downstreamOutcomeWait`). */
+  private readonly outcomeWait: number;
   /** The number of the next offer (`Waiting.seq`). */
   private offers = 0;
   /** Floor credit of class 3 and of the outcomes, bytes. */
@@ -415,6 +417,7 @@ export class DownstreamBudget {
     this.bucket = this.bytesPerSecond;
     this.loanCap = Math.max(0, opts.structureBorrowSeconds ?? d.downstreamStructureBorrow) * this.bytesPerSecond;
     this.loanOwn = Math.min(this.loanCap, this.bucket);
+    this.outcomeWait = Math.max(0, opts.outcomeWaitSeconds ?? d.downstreamOutcomeWait);
     this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
@@ -637,7 +640,7 @@ export class DownstreamBudget {
    * inelastic records in five seconds, 2.4 times the burst rate, against which no loan is a cure). THE BACKLOG
    * RULE: the outcomes that wait in the lane (the state forms and the whole members they took in ahead of
    * themselves), with this form and the whole member it would take in, may not be more than `stateRoom`: what
-   * the coming flush can pay and what the link carries in `STATE_WAIT_S`. Beyond it A MEMBER IS LET GO: its
+   * the coming flush can pay and what the link carries in `outcomeWait`. Beyond it A MEMBER IS LET GO: its
    * waiting state forms are dropped and it is named in `takeLost`, so that the host tells the island
    * (`replicaLost`), whose next outcome of the member is WHOLE, which the latest-wins rule can carry at any rate.
    * WHICH MEMBER: the one of the worst rank among those whose forms wait (debris before a craft, the farthest
@@ -705,12 +708,13 @@ export class DownstreamBudget {
   /**
    * HOW MUCH OF OUTCOMES MAY WAIT IN THE LANE, bytes: what the coming flush can pay of them (the bucket with its
    * second of credit, the structure reserve, the loan as far as any record may draw it) and what the link carries
-   * in `STATE_WAIT_S` at the rate the bucket refills at (the burst's while its allowance lasts).
+   * in `outcomeWait` (the rules' `limits.downstreamOutcomeWait`) at the rate the bucket refills at (the burst's
+   * while its allowance lasts).
    */
   private stateRoom(nowMs: number): number {
     const rate = this.burstLeft(nowMs) > 0 ? this.burstBytesPerSecond : this.bytesPerSecond;
     const payable = Math.max(0, this.tokens + this.bucket) + Math.max(0, this.structureLeft(nowMs)) + Math.max(0, this.loanCap - this.loanOwn - this.acct.debt);
-    return payable + STATE_WAIT_S * rate;
+    return payable + this.outcomeWait * rate;
   }
 
   /**

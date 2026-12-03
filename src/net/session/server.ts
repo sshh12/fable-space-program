@@ -928,5 +928,6 @@ export function budgetOptionsOf(l: WireLimits): BudgetOptions {
     outcomeFloorShare: l.outcomeFloorShare,
     burstStructureShare: l.downstreamBurstStructureShare,
     structureBorrowSeconds: l.downstreamStructureBorrow,
+    outcomeWaitSeconds: l.downstreamOutcomeWait,
   };
 }

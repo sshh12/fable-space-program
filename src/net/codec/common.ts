@@ -626,14 +626,14 @@ const perClassLimits: Codec<Record<PadClass, PadLimits>> = struct<Record<PadClas
  */
 type WireLimitKey = 'upstreamBytesPerSecond' | 'upstreamBurstBytes' | 'upstreamFramesPerSecond' | 'upstreamBurstFrames' | 'pingsPerSecond' | 'timeSyncsPerSecond' | 'handshakeMessages' | 'plansPerSecond' | 'quicksPerSecond' | 'targetsPerSecond' | 'seatRequestsPerSecond' | 'nameRequestsPerSecond' | 'namesPerRequest' | 'inputSamplesPerFrame' | 'sendQueueBytes' | 'sendQueueAge' | 'downstreamBytesPerSecond' | 'downstreamBurstBytesPerSecond' | 'downstreamBurstSeconds' | 'downstreamBurstWindow' | 'deltaRateTarget' | 'deltaRateFloor' | 'islandEnterFreeBytes' | 'relevantFloorShare' | 'deltaNearDistance' | 'deltaFarRateFloor' | 'outcomeFloorShare' | 'downstreamBurstStructureShare';
 /**
- * A SENDER'S LIMIT THAT THE `rules` MESSAGE DOES NOT CARRY (protocol 8's layout is not touched for it): the
- * structural loan of a session's downstream budget (`UniverseRules.limits.downstreamStructureBorrow`, the lead's
- * rule of 2026-12-03). Nothing is written for it; a receiver reads the default document's value, and no client
- * reads the field. It joins the wire at the next protocol step, with the other rule fields that are stated in
- * the rules and not carried.
+ * THE SENDER'S LIMITS THAT THE `rules` MESSAGE DOES NOT CARRY (protocol 8's layout is not touched for them): the
+ * structural loan of a session's downstream budget (`UniverseRules.limits.downstreamStructureBorrow`) and the
+ * backlog rule's time (`downstreamOutcomeWait`), the lead's rules of 2026-12-03. Nothing is written for them; a
+ * receiver reads the default document's values, and no client reads the fields. They join the wire at the next
+ * protocol step, with the other rule fields that are stated in the rules and not carried.
  */
-type UnsentLimitKey = 'downstreamStructureBorrow';
-const UNSENT_LIMITS: Pick<R['limits'], UnsentLimitKey> = { downstreamStructureBorrow: DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow };
+type UnsentLimitKey = 'downstreamStructureBorrow' | 'downstreamOutcomeWait';
+const UNSENT_LIMITS: Pick<R['limits'], UnsentLimitKey> = { downstreamStructureBorrow: DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow, downstreamOutcomeWait: DEFAULT_UNIVERSE_RULES.limits.downstreamOutcomeWait };
 type LimitsOnTheWire = Omit<R['limits'], WireLimitKey | UnsentLimitKey> & Partial<Pick<R['limits'], WireLimitKey>>;
 const WIRE_LIMIT_KEYS: readonly WireLimitKey[] = ['upstreamBytesPerSecond', 'upstreamBurstBytes', 'upstreamFramesPerSecond', 'upstreamBurstFrames', 'pingsPerSecond', 'timeSyncsPerSecond', 'handshakeMessages', 'plansPerSecond', 'quicksPerSecond', 'targetsPerSecond', 'seatRequestsPerSecond', 'nameRequestsPerSecond', 'namesPerRequest', 'inputSamplesPerFrame', 'sendQueueBytes', 'sendQueueAge', 'downstreamBytesPerSecond', 'downstreamBurstBytesPerSecond', 'downstreamBurstSeconds', 'downstreamBurstWindow', 'deltaRateTarget', 'deltaRateFloor', 'islandEnterFreeBytes', 'relevantFloorShare', 'deltaNearDistance', 'deltaFarRateFloor', 'outcomeFloorShare', 'downstreamBurstStructureShare'];
 
@@ -659,7 +659,35 @@ function statedLimits(layout: Codec<LimitsOnTheWire>): Codec<R['limits']> {
   };
 }
 
-/** The rules document, field by field (a field added to `UniverseRules` fails to compile here until it is added). */
+/**
+ * THE AUTHORITATIVE ISLAND'S NUMBERS OF CONTACT THAT THE `rules` MESSAGE DOES NOT CARRY (request
+ * server-persistence-13, by request lead-16; protocol 8's layout is not touched for them): the pair pass, the
+ * damage regimes, the law of a contact's outcomes, fragment merging and the cost backstop. A replica solves no
+ * contact. Nothing is written for them; a receiver reads the default document's values, and no client reads the
+ * fields. They join the wire at the next protocol step, with the other rule fields that are stated in the rules
+ * and not carried. A key of `UniverseRules['contact']` that is in neither list fails to compile here.
+ */
+const UNSENT_CONTACT_KEYS = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget'] as const satisfies readonly (keyof R['contact'])[];
+type UnsentContactKey = (typeof UNSENT_CONTACT_KEYS)[number];
+type ContactOnTheWire = Omit<R['contact'], UnsentContactKey>;
+/** The default document's values of the contact numbers that are not carried: what every receiver's `rules.contact` holds of them. */
+function unsentContact(): Pick<R['contact'], UnsentContactKey> {
+  const d = DEFAULT_UNIVERSE_RULES.contact;
+  const out = {} as Pick<R['contact'], UnsentContactKey>;
+  for (const k of UNSENT_CONTACT_KEYS) out[k] = d[k];
+  return out;
+}
+
+function statedContact(layout: Codec<ContactOnTheWire>): Codec<R['contact']> {
+  return {
+    min: layout.min,
+    write: (w, v) => layout.write(w, v),
+    read: (r) => ({ ...layout.read(r), ...unsentContact() }),
+    random: (g) => ({ ...layout.random(g), ...unsentContact() }),
+  };
+}
+
+/** The rules document, field by field (a field added to `UniverseRules` fails to compile here until it is added, or named among the fields that are stated and not carried). */
 export const universeRules: Codec<UniverseRules> = struct<R>({
   id,
   version: uint,
@@ -741,7 +769,8 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     sharedThrottleLatch: f64,
     reconnectGrace: f64,
   }),
-  contact: struct<R['contact']>({
+  contact: statedContact(
+    struct<ContactOnTheWire>({
     subSteps: f64,
     solverIterations: f64,
     restitution: f64,
@@ -756,7 +785,8 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     fragmentMassLimit: f64,
     fragmentLifetime: f64,
     defaultCrashTolerance: f64,
-  }),
+    }),
+  ),
   docking: struct<R['docking']>({
     hardDockOffset: f64,
     hardDockAngleDeg: f64,

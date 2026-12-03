@@ -12,7 +12,7 @@ import { isControlFrame, obsoletedKeys, operationRole, randomMessage, specOf, su
 import { Gen } from '@/net/codec/schema';
 import { BudgetAccount, budgetClassOf, DownstreamBudget } from '@/net/session/budget';
 import { InputWindow } from '@/net/session/inputs';
-import { ServerSession } from '@/net/session/server';
+import { budgetOptionsOf, ServerSession } from '@/net/session/server';
 import { Sender } from '@/net/transport/sender';
 import type { Transport } from '@/net/transport/types';
 import { NO_LOAN, TestGateway, type Sent } from './helpers/gateway';
@@ -63,6 +63,37 @@ describe('protocol 7', () => {
     expect(specOf('resync')).toMatchObject({ code: 19, sender: 'client', delivery: 'reliable' });
     expect(specOf('inputDropped')).toMatchObject({ code: 66, sender: 'server', delivery: 'reliable' });
     expect(budgetClassOf({ type: 'inputDropped', clockTick: 0, ranges: [] })).toBe(1);
+  });
+
+  /**
+   * THE RULE FIELDS THAT ARE STATED AND NOT CARRIED (the lead's decisions of 2026-12-03: no protocol 9 for them).
+   * `limits.downstreamStructureBorrow` (the structural loan's cap) and `limits.downstreamOutcomeWait` (the backlog
+   * rule's time) are the SENDER'S; the eighteen numbers of contact of request server-persistence-13 are the
+   * AUTHORITATIVE ISLAND'S (a replica solves no contact). The `rules` message has the layout it had: a document
+   * that states other values for them is the same bytes on the wire, and a receiver's document holds the DEFAULT's
+   * values of them. They join the wire at the next protocol step.
+   */
+  it('THE RULE FIELDS THAT ARE STATED AND NOT CARRIED: the sender\'s two limits and the island\'s eighteen numbers of contact are not in the `rules` message (1,470 bytes for the default document, as before them); a server\'s document that states others arrives with the default\'s values of them and its own of every carried field', () => {
+    const NOT_CARRIED = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget'] as const;
+    const d = DEFAULT_UNIVERSE_RULES;
+    const plain = encodeMessage({ type: 'rules', rules: d });
+    expect(plain.length).toBe(1470);
+    // A rehearsal's document: every field that is not carried stated otherwise, and one carried field of each block.
+    const contact = { ...d.contact, friction: 0.75 };
+    for (const k of NOT_CARRIED) contact[k] = d.contact[k] * 3 + 1;
+    const stated = { ...d, id: 'rehearsal', contact, limits: { ...d.limits, downstreamStructureBorrow: 12, downstreamOutcomeWait: 2, downstreamBytesPerSecond: 9000 } };
+    const bytes = encodeMessage({ type: 'rules', rules: stated });
+    // (The same layout: the id is two characters longer, nothing else is.)
+    expect(bytes.length).toBe(plain.length + 'rehearsal'.length - 'default'.length);
+    const got = (decodeOne(bytes) as Extract<ServerMessage, { type: 'rules' }>).rules;
+    expect(got.id).toBe('rehearsal');
+    expect([got.contact.friction, got.limits.downstreamBytesPerSecond]).toEqual([0.75, 9000]);
+    expect([got.limits.downstreamStructureBorrow, got.limits.downstreamOutcomeWait]).toEqual([d.limits.downstreamStructureBorrow, d.limits.downstreamOutcomeWait]);
+    for (const k of NOT_CARRIED) expect(got.contact[k], k).toBe(d.contact[k]);
+    // What is not carried is every field of the block that the wire's layout does not name: 14 are carried, 18 are not.
+    expect(Object.keys(d.contact)).toHaveLength(14 + NOT_CARRIED.length);
+    // AND THE SENDER READS ITS OWN: a session made with the rehearsal's document has its budget's cap and time from it.
+    expect(budgetOptionsOf(stated.limits)).toMatchObject({ structureBorrowSeconds: 12, outcomeWaitSeconds: 2 });
   });
 
   it('resync: forwarded to the universe, counted by its reason, and limited in the seat window (one dropped by the rate is said as `seat`)', () => {
