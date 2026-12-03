@@ -267,7 +267,10 @@ describe('after a restart a flight in progress is held for its pilot (15.4; requ
   rule('restart.pilotHold', 'ON A SHARED CLOCK, two pilots in one island, one who resumes after 12 s and one after 20 s: the shared clock runs on through the restart, the island is behind on a clock of its own AT ONCE, held, and does not move until the LAST of its pilots is back; then it steps at 1x from the recovered tick with both aboard', async () => {
     const rg = await hostRig(undefined, { padDuties: false });
     rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
-    rg.ship('beta', 'bob', { x: 0, y: 150, z: 0 }, v3.zero(), FERRY);
+    // (BESIDE alpha, not ahead of it: request universe-directory-22, contact-docking's builder 2. +Y is the ferry's
+    // thrust axis; 150 m ahead on it, alpha's burn of ten seconds flew it INTO beta, and since vessel-to-vessel
+    // contact is real (the pair pass, c6404a10) that is a crash: twelve `impact` fates where this case expects none.)
+    rg.ship('beta', 'bob', { x: 150, y: 0, z: 0 }, v3.zero(), FERRY);
     rg.seat('ann', 'alpha');
     rg.seat('bob', 'beta');
     await rg.fly(2);

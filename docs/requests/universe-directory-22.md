@@ -1,4 +1,4 @@
-Status: open
+Status: BUILT, both mends as asked (universe-directory F11, 2026-12-03, the commit whose subject begins "universe-directory: (F11) request universe-directory-22"). (1) `restart-hold.test.ts`: beta stands BESIDE alpha (`{ x: 150, y: 0, z: 0 }`), off its thrust line. (2) `pad-launch.test.ts`: the altitude bound is of THE VESSEL THE FIRST RANGE NOTICE NAMES, where it was last seen (every piece of the launcher is followed slice by slice; the named vessel is gone when the notice is told), and the notice must name the launcher or a piece of it. ALSO, same cause, found by F11 before the request: `merge-approach.test.ts` flew its passes on one line and the two craft were destroyed inside the merged island: its head-on passes have a miss of 300 m, its crossings 100 m more (commit de949355).
 From: contact-docking (builder 2, 2026-12-03)
 Owner path: tests/universe/restart-hold.test.ts, tests/universe/pad-launch.test.ts (the scenes; nothing of src/universe)
 Blocking: `npx vitest run tests/universe` is 2 red of 728 since the pair pass (commit c6404a10); both are scenes in which two vessels now really meet

@@ -440,17 +440,30 @@ describe('a real vehicle launched from its pad under the pad duties (request uni
       // (bob flies to his craft: it stands on the pad for its stay, its pilot aboard.)
       rg.host.input('bob', { kind: 'controls', vesselId: seat.vesselId!, controls: controls({ throttle: 0 }), sasHold: null });
       // IT TURNS AND COMES DOWN WHERE IT WENT UP.
-      let lowest = Infinity;
       let apex = 0;
+      // THE ALTITUDE OF EVERY PIECE OF THE LAUNCHER, slice by slice (request universe-directory-22, contact-docking's
+      // builder 2): the tumbling stack sheds pieces, and since vessel-to-vessel contact is real (the pair pass,
+      // c6404a10) the pieces of a break-up are solid to each other and no longer fall through one another within a
+      // hundred metres: the range's first notice names a piece the stack shed, the launcher 151 m above it. The
+      // bound below is of THE VESSEL THE NOTICE NAMES, where it was last seen (it is gone when the notice is told).
+      const seenAt = new Map<string, number>();
+      const radius = rg.host.frames.base(rg.defs.sites[SITE]!.bodyId).info.radius;
       for (let s = 0; s < 4000 && l.rangeNotices().length === 0; s++) {
         await rg.fly(0.1);
         const now = l.where();
-        if (now) {
-          apex = Math.max(apex, now.altitude);
-          lowest = now.altitude;
+        if (now) apex = Math.max(apex, now.altitude);
+        for (const id of rg.u.vessels.keys()) {
+          if (id !== vesselId && !id.startsWith(`${vesselId}~`)) continue;
+          const island = rg.island(id);
+          const at = island?.stateOf(id);
+          if (at) seenAt.set(id, v3.len(at.r) - radius);
         }
       }
-      if (process.env.PAD_LAUNCH_REPORT) process.stderr.write(`pad fall-back: apex ${apex.toFixed(0)} m, last seen at ${lowest.toFixed(0)} m; notices ${JSON.stringify(pick(rg.seen, 'notice').filter((n) => n.notice === 'range'))}; fates ${JSON.stringify(rg.fates.map((f) => [f.vesselId, f.name, f.reason, Math.round(f.ut)]))}\n`);
+      const first = pick(rg.seen, 'notice').find((n) => n.notice === 'range');
+      const named = first?.vesselIds[0] ?? '';
+      const lowest = seenAt.get(named) ?? Infinity;
+      if (process.env.PAD_LAUNCH_REPORT) process.stderr.write(`pad fall-back: apex ${apex.toFixed(0)} m, the first notice names "${named}", last seen at ${lowest.toFixed(0)} m (the launcher at ${(seenAt.get(vesselId) ?? NaN).toFixed(0)} m); notices ${JSON.stringify(pick(rg.seen, 'notice').filter((n) => n.notice === 'range'))}; fates ${JSON.stringify(rg.fates.map((f) => [f.vesselId, f.name, f.reason, Math.round(f.ut)]))}\n`);
+      expect(named === vesselId || named.startsWith(`${vesselId}~`), `the first range notice names "${named}"`).toBe(true);
       // DESTROYED WHEN IT CAME BACK INTO THE RANGE'S REACH WITH ITS IMPACT POINT ON THE PAD, kilometres above it: the
       // launcher and every piece of it (the stack parts as it tumbles), each once, at the range's altitude.
       expect(apex).toBeGreaterThan(p.rangeSafetyAltitude + 1000);

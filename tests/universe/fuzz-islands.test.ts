@@ -774,7 +774,9 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     expect(shared.counts.get('reservation granted') ?? 0).toBeGreaterThan(SEQUENCES);
     expect(shared.counts.get('U5 pairs') ?? 0).toBeGreaterThan(0);
     expect(denied.length).toBeGreaterThan(8);
-  }, 1_800_000);
+    // (The gate's lane, 3,000 sequences on the live library: 1,933 s and 33 minutes of a loaded machine in two
+    // builders' gates, DONE with 0 failed and red on a limit of 30 minutes. Two hours, as the restore lane has.)
+  }, 7_200_000);
 
   // MENDED BY THE FIX ROUND (found by seed 238): a copy beside a RESERVED COPY is measured against every other
   // member of its island, as the island measures it (`claims.nearestOther`, `hangsTogether`; the rule tests are
