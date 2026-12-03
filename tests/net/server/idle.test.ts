@@ -13,25 +13,37 @@
  *
  *   STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_IDLE_RELEASE_S=20 npm run stack -- --fresh -- npx vitest run tests/net/server/idle.test.ts
  *
- * NOT IN IT (docs/handoff/server-persistence.md): the light level (no isolate), a fate inside the spell, an
- * expiry that fell due in it, the pinned image's cgroup number. The numbers: out/scratch/server-persistence/idle.json.
+ * AN EXPIRY THAT FELL DUE DURING THE SPELL IS APPLIED BEFORE THE FIRST DOCUMENT IS ANSWERED (the idle row's last
+ * sentence), with `IDLE_EXPIRY=1` ON THE STAGING RULES (their retention table runs 1,440 times faster: 120 s for
+ * what is nobody's, 5 s for debris): when the last pilot has left, THE SEEDING STEP (`POST /ops/seed`) parks a
+ * ship of nobody's, an assembly of three craft of nobody's (both by value) and a piece of debris; the shard
+ * rests with them; after the spell, in which nobody asked, they are still rows; the first `live.json` is
+ * answered WITHOUT them, the sweep having run first, each gone with reason `expired`; the shard is still at rest:
+ *
+ *   STACK_NAME=fsp-server-persistence NET=1 IDLE_EXPIRY=1 IDLE_SPELL_S=150 STACK_GAME_IDLE_RELEASE_S=20 npm run stack -- --fresh --rules=staging -- npx vitest run tests/net/server/idle.test.ts
+ *
+ * NOT IN IT (docs/handoff/server-persistence.md): the light level (no isolate), a fate inside the spell, the
+ * pinned image's cgroup number. The numbers: out/scratch/server-persistence/idle.json (idle-expiry.json with `IDLE_EXPIRY=1`).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { decodeDocument } from '@/net';
 import { loadLibrary, repoRoot } from '../../../tools/sim/realWorld';
 import { WireClient } from './client';
-import { ops, SCENARIO, type Ops } from './script';
+import { lastLogged, ops, SCENARIO, seed, type Ops } from './script';
 import { endpoints, servedCommit, sleep, until } from './stack';
 
 const SPELL_S = Number(process.env.IDLE_SPELL_S ?? 60);
 const RELEASE_S = Number(process.env.STACK_GAME_IDLE_RELEASE_S ?? 600);
+/** The expiry part: seeded vessels of nobody's whose retention ends inside the spell (the staging rules). */
+const EXPIRY = process.env.IDLE_EXPIRY === '1';
 const mb = (bytes: number): number => Math.round((bytes / 2 ** 20) * 10) / 10;
 
 describe('the idle state at the warm level: combined shape, host stack', () => {
   it('the shard rests after the interval; no tick timer, the launch bodies\' pyramids alone; CPU and working set over the spell; the first Deploy after it', async () => {
     const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, one isolate, idleLevel warm', commit: servedCommit(), idleReleaseS: RELEASE_S, spellS: SPELL_S };
-    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', SPELL_S >= 600 ? 'idle-600.json' : 'idle.json');
+    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', EXPIRY ? 'idle-expiry.json' : SPELL_S >= 600 ? 'idle-600.json' : 'idle.json');
     const write = (): void => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
@@ -81,6 +93,23 @@ describe('the idle state at the warm level: combined shape, host stack', () => {
     // EVERYBODY LEAVES. Nothing flies, nobody is connected, and when no vessel is on a clock any more the interval runs.
     await leave(one);
     await leave(two);
+    // THE FIXTURES OF THE EXPIRY PART, seeded when the last socket has closed (no session is open from here on, so
+    // nothing sweeps until a document is asked for): a ship and a three-craft assembly of nobody's, by value on an
+    // orbit of the launch body, and a piece of debris.
+    let seeded: { vesselId: string; craftIds: string[]; kind: string }[] = [];
+    if (EXPIRY) {
+      expect(first.rules?.id, 'IDLE_EXPIRY=1 needs the staging rules (--rules=staging): their retention ends inside a spell').toBe('staging');
+      expect(SPELL_S, 'the spell must outlast what is nobody\'s (120 s on the staging rules)').toBeGreaterThanOrEqual(130);
+      const at = (nu: number): { bodyId: string; periapsisAltitude: number; apoapsisAltitude: number; inclinationDeg: number; lanDeg: number; argPeDeg: number; trueAnomalyDeg: number } => ({ bodyId: site.bodyId, periapsisAltitude: 400_000, apoapsisAltitude: 400_000, inclinationDeg: 20, lanDeg: 0, argPeDeg: 0, trueAnomalyDeg: nu });
+      seeded = await seed([
+        { form: 'vehicles', orbit: at(0), crafts: [{ vehicleId: 'solstice-kestrel', stagesAlreadyFired: 4, ownerId: null, name: 'Parked' }] },
+        { form: 'vehicles', orbit: at(60), crafts: [{ vehicleId: 'solstice-atoll', stagesAlreadyFired: 4, ownerId: null }, { vehicleId: 'solstice-kestrel', stagesAlreadyFired: 4, ownerId: null }, { vehicleId: 'solstice-pelican', stagesAlreadyFired: 4, ownerId: null }] },
+        { form: 'row', kind: 'debris', crafts: [{ vehicleId: 'solstice-kestrel', ownerId: null, command: false, name: 'Stage' }], massKg: 800, radius: 2, at: { orbit: at(120) } },
+      ]);
+      expect(seeded.map((s) => s.kind)).toEqual(['ship', 'assembly', 'debris']);
+      expect(seeded[1]!.craftIds).toHaveLength(3);
+      report.seeded = seeded;
+    }
     const tLeft = performance.now();
     let last: Ops = await ops();
     await until('the shard at rest', async () => ((last = await ops()), last.universe?.resting === true), (RELEASE_S + 900) * 1000, 2_000);
@@ -112,6 +141,38 @@ describe('the idle state at the warm level: combined shape, host stack', () => {
     // NO TICK TIMER: a control tick is 33 ms; the passes of the spell are the heartbeat's and the two readings'.
     expect(passes).toBeLessThanOrEqual(Math.ceil(seconds / 5) + 6);
     expect(cpuS / seconds, 'the game process at rest, vCPU').toBeLessThan(0.02);
+
+    if (EXPIRY) {
+      // AFTER THE SPELL, NOBODY HAVING ASKED: every seeded vessel is still a row, each past its date, and no sweep ran for a document.
+      const ids = seeded.map((s) => s.vesselId).sort();
+      const rowsBefore = (end.universe!.rows ?? []).filter((r) => ids.includes(r.id));
+      expect(rowsBefore.map((r) => r.id).sort()).toEqual(ids);
+      for (const r of rowsBefore) {
+        expect(r.crafts.every((c) => c.name.endsWith('(seeded)'))).toBe(true);
+        expect(r.expiry.atWallMs, `${r.id} is past its date`).toBeLessThan(Date.now());
+      }
+      const docs0 = end.universe!.documents!;
+      expect(docs0.sweeps, 'no document was asked for since the seeding, so none swept').toBe(rest.universe!.documents!.sweeps);
+      // THE FIRST DOCUMENT, the census of the sphere they are in: answered WITHOUT them.
+      const tDoc = performance.now();
+      const res = await fetch(`${endpoints().pub[0]}/census/${site.bodyId}`);
+      expect(res.status).toBe(200);
+      const census = decodeDocument(new Uint8Array(await res.arrayBuffer()));
+      const docMs = performance.now() - tDoc;
+      if (!census.ok || census.document.type !== 'censusSnapshot') throw new Error('the census of the launch body did not decode as a snapshot');
+      expect(census.document.entries.filter((e) => ids.includes(e.vesselId))).toEqual([]);
+      const swept = await ops();
+      expect(swept.universe!.documents).toMatchObject({ asked: docs0.asked + 1, sweeps: docs0.sweeps + 1, swept: docs0.swept + 3 });
+      expect((swept.universe!.rows ?? []).filter((r) => ids.includes(r.id))).toEqual([]);
+      // Each with its reason, said by the shard and written: the batch left with the answer (the store's sequence moved).
+      const said = lastLogged('sweep-before-document') as { removed: { vesselId: string; reason: string }[] };
+      expect(said.removed.map((r) => `${r.vesselId}:${r.reason}`).sort()).toEqual(ids.map((id) => `${id}:expired`).sort());
+      expect(swept.store.durableSeq).toBeGreaterThan(end.store.durableSeq);
+      // The document did not wake the ground.
+      expect(swept.universe!.resting).toBe(true);
+      report.expiry = { rules: first.rules, removed: said.removed, firstDocumentMs: Math.round(docMs), rowsBeforeTheDocument: rowsBefore.map((r) => ({ id: r.id, kind: r.kind, rule: r.expiry.rule, pastItsDateByS: Math.round((Date.now() - r.expiry.atWallMs!) / 1000) })), stillResting: swept.universe!.resting };
+      write();
+    }
 
     // THE FIRST DEPLOY AFTER THE SPELL, on the pad the first pilot left.
     const after = await deploy('IDLEC', pads[2] ?? pads[0]!);

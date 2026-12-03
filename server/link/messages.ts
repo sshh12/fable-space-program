@@ -36,7 +36,49 @@ export type ToShard =
    * `census` of the sphere `soi` -> `CensusAnswer` (the delta from `since` when that base is still kept, else
    * the snapshot). THE EXPIRY SWEEP RUNS FIRST when it is due (6.2), and a resting shard answers without its ground.
    */
-  | { t: 'ask'; id: number; what: 'islands' | 'state' | 'live' | 'status' | 'census'; soi?: string; since?: number | null };
+  | { t: 'ask'; id: number; what: 'islands' | 'state' | 'live' | 'status' | 'census'; soi?: string; since?: number | null }
+  /**
+   * THE SEEDING STEP (the operator's, behind the operator switch: `POST /ops/seed`): fixtures no flight over the
+   * wire can make today, entered at the live tick and MARKED SEEDED (`../shard/seed.ts`). Answered by `answer`
+   * with the same `id` and a `SeedAnswer`.
+   */
+  | { t: 'seed'; id: number; seeds: Seed[] };
+
+/** An orbit about a body as a scenario states one (`ScenarioStart` of kind `orbit`, without its kind). */
+export interface SeedOrbit {
+  bodyId: string;
+  periapsisAltitude: number;
+  apoapsisAltitude: number;
+  inclinationDeg: number;
+  lanDeg: number;
+  argPeDeg: number;
+  trueAnomalyDeg: number;
+}
+
+/**
+ * ONE SEEDED VESSEL. `vehicles`: built BY VALUE from vehicles of the library on an orbit (one craft: a parked
+ * ship; several: docked by value on their free ports of one type, in the order given: a parked assembly), held
+ * by the host like every vessel a pilot left parked. `row`: a row of the directory alone (a piece of debris, a
+ * wreck, a fragment, an object far out: nothing a vehicle of the library is), on an orbit or at a stated place
+ * (`r` and `v` in the body's inertial frame, m and m/s; for `landed` rows `r` is latitude and longitude in rad
+ * and altitude in m and `v` is zero). `ownerId` is an account id or null (nobody's).
+ */
+export type Seed =
+  | { form: 'vehicles'; orbit: SeedOrbit; crafts: { vehicleId: string; stagesAlreadyFired: number; ownerId: string | null; name?: string }[] }
+  | {
+      form: 'row';
+      kind: 'ship' | 'assembly' | 'debris' | 'wreck';
+      crafts: { vehicleId: string; ownerId: string | null; command: boolean; name?: string }[];
+      massKg: number;
+      radius: number;
+      at: { orbit: SeedOrbit } | { bodyId: string; landed: boolean; r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } };
+    };
+
+/** What the seeding step made, in the order asked: the vessel and its craft, or why not. */
+export interface SeedAnswer {
+  tick: number;
+  made: ({ ok: true; vesselId: string; craftIds: string[]; kind: string; clockId: string | null } | { ok: false; error: string })[];
+}
 
 /** What the directory states for `live.json`: the document without what the publisher adds (`pollAfterS`, the lobby's name and cap). */
 export interface LiveAnswer {

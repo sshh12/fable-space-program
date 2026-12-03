@@ -38,7 +38,7 @@ import { LeaseLost, PgStore } from '../db/store';
 import { Gateway } from '../gate/gateway';
 import { Meter } from '../meter';
 import { Accounts } from '../gate/identity';
-import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, ShardMetrics, StatusAnswer, ToShard } from '../link/messages';
+import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, Seed, SeedAnswer, ShardMetrics, StatusAnswer, ToShard } from '../link/messages';
 import { metricsText, opsText, triggersOf, type BudgetLine } from '../ops';
 import { Publisher, type DocumentSource } from '../pub/publisher';
 import { ShardHost } from '../shard/host';
@@ -371,6 +371,20 @@ const gameRole = {
         });
         shard.send({ t: 'ask', id, what, ...more }, true);
       });
+    /** THE SEEDING STEP (server/shard/seed.ts), answered like a question; a seed of several craft is built by value and may take a moment. */
+    const seed = (seeds: Seed[]): Promise<SeedAnswer> =>
+      new Promise((resolve, reject) => {
+        const id = nextAsk++;
+        const timer = setTimeout(() => {
+          asks.delete(id);
+          reject(new Error('the shard did not answer in 30 s'));
+        }, 30_000);
+        asks.set(id, (data) => {
+          clearTimeout(timer);
+          resolve(data as SeedAnswer);
+        });
+        shard.send({ t: 'seed', id, seeds }, true);
+      });
 
     // THE ONE PUBLISHER AND THE API'S PUBLIC ROUTES (13.1, 16.1): in `game` the directory that builds a document
     // is the shard's isolate, asked over the role link; the publisher caches, stretches and bounds.
@@ -613,6 +627,21 @@ const gameRole = {
           }
           log.warn('bulk-accounts', { asked: body.accounts.length, made: made.filter((m) => !(m as { error?: string }).error).length });
           return send(res, 200, { accounts: made });
+        }
+        if (p === '/ops/seed' && req.method === 'POST') {
+          // THE SEEDING STEP: fixtures no flight over the wire can make (a parked ship, a parked assembly, a piece of
+          // debris), marked seeded. Refused unless the operator switch is on: never on production.
+          if (!settings.operatorSwitch) return send(res, 403, { error: 'the operator switch is off' });
+          if (state !== 'active') return send(res, 503, { error: 'standby' });
+          const body = (await readJson(req, 1_000_000).catch(() => undefined)) as { seeds?: unknown } | undefined;
+          if (!body || !Array.isArray(body.seeds) || body.seeds.length === 0 || body.seeds.length > 500) return send(res, 400, { error: 'seeds: [{ form: "vehicles" | "row", ... }] is needed (at most 500)' });
+          try {
+            const answer = await seed(body.seeds as Seed[]);
+            log.warn('seeded', { asked: body.seeds.length, made: answer.made.filter((m) => m.ok).length, tick: answer.tick });
+            return send(res, 200, answer);
+          } catch (e) {
+            return send(res, 504, { error: (e as Error).message });
+          }
         }
         if (p === '/ops/admission' && req.method === 'POST') {
           // THE ADMISSION CAP LIFTED OR SET AT RUN TIME (a rehearsal's compute ramps). Refused unless the operator switch is on.

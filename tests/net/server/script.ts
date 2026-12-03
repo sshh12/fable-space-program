@@ -17,7 +17,7 @@ import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { PILOT_ACCOUNT } from '@/session/api';
 import type { UniverseHost } from '@/universe/host';
 import { controlsOfWire } from '@/universe/messages';
-import type { ShardMetrics } from '../../../server/link/messages';
+import type { Seed, SeedAnswer, ShardMetrics } from '../../../server/link/messages';
 import { createRealTerrain, loadLibrary, openSession, repoRoot } from '../../../tools/sim/realWorld';
 import { withScenario } from '../../unit/session/fixtures';
 import type { WireClient } from './client';
@@ -49,7 +49,31 @@ export interface Ops {
   memory: { rssBytes: number; heapUsedBytes: number; arrayBuffersBytes: number };
   cpu: { user: number; system: number };
   islands: { islandId: string; tick: number; hash: string; held: boolean; behind: boolean; members: string[]; pilots: { accountId: string; connected: boolean }[] }[] | null;
-  universe: { liveTick: number; upMs: number; resting?: boolean; heldSites?: string[]; nextDueUpMs?: number | null; vessels?: number } | null;
+  universe: {
+    liveTick: number;
+    upMs: number;
+    resting?: boolean;
+    heldSites?: string[];
+    nextDueUpMs?: number | null;
+    vessels?: number;
+    passive?: number;
+    documents?: { asked: number; sweeps: number; swept: number };
+    sweepsInPass?: number;
+    seeded?: string[];
+    rows?: { id: string; kind: string; status: string; clockId: string | null; islandId: string | null; pad: string | null; anchor: string | null; expiry: { atWallMs: number | null; rule: string; reasonText: string }; crafts: { craftId: string; ownerId: string | null; name: string; command: boolean }[] }[];
+    pilots?: { accountId: string; connected: boolean; vesselId: string | null; clockId: string | null }[];
+  } | null;
+}
+
+/** THE SEEDING STEP over the operator's route (`POST /ops/seed`, behind the operator switch; server/shard/seed.ts): the vessels made, in the order asked. */
+export async function seed(seeds: Seed[]): Promise<{ vesselId: string; craftIds: string[]; kind: string }[]> {
+  const res = await fetch(`${endpoints().api[0]}/ops/seed`, { method: 'POST', headers: { 'x-ops-token': stackState().control!.token, 'content-type': 'application/json' }, body: JSON.stringify({ seeds }) });
+  if (res.status !== 200) throw new Error(`/ops/seed answered ${res.status}: ${await res.text()}`);
+  const answer = (await res.json()) as SeedAnswer;
+  return answer.made.map((m, i) => {
+    if (!m.ok) throw new Error(`seed ${i} was not made: ${m.error}`);
+    return { vesselId: m.vesselId, craftIds: m.craftIds, kind: m.kind };
+  });
 }
 
 export async function ops(): Promise<Ops> {

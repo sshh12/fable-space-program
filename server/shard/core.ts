@@ -39,7 +39,7 @@ import type { Vessel } from '@/sim/vessel';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
 import { restoreHost, UniverseHost, type SeatInput } from '@/universe/host';
-import { sweep, sweepDue } from '@/universe/expiry';
+import { anchorCraft, expiryOf, sweep, sweepDue } from '@/universe/expiry';
 import { CensusBook, clockMessageOf, commandResultOf, controlsOfWire, HostMessages, islandNumber, nameInfoOf, padsMessageOf, presenceOf, rulesOf, shipsOf, timeResultOf, type SessionKey } from '@/universe/messages';
 import { padsOf } from '@/universe/pads';
 import type { VehicleFacts, VesselRec } from '@/universe/records';
@@ -48,6 +48,7 @@ import { restoreUniverse, Universe } from '@/universe/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
 import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, LobbyFacts, ShardMetrics, StatusAnswer, ToShard } from '../link/messages';
 import { homeGround, ShardGround, type PadGround } from './ground';
+import { seedVessels } from './seed';
 
 export interface ShardSettings {
   /** The rule set of the lobby, by its id in the library (`RULES`); `default` without a file is the contract's defaults. */
@@ -172,6 +173,8 @@ const SLOW_VALUES = 24;
 /** The lines `live.json` carries of the feed ticker (the newest), and how many builds of a sphere's census are kept for deltas. */
 const TICKER_LINES = 50;
 const CENSUS_KEEP = 64;
+/** How many rows of the directory the operator's state shows. */
+const ROWS_SHOWN = 200;
 /** How many of an account's newest lever samples are remembered by the host's number (five seconds of sixty a second: the input buffer's span). */
 const HOST_SEQS_KEPT = 300;
 /** The commands of a seat the island executes (`IslandCommand`); the rest of `WireCommand` has no mechanics yet (contact-docking). */
@@ -239,6 +242,10 @@ export class ShardCore {
   private readonly ticker: FeedEvent[] = [];
   /** Public documents answered, and the sweeps that ran before one (6.2) with what they removed. */
   private readonly documents = { asked: 0, sweeps: 0, swept: 0 };
+  /** Sweeps the shard ran in a pass because a session was open and one was due (6.2). */
+  private readonly sweeps = { inPass: 0 };
+  /** The vessels the seeding step of this process's life made (`./seed.ts`; their craft carry the mark in their names for good). */
+  private readonly seeded: string[] = [];
 
   constructor(private readonly deps: ShardDeps) {
     this.time = new PassTime(deps.now, deps.wall);
@@ -690,6 +697,13 @@ export class ShardCore {
       case 'ask':
         this.say({ t: 'answer', id: m.id, data: m.what === 'islands' ? this.islandLines() : m.what === 'state' ? this.state() : this.document(m) });
         return;
+      case 'seed': {
+        // THE SEEDING STEP (`./seed.ts`; the operator switch is the process's to check): refused while frozen.
+        const answer = this.frozen ? { tick: Math.ceil(this.u.liveTick()), made: m.seeds.map(() => ({ ok: false as const, error: 'the universe is frozen' })) } : seedVessels({ defs: this.deps.defs, u: this.u, host: this.host, log: this.deps.log }, m.seeds);
+        for (const made of answer.made) if (made.ok) this.seeded.push(made.vesselId);
+        this.say({ t: 'answer', id: m.id, data: answer });
+        return;
+      }
       case 'start':
         return;
     }
@@ -712,7 +726,7 @@ export class ShardCore {
       this.documents.sweeps++;
       this.documents.swept += sweptNow;
       u.flush();
-      if (sweptNow > 0 || report.accountsDeleted.length > 0) this.deps.log('sweep-before-document', { what: m.what, removed: report.removed, accountsDeleted: report.accountsDeleted.length });
+      if (sweptNow > 0 || report.lapsed.length > 0 || report.pressured.length > 0) this.deps.log('sweep-before-document', { what: m.what, removed: report.removed, lapsed: report.lapsed, pressured: report.pressured.length, accountsDeleted: report.accountsDeleted.length });
     }
     if (m.what === 'census') {
       const soi = m.soi ?? '';
@@ -741,7 +755,15 @@ export class ShardCore {
     const u = this.u;
     return {
       documents: { ...this.documents },
+      sweepsInPass: this.sweeps.inPass,
+      seeded: [...this.seeded],
       passive: u.passiveCount,
+      // (The rows that are not tombstones, with what the expiry rules look at: an operator's and a suite's reading; the first `ROWS_SHOWN` by id.)
+      rows: [...u.vessels.values()]
+        .filter((rec) => rec.status !== 'tombstone')
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .slice(0, ROWS_SHOWN)
+        .map((rec) => ({ id: rec.id, kind: rec.kind, status: rec.status, clockId: rec.clockId, islandId: rec.islandId, pad: rec.pad ?? null, anchor: rec.crafts.length > 1 ? anchorCraft(u, rec)?.craftId ?? null : null, expiry: expiryOf(u, rec), crafts: rec.crafts.map((c) => ({ craftId: c.craftId, ownerId: c.ownerId, name: c.name, command: c.command })) })),
       upMs: this.time.upMs(),
       liveTick: u.liveTick(),
       frozen: this.frozen,
@@ -944,7 +966,7 @@ export class ShardCore {
     // and ahead of the directory's earliest timer (6.2: "a worker and the terrain it needs are ready 60 s before it").
     if (!this.ground.awake) {
       const due = this.u.nextDueUpMs();
-      if (this.inbox.some((m) => m.t === 'open' || m.t === 'client' || m.t === 'lost') || (due !== null && due - up <= lead)) {
+      if (this.inbox.some((m) => m.t === 'open' || m.t === 'client' || m.t === 'lost' || m.t === 'seed') || (due !== null && due - up <= lead)) {
         await this.ground.wake();
         this.quietSinceUp = null;
         this.deps.log('ground-awake', { ms: Math.round(this.ground.counts.lastWakeMs), forTimer: due !== null && due - up <= lead });
@@ -957,6 +979,15 @@ export class ShardCore {
     if (!this.frozen && this.ground.awake) {
       const tStep = this.deps.now();
       await this.host.runAwaited({ upMs: up });
+      // THE EXPIRY SWEEP WHILE A SESSION IS OPEN (6.2: it "is skipped while no session is open and no public document
+      // is requested"): the universe runs it after an island's step, at a connect, a spawn and a census; a pilot in
+      // the menu with nothing in the air is none of those, and what was past its date stood in My Ships until
+      // somebody flew. When it is due and anybody is connected, it runs in the pass.
+      if (this.sessions.size > 0 && sweepDue(this.u)) {
+        const report = this.u.sweepIfDue();
+        this.host.settle();
+        if (report) this.sweeps.inPass++;
+      }
       this.totals.stepMs += this.deps.now() - tStep;
     }
     // AN INPUT THAT WAS QUEUED FOR ITS TICK AND WHOSE VESSEL LEFT ITS ISLAND BEFORE IT IS NEVER APPLIED (request
