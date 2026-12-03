@@ -4,13 +4,13 @@
 review 1 found them, on the live 32 bodies: its own cases pass as they were written, and the attacks made here
 found no state in which the clock is held for good by mistake, no vessel missing from the snapshot, no hold
 left at the terrain authority by a disposed session. The flight did not move. The conditions are one defect
-that the cure itself opened and four smaller ones; none of them stops a package from starting.
+on the road the cure itself built and five smaller ones; none of them stops a package from starting.
 
 - **The condition that is a defect of the round (finding 1, MAJOR, universe-directory's file):** a move-in that
   had to wait is made OUTSIDE the host's hand-over hold, so the body is given back and read again. The body of
   a craft whose seat was taken while it loaded is read TWICE (253 tiles against 126), and a seat left and taken
   again in one turn costs a whole load although the body was in memory (129 tiles against 0). The session's
-  clock stands for that second load. Three lines in `UniverseHost.moveInWaiting`.
+  clock stands for that second load. One statement of `UniverseHost.moveInWaiting`, tried here on a scratch copy.
 - `bodies-activation`'s successors: yes. Under a REFUSAL the time strip says the wrong sentence after any seat
   change (finding 2).
 - `app-integration-1`: yes. Its launch flow meets findings 3 and 4 (`cancelSpawn` beside a craft that was never
@@ -23,11 +23,11 @@ that the cure itself opened and four smaller ones; none of them stops a package 
   and gone when it is gone (section 2.2).
 - `netcode-client`, `server-persistence`: yes. Finding 1 is in `UniverseHost`, which a shard runs too.
 
-Independent review, 2026-12-03, from 08:50 UTC. Reviewed: the round's commits 318e3b4e, 69f2a7be, ea6c77a9,
-0157e86d and universe-directory's 2f541462, on the tree at e634f125 and after (HEAD moved to c86bbcf4 under
-the review; `git diff --stat e634f125 c86bbcf4 -- src/session src/universe src/sim src/core/contracts/session.ts
-src/core/contracts/sim.ts labs/bench src/app` is empty: nothing this review reads changed). Nothing in the
-repository was changed but this file. Scratch (the cases, the logs named below, two exports of old sources)
+Independent review, 2026-12-03, 08:50 to 09:50 UTC. Reviewed: the round's commits 318e3b4e, 69f2a7be, ea6c77a9,
+0157e86d and universe-directory's 2f541462, on the tree at e634f125 and after (HEAD moved under the review,
+to 9291ccd7 at its end; `git diff --stat e634f125 9291ccd7 -- src/session src/universe src/sim
+src/core/contracts/session.ts src/core/contracts/sim.ts labs/bench src/app` is empty: nothing this review
+reads changed). Nothing in the repository was changed but this file. Scratch (the cases, the logs named below, three exports of sources)
 is under `out/scratch/review-session-switch-2/` (git-ignored): `cases/*.test.ts` run with `npx vitest run
 --config out/scratch/review-session-switch-2/vitest.config.ts <file>`, several in one slot through
 `scripts/run.mjs`, every heavy command through `tools/dev/heavy.mjs`, one at a time. THE CASES FLY THE LIVE
@@ -36,8 +36,9 @@ the staged overlay (`loadLibraryOver()`), whose bodies are byte for byte the liv
 data/staged/bodies data/defs/bodies`: no difference). **Timings are provisional**: two to three jobs of other
 builders ran beside every measurement; the step cost (section 5) states the load at each run.
 
-STATE OF THIS FILE: sections 1 and 2 are complete. Sections 3 to 6 are filled as their runs end; what is
-still open is named at the head of each.
+STATE OF THIS FILE: complete. Section 6 (the browser) was NOT FLOWN by this review: the GPU slot was held by
+the proof batches of the activation and of another builder at every look (08:50, 09:07, 09:13, 09:24, 09:42,
+09:45, 09:49 UTC); what those batches say of the session's pages is quoted there as other people's runs.
 
 ---
 
@@ -80,8 +81,13 @@ wrong is the claim, and what the next packages would build on it. A shard's rest
 "made by the first look after the restore") takes the same road.
 
 **Smallest cure.** In `moveInWaiting`, the move-in under the host's hold:
-`this.handingOver(at.object.bodyId, () => this.moveIn(h, vesselId, h.island.tick))`. The test is the scratch
-case: the reads of R1 equal R1c's, R2 reads nothing, `loadedBodies()` never loses the body.
+`this.handingOver(at.object.bodyId, () => this.moveIn(h, vesselId, h.island.tick))`. TRIED, on a scratch copy
+of src/universe of HEAD with that one statement (`cure/`, `vitest.cure.config.ts`, `logs/cure.log`; no tracked
+file was touched): R1 reads 127 tiles of Callisto against the control's 126 (the one more is the disc under
+the craft) and `loadedBodies()` never loses the body; R2 reads 0 and the clock stands in 2 frames instead of
+25; case G flies with the tiles still shut; the 18 seat cases, tests/unit/session/seatAwaited.test.ts and
+tests/universe/lazy-terrain.test.ts pass on it (35 tests). The test is the scratch case with the reads as
+its assertion.
 
 ### 2. MINOR (src/session; the mechanism is older, the sentence is the round's): under a refusal the time strip keeps the sentence of the last state change: after a seat is taken on a craft whose body the authority REFUSED it says "it can be flown when the ground is in", for good
 
@@ -113,7 +119,7 @@ second turn on; `awaitSessionTerrain` ends.)
 **Why it matters.** The refusal's sentence is the only one that tells the player what to do ("held: mercury").
 A player who takes the seat of the refused craft is told to wait for ground that never comes.
 
-**Smallest cure.** The `held` getter touches the session when `terrainRefusal() !== null` changes (as it does
+**Smallest cure (not tried).** The `held` getter touches the session when `terrainRefusal() !== null` changes (as it does
 for `held` and `grounded`), or `blocks()` states the 'held' sentence from `heldFor()` at every build; and the
 sentence of a slot that is being asked again after a refusal stays the refusal (`Hold.refusal` is kept while
 'loading': terrainPolicy.ts:189). The scratch case's counts are the test.
@@ -180,6 +186,12 @@ can be seated in and the snapshot NAMES it (the camera chases it, the read-outs 
 answers "No vessel", the directory seats nobody). And a pilot who left her seat is seated by the session in a
 surviving ship: with the levers her frame loop still holds, that ship burns.
 
+### 8. MINOR (tests/universe, universe-directory's): the test that went red in the builder's run needs four fifths of its limit when it runs alone
+
+`adversarial-islands.test.ts:242` (the 65th vessel; limit 30 s): 21.8 to 24.6 s alone on HEAD, 23.4 to 24.8 s
+on the universe before the rider (section 1b). The red was the load, and it will come back with the load.
+Cure: a limit of its own, or fewer steps.
+
 ---
 
 ## 1. The gate on HEAD, live 32 bodies (item 1)
@@ -188,11 +200,27 @@ surviving ship: with the levers her frame loop still holds, that ship burns.
 |---|---|---|
 | The mission | `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission` on e634f125 (`logs/mission-1.log`; uncommitted in the tree: docs/handoff/universe-directory.md only) | **38 of 39**, 202 s (the flight 143 s). The one red is `full-mission.test.ts:526:151`, the golden's two tile-identity lines, AFTER lines 524 and 525 (the step count, the state hash) passed. `out/mission/nominal.json` (written 08:56:16 UTC by this run): hash **`d534fd6218d2189d`**, **596,915 steps**, 65,670 rails advances. `MISSION_UPDATE_GOLDEN` not set; tests/mission not edited |
 | The session's gate (hand-off 10.7, command 2) | `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` on e634f125 (`logs/gate2.log`; uncommitted then: three files of src/net and tests/net, another builder's) | **88 files, 792 of 792**, 785 s beside two jobs |
-| tests/universe (command 3) | `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/universe tests/universe tests/unit/sim-vessel/trajectory-fixtures tools/dev/guard-pins.test.ts` on e19c118a (`logs/universe.log`) | **53 files: 52 passed, 1 skipped; 713 tests passed, 2 skipped, 0 failed**, 122 s beside two jobs. The builder's one red (`adversarial-islands`, the 65th vessel, a 30 s limit) did not occur. Whether the hand-over made that test slower: section 1b (open) |
+| tests/universe (command 3) | `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/universe tests/universe tests/unit/sim-vessel/trajectory-fixtures tools/dev/guard-pins.test.ts` on e19c118a (`logs/universe.log`) | **53 files: 52 passed, 1 skipped; 713 tests passed, 2 skipped, 0 failed**, 122 s beside two jobs. The builder's one red (`adversarial-islands`, the 65th vessel, a 30 s limit) did not occur. Whether the hand-over made that test slower: section 1b (it did not) |
 | The boundary test | `npx vitest run tools/dev/boundaries.test.ts` (`logs/boundaries.log`) | **93 of 93** |
 | Review 1's cases, as they were written, on HEAD | `scripts/run.mjs r1-seat12 r1-held r1-ready r1-other` (`logs/r1-*.log`) | finding 1: 5 of 5, "setControls threw in 0 frames", `inconsistencies: []`; finding 2: "every row was in the snapshot at every look" (5 and 3 stages); before `ready`: 5 of 5; held requests: 2 of 3, the third being CASE 6 as review 1 wrote it (a session let go WITHOUT `dispose()`: the next is refused, which is now the contract's stated consequence; "LocalSession has a dispose(): true") |
+| The typecheck of the round's paths, after f4843962 took the two `?` out of net.ts | `node tools/dev/typecheck-paths.mjs src/session src/sim/view src/core/fakes src/core/contracts src/universe tests/unit/session tests/unit/fakes labs/bench src/app` on c86bbcf4 (`logs/typecheck.log`) | "typecheck OK" for every path, both configurations |
 
-### 1b. `adversarial-islands` under load: load, or a slower path? (OPEN: the timing runs are queued)
+### 1b. `adversarial-islands` under load: LOAD, not a slower path; and the test stands at four fifths of its limit when it runs alone
+
+The test that timed out in the builder's run ("a 65th vessel that comes within the join distance of an island
+at its budget is still admitted", tests/universe/adversarial-islands.test.ts:242, limit 30 s), alone, three
+times on HEAD and three times with src/universe AS IT WAS BEFORE THE RIDER (an export of 2f541462^ under
+`pre-rider/`, `@/universe` aliased to it: `vitest.pre-rider.config.ts`; host.ts and ruleSwitch.ts are the only
+files that differ), alternating, with one other CPU job, a browser batch and a local stack beside
+(`logs/adversarial*.log`):
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| HEAD (with the move-in that waits and the hand-over hold) | 24.6 s | 24.3 s | 21.8 s |
+| src/universe of 2f541462^ | 24.8 s | 23.4 s | 23.9 s |
+
+No difference: the rider did not make it slower. But the test needs 22 to 25 s of its 30 s on a machine that
+is half idle: beside three jobs it goes red by itself (finding 8).
 
 ## 2. The four defects, attacked again on the live library (item 2)
 
@@ -211,9 +239,9 @@ shut where the case needs the body to stay out.
 | A: the awaited craft removed by the directory while the seat waits (`destroyed`, `expired`, `lost`: what an expiry or the lost distance does) | `held` false at once (nothing waits for a craft that is gone); three ticks later the session has seated the pilot in her other craft (the as-built hand-over, section 4) and waits for that island's request ("Terrain data loading") until the next await | the row gone; `meridian-lunar: attended@i4` with the pilot's seat | 480 ticks in 240 frames (461 with the hand-over off: the body was read again) |
 | C: the body REFUSED (a budget of 1.9 bodies) | before the seat: held, the refusal's sentence. The seat taken: held, 0 ticks in 60 frames with the terrain awaited; THE SENTENCE IS THE WAITING ONE (finding 2). The way back to her own craft: seated at once, the clock still held by the refused craft (as before the seat). The seat taken again, then the first craft removed (its body free): Callisto loads, the craft enters, the pilot has it | `second: attended@i3` (empty island) while it waits; `meridian-lunar: attended@i4` on the way back; at the end `second: attended@i5` with the seat | 1,138 ticks in 600 frames, `loaded ["callisto"]` |
 | D: the seat left and taken again, twice, before the craft arrives | held throughout: the waiting sentence while seated, "Terrain data loading" and `activeVesselId` null while not | the row goes `attended@i3`, `passive`, `attended@i4`, `passive`, `attended@i5`; each empty island is closed, each waiting move-in dropped | the tiles opened: the craft a member of i5, the throttle of the next frame latched (1), 480 ticks in 240 frames |
-| E: two craft at two away bodies: to the second while its body is out, back to the first, to the second again | in the second: held, waiting; back in the first: seated at once (her craft's body never left memory), held until the SECOND body is in ("Terrain data loading": the parked craft needs it, seat or no seat) | `meridian-lunar: attended@i4`, `second: passive` | the tiles opened: 240 ticks in 120 frames in the first; then the second taken: a seat at once, 221 ticks in 120 frames |
+| E: two craft at two away bodies: to the second while its body is out, back to the first, to the second again | in the second: held, waiting; back in the first: seated at once (her craft's body never left memory; with the hand-over OFF her own craft waits too, its body having been given back), held until the SECOND body is in ("Terrain data loading": the parked craft needs it, seat or no seat) | `meridian-lunar: attended@i4`, `second: passive` | the tiles opened: 240 ticks in 120 frames in the first; then the second taken: a seat at once, 221 ticks in 120 frames |
 | F: `dispose()` while the seat is awaited | `held` false, nothing pending | - | `holdings() []`, `loadedBodies() []` at once and 200 ms after the tiles opened; the next session of the same authority at Callisto: ready |
-| G: ONE craft near Mercury: detach, attach, detach, attach with no await between | held, "Meridian / Heron / Kestrel lunar stack is waiting for the ground of Mercury: ..." until the next await (the far set's request is never in within the call that makes it); then the craft is in, and THE BODY IS OUT AND ASKED FOR AGAIN (finding 1) | `attended@i3`, then `@i4`; four answers `{ ok: true }` | the tiles opened: seat, throttle 1, 480 ticks in 240 frames |
+| G: ONE craft near Mercury: detach, attach, detach, attach with no await between | held, "Meridian / Heron / Kestrel lunar stack is waiting for the ground of Mercury: ..." until the next await (the far set's request is never in within the call that makes it); then the craft is in, and, with the hand-over ON, THE BODY IS OUT AND ASKED FOR AGAIN (finding 1) | `attended@i3`, then `@i4`; four answers `{ ok: true }` | the tiles opened: seat, throttle 1, 480 ticks in 240 frames |
 | H: two craft 300 m apart near one away body (one island by formation): the seat left, the OTHER craft taken, and back | no hold at all, in either world: 60 ticks in each 30 frames | both members of the pilot's island; the craft she is not in is `unattended@i4` in it | 480 ticks in 240 frames |
 
 **"Whose island merges with another"** cannot be met while a seat waits: a merge is made after a step
@@ -285,7 +313,7 @@ at Madrakah, whose pad discs are in no cache (90 tile reads) (`logs/cancel.log`)
 
 ---
 
-## 3. The decisions as built (item 3) - PARTLY OPEN
+## 3. The decisions as built (item 3)
 
 - **`activeVesselId` null after `detach()`: agreed, with the one caller named.** The app's view manager asks
   `isAvailable` before every update and falls back (viewManager.ts:281-296); `cases/open-points.test.ts` P3
@@ -305,7 +333,9 @@ at Madrakah, whose pad discs are in no cache (90 tile reads) (`logs/cancel.log`)
 - **The fleet's ten hashes:** they ARE the old host's: `tests/unit/session/fleetFlights.json` against review
   1's records of both hosts (`out/scratch/review-session-switch/fleet-world-*.json`, `fleet-head-*.json`), by
   script: 10 of 10 state hashes and step counts equal. They reproduced in the gate's run above (the test is
-  in tests/unit/session). A second run alone: OPEN (queued).
+  in tests/unit/session) and in a second run alone (`npx vitest run tests/unit/session/fleetFlights.test.ts`,
+  `logs/fleet2.log`: 10 of 10, 63 s): each flight is compared in its hash, its counts, its vessels in view
+  and its milestones (`expect(pin).toEqual(was)`).
 
 ## 4. The two things left for the lead (item 4)
 
@@ -346,11 +376,69 @@ threw in the two seconds after and in 240 frames after she took the second ship 
 consumers if it is made so: no `activeVesselChanged` follows the loss (the loss is told by `vesselRemoved` and
 `crewLost`); `cycleActiveVessel` answers "No other controllable vessel in range" for a pilot without a craft
 in view, so she comes back by `attach` (the map, My Ships); the objectives stay those of the lost craft
-("Crew lost: Impact" in both runs). Which tests of the tree go red under the patch: OPEN (queued).
+("Crew lost: Impact" in both runs). NO TEST OF THE TREE PINS THE AUTO-SEAT OF A PILOT WHO LEFT: with the
+leaning patched into the class (`leaning.setup.ts`, a setup file of `vitest.leaning.config.ts`; that the patch
+is in force there is shown by this case's own "as built" flight, which then ends "seat null"), the seven files
+of tests/unit/session that leave a seat or hand the pilot over (lifecycle, seatAwaited, universe, debris,
+commands, heldShip, otherIsland) are **47 of 47** (`logs/leaning.log`). `left` is set by `detach()` alone, so
+no test that never detaches can change. lifecycle.test.ts:243 ("the craft that was left is lost") asserts
+only that the snapshot no longer names the lost craft.
 
-## 5. The step cost (item 5) - OPEN (the runs are queued for a quiet moment)
+## 5. The step cost (item 5): no difference beyond the noise; a look at `held` costs 3 to 20 ns more
 
-## 6. The browser (item 6) - OPEN
+**The instrument.** `scripts/stepCostAB.ts`: section 3.4's regimes and two more (the pad at rest, where the
+round's lift-off bookkeeping runs; a craft low over Mercury, whose island holds an away body), two arms in one
+process in alternating blocks of 240 steps. THE BEFORE ARM IS THE WHOLE ROUND UNDONE, not the session alone
+(the builder's harness had the host and the view of the working tree in both arms): src/session and
+src/sim/view of 318e3b4e^ and src/universe of 318e3b4e^ (which is 2f541462^), exported under `before/` with
+their imports of each other made relative; nothing else under src/sim changed in the round (`git diff --stat
+318e3b4e^ HEAD -- src/sim src/session src/universe`). Both arms end every regime in the same state in every
+run. Eight runs (one of 80 blocks, seven of 200: 48,000 steps an arm and regime), 09:40 to 09:45 UTC.
+**The machine was not quiet and could not be had quiet**: one single-process CPU job, a browser batch on the
+GPU slot and a local stack ran beside every run (`[load at the start]` in each `logs/stepcost-*.log`); two of
+the three CPU slots were free. So the spread is stated run by run.
+
+| Regime | before, us a step: the medians of the eight runs; the least block | after: the medians; the least block | Ratio of the medians, run by run | Mean | One look at `held`, ns: before -> after |
+|---|---|---|---|---|---|
+| on the pad, at rest (lunar-direct) | 8.88 to 9.81; 8.48 | 8.62 to 9.39; 8.15 | 0.957, 0.953, 0.985, 0.954, 0.959, 0.955, 0.966, 0.949 | **0.960** | 41 -> 44 |
+| ascent, first stage burning | 19.25 to 30.59; 10.44 | 19.48 to 31.91; 10.48 | 1.043, 1.005, 1.012, 1.002, 0.997, 0.988, 1.021, 1.012 | **1.010** | 53 -> 63 |
+| low Earth orbit, coasting (qa-leo) | 6.76 to 11.53; 6.18 | 6.72 to 11.50; 6.18 | 0.999, 0.995, 0.996, 1.002, 0.998, 0.991, 0.980, 1.002 | **0.995** | 49 -> 52 |
+| Earth entry: the coast above the air (qa-entry) | 4.52 to 7.65; 3.97 | 4.68 to 7.53; 3.99 | 1.055, 1.013, 1.035, 0.995, 0.984, 0.983, 1.005, 1.011 | **1.010** | 51 -> 55 |
+| descent under drogues (the flight ends inside the window: a step of a session with nothing left) | 0.32 to 13.56; 0.13 | 0.33 to 12.45; 0.14 | 0.918, 1.049, 1.068, 1.039, 1.034, 1.072, 1.034, 1.045 | 1.032 | 24 -> 23 |
+| lunar powered descent | 47.72 to 81.14; 16.13 | 47.47 to 77.50; 10.12 | 0.955, 1.036, 1.001, 0.990, 1.040, 0.995, 1.000, 1.015 | **1.004** | 52 -> 71 |
+| landed on the Moon | 4.68 to 8.81; 4.42 | 4.72 to 8.79; 4.42 | 0.998, 1.003, 1.005, 1.010, 0.993, 1.006, 1.002, 0.975 | **0.999** | 67 -> 81 |
+| low over Mercury, coasting (an away body) | 7.16 to 12.95; 6.63 | 7.18 to 12.99; 6.66 | 0.967, 0.996, 1.003, 0.990, 1.014, 1.002, 1.000, 1.003 | **0.997** | 1,232 -> 1,337 |
+
+**Reading.** The medians of one run move by up to 5 % either way in the heavy regimes (the machine: the same
+arm's median goes from 19 to 31 microseconds between runs of the ascent); over eight runs every mean is within
+1 % of 1 but the pad's, which is 4 % CHEAPER in every run. THE BUILDER'S +5 % IN TWO REGIMES DOES NOT REPRODUCE
+(the powered descent 0.955 to 1.040, mean 1.004; landed 0.975 to 1.010, mean 0.999): it was the machine's, as
+the builder took it to be. What the round adds to a look at `held`, measured alone (200,000 looks on the
+standing state, the least of five rounds, the median of the eight runs): 3 to 19 ns, about a tenth of a
+percent of the cheapest step that integrates (the entry's coast, 4.5 microseconds); the drogues' row, where a
+step does nothing else, shows the same +0.01 microseconds.
+ONE NUMBER THAT IS NOT THE ROUND'S AND THAT bodies-activation's successors inherit: at an AWAY body a look at
+`held` costs 1.2 to 1.5 microseconds in BOTH arms (the island's ground gate, island.ts:648, asked again by the
+session at every step after the island's own step asked it): a tenth to a fifth of that regime's step.
+
+## 6. The browser (item 6): NOT FLOWN BY THIS REVIEW
+
+The GPU slot was never free of proof batches while this review ran (the first paragraph names the looks), and
+the brief allows the batch only on a free slot. What other people's runs of this morning say of the session's
+pages, READ in their logs, not flown here:
+- The image gate on the live 32, pages of a9349452 (it holds the round's 318e3b4e and 69f2a7be, NOT the
+  universe's 2f541462), the activation's builder (`out/scratch/bodies-activation/browser/images-live.log`):
+  the eight session-driven views compare as recorded: `sweep-cockpit-leo`, `sweep-separation-debris`,
+  `sweep-rails-warp`, `sweep-app-cockpit` at 0 pixels; `sweep-map-translunar`, `sweep-lunar-orbit`,
+  `sweep-app-pad` inside their tolerances (the pad: 0.001 % of pixels, at most 18 levels); `sweep-hud-leo` one
+  pixel by one level on its first load and the reference on its second (reported there as a picture with two
+  states).
+- tests/browser/integration half A, pages of 575bfb7f (it holds the whole round and the rider), the same
+  builder (`.../func-A.log`): `chase-framing` 5 of 5 and `pad-pools` 2 of 2: the app on the session after the
+  round, on 32 bodies. (Its five reds: the four known ones on pages without a session, and
+  `origin.spec.ts:492`, which that builder is flying again by itself.)
+No page of today leaves a seat, takes one near an away body, replaces a flight or withdraws a launch: nothing
+a browser flew this morning touches findings 1 to 5.
 
 ---
 
@@ -363,7 +451,10 @@ in view, so she comes back by `attach` (the map, My Ships); the objectives stay 
 - A disposed session at the terrain authority: nothing left, in five ways of ending.
 - The withdrawal of a launch on the real authority, also in the turn its ground arrives; a second launch
   raced against a withdrawn one stands where it would have stood.
-- The pinned fleet hashes are the old host's.
+- The pinned fleet hashes are the old host's, and reproduce twice.
+- The step cost of the whole round (session, view and the host's rider): inside the noise in eight runs
+  (section 5); the round's paths typecheck after the server's builder took the two `?` out of net.ts.
+- The lead's leaning (a detached pilot stays between ships) breaks no test of the tree (section 4).
 - A refused body is asked again about once a second by a loop that never awaits, at the case's 32 frames a
   second (two looks at `held` a frame; island-core's rule, every 120th look): 10 `loadBody` calls and 10
   manifest reads in 9.2 s (`logs/refused.log`).
@@ -373,18 +464,29 @@ in view, so she comes back by `attach` (the map, My Ships); the objectives stay 
 
 ## What could not be checked
 
+- THE BROWSER (item 6): not flown; the slot was never free (section 6 says what others' runs show).
+- The step cost on a quiet machine: it was never quiet (section 5 states the load and the spread of eight
+  runs).
 - Finding 1 over a network: the second load is counted in tile reads from disk, not timed in a browser.
 - A merge of the pilot's island while a seat waits: not reachable (section 2.1).
 - The other clean end of the cancel race (a seat that won): not reached by the turns tried.
-- Items 3 (the second fleet run), 4 (the tree's tests under the leaning), 5 and 6: open in this version.
+- The leaning (section 4b) in a browser, and under the whole gate: the patch was run on the seven files that
+  can change under it, not on the mission or the fleet (which never leave a seat).
+- Whether a shard meets finding 1's second load (a restored move-in): read in the code, not run.
 
 ## What the lead must decide
 
 1. Finding 1 goes to universe-directory (its file, its rule switch `host.handOverHold`): the cure is three
    lines; the round's claim "the body never leaves memory" is true only when the move-in does not wait.
-2. The two open points of section 4: (b) first, because as built a ship burns that nobody asked to fly; then
-   whether the snapshot gets a member for "the vessel the session follows" (a).
-3. Finding 3: the roll-back after the wait, or the contract's sentence.
-4. Who calls `Game.stop()` (finding 6), before one terrain authority serves two flights.
-5. The stale paragraph above `LaunchQueueEntry` in session.ts ("answers a spawn at once ... reports that
+2. The two open points of section 4: (b) first, because as built a ship burns that nobody asked to fly, and
+   no test of the tree holds the present behaviour (47 of 47 under the leaning); then whether the snapshot
+   gets a member for "the vessel the session follows" (a).
+3. Finding 2: who owns the sentence of a held clock under a refusal (the session's ladder, or the policy's
+   "asked again" state), before a page shows it to a player.
+4. Finding 3: the roll-back after the wait, or the contract's sentence.
+5. Who calls `Game.stop()` (finding 6), before one terrain authority serves two flights.
+6. The stale paragraph above `LaunchQueueEntry` in session.ts ("answers a spawn at once ... reports that
    nothing waits"), which the builder left for the lead (hand-off 10.1).
+7. Whether the browser lines of section 6 are owed by this review once the slot is free (one batch of about
+   25 minutes: the eight views with `BASELINE_ONLY`, `chase-framing`, `pad-pools`), or are taken as flown by
+   the activation's batches on pages that hold the round.
