@@ -17,6 +17,7 @@
  */
 import { contactTuning } from '../../src/sim/contact/tuning';
 import type { AdvanceReport, Island } from '../../src/sim/island';
+import { queryCounters, resetQueryCounters, setPairPreTest } from '../../src/sim/vessel/collide/colliders';
 import { loadLibrary, setup } from '../../tests/unit/sim-island/helpers';
 import { cloud, shedPieces, wreckRules } from '../../tests/unit/docking/wreckScenes';
 
@@ -69,12 +70,18 @@ function say(name: string, rows: readonly Row[]): void {
   );
 }
 
+// PILE_PRETEST=0: the distance queries without their pre-test (`partedBeyond`: a separating axis before GJK), for the
+// cost it takes away; the scene's welds, pairs and members are the same either way (the pre-test is exact).
+if (process.env.PILE_PRETEST === '0') setPairPreTest(false);
+console.log(`the pair pass's distance queries ${process.env.PILE_PRETEST === '0' ? 'WITHOUT' : 'with'} the pre-test`);
 const budgets = process.argv.slice(2).map(Number).filter((x) => x > 0);
 for (const budget of budgets.length > 0 ? budgets : [contactTuning(s.deps.rules).contactPairBudget]) {
   const deps = { ...s.deps, rules: wreckRules({ contactPairBudget: budget }) };
   const dense = cloud(deps, pieces, 8);
   dense.recordOps = true;
+  resetQueryCounters();
   say(`DENSE (8 m), contactPairBudget ${budget}`, fly(dense, STEPS));
+  console.log(`   the distance queries of those ${STEPS} steps: ${queryCounters.queries} queries, ${queryCounters.piecePairs} pairs of pieces whose spheres were within reach, ${queryCounters.parted} of them parted by an axis, ${queryCounters.piecePairs - queryCounters.parted} measured (${queryCounters.gjkIterations} GJK iterations)`);
 }
 {
   const plain = cloud(s.deps, pieces, 8);

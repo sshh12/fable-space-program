@@ -7,13 +7,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { CollisionShapeDef, DefLibrary } from '@/core/contracts/defs';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { buildColliders, closestPair, collidersOf, newPairHit, queryCounters, resetQueryCounters, walkPairs } from '@/sim/vessel/collide/colliders';
+import { buildColliders, closestPair, collidersOf, newPairHit, queryCounters, resetQueryCounters, setPairPreTest, walkPairs } from '@/sim/vessel/collide/colliders';
 import { newClosest, pieceDistance, transformPiece, newPiece, type Piece } from '@/sim/vessel/collide/convex';
 import { partPieces, PIECE_MARGIN } from '@/sim/vessel/collide/shapes';
 import { poseBetween, vesselDistance } from '@/sim/vessel/collide/vessels';
 import { assembleVessel, seededCraftIds, splitForStage, vesselClearanceDetail, type Vessel } from '@/sim/vessel';
 import type { PartRuntime } from '@/sim/vessel/types';
-import { loadLibrary } from '../sim-island/helpers';
+import { loadLibrary, setup } from '../sim-island/helpers';
+import { shedPieces } from './wreckScenes';
 
 let defs: DefLibrary;
 beforeAll(async () => {
@@ -292,5 +293,76 @@ describe('the colliders of a vessel', () => {
     // (A report, not a gate: the machine is shared.)
     console.log(`closestPair: ${A.pieces.length} x ${B.pieces.length} pieces, distance ${hit.dist.toFixed(3)} m: ${us.toFixed(2)} us per query, ${(queryCounters.nodePairs / N).toFixed(0)} node pairs, ${(queryCounters.piecePairs / N).toFixed(1)} piece pairs, ${(queryCounters.gjkIterations / N).toFixed(1)} GJK iterations`);
     expect(us).toBeLessThan(2000);
+  });
+});
+
+describe('the pre-test of a distance query (a separating axis before GJK) is exact', () => {
+  /** A seeded generator (mulberry32): the same poses in every run. */
+  const seeded = (seed: number) => (): number => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /** Every hit of a query as numbers: the pair, the distance, the normal, the two points. */
+  function walk(A: ReturnType<typeof buildColliders>, B: ReturnType<typeof buildColliders>, pose: ReturnType<typeof poseBetween>, limit: number, shrink: boolean): number[] {
+    const out: number[] = [];
+    walkPairs(A, B, pose, limit, (h) => {
+      out.push(h.pieceA, h.pieceB, h.dist, h.nx, h.ny, h.nz, h.ax, h.ay, h.az, h.bx, h.by, h.bz);
+      // (A search for the minimum hands its distance back as the limit; a search for every pair within reach keeps its own.)
+      if (shrink && h.dist < limit) limit = h.dist;
+      return limit;
+    });
+    return out;
+  }
+
+  it('the same pairs in the same order with the same numbers, with it and without it: the pieces a staging sheds and whole stacks in 2,400 seeded poses, at the limits the pass asks with', () => {
+    const pieces = shedPieces(setup(defs));
+    expect(pieces.length).toBeGreaterThanOrEqual(8);
+    const sets = [...pieces, craft('s2', 2, v3.zero()), craft('s4', 4, v3.zero()), craft('s6', 6, v3.zero())];
+    const colliders = sets.map((v) => buildColliders(v));
+    const rnd = seeded(20261203);
+    const limits = [0.005, 0.015, 0.06, 0.5, 3, Infinity];
+    let poses = 0;
+    let hits = 0;
+    let measured = 0;
+    let parted = 0;
+    for (let n = 0; n < 2400; n++) {
+      const i = Math.floor(rnd() * sets.length);
+      const j = Math.floor(rnd() * sets.length);
+      const a = sets[i]!;
+      const b = sets[j]!;
+      // The second anywhere from inside the first to beyond the reach of both spheres, in any attitude.
+      const reach = colliders[i]!.radius + colliders[j]!.radius;
+      const u = v3.normalize({ x: rnd() - 0.5, y: rnd() - 0.5, z: rnd() - 0.5 });
+      const d = reach * (0.05 + 1.1 * rnd());
+      a.r = v3.zero();
+      a.q = quat.identity();
+      b.r = v3.scale(u, d);
+      b.q = quat.normalize({ x: rnd() - 0.5, y: rnd() - 0.5, z: rnd() - 0.5, w: rnd() - 0.5 });
+      const pose = poseBetween(a, b);
+      poses++;
+      for (const limit of limits) {
+        for (const shrink of [false, true]) {
+          setPairPreTest(false);
+          const plain = walk(colliders[i]!, colliders[j]!, pose, limit, shrink);
+          setPairPreTest(true);
+          resetQueryCounters();
+          const tested = walk(colliders[i]!, colliders[j]!, pose, limit, shrink);
+          expect(tested, `pose ${n} (${a.id} and ${b.id} ${d.toFixed(2)} m apart), limit ${limit}, ${shrink ? 'the minimum' : 'every pair'}`).toEqual(plain);
+          hits += plain.length / 12;
+          measured += queryCounters.piecePairs - queryCounters.parted;
+          parted += queryCounters.parted;
+        }
+      }
+    }
+    setPairPreTest(true);
+    // (Of the pairs whose spheres are within the limit of each other: the hits are measured, as they must be; the rest are parted, or measured and found beyond the limit.)
+    const beyond = measured - hits;
+    console.log(`the pre-test: ${poses} poses, ${limits.length * 2} queries each: ${hits} hits, every one the same; of the ${parted + beyond} piece pairs beyond the limit ${parted} were parted without a distance and ${beyond} measured (${((100 * parted) / (parted + beyond)).toFixed(1)} % parted)`);
+    expect(hits).toBeGreaterThan(5000);
+    // It is worth its name: four in five of the pairs whose spheres overlap and that do not come within the limit are parted.
+    expect(parted).toBeGreaterThan(4 * beyond);
   });
 });

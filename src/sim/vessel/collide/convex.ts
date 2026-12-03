@@ -665,6 +665,67 @@ function coreOverlap(A: Piece, B: Piece, out: Closest): number {
 }
 
 /**
+ * A pair is parted by the pre-test only when an axis shows it this much farther apart than was asked, m. GJK's
+ * own distance is the norm of a point of the two cores' difference (never below the true distance but for
+ * rounding: 1e-14 m at these sizes), and a support along an axis is the core's true extent to 1e-9 m (a round
+ * core's rim taken at its centre for a direction along its axis): three orders under this.
+ */
+const PARTED_GUARD = 1e-6;
+/** How many of a hull's face normals are tried (a prism has at most eight; what they do not part goes to GJK). */
+const PARTED_NORMALS = 8;
+
+/** True when the unit axis (x, y, z) parts the two cores by more than `need`, in either sense. */
+function partedAlong(A: Piece, B: Piece, x: number, y: number, z: number, need: number): boolean {
+  // The second core wholly beyond the first along the axis ...
+  if (-extent(B, -x, -y, -z) - extent(A, x, y, z) > need) return true;
+  // ... or wholly behind it.
+  return -extent(A, -x, -y, -z) - extent(B, x, y, z) > need;
+}
+
+/** `partedAlong` over a piece's own axes (the ones `coreOverlap` measures by): a hull's face normals, else its axis and, for a box or a hull, its two lateral axes. */
+function partedByAxesOf(P: Piece, A: Piece, B: Piece, need: number): boolean {
+  const n = P.normals;
+  if (P.kind === HULL && n !== null) {
+    const end = Math.min(n.length, 3 * PARTED_NORMALS);
+    for (let k = 0; k < end; k += 3) if (partedAlong(A, B, n[k]!, n[k + 1]!, n[k + 2]!, need)) return true;
+    return false;
+  }
+  if (partedAlong(A, B, P.ax, P.ay, P.az, need)) return true;
+  if (P.kind === BOX || P.kind === HULL) {
+    if (partedAlong(A, B, P.ux, P.uy, P.uz, need)) return true;
+    if (partedAlong(A, B, P.wx, P.wy, P.wz, need)) return true;
+  }
+  return false;
+}
+
+/**
+ * THE PRE-TEST OF A DISTANCE QUERY (the mid-phase of the pair pass; docs/handoff/contact-docking.md 12.1, 13):
+ * true when the two pieces are CERTAINLY farther apart than `limit`, shown by a separating axis - the line of
+ * centres (GJK's own first direction: its first pair of support points already bounds the distance from
+ * below), then each piece's own axes. For two convex sets the gap along ANY axis is no more than their
+ * distance, so a pair this answers true for is one `pieceDistance` reports farther than `limit` (by the
+ * guard): a query that asks for the pairs within `limit` meets the same pairs with it and without it. It
+ * answers false for a pair it cannot part (which is then measured), never true for one within the limit. A
+ * few supports (tens of nanoseconds) where the distance is microseconds: thin plates metres apart whose
+ * bounding spheres overlap are what a pile of panels is made of.
+ */
+export function partedBeyond(A: Piece, B: Piece, limit: number): boolean {
+  const need = limit + A.margin + B.margin + PARTED_GUARD;
+  if (!(need < Infinity)) return false;
+  let dx = B.cx - A.cx;
+  let dy = B.cy - A.cy;
+  let dz = B.cz - A.cz;
+  const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (l > 1e-9) {
+    dx /= l;
+    dy /= l;
+    dz /= l;
+    if (-extent(B, -dx, -dy, -dz) - extent(A, dx, dy, dz) > need) return true;
+  }
+  return partedByAxesOf(A, A, B, need) || partedByAxesOf(B, A, B, need);
+}
+
+/**
  * The distance between two pieces given in one frame, with the closest points on their surfaces and the unit
  * normal from the first toward the second. Negative = overlap.
  */

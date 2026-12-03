@@ -12,7 +12,7 @@
  */
 import { structureOf } from '../structure';
 import type { Vessel } from '../types';
-import { newClosest, newPiece, pieceDistance, transformPiece, type Closest, type Piece } from './convex';
+import { newClosest, newPiece, partedBeyond, pieceDistance, transformPiece, type Closest, type Piece } from './convex';
 import { partPieces } from './shapes';
 
 export interface ColliderSet {
@@ -160,13 +160,24 @@ const stackA = new Int32Array(256);
 const stackB = new Int32Array(256);
 const hit = newPairHit();
 
-/** Counters of the queries since `resetQueryCounters` (diagnostics and the cost tests). */
-export const queryCounters = { queries: 0, nodePairs: 0, piecePairs: 0, gjkIterations: 0 };
+/** Counters of the queries since `resetQueryCounters` (diagnostics and the cost tests): `parted` = the piece pairs the pre-test showed farther apart than the limit (not measured). */
+export const queryCounters = { queries: 0, nodePairs: 0, piecePairs: 0, parted: 0, gjkIterations: 0 };
 export function resetQueryCounters(): void {
   queryCounters.queries = 0;
   queryCounters.nodePairs = 0;
   queryCounters.piecePairs = 0;
+  queryCounters.parted = 0;
   queryCounters.gjkIterations = 0;
+}
+
+/**
+ * The pre-test of `walkPairs` (`partedBeyond` of ./convex.ts), on. A PROOF'S SWITCH, not a setting: a test turns
+ * it off to fly the same scene on the distance alone and hold the two answers against each other (the pairs
+ * met, their order, every number of every hit).
+ */
+let preTest = true;
+export function setPairPreTest(on: boolean): void {
+  preTest = on;
 }
 
 /**
@@ -217,6 +228,11 @@ export function walkPairs(A: ColliderSet, B: ColliderSet, pose: RelPose, limit: 
         movedStamp[ib] = stamp;
       }
       queryCounters.piecePairs++;
+      // (A pair an axis shows farther apart than the limit is one the distance would report so: it is not measured.)
+      if (preTest && partedBeyond(A.pieces[ia]!, moved[ib]!, limit)) {
+        queryCounters.parted++;
+        continue;
+      }
       const d = pieceDistance(A.pieces[ia]!, moved[ib]!, hit);
       queryCounters.gjkIterations += hit.iterations;
       if (d <= limit) {
