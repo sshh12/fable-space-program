@@ -1,0 +1,489 @@
+/**
+ * A WRECK'S STREAM, END TO END, WITH THE STRUCTURAL LOAN AND WITHOUT (the lead's order of 2026-12-03 to builder 11
+ * of server-persistence: "the wreck is sent less with the loan and nobody has shown why; show the cause and PROVE
+ * NOTHING IS LOST: every member a contact touched is told its outcome, in order, and the replica's island equals
+ * the server's when the wreck has come to rest - hash, not eyes").
+ *
+ * WHERE: the predicting client's harness (tests/net/client/harness: one in-process server with real islands, the
+ * assembler of their messages, the REAL gateway session with its downstream budget, and a predicting `NetSession`
+ * with its replica behind a 50 ms link, all on one virtual clock). A flight there is a function of its inputs, so
+ * THE SAME WRECK can be flown under two senders, which no stack can do (a stack's thrust is cut by wall time: its
+ * two flights are two wrecks). The contact stream is the one the client's line was flown on: the compact outcome
+ * and both withheld-pose rules (`NET_CONTACT=compact,withhold`, set here for this file).
+ *
+ * WHAT IS READ, per flight:
+ *   - THE TRUTH: every operation the island reported (`HostListener.ops`: one `islandOp` each), and the server's
+ *     hash of the island at every tick of its frames' grid;
+ *   - THE STREAM: what the session's budget released, by kind and time, and its own counters;
+ *   - THE REPLICA'S DOOR: every operation the replica was given (`Replica.op`), with the time it arrived, and the
+ *     replica's island against the server's, bit for bit, at the ticks no correction reaches any more
+ *     (`Bot.hashes`), by phase: before the first part breaks, during the wreck, at rest.
+ *
+ * THE FLIGHTS: (1) the scenario's stack lifts off, burns four seconds, closes its throttle and falls back: forty
+ * parts destroyed, some thirty vessels, the pilot's own craft lost at the end; with the rules' loan and with none;
+ * (2) a lander that falls on another that stands on the ground: both are wrecked and both REMAIN, at rest; flown
+ * with no burst allowance and no structure reserve, so that the loan carries its records.
+ */
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
+import { DEFAULT_UNIVERSE_RULES, type IslandOpMessage, type UniverseRules } from '@/core/contracts/net';
+import type { SimEvent } from '@/core/contracts/sim';
+import { assembleFrame, decodeFrame } from '@/net/codec/framing';
+import { specByCode } from '@/net/codec/messages';
+import type { BudgetStats } from '@/net/session/budget';
+import type { ServerSession } from '@/net/session/server';
+import { isStateOutcome, islandHash } from '@/sim/island';
+import { library, profileOf, World } from '../../net/client/harness/world';
+
+/** An operation as the island reported it, or as the replica was given it. */
+interface Told {
+  tick: number;
+  vesselId: string;
+  /** The kind of the operation; for an outcome its form. */
+  op: string;
+  form: 'whole' | 'state' | null;
+  bytes: number;
+  atMs: number;
+}
+
+interface Spec {
+  kind: 'pad' | 'pile';
+  /** Fields of the rules' limits this flight states (the loan's cap, the burst). */
+  limits: Partial<UniverseRules['limits']>;
+  /** Numbers of contact this flight states (`contactTuning(rules)` takes each from `rules.contact` where it is stated). */
+  contact?: Record<string, number>;
+  /** Seconds flown from the first part that breaks. */
+  watchS: number;
+}
+
+interface Flight {
+  spec: Spec;
+  /** One digest of every island hash the server took: the same flight, or another. */
+  digest: string;
+  hashesTaken: number;
+  firstBreakMs: number;
+  /** The tick of the island the session was sent whole (its one `islandEnter`). */
+  enterTicks: number[];
+  reported: Told[];
+  heard: Told[];
+  stats: BudgetStats;
+  loanOpenAtEnd: number;
+  released: { atMs: number; bytes: number; kind: string }[];
+  /** The replica's island against the server's at the ticks no correction reaches, as the harness compares them, in order of time. */
+  hashLine: { atMs: number; compared: number; different: number }[];
+  /** The last tick both hold, and whether the two islands are the same bytes there. */
+  final: { tick: number; equal: boolean } | null;
+  serverMembersAtEnd: number | null;
+  replicaMembersAtEnd: number | null;
+  /** The pilot's own craft, and whether the pilot still has a vessel when the flight ends. */
+  ownId: string;
+  pilotHasAVessel: boolean;
+  endMs: number;
+  largestCorrectionM: number;
+  resyncsAsked: number;
+  events: Record<string, number>;
+}
+
+const DESTRUCTIVE: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['partDestroyed', 'explosion', 'jointBroken']);
+const THRUST_S = 4;
+const neutral = (throttle: number) => ({ pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle });
+const formOf = (member: Uint8Array): 'whole' | 'state' => (isStateOutcome(member) ? 'state' : 'whole');
+
+async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
+  const rules: UniverseRules = { ...DEFAULT_UNIVERSE_RULES, limits: { ...DEFAULT_UNIVERSE_RULES.limits, ...spec.limits }, contact: { ...DEFAULT_UNIVERSE_RULES.contact, ...spec.contact } };
+  let lib = defs;
+  let scenarioId = 'lunar-direct';
+  if (spec.kind === 'pile') {
+    // Two landers above the lunar ground: one a metre above where it stands (nobody's seat), the pilot's 26 m above it and a metre aside.
+    const base = defs.scenarios['qa-powered-descent']!;
+    if (base.start.kind !== 'state') throw new Error('scenarios/qa-powered-descent.json does not start from a state vector');
+    const bodyId = base.start.bodyId;
+    const radius = defs.bodies[bodyId]!.radius;
+    const at = (id: string, x: number, height: number): ScenarioDef => ({ ...base, id, start: { kind: 'state', bodyId, r: [x, 0, radius + height], v: [0, 0, 0], attitude: 'radialOut' } });
+    scenarioId = 'wreck-stream-over';
+    lib = { ...defs, scenarios: { ...defs.scenarios, 'wreck-stream-under': at('wreck-stream-under', 0, 10), [scenarioId]: at(scenarioId, 1, 36) } };
+  }
+  const world = await World.create({ scenario: scenarioId, defs: lib, rules });
+  const server = world.server;
+  const now = (): number => world.scheduler.now();
+  const reported: Told[] = [];
+  const events: Record<string, number> = {};
+  let firstBreakMs: number | null = null;
+  server.host.taps.push({
+    ops: (_islandId, ops) => {
+      for (const o of ops) reported.push({ tick: o.tick, vesselId: o.vesselId, op: o.body.op, form: o.body.op === 'outcome' ? formOf(o.body.member) : null, bytes: o.body.op === 'outcome' ? o.body.member.length : 0, atMs: now() });
+    },
+    events: (_source, list) => {
+      for (const e of list) events[e.type] = (events[e.type] ?? 0) + 1;
+      if (firstBreakMs === null && list.some((e) => DESTRUCTIVE.has(e.type))) firstBreakMs = now();
+    },
+  });
+  if (spec.kind === 'pile') await server.addScenarioCraft('wreck-stream-under', 'bob', { seated: false });
+  const craft = await server.addScenarioCraft(scenarioId, 'ann');
+  const bot = world.addBot('ann', profileOf('rtt50', 7), 5, true);
+  const replica = bot.session.replica;
+  const heard: Told[] = [];
+  const enterTicks: number[] = [];
+  const op = replica.op.bind(replica);
+  replica.op = (m: IslandOpMessage) => {
+    heard.push({ tick: m.tick, vesselId: m.vesselId, op: m.body.op, form: m.body.op === 'outcome' ? formOf(m.body.member) : null, bytes: m.body.op === 'outcome' ? m.body.member.length : 0, atMs: now() });
+    op(m);
+  };
+  const enter = replica.enter.bind(replica);
+  replica.enter = (message, bytes) => {
+    enterTicks.push(message.tick);
+    return enter(message, bytes);
+  };
+  await world.seat(bot, craft.vesselId);
+  // THE STREAM: what the session's budget releases, by kind.
+  const gates = (server as unknown as { gates: Set<{ driver: { session: ServerSession } }> }).gates;
+  const budget = [...gates][0]!.driver.session.budget;
+  const released: Flight['released'] = [];
+  const take = budget.take.bind(budget);
+  budget.take = (nowMs: number) => {
+    const out = take(nowMs);
+    for (const r of out) {
+      let kind: string = specByCode(r.record[0]!)!.type;
+      if (kind === 'islandOp') {
+        const m = decodeFrame(assembleFrame([r.record]), { source: 'server' }).messages[0] as IslandOpMessage;
+        kind = m.body.op === 'outcome' ? formOf(m.body.member) : 'op';
+      }
+      released.push({ atMs: now(), bytes: r.record.length, kind });
+    }
+    return out;
+  };
+  const hashLine: Flight['hashLine'] = [];
+  bot.onFrame = () => {
+    const last = hashLine[hashLine.length - 1];
+    if (!last || last.compared !== bot.hashes.compared || last.different !== bot.hashes.different) hashLine.push({ atMs: now(), compared: bot.hashes.compared, different: bot.hashes.different });
+  };
+  // THE FLIGHT. The pad: lift-off by staging, full throttle for `THRUST_S` seconds, then the throttle closed. The pile: no lever.
+  let k = 0;
+  let staged = false;
+  bot.pilot = (_s, commands) => {
+    k++;
+    if (spec.kind !== 'pad') return neutral(0);
+    if (!staged && k >= 12) {
+      staged = true;
+      commands.stage();
+    }
+    return neutral(k < 12 + 30 * THRUST_S ? 1 : 0);
+  };
+  await world.run(120, () => firstBreakMs !== null);
+  if (firstBreakMs === null) throw new Error(`the ${spec.kind} flight broke nothing in two minutes`);
+  await world.run(spec.watchS);
+  bot.pilot = () => null;
+  await world.run(3);
+  const digest = createHash('sha256');
+  const keys = [...server.hashes.keys()].sort();
+  for (const key of keys) digest.update(`${key}=${server.hashes.get(key)};`);
+  let final: Flight['final'] = null;
+  if (replica.island && replica.islandId !== null) {
+    const ticks = replica.ringTicks().filter((t) => server.hashes.has(`${replica.islandId}@${t}`) && !server.inputQueuedAt(replica.islandId!, t) && !replica.ownQueuedAt(t));
+    if (ticks.length > 0) {
+      const tick = Math.max(...ticks);
+      final = { tick, equal: islandHash(replica.bytesAt(tick)!) === server.hashes.get(`${replica.islandId}@${tick}`) };
+    }
+  }
+  const hosted = server.host.islandOfMember(craft.vesselId);
+  const stats = bot.stats;
+  return {
+    spec,
+    digest: digest.digest('hex').slice(0, 16),
+    hashesTaken: keys.length,
+    firstBreakMs,
+    enterTicks,
+    reported,
+    heard,
+    stats: { ...budget.stats, sentBytes: [...budget.stats.sentBytes], superseded: [...budget.stats.superseded] },
+    loanOpenAtEnd: budget.loan,
+    released,
+    hashLine,
+    final,
+    serverMembersAtEnd: hosted ? hosted.island.members.length : null,
+    replicaMembersAtEnd: replica.island ? replica.island.members.length : null,
+    ownId: craft.vesselId,
+    pilotHasAVessel: (server.u.pilots.get('ann')?.vesselId ?? null) !== null,
+    endMs: now(),
+    largestCorrectionM: stats.corrections.maxSize,
+    resyncsAsked: stats.resyncsAsked,
+    events,
+  };
+}
+
+interface Proof {
+  /** What contradicts "nothing is lost", in words; empty when nothing does. */
+  faults: string[];
+  /** Whole outcomes the replica was never given (a later whole outcome of their member took their place), and state forms it was never given. */
+  skippedWhole: number;
+  skippedState: number;
+  /** Operations that are no outcome and were never given to the replica; and the outcomes that were not. */
+  unheard: Told[];
+  missing: Told[];
+  /** The longest an outcome took from the island's report to the replica's door, ms. */
+  lateMaxMs: number;
+  members: number;
+}
+
+/**
+ * THE PROOF, member by member, over the operations stamped in `(from, to]`. For every member that was told an
+ * outcome: what the replica was given is what the island reported, IN ITS ORDER, but for whole outcomes that a
+ * later one of the member replaced; NO STATE FORM is missing, and none was given after an outcome of its member
+ * that was not (a state form is a difference against what the replica holds: the next one would be applied to a
+ * member that is not the server's); THE LAST outcome of every member was given. And every operation that is no
+ * outcome was given, in the island's order.
+ */
+function proofOf(f: Flight, to = Infinity): Proof {
+  const from = f.enterTicks[0] ?? -Infinity;
+  const inSpan = (o: Told): boolean => o.tick > from && o.tick <= to;
+  const same = (a: Told, b: Told): boolean => a.tick === b.tick && a.vesselId === b.vesselId && a.op === b.op && a.form === b.form && a.bytes === b.bytes;
+  const faults: string[] = [];
+  const outcomes = f.reported.filter((o) => o.op === 'outcome' && inSpan(o));
+  const members = [...new Set(outcomes.map((o) => o.vesselId))];
+  let skippedWhole = 0;
+  let skippedState = 0;
+  let lateMaxMs = 0;
+  const missing: Told[] = [];
+  for (const id of members) {
+    const mine = outcomes.filter((o) => o.vesselId === id);
+    const got = f.heard.filter((o) => o.op === 'outcome' && o.vesselId === id && inSpan(o));
+    let j = 0;
+    let gap = false;
+    for (const o of mine) {
+      if (j < got.length && same(got[j]!, o)) {
+        if (o.form === 'state' && gap) faults.push(`${id}: the state form of tick ${o.tick} was given after an outcome of the member that was not`);
+        if (o.form === 'whole') gap = false;
+        lateMaxMs = Math.max(lateMaxMs, got[j]!.atMs - o.atMs);
+        j++;
+      } else {
+        gap = true;
+        missing.push(o);
+        if (o.form === 'state') skippedState++;
+        else skippedWhole++;
+      }
+    }
+    if (j !== got.length) faults.push(`${id}: ${got.length - j} outcome(s) given that are not the reported ones in their order`);
+    const last = mine[mine.length - 1]!;
+    if (got.length === 0 || !same(got[got.length - 1]!, last)) faults.push(`${id}: its LAST outcome (tick ${last.tick}, ${last.form}) was not given`);
+  }
+  const structural = f.reported.filter((o) => o.op !== 'outcome' && inSpan(o));
+  const given = f.heard.filter((o) => o.op !== 'outcome' && inSpan(o));
+  const unheard: Told[] = [];
+  let j = 0;
+  for (const o of structural) {
+    if (j < given.length && same(given[j]!, o)) j++;
+    else unheard.push(o);
+  }
+  if (j !== given.length) faults.push(`${given.length - j} operation(s) given that are not the reported ones in their order`);
+  return { faults, skippedWhole, skippedState, unheard, missing, lateMaxMs, members: members.length };
+}
+
+/** What the replica was never given of the island's report from the tick the pilot's own craft was gone at, as text. */
+function tailOf(f: Flight): string {
+  const gone = ownGoneTickOf(f);
+  if (!Number.isFinite(gone)) return 'the pilot has a vessel at the end: no tail';
+  const p = proofOf(f);
+  const lost = [...p.unheard, ...p.missing].filter((o) => o.tick >= gone).sort((a, b) => a.tick - b.tick);
+  const after = f.reported.filter((o) => o.tick >= gone && o.tick > (f.enterTicks[0] ?? -Infinity));
+  return `the pilot's own craft is gone at tick ${gone} (${((f.reported.find((o) => o.tick === gone)!.atMs - f.firstBreakMs) / 1000).toFixed(2)} s after the first break); the island reported ${after.length} operation(s) from that tick on and the replica was given ${after.length - lost.length}; NEVER GIVEN: ${lost.map((o) => `${o.op}${o.form ? ` (${o.form})` : ''} of ${o.vesselId} at +${o.tick - gone}`).join('; ') || 'none'}`;
+}
+
+/** The tick of the operation that left nothing of the pilot's own craft (the last `destroy` the island reported of it, in a flight that ends with a pilot without a vessel); else no tick. */
+function ownGoneTickOf(f: Flight): number {
+  const own = f.reported.filter((o) => o.op === 'destroy' && o.vesselId === f.ownId).at(-1);
+  return own && !f.pilotHasAVessel ? own.tick : Infinity;
+}
+
+const sumOf = (f: Flight, fromMs: number, toMs: number, kind?: (k: string) => boolean): number => f.released.reduce((n, r) => (r.atMs >= fromMs && r.atMs < toMs && (!kind || kind(r.kind)) ? n + r.bytes : n), 0);
+const countOf = (f: Flight, fromMs: number, toMs: number, kind: string): number => f.released.reduce((n, r) => (r.atMs >= fromMs && r.atMs < toMs && r.kind === kind ? n + 1 : n), 0);
+/** The comparisons of the replica's island with the server's made in `[fromMs, toMs)`. */
+function comparisons(f: Flight, fromMs: number, toMs: number): { compared: number; different: number } {
+  const at = (ms: number): { compared: number; different: number } => f.hashLine.filter((h) => h.atMs < ms).at(-1) ?? { compared: 0, different: 0 };
+  const a = at(fromMs);
+  const b = at(toMs);
+  return { compared: b.compared - a.compared, different: b.different - a.different };
+}
+const count = (list: readonly Told[], form: 'whole' | 'state'): number => list.filter((o) => o.form === form).length;
+/** When the island reported its last operation of any kind: the wreck is AT REST from a second after it. */
+const lastReportMs = (f: Flight): number => Math.max(f.firstBreakMs, ...f.reported.map((o) => o.atMs));
+/** The operations that are no outcome, by kind: `split 3, destroy 31, remove 4, replace 4`. */
+const kindsOf = (list: readonly Told[]): string => {
+  const n = new Map<string, number>();
+  for (const o of list) if (o.op !== 'outcome') n.set(o.op, (n.get(o.op) ?? 0) + 1);
+  return [...n].map(([k, v]) => `${k} ${v}`).join(', ');
+};
+
+function lineOf(name: string, f: Flight, p: Proof): string {
+  const t0 = f.firstBreakMs;
+  const five = (kind?: (k: string) => boolean): number => sumOf(f, t0, t0 + 5000, kind);
+  const wreck = comparisons(f, t0, lastReportMs(f) + 1000);
+  const rest = comparisons(f, lastReportMs(f) + 1000, Infinity);
+  return (
+    `${name}: flight ${f.digest} (${f.hashesTaken} island hashes); the island reported ${count(f.reported, 'whole')} whole and ${count(f.reported, 'state')} state-form outcomes of ${p.members} members and ${f.reported.filter((o) => o.op !== 'outcome').length} other operations (${kindsOf(f.reported)}), the last ${((lastReportMs(f) - t0) / 1000).toFixed(1)} s after the first break; ` +
+    `THE REPLICA WAS GIVEN ${count(f.heard, 'whole')} whole and ${count(f.heard, 'state')} state forms, ${f.heard.filter((o) => o.op !== 'outcome').length} other operations (whole outcomes replaced before they left ${p.skippedWhole}, state forms missing ${p.skippedState}, operations never given ${p.unheard.length}); an outcome at the replica's door at most ${Math.round(p.lateMaxMs)} ms after the island's report; ` +
+    `the budget: ${f.stats.capHeld} records held for the cap, the loan ${Math.round(f.stats.loanBytes)} B lent and ${Math.round(f.stats.loanPeakBytes)} B at its deepest (${Math.round(f.loanOpenAtEnd)} B open at the end), the structure reserve ${f.stats.structureReserveBytes} B, state forms let go ${f.stats.stateOutcomesLost}; ` +
+    `THE FIRST FIVE SECONDS FROM THE BREAK ${Math.round(five() / 5)} B/s (events ${five((k) => k === 'event')} B, operations ${five((k) => k === 'op')} B, state forms ${five((k) => k === 'state')} B, whole outcomes ${five((k) => k === 'whole')} B in ${countOf(f, t0, t0 + 5000, 'whole')}, deltas ${five((k) => k === 'islandDelta')} B in ${countOf(f, t0, t0 + 5000, 'islandDelta')}, keys ${five((k) => k === 'islandKey')} B), the ${f.spec.watchS} s from the break ${Math.round(sumOf(f, t0, t0 + f.spec.watchS * 1000) / f.spec.watchS)} B/s; ` +
+    `the replica against the server bit for bit: before the break ${comparisons(f, 0, t0).different} of ${comparisons(f, 0, t0).compared} ticks differ, in the wreck ${wreck.different} of ${wreck.compared}, at rest ${rest.different} of ${rest.compared}; at the last tick both hold: ${f.final === null ? 'no island on one side' : f.final.equal ? 'THE SAME BYTES' : 'DIFFERENT'}; members at the end ${f.serverMembersAtEnd ?? 'none'} on the server, ${f.replicaMembersAtEnd ?? 'none'} in the replica; the client's largest correction ${(f.largestCorrectionM * 1000).toFixed(0)} mm, resyncs ${f.resyncsAsked}`
+  );
+}
+
+describe('a wreck through the session layer to a predicting replica: the same flight with the structural loan and without', () => {
+  let defs: DefLibrary;
+  const lines: string[] = [];
+  const contactBefore = process.env['NET_CONTACT'];
+  beforeAll(async () => {
+    process.env['NET_CONTACT'] = 'compact,withhold';
+    defs = await library();
+  });
+  afterAll(() => {
+    if (contactBefore === undefined) delete process.env['NET_CONTACT'];
+    else process.env['NET_CONTACT'] = contactBefore;
+    if (lines.length === 0) return;
+    console.log(lines.join('\n'));
+    const dir = process.env.SP_SCRATCH_DIR ?? path.join(process.cwd(), 'out', 'scratch', 'server-persistence');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'wreck-stream.txt'), `${lines.join('\n')}\n`);
+  });
+
+  /** The pad wreck's two arms (flown once, held by the cases below). */
+  let arms: { none: Flight; loan: Flight; ownGoneTick: number } | null = null;
+  const padArms = async (): Promise<NonNullable<typeof arms>> => {
+    if (arms) return arms;
+    const none = await fly(defs, { kind: 'pad', limits: { downstreamStructureBorrow: 0 }, watchS: 12 });
+    const loan = await fly(defs, { kind: 'pad', limits: {}, watchS: 12 });
+    arms = { none, loan, ownGoneTick: ownGoneTickOf(loan) };
+    lines.push(lineOf('THE STACK FALLS BACK AFTER 4 s OF THRUST, NO LOAN', none, proofOf(none, arms.ownGoneTick - 1)), lineOf('THE SAME FLIGHT, THE RULES\' LOAN OF 6 s', loan, proofOf(loan, arms.ownGoneTick - 1)), `THE TAIL OF THAT FLIGHT (request universe-directory-29): ${tailOf(loan)}`);
+    return arms;
+  };
+
+  it('THE CAUSE: IT IS ONE FLIGHT UNDER BOTH SENDERS AND THE ISLAND REPORTS THE SAME OPERATIONS; WITH THE LOAN THE SESSION IS SENT NOT A BYTE LESS OF EVENTS, OPERATIONS AND OUTCOMES, every outcome in the flush of its offer (none replaced while it waits, none held for the cap), AND FEWER FRAMES: the deltas above their floor repay the loan', async () => {
+    const { none, loan, ownGoneTick } = await padArms();
+    // ONE FLIGHT: the sender does not reach the island. Every hash the server took is the same, and so is every operation it reported.
+    expect(loan.digest).toBe(none.digest);
+    expect(loan.hashesTaken).toBeGreaterThan(300);
+    expect(loan.reported.map((o) => `${o.tick} ${o.vesselId} ${o.op} ${o.form} ${o.bytes}`)).toEqual(none.reported.map((o) => `${o.tick} ${o.vesselId} ${o.op} ${o.form} ${o.bytes}`));
+    // (A wreck: tens of outcomes of ten members or more, and the budget of the arm without the loan BINDS.)
+    expect(loan.reported.filter((o) => o.op === 'outcome').length).toBeGreaterThan(50);
+    const a = proofOf(none, ownGoneTick - 1);
+    const b = proofOf(loan, ownGoneTick - 1);
+    expect(b.members).toBeGreaterThanOrEqual(8);
+    expect(none.stats.capHeld).toBeGreaterThan(0);
+    expect(none.stats.loanBytes).toBe(0);
+    // WITH THE LOAN nothing waits: no record is held for the cap, every outcome is at the replica's door within the
+    // link's one way and a control tick of the island's report, and no whole outcome is replaced before it leaves.
+    expect(loan.stats.capHeld).toBe(0);
+    expect(loan.stats.loanBytes).toBeGreaterThan(0);
+    expect(loan.stats.loanPeakBytes).toBeLessThanOrEqual(DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow * DEFAULT_UNIVERSE_RULES.limits.downstreamBytesPerSecond);
+    expect(b.skippedWhole).toBe(0);
+    expect(b.lateMaxMs).toBeLessThanOrEqual(25 + 1000 / 30 + 1);
+    expect(a.lateMaxMs).toBeGreaterThan(b.lateMaxMs);
+    expect(b.skippedWhole).toBeLessThanOrEqual(a.skippedWhole);
+    // WHICH BYTES. THE INELASTIC PART IS WHOLE WITH THE LOAN: not a byte less of events, operations, state forms and
+    // whole outcomes than without it, in the first five seconds from the break and over the whole watch.
+    const t0 = loan.firstBreakMs;
+    expect(none.firstBreakMs).toBe(t0);
+    const inelastic = (k: string): boolean => k === 'event' || k === 'op' || k === 'state' || k === 'whole';
+    const frames = (k: string): boolean => !inelastic(k);
+    for (const span of [5000, 12_000]) expect(sumOf(loan, t0, t0 + span, inelastic)).toBeGreaterThanOrEqual(sumOf(none, t0, t0 + span, inelastic));
+    // WHAT IS SENT LESS IS FRAMES AND NOTHING ELSE: the deltas above their floor repay the loan (no more of them
+    // than without it), and the session is not sent more in all (a twentieth is the room of the two orders).
+    expect(countOf(loan, t0, t0 + 5000, 'islandDelta')).toBeLessThanOrEqual(countOf(none, t0, t0 + 5000, 'islandDelta'));
+    expect(sumOf(loan, t0, t0 + 5000, frames)).toBeLessThanOrEqual(sumOf(none, t0, t0 + 5000, frames));
+    expect(sumOf(loan, t0, t0 + 12_000)).toBeLessThanOrEqual(sumOf(none, t0, t0 + 12_000) * 1.05);
+    expect(sumOf(loan, t0, t0 + 12_000)).toBeGreaterThanOrEqual(sumOf(none, t0, t0 + 12_000) * 0.9);
+    // The loan is closed when the watch ends.
+    expect(loan.loanOpenAtEnd).toBe(0);
+  }, 240_000);
+
+  it('NOTHING IS LOST UNDER EITHER SENDER, up to the tick the pilot\'s own craft is gone: every member that was told an outcome is given its outcomes in their order, no state form is missing or given after a gap, the last outcome of every member arrives, every operation that is no outcome arrives in the island\'s order; AN OUTCOME IS SKIPPED ONLY WHEN IT IS A WHOLE MEMBER THAT A LATER WHOLE ONE OF THE SAME MEMBER REPLACED BEFORE IT LEFT; before the first part breaks the replica is the server bit for bit', async () => {
+    const { none, loan, ownGoneTick } = await padArms();
+    for (const f of [none, loan]) {
+      const p = proofOf(f, ownGoneTick - 1);
+      expect(p.faults).toEqual([]);
+      expect(p.skippedState).toBe(0);
+      expect(p.unheard).toEqual([]);
+      expect(f.stats.stateOutcomesLost).toBe(0);
+      expect(f.enterTicks).toHaveLength(1);
+      expect(f.resyncsAsked).toBe(0);
+      const before = comparisons(f, 0, f.firstBreakMs);
+      expect(before.compared).toBeGreaterThan(100);
+      expect(before.different).toBe(0);
+    }
+  }, 240_000);
+
+  /**
+   * WHAT IS LOST, AND NOT BY THE BUDGET (found by this proof; request universe-directory-29): when the operation
+   * that leaves nothing of THE PILOT'S OWN CRAFT is reported, the pilot has no vessel any more, and the assembler
+   * (`HostMessages.take`) hands a session without a vessel nothing more of the island: neither that `destroy` nor
+   * what the island reports after it. The replica keeps its own craft and the members that were left, for good.
+   * The line below is what must hold; it fails today, and is expected to.
+   */
+  it.fails('THE OPERATION THAT ENDS THE PILOT\'S OWN CRAFT, and what the island reports in the same pass, reach the replica (EXPECTED TO FAIL until request universe-directory-29 is answered: remove `.fails` then)', async () => {
+    const { loan, ownGoneTick } = await padArms();
+    expect(loan.pilotHasAVessel).toBe(false);
+    expect(Number.isFinite(ownGoneTick)).toBe(true);
+    const p = proofOf(loan);
+    expect(p.unheard.map((o) => `${o.op} ${o.vesselId}`)).toEqual([]);
+    expect(p.faults).toEqual([]);
+    expect(loan.replicaMembersAtEnd).toBeNull();
+  }, 240_000);
+
+  it('A WRECK THAT COMES TO REST, ON THE LOAN ALONE (no burst, no reserve): a lander falls on another, parts of both are destroyed and both remain; every operation of the island reaches the replica in order, nothing is skipped, and AT REST THE REPLICA\'S ISLAND IS THE SERVER\'S, BIT FOR BIT', async () => {
+    const f = await fly(defs, { kind: 'pile', limits: { downstreamBurstSeconds: 0 }, watchS: 45 });
+    const p = proofOf(f);
+    lines.push(lineOf('A LANDER FALLS ON ANOTHER; NO BURST, NO RESERVE, THE RULES\' LOAN', f, p));
+    // A wreck between two vessels, and both are still there: on the server and in the replica.
+    expect(f.events['collision'] ?? 0).toBeGreaterThan(0);
+    expect(f.events['partDestroyed'] ?? 0).toBeGreaterThan(0);
+    expect(f.pilotHasAVessel).toBe(true);
+    expect(f.serverMembersAtEnd).toBeGreaterThanOrEqual(2);
+    expect(f.replicaMembersAtEnd).toBe(f.serverMembersAtEnd);
+    // The loan carried records of it, and nothing waited for its cap.
+    expect(f.stats.loanBytes).toBeGreaterThan(0);
+    expect(f.stats.capHeld).toBe(0);
+    expect(f.loanOpenAtEnd).toBe(0);
+    // NOTHING LOST: every outcome and every other operation, in order; none skipped.
+    expect(p.faults).toEqual([]);
+    expect(p.members).toBeGreaterThanOrEqual(2);
+    expect([p.skippedWhole, p.skippedState]).toEqual([0, 0]);
+    expect(p.unheard).toEqual([]);
+    expect(f.stats.stateOutcomesLost).toBe(0);
+    // AT REST (from a second after the last operation of any kind the island reported): the replica's island is
+    // the server's at every tick no correction reaches any more, and at the last tick both hold.
+    expect(f.final).not.toBeNull();
+    expect(f.final!.equal).toBe(true);
+    const rest = comparisons(f, lastReportMs(f) + 1000, Infinity);
+    expect(rest.compared).toBeGreaterThan(100);
+    expect(rest.different).toBe(0);
+  }, 240_000);
+
+  /**
+   * THE PILE (contact-docking's 57c41887): at a control tick an authoritative island whose pass solved more pairs
+   * than `contactPairBudget` welds its touching debris, a `remove` and a `replace` each. They are operations that
+   * are no outcome: the sender never drops one, keeps them in the island's order among the other operations, and
+   * puts the waiting outcome of a member they name before them. The falling stack does not reach the rules'
+   * budget of eight pairs of debris that touch (its flight is the flight of before that commit, hash for hash);
+   * flown here with the pair budget stated at 1, it welds.
+   */
+  it('A WRECK THAT WELDS ITS DEBRIS (the pile; the falling stack with the pair budget stated at 1): every `remove` and `replace` of a weld reaches the replica in the island\'s order with every other operation, no outcome of a welded member is skipped or out of order, nothing is held for the cap', async () => {
+    const f = await fly(defs, { kind: 'pad', limits: {}, contact: { contactPairBudget: 1 }, watchS: 12 });
+    const ownGoneTick = ownGoneTickOf(f);
+    const p = proofOf(f, ownGoneTick - 1);
+    lines.push(lineOf('THE STACK FALLS BACK, A PAIR BUDGET OF 1: ITS DEBRIS WELDS; THE RULES\' LOAN', f, p));
+    const upTo = (list: readonly Told[], kind: string): Told[] => list.filter((o) => o.op === kind && o.tick < ownGoneTick);
+    const welds = upTo(f.reported, 'replace').length;
+    expect(welds).toBeGreaterThan(0);
+    expect(upTo(f.reported, 'remove').length).toBeGreaterThanOrEqual(welds);
+    expect(upTo(f.heard, 'replace').map((o) => `${o.tick} ${o.vesselId}`)).toEqual(upTo(f.reported, 'replace').map((o) => `${o.tick} ${o.vesselId}`));
+    expect(upTo(f.heard, 'remove').map((o) => `${o.tick} ${o.vesselId}`)).toEqual(upTo(f.reported, 'remove').map((o) => `${o.tick} ${o.vesselId}`));
+    expect(p.faults).toEqual([]);
+    expect([p.skippedWhole, p.skippedState]).toEqual([0, 0]);
+    expect(p.unheard).toEqual([]);
+    expect(f.stats.stateOutcomesLost).toBe(0);
+    expect(f.stats.capHeld).toBe(0);
+    expect(f.resyncsAsked).toBe(0);
+  }, 240_000);
+});
