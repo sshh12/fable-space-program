@@ -11,14 +11,18 @@ blocker for any deployment:
    BLOCKER). I held one row lock for 8.6 s: the process stayed `active` and healthy, the pilot was sent 8.7 s of
    flight, was told nothing, and a kill then rolled all 8,675 ms back. The retention rule's own `DROP` waits the
    same way behind any reader's lock (a dump), with every batch queued behind it (finding 2).
-2. **The door has one replayable key and one unauthenticated header under every limit** (findings 3 and 4,
-   MAJOR): a `renew:` proof seen once binds a stranger's device to the account for good; every per-address
-   limit is as good as `X-Real-IP`, which any client writes when the process is reached directly.
+2. **The door has one replayable key, one unauthenticated header under every limit, and no limit at all for a
+   logged-in client** (findings 3, 4 and 9, MAJOR): a `renew:` proof seen once binds a stranger's device to the
+   account for good; every per-address limit is as good as `X-Real-IP`, which any client writes when the
+   process is reached directly; a request with a live session's token is bounded by nothing (2,425 of 2,425
+   served at 400 a second, none counted against a budget).
 3. **The cost floors are host numbers on a path that will not be deployed** (findings 5 and 6, MAJOR): the image
    holds neither the definitions nor a terrain source, and the CPU line leaves out the architecture's own
    derating (about 3 times at one worker), with which the row's 0.15 vCPU is missed on the row's own mix.
 
-Nothing I found doubles a ship. Where a ship's flight can be lost beyond the row: finding 1 and 2 only.
+Nothing I found doubles a ship or lets a stranger into another's seat without something of the owner's
+(finding 3 needs one captured request). Where a flight can be lost beyond the row: findings 1 and 2 only.
+Sixteen findings: 1 blocker, 8 major, 7 minor.
 
 Reviewed: `server/**`, `deploy/main.ts`, `deploy/roles/{http,manifest,types,log}.ts`, `deploy/local/launcher.ts`,
 `deploy/Dockerfile`, the server half of `src/net/session`, `tests/net/server/**`, `tests/unit/server/**`, as
@@ -36,14 +40,16 @@ none of it.
   `tests/unit/net/transport.test.ts` "the stand-alone proxy process" starts
   `<repo>/node_modules/tsx/dist/cli.mjs`, which an export does not have. The two reds builder 6 left on the
   working tree (`replica.test.ts`, the shard's fate case) are GREEN on committed code. The boundary test is green.
-- **Two stack runs** of my own cases (scratch, in the export: `tests/net/review/{lib,door.test,kills.test}.ts`),
-  each `STACK_NAME=fsp-review-server NET=1 npm run stack -- --fresh --rules=default -- npx vitest run --root
+- **Three stack runs** of my own cases (scratch; kept in `out/scratch/review-server/cases/`, and run from the
+  export as `tests/net/review/{lib,door.test,kills.test,token.test}.ts`; the export and the stack's state
+  directory were removed afterwards), each `STACK_NAME=fsp-review-server NET=1 npm run stack -- --fresh --rules=default -- npx vitest run --root
   out/scratch/review-server/head tests/net/review/<file>`, host stack, combined shape, one isolate. Run 1
   (12:13Z to 12:15Z, 10 of 10, server processes of 79d43292: `server/` as at 889e11e5): the door, the
   publisher, raw sockets, the stalled writer. Run 2 (12:21Z to 12:29Z, 7 of 7, server processes of 9958b158:
-  889e11e5's `server/` with builder 7's seeding step): the kills. What each read is in
-  `out/scratch/review-server/door.json` and `kills.json` (not tracked); the numbers below are copied from them.
-  The stack slot was held for one run at a time and nothing is left running.
+  889e11e5's `server/` with builder 7's seeding step): the kills. Run 3 (12:34Z, 1 of 1, 7020a526: with both
+  of builder 7's commits): the token of a live session. What each read is in
+  `out/scratch/review-server/door.json`, `kills.json` and `token.json` (not tracked); the numbers below are
+  copied from them. The stack slot was held for one run at a time and nothing is left running.
 - **One micro-benchmark** on the export (`tests/universe/review-server-census-bench.test.ts`, the universe's own
   `CensusBook` on the suites' fixture): the cost of a census build by the rows of its sphere.
 - `node tools/dev/check-secrets.mjs`: OK (5 secrets against 2,793 files).
@@ -107,7 +113,8 @@ The machinery exists; the case does not. A stack case like mine belongs in `pgre
 **What.** `PgStore.dropExpired` (`server/db/store.ts:738`) runs inside `db.use('writer', ...)`: the one writer
 connection, whose users take turns (`pool.ts:89`). `DROP TABLE` of a partition needs ACCESS EXCLUSIVE on it and
 on its parent. `pg_dump` holds ACCESS SHARE on every table it dumps until it ends, and on the tables whose DATA
-it leaves out as well (it dumps their definitions): `island_ckpt`, whose five-minute partitions are dropped
+it leaves out as well (the job's `--exclude-table-data`, `deploy/roles/dump.ts:162`, still dumps their
+definitions): `island_ckpt`, whose five-minute partitions are dropped
 every few minutes while anybody flies, `island_jrnl`, `event_log`. The sweep runs once a minute while anything
 was written (`game.ts:474`).
 
@@ -177,7 +184,7 @@ not said.
 | 48 recovery codes at once, each with a header of its own | 401 x 48 in 1.50 s; 5.86 CPU-seconds: **3.9 vCPU while it lasted** (the four threads of the pool) |
 
 `Accounts.recover` hashes the NEW code before it knows the old one is known (`identity.ts:204` to `:206`): two
-slow hashes for every wrong guess. No log line was written for any of it (finding 12).
+slow hashes for every wrong guess. No log line was written for any of it (finding 13).
 
 **What it costs.** With the header in the sender's hand: (a) CPU: the thread pool pegged around the clock by 40
 requests a second; the anonymous API's byte budget never closes it (a 401's body is 42 bytes: over 20 million a
@@ -303,9 +310,40 @@ Read: `tests/net/server/kill.test.ts`.
   account; while the shard rests; with an island on rails, a passive vessel's `dyn`, a stage shed inside the
   lost batch, or two pilots' islands.
 
-My cases at the first six of those: "What my own cases showed", below. They add no failure of the restore.
+My cases at the first six of those: "What my own cases showed", below. They compare what the harness does
+not: the hash an island STOOD with against the hash the next restore states (B, twice), the drain's frozen
+hash against the restore (C), and after every restart whether a vessel is a member of two islands or has a row
+that names another island (none in fourteen restarts). They add no failure of the restore. Not looked for by
+me either: a craft inside a checkpoint's bytes and in `vessel_dyn` at once (it needs the island codec).
 
-### 9. MINOR. Sockets before the welcome are not bounded
+### 9. MAJOR. The token of one live session is bounded by nothing at the publisher and the API
+
+**What.** A request that carries the token of a session whose socket stands is "not anonymous": it skips the
+request cap, the day's byte budget and the address window (`server/pub/publisher.ts:308`: every check is inside
+`if (!session)`; `server/api/api.ts:89` likewise), and its bytes go to a route without a budget
+(`documents.session`). The file's own header says these bytes "are bounded by the admission cap". They are
+not: the cap bounds how many tokens there are, not what one of them asks for. An account is free.
+
+**Evidence (run 3, `token.json`; a client online, not even seated).** Six seconds of 400 requests a second:
+
+| Sent | Answered | The day's budget | Documents built |
+|---|---|---|---|
+| `live.json` WITH the token, a new address every request | **200 x 2,425** | +0 bytes (1.17 MB under `documents.session`) | 6 |
+| the census WITH the token, a new base every request | **200 x 2,425** | +0 | **869** |
+| `live.json` without a token, one address | 200 x 1,225, **429 x 1,200** | +589 kB | 6 |
+| the same token 4.5 s after its socket closed | 200 x 1,200, 429 x 1,225 | +577 kB | 6 |
+
+(The last row is sound: the token stops counting when the socket goes.)
+
+**What it costs the user.** Egress with no ceiling but the link: at this universe's size a document is 480
+bytes; at 2,000 rows a census snapshot is 172 kB before gzip, and 400 a second of it is tens of megabytes a
+second at $0.05 a GB, from one logged-in tab. And finding 7's builds, 145 a second, on the simulation's thread.
+"A scraper ... cannot run up the bill" (ARCHITECTURE 26) holds for strangers and not for an account.
+
+**Smallest cure.** A budget per token: the request rate a client that obeys `pollAfterS` needs (a few a
+second) and a byte window, 429 beyond; and finding 7's cure for the census.
+
+### 10. MINOR. Sockets before the welcome are not bounded
 
 `Gateway.accept` (`server/gate/gateway.ts:142`) takes every socket; the admission cap counts sessions
 (`:282`). Run 1, `sockets`: 2,000 idle sockets from one process were all accepted, the resident set went from
@@ -314,7 +352,7 @@ About 25 to 35 kB a socket for three seconds: a sender that opens them faster th
 replica's memory limit, and the process's death is the whole universe's restart. Cure: a cap on sockets that
 have no welcome yet, in all and per address.
 
-### 10. MINOR. The operator's door: no trace of a wrong token, no limit, no floor on the token, nothing ties the switch to the environment
+### 11. MINOR. The operator's door: no trace of a wrong token, no limit, no floor on the token, nothing ties the switch to the environment
 
 `/ops`, `/ops.json`, `/metrics` and every `POST /ops/*` answer 404 with no body without the token, with a wrong
 one, with the token in the query or as a bearer (run 1, `opsToken`: 15 of 15; 200 with it), and the three fault routes are
@@ -325,7 +363,7 @@ set: "never on production" is a habit of whoever writes the variables, not a ref
 constant-time compare, a counter and one line a minute, a minimum length, and a refusal to start with the
 switch on where the environment names itself production.
 
-### 11. MINOR. Nothing asks the writer to flush now
+### 12. MINOR. Nothing asks the writer to flush now
 
 ARCHITECTURE 15.1 has a destructive outcome between two owners flushed "immediately ... in their own
 transaction (typically under 50 ms)" and the brief names "flush-now for destructive outcomes between two
@@ -335,7 +373,7 @@ message of the link lets a shard ask for it. Every transition rides the 250 ms t
 Also: `flushNow()` RESOLVES when the store is paused or its transaction failed (`store.ts:305`, `:359`, `:376`);
 both callers check `durableSeq` or `paused` afterwards, the next caller must know to.
 
-### 12. MINOR. The log says nothing of abuse or of a writer that waits
+### 13. MINOR. The log says nothing of abuse or of a writer that waits
 
 Run 1's game log: 13 lines, six event names (`start`, `db-checked`, `game-standby`, `listening`, `lease-held`,
 `active`), across 70 failed recoveries, 5 limited creations, 15 refused operator requests, 2,000 sockets, six
@@ -343,7 +381,7 @@ malformed ones and an 8.6 s stall. The counters are on `/ops.json` (`accounts.re
 `gateway.authFailed`); nobody is told to look. With no alert routed by decision, a line a minute while a
 counter moves is the least an operator needs.
 
-### 13. MINOR. Liveness: `renewed_at` is read by nobody, a hung isolate is healthy, a drain has no deadline of its own
+### 14. MINOR. Liveness: `renewed_at` is read by nobody, a hung isolate is healthy, a drain has no deadline of its own
 
 - The lease's row is renewed every 5 s (`lease.ts:87`) and no standby ever reads `renewed_at`: take-over needs
   the old session GONE in Postgres' eyes. A holder whose connection is half-open keeps the lobby until the
@@ -355,7 +393,7 @@ counter moves is the least an operator needs.
 - The start check reads encoding and locale; it does not read `fsync` or `synchronous_commit`, on which
   "durable" rests.
 
-### 14. MINOR. Game knowledge and numbers in `server/` (rule 3)
+### 15. MINOR. Game knowledge and numbers in `server/` (rule 3)
 
 No rule of the time model, docking or expiry is decided in `server/`: the directory decides, read end to end.
 What is there: the list of commands an island executes (`core.ts:178`), `command: true` and
@@ -364,7 +402,7 @@ What is there: the list of commands an island executes (`core.ts:178`), `command
 (`gateway.ts:285`), the callsign's shape and sixteen reserved words (`identity.ts:24`, `:32`). The creation and
 recovery limits and the publisher's budgets are deployment settings, as 16.2 has them.
 
-### 15. MINOR. Smaller things
+### 16. MINOR. Smaller things
 
 - The welcome is told before its batch is durable (`core.ts:473`: `opened` is said at once; seats, commands and
   acknowledgements are held). My case D met it: a session welcomed 120 ms before a kill was refused its resume
@@ -393,6 +431,30 @@ recovery limits and the publisher's budgets are deployment settings, as 16.2 has
 | **stall** (run 1) | finding 1 | 8,675 ms rolled back |
 
 Not followed: the `outage` table held no row after B's four restarts.
+
+## The tests themselves: which stay green when the thing is broken
+
+One fault at a time in the export's copy of `server/`, then the package's unit command (`npx vitest run
+tests/unit/server tests/unit/net server`; unchanged it is the two reds of the export and nothing else):
+
+| Fault | The unit command | What else would see it |
+|---|---|---|
+| control: the publisher's day budget never closes | **red** (`publisher.test.ts`) | |
+| an input is acknowledged before its batch is durable (`core.ts:588` says it at once) | **red** (`shardCore.test.ts`, "NO SAMPLE IS SILENT") | |
+| a SEAT is answered before its batch is durable (`core.ts:493`) | green: the rig makes every batch durable at once (`shardCore.test.ts:95`) | a kill that lands between the answer and its commit (the harness sends a spawn 0 to 500 ms before a third of its kills) |
+| the batch writer does not check the lease's token | green: nothing of `server/db` runs without Postgres | the stack's `store.test.ts` (not run faulted by me) |
+| the admission cap refuses nobody | green: `Gateway` has no unit test | the stack's `switch.test.ts` |
+| the operator's routes take any token | green | `pub.test.ts:161` (a MISSING token is 404; no suite sends a wrong one) |
+| a proof of the API verifies whatever was signed | green: the unit case tests `verifySignature`, not its use | `pub.test.ts:125`, `:151` |
+| a kept batch is not trimmed after a commit whose answer was lost (`PgStore.recover`) | green | only a Postgres restart that cuts a commit's answer: no run reports `batchesTheDatabaseAlreadyHeld` above 0 |
+| account creation is never limited per address | green | **nothing**: every stack suite is started with `STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000`, and none asks for a sixth account |
+| recovery attempts are never limited per address | green | **nothing** |
+
+And by reading: the kill harness is green at 300 ms and compares no state (finding 8); `five.test.ts` and
+`mix.test.ts` assert no cost (finding 6); `usage.test.ts`'s "ONE FORMULA" case multiplies the hand-off's three
+numbers by the list prices (arithmetic, not a measurement); nothing stalls the writer (finding 1). The suites
+that DO bite: the store suite's token and failed-transaction cases, the Postgres-restart suite's search for
+overlapping journal chunks, the slice's restored hash against the drain's, the publisher's unit suite.
 
 ## What I checked and found sound
 
@@ -475,9 +537,25 @@ stand-in in `deploy/roles/manifest.ts`: `--shape=split` and `--shape=launch` run
 
 ## For the lead
 
-Decide: (1) finding 1's bound (I propose 2 s) and that a stalled writer is a `recovering`; (2) finding 3's
-sentence (a time window or a challenge) before any client ships its identity panel; (3) the terrain source of
-the image (finding 5) as the first item of what is left, before more kill points. Take to the user: the cost
-rows are not met and cannot be read yet; the honest statement today is "about $20 to $25 a month at five
-players on host numbers, the CPU line 2.5 to 3 times too low, the memory line unmeasured as billed; the
-replica limits and the day budgets bound the worst month, not the floors".
+**Decide:**
+1. Finding 1's bound (I propose 2 s) and that a writer that waits is a `recovering`; with it finding 2's
+   `lock_timeout`, before the dump's content is built.
+2. Finding 3's sentence (a time window or a challenge), before any client ships its identity panel: the wire
+   of the API changes, and netcode-client builds against section 0 of the hand-off.
+3. Who may name a client's address (finding 4), and a budget per session token (finding 9): both are settings
+   of 16.2 that do not exist.
+4. The terrain source of the image (finding 5) as the first item of what is left, before more kill points:
+   every row that names the image waits on it.
+5. Whether the kill row's 250 ms is asserted at 250 (finding 8): the suite says clean at 300.
+
+**Take to the user:**
+- The two cost rows are not met and cannot be read yet. What can be said today: about $20 to $25 a month at
+  five players FROM HOST NUMBERS, with the CPU line 2.5 to 3 times too low by the architecture's own derating
+  and the memory line not measured as it is billed. The ceilings hold on these numbers with room; no number
+  here is Railway's.
+- What bounds the worst month is not the floors but the replica limits and the day budgets (ARCHITECTURE 29.2:
+  about $140 with everything pegged), and two of those bounds are not there yet: a logged-in client's requests
+  (finding 9) and whatever the per-address limits were meant to stop when the address is the sender's own word
+  (finding 4). Neither should be open on the day the address of the game is public.
+- Recovery codes work as promised (no e-mail, 100 bits, shown once); the proof beside them needs the change of
+  finding 3 before accounts hold anything a player would miss.
