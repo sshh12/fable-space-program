@@ -833,6 +833,8 @@ class IslandStateError extends Error { problem: 'structure' | 'foreign' | 'midSt
 | a crash at 10 m/s, and the same on a replica | authoritative; predict | 104 (102 / 2); 104 (102 / 2) | 698; 675 ticks | 0 |
 | a soft capture to its hard dock, the assembly, the undock, the cooldown (rollbacks forced across the dock's and the undock's ticks from both sides), and the same on a replica | authoritative; predict | 484 (477 / 7); 503 (496 / 7) | 3,181; 3,332 ticks | 0 |
 
+  IN ALL 5,954 ROLLBACKS, 0 DIFFERENCES: the number of record (the message of commit 241731b6 says 6,058, a wrong
+  sum of the same rows).
   And by itself: EVERY LEAF OF A VESSEL (`vesselLeaves`, which knows nothing of the copy's hand-written lists)
   and every string and null a copy holds, changed on a second vessel of the shape and put back: one vessel
   leaf for leaf and in the codec's bytes, for the stack on its clamps, the upper stack burning, the capsule, a
