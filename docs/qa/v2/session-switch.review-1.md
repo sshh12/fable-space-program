@@ -22,8 +22,8 @@ every log named below) is under `out/scratch/review-session-switch/` (git-ignore
 all through `tools/dev/heavy.mjs`. **Timings are provisional**: three to five jobs of four builders ran beside
 every measurement.
 
-SECOND COMMITTED STATE: sections A to E, G and H are complete; of section F (the browser lines) batch (i)
-is flown, the two functional halves are queued and say so.
+THIRD COMMITTED STATE: sections A to E, G and H are complete; of section F (the browser lines) batch (i) and
+the first functional half are flown, the second half is queued and says so.
 
 ---
 
@@ -491,8 +491,38 @@ at the pad, about HALF of the hand-off's 5.385; loads 4 and 5 ran beside a job t
 "beside the measurement" line): 4.99 and 4.47 ms. The instrument reads the machine and the browser as much
 as the session; its value is in two arms flown minutes apart, as the builders flew them.
 
-**(ii) tests/browser/integration, functional, in two halves by file:** queued; not flown in this state of
-the review.
+**(ii) tests/browser/integration, functional, in two halves by file.**
+
+HALF A (`gpu-2-functional-A.log`; 05:46 to 06:12 UTC, 26.5 min; `PAGES SERVED: commit e20c32f2`; `NOT SERVED
+(uncommitted): modified src/client/net/netSession.ts`, another builder's file: the pages have the
+commit's): `chase-framing`, `clouds`, `multi-pad`, `origin`, `pad-pools`, `terrain`: **24 tests, 20
+passed, 4 failed, and the four are four of the five known ones with the builders' numbers to the digit:**
+
+| Test | This run | The builders' run 1 and their triage on 992b1e69 |
+|---|---|---|
+| `clouds.spec.ts:154` (b) aerial perspective of a plume 50 km away | 0.854 against 0.726 (allowed 0.06) | the same |
+| `multi-pad.spec.ts:45` | 9 pad ids where 1 is expected (line 88) | the same |
+| `terrain.spec.ts:126` (d) for the Earth | 30 views with a line | the same; (d) for the Moon passes in both |
+| `terrain.spec.ts:185` (e) | correlation 0.653 (wanted above 0.7) | the same |
+| `origin.spec.ts:145` lunar-surface-cockpit (the fifth) | PASSED (1.3 min, Chrome 158) | red once under Chrome 157, green since |
+
+GREEN ON THE REAL SESSION: `chase-framing` 5 of 5 (the app's page: qa-leo, qa-translunar, qa-lunar-orbit,
+qa-trans-earth, qa-entry) and `pad-pools` 2 of 2 (the pad and the lander on the Moon at 1440p); `origin` 10
+of 10, `clouds` 2 of 3, `terrain` 1 of 3. Nothing else is red.
+
+PICTURES LOOKED AT (of the 40 this half wrote under out/screens): the app on the real session at the pad
+(`pad-1440p-rest.png`: the stack on its mount, T+00:00:00, radar 19.1 m "on pad", the launch panel with the
+plane crossing and the azimuth), in low orbit (`chase-qa-leo.png`: 201.9 km, 7,797.6 m/s, apoapsis 257.2 and
+periapsis 181.0 km, "Limited to x50: altitude too low"), in lunar orbit, on the entry coast and landed on the
+Moon (`lunar-surface-1440p-rest.png`: 0.0 m landed, 0.17 g, "0.1 m - on target"): every number is one the
+scenario should show and the HUD, the staging panel and the navball are whole. Of the red tests' pictures:
+the plume against the haze, the site from above, and `coverage-edge-earth-5km-L11-x0.png`, which is open sea
+with a glint and no land in it. For request session-switch-6's owner, as a hint and not a diagnosis (the
+metric's code was not read): the log's "worst line strength ... shading 256493292.1" is a boundary step
+over a median column step, and on a picture of nothing but sea that median is next to nothing.
+
+HALF B (`contact`, `exact`, `exposure`, `lab`, `menu-core`, `presentable`, `shadows`, `water`): queued; not
+flown in this state of the review.
 
 **The five known reds, from the builders' logs** (read, not re-flown):
 `out/scratch/session-switch-2/run2.log`, pages of 992b1e69 (the commit before the flip; the header says "a
