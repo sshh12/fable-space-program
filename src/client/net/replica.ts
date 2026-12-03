@@ -301,10 +301,6 @@ export class PredictingReplica {
   private frontier = -Infinity;
   private lastKey: IslandKeyMessage | null = null;
 
-  /** The newest tick a threshold operation of the server was stamped with (an `outcome`, a `destroy`): a break-up is under way within the ring's tail of it. */
-  private breakUpTick = -Infinity;
-  /** Members whose stated pose was beyond the correction bounds during a break-up and waits for the member's `outcome` (`fixPoses`): since which tick and time, and the reason that is the resync's if none comes. */
-  private readonly awaited = new Map<string, { tick: number; atMs: number; reason: string }>();
   private readonly stride: number;
   /** The residue of the ticks the ring holds a state of while the island is integrated (`onGrid`). */
   private phase = 0;
@@ -353,8 +349,6 @@ export class PredictingReplica {
     this.lastKey = null;
     this.slowWaiting = null;
     this.slowSuspectTick = null;
-    this.awaited.clear();
-    this.breakUpTick = -Infinity;
     // Own inputs: what the server answered before this island was sent is in it (applied, or in its queue). The
     // rest it had not seen: an input stamped after the island's tick is queued again from here, an older one will
     // be applied late (here, until the server says where).
@@ -407,11 +401,6 @@ export class PredictingReplica {
     }
     this.insertOp(m);
     const threshold = body.op === 'outcome' || body.op === 'destroy';
-    if (threshold) {
-      if (m.tick > this.breakUpTick) this.breakUpTick = m.tick;
-      // (What the member is, or that it is gone: a pose that waited for this is answered.)
-      this.awaited.delete(m.vesselId);
-    }
     if (threshold && m.tick <= island.tick) this.wreck.add(m.vesselId);
     this.mark(m.tick, threshold ? 'outcome' : 'op');
   }
@@ -526,18 +515,8 @@ export class PredictingReplica {
         // by then, that input explains it (a stage command held up by a stall: the replica has shut its engines
         // down, the server's still burn, and half a second of that is 20 m/s): the answer will say where the
         // server applied it and the replay from there mends the pose. Otherwise the island is asked for again.
-        const reason = `a pose out of the correction bounds: ${e instanceof Error ? e.message : String(e)}`;
         if (this.own.some((x) => !x.confirmed && x.queuedAt <= tick)) this.stats.posesBeyondBounds++;
-        else if (this.breakUpTick !== -Infinity && tick - this.breakUpTick <= this.options.tailTicks) {
-          // A BREAK-UP IS UNDER WAY, AND CONTACT IS THE SERVER'S ALONE: a member that struck another is told by an
-          // `outcome` (the whole member), and an outcome waits its turn under the downstream budget while the
-          // frames go on stating the member where the contact left it (seed 0 of the zero-reversal line with the
-          // pair pass: the key of the tick after a collision stated a piece 24 m/s from where the replica flew
-          // it free; its outcome of the tick before arrived 80 ticks later). The pose waits for that outcome
-          // (`awaited`); the island is asked for only when none has come within the ring's tail.
-          this.stats.posesBeyondBounds++;
-          if (!this.awaited.has(m.vessel.id)) this.awaited.set(m.vessel.id, { tick, atMs: this.nowMs, reason });
-        } else this.needsResync = reason;
+        else this.needsResync = `a pose out of the correction bounds: ${e instanceof Error ? e.message : String(e)}`;
       }
     }
   }
@@ -862,16 +841,6 @@ export class PredictingReplica {
       }
     }
     this.checkSlow();
-    // (A pose that waited for its member's outcome longer than the ring's tail reaches: no outcome explains it.)
-    if (this.awaited.size > 0) {
-      const tailMs = (this.options.tailTicks * 1000) / TICKS_PER_SECOND;
-      for (const [id, w] of this.awaited) {
-        const late = Number.isNaN(this.nowMs) || Number.isNaN(w.atMs) ? this.island!.tick - w.tick > this.options.tailTicks : this.nowMs - w.atMs > tailMs;
-        if (!late && this.island!.member(id)) continue;
-        this.awaited.delete(id);
-        if (late && this.needsResync === null) this.needsResync = w.reason;
-      }
-    }
     const goal = Math.max(target, this.floorTick);
     if (this.island!.tick < goal) this.run(goal, true);
     this.frontier = Math.max(this.frontier, this.island!.tick);
