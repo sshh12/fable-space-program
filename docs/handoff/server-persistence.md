@@ -12,8 +12,10 @@ STACK, ONE ISOLATE, never of the pinned image or of a deployment):
    SENT, builder 3 0.212. The run is one, on a busy machine; what the near tier costs five pilots who are all
    in one another's reach was not separated from the machine's load. The row's "normal mix" (0.081, 5.5) was
    not flown again.
-3. **THE KILL POINTS AND `BATCH_MS`**: 5.6's last paragraph says what was flown by this builder and what the
-   two intervals cost; the row's 200 points are not reached and the row's 250 ms is not relaxed.
+3. **THE KILL POINTS: 72 OF THE ROW'S 200, AND THE ROW'S 250 ms HOLDS IN 58 OF 60 SEATED POINTS** (5.6: seeds
+   54 to 71 flown at 200 ms and at 250 ms, all clean). `BATCH_MS` STAYS 250, decided by that measurement: the
+   shorter interval did not shorten the loss and the one loss of 300 ms fell at 200 ms; both 300 ms losses so
+   far are reservation points. The row's 250 ms is not relaxed.
 4. **A LEVER SAMPLE WAS ACKNOWLEDGED THAT WAS NEVER APPLIED** (found in the unit rig while the Postgres-restart
    suite's red line was looked at; the red line itself was the suite's own, a third time): a sample the island
    queued for its stamp whose pilot left the seat before it. MENDED with request server-persistence-5 (5.6);
@@ -112,8 +114,7 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
-- 2026-12-03, BUILDER 6 AT ITS STOP (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`
-  says whether this is its stop; 5.6's last paragraph says what of the kill ranges was flown). THE WIRE IS
+- 2026-12-03 11:55Z, BUILDER 6 AT ITS STOP. THE WIRE IS
   PROTOCOL 8, unchanged. THE API AND THE ONE PUBLISHER FOR STAGE 0 ARE BUILT AND FLOWN ON THE HOST STACK
   (fb05cd83, 1fe2aa5a, c043c9f1; section 0's first paragraph for the client, section 1 for the surface).
   `npm run typecheck:paths -- server deploy tests/net/server tests/unit/server src/net tests/unit/net
@@ -123,9 +124,11 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   run on server processes built from the commit named, ALL ON PROTOCOL 8: the store suite and the slice 14 of
   14 (10:34Z, e83424d1), `five.test.ts` (10:38Z, 1d223ead: five under thrust 0.251 vCPU on a busy machine),
   `idle.test.ts` (10:40Z, 7d9c400c), `pgrestart.test.ts` GREEN (11:21Z, 1fe2aa5a), `switch.test.ts` green
-  (11:21Z, 1fe2aa5a), `pub.test.ts` GREEN (11:22Z, c043c9f1). NOT RUN AGAIN after the last server commits:
-  the slice, `five.test.ts`, `idle.test.ts`, the mixes. Nothing is running unless 5.6's last paragraph says
-  a kill range is under way: no stack, no database, no container.
+  (11:21Z, 1fe2aa5a), `pub.test.ts` GREEN (11:22Z, c043c9f1), kill seeds 54 to 71 at 200 ms (11:25Z,
+  c043c9f1) and at 250 ms (11:38Z, a048d371), 18 of 18 clean each. NOT RUN AGAIN after the last server
+  commits: the slice, `five.test.ts`, `idle.test.ts`, the mixes (the kill ranges and the Postgres restart ran
+  on them). The last server commit, 56dbdbea (a census path that is no URL encoding), is flown by its unit
+  case only. NOTHING IS RUNNING: no stack, no database, no container.
 - 2026-12-03 10:35Z, BUILDER 5 AT ITS STOP. NOTHING IS RUNNING: no stack, no database, no container; the
   architecture's mix is flown (09:58Z, f1d2cdbb, protocol 8: 5.5). The line below is the state of the tree.
 - 2026-12-03 09:30Z, BUILDER 5 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`
@@ -1248,6 +1251,33 @@ day at 4 s, and from half of it they are told 30 s, at which 2 GB hold 1,100 men
 $1.12: the lines of 5.5's five-player floor). MEMORY ON THE HOST IS THE RESIDENT SET (`billedSource: 'rss'`,
 said on `/ops`): the cgroup's `memory.current` is read where there is one, which no run here had.
 
+**THE KILL POINTS: 72 OF THE ROW'S 200 SEEDS FLOWN (0 to 71), AND `BATCH_MS` JUDGED ON SEEDS 54 TO 71 AT BOTH
+INTERVALS** (`kill.test.ts`, the default rules, a new database a range, eighteen points a range, six of them
+ascents, six reservations, six claim commits; the server processes carry builder 6's API, publisher and
+`usage_hour` writes; summaries kill-54-72-b200.json and kill-54-72.json):
+
+| What | `BATCH_MS=200` (11:25Z, c043c9f1) | `BATCH_MS=250`, the default (11:38Z, a048d371) |
+|---|---|---|
+| Points flown / clean | 18 / 18 | 18 / 18 |
+| The loss, last frame sent to the restored tick, of the 12 seated points, ms | 0, 0, 33, 42, 50, 67, 133, 167, 175, 200, 200, **300** | 0, 0, 33, 67, 125, 142, 142, 158, 175, 200, 233, 233 |
+| ... its median / largest | 133 / **300** (seed 58, a reservation) | 142 / 233 |
+| Transactions a second | 4.18 | 3.57 |
+| Commit latency, median / p99 | 3.5 / 11.5 ms | 4.4 / 11.6 ms |
+| Outcomes | reservations 4 whole and 2 absent; claims 5 made and 1 not | reservations 6 whole; claims 5 made and 1 not |
+
+WHAT IT SAYS, AND WHAT WAS CHOSEN: **`BATCH_MS` STAYS 250.** On the same seeds the shorter interval did not
+shorten the loss (medians 133 and 142 ms of twelve points each are one distribution), it cost a sixth more
+transactions at the same commit latency, and THE ONE LOSS ABOVE THE ROW'S 250 ms FELL AT 200 ms. So the tail is
+not the interval's. Of the 60 seated points flown at either interval since builder 4, two lost 300 ms (seed
+31 at 250 ms, seed 58 at 200 ms) and BOTH ARE RESERVATION POINTS (another account's spawn in flight at the
+kill: its site's ground loads in the isolate and its account is written on the main thread); the other 58
+lost at most 242 ms. THE ROW'S "at most 250 ms re-run" IS NOT RELAXED AND NOT MET: it holds in 58 of 60
+seated points. What to look at next is what a spawn in flight does to the pass and to the writer's turn in
+the 100 ms before the kill, not another range at 200 ms. NOT FLOWN: seeds 72 to 199; a dock; several pilots'
+islands at the kill; SIGKILL in the pinned image.
+
+NOTHING IS RUNNING at builder 6's stop: no stack, no database, no container.
+
 ## 6. WHAT IS LEFT, in the lead's order to builder 6 (a successor starts at the top)
 
 WHERE BUILDER 6 DEPARTED FROM THE ORDER: (i) whole; the one red (the Postgres-restart suite's own line) led
@@ -1262,8 +1292,9 @@ HTML. (iii) and (iv): 5.6's last paragraphs say how far; of (iv) only the expiry
    route behind the operator switch that parks a craft by value): nothing over the wire makes a passive vessel
    off its pad. The sweep before the first document is built and proven for the account row (5.6); the stack's
    `idle.test.ts` should then ask `live.json` after its spell and read the row gone.
-2. THE KILL POINTS towards the row's 200 and `BATCH_MS` (5.6's last paragraph: what is flown and what the two
-   intervals cost; 18 a run, 14 minutes; start a range at a seed that is 0 or 1 mod 3).
+2. THE KILL ROW'S TAIL, THEN ITS COUNT: why a RESERVATION point can lose 300 ms (5.6's last paragraph: seeds 31
+   and 58; what a spawn in flight does to the isolate's pass and to the writer's turn before the kill), then
+   seeds 72 to 199 (18 a run, 14 minutes; start a range at a seed that is 0 or 1 mod 3; `BATCH_MS` stays 250).
 3. THE CPU OF FIVE UNDER THRUST WITH THE NEAR TIER (5.6: 0.251 against 0.194 before it was sent, one run on a
    busy machine): fly `five.test.ts` on a quiet machine, then look at what a session costs a pass
    (`HostMessages.near` walks the vessels of the pilot's clock ten times a second for every seated session;
