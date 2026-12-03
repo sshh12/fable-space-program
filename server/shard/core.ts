@@ -252,6 +252,8 @@ export class ShardCore {
   private readonly slow: ShardMetrics['slow'] = [];
   /** What this pass carried out that can take long (`ShardMetrics.slow`). */
   private readonly carried = new Set<string>();
+  /** Members a gateway session was not sent a state-form outcome of, told to their island (`ToShard` `replicaLost`). */
+  private replicasLost = 0;
   /** What a pad is asked to take of each vehicle on each launch body (`spawn`): measured once. */
   private readonly vehicleFacts = new Map<string, VehicleFacts>();
   /** What the last report said of `idle` and `frozen` (a change of either is reported at once). */
@@ -778,6 +780,18 @@ export class ShardCore {
       case 'durable':
         if (m.seq > this.storage.durableSeq) this.storage.durableSeq = m.seq;
         return;
+      case 'replicaLost': {
+        // A session was not sent a state-form outcome of this member (its budget let it go): the island is told
+        // that it no longer knows what a replica holds of it, and reports the member whole next
+        // (docs/requests/server-persistence-9.md). An island of a build without the compact outcome has no such
+        // call and reports every outcome whole already.
+        for (const h of this.host.islands.values()) {
+          if (islandNumber(h.id) !== m.island) continue;
+          (h.island as unknown as { replicaLost?: (vesselId: string) => void }).replicaLost?.(m.vesselId);
+          this.replicasLost++;
+        }
+        return;
+      }
       case 'freeze':
         // (Carried out when the islands of this pass stand at its up-time: `pass`.)
         if (!this.frozen) this.freezeAsked = m.reason;
@@ -921,6 +935,7 @@ export class ShardCore {
       lanes: { ...this.lanes.counts, lagCap: u.rules.time.lagCap, trailingBatchTicks: this.deps.settings.trailingBatchTicks, migrations: this.migrations },
       sweepsInPass: this.sweeps.inPass,
       flushNows: this.flushNows,
+      replicasLost: this.replicasLost,
       seeded: [...this.seeded],
       passive: u.passiveCount,
       // (The rows that are not tombstones, with what the expiry rules look at: an operator's and a suite's reading; the first `ROWS_SHOWN` by id.)

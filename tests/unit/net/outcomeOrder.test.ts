@@ -312,6 +312,123 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     fs.writeFileSync(path.join(dir, 'breakup-watcher.txt'), `${lines.join('\n')}\n`);
   });
 
+  describe('the compact contact outcome: an `outcome` in the state form (docs/requests/server-persistence-9.md)', () => {
+    /** The state form: the first byte 0, its version, then the bytes of the difference (230 bytes for a ferry at rest against a station). */
+    const stateOutcome = (k: number, tick: number, bytes = 230): Op => op(idOf(k), tick, { op: 'outcome', slot: k, outcomes: [], member: new Uint8Array(bytes).map((_, i) => (i === 0 ? 0 : i === 1 ? 1 : (k + tick) & 0xff)) });
+    const tickOf = (s: Sent): number => (decodeOne(s.record) as Op).tick;
+
+    it('IT IS NEVER REPLACED AND NEVER DROPPED: five of one member at five ticks all arrive, in their order, ahead of the key offered after them, with the rule "no pose ahead of an outcome" OFF; a whole outcome of the member that still waited goes before the first of them', () => {
+      const sent: Sent[] = [];
+      const gw = withholding({ bytesPerSecond: 2000, burstSeconds: 0 }, (s) => sent.push(s), false);
+      gw.session.setOwnSlot(0);
+      gw.at(1000);
+      gw.push(key(120, 3));
+      for (let t = 1500; t <= 4000; t += 500) gw.at(t);
+      sent.length = 0;
+      // A whole outcome of the member at slot 2 (it waits for the flush of what follows it), then five state-form
+      // outcomes of it and five of the member at slot 1, a control tick apart: 2,300 bytes of differences in a
+      // sixth of a second against 2,000 a second.
+      gw.push(outcome(2, 476, 700));
+      for (let i = 0; i < 5; i++) {
+        gw.push(stateOutcome(2, 480 + 4 * i));
+        gw.push(stateOutcome(1, 480 + 4 * i));
+        gw.at(4000 + 33 * (i + 1));
+      }
+      gw.push(key(500, 3));
+      for (let t = 4200; t <= 20_000; t += 33) gw.at(t);
+      const ops = sent.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op);
+      // Eleven outcomes: none replaced, none dropped.
+      expect(ops).toHaveLength(11);
+      expect(gw.session.budget.stats.stateOutcomes).toBe(10);
+      expect(gw.session.budget.stats.stateOutcomesLost).toBe(0);
+      expect(gw.replicasLost).toEqual([]);
+      // Each member's in the order of their ticks; the whole one of slot 2 before its first difference.
+      for (const k of [1, 2]) {
+        const mine = ops.filter((o) => o.vesselId === idOf(k));
+        expect(mine.map((o) => o.tick)).toEqual([...mine.map((o) => o.tick)].sort((a, b) => a - b));
+      }
+      const two = ops.filter((o) => o.vesselId === idOf(2));
+      expect(two[0]!.body.op === 'outcome' && two[0]!.body.member[0]).not.toBe(0);
+      expect(two.slice(1).every((o) => o.body.op === 'outcome' && o.body.member[0] === 0)).toBe(true);
+      // The key offered after them left after the last of them, and names every member (nothing is withheld).
+      const order = sent.map((s) => s.type);
+      expect(order.lastIndexOf('islandOp')).toBeLessThan(order.indexOf('islandKey'));
+      expect(slotsOf(names(sent).find((n) => n.startsWith('key@500'))!)).toEqual([0, 1, 2]);
+    });
+
+    it('MEASURED: A THIRTY-PIECE BREAK-UP IN THE STATE FORM IS GONE IN THE FLUSH THAT FOLLOWS IT, with the structure reserve there and with its upper half and the burst spent; the own craft first, debris last', () => {
+      const lines: string[] = [];
+      for (const state of ['the structure reserve there', 'the reserve\'s upper half and the ordinary burst spent a minute before'] as const) {
+        const sent: Sent[] = [];
+        const gw = withholding({}, (s) => sent.push(s), false);
+        gw.session.setOwnSlot(0);
+        gw.session.setDebris(Array.from({ length: MEMBERS - 1 }, (_, i) => idOf(i + 1)));
+        let keyTick = 0;
+        const fly = (fromMs: number, toMs: number): void => {
+          for (let t = fromMs; t < toMs; t += 33) {
+            gw.at(t);
+            const tick = Math.round(t * 0.12);
+            if (Math.floor(t / 1000) !== Math.floor((t - 33) / 1000)) {
+              keyTick = tick;
+              gw.push(key(tick));
+            } else gw.push(delta(tick, keyTick));
+          }
+        };
+        let t0 = 5000;
+        fly(1000, t0);
+        if (state !== 'the structure reserve there') {
+          // A break-up of whole members a minute before (the capsule and twenty-nine pieces), then a minute of the island's frames.
+          for (let k = MEMBERS - 1; k >= 0; k--) gw.push(outcome(k, Math.round(t0 * 0.12), k === 0 ? 2200 : 700));
+          fly(t0, t0 + 60_000);
+          t0 += 60_000;
+        }
+        sent.length = 0;
+        for (let k = MEMBERS - 1; k >= 0; k--) gw.push(stateOutcome(k, Math.round(t0 * 0.12)));
+        fly(t0, t0 + 5000);
+        const outs = sent.filter((s) => s.type === 'islandOp');
+        expect(outs).toHaveLength(MEMBERS);
+        const bytes = outs.reduce((n, s) => n + s.record.length, 0);
+        const lastS = (Math.max(...outs.map((s) => s.atMs)) - t0) / 1000;
+        const order = outs.map((s) => (decodeOne(s.record) as Op).vesselId);
+        lines.push(`the state form, ${state}: thirty outcomes, ${bytes} B in all (${Math.round(bytes / MEMBERS)} B each), THE LAST AFTER ${lastS.toFixed(2)} s (${Math.round(lastS * 30)} control ticks); the first out ${order[0]}, the last ${order[order.length - 1]}; none let go (${gw.session.budget.stats.stateOutcomesLost})`);
+        // The own craft first; all gone within a few control ticks; none let go.
+        expect(order[0]).toBe(idOf(0));
+        expect(lastS).toBeLessThanOrEqual(0.2);
+        expect(gw.replicasLost).toEqual([]);
+        expect(tickOf(outs[0]!)).toBe(Math.round(t0 * 0.12));
+      }
+      const dir = process.env.SP_SCRATCH_DIR ?? path.join(process.cwd(), 'out', 'scratch', 'server-persistence');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'breakup-state-form.txt'), `${lines.join('\n')}\n`);
+    });
+
+    it('THE ONE WAY OUT: a member that journals differences faster than the link carries them has its waiting ones let go once two seconds of the budget wait, and THE HOST IS TOLD (`replicaLost`: the island reports the member whole next); the other records keep leaving', () => {
+      const sent: Sent[] = [];
+      const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s), false);
+      gw.session.setOwnSlot(0);
+      gw.at(1000);
+      gw.push(key(120, 3));
+      for (let t = 1500; t <= 4000; t += 500) gw.at(t);
+      sent.length = 0;
+      // 250 bytes at every control tick: 7.5 kB/s against 600.
+      for (let i = 0; i < 90; i++) {
+        gw.push(stateOutcome(1, 480 + 4 * i, 250));
+        gw.at(4000 + 33 * (i + 1));
+      }
+      expect(gw.session.budget.stats.stateOutcomesLost).toBeGreaterThan(0);
+      expect(gw.replicasLost.length).toBeGreaterThan(0);
+      expect(gw.replicasLost.every((l) => l.island === ISLAND && l.vesselId === idOf(1))).toBe(true);
+      // What waits is bounded by two seconds of the budget, so the socket is never a slow consumer's.
+      expect(gw.session.budget.waitingBytes()).toBeLessThanOrEqual(2 * 600 + 300);
+      // The island reports the member WHOLE after it was told: that one is latest-wins again, and arrives.
+      gw.push(outcome(1, 900, 700));
+      for (let t = 7100; t <= 20_000; t += 33) gw.at(t);
+      const last = sent.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op).at(-1)!;
+      expect(last.tick).toBe(900);
+      expect(gw.session.budget.waitingCount).toBe(0);
+    });
+  });
+
   it('THE RULE IS A SETTING, OFF BY DEFAULT UNTIL PROTOCOL 9: with it off a key and its deltas name every member while outcomes wait, and the outcomes still leave by rank, the own craft first', () => {
     const sent: Sent[] = [];
     const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s), false);
@@ -351,9 +468,9 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     sent.length = 0;
     // The pieces at slots 3 and 4 and the pilot's own craft journal an outcome each (the budget cannot pay them at
     // once); the piece at slot 1 is destroyed whole: it leaves the island, and every member behind it moves up.
-    gw.push(outcome(3, 480, 700));
-    gw.push(outcome(4, 480, 700));
-    gw.push(outcome(0, 480, 700));
+    gw.push(outcome(3, 480, 400));
+    gw.push(outcome(4, 480, 400));
+    gw.push(outcome(0, 480, 400));
     gw.push(op(idOf(1), 484, { op: 'destroy', slot: 1, parts: [0], cause: 'collision' }));
     // THE HOST'S NEXT KEY: four members, the craft at slot 0, the pieces 2, 3 and 4 at slots 1, 2 and 3.
     gw.session.setKeyMembers(ids([0, 2, 3, 4]));
@@ -362,8 +479,8 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     // The own craft's outcome was the first out (by its id), and the key that follows it holds the craft and the
     // piece that has no outcome waiting (slots 0 and 1): NOT the pieces 3 and 4, which are at slots 2 and 3 now
     // (by the slots their outcomes named, 3 and 4, the key would have stated piece 3 at slot 2).
-    expect(first[0]).toBe('outcome:0');
-    expect(first).toContain('op:destroy');
+    expect(first[0]).toBe('op:destroy');
+    expect(first.filter((n) => n.startsWith('outcome:'))[0]).toBe('outcome:0');
     for (let t = 4033; t <= 4400; t += 33) {
       gw.at(t);
       gw.push(delta(488 + Math.round((t - 4000) * 0.12), 488, 4));

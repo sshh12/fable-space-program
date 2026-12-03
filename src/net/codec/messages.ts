@@ -814,6 +814,18 @@ export interface OperationRole {
   names: string[];
 }
 
+/**
+ * Whether an `outcome`'s member blob is the island codec's STATE FORM (contact-docking's compact contact
+ * outcome; docs/requests/server-persistence-9.md): its first byte is 0, which no whole member's blob has (that
+ * begins with the length of its vessel's blob). The wire carries both forms as one operation, to the byte; a
+ * sender tells them apart by this, because the state form is a difference against what the replica holds and
+ * must not be dropped or replaced (src/net/session/budget.ts). The island's own `isStateOutcome` says the
+ * same of the same byte (src/net imports src/core only).
+ */
+export function isStateOutcome(member: Uint8Array): boolean {
+  return member.length > 0 && member[0] === 0;
+}
+
 /** The role of an island operation in a sender's queue; null for every other message. */
 export function operationRole(m: WireMessage): OperationRole | null {
   if (m.type !== 'islandOp') return null;

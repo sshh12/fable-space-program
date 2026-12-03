@@ -98,6 +98,8 @@ export interface GatewayStats {
   beforeWelcome: number;
   refusedSockets: number;
   refusedSocketsOfAddress: number;
+  /** Members whose state-form outcomes a session's budget let go, told to the shard (`replicaLost`). */
+  replicasLost: number;
 }
 
 export class Gateway implements ServerHost {
@@ -109,7 +111,7 @@ export class Gateway implements ServerHost {
   private handles = new HandleTableIn();
   private nextSession = 1;
   private dirty = new Set<Conn>();
-  readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0, refusedFull: 0, beforeWelcome: 0, refusedSockets: 0, refusedSocketsOfAddress: 0 };
+  readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0, refusedFull: 0, beforeWelcome: 0, refusedSockets: 0, refusedSocketsOfAddress: 0, replicasLost: 0 };
   /** The sockets that have no session yet, per address (their sum is `stats.beforeWelcome`). */
   private readonly waitingBy = new Map<string, number>();
   /** The input counts of the sessions that are closed (the open ones are read where they stand: `inputs`). */
@@ -425,6 +427,13 @@ export class Gateway implements ServerHost {
 
   error(e: unknown): void {
     this.opts.log('session-error', { error: e instanceof Error ? e.message : String(e) });
+  }
+
+  /** A session's budget let go of a state-form outcome: the shard tells the island (the member's next outcome is whole). */
+  replicaLost(island: number, vesselId: string): void {
+    this.stats.replicasLost++;
+    this.opts.toShard({ t: 'replicaLost', island, vesselId });
+    this.opts.kick();
   }
 
   // ---------------------------------------------------------------------------------------- the link

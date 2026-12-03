@@ -47,7 +47,7 @@ import type { SeatResult, Subscriptions } from '@/core/contracts/session';
 import type { DecodeError } from '../codec/bytes';
 import { encodeMessage } from '../codec/framing';
 import { HandleTableOut } from '../codec/handles';
-import { farDeltaKey, isControlFrame, MAX_DROP_RANGES, obsoletedKeys, operationRole, supersedeKey } from '../codec/messages';
+import { farDeltaKey, isControlFrame, isStateOutcome, MAX_DROP_RANGES, obsoletedKeys, operationRole, supersedeKey } from '../codec/messages';
 import { clockTickAt } from '../time/sync';
 import type { CloseInfo } from '../transport/types';
 import { CLOSE } from '../transport/types';
@@ -153,7 +153,13 @@ export type ServerAction =
   | { kind: 'forward'; message: ClientMessage }
   /** The pilot lost the socket (U16): declared loss, a close, a refusal, an abort. */
   | { kind: 'lost'; info: CloseInfo }
-  | { kind: 'phase'; phase: ServerPhase };
+  | { kind: 'phase'; phase: ServerPhase }
+  /**
+   * THIS SESSION WAS NOT SENT A STATE-FORM OUTCOME OF A MEMBER (the budget let it go: too many waited). The host
+   * tells the island that it no longer knows what a replica holds of the member (`Island.replicaLost(vesselId)`):
+   * the member's next outcome is then whole (docs/requests/server-persistence-9.md).
+   */
+  | { kind: 'replicaLost'; island: number; vesselId: string };
 
 /** Why the server refused a client's message (kept for tests and logs). */
 export interface ServerRefusalRecord {
@@ -698,6 +704,12 @@ export class ServerSession {
     if (m.type === 'islandOp') {
       const noted = this.noteOperation(m);
       this.offer(m, supersedeKey(m), noted.rank, noted.alsoNames);
+      // A member whose state-form outcomes the budget let go (too many waited): the host tells the island, whose
+      // next outcome of the member is whole (request server-persistence-9: "deliver each, or call `replicaLost`").
+      for (const member of this.budget.takeLost()) {
+        const at = member.indexOf(':');
+        this.out({ kind: 'replicaLost', island: Number(member.slice(0, at)), vesselId: member.slice(at + 1) });
+      }
       return;
     }
     if (m.type === 'islandKey') {
@@ -874,7 +886,8 @@ export class ServerSession {
     const island = frame || m.type === 'islandOp' ? m.island : null;
     let op = operationRole(m);
     if (op !== null && alsoNames !== undefined) op = { outcomeOf: op.outcomeOf, names: [...op.names, ...alsoNames.filter((n) => !op!.names.includes(n))] };
-    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank });
+    const stateOutcome = m.type === 'islandOp' && m.body.op === 'outcome' && isStateOutcome(m.body.member);
+    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank, stateOutcome });
   }
 
   /** Release what the budget allows now (`closing`: everything, the socket is about to close). */

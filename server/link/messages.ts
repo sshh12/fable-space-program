@@ -27,6 +27,8 @@ export type ToShard =
   | { t: 'lost'; session: number; over: boolean }
   /** The store's last durable batch moved. */
   | { t: 'durable'; seq: number }
+  /** A session's budget let go of a state-form outcome of this member (`ServerHost.replicaLost`): the island no longer knows what a replica holds of it, and its next outcome is whole (docs/requests/server-persistence-9.md). */
+  | { t: 'replicaLost'; island: number; vesselId: string }
   /** Freeze every clock at this tick boundary, write final checkpoints and a last batch, and say `frozen` (a drain; a Postgres restart). */
   | { t: 'freeze'; reason: 'drain' | 'recovering' }
   /** After a freeze of kind `recovering`: run again from where the clocks stood. */

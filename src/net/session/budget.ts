@@ -151,6 +151,9 @@ interface Waiting {
   rank: number;
   /** The round an outcome was first offered in (`OUTCOME_ROUND_MS`): an earlier round goes first, whatever the ranks. 0 for every other record. */
   round: number;
+  /** A STATE-FORM outcome (a difference against what the replica holds): reliable, in the operations' lane; and the member it is of. */
+  state: boolean;
+  member: string | null;
 }
 
 export interface BudgetStats {
@@ -183,6 +186,9 @@ export interface BudgetStats {
   outcomeReserveBytes: number;
   /** Poses the session left out of a key or a delta because the member's outcome was still unsent (counted by the session: one per member per frame). */
   posesWithheld: number;
+  /** State-form outcomes taken into the operations' lane, and those let go because too many waited (their member is told to the host: `takeLost`). */
+  stateOutcomes: number;
+  stateOutcomesLost: number;
 }
 
 export interface BudgetOptions {
@@ -220,6 +226,8 @@ export interface OfferInfo {
   nearOrigin?: boolean;
   /** The turn of an `outcome` among the waiting outcomes (lower first; absent: 0, the order of arrival among equals). */
   rank?: number;
+  /** The `outcome` is in the STATE FORM (its member blob begins with a zero byte: `isStateOutcome`): never replaced, never dropped, in the operations' lane. */
+  stateOutcome?: boolean;
 }
 
 /** Records released, in the order to send them, each with the key a sender queue may still supersede it under. */
@@ -231,6 +239,8 @@ export interface Released {
 const CONTACT_RATE_HZ = 60;
 /** How long a round of outcomes is open from its first, ms: three control ticks (the outcomes of one break-up are stamped at one or two). */
 const OUTCOME_ROUND_MS = 100;
+/** How much of state-form outcomes may wait, in seconds of the sustained budget, before a member's are let go and the island is told (`offerStateOutcome`). */
+const STATE_BACKLOG_S = 2;
 const NEAR_DELTA = 'islandDelta:';
 const FAR_DELTA = 'islandDeltaFar:';
 
@@ -293,6 +303,8 @@ export class DownstreamBudget {
   /** The round of the outcomes offered now, and when its first outcome was offered, ms. */
   private round = 0;
   private roundAt = -Infinity;
+  /** Members whose state-form outcomes were let go (`takeLost`). */
+  private readonly lost: string[] = [];
   /** The last time a near delta that was due had to wait for its bytes, ms. */
   private nearShortAt = -Infinity;
   /** Release times of the near deltas of the last second, ms. */
@@ -318,7 +330,7 @@ export class DownstreamBudget {
     this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0 };
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0 };
   }
 
   // The account's part, read and written where it stands (this budget's own account until `adopt`).
@@ -403,7 +415,7 @@ export class DownstreamBudget {
         }
       }
     }
-    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0 };
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null };
     if (cls === 1 && info.controlFrame) {
       // A control frame: nothing replaces it, and it keeps its place among the operations (the slot it names
       // is read in the member list they leave).
@@ -412,7 +424,8 @@ export class DownstreamBudget {
       return;
     }
     if (cls === 1 && info.op) {
-      this.offerOperation(w, info.op, info.island ?? null);
+      if (info.op.outcomeOf !== null && info.stateOutcome) this.offerStateOutcome(w, info.op.outcomeOf, nowMs);
+      else this.offerOperation(w, info.op, info.island ?? null);
       return;
     }
     const q = this.laneOf(cls, key);
@@ -472,6 +485,69 @@ export class DownstreamBudget {
       this.ops.push(f);
       this.stats.framesPinned++;
     }
+  }
+
+  /**
+   * A STATE-FORM OUTCOME (contact-docking's compact contact outcome, request server-persistence-9: an `outcome`
+   * whose member blob is the island codec's state form, a few hundred bytes, A DIFFERENCE AGAINST WHAT THE REPLICA
+   * HOLDS). The rule that differs from a whole member's: IT MUST NOT BE DROPPED, and a member's must arrive in
+   * their order. So it is a reliable record of the operations' lane, paid as an operation is (the bucket, the
+   * burst, the structure reserve, on credit): nothing replaces it, it replaces nothing, and no frame offered
+   * after it leaves before it, which is "no pose ahead of an outcome" by construction for this form. Among the
+   * state outcomes of its round at the lane's tail it takes its place BY RANK (the session's own craft first,
+   * then by distance, debris last), never ahead of an earlier one of its own member or of any other record.
+   *
+   * THE ONE WAY OUT: when the state outcomes that wait already hold more than `STATE_BACKLOG_S` seconds of the
+   * budget (a wreck that journals faster than the link carries), this member's waiting state outcomes and the
+   * new one are let go and the member is named in `takeLost`: the host tells the island (`replicaLost`), whose
+   * next outcome of the member is WHOLE, which the latest-wins rule can carry at any rate.
+   */
+  private offerStateOutcome(w: Waiting, member: string, nowMs: number): void {
+    w.key = null;
+    w.outcome = true;
+    w.state = true;
+    w.member = member;
+    w.reserve = true;
+    let backlog = 0;
+    for (const o of this.ops) if (o.state) backlog += o.cost;
+    if (backlog + w.cost > STATE_BACKLOG_S * this.bytesPerSecond) {
+      for (let i = this.ops.length - 1; i >= 0; i--) {
+        if (this.ops[i]!.state && this.ops[i]!.member === member) {
+          this.ops.splice(i, 1);
+          this.stats.stateOutcomesLost++;
+        }
+      }
+      this.stats.stateOutcomesLost++;
+      if (!this.lost.includes(member)) this.lost.push(member);
+      return;
+    }
+    // (A WHOLE outcome of the member that still waits for its turn is what this difference is against: it goes
+    // first, in the operations' lane, and is nobody's to replace any more.)
+    const whole = this.outcomes.findIndex((x) => x.key === member);
+    if (whole >= 0) {
+      const o = this.outcomes.splice(whole, 1)[0]!;
+      o.key = null;
+      this.ops.push(o);
+      this.stats.pinned++;
+    }
+    if (nowMs - this.roundAt > OUTCOME_ROUND_MS) {
+      this.round++;
+      this.roundAt = nowMs;
+    }
+    w.round = this.round;
+    this.stats.stateOutcomes++;
+    let at = this.ops.length;
+    while (at > 0) {
+      const o = this.ops[at - 1]!;
+      if (!o.state || o.round !== w.round || o.member === member || o.rank <= w.rank) break;
+      at--;
+    }
+    this.ops.splice(at, 0, w);
+  }
+
+  /** The members whose state-form outcomes were let go since the last call (`offerStateOutcome`): the host tells the island that it no longer knows what a replica holds of each. */
+  takeLost(): string[] {
+    return this.lost.splice(0);
   }
 
   private offerOperation(w: Waiting, role: OperationRole, island: number | null): void {

@@ -334,12 +334,26 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   days until the compact contact outcome): `ServerConfig.withholdPoses` of the session layer, `WITHHOLD_POSES=on`
   at the game role; A HARNESS SERVER HAS IT OFF TOO unless it passes `withholdPoses: true`. The universe's
   builder does the same with the host's rule (0bc1b4dd). RULES 2 TO 4 ARE NOT PART OF THE SETTING: they hold.
-  **PROTOCOL 9 IS ANNOUNCED AND NOT DEFINED YET**: a compact contact outcome (state only: the member's id, the
-  tick, its rigid-body state and the few marks a contact changes), a new operation code with its codec, paid
-  from the structure share of the burst, the session's own craft first, then by distance, debris last;
-  contact-docking's builder 2 defines its fields (docs/requests/server-persistence-9.md, not filed when this
-  was written); its commit's subject will begin "server-persistence: PROTOCOL 9", with the transcripts
-  recorded again, and this section will state the shape before it lands. With it the setting goes ON.
+  **THE COMPACT CONTACT OUTCOME NEEDS NO PROTOCOL STEP: THE WIRE STAYS 8** (docs/requests/server-persistence-9.md,
+  contact-docking's builder 2, filed 15:10Z: the shape is fixed and built in the island). It is an `outcome`
+  whose `member` blob is the island codec's STATE FORM (its first byte is 0, which no whole member's has;
+  about 230 bytes where a whole ferry is 2,760): the same operation, the same body, the same bytes field, no
+  new code, no transcript recorded again. WHAT DIFFERS IS THE SENDER'S RULE, AND IT IS BUILT (the commit whose
+  subject names the state form; `isStateOutcome` of src/net): a state-form outcome is a difference against
+  what the replica holds, so it is NEVER REPLACED AND NEVER DROPPED: it travels in the operations' lane, in
+  its member's order, paid as an operation is (the bucket, the burst, the WHOLE structure reserve, on
+  credit), the own craft first, then by distance, debris last; a whole outcome of the member that still
+  waited goes before it; no frame offered after it leaves before it, so "no pose ahead of an outcome" holds
+  for this form BY CONSTRUCTION, with nothing withheld. THE ONE WAY OUT: when two seconds of the budget wait
+  in state-form outcomes, a member's waiting ones are let go and the host is told
+  (`ServerAction` `replicaLost`, `ServerHost.replicaLost(island, vesselId)`): it calls
+  `Island.replicaLost(vesselId)`, and the member's next outcome is whole. A HARNESS SERVER THAT SWITCHES
+  `compactOutcomes` ON MUST HEAR THAT CALL. Measured in the unit rig (5.8 (3)): thirty state-form outcomes of
+  a break-up are gone in the flush that follows them, reserve or none. NOT SWITCHED ON IN THE SHARD: the
+  island's `compactOutcomes` and `replicaLost` were not at HEAD when this was written (the gateway's
+  `replicaLost` reaches the island through an optional call, so it works the day they are); the host's
+  option "beside `recordOps`" is the universe's line or one line of server/shard/core.ts (section 6, item 0).
+  THE SETTING `WITHHOLD_POSES` THEN MATTERS ONLY FOR WHOLE-MEMBER OUTCOMES, and stays off.
   **THE STALE SLOT IS CURED** (request server-persistence-8; the commit after c7f2f789): a waiting member is
   known BY ITS ID. The host says the vessel id of each entry of a key before it pushes the key,
   **`ServerSession.setKeyMembers(key.vesselIds)`** (the universe's `KeyFrame.vesselIds`; the gateway is told
@@ -2011,6 +2025,19 @@ rule stands in the way, as the order foresaw). (5) As ordered; the role's own ch
 THE CPU GATE COST THIS BUILDER ABOUT AN HOUR: three slots held by other packages' long runs (a two-hour fuzz,
 a thousand-seed line), every unit run of this package waited ten to twenty minutes for a slot.
 
+0. **THE COMPACT CONTACT OUTCOME, SWITCHED ON AND FLOWN** (the lead's order: ahead of everything below;
+   docs/requests/server-persistence-9.md; section 0). The sender's half is built and held in the unit rig
+   (`tests/unit/net/outcomeOrder.test.ts`, the state-form cases). LEFT: (a) once the island's commit is at HEAD
+   (`Island.compactOutcomes`, `replicaLost`, `isStateOutcome`): the shard's hosts make their islands with the
+   form on (the universe's `HostOptions`, or one line where `ShardCore` makes `hostOptions`), behind a setting
+   of the game role that is off until (c) is green; (b) `ShardCore`'s `replicaLost` calls the island through an
+   optional call today: make it a plain call; a session that JOINS LATE or is RESYNCED must make the island
+   forget what a replica holds too (the request's last sentence: the universe's `resync` path or this
+   core's); (c) THE MEASURE THE LEAD ASKED FOR, ON THE STACK: `wreck.test.ts` with the form on (bytes and
+   control ticks until the last outcome has gone, before and after: before is 5.8 (2) and (3)) and the
+   client's first 100 seeds (0 reversals, 0 resyncs in the staging runs, no piece put back by more than 5 m);
+   (d) then `WITHHOLD_POSES` for what is still whole (pieces born of a break-up are whole once): decide with
+   the lead whether it goes on.
 1. **THE SLICE IS RED AT HEAD (5.8), THE ROLLOUT ROW'S ONLY STACK EVIDENCE.** A drain at T+45 s of the scripted
    ascent, a restart, the resume, and twelve seconds later the fairing, the bus and the second stage's engine
    are destroyed by COLLISION (three events; run of 13:28Z on fb779e4b). Five pilots flying the same script

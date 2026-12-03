@@ -212,6 +212,12 @@ export interface ServerHost {
   phase?(phase: ServerPhase, driver: ServerDriver): void;
   /** An error inside the machine or the host's own callbacks: the socket was closed (1011). */
   error?(e: unknown, driver: ServerDriver): void;
+  /**
+   * This session was NOT sent a state-form outcome of a member (its budget let it go: too many waited). The host
+   * tells the island, `Island.replicaLost(vesselId)`: the member's next outcome is whole
+   * (docs/requests/server-persistence-9.md). A host that does not hear this must not switch the state form on.
+   */
+  replicaLost?(island: number, vesselId: string, driver: ServerDriver): void;
 }
 
 export interface ServerDriverOptions {
@@ -382,6 +388,9 @@ export class ServerDriver {
           break;
         case 'phase':
           this.opts.host.phase?.(a.phase, this);
+          break;
+        case 'replicaLost':
+          this.opts.host.replicaLost?.(a.island, a.vesselId, this);
           break;
       }
     }

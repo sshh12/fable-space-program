@@ -23,6 +23,8 @@ export interface Sent {
 
 export class TestGateway {
   readonly session: ServerSession;
+  /** Members whose state-form outcomes the session's budget let go (the host would tell the island). */
+  readonly replicasLost: { island: number; vesselId: string }[] = [];
   now = 0;
   private pinged = -1;
 
@@ -65,6 +67,7 @@ export class TestGateway {
   private collect(): void {
     for (const a of this.session.drain()) {
       if (a.kind === 'close') throw new Error(`the test gateway closed its socket: ${a.code} ${a.reason}`);
+      if (a.kind === 'replicaLost') this.replicasLost.push({ island: a.island, vesselId: a.vesselId });
       if (a.kind !== 'send') continue;
       a.records.forEach((record, i) => this.onSent({ atMs: this.now, record, key: a.keys[i] ?? null, type: specByCode(record[0]!)!.type }));
     }
