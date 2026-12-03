@@ -10,6 +10,26 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 20:25 UTC, BUILDER 2. A MISS OF BUILDER 2'S OWN, FOUND BY THE TERRAIN BUILDER'S IMAGE GATE (pages of
+  4b830da3, with 79ac4d7f and 57479f32): `pad-noon` DIFFERS BY 200 PIXELS AND `pad-sunset` BY 127, every one on
+  the lightning masts' catenary wires and their attachment points - THE SETTLED PICTURE OF THE SITE'S STRUCTURES
+  IS NOT THE REFERENCE SINCE THE TEXTURE WORK. The wires are `steel-dark` (cast_n, cast_orm: 512 x 512), a pixel
+  wide: they sample the maps' smallest mip levels. THE SUSPECT: since 57479f32 a map is written to the GPU in
+  bands of 64 rows (`copyExternalImageToTexture` with an origin), a 512-wide map in two; 79ac4d7f wrote such a
+  map in one copy, as before the work. NOT YET KNOWN whether a band is the same bytes as the whole image in
+  Chrome: the diagnosis is queued behind the GPU slot (tests/browser/cold-start/textureProof.spec.ts: six
+  files' level 0 written three ways against one copy of the whole image; and all 70 library textures as the
+  store shows them at rest, every mip level, byte for byte against the old way - labs/vehicle/textureProof.ts).
+  IN THE WORKING TREE, NOT COMMITTED: the store writes every image WHOLE, by the old call, one image a frame
+  (src/render/core/mesh/textures.ts) - at rest the same bytes by construction; the proof; and, waiting behind
+  this by the lead's word, the cockpit's maps (section 12) and the vehicle's per-frame garbage for request
+  app-integration-28 (instancePose.ts, instanceRows.ts: 133 kB -> 61 kB a frame in the feature headless, about
+  93 kB a frame less in the mesh batch; poses and rows bit-identical by test). NOT RUN: any image gate of
+  builder 2's own; the cloud cover, the cockpit and the measurement for app-integration-28 in the browser.
+  THE NEXT STEPS, IN ORDER: read the diagnosis; commit the fix with the proof; ONE batch on that commit - the
+  proof, then the whole image gate (all 33 checkpoints have a vehicle or a structure) at the reference's
+  counts; only then the cockpit, the cloud cover's batch and app-integration-28.
+
 - 2026-12-03 19:25 UTC, BUILDER 2, RUNNING. NOT MET, said first: T1, T2, T3 as a whole (the app's run c8, WITH
   the vehicle's textures out of the start: the planet behind the title 32.6 s / 165.5 MB, Play 50.2 s / 263.1 MB;
   the app flies the next runs). NOT RUN: THE IMAGE GATE on anything below (queued behind the GPU slot, on
