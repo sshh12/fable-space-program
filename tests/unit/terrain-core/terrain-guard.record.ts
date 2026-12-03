@@ -38,6 +38,12 @@
  *   node tools/dev/heavy.mjs --class=cpu  -- npx tsx tests/unit/terrain-core/terrain-guard.record.ts --new-heights
  *       start the heights file over: a uniform group and one group per place the library names today for
  *       every baked terrain body. This REPLACES every direction; it is for a body's first recording only.
+ *   node tools/dev/heavy.mjs --class=cpu  -- npx tsx tests/unit/terrain-core/terrain-guard.record.ts --new-bodies
+ *       FIRST RECORDING OF BODIES THAT HAVE NONE (a library that gained terrain bodies): a uniform group and
+ *       one group per named place for every baked terrain body that is not in the heights file yet. Every
+ *       recorded body keeps its entry untouched; refused if the file as it stands is not in the recorder's
+ *       own form (it would be re-written, not appended to) or if no body is new. The tiles' side of the
+ *       same step is --tiles-additions, which holds every recorded directory byte for byte.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -90,6 +96,22 @@ if (argv.includes('--new-heights')) {
     heights.bodies[bodyId] = { tilesetContentHash: contentHash(tileset), radius, groups, directions: directionsHex(dirs), ...sampled };
   }
   writeHeights(heights);
+} else if (argv.includes('--new-bodies')) {
+  const before = fs.readFileSync(HEIGHTS_FILE, 'utf8');
+  const heights = JSON.parse(before) as GuardHeights;
+  if (`${JSON.stringify(heights, null, 1)}\n` !== before) throw new Error('--new-bodies: the heights file is not in the recorder\'s own form; writing it would change recorded lines. Nothing written.');
+  const fresh = bakedTerrainBodies(defs).filter(({ bodyId }) => !heights.bodies[bodyId]);
+  if (fresh.length === 0) throw new Error('--new-bodies: every baked terrain body of the library is recorded already. Nothing written.');
+  const terrain = await openTerrain(defs);
+  for (const { bodyId, tileset } of fresh) {
+    const radius = defs.bodies[bodyId]!.radius;
+    const groups: GuardGroup[] = [{ key: 'uniform', count: UNIFORM_POINTS }, ...namedPlaces(defs, bodyId)];
+    const dirs = groups.flatMap((g) => groupDirections(bodyId, g, radius));
+    const sampled = await sampleHeights(terrain, bodyId, dirs);
+    heights.bodies[bodyId] = { tilesetContentHash: contentHash(tileset), radius, groups, directions: directionsHex(dirs), ...sampled };
+  }
+  writeHeights(heights);
+  console.log(`terrain guard: --new-bodies recorded ${fresh.map((f) => f.bodyId).join(', ')}; every other body's entry is as it was`);
 } else if (argv.includes('--resample')) {
   const terrain = await openTerrain(defs);
   const heights = readHeights();
