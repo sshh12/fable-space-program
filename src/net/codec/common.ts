@@ -382,8 +382,8 @@ export const timeOffer: Codec<TimeOffer> = union<TimeOffer, 'kind'>('kind', {
   meet: { accountId: id, atTick: tick, label: text },
   link: { accountId: id, label: text },
   follow: { accountId: id, label: text },
-  // `toClockId` (protocol 7): always on the wire; `awaited` until every producer states it (the member's `?`).
-  rejoin: { toTick: tick, toClockId: awaited(id, ''), label: text },
+  // `toClockId` (protocol 7): always on the wire, and stated by every producer (the member's `?` is gone).
+  rejoin: { toTick: tick, toClockId: id, label: text },
 });
 
 export const conjunction: Codec<Conjunction> = struct<Conjunction>({
@@ -436,8 +436,8 @@ export const shipRecord: Codec<ShipRecord> = struct<ShipRecord>({
   flownBy: nullable(id),
   headTick: tick,
   presence: enumOf(PRESENCES),
-  // `liftoffTick` (protocol 7): always on the wire, a nullable tick; `awaited` until every producer states it.
-  liftoffTick: awaited(nullable(tick), null),
+  // `liftoffTick` (protocol 7): always on the wire, a nullable tick, and stated by every producer.
+  liftoffTick: nullable(tick),
 });
 
 const LAUNCH_DELAY_KINDS = exhaustive<LaunchDelay['kind']>()(['padOccupied', 'stayExtended', 'padWithdrawn'] as const);

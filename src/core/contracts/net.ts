@@ -903,10 +903,9 @@ export type TimeOffer =
   /**
    * Rejoin the clock that was left after being behind (U18): a jump ONTO `toClockId` (the request
    * `jumpToClock { clockId: toClockId }`), which stands at `toTick`. `toClockId` (protocol 7, request lead-14
-   * item 3) is on the wire always; it is optional HERE only until every producer states it (request
-   * universe-directory-16): one that leaves it out is read back as '' ("not said").
+   * item 3): every producer states it (the universe since 810443a8, the fakes since the session's fix round).
    */
-  | { kind: 'rejoin'; toTick: number; toClockId?: string; label: string };
+  | { kind: 'rejoin'; toTick: number; toClockId: string; label: string };
 
 /**
  * What the HUD's time strip shows (ARCHITECTURE 5.4): `SimSnapshot.time`. `SimSnapshot.warp` is derived
@@ -1093,11 +1092,10 @@ export interface ShipRecord {
   presence: Presence;
   /**
    * The tick at which the craft cleared its pad (where the mission time of a craft attached to in flight
-   * counts from); null for a craft that never left one. Protocol 7 (request lead-14 item 4): on the wire
-   * always; optional HERE only until every producer states it (request universe-directory-16): one that leaves
-   * it out is read back as null.
+   * counts from); null for a craft that never left one. Protocol 7 (request lead-14 item 4): every producer
+   * states it (the universe since 810443a8, `LocalSession` and the fakes since the session's fix round).
    */
-  liftoffTick?: number | null;
+  liftoffTick: number | null;
 }
 
 /** One craft of an assembly in the assembly panel (ARCHITECTURE 7.5, 21). */

@@ -310,26 +310,25 @@ describe('protocol 7', () => {
 
   // ------------------------------------------------------------------------------- members ahead of their producers
 
-  it('`toClockId` of a rejoin offer and `liftoffTick` of a ship are on the wire always: a producer that leaves one out is read back as "" and null, with the bytes of the stated value', () => {
+  it('`toClockId` of a rejoin offer and `liftoffTick` of a ship are members every producer states (the `?` of both is gone, builder 5): an id after `toTick`, a nullable tick after `presence`, as protocol 7 put them on the wire', () => {
     const offerOf = (o: TimeOffer): TimeOffer => {
       const m: ServerMessage = { type: 'clock', role: 'own', clock: LIVE, maxRate: 1, offers: [o] };
       return (decodeOne(encodeMessage(m)) as Extract<ServerMessage, { type: 'clock' }>).offers[0]!;
     };
     expect(offerOf({ kind: 'rejoin', toTick: 480, toClockId: 'live', label: 'REJOIN' })).toEqual({ kind: 'rejoin', toTick: 480, toClockId: 'live', label: 'REJOIN' });
-    expect(offerOf({ kind: 'rejoin', toTick: 480, label: 'REJOIN' })).toEqual({ kind: 'rejoin', toTick: 480, toClockId: '', label: 'REJOIN' });
+    // ("" is what a producer that did not state the id was read back as while the member was optional: the same bytes.)
+    expect(offerOf({ kind: 'rejoin', toTick: 480, toClockId: '', label: 'REJOIN' })).toEqual({ kind: 'rejoin', toTick: 480, toClockId: '', label: 'REJOIN' });
     const clock = (o: TimeOffer): Uint8Array => encodeMessage({ type: 'clock', role: 'own', clock: LIVE, maxRate: 1, offers: [o] });
-    expect([...clock({ kind: 'rejoin', toTick: 480, label: 'REJOIN' })]).toEqual([...clock({ kind: 'rejoin', toTick: 480, toClockId: '', label: 'REJOIN' })]);
+    // The id is a length and its characters: four more bytes for "live" than for "".
+    expect(clock({ kind: 'rejoin', toTick: 480, toClockId: 'live', label: 'REJOIN' }).length - clock({ kind: 'rejoin', toTick: 480, toClockId: '', label: 'REJOIN' }).length).toBe(4);
 
-    const without: ShipRecord = { ...sampleOf((g) => randomMessage('ships', g).ships[0]) };
-    delete without.liftoffTick;
+    const base: ShipRecord = { ...sampleOf((g) => randomMessage('ships', g).ships[0]) };
     const ships = (s: ShipRecord): Uint8Array => encodeMessage({ type: 'ships', ships: [s] });
     const back = (s: ShipRecord): ShipRecord => (decodeOne(ships(s)) as Extract<ServerMessage, { type: 'ships' }>).ships[0]!;
-    expect(back({ ...without, liftoffTick: 4800 }).liftoffTick).toBe(4800);
-    expect(back({ ...without, liftoffTick: null }).liftoffTick).toBeNull();
-    expect(back(without).liftoffTick).toBeNull();
-    expect([...ships(without)]).toEqual([...ships({ ...without, liftoffTick: null })]);
+    expect(back({ ...base, liftoffTick: 4800 }).liftoffTick).toBe(4800);
+    expect(back({ ...base, liftoffTick: null }).liftoffTick).toBeNull();
     // A nullable tick: one byte when null, nine when stated.
-    expect(ships({ ...without, liftoffTick: 4800 }).length - ships(without).length).toBe(8);
+    expect(ships({ ...base, liftoffTick: 4800 }).length - ships({ ...base, liftoffTick: null }).length).toBe(8);
   });
 
   // ------------------------------------------------------------------------------- the account's bucket
