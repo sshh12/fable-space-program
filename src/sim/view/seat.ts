@@ -7,12 +7,14 @@
  * terrain hint. A host calls this around its steps; nothing here advances time.
  */
 import { NEUTRAL_CONTROLS, SAS_TARGET_MODES, type ControlInputs, type SasMode } from '@/core/contracts/controls';
-import type { TargetRef } from '@/core/contracts/net';
+import { TICKS_PER_SECOND, type TargetRef } from '@/core/contracts/net';
 import { PHYSICS_DT } from '@/core/contracts/defs';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
+import { dirFromLatLon } from '../frames/bodyFrames';
 import type { InputReceipt, Island, IslandInput } from '../island';
 import type { BodyFrames } from '../island/frames';
+import { IMPACT_DISC_RADIUS, IMPACT_HINT_DWELL } from '../island/terrainPolicy';
 import type { Vessel } from '../vessel';
 import type { Planning } from './planning';
 import type { Presenter } from './presenter';
@@ -134,8 +136,34 @@ export class PilotSeat {
     if (this.hinted !== null && this.hinted !== id) h.island.hintImpact(this.hinted, null);
     const marker = h.view.present && this.craft.hold === null ? h.plan.impactMarker() : null;
     const given = marker !== null && (h.frames.base(marker.bodyId).home || (marker.bodyId === h.island.bodyId && h.island.hasGround(id))) ? marker : null;
+    // A MARKER THAT RUNS IS NOT FOLLOWED (`IMPACT_HINT_DWELL`): the island keeps the hint it has (the disc of where
+    // the marker last stood) until the marker stands again or is gone. A prefetch only: no height is read through it.
+    if (given !== null && this.markerSpeed(given) > IMPACT_DISC_RADIUS / IMPACT_HINT_DWELL) return;
+    if (given === null) this.seen = null;
     h.island.hintImpact(id, given);
     this.hinted = given !== null ? id : null;
+  }
+
+  /** The marker as it was last seen to move (the plan makes a new one every few steps), and its speed over the ground between the two last places, m/s. */
+  private seen: { bodyId: string; latitude: number; longitude: number; tick: number; speed: number } | null = null;
+
+  /** The speed of the impact marker over the ground: 0 for one first seen on its body; of no state of the island (the plan is the view's). */
+  private markerSpeed(m: { bodyId: string; latitude: number; longitude: number }): number {
+    const tick = this.h.island.tick;
+    const s = this.seen;
+    if (s === null || s.bodyId !== m.bodyId) {
+      this.seen = { bodyId: m.bodyId, latitude: m.latitude, longitude: m.longitude, tick, speed: 0 };
+      return 0;
+    }
+    if (s.latitude !== m.latitude || s.longitude !== m.longitude) {
+      const moved = v3.angle(dirFromLatLon(s.latitude, s.longitude), dirFromLatLon(m.latitude, m.longitude)) * this.h.frames.info(m.bodyId).radius;
+      // (A marker made anew at the tick of the last one has no speed to state: it is taken as running until the next.)
+      s.speed = tick > s.tick ? (moved * TICKS_PER_SECOND) / (tick - s.tick) : Infinity;
+      s.latitude = m.latitude;
+      s.longitude = m.longitude;
+      s.tick = tick;
+    }
+    return s.speed;
   }
 
   /** Remove a node: the event of a flown one, the SAS mode that has nothing left to hold. */

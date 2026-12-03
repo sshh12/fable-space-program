@@ -63,6 +63,14 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 
 export const IMPACT_DISC_RADIUS = 3000;
 export const IMPACT_REFRESH_DISTANCE = 500;
+/**
+ * How long a predicted impact point must stay inside the disc that is asked for around it, s: a marker that
+ * moves over the ground faster than IMPACT_DISC_RADIUS / IMPACT_HINT_DWELL (under thrust the point where the
+ * craft would come down runs ahead of it at kilometres a second) is not followed (`PilotSeat.hintImpact`): a
+ * disc asked for there is left behind before its tiles are in, and each request costs the authority about
+ * half a millisecond inside the step (tools/sim/stepCost.ts --parts: 1,342 of them in a lunar ascent).
+ */
+export const IMPACT_HINT_DWELL = 10;
 export const VESSEL_DISC_RADIUS = 1500;
 export const VESSEL_REFRESH_DISTANCE = 500;
 export const LOW_RADAR_ALTITUDE = 2000;
