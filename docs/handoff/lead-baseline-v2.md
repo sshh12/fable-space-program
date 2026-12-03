@@ -2195,6 +2195,8 @@ commits the manifest after each recorded group (the five-load views; then the ot
 **THE STEPS OF THE BATCH AFTER THE RESTART (each line written and committed before its step starts; a
 recorded group is in the manifest's commit named on the next line):**
 - 17:10 local: the batch is queued; nothing has run yet.
+- 17:10: THE GATE IS STARTING (the batch has the slot since 17:09:36; pages a snapshot of HEAD c35c6340,
+  which holds 49b7a5b9; one load a checkpoint, about 20 minutes; it records nothing).
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands
