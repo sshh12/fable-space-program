@@ -21,15 +21,21 @@ idle is the sky's environment probe ('env.probeCube', 'env.sh9') and nothing els
   lead-in frames, in which the exposure is metered, and into the capture's own frames. The second capture finds
   the probe at rest.
 
-On pages of 7cc83ccc (before the ocean's pipelines were created ahead, 3ae41f96) the ocean's exact.spec.ts passed
-this view on three loads; from 3ae41f96 on it fails on most (hand-off `ocean` 18.5). What kept the first capture
-late before is being measured (hand-off `ocean` 19.2: the same trace on pages of both commits). Whatever it was,
-it was not a guarantee: every package's first capture of a page "frozen from its first frame" is exposed to the
-ramp (the image gate's discarded lead-in differs on twelve checkpoints on today's HEAD where it differed on four
-on c7d90fa4, `leo-night` and `leo-terminator` over the whole frame: hand-off `ocean` 18.5).
+WHY IT SHOWS SINCE 2026-12-03 (hand-off `ocean` 19.2: the same trace on pages of 7cc83ccc and of 3ae41f96, six
+loads each). The terrain needs 250 to 400 frames of the page's loop to take its tiles in. Until 7cc83ccc the
+ocean's pipelines cost the loop two frames of 6 to 8 and 9 to 12 s, the atmosphere arrived around frame 150, and
+the terrain kept the page busy for 100 to 250 frames more: the first capture's lead-in began 114 to 251 frames
+after the atmosphere's last busy frame (0 px on 6 of 6 loads). From 3ae41f96 on the ocean's pipelines are created
+while the loop runs (150 to 250 frames), the terrain spends its frames then, the atmosphere arrives last, and the
+first capture begins 9 frames after it (the whole frame on 5 of 6 loads of 3ae41f96 and on 3 of 6 of today's
+pages; 0 px where the terrain happened to be busy still). The wait was an accident, not a rule: every package's
+first capture of a page "frozen from its first frame" is exposed to the ramp now (the image gate's discarded
+lead-in differs on twelve checkpoints on today's HEAD where it differed on four on c7d90fa4, `leo-night` and
+`leo-terminator` over the whole frame: hand-off `ocean` 18.5).
 
 ## Evidence
-`tests/browser/ocean/firstcapture.diag.spec.ts` (it asserts nothing): an init script wraps the lab's renderer where
+`tests/browser/ocean/firstcapture.diag.spec.ts` (it asserts nothing; `OCEAN_FIRST_DIAG=1` runs it, seven minutes of
+the GPU slot for its two views and nine loads each): an init script wraps the lab's renderer where
 the page publishes it, so every frame of the page is traced from its first one (time, frame index, the exposure and
 the meter's histogram, each feature's `isIdle`, the probe's cycle and step); after each capture the sea's inputs as
 hashes (`OceanDebug.fingerprint`: the frame, the ocean's own textures and buffers, the G-buffer, the shadow
@@ -46,9 +52,9 @@ frame of capture 1; the held EV of captures 2 and 3 is 13.4205 on every load.
 | 1 | nothing (the harness: idle, then capture) | 9 | 5 | 12.7753 | 921,600 px, up to 49 levels |
 | 5 | nothing | 9 | 6 | 12.9363 | 921,600 px, up to 132 (captures of one frame) |
 | 7 | its loop stood for 8 s (time, no frames) | 9 | 6 | 12.7443 | 921,600 px, up to 53 |
-| 2 | nothing; the terrain was busy 8 frames longer | 18 | 7 | 13.4205 | 0 px |
-| 4 | nothing; the terrain busy 8 frames longer, then 16 frames | 25 | 8 | 13.4205 | 0 px |
-| 3 | nothing; the terrain busy 8 frames longer, then 38 frames | 47 | 10 | 13.4205 | 0 px |
+| 2 | nothing; the terrain was still busy, to frame 377 | 18 | 7 | 13.4205 | 0 px |
+| 4 | nothing; the terrain still busy, to 362 | 25 | 8 | 13.4205 | 0 px |
+| 3 | nothing; the terrain still busy, to 402 | 47 | 10 | 13.4205 | 0 px |
 | 9 | the ocean's near field forced off for 120 frames, then on | 129 | 15 | 13.4205 | 0 px |
 | 6 | rendered on for 8 s | 491 | 47 | 13.4205 | 0 px |
 | 8 | 480 frames in one task (0.7 s) | 492 | 46 | 13.4205 | 0 px |

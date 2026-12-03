@@ -5,7 +5,8 @@
  * index, the exposure and what the meter read, the near field, whether the renderer is idle. Around the captures:
  * the picture, the sea's inputs as hashes (OceanDebug.fingerprint) and the scene's absolute luminance.
  *
- *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/ocean/firstcapture.diag.spec.ts --project=functional
+ *   OCEAN_FIRST_DIAG=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/ocean/firstcapture.diag.spec.ts --project=functional
+ *   (without OCEAN_FIRST_DIAG=1 its tests are skipped: a run of the whole functional project does not pay for it)
  *   OCEAN_FIRST_VIEWS=splashdown,splashdown-stepped   the views (default both)
  *   OCEAN_FIRST_PLAN=A,A,A,B,B,C,D,E                  one load per letter:
  *        A  three captures as exact.spec takes them, the fingerprint after each
@@ -149,6 +150,7 @@ const f = (x: number, d = 3): string => (Number.isFinite(x) ? x.toFixed(d) : Str
 
 for (const name of NAMES) {
   test(`diagnostic: the first frame-exact capture of ${name}`, async ({ page }) => {
+    test.skip(process.env.OCEAN_FIRST_DIAG !== '1', 'a diagnostic that asserts nothing (seven minutes of the GPU slot): OCEAN_FIRST_DIAG=1 runs it');
     const view = VIEWS[name];
     if (!view) throw new Error(`no view "${name}"`);
     const dir = path.join(process.cwd(), 'out', 'scratch', 'ocean', 'r6', process.env.OCEAN_FIRST_TAG ?? 'head');

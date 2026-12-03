@@ -1988,12 +1988,12 @@ sheen; still a flat under-side (`ocean-14`) and no whitecap detail. Dawn 6.5 / 7
 
 **State (these lines are kept true at every commit of this section).** THE CAUSE IS SHOWN AND IS NOT THE OCEAN'S;
 NOTHING IS CURED IN THE PAGE. Nothing of `src/render/ocean` has been changed by this section. What moves the first
-capture is the sky's environment probe (19.1); the request for its owner is being written with the contrast run
-of 19.2 (queued: the same trace on pages of 7cc83ccc and of 3ae41f96). `exact.spec.ts` NOW WAITS FOR THE PROBE
-before the first capture of a load (19.3: a change of the spec's precondition, not of the page; committed, NOT YET
-FLOWN - its first run is the last step of batch 2). NOT RUN YET BY THIS SECTION: exact.spec three times,
-`splashdown-stepped` on twenty loads, `ahead.perf.spec.ts`, the perf ceilings, the image gate (batches 3 and 4,
-queued behind batch 2).
+capture is the sky's environment probe (19.1); why it shows since item 1 is 19.2 (the terrain no longer keeps the
+page busy past the atmosphere's arrival); the request for the sky's owner is `docs/requests/ocean-19.md`.
+`exact.spec.ts` NOW WAITS FOR THE PROBE before the first capture of a load (19.3: a change of the spec's
+precondition, not of the page; committed, its first run is under way as the last step of batch 2). NOT RUN YET BY
+THIS SECTION: exact.spec three times, `splashdown-stepped` on twenty loads, `ahead.perf.spec.ts`, the perf
+ceilings, the image gate (batches 3 and 4, queued behind three other builders' gate runs).
 
 ### 19.1 The cause, measured (2026-12-03 19:08Z, pages of 092726bd: the ocean as at 946bd6c7)
 
@@ -2015,9 +2015,9 @@ load; "after" = frames from the atmosphere's last busy frame to the first lead-i
 | 1 (A) | nothing | 9 | 5 | 12.7753 | 921,600 px, up to 49 levels |
 | 5 (B) | nothing | 9 | 6 | 12.9363 | 921,600 px, up to 132 (one frame) |
 | 7 (D) | 8 s, no frames | 9 | 6 | 12.7443 | 921,600 px, up to 53 |
-| 2 (A) | nothing; the terrain busy 8 frames longer | 18 | 7 | 13.4205 | 0 px |
-| 4 (B) | the same, then 16 frames | 25 | 8 | 13.4205 | 0 px |
-| 3 (A) | the same, then 38 frames | 47 | 10 | 13.4205 | 0 px |
+| 2 (A) | nothing; the terrain still busy, to frame 377 | 18 | 7 | 13.4205 | 0 px |
+| 4 (B) | nothing; the terrain still busy, to 362 | 25 | 8 | 13.4205 | 0 px |
+| 3 (A) | nothing; the terrain still busy, to 402 | 47 | 10 | 13.4205 | 0 px |
 | 9 (F) | the near field off 120 frames, then on | 129 | 15 | 13.4205 | 0 px |
 | 6 (C) | 8 s of frames | 491 | 47 | 13.4205 | 0 px |
 | 8 (E) | 480 frames in 0.7 s | 492 | 46 | 13.4205 | 0 px |
@@ -2045,8 +2045,8 @@ load; "after" = frames from the atmosphere's last busy frame to the first lead-i
   The sky reports idle from the first completed cycle with ITS data (the albedo maps, the Milky Way), reads the
   atmosphere's tables and cloud maps without counting them, and has no `resetTemporal`: nothing waits for the ramp,
   and a capture does not restart it. The probe on show is final 13 to 36 frames after the atmosphere's last busy
-  frame; the page's first capture begins 9 frames after it unless something else is busy (the terrain, on some
-  loads, 8 frames longer: then the ramp ends inside the lead-in and the metering is the final one).
+  frame; the page's first capture begins 9 frames after it unless something else is still busy (the terrain, on some
+  loads: 19.2; at 18 frames the ramp ends inside the lead-in and the metering is the final one).
 - This is request `core-7` (open since 2026-11-12, owner `src/render/sky`; the reference images' first-capture
   rule is the lead's answer to it), on pages that `core-7`'s table had at 0 pixels ("frozen from its first frame").
 
@@ -2073,16 +2073,40 @@ the 64, which the probe's ramp still lit. ATTRIBUTED TO THE SKY'S PROBE: at the 
 that differs (loads 4 and 5), the pixels are there when its cycle stood at step 8 or 9 and not at step 5, and they
 are gone when the page has rendered on before the capture.
 
-### 19.2 Why it shows from 3ae41f96 on
+### 19.2 Why it shows from 3ae41f96 on: the terrain no longer keeps the page busy past the atmosphere's arrival
 
-NOT MEASURED YET (the same trace on pages of 7cc83ccc and of 3ae41f96 is queued behind the GPU slot: batch 2,
-`out/scratch/ocean/r6/batch2.log`). What reading says, to be checked against it: the labs' own pages wait for
-`renderer.warm()` before their first frame, THE INTEGRATION LAB DOES NOT - it creates the lab with no feature and
-adds the packages one after the other while its loop runs (`addFeature`, then frames until
-`pendingCompilations()` is 0, then four more). On pages of 7cc83ccc the ocean's `init` and its first frame stood
-for seconds (the synchronous pipelines); from 3ae41f96 on the page renders on while they are created (19.1, load
-1: frames 41 to 213 in the far form). No chunk the ocean's pipelines include is registered by a later package, so
-the form changes once, some 60 frames and more before the page is ready.
+The same trace on pages of the two commits (batch 2, `out/scratch/ocean/r6/batch2.log`, 2026-12-03 19:31Z; six
+loads each of `splashdown`, three captures a load; traces `out/scratch/ocean/r6/7cc83ccc/` and `/3ae41f96/`,
+`table.mjs <tag> splashdown`). Page frames, counted from the page's first:
+
+| | 7cc83ccc (before item 1) | 3ae41f96 (item 1) | today's pages (19.1) |
+|---|---|---|---|
+| The ocean added at frame | 75 to 90 | 68 to 86 | 36 to 44 |
+| The ocean's pipelines | TWO FRAMES of 6.2 to 8.0 s and 8.6 to 12.4 s | created ahead over 143 to 168 frames, one of them 3.0 to 3.4 s long | over 165 to 244 frames, one of 3.7 to 5.2 s |
+| The sky added at frame | 85 to 100 | 227 to 249 | 213 to 294 |
+| The atmosphere added at, last busy at | 140 to 152, 145 to 157 | 275 to 303, 280 to 308 | 263 to 365, 268 to 370 |
+| THE TERRAIN BUSY FROM FRAME 3 TO | 257 to 403 | 246 to 309 | 195 to 402 |
+| The page ready at frame | 154 to 166 | 289 to 317 | 277 to 379 |
+| Capture 1's lead-in begins, frames after the atmosphere's last busy frame | 114, 175, 177, 204, 220, 251 | 9, 9, 9, 9, 9 and 31 | 9, 9, 9 and 18, 25, 47 |
+| Capture 1 against capture 2 | 0 px on 6 of 6 | whole frame on the five at 9 (held EV 12.94 to 13.35 against 13.4205), 0 px on the one at 31 | whole frame on the three at 9, 0 px on the three others |
+
+The lab adds a package, renders until nothing compiles, and adds the next; the sky and the atmosphere come after
+the ocean. THE TERRAIN NEEDS SOME 250 TO 400 FRAMES OF THE PAGE'S LOOP to take its tiles in, whatever else the
+page does. On 7cc83ccc the ocean's pipelines cost the loop two frames (twenty seconds), the atmosphere arrived
+around frame 150, and the terrain kept the page busy for another 100 to 250 frames: the first capture waited for
+the terrain and so, by accident, for the probe. From 3ae41f96 on the pipelines are created while the loop runs:
+the terrain spends its frames then, the atmosphere arrives last, and the harness captures 9 frames after it - inside
+the ramp from the probe built without the atmosphere - unless the terrain happens to be busy still (to frames 362
+to 402 on four of today's nine loads, to 309 on one of 3ae41f96's six: every load at 0 px that was given no extra
+frames is one of those). So item 1 did what it set out to do and thereby took away a wait nobody had asked for; nothing of the
+ocean's is in the difference (19.1), and the same exposure of the first capture is the image gate's "discarded
+lead-in differed" on twelve checkpoints today, views without a near sea among them (18.5).
+
+SEEN ON THE WAY, NOT FOLLOWED (not this task's): with the pipelines created ahead the display still stands ONCE
+for 3.0 to 5.2 s, three frames after the ocean's `init` (no script is in that interval and the frames before and
+after it are short: the GPU process at work on the creations); it was 6 to 8 and 9 to 12 s in two frames before.
+It is at the page's start (the app: under the loading screen), not at the sea's first sight, which is what
+`ahead.perf.spec.ts` proves.
 
 ### 19.3 What exact.spec.ts does about it (a change of the spec, stated as such)
 
