@@ -202,8 +202,10 @@ describe("the session's cost on the app's thread", () => {
       server.applyInput({ kind: 'command', vesselId: `craft-${i}`, command: { kind: 'rcs', on: true }, tick: server.tick, accountId: pilotOf(i), seq: ++seq } as IslandInput);
       give(i, 0.3);
     }
-    const timed = timedCopier(copierOf(kind, s.deps));
-    const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: stride, copier: timed });
+    // (The copier is made of the replica's own deps: its islands' terrain asks go through the replica's slot guard.)
+    let made: ReturnType<typeof timedCopier> | null = null;
+    const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: stride, copier: (deps: IslandDeps) => (made = timedCopier(copierOf(kind, deps))) });
+    const timed = made as unknown as ReturnType<typeof timedCopier>;
     replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
     let ms = 0;
     /** The ring's share of the last frame (its copies and restores), ms. */

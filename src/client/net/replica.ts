@@ -31,6 +31,7 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import { quatAngle } from '@/net';
 import { checksumsAgree, decodeIsland, IslandOpError, IslandStateError, opOfWire, sameIslandShape, sameOperation, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState } from '@/sim/island';
 import { legsDeployed } from '@/sim/vessel';
+import { slotGuard, type SlotGuard } from './slots';
 import { inputOfCommandEvent, inputsOfControlState } from './wire';
 
 type Stamp = 'tick' | 'accountId' | 'seq';
@@ -96,6 +97,9 @@ export interface ReplicaStats {
   steps: number;
   /** Copies of the island made for the ring (`IslandCopier.copy`): with `rollbacks` (each one restore) the ring's whole cost. */
   copies: number;
+  /** Asks of the terrain policy by scratch islands that were left out (`SlotGuard.leftOut`), and slots of a replaced island that its successor does not hold, let go (`reap`). */
+  slotsLeftOut: number;
+  slotsReaped: number;
 }
 
 /**
@@ -172,8 +176,13 @@ export interface ReplicaOptions {
    * restore of the tail's state before it and a replay from there. Older than the tail: a resync.
    */
   tailTicks: number;
-  /** How the ring copies the island and takes a copy back (`IslandCopier`). Default: the island's state copy (`stateCopier`). */
-  copier?: IslandCopier;
+  /**
+   * How the ring copies the island and takes a copy back (`IslandCopier`): a copier, or what makes one of the
+   * deps the replica's islands are made with (`PredictingReplica.deps`: the given ones behind the replica's
+   * slot guard, ./slots.ts; a copier made of other deps decodes islands the guard does not know).
+   * Default: the island's state copy (`stateCopier`).
+   */
+  copier?: IslandCopier | ((deps: IslandDeps) => IslandCopier);
 }
 
 /**
@@ -200,27 +209,29 @@ export interface IslandCopier<C = unknown> {
   copy(island: Island): C;
   /** The copy that the island's bytes are (an `islandEnter`'s state: the ring's first entry). */
   ofBytes(bytes: Uint8Array): C;
-  /** The island as `copy` has it, in predict mode. `held`: the island the replica holds now; the copier puts it back in place and returns it, or disposes it and returns another. */
+  /**
+   * The island as `copy` has it, in predict mode. `held`: the island the replica holds now; the copier puts it
+   * back in place and returns it, or returns ANOTHER and leaves `held` alone: THE CALLER lets go of the one it
+   * replaced (the replica disposes it as scratch: the island that takes its place holds its ground under the
+   * same slots, ./slots.ts; a copier that disposed it itself released the live island's ground: review 1,
+   * finding 3).
+   */
   restore(copy: C, held: Island): Island;
-  /** The island's bytes of a copy: what the server's hash of the tick is compared with (the suites: no session asks). Made when asked for, where a copy holds none. */
+  /** The island's bytes of a copy: what the server's hash of the tick is compared with (the suites: no session asks). Made when asked for, where a copy holds none: the caller runs it as scratch. */
   bytes(copy: C): Uint8Array;
-  /** ANOTHER island as `copy` has it, in predict mode, to be read and disposed by the caller (`checkSlow`). */
+  /** ANOTHER island as `copy` has it, in predict mode, to be read and disposed by the caller, as scratch (`checkSlow`). */
   island(copy: C): Island;
   /** The ring has dropped this copy and holds it nowhere: what it is made of may be written again. */
   release?(copy: C): void;
 }
 
-/** The codec's copier: a copy is `Island.encode()`, a restore is `decodeIsland` of it (the old island is disposed). */
+/** The codec's copier: a copy is `Island.encode()`, a restore is `decodeIsland` of it (the caller lets go of the old island). */
 export function codecCopier(deps: IslandDeps): IslandCopier<Uint8Array> {
   return {
     kind: 'codec',
     copy: (island) => island.encode(),
     ofBytes: (bytes) => bytes,
-    restore: (copy, held) => {
-      const island = decodeIsland(deps, copy, { mode: 'predict' });
-      held.dispose();
-      return island;
-    },
+    restore: (copy) => decodeIsland(deps, copy, { mode: 'predict' }),
     bytes: (copy) => copy,
     island: (copy) => decodeIsland(deps, copy, { mode: 'predict' }),
   };
@@ -247,7 +258,8 @@ export interface StateCopy {
  * decoded, nothing disposed, the view's models of its vessels stand) when that island has the state's shape;
  * across a structural operation (`IslandStateError` 'structure': the island unchanged) it decodes the bytes
  * kept for the state's shape, ONE `encode` PER SHAPE (the shape object of a save is another object exactly
- * when the shape changed), and puts the state onto that island. What a restore leaves is what a decode
+ * when the shape changed), and puts the state onto that island (the caller lets go of the one that was held:
+ * `IslandCopier.restore`). What a restore leaves is what a decode
  * leaves (no twin, no outcome due, no memory of the island's own operations): the island's proof, and the
  * replica's suite on both copiers.
  */
@@ -288,9 +300,7 @@ export function stateCopier(deps: IslandDeps): IslandCopier<StateCopy> {
           if (!(e instanceof IslandStateError) || e.problem !== 'structure') throw e;
         }
       }
-      const island = made(copy);
-      held.dispose();
-      return island;
+      return made(copy);
     },
     bytes: (copy) => {
       if (copy.whole === null) {
@@ -345,7 +355,14 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0 };
+
+  /** The deps every island of this replica is made with: the given ones, their terrain policy behind the replica's slot guard (./slots.ts). */
+  readonly deps: IslandDeps;
+  /** Whose the terrain holds are: the live island's; every other island object of the replica is scratch (./slots.ts). */
+  private readonly slots: SlotGuard;
+  /** Vessels of islands this replica replaced since the last `reap` (a restore that decoded, an island sent again): what the island that stands now does not hold of them is let go there. */
+  private readonly replaced = new Set<string>();
 
   /** The ring: the copy of the island at each tick it holds (`IslandCopier`). */
   private readonly ring = new Map<number, unknown>();
@@ -400,12 +417,52 @@ export class PredictingReplica {
   private phase = 0;
 
   constructor(
-    readonly deps: IslandDeps,
+    deps: IslandDeps,
     readonly accountId: string,
     readonly options: ReplicaOptions,
   ) {
     this.stride = Math.max(1, Math.round(options.ringStride ?? 1));
-    this.copier = options.copier ?? stateCopier(deps);
+    this.slots = slotGuard(deps);
+    this.deps = this.slots.deps;
+    this.copier = typeof options.copier === 'function' ? options.copier(this.deps) : (options.copier ?? stateCopier(this.deps));
+  }
+
+  /**
+   * THE ISLAND `old` IS REPLACED by the one the replica holds now (a restore that decoded another, an island
+   * sent again). Of ONE island (the same id) the successor holds the ground under the same slots: `old` is
+   * disposed as scratch (nothing is released), and the vessels it had are remembered until the replay stands
+   * again (`reap`). An island of ANOTHER id ends for good: it lets go of everything it held.
+   */
+  private retire(old: Island): void {
+    const island = this.island;
+    if (island === null || island.id !== old.id) {
+      old.dispose();
+      return;
+    }
+    for (const m of old.members) this.replaced.add(m.vessel.id);
+    this.slots.scratch(() => old.dispose());
+  }
+
+  /**
+   * What the islands that were replaced held and the island that stands now does not: a vessel that is no member
+   * any more (a piece of a break-up the replay did not make again, a craft the island sent again no longer has).
+   * Its disc and its impact hint's are let go at the authority, by the names an island holds them under
+   * (src/sim/island/terrainPolicy.ts: `vessel:<id>`, `impact:<id>`). Called where a replay stands again, so
+   * that a piece the replay makes again keeps its ground without a release and a request between.
+   */
+  private reap(): void {
+    this.stats.slotsLeftOut = this.slots.leftOut;
+    if (this.replaced.size === 0) return;
+    const island = this.island;
+    for (const id of this.replaced) {
+      if (island !== null && island.member(id) !== null) continue;
+      for (const slot of [`vessel:${id}`, `impact:${id}`]) {
+        if (this.slots.policy.stateOf(slot) === null) continue;
+        this.slots.policy.drop(slot);
+        this.stats.slotsReaped++;
+      }
+    }
+    this.replaced.clear();
   }
 
   get tick(): number {
@@ -424,9 +481,14 @@ export class PredictingReplica {
     const before = this.island ? this.posesNow() : null;
     const stoodAt = this.island ? this.island.tick : message.tick;
     const island = decodeIsland(this.deps, bytes, { mode: 'predict' });
-    if (island.tick !== message.tick) throw new Error(`islandEnter states tick ${message.tick}, its island stands at ${island.tick}`);
-    this.island?.dispose();
+    if (island.tick !== message.tick) {
+      // (Never the replica's: it is let go as scratch, the island that is held keeps its ground.)
+      this.slots.scratch(() => island.dispose());
+      throw new Error(`islandEnter states tick ${message.tick}, its island stands at ${island.tick}`);
+    }
+    const old = this.island;
     this.island = island;
+    if (old) this.retire(old);
     this.islandNumber = message.island;
     this.islandId = message.islandId;
     this.epoch = message.epoch;
@@ -463,11 +525,13 @@ export class PredictingReplica {
     this.applyAt(island.tick);
     if (before === null) {
       this.frontier = island.tick;
+      this.reap();
       return null;
     }
     // Back to the tick that was drawn (never beyond: a replica that stood behind the island is where the island is).
     const from = island.tick;
     this.run(Math.max(stoodAt, from), true);
+    this.reap();
     this.frontier = Math.max(this.frontier, island.tick);
     // An island that stands AFTER the tick that was drawn is another instant (the pilot's clock jumped, or the
     // replica was held behind it): where its members are is no correction of what was drawn at the earlier one.
@@ -664,7 +728,27 @@ export class PredictingReplica {
     // and an operation stamped with that tick (the copy is of before it, and the slots are the server's after it).
     if (this.own.some((x) => !x.confirmed && x.queuedAt <= m.tick)) return;
     if (this.ops.some((x) => x.tick === m.tick)) return;
-    const then = this.copier.island(copy);
+    // (A second island, read and let go: SCRATCH. It holds and drops nothing of the live island's ground: ./slots.ts.)
+    const differed = this.slots.scratch(() => this.slowDiffers(m, this.copier.island(copy)));
+    this.stats.slotsLeftOut = this.slots.leftOut;
+    this.stats.slowChecked++;
+    if (differed === 0) {
+      this.slowSuspectTick = null;
+      return;
+    }
+    this.stats.slowDiffered += differed;
+    if (this.slowSuspectTick === null) {
+      // Once is not enough: a control frame of another helm that is still on its way explains one message.
+      this.slowSuspectTick = m.tick;
+      return;
+    }
+    this.slowSuspectTick = null;
+    this.stats.slowResyncs++;
+    this.needsResync = `slow: ${differed} resource levels or temperatures of tick ${m.tick} are not the server's (the second message in a row)`;
+  }
+
+  /** How many values of an `islandSlow` are not those of `then` (the replica's island as it stood at the message's tick) beyond the wire's grid; `then` is disposed. */
+  private slowDiffers(m: IslandSlowMessage, then: Island): number {
     let differed = 0;
     try {
       for (const v of m.vessels) {
@@ -691,20 +775,7 @@ export class PredictingReplica {
     } finally {
       then.dispose();
     }
-    this.stats.slowChecked++;
-    if (differed === 0) {
-      this.slowSuspectTick = null;
-      return;
-    }
-    this.stats.slowDiffered += differed;
-    if (this.slowSuspectTick === null) {
-      // Once is not enough: a control frame of another helm that is still on its way explains one message.
-      this.slowSuspectTick = m.tick;
-      return;
-    }
-    this.slowSuspectTick = null;
-    this.stats.slowResyncs++;
-    this.needsResync = `slow: ${differed} resource levels or temperatures of tick ${m.tick} are not the server's (the second message in a row)`;
+    return differed;
   }
 
   // --------------------------------------------------------------------------------- the pilot's own
@@ -816,6 +887,7 @@ export class PredictingReplica {
     for (const t of this.ring.keys()) if (t <= tick && t > at) at = t;
     if (at === -Infinity || !this.restore(tick)) return false;
     this.run(tick, false);
+    this.reap();
     this.frontier = this.island!.tick;
     this.floorTick = Math.min(this.floorTick, this.island!.tick);
     // (What had arrived for a tick from the restored state on is applied by this replay; what is older stays marked.)
@@ -944,6 +1016,8 @@ export class PredictingReplica {
         correction = this.correctionAgainst(before, from, causes, wreck);
       }
     }
+    // (The replay stands where the replica stood: what a replaced island held and this one does not is let go.)
+    this.reap();
     this.checkSlow();
     const goal = Math.max(target, this.floorTick);
     if (this.island!.tick < goal) this.run(goal, true);
@@ -961,7 +1035,10 @@ export class PredictingReplica {
       this.stats.resyncs++;
       return false;
     }
-    this.island = this.copier.restore(this.ring.get(at), this.island!);
+    const held = this.island!;
+    this.island = this.copier.restore(this.ring.get(at), held);
+    // (Another island object in its place: the one that was held is let go as scratch, `retire`.)
+    if (this.island !== held) this.retire(held);
     // What was made and held from there on is made again.
     for (const t of [...this.ring.keys()]) if (t > at) this.drop(t);
     for (const t of [...this.poses.keys()]) if (t >= at) this.poses.delete(t);
@@ -1235,7 +1312,8 @@ export class PredictingReplica {
   /** The replica's hash of the island as it stood at `tick` BEFORE anything stamped with it (control ticks compare with the server's); null when the ring holds no entry. */
   bytesAt(tick: number): Uint8Array | null {
     const copy = this.ring.get(tick);
-    return copy === undefined ? null : this.copier.bytes(copy);
+    // (A copy that holds no bytes makes an island to encode: scratch, ./slots.ts.)
+    return copy === undefined ? null : this.slots.scratch(() => this.copier.bytes(copy));
   }
 
   /**
@@ -1285,6 +1363,8 @@ export class PredictingReplica {
   dispose(): void {
     this.island?.dispose();
     this.island = null;
+    // (What an island that was replaced held and nobody holds now goes with it.)
+    this.reap();
     this.dropAll();
     this.poses.clear();
   }

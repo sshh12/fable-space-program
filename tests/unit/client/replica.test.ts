@@ -66,7 +66,7 @@ class Twin {
     // The pilot's thrusters push from the start: the island is integrated, so the ring holds every tick.
     this.serverInput({ kind: 'command', vesselId: 'alpha', command: { kind: 'rcs', on: true } }, this.server.tick);
     this.serverInput({ kind: 'controls', vesselId: 'alpha', controls: controls({ translate: { x: 0.3, y: 0, z: 0 } }), sasHold: null }, this.server.tick);
-    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: STRIDE, copier: COPIER === 'codec' ? codecCopier(s.deps) : stateCopier(s.deps) });
+    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: STRIDE, copier: COPIER === 'codec' ? codecCopier : stateCopier });
     this.enter();
     this.advance();
   }
@@ -663,7 +663,7 @@ describe.each([
     const cruise = (hold: boolean): { replica: PredictingReplica; t0: number } => {
       const server = make();
       expect(server.mustIntegrate()).toBe(false);
-      const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 60, tailTicks: 360, copier: COPIER === 'codec' ? codecCopier(s.deps) : stateCopier(s.deps) });
+      const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 60, tailTicks: 360, copier: COPIER === 'codec' ? codecCopier : stateCopier });
       replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
       let ms = 0;
       for (let i = 1; i <= 90; i++) replica.advance(server.tick + i * STEP, (ms += FRAME));
