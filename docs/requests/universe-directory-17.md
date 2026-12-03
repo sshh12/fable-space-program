@@ -62,3 +62,28 @@ the sense the client needs (it was not queued), so `InputAckMessage.late` could 
 equal to its stamp; the client's `PredictingReplica.confirm` then applies it at once at that tick, as it does
 for every late input. (`ServerSession.inputApplied(seq, tick)` decides "late" by `tick !== stamp` today: it
 needs the route from the universe's `inputApplied` tell.)
+
+### 2a. THE SMALLEST REPRODUCING SEED AND TICK (netcode-client builder 4, 2026-12-03, on ee3fe93b)
+
+The one flight of 18 that asks for its island again (the powered descent at 150 ms with stalls) IS this
+route, shown and no longer only held to be: the input was singled out by wrapping `UniverseHost.input` in
+the harness (the island's tick before the call against the stamp).
+
+- Flight: the scenario `qa-powered-descent` under the scripted mission pilot (`physicsWarp: false`), ONE
+  `NetSession`, the harness profile `rtt150-stalls` with seed 3 (`profileOf('rtt150-stalls', 3)`, phase 5 ms):
+  `NET=1 FLIGHTS=touchdown FLIGHT_PROFILES=rtt150-stalls npx vitest run tests/net/client/flights.test.ts`, 30 s
+  of one core.
+- THE INPUT: the lever sample stamped **112624119125** (pitch 1, yaw -0.0551, throttle 0), which reached
+  `UniverseHost.input` at up-time 117,297 ms WHILE THE ISLAND STOOD AT 112624119125, coasting
+  (`mustIntegrate() === false`): applied at once, `receipt.appliedTick === stamp`, no step made, acknowledged
+  "stamped". The replica had queued it for that stamp and its coasting island made one `step()` for it.
+- THE FIRST SETTLED CONTROL TICK THAT DIFFERS: **112624119128**. Decoded and compared member by member:
+  `vessel.stepCount` 116 (server) against 117 (replica); propellant of part 3 224.59213 against 224.59121 kg
+  (the one RCS pulse of the replica's step); attitude in the seventh digit; position within 1e-5 m. 0.3 s
+  later the second `islandSlow` in a row differs in one resource level and the island is asked for
+  (`resync`, protocol 7: one `islandEnter`, the largest correction of the flight 3.7 mm).
+- In the same flight eleven other samples reached the island at their stamp and did NOT part the two: each
+  followed, in one flush, a LATE sample applied at that very tick, which the client knows from the
+  acknowledgement (`PredictingReplica.arrivedAtStamp`). The one above came alone after a stall.
+- The cure asked for above (the at-once route is named `late` with `appliedTick` equal to the stamp) needs
+  no change in the client: `PredictingReplica.confirm` applies a late entry at once at its tick already.
