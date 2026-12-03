@@ -517,9 +517,19 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     const surface = def.render.surface!;
     const terrain = def.terrain!;
     const params = readSurfaceParams(def.id, surface);
+    // (The parts of a body's step as measures of their own: `terrain.init.body.<id>.set`, `.colour`, `.rest`.)
+    const part = (name: string, from: number): number => {
+      const now = performance.now();
+      performance.measure(`terrain.init.body.${def.id}.${name}`, { start: from, end: now });
+      return now;
+    };
+    let partFrom = performance.now();
     const set = await loadMaterialSet(ctx, surface.materialSet);
+    partFrom = part('set', partFrom);
     const albedoAt = await loadLowResAlbedo(tiles, manifest, def.render.meanColor, between);
+    partFrom = part('colour', partFrom);
     await between();
+    partFrom = performance.now();
     const albedoLayer = manifest.layers[TILE_LAYER.albedo];
     if (!albedoLayer) throw new Error(`tile set "${terrain.tileset}" has no albedo layer`);
     const tree = new BodyQuadtree(def.radius, terrain.minElevation, terrain.maxElevation, def.ocean ? def.ocean.seaLevel : null);
@@ -614,6 +624,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       stats: { selected: 0, visible: 0, waterTiles: 0, casters: 0, deepestLevel: 0, cap: 0, groundSpeed: 0, fading: 0, nodes: 0, K: 0 },
     };
     placeBodyPads(b);
+    part('rest', partFrom);
     return b;
   };
 
