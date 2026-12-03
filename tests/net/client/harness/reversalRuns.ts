@@ -112,6 +112,8 @@ export interface RunResult {
   foreseen?: NetStats['foreseen'];
   /** Commands that are not shown before the server whose answer came before the server's frame of their tick and waited for it, those the wait was given up for, and the frames that made no new step for such a staging with a canopy at risk (`ReplicaStats.answersHeld`, `answersGivenUp`, `answerWaits`). */
   answers?: { held: number; givenUp: number; waits: number; heldMs: number; longestMs: number };
+  /** The members the server's island held in contact, as the replica held them at each frame, against the server's at the same tick, and the slides (`Bot.grind`; absent in reports of before contact-docking's 4565507d). Counted, not held. */
+  grind?: Bot['grind'];
 }
 
 /**
@@ -122,6 +124,14 @@ export interface RunResult {
  * BEFORE THE FRAME'S TICK HAS NOT BEEN SENT TO THE SESSION. Counted where the stream arrives, at the replica's
  * door: the outcomes heard, those of a member that a frame of the outcome's own tick or a later one had stated
  * before the outcome arrived (`overtaken`), and by how many ticks at most.
+ *
+ * THE LINE IS ABOUT AN OUTCOME THAT IS DUE (restated on contact-docking's 4565507d, the lead's word). Since that
+ * commit a piece of debris that grinds in a lasting contact is told when it has left a quarter of a metre and a
+ * quarter of a metre a second against what a replica predicts of it, and while it stands inside that tolerance
+ * NO OUTCOME OF IT IS DUE (`Island.outcomePending` is false): its poses arrive in the frames, and such a pose is
+ * ahead of nothing. What is counted is unchanged and is exactly that: an outcome that EXISTS, stamped at or
+ * before a frame that had already stated its member. A pose of a grinding piece between two of its outcomes is
+ * not counted, and how far such a piece stands from the server's meanwhile is `RunResult.grind`.
  */
 export interface OutcomeOrder {
   outcomes: number;
@@ -638,6 +648,7 @@ export async function reversalRun(defs: DefLibrary, seed: number, options: RunOp
     outcomeOrder,
     contact: contactBoundOf(moves, bot),
     foreseen: stats.foreseen,
+    grind: bot.grind,
     answers: { held: bot.session.replica.stats.answersHeld, givenUp: bot.session.replica.stats.answersGivenUp, waits: bot.session.replica.stats.answerWaits, heldMs: bot.session.replica.stats.answersHeldMs, longestMs: bot.session.replica.stats.answersHeldLongestMs },
   };
   bot.session.stop();

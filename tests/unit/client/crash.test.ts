@@ -120,6 +120,12 @@ describe('the picture of a crash at 150 ms', () => {
    * which an outcome is unsent (counted) and the island is asked for again, WHILE THE ZERO-REVERSAL LINE HOLDS
    * ALL THE SAME (asserted above for every seed). Should the stated-pose stream stop overtaking its outcomes,
    * this case fails and says so: the line then holds there too, and the case is the compact one.
+   *
+   * THE LINE IS ABOUT AN OUTCOME THAT IS DUE (contact-docking's 4565507d, the lead's word): a piece of debris that
+   * grinds inside its tolerance (a quarter of a metre against what a replica predicts of it) has no outcome due,
+   * its poses arrive in the frames while it grinds, and such a pose is ahead of nothing. What is counted is an
+   * outcome that exists and arrives after a frame of its own tick or a later one had stated its member
+   * (`watchOutcomeOrder`): unchanged by that commit.
    */
   it(`seed 6 on the ${COMPACT ? 'COMPACT' : 'STATED-POSE'} stream: ${COMPACT ? 'no frame states a member of which an outcome stamped at or before the frame has not been sent, and the island is never asked for again' : "the stream's known fault is there and counted (frames state members whose outcomes are unsent; the island is asked for again), and nothing is reversed"}`, () => {
     const r = runs.get(6)!;

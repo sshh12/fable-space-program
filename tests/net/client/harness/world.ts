@@ -64,6 +64,11 @@ const PIECE_LATE_TICKS = 6 * TICKS_PER_SECOND;
  */
 const PARTS_LATE_TICKS = TICKS_PER_SECOND;
 
+/** A SLIDE (`Bot.grind`): a member in contact drawn more than this far from the server's (the debris tolerance of position, m), for longer than this many ticks on end; "near" is within this many metres of the pilot's craft. */
+const SLIDE_M = 0.25;
+const SLIDE_TICKS = TICKS_PER_SECOND;
+const SLIDE_NEAR_M = 100;
+
 /** The latency profiles of the acceptance: round trips of 0, 50, 150 and 300 ms, and the same with 5 % of the sends stalling for 200 ms. */
 export const PROFILE_NAMES = ['rtt0', 'rtt50', 'rtt150', 'rtt300', 'rtt150-stalls', 'rtt300-stalls'] as const;
 export type ProfileName = (typeof PROFILE_NAMES)[number];
@@ -150,7 +155,21 @@ export class Bot {
   cost: { advance: number[]; snapshot: number[] } | null = null;
   frames = 0;
   last: SimSnapshot | null = null;
-  private readonly pendingDrawn: { tick: number; id: string; r: { x: number; y: number; z: number }; own: boolean; thrusting: boolean }[] = [];
+  private readonly pendingDrawn: { tick: number; id: string; r: { x: number; y: number; z: number }; own: boolean; thrusting: boolean; near: number }[] = [];
+  /**
+   * THE MEMBERS IN CONTACT, AS THE REPLICA HELD THEM AT A FRAME, AGAINST THE SERVER'S AT THE SAME TICK (contact-docking's
+   * 4565507d: a piece of debris in a lasting contact is told when it has left 0.25 m / 0.25 m/s against what a
+   * replica predicts of it, not at every control tick; `Island.contactTolerance` says what a member in contact
+   * is held to, and whoever compares a replica with its server while a wreck grinds compares by it). COUNTED,
+   * NOT HELD (a frame is drawn ahead of the stream by the lead and a way: an outcome of its tick is not in it):
+   * frames of a member other than the pilot's that the server's island held in contact at the frame's tick
+   * (`compared`), those further from the server's than that member's tolerance (`beyond`), the largest distance,
+   * m; and THE SLIDES (the lead's question): runs of frames that drew such a member more than a quarter of a
+   * metre off for longer than a second on end, in all, those within 100 m of the pilot's craft, and the first
+   * few with their ticks.
+   */
+  readonly grind = { compared: 0, beyond: 0, max: 0, slidesInAll: 0, slidesNear: 0, slides: [] as { vesselId: string; fromTick: number; toTick: number; max: number; near: number }[] };
+  private readonly sliding = new Map<string, { fromTick: number; toTick: number; max: number; near: number }>();
   private hashedThrough = -Infinity;
   /** The fastest rate the session's clock ran at within the last second of real time, and when it was last seen at it. */
   private fast = { rate: 1, atMs: -Infinity };
@@ -259,14 +278,28 @@ export class Bot {
     if (s.replica.islandId !== null) this.pendingPieces.push({ kind: 'total', tick, islandId: s.replica.islandId, parts: total });
     // What was drawn, to be compared when the server has stood at that tick.
     const m = s.memberStates();
-    if (m) for (const [id, st] of m.states) this.pendingDrawn.push({ tick: m.tick, id, r: st.r, own: st.own, thrusting: st.thrusting });
+    if (m) {
+      let own: { x: number; y: number; z: number } | null = null;
+      for (const st of m.states.values()) if (st.own) own = st.r;
+      for (const [id, st] of m.states) this.pendingDrawn.push({ tick: m.tick, id, r: st.r, own: st.own, thrusting: st.thrusting, near: own ? v3.dist(own, st.r) : Infinity });
+    }
     this.compare(false);
+  }
+
+  /** A run of frames that drew a member in contact more than `SLIDE_M` from the server's ends: kept when it lasted longer than `SLIDE_TICKS` (`grind.slides`). */
+  private endSlide(id: string, run: { fromTick: number; toTick: number; max: number; near: number }): void {
+    this.sliding.delete(id);
+    if (run.toTick - run.fromTick <= SLIDE_TICKS) return;
+    this.grind.slidesInAll++;
+    if (run.near < SLIDE_NEAR_M) this.grind.slidesNear++;
+    if (this.grind.slides.length < 8) this.grind.slides.push({ vesselId: id, fromTick: run.fromTick, toTick: run.toTick, max: run.max, near: run.near });
   }
 
   /** Compare what was drawn with the server's state at the same tick, as far as the server has come; `final`: what is left is counted as uncompared. */
   compare(final: boolean): void {
     const server = this.world.server;
     const serverTick = this.serverIslandTick();
+    const handed = Number.isFinite(serverTick) ? Math.max(this.handedThrough, serverTick) : this.handedThrough;
     let kept = 0;
     for (const d of this.pendingDrawn) {
       if (!final && d.tick > serverTick) {
@@ -282,7 +315,24 @@ export class Bot {
       const key = d.own ? (truth.thrusting || d.thrusting ? 'ownThrusting' : 'ownCoasting') : truth.thrusting || d.thrusting ? 'otherThrusting' : 'otherCoasting';
       if (error > this.drawn[key]) this.drawn[key] = error;
       this.drawn.compared++;
+      // (Only while the server hands the session that island: after the pilot's craft is gone the wreck on screen is the picture's own.)
+      if (d.own || d.tick > handed) continue;
+      // A MEMBER THE SERVER'S ISLAND HELD IN CONTACT AT THIS TICK, against what the island holds a replica's copy of it to.
+      const run = this.sliding.get(d.id);
+      if (truth.tol !== null) {
+        this.grind.compared++;
+        if (error > truth.tol) this.grind.beyond++;
+        if (error > this.grind.max) this.grind.max = error;
+      }
+      if (truth.tol !== null && error > SLIDE_M) {
+        if (run) {
+          run.toTick = d.tick;
+          run.max = Math.max(run.max, error);
+          run.near = Math.min(run.near, d.near);
+        } else this.sliding.set(d.id, { fromTick: d.tick, toTick: d.tick, max: error, near: d.near });
+      } else if (run) this.endSlide(d.id, run);
     }
+    if (final) for (const [id, run] of this.sliding) this.endSlide(id, run);
     this.pendingDrawn.length = kept;
     // The pieces that were drawn, against the server's island at the same tick: WHILE THE SERVER HANDS THE SESSION THAT
     // ISLAND. From the tick at which the pilot has no vessel in it any more (her craft is gone) the stream says

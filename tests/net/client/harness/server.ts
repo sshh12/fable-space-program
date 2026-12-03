@@ -94,6 +94,12 @@ export interface ServerPose {
   thrusting: boolean;
   /** How many parts the vessel had there (the bots hold the pieces they draw against it: a weld of the server is no rejoining). */
   parts: number;
+  /**
+   * What the island holds a replica's copy of this member to in position while the member is IN CONTACT there
+   * (`Island.contactTolerance`, m: a quarter of a metre for a piece of debris since contact-docking's 4565507d,
+   * the reconciliation tolerance for a piloted or a targeted craft); null: not in contact at this tick.
+   */
+  tol: number | null;
 }
 
 /**
@@ -296,7 +302,7 @@ export class InProcessServer implements ServerHost {
       const v = m.vessel;
       parts += v.parts.length;
       // (The vessel's origin about the island's body: `Island.stateOf`, which is what a client's replica answers too.)
-      this.poses.set(`${v.id}@${island.tick}`, { r: { ...s.r }, v: { ...s.v }, bodyId: island.bodyId, thrusting: v.thrust > 0, parts: v.parts.length });
+      this.poses.set(`${v.id}@${island.tick}`, { r: { ...s.r }, v: { ...s.v }, bodyId: island.bodyId, thrusting: v.thrust > 0, parts: v.parts.length, tol: island.contactTolerance(v.id)?.position ?? null });
     }
     this.islandParts.set(`${island.id}@${island.tick}`, parts);
     // (THE SERVER'S REST COUNT: a member that stands on the ground with nothing firing counts its time at rest towards
@@ -752,7 +758,7 @@ export class InProcessServer implements ServerHost {
           const key = `${m.vessel.id}@${t}`;
           if (this.poses.has(key)) continue;
           const s = this.host.memberStateAt(h, m, t);
-          if (s.exact) this.poses.set(key, { r: { ...s.r }, v: { ...s.v }, bodyId: h.island.bodyId, thrusting: false, parts: m.vessel.parts.length });
+          if (s.exact) this.poses.set(key, { r: { ...s.r }, v: { ...s.v }, bodyId: h.island.bodyId, thrusting: false, parts: m.vessel.parts.length, tol: null });
         }
       }
     }
@@ -762,7 +768,7 @@ export class InProcessServer implements ServerHost {
       if (o.removed) continue;
       for (let t = from; t <= tick; t++) {
         const s = this.host.farStateAt(far, o, t);
-        this.poses.set(`${o.vessel.id}@${t}`, { r: { ...s.r }, v: { ...s.v }, bodyId: o.bodyId, thrusting: false, parts: o.vessel.parts.length });
+        this.poses.set(`${o.vessel.id}@${t}`, { r: { ...s.r }, v: { ...s.v }, bodyId: o.bodyId, thrusting: false, parts: o.vessel.parts.length, tol: null });
       }
     }
     this.farNotedTick = tick;
