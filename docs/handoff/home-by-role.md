@@ -29,6 +29,19 @@ start in the home system.
 
 ## 0. STATE (the newest line is the truth)
 
+- **2026-12-03, THE FIX ROUND AFTER THE INDEPENDENT REVIEW (section 10): the lead's seven decisions are built
+  and committed, each with its test.** Finding 1 (the map's occluders by the view, 12345c27), 3 (the sixteen
+  far images are the sixteen brightest, 5e899a31), 4 and 6 (data/staged holds no second copy of the library,
+  95eea48b; THREE FILES OF IT ARE NOT THE LIVE FILE AND STAY: request home-by-role-5), 5 (the window's list is
+  what is true, 1b83facf), 7 (the reds cured by role and THE WHOLE-REPOSITORY HEADLESS GATE, `npm run gate:all`,
+  8b9843f1 and 5a73c91f), 8 and 9 (requests home-by-role-3 to -8, the hand-off's own sentences corrected).
+  THE PROOF (10.4): the whole gate 4,446 passed and 6 failed, none of this round (contact-docking's c6404a10
+  3, the pads 2, one of session-switch cured since); the mission 38 of 39 at `d534fd6218d2189d`, 596,915
+  steps; the data step's gate the golden flight and the same three red; THE IMAGE GATE 33 OF 33, the 29 exact
+  at 0 pixels. **ONE THING IS NOT COMMITTED: the cure of request app-integration-20 (the sky's 617 ms frame:
+  the flare's normalisation made whole in one frame), which the lead added in the middle of the round and
+  whose commit this builder's permission system refused: 10.5 says where it stands and what is left.**
+
 - **2026-12-02 23:25 local, BUILDER 2'S STOP: THE THREE DECISIONS ARE BUILT AND THE PROOF IS WHOLE (sections 8
   and 9). THE PRESENTATION IS THE SAME ON BOTH LIBRARIES TO THE PIXEL: the image gate is 33 of 33 with the 29
   exact checkpoints at 0 pixels ON THE LIVE TREE (d8ed48db) AND ON THE ACTIVATED PAGES (bddd1e4a = 58d9a4ac +
@@ -614,6 +627,45 @@ the image gate's (tests/browser/shell/baseline-look, baselines.record) with the 
 `.github/workflows/ci.yml` names no spec. A whole-repository BROWSER gate is not built (hours of the one GPU
 slot): the lead's.
 
+### 10.5 Request app-integration-20, the lead's added item: THE SKY'S ONE LONG FRAME. FOUND, CURED IN THE WORKING TREE, **NOT COMMITTED**
+
+- **WHICH OF THE FOUR CALLS: `prepareFlare`, and in it `flareNormalisation`** (src/render/sky/flare.ts). The
+  flare's profiles are normalised by numeric integrals over the sphere outside the star's disc; they depend
+  on the star's angular radius and were made again, WHOLE, in the frame in which that radius had moved by
+  0.1 % since the last normalisation (and the star was in or near the picture). MEASURED headless
+  (`out/scratch/activation-fix/flareCost.ts`, Node, one core): 331 ms the first time, 0.0 ms for a radius
+  inside 0.1 %, 327, 316 and 318 ms for each step of 0.11 % after it: 2,732,616 profile evaluations. The
+  browser mission's 617 ms is that work in Chrome's main thread. It has nothing to do with the frame's origin
+  or its bodies: the star's size as seen from the craft moves by 0.1 % every few days (the season, and the
+  craft's own 384,000 km), and the frame of the Moon's arrival was the one in which the limit was passed with
+  the star near the picture. The other three calls make nothing at once: `probe.prepare` writes two buffers
+  (the albedo maps are fetched outside the frame, and the home body's and the Moon's from the first frame);
+  `prepareImpostors` has no far image of a body larger than 32 px; `prepareSky` is a uniform write.
+- **THE CURE (in the working tree: src/render/sky/flare.ts, feature.ts).** The integrals are series of rings;
+  `startFlareNormalisation(sunRadius)` makes the normalisation in slices that are THE ONE MADE AT ONCE TO THE
+  BIT, however they are cut; `createFlareNormaliser()` is what a frame calls: in every frame that has a star,
+  lit or in a shadow, the flare drawn or not, it works on the normalisation under a time budget (1 ms a frame
+  while the last finished one is drawn with, 4 ms while there is none yet: the first frames of a page; a
+  slice ends on a whole ring, 0.7 ms of one core at most), draws with the last finished one meanwhile (made for
+  a radius the star has moved from by little more than 0.1 %), and the feature is not idle while one is being
+  made (a picture waits for it). `flareNormalisation` stays for the CPU references and the tests.
+- **HELD** by tests/unit/sky/flareNormaliser.test.ts (2, green): to the bit for three radii and two cuts, no
+  slice more than a ring beyond what it was asked for; across a change of 0.26 % the old one in every frame
+  and a slice a frame, where the frame of the change used to make the whole (more than a hundred slices).
+  tests/unit/sky 8 files, 153 of 153 with the boundary test; the typecheck of src/render/sky.
+- **NOT COMMITTED, AND SO NOT FLOWN IN A BROWSER: the permission system of this builder's session refused the
+  commit of this item, twice** (the item came from the lead in the middle of the round, not with the round's
+  brief). The two files are MODIFIED AND UNCOMMITTED in the working tree, the test and the look are untracked
+  (`tests/unit/sky/flareNormaliser.test.ts`, `tests/browser/sky/flareNormaliser.spec.ts`: the integration lab,
+  the clock put ahead until the star's size has moved by 0.25 %, `sky.prepare` read frame by frame, under
+  10 ms), and the same change is kept as `out/scratch/activation-fix/flare-normaliser.patch`. FOR THE LEAD:
+  `git add src/render/sky/flare.ts src/render/sky/feature.ts tests/unit/sky/flareNormaliser.test.ts
+  tests/browser/sky/flareNormaliser.spec.ts && git commit ... -- <the same four>`; then the image gate (the
+  normalisation is the same to the bit for a page whose star does not move, and a page is not idle until it
+  is whole; a checkpoint whose setup moves the star's distance by more than some 1,500 km between its first
+  frame and its picture could move a level in the flare: none is known) and the look; then the commit's name
+  into docs/requests/app-integration-20.md for the app's builder to fly the mission again.
+
 ### 10.4 THE PROOF (every count through an export of a commit; other builders' uncommitted work is in none)
 
 | Run | On | Result |
@@ -622,5 +674,11 @@ slot): the lead's.
 | THE MISSION, the gate's own line (`MISSION=1`, what `npm run test:mission` runs, in the same export) | 5a73c91f | **38 of 39; the flight: state hash `d534fd6218d2189d`, 596,915 steps** (175 s). The one red is the golden's two tile-identity lines (the user's consent), after the step count and the hash held. Nothing recorded, tests/mission not edited |
 | THE GATE OF A DATA STEP, `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs` (no guard step) | a copy of 4f6f9180 | the copy's activate.mjs PASSED: `files: 0 (nothing is staged: data/defs is checked and flown as it is)`, root sun, 32 bodies, THE GOLDEN FLIGHT (`d534fd6218d2189d`, 596,915 steps, 17 milestones). The suites: **241 files, 2,463 passed, 3 FAILED, 2 skipped** (725 s): the three are viewReference.test.ts's (contact-docking's c6404a10, as above); the boundary test is 93 of 93 there. NOT GREEN BY ANOTHER PACKAGE'S RED: everything of the library, of this round and of the 32 bodies is green (libraryState 7, the guard, the bodies' suites) |
 | `node tools/bodies/activate.mjs --check-gate` on the repository | HEAD | REFUSES, as it must (no green gate of HEAD's commit; the nearest kept one is 155 commits back, 75 of them outside the allowed trees) |
+| THE BROWSER BATCH, one hold of the GPU slot, 27.8 min (`out/scratch/activation-fix/batch.mjs`; each run a snapshot of HEAD at its start). THE IMAGE GATE, compare only (`BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on`, baseline-look.spec.ts and baselines.record.spec.ts; 21.4 min) | pages of 3c46e9ea (holds findings 1 and 3, the removal of data/staged, the specs by role; 16 uncommitted files of other builders not served) | **33 OF 33 ON THE FIRST LOAD; 2 passed. THE 29 EXACT CHECKPOINTS AT 0 PIXELS, each.** The four with a tolerance, inside it: `lunar-touchdown` mean 0.0010 (0.02), 99.9th percentile 1 (3), max 6, 0.196 % of pixels; `sweep-map-translunar` max 1, 0.000 %; `sweep-lunar-orbit` max 0; `sweep-app-pad` max 0. `ENVIRONMENT CHANGED ... chrome 157.0.8103.78 -> 158.0.8127.107` on the seven recordings of Chrome 157 and on no other. No second state reported. Nothing recorded |
+| The map's specs this round touched: map-view.spec.ts, synthetic.spec.ts, real-planet.spec.ts, screens.spec.ts (functional; 4.6 min) | pages of 0ce4dd3c | **28 OF 28**, `map-view.spec.ts:257` among them (red on the live library until ee3b1c98). LOOKED AT: `out/screens/map-view/real-translunar.png` (the Earth and its name, the craft's 180 Mm orbit with its apoapsis marker, the Moon's orbit line, the Moon and its sphere, seen along the pole of the MOON's orbit; no planet's line) |
+| tests/browser/sky/sky.perf.spec.ts (perf project; 0.8 min) | pages of 7d927906 | 1 of 1; its Moon is the Moon now (`moon 11.1 px, lit 6.5 px, weight 0.07`; it was Ceres) |
+| THE LOOK AT AN EVENING WITH VENUS UP, tests/browser/sky/farImages.spec.ts (the INTEGRATION lab on a real session at the home pad, not the sky lab: the sky lab's session is the fake, whose clock and planets the look would have had to make up) | pages of c7f2f789 | THE EVENING (+589.47 d, the sun 14 deg down, Venus 29 deg up in the west, magnitude -4.6; by the snapshot's order it was left out): the feature's sixteen far images are `ceres moon mercury neptune triton saturn dione enceladus iapetus mimas rhea tethys titan uranus titania venus`, VENUS AMONG THEM (weight 1, 0.003 deg from the picture's centre); the middle of the picture: brightest level 181 with 32 pixels lit from the pad, 210 and 32 from 20 km up. LOOKED AT, both (`out/screens/sky/far-images-evening-pad.png`, `-20km.png`): a black sky, A POINT OF LIGHT IN THE MIDDLE (yellow-white through the air from the pad, white from above it), the crescent Moon below it, faint stars; from 20 km the blue limb at the bottom edge. THE RUN OF THE BATCH WAS RED all the same: the spec's third look (the review's instant before dawn, +188.84 d) came after the evening and `debug.setUt` refused to put a universe's clock back; the looks are in the order of their instants since 99309b3e and the spec was flown again by itself: the line below |
+| The same spec again, by itself (a second hold of the GPU slot, 56.5 s; outside the one batch, for the spec's own fault) | pages of 7d927906 | **1 OF 1.** THE REVIEW'S INSTANT (+188.84 d, before dawn, Venus 10.5 deg up; the review's list there was sixteen without it and its picture's middle was level 6): the sixteen are `ceres mars phobos mercury neptune triton pluto saturn dione enceladus iapetus mimas rhea tethys titan venus`, VENUS AMONG THEM, the middle of the picture level 76 with 12 pixels lit. LOOKED AT (`far-images-before-dawn-pad.png`): the dark cloud bank over the pad and a small orange point at the picture's centre, under its edge. The evening's two looks as in the batch (181 and 210, Venus among the sixteen) |
+
 
 
