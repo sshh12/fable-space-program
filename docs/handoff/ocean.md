@@ -1821,6 +1821,38 @@ The sixteen rays a cell (18.4) cost the overcast row 0.05 ms of the frame's medi
 of every package stand over the recorded ones as since the restart (the sum +27 % and +17 %: STATUS, "THE BUDGET
 TABLE AFTER THE OCEAN'S ROUND AND THE RESTART"); the terrain's waived p99 held (2.391 and 2.438 against 2.47).
 
+### 18.3 Item 3: one picture on every load - what was seen, and twenty loads on this round's HEAD
+
+**What had been seen.** `exact.spec.ts` `near-sea-stepped` failed on `load1-load2` for two builders (the round of
+2026-12-02 at 20:25; the activation's reviewer on pages of 1eceb2ba), and the gate's `pad-sunset` was 11 pixels off
+on a first load. The marks of 2026-12-02 (`out/screens/ocean/exact-near-sea-stepped-load1-load2.marks.png`, looked
+at; load 3 against load 1 the same): two clusters, NEITHER ON THE OPEN SEA - one in the black sky under the
+vehicle, in the plume's trail (the view is drawn without the atmosphere), and one on the shore line at the left
+end of the land (x 320-360, y 660-688). In both reports it is the FIRST load of a page that stands apart from the
+later ones.
+
+**Twenty loads each on this round's HEAD** (`states.spec.ts`, batch 3 of 16:46Z, pages of 12e99a6c with b8335ba4;
+every load opened and captured as the gate does, compared with the first load's picture, every input of the sea
+hashed: `OceanDebug.fingerprint`; `states.spec.ts` now opens the stepped view too, `OWN_VIEWS`):
+
+| View | loads | pictures that differ from the first | inputs whose hash differs from load 1 |
+|---|---|---|---|
+| `pad-sunset` (the gate's checkpoint) | 20 | 0 | `frame.time` on load 16, no pixel; nothing else, the G-buffer and the shadow cascades included |
+| `near-sea-stepped` (exact.spec's framing, 180 steps, without the atmosphere) | 20 | 0 | `frame.time` on loads 3, 7 and 19, no pixel; nothing else |
+
+So neither view showed a second picture in twenty loads, the first load of each context among them, and NOTHING
+OF THE OCEAN'S (its uniform block, patch list, chart, baked field and mips, foam map, wave fields, wake) nor any
+resource its passes read differed on any load. WHOSE THE EARLIER DIFFERENCE WAS IS THEREFORE NOT PROVEN BY A
+FINGERPRINT: it did not come back to be hashed. What speaks for each side: (a) not the sea's by where the pixels
+were (the plume's trail; the shore line: land, or water shallower than 150 m, which still shows the seabed the
+terrain draws - request `ocean-15`, open); (b) one thing of the ocean's did differ from load to load before this
+round and no longer can: until 3ae41f96 the near field's four pipelines were created in the frame that first drew
+the low sea and `brdf_water` was replaced in the first frame, so the first frames of a first (cold) load were not
+the frames of a later load; a frame-exact capture should not have cared (it restarts every history), and no test
+of the sea showed that it did. `frame.time` differs on four of the forty loads without a pixel moving: the page's
+clock, not hashed into any picture of these views (not followed further; it is the core's uniform).
+`exact.spec.ts` `near-sea-stepped` itself on this HEAD: batch 4 (below).
+
 ### 18.4 Item 4: "the slicks at 200 m" are the mirror's image of the deck's gaps - cured in the grid (b8335ba4)
 
 **Whose they were.** The first form of the grid (one ray a cell) turned the PALE BLUE FILMS WITH DRAWN EDGES under
