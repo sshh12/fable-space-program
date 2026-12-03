@@ -9,8 +9,8 @@
  * it is tests/browser/cold-start/textureProof.spec.ts.
  */
 import type { RenderContext } from '@/core/contracts/render';
-import { coreOf, mipCount, readTexturePixels } from '@/render/core';
-import { materialTextureColour } from '@/render/vehicle/materials';
+import { boxMesh, coreOf, mipCount, readTexturePixels } from '@/render/core';
+import { MATERIAL_IDS, materialDef, materialTextureColour } from '@/render/vehicle/materials';
 
 export interface TextureProofRow {
   file: string;
@@ -125,6 +125,12 @@ export async function uploadWays(ctx: RenderContext, file: string, srgb: boolean
 /** Compare every library texture as the store shows it now with the file loaded the old way. */
 export async function textureProof(ctx: RenderContext): Promise<TextureProofRow[]> {
   const meshes = coreOf(ctx).meshes;
+  // Every material of the library is asked for, also one that no model of this scene uses (the foil
+  // markings' ORM map): a one-triangle model of each, never drawn. Then the store's frames bring them in.
+  for (const id of MATERIAL_IDS) {
+    meshes.createModel({ name: `proof.${id}`, lods: [boxMesh(1, 1, 1)], materials: [materialDef(id)] }).requestTextures();
+  }
+  while (!meshes.isIdle()) await new Promise((resolve) => requestAnimationFrame(resolve));
   const rows: TextureProofRow[] = [];
   for (const [file, srgb] of [...materialTextureColour()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const want = await oldWay(ctx, file, srgb);
