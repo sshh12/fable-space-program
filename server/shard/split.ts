@@ -57,10 +57,16 @@ type DoorNote = { k: 'say'; m: FromShard } | { k: 'row'; row: InputRow } | { k: 
 type UpCall = { t: 'x'; exchange: Exchange } | { t: 'door'; notes: DoorNote[]; method: string; args: unknown[] };
 /** What the directory's thread calls on the worker and waits for. */
 type DownCall = { t: 'ask'; q: HostAsk };
-/** Notes down: a pass, with what arrived for it. */
-type ToIsland = { t: 'pass'; id: number; messages: ToShard[] };
-/** Notes up. `done`: the pass `id` is over; how long the shard may sleep, and whether it is idle and rests. `log`: a line of the isolate's log (it arrives in the order it was written, before the end of its pass). */
-type FromIsland = { t: 'ready' } | { t: 'done'; id: number; wait: number; idle: boolean; resting: boolean; notes: DoorNote[] } | { t: 'wake' } | { t: 'log'; event: string; fields: Record<string, unknown> | null } | { t: 'fatal'; error: string };
+/** Notes down: a pass, with what arrived for it. `begun`: the pass's time was read where the directory stands before the pass was handed over (`DirectoryDoor.beginPass` is no call in it). */
+type ToIsland = { t: 'pass'; id: number; messages: ToShard[]; begun: boolean };
+/**
+ * Notes up. `done`: the pass `id` is over; how long the shard may sleep, whether it is idle and rests, and whether
+ * its core makes passes of a universe that stands (`ShardCore.running`). `flush`: THE PASS'S BATCHES LEAVE WITH
+ * THIS NOTE (`DirectoryDoor.flushOut(false)` was no call): `notes` is what the core said up to there, `late` what
+ * it said after (nothing: a pass says everything before its batches leave). `log`: a line of the isolate's log
+ * (it arrives in the order it was written, before the end of its pass).
+ */
+type FromIsland = { t: 'ready' } | { t: 'done'; id: number; wait: number; idle: boolean; resting: boolean; running: boolean; flush: boolean; notes: DoorNote[]; late: DoorNote[] } | { t: 'wake' } | { t: 'log'; event: string; fields: Record<string, unknown> | null } | { t: 'fatal'; error: string };
 
 /** The checkpoints an exchange carries are handed over, not copied (`./seam.ts`: their sender holds them nowhere else). */
 function checkpointsOf(exchange: Exchange): ArrayBuffer[] {
@@ -112,6 +118,8 @@ export class DirectoryThread {
   private waiting: { id: number; resolve: (done: Extract<FromIsland, { t: 'done' }>) => void; reject: (e: Error) => void } | null = null;
   private idleNow = false;
   private restingNow = false;
+  /** The worker's core makes passes of a universe that stands, by its last word (`ShardCore.running`): such a pass begins here, with the pass's time, and the writer's word at the head of what arrived is taken here. */
+  private runningNow = false;
   private gone: Error | null = null;
   private wake: (() => void) | null = null;
   private readyResolve!: () => void;
@@ -291,6 +299,7 @@ export class DirectoryThread {
     this.waiting = null;
     this.idleNow = false;
     this.restingNow = false;
+    this.runningNow = false;
     this.ready = this.awaited();
     this.duplex = this.exchangeOn(port);
   }
@@ -321,6 +330,12 @@ export class DirectoryThread {
    * One pass: what arrived is handed to the worker, which carries it out, steps its islands and tells its
    * sessions, calling here as it goes; resolves with how long the shard may sleep, ms, when the worker says the
    * pass is over. What the shard said in it is handed on then.
+   *
+   * WHAT OF A PASS IS DONE HERE WITHOUT A CALL OF THE WORKER (each where a core in one isolate does it, and with
+   * the same effect: nothing else of the directory moves between): THE PASS'S TIME is read before the pass is
+   * handed over; THE WRITER'S WORD AT THE HEAD of what arrived (`durable`: it is the first thing a pass carries
+   * out) is taken before that; THE PASS'S BATCHES LEAVE when the worker notes its end, with what its core said
+   * up to there.
    */
   async pass(): Promise<number> {
     await this.ready;
@@ -328,16 +343,31 @@ export class DirectoryThread {
     if (this.waiting) throw new Error('split: a pass was asked while one is under way');
     const id = ++this.nextId;
     this.count.passes++;
+    const begun = this.runningNow;
+    if (begun) {
+      const t0 = this.o.timed ? performance.now() : 0;
+      while (this.inbox[0]?.t === 'durable') this.directory.durable((this.inbox.shift() as Extract<ToShard, { t: 'durable' }>).seq);
+      this.directory.beginPass();
+      // (The door's work, done here: counted where the door's calls are.)
+      this.o.timed?.('seam.door', performance.now() - t0);
+    }
     const done = await new Promise<Extract<FromIsland, { t: 'done' }>>((resolve, reject) => {
       this.waiting = { id, resolve, reject };
       this.handed = this.inbox.splice(0);
-      this.duplex.post({ t: 'pass', id, messages: this.handed } satisfies ToIsland);
+      this.duplex.post({ t: 'pass', id, messages: this.handed, begun } satisfies ToIsland);
     });
     this.handed = [];
+    {
+      const t0 = this.o.timed ? performance.now() : 0;
+      for (const n of done.notes) this.take(n);
+      if (done.flush) this.directory.flushOut(false);
+      this.o.timed?.('seam.door', performance.now() - t0);
+    }
     // (Everything a pass says is said before its batches leave: nothing may be left over.)
-    if (done.notes.length > 0) throw new Error(`split: the shard's isolate said ${done.notes.length} thing(s) after the end of its pass`);
+    if (done.late.length > 0) throw new Error(`split: the shard's isolate said ${done.late.length} thing(s) after the end of its pass`);
     this.idleNow = done.idle;
     this.restingNow = done.resting;
+    this.runningNow = done.running;
     for (const batch of this.outgoing.splice(0)) this.o.send(batch);
     // (What arrived here while the worker was in its pass is not in the worker's count of what waits: a shard that
     // would sleep to its timer, or for ever, carries it out at once, as a core does that finds its inbox filled.)
@@ -381,7 +411,6 @@ const DOOR_CALLS: Record<Exclude<keyof DirectoryDoor, 'say' | 'inputRow' | 'ship
   durable: true,
   batchCount: true,
   flushOut: true,
-  sweepDue: true,
   nextDueUpMs: true,
   tell: true,
   tellShips: true,
@@ -403,18 +432,42 @@ export interface IslandThreadOptions {
   migrations?: MigrationRegistry;
 }
 
-/** The door as a core in a worker has it: `say`, `inputRow` and `shipsDue` are kept and handed over at the head of the next call; every other call is one this isolate waits for. */
-function remoteDoor(call: (notes: DoorNote[], method: string, args: unknown[]) => unknown): { door: DirectoryDoor; take: () => DoorNote[] } {
+/** What a pass of a core in a worker is told and leaves behind beside its calls: whether its time was read where the directory stands, and what its core had said when its batches were to leave (null: they left by a call, or the pass made none leave). */
+interface PassState {
+  begun: boolean;
+  flushed: DoorNote[] | null;
+}
+
+/**
+ * The door as a core in a worker has it: `say`, `inputRow` and `shipsDue` are kept and handed over at the head of
+ * the next call; every other call is one this isolate waits for, BUT TWO THAT A PASS MAKES EVERY TIME AND THAT
+ * NEED NO ANSWER OF THEIR OWN: `beginPass` in a pass whose time the directory's thread read before it handed the
+ * pass over, and `flushOut(false)`, the end of a pass: the batches leave when the pass's end is noted, with what
+ * the core said up to here (`pass.flushed`). A flush that an advance asked for (`flushOut(true)`) is a call: its
+ * answer says whether a batch was marked.
+ */
+function remoteDoor(call: (notes: DoorNote[], method: string, args: unknown[]) => unknown, pass: PassState): { door: DirectoryDoor; take: () => DoorNote[] } {
   let pending: DoorNote[] = [];
   const take = (): DoorNote[] => {
     const notes = pending;
     pending = [];
     return notes;
   };
-  const kept: Pick<DirectoryDoor, 'say' | 'inputRow' | 'shipsDue'> = {
+  const kept: Pick<DirectoryDoor, 'say' | 'inputRow' | 'shipsDue' | 'beginPass' | 'flushOut'> = {
     say: (m) => void pending.push({ k: 'say', m }),
     inputRow: (row) => void pending.push({ k: 'row', row }),
     shipsDue: (session) => void pending.push({ k: 'ships', session }),
+    beginPass: () => {
+      if (pass.begun) pass.begun = false;
+      else call(take(), 'beginPass', []);
+    },
+    flushOut: (now) => {
+      // (A pass ends once: what it said after its batches were to leave would leave behind them.)
+      if (pass.flushed !== null) throw new Error('split: a pass of the shard\'s core let its batches leave twice');
+      if (now) return call(take(), 'flushOut', [true]) as boolean;
+      pass.flushed = take();
+      return false;
+    },
   };
   const door = new Proxy(kept as DirectoryDoor, {
     get(target, name) {
@@ -438,6 +491,8 @@ export class IslandThread {
   private inPass = false;
   /** What the core said that waits for nothing and has not been handed over yet (`remoteDoor`). */
   private readonly takeNotes: () => DoorNote[];
+  /** The pass under way, as the door sees it (`remoteDoor`). */
+  private readonly passState: PassState = { begun: false, flushed: null };
 
   constructor(o: IslandThreadOptions) {
     const time = new SharedTime(o.memory.time);
@@ -457,7 +512,7 @@ export class IslandThread {
         setImmediate(() => void this.run());
       },
     });
-    const remote = remoteDoor((notes, method, args) => this.duplex.call({ t: 'door', notes, method, args } satisfies UpCall));
+    const remote = remoteDoor((notes, method, args) => this.duplex.call({ t: 'door', notes, method, args } satisfies UpCall), this.passState);
     this.takeNotes = remote.take;
     this.core = new ShardCore({
       defs: o.defs,
@@ -503,10 +558,13 @@ export class IslandThread {
     try {
       for (let m = this.inbox.shift(); m; m = this.inbox.shift()) {
         this.inPass = true;
+        this.passState.begun = m.begun;
+        this.passState.flushed = null;
         this.core.receive(m.messages);
         const wait = await this.core.pass();
         this.inPass = false;
-        this.duplex.post({ t: 'done', id: m.id, wait, idle: this.core.idle, resting: this.core.resting, notes: this.takeNotes() } satisfies FromIsland);
+        const flushed = this.passState.flushed;
+        this.duplex.post({ t: 'done', id: m.id, wait, idle: this.core.idle, resting: this.core.resting, running: this.core.running, flush: flushed !== null, notes: flushed ?? [], late: this.takeNotes() } satisfies FromIsland);
       }
     } catch (e) {
       this.duplex.post({ t: 'fatal', error: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) } satisfies FromIsland);

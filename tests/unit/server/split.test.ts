@@ -46,7 +46,8 @@ describe('the shard on two threads: the universe and the join on this thread, th
     const b = recordOf(split.rigs);
     // The flight is a flight: both islands under thrust, a drain, a restore, and frames to five sessions.
     expect(a.counts.server).toBeGreaterThan(400);
-    expect(a.counts.batch).toBeGreaterThan(400);
+    // (A batch for every pass in which something flew or was decided: how many more a session's own pass leaves is the universe's, request universe-directory-31 item 2.)
+    expect(a.counts.batch).toBeGreaterThan(300);
     expect(a.counts.ack).toBeGreaterThan(250);
     expect(Object.keys(a.sessions).sort()).toEqual(['0/1', '0/2', '0/3', '1/11', '1/12']);
     expect(one.frozen.islands.length).toBeGreaterThan(0);

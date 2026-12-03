@@ -998,6 +998,11 @@ export class ShardCore {
     if (ships !== null) this.dir.tellShips(s.n, shipFiguresOf(this.host, ships));
   }
 
+  /** Whether the universe stands and this core makes passes of it (it was started or took a dead isolate's islands over, and the lobby is not closed): a pass of such a core begins with the pass's time. */
+  get running(): boolean {
+    return this.started;
+  }
+
   /** Whether nothing flies and nobody is connected: the tick loop may stop (6.2). */
   get idle(): boolean {
     return this.quiet && this.inbox.length === 0;
@@ -1101,10 +1106,14 @@ export class ShardCore {
       // is requested"): the universe runs it after an island's step, at a connect, a spawn and a census; a pilot in
       // the menu with nothing in the air is none of those, and what was past its date stood in My Ships until
       // somebody flew. When it is due and anybody is connected, it runs in the pass.
-      if (this.sessions.size > 0 && this.dir.sweepDue()) {
+      // (Whether one is due the directory beside this core says; a core in a worker asks its port alone, which
+      // answers "none is due" of the directory's last status and this pass's wall time without a message.)
+      if (this.sessions.size > 0 && (this.local === null || this.local.sweepDue())) {
         const report = this.port.sweepIfDue();
-        this.host.settle();
-        if (report) this.sweeps.inPass++;
+        if (report) {
+          this.host.settle();
+          this.sweeps.inPass++;
+        }
       }
       this.totals.stepMs += this.deps.now() - tStep;
     }

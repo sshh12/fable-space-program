@@ -148,6 +148,13 @@ export interface IslandPart {
  * THE DOOR: every call the shard's core makes on the directory's half. Each is synchronous and takes and gives
  * plain data (it crosses a thread by structured clone). `say`, `inputRow` and `shipsDue` wait for nothing: a
  * core in a worker keeps them and hands them over, in order, at the head of its next call.
+ *
+ * WHAT A PASS COSTS A CORE IN A WORKER IS ONE CALL A SESSION (`tell`), and one more for a session whose ships
+ * are due. The pass's time is read before the pass is handed over and its batches leave when its end is noted
+ * (`./split.ts`): neither is a call. (One call a pass for every session waits for the universe: while making a
+ * session's clock message marks the directory, request universe-directory-31 item 2, the batch a session's
+ * island part hands to the store must be made AFTER the session before it was told, or every later session's
+ * clocks and prompts wait behind a mark that changed nothing.)
  */
 export interface DirectoryDoor {
   /** Something the shard says: it leaves with the pass's batch (`flushOut`), in the order it was said on either side. */
@@ -197,7 +204,6 @@ export interface DirectoryDoor {
   /** The end of a pass: the batches leave with the pilots' input numbers they hold (`now`: the last one is marked flush-now), then everything that was said. True when a batch was marked. */
   flushOut(now: boolean): boolean;
 
-  sweepDue(): boolean;
   nextDueUpMs(): number | null;
   /**
    * What a session is sent of this pass: the island's part joined with the directory's, the frame assembled and
@@ -558,6 +564,7 @@ export class DirectoryCore implements DirectoryDoor {
 
   // ------------------------------------------------------------------------------------------- a pass
 
+  /** Whether the expiry sweep is due (a core beside this directory asks before it runs one in a pass; a core in a worker asks its port, whose status says the same). */
   sweepDue(): boolean {
     return sweepDue(this.u);
   }
