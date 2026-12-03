@@ -76,7 +76,7 @@ with 5 % of the sends starting a stall of 200 ms; `roundTripProfile` of src/net)
 | Row of the brief | Command | Result |
 |---|---|---|
 | Solo ascent to orbit, entry and a lunar touchdown at 150 ms: no correction above tolerance outside the first second after a stall; count and size per latency; at 300 ms with stalls the flight completes | `NET=1 FLIGHT_REPORT=out/scratch/netcode-client/flights.jsonl npx vitest run tests/net/client/flights.test.ts` (resumable by flight and profile; `FLIGHTS=`, `FLIGHT_PROFILES=`); 450 s of one core for all 18 | MET AS THE BRIEF WRITES IT, by all 18 flights on both trees flown (583cd261 without the drain: the test GREEN, 18 of 18; 76149bbb with the drain, the table below): every flight completes, NO correction beyond tolerance at all without stalls (the largest of any flight 0.10 mm), none outside a stall's second with stalls. THE TEST IS RED ON ONE ROW of the drained tree: it also holds "no resync asked", and the descent at 150 ms with stalls asks once (miss 1). |
-| ZERO REVERSALS in 1,000 seeded runs of staging, overheating at the limit and a hard landing at crash tolerance, at every latency profile | `NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=out/scratch/netcode-client/reversals.jsonl npx vitest run tests/net/client/reversals.test.ts` (resumable); the slice of 18 in `npx vitest run tests/unit/client/reversals.test.ts` | MET by builder 1 on 86518a94 (1,000 of 1,000, its second pass; the reading: 1,000 runs IN ALL, 55 or 56 of each of the 18 combinations). FLOWN AGAIN by builder 2 as the tree changed: the line under the table says how far. THE ONE WAY KNOWN TO MAKE A REVERSAL is outside these runs: a lever sample the gateway drops without a word (`tests/unit/client/lostLever.test.ts`: nine ignitions shown that the server never made; request server-persistence-3). |
+| ZERO REVERSALS in 1,000 seeded runs of staging, overheating at the limit and a hard landing at crash tolerance, at every latency profile | `NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=out/scratch/netcode-client/reversals.jsonl npx vitest run tests/net/client/reversals.test.ts` (resumable); the slice of 18 in `npx vitest run tests/unit/client/reversals.test.ts` | MET ON THE FINAL TREE: 1,000 OF 1,000 CLEAN, FLOWN FROM SEED 0 IN ONE PASS ON c3eecd81 (builder 3, after the drain, protocol 7 and `dispose`; report `out/scratch/netcode-client/b3-rev-final.jsonl`, 725 s of one core): the line under the table. ITS FIRST 180 SEEDS ON THE TREE BEFORE (27bdec5c) HAD ONE FAULT (seed 121: point 29). Before that: met by builder 1 on 86518a94 (its second pass; the reading: 1,000 runs IN ALL, 55 or 56 of each of the 18 combinations) and flown again by builder 2 across two trees. THE ONE WAY KNOWN TO MAKE A REVERSAL is outside these runs: a lever sample the gateway drops without a word (`tests/unit/client/lostLever.test.ts`: nine ignitions shown that the server never made; request server-persistence-3). |
 | Two NetSessions in one island: both draw both vessels at the same predicted tick; a 0.04 m/s^2 RCS input by one mispredicted by the other by less than 1 mm at 150 ms | `npx vitest run tests/unit/client/twoPilots.test.ts` | MET since a765a60b: 0.659 mm (0.462 mm measured at the 0.028 m/s^2 the thrusters gave). Both replicas the server's island at 277 of 277 settled control ticks, each pilot draws its own craft exactly. |
 | Warp at 10,000,000x: a stop lands within one presentation frame of the tick displayed when the key was pressed | `npx vitest run tests/unit/client/warp.test.ts` | MET: the server's clock runs at 1x from ONE TICK before the tick displayed at the press (a presentation frame at that rate is 20,000,000 ticks); nothing is drawn past it (365 ticks in the three seconds after: 1x and the lead). At 10,000,000x the craft is drawn within 0.025 mm of the directory's own conic at the same tick; at 50x in a low orbit within 0.43 mm, never past `untilTick`, at most one tick ahead of the schedule; one key press is one time request. |
 | Observed flight: B watches A's ascent from a neighbouring pad, the bounds of 13.5 per tier | | NOT REACHED: the near tier is not built (no `near` message is sent by any server yet either: server-persistence's hand-off, section 0). Inside one island the two-pilot line above is all that is measured; main-engine thrust and staging watched by a second session are not flown. |
@@ -87,6 +87,9 @@ with 5 % of the sends starting a stall of 200 ms; `roundTripProfile` of src/net)
 | Endpoint document | | not reached |
 | The same client bundle runs in Node and in Chrome | | Node only. No browser run was made; labs/net does not exist |
 | (the lead's note) nothing depends on which definition library is live | `npx vitest run tests/unit/client/stagedLibrary.test.ts` | green on HEAD: one flight on data/staged over the live library (32 bodies). src/client names no body; the new tests take their bodies from the scenarios (the warp test: the root of the body tree, whichever it is) |
+| (the lead's word, 2026-12-03) a session can be ended: `dispose()` | `npx vitest run tests/unit/client/dispose.test.ts` | green: two sessions in sequence over one provider with a budget of one body; every slot released, the second ready and not held; replaced and not disposed, the second is refused its ground; the sentence; the waiting seat answered |
+| (the lead's word) no input above the physics warp; the cruise's end is where the craft was drawn | `npx vitest run tests/unit/client/cruise.test.ts` | green (2 tests) and 1 expected fail (request universe-directory-17, item 1) |
+| (the lead's decision) the crash picture at 150 ms | `npx vitest run tests/unit/client/crash.test.ts` | green: the stack on its pad and the hard landing break within two frames of the tick they broke at, nothing moves by half a metre, nothing reads RESYNCED; the canopy is the stated fallback. The whole table: section "The picture of a crash" |
 | Conformance of the fake session's line on `NetSession` | `npx vitest run tests/unit/client/conformance.test.ts` | section "Conformance" below: seven situations equal to the bit but for 13 stated rows; the ascent by shape |
 
 THE SOLO FLIGHTS ON THE DRAINED TREE (builder 3; all 18 on 76149bbb, report
@@ -154,7 +157,15 @@ sends a second about 17 units a second are held by a stall, so almost no second 
 
 In all 18: no reversal, no piece that rejoined, no vessel drawn again, no resync asked, nothing above 5 m.
 
-THE ZERO-REVERSAL LINE FLOWN AGAIN, 1,000 OF 1,000 CLEAN (report `out/scratch/netcode-client/reversals2.jsonl`):
+THE ZERO-REVERSAL LINE ON THE FINAL TREE (builder 3): SEEDS 0 TO 999 IN ONE PASS ON c3eecd81, 1,000 OF 1,000
+CLEAN (report `out/scratch/netcode-client/b3-rev-final.jsonl`). 0 reversals, 0 pieces rejoined, 0 vessels
+drawn again, 0 staging events shown twice (1,764 shown, the server told of 1,764), 25,826 threshold outcomes
+shown and none before the server had made it, 0 predictions left open, 0 resyncs asked, one `islandEnter` a
+run; 2,097 structural commands, 2,034 inputs re-timed, 2,306 corrections (builder 2: 5,355), 3 RESYNCED
+(builder 2: 1,291 corrections above 5 m, which the HUD would have read as that). Nothing of src/client or of
+the harness changed after the pass began.
+
+THE LINE AS BUILDER 2 FLEW IT, 1,000 OF 1,000 CLEAN (report `out/scratch/netcode-client/reversals2.jsonl`):
 seeds 0 to 414 on 8fd9f41b, seeds 415 to 999 on 19d13acc (the tree changed under the line between the two:
 the frame order of point 15, the ring of point 16, the -0 of point 17; it was NOT flown from seed 0 on the
 last tree). 0 reversals, 0 pieces rejoined, 0 vessels drawn again, 0 staging events shown twice (1,764
@@ -436,6 +447,53 @@ reference point, and a break that takes the part the vessel is rooted at gives t
 of a "jump" may be that (the hard landing shows 1.5 m at 0 ms, where 67 ms of an 11 m/s fall is 0.7 m). What
 the eye follows in the chase view is that point.
 
+### After the lead's decision (builder 3; built as points 25 and 26)
+
+(A) THE WRECK IS NO CORRECTION and (B) THE DRAIN UNDER A WATCH, WITH THE STAND AS THE FALLBACK. Measured on
+the same 585 seeds (415 to 999) of the line flown from seed 0 on c3eecd81, by the same reading
+(`out/scratch/netcode-client/b3-crashtable.mjs <report> 415 999`; BEFORE = builder 2's report on 19d13acc):
+
+| | rtt0 | rtt50 | rtt150 | rtt300 | rtt150-stalls | rtt300-stalls |
+|---|---|---|---|---|---|---|
+| HARD LANDING: the whole craft on screen after it broke, ms: median (largest). BEFORE | 67 (100) | 150 (183) | 233 (250) | 400 (417) | 267 (533) | 350 (633) |
+| ... AFTER (a negative number: the event is shown before the picture comes to the tick) | -17 (0) | 0 (17) | 0 (200) | 0 (283) | 0 (250) | 50 (283) |
+| HARD LANDING: the pilot's craft moves in the frame the outcome lands, m: median; largest. BEFORE | 1.5; 2.4 | 3.5; 4.3 | 5.6; 6.3 | 0.0; 10.5 | 5.4; 13.6 | 0.0; 15.3 |
+| ... AFTER | 0; 0 | 0; 0 | 0; 0 | 0; 4.1 | 0; 4.7 | 0; 4.5 |
+| HARD LANDING: the largest move of any piece in the break-up, m; runs with a move above 5 m. BEFORE | 4.0; 0 of 33 | 9.5; 1 | 14.1; 33 | 24.0; 32 of 32 | 20.5; 32 | 35.0; 31 |
+| ... AFTER | 0; 0 | 0; 0 | 3.0; 0 | 8.2; 1 | 6.0; 2 | 10.0; 5 |
+| STACK FALLING BACK ON ITS PAD: the whole craft on screen after it broke, ms: median (largest). BEFORE | 50 (67) | 117 (133) | 200 (217) | 350 (383) | 333 (550) | 417 (633) |
+| ... AFTER | -17 (0) | -17 (0) | -17 (0) | -17 (33) | 0 (200) | 50 (267) |
+| STACK: the largest move of the pilot's craft in the break-up, m; runs with a move above 5 m. BEFORE | 2.9; 25 of 32 | 6.3; 30 | 12.1; 33 | 20.4; 33 | 31.9; 32 | 35.8; 32 |
+| ... AFTER | 0; 0 | 0; 0 | 0; 0 | 0; 0 | 11.2; 22 | 10.7; 22 |
+| CANOPY STAGED INTO THE FLOW (the fallback: the watch arms as the outcome is made): on screen after it failed, ms: median (largest). BEFORE | 83 | 150 | 250 | 417 | 267 (517) | 417 (617) |
+| ... AFTER | 83 | 150 | 250 | 417 | 283 (483) | 417 (633) |
+| CANOPY: the pilot's craft moves, m: median in the outcome's frame; largest of the break-up. BEFORE | 0; 0 | 0; 0 | 0.04; 0.9 | 0.23; 7.1 | 0.04; 3.3 | 0.28; 16.6 |
+| ... AFTER | 0; 0 | 0; 0 | 0.02; 0 | 0.11; 3.3 | 0.02; 1.4 | 0.15; 7.4 |
+| RESYNCED in these 585 runs. BEFORE: 754 (the corrections above 5 m). AFTER: 0 | | | | | | |
+
+WHAT A PLAYER SEES NOW. Up to 150 ms without stalls, and at 300 ms in the median run: the craft comes down a
+fifth slower for its last two seconds, meets the ground and BREAKS IN THE FRAME IT MEETS IT. It does not stand
+whole, the wreck is where the craft was, nothing is blended and nothing reads RESYNCED. The stack that falls
+back on its pad breaks up as it falls, piece by piece where the server has each (in 131 runs without stalls
+the pilot's craft never moved and a piece by 3.7 m at most, where every run at 150 ms had a move of 12 m).
+The event (the sound, the effect) leads the picture by a frame or two at most. WHERE IT IS NOT SO: (1) at 300 ms the landers whose watch armed
+with less than two seconds to the ground are not drained in time: the worst stood 283 ms and moved 4.1 m, 8.2 m
+in its break-up (the median: 0 and 0); (2) with stalls an outcome that a stall held arrives 200 ms late
+whatever the picture does: the craft stands up to 200 to 283 ms and pieces of the stack are up to 12 m off in
+22 of 32 runs, and an event can lead the picture by up to 233 ms (believed: the lead has grown under the
+stalls and the drain with it; not traced); (3) a canopy staged into the flow fails on screen a lead and a way
+after the server failed it, as before, and nothing moves by more than 0.4 m in its frame (0.7 with stalls).
+IN ALL 1,000 RUNS: 3 RESYNCED, in two runs of the stack at 300 ms with stalls (not traced: held to be a stage
+command that a stall held, whose pieces move by the difference), where there were 1,291 corrections above
+5 m; the largest move of anything was 53.8 m.
+
+NOT TUNED (the lead: "bring me the numbers before you spend more than a working block on tuning"): the rate
+(one fifth), the hold after the last watch (one second), the target (one way and a control tick behind the
+server). The levers: a lever given under a watch is seen to act `drainMs` later (217 ms at 150 ms, 400 at
+300) while its stamp is unchanged. Not looked at on a screen.
+
+### What was proposed before the decision (builder 2; kept for the record)
+
 PROPOSED TO THE LEAD, NOT BUILT (ARCHITECTURE 6.4 is the frame: "the predict step mode holds a part at its
 limit; the outcome arrives with the server's event, at most one round trip later because a threshold watch
 has already drained the lag"):
@@ -547,7 +605,11 @@ NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=out/scratch/netcode-cl
 node tools/dev/check-stubs.mjs
 ```
 vitest.config.ts includes `tests/net/**` only under `NET=1` (and then nothing else). The flights' line is RED
-by the row it holds (miss 1); `--reporter=verbose` prints every flight's line.
+on one flight of 18 on the final tree (miss 1: a resync asked in the descent at 150 ms with stalls; it was
+GREEN on 583cd261); `--reporter=verbose` prints every flight's line. Scratch tools of builder 3 (git-ignored,
+under out/scratch/netcode-client): `b3-entry.ts` (one flight with its log: `FL=`, `PROFILE=`, `QUIET=1`,
+`PROBE=<from>,<to>`), `b3-diff.ts` (two islands decoded and compared member by member), `b3-seed.ts` (one
+seed of the zero-reversal line with its commands and predictions), `b3-crashtable.mjs <report> [from to]`.
 
 ## Requests filed
 
