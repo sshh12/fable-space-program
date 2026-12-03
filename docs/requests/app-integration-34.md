@@ -27,13 +27,24 @@ USE:
     // when the flight begins before it is over, or the menu is left:
     rehearsal.dispose();
 
-- NO SLICE OF IT IS LARGER THAN A SLICE OF A LAUNCH (the lead's condition: a slice of a third of a second is a
-  stalled page wherever it runs). The slices, in order (`rehearsal.phase`): ONE that makes the scratch session;
-  ONE that has it ready (a universe without a craft); THE LAUNCH'S OWN SLICES, one per `slice()` (each is one
-  `advance` of the scratch session: the vehicle's analysis unless `vehicleFacts` hands it over, the bound by
+- NO SLICE OF IT IS LARGER THAN A SLICE OF A LAUNCH, AND A SLICE NEVER WAITS (the lead's conditions). Nothing is
+  awaited inside `slice()`: where the scratch session is not ready yet or the ground it needs is being read,
+  the slice does nothing and answers false ("not yet"; `rehearsal.waits` counts them) - the app's frame goes on
+  and asks again in a later turn. The slices of work, in order (`rehearsal.phase`): ONE that makes the scratch
+  session; ONE when it is ready (a universe without a craft); THE LAUNCH'S OWN SLICES, one per `slice()` (each is
+  one `advance` of the scratch session: the vehicle's analysis unless `vehicleFacts` hands it over, the bound by
   place, the list of tiles, the pad's collision surface `launchSliceVertices` vertices at a time, the seat); then
   A FRAME A SLICE. A launch's slice runs when its caller's turn ends: in the same task as the `slice()` that
-  let it go on. The hand-off of contact-docking, 14.3, has the largest slice of each phase in milliseconds.
+  let it go on.
+- WHERE TO TAKE WHICH (measured headless on the real tiles beside busy CPU slots; the hand-off of contact-docking,
+  14.3, has the table): the slices are 2 ms at the median in the phase 'launching' and 0.4 ms in 'flying', BUT
+  FOUR ARE 10 ms EACH AND UNDIVIDED: making the scratch session (10.6 ms), the launch's bound by place (9.7 ms,
+  its third slice), the seat (10.1 and 9.6 ms, its last two); and the scratch craft's clamps letting go is 7.4
+  ms (one of the 'flying' slices, about the 180th). They are THE REAL SPAWN'S OWN COSTS TODAY (its seat 11.3
+  ms, its bound 9.6 ms, the frame after its seat 8.0 ms, as the first launch of a process) and a rehearsal
+  takes them from the flight: after one, the real spawn is 4 slices and 2.4 ms in all, its seat 2.0 ms, the
+  frame after it 0.8 ms. Take the phases 'making', 'opening' and 'launching' where a frame of 10 ms is not
+  seen (behind the title's key); the phase 'flying' can go into a transit's frames.
 - THE SCRATCH CRAFT STANDS ON THE FLIGHT'S PAD: what its launch makes of the pad's collision surface (a memo of the
   terrain authority) the flight's own launch finds made - the flight's launch has a fraction of its slices left
   (the same craft to the hash; with a clock that runs through a sliced launch it is seated that many frames

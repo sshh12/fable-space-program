@@ -38,7 +38,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   SESSION IS BUILT** (14.3: `rehearse` of src/session; 8a506c09 the first form, 4a4a87fb THE FORM FOR A PAGE:
   the scratch craft launched by the session's sliced launch, no slice of a third of a second; request
   app-integration-34 for the app's call; the whole mission after it the same to the hash, its ignition's
-  frame 2 ms where it was 11 to 12). **NOT STARTED (14.4):** the pile's first control tick, what is not built
+  frame 2 ms where it was 11 to 12). THE COMMIT AFTER d3dced20: A SLICE NEVER WAITS (it answers "not yet" where
+  the scratch session or its ground is not in); THE REHEARSAL'S SLICES BESIDE THE REAL SPAWN'S OWN (14.3): the
+  real spawn's seat is 11.3 ms, its bound by place 9.6, the frame after its seat 8.0 TODAY, and after a
+  rehearsal it is 4 slices, 2.4 ms in all - BUT THE REHEARSAL'S OWN FOUR LARGE SLICES (making 10.6 ms, the bound
+  9.7, the seat 10.1 and 9.6) ARE NOT CUT (what each would take is said there); a member held on the body
+  said lost has its case. **NOT STARTED (14.4):** the pile's first control tick, what is not built
   of docking, the fuzz's docking configuration; the at-head gate over ALL of the other packages' suites on
   the last commits (two cases of tests/unit/net and seed 1116 were run on 4a4a87fb: 14.2).
 - 2026-12-03, builder 6, AT THE STOP (section 13 is builder 6's; where it differs from 1 to 12, 13 is right). NINE
@@ -2191,8 +2196,11 @@ said when they are not). The server's "a version-1 checkpoint restored through a
   THEIR STREAMS. PROOFS: the piece that parted (`grindingPair.test.ts`: `replicaLost` of every member writes
   NOTHING; `outcomeLost`: ONE outcome at the next control tick, whole, the replica at the server's hash);
   `tests/unit/sim-island/outcomes.test.ts` (the last member of each of 40 seeded entries: nothing due after
-  `replicaLost`, told whole after `outcomeLost`, one hash; NONE OF THEM IS HELD ON THE BODY at that point: the
-  held case is cured by reading and flown by no case); THE SEEDED WRECKS' FUZZ (`pile.test.ts`, 24 wrecks of 64
+  `replicaLost`, told whole after `outcomeLost`, one hash); A MEMBER HELD ON THE BODY (`grindingPair.test.ts`,
+  the commit after d3dced20: a craft on its pad, held by its clamps - the island of a session of the launch
+  scenario taken as its bytes: nothing due after `replicaLost`; after `outcomeLost` ONE outcome at the next
+  control tick, whole, the craft still on its clamps, the replica at the server's hash); THE SEEDED WRECKS'
+  FUZZ (`pile.test.ts`, 24 wrecks of 64
   ticks: a sender that says a random member's outcome lost at 35 % of the ticks - 344 calls on a member
   followed through a contact, 207 on one the island does not follow - every one told whole by the next
   control tick, 465 whole outcomes, never a state form; the same call on the replica, a predicting island,
@@ -2261,14 +2269,15 @@ said when they are not). The server's "a version-1 checkpoint restored through a
 - **THE API.** `const r = rehearse(defs, scenarioId, { terrain, launch?, presses? = 1, settleFrames? = 120,
   frameSeconds? = 1/60, maxFrames? = 3600, ...the session's own options })`; `await r.slice(frames = 1)` answers
   TRUE WHEN THE REHEARSAL IS OVER; `r.phase` ('making', 'opening', 'launching', 'flying', 'done'), `r.done`,
-  `r.slices`, `r.launchSlices`, `r.frames`, `r.presses` (each press with the frame it was made in and the
-  session's answer), `r.warmed` (the kinds of event the scratch flight has had), `r.dispose()`.
+  `r.slices` (slices that did their work), `r.waits` (slices that answered "not yet" and did nothing),
+  `r.launchSlices`, `r.frames`, `r.presses` (each press with the frame it was made in and the session's
+  answer), `r.warmed` (the kinds of event the scratch flight has had), `r.dispose()`.
 - **THE SLICES ARE COUNTS OF WORK** (no clock and no timer in src/session: the boundary test), in order: ONE that
   makes the scratch session ('making'); ONE that has it ready ('opening'); with `launch`, THE LAUNCH'S OWN SLICES
   ('launching': each `slice()` is one `advance` of the scratch session, which lets one slice of its sliced
   launch go on - the analysis, the bound by place, the list of tiles, the pad's surface `launchSliceVertices`
-  vertices at a time, the seat); then A FRAME A SLICE ('flying': `advance(frameSeconds)` and a `snapshot()`, the
-  terrain it asks for awaited first, the next stage pressed where the script says); the slice that ends the
+  vertices at a time, the seat); then A FRAME A SLICE ('flying': `advance(frameSeconds)` and a `snapshot()` when
+  the terrain it asks for is in, the next stage pressed where the script says); the slice that ends the
   script disposes of the scratch session. THE SCRIPT: the levers open and the first stage pressed in the first
   frame; when the clamps have let go, `settleFrames` frames more; then the next press, to `presses` presses.
   The same calls give the same slices, frames and events on every run.
@@ -2276,31 +2285,60 @@ said when they are not). The server's "a version-1 checkpoint restored through a
   craft>, { terrain, launchSliceVertices, vehicleFacts, launch: <the flight's own spawn request> })`. The first
   form (8a506c09: the scenario's own craft, launched in one slice) had ONE SLICE OF 334 ms; with `launch` the
   scratch craft goes through the session's sliced launch and NO SLICE OF THE REHEARSAL IS LARGER THAN A SLICE OF
-  A LAUNCH. MEASURED (`node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/stepCost.ts --rehearse --sliced`:
-  the real tiles, `lunar-direct`, slices of 1,024 vertices, the page's own session made first and the vehicle's
-  analysis handed over, as a page stands; TWO OTHER CPU SLOTS BUSY: provisional by PACKAGE_RULES 16; each
-  slice's wall time with the turn ended inside it): 417 slices, 604 ms in all.
+  A LAUNCH. **A SLICE NEVER WAITS** (the commit after d3dced20; the lead's condition (c)): nothing is awaited inside
+  one. Where the scratch session is not ready yet or the ground it needs is being read, the slice does nothing,
+  answers false ("not yet": `r.waits` counts them apart from `r.slices`) and the caller's frame goes on. The 41.1
+  ms "slice" of 4a4a87fb's measurement WAS SUCH A WAIT AND NO WORK: it is 40 slices that answer "not yet" now
+  (46 ms of the ground's own reads, nothing done in them).
+- **MEASURED, THE REHEARSAL'S SLICES BESIDE THE REAL SPAWN'S OWN** (`node tools/dev/heavy.mjs --class=cpu -- npx tsx
+  tools/sim/stepCost.ts --spawn --until-phase vertical` for the real spawn as the first launch of the process;
+  the same with `--rehearse --sliced --spawn` for the rehearsal and the real spawn after it; the real tiles,
+  `lunar-direct`, slices of 1,024 vertices, the page's own session made first, the vehicle's analysis handed
+  over; each slice's wall time with the turn ended inside it. THE OTHER CPU SLOTS WERE NOT FREE: two to three
+  busy in both runs, they have not been free once this round - provisional by PACKAGE_RULES 16; logs
+  `out/scratch/contact-docking/b7-spawn-cold.log`, `b7-spawn-warm.log`):
 
-  | Phase | slices | in all | median | p99 | the largest |
+  | | slices of work | in all | median | p99 | the three largest |
   |---|---|---|---|---|---|
-  | making | 1 | 12.0 ms | | | 12.0 ms |
-  | opening | 1 | 5.1 ms | | | 5.1 ms |
-  | launching | 116 (115 of the launch) | 422.5 ms | 3.03 ms | 14.1 ms | 41.1 ms (its first), 14.1 (its fourth), 13.7 (its last) |
-  | flying | 299 | 163.9 ms | 0.40 ms | 6.43 ms | 11.7 ms (the scratch ignition's own cold frame), 8.1, 6.4 |
+  | THE REAL SPAWN, no rehearsal (the first launch of the process) | 116 | 275.5 ms | 2.20 ms | 9.64 ms | 11.3 ms (its last: THE SEAT), 9.6 (its fifth: the bound by place), 4.0; the first frame AFTER the seat 8.0 ms |
+  | the rehearsal: making | 1 | 10.6 ms | | | 10.6 ms |
+  | the rehearsal: opening | 1 | 5.0 ms | | | 5.0 ms |
+  | the rehearsal: launching | 115 | 273.3 ms | 2.12 ms | 9.75 ms | 10.1 ms (its 114th), 9.7 (its third: the bound by place), 9.6 (its last: the seat) |
+  | the rehearsal: flying | 299 | 144.4 ms | 0.37 ms | 4.23 ms | 7.4 ms (the scratch craft's clamps let go), 6.3, 4.2 |
+  | THE REAL SPAWN AFTER THE REHEARSAL | 4 | 2.4 ms | 0.27 ms | | 2.0 ms (the seat), 0.3, 0.1; the first frame after the seat 0.8 ms |
 
-  WHAT THE LARGEST ARE, by their place in the launch's own order (`LocalSessionOptions.launchSliceVertices` names
-  it): THE FIRST SLICE OF THE LAUNCH, 41.1 ms, is the slice in which the ground under the pad is asked for and
-  awaited (the terrain authority's own reads: the rehearsal waits for `terrainPending` inside the slice, and the
-  time is the wall's - NOT TAKEN APART into the wait and the work; the session's round measured 29 ms for the
-  ground's request cold); THE FOURTH, 14.1 ms, is the terrain authority's bound by place under the pad (one
-  slice by the session's order; 13 ms in the session's own round 4); THE LAST, 13.7 ms, is THE SEAT (the craft
-  placed, entered, seated and settled: first run of its code). IN WORK: the largest slice of the surface is
-  1,024 vertices (3 ms at the median); the seat, the bound by place and the ground's request are one slice each
-  and are the session's launch as it stands, not the rehearsal's. NOT OF THE LAUNCH: making the scratch session
-  (12.0 ms when it is not the first session of the process; 37.9 ms when it is) and having it ready (5.1 ms,
-  a universe without a craft). WHAT THE FLIGHT THEN SHARES: the pad's collision surface is the terrain
-  authority's memo - the flight's own launch from that pad takes 29 slices where it takes 116 without a
-  rehearsal (`rehearsal.test.ts`, the real tiles), and its craft is the same to the hash.
+  (The page's own session, the first of the process: made in 18.0 and 21.1 ms, ready 13.4 and 11.7 ms later.)
+  WHAT IT SAYS. (1) THE THREE LARGE SLICES ARE THE REAL SPAWN'S OWN, TODAY: its seat is 11.3 ms, its bound by
+  place 9.6 ms, the first frame after its seat 8.0 ms (the session's round 4 stated 5.6 ms as its largest
+  task; not here, beside busy slots, in a process that has launched nothing). A FINDING ABOUT THE SPAWN, as the
+  lead supposed. (2) A REHEARSAL TAKES ALL THREE FROM THE FLIGHT: after it the real spawn is FOUR slices, 2.4 ms
+  in all, its seat 2.0 ms, the frame after it 0.8 ms (and the ignition's frame 2 ms where it was 11 to 12).
+  The bound by place and the pad's surface are the terrain authority's memos, made once for that pad; the seat
+  and the frame after it are five sixths first run of their code. (3) THE REHEARSAL PAYS THEM IN ITS OWN SLICES,
+  UNDIVIDED: making 10.6 ms, the bound 9.7, the seat's two 10.1 and 9.6, the scratch craft's clamps 7.4 - EACH
+  ABOVE A LAUNCH SLICE'S 2 TO 3 ms. THE LEAD'S LINE (no slice of a rehearsal larger than a launch slice) IS MET
+  IN WORK (every slice of the phase 'launching' IS one slice of the launch) AND NOT IN MILLISECONDS for those
+  four. `r.phase` and `r.launchSlices` tell the caller which slice is next, so that it can take them where a
+  frame of 10 ms is not seen (behind the title), and the 299 of flight (0.37 ms at the median) in a transit.
+- **WHY THE FOUR ARE NOT DIVIDED, AND WHAT EACH WOULD TAKE** (the lead's (b); NOT CUT this round). MAKING THE SCRATCH
+  SESSION (10.6 ms; 18 to 21 for the first session of a process): `new LocalUniverseSession` is one
+  constructor - the directory, the host, the body system of 31 bodies, the plan, the view and the stores are
+  made in it, and a constructor cannot yield. What is in the 10 ms was NOT profiled. To divide it the session
+  needs a staged making (a factory that returns after each of those, the caller's turns between), or the
+  scratch session takes from the page's own session what is a pure function of the library (the body system:
+  not looked at whether it is shared-safe). THE BOUND BY PLACE (9.7 ms, once a pad): the terrain authority's
+  field of the stable surface's bound, built at the first question; it is src/terrain's (a terrain-core
+  builder) and would take a budgeted build like `prewarmCollision`'s (so many cells a call) - a request, not
+  written this round. THE SEAT (10.1 + 9.6 ms cold, 2.0 warm): the session's launch places the craft at the
+  tick of the turn that finds the surface whole, enters it, seats and settles it in one turn BY ITS OWN RULE
+  ("the craft placed at that tick": `LocalSessionOptions.launchSliceVertices`); what does not depend on the
+  tick (assembling the vessel's part tree and its structure, the island's making) could be made a slice
+  earlier and kept - a change of the launch in src/session/local.ts with the sliced launch's proofs
+  (spawnSlices.test.ts: the same craft to the bit) to hold; NOT STARTED. THE CLAMPS' RELEASE OF THE SCRATCH
+  CRAFT (7.4 ms): the very frame a rehearsal exists to run once; it cannot be divided (one step of the island).
+- **WHAT THE FLIGHT THEN SHARES**: the pad's collision surface and the bound by place are the terrain authority's
+  memos - the flight's own launch from that pad takes 29 slices where it takes 116 without a rehearsal
+  (`rehearsal.test.ts`, the real tiles, no facts handed over; 4 with them, above), the same craft to the hash.
 - **THE WHOLE MISSION AFTER A REHEARSAL** (`tools/sim/stepCost.ts --rehearse`, the frame loop's flight on the real
   tiles): the same flight in both forms - state hash `823534330f4082c9`, 164,566 frames, 604,579 steps (builder
   6's numbers); THE IGNITION'S FRAME 2.21 ms after the first form and 1.96 ms after the sliced one (10.9 to 12.0
@@ -2325,8 +2363,9 @@ said when they are not). The server's "a version-1 checkpoint restored through a
 ### 14.4 NOT DONE by builder 7, in the lead's order
 
 1. **THE TWO RULE FIELDS OF THE DEBRIS TOLERANCE ARE NOT IN THE CONTRACT** (request server-persistence-15: 0.25 m,
-   1 m/s by the lead's decision; until its commit the default stands in `src/sim/contact/tuning.ts`). A MEMBER
-   HELD ON THE BODY SAID LOST is cured by reading and flown by no case (14.2).
+   1 m/s by the lead's decision; until its commit the default stands in `src/sim/contact/tuning.ts`). THE
+   REHEARSAL'S FOUR LARGE SLICES (making 10.6 ms, the bound by place 9.7, the seat 10.1 and 9.6: 14.3) ARE NOT
+   CUT: each is the real spawn's own cost today, and 14.3 says what dividing each would take.
 2. **THE FIRST CONTROL TICK OF A PILE** (the lead's item 4: 111 to 141 ms for 137 welds, the steps before it 46 to
    76 ms): NOT STARTED, nothing of it was looked at. What 13.9 and 12.1 say stands: a weld is executed as two
    operations with the welded vessel encoded and decoded (`weld`: `cloneVessel` twice, `weldDebris`,

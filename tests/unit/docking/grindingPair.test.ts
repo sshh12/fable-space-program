@@ -23,7 +23,9 @@ import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import { DEBRIS_OUTCOME_TOLERANCE_DEFAULT, debrisOutcomeTolerance } from '@/sim/contact/tuning';
 import { createIsland, decodeIsland, isStateOutcome, type AppliedOp, type Island, type IslandDeps } from '@/sim/island';
+import { createLocalSession } from '@/session';
 import { structureOf, vesselClearance, type Vessel } from '@/sim/vessel';
+import { flatTerrain } from '../session/fixtures';
 import { loadLibrary, orbiter, PILOT, replicaAgrees, setup, stepBoth, TICK0, TOLERANCE, type Setup } from '../sim-island/helpers';
 import { debrisOf, EARTH_MU, LEO, shedPieces, wreckRules } from './wreckScenes';
 
@@ -214,6 +216,38 @@ describe('a piece of debris that grinds in a lasting contact is told by the debr
     const body = written[0]!.body;
     expect(body.op === 'outcome' && !isStateOutcome(body.member)).toBe(true);
     expect(server.outcomePending(b.id)).toBe(false);
+    expect(replica.hash()).toBe(server.hash());
+  });
+
+  it('A MEMBER HELD ON THE BODY whose last word a sender did not deliver (`Island.outcomeLost`) is told whole at once: held members are told nothing for a contact, and nothing else would put a replica right', async () => {
+    // A craft on its pad, held by its clamps: the island of a session of the launch scenario, taken as its bytes.
+    const sim = createLocalSession(s.defs, 'lunar-direct', { terrain: flatTerrain(s.defs) });
+    await sim.ready;
+    const bytes = sim.island.encode();
+    sim.dispose();
+    const server = decodeIsland(s.deps, bytes);
+    server.recordOps = true;
+    server.compactOutcomes = true;
+    const held = server.members.find((m) => m.vessel.hold !== null)!;
+    expect(held.vessel.hold).toBe('clamps');
+    const id = held.vessel.id;
+    const replica = decodeIsland(s.deps, server.encode(), { mode: 'predict' });
+    const pending: AppliedOp[] = [];
+    for (let k = 0; k < 8; k++) expect(stepBoth(server, replica, pending).server.ops).toEqual([]);
+    expect(replica.hash()).toBe(server.hash());
+    // (A session that was sent the island whole holds it as the bytes have it: nothing is due.)
+    server.replicaLost(id);
+    expect(server.outcomePending(id)).toBe(false);
+    server.outcomeLost(id);
+    expect(server.outcomePending(id)).toBe(true);
+    const written: AppliedOp[] = [];
+    do for (const op of stepBoth(server, replica, pending).server.ops) written.push(op);
+    while (server.tick % 4 !== 0);
+    expect(written.map((o) => `${o.body.op}:${o.vesselId}`)).toEqual([`outcome:${id}`]);
+    const body = written[0]!.body;
+    expect(body.op === 'outcome' && !isStateOutcome(body.member)).toBe(true);
+    expect(server.member(id)!.vessel.hold).toBe('clamps');
+    expect(server.outcomePending(id)).toBe(false);
     expect(replica.hash()).toBe(server.hash());
   });
 

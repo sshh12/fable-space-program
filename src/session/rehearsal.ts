@@ -8,10 +8,15 @@
  * IT IS OFFERED IN SLICES COUNTED IN WORK. The session reads no clock and sets no timer (PACKAGE_RULES 6): the
  * caller takes one `slice()` when it has room for one (a frame of a camera flight, a turn behind a title) and
  * the rehearsal does a counted amount in it. THE SLICES, IN ORDER (`Rehearsal.phase`):
+ * A SLICE NEVER WAITS: nothing is awaited inside one. Where the scratch session is not ready yet, or the ground it
+ * needs is being read, the slice does nothing, answers false ("not yet"; counted apart, `Rehearsal.waits`) and
+ * the caller's turn goes on; the next slice asks again. The promise `slice()` returns is resolved when the call
+ * returns.
  *   'making'     ONE slice: the scratch session is made (`open()`).
- *   'opening'    ONE slice: the scratch session is ready (`ready` awaited). With `launch` this is an EMPTY
- *                universe and the slice is small; without it the scenario's own craft is launched on its pad
- *                IN THIS ONE SLICE (a third of a second on real ground: for a tool and a test, not for a page).
+ *   'opening'    ONE slice, once the scratch session is ready (its `ready` has resolved). With `launch` this is an
+ *                EMPTY universe; without it the scenario's own craft was launched on its pad by the session
+ *                itself, IN ONE TASK OF ITS OWN (a third of a second on real ground: for a tool and a test, not
+ *                for a page).
  *   'launching'  only with `launch`: THE SCRATCH CRAFT IS LAUNCHED BY THE SESSION'S OWN SLICED LAUNCH
  *                (`SessionOptions.launchSliceVertices`, request app-integration-17): the request is made, and
  *                EVERY SLICE OF THE REHEARSAL IS ONE `advance` OF THE SCRATCH SESSION, WHICH LETS ONE SLICE OF THE
@@ -20,9 +25,9 @@
  *                THAN A SLICE OF A LAUNCH. A launch's slice runs when its caller's turn ends: in the same task
  *                as the `slice()` that let it go on, after that call has returned.
  *   'flying'     every slice flies `frames` FRAMES (`advance(frameSeconds)` and a `snapshot()`, as a frame loop
- *                does; one by default), waiting first for the terrain the scratch session asks for (the
- *                session's own protocol: `terrainPending` / `terrainRefusal`), pressing the next stage where the
- *                script says. The first of them opens the levers and presses the first stage.
+ *                does; one by default) when the terrain the scratch session asks for is in (the session's own
+ *                protocol: `terrainPending` / `terrainRefusal`), pressing the next stage where the script says.
+ *                The first of them opens the levers and presses the first stage.
  *   'done'       the slice that ends the script has disposed of the scratch session and answered true.
  * THE SCRIPT: the levers open, the first stage pressed in the first frame; after the clamps have let go (or, for
  * a press that releases none, at once) `settleFrames` frames more; then the next press, to `presses` presses.
@@ -73,16 +78,19 @@ export interface Rehearsal {
   /**
    * The next slice of work (the head of this file has them in order). Resolves TRUE WHEN THE REHEARSAL IS OVER
    * (the scratch session is gone); after that it does nothing and answers true. `frames`: how many frames a
-   * slice of the phase 'flying' flies (default 1; no other phase reads it). Rejects when the scratch session's
-   * terrain is refused or its launch is.
+   * slice of the phase 'flying' flies (default 1; no other phase reads it). NOTHING IS AWAITED INSIDE IT (the
+   * promise is resolved when the call returns): a slice that finds the scratch session or its ground not in
+   * yet does nothing and answers false. Rejects when the scratch session's terrain is refused or its launch is.
    */
   slice(frames?: number): Promise<boolean>;
   readonly phase: 'making' | 'opening' | 'launching' | 'flying' | 'done';
   readonly done: boolean;
-  /** Slices taken in all, those of them in the phase 'launching', and frames flown (counts of work, for a caller's budget and for a test). */
+  /** Slices that did their work, those of them that let a slice of the launch go on, and frames flown (counts of work, for a caller's budget and for a test). */
   readonly slices: number;
   readonly launchSlices: number;
   readonly frames: number;
+  /** Slices that answered "not yet" and did nothing (the scratch session was not ready, or its ground was being read). */
+  readonly waits: number;
   /** The stage presses made so far, each with the frame it was made in and what the session answered. */
   readonly presses: readonly { frame: number; ok: boolean; reason: string | null }[];
   /** The kinds of event the scratch flight has had, in the order they first happened: what has run once. */
@@ -107,8 +115,11 @@ export function rehearsalOf(open: () => LocalSession, options: RehearsalOptions 
   /** The launch's answer, once it has one (the phase 'launching'). */
   let seat: SeatResult | null = null;
   let seatFailed: unknown = null;
-  /** A slice is under way (it waits for the scratch session or its terrain): one asked for meanwhile does nothing. */
-  let busy = false;
+  /** Slices that found the scratch session or its ground not in yet and did nothing. */
+  let waits = 0;
+  /** The scratch session's `ready` has resolved; or what it rejected with. */
+  let isReady = false;
+  let readyFailed: unknown = null;
   /** The frame at which the press under way had done its work (-1: not yet). */
   let worked = -1;
   const presses: { frame: number; ok: boolean; reason: string | null }[] = [];
@@ -127,31 +138,41 @@ export function rehearsalOf(open: () => LocalSession, options: RehearsalOptions 
     // (A press the session refuses has no work to wait for: the script goes on from here.)
     worked = r.ok && presses.length === 1 ? -1 : frames;
   };
-  /** The session's own protocol for a caller that awaits its terrain: ask, look for a refusal, wait, ask again. False: the rehearsal ended meanwhile. */
-  const ground = async (sim: LocalSession): Promise<boolean> => {
-    for (;;) {
-      const pending = sim.terrainPending();
-      const refused = sim.terrainRefusal();
-      if (refused !== null) {
-        end();
-        throw new Error(`rehearsal: ${terrainRefusalText(refused)}`);
-      }
-      if (pending === null) return true;
-      await pending;
-      if (at() === 'done') return false;
+  /**
+   * The scratch session's ground is in (the session's own protocol: the question asks the authority for what the
+   * session needs now; a refusal ends the rehearsal). False: it is being read - NOTHING IS AWAITED HERE, the slice
+   * answers "not yet" and the caller's turn goes on.
+   */
+  const ground = (sim: LocalSession): boolean => {
+    const pending = sim.terrainPending();
+    const refused = sim.terrainRefusal();
+    if (refused !== null) {
+      end();
+      throw new Error(`rehearsal: ${terrainRefusalText(refused)}`);
     }
+    return pending === null;
   };
 
-  const work = async (count: number): Promise<void> => {
+  /** One slice. True: it did its counted work. False: NOT YET - the scratch session or its ground is not in, and nothing was done. */
+  const work = (count: number): boolean => {
     if (at() === 'making') {
-      scratch = open();
+      const made = open();
+      scratch = made;
+      made.ready.then(
+        () => (isReady = true),
+        (e: unknown) => (readyFailed = e ?? new Error('rehearsal: the scratch session did not become ready')),
+      );
       phase = 'opening';
-      return;
+      return true;
     }
     const sim = scratch!;
     if (at() === 'opening') {
-      await sim.ready;
-      if (at() !== 'opening') return;
+      if (readyFailed !== null) {
+        const e = readyFailed;
+        end();
+        throw e instanceof Error ? e : new Error(`rehearsal: ${String(e)}`);
+      }
+      if (!isReady) return false;
       if (options.launch === undefined) phase = 'flying';
       else {
         const universe = sim.universe;
@@ -165,7 +186,7 @@ export function rehearsalOf(open: () => LocalSession, options: RehearsalOptions 
           (e: unknown) => (seatFailed = e ?? new Error('rehearsal: the launch failed')),
         );
       }
-      return;
+      return true;
     }
     if (at() === 'launching') {
       if (seatFailed !== null) {
@@ -181,20 +202,23 @@ export function rehearsalOf(open: () => LocalSession, options: RehearsalOptions 
         phase = 'flying';
       } else {
         // ONE `advance` OF THE SCRATCH SESSION: one slice of its launch goes on when this turn ends.
-        if (!(await ground(sim))) return;
+        if (!ground(sim)) return false;
         launchSlices++;
         sim.advance(frameSeconds);
-        return;
+        return true;
       }
     }
     // 'flying'.
+    if (!ground(sim)) return false;
     if (presses.length === 0) {
       sim.setControls(OPEN);
       press(sim);
     }
-    if (at() !== 'flying') return;
+    let first = true;
     for (let k = Math.max(1, Math.floor(count)); k > 0 && at() === 'flying'; k--) {
-      if (!(await ground(sim))) return;
+      // (The ground a frame needs is asked for before it; where it is being read the slice ends with the frames it has flown.)
+      if (!first && !ground(sim)) break;
+      first = false;
       sim.advance(frameSeconds);
       const shot = sim.snapshot();
       frames++;
@@ -209,19 +233,16 @@ export function rehearsalOf(open: () => LocalSession, options: RehearsalOptions 
         else press(sim);
       }
     }
+    return true;
   };
 
   return {
+    // (Nothing is awaited: the promise is resolved when the call returns. A slice that finds the scratch session or
+    // its ground not in yet does nothing and is counted apart.)
     async slice(count = 1): Promise<boolean> {
       if (at() === 'done') return true;
-      if (busy) return false;
-      busy = true;
-      slices++;
-      try {
-        await work(count);
-      } finally {
-        busy = false;
-      }
+      if (work(count)) slices++;
+      else waits++;
       return at() === 'done';
     },
     get phase() {
@@ -232,6 +253,9 @@ export function rehearsalOf(open: () => LocalSession, options: RehearsalOptions 
     },
     get slices() {
       return slices;
+    },
+    get waits() {
+      return waits;
     },
     get launchSlices() {
       return launchSlices;

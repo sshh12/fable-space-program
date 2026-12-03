@@ -375,50 +375,91 @@ const terrain = await createRealTerrain(defs);
  * with a second vessel have all run once. What it costs is printed; the flight measured after it is the same
  * flight (its hash and frames say so), and its ignition is a warm one.
  */
-if (flag('rehearse')) {
+if (flag('rehearse') || flag('spawn')) {
   // THE SESSION'S OWN REHEARSAL, slice by slice (`rehearse` of src/session: what the app calls). `--presses n`: how
   // many stage presses it rehearses (1: the ignition and the clamps' release).
   // `--sliced [vertices]`: AS A PAGE REHEARSES - the scratch craft launched by the session's own sliced launch (a
   // universe without a craft, `launchSliceVertices`, the scenario's own vehicle on its own pad): no slice of the
-  // rehearsal is larger than a slice of a launch. Without it the scenario's craft is launched in one slice.
-  const sliced = flag('sliced') || arg('sliced') !== undefined;
+  // rehearsal is larger than a slice of a launch. Without it the scenario's craft is launched in one task.
+  // `--spawn`: THE PAGE'S OWN LAUNCH IN ITS SLICES, timed the same way (with `--rehearse --sliced`: after the
+  // rehearsal; alone: the first launch of the process), so that a slice of the rehearsal stands beside a slice of
+  // the real spawn.
+  const sliced = flag('sliced') || arg('sliced') !== undefined || flag('spawn');
   const vertices = Number(arg('sliced') ?? 1024) || 1024;
   const sc = defs.scenarios[scenario]!;
   const universeId = arg('universe') ?? 'local-universe';
+  const request = (name: string) => ({ vehicleId: sc.vehicle, site: sc.site, pad: sc.pad!, slot: { kind: 'live' as const }, name, mission: scenario });
+  const turn = (): Promise<void> => new Promise<void>((done) => setImmediate(done));
+  /** Times, with the three largest by their place (the first is 1). */
+  const table = (name: string, all: readonly number[]): string => {
+    const xs = all.slice().sort((a, b) => a - b);
+    if (xs.length === 0) return `${name}: none`;
+    const sum = xs.reduce((a, b) => a + b, 0);
+    const largest = all.map((ms, i) => ({ ms, i })).sort((a, b) => b.ms - a.ms).slice(0, 3);
+    return `${name}: ${xs.length} slice(s), ${sum.toFixed(1)} ms in all, median ${xs[Math.floor(xs.length / 2)]!.toFixed(2)} ms, p99 ${xs[Math.floor(xs.length * 0.99)]!.toFixed(2)}, the three largest ${largest.map((x) => `${x.ms.toFixed(1)} ms (slice ${x.i + 1})`).join(', ')}`;
+  };
   // (As a page stands when it rehearses: its own session, a universe without a craft, is made and ready already -
   // the scratch session is not the first session of the process - and the vehicle's analysis is the caller's to hand over.)
-  const page = sliced ? openSession(defs, universeId, { terrain, launchSliceVertices: vertices }) : null;
-  if (page !== null) await page.ready;
   const facts = sliced ? analyzeVehicle(defs, defs.vehicles[sc.vehicle]!, { rules: defs.rules!['local']!, launchBodyId: defs.sites[sc.site]!.bodyId }) : null;
-  const rehearsal = sliced
-    ? rehearse(defs, universeId, { terrain, launchSliceVertices: vertices, vehicleFacts: () => facts, launch: { vehicleId: sc.vehicle, site: sc.site, pad: sc.pad!, slot: { kind: 'live' }, name: 'The rehearsal', mission: scenario }, presses: Number(arg('presses') ?? 1) })
-    : rehearse(defs, scenario, { terrain, presses: Number(arg('presses') ?? 1) });
-  /** Every slice's wall time by the phase it was asked in (a launch's slice runs when the turn ends: the turn is ended here, inside the slice's time). */
-  const byPhase = new Map<string, number[]>();
-  const t0 = performance.now();
-  for (let over = false; !over; ) {
-    const phase = rehearsal.phase;
-    const s0 = performance.now();
-    over = await rehearsal.slice();
-    await new Promise<void>((turn) => setImmediate(turn));
-    const list = byPhase.get(phase) ?? [];
-    list.push(performance.now() - s0);
-    byPhase.set(phase, list);
+  const m0 = performance.now();
+  const page = sliced ? openSession(defs, universeId, { terrain, launchSliceVertices: vertices, vehicleFacts: () => facts }) : null;
+  const made = performance.now() - m0;
+  if (page !== null) {
+    const r0 = performance.now();
+    await page.ready;
+    console.log(`THE PAGE'S OWN SESSION (a universe without a craft; the first session of the process): made in ${made.toFixed(1)} ms, ready ${(performance.now() - r0).toFixed(1)} ms later`);
   }
-  const total = performance.now() - t0;
+  if (flag('rehearse')) {
+    const rehearsal = sliced
+      ? rehearse(defs, universeId, { terrain, launchSliceVertices: vertices, vehicleFacts: () => facts, launch: request('The rehearsal'), presses: Number(arg('presses') ?? 1) })
+      : rehearse(defs, scenario, { terrain, presses: Number(arg('presses') ?? 1) });
+    /** Every slice's wall time by the phase it was asked in (a launch's slice runs when the turn ends: the turn is ended here, inside the slice's time). A slice that answered "not yet" did nothing: counted, its time is the wait's. */
+    const byPhase = new Map<string, number[]>();
+    let waited = 0;
+    const t0 = performance.now();
+    for (let over = false; !over; ) {
+      const phase = rehearsal.phase;
+      const waits = rehearsal.waits;
+      const s0 = performance.now();
+      over = await rehearsal.slice();
+      await turn();
+      const ms = performance.now() - s0;
+      if (rehearsal.waits !== waits) {
+        waited += ms;
+        continue;
+      }
+      const list = byPhase.get(phase) ?? [];
+      list.push(ms);
+      byPhase.set(phase, list);
+    }
+    const total = performance.now() - t0;
+    console.log(
+      `THE REHEARSAL (the session's, in slices${sliced ? `; its craft launched in slices of ${vertices} vertices` : '; its craft launched in one task of the session'}): ${rehearsal.slices} slices of work in ${(total - waited).toFixed(1)} ms, and ${rehearsal.waits} that answered "not yet" (${waited.toFixed(1)} ms of waiting for the session or its ground, nothing done); ${rehearsal.launchSlices} of the slices let a slice of the launch go on; ${rehearsal.frames} frames, ${rehearsal.presses.length} press(es) (${rehearsal.presses.map((p) => (p.ok ? `ok at frame ${p.frame}` : `refused: ${p.reason ?? ''}`)).join('; ')}); it has seen: ${rehearsal.warmed.join(', ')}; thrown away\n  ${['making', 'opening', 'launching', 'flying'].map((phase) => table(phase, byPhase.get(phase) ?? [])).join('\n  ')}`,
+    );
+  }
+  if (page !== null && flag('spawn')) {
+    // THE REAL SPAWN: the page's own launch, a frame a slice (`advance`, a snapshot, the turn ended), the ground awaited outside the timed slice.
+    let seat: { ok: boolean } | null = null;
+    void page.universe!.spawn(request('The flight')).then((a) => (seat = a));
+    const slices: number[] = [];
+    let waited = 0;
+    for (let k = 0; seat === null && k < 100_000; k++) {
+      const w0 = performance.now();
+      const refused = await awaitSessionTerrain(page);
+      if (refused !== null) throw new Error(`stepCost --spawn: ${terrainRefusalText(refused)}`);
+      waited += performance.now() - w0;
+      const s0 = performance.now();
+      page.advance(FRAME_SECONDS);
+      page.snapshot();
+      await turn();
+      slices.push(performance.now() - s0);
+    }
+    const f0 = performance.now();
+    page.advance(FRAME_SECONDS);
+    page.snapshot();
+    console.log(`THE REAL SPAWN (the page's own launch in slices of ${vertices} vertices${flag('rehearse') ? ', AFTER THE REHEARSAL' : ', THE FIRST LAUNCH OF THE PROCESS'}): ${JSON.stringify(seat)}; ${waited.toFixed(1)} ms waiting for the ground outside the slices; the first frame after the seat ${(performance.now() - f0).toFixed(1)} ms\n  ${table('its frames while the launch is pending', slices)}`);
+  }
   page?.dispose();
-  const line = (phase: string): string => {
-    const all = byPhase.get(phase) ?? [];
-    const xs = all.slice().sort((a, b) => a - b);
-    if (xs.length === 0) return `${phase}: none`;
-    const sum = xs.reduce((a, b) => a + b, 0);
-    // (The three largest with their place in the phase: its first slice is 1.)
-    const largest = all.map((ms, i) => ({ ms, i })).sort((a, b) => b.ms - a.ms).slice(0, 3);
-    return `${phase}: ${xs.length} slice(s), ${sum.toFixed(1)} ms in all, median ${xs[Math.floor(xs.length / 2)]!.toFixed(2)} ms, p99 ${xs[Math.floor(xs.length * 0.99)]!.toFixed(2)}, the three largest ${largest.map((x) => `${x.ms.toFixed(1)} ms (slice ${x.i + 1})`).join(', ')}`;
-  };
-  console.log(
-    `THE REHEARSAL (the session's, in slices${sliced ? `; its craft launched in slices of ${vertices} vertices` : '; its craft launched in one slice'}): ${rehearsal.slices} slices in ${total.toFixed(1)} ms; ${rehearsal.launchSlices} of them let a slice of the launch go on; ${rehearsal.frames} frames, ${rehearsal.presses.length} press(es) (${rehearsal.presses.map((p) => (p.ok ? `ok at frame ${p.frame}` : `refused: ${p.reason ?? ''}`)).join('; ')}); it has seen: ${rehearsal.warmed.join(', ')}; thrown away\n  ${['making', 'opening', 'launching', 'flying'].map(line).join('\n  ')}`,
-  );
 }
 
 const sim = openSession(defs, scenario, { terrain });
