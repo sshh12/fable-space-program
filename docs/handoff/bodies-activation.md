@@ -6,11 +6,19 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
-- **05:50: THE GATE IS GREEN FOR THE FIRST TIME. THE 32 BODIES ARE NOT LIVE: the activation's commit waits for
-  the lead's word.** Run 4, on a copy of 98c185b9 with the activation applied and the guard recorded by
-  `--new-bodies` and `--new-tilesets`: the golden flight, **172 files, 1,651 passed, 0 failed, 0 skipped**;
-  the list of expected failures is EMPTY (section 0b has the table). A second run on the HEAD of the moment,
-  whose result is kept by its commit, is under way; the dry activation (section 0f) follows it.
+- **06:10: THE GATE IS GREEN TWICE AND THE ACTIVATION IS PROVEN END TO END IN A SCRATCH REPOSITORY. THE 32
+  BODIES ARE NOT LIVE: the activation's commit waits for the lead's word.** Run 5, on a copy of e0b39aac: the
+  golden flight, **173 files, 1,653 passed, 0 failed, 0 skipped**, kept by its commit (section 0b). The dry
+  activation on that run (section 0f): ten refusals, the stamp accepted, the guard's two files carried to the
+  byte, `git status` 65 added and 5 modified and nothing else, the guard 10 of 10, the mission 38 of 39 at
+  `d534fd6218d2189d` with 596,915 steps (the one red the golden's two tile-identity lines). THE LEAD IS TOLD.
+  WHAT THE ACTIVATION NEEDS OF THE TREE: a kept green run OF THE COMMIT HEAD NAMES, so from the start of the
+  gate (about twelve minutes) to the start of `activate.mjs` NOBODY MAY COMMIT; HEAD moved on during both of
+  tonight's runs (five builders commit in this tree). NEXT, while waiting: the boot set from the pack tool
+  (`tools/bodies/boot-set.mjs`, NOT YET RUN), then one short run of the tracked browser batch.
+- 05:50: THE GATE IS GREEN FOR THE FIRST TIME. Run 4, on a copy of 98c185b9 with the activation applied and
+  the guard recorded by `--new-bodies` and `--new-tilesets`: the golden flight, 172 files, 1,651 passed, 0
+  failed, 0 skipped; the list of expected failures is EMPTY (section 0b has the table).
 - WHAT CHANGED IN THE TOOLS (98c185b9, a5b18e84, 884a3478; section 0b, 0e, 0f): the guard's step of the gate is
   `--new-bodies`, `--tiles-additions` for its audit alone, `--new-tilesets`, each held to the recording's
   TEXT; a green gate that recorded the guard is KEPT BY ITS COMMIT and the activation stands on that (another
@@ -129,6 +137,7 @@ failure left in its list is not a green gate). The whole per-file table of a run
 | Run | Copy of | When | The activation in the copy | The guard recorded | Suites | Red, and whose |
 |---|---|---|---|---|---|---|
 | 4 | 98c185b9 | 05:34 to 05:47 (762 s) | PASSED: 68 files (65 add, 2 replace, 1 same), root sun, 32 bodies, the golden flight (`d534fd6218d2189d`, 596,915 steps, 17 milestones) | yes (section 0e) | **172 files, 1,651 passed, 0 failed, 0 skipped** (576 s) | NOTHING. GREEN |
+| 5 | e0b39aac (home-by-role's "the proof so far"; HEAD at its start) | 05:47 to 05:58 (667 s) | PASSED: the same lines | yes: the same counts and the same bytes as run 4 (heights 650 lines, 3,486,288 B, the first 247 lines the recording's; tiles 2,060,162 B, 1,170,036 bytes a prefix; the audit earth 9,220, moon 2,344; `--new-bodies` 21 s, `--tiles-additions` 66 s, `--new-tilesets` 13 s) | **173 files, 1,653 passed, 0 failed, 0 skipped** (531 s): run 4's files with the same counts and one file more, `tests/unit/sim-island/wire.test.ts` 2 (new on that commit) | NOTHING. GREEN, and KEPT BY ITS COMMIT (`gate/green/e0b39aac.../`; SHA-256 of the recordings: heights `6dbc6b1d3823aa08...`, tiles `b241c3e2a45b3e01...`) |
 
 RUN 4 BY SUITE (files, passed; none failed, none skipped): tests/unit/solar-system 20, 148 (the 15 transfer
 flights among them, `SOLAR_SYSTEM_FLIGHTS=1`; libraryState 6); src/sim 2, 59; src/terrain 2, 9;
@@ -246,6 +255,26 @@ run as the last stamp; `git status` of the copy against the list of the activati
 `out/scratch/bodies-activation/dry/last.json`, the logs beside it. (What it found before its first run:
 `carryTerrainGuard` copied the heights file before it looked for the tiles file, so a refusal half way left
 the working tree changed; both are held before either is written now.)
+
+**PROVEN, 06:03 to 06:06 UTC (`out/scratch/bodies-activation/dry-2.log`, 215 s; on the kept green run of
+e0b39aac, run 5): 16 steps of 16 held, exit 0.**
+
+| Step | Result |
+|---|---|
+| The copy | a repository whose HEAD names e0b39aac, `git status` clean |
+| The ten refusals | each `exit 1` with its own `Error: REFUSED: ...` line (held to the thrown error, not to node's echo of the source line) and NOTHING CHANGED after each |
+| The acceptance | `the gate on e0b39aac was green (173 files, run 2026-12-03T05:58:32.992Z; kept under .../gate/green/e0b39aac...)`, with a later guard-less red run of the same commit lying as the last stamp |
+| The carrying | `tests/unit/terrain-core/terrain-guard.heights.json` (3,486,288 B, SHA-256 `6dbc6b1d3823aa08...`) and `terrain-guard.tiles.json` (2,060,162 B, `b241c3e2a45b3e01...`): in the copy THE GATE'S RECORDINGS TO THE BYTE |
+| The activation | exit 0 in 33 s: `files: 68 (65 add, 2 replace, 1 same)`; `credits: 35 entries merged`; findStartTime REPRODUCED (startUt 938240818.8416667, opportunity 938241418.839663); `library: root sun, 32 bodies; ... 17 milestones (last: SPLASHDOWN); ... 596915 steps; state hash d534fd6218d2189d`; THE GOLDEN FLIGHT |
+| `git status` of the copy after it | **65 files added (30 under data/defs/bodies, 25 under data/defs/terrain, 10 under data/defs/render), 5 modified (data/defs/bodies/earth.json, data/defs/bodies/sun.json, data/defs/visuals/credits.json, the guard's two files), nothing of another kind, nothing added elsewhere**: the list of the activation's commit (section 9) but for the two test files edited by hand |
+| The guard and the library's state on the activated copy | `terrain-guard.test.ts` and `libraryState.test.ts`: 2 files, 16 of 16 (56 s) |
+| `npm run test:mission` on the activated copy | **38 of 39** (123 s); state hash `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones. THE ONE RED: `determinism: the replayed input log on late tile I/O ends in the same state, and that state is the golden one`, on the golden's two tile-identity lines alone (earth `f5e6ef420bda7cea` recorded, `2344143b520fd3c4` flown; moon `597c5d666b132450`, `76a83c421fcae8c9`): the user's; `MISSION_UPDATE_GOLDEN` was not run and `tests/mission/golden.json` not edited |
+
+Its first run (`dry-1.log`, 05:59) held every one of those steps too and ended red on the TOOL's own reading
+of one line (the library's line is indented) and judged the refusals on node's echo of the throwing source
+line: both mended (90c57d39, dd1ec827) and re-run. WHAT THE DRY ACTIVATION DOES NOT SHOW: the two test files
+edited by hand in the activation's commit (the gate's copy and this one run those suites on the overlay,
+which gives the same library), and nothing of a browser.
 
 ## 0c. The activated layout before its commit (FOR THE SECOND BUILDER'S BROWSER PROOF)
 
