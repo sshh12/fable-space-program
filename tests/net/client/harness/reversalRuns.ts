@@ -274,10 +274,14 @@ export function contactMissesOf(r: RunResult): ContactMiss[] {
  * THE MISSES OF THE RESTATED LINE THAT ARE KNOWN AND NAMED (the lead's word of 2026-12-03 on the first 100 seeds
  * of the compact stream), each by whose it is; null: a fault.
  *   'the server's rule'   a staging run in which the pilot's own craft's OWN BREAK is shown more than two frames
- *                         late: the session layer's budget lets the own craft's state forms out in bunches and
- *                         its `destroy` behind them (seed 6: traced). EXPECTED UNTIL THE SERVER'S RULE IS IN (the
- *                         own craft's records leave in the pump of the control tick that made them, ahead of
- *                         everything): then this name goes and the miss is a fault.
+ *                         late because a record of the own craft waited a pump or more in the session layer.
+ *                         The rule (the own craft's records leave in the pump of the control tick that made
+ *                         them, ahead of everything) is in for its outcomes since the server's 61474d91 (seeds
+ *                         6 and 9: cured); what the name still covers is a STRUCTURAL operation of the own
+ *                         craft that waits (seed 21 at 50 ms: a `split` stamped 7 ticks behind the picture
+ *                         where the `destroy` before it was 2 ticks early; the blast that made it changed the
+ *                         craft's speed by 30.7 m/s). When the rule holds for those too this name goes and
+ *                         the miss is a fault.
  *   'the picture at 300 ms'  a landing or an overheat run at a round trip of 300 ms whose own craft's outcome
  *                         meets a picture that is not wholly drained (a hard landing: the watch arms two seconds
  *                         before the ground and the drain is a fifth; a canopy staged into the flow: no watch

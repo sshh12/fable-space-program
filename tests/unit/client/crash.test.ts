@@ -81,17 +81,18 @@ describe('the picture of a crash at 150 ms', () => {
   });
 
   /**
-   * THE SERVER'S RULE FOR THE OWN CRAFT'S RECORDS (the lead's word of 2026-12-03; with the server's builder): the
-   * pilot's own craft's outcomes and operations leave in the pump of the control tick that made them, ahead of
-   * everything. ON THE COMPACT STREAM IT IS NOT IN YET, AND THIS CASE IS EXPECTED TO FAIL THERE UNTIL ITS COMMIT
-   * LANDS (then the marker goes): the stack's second strike, 4.6 s after the first, breaks the pilot's own
-   * craft; its state forms of the second before were let out in bunches, 1 to 9 ticks past their stamps, and
-   * its `destroy` behind them reaches the picture 8 ticks past its stamp, so the craft stands whole for four
-   * frames after it broke and what is left of it is 3.3 m from where the whole craft was drawn (traced:
-   * `out/scratch/netcode-client/b7-own6.ts`; the watch was armed and the lead drained). On the stream with
-   * every pose stated the same `destroy` arrives 4 ticks early and the case holds.
+   * THE SERVER'S RULE FOR THE OWN CRAFT'S RECORDS (the lead's word of 2026-12-03; the server's 61474d91, "the own
+   * craft's records wait no pump"): the pilot's own craft's outcomes leave in the pump of the control tick that
+   * made them, ahead of everything. THE CASE IT WAS MADE FOR, on the compact stream before that commit (traced:
+   * `out/scratch/netcode-client/b7-own6.ts`; the watch was armed and the lead drained): the stack's second
+   * strike, 4.6 s after the first, breaks the pilot's own craft; its state forms of the second before were let
+   * out in bunches, 1 to 9 ticks past their stamps, and its `destroy` behind them reached the picture 8 ticks
+   * past its stamp, so the craft stood whole for four frames after it broke and what was left of it was 3.3 m
+   * from where the whole craft was drawn. With the rule the break meets the picture (the largest correction of
+   * the run 0.03 m), as it does on the stream with every pose stated. It was this suite's expected fail on the
+   * compact stream until the rule landed.
    */
-  (COMPACT ? it.fails : it)("seed 6, THE SERVER'S RULE: the pilot's own craft's own break is shown within two frames of the picture reaching the tick it broke at, and what is left of it is where the craft was drawn", () => {
+  it("seed 6, THE SERVER'S RULE: the pilot's own craft's own break is shown within two frames of the picture reaching the tick it broke at, and what is left of it is where the craft was drawn", () => {
     const r = runs.get(6)!;
     expect(r.contact!.ownBreaksLate, text(r)).toBe(0);
     expect(r.crash!.ownLargest, text(r)).toBeLessThan(0.5);
