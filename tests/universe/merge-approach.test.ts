@@ -50,7 +50,10 @@ async function pass(closing: number, geometry: 'headOn' | 'crossing', mode: Mode
   const join = c.joinDistanceBase + c.joinClosingTime * closing;
   // Six seconds of flight and 1.5 km outside the join distance at the start.
   const start = join + closing * 6 + 1500;
-  const offset: Vec3 = geometry === 'headOn' ? { x: 0, y: start, z: 0 } : { x: 0, y: 150, z: start };
+  // (Head on WITH A MISS OF 300 m, radially: the two pass each other. On one line they meet, and from the day the
+  // pair pass of contact-docking acts inside an island they are destroyed there; what is tested here is the merge.)
+  // (The crossing too: under thrust the burning craft is carried along its orbit, across the other's line.)
+  const offset: Vec3 = geometry === 'headOn' ? { x: 300, y: start, z: 0 } : { x: 100, y: 150, z: start };
   const dv: Vec3 = geometry === 'headOn' ? { x: 0, y: -closing, z: 0 } : { x: 0, y: 0, z: -closing };
   const enter = (id: 'alpha' | 'beta'): void => {
     if (id === 'alpha') rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
