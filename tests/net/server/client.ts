@@ -6,9 +6,9 @@
  */
 import { webcrypto } from 'node:crypto';
 import type { ClockState, ServerMessage, WireCommand, WireControls } from '@/core/contracts/net';
-import type { SeatResult, SpawnRequest } from '@/core/contracts/session';
+import type { SeatResult, SpawnRequest, Subscriptions } from '@/core/contracts/session';
 import type { Vec3 } from '@/core/math/vec3';
-import { ClientDriver, ClientSession, clockTickAt, connectWebSocket, RealScheduler, type Transport } from '@/net';
+import { ClientDriver, ClientSession, clockTickAt, connectWebSocket, isControlFrame, RealScheduler, type Transport } from '@/net';
 import { proofBytes } from '../../../server/gate/identity';
 import { endpoints, until } from './stack';
 
@@ -26,6 +26,13 @@ export class WireClient {
   /** Inputs the server applied later than they were stamped for. */
   lateInputs = 0;
   ackedInputs = 0;
+  /** The newest of the client's own sample numbers that was acknowledged (the server's promise that it is durable). */
+  lastAckedSeq = 0;
+  /** Samples the server said it did not apply (`inputDropped`, protocol 7). */
+  droppedInputs = 0;
+  /** The tick of the newest frame of the pilot's island that arrived (an enter, a key, a delta that is no control frame), and of the newest `durable`; -1 before the first. */
+  frameTick = -1;
+  durableTick = -1;
   /** The pilot's own clock as last stated, else the live clock. */
   ownClock: ClockState | null = null;
   liveClock: ClockState | null = null;
@@ -95,7 +102,14 @@ export class WireClient {
     } else if (m.type === 'inputAck') {
       this.lateInputs += m.late.length;
       this.ackedInputs += m.late.length + m.stamped.reduce((n, r) => n + r.to - r.from + 1, 0);
-    } else if (m.type === 'refused') this.refusals.push(m.reason);
+      for (const r of m.stamped) this.lastAckedSeq = Math.max(this.lastAckedSeq, r.to);
+      for (const l of m.late) this.lastAckedSeq = Math.max(this.lastAckedSeq, l.seq);
+    } else if (m.type === 'inputDropped') {
+      for (const r of m.ranges) this.droppedInputs += r.to - r.from + 1;
+    } else if (m.type === 'durable') this.durableTick = m.tick;
+    else if (m.type === 'islandKey' || (m.type === 'islandDelta' && !isControlFrame(m))) this.frameTick = m.tick;
+    else if (m.type === 'islandEnter') this.frameTick = m.tick;
+    else if (m.type === 'refused') this.refusals.push(m.reason);
     if (!HIGH_RATE.has(m.type)) this.kept.push(m);
   }
 
@@ -131,6 +145,49 @@ export class WireClient {
       return result !== null;
     }, timeoutMs, 20);
     return result!;
+  }
+
+  /** Send a spawn and do not wait for its answer (`answerTo` reads it once it is there). */
+  sendSpawn(request: SpawnRequest): number {
+    let reqId = -1;
+    this.driver.enter((s) => {
+      reqId = s.spawn(request);
+    });
+    return reqId;
+  }
+
+  /** Send an attach and do not wait for its answer. */
+  sendAttach(vesselId: string): number {
+    let reqId = -1;
+    this.driver.enter((s) => {
+      reqId = s.attach(vesselId);
+    });
+    return reqId;
+  }
+
+  /** The answer to a spawn or an attach, if it has arrived. */
+  answerTo(reqId: number): SeatResult | null {
+    const m = this.kept.find((x) => x.type === 'seatResult' && x.reqId === reqId);
+    return m && m.type === 'seatResult' ? m.result : null;
+  }
+
+  /** Leave the seat; resolves with the server's answer. */
+  async detach(timeoutMs = 10_000): Promise<{ ok: boolean; reason: string | null }> {
+    let id = -1;
+    this.driver.enter((s) => {
+      id = s.detach();
+    });
+    let answer: { ok: boolean; reason: string | null } | null = null;
+    await until(`the answer to the detach of ${this.callsign}`, () => {
+      const m = this.kept.find((x) => x.type === 'commandResult' && x.cmdId === id);
+      if (m && m.type === 'commandResult') answer = { ok: m.ok, reason: m.reason };
+      return answer !== null;
+    }, timeoutMs, 20);
+    return answer!;
+  }
+
+  subscribe(change: Subscriptions): void {
+    this.driver.enter((s) => s.subscribe(change));
   }
 
   input(controls: WireControls, applyTick: number, sasHold: Vec3 | null): void {

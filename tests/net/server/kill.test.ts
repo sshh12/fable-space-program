@@ -1,0 +1,381 @@
+/**
+ * THE KILL POINTS (the brief's row "SIGKILL of the game process during an ascent, a reservation, a claim commit
+ * ... in 200 seeded kill points"), ON THE HOST STACK, ONE ISOLATE: the game process is killed WITHOUT A WORD at a
+ * seeded instant and started again, and what must hold of the recovery holds. Resumable by seed range, a summary
+ * file per range:
+ *
+ *   STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 KILL_FROM=0 KILL_TO=18 \
+ *     npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/kill.test.ts
+ *
+ * (about 42 s a point: the resume window holds the live clock 30 s after every restart; 18 points are 13 minutes;
+ * the summary is out/scratch/server-persistence/kill-<from>-<to>.json; `KILL_AWAY_S` is how long the first point of
+ * a range keeps its clients away after the restart, 45 by default: past the resume window.)
+ *
+ * A POINT, by its seed s (everything below is a function of s):
+ *  - WHAT IS IN FLIGHT: a pilot under thrust, on the script of the generic ascent pilot (tests/net/server/script.ts),
+ *    killed a seeded 4 to 12 s further into its flight than the point before (a flight hosts points until T+45 s,
+ *    then a new account launches from the next pad; the craft left behind falls with its throttle closed and its
+ *    island is one more to restore);
+ *  - s mod 3 = 1, A RESERVATION: a new account sends a spawn (the pad's interval, the vessel's row, the seat, the
+ *    island: the directory's transition between the hangar and the pad) a seeded 0 to 500 ms before the kill;
+ *    s mod 3 = 2, A CLAIM COMMIT: the account that keeps a craft on a pad left its seat and sends the attach (the
+ *    seat's claim) a seeded 0 to 350 ms before the kill; s mod 3 = 0: the ascent alone;
+ *  - HOW IT DIES: the launcher's kill (taskkill of the process tree: no word) for an even floor(s / 3), the
+ *    operator's exit command (`POST /ops/fault/exit`: the process exits without draining) for an odd one.
+ *
+ * WHAT MUST HOLD after the start that follows, each checked and each failure kept with its seed:
+ *  1. the restore is exact (`restoredInexact` empty) and EVERY island is back (the store's open islands are the
+ *     process's islands, each at the tick and hash the restore states), standing there while its pilot is away;
+ *  2. AT MOST 250 ms ARE RE-RUN: the restored tick of the ascending island is no more than 250 ms (and the commit
+ *     that was under way) behind the last frame its client was sent, and never before a tick the client was
+ *     told is durable;
+ *  3. NO ACKNOWLEDGED INPUT IS LOST: the resumed session's `lastInputSeq` is at least the newest number the client
+ *     had seen acknowledged;
+ *  4. A TRANSITION IS WHOLE OR ABSENT, and whole if its answer had been released: of the reservation either the
+ *     craft, its vessel on its pad and the pad's interval, or none of the three; of the claim the one craft, once,
+ *     with its pilot seated or not; every craft's vessel exists, every pad interval names a vessel that exists
+ *     or was removed, every vessel in an island has that island open;
+ *  5. THE FLIGHT IS HELD FOR ITS CLIENT: the island stands at its restored tick with its pilot away, also PAST THE
+ *     RESUME WINDOW (the first point of a range stays away `KILL_AWAY_S`), the client resumes its session with
+ *     its seat, and the island steps again.
+ *
+ * NOT HERE (said in the hand-off): a dock (the server has no docking mechanics over the wire), a claim between
+ * two islands (it needs two craft near each other), the pinned image, a second isolate.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import pg from 'pg';
+import { describe, expect, it } from 'vitest';
+import { TICKS_PER_SECOND } from '@/core/contracts/net';
+import { hashLibrary } from '@/core/defs/hash';
+import { loadLibrary, repoRoot } from '../../../tools/sim/realWorld';
+import { WireClient } from './client';
+import { ops, recordScript, SCENARIO, ScriptPlayer, type Ops } from './script';
+import { control, endpoints, servedCommit, sleep, stackState, until } from './stack';
+
+const FROM = Number(process.env.KILL_FROM ?? 0);
+const TO = Number(process.env.KILL_TO ?? FROM + 3);
+const AWAY_S = Number(process.env.KILL_AWAY_S ?? 45);
+/** The script is recorded for this long; a flight hosts kill points until `LIMIT_S`. */
+const SCRIPT_S = 70;
+const LIMIT_S = 45;
+/** The batch interval (the brief's 250 ms) and what a commit under way and a frame in flight may add, ticks. */
+const BATCH_TICKS = 0.25 * TICKS_PER_SECOND;
+const SLACK_TICKS = 0.05 * TICKS_PER_SECOND;
+
+/** A seeded generator (mulberry32): the same seed, the same point. */
+function seeded(seed: number): () => number {
+  let a = (seed * 0x9e3779b1 + 0x6d2b79f5) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface StoreView {
+  vessels: { id: string; state: number; pad: string | null; island_id: string | null }[];
+  crafts: { id: string; vessel_id: string; owner_account: string | null }[];
+  pads: { site_id: string; pad_id: string; vessel_id: string; account_id: string | null; state: number; tick_to: number | null }[];
+  removed: string[];
+  openIslands: string[];
+}
+
+/** What the store holds, read beside the game process (the tables of 15.2 that are derived copies for SQL, and the checkpoints). */
+async function storeView(): Promise<StoreView> {
+  const c = new pg.Client({ connectionString: stackState().postgres.url });
+  await c.connect();
+  try {
+    const q = async <T>(text: string): Promise<T[]> => (await c.query(text)).rows as T[];
+    const vessels = await q<StoreView['vessels'][number]>('select id, state, pad, island_id from lobby.vessel');
+    const crafts = await q<StoreView['crafts'][number]>('select id, vessel_id, owner_account from lobby.craft');
+    const pads = await q<StoreView['pads'][number]>('select site_id, pad_id, vessel_id, account_id, state, tick_to from lobby.pad_slot');
+    const removed = (await q<{ vessel_id: string }>('select vessel_id from lobby.vessel_removed')).map((r) => r.vessel_id);
+    const open = await q<{ island_id: string; open: boolean }>('select distinct on (island_id) island_id, (state is not null) as open from lobby.island_ckpt order by island_id, ord desc');
+    return { vessels, crafts, pads, removed, openIslands: open.filter((r) => r.open).map((r) => r.island_id).sort() };
+  } finally {
+    await c.end();
+  }
+}
+
+interface Flight {
+  client: WireClient;
+  player: ScriptPlayer;
+  vesselId: string;
+  pad: string;
+  /** How far into the script the last kill point was, ticks. */
+  at: number;
+}
+
+describe('the kill points: combined shape, host stack, one isolate', () => {
+  it(`seeds ${FROM} to ${TO - 1}: the game process killed without a word during an ascent, a reservation and a claim commit, and started again`, async () => {
+    const commit = servedCommit();
+    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `kill-${FROM}-${TO}.json`);
+    const points: Record<string, unknown>[] = [];
+    const failures: string[] = [];
+    const summary: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate; never a pinned-image number', commit, from: FROM, to: TO, awayS: AWAY_S, points, failures };
+    const write = (): void => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(summary, null, 1)}\n`);
+    };
+    const defs = await loadLibrary();
+    const scenario = defs.scenarios[SCENARIO]!;
+    const health = (await (await fetch(`${endpoints().api[0]}/healthz`)).json()) as { buildId: string };
+    await until('the game process active', async () => (await ops()).state === 'active', 60_000, 200);
+    const first = await ops();
+    summary.rules = first.rules;
+    expect(first.rules?.id, 'the kill points are flown on the default rules: start the stack with --rules=default').toBe('default');
+    expect(first.defsHash).toBe(hashLibrary(defs));
+
+    // The pads this vehicle may stand on: the scenario's own first, then its site's, then the other sites of the body.
+    const rank = { light: 0, medium: 1, heavy: 2 } as const;
+    const own = defs.sites[scenario.site]!;
+    const need = rank[own.pads.find((p) => p.id === scenario.pad)!.class];
+    const sites = [own, ...Object.values(defs.sites).filter((s) => s.id !== own.id && s.bodyId === own.bodyId).sort((a, b) => (a.id < b.id ? -1 : 1))];
+    const padQueue = sites.flatMap((s) => [...s.pads].sort((a, b) => (a.id === scenario.pad ? -1 : b.id === scenario.pad ? 1 : 0)).filter((p) => rank[p.class] >= need).map((p) => ({ site: s.id, pad: p.id })));
+    const used = new Set<string>();
+    const nextPad = (): { site: string; pad: string } => {
+      const p = padQueue.find((c) => !used.has(`${c.site}/${c.pad}`));
+      if (!p) throw new Error(`the range needs more pads than the library has for this vehicle (${padQueue.length}): shorten it`);
+      used.add(`${p.site}/${p.pad}`);
+      return p;
+    };
+    let made = 0;
+    const account = async (tag: string): Promise<WireClient> => {
+      const c = await WireClient.create(`K${tag}${(Date.now() % 1_000_000).toString(36).toUpperCase()}${made++}`.slice(0, 14), health.buildId, first.defsHash);
+      c.connect();
+      await c.untilOnline(20_000);
+      return c;
+    };
+    /** Spawn on the next pad that takes the vehicle. */
+    const seat = async (c: WireClient, name: string): Promise<{ vesselId: string; pad: string }> => {
+      for (;;) {
+        const p = nextPad();
+        const r = await c.spawn({ vehicleId: scenario.vehicle, site: p.site, pad: p.pad, slot: { kind: 'live' }, name });
+        if (r.ok) return { vesselId: r.vesselId, pad: `${p.site}/${p.pad}` };
+      }
+    };
+
+    // The script, recorded once; every flight plays it from its own start.
+    const probe = await account('P');
+    const startOne = Math.ceil((probe.tickNow()! + 40 * TICKS_PER_SECOND) / 4) * 4;
+    const reference = await recordScript(startOne, SCRIPT_S);
+    summary.reference = { inputs: reference.script.length, cpuSeconds: reference.cpuSeconds };
+    probe.stop();
+
+    let flight: Flight | null = null;
+    /** The account that keeps a craft on a pad for the claim points. */
+    let claimer: { client: WireClient; vesselId: string; seated: boolean } | null = null;
+    const pump = setInterval(() => {
+      if (flight) flight.player.play(SCRIPT_S * TICKS_PER_SECOND);
+    }, 5);
+    const launch = async (seed: number): Promise<Flight> => {
+      const client = await account(`A${seed}`);
+      const s = await seat(client, `Kill ${seed}`);
+      const player = new ScriptPlayer(client, reference.script, Math.ceil((client.tickNow()! + 2 * TICKS_PER_SECOND) / 4) * 4);
+      return { client, player, vesselId: s.vesselId, pad: s.pad, at: 0 };
+    };
+    const islandOf = (o: Ops, vesselId: string): NonNullable<Ops['islands']>[number] | undefined => o.islands?.find((i) => i.members.includes(vesselId));
+    const token = stackState().control!.token;
+
+    try {
+      for (let seed = FROM; seed < TO; seed++) {
+        const rnd = seeded(seed);
+        const kind = (['ascent', 'reservation', 'claim'] as const)[seed % 3]!;
+        const method = Math.floor(seed / 3) % 2 === 0 ? 'kill' : 'exit';
+        const awayS = seed === FROM ? AWAY_S : 0;
+        const point: Record<string, unknown> = { seed, kind, method };
+        const fail = (what: string): void => {
+          failures.push(`seed ${seed} (${kind}, ${method}): ${what}`);
+        };
+        points.push(point);
+        try {
+          // ---- what is in flight: the ascent, a seeded stretch further than the point before.
+          const flying = flight ? islandOf(await ops(), flight.vesselId) : undefined;
+          if (!flight || !flying || flight.at >= LIMIT_S * TICKS_PER_SECOND || flight.client.of('event').some((m) => m.event.type === 'partDestroyed')) {
+            flight?.client.stop();
+            flight = await launch(seed);
+          }
+          const f: Flight = flight;
+          const target = Math.round(f.at + (f.at === 0 ? 6 + 6 * rnd() : 4 + 8 * rnd()) * TICKS_PER_SECOND);
+          await until(`seed ${seed}: the flight at T+${(target / TICKS_PER_SECOND).toFixed(1)} s`, () => f.player.at(target), 120_000, 5);
+          f.at = target;
+          point.flightAtS = target / TICKS_PER_SECOND;
+
+          // ---- the transition that is under way when the process dies.
+          let actor: WireClient | null = null;
+          let reqId = -1;
+          let actorPad: { site: string; pad: string } | null = null;
+          const delayMs = kind === 'reservation' ? Math.round(500 * rnd()) : kind === 'claim' ? Math.round(350 * rnd()) : 0;
+          if (kind === 'reservation') {
+            actor = await account(`R${seed}`);
+            actorPad = nextPad();
+          } else if (kind === 'claim') {
+            if (!claimer || !(await storeView()).crafts.some((c) => c.vessel_id === claimer!.vesselId)) {
+              claimer?.client.stop();
+              const client = await account(`C${seed}`);
+              const s = await seat(client, `Claim ${seed}`);
+              claimer = { client, vesselId: s.vesselId, seated: true };
+              await sleep(600);
+            }
+            if (claimer.seated) {
+              const left = await claimer.client.detach();
+              if (!left.ok) fail(`the claimer could not leave its seat: ${left.reason}`);
+              claimer.seated = false;
+              await sleep(400);
+            }
+            actor = claimer.client;
+          }
+          point.delayMs = delayMs;
+
+          // ---- THE KILL. Every client's network is down from here: none resumes before it is let.
+          const clients = [f.client, ...(actor ? [actor] : [])];
+          for (const c of clients) c.blocked = true;
+          if (kind === 'reservation') reqId = actor!.sendSpawn({ vehicleId: scenario.vehicle, site: actorPad!.site, pad: actorPad!.pad, slot: { kind: 'live' }, name: `Res ${seed}` });
+          if (kind === 'claim') reqId = actor!.sendAttach(claimer!.vesselId);
+          if (delayMs > 0) await sleep(delayMs);
+          const tKill = performance.now();
+          if (method === 'kill') await control('kill', 'game');
+          else {
+            const res = await fetch(`${endpoints().api[0]}/ops/fault/exit`, { method: 'POST', headers: { 'x-ops-token': token } });
+            if (res.status !== 202) fail(`the operator's exit command answered ${res.status}`);
+            await until('the game process gone', async () => !((await control('status')).processes as { name: string; running: boolean }[]).find((p) => p.name === 'game')!.running, 15_000, 20);
+          }
+          point.killMs = performance.now() - tKill;
+          // What the clients had been told when the process died (a moment for what was on the wire).
+          await sleep(150);
+          const seen = { frameTick: f.client.frameTick, durableTick: f.client.durableTick, lastAckedSeq: f.client.lastAckedSeq, sentInputs: f.player.sentInputs, answered: actor && reqId >= 0 ? actor.answerTo(reqId) : null };
+          point.seen = { ...seen, answered: seen.answered ? seen.answered.ok : null };
+
+          // ---- THE START, and what the new process restored.
+          const started = await control('start', 'game');
+          await until('the new game process active', async () => (await ops()).state === 'active', 60_000, 100);
+          point.downMs = performance.now() - tKill;
+          point.startMs = started.ms;
+          const after = await ops();
+          const store = await storeView();
+          point.restoreMs = after.ready?.restoreMs;
+          point.islands = after.ready?.islands.length;
+          if (!after.ready?.restored) fail('the new process did not restore');
+          if ((after.ready?.restoredInexact.length ?? 0) > 0) fail(`restored inexactly: ${after.ready!.restoredInexact.join(', ')}`);
+          // 1. Every island is back: the store's open islands are the process's.
+          const restored = (after.ready?.islands ?? []).map((i) => i.islandId).sort();
+          if (JSON.stringify(restored) !== JSON.stringify(store.openIslands)) fail(`the islands restored (${restored.join(', ')}) are not the store's open islands (${store.openIslands.join(', ')})`);
+          const mine = after.ready?.islands.find((i) => islandOf(after, f.vesselId)?.islandId === i.islandId);
+          if (!mine) fail('the ascending island was not restored');
+          else {
+            // 2. At most 250 ms are re-run, and never from before a tick that was told durable.
+            const lost = seen.frameTick - mine.tick;
+            point.lostTicks = lost;
+            point.lostMs = (lost / TICKS_PER_SECOND) * 1000;
+            point.restoredTick = mine.tick;
+            if (lost > BATCH_TICKS + SLACK_TICKS) fail(`${point.lostMs} ms between the last frame the client was sent (tick ${seen.frameTick}) and the restored tick ${mine.tick}`);
+            if (mine.tick < seen.durableTick) fail(`restored at ${mine.tick}, before the tick ${seen.durableTick} the client was told is durable`);
+          }
+          // 4. Transitions whole or absent (the structure of every restored store).
+          const vesselIds = new Set(store.vessels.map((v) => v.id));
+          for (const c of store.crafts) if (!vesselIds.has(c.vessel_id)) fail(`craft ${c.id} names the vessel ${c.vessel_id}, which has no row`);
+          for (const p of store.pads) if (!vesselIds.has(p.vessel_id) && !store.removed.includes(p.vessel_id)) fail(`the interval of ${p.site_id}/${p.pad_id} names ${p.vessel_id}, which has no row and was not removed`);
+          for (const v of store.vessels) if (v.island_id !== null && !store.openIslands.includes(v.island_id)) fail(`vessel ${v.id} is in ${v.island_id}, which is not open`);
+          if (kind === 'reservation') {
+            const crafts = store.crafts.filter((c) => c.owner_account === actor!.accountId);
+            const intervals = store.pads.filter((p) => p.account_id === actor!.accountId);
+            const onPad = crafts.length === 1 ? store.vessels.find((v) => v.id === crafts[0]!.vessel_id)?.pad ?? null : null;
+            const whole = crafts.length === 1 && intervals.length === 1 && onPad === `${actorPad!.site}/${actorPad!.pad}` && intervals[0]!.vessel_id === crafts[0]!.vessel_id;
+            const absent = crafts.length === 0 && intervals.length === 0;
+            point.outcome = whole ? 'whole' : absent ? 'absent' : 'HALF';
+            if (!whole && !absent) fail(`the reservation is neither whole nor absent: ${crafts.length} craft, ${intervals.length} pad interval(s), on ${onPad}`);
+            if (seen.answered?.ok && !whole) fail('the reservation was answered before the kill and is not there after it');
+          }
+          if (kind === 'claim') {
+            const crafts = store.crafts.filter((c) => c.owner_account === actor!.accountId);
+            if (crafts.length !== 1 || crafts[0]!.vessel_id !== claimer!.vesselId) fail(`the claimer's craft is there ${crafts.length} times after the kill`);
+          }
+
+          // 5. Held for its client: the island stands where it was restored, its pilot away; past the resume window for the first point of a range.
+          const stands = async (when: string): Promise<void> => {
+            const o = await ops();
+            const i = islandOf(o, f.vesselId);
+            if (!i || !mine) return;
+            if (i.tick !== mine.tick || i.hash !== mine.hash) fail(`${when}: the island moved while its pilot was away (tick ${i.tick} hash ${i.hash}; restored at ${mine.tick} ${mine.hash})`);
+            if (i.pilots.some((p) => p.connected)) fail(`${when}: a pilot is connected while every client is away`);
+          };
+          await sleep(1200);
+          await stands('1.2 s after the restart');
+          if (awayS > 0) {
+            await sleep(awayS * 1000 - 1200);
+            await stands(`${awayS} s after the restart, past the resume window`);
+            const o = await ops();
+            const i = islandOf(o, f.vesselId);
+            point.heldPastWindow = { awayS, held: i?.held, behind: i?.behind, liveTick: Math.floor(o.universe?.liveTick ?? 0) };
+          }
+
+          // ---- the clients' network is back: each resumes its session.
+          const tBack = performance.now();
+          for (const c of clients) c.blocked = false;
+          for (const c of clients) await c.untilOnline(40_000);
+          point.resumeMs = performance.now() - tBack;
+          const welcome = f.client.of('welcome').at(-1)!;
+          point.lastInputSeq = welcome.resumed?.lastInputSeq;
+          if (welcome.resumed?.vesselId !== f.vesselId) fail(`the pilot resumed with the seat ${welcome.resumed?.vesselId ?? 'none'}, not ${f.vesselId}`);
+          // 3. No acknowledged input is lost.
+          if ((welcome.resumed?.lastInputSeq ?? 0) < seen.lastAckedSeq) fail(`input ${seen.lastAckedSeq} was acknowledged before the kill; the resumed session holds up to ${welcome.resumed?.lastInputSeq}`);
+          if ((welcome.resumed?.lastInputSeq ?? 0) > seen.sentInputs) fail(`the resumed session holds input ${welcome.resumed?.lastInputSeq}, more than the ${seen.sentInputs} sent`);
+          if (kind === 'reservation') {
+            const w = actor!.of('welcome').at(-1)!;
+            const seatedNow = w.resumed?.vesselId ?? null;
+            if ((point.outcome === 'whole') !== (seatedNow !== null)) fail(`the reservation is ${String(point.outcome)} in the store and the resumed session's seat is ${seatedNow ?? 'none'}`);
+            actor!.stop();
+          }
+          if (kind === 'claim') {
+            const w = claimer!.client.of('welcome').at(-1)!;
+            const seatedNow = w.resumed?.vesselId ?? null;
+            if (seatedNow !== null && seatedNow !== claimer!.vesselId) fail(`the claimer resumed in ${seatedNow}`);
+            claimer!.seated = seatedNow === claimer!.vesselId;
+            point.outcome = claimer!.seated ? 'seated' : 'not seated';
+            if (seen.answered?.ok && !claimer!.seated) fail('the claim was answered before the kill and the seat is not the pilot\'s after it');
+          }
+          // The levers are where the pilot left them: stated again, as a seat does when its link is back.
+          await until('the pilot connected again in the universe', async () => islandOf(await ops(), f.vesselId)?.pilots.some((p) => p.connected) ?? false, 10_000, 100);
+          if (f.player.lastControls) f.player.send(f.player.lastControls, f.client.tickNow()!);
+          // The island steps again (the resume window holds the live clock until it ends).
+          const tStep = performance.now();
+          await until('the island stepping again', async () => (islandOf(await ops(), f.vesselId)?.tick ?? -1) > (mine?.tick ?? Infinity), 90_000, 200);
+          point.steppingAfterMs = performance.now() - tStep;
+          point.destroyed = f.client.of('event').filter((m) => m.event.type === 'partDestroyed').length;
+        } catch (e) {
+          fail(`the point did not finish: ${(e as Error).message}`);
+          // A point that broke leaves the process in an unknown state: bring it up for the next one.
+          const status = (await control('status')).processes as { name: string; running: boolean }[];
+          if (!status.find((p) => p.name === 'game')!.running) await control('start', 'game');
+          await until('the game process active', async () => (await ops()).state === 'active', 60_000, 200);
+          flight?.client.stop();
+          flight = null;
+          claimer?.client.stop();
+          claimer = null;
+        }
+        point.failures = failures.filter((x) => x.startsWith(`seed ${seed} `)).length;
+        write();
+        console.log(`kill point ${JSON.stringify(point)}`);
+      }
+    } finally {
+      clearInterval(pump);
+      flight?.client.stop();
+      claimer?.client.stop();
+    }
+    const lost = points.map((p) => p.lostMs as number | undefined).filter((x): x is number => x !== undefined).sort((a, b) => a - b);
+    summary.flown = points.length;
+    summary.failed = new Set(failures.map((x) => x.slice(0, x.indexOf(' (')))).size;
+    summary.lostMs = lost.length ? { min: lost[0], median: lost[Math.floor(lost.length / 2)], max: lost[lost.length - 1] } : null;
+    summary.outcomes = points.reduce<Record<string, number>>((acc, p) => {
+      const k = `${String(p.kind)}:${String(p.outcome ?? '-')}`;
+      acc[k] = (acc[k] ?? 0) + 1;
+      return acc;
+    }, {});
+    write();
+    console.log(JSON.stringify({ ...summary, points: undefined }, null, 1));
+    expect(failures, `kill points ${FROM} to ${TO - 1}`).toEqual([]);
+  }, 3_000_000);
+});
