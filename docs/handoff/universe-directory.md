@@ -383,6 +383,24 @@ suites through at-head after a commit.
   another package's commits to src/sim in between or of stages 2 to 4 with the switch off (whose statements
   are the old ones by construction) is said by the lane ON THE COMMIT BEFORE STAGE 2 (02238db1, label
   `parent`): its end is stated below when it has ended; if no line states it, it had not.
+- **ENDED, LANE (2): THE ISLAND GATE IN PROCESS WITH THE CADENCE ON (what is committed), on ee535ed1: 3,000
+  SEQUENCES, 0 FAILED. THE NEW COUNTS, AGAINST THE SAME TREE WITH THE SWITCH OFF:**
+  | Count | switch off (the look after every step) | ON (the look at the control tick) | moved |
+  |---|---|---|---|
+  | admissions asked | 10,143,390 | **7,916,972** | -2,226,418 (-22 %) |
+  | reservations asked | 23,201 | **23,104** | -97 |
+  | reservations denied; offers by relation (one per denial) | 5,271; 5,271 | **5,180; 5,180** | -91 |
+  | reservations granted | 17,930 | **17,924** | -6 |
+  | reservations released | 10,107 | **10,104** | -3 |
+  | operations; simulated seconds; vessels; U5 pairs; reservations committed; attaches asked; commits asked; overlaps ended; every jump, rate, link, hold and reply asked | 120,000; 565,061; 28,937; 390; 4,073; 14,184; 6,141; 202 | THE SAME | 0 |
+  WHAT MOVED IS WHEN A HOST UNDER `run` ASKS: a stepped island asks its admissions and its reservations once a
+  control tick, not after every step (the admissions of an island on rails or at rest are asked as before:
+  hence a fifth fewer, not three quarters). An island of another clock that asked again for a reservation it
+  had been denied between two control ticks asks, and is denied and offered, once where it was up to four
+  times (-91); six grants and three releases fewer are copies that came inside an armed margin and left it
+  again within one control tick (asked, granted and released between two looks before; not seen now: a copy
+  is Armed, on its conic, and nothing touches it there). NO VESSEL, NO U5 PAIR, NO COMMIT AND NO OPERATION
+  MOVED, and no sequence failed an invariant.
 
 
 
