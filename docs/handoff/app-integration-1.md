@@ -147,6 +147,23 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
      src/render/sky/feature.ts waits for the user).
   F. The two 50 ms first frames (item 2b); the budget columns' overs to their owners or the columns restated.
 
+  RUN a3 / k3, THE FINAL STATE (pages of 472fcd8b: every commit of this builder to 8974d81f with the lead's
+  18926bbe and terrain-render's round 2 in it; the dev server): THE MENU'S FLOWS AND THE BLOCK PAGES 6 OF 6
+  (M1 by keyboard, M2 leave and resume, M3 the boot and the tabs, M4 by mouse through Practice with every
+  server refused; a phone, no WebGPU), THE CALIBRATION 2 OF 2 (the clean profile: Ultra, begun 3.2 s after the
+  key, 36.3 s, read back in flight; the change on Settings' screen is Medium at 1.6 MP and the player's own,
+  reset, flown again in 33.8 s; the ballast: 1.2 MP at Ultra, confirmation 8.07 of 11 ms, in flight on the pad
+  the interval's median 16.66 ms, p99 18.27, the longest 18.4, none of 33 ms, GPU p95 7.45 ms, the clock
+  60.00 Hz). The transit: 378 frames, the worst 16.9 ms. The title's key to the turntable's craft: 38 of 81
+  intervals of 33 ms or more at 1280 x 720 (the heights behind the key: request -33). The menu's boot 18.6 s on
+  that run (other builders' jobs beside it). ON THE LEAD'S 18926bbe (a craft left behind is no LOD observer for
+  a far camera): THE TRANSIT'S ARRIVAL SHOWS NO COARSE GROUND in these flows - `flight-handover`,
+  `practice-flight` and `flight-resumed` have the apron, the scrub and the coast at full detail under the stack
+  (looked at: out/scratch/app-integration-1/sheets/b3-a3-01.png); the menu's orbit view did not rely on the
+  pad's presentation vessel for the pad's ground (the turntable's camera is itself at the pad, and a transit's
+  dive loads the ground as it comes down; the transit's `ground` gate is the session's disc). Not looked at on
+  the production page at 50 Mbit/s, where the dive is the first time the pad's tiles are asked for.
+
   REQUESTS OF THIS BUILDER: -27 (the terrain's hooks per phase: with terrain-render's builder), -28 (by owner:
   the vehicle's with cold-start builder 2, the session's with contact-docking's builder 5, the core's with a
   builder to come, the sky's behind the flare change, the effects' with the vfx round), -29 (the shell's plate:
