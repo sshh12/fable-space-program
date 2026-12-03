@@ -27,16 +27,32 @@ they stood before the commit named, single files or single seeds, outside the ga
 | 8 [12] | `correctionSizes` and `reported` grow without bound | CURED | 11a57237 | `tests/unit/client/replica.test.ts`, a new case on both copiers and both strides: 542 corrections, 512 sizes kept (`CORRECTION_SIZES_KEPT`), the largest of all kept apart (`ReplicaStats.correctionMax`); the control state of a vessel that is no member any more is let go; `PredictingReplica.held()` |
 | (lead) | `controlPoint { partKey }` from a network session (request server-persistence-14); `armPort` and `undock` were not mapped either | BUILT | 039f659d | `tests/unit/client/docking.test.ts`, the three commands behind a 150 ms link on the mated ferry: the control part `t-dock-tandem/capsule` -> `t-dock-tandem/port` on the server's helm and in the picture, the port disarmed then armed, the undock parts the pair. The harness's server takes the three as the shard does (4d0f6f94) |
 
-THE FINAL PROOFS, ON 7551e949 (the last commit that changes the package's tests; the client's code is b3e7012a's;
-every commit after it is this file or a request's). Each through `node tools/dev/heavy.mjs --class=cpu -- node
-tools/dev/at-head.mjs --commit=7551e949 -- <command>`, one at a time (`out/scratch/netcode-client-b8/final.sh
-7551e949` is the list); logs and reports in `out/scratch/netcode-client-b8/`, each named with the commit. The
-tree of 7551e949 holds contact-docking's 4565507d (the grinding pair: a piece of debris in a lasting contact is
-told when it has left its tolerance), 3a66d9f1 (the island's bytes of version 2: retired ids, `craftId`),
-2206abb1 and e6726150, the server's da2614a7 (a member let go is told whole) and 4d0f6f94, and the universe's
-a7ba3fed (`followOut` on by default).
+THE FINAL PROOFS, ON 685fb870 (the last commit that changes the package's code; every commit after it is this
+file or a request's). Each through `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs
+--commit=685fb870 -- <command>`, one at a time (`out/scratch/netcode-client-b8/final.sh 685fb870` is the list);
+logs and reports in `out/scratch/netcode-client-b8/`, each named with the commit. The tree of 685fb870 holds
+the universe's 39fdadd1 (an event says `provisional` until the call that made it is durable) and 8f5849aa (the
+retired ids travel with a vessel that changes islands), contact-docking's 4565507d (the grinding pair: a piece
+of debris in a lasting contact is told when it has left its tolerance), 3a66d9f1 (the island's bytes of version
+2: retired ids, `craftId`), 2206abb1 and e6726150, the server's da2614a7 (a member let go is told whole) and
+4d0f6f94, and the universe's a7ba3fed (`followOut` on by default).
 
-BEING FLOWN: the table is written here when the list has run. WHAT WAS FLOWN BEFORE IT AND IS NOT THE FINAL COUNT:
+THE PROVISIONAL EVENT AND THE FRESH ISLAND (685fb870; request netcode-client-6, resolved in its file): the client
+clears a provisional event BY THE ORDER OF ARRIVAL (a `durable` that arrives after it and names its tick or a
+later one); the link store's `durableTick` never covers an event that is still provisional; A FRESH ISLAND THAT
+STANDS BEFORE WHAT WAS SAID PROVISIONALLY TAKES IT BACK: what still waited is never shown, a craft that was shown
+destroyed is on screen again with its pilot aboard, the view is told `resynced` with the cause 'island' once,
+and the feed has a line that names what did not stand; the server's `notice` is a line of the feed
+(`tests/unit/client/provisional.test.ts`, 3 cases). THE ANSWERED COMMAND IS EXECUTED WHEN THE STREAM HAS COME TO
+ITS TICK, AN OPERATION OR A FRAME (692d214c: waiting for the frame alone asked for the island in three staging
+runs of the thousand on 7551e949, seeds 0, 270, 549).
+
+BEING FLOWN: the table is written here when the list has run. WHAT WAS FLOWN BEFORE IT AND IS NOT THE FINAL COUNT
+(the lists on 1e49ca00 and on 7551e949 were stopped for the stream's changes; on 1e49ca00, the tree before
+4565507d: the stated-pose stream's seeds 0 to 999 and both streams' seeds 1000 to 1251 and 2000 to 2251, 0 with
+a fault; on 7551e949, the tree with 4565507d: both streams' seeds 0 to 999, 0 with a fault of the line, 0
+reversals, AND THREE STAGING RUNS OF THE COMPACT STREAM THAT ASKED FOR THEIR ISLAND, cured in 692d214c; members in
+contact 318,435 samples on the compact stream, 1.2 % further than their tolerance, NO SLIDE on either stream):
 the unit suite on 039f659d, both streams, 31 files, 312 passed, 2 skipped; the compact stream's seeds 0 to 999
 on 039f659d: 0 reversals, the own craft's line held in every run, 4 runs red (66, 123, 228: my own parts count,
 restated in 3b5ea337; 807: the answered command, cured in b3e7012a); the stated-pose stream's seeds 0 to 999 on
@@ -51,6 +67,17 @@ all and within 100 m of the pilot's craft) to be named from the ranges. "No fram
 member's contact outcome" is said to be about an outcome THAT IS DUE where it is counted (`OutcomeOrder`).
 
 MISSES AND DEPARTURES OF BUILDER 8, FIRST:
+- THE CURE OF SEED 807 ASKED FOR THE ISLAND IN ITS FIRST FORM (b3e7012a waited for the server's frame alone; a pump
+  says a tick's operations before its frame, and an outcome of the piece a staging made found no such member:
+  three staging runs of the compact stream's thousand, where none had asked before). Found by the range on
+  7551e949, cured in 692d214c.
+- TWO OF MY LISTS RAN SIDE BY SIDE IN THE CPU GATE FROM ABOUT 22:25Z TO 23:10Z ("one heavy command at a time" broken):
+  a list I had stopped lived on (stopping the task did not end its shell) while the next one flew. Both were
+  ended by hand; the list now ends on a stop file.
+- EVERY `notice` OF THE SERVER BUT 'recovering' WAS DROPPED BY THE CLIENT until 685fb870 (no store of the contract
+  took it): a drain, a keep-out, a rolled-back flight were never shown. They are lines of the feed now.
+- A WORKER OF THE SERVER KILLED UNDER A FLYING NETWORK SESSION IS NOT FLOWN END TO END: the cases of
+  `provisional.test.ts` hand the session the messages in the order a server says them.
 - A REVERSAL THE PACKAGE'S OWN COUNT DID NOT SEE, FOUND ONLY BY THE THOUSAND SEEDS OF THE FINAL STEP (seed 807: pieces
   parted and rejoined for four frames; the session counted 0 reversals because the command was confirmed). Cured
   in b3e7012a at a price that is the lead's to accept: a staging under the presentation rule appears about 0.1 s
