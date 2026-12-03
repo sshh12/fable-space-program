@@ -12,6 +12,13 @@ snapshot); a moon is an attractor child of the home body (`moonsOf`, `homeMoonId
 
 ## 0. STATE (the newest line is the truth)
 
+- **2026-12-02 21:20 local, BUILDER 2: DECISION 2 (THE FRAME'S BODIES BY ROLE) IS BUILT AND COMMITTED
+  (0ea4e4e2); decisions 3 and 5 and the proof are not.** Headless: the three-body library packs every frame
+  uniform to the bit as before (114 frames, section 8); on the activated layout (`act2`, refreshed from the
+  working tree) the presentation suites are 715 of 715 with the three red tests green. QUEUED NOW, the first
+  browser batch of this package: the image gate on the live tree, on the pages of 0ea4e4e2 (decision 2 alone;
+  it is flown again after decisions 3 and 5). No other batch is queued.
+
 - **2026-12-02 20:45 local, THE BUILDER'S CONTEXT IS PAST THE HALF (by its own estimate near two thirds): a
   successor is wanted for the lead's five decisions and for the whole browser proof.** Everything below is
   committed (3fed059c, 304ad885, 1fac24b7, 66a31a0d, 2228e58d and the commit of this file); the live tree is
