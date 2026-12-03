@@ -8,6 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, builder 4 (section 11 is builder 4's; where it differs from 1 to 10, 11 is right). **241731b6: THE
+  ISLAND'S STATE COPY** (request island-core-12): `Island.saveState(into?)` / `Island.restoreState(state)`. THE
+  CLIENT'S RING MOVES ONTO THIS COMMIT (11.1 says how; `tests/unit/sim-island/stateRing.ts` is the ring as code).
+  A nine-part vessel: save 1.44 us, restore in place 2.10 us (the codec 61.8 and 58.7); ten: 13.1 and 11.6 (492.6
+  and 321.2); a 38-part vessel 3.92 and 3.40 (the architecture assumed 8 to 9). A state is of ONE SHAPE of the
+  island and is REFUSED on another (`IslandStateError`, nothing changed): across a structural operation the
+  holder keeps the island's bytes of the shape.
+
 - 2026-12-03, builder 3, AT THE STOP (section 10 is builder 3's; where it differs from 1 to 9, 10 is right).
   **319117c1 and 3f1934ea: THE FIRST BURST OF A BREAK-UP IS TOLD IN THE STATE FORM** (`Island.compactOutcomes`
   only; with it off every byte of the stream is as before): the island's twins follow the step's `split` and
@@ -750,3 +758,114 @@ are in it and green. Nothing red is this package's.
   runner resolves vitest in the export's own node_modules), with `src/sim` clean at 3f1934ea.
 - The client's traces (`b7-trace.ts`) and the 100 seeds were flown by this builder on its own commits through
   `heavy.mjs` and `at-head`, with the client builder's tools and harness as committed (0be3d094, fdde4338).
+
+## 11. BUILDER 4 (2026-12-03): the island's state copy, and what is left
+
+`src/sim` only (`island/state.ts`, `vessel/state.ts`, `island/island.ts`, `island/api.ts`, `contact/pass.ts`),
+`tests/unit/sim-island`, `tests/unit/docking`, `tools/sim`. No default host is changed by 11.1: two new
+methods, and nothing calls them.
+
+### 11.1 `Island.saveState` / `Island.restoreState` (request island-core-12; commit 241731b6)
+
+```ts
+saveState(into?: IslandState): IslandState      // a read; `into`: a state no longer needed, written again
+restoreState(state: IslandState): void          // throws IslandStateError; the state is not consumed
+interface IslandState { readonly tick: number; readonly shape: IslandShape; readonly numbers: number }
+interface IslandShape { readonly bodyId: string; readonly vessels: readonly VesselShape[] }
+sameIslandShape(a: IslandShape, b: IslandShape): boolean
+class IslandStateError extends Error { problem: 'structure' | 'foreign' | 'midStep' }
+```
+
+- **WHAT IS IN A STATE**: everything `encode` writes that is not the island's shape. The tick, the rate, the
+  pending merge tick, the rails-warp flag, the reference orbit; of every member the island's items (mode and
+  tier, attendance, the helm's pilot, the tick of birth, the revision, the watch, regime and track flags, the
+  coast time, force-integrate, near-other, the admitted head, the reservation, the conic and its event) and its
+  vessel (`src/sim/vessel/state.ts`: THE VESSEL CODEC'S FIELDS IN THE CODEC'S ORDER less the shape: the helm, pose
+  and rates, age, SAS, the switches, the controls applied, hold and anchor, the surface state, the mass
+  properties, the air, the loads, the sun sample, the contact summary and timers; of each craft the owner, the
+  tick it joined, the stage stack's place and timers, the lend policy, the pending actions; of each part the
+  resources, temperatures, shielding, stress, dose, every module's state and runtime; the probes, wet spheres
+  and wakes; the labels); the nascent pairs, the clearing pairs, THE CAPTURE ITEMS WITH THEIR STATE BYTES AND
+  THREE TIMERS (the soft capture's clamp and age, the dwell, the cooldown, the strain of a link); the seats
+  with their latched controls, hold, reference and open latch; the queued inputs. Numbers in ONE `Float64Array`
+  per state (1,052 for a nine-part vessel, 4,086 for 38 parts), strings and shared values by reference.
+- **THE RULE FOR A STRUCTURAL OPERATION: A STATE IS NOT CARRIED ACROSS ONE; IT IS OF ONE SHAPE AND REFUSED ON
+  ANOTHER.** The shape is the frame body, the member ids in slot order, and of each member the part set (the
+  instance ids, definitions, tree, stage groups, panels AND WHERE EACH PART STANDS IN ITS VESSEL), the craft
+  ids and the links. A stage, a break, a destroyed part, a dock, an undock, a member that comes or goes, a
+  whole member taken with other parts, a hand-over to another body make another shape. `restoreState` holds
+  the state's shape against the island BY CONTENT before it writes anything and throws `IslandStateError`
+  'structure', the island unchanged (tested: the hash stands). THE HOLDER'S SHARE: `IslandState.shape` is THE
+  SAME OBJECT as the island's last save's for as long as nothing structural was done; when a save shows another
+  object the holder takes `island.encode()` once and keeps those bytes for every state of that shape; a restore
+  that is refused decodes them and puts the state onto that island (the shape is content: the island decoded
+  from bytes of the shape takes every state of it; it then names the state's own shape object at its next
+  save). `StateRing` of `tests/unit/sim-island/stateRing.ts` is exactly this in 60 lines, and is what every
+  proof below flies on. EVERYTHING THAT IS NOT STRUCTURE IS IN THE STATE and needs no bytes: a command (a stage
+  that only lights an engine, a port armed, SAS, the legs), an input (a seat, the helm, a timer), a pose, an
+  outcome in the state form, a whole member of the same parts, a hold made or released, a canopy that opened.
+- **WHAT A RESTORE LEAVES BESIDES THE STATE IS WHAT A DECODE LEAVES** (so that the two are one island from there
+  on). THE TWINS OF THE STATE FORM AND WHAT IS DUE OF A CONTACT ARE NOT IN A STATE: a predicting island has none
+  and does nothing about them; an AUTHORITATIVE island that is restored drops every twin and every outcome not
+  yet written, as a decode does (its replicas are sent the island, or told `replicaLost` member by member).
+  Dropped or made again as well: the receipts brought forward, the island's memory of its own operations of
+  its last step (`applyReported` then knows its own copy by the state, as on a decoded island: 1.4 of
+  island-core), a predicting island's nascent pairs before its own upkeep, the previous pose of the
+  presentation, the Armed tier's schedule, AND THE PAIR PASS'S RECORD OF THE TICK UNDER WAY (`PairPass.forget`:
+  the pass keeps nothing between ticks but knows a tick by its NUMBER; an island put back to a tick it has
+  stepped from is another state at the same number: found while reading for the copy, not by a red test).
+  Left as they are: the mode, `recordOps`, `compactOutcomes`, the pair hook, the counters, the terrain's
+  requests, hints and holds, the members' environments.
+- **THE STRUCTURE CACHE** is kept at a restore exactly when the vessel still has THE VERY CACHE OBJECT the state
+  was taken under (sim-vessel's own rule of `capture.ts`: every change of what the cache derives from, the part
+  set, the crew alive, the clamps, the shielding, replaces the object); else it is dropped and made again by
+  the next step from the restored state, as a decoded vessel's is (34 us for nine parts with that step, where
+  the in-place restore is 2).
+- **THE PROOF, THE CODEC'S OWN** (put back, the island's bytes are the bytes of that point; given the calls
+  again BESIDE THE ISLAND DECODED FROM THOSE BYTES, the two answer alike at every call: the return, the events
+  and operations, the members, the hash):
+
+| Lane | Mode | Rollbacks (in place / through the shape's bytes) | Calls or ticks given again | Differences |
+|---|---|---|---|---|
+| THE ISLAND'S FUZZ SEQUENCES (`decoded.test.ts`: 7 configurations x 3 seeds x 130 calls: Armed members, a pair in the contact regime, a cluster, burns, an SOI edge with its hand-over, the star at 1 and 30 AU; inputs of every kind, operations, vessels put in and taken out, merges ahead, rails advances) | authoritative | 2,567 (2,009 / 558) | 10,093 calls, each also as the never-encoded island first answered it | 0 |
+| island-core's 40 seeded entries (capsules and 42-part stacks that break up in the air, stage commands, the state form on every second seed) with the replica on a ring (`stateCopy.test.ts`) | predict | 2,065 (1,945 / 120) | 12,787 ticks | 0 |
+| a ferry that comes to rest against a station (`tests/unit/docking/stateCopy.test.ts`) | authoritative, the state form on | 127 (127 / 0) | 835 ticks | 0 |
+| a crash at 10 m/s, and the same on a replica | authoritative; predict | 104 (102 / 2); 104 (102 / 2) | 698; 675 ticks | 0 |
+| a soft capture to its hard dock, the assembly, the undock, the cooldown (rollbacks forced across the dock's and the undock's ticks from both sides), and the same on a replica | authoritative; predict | 484 (477 / 7); 503 (496 / 7) | 3,181; 3,332 ticks | 0 |
+
+  And by itself: EVERY LEAF OF A VESSEL (`vesselLeaves`, which knows nothing of the copy's hand-written lists)
+  and every string and null a copy holds, changed on a second vessel of the shape and put back: one vessel
+  leaf for leaf and in the codec's bytes, for the stack on its clamps, the upper stack burning, the capsule, a
+  ferry and a station with their ports (a field the copy forgot is a leaf that stays changed); the island's
+  own items; the refusals. `npx vitest run tests/unit/sim-island/stateCopy.test.ts
+  tests/unit/docking/stateCopy.test.ts tests/unit/sim-island/decoded.test.ts`.
+  ONE FAULT THE PROOF FOUND IN THE FIRST FORM: the tick a craft JOINED is not shape (a piece that a replica made a
+  tick after the server's is put right by a whole member of the same parts with another tick): it is state now.
+- **COST** (`node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/stateCost.ts`; medians, microseconds, one
+  core, a predicting island stepped between two measurements; the mission vehicle with six stages gone is the
+  nine-part craft of the request's table, with one gone the 38 parts of ARCHITECTURE 13.5):
+
+| island | `saveState` into a state written again | `restoreState` in place | `encode` | `decodeIsland` | a predicting step |
+|---|---|---|---|---|---|
+| 1 vessel of 9 parts | **1.44** | **2.10** | 61.8 | 58.7 | 4.7 |
+| 2 vessels of 9 parts | **2.64** | **3.20** | 98.0 | 83.3 | 8.2 |
+| 10 vessels of 9 parts | **13.1** | **11.6** | 492.6 | 321.2 | 38.6 |
+| 1 vessel of 38 parts | **3.92** | **3.40** | 168.1 | 101.5 | 8.8 |
+
+  THE ARCHITECTURE'S 8 TO 9 us FOR A 38-PART VESSEL IS MET (3.9 and 3.4). The breakdown: the walk of the vessel
+  alone is 1.25 us to write and 0.85 to read for nine parts (1,006 numbers: about a nanosecond a number); the
+  rest of a one-vessel island's 1.44 and 2.10 is the island's items, the shape's check (a pointer pair per
+  member while nothing structural was done) and, at a restore, the lists that follow the modes. NO ALLOCATION
+  PER SAVE into a state that is written again; a NEW state costs its array (4.0 us for nine parts, 12.4 for
+  38): a ring recycles the states it drops. A restore allocates only where the state has an object the vessel
+  has not (a hold direction, an anchor, a sun sample that changed, a capture item).
+- **FOR THE CLIENT'S BUILDER** (`IslandCopier` of src/client/net/replica.ts): `copy` = `island.saveState(recycled)`
+  with the bytes of the shape as `StateRing.save` takes them; `restore` = `StateRing.restore` (in place, or
+  decode the shape's bytes and restore onto them; `held.dispose()` only then); `ofBytes` = a copy that is its
+  bytes alone. A STATE HAS NO BYTES: `bytes(copy)` (the harness's hashes, `checkSlow`) is an `encode` of an
+  island at that state, 62 us a nine-part vessel, so it is taken when asked for and not at every copy. The
+  names are in a state; a decoded shape's bytes carry them too (`encode()` with names, as the ring takes them).
+- **NOT FLOWN ON THE COPY**: the ground of an AWAY body (the island's hold of a body and its terrain requests are
+  left as they are by a restore and asked again by the next step; `decoded.test.ts`'s two away-body flights are
+  not on the ring); a restore inside a rails advance's landing sequence other than the fuzz's; the client's
+  own suites and flights (src/client is not this builder's).
