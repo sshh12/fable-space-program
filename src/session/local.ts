@@ -90,6 +90,12 @@ export interface LocalSessionOptions {
    * MUST KEEP CALLING `advance` while a launch is pending. Absent (the default): no slices, the whole launch in
    * the request's own turn; a caller that awaits a launch without advancing (a test, the headless runner)
    * leaves it absent.
+   * THE SLICES, IN ORDER (round 4): the vehicle's analysis (two, none with `vehicleFacts`); once the ground under
+   * the pad is in, the terrain authority's bound by place under the pad (one); the disc's list of tiles (one, no
+   * vertex); the surface, `launchSliceVertices` vertices each; and THE SEAT, in the turn of the look that finds
+   * the surface whole: the craft placed at that tick, entered, seated and settled, and the request answered.
+   * Nothing of a launch is left for the frames after its answer: the first snapshot with the craft builds the
+   * craft's own view and nothing of the terrain's.
    */
   launchSliceVertices?: number;
 }
@@ -186,7 +192,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * spawn ran in the caller's task, half a second in a browser, of which the collision surface under the pad
    * was the greater part). THE BUDGET OF A SLICE IS COUNTED IN WORK, NEVER IN TIME (the session reads no clock
    * and sets no timer: PACKAGE_RULES 4): `launchSliceVertices` vertices of that surface (the terrain's own
-   * count budget, `prewarmCollision`), or one vehicle's analysis. ONE SLICE IS DONE PER CALL OF `advance`: the
+   * count budget, `prewarmCollision`), or one vehicle's analysis, or one question of the terrain authority that
+   * it answers in one piece (its bound by place; the list of the disc's tiles). ONE SLICE IS DONE PER CALL OF `advance`: the
    * frame loop that calls it gives the launch its turns, so the same sequence of calls gives the same sequence
    * of slices and the same tick of the seat on every machine. Infinity (the default): no slices, the whole
    * launch in the request's own turn, as it always was; a caller that awaits a launch without advancing (a
@@ -1943,11 +1950,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         // began with nobody in it has asked it at its start for the body of its site (`initialiseEmpty`).
         if (!(await breathe())) return no(WITHDRAWN);
         this.frames.memberSurface(first.bodyId, dirFixed);
-        // (`whole`: the look before this one found nothing missing, so this one was a look and no work.)
+        // (`whole`: the look before this one found nothing missing, so this one was a look and no work. THE FIRST
+        // LOOK EVALUATES NOTHING: the authority lists the tiles of the disc and takes its memo there, a piece of its
+        // own - with the first vertices behind it, it was the largest slice of a first launch.)
         let whole = false;
-        for (let guard = 0; guard < 1 << 20; guard++) {
+        for (let look = 0; look < 1 << 20; look++) {
           if (!(await breathe())) return no(WITHDRAWN);
-          const missing = this.frames.terrain.prewarmCollision(first.bodyId, dirFixed, radius, this.launchSliceVertices);
+          const missing = this.frames.terrain.prewarmCollision(first.bodyId, dirFixed, radius, look === 0 ? 0 : this.launchSliceVertices);
           if (missing === 0 && whole) break;
           whole = missing === 0;
         }

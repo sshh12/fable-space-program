@@ -145,8 +145,10 @@ describe('a launch in slices (one slice per advance) and a launch in one turn', 
     const real = await createRealTerrain(defs);
     // What the session asks of the terrain authority, in order (a warm-up by its centre and radius as bit patterns, and what it left missing).
     const asked: string[] = [];
+    const budgets: number[] = [];
     const terrain = Object.create(real) as typeof real;
     terrain.prewarmCollision = (id, dir, radius, maxVertices) => {
+      budgets.push(maxVertices);
       const missing = real.prewarmCollision(id, dir, radius, maxVertices);
       asked.push(`warm ${id} ${bits(dir.x)} ${bits(dir.y)} ${bits(dir.z)} ${bits(radius)} ${missing === 0 ? 'whole' : 'missing'}`);
       return missing;
@@ -177,6 +179,12 @@ describe('a launch in slices (one slice per advance) and a launch in one turn', 
     expect(warm.filter((a) => a.endsWith(' whole')).length).toBe(2);
     // The warm-ups follow that question one after the other: nothing is warmed about the craft that was seated.
     expect(launch.slice(1, 1 + warm.length)).toEqual(warm);
+    // The first look evaluates nothing (the authority's list of the disc's tiles is a slice of its own); every other one the slice's count.
+    expect(budgets.length).toBe(warm.length);
+    expect(budgets[0]).toBe(0);
+    expect(new Set(budgets.slice(1))).toEqual(new Set([1024]));
+    // One slice per question: the bound, then the looks at the surface.
+    expect(sliced.launchSlices).toBe(1 + warm.length);
     // THE SAME CRAFT as a launch in one turn that is asked at the tick this one was seated at.
     const whole = await universe();
     while (whole.tick < sliced.tick) whole.step();
