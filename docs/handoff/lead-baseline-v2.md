@@ -2207,6 +2207,16 @@ recorded group is in the manifest's commit named on the next line):**
   record step refuses: `gate.cureStop`); the pictures are kept in `gate-actuals/`; the lead is told.
   THE EXPOSURE PROBES ARE STARTING (they record nothing; about 9 minutes), then the budget comparison and
   the wire's round trip (they record nothing either).
+- 17:34: the probes ended (pages of 76105494 and of bc3956ed, both under Chrome 158; the old commit draws
+  the six references to the bit, HEAD the gate's captures to the bit). `ocean-climb-20km` IS EXPLAINED: its
+  exposure moves from EV100 15.10600 to 15.10649, and WITH THE EXPOSURE PINNED on both commits the cloud
+  banks are one picture (0 of 66,000 and 0 of 22,446 pixels differ where 32,875 and 8,773 did) and the sky
+  too (1 of 167,680 where 12,486 did). `ocean-climb-2m` EV100 10.84 to 12.12, `ocean-climb-200m` 11.23 to
+  12.18 (pinned, their skies differ in 0.6 and 0.5 % of the pixels by one level: the veil); `splashdown`,
+  `parachute-descent` and `ocean-climb-400km` keep their exposure to the last digit. THE LEAD'S WORD OF
+  17:30: ALL THREE GROUPS ARE RECORDED (the 17 sea views; the 3 sea views with the HUD; the six others as
+  an environment re-record under Chrome 158), in a second batch after this one. THE BUDGET COMPARISON IS
+  STARTING in this batch (about 20 minutes), then the wire's round trip; nothing is recorded by either.
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands
