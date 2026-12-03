@@ -1782,9 +1782,13 @@ around every step). NOT THE SEAT'S, STILL THROWING after such a step: `this.view
   own commit, so that it can be taken out alone.
 - `tests/unit/session/seatVacant.test.ts` was corrected once by a script (five replacements) while it was new
   and untracked: the order is the Edit tool only; nothing tracked was touched that way.
-- Scratch of this round: `out/scratch/contact-docking/b6-*` (the export tool and the export of 06b7bd9d with its
-  junction to data/tiles: remove it with `node out/scratch/contact-docking/b6-export.mjs --remove 06b7bd9dc356`,
-  never by a recursive delete; the cost tables, the profiles, the collector's trace, the digests, the gates).
+- Scratch of this round: `out/scratch/contact-docking/b6-*` (the cost tables, the profiles, the collector's
+  trace, the digests, the gates, the grinding pair's tool; `b6-export.mjs` makes an export of a commit with a
+  junction to data/tiles for a BEFORE of the cost tool or the digest, and removes it again with `--remove <sha>`,
+  the junction first: the export of 06b7bd9d this round used was removed at the stop).
+- AT THE STOP (2026-12-03): eleven commits, ac880bbf to 109f3c82; nothing of this package is uncommitted; the
+  at-head gate on 2206abb1 (session, universe, server, net, client, docking, sim-island): 215 files, 211
+  passed, 2 skipped, the 2 reds of the export and no other.
 - docs/requests/contact-docking-2.md (the universe's F13, against this package) is NOT ANSWERED IN THE FILE: F13
   has it modified and uncommitted. Its section 1 is e6726150 (the pilot at the helm; the passenger is 13.6 item
   1), its section 2 is 2206abb1, its section 3 is 13.6 item 1.
