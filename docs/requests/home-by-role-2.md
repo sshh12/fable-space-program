@@ -56,7 +56,12 @@ swap from frame to frame, the frame indices of the bodies move when the set chan
 `bodyIndex`, an atmosphere layer, the cloud shadow's body), and the Hapke table is rewritten at each change.
 Not reachable today; the design is item 2's.
 
-## 4. The sky takes at most 16 far images, in the snapshot's order (to sky-lighting)
+## 4. The sky takes at most 16 far images, in the snapshot's order (to sky-lighting) - DONE, 5e899a31
+
+(2026-12-03, the fix round after review 1 of bodies-activation, finding 3, on the lead's word: the sixteen are
+the sixteen brightest at the camera, `brightestFarImages` of src/render/sky/photometry.ts;
+tests/unit/sky/farImages.test.ts and tests/browser/sky/farImages.spec.ts hold it. What is left for sky-lighting
+is the count itself, should sixteen ever be too few, and item 5.)
 
 ### Problem
 src/render/sky/feature.ts: `MAX_IMPOSTORS = 16`, filled in the order of the bodies it walks (the snapshot's:

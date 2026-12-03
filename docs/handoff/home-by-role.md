@@ -530,3 +530,87 @@ after the other; on the activated layout through bodies-activation's object and 
    the frame has no albedo grid): lead notes for those packages, none blocks the activation.
 3. For bodies-activation: its list of expected failures loses this package's three; the terrain guard's two
    (the lead's recorder, `--record-guard`) are what stands between its gate and green.
+
+## 10. THE FIX ROUND AFTER THE INDEPENDENT REVIEW (2026-12-03; one builder; docs/qa/v2/bodies-activation.review-1.md)
+
+The review's verdict: WAVE 5 MAY BUILD ON THE LIVE 32, WITH CONDITIONS; no blocker; nothing moves the original
+mission or its pictures. The lead's seven decisions, as built. `git log --oneline --grep="review fix round"`.
+
+### 10.1 Each finding: cured (the commit, the test), or a request to its owner
+
+| Finding | What was done | Commit | Held by |
+|---|---|---|---|
+| 1 MAJOR, the map's occluders | `scene.occluders` is ordered by what can hide a line of the view: THE VIEW'S SYSTEM (the frame's body, its ancestors, the star, its attractor children: `viewSystem` of src/map/bodyOrbits.ts), then the ghosts, then every other body, in each the one that looks largest first (`orderOccluders` of src/map/occlusion.ts). The line shader still takes the first 16; the CPU twin still walks all. On three bodies the same set | 12345c27 | tests/unit/map-view/occluders.test.ts (5): the shader's list against the twin for a real session in a low orbit about the home body, the last planet of the snapshot (Venus), the body with the most moons (Saturn) and the first moon past the count (Charon), each with more than 100 of 360 points hidden and 0 by the snapshot's order where the body stood past the count; at EVERY body of both libraries; behind a ghost |
+| 3 MAJOR, the sky's far images | THE 16 FAR IMAGES ARE THE 16 BRIGHTEST AT THE CAMERA (the illuminance each image is drawn with, the eclipse in it; equal ones by id): `brightestFarImages`, `MAX_FAR_IMAGES` of src/render/sky/photometry.ts, called from `prepareImpostors` of feature.ts (the lead's word for that one place). The chosen keep the snapshot's order, so a frame with no more candidates than images is as before to the bit | 5e899a31, 224dcef6 | tests/unit/sky/farImages.test.ts (2): a year from the home pad every 20 minutes, the camera at each body the eye could see in turn: Venus 12,876 samples above the horizon, left out by the snapshot's order in 6,281 (49 %), by the brightest in 0; Mercury, Mars, Jupiter, Saturn, the Moon, Uranus (left out 1,988 of 14,360 before) and the Galilean moons never. tests/browser/sky/farImages.spec.ts: the look (10.4) |
+| 4 MAJOR and 6 MINOR, data/staged | THE SECOND COPY OF THE LIBRARY IS REMOVED: the 68 files of data/staged/bodies, terrain and render, each the live file of data/defs to the byte (compared on disk and by blob id). Every reader reads data/defs by itself: `loadLibraryOver()` with no root and the fleet's `stagedLibrary()` ARE the live library (the 32 test files that call them were not edited), the four away-body suites of terrain-core, tools/bodies' bounds and surface tools, the generator and its validator (the generator's output IS data/defs/bodies and data/defs/terrain: `generate.mjs --check` holds the live files), tests/unit/bodies, planet-bake. activate.mjs keeps what a later data step needs and says what in its header (the dry run on the working tree's data/defs, the gate, a staged step where the lead wants one gated before it is live, the window) and REFUSES in the repository when data/staged or data/defs holds anything uncommitted (finding 6). **NOT REMOVED, AS THE LEAD'S CONDITION SAYS (not the live file to the byte): data/staged/credits.json and data/staged/sites/{ka-lae,madrakah}.pads.json: request home-by-role-5** | 95eea48b | tests/unit/solar-system/libraryState.test.ts (7): the one library, and that the three loaders the suites call are the live one field for field |
+| 5 MAJOR, the window | The allowed trees are what is TRUE: `docs/`, `labs/net/`, `tests/net/`, `tests/unit/server/`, `tests/unit/client/`. `server/`, `src/net/`, `src/client/`, `deploy/`, `tests/unit/net/` leave (31 files of src/net, deploy and tests/unit/net are imported by the gate's test files; the boundary test, a suite of the gate, walks src/ and server/). The import closure is derived from the files (`gateImportClosure` over `GATE_SUITES`, which gate.mjs takes its list from) and the activation refuses a commit that touches a file of it whatever its tree. ON 2026-12-03 THE REPOSITORY'S OWN WINDOW HELD TWO COMMITS, BOTH docs/ ONLY (70623c43, cd11dfca): no commit of the repository was wrongly accepted; the one the false sentence accepted was the review's made-up commit to `deploy/local/bucketStandIn.ts` in a scratch repository, refused now. Every gate flown on the live tree since (the 2,389 passed among them) is of a later commit that holds everything before it | 1b83facf | tools/bodies/lib/gateWindow.test.ts (12): no file of the closure in an allowed tree; no allowed tree under a walked one; the review's case refused |
+| 7 MAJOR, the suites of no gate | (a) `src/core/defs/loader.test.ts:54` by role (the root is the star; red since a08688f8) and its count of wall timers (twelve since protocol 5); `tests/browser/map-view/map-view.spec.ts:257` and the eight other lines that found the Moon by its place (the map lab states `window.__mapLab.home` by role; real-planet.spec.ts and sky.perf.spec.ts take the home body's first attractor child from the page's definitions); terrain-render's selection.test.ts has its own limit of 180 s. The pads' two reds: request home-by-role-5. headSnapshot.test.ts needs the repository: on the gate's list of exclusions. (b) THE WHOLE-REPOSITORY HEADLESS GATE, `npm run gate:all` (tools/dev/gate-all.mjs): 10.3 | 95eea48b, ee3b1c98, 8b9843f1 | the gate itself |
+| 8 MINOR, the zoomed-out map under the star's glare | request home-by-role-4 (the map; the display) | d134129d | - |
+| 9a `renderRoot: 'rootBody'` means two things; 9c four defaults of the universe name the root | request home-by-role-6 | d134129d | - |
+| 9b names in engine code | request home-by-role-3 (src/shell, src/app, menuStores) and home-by-role-7 (src/net/codec/census.ts, three labs) | d134129d | - |
+| 9d "body 0" is the home body by the alphabet | for planet-render, 10.2 | - | - |
+| 9e the client's "deep space" | request home-by-role-7 | d134129d | - |
+| 9f lazyResidency's deterministic lines; 9g `--tiles-additions` rewrites the guard's tiles file | request home-by-role-5 (the lead's) | d134129d | - |
+| 9h sentences that were not so | CURED: "no scene of today goes there" and "Nothing that ships asks for it" (this file, sections 1 and 9), the window's sentence (finding 5), the gate's last line on a tree with nothing staged | d134129d, 1b83facf | - |
+| 9i the mission's map names the planets and costs more | request home-by-role-4 | d134129d | - |
+
+### 10.2 FOR planet-render (finding 2, MAJOR, NOT CURED HERE: the frame's choice beyond the home system is its design)
+
+- **ONE STEP OUTSIDE THE HOME SPHERE THE MOON IS DRAWN BY NOTHING.** `focusSystem` (src/render/core/frame/
+  bodies.ts) takes the origin body's attractor CHILDREN. With the origin at the star the frame is the star and
+  three of the ten bodies round it; the Moon is a far image only, and a far image's weight goes to 0 at a lit
+  width of 7 display pixels or a diameter of 32 (src/render/sky/photometry.ts).
+- THE REVIEWER'S NUMBERS (the pure functions on the live library; fov 55 deg): the frame at 1.001 sphere radii
+  is `[earth jupiter saturn sun]`. On the Moon's side the Moon is 520,199 km away, 0.383 deg: 4.6 px at 720p
+  (weight 0.89 at full phase), **6.9 px at 1080p (weight 0.00)**, 9.2 px at 1440p, 13.9 px at 2160p. A FULL
+  MOON OUTSIDE THE FRAME IS DRAWN BY NOTHING nearer than 514,931 km at 1080p, 686,574 km at 1440p, 1,029,862 km
+  at 2160p, and dimmed nearer than 901,129 / 1,201,505 / 1,802,258 km. A real session flown across the sphere:
+  at the step of the crossing the frame's bodies change `[earth moon sun] -> [earth jupiter saturn sun]`.
+- THE REVIEWER'S PICTURE (`out/scratch/review-activation/shots/moon-fov*-phase*-{inside,outside}.png` and
+  their `.crop.png`, git-ignored; the integration lab on a real session at `qa-translunar`, 1920 by 1080, EV
+  14.5, one camera 523,000 km from the Moon, the craft 0.999 and then 1.001 sphere radii from the Earth; the
+  48 by 48 pixels in the middle):
+
+  | fov, phase | Craft | Frame | Moon on screen | The middle of the picture |
+  |---|---|---|---|---|
+  | 55 deg, 15 deg | inside | `[earth moon sun]` | 6.9 px | sum 6,426, brightest 176, 52 pixels lit |
+  | 55 deg, 15 deg | OUTSIDE | `[earth jupiter saturn sun]` | 6.9 px | **sum 468, brightest 8, 0 pixels lit** |
+  | 25 deg, 15 deg | inside | as above | 16.2 px | sum 31,608, brightest 183, 240 lit (the maria seen) |
+  | 25 deg, 15 deg | OUTSIDE | as above | 16.1 px | **sum 222, brightest 1, 0 lit** |
+
+- IT CANNOT BE REACHED IN THE EARTH-MOON MISSION. It is reached by any craft with 3.2 km/s in low orbit (the
+  flight is at the star 924,776 km from the Earth) and by three scenarios of data/defs through `?scenario=`
+  (`fleet-albatross-departure`, `transfer-leo-200`, `transfer-albatross-leo-200`).
+- THE SMALLEST CURE the review names: where the origin is the star, the frame also takes the attractor
+  children of the star's child whose sphere the camera is nearest to, measured in sphere radii.
+- ALSO planet-render's, of the same review: **9d**, a surface of no body takes frame body 0's Hapke row, wind
+  and water (`chunksLighting.ts:223, 244, 250`, `terrain/shaders/lighting.ts:137`, `ocean/shaders/
+  waterBrdf.ts:583, 584, 830`): the home body in a home-system frame because `earth < moon < sun`, `deimos` at
+  Mars. **At a giant** the frame's set changes 1.3 to 22 times a camera orbit and the probe's four albedo slots
+  are fetched again and again (Saturn: up to 101 fetches in 20 days, 95 of a map given away before), at 1x
+  nothing, at 100,000x five maps a second; a moon outside the frame is drawn by nothing in 81 of 7,200 samples
+  between Io and Europa. **A body file of data/defs is the generator's output** (`node tools/bodies/generate.mjs
+  --check`, tests/unit/bodies/staged.test.ts): a render section for the 29 bodies goes through
+  tools/bodies/lib/build.mjs and its tables (or the lead takes that line away); it is edited ONCE now, in
+  data/defs, and every suite sees it.
+
+### 10.3 The whole-repository headless gate, and the browser specs no gate names
+
+`node tools/dev/heavy.mjs --class=cpu -- node tools/dev/gate-all.mjs` (`npm run gate:all`): every `*.test.ts`
+of the latest commit on an export of it (tools/dev/at-head.mjs), one vitest run per directory, THE MISSION AS
+ITS OWN LINE; the exclusions stated with their reasons (tests/net, 14 files: the local stack;
+tests/unit/server/headSnapshot.test.ts: the repository itself); it FAILS on a red test and on a test file that
+is neither run nor on the list; resumable by commit (out/scratch/gate-all/<commit>/; `--fresh`, `--only=`,
+`--list`). Lanes behind an environment switch (SOLAR_SYSTEM_FLIGHTS, TERRAIN_PERF, the long fuzzer lanes) run
+as the plain command runs them. THE RUN OF THIS ROUND: section 10.4.
+
+THE BROWSER SPECS (a listing, no runner: `out/scratch/activation-fix/specsNamed.mjs`): 160 `*.spec.ts`; NONE
+is named by nothing. 131 are named by file in a hand-off; 29 only through their directory (atmosphere: clouds,
+integrated, screens, shadows; audio: audio-clips; flight-ui: controls, hud.perf; integration: presentable,
+quality-ab.perf; map-view: map-view, screens; menu: coldstart, menu.perf, menu, mouse, practice, retarget;
+net: net; ocean: foam, glint, handover; render-core: stand; sky: views; terrain: integrated, integrity, views;
+vehicle: screens; tests/net/client/browser: net). NO GATE RUNS THEM: the only specs a rule names as a gate are
+the image gate's (tests/browser/shell/baseline-look, baselines.record) with the template and the probe;
+`.github/workflows/ci.yml` names no spec. A whole-repository BROWSER gate is not built (hours of the one GPU
+slot): the lead's.
+
