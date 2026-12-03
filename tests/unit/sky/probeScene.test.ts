@@ -7,7 +7,7 @@ import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { v3, type Vec3 } from '@/core/math';
-import { planetshineAt } from '@/render/core';
+import { focusSystem, planetshineAt } from '@/render/core';
 import { bruteForceIrradiance, planetshineWeights, probeGroundSphere, probeSceneOf, projectSh, referenceRadiance, PROBE_MIN_GROUND_HEIGHT, type ReferenceScene } from '@/render/sky/probeScene';
 import { shIrradiance } from '@/render/sky/photometry';
 
@@ -38,11 +38,15 @@ describe('probe weights against the render core planetshine (no light counted tw
     expect(w.get(homeBodyId(defs))).toBe(1);
   });
 
-  it('far out (translunar) every body is planetshine and the probe holds the sky only', () => {
+  it('far out (translunar) every body of the focus system is planetshine and the probe holds the sky only', () => {
     const s = snap('translunar');
     const v = s.vessels[0]!.rRoot;
     const w = planetshineWeights(v, v, s, defs);
-    for (const b of s.bodies) if (b.id !== s.starId) expect(w.get(b.id)).toBe(1);
+    // The core's sources are the focus system (the home body and its moon here; every body on a library of three);
+    // a planet of another system is a point of light in the sky and no light of the core's.
+    const system = focusSystem(s, defs);
+    expect([...system].filter((id) => id !== s.starId).length).toBe(2);
+    for (const b of s.bodies) expect(w.get(b.id), b.id).toBe(system.has(b.id) && b.id !== s.starId ? 1 : undefined);
   });
 });
 

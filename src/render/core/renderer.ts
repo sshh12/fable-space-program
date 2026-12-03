@@ -26,7 +26,8 @@ import type { GpuHandle } from '@/core/gpu/device';
 import { FrameEpochTracker, rebasePoint } from '@/core/math/frame';
 import { HASH_WGSL, mat4, v3, type Mat4 } from '@/core/math';
 import { registerCore, type CoreApi, type FullscreenPipelineDesc, type ManagedTarget, type TemporalFeature } from './coreApi';
-import { atmosphereTransmittanceAlong, buildBodyPoses, buildProjection, buildVesselPoses, cameraBasis, frustumTangents, jitterSequenceLength, lensShiftOf, nearestBody, planetshineAt, sunAt, sunVisibilityAt, taaJitter, type ShineLight } from './frame/math';
+import { frameBodyIds } from './frame/bodies';
+import { atmosphereTransmittanceAlong, buildBodyPoses, buildProjection, buildVesselPoses, cameraBasis, frameShine, frustumTangents, jitterSequenceLength, lensShiftOf, nearestBody, sunAt, sunVisibilityAt, taaJitter } from './frame/math';
 import { FRAME_UNIFORM_FLOATS, packFrameUniforms, type CloudShadowParams } from './frame/uniforms';
 import { AmbientOcclusion, type ContactShader, type ContactShadowParams } from './lighting/ao';
 import { DeferredLighting } from './lighting/deferred';
@@ -42,7 +43,7 @@ import { atFloor, CORE_QUALITY, governorBudgetMs, legacyQualityView, QualityStat
 import { DEFAULT_LOOK, displayLinear, srgbEncode, Tonemap, type Look } from './post/tonemap';
 import { createSharedResources, type CoreSharedResources } from './resources';
 import { createSceneBindings } from './sceneBindings';
-import { BLUE_NOISE_SIZE, FRAME_WGSL, FULLSCREEN_WGSL, GBUFFER_WGSL, MAX_BODIES, NOISE_WGSL, SHINE_RECEIVERS } from './shaders/chunksFrame';
+import { BLUE_NOISE_SIZE, FRAME_WGSL, FULLSCREEN_WGSL, GBUFFER_WGSL, NOISE_WGSL } from './shaders/chunksFrame';
 import { ATMOSPHERE_COMMON_WGSL, BRDF_REGOLITH_WGSL, BRDF_TERRAIN_WGSL, BRDF_WATER_WGSL, BRDF_WGSL, CLOUD_SHADOW_WGSL, ECLIPSE_WGSL, LOCAL_LIGHTS_WGSL, SHADOWS_WGSL, TRANSPARENCY_WGSL, UPSAMPLE_WGSL } from './shaders/chunksLighting';
 import { createShaderLibrary, type CoreShaderLibrary, type Tracked } from './shaders/library';
 import { SPOT_SHADOW_MAX, SpotShadowChooser, SpotShadows } from './shadows/spotShadows';
@@ -571,8 +572,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   registerCore(ctx, core);
 
   // ------------------------------------------------------------------------------------ core passes
-  const snapshotBodyIds: string[] = [];
-  let bodiesKnown = false;
+  /** The ids of the frame's bodies as the Hapke table was last written for them (null before the first frame). */
+  let hapkeBodyIds: string[] | null = null;
   const lighting = new DeferredLighting(ctx, shaders);
   lighting.setSpotShadows(spotShadows.arrayView, spotShadows.uniform);
   const ao = new AmbientOcclusion(ctx, shaders, core, contactShader, CORE_QUALITY.settings.find((s) => s.id === 'ambientOcclusion')!.levels.map((l) => l.params));
@@ -956,10 +957,13 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       prevSnapshot = rebaseSnapshot(prevSnapshot, held);
       prevCamera = { ...prevCamera, positionRoot: rebasePoint(prevCamera.positionRoot, held) };
     }
-    if (!bodiesKnown) {
-      bodiesKnown = true;
-      snapshotBodyIds.push(...snapshot.bodies.slice(0, MAX_BODIES).map((b) => b.id));
-      lighting.setBodies(defs, snapshotBodyIds);
+    // The frame's bodies, by role (frame/bodies.ts): the focus system of the snapshot in id order, never "the
+    // first bodies of the snapshot". The Hapke table has one row per frame body: written when the first
+    // snapshot says which they are, and again whenever they are others (another system, another choice).
+    const frameIds = frameBodyIds(snapshot, defs, camera.positionRoot);
+    if (hapkeBodyIds === null || hapkeBodyIds.length !== frameIds.length || hapkeBodyIds.some((id, i) => id !== frameIds[i])) {
+      hapkeBodyIds = frameIds;
+      lighting.setBodies(defs, frameIds);
     }
 
     // The resolution limits follow the view: the cockpit has a minimum of its own (quality.ts resolutionLimits).
@@ -985,7 +989,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     const view = mat4.viewRotation(camera.qViewToRoot);
     const basis = cameraBasis(camera);
     const prevEyeOffset = v3.sub(prevCamera.positionRoot, camera.positionRoot);
-    const bodies = buildBodyPoses(snapshot, prevSnapshot, camera, prevCamera, defs);
+    // A pose for every body of the snapshot (bodyPose(id) serves them all: the sky's far images, a site's
+    // body); `bodies`, the frame's own, are the chosen ones in the frame's order.
+    const bodyById = new Map(buildBodyPoses(snapshot, prevSnapshot, camera, prevCamera, defs).map((b) => [b.id, b]));
+    const bodies = frameIds.map((id) => bodyById.get(id)!);
     const vessels = buildVesselPoses(snapshot, prevSnapshot, camera, prevCamera);
     const sun = sunAt(camera.positionRoot, snapshot, defs);
     const sunVisibility = sunVisibilityAt(camera.positionRoot, snapshot, defs, sun);
@@ -1053,7 +1060,6 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     evInitialised = true;
     const exposure = exposureFromEv100(ev100);
 
-    const bodyById = new Map(bodies.map((b) => [b.id, b]));
     const vesselById = new Map(vessels.map((v) => [v.id, v]));
     const frame: FrameContext = {
       frameIndex,
@@ -1098,15 +1104,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
 
     // Frame uniforms are written after prepare (lights and cloud-shadow placement are registered there).
     perf.cpuBegin('core.uniforms');
-    const shine: ShineLight[][] = [];
-    for (let i = 0; i < Math.min(MAX_BODIES, snapshot.bodies.length); i++) {
-      const b = snapshot.bodies[i]!;
-      shine.push(b.id === snapshot.starId ? [] : planetshineAt(b.rRoot, b.id, snapshot, defs));
-    }
-    while (shine.length < SHINE_RECEIVERS - 1) shine.push([]);
-    const near = nearestBody(camera.positionRoot, snapshot, defs);
-    // Free space at the camera: every body that is far enough for the far-field formula (others fade out).
-    shine.push(planetshineAt(camera.positionRoot, near && near.altitude < 0.5 * near.def.radius ? near.body.id : null, snapshot, defs));
+    const shine = frameShine(frameIds, snapshot, defs, camera.positionRoot);
     // Spot lights that get a shadow map this frame (after prepare: the features have registered their lights).
     const spotTanY = Math.tan(camera.fovY / 2);
     const spotChosen = spotChooser.choose(frame.lights, { view, side: frustumTangents(spotTanY * (rw / rh), spotTanY, lensShiftOf(camera)) });

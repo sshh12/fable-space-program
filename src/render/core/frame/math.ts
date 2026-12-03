@@ -7,6 +7,8 @@ import type { BodyPose, CameraState, VesselPose } from '@/core/contracts/render'
 import { NEAR_PLANE } from '@/core/contracts/render';
 import type { BodySnapshot, SimSnapshot } from '@/core/contracts/sim';
 import { mat4, quat, v3, type Mat4, type Vec3, type Vec3Tuple } from '@/core/math';
+import { MAX_BODIES, SHINE_RECEIVERS } from '../shaders/chunksFrame';
+import { focusSystem } from './bodies';
 
 /** Radical inverse of `index` (1-based) in `base`. */
 export function halton(index: number, base: number): number {
@@ -98,8 +100,10 @@ export function cameraBasis(camera: CameraState): { right: Vec3; up: Vec3; forwa
 }
 
 /**
- * Camera-relative body poses in float64. `prev*` values are relative to the PREVIOUS camera eye, so
- * motion vectors are exact under body rotation and orbital motion.
+ * Camera-relative body poses in float64, one for EVERY body of the snapshot in the snapshot's order (what
+ * `FrameContext.bodyPose` serves; the frame's own bodies are the ones `frameBodyIds` of frame/bodies.ts
+ * names). `prev*` values are relative to the PREVIOUS camera eye, so motion vectors are exact under body
+ * rotation and orbital motion.
  */
 export function buildBodyPoses(snapshot: SimSnapshot, prevSnapshot: SimSnapshot, camera: CameraState, prevCamera: CameraState, defs: DefLibrary): BodyPose[] {
   const prevById = new Map(prevSnapshot.bodies.map((b) => [b.id, b]));
@@ -186,11 +190,16 @@ export function discVisibleFraction(rs: number, ro: number, d: number): number {
   return Math.max(0, Math.min(1, 1 - lens / (Math.PI * rs * rs)));
 }
 
-/** Fraction of the solar disc visible from a ROOT-frame point against every non-star body. */
+/**
+ * Fraction of the solar disc visible from a ROOT-frame point against every non-star body of the focus system
+ * (frame/bodies.ts: the bodies a frame can hold, as the WGSL `sunVisibility` walks the frame's bodies; a
+ * planet of another system crossing the star's direction is no eclipse here).
+ */
 export function sunVisibilityAt(point: Vec3, snapshot: SimSnapshot, defs: DefLibrary, sun: SunInfo = sunAt(point, snapshot, defs)): number {
+  const system = focusSystem(snapshot, defs);
   let vis = 1;
   for (const b of snapshot.bodies) {
-    if (b.id === snapshot.starId) continue;
+    if (b.id === snapshot.starId || !system.has(b.id)) continue;
     const def = defs.bodies[b.id];
     if (!def) continue;
     const to = v3.sub(b.rRoot, point);
@@ -270,12 +279,17 @@ export interface ShineLight {
 const luma = (c: Readonly<Vec3Tuple>): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
 /**
- * Fraction of the disc of body `shiningId` that every OTHER non-star body of the snapshot leaves visible from
- * a ROOT-frame point (request sky-lighting-8): the overlap of discs used by `sunVisibilityAt`, with the
- * shining body's own angular radius as the source. 0 when the Moon is behind the Earth seen from low orbit,
- * 0.5 when the limb halves it. The WGSL twin is `shineVisibility()` of the eclipse chunk.
+ * Fraction of the disc of body `shiningId` that every OTHER non-star body of the focus system (frame/bodies.ts)
+ * leaves visible from a ROOT-frame point (request sky-lighting-8): the overlap of discs used by
+ * `sunVisibilityAt`, with the shining body's own angular radius as the source. 0 when the Moon is behind the
+ * Earth seen from low orbit, 0.5 when the limb halves it. The WGSL twin is `shineVisibility()` of the eclipse
+ * chunk, which walks the frame's bodies.
  */
 export function shineVisibleFraction(point: Vec3, shiningId: string, snapshot: SimSnapshot, defs: DefLibrary): number {
+  return shineVisibleAmong(focusSystem(snapshot, defs), point, shiningId, snapshot, defs);
+}
+
+function shineVisibleAmong(system: ReadonlySet<string>, point: Vec3, shiningId: string, snapshot: SimSnapshot, defs: DefLibrary): number {
   const shining = snapshot.bodies.find((b) => b.id === shiningId);
   const sdef = defs.bodies[shiningId];
   if (!shining || !sdef) return 1;
@@ -284,7 +298,7 @@ export function shineVisibleFraction(point: Vec3, shiningId: string, snapshot: S
   const rs = Math.asin(Math.min(1, sdef.radius / Math.max(ds, 1e-3)));
   let vis = 1;
   for (const b of snapshot.bodies) {
-    if (b.id === snapshot.starId || b.id === shiningId) continue;
+    if (b.id === snapshot.starId || b.id === shiningId || !system.has(b.id)) continue;
     const def = defs.bodies[b.id];
     if (!def) continue;
     const to = v3.sub(b.rRoot, point);
@@ -297,7 +311,9 @@ export function shineVisibleFraction(point: Vec3, shiningId: string, snapshot: S
 }
 
 /**
- * Planetshine at a ROOT-frame point: every non-star body other than `excludeBodyId` lights the receiver
+ * Planetshine at a ROOT-frame point: every non-star body of the focus system (frame/bodies.ts: the viewer's
+ * body, its ancestors and its moons; a planet of another system is a point of light in the sky, not a light)
+ * other than `excludeBodyId` lights the receiver
  * with E = E_sun(at the body) x geometricAlbedo x (R / d)^2 x Phi(phase), coloured by its mean visible
  * colour. The far-field formula fades out between 2 R and 4 R from the centre (closer than that the
  * environment probe carries the light). Strongest first, at most `max` entries.
@@ -313,8 +329,9 @@ export function planetshineAt(point: Vec3, excludeBodyId: string | null, snapsho
   const star = snapshot.bodies.find((b) => b.id === snapshot.starId);
   const emission = star ? defs.bodies[star.id]?.emission : null;
   if (!star || !emission) return [];
+  const system = focusSystem(snapshot, defs);
   for (const b of snapshot.bodies) {
-    if (b.id === snapshot.starId || b.id === excludeBodyId) continue;
+    if (b.id === snapshot.starId || b.id === excludeBodyId || !system.has(b.id)) continue;
     const def: BodyDef | undefined = defs.bodies[b.id];
     if (!def || def.render.geometricAlbedo <= 0) continue;
     const to = v3.sub(b.rRoot, point);
@@ -324,7 +341,7 @@ export function planetshineAt(point: Vec3, excludeBodyId: string | null, snapsho
     if (fade === 0) continue;
     const eSun = emission.illuminance * (emission.refDistance / b.sunDistance) ** 2;
     const alpha = v3.angle(b.sunDir, v3.neg(to));
-    const visible = visibleFrom ? shineVisibleFraction(visibleFrom, b.id, snapshot, defs) : 1;
+    const visible = visibleFrom ? shineVisibleAmong(system, visibleFrom, b.id, snapshot, defs) : 1;
     if (visible <= 0) continue;
     const e = eSun * def.render.geometricAlbedo * (def.radius / d) ** 2 * lambertSpherePhase(alpha) * fade * visible;
     const mc = def.render.meanColor;
@@ -333,6 +350,25 @@ export function planetshineAt(point: Vec3, excludeBodyId: string | null, snapsho
   }
   out.sort((a, b) => b.e - a.e);
   return out.slice(0, max).map(({ bodyId, dir, illuminance, angularRadius }) => ({ bodyId, dir, illuminance, angularRadius }));
+}
+
+/**
+ * The planetshine of a frame, per receiver (FrameUniformExtras.shine): one list for each frame body in the
+ * frame's order (`frameIds`, frame/bodies.ts), evaluated at the body's centre with the body itself excluded
+ * (none for the star), lists of none up to SHINE_RECEIVERS - 1, and last the list for free space at the
+ * camera (the nearest body excluded while the camera is lower than half its radius above it).
+ */
+export function frameShine(frameIds: readonly string[], snapshot: SimSnapshot, defs: DefLibrary, cameraRoot: Vec3): ShineLight[][] {
+  const shine: ShineLight[][] = [];
+  for (const id of frameIds.slice(0, MAX_BODIES)) {
+    const b = snapshot.bodies.find((x) => x.id === id);
+    shine.push(!b || id === snapshot.starId ? [] : planetshineAt(b.rRoot, id, snapshot, defs));
+  }
+  while (shine.length < SHINE_RECEIVERS - 1) shine.push([]);
+  const near = nearestBody(cameraRoot, snapshot, defs);
+  // Free space at the camera: every body that is far enough for the far-field formula (others fade out).
+  shine.push(planetshineAt(cameraRoot, near && near.altitude < 0.5 * near.def.radius ? near.body.id : null, snapshot, defs));
+  return shine;
 }
 
 /** Body of the snapshot whose surface is nearest to a ROOT-frame point (stars excluded). */

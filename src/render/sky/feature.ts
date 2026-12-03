@@ -373,12 +373,14 @@ export function createSkyFeature(options: SkyFeatureOptions = {}): SkyFeature {
     if (!emission) return;
     const camUp = { x: frame.view[1]!, y: frame.view[5]!, z: frame.view[9]! };
     let n = 0;
-    for (const pose of frame.bodies) {
+    // EVERY body of the snapshot, in the snapshot's order: `frame.bodies` holds the focus system only (the render
+    // core's frame/bodies.ts), and a planet outside it stays a point of light in the sky.
+    for (const snap of s.bodies) {
       if (n >= MAX_IMPOSTORS) break;
-      if (pose.id === frame.sun.bodyId) continue;
-      const def = defs.bodies[pose.id];
-      const snap = s.bodies.find((b) => b.id === pose.id);
-      if (!def || !snap) continue;
+      if (snap.id === frame.sun.bodyId) continue;
+      const def = defs.bodies[snap.id];
+      if (!def) continue;
+      const pose = frame.bodyPose(snap.id);
       const dist = v3.len(pose.centerRelCam);
       const R = def.radius;
       if (dist < 4 * R) continue;

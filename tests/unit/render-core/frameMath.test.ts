@@ -4,7 +4,7 @@ import type { CameraState } from '@/core/contracts/render';
 import { NEAR_PLANE } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
-import { homeBodyId } from '@/core/defs/home';
+import { homeBodyId, homeMoonId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { mat4, quat, v3, type Vec3 } from '@/core/math';
@@ -331,7 +331,8 @@ describe('sun, eclipses and planetshine', () => {
   });
   it('hides a shining body behind the others: the Moon under a 200 km orbit\'s horizon lights nothing (request sky-lighting-8)', () => {
     const earth = snap.bodies.find((b) => b.id === homeBodyId(defs))!;
-    const moon = snap.bodies.find((b) => b.id !== earth.id && b.id !== snap.starId)!;
+    // The Moon by role (the home body's moon), not "the first body that is neither the Earth nor the star".
+    const moon = snap.bodies.find((b) => b.id === homeMoonId(defs))!;
     const R = defs.bodies[earth.id]!.radius;
     const u = v3.normalize(v3.sub(moon.rRoot, earth.rRoot));
     const side = v3.normalize(v3.cross(u, { x: 0.3, y: 0.5, z: 0.8 }));

@@ -43,7 +43,7 @@ const BODY_FLAG_OCEAN = ${BODY_FLAG.ocean}u;
 const BODY_FLAG_HAPKE = ${BODY_FLAG.hapke}u;
 const BODY_FLAG_TERRAIN = ${BODY_FLAG.terrain}u;
 
-// One entry per FrameContext.bodies[i] (first MAX_BODIES bodies of the snapshot, same order). 256 bytes.
+// One entry per FrameContext.bodies[i] (the frame's bodies by role, in id order: frame/bodies.ts). 256 bytes.
 struct BodyUniform {
   center: vec4f,        // xyz = body centre relative to the camera (ROOT axes, m), w = reference radius (m)
   prevCenter: vec4f,    // xyz = centre relative to the PREVIOUS camera, w = atmosphere top radius (0 = no atmosphere)

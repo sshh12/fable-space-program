@@ -10,8 +10,8 @@
  *   - every scene of the fake session, and a session on the pad, stands in the home system, states its ROOT
  *     positions about a body of that system which is itself at exactly zero, and has no vessel further from that
  *     body than a sphere of influence reaches (never a position of 1 AU);
- *   - the bodies the renderer takes for a frame (the first MAX_BODIES of the snapshot, until the render core
- *     chooses them by role: request home-by-role-1, item 2) hold the home body, its moon and the star;
+ *   - the frame's bodies chosen by role (src/render/core/frame/bodies.ts: request home-by-role-1, item 2) hold
+ *     the home body, its moon and the star at the indices of the three-body library;
  *   - a lab's world that pins the star moves it about the home body, at its distance from it.
  */
 import fs from 'node:fs';
@@ -26,7 +26,7 @@ import { loadDefs } from '@/core/defs/loader';
 import { createFakeSession, FAKE_SCENES, FAKE_V2_SCENES } from '@/core/fakes/fakeSession';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { v3 } from '@/core/math/vec3';
-import { MAX_BODIES } from '@/render/core/shaders/chunksFrame';
+import { frameBodyIds } from '@/render/core/frame/bodies';
 import { assembleVessel, vesselPartSnapshots } from '@/sim/vessel/public';
 import { withOverrides } from '../../../labs/sky/world';
 import { v1LibrarySource } from '../../../tools/bodies/lib/v1Library';
@@ -62,9 +62,8 @@ function expectHomeSystem(defs: DefLibrary, s: SimSnapshot, label: string): void
   for (const v of s.vessels) expect(v3.dist(v.rRoot, origin.rRoot), `${label}: ${v.id} from the origin's body`).toBeLessThan(reach);
   // The star is a star's distance away, in every frame.
   expect(v3.dist(s.bodies.find((b) => b.id === star)!.rRoot, s.bodies.find((b) => b.id === home)!.rRoot), label).toBeGreaterThan(1e11);
-  // The frame's bodies, as the render core takes them today.
-  const frame = s.bodies.slice(0, MAX_BODIES).map((b) => b.id);
-  for (const id of [home, moon, star]) expect(frame, `${label}: the first ${MAX_BODIES} bodies of the snapshot (the renderer's frame) hold ${id}`).toContain(id);
+  // The frame's bodies chosen by role hold the home body, its moon and the star at the indices of the three-body library (the order of their ids).
+  expect(frameBodyIds(s, defs, s.vessels[0]?.rRoot ?? origin.rRoot), `${label}: the frame's bodies chosen by role`).toEqual([home, moon, star].sort());
   // Every body of the library, each once.
   expect(s.bodies.map((b) => b.id).sort(), label).toEqual(Object.keys(defs.bodies).sort());
 }

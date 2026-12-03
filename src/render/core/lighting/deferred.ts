@@ -383,8 +383,8 @@ export class DeferredLighting {
     });
 
     // Albedo -> single-scattering albedo, one row per frame body: written by setBodies, when the first
-    // snapshot says which bodies the session has. (The stage itself exists from the renderer's creation,
-    // so that its pipeline can be created ahead: CoreRenderer.warm.)
+    // snapshot says which bodies the frame holds and whenever they are others (frame/bodies.ts). (The stage
+    // itself exists from the renderer's creation, so that its pipeline can be created ahead: CoreRenderer.warm.)
     this.hapkeLut = device.createTexture({ label: 'lighting.hapkeLut', format: 'r16float', size: [256, MAX_BODIES], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.hapkeView = this.hapkeLut.createView();
 
@@ -419,7 +419,7 @@ export class DeferredLighting {
     this.gbufferGroup = null;
   }
 
-  /** The bodies of the session in frame order: their rows of the Hapke table (rows of non-Hapke bodies use the default parameters). */
+  /** The frame's bodies in frame order: their rows of the Hapke table (rows of non-Hapke bodies use the default parameters). */
   setBodies(defs: DefLibrary, bodyIds: readonly string[]): void {
     const lut = new Uint16Array(256 * MAX_BODIES);
     for (let b = 0; b < MAX_BODIES; b++) {
