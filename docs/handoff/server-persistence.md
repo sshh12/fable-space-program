@@ -56,15 +56,17 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
-- 2026-12-03 09:00Z, BUILDER 5, RUNNING STATE (not its stop). ON HEAD, protocol 7, the live 32 bodies: the store
-  suite and the slice 14 of 14 (08:24Z on 7fffec9c), `five.test.ts` green (08:27Z on 7fffec9c: five under
-  thrust 0.194 vCPU, 528 MB), `idle.test.ts` RED ONCE on a reading of the suite's own (08:30Z on ad64edef: the
-  `idle` metric read the inbox, and a question of the operator's page had arrived during the half second of
-  the rest; mended in cf7f02e0, NOT YET FLOWN AGAIN). NEW AND FLOWN: THE POSTGRES RESTART UNDER THE LIVE
-  DIRECTORY (cf7f02e0; `pgrestart.test.ts`, run of 08:49Z on 69f2a7be: 5.5). NEW, UNIT ONLY: the near tier sent
-  by the shard and kept in order by the gateway's queues (cf7f02e0). THE UNANSWERED CLAIM OF SEED 17 IS THE
-  HARNESS'S (5d373965; 5.5). `npx vitest run tests/unit/net` 16 files, 139 passed; typecheck of the package's
-  paths OK.
+- 2026-12-03 09:30Z, BUILDER 5 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`
+  says whether this is its stop). THE WIRE IS PROTOCOL 8 (c6299412). `npm run typecheck:paths -- src tests
+  server deploy tools labs` OK; `npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server`
+  21 files, 248 passed, 1 skipped (the golden flight: NOT run again by this builder); `check-stubs` OK. ON THE
+  STACK, each in its own run on server processes built from the commit named: the store suite and the slice
+  14 of 14 (08:24Z, 7fffec9c, protocol 7), `five.test.ts` (08:27Z, 7fffec9c, protocol 7), `idle.test.ts`
+  (09:18Z, c6299412, PROTOCOL 8, green after one red of its own reading), `pgrestart.test.ts` (08:49Z,
+  69f2a7be: every point held; its one red line was the suite's and is mended, NOT FLOWN AGAIN), kill seeds
+  0 and 17 (09:09Z, e19c118a: clean with the storm kept), the mixes and the kill ranges as 5.5 names them.
+  NOT RUN ON PROTOCOL 8: the slice, `five.test.ts`, `pgrestart.test.ts`. Nothing is running unless 5.5's last
+  line says a run is under way: no stack, no database, no container.
 - 2026-12-03, BUILDER 4 AT ITS STOP (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`).
   `npm run typecheck:paths -- server deploy tests/net/server tests/unit/server src/net tests/unit/net` OK;
   `npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server` 20 files, 243 passed, 1 skipped
@@ -331,6 +333,24 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 | `src/net` (builder 4, PROTOCOL 7) | the step's new surface | `isControlFrame(m: Pick<IslandDeltaMessage, 'vessels'>): boolean`, `MAX_DROP_RANGES`; `ServerSession.inputRefused(seq): boolean`, `.resyncs` (by reason); `InputBuffer.refused(seq)`, `.noteDropped(seq, reason)`, `.spend(msg, 'noClock')`, `.takeDropped()`; `ClientSession.resync(island, epoch, tick, reason): boolean`; `InputWindow.dropped(m: InputDroppedMessage): InputSample[]`; `class BudgetAccount { tokens; last; bursts; bursting; structureDraws }`, `DownstreamBudget.adopt(account, nowMs)`; `AuthResult.budget?` / `ResumeResult.budget?: BudgetAccount`; `OfferInfo.island?`, `.frame?`, `.controlFrame?`; `BudgetStats.framesDropped`, `.framesPinned`; `awaited(codec, absent)` (src/net/codec/schema.ts: a member on the wire before its producers state it) |
 | `server/` (builder 4) | what protocol 7 and the measurements added | `FromShard { t: 'drop'; session; seq }` (a sample the universe did not take); `ShardMetrics.resyncs { done; stale }`, `.totals { busyMs; stepMs; tellMs; passes }` (the isolate's time since its start: two readings give any window exactly); `Gateway.bytesByClass`, `.bucketsKept`; `GatewayInputs.refusedTold`, `.resyncs` |
 
+BUILDER 5's SURFACE (exact; each with its commit in section 0 or 5.5):
+`PgStore.pause(): void` (nothing more is written until `resume`; what waits and arrives is kept in order),
+`PgStore.recover(): Promise<number>` (with the lease held again: the batches the store's head already holds
+are taken out of what is kept, and their number returned); `Db.connectTimeoutMs` (5000; 1000 while a lost
+database is asked again); the game role's state `recovering` and `/ops.json` `recovery { count; last { why;
+at; freezeMs; attempts; token; previous; batchesKeptAtTheLoss; batchesWrittenAfter;
+batchesTheDatabaseAlreadyHeld; durableSeq; frozenLiveTick; frozenIslands } | null; now { why; attempts; forMs }
+| null }` (islands and the universe's state are stated while recovering too); `ShardMetrics.idle` = nothing
+flies, nobody is connected, nothing waits for ground (not the inbox). src/net: `upAnchorMoved(samples, s):
+boolean`, `UP_ANCHOR_TOLERANCE_MS` (100), `estimateClock` (the up-time's anchor off the newest sample);
+`OfferInfo.nearOrigin?: boolean`, `BudgetStats.nearDropped`; the socket's send queue treats `near:*` keys as
+an island's frames; `ClientSession`'s catch-up a message a flush. src/core/contracts/net.ts:
+`UniverseRules.limits.nearReach / nearBand / nearRate / nearFarRate / nearWarmTau / relevantDistance`,
+`WIRE_PROTOCOL_VERSION` 8, `TimeOffer` 'rejoin' `toClockId: string`, `ShipRecord.liftoffTick: number | null`.
+The local stack: the control port's `POST /pg-restart?mode=fast|immediate&downMs=<ms>` -> `{ ok, mode, stopMs,
+downMs, startMs, ms }` (deploy/local/launcher.ts `restartPostgres`; tests/net/server/stack.ts `pgRestart`).
+The suites' client keeps `closes` (how each socket ended).
+
 Settings (`server/config.ts`): `DATABASE_URL`, `LOBBY_EPOCH_TICK` (needed, no default: a role that would guess
 refuses to start); `GATE_PORT` (ONLY AS AN EXPLICIT SETTING: a second listener for the gateway beside the
 process's port; unset by default and on the stack), `LOBBY_SCHEMA` (lobby), `RULES` (default), `RULES_FILE` (a
@@ -379,7 +399,13 @@ node tools/dev/check-stubs.mjs; node tools/dev/check-secrets.mjs
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 KILL_FROM=54 KILL_TO=72 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/kill.test.ts   # 18 kill points, 14 minutes (seeds 0 to 53 are flown); the summary is out/scratch/server-persistence/kill-54-72.json; KILL_SEEDS=0,17 flies single points again; start a range at a seed that is 0 or 1 mod 3 (its first point is the one that stays away 45 s, and a claim point does not hold an island)
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/mix.test.ts   # the normal mix, 30 minutes (MIX_MINUTES); out/scratch/server-persistence/mix.json. NOTHING ELSE HEAVY BESIDE IT: it is a CPU measurement
 npx tsx tests/unit/net/transcripts/record.ts   # after a protocol step on purpose: records the nine transcripts again (it checks every stated outcome first)
+# BUILDER 5's stack suites and switches:
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/pgrestart.test.ts   # Postgres restarted four times under one live game process, 3 minutes; out/scratch/server-persistence/pgrestart.json
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 MIX_PARK_MIN_S=104 MIX_PARK_MAX_S=152 MIX_LABEL=architecture npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/mix.test.ts   # THE ARCHITECTURE'S NORMAL MIX (0.75 integrated objects a client), 30 minutes; mix-architecture.json. Without the three variables: builder 4's heavier mix, mix.json
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 STACK_GAME_BATCH_MS=200 KILL_FROM=54 KILL_TO=72 npm run stack -- ...kill.test.ts   # a kill range at another batch interval (the summary names no interval: copy it aside); KILL_SEEDS=0,17 KILL_PLAY_ON=1 is the storm of 5.5 kept
 ```
+The unit command of this section is 21 files, 248 passed, 1 skipped at builder 5's stop. `src/core/defs/loader.test.ts`
+(not this package's) has two reds on HEAD: the root body of the live library, and twelve wall timers where it counts eleven.
 
 The stack suites play a KEPT ascent script (`out/scratch/server-persistence/script-cache.json`, written by the
 first run that records one): the reference flight runs on the working tree's src/session, which another
@@ -503,7 +529,36 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
     composition is the lead's (two under thrust, two coasting integrated, one parked, rotating). A wire-level
     client cannot circularise or warp, so nobody is on rails at warp: the parked fifth stands for it.
 
+21. **THE POSTGRES RESTART IS LIVED THROUGH (builder 5; replaces 3.7's "no wiring").** The trigger is the lease
+    session's end or a batch that could not be written; a fault of the lease's TOKEN still ends the process
+    (another directory is the writer). While recovering the gateway refuses NEW sockets with `standby` (the
+    sockets that stand are kept and told), accounts cannot be created (503), the shard is frozen and answers
+    the operator's page. Attempts are at most 0.5 s apart and a connection attempt gives up after 1 s, so
+    that the freeze outlasts the restart by under 2 s. Three attempts in which the database answers, the token
+    is this process's and the batches still cannot be written end the process (not an outage: it recovers
+    from the store). A drain asked while recovering writes nothing (the kept batches are lost with the
+    process, as in a crash). The universe's up-time stands for the freeze, so a client's mapping of its clock
+    to up-time moves: the session layer's client half reads it off its newest sample (section 0).
+22. **THE NEAR TIER IS SENT BY THE SHARD, PER SESSION, IN ITS PASS** (`ShardCore.tell`), only while the pilot
+    has a vessel; its numbers are the rules' since protocol 8. The order of a sample and its origin is the
+    gateway's to keep (the budget and the send queue), not the client's to repair.
+23. **PROTOCOL 8 PUTS THE SIX NUMBERS INTO `limits`, NOT INTO A GROUP OF THEIR OWN**: `limits` already holds what
+    the gateway sends at which rate (`deltaFarRateFloor`, `relevantFloorShare`); they are plain numbers behind
+    the block's presence bits (28 of a struct's 30 are taken). A layout change of the `rules` message is a
+    protocol step by this package's convention, although a client of another build is refused by `build`
+    before it could read one.
+24. **`BATCH_MS` STAYS 250 UNTIL IT IS MEASURED AT 200** (the lead's word 3: decided by measurement; 5.5 says how
+    far the measurement came). The row's "at most 250 ms re-run" is not relaxed.
+
 ## 4. Findings in other packages (requests)
+
+- FILED BY BUILDER 5: `docs/requests/universe-directory-20.md` (to the universe's builder: the far set's
+  reference orbit through a craft that rests on its body, passed on from the client's request
+  server-persistence-4, item 2) and `docs/requests/universe-directory-21.md` (to the universe's builder: read
+  the near tier's numbers from the rules in `HostMessages.near`; the lead's decision on lead-15, item 3).
+  ANSWERED BY BUILDER 5 IN ITS FILE: `docs/requests/server-persistence-4.md` (items 1 and 2 built; 4 and 5
+  announced; 6 not built; 3 is the lead's, who decided since: the coasting bound beyond 20 km is 2 m and the
+  far band keeps its grid, ARCHITECTURE 13.5 as amended in c448d977).
 
 - FILED BY BUILDER 4: `docs/requests/universe-directory-16.md` (to the universe's builder: the two producers of
   `toClockId` and `liftoffTick`; ANSWERED by F9 in 810443a8 for src/universe; its last section, the other
@@ -541,10 +596,11 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 | Idle, both levels, pinned image | WARM: BUILT AND MEASURED ON THE HOST STACK ONLY (5.3); A FATE INSIDE THE IDLE STATE FLOWN ON TIME IN THE UNIT RIG (5.4); AN EXPIRY INSIDE THE SPELL NOT REACHED. LIGHT: WAITS FOR THE WORKER. NOT THE PINNED IMAGE | `tests/net/server/idle.test.ts`, asserted from the metrics: after the interval (shortened to 20 s by the setting) no island, no session, no tick timer (the isolate's passes are the heartbeat's), one isolate, the launch body's pyramid alone (97.4 MiB of tiles, nothing charged); CPU and working set over the spell; the first Deploy after it. NOT in it: fifteen minutes and the cgroup number, Postgres through an hour of lease writes and three dumps, a fate inside the spell, an expiry due in it (the universe's sweep runs at a session's first `take`: its own test, not repeated here) |
 | Cost projection | MEASURED ON THE HOST STACK, MISSED THERE (5.4); NOT THE PINNED IMAGE | THE NORMAL MIX for thirty minutes (`mix.test.ts`): 0.166 vCPU against 0.15, 673 MB at most against 0.75 GB, 3.9 kB/s of socket bytes a client; Postgres not measured. No `usage_hour` writer, no formula. The two floors line by line from host numbers: 5.4 (five players) and 5.3 (idle) |
 | Rollout during an ascent, a coast, a parked assembly | PARTLY, HOST STACK ONLY, ONE ISOLATE | The slice ON THE DEFAULT RULES: a drain and a restart during an ascent, one craft: same island hash at the durable tick, the live clock where it stood, the island at its clock (3.10), held while the resume window lasts, the client resumed with its last durable input number and every input acknowledged before and after. Not the pinned image, no overlap of two processes (stop, then start), no coast, no assembly (no fixture was built), no connection peak asserted (4 seen). Held past the resume window since dc591b42 in the unit case; the stack slice was NOT extended to stay away past the window, and WAS NOT RUN AGAIN by builder 3 after the terrain change (the unit rig's drain and restore are green on it) |
+| (builder 5 on the rows above and below: the idle row's host suite is green again on protocol 8, 5.5; the cost row has the architecture's mix beside builder 4's, 5.5; the kill row's unanswered request is found and mended, 5.5; the rollout row is unchanged; the rows from "lane equivalence" down are as builder 4 left them, and no API or publisher row is built) | | |
 | Two directory processes overlapping | PARTLY | `store.test.ts`: a second directory stays in standby while the first holds the lock; once the token moves the old writer writes nothing and keeps its batch; one hand-over, not 200 seeded |
 | The stage move | NOT REACHED | No split shape (3.1) |
 | Combined: an isolate killed; the process killed in 200 kill points | PARTLY, HOST STACK ONLY, ONE ISOLATE (5.4 has the count) | `kill.test.ts`: seeded points by the launcher's kill and by the operator's exit command in turn, during an ascent, a reservation (a spawn in flight) and a claim commit (an attach in flight to a craft in the air): the restore exact, every open island of the store back at its tick and hash, the loss against the last frame sent, no acknowledged input lost, the transition whole or absent in the store's rows and whole when answered, the island standing for its pilot (45 s, past the resume window, once a range). NOT: a dock, a claim between two islands, SIGKILL in the pinned image, an isolate killed (a dead isolate ends the process: one isolate, waiting for the worker) |
-| Postgres restarted under a live directory | NOT REACHED | The process exits and recovers; parts only (3.7) |
+| Postgres restarted under a live directory | MEASURED AND MET ON THE HOST STACK, COMBINED SHAPE ONLY, ONE ISOLATE (5.5); NOT THE SPLIT SHAPE, NOT A DOCK | `pgrestart.test.ts`: four restarts under one live game process, two during an ascent and two during a claim commit: the clocks freeze (the island at its frozen tick in every reading), the lease is taken again with the next token, the kept batches are written once (no journal chunk or checkpoint twice), nothing is rolled back (no island sent anew, no frame back, no reconnect), the freeze 0.10 to 0.57 s beyond the database's restart (the row: at most 2 s). Not a dock commit (no docking over the wire), not the split shape (it waits for the worker), not the pinned image |
 | Split: shard and directory killed | NOT REACHED | |
 | Lane equivalence and migration | NOT REACHED | The shard runs `host.runAwaited` at the real-time lane; no trailing-lane executor |
 | Decode sweep; restore from the dump | NOT REACHED | The dump role still has no schema knowledge; `meta.change_seq` is kept (a heartbeat does not move it) |
