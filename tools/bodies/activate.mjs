@@ -184,11 +184,12 @@ function carryTerrainGuard() {
   const gateDir = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate');
   const stamp = JSON.parse(fs.readFileSync(path.join(gateDir, 'stamp.json'), 'utf8'));
   if (stamp.guardRecorded !== true) throw new Error('REFUSED: the green gate did not record the terrain guard for the new tile sets (run it with --record-guard, under --class=bake): the guard would be red on the activated library');
+  const guardFiles = ['terrain-guard.heights.json', 'terrain-guard.tiles.json'];
+  // both must be there before either is carried: a refusal leaves the working tree as it was
+  for (const f of guardFiles) if (!fs.existsSync(path.join(gateDir, 'last', f))) throw new Error(`REFUSED: ${rel(path.join(gateDir, 'last', f))} is missing: run the gate with --record-guard again`);
   const carried = [];
-  for (const f of ['terrain-guard.heights.json', 'terrain-guard.tiles.json']) {
-    const from = path.join(gateDir, 'last', f);
-    if (!fs.existsSync(from)) throw new Error(`REFUSED: ${rel(from)} is missing: run the gate with --record-guard again`);
-    fs.copyFileSync(from, path.join(repo, 'tests', 'unit', 'terrain-core', f));
+  for (const f of guardFiles) {
+    fs.copyFileSync(path.join(gateDir, 'last', f), path.join(repo, 'tests', 'unit', 'terrain-core', f));
     carried.push(`tests/unit/terrain-core/${f}`);
   }
   return `the terrain guard's recordings of the gate's copy are carried into the working tree: ${carried.join(', ')} (they belong in the activation's commit)`;
