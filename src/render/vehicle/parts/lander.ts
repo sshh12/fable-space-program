@@ -63,6 +63,7 @@ export function quatAlong(dir: Vec3Tuple, hint: Vec3Tuple): QuatTuple {
  * and the buttons are modelled (LOD 0). Open sheet (one component per call).
  */
 function foil(b: MeshBuilder, nu: number, nv: number, base: (s: number, t: number) => { p: Vec3Tuple; n: Vec3Tuple }, sizeU: number, sizeV: number, seed: number, puff = 0.03, tape: MatId | null = null): void {
+  if (b.skips) return;
   const prev = b.material;
   b.begin(false, 'foil');
   const bu = Math.max(1, Math.round(sizeU / 0.36));
@@ -185,6 +186,7 @@ function rcsClusters(def: PartDef): { pos: Vec3Tuple; dirs: Vec3Tuple[] }[] {
 
 /** RCS quad: a small housing on a boom from the hull with one bell per firing direction. */
 function rcsQuad(b: MeshBuilder, cluster: { pos: Vec3Tuple; dirs: Vec3Tuple[] }, hullR: number, exitR: number, inset = 0): void {
+  if (b.skips) return;
   const phi = Math.atan2(cluster.pos[0], cluster.pos[2]);
   const rad: Vec3Tuple = [Math.sin(phi), 0, Math.cos(phi)];
   // `inset` draws the quad a little inboard of the thrust axis (keeps the hardware inside the part envelope).
@@ -209,7 +211,7 @@ function rcsQuad(b: MeshBuilder, cluster: { pos: Vec3Tuple; dirs: Vec3Tuple[] },
 
 /** Ladder on a hull at azimuth phi: two rails standing off the surface and rungs between them. */
 function ladder(b: MeshBuilder, radiusAt: (y: number) => number, phi: number, y0: number, y1: number, half = 0.22): void {
-  if (b.lod === 2) return;
+  if (b.lod === 2 || b.skips) return;
   const prev = b.material;
   b.mat('alu-machined').masks(0.3, 1, 0.3, 0);
   const off = 0.09;

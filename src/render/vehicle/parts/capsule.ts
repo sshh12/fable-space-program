@@ -253,6 +253,7 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
    * streaks and the glow pattern lie where the picture has them and are not wound round the axis.
    */
   const shield = (b: MeshBuilder, mat: MatId): void => {
+    if (b.skips) return;
     const phis = b.lod === 2 ? farPhis() : azimuths(b).phis;
     const n = phis.length - 1;
     const sc = shieldContour(ml, b.pick(4, 2, 1));
@@ -302,6 +303,7 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
   };
 
   const skin = (b: MeshBuilder, glass: MeshBuilder | null): void => {
+    if (b.skips) return;
     const { N, dphi, phiOf, phis } = azimuths(b);
     // Sub-rows per tile course.
     const sub = b.pick(3, 2, 1);
@@ -497,6 +499,7 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
 
   /** Hatch door: follows the shell, with a perimeter gap, edge walls, a retainer ring and a round window. */
   const door = (b: MeshBuilder, glass: MeshBuilder | null, o: Opening): void => {
+    if (b.skips) return;
     const gapW = 0.008;
     const rw = ml.hatch.window.radius;
     const rRing = rw + 0.028;
@@ -596,6 +599,7 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
 
   /** Marking on a patch that follows the shell just above the tiles. */
   const placard = (b: MeshBuilder, name: string, azDeg: number, y: number, height: number): void => {
+    if (b.skips) return;
     const phi = azDeg * DEG;
     const r0 = shellRadius(ml, y);
     const width = height * sheet.aspect(name);
@@ -622,7 +626,7 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
   };
 
   const fittings = (b: MeshBuilder): void => {
-    if (b.lod === 2) return;
+    if (b.lod === 2 || b.skips) return;
     // ---- parachute mortars and riser fittings on the bay deck (seen after the apex cover is gone)
     const deckY = yTop - 0.13;
     b.mat('steel-brushed').masks(0.2, 0.8, 0.2, 0);

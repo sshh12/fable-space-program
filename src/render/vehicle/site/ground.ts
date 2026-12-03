@@ -153,6 +153,7 @@ function gradeLine(ground: GroundField, st: Station[], halfWidth: number, reach:
  * `grime` is the vertex grime weight (tone variation larger than a texture tile).
  */
 function stoneField(b: MeshBuilder, ground: GroundField, cx: number, cz: number, rIn: number, outline: (theta: number) => number, y: number, step: number, grime: (x: number, z: number, edge: number) => number, tag: string): void {
+  if (b.skips) return;
   b.begin(false, tag);
   let rMax = 0;
   for (let k = 0; k < 64; k++) rMax = Math.max(rMax, outline((k / 64) * TAU));
@@ -190,6 +191,7 @@ function stoneField(b: MeshBuilder, ground: GroundField, cx: number, cz: number,
  * meet (no two pavements in one plane).
  */
 function road(b: MeshBuilder, ground: GroundField, path: [number, number][], width: number, cover: number, lift: number, grime: (x: number, z: number) => number): void {
+  if (b.skips) return;
   const hw = width / 2;
   const sh = 1.6;
   const fine = stationsAlong(path, 2);
@@ -268,7 +270,8 @@ function road(b: MeshBuilder, ground: GroundField, path: [number, number][], wid
 
 /** Two wheel ruts along a path: ribbons of darker, pressed stone a hair above the surface they run on. */
 function wheelTrack(b: MeshBuilder, ground: GroundField, path: [number, number][], y: number, seed: number): void {
-  const st = stationsAlong(filletPlan(path, 14), b.pick(3, 6, 6));
+  if (b.skips) return;
+  const st =stationsAlong(filletPlan(path, 14), b.pick(3, 6, 6));
   b.begin(false, 'ground-marking');
   for (const side of [-1, 1]) {
     const rows: [number, number][] = [];
@@ -296,6 +299,7 @@ function wheelTrack(b: MeshBuilder, ground: GroundField, path: [number, number][
  * rounded plan.
  */
 function berm(b: MeshBuilder, ground: GroundField, cx: number, cz: number, r: number, a0: number, a1: number, h: number): void {
+  if (b.skips) return;
   b.begin(false, 'berm');
   const n = Math.max(6, Math.round((Math.abs(a1 - a0) * r) / b.pick(2, 4, 12)));
   const across = b.pick(10, 6, 4);

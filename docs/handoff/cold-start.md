@@ -24,8 +24,8 @@ for another's data without need.
     JOB B FLIES WHATEVER IS HEAD WHEN EACH OF ITS STEPS STARTS.
   - ITEM 2a (request app-integration-28): no browser number, before or after; the spec's new wait is unflown.
   - ITEM 5 (capability-settings-10): not begun.
-  - THE THREE PARTS AND THE GROUNDWORKS WHOSE HOLLOW RUN IS 31 TO 45 ms HEADLESS (section 18) are single
-    steps of the page's main thread close to the 50 ms line; in a browser they are not measured.
+  - THE PAGE'S OWN STEPS FOR A PART OR A STRUCTURE (its hollow run: 11 ms at most headless; its buffers
+    written by `createModel`: not timed anywhere) are NOT MEASURED IN A BROWSER.
   MET SO FAR:
   - ITEM 0: builder 2's gate is the first browser proof of 6c411db7 and d8b9b23d: 26 of 33, the seven known at
     their counts, every checkpoint with the cabin at 0 (the line of 22:20 below).
@@ -916,10 +916,12 @@ WHAT THEY ARE NOW.
 - THE FUNCTIONS A VISUAL CARRIES (`pose`, `lights`) cannot cross a message. The page gets them by running the
   SAME GENERATOR WITHOUT ITS GEOMETRY (`hollowPart`, `hollowStructure`: geom/builder.ts `withoutGeometry` sets
   `MeshBuilder.hollow`, under which a builder emits nothing and geom/prims.ts's primitives return before they
-  compute anything). Headless (out/scratch/cold-start/vehicleHollow.ts): 25 parts in 146 ms cold (the dearest
-  heron-descent-stage 45, kestrel-capsule 31, heron-ascent-stage 31; every other under 7), 34 structures in
-  82 ms (the groundworks 38). What those three parts and the groundworks still compute hollow is their own
-  loops outside the primitives (lander.ts `foil`, capsule.ts, site/ground.ts): NOT CUT.
+  compute anything; so do the generators' own helpers that emit by hand - lander.ts `foil`, `rcsQuad`,
+  `ladder`; capsule.ts `shield`, `skin`, `door`, `placard`, `fittings`; site/ground.ts `stoneField`, `road`,
+  `wheelTrack`, `berm`). Headless (out/scratch/cold-start/vehicleHollow.ts, logs/b3-h6-vehicleHollow4.log):
+  ALL 25 PARTS IN 49 ms on cold code, the dearest 6.3 ms (meridian-m1); ALL 34 STRUCTURES IN 52 ms, the
+  dearest 11 ms (the fence; the tower 9). Before the helpers returned early: 146 ms and 82 ms, with
+  heron-descent-stage 45, kestrel-capsule 31, heron-ascent-stage 31 and the groundworks 38.
 - THE STEPS: what the main thread still does - a hollow run, a part's or a structure's buffers
   (`createModel`) - is done in steps inside the frame's share (`ModelSource.step`: a frame begins another step
   only while its steps took under 3 ms, so the small ones go several a frame and a dear one alone; the two
