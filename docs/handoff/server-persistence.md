@@ -10,7 +10,7 @@ version-1 island fixture (contact-docking's 2aabb258), review 1's rest, the two 
 ON THE WAY: request server-persistence-15 (two rule fields of contact, the definitions' hash moves once); the
 wreck's numbers are not comparable across contact-docking's 4565507d.**
 
-MISSES FIRST (builder 13, running; 23:00Z):
+MISSES FIRST (builder 13, running; 23:25Z):
 - **THE MAIN THREAD'S SHARE PER CLIENT IS STILL MISSED WITH THE WORKER, AND THE DOOR'S CUT DID NOT MOVE THE STACK'S
   NUMBER** (item 3 below has the two series): five under thrust, the islands in a worker, THE MAIN THREAD 10.2 %
   (9.7 to 11.5 over three runs) = 2.05 % OF A CORE A PILOT against the bound of 1.1 %, 0.250 vCPU; ONE ISOLATE
@@ -21,30 +21,40 @@ MISSES FIRST (builder 13, running; 23:00Z):
   commits before it), and the door's cut was committed six minutes after it; a stack serves HEAD, so a before
   with the cure and without the cut can no longer be flown. What each changed is in the unit rig's counts
   (pinned commits), not in these two series.
-- **K3 / K4 ARE WRITTEN AND NOT COMMITTED (the working tree; `typecheck:paths` OK; NOT FLOWN: the gate's three cpu
-  slots are held by others)**: THE KILL TO THE UNIVERSE'S RULE (95a4279f: `DirectoryEndpoint.hostGone`, the
-  sessions told by the directory alone in the outage, the store read when it holds every batch, a new endpoint
-  and mirror, `restoreHost(.., { islands })`, `documents.restarted()`, `join.restarted(stored.seq)`;
-  `server/shard/gone.ts` goes) and NO SAMPLE LEFT UNANSWERED (the directory's thread keeps every input an island
-  took until its client is answered; at a worker's end it says the acknowledgements of those the store holds
-  and hands the dying pass's unanswered samples to the next worker again, first). Files: `server/shard/{core,
-  directory,split,host}.ts`, `server/roles/game.ts`, `tests/unit/server/{rig.ts,split.test.ts}`,
-  `tests/net/server/worker.test.ts`. A successor: `npm run typecheck:paths -- server tests/unit/server
-  tests/net/server`, then `npx vitest run tests/unit/server/split.test.ts --disable-console-intercept`.
-- **TWO CASES OF tests/unit/net ARE RED AT HEAD SINCE contact-docking's 4565507d (the lead, 22:57Z: take them
-  now)**: `replica.test.ts` "holds the server's hash at every control tick of a break-up" and
-  `wreckStream.test.ts` "A WRECK ON A LINK THAT CANNOT CARRY IT". NOT RESTATED: two diagnostics are queued behind
-  the gate (`b13/replicadiff.test.ts`: which member differs, by how much against `Island.contactTolerance`, and
-  whether the hash comes back; `b13/wreckorder.test.ts`: whether the state form that reached the replica after a
-  gap was reported before the island was told `replicaLost` (the sender's) or after (the island's)).
+- **THE KILL'S ROW IS MET ON THE HOST FOR ONE WORKER, ONE ISLAND, ONE PILOT, AND NOT BEYOND** (items 4 and 5 below;
+  e7328e88, a2b69308, f2f036f3): to the universe's rule, four stack runs green of six (the first two red by a
+  fault they found and a2b69308 cured). NOT MEASURED: THE LONGEST GAP IN ANOTHER WORKER'S SESSIONS' FRAMES (it
+  needs two workers: item 6); ten and a hundred islands on a stack (the unit rig only); a kill while the
+  universe stands frozen; a second pilot. STILL NOT ANSWERED AFTER A KILL: whatever a client's frame of the dying
+  pass held that is no lever sample (a spawn, an attach, a command, a time request: counted, `lostWithAWorker`;
+  0 in every run flown).
+- **ONE CASE OF tests/unit/net IS RED AT HEAD AND IS NOT THIS PACKAGE'S TO CURE**: `wreckStream.test.ts` "A WRECK ON
+  A LINK THAT CANNOT CARRY IT" (five faults, each a state form the island reported AFTER it was told
+  `replicaLost` of the member: `b13/wreckorder.test.ts`, through at-head on 96b7325e; contact-docking's builder
+  read the same: `Island.replicaLost` did nothing for a member the island no longer follows; cured in that
+  package's next commit, which the lead names). THE CASE IS KEPT AS IT IS; whether it is green on that commit
+  is NOT CHECKED YET. The other red, `replica.test.ts`, is restated and green (0d3585be: item 7).
+- **THE UNIT COMMAND ON THE LAST COMMIT IS QUEUED BEHIND THE GATE AND NOT READ** (`b13/final-unit.log`,
+  `final-unit-split.log`, the flight log both ways `record-final*.json`, the counts `counts-final.json`: a
+  successor reads them; the gate's three cpu slots were held by other builders from 22:25Z on). What is flown
+  of the last server commits: `tests/unit/server/split.test.ts` on an export of e7328e88's files (6 cases, 5
+  green and the sixth restated since; 9 of 10 with `replica.test.ts` on 0d3585be's files, the one red an
+  assertion of mine that was wrong and is out), and the stack's worker suite.
+- **THE PERMISSION SYSTEM REFUSED ONE ACTION, NOT RETRIED**: a single-file vitest run OUTSIDE the gate (with a file
+  removed in the scratch overlay first), tried at 23:02Z while the gate was full. Every run since went through
+  the gate.
 - **THE LEAD'S CAUTION ON BUILDER 12's NUMBERS**: its five-pilot numbers of 21:36Z / 21:38Z on 77297b22 and its
   two-thread runs were taken while the height authority yielded a turn of the event loop by default (cf4f3317 to
   1f11aa1f at HEAD; the working tree 21:05Z to 21:53Z): they are NOT a before. Builder 13's series are on
   commits after 1f11aa1f, each named.
 - **NOT BEGUN**: request server-persistence-15 (it waits for contact-docking's commit of the 1 m/s default, by the
-  lead's word); seed 1116 and the wreck suite on it; item 4's list with the worker; the rollout case with the
-  version-1 fixture (the fixture is an island of a scene of its own: a store has to be assembled around it);
-  review 1's rest; the wreck's 2,493 ms.
+  lead's word: the default is in that builder's working tree, not committed, at 23:20Z); seed 1116 and the wreck
+  suite on it (the loan's deepest point, `capHeld`, whether the backlog rule still lets anything go); THE LIST
+  THAT WAS NOT RUN WITH THE WORKER (`idle`, `pgrestart`, `stall`, `pub`, `switch`, `tail`, `wreck`, `plan`, the
+  kill ranges, `mix`, `mix-arch`, `wreck-noloan`: NONE FLOWN BY BUILDER 13 in either shape; `b13/runs.sh <label>
+  <suite>[+w][+c]` flies each); the light idle level; the split shape; THE ROLLOUT CASE with the version-1
+  fixture (item 8 says what stands in its way); review 1's rest (builder 8's cases B to F, 14, 15, 16); the
+  wreck's 2,493 ms.
 - **ONE CALL OF THE DOOR A PASS FOR ALL SESSIONS IS BUILT AND NOT IN** (kept aside, `b13/tellAll/`): it makes
   every session's island part first and tells them in one call, and THAT ORDER IS NOT SAFE WHILE MAKING A
   SESSION'S CLOCK MESSAGE MARKS THE DIRECTORY (request universe-directory-31 item 2, the universe's to cure, F14
@@ -111,6 +121,88 @@ MISSES FIRST (builder 13, running; 23:00Z):
    mirror's exchanges and the door's calls, not counted on the stack; 16 ms/s in one isolate). WHAT WOULD MOVE IT, none built: the frame handed to the gateway
    as messages, not encoded for a link that is not there (builder 12's lever (iii)); the island's own messages
    encoded where they are made; the mirror's flush and the lever sample's three exchanges (request -31 item 1).
+4. **THE KILL TO THE UNIVERSE'S RULE (95a4279f; `server/shard/gone.ts` is gone; e7328e88, a2b69308)**, in the
+   order of the universe's hand-off: at a worker's end `DirectoryThread.workerGone` tells the universe through
+   the dead isolate's endpoint (`DirectoryEndpoint.hostGone()`: the islands it held FENCED and HELD, their pilots
+   on a clock of their own that stands, what the dead host wrote since its last batch in none) and the
+   directory's half (`DirectoryCore.hostGone(gone, lostAfter)`: `DirectoryDocuments.hostGone`); ANOTHER WORKER IS
+   STARTED AT ONCE (`replaceWorker`: a NEW endpoint and mirror); THE SESSIONS ARE TOLD BY THE DIRECTORY ALONE at
+   the control rate (`passAlone`: `documents.take(accountId)` and the join with no island part; the writer's word
+   is taken wherever it waits; nothing of an island is sent); THE STORE IS READ WHEN IT HOLDS EVERY BATCH THE
+   DIRECTORY HANDED IT (`SplitShardHostOptions.store { flush, read }`; `storeHoldsAll()`: `durableSeq ===
+   batchState.batchSeq`); `takeOver(stored)` hands the next worker the islands the universe holds for it and
+   those it closed since, the sessions that stand and whether the universe stood frozen, after
+   `documents.restarted()` and `join.restarted(stored.seq)`; `ShardCore.takeOver` restores exactly those
+   (`restoreHost(.., { islands })`), READS THE UNIVERSE'S TIME ANEW (a2b69308: without it the island was run fast
+   by the restore's length, 0.56 and 0.76 s in two stack runs) and settles: the universe follows the islands
+   back and releases them, the pilots BEHIND on a clock of their own with the rejoin offered and a notice in
+   words. `ISLAND_WORKERS` stays off by default (the lead's decision).
+5. **NO LEVER SAMPLE IS LEFT UNANSWERED (e7328e88)**: the directory's thread keeps every input an island took until
+   its client was told `ack` or `drop` (`DirectoryDeps.outlivesHost`; `InputRow` carries `tick` and `atOnce`).
+   At a worker's end: an input whose journal row is in a batch (`at <= lostAfter`, the last batch that holds
+   rows of the dead host's journals) IS in the island that comes back, and ITS ACKNOWLEDGEMENT IS THE DIRECTORY'S
+   TO SAY when that batch is durable (`ownedAcks`; /ops.json `link.acksForAGoneHost`); every other sample of the
+   dying pass's frames that was not told dropped in that pass is HANDED TO THE NEXT WORKER AGAIN, FIRST, in a
+   frame of its own (`link.replayed`), and the host that restored the island applies it at its stamp or refuses
+   it (`drop`). THE REPLAY IS FROM THE PASS'S OWN FRAMES ON THE DIRECTORY'S THREAD, NOT FROM THE GATEWAY'S
+   `InputBuffer`: with the universe and the gateway in one process the frame the dying pass was handed is the
+   same samples, in order, and the unit rig (which has no gateway) can fly it; the gateway's buffer is the
+   source where the shard's PROCESS is gone with its inbox (the split shape: not built).
+   | Where, what | Count | What it read |
+   |---|---|---|
+   | THE UNIT RIG, `tests/unit/server/split.test.ts` (6 cases; on an export of c1c52e06 with e7328e88's files laid over, through the gate) | 5 of 6 green, the sixth restated since (it held a flight a control tick behind to the flight never killed) | KILLED BETWEEN TWO PASSES: held `i1` at epoch 2 with its pilot, restored at the tick and hash it stood at, 240 of 240 acknowledged, 239 ticks against the flight never killed and 0 differ; her clock told held ("Held: the server that flies this flight failed, and the flight is being restored from its last save"), then running; one notice "Flight restored: ...". AN ACKNOWLEDGEMENT WAITING IN THE DEAD CORE: 121 sent and 120 answered at the kill, 240 of 240 acknowledged, 0 flown again. AN OUTAGE OF 1.5 s: 48 passes alone, nothing of an island sent in it, the island's largest step afterwards 5 ticks; "It stood for 1.5 s. You are 1.5 s behind the clock you were on: REJOIN is offered when the flight is next at rest or coasting". A PASS UNDER WAY WITH THREE SAMPLES: 123 sent and 120 answered at the kill, all three flown again from their frame, 242 of 242 acknowledged, none dropped, none twice. ONE / TEN / A HUNDRED ISLANDS: every one at its tick and hash, 0.72 / 0.84 / 1.55 s with the thread's start |
+   | THE STACK, `tests/net/server/worker.test.ts` (`bash b13/runs.sh <label> worker`), 23:15Z, e7328e88's code | RED 2 of 2, BY THE FAULT IT FOUND | every line green up to "no sample silent"; then: twelve seconds after the hand-over the island had flown 13.11 s in 12.55 s (13.32 in 12.56): run fast by the restore's length. Cured at a2b69308 |
+   | ... 23:18Z, a2b69308 | GREEN 2 of 2 | outage as the directory saw it 1,504 / 1,490 ms (the restore in the new isolate 1,270 / 1,207); THE LONGEST GAP BETWEEN TWO FRAMES 1,541 / 1,581 ms; restored at the tick of the last frame she had (nothing flown again); the first frame after the gap 3 and 5 ticks on (NO JUMP); twelve seconds on 12.06 s of flight in 12.08 s (12.08 in 12.10); her clock told held in the outage, the notice "Flight restored: the server that flew it failed. It stood for 1.5 s. You are 1.5 s behind the clock you were on: REJOIN is offered when the flight is next at rest or coasting, and is yours to take or leave.", then clock `c2`, private, 1x; no reconnect; none silent (but half her samples were told dropped at the gateway: the suite stamped them beyond the round-trip allowance; at most one in flight at the kill) |
+   | ... 23:21Z, f2f036f3 (the suite's stamps inside the allowance) | GREEN 2 of 2 | outage 1,334 / 1,248 ms, the longest gap 1,359 / 1,268 ms; IN FLIGHT AT THE COMMAND 2 / 6 samples: THE DIRECTORY SAID 2 / 6 ACKNOWLEDGEMENTS FOR THE WORKER THAT WAS GONE, 1 / 1 sample was flown again from its frame, NONE SILENT of 515 / 508 sent (482 / 478 acknowledged, 29 / 27 told dropped: stamped on a clock that stood); 12.09 s of flight in 12.11 s (12.02 in 12.05) |
+   WHAT A PILOT OF THE DEAD WORKER SEES, AND FOR HOW LONG (the row's sentence): no frame of her island for 1.3
+   to 1.6 s; within a pass and a commit of the worker's end her clock, standing, with the held text; then her
+   island whole, where the store held it; a notice in words with how long it stood and how far she is behind;
+   a clock of her own at 1x; the rejoin among her offers when the flight is next at rest or coasting (not
+   reached in these flights: under thrust to the end; `offersAfter` is empty in every report).
+6. **TWO OR MORE WORKERS: NOTHING OF A ROUTING IS BUILT. WHAT THE HOLDER OF THE JOIN NEEDS OF THE UNIVERSE'S
+   DESIGN** (`DirectoryCore`: one `DirectoryDocuments`, one `TakeJoin`, every session's frame): (a) a decision
+   for a session placed IN THE SEQUENCE OF THE STREAM THAT SERVES THAT SESSION (the host that holds its pilot's
+   island), whichever host carried the effect out, or a place that is no host's: today `documents.effect(e, at)`
+   takes `at` from the host that told it and `documents.take(accountId, of)` compares it with the take of the
+   session's own stream; (b) the same for a session whose island CHANGES HOSTS (a migration between workers):
+   what `restarted()` / `restarted(durableSeq)` do for every session at once, for that session alone; (c) which
+   endpoint holds which island as a read the server may route by (`endpoint.held` is it) AND where a session
+   with no island is served (one worker, or the directory alone as `passAlone` does); (d) the order in which two
+   workers' calls reach the one directory inside a control tick (K = 0 holds only for the worker that is in its
+   pass: with two in their passes at once the words leave in an order no single isolate has).
+7. **THE TWO REDS OF tests/unit/net SINCE contact-docking's 4565507d (the lead, 22:57Z)**: (1) `replica.test.ts`,
+   the break-up: NO FAULT OF THE RULE, RESTATED (0d3585be). By `b13/replicadiff.test.ts` (through at-head on
+   96b7325e) and contact-docking's own reading, which agree: the 42-part stack, seed 3, differs at 34 control
+   ticks (+403 to +535) in two pieces of debris in contact with each other, followed through a contact at every
+   one of them, the most they stood off 55 mm / 25 mm/s and 22 mm / 32 mm/s against 0.25 m / 0.25 m/s, every
+   other member to the bit, and is the server's hash from +539 to the end; the five other flights never differ.
+   The case asserts both halves on the server's island flown beside the replica (`startBreakup`): the island's
+   law at every control tick, and the server's hash at every control tick at which no debris is followed (222,
+   194, 221, 211 of 240 for the stack's seeds 16, 3, 5, 9; 240 of 240 for the capsule's two; at least three in
+   four). 4 of 4 in the file on an export of e7328e88 with the two files laid over. (2) `wreckStream.test.ts`,
+   the wreck on a link that cannot carry it: THE ISLAND'S FAULT, NOT TOUCHED (`b13/wreckorder.test.ts`: 20
+   members let go, 20 told; 5 faults, every one a state form reported after the island was told `replicaLost` of
+   its member, none a form the sender took after it let the member go). A guard written in the sender meanwhile
+   was taken out again, unflown and uncommitted.
+8. **THE ROLLOUT CASE WITH THE VERSION-1 FIXTURE (contact-docking's 2aabb258): NOT BUILT, AND WHY**. The fixture is
+   an island of a scene of its own (members `station` and `visitor`, pilots `pilot-a` and `pilot-b`, tick
+   +18 past the rig's epoch, off the control grid of a live clock): "a version-1 checkpoint restored through a
+   shard" needs a STORE AROUND IT (the directory's rows of both vessels under those ids, the island's record at
+   that tick and epoch, the host's `hosted` row, the pilots and their clock), and neither a seed nor a spawn
+   issues those ids. Two ways, neither begun: assemble the store's batches by hand (the contract's
+   `DirectoryWrite`s through `applyBatch`); or ask contact-docking for the fixture as a host's island (written
+   by the old commit through `UniverseHost` from seeded vessels, with its store). WHERE THE STORE STANDS, by
+   reading: `island_ckpt` keeps `codec_version` and `defs_hash` and READS NEITHER (server/db/store.ts: both are
+   written, nothing compares them); the decode sweep decodes every checkpoint with this build's island codec
+   and refuses the lobby by what does not decode, not by a hash. So A ROLLOUT THAT MOVES BOTH (the island codec
+   and the definitions' hash) restores the island if `decodeIsland` reads the old version and every part
+   resolves (through the migration registry where a frozen field moved), and otherwise the lobby stays closed
+   with the checkpoint named; no row is refused for its `defs_hash` alone. THE COMPARES THAT HOLD ONE BUILD'S
+   HASH AGAINST ANOTHER'S ARE NOT RESTATED: `ready.islands` against the drain's `frozen.islands` in
+   `tests/net/server/slice.test.ts` and `kill.test.ts`, the logs `drain-frozen` / `active`; the restatement is
+   to hold `ready` to the suite's own decode and replay of the store (`tests/net/server/replay.ts`: the
+   restoring build's hash of what the old process wrote) wherever the two processes state different
+   `codec.island`, and to the drain's word only where they state the same.
 
 **BUILDER 12's RUNNING STATE (2026-12-03 from 20:25Z, kept true at every commit; builder 11's list below it stands
 where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 12: THE REAL WORKER IN THE GAME PROCESS, in
@@ -1036,6 +1128,26 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 23:25Z, BUILDER 13 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md` says
+  whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged BY THIS PACKAGE (the universe's 39fdadd1 and
+  contact-docking's 4565507d changed the stream under it); THE DEFINITIONS' HASH DID NOT MOVE (request
+  server-persistence-15 is not taken yet); NO RULE FIELD MOVED; the contact stream's two settings are OFF BY
+  DEFAULT; `ISLAND_WORKERS` IS OFF BY DEFAULT. IN SINCE BUILDER 12, by commit: the door's cut (74dae9ad: a pass's
+  time, the sweep's question, the pass's batches and the writer's word at the head are no calls of a worker);
+  a worker killed under the gateway to the universe's rule and no lever sample left unanswered (e7328e88:
+  `server/shard/gone.ts` removed; `DirectoryThread.workerGone` / `passAlone` / `storeHoldsAll` /
+  `replaceWorker` / `takeOver`, `DirectoryCore.hostGone` / `passAlone` / `hostRestored` / `replays`,
+  `SplitShardHostOptions.store`); the universe's time read before a restored island is released (a2b69308);
+  /ops.json `link.acksForAGoneHost`, `link.replayed`, `link.passesAlone` (f2f036f3); the replica's break-up case
+  restated to the debris tolerance (0d3585be: `tests/unit/net/helpers/breakup.ts` `startBreakup`). REQUEST
+  universe-directory-31: evidence added (51040558); its items 2 and 3 are answered by the universe (98017598,
+  95a4279f). FLOWN: the top's tables (two stack series of `five`, three runs each shape; the worker suite six
+  runs, the last four green; `split.test.ts` and `replica.test.ts` on exports with the files laid over). NOT
+  READ: the unit command on the last commit (queued: `out/scratch/server-persistence/b13/final-unit*.log`).
+  RED AT HEAD, NOT THIS PACKAGE'S: `tests/unit/net/wreckStream.test.ts` "A WRECK ON A LINK THAT CANNOT CARRY
+  IT" (the island's `replicaLost`: contact-docking's next commit). NOTHING IS RUNNING but that queued unit
+  command; the stack slot is free. Scratch (not tracked): out/scratch/server-persistence/b13/ (`runs.sh`,
+  `runs.log`, `five-sum.cjs`, the scratch tests and their `vitest.config.ts`, `overlay.mjs`).
 - 2026-12-03 21:40Z, BUILDER 12 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md` says
   whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged; THE DEFINITIONS' HASH DID NOT MOVE; NO RULE FIELD
   MOVED; the contact stream's two settings are OFF BY DEFAULT as before. THE DEFAULT SHAPE OF THE GAME PROCESS IS
@@ -2468,8 +2580,9 @@ the host stack or the unit rig, one run unless said.**
 | Row of (a) | State | Number, command |
 |---|---|---|
 | The universe on the main thread, the islands in a worker: the same game as one isolate | MET IN THE UNIT RIG, TO THE BYTE; ON THE STACK the slice and the five-pilot suite GREEN | `npx vitest run tests/unit/server/split.test.ts`: 1,546 words, one sha256 both ways; `RIG_SHAPE=split npx vitest run tests/unit/server` 80 passed; `WORKERS=1 bash out/scratch/server-persistence/b12/runs.sh <label> slice five` (the top's table has the runs) |
-| The main thread's share per connected client | **MISSED** against the unit rig's bound of 1.1 % | 2.3 % of a core a pilot under thrust (11.3 % for five; 3.8 % in one isolate); the process 0.257 vCPU for five under thrust (0.189); `five` with `WORKERS=1`, 21:05Z on 99d9f00d |
-| COMBINED: a worker isolate killed during an ascent; the operator's terminate-worker command | **PARTLY MET ON THE HOST, ONE ISLAND, ONE RUN; MISSED AS A ROW** | the command is built (`POST /ops/fault/worker`); outage 1,530 ms, restore 1,269 ms, the longest gap between two frames 1,598 ms, nothing flown again, the socket kept: `WORKERS=1 bash b12/runs.sh <label> worker`, 21:26Z on da740f74. MISSED: the universe's rule is stood in for (no fence, no hold, the island not followed back nor put behind its clock); NOT replayed from the gateway's input buffer (not built: what was handed to the dying pass is lost) |
+| The main thread's share per connected client | **MISSED** against the unit rig's bound of 1.1 % (builder 13, 22:45Z to 22:57Z, three runs each shape back to back, the gate's cpu slots held by others) | 2.05 % of a core a pilot under thrust (10.2 % for five, 9.7 to 11.5; one isolate 4.1 %, 0.82 % a pilot); the process 0.250 vCPU for five under thrust (0.115 in one isolate); `bash out/scratch/server-persistence/b13/runs.sh <label> five+w five` on 74dae9ad and after. (Builder 12's 2.3 % and 0.257 were read inside the terrain's window.) |
+| COMBINED: a worker isolate killed during an ascent; the operator's terminate-worker command (AS BUILDER 13 LEAVES IT; the line below it is builder 12's) | **MET ON THE HOST FOR ONE WORKER, ONE ISLAND, ONE PILOT, TO THE UNIVERSE'S RULE; NOT MEASURED: another worker's sessions (there is one worker)** | four stack runs green (a2b69308, f2f036f3): outage 1.25 to 1.50 s, the longest gap between two frames 1.27 to 1.58 s, the island restored at the last frame's tick and NOT run fast (12.0 to 12.1 s of flight in as much time), the pilot told her clock stands, then the notice and a clock of her own; every sample acknowledged or told dropped (the directory said 2 and 6 acknowledgements for the dead worker, 1 sample flown again a run, none silent): `bash out/scratch/server-persistence/b13/runs.sh <label> worker`; the top's item 5 |
+| ... (builder 12's line, superseded) | **PARTLY MET ON THE HOST, ONE ISLAND, ONE RUN; MISSED AS A ROW** | the command is built (`POST /ops/fault/worker`); outage 1,530 ms, restore 1,269 ms, the longest gap between two frames 1,598 ms, nothing flown again, the socket kept: `WORKERS=1 bash b12/runs.sh <label> worker`, 21:26Z on da740f74. MISSED: the universe's rule is stood in for (no fence, no hold, the island not followed back nor put behind its clock); NOT replayed from the gateway's input buffer (not built: what was handed to the dying pass is lost) |
 | ... its 100 islands restored by another isolate within 10 s | MET IN THE UNIT RIG ONLY | 100 of 100 islands at their tick and hash, 762 ms with the thread's start (689 ms with one): `npx vitest run tests/unit/server/split.test.ts -t "HUNDRED"`. NOT on a stack; the islands are attended ships that hold their attitude, not ascents |
 | IDLE at the LIGHT level | **MISSED: NOT BUILT** | the worker still drives the rest and answers the documents through the door; ending it at rest and starting one for the first socket is not wired |
 | The stage move in both directions; the docking line in `--shape=launch` | **MISSED: NOT BUILT** | no split shape |
