@@ -1991,9 +1991,10 @@ NOTHING IS CURED IN THE PAGE. Nothing of `src/render/ocean` has been changed by 
 capture is the sky's environment probe (19.1); why it shows since item 1 is 19.2 (the terrain no longer keeps the
 page busy past the atmosphere's arrival); the request for the sky's owner is `docs/requests/ocean-19.md`.
 `exact.spec.ts` NOW WAITS FOR THE PROBE before the first capture of a load (19.3: a change of the spec's
-precondition, not of the page; committed, its first run is under way as the last step of batch 2). NOT RUN YET BY
-THIS SECTION: exact.spec three times, `splashdown-stepped` on twenty loads, `ahead.perf.spec.ts`, the perf
-ceilings, the image gate (batches 3 and 4, queued behind three other builders' gate runs).
+precondition, not of the page; commit 8412955f; its first run, batch 2 on pages of a928d1eb: 4 of 4 green, 0 px in
+every asserted pair). NOT RUN YET BY THIS SECTION: exact.spec three times in a row, `splashdown-stepped` on twenty
+loads, `ahead.perf.spec.ts`, the perf ceilings, the image gate (batches 3 and 4, queued behind three other
+builders' gate runs).
 
 ### 19.1 The cause, measured (2026-12-03 19:08Z, pages of 092726bd: the ocean as at 946bd6c7)
 
@@ -2125,3 +2126,15 @@ baked field, the form) is whatever the page made of it when the first capture be
 `resetTemporal` did not drop still fails capture 1 against capture 2. WHAT IT GIVES UP: the spec no longer shows
 the page's first capture as the harness would take it; the image gate's discarded lead-in shows that
 (`the discarded lead-in capture differed in N pixels`).
+
+**Its first run** (batch 2, 2026-12-03 19:36Z, pages of a928d1eb, the spec as committed in 8412955f; 6.8 min):
+4 of 4 green, every asserted pair 0 px (three captures on each of three loads, load against load, after the other
+history). What the wait took before a first capture: `splashdown` 5 cycles on each load (55, 56, 59 frames: the
+probe of before the atmosphere, the first built with it, then three the same), `splashdown-stepped` 4 or 5 (43,
+52, 52), `near-sea-stepped` 3 (25 to 36: at rest as it was), `shoreline` none (the probe is held there: the
+camera is far from the vessel); after the other history 3 (27, 28). THE PAGES WITH EVERY PACKAGE, which the two
+stepped views report and do not assert (request `ocean-12`), are now the same on every load, which they were not:
+`near-sea-stepped` capture 1 against 2 13,922 px by up to 8 on each of the three loads (12,860 to 15,947, each
+load its own, in 18.3), `splashdown-stepped` 2 px by one level, the same two on each load ((743,155) and
+(743,156); 13 to 294 px in batches 5, 7 and 8). So the part of those differences that changed from load to load
+was the probe's too; what is left is the atmosphere's after a stepped simulation, as `ocean-12` says.
