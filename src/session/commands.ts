@@ -6,11 +6,9 @@
 import { SAS_MODES, SAS_TARGET_MODES, type CommandResult, type NavballMode, type NodeEdit, type PlayerCommands, type SasMode } from '@/core/contracts/controls';
 import { MAX_PHYSICS_WARP_INDEX, WARP_LEVELS } from '@/core/contracts/defs';
 import type { TargetRef } from '@/core/contracts/net';
-import { v3 } from '@/core/math/vec3';
 import { dockFace, findPartByKey, type Vessel } from '@/sim/vessel';
 import type { DefLibrary } from '@/core/contracts/defs';
-import type { UniverseRules } from '@/core/contracts/net';
-import type { AdvanceReport, FarSet, Island, IslandCommand } from '@/sim/island';
+import type { AdvanceReport, IslandCommand } from '@/sim/island';
 import type { Planning } from '@/sim/view/planning';
 import type { Presenter } from '@/sim/view/presenter';
 import type { PilotSeat } from '@/sim/view/seat';
@@ -21,19 +19,14 @@ const refuse = (reason: string): CommandResult => ({ ok: false, reason });
 /** What the pilot's commands read and call of their session. */
 export interface CommandHost {
   readonly defs: DefLibrary;
-  readonly rules: UniverseRules;
   readonly view: Pick<Presenter, 'present' | 'target' | 'targetHold' | 'entry'>;
   readonly seat: Pick<PilotSeat, 'input' | 'sendReference' | 'dropNode' | 'setTarget'>;
   readonly plan: Planning;
   readonly ladder: { readonly index: number; readonly max: number; readonly limitedBy: string | null };
-  /** The pilot's island and the objects of the clock outside it. */
-  readonly island: Pick<Island, 'stateOf' | 'member' | 'bodyId'>;
-  readonly far: Pick<FarSet, 'find' | 'sync' | 'stateAt'>;
   /** The pilot's vessel, and every vessel of the session. */
   readonly active: Vessel;
   readonly roster: readonly Vessel[];
   readonly ut: number;
-  readonly tick: number;
   /** Set to -1 when the warp limits must be looked at again. */
   warpStamp: number;
   touch(): void;
@@ -42,11 +35,13 @@ export interface CommandHost {
   setWarpIndex(index: number, reason: string | null): void;
   ensurePatches(): void;
   refreshWarp(): void;
-  controllable(v: Vessel): boolean;
-  takeVessel(next: Vessel): void;
 }
 
-export function makeCommands(w: CommandHost): PlayerCommands {
+/**
+ * The commands of the seat, of the plan and of the warp level. `cycleActiveVessel` and the time requests are
+ * the session's own (local.ts: they are about every island of the session and about its clock).
+ */
+export function makeCommands(w: CommandHost): Omit<PlayerCommands, 'cycleActiveVessel'> {
   /** A command of the seat on the active vessel: applied by the island now. */
   const seat = (command: IslandCommand, fallback: string): CommandResult => {
     if (!w.view.present) return refuse('No vessel');
@@ -145,25 +140,6 @@ export function makeCommands(w: CommandHost): PlayerCommands {
         }
       }
       w.seat.setTarget(ref);
-      return ok;
-    },
-    cycleActiveVessel: (direction: 1 | -1): CommandResult => {
-      // The vessels the pilot may take: commanded, about the same body, within the rules' seat reach of the pilot's
-      // own, in the island or outside it (the island forms about the one that is taken).
-      const reach = w.rules.claim.seatReach;
-      const own = w.island.stateOf(w.active.id);
-      const list = w.roster.filter((v) => {
-        if (v === w.active) return true;
-        if (!w.controllable(v) || !own) return false;
-        if (w.island.member(v.id)?.vessel === v) return v3.dist(w.island.stateOf(v.id)!.r, own.r) <= reach;
-        const o = w.far.find(v.id);
-        if (!o || o.bodyId !== w.island.bodyId) return false;
-        w.far.sync(o, w.tick);
-        return !o.removed && v3.dist(w.far.stateAt(o, w.tick).r, own.r) <= reach;
-      });
-      const i = list.indexOf(w.active);
-      if (list.length < 2 || i < 0) return refuse('No other controllable vessel in range');
-      w.takeVessel(list[(i + (direction === -1 ? list.length - 1 : 1)) % list.length]!);
       return ok;
     },
   };

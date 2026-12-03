@@ -24,7 +24,7 @@ import { createTerrainProvider, type TerrainAuthority } from '@/terrain/provider
 import { loadLibraryOver, tilesRoot } from '../../../tools/sim/realWorld';
 import { orbiter, TICK0 } from '../sim-island/helpers';
 import { hasTiles } from '../sim-island/lazyGround';
-import { controls, flatTerrain, loadLibrary } from './fixtures';
+import { controls, flatTerrain, loadLibrary, orbitScenario } from './fixtures';
 
 const CAPSULE = 7;
 const FIRST = 'mercury';
@@ -189,6 +189,121 @@ describe('cancelSpawn(): a launch that waits for the ground under its pad is wit
     const s = sim.peek();
     expect(s.vessels).toHaveLength(2);
     expect(s.vessels.find((v) => v.id === s.activeVesselId)?.name).toBe('Second');
+    sim.dispose();
+  });
+});
+
+describe('between ships: after detach() the snapshot names no active vessel (sim.ts, `activeVesselId`)', () => {
+  it('a seat left in a burn in the air: activeVesselId is null, the singleton blocks are neutral, the craft flies on in the snapshot; the seat taken again names it', async () => {
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
+    await sim.ready;
+    sim.commands.setSasEnabled(true);
+    sim.setControls(controls({ throttle: 1 }));
+    sim.commands.stage();
+    for (let k = 0; k < 120 * 10; k++) sim.step();
+    const up = sim.peek();
+    const id = up.activeVesselId!;
+    expect(id).toBe(sim.active.id);
+    expect(up.appliedControls.throttle).toBe(1);
+    expect(up.readouts.altitudeAsl).toBeGreaterThan(50);
+    expect(up.staging.stages.length).toBeGreaterThan(0);
+    sim.commands.addNode(sim.ut + 600);
+    expect(sim.peek().nodes).toHaveLength(1);
+    expect(await sim.universe.detach()).toEqual({ ok: true });
+    for (const s of [sim.peek(), sim.snapshot()]) {
+      expect(s.activeVesselId).toBeNull();
+      expect(s.appliedControls).toEqual(controls());
+      expect(s.readouts.altitudeAsl).toBe(0);
+      expect(s.readouts.target).toBeNull();
+      expect(s.staging).toEqual({ nextStage: 0, stages: [], lockout: false });
+      expect(s.patches).toEqual({ current: [], planned: [] });
+      expect(s.nodes).toEqual([]);
+      // The craft is still a vessel of the snapshot, where it is, and the frame is still about it.
+      const craft = s.vessels.find((v) => v.id === id)!;
+      expect(craft.tier).toBe('full');
+      expect(Number.isFinite(s.navball.pitchDeg)).toBe(true);
+      expect(s.mission.failed).toBe(false);
+    }
+    // Nobody is at the helm: the levers do nothing, the seat's commands are refused, a second detach finds no seat.
+    sim.setControls(controls({ throttle: 1 }));
+    expect(sim.commands.stage()).toMatchObject({ ok: false });
+    expect(await sim.universe.detach()).toMatchObject({ ok: false });
+    for (let k = 0; k < 240; k++) sim.step();
+    expect(sim.peek().activeVesselId).toBeNull();
+    // The seat is taken again: the snapshot names the craft and reads it.
+    expect((await sim.universe.attach(id)).ok).toBe(true);
+    const back = sim.peek();
+    expect(back.activeVesselId).toBe(id);
+    expect(back.readouts.altitudeAsl).toBeGreaterThan(50);
+    expect(back.staging.stages.length).toBeGreaterThan(0);
+    expect(back.nodes).toEqual([]);
+    sim.dispose();
+  });
+
+  it('the craft that was left is lost: the session follows what is left as it always did, and names it', async () => {
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
+    await sim.ready;
+    sim.commands.setSasEnabled(true);
+    sim.setControls(controls({ throttle: 1 }));
+    sim.commands.stage();
+    for (let k = 0; k < 120 * 25; k++) sim.step();
+    const id = sim.active.id;
+    await sim.universe.detach();
+    expect(sim.peek().activeVesselId).toBeNull();
+    for (let k = 0; k < 120 * 240 && sim.directory.vessels.get(id)?.status !== 'tombstone' && sim.directory.vessels.has(id); k++) sim.step();
+    for (let k = 0; k < 8; k++) sim.step();
+    const end = sim.snapshot();
+    expect(end.mission.failed).toBe(true);
+    // (Every command part was lost: the view is on a piece nobody can be seated in, or on the wreck.)
+    expect(end.activeVesselId).not.toBe(id);
+    expect(() => {
+      for (let k = 0; k < 240; k++) {
+        sim.setControls(controls());
+        sim.advance(1 / 60);
+        sim.snapshot();
+      }
+    }).not.toThrow();
+    sim.dispose();
+  });
+});
+
+describe('protocol 7 on a LocalSession: every ship record states liftoffTick; a universe of one makes no rejoin offer', () => {
+  it('a pad start: null while the stack stands on its pad, the tick the clamps were released at from lift-off on (where the mission time counts from), kept for good', async () => {
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
+    await sim.ready;
+    const id = sim.active.id;
+    const ship = () => sim.stores.ships.get().find((r) => r.vesselId === id)!;
+    expect(ship()).toHaveProperty('liftoffTick', null);
+    for (let k = 0; k < 60; k++) sim.step();
+    expect(ship().liftoffTick).toBeNull();
+    sim.commands.setSasEnabled(true);
+    sim.setControls(controls({ throttle: 1 }));
+    const asked = sim.tick;
+    sim.commands.stage();
+    for (let k = 0; k < 120 * 8; k++) sim.step();
+    const s = sim.peek();
+    expect(s.vessels.find((v) => v.id === id)!.situation).not.toBe('prelaunch');
+    const said = ship().liftoffTick;
+    expect(typeof said).toBe('number');
+    expect(said!).toBeGreaterThanOrEqual(asked);
+    expect(said!).toBeLessThan(sim.tick);
+    // The mission time of the snapshot counts from that tick.
+    expect((s.time.myTick - said!) / 120).toBeCloseTo(s.readouts.met, 1);
+    for (let k = 0; k < 240; k++) sim.step();
+    expect(ship().liftoffTick).toBe(said);
+    // A universe of one is never behind a clock it left (U18): it offers no rejoin, and its one offer, after a refused jump, names no other clock.
+    expect(sim.peek().time.offers.filter((o) => o.kind === 'rejoin')).toEqual([]);
+    sim.dispose();
+  });
+
+  it('a craft that never stood on a pad states null, in orbit and after a seat change', async () => {
+    const lib = { ...live, scenarios: { ...live.scenarios, 't-orbit': orbitScenario(live.scenarios['lunar-direct']!, 't-orbit', 'earth', 300_000, 300_000, CAPSULE) } };
+    const sim = createLocalSession(lib, 't-orbit', { terrain: flatTerrain(lib, { earth: 21.62, moon: -1900 }) });
+    await sim.ready;
+    for (let k = 0; k < 240; k++) sim.step();
+    const records = sim.stores.ships.get();
+    expect(records).toHaveLength(1);
+    expect(records[0]).toHaveProperty('liftoffTick', null);
     sim.dispose();
   });
 });

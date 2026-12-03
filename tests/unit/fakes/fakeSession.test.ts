@@ -43,6 +43,7 @@ import {
   type FakeSession,
   type FakeSessionOptions,
 } from '@/core/fakes/fakeSession';
+import { menuShipsFixture } from '@/core/fakes/menuStores';
 import { activeVesselOf, craftIdOf, partKeyOf } from '@/core/access/snapshotAccess';
 import { homeBodyId, moonsOf, starBodyId } from '@/core/defs/home';
 import { FRAME_HISTORY_EPOCHS, FrameEpochTracker, rebasePoint, rebaseVelocity } from '@/core/math/frame';
@@ -1514,7 +1515,9 @@ describe('the fake session: scenes of the shared universe', () => {
     const behind = v2('timeBehind').snapshot().time!;
     expect(behind).toMatchObject({ relation: 'behind', offset: -900 * TICKS_PER_SECOND });
     expect(behind.limitedBy!.kind).toBe('held');
-    expect(behind.offers).toEqual([{ kind: 'rejoin', toTick: behind.liveTick, label: 'Rejoin the live clock' }]);
+    // (Protocol 7: the rejoin offer names the clock it jumps onto, the live one, which stands at `toTick`; a behind island is on another.)
+    expect(behind.offers).toEqual([{ kind: 'rejoin', toTick: behind.liveTick, toClockId: 'live', label: 'Rejoin the live clock' }]);
+    expect(behind.clockId).not.toBe('live');
     // A session on its own: a private clock on the live one, nobody else, nothing offered.
     expect(v2('rendezvous').snapshot().time).toMatchObject({ relation: 'live', offset: 0, clockKind: 'private', clockId: null, members: [], proposals: [], offers: [] });
   });
@@ -1850,6 +1853,44 @@ describe('the fake session: dispose (FlightSession.dispose), as the real session
       expect(session.held).toBe(false);
       expect(session.terrainPending()).toBeNull();
       expect(session.terrainRefusal()).toBeNull();
+    }
+  });
+
+  it('activeVesselId is null exactly when the seat was left (sim.ts): the fake refuses to leave its seat and names its vessel; the real session leaves and names none', async () => {
+    const fake = createFakeSession(defs, { scene: 'lowOrbit' });
+    const real = await makeSim(defs, 'lunar-direct', flatTerrain(defs, { earth: 21.62, moon: -1900 }));
+    for (const session of [fake, real]) {
+      const seated = session.peek().activeVesselId;
+      expect(seated).not.toBeNull();
+      const left = await session.universe!.detach();
+      const s = session.peek();
+      expect(s.activeVesselId === null, `detach answered ${JSON.stringify(left)}`).toBe(left.ok);
+      if (!left.ok) expect(s.activeVesselId).toBe(seated);
+      // Whichever it is, the snapshot is whole: the singleton blocks are there, and a vessel that is named is listed.
+      expect(Number.isFinite(s.readouts.altitudeAsl)).toBe(true);
+      expect(Array.isArray(s.staging.stages)).toBe(true);
+      if (s.activeVesselId !== null) expect(s.vessels.some((v) => v.id === s.activeVesselId)).toBe(true);
+      session.dispose();
+    }
+    expect((await createFakeSession(defs, { scene: 'lowOrbit' }).universe.detach()).ok).toBe(false);
+  });
+
+  it('every ship record of the fakes states liftoffTick (protocol 7): null on the pad, a tick at or before the head in flight, and the tick the mission time counts from', () => {
+    const pad = createFakeSession(defs, { scene: 'pad' });
+    const padShip = pad.stores.ships.get()[0]!;
+    expect(pad.peek().vessels[0]!.situation).toBe('prelaunch');
+    expect(padShip.liftoffTick).toBeNull();
+    const orbit = createFakeSession(defs, { scene: 'lowOrbit' });
+    // (The fake states its stores for the instant it was made at: the record and the snapshot of that instant.)
+    const s = orbit.peek();
+    const ship = orbit.stores.ships.get()[0]!;
+    expect(s.vessels[0]!.situation).toBe('orbiting');
+    expect(typeof ship.liftoffTick).toBe('number');
+    expect(ship.liftoffTick!).toBeLessThanOrEqual(ship.headTick);
+    expect(ship.liftoffTick).toBe(ship.headTick - Math.round(s.readouts.met * TICKS_PER_SECOND));
+    for (const record of menuShipsFixture(defs, 1_700_000_000_000)) {
+      expect(record.liftoffTick, record.name).toBeDefined();
+      expect(record.liftoffTick === null || record.liftoffTick <= record.headTick, record.name).toBe(true);
     }
   });
 

@@ -6,6 +6,24 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 08:45 UTC, FIX ROUND 1 AFTER THE INDEPENDENT REVIEW (the fix builder; SECTION 10 IS THE ROUND, read it
+  before sections 6 and 8). The review (docs/qa/v2/session-switch.review-1.md: YES WITH CONDITIONS) found four
+  defects of the session and eight minors; all that are this package's are built with tests: a seat that waits
+  for its craft holds the clock and says so (finding 1, with universe-directory's rider (f) for the cause);
+  what a second ship sheds in its own island is in the snapshot (2); `FlightSession.dispose()` is in the
+  contract and called where a session is let go (3); `cancelSpawn` withdraws a launch that waits for its
+  ground (4); a session-level test that debris is bounded (5); `stats()` counts every island (6); the fleet's
+  ten flights are pinned to their recorded states (7); after `detach()` `activeVesselId` is null, the debug
+  mutators and `addNode` obey `ready`, a held jump says why (8); the dead `cycleActiveVessel` is gone (9).
+  THE GOLDEN FLIGHT DID NOT MOVE: `d534fd6218d2189d`, 596,915 steps, on the three-body library and on the live
+  32 (10.7). COMMITS: 318e3b4e and the round's second commit ("session-switch: (fix round 1) findings 2, 5, 6,
+  7, 9 ..."). **PROTOCOL 7'S TWO MEMBERS ARE FILLED BY THIS PACKAGE'S PRODUCERS IN THAT SECOND COMMIT** (the
+  lead's rider, 10.8): every `ShipRecord` of a `LocalSession` and of the fakes states `liftoffTick`, and the
+  fake's rejoin offer states `toClockId`; a `LocalSession` makes no rejoin offer. The server's builder may
+  remove the two `?` from `TimeOffer` 'rejoin' `toClockId` and `ShipRecord.liftoffTick` in
+  src/core/contracts/net.ts on that commit. Requests of the round: universe-directory-18 (built by its
+  owner), core-10 (open). Nothing of this builder is running or queued.
+
 - 2026-12-03 04:20 UTC, THE PACKAGE'S FINAL STATE (builder 2). THE SWITCH IS MADE AND THE OLD HOST IS DELETED:
   `createSession` is the session over the universe (74525ac1), src/sim/world and tests/unit/sim-world are gone
   (ee8aca7c, ac176b06), the flight's state hash is `d534fd6218d2189d` with 596,915 steps on two runs after the
@@ -213,6 +231,7 @@ as it stands and are NOT MENDED HERE (each is another package's picture or data)
 | The mission, twice | `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission` | 38 of 39 both times (the one red: the golden's two tile-identity lines; not re-recorded), STATE HASH `d534fd6218d2189d`, 596,915 steps, TWICE (127.3 s, 127.0 s): the hash reproduces after the deletion |
 | The transfer flights, the fleet's flights, the fake session's conformance, the session's and the island's suites, the pilot, the boundaries | `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` | 82 files, 750 tests, 750 passed, 471.7 s (the same count as before the deletion and before the moves) |
 | The boundary test | in the command above | 93 of 93 |
+| WHAT THE COMMAND ABOVE LEFT OUT (review 1, section A: the moves and the deletion changed import lines of src/universe/objectives.ts, tests/universe/hostRig.ts and messages.test.ts, and no run of tests/universe after them was listed). IT IS A LINE OF THE GATE SINCE FIX ROUND 1 | `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/universe tests/universe tests/unit/sim-vessel/trajectory-fixtures tools/dev/guard-pins.test.ts` | the reviewer, on the reviewed tree: 45 files, 652 passed, 1 skipped, 91 s. After fix round 1: section 10 |
 | Typecheck | `npm run typecheck:paths -- src/sim src/session src/universe tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/net/fixtures tests/mission tests/universe tools/sim deploy/bench tools/audio` | green |
 | `git grep -n "sim/world\|createWorld\|createSim\|SimWorld\|CreateSimOptions"` over `*.ts`, `*.mjs` | | NO IMPORT. What it finds: comments of other owners (src/core/contracts/session.ts and simInternal.ts, src/render/ocean/vessels.ts, src/sim/vessel/index.ts), this package's own sentences that say where a module stood, tools/dev/boundaries.test.ts's made-up paths, tests/unit/fakes/deprecated.test.ts and tools/sim/referenceFlight.ts (history), and the two assertions of snapshotV2.test.ts that the sim package has neither maker. The `Sim` alias was gone before this package |
 | The bench spec, the chase framing, the pad pools (the app and the bench lab on the real session) | RUN 2, 2026-12-03 03:02 to 03:10 UTC, pages of af99d367 (after the deletion): `batch.mjs run2 lines` = `npx playwright test tests/browser/bench/calibration.perf.spec.ts tests/browser/integration/chase-framing.spec.ts tests/browser/integration/pad-pools.spec.ts --project=functional --project=perf` | 11 of 11 in 7.9 min: bench 4 of 4, chase framing 5 of 5, pad pools 2 of 2 |
@@ -391,7 +410,7 @@ Median load (range of the five):
 THE FRAME'S MEDIAN IS WITHIN 3 % in all three views (at the pad the arms' ranges overlap; in orbit they touch
 or do not: the difference there is real and small). THE SIM STAGE COSTS 0.04 TO 0.08 MS MORE A FRAME (9 %,
 18 %, 20 % of the stage; the stage's line is 1.5 ms at 4x physics warp and it stands at 0.5 ms).
-NOT EXPLAINED BY A HOT HEADLESS LOOP (the explanation follows the table): the same two calls headless (`out/scratch/session-switch-2/frameCost.ts`: one
+NOT EXPLAINED BY A HOT HEADLESS LOOP (a hypothesis follows the table): the same two calls headless (`out/scratch/session-switch-2/frameCost.ts`: one
 `advance(1 / 60)` and one `snapshot()` per frame, both hosts in one process, alternating blocks, medians, quiet
 machine) differ by far less:
 
@@ -404,8 +423,17 @@ machine) differ by far less:
 The page's sim stage is eight times the headless frame on BOTH hosts (0.36 ms against 0.043 ms in orbit), and
 the session's extra is thirty times its headless extra.
 
-EXPLAINED (the lead's hour, 2026-12-03, while the old host still stood): THE PAGE RUNS THE SESSION WITH COLD
-CACHES. In the page the session's code runs for a fraction of a millisecond after five milliseconds of
+A HYPOTHESIS FROM A HEADLESS EXPERIMENT; NO TRACE OF THE PAGE WAS TAKEN (so corrected after review 1, section
+E: this paragraph said "EXPLAINED". The reviewer ran the same experiment as a dose-response on both hosts:
+the page's level is reached only when everything is evicted, 128 MB and more walked before each frame, which
+is assumed of the page and not shown; the experiment does not give the session's extra twice alike, largest
+at the pad in the reviewer's run and smallest there in the one below, and two runs differ by more than the
+effect; and the page's two orbit rows say that about 60 microseconds of the extra are PER FRAME and about 3
+per step, which a cold first touch would give and which per-frame work of the session would give as well.
+What would settle it: `advance` and `snapshot` timed apart on both arms, the first step of a 4x frame apart
+from the seven after it, or a CPU profile of the main thread over the `sim` stage; the control arm's commit
+object 34095ef3 is in the object store until `git gc`.) THE HYPOTHESIS, the lead's hour, 2026-12-03, while
+the old host still stood: THE PAGE RUNS THE SESSION WITH COLD CACHES. In the page the session's code runs for a fraction of a millisecond after five milliseconds of
 rendering; in a headless loop it runs hot. `out/scratch/session-switch-2/frameCold.ts` times the same frame
 (the controls stated, `advance(1 / 60)`, `snapshot()`) on both hosts in one process, alternating frame by
 frame, after a walk over 256 MB before every frame (it pushes the session's code and data out of the
@@ -421,14 +449,24 @@ Cold, the old host's frame costs what the page's sim stage costs (0.32 to 0.40 m
 0.45), and the session's extra is of the page's size (26 to 52 microseconds against 41 to 82). A cold frame
 pays for every DISTINCT line of code and data it touches, not for the instructions it runs: the session over the
 universe touches about a tenth more (the host's `after`, the directory's records, the observer, the stores)
-and pays about a tenth more. IT IS THE STEP COST'S EXTRA WORK SEEN COLD, not a second defect. RULED OUT on the
+and pays about a tenth more. IF THE HYPOTHESIS HOLDS, it is the step cost's extra work seen cold, not a second
+defect; it is not established (the paragraph's first lines). RULED OUT on the
 way: the controls stated at every frame (`setControls` each frame adds 1.8 microseconds on the session in a
 hot loop: `frameCost.ts ... controls`); listeners of the session's stores (the app subscribes to none; the old
 host had no stores); more steps a frame (both hosts take the same). NOT DONE: a trace of the page itself.
 
-THE BASELINE FOR THE NEXT PACKAGES is the session's column of the first table of this section
-(`session-frame.perf.spec.ts`, label `universe`, commit 32304882: frame 5.385 / 2.765 / 2.785 ms, sim stage
-0.491 / 0.423 / 0.496 ms) and the session's column of section 3.4. The step-cost harness, `frameCost.ts` and
+THE BASELINE FOR THE NEXT PACKAGES (corrected after review 1, finding 12): THE FIGURES OF THE FIRST TABLE ARE
+ONE DAY'S AND DO NOT REPRODUCE. They were: `session-frame.perf.spec.ts`, label `universe`, commit 32304882,
+Chrome 157: frame 5.385 / 2.765 / 2.785 ms, sim stage 0.491 / 0.423 / 0.496 ms. THE REVIEWER'S, WHICH
+app-integration-1 INHERITS (the same spec, label `review`, five loads of 600 frames, pages of ce8fdc17, Chrome
+158; the median load and the range of the five): pad at 1x 2.960 ms (2.745 to 4.985) with the sim stage at
+0.321 ms (0.290 to 0.491); low orbit at 1x 1.530 ms (1.280 to 2.050) and 0.279 ms (0.207 to 0.322); low orbit
+at 4x physics warp 1.825 ms (1.585 to 2.095) and 0.355 ms (0.310 to 0.395). Loads 1 to 3 of that run had every
+CPU slot free (2.75 to 2.96 ms at the pad, about half of the first table's); loads 4 and 5 stood beside a job
+that had started (4.99 and 4.47 ms). THE INSTRUMENT READS THE MACHINE AND THE BROWSER AS MUCH AS THE SESSION:
+a later package compares TWO ARMS FLOWN MINUTES APART IN ONE RUN (the spec serves two commits in one run, as
+the builders' batch did), never its own run with a figure of this file. For the step cost: the session's
+column of section 3.4. The step-cost harness, `frameCost.ts` and
 `frameCold.ts` compare two hosts in one process and DIE WITH THE OLD HOST (they are git-ignored scratch); what
 stays is their result, and `tools/sim` can time the session alone if a later package wants a figure under watch.
 
@@ -463,15 +501,15 @@ field, the bubble, `MAX_DEBRIS`, `failMission`, the entry loop, the proximity ru
 | `pacing.ts` (`FramePacer`, `PacedClock`) | `src/session/pacing.ts` | imports `'../x'` become `'@/sim/x'` |
 | `warpLadder.ts` (`WarpLadder`, `LadderHost`) | `src/session/warpLadder.ts` | the same |
 | `commands.ts` | `src/session/commands.ts` | `makeCommands` and `CommandHost` only; `makeDebug`, `Left` and their imports die (LocalSession has its own debug: `makeDebug` of local.ts over src/universe/sessionSupport.ts) |
-| `stateHash.ts` (`StateHasher`, `sessionStateHash`, `HashedSession`) | `src/session/stateHash.ts` | users: local.ts, tests/unit/sim-world/viewReference.ts, tools/sim/hashParts.ts (which casts to `World`: `LocalUniverseSession` has the same public members) |
+| `stateHash.ts` (`StateHasher`, `sessionStateHash`, `HashedSession`) | `src/session/stateHash.ts` | users: local.ts, tests/unit/session/viewReference.ts (it stood in tests/unit/sim-world when this table was written), tools/sim/hashParts.ts (which casts to `World`: `LocalUniverseSession` has the same public members) |
 | `debris.ts` | `src/session/debrisLog.ts` | only `DebrisFate` and the record (`Debris.fate`, `fates`); `sweep`, `expire`, `gone`, `MAX_DEBRIS`, `FRAGMENT_*` die |
 | `api.ts` | `src/session/api.ts` | `PILOT_ACCOUNT` and `WorldStats` (to be named `SessionStats`; tests/mission/harness.ts imports the type; the key `world` of out/mission/nominal.json stays); `CreateSimOptions`, `SimWorld` die |
 | `start.ts`, `scenarioStart.ts` | `src/sim/island/start.ts`, `scenarioStart.ts` | DONE (76912191, by `git mv`). They read the island's environment and terrain policy; `tests/unit/sim-island/lazyBody.test.ts` lists `world/start.ts` among the modules that name `stableHeight(`: becomes `island/start.ts`; `tests/universe/messages.test.ts` imports `placeStart`, `settleLanded` (one line, marked) |
 | `milestones.ts`, `record.ts` | `src/universe/milestones.ts`, `src/universe/flightRecord.ts` (there is a `records.ts` already) | two import lines and a comment of `src/universe/objectives.ts` (marked commit in F7's directory: check `git status --short` first) |
 | `sim.ts` (`World`, `createWorld`), `mission.ts` (`MissionWatch`), `environment.ts`, `terrainPolicy.ts` | deleted | the single active vessel, the controls latch, `warpIndex`, the 25 km bubble, `failMission`, the O(n) entry loop and the O(n^2) proximity rule are all in these |
 
-Then: `src/sim/index.ts` exports `seededCraftIds` and `CraftIdSource` only; `tests/unit/sim-world/snapshotV2.test.ts`
-asserts `'createWorld' in simPackage` is false. BLOCKED ON REQUEST session-switch-1: `deploy/bench/derating.ts`
+Then: `src/sim/index.ts` exports `seededCraftIds` and `CraftIdSource` only; `tests/unit/session/snapshotV2.test.ts`
+(tests/unit/sim-world's, before the move of 4.3) asserts `'createWorld' in simPackage` is false. BLOCKED ON REQUEST session-switch-1: `deploy/bench/derating.ts`
 (platform-delivery) and `tools/audio/entryProfile.ts` (audio) import `createWorld` from src/sim and are NOT this
 package's to edit; until their owners or the lead move them to `createSession` with `renderRoot: 'rootBody'`,
 deleting World breaks both. Then `git grep -n "sim/world\|createWorld\|SimWorld\|CreateSimOptions"`
@@ -547,7 +585,8 @@ ADDED BY BUILDER 2 (the lines under these stand):
   `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run
   tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island
   tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` (82
-  files, 750 tests).
+  files, 750 tests; since fix round 1: 88 files, 789 tests, and the command over src/universe and
+  tests/universe is a line of the gate beside it: section 10.7).
 - A PAGE THAT REPLACES ITS SESSION assigns the new one after `await next.ready` (labs/bench/main.ts does since
   ad7274ee; the bench spec is green on it). app-integration-1: the menu's flow from a card to a flight.
 - WHAT THE SESSION COSTS: a step 0.55 to 2 microseconds over the old host (three regimes of six over the 10 %
@@ -582,9 +621,12 @@ ADDED BY BUILDER 2 (the lines under these stand):
 - `debug.setUt` is FORWARD ONLY (a head never decreases); `debug.setVesselState` re-makes the pilot's island in
   place. Capture tools that jumped backward on World have no equivalent (none was found in the tree).
 - An island's terrain slots are named by the island's id (`body:i<n>`), not `body:local`.
-- THE STEP COSTS 2 TO 9 MICROSECONDS MORE than on World (section 3); request session-switch-2.
+- (SUPERSEDED: "the step costs 2 to 9 microseconds more than on World" was the state before
+  universe-directory's deab8ef6; it is 0.55 to 2 microseconds since, section 3.4, and section 10 has what
+  review 1 added.)
 - bodies-activation: the transfer flights and the lazily loaded bodies were flown on the session over the
-  universe (section 2); `tests/unit/sim-world/lazySlots.test.ts` and `lazyBody.test.ts` run on it.
+  universe (section 2); `tests/unit/session/lazySlots.test.ts`, `lazyBodyPass.test.ts` and `lazyBody.test.ts`
+  run on it (the first two stood in tests/unit/sim-world, which is gone).
 - app-integration-1: the browser mission was NOT flown by this package (it is yours). `window.__test.simStats`
   reads `diagnosticsOf(game.sim).stats()`: the same fields.
 
@@ -636,7 +678,7 @@ FOR THE REVIEWER, what to hold this package to and where it is weak:
 - `labs/audio/entryProfile.json` is not what its tool writes today (section 5a); the derating benchmark's
   regime "Earth entry, heating" is a coast above the air (section 3.4): neither is this package's.
 
-## 9. HISTORY: what was left at builder 2's first stop (2026-12-03 01:40 UTC, before the lead's word; items 1, 3 and 5 are done since, item 2 is explained in section 3.5)
+## 9. HISTORY: what was left at builder 2's first stop (2026-12-03 01:40 UTC, before the lead's word; items 1, 3 and 5 are done since, item 2 has a hypothesis in section 3.5)
 
 THE HEADLESS GATE ON THE TREE AS IT STANDS (after the moves of 76912191 and 52924fc5): the one unit command of
 section 6, 82 files, 750 tests, 750 passed, 476 s; `npm run test:mission` 38 of 39 in 128.8 s, the one red the
@@ -692,3 +734,223 @@ tree were not touched, no ref was moved); ran one CPU job (the step-cost harness
 after its own browser run had released the slot and while the lead's records batch was in its first minute,
 shortly before the machine's bug-check at 00:47; held the GPU slot for 116 minutes in one batch. Every change to
 a tracked file was made with Write and Edit, every move with `git mv`.
+
+## 10. FIX ROUND 1 AFTER REVIEW 1 (the fix builder, 2026-12-03; docs/qa/v2/session-switch.review-1.md: YES WITH CONDITIONS)
+
+The review's twelve findings, the lead's decisions on what it left open, what was built, and its test. Commits:
+318e3b4e (findings 1 the session's half, 3, 4, three items of 8) and the round's second commit (the rest; its
+subject begins "session-switch: (fix round 1) findings 2, 5, 6, 7, 9"). THE GOLDEN FLIGHT DID NOT MOVE (10.7).
+
+### 10.1 What a holder of a session must know now (app-integration-1, contact-docking, the labs)
+
+- **`FlightSession.dispose()` IS IN THE CONTRACT** (src/core/contracts/session.ts): "Ends the session for good:
+  every terrain hold, timer, worker and storage handle of the session is released; idempotent. After it
+  `snapshot`, `peek`, `step`, `advance`, `setControls` and every command throw 'the session was disposed'.
+  Whoever replaces a session calls it first: a session that was not disposed keeps its terrain, and the next
+  session's `ready` may be refused for it." `LocalUniverseSession.dispose()` gives back its own terrain slots
+  (the ground under its start and under a launch in flight, the discs under its vessels and at their impact
+  points) and calls `UniverseHost.dispose()`; a launch in flight resolves refused ("The session ended before
+  the launch was answered"); a `ready` that has not resolved rejects with the sentence; afterwards also
+  `advanceRails`, `stateHash`, `nextEventUt` and the commands of `universe` and `debug` throw it, `held` is
+  false, nothing is pending or refused, the stores and `stats()` / `debrisLog()` still answer. The fake session
+  and `NetSession` (c3eecd81) have it. WHO CALLS IT TODAY: labs/bench/main.ts `placeScene` (after the swap: its
+  frame loop draws from the current session without awaiting, and a disposed session answers no snapshot; its
+  shots are about the home bodies) and `cpuProbe`; src/app/game.ts `Game.stop()`. THE APP REPLACES NO FLIGHT
+  TODAY (one session a page); the menu's "another flight" of app-integration-1 must stop drawing from the old
+  session, dispose it, and only then await the next one's `ready` (on a budget that does not hold both, the
+  bench lab's order would have the next `ready` refused). Six lab sessions that implement `LocalSession` hand
+  `dispose` to their inner session (labs/atmosphere/world.ts, cockpit/main.ts, ocean/labSim.ts,
+  render-core/world.ts, vehicle/labSim.ts, vfx/labSim.ts). labs/shell/main.ts:158 makes a fake session as a
+  probe and lets it go without the call (a fake holds nothing; the file is shell-menu's: not edited).
+  And from the review (finding 3): a new session starts at `frame.epoch` 0, so whoever keeps a
+  `FrameEpochTracker` or a ROOT position across two sessions drops them with the session.
+- **`cancelSpawn()` WITHDRAWS A LAUNCH THAT WAITS FOR THE GROUND UNDER ITS PAD.** A `LocalSession` never queues,
+  but its spawn is pending while that ground loads (a fetch, in a browser). Withdrawn then: the spawn resolves
+  `{ ok: false, reason: 'The launch request was withdrawn by the player', alternative: null }` at once,
+  `cancelSpawn` answers `{ ok: true }`, nothing is placed, NO PAD IS HELD (Practice takes a pad only by placing a
+  craft on it: there is no reservation to run out, so no `padReleased` follows), the pilot keeps the seat it
+  had, and the next `spawn` is taken at once. With nothing pending: `{ ok: false, reason: 'No launch request is
+  waiting: Practice has its own pads and never queues' }`. A craft the session spawned EARLIER and never flew
+  to is still rolled back when the next spawn is ASKED (`padReleased` 'rolledBack'), before that spawn waits:
+  withdrawing the new request does not bring it back. The contract's sentence was corrected (the lead's word).
+  NOT CORRECTED, the lead's: the paragraph above `LaunchQueueEntry` in session.ts still ends "A `LocalSession`
+  ... never queues and answers a spawn at once: its store is always null and `cancelSpawn` reports that nothing
+  waits" (the store IS always null; "at once" and "reports that nothing waits" are no longer true of a browser).
+- **AFTER `universe.detach()` THE SNAPSHOT'S `activeVesselId` IS NULL** (sim.ts: "a pilot between ships") and the
+  singleton blocks are the neutral ones, which now have the home the contract names:
+  `neutralFlightBlocks()` of src/sim/view/snapshot.ts (levers at rest, the read-outs of a session without a
+  vessel, no stage, no patch, no node). The navball is still a navball (it is made of the state of the craft
+  that was left, which the frame still follows); the craft is still in `vessels`. The plan ends with the seat,
+  as it does when the pilot takes another vessel. It ends with the next vessel the session takes (`attach`,
+  `spawn`, `cycleActiveVessel`). UNCHANGED, and for the lead to decide if it should follow: a session that
+  follows a piece nobody can be seated in after the loss of its craft still names that piece
+  (`activeVesselId` = the piece), and a pilot who left a seat is still seated BY THE SESSION ITSELF in a
+  surviving controllable craft when the craft it left is destroyed (`handOver`). 10.5 lists the consumers.
+- **A SEAT CAN WAIT FOR ITS CRAFT** (finding 1). While the pilot's craft is not a member of the island the
+  directory opened for its seat (it waits in the far set for the ground of an away body), the clock is HELD:
+  `held` true, `time.limitedBy` `{ kind: 'held', text: 'NAME is waiting for the ground of BODY: its seat is
+  taken, and it can be flown when the ground is in' }` (the terrain authority's refusal when there is one),
+  `warp.maxIndex` 0, the levers of `setControls` are dropped, the island refuses the seat's commands ("Not at
+  the helm"), `attach` has answered `{ ok: true }`, nothing throws. When the craft is in (the host moves it in
+  at any look, `UniverseHost.settle` among them: universe-directory's rider (f), request universe-directory-18),
+  the pilot has it with the levers of the next frame. With the host's hand-over of an away body (finding 11,
+  the same rider) the body no longer leaves memory when a seat is left and taken again, so this state is met
+  only for a body that was never in memory or that the authority refused.
+- **THE DEBUG MUTATORS** throw the contract's sentence before `ready` and are refused while the clock is held
+  (`debug.setUt: the clock is held (...)`); `commands.addNode` throws before `ready` like every other command;
+  a `jump` asked while the clock is held answers with the sentence `time.limitedBy` shows.
+- **A `held` REPORT OF `UniverseHost.step` IS NO STEP**: the session counts none and does nothing of a step (it
+  counted one before; no flight of the gate ever met it).
+
+### 10.2 The findings
+
+| Finding | What was built | Test |
+|---|---|---|
+| 1 a seat taken while the craft's island waits for its ground | THE SESSION'S HALF: src/sim/view/seat.ts (no asserted seat), `LocalUniverseSession.craftOutside` / `awaitCraft` / `heldFor` (10.1). THE HOST'S HALF is universe-directory's (request universe-directory-18: `UniverseHost.moveIn` leaves the vessel waiting, `settle()` makes the waiting move-ins) | tests/unit/session/seatAwaited.test.ts, three scenes (Mercury's and Callisto's tiles, the staged library): a parked craft whose body was never in memory (held, stated, no frame throws, the levers dropped; the craft arrives when the ground is in); the reviewer's scene with `host.handOverHold` switched off; the same scene as the host is (no hold at all) |
+| 2 what a second ship sheds in its own island | the session takes `born` of the host's listener for every island but the pilot's (whose arrivals come from its own report, in the order they always did): the roster, the snapshot, the state hash and the fates have those vessels | tests/unit/session/otherIsland.test.ts: a stack with three stages fired breaks up in its own island; after EVERY step every row of the directory is in the snapshot, and no end is told of a vessel that was never listed |
+| 3 no `dispose()` | 10.1 | tests/unit/session/lifecycle.test.ts (the reviewer's CASE 6 on a budget of 1.9 away bodies: disposed, the holdings are empty and the next session is ready; not disposed, the next `ready` is refused "Terrain memory is full"; disposed while starting; a launch in flight at the end); tests/unit/fakes/fakeSession.test.ts (the fake and the real session throw the one sentence alike) |
+| 4 `cancelSpawn` and a launch that waits for its ground | 10.1 | lifecycle.test.ts, two tests (withdrawn: nothing placed, the seat kept, the next launch seated on that pad; withdrawn and asked again at once) |
+| 5 nothing says that debris is bounded | a test only | tests/unit/session/debris.test.ts "thirty pieces left behind": 30 until the sweep, `expiry.debrisPerAccount` after it, the gone ones of the first batch, each with a fate `limit` and a `vesselRemoved` event; the same after four minutes and after a day on rails |
+| 6 `stats()` counts the pilot's island only | `stats()` sums every island of the session (counted by identity from the tick it is made; what a dissolved one had counted stays); `terrain.incompleteQueries` counts the steps of every island | otherIsland.test.ts: two islands, 1,200 steps: 2,400 vessel steps said; the same total after the second island is dissolved |
+| 7 the fleet's flights pinned to nothing | 10.3 | tests/unit/session/fleetFlights.test.ts with fleetFlights.json |
+| 8 four places against the contract's words | 10.1 (the debug mutators, `addNode`, the jump's sentence, `activeVesselId` null) | lifecycle.test.ts ("before ready", "while the clock is held for a refused body", "between ships"); fakeSession.test.ts (null exactly when the seat was left) |
+| 9 leftovers of the two-host period | `cycleActiveVessel` of `makeCommands` is gone with `CommandHost.far`, `.island`, `.rules`, `.tick`, `.controllable`, `.takeVessel` (the session's own `cycle` is the command); `HOLDS_THE_CLOCK` stands once (warpLadder.ts); the comments of warpLadder.ts and tools/sim/realWorld.ts say what is; this file and docs/MIGRATION_V2.md no longer send a reader to src/sim/world or tests/unit/sim-world as if they stood (10.6 lists what is others') | typecheck; the gate |
+| 10 the mission's comparison with the golden | the lead's (44584982) | - |
+| 11 every hand-over reloads the away body | universe-directory's, with finding 1's cause (rider (f): `UniverseHost.handingOver`) | seatAwaited.test.ts, the third scene: the body never leaves memory |
+| 12 the app-frame baseline does not reproduce | section 3.5 states the reviewer's figures as the ones app-integration-1 inherits, and that a comparison is two arms in one run | - |
+| Section E | "explained: cold caches" is "a hypothesis from a headless experiment; no trace of the page was taken" in section 3.5 and in MIGRATION_V2 step 4.3; the stated deviation gains: the whole flight 1.02 to 1.07 of the old host's inside `step`; a rails advance 1.5 to 1.8 (7.2 to 8.3 -> 12.4 to 13.1 microseconds); the ascent with debris outside the island about 2 microseconds a step over, not "under one" | - |
+| Section F | docs/requests/core-10.md: `shadows.spec.ts` (c) at 20,000 km, two states by load, from the reviewer's evidence | - |
+
+### 10.3 The fleet's ten flights, pinned (finding 7)
+
+`tests/unit/session/fleetFlights.test.ts` flies each as the retired gate test flew it (the fleet's scenario and
+pilot, the fleet's flat terrain, the headless runner to its end) and compares it with
+`tests/unit/session/fleetFlights.json`: the state hash, the runner's counts, the vessels in view, the
+milestones at their instants. RECORDED ONCE on the session (2026-12-03, this round's tree); the ten hashes ARE
+the reviewer's of the old host and of the session (`out/scratch/review-session-switch/fleet-world.txt`,
+`fleet-head.txt`), compared by script. Not the mission's golden; a flight that moves fails on its own line; to
+record anew: `SESSION_RECORD_FLEET=1 npx vitest run tests/unit/session/fleetFlights.test.ts`, with the reason
+in the commit.
+
+| Flight | State hash | Steps | Vessels at the end | Milestones |
+|---|---|---|---|---|
+| `fleet-azimuth-pathfinder` | `b85f9970bb79768d` | 63,623 | 6 | 3 |
+| `fleet-solstice-kestrel` | `0bdf8da1d251c9ad` | 73,271 | 8 | 3 |
+| `fleet-solstice-atoll` | `03ad22a08714cdde` | 76,767 | 6 | 3 |
+| `fleet-solstice-pelican` | `9ff5ba5689af79fb` | 77,147 | 6 | 3 |
+| `fleet-meridian-egret` | `36daea672b9745f9` | 85,631 | 6 | 3 |
+| `fleet-meridian-albatross` | `0572b40246e9eddf` | 94,007 | 5 | 2 |
+| `fleet-meridian-pelican-heavy` | `9865dbf81f91a99f` | 86,191 | 6 | 3 |
+| `fleet-kestrel-entry` | `1427927231b42005` | 345,795 | 1 | 3 |
+| `fleet-egret-lunar` | `320687e68ff17a55` | 112,971 | 1 | 2 |
+| `fleet-albatross-departure` | `53ac633ffd43fabd` | 262,247 | 1 | 0 |
+
+### 10.4 Requests of this round
+
+- `docs/requests/universe-directory-18.md` (to universe-directory; BUILT by its builder F9, rider (f)): the
+  cause of finding 1 and finding 11. Its "As built" names the road (`UniverseHost.settle()`).
+- `docs/requests/core-10.md` (to the render core; OPEN): the two-state red `shadows.spec.ts` (c) at 20,000 km.
+
+### 10.5 Who reads `SimSnapshot.activeVesselId`, and what each does with null
+
+Read, not flown in a browser (no page of today detaches). NULL-AWARE BY CONSTRUCTION (they ask
+`activeVesselOf` of src/core/access/snapshotAccess.ts, or test for the vessel they find): the HUD and its
+model (src/ui/model.ts, hud/hud.ts, mfd/mfdPainter.ts), the camera (src/camera: viewManager, chaseRig and
+cockpitRig say so in `isAvailable`, mapRig, listener; tests/unit/camera/seat.test.ts and
+tests/unit/flight-ui/camera.test.ts fly an unseated snapshot), audio (src/audio/model.ts: "No vessel to be
+heard from"; tests/unit/audio/model.test.ts), the map (src/map/controller.ts, scene.ts: a find and a test), the
+shell (src/shell/leaveOutcome.ts, screens.ts), the cockpit feature and its instruments, the vfx director and
+plasma, the sky's probe scene, the ocean's vessel order, the app (src/app/game.ts, pictureStops.ts,
+testHooks.ts). THE PILOTS end their flight: `MissionPilot` (src/pilot/core.ts) and the generic pilots
+("the active vessel is gone"), which is right for a pilot whose session left the seat; `stateIsFinite` of the
+runner skips. THROW ON NULL, and are never handed one today: `activeVessel()` of src/camera/cameraMath.ts (for
+rigs that state `isAvailable`), the LAB camera (src/render/core/lab/camera.ts:119, "unknown vessel" for the
+target `active`: a lab that detaches would have to give its camera another target), and the `!` assertions of
+the labs' own mains, of the browser specs and of test helpers (`active(s)` of tests/unit/session/fixtures.ts,
+tests/mission/harness.ts): none of them leaves a seat. THE FAKE SESSION refuses `detach` ("The fake session
+cannot leave its seat") and so never states null; its conformance test says exactly that (null if and only if
+a detach was answered ok). No consumer needed a change outside this package's paths.
+
+### 10.6 Stale sentences that are NOT this package's to correct (finding 9; the lead's or their owners')
+
+- src/core/contracts/session.ts: the file header (lines 11 to 15) and the comments of `universe`, `stores`,
+  `planning` say "OPTIONAL until step 4.3" (the second tighten is due: MIGRATION_V2's row "after 4.3");
+  controls.ts:137 and 150, sim.ts:662, simInternal.ts:3 name the old host.
+- src/sim/vessel/index.ts:2, src/sim/island/api.ts:17 ("the thin `World` host"; the island is signed),
+  src/render/ocean/vessels.ts:57.
+- docs/ARCHITECTURE.md:257 names `tests/unit/sim-world/tickPure.test.ts` (it is
+  tests/unit/session/tickPure.test.ts); 17.1 (line 2790) still says "`createSession` returns `World`" until
+  the switch. docs/PACKAGE_RULES.md names neither directory.
+- The hand-offs of sim-core-v2, solar-system-sim, island-core, universe-directory and lead-baseline-v2 name
+  tests/unit/sim-world or src/sim/world, their verify commands among them (18, 16, 10, 8 and 7 lines).
+- docs/WORK_PACKAGES_V2.json: the owned paths of sim-core-v2, island-core and session-switch name both
+  directories.
+- In this file, sections 1, 2 (the gate before the flip), 3.1 to 3.3, 7 and 9 are HISTORY and are kept as
+  written: they speak of the old host in the tense of their day.
+
+### 10.7 The gate of the round (every heavy command through `tools/dev/heavy.mjs --class=cpu`; three to four jobs of other builders beside each: timings provisional)
+
+THE GATE'S HEADLESS COMMANDS ARE NOW THREE (the second was missing from section 2c until review 1):
+
+1. `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`
+2. `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts`
+3. `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/universe tests/universe tests/unit/sim-vessel/trajectory-fixtures tools/dev/guard-pins.test.ts`
+
+| When, on what | The mission | The session's command (2) | tests/universe (3) |
+|---|---|---|---|
+| Before 318e3b4e (the three-body library; universe-directory's uncommitted src/universe in the tree) | 38 of 39; the one red is the golden's two tile-identity lines, full-mission.test.ts:526, AFTER the hash's line 525 passed; `d534fd6218d2189d`, 596,915 steps | the files of the change: 218 passed, 1 expected fail | not run |
+| The round's second commit as it stood before the activation (the three-body library) | - | 88 files, 784 passed, 1 red, 1 expected fail, 476 s: the red and the expected fail were this round's own seat test on its first premise (the body out after a hand-over), which universe-directory's finding-11 cure removed in the tree under the run; the test was rewritten (three scenes) | - |
+| The round's second commit ON THE LIVE 32 BODIES (after a08688f8), before the rider of 10.8 | 38 of 39, the same one red at line 526 after line 525 passed; `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones | 88 files, 789 of 789, 748 s | see below |
+| **THE ROUND WHOLE ON THE LIVE 32** (the second commit with the rider of 10.8; universe-directory's rider (f) in the tree) | **38 of 39**, the one red at line 526 after line 525 passed; **`d534fd6218d2189d`, 596,915 steps**, 65,670 rails advances | **88 files, 792 of 792**, 667 s | see below |
+
+tests/universe ON THE LIVE 32: RED IN THE TREE FOR A REASON THAT IS NOT THE SESSION'S, at the time of this
+round (STATUS, 2026-12-03: "tests/universe was red on that commit", the activation's; one case reproduces
+alone in a second in the pure directory fuzzer, where nothing of src/session runs: `npx vitest run
+tests/universe/fuzz.test.ts -t "carry limit holds"`, "fuzz seed 89, operation 113 (wait): v6 is reduced and
+held by nobody"). This round's run of the command began before the activation landed under it and was
+stopped; it is no result. The line is the universe's builder's and the lead's to turn green; this package
+changes nothing under src/universe or tests/universe.
+
+THE STEP COST OF THE ROUND, per regime of section 3.4. The two-host harness went with the old host; the arms
+here are two copies of src/session in one process, alternating blocks, 80 blocks of 240 steps
+(`out/scratch/session-switch-fix/stepCostAB.ts`, git-ignored: `before` is src/session of 810443a8, exported;
+its `@/` imports resolve to the working tree, so the island, the host and the view are one code in both arms;
+both arms end every regime in the same state). Microseconds a step, the median of the blocks and the least
+block; on the live 32, beside three jobs:
+
+| Regime (scenario) | Before the round: median; least | After: median; least | Ratio of the medians | of the least blocks |
+|---|---|---|---|---|
+| ascent, first stage burning (lunar-direct) | 21.75; 15.37 | 21.79; 15.00 | 1.002 | 0.976 |
+| low Earth orbit, coasting (qa-leo) | 7.36; 6.38 | 7.41; 6.39 | 1.006 | 1.002 |
+| Earth entry: the coast above the air (qa-entry) | 5.16; 4.16 | 5.03; 4.12 | 0.975 | 0.990 |
+| descent under drogues (qa-drogues; the flight ends inside the window) | 14.94; 0.33 | 14.90; 0.33 | 0.997 | 1.000 |
+| lunar powered descent (qa-powered-descent) | 66.37; 15.72 | 70.30; 15.85 | 1.059 | 1.008 |
+| landed on the Moon (qa-lunar-surface) | 5.96; 4.61 | 6.24; 4.68 | 1.048 | 1.015 |
+
+WHAT THE ROUND ADDS TO A STEP: in `held` (asked at every step) one look whether the pilot's craft is a member
+of the pilot's island (`craftOutside`: two flags, the view's, one map look-up), one flag for a disposed
+session, one for a `held` report of the host. By the least blocks that is within 0.07 microseconds of a step
+(1.5 % of the cheapest regime); the medians of the two regimes at +5 % are the machine's (their least blocks
+are within 1.5 %). NOT MEASURED ON A QUIET MACHINE: the lead re-measures if the figure matters.
+
+### 10.8 The lead's rider: protocol 7's two members, filled by this package's producers
+
+- `ShipRecord.liftoffTick` IN A `LocalSession`: stated on every record of `stores.ships`, a tick or null. The
+  directory's own (`VesselRec.clearedTick`, which `shipRecordOf` of src/universe/messages.ts states) is the
+  pad duties' tick, and Practice runs no pad duties, so it would be null for every craft: THE SESSION STATES ITS
+  OWN (`LocalUniverseSession.liftoffs`): the tick the launch clamps were released at (the `clampsReleased`
+  event of the craft's island: the instant `readouts.met` counts from), or, for a craft that leaves a pad
+  without clamps, the first control tick at which it is no longer held there; null for a craft that never
+  stood on a pad (a state start, a parked ship of a scene) and while it still stands on one. Test:
+  tests/unit/session/lifecycle.test.ts, "protocol 7 on a LocalSession".
+- `TimeOffer` 'rejoin' `toClockId` IN A `LocalSession`: IT MAKES NO REJOIN OFFER. A universe of one is never
+  behind a clock it left (U18 needs a clock shared with somebody); its only offer is the 'jump' a refused jump
+  leaves, with `toClockId: null` as the type has it. The same test asserts that no offer is a 'rejoin'.
+- THE FAKES (src/core/fakes, the lead's word): the fake session's own ship record states `liftoffTick` (null
+  while its craft is 'prelaunch', else the tick its mission time counts from); the three ships of
+  `menuShipsFixture` state it (0, the tick the fixture's heads stand at: each has left its pad); the
+  `timeBehind` scene's rejoin offer states `toClockId: 'live'` (the directory's id of the live clock; the
+  behind island is on 'fake-clock'). Tests: tests/unit/fakes/fakeSession.test.ts (the time views; "every ship
+  record of the fakes states liftoffTick").
+- NOT THIS PACKAGE'S: the `?` of the two members in src/core/contracts/net.ts (the server's builder removes
+  them on this commit, by the lead's word), `NetSession`'s records (the wire's, always stated).

@@ -340,6 +340,13 @@ export interface SnapshotSource {
   /** The focus vessel (the pilot's). When it is gone `focusPresent` is false and this is what it last was. */
   focus: ViewVessel;
   focusPresent: boolean;
+  /**
+   * False: the viewer sits in NO vessel (a pilot who left its seat and has taken no other: "between ships").
+   * The snapshot then names no active vessel (`activeVesselId` null) and its singleton blocks are the neutral
+   * ones (`neutralFlightBlocks`); `focus` is still the vessel the frame follows (the one that was left).
+   * Absent = true.
+   */
+  seated?: boolean;
   /** Kept in view of a focus vessel that was destroyed with nothing left to take over. */
   wreck: VesselSnapshot | null;
   subject: PlanSubject;
@@ -359,6 +366,24 @@ export interface SnapshotSource {
   mission: SimSnapshot['mission'];
   cheatCounter: number;
   liftoffUt: number | null;
+}
+
+/**
+ * The singleton blocks of a snapshot whose viewer sits in no vessel (`SimSnapshot.activeVesselId` null: "the
+ * singleton blocks are then still present with neutral values"): no active vessel, the levers at rest, the
+ * read-outs of a session without a vessel, no stage, no trajectory and no node. A new object at every call
+ * (a consumer may keep what a snapshot handed it). The navball is not among them: it is made of a state, and
+ * `buildSnapshot` gives it the state of the vessel the frame follows.
+ */
+export function neutralFlightBlocks(): Pick<SimSnapshot, 'activeVesselId' | 'appliedControls' | 'readouts' | 'staging' | 'patches' | 'nodes'> {
+  return {
+    activeVesselId: null,
+    appliedControls: { pitch: 0, yaw: 0, roll: 0, translate: v3.zero(), throttle: 0 },
+    readouts: emptyReadouts(null),
+    staging: { nextStage: 0, stages: [], lockout: false },
+    patches: { current: [], planned: [] },
+    nodes: [],
+  };
 }
 
 export function buildSnapshot(s: SnapshotSource): SimSnapshot {
@@ -433,7 +458,13 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
   let nextStage = 0;
   let lockout = false;
   let complete = true;
-  if (!s.focusPresent) {
+  const seated = s.seated !== false;
+  const neutral = seated ? null : neutralFlightBlocks();
+  if (neutral !== null) {
+    // Nobody sits in the vessel the frame follows: no read-out, stage or lever of it is the viewer's (the navball needs a state to be one, and has that vessel's).
+    readouts = neutral.readouts;
+    navball = computeNavball({ mode: planning.navballMode, q: a.vessel.q, r: a.r, v: a.v, qFixedToInertial: env.qFixedToInertial, spin: env.spin });
+  } else if (!s.focusPresent) {
     readouts = emptyReadouts(planning.targetBodyId === null ? null : bodyTargetReadout(system, a.bodyId, a.r, a.v, simUt, planning.targetBodyId, null, null));
     navball = computeNavball({ mode: planning.navballMode, q: a.vessel.q, r: a.r, v: a.v, qFixedToInertial: env.qFixedToInertial, spin: env.spin });
   } else {
@@ -472,13 +503,13 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
     bodies,
     starId: system.starId,
     vessels,
-    activeVesselId: a.vessel.id,
-    appliedControls: cloneControls(a.vessel.appliedControls),
+    activeVesselId: neutral === null ? a.vessel.id : neutral.activeVesselId,
+    appliedControls: neutral === null ? cloneControls(a.vessel.appliedControls) : neutral.appliedControls,
     navball,
     readouts,
-    staging: { nextStage, stages, lockout },
-    patches: root.patchesInFrame(planning.patches),
-    nodes: planning.sortedNodes().map((n) => ({ id: n.id, ut: n.ut, dv: { ...n.dv } })),
+    staging: neutral === null ? { nextStage, stages, lockout } : neutral.staging,
+    patches: neutral === null ? root.patchesInFrame(planning.patches) : neutral.patches,
+    nodes: neutral === null ? planning.sortedNodes().map((n) => ({ id: n.id, ut: n.ut, dv: { ...n.dv } })) : neutral.nodes,
     events: s.events,
     milestones: s.milestones.slice(),
     mission: s.mission,

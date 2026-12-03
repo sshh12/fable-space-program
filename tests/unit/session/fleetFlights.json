@@ -1,0 +1,182 @@
+{
+ "fleet-azimuth-pathfinder": {
+  "hash": "b85f9970bb79768d",
+  "reason": "done",
+  "ticks": 15906,
+  "steps": 63623,
+  "railsAdvances": 0,
+  "vessels": [
+   "azimuth-pathfinder orbiting full",
+   "azimuth-pathfinder~lv-clamp-1 landed rails",
+   "azimuth-pathfinder~sc-fairing#panel0 flying reduced",
+   "azimuth-pathfinder~sc-fairing#panel1 flying reduced",
+   "azimuth-pathfinder~lv-interstage flying reduced",
+   "azimuth-pathfinder~sc-adapter orbiting full"
+  ],
+  "milestones": [
+   "LIFTOFF@938240821.3666667",
+   "MAX_Q@938240895.7666667",
+   "ORBIT@938241312.1333333"
+  ]
+ },
+ "fleet-solstice-kestrel": {
+  "hash": "0bdf8da1d251c9ad",
+  "reason": "done",
+  "ticks": 18318,
+  "steps": 73271,
+  "railsAdvances": 0,
+  "vessels": [
+   "solstice-kestrel orbiting full",
+   "solstice-kestrel~lv-clamp-1 landed rails",
+   "solstice-kestrel~sc-les flying reduced",
+   "solstice-kestrel~sc-sm-fairing#panel0 flying reduced",
+   "solstice-kestrel~sc-sm-fairing#panel1 flying reduced",
+   "solstice-kestrel~sc-sm-fairing#panel2 flying reduced",
+   "solstice-kestrel~lv-interstage flying reduced",
+   "solstice-kestrel~sc-sm-adapter orbiting full"
+  ],
+  "milestones": [
+   "LIFTOFF@938240821.8666667",
+   "MAX_Q@938240901.3083333",
+   "ORBIT@938241392.6666666"
+  ]
+ },
+ "fleet-solstice-atoll": {
+  "hash": "03ad22a08714cdde",
+  "reason": "done",
+  "ticks": 19192,
+  "steps": 76767,
+  "railsAdvances": 0,
+  "vessels": [
+   "solstice-atoll orbiting full",
+   "solstice-atoll~lv-clamp-1 landed rails",
+   "solstice-atoll~sc-fairing#panel0 flying reduced",
+   "solstice-atoll~sc-fairing#panel1 flying reduced",
+   "solstice-atoll~lv-interstage flying reduced",
+   "solstice-atoll~sc-adapter orbiting full"
+  ],
+  "milestones": [
+   "LIFTOFF@938240821.8666667",
+   "MAX_Q@938240902.3583333",
+   "ORBIT@938241421.8"
+  ]
+ },
+ "fleet-solstice-pelican": {
+  "hash": "9ff5ba5689af79fb",
+  "reason": "done",
+  "ticks": 19287,
+  "steps": 77147,
+  "railsAdvances": 0,
+  "vessels": [
+   "solstice-pelican orbiting full",
+   "solstice-pelican~lv-clamp-1 landed rails",
+   "solstice-pelican~sc-fairing#panel0 flying reduced",
+   "solstice-pelican~sc-fairing#panel1 flying reduced",
+   "solstice-pelican~lv-interstage flying reduced",
+   "solstice-pelican~sc-adapter orbiting full"
+  ],
+  "milestones": [
+   "LIFTOFF@938240821.8666667",
+   "MAX_Q@938240902.5416666",
+   "ORBIT@938241424.9666667"
+  ]
+ },
+ "fleet-meridian-egret": {
+  "hash": "36daea672b9745f9",
+  "reason": "done",
+  "ticks": 21408,
+  "steps": 85631,
+  "railsAdvances": 0,
+  "vessels": [
+   "meridian-egret orbiting full",
+   "meridian-egret~core-clamp-1 landed rails",
+   "meridian-egret~fr-fairing#panel0 flying reduced",
+   "meridian-egret~fr-fairing#panel1 flying reduced",
+   "meridian-egret~us-interstage suborbital rails",
+   "meridian-egret~sc-adapter orbiting full"
+  ],
+  "milestones": [
+   "LIFTOFF@938240821.8666667",
+   "MAX_Q@938240901.2666667",
+   "ORBIT@938241495.6666666"
+  ]
+ },
+ "fleet-meridian-albatross": {
+  "hash": "0572b40246e9eddf",
+  "reason": "done",
+  "ticks": 23502,
+  "steps": 94007,
+  "railsAdvances": 0,
+  "vessels": [
+   "meridian-albatross orbiting full",
+   "meridian-albatross~core-clamp-1 landed rails",
+   "meridian-albatross~sc-nose-cap#panel0 flying reduced",
+   "meridian-albatross~sc-nose-cap#panel1 flying reduced",
+   "meridian-albatross~sc-adapter suborbital rails"
+  ],
+  "milestones": [
+   "LIFTOFF@938240821.8666667",
+   "MAX_Q@938240902.4416667"
+  ]
+ },
+ "fleet-meridian-pelican-heavy": {
+  "hash": "9865dbf81f91a99f",
+  "reason": "done",
+  "ticks": 21548,
+  "steps": 86191,
+  "railsAdvances": 0,
+  "vessels": [
+   "meridian-pelican-heavy orbiting full",
+   "meridian-pelican-heavy~core-clamp-1 landed rails",
+   "meridian-pelican-heavy~cap-cap#panel0 flying reduced",
+   "meridian-pelican-heavy~cap-cap#panel1 flying reduced",
+   "meridian-pelican-heavy~us-interstage suborbital rails",
+   "meridian-pelican-heavy~dp-interstage orbiting full"
+  ],
+  "milestones": [
+   "LIFTOFF@938240821.8666667",
+   "MAX_Q@938240901.5583333",
+   "ORBIT@938241500.3333334"
+  ]
+ },
+ "fleet-kestrel-entry": {
+  "hash": "1427927231b42005",
+  "reason": "done",
+  "ticks": 86449,
+  "steps": 345795,
+  "railsAdvances": 0,
+  "vessels": [
+   "solstice-kestrel splashed full"
+  ],
+  "milestones": [
+   "DROGUES@938243213.2",
+   "MAINS@938243308.0666667",
+   "SPLASHDOWN@938243697.425"
+  ]
+ },
+ "fleet-egret-lunar": {
+  "hash": "320687e68ff17a55",
+  "reason": "done",
+  "ticks": 28243,
+  "steps": 112971,
+  "railsAdvances": 0,
+  "vessels": [
+   "meridian-egret orbiting full"
+  ],
+  "milestones": [
+   "TOUCHDOWN@938241581.1416667",
+   "LUNAR_LIFTOFF@938241602.9833333"
+  ]
+ },
+ "fleet-albatross-departure": {
+  "hash": "53ac633ffd43fabd",
+  "reason": "done",
+  "ticks": 65562,
+  "steps": 262247,
+  "railsAdvances": 0,
+  "vessels": [
+   "meridian-albatross escaping full"
+  ],
+  "milestones": []
+ }
+}

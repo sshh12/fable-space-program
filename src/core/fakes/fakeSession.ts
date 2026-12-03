@@ -249,6 +249,8 @@ export const FAKE_SESSION_DEFAULT_UT = 8.89e8;
 const DEFAULT_UT = FAKE_SESSION_DEFAULT_UT;
 
 /** Ids the fake gives what it shows: its own vessel (one launched craft: the vessel has the craft's id) and the others. */
+/** The id of the universe's live clock, as a directory names it (what a rejoin offer of the fake jumps onto). */
+const FAKE_LIVE_CLOCK = 'live';
 export const FAKE_VESSEL_ID = 'fake-vessel';
 export const FAKE_TARGET_ID = 'fake-target';
 export const FAKE_STATION_ID = 'fake-station';
@@ -1569,7 +1571,8 @@ export class FakeSession implements LocalSession {
           relation: 'behind',
           offset,
           clockId: 'fake-clock',
-          offers: [{ kind: 'rejoin', toTick: myTick - offset, label: 'Rejoin the live clock' }],
+          // (`toClockId`, protocol 7: the offer names the clock it rejoins, here the live one, which stands at `toTick`.)
+          offers: [{ kind: 'rejoin', toTick: myTick - offset, toClockId: FAKE_LIVE_CLOCK, label: 'Rejoin the live clock' }],
         };
       }
       default:
@@ -2194,6 +2197,8 @@ export class FakeSession implements LocalSession {
         flownBy: null,
         headTick: myTick,
         presence: 'solid',
+        // (`ShipRecord.liftoffTick`, protocol 7: the tick the fake's mission time counts from; null while the craft stands on its pad.)
+        liftoffTick: active.situation === 'prelaunch' ? null : myTick - Math.round(s.readouts.met * TICKS_PER_SECOND),
       },
     ];
     // The assembly panel: the craft in the order of their seniority (the snapshot's), each with the ports its

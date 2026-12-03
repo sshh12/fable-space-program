@@ -134,6 +134,15 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /** Wall time the pilot last took the seat of a vessel, by vessel id. */
   private readonly lastFlown = new Map<string, number>();
   /**
+   * The tick each craft of the session left the pad it was put on, by craft id (`ShipRecord.liftoffTick`: where
+   * the mission time of a craft counts from; a craft that never stood on a pad has none). Practice runs no pad
+   * duties, so the directory clears no pad and its rows state no such tick: the session states its own, the
+   * tick the clamps were released at, or the first control tick at which a craft without clamps is no longer
+   * held on its pad. `padded`: how many craft still stand on theirs (looked at only while there are any).
+   */
+  private readonly liftoffs = new Map<string, number>();
+  private padded = 0;
+  /**
    * A launch request is being answered (`spawn`: a session has at most one in flight). It is PENDING while the
    * ground under its pad is on its way from the tiles: `launching` is what `cancelSpawn` resolves it with
    * meanwhile; `spawnSeq` numbers the requests, and one that finds another number after its wait was
@@ -165,6 +174,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /** The pilot's island as the seat and the view hold it (journaled), and the hosted island behind it; the last one when the pilot has none. */
   private pilotIsland: Island | null = null;
   private hosted: HostedIsland | null = null;
+  /** The islands of the session that stand, by id, and what the dissolved ones had counted: the path counters of `stats` are of all of them. */
+  private readonly counted = new Map<string, HostedIsland>();
   private readonly retired: IslandCounters = { ...NO_COUNTERS };
   /** The tick of the session's clock (the pilot's island's while there is one). */
   private clockTick: number;
@@ -175,6 +186,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private craftVessel: string | null = null;
   /** The session has no seat: the pilot left its craft (`detach`), or follows a piece nobody can be seated in. */
   private noSeat = false;
+  /**
+   * The pilot LEFT its seat (`universe.detach`) and has taken no other: it is between ships. The snapshot then
+   * names no active vessel (`activeVesselId` null, sim.ts) and states the neutral singleton blocks, while the
+   * frame still follows the craft that was left (`active`). It ends with the next vessel the session takes.
+   * (A session that follows a piece nobody can be seated in, after the loss of its craft, names that piece.)
+   */
+  private left = false;
   /**
    * THE SEAT WAITS FOR ITS CRAFT (review 1 of session-switch, finding 1): the directory has seated the pilot,
    * and the craft is not in the island that was opened for the seat. It is still an object outside the
@@ -256,7 +274,12 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.universeHost.clockDriver = (clockId, tick) => this.driveClock(clockId, tick);
     this.universeHost.listener = {
       events: (source, events) => this.heard(source.islandId, source.bodyId, events),
+      // What a ship of the pilot's sheds in ANOTHER island of the session is a vessel of the session too.
+      born: (islandId, vesselId) => this.bornElsewhere(islandId, vesselId),
       gone: (fate) => this.lost(fate),
+      // Every island of the session is counted from the tick it is made, and what a dissolved one had counted stays (`stats`).
+      islandOpened: () => this.count(),
+      islandClosed: (islandId) => this.retire(islandId),
       // Whatever else the directory decided (a row changed, a seat, a removal): the stores that state it are out of date.
       effect: () => this.storesChanged(),
     };
@@ -404,6 +427,11 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.stateSerial++;
   }
 
+  /** `PresentedHost.seated`: false while the pilot is between ships (it left its seat and has taken no other). */
+  get seated(): boolean {
+    return !this.left;
+  }
+
   /**
    * Every other island the session sees beside the pilot's (`PresentedHost.islands`): the islands of its clock
    * (a ship of the pilot's that flies unattended in an island of its own). The snapshot lists their members.
@@ -449,7 +477,6 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const id = this.directory.vessels.get(this.active.id)?.islandId ?? null;
     const h = id !== null ? this.universeHost.islands.get(id) ?? null : null;
     if (!h || h === this.hosted) return;
-    if (this.hosted) for (const k of Object.keys(this.retired) as (keyof IslandCounters)[]) this.retired[k] += this.hosted.island.counters[k];
     this.hosted = h;
     this.pilotIsland = this.universeHost.journaled(h.id);
     this.clockTick = h.island.tick;
@@ -488,7 +515,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.roster = [vessel];
     this.active = vessel;
     // (The scenario's craft is flown from the start: on a pad start it stands on the scenario's pad.)
-    if (kind === 'pad') this.onPad.set(vessel.id, { site: sc.site, pad: this.startPad, flown: true });
+    if (kind === 'pad') {
+      this.onPad.set(vessel.id, { site: sc.site, pad: this.startPad, flown: true });
+      this.padded++;
+    }
     this.lastFlown.set(vessel.id, this.time.wallMs());
     this.follow();
     const body = this.frames.info(bodyId);
@@ -558,6 +588,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const seat = u.attach(PILOT_ACCOUNT, next.id);
     this.universeHost.settle();
     this.noSeat = !seat.ok;
+    this.left = false;
     this.seatRefusal = seat.ok ? null : seat.reason;
     if (seat.ok) this.lastFlown.set(next.id, this.time.wallMs());
     // The objectives are those of the craft the pilot flies.
@@ -745,6 +776,14 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     let report: AdvanceReport | null = null;
     if (h) {
       report = this.universeHost.step(h.id);
+      if (report !== null && report.held) {
+        // THE HOST MADE NO STEP (`AdvanceReport.held`: the island waits for ground the session's own look did not
+        // see, or for a vessel that is on its way into it): no tick passed, so none is counted and nothing of a
+        // step is done; what the inputs that were due did is taken, and the clock stands as it does while `held`.
+        this.absorbView(report, ut0);
+        this.touch();
+        return;
+      }
       this.clockTick = h.island.tick;
     } else {
       // The pilot has no vessel: the clock goes on with what is left of the session.
@@ -780,13 +819,19 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     for (const o of this.otherIslands()) {
       for (let guard = 0; host.islands.get(o.id) === o && o.island.tick < this.clockTick; guard++) {
         if (!o.island.mustIntegrate() && host.advanceTo(o.id, this.clockTick) !== null) continue;
-        if (host.step(o.id) === null) break;
+        const report = host.step(o.id);
+        // (No step was made, `AdvanceReport.held`: the island stays behind the clock until the host can move it.)
+        if (report === null || report.held) break;
+        // (A step of ANY island of the session on terrain that is not final counts: `terrain.incompleteQueries`.)
+        if (report.incompleteTerrain) this.incompleteQueries++;
       }
     }
   }
 
   /** Events of an island's advance or of the objects outside the islands, as the session keeps them: the view's queue, the plan, the objectives. */
   private heard(islandId: string | null, bodyId: string, events: readonly SimEvent[]): void {
+    // (A craft that stood on its pad has its clamps released: the tick it lifted off at, for its ship record.)
+    if (this.padded > 0) for (const e of events) if (e.type === 'clampsReleased') this.liftedOff(e.vesselId, nearestTick(e.ut));
     if (islandId === null) {
       for (const e of events) this.view.push(e);
       return;
@@ -797,6 +842,47 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     if (mine) for (const ev of events) this.plan.noteEvent(ev);
     // The objectives are those of the pilot's craft: the observer keeps the events of that craft's vessel and no other's.
     this.mission.heard(events);
+  }
+
+  /** A vessel the session put on a pad left it at `tick`: every craft of it that has no lift-off yet has this one (`liftoffs`). */
+  private liftedOff(vesselId: string, tick: number): void {
+    if (!this.onPad.has(vesselId)) return;
+    const v = this.roster.find((x) => x.id === vesselId);
+    if (!v) return;
+    let said = false;
+    for (const c of v.crafts) {
+      if (this.liftoffs.has(c.craftId)) continue;
+      this.liftoffs.set(c.craftId, tick);
+      said = true;
+    }
+    if (said) this.held_.ships.invalidate();
+  }
+
+  /** Control-tick cadence while a craft stands on a pad: one that is no longer held there has lifted off (a craft without clamps says so by no event). */
+  private noteLiftoffs(): void {
+    let waiting = 0;
+    for (const id of this.onPad.keys()) {
+      const v = this.roster.find((x) => x.id === id);
+      if (!v || this.gone.has(v) || v.crafts.every((c) => this.liftoffs.has(c.craftId))) continue;
+      if (v.hold === null) this.liftedOff(id, this.tick);
+      else waiting++;
+    }
+    this.padded = waiting;
+  }
+
+  /**
+   * A vessel came into being in an island of the session that is not the pilot's (a second ship of the pilot's
+   * that stages or breaks up while it flies unattended in an island of its own): it joins the roster, so that
+   * the snapshot lists it, the state hash covers it, and what is later said of its end is said of a vessel the
+   * player was shown (review 1 of session-switch, finding 2). What comes into being in the PILOT'S island is
+   * taken from that island's own report (`absorbView`), in the order it always was.
+   */
+  private bornElsewhere(islandId: string, vesselId: string): void {
+    if (this.hosted !== null && islandId === this.hosted.id) return;
+    const at = this.universeHost.vesselOf(vesselId);
+    if (!at || this.roster.includes(at.vessel)) return;
+    this.roster.push(at.vessel);
+    this.touch();
   }
 
   /** A vessel of the session is gone for good: its fate on record, out of the roster at the next control tick. */
@@ -875,6 +961,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.gone.clear();
     }
     this.follow();
+    if (this.padded > 0) this.noteLiftoffs();
     if (!this.mission.failed && !this.roster.some((v) => this.controllable(v))) this.mission.fail('Every command part was lost');
     // The stores: what flies has moved (stated again once a second of the clock and after a rails advance), and whoever listens is told.
     if (this.lastAdvanceOnRails || this.tick % TICKS_PER_SECOND === 0) this.storesChanged();
@@ -1073,10 +1160,47 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     return this.debris.fates;
   }
 
+  /**
+   * The islands of the session whose path counters `stats` sums: every island the host holds is counted by
+   * identity (an island made anew under its id, as a debug mutator makes it, is another island: what the one
+   * before it had counted is retired).
+   */
+  private count(): void {
+    for (const [id, h] of this.universeHost.islands) {
+      const known = this.counted.get(id);
+      if (known === h) continue;
+      if (known) this.retireCounters(known);
+      this.counted.set(id, h);
+    }
+  }
+
+  private retireCounters(h: HostedIsland): void {
+    for (const k of Object.keys(this.retired) as (keyof IslandCounters)[]) this.retired[k] += h.island.counters[k];
+  }
+
+  /** An island of the session was dissolved: what it had counted stays in the session's figures. */
+  private retire(islandId: string): void {
+    const h = this.counted.get(islandId);
+    if (!h) return;
+    this.counted.delete(islandId);
+    this.retireCounters(h);
+  }
+
   stats(): SessionStats {
-    const c = this.hosted ? this.hosted.island.counters : NO_COUNTERS;
+    // EVERY island of the session is counted: the pilot's, each other one (a ship of the pilot's that flies
+    // unattended in its own), and those that were dissolved (review 1 of session-switch, finding 6).
+    this.count();
     const r = this.retired;
-    return { steps: this.stepCount, railsAdvances: this.railsAdvances, patchRefreshes: this.plan.patchRefreshes, terrainRequests: this.policy.requests, terrainWarpClamps: this.terrainWarpClamps, freeSteps: r.freeSteps + c.freeSteps, probeSubsteps: r.probeSubsteps + c.probeSubsteps, pairSubsteps: r.pairSubsteps + c.pairSubsteps };
+    let freeSteps = r.freeSteps;
+    let probeSubsteps = r.probeSubsteps;
+    let pairSubsteps = r.pairSubsteps;
+    for (const h of this.counted.values()) {
+      const c = h.island.counters;
+      freeSteps += c.freeSteps;
+      probeSubsteps += c.probeSubsteps;
+      pairSubsteps += c.pairSubsteps;
+    }
+    return { steps: this.stepCount, railsAdvances: this.railsAdvances, patchRefreshes: this.plan.patchRefreshes, terrainRequests: this.policy.requests, terrainWarpClamps: this.terrainWarpClamps, freeSteps, probeSubsteps, pairSubsteps };
   }
 
   clearance(vesselIdA: string, vesselIdB: string): number | null {
@@ -1182,8 +1306,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
           for (let craft = 0; craft < v.crafts.length; craft++) for (const stage of stagingInfo(v, this.view.envOf(e), craft)) deltaV += stage.deltaVVac;
           for (const c of rec.crafts) {
             if (c.ownerId !== PILOT_ACCOUNT || c.parent !== null) continue;
-            out.push(
-              shipRecordOf(u, rec, c.craftId, PILOT_ACCOUNT, {
+            out.push({
+              ...shipRecordOf(u, rec, c.craftId, PILOT_ACCOUNT, {
                 name: v.name,
                 situation: situationOf(this.frames, e, ut),
                 orbit: closed ? { apoapsisAltitude: 2 / o.alpha - rp - body.radius, periapsisAltitude: rp - body.radius, inclination: o.conic.inc } : null,
@@ -1194,7 +1318,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
                 flownHere: seatedIn === rec.id,
                 lastFlownWallMs: this.lastFlown.get(rec.id) ?? 0,
               }),
-            );
+              // (`ShipRecord.liftoffTick`, protocol 7. The row's own, `clearedTick`, is the pad duties' and Practice runs
+              // none: the session states the tick the craft left its pad; null for one that never stood on a pad.)
+              liftoffTick: this.liftoffs.get(c.craftId) ?? null,
+            });
           }
         }
         return out;
@@ -1300,8 +1427,12 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         this.directory.leave(PILOT_ACCOUNT);
         this.universeHost.settle();
         this.noSeat = true;
+        this.left = true;
         this.seatWaits = false;
         this.carried = null;
+        // (The plan was the pilot's plan of that craft: it ends with the seat, as it does when the pilot takes another vessel.)
+        this.plan.clear();
+        this.plan.patchesDirty = true;
         this.follow();
         this.warpStamp = -1;
         this.mustStamp = -1;
@@ -1447,9 +1578,11 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       }
       this.roster.push(vessel);
       this.noSeat = false;
+      this.left = false;
       this.seatWaits = false;
       this.carried = null;
       this.onPad.set(vessel.id, { site: site.id, pad: chosen.padId, flown: false });
+      this.padded++;
       this.lastFlown.set(vessel.id, this.time.wallMs());
       this.active = vessel;
       this.view.regain();

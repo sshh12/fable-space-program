@@ -46,6 +46,12 @@ export interface PresentedHost {
   readonly gone: ReadonlySet<Vessel>;
   /** The pilot's vessel. */
   readonly active: Vessel;
+  /**
+   * False while the viewer sits in no vessel (it left its seat and has taken no other): the snapshot names no
+   * active vessel and states the neutral singleton blocks (`SimSnapshot.activeVesselId`); `active` is then the
+   * vessel that was left, which the frame still follows. Absent = always seated.
+   */
+  readonly seated?: boolean;
   readonly tick: number;
   readonly stepCount: number;
   readonly revision: number;
@@ -246,6 +252,7 @@ export class Presenter {
       vessels,
       focus: this.present ? vessels.find((e) => e.vessel === h.active)! : this.lost!,
       focusPresent: this.present,
+      seated: h.seated !== false,
       wreck: this.wreck,
       subject: this.subject(),
       envOf: (e) => this.envOf(e),

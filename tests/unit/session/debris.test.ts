@@ -9,7 +9,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, PartDef, ScenarioDef, VehicleDef, VehiclePartPlacement } from '@/core/contracts/defs';
-import { PHYSICS_DT } from '@/core/contracts/defs';
+import { PHYSICS_DT, WARP_LEVELS } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
@@ -278,6 +278,58 @@ describe('debris beyond two dozen pieces', () => {
     expect(others(s)).toHaveLength(28);
     for (const d of others(s)) expect(d.tier).toBe('full');
     expect(sim.debrisLog()).toHaveLength(0);
+  });
+
+  /**
+   * THE BUDGET ACTS IN A SESSION THAT GOES ON (review 1 of session-switch, finding 5). The tests above stop a
+   * second after the last piece; this one flies past the directory's sweep, which is due every
+   * `expiry.sweepInterval` of the directory's wall clock, and that clock is the session's own (it moves with
+   * the flight, at any warp). A session whose sweep never ran (another time source, the sweep out of the
+   * host's upkeep) would pass every test above and fail here.
+   */
+  it('thirty pieces left behind: all thirty until the sweep, the budget after it, oldest first, each end told; and so it stays on rails', async () => {
+    const lib = shedVehicle(defs, [
+      { def: COVER, count: 10 },
+      { def: COVER, count: 10 },
+      { def: COVER, count: 10 },
+    ]);
+    const sim: DiagnosedSession = await makeSim(lib, inOrbit(lib, 't-shed', 't-long'), terrain);
+    const rules = sim.stores!.rules.get().expiry;
+    const budget = rules.debrisPerAccount;
+    expect(budget).toBeLessThan(30);
+    // Three batches of ten, each left 100 km behind (passive debris outside every island: what the budget counts).
+    for (let b = 0; b < 3; b++) {
+      expect(sim.commands.stage().ok).toBe(true);
+      steps(sim, 2);
+      jumpAhead(sim, 100000);
+      steps(sim, 3);
+    }
+    sim.snapshot();
+    steps(sim, 1);
+    expect(others(sim.peek())).toHaveLength(30);
+    expect(sim.debrisLog()).toHaveLength(0);
+    // Past the sweep: the pieces over the budget are gone, the oldest first.
+    steps(sim, rules.sweepInterval + 10);
+    const swept = sim.snapshot();
+    expect(others(swept)).toHaveLength(budget);
+    const fates = sim.debrisLog();
+    expect(fates).toHaveLength(30 - budget);
+    for (const f of fates) expect(f.reason).toBe('limit');
+    for (const f of fates) expect(f.vesselId).toMatch(/piece-0-/);
+    const told = swept.events.filter((e) => e.type === 'vesselRemoved').map((e) => e.vesselId).sort();
+    expect(told).toEqual(fates.map((f) => f.vesselId).sort());
+    // Nothing more goes: four minutes of steps, then a day on rails.
+    steps(sim, 240);
+    expect(others(sim.peek())).toHaveLength(budget);
+    sim.commands.setWarpLevel(WARP_LEVELS.length - 1);
+    const day = sim.peek().simUt + 86400;
+    for (let guard = 0; guard < 100_000 && sim.peek().simUt < day; guard++) {
+      const before = sim.peek().simUt;
+      if (sim.advanceRails(Math.min(sim.nextEventUt, day)) === before) sim.step();
+    }
+    expect(sim.peek().simUt).toBeGreaterThanOrEqual(day);
+    expect(others(sim.peek())).toHaveLength(budget);
+    expect(sim.debrisLog()).toHaveLength(30 - budget);
   });
 });
 

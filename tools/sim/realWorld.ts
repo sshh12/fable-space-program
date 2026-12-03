@@ -23,8 +23,8 @@ export type DiagnosedSession = LocalSession & SessionDiagnostics;
 
 /**
  * Open the session of a scenario (`createSession`) and hand it out together with its diagnostics. The two
- * are one object while the session is the world orchestrator; should they ever be two, this says so
- * instead of handing out half of what was asked for.
+ * are one object (the session over the universe, `LocalUniverseSession` of src/session, states its own
+ * diagnostics); should they ever be two, this says so instead of handing out half of what was asked for.
  */
 export function openSession(defs: DefLibrary, scenarioId: string, options: SessionOptions): DiagnosedSession {
   const session = createSession(defs, scenarioId, options);
