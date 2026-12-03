@@ -4,8 +4,20 @@
  * the choice of scenario, which the simulation records in `SimSnapshot.scenario` (only a pad start with no
  * stage fired and `cheatCounter` 0 counts as a mission proof).
  *
- *   ?scenario=<id>        scenario to fly (default: the mission scenario of the definitions, see defaultScenario)
- *   &pilot=1              start the scripted test pilot (src/pilot) as soon as the page is ready (ARCHITECTURE 18.2)
+ * TWO PATHS. Without `?scenario=` the page is THE GAME: the gate, the title, the menu over the live scene, and a
+ * flight where the transit hands it over (the menu path; menu.ts). With `?scenario=<id>`, or with `&pilot=1`
+ * alone, it is THE DIRECT PATH the tests, the reference images and the browser mission fly: that scenario at
+ * once, behind the loading screen (`isDirectPath`).
+ *
+ *   ?scenario=<id>        fly this scenario at once (the direct path)
+ *   &pilot=1              start the scripted test pilot (src/pilot) as soon as the page is ready (ARCHITECTURE 18.2):
+ *                         on the direct path at the reveal (the default mission scenario when none is named); with
+ *                         `&menu=1` on the menu path, where the transit hands the launched craft over
+ *   &menu=1               the menu path even with `&pilot=1` (the browser mission through the menu)
+ *   &menuscenario=<id>    the scenario the menu's universe is made from (default: the definitions' scenario whose
+ *                         start enters no craft, see menuScenario)
+ *   &reduced=1            less motion in the menu (default: the player's stored choice, else the system's)
+ *   &uiscale=<n>          the menu's size (default: the player's stored choice)
  *   &view=chase|cockpit|map   first view (default chase)
  *   &capture=1            ask for fullscreen + keyboard lock on the first key press or click (default: the game
  *                         starts windowed and uncaptured, every binding works, and the player captures the keyboard
@@ -30,6 +42,14 @@ import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 
 export interface AppSettings {
   scenarioId: string | null;
+  /** The menu path was asked for by name (`&menu=1`). */
+  menu: boolean;
+  /** The scenario the menu's universe is made from, when the page names one. */
+  menuScenarioId: string | null;
+  /** Less motion in the menu, when the page states it (null: the menu's stored choice or the system's). */
+  reducedMotion: boolean | null;
+  /** The menu's size, when the page states it. */
+  uiScale: number | null;
   pilot: boolean;
   view: string;
   /** Request fullscreen + keyboard lock on the first gesture (opt-in; default false). */
@@ -51,8 +71,13 @@ export interface AppSettings {
 
 export function readSettings(query: URLSearchParams): AppSettings {
   const scale = Number(query.get('scale') ?? '');
+  const uiScale = Number(query.get('uiscale') ?? '');
   return {
     scenarioId: query.get('scenario'),
+    menu: query.get('menu') === '1',
+    menuScenarioId: query.get('menuscenario'),
+    reducedMotion: query.has('reduced') ? query.get('reduced') === '1' : null,
+    uiScale: query.has('uiscale') && Number.isFinite(uiScale) && uiScale > 0 ? uiScale : null,
     pilot: query.get('pilot') === '1',
     view: query.get('view') ?? 'chase',
     captureKeyboard: query.get('capture') === '1',
@@ -66,6 +91,27 @@ export function readSettings(query: URLSearchParams): AppSettings {
     deterministic: query.get('deterministic') === '1',
     paused: query.get('paused') === '1',
   };
+}
+
+/** True when the page flies a scenario at once (the direct path); false: the menu has the page from the title on. */
+export function isDirectPath(settings: Pick<AppSettings, 'scenarioId' | 'pilot' | 'menu'>): boolean {
+  return settings.scenarioId !== null || (settings.pilot && !settings.menu);
+}
+
+/**
+ * The scenario the menu's universe is made from: the one the page names (`&menuscenario=`), else the first
+ * scenario of the definitions in id order whose start ENTERS NO CRAFT (a start of kind 'none': a universe with
+ * nobody in it, every pad free, the clock running from the scenario's instant). The data decides; no scenario id
+ * is named in code. There is no other default: a library without such a scenario cannot open the menu, and the
+ * error says so.
+ */
+export function menuScenario(defs: DefLibrary, requested: string | null): string {
+  if (requested !== null) return resolveScenario(defs, requested);
+  const pick = Object.keys(defs.scenarios)
+    .sort()
+    .find((id) => (defs.scenarios[id]!.start.kind as string) === 'none');
+  if (pick === undefined) throw new Error("The menu needs a scenario whose start enters no craft (start.kind 'none') under data/defs/scenarios: none is defined. Name one with &menuscenario=<id>, or fly one with ?scenario=<id>.");
+  return pick;
 }
 
 /** A scenario that can be flown as a mission proof: a pad start, nothing fired, milestone rules to judge it by. */

@@ -9,7 +9,7 @@
     <meta name="fsp-credits" content="/defs/visuals/credits.json" />
     <!-- The program the gate loads after a pass (src/gate/index.ts). -->
     <meta name="fsp-main" content="/src/app/main.ts" />
-    <title>Meridian - Lunar Flight Simulator</title>
+    <title>Fable Space Program</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23cfd6e4'/%3E%3C/svg%3E" />
     <style>
       html,
@@ -84,6 +84,11 @@
       #boot-splash > p a {
         color: #55d4ff;
       }
+      /* The program has started (src/app/bootProgress.ts marks the screen): its second line reports the boot's
+         steps, and the help for a page whose program never arrives is not shown. */
+      #boot-splash[data-started] > p {
+        display: none;
+      }
       @keyframes boot-help {
         to {
           opacity: 1;
@@ -121,8 +126,8 @@
     <div id="ui-root"></div>
     <div id="boot-splash" role="status">
       <div>
-        <div>MERIDIAN</div>
-        <div>Loading the program</div>
+        <div>FABLE SPACE PROGRAM</div>
+        <div id="boot-status">Loading the program</div>
       </div>
       <p>Still loading. If nothing happens, <a href="">reload the page</a>. The game needs an up-to-date desktop Chrome or Edge with a dedicated graphics card.</p>
       <noscript><p>The game needs JavaScript and WebGPU: open this page in an up-to-date desktop Chrome or Edge with scripts allowed.</p></noscript>

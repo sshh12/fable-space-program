@@ -357,7 +357,7 @@ async function padAndClimb(
   label: string,
 ): Promise<{ padStreaming: Awaited<ReturnType<typeof settle>>; checkpoints: Checkpoint[]; ignition: TraceSummary; terrain: Record<'pad' | 'climb', Awaited<ReturnType<typeof terrainParts>>>; clock: FrameClockStats }> {
   const run = await withGpuLock(async () => {
-    await openWithin(page, '/?scale=1&governor=off&mute=1', 300_000);
+    await openWithin(page, '/?scenario=lunar-direct&scale=1&governor=off&mute=1', 300_000);
     await assertDiscreteGpu(page);
     const padStreaming = await settle(page);
     console.log(`${label} pad streaming: ${JSON.stringify(padStreaming)}`);

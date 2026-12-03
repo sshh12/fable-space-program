@@ -156,7 +156,7 @@ function landAsWater(png: Buffer, samples: GroundSample[], annotated?: string): 
 test('the loading screen shows real progress and stays until the view at the pad is final; the first frame has land', async ({ page, pageLog }) => {
   test.setTimeout(15 * 60_000);
   // No HUD: the pictures of the revealed view are compared pixel by pixel.
-  await page.goto(appUrl('/?hud=0'));
+  await page.goto(appUrl('/?scenario=lunar-direct&hud=0'));
   await page.waitForFunction(() => window.__boot !== undefined, undefined, { timeout: 60_000 });
 
   interface Sample {

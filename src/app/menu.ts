@@ -1,0 +1,771 @@
+/**
+ * The menu's host in the app (ARCHITECTURE 23; docs/handoff/shell-menu.md 0c): the shell's state machine and DOM
+ * over the live scene, and everything the shell asks of its host outside the DOM: the camera of every screen
+ * (the planet from the menu orbit, a craft on the turntable, a site from above, one pad from its hold), the
+ * glides between them, the transit to a pad with its gates and its exposure, the rise back, a resume, the input
+ * context and the keyboard capture.
+ *
+ * ONE SESSION. The page's menu path holds one `LocalSession` for its life (the local universe; game.ts makes
+ * it): it is the shell's `lobby` AND its `practice` (its link says 'local'; app-integration-2 hands the
+ * `NetSession` in as `lobby`, and nothing else here changes). The shell owns the launch request (its
+ * `SpawnFlow` calls `universe.spawn`); this host attaches on a resume and detaches on a leave, as the shell's
+ * intents ask.
+ *
+ * THE CAMERA. While the menu or the transit has the view, `frame()` returns the camera of the frame; in flight
+ * it returns null and the flight's rigs (the view manager) have it. The hand-over gives the game the camera the
+ * transit ended on, and the game blends from it into the chase rig about the craft (game.ts `hand`).
+ *
+ * THE OPENING MOVE (the boot's last step): the view first stands on the bearing a dive to the home pad begins
+ * with, until the scene there is resident (`viewSettled`), then comes round to the menu's framing. Without it
+ * the first dive showed an unloaded quarter of the globe in one frame of 460 to 625 ms (shell-menu, 0c (e)).
+ */
+import { presentableVehicles } from '@/core/access/presentable';
+import type { DefLibrary, LaunchSiteDef } from '@/core/contracts/defs';
+import type { UniverseRules } from '@/core/contracts/net';
+import type { CameraState } from '@/core/contracts/render';
+import type { LocalSession, SpawnRequest } from '@/core/contracts/session';
+import type { BodySnapshot, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
+import type { TerrainProvider } from '@/core/contracts/terrain';
+import type { VehicleCapabilities } from '@/core/contracts/vehicle';
+import { homeBodyId } from '@/core/defs/home';
+import { padLocationOf, padOf, padsOf } from '@/core/defs/sites';
+import type { GpuHandle } from '@/core/gpu/device';
+import { quat, type Quat } from '@/core/math/quat';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import {
+  belowHoldExposure,
+  fixedToRoot,
+  holdPointFixed,
+  holdProgress,
+  lookAt,
+  MENU_EXPOSURE,
+  MENU_ORBIT,
+  menuExposureHint,
+  menuEye,
+  menuFraming,
+  padFrameFixed,
+  rootToFixed,
+  transitExposure,
+  transitPace,
+  transitPathLength,
+  transitPose,
+  transitSample,
+  transitTurnIn,
+  turntableDrifts,
+  type ExposureAsk,
+  type EyePose,
+  type TransitPlan,
+} from '@/camera';
+import { DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS, type InputSystem } from '@/input';
+import { UI_SCRIM_BYTES } from '@/core/contracts/render';
+import { writeScrimRects, type CoreRenderer } from '@/render/core';
+import { createShell, type BootProgress, type FlightEnd, type HeroSubject, type ScrimRect, type SettingsHost, type Shell, type ShellSession } from '@/shell';
+import { deltaVToOrbit } from '@/sim/nav/reach';
+import { analyzeVehicle } from '@/sim/vessel/analyze';
+import { DIAMETER_TOLERANCE, LIMIT_TOLERANCE } from '@/sim/vessel/validate';
+import { formatApsis, formatDeltaV, formatDuration, formatMass, formatNumber } from '@/ui/format';
+import { mixAbout, smoother } from './poseMath';
+
+const DEG = Math.PI / 180;
+/** The vertical field of view of the menu's camera: the chase rig's, so the hand-over has no zoom. */
+export const MENU_FOV_Y = 55 * DEG;
+/** Seconds a glide between two screens' heroes takes, and the rise back from a flight. */
+const GLIDE_S = 1.8;
+/** The hold of the transit and the briefing's view of the pad: this high, this far out (below a fair-weather cloud base, the pad in view). */
+const HOLD_ALTITUDE = 600;
+const HOLD_RADIUS = 1900;
+/** The same by night: closer, so the floodlit apron and stack fill the free area as the pad's ground does by day. */
+const NIGHT_HOLD_ALTITUDE = 135;
+const NIGHT_HOLD_RADIUS = 340;
+/** Bearing of the last approach, east and north (from the south-south-west). */
+const APPROACH = { e: -0.36, n: -0.93 };
+/** Seconds the opening move takes to come round from the home pad's bearing to the menu's framing. */
+const OPENING_S = 1.6;
+/** The exposure counts as arrived at what a screen wants within this much, EV. */
+const ARRIVED_EV = 0.15;
+/** A site from above: its pads span this share of the free area's smaller side. */
+const SITE_SPAN = 0.2;
+/** Seconds the view takes from the menu to a ship that is resumed (a log-distance arc to wherever it is). */
+export const RESUME_BLEND_S = 3;
+/** Seconds the view takes from the transit's last pose into the chase rig's. */
+export const HAND_OVER_BLEND_S = 1.2;
+
+interface Hero {
+  subject: HeroSubject;
+  siteId: string | null;
+  padId: string | null;
+  vehicleId: string | null;
+  quiet: boolean;
+  free: { x0: number; y0: number; x1: number; y1: number };
+}
+
+/** The transit under way, and what a test reads of it: per frame the camera's step (m, body-fixed), its bound from the path, the frame time. */
+interface TransitRun {
+  plan: TransitPlan;
+  site: LaunchSiteDef;
+  request: SpawnRequest;
+  u: number;
+  speed: number;
+  holdAngle: number;
+  acknowledged: boolean;
+  vesselId: string | null;
+  steps: number[];
+  bounds: number[];
+  frameMs: number[];
+  last: { u: number; angle: number; fixed: Vec3 } | null;
+  holding: boolean;
+  /** True once the path is at or below the hold: the pad's exposure is the meter's reading from then on. */
+  metering: boolean;
+  lens0: [number, number];
+  night: boolean;
+  startAltitude: number;
+  belowEv: number;
+  pace: number;
+  /** Where the camera looked when the flight began (view to ROOT), and the seconds since: the view turns onto the path from it. */
+  q0: Quat;
+  elapsed: number;
+}
+
+export interface MenuDeps {
+  canvas: HTMLCanvasElement;
+  uiRoot: HTMLElement;
+  defs: DefLibrary;
+  gpu: GpuHandle;
+  /** The page's local universe: the shell's lobby and its practice. */
+  session: LocalSession;
+  terrain: TerrainProvider;
+  /**
+   * The renderer, once it exists: the shell is made BEFORE it, so that the title's wordmark and status line stand
+   * while the scene is built (ARCHITECTURE 23: the page shows real progress from its first moment). Until then
+   * no frame is asked of this host and the scrim rectangles wait.
+   */
+  renderer(): CoreRenderer | null;
+  input: InputSystem;
+  /** The boot's progress as the title's status line reports it. */
+  boot(): BootProgress;
+  settings: SettingsHost;
+  /** The cards' pictures, `id -> URL` (public/assets/ui/cards). */
+  cards: Readonly<Record<string, string>>;
+  reportError(message: string): void;
+  /** The gates of the transit that are the scene's: the simulation has the ground under the craft, the craft's models are in. */
+  gates(): { ground: boolean; models: boolean };
+  /** The camera the flight's rigs presented last (a leave rises from it); null before the first flight. */
+  flightCamera(): CameraState | null;
+  /** The flight's rigs take the view from `from` over `seconds`; `arrived` when they have it whole. */
+  handOver(from: CameraState, seconds: number, arrived: () => void): void;
+  /** The flight is left: the menu has the view again. */
+  leaveFlight(): void;
+  /** What the page states wins over what the menu has stored (`&reduced=1`, `&uiscale=`). */
+  reducedMotion?: boolean;
+  uiScale?: number;
+}
+
+export interface MenuHost {
+  readonly shell: Shell;
+  /** True while the menu or the transit has the camera (false in flight). */
+  readonly owns: boolean;
+  /** True once the opening move is over: the view has looked along the home pad's bearing and come round to the menu's framing. */
+  readonly opened: boolean;
+  /** The view at the present bearing is final (game.ts, under the boot): the opening move goes on. */
+  viewSettled(): void;
+  /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
+  frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
+  /** After the frame: the shell's own update, and the flight menu's key. */
+  update(realDt: number, flightMenuPressed: boolean): void;
+  /** The host ends the flight (the craft was lost): the camera rises back and the shell explains. */
+  endFlight(end: FlightEnd): void;
+  /** Test hooks (window.__menu): the shell's state, what is framed, the transit and the last finished transit. */
+  hooks(): Record<string, unknown>;
+  dispose(): void;
+}
+
+export function createMenuHost(deps: MenuDeps): MenuHost {
+  const { defs, session, canvas, input } = deps;
+  const sites = Object.values(defs.sites).sort((a, b) => a.name.localeCompare(b.name));
+  if (sites.length === 0) throw new Error('The menu needs a launch site: none is defined under data/defs/sites.');
+  // The home site: the first site of the home body by name; its first pad is the pad a first dive goes to.
+  const home = homeBodyId(defs);
+  const site = sites.find((s) => s.bodyId === home) ?? sites[0]!;
+  const homePad = padOf(site);
+  const radius = defs.bodies[site.bodyId]!.radius;
+  const siteOf = (id: string | null): LaunchSiteDef => sites.find((s) => s.id === id) ?? site;
+  const stores = session.stores;
+  const universe = session.universe;
+  if (!stores || !universe) throw new Error('The menu needs a session with stores and universe commands (a LocalSession over the universe).');
+
+  /** The snapshot of the frame on screen (`frame()` is given it); null until the first frame. */
+  let snap: SimSnapshot | null = null;
+  const shot = (): SimSnapshot => {
+    if (!snap) throw new Error('menu: no frame has been drawn yet');
+    return snap;
+  };
+  const core = (): CoreRenderer => {
+    const r = deps.renderer();
+    if (!r) throw new Error('menu: the renderer does not exist yet');
+    return r;
+  };
+  const bodyOf = (s: LaunchSiteDef): BodySnapshot => {
+    const b = shot().bodies.find((x) => x.id === s.bodyId);
+    if (!b) throw new Error(`The menu's snapshot has no body ${s.bodyId} (the body of ${s.name})`);
+    return b;
+  };
+  const viewport = (): { width: number; height: number } => ({ width: window.innerWidth, height: window.innerHeight });
+  const whole = (): Hero['free'] => ({ x0: 0, y0: 0, x1: window.innerWidth, y1: window.innerHeight });
+
+  let reduced = deps.reducedMotion ?? false;
+  let orbitT = 0;
+  let hero: Hero = { subject: 'earth', siteId: null, padId: null, vehicleId: null, quiet: false, free: whole() };
+  let lens: [number, number] = [0, 0];
+  let lastPose: EyePose | null = null;
+  let lastHint: ExposureAsk | null = null;
+  let lastEpoch = -1;
+  let glide: { from: EyePose; fromLens: [number, number]; t: number; then: (() => void) | null } | null = null;
+  /** The camera is on its way to a screen's hero, or has reached it and the exposure has not caught up yet. */
+  let arriving = true;
+  let owns = true;
+  /** The vessel that is flown (from the hand-over until the camera is back at the menu); null in the menu. */
+  let flown: string | null = null;
+  const acknowledged: string[] = [];
+  const opening: { phase: 'warm' | 'settle' | 'done'; k: number } = { phase: 'warm', k: 1 };
+  const turntable = { yaw: 2.2, zoom: 1, drift: 0 };
+  let transit: TransitRun | null = null;
+  let lastTransit: (TransitRun & { handOverEv: number; handOverTarget: number; handOverAt: number }) | null = null;
+
+  const ev = (): number => core().exposureInfo().ev100;
+  const meter = (): number => core().exposureInfo().targetEv100;
+
+  /** A pad's surface point and frame, body-fixed, at the height the site file states or the terrain has there now. */
+  const padHeightOf = (s: LaunchSiteDef, padId?: string): number => {
+    const l = padLocationOf(s, padId);
+    if (typeof l.padElevation === 'number') return l.padElevation;
+    const f = padFrameFixed(1, l.latDeg, l.lonDeg, 0);
+    return deps.terrain.bodyLoaded(s.bodyId) ? deps.terrain.heightAt(s.bodyId, f.u) : 0;
+  };
+  const padFrame = (s: LaunchSiteDef, padId?: string): ReturnType<typeof padFrameFixed> => {
+    const l = padLocationOf(s, padId);
+    return padFrameFixed(defs.bodies[s.bodyId]!.radius, l.latDeg, l.lonDeg, padHeightOf(s, padId));
+  };
+  /** The sun's elevation at a pad now, deg. */
+  const sunElevation = (s: LaunchSiteDef, padId?: string): number => {
+    const body = bodyOf(s);
+    const up = quat.rotate(body.qFixedToRoot, padFrame(s, padId).u);
+    return Math.asin(Math.min(1, Math.max(-1, v3.dot(up, v3.normalize(body.sunDir))))) / DEG;
+  };
+  const isNight = (s: LaunchSiteDef, padId?: string): boolean => sunElevation(s, padId) < MENU_EXPOSURE.nightBelowDeg;
+  /** A first estimate of a pad's exposure: sunny 16 by the sun's elevation, a flood-lit prior below the horizon. */
+  const sunEvAt = (s: LaunchSiteDef, padId: string): number => {
+    const sun = Math.sin(sunElevation(s, padId) * DEG);
+    return sun > 0.05 ? 14 + Math.min(1, sun) : 5;
+  };
+
+  // fleet-data's analysis of a vehicle under the rules in force, once per vehicle and rules document; the reach
+  // ladder's costs are solar-system-sim's deltaVToOrbit from the launch body's parking orbit.
+  const analyses = new WeakMap<UniverseRules, Map<string, VehicleCapabilities>>();
+  const reachCosts = new Map<string, { flyby: number; orbit: number } | null>();
+  const reachCost = (bodyId: string, refuelled: boolean): { flyby: number; orbit: number } | null => {
+    if (refuelled) return null;
+    if (!reachCosts.has(bodyId)) {
+      const r = deltaVToOrbit(defs, bodyId);
+      const capture = r.legs[r.legs.length - 1]?.deltaV ?? 0;
+      reachCosts.set(bodyId, Number.isFinite(r.total) ? { flyby: Math.max(0, r.total - capture), orbit: r.total } : null);
+    }
+    return reachCosts.get(bodyId)!;
+  };
+  const capabilities = (vehicleId: string, rules: UniverseRules): VehicleCapabilities | null => {
+    const vehicle = defs.vehicles[vehicleId];
+    if (!vehicle) return null;
+    let byVehicle = analyses.get(rules);
+    if (!byVehicle) analyses.set(rules, (byVehicle = new Map()));
+    let caps = byVehicle.get(vehicleId);
+    if (!caps) byVehicle.set(vehicleId, (caps = analyzeVehicle(defs, vehicle, { rules, reachCost })));
+    return caps;
+  };
+  const presentable = new Set(presentableVehicles(defs).map((v) => v.id));
+
+  /** The plan of the flight to a pad from `startFixed`: the hold a few kilometres out, the end at the chase pose of a stack of this height. */
+  const planTo = (s: LaunchSiteDef, padId: string, stackHeight: number, startFixed: Vec3, startEv: number, padEv: number): TransitPlan => {
+    const l = padLocationOf(s, padId);
+    const padHeight = padHeightOf(s, padId);
+    const r = defs.bodies[s.bodyId]!.radius;
+    const mount = padOf(s, padId).mountHeight;
+    const h0 = Math.max(1, v3.len(startFixed) - (r + padHeight));
+    const endZ = mount + stackHeight * 0.42;
+    const night = isNight(s, padId);
+    return {
+      radius: r,
+      padLatDeg: l.latDeg,
+      padLonDeg: l.lonDeg,
+      padHeight,
+      startFixed,
+      endOffsetEnu: v3.new(APPROACH.e * stackHeight * 1.35, APPROACH.n * stackHeight * 1.35, endZ),
+      holdAltitude: night ? NIGHT_HOLD_ALTITUDE : HOLD_ALTITUDE,
+      holdRadius: night ? NIGHT_HOLD_RADIUS : HOLD_RADIUS,
+      endLookHeight: mount + stackHeight * 0.5,
+      startEv,
+      padEv,
+      // From orbit about ten seconds; from the briefing's view of the pad a short glide.
+      duration: Math.min(10, Math.max(4.5, 1.2 + 0.93 * Math.log(h0 / endZ))),
+    };
+  };
+  /** The height of the stack a request launches, m (the transit ends at the chase pose of a stack of this height). */
+  const stackHeightOf = (vehicleId: string): number => Math.max(1, capabilities(vehicleId, stores.rules.get())?.height ?? 40);
+
+  const freeShare = (f: Hero['free']): { cx: number; cy: number; w: number; h: number } => ({ cx: (f.x0 + f.x1) / 2 / window.innerWidth, cy: (f.y0 + f.y1) / 2 / window.innerHeight, w: (f.x1 - f.x0) / window.innerWidth, h: (f.y1 - f.y0) / window.innerHeight });
+  /** The lens shift that puts the view axis at the centre of the free area (x right, y up, fractions of the half viewport). */
+  const lensFor = (h: Hero): [number, number] => {
+    if (h.subject === 'earth' || h.subject === 'flight') return [0, 0];
+    const s = freeShare(h.free);
+    return [s.cx * 2 - 1, 1 - s.cy * 2];
+  };
+
+  /** The craft the turntable can show: a vessel of the wanted vehicle that stands in the snapshot (the craft on its pad). */
+  const turntableVessel = (vehicleId: string | null): VesselSnapshot | null => {
+    const s = snap;
+    return vehicleId === null || !s ? null : (s.vessels.find((v) => v.vehicleId === vehicleId && v.id === s.activeVesselId) ?? null);
+  };
+  /** The turntable: the craft seen from a slow orbit about it, at the distance from which the whole stack fills most of the free area's height. */
+  const turntablePose = (h: Hero): EyePose | null => {
+    const vessel = turntableVessel(h.vehicleId);
+    const earth = vessel ? shot().bodies.find((b) => b.id === vessel.bodyId) : null;
+    if (!vessel || !earth) return null;
+    let low = 0;
+    let high = 0;
+    for (const p of vessel.parts) {
+      const bounds = defs.parts[p.def]?.bounds;
+      if (!bounds) continue;
+      low = Math.min(low, p.localPos.y + bounds.yMin);
+      high = Math.max(high, p.localPos.y + bounds.yMax);
+    }
+    const tall = Math.max(1, high - low);
+    const up = v3.normalize(v3.sub(vessel.rRoot, earth.rRoot));
+    const north = v3.normalize(v3.reject(quat.rotate(earth.qFixedToRoot, v3.new(0, 0, 1)), up));
+    const east = v3.cross(north, up);
+    const yaw = turntable.yaw + turntable.drift;
+    const fill = 0.88 * Math.max(0.2, freeShare(h.free).h);
+    const dist = (tall / (2 * Math.tan(MENU_FOV_Y / 2) * fill)) * turntable.zoom;
+    const pitch = 0.07;
+    const target = v3.add(vessel.rRoot, v3.scale(up, low + tall / 2));
+    const around = v3.add(v3.scale(east, Math.cos(yaw)), v3.scale(north, Math.sin(yaw)));
+    const eye = v3.add(target, v3.add(v3.scale(around, dist * Math.cos(pitch)), v3.scale(up, dist * Math.sin(pitch))));
+    return { positionRoot: eye, qViewToRoot: lookAt(eye, target, up) };
+  };
+  /** A site from above: all of its pads in view, north up, the view tilted a little toward the horizon. */
+  const sitePose = (s: LaunchSiteDef): EyePose => {
+    const body = bodyOf(s);
+    const frames = padsOf(s).map((p) => padFrame(s, p.id));
+    const centre = v3.scale(frames.reduce((a, f) => v3.add(a, f.position), v3.zero()), 1 / frames.length);
+    const u = v3.normalize(centre);
+    const spread = Math.max(...frames.map((f) => v3.len(v3.sub(f.position, centre))));
+    const share = freeShare(hero.free);
+    const altitude = Math.min(400_000, Math.max(60_000, spread / (Math.tan(MENU_FOV_Y / 2) * SITE_SPAN * Math.max(0.2, Math.min(share.h, share.w * (window.innerWidth / window.innerHeight))))));
+    const n = v3.normalize(v3.reject(v3.new(0, 0, 1), u));
+    const eyeFixed = v3.add(centre, v3.add(v3.scale(u, altitude), v3.scale(n, -altitude * 0.35)));
+    const eye = fixedToRoot(body, eyeFixed);
+    return { positionRoot: eye, qViewToRoot: lookAt(eye, fixedToRoot(body, centre), quat.rotate(body.qFixedToRoot, n)) };
+  };
+  /** One pad from the transit's own hold: the briefing's view, and where the flight down begins. */
+  const padPose = (s: LaunchSiteDef, padId: string): EyePose => {
+    const body = bodyOf(s);
+    const plan = planTo(s, padId, 40, v3.zero(), 0, 0);
+    const f = padFrame(s, padId);
+    const eye = fixedToRoot(body, holdPointFixed(plan));
+    return { positionRoot: eye, qViewToRoot: lookAt(eye, fixedToRoot(body, v3.add(f.position, v3.scale(f.u, plan.holdAltitude * 0.15))), quat.rotate(body.qFixedToRoot, f.u)) };
+  };
+  /** What a screen's hero asks of the exposure (RENDER_API 19.4); null = the meter's own reading. */
+  const heroHint = (h: Hero): ExposureAsk | null => {
+    const night = h.subject === 'site' ? isNight(siteOf(h.siteId)) : h.subject === 'pad' ? isNight(siteOf(h.siteId), h.padId ?? undefined) : h.subject === 'turntable' ? isNight(site) : false;
+    const hint = menuExposureHint({ subject: h.subject, exploded: false }, night, meter(), MENU_EXPOSURE, arriving);
+    // Arrived: the glide is over and the exposure stands on what the screen wants (the meter's reading for a sunlit hero).
+    if (arriving && glide === null && Math.abs(ev() - (hint ? hint.targetEv100 : meter())) < ARRIVED_EV) arriving = false;
+    return hint;
+  };
+  const eyeFor = (h: Hero): EyePose => {
+    if (h.subject === 'site') return sitePose(siteOf(h.siteId));
+    if (h.subject === 'pad' && h.padId !== null) return padPose(siteOf(h.siteId), h.padId);
+    if (h.subject === 'turntable') {
+      const pose = turntablePose(h);
+      if (pose) return pose;
+    }
+    // The hub's backdrop: the lit planet at the dawn line, the limb and the line where the free area wants them.
+    const framing = menuFraming(h.free, viewport(), MENU_FOV_Y, h.quiet, MENU_ORBIT);
+    return menuEye(bodyOf(site), radius, { altitude: MENU_ORBIT.altitude, dayDeg: MENU_ORBIT.dayDeg, alongDeg: MENU_ORBIT.alongDeg, rateDegPerS: MENU_ORBIT.rateDegPerS, ...framing, t: orbitT, drift: !reduced });
+  };
+  const current = (): EyePose => lastPose ?? eyeFor(hero);
+  const place = (pose: EyePose, shift: [number, number], hint: ExposureAsk | null): void => {
+    lastPose = pose;
+    lens = shift;
+    lastHint = hint;
+  };
+  const cameraState = (): CameraState => {
+    const pose = current();
+    return {
+      mode: 'menu',
+      kind: 'external',
+      positionRoot: pose.positionRoot,
+      qViewToRoot: pose.qViewToRoot,
+      fovY: MENU_FOV_Y,
+      insideVesselId: null,
+      focusVesselId: null,
+      focusBodyId: site.bodyId,
+      exposureCompensation: 0,
+      minEv100: null,
+      fillLight: 0,
+      exposureHint: lastHint,
+      ...(lens[0] !== 0 || lens[1] !== 0 ? { lensShift: lens } : {}),
+    };
+  };
+  /** Where a ROOT point is on the screen, CSS px; null when it is behind the camera or off the frame. */
+  const toScreen = (p: Vec3, margin = 1): { x: number; y: number } | null => {
+    if (!lastPose) return null;
+    const v = quat.rotateInv(lastPose.qViewToRoot, v3.sub(p, lastPose.positionRoot));
+    if (v.z >= -1) return null;
+    const t = Math.tan(MENU_FOV_Y / 2);
+    const ndcX = v.x / -v.z / (t * (window.innerWidth / window.innerHeight)) + lens[0];
+    const ndcY = v.y / -v.z / t + lens[1];
+    if (Math.abs(ndcX) > margin || Math.abs(ndcY) > margin) return null;
+    return { x: ((ndcX + 1) / 2) * window.innerWidth, y: ((1 - ndcY) / 2) * window.innerHeight };
+  };
+  /** Where a point of a site's body is on the screen; null when it is on the far side of the globe or off the frame. */
+  const projectFixed = (s: LaunchSiteDef, f: { position: Vec3; u: Vec3 }, margin: number): { x: number; y: number } | null => {
+    if (!lastPose || !owns) return null;
+    const body = bodyOf(s);
+    const p = fixedToRoot(body, f.position);
+    if (v3.dot(quat.rotate(body.qFixedToRoot, f.u), v3.sub(lastPose.positionRoot, p)) <= 0) return null;
+    return toScreen(p, margin);
+  };
+
+  const startGlide = (then: (() => void) | null = null): void => {
+    arriving = true;
+    // (Before the first frame there is no pose to glide from: the first frame stands where the screen wants it.)
+    if (snap) glide = { from: current(), fromLens: lens, t: 0, then };
+    else then?.();
+  };
+  const startTransit = (request: SpawnRequest): void => {
+    const s = siteOf(request.site);
+    const body = bodyOf(s);
+    const startFixed = rootToFixed(body, current().positionRoot);
+    transit = {
+      plan: planTo(s, request.pad, stackHeightOf(request.vehicleId), startFixed, ev(), sunEvAt(s, request.pad)),
+      site: s,
+      request,
+      u: 0,
+      speed: 1,
+      holdAngle: 0,
+      acknowledged: false,
+      vesselId: null,
+      steps: [],
+      bounds: [],
+      frameMs: [],
+      last: null,
+      holding: false,
+      metering: false,
+      lens0: lens,
+      night: isNight(s, request.pad),
+      startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, request.pad).position)),
+      belowEv: 0,
+      pace: 1,
+      q0: current().qViewToRoot,
+      elapsed: 0,
+    };
+    lastTransit = null;
+    glide = null;
+  };
+  /** Back at the menu: the reverse of the way in, then the shell is told. */
+  const riseToMenu = (): void => {
+    const from = deps.flightCamera();
+    if (!owns && from) lastPose = { positionRoot: from.positionRoot, qViewToRoot: from.qViewToRoot };
+    owns = true;
+    flown = null;
+    deps.leaveFlight();
+    hero = { ...hero, subject: 'earth', quiet: false, free: whole() };
+    startGlide(() => shell.left());
+    // The seat is left (U16: what then happens to the craft is what the flight menu stated).
+    if (snap && snap.activeVesselId !== null) {
+      universe.detach().then(
+        (r) => {
+          if (!r.ok) deps.reportError(`menu: the seat could not be left: ${r.reason ?? 'no reason given'}`);
+        },
+        (e: unknown) => deps.reportError(`menu: the seat could not be left: ${e instanceof Error ? e.message : String(e)}`),
+      );
+    }
+  };
+  /** A resume: the seat is taken, then the view flies to wherever the ship is and the flight's rigs have it. */
+  const resume = (vesselId: string): void => {
+    const name = snap?.vessels.find((v) => v.id === vesselId)?.name ?? null;
+    const refused = (reason: string): void => shell.flightEnded({ cause: 'resumeRefused', craftName: name, reason });
+    universe.attach(vesselId).then(
+      (r) => {
+        if (!r.ok) {
+          refused(r.reason);
+          return;
+        }
+        acknowledged.push(vesselId);
+        flown = vesselId;
+        owns = false;
+        deps.handOver(cameraState(), reduced ? 0 : RESUME_BLEND_S, () => shell.handOver());
+      },
+      (e: unknown) => refused(e instanceof Error ? e.message : String(e)),
+    );
+  };
+
+  // The scrim rectangles of the menu's panels: one buffer, published once, written through the core's writer.
+  let scrimBuffer: GPUBuffer | null = null;
+  /** The rectangles the shell published while no renderer existed: handed over with the first frame. */
+  let scrimWaiting: readonly ScrimRect[] | null = null;
+  const publishScrim = (rects: readonly ScrimRect[]): void => {
+    const renderer = deps.renderer();
+    if (!renderer) {
+      scrimWaiting = rects;
+      return;
+    }
+    scrimWaiting = null;
+    if (rects.length === 0) {
+      renderer.resources.reset('ui.scrimRects');
+      return;
+    }
+    scrimBuffer ??= deps.gpu.device.createBuffer({ label: 'menu.scrimRects', size: UI_SCRIM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    writeScrimRects(deps.gpu.device, scrimBuffer, rects);
+    renderer.resources.publish('ui.scrimRects', scrimBuffer);
+  };
+
+  const local: ShellSession = { stores, universe };
+  const shell = createShell({
+    root: deps.uiRoot,
+    canvas,
+    defs,
+    format: { number: formatNumber, apsis: formatApsis, duration: formatDuration, deltaV: formatDeltaV, mass: formatMass },
+    keys: {
+      menu: MENU_BINDINGS,
+      transit: TRANSIT_BINDINGS,
+      flightMenu: DEFAULT_BINDINGS.filter((b) => b.action === 'flightMenu').map((b) => b.code),
+      label: keyLabel,
+      flightHelp: keyHelpEntries(DEFAULT_BINDINGS, { flightMenu: true }).map((e) => ({ group: e.group, keys: e.keys, text: e.text })),
+    },
+    lobby: local,
+    practice: local,
+    publishScrim: (rects) => publishScrim(rects),
+    boot: deps.boot,
+    snapshot: () => snap,
+    // (No identity service on this page: the local universe's one pilot plays under its own callsign.)
+    padLimitTolerance: { massShare: LIMIT_TOLERANCE, diameter: DIAMETER_TOLERANCE },
+    capabilities: (vehicle, rules) => capabilities(vehicle.id, rules)!,
+    settings: deps.settings,
+    identity: null,
+    capacityReport: () => null,
+    wallNow: () => Date.now(),
+    captured: () => input.fullscreen,
+    reportError: deps.reportError,
+    ...(deps.reducedMotion !== undefined ? { reducedMotion: deps.reducedMotion } : {}),
+    ...(deps.uiScale !== undefined ? { uiScale: deps.uiScale } : {}),
+    cards: deps.cards,
+    project: (siteId, padId) => {
+      const s = sites.find((x) => x.id === siteId);
+      return s ? projectFixed(s, padFrame(s, padId), 1) : null;
+    },
+    projectGeo: (siteId, latDeg, lonDeg) => {
+      const s = sites.find((x) => x.id === siteId);
+      return s ? projectFixed(s, padFrameFixed(defs.bodies[s.bodyId]!.radius, latDeg, lonDeg, 0), 1.6) : null;
+    },
+    intent(i) {
+      switch (i.kind) {
+        case 'frame': {
+          if (transit || !owns) return;
+          // The turntable shows a craft that stands in the scene; a vehicle that has none there is listed over the planet.
+          const subject: HeroSubject = i.subject === 'flight' || (i.subject === 'turntable' && (i.vehicleId === null || !presentable.has(i.vehicleId) || turntableVessel(i.vehicleId) === null)) ? 'earth' : i.subject;
+          const next: Hero = { subject, siteId: i.siteId, padId: i.padId, vehicleId: i.vehicleId, quiet: i.quiet, free: i.free };
+          // A new subject is glided to; the same subject in another free area only moves its target. The planet is
+          // one subject with a framing per screen (the title, the hub, behind a reading panel): it is glided between them too.
+          const reframed = subject === 'earth' && (next.quiet !== hero.quiet || Math.abs(next.free.x0 - hero.free.x0) + Math.abs(next.free.y0 - hero.free.y0) + Math.abs(next.free.x1 - hero.free.x1) + Math.abs(next.free.y1 - hero.free.y1) > 8);
+          if (next.subject !== hero.subject || next.siteId !== hero.siteId || next.padId !== hero.padId || reframed) startGlide();
+          hero = next;
+          return;
+        }
+        case 'transit':
+          startTransit(i.request);
+          return;
+        case 'spawnAcknowledged':
+          acknowledged.push(i.vesselId);
+          if (transit) {
+            transit.acknowledged = true;
+            transit.vesselId = i.vesselId;
+          }
+          return;
+        case 'riseBack':
+          if (transit && i.reason === 'skip') transit.speed = 4;
+          else if (transit) {
+            transit = null;
+            startGlide();
+          }
+          return;
+        case 'leave':
+          riseToMenu();
+          return;
+        case 'resume':
+          resume(i.vesselId);
+          return;
+        case 'turntable':
+          turntable.yaw += i.turn * (Math.PI / 6);
+          turntable.zoom = Math.min(2.5, Math.max(0.45, turntable.zoom * 0.8 ** i.zoom));
+          return;
+        case 'motion':
+          reduced = i.reduced;
+          return;
+        case 'context':
+          input.setContext(i.context);
+          return;
+        case 'capture':
+          if (i.on) void input.requestKeyboardCapture();
+          else input.releaseKeyboardCapture();
+          return;
+        default:
+          // 'watchPad' and 'trackShip': this page has no spectate view (`ShellDeps.spectate` is absent, so the menu offers neither).
+          return;
+      }
+    },
+  });
+
+  const transitFrame = (tr: TransitRun, dt: number, frameMs: number): void => {
+    const body = bodyOf(tr.site);
+    const hold = holdProgress(tr.plan);
+    const gates = deps.gates();
+    const gatesOpen = !tr.acknowledged || !gates.ground || !gates.models;
+    tr.holding = gatesOpen && tr.u >= hold;
+    if (tr.holding) tr.holdAngle += 0.5 * DEG * dt;
+    else {
+      // The dive's first part crosses the night side under the menu orbit: nothing of its goal is in the picture
+      // there, and it is flown faster (src/camera `transitPace`), eased over a fifth of a second.
+      const inFrame = projectFixed(tr.site, padFrame(tr.site, tr.request.pad), 1) !== null;
+      const pace = tr.u < hold ? transitPace(tr.plan, tr.night, inFrame, meter(), MENU_EXPOSURE) : 1;
+      tr.pace += (pace - tr.pace) * Math.min(1, dt * 5);
+      tr.u = Math.min(1, tr.u + (dt * tr.speed * tr.pace) / tr.plan.duration);
+    }
+    if (gatesOpen && tr.u > hold) tr.u = hold;
+    const waiting = !tr.acknowledged ? 'Securing the range · waiting for the launch to be confirmed' : !gates.ground ? 'Loading the ground under the pad' : 'Rolling the craft out';
+    shell.transitStatus(tr.holding ? waiting : tr.u < hold ? null : 'Pad clear', tr.holding);
+    // At and below the hold the pad is in view: the exposure heads for what the meter reads there, so the
+    // hand-over lands on the pad's settled exposure, by day or by night.
+    if (tr.u >= hold) {
+      const lead = belowHoldExposure(meter(), tr.night, MENU_EXPOSURE);
+      if (!tr.metering) {
+        tr.metering = true;
+        tr.belowEv = lead;
+      } else tr.belowEv += (lead - tr.belowEv) * Math.min(1, dt * 4);
+    }
+    const sample = transitSample(tr.plan, tr.u, tr.holdAngle);
+    // The dive turns in: over its first seconds the view goes from where the menu looked onto the path's own direction.
+    tr.elapsed += dt;
+    const onPath = transitPose(body, sample);
+    const turned = transitTurnIn(tr.elapsed);
+    const pose: EyePose = turned < 1 ? { positionRoot: onPath.positionRoot, qViewToRoot: quat.normalize(quat.slerp(tr.q0, onPath.qViewToRoot, turned)) } : onPath;
+    const fixed = rootToFixed(body, pose.positionRoot);
+    if (tr.last) {
+      tr.steps.push(v3.len(v3.sub(fixed, tr.last.fixed)));
+      tr.bounds.push(transitPathLength(tr.plan, tr.last.u, tr.last.angle, tr.u, tr.holdAngle));
+      tr.frameMs.push(frameMs);
+    }
+    tr.last = { u: tr.u, angle: tr.holdAngle, fixed };
+    // The lens shift of the screen the flight left eases to none over its first second.
+    const ease = smoother(Math.max(0, 1 - tr.steps.length / 60));
+    place(pose, [tr.lens0[0] * ease, tr.lens0[1] * ease], tr.metering && tr.u > hold ? { targetEv100: tr.belowEv, rateEvPerS: 8 } : transitExposure({ startEv: tr.plan.startEv, padEv: tr.plan.padEv, startAltitude: tr.startAltitude }, sample.altitude, tr.night, meter(), MENU_EXPOSURE));
+    if (tr.u >= 1) {
+      transit = null;
+      lastTransit = { ...tr, handOverEv: ev(), handOverTarget: meter(), handOverAt: performance.now() };
+      flown = tr.vesselId;
+      owns = false;
+      // The flight's rigs take the view from the transit's last pose; the meter has the exposure from here.
+      deps.handOver({ ...cameraState(), exposureHint: null }, reduced ? 0 : HAND_OVER_BLEND_S, () => undefined);
+      shell.handOver();
+    }
+  };
+
+  const menuFrame = (dt: number): void => {
+    const earth = bodyOf(site);
+    let target = eyeFor(hero);
+    const shift = lensFor(hero);
+    if (opening.phase !== 'done' && hero.subject === 'earth') {
+      // The opening move: from the bearing of a dive to the home pad round to the menu's own framing.
+      const first = transitPose(earth, transitSample(planTo(site, homePad.id, 40, rootToFixed(earth, target.positionRoot), 0, 0), 0));
+      target = { positionRoot: target.positionRoot, qViewToRoot: quat.normalize(quat.slerp(target.qViewToRoot, first.qViewToRoot, smoother(opening.k))) };
+    }
+    if (glide) {
+      glide.t += reduced ? 1 : dt / GLIDE_S;
+      const k = smoother(Math.min(1, glide.t));
+      const from = glide.from;
+      // Across the globe the camera rises on the way (two sites half a world apart are not flown between through the ground).
+      const ra = v3.sub(from.positionRoot, earth.rRoot);
+      const rb = v3.sub(target.positionRoot, earth.rRoot);
+      const arc = Math.acos(Math.min(1, Math.max(-1, v3.dot(v3.normalize(ra), v3.normalize(rb)))));
+      const lift = Math.max(0, Math.log(radius * (1 + 0.35 * arc)) - Math.max(Math.log(v3.len(ra)), Math.log(v3.len(rb))));
+      const pose = mixAbout(earth.rRoot, from, target, k, lift);
+      place(pose, [glide.fromLens[0] + (shift[0] - glide.fromLens[0]) * k, glide.fromLens[1] + (shift[1] - glide.fromLens[1]) * k], heroHint(hero));
+      if (glide.t >= 1) {
+        const then = glide.then;
+        glide = null;
+        then?.();
+      }
+    } else place(target, shift, heroHint(hero));
+  };
+
+  return {
+    shell,
+    get owns() {
+      return owns;
+    },
+    get opened() {
+      return opening.phase === 'done';
+    },
+    viewSettled() {
+      if (opening.phase === 'warm') opening.phase = 'settle';
+    },
+    frame(snapshot, realDt, frameMs) {
+      // A new ROOT origin (the frame follows a craft that changed its sphere of influence, or another session):
+      // a pose held from the old frame is not a pose of this one. The view cuts to where the screen wants it.
+      if (snapshot.frame.epoch !== lastEpoch) {
+        lastEpoch = snapshot.frame.epoch;
+        lastPose = null;
+        glide = null;
+      }
+      snap = snapshot;
+      if (scrimWaiting) publishScrim(scrimWaiting);
+      if (!owns) return null;
+      orbitT += realDt;
+      if (opening.phase === 'settle') {
+        // Less motion: the view is on the menu's framing at once (the warm look has done its work).
+        opening.k = reduced ? 0 : Math.max(0, opening.k - realDt / OPENING_S);
+        if (opening.k === 0) opening.phase = 'done';
+      }
+      // The turntable turns by itself by day only (by night the lamps bloom while the camera moves: request shell-menu-9).
+      if (hero.subject === 'turntable' && turntableDrifts(isNight(site), reduced)) turntable.drift += realDt * 3 * DEG;
+      if (transit) transitFrame(transit, realDt, frameMs);
+      else menuFrame(realDt);
+      return owns ? cameraState() : null;
+    },
+    update(realDt, flightMenuPressed) {
+      // The flight table's `flightMenu` (Esc, P) opens the menu over the flight; in the menu and the transit the keys are the shell's.
+      if (flightMenuPressed && shell.hooks().main === 'flight') shell.openFlightMenu();
+      shell.update(realDt);
+    },
+    endFlight(end) {
+      shell.flightEnded(end);
+    },
+    hooks: () => ({
+      ...shell.hooks(),
+      owns,
+      opening: opening.phase,
+      flown,
+      acknowledged: acknowledged.slice(),
+      hero: { ...hero, lens, gliding: glide !== null, arriving: arriving && !transit && owns },
+      sites: sites.map((s) => ({ id: s.id, name: s.name, pads: padsOf(s).map((p) => ({ id: p.id, name: p.name, class: p.class })) })),
+      homeSite: site.id,
+      homePad: homePad.id,
+      transit: transit ? { u: transit.u, holding: transit.holding, acknowledged: transit.acknowledged, site: transit.request.site, pad: transit.request.pad } : null,
+      lastTransit: lastTransit ? { steps: lastTransit.steps.slice(), bounds: lastTransit.bounds.slice(), frameMs: lastTransit.frameMs.slice(), handOverEv: lastTransit.handOverEv, handOverTarget: lastTransit.handOverTarget, secondsSince: (performance.now() - lastTransit.handOverAt) / 1000, evNow: ev(), site: lastTransit.request.site, pad: lastTransit.request.pad } : null,
+      sun: { elevationDeg: sunElevation(site), night: isNight(site) },
+      context: input.context,
+    }),
+    dispose() {
+      shell.dispose();
+      scrimBuffer?.destroy();
+    },
+  };
+}

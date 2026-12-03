@@ -13,7 +13,7 @@
  * `core` in the per-feature numbers is the render stage minus the features' hooks: the render core's own work.
  */
 
-export const FRAME_STAGES = ['input', 'map', 'controls', 'sim', 'views', 'hud', 'audio', 'render'] as const;
+export const FRAME_STAGES = ['input', 'map', 'controls', 'sim', 'views', 'hud', 'audio', 'render', 'shell'] as const;
 export type FrameStage = (typeof FRAME_STAGES)[number];
 
 const WINDOW = 300;

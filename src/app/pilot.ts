@@ -7,7 +7,7 @@
  * While the pilot flies, the app does not hand the keyboard controller's output to the simulation (the pilot's
  * latched controls would otherwise be overwritten every frame); view, map, HUD and pause keys keep working.
  */
-import type { DefLibrary } from '@/core/contracts/defs';
+import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';
 import { createMissionPilot, type MissionPilot } from '@/pilot';
 
@@ -16,7 +16,11 @@ export interface PilotDriver {
   readonly engaged: boolean;
   /** The pilot of the last start (also after it finished or gave up), null before the first start. */
   readonly pilot: MissionPilot | null;
-  start(): void;
+  /**
+   * Engage the pilot for `mission` (default: the session's own scenario). On the menu path the session's scenario
+   * enters no craft and the mission is the one the launched craft carries: the caller names it.
+   */
+  start(mission?: ScenarioDef): void;
   stop(): void;
   /** The control-tick callback for `Sim.advance` while engaged, else undefined. */
   readonly onControlTick: (() => void) | undefined;
@@ -46,10 +50,10 @@ export function createPilotDriver(defs: DefLibrary, sim: LocalSession): PilotDri
     get onControlTick() {
       return engaged ? tick : undefined;
     },
-    start() {
+    start(mission) {
       if (engaged) return;
       // The pilot starts in the phase that fits the state it finds, so a fresh one is made for every start.
-      pilot = createMissionPilot(defs, sim.scenario);
+      pilot = createMissionPilot(defs, mission ?? sim.scenario);
       prevUt = sim.peek().simUt;
       engaged = true;
     },

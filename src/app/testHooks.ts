@@ -9,6 +9,7 @@ import { v3 } from '@/core/math/vec3';
 import type { TestApiController } from '@/core/testing/testApi';
 import { coreOf, type ExposureInfo } from '@/render/core';
 import { diagnosticsOf } from '@/session';
+import type { FlightEnd } from '@/shell';
 import { bodyAngularRadius, discInFrame, projectToFrame } from './framing';
 import type { PictureStop, PictureStopHit } from './pictureStops';
 import type { Game } from './game';
@@ -158,6 +159,8 @@ export interface AppBrief {
 declare global {
   interface Window {
     __app?: AppDebug;
+    /** The menu path's handle: the shell's state with the host's (menu.ts `hooks`), a menu or transit action run as its key would, the host ending the flight. */
+    __menu?: { hooks(): Record<string, unknown>; action(action: string): boolean; endFlight(end: FlightEnd): void };
   }
 }
 
@@ -185,6 +188,13 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     },
     setControls: (partial) => game.setTestControls(partial),
     commands: game.sim.commands,
+    // The session of the page: an in-process universe on both paths (app-integration-2 adds 'net').
+    sessionKind: 'local',
+    stores: () => {
+      const s = game.sim.stores;
+      if (!s) return null;
+      return structuredClone({ census: [...s.census.get().values()], pads: [...s.pads.get()], ships: [...s.ships.get()], assembly: s.assembly.get(), roster: [...s.roster.get()], rules: s.rules.get(), feed: [...s.feed.get()], prompts: [...s.prompts.get()], link: s.link.get() });
+    },
     pilot,
     setView: (mode) => {
       game.setView(mode);
@@ -385,4 +395,7 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
       };
     },
   };
+  // The menu path: the shell's state, what the menu's camera frames, the transit (tests/browser/app/menu.spec.ts).
+  const menu = game.menu;
+  if (menu) window.__menu = { hooks: () => menu.hooks(), action: (action) => menu.shell.action(action), endFlight: (end) => menu.endFlight(end) };
 }

@@ -38,7 +38,11 @@ import type { SimSnapshot } from '@/core/contracts/sim';
 import type { MapUpdateResult } from '@/core/contracts/ui';
 import type { GpuHandle } from '@/core/gpu/device';
 import { createAudioEngine, type FableAudioEngine } from '@/audio';
-import { createCameraInputMapper, createChaseRig, createCockpitRig, createMapRig, createViewManager, type ChaseRig, type CockpitRig, type ViewFrame, type ViewManager } from '@/camera';
+import { activeVesselOf } from '@/core/access/snapshotAccess';
+import { buildAudioListener, buildLodObservers, createCameraInputMapper, createChaseRig, createCockpitRig, createMapRig, createViewManager, smoothBlend, vesselComRoot, type ChaseRig, type CockpitRig, type ViewFrame, type ViewManager } from '@/camera';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import type { Quat } from '@/core/math/quat';
+import { shouldGuardUnload, type BootProgress, type SettingsHost } from '@/shell';
 import type { ExactFrame } from '@/core/contracts/testApi';
 import { createFlightController, createInputSystem, DEFAULT_BINDINGS, installUnloadGuard, keyHelpEntries, keyLabel, type FlightController, type InputSystem } from '@/input';
 import { coreOf, createRenderer, type CoreRenderer } from '@/render/core';
@@ -50,6 +54,8 @@ import { runToRest } from './cameraRest';
 import { timedFeature } from './featureTiming';
 import { createGameFeatures, type GameFeatures } from './features';
 import type { LoadingReport, LoadingScreen, StepProgress } from './loading';
+import { createMenuHost, type MenuHost } from './menu';
+import { mixAbout } from './poseMath';
 import { createPictureStops, type PictureStop, type PictureStopHit } from './pictureStops';
 import { seatName } from './seat';
 import { createPilotDriver, type PilotDriver } from './pilot';
@@ -106,6 +112,24 @@ export interface GameDeps {
   onFrameDone: () => void;
   /** A frame threw: the loop has stopped; show the message. */
   onFatal: (message: string) => void;
+  /**
+   * THE MENU PATH (ARCHITECTURE 23): the shell over the live scene has the page from the title on, and a flight
+   * begins where its transit hands over (menu.ts). The session is then the page's local universe for its life.
+   * Absent: THE DIRECT PATH, as before the menu existed (`?scenario=`, `&pilot=1`): the scenario is flown at once
+   * behind the loading screen.
+   */
+  menu?: {
+    /** The boot's steps as the title's status line reports them (bootProgress.ts), and whether Play may open. */
+    boot(): BootProgress;
+    /** The settings the menu hosts beside its own (graphics.ts fills `graphics` when the model is built). */
+    settings: SettingsHost;
+    /** The cards' pictures, `id -> URL`. */
+    cards: Readonly<Record<string, string>>;
+    /** The shell is about to be put on the page: the page's first paint (the boot screen of index.html) goes. */
+    mounting(): void;
+    reducedMotion?: boolean;
+    uiScale?: number;
+  };
 }
 
 export interface Game {
@@ -128,6 +152,8 @@ export interface Game {
   readonly audio: FableAudioEngine;
   readonly pilot: PilotDriver;
   readonly timings: FrameTimings;
+  /** The menu's host on the menu path (the shell, its camera, the transit); null on the direct path. */
+  readonly menu: MenuHost | null;
   /** Latest presented snapshot and camera. */
   snapshot(): SimSnapshot;
   camera(): CameraState;
@@ -184,6 +210,29 @@ export async function createGame(deps: GameDeps): Promise<Game> {
   loading.update('sim', { detail: 'ground under the vehicle for the physics' });
   const simReady = sim.ready.then(() => loading.finish('sim', { detail: 'ready' }));
 
+  // ---------------------------------------------------------------------------------------------- input
+  // Windowed and uncaptured unless asked for (`?capture=1`): every binding works without the keyboard lock (they
+  // avoid Ctrl / Alt / Meta); the HUD's capture switch turns fullscreen + lock on and off (request flight-ui-7).
+  // On the menu path the page opens a flight menu (Esc, P: the shell's), so the table's `flightMenu` keys are
+  // served; created BEFORE the shell so that its key listener runs first (the Esc that closes the flight menu is
+  // still the menu's when the shell sees it).
+  const input = createInputSystem(canvas, { captureKeyboard: settings.captureKeyboard, ...(deps.menu ? { served: { flightMenu: true } } : {}) });
+  let rendererOrNull: CoreRenderer | null = null;
+  /**
+   * The hand-over from the menu's camera to the flight's rigs: the pose the menu ended on, held about the craft
+   * (ROOT moves with the body's spin, the craft with the body), blended into the rigs' camera in log distance.
+   */
+  let hand: { offset: Vec3; q: Quat; t: number; seconds: number; arrived: () => void } | null = null;
+  /**
+   * The menu's host (menu path), made HERE, before the renderer: the shell's title stands with its wordmark and
+   * its status line while the scene is built, and is ticked by a loop of its own (`shellTicking`) until the
+   * frame loop exists (`makeMenu`, below the HUD: what its joins read of the game, the rigs, the HUD and the
+   * pilot, is declared further down, and none of them is called before the title is up).
+   */
+  let menu = null as MenuHost | null;
+  let shellTicking = false;
+  makeMenu();
+
   // --------------------------------------------------------------------------------------------- renderer
   loading.begin('pipelines', { detail: 'render core' });
   const renderer = await createRenderer(canvas, gpu, defs, {
@@ -192,6 +241,7 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     quality: settings.renderScale !== null ? { renderScaleMin: settings.renderScale, renderScaleMax: settings.renderScale } : {},
     governor: settings.governorOff ? { qualityMin: 1 } : {},
   });
+  rendererOrNull = renderer;
   const ctx = renderer.context;
   const core = coreOf(ctx);
   const fit = (): void => {
@@ -208,10 +258,58 @@ export async function createGame(deps: GameDeps): Promise<Game> {
   ctx.resources.publish('ui.navball', navball.view);
   const mfdPainter = createMfdPainter();
 
-  // ------------------------------------------------------------------------------------- input and HUD
-  // Windowed and uncaptured unless asked for (`?capture=1`): every binding works without the keyboard lock (they
-  // avoid Ctrl / Alt / Meta); the HUD's capture switch turns fullscreen + lock on and off (request flight-ui-7).
-  const input = createInputSystem(canvas, { captureKeyboard: settings.captureKeyboard });
+  // ------------------------------------------------------------------------------------- the menu's host
+  function makeMenu(): void {
+    if (!deps.menu) return;
+    deps.menu.mounting();
+    menu = createMenuHost({
+      canvas,
+      uiRoot,
+      defs,
+      gpu,
+      session: sim,
+      terrain,
+      renderer: () => rendererOrNull,
+      input,
+      boot: deps.menu.boot,
+      settings: deps.menu.settings,
+      cards: deps.menu.cards,
+      reportError,
+      ...(deps.menu.reducedMotion !== undefined ? { reducedMotion: deps.menu.reducedMotion } : {}),
+      ...(deps.menu.uiScale !== undefined ? { uiScale: deps.menu.uiScale } : {}),
+      gates: () => ({ ground: sim.terrainPending() === null && !sim.held, models: core.meshes.isIdle() && (features.vessels.isIdle === undefined || features.vessels.isIdle()) }),
+      flightCamera: () => views.camera,
+      handOver(from, seconds, arrived) {
+        const v = activeVesselOf(snapshot);
+        // The flight begins in the chase view from outside (the transit ends on its pose); the lever is closed.
+        views.setMode('chase', snapshot);
+        chase.resetView();
+        controller.setThrottle(0);
+        hud.setVisible(settings.hud);
+        hand = v && seconds > 0 ? { offset: v3.sub(from.positionRoot, vesselComRoot(v)), q: from.qViewToRoot, t: 0, seconds, arrived } : null;
+        if (!hand) arrived();
+        // `&pilot=1` on the menu path: the scripted pilot flies the mission the craft carries from here.
+        const mission = snapshot.scenario ? defs.scenarios[snapshot.scenario.id] : undefined;
+        if (settings.pilot && mission) pilot.start(mission);
+      },
+      leaveFlight() {
+        hand = null;
+        pilot.stop();
+        hud.setVisible(false);
+      },
+    });
+    shellTicking = true;
+    let lastTick = performance.now();
+    const tick = (now: number): void => {
+      if (!shellTicking || !menu) return;
+      menu.update(Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - lastTick) / 1000)), false);
+      lastTick = now;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // ------------------------------------------------------------------------------------------------- HUD
   const toggleKeyboardCapture = (): void => {
     if (input.fullscreen) input.releaseKeyboardCapture();
     else void input.requestKeyboardCapture();
@@ -230,14 +328,18 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     releaseKeyboardCapture: () => input.releaseKeyboardCapture(),
     // Clean footage: `?capturepill=0`.
     showCaptureControl: settings.capturePill,
-    keyHelp: keyHelpEntries(input.bindings),
+    keyHelp: keyHelpEntries(input.bindings, deps.menu ? { flightMenu: true } : undefined),
     keyFor,
     commands: () => sim.commands,
-    // A failed mission: start the scenario again from its beginning (a fresh simulation; nothing is edited).
-    failureActions: [{ label: startKind === 'pad' ? 'Revert to launch' : 'Restart scenario', title: 'Start this scenario again from its beginning', run: () => location.reload() }],
+    // A failed mission. Direct path: start the scenario again from its beginning (a fresh simulation; nothing is
+    // edited). Menu path: the flight is over; the camera rises back and the menu says what happened.
+    failureActions: deps.menu
+      ? [{ label: 'Back to the menu', title: 'Leave this flight and go back to the menu', run: () => menu?.endFlight({ cause: 'destroyed', craftName: snapshot.vessels.find((v) => v.id === snapshot.activeVesselId)?.name ?? null, reason: snapshot.mission.failureReason ?? null }) }]
+      : [{ label: startKind === 'pad' ? 'Revert to launch' : 'Restart scenario', title: 'Start this scenario again from its beginning', run: () => location.reload() }],
   });
   hud.mount(uiRoot);
-  hud.setVisible(settings.hud);
+  // The menu has the page until a flight is handed over: the HUD comes with the flight.
+  hud.setVisible(deps.menu ? false : settings.hud);
   hud.setKeyboardLocked(input.keyboardLocked, input.fullscreen);
   const unsubscribeLock = input.onKeyboardLockChange((locked, fullscreen) => hud.setKeyboardLocked(locked, fullscreen));
   const controller = createFlightController({ notify: (m) => hud.notify(m) });
@@ -338,9 +440,18 @@ export async function createGame(deps: GameDeps): Promise<Game> {
   /** Axes held through the test API (like held keys); undefined = the keyboard's value. */
   const testAxes: Partial<Pick<ControlInputs, 'pitch' | 'yaw' | 'roll' | 'translate'>> = {};
 
-  // (A session without a scenario did not start on a pad: it counts as a flight under way.)
-  const inFlight = (): boolean => !snapshot.mission.failed && (snapshot.scenario === null || snapshot.scenario.startKind !== 'pad' || snapshot.staging.nextStage > 0);
+  // The shell's rule (request shell-menu-2; src/shell/leaveOutcome.ts): no active vessel or a failed mission: no
+  // guard; a stage fired: guard; otherwise only when the session's scenario starts somewhere other than a pad.
+  const inFlight = (): boolean => shouldGuardUnload(snapshot);
   const removeGuard = installUnloadGuard(inFlight);
+
+  if (menu) {
+    // The scene exists: the shell leaves its boot state for the title, whose status line reports the steps
+    // that are left; the shell's frames are the loop's from here.
+    shellTicking = false;
+    menu.shell.booted();
+    menu.shell.gatePassed();
+  }
 
   // The status line shows PAUSED for as long as it lasts (a toast would fade while the game stays paused).
   const setPaused = (p: boolean): void => {
@@ -461,6 +572,13 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     }
     loading.refresh();
     if (settled < SETTLE_FRAMES) return;
+    if (menu && !menu.opened) {
+      // The menu's opening move: the view at the home pad's bearing is final, so it comes round to the menu's
+      // framing; the title's view is final when the scene has settled there as well.
+      menu.viewSettled();
+      settled = 0;
+      return;
+    }
     const e = renderer.exposureInfo();
     features.terrain.debug.setUploadBudget(DEFAULT_STREAMER_OPTIONS.uploadTiles, DEFAULT_STREAMER_OPTIONS.uploadMs);
     loading.finish('view', { detail: 'the view is final' });
@@ -490,6 +608,7 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     // The display's frame interval, for the frame-interval line (ARCHITECTURE 29); not the frames the render
     // core draws in one task for a frame-exact capture.
     if (!renderer.holding) timings.interval(now - last);
+    const frameMs = now - last;
     last = now;
     // The whole frame function is the CPU line of ARCHITECTURE 17 (window.__perf.cpu, request app-integration-1).
     ctx.perf.cpuBegin('frame');
@@ -510,18 +629,21 @@ export async function createGame(deps: GameDeps): Promise<Game> {
       if (seat !== null && vessel) hud.notify(`Seat: ${seatName(defs, vessel, seat)}`, 'info');
     }
     if (f.pressed.has('toggleHud')) hud.setVisible(!hud.visible);
-    // Esc / P: the flight menu. Until the shell brings its menu (nothing pauses in a shared universe) the
-    // offline game answers the key with its local pause, which holds this session's simulation.
-    if (f.pressed.has('flightMenu')) setPaused(!paused);
+    // Esc / P: the flight menu. On the menu path it is the shell's, over the live flight (nothing pauses in a
+    // universe); on the direct path the key is answered with the local pause, which holds this session's simulation.
+    const flightMenuPressed = f.pressed.has('flightMenu');
+    if (flightMenuPressed && !menu) setPaused(!paused);
     timings.mark('input');
-    const mapActive = view.camera.kind === 'map';
+    // The menu or the transit has the view: no flight control reaches the session, and the flight's rigs rest.
+    const inMenu = menu !== null && menu.owns;
+    const mapActive = !inMenu && view.camera.kind === 'map';
     features.map.setActive(mapActive);
     const map = mapActive ? features.map.update(snapshot, view.camera, sim.commands, f.pointer, [canvas.clientWidth, canvas.clientHeight]) : NO_MAP;
     if (mapActive && frames % OBSTACLE_INTERVAL === 0) features.map.setObstacles(hudObstacles());
     timings.mark('map');
 
     // Controls: the keyboard (and the test API's held axes) unless the test pilot flies; nothing while paused.
-    if (!paused && !held && !pilot.engaged) {
+    if (!paused && !held && !pilot.engaged && !inMenu) {
       const ctl = controller.update(f, snapshot, sim.commands, realDt, { view: view.camera.kind, pointerCaptured: map.consumed });
       sim.setControls({
         ...ctl,
@@ -547,7 +669,14 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     }
     timings.mark('sim');
 
-    view = views.update(snapshot, mapper.map(f, realDt, { pointerConsumed: map.consumed, ...(map.focus ? { focus: map.focus } : {}) }), realDt, f.pressed);
+    const menuCamera = menu ? menu.frame(snapshot, realDt, frameMs) : null;
+    if (menuCamera) {
+      // The menu's camera (the planet from its orbit, a turntable, a site, a pad, the transit): the same outputs the view manager builds.
+      view = { camera: menuCamera, target: menuCamera, observers: buildLodObservers(defs, snapshot, menuCamera, terrain), listener: buildAudioListener(defs, snapshot, menuCamera) };
+    } else {
+      view = views.update(snapshot, mapper.map(f, realDt, { pointerConsumed: map.consumed, ...(map.focus ? { focus: map.focus } : {}) }), realDt, f.pressed);
+      if (hand) view = handedOver(view, realDt);
+    }
     if (frozen()) {
       // The simulation stands; what still moves the camera is the rigs' own motion. It is run to its end here.
       const rest = runToRest(view, () => views.update(snapshot, NEUTRAL_CAMERA_INPUT, CAMERA_REST_STEP), cameraKey, CAMERA_REST_STEPS);
@@ -559,23 +688,46 @@ export async function createGame(deps: GameDeps): Promise<Game> {
       cameraRestSteps = 0;
     }
     timings.mark('views');
-    hud.update(snapshot, view.camera, realDt);
-    status.update({ paused, pilotPhase: pilot.engaged ? (pilot.pilot?.phase ?? null) : null, hudVisible: hud.visible });
+    // The HUD belongs to the flight: while the menu has the view it is hidden and not updated.
+    if (!menuCamera) {
+      hud.update(snapshot, view.camera, realDt);
+      status.update({ paused, pilotPhase: pilot.engaged ? (pilot.pilot?.phase ?? null) : null, hudVisible: hud.visible });
+    }
     timings.mark('hud');
     audio.update({ snapshot, listener: view.listener, realDt, warpFactor: snapshot.warp.factor, paused: paused || held });
     timings.mark('audio');
     renderer.render(snapshot, view.camera, view.observers, realDt);
     timings.mark('render');
+    // The shell's own frame (its screens read the stores; ARCHITECTURE 17.2), inside the CPU line.
+    if (menu) menu.update(realDt, flightMenuPressed && !held);
+    timings.mark('shell');
     timings.end(frames, frameNote);
     ctx.perf.cpuEnd('frame');
     if (held) {
       if (loading.fading) loading.frame(now);
       else whileLoading(realDt);
-      // The game begins with the first frame after the screen has gone.
-      if (!loading.active && settings.pilot) pilot.start();
+      // The game begins with the first frame after the screen has gone (on the menu path: the title; the
+      // scripted pilot then takes the craft where the transit hands it over).
+      if (!loading.active && settings.pilot && !menu) pilot.start();
     }
     frames++;
     deps.onFrameDone();
+  };
+
+  /** One frame of the hand-over: the menu's last pose, held about the craft, blended into the flight rigs' camera. */
+  const handedOver = (v: ViewFrame, realDt: number): ViewFrame => {
+    const h = hand!;
+    const vessel = activeVesselOf(snapshot);
+    h.t = Math.min(1, h.t + Math.max(0, realDt) / h.seconds);
+    if (!vessel || h.t >= 1) {
+      hand = null;
+      h.arrived();
+      return v;
+    }
+    const pivot = vesselComRoot(vessel);
+    const pose = mixAbout(pivot, { positionRoot: v3.add(pivot, h.offset), qViewToRoot: h.q }, v.camera, smoothBlend(h.t));
+    const camera: CameraState = { ...v.camera, positionRoot: pose.positionRoot, qViewToRoot: pose.qViewToRoot };
+    return { camera, target: v.target, observers: buildLodObservers(defs, snapshot, camera, terrain), listener: buildAudioListener(defs, snapshot, camera) };
   };
 
   /** What the timings keep with a slow or traced frame. */
@@ -624,6 +776,9 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     audio,
     pilot,
     timings,
+    get menu() {
+      return menu;
+    },
     snapshot: () => snapshot,
     camera: () => view.camera,
     get paused() {
@@ -676,6 +831,7 @@ export async function createGame(deps: GameDeps): Promise<Game> {
       resizeObserver.disconnect();
       window.removeEventListener('keydown', resumeAudio, true);
       window.removeEventListener('pointerdown', resumeAudio, true);
+      menu?.dispose();
       input.dispose();
       hud.dispose();
       audio.dispose();
