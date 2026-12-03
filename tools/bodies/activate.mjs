@@ -11,8 +11,15 @@
  *
  *   node tools/bodies/activate.mjs --dry-run     everything against a temporary copy; data/defs is not touched
  *   node tools/bodies/activate.mjs               the activation itself (data/defs changed), proven the same way
+ *   node tools/bodies/activate.mjs --gate        THE GATE OF THE STEP: the activation applied to a scratch copy of
+ *                                                HEAD and the whole headless gate run there (tools/bodies/gate.mjs)
  *   options: --keep (keep the dry run's temporary layout and print its path), --skip-start-time (no
- *            findStartTime run: about a minute)
+ *            findStartTime run: about a minute), --reference-only (write the reference of the library before
+ *            the activation, tools/bodies/reference/v1, and stop; the activation itself writes it too)
+ *
+ * THE DRY RUN PROVES THE FLIGHT AND NOTHING ELSE. The activation itself is REFUSED unless the last --gate run
+ * was of the commit HEAD names and green (`requireGreenGate` below). It is safe to run again on an activated
+ * library: every file is then 'same', the credits gain nothing, and the checks and the flight are made again.
  *
  * The flight is a heavy command (minutes of one core when the mission completes): it goes through the machine's
  * gate (tools/dev/heavy.mjs, class cpu) unless this tool already runs under it.
@@ -21,7 +28,8 @@
  *   data/staged/bodies/<id>.json and radii.json   -> data/defs/bodies/   (the 32 bodies; earth, moon and sun replaced)
  *   data/staged/terrain/<id>.terrain.json         -> data/defs/terrain/
  *   data/staged/render/**                         -> data/defs/render/   (the giants' maps, albedo means)
- *   data/staged/credits.json                      -> merged into data/defs/visuals/credits.json
+ *   data/staged/credits.json                      -> merged into data/defs/visuals/credits.json (each entry under the
+ *                                                    Credits screen's group "Planets and moons")
  * Not moved: data/staged/sites (the sites live in data/defs/sites, fleet-data's).
  *
  * The checks are TypeScript (tools/bodies/activate-check.ts, tools/sim/findStartTime.ts and tools/bodies/
@@ -40,6 +48,11 @@ import { linkDir, removeLayout } from './lib/layout.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const argv = new Set(process.argv.slice(2));
+if (argv.has('--gate')) {
+  // The whole headless gate on a scratch copy of HEAD with the activation applied (tools/bodies/gate.mjs).
+  const r = spawnSync(process.execPath, [path.join(repo, 'tools', 'bodies', 'gate.mjs'), ...process.argv.slice(2).filter((a) => a !== '--gate')], { cwd: repo, stdio: 'inherit' });
+  process.exit(r.status ?? 1);
+}
 for (const a of argv) if (!['--dry-run', '--keep', '--skip-start-time', '--reference-only'].includes(a)) throw new Error(`unknown option ${a}`);
 const dryRun = argv.has('--dry-run');
 const staged = path.join(repo, 'data', 'staged');
@@ -74,6 +87,9 @@ function plan(targetDefs) {
   return moves;
 }
 
+/** The group of the Credits screen the staged entries are listed under. */
+const STAGED_CREDITS_CATEGORY = 'Planets and moons';
+
 /** credits.json: the staged entries appended to the live list, an entry already there (same JSON) not twice. */
 function mergedCredits(targetDefs) {
   const from = path.join(staged, 'credits.json');
@@ -84,11 +100,14 @@ function mergedCredits(targetDefs) {
   const listOf = (doc) => (Array.isArray(doc) ? doc : Array.isArray(doc?.entries) ? doc.entries : Array.isArray(doc?.credits) ? doc.credits : null);
   const addList = listOf(add);
   if (!addList) throw new Error(`${rel(from)}: expected a list of credit entries (an array, or { entries } / { credits })`);
-  if (base === null) return { to, doc: add, added: addList.length };
+  if (base === null) throw new Error(`${rel(to)} does not exist: the staged credits are merged into the library's credits, which the Credits screen reads`);
   const baseList = listOf(base);
   if (!baseList) throw new Error(`${rel(to)}: expected a list of credit entries`);
+  // The Credits screen groups by `category` (an entry without one falls under "Other"): the staged entries state
+  // none, so they take one here, after the id, where the library's own entries have it.
+  const categorised = addList.map((e) => (e.category !== undefined ? e : Object.fromEntries(Object.entries(e).flatMap(([k, v]) => (k === 'id' ? [[k, v], ['category', STAGED_CREDITS_CATEGORY]] : [[k, v]])))));
   const seen = new Set(baseList.map((e) => JSON.stringify(e)));
-  const fresh = addList.filter((e) => !seen.has(JSON.stringify(e)));
+  const fresh = categorised.filter((e) => !seen.has(JSON.stringify(e)));
   const merged = Array.isArray(base) ? [...base, ...fresh] : { ...base, [Array.isArray(base.entries) ? 'entries' : 'credits']: [...baseList, ...fresh] };
   return { to, doc: merged, added: fresh.length };
 }
@@ -128,7 +147,29 @@ if (argv.has('--reference-only')) {
   console.log(saveReference());
   process.exit(0);
 }
-if (!dryRun) console.log(saveReference());
+/**
+ * THE ACTIVATION ITSELF IS REFUSED WITHOUT A GREEN GATE ON THE SAME COMMIT (the lead's word of 2026-12-02: the
+ * activation of d56ca40f was proven by the mission's flight alone and had to be taken back). In the repository
+ * (a tree with `.git`) the stamp of tools/bodies/gate.mjs must name the commit HEAD names and say green: the
+ * whole headless gate was run on a scratch copy of that commit with the activation applied, and no test failed.
+ * In such a copy (an export: no `.git`) the activation is what the gate applies, and is not refused.
+ */
+function requireGreenGate() {
+  if (!fs.existsSync(path.join(repo, '.git'))) return 'a copy without .git (the gate\'s own): the activation is applied';
+  const stampFile = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate', 'stamp.json');
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout.trim();
+  const how = 'run node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs --gate on this commit first';
+  if (!fs.existsSync(stampFile)) throw new Error(`REFUSED: no gate was run (${rel(stampFile)} does not exist): ${how}`);
+  const stamp = JSON.parse(fs.readFileSync(stampFile, 'utf8'));
+  if (stamp.sha !== head) throw new Error(`REFUSED: the last gate was of commit ${String(stamp.sha).slice(0, 8)}, HEAD is ${head.slice(0, 8)}: ${how}`);
+  if (stamp.green !== true) throw new Error(`REFUSED: the gate on ${head.slice(0, 8)} was not green (${stamp.failed} test(s) failed, ${stamp.unexpected} of them not on the list of known failures): the activation waits until no test fails on the activated copy`);
+  return `the gate on ${head.slice(0, 8)} was green (${stamp.files} files, run ${stamp.at})`;
+}
+
+if (!dryRun) {
+  console.log(requireGreenGate());
+  console.log(saveReference());
+}
 const work = dryRun ? fs.mkdtempSync(path.join(os.tmpdir(), 'fsp-activate-')) : null;
 const layout = work ? path.join(work, 'repo') : repo;
 const targetDefs = path.join(layout, 'data', 'defs');
