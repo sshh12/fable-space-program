@@ -18,26 +18,45 @@ they stood before the commit named, single files or single seeds, outside the ga
 | 4 [6] | The own craft destroyed whole: the client keeps a one-part wreck, `seated` true (and request netcode-client-5: the client throws when the stream hands it the `destroy`) | CURED, with the stream's cure and without it | 5cd01d33 (the request's file: 7b963b1c; the roster's rule restated in 8269c406) | `tests/unit/client/ownGone.test.ts` 12 cases on both contact streams (the craft destroyed alone and in a break-up; `followOut` off and on): not seated, no active vessel, nothing of the craft drawn after its removal is told, `vesselRemoved` and `crewLost` once, commands refused, no lever leaves, she flies again. The server's `tests/unit/net/wreckStream.test.ts` with `NET_FOLLOW_OUT=1`: 5 passed, 1 expected fail, both streams. ONE LINE OF THAT TEST IS NOT MET (named to the lead): its `it.fails` case expects a replica with NO island at the end; this session keeps its island (the wreck's pieces stay in view) |
 | 5 [7], [8] | An undecodable `islandEnter` leaves the session deaf; a taken-over session flies on; the harness gives the second session no island | CURED | 5ce02c8e | `tests/unit/client/unreadable.test.ts` 4 cases (a blob that does not inflate, one that inflates to no island, raw bytes that are no island: the gate opens, the island asked for ONCE and answered, the replica the server's by hash; twice in a row: the session ENDS, link `incompatible` with its sentence, commands refused). `tests/unit/client/reconnect.test.ts`, "TAKEN OVER": the second session is sent the island (the harness's `verifyAuth` does what the shard does), is seated and flies; the first's picture runs on by 0 ticks in 10 s, not seated, commands refused with the reason (`NetSession.endedWith`, `NetStats.ended`). The reviewer's `gate.ts` and `edges.ts` E on the working tree |
 | 6 [4] | Every hard dock asks for the island again (`compareChecksums` by the pre-merge id); AND (the lead's word after contact-docking's 2206abb1) the network session tells the dock's and the undock's story as a local session does | THE CHECKSUM CURED; THE STORY BUILT AND PROVEN FOR THE UNDOCK; THE HARD DOCK'S STORY AT THE SESSION'S LEVEL NOT FLOWN (request contact-docking-3) | 5e277cc7; 039f659d | `tests/unit/client/dock.test.ts` (both copiers: the merge leaves a vessel of a new id, 0 checksum mismatches, the island never asked for, the replica the server's by hash); the reviewer's `structure.ts`, 12 flights: mismatches 0, islands asked for 0 (was 1 to 3 a dock). `tests/unit/client/docking.test.ts`: the undock behind 150 ms (her vessel after it is her own craft's id, `undocked` once, no `activeVesselChanged` for a vessel that only has another id, 0 resyncs, 0 of 168 hashes differ). THE DOCKING PILOT'S FLIGHT TO A HARD DOCK IS WRITTEN AND SKIPS ITSELF while the vessel codec refuses a target SAS mode |
-| 7 [5] | The pile: a weld counted as "rejoined"; a weld split again one tick later vanishes for 1 to 3 frames | STATED AND JUDGED; nothing vanishes | 8269c406 | WHAT A WELD IS IN THE PICTURE (below). `tests/unit/client/pile.test.ts` on both streams: seed 1116 (2 welds, 3 welded pieces back under their id, the soonest 1 tick after its end) and seed 450: rejoined 0, reappeared 0, PARTS MISSING 0 (the new count: a frame that drew fewer parts than the server's island held at its tick), 0 reversals |
+| 7 [5] | The pile: a weld counted as "rejoined"; a weld split again one tick later vanishes for 1 to 3 frames | STATED AND JUDGED; nothing vanishes, nothing is drawn twice; RESTATED TO THE ISLAND OF 3a66d9f1 (a weld retires an id) | 8269c406; 3b5ea337 (the count through the second before); e649ce25 (the retired ids) | WHAT A WELD IS IN THE PICTURE (below). `tests/unit/client/pile.test.ts` on both streams: seed 1116 (the server welds twice and retires four ids; three pieces break off a welded body, the soonest one tick after the weld, each under an id of its generation and on screen under it; a retired id borne again 0, drawn again none), seed 450, seed 66: rejoined 0, vanished 0, PARTS MISSING 0, PARTS DRAWN TWICE 0, 0 reversals |
+| (the thousand seeds) | A STAGING THE SERVER ANSWERED WHEN IT WAS QUEUED, executed by the replica on a craft the server had changed meanwhile: pieces parted and rejoined for four frames (seed 807, the compact stream at 300 ms with stalls; 1 run of 1,000 on 039f659d) | CURED: a command that is not shown before the server is shown when the server's frame of its tick is in. IT COSTS A STAGING UNDER THE PRESENTATION RULE ABOUT 0.1 s AT 300 ms WHERE THE PICTURE IS NOT DRAINED: THE LEAD DECIDES | b3e7012a | `tests/unit/client/replica.test.ts`, "A COMMAND THE SERVER ANSWERED WAITS FOR THE SERVER'S FRAME OF ITS TICK" (both copiers, both strides). "THE ANSWERED COMMAND" below |
+| (lead, 3a66d9f1) | The island's bytes and stream: retired ids and generations; `IslandShape.retired`; every seat's `craftId` | (1) NOTHING OF THE CLIENT TAKES AN ID APART but `near.ts` (the launched craft before the first '~', unchanged; a piece of a generation outside the watcher's island is not built there, like every piece a break made, and counted); (2) THE RING ACROSS A WELD AND THE LATER BREAK PROVEN ONCE AT THE CLIENT'S LEVEL; (3) the session's active vessel is the island's seat's (`island.seatOf`): proven for one pilot's undock; TWO PILOTED VESSELS THROUGH A DOCK AND AN UNDOCK OVER THE WIRE ARE NOT FLOWN (they must dock first: request contact-docking-3) | e649ce25; 1e49ca00 | `tests/unit/client/weldRing.test.ts` (both streams): a pose of 3 ticks before the first weld fed after the welded body broke again: one restore 17 ticks back across both, the members and the retired ids as before, no island asked for, the line held to the end. `tests/unit/client/docking.test.ts` on the tree with 3a66d9f1 |
 | 8 [9] | Levers obeyed during an outage (138.6 m put back, RESYNCED at the resume) | CURED: LEVERS GIVEN DURING AN OUTAGE WAIT FOR THE LINK | d575102b | `tests/unit/client/reconnect.test.ts`, the new case: the throttle closed one second into a five-second outage is the server's 167 ms after the link is back and the picture's with it; 0 corrections since the cut, the own craft moved 0.000 m, RESYNCED 0. The link store says it: "The craft flies on the levers the server last had; yours act when the link is back (...)" |
 | 8 [10] | What the drain costs the pilot (the reviewer's table: the builders' numbers stand) | no change asked | | |
 | 8 [11] | Proofs that cannot fail (`it.fails` on seed 6; flight hashes not asserted; `nearCoasting` with 0 samples; the browser read-outs) | EACH A REAL ASSERTION, OR SAID | 0304d578 (the browser spec's read-outs); 039f659d | seed 6: one assertion per stream, each able to fail (`crash.test.ts`); the flights hold `hashesDifferent === 0` with the two kinds that differ by rule counted apart (`Bot.hashes.atOperation`, `.resting`; `flights.test.ts`, `faultsOfFlight`); the three tiers of the observed flight that have no sample are asserted to have none, with where their bounds are held with samples (`tests/unit/client/observed.test.ts`: 157 frames of coast within 20 km, the largest 0.201 m); "a disconnect of 5 s" holds 0.5 m, not 5 m. THE COST ROWS ARE ASSERTED ONLY UNDER `COST_ASSERT=1`, by rule (no wall-clock assertion in a correctness test): nobody holds them but whoever measures |
 | 8 [12] | `correctionSizes` and `reported` grow without bound | CURED | 11a57237 | `tests/unit/client/replica.test.ts`, a new case on both copiers and both strides: 542 corrections, 512 sizes kept (`CORRECTION_SIZES_KEPT`), the largest of all kept apart (`ReplicaStats.correctionMax`); the control state of a vessel that is no member any more is let go; `PredictingReplica.held()` |
 | (lead) | `controlPoint { partKey }` from a network session (request server-persistence-14); `armPort` and `undock` were not mapped either | BUILT | 039f659d | `tests/unit/client/docking.test.ts`, the three commands behind a 150 ms link on the mated ferry: the control part `t-dock-tandem/capsule` -> `t-dock-tandem/port` on the server's helm and in the picture, the port disarmed then armed, the undock parts the pair. The harness's server takes the three as the shard does (4d0f6f94) |
 
-THE FINAL PROOFS, ON 039f659d (the last commit that changes the package's code; every commit after it is this
+THE FINAL PROOFS, ON 1e49ca00 (the last commit that changes the package's code; every commit after it is this
 file or a request's). Each through `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs
---commit=039f659d -- <command>`, one at a time; logs and reports in `out/scratch/netcode-client-b8/`. The tree
-of 039f659d holds the server's da2614a7 (a member let go is told whole), the universe's a7ba3fed (`followOut`
-on by default) and contact-docking's 2206abb1 and e6726150.
+--commit=1e49ca00 -- <command>`, one at a time (`out/scratch/netcode-client-b8/final.sh 1e49ca00` is the list);
+logs and reports in `out/scratch/netcode-client-b8/`, each named with the commit. The tree of 1e49ca00 holds
+contact-docking's 3a66d9f1 (the island's bytes of version 2: retired ids, `craftId`), 2206abb1 and e6726150, the
+server's da2614a7 (a member let go is told whole) and 4d0f6f94, and the universe's a7ba3fed (`followOut` on by
+default).
 
-| What | Stream | Result |
-|---|---|---|
-| The unit suite: `npx vitest run src/client tests/unit/client tools/dev/boundaries.test.ts` | stated-pose (the server's default) | 31 files, 312 passed, 2 skipped (the docking pilot's two flights: request contact-docking-3), 0 failed, NO expected fail any more (`final-unit-stated.log`) |
-| the same with `NET_CONTACT=compact,withhold` | compact | 31 files, 312 passed, 2 skipped, 0 failed (`final-unit-compact.log`) |
-| The zero-reversal line and what follows | | BEING FLOWN: this table is filled as each run ends |
+BEING FLOWN: the table is written here when the list has run. WHAT WAS FLOWN BEFORE IT AND IS NOT THE FINAL COUNT:
+the unit suite on 039f659d, both streams, 31 files, 312 passed, 2 skipped; the compact stream's seeds 0 to 999
+on 039f659d: 0 reversals, the own craft's line held in every run, 4 runs red (66, 123, 228: my own parts count,
+restated in 3b5ea337; 807: the answered command, cured in b3e7012a); the stated-pose stream's seeds 0 to 999 on
+3b5ea337 (the tree before 3a66d9f1): 0 with a fault.
 
 MISSES AND DEPARTURES OF BUILDER 8, FIRST:
+- A REVERSAL THE PACKAGE'S OWN COUNT DID NOT SEE, FOUND ONLY BY THE THOUSAND SEEDS OF THE FINAL STEP (seed 807: pieces
+  parted and rejoined for four frames; the session counted 0 reversals because the command was confirmed). Cured
+  in b3e7012a at a price that is the lead's to accept: a staging under the presentation rule appears about 0.1 s
+  later at 300 ms where the picture is not drained.
+- THE MARGIN OF FINDING 2'S CANOPY AT 300 ms IS ONE TICK, AND ABOVE 300 ms IT IS MISSED: a canopy armed by a staging
+  that is shown from the server's answer opens 47 ticks after its stage; the picture is 46.8 ticks ahead of the
+  server's frames at a round trip of 300 ms. A slower link executes the staging in a replay that runs through
+  the opening (no profile above 300 ms is flown).
+- TWO PILOTED VESSELS THROUGH A DOCK AND AN UNDOCK OVER THE WIRE ARE NOT FLOWN (the lead's item 3 on 3a66d9f1): proven
+  for one pilot's undock only.
+- A COUNT OF MY OWN THAT WAS WRONG TWICE: "a frame that drew fewer parts than the server's island" held the tick
+  alone and was red on three stalled stagings where nothing was missing (3b5ea337); and the case's own
+  precondition, "a welded piece came back under its id", was the island's fault itself (e649ce25, the lead's
+  word).
+- THIS FILE WAS BEHIND BY SEVEN COMMITS (findings 4 to 12 stood as NOT STARTED while they were committed): 2b7b10b8.
 - THE DOCKING PILOT'S FLIGHT TO A HARD DOCK OVER THE WIRE IS NOT FLOWN (the vessel codec refuses a target SAS mode:
   request contact-docking-3). The network session's story of a hard dock (the assembly after `docked`,
   `activeVesselChanged` after it) is built and proven only for the undock and, for the dock, at the replica's
@@ -127,6 +146,30 @@ left out at a tick the server held it at; `partsMissing` = a frame that drew few
 server's island held at its tick. Judged when the server has stood at the tick and only while the server hands
 the session that island. An event of the server waits for the picture to reach its tick up to 1 s
 (`EVENT_WAIT_MS`: a stand is longer than the 67 ms it was).
+
+THE PILE ON THE ISLAND OF 3a66d9f1 (e649ce25, 3b5ea337): a weld RETIRES the welded piece's id; a piece that
+breaks off a welded body is a new vessel under an id of its generation. The harness holds, in every run of the
+line: no retired id drawn in a frame of a tick more than a second after its weld (`RunResult.pile.retiredDrawnAfter`),
+no frame with fewer parts than the server's island held at its tick AND THROUGH THE SECOND BEFORE (`partsMissing`),
+none with more than it held through that second (`partsDoubled`: a weld's two operations are one event, no
+frame between them). The second is for what reaches the picture late: a fairing jettisoned into its panels by
+a stage that is shown where the server's answer says adds three parts (`partsLate`, counted and not held).
+`InProcessServer.brokeOff`, `.retired`, `.retiredBorneAgain` read what the island's members do; nothing takes
+an id apart but the test's own statement of the island's rule.
+
+THE ANSWERED COMMAND (b3e7012a). The server answers a command stamped ahead of its island WHEN IT IS QUEUED; an
+operation the island makes of the pilot's craft between that and the stamp is behind the answer in the stream.
+A command that is not shown before the server (`ownPending`: a structural command under a watch or in a shared
+island, a switch given in an outage) is therefore HELD when its answer comes before the server's frame of its
+tick, and executed when that frame is in (`PredictingReplica.confirm`, `frame`); the session gives the wait up
+after a second or when the link is not up (`NetSession.answeredOverdue`, `showAnswered`). A staging that waits
+with a canopy stowed where opening destroys it makes the replica take no new step for at most 150 ms
+(`ANSWER_WAIT_MS`): the staging is executed where the picture stands, and the look ahead of finding 2 then
+sees the sequence it started. Counted: `ReplicaStats.answersHeld`, `answersGivenUp`, `answersHeldMs`,
+`answerWaits`; per run `RunResult.answers`. THE PRICE: where the picture is not drained a staging appears
+later than before by the ticks the command was stamped ahead of the server's island and up to a control tick
+(117 ms at 300 ms, seed 1000). TO TAKE IT BACK: the condition `at > this.heard` in `confirm`; seed 807 is then
+red again.
 
 FINDING 9, WHAT THE PILOT SEES IN AN OUTAGE (d575102b): while the link store reads 'reconnecting' the craft on
 screen goes on as the server flies it, on the levers the server last had; a lever she moves is kept and stated
