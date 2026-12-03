@@ -175,8 +175,21 @@ MISSES FIRST (builder 13, running; 23:25Z):
    island whole, where the store held it; a notice in words with how long it stood and how far she is behind;
    a clock of her own at 1x; the rejoin among her offers when the flight is next at rest or coasting (not
    reached in these flights: under thrust to the end; `offersAfter` is empty in every report).
-6. **TWO OR MORE WORKERS: NOTHING OF A ROUTING IS BUILT. WHAT THE HOLDER OF THE JOIN NEEDS OF THE UNIVERSE'S
-   DESIGN** (`DirectoryCore`: one `DirectoryDocuments`, one `TakeJoin`, every session's frame): (a) a decision
+6. **TWO OR MORE WORKERS: NOTHING OF A ROUTING IS BUILT, AND ITS GROUND IS IN SINCE THE UNIVERSE'S d72e1a3c (the
+   lead, 23:30Z, after this list was written; NOT READ BY BUILDER 13, NOT BEGUN: THE SUCCESSOR'S FIRST ITEM
+   BEHIND THE MISSES ABOVE)**. In the lead's words: `DirectoryEndpoint.routed` takes an effect out of the one
+   queue by its addressee at the drain (what names an island to its holder; a decision for a session to the
+   holder of that session's island; `islandOpen` of a split to the holder of the island its vessels left, else
+   to the host of the outside, `new DirectoryEndpoint(u, { outside: true })`; `clock` / `census` / `log` to
+   whoever drains, once); proof `tests/universe/two-hosts.test.ts`. FOR THE SERVER: per session take the stream
+   of the host that holds its island; at a migration `documents.restarted()` and
+   `join.restarted(Number.MAX_SAFE_INTEGER)`. THE LIMIT UNTIL THE UNIVERSE'S D3 (a vessel handed between hosts
+   through the store: not built): a second worker holds only islands whose vessels stay in them. THE LEAD'S
+   RULING ON PLACEMENT: by (clock, body), every island of a clock about a body and that pair's outside on ONE
+   worker, as the server's policy of today; the second worker takes whole (clock, body) pairs other than the
+   live clock about the Earth. THE ROW TO SHOW: the longest gap in another worker's sessions' frames while one
+   worker is killed. What follows was written before that commit and says what this holder asked of it
+   (`DirectoryCore`: one `DirectoryDocuments`, one `TakeJoin`, every session's frame): (a) a decision
    for a session placed IN THE SEQUENCE OF THE STREAM THAT SERVES THAT SESSION (the host that holds its pilot's
    island), whichever host carried the effect out, or a place that is no host's: today `documents.effect(e, at)`
    takes `at` from the host that told it and `documents.take(accountId, of)` compares it with the take of the
