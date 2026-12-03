@@ -78,9 +78,15 @@ node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs --no-activati
   listed and not failing). A cure takes its tests off the list in its own commit; the gate names every listed
   test that fails no more;
 - the stamp says NOT GREEN: the activation is refused (`REFUSED: the gate on ... was not green`).
-NOT PROVEN BY A RUN: the exit code 0 of a run whose failures are all listed (the list was written from this
-run, which ended 1 with nothing listed; `--report` on its record is what was run), and the GREEN path with the
-refusal lifted (nothing is green yet).
+**THE SECOND RUN** (04:47 to 05:08 UTC, a copy of 20b2d364, which holds home-by-role's cures; with the
+recorder's old modes): 131 files, 1,186 passed, 2 failed: **THE 37 ROOT-FOR-HOME FAILURES ARE GONE** (`LISTED
+AND NOT FAILING ANY MORE: 39`); the two that failed were the guard's own tests of the Earth's groups, because
+`--new-heights` had re-made them (section 0e). The 37 are off the list since 03056c0e.
+**THE SUITES WERE WIDENED AFTER IT** by the presentation's headless ones (tests/unit/map-view, render-core, sky,
+atmosphere, src/map, src/ui): home-by-role found three tests red on an activated copy there (the render core's
+planetshine over 32 bodies). THE THIRD RUN, with them and with the lead's recorder as it is now, is the last
+line of section 9.
+NOT PROVEN BY A RUN: the GREEN path with the refusal lifted (nothing has been green yet).
 
 ## 0e. The terrain guard for the 25 new tile sets (NOT recorded; the lead's word covers the activation's commit only)
 
@@ -91,11 +97,31 @@ changed): it has NO mode that adds a body. `--new-heights` starts the heights fi
 body (a uniform group and one group per place the library names today: the Earth's and the Moon's recorded
 groups were appended over time with `--add-place` and `--add-pads`, so their lines are re-made, not kept);
 `--tiles` writes every tile set's directory summary in the full form (it reads every file of 27 tile sets).
-`node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard` runs both IN THE COPY and
-reports, body by body, whether what they wrote for the Earth and the Moon is the recording to the byte, with the
-line counts; the two files it wrote are kept in `out/scratch/bodies-activation/gate/last/`. NOTHING LEAVES THE
-COPY: carrying them into the activation's commit is a step by hand, and only if both bodies are unchanged in
-both files. THE RESULT OF THAT RUN is the last line of section 9.
+MEASURED with those two modes in the copy of 20b2d364 (04:47 UTC): `--tiles` 435 s, the Earth's and the Moon's
+summaries unchanged to the byte, 25 added; `--new-heights` 36 s, the Moon unchanged, THE EARTH RE-MADE (recorded
+groups `uniform:1200 site:ka-lae-lc1:800 site:madrakah:800 pads:ka-lae:504 pads:madrakah:896`; written:
+`uniform:1200 site:ka-lae:800 site:madrakah:800`: the two pad groups, 1,400 points, gone). Request
+bodies-activation-2 put that to the lead.
+
+**THE LEAD'S ANSWER (3ab5348b, road b):** the recorder has `--new-bodies` (a first recording of the bodies
+that have no entry; every recorded entry untouched; refuses a heights file that is not in its own form), and
+the tiles go through `--tiles-additions` (writes only if every recorded directory is byte-identical; its audit
+is `out/terrain-guard/additions.json`). `node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs
+--record-guard` now runs `--new-bodies` and `--tiles-additions` IN THE COPY, makes no candidate of its own, and
+holds what they wrote against the recording once more: every recorded body's entry to the byte in both files,
+how many of the recording's lines are the new file's first lines, the audit's counts per recorded tile set.
+ONE THING THE RECORDER DOES NOT DO AS THE LEAD'S MESSAGE EXPECTS: `--tiles-additions` counts a tile set that
+was never recorded as a VIOLATION (`<tileset>: never recorded: a first recording is --tiles`,
+terrain-guard.record.ts:276) and writes nothing. The gate therefore takes this road and no other: where those
+are the additions mode's ONLY violations and its audit shows every recorded directory byte-identical with
+nothing added and nothing changed, it makes the first recording of the new tile sets with `--tiles`, as the
+recorder's message says, and holds the Earth's and the Moon's summaries to the byte afterwards; any other
+violation stops the run with nothing taken. THE TWO FILES AND THE AUDIT of a run are in
+`out/scratch/bodies-activation/gate/last/` (terrain-guard.heights.json, terrain-guard.tiles.json,
+terrain-guard.additions.json, record-guard.changed.json). They go into the working tree ONLY at the activation
+itself: `activate.mjs` copies them from a green gate of the same commit that recorded them (`carryTerrainGuard`;
+refused without them), so they are in the activation's commit and in no commit before it. THE RESULT OF THE
+RUN WITH THE NEW MODES is the last line of section 9.
 
 ## 0c. The activated layout before its commit (FOR THE SECOND BUILDER'S BROWSER PROOF)
 
@@ -119,18 +145,39 @@ BA_SERVE_COMMIT=<object> node tools/dev/heavy.mjs --class=gpu -- npx playwright 
   EDITED. The header begins `[harness] PAGES SERVED: commit <object> = <HEAD> + activation ...`, then the
   harness's own lines (which say that the commit is not HEAD). The specs, their helpers and the reference images
   are the working tree's, as in every run.
-- **THE OBJECT IS OF ONE HEAD.** `activatedSetup.ts` REFUSES an object whose parent is not the HEAD of the
-  moment (somebody committed since): make the object INSIDE the batch, in the slot, as
-  `out/scratch/bodies-activation/batch.mjs` does (`node tools/dev/heavy.mjs --class=gpu -- node
-  out/scratch/bodies-activation/batch.mjs <name> <specs> [--head-too] [--project=perf] [--grep=<text>]`: step 0
-  makes the object, then the specs on its pages; `--head-too` flies the same specs on HEAD's pages first).
+- **THE OBJECT IS OF THE COMMIT IT WAS MADE ON.** `activatedSetup.ts` accepts an object whose parent is HEAD or
+  a commit in HEAD's history and says which (`<parent> is HEAD`, or `HEAD HAS MOVED ON: <head> is n commit(s)
+  after <parent>; those commits are NOT in these pages`); an object of a commit outside HEAD's history is
+  refused. (Its first form refused any object whose parent was not HEAD: the first batch lost its object to
+  another builder's commit made 800 s into it.) Make the object INSIDE the batch, in the slot, as
+  `tools/bodies/browser/batch.mjs` does (`node tools/dev/heavy.mjs --class=gpu -- node
+  tools/bodies/browser/batch.mjs <name> <specs> [--project=perf] [--grep=<text>] [--head-too]`: step 0 makes
+  the object, then the specs on its pages; `--head-too` flies the same specs on HEAD's pages afterwards, as the
+  control; the logs go to `out/scratch/bodies-activation/<name>/`; a gate's environment switches, `BASELINE_...`
+  or `BUDGET_COMPARE`, pass through from the command's environment). THE IMAGE GATE ON THE ACTIVATED PAGES is
+  then `BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on node tools/dev/heavy.mjs --class=gpu -- node
+  tools/bodies/browser/batch.mjs images tests/browser/shell/baseline-look.spec.ts
+  tests/browser/shell/baselines.record.spec.ts` (about 13 minutes on HEAD's pages; NOT FLOWN on an object by
+  this builder: whether the lead's gates take a control commit is for that run to show).
 - YOUR OWN UNCOMMITTED WORK IS NOT IN THE OBJECT (it is made from HEAD): commit, then make it.
 - QUEUEING, as learnt on 2026-12-02: one GPU slot for four agents and three CPU slots for three: a job waits
   ten to forty minutes for its slot before it starts, so a batch's forty-five minutes are counted from its
   start, not from the command; commit the hand-off's running state before queueing; queue ONE batch and do
   headless work meanwhile; the CPU gate (fifteen minutes) and a GPU batch may overlap, two CPU jobs of one
   builder may not.
-- PROVEN, or not: the last line of section 9 says what the first run on an object showed.
+- **PROVEN** (batch `proof2`, 2026-12-03 05:03 UTC, 87 s in the GPU slot; `out/scratch/bodies-activation/
+  proof2/activated.log`): the object adbad08b = 9a01c66f + activation; the header
+  `[harness] PAGES SERVED: commit adbad08b... = 9a01c66f... + activation (... 68 paths under data/defs differ
+  from 9a01c66f ...)`, `[harness] 9a01c66f is HEAD`, then the harness's own `a snapshot of that commit, WHICH
+  IS NOT HEAD`; THE SNAPSHOT HELD 2,623 FILES, the object's tree, where HEAD has 2,558 (the 65 files the
+  activation adds); `tests/browser/ocean/exact.spec.ts -g "renderExact, splashdown:"` PASSED on those pages
+  (three captures, three loads and another history, one picture bit for bit, 1.4 min): the ocean lab starts on
+  the Sun-rooted library since home-by-role's cure. The command was
+  `node tools/dev/heavy.mjs --class=gpu -- node out/scratch/bodies-activation/batch.mjs proof2
+  tests/browser/ocean/exact.spec.ts "--grep=renderExact, splashdown:"`.
+- A FIND ON HEAD'S OWN PAGES, NOT THIS PACKAGE'S (batch `proof1`, pages of 1eceb2ba, three bodies): the same
+  spec's `near-sea-stepped` case FAILED (`near-sea-stepped, load1-load2: differing pixels`); `shoreline`,
+  `splashdown` and `splashdown-stepped` passed. The whole spec takes 13.6 minutes: name one case with `--grep`.
 
 ## 0d. STATE AT THE FIRST STOP, BEFORE THE REVERT (kept as written; superseded by section 0)
 
