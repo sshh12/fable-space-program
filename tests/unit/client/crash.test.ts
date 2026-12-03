@@ -34,8 +34,8 @@ describe('the picture of a crash at 150 ms', () => {
     for (const r of runs.values()) expect(faultsOf(r), text(r)).toEqual([]);
   });
 
-  it.each([6, 8])('seed %i: the craft breaks as the picture comes to the tick it broke at: it neither stands nor jumps, and nothing reads RESYNCED', (seed) => {
-    const r = runs.get(seed)!;
+  it('seed 8, the hard landing: the craft breaks as the picture comes to the tick it broke at: it neither stands nor jumps, and nothing reads RESYNCED', () => {
+    const r = runs.get(8)!;
     console.log(text(r));
     expect(r.crash, text(r)).not.toBeNull();
     // Within two frames either way of the frame that first drew the tick of the break.
@@ -43,6 +43,32 @@ describe('the picture of a crash at 150 ms', () => {
     // Nothing on screen moved by more than half a metre in the frame of the outcome, or in the break-up after it.
     expect(r.crash!.jump, text(r)).toBeLessThan(0.5);
     expect(r.crash!.later, text(r)).toBe(0);
+    expect(r.resynced, text(r)).toBe(0);
+  });
+
+  /**
+   * RESTATED BY BUILDER 6 (the lead's word of 2026-12-03 on request netcode-client-2). With vessel contact in the
+   * island this scene is no longer a contact-free flight: the stack strikes the clamps it left on the pad, and
+   * the pieces of the wreck then lie on each other. CONTACT IS THE SERVER'S ALONE: a replica steps a member as
+   * if no other were there and is told the `outcome` of every member that touched another, so a piece that
+   * rests in contact moves on the replica between two of its outcomes and is put back by the next (measured on
+   * the tree with the pair pass: one such move of 2.2 m, of a piece of the wreck). What the line holds of the
+   * scene is what a pilot must not see: the craft standing whole after it broke, HER OWN craft moving, a move
+   * of the size that reads RESYNCED, a reversal. How a piece that the server holds at rest in contact is drawn
+   * is the "at rest" tell the lead asked the island's builder for (not built: the hand-off, "what is left").
+   */
+  it('seed 6, the stack falling back on its pad: it breaks as the picture comes to the tick it broke at, the pilot\'s own craft never moves by half a metre, no piece moves by the size that reads RESYNCED', () => {
+    const r = runs.get(6)!;
+    console.log(text(r));
+    expect(r.crash, text(r)).not.toBeNull();
+    expect(Math.abs(r.crash!.heldMs), text(r)).toBeLessThanOrEqual(34);
+    // In the frame of the first outcome nothing on screen moves by half a metre; in the break-up after it the pilot's own craft does not.
+    expect(r.crash!.jump, text(r)).toBeLessThan(0.5);
+    expect(r.crash!.ownJump, text(r)).toBeLessThan(0.5);
+    expect(r.crash!.ownLargest, text(r)).toBeLessThan(0.5);
+    // A piece of the wreck may be put back where the server has it (contact is the server's): never by the size that reads RESYNCED.
+    expect(r.crash!.above5, text(r)).toBe(0);
+    expect(r.crash!.largest, text(r)).toBeLessThan(5);
     expect(r.resynced, text(r)).toBe(0);
   });
 

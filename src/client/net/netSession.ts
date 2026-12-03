@@ -136,9 +136,21 @@ const CONFIRM_SECONDS = 3;
 /** Visual error offsets decay over this long (ARCHITECTURE 13.5), ms; a correction above this size shows "RESYNCED", m. */
 const OFFSET_DECAY_MS = 150;
 const RESYNC_SIZE = 5;
-/** The drain under a threshold watch (`NetSession.drain`): the largest change of the picture's rate, and how long after the last watch the picture stays back, s. */
+/**
+ * The drain under a threshold watch (`NetSession.drain`): the largest change of the picture's rate on the way
+ * back from the lead and on the way up to it again, how long after the last watch the picture stays back, s,
+ * the time over which what is left of a change is taken when nothing says how long there is, ms (a rate that
+ * ends in a ramp and not in a step), and the longest a drain is spread over the time to the ground, s (the
+ * island arms its ground watch that long before contact: `WATCH_GROUND_TIME` of src/sim/island; a ground
+ * further off did not arm the watch, and whatever did is not waited for).
+ */
 const DRAIN_RATE = 0.2;
+const DRAIN_BACK_RATE = 0.1;
 const DRAIN_HOLD_SECONDS = 1;
+const DRAIN_TAIL_MS = 250;
+const DRAIN_SPREAD_SECONDS = 2;
+/** The rate at which the last of a change is taken (a ramp ends in finite time; two parts in a hundred are not seen). */
+const DRAIN_END_RATE = 0.02;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
 const INPUT_LOST_MS = 2000;
 /** How long after the session is back a cruise's display still holds where the link was lost, waiting for the pilot's clock to be stated again, ms. */
@@ -306,6 +318,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private resyncedAtMs: number | null = null;
   /** The last tick at which a member of the replica was under a threshold watch. */
   private lastWatchTick = -Infinity;
+  /**
+   * THE GROUND AHEAD (`drain`): the shortest time to the ground of a watched member that is coming down on it,
+   * s of the island's time, as the island's own watch measures it (the clearance of its lowest probe over its
+   * speed, at least 1 m/s); null when no watched member is closing on the ground within `DRAIN_SPREAD_SECONDS`.
+   * And the clearance of every member at the last advance (a member is closing when it has less now).
+   */
+  private groundAhead: number | null = null;
+  private clearances = new Map<string, number>();
+  private clearancesBefore = new Map<string, number>();
   /** Vessels the server told were removed (the server's stream tells an owner aboard the island twice). */
   private readonly removed = new Set<string>();
   private resyncsAsked = 0;
@@ -753,6 +774,20 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    * contact; a fall that comes a fifth slower for two seconds reads as weight, a rate that halves reads as a
    * stutter. A watch that arms later than that (a collision out of nowhere) leaves the rest as the stand.
    *
+   * THE SHAPE (builder 6, after the fall was LOOKED AT in Chrome: at a fifth from the moment the watch armed
+   * the drain was over in half a second to a second and a half, the picture went back to full rate, and the
+   * fall gained a third of its speed in 0.4 s JUST BEFORE THE GROUND). A HARD LANDING DOES NOT SPEED UP BEFORE
+   * IT HITS: while a watched member is coming down on the ground, what is left of the drain is spread over the
+   * time it has left to the ground (`groundAhead`, the island's own measure, read again in every frame), so
+   * the picture runs at ONE rate from the moment the watch arms to the contact: 0.94 at 0 ms, 0.87 at 150 ms,
+   * a fifth slower at 300 ms (the cap: what a watch armed late cannot spread is drained at a fifth, as
+   * before). A fall that gathers speed is drained a little faster towards its end and a descent that brakes a
+   * little slower: the rate never steps. Without a ground ahead (the first seconds off a pad, peak heating, a
+   * canopy, a collision ahead) nothing says how long there is: at a fifth, and the last of it over
+   * `DRAIN_TAIL_MS`, a ramp back to full rate and not a step. UNDER A WATCH THE PICTURE STAYS WHERE IT WAS
+   * DRAINED TO; the lead comes back `DRAIN_HOLD_SECONDS` after the watch has ended, at a tenth
+   * (`DRAIN_BACK_RATE`: a wreck, or a rocket two seconds off its pad, that runs a fifth fast is seen).
+   *
    * THE LEVERS KEEP THEIR STAMPS: an input is stamped with the tick the lead gives, which now lies `stampAhead`
    * ticks after the tick the replica stands at; the replica's island holds it in its queue until it comes
    * there, as the server's does. What the pilot pays is that a lever is SEEN to act the drained time later
@@ -765,13 +800,24 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.drainAtMs = now;
     const island = this.replica.island;
     let target = 0;
+    // (Over how long what is left is taken, ms of real time: the tail, or the time to the ground.)
+    let over = DRAIN_TAIL_MS;
     if (this.drainUnderWatch && island && this.client.phase === 'online') {
       const hold = TICKS_PER_SECOND * DRAIN_HOLD_SECONDS;
-      // (One way behind, and one control tick: the cadence the server's operations leave at.)
-      if (island.tick - this.lastWatchTick <= hold) target = lead + (this.client.clock ? this.client.clock.rttMs / 2 : 0) + (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
+      if (island.tick - this.lastWatchTick <= hold) {
+        // (One way behind, and one control tick: the cadence the server's operations leave at.)
+        target = lead + (this.client.clock ? this.client.clock.rttMs / 2 : 0) + (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
+        // (The ground ahead of a member that is under the watch NOW: the time it has left, on the pilot's clock.)
+        if (this.groundAhead !== null && island.tick - this.lastWatchTick <= CONTROL_TICK_STEPS) {
+          const c = this.clockNow();
+          over = Math.max(dt, (this.groundAhead * 1000) / (c && c.rate > 0 ? c.rate : 1));
+        }
+      }
     }
-    const step = DRAIN_RATE * dt;
-    this.drainMs += Math.max(-step, Math.min(step, target - this.drainMs));
+    // (Never slower than `DRAIN_END_RATE`: a ramp ends, and the picture stands exactly where it is meant to.)
+    const left = target - this.drainMs;
+    if (left > 0) this.drainMs += Math.min(left, Math.min(DRAIN_RATE, Math.max(DRAIN_END_RATE, left / over)) * dt);
+    else if (left < 0) this.drainMs += Math.max(left, -Math.min(DRAIN_BACK_RATE, Math.max(DRAIN_END_RATE, -left / DRAIN_TAIL_MS)) * dt);
     return this.drainMs;
   }
 
@@ -961,11 +1007,22 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private afterAdvance(): void {
     this.syncRoster();
     // (A member held on the ground, clamped to its pad or asleep, meets no threshold: the watch that counts is of what moves.)
+    const before = this.clearances;
+    const now = this.clearancesBefore;
+    now.clear();
+    let ahead = Infinity;
     for (const m of this.replica.island!.members) {
+      const v = m.vessel;
+      now.set(v.id, v.groundClearance);
       if (!m.thresholdWatch || m.mode === 'landed') continue;
       this.lastWatchTick = this.replica.tick;
-      break;
+      // (Coming down: less clearance than at the last advance. The time to the ground is the watch's own measure.)
+      const was = before.get(v.id);
+      if (was !== undefined && v.groundClearance < was) ahead = Math.min(ahead, Math.max(0, v.groundClearance) / Math.max(v3.len(v.aero.airVelocity), 1));
     }
+    this.clearancesBefore = before;
+    this.clearances = now;
+    this.groundAhead = ahead <= DRAIN_SPREAD_SECONDS ? ahead : null;
     for (const f of this.replica.takeFrameChanges()) {
       if (!this.view.present) continue;
       if (this.view.follow()) this.touch();
