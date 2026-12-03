@@ -27,10 +27,18 @@ import { acquireGpu } from '@/core/gpu/device';
 import type { TestApiController } from '@/core/testing/testApi';
 import { loadShellFonts, type SettingsHost } from '@/shell';
 import type { BootProgressTracker } from './bootProgress';
+import { resolveDelivery, type DeliveryReport } from './delivery';
 import { createGame, type Game } from './game';
 import type { LoadingScreen } from './loading';
 import { menuScenario, resolveScenario, type AppSettings } from './settings';
 import { installGameTestHooks } from './testHooks';
+
+declare global {
+  interface Window {
+    /** Where this page reads its baked data from, and what it has read (delivery.ts; the cold-start spec reads it). */
+    __delivery?: () => DeliveryReport;
+  }
+}
 
 export interface BootDeps {
   settings: AppSettings;
@@ -116,6 +124,20 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
   const fonts = bootProgress ? loadShellFonts('/assets/ui/fonts/', testApi.reportError).then(() => type?.done()) : Promise.resolve();
   const cards = bootProgress ? loadCards() : Promise.resolve({});
 
+  // Where the baked data comes from (delivery.ts): the endpoint document and the pack list are two small requests
+  // beside the definitions; the boot pack itself is asked for with the first read, behind the title.
+  const firstData = bootProgress?.extra('Loading the first data');
+  const deliveryMade = resolveDelivery({
+    // (The platform's own `fetch`, bound before the file-set bridge takes the page's.)
+    fetch: window.fetch.bind(window),
+    pageUrl: location.href,
+    bootPack: settings.bootPack,
+    cache: settings.packCache,
+    onBootPack: (received, total, done) => (done ? firstData?.done() : firstData?.progress(received, total)),
+  });
+  // (Awaited below the definitions; a failure of theirs must not leave this one unhandled.)
+  deliveryMade.catch(() => undefined);
+
   loading.begin('defs', { detail: 'bodies, sites, parts, vehicles, scenarios' });
   const defs = await loadDefs(countedDefSource(prefetchedDefSource(fetchDefSource('/defs')), (read, listed) => loading.update('defs', { detail: 'files read', done: read, total: listed })));
   document.documentElement.dataset['bodies'] = Object.keys(defs.bodies).sort().join(',');
@@ -127,6 +149,10 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
   // own name, which the game states from the session's snapshot when the craft is in: game.ts).
   loading.setHeading(scenario.name, scenario.start.kind === 'pad' ? (defs.sites[scenario.site]?.name ?? '') : '');
   await fonts;
+  const delivery = await deliveryMade;
+  // A page that reads plain files has no boot pack to wait for: its step is done.
+  if (delivery.boot.done) firstData?.done();
+  window.__delivery = () => delivery.report();
 
   // Settings > Graphics: the model is put in place when the features have declared their settings (game.ts).
   const settingsHost: SettingsHost = { graphics: null };
@@ -137,6 +163,7 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
     defs,
     scenarioId,
     settings,
+    delivery,
     loading,
     reportError: testApi.reportError,
     onFrameDone: () => testApi.frameDone(),

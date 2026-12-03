@@ -8,7 +8,11 @@
  * against the budget of 25 MB and 8 s to the title, with what was fetched by kind. Reported; the lines that
  * are asserted are the ones this page can hold today (the title is on the page before the scene's data is in).
  *
- *   STACK_NAME=fsp-app-integration-1 npm run stack -- --page=build -- node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/coldstart.spec.ts --project=functional
+ *   STACK_NAME=fsp-app-integration-1 npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/coldstart.spec.ts --project=functional
+ *
+ * THE SHAPE: `split` (or `launch`), because the page reads PACKS only where an API candidate of the endpoint
+ * document serves the pack list, and in the combined shape the game role does not serve one yet (the page then
+ * reads plain tile files, which the stack's built page does not have, and says both in its fatal word).
  *
  * Without the stack (the dev server's unbundled modules cannot meet this budget and are not what a player gets)
  * the test is skipped and says so; `COLDSTART_ANYWHERE=1` runs it on whatever page the harness serves, for the
@@ -32,6 +36,9 @@ const kindOf = (pathname: string): string => {
   if (pathname.startsWith('/assets/ui/')) return 'ui (type, cards)';
   if (pathname.startsWith('/assets/terrain/')) return 'terrain materials';
   if (pathname.startsWith('/assets/')) return pathname.endsWith('.js') || pathname.endsWith('.css') ? 'program' : `assets/${pathname.split('/')[2] ?? ''}`;
+  if (pathname.startsWith('/boot/')) return 'the boot pack';
+  if (pathname.startsWith('/p/')) return 'packs (the mirror)';
+  if (pathname === '/endpoints.json' || pathname === '/packs.json') return 'the endpoint document and the pack list';
   if (pathname.startsWith('/packs/') || pathname.includes('pack')) return 'packs';
   if (pathname === '/' || pathname.endsWith('.html')) return 'page';
   if (pathname.endsWith('.js') || pathname.endsWith('.ts') || pathname.endsWith('.css') || pathname.startsWith('/src/') || pathname.startsWith('/node_modules/') || pathname.startsWith('/@')) return 'program';
@@ -96,9 +103,27 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   expect(await page.locator('#fatal.visible').count(), `the page could not start: ${await page.locator('#fatal-message').textContent()}`).toBe(0);
   marks['THE TITLE (wordmark and status line)'] = seconds();
   const titleShot = await saveScreenshot(page, 'app-integration-1', 'coldstart-title');
-  await page.waitForFunction(() => (window.__app?.frames() ?? 0) > 0, undefined, { timeout: 600_000, polling: 100 });
+  // The status line while the scene's data loads behind the title: its words every two seconds (real progress,
+  // not a spinner: the line must name more than one step and its count must move).
+  const statusLine: { t: number; words: string }[] = [];
+  const sample = async (): Promise<void> => {
+    const words = ((await page.locator('[data-shell] [data-testid="boot-progress"]').first().textContent({ timeout: 2000 }).catch(() => null)) ?? '').replace(/\s+/g, ' ').trim();
+    if (words !== '' && statusLine[statusLine.length - 1]?.words !== words) statusLine.push({ t: Number(seconds().toFixed(1)), words });
+  };
+  const until = async (what: () => boolean, label: string): Promise<void> => {
+    const deadline = Date.now() + 600_000;
+    for (;;) {
+      await sample();
+      if (await page.evaluate(what)) return;
+      expect(await page.locator('#fatal.visible').count(), `the page stopped before ${label}: ${await page.locator('#fatal-message').textContent()}`).toBe(0);
+      if (Date.now() > deadline) throw new Error(`cold start: ${label} was not reached in 600 s; the status line said: ${statusLine[statusLine.length - 1]?.words ?? '(nothing)'}`);
+      await page.waitForTimeout(250);
+    }
+  };
+  await until(() => (window.__app?.frames() ?? 0) > 0, 'the first frame of the scene');
   marks['first frame of the scene'] = seconds();
-  await page.waitForFunction(() => window.__boot?.().active === false, undefined, { timeout: 600_000, polling: 100 });
+  await saveScreenshot(page, 'app-integration-1', 'coldstart-first-frame');
+  await until(() => window.__boot?.().active === false, 'Play');
   marks['PLAY (the view is final)'] = seconds();
   await page.waitForFunction(() => window.__test !== undefined, undefined, { timeout: 60_000 });
   expect(await page.evaluate(() => window.__test!.ready), 'the page is ready with no error').toBe(true);
@@ -121,7 +146,23 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     byKindAtPlay: Object.fromEntries(Object.entries(byKind(marks['PLAY (the view is final)']!)).map(([k, v]) => [k, Number(mb(v))])),
     boot: await page.evaluate(() => window.__boot!().steps.map((s) => ({ id: s.id, from: s.startMs === null ? null : Math.round(s.startMs) / 1000, to: s.endMs === null ? null : Math.round(s.endMs) / 1000, done: s.done, total: s.total }))),
     budget: { titleMegabytes: BUDGET.titleBytes / 1e6, titleSeconds: BUDGET.titleSeconds },
+    statusLine,
+    // Where the page read its data from (src/app/delivery.ts), and what the features' plain addresses cost
+    // through the bridge. (The terrain feature's workers hold pack sources of their own: their reads are not in
+    // `packs`, and a page's network emulation and byte count do not reach a worker's requests.)
+    delivery: await page.evaluate(() => {
+      const d = window.__delivery?.() ?? null;
+      return d === null ? null : { ...d, bridgedFiles: [...d.bridgedFiles].sort((a, b) => b.bytes - a.bytes).slice(0, 16) };
+    }),
+    errors: await page.evaluate(() => [...window.__test!.errors]),
   };
+  console.log(`cold start, the status line: ${statusLine.map((s) => `${s.t} s "${s.words}"`).join(' | ')}`);
+  if (report.delivery) {
+    const d = report.delivery;
+    console.log(`cold start, delivery: ${d.kind}${d.reason ? ` (${d.reason})` : ''}; boot pack ${d.bootPack ? `${mb(d.bootPack.bytes)} MB in ${(d.bootPack.ms / 1000).toFixed(2)} s` : 'none'}; heights ${d.heights.answered} of ${d.heights.asked} reads, ${mb(d.heights.bytes)} MB; reads from the boot pack ${d.packs?.fromBoot ?? 0}, the cache ${d.packs?.fromCache ?? 0}, the network ${d.packs?.fromNetwork ?? 0}`);
+    for (const b of d.bridge) console.log(`cold start, bridged ${b.prefix}: ${b.requests} requests, ${mb(b.bytes)} MB, ${b.notFound} not in the packs`);
+    for (const f of d.bridgedFiles) console.log(`cold start, bridged file ${f.url}: ${mb(f.bytes)} MB in ${(f.ms / 1000).toFixed(2)} s`);
+  }
   for (const [k, m] of Object.entries(report.marks)) console.log(`cold start: ${k}: ${m.seconds} s, ${m.megabytes} MB in ${m.requests} requests`);
   console.log(`cold start, by kind at the title (MB): ${JSON.stringify(report.byKindAtTitle)}`);
   console.log(`cold start, by kind at Play (MB): ${JSON.stringify(report.byKindAtPlay)}`);
@@ -129,9 +170,18 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, process.env.STACK_URL ? 'coldstart.json' : 'coldstart-harness.json'), JSON.stringify(report, null, 2));
 
-  // What this page holds today: the title (the wordmark, the status line with a step named) is on the page
-  // before the first frame of the scene, and the picture of it is a real one. The budget's two numbers are
-  // reported above and stated in the hand-off; they are not asserted until the title stands on the boot pack alone.
+  // What this page holds: the title (the wordmark, the status line with a step named) is on the page before
+  // the first frame of the scene, and the picture of it is a real one; the status line moved while the data
+  // loaded behind it. On the stack's production page the budget's two numbers are the title's (ARCHITECTURE
+  // 29.2): the shell's title with its status line, NOT the planet behind it, which the report times apart.
   expect(titleShot.stats.width).toBeGreaterThan(0);
   expect(marks['THE TITLE (wordmark and status line)']!).toBeLessThanOrEqual(marks['first frame of the scene']!);
+  expect(statusLine.length, 'the status line named more than one state while the scene loaded').toBeGreaterThan(1);
+  if (process.env.STACK_URL) {
+    const title = report.marks['THE TITLE (wordmark and status line)']!;
+    expect.soft(title.seconds, 'seconds to the title').toBeLessThanOrEqual(BUDGET.titleSeconds);
+    expect.soft(title.megabytes, 'megabytes to the title').toBeLessThanOrEqual(BUDGET.titleBytes / 1e6);
+    expect.soft(report.delivery?.kind, 'the production page reads packs').toBe('pack');
+  }
+  expect.soft(report.errors, 'no error on the page').toEqual([]);
 });

@@ -23,7 +23,7 @@ import { presentableVehicles } from '@/core/access/presentable';
 import type { DefLibrary, LaunchSiteDef, VehicleDef } from '@/core/contracts/defs';
 import type { UniverseRules } from '@/core/contracts/net';
 import type { CameraState } from '@/core/contracts/render';
-import type { LocalSession, SpawnRequest } from '@/core/contracts/session';
+import type { SpawnRequest } from '@/core/contracts/session';
 import type { BodySnapshot, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import type { VehicleCapabilities } from '@/core/contracts/vehicle';
@@ -134,9 +134,14 @@ export interface MenuDeps {
   uiRoot: HTMLElement;
   defs: DefLibrary;
   gpu: GpuHandle;
-  /** The page's local universe: the shell's lobby and its practice. */
-  session: LocalSession;
-  terrain: TerrainProvider;
+  /**
+   * The page's local universe as the shell holds it, its lobby and its practice: the session's stores and
+   * universe commands, or what stands for them until the session is made (pendingSession.ts: the shell's title is
+   * on the page before the height authority, and with it the session, exists).
+   */
+  session: ShellSession;
+  /** The height authority, once it exists (null before: a pad's height is then the site file's, or 0). */
+  terrain(): TerrainProvider | null;
   /**
    * The renderer, once it exists: the shell is made BEFORE it, so that the title's wordmark and status line stand
    * while the scene is built (ARCHITECTURE 23: the page shows real progress from its first moment). Until then
@@ -200,7 +205,6 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   const siteOf = (id: string | null): LaunchSiteDef => sites.find((s) => s.id === id) ?? site;
   const stores = session.stores;
   const universe = session.universe;
-  if (!stores || !universe) throw new Error('The menu needs a session with stores and universe commands (a LocalSession over the universe).');
 
   /** The snapshot of the frame on screen (`frame()` is given it); null until the first frame. */
   let snap: SimSnapshot | null = null;
@@ -248,7 +252,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     const l = padLocationOf(s, padId);
     if (typeof l.padElevation === 'number') return l.padElevation;
     const f = padFrameFixed(1, l.latDeg, l.lonDeg, 0);
-    return deps.terrain.bodyLoaded(s.bodyId) ? deps.terrain.heightAt(s.bodyId, f.u) : 0;
+    const terrain = deps.terrain();
+    return terrain && terrain.bodyLoaded(s.bodyId) ? terrain.heightAt(s.bodyId, f.u) : 0;
   };
   const padFrame = (s: LaunchSiteDef, padId?: string): ReturnType<typeof padFrameFixed> => {
     const l = padLocationOf(s, padId);

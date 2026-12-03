@@ -27,8 +27,8 @@ const WORDS: Record<LoadStepId, string> = {
 export interface BootProgressTracker extends LoadingScreen {
   /** The steps as the title's status line reports them (the shell's `BootProgress.steps`). */
   steps(): readonly BootStep[];
-  /** One more step the page waits for outside the game (the type faces, the cards): `done()` finishes it. */
-  extra(label: string): { done(): void };
+  /** One more step the page waits for outside the game (the type faces, the boot pack): `progress` counts it, `done()` finishes it. */
+  extra(label: string): { progress(done: number, total: number): void; done(): void };
   /** The shell is about to be put on the page: the first paint's boot screen goes (the shell's title has the wordmark and the status line from here). */
   mounting(): void;
 }
@@ -137,8 +137,13 @@ export function createBootProgress(): BootProgressTracker {
       const step: BootStep = { label, done: 0, total: 1, finished: false };
       extras.push(step);
       return {
+        progress(done, total) {
+          if (step.finished || !(total > 0)) return;
+          step.done = Math.min(done, total);
+          step.total = total;
+        },
         done() {
-          step.done = 1;
+          step.done = step.total;
           step.finished = true;
         },
       };

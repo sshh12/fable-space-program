@@ -1,0 +1,343 @@
+/**
+ * THE CLIENT'S SIDE OF DELIVERY (ARCHITECTURE 10.4, 13.1, 16.4): where this page reads its baked data from.
+ *
+ * A page is told one thing, the endpoint document (`/endpoints.json`: `{ v, build, gate[], api[], pub[],
+ * bootPack }`), and nothing of a server is compiled in. From it:
+ *
+ *   - THE PACK LIST: `<api candidate>/packs.json`, the first candidate of the document that answers it. The page
+ *     then reads every tile and every file of a set from content-addressed packs (`createPackTileSource`,
+ *     src/terrain/packSource.ts) with the origin-private cache in front: ONE source on the main thread for the
+ *     height authority, and the same description (`TileSourceSpec`) for the terrain feature and its workers,
+ *     so that what is drawn and what is collided with are the same bytes.
+ *   - THE BOOT PACK (`bootPack: { url, hash, bytes }`): fetched once, checked against its length and its
+ *     SHA-256, and handed to the pack source, which answers what it holds from memory.
+ *   - NO ENDPOINT DOCUMENT (the dev server without a stack answers 404), or a document none of whose API
+ *     candidates serves a pack list (the combined shape of the local stack today: the game role has no
+ *     `/packs.json` yet): the plain files under `/tiles`, as the dev server serves them. `reason` says which,
+ *     the console says it once, and a page that has neither says both in its fatal word.
+ *
+ * THE FILE-SET BRIDGE (`bridgeFileSets`). Three features still read by URL what a deployment serves only as
+ * packs: the sky (`/sky/manifest.json`, the star catalogue, the six Milky Way faces), the cloud layer and the
+ * light probe (`/tiles/index.json`, `/tiles/<set>/manifest.json`, `/tiles/<set>/globals/<file>`). Until they
+ * read file sets themselves (request app-integration-19, item 2: theirs to do, with the low mips first), this
+ * page answers exactly those addresses from the pack source (`file(set, path)`), so that the production page
+ * draws the same sky and the same clouds as the dev server's. It serves the page's own origin, GET only, the
+ * two prefixes named in `BRIDGED`, and nothing when the page reads plain files. Every answer is counted
+ * (`report().bridge`): the megabytes each of those features costs a first visit are read from there.
+ */
+import { parseEndpointDocument, type EndpointDocument } from '@/client/endpoints';
+import type { TileManifest, TileSource, TileSourceSpec } from '@/core/contracts/terrain';
+import type { TileKey } from '@/core/geo/cubeSphere';
+import { createFetchTileSource } from '@/terrain';
+import { openOpfsCache, opfsAvailable } from '@/terrain/opfsCache';
+import { createPackTileSource, type PackSourceStats, type PackTileSource } from '@/terrain/packSource';
+
+/** Where the page asks for the endpoint document (the shell role and the stack's dev server serve it there). */
+export const ENDPOINTS_URL = '/endpoints.json';
+/** The plain tile tree of a page without packs (tools/server/dataPlugin.ts). */
+export const PLAIN_TILES_URL = '/tiles';
+/**
+ * The origin-private cache of pack bytes, bytes: a first session reads 461 to 577 MB (docs/handoff/
+ * platform-delivery.md, D8), and a flight to the Moon and back about three times that; the cache evicts the
+ * least recently read beyond this.
+ */
+export const PACK_CACHE_BYTES = 2 * 1024 * 1024 * 1024;
+/** The address prefixes the bridge answers, and the set a path under each is read from (`null`: the path's first segment names the set). */
+export const BRIDGED: readonly { prefix: string; set: string | null }[] = [
+  { prefix: '/sky/', set: 'sky' },
+  { prefix: '/tiles/', set: null },
+];
+
+type FetchFn = typeof fetch;
+
+export interface DeliveryReport {
+  kind: 'pack' | 'fetch';
+  /** Why the page reads plain files (null on packs). */
+  reason: string | null;
+  /** The build the endpoint document names; null without a document. */
+  build: string | null;
+  packListUrl: string | null;
+  /** The origin-private cache is in front of the network. */
+  cache: boolean;
+  /** The boot pack as fetched and checked: its bytes and the time from the request to the check's end, ms (`packs.fromBoot` counts the reads it answered). */
+  bootPack: { bytes: number; ms: number } | null;
+  /** The main thread's pack source (the height authority, the bridge); null on plain files. The terrain feature's workers hold their own. */
+  packs: PackSourceStats | null;
+  /** What the bridge answered, per prefix: requests, bytes, and the largest files by address. */
+  bridge: { prefix: string; requests: number; bytes: number; notFound: number }[];
+  bridgedFiles: { url: string; bytes: number; ms: number }[];
+  /** What the height authority asked of its source, and what it has been answered (the status line's count). */
+  heights: { asked: number; answered: number; bytes: number };
+}
+
+export interface Delivery {
+  readonly kind: 'pack' | 'fetch';
+  /** The description handed to the terrain feature (and by it to its workers). */
+  readonly spec: TileSourceSpec;
+  /** The height authority's source: the same description, made here, counted (`heights`). */
+  readonly source: TileSource;
+  readonly endpoints: EndpointDocument | null;
+  readonly reason: string | null;
+  /** What was asked of `source` and what it has answered, live (tiles and files; the bytes answered). */
+  readonly heights: Readonly<DeliveryReport['heights']>;
+  /** The boot pack as it arrives, live: bytes received of its total; `done` at once on a page that takes none. */
+  readonly boot: Readonly<{ received: number; total: number; done: boolean }>;
+  report(): DeliveryReport;
+  /** Take the bridge away (the page's `fetch` is the platform's again). */
+  dispose(): void;
+}
+
+export interface DeliveryOptions {
+  /** The platform's `fetch` (a test's handler). */
+  fetch: FetchFn;
+  /** The page's address: relative addresses of the document resolve against it. */
+  pageUrl: string;
+  /** False: no boot pack is fetched (`&bootpack=0`: what the pack costs and saves is measured with and without). */
+  bootPack?: boolean;
+  /** False: no origin-private cache (`&packcache=0`). */
+  cache?: boolean;
+  /** The boot pack as it arrives (bytes received of its total; `done` when it is checked and in memory): the status line's step. */
+  onBootPack?: (received: number, total: number, done: boolean) => void;
+  /** SHA-256 of bytes as lower-case hex (default: the platform's `crypto.subtle`). */
+  sha256?: (bytes: Uint8Array) => Promise<string>;
+  /** A clock, ms (default `performance.now`). */
+  now?: () => number;
+  /** Where the bridge is installed (default `globalThis`); a test hands its own object. */
+  scope?: { fetch: FetchFn };
+  /** Said once, in the player's console: which path the page reads from. */
+  log?: (line: string) => void;
+}
+
+const subtleSha256 = async (bytes: Uint8Array): Promise<string> => {
+  const digest = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+};
+
+/** The endpoint document of this page; null when the page serves none (404). Any other answer that is not the document is an error. */
+export async function readEndpointDocument(fetchFn: FetchFn, url: string): Promise<EndpointDocument | null> {
+  const res = await fetchFn(url, { cache: 'no-cache' });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`the endpoint document ${url} answered HTTP ${res.status}`);
+  return parseEndpointDocument(await res.json());
+}
+
+/** The first API candidate of the document that serves a pack list; null when none does (`tried` says which were asked). */
+export async function findPackList(fetchFn: FetchFn, doc: EndpointDocument, pageUrl: string): Promise<{ url: string | null; tried: string[] }> {
+  const tried: string[] = [];
+  for (const base of doc.api) {
+    const url = new URL('/packs.json', new URL(base, pageUrl)).href;
+    tried.push(url);
+    try {
+      const res = await fetchFn(url, { cache: 'no-cache' });
+      if (res.ok) return { url, tried };
+    } catch {
+      // A candidate that cannot be reached is followed by the next one (the document's order, ARCHITECTURE 13.1).
+    }
+  }
+  return { url: null, tried };
+}
+
+/** The boot pack's bytes, checked against the length and the hash the endpoint document states. */
+export async function fetchBootPack(
+  fetchFn: FetchFn,
+  pack: EndpointDocument['bootPack'],
+  pageUrl: string,
+  sha256: (bytes: Uint8Array) => Promise<string>,
+  onProgress?: (received: number) => void,
+): Promise<Uint8Array> {
+  const url = new URL(pack.url, pageUrl).href;
+  const res = await fetchFn(url);
+  if (!res.ok) throw new Error(`the boot pack ${url} answered HTTP ${res.status}`);
+  let bytes: Uint8Array;
+  const reader = res.body?.getReader();
+  if (reader) {
+    // Read as it arrives: the status line counts the bytes.
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.byteLength;
+      onProgress?.(received);
+    }
+    bytes = new Uint8Array(received);
+    let at = 0;
+    for (const c of chunks) {
+      bytes.set(c, at);
+      at += c.byteLength;
+    }
+  } else {
+    bytes = new Uint8Array(await res.arrayBuffer());
+    onProgress?.(bytes.byteLength);
+  }
+  if (bytes.byteLength !== pack.bytes) throw new Error(`the boot pack ${url} is ${bytes.byteLength} bytes; the endpoint document states ${pack.bytes}`);
+  const hash = await sha256(bytes);
+  if (!hash.startsWith(pack.hash)) throw new Error(`the boot pack ${url} does not have the hash the endpoint document states (${pack.hash}; its SHA-256 begins ${hash.slice(0, pack.hash.length)})`);
+  return bytes;
+}
+
+const MIME: Record<string, string> = { json: 'application/json', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg' };
+
+/**
+ * Answer the bridged addresses of `scope.fetch` from the pack source. Returns the counters and the function that
+ * takes the bridge away.
+ */
+export function bridgeFileSets(
+  scope: { fetch: FetchFn },
+  packs: Pick<PackTileSource, 'file' | 'sets'>,
+  pageUrl: string,
+  now: () => number,
+): { counts: DeliveryReport['bridge']; files: DeliveryReport['bridgedFiles']; remove(): void } {
+  const platform = scope.fetch;
+  const origin = new URL(pageUrl).origin;
+  const counts = BRIDGED.map((b) => ({ prefix: b.prefix, requests: 0, bytes: 0, notFound: 0 }));
+  const files: DeliveryReport['bridgedFiles'] = [];
+  const answer = async (at: number, set: string, rel: string, url: string): Promise<Response> => {
+    const count = counts[at]!;
+    count.requests++;
+    const t0 = now();
+    try {
+      // The listing of the baked tile sets (the dev server generates it): here, the sets the pack list offers.
+      const bytes = set === 'index.json' && rel === '' ? new TextEncoder().encode(JSON.stringify({ tilesets: await packs.sets() })) : await packs.file(set, rel);
+      count.bytes += bytes.byteLength;
+      files.push({ url, bytes: bytes.byteLength, ms: now() - t0 });
+      const ext = /\.([a-z0-9]+)$/i.exec(rel === '' ? set : rel)?.[1]?.toLowerCase() ?? '';
+      return new Response(bytes as BodyInit, { status: 200, headers: { 'Content-Type': MIME[ext] ?? 'application/octet-stream', 'Content-Length': String(bytes.byteLength) } });
+    } catch (e) {
+      // What the packs do not hold is not there: the answer a server gives for a file it does not have, with the reason.
+      count.notFound++;
+      return new Response(e instanceof Error ? e.message : String(e), { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
+  };
+  const bridged: FetchFn = (input, init) => {
+    const method = (init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')).toUpperCase();
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    let url: URL | null = null;
+    try {
+      url = new URL(raw, pageUrl);
+    } catch {
+      url = null;
+    }
+    if (url && method === 'GET' && url.origin === origin) {
+      for (let i = 0; i < BRIDGED.length; i++) {
+        const b = BRIDGED[i]!;
+        if (!url.pathname.startsWith(b.prefix)) continue;
+        const rest = decodeURIComponent(url.pathname.slice(b.prefix.length));
+        if (b.set !== null) return answer(i, b.set, rest, url.pathname);
+        const slash = rest.indexOf('/');
+        return answer(i, slash < 0 ? rest : rest.slice(0, slash), slash < 0 ? '' : rest.slice(slash + 1), url.pathname);
+      }
+    }
+    return platform.call(scope, input, init);
+  };
+  scope.fetch = bridged;
+  return {
+    counts,
+    files,
+    remove() {
+      if (scope.fetch === bridged) scope.fetch = platform;
+    },
+  };
+}
+
+/** A tile source with what was asked of it and what it has answered counted (the height authority's progress on the status line). */
+function counted(source: TileSource, heights: DeliveryReport['heights']): TileSource {
+  const count = <T extends Uint8Array | null>(p: Promise<T>): Promise<T> => {
+    heights.asked++;
+    return p.then((bytes) => {
+      heights.answered++;
+      heights.bytes += bytes?.byteLength ?? 0;
+      return bytes;
+    });
+  };
+  return {
+    manifest: (tileset: string): Promise<TileManifest> => source.manifest(tileset),
+    tile: (tileset: string, layer: string, key: TileKey) => count(source.tile(tileset, layer, key)),
+    file: (tileset: string, relPath: string) => count(source.file(tileset, relPath)),
+  };
+}
+
+/** Decide where this page reads its baked data from, and make the height authority's source. */
+export async function resolveDelivery(o: DeliveryOptions): Promise<Delivery> {
+  const now = o.now ?? (() => performance.now());
+  const log = o.log ?? ((line: string) => console.info(line));
+  const heights: DeliveryReport['heights'] = { asked: 0, answered: 0, bytes: 0 };
+  const plain = (endpoints: EndpointDocument | null, reason: string): Delivery => {
+    log(`[app] delivery: plain tile files under ${PLAIN_TILES_URL} (${reason})`);
+    const spec: TileSourceSpec = { kind: 'fetch', baseUrl: PLAIN_TILES_URL };
+    return {
+      kind: 'fetch',
+      spec,
+      source: counted(createFetchTileSource(PLAIN_TILES_URL), heights),
+      endpoints,
+      reason,
+      heights,
+      boot: { received: 0, total: 0, done: true },
+      report: () => ({ kind: 'fetch', reason, build: endpoints?.build ?? null, packListUrl: null, cache: false, bootPack: null, packs: null, bridge: [], bridgedFiles: [], heights: { ...heights } }),
+      dispose: () => undefined,
+    };
+  };
+
+  const endpoints = await readEndpointDocument(o.fetch, new URL(ENDPOINTS_URL, o.pageUrl).href);
+  if (!endpoints) return plain(null, 'this page serves no endpoint document');
+  const list = await findPackList(o.fetch, endpoints, o.pageUrl);
+  if (list.url === null) return plain(endpoints, `the endpoint document names no address that serves a pack list: asked ${list.tried.join(', ') || 'none (its "api" list is empty)'}`);
+
+  const cache = (o.cache ?? true) && opfsAvailable();
+  const spec: TileSourceSpec = { kind: 'pack', packListUrl: list.url, cache: cache ? { kind: 'opfs', maxBytes: PACK_CACHE_BYTES } : null };
+  const packs = createPackTileSource({ packListUrl: list.url, cache: cache ? openOpfsCache({ maxBytes: PACK_CACHE_BYTES }) : null });
+  const wantBoot = o.bootPack ?? true;
+  const boot = { received: 0, total: wantBoot ? endpoints.bootPack.bytes : 0, done: !wantBoot };
+  let bootPack: DeliveryReport['bootPack'] = null;
+  // THE BOOT PACK IS ASKED FOR WITH THE FIRST READ, not here: this function is awaited before the title (it is two
+  // small requests), and the pack's megabytes must not share the link with the program's last files and the
+  // definitions. Every read of the source and of the bridge waits for it, so nothing the pack holds is read twice.
+  let begun: Promise<void> | null = null;
+  const begin = (): Promise<void> =>
+    (begun ??= wantBoot
+      ? (async () => {
+          const t0 = now();
+          o.onBootPack?.(0, boot.total, false);
+          const bytes = await fetchBootPack(o.fetch, endpoints.bootPack, o.pageUrl, o.sha256 ?? subtleSha256, (n) => {
+            boot.received = n;
+            o.onBootPack?.(n, boot.total, false);
+          });
+          packs.addBootPack(bytes);
+          bootPack = { bytes: bytes.byteLength, ms: now() - t0 };
+          boot.done = true;
+          o.onBootPack?.(bytes.byteLength, boot.total, true);
+          log(`[app] delivery: the boot pack, ${(bootPack.bytes / 1e6).toFixed(1)} MB in ${(bootPack.ms / 1000).toFixed(2)} s`);
+        })()
+      : Promise.resolve());
+  const gated: TileSource & Pick<PackTileSource, 'sets'> = {
+    manifest: (tileset) => begin().then(() => packs.manifest(tileset)),
+    tile: (tileset, layer, key) => begin().then(() => packs.tile(tileset, layer, key)),
+    file: (tileset, relPath) => begin().then(() => packs.file(tileset, relPath)),
+    sets: () => packs.sets(),
+  };
+  const bridge = bridgeFileSets(o.scope ?? (globalThis as { fetch: FetchFn }), gated, o.pageUrl, now);
+  log(`[app] delivery: packs from ${list.url}${cache ? ', cached in the origin-private file system' : ''}${wantBoot ? '' : ', no boot pack'}`);
+  return {
+    kind: 'pack',
+    spec,
+    source: counted(gated, heights),
+    endpoints,
+    reason: null,
+    heights,
+    boot,
+    report: () => ({
+      kind: 'pack',
+      reason: null,
+      build: endpoints.build,
+      packListUrl: list.url,
+      cache,
+      bootPack,
+      packs: packs.stats(),
+      bridge: bridge.counts.map((c) => ({ ...c })),
+      bridgedFiles: bridge.files.map((f) => ({ ...f })),
+      heights: { ...heights },
+    }),
+    dispose: () => bridge.remove(),
+  };
+}

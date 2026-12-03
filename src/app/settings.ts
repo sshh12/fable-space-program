@@ -30,6 +30,8 @@
  *   &hud=0                start with the HUD hidden (F2 shows it)
  *   &mute=1               master volume 0
  *   &deterministic=1      fixed 1/60 s frame steps and the renderer's deterministic mode from the first frame
+ *   &bootpack=0           a page that reads packs (delivery.ts) takes no boot pack (a measurement of what it saves)
+ *   &packcache=0          a page that reads packs keeps none of their bytes in the origin-private file system
  *   &paused=1             the simulation paused from the first frame, as the pause key does: it stays at the
  *                         scenario's first instant
  *                         Both together are the FROZEN START for reference captures, as the lab pages have it
@@ -67,6 +69,10 @@ export interface AppSettings {
   deterministic: boolean;
   /** The simulation paused from the first frame (default false). */
   paused: boolean;
+  /** Take the boot pack of the endpoint document (default true; `&bootpack=0`: a measurement without it). */
+  bootPack: boolean;
+  /** Keep pack bytes in the origin-private file system (default true; `&packcache=0`). */
+  packCache: boolean;
 }
 
 export function readSettings(query: URLSearchParams): AppSettings {
@@ -90,6 +96,8 @@ export function readSettings(query: URLSearchParams): AppSettings {
     mute: query.get('mute') === '1',
     deterministic: query.get('deterministic') === '1',
     paused: query.get('paused') === '1',
+    bootPack: query.get('bootpack') !== '0',
+    packCache: query.get('packcache') !== '0',
   };
 }
 

@@ -10,6 +10,7 @@
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { RenderContext, RenderFeature } from '@/core/contracts/render';
+import type { TileSourceSpec } from '@/core/contracts/terrain';
 import type { TerrainAuthority } from '@/terrain';
 import type { CockpitControls, MfdPainter, NavballRenderer } from '@/core/contracts/ui';
 import type { GpuHandle } from '@/core/gpu/device';
@@ -53,6 +54,11 @@ export interface FeatureDeps {
   defs: DefLibrary;
   /** The height authority shared with the simulation. */
   terrain: TerrainAuthority;
+  /**
+   * Where the terrain feature and its workers read tiles from: the description of the height authority's own
+   * source (delivery.ts), so that what is drawn and what is collided with are the same bytes.
+   */
+  tileSource: TileSourceSpec;
   /** The navball texture the HUD renders and the cockpit instrument shows. */
   navball: NavballRenderer;
   mfdPainter: MfdPainter;
@@ -62,7 +68,7 @@ export interface FeatureDeps {
 
 export function createGameFeatures(deps: FeatureDeps): GameFeatures {
   const { ctx, gpu, defs } = deps;
-  const terrain = createTerrainFeature(ctx, () => deps.terrain);
+  const terrain = createTerrainFeature(ctx, () => deps.terrain, { tileSource: deps.tileSource });
   // The cockpit shows its interior through its own transparent glazing, also from outside: the vehicle must not
   // close the capsule's windows with its opaque outer panes (request cockpit-8).
   const vessels = createVesselVisualFeature({ exteriorGlass: false });

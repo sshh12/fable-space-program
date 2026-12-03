@@ -48,14 +48,16 @@ import { createFlightController, createInputSystem, DEFAULT_BINDINGS, installUnl
 import { coreOf, createRenderer, type CoreRenderer } from '@/render/core';
 import { createSession } from '@/session';
 import { DEFAULT_STREAMER_OPTIONS } from '@/render/terrain';
-import { createFetchTileSource, createTerrainProvider, type TerrainAuthority } from '@/terrain';
+import { createTerrainProvider, type TerrainAuthority } from '@/terrain';
 import { createHud, createMfdPainter, createNavballRenderer, HUD_OBSTACLE_SELECTOR, type HudImpl, type NavballRendererImpl } from '@/ui';
 import { runToRest } from './cameraRest';
+import type { Delivery } from './delivery';
 import { timedFeature } from './featureTiming';
 import { createGameFeatures, type GameFeatures } from './features';
 import { startAppGraphics, type AppGraphics } from './graphics';
 import type { LoadingReport, LoadingScreen, StepProgress } from './loading';
 import { createMenuHost, type MenuHost } from './menu';
+import { createPendingSession } from './pendingSession';
 import { mixAbout } from './poseMath';
 import { createPictureStops, type PictureStop, type PictureStopHit } from './pictureStops';
 import { seatName } from './seat';
@@ -107,6 +109,12 @@ export interface GameDeps {
   defs: DefLibrary;
   scenarioId: string;
   settings: AppSettings;
+  /**
+   * Where the page reads its baked data from (delivery.ts: the packs of the endpoint document, or the plain
+   * tile files of a page without one): the height authority's source, and the same description for the terrain
+   * feature and its workers.
+   */
+  delivery: Delivery;
   /** The loading screen: createGame reports its steps to it and fades it when the view is final. */
   loading: LoadingScreen;
   /** Error sink (window.__test.errors and the console). */
@@ -223,22 +231,6 @@ export async function createGame(deps: GameDeps): Promise<Game> {
 async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => void): Promise<Game> {
   const { canvas, uiRoot, gpu, defs, scenarioId, settings, reportError, loading } = deps;
 
-  // ------------------------------------------------------------------------- simulation and height authority
-  loading.begin('sim', { detail: 'height authority, vehicle, scenario' });
-  const terrain = await createTerrainProvider(defs, createFetchTileSource('/tiles'));
-  // On the menu path a launch is answered IN SLICES, one per `advance` (docs/handoff/session-switch.md, round 3;
-  // request app-integration-17): in one piece it held the launch key's task for 527 ms. The frame loop advances
-  // the session in every frame from the title on, so a pending launch is always carried forward.
-  const sim = createSession(defs, scenarioId, { terrain, ...(deps.menu ? { launchSliceVertices: LAUNCH_SLICE_VERTICES } : {}) });
-  onSession(sim);
-  loading.update('sim', { detail: 'ground under the vehicle for the physics' });
-  const simReady = sim.ready.then(() => {
-    loading.finish('sim', { detail: 'ready' });
-    // A start that is not on a pad is headed by its craft, as the snapshot names it (`peek` drains no event).
-    const craft = sim.scenario.start.kind === 'pad' ? null : followedVesselOf(sim.peek());
-    if (craft) loading.setHeading(sim.scenario.name, craft.name);
-  });
-
   // ---------------------------------------------------------------------------------------------- input
   // Windowed and uncaptured unless asked for (`?capture=1`): every binding works without the keyboard lock (they
   // avoid Ctrl / Alt / Meta); the HUD's capture switch turns fullscreen + lock on and off (request flight-ui-7).
@@ -247,6 +239,14 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // still the menu's when the shell sees it).
   const input = createInputSystem(canvas, { captureKeyboard: settings.captureKeyboard, ...(deps.menu ? { served: { flightMenu: true } } : {}) });
   let rendererOrNull: CoreRenderer | null = null;
+  /** The height authority, once its pinned pyramids are in (the shell is on the page before). */
+  let terrainOrNull: TerrainAuthority | null = null;
+  /**
+   * What the shell holds as its session until the session exists (pendingSession.ts; menu path): the title stands
+   * on the program, the definitions and the type alone, and everything below loads behind it with its progress
+   * on the title's status line.
+   */
+  const pendingSession = deps.menu ? createPendingSession(defs) : null;
   /**
    * The hand-over from the menu's camera to the flight's rigs: the pose the menu ended on, held about the craft
    * (ROOT moves with the body's spin, the craft with the body), blended into the rigs' camera in log distance.
@@ -265,6 +265,23 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   makeMenu();
   /** The graphics profile and the Settings screen's model (menu path; graphics.ts). */
   let graphics: AppGraphics | null = null;
+
+  // --------------------------------------------------------------------------------------- height authority
+  // Started here and awaited below the renderer: its pinned pyramids (levels 0 to the resident level of the
+  // launch system's bodies: the largest read of the boot) cross the network while the render core is made. The
+  // step counts the tiles and files the authority has asked of its source against those it has been answered.
+  loading.begin('sim', { detail: 'height authority, vehicle, scenario' });
+  loading.watch('sim', () => {
+    const h = deps.delivery.heights;
+    return { detail: `ground heights read (${(h.bytes / 1e6).toFixed(1)} MB)`, done: h.answered, total: h.asked };
+  });
+  const terrainMade = createTerrainProvider(defs, deps.delivery.source).catch((e: unknown) => {
+    // A page that reads plain files because its endpoint document names no pack list says so in the same word.
+    const why = deps.delivery.kind === 'fetch' && deps.delivery.endpoints ? ` (this page reads plain tile files: ${deps.delivery.reason})` : '';
+    throw new Error(`${e instanceof Error ? e.message : String(e)}${why}`);
+  });
+  // (Awaited below; a failure of the renderer's creation before that must not leave this one unhandled.)
+  terrainMade.catch(() => undefined);
 
   // --------------------------------------------------------------------------------------------- renderer
   loading.begin('pipelines', { detail: 'render core' });
@@ -291,17 +308,38 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   ctx.resources.publish('ui.navball', navball.view);
   const mfdPainter = createMfdPainter();
 
+  // --------------------------------------------------------------------------------------------- simulation
+  const terrain = await terrainMade;
+  terrainOrNull = terrain;
+  // On the menu path a launch is answered IN SLICES, one per `advance` (docs/handoff/session-switch.md, round 3;
+  // request app-integration-17): in one piece it held the launch key's task for 527 ms. The frame loop advances
+  // the session in every frame from the title on, so a pending launch is always carried forward.
+  const sim = createSession(defs, scenarioId, { terrain, ...(deps.menu ? { launchSliceVertices: LAUNCH_SLICE_VERTICES } : {}) });
+  onSession(sim);
+  if (pendingSession) {
+    // The shell's stores and commands are the session's from here.
+    if (!sim.stores || !sim.universe) throw new Error('The menu needs a session with stores and universe commands (a LocalSession over the universe).');
+    pendingSession.follow({ stores: sim.stores, universe: sim.universe });
+  }
+  loading.update('sim', { detail: 'ground under the vehicle for the physics' });
+  const simReady = sim.ready.then(() => {
+    loading.finish('sim', { detail: 'ready' });
+    // A start that is not on a pad is headed by its craft, as the snapshot names it (`peek` drains no event).
+    const craft = sim.scenario.start.kind === 'pad' ? null : followedVesselOf(sim.peek());
+    if (craft) loading.setHeading(sim.scenario.name, craft.name);
+  });
+
   // ------------------------------------------------------------------------------------- the menu's host
   function makeMenu(): void {
-    if (!deps.menu) return;
+    if (!deps.menu || !pendingSession) return;
     deps.menu.mounting();
     menu = createMenuHost({
       canvas,
       uiRoot,
       defs,
       gpu,
-      session: sim,
-      terrain,
+      session: pendingSession,
+      terrain: () => terrainOrNull,
       renderer: () => rendererOrNull,
       input,
       boot: deps.menu.boot,
@@ -392,7 +430,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   const mapper = createCameraInputMapper();
 
   // ------------------------------------------------------------------------------------- render features
-  const features = createGameFeatures({ ctx, gpu, defs, terrain, navball, mfdPainter, uiRoot });
+  const features = createGameFeatures({ ctx, gpu, defs, terrain, navball, mfdPainter, uiRoot, tileSource: deps.delivery.spec });
 
   // ------------------------------------------------------------------------------------------------ audio
   const audio = createAudioEngine({ onError: reportError });
