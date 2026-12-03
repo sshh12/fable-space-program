@@ -23,6 +23,10 @@
  *   --db=docker                     Postgres 18 in a container instead of the embedded one (needs Docker)
  *   --compose                       the high-fidelity form: deploy/local/compose.yml (needs Docker)
  *   STACK_NAME                      state under data/stack/<name> (default `default`)
+ *   STACK_BOOT_PACK=<pack id>       MEASURING ONLY: the shell serves that CANDIDATE boot pack of data/packs/boot
+ *                                   instead of the deploy manifest's, and the stack says so in its first log
+ *                                   line, its endpoint document, its state and its status (./bootPackChoice.ts).
+ *                                   Unset, nothing differs. Not with --compose
  *
  * What it starts (host form): a real PostgreSQL 18 from embedded-postgres in data/stack/<name>/pg, created
  * with production's cluster settings (UTF8, the built-in C.UTF-8 locale) and refused if a data directory
@@ -45,6 +49,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { clusterFacts, productionLocale, type ClusterFacts } from '../roles/hello';
 import { MEASURED_SLICE_BYTES } from '../packs/packList';
+import { BOOT_PACK_SWITCH, chooseBootPack, roleBaseEnv, type BootPackChoice } from './bootPackChoice';
 import { startBucketStandIn, type StandIn } from './bucketStandIn';
 import { removeExport, serve, serveHeader, serveMode, SERVE_SWITCH } from './headSnapshot';
 
@@ -111,7 +116,8 @@ export interface StackState {
   endpointsFile: string;
   processes: { name: string; pid: number; port: number | null; roles: string }[];
   postgres: { dir: string; port: number; url: string; initMs: number | null; readyMs: number; facts: ClusterFacts | null; postmasterPid: number | null };
-  bootPack: { hash: string; bytes: number; manifest: string } | null;
+  /** `candidate` (words) only when STACK_BOOT_PACK named the pack: it is then NOT the deploy manifest's (./bootPackChoice.ts). */
+  bootPack: BootPackChoice | null;
   serverBundle: string;
   /** What the server processes run (`./headSnapshot.ts`): the latest commit's bundle and definitions, or the working tree with the escape. */
   served?: { mode: 'head' | 'worktree'; commit: string; subject: string; notServed: string[] };
@@ -438,24 +444,11 @@ function readState(name: string): StackState | null {
   }
 }
 
-/** The boot manifest the stack's shell serves: deploy/boot-manifest.json when its pack is local, else the newest local one. */
-function chooseBootManifest(): { hash: string; bytes: number; manifest: string } | null {
-  const tracked = path.join(REPO, 'deploy', 'boot-manifest.json');
-  const bootDir = path.join(REPO, 'data', 'packs', 'boot');
-  if (fs.existsSync(tracked)) {
-    const m = JSON.parse(fs.readFileSync(tracked, 'utf8')) as { hash: string; bytes: number };
-    if (fs.existsSync(path.join(bootDir, `${m.hash}.pack`))) return { ...m, manifest: tracked };
-  }
-  if (!fs.existsSync(bootDir)) return null;
-  const local = fs
-    .readdirSync(bootDir)
-    .filter((f) => f.endsWith('.manifest.json'))
-    .map((f) => path.join(bootDir, f))
-    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-  if (!local) return null;
-  const m = JSON.parse(fs.readFileSync(local, 'utf8')) as { hash: string; bytes: number };
-  return { ...m, manifest: local };
-}
+/**
+ * The boot manifest the stack's shell serves: deploy/boot-manifest.json when its pack is local, else the newest
+ * local one; with STACK_BOOT_PACK=<pack id> a CANDIDATE of data/packs/boot, said in words (./bootPackChoice.ts).
+ */
+const chooseBootManifest = (): BootPackChoice | null => chooseBootPack(REPO, process.env[BOOT_PACK_SWITCH]);
 
 /** The server bundle, built from `root`: the export of the latest commit, or the repository with the escape (`./headSnapshot.ts`). */
 function buildServerBundle(root: string): string {
@@ -484,6 +477,12 @@ async function run(opts: Options, command: string[]): Promise<number> {
   const name = process.env.STACK_NAME || 'default';
   if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new Error(`STACK_NAME "${name}" may hold letters, digits, dot, dash and underscore only`);
   if (process.env.HEAVY_GATE !== 'stack') throw new Error('the launcher runs only inside the stack slot of the heavy gate: use `npm run stack -- [options] -- <command>`');
+  const candidate = process.env[BOOT_PACK_SWITCH];
+  if (candidate) {
+    // A candidate boot pack, for measuring: refused where it could not be served, and said before anything else.
+    if (opts.compose) throw new Error(`${BOOT_PACK_SWITCH} is for the local stack only: the compose form starts the pinned image's roles from the deploy files`);
+    say(`${chooseBootManifest()!.candidate!} (${BOOT_PACK_SWITCH}): this stack measures a candidate, not the deployed state`);
+  }
   if (opts.compose) {
     const { runCompose } = await import('./compose');
     return runCompose({ name, opts, command, takeLock: () => takeLock(name), releaseLock, say });
@@ -640,7 +639,7 @@ async function run(opts: Options, command: string[]): Promise<number> {
       ENDPOINT_API: ep.api.join(','),
       ENDPOINT_PUB: ep.pub.join(','),
     };
-    const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PACKS_|DUMPS_|DATABASE_URL|STACK_|ROLES$|PORT$)/.test(k)));
+    const baseEnv = roleBaseEnv(process.env);
     // What the game role needs beside the database (server/config.ts). The operator switch is ON here and on
     // rehearsal environments only (16.2): the stack's token is the operator's token.
     const gameEnv: Record<string, string> = {
@@ -762,7 +761,7 @@ async function run(opts: Options, command: string[]): Promise<number> {
     const shellVersion = (await (await fetch(`${urls.shell}/version.json`)).json()) as { clientBuild: string | null };
     fs.writeFileSync(
       endpointsFile,
-      `${JSON.stringify({ v: 1, build: shellVersion.clientBuild, gate: ep.gate, api: ep.api, pub: ep.pub, bootPack: { url: `${urls.shell}/boot/${boot.hash}.pack`, hash: boot.hash, bytes: boot.bytes } }, null, 1)}\n`,
+      `${JSON.stringify({ v: 1, build: shellVersion.clientBuild, gate: ep.gate, api: ep.api, pub: ep.pub, bootPack: { url: `${urls.shell}/boot/${boot.hash}.pack`, hash: boot.hash, bytes: boot.bytes }, ...(boot.candidate ? { bootPackIs: boot.candidate } : {}) }, null, 1)}\n`,
     );
     if (opts.page === 'dev') {
       const out = fs.openSync(path.join(logsDir, 'page.log'), 'a');
@@ -842,6 +841,7 @@ function status(): number {
   console.log(`stack ${lock.name}: launcher pid ${lock.pid} ${up ? 'running' : 'DEAD (run `npm run stack -- down`)'} since ${lock.since}`);
   if (!s) return up ? 0 : 1;
   console.log(`shape ${s.options.shape}, page ${s.urls.page}, profile ${s.options.profile}, postgres ${s.postgres.facts?.serverVersionNum ?? '?'} ${s.postgres.facts?.serverEncoding ?? ''}/${s.postgres.facts?.localeProvider ?? ''}`);
+  if (s.bootPack?.candidate) console.log(`${s.bootPack.candidate} (${BOOT_PACK_SWITCH}): what this stack measures is the candidate, not the deployed state`);
   const pids = [s.launcherPid, ...s.processes.map((p) => p.pid)];
   const mem = residentMemory(pids, postmasterPid(s.postgres.dir));
   const mb = (b: number): string => `${(b / 1024 ** 2).toFixed(0)} MB`;
