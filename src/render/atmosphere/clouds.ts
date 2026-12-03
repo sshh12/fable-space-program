@@ -6,9 +6,9 @@
  */
 import type { BodyDef } from '@/core/contracts/defs';
 import type { BodyPose, FrameContext, RenderContext } from '@/core/contracts/render';
-import type { TileManifest } from '@/core/contracts/terrain';
 import { DEG, mat3, quat, v3, type Vec3 } from '@/core/math';
 import { cameraBasis, coreOf, f16ToF32, readTexturePixels, taaJitter, type CoreApi, type ManagedTarget, type Tracked } from '@/render/core';
+import { listBakedTileSets, resolveCoverageMap } from './coverageSource';
 import { ATMOSPHERE_QUALITY } from './quality';
 import { resolveCloudParams, type CloudParams } from './params';
 import type { MarchBody } from './select';
@@ -670,22 +670,19 @@ export class CloudSystem {
 
   /**
    * The coverage map named by the body's CloudRenderDef, from the globals of its tile set. A tile set that
-   * is not baked, or one without that map, means no clouds for the body (null); a map the manifest
-   * promises but that cannot be loaded is an error.
+   * is not baked, or one without that map, means no clouds for the body (null); a manifest that does not
+   * answer (a 404 included) and a map the manifest promises but that cannot be loaded are errors
+   * (coverageSource.ts: the one place that tells the two apart).
    */
   private async loadCoverage(def: BodyDef, params: CloudParams): Promise<GPUTexture | null> {
     const tileset = def.terrain?.tileset;
     if (!tileset) return null;
-    this.tilesets ??= fetch(`${this.ctx.tilesUrl}/index.json`, { cache: 'no-cache' }).then(async (r) => (r.ok ? ((await r.json()) as { tilesets: string[] }).tilesets : null));
-    const baked = await this.tilesets;
-    if (baked && !baked.includes(tileset)) return null;
-    const base = `${this.ctx.tilesUrl}/${tileset}`;
-    const res = await fetch(`${base}/manifest.json`);
-    if (!res.ok) return null;
-    const manifest = (await res.json()) as TileManifest;
-    const g = manifest.globals?.[params.coverageMap];
-    if (!g) return null;
-    const img = await fetch(`${base}/${g.path}`);
+    const read = (input: string, init?: RequestInit): Promise<Response> => fetch(input, init);
+    this.tilesets ??= listBakedTileSets(read, this.ctx.tilesUrl);
+    const at = await resolveCoverageMap(read, this.ctx.tilesUrl, tileset, params.coverageMap, await this.tilesets);
+    if (!at) return null;
+    const g = at.global;
+    const img = await fetch(at.url);
     if (!img.ok) throw new Error(`${g.path}: HTTP ${img.status}`);
     // Two channels arrive as grey + alpha: never let the decoder premultiply (ARCHITECTURE section 1, row 5).
     const bitmap = await createImageBitmap(await img.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
