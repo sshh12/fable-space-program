@@ -408,20 +408,30 @@ async function boot(): Promise<void> {
     async flyLive(spec) {
       const radius = ctx.defs.bodies[spec.bodyId]!.radius;
       const r: LiveResult = { height: [], travelled: [], rocks: [], rocksUnbuilt: [], cover: [], coverUnbuilt: [], coverFading: [], scalesNeeded: [], scalesShown: [], selected: [], visible: [], fading: [], deepest: [], queue: [], uploads: [], shots: [] };
-      // The heights along the whole track (and a margin) before the first frame: the camera's height is then a plain query.
+      // The heights along the whole track before the first frame, as discs of 400 m every 300 m, each under a
+      // slot of its own (one disc of the track's length could be over the authority's budget): the camera's
+      // height is then a plain query.
       const length = 0.5 * (spec.speedFrom + spec.speedTo) * (spec.frames / 60);
-      const start = latLonToDir(spec.latDeg * DEG, spec.lonDeg * DEG);
-      await provider.ensureLoaded(spec.bodyId, start, length + 500, 'lab:camera');
       const cosH = Math.cos(spec.headingDeg * DEG);
       const sinH = Math.sin(spec.headingDeg * DEG);
+      const placeAt = (along: number): { latDeg: number; lonDeg: number } => ({
+        latDeg: spec.latDeg + ((along * cosH) / radius) / DEG,
+        lonDeg: spec.lonDeg + ((along * sinH) / (radius * Math.cos(spec.latDeg * DEG))) / DEG,
+      });
+      const slots: string[] = [];
+      for (let along = 0; along <= length + 300; along += 300) {
+        const p = placeAt(Math.min(along, length));
+        const slot = `lab:path:${slots.length}`;
+        slots.push(slot);
+        await provider.ensureLoaded(spec.bodyId, latLonToDir(p.latDeg * DEG, p.lonDeg * DEG), 400, slot);
+      }
       let travelled = 0;
       app.setLoop(false);
       try {
         for (let f = 0; f < spec.frames; f++) {
           const t = f / Math.max(1, spec.frames - 1);
           travelled += (spec.speedFrom + (spec.speedTo - spec.speedFrom) * t) / 60;
-          const latDeg = spec.latDeg + ((travelled * cosH) / radius) / DEG;
-          const lonDeg = spec.lonDeg + ((travelled * sinH) / (radius * Math.cos(spec.latDeg * DEG))) / DEG;
+          const { latDeg, lonDeg } = placeAt(travelled);
           const height = spec.from * (spec.to / spec.from) ** t;
           const ground = provider.heightAt(spec.bodyId, latLonToDir(latDeg * DEG, lonDeg * DEG));
           app.camera.spec = { type: 'surface', bodyId: spec.bodyId, latDeg, lonDeg, alt: ground + height, headingDeg: spec.headingDeg, pitchDeg: spec.pitchFromDeg + (spec.pitchToDeg - spec.pitchFromDeg) * t };
@@ -449,6 +459,7 @@ async function boot(): Promise<void> {
         }
       } finally {
         app.setLoop(true);
+        for (const slot of slots) provider.release(slot);
       }
       return r;
     },
