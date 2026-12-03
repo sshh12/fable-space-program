@@ -417,6 +417,40 @@ at a low mip); the vehicle's textures and the Moon's materials not before someth
 and Play offered when the menu's data is in rather than when every feature is idle (the app's: `viewPending`
 waits for the sky's cube and the sound today).
 
+FOR THE BUILDER "cold-start" (the lead's word of 2026-12-03: it owns the loaders; src/app's boot order stays
+this package's, and what the app must change is filed as docs/requests/app-integration-<n>.md): WHAT THE APP
+DOES TODAY, in the order it happens.
+1. boot.ts, beside the definitions: `resolveDelivery` (delivery.ts) reads `/endpoints.json` (a built page
+   always; the dev server's only with `&endpoints=1`), asks each `api` candidate for `/packs.json` and takes the
+   first that answers; makes ONE pack source on the main thread (`createPackTileSource`, the origin-private cache
+   of 2 GiB in front unless `&packcache=0`) and the `TileSourceSpec` of the same list. No pack list: plain
+   `/tiles`, with the reason in `window.__delivery().reason` and in the fatal word.
+2. THE BOOT PACK is asked for with the FIRST READ of that source (so after the title is on the page), checked
+   (length, SHA-256 against the document's hash) and handed to `addBootPack`; every read of the source and of
+   the bridge waits for it. `&bootpack=0` takes none. Only the main thread's source has it: the terrain
+   feature's workers make their own sources from the spec (src/render/terrain/tileWorker.ts) and read
+   everything from the network or their cache.
+3. game.ts: the shell first (the title; pendingSession.ts stands for the session); then `createTerrainProvider`
+   on the counted source is STARTED and the render core is made beside it; the session when the heights are in;
+   then THE FEATURES ARE STARTED ONE AFTER THE OTHER (`featureInit`: `await renderer.addFeature(f)` in the
+   registration order terrain, vessels, site, ocean, sky, atmosphere, vfx, cockpit, map: a feature whose start
+   awaits its data holds the ones behind it), then `renderer.warm()`, then the first frame.
+4. PLAY (`viewPending`): no shader compiling; the sky, the atmosphere and the ocean idle; the meshes and the
+   vessels, site and cockpit features idle; the terrain feature idle; the session's terrain not pending; the
+   sound decoded; the exposure settled; twelve frames in a row; and that twice (the opening looks along the
+   home pad's bearing first, then from the menu's orbit).
+5. THE BRIDGE (`bridgeFileSets`): the page's `fetch` is wrapped for GET requests of its own origin under
+   `/sky/` (answered by `file('sky', <path>)`) and `/tiles/` (`/tiles/index.json`: the pack list's sets;
+   `/tiles/<set>/<path>`: `file(<set>, <path>)`, which is how `manifest.json` and `globals/*` are read); what
+   the packs do not hold is answered 404 with the reason. Whole files only: nothing is read small-first, and
+   the boot pack's low mips of the Milky Way (`sky/milkyway-*.rgb9e5 from byte 22020096`) are read by nobody.
+   It exists so that the production page draws the dev server's sky and clouds until their loaders read file
+   sets: when the sky (`loadSky`), the cloud layer (`loadCoverage`) and the probe (`loadAlbedoMap`) take a
+   `TileSource` (or the spec) from the render context, DELETE `bridgeFileSets`, `BRIDGED`, the `scope` option
+   and the report's `bridge` and `bridgedFiles`, and the bridge's test in tests/unit/app/delivery.test.ts.
+6. To measure: `COLDSTART_QUERY=packcache=0` (or `bootpack=0`) before the cold-start command writes
+   out/app-integration-1/coldstart-<switch>.json beside coldstart.json; `window.__delivery()` on any page.
+
 THE BRIDGE IS TO BE TAKEN OUT when the sky, the cloud layer and the probe read file sets themselves (request
 app-integration-19, item 2): src/app/delivery.ts `bridgeFileSets` and `BRIDGED`; `window.__delivery().bridge`
 counts what it answered (run c6: `/sky/` 8 requests, 134.50 MB; `/tiles/` 8 requests, 39.15 MB; none missing).
