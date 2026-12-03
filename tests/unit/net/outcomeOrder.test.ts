@@ -237,17 +237,36 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     expect(b.stats.posesWithheld).toBe(0);
     expect(all.indexOf(all.find((n) => n.startsWith('key@244'))!)).toBeGreaterThan(all.lastIndexOf(outs[outs.length - 1]!));
     // A SECOND BREAK-UP IN THE WINDOW finds the outcomes' half of the reserve spent but for two or three: the rest
-    // wait for the bucket and their floor share, in rank order, with their poses withheld; never below the half.
+    // LEAVE IN THE SAME FLUSH ON THE STRUCTURAL LOAN (budget.ts: six seconds of the sustained budget, 30 kB of it
+    // any record's; these are 24.6 kB), in rank order, the reserve never below its half; the key names every member.
     sent.length = 0;
     for (let k = MEMBERS - 1; k >= 0; k--) gw.push(outcome(k, 360, 800));
     gw.push(key(364));
     const second = names(sent);
-    const paid = second.filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)));
+    const lent = second.filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)));
+    expect(lent).toHaveLength(MEMBERS);
+    expect(lent[0]).toBe(0);
+    expect(b.outcomesWaiting).toBe(0);
+    expect(b.stats.capHeld).toBe(0);
+    expect(b.loan).toBeGreaterThan(18_000);
+    expect(b.loan).toBeLessThanOrEqual(30_000);
+    expect(b.structureLeft(2033)).toBeGreaterThanOrEqual(reserve / 2);
+    expect(slotsOf(second.find((n) => n.startsWith('key@364'))!)).toHaveLength(MEMBERS);
+    // A THIRD IN THE WINDOW finds the loan drawn as well: the own craft's first (the loan's last second is its
+    // own), what the loan still lends the others, and the rest wait for the cap, for the bucket and their floor
+    // share, in rank order, with their poses withheld; never below the half of the reserve.
+    sent.length = 0;
+    for (let k = MEMBERS - 1; k >= 0; k--) gw.push(outcome(k, 480, 800));
+    gw.push(key(484));
+    const third = names(sent);
+    const paid = third.filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)));
     expect(paid.length).toBeLessThan(MEMBERS);
     expect(paid[0]).toBe(0);
     expect(b.outcomesWaiting).toBe(MEMBERS - paid.length);
+    expect(b.stats.capHeld).toBeGreaterThanOrEqual(1);
+    expect(b.loan).toBeLessThanOrEqual(36_000);
     expect(b.structureLeft(2033)).toBeGreaterThanOrEqual(reserve / 2);
-    expect(slotsOf(second.find((n) => n.startsWith('key@364'))!).sort((x, y) => x - y)).toEqual([...paid].sort((x, y) => x - y));
+    expect(slotsOf(third.find((n) => n.startsWith('key@484'))!).sort((x, y) => x - y)).toEqual([...paid].sort((x, y) => x - y));
   });
 
   it('MEASURED: a watcher through a thirty-piece break-up at the default limits: bytes a second and the time until the last outcome has gone, with the structure reserve there and with it spent', () => {
@@ -480,7 +499,8 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       // WHAT THE LOAN CARRIED: the forty's rest, the key, the split and the state form; nothing waited for its cap.
       const keyBytes = flush.find((s) => s.type === 'islandKey')!.record.length;
       expect(stats.loanBytes).toBeGreaterThan(keyBytes);
-      expect(stats.loanPeakBytes).toBeLessThanOrEqual(4 * 3000);
+      // (The rules' cap, six seconds of this session's 3 kB a second.)
+      expect(stats.loanPeakBytes).toBeLessThanOrEqual(6 * 3000);
       expect(stats.capHeld).toBe(0);
     });
 
@@ -529,7 +549,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
      * size). With the loan a control record that the bucket does not hold leaves on the loan, so the bucket stands
      * where the frames left it.
      */
-    const blasted = (budget: BudgetOptions, pieces: number, bucketAt: number): { gw: TestGateway; ids: string[]; bucket: () => number; pumps: Pump[]; note: () => void } => {
+    const blasted = (budget: BudgetOptions, pieces: number, bucketAt: number): { gw: TestGateway; ids: string[]; bucket: () => number; pumps: Pump[]; note: () => void; sent: Sent[] } => {
       const sent: Sent[] = [];
       const gw = withholding(budget, (s) => sent.push(s));
       const ids = Array.from({ length: pieces + 1 }, (_, k) => idOf(k));
@@ -561,7 +581,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
         const ops = left.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op);
         pumps.push({ control: control.length, controlBytes: control.reduce((n, s) => n + s.record.length, 0), ops: ops.length, splits: ops.filter((o) => o.body.op === 'split').map((o) => o.vesselId), keys: left.filter((s) => s.type === 'islandKey').length });
       };
-      return { gw, ids, bucket, pumps, note };
+      return { gw, ids, bucket, pumps, note, sent };
     };
     const PUMP_MS = 100 / 3;
     /** SEED 21's OFFERS: thirteen control records of 1,042 B (ten of 829 B, three of 213 B), the own craft's split, 27 state forms of nine pieces at three ticks, the key of the tick; then two pumps. */
@@ -683,12 +703,101 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       expect(s.pumps[3]).toMatchObject({ control: 10, controlBytes: 786 });
       expect(stats.framesPinned).toBe(1);
       expect(stats.capHeld).toBe(0);
-      // (All the control records and the pinned keys: under the 18 kB any record may draw.)
+      // (All the control records and the pinned keys: under the 30 kB any record may draw, and under the 18 kB of the cap's starting value of four seconds.)
       expect(stats.loanPeakBytes).toBeGreaterThanOrEqual(3413 + 1270 + 786);
       expect(stats.loanPeakBytes).toBeLessThan(18_000);
       // Nothing of the inelastic part waits when the pumps are over.
       expect(s.gw.session.budget.waitingBytes(0)).toBe(0);
       expect(s.gw.session.budget.outcomesWaiting).toBe(0);
+    });
+
+    /**
+     * THE CAP'S SIZE (the lead's decision of 2026-12-03, on the measure of the largest blast of the client's
+     * nineteen seeds, seed 363 of its zero-reversal line: 77.5 kB of inelastic records in its densest second, the
+     * structure reserve drawn to 53,995 of its 54,000 B and 23,452 B MORE on the loan for records that are not the
+     * own craft's). At the starting value of four seconds any record may draw 18 kB and four records of that blast
+     * were held; at five seconds 24 kB, with half a kilobyte to spare; THE RULES SAY SIX: 36 kB at the default
+     * rate, 30 kB of it any record's, the last second the own craft's alone.
+     * The shape here is that blast's LOAN: the burst and the structure reserve are not there (`burstSeconds: 0`),
+     * the bucket is a second in debt, and four control ticks offer 23.5 kB of other members' state forms.
+     */
+    const blast363 = (budget: BudgetOptions): ReturnType<typeof blasted> & { bytes: number; forms: number } => {
+      const PIECES = 25;
+      const s = blasted(budget, PIECES, 0);
+      s.note();
+      let bytes = 0;
+      for (let n = 0; n < 4; n++) {
+        s.gw.at(10_000 + n * PUMP_MS);
+        for (let k = PIECES; k >= 1; k--) {
+          const form = stateOutcome(k, 1212 + 4 * n, 201);
+          bytes += encodeMessage(form).length;
+          s.gw.push(form);
+        }
+        // (The key of the control tick follows its outcomes: the flush of what follows them.)
+        s.gw.session.setKeyMembers(s.ids);
+        s.gw.push(key(1212 + 4 * n, PIECES + 1));
+        s.note();
+      }
+      return { ...s, bytes, forms: 4 * PIECES };
+    };
+
+    it('THE CAP IS SIX SECONDS OF THE SUSTAINED BUDGET (36 kB at the default rate: 30 kB any record\'s, the last second the own craft\'s): the loan of the largest blast of the client\'s nineteen seeds, 23.5 kB of other members\' state forms in four control ticks with the bucket a second in debt and no reserve, leaves in the flushes of its offers with NOTHING HELD FOR THE CAP; then the own craft\'s record leaves at its offer when the others\' 30 kB are drawn', () => {
+      const limits = DEFAULT_UNIVERSE_RULES.limits;
+      expect(limits.downstreamStructureBorrow).toBe(6);
+      const RATE = limits.downstreamBytesPerSecond;
+      const ANY = (limits.downstreamStructureBorrow - 1) * RATE;
+      expect([limits.downstreamStructureBorrow * RATE, ANY]).toEqual([36_000, 30_000]);
+      const s = blast363({ burstSeconds: 0 });
+      const stats = s.gw.session.budget.stats;
+      // The blast is seed 363's loan (23,452 B) and a little more, and it is ALL on the loan: more than four seconds lend any record, less than six do.
+      expect(s.bytes).toBeGreaterThanOrEqual(23_452);
+      expect(s.bytes).toBeLessThan(24_000);
+      expect(s.pumps.slice(1).map((p) => p.ops)).toEqual([25, 25, 25, 25]);
+      expect(stats.capHeld).toBe(0);
+      expect(stats.stateOutcomesLost).toBe(0);
+      expect(stats.loanPeakBytes).toBeGreaterThanOrEqual(23_452);
+      expect(stats.loanPeakBytes).toBeLessThanOrEqual(ANY);
+      // THE LAST SECOND IS THE OWN CRAFT'S: other members' state forms go on until one is held for the cap (the loan
+      // within a record of 30 kB), and the own craft's state form offered then leaves in the flush of its offer.
+      const budget = s.gw.session.budget;
+      for (let n = 0; stats.capHeld === 0; n++) {
+        expect(n).toBeLessThan(60);
+        s.gw.push(stateOutcome(1 + (n % 25), 1232 + 4 * Math.floor(n / 25), 201));
+        s.gw.session.setKeyMembers(s.ids);
+        s.gw.push(key(1232 + 4 * Math.floor(n / 25), 26));
+      }
+      expect(budget.loan).toBeGreaterThan(ANY - 300);
+      expect(budget.loan).toBeLessThanOrEqual(ANY);
+      s.note();
+      const from = s.sent.length;
+      s.gw.push(stateOutcome(0, 1300, 240));
+      s.gw.session.setKeyMembers(s.ids);
+      s.gw.push(key(1300, 26));
+      s.note();
+      // (The own craft's left, the held one of another member did not: one record in this flush, on the loan's last second.)
+      expect(s.pumps.at(-1)).toMatchObject({ ops: 1 });
+      expect(s.sent.slice(from).filter((x) => x.type === 'islandOp').map((x) => (decodeOne(x.record) as Op).vesselId)).toEqual([idOf(0)]);
+      expect(budget.loan).toBeGreaterThan(ANY);
+      expect(budget.loan).toBeLessThanOrEqual(limits.downstreamStructureBorrow * RATE);
+      expect(budget.waitingCount).toBeGreaterThan(0);
+    });
+
+    it('THE SAME BLAST AT THE CAP\'S STARTING VALUE OF FOUR SECONDS (18 kB for any record): records of it are HELD FOR THE CAP and leave in later flushes, none lost, each member\'s in its order: what seed 363 measured, and why the rules say six', () => {
+      const s = blast363({ burstSeconds: 0, structureBorrowSeconds: 4 });
+      const stats = s.gw.session.budget.stats;
+      const inFlush = s.pumps.slice(1).reduce((n, p) => n + p.ops, 0);
+      expect(inFlush).toBeLessThan(s.forms);
+      expect(stats.capHeld).toBeGreaterThanOrEqual(1);
+      expect(stats.loanPeakBytes).toBeLessThanOrEqual(18_000);
+      expect(stats.loanPeakBytes).toBeGreaterThan(18_000 - 300);
+      // None is lost: the frames repay, and the rest leave as the loan has room again.
+      for (let t = 10_200; t <= 40_000; t += 33) s.gw.at(t);
+      s.note();
+      expect(s.pumps.slice(1).reduce((n, p) => n + p.ops, 0)).toBe(s.forms);
+      expect(stats.stateOutcomesLost).toBe(0);
+      expect(s.gw.replicasLost).toEqual([]);
+      const forms = s.sent.filter((x) => x.type === 'islandOp').map((x) => decodeOne(x.record) as Op);
+      for (let k = 1; k <= 25; k++) expect(forms.filter((o) => o.vesselId === idOf(k)).map((o) => o.tick)).toEqual([1212, 1216, 1220, 1224]);
     });
 
     it('MEASURED: A THIRTY-PIECE BREAK-UP IN THE STATE FORM IS GONE IN THE FLUSH THAT FOLLOWS IT, with the structure reserve there and with its upper half and the burst spent; the own craft first, debris last', () => {
@@ -798,7 +907,9 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       gw.at(1000 + 33 * (k - 1));
     }
     const before = names(sent).filter((n) => n.startsWith('outcome:')).length;
-    expect(gw.session.budget.outcomesWaiting).toBeGreaterThan(20);
+    // (The loan lent ten of them their bytes: five of its six seconds at 2 kB a second. The rest wait for the cap.)
+    expect(before).toBe(10);
+    expect(gw.session.budget.outcomesWaiting).toBe(MEMBERS - 2 - before);
     // THE OWN CRAFT'S, and the other craft's, a second after the first debris.
     sent.length = 0;
     gw.push(outcome(1, 260));
@@ -839,7 +950,8 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
 
   it('THE RULE IS A SETTING, OFF BY DEFAULT UNTIL PROTOCOL 9: with it off a key and its deltas name every member while outcomes wait, and the outcomes still leave by rank, the own craft first', () => {
     const sent: Sent[] = [];
-    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s), false);
+    // (No loan: the case needs outcomes that WAIT, and the rules' six seconds would lend these four their bytes at once.)
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0, ...NO_LOAN }, (s) => sent.push(s), false);
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.session.setKeyMembers([0, 1, 2, 3].map(idOf));

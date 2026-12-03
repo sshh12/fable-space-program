@@ -628,8 +628,9 @@ type WireLimitKey = 'upstreamBytesPerSecond' | 'upstreamBurstBytes' | 'upstreamF
 /**
  * A SENDER'S LIMIT THAT THE `rules` MESSAGE DOES NOT CARRY (protocol 8's layout is not touched for it): the
  * structural loan of a session's downstream budget (`UniverseRules.limits.downstreamStructureBorrow`, the lead's
- * rule of 2026-12-03). Nothing is written for it; a receiver reads the default document's value, which no
- * receiver uses. It joins the layout at the next protocol step.
+ * rule of 2026-12-03). Nothing is written for it; a receiver reads the default document's value, and no client
+ * reads the field. It joins the wire at the next protocol step, with the other rule fields that are stated in
+ * the rules and not carried.
  */
 type UnsentLimitKey = 'downstreamStructureBorrow';
 const UNSENT_LIMITS: Pick<R['limits'], UnsentLimitKey> = { downstreamStructureBorrow: DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow };

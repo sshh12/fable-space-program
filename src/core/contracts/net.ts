@@ -497,9 +497,14 @@ export interface UniverseRules {
      * leaves in the flush of its offer while the loan holds its bytes; the loan is repaid by the island's frames
      * (they run at their floors while one is open), so the bytes of a session over a long span do not rise. The
      * last second of it is the pilot's own craft's alone. Beyond it the budget's order and waiting apply.
-     * A SENDER'S NUMBER, STATED HERE AND NOT CARRIED BY THE `rules` MESSAGE (protocol 8's layout is unchanged:
-     * src/net/codec/common.ts `statedLimits`): a receiver reads the default document's value and uses it for
-     * nothing; it joins the layout at the next protocol step.
+     * THE DEFAULT IS 6 (the lead's decision of 2026-12-03; it began at 4): at 6 kB/s any record may draw 30 kB
+     * and the own craft's 36 kB. The largest blast measured on the predicting client's harness wants 23.5 kB of
+     * loan for records that are not the own craft's, beside a whole structure reserve: four seconds held four of
+     * its records for the cap, five clear it with half a kilobyte to spare, six with 6.5 kB.
+     * THIS FIELD IS THE SENDER'S: IT IS NOT CARRIED BY THE `rules` MESSAGE AND NO CLIENT READS IT (protocol 8's
+     * layout is unchanged: src/net/codec/common.ts `statedLimits`; a receiver's `rules.limits` holds the default
+     * document's value, whatever the server's document says, and uses it for nothing). It joins the wire at the
+     * next protocol step, with the other rule fields that are stated here and not carried.
      */
     downstreamStructureBorrow: number;
     /**
@@ -749,8 +754,8 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     relevantFloorShare: 0.1,
     outcomeFloorShare: 0.25,
     downstreamBurstStructureShare: 0.05,
-    // (The structural loan, seconds of the sustained budget: the lead's starting value of 2026-12-03.)
-    downstreamStructureBorrow: 4,
+    // (The structural loan's cap, seconds of the sustained budget: the lead's decision of 2026-12-03; the starting value was 4.)
+    downstreamStructureBorrow: 6,
     nearReach: 300_000,
     nearBand: 20_000,
     nearRate: 10,
