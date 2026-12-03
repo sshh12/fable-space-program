@@ -13,7 +13,7 @@ import { decodeIsland, type AppliedOp, type Island } from '@/sim/island';
 import { applyPose, landedPose } from '@/sim/island/scenarioStart';
 import { assembleVessel, computeMassProps, seededCraftIds, type Vessel } from '@/sim/vessel';
 import { partMass } from '@/sim/vessel/massProps';
-import { islandAt, loadLibrary, loadLibraryOver, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
+import { islandAt, loadLibrary, loadLibraryOver, replicaAgrees, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
 import { approach, closingOf, craft, FERRY, lowOrbit, NOSE_TO_MINUS_Z, STATION, totals } from './scenes';
 
 let defs: DefLibrary;
@@ -336,10 +336,13 @@ describe('state', () => {
       for (let i = 0; i < ticks; i++) {
         const both = stepBoth(server, replica, pending);
         outcomes += both.server.ops.filter((o) => o.body.op === 'outcome').length;
-        if (server.tick % 4 === 0) expect(replica.hash(), `${closing} m/s, control tick ${server.tick - TICK0}`).toBe(server.hash());
+        // One hash, or the two craft in contact within the tolerances of the server's (the law of a contact's outcomes).
+        if (server.tick % 4 === 0) expect(replicaAgrees(server, replica), `${closing} m/s, control tick ${server.tick - TICK0}`).toBeNull();
       }
-      // The members in contact are sent whole at each control tick of it.
-      expect(outcomes).toBeGreaterThan(closing < 1 ? 100 : 2);
+      // The members in contact are sent whole when the touch has moved them beyond the tolerances (the ferry that
+      // comes to rest: at the control ticks of the touch, not for as long as it lies there; restOutcomes.test.ts).
+      expect(outcomes).toBeGreaterThanOrEqual(2);
+      if (closing < 1) expect(outcomes).toBeLessThan(40);
     }
   });
 

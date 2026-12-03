@@ -405,6 +405,11 @@ export function encodeMember(island: IslandImpl, rec: Rec): Uint8Array {
   return b.done();
 }
 
+/** The vessel of a member blob (`encodeMember`): what a holder that takes the blob has of the member from there. */
+export function memberVessel(island: IslandImpl, bytes: Uint8Array): Vessel {
+  return rMember(island, new Reader(bytes), island.deps.resolver ?? libraryResolver(island.deps.defs)).vessel;
+}
+
 /** Make a member what `encodeMember` wrote of it on another island in the same state otherwise: its vessel and the island's items about it. Who sits where is not touched. */
 export function restoreMemberBytes(island: IslandImpl, rec: Rec, bytes: Uint8Array): void {
   let m: MemberState;

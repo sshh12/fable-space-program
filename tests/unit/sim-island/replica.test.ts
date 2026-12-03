@@ -15,7 +15,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Prng } from '@/core/math/hash';
 import { v3 } from '@/core/math/vec3';
 import { checksumsAgree, decodeIsland, IslandOpError, opOfWire, sameOperation, type AppliedOp, type Island } from '@/sim/island';
-import { applyStamped, controls, input, islandAt, loadLibrary, loadLibraryOver, orbiter, PILOT, setup, stepBoth, TICK0, type Setup } from './helpers';
+import { applyStamped, controls, input, islandAt, loadLibrary, loadLibraryOver, orbiter, PILOT, replicaAgrees, setup, stepBoth, TICK0, type Setup } from './helpers';
 
 const AU = 149_597_870_700;
 const EARTH_MU = 3.986004418e14;
@@ -181,6 +181,7 @@ describe('N2, N3: operations by vessel, at their tick', () => {
     let ownCopies = 0;
     let shifted = 0;
     let wholeMember = 0;
+    let followed = 0;
     const failures: string[] = [];
     for (const stages of [7, 4]) {
       for (let seed = 1; seed <= 20; seed++) {
@@ -212,7 +213,14 @@ describe('N2, N3: operations by vessel, at their tick', () => {
           } catch (e) {
             bad = `stages ${stages} seed ${seed} step ${k}: ${e instanceof Error ? e.message : String(e)}`;
           }
-          if (bad === null && server.tick % 4 === 0 && replica.hash() !== server.hash()) bad = `stages ${stages} seed ${seed} step ${k}: the hashes differ`;
+          // (ONE HASH at every control tick but for pieces of a break-up that lie against each other: a member the
+          // server follows through a contact is told whole when it has left the reconciliation tolerances, and is
+          // within them meanwhile: `replicaAgrees`, the law of a contact's outcomes.)
+          if (bad === null && server.tick % 4 === 0) {
+            if (replica.hash() !== server.hash()) followed++;
+            const wrong = replicaAgrees(server, replica);
+            if (wrong !== null) bad = `stages ${stages} seed ${seed} step ${k}: ${wrong}`;
+          }
         }
         if (bad === null) holds++;
         else failures.push(bad);
@@ -224,6 +232,7 @@ describe('N2, N3: operations by vessel, at their tick', () => {
     expect(ownCopies).toBeGreaterThan(20);
     expect(wholeMember).toBeGreaterThan(20);
     expect(shifted).toBeGreaterThan(0);
+    console.log(`40 seeded entries: ${followed} control ticks at which the hashes differ by members in contact that are within the tolerances (the rest: one hash)`);
   }, 600_000);
 
   it('an outcome held back 365 ticks across two splits is refused with its tick and changes nothing; on the replica rolled back to that tick it holds', () => {

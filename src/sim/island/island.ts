@@ -21,7 +21,7 @@ import { rcsTranslationActive } from '../control/allocation';
 import { collidersOf } from '../vessel/collide/colliders';
 import { planCollision } from '../contact/damage';
 import { makePairPass, type PairPass } from '../contact/pass';
-import { EXPLOSION_REACH_MIN_DELTA_V, IMPACT_TIME } from '../contact/tuning';
+import { EXPLOSION_REACH_MIN_DELTA_V, IMPACT_TIME, OUTCOME_ANGLE_TOLERANCE, OUTCOME_POSITION_TOLERANCE, OUTCOME_VELOCITY_TOLERANCE } from '../contact/tuning';
 import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '../dynamics/failure';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
 import { eventPartId, findPartByKey, partKeyOf } from '../vessel/ids';
@@ -86,7 +86,7 @@ import {
 import { ArmedTier, type ArmedModel } from './armed';
 import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
-import { encodeIsland, encodeMember, islandHash } from './codec';
+import { encodeIsland, encodeMember, islandHash, memberVessel } from './codec';
 import { applyIslandOp, checksumOfVessel, decodeBlob, IslandOpError, opFromRecord, sameOperation } from './ops';
 import { computeRailsEvent, crossSoi, orbitOf, railsEventOf, railsStateAt, resolveTerrainEvent, shifted, type RailsEvent } from './rails';
 import { IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE, TerrainPolicy, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE, type TerrainRefusal } from './terrainPolicy';
@@ -200,6 +200,20 @@ export const orderedPair = (a: string, b: string): PairRef => (a < b ? { a, b } 
 
 /** Why a seat's controls and commands are refused on a vessel nobody aboard can command. */
 const NO_AUTHORITY = 'No command authority';
+
+/**
+ * What a replica holds of a member in contact (`IslandImpl.contactOutcomes`): the member as its last outcome
+ * stated it, stepped alone since. `rec` is a record of its own, never a member; the rest is what the shadow
+ * was made under (a change of any of them voids it).
+ */
+interface Shadow {
+  rec: Rec;
+  parts: number;
+  id: string;
+  reference: ReferenceOrbit | null;
+  bodyId: string;
+  ok: boolean;
+}
 
 /** What a group's collisions leave to do once its vessels' steps are closed (`IslandImpl.collide`). */
 interface Collided {
@@ -1063,6 +1077,7 @@ export class IslandImpl implements Island {
     this.nascentPairs = this.nascentPairs.filter((p) => p.a !== id && p.b !== id);
     this.clearingPairs = this.clearingPairs.filter((p) => p.a !== id && p.b !== id);
     this.captures = this.captures.filter((p) => p.a !== id && p.b !== id);
+    this.shadows.delete(rec);
   }
 
   // -------------------------------------------------------------------------------- rails machinery
@@ -1393,6 +1408,7 @@ export class IslandImpl implements Island {
     for (let k = 0; k < this.blasts.length; k++) this.blast(this.blasts[k]!.source, this.blasts[k]!.events, this.blasts[k]!.pieces, true);
     this.blasts.length = 0;
     this.late.clear();
+    if (this.shadows.size > 0) this.stepShadows(ut0, dt);
     this.midStep = false;
     if (this.pendingHandOver) {
       const ev = this.pendingHandOver;
@@ -1412,11 +1428,13 @@ export class IslandImpl implements Island {
     if (this.anchorLeft && this.reference !== null && this.recs.length > 0) this.rebase(this.ut, 'anchor');
     this.anchorLeft = false;
     if (this.tick % CONTROL_TICKS === 0) this.upkeep();
-    if (this.tick % CONTROL_TICKS === 0 && this.contactGroups.length > 0) {
+    let touched: Set<Rec> | null = null;
+    if (this.tick % CONTROL_TICKS === 0 && (this.contactGroups.length > 0 || this.shadows.size > 0)) {
       // CONTACT IS THE AUTHORITATIVE ISLAND'S ALONE (`pairGroups`): a replica steps every member as if no other were
-      // there. So every member that took the sub-stepped path with another since the last control tick is sent
-      // whole, pushed or not (the path itself is another integrator than the replica's).
-      const touched = new Set<Rec>();
+      // there. THE LAW OF WHAT IT IS TOLD (`contactOutcomes`): a member that took the sub-stepped path with another
+      // is sent whole when its state differs, beyond the reconciliation tolerances, from what a replica that has
+      // stepped it alone since its last outcome holds.
+      touched = new Set<Rec>();
       for (const g of this.contactGroups) for (const r of g) touched.add(r);
       // And every vessel that left one of them since (a stage it shed, a piece that broke off): the replica made it,
       // or was told to make it, from a parent it had elsewhere.
@@ -1428,8 +1446,7 @@ export class IslandImpl implements Island {
           grew = true;
         }
       }
-      // (Not a member that is held on the body: the pass does not move it, and a replica holds it where it is.)
-      for (const r of touched) if (!r.removed && r.vessel.hold === null && !this.outcomes.has(r)) this.outcomes.set(r, []);
+      this.contactOutcomes(touched);
       this.contactGroups.length = 0;
     }
     if (this.tick % CONTROL_TICKS === 0) this.bornSince.length = 0;
@@ -1438,11 +1455,95 @@ export class IslandImpl implements Island {
       // slot order. (Every operation of a step carries the tick the step ended at: the tick of the state it leaves.)
       for (const rec of this.recs) {
         const outcomes = this.outcomes.get(rec);
-        if (outcomes) this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member: encodeMember(this, rec) }, checksum: checksumOfVessel(rec.vessel) });
+        if (!outcomes) continue;
+        const member = encodeMember(this, rec);
+        this.pushOp({ tick: this.tick, vesselId: rec.vessel.id, body: { op: 'outcome', slot: rec.slot, outcomes, member }, checksum: checksumOfVessel(rec.vessel) });
+        // What the replica holds of this member from here: the blob. One still in contact is followed from it.
+        if (touched !== null && touched.has(rec) && rec.vessel.hold === null) this.shadowFrom(rec, member);
+        else this.shadows.delete(rec);
       }
       this.outcomes.clear();
     }
     return this.end();
+  }
+
+  /**
+   * THE LAW OF A CONTACT'S OUTCOMES (the lead's condition of 2026-12-03: a pair at rest costs nothing on the wire).
+   * A replica solves no contact: between two outcomes it steps a member in contact alone, from the state the last
+   * outcome gave it, under the controls the member has. The island keeps that very state for every such member
+   * (a SHADOW: the vessel decoded from the outcome's blob, stepped alone in the predict mode at every tick), and
+   * at a control tick a member that took the sub-stepped path with another since the last one is due an outcome
+   *  - when it has no shadow (its first tick in contact; its structure, its frame or its control state changed;
+   *    an operation was applied to it; the island was restored: shadows are not state), or
+   *  - when its position, velocity or attitude differs from the shadow's by more than the reconciliation
+   *    tolerances (`OUTCOME_POSITION_TOLERANCE`, `_VELOCITY_`, `_ANGLE_`: what the client compares with).
+   * Two craft that lie against each other in free fall move as one, each almost as it would alone: they are told
+   * when the tide between them has moved a replica's copy by the tolerance, seconds apart, where each control
+   * tick told both before. A member that has LEFT contact while its shadow is not its state to the bit is told
+   * once more, exactly, and is followed no longer. (A member held on the body is never told for contact: the pass
+   * does not move it.)
+   */
+  private contactOutcomes(touched: Set<Rec>): void {
+    for (const r of touched) {
+      if (r.removed || r.vessel.hold !== null) this.shadows.delete(r);
+      if (r.removed || r.vessel.hold !== null || this.outcomes.has(r)) continue;
+      const s = this.shadows.get(r);
+      if (!s || !s.ok || !this.shadowHolds(r, s, false)) this.outcomes.set(r, []);
+    }
+    for (const [r, s] of this.shadows) {
+      if (touched.has(r)) continue;
+      // It left the sub-stepped path (or the island): what the replica holds of it is put right once, and let go.
+      if (!r.removed && r.vessel.hold === null && !this.outcomes.has(r) && (!s.ok || !this.shadowHolds(r, s, true))) this.outcomes.set(r, []);
+      if (!this.outcomes.has(r)) this.shadows.delete(r);
+    }
+  }
+
+  /** The shadow agrees with the member: to the bit (`exact`), or within the reconciliation tolerances. */
+  private shadowHolds(rec: Rec, s: Shadow, exact: boolean): boolean {
+    const a = rec.vessel;
+    const b = s.rec.vessel;
+    if (a.parts.length !== s.parts || a.id !== s.id || this.reference !== s.reference || this.bodyId !== s.bodyId) return false;
+    const dr = v3.dist(a.r, b.r);
+    const dv = v3.dist(a.v, b.v);
+    if (exact) return dr === 0 && dv === 0 && a.q.x === b.q.x && a.q.y === b.q.y && a.q.z === b.q.z && a.q.w === b.q.w && v3.dist(a.w, b.w) === 0;
+    const turned = 2 * Math.acos(Math.min(1, Math.abs(a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w)));
+    return dr <= OUTCOME_POSITION_TOLERANCE && dv <= OUTCOME_VELOCITY_TOLERANCE && turned <= OUTCOME_ANGLE_TOLERANCE;
+  }
+
+  /** Begin (again) to follow what a replica holds of a member: the member an outcome's blob states. */
+  private shadowFrom(rec: Rec, member: Uint8Array): void {
+    const vessel = memberVessel(this, member);
+    const twin = this.newRec(vessel, { bornTick: rec.bornTick });
+    twin.env.sunDir = vessel.sun.dir;
+    twin.env.sunVisibility = vessel.sun.visibility;
+    this.shadows.set(rec, { rec: twin, parts: vessel.parts.length, id: vessel.id, reference: this.reference, bodyId: this.bodyId, ok: true });
+  }
+
+  /** One step of every shadow, as a replica steps the member it stands for: alone, in the predict mode, under the member's controls. */
+  private stepShadows(ut0: number, dt: number): void {
+    for (const [rec, s] of this.shadows) {
+      if (!s.ok) continue;
+      const v = rec.vessel;
+      const twin = s.rec.vessel;
+      // The structure, the frame, the rest on the body: where one of them changed, the replica is told the member whole.
+      if (rec.removed || v.hold !== null || v.parts.length !== s.parts || v.id !== s.id || this.reference !== s.reference || this.bodyId !== s.bodyId) {
+        s.ok = false;
+        continue;
+      }
+      const env = this.envAt(s.rec, ut0);
+      if (this.tick % SUN_SAMPLE_TICKS === 0) this.refreshSun(s.rec, ut0);
+      // (The hold direction is the helm's, made at the head of a step from the member's own state: the replica's from its own.)
+      const seat = this.seatFor(rec);
+      if (seat) this.updateSasHold(s.rec, seat);
+      const res = stepVessel(twin, env, this.controlsOf(rec), dt, { mode: 'predict', records: true });
+      twin.age = (this.tick + 1 - s.rec.bornTick) / TICKS_PER_SECOND;
+      if (res.spawned.length > 0 || twin.parts.length !== s.parts || twin.id !== s.id || twin.destroyed || twin.hold !== null) s.ok = false;
+    }
+  }
+
+  /** Every shadow is void (an operation, a command or a seat changed a member otherwise than its own step does): the members in contact are told whole at the next control tick. */
+  private voidShadows(): void {
+    for (const s of this.shadows.values()) s.ok = false;
   }
 
   private begin(): AdvanceReport {
@@ -1514,6 +1615,8 @@ export class IslandImpl implements Island {
   private nascentBefore: { tick: number; pairs: PairRef[] } | null = null;
   /** The groups that took the sub-stepped path together since the last control tick (authoritative, `recordOps`; not state). */
   private readonly contactGroups: Rec[][] = [];
+  /** What a replica holds of each member in contact since its last outcome (authoritative, `recordOps`; not state: `contactOutcomes`). */
+  private readonly shadows = new Map<Rec, Shadow>();
   /** The vessels that came into being since the last control tick, each with the member it left (authoritative, `recordOps`; not state). */
   private readonly bornSince: { child: Rec; parent: Rec }[] = [];
   /** The explosions of the step under way, in the order they happened: made on the other members when all have been stepped. */
@@ -1676,6 +1779,8 @@ export class IslandImpl implements Island {
     const rec = this.byVesselId.get(vesselId);
     if (!rec) return false;
     if (this.outcomes.has(rec)) return true;
+    // (A member in contact is followed from its last outcome for as long as the contact lasts: `contactOutcomes`.)
+    if (this.shadows.has(rec)) return true;
     for (const g of this.contactGroups) if (g.includes(rec)) return true;
     return false;
   }
@@ -2443,6 +2548,8 @@ export class IslandImpl implements Island {
   private carried: AdvanceReport = emptyReport();
 
   private applyNow(input: IslandInput): InputReceipt {
+    // (Whatever changes a member otherwise than its step under its controls does voids what is known of a replica's copy.)
+    if (input.kind !== 'controls') this.voidShadows();
     const appliedTick = this.tick;
     const refuse = (reason: string): InputReceipt => ({ appliedTick, accepted: false, reason });
     const ok: InputReceipt = { appliedTick, accepted: true };
@@ -2672,6 +2779,7 @@ export class IslandImpl implements Island {
   // -------------------------------------------------------------------------------------- operations
 
   applyOp(op: IslandOp): IslandOpChecksum | null {
+    this.voidShadows();
     return applyIslandOp(this, op);
   }
 

@@ -97,6 +97,47 @@ export function stepBoth(server: Island, replica: Island, pending: AppliedOp[]):
   return { server: report, own, taken: before.concat(applyStamped(replica, pending)) };
 }
 
+/** The reconciliation tolerances (ARCHITECTURE 13.4; `OUTCOME_*_TOLERANCE` of src/sim/contact/tuning.ts): m, m/s, rad. */
+export const TOLERANCE = { position: 2e-4, velocity: 2e-4, angle: 2e-5 } as const;
+
+/**
+ * A REPLICA AGAINST ITS SERVER AT A CONTROL TICK, by the law of a contact's outcomes (contact-docking, builder 2;
+ * `IslandImpl.contactOutcomes`): the two islands have ONE hash, or the only members that differ are members
+ * the server is FOLLOWING through a contact (`Island.outcomePending`: a replica solves no contact, and is told
+ * such a member whole when it has left the reconciliation tolerances), each within twice those tolerances (the
+ * tolerance, and what the ticks since the last look add), with the same parts. Every other member is the
+ * server's to the bit (position, velocity, attitude, rates, the operation checksum). Returns what is wrong, or
+ * null. A hash that differs while the server follows nobody is always wrong.
+ */
+export function replicaAgrees(server: Island, replica: Island): string | null {
+  if (replica.hash() === server.hash()) return null;
+  const sm = server.members;
+  const rm = replica.members;
+  if (sm.length !== rm.length) return `the server has ${sm.length} members, the replica ${rm.length}`;
+  let followed = 0;
+  for (let i = 0; i < sm.length; i++) {
+    const a = sm[i]!.vessel;
+    const b = rm[i]!.vessel;
+    if (a.id !== b.id) return `slot ${i}: "${a.id}" on the server, "${b.id}" on the replica`;
+    const dr = v3.dist(a.r, b.r);
+    const dv = v3.dist(a.v, b.v);
+    // (The vector part of the relative rotation: an arc cosine near 1 has a floor of 1e-7 rad.)
+    const rel = quat.mul(quat.conj(a.q), b.q);
+    const turned = 2 * Math.asin(Math.min(1, Math.hypot(rel.x, rel.y, rel.z)));
+    if (server.outcomePending(a.id)) {
+      followed++;
+      if (a.parts.length !== b.parts.length) return `"${a.id}" is in contact and has ${a.parts.length} parts on the server, ${b.parts.length} on the replica`;
+      if (dr > 2 * TOLERANCE.position || dv > 2 * TOLERANCE.velocity || turned > 2 * TOLERANCE.angle) return `"${a.id}" is in contact and ${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s, ${turned.toExponential(2)} rad from the server's: beyond the tolerances`;
+      continue;
+    }
+    const ca = server.checksumOf(a.id);
+    const cb = replica.checksumOf(a.id);
+    const sameAttitude = a.q.x === b.q.x && a.q.y === b.q.y && a.q.z === b.q.z && a.q.w === b.q.w;
+    if (dr !== 0 || dv !== 0 || !sameAttitude || v3.dist(a.w, b.w) !== 0 || ca?.partCount !== cb?.partCount || ca?.massKg !== cb?.massKg || ca?.craftHash !== cb?.craftHash) return `"${a.id}" is not in contact and differs from the server's (${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s, ${turned.toExponential(2)} rad)`;
+  }
+  return followed > 0 ? null : 'the hashes differ and the server follows no member through a contact';
+}
+
 /** A vessel blob as an operation carries it. */
 export const blob = (bytes: Uint8Array): { encoding: 'raw'; rawLength: number; bytes: Uint8Array } => ({ encoding: 'raw', rawLength: bytes.length, bytes });
 

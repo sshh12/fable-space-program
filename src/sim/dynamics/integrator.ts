@@ -130,6 +130,8 @@ export interface SubstepRun {
   any: boolean;
   submerged: number;
   out: ContactOut;
+  /** The vessel sub-steps because its pair is in the contact regime (`StepOptions.pairContact`): its sub-step is second order (`substepIntegrate`). */
+  pair: boolean;
   /** The state is an offset from the island's reference point: its state and acceleration at the step start. */
   offset: boolean;
   ox: number;
@@ -176,6 +178,7 @@ function newRun(own: boolean): SubstepRun {
     submerged: 0,
     out: own ? { fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, maxForce: 0, anyContact: false, submergedVolume: 0, crashedParts: [], collapsedLegs: [] } : contactOut,
     offset: false,
+    pair: false,
     ox: 0,
     oy: 0,
     oz: 0,
@@ -361,6 +364,40 @@ export function substepIntegrate(run: SubstepRun, i: number): void {
   run.sumy += bm[1]! * Fx + bm[4]! * Fy + bm[7]! * Fz;
   run.sumz += bm[2]! * Fx + bm[5]! * Fy + bm[8]! * Fz;
   const invMass = run.invMass;
+  if (run.pair) {
+    // A PAIR'S SUB-STEP IS DRIFT, KICK, DRIFT (second order): half the drift, gravity where that puts the vessel,
+    // the kick, the other half. The step of a vessel at its own probes (below) kicks with the gravity of the
+    // sub-step's start and drifts with the new velocity: against free flight (RK4) that moves a vessel by
+    // a h^2 / 2 per sub-step along gravity, 0.075 mm a tick in low orbit, 9 mm a second. Two craft in contact
+    // moved so together, and nothing between them saw it (the integrator rule); but a replica steps a member in
+    // contact alone, on the free path, and was 0.2 mm from the server in three ticks whatever the contact did.
+    // With the second-order sub-step a pair in the contact regime stays on its free path to 1e-11 m a tick, and
+    // what a replica must be told of it is what the contact itself does (`IslandImpl.contactOutcomes`).
+    const hh = 0.5 * h;
+    b.rx += b.vx * hh;
+    b.ry += b.vy * hh;
+    b.rz += b.vz * hh;
+    if (run.offset) {
+      const tau = i * h + hh;
+      gravityDifference(run.env.mu, run.ox + (run.ovx + 0.5 * run.oax * tau) * tau, run.oy + (run.ovy + 0.5 * run.oay * tau) * tau, run.oz + (run.ovz + 0.5 * run.oaz * tau) * tau, b.rx, b.ry, b.rz, gd);
+      b.vx += (gd[0]! + Fx * invMass) * h;
+      b.vy += (gd[1]! + Fy * invMass) * h;
+      b.vz += (gd[2]! + Fz * invMass) * h;
+    } else {
+      const r2 = b.rx * b.rx + b.ry * b.ry + b.rz * b.rz;
+      const kg = -run.env.mu / (r2 * Math.sqrt(r2));
+      b.vx += (kg * b.rx + Fx * invMass) * h;
+      b.vy += (kg * b.ry + Fy * invMass) * h;
+      b.vz += (kg * b.rz + Fz * invMass) * h;
+    }
+    integrateRate(run.vessel, run.Tx, run.Ty, run.Tz, h, 1, b);
+    b.rx += b.vx * hh;
+    b.ry += b.vy * hh;
+    b.rz += b.vz * hh;
+    run.q = quat.normalize(quat.mul(run.q, quat.fromRotVec({ x: b.wx * h, y: b.wy * h, z: b.wz * h })));
+    b.m = mat3.fromQuat(run.q) as number[];
+    return;
+  }
   if (run.offset) {
     const tau = i * h;
     gravityDifference(run.env.mu, run.ox + (run.ovx + 0.5 * run.oax * tau) * tau, run.oy + (run.ovy + 0.5 * run.oay * tau) * tau, run.oz + (run.ovz + 0.5 * run.oaz * tau) * tau, b.rx, b.ry, b.rz, gd);
@@ -758,6 +795,7 @@ export function stepVessel(vessel: Vessel, env: VesselEnvironment, controls: Con
     run.any = false;
     run.submerged = 0;
     run.offset = origin !== undefined;
+    run.pair = opts !== undefined && opts.pairContact === true;
     if (origin !== undefined) {
       run.ox = origin.r.x;
       run.oy = origin.r.y;

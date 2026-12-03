@@ -32,6 +32,15 @@ src/core/contracts/net.test.ts), with these defaults:
 | `hypervelocityReferenceSpeed` | 1,000 m/s | A hypervelocity impactor removes its own mass times (speed over this) squared from the target |
 | `explosionReachMinDeltaV` | 0.001 m/s | A blast reaches another vessel of the island when it changes its velocity by at least this |
 
+ADDED SINCE (builder 1's eleventh, and builder 2's three, 2026-12-03):
+
+| Field | Default | What |
+|---|---|---|
+| `restRollingTime` | 0.25 s | Time constant of the rolling resistance of a vessel that rests on a vessel held on the body |
+| `outcomePositionTolerance` | 0.0002 m | A member in contact is sent whole when it differs by more than this from what a replica that steps it alone since its last outcome holds (the reconciliation tolerances of 13.4; the client's `TOLERANCE` has the same three numbers and should read them from here) |
+| `outcomeVelocityTolerance` | 0.0002 m/s | the same, velocity |
+| `outcomeAngleTolerance` | 0.00002 rad | the same, attitude |
+
 `src/sim/contact/tuning.ts` then goes: the pass takes each from the rules it is made with. Not in the list,
 because the code already takes them from the vessel code's own constants, which sim-vessel left as they are:
 the explosion's cap of 60 m/s per piece (`EXPLOSION_MAX_DELTA_V`) and its energy per kg

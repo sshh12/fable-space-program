@@ -22,5 +22,13 @@ export const IMPACT_TIME = 0.05;
 export const HYPERVELOCITY_REFERENCE_SPEED = 1000;
 /** Time constant of the rolling resistance of a vessel that rests on a vessel held on the body, s (its rocking dies in about this long). */
 export const REST_ROLLING_TIME = 0.25;
+/**
+ * A member in contact is sent whole (an `outcome`) when its state differs by more than these from what a replica
+ * that steps it alone since its last outcome holds: m, m/s, rad. The reconciliation tolerances of ARCHITECTURE
+ * 13.4, which the client compares with (`TOLERANCE` of src/client/net/replica.ts).
+ */
+export const OUTCOME_POSITION_TOLERANCE = 2e-4;
+export const OUTCOME_VELOCITY_TOLERANCE = 2e-4;
+export const OUTCOME_ANGLE_TOLERANCE = 2e-5;
 /** A blast reaches another vessel of the island when it changes its velocity by at least this much, m/s. */
 export const EXPLOSION_REACH_MIN_DELTA_V = 0.001;

@@ -24,11 +24,12 @@
  *  - an impact that closes faster than `hypervelocitySpeed` is not solved: it is recorded, and the pair is
  *    left alone for the rest of the tick (the damage rules remove what it destroys when the tick is over).
  *
- * The pass keeps NOTHING between ticks: every contact is made again from the state of the sub-step, so an
+ * The pass keeps NOTHING between ticks: every contact is made again from the state of the tick, so an
  * island restored from its codec in the middle of a contact goes on as the one that was never encoded, and
- * a journal replayed on it solves the same contacts. What it keeps during a tick is the record of the tick's
- * impacts per pair (`take`), from which the island applies the damage rules (./damage.ts) once the vessels of
- * the group have finished their steps. A PREDICTING ISLAND DOES NOT ASK THE PASS (ARCHITECTURE 6.4; the reason
+ * a journal replayed on it solves the same contacts. What it keeps during a tick: the pieces of a pair at rest
+ * that can touch in it (found at the first sub-step, their gaps taken again at each), and the record of the
+ * tick's impacts per pair (`take`), from which the island applies the damage rules (./damage.ts) once the
+ * vessels of the group have finished their steps. A PREDICTING ISLAND DOES NOT ASK THE PASS (ARCHITECTURE 6.4; the reason
  * is at `IslandImpl.pairGroups`): contact is the authoritative island's, and reaches a replica as the state of
  * every member that was in it.
  *
@@ -160,6 +161,21 @@ interface Contact {
   /** Closing speed before the solve; an impact when it touches within the sub-step faster than the restitution speed. */
   closing: number;
   impact: boolean;
+}
+
+/** Two pieces of a pair at rest that can touch in a tick: the witness points in the two vessels' own VES, the normal in the first vessel's. */
+interface Seed {
+  pieceA: number;
+  pieceB: number;
+  ax: number;
+  ay: number;
+  az: number;
+  bx: number;
+  by: number;
+  bz: number;
+  nx: number;
+  ny: number;
+  nz: number;
 }
 
 /** Fill a body from a run between the force evaluation and the integration of a sub-step: the state plus what the forces add in it. */
@@ -335,11 +351,15 @@ export function makePairPass(rules: UniverseRules): PairPass {
   let logTick = NaN;
   const log = new Map<string, PairImpacts>();
   const spent = new Set<string>();
+  /** The pieces of a pair at rest that can touch in the tick under way (`solve`): made in the tick, gone with it. */
+  const seeds = new Map<string, Seed[]>();
+  const hitOf = newPairHit();
   const atTick = (tick: number): void => {
     if (tick === logTick) return;
     logTick = tick;
     log.clear();
     spent.clear();
+    seeds.clear();
   };
   const contacts: Contact[] = [];
 
@@ -499,10 +519,66 @@ export function makePairPass(rules: UniverseRules): PairPass {
       const dz = bodyB.z - oz - (mb[6]! * bodyB.cx + mb[7]! * bodyB.cy + mb[8]! * bodyB.cz) + (ma[6]! * bodyA.cx + ma[7]! * bodyA.cy + ma[8]! * bodyA.cz);
       relPoseOf(ma, mb, dx, dy, dz, pose);
       for (let i = 0; i < 9; i++) attitude[i] = ma[i]!;
-      walkPairs(A, B, pose, C * h + CONTACT_REACH, (hit) => {
-        contacts.push(contactOf(A, B, hit, attitude, false));
-        return C * h + CONTACT_REACH;
-      });
+      const reach = C * h + CONTACT_REACH;
+      if (C * TICK <= CONTACT_SLOP && runA !== null && runB !== null) {
+        // Two FREE vessels that move less than the slop in the whole tick (a pair at rest in free fall, a docking
+        // approach): the pieces that can touch in the tick are found ONCE, at the first sub-step that asks, each
+        // with its two witness points (fixed in their vessels) and its normal (fixed in A); every sub-step of the
+        // tick takes each pair of pieces' gap from the poses it has then. (The distance query is nine tenths of
+        // what a pair in contact costs; over a travel of the slop the witness points of curved pieces move by
+        // micrometres.) NOT a vessel that lies on one held on the body: under its weight the one contact point of
+        // two flat faces must be found again at every sub-step, or it rocks on a point that stands still for a
+        // tick and does not come to rest (measured: the capsule on the station body never slept).
+        let list = seeds.get(key);
+        if (list === undefined) {
+          const far = C * TICK + CONTACT_REACH;
+          const found: Seed[] = [];
+          walkPairs(A, B, pose, far, (hit) => {
+            const R = pose.R;
+            const ex = hit.bx - pose.tx;
+            const ey = hit.by - pose.ty;
+            const ez = hit.bz - pose.tz;
+            found.push({
+              pieceA: hit.pieceA,
+              pieceB: hit.pieceB,
+              ax: hit.ax,
+              ay: hit.ay,
+              az: hit.az,
+              bx: R[0]! * ex + R[3]! * ey + R[6]! * ez,
+              by: R[1]! * ex + R[4]! * ey + R[7]! * ez,
+              bz: R[2]! * ex + R[5]! * ey + R[8]! * ez,
+              nx: hit.nx,
+              ny: hit.ny,
+              nz: hit.nz,
+            });
+            return far;
+          });
+          list = found;
+          seeds.set(key, list);
+        }
+        const R = pose.R;
+        for (const s of list) {
+          // B's witness point in A's VES at this sub-step, and the gap along the pair's normal.
+          hitOf.pieceA = s.pieceA;
+          hitOf.pieceB = s.pieceB;
+          hitOf.ax = s.ax;
+          hitOf.ay = s.ay;
+          hitOf.az = s.az;
+          hitOf.bx = R[0]! * s.bx + R[1]! * s.by + R[2]! * s.bz + pose.tx;
+          hitOf.by = R[3]! * s.bx + R[4]! * s.by + R[5]! * s.bz + pose.ty;
+          hitOf.bz = R[6]! * s.bx + R[7]! * s.by + R[8]! * s.bz + pose.tz;
+          hitOf.nx = s.nx;
+          hitOf.ny = s.ny;
+          hitOf.nz = s.nz;
+          hitOf.dist = (hitOf.bx - s.ax) * s.nx + (hitOf.by - s.ay) * s.ny + (hitOf.bz - s.az) * s.nz;
+          if (hitOf.dist <= reach) contacts.push(contactOf(A, B, hitOf, attitude, false));
+        }
+      } else {
+        walkPairs(A, B, pose, reach, (hit) => {
+          contacts.push(contactOf(A, B, hit, attitude, false));
+          return reach;
+        });
+      }
       if (contacts.length === 0) return;
       // The order of the solve: by part index, then by piece (ARCHITECTURE 7.4: a fixed order).
       contacts.sort((p, q) => p.partA - q.partA || p.partB - q.partB || p.pieceA - q.pieceA || p.pieceB - q.pieceB);
