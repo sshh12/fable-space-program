@@ -144,6 +144,8 @@ describe('the vertical slice: combined shape, host stack', () => {
     client.connect();
     report.connectMs = await client.untilOnline(15_000);
 
+    // (Online is the welcome; the pilot's clock needs the first time-sync answer as well: run of 2026-12-03 16:22Z read it one message early.)
+    await until('the client reads its clock', () => client.tickNow() !== null, 5_000, 10);
     // The script, recorded for a start a little ahead of the live clock; then the craft on its pad.
     let startTick = Math.ceil((client.tickNow()! + 75 * TICKS_PER_SECOND) / 4) * 4;
     const reference = await recordScript(startTick);
