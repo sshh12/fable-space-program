@@ -65,10 +65,46 @@ import type { ResolutionProfile } from '@/render/core/quality';
 import type { GraphicsChange, GraphicsHost, GraphicsView } from '@/shell';
 import { createCalibrationRunner, type CalibrationRunner, type CalibrationRunnerDeps } from './calibration';
 
+/**
+ * WHAT THE PROFILE'S START WAITS FOR THAT NEEDS NOTHING OF THE FEATURES, begun by the page as soon as its canvas
+ * has its size (game.ts, right after the render core is made): the quality table, and the canvas's size once it
+ * has stood for the table's settle time (half a second). Run c10 began both after the last feature's start and
+ * waited 0.57 s there, in front of the first frame; begun beside the features' starts they are in when the
+ * starts are. `from` and `settledAt` are the page's clock, ms (`settledAt` null until the size has settled).
+ */
+export interface PreparedGraphics {
+  table: Promise<QualityTable>;
+  displayPx: Promise<[number, number]>;
+  from: number;
+  settledAt: number | null;
+}
+
+const settleClock = { now: () => performance.now(), wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) };
+
+export function prepareAppGraphics(canvas: HTMLCanvasElement): PreparedGraphics {
+  const table = fetch('/defs/render/quality.json').then(async (res) => parseQualityTable(await res.json()));
+  const prepared: PreparedGraphics = {
+    table,
+    // The final canvas size: a profile is solved for a canvas, and a record made for a smaller one is solved again inside `startGraphics`.
+    displayPx: table.then((t) => whenCanvasSettled(() => [canvas.width, canvas.height], t.canvas, settleClock)).then((px) => {
+      prepared.settledAt = performance.now();
+      return px;
+    }),
+    from: performance.now(),
+    settledAt: null,
+  };
+  // (Awaited by `startAppGraphics`, which reports a failure; until then neither may be an unhandled rejection.)
+  prepared.table.catch(() => undefined);
+  prepared.displayPx.catch(() => undefined);
+  return prepared;
+}
+
 export interface AppGraphicsDeps {
   gpu: GpuHandle;
   canvas: HTMLCanvasElement;
   renderer: CoreRenderer;
+  /** The table and the settled canvas, asked for ahead (`prepareAppGraphics`). */
+  prepared: PreparedGraphics;
   reportError(message: string): void;
   /** What the calibration's host needs of the game (calibration.ts): the definitions, the height authority, a session per shot, the page's tiles. */
   shots: Pick<CalibrationRunnerDeps, 'defs' | 'terrain' | 'makeSession' | 'tiles' | 'packs' | 'fetch'>;
@@ -145,15 +181,15 @@ function pageStorage(): KeyValueStore | null {
 export async function startAppGraphics(deps: AppGraphicsDeps): Promise<AppGraphics> {
   const { canvas, renderer } = deps;
   const quality = coreOf(renderer.context).quality;
-  const table: QualityTable = parseQualityTable(await (await fetch('/defs/render/quality.json')).json());
+  const table: QualityTable = await deps.prepared.table;
   const settings = (): ReturnType<typeof quality.settings> => quality.settings();
   const setQuality = (profile: ResolutionProfile): Promise<void> => {
     if (!renderer.setQuality) throw new Error('graphics: this renderer takes no quality profile');
     return renderer.setQuality(profile);
   };
-  // The final canvas size first: a profile is solved for a canvas, and a record made for a smaller one is solved again inside `startGraphics`.
-  const clock = { now: () => performance.now(), wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) };
-  let displayPx = await whenCanvasSettled(() => [canvas.width, canvas.height], table.canvas, clock);
+  // The final canvas size first (asked for ahead: `prepareAppGraphics`).
+  const clock = settleClock;
+  let displayPx = await deps.prepared.displayPx;
 
   // What the gate found (the adapter's key, its traits, its class, the browser and the display, `?safe=1`). A page
   // that was loaded without the gate's script states the same from the device it has.

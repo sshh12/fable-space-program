@@ -34,6 +34,41 @@ describe('frame timings', () => {
     expect(Object.keys(s.stages).sort()).toEqual([...FRAME_STAGES].sort());
   });
 
+  it("books the scripted pilot's time to the pilot, out of the simulation's span it ran inside; the frame's total is what it was", () => {
+    const t = createFrameTimings();
+    // A frame whose advance took 3 ms, of which the pilot's two control ticks and its look after the frame 1.2 ms.
+    t.begin();
+    now += 3;
+    t.mark('sim');
+    t.shift('sim', 'pilot', 1.2);
+    now += 2;
+    t.mark('render');
+    t.end(0, () => 'piloted');
+    // A player's frame: nothing to move.
+    t.begin();
+    now += 1.8;
+    t.mark('sim');
+    t.shift('sim', 'pilot', 0);
+    t.end(1, () => 'by hand');
+    const slow = t.slowest();
+    expect(slow[0]!.stages.sim).toBeCloseTo(1.8, 9);
+    expect(slow[0]!.stages.pilot).toBeCloseTo(1.2, 9);
+    expect(slow[0]!.total).toBeCloseTo(5, 9);
+    expect(slow[1]!.stages.sim).toBeCloseTo(1.8, 9);
+    expect(slow[1]!.stages.pilot).toBe(0);
+    expect(t.stats().stages.pilot.max).toBeCloseTo(1.2, 9);
+    // Never more than the stage holds, and never a negative time.
+    t.begin();
+    now += 0.5;
+    t.mark('sim');
+    t.shift('sim', 'pilot', 2);
+    t.shift('sim', 'pilot', -1);
+    t.end(2, () => 'over-stated');
+    const last = t.slowest().find((f) => f.frame === 2)!;
+    expect(last.stages.sim).toBe(0);
+    expect(last.stages.pilot).toBeCloseTo(0.5, 9);
+  });
+
   it('counts a feature that did not run in a frame as zero for that frame', () => {
     const t = createFrameTimings();
     frame(t, 0, 3, [['cockpit', 'compute', 2]]);

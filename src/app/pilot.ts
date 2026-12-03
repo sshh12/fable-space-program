@@ -26,18 +26,27 @@ export interface PilotDriver {
   readonly onControlTick: (() => void) | undefined;
   /** Called once per frame after the advance: disengages when the pilot is done or has given up. */
   afterFrame(): { finished: boolean };
+  /**
+   * Main-thread time of the pilot since the last call, ms: its control ticks (each a `peek()`, which builds a
+   * snapshot, and the pilot's update) and its look after the frame. The frame's timer books it to the pilot,
+   * not to the simulation it ran inside (timing.ts `pilot`).
+   */
+  takeMs(): number;
 }
 
 export function createPilotDriver(defs: DefLibrary, sim: LocalSession): PilotDriver {
   let pilot: MissionPilot | null = null;
   let engaged = false;
   let prevUt = 0;
+  let spentMs = 0;
 
   const tick = (): void => {
     if (!engaged || !pilot) return;
+    const t0 = performance.now();
     const s = sim.peek();
     sim.setControls(pilot.update(s, sim.commands, s.simUt - prevUt));
     prevUt = s.simUt;
+    spentMs += performance.now() - t0;
   };
 
   return {
@@ -62,12 +71,19 @@ export function createPilotDriver(defs: DefLibrary, sim: LocalSession): PilotDri
     },
     afterFrame() {
       if (!engaged || !pilot) return { finished: false };
+      const t0 = performance.now();
       const s = sim.peek();
+      spentMs += performance.now() - t0;
       if (pilot.done || pilot.failure !== null || s.mission.failed) {
         engaged = false;
         return { finished: true };
       }
       return { finished: false };
+    },
+    takeMs() {
+      const ms = spentMs;
+      spentMs = 0;
+      return ms;
     },
   };
 }

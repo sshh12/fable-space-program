@@ -16,7 +16,8 @@ import { diagnosticsOf } from '@/session';
 import type { FlightEnd } from '@/shell';
 import { bodyAngularRadius, discInFrame, projectToFrame } from './framing';
 import type { PictureStop, PictureStopHit } from './pictureStops';
-import type { BootTimeline, Game } from './game';
+import type { IntakeStats } from '@/terrain/intake';
+import type { BootTimeline, Game, LongInterval } from './game';
 import type { LoadingReport } from './loading';
 import type { FrameBreakdown, FrameStage, FrameTrace, WindowStats } from './timing';
 
@@ -130,6 +131,12 @@ export interface AppDebug {
   frameLights(): { kind: string; intensity: number; distance: number; range: number }[];
   /** Ids of the render features that report work in progress (`isIdle()` false): what `window.__test.isIdle()` waits for. */
   busyFeatures(): string[];
+  /** Ids of the render features whose start is not over yet (the menu path starts some behind its first frame): `window.__test.isIdle()` waits for them too. */
+  starting(): string[];
+  /** The frames that came late (a display interval of 33 ms or more) with what the page knows of each wait (game.ts `LongInterval`); the latest 512, each with its time on the page's clock. */
+  longIntervals(): LongInterval[];
+  /** The height authority's intake (`terrain.diagnostics().intake`): its slices, what they took up, the most one took; null when the authority was given no turn. */
+  terrainIntake(): IntakeStats | null;
   /** The terrain feature's streaming counters and per-body selection (fading tiles, deepest level, nodes). */
   terrainStats(): {
     stream: Record<string, number>;
@@ -202,7 +209,8 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     state: () => structuredClone(game.snapshot()),
     milestones: () => structuredClone(game.snapshot().milestones),
     // Idle: nothing of the renderer's is under way, and at a frozen start the camera stands (request lead-6).
-    isIdle: () => game.renderer.isIdle() && game.cameraRest().atRest,
+    // (A feature that has not started yet is work in progress: the renderer does not know of it until its start is over.)
+    isIdle: () => game.starting().length === 0 && game.renderer.isIdle() && game.cameraRest().atRest,
     perf: () => game.renderer.perfSnapshot(),
     resetPerf: () => {
       game.renderer.resetPerf();
@@ -410,7 +418,10 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
         distance: Math.hypot(l.posRelCam.x, l.posRelCam.y, l.posRelCam.z),
         range: l.range,
       })),
-    busyFeatures: () => game.features.list.filter((f) => f.isIdle !== undefined && !f.isIdle()).map((f) => f.id),
+    busyFeatures: () => game.busyFeatures(),
+    starting: () => game.starting(),
+    longIntervals: () => game.longIntervals(),
+    terrainIntake: () => game.terrain.diagnostics().intake,
     terrainStats: () => {
       const t = game.features.terrain.debug.stats();
       return {

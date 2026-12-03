@@ -1,0 +1,200 @@
+/**
+ * THE MENU'S LEGS, FRAME BY FRAME ("the page never stalls": no display interval of 33 ms or more from the title's
+ * key to control on the pad; requests app-integration-33 and terrain-core-5): by keyboard from the title - the hub,
+ * "Choose a craft", "Choose a pad", the briefing, the launch key, the transit, the hand-over - at 2560 x 1440 with
+ * the renderer pinned (`&scale=1&governor=off`), under the GPU lock. The key is pressed as soon as it is offered,
+ * so the home bodies' heights arrive in the first leg.
+ *
+ * EVERY INTERVAL OF 33 ms OR MORE IS NAMED BY WHAT THE PAGE SAYS OF IT (src/app/game.ts `longIntervals`: read by
+ * the frame loop in the frame that came late): what the height authority's source answered in the interval and
+ * what its intake held (`terrain.diagnostics().intake`), the model textures whose loads ended, the shader work
+ * that ended, the shell's screen and whether this is its first frame, the frame function before it; and by what
+ * the browser says: Chrome's long-animation-frame record of the frame (its part before the rendering, its
+ * callbacks, its style and layout, the scripts of 5 ms or more) and what the device was asked to make in the
+ * interval (shader modules, pipelines, textures: menuDriver.ts `recordGpuMade`).
+ *
+ * ON THE DEV SERVER:        node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/legs.perf.spec.ts --project=perf
+ * ON THE PRODUCTION PAGE:   STACK_NAME=fsp-app-integration-1 node tools/dev/heavy.mjs --class=gpu -- npm run stack -- --page=build --shape=split -- npx playwright test tests/browser/app/legs.perf.spec.ts --project=perf
+ *                           (`LEGS_LINK_MBIT=50` puts the cold start's link in front of the page; `LEGS_QUERY` adds switches of the page.)
+ *
+ * Record: out/app-integration-1/legs-<dev|production>[-<LEGS_RUN>].json. Nothing here asserts a time but the one
+ * line it is there for (soft: the legs are reported whole either way).
+ */
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { LongInterval } from '../../../src/app/game';
+import { assertDiscreteGpu, expect, measureHarnessClock, openPage, saveScreenshot, test, withGpuLock } from '../harness';
+import { gpuMadeBetween, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, waitMain, watchMainThread, type LongFrame } from './menuDriver';
+
+test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
+test.setTimeout(20 * 60_000);
+
+const RUN = (process.env.LEGS_RUN ?? '').replace(/[^A-Za-z0-9]+/g, '-');
+const PRODUCTION = !!process.env.STACK_URL;
+const LINK_MBIT = Number(process.env.LEGS_LINK_MBIT ?? 0);
+
+interface Leg {
+  leg: string;
+  frames: number;
+  median: number;
+  longest: number;
+  of33: number;
+  /** Tasks of 50 ms or more in the leg (ms since its beginning). */
+  tasks: { at: number; ms: number }[];
+  long: Named[];
+}
+
+/** One interval of 33 ms or more with everything said of it. */
+interface Named {
+  /** Seconds into the leg. */
+  atS: number;
+  ms: number;
+  /** The causes this interval shows, in words; empty = nothing of the page accounts for it. */
+  causes: string[];
+  page: LongInterval;
+  /** Chrome's record of the frame, when it kept one (frames of 50 ms or more). */
+  browser: LongFrame | null;
+  /** What the device was asked to make in the interval. */
+  made: string[];
+}
+
+const mb = (bytes: number): string => (bytes / 1e6).toFixed(1);
+
+/** The causes an interval shows of itself, most telling first. */
+function causesOf(l: LongInterval, made: readonly string[], browser: LongFrame | null): string[] {
+  const out: string[] = [];
+  const answers = l.heights.answered - l.heights.answeredBefore;
+  if (answers > 0 || (l.intake !== null && l.intake.waiting + l.intake.open > 0)) {
+    out.push(`the heights: ${answers} answers (${mb(l.heights.bytes - l.heights.bytesBefore)} MB) arrived in the interval${l.intake ? `; the intake had ${l.intake.waiting} waiting and ${l.intake.open} being taken up, ${l.intake.slices} slices so far, the longest ${l.intake.longestSliceTiles} tiles` : '; NO INTAKE (the authority was given no turn)'}`);
+  }
+  if (l.framesOnScreen !== null && l.framesOnScreen <= 1) out.push(`the first frame of the screen "${l.screen}"`);
+  const textures = l.textures.pendingBefore - l.textures.pending;
+  if (textures > 0 || l.textures.total > l.textures.totalBefore) out.push(`model textures: ${Math.max(0, textures)} loads ended, ${l.textures.total - l.textures.totalBefore} asked for (${l.textures.pending} outstanding)`);
+  if (l.shaders.pendingBefore !== l.shaders.pending || l.shaders.total > l.shaders.totalBefore) out.push(`shader work: ${l.shaders.total - l.shaders.totalBefore} begun, ${l.shaders.pendingBefore} outstanding before and ${l.shaders.pending} after`);
+  if (made.length > 0) out.push(`the device was asked for ${made.length} thing(s): ${made.slice(0, 6).join('; ')}${made.length > 6 ? `; and ${made.length - 6} more` : ''}`);
+  if (l.previousFrameMs >= 8) out.push(`the frame function before it took ${l.previousFrameMs.toFixed(1)} ms`);
+  const scripts = browser?.scripts.filter((s) => s.ms >= 5) ?? [];
+  if (scripts.length > 0) out.push(`scripts: ${scripts.map((s) => `${s.ms.toFixed(0)} ms ${s.source}`).join('; ')}`);
+  return out;
+}
+
+test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more from the title\'s key to control on the pad, named', async ({ page }) => {
+  await recordGpuMade(page, { textures: true });
+  if (LINK_MBIT > 0) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, downloadThroughput: ((LINK_MBIT * 1e6) / 8) | 0, uploadThroughput: ((LINK_MBIT * 1e6) / 8) | 0, latency: 20 });
+  }
+  const extra = process.env.LEGS_QUERY ?? '';
+  const query = `mute=1&scale=1&governor=off${extra ? `&${extra}` : ''}`;
+  const legs: Leg[] = [];
+  let clock = { p50: 0, hz: 0 };
+  let intakeAtEnd: unknown = null;
+  let delivery: unknown = null;
+
+  await withGpuLock(async () => {
+    // `ready` resolves when the title offers its key.
+    await openPage(page, `/?${query}`, { timeoutMs: 600_000 });
+    await assertDiscreteGpu(page);
+
+    /** Begin a leg: the watch of the main thread, and the page's clock. */
+    const begin = async (): Promise<number> => {
+      await watchMainThread(page);
+      return page.evaluate(() => performance.now());
+    };
+    /** End a leg: its intervals, each of 33 ms or more named. */
+    const end = async (leg: string, from: number): Promise<void> => {
+      const m = await mainThreadSince(page);
+      const { to, long } = await page.evaluate(() => ({ to: performance.now(), long: window.__app!.longIntervals() }));
+      const made = await gpuMadeBetween(page, from, to);
+      const sorted = [...m.intervals].sort((a, b) => a - b);
+      const named: Named[] = long
+        .filter((l) => l.at > from && l.at <= to)
+        .map((l) => {
+          // Chrome's record of the frame this callback ran in: the one whose span holds the callback's moment.
+          const browser = m.longFrames.find((f) => from + f.at <= l.at + 1 && from + f.at + f.ms >= l.at - 1) ?? null;
+          const madeIn = made.filter((x) => x.at > l.at - l.ms && x.at <= l.at).map((x) => x.line);
+          return { atS: Number(((l.at - from) / 1000).toFixed(2)), ms: Number(l.ms.toFixed(1)), causes: causesOf(l, madeIn, browser), page: l, browser, made: madeIn };
+        });
+      const row: Leg = { leg, frames: m.intervals.length, median: Number((sorted[Math.floor(sorted.length / 2)] ?? 0).toFixed(2)), longest: Number((sorted[sorted.length - 1] ?? 0).toFixed(1)), of33: m.intervals.filter((ms) => ms >= 33).length, tasks: m.tasks, long: named };
+      legs.push(row);
+      console.log(`legs: ${leg}: ${row.frames} frames, median ${row.median} ms, the longest ${row.longest} ms, ${row.of33} of 33 ms or more; tasks of 50 ms or more: ${row.tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join(', ') || 'none'}`);
+      for (const n of named) {
+        console.log(`legs:   ${n.ms} ms at ${n.atS} s (frame ${n.page.frame}, screen "${n.page.screen}"): ${n.causes.join(' | ') || 'NOTHING OF THE PAGE ACCOUNTS FOR IT'}`);
+        if (n.browser) console.log(`legs:     the browser's record: ${longFrameLine(n.browser)}`);
+      }
+      // (An interval the page's loop did not log: counted by the loop's list and absent from `longIntervals` only if the log's ring turned over.)
+      if (named.length !== row.of33) console.log(`legs:   (${row.of33} intervals of 33 ms or more by the loop's list, ${named.length} in the page's log of them)`);
+    };
+
+    let from = await begin();
+    await key(page, 'Enter', 'hub/play');
+    await key(page, 'Enter', 'deploy/vehicle');
+    await heroSettled(page);
+    await end('title to "Choose a craft" (the turntable)', from);
+    await saveScreenshot(page, 'app-integration-1', `legs${RUN ? `-${RUN}` : ''}-${PRODUCTION ? 'production' : 'dev'}-1-craft`);
+
+    from = await begin();
+    await key(page, 'Enter', 'deploy/pad');
+    await heroSettled(page);
+    await end('"Choose a craft" to "Choose a pad"', from);
+
+    from = await begin();
+    await key(page, 'Enter', 'deploy/briefing');
+    await heroSettled(page);
+    await end('"Choose a pad" to the briefing', from);
+
+    from = await begin();
+    await page.keyboard.press('Enter');
+    await waitMain(page, 'transit', 30_000);
+    await waitMain(page, 'flight', 180_000);
+    await page.waitForFunction(() => !window.__app!.viewBlending(), undefined, { timeout: 20_000 });
+    await end('the launch key, the transit, the hand-over (control on the pad)', from);
+    await saveScreenshot(page, 'app-integration-1', `legs${RUN ? `-${RUN}` : ''}-${PRODUCTION ? 'production' : 'dev'}-4-pad`);
+    expect((await hooks(page)).flown, 'the shell named the craft that is flown').not.toBeNull();
+
+    intakeAtEnd = await page.evaluate(() => window.__app!.terrainIntake());
+    delivery = await page.evaluate(() => {
+      const d = window.__delivery?.() ?? null;
+      return d === null ? null : { kind: d.kind, reader: d.reader, heights: d.heights, bootPack: d.bootPack };
+    });
+    // The page's frame clock without the game's load (a pacing line is judged against a nominal clock).
+    const c = await measureHarnessClock(page);
+    clock = { p50: c.p50, hz: c.hz };
+  });
+
+  const git = (args: string): string => {
+    try {
+      return execSync(`git ${args}`, { encoding: 'utf8' }).trim();
+    } catch {
+      return '';
+    }
+  };
+  const errors = await page.evaluate(() => [...window.__test!.errors]);
+  const record = {
+    when: new Date().toISOString(),
+    page: PRODUCTION ? 'the local stack (production build; its client is built from the working tree)' : 'the dev server (a snapshot of HEAD)',
+    link: LINK_MBIT > 0 ? `${LINK_MBIT} Mbit/s, 20 ms` : 'the local link',
+    viewport: '2560 x 1440',
+    query,
+    tree: { commit: git('rev-parse --short=8 HEAD'), modified: git('status --short --untracked-files=no').split('\n').filter((l) => l.trim() !== '').map((l) => l.trim()) },
+    clock,
+    intakeAtEnd,
+    delivery,
+    legs,
+    errors,
+  };
+  const out = path.resolve('out', 'app-integration-1');
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, `legs-${PRODUCTION ? 'production' : 'dev'}${RUN ? `-${RUN}` : ''}.json`), JSON.stringify(record, null, 2));
+  console.log(`legs: the harness clock ${clock.p50.toFixed(2)} ms (${clock.hz.toFixed(2)} Hz); the intake at the end: ${JSON.stringify(intakeAtEnd)}; the tree ${record.tree.commit}${record.tree.modified.length > 0 ? ` with ${record.tree.modified.length} tracked file(s) modified beyond it` : ''}`);
+
+  expect.soft(errors, 'no error on the page').toEqual([]);
+  // THE LINE OF REQUEST app-integration-33: with a turn given, the height authority has an intake and no slice of
+  // it is larger than the stated one.
+  const intake = intakeAtEnd as { longestSliceBytes: number; sliceBytes: number } | null;
+  expect.soft(intake, 'the height authority has an intake (the page gave it a turn)').not.toBeNull();
+  if (intake) expect.soft(intake.longestSliceBytes, 'no slice of the intake is larger than the stated one').toBeLessThanOrEqual(intake.sliceBytes);
+  for (const l of legs) expect.soft(l.of33, `no display interval of 33 ms or more: ${l.leg} (the longest ${l.longest} ms)`).toBe(0);
+});

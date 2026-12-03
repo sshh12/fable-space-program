@@ -25,6 +25,12 @@
  * the game begins. Before the first frame the loop waits for `renderer.warm()`: the pipelines the core and the
  * features started ahead exist by then (the loading screen counts them), so the first frames compile none.
  *
+ * THE STARTS ARE STAGED ON THE MENU PATH (stagedStart.ts, startStages.ts; the cold start's T1): the features the
+ * title's picture is drawn with - terrain, ocean, sky, atmosphere - start before the first frame, side by side,
+ * and the first frame waits for THEIR pipelines alone; the craft, the pads, the effects, the cabin and the map
+ * start behind it, one at a time with a frame between two, and the title's key waits for all of them. The
+ * direct path starts every feature before its first frame, one after the other, as its pages were recorded.
+ *
  * Two test facilities live in the loop and write no simulation state: picture stops (pictureStops.ts: the
  * simulation is held in the frame a named moment of the flight is reached, until the spec has its pictures)
  * and frame-exact capture (`renderExact`: the render core renders exactly N of this file's frames at the fixed
@@ -46,17 +52,19 @@ import type { Quat } from '@/core/math/quat';
 import { shouldGuardUnload, type BootProgress, type SettingsHost } from '@/shell';
 import type { ExactFrame } from '@/core/contracts/testApi';
 import { createFlightController, createInputSystem, DEFAULT_BINDINGS, installUnloadGuard, keyHelpEntries, keyLabel, type FlightController, type InputSystem } from '@/input';
+import { cockpitLayouts } from '@/render/cockpit';
 import { coreOf, createRenderer, type CoreRenderer } from '@/render/core';
 import { createSession } from '@/session';
 import { DEFAULT_STREAMER_OPTIONS } from '@/render/terrain';
 import { createTerrainProvider, type TerrainAuthority } from '@/terrain';
+import type { IntakeStats } from '@/terrain/intake';
 import { createHud, createMfdPainter, createNavballRenderer, HUD_OBSTACLE_SELECTOR, type HudImpl, type NavballRendererImpl } from '@/ui';
 import { runToRest } from './cameraRest';
 import type { Delivery } from './delivery';
-import { timedFeature } from './featureTiming';
+import { rankedOrder, timedFeature } from './featureTiming';
 import { createGameFeatures, type GameFeatures } from './features';
 import { createGpuBallast, type GpuBallast } from './ballast';
-import { startAppGraphics, type AppGraphics } from './graphics';
+import { prepareAppGraphics, startAppGraphics, type AppGraphics } from './graphics';
 import { holdHomeHeights, homeTerrainBodies, type HomeHeights } from './homeHeights';
 import type { LoadingReport, LoadingScreen, StepProgress } from './loading';
 import { createMenuHost, type MenuHost } from './menu';
@@ -66,7 +74,9 @@ import { createPictureStops, type PictureStop, type PictureStopHit } from './pic
 import { seatName } from './seat';
 import { createPilotDriver, type PilotDriver } from './pilot';
 import type { AppSettings } from './settings';
+import { stageStarts, type StartStage } from './stagedStart';
 import { createStatusLine } from './statusLine';
+import { taskTurn } from './taskTurn';
 import { createFrameTimings, type FrameTimings } from './timing';
 
 /** Longest frame step handed to the simulation and the presentation, s (ARCHITECTURE 5). */
@@ -111,20 +121,63 @@ const NO_MAP: MapUpdateResult = { consumed: false };
 const count = (n: number): string => Math.round(n).toLocaleString('en-US');
 
 /**
- * The boot on the page's clock (ms since the navigation): the render core's making, each feature's start in the
- * order they are started (one after the other: `Renderer.addFeature` awaits a start) with the shader modules it
- * created and how many were still compiling when it was over, the graphics profile's start, the wait for the
- * pipelines made ahead (`renderer.warm()`), the first frame, the moment the key is offered, and the shader
- * modules created and compiling at each change (`[ms, created, compiling]`).
+ * The boot on the page's clock (ms since the navigation): the render core's making; each feature's start with
+ * its stage - 'first': before the first frame (the menu path: the title's picture's features, side by side, so
+ * their windows overlap; the direct path: every feature, one after the other), 'behind': behind the first frame,
+ * one at a time - with the shader modules created in its window (side by side: by whoever) and how many were
+ * still compiling when it was over; the boot pack (asked for, with the reader); the graphics profile (the table
+ * and the canvas's settle begun at `from`, beside the starts; the canvas settled; the profile applied by `to`);
+ * the wait for the pipelines made ahead of the first frame (`renderer.warm()` of what has started by then); the
+ * first frame; the starts behind it from the first to the last; the moment the key is offered; the shader
+ * modules created and compiling at each change (`[ms, created, compiling]`); and THE DISPLAY'S FRAME INTERVALS
+ * from the first frame until FRAMES_AFTER_KEY_MS after the key is offered (`[the frame's time, its interval]`).
  */
 export interface BootTimeline {
   core: { from: number; to: number; shaderModules: number };
-  features: { id: string; package: string; from: number; to: number; shaderModules: number; compilingAtEnd: number }[];
-  graphics: { from: number; to: number } | null;
+  features: { id: string; package: string; stage: StartStage; from: number; to: number; shaderModules: number; compilingAtEnd: number }[];
+  bootPack: { from: number; to: number } | null;
+  graphics: { from: number; settledAt: number | null; to: number } | null;
   warm: { from: number; to: number } | null;
   firstFrame: number | null;
+  behind: { from: number; to: number } | null;
   play: number | null;
   compilations: [number, number, number][];
+  frames: [number, number][];
+}
+/** How long after the key is offered the boot's timeline keeps the display's frame intervals, ms (the home bodies' heights are asked for at the offer). */
+const FRAMES_AFTER_KEY_MS = 6000;
+
+/** A display interval counts as long from here, ms (two periods of a 60 Hz display: a frame the display showed twice). */
+export const LONG_INTERVAL_MS = 33;
+/** Long intervals kept (the latest). */
+const LONG_INTERVALS = 512;
+
+/**
+ * A FRAME THAT CAME LATE, WITH WHAT THE PAGE KNOWS OF THE WAIT ("the page never stalls": no display interval of
+ * 33 ms or more; requests app-integration-33 and terrain-core-5). Noted by the frame loop at the beginning of the
+ * late frame, from counters it reads every frame: `...Before` is the value at the end of the frame before, the
+ * other the value now, so their difference is what happened in the interval.
+ */
+export interface LongInterval {
+  /** Frames presented before this one. */
+  frame: number;
+  /** The frame's time on the page's clock (the callback's time stamp), ms. */
+  at: number;
+  /** The display's interval that ended with this frame, ms. */
+  ms: number;
+  /** The menu's screen (the shell's state in its own words; null on the direct path) and the frames it has been on the page (1 = this is its first frame). */
+  screen: string | null;
+  framesOnScreen: number | null;
+  /** What the height authority asked of its source and what the source has answered (reads and bytes). */
+  heights: { asked: number; answeredBefore: number; answered: number; bytesBefore: number; bytes: number };
+  /** The height authority's intake now (`terrain.diagnostics().intake`); null when the authority was given no turn. */
+  intake: IntakeStats | null;
+  /** Model textures: loads outstanding and loads begun so far. */
+  textures: { pendingBefore: number; pending: number; totalBefore: number; total: number };
+  /** Shader modules and pipelines created ahead: outstanding, and begun so far. */
+  shaders: { pendingBefore: number; pending: number; totalBefore: number; total: number };
+  /** Main-thread time of the frame function before this one, ms. */
+  previousFrameMs: number;
 }
 
 export interface GameDeps {
@@ -194,8 +247,14 @@ export interface Game {
   readonly graphics: AppGraphics | null;
   /** The GPU ballast of a page that asked for one (`&ballast=`); null otherwise. */
   readonly ballast: GpuBallast | null;
-  /** What still loads behind the picture now: the render features that are not idle, by id, and the home bodies' heights still asked for. */
+  /** What still loads behind the picture now: the render features that have not started yet (`starting <id>`) or are not idle, by id, and the home bodies' heights still asked for. */
   arriving(): string[];
+  /** Ids of the render features whose start is not over yet (the menu path starts some behind its first frame); empty from then on. */
+  starting(): string[];
+  /** Ids of the started render features that report work in progress (`isIdle()` false). */
+  busyFeatures(): string[];
+  /** The frames that came late, the latest 512 (`LongInterval`). */
+  longIntervals(): LongInterval[];
   /** Latest presented snapshot and camera. */
   snapshot(): SimSnapshot;
   camera(): CameraState;
@@ -293,15 +352,23 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   let shellTicking = false;
   /** Whether the HUD was shown when the flight menu opened over the flight (it is hidden under the menu and comes back as it was); null while no flight menu is open. */
   let hudUnderMenu: boolean | null = null;
+  /** A step of the boot as a user-timing measure, `app.boot.<step>`, from `from` (the page's clock) to now: the cold-start spec reads them into its record. */
+  const bootStep = (name: string, from: number): void => void performance.measure(`app.boot.${name}`, { start: from, end: performance.now() });
+  const gameFrom = performance.now();
   makeMenu();
+  if (deps.menu) bootStep('the shell (the title is on the page)', gameFrom);
   /** The graphics profile and the Settings screen's model (menu path; graphics.ts). */
   let graphics: AppGraphics | null = null;
-  // THE BOOT PACK, NOW (request app-integration-26, item 1): the title is on the page (or this is the direct
-  // path), so its megabytes share the link with nothing the title waits for, and the page's one reader has it
-  // BEFORE the terrain feature starts its workers (`featureInit` waits for it), which then read from it what it
-  // holds. A pack that is not the stated one fails the boot there, with its word.
+  // THE BOOT PACK (request app-integration-26, item 1): asked for by the boot as soon as the page knows where its
+  // data comes from (boot.ts: beside the definitions; `begin()` here is that same request), and with the page's
+  // one reader BEFORE the terrain feature reads anything: the feature's start waits for it at its first step
+  // (features.ts `readerReady`), and ONLY the terrain's - every other start runs beside the pack's download
+  // (run c10: all nine waited 1.4 s for it). A pack that is not the stated one fails the boot there, with its word.
+  const bootPackFrom = performance.now();
   const bootPackIn = deps.delivery.begin();
   bootPackIn.catch(() => undefined);
+  /** A turn of the page's event loop (taskTurn.ts): for the height authority's intake, and between the beginnings of two starts. */
+  const turn = taskTurn();
 
   // --------------------------------------------------------------------------------------- height authority
   // THE DIRECT PATH: started here and awaited below the renderer; its pinned pyramids (levels 0 to the resident
@@ -322,7 +389,13 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     const h = deps.delivery.heights;
     return { detail: `ground heights read (${(h.bytes / 1e6).toFixed(1)} MB)`, done: h.answered, total: h.asked };
   });
-  const terrainMade = createTerrainProvider(defs, deps.delivery.source, deps.menu ? { preload: [] } : {}).catch((e: unknown) => {
+  // THE AUTHORITY IS GIVEN THE PAGE'S TURN (request terrain-core-5, the cure of app-integration-33): what its source
+  // answers is then taken up in slices of two height tiles with a turn of the event loop between two - a frame
+  // that is due is drawn between them - instead of where each answer arrives (the home bodies' 1,530 tiles within
+  // half a second of the key: nine consecutive frames of 33 to 117 ms, run m4). The same bits either way; a load
+  // resolves that much later. On the direct path the bodies load behind the loading screen, where the turn costs
+  // nothing that shows, and a flight's discs arrive between its frames.
+  const terrainMade = createTerrainProvider(defs, deps.delivery.source, { ...(deps.menu ? { preload: [] } : {}), yieldTurn: turn }).catch((e: unknown) => {
     // A page that reads plain files because its endpoint document names no pack list says so in the same word.
     const why = deps.delivery.kind === 'fetch' && deps.delivery.endpoints ? ` (this page reads plain tile files: ${deps.delivery.reason})` : '';
     throw new Error(`${e instanceof Error ? e.message : String(e)}${why}`);
@@ -335,7 +408,15 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // THE BOOT'S TIMELINE (`Game.bootTimeline()`, `window.__app.bootTimeline()`): the page's own work before the
   // first frame, by step and by feature, on the page's clock (ms since the navigation). The cold-start spec
   // writes it into its record with what the device made in each window (tests/browser/app/coldstart.spec.ts).
-  const bootTimeline: BootTimeline = { core: { from: performance.now(), to: 0, shaderModules: 0 }, features: [], graphics: null, warm: null, firstFrame: null, play: null, compilations: [] };
+  const bootTimeline: BootTimeline = { core: { from: performance.now(), to: 0, shaderModules: 0 }, features: [], bootPack: null, graphics: null, warm: null, firstFrame: null, behind: null, play: null, compilations: [], frames: [] };
+  void bootPackIn.then(
+    () => {
+      // (A page that takes no pack has none in its timeline. The request began with the boot: its own time says when.)
+      const taken = deps.delivery.report().bootPack;
+      if (taken) bootTimeline.bootPack = { from: Math.min(bootPackFrom, performance.now() - taken.ms), to: performance.now() };
+    },
+    () => undefined,
+  );
   const renderer = await createRenderer(canvas, gpu, defs, {
     onError: reportError,
     perfFeatures: settings.perfFeatures,
@@ -347,6 +428,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   const core = coreOf(ctx);
   bootTimeline.core.to = performance.now();
   bootTimeline.core.shaderModules = core.shaders.compilations().total;
+  bootStep('the render core', bootTimeline.core.from);
   // Texture uploads are written in pieces of a frame's budget (the vehicle package's maps arrive when a craft
   // or a pad is in the scene): the flight's 2 ms from the hand-over on, more where nobody flies - the boot, the
   // menu, a transit's hold (request app-integration-32, item 5).
@@ -367,6 +449,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   fit();
   const resizeObserver = new ResizeObserver(fit);
   resizeObserver.observe(canvas);
+  // THE GRAPHICS PROFILE'S OWN WAITS BEGIN HERE (menu path; graphics.ts `prepareAppGraphics`): the canvas has its
+  // size, so the half second it must stand before a profile is solved for it runs beside the features' starts,
+  // and the quality table is asked for with it. The profile itself is applied when the starts are over (below).
+  // A page that pins the renderer for a measurement (`&governor=off`, `&scale=`) takes none.
+  const graphicsPrepared = deps.menu && !settings.governorOff && settings.renderScale === null ? prepareAppGraphics(canvas) : null;
 
   // The navball texture: the HUD renders it every update; the cockpit's instrument shows the same texture.
   const navball = createNavballRenderer(gpu, { perf: ctx.perf });
@@ -376,6 +463,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // --------------------------------------------------------------------------------------------- simulation
   const terrain = await terrainMade;
   terrainOrNull = terrain;
+  bootStep(deps.menu ? 'the height authority (it reads nothing at its creation)' : 'the height authority (the launch systems\' pyramids)', gameFrom);
+  const sessionFrom = performance.now();
   // On the menu path a launch is answered IN SLICES, one per `advance` (docs/handoff/session-switch.md, round 3;
   // request app-integration-17): in one piece it held the launch key's task for 527 ms. The frame loop advances
   // the session in every frame from the title on, so a pending launch is always carried forward.
@@ -403,6 +492,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   };
   const simReady = sim.ready.then(() => {
     loading.finish('sim', { detail: 'ready' });
+    bootStep('the session (made and ready)', sessionFrom);
     // A start that is not on a pad is headed by its craft, as the snapshot names it (`peek` drains no event).
     const craft = sim.scenario.start.kind === 'pad' ? null : followedVesselOf(sim.peek());
     if (craft) loading.setHeading(sim.scenario.name, craft.name);
@@ -511,7 +601,15 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   const mapper = createCameraInputMapper();
 
   // ------------------------------------------------------------------------------------- render features
-  const features = createGameFeatures({ ctx, gpu, defs, terrain, navball, mfdPainter, uiRoot, tileSource: deps.delivery.spec });
+  const features = createGameFeatures({ ctx, gpu, defs, terrain, navball, mfdPainter, uiRoot, tileSource: deps.delivery.spec, readerReady: bootPackIn });
+  // EVERY FEATURE'S QUALITY SETTINGS ARE DECLARED NOW, in the registration order, before any start: the graphics
+  // profile is solved over all of them and applied before the first frame, when the features that start behind
+  // it have not been added yet (`CoreQuality.params(id, decl)` registers a declaration the core has not seen;
+  // `addFeature` then finds it declared). A late feature reads its level at its start, the profile's.
+  for (const f of features.list) {
+    const declared = f.quality?.settings[0];
+    if (f.quality && declared) core.quality.params(declared.id, f.quality);
+  }
 
   // ------------------------------------------------------------------------------------------------ audio
   const audio = createAudioEngine({ onError: reportError });
@@ -534,30 +632,50 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   });
   /** How long each feature's start-up took, ms (the loading timeline of the hand-off). */
   const featureInitMs: Record<string, number> = {};
-  // (THE ORDER STAYS: `Renderer.addFeature` awaits a feature's start and numbers it when the start is over, so
-  // starts in parallel would be registered in the order they finish. What a start waits for that is DATA - the
-  // terrain's material sets, the vehicle's textures - is its loader's to take out: requests vehicle-pad-14 and
-  // app-integration-26, item 3.)
   const ballast = settings.ballast > 0 ? createGpuBallast(settings.ballast) : null;
-  const featureInit = (async () => {
-    // The reader has the boot pack before the terrain feature's workers ask for their first tile.
-    await bootPackIn;
-    let done = 1;
-    for (const f of features.list) {
-      pipelinesPhase = `starting ${PACKAGE_LABEL[features.packageOf[f.id] ?? ''] ?? f.id} (${done} of ${steps - 1}) · shader modules compiled`;
+  // THE STAGED START (stagedStart.ts; the lead's decision on run c10). THE MENU PATH: the features the title's
+  // picture is drawn with (features.ts `titlePicture`: terrain, ocean, sky, atmosphere) start before the first
+  // frame, SIDE BY SIDE - none waits for another's start, and only the terrain's waits for the boot pack; every
+  // other feature starts BEHIND the first frame, one at a time with a frame between two, so the first frame waits
+  // for the pipelines of its own picture alone (`renderer.warm()` below waits for what has started by then). THE
+  // DIRECT PATH starts every feature before its first frame, one after the other, as its pages were recorded.
+  // THE HOOKS' ORDER IS THE LIST'S WHENEVER A START ENDS: the core numbers a feature when its start is over, so
+  // the wrapper states the list's order in `order` itself (featureTiming.ts `rankedOrder`).
+  const nameOf = (f: { id: string }): string => PACKAGE_LABEL[features.packageOf[f.id] ?? ''] ?? f.id;
+  /** Resolved when the next frame has been drawn (the starts behind the first frame take one between two). */
+  const frameWaiters: (() => void)[] = [];
+  const startsFrom = performance.now();
+  const starts = stageStarts({
+    features: features.list,
+    isFirst: (f) => !deps.menu || features.titlePicture.has(f.id),
+    sideBySide: !!deps.menu,
+    turn,
+    frame: () => new Promise<void>((resolve) => frameWaiters.push(resolve)),
+    onBegin(f, stage, index, of) {
+      // (Side by side every start of the stage is under way at once: the row names the stage, not one of them.)
+      pipelinesPhase = deps.menu && stage === 'first' ? `starting the title's picture: ${features.list.filter((x) => features.titlePicture.has(x.id)).map(nameOf).join(', ')} · shader modules compiled` : `starting ${nameOf(f)} (${index + 1} of ${of}${stage === 'behind' ? ', behind the first frame' : ''}) · shader modules compiled`;
       loading.refresh();
+    },
+    async start(f, stage) {
       const t0 = performance.now();
       const modules0 = core.shaders.compilations().total;
-      await renderer.addFeature(timedFeature(f, timings.hook));
-      featureInitMs[f.id] = performance.now() - t0;
+      await renderer.addFeature(timedFeature(f, timings.hook, { order: rankedOrder(f.order, features.list.indexOf(f)) }));
+      const now = performance.now();
+      featureInitMs[f.id] = now - t0;
       const c = core.shaders.compilations();
-      bootTimeline.features.push({ id: f.id, package: features.packageOf[f.id] ?? '', from: t0, to: performance.now(), shaderModules: c.total - modules0, compilingAtEnd: c.pending });
-      done++;
-    }
-    // The GPU ballast flag (`&ballast=`, ballast.ts): a pass of its own behind every feature of the game.
+      bootTimeline.features.push({ id: f.id, package: features.packageOf[f.id] ?? '', stage, from: t0, to: now, shaderModules: c.total - modules0, compilingAtEnd: c.pending });
+    },
+  });
+  // The GPU ballast flag (`&ballast=`, ballast.ts): a pass of its own behind every feature of the game - added
+  // when the last of them has started (on the menu path: behind the first frame).
+  const startBallast = async (): Promise<void> => {
     if (ballast) await renderer.addFeature(ballast.feature);
     pipelinesPhase = 'shader modules compiled';
-  })();
+  };
+  const featureInit = starts.first.then(() => {
+    bootStep(deps.menu ? "the starts of the title's picture, side by side (terrain, ocean, sky, atmosphere)" : 'the starts of every feature, one after the other', startsFrom);
+    return starts.complete ? startBallast() : undefined;
+  });
   loading.watch('audio', () => {
     const p = audio.probe();
     return { detail: 'sound assets decoded', done: p.assetsLoaded, total: p.assetsTotal };
@@ -580,20 +698,25 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     });
   };
   await Promise.all(audioInit ? [featureInit, audioInit, simReady] : [featureInit, simReady]);
-  // Everything the core and the features started ahead (`shaders.warm`: created on the browser's worker threads,
-  // several at a time) exists before the first frame, which then compiles none of it: the wait for the
-  // pipelines is here, counted on the loading screen's row, not in frames that stand still (NOTICE-core-5,
-  // request app-integration-11 part 1). A pipeline that fails to build rejects here and the boot fails with it.
-  // The graphics profile of this adapter (graphics.ts; menu path only): applied before the pipelines are warmed
-  // and before the title, with every feature's settings declared. A page that pins the renderer for a
-  // measurement (`&governor=off`, `&scale=`) takes none.
-  if (deps.menu && !settings.governorOff && settings.renderScale === null) {
-    const g0 = performance.now();
+  // Everything the core and the features of the first stage started ahead (`shaders.warm`: created on the
+  // browser's worker threads, several at a time) exists before the first frame, which then compiles none of it:
+  // the wait for the pipelines is here, counted on the loading screen's row, not in frames that stand still
+  // (NOTICE-core-5, request app-integration-11 part 1). ON THE MENU PATH THAT IS THE TITLE'S PICTURE'S OWN - the
+  // core's, the terrain's, the ocean's, the sky's, the air's - and not the craft's, the pads', the effects', the
+  // cabin's and the map's, whose starts and pipelines come behind the first frame (run c10 waited 3.24 s here
+  // with up to 47 modules compiling at once). A pipeline that fails to build rejects here and the boot fails.
+  // The graphics profile of this adapter (graphics.ts; menu path only): applied when the first stage's starts are
+  // over (a start reads its level and registers its rebuild in its own time: a profile set while one is under
+  // way could fall between the two), before the pipelines are warmed and before the title, with every feature's
+  // settings declared (above). Its own waits - the table, the canvas's settle - have run beside the starts.
+  if (deps.menu && graphicsPrepared) {
+    const applyFrom = performance.now();
     try {
       graphics = await startAppGraphics({
         gpu,
         canvas,
         renderer,
+        prepared: graphicsPrepared,
         reportError,
         // The calibration's shots: a session of each shot's scenario on the page's own height authority, the
         // page's own tiles for its data.
@@ -605,7 +728,9 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     } catch (e) {
       reportError(`graphics: the profile could not be started: ${e instanceof Error ? e.message : String(e)}`);
     }
-    bootTimeline.graphics = { from: g0, to: performance.now() };
+    bootTimeline.graphics = { from: graphicsPrepared.from, settledAt: graphicsPrepared.settledAt, to: performance.now() };
+    if (graphicsPrepared.settledAt !== null) performance.measure('app.boot.the graphics profile: the table, the canvas settled (beside the starts)', { start: graphicsPrepared.from, end: graphicsPrepared.settledAt });
+    bootStep('the graphics profile: solved and applied (behind the starts)', applyFrom);
   }
   pipelinesPhase = 'pipelines created ahead of the first frame · shader modules compiled';
   loading.refresh();
@@ -613,6 +738,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   await renderer.warm();
   const warmMs = performance.now() - warmStart;
   bootTimeline.warm = { from: warmStart, to: warmStart + warmMs };
+  bootStep('the pipelines made ahead of the first frame (renderer.warm of what has started)', warmStart);
   pipelinesPhase = 'first frames · shader modules compiled';
 
   // ------------------------------------------------------------------------------------------ frame state
@@ -737,7 +863,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   const viewPending = (realDt: number): string[] => {
     readGround();
     const compiling = core.shaders.pendingCompilations();
-    const idle = (f: { isIdle?(): boolean }): boolean => f.isIdle === undefined || f.isIdle();
+    // (A feature that has not started yet is not idle, and is not asked.)
+    const idle = (f: { id: string; isIdle?(): boolean }): boolean => starts.started(f.id) && (f.isIdle === undefined || f.isIdle());
     const out: string[] = [];
     // THE MENU PATH OFFERS ITS KEY WHEN THE MENU'S DATA IS IN (request app-integration-26, item 4), not when every
     // feature is idle: the title's picture and the hub need the shaders, the star catalogue and the light probe,
@@ -748,7 +875,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     // the reveal's record (`busy`) and in `window.__app.arriving()`.
     const menuPath = menu !== null;
 
-    if (compiling === 0) loading.finish('pipelines', { detail: `render core and ${steps - 1} features · shader modules compiled` });
+    // THE KEY WAITS FOR EVERY START (menu path): the hub's first choice is the craft on its pad, and a flight needs
+    // the effects, the cabin and the map - what starts behind the first frame is in before anything is offered.
+    const notStarted = starts.starting();
+    if (notStarted.length > 0) out.push(`the start of ${notStarted.map((id) => nameOf({ id })).filter((name, i, all) => all.indexOf(name) === i).join(', ')}`);
+    else if (compiling === 0) loading.finish('pipelines', { detail: `render core and ${steps - 1} features · shader modules compiled` });
     else out.push('shaders');
 
     loading.begin('sky');
@@ -782,7 +913,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
 
     // Anything a step above does not name (effects, map) and anything that became busy again after its step.
     for (const f of features.list) {
-      if (idle(f)) continue;
+      // (A feature that has not started is named above, with the starts.)
+      if (!starts.started(f.id) || idle(f)) continue;
       // (Menu path: those named above are judged there by what the menu needs of them.)
       if (menuPath && (f === features.sky || f === features.atmosphere || f === features.terrain || f === features.vessels || f === features.site || f === features.cockpit)) continue;
       const name = PACKAGE_LABEL[features.packageOf[f.id] ?? ''] ?? f.id;
@@ -819,7 +951,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     loading.finish('view', { detail: 'the view is final' });
     loading.reveal({
       frame: frames,
-      busy: features.list.filter((f) => f.isIdle !== undefined && !f.isIdle()).map((f) => f.id),
+      busy: busyFeatures(),
       terrain: { ...ground },
       ev100: e.ev100,
       targetEv100: e.targetEv100,
@@ -845,6 +977,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         const home = menu.hooks() as { homeSite?: unknown; homePad?: unknown };
         if (typeof home.homeSite === 'string' && typeof home.homePad === 'string') features.site.askTextures(home.homeSite, home.homePad);
         for (const id of Object.keys(defs.vehicles)) if (isPresentableVehicle(defs, id)) features.vessels.askTextures(id);
+        // The cabins a flight will show (request app-integration-35): a cabin's geometry is built in a worker when
+        // a cabin of its layout is first in the scene or asked for; asked for here it is there when its craft is
+        // (and not before the title's first frame, where its worker would take a core from the terrain's tiles).
+        // A cabin that cannot be built is reported by the feature itself, once.
+        for (const id of Object.keys(cockpitLayouts(defs))) void features.cockpit.askCabin(id).catch(() => undefined);
       }
       deps.delivery.release();
     });
@@ -865,9 +1002,13 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     const realDt = deterministic ? 1 / 60 : Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - last) / 1000));
     // The display's frame interval, for the frame-interval line (ARCHITECTURE 29); not the frames the render
     // core draws in one task for a frame-exact capture.
-    if (!renderer.holding) timings.interval(now - last);
     const frameMs = now - last;
+    if (!renderer.holding) {
+      timings.interval(frameMs);
+      noteInterval(now, frameMs);
+    }
     last = now;
+    const functionFrom = performance.now();
     // The whole frame function is the CPU line of ARCHITECTURE 17 (window.__perf.cpu, request app-integration-1).
     ctx.perf.cpuBegin('frame');
     timings.begin();
@@ -912,6 +1053,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       timings.mark('shell');
       timings.end(frames, frameNote);
       ctx.perf.cpuEnd('frame');
+      noteFrameEnd(performance.now() - functionFrom);
       frames++;
       deps.onFrameDone();
       return;
@@ -950,6 +1092,9 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       hud.notify(p?.failure ? `Test pilot gave up: ${p.failure}` : 'Test pilot finished');
     }
     timings.mark('sim');
+    // The scripted pilot's control ticks and its look after the frame ran inside that span: they are the test
+    // driver's, not the simulation's (timing.ts `pilot`; a player's frame has none).
+    timings.shift('sim', 'pilot', pilot.takeMs());
 
     // What the frame is drawn from: the session's snapshot, with the turntable's display craft while the menu
     // shows one (menu.ts `present`: a presentation vessel, which the universe does not hold and `snapshot` never lists).
@@ -1007,9 +1152,104 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       // scripted pilot then takes the craft where the transit hands it over).
       if (!loading.active && settings.pilot && !menu) pilot.start();
     }
-    if (frames === 0) bootTimeline.firstFrame = performance.now();
+    if (frames === 0) {
+      bootTimeline.firstFrame = performance.now();
+      // THE FIRST FRAME IS DRAWN: the features that are not in its picture start now, behind it (menu path).
+      startBehindFirstFrame();
+    }
+    noteFrameEnd(performance.now() - functionFrom);
     frames++;
+    // (A start behind the first frame waits for a frame between itself and the one before it.)
+    if (frameWaiters.length > 0) for (const drawn of frameWaiters.splice(0)) drawn();
     deps.onFrameDone();
+  };
+
+  // ------------------------------------------------------------------------------- the frames that came late
+  /** The counters as they stood at the end of the frame before: what a late frame's `...Before` is. */
+  const seen = { answered: 0, bytes: 0, texturesPending: 0, texturesTotal: 0, shadersPending: 0, shadersTotal: 0, functionMs: 0 };
+  /** The menu's screen as the shell's machine states it, and the frame it was first seen in. */
+  const screen = { main: '', tab: '', step: '', overlay: null as string | null, lock: null as string | null, since: 0 };
+  const lateFrames: LongInterval[] = [];
+  /** Frame intervals the boot's timeline keeps at most (a page that never offers its key keeps no more). */
+  const BOOT_FRAMES_MAX = 20_000;
+  const noteFrameEnd = (functionMs: number): void => {
+    const h = deps.delivery.heights;
+    const t = core.meshes.loads();
+    const c = core.shaders.compilations();
+    seen.answered = h.answered;
+    seen.bytes = h.bytes;
+    seen.texturesPending = t.pending;
+    seen.texturesTotal = t.total;
+    seen.shadersPending = c.pending;
+    seen.shadersTotal = c.total;
+    seen.functionMs = functionMs;
+    if (menu) {
+      const s = menu.shell.machine.state();
+      if (s.main !== screen.main || s.tab !== screen.tab || s.step !== screen.step || s.overlay !== screen.overlay || s.lock !== screen.lock) {
+        screen.main = s.main;
+        screen.tab = s.tab;
+        screen.step = s.step;
+        screen.overlay = s.overlay;
+        screen.lock = s.lock;
+        // (Seen at the end of frame `frames`: the screen's first frame on the display is the next one.)
+        screen.since = frames + 1;
+      }
+    }
+  };
+  /** At the beginning of a frame: its interval goes into the boot's timeline, and a late one is noted with what the page knows of the wait. */
+  const noteInterval = (now: number, ms: number): void => {
+    // (The first frame's "interval" began when the loop was made: it is no display interval.)
+    if (frames === 0) return;
+    if (bootTimeline.frames.length < BOOT_FRAMES_MAX && (bootTimeline.play === null || now - bootTimeline.play <= FRAMES_AFTER_KEY_MS)) bootTimeline.frames.push([now, ms]);
+    if (ms < LONG_INTERVAL_MS) return;
+    const h = deps.delivery.heights;
+    const t = core.meshes.loads();
+    const c = core.shaders.compilations();
+    lateFrames.push({
+      frame: frames,
+      at: now,
+      ms,
+      screen: menu ? ((menu.shell.hooks() as { state?: string }).state ?? null) : null,
+      framesOnScreen: menu ? frames - screen.since + 1 : null,
+      heights: { asked: h.asked, answeredBefore: seen.answered, answered: h.answered, bytesBefore: seen.bytes, bytes: h.bytes },
+      intake: terrain.diagnostics().intake,
+      textures: { pendingBefore: seen.texturesPending, pending: t.pending, totalBefore: seen.texturesTotal, total: t.total },
+      shaders: { pendingBefore: seen.shadersPending, pending: c.pending, totalBefore: seen.shadersTotal, total: c.total },
+      previousFrameMs: seen.functionMs,
+    });
+    if (lateFrames.length > LONG_INTERVALS) lateFrames.shift();
+  };
+
+  /** The render features that are started and report work in progress, by id. */
+  const busyFeatures = (): string[] => features.list.filter((f) => starts.started(f.id) && f.isIdle !== undefined && !f.isIdle()).map((f) => f.id);
+
+  /** The game draws no more: the loop stops, the page shows the word, and the session is let go (its terrain holds are given back). */
+  const fail = (message: string): void => {
+    if (!running) return;
+    running = false;
+    reportError(message);
+    deps.onFatal(message);
+    sim.dispose();
+  };
+
+  /**
+   * BEHIND THE FIRST FRAME (menu path; stagedStart.ts): the features the title's picture does not show - the
+   * craft, the pads, the effects, the cabin, the map - start one at a time, a frame drawn between two, then the
+   * ballast of a page that asked for one. The title's key waits for all of them (`viewPending`). A start that
+   * fails stops the game with its word, as a start before the first frame fails the boot.
+   */
+  const startBehindFirstFrame = (): void => {
+    if (starts.complete) return;
+    const from = performance.now();
+    starts
+      .behind()
+      .then(startBallast)
+      .then(
+        () => {
+          bootTimeline.behind = { from, to: performance.now() };
+        },
+        (e: unknown) => fail(`start: ${e instanceof Error ? e.message : String(e)}`),
+      );
   };
 
   /**
@@ -1081,12 +1321,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       };
       queueMicrotask(hop);
     } catch (e) {
-      running = false;
-      const message = `frame: ${e instanceof Error ? e.message : String(e)}`;
-      reportError(message);
-      deps.onFatal(message);
-      // The game draws no more: its session is let go here (its terrain holds are given back).
-      sim.dispose();
+      fail(`frame: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
     requestAnimationFrame(loop);
@@ -1119,8 +1354,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     ballast,
     arriving() {
       const h = homeHeights?.progress();
-      return [...features.list.filter((f) => f.isIdle !== undefined && !f.isIdle()).map((f) => f.id), ...(core.meshes.isIdle() ? [] : ['models']), ...(h && h.done < h.total ? [`ground heights ${h.done} of ${h.total}`] : [])];
+      return [...starts.starting().map((id) => `starting ${id}`), ...busyFeatures(), ...(core.meshes.isIdle() ? [] : ['models']), ...(h && h.done < h.total ? [`ground heights ${h.done} of ${h.total}`] : [])];
     },
+    starting: () => starts.starting(),
+    busyFeatures,
+    longIntervals: () => lateFrames.map((l) => structuredClone(l)),
     snapshot: () => snapshot,
     camera: () => view.camera,
     get paused() {

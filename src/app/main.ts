@@ -13,6 +13,7 @@
  */
 import { installTestApi } from '@/core/testing/testApi';
 import { createBootProgress } from './bootProgress';
+import { definitionsAhead } from './defsAhead';
 import { createLoadingScreen, type LoadingReport, type LoadingScreen } from './loading';
 import { isDirectPath, readSettings } from './settings';
 
@@ -40,8 +41,17 @@ function showFatal(message: string): void {
   box?.classList.add('visible');
 }
 
+// THE DEFINITIONS ARE ASKED FOR NOW, BESIDE THE PROGRAM (defsAhead.ts): their listing and their 235 files are a
+// round trip each and less than a megabyte in all; behind the program they were 1.9 s of the cold start in which
+// the link stood nearly idle (run c10), beside it they are in when the program needs them.
+const entryAt = performance.now();
+const definitions = definitionsAhead('/defs');
 import('./boot')
-  .then((program) => program.bootGame({ settings, direct, testApi, loading, bootProgress, onFatal: showFatal }))
+  .then((program) => {
+    // (The boot's steps as user-timing measures, `app.boot.<step>`: the cold-start spec reads them into its record.)
+    performance.measure('app.boot.program (requested by the entry, loaded and run)', { start: entryAt, end: performance.now() });
+    return program.bootGame({ settings, direct, testApi, loading, bootProgress, definitions, onFatal: showFatal });
+  })
   .then(
     () => testApi.markReady(testApi.api.errors.length === 0),
     (err: unknown) => {

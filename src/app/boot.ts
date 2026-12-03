@@ -21,7 +21,6 @@
  * Every subsystem is attached through its contract (src/core/contracts); see docs/handoff/app-integration-1.md.
  */
 import type { DefSource } from '@/core/defs/loader';
-import { fetchDefSource } from '@/core/defs/fetchSource';
 import { loadDefs } from '@/core/defs/loader';
 import { acquireGpu } from '@/core/gpu/device';
 import type { TestApiController } from '@/core/testing/testApi';
@@ -49,7 +48,20 @@ export interface BootDeps {
   loading: LoadingScreen;
   /** The menu path's progress (the same object as `loading` there); null on the direct path. */
   bootProgress: BootProgressTracker | null;
+  /**
+   * The definitions' source, its listing and files ALREADY ASKED FOR by the page's entry beside this program's
+   * download (defsAhead.ts `definitionsAhead`): the loader's reads are answered from those requests.
+   */
+  definitions: DefSource;
   onFatal(message: string): void;
+}
+
+/** A step of the boot as a user-timing measure, `app.boot.<step>` (the cold-start spec reads them into its record: what ran side by side, and for how long). */
+function measured<T>(step: string, work: Promise<T>): Promise<T> {
+  const from = performance.now();
+  const done = (): void => void performance.measure(`app.boot.${step}`, { start: from, end: performance.now() });
+  work.then(done, done);
+  return work;
 }
 
 /** True on the dev server's unbundled page (Vite states it at build time: a production build has `DEV` false). */
@@ -77,31 +89,6 @@ function countedDefSource(source: DefSource, onProgress: (read: number, listed: 
   };
 }
 
-/**
- * The definitions' source with every listed file asked for AT ONCE. The loader reads its files one after the
- * other (each `read` awaited before the next: about 250 of them), which on a real link is one round trip a
- * file: measured on the production build at 50 Mbit/s and 20 ms of latency, 11.0 s for 0.83 MB (1.38 s to
- * 12.42 s of the cold start, a file every 50 ms). Here the whole list is in flight when it is known, and the
- * loader's reads are answered from those requests, in the loader's own order and with its own errors.
- */
-function prefetchedDefSource(source: DefSource): DefSource {
-  const ahead = new Map<string, Promise<unknown | undefined>>();
-  return {
-    async list() {
-      const files = await source.list();
-      for (const file of files) {
-        if (ahead.has(file)) continue;
-        const read = source.read(file);
-        // (A read the loader never comes to, after an earlier file failed, must not be an unhandled rejection; the loader's own await of it still rejects.)
-        read.catch(() => undefined);
-        ahead.set(file, read);
-      }
-      return files;
-    },
-    read: (path) => ahead.get(path) ?? source.read(path),
-  };
-}
-
 /** The cards' pictures (renders of the game itself; public/assets/ui/cards/cards.json names them): `id -> URL`. A page without them shows none. */
 async function loadCards(): Promise<Record<string, string>> {
   const cards: Record<string, string> = {};
@@ -119,20 +106,25 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
   const { settings, direct, testApi, loading, bootProgress } = deps;
   const canvas = document.getElementById('viewport') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui-root') as HTMLElement;
+  // WHAT THE BOOT'S FIRST SECONDS RUN SIDE BY SIDE (the cold start's T1; each a measure `app.boot.<step>`): the
+  // definitions are in flight since the page's entry (main.ts); here, at once and none behind another: the GPU's
+  // adapter and device, the type, the cards' pictures, where the data comes from - and THE BOOT PACK AS SOON AS
+  // THAT IS KNOWN, not when the title is up (run c10: asked for at 3.15 s, in at 4.55 s, every start waiting for
+  // it; the link stood nearly idle from 1.2 s on). Its megabytes cross beside the definitions' last files.
   loading.begin('gpu', { detail: 'WebGPU adapter and device' });
-  const gpu = await acquireGpu({ onError: testApi.reportError });
-  testApi.setAdapter(gpu.report);
-  loading.finish('gpu', { detail: gpu.report.description || `${gpu.report.vendor} ${gpu.report.architecture}`.trim() });
+  const gpuMade = measured('the GPU adapter and device', acquireGpu({ onError: testApi.reportError }));
+  // (Awaited below; a failure of what is begun beside it must not leave this one unhandled.)
+  gpuMade.catch(() => undefined);
 
-  // The menu's type faces and card pictures load beside the definitions (7 faces, 155 kB): the title is set in them.
+  // The menu's type faces and card pictures (7 faces, 155 kB): the title is set in them.
   const type = bootProgress?.extra('Loading the type');
-  const fonts = bootProgress ? loadShellFonts('/assets/ui/fonts/', testApi.reportError).then(() => type?.done()) : Promise.resolve();
-  const cards = bootProgress ? loadCards() : Promise.resolve({});
+  const fonts = bootProgress ? measured('the type faces', loadShellFonts('/assets/ui/fonts/', testApi.reportError).then(() => type?.done())) : Promise.resolve();
+  const cards = bootProgress ? measured("the cards' pictures", loadCards()) : Promise.resolve({});
 
-  // Where the baked data comes from (delivery.ts): the endpoint document and the pack list are two small requests
-  // beside the definitions; the boot pack itself is asked for with the first read, behind the title.
+  // Where the baked data comes from (delivery.ts): the endpoint document and the pack list are two small requests;
+  // the boot pack is asked for when they have answered.
   const firstData = bootProgress?.extra('Loading the first data');
-  const deliveryMade = resolveDelivery({
+  const deliveryMade = measured('the delivery (the endpoint document, the pack list)', resolveDelivery({
     // (The platform's own `fetch`, bound before the file-set bridge takes the page's.)
     fetch: window.fetch.bind(window),
     pageUrl: location.href,
@@ -143,12 +135,17 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
     // The menu path offers its key before the sky's faces are needed: the bridge holds them back until the game releases them.
     holdBack: !direct,
     onBootPack: (received, total, done) => (done ? firstData?.done() : firstData?.progress(received, total)),
-  });
-  // (Awaited below the definitions; a failure of theirs must not leave this one unhandled.)
-  deliveryMade.catch(() => undefined);
+  }));
+  // (Awaited below the definitions; a failure of theirs must not leave this one unhandled. The pack's own failure
+  // is the game's to state: `begin()` there is this same request.)
+  deliveryMade.then((delivery) => (delivery.boot.done ? undefined : measured('the boot pack (asked for, checked, with the reader)', delivery.begin()))).catch(() => undefined);
+
+  const gpu = await gpuMade;
+  testApi.setAdapter(gpu.report);
+  loading.finish('gpu', { detail: gpu.report.description || `${gpu.report.vendor} ${gpu.report.architecture}`.trim() });
 
   loading.begin('defs', { detail: 'bodies, sites, parts, vehicles, scenarios' });
-  const defs = await loadDefs(countedDefSource(prefetchedDefSource(fetchDefSource('/defs')), (read, listed) => loading.update('defs', { detail: 'files read', done: read, total: listed })));
+  const defs = await measured('the definitions (their files asked for by the entry; read and checked here)', loadDefs(countedDefSource(deps.definitions, (read, listed) => loading.update('defs', { detail: 'files read', done: read, total: listed }))));
   document.documentElement.dataset['bodies'] = Object.keys(defs.bodies).sort().join(',');
   const scenarioId = direct ? resolveScenario(defs, settings.scenarioId) : menuScenario(defs, settings.menuScenarioId);
   document.documentElement.dataset['scenario'] = scenarioId;

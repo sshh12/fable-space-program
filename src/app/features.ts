@@ -22,6 +22,7 @@ import { createSkyFeature, type SkyFeature } from '@/render/sky';
 import { createTerrainFeature, type TerrainFeature } from '@/render/terrain';
 import { createSiteFeature, createVesselVisualFeature, type SiteFeature, type VesselVisualFeature } from '@/render/vehicle';
 import { createVfxFeature, type VfxFeature } from '@/render/vfx';
+import { startsBeforeFirstFrame } from './startStages';
 
 /**
  * Largest face of the Milky Way cube kept on the GPU: the full baked 2048 (lead decision on request
@@ -46,6 +47,11 @@ export interface GameFeatures {
   map: MapViewApi;
   /** Package of every feature id (the budget table of ARCHITECTURE 17.1 is kept per package). */
   packageOf: Record<string, string>;
+  /**
+   * Ids of the features the title's picture is drawn with (startStages.ts: the packages terrain, ocean, sky,
+   * atmosphere): on the menu path they start before the first frame, every other feature behind it.
+   */
+  titlePicture: ReadonlySet<string>;
 }
 
 export interface FeatureDeps {
@@ -59,6 +65,15 @@ export interface FeatureDeps {
    * source (delivery.ts), so that what is drawn and what is collided with are the same bytes.
    */
   tileSource: TileSourceSpec;
+  /**
+   * THE PAGE'S READER HAS WHAT IT IS TO ANSWER FROM (delivery.ts `begin()`: the boot pack is with the reader; at
+   * once on a page that takes none). The terrain feature's start reads nothing before: it and its tile workers
+   * ask the reader directly, and what they ask before the pack is in crosses the network although the pack holds
+   * it. The feature's start waits for this at its very first step - and ONLY the terrain's: every other start
+   * runs beside the pack's download (the sky's and the cloud layer's files go through the page's bridge, which
+   * waits for the pack itself).
+   */
+  readerReady: Promise<void>;
   /** The navball texture the HUD renders and the cockpit instrument shows. */
   navball: NavballRenderer;
   mfdPainter: MfdPainter;
@@ -68,7 +83,8 @@ export interface FeatureDeps {
 
 export function createGameFeatures(deps: FeatureDeps): GameFeatures {
   const { ctx, gpu, defs } = deps;
-  const terrain = createTerrainFeature(ctx, () => deps.terrain, { tileSource: deps.tileSource });
+  // (The feature asks for its height authority before anything else of its start: that is where it waits for the reader.)
+  const terrain = createTerrainFeature(ctx, () => deps.readerReady.then(() => deps.terrain), { tileSource: deps.tileSource });
   // The cockpit shows its interior through its own transparent glazing, also from outside: the vehicle must not
   // close the capsule's windows with its opaque outer panes (request cockpit-8).
   const vessels = createVesselVisualFeature({ exteriorGlass: false });
@@ -111,5 +127,6 @@ export function createGameFeatures(deps: FeatureDeps): GameFeatures {
     cockpitControls: cockpit.controls,
     map: map.view,
     packageOf,
+    titlePicture: new Set(entries.filter(([pkg]) => startsBeforeFirstFrame(pkg)).map(([, f]) => f.id)),
   };
 }

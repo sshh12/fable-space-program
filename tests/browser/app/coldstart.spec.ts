@@ -65,6 +65,16 @@ const kindOf = (pathname: string): string => {
 
 test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the title and to Play', async ({ page, request }) => {
   test.skip(!process.env.STACK_URL && process.env.COLDSTART_ANYWHERE !== '1', 'the cold start is measured on the production build the local stack serves (npm run stack -- --page=build -- ...); COLDSTART_ANYWHERE=1 runs it on the harness page for the numbers only');
+  // THE TREE THE STACK BUILT ITS CLIENT FROM (the stack's build is of the working tree): the commit it stands at
+  // now, as the test begins, and what is saved in it beyond that commit.
+  const git = (args: string): string => {
+    try {
+      return execSync(`git ${args}`, { encoding: 'utf8' }).trim();
+    } catch {
+      return '';
+    }
+  };
+  const treeAtStart = { commit: git('rev-parse --short=8 HEAD'), modified: git('status --short --untracked-files=no').split('\n').filter((l) => l.trim() !== '').map((l) => l.trim()) };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
@@ -388,17 +398,12 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   const candidate = process.env.STACK_BOOT_PACK ?? '';
   const heading = candidate ? `WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED (${candidate})` : "THE DEPLOY MANIFEST'S BOOT PACK";
   console.log(`cold start, the boot pack: ${heading}`);
-  // THE TREE THE STACK BUILT ITS CLIENT FROM (the stack's build is of the working tree): the commit it stood at,
-  // and what was saved in it beyond that commit.
-  const git = (args: string): string => {
-    try {
-      return execSync(`git ${args}`, { encoding: 'utf8' }).trim();
-    } catch {
-      return '';
-    }
-  };
-  const tree = { commit: git('rev-parse --short=8 HEAD'), modified: git('status --short --untracked-files=no').split('\n').filter((l) => l.trim() !== '').map((l) => l.trim()) };
-  console.log(`cold start, the tree: ${tree.commit}${tree.modified.length > 0 ? ` with ${tree.modified.length} tracked file(s) modified beyond it: ${tree.modified.join(', ')}` : ', nothing modified beyond it'}`);
+  // THE TREE THE STACK BUILT ITS CLIENT FROM, as the test's beginning read it (above).
+  // (Read when the test began, seconds after the stack built its client: a builder who saves or commits while the
+  // run is under way does not change what the page was built from. `atTheEnd` is the commit when the record was
+  // written - run c11's record has only that one, taken three minutes after its page was built.)
+  const tree = { ...treeAtStart, atTheEnd: git('rev-parse --short=8 HEAD') };
+  console.log(`cold start, the tree the page was built from: ${tree.commit}${tree.modified.length > 0 ? ` with ${tree.modified.length} tracked file(s) modified beyond it: ${tree.modified.join(', ')}` : ', nothing modified beyond it'}`);
   const run = RUN;
   const tag = `${extra ? `-${extra.replace(/[^A-Za-z0-9]+/g, '-')}` : ''}${candidate ? '-candidate-boot-pack' : ''}${run ? `-${run}` : ''}`;
   fs.writeFileSync(path.join(out, process.env.STACK_URL ? `coldstart${tag}.json` : `coldstart-harness${tag}.json`), JSON.stringify({ heading, run: run || null, tree, ...report, query }, null, 2));

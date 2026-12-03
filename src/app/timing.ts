@@ -13,7 +13,16 @@
  * `core` in the per-feature numbers is the render stage minus the features' hooks: the render core's own work.
  */
 
-export const FRAME_STAGES = ['input', 'map', 'controls', 'sim', 'views', 'hud', 'audio', 'render', 'shell'] as const;
+/**
+ * `pilot`: THE SCRIPTED TEST PILOT'S OWN TIME inside the simulation's advance - its control ticks (each a
+ * `peek()`, which builds a snapshot, and the pilot's update) and its look after the frame. A player's frame has
+ * none of it: one snapshot is built a frame, by `snapshot()`. With the pilot flying at warp 4 the advance makes
+ * two control ticks a frame and so three snapshot builds, which were all booked to `sim` (request
+ * app-integration-28, the session's answer: the vertical climb's `sim` 0.72 / 1.92 ms median / p99 with the
+ * pilot's ticks, 0.49 / 1.44 without). They are the test driver's cost and are shown as such: `sim` is what a
+ * player's frame pays.
+ */
+export const FRAME_STAGES = ['input', 'map', 'controls', 'sim', 'pilot', 'views', 'hud', 'audio', 'render', 'shell'] as const;
 export type FrameStage = (typeof FRAME_STAGES)[number];
 
 const WINDOW = 300;
@@ -85,6 +94,11 @@ export interface FrameTimings {
   begin(): void;
   /** End of a stage: the time since the previous mark (or the beginning) is booked to it. */
   mark(stage: FrameStage): void;
+  /**
+   * `ms` of what has been booked to `from` in this frame belong to `to` (never more than `from` holds): time that
+   * was measured inside another stage's span - the scripted pilot's control ticks inside the simulation's advance.
+   */
+  shift(from: FrameStage, to: FrameStage, ms: number): void;
   /** A render feature's hook (`key` = `<featureId>.<hook>`) ran for `ms` in this frame (featureTiming.ts). */
   hook(featureId: string, key: string, ms: number): void;
   /** End of the frame function; `note` is called only for a frame that is kept (a slow one, or a traced one). */
@@ -159,6 +173,12 @@ export function createFrameTimings(): FrameTimings {
       const t = performance.now();
       current.set(stage, (current.get(stage) ?? 0) + t - tLast);
       tLast = t;
+    },
+    shift(from, to, ms) {
+      const moved = Math.max(0, Math.min(ms, current.get(from) ?? 0));
+      if (moved === 0) return;
+      current.set(from, (current.get(from) ?? 0) - moved);
+      current.set(to, (current.get(to) ?? 0) + moved);
     },
     hook(featureId, key, ms) {
       hooks.set(key, (hooks.get(key) ?? 0) + ms);

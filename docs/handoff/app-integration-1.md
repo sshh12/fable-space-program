@@ -6,6 +6,99 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 23:40Z (the machine's clock), BUILDER 4, RUNNING (it supersedes builder 3's line below where they
+  differ; kept true with each commit). The lead's six items, in order; what is said here is flown unless it says
+  NOT FLOWN.
+
+  NOT MET / NOT FLOWN, FIRST:
+  1. T1 IS NOT MEASURED ON THE STAGED START YET. THE STAGED START IS BUILT AND WIRED WITH THIS COMMIT AND HAS NOT
+     RUN IN A BROWSER (unit-tested and type-checked only): if the menu path does not reach its title, shows no
+     craft on the turntable or stays "Building the scene", this is the commit to look at. Runs c12 (the candidate
+     boot pack) and c13 (the deploy manifest's) are the next GPU job; their numbers go here.
+  2. THE HEIGHTS AT THE KEY: the page gives the height authority its turn with this commit (request
+     terrain-core-5; game.ts `taskTurn`), NOT FLOWN; the legs spec that names every interval of 33 ms or more
+     (tests/browser/app/legs.perf.spec.ts) is written and NOT FLOWN.
+  3. THE WHOLE MISSION THROUGH THE MENU: not flown by this builder; the scripted pilot's time is booked to a
+     stage of its own from this commit on (timing.ts `pilot`), NOT FLOWN.
+  4. to 6. (the rehearsal: waits for the lead's line; the transit's gate on the reduced copies; the shell's side
+     of request -29, the calibration's 34 to 45 s, the two 50 ms first frames): NOT BEGUN.
+
+  RUN c11, "BEFORE": TODAY'S TREE WITH THE OLD ORDER (every start before the first frame, one after the other;
+  WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED, d5568d26a82417ffeb20846be8e907ec; the production build
+  1c076fbd1bf1dc34 made at 23:29:04Z from the working tree at 55542f8a with others' src/render/sky/feature.ts,
+  flare.ts and src/sim/island/api.ts, island.ts modified beyond it - the record's own `tree` line was read at the
+  run's END and names files this builder edited afterwards: they are NOT in that page; 50 Mbit/s, 20 ms, a clean
+  profile, the cache on; green; out/app-integration-1/coldstart-packcache-1-candidate-boot-pack-c11-before.json,
+  log out/scratch/app-integration-1/logs/b4-c11-coldstart-before.log):
+
+  | | c10 (7d263d45 + 27 files) | c11 (55542f8a + 4 files; the features' own cuts in, the app's order as it was) |
+  |---|---|---|
+  | The title on black | 3.6 s, 5.1 MB | 3.67 s, 5.02 MB |
+  | THE PLANET BEHIND IT (T1: 8 s, 25 MB) | 13.6 s, 31.0 MB | 14.05 s, 32.48 MB: NOT MET |
+  | PLAY (T2: 30 s, 150 MB) | 24.4 s, 70.0 MB | 24.14 s, 69.63 MB: MET |
+  | To the end of calibration | 185.6 s, 611.2 MB | 182.8 s, 610.4 MB |
+
+  c11 BY STEP (the page's clock, s): 0 to 3.25 the program, the GPU, the definitions, the type, the shell; 3.25 to
+  3.27 the render core; 3.27 to 4.64 EVERY START WAITS FOR THE BOOT PACK (8.17 MB in 1.40 s); 4.64 to 6.81 the
+  nine starts one after the other, 2.17 s where c10 had 5.06 s: terrain 1.53 s with one task of 590 ms (its own
+  steps: the Earth's material set 0.50 s, the Moon's colour map 0.34 s, the root tiles 0.29 s), ocean 0.56 s, the
+  other seven 0.00 to 0.05 s each (the cockpit's, the vehicle's, the site's and the atmosphere's cuts of
+  cold-start's builder 3 are in); 6.81 to 7.40 the graphics profile (the canvas's settle); 7.40 to 13.65 THE WAIT
+  FOR EVERY PIPELINE MADE AHEAD, 6.25 s (c10: 3.24 s) - the starts no longer wait for their own compilation, so
+  all of it is here: 147 shader modules compiling at once when the last start ended (terrain 9, vehicle 1, ocean
+  13, sky 19, atmosphere 22, effects 23, cockpit 22, map 3, and the core's), 58 pipelines made synchronously;
+  13.76 the first frame. So T1's 13.8 s of the page's own work is now 3.25 s to the shell, 1.4 s of waiting for
+  the pack, 2.2 s of starts and 6.8 s of profile and pipelines - WHAT THE STAGED START CUTS IS THE 1.4 s, THE 0.6 s
+  AND THE SHARE OF THE 6.25 s THAT IS NOT THE TITLE'S PICTURE'S (49 of the 112 feature modules are the craft's,
+  the effects', the cabin's and the map's). Megabytes before the first frame: the boot pack 8.17, the program
+  3.97, definitions 0.87, type 0.16, the reader's 19.24 (tiles 15.23, the cloud cover and global maps 3.72, the
+  catalogue 0.29).
+  THE DISPLAY'S FRAME INTERVALS ON THE PRODUCTION PAGE (c10 had none; the page's own list): the first frame to the
+  key 596 frames, median 16.67 ms, 3 of 33 ms or more (50.0 ms 3.05 s after the first frame; 83.3 and 83.4 ms at
+  10.0 s); THE 4 s AFTER THE KEY IS OFFERED (the home bodies' heights are asked for there, 1,654 reads, 103 MB;
+  the key not pressed; NO intake yet): 241 frames, the longest 16.9 ms, NONE of 33 ms - at 50 Mbit/s the heights
+  cross the link over many seconds and no burst holds the thread (the dev server answers them within half a
+  second: run m4's nine frames).
+
+  BUILT BY THIS BUILDER (commits 55542f8a and this one; src/app, tests/unit/app, tests/browser/app only):
+  - THE STAGED START (items 1a to 1e). (a) ONLY THE TERRAIN'S START WAITS FOR THE BOOT PACK, at its first step
+    (features.ts `readerReady`: the feature asks for its height authority before anything else, and the app's
+    factory answers when the pack is with the reader); every other start runs beside the download. (b) THE FIRST
+    STAGE IS terrain, OCEAN, sky, atmosphere, side by side (stagedStart.ts; startStages.ts): the ocean is in the
+    title's picture by its chunk alone - its start replaces `brdf_water`, which the core's deferred lighting
+    includes; started late it would rebuild the lighting pipeline in a frame and change the sea under the title
+    (the lead: agreed). THE RULE IS A TEST (tests/unit/app/startStages.test.ts, read from the packages'
+    sources): no second-stage package registers a chunk that the core or a first-stage package registers or
+    includes; it fails by name with the ocean or the terrain late. The craft, the pads, the effects, the cabin
+    and the map start BEHIND the first frame, one at a time with a frame between two; THE TITLE'S KEY WAITS FOR
+    EVERY START (`viewPending`: "the start of ..."), so everything the menu offers finds every feature there;
+    `window.__test.isIdle()` and `__app.arriving()` know of a feature that has not started. THE HOOKS' ORDER
+    NEEDS NOTHING OF THE CORE: the app's wrapper states the list's order in `order` (featureTiming.ts
+    `rankedOrder`: own order + rank / 1024; the core breaks ties by when a start ENDED). EVERY FEATURE'S QUALITY
+    SETTINGS ARE DECLARED BEFORE ANY START (`CoreQuality.params(id, decl)`), so the profile is solved over all
+    of them before the first frame. THE DIRECT PATH (`?scenario=`: the reference images, the URL mission) starts
+    every feature before its first frame, one after the other, as before. (c) THE FIRST FRAME WAITS FOR
+    `renderer.warm()` OF WHAT HAS STARTED BY THEN: the core's and the first stage's. NOT SEPARATED: the core's
+    own mesh pipelines are in that wait (the core warms one list). (d) THE CANVAS'S SETTLE AND THE QUALITY TABLE
+    BEGIN WHEN THE CANVAS HAS ITS SIZE, beside the starts (graphics.ts `prepareAppGraphics`); the profile is
+    applied when the first stage's starts are over (a start reads its level and registers its rebuild in its
+    own time). (e) THE FIRST SECONDS: the definitions are asked for BY THE ENTRY CHUNK beside the program's
+    download (defsAhead.ts; c11: 1.9 s behind it); the GPU, the type, the cards and the delivery begin together;
+    THE BOOT PACK IS ASKED FOR WHEN THE DELIVERY IS RESOLVED, not when the title is up. Every step is a
+    user-timing measure `app.boot.<step>`, in the cold start's record.
+  - THE HEIGHT AUTHORITY HAS THE PAGE'S TURN (request terrain-core-5): `createTerrainProvider(..., { yieldTurn:
+    taskTurn() })` on both paths (taskTurn.ts: a message of a channel of its own).
+  - REQUEST app-integration-35: the cabins are asked for behind the title's key, beside the textures
+    (`features.cockpit.askCabin` for every layout).
+  - A FRAME THAT CAME LATE IS NOTED BY THE PAGE WITH WHAT IT KNOWS OF THE WAIT (game.ts `LongInterval`,
+    `window.__app.longIntervals()`): what the height source answered in the interval, the intake, the textures'
+    and the shaders' loads before and after, the shell's screen and its first frame, the frame function before.
+    The boot's timeline keeps every frame interval from the first frame to 6 s after the key (`frames`).
+  - THE SCRIPTED PILOT'S TIME IS ITS OWN STAGE (timing.ts `pilot`, `FrameTimings.shift`; pilot.ts `takeMs`): its
+    control ticks (a `peek()` each) and its look after the frame are no longer in `sim`.
+  - THE RECORDS: `COLDSTART_RUN` names a run's record and pictures; the record's tree is read when the test
+    begins (c11's was read at its end). c10's and c9's records are kept as out/app-integration-1/c10-*.json, c9-*.
+
 - 2026-12-03 21:45 UTC, BUILDER 3 AT ITS STOP (it supersedes this builder's two lines below). Every path of the
   package is committed. ONE RUN WAS QUEUED AT THIS WRITING: the menu's flows, the block pages and the calibration
   once more on the final state (logs out/scratch/app-integration-1/logs/b3-a3-menu.log, b3-k3-calibration.log);
@@ -613,6 +706,39 @@ AppSettings += firstCalibration (`&calibrate=0`), ballast (`&ballast=<iterations
 // window
 window.__calibration(): { due, running, shot, resident, needs, last, progress, idleLog } | null
 window.__ballast: { iterations(), set(n), ms() }             window.__menu.calibrate()        window.__app.arriving(), resetPerf()
+```
+
+```ts
+// ---- builder 4 ----
+// stagedStart.ts
+stageStarts<F extends { id: string }>(o: StagedStartOptions<F>): StagedStart
+  // o: { features, isFirst(f), sideBySide, start(f, stage): Promise<void>, turn(): Promise<void>, frame(): Promise<void>, onBegin?(f, stage, index, of) }
+  // StagedStart: { first: Promise<void>; behind(): Promise<void>; started(id): boolean; starting(): string[]; complete: boolean }
+StartStage = 'first' | 'behind'
+// startStages.ts
+TITLE_PICTURE_PACKAGES = ['terrain', 'ocean', 'sky', 'atmosphere']      startsBeforeFirstFrame(pkg): boolean
+// featureTiming.ts
+rankedOrder(order: number | undefined, rank: number): number            // own order + rank / 1024; throws for a fraction or a rank outside 0..1023
+timedFeature(feature, sink, opts?: { order?: number }): RenderFeature
+// taskTurn.ts
+taskTurn(channel?): TaskTurn                                           // () => Promise<void>, resolved in a later task, in the order asked
+// defsAhead.ts (part of the entry chunk)
+prefetchedDefSource(source: DefSource): DefSource                       definitionsAhead(baseUrl = '/defs'): DefSource
+// boot.ts
+BootDeps += definitions: DefSource                                      // asked for by main.ts beside the program
+// features.ts
+FeatureDeps += readerReady: Promise<void>                               GameFeatures += titlePicture: ReadonlySet<string>
+// graphics.ts
+prepareAppGraphics(canvas): PreparedGraphics                            // { table, displayPx, from, settledAt }
+AppGraphicsDeps += prepared: PreparedGraphics
+// game.ts
+BootTimeline: features[].stage, bootPack, graphics.settledAt, behind, frames: [at, interval][]
+LongInterval: { frame, at, ms, screen, framesOnScreen, heights, intake, textures, shaders, previousFrameMs }      LONG_INTERVAL_MS = 33
+Game += starting(): string[], busyFeatures(): string[], longIntervals(): LongInterval[]
+// timing.ts, pilot.ts
+FRAME_STAGES += 'pilot'            FrameTimings.shift(from, to, ms)            PilotDriver.takeMs(): number
+// window
+window.__app.starting(), longIntervals(), terrainIntake()              performance measures `app.boot.<step>`
 ```
 
 URL: `/` the game; `/?scenario=<id>[&pilot=1]` the direct path; `/?pilot=1` the direct path on the definitions'
