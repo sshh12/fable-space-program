@@ -2217,6 +2217,12 @@ recorded group is in the manifest's commit named on the next line):**
   17:30: ALL THREE GROUPS ARE RECORDED (the 17 sea views; the 3 sea views with the HUD; the six others as
   an environment re-record under Chrome 158), in a second batch after this one. THE BUDGET COMPARISON IS
   STARTING in this batch (about 20 minutes), then the wire's round trip; nothing is recorded by either.
+- 17:49: the first batch ended (17:47:57). The budget comparison under Chrome 158 (pages of 06adf04d): 9 rows
+  within the 3 % line of the frame's median (+0.3 to +2.3 %), `splashdown` OVER IT after the ocean's cure:
+  4.54 ms against 4.37 (+3.9 %; five loads 4.518 to 4.561; it was +10.3 % on c7d90fa4). The wire's Chrome
+  round trip at protocol 6: 33 cases, 0 failed (HeadlessChrome 158). THE RECORDING BATCH HAS THE SLOT
+  (`batch2.mjs`, since 17:48:15) AND ITS FIRST GROUP IS STARTING: `pad-noon`, `ocean-climb-2m`, `shoreline`,
+  five loads each (about 8 minutes). NOTHING IS RECORDED BEFORE THIS LINE.
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands
