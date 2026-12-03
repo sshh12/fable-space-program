@@ -287,19 +287,62 @@ describe('reconnect and resume', () => {
     expect(Math.abs(lostInCruise!.shown - lostInCruise!.serverTick), lostInCruise!.line).toBeLessThanOrEqual(120);
   });
 
-  it('TAKEN OVER: a second session of the account takes the flight; the first is told, does not reconnect, and its pending answers are refused', async () => {
+  /**
+   * RESTATED BY BUILDER 8 (review 1, finding 8). This case asserted two link states and nothing of either picture,
+   * and the harness sent the second session keys and deltas and never an island (the real shard sends the island
+   * when a session opens: the harness does now, tests/net/client/harness/server.ts `verifyAuth`). What a player
+   * met: the FIRST session flew on after `takenOver`, `seated`, with the throttle open that the second pilot had
+   * closed, and drew its craft 661 m from where the second session drew it ten seconds on.
+   */
+  it('TAKEN OVER: a second session of the account takes the flight and FLIES IT (the island is sent, her seat is in it, her lever closes the server\'s throttle); the first is told, STOPS FLYING AND SAYS SO (not seated, the picture stands, commands are refused with the reason), and does not reconnect', async () => {
     const f = await burning();
     const sockets = f.bot.link.length;
     const second = f.world.addBot('ann', profileOf('rtt50', 9));
-    await f.world.run(2);
+    let ready = false;
+    void second.session.ready.then(() => (ready = true));
+    await f.world.run(4, () => ready);
+    // (A second more: the first session's `takenOver` is one way of its link behind.)
+    await f.world.run(1);
     const link = f.bot.session.stores.link.get();
-    const line = `the first session: ${link.state} (${link.reason ?? ''}); the second: ${second.session.stores.link.get().state}; sockets the first opened since: ${f.bot.link.length - sockets}`;
+    // THE SECOND SESSION HAS THE FLIGHT: it holds the island with the pilot's seat, and what it does reaches the server.
+    expect(ready, `the second session holds no island with its seat: link ${second.session.stores.link.get().state}, islands entered ${second.stats.enters}, messages ${JSON.stringify(second.stats.messages)}`).toBe(true);
+    expect(second.stats.enters).toBe(1);
+    expect(second.session.seated).toBe(true);
+    // (Her levers are hers from her first turn: they stand neutral, and the throttle the first session held open is closed.)
+    expect(f.throttle()).toBe(0);
+    second.pilot = () => levers(0.5);
+    // THE FIRST SESSION, from the moment it was told: where its picture stood.
+    const first = f.bot.session;
+    const tickThen = first.replica.tick;
+    const stoodAt = first.snapshot().vessels.find((v) => v.id === f.vesselId)!;
+    const posThen = { ...stoodAt.r };
+    await f.world.run(10);
+    const frame = first.snapshot();
+    const now = frame.vessels.find((v) => v.id === f.vesselId)!;
+    const moved = v3.dist(posThen, now.r);
+    const theirs = second.session.snapshot().vessels.find((v) => v.id === f.vesselId)!;
+    const line =
+      `the first session: link ${link.state} (${link.reason ?? ''}), ended ${JSON.stringify(first.netStats().ended)}, seated ${first.seated}, active ${frame.activeVesselId}; its picture ran on by ${first.replica.tick - tickThen} ticks in 10 s and moved its craft by ${moved.toFixed(3)} m; ` +
+      `the second session: link ${second.session.stores.link.get().state}, seated ${second.session.seated}, islands entered ${second.stats.enters}; the server's throttle ${f.throttle().toFixed(3)} with her lever at a half; the two pictures of the craft are ${(v3.dist(now.r, theirs.r) / 1000).toFixed(1)} km apart (the first stands where it was taken over, the second flies on); sockets the first opened since: ${f.bot.link.length - sockets}`;
     console.log(line);
     expect(link.state, line).toBe('takenOver');
     expect(second.session.stores.link.get().state, line).toBe('online');
-    await f.world.run(20);
+    // The second pilot's lever is the server's throttle.
+    expect(f.throttle(), line).toBeCloseTo(0.5, 2);
+    // THE FIRST STOPPED FLYING: its picture stands (not a tick, not a millimetre), it sits in no vessel, and says why.
+    expect(first.replica.tick - tickThen, line).toBe(0);
+    expect(moved, line).toBe(0);
+    expect(first.seated, line).toBe(false);
+    expect(frame.activeVesselId, line).toBeNull();
+    expect(first.netStats().ended, line).toEqual({ state: 'takenOver', reason: 'The flight was taken over by another session' });
+    expect(first.commands.stage(), line).toEqual({ ok: false, reason: 'The flight was taken over by another session' });
+    expect(first.commands.setWarpLevel(1), line).toEqual({ ok: false, reason: 'The flight was taken over by another session' });
+    // (And it does not come back.)
+    await f.world.run(10);
     expect(f.bot.link.length - sockets, line).toBe(0);
     expect(f.bot.session.stores.link.get().state, line).toBe('takenOver');
+    expect(f.bot.session.stores.link.get().reason, line).toMatch(/taken over/i);
+    expect(second.session.netStats().reversals, line).toBe(0);
     f.bot.session.dispose();
     second.session.dispose();
   }, 120_000);

@@ -336,11 +336,17 @@ export class InProcessServer implements ServerHost {
       old.driver.enter((s) => s.takeOver());
     }
     this.u.connect(accountId, accountId.toUpperCase());
+    this.host.settle();
     const token = `tok-${accountId}-${++this.tokens}`;
     gate.accountId = accountId;
     gate.token = token;
     this.byAccount.set(accountId, gate);
     this.byToken.set(token, accountId);
+    // AS THE SHARD DOES WHEN A SESSION OPENS (server/shard/core.ts: "whatever replica the client holds is not the
+    // server's island any more: its next messages hold the island"): a session of an account that sits in a craft
+    // is sent that craft's island. Without it a second session of the account was sent keys and deltas and never
+    // an island (review 1, finding 8: the take-over was proven as two link states only).
+    this.feed.resync(accountId);
     const liveClock = this.liveClock(accountId);
     driver.authResult({ ok: true, accountId, callsign: accountId.toUpperCase(), session: token, liveClock, serverMs: WALL0 + this.scheduler.now(), upMs: this.scheduler.now() });
     driver.enter((s) => s.setClock(this.ownClock(accountId) ?? liveClock));

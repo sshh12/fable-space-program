@@ -151,6 +151,8 @@ export interface NetStats {
    * again after a replay). `standing`: the picture stands now.
    */
   foreseen: { stands: number; stoodMs: number; longestMs: number; looks: number; heard: number; letGo: number; replayed: number; standing: boolean };
+  /** The session has ended and says so (`NetSession.endedWith`): taken over, or an island of the server it cannot read; null while it flies. */
+  ended: { state: 'takenOver' | 'incompatible'; reason: string } | null;
 }
 
 /** Events a predicting replica may show before the server's (none is a threshold outcome). */
@@ -399,6 +401,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private readonly eventsWaiting: { tick: number; atMs: number; event: SimEvent }[] = [];
   /** Messages that wait for an `islandEnter` whose blob is being inflated (the stream's order is the rule). */
   private gate: ServerMessage[] | null = null;
+  /** Islands of the server that could not be read, in a row (`unreadable`: the first is asked for again, the second ends the session). */
+  private unreadEnters = 0;
+  /** The session has ended and says so (`end`): how, and the word the shell shows; null: it flies. */
+  private ended: { state: 'takenOver' | 'incompatible'; reason: string } | null = null;
   private heldFlag = false;
   /**
    * The last corrections of what was drawn, oldest first: the scheduler's time, the tick drawn, the largest
@@ -952,6 +958,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   advance(realDt: number, onControlTick?: () => void): void {
     void realDt;
     this.live();
+    // (A session that ended flies nothing more: the picture stands where it was the server's, `end`.)
+    if (this.ended !== null) return;
     if (!this.replica.island) return;
     this.expirePredictions();
     this.forgetLostInputs();
@@ -1454,6 +1462,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   // ------------------------------------------------------------------------------------ messages
 
   private linkChanged(link: LinkState): void {
+    // (A socket closed as taken over says it without the message: the session ends all the same.)
+    if (link.state === 'takenOver') this.end('takenOver', link.reason ?? 'The flight was taken over by another session');
+    // (A session that ended keeps the word it ended with: the link that was let go after it says nothing newer.)
+    if (this.ended !== null) link = { ...link, state: this.ended.state, reason: this.ended.reason };
     // (The up-time the link was lost at: where a cruise's display holds, `goalTick`.)
     if (link.state === 'online') {
       if (this.lostAtUpMs !== null && this.backAtMs === null) this.backAtMs = this.scheduler.now();
@@ -1501,17 +1513,83 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       return;
     }
     if (m.type === 'islandEnter' && m.state.encoding !== 'raw') {
-      this.gate = [];
-      void inflate(m.state.bytes).then((bytes) => {
+      // THE GATE ALWAYS OPENS (review 1, finding 7: a blob that did not inflate left it shut for good, every later
+      // message held in it, the link 'online' and the picture running on; one that inflated to bytes that are no
+      // island threw inside the continuation and the messages behind it were never taken). Whatever becomes of the
+      // island, the stream that stood behind it is taken in its order.
+      const gate: ServerMessage[] = [];
+      this.gate = gate;
+      const open = (work: () => void): void => {
         if (this.disposed) return;
-        const held = this.gate ?? [];
-        this.gate = null;
-        this.entered(m, bytes);
-        for (const x of held) this.receive(x);
-      });
+        if (this.gate === gate) this.gate = null;
+        work();
+        for (const x of gate) this.receive(x);
+      };
+      inflate(m.state.bytes)
+        .then(
+          (bytes) => open(() => this.enter(m, bytes)),
+          (e: unknown) => open(() => this.unreadable(m, e)),
+        )
+        // (A message behind the gate that cannot be taken: no rejection is left unhandled, the session ends with the word.)
+        .catch((e: unknown) => this.end('incompatible', `A message of the server could not be taken (${e instanceof Error ? e.message : String(e)}). Reload the game.`));
       return;
     }
     this.handle(m);
+  }
+
+  /** An island of the server: taken, or said to be unreadable (`unreadable`); never a throw into the stream. */
+  private enter(m: IslandEnterMessage, bytes: Uint8Array): void {
+    try {
+      this.entered(m, bytes);
+      this.unreadEnters = 0;
+    } catch (e) {
+      this.unreadable(m, e);
+    }
+  }
+
+  /**
+   * AN ISLAND THE CLIENT CANNOT READ (its blob does not inflate, or what it inflates to is no island of this
+   * build: an operator meets it after a deploy that changes what a blob is). IT ENDS IN A STATED STATE: the first
+   * is asked for again, once (`resync`, counted with its reason: the replica it was to replace is no longer the
+   * server's); when the island that is sent again cannot be read either, or nothing can be asked, THE SESSION
+   * ENDS with the word the shell shows (`end`: link state 'incompatible'). Nothing is thrown, the gate opens, and
+   * the messages behind it are taken.
+   */
+  private unreadable(m: IslandEnterMessage, e: unknown): void {
+    const why = e instanceof Error ? e.message || `${e.name}: the blob does not inflate` : String(e);
+    this.unreadEnters++;
+    this.resyncWaiting = false;
+    if (this.unreadEnters > 1 || this.client.phase !== 'online') {
+      this.end('incompatible', `The server sent an island this client cannot read (${why}). Reload the game.`);
+      return;
+    }
+    this.resyncWaiting = true;
+    this.resyncsAsked++;
+    if (this.resyncReasons.length < 16) this.resyncReasons.push(`tick ${m.tick}: the island the server sent could not be read (${why})`);
+    this.driver.enter((s) => s.resync(m.island, m.epoch, m.tick, 'operation'));
+  }
+
+  /**
+   * THE SESSION HAS ENDED AND SAYS SO (review 1, findings 7 and 8): it was taken over by another session of the
+   * account ('takenOver'), or the server's island cannot be read ('incompatible'). IT STOPS FLYING: `advance`
+   * steps nothing more and no lever is sampled, so the picture stands at the last tick it was the server's (a
+   * taken-over session that flew on was 661 m off its craft ten seconds later, with the throttle the other
+   * session had closed still open); `seated` is false and the snapshot names no active vessel; a seat command, a
+   * time request and whoever waits for an answer are answered with the reason; the link store states the state
+   * and the reason. A session that ended does not come back: the app makes another.
+   */
+  private end(state: 'takenOver' | 'incompatible', reason: string): void {
+    if (this.ended !== null) return;
+    this.ended = { state, reason };
+    this.failWaits(reason);
+    this.eventsWaiting.length = 0;
+    if (state === 'incompatible') {
+      // (The link is let go on purpose: nothing more of this stream can be used.)
+      this.driver.enter((s) => s.leave());
+      this.driver.stop();
+    }
+    this.net.link.set({ ...this.net.link.get(), state, reason });
+    this.touch();
   }
 
   private entered(m: IslandEnterMessage, bytes: Uint8Array): void {
@@ -1634,7 +1712,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         this.net.rules.set(m.rules);
         return;
       case 'islandEnter':
-        this.entered(m, m.state.bytes);
+        this.enter(m, m.state.bytes);
         return;
       case 'islandOp':
         this.replica.op(m);
@@ -1730,8 +1808,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         this.net.launchQueue.set(this.queueEntry());
         return;
       case 'takenOver':
+        this.end('takenOver', 'The flight was taken over by another session');
+        return;
       case 'bye':
-        this.failWaits(m.type === 'takenOver' ? 'The flight was taken over by another session' : 'The session ended');
+        this.failWaits('The session ended');
         return;
       default:
         applyStoreMessage(this.net, m);
@@ -1754,6 +1834,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    * be shown before the server (`structural`: only under the presentation rule), else where the answer says.
    */
   private sendCommand(wire: WireCommand, own: OwnInput | null, structural: boolean): CommandResult {
+    if (this.ended !== null) return refused(this.ended.reason);
     const island = this.replica.island;
     if (!island) return refused('No vessel');
     const show = own !== null && (!structural || this.mayPredict());
@@ -1853,6 +1934,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   private timeRequest(request: TimeRequest): CommandResult {
+    if (this.ended !== null) return refused(this.ended.reason);
     if (!this.replica.island) return refused('No clock');
     // A rate that is asked for and not answered yet is not asked for again (a pilot that reads the old rate in
     // every snapshot of the round trip would spend the account's time requests on one key press).
@@ -1900,6 +1982,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private makeCommands(): PlayerCommands {
     const vessel = (): string | null => (this.view.present ? this.activeId : null);
     const seatCommand = (wire: WireCommand, structural = false): CommandResult => {
+      if (this.ended !== null) return refused(this.ended.reason);
       const id = vessel();
       if (id === null || !this.replica.island) return refused('No vessel');
       if (this.cruising()) return refused(CRUISING);
@@ -2063,6 +2146,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       relevantGaps: this.census.gaps,
       cruise: { stoodBack: this.cruiseStoodBack, leftAheadTicks: this.cruiseLeftAhead },
       foreseen: { stands: this.stands.count, stoodMs: this.stands.totalMs + (this.standTick !== null ? this.scheduler.now() - this.standSinceMs : 0), longestMs: Math.max(this.stands.longestMs, this.standTick !== null ? this.scheduler.now() - this.standSinceMs : 0), looks: r.foresight.looks, heard: r.foresight.heard, letGo: r.foresight.letGo, replayed: r.foresight.replayed, standing: this.standTick !== null },
+      ended: this.ended,
     };
   }
 
@@ -2106,7 +2190,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    * snapshot then names no active vessel and states the neutral singleton blocks.
    */
   get seated(): boolean {
-    return !this.detached && this.view.present;
+    return this.ended === null && !this.detached && this.view.present;
+  }
+
+  /** The session has ended and says so (taken over by another session of the account; an island of the server it cannot read): how, and the word for the player. Null while it flies. */
+  get endedWith(): { state: 'takenOver' | 'incompatible'; reason: string } | null {
+    return this.ended;
   }
 
   /**
