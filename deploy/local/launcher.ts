@@ -337,6 +337,25 @@ export async function stopPostgres(dir: string, mode: 'fast' | 'immediate' = 'fa
   }
 }
 
+/**
+ * THE DATABASE RESTARTED UNDER LIVE ROLES (ARCHITECTURE 15.4; the control port's `pg-restart`): `pg_ctl stop` (every
+ * session ends, as a template update's restart ends them), a stated time down, `pg_ctl start` until it accepts
+ * connections. What it returns times the restart: the directory's freeze is measured against `ms`.
+ */
+export async function restartPostgres(dir: string, logFile: string, mode: 'fast' | 'immediate', downMs: number): Promise<{ stopMs: number; downMs: number; startMs: number; ms: number }> {
+  const { pg_ctl } = await pgBinaries();
+  const t0 = performance.now();
+  const stop = pgCtl(pg_ctl, ['stop', '-D', dir, '-m', mode, '-w', '-t', '30']);
+  if (stop.status !== 0) throw new Error(`pg_ctl stop -m ${mode} failed: ${stop.out.trim()}`);
+  const t1 = performance.now();
+  if (downMs > 0) await new Promise((resolve) => setTimeout(resolve, downMs));
+  const t2 = performance.now();
+  const start = pgCtl(pg_ctl, ['start', '-D', dir, '-w', '-t', '60', '-l', logFile, '-o', `-p ${PORTS.pg} -c listen_addresses=127.0.0.1`]);
+  if (start.status !== 0) throw new Error(`pg_ctl start failed: ${start.out.trim()} (log: ${logFile})`);
+  const t3 = performance.now();
+  return { stopMs: t1 - t0, downMs: t2 - t1, startMs: t3 - t2, ms: t3 - t0 };
+}
+
 /** Start the embedded Postgres (initialising it with production's cluster settings when new); refuse a cluster created otherwise. */
 async function startPostgres(dir: string, fresh: boolean, logFile: string): Promise<{ initMs: number | null; readyMs: number; facts: ClusterFacts }> {
   const { pg_ctl } = await pgBinaries();
@@ -681,6 +700,17 @@ async function run(opts: Options, command: string[]): Promise<number> {
         if (req.method !== 'POST' || req.headers['x-stack-token'] !== token) return reply(404, { ok: false });
         const action = url.pathname.slice(1);
         if (action === 'status') return reply(200, { ok: true, processes: children.map((c) => ({ name: c.name, pid: c.child.pid, running: c.child.exitCode === null && c.child.signalCode === null, exitCode: c.child.exitCode })) });
+        if (action === 'pg-restart') {
+          // The database restarted under the live roles (15.4): `mode` fast (the default) or immediate, `downMs` between the stop and the start.
+          if (opts.db !== 'embedded') return reply(400, { ok: false, error: 'pg-restart restarts the embedded Postgres; this stack runs --db=docker' });
+          const mode = url.searchParams.get('mode') === 'immediate' ? 'immediate' : 'fast';
+          const downMs = Math.max(0, Math.min(60_000, Number(url.searchParams.get('downMs') ?? 0) || 0));
+          const r = await restartPostgres(pgDir, path.join(logsDir, 'postgres.log'), mode, downMs);
+          state.postgres.postmasterPid = postmasterPid(pgDir);
+          writeState(state);
+          say(`control: postgres restarted (${mode}; stop ${r.stopMs.toFixed(0)} ms, down ${r.downMs.toFixed(0)} ms, start ${r.startMs.toFixed(0)} ms)`);
+          return reply(200, { ok: true, mode, ...r });
+        }
         const spec = specs.find((s) => s.name === url.searchParams.get('name'));
         const entry = spec ? children.find((c) => c.name === spec.name) : undefined;
         if (!spec || !entry) return reply(400, { ok: false, error: `no process "${url.searchParams.get('name')}" in the ${opts.shape} shape` });

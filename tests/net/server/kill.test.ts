@@ -366,7 +366,7 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
             if (!answered) {
               fail('the claim was never answered: not before the kill and not when the session sent it again');
               const o = await ops();
-              point.diagnosis = { reqId, pending: f.client.session.pendingRequests, heard: f.client.kept.slice(-14).map((m) => `${m.type}${'reqId' in m ? `#${m.reqId}` : 'cmdId' in m ? `#${m.cmdId}` : m.type === 'rateLimited' ? `:${m.what}` : m.type === 'welcome' ? `:${m.resumed ? 'resumed' : 'new'}` : ''}`), refusals: f.client.refusals, phase: f.client.session.phase, gateway: o.gateway, shardInputs: o.shard?.inputs, pilots: o.islands?.map((i) => i.pilots) };
+              point.diagnosis = { reqId, pending: f.client.session.pendingRequests, heard: f.client.kept.slice(-14).map((m) => `${m.type}${'reqId' in m ? `#${m.reqId}` : 'cmdId' in m ? `#${m.cmdId}` : m.type === 'rateLimited' ? `:${m.what}` : m.type === 'welcome' ? `:${m.resumed ? 'resumed' : 'new'}` : ''}`), refusals: f.client.refusals, phase: f.client.session.phase, gateway: o.gateway, shardInputs: o.shard?.inputs, pilots: o.islands?.map((i) => i.pilots), universe: o.universe, store: o.store };
             }
             const answer = f.client.answerTo(reqId);
             point.answer = answer ? (answer.ok ? 'ok' : answer.reason) : null;
