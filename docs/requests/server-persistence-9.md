@@ -64,6 +64,37 @@ NOT MEASURED BY THIS BUILDER: the client's staging scenes (the line's 100 seeds)
 harness sets `compactOutcomes` on its server's islands and must keep the rule above (deliver each, or call
 `replicaLost`).
 
+## ADDED BY BUILDER 3 (2026-12-03; commits 319117c1 and 3f1934ea; docs/handoff/contact-docking.md section 10): THE PIECES OF A BREAK ARE STATE FORMS TOO - the sender's facts
+- NOTHING NEW TO CALL AND NO CHANGE OF THE BLOB. With `compactOutcomes` the island now follows what a replica
+  makes of the step's `split` and `destroy` operations (its twin of the member is cut and destroyed as the
+  replica's copy is, the replica's own blast pushes the other twins), so the vessel that broke and every piece
+  born of the break are told in the state form. `outcomes` of a state-form outcome may therefore NAME THRESHOLD
+  KINDS (`partDestroyed`, `jointBroken`, `touchdown`, `crewLost`), where it was always empty before.
+- THE RULE "NEVER DROPPED" NOW RESTS ON THE STRUCTURAL OPERATIONS TOO. A state form is exact for a replica that
+  has applied, in order, EVERY operation of the member's island stamped up to it: the `split` or `destroy` that
+  cut the piece it is of, and the `destroy` whose blast pushed it. Those were always to be delivered, in order;
+  a session that missed one, or that is sent its island whole, is told to the island member by member with
+  `replicaLost` (the shard and the client's harness do). `replicaLost(id)` now also reaches every member whose
+  twin was cut from that member's twin while both are followed.
+- A replica that takes a state form makes the vessel's structure again of the new leaves (`applyStateBytes`;
+  nothing for a client to do: it is inside `applyReported`). Before 319117c1 it did not, and a state form that
+  changed a leaf the structure derives from (a crew lost) left the replica stepping another vessel.
+- WHOLE STILL, and to be budgeted as whole members: a vessel the replica held on the body that a contact broke
+  loose (one or two launch clamps a staging run, 0.9 kB each); a member whose shape a threshold changed (a
+  canopy that failed, a vessel put to sleep or woken, a capture, a hard dock); a member that broke with no twin
+  and what it made and pushed; every member after `replicaLost`, after a host's `applyOp`, on a restored island.
+- MEASURED: the client's staging scene at the island's level, the first second from the first `destroy`: 42
+  whole members, 49,677 B -> 1 whole (934 B) and 41 state forms (12,772 B). The client's first 100 seeds on
+  3f1934ea with `NET_CONTACT=compact,withhold`: a staging run's first second 2.2 whole members (2.2 kB) and
+  49.8 state forms (13.8 kB) where fdde4338 had 40.3 (45.3 kB) and 8.5 (2.7 kB); no outcome overtaken by a
+  frame; 0 reversals; one island asked for (seed 66, not traced).
+- WHAT THE BUDGET STILL DOES NOT CARRY IS NOT THE BURST BUT THE STANDING STREAM OF A WRECK: pieces that lie awake
+  on each other are due at every control tick until they sleep: 5,689 state forms, 1.7 MB in the 34 staging
+  runs (50 kB a run; the first second is 16 kB of it). A sender that lets a member's state forms go after its
+  two seconds must go on withholding that member's poses until its next (whole) outcome has left: seed 66's
+  refused pose (23.65 m/s from the replica's copy: 2.4 s of free fall) reads like a pose stated after the
+  member's forms were let go. A guess from the number, for the server's builder to confirm or refute.
+
 ## Requested change
 1. The host / the shard: `island.compactOutcomes = true` beside `recordOps` (src/universe, server/).
 2. The sender (src/net session, the gateway's budget): a state-form outcome is never thinned by "the latest of a

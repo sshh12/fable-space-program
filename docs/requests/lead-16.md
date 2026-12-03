@@ -41,6 +41,12 @@ ADDED SINCE (builder 1's eleventh, and builder 2's three, 2026-12-03):
 | `outcomeVelocityTolerance` | 0.0002 m/s | the same, velocity |
 | `outcomeAngleTolerance` | 0.00002 rad | the same, attitude |
 
+ADDED BY BUILDER 3 (2026-12-03, commit 319117c1; no number of the flight: it decides the FORM of an outcome only):
+
+| Field | Default | What |
+|---|---|---|
+| `outcomeFollowTime` | 1 s | With `Island.compactOutcomes`: how long the island goes on following what a replica holds of a member after a threshold outcome of it, or after it was cut from a member that broke (what broke once breaks again within the second, and a piece still followed then is told by its leaves, not whole) |
+
 `src/sim/contact/tuning.ts` then goes: the pass takes each from the rules it is made with. Not in the list,
 because the code already takes them from the vessel code's own constants, which sim-vessel left as they are:
 the explosion's cap of 60 m/s per piece (`EXPLOSION_MAX_DELTA_V`) and its energy per kg
