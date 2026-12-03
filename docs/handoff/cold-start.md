@@ -10,6 +10,23 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 22:20 UTC, BUILDER 2, AFTER ITS LAST LINE: THE QUEUED JOB DID RUN, AND IS READ. This line
+  supersedes the line below where it says "queued, not read".
+  - THE IMAGE GATE ON THE COCKPIT'S MAPS AND THE GARBAGE CUTS (compare only; pages of 36afa2a2, which hold
+    6c411db7 and d8b9b23d; out/scratch/cold-start/logs/b2-g4-image-gate.log; the pictures that differ in
+    out/screens/cold-start/baselines): 26 OF 33 THE SAME, THE SAME SEVEN DIFFER WITH THE SAME COUNTS as on
+    f39b58ac - `pad-noon` 200 and `pad-sunset` 127 (the wires: not the textures, the lead's control), and the
+    five known (`ascent-cloud-deck` 909, `parachute-descent` 459,323, `splashdown` 510,995, `ocean-climb-2m`
+    872,361, `ocean-climb-200m` 824,535). SO THE COCKPIT'S MAPS AND THE CUTS MOVED NO PIXEL: the cockpit's
+    checkpoints and every other view with a vehicle or a structure are at 0.
+  - THE MEASUREMENT AFTER THE CUTS WAS NOT MADE EITHER (b2-p2-vehiclePrepare-after.log, pages of ebb74780):
+    the spec's wait for `window.__app.inFlight() && window.__test.isIdle()` on the app's URL flight
+    (`/?scenario=lunar-direct&governor=off&mute=1&capturepill=0`) ran into its 600 s. WHY IS NOT LOOKED INTO:
+    either `inFlight()` is not what a URL flight on the pad reports before the pilot starts, or the page is
+    not idle there (`window.__app.arriving()` says what still loads; the gate's two app checkpoints did reach
+    idle on the same work). So request app-integration-28 has NO browser number from builder 2, before or
+    after: the cuts stand on their unit proofs and the headless figure alone.
+
 - 2026-12-03 22:32 UTC, BUILDER 3, RUNNING (the lead's five items; this line is kept true with each step).
   NOT MET / NOT FLOWN, said first:
   - THE COCKPIT'S START (item 1) IS COMMITTED AND HAS NOT RUN IN A BROWSER (section 16; unit-tested and
